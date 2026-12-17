@@ -1,24 +1,24 @@
-// Kirari - netteté : un masque flou adaptatif sur SCALED, après SPAN et le filtre final vers la fenêtre.
-// Propre à ce dépôt. Le détail (le pixel moins la moyenne de ses quatre voisins) est ajouté, réduit près
-// des extrêmes du voisinage (comme un renforcement adaptatif au contraste) : les traits nets ne prennent
-// qu'un liseré borné (un quart de l'écart local au plus) et les aplats restent lisses. Le lecteur ne pose pas ce hook à force 0 : l'image reste alors
-// identique, octet pour octet.
+// Kirari - sharpening: an adaptive unsharp mask on SCALED, after SPAN and the final filter toward the window.
+// Specific to this repository. The detail (the pixel minus the mean of its four neighbors) is added, reduced
+// near the neighborhood's extremes (like contrast-adaptive sharpening): sharp lines only get a bounded edge
+// (a quarter of the local difference at most) and flat areas stay smooth. The player does not set this hook
+// at strength 0: the image then stays identical, byte for byte.
 //
-// Le domaine (A41-06) : le détail se mesure toujours sur des valeurs encodées (gamma ou PQ), jamais en lumière
-// linéaire. SCALED reçoit l'image en linéaire ou encodée selon que libplacebo a linéarisé pour son filtre ;
-// la première passe, sur LINEAR, l'y oblige pour toute source SDR (une source HDR n'est jamais linéarisée),
-// et `sharpen_linear` dit à la seconde laquelle des deux elle reçoit. Avant, la même force donnait un liseré
-// différent en plein écran et en fenêtre réduite.
+// The domain: detail is always measured on encoded values (gamma or PQ), never in linear light. SCALED
+// receives the image linear or encoded depending on whether libplacebo linearized it for its filter; the
+// first pass, on LINEAR, forces it for any SDR source (an HDR source is never linearized), and
+// `sharpen_linear` tells the second which of the two it receives. Before, the same strength gave a different
+// edge in fullscreen and in a smaller window.
 
 //!PARAM sharpness
-//!DESC Force de la netteté (0 = aucune, 1 = la plus forte)
+//!DESC Sharpening strength (0 = none, 1 = strongest)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.0
 
 //!PARAM sharpen_linear
-//!DESC SCALED en lumière linéaire (source SDR) ou encodé (source HDR)
+//!DESC SCALED in linear light (SDR source) or encoded (HDR source)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
@@ -29,19 +29,19 @@
 //!SAVE KIRARI_SHARPEN_LINEAR
 //!WIDTH 1
 //!HEIGHT 1
-//!DESC Kirari netteté (domaine fixe)
+//!DESC Kirari sharpening (fixed domain)
 
-// Un seul pixel, jamais relu : la présence d'un hook sur LINEAR suffit à faire linéariser libplacebo.
+// A single pixel, never read back: the presence of a hook on LINEAR is enough to make libplacebo linearize.
 vec4 hook() {
   return vec4(0.0);
 }
 
 //!HOOK SCALED
 //!BIND HOOKED
-//!DESC Kirari netteté (masque flou adaptatif)
+//!DESC Kirari sharpening (adaptive unsharp mask)
 
-// Linéaire vers gamma 2,2 et retour, signe gardé (un filtre à lobes négatifs sort de 0 à 1) ; rien sur une
-// source HDR, déjà encodée.
+// Linear to gamma 2.2 and back, sign kept (a filter with negative lobes goes outside 0 to 1); nothing on an
+// HDR source, already encoded.
 vec3 encoded(vec3 v) {
   return sharpen_linear > 0.5 ? sign(v) * pow(abs(v), vec3(1.0 / 2.2)) : v;
 }
@@ -58,14 +58,15 @@ vec4 hook() {
   vec3 w = encoded(HOOKED_texOff(vec2(-1.0, 0.0)).rgb);
   vec3 lo = min(c.rgb, min(min(n, s), min(e, w)));
   vec3 hi = max(c.rgb, max(max(n, s), max(e, w)));
-  // La marge vers 0 et vers 1, relative au plus clair du voisinage : faible sur un trait contrasté.
+  // The margin toward 0 and toward 1, relative to the brightest of the neighborhood: small on a contrasted
+  // line.
   vec3 room = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1e-4)), 0.0, 1.0));
   vec3 detail = c.rgb - 0.25 * (n + s + e + w);
-  // P3.67 : sur un faible contraste local (le grain d'un aplat sombre, ou un aplat clair), le détail n'est
-  // que du bruit : la netteté s'éteint sous 1 % d'écart dans le voisinage, entière au-delà de 4 %.
+  // On low local contrast (the grain of a dark flat area, or a bright flat area), detail is only noise:
+  // sharpening fades out below 1% difference in the neighborhood, whole beyond 4%.
   vec3 contrast = smoothstep(vec3(0.01), vec3(0.04), hi - lo);
   vec3 sharp = c.rgb + 4.0 * sharpness * room * contrast * detail;
-  // Un dépassement borné à une fraction de l'écart local : pas de liseré clair ou sombre.
+  // An overshoot bounded to a fraction of the local difference: no light or dark halo.
   vec3 pad = 0.25 * (hi - lo);
   return vec4(decoded(clamp(sharp, lo - pad, hi + pad)), c.a);
 }

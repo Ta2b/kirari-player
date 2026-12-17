@@ -1,4 +1,4 @@
-// La resynthèse du grain AV1 à l'affichage ; le contrat est dans film_grain.h.
+// AV1 grain resynthesis at display time; the contract is in film_grain.h.
 #include "render/film_grain.h"
 
 #include <algorithm>
@@ -15,12 +15,12 @@
 
 namespace kirari::render {
 
-// --- Paramètres ---
+// --- Parameters ---
 
 pl_film_grain_data film_grain_data(const Av1Grain& g, std::uint64_t salt) {
   pl_film_grain_data data{};
   data.type = PL_FILM_GRAIN_AV1;
-  // Une image intermédiaire mêle la graine de sa source à son rang : un grain neuf, de mêmes paramètres.
+  // An intermediate frame mixes its source's seed with its rank: fresh grain, with the same parameters.
   data.seed = salt == 0 ? g.seed : g.seed ^ (salt * 0x9E3779B97F4A7C15ULL);
   pl_av1_grain_data& a = data.params.av1;
   a.num_points_y = g.num_y_points;
@@ -45,8 +45,8 @@ pl_film_grain_data film_grain_data(const Av1Grain& g, std::uint64_t salt) {
 
 namespace {
 
-// Le YCbCr de la source tel qu'un décodeur 16 bits l'aurait rangé (valeurs de bit_depth bits, alignées en
-// haut comme le P010) ; rien pour une source RVB, dont le grain se ferait sur G, B et R.
+// The source's YCbCr as a 16-bit decoder would have stored it (bit_depth-bit values, aligned high like P010);
+// nothing for an RGB source, whose grain would be done on G, B and R.
 std::optional<pl_color_repr> source_repr(const Av1Grain& g) {
   pl_color_repr repr{};
   switch (g.matrix) {
@@ -68,10 +68,9 @@ std::optional<pl_color_repr> source_repr(const Av1Grain& g) {
   return repr;
 }
 
-// --- Texte des passes ---
+// --- Pass text ---
 
-// Une transformation affine 3 × 3 en GLSL, appliquée à v : les lignes en produits scalaires, sans dépendre de
-// l'ordre des colonnes de mat3.
+// A 3 × 3 affine transform in GLSL, applied to v: rows as dot products, independent of mat3's column order.
 std::string affine(const pl_transform3x3& t, const char* v) {
   std::string out = "vec3(";
   for (std::size_t i = 0; i < 3; ++i) {
@@ -92,15 +91,15 @@ pl_shader_desc sampled(const char* name, pl_tex tex) {
   return desc;
 }
 
-// Le centre du pixel de sortie, en coordonnées de texture de la passe : la lecture bilinéaire d'une image
-// deux fois plus grande y fait la moyenne de ses 2 × 2 pixels.
+// The center of the output pixel, in the pass's texture coordinates: the bilinear read of an image twice as
+// large averages its 2 × 2 pixels there.
 constexpr const char* kCenter =
     "ivec2 kirari_p = ivec2(gl_GlobalInvocationID.xy);\n"
     "vec2 kirari_uv = (vec2(kirari_p) + vec2(0.5)) / vec2({}, {});\n";
 
-// L'écart agrandi par Catmull-Rom. Au test ×2 (film_grain_gpu_test.cpp), l'image réduite de nouveau s'écarte
-// du grain d'origine de 28 % de sa force, contre 47 % en bilinéaire, qui l'adoucit ; le plus proche voisin le
-// garderait entier mais en carrés.
+// The difference upscaled by Catmull-Rom. In the ×2 test (film_grain_gpu_test.cpp), the image downscaled
+// again deviates from the original grain by 28% of its strength, against 47% in bilinear, which softens it;
+// nearest neighbor would keep it whole but in squares.
 constexpr const char* kCubic = R"(
 vec4 kirari_cr(float f) {
   float f2 = f * f;
@@ -155,7 +154,7 @@ const pl_hook* FilmGrain::hook_for(const Av1Grain* grain, std::uint64_t salt) {
   hook_.input = PL_HOOK_SIG_TEX;
   hook_.priv = this;
   hook_.hook = &FilmGrain::run;
-  hook_.signature = 0x6b69726172696772ULL;  // « kirarigr »
+  hook_.signature = 0x6b69726172696772ULL;  // "kirarigr"
   return &hook_;
 }
 
@@ -185,7 +184,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
   pl_transform3x3 encode = decode;
   pl_transform3x3_invert(&encode);
 
-  // 1. L'image montrée, réduite à la taille de la source, en YCbCr de texture.
+  // 1. The shown image, downscaled to the source size, in texture YCbCr.
   const std::array<pl_shader_desc, 1> shown_desc{sampled("kirari_shown", shown)};
   const std::string down = std::format(kCenter, sw, sh_h) +
                            "vec3 kirari_rgb = textureLod(kirari_shown, kirari_uv, 0.0).rgb;\n"
@@ -209,8 +208,8 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
     return failed;
   }
 
-  // 2. Le grain sur ce YCbCr, puis l'écart en RVB : grainée − propre, décalé de 0,5 pour une texture non
-  // signée.
+  // 2. The grain on this YCbCr, then the difference in RGB: grained − clean, offset by 0.5 for an unsigned
+  //    texture.
   pl_color_repr grained_repr = repr;
   pl_film_grain_params grain{};
   grain.data = film_grain_data(grain_, salt_);
@@ -247,7 +246,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
     return failed;
   }
 
-  // 3. L'écart agrandi, ajouté à l'image montrée.
+  // 3. The upscaled difference, added to the shown image.
   const std::array<pl_shader_desc, 2> add_desc{sampled("kirari_base", shown), sampled("kirari_delta", delta)};
   const std::string add =
       std::format(kCenter, ow, oh) +

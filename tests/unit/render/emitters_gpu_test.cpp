@@ -1,7 +1,7 @@
-// Détecteur d'éclats et lumières HDR anime (anime-hdr-anime.hook, anime-hdr-black.hook) :
-// vérifie sur le GPU l'absence de faux positifs (aplats blancs, peau pâle, ciel bleu, blouson rouge de nuit,
-// coucher de soleil), la montée des vrais émetteurs (magie verte, feu orange, faisceau cyan-blanc Zoltraak)
-// dans la marge au-dessus des surfaces (400 -> 1000 nits), l'invariance par translation et l'identité à 0.
+// Anime HDR highlight and light detector (anime-hdr-anime.hook, anime-hdr-black.hook): checks on the GPU the
+// absence of false positives (white flat areas, pale skin, blue sky, red jacket at night, sunset), the rise
+// of real emitters (green magic, orange fire, cyan-white Zoltraak beam) in the margin above surfaces (400 ->
+// 1000 nits), translation invariance and identity at 0.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -21,7 +21,7 @@ namespace {
 using namespace gpu_test;
 using Catch::Approx;
 
-// Convertit un triplet SDR BT.709 (0..1, gamma 2,4) en code PQ BT.2020 16 bits (blanc à 203 nits).
+// Converts an SDR BT.709 triplet (0..1, gamma 2.4) to a 16-bit PQ BT.2020 code (white at 203 nits).
 std::array<std::uint16_t, 4> sdr709_to_pq16(double r, double g, double b) {
   const double rl = std::pow(std::clamp(r, 0.0, 1.0), 2.4) * 203.0;
   const double gl = std::pow(std::clamp(g, 0.0, 1.0), 2.4) * 203.0;
@@ -40,8 +40,8 @@ std::vector<std::uint16_t> flat_sdr(double r, double g, double b) {
   return out;
 }
 
-// Un vrai émetteur synthétique : cœur blanc incandescent + halo radial vert/cyan lisse sur fond sombre,
-// centré à (cx, cy).
+// A real synthetic emitter: incandescent white core + smooth green/cyan radial halo on a dark background,
+// centered at (cx, cy).
 std::vector<std::uint16_t> glowing_orb(double cx, double cy) {
   std::vector<std::uint16_t> out(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
@@ -98,8 +98,8 @@ TEST_CASE("émetteurs HDR : aucun faux positif sur aplats blancs, peau pâle, ci
     CHECK(y_on == Approx(y_off).epsilon(0.01).margin(0.5));
   }
 
-  // Fente de ciel nuageux (bleu-blanc pâle) coincée entre deux masses sombres (piège OPM 0:53) :
-  // doit rester au niveau des surfaces, sans faux positif.
+  // A slit of cloudy sky (pale blue-white) squeezed between two dark masses (OPM 0:53 trap): must stay at
+  // surface level, without a false positive.
   std::vector<std::uint16_t> sky_slit(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
     const bool in_slit = y >= (kSide / 2 - 14) && y <= (kSide / 2 + 14);
@@ -114,7 +114,7 @@ TEST_CASE("émetteurs HDR : aucun faux positif sur aplats blancs, peau pâle, ci
   INFO("fente de ciel nuageux : sans " << slit_off << " nits, avec " << slit_on << " nits");
   CHECK(slit_on == Approx(slit_off).epsilon(0.01).margin(1.0));
 
-  // Blouson rouge diffus dans une rue nocturne (piège Akira : hi=0,89, sat=0,82, mais lum=0,46).
+  // Diffuse red jacket in a night street (Akira trap: hi=0.89, sat=0.82, but lum=0.46).
   std::vector<std::uint16_t> red_jacket(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
     for (int x = 0; x < kSide; ++x) {
@@ -160,7 +160,7 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
   CHECK(core_on <= 1005.0);
   CHECK(bg_on == Approx(bg_off).epsilon(0.02).margin(0.2));
 
-  // Invariance par translation (pas de grille 8x8 ni de flicker lors d'un panoramique).
+  // Translation invariance (no 8x8 grid and no flicker during a pan).
   for (const int shift : {1, 2, 3, 5, 7}) {
     const auto shifted = glowing_orb(128.0 + shift, 128.0);
     const double peak_shifted =
@@ -169,7 +169,7 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
     CHECK(peak_shifted == Approx(core_on).epsilon(0.03));
   }
 
-  // Flamme orange-jaune intense et faisceau cyan-blanc (Zoltraak) en scène nocturne : doivent monter.
+  // Intense orange-yellow flame and cyan-white beam (Zoltraak) in a night scene: must rise.
   const auto synth_beam = [&](double r_c, double g_c, double b_c, double r_h, double g_h, double b_h) {
     std::vector<std::uint16_t> buf(static_cast<std::size_t>(kSide) * kSide * 4);
     for (int y = 0; y < kSide; ++y) {
@@ -202,8 +202,8 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-// Rend une image W x H (orbe lumineux de rayon `scale` fois celui du 1080p) et rend les nits de luminance au
-// centre.
+// Renders a W x H image (bright orb of radius `scale` times the 1080p one) and returns the luminance nits at
+// the center.
 static double orb_core_nits(Gpu& gpu, int w, int h, double scale, const GradeParams& params) {
   const auto size_w = static_cast<std::size_t>(w);
   std::vector<std::uint16_t> src(size_w * static_cast<std::size_t>(h) * 4);

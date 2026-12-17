@@ -1,5 +1,5 @@
-// LUT 3D .cube (cube_lut.h, docs/luts.md) : lecture, réparation des entrées hors gamut, texture du hook
-// du look, lecture trilinéaire de la pile et écriture.
+// 3D .cube LUT (cube_lut.h, docs/luts.md): parsing, repair of out-of-gamut entries, texture of the look hook,
+// trilinear lookup of the stack and writing.
 #include "render/cube_lut.h"
 
 #include <algorithm>
@@ -17,14 +17,14 @@
 namespace kirari::render {
 namespace {
 
-// --- Lecture du .cube ---
+// --- Parsing the .cube ---
 
 Refusal refused(std::string detail) {
   return Refusal{RefusalCode::FileUnreadable, std::move(detail)};
 }
 
-// Un flottant décimal (signe, chiffres, point, exposant), sans dépendre de la locale ni de
-// std::from_chars à virgule flottante, que libc++ de macOS ne fournit pas.
+// A decimal float (sign, digits, point, exponent), independent of the locale and of floating-point
+// std::from_chars, which macOS's libc++ does not provide.
 bool read_float(std::string_view& text, float& out) {
   while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
   std::size_t at = 0;
@@ -76,7 +76,8 @@ bool read_triple(std::string_view text, float (&out)[3]) {
   return core::trim(text).empty();
 }
 
-// Un écart infini écrirait « inf » dans le shader (qui ne compile plus) ; presque nul, un noir donnerait 0/0.
+// An infinite range would write "inf" into the shader (which would no longer compile); near zero, a black
+// would give 0/0.
 bool domain_usable(float lo, float hi) {
   const float span = hi - lo;
   return std::isfinite(lo) && std::isfinite(hi) && std::isfinite(span) && span >= 1e-6F;
@@ -130,7 +131,7 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
           return std::unexpected(refused(std::format("ligne {} : DOMAIN illisible", line_number)));
         continue;
       }
-      if (line.starts_with("LUT_3D_INPUT_RANGE")) {  // « min max » pour les trois canaux
+      if (line.starts_with("LUT_3D_INPUT_RANGE")) {  // "min max" for the three channels
         std::string_view range = line.substr(18);
         float lo = 0.0F;
         float hi = 0.0F;
@@ -143,7 +144,7 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
       }
       if (line.starts_with("LUT_") || line.starts_with("DOMAIN_"))
         return std::unexpected(refused(std::format("ligne {} : mot-clé inconnu", line_number)));
-      in_data = true;  // la première ligne qui n'est ni un mot-clé ni un commentaire ouvre les données
+      in_data = true;  // the first line that is neither a keyword nor a comment opens the data
     }
     if (lut.size == 0) return std::unexpected(refused("LUT_3D_SIZE absent avant les données"));
     float rgb[3];
@@ -154,7 +155,7 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
     for (int c = 0; c < 3; ++c) {
       if (!domain_usable(domain_min[c], domain_max[c]))
         return std::unexpected(refused("DOMAIN_MAX doit dépasser DOMAIN_MIN d'au moins 1e-6"));
-      lut.rgb.push_back(rgb[c]);  // le domaine vaut pour l'entrée, pas pour la sortie (P3.69)
+      lut.rgb.push_back(rgb[c]);  // the domain applies to the input, not to the output
     }
   }
   for (std::size_t c = 0; c < 3; ++c) {
@@ -168,14 +169,14 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
   return lut;
 }
 
-// --- Réparation et identité ---
+// --- Repair and identity ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::size_t fill_unreachable(CubeLut& lut) {
   const auto n = static_cast<std::size_t>(lut.size);
   if (n < 2 || lut.rgb.size() != n * n * n * 3) return 0;
   const auto index = [&](std::size_t r, std::size_t g, std::size_t b) { return (b * n * n + g * n + r); };
-  // Invalide : sortie exactement noire alors que l'entrée n'est pas proche du noir (somme des indices > 3).
+  // Invalid: exactly black output while the input is not close to black (sum of indices > 3).
   std::vector<char> valid(n * n * n, 1);
   std::size_t invalid = 0;
   for (std::size_t b = 0; b < n; ++b)
@@ -189,7 +190,7 @@ std::size_t fill_unreachable(CubeLut& lut) {
         }
       }
   const std::size_t total = invalid;
-  while (invalid > 0) {  // une couche de voisins par tour, vers l'intérieur de la zone noire
+  while (invalid > 0) {  // one layer of neighbors per round, toward the inside of the black area
     std::vector<std::size_t> fill;
     std::vector<std::array<float, 3>> values;
     for (std::size_t b = 0; b < n; ++b)
@@ -218,7 +219,7 @@ std::size_t fill_unreachable(CubeLut& lut) {
           values.push_back({sum[0] / static_cast<float>(count), sum[1] / static_cast<float>(count),
                             sum[2] / static_cast<float>(count)});
         }
-    if (fill.empty()) break;  // plus aucun voisin valide : le reste est laissé tel quel
+    if (fill.empty()) break;  // no valid neighbor left: the rest is left as is
     for (std::size_t k = 0; k < fill.size(); ++k) {
       for (std::size_t c = 0; c < 3; ++c) lut.rgb[3 * fill[k] + c] = values[k][c];
       valid[fill[k]] = 1;
@@ -243,12 +244,11 @@ CubeLut identity_lut(int size) {
   return lut;
 }
 
-// --- Texture du hook ---
+// --- Hook texture ---
 
-// C41-02 : en flottants 32 bits. En demi-flottants, chaque nœud d'une LUT de PQ s'arrondirait d'au plus
-// 0,25 code 10 bits, et les 19 emplacements de la pile livrée en cumuleraient jusqu'à 2. Le prix : un texte
-// deux fois plus long (8 chiffres par composante) et une texture deux fois plus lourde (33³ × 16 octets
-// par LUT distincte : 2,3 Mo pour les quatre de la pile).
+// In 32-bit floats. In half floats, each node of a PQ LUT would round by up to 0.25 10-bit code, and the 19
+// slots of the shipped stack would add up to 2. The price: a text twice as long (8 digits per component) and
+// a texture twice as heavy (33³ × 16 bytes per distinct LUT: 2.3 MB for the four of the stack).
 std::string lut_texture_block(const CubeLut& lut, std::string_view name) {
   std::string out =
       std::format("//!TEXTURE {}\n//!SIZE {} {} {}\n//!FORMAT rgba32f\n//!FILTER LINEAR\n//!BORDER CLAMP\n",
@@ -256,7 +256,7 @@ std::string lut_texture_block(const CubeLut& lut, std::string_view name) {
   static constexpr char kHex[] = "0123456789abcdef";
   const std::size_t texels = lut.rgb.size() / 3;
   out.reserve(out.size() + texels * 32 + texels / 4 + 8);
-  const auto put = [&](float value) {  // petit-boutiste, comme la texture en mémoire
+  const auto put = [&](float value) {  // little-endian, like the texture in memory
     const auto bits = std::bit_cast<std::uint32_t>(value);
     for (unsigned shift = 0; shift < 32U; shift += 8U) {
       const auto byte = static_cast<unsigned char>((bits >> shift) & 0xffU);
@@ -275,7 +275,7 @@ std::string lut_texture_block(const CubeLut& lut, std::string_view name) {
   return out;
 }
 
-// --- Lecture trilinéaire et pile ---
+// --- Trilinear lookup and stack ---
 
 std::array<float, 3> sample_lut(const CubeLut& lut, const std::array<float, 3>& c) {
   const int n = lut.size;
@@ -345,7 +345,7 @@ CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const doubl
   return out;
 }
 
-// --- Écriture et nom ---
+// --- Writing and name ---
 
 std::string write_cube(const CubeLut& lut) {
   std::string out;
@@ -357,8 +357,8 @@ std::string write_cube(const CubeLut& lut) {
 }
 
 bool look_is_pq(std::string_view name, std::string_view title) {
-  // Des mots entiers, coupés sur tout ce qui n'est ni lettre ni chiffre : « ete_2020 » est une LUT SDR datée,
-  // « Resolve_ST2084_look » une LUT PQ.
+  // Whole words, split on anything that is neither a letter nor a digit: "ete_2020" is a dated SDR LUT,
+  // "Resolve_ST2084_look" a PQ LUT.
   constexpr std::array<std::string_view, 7> kWords{"pq",   "hdr",    "hdr10",  "st2084",
                                                    "2084", "bt2020", "rec2020"};
   for (const std::string_view text : {name, title}) {

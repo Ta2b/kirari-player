@@ -1,10 +1,10 @@
-// Grade (grade.h) : les trois hooks lus par libplacebo (le grade point à point, le look, le vrai noir) et
-// l'écriture de leurs //!PARAM, ceux de la dernière passe (output_tune.h) et du look en une table compris.
-// Méthode et mesures : docs/anime-hdr.md ; la pile de LUT : docs/luts.md.
+// Grade (grade.h): the three hooks read by libplacebo (the per-pixel grade, the look, the true black) and the
+// writing of their //!PARAM, including those of the last pass (output_tune.h) and of the single-table look.
+// Method and measurements: docs/anime-hdr.md; the LUT stack: docs/luts.md.
 //
-// Sortie SDR de la méthode anime (GradeParams::sdr_tm) : la passe anime lit l'image SDR de la cible et la
-// met d'elle-même en PQ BT.2020 (son blanc à sdr_white), sans passe pleine taille de plus ; les passes
-// suivantes travaillent comme vers un écran HDR, et la dernière (anime-hdr-black.hook) la ramène au SDR.
+// SDR output of the anime method (GradeParams::sdr_tm): the anime pass reads the target's SDR image and puts
+// it into PQ BT.2020 itself (its white at sdr_white), without one more full-size pass; the following passes
+// work as toward an HDR display, and the last one (anime-hdr-black.hook) brings it back to SDR.
 #include "render/grade.h"
 
 #include <algorithm>
@@ -26,9 +26,9 @@
 namespace kirari::render {
 namespace {
 
-// --- Paramètres des hooks ---
+// --- Hook parameters ---
 
-// Un //!PARAM et le champ de GradeParams qui le règle.
+// A //!PARAM and the GradeParams field that sets it.
 struct ParamBinding {
   std::string_view name;
   double GradeParams::* field = nullptr;
@@ -59,16 +59,15 @@ constexpr std::array kLookParams = {
     ParamBinding{"look_clean", &GradeParams::look_clean},
 };
 
-// --- Texte du hook du look ---
+// --- Look hook text ---
 
-// Le nom du paramètre ou de la texture du `slot`-ième emplacement (0 : le premier, sans numéro).
+// The name of the parameter or texture of the `slot`-th slot (0: the first, without a number).
 std::string slot_name(std::string_view base, std::size_t slot) {
   return slot == 0 ? std::string(base) : std::format("{}{}", base, slot + 1);
 }
 
-// L'entrée de la grille d'une LUT dans le hook : c, ou c ramené à son domaine (DOMAIN_MIN/MAX,
-// LUT_3D_INPUT_RANGE), comme sample_lut (B41-04). Les LUT livrées n'ont pas de domaine : leur texte ne change
-// pas.
+// The input of a LUT's grid in the hook: c, or c brought to its domain (DOMAIN_MIN/MAX, LUT_3D_INPUT_RANGE),
+// like sample_lut. The shipped LUTs have no domain: their text does not change.
 std::string lut_input(const CubeLut& lut) {
   constexpr std::array<float, 3> kUnitMin{0.0F, 0.0F, 0.0F};
   constexpr std::array<float, 3> kUnitMax{1.0F, 1.0F, 1.0F};
@@ -79,9 +78,8 @@ std::string lut_input(const CubeLut& lut) {
                      hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
-// Les LUT distinctes des emplacements, dans l'ordre de leurs textures (AJG_LUT, AJG_LUT2…), et la texture
-// que lit chaque emplacement. Deux emplacements de même contenu partagent une texture (la pile par défaut :
-// 19 emplacements, 4 textures).
+// The distinct LUTs of the slots, in the order of their textures (AJG_LUT, AJG_LUT2…), and the texture each
+// slot reads. Two slots with the same content share a texture (the default stack: 19 slots, 4 textures).
 struct LookTextures {
   std::vector<const CubeLut*> distinct;
   std::array<std::size_t, kLookSlots> texture{};
@@ -99,10 +97,10 @@ LookTextures look_textures(const std::array<const CubeLut*, kLookSlots>& luts) {
   return out;
 }
 
-// Le texte du hook du look pour les LUT posées, sans les blocs de texture. Les marques //@LOOK_...@ du
-// fichier reçoivent les intensités (un //!PARAM par emplacement, réglable sans relire le hook), les textures
-// et la chaîne : chaque emplacement occupé lit sa LUT et s'y mélange, dans l'ordre. Le look en une table
-// (render/look_table.h) en reprend le GLSL.
+// The look hook text for the LUTs set, without the texture blocks. The file's //@LOOK_...@ marks receive the
+// strengths (one //!PARAM per slot, adjustable without re-reading the hook), the textures and the chain: each
+// occupied slot reads its LUT and blends into it, in order. The single-table look (render/look_table.h)
+// reuses its GLSL.
 std::string look_glsl(const std::array<const CubeLut*, kLookSlots>& luts, const LookTextures& textures) {
   std::string params;
   std::string chain = "vec3 ajl_chain(vec3 c) {\n";
@@ -110,7 +108,7 @@ std::string look_glsl(const std::array<const CubeLut*, kLookSlots>& luts, const 
     const std::string mix = slot_name("look_mix", i);
     if (i > 0) {
       params += std::format(
-          "//!PARAM {}\n//!DESC Intensité de la LUT {} (0 = aucune)\n//!TYPE float\n//!MINIMUM 0.0\n"
+          "//!PARAM {}\n//!DESC LUT {} strength (0 = none)\n//!TYPE float\n//!MINIMUM 0.0\n"
           "//!MAXIMUM 1.0\n0.0\n\n",
           mix, i + 1);
     }
@@ -131,13 +129,13 @@ std::string look_glsl(const std::array<const CubeLut*, kLookSlots>& luts, const 
     if (at != std::string::npos) text.replace(at, mark.size(), with);
   };
   replace("//@LOOK_PARAMS@", params);
-  replace("//@LOOK_BINDS@\n", binds);  // sans LUT, la ligne disparaît : une ligne vide couperait l'en-tête
+  replace("//@LOOK_BINDS@\n", binds);  // without a LUT, the line disappears: an empty line would cut the
+                                       // header
   replace("//@LOOK_CHAIN@", chain);
   return text;
 }
 
-// Le hook entier : le texte, puis ses blocs //!TEXTURE (le corps d'une texture court jusqu'à la prochaine
-// directive).
+// The whole hook: the text, then its //!TEXTURE blocks (a texture's body runs until the next directive).
 std::string look_text(const std::array<const CubeLut*, kLookSlots>& luts) {
   const LookTextures textures = look_textures(luts);
   std::string text = look_glsl(luts, textures);
@@ -147,7 +145,7 @@ std::string look_text(const std::array<const CubeLut*, kLookSlots>& luts) {
   return text;
 }
 
-// --- Lecture des hooks ---
+// --- Reading the hooks ---
 
 constexpr std::array kBlackParams = {
     ParamBinding{"black_lo", &GradeParams::black_lo},
@@ -179,7 +177,7 @@ std::expected<ParsedHook, Refusal> parse(pl_gpu gpu, std::string_view text, std:
                                          std::span<const ParamBinding> more = {}) {
   std::string before_encoding;
   if (target == Grade::Target::Yuv) {
-    // Dans libplacebo, PREOUTPUT reçoit le RGB après la gestion de la couleur ; OUTPUT reçoit déjà YCbCr.
+    // In libplacebo, PREOUTPUT receives RGB after color management; OUTPUT already receives YCbCr.
     constexpr std::string_view from = "//!HOOK OUTPUT\n";
     constexpr std::string_view to = "//!HOOK PREOUTPUT\n";
     before_encoding = text;
@@ -209,10 +207,10 @@ std::expected<ParsedHook, Refusal> parse(pl_gpu gpu, std::string_view text, std:
   return out;
 }
 
-// Le hook du look lu par libplacebo, qui crée les textures : sur le thread qui rend.
+// The look hook read by libplacebo, which creates the textures: on the rendering thread.
 std::expected<ParsedHook, Refusal> parse_look(pl_gpu gpu, std::string_view text, Grade::Target target) {
-  // Une marque laissée (fin de ligne inattendue) couperait l'en-tête : le hook ne compilerait qu'au rendu,
-  // et libplacebo le couperait sans le dire au lecteur.
+  // A mark left behind (unexpected end of line) would cut the header: the hook would only compile at render
+  // time, and libplacebo would drop it without telling the player.
   for (const std::string_view mark : {"//@LOOK_PARAMS@", "//@LOOK_BINDS@", "//@LOOK_CHAIN@"})
     if (text.find(mark) != std::string_view::npos)
       return std::unexpected(
@@ -222,14 +220,14 @@ std::expected<ParsedHook, Refusal> parse_look(pl_gpu gpu, std::string_view text,
 
 }  // namespace
 
-// --- Création et look ---
+// --- Creation and look ---
 
 struct Grade::Impl {
-  std::optional<Grade::KwinMatch> kwin;  // set_kwin_match, réécrit dans un hook refait
-  bool kwin_put = false;                 // kwin déjà écrit dans les hooks
+  std::optional<Grade::KwinMatch> kwin;  // set_kwin_match, rewritten into a remade hook
+  bool kwin_put = false;                 // kwin already written into the hooks
   void put_kwin();
-  // La sortie HDR : le sommet de la courbe, le blanc rendu et le plafond des éclats, recalculés dès que les
-  // paramètres, la pile ou l'écran changent ; rien sans la dernière passe.
+  // The HDR output: the top of the curve, the rendered white and the highlight ceiling, recomputed as soon as
+  // the parameters, the stack or the display change; nothing without the last pass.
   std::optional<OutputTune> tune;
   void put_output();
   ParsedHook grade;
@@ -239,9 +237,8 @@ struct Grade::Impl {
   GradeParams params;
   pl_gpu gpu = nullptr;
   Target target = Target::Display;
-  // Les LUT du look (copies : celles de set_looks ne vivent que le temps de l'appel), une par contenu
-  // distinct, partagée entre les emplacements qui la répètent (C41-05 : la pile livrée en a 19 pour 4
-  // fichiers).
+  // The look's LUTs (copies: those of set_looks only live for the duration of the call), one per distinct
+  // content, shared between the slots that repeat it (the shipped stack has 19 of them for 4 files).
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> sources;
   std::array<const CubeLut*, kLookSlots> looks() const {
     std::array<const CubeLut*, kLookSlots> out{};
@@ -249,11 +246,11 @@ struct Grade::Impl {
     return out;
   }
   void write_params();
-  // Le look en une table (GradeParams::look_table) : créée au premier besoin (34 Mo), ses LUT refaites
-  // après set_looks ; refusée, le hook exact reste.
+  // The single-table look (GradeParams::look_table): created at first need (34 MB), its LUTs redone after
+  // set_looks; refused, the exact hook stays.
   std::unique_ptr<LookTable> table;
   bool table_refused = false;
-  bool table_stale = true;  // les LUT de la table ne sont plus celles posées
+  bool table_stale = true;  // the table's LUTs are no longer the ones set
   void put_table();
 
   Impl() = default;
@@ -272,7 +269,7 @@ std::expected<Grade, Refusal> Grade::create(pl_gpu gpu, Target target) {
   auto impl = std::make_unique<Impl>();
   impl->gpu = gpu;
   impl->target = target;
-  // Les paramètres, puis la passe anime.
+  // The parameters, then the anime pass.
   std::string text(shaders::anime_hdr_params);
   text += shaders::anime_hdr_anime;
   auto grade = parse(gpu, text, "anime-hdr-anime", kGradeParams, target);
@@ -301,14 +298,14 @@ std::expected<void, Refusal> Grade::set_looks(const std::array<const CubeLut*, k
     if (luts[i] == nullptr) continue;
     for (std::size_t j = 0; j < i && !sources[i]; ++j)
       if (sources[j] && (luts[j] == luts[i] || *sources[j] == *luts[i])) sources[i] = sources[j];
-    // Déjà posée (la même pile reposée) : gardée sans copie.
+    // Already set (the same stack set again): kept without a copy.
     for (std::size_t j = 0; j < kLookSlots && !sources[i]; ++j)
       if (impl_->sources[j].get() == luts[i]) sources[i] = impl_->sources[j];
     if (!sources[i]) sources[i] = std::make_shared<const CubeLut>(*luts[i]);
   }
   impl_->sources = std::move(sources);
   impl_->table_stale = true;
-  impl_->write_params();  // les paramètres repartent dans le nouveau hook
+  impl_->write_params();  // the parameters go into the new hook
   return {};
 }
 
@@ -340,7 +337,7 @@ Grade::Grade(Grade&&) noexcept = default;
 Grade& Grade::operator=(Grade&&) noexcept = default;
 Grade::~Grade() = default;
 
-// --- Écriture des paramètres ---
+// --- Writing the parameters ---
 
 void Grade::set_params(const GradeParams& params) {
   impl_->params = params;
@@ -351,7 +348,7 @@ void Grade::Impl::write_params() {
   for (const ParsedHook* hook : {&grade, &look, &black}) {
     for (const auto& [data, binding] : hook->params) data->f = static_cast<float>(value_of(params, binding));
   }
-  // L'intensité de chaque emplacement ; un emplacement sans LUT reste à 0, sauté.
+  // The strength of each slot; a slot without a LUT stays at 0, skipped.
   const pl_hook& look_hook = *look.hook;
   const std::array<const CubeLut*, kLookSlots> luts = looks();
   const bool active = LookChain{.luts = luts, .mixes = params.look_mixes}.active();
@@ -359,7 +356,7 @@ void Grade::Impl::write_params() {
     if (pl_var_data* mix = find_param(look_hook, slot_name("look_mix", i)))
       mix->f = sources[i] ? static_cast<float>(std::clamp(params.look_mixes[i], 0.0, 1.0)) : 0.0F;
   }
-  // Le pied adouci (décision 17) accompagne la pile d'HDR : ses seuils suivent le blanc relevé de la source.
+  // The softened toe goes with the HDR stack: its thresholds follow the source's lifted white.
   if (pl_var_data* toe = find_param(look_hook, "look_toe")) {
     const double white = params.adapt > 0.5 ? params.sdr_white : params.paper;
     toe->f = static_cast<float>(active && params.look_pq > 0.5 ? white * kAnimeLift : 0.0);
@@ -369,7 +366,7 @@ void Grade::Impl::write_params() {
   put_table();
 }
 
-// La table lit les mêmes //!PARAM que le hook exact : l'un et l'autre rendent la même pile.
+// The table reads the same //!PARAM as the exact hook: both return the same stack.
 void Grade::Impl::put_table() {
   const bool wanted = params.look_table > 0.5;
   if (wanted && !table && !table_refused) {
@@ -426,9 +423,9 @@ void Grade::Impl::put_output() {
 }
 
 void Grade::set_kwin_match(std::optional<KwinMatch> match) {
-  // C41-04 : appelé à chaque présentation ; la dernière passe (output_tune, une traversée de la pile) n'est
-  // refaite que si l'appariement change. set_params et set_looks la refont d'eux-mêmes.
-  // Bornées une fois ici : le shader (put_kwin) et la dernière passe (output_tune) visent le même écran.
+  // Called at each presentation; the last pass (output_tune, one traversal of the stack) is only redone if
+  // the match changes. set_params and set_looks redo it themselves. Clamped once here: the shader (put_kwin)
+  // and the last pass (output_tune) target the same display.
   if (match) {
     match->reference = std::clamp(match->reference, 50.0, 1000.0);
     match->peak = std::clamp(match->peak, 100.0, 10000.0);
@@ -451,7 +448,7 @@ void Grade::Impl::put_kwin() {
   put_output();
 }
 
-// --- État du grade ---
+// --- Grade state ---
 
 std::optional<float> Grade::param(std::string_view name) const {
   for (const pl_hook* hook : {impl_->grade.hook, impl_->black.hook})

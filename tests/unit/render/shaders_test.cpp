@@ -1,4 +1,4 @@
-// Les hooks embarqués (render/shaders.h) : les octets que libplacebo lit, quelle que soit l'extraction.
+// The embedded hooks (render/shaders.h): the bytes libplacebo reads, whatever the checkout.
 #include "render/shaders.h"
 
 #include <string_view>
@@ -10,8 +10,8 @@ namespace {
 using namespace kirari::render;
 
 TEST_CASE("les hooks embarqués n'ont aucun retour chariot", "[render]") {
-  // Une extraction Windows mettait les .hook en CRLF : la marque des textures du look restait dans
-  // l'en-tête, le corps du hook disparaissait, et la pile de LUT ne compilait plus (rc.1 à rc.3).
+  // A Windows checkout turned the .hook files into CRLF: the look's texture mark stayed in the header, the
+  // hook's body disappeared, and the LUT stack no longer compiled (rc.1 to rc.3).
   for (const std::string_view text : {shaders::anime_hdr_params, shaders::anime_hdr_anime,
                                       shaders::anime_hdr_look, shaders::anime_hdr_black, shaders::sharpen}) {
     REQUIRE_FALSE(text.empty());
@@ -20,8 +20,7 @@ TEST_CASE("les hooks embarqués n'ont aucun retour chariot", "[render]") {
 }
 
 TEST_CASE("les marques du look sont celles que grade.cpp remplace", "[render]") {
-  // grade.cpp retire la ligne entière des textures (marque et « \n ») : une marque laissée dans l'en-tête
-  // coupe le hook.
+  // grade.cpp removes the whole texture line (mark and "\n"): a mark left in the header cuts the hook.
   const std::string_view look = shaders::anime_hdr_look;
   for (const std::string_view mark : {"//@LOOK_PARAMS@", "//@LOOK_BINDS@\n", "//@LOOK_CHAIN@"}) {
     const std::size_t at = look.find(mark);

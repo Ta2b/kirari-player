@@ -1,5 +1,5 @@
-// Le look en une table (look_table.h, docs/anime-hdr.md « Le look en une table ») : la passe de calcul
-// qui évalue le GLSL de la pile aux nœuds de la table 3D, et le passage du look qui la lit.
+// The single-table look (look_table.h, docs/anime-hdr.md "The look in a single table"): the compute pass that
+// evaluates the stack's GLSL at the nodes of the 3D table, and the look pass that reads it.
 #include "render/look_table.h"
 
 #include <cmath>
@@ -14,16 +14,16 @@
 namespace kirari::render {
 namespace {
 
-// --- Texte du hook et descripteurs ---
+// --- Hook text and descriptors ---
 
-// Le nom d'un //!PARAM ou d'une texture du `slot`-ième emplacement (0 : le premier, sans numéro), comme
-// grade.cpp les écrit dans le hook.
+// The name of a //!PARAM or texture of the `slot`-th slot (0: the first, without a number), as grade.cpp
+// writes them into the hook.
 std::string slot_name(std::string_view base, std::size_t slot) {
   return slot == 0 ? std::string(base) : std::format("{}{}", base, slot + 1);
 }
 
-// Le texte GLSL du hook du look coupé en trois : les fonctions communes (matrices, PQ), la pile et
-// ajl_look(), le passage du look (voisinage, tuiles, hook()).
+// The look hook's GLSL text cut in three: the common functions (matrices, PQ), the stack and ajl_look(), the
+// look pass (neighborhood, tiles, hook()).
 struct LookText {
   std::string common;
   std::string look;
@@ -31,13 +31,13 @@ struct LookText {
 };
 
 std::expected<LookText, Refusal> split(std::string_view text) {
-  constexpr std::string_view kDesc = "//!DESC AnimeJaNai HDR - look (LUT 3D)\n";
+  constexpr std::string_view kDesc = "//!DESC Kirari HDR - look (3D LUT)\n";
   const std::size_t desc = text.find(kDesc);
   if (desc == std::string_view::npos)
     return std::unexpected(
         Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook : en-tête du look absent"});
   std::string_view glsl = text.substr(desc + kDesc.size());
-  glsl = glsl.substr(0, glsl.find("\n//!TEXTURE"));  // les blocs des LUT suivent le texte
+  glsl = glsl.substr(0, glsl.find("\n//!TEXTURE"));  // the LUT blocks follow the text
   const std::size_t chain = glsl.find("vec3 ajl_chain(vec3 c)");
   const std::size_t end = glsl.find("//@LOOK_END@");
   if (chain == std::string_view::npos || end == std::string_view::npos || end < chain)
@@ -73,7 +73,7 @@ pl_shader_var float_var(const char* name, const float* value) {
 
 }  // namespace
 
-// --- Construction et passage du look ---
+// --- Build and look pass ---
 
 struct LookTable::Impl {
   pl_gpu gpu = nullptr;
@@ -81,7 +81,7 @@ struct LookTable::Impl {
   pl_tex table = nullptr;
   std::vector<pl_tex> luts;
   std::vector<std::string> lut_names;
-  std::vector<std::string> mix_names;  // look_mix… des emplacements, pour les variables de la construction
+  std::vector<std::string> mix_names;  // look_mix… of the slots, for the build's variables
   std::string build_header;
   std::string pass_header;
   Inputs in;
@@ -103,8 +103,8 @@ struct LookTable::Impl {
   pl_hook_res run(const pl_hook_params& params);
 };
 
-// La table : chaque nœud (r, g, b) / 128 passe par ajl_look(), le calcul exact du hook, pile, pied adouci et
-// domaines compris.
+// The table: each node (r, g, b) / 128 goes through ajl_look(), the hook's exact computation, stack, softened
+// toe and domains included.
 bool LookTable::Impl::build(pl_dispatch dispatch) {
   pl_shader sh = pl_dispatch_begin(dispatch);
   std::vector<pl_shader_desc> descs;
@@ -121,7 +121,7 @@ bool LookTable::Impl::build(pl_dispatch dispatch) {
   pl_custom_shader custom{};
   custom.header = build_header.c_str();
   custom.body = "ajl_build();";
-  custom.description = "AnimeJaNai HDR - look : construction de la table";
+  custom.description = "Kirari HDR - look: table build";
   custom.input = PL_SHADER_SIG_NONE;
   custom.output = PL_SHADER_SIG_NONE;
   custom.descriptors = descs.data();
@@ -148,11 +148,11 @@ bool LookTable::Impl::build(pl_dispatch dispatch) {
   return ok;
 }
 
-// Le passage du look de anime-hdr-look.hook, ses mêmes lectures (HOOKED_tex, HOOKED_pt), sa même sortie
-// (une texture de la taille du rectangle, comme custom_mpv.c), ajl_look() lisant la table.
+// The look pass of anime-hdr-look.hook, its same reads (HOOKED_tex, HOOKED_pt), its same output (a texture
+// the size of the rectangle, like custom_mpv.c), with ajl_look() reading the table.
 pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   pl_hook_res res{};
-  if (!in.on) return res;  // PL_HOOK_SIG_NONE : passe sautée, comme //!WHEN look_on
+  if (!in.on) return res;  // PL_HOOK_SIG_NONE: pass skipped, like //!WHEN look_on
   if (!built) {
     if (!build(params.dispatch)) {
       res.failed = true;
@@ -181,7 +181,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   pl_custom_shader custom{};
   custom.header = pass_header.c_str();
   custom.body = "hook();";
-  custom.description = "AnimeJaNai HDR - look (table 3D)";
+  custom.description = "Kirari HDR - look (3D table)";
   custom.input = PL_SHADER_SIG_NONE;
   custom.output = PL_SHADER_SIG_NONE;
   custom.descriptors = descs.data();
@@ -191,7 +191,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   custom.compute = true;
   custom.compute_group_size[0] = 16;
   custom.compute_group_size[1] = 16;
-  custom.compute_shmem = sizeof(float) * (28 * 28 + 3 * 16 * 16);  // la tuile et ajl_n (vec3)
+  custom.compute_shmem = sizeof(float) * (28 * 28 + 3 * 16 * 16);  // the tile and ajl_n (vec3)
   pl_shader sh = pl_dispatch_begin(params.dispatch);
   if (!pl_shader_custom(sh, &custom)) {
     pl_dispatch_abort(params.dispatch, &sh);
@@ -220,7 +220,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   return res;
 }
 
-// --- Création et réglages ---
+// --- Creation and settings ---
 
 std::expected<std::unique_ptr<LookTable>, Refusal> LookTable::create(pl_gpu gpu, pl_hook_stage stage) {
   auto impl = std::make_unique<Impl>();
@@ -248,7 +248,7 @@ std::expected<std::unique_ptr<LookTable>, Refusal> LookTable::create(pl_gpu gpu,
   impl->hook.hook = [](void* priv, const pl_hook_params* params) {
     return static_cast<Impl*>(priv)->run(*params);
   };
-  impl->hook.signature = 0x414a4c5441424c45ULL;  // « AJLTABLE »
+  impl->hook.signature = 0x414a4c5441424c45ULL;  // "AJLTABLE"
   return std::unique_ptr<LookTable>(new LookTable(std::move(impl)));
 }
 
@@ -305,15 +305,15 @@ std::expected<void, Refusal> LookTable::set_looks(std::string_view look_hook_tex
   impl_->luts = std::move(luts);
   impl_->lut_names = std::move(names);
   impl_->built = false;
-  // libplacebo écarte pour la séance un hook qui a échoué, par sa signature : une nouvelle pile en prend une
-  // nouvelle, pour qu'une LUT fautive retirée rende le look.
+  // libplacebo drops a hook that failed for the session, by its signature: a new stack takes a new one, so
+  // that removing a faulty LUT gives the look back.
   ++impl_->hook.signature;
   return {};
 }
 
 void LookTable::set_inputs(const Inputs& inputs) {
   if (inputs == impl_->in) return;
-  // L'allumage et le voisinage ne changent pas la table.
+  // Turning on and the neighborhood do not change the table.
   Inputs same = inputs;
   same.on = impl_->in.on;
   same.clean = impl_->in.clean;

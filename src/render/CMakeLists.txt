@@ -1,13 +1,12 @@
-# render : composition libplacebo, grade, sous-titres, OSD ; hors écran en export.
-# Dans la tranche verticale : le grade HDR (hooks mpv embarqués, decide_grade), que l'écran de
-# app/play pose sur OUTPUT.
+# render: libplacebo composition, grade, subtitles, OSD; offscreen for export. In the vertical slice: the HDR
+# grade (embedded mpv hooks, decide_grade), which the app/play display puts on OUTPUT.
 kirari_add_module(render
   SOURCES cube_lut.cpp display_model.cpp anime4k.cpp film_grain.cpp flash_dim.cpp grade.cpp grade_params.cpp look_table.cpp output_tune.cpp sharpen.cpp "${CMAKE_CURRENT_BINARY_DIR}/render_shaders.cpp"
           "${CMAKE_CURRENT_BINARY_DIR}/anime4k_shaders.cpp"
   DEPS kirari::core kirari::dep::placebo)
 
-# Les hooks mpv du grade sont embarqués dans la bibliothèque, octet pour octet. Le grade : ses paramètres
-# (anime-hdr-params.hook), puis sa passe point à point (anime-hdr-anime.hook) ; puis le look et le vrai noir.
+# The grade's mpv hooks are embedded in the library, byte for byte. The grade: its parameters
+# (anime-hdr-params.hook), then its per-pixel pass (anime-hdr-anime.hook); then the look and the true black.
 set(render_hooks
   "${CMAKE_CURRENT_SOURCE_DIR}/shaders/anime-hdr-params.hook"
   "${CMAKE_CURRENT_SOURCE_DIR}/shaders/anime-hdr-anime.hook"
@@ -22,8 +21,8 @@ add_custom_command(
   COMMENT "Embarque les hooks du grade"
   VERBATIM)
 
-# Les shaders d'Anime4K (render/anime4k.h), copiés tels quels de l'amont dans third_party/anime4k : embarqués à
-# part, avec leur en-tête (render/anime4k_shaders.h).
+# Anime4K's shaders (render/anime4k.h), copied as is from upstream into third_party/anime4k: embedded
+# separately, with their header (render/anime4k_shaders.h).
 set(anime4k_dir "${CMAKE_SOURCE_DIR}/third_party/anime4k/glsl")
 set(anime4k_shaders
   "${anime4k_dir}/Restore/Anime4K_Clamp_Highlights.glsl"

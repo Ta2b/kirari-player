@@ -1,5 +1,5 @@
-// Modèle et contrat de l'écran (display_model.h) : échelle de KWin, courbe du limiteur relevée par RTINGS
-// sur une QD-OLED, métadonnées HDR10 annoncées.
+// Display model and contract (display_model.h): KWin's scale, limiter curve measured by RTINGS on a QD-OLED,
+// announced HDR10 metadata.
 #include "render/display_model.h"
 
 #include <algorithm>
@@ -13,7 +13,7 @@ struct AblPoint {
   double area;
   double nits;
 };
-// RTINGS, QD-OLED 27" 4K (PG27UCDM) : fenêtres de 2, 10, 25, 50 et 100 %.
+// RTINGS, QD-OLED 27" 4K (PG27UCDM): 2, 10, 25, 50 and 100% windows.
 constexpr std::array<AblPoint, 5> kQdOled{
     {{0.02, 1016.0}, {0.10, 460.0}, {0.25, 367.0}, {0.50, 310.0}, {1.00, 261.0}}};
 
@@ -27,13 +27,13 @@ KwinHint kwin_hint(double content_peak_nits, double reference_nits) {
 
 double oled_abl_ratio(double area) {
   const double a = std::clamp(area, kQdOled.front().area, 1.0);
-  // Interpolée en log de la surface et en log de la luminance : la courbe d'un limiteur est à peu près une
-  // loi de puissance d'un relevé au suivant.
+  // Interpolated in log of the area and log of the luminance: a limiter's curve is roughly a power law from
+  // one measurement to the next.
   for (std::size_t i = 1; i < kQdOled.size(); ++i) {
     if (a > kQdOled[i].area) continue;
     const AblPoint& p = kQdOled[i - 1];
     const AblPoint& q = kQdOled[i];
-    // Sur un relevé, sa valeur exacte, sans détour par les log.
+    // On a measurement, its exact value, without going through the logs.
     if (a == p.area) return p.nits / kQdOled.front().nits;
     if (a == q.area) return q.nits / kQdOled.front().nits;
     const double t = std::log(a / p.area) / std::log(q.area / p.area);

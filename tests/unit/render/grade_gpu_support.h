@@ -1,5 +1,5 @@
-// Les outils des tests du grade sur le GPU (grade_gpu_test.cpp, grade_gpu_local_test.cpp) : un Vulkan sans
-// fenêtre, les images synthétiques en PQ BT.2020 ou en SDR, et leur passage par les hooks du grade.
+// The tools of the GPU grade tests (grade_gpu_test.cpp, grade_gpu_local_test.cpp): a windowless Vulkan,
+// synthetic images in PQ BT.2020 or SDR, and their pass through the grade hooks.
 #pragma once
 
 #include <algorithm>
@@ -38,7 +38,7 @@ inline double pq_to_nits(double e) {
   return 10000.0 * std::pow(std::max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
 }
 
-// Les erreurs de la couche de validation, que libplacebo journalise en « vk … » (vk_dbg_utils_cb).
+// Validation layer errors, which libplacebo logs as "vk …" (vk_dbg_utils_cb).
 inline void on_placebo_log(void* /*priv*/, pl_log_level level, const char* message) {
   if (message == nullptr) return;
   const std::string_view text(message);
@@ -54,11 +54,11 @@ inline bool has_validation_layer(const pl_vk_inst_t& inst) {
   return false;
 }
 
-// Un GPU Vulkan sans fenêtre, son renderer et le grade.
-// Le vkGetInstanceProcAddr du chargeur Vulkan, donné à pl_vk_inst_create comme le fait le lecteur
-// (placebo_open.cpp) : le port vcpkg de libplacebo, sous Windows, est construit sans lien au chargeur
-// (-Dvk-proc-addr=disabled), et sans lui l'instance échoue ; tous les tests de rendu sautaient alors,
-// même sur un PC à GPU (C14). Ailleurs, nullptr : libplacebo prend le chargeur auquel il est lié.
+// A windowless Vulkan GPU, its renderer and the grade. The Vulkan loader's vkGetInstanceProcAddr, given to
+// pl_vk_inst_create as the player does (placebo_open.cpp): the vcpkg port of libplacebo, on Windows, is built
+// without a link to the loader (-Dvk-proc-addr=disabled), and without it the instance fails; all render tests
+// were then skipped, even on a PC with a GPU. Elsewhere, nullptr: libplacebo takes the loader it is linked
+// against.
 inline PFN_vkGetInstanceProcAddr vulkan_loader() {
 #if defined(_WIN32)
   static const auto library = kirari::DynamicLibrary::open_system("vulkan-1.dll");
@@ -77,7 +77,7 @@ struct Gpu {
   pl_vulkan vk = nullptr;
   pl_renderer renderer = nullptr;
   std::optional<Grade> grade;
-  bool layer_missing = false;  // demandée (mode on ou require) et absente
+  bool layer_missing = false;  // requested (on or require mode) and missing
   Gpu() {
     pl_log_params log_params{};
     log_params.log_cb = on_placebo_log;
@@ -98,9 +98,8 @@ struct Gpu {
     params.instance = inst->instance;
     params.get_proc_addr = inst->get_proc_addr;
     params.allow_software = true;
-    // Une couche de validation plus ancienne que Vulkan 1.4 refuse VkPhysicalDeviceVulkan14Features dans
-    // vkCreateDevice (celle de la CI, en-tête 275) : sous elle, l'appareil reste en 1.3, ce que le grade
-    // suffit.
+    // A validation layer older than Vulkan 1.4 refuses VkPhysicalDeviceVulkan14Features in vkCreateDevice
+    // (the CI's, header 275): under it, the device stays at 1.3, which is enough for the grade.
     if (inst_params.debug) params.max_api_version = VK_API_VERSION_1_3;
     vk = pl_vulkan_create(log, &params);
     if (vk == nullptr) return;
@@ -120,7 +119,7 @@ struct Gpu {
   }
 };
 
-// Saute sans appareil ; échoue quand la couche de validation est exigée et absente.
+// Skips without a device; fails when the validation layer is required and missing.
 inline void require_device(const Gpu& gpu) {
   if (gpu.layer_missing && kirari::test::validation_mode() == kirari::test::ValidationMode::Require) {
     FAIL("couche de validation Vulkan exigée (KIRARI_TEST_VULKAN_VALIDATION=require) et absente");
@@ -128,7 +127,7 @@ inline void require_device(const Gpu& gpu) {
   if (gpu.vk == nullptr) SKIP("pas d'appareil Vulkan");
 }
 
-// La sortie SDR des tests : BT.709, gamma 2,2 (celle d'un écran SDR sous libplacebo).
+// The tests' SDR output: BT.709, gamma 2.2 (that of an SDR display under libplacebo).
 inline pl_color_space sdr_space() {
   pl_color_space space{};
   space.primaries = PL_COLOR_PRIM_BT_709;
@@ -150,7 +149,7 @@ inline pl_frame frame_of(pl_tex tex, bool sdr) {
   return frame;
 }
 
-// Chaque ligne : une rampe de 0 à top nits sur le canal R, G à green × R et B à blue × R.
+// Each row: a ramp from 0 to top nits on the R channel, G at green × R and B at blue × R.
 inline std::vector<std::uint16_t> ramp(double top, double green, double blue) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
@@ -165,7 +164,7 @@ inline std::vector<std::uint16_t> ramp(double top, double green, double blue) {
   return pixels;
 }
 
-// La même en codes SDR : R de 0 à top, G à green × R et B à blue × R (codes, pas lumière).
+// The same in SDR codes: R from 0 to top, G at green × R and B at blue × R (codes, not light).
 inline std::vector<std::uint16_t> sdr_ramp(double top, double green, double blue) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
@@ -182,8 +181,8 @@ inline std::vector<std::uint16_t> sdr_ramp(double top, double green, double blue
 
 using Rgb = std::array<double, 3>;
 
-// L'image entière passée par le grade : ses codes 16 bits RGBA. look_only : le hook du look seul, sans la
-// passe du grade devant lui ni le vrai noir derrière (la pile de LUT jugée seule, sur une image PQ).
+// The whole image passed through the grade: its 16-bit RGBA codes. look_only: the look hook alone, without
+// the grade pass in front of it or the true black behind it (the LUT stack judged alone, on a PQ image).
 inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
                                                const GradeParams& params, bool look_only = false) {
   const bool sdr = params.sdr_tm > 0.5;  // sdr_tm : cible SDR, grade en PQ
@@ -214,8 +213,8 @@ inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::
   const pl_frame image = frame_of(in, sdr);
   const pl_frame target = frame_of(out, sdr);
   REQUIRE(pl_render_image(gpu.renderer, &image, &target, &render));
-  // Un hook refusé par libplacebo est écarté pour toute la vie du renderer, sans faire échouer le rendu :
-  // la passe du masque des effets ne tenait ainsi que la première image (vue verte du PC, #943).
+  // A hook refused by libplacebo is dropped for the whole life of the renderer, without failing the render:
+  // the effects mask pass thus only held for the first frame (green view on a PC).
   CHECK(pl_renderer_get_errors(gpu.renderer).errors == PL_RENDER_ERR_NONE);
   std::vector<std::uint16_t> pixels(source.size());
   pl_tex_transfer_params download{};
@@ -227,7 +226,7 @@ inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::
   return pixels;
 }
 
-// La rampe passée par le grade : les codes de R, G et B le long de la ligne du milieu.
+// The ramp passed through the grade: the codes of R, G and B along the middle row.
 inline std::vector<Rgb> graded_codes(Gpu& gpu, const std::vector<std::uint16_t>& source,
                                      const GradeParams& params, bool look_only = false) {
   const std::vector<std::uint16_t> pixels = graded_image(gpu, source, params, look_only);
@@ -238,7 +237,7 @@ inline std::vector<Rgb> graded_codes(Gpu& gpu, const std::vector<std::uint16_t>&
   return line;
 }
 
-// La rampe PQ passée par le grade : les nits de R, G et B le long de la ligne du milieu.
+// The PQ ramp passed through the grade: the nits of R, G and B along the middle row.
 inline std::vector<Rgb> graded_rgb(Gpu& gpu, const std::vector<std::uint16_t>& source,
                                    const GradeParams& params) {
   std::vector<Rgb> line = graded_codes(gpu, source, params);
@@ -247,7 +246,7 @@ inline std::vector<Rgb> graded_rgb(Gpu& gpu, const std::vector<std::uint16_t>& s
   return line;
 }
 
-// Les nits de R seuls.
+// The nits of R alone.
 inline std::vector<double> graded(Gpu& gpu, const std::vector<std::uint16_t>& source,
                                   const GradeParams& params) {
   const std::vector<Rgb> line = graded_rgb(gpu, source, params);
@@ -256,9 +255,9 @@ inline std::vector<double> graded(Gpu& gpu, const std::vector<std::uint16_t>& so
   return red;
 }
 
-// Le look seul sur une image PQ (graded_codes(..., true)), la pile lue comme des LUT SDR (look_pq à 0) au
-// blanc de 203 nits. Avant C41-07, ces tests passaient par une sortie SDR propre au grade, que le lecteur ne
-// jouait jamais.
+// The look alone on a PQ image (graded_codes(..., true)), the stack read as SDR LUTs (look_pq at 0) at the
+// 203-nit white. These tests used to go through an SDR output specific to the grade, which the player never
+// played.
 inline GradeParams look_neutral() {
   GradeParams p;
   p.look_white = 203.0;
@@ -266,8 +265,8 @@ inline GradeParams look_neutral() {
   return p;
 }
 
-// Une rampe PQ BT.2020 de couleurs SDR BT.709 : R de 0 à top (code SDR), G à green × R, B à blue × R, au
-// gamma 2,2 et au blanc de 203 nits, passées en BT.2020.
+// A PQ BT.2020 ramp of SDR BT.709 colors: R from 0 to top (SDR code), G at green × R, B at blue × R, at gamma
+// 2.2 and the 203-nit white, converted to BT.2020.
 inline std::vector<std::uint16_t> pq_of_sdr_ramp(double top, double green, double blue) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
@@ -287,13 +286,13 @@ inline std::vector<std::uint16_t> pq_of_sdr_ramp(double top, double green, doubl
   return pixels;
 }
 
-// Écart de saturation d'un pixel : (max − min) / max de ses codes.
+// A pixel's saturation spread: (max − min) / max of its codes.
 inline double saturation(const Rgb& px) {
   const double hi = std::max({px[0], px[1], px[2]});
   return hi > 0.0 ? (hi - std::min({px[0], px[1], px[2]})) / hi : 0.0;
 }
 
-// Une image uniforme à `nits` (PQ), comme une scène pleine d'un seul niveau.
+// A uniform image at `nits` (PQ), like a scene filled with a single level.
 inline std::vector<std::uint16_t> uniform(double nits) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   const auto code = static_cast<std::uint16_t>(std::lround(nits_to_pq(nits) * 65535.0));

@@ -1,5 +1,5 @@
-// L'atténuation des flashs dangereux à l'affichage (flash_dim.h) : l'image lue, linéarisée, multipliée par le
-// gain interpolé de sa case, puis rendue à son transfert.
+// Dimming of dangerous flashes at display time (flash_dim.h): the image read, linearized, multiplied by its
+// cell's interpolated gain, then returned to its transfer.
 #include "render/flash_dim.h"
 
 #include <algorithm>
@@ -14,7 +14,7 @@
 namespace kirari::render {
 namespace {
 
-// Le gain d'un point : bilinéaire entre les centres des cases, borné aux cases du bord.
+// A point's gain: bilinear between cell centers, clamped to the edge cells.
 constexpr const char* kGain = R"(
 float kirari_dim_at(vec2 uv) {
   vec2 cell = uv * vec2(kirari_dim_w, kirari_dim_h) - vec2(0.5);
@@ -57,8 +57,8 @@ const pl_hook* FlashDimHook::hook_for(int w, int h, std::span<const float> gains
   hook_.input = PL_HOOK_SIG_TEX;
   hook_.priv = this;
   hook_.hook = &FlashDimHook::run;
-  // La signature suit les gains : une image gardée par libplacebo (le mélange d'images) ne reprend pas le
-  // rendu d'autres gains.
+  // The signature follows the gains: an image kept by libplacebo (frame mixing) does not reuse a render with
+  // other gains.
   hook_.signature = hash_of(w, h, gains);
   return &hook_;
 }
@@ -86,7 +86,7 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
   source.binding.address_mode = PL_TEX_ADDRESS_CLAMP;
 
   pl_shader sh = pl_dispatch_begin(params.dispatch);
-  // 1. Le point lu tel quel.
+  // 1. The point read as is.
   pl_custom_shader read{};
   read.body =
       "ivec2 kirari_p = ivec2(gl_GlobalInvocationID.xy);\n"
@@ -106,7 +106,7 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
     ++failed_;
     return failed;
   }
-  // 2. En lumière linéaire, le gain de sa case.
+  // 2. In linear light, its cell's gain.
   pl_shader_linearize(sh, &params.color);
   pl_var dim = pl_var_float("kirari_dim");
   dim.dim_a = kFlashDimMaxCells;
@@ -115,7 +115,7 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
   const std::array<pl_shader_var, 3> vars{pl_shader_var{.var = dim, .data = gains_.data(), .dynamic = true},
                                           pl_shader_var{.var = dim_w, .data = &w_, .dynamic = true},
                                           pl_shader_var{.var = dim_h, .data = &h_, .dynamic = true}};
-  // Le point dans le cadre de l'image (params.rect, en points de la texture).
+  // The point in the image frame (params.rect, in texture points).
   const pl_rect2df& r = params.rect;
   const float rw = std::max(r.x1 - r.x0, 1.0F);
   const float rh = std::max(r.y1 - r.y0, 1.0F);
@@ -137,7 +137,7 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
     ++failed_;
     return failed;
   }
-  // 3. Rendu à son transfert.
+  // 3. Returned to its transfer.
   pl_shader_delinearize(sh, &params.color);
   pl_dispatch_params run{};
   run.shader = &sh;

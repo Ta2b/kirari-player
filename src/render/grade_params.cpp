@@ -1,5 +1,5 @@
-// Décision du grade HDR (grade_params.h) : validation des réglages, valeurs des paramètres des hooks pour
-// une route, une source et un écran, sortie SDR de la méthode anime, seuils du vrai noir.
+// HDR grade decision (grade_params.h): validation of the settings, hook parameter values for a route, a
+// source and a display, SDR output of the anime method, true-black thresholds.
 #include "render/grade_params.h"
 
 #include <algorithm>
@@ -10,8 +10,8 @@
 namespace kirari::render {
 namespace {
 
-// Un curseur float relu en double dépasse sa borne d'un cheveu (0,8f vaut 0,800000012) : la
-// marge de 1e-6 garde les play.toml écrits ainsi, sans ouvrir la plage.
+// A float slider read back as a double exceeds its bound by a hair (0.8f is 0.800000012): the 1e-6 margin
+// keeps play.toml files written that way, without widening the range.
 std::expected<void, Refusal> check(std::string_view field, double value, core::Range<double> range) {
   const double slack = 1e-6 * std::max(1.0, std::abs(range.hi));
   if (std::isnan(value) || value < range.lo - slack || value > range.hi + slack) {
@@ -21,8 +21,8 @@ std::expected<void, Refusal> check(std::string_view field, double value, core::R
   return {};
 }
 
-// Réponse des curseurs du grade : la course (0 à `hi`) ne change pas, l'effet si. Une puissance < 1 relève
-// les positions basses et moyennes (le curseur « prend » dès qu'on le touche), `gain` > 1 pousse la butée.
+// Response of the grade sliders: the travel (0 to `hi`) does not change, the effect does. A power < 1 lifts
+// the low and middle positions (the slider "takes" as soon as it is touched), `gain` > 1 pushes the end stop.
 double response(double x, double hi, double gain, double exponent = 0.7) {
   if (!(x > 0.0)) return 0.0;
   return gain * hi * std::pow(std::min(x, hi) / hi, exponent);
@@ -30,25 +30,24 @@ double response(double x, double hi, double gain, double exponent = 0.7) {
 double shadows_effect(double shadows) {
   return std::min(response(shadows, 0.8, 1.2), 0.95);
 }
-// Le pied des noirs s'élargit avec le curseur : plus de gris moyens-sombres sont creusés, pas seulement
-// l'extrême bas.
+// The black toe widens with the slider: more dark mid-grays are deepened, not only the very bottom.
 double shadow_knee_for(double shadows, double white) {
   return white * (0.25 + 0.30 * std::min(shadows / 0.8, 1.0));
 }
 
-// La scène du lecteur, à l'échelle de l'image du grade : le blanc SDR y vaut sdr_white.
+// The player's scene, at the grade image's scale: SDR white is sdr_white there.
 void apply_scene_light(const GradeSettings& s, GradeParams& p) {
   if (s.series_apl_nits > 0.0) p.fs_series = s.series_apl_nits * p.sdr_white / grade_limits::kSdrWhiteNits;
   if (!s.scene_light) return;
   p.fs_apl = std::max(s.scene_light->apl_nits, 0.0) * p.sdr_white / grade_limits::kSdrWhiteNits;
 }
 
-// Le peps de la passe anime (100 % : la méthode telle quelle).
+// The punch of the anime pass (100%: the method as is).
 void apply_anime(const GradeSettings& s, GradeParams& p) {
   p.an_punch = std::clamp((s.anime_contrast - 100) / 100.0, -1.0, 2.0);
   p.an_chroma = std::clamp(s.anime_saturation / 100.0, 0.0, 2.0);
-  // Les couleurs étendues, toujours entières : le grade HDR profite du gamut de l'écran ; qui veut les
-  // couleurs de la source coupe le grade.
+  // Extended colors, always whole: the HDR grade uses the display's gamut; whoever wants the source's colors
+  // turns the grade off.
   p.an_gamut = 1.0;
   p.emit_strength = s.emitters ? 1.0 : 0.0;
   p.emit_view = s.emitters_mask ? 1.0 : 0.0;
@@ -71,13 +70,13 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
     return std::unexpected(ok.error());
 
   const double peak = context.peak_nits;
-  // Le blanc papier (203 nits) reste sous le pic.
+  // Paper white (203 nits) stays below the peak.
   const double paper = std::floor(std::min(grade_limits::kSdrWhiteNits, 0.75 * peak) + 0.5);
-  // La route native (le défaut) ; ou le mode SDR sur une sortie HDR10 : l'image SDR est gradée dans le
-  // conteneur PQ au blanc papier (éclats limités), au lieu de rester sans grade.
+  // The native route (the default); or SDR mode on an HDR10 output: the SDR image is graded in the PQ
+  // container at paper white (limited highlights), instead of staying ungraded.
   const bool native = context.route == core::HdrMode::Native;
   GradeDecision decision;
-  // Une sortie SDR prend le grade PQ ramené au SDR (sdr_tonemap) ; une source HDR n'est pas gradée.
+  // An SDR output takes the PQ grade brought back to SDR (sdr_tonemap); an HDR source is not graded.
   if (!s.grade || !context.enabled || !context.output_pq || context.source_hdr) return decision;
   decision.mode = GradeMode::Native;
 
@@ -87,13 +86,12 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
   p.shadows = shadows_effect(s.shadows);
   p.shadow_knee = shadow_knee_for(s.shadows, paper);
   p.sdr_white = grade_limits::kSdrWhiteNits;
-  // La route native place le blanc de la source à 203 nits ; le mode SDR sur une sortie HDR10 garde le blanc
-  // papier.
+  // The native route puts the source's white at 203 nits; SDR mode on an HDR10 output keeps paper white.
   if (native) {
     p.adapt = 1.0;
     p.paper = 0.5 * peak;
   }
-  // Sans vrai noir (écran non OLED, ou coupé), la passe est sautée.
+  // Without true black (non-OLED display, or turned off), the pass is skipped.
   p.black_lo = s.true_black ? s.black_lo : 0.0;
   p.black_hi = s.true_black ? s.black_hi : 0.0;
   apply_anime(s, p);
@@ -102,16 +100,16 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& s, const
 }
 
 void sdr_tonemap(GradeParams& p) {
-  // Sans la pile de LUT : réglée pour compenser la compression de KWin, elle porte le blanc SDR vers 5 500
-  // nits, et la courbe vers le SDR en écrêterait le quart de la plage au blanc (audit F5).
+  // Without the LUT stack: tuned to compensate KWin's compression, it carries SDR white toward 5,500 nits,
+  // and the curve toward SDR would clip a quarter of the range at white.
   p.look_mixes.fill(0.0);
   p.look_pq = 0.0;
   p.emit_strength = 0.0;
   p.emit_view = 0.0;
   p.sdr_tm = 1.0;
-  // Le vrai noir reste (A41-07) : ses seuils sont mesurés sur cette sortie, en nits de l'image PQ que la
-  // dernière passe ramène au SDR (PlaceboScreen::grade_ramp).
-  // Le blanc de la source, la clé de la scène, la marge au-dessus des surfaces.
+  // True black stays: its thresholds are measured on this output, in nits of the PQ image that the last pass
+  // brings back to SDR (PlaceboScreen::grade_ramp). The source's white, the scene's key, the margin above
+  // surfaces.
   const double white = p.adapt > 0.5 ? p.sdr_white : p.paper;
   const double key = std::clamp((p.fs_apl >= 0.0 ? p.fs_apl : 0.15 * white) / p.sdr_white, 0.0, 1.0);
   const double t = std::clamp((key - 0.30) / 0.40, 0.0, 1.0);

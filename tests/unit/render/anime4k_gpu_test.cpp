@@ -1,5 +1,5 @@
-// Anime4K (render/anime4k.h) : les shaders embarqués lus par libplacebo et rendus sur une image synthétique.
-// Lavapipe suffit ; sans appareil Vulkan, les tests [gpu] se sautent.
+// Anime4K (render/anime4k.h): the embedded shaders read by libplacebo and rendered on a synthetic image.
+// Lavapipe is enough; without a Vulkan device, the [gpu] tests are skipped.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,10 +19,10 @@ namespace {
 
 using namespace gpu_test;
 
-constexpr int kIn = 128;  // l'image de travail ; Anime4K la double
+constexpr int kIn = 128;  // the working image; Anime4K doubles it
 
-// Un disque sombre au trait net sur un fond clair, réduit par une moyenne 4 × 4 (une ligne d'anime réduite :
-// bord anticrénelé, que l'agrandissement doit garder net).
+// A dark disc with a sharp line on a light background, downscaled by a 4 × 4 mean (a downscaled anime line:
+// antialiased edge, which the upscale must keep sharp).
 std::vector<std::uint16_t> disc() {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kIn) * kIn * 4);
   for (int y = 0; y < kIn; ++y) {
@@ -44,7 +44,7 @@ std::vector<std::uint16_t> disc() {
   return pixels;
 }
 
-// L'image rendue sur une cible de side × side (canal rouge, de 0 à 1), avec ces hooks.
+// The image rendered on a side × side target (red channel, from 0 to 1), with these hooks.
 std::vector<double> rendered(Gpu& gpu, const std::vector<std::uint16_t>& source,
                              std::span<const pl_hook* const> hooks, int side) {
   const pl_gpu g = gpu.vk->gpu;
@@ -88,7 +88,7 @@ std::vector<double> rendered(Gpu& gpu, const std::vector<std::uint16_t>& source,
   return red;
 }
 
-// La pente la plus forte de la ligne du milieu : un bord plus net la rend plus raide.
+// The steepest slope of the middle row: a sharper edge makes it steeper.
 double steepest(const std::vector<double>& image, int side) {
   const auto row = static_cast<std::size_t>(side / 2) * static_cast<std::size_t>(side);
   double best = 0.0;
@@ -124,15 +124,15 @@ TEST_CASE("Anime4K : chaque jeu de shaders se lit et agrandit net", "[render][gp
     CHECK(shaders->choice() == choice);
     CHECK(shaders->hooks().size() == (choice.mode == Anime4kMode::C ? 2U : 3U));
     const std::vector<double> sharp = rendered(gpu, source, shaders->hooks(), kIn * 2);
-    // Les shaders ont tourné : l'image n'est pas celle du filtre seul, et le trait est plus raide.
+    // The shaders ran: the image is not the filter's alone, and the line is steeper.
     CHECK(mean_gap(sharp, plain) > 1e-3);
     CHECK(steepest(sharp, kIn * 2) > steepest(plain, kIn * 2));
-    // Le plafonnement des hautes lumières (Clamp_Highlights) : le côté clair du trait ne déborde pas plus
-    // que celui du filtre seul (ses lobes négatifs). Le côté sombre, lui, se creuse : Restore et le ×2
-    // d'Anime4K renforcent les traits sombres (sur ce bord, jusqu'au noir), c'est leur rôle.
+    // Highlight clamping (Clamp_Highlights): the light side of the line does not overshoot more than the
+    // filter alone (its negative lobes). The dark side, however, deepens: Restore and Anime4K's ×2 strengthen
+    // dark lines (on this edge, down to black), that is their job.
     const double plain_high = std::ranges::max(plain);
     CHECK(std::ranges::max(sharp) <= plain_high + 0.004);
-    // Les aplats, loin du trait, gardent leur valeur.
+    // Flat areas, far from the line, keep their value.
     const auto at = [&](int x, int y) { return sharp[static_cast<std::size_t>(y * kIn * 2 + x)]; };
     CHECK(std::abs(at(kIn, kIn) - 0.15) < 0.01);
     CHECK(std::abs(at(4, 4) - 0.8) < 0.01);
@@ -140,26 +140,26 @@ TEST_CASE("Anime4K : chaque jeu de shaders se lit et agrandit net", "[render][gp
 }
 
 TEST_CASE("Anime4K : sur une fenêtre à peine plus grande que l'image, pas de ×2", "[render][gpu][anime4k]") {
-  // La condition //!WHEN des shaders ×2 : la fenêtre doit dépasser 1,2 fois l'image. En dessous, le ×2 serait
-  // réduit aussitôt, Anime4K ne garde que sa restauration (A) ou rien (C).
+  // The //!WHEN condition of the ×2 shaders: the window must exceed 1.2 times the image. Below that, the ×2
+  // would be downscaled right away, so Anime4K only keeps its restoration (A) or nothing (C).
   Gpu gpu;
   require_device(gpu);
   const std::vector<std::uint16_t> source = disc();
   const int side = kIn + kIn / 8;  // 1,125
   const std::vector<double> plain = rendered(gpu, source, {}, side);
-  // C sans son ×2 : il ne reste que le plafond des hautes lumières, qui retire les lobes clairs du filtre,
-  // sans raidir le trait.
+  // C without its ×2: only the highlight ceiling remains, which removes the filter's light lobes, without
+  // steepening the line.
   auto c = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::C});
   REQUIRE(c);
   const std::vector<double> c_only = rendered(gpu, source, c->hooks(), side);
   CHECK(mean_gap(c_only, plain) < 5e-3);
   CHECK(steepest(c_only, side) <= steepest(plain, side) + 0.01);
-  // A garde sa restauration (sans //!WHEN) : le trait se raidit même sans ×2.
+  // A keeps its restoration (without //!WHEN): the line steepens even without ×2.
   auto a = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::A});
   REQUIRE(a);
   const std::vector<double> a_only = rendered(gpu, source, a->hooks(), side);
   CHECK(steepest(a_only, side) > steepest(c_only, side) + 0.02);
-  // Et sur une fenêtre au double, C agrandit bien : ce n'est pas le ×2 qui manque à C plus haut.
+  // And on a window twice as large, C does upscale: it is not the ×2 that is missing from C above.
   CHECK(mean_gap(rendered(gpu, source, c->hooks(), kIn * 2), rendered(gpu, source, {}, kIn * 2)) > 1e-3);
 }
 
@@ -169,7 +169,8 @@ TEST_CASE("Anime4K : déplacé, le jeu de shaders reste valide", "[render][gpu][
   auto made = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::B});
   REQUIRE(made);
   Anime4k moved = std::move(*made);
-  CHECK(made->hooks().empty());  // NOLINT(bugprone-use-after-move) : l'état laissé est vide, c'est le test
+  CHECK(made->hooks().empty());  // NOLINT(bugprone-use-after-move): the state left behind is empty, that is
+                                 // the test
   CHECK(moved.hooks().size() == 3U);
   auto other = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Quality, .mode = Anime4kMode::C});
   REQUIRE(other);

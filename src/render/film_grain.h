@@ -1,13 +1,13 @@
-// La resynthèse du grain AV1 à l'affichage (docs/av1-grain.md) : le décodeur a laissé le grain de côté
-// (--grain-split), la chaîne a travaillé sur l'image propre, l'écran rajoute le grain sur l'image montrée.
+// AV1 grain resynthesis at display time (docs/av1-grain.md): the decoder left the grain aside
+// (--grain-split), the chain worked on the clean image, the display adds the grain back onto the shown image.
 //
-// Un hook de libplacebo sur RGB_INPUT, avant le grade, en trois passes :
-//  1. l'image montrée réduite à la taille de la source décodée et repassée en YCbCr (matrice de la source) ;
-//  2. le grain de libplacebo (pl_shader_film_grain, la synthèse de la norme AV1) sur ce YCbCr, puis l'écart
-//     grainée − propre en RVB : le grain seul, modulé par la luma d'origine comme le ferait le décodeur ;
-//  3. cet écart agrandi (Catmull-Rom) et ajouté à l'image montrée.
-// Le grain garde ainsi la taille voulue par l'encodeur, quelle que soit celle de l'image agrandie. La chroma
-// du grain est synthétisée en 4:4:4 : un grain de chroma plus fin que celui d'une source 4:2:0.
+// A libplacebo hook on RGB_INPUT, before the grade, in three passes:
+// 1. the shown image downscaled to the decoded source size and converted back to YCbCr (the source's matrix);
+// 2. libplacebo's grain (pl_shader_film_grain, the AV1 standard's synthesis) on this YCbCr, then the grained
+//     − clean difference in RGB: the grain alone, modulated by the original luma as the decoder would do;
+//  3. this difference upscaled (Catmull-Rom) and added to the shown image.
+// The grain thus keeps the size the encoder intended, whatever the size of the upscaled image. The grain's
+// chroma is synthesized in 4:4:4: a finer chroma grain than a 4:2:0 source's.
 #pragma once
 
 #include <cstdint>
@@ -20,14 +20,14 @@
 
 namespace kirari::render {
 
-// La graine d'une image d'instant t = t_num / t_den dans sa paire : 0 pour une image source (le grain même du
-// décodeur), un grain neuf pour une image intermédiaire, le même pour le même instant de la même paire.
-// L'écran et l'export la calculent pareil.
+// The seed of a frame at instant t = t_num / t_den in its pair: 0 for a source frame (the decoder's own
+// grain), fresh grain for an intermediate frame, the same for the same instant of the same pair. The display
+// and the export compute it the same way.
 inline std::uint64_t grain_salt(std::int64_t t_num, std::int64_t t_den) {
   return t_num != 0 ? (static_cast<std::uint64_t>(t_num) << 32U) ^ static_cast<std::uint64_t>(t_den) : 0;
 }
 
-// Les paramètres pour libplacebo ; salt comme pour FilmGrain::hook_for.
+// The parameters for libplacebo; salt as for FilmGrain::hook_for.
 pl_film_grain_data film_grain_data(const Av1Grain& grain, std::uint64_t salt);
 
 class FilmGrain {
@@ -39,17 +39,17 @@ class FilmGrain {
   FilmGrain& operator=(FilmGrain&&) = delete;
   ~FilmGrain();
 
-  // Le hook de l'image qui vient, nullptr sans grain. salt change la graine : 0 pour une image source (le
-  // grain même du décodeur), une autre valeur pour chaque image intermédiaire, pour qu'un grain ne se fige
-  // pas sur plusieurs images montrées.
+  // The hook of the coming frame, nullptr without grain. salt changes the seed: 0 for a source frame (the
+  // decoder's own grain), another value for each intermediate frame, so that grain does not freeze over
+  // several shown frames.
   const pl_hook* hook_for(const Av1Grain* grain, std::uint64_t salt);
 
-  // L'intensité du grain ajouté, de 0 (aucun : hook_for rend nullptr) à 1 (celui de l'encodeur) ; le réglage
-  // Grain du menu, en %.
+  // The strength of the added grain, from 0 (none: hook_for returns nullptr) to 1 (the encoder's); the menu's
+  // Grain setting, in %.
   void set_strength(double strength);
   double strength() const { return strength_; }
 
-  // Passes réussies et échouées, pour le journal.
+  // Successful and failed passes, for the log.
   std::uint64_t applied() const { return applied_; }
   std::uint64_t failed() const { return failed_; }
 

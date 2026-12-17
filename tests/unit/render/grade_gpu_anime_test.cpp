@@ -1,5 +1,5 @@
-// Le grade HDR (méthode « HDR anime ») sur le GPU : point à point, les surfaces gardent leur niveau d'un plan
-// à l'autre et leur grain, et rien ne dépend du voisinage ni des images d'avant. Mêmes conditions que
+// The HDR grade ("anime HDR" method) on the GPU: per pixel, surfaces keep their level from one shot to the
+// next and their grain, and nothing depends on the neighborhood or on previous frames. Same conditions as
 // grade_gpu_test.cpp.
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@ using namespace gpu_test;
 
 namespace {
 
-// Une image dont chaque colonne x est un gris de `nits(x)` (les lignes sont identiques).
+// An image whose every column x is a gray of `nits(x)` (the rows are identical).
 template <typename F>
 std::vector<std::uint16_t> columns(F nits) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
@@ -46,7 +46,7 @@ double luma(const Rgb& px) {
   return 0.2627 * px[0] + 0.6780 * px[1] + 0.0593 * px[2];
 }
 
-// La teinte d'Oklab (en degrés) d'un pixel BT.2020 linéaire.
+// The Oklab hue (in degrees) of a linear BT.2020 pixel.
 double oklab_hue(const Rgb& px) {
   constexpr std::array<std::array<double, 3>, 3> kLms{{{0.6166884418, 0.3601590705, 0.0230432935},
                                                        {0.2651401962, 0.6358564847, 0.0990302336},
@@ -66,7 +66,7 @@ TEST_CASE("HDR anime : une surface garde son niveau et son grain", "[render][gpu
   require_device(gpu);
   REQUIRE(gpu.grade);
   for (const double level : {60.0, 160.0, 190.0}) {
-    // Un grain d'un damier de ±3 % de luminance sur une surface uniforme (peau pâle, mur, chemise).
+    // A checkerboard grain of ±3% luminance on a uniform surface (pale skin, wall, shirt).
     const auto line =
         graded_rgb(gpu, columns([&](int x) { return level * (x % 2 == 0 ? 1.03 : 0.97); }), anime_params());
     double mean_in = 0.0, mean_out = 0.0, dev_out = 0.0;
@@ -81,23 +81,22 @@ TEST_CASE("HDR anime : une surface garde son niveau et son grain", "[render][gpu
       dev_out += std::abs(luma(line[static_cast<std::size_t>(x)]) - mean_out);
     dev_out /= n;
     INFO("niveau " << level << " : sortie " << mean_out << " nits");
-    // Le relèvement fixe (1,15), sans montée vers les éclats ni décision par pixel.
+    // The fixed lift (1.15), without a rise toward highlights or a per-pixel decision.
     CHECK(mean_out == Catch::Approx(1.15 * mean_in).epsilon(0.03));
-    // Le grain garde son contraste relatif (3 % de la luminance, à 10 % près).
+    // The grain keeps its relative contrast (3% of the luminance, to within 10%).
     CHECK(dev_out / mean_out == Catch::Approx(0.03).epsilon(0.10));
   }
 }
 
-// Décembre 2026 : la détection des émetteurs est retirée. Elle prenait des aplats clairs (dents, peaux pâles,
-// décors) et le grain pour des lumières, et y posait des plaques et des points blancs. Ces tests tombaient
-// tous sur l'ancien grade.
+// Emitter detection is removed. It took bright flat areas (teeth, pale skin, sets) and grain for lights, and
+// put patches and white dots on them. These tests all failed on the old grade.
 TEST_CASE("HDR anime : un aplat clair isolé sort comme le même aplat partout", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // Un aplat de 195 nits (des dents, un visage pâle) de 48 colonnes sur un fond sombre de 3 nits : l'ancien
-  // grade le montait vers les éclats (plus clair que sa zone et près du blanc). Il sort comme 195 nits sur
-  // toute l'image.
+  // A 195-nit flat area (teeth, a pale face) of 48 columns on a dark 3-nit background: the old grade raised
+  // it toward highlights (brighter than its area and near white). It comes out as 195 nits over the whole
+  // image.
   const double alone = luma(
       graded_rgb(gpu, columns([](int x) { return x >= 104 && x < 152 ? 195.0 : 3.0; }), anime_params())[128]);
   const double everywhere = luma(graded_rgb(gpu, columns([](int) { return 195.0; }), anime_params())[128]);
@@ -110,9 +109,8 @@ TEST_CASE("HDR anime : le grain d'un blanc ne fait ni point ni plaque", "[render
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // Un blanc à 190 nits avec un grain de ±12 % (pseudo-aléatoire, quelques pixels isolés à +25 %) : l'ancien
-  // grade en faisait des étincelles. Chaque pixel sort au même rapport que son entrée, quel que soit son
-  // voisinage.
+  // A white at 190 nits with ±12% grain (pseudo-random, a few isolated pixels at +25%): the old grade turned
+  // it into sparks. Each pixel comes out at the same ratio as its input, whatever its neighborhood.
   std::vector<std::uint16_t> image(static_cast<std::size_t>(kSide) * kSide * 4);
   std::vector<double> in_nits(static_cast<std::size_t>(kSide));
   std::uint32_t seed = 12345U;
@@ -136,7 +134,7 @@ TEST_CASE("HDR anime : le grain d'un blanc ne fait ni point ni plaque", "[render
     lo = std::min(lo, ratio);
     hi = std::max(hi, ratio);
   }
-  // À 2 % près : la sortie est quantifiée vers 10 bits PQ (un code vaut environ 1 % à 200 nits).
+  // To within 2%: the output is quantized to 10-bit PQ (one code is about 1% at 200 nits).
   INFO("rapport sortie / entrée de " << lo << " à " << hi);
   CHECK(lo > 1.15 * 0.98);
   CHECK(hi < 1.15 * 1.02);
@@ -146,8 +144,8 @@ TEST_CASE("HDR anime : une image ne dépend pas de celles d'avant", "[render][gp
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // Le grade n'a plus de mémoire : la même image sort pareille après une suite sombre ou une suite claire
-  // (l'ancienne mémoire des blocs gardait une lumière allumée d'une image à l'autre).
+  // The grade has no memory anymore: the same image comes out the same after a dark sequence or a bright one
+  // (the old block memory kept a light on from one frame to the next).
   const auto frame = columns([](int x) { return x >= 104 && x < 152 ? 170.0 : 20.0; });
   for (int i = 0; i < 4; ++i) graded_codes(gpu, uniform(1.0), anime_params());
   const std::vector<Rgb> after_dark = graded_codes(gpu, frame, anime_params());
@@ -161,9 +159,9 @@ TEST_CASE("HDR anime vers un écran SDR : le rendu PQ revient au SDR, identique 
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // Sans relèvement des surfaces ni éclat, l'aller-retour SDR → PQ → SDR rend l'image ; au-dessus du genou
-  // (90 % du blanc des surfaces) la courbe compresse, sans jamais dépasser le blanc ni redescendre ; le blanc
-  // des surfaces sort à 95 % au moins (P3.60), pas en gris clair.
+  // Without surface lift or highlights, the SDR → PQ → SDR round trip returns the image; above the knee (90%
+  // of surface white) the curve compresses, never exceeding white or going back down; surface white comes out
+  // at 95% at least, not as light gray.
   GradeParams p = anime_params();
   p.an_lift = 1.0;
   sdr_tonemap(p);
@@ -185,7 +183,7 @@ TEST_CASE("HDR anime : le peps (contraste, saturation) se règle, identité à 1
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // Une surface sombre (30 nits) et une claire (150 nits) : le contraste écarte les deux autour du pivot.
+  // A dark surface (30 nits) and a bright one (150 nits): contrast spreads the two around the pivot.
   const auto grays = columns([](int x) { return x < kSide / 2 ? 30.0 : 150.0; });
   const auto plain = graded_rgb(gpu, grays, anime_params());
   GradeParams punchy = anime_params();
@@ -196,7 +194,7 @@ TEST_CASE("HDR anime : le peps (contraste, saturation) se règle, identité à 1
   CHECK(luma(lifted[dark]) < luma(plain[dark]));
   CHECK(luma(lifted[bright]) > luma(plain[bright]));
 
-  // Une surface colorée : la saturation écarte les canaux de la luminance, sans canal négatif.
+  // A colored surface: saturation spreads the channels from the luminance, without a negative channel.
   std::vector<std::uint16_t> tinted = columns([](int) { return 80.0; });
   for (std::size_t i = 0; i < tinted.size(); i += 4)
     tinted[i + 2] = static_cast<std::uint16_t>(std::lround(nits_to_pq(40.0) * 65535.0));
@@ -207,7 +205,7 @@ TEST_CASE("HDR anime : le peps (contraste, saturation) se règle, identité à 1
   const auto mid = static_cast<std::size_t>(kSide / 2);
   CHECK(more[mid][0] - more[mid][2] > 1.2 * (base[mid][0] - base[mid][2]));
   CHECK(more[mid][2] >= 0.0);
-  // La luminance ne bouge pas : seule la couleur change.
+  // Luminance does not move: only the color changes.
   CHECK(luma(more[mid]) == Catch::Approx(luma(base[mid])).epsilon(0.02));
 }
 
@@ -215,7 +213,7 @@ TEST_CASE("HDR anime : la saturation garde la teinte d'un bleu (Oklab)", "[rende
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // Un bleu d'anime (ciel, uniforme) : en RVB linéaire, l'écart à la luminance le tournait vers le violet.
+  // An anime blue (sky, uniform): in linear RGB, the gap to the luminance turned it toward violet.
   std::vector<std::uint16_t> blue = columns([](int) { return 30.0; });
   const auto code = [](double nits) {
     return static_cast<std::uint16_t>(std::lround(nits_to_pq(nits) * 65535.0));
@@ -240,16 +238,16 @@ TEST_CASE("HDR anime : les noirs profonds suivent la série, pas le plan (P3.52)
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  const auto dim = columns([](int) { return 2.0; });  // un gris sombre, sous le genou des noirs
+  const auto dim = columns([](int) { return 2.0; });  // a dark gray, below the black knee
   GradeParams night = anime_params();
   night.shadows = 1.0;
-  night.fs_series = 1.0;  // série très sombre
+  night.fs_series = 1.0;  // very dark series
   GradeParams none = night;
   none.shadows = 0.0;
   GradeParams day = night;
-  day.fs_series = 150.0;  // série très claire
+  day.fs_series = 150.0;  // very bright series
   GradeParams bright_shot = day;
-  bright_shot.fs_apl = 150.0;  // un plan clair puis un plan sombre de la même série
+  bright_shot.fs_apl = 150.0;  // a bright shot then a dark shot of the same series
   GradeParams dark_shot = day;
   dark_shot.fs_apl = 5.0;
   const auto mid = static_cast<std::size_t>(kSide / 2);

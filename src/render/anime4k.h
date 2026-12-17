@@ -1,14 +1,13 @@
-// Anime4K (third_party/anime4k, MIT) : un agrandissement ×2 en shaders de mpv, lus par libplacebo comme les
-// hooks du grade, sans moteur de réseau. C'est le plancher des petites cartes (iGPU, cartes sans unités
-// matricielles) : il ne demande ni TensorRT ni Vulkan de calcul, seulement le rendu de la présentation.
+// Anime4K (third_party/anime4k, MIT): a ×2 upscale in mpv shaders, read by libplacebo like the grade hooks,
+// without a network engine. It is the floor for small cards (iGPUs, cards without matrix units): it needs
+// neither TensorRT nor Vulkan compute, only presentation rendering.
 //
-// Les shaders se posent sur MAIN, avant le filtre qui étire vers la fenêtre, dans l'ordre de la chaîne
-// « Mode X » d'Anime4K pour mpv : le plafonnement des hautes lumières (sa mesure sur MAIN, son plafond sur
-// PREKERNEL), la restauration (A : Restore, B : Restore Soft ; C : aucune), puis un seul ×2 (Upscale, ou
-// Upscale Denoise en C). Le second ×2 de mpv (et ses AutoDownscalePre) n'est pas repris : comme SPAN, Anime4K
-// double l'image de travail, et libplacebo l'ajuste à la fenêtre. Le ×2 ne tourne que si la fenêtre est au
-// moins 1,2 fois plus grande que l'image (sa condition //!WHEN) : sur une fenêtre plus petite, il serait
-// réduit aussitôt.
+// The shaders go on MAIN, before the filter that stretches to the window, in the order of Anime4K's "Mode X"
+// chain for mpv: highlight clamping (its measurement on MAIN, its ceiling on PREKERNEL), restoration (A:
+// Restore, B: Restore Soft; C: none), then a single ×2 (Upscale, or Upscale Denoise in C). mpv's second ×2
+// (and its AutoDownscalePre) is not used: like SPAN, Anime4K doubles the working image, and libplacebo fits
+// it to the window. The ×2 only runs if the window is at least 1.2 times larger than the image (its //!WHEN
+// condition): on a smaller window, it would be downscaled right away.
 #pragma once
 
 #include <cstdint>
@@ -24,12 +23,12 @@
 
 namespace kirari::render {
 
-// La taille des réseaux : M (Rapide, le jeu « lower-end GPU » d'Anime4K) ou VL (Qualité, le jeu « higher-end
-// GPU »). Chaque cran de taille double à peu près le temps (S, M, L, VL : ×2 à chaque pas, selon Anime4K).
+// The network size: M (Fast, Anime4K's "lower-end GPU" set) or VL (Quality, the "higher-end GPU" set). Each
+// size step roughly doubles the time (S, M, L, VL: ×2 at each step, according to Anime4K).
 enum class Anime4kSize : std::uint8_t { Fast, Quality };
-// Les modes d'Anime4K (md/GLSL_Instructions_Advanced.md) : A pour une image floue et rééchantillonnée (la
-// plupart des anime 1080p, les vieux SD) ; B pour peu de flou et des défauts de réduction (la plupart des
-// 720p, un 1080p réduit en 720p) ; C pour une image sans dégradation (un 1080p réduit en 480p).
+// Anime4K's modes (md/GLSL_Instructions_Advanced.md): A for a blurry, resampled image (most 1080p anime, old
+// SD); B for little blur and downscale artifacts (most 720p, a 1080p downscaled to 720p); C for an image
+// without degradation (a 1080p downscaled to 480p).
 enum class Anime4kMode : std::uint8_t { A, B, C };
 
 struct Anime4kChoice {
@@ -38,21 +37,20 @@ struct Anime4kChoice {
   friend bool operator==(const Anime4kChoice&, const Anime4kChoice&) = default;
 };
 
-std::string_view name(Anime4kMode mode);  // « A », « B », « C »
-std::string_view name(Anime4kSize size);  // « M », « VL » : la taille des réseaux d'Anime4K
+std::string_view name(Anime4kMode mode);  // "A", "B", "C"
+std::string_view name(Anime4kSize size);  // "M", "VL": the size of Anime4K's networks
 
-// Le mode qui va à l'image de travail : une source réduite d'au moins 1,75 fois (1080p vers 540p ou 480p)
-// arrive nette et sans défaut, C ; réduite moins (1080p vers 720p), B. Une source gardée telle quelle : B
-// pour une 720p (de 600 à 899 lignes), A pour une 1080p et plus comme pour les SD sous 600 lignes. Hauteurs
-// inconnues (0) : A.
+// The mode that suits the working image: a source downscaled by at least 1.75 times (1080p to 540p or 480p)
+// arrives sharp and clean, C; downscaled less (1080p to 720p), B. A source kept as is: B for a 720p (600 to
+// 899 lines), A for a 1080p and above as for SD under 600 lines. Unknown heights (0): A.
 Anime4kMode anime4k_mode(int source_height, int work_height);
 
-// Les textes des shaders d'un choix, dans leur ordre de passage (pour la construction et les tests).
+// The shader texts of a choice, in the order they run (for the build and the tests).
 std::vector<std::string_view> anime4k_texts(Anime4kChoice choice);
 
 class Anime4k {
  public:
-  // VendorCallFailed : libplacebo refuse un des shaders (le nom du shader dans le détail).
+  // VendorCallFailed: libplacebo refuses one of the shaders (the shader's name in the detail).
   static std::expected<Anime4k, Refusal> create(pl_gpu gpu, Anime4kChoice choice);
 
   Anime4k(Anime4k&& other) noexcept;
@@ -62,7 +60,7 @@ class Anime4k {
   ~Anime4k();
 
   Anime4kChoice choice() const { return choice_; }
-  // Les hooks à poser devant les autres (netteté, grade), dans cet ordre.
+  // The hooks to put before the others (sharpening, grade), in this order.
   std::span<const pl_hook* const> hooks() const { return hooks_; }
 
  private:
@@ -73,8 +71,8 @@ class Anime4k {
   std::vector<const pl_hook*> hooks_;
 };
 
-// La passe est-elle d'Anime4K ? Ses descriptions portent toutes « Anime4K- » : le temps GPU de chaque
-// image se compte à part, comme celui du grade.
+// Is the pass Anime4K's? Its descriptions all carry "Anime4K-": the GPU time of each frame is counted
+// separately, like the grade's.
 bool is_anime4k_pass(std::string_view description);
 
 }  // namespace kirari::render

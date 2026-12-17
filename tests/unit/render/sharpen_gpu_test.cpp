@@ -1,5 +1,5 @@
-// La netteté sur le GPU (render/sharpen.h) : le hook embarqué rendu par libplacebo sur une marche
-// synthétique, cible identique à la source. Lavapipe suffit ; sans appareil Vulkan, le test se saute.
+// Sharpening on the GPU (render/sharpen.h): the embedded hook rendered by libplacebo on a synthetic step,
+// target identical to the source. Lavapipe is enough; without a Vulkan device, the test is skipped.
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -16,7 +16,7 @@ namespace {
 
 using namespace gpu_test;
 
-// Une marche verticale : à gauche `dark`, à droite `light` (codes 16 bits, gris).
+// A vertical step: `dark` on the left, `light` on the right (16-bit codes, gray).
 std::vector<std::uint16_t> step(double dark, double light) {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
@@ -30,8 +30,8 @@ std::vector<std::uint16_t> step(double dark, double light) {
   return pixels;
 }
 
-// La ligne du milieu, en valeurs de 0 à 1 (canal rouge), après le hook (ou sans hook), sur une cible de
-// `side` pixels de côté (celle de la source par défaut).
+// The middle row, in values from 0 to 1 (red channel), after the hook (or without a hook), on a target of
+// `side` pixels per side (the source's by default).
 std::vector<double> rendered(Gpu& gpu, const std::vector<std::uint16_t>& source, const pl_hook* hook,
                              int side = kSide) {
   const pl_gpu g = gpu.vk->gpu;
@@ -81,26 +81,27 @@ TEST_CASE("netteté : rien à 0, un bord plus franc sans halo, les aplats intact
   require_device(gpu);
   auto sharpen = Sharpen::create(gpu.vk->gpu);
   REQUIRE(sharpen);
-  CHECK(sharpen->hook() == nullptr);  // force 0 : aucun hook posé
+  CHECK(sharpen->hook() == nullptr);  // strength 0: no hook set
   sharpen->set_strength(2.0);
-  CHECK(sharpen->strength() == 1.0);  // bornée
+  CHECK(sharpen->strength() == 1.0);  // clamped
   REQUIRE(sharpen->hook() != nullptr);
 
   const std::vector<std::uint16_t> source = step(0.3, 0.6);
   const std::vector<double> plain = rendered(gpu, source, nullptr);
   const std::vector<double> sharp = rendered(gpu, source, sharpen->hook());
   const auto edge = static_cast<std::size_t>(kSide / 2);
-  // Le bord se creuse côté sombre et monte côté clair, au plus du quart de l'écart (sharpen.hook : pad).
+  // The edge deepens on the dark side and rises on the light side, by at most a quarter of the difference
+  // (sharpen.hook: pad).
   CHECK(sharp[edge - 1] < plain[edge - 1] - 0.005);
   CHECK(sharp[edge] > plain[edge] + 0.005);
   CHECK(sharp[edge - 1] >= 0.3 - 0.25 * 0.3 - 0.002);
   CHECK(sharp[edge] <= 0.6 + 0.25 * 0.3 + 0.002);
-  // Loin du bord, l'aplat ne bouge pas, à la précision près de la texture intermédiaire du hook
-  // (demi-flottant : un pas de 0,0005 vers 0,6).
+  // Far from the edge, the flat area does not move, up to the precision of the hook's intermediate texture
+  // (half float: a step of 0.0005 around 0.6).
   CHECK(sharp[10] == Catch::Approx(plain[10]).margin(1e-3));
   CHECK(sharp[kSide - 10] == Catch::Approx(plain[kSide - 10]).margin(1e-3));
 
-  // P3.67 : le grain d'un aplat sombre (damier de ±0,3 % autour de 4 %) n'est pas renforcé.
+  // The grain of a dark flat area (±0.3% checkerboard around 4%) is not strengthened.
   std::vector<std::uint16_t> grain(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
     for (int x = 0; x < kSide; ++x) {
@@ -116,9 +117,9 @@ TEST_CASE("netteté : rien à 0, un bord plus franc sans halo, les aplats intact
   CHECK(grain_sharp[101] == Catch::Approx(grain_plain[101]).margin(2e-4));
 }
 
-// A41-06 : le liseré se mesure en valeurs encodées quelle que soit la taille de la fenêtre. Avant, une image
-// réduite ou agrandie arrivait au hook en lumière linéaire : le quart de l'écart local y valait bien plus
-// une fois encodé, et le côté sombre d'un bord plongeait.
+// The edge is measured in encoded values whatever the window size. Before, a downscaled or upscaled image
+// reached the hook in linear light: a quarter of the local difference there was worth much more once encoded,
+// and the dark side of an edge plunged.
 TEST_CASE("netteté : le même liseré borné en fenêtre réduite ou agrandie", "[render][gpu][sharpen]") {
   Gpu gpu;
   require_device(gpu);
@@ -133,10 +134,10 @@ TEST_CASE("netteté : le même liseré borné en fenêtre réduite ou agrandie",
     const auto [plain_low, plain_high] = std::ranges::minmax(plain);
     const auto [low, high] = std::ranges::minmax(sharp);
     INFO("sans netteté " << plain_low << " à " << plain_high << ", avec " << low << " à " << high);
-    // Le filtre de mise à l'échelle a ses propres lobes : la netteté n'y ajoute que son quart de l'écart.
+    // The scaling filter has its own lobes: sharpening only adds its quarter of the difference to them.
     CHECK(low >= plain_low - 0.25 * 0.3 - 0.004);
     CHECK(high <= plain_high + 0.25 * 0.3 + 0.004);
-    CHECK(high - low > plain_high - plain_low + 0.01);  // et elle agit
+    CHECK(high - low > plain_high - plain_low + 0.01);  // and it acts
   }
 }
 

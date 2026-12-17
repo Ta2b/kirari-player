@@ -1,5 +1,5 @@
-// Grade : les hooks mpv du grade chargés par pl_mpv_user_shader_parse, et leurs paramètres.
-// Interne à render : le compositeur les passe à pl_render_image sur l'étape OUTPUT.
+// Grade: the grade's mpv hooks loaded by pl_mpv_user_shader_parse, and their parameters. Internal to render:
+// the compositor passes them to pl_render_image at the OUTPUT stage.
 #pragma once
 
 #include <array>
@@ -22,8 +22,8 @@ namespace kirari::render {
 
 class Grade {
  public:
-  // VendorCallFailed : un hook ne se lit pas ; FieldMissing : un //!PARAM attendu manque.
-  // La sortie vidéo appelle le grade avant le codage des composantes YCbCr, tandis que l'écran garde OUTPUT.
+  // VendorCallFailed: a hook cannot be read; FieldMissing: an expected //!PARAM is missing. The video output
+  // calls the grade before the YCbCr components are encoded, while the display keeps OUTPUT.
   enum class Target { Display, Yuv };
   static std::expected<Grade, Refusal> create(pl_gpu gpu, Target target = Target::Display);
 
@@ -33,11 +33,11 @@ class Grade {
   Grade& operator=(const Grade&) = delete;
   ~Grade();
 
-  // Écrit chaque valeur dans le //!PARAM du même nom ; pris en compte au prochain rendu.
+  // Writes each value into the //!PARAM of the same name; taken into account at the next render.
   void set_params(const GradeParams& params);
   const GradeParams& params() const;
-  // --hdr-metadata : la compression vers l'écran, faite par le grade (dernière passe), pour la luminosité SDR
-  // de KDE `reference` et le pic `peak` de l'écran (nits affichés) ; nullopt : passe sautée
+  // --hdr-metadata: the compression toward the display, done by the grade (last pass), for KDE's SDR
+  // brightness `reference` and the display's peak `peak` (displayed nits); nullopt: pass skipped
   // (render/output_tune.h).
   struct KwinMatch {
     double reference = 200.0;
@@ -45,35 +45,34 @@ class Grade {
     friend bool operator==(const KwinMatch&, const KwinMatch&) = default;
   };
   void set_kwin_match(std::optional<KwinMatch> match);
-  // Ce que la dernière passe rend (sommet de sa courbe, blanc des surfaces), en nits affichés ; rien quand
-  // elle est sautée.
+  // What the last pass returns (top of its curve, surface white), in displayed nits; nothing when it is
+  // skipped.
   std::optional<OutputTune> output() const;
 
-  // Le look : jusqu'à kLookSlots LUT 3D enchaînées dans le shader d'anime-hdr-look.hook, chacune lue telle
-  // quelle et mélangée à son intensité (A41-01 : réduite à une table de 65 points, la pile s'en
-  // écarterait jusqu'à 18 codes PQ). nullptr : emplacement sauté. Deux emplacements de même contenu partagent
-  // leur texture. Refait le hook du look, donc à n'appeler qu'au changement de LUT ; les intensités passent
-  // par set_params, sans rien refaire. Refus si libplacebo ne lit pas une texture : l'ancien hook reste.
+  // The look: up to kLookSlots 3D LUTs chained in the shader of anime-hdr-look.hook, each read as is and
+  // blended at its strength (reduced to a 65-point table, the stack would deviate by up to 18 PQ codes).
+  // nullptr: slot skipped. Two slots with the same content share their texture. Remakes the look hook, so
+  // only call it when a LUT changes; strengths go through set_params, without remaking anything. Refusal if
+  // libplacebo cannot read a texture: the old hook stays.
   std::expected<void, Refusal> set_looks(const std::array<const CubeLut*, kLookSlots>& luts);
-  // Les mêmes, partagées sans copie (la rampe du vrai noir reprend la pile de l'écran, C41-05).
+  // The same, shared without a copy (the true-black ramp reuses the display's stack).
   std::expected<void, Refusal> set_looks(const std::array<std::shared_ptr<const CubeLut>, kLookSlots>& luts);
-  // Les LUT posées, dans l'ordre des emplacements (nullptr : aucune) ; elles vivent jusqu'au prochain
-  // set_looks.
+  // The LUTs set, in slot order (nullptr: none); they live until the next set_looks.
   std::array<const CubeLut*, kLookSlots> looks() const;
-  // Les mêmes, partagées : un emplacement qui répète une LUT tient le même objet que le premier. Qui les
-  // garde les compare par identité, sans copie (C41-05).
+  // The same, shared: a slot that repeats a LUT holds the same object as the first. Whoever keeps them
+  // compares them by identity, without a copy.
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> shared_looks() const;
 
-  // Le look en une table (GradeParams::look_table, render/look_table.h) : vrai quand hooks() la pose à la
-  // place du hook exact ; faux sans demande, ou si le GPU l'a refusée (le hook exact reste alors).
+  // The single-table look (GradeParams::look_table, render/look_table.h): true when hooks() puts it in place
+  // of the exact hook; false without a request, or if the GPU refused it (the exact hook then stays).
   bool look_table_active() const;
-  // Les constructions de la table depuis sa création (tests).
+  // The table builds since its creation (tests).
   std::uint64_t look_table_builds() const;
 
-  // Dans l'ordre d'exécution : le grade, le look, puis le vrai noir.
+  // In execution order: the grade, the look, then the true black.
   std::span<const pl_hook* const> hooks() const;
-  // La valeur posée d'un //!PARAM du grade ou de sa dernière passe (après set_params, set_kwin_match),
-  // nullopt s'il n'y est pas.
+  // The value set for a //!PARAM of the grade or of its last pass (after set_params, set_kwin_match), nullopt
+  // if it is not there.
   std::optional<float> param(std::string_view name) const;
 
  private:

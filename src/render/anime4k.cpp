@@ -1,5 +1,5 @@
-// Anime4K (anime4k.h, docs/anime4k.md) : le mode qui convient à l'image de travail, et les shaders du
-// choix lus par libplacebo.
+// Anime4K (anime4k.h, docs/anime4k.md): the mode that suits the working image, and the chosen shaders read by
+// libplacebo.
 #include "render/anime4k.h"
 
 #include <format>
@@ -27,8 +27,8 @@ std::string_view name(Anime4kSize size) {
 
 Anime4kMode anime4k_mode(int source_height, int work_height) {
   if (source_height <= 0) return Anime4kMode::A;
-  // Réduite : le rapport dit ce que la réduction a laissé (Anime4K : « 1080p->720p downscaled » en B,
-  // « 1080p->480p downscaled » en C). 1,75 sépare 1080 → 720 (1,5) de 1080 → 540 (2).
+  // Downscaled: the ratio says what the downscale left (Anime4K: "1080p->720p downscaled" in B, "1080p->480p
+  // downscaled" in C). 1.75 separates 1080 → 720 (1.5) from 1080 → 540 (2).
   if (work_height > 0 && work_height < source_height) {
     const double ratio = static_cast<double>(source_height) / work_height;
     return ratio >= 1.75 ? Anime4kMode::C : Anime4kMode::B;
@@ -63,7 +63,7 @@ std::expected<Anime4k, Refusal> Anime4k::create(pl_gpu gpu, Anime4kChoice choice
     const pl_hook* hook = pl_mpv_user_shader_parse(gpu, text.data(), text.size());
     if (hook == nullptr) {
       for (const pl_hook*& made : hooks) pl_mpv_user_shader_destroy(&made);
-      // La première ligne //!DESC du shader refusé le nomme.
+      // The first //!DESC line of the refused shader names it.
       const std::size_t at = text.find("//!DESC ");
       const std::string_view desc = at == std::string_view::npos
                                         ? text.substr(0, 0)
