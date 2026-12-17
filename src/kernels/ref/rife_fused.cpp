@@ -16,7 +16,7 @@ std::size_t at(int y, int x, int width) {
   return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
 }
 
-// Échantillon bilinéaire d'un plan h × w en (fy, fx), coordonnées ramenées dans le plan (bords répétés).
+// Bilinear sample of an h × w plane at (fy, fx), coordinates brought into the plane (repeated edges).
 double sample(const double* plane, int height, int width, double fy, double fx) {
   fy = std::clamp(fy, 0.0, static_cast<double>(height - 1));
   fx = std::clamp(fx, 0.0, static_cast<double>(width - 1));
@@ -30,8 +30,8 @@ double sample(const double* plane, int height, int width, double fy, double fx) 
          (plane[at(y1, x0, width)] * (1.0 - wx) + plane[at(y1, x1, width)] * wx) * wy;
 }
 
-// Échantillon de Catmull-Rom (spec/rife_fused.h : RifeWarp) : position ramenée dans le plan, points répétés
-// au bord, sortie bornée au minimum et au maximum des quatre points centraux (anti-ringing local, C50-08).
+// Catmull-Rom sample (spec/rife_fused.h: RifeWarp): position brought into the plane, points repeated at the
+// edge, output clamped to the minimum and maximum of the four central points (local anti-ringing).
 double sample_cubic(const double* plane, int height, int width, double fy, double fx) {
   fy = std::clamp(fy, 0.0, static_cast<double>(height - 1));
   fx = std::clamp(fx, 0.0, static_cast<double>(width - 1));
@@ -58,7 +58,7 @@ double sample_cubic(const double* plane, int height, int width, double fy, doubl
   return std::clamp(sum, lo, hi);
 }
 
-// Resize linéaire, coordonnées demi-pixel, d'un plan h × w vers oh × ow (ONNX Resize, mode linear).
+// Linear Resize, half-pixel coordinates, of an h × w plane into oh × ow (ONNX Resize, linear mode).
 Plane resize(const double* plane, int height, int width, int out_height, int out_width) {
   Plane out(static_cast<std::size_t>(out_height) * static_cast<std::size_t>(out_width));
   const double sy = static_cast<double>(height) / out_height;
@@ -70,8 +70,8 @@ Plane resize(const double* plane, int height, int width, int out_height, int out
   return out;
 }
 
-// Les canaux first .. first + count - 1 de Z_k = DepthToSpace(Y_k) (CRD, bloc 2), ramenés en pleine
-// résolution par le Resize de sortie du bloc (facteur d_k ; aucun pour d_k = 1).
+// Channels first .. first + count - 1 of Z_k = DepthToSpace(Y_k) (CRD, block 2), brought to full resolution
+// by the block's output Resize (factor d_k; none for d_k = 1).
 std::vector<Plane> upscaled_z(const RifeFusedState& s, int k, int first, int count) {
   const int d = s.plan.reduce[static_cast<std::size_t>(k)];
   const int yh = s.height / (2 * d);
@@ -96,7 +96,7 @@ std::vector<Plane> upscaled_z(const RifeFusedState& s, int k, int first, int cou
   return planes;
 }
 
-// Le flot accumulé des blocs 0 .. blocks-1 : Σ d_i × flot de Z_i, en pleine résolution (4 plans).
+// The accumulated flow of blocks 0 .. blocks-1: Σ d_i × flow of Z_i, at full resolution (4 planes).
 std::vector<Plane> accumulated_flow(const RifeFusedState& s, int blocks) {
   const std::size_t area = static_cast<std::size_t>(s.height) * static_cast<std::size_t>(s.width);
   std::vector<Plane> flow(static_cast<std::size_t>(kFusedFlowChannels), Plane(area, 0.0));
@@ -110,9 +110,9 @@ std::vector<Plane> accumulated_flow(const RifeFusedState& s, int blocks) {
   return flow;
 }
 
-// GridSample (coins alignés, bords répétés) d'un plan h × w par le flot (pixels). La grille normalisée du
-// graphe, maillage + flot × pas ramenée par (g + 1) / 2 × (n - 1), vaut exactement x + flot : elle se calcule
-// ainsi, sans lire les plans 7 à 10 de l'entrée, que le FP16 de l'entrée v1 arrondit (A03-20).
+// GridSample (aligned corners, repeated edges) of an h × w plane by the flow (pixels). The graph's normalized
+// grid, base + flow × step brought back by (g + 1) / 2 × (n - 1), is exactly x + flow: it is computed this
+// way, without reading planes 7 to 10 of the input, which the FP16 of the v1 input rounds.
 Plane warp(const RifeFusedState& s, const double* plane, const Plane& flow_x, const Plane& flow_y,
            RifeWarp kind = RifeWarp::Bilinear) {
   const std::size_t area = static_cast<std::size_t>(s.height) * static_cast<std::size_t>(s.width);
@@ -133,7 +133,7 @@ Plane warp(const RifeFusedState& s, const double* plane, const Plane& flow_x, co
 std::vector<double> rife_fused_block_input(const RifeFusedState& s, int k) {
   const std::size_t area = static_cast<std::size_t>(s.height) * static_cast<std::size_t>(s.width);
   const int d = s.plan.reduce[static_cast<std::size_t>(k)];
-  std::vector<Plane> planes;  // le Concat plein résolution, un plan par canal
+  std::vector<Plane> planes;  // the full-resolution Concat, one plane per channel
   const auto plane_of = [](const std::vector<double>& v, std::size_t index, std::size_t size) {
     return Plane(v.begin() + static_cast<std::ptrdiff_t>(index * size),
                  v.begin() + static_cast<std::ptrdiff_t>((index + 1) * size));
@@ -145,7 +145,7 @@ std::vector<double> rife_fused_block_input(const RifeFusedState& s, int k) {
     planes.push_back(plane_of(s.input, 6, area));
   } else {
     const std::vector<Plane> flow = accumulated_flow(s, k);
-    for (std::size_t n = 0; n < 2; ++n) {  // image n puis, plus loin, son encodage
+    for (std::size_t n = 0; n < 2; ++n) {  // image n then, further on, its encoding
       const Plane& fx = flow[2 * n];
       const Plane& fy = flow[2 * n + 1];
       for (std::size_t c = 0; c < 3; ++c)
@@ -179,7 +179,7 @@ RifeFusedResult rife_fused_finish(const RifeFusedState& s, RifeWarp kind) {
   const std::size_t area = static_cast<std::size_t>(s.height) * static_cast<std::size_t>(s.width);
   const int last = s.plan.blocks - 1;
   std::vector<Plane> flow = accumulated_flow(s, last);
-  const std::vector<Plane> z = upscaled_z(s, last, 0, 5);  // flot (4) et masque (1) du dernier bloc
+  const std::vector<Plane> z = upscaled_z(s, last, 0, 5);  // flow (4) and mask (1) of the last block
   for (std::size_t c = 0; c < flow.size(); ++c) {
     for (std::size_t p = 0; p < area; ++p) flow[c][p] += z[c][p];
   }

@@ -1,30 +1,30 @@
 #version 450
-// DistilDRBA fusionné, la ConvTranspose finale du bloc 2 (4 × 4, pas 2, marge 1) réduite aux 20 canaux de Y
-// que lit la fin (le flot et le masque), par matrices coopératives de 16 × 16 × 16 : le pendant de
-// drba_tail_projection::project du backend CUDA (gpu/nvidia/nets/drba/tail.cuh). Comme dans
-// rife_fused_finish_matrix.comp, chaque phase (py, px) de Y n'a que quatre prises utiles : le point (2m + py,
-// 2n + px) de Y somme les points de F (m + py − ty, n + px − tx), ty et tx dans {0, 1}, au poids (2ty + 1 − py,
-// 2tx + 1 − px) ; une phase est un produit de matrices de K = 4 × CIN. F, la sortie du corps du bloc 2, est lue
-// en Nhwc16 ; Y est écrit en plans, comme le lit drba_fused_finish.comp. Sommes en float depuis le biais,
-// plafonnées comme to_half (C49-01), arrondies en FP16 à l'écriture de Y.
+// Fused DistilDRBA, the final ConvTranspose of block 2 (4 × 4, stride 2, pad 1) reduced to the 20 channels of
+// Y that the finish reads (the flow and the mask), with 16 × 16 × 16 cooperative matrices: the counterpart of
+// drba_tail_projection::project in the CUDA backend (gpu/nvidia/nets/drba/tail.cuh). As in
+// rife_fused_finish_matrix.comp, each phase (py, px) of Y has only four useful taps: point (2m + py, 2n + px)
+// of Y sums the points of F (m + py − ty, n + px − tx), ty and tx in {0, 1}, with weight (2ty + 1 − py, 2tx +
+// 1 − px); a phase is a matrix product with K = 4 × CIN. F, the output of block 2's body, is read in Nhwc16;
+// Y is written in planes, as drba_fused_finish.comp reads it. Sums in float from the bias, capped like
+// to_half, rounded to FP16 when Y is written.
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #extension GL_EXT_control_flow_attributes : require
 
-// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : quatre par groupe,
-// un par phase.
+// Subgroups of 32 invocations required by the host (rife_fused_finish_matrix_subgroup): four per group, one
+// per phase.
 layout(local_size_x = 128) in;
 
-// Canaux de F, multiple de 16 (l'hôte le vérifie).
+// Channels of F, a multiple of 16 (the host checks it).
 layout(constant_id = 0) const uint CIN = 96;
 
-layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;  // F : CIN canaux par point
-layout(std430, binding = 1) writeonly buffer Y { uint v[]; } y;  // 20 plans de 2 fh × 2 fw, par paires FP16
-// B : [phase py·2 + px][prise ty·2 + tx][canal de F][canal de Y, 32] en float16 (rife_fused_tail_matrix).
+layout(std430, binding = 0) readonly buffer Feature { uvec4 v[]; } feature;  // F: CIN channels per point
+layout(std430, binding = 1) writeonly buffer Y { uint v[]; } y;  // 20 planes of 2 fh × 2 fw, in FP16 pairs
+// B: [phase py·2 + px][tap ty·2 + tx][channel of F][channel of Y, 32] in float16 (rife_fused_tail_matrix).
 layout(std430, binding = 2) readonly buffer Weights { float16_t w[]; } weights;
-// Les biais des 32 canaux de B (nuls au-delà des 20 de Y), répétés sur 16 lignes : le départ des sommes.
+// The biases of B's 32 channels (zero beyond Y's 20), repeated over 16 rows: the starting sums.
 layout(std430, binding = 3) readonly buffer Bias { float v[]; } bias;
 
 layout(push_constant) uniform Push {
@@ -32,25 +32,26 @@ layout(push_constant) uniform Push {
   uint f_width;
 } pc;
 
-const uint kOut = 20u;            // canaux de Y écrits
-const uint kCols = 16u;           // points de F par ligne de la tuile : les lignes de A
-const uint kRows = 4u;            // lignes de F de la tuile
-const uint kWid = kCols + 2u;     // fenêtre de F, marge comprise
+const uint kOut = 20u;            // channels of Y written
+const uint kCols = 16u;           // points of F per tile row: the rows of A
+const uint kRows = 4u;            // rows of F in the tile
+const uint kWid = kCols + 2u;     // window of F, pad included
 const uint kWin = (kRows + 2u) * kWid;
-const uint kQuads = CIN / 8u;     // paquets de huit canaux d'un point de F
-const uint WS = CIN / 2u + 4u;    // pas d'un point de la fenêtre, en mots (multiple de 16 octets)
-const uint YS = 20u;              // pas d'un point de Y dans la tuile, en mots : 32 canaux, 8 contre les banques
+const uint kQuads = CIN / 8u;     // packets of eight channels of a point of F
+const uint WS = CIN / 2u + 4u;    // stride of a window point, in words (a multiple of 16 bytes)
+const uint YS = 20u;              // stride of a point of Y in the tile, in words: 32 channels, 8 against the
+                                  // banks
 
-// La fenêtre de F, paires FP16 par point ; une fois les produits faits, Y de la tuile tel qu'ils le rangent,
-// [ligne de F][phase][point i de la ligne][canal], paires FP16 au pas YS.
+// The window of F, FP16 pairs per point; once the products are done, the tile's Y as they store it, [row of
+// F][phase][point i of the row][channel], FP16 pairs with stride YS.
 shared uint win[kWin * WS];
 
 void main() {
   const uint t = gl_LocalInvocationID.x;
   const uint row0 = gl_WorkGroupID.y * kRows;
   const uint col0 = gl_WorkGroupID.x * kCols;
-  // Paquet k de huit canaux, point p : les invocations voisines lisent les paquets voisins d'un point, puis les
-  // points voisins d'une ligne, contigus en mémoire.
+  // Packet k of eight channels, point p: neighboring invocations read the neighboring packets of a point,
+  // then the neighboring points of a row, contiguous in memory.
   for (uint q = t; q < kWin * kQuads; q += gl_WorkGroupSize.x) {
     const uint k = q % kQuads;
     const uint p = q / kQuads;
@@ -67,8 +68,8 @@ void main() {
   }
   barrier();
 
-  // Un sous-groupe par phase, pour les kRows lignes : chaque tuile de B, lue une fois, sert aux kRows lignes,
-  // comme les poids d'une parité dans la projection du CUDA.
+  // One subgroup per phase, for the kRows rows: each tile of B, read once, serves the kRows rows, like the
+  // weights of a parity in the CUDA projection.
   const uint phase = gl_SubgroupID;
   const uint py = phase >> 1u;
   const uint px = phase & 1u;
@@ -78,9 +79,9 @@ void main() {
     coopMatLoad(lo[r], bias.v, 0u, 32u, gl_CooperativeMatrixLayoutRowMajor);
     coopMatLoad(hi[r], bias.v, 16u, 32u, gl_CooperativeMatrixLayoutRowMajor);
   }
-  // Les étapes (prise, paquet de 16 canaux), en boucle et non déroulées : déroulées, ACO (RDNA 3) avançait
-  // toutes leurs lectures et débordait de 460 VGPR. Les tuiles de B de l'étape suivante sont lues avant les
-  // produits de l'étape courante.
+  // The steps (tap, packet of 16 channels), in a loop and not unrolled: unrolled, ACO (RDNA 3) hoisted all
+  // their reads and overflowed at 460 VGPRs. The B tiles of the next step are read before the products of the
+  // current step.
   const uint kSteps = 4u * (CIN / 16u);
   coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b0;
   coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b1;
@@ -89,7 +90,7 @@ void main() {
   [[dont_unroll]] for (uint step = 0u; step < kSteps; ++step) {
     const uint tap = step / (CIN / 16u);
     const uint c16 = 16u * (step % (CIN / 16u));
-    // B : [phase][prise][canal][32] ; l'étape s commence à (phase · 4 · CIN + 16 s) lignes de 32.
+    // B: [phase][tap][channel][32]; step s starts at (phase · 4 · CIN + 16 s) rows of 32.
     const uint next = (phase * 4u * CIN + 16u * min(step + 1u, kSteps - 1u)) * 32u;
     coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> n0;
     coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> n1;
@@ -98,7 +99,7 @@ void main() {
     const uint ty = tap >> 1u;
     const uint tx = tap & 1u;
     [[unroll]] for (uint r = 0u; r < kRows; ++r) {
-      // Le point de F (r + py − ty, i + px − tx), i de 0 à 15, dans la fenêtre (marge de 1).
+      // The point of F (r + py − ty, i + px − tx), i from 0 to 15, in the window (pad of 1).
       const uint p0 = (r + 1u + py - ty) * kWid + 1u + px - tx;
       coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
       coopMatLoad(a, win, p0 * WS + c16 / 2u, WS, gl_CooperativeMatrixLayoutRowMajor);
@@ -108,7 +109,7 @@ void main() {
     b0 = n0;
     b1 = n1;
   }
-  barrier();  // la fenêtre n'est plus lue : elle reçoit Y de la tuile
+  barrier();  // the window is no longer read: it receives the tile's Y
   [[unroll]] for (uint r = 0u; r < kRows; ++r) {
     for (int e = 0; e < lo[r].length(); ++e) {
       lo[r][e] = clamp(lo[r][e], -65504.0, 65504.0);
@@ -122,8 +123,8 @@ void main() {
   }
   barrier();
 
-  // Une paire de points de Y (2n, 2n + 1) d'une ligne et d'un canal par invocation : les phases px = 0 et 1 du
-  // point n de F, écrites en un mot ; les invocations voisines écrivent les paires voisines d'une ligne.
+  // A pair of points of Y (2n, 2n + 1) of one row and one channel per invocation: phases px = 0 and 1 of
+  // point n of F, written as one word; neighboring invocations write the neighboring pairs of a row.
   const uint yw = 2u * pc.f_width;
   const uint plane = 2u * pc.f_height * yw;
   for (uint q = t; q < kOut * 2u * kRows * kCols; q += gl_WorkGroupSize.x) {

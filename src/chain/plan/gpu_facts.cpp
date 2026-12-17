@@ -64,7 +64,7 @@ std::optional<std::pair<int, int>> nvidia_driver(const GpuFacts& gpu) {
     raw = (raw * 10) + static_cast<std::uint64_t>(c - '0');
     if (raw > 0xffffffffULL) return std::nullopt;
   }
-  // NVIDIA code driverVersion en 10.8.8.6 bits : 580.82 vaut (580 << 22) | (82 << 14).
+  // NVIDIA encodes driverVersion as 10.8.8.6 bits: 580.82 is (580 << 22) | (82 << 14).
   return std::pair{static_cast<int>(raw >> 22U), static_cast<int>((raw >> 14U) & 0xffU)};
 }
 

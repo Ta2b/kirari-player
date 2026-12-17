@@ -25,7 +25,7 @@ TEST_CASE("Anime4K : le mode suit la source et sa réduction", "[render][anime4k
   CHECK(anime4k_mode(1080, 480) == Anime4kMode::C);
   CHECK(anime4k_mode(2160, 720) == Anime4kMode::C);
   CHECK(anime4k_mode(720, 480) == Anime4kMode::B);
-  // Inconnue : A.
+  // Unknown: A.
   CHECK(anime4k_mode(0, 540) == Anime4kMode::A);
 }
 

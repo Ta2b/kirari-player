@@ -1,6 +1,6 @@
 #version 450
-// DistilDRBA fusionné, post : les encodages réduits de X_1 (moyenne des pixels 2o, 2o+1) et de X_0 (4o+1,
-// 4o+2) depuis la sortie de l'encodeur rangée dans X_2 (canaux 9 à 56). Voir drba_fused.glsl.
+// Fused DistilDRBA, post: the downscaled encodings of X_1 (mean of pixels 2o, 2o+1) and of X_0 (4o+1, 4o+2)
+// from the encoder's output stored in X_2 (channels 9 to 56). See drba_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 

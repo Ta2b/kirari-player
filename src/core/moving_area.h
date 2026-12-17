@@ -11,7 +11,7 @@ namespace kirari::core {
 
 struct MovingArea {
   std::uint32_t blocks = 0;  // blocks whose deviation exceeds the threshold
-  std::uint32_t total = 0;   // blocs de l'image
+  std::uint32_t total = 0;   // blocks of the image
   // The box of the changing blocks, in blocks, [x0, x1) × [y0, y1); empty if blocks is zero.
   std::uint32_t x0 = 0;
   std::uint32_t y0 = 0;

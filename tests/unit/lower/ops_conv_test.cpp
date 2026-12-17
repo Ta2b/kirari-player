@@ -187,7 +187,7 @@ TEST_CASE("Conv : formes incohérentes refusées", "[lower][ops][conv]") {
     m.output("y");
     return m;
   };
-  CHECK(refusal(conv_model({2, 3, 3, 3}, {})).code == RefusalCode::ShapeInvalid);  // canaux
+  CHECK(refusal(conv_model({2, 3, 3, 3}, {})).code == RefusalCode::ShapeInvalid);  // channels
   CHECK(refusal(conv_model({3, 2, 3, 3}, {attr_int("group", 2)})).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_ints("kernel_shape", {5, 5})})).code ==
         RefusalCode::ShapeInvalid);

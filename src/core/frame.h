@@ -79,15 +79,15 @@ enum class FrameMemory : std::uint8_t { Host, Cuda, Vulkan, D3d11, VaApi, VideoT
 
 // State of a Vulkan image between two submissions, as the AVVkFrame records it.
 struct VulkanImageState {
-  std::uint32_t layout = 0;                   // VkImageLayout ; 0 : VK_IMAGE_LAYOUT_UNDEFINED
+  std::uint32_t layout = 0;                   // VkImageLayout; 0: VK_IMAGE_LAYOUT_UNDEFINED
   std::uint32_t queue_family = 0xFFFF'FFFFU;  // VK_QUEUE_FAMILY_IGNORED: shared image (CONCURRENT)
 };
 
 // What a submission that reads a Vulkan image must respect (hwcontext_vulkan.h): wait for wait_value, start
 // from state with its first barrier, signal signal_value.
 struct VulkanImageAccess {
-  std::uintptr_t semaphore = 0;    // VkSemaphore timeline de l'image
-  std::uint64_t wait_value = 0;    // valeur courante de l'image
+  std::uintptr_t semaphore = 0;    // the image's timeline VkSemaphore
+  std::uint64_t wait_value = 0;    // current value of the image
   std::uint64_t signal_value = 0;  // wait_value + 1
   VulkanImageState state;
   // How the image was created (AVVulkanFramesContext): its usages (VkImageUsageFlags), its flags

@@ -20,7 +20,7 @@ struct DrbaBuffers {
   std::unique_ptr<gpu::TensorBuffer> after;
   std::unique_ptr<gpu::TensorBuffer> pair01;  // 1 × 7 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> pair12;
-  std::unique_ptr<gpu::TensorBuffer> flow;  // variante mouvement : 1 × 4 × ph × pw
+  std::unique_ptr<gpu::TensorBuffer> flow;  // motion variant: 1 × 4 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> mask;  // 1 × 1 × ph × pw
   // The two frames whose RGB planes pair01 and pair12 hold: on the same trio, only the instant changes
   // (rife_time), including when the next pair took the three buffers over as they are.
@@ -39,7 +39,7 @@ struct DrbaBuffers {
   bool after_debanded = false;  // the frame after, ingested ahead, was debanded
   std::uint32_t after_epoch = 0;
   gpu::Reduction after_reduce;                  // the downscale of its ingestion: changed live, redone
-  std::optional<gpu::PairScores> after_scores;  // mesures de (b, after), si prises
+  std::optional<gpu::PairScores> after_scores;  // measurements of (b, after), if taken
   // Measurement of (b, after) started without waiting (scores_start): read back at the first output that
   // needs it, or at the arrival of after, the GPU having then finished.
   std::optional<std::uint64_t> after_ticket;

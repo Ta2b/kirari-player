@@ -15,7 +15,7 @@ using Catch::Matchers::WithinRel;
 
 namespace {
 
-// Les n premiers pixels du bloc (bx, by) de b diffèrent de a de delta.
+// The first n pixels of block (bx, by) of b differ from a by delta.
 void touch_block(PlaneU16& b, int bx, int by, int n, int delta) {
   for (int i = 0; i < n; ++i) {
     const int x = bx * kHeldBlock + i % kHeldBlock;
@@ -34,7 +34,7 @@ TEST_CASE("coupe de scène : normalisation par la crête du format", "[detect]")
 }
 
 TEST_CASE("coupe de scène : somme calculée à la main", "[detect][parity]") {
-  // 4 × 2 : six pixels identiques, deux qui diffèrent de 51 et de 102 niveaux 8 bits.
+  // 4 × 2: six identical pixels, two that differ by 51 and 102 8-bit levels.
   PlaneU16 a(4, 2, 100);
   PlaneU16 b(4, 2, 100);
   b.at(1, 0) = 151;
@@ -42,7 +42,7 @@ TEST_CASE("coupe de scène : somme calculée à la main", "[detect][parity]") {
   const auto sum = ref::scene_diff_sum(a, b, Format::Nv12);
   REQUIRE(sum);
   CHECK_THAT(*sum, WithinAbs(51.0 / 255.0 + 102.0 / 255.0, 1e-7));
-  // P010 : mêmes écarts en 10 bits décalés, crête 65472.
+  // P010: same deviations in shifted 10 bits, peak 65472.
   PlaneU16 pa(4, 2, 100 * 64);
   PlaneU16 pb(4, 2, 100 * 64);
   pb.at(0, 0) = 300 * 64;
@@ -52,8 +52,8 @@ TEST_CASE("coupe de scène : somme calculée à la main", "[detect][parity]") {
 }
 
 TEST_CASE("coupe de scène : le score divise par l'aire de la source (Q6)", "[detect]") {
-  // 1280 × 720 : un écart uniforme de 30 niveaux donne 30 / 255 = 0,1176, sous le seuil ; 31 niveaux donnent
-  // 0,1216, au-dessus. L'aire remplie (1280 × 768) n'entre plus dans le score.
+  // 1280 × 720: a uniform deviation of 30 levels gives 30 / 255 = 0.1176, under the threshold; 31 levels give
+  // 0.1216, above. The padded area (1280 × 768) no longer enters the score.
   const RifeGeometry g = rife_geometry(1280, 720);
   const PlaneU16 a(1280, 720, 16);
   const auto score30 = ref::scene_score(a, PlaneU16(1280, 720, 46), Format::Nv12, g);
@@ -63,9 +63,9 @@ TEST_CASE("coupe de scène : le score divise par l'aire de la source (Q6)", "[de
   CHECK_THAT(*score30, WithinRel(30.0 / 255.0, tolerance::kSceneScoreRelative));
   CHECK_FALSE(is_scene_cut(*score30));
   CHECK(is_scene_cut(*score31));
-  CHECK_FALSE(is_scene_cut(kSceneCutThreshold));  // strictement au-dessus
+  CHECK_FALSE(is_scene_cut(kSceneCutThreshold));  // strictly above
   CHECK(is_scene_cut(0.1191001));
-  // Le 1080p garde la coupe d'avant : 0,120 sur l'aire remplie 1920 × 1088.
+  // 1080p keeps the former cut: 0.120 over the padded area 1920 × 1088.
   CHECK_THAT(kSceneCutThreshold, WithinRel(0.120 * 1080.0 / 1088.0, 1e-3));
   const PlaneU16 small(640, 360, 0);
   CHECK(ref::scene_score(small, small, Format::Nv12, g).error().code == ErrorCode::SizeMismatch);
@@ -74,16 +74,16 @@ TEST_CASE("coupe de scène : le score divise par l'aire de la source (Q6)", "[de
 TEST_CASE("dessins tenus : pire bloc 16 × 16 calculé à la main", "[detect][parity]") {
   PlaneU16 a(64, 64, 80);
   PlaneU16 b = a;
-  // Bloc (1, 0) : 175 pixels sur 256 à un niveau → 175 × 256 / 256 = 175 (0,68 niveau).
+  // Block (1, 0): 175 pixels out of 256 at one level → 175 × 256 / 256 = 175 (0.68 level).
   touch_block(b, 1, 0, 175, 1);
-  // Bloc (0, 1) : 25 pixels à 3 niveaux → 75 × 256 / 256 = 75.
+  // Block (0, 1): 25 pixels at 3 levels → 75 × 256 / 256 = 75.
   touch_block(b, 0, 1, 25, 3);
   const auto worst = ref::block_diff_max(a, b, Format::Nv12);
   REQUIRE(worst);
   CHECK(*worst == 175);
   CHECK(is_held(*worst));                         // 17500 ≤ 70 × 256 = 17920
-  CHECK_FALSE(is_held(*worst, kHeldNoiseFloor));  // le seuil de 0,40 le prendrait pour un mouvement
-  // 180 pixels : 180, juste au-dessus de 0,70 niveau.
+  CHECK_FALSE(is_held(*worst, kHeldNoiseFloor));  // the 0.40 threshold would take it for motion
+  // 180 pixels: 180, just above 0.70 level.
   touch_block(b, 1, 1, 180, 1);
   const auto moved = ref::block_diff_max(a, b, Format::Nv12);
   REQUIRE(moved);
@@ -92,7 +92,7 @@ TEST_CASE("dessins tenus : pire bloc 16 × 16 calculé à la main", "[detect][pa
 }
 
 TEST_CASE("dessins tenus : même échelle en 8, 10 et 16 bits", "[detect]") {
-  // Un niveau 8 bits partout dans un bloc donne 256 dans chaque format.
+  // One 8-bit level everywhere in a block gives 256 in every format.
   const auto one_level = [](Format f) {
     const auto unit = static_cast<int>(level_unit(f));
     PlaneU16 a(32, 32, static_cast<std::uint16_t>(64 * unit));
@@ -113,7 +113,7 @@ TEST_CASE("dessins tenus : même échelle en 8, 10 et 16 bits", "[detect]") {
 TEST_CASE("dessins tenus : blocs tronqués au bord, division entière", "[detect]") {
   PlaneU16 a(40, 40, 50);
   PlaneU16 b = a;
-  b.at(39, 39) = 52;  // coin 8 × 8 : 2 × 256 / 64 = 8
+  b.at(39, 39) = 52;  // 8 × 8 corner: 2 × 256 / 64 = 8
   const auto corner = ref::block_diff_max(a, b, Format::Nv12);
   REQUIRE(corner);
   CHECK(*corner == 8);
@@ -121,7 +121,7 @@ TEST_CASE("dessins tenus : blocs tronqués au bord, division entière", "[detect
   PlaneU16 d = c;
   const PlaneU16 e(19, 16, 50);
   PlaneU16 f = e;
-  f.at(18, 0) = 51;  // bloc 3 × 16 : 256 / 48 = 5,33, tronqué à 5
+  f.at(18, 0) = 51;  // 3 × 16 block: 256 / 48 = 5.33, truncated to 5
   const auto tiny = ref::block_diff_max(e, f, Format::Nv12);
   REQUIRE(tiny);
   CHECK(*tiny == 5);
@@ -131,22 +131,22 @@ TEST_CASE("dessins tenus : blocs tronqués au bord, division entière", "[detect
 }
 
 TEST_CASE("détection : une luma hors de son conteneur est refusée", "[detect]") {
-  // P010 : les 6 bits bas sont nuls ; 4097 n'est pas un code P010, comme pour la conversion.
+  // P010: the 6 low bits are zero; 4097 is not a P010 code, as for the conversion.
   const PlaneU16 a(32, 32, 4096);
   const PlaneU16 b(32, 32, 4097);
   CHECK(ref::block_diff_max(a, b, Format::P010).error().code == ErrorCode::SampleOutOfRange);
   CHECK(ref::scene_diff_sum(b, a, Format::P010).error().code == ErrorCode::SampleOutOfRange);
   CHECK(ref::scene_diff_sum(a, PlaneU16(32, 32, 1024), Format::Yuv420p10).error().code ==
         ErrorCode::SampleOutOfRange);
-  // Un plan dont les données ne couvrent pas les dimensions annoncées.
+  // A plane whose data does not cover the announced dimensions.
   PlaneU16 hollow = a;
   hollow.data.resize(10);
   CHECK(ref::block_diff_max(a, hollow, Format::P010).error().code == ErrorCode::SizeMismatch);
 }
 
 TEST_CASE("dessins tenus : un clignement lointain n'est pas un dessin tenu (P3.23)", "[detect]") {
-  // Un œil de 3 × 2 pixels qui se ferme (40 niveaux) : 240 / 1024 = 0,23 niveau en 32 × 32, tenu à tort ;
-  // 240 / 256 = 0,94 en 16 × 16, au-dessus du seuil.
+  // A 3 × 2 pixel eye that closes (40 levels): 240 / 1024 = 0.23 level at 32 × 32, wrongly held; 240 / 256 =
+  // 0.94 at 16 × 16, above the threshold.
   const PlaneU16 a(1920, 1080, 120);
   PlaneU16 b = a;
   for (int y = 500; y < 502; ++y)
@@ -157,9 +157,8 @@ TEST_CASE("dessins tenus : un clignement lointain n'est pas un dessin tenu (P3.2
 }
 
 TEST_CASE("mesure de paire : la plage de la source fixe les niveaux (C50-01)", "[detect]") {
-  // Deux aplats gris qui sautent, comme une coupe : le contrat YUV (scene_score) et la mesure du lecteur sur
-  // le RGB ingéré doivent s'accorder dans les deux plages. Avec 219 en plage pleine, le score sortait 14,1 %
-  // trop bas.
+  // Two gray flat areas that jump, like a cut: the YUV contract (scene_score) and the player's measurement on
+  // the ingested RGB must agree in both ranges. With 219 in full range, the score came out 14.1 % too low.
   const int w = 256;
   const int h = 128;
   const RifeGeometry g = rife_geometry(w, h);
@@ -174,13 +173,13 @@ TEST_CASE("mesure de paire : la plage de la source fixe les niveaux (C50-01)", "
     const auto rb = ref::yuv_to_rgb(b, color);
     REQUIRE(ra);
     REQUIRE(rb);
-    // Le RGB ingéré garde l'échelle de la plage : en limitée, 1,0 = 219 pas ; en pleine, 255.
+    // The ingested RGB keeps the range's scale: in limited, 1.0 = 219 steps; in full, 255.
     const auto measure = ref::pair_scores(*ra, *rb, pair_levels(range), g);
     REQUIRE(measure);
     CHECK_THAT(measure->scene_score, WithinRel(*contract, tolerance::kSceneScoreRelative));
     CHECK(is_scene_cut(measure->scene_score) == is_scene_cut(*contract));
   }
-  // L'ancienne mesure (219 partout) s'écartait en plage pleine : le test ci-dessus le verrait.
+  // The former measurement (219 everywhere) deviated in full range: the test above would see it.
   const ref::ColorSpec full{.matrix = Matrix::Bt709, .range = Range::Full, .siting = Siting::Left};
   const auto fa = ref::yuv_to_rgb(a, full);
   const auto fb = ref::yuv_to_rgb(b, full);
@@ -197,12 +196,12 @@ TEST_CASE("mesure de paire : blocs, pire bloc et refus", "[detect]") {
   const RifeGeometry g = rife_geometry(w, h);
   RgbImage a(w, h, 0.25F);
   RgbImage b = a;
-  for (int y = 64; y < h; ++y) b.planes[1].at(w - 1, y) += 0.5F;  // un bloc du bord, tronqué à 4 × 6
+  for (int y = 64; y < h; ++y) b.planes[1].at(w - 1, y) += 0.5F;  // an edge block, truncated to 4 × 6
   const auto m = ref::pair_scores(a, b, 255.0F, g);
   REQUIRE(m);
   REQUIRE(m->block_sums.size() == 7U * 5U);
   CHECK(m->block_sums.back() > 0.0);
-  const float want_mean = 0.7152F * 0.5F * 6.0F / 24.0F;  // 6 pixels sur les 24 du bloc tronqué
+  const float want_mean = 0.7152F * 0.5F * 6.0F / 24.0F;  // 6 pixels out of the 24 of the truncated block
   CHECK(m->worst_block == static_cast<std::uint32_t>(want_mean * 255.0F * 256.0F));
   CHECK(ref::pair_scores(a, a, 255.0F, g)->total == 0.0);
   CHECK(ref::pair_scores(a, RgbImage(w - 2, h, 0.0F), 255.0F, g).error().code == ErrorCode::SizeMismatch);

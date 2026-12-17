@@ -1,13 +1,13 @@
-// Référence du débandage de la source avant SPAN (KernelOps::deband) : l'algorithme de libplacebo
-// (pl_shader_deband, une itération, sans grain), tel que le font le noyau CUDA
-// (gpu/nvidia/io/deband_kernels.cuh) et le shader Vulkan (kernels/glsl/deband.comp). Ici plutôt que dans
-// spec/ : le débandage ne passe pas la frontière des moteurs (KernelOps::deband ne prend qu'un tenseur), et
-// un en-tête de spec/ en plus changerait l'empreinte de la frontière.
+// Reference of the source debanding before SPAN (KernelOps::deband): libplacebo's algorithm
+// (pl_shader_deband, one iteration, without grain), as the CUDA kernel (gpu/nvidia/io/deband_kernels.cuh) and
+// the Vulkan shader (kernels/glsl/deband.comp) do it. Here rather than in spec/: debanding does not cross the
+// engines' boundary (KernelOps::deband only takes a tensor), and one more spec/ header would change the
+// boundary's fingerprint.
 //
-// Un port lit les mêmes quatre points en croix et suit la même règle ; seul le tirage du décalage passe par
-// sin et cos, que GLSL ne fixe pas au bit près : un décalage peut tomber à un pixel près sur une demi-unité,
-// et le pixel prend alors la moyenne d'autres points, à moins de deux seuils de la référence (kDebandSpread).
-// Tests : tests/unit/kernels/deband_test.cpp, tests/unit/vk_backend/deband_test.cpp.
+// A port reads the same four points in a cross and follows the same rule; only the offset draw goes through
+// sin and cos, which GLSL does not pin down to the bit: an offset can land one pixel off on a half unit, and
+// the pixel then takes the mean of other points, within two thresholds of the reference (kDebandSpread).
+// Tests: tests/unit/kernels/deband_test.cpp, tests/unit/vk_backend/deband_test.cpp.
 #pragma once
 
 #include <cstdint>
@@ -16,17 +16,17 @@
 
 namespace kirari::kernels::ref {
 
-// Rayon et seuil de libplacebo (pl_deband_default_params : 16 pixels, 3 / 1000 du code), les valeurs de
-// gpu/nvidia/io/deband_kernels.h : un pixel prend la moyenne de quatre points tirés dans son rayon tant
-// qu'elle reste sous le seuil, canal par canal ; un vrai trait s'en écarte davantage et reste net.
+// libplacebo's radius and threshold (pl_deband_default_params: 16 pixels, 3 / 1000 of the code), the values
+// of gpu/nvidia/io/deband_kernels.h: a pixel takes the mean of four points drawn within its radius as long as
+// it stays under the threshold, channel by channel; a real line departs from it further and stays sharp.
 inline constexpr float kDebandRadius = 16.0F;
 inline constexpr float kDebandThreshold = 3.0F / 1000.0F;
-// L'écart d'un port à la référence quand son décalage diffère : les deux valeurs restent à moins d'un seuil
-// de la source.
+// A port's deviation from the reference when its offset differs: both values stay within one threshold of the
+// source.
 inline constexpr float kDebandSpread = 2.0F * kDebandThreshold;
 
-// Bruit uniforme dans [0, 1) tiré d'un hachage entier (PCG) du pixel : fixe d'une image à l'autre, pour
-// qu'un aplat immobile ne scintille pas.
+// Uniform noise in [0, 1) drawn from an integer hash (PCG) of the pixel: fixed from one image to the next, so
+// that a still flat area does not flicker.
 constexpr float deband_uniform(std::uint32_t x, std::uint32_t y, std::uint32_t salt) {
   std::uint32_t v = (x * 0x9E3779B1U) ^ (y * 0x85EBCA77U) ^ (salt * 0xC2B2AE3DU);
   v = (v * 747796405U) + 2891336453U;
@@ -40,14 +40,14 @@ struct DebandOffset {
   int dy = 0;
 };
 
-// Le décalage du pixel (x, y) : les quatre points sont (±dx, ±dy) et (∓dy, ±dx), arrondis au plus proche
-// (moitié vers le pair, comme __float2int_rn et roundEven).
+// The offset of pixel (x, y): the four points are (±dx, ±dy) and (∓dy, ±dx), rounded to nearest (half to
+// even, like __float2int_rn and roundEven).
 DebandOffset deband_offset(int x, int y);
 
-// La règle : la moyenne des quatre points, sauf si elle s'écarte de la valeur de plus du seuil.
+// The rule: the mean of the four points, unless it departs from the value by more than the threshold.
 float deband_rule(float value, float a, float b, float d, float e);
 
-// L'image débandée, de la taille de la source ; les points hors de l'image sont ramenés au bord.
+// The debanded image, the size of the source; points outside the image are brought back to the edge.
 Result<RgbImage> deband(const RgbImage& image);
 
 }  // namespace kirari::kernels::ref

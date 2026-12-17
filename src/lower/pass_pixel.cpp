@@ -25,7 +25,7 @@ std::optional<Rearrangement> match(const Dims& x, const Dims& t, const Dims& per
   const std::int64_t c = x[1];
   const std::int64_t h = x[2];
   const std::int64_t w = x[3];
-  // SpaceToDepth : t = [N, C, H/b, b, W/b, b].
+  // SpaceToDepth: t = [N, C, H/b, b, W/b, b].
   const std::int64_t b = t[3];
   if (b > 1 && t[5] == b && h % b == 0 && w % b == 0 && t == Dims{n, c, h / b, b, w / b, b} &&
       y == Dims{n, c * b * b, h / b, w / b}) {
@@ -34,7 +34,7 @@ std::optional<Rearrangement> match(const Dims& x, const Dims& t, const Dims& per
     if (perm == Dims{0, 3, 5, 1, 2, 4})
       return Rearrangement{OpKind::SpaceToDepth, {.blocksize = b, .mode = BlockMode::Dcr}};
   }
-  // DepthToSpace CRD : t = [N, C/b², b, b, H, W] ; DCR : t = [N, b, b, C/b², H, W].
+  // DepthToSpace CRD: t = [N, C/b², b, b, H, W]; DCR: t = [N, b, b, C/b², H, W].
   for (const BlockMode mode : {BlockMode::Crd, BlockMode::Dcr}) {
     const std::int64_t s = mode == BlockMode::Crd ? t[2] : t[1];
     if (s < 2 || c % (s * s) != 0 || y != Dims{n, c / (s * s), h * s, w * s}) continue;

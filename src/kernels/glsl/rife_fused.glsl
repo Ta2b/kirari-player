@@ -1,23 +1,21 @@
-// Colle pleine résolution de RIFE fusionné (kernels/spec/rife_fused.h), commune aux trois noyaux
-// rife_fused_entry, rife_fused_glue et rife_fused_finish : portage des noyaux CUDA
-// (gpu/nvidia/rife_fused_kernels.cu), formules et arrondis FP16 aux mêmes endroits, la grille des
-// warps exceptée (pixel_tap). Référence :
-// kernels/ref/rife_fused.cpp. S'inclut après tensor.glsl.
+// Full-resolution glue of fused RIFE (kernels/spec/rife_fused.h), shared by the three kernels
+// rife_fused_entry, rife_fused_glue and rife_fused_finish: port of the CUDA kernels
+// (gpu/nvidia/rife_fused_kernels.cu), formulas and FP16 roundings at the same places, except the warp grid
+// (pixel_tap). Reference: kernels/ref/rife_fused.cpp. Included after tensor.glsl.
 #ifndef KIRARI_RIFE_FUSED_GLSL
 #define KIRARI_RIFE_FUSED_GLSL
 
 #include "half.glsl"
 
-// L'arrondi FP16 d'une sortie du graphe (Resize, Mul, Add, Cast, Sigmoid…).
+// The FP16 rounding of a graph output (Resize, Mul, Add, Cast, Sigmoid…).
 float rounded(float v) {
   return half_rounded(v);
 }
 
-// GridSample (coins alignés, bords répétés) : les quatre voisins et les fractions, depuis la position en
-// pixels. La grille normalisée du graphe, base + flot × pas ramenée par (g + 1) / 2 × (n - 1), vaut exactement
-// x + flot : calculée ainsi, en FP32, elle ne passe ni par les plans 7 à 10 de l'entrée v1 de RIFE, que le
-// FP16 arrondit jusqu'à 0,16 px à 1280 de large (A03-20), ni par les sommes FP16 du graphe de DistilDRBA
-// (A03-18, A46-04).
+// GridSample (aligned corners, repeated edges): the four neighbors and the fractions, from the position in
+// pixels. The graph's normalized grid, base + flow × step brought back by (g + 1) / 2 × (n - 1), is exactly x
+// + flow: computed this way, in FP32, it goes neither through planes 7 to 10 of RIFE's v1 input, which FP16
+// rounds by up to 0.16 px at 1280 wide, nor through the FP16 sums of DistilDRBA's graph.
 struct FusedTap {
   uint x0;
   uint x1;

@@ -272,7 +272,7 @@ TEST_CASE("chaîne HDR : couleurs étendues, continues à la frontière du BT.70
   const std::size_t x = kSide / 2;
   INFO("B dedans " << inside[x][2] << ", dehors " << outside[x][2] << ", sans expansion " << plain[x][2]);
   for (std::size_t c = 0; c < 3; ++c) CHECK(outside[x][c] == Approx(inside[x][c]).epsilon(0.03).margin(0.5));
-  CHECK(std::abs(inside[x][2] - plain[x][2]) > 1.0);  // l'expansion agit bien
+  CHECK(std::abs(inside[x][2] - plain[x][2]) > 1.0);  // the expansion does act
 }
 
 TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image (A41-04)",

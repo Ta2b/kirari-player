@@ -1,9 +1,9 @@
 #version 450
-// TemporalFix fusionné, le mélange temporel prudent : une tuile de 32 × 8 pixels du réseau par groupe ; le flot
-// du bloc 2 et la confiance (sortie de la tête plus le masque moyenné) des six appuis relevés d'abord sur la
-// région du niveau 2 qu'elle lit. La sortie : l'image (taille pleine), ou en demi-taille le tampon du réseau dans
-// la zone, reporté ensuite par tfix_fused_half_out. Portage de blend_kernel
-// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+// Fused TemporalFix, the cautious temporal blend: one tile of 32 × 8 network pixels per group; block 2's flow
+// and the confidence (head output plus the averaged mask) of the six taps gathered first over the level-2
+// region it reads. The output: the image (full size), or at half size the network buffer in the zone, carried
+// over afterwards by tfix_fused_half_out. Port of blend_kernel (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu).
+// See tfix_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
@@ -69,7 +69,7 @@ void main() {
     const float a = w * sk;
     const int frame = kSupportFrame[k];
     [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
-      float taken = 0.0;  // GridSample en FP32, comme le graphe
+      float taken = 0.0;  // GridSample in FP32, like the graph
       [[unroll]] for (int j = 0; j < 4; ++j) taken += tap.weight[j] * net_image(frame, uint(c) * plane + tap.index[j]);
       num[c] += a * taken;
     }

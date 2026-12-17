@@ -1,19 +1,19 @@
 #version 450
-// RIFE fusionné, entrée du bloc 0 : 15 canaux, moyenne 2 × 2 (centrée dans chaque carré de d × d) des images
-// A et B, de leurs encodages et de l'instant. Voir rife_fused.glsl.
+// Fused RIFE, input of block 0: 15 channels, 2 × 2 mean (centered in each d × d square) of images A and B, of
+// their encodings and of the instant. See rife_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// 1 : X_0 rangé par pixel au pas de 16 canaux, le dernier à zéro (Nhwc16, lu sans copie par la tête du
-// bloc 0) ; 0 : en plans.
+// 1: X_0 stored per pixel with a stride of 16 channels, the last one zero (Nhwc16, read without a copy by
+// block 0's head); 0: in planes.
 layout(constant_id = 0) const uint XHWC = 0;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;  // 11 plans
 layout(std430, binding = 1) readonly buffer Encode { KIRARI_TENSOR v[]; } encode;       // 8 plans
-layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;                // 15 plans réduits
+layout(std430, binding = 2) writeonly buffer X { KIRARI_TENSOR v[]; } x;                // 15 downscaled planes
 
 layout(push_constant) uniform Push {
   uint height;

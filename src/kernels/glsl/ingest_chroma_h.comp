@@ -1,11 +1,9 @@
 #version 450
-// Ingestion 4:2:0, passe horizontale de la chroma : les codes bruts de Cb et de Cr,
-// rééchantillonnés de cw à w colonnes par la table de poids, vers deux plans float w × ch
-// (Cb puis Cr). La passe verticale suit (resample_v), puis ingest_combine.
-// Deux entrées : l'image dans un tampon (disposition de yuv.glsl), ou, avec KIRARI_FROM_PLANES
-// (ingest_chroma_h_planes), le plan 1 d'une image décodée (planes.glsl).
-// Contrat : kernels/spec/resample.h ; référence : kernels/ref/color.cpp (yuv_to_rgb).
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:101-122 (k_uv_h).
+// 4:2:0 ingestion, horizontal chroma pass: the raw codes of Cb and Cr, resampled from cw to w columns by the
+// weight table, into two float planes w × ch (Cb then Cr). The vertical pass follows (resample_v), then
+// ingest_combine. Two inputs: the image in a buffer (yuv.glsl layout), or, with KIRARI_FROM_PLANES
+// (ingest_chroma_h_planes), plane 1 of a decoded image (planes.glsl). Contract: kernels/spec/resample.h;
+// reference: kernels/ref/color.cpp (yuv_to_rgb).
 #extension GL_GOOGLE_include_directive : require
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
@@ -29,13 +27,13 @@ layout(std430, binding = 3) writeonly buffer Chroma { float v[]; } chroma;
 #endif
 
 layout(push_constant) uniform Push {
-  uint cb_offset;  // plan de Cb, ou de CbCr entrelacés, en octets depuis le début de la vue (tampon)
+  uint cb_offset;  // plane of Cb, or of interleaved CbCr, in bytes from the start of the view (buffer)
   uint cb_pitch;
-  uint cr_offset;  // plan de Cr ; ignoré quand la chroma est entrelacée
+  uint cr_offset;  // plane of Cr; ignored when chroma is interleaved
   uint cr_pitch;
-  uint src_width;  // colonnes de chroma
-  uint rows;       // lignes de chroma
-  uint dst_width;  // colonnes de sortie
+  uint src_width;  // chroma columns
+  uint rows;       // chroma rows
+  uint dst_width;  // output columns
   uint taps;
 } pc;
 

@@ -48,8 +48,8 @@ inline constexpr std::uint32_t kRingLayout = 1;
 // System handle exported by Vulkan for another API (CUDA, D3D11, another VkDevice).
 enum class HandleKind : std::uint8_t {
   None,
-  OpaqueFd,     // Linux : descripteur (VK_EXTERNAL_*_HANDLE_TYPE_OPAQUE_FD_BIT)
-  OpaqueWin32,  // Windows : HANDLE NT (VK_EXTERNAL_*_HANDLE_TYPE_OPAQUE_WIN32_BIT)
+  OpaqueFd,     // Linux: descriptor (VK_EXTERNAL_*_HANDLE_TYPE_OPAQUE_FD_BIT)
+  OpaqueWin32,  // Windows: NT HANDLE (VK_EXTERNAL_*_HANDLE_TYPE_OPAQUE_WIN32_BIT)
 };
 
 // The ring's creator owns the original and closes it when the ring is destroyed; a module that imports it
@@ -66,7 +66,7 @@ struct RingSlotDesc {
   int width = 0;
   int height = 0;
   RingFormat format = RingFormat::Rgba16Unorm;
-  std::uint64_t image = 0;          // VkImage, handle non dispatchable de 64 bits
+  std::uint64_t image = 0;          // VkImage, 64-bit non-dispatchable handle
   ExportedHandle memory;            // the image memory
   std::uint64_t memory_size = 0;    // bytes of the exported allocation
   std::uint64_t memory_offset = 0;  // start of the image in the allocation

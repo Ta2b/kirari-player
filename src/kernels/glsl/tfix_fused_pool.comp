@@ -1,6 +1,6 @@
 #version 450
-// TemporalFix fusionné, encodeur en demi-taille : l'image de travail (3 × 2H × 2W) moyennée 2 × 2 vers le tampon
-// gardé (3 × H × W au décalage image). Portage de pool_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
+// Fused TemporalFix, half-size encoder: the working image (3 × 2H × 2W) averaged 2 × 2 into the kept buffer
+// (3 × H × W at the image offset). Port of pool_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
 #extension GL_EXT_shader_16bit_storage : require
 
 layout(local_size_x = 16, local_size_y = 16) in;
@@ -9,7 +9,7 @@ layout(std430, binding = 0) readonly buffer Rgb { float16_t v[]; } rgb;
 layout(std430, binding = 1) writeonly buffer Packed { float16_t v[]; } packed;
 
 layout(push_constant) uniform Push {
-  int height;  // le réseau
+  int height;  // the network
   int width;
   uint image;
 } pc;

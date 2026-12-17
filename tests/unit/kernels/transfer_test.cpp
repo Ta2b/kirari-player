@@ -15,7 +15,7 @@ using Catch::Matchers::WithinRel;
 
 namespace {
 
-// Les formules de spec/transfer.h en double, à partir des fractions exactes des normes.
+// The formulas of spec/transfer.h in double, from the standards' exact fractions.
 namespace exact {
 constexpr double kM1 = 2610.0 / 16384.0;
 constexpr double kM2 = 2523.0 / 4096.0 * 128.0;
@@ -45,7 +45,7 @@ double srgb_inverse(double l) {
 }
 }  // namespace exact
 
-// |f − d| ≤ rel |d| + abs × crête : la tolérance de spec/tolerance.h.
+// |f − d| ≤ rel |d| + abs × peak: the tolerance of spec/tolerance.h.
 void check_transfer(float got, double want, double peak) {
   REQUIRE_THAT(got, WithinAbs(want, tolerance::kTransferRelative * std::abs(want) +
                                         tolerance::kTransferAbsolute * peak));
@@ -59,23 +59,23 @@ TEST_CASE("transfert : constantes PQ exactes", "[transfer]") {
   static_assert(pq::kC1 == 0.8359375F);
   static_assert(pq::kC2 == 18.8515625F);
   static_assert(pq::kC3 == 18.6875F);
-  // Rangées en float : à un demi-pas de float près (3e-8 vers 0,5).
+  // Stored in float: within half a float step (3e-8 near 0.5).
   CHECK_THAT(hlg::kB, WithinAbs(exact::kHlgB, 3e-8));
   CHECK_THAT(hlg::kC, WithinAbs(exact::kHlgC, 3e-8));
 }
 
 TEST_CASE("transfert : PQ, valeurs connues de BT.2100 et BT.2408", "[transfer]") {
   CHECK_THAT(ref::pq_inverse_eotf(100.0F), WithinAbs(0.508078, 1e-5));
-  CHECK_THAT(ref::pq_inverse_eotf(203.0F), WithinAbs(0.580689, 1e-5));  // blanc de référence HDR, 58 %
+  CHECK_THAT(ref::pq_inverse_eotf(203.0F), WithinAbs(0.580689, 1e-5));  // HDR reference white, 58 %
   CHECK_THAT(ref::pq_inverse_eotf(1000.0F), WithinAbs(0.751827, 1e-5));
   CHECK_THAT(ref::pq_inverse_eotf(10000.0F), WithinAbs(1.0, 1e-6));
-  CHECK_THAT(ref::pq_inverse_eotf(0.0F), WithinAbs(7.3e-7, 1e-7));  // c1^m2, pas tout à fait 0
+  CHECK_THAT(ref::pq_inverse_eotf(0.0F), WithinAbs(7.3e-7, 1e-7));  // c1^m2, not quite 0
   CHECK(ref::pq_eotf(0.0F) == 0.0F);
   CHECK_THAT(ref::pq_eotf(1.0F), WithinRel(10000.0, 1e-6));
   CHECK_THAT(ref::pq_eotf(0.5080784F), WithinRel(100.0, 1e-4));
-  // Gris 18 % d'un blanc SDR à 203 cd/m², soit 36,54 cd/m².
+  // 18 % gray of an SDR white at 203 cd/m², i.e. 36.54 cd/m².
   CHECK_THAT(ref::pq_inverse_eotf(0.18F * 203.0F), WithinAbs(exact::pq_inverse(0.18 * 203.0), 2e-6));
-  // Entrées bornées : NaN et négatifs donnent le bas du domaine.
+  // Clamped inputs: NaN and negatives give the bottom of the domain.
   CHECK(ref::pq_eotf(-0.5F) == 0.0F);
   CHECK(ref::pq_eotf(std::numeric_limits<float>::quiet_NaN()) == 0.0F);
   CHECK(ref::pq_inverse_eotf(20000.0F) == ref::pq_inverse_eotf(10000.0F));
@@ -101,7 +101,7 @@ TEST_CASE("transfert : HLG, OETF et OOTF", "[transfer]") {
     check_transfer(ref::hlg_oetf(e), exact::hlg_oetf(e), 1.0);
     CHECK_THAT(ref::hlg_inverse_oetf(ref::hlg_oetf(e)), WithinAbs(e, 2e-6));
   }
-  // Signal 75 % sur un écran de 1000 cd/m² : le blanc de référence de BT.2408, 203 cd/m².
+  // 75 % signal on a 1000 cd/m² display: BT.2408's reference white, 203 cd/m².
   const auto display = ref::hlg_display(1000.0F);
   REQUIRE(display);
   CHECK(display->gamma == 1.2F);
@@ -111,8 +111,8 @@ TEST_CASE("transfert : HLG, OETF et OOTF", "[transfer]") {
   const Rgb peak = ref::hlg_ootf({1.0F, 1.0F, 1.0F}, *display);
   CHECK_THAT(peak.r, WithinRel(1000.0, 1e-5));
   CHECK(ref::hlg_ootf({0, 0, 0}, *display).b == 0.0F);
-  // Le gain suit la luminance BT.2020 de la scène (BT.2100, tableau 5 : 0,2627 R + 0,6780 G + 0,0593 B) :
-  // un vert pur la distingue de celle de BT.709 (0,7152).
+  // The gain follows the scene's BT.2020 luminance (BT.2100, table 5: 0.2627 R + 0.6780 G + 0.0593 B): a pure
+  // green tells it apart from BT.709's (0.7152).
   const Rgb green = ref::hlg_ootf({0.0F, 0.5F, 0.0F}, *display);
   CHECK_THAT(green.g, WithinRel(1000.0 * std::pow(0.6780 * 0.5, 0.2) * 0.5, 1e-4));
   const auto dim = ref::hlg_display(400.0F);
@@ -155,7 +155,7 @@ TEST_CASE("transfert : BT.1886, noir et blanc de l'écran", "[transfer]") {
 }
 
 TEST_CASE("transfert : primaires BT.709 vers BT.2020, BT.2087", "[transfer]") {
-  constexpr double r00 = kBt709ToBt2020.at(0, 0);  // calculée à la compilation
+  constexpr double r00 = kBt709ToBt2020.at(0, 0);  // computed at compile time
   static_assert(r00 > 0.627 && r00 < 0.628);
   const double bt2087[9] = {0.6274, 0.3293, 0.0433, 0.0691, 0.9195, 0.0114, 0.0164, 0.0880, 0.8956};
   for (int r = 0; r < 3; ++r) {
@@ -164,13 +164,13 @@ TEST_CASE("transfert : primaires BT.709 vers BT.2020, BT.2087", "[transfer]") {
       CHECK_THAT(kBt709ToBt2020.at(r, c), WithinAbs(bt2087[r * 3 + c], 5e-5));
       sum += kBt709ToBt2020.at(r, c);
     }
-    CHECK_THAT(sum, WithinAbs(1.0, 1e-12));  // même blanc D65
+    CHECK_THAT(sum, WithinAbs(1.0, 1e-12));  // same D65 white
   }
   const Mat3 identity = multiply(kBt2020ToBt709, kBt709ToBt2020);
   for (int r = 0; r < 3; ++r) {
     for (int c = 0; c < 3; ++c) CHECK_THAT(identity.at(r, c), WithinAbs(r == c ? 1.0 : 0.0, 1e-12));
   }
-  // Rangée en float, la matrice reste dans sa tolérance, et le blanc passe intact.
+  // Stored in float, the matrix stays within its tolerance, and the white passes intact.
   const Rgb red = ref::convert_primaries({1.0F, 0.0F, 0.0F}, kBt709ToBt2020);
   CHECK_THAT(red.r, WithinAbs(kBt709ToBt2020.at(0, 0), tolerance::kMatrixFloat));
   CHECK_THAT(red.g, WithinAbs(kBt709ToBt2020.at(1, 0), tolerance::kMatrixFloat));

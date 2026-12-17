@@ -1,13 +1,13 @@
 #version 450
-// TemporalFix fusionné, encodeur : les trois niveaux de pyramide (s = 8, 4, 2 ; gl_WorkGroupID.z) de l'image du
-// réseau et de ses traits, flou binomial 5 × 5 (bords à zéro) puis Resize bilinéaire demi-pixel, vers le tampon
-// gardé. Portage de pyramid_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
+// Fused TemporalFix, encoder: the three pyramid levels (s = 8, 4, 2; gl_WorkGroupID.z) of the network's image
+// and of its features, 5 × 5 binomial blur (zero edges) then half-pixel bilinear Resize, into the kept
+// buffer. Port of pyramid_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu).
 #extension GL_EXT_shader_16bit_storage : require
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// L'image du réseau : l'image de travail (taille pleine) ou le tampon gardé lui-même (demi-taille, décalage
-// source) ; les traits et la pyramide dans le tampon gardé.
+// The network's image: the working image (full size) or the kept buffer itself (half size, source offset);
+// the features and the pyramid in the kept buffer.
 layout(std430, binding = 0) readonly buffer Source { float16_t v[]; } source;
 layout(std430, binding = 1) buffer Packed { float16_t v[]; } packed;
 
@@ -42,7 +42,7 @@ float plane_at(int channel, int y, int x) {
   return float(packed.v[pc.traits + uint(channel - 3) * plane + at]);
 }
 
-// Le flou 5 × 5 aux deux lignes et deux colonnes voisines, puis leur mélange bilinéaire.
+// The 5 × 5 blur at the two neighboring rows and two neighboring columns, then their bilinear blend.
 float blurred_sample(int channel, Axis ax, Axis ay) {
   const float k[5] = float[5](1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0);
   float rows[6][2];

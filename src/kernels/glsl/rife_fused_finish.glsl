@@ -1,8 +1,9 @@
-// La fin de RIFE fusionné, commune à rife_fused_finish (Y du dernier bloc lu) et rife_fused_finish_conv (Y
-// calculé par la ConvTranspose finale) : flot du dernier bloc ajouté au flot accumulé ; puis l'image (warp des
-// deux images, bilinéaire ou, CUBIC = 1, Catmull-Rom ; masque sigmoïde, mélange), ou, variante mouvement
-// (MOTION = 1), le flot final et le masque. S'inclut après les déclarations de l'appelant : constantes MOTION,
-// CUBIC et XHWC, tampons input_planes, x_last (et x_last_packed en FP16), image et mask, pc.height et pc.width.
+// The finish of fused RIFE, shared by rife_fused_finish (Y of the last block read) and rife_fused_finish_conv
+// (Y computed by the final ConvTranspose): the last block's flow added to the accumulated flow; then the
+// image (warp of both images, bilinear or, CUBIC = 1, Catmull-Rom; sigmoid mask, blend), or, motion variant
+// (MOTION = 1), the final flow and the mask. Included after the caller's declarations: constants MOTION,
+// CUBIC and XHWC, buffers input_planes, x_last (and x_last_packed in FP16), image and mask, pc.height and
+// pc.width.
 #ifndef KIRARI_RIFE_FUSED_FINISH_GLSL
 #define KIRARI_RIFE_FUSED_FINISH_GLSL
 
@@ -14,8 +15,9 @@ float plane_tap(uint p, FusedTap t) {
               float(input_planes.v[base + t.y1 * pc.width + t.x1]), t.wx, t.wy);
 }
 
-// Catmull-Rom (kernels/spec/rife_fused.h : RifeWarp), comme le noyau CUDA : 4 × 4 points en FP32 autour de la
-// position du tap (déjà ramenée dans l'image), points répétés au bord, sortie bornée aux quatre points centraux (C50-08).
+// Catmull-Rom (kernels/spec/rife_fused.h: RifeWarp), like the CUDA kernel: 4 × 4 points in FP32 around the
+// tap's position (already brought into the image), points repeated at the edge, output clamped to the four
+// central points.
 vec4 catmull_rom(float t) {
   float t2 = t * t;
   float t3 = t2 * t;
@@ -47,7 +49,7 @@ float plane_cubic(uint p, FusedTap t) {
   return min(max(sum, lo), hi);
 }
 
-// Le flot accumulé du pixel i (canaux 24 à 27 de X_last, ou le flot seul, XHWC = 2).
+// The accumulated flow of pixel i (channels 24 to 27 of X_last, or the flow alone, XHWC = 2).
 void accumulated_flow(uint i, uint plane, out float flow[4]) {
 #ifdef KIRARI_TENSOR_F16
   if (XHWC != 0u) {
@@ -62,8 +64,8 @@ void accumulated_flow(uint i, uint plane, out float flow[4]) {
     flow[k] = float(x_last.v[XHWC == 2u ? i * 4u + k : XHWC == 1u ? i * 32u + 24u + k : (24u + k) * plane + i]);
 }
 
-// La fin au pixel (x, y), d'indice i, depuis z : les canaux 0 à 4 de Z du dernier bloc en ce point (flot,
-// masque avant sa sigmoïde).
+// The finish at pixel (x, y), of index i, from z: channels 0 to 4 of the last block's Z at this point (flow,
+// mask before its sigmoid).
 void finish_pixel(uint x, uint y, uint i, uint plane, float z[5]) {
   float flow[4];
   accumulated_flow(i, plane, flow);

@@ -21,7 +21,7 @@ bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits) 
 int auto_peak_nits(std::optional<double> detected) {
   constexpr double kUnknown = 1000.0;
   constexpr double kLow = 200.0;
-  constexpr double kHigh = static_cast<double>(limits::kTrueHdrPeak.hi);  // B37-09 : 4000
+  constexpr double kHigh = static_cast<double>(limits::kTrueHdrPeak.hi);  // 4000
   if (!detected || !std::isfinite(*detected) || *detected <= 0.0) return static_cast<int>(kUnknown);
   return static_cast<int>(std::lround(std::clamp(*detected, kLow, kHigh)));
 }

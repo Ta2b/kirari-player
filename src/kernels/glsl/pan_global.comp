@@ -1,8 +1,8 @@
 #version 450
-// Mouvement d'ensemble d'une paire (kernels/spec/warp_pan.h) : translation globale de b par rapport à a par
-// Lucas-Kanade sur la luma, kPanGrid² points, un seul groupe de 16 × 16, réduction en mémoire partagée.
-// result.v[0..2] : dx, dy (pixels de l'image), 1 si sûre, 0 sinon. Lu par warp_blend.glsl (pan_lock).
-// Référence : kernels/ref/warp_pan.cpp (pan_estimate) ; même calcul que warp.cu (pan_global).
+// Global motion of a pair (kernels/spec/warp_pan.h): global translation of b relative to a by Lucas-Kanade on
+// the luma, kPanGrid² points, a single group of 16 × 16, reduction in shared memory. result.v[0..2]: dx, dy
+// (image pixels), 1 if reliable, 0 otherwise. Read by warp_blend.glsl (pan_lock). Reference:
+// kernels/ref/warp_pan.cpp (pan_estimate); same computation as warp.cu (pan_global).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"

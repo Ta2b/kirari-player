@@ -1,9 +1,8 @@
 #version 450
-// Mesures d'une paire RGB (gpu/kernel_ops.h, scores_now) : un groupe par bloc 16 × 16, tronqué
-// aux bords. Y = 0,2126 R + 0,7152 G + 0,0722 B (BT.709 sur le RGB), s = Σ |Ya − Yb| réduite en
-// mémoire partagée ; sums[bloc] reçoit s, et le pire bloc tronque(s / n × levels × 256) passe par
-// un atomicMax sur worst[0], remis à zéro par l'enregistrement avant chaque exécution.
-// Même calcul que rife_kernels.cu (pair_diff).
+// Measurements of an RGB pair (gpu/kernel_ops.h, scores_now): one group per 16 × 16 block, truncated at the
+// edges. Y = 0.2126 R + 0.7152 G + 0.0722 B (BT.709 on the RGB), s = Σ |Ya − Yb| reduced in shared memory;
+// sums[block] receives s, and the worst block truncate(s / n × levels × 256) goes through an atomicMax on
+// worst[0], reset to zero by the recording before each run. Same computation as rife_kernels.cu (pair_diff).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -23,7 +22,7 @@ layout(std430, binding = 3) buffer Worst { uint v[]; } worst;
 layout(push_constant) uniform Push {
   uint width;
   uint height;
-  float levels;  // pas de luma 8 bits entre noir et blanc : 219 limitée, 255 pleine
+  float levels;  // 8-bit luma steps between black and white: 219 limited, 255 full
 } pc;
 
 shared float partial[KIRARI_GROUP_SIZE];

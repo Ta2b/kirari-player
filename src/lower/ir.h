@@ -40,7 +40,7 @@ struct Tensor {
   std::string name;
   TensorKind kind = TensorKind::Activation;
   DataType type = DataType::F32;
-  Dims dims;           // -1 : dimension encore inconnue
+  Dims dims;           // -1: dimension still unknown
   bool known = false;  // all dimensions are known
   Value value;         // constantes seulement
   Layout layout = Layout::Nchw;
@@ -208,7 +208,7 @@ struct AxisAttrs {  // Concat, Gather
 
 struct SplitAttrs {
   std::int64_t axis = 0;
-  std::int64_t num_outputs = 0;  // 0 : absent
+  std::int64_t num_outputs = 0;  // 0: absent
 };
 
 struct ReshapeAttrs {

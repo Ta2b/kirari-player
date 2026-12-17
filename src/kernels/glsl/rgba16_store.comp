@@ -1,8 +1,7 @@
 #version 450
-// Sortie du ring : le tenseur RGB vers une image RGBA16 UNORM, alpha opaque. L'image se lie
-// par une vue R16G16B16A16_UINT : les codes unorm16 de spec/color.h s'écrivent exactement,
-// sans la conversion flottante du matériel (arrondi laissé libre par Vulkan).
-// Référence : kernels/ref/color.cpp (to_rgba16).
+// Ring output: the RGB tensor into an RGBA16 UNORM image, opaque alpha. The image is bound through an
+// R16G16B16A16_UINT view: spec/color.h's unorm16 codes are written exactly, without the hardware's float
+// conversion (rounding left free by Vulkan). Reference: kernels/ref/color.cpp (to_rgba16).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"

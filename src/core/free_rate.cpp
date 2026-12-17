@@ -42,7 +42,7 @@ int FreeRate::produced_in(std::int64_t now_us, std::int64_t span_us) const {
 void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy) {
   const bool starting = now_us < started_until_us_;
   const std::int64_t last_pair = std::exchange(last_pair_us_, now_us);
-  const bool cold = last_pair > 0 && now_us - last_pair > kColdUs;  // 0 : aucune paire encore
+  const bool cold = last_pair > 0 && now_us - last_pair > kColdUs;  // 0: no pair yet
   if (cold) cold_pair_us_ = now_us;
   if (images < 1 || busy_us <= 0 || (!starting && now_us < settled_until_us_)) return;
   // At startup, a warming pass (captured CUDA graph, shaders) counts no more than half a pair.

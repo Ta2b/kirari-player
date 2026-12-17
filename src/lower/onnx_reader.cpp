@@ -1,8 +1,8 @@
 // ONNX decoder without dependencies, at the level of the protobuf wire format.
 //
 // Field numbers from onnx.proto (ONNX 1.17). Only fields declared as messages are re-read as protobuf: raw
-// data and strings never are. Approach similar to animejanai-inference-rtx@118c272 src/onnx_shape.cpp,
-// rewritten to decode the whole graph and to refuse instead of ignoring.
+// data and strings never are. The whole graph is decoded, and anything unexpected is refused rather than
+// ignored.
 #include <format>
 #include <limits>
 #include <optional>

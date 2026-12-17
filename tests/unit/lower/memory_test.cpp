@@ -115,7 +115,7 @@ TEST_CASE("mémoire : tailles diverses, alignement choisi", "[lower][memory]") {
     REQUIRE_FALSE(plan);
     CHECK(plan.error().code == kirari::RefusalCode::FieldOutOfRange);
   }
-  // b compte 17 canaux : 32 en NHWC16.
+  // b has 17 channels: 32 in NHWC16.
   const TensorId b = find_tensor(graph, "b").value_or(kNoTensor);
   REQUIRE(b != kNoTensor);
   CHECK(graph.tensors[b].layout == Layout::Nhwc16);

@@ -1,4 +1,4 @@
-// Empaquetage de l'anneau en RGB10A2 (kernels/spec/ring_pack.h, étape 5.5b).
+// Packing of the ring in RGB10A2 (kernels/spec/ring_pack.h).
 #include "kernels/spec/ring_pack.h"
 
 #include <cmath>
@@ -19,7 +19,7 @@ TEST_CASE("l'empaquetage 10 bits rend k/1023 exactement et sature hors de [0, 1]
   CHECK(unorm10(1.0F) == 1023U);
   CHECK(unorm10(7.0F) == 1023U);
   CHECK(unorm10(std::numeric_limits<float>::infinity()) == 1023U);
-  // Rouge dans les bits de poids faible, alpha opaque (VK_FORMAT_A2B10G10R10_UNORM_PACK32).
+  // Red in the low bits, opaque alpha (VK_FORMAT_A2B10G10R10_UNORM_PACK32).
   CHECK(pack_rgb10a2(1023U, 0U, 0U) == 0xC00003FFU);
   CHECK(pack_rgb10a2(0U, 1023U, 0U) == 0xC00FFC00U);
   CHECK(pack_rgb10a2(0U, 0U, 1023U) == 0xFFF00000U);
@@ -35,8 +35,8 @@ TEST_CASE("le tramage TPDF de l'anneau reste dans un code, centré, et sature au
       REQUIRE(noise > -1.0F);
       REQUIRE(noise < 1.0F);
       sum += noise;
-      CHECK(ring_tpdf(x, y) == noise);  // fixe par pixel
-      // Une valeur au milieu de deux codes donne l'un des deux ; un code exact reste à ±1.
+      CHECK(ring_tpdf(x, y) == noise);  // fixed per pixel
+      // A value halfway between two codes gives one of the two; an exact code stays within ±1.
       const std::uint32_t mid = unorm10_dithered((100.5F) / 1023.0F, noise);
       CHECK((mid == 100U || mid == 101U || mid == 102U));
       const std::uint32_t exact = unorm10_dithered(500.0F / 1023.0F, noise);

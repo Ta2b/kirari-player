@@ -1,8 +1,7 @@
-// Formats YUV des noyaux : constantes de spécialisation, choix des constantes de spec.h et
-// accès aux codes rangés en mots de 32 bits. Un plan commence à un octet multiple de 4 de la
-// vue liée et son pas de ligne aussi : un échantillon de 16 bits ne chevauche jamais deux mots.
-// Les numéros suivent kernels::Format, Matrix et Range (gpu/vulkan/compute/kernel_types.h).
-// S'inclut après kirari_kernels_spec.glsl et common.glsl.
+// YUV formats of the kernels: specialization constants, choice of spec.h constants and access to codes stored
+// in 32-bit words. A plane starts at a byte offset that is a multiple of 4 in the bound view, and so does its
+// row stride: a 16-bit sample never straddles two words. The numbers follow kernels::Format, Matrix and Range
+// (gpu/vulkan/compute/kernel_types.h). Included after kirari_kernels_spec.glsl and common.glsl.
 #ifndef KIRARI_YUV_GLSL
 #define KIRARI_YUV_GLSL
 
@@ -17,10 +16,10 @@ const uint KIRARI_MATRIX_BT601 = 0u;
 const uint KIRARI_MATRIX_BT709 = 1u;
 const uint KIRARI_MATRIX_BT2020 = 2u;
 
-// Fixées par l'hôte depuis kernels::info(format) : rien de la structure n'est recopié ici.
+// Set by the host from kernels::info(format): nothing of the structure is copied here.
 layout(constant_id = 0) const uint KIRARI_FORMAT = KIRARI_FORMAT_NV12;
 layout(constant_id = 1) const uint KIRARI_MATRIX = KIRARI_MATRIX_BT709;
-layout(constant_id = 2) const uint KIRARI_RANGE = 0u;  // 0 limitée, 1 pleine
+layout(constant_id = 2) const uint KIRARI_RANGE = 0u;  // 0 limited, 1 full
 layout(constant_id = 3) const uint KIRARI_SAMPLE_BYTES = 1u;
 layout(constant_id = 4) const bool KIRARI_INTERLEAVED = true;
 layout(constant_id = 5) const bool KIRARI_SUBSAMPLED = true;
@@ -59,28 +58,28 @@ vec2 coefficients() {
   return vec2(KIRARI_KR_BT2020, KIRARI_KB_BT2020);
 }
 
-// Octet de l'échantillon i de la ligne y d'un plan, depuis le début de la vue.
+// Byte of sample i of row y of a plane, from the start of the view.
 uint sample_byte(uint offset, uint pitch, uint i, uint y) {
   return offset + y * pitch + i * KIRARI_SAMPLE_BYTES;
 }
 
-// Le code rangé à l'octet byte, extrait du mot qui le contient.
+// The code stored at byte offset byte, extracted from the word that holds it.
 uint sample_in_word(uint word, uint byte) {
   uint mask = KIRARI_SAMPLE_BYTES == 1u ? 0xFFu : 0xFFFFu;
   return (word >> ((byte & 3u) * 8u)) & mask;
 }
 
-// Place le code de l'échantillon s (0 en tête) dans un mot.
+// Places the code of sample s (0 first) in a word.
 uint sample_to_word(uint code, uint s) {
   return code << (s * 8u * KIRARI_SAMPLE_BYTES);
 }
 
-// Échantillon de Cb (ou Cr) de la colonne x dans un plan entrelacé ou planaire.
+// Cb (or Cr) sample of column x in an interleaved or planar plane.
 uint chroma_sample_index(uint x, bool cr) {
   return KIRARI_INTERLEAVED ? 2u * x + (cr ? 1u : 0u) : x;
 }
 
-// normalize puis to_rgb (spec/color.h, k_pre_combine), y, u et v en codes du conteneur.
+// normalize then to_rgb (spec/color.h, k_pre_combine), y, u and v in container codes.
 vec3 yuv_to_rgb(float y, float u, float v) {
   vec4 s = yuv_scale();
   vec2 k = coefficients();
@@ -94,7 +93,7 @@ vec3 yuv_to_rgb(float y, float u, float v) {
   return vec3(r, g, b);
 }
 
-// to_yuv (spec/color.h, k_post_matrix) : Y, Cb et Cr normalisés.
+// to_yuv (spec/color.h, k_post_matrix): normalized Y, Cb and Cr.
 vec3 rgb_to_yuv(vec3 p) {
   vec2 k = coefficients();
   precise float luma = k.x * p.r + (1.0 - k.x - k.y) * p.g + k.y * p.b;
@@ -103,7 +102,7 @@ vec3 rgb_to_yuv(vec3 p) {
   return vec3(luma, cb, cr);
 }
 
-// encode_luma et encode_chroma (spec/color.h).
+// encode_luma and encode_chroma (spec/color.h).
 uint encode_luma(float luma) {
   vec4 s = yuv_scale();
   precise float raw = luma * s.y + s.x;

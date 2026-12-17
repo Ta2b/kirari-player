@@ -62,7 +62,7 @@ struct OpenedChain {
   };
 
   ChainShape shape;
-  double display_hz = 0.0;  // 0 : inconnue
+  double display_hz = 0.0;  // 0: unknown
   double source_fps = 0.0;
   int output_height = 0;     // lines after SPAN
   bool span = false;         // SPAN loaded: without it, the warp order changes nothing

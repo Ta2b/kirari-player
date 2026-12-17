@@ -1,7 +1,7 @@
-// Referme la région ouverte par fp_off_begin.h.
+// Closes the region opened by fp_off_begin.h.
 // NOLINTBEGIN(llvm-header-guard)
 #if defined(__CUDACC__)
-// nvcc : les ports CUDA suivent leurs propres réglages.
+// nvcc: the CUDA ports follow their own settings.
 #elif defined(__clang__)
 #pragma float_control(pop)
 #endif

@@ -1,11 +1,11 @@
 #version 450
-// RIFE fusionné, la première Conv du dernier bloc (3 × 3, pas 2, marge 1, biais, LeakyRelu) sur X calculé à
-// la volée (rife_fused_glue.glsl), sans l'écrire : en 1920 × 1088, X pèse 134 Mo que la colle écrivait et
-// que la Conv relisait. Chaque groupe calcule les 28 canaux de X sur sa tuile d'entrée en mémoire partagée
-// (mêmes fonctions, mêmes arrondis FP16 que rife_fused_glue), puis la Conv de sa tuile de sortie, sommes en
-// float (la porte stricte de RIFE). Sortie en Nhwc16, lue sans copie par la suite du bloc (net/head_split.h,
-// drop_head). Chaque pixel de X propre à la tuile écrit aussi son flot accumulé (canaux 24 à 27), quatre
-// valeurs groupées par pixel, pour la fin (rife_fused_finish, XHWC = 2).
+// Fused RIFE, the first Conv of the last block (3 × 3, stride 2, pad 1, bias, LeakyRelu) on X computed on the
+// fly (rife_fused_glue.glsl), without writing it: at 1920 × 1088, X weighs 134 MB that the glue wrote and the
+// Conv read back. Each group computes X's 28 channels over its input tile in shared memory (same functions,
+// same FP16 roundings as rife_fused_glue), then the Conv of its output tile, sums in float (RIFE's strict
+// gate). Output in Nhwc16, read without a copy by the rest of the block (net/head_split.h, drop_head). Each
+// pixel of X belonging to the tile also writes its accumulated flow (channels 24 to 27), four values grouped
+// per pixel, for the finish (rife_fused_finish, XHWC = 2).
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
@@ -13,32 +13,33 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// Canaux de sortie de la Conv : 16 ou 32 (multiple de 8).
+// Output channels of the Conv: 16 or 32 (a multiple of 8).
 layout(constant_id = 7) const uint COUT = 16;
 
-layout(std430, binding = 2) writeonly buffer Out { uvec2 v[]; } head;  // COUT / 4 mots de 8 octets par pixel
-// Poids [prise ky·3+kx][canal d'entrée 0..27][sortie / 4] en vec4, puis le biais en vec4, puis la pente
-// négative de la LeakyRelu.
+layout(std430, binding = 2) writeonly buffer Out { uvec2 v[]; } head;  // COUT / 4 8-byte words per pixel
+// Weights [tap ky·3+kx][input channel 0..27][output / 4] in vec4, then the bias in vec4, then the LeakyRelu's
+// negative slope.
 layout(std430, binding = 7) readonly buffer Params { vec4 v[]; } params;
-layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D = 1 : flot accumulé par pixel
+layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D = 1: accumulated flow per
+                                                                            // pixel
 
 #include "rife_fused_glue.glsl"
 
 const uint kTW = 16u;
 const uint kTH = 8u;
-const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
-const uint kIR = 2u * kTH + 1u;  // rangées
-// Deux fils par sortie de la tuile : la mémoire partagée borne les groupes par multiprocesseur, et le calcul
-// de X, fait de lectures dépendantes, veut assez de fils pour les attendre.
+const uint kIC = 2u * kTW + 1u;  // columns of the input tile
+const uint kIR = 2u * kTH + 1u;  // rows
+// Two threads per tile output: shared memory bounds the groups per multiprocessor, and the computation of X,
+// made of dependent reads, wants enough threads to wait for them.
 const uint kThreads = 256u;
-// 28 canaux en 14 paires FP16 par pixel de la tuile d'entrée : 31 Kio.
+// 28 channels in 14 FP16 pairs per pixel of the input tile: 31 KiB.
 shared uint tile[kIR * kIC * 14u];
 
 void main() {
   const uint lx = gl_LocalInvocationID.x;
   const uint ly = gl_LocalInvocationID.y;
   const uint t = ly * 16u + lx;
-  // X_k et la sortie de la Conv : grille d'entrée (pc.out_height × pc.out_width) et moitié de celle-ci.
+  // X_k and the Conv's output: input grid (pc.out_height × pc.out_width) and half of it.
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
   const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
   for (uint q = t; q < kIR * kIC; q += kThreads) {
@@ -49,7 +50,8 @@ void main() {
     float v[28];
     if (x >= 0 && y >= 0 && x < int(pc.out_width) && y < int(pc.out_height)) {
       x_at(uint(x), uint(y), v);
-      // Le pixel propre à cette tuile (ni la première rangée ni la première colonne, celles des voisines).
+      // The pixel belonging to this tile (neither the first row nor the first column, those of the
+      // neighbors).
       if (REDUCE == 1u && r > 0u && c > 0u)
         flow_out.v[uint(y) * pc.out_width + uint(x)] =
             uvec2(packHalf2x16(vec2(v[24], v[25])), packHalf2x16(vec2(v[26], v[27])));
@@ -60,11 +62,11 @@ void main() {
   }
   barrier();
 
-  // La Conv : chaque fil somme quatre sorties (un vec4 de poids) sur P = COUT / 8 pixels voisins d'une rangée,
-  // chaque poids lu une fois pour P pixels ; les fils d'une même chaîne de 16 ou 32 lisent les mêmes poids.
+  // The Conv: each thread sums four outputs (a vec4 of weights) over P = COUT / 8 neighboring pixels of a
+  // row, each weight read once for P pixels; the threads of the same chain of 16 or 32 read the same weights.
   const uint quads = COUT / 4u;
   const uint P = kTW * kTH * quads / kThreads;
-  const uint q = t / (kThreads / quads);  // sorties 4q à 4q + 3
+  const uint q = t / (kThreads / quads);  // outputs 4q to 4q + 3
   const uint g = t % (kThreads / quads);
   const uint row = g / (kTW / P);
   const uint col = (g % (kTW / P)) * P;
@@ -89,7 +91,7 @@ void main() {
   const uint oy = gl_WorkGroupID.y * kTH + row;
   const uint bias = 9u * 28u * quads;
   const float alpha = params.v[bias + quads].x;
-  // Biais, arrondi du résultat de la Conv, LeakyRelu (net_conv.glsl, finish) ; 8 octets par pixel et fil.
+  // Bias, rounding of the Conv's result, LeakyRelu (net_conv.glsl, finish); 8 bytes per pixel and thread.
   const vec4 b = params.v[bias + q];
   [[unroll]] for (uint j = 0u; j < P; ++j) {
     const uint ox = gl_WorkGroupID.x * kTW + col + j;

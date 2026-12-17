@@ -1,9 +1,8 @@
 #version 450
-// L'analyse d'une image pour le grade (gpu/kernel_ops.h, frame_stats_start) : la grille de points
-// de kernels/spec/frame_stats.h lue dans un tenseur RGB planaire, ses bandes noires, puis les comptes
-// de FrameCounts écrits dans counts (disposition de la structure, en uint32 et float). Un seul groupe
-// de 256 fils : 9 216 points, quelques lectures chacun.
-// Référence : kernels/ref/frame_stats.cpp.
+// The analysis of an image for the grade (gpu/kernel_ops.h, frame_stats_start): the point grid of
+// kernels/spec/frame_stats.h read from a planar RGB tensor, its black bars, then the FrameCounts counts
+// written into counts (the struct's layout, in uint32 and float). A single group of 256 threads: 9,216
+// points, a few reads each. Reference: kernels/ref/frame_stats.cpp.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -17,7 +16,7 @@ layout(std430, binding = 1) writeonly buffer Counts { uint v[]; } counts;
 layout(push_constant) uniform Push {
   uint width;
   uint height;
-  uint transfer;  // kernels::FrameTransfer : 0 SDR, 1 PQ, 2 HLG
+  uint transfer;  // kernels::FrameTransfer: 0 SDR, 1 PQ, 2 HLG
 } pc;
 
 const uint GW = uint(KIRARI_FS_GRID_W);
@@ -25,7 +24,7 @@ const uint GH = uint(KIRARI_FS_GRID_H);
 const uint LUMA_BINS = uint(KIRARI_FS_LUMA_BINS);
 const uint LINEAR_BINS = uint(KIRARI_FS_LINEAR_BINS);
 const uint ZONES = uint(KIRARI_FS_ZONES) * uint(KIRARI_FS_ZONES);
-// Places dans FrameCounts (kernels/spec/frame_stats.h), en mots de 4 octets.
+// Places in FrameCounts (kernels/spec/frame_stats.h), in 4-byte words.
 const uint AT_LUMA = 0u;
 const uint AT_MAXRGB = AT_LUMA + LUMA_BINS;
 const uint AT_I = AT_MAXRGB + LINEAR_BINS;
@@ -84,7 +83,7 @@ float hlg_inverse_oetf(float v) {
   return high;
 }
 
-// frame_nits (kernels/ref/frame_stats.cpp) : le signal en cd/m², dans les primaires de la source.
+// frame_nits (kernels/ref/frame_stats.cpp): the signal in cd/m², in the source's primaries.
 vec3 nits_of(vec3 e) {
   if (pc.transfer == 1u) return vec3(pq_eotf(e.r), pq_eotf(e.g), pq_eotf(e.b));
   if (pc.transfer == 2u) {
@@ -98,9 +97,9 @@ vec3 nits_of(vec3 e) {
          KIRARI_FS_SDR_WHITE_NITS;
 }
 
-// maxRGB en cd/m² d'un point voisin. En SDR et en PQ, l'EOTF de chaque canal est la même fonction croissante :
-// le plus grand des trois résultats est celui du plus grand canal encodé, une seule puissance au lieu de trois
-// (C50-07). En HLG le gain dépend des trois canaux : le calcul complet.
+// maxRGB in cd/m² of a neighboring point. In SDR and PQ, each channel's EOTF is the same increasing function:
+// the largest of the three results is that of the largest encoded channel, a single power instead of three.
+// In HLG the gain depends on all three channels: the full computation.
 float maxrgb_of(uint gx, uint gy) {
   vec3 e = encoded(gx, gy);
   if (pc.transfer == 1u) return pq_eotf(max(max(e.r, e.g), e.b));
@@ -129,7 +128,7 @@ bool is_skin(vec3 e) {
          sat <= KIRARI_FS_SKIN_SAT_HI;
 }
 
-// La somme des valeurs de tous les fils, rendue à tous.
+// The sum of all threads' values, returned to all.
 float total(float mine) {
   uint tid = gl_LocalInvocationIndex;
   reduce[tid] = mine;
@@ -155,7 +154,7 @@ void main() {
   if (tid < ZONES) zone_count[tid] = 0u;
   if (tid < 4u) tallies[tid] = 0u;
   barrier();
-  // Luma de chaque colonne et ligne : un float positif se compare comme ses bits.
+  // Luma of each column and row: a positive float compares like its bits.
   for (uint p = tid; p < GW * GH; p += 256u) {
     uint gx = p % GW, gy = p / GW;
     uint bits = floatBitsToUint(luma_of(encoded(gx, gy)));

@@ -143,7 +143,7 @@ bool try_residual(Graph& graph, std::size_t n, GraphIndex& index) {
   return true;
 }
 
-// Bornes constantes de Clip, ±infini si absentes.
+// Constant bounds of Clip, ±infinity if absent.
 std::optional<std::pair<float, float>> clip_bounds(const Graph& graph, const Node& clip) {
   std::pair<float, float> bounds{-std::numeric_limits<float>::infinity(),
                                  std::numeric_limits<float>::infinity()};

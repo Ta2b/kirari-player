@@ -1,6 +1,6 @@
 #version 450
-// Vérifie que l'en-tête généré depuis kernels/spec.h se compile avec glslc, et qu'un shader
-// peut s'en servir pour la conversion d'ingestion et la quantification de sortie.
+// Checks that the header generated from kernels/spec.h compiles with glslc, and that a shader can use it for
+// the ingestion conversion and the output quantization.
 #extension GL_GOOGLE_include_directive : require
 #include "kirari_kernels_spec.glsl"
 

@@ -80,7 +80,7 @@ std::expected<void, Refusal> for_each_field(Bytes bytes, Fn&& fn) {
 
 // Conversions of a field to protobuf types, with a check of the wire type.
 std::expected<std::int64_t, Refusal> as_int64(const Field& field);
-std::expected<std::int32_t, Refusal> as_int32(const Field& field);  // refuse hors de int32
+std::expected<std::int32_t, Refusal> as_int32(const Field& field);  // refuses outside int32
 std::expected<float, Refusal> as_float(const Field& field);
 std::expected<std::string, Refusal> as_string(const Field& field);
 

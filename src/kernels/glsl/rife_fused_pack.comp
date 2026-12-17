@@ -1,9 +1,9 @@
 #version 450
-// RIFE fusionné : les sources du warp rangées par pixel, pour que la colle les lise en mots de 16 octets au
-// lieu de valeurs de 2 octets éparses sur des plans (rife_fused_glue.glsl). Mêmes valeurs FP16, recopiées :
-// pour chaque image n (A, B) huit valeurs par pixel, ses 3 plans de l'entrée, ses 4 plans d'encodage, un
-// zéro. Une fois par paire (l'entrée et l'encodage n'en changent pas). Les sorties Y des blocs, elles, sont
-// écrites rangées par leur réseau (net/head_split.h, output_by_phase).
+// Fused RIFE: the warp sources stored per pixel, so that the glue reads them in 16-byte words instead of
+// 2-byte values scattered over planes (rife_fused_glue.glsl). Same FP16 values, copied: for each image n (A,
+// B) eight values per pixel, its 3 input planes, its 4 encoding planes, a zero. Once per pair (the input and
+// the encoding do not change within it). The blocks' Y outputs, however, are written stored by their network
+// (net/head_split.h, output_by_phase).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 

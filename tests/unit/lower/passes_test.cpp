@@ -79,7 +79,7 @@ ModelBuilder span_like() {
   const ProtoWriter pad1 = attr_ints("pads", {1, 1, 1, 1});
   m.node("Conv", {"u", "w1", "b1"}, {"c1"}, {pad1})
       .node("Mul", {"c1", "s1"}, {"c1s"})
-      .node("Add", {"a1", "c1s"}, {"c1b"})  // constante en premier : Add commute
+      .node("Add", {"a1", "c1s"}, {"c1b"})  // constant first: Add commutes
       .node("PRelu", {"c1b", "slope"}, {"p1"})
       .node("Conv", {"p1", "w2", "b2"}, {"c2"}, {pad1})
       .node("Add", {"p1", "c2"}, {"r2"})
@@ -187,7 +187,7 @@ TEST_CASE("passes : SPAN miniature aux dimensions paires, réduit à quatre nœu
   CHECK(stats.bias == 2);
   CHECK(stats.residuals == 1);
   CHECK(stats.activations == 2);
-  CHECK(stats.identities >= 3);  // Pad nul, Slice entier, Identity
+  CHECK(stats.identities >= 3);  // zero Pad, whole Slice, Identity
   CHECK(stats.spaces == 1);
   REQUIRE(after.nodes.size() == 4);
   CHECK(after.nodes[0].op == OpKind::SpaceToDepth);
@@ -446,7 +446,7 @@ TEST_CASE("passes : un Cast de F16 vers F16 arrondit, il reste", "[lower][passes
     const float sum = round_to_half(xs[k]) + round_to_half(zs[k]);
     CHECK(y.f[k] == round_to_half(sum));
   }
-  CHECK(y.f[0] != round_to_half(xs[0]) + round_to_half(zs[0]));  // l'arrondi a bien eu lieu
+  CHECK(y.f[0] != round_to_half(xs[0]) + round_to_half(zs[0]));  // the rounding did happen
 }
 
 TEST_CASE("passes : Cast que des noyaux typés font d'eux-mêmes retirés", "[lower][passes]") {

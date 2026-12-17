@@ -201,7 +201,7 @@ class SpanTiles {
   std::uint64_t wide_seen_ = 0;                           // its grid tiles
   std::uint64_t refused_ = 0;                             // the engine refused the plan
   std::uint64_t checks_ = 0;
-  std::uint32_t check_worst_ = 0;  // 1/256 de niveau
+  std::uint32_t check_worst_ = 0;  // 1/256 of a level
   double check_mean_ = 0.0;        // levels, the largest
 };
 

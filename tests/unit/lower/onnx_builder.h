@@ -214,7 +214,7 @@ class ModelBuilder {
     return initializer(tensor_i64(name, {static_cast<std::int64_t>(values.size())}, values));
   }
 
-  // NodeProto : input (1), output (2), name (3), op_type (4), attribute (5), domain (7).
+  // NodeProto: input (1), output (2), name (3), op_type (4), attribute (5), domain (7).
   ModelBuilder& node(std::string_view op_type, std::initializer_list<std::string_view> inputs,
                      std::initializer_list<std::string_view> outputs,
                      std::initializer_list<ProtoWriter> attrs = {}, std::string_view domain = {}) {
@@ -232,7 +232,7 @@ class ModelBuilder {
   // GraphProto fields written as is, for edge cases.
   ProtoWriter& graph() { return graph_; }
 
-  // ModelProto : ir_version (1), producer_name (2), graph (7), opset_import (8).
+  // ModelProto: ir_version (1), producer_name (2), graph (7), opset_import (8).
   ProtoWriter model() const {
     ProtoWriter m;
     m.varint(1, 8);

@@ -85,7 +85,7 @@ class Inbox {
     return pop();
   }
 
-  // Nombre de messages de type M en attente.
+  // Number of pending messages of type M.
   template <class M>
   std::size_t pending() const {
     std::scoped_lock lock(mutex_);

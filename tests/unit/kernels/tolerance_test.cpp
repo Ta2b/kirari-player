@@ -1,6 +1,6 @@
-// Les bornes des ports (spec/tolerance.h) contre un port simulé : chaque a × b + c contracté
-// en FMA, comme nvcc et la plupart des compilateurs de shaders le font, et les tenseurs rangés
-// en fp16. Le port reçoit les mêmes entrées que la référence ; seuls ses arrondis diffèrent.
+// The ports' bounds (spec/tolerance.h) against a simulated port: each a × b + c contracted into an FMA, as
+// nvcc and most shader compilers do, and the tensors stored in fp16. The port receives the same inputs as the
+// reference; only its roundings differ.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -39,7 +39,7 @@ RgbImage random_rgb(int w, int h, std::mt19937& rng) {
   return image;
 }
 
-// Les deux passes séparables, accumulées en FMA.
+// Both separable passes, accumulated with FMA.
 PlaneF fma_resample(const PlaneF& in, int width, int height, ChromaShift shift, Filter filter) {
   const auto wx = ref::compute_weights(in.width, width, shift.x, filter);
   const auto wy = ref::compute_weights(in.height, height, shift.y, filter);
@@ -76,7 +76,7 @@ PlaneF to_float(const PlaneU16& p) {
   return out;
 }
 
-// Ingestion d'un port FMA, rangée en fp16.
+// Ingestion of an FMA port, stored in fp16.
 RgbImage fma_yuv_to_rgb(const YuvImage& in, const ref::ColorSpec& color) {
   const int w = in.width();
   const int h = in.height();
@@ -103,7 +103,7 @@ RgbImage fma_yuv_to_rgb(const YuvImage& in, const ref::ColorSpec& color) {
   return out;
 }
 
-// Sortie quantifiée d'un port FMA.
+// Quantized output of an FMA port.
 YuvImage fma_rgb_to_yuv(const RgbImage& in, Format format, const ref::ColorSpec& color) {
   const int w = in.width();
   const int h = in.height();
@@ -132,7 +132,7 @@ YuvImage fma_rgb_to_yuv(const RgbImage& in, Format format, const ref::ColorSpec&
   return out;
 }
 
-// Écart maximal entre deux plans de codes, en codes du format (P010 : en pas de 10 bits).
+// Maximum deviation between two code planes, in the format's codes (P010: in 10-bit steps).
 int max_code_gap(const PlaneU16& a, const PlaneU16& b, Format f) {
   int gap = 0;
   for (std::size_t i = 0; i < a.data.size(); ++i) {
@@ -159,7 +159,7 @@ TEST_CASE("tolérance : un port FMA rangé en fp16 reste dans kRgbF16", "[tolera
     }
   }
   CHECK(gap <= tolerance::kRgbF16);
-  CHECK(gap > 0.0F);  // l'arrondi fp16 se voit : la borne n'est pas vide
+  CHECK(gap > 0.0F);  // the fp16 rounding shows: the bound is not empty
 }
 
 TEST_CASE("tolérance : la sortie d'un port FMA reste à un code de la référence", "[tolerance]") {
@@ -177,8 +177,8 @@ TEST_CASE("tolérance : la sortie d'un port FMA reste à un code de la référen
 }
 
 TEST_CASE("tolérance : le warp d'un port FMA rangé en fp16 reste dans kWarp", "[tolerance][warp]") {
-  // Entrées fp16 communes ; le port contracte la lecture bilinéaire et le mélange, puis range
-  // sa sortie en fp16. Instant estimé (t = 1/2), la branche sans logf ni expf.
+  // Common fp16 inputs; the port contracts the bilinear read and the blend, then stores its output in fp16.
+  // Estimated instant (t = 1/2), the branch without logf or expf.
   std::mt19937 rng(47);
   const int w = 40;
   const int h = 24;
@@ -211,7 +211,7 @@ TEST_CASE("tolérance : le warp d'un port FMA rangé en fp16 reste dans kWarp", 
   float gap = 0.0F;
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
-      // Image deux fois plus grande que le mouvement : sx = sy = 2.
+      // Image twice as large as the motion: sx = sy = 2.
       const float u = (static_cast<float>(x) + 0.5F) / 2.0F - 0.5F;
       const float v = (static_cast<float>(y) + 0.5F) / 2.0F - 0.5F;
       const float m = fma_sample(motion.mask, u, v);

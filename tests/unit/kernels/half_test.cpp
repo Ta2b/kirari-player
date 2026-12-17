@@ -18,26 +18,26 @@ TEST_CASE("fp16 : valeurs exactes et arrondi au pair", "[half]") {
   CHECK(ref::float_to_half(0.5F) == 0x3800);
   CHECK(ref::float_to_half(65504.0F) == 0x7BFF);  // plus grand fini
   CHECK(ref::round_to_half(1.0F / 3.0F) == 0.333251953125F);
-  // 1 + 2^−11 : à mi-chemin de 1 et de 1 + 2^−10, va au pair (1).
+  // 1 + 2^−11: halfway between 1 and 1 + 2^−10, goes to even (1).
   CHECK(ref::round_to_half(1.0F + 0x1p-11F) == 1.0F);
-  // 1 + 3 × 2^−11 : à mi-chemin, va au pair (1 + 2^−9).
+  // 1 + 3 × 2^−11: halfway, goes to even (1 + 2^−9).
   CHECK(ref::round_to_half(1.0F + 3.0F * 0x1p-11F) == 1.0F + 0x1p-9F);
   CHECK(ref::round_to_half(1.0F + 0x1p-11F + 0x1p-20F) == 1.0F + 0x1p-10F);
-  // Une retenue passe dans l'exposant : 2 − 2^−12 s'arrondit à 2.
+  // A carry passes into the exponent: 2 − 2^−12 rounds to 2.
   CHECK(ref::round_to_half(2.0F - 0x1p-12F) == 2.0F);
 }
 
 TEST_CASE("fp16 : débordement, NaN et sous-normaux", "[half]") {
   CHECK(ref::float_to_half(65519.0F) == 0x7BFF);
-  CHECK(ref::float_to_half(65520.0F) == 0x7C00);  // égalité : au pair, l'infini
+  CHECK(ref::float_to_half(65520.0F) == 0x7C00);  // tie: to even, infinity
   CHECK(ref::float_to_half(1e9F) == 0x7C00);
   CHECK(ref::float_to_half(-std::numeric_limits<float>::infinity()) == 0xFC00);
   CHECK(std::isnan(ref::round_to_half(std::numeric_limits<float>::quiet_NaN())));
   CHECK(ref::round_to_half(0x1p-14F) == 0x1p-14F);  // plus petit normal
   CHECK(ref::float_to_half(0x1p-24F) == 0x0001);    // plus petit sous-normal
-  CHECK(ref::float_to_half(0x1p-25F) == 0x0000);    // égalité avec 0 : au pair
+  CHECK(ref::float_to_half(0x1p-25F) == 0x0000);    // tie with 0: to even
   CHECK(ref::float_to_half(1.5F * 0x1p-25F) == 0x0001);
-  CHECK(ref::float_to_half(3.0F * 0x1p-25F) == 0x0002);  // 1,5 unité : au pair, 2
+  CHECK(ref::float_to_half(3.0F * 0x1p-25F) == 0x0002);  // 1.5 units: to even, 2
   CHECK(ref::round_to_half(0x1p-20F) == 0x1p-20F);
   CHECK(ref::float_to_half(0x1p-30F) == 0x0000);
   CHECK(ref::half_to_float(0x7C00) == std::numeric_limits<float>::infinity());
@@ -47,7 +47,7 @@ TEST_CASE("fp16 : débordement, NaN et sous-normaux", "[half]") {
 TEST_CASE("fp16 : aller-retour exact de tous les codes finis", "[half]") {
   for (std::uint32_t code = 0; code < 0x10000U; ++code) {
     const auto bits = static_cast<std::uint16_t>(code);
-    if ((bits & 0x7C00U) == 0x7C00U) continue;  // infinis et NaN
+    if ((bits & 0x7C00U) == 0x7C00U) continue;  // infinities and NaN
     REQUIRE(ref::float_to_half(ref::half_to_float(bits)) == bits);
   }
 }
@@ -60,16 +60,16 @@ TEST_CASE("fp16 : une image arrondie plan par plan", "[half]") {
   CHECK(std::isinf(rounded.planes[1].at(1, 1)));
 }
 
-// Repris des tests de l'ancienne copie de lower, qui se sert maintenant de celle-ci.
+// Taken from the tests of lower's former copy, which now uses this one.
 TEST_CASE("fp16 : décodage des sous-normaux, du zéro signé et des NaN", "[half]") {
   CHECK(ref::half_to_float(0x0400) == 0x1p-14F);  // plus petit normal
   CHECK(ref::half_to_float(0x0001) == 0x1p-24F);  // plus petit sous-normal
   CHECK(ref::half_to_float(0x03FF) == 1023.0F * 0x1p-24F);
   CHECK(std::signbit(ref::half_to_float(0x8000)));
   CHECK(std::isnan(ref::half_to_float(0x7E00)));
-  // Un NaN dont seuls les bits bas de mantisse sont posés reste un NaN.
+  // A NaN with only the low mantissa bits set stays a NaN.
   CHECK(std::isnan(ref::round_to_half(std::bit_cast<float>(0x7F80'0001U))));
-  // Un sous-normal arrondi peut remonter au plus petit normal.
+  // A rounded subnormal can go up to the smallest normal.
   CHECK(ref::float_to_half(1023.5F * 0x1p-24F) == 0x0400);
   CHECK(ref::float_to_half(std::numeric_limits<float>::denorm_min()) == 0x0000);
   for (std::uint32_t code = 0x7C01; code <= 0x7FFFU; ++code) {
@@ -77,7 +77,7 @@ TEST_CASE("fp16 : décodage des sous-normaux, du zéro signé et des NaN", "[hal
   }
 }
 
-// Propriété indépendante de l'algorithme : aucun voisin fp16 n'est plus proche que le résultat.
+// A property independent of the algorithm: no fp16 neighbor is closer than the result.
 TEST_CASE("fp16 : le résultat est le fp16 le plus proche", "[half]") {
   std::mt19937 rng(1234);
   std::uniform_real_distribution<float> exponent(-26.0F, 16.5F);

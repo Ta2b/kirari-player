@@ -22,8 +22,8 @@ enum class PairVerdict : std::uint8_t { Held, Cut };
 
 struct PairMark {
   std::uint32_t epoch = 0;
-  std::int64_t from_us = 0;  // pts de a
-  std::int64_t to_us = 0;    // pts de b
+  std::int64_t from_us = 0;  // pts of a
+  std::int64_t to_us = 0;    // pts of b
   PairVerdict verdict = PairVerdict::Held;
 };
 

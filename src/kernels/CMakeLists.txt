@@ -1,12 +1,12 @@
-# kernels : spécification des noyaux (spec.h) et référence CPU FP32 (ref/), vérité des ports
-# CUDA, GLSL et Metal. La référence sert aux tests et aux goldens, mais une partie de ref/ est du code produit,
-# lié aux binaires livrés (C50-05) : le demi-flottant de ref/half.h (lower, Vulkan, TensorRT : arrondir comme
-# les noyaux), l'analyse d'image de ref/frame_stats.h (la pré-analyse des plans, shot_probe.cpp, et les mesures
-# tirées des comptes du noyau), et, de ref/resample.h, compute_weights et Weights (les tables de chroma de
-# l'ingestion TensorRT, gpu/nvidia/io/ingest_chroma.cpp, de l'export et de l'ingestion Vulkan). frame_stats
-# appelle ref/transfer.cpp. Modifier ces fonctions modifie le lecteur ; le reste de ref/ (color, detect, rife,
-# rife_fused, warp) n'est lu que par les tests, mais fixe le contrat que les ports doivent suivre.
-# Feuille du graphe : ne dépend de rien.
+# kernels: kernel specification (spec.h) and FP32 CPU reference (ref/), the ground truth of the CUDA, GLSL and
+# Metal ports. The reference serves the tests and goldens, but part of ref/ is production code, linked into
+# the shipped binaries: the half float of ref/half.h (lower, Vulkan, CUDA: round like the kernels), the image
+# analysis of ref/frame_stats.h (the shot pre-analysis, shot_probe.cpp, and the measurements drawn from the
+# kernel's counts), and, from ref/resample.h, compute_weights and Weights (the chroma tables of CUDA
+# ingestion, gpu/nvidia/io/ingest_chroma.cpp, of export and of Vulkan ingestion). frame_stats calls
+# ref/transfer.cpp. Changing these functions changes the player; the rest of ref/ (color, detect, rife,
+# rife_fused, warp) is only read by the tests, but fixes the contract the ports must follow. Leaf of the
+# graph: depends on nothing.
 kirari_add_module(kernels
   SOURCES
     glsl.cpp
@@ -23,17 +23,17 @@ kirari_add_module(kernels
     ref/warp.cpp
     ref/warp_pan.cpp)
 
-# La référence ne contracte jamais a × b + c en FMA : ses arrondis sont ceux écrits dans spec.h.
-# PRIVATE : les formules inline de spec/ s'évaluent dans le fichier qui les appelle, et chaque
-# en-tête de spec/ y ouvre sa propre région sans contraction (spec/fp_off_begin.h), sans imposer
-# l'option au reste du lecteur (P5.22). C++ seul : nvcc refuse l'option, et les ports CUDA suivent
-# leurs propres réglages. MSVC ne contracte pas en /fp:precise.
+# The reference never contracts a × b + c into an FMA: its roundings are those written in spec.h. PRIVATE: the
+# inline formulas of spec/ are evaluated in the file that calls them, and each spec/ header opens its own
+# region without contraction there (spec/fp_off_begin.h), without imposing the option on the rest of the
+# player. C++ only: nvcc refuses the option, and the CUDA ports follow their own settings. MSVC does not
+# contract under /fp:precise.
 if(NOT MSVC)
   target_compile_options(kirari_kernels PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
 endif()
 
-# En-tête GLSL des constantes de spec.h, pour les shaders du moteur Vulkan :
-#   #include "kirari_kernels_spec.glsl", avec le dossier KIRARI_KERNELS_GLSL_DIR en -I de glslc.
+# GLSL header of the spec.h constants, for the Vulkan engine's shaders:
+#   #include "kirari_kernels_spec.glsl", with the KIRARI_KERNELS_GLSL_DIR folder as -I of glslc.
 add_executable(kirari_kernels_glsl glsl_main.cpp)
 target_link_libraries(kirari_kernels_glsl PRIVATE kirari::kernels)
 kirari_set_warnings(kirari_kernels_glsl)

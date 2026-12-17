@@ -1,13 +1,12 @@
 #version 450
-// RIFE fusionné, la première Conv du dernier bloc, ou de l'avant-dernier réduit de 2 (3 × 3, pas 2, marge 1,
-// biais, LeakyRelu) sur X calculé à la volée, par matrices coopératives de 16 × 16 × 16 : le pendant de
-// rife_fused_glue_conv.comp (en FMA)
-// pour les cartes à matrices, comme glue_layer du backend CUDA (nets/rife/glue.cu), dont la Conv passe par
-// les cœurs tenseurs. X, ses arrondis et le flot accumulé écrit pour la fin sont ceux de
-// rife_fused_glue_conv ; la Conv somme en float (la porte stricte de RIFE) des poids FP16, comme les Conv
-// du réseau. Par ligne de sortie et par prise (ky, kx), un produit de 16 points de X (A, lus dans la tuile
-// en mémoire partagée) par les poids de la prise (B), K = 32 canaux en deux fois (28 utiles, les 4 derniers
-// nuls, aux poids nuls).
+// Fused RIFE, the first Conv of the last block, or of the second-to-last one downscaled by 2 (3 × 3, stride
+// 2, pad 1, bias, LeakyRelu) on X computed on the fly, with 16 × 16 × 16 cooperative matrices: the
+// counterpart of rife_fused_glue_conv.comp (in FMA) for cards with matrices, like glue_layer in the CUDA
+// backend (nets/rife/glue.cu), whose Conv goes through the tensor cores. X, its roundings and the accumulated
+// flow written for the finish are those of rife_fused_glue_conv; the Conv sums FP16 weights in float (RIFE's
+// strict gate), like the network's Convs. Per output row and per tap (ky, kx), a product of 16 points of X
+// (A, read from the tile in shared memory) by the tap's weights (B), K = 32 channels in two halves (28
+// useful, the last 4 zero, with zero weights).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -18,35 +17,36 @@
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 
-// Sous-groupes de 32 invocations exigés par l'hôte (rife_fused_finish_matrix_subgroup) : huit par groupe.
+// Subgroups of 32 invocations required by the host (rife_fused_finish_matrix_subgroup): eight per group.
 layout(local_size_x = 256) in;
 
-// Canaux de sortie de la Conv : 16 ou 32.
+// Output channels of the Conv: 16 or 32.
 layout(constant_id = 7) const uint COUT = 16;
 
-layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } head;  // COUT / 8 mots de 16 octets par pixel
-// B : [prise ky·3 + kx][canal de X, 32][sortie, COUT] en float16 (rife_glue_conv_matrix).
+layout(std430, binding = 2) writeonly buffer Out { uvec4 v[]; } head;  // COUT / 8 16-byte words per pixel
+// B: [tap ky·3 + kx][channel of X, 32][output, COUT] in float16 (rife_glue_conv_matrix).
 layout(std430, binding = 7) readonly buffer Weights { float16_t w[]; } weights;
-layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D = 1 : flot accumulé par pixel
-// Les biais, répétés sur 16 lignes (le départ des sommes), puis la pente négative de la LeakyRelu.
+layout(std430, binding = 8) writeonly buffer Flow { uvec2 v[]; } flow_out;  // D = 1: accumulated flow per
+                                                                            // pixel
+// The biases, repeated over 16 rows (the starting sums), then the LeakyRelu's negative slope.
 layout(std430, binding = 9) readonly buffer Bias { float v[]; } bias;
 
 #include "rife_fused_glue.glsl"
 
-// Sorties par groupe : 16 × 7, pour que la tuile d'entrée (15 × 33 = 495 points) se calcule en deux tours
-// de 256 fils.
+// Outputs per group: 16 × 7, so that the input tile (15 × 33 = 495 points) is computed in two rounds of 256
+// threads.
 const uint kTW = 16u;
 const uint kTH = 7u;
-const uint kIC = 2u * kTW + 1u;  // colonnes de la tuile d'entrée
-const uint kIR = 2u * kTH + 1u;  // rangées
+const uint kIC = 2u * kTW + 1u;  // columns of the input tile
+const uint kIR = 2u * kTH + 1u;  // rows
 const uint kPoints = kIR * kIC;
-const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
-// Une moitié de X à la fois, comme glue_staged du CUDA : canaux 0 à 15 (warps, instant, masque), la Conv sur
-// K = 0 à 15, puis canaux 16 à 31 (attributs, flot, quatre nuls) et la Conv sur K = 16 à 31. La tuile de 16
-// canaux FP16 par point (32 octets : le départ d'une ligne de A reste un multiple de 16 octets) prend 15,5 Kio
-// au lieu de 31 ; le flot de X (canaux 24 à 27) attend la seconde moitié à part. Rangée par parité de colonne
-// (les paires, puis les impaires) : les 16 points que lit une prise (colonnes 2i + kx) se suivent, au pas d'un
-// point.
+const uint kOdd = kTW + 1u;  // the place of the first odd column in a row
+// Half of X at a time, like glue_staged in CUDA: channels 0 to 15 (warps, instant, mask), the Conv over K = 0
+// to 15, then channels 16 to 31 (attributes, flow, four zeros) and the Conv over K = 16 to 31. The tile of 16
+// FP16 channels per point (32 bytes: the start of a row of A stays a multiple of 16 bytes) takes 15.5 KiB
+// instead of 31; X's flow (channels 24 to 27) waits for the second half separately. Stored by column parity
+// (the even ones, then the odd ones): the 16 points a tap reads (columns 2i + kx) follow each other, one
+// point apart.
 const uint WS = 8u;
 shared uint tile[kPoints * WS];
 shared uvec2 flows[kPoints];
@@ -59,7 +59,7 @@ uvec2 pack_flow(float f[4]) {
   return uvec2(packHalf2x16(vec2(f[0], f[1])), packHalf2x16(vec2(f[2], f[3])));
 }
 
-// Le point q de la tuile d'entrée dans X : vrai s'il est dans l'image.
+// Point q of the input tile in X: true if it is inside the image.
 bool tile_point(uint q, int x0, int y0, out uint x, out uint y) {
   const int px = x0 + int(q % kIC);
   const int py = y0 + int(q / kIC);
@@ -68,8 +68,8 @@ bool tile_point(uint q, int x0, int y0, out uint x, out uint y) {
   return px >= 0 && py >= 0 && px < int(pc.out_width) && py < int(pc.out_height);
 }
 
-// La moyenne de quatre invocations voisines (les quatre points du Resize d'entrée), mot par mot, sommée dans
-// l'ordre de x_at et reçue par échange dans le sous-groupe ; tours uniformes : chaque invocation échange.
+// The mean of four neighboring invocations (the four points of the input Resize), word by word, summed in the
+// order of x_at and received by exchange within the subgroup; uniform rounds: each invocation exchanges.
 uint quad_mean(uint w) {
   const uint lead = gl_SubgroupInvocationID & ~3u;
   vec2 sum = vec2(0.0);
@@ -77,9 +77,9 @@ uint quad_mean(uint w) {
   return packHalf2x16(sum * 0.25);
 }
 
-// Première moitié : canaux 0 à 15 dans la tuile, flot de X à part ; en pleine résolution, le flot accumulé
-// des pixels propres à la tuile (ni la première rangée ni la première colonne, celles des voisines) pour la
-// fin.
+// First half: channels 0 to 15 in the tile, X's flow apart; at full resolution, the accumulated flow of the
+// pixels belonging to the tile (neither the first row nor the first column, those of the neighbors) for the
+// finish.
 void fill_motion(uint t, int x0, int y0) {
   for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
     uint x, y;
@@ -95,9 +95,9 @@ void fill_motion(uint t, int x0, int y0) {
     [[unroll]] for (uint k = 0u; k < 8u; ++k) tile[at * WS + k] = packHalf2x16(vec2(v[2u * k], v[2u * k + 1u]));
     flows[at] = pack_flow(fl);
   }
-  // Réduite (l'avant-dernier bloc, REDUCE = 2) : quatre invocations voisines par point de X, une par point
-  // pleine résolution que moyenne le Resize d'entrée. Un fil qui enchaînait les quatre points attendait
-  // quatre fois ses lectures dispersées.
+  // Downscaled (the second-to-last block, REDUCE = 2): four neighboring invocations per point of X, one per
+  // full-resolution point that the input Resize averages. A thread that chained the four points waited four
+  // times for its scattered reads.
   for (uint q0 = 0u; REDUCE > 1u && q0 < 4u * kPoints; q0 += gl_WorkGroupSize.x) {
     const uint q = q0 + t;
     const uint point = min(q >> 2u, kPoints - 1u);
@@ -123,7 +123,7 @@ void fill_motion(uint t, int x0, int y0) {
   }
 }
 
-// Seconde moitié, une fois la première lue : canaux 16 à 23 (attributs), le flot de X, quatre nuls.
+// Second half, once the first is read: channels 16 to 23 (attributes), X's flow, four zeros.
 void fill_attributes(uint t, int x0, int y0) {
   for (uint q = t; REDUCE == 1u && q < kPoints; q += gl_WorkGroupSize.x) {
     uint x, y;
@@ -166,16 +166,16 @@ void fill_attributes(uint t, int x0, int y0) {
 
 void main() {
   const uint t = gl_LocalInvocationID.x;
-  // X_k et la sortie de la Conv : grille d'entrée (pc.out_height × pc.out_width) et moitié de celle-ci.
+  // X_k and the Conv's output: input grid (pc.out_height × pc.out_width) and half of it.
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
   const int y0 = int(gl_WorkGroupID.y * kTH) * 2 - 1;
   fill_motion(t, x0, y0);
   barrier();
 
-  // Une ligne de sortie par sous-groupe : les sommes partent du biais, 9 prises × 2 moitiés de K.
+  // One output row per subgroup: the sums start from the bias, 9 taps × 2 halves of K.
   const uint row = gl_SubgroupID;
-  // Tuiles de 16 sorties : NT, une ou deux (tableaux de taille fixe : une taille de constante de
-  // spécialisation n'est pas permise ici).
+  // Tiles of 16 outputs: NT, one or two (fixed-size arrays: a specialization-constant size is not allowed
+  // here).
   const uint NT = COUT / 16u;
   coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> out16[2];
   coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> acc[2];
@@ -185,7 +185,7 @@ void main() {
   }
   [[unroll]] for (uint kc = 0u; kc < 2u; ++kc) {
     if (kc == 1u) {
-      barrier();  // la première moitié est lue : la tuile reçoit la seconde
+      barrier();  // the first half is read: the tile receives the second
       fill_attributes(t, x0, y0);
       barrier();
     }
@@ -206,8 +206,8 @@ void main() {
     }
   }
   if (row < kTH) {
-    // Plafonnées comme to_half (C49-01), arrondies en FP16 comme le résultat de la Conv, puis la LeakyRelu
-    // (net_conv.glsl, finish), arrondie à son tour.
+    // Capped like to_half, rounded to FP16 like the Conv's result, then the LeakyRelu (net_conv.glsl,
+    // finish), rounded in turn.
     const float alpha = bias.v[16u * COUT];
     [[unroll]] for (uint j = 0u; j < NT; ++j) {
       for (int e = 0; e < acc[j].length(); ++e) acc[j][e] = clamp(acc[j][e], -65504.0, 65504.0);
@@ -218,7 +218,7 @@ void main() {
       }
     }
   }
-  barrier();  // la tuile n'est plus lue : elle reçoit la sortie, COUT / 2 mots par pixel
+  barrier();  // the tile is no longer read: it receives the output, COUT / 2 words per pixel
   if (row < kTH) {
     [[unroll]] for (uint j = 0u; j < NT; ++j)
       coopMatStore(out16[j], tile, row * 16u * (COUT / 2u) + 8u * j, COUT / 2u,
@@ -227,7 +227,7 @@ void main() {
   barrier();
   const uint oh = pc.out_height / 2u;
   const uint ow = pc.out_width / 2u;
-  const uint words = COUT / 8u;  // mots de 16 octets par pixel
+  const uint words = COUT / 8u;  // 16-byte words per pixel
   for (uint q = t; q < kTW * kTH * words; q += gl_WorkGroupSize.x) {
     const uint pixel = q / words;
     const uint w = q % words;

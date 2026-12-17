@@ -263,7 +263,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_pair() {
   return {};
 }
 
-// --- Paire en avance ---
+// --- Pair ahead ---
 
 bool UpscaleStage::gmfss_ahead_expired() const {
   if (!gmfss_only() || setup_.clock == nullptr || (setup_.live && setup_.live->free_active())) return false;

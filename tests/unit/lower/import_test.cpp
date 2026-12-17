@@ -109,8 +109,7 @@ TEST_CASE("import : nœuds Constant devenus tenseurs constants", "[lower][import
   CHECK(load_refusal(sparse).code == RefusalCode::OnnxUnsupported);
 }
 
-// Behavior taken from animejanai-inference-rtx@118c272 src/onnx_shape.cpp (aji_onnx_input): an input that
-// also appears among the initializers is a weight.
+// An input that also appears among the initializers is a weight.
 TEST_CASE("import : une entrée doublée d'un initialiseur est un poids, comme onnx_shape.cpp",
           "[lower][import]") {
   ModelBuilder m;

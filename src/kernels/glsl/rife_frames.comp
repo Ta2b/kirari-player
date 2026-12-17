@@ -1,9 +1,8 @@
 #version 450
-// Plans 0 à 5 de l'entrée de RIFE depuis deux images RGB déjà ingérées (gpu/kernel_ops.h,
-// rife_input) : a puis b dans la fenêtre de rife_geometry, le noir de studio de la chaîne
-// autour, ou le pixel le plus proche de l'image (replicate : l'entrée de la paire de GMFSS, gmfss_frames).
-// Les plans 6 à 10 viennent de rife_constants.comp.
-// Référence : kernels/ref/rife.cpp (rife_input) ; même calcul que rife_kernels.cu (rife_input).
+// Planes 0 to 5 of RIFE's input from two RGB images already ingested (gpu/kernel_ops.h, rife_input): a then b
+// in rife_geometry's window, the chain's studio black around them, or the nearest pixel of the image
+// (replicate: the input of GMFSS's pair, gmfss_frames). Planes 6 to 10 come from rife_constants.comp.
+// Reference: kernels/ref/rife.cpp (rife_input); same computation as rife_kernels.cu (rife_input).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 
@@ -14,14 +13,14 @@ layout(std430, binding = 1) readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
 layout(std430, binding = 2) writeonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
 
 layout(push_constant) uniform Push {
-  uint width;  // fenêtre de l'image
+  uint width;  // window of the image
   uint height;
   uint padded_width;  // pw, ph
   uint padded_height;
   uint left;
   uint top;
-  float black;  // noir de studio en RGB
-  uint replicate;  // 1 : le bord recopie le pixel le plus proche de l'image, sans noir
+  float black;  // studio black in RGB
+  uint replicate;  // 1: the edge copies the nearest pixel of the image, without black
 } pc;
 
 void main() {

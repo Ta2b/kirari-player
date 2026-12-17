@@ -1,5 +1,5 @@
-// Tramage ordonné de la sortie YUV (kernels/spec/color.h : bayer8, quantize_dithered ; ref
-// rgb_to_yuv avec Dither::Bayer8), celui de l'export par puits CUDA.
+// Ordered dithering of the YUV output (kernels/spec/color.h: bayer8, quantize_dithered; ref rgb_to_yuv with
+// Dither::Bayer8), that of the export through the CUDA sink.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -51,7 +51,7 @@ TEST_CASE("tramage : matrice de Bayer d'ordre 8 et ses seuils", "[color][dither]
 }
 
 TEST_CASE("tramage : quantification au seuil, bornes et NaN", "[color][dither]") {
-  // Seuil 1/2 : arrondi au plus proche, égalités vers le haut (quantize va au pair).
+  // Threshold 1/2: round to nearest, ties up (quantize goes to even).
   CHECK(quantize_dithered(100.4F, Format::Nv12, 0.5F) == 100);
   CHECK(quantize_dithered(100.5F, Format::Nv12, 0.5F) == 101);
   CHECK(quantize(100.5F, Format::Nv12) == 100);
@@ -63,7 +63,7 @@ TEST_CASE("tramage : quantification au seuil, bornes et NaN", "[color][dither]")
   CHECK(quantize_dithered(std::numeric_limits<float>::quiet_NaN(), Format::Nv12, 0.5F) == 0);
   CHECK(quantize_dithered(std::numeric_limits<float>::infinity(), Format::P010, 0.5F) ==
         max_code(Format::P010));
-  // P010 : 10 bits vrais, puis le décalage de 6 bits.
+  // P010: true 10 bits, then the 6-bit shift.
   CHECK(quantize_dithered(64.0F * 500.3F, Format::P010, 0.6F) == 500 * 64);
   CHECK(quantize_dithered(64.0F * 500.3F, Format::P010, 0.75F) == 501 * 64);
 }
@@ -87,7 +87,7 @@ TEST_CASE("tramage : un aplat garde son niveau moyen, codes voisins seulement", 
     total += code;
   }
   CHECK(std::abs(total / static_cast<double>(dithered->y.data.size()) - exact) <= 1.0 / 64.0 + 1e-4);
-  // Chroma neutre : 128 niveaux exacts, le seuil n'y change rien sauf l'arrondi d'une égalité.
+  // Neutral chroma: exactly 128 levels, the threshold changes nothing there except the rounding of a tie.
   for (std::size_t i = 0; i < dithered->u.data.size(); ++i) {
     CHECK(std::abs(int{dithered->u.data[i]} - int{plain->u.data[i]}) <= static_cast<int>(unit));
     CHECK(std::abs(int{dithered->v.data[i]} - int{plain->v.data[i]}) <= static_cast<int>(unit));

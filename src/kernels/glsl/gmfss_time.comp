@@ -1,6 +1,6 @@
 #version 450
-// L'entrée « time » de la fusion de GMFSS (kernels/spec/gmfss.h) : chaque élément mis à l'instant t, lu dans
-// un mot de paramètre réécrit d'une exécution à l'autre sans réenregistrer.
+// The "time" input of GMFSS's fusion (kernels/spec/gmfss.h): each element set to instant t, read from a
+// parameter word rewritten from one run to the next without re-recording.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 

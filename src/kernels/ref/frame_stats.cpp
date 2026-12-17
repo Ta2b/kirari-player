@@ -34,12 +34,11 @@ bool is_skin(const Rgb& e) {
 struct Point {
   Rgb encoded;
   float luma = 0.0F;
-  Rgb nits;             // cd/m², calculés une fois (la seconde passe et les voisins les relisent)
+  Rgb nits;             // cd/m², computed once (the second pass and the neighbors read them back)
   float maxrgb = 0.0F;  // cd/m²
 };
 
-// Le centile pct (pour cent) d'un histogramme de parts sur le code PQ, en cd/m², interpolé dans sa
-// case.
+// Percentile pct (percent) of a histogram of shares over the PQ code, in cd/m², interpolated within its bin.
 float percentile_nits(const std::array<float, fs::kLinearBins>& parts, float pct) {
   const float want = pct / 100.0F;
   float below = 0.0F;
@@ -79,8 +78,7 @@ float ictcp_i(const Rgb& n) {
   return 0.5F * pq_inverse_eotf(l) + 0.5F * pq_inverse_eotf(m);
 }
 
-// Les trois plans, leur taille et leur nombre d'échantillons, comme toute autre entrée de la référence
-// (B50-07).
+// The three planes, their size and their sample count, like any other reference input.
 Result<void> check_analysis_input(const RgbImage& rgb) {
   if (auto ok = check_rgb(rgb, "analyse"); !ok) return ok;
   const int w = rgb.width(), h = rgb.height();
@@ -125,7 +123,7 @@ Result<FrameCounts> frame_counts(const RgbImage& rgb, FrameTransfer transfer) {
   FrameCounts c;
   c.x0 = static_cast<std::uint32_t>(x0), c.x1 = static_cast<std::uint32_t>(x1);
   c.y0 = static_cast<std::uint32_t>(y0), c.y1 = static_cast<std::uint32_t>(y1);
-  // Sommes en double : l'ordre des additions du noyau (par fil, puis en arbre) ne se refait pas.
+  // Sums in double: the kernel's addition order (per thread, then as a tree) is not reproduced.
   double luma_sum = 0.0, blue_sum = 0.0, chroma_sum = 0.0, nits_sum = 0.0, maxrgb_sum = 0.0;
   std::array<double, static_cast<std::size_t>(fs::kZones) * fs::kZones> zone_sum{};
   for (int gy = y0; gy < y1; ++gy) {
@@ -135,7 +133,7 @@ Result<FrameCounts> frame_counts(const RgbImage& rgb, FrameTransfer transfer) {
       const Rgb& n = p.nits;
       const Rgb n2020 = transfer == FrameTransfer::Sdr ? convert_primaries(n, kBt709ToBt2020) : n;
       ++c.luma_hist[static_cast<std::size_t>(bin_of(p.luma, fs::kLumaBins))];
-      // Le code PQ de maxRGB : en PQ, le plus grand canal encodé lui-même (l'EOTF est croissante).
+      // The PQ code of maxRGB: in PQ, the largest encoded channel itself (the EOTF is increasing).
       const float code =
           transfer == FrameTransfer::Pq ? std::max({e.r, e.g, e.b}) : pq_inverse_eotf(p.maxrgb);
       ++c.maxrgb_hist[static_cast<std::size_t>(bin_of(code, fs::kLinearBins))];

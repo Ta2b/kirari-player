@@ -26,7 +26,7 @@ double from_nits(double nits);
 // The softened toe of the HDR stack, on the RGB maximum before the stack (nits). The thresholds are the 8-bit
 // codes of a source at gamma 2.4, its white at `white` nits (the lifted white: sdr_white × kAnimeLift).
 struct LookToe {
-  double black = 0.0;  // RVB 4 : en dessous, 0
+  double black = 0.0;  // RGB 4: below, 0
   double full = 0.0;   // RGB 8: the whole toe
   double mid = 0.0;    // RGB 32: the stack starts taking back its share
   double join = 0.0;   // RGB 48: the stack alone

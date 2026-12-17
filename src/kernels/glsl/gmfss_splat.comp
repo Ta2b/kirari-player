@@ -1,13 +1,11 @@
 #version 450
-// Softmax splatting de GMFSS Fortuna Union (kernels/spec/gmfss.h) : chaque pixel source pousse ses plans,
-// pondérés par e^(s z) et la part bilinéaire de chaque coin, dans des sommes en float ; le plan qui suit
-// ceux de la source reçoit les poids. gmfss_normalize.comp divise ensuite. Le mouvement a la taille de la
-// source.
-// L'addition atomique passe par un échange comparé sur le motif du float : l'addition de float atomique
-// (VK_EXT_shader_atomic_float) n'est pas sur toutes les cartes. L'ordre des additions reste libre, comme
-// sous CUDA.
-// L'instant s se lit dans un mot de paramètre, réécrit d'une exécution à l'autre sans réenregistrer.
-// Référence : kernels/ref/gmfss.cpp (soft_splat) ; même calcul que nets/gmfss/kernels.cu.
+// Softmax splatting of GMFSS Fortuna Union (kernels/spec/gmfss.h): each source pixel pushes its planes,
+// weighted by e^(s z) and each corner's bilinear share, into float sums; the plane that follows the source's
+// receives the weights. gmfss_normalize.comp then divides. The motion has the source's size. The atomic
+// addition goes through a compare-exchange on the float's bit pattern: atomic float addition
+// (VK_EXT_shader_atomic_float) is not on all cards. The order of additions stays free, as under CUDA. Instant
+// s is read from a parameter word, rewritten from one run to the next without re-recording. Reference:
+// kernels/ref/gmfss.cpp (soft_splat); same computation as nets/gmfss/kernels.cu.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -22,7 +20,7 @@ layout(std430, binding = 3) readonly buffer Params { float s; } params;
 layout(push_constant) uniform Push {
   uint width;
   uint height;
-  uint planes;  // plans de la source ; les sommes en ont un de plus, les poids
+  uint planes;  // source planes; the sums have one more, the weights
 } pc;
 
 void add(uint i, float value) {
@@ -42,7 +40,7 @@ void main() {
   uint i = y * pc.width + x;
   float s = params.s;
   float z = float(motion.v[2u * plane + i]);
-  // NaN : la borne basse, comme fmaxf.
+  // NaN: the lower bound, like fmaxf.
   float bounded = z > -KIRARI_GMFSS_METRIC_LIMIT ? min(z, KIRARI_GMFSS_METRIC_LIMIT) : -KIRARI_GMFSS_METRIC_LIMIT;
   float scale = exp(s * bounded);
   float tx = float(x) + s * float(motion.v[i]);
@@ -60,7 +58,7 @@ void main() {
     ivec2 c = corners[k];
     if (c.x < 0 || c.x >= int(pc.width) || c.y < 0 || c.y >= int(pc.height)) continue;
     float share = scale * shares[k];
-    if (share == 0.0) continue;  // un coin sans part : rien à ajouter
+    if (share == 0.0) continue;  // a corner without a share: nothing to add
     uint o = uint(c.y) * pc.width + uint(c.x);
     for (uint p = 0u; p < pc.planes; ++p) add(p * plane + o, float(source.v[p * plane + i]) * share);
     add(pc.planes * plane + o, share);

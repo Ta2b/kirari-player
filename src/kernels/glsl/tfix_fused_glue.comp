@@ -1,14 +1,15 @@
 #version 450
-// TemporalFix fusionné, X_level (26 canaux, niveau 1 ou 2) : le flot du bloc d'avant agrandi ×2 (valeurs
-// doublées), l'appui déplacé par lui, masque, attributs et temps ; un fil par point et par appui
-// (gl_WorkGroupID.z). Portage de glue_kernel et de tfix_glue.cuh (gpu/nvidia/nets/tfix), aux mêmes arrondis.
+// Fused TemporalFix, X_level (26 channels, level 1 or 2): the previous block's flow upscaled ×2 (doubled
+// values), the tap displaced by it, mask, attributes and time; one thread per point and per tap
+// (gl_WorkGroupID.z). Port of glue_kernel and tfix_glue.cuh (gpu/nvidia/nets/tfix), with the same roundings.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// Un canal c du bloc d'avant au point de son niveau de grille (by, bx) dans Y : Y agrandi, sans le flot d'entrée.
+// A channel c of the previous block at the point of its grid level (by, bx) in Y: Y upscaled, without the
+// input flow.
 float previous_at(int k, int level, int c, Axis by, Axis bx) {
   const int yw = s.yw[level - 1];
   const uint b = s.y[level - 1] + uint(k * kTfixY + c) * uint(s.yh[level - 1] * yw);
@@ -16,20 +17,20 @@ float previous_at(int k, int level, int c, Axis by, Axis bx) {
                zone_at(b + uint(by.i1 * yw + bx.i0)), zone_at(b + uint(by.i1 * yw + bx.i1)), bx, by);
 }
 
-// La région du niveau d'avant que lit une tuile de 16 × 16 points : au plus 11 points de côté. Le niveau
-// d'avant compte au plus 0,6 fois les points du niveau (tailles paires d'au moins 16, kernels/spec/
-// tfix_fused.h : ceil(H / 8) / ceil(H / 4) au plus 3 / 5 à H = 18) : les premiers voisins des 16 points
-// s'étendent sur 10 points au plus (15 pas de 0,6), leurs seconds sur un de plus.
+// The region of the previous level that a tile of 16 × 16 points reads: at most 11 points per side. The
+// previous level has at most 0.6 times the points of the level (even sizes of at least 16,
+// kernels/spec/tfix_fused.h: ceil(H / 8) / ceil(H / 4) at most 3 / 5 at H = 18): the first neighbors of the
+// 16 points span 10 points at most (15 steps of 0.6), their second ones one more.
 const int kSide = 11;
 const int kRegion = kSide * kSide;
 
-// Le bloc d'avant agrandi à son niveau sur la région, canal par canal, son flot d'entrée ajouté aux canaux 0
-// et 1 au niveau 2 (le bloc 0 n'en a pas) : chaque point une fois par groupe, au lieu de quatre fois par point
-// du niveau, chacun lu par quatre points de Y.
+// The previous block upscaled at its level over the region, channel by channel, its input flow added to
+// channels 0 and 1 at level 2 (block 0 has none): each point once per group, instead of four times per level
+// point, each read by four points of Y.
 shared float previous[kTfixY * kRegion];
 
-// Le canal c du bloc d'avant agrandi ×2 au point d'axes (ax, ay), lu dans la région de coin (top, left) ;
-// doublé et arrondi en FP16 sur les canaux 0 et 1 (Resize puis Mul 2, comme le graphe).
+// Channel c of the previous block upscaled ×2 at the point of axes (ax, ay), read in the region with corner
+// (top, left); doubled and rounded to FP16 on channels 0 and 1 (Resize then Mul 2, like the graph).
 float glued(int c, Axis ax, Axis ay, int top, int left) {
   const int b = c * kRegion;
   const int r0 = b + (ay.i0 - top) * kSide;
@@ -65,8 +66,8 @@ void main() {
   const Axis ax = resize_axis(x, sw, dw);
   const Axis ay = resize_axis(y, sh, dh);
 
-  // X_level au point (x_point) : le flot agrandi sur les canaux 24 et 25, le masque et les attributs sur 15 à
-  // 23 ; puis l'appui déplacé par le flot.
+  // X_level at the point (x_point): the upscaled flow on channels 24 and 25, the mask and the attributes on
+  // 15 to 23; then the tap displaced by the flow.
   const uint plane = uint(dh * dw);
   const uint at = uint(y * dw + x);
   Point o = x_point(level, k, at, plane);
@@ -81,8 +82,8 @@ void main() {
   const int frame = kSupportFrame[k];
   const ZeroTap tap = zero_tap(float(x) + fx, float(y) + fy, dh, dw);
   [[unroll]] for (int c = 0; c < kTfixPyramid; ++c) {
-    const int to_center = c < kTfixImage ? c : 3 + c;  // 0-2 puis 6-9
-    const int to_warped = c < kTfixImage ? 3 + c : 7 + c;  // 3-5 puis 10-13
+    const int to_center = c < kTfixImage ? c : 3 + c;  // 0-2 then 6-9
+    const int to_warped = c < kTfixImage ? 3 + c : 7 + c;  // 3-5 then 10-13
     put(o, to_center, pyramid(kTfixCenter, level, uint(c) * plane + at));
     float sum = 0.0;
     [[unroll]] for (int i = 0; i < 4; ++i) sum += tap.weight[i] * pyramid(frame, level, uint(c) * plane + tap.index[i]);

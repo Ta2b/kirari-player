@@ -1,27 +1,25 @@
-// DistilDRBA « fusionné » : le réseau (v2 lite, trois blocs aux échelles 16, 8 et 4) coupé en quatre
-// morceaux (l'encodeur, en lot de trois images, et les blocs 0 à 2, des convolutions à basse résolution)
-// reliés par nos noyaux de colle, CUDA ou Vulkan, pour tout ce qui n'est pas convolution (réductions
-// d'images, choix du côté de la paire, Resize, DepthToSpace, flot, grille, GridSample, Concat, mélange à
-// masque). Ce fichier donne la forme du découpage et la disposition des tenseurs intermédiaires ; les noyaux
-// la lisent.
+// "Fused" DistilDRBA: the network (v2 lite, three blocks at scales 16, 8 and 4) cut into four pieces (the
+// encoder, in a batch of three images, and blocks 0 to 2, low-resolution convolutions) linked by our glue
+// kernels, CUDA or Vulkan, for everything that is not a convolution (image reductions, choice of the pair's
+// side, Resize, DepthToSpace, flow, grid, GridSample, Concat, masked blend). This file gives the shape of the
+// split and the layout of the intermediate tensors; the kernels read it.
 //
-// Échelles (reduce) : s0, s1, s2 = 4 t, 2 t, t pour t = 4 (graphe normal : 16, 8, 4) ou t = 8 (flot à
-// l'échelle 0,5, 4K : 32, 16, 8). L'encodeur travaille sur les images réduites de t, comme le bloc 2.
-//   - X_k : entrée du bloc k, à la résolution 1/s_k de l'image remplie ;
-//   - Y_k : sortie du bloc k, 52 canaux à la moitié de cette résolution (avant DepthToSpace) ; Z_k (13 canaux
-//   :
-//     flot 4, masque 1, attributs 8) en est le DepthToSpace.
-// Le flot, le masque et les attributs du bloc k sont doublés pour entrer dans le bloc k + 1 ; ceux du bloc 2
-// sont agrandis ×t jusqu'à la pleine résolution.
+// Scales (reduce): s0, s1, s2 = 4 t, 2 t, t for t = 4 (normal graph: 16, 8, 4) or t = 8 (flow at scale 0.5,
+// 4K: 32, 16, 8). The encoder works on the images reduced by t, like block 2.
+//   - X_k: input of block k, at resolution 1/s_k of the padded image;
+//   - Y_k: output of block k, 52 channels at half that resolution (before DepthToSpace);
+//     Z_k (13 channels: flow 4, mask 1, attributes 8) is its DepthToSpace.
+// The flow, mask and attributes of block k are doubled to enter block k + 1; those of block 2 are upscaled ×t
+// to full resolution.
 //
-// Disposition des canaux de X_1 et X_2 (109, celle du graphe ONNX) :
-//   0-8 images 0, 1, 2 réduites, 9-56 encodages f0, f1, f2 réduits (16 canaux chacun), 57-59 image 1 warpée,
-//   60-62 image du côté choisi warpée, 63-78 f1 warpé, 79-94 f du côté choisi warpé, 95 temps, 96 masque,
-//   97-104 attributs, 105-108 flot.
-// X_0 (58 canaux) : 0-8 images réduites, 9-56 encodages réduits, 57 temps.
+// Layout of the channels of X_1 and X_2 (109, that of the ONNX graph):
+//   0-8 reduced images 0, 1, 2, 9-56 reduced encodings f0, f1, f2 (16 channels each), 57-59 warped image 1,
+//   60-62 warped image of the chosen side, 63-78 warped f1, 79-94 warped f of the chosen side, 95 time,
+//   96 mask, 97-104 attributes, 105-108 flow.
+// X_0 (58 channels): 0-8 reduced images, 9-56 reduced encodings, 57 time.
 //
-// L'entrée de l'encodeur (lot 3 × 3 plans, les images réduites de t) et sa sortie (3 × 16 plans) sont
-// adressées DANS X_2, aux plans 0-8 et 9-56 : ces 57 canaux n'ont pas à être copiés.
+// The encoder's input (batch of 3 × 3 planes, the images reduced by t) and its output (3 × 16 planes) are
+// addressed INSIDE X_2, at planes 0-8 and 9-56: these 57 channels do not have to be copied.
 #pragma once
 
 #include <array>
@@ -33,24 +31,24 @@
 namespace kirari::kernels {
 
 inline constexpr int kDrbaFusedBlocks = 3;
-inline constexpr int kDrbaFusedInputPlanes = 7;  // pair01 et pair12 (kernels/spec/distil_drba.h)
+inline constexpr int kDrbaFusedInputPlanes = 7;  // pair01 and pair12 (kernels/spec/distil_drba.h)
 inline constexpr int kDrbaFusedFirstChannels = 58;
 inline constexpr int kDrbaFusedNextChannels = 109;
-inline constexpr int kDrbaFusedOutChannels = 52;  // canaux de Y_k, avant DepthToSpace
+inline constexpr int kDrbaFusedOutChannels = 52;  // channels of Y_k, before DepthToSpace
 inline constexpr int kDrbaFusedEncodeChannels = 16;
-inline constexpr int kDrbaFusedImagePlanes = 9;    // trois images RVB réduites
-inline constexpr int kDrbaFusedEncodePlanes = 48;  // trois encodages de 16 canaux
-inline constexpr int kDrbaFusedTimeChannel = 95;   // X_1 et X_2
-// Les premiers canaux de chaque X_k, des images et encodages réduits, que la tête du bloc somme une fois
-// par paire (D6) : 48 sur les 57 fixes, au pas de 16 des matrices et de Nhwc16, comme le cache de la tête
-// du moteur CUDA (nets/drba/tail.cuh).
+inline constexpr int kDrbaFusedImagePlanes = 9;    // three reduced RGB images
+inline constexpr int kDrbaFusedEncodePlanes = 48;  // three encodings of 16 channels
+inline constexpr int kDrbaFusedTimeChannel = 95;   // X_1 and X_2
+// The first channels of each X_k, reduced images and encodings, that the block's head sums once per pair: 48
+// of the 57 fixed ones, at the stride of 16 of the matrices and of Nhwc16, like the head cache of the CUDA
+// engine (nets/drba/tail.cuh).
 inline constexpr int kDrbaFusedFixedChannels = 48;
-// Les canaux de Y_2 que la fin lit : le flot (Z 0-3) et le masque (Z 4), quatre phases de DepthToSpace
-// chacun, soit Y 0-19 ; le dernier bloc ne calcule qu'eux (D8, comme la projection finale du moteur CUDA,
-// nets/drba/tail.cuh). Les plans de Y_2 gardent leur place : celle du canal c ne dépend pas du total.
+// The channels of Y_2 that the end reads: the flow (Z 0-3) and the mask (Z 4), four DepthToSpace phases each,
+// i.e. Y 0-19; the last block only computes those (like the CUDA engine's final projection,
+// nets/drba/tail.cuh). The planes of Y_2 keep their place: that of channel c does not depend on the total.
 inline constexpr int kDrbaFusedReadChannels = 20;
 
-// Le découpage : t, le plus petit des trois facteurs de réduction (4 ou 8).
+// The split: t, the smallest of the three reduction factors (4 or 8).
 struct DrbaFusedPlan {
   int tail = 4;
   friend bool operator==(const DrbaFusedPlan&, const DrbaFusedPlan&) = default;
@@ -60,19 +58,19 @@ constexpr bool drba_fused_plan_valid(const DrbaFusedPlan& plan) {
   return plan.tail == 4 || plan.tail == 8;
 }
 
-// Réduction d'entrée du bloc k : 4 t, 2 t, t.
+// Input reduction of block k: 4 t, 2 t, t.
 constexpr int drba_fused_reduce(const DrbaFusedPlan& plan, int k) {
   return plan.tail << (2 - k);
 }
 
-// Une taille remplie que le découpage prend : chaque Y_k est entier, donc multiple de 2 s_0 (32 ou 64).
+// A padded size the split accepts: each Y_k is whole, hence a multiple of 2 s_0 (32 or 64).
 constexpr bool drba_fused_size_valid(const DrbaFusedPlan& plan, int height, int width) {
   if (!drba_fused_plan_valid(plan) || height <= 0 || width <= 0) return false;
   const int d = 2 * drba_fused_reduce(plan, 0);
   return height % d == 0 && width % d == 0;
 }
 
-// Forme d'un tenseur C × H × W (le lot est de 1).
+// Shape of a C × H × W tensor (the batch is 1).
 struct DrbaFusedDims {
   int channels = 0;
   int height = 0;
@@ -90,8 +88,8 @@ constexpr DrbaFusedDims drba_fused_y(const DrbaFusedPlan& plan, int k, int heigh
   return {kDrbaFusedOutChannels, height / d, width / d};
 }
 
-// Les tampons intermédiaires d'une exécution, rangés les uns après les autres dans une zone (en octets, FP16)
-// : X_k puis Y_k de chaque bloc. Chaque début est un multiple de 256 octets.
+// The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): X_k then
+// Y_k of each block. Each start is a multiple of 256 bytes.
 struct DrbaFusedLayout {
   std::array<std::size_t, kDrbaFusedBlocks> x{};
   std::array<std::size_t, kDrbaFusedBlocks> y{};

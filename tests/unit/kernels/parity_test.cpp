@@ -1,7 +1,6 @@
-// Parité au bit près entre la référence (src/kernels/ref/) et la transcription littérale des
-// noyaux du moteur (engine_oracle.h, animejanai-inference-rtx@118c272), sur des images
-// synthétiques aléatoires. Les deux calculent en float sans contraction FMA : tout écart est
-// une erreur de reprise, pas un arrondi.
+// Bit-exact parity between the reference (src/kernels/ref/) and the literal transcription of the original
+// engine's kernels (engine_oracle.h), on random synthetic images. Both compute in float without FMA
+// contraction: any deviation is a porting error, not a rounding.
 #include <algorithm>
 #include <bit>
 #include <cstddef>
@@ -47,7 +46,7 @@ oracle::csp oracle_csp(Format f, Matrix m, Range r) {
   return oracle::make_csp(oracle_format(f), oracle_matrix(m), r == Range::Full);
 }
 
-// Égalité au bit près : 0 et −0, ou deux NaN différents, ne passeraient pas pour égaux.
+// Bit-exact equality: 0 and −0, or two different NaNs, would not pass as equal.
 bool same_bits(const std::vector<float>& a, const std::vector<float>& b) {
   if (a.size() != b.size()) return false;
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -56,7 +55,7 @@ bool same_bits(const std::vector<float>& a, const std::vector<float>& b) {
   return true;
 }
 
-// La mémoire du moteur : chroma Cb, Cr entrelacée, et tenseurs NCHW.
+// The engine's memory: interleaved Cb, Cr chroma, and NCHW tensors.
 oracle::frame420 interleave(const YuvImage& in) {
   oracle::frame420 out{.w = in.width(), .h = in.height(), .y = in.y.data, .uv = {}};
   for (std::size_t i = 0; i < in.u.data.size(); ++i) {
@@ -81,7 +80,7 @@ YuvImage random_yuv(Format f, int w, int h, std::mt19937& rng) {
   return image;
 }
 
-// Un tenseur fp16 relu en float, hors gamut compris : ce que le moteur donne à la sortie.
+// An fp16 tensor read back as float, out of gamut included: what the engine gives at the output.
 RgbImage random_rgb(int w, int h, std::mt19937& rng) {
   std::uniform_real_distribution<float> pick(-0.1F, 1.1F);
   RgbImage image(w, h);
@@ -215,7 +214,7 @@ TEST_CASE("parité : coupe de scène et dessins tenus", "[parity][detect]") {
       CAPTURE(w, h);
       const YuvImage a = random_yuv(f, w, h, rng);
       YuvImage b = a;
-      // Des écarts de quelques niveaux, ceux d'un dessin tenu sous le bruit de compression.
+      // Deviations of a few levels, those of a held drawing under compression noise.
       std::uniform_int_distribution<int> delta(-3, 3);
       const auto unit = static_cast<int>(level_unit(f));
       for (std::uint16_t& code : b.y.data) {
@@ -225,7 +224,7 @@ TEST_CASE("parité : coupe de scène et dessins tenus", "[parity][detect]") {
       const auto worst = ref::block_diff_max(a.y, b.y, f);
       REQUIRE(worst);
       CHECK(*worst == oracle::block_diff(a.y.data, b.y.data, w, h, f == Format::Nv12 ? 1 : 2));
-      // aji_scd_diff : 1/255 en NV12, 1/make_csp(plage pleine).yscale sinon.
+      // scd_diff: 1/255 in NV12, 1/make_csp(full range).yscale otherwise.
       const float norm =
           f == Format::Nv12 ? 1.0F / 255.0F : 1.0F / oracle_csp(f, Matrix::Bt709, Range::Full).yscale;
       const auto sum = ref::scene_diff_sum(a.y, b.y, f);
@@ -256,7 +255,7 @@ TEST_CASE("parité : warp et mélange à tout instant", "[parity][warp]") {
     CAPTURE(t);
     const auto got = ref::warp_blend_at(a, b, motion, t);
     REQUIRE(got);
-    // La loi de mélange du lecteur n'est plus celle du moteur (spec/warp.h, B50-01) : la même, passée.
+    // The player's blend law is no longer the engine's (spec/warp.h): the same one, passed in.
     CHECK(same_bits(nchw(*got), oracle::warp_blend_mid(nchw(a), nchw(b), flow, motion.mask.data, w, h, 64, 32,
                                                        area.x, area.y, area.width, area.height, t, kBlendLawA,
                                                        kBlendLawB, kBlendLawC)));

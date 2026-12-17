@@ -1,7 +1,7 @@
-// Élément des tenseurs RGB planaires des réseaux (NCHW sans lot) : float, ou float16_t quand le
-// shader est compilé avec KIRARI_TENSOR_F16 (variante « _f16 », stockage 16 bits, calcul en float).
-// Les tampons intermédiaires des passes séparables restent en float dans les deux variantes.
-// S'inclut en premier, avant toute déclaration : il active une extension.
+// Element of the networks' planar RGB tensors (NCHW without batch): float, or float16_t when the shader is
+// compiled with KIRARI_TENSOR_F16 (the "_f16" variant, 16-bit storage, computation in float). The
+// intermediate buffers of the separable passes stay in float in both variants. Included first, before any
+// declaration: it enables an extension.
 #ifndef KIRARI_TENSOR_GLSL
 #define KIRARI_TENSOR_GLSL
 

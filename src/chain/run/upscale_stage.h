@@ -622,7 +622,7 @@ class UpscaleStage final : public RingStage {
   bool direct_run_ = false;
   bool flow_max_async_ = true;  // false if the backend has no flow_max_start
   struct PendingMotion {
-    std::uint64_t ticket = 0;  // 0 : aucune
+    std::uint64_t ticket = 0;  // 0: none
     float scale = 1.0F;        // into the maximum motion at the middle
     bool known = false;        // false after a cut or a jump: read back, but ignored
   };

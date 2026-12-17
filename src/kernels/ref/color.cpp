@@ -1,4 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:99-313 et src/resample.h:86-129.
+// CPU reference of the YUV ↔ RGB conversions (contract: spec/color.h and spec/resample.h).
 #include "kernels/ref/color.h"
 
 #include <cstddef>
@@ -21,7 +21,7 @@ int chroma_size(Format f, int n) {
   return info(f).subsampled ? n / 2 : n;
 }
 
-// Un plan de chroma 4:2:0 passé à la taille de la luma, ou l'inverse : horizontal puis vertical.
+// A 4:2:0 chroma plane brought to the luma's size, or the reverse: horizontal then vertical.
 Result<PlaneF> resample_chroma(const PlaneF& c, int width, int height, ChromaShift shift, Filter filter) {
   const auto wx = compute_weights(c.width, width, shift.x, filter);
   if (!wx) return std::unexpected(wx.error());
@@ -60,7 +60,7 @@ Result<RgbImage> yuv_to_rgb(const YuvImage& in, const ColorSpec& color, Filter c
   PlaneF u = to_float(in.u);
   PlaneF v = to_float(in.v);
   if (info(in.format).subsampled) {
-    // La chroma se rééchantillonne en codes bruts, avant la normalisation (k_uv_h, k_v_f32).
+    // Chroma is resampled in raw codes, before normalization (k_uv_h, k_v_f32).
     const ChromaShift shift = chroma_shift_up(color.siting);
     auto up_u = resample_chroma(u, w, h, shift, chroma);
     if (!up_u) return std::unexpected(up_u.error());
@@ -109,7 +109,7 @@ Result<YuvImage> rgb_to_yuv(const RgbImage& in, Format format, const ColorSpec& 
     }
   }
   if (info(format).subsampled) {
-    // Cb et Cr normalisés se rééchantillonnent avant la quantification (k_h_f32, k_uv_v_store).
+    // Normalized Cb and Cr are resampled before quantization (k_h_f32, k_uv_v_store).
     const ChromaShift shift = chroma_shift_down(color.siting);
     auto down_u = resample_chroma(u, w / 2, h / 2, shift, chroma);
     if (!down_u) return std::unexpected(down_u.error());

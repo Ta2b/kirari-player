@@ -195,7 +195,7 @@ TEST_CASE("onnx : poids externes refusés avec leur propre refus", "[lower][onnx
 }
 
 TEST_CASE("onnx : données incohérentes avec la forme refusées", "[lower][onnx]") {
-  // Trop peu d'octets bruts.
+  // Too few raw bytes.
   CHECK(refusal_of(test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{2}).bytes(9, "abcd")) ==
         RefusalCode::OnnxMalformed);
   // Raw bytes that are not a multiple of an element's size.
@@ -282,9 +282,8 @@ TEST_CASE("onnx : champs inconnus ignorés, types filaires vérifiés", "[lower]
   CHECK(onnx::read_onnx(name.bytes()).error().code == RefusalCode::OnnxMalformed);
 }
 
-// Behavior taken from animejanai-inference-rtx@118c272 src/onnx_shape.cpp (aji_onnx_input): a dimension
-// without a value or a name is -1, and an input that is also an initializer is not a real input (checked in
-// import_test).
+// A dimension without a value or a name is -1, and an input that is also an initializer is not a real input
+// (checked in import_test).
 TEST_CASE("onnx : dimension sans valeur ni nom inconnue, comme onnx_shape.cpp", "[lower][onnx]") {
   ModelBuilder m;
   m.node("Relu", {"x"}, {"y"}).output("y");

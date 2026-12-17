@@ -1,12 +1,6 @@
-// Contrat du warp arrière par flot et du mélange de deux images à l'instant t : base de
-// Fast et de l'ordonnancement S3 (mouvement à la source, warp et mélange à la sortie).
-//
-// Repris de animejanai-inference-rtx@118c272 :
-//   src/kernels.cu:963-1013 (sample_plane, sample_window, k_warp_blend),
-//   src/kernels.cu:1025-1041 (k_flow_max), 1051-1096 (k_warp_blend_mid),
-//   src/aji_trt.cpp:1242-1292 (setup_warp : seuil d'une seule passe par paire),
-//   src/aji_trt.cpp:2633-2661 (loi de mélange ajustée, TrueHDR avant le warp).
-// Tests : tests/unit/kernels/warp_test.cpp.
+// Contract of the backward warp by flow and of the blend of two images at instant t: the basis of Fast and of
+// the S3 scheduling (motion at the source, warp and blend at the output). Tests:
+// tests/unit/kernels/warp_test.cpp.
 #pragma once
 
 #include <array>
@@ -16,15 +10,15 @@
 
 namespace kirari::kernels {
 
-// Le filtre qui lit les images déformées (le warp final de RIFE : la fin de RIFE fusionné et le warp de la
-// variante mouvement ; le flot et le masque restent lus en bilinéaire) : bilinéaire comme le GridSample du
-// graphe, ou Catmull-Rom en option (Keys, a = −0,5 : 4 × 4 points en FP32, position ramenée dans l'image et
-// points répétés au bord comme le bilinéaire, sortie bornée au minimum et au maximum des quatre points
-// centraux : le dépassement de la cubique sur un trait net est coupé, mais les sur-blancs et les négatifs que
-// la chaîne ne borne qu'à la quantification passent comme sur les images source, C50-08).
+// The filter that reads the warped images (RIFE's final warp: the end of fused RIFE and the warp of the
+// motion variant; the flow and the mask are still read bilinearly): bilinear like the graph's GridSample, or
+// optionally Catmull-Rom (Keys, a = −0.5: 4 × 4 points in FP32, position brought into the image and points
+// repeated at the edge like the bilinear, output clamped to the minimum and maximum of the four central
+// points: the cubic's overshoot on a sharp line is cut, but the super-whites and negatives that the chain
+// only clamps at quantization pass as on the source images).
 enum class RifeWarp : std::uint8_t { Bilinear, CatmullRom };
 
-// Les poids de Catmull-Rom des points −1, 0, 1, 2 pour une fraction t de [0, 1) ; leur somme vaut 1.
+// The Catmull-Rom weights of points −1, 0, 1, 2 for a fraction t in [0, 1); their sum is 1.
 template <typename T>
 constexpr std::array<T, 4> catmull_rom_weights(T t) {
   const T t2 = t * t;
@@ -33,7 +27,7 @@ constexpr std::array<T, 4> catmull_rom_weights(T t) {
           T(-1.5) * t3 + T(2) * t2 + T(0.5) * t, T(0.5) * t3 - T(0.5) * t2};
 }
 
-// Rectangle de l'image dans un plan plus grand (la fenêtre des tenseurs remplis de RIFE).
+// Rectangle of the image in a larger plane (the window of RIFE's padded tensors).
 struct Window {
   int x = 0;
   int y = 0;
@@ -41,61 +35,60 @@ struct Window {
   int height = 0;
 };
 
-// Échantillon bilinéaire d'un plan w × h en (x, y), centres des pixels aux entiers :
-//   x, y bornés à [0, w − 1] × [0, h − 1] (bords en clamp ; NaN donne 0, comme fmaxf) ;
-//   x0 = tronque(x), x1 = min(x0 + 1, w − 1), fx = x − x0 (de même en y) ;
-//   haut = p(x0, y0)(1 − fx) + p(x1, y0) fx ; bas = p(x0, y1)(1 − fx) + p(x1, y1) fx ;
-//   valeur = haut (1 − fy) + bas fy.
-// Dans une fenêtre, les mêmes coordonnées sont relatives à son coin.
+// Bilinear sample of a w × h plane at (x, y), pixel centers at integers:
+//   x, y clamped to [0, w − 1] × [0, h − 1] (clamped edges; NaN gives 0, like fmaxf);
+//   x0 = trunc(x), x1 = min(x0 + 1, w − 1), fx = x − x0 (likewise in y);
+//   top = p(x0, y0)(1 − fx) + p(x1, y0) fx; bottom = p(x0, y1)(1 − fx) + p(x1, y1) fx;
+//   value = top (1 − fy) + bottom fy.
+// In a window, the same coordinates are relative to its corner.
 
-// Le mouvement : 4 plans (f0x, f0y, f1x, f1y) de déplacements, en pixels de la fenêtre, de
-// l'instant vers a et vers b ; et un masque, poids de a dans [0, 1]. Pour le pixel (x, y)
-// d'une image w × h (souvent plus grande que la fenêtre fw × fh) :
-//   sx = w / fw, sy = h / fh ; u = (x + 0,5) / sx − 0,5, v = (y + 0,5) / sy − 0,5 ;
-//   a lu en (x + sx f0x(u, v), y + sy f0y(u, v)), b en (x + sx f1x(u, v), y + sy f1y(u, v)) ;
-//   sortie = a m + b (1 − m), m = masque(u, v).
+// The motion: 4 displacement planes (f0x, f0y, f1x, f1y), in window pixels, from the instant toward a and
+// toward b; and a mask, weight of a in [0, 1]. For pixel (x, y) of a w × h image (often larger than the fw ×
+// fh window):
+//   sx = w / fw, sy = h / fh; u = (x + 0.5) / sx − 0.5, v = (y + 0.5) / sy − 0.5;
+//   a read at (x + sx f0x(u, v), y + sy f0y(u, v)), b at (x + sx f1x(u, v), y + sy f1y(u, v));
+//   output = a m + b (1 − m), m = mask(u, v).
 
-// Instant t quelconque depuis le mouvement estimé au milieu de la paire (t = 1/2 exactement :
-// mouvement et masque tels quels). Sinon chaque point va en ligne droite :
-//   (u2, v2) = (u, v) − ((1 − t) f0 + t f1)(u, v) : où le point vu en t était au milieu ;
-//   d = f1(u2, v2) − f0(u2, v2) ; vers a : −t d ; vers b : (1 − t) d ;
-//   mm = clamp(masque(u2, v2), ε, 1 − ε) ;
+// Any instant t from the motion estimated at the middle of the pair (exactly t = 1/2: motion and mask as they
+// are). Otherwise each point goes in a straight line:
+//   (u2, v2) = (u, v) − ((1 − t) f0 + t f1)(u, v): where the point seen at t was at the middle;
+//   d = f1(u2, v2) − f0(u2, v2); toward a: −t d; toward b: (1 − t) d;
+//   mm = clamp(mask(u2, v2), ε, 1 − ε);
 //   logit(m) = A logit(mm) + B ln((1 − t) / t) + C.
-// A = 1 et C = 0 : le masque de RIFE au milieu est gardé tel quel, et seul l'instant le déplace (B, pente de
-// RIFE ajustée sur de vraies paires). La loi rend ainsi le masque lui-même à t = 1/2, sans saut entre 0,499
-// et 0,5, et elle est symétrique (échanger a et b, t et 1 − t, mm et 1 − mm rend 1 − m). L'ancienne
-// (A = 0,285, C = 0,170) écrasait le masque : un pixel que RIFE donnait à b restait à moitié celui de a, en
-// fondu (audit B50-01, B50-02). Mesuré sur 42 paires de Re:Zero animées en uns, instants 1/3 et 2/3 entre
-// les sources i et i + 3, contre la vraie image : +0,15 dB sur l'image, +0,28 dB dans les occlusions, pire
-// bloc inchangé.
+// A = 1 and C = 0: RIFE's mask at the middle is kept as it is, and only the instant shifts it (B, RIFE's
+// slope fitted on real pairs). The law thus returns the mask itself at t = 1/2, without a jump between 0.499
+// and 0.5, and it is symmetric (swapping a and b, t and 1 − t, mm and 1 − mm returns 1 − m). The former one
+// (A = 0.285, C = 0.170) flattened the mask: a pixel RIFE gave to b stayed half a's, cross-faded. Measured on
+// 42 pairs of Re:Zero animated on ones, instants 1/3 and 2/3 between sources i and i + 3, against the true
+// image: +0.15 dB on the image, +0.28 dB in the occlusions, worst block unchanged.
 inline constexpr float kBlendLawA = 1.0F;
 inline constexpr float kBlendLawB = 2.591F;
 inline constexpr float kBlendLawC = 0.0F;
 inline constexpr float kMaskEpsilon = 1e-4F;
 
-// Sous ce mouvement maximal, mesuré à 720p et mis à l'échelle de la hauteur où RIFE travaille,
-// une seule passe RIFE sert toute la paire (warp_blend_at aux autres instants). Compromis de qualité contre
-// du temps dont ni le gain ni la perte ne sont mesurés (valeur reprise d'animejanai-inference-rtx) : voir
-// « Une seule passe RIFE par paire calme » dans docs/interpolation.md, qui donne la mesure à faire.
+// Below this maximal motion, measured at 720p and scaled to the height RIFE works at, a single RIFE pass
+// serves the whole pair (warp_blend_at at the other instants). A quality-for-time trade-off whose gain and
+// loss are both unmeasured (an inherited value): see "A single RIFE pass per calm pair" in
+// docs/interpolation.md, which gives the measurement to make.
 inline constexpr float kSingleRunMotion720 = 15.0F;
 
-// Mouvement « maximal » d'une paire : le percentile 99,9 % des déplacements par point (le plus
-// grand des quatre plans du flot), pas le maximum absolu qu'un point aberrant suffirait à faire
-// monter. Histogramme de kFlowBins cases de kFlowBinStep pixels ; la dernière prend tout le reste.
-// Les trois implémentations (ref, GLSL, CUDA) comptent les mêmes cases, entières : même résultat.
+// "Maximal" motion of a pair: the 99.9th percentile of the per-point displacements (the largest of the four
+// flow planes), not the absolute maximum that one outlier point would be enough to raise. Histogram of
+// kFlowBins bins of kFlowBinStep pixels; the last one takes all the rest. The three implementations (ref,
+// GLSL, CUDA) count the same bins, as integers: same result.
 inline constexpr int kFlowBins = 256;
 inline constexpr float kFlowBinStep = 0.25F;
 inline constexpr double kFlowPercentile = 0.999;
 
-// La case d'un déplacement (NaN compte pour 0).
+// The bin of a displacement (NaN counts as 0).
 constexpr int flow_bin(float magnitude) {
   if (!(magnitude > 0.0F)) return 0;
   const float scaled = magnitude / kFlowBinStep;
   return scaled >= static_cast<float>(kFlowBins - 1) ? kFlowBins - 1 : static_cast<int>(scaled);
 }
 
-// Le percentile des `points` déplacements comptés dans `bins` : bord bas de la case qui le tient.
-// Aucun point : 0.
+// The percentile of the `points` displacements counted in `bins`: lower edge of the bin that holds it. No
+// point: 0.
 inline float flow_percentile(const unsigned int* bins, unsigned long long points) {
   if (points == 0) return 0.0F;
   auto rank = static_cast<unsigned long long>(static_cast<double>(points) * kFlowPercentile);

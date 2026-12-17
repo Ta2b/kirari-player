@@ -1,5 +1,5 @@
-// Images planaires de la référence CPU. Aucune dépendance hors bibliothèque standard :
-// kernels est une feuille du graphe.
+// Planar images of the CPU reference. No dependency outside the standard library: kernels is a leaf of the
+// graph.
 #pragma once
 
 #include <array>
@@ -13,9 +13,9 @@
 
 namespace kirari::kernels {
 
-// Un plan : largeur × hauteur échantillons, ligne par ligne, sans pas de ligne.
-// Des dimensions hors de [0, kMaxDimension] n'allouent rien : le plan garde ses dimensions,
-// et chaque fonction de la référence le refuse (check_plane), au lieu d'une allocation géante.
+// A plane: width × height samples, row by row, without a row stride. Dimensions outside [0, kMaxDimension]
+// allocate nothing: the plane keeps its dimensions, and each reference function refuses it (check_plane),
+// instead of a giant allocation.
 template <class T>
 struct Plane {
   int width = 0;
@@ -25,7 +25,7 @@ struct Plane {
   Plane() = default;
   Plane(int w, int h, T fill = T{}) : width(w), height(h), data(allocatable() ? area() : 0, fill) {}
 
-  // Échantillons attendus, width × height, pour des dimensions positives.
+  // Expected samples, width × height, for positive dimensions.
   std::size_t area() const { return static_cast<std::size_t>(width) * static_cast<std::size_t>(height); }
 
   std::size_t index(int x, int y) const {
@@ -45,7 +45,7 @@ struct Plane {
 using PlaneF = Plane<float>;
 using PlaneU16 = Plane<std::uint16_t>;
 
-// RGB planaire float, l'entrée et la sortie des réseaux (NCHW sans lot).
+// Planar float RGB, the networks' input and output (NCHW without batch).
 struct RgbImage {
   std::array<PlaneF, 3> planes;  // R, G, B
 
@@ -62,8 +62,8 @@ struct RgbImage {
   friend bool operator==(const RgbImage&, const RgbImage&) = default;
 };
 
-// YUV en codes du conteneur (P010 garde son décalage de 6 bits), chroma toujours planaire :
-// l'entrelacement de NV12 et P0xx est une affaire de mémoire, pas de valeurs.
+// YUV in container codes (P010 keeps its 6-bit shift), chroma always planar: the interleaving of NV12 and
+// P0xx is a matter of memory, not of values.
 struct YuvImage {
   Format format = Format::Nv12;
   PlaneU16 y;
@@ -71,7 +71,7 @@ struct YuvImage {
   PlaneU16 v;  // Cr
 
   YuvImage() = default;
-  // Plans aux dimensions du format, remplis d'une couleur ; width et height pairs en 4:2:0.
+  // Planes at the format's dimensions, filled with a color; width and height even in 4:2:0.
   YuvImage(Format f, int w, int h, std::uint16_t luma, std::uint16_t cb, std::uint16_t cr)
       : format(f),
         y(w, h, luma),

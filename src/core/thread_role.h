@@ -19,7 +19,7 @@ namespace kirari {
 
 enum class ThreadRole {
   Playback,    // render, GPU compute of playback
-  Audio,       // sortie audio
+  Audio,       // audio output
   Background,  // analysis, download: must never delay playback
 };
 

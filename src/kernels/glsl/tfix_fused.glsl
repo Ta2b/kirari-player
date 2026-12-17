@@ -1,10 +1,10 @@
-// TemporalFix fusionné sous Vulkan (kernels/spec/tfix_fused.h, docs/temporalfix.md) : les briques communes aux
-// noyaux tfix_fused_*.comp, portage de gpu/nvidia/nets/tfix (tfix_fused.cuh, tfix_glue.cuh) aux mêmes arrondis
-// FP16. Les sept images de la fenêtre et leurs sept tampons gardés sont liés un par un (bindings 0 à 6 et 7 à
-// 13) et lus par un aiguillage sur la position r, uniforme dans un groupe ; la zone du moteur (X_b, Y_b, tête,
-// masque, sortie du réseau) au binding 14, la sortie au 15. Les sorties des blocs et de la tête sont en plans,
-// l'appui k au décalage k · canaux · plan ; leurs entrées aussi, sauf celles que la Conv du morceau lit en Nhwc16
-// (kHwc), rangées par pixel au pas de 16 ou 32 canaux, ceux en trop à zéro.
+// Fused TemporalFix under Vulkan (kernels/spec/tfix_fused.h, docs/temporalfix.md): the building blocks shared
+// by the tfix_fused_*.comp kernels, a port of gpu/nvidia/nets/tfix (tfix_fused.cuh, tfix_glue.cuh) with the
+// same FP16 roundings. The window's seven images and their seven kept buffers are bound one by one (bindings
+// 0 to 6 and 7 to 13) and read through a switch on position r, uniform within a group; the engine's zone
+// (X_b, Y_b, head, mask, network output) at binding 14, the output at 15. The outputs of the blocks and of
+// the head are in planes, tap k at offset k · channels · plane; their inputs too, except those the chunk's
+// Conv reads in Nhwc16 (kHwc), stored per pixel with a stride of 16 or 32 channels, the extra ones zero.
 #ifndef KIRARI_TFIX_FUSED_GLSL
 #define KIRARI_TFIX_FUSED_GLSL
 
@@ -26,12 +26,12 @@ const int kTfixConf = 25;
 const int kSupportFrame[6] = int[6](0, 1, 2, 4, 5, 6);
 const float kTime[6] = float[6](-1.0, -0.66650390625, -0.333251953125, 0.333251953125, 0.66650390625, 1.0);
 
-// La fenêtre, en éléments float16 (TfixPacked, TfixLayout) : ce que l'hôte pousse (moteur Vulkan).
+// The window, in float16 elements (TfixPacked, TfixLayout): what the host pushes (Vulkan engine).
 layout(push_constant) uniform Shape {
-  int height;  // le réseau
+  int height;  // the network
   int width;
-  int half_size;  // 1 : demi-taille (image moyennée dans le tampon gardé, sortie reportée sur l'image entière)
-  int level;      // la colle : niveau 1 ou 2
+  int half_size;  // 1: half size (averaged image in the kept buffer, output carried over to the whole image)
+  int level;      // the glue: level 1 or 2
   uint image;     // TfixPacked
   uint traits;
   uint pyramid[3];
@@ -62,15 +62,15 @@ layout(std430, binding = 11) readonly buffer R4 { float16_t v[]; } r4;
 layout(std430, binding = 12) readonly buffer R5 { float16_t v[]; } r5;
 layout(std430, binding = 13) readonly buffer R6 { float16_t v[]; } r6;
 layout(std430, binding = 14) buffer Zone { float16_t v[]; } zone;
-// La zone par 16 et par 4 octets : un point rangé par pixel s'écrit d'un bloc (store_point), le flot d'entrée
-// d'un bloc se lit par paire (flow_in). Un fil par canal écrivait 2 octets au pas du point (32 ou 64 octets),
-// éparpillés, comme le CUDA l'avait noté (tfix_fused.cuh, store_point) : fenêtre 1080p en pleine taille, RTX
-// 4070 Ti, colle du bloc 2 2,82 → 0,82 ms, entrée de la tête 3,06 → 1,20 ms.
+// The zone by 16 and by 4 bytes: a point stored per pixel is written in one block (store_point), a block's
+// input flow is read in pairs (flow_in). One thread per channel wrote 2 bytes with the point's stride (32 or
+// 64 bytes), scattered, as the CUDA code had noted (tfix_fused.cuh, store_point): full-size 1080p window, RTX
+// 4070 Ti, block 2 glue 2.82 → 0.82 ms, head input 3.06 → 1.20 ms.
 layout(std430, binding = 14) writeonly buffer ZoneBlocks { uvec4 v[]; } zone_blocks;
 layout(std430, binding = 14) readonly buffer ZonePairs { uint v[]; } zone_pairs;
 layout(std430, binding = 15) writeonly buffer Out { float16_t v[]; } out_image;
 
-// Le tampon gardé de la position r de la fenêtre, à l'élément i.
+// The kept buffer of window position r, at element i.
 float feature(int r, uint i) {
   switch (r) {
     case 0: return float(f0.v[i]);
@@ -83,7 +83,7 @@ float feature(int r, uint i) {
   }
 }
 
-// L'image de travail de la position r.
+// The working image of position r.
 float rgb(int r, uint i) {
   switch (r) {
     case 0: return float(r0.v[i]);
@@ -96,12 +96,12 @@ float rgb(int r, uint i) {
   }
 }
 
-// L'image du réseau de la position r : l'image de travail, ou en demi-taille l'image moyennée gardée.
+// The network's image of position r: the working image, or at half size the kept averaged image.
 float net_image(int r, uint i) {
   return s.half_size != 0 ? feature(r, s.image + i) : rgb(r, i);
 }
 
-// Le niveau l de la pyramide de la position r (7 plans : image puis traits).
+// Level l of the pyramid of position r (7 planes: image then features).
 float pyramid(int r, int level, uint i) {
   return feature(r, s.pyramid[level] + i);
 }
@@ -110,28 +110,29 @@ float zone_at(uint i) {
   return float(zone.v[i]);
 }
 
-// Les entrées rangées par pixel (kernels::tfix_layout) : X_b au bit b, l'entrée de la tête au bit 3. La Conv
-// du morceau les lit sans copie ; elle lit aussi les canaux en trop (poids nuls, mais 0 · NaN ferait NaN).
+// The inputs stored per pixel (kernels::tfix_layout): X_b at bit b, the head's input at bit 3. The chunk's
+// Conv reads them without a copy; it also reads the extra channels (zero weights, but 0 · NaN would give
+// NaN).
 layout(constant_id = 0) const uint kHwc = 0u;
 const uint kHwcConf = 8u;
 
-// Le pas d'un pixel par pixel, 16 ou 32 (kernels::tfix_in_ld).
+// The stride of a pixel when stored per pixel, 16 or 32 (kernels::tfix_in_ld).
 uint hwc_pitch(int channels) {
   return uint((channels + 15) / 16 * 16);
 }
 
-// L'élément du canal c de X_b, à l'appui k et au point at d'un niveau de plane points.
+// The element of channel c of X_b, at tap k and point at of a level of plane points.
 uint x_index(int b, int k, int c, uint at, uint plane) {
   const int channels = b == 0 ? kTfixX0 : kTfixX;
   if ((kHwc & (1u << uint(b))) != 0u) return s.x[b] + (uint(k) * plane + at) * hwc_pitch(channels) + uint(c);
   return s.x[b] + uint(k * channels + c) * plane + at;
 }
 
-// Un point d'une entrée de Conv en cours d'écriture (X_b, entrée de la tête). Par pixel (hwc) : ses canaux
-// gardés par paires de demis, ceux en trop à zéro, puis écrits en blocs de 16 octets au pas hwc_pitch
-// (store_point) ; first, l'élément du canal 0, est alors multiple de 8 (débuts de la zone alignés,
-// tfix_layout). En plans : chaque canal écrit tout de suite (first + c · plane), contigu d'un fil à l'autre.
-// Les canaux sont des constantes (boucles déroulées) : les paires restent dans les registres.
+// A point of a Conv input being written (X_b, head input). Per pixel (hwc): its channels kept as pairs of
+// halves, the extra ones zero, then written in 16-byte blocks with stride hwc_pitch (store_point); first, the
+// element of channel 0, is then a multiple of 8 (zone starts aligned, tfix_layout). In planes: each channel
+// written right away (first + c · plane), contiguous from one thread to the next. The channels are constants
+// (unrolled loops): the pairs stay in registers.
 struct Point {
   bool hwc;
   uint first;
@@ -167,13 +168,13 @@ void store_point(Point p, int channels) {
   }
 }
 
-// Le point at de X_b à l'appui k.
+// Point at of X_b at tap k.
 Point x_point(int b, int k, uint at, uint plane) {
   return point_at((kHwc & (1u << uint(b))) != 0u, x_index(b, k, 0, at, plane), plane);
 }
 
-// Le canal 24 + c (c = 0 ou 1) de X_b, le flot d'entrée du bloc b, au point at : par pixel, la paire lue en
-// 4 octets.
+// Channel 24 + c (c = 0 or 1) of X_b, the input flow of block b, at point at: per pixel, the pair read in 4
+// bytes.
 float flow_in(int b, int k, int c, uint at, uint plane) {
   const uint i = x_index(b, k, 24, at, plane);
   if ((kHwc & (1u << uint(b))) != 0u) return unpackHalf2x16(zone_pairs.v[i / 2u])[c];
@@ -184,8 +185,8 @@ float rounded(float v) {
   return half_rounded(v);
 }
 
-// Le Resize demi-pixel du graphe (warp::coarse_axis) : les deux voisins et le poids d'un point p de la grille
-// d'arrivée, dans la grille de départ de n points.
+// The graph's half-pixel Resize (warp::coarse_axis): the two neighbors and the weight of a point p of the
+// destination grid, in the source grid of n points.
 struct Axis {
   int i0;
   int i1;
@@ -210,8 +211,8 @@ float lerp2(float a, float b, float c, float e, Axis x, Axis y) {
   return (a * (1.0 - x.w) + b * x.w) * (1.0 - y.w) + (c * (1.0 - x.w) + e * x.w) * y.w;
 }
 
-// GridSample bilinéaire à zéros dehors (tfix::zero_tap) : quatre voisins, leurs poids nuls dehors, et leur
-// somme (le GridSample d'un plan de uns).
+// Bilinear GridSample with zeros outside (tfix::zero_tap): four neighbors, their weights zero outside, and
+// their sum (the GridSample of a plane of ones).
 struct ZeroTap {
   uint index[4];
   float weight[4];
@@ -245,14 +246,14 @@ float sigmoid(float x) {
   return 1.0 / (1.0 + exp(-x));
 }
 
-// Le flou binomial 5 × 5 suivi de la réduction ×2 exacte (niveau 2) : un noyau séparable de six points.
+// The 5 × 5 binomial blur followed by the exact ×2 downscale (level 2): a separable kernel of six points.
 float half_kernel(int i) {
   const float k[6] = float[6](1.0 / 32.0, 5.0 / 32.0, 10.0 / 32.0, 10.0 / 32.0, 5.0 / 32.0, 1.0 / 32.0);
   return k[i];
 }
 
-// Flot x, flot y et masque du bloc 2 de l'appui k au point (qy, qx) du niveau 2 (Y2 agrandi, plus le flot
-// d'entrée de X2).
+// Flow x, flow y and mask of block 2 of tap k at point (qy, qx) of level 2 (Y2 upscaled, plus X2's input
+// flow).
 void last_at(int k, int qy, int qx, out float v[3]) {
   const int yh = s.yh[2];
   const int yw = s.yw[2];
