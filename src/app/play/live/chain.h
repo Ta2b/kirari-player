@@ -150,7 +150,18 @@ struct Chain {
   std::int64_t shots_newest_pts = kNoPts;
   std::int64_t shots_step_us = 41'667;
   std::uint64_t plan_shots_seen = 0;  // feed_plan_shots : les plans déjà passés à l'écran
-  bool flash_noted = false;           // une séquence de flashs dangereux dite au journal (next_flashing)
+  // Le grade des plans à venir (grade_tick) : refait quand le plan qui vient, les plans connus, le grade
+  // (grade_sent, compté à chaque set_grade) ou l'époque changent.
+  struct GradeAheadKey {
+    std::uint64_t serial = 0;
+    std::uint64_t shots = 0;
+    std::uint64_t grade = 0;
+    std::uint32_t epoch = 0;
+    friend bool operator==(const GradeAheadKey&, const GradeAheadKey&) = default;
+  };
+  std::uint64_t grade_sent = 0;
+  GradeAheadKey grade_ahead_key;
+  bool flash_noted = false;  // une séquence de flashs dangereux dite au journal (next_flashing)
   // La lecture des LUT en cours (start_looks) ; seule la dernière demande sera posée.
   LookLoader looks;
 };

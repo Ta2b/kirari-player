@@ -3,6 +3,7 @@
 #include "chain/plan/anime_shots.h"
 
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -20,6 +21,19 @@ using Catch::Approx;
 media::Shot shot_of(float apl) {
   media::Shot s;
   s.meta.apl_mean_nits = apl;
+  return s;
+}
+
+// Un plan de start_us à end_us, à la lumière apl et lit dès sa première image.
+media::Shot shot_at(std::int64_t start_us, std::int64_t end_us, float apl, float lit = 0.1F,
+                    bool cut = true) {
+  media::Shot s;
+  s.start_us = start_us;
+  s.end_us = end_us;
+  s.first.apl_nits = apl;
+  s.first.lit = lit;
+  s.last = s.first;
+  s.cut_before = cut;
   return s;
 }
 
@@ -146,6 +160,88 @@ TEST_CASE("anime : le peps en % devient contraste et saturation du grade", "[app
   REQUIRE(peps.has_value());
   CHECK(peps->params.an_punch == Approx(0.5));
   CHECK(peps->params.an_chroma == Approx(1.2));
+}
+
+TEST_CASE("plans à venir : sous --anime-shots, chaque plan à sa lumière dès sa coupe, la série reprise",
+          "[app][anime]") {
+  const std::vector<media::Shot> shots{shot_at(0, 2'000'000, 40.0F), shot_at(2'000'000, 2'500'000, 90.0F),
+                                       shot_at(2'500'000, 2'541'000, 41.0F),
+                                       shot_at(2'541'000, 4'000'000, 10.0F, 0.3F)};
+  const ShotAheadFrom from{.light = render::SceneLight{.apl_nits = 40.0, .lit = 0.1},
+                           .series_shown = 20.0,
+                           .series_known = 35.0,
+                           .anime = true};
+  const std::vector<ShotAhead> ahead = shots_ahead(shots, 2'000'000, from);
+  REQUIRE(ahead.size() == 3);
+  CHECK(ahead[0].from_us == 2'000'000);
+  CHECK(ahead[0].light->apl_nits == Approx(90.0));
+  CHECK(ahead[1].from_us == 2'500'000);
+  CHECK(ahead[1].light->apl_nits == Approx(41.0));  // sous le seuil de 3 %, mais exacte sous --anime-shots
+  CHECK(ahead[2].light->lit == Approx(0.3));
+  for (const ShotAhead& next : ahead) CHECK(next.series_apl == 35.0);
+}
+
+TEST_CASE("plans à venir : sans --anime-shots, la lumière ne change qu'en bougeant vraiment",
+          "[app][anime]") {
+  const std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F), shot_at(1'000'000, 1'500'000, 41.0F),
+                                       shot_at(1'500'000, 1'800'000, 60.0F)};
+  const ShotAheadFrom from{.light = render::SceneLight{.apl_nits = 40.0, .lit = 0.1}};
+  const std::vector<ShotAhead> ahead = shots_ahead(shots, 1'000'000, from);
+  REQUIRE(ahead.size() == 2);
+  CHECK(ahead[0].light->apl_nits == Approx(40.0));  // 41 contre 40 : sous les 3 %, la lumière d'avant reste
+  CHECK(ahead[1].light->apl_nits == Approx(60.0));
+}
+
+TEST_CASE("plans à venir : en sortie HDR, aucune lumière de scène, la série seule", "[app][anime]") {
+  const std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F), shot_at(1'000'000, 1'500'000, 90.0F)};
+  const ShotAheadFrom from{.light = render::SceneLight{.apl_nits = 40.0, .lit = 0.1},
+                           .series_shown = 20.0,
+                           .series_known = 20.1,
+                           .anime = true,
+                           .hdr = true};
+  const std::vector<ShotAhead> ahead = shots_ahead(shots, 1'000'000, from);
+  REQUIRE(ahead.size() == 1);
+  CHECK_FALSE(ahead[0].light.has_value());
+  CHECK(ahead[0].series_apl == 20.0);  // moins de 1 % d'écart : la série montrée reste
+}
+
+TEST_CASE("plans à venir : la liste s'arrête à un trou, à une reprise d'analyse, après une seconde",
+          "[app][anime]") {
+  const ShotAheadFrom from{.anime = true};
+  SECTION("un trou de plus de 0,1 s") {
+    const std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F), shot_at(1'000'000, 1'200'000, 50.0F),
+                                         shot_at(1'400'000, 1'600'000, 60.0F)};
+    CHECK(shots_ahead(shots, 1'000'000, from).size() == 1);
+  }
+  SECTION("un plan sans vraie coupe : sa lumière glisse, la liste s'arrête") {
+    const std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F), shot_at(1'000'000, 1'200'000, 50.0F),
+                                         shot_at(1'200'000, 1'600'000, 60.0F, 0.1F, false),
+                                         shot_at(1'600'000, 1'700'000, 70.0F)};
+    CHECK(shots_ahead(shots, 1'000'000, from).size() == 1);
+  }
+  SECTION("au-delà d'une seconde après la fin du plan qui vient") {
+    std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F)};
+    for (std::int64_t start = 1'000'000; start < 3'000'000; start += 400'000)
+      shots.push_back(shot_at(start, start + 400'000, 50.0F));
+    CHECK(shots_ahead(shots, 1'000'000, from).size() == 3);  // 1,0 ; 1,4 ; 1,8 s
+  }
+  SECTION("au plus kShotsAhead plans") {
+    std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F)};
+    for (std::int64_t start = 1'000'000; start < 1'800'000; start += 42'000)
+      shots.push_back(shot_at(start, start + 42'000, 50.0F));
+    CHECK(shots_ahead(shots, 1'000'000, from).size() == kShotsAhead);
+  }
+  SECTION("le plan qui vient plus court que 0,1 s : le suivant est bien le suivant") {
+    const std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F), shot_at(1'000'000, 1'042'000, 50.0F),
+                                         shot_at(1'042'000, 1'500'000, 60.0F)};
+    const std::vector<ShotAhead> ahead = shots_ahead(shots, 1'042'000, from);
+    REQUIRE(ahead.size() == 1);
+    CHECK(ahead[0].from_us == 1'042'000);
+  }
+  SECTION("aucun plan connu après") {
+    const std::vector<media::Shot> shots{shot_at(0, 1'000'000, 40.0F)};
+    CHECK(shots_ahead(shots, 1'000'000, from).empty());
+  }
 }
 
 }  // namespace kirari::app::play

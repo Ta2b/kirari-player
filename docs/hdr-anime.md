@@ -53,6 +53,16 @@ la source brute :
   (`Grade::Target::Yuv`, passe `PREOUTPUT` avant encodage YCbCr) : le grade et le détecteur tournent sur chaque image présentée ou exportée,
   après l'interpolation. Sans interpolation, une image représentée à l'écran reprend sa composition gardée.
 
+En sortie SDR, le grade de l'écran tourne à chaque présentation : sous Vulkan, il coûte 20 % de la lecture de
+Tatoub (RTX 4070 Ti, Windows, pilote 621.14, rc.50 : 134,6 → 108,3 i/s, TemporalFix 8,5 → 10,0 ms par fenêtre),
+contre 8,5 % en HDR10 sous Linux. L'essai `KIRARI_AB_SDR_SOURCE_GRADE=1` (variable de banc, 15 janvier 2027) y
+prend aussi le grade avant le warp, pour mesurer le gain. La source est gradée avant que l'écran n'arrive à son
+plan : la chaîne tire donc de la pré-analyse le grade du plan qui vient et des huit suivants au plus (une
+seconde), chacun avec la lumière que le grade lui donnera à sa coupe (`shots_ahead`, `anime_shots.h`), et chaque
+source prend celui de son plan (`grade_of_source`, `source_grade.h`). Sans pré-analyse à cet endroit (scène vue
+à l'ingestion), la première source d'un plan garde le grade du plan affiché, une source environ. Défaut après
+une mesure sous Windows en SDR.
+
 Warper séparément le masque comme 4e canal ajouterait +33 % de bande passante sur les tenseurs et risquerait un
 désalignement aux frontières d'occlusion, sans gain face au grade avant le warp (lecture principale) et au coût
 mesuré par image (+0,028 ms en 4K).

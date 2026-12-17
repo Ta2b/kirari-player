@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "app/play/settings/settings.h"
 #include "media/shot_probe.h"
@@ -135,6 +136,8 @@ std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us
 // Des flashs dangereux autour de l'image qui vient (media/flash_guard.h) : marqués d'avance par la
 // pré-analyse, sinon vus à l'ingestion. Pour le journal : l'atténuation se fait à l'affichage (flash_dim.h).
 bool next_flashing(Chain& to);
+// Les plans de la pré-analyse de la vidéo lue, partagés tant qu'ils ne changent pas ; nul sans pré-analyse.
+std::shared_ptr<const std::vector<media::Shot>> plan_shots(const Chain& to);
 // Les plans connus passés au planificateur du grade v2 de l'écran (8.6), et au livre des coupes sous
 // --shot-cuts (8.7), quand la chronologie change.
 void feed_plan_shots(Chain& to);

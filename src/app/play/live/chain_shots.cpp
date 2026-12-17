@@ -269,6 +269,11 @@ std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us
   return to.live.scenes().dim_at(pts_us);
 }
 
+std::shared_ptr<const std::vector<media::Shot>> plan_shots(const Chain& to) {
+  if (to.shots == nullptr || !to.shots->current.timeline || to.shots->current.file != to.file) return nullptr;
+  return to.shots->current.timeline->shots_snapshot();
+}
+
 void feed_plan_shots(Chain& to) {
   if (to.shots == nullptr || !to.shots->current.timeline || to.shots->current.file != to.file) return;
   const media::ShotTimeline& timeline = *to.shots->current.timeline;

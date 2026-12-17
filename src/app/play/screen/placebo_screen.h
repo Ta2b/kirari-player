@@ -83,6 +83,13 @@ struct ScreenOptions {
   std::filesystem::path screen_stamps;
 };
 
+// Le grade d'un plan à venir (PlaceboScreen::set_grade_ahead), dès le pts de sa première image.
+struct GradeAheadChoice {
+  std::int64_t from_us = 0;
+  render::GradeChoice choice;
+  friend bool operator==(const GradeAheadChoice&, const GradeAheadChoice&) = default;
+};
+
 class PlaceboScreen final : public Screen {
  public:
   // SDL doit être initialisé (vidéo). Refus : fenêtre, instance, appareil ou swapchain
@@ -147,6 +154,10 @@ class PlaceboScreen final : public Screen {
   // déjà prêtes devant elle, encore de la scène d'avant, gardent l'ancien grade. Repli au bout de 250 ms
   // (pause, seek).
   void set_grade_after(const render::GradeChoice& choice, const RingFrame& after);
+  // Les grades des plans qui suivent celui de l'image à venir, chacun dès le pts de sa première image, pour
+  // les images de l'époque epoch : le grade avant le warp les prend pour les sources de ces plans, gradées
+  // avant que l'écran n'y arrive (source_grade.h). Vide : aucun plan connu devant.
+  void set_grade_ahead(std::vector<GradeAheadChoice> ahead, std::uint32_t epoch);
   // Les LUT du look (render/grade.h : set_looks) ; nullptr : aucune. Refus si libplacebo ne lit pas la
   // texture.
   std::expected<void, Refusal> set_looks(const std::array<const render::CubeLut*, render::kLookSlots>& luts);
