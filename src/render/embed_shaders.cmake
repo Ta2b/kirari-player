@@ -1,10 +1,10 @@
-# cmake -DOUTPUT=<fichier.cpp> -DINPUTS=<a.hook;b.hook> [-DHEADER=render/autre.h] -P embed_shaders.cmake
+# cmake -DOUTPUT=<file.cpp> -DINPUTS=<a.hook;b.hook> [-DHEADER=render/other.h] -P embed_shaders.cmake
 #
-# Écrit un .cpp qui définit, pour chaque hook, un std::string_view sur ses octets exacts
-# (shaders.h, ou l'en-tête HEADER qui les déclare). Les octets passent en hexadécimal : aucun échappement, aucune limite de
-# longueur de littéral (MSVC refuse les chaînes de plus de 16 Kio).
-# Les retours chariot sont retirés : une extraction Windows (core.autocrlf) met les .hook en CRLF, et
-# grade.cpp cherche ses marques suivies de « \n » (sans quoi le hook du look ne compilait plus).
+# Writes a .cpp that defines, for each hook, a std::string_view over its exact bytes (shaders.h, or the HEADER
+# that declares them). The bytes go through as hexadecimal: no escaping, no literal length limit (MSVC refuses
+# strings longer than 16 KiB). Carriage returns are removed: a Windows checkout (core.autocrlf) turns the
+# .hook files into CRLF, and grade.cpp looks for its marks followed by "\n" (otherwise the look hook no longer
+# compiled).
 if(NOT HEADER)
   set(HEADER "render/shaders.h")
 endif()
@@ -18,7 +18,7 @@ foreach(input IN LISTS INPUTS)
   string(REGEX REPLACE "([0-9a-f][0-9a-f])" "'\\\\x\\1'," bytes "${hex}")
   string(REPLACE "'\\x0d'," "" bytes "${bytes}")
   string(LENGTH "${bytes}" bytes_length)
-  math(EXPR size "${bytes_length} / 7")  # « '\x..', » : sept caractères par octet
+  math(EXPR size "${bytes_length} / 7")  # "'\x..',": seven characters per byte
   string(REGEX REPLACE "(('\\\\x[0-9a-f][0-9a-f]',){16})" "\\1\n  " bytes "${bytes}")
   string(APPEND body "constexpr char k_${ident}[${size}] = {\n  ${bytes}\n};\n")
   string(APPEND views "const std::string_view ${ident}{k_${ident}, sizeof(k_${ident})};\n")

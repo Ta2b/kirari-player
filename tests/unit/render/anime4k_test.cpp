@@ -1,4 +1,4 @@
-// Anime4K sans GPU (render/anime4k.h) : le mode choisi d'après la source, et les shaders embarqués.
+// Anime4K without a GPU (render/anime4k.h): the mode chosen from the source, and the embedded shaders.
 #include "render/anime4k.h"
 
 #include <string>
@@ -10,15 +10,15 @@ namespace kirari::render {
 namespace {
 
 TEST_CASE("Anime4K : le mode suit la source et sa réduction", "[render][anime4k]") {
-  // Gardée telle quelle : A pour une 1080p (souvent agrandie d'une 720p, floue) et les SD, B pour une 720p.
+  // Kept as is: A for a 1080p (often upscaled from a blurry 720p) and SD, B for a 720p.
   CHECK(anime4k_mode(1080, 0) == Anime4kMode::A);
   CHECK(anime4k_mode(1080, 1080) == Anime4kMode::A);
   CHECK(anime4k_mode(2160, 0) == Anime4kMode::A);
   CHECK(anime4k_mode(720, 720) == Anime4kMode::B);
-  CHECK(anime4k_mode(720, 1080) == Anime4kMode::B);  // une hauteur de travail plus haute ne réduit rien
+  CHECK(anime4k_mode(720, 1080) == Anime4kMode::B);  // a higher working height downscales nothing
   CHECK(anime4k_mode(480, 0) == Anime4kMode::A);
   CHECK(anime4k_mode(576, 720) == Anime4kMode::A);
-  // Réduite : 1080p vers 720p (1,5) en B, vers 540p ou 480p (2 et plus) en C.
+  // Downscaled: 1080p to 720p (1.5) in B, to 540p or 480p (2 and more) in C.
   CHECK(anime4k_mode(1080, 720) == Anime4kMode::B);
   CHECK(anime4k_mode(1080, 900) == Anime4kMode::B);
   CHECK(anime4k_mode(1080, 540) == Anime4kMode::C);
@@ -36,7 +36,7 @@ TEST_CASE("Anime4K : les shaders embarqués sont ceux de l'amont, dans l'ordre d
       const auto texts = anime4k_texts({.size = size, .mode = mode});
       REQUIRE(texts.size() == (mode == Anime4kMode::C ? 2U : 3U));
       for (const std::string_view text : texts) {
-        CHECK(text.starts_with("// MIT License"));  // la licence de l'amont, embarquée avec chaque shader
+        CHECK(text.starts_with("// MIT License"));  // the upstream license, embedded with each shader
         CHECK(text.find('\r') == std::string_view::npos);
       }
       CHECK(texts.front().contains("//!DESC Anime4K-v4.0-De-Ring-Compute-Statistics"));
@@ -57,7 +57,7 @@ TEST_CASE("Anime4K : les shaders embarqués sont ceux de l'amont, dans l'ordre d
 TEST_CASE("Anime4K : ses passes se reconnaissent à leur description", "[render][anime4k]") {
   CHECK(is_anime4k_pass("Anime4K-v3.2-Upscale-CNN-x2-(M)-Conv-4x3x3x8"));
   CHECK(is_anime4k_pass("(hook) Anime4K-v4.0-De-Ring-Clamp"));
-  CHECK_FALSE(is_anime4k_pass("AnimeJaNai grade"));
+  CHECK_FALSE(is_anime4k_pass("Kirari HDR - look (3D LUT)"));
   CHECK_FALSE(is_anime4k_pass(""));
 }
 

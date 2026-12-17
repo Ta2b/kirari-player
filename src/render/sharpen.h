@@ -1,5 +1,5 @@
-// Netteté : le hook mpv embarqué sharpen.hook (masque flou adaptatif sur SCALED, en valeurs encodées), chargé
-// par pl_mpv_user_shader_parse. Le compositeur de app/play le passe à pl_render_image devant le grade.
+// Sharpening: the embedded mpv hook sharpen.hook (adaptive unsharp mask on SCALED, in encoded values), loaded
+// by pl_mpv_user_shader_parse. The app/play compositor passes it to pl_render_image before the grade.
 #pragma once
 
 #include <expected>
@@ -12,7 +12,7 @@ namespace kirari::render {
 
 class Sharpen {
  public:
-  // VendorCallFailed : le hook ne se lit pas ; FieldMissing : son //!PARAM sharpness manque.
+  // VendorCallFailed: the hook cannot be read; FieldMissing: its //!PARAM sharpness is missing.
   static std::expected<Sharpen, Refusal> create(pl_gpu gpu);
 
   Sharpen(Sharpen&& other) noexcept;
@@ -21,14 +21,14 @@ class Sharpen {
   Sharpen& operator=(const Sharpen&) = delete;
   ~Sharpen();
 
-  // La force, de 0 à 1 (bornée) ; prise en compte au prochain rendu.
+  // The strength, from 0 to 1 (clamped); taken into account at the next render.
   void set_strength(double strength);
   double strength() const { return strength_; }
-  // Le hook à poser, nullptr à force 0 : l'image n'est alors pas touchée. Sans effet de bord (C41-09).
+  // The hook to set, nullptr at strength 0: the image is then left untouched. No side effect.
   const pl_hook* hook() const { return strength_ > 0.0 ? hook_ : nullptr; }
-  // Le même, réglé pour la source du rendu qui vient : SDR, libplacebo la linéarise pour son filtre et le
-  // hook la reçoit en lumière linéaire ; une source HDR reste encodée (A41-06). Écrit le //!PARAM
-  // sharpen_linear, que le hook partage : non const, appelé une fois par composition.
+  // The same, set for the source of the coming render: SDR, libplacebo linearizes it for its filter and the
+  // hook receives it in linear light; an HDR source stays encoded. Writes the //!PARAM sharpen_linear, which
+  // the hook shares: not const, called once per composition.
   const pl_hook* hook_for(bool sdr_source) {
     if (linear_ != nullptr) linear_->f = sdr_source ? 1.0F : 0.0F;
     return hook();

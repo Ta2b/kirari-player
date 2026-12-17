@@ -4,14 +4,14 @@
 //!WIDTH HOOKED.w 1920 > 480 * 1 HOOKED.w 1920 > - HOOKED.w 4 / * +
 //!HEIGHT HOOKED.h 1080 > 270 * 1 HOOKED.h 1080 > - HOOKED.h 4 / * +
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, traits source au 1/4 (480 x 270 au plus)
+//!DESC Kirari HDR anime - emitter detector, source features at 1/4 (480 x 270 at most)
 
-// Pyramide gaussienne multi-echelle + champ de masque lisse au 1/4 (sans grille 8x8 ni memoire temporelle).
-// Calcule sur le signal SDR BT.709 propre avant la pile de LUT :
-//   .r : niveau perceptuel maxRGB [0, 1]
-//   .g : luminance perceptuelle BT.709 [0, 1]
-//   .b : germe de coeur incandescent (proche de l'ecretage SDR ET haute luminance)
-//   .a : lueur chromatique franche (hors peau peche et ciel bleu pale), preuve optique d'une couronne d'emetteur
+// Multi-scale Gaussian pyramid + smooth mask field at 1/4 (no 8x8 grid, no temporal memory). Computed on the
+// clean SDR BT.709 signal before the LUT stack:
+//   .r : perceptual maxRGB level [0, 1]
+//   .g : perceptual BT.709 luminance [0, 1]
+//   .b : incandescent core seed (near SDR clipping AND high luminance)
+//   .a : strong chromatic glow (outside peach skin and pale blue sky), optical evidence of an emitter's corona
 const mat3 EMQ_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
                                   -0.5876411,  1.1328999, -0.1005789,
                                   -0.0728499, -0.0083494,  1.1187297);
@@ -42,21 +42,21 @@ vec4 emq_sample(vec2 pos, float white) {
                                  : (hi == g.g ? ((g.b - g.r) / d + 2.0) / 6.0
                                               : ((g.r - g.g) / d + 4.0) / 6.0))
                     : 0.0;
-    // Peau peche/beige et sable clair diffus (teinte >= 0,045 : ne mord jamais le feu rouge-saumon a 0,02).
+    // Peach/beige skin and diffuse light sand (hue >= 0.045: never bites into red-salmon fire at 0.02).
     float peach = smoothstep(0.042, 0.065, hue) * (1.0 - smoothstep(0.135, 0.175, hue))
                 * smoothstep(0.08, 0.16, sat) * (1.0 - smoothstep(0.40, 0.55, sat));
-    // Peau pale teintee rose (evite les faux coeurs sur visage rose sans toucher les auras violet-magenta).
+    // Pale pink-tinted skin (avoids false cores on a pink face without touching violet-magenta auras).
     float pink_skin = smoothstep(0.79, 0.83, hue) * (1.0 - smoothstep(0.92, 0.96, hue))
                     * smoothstep(0.04, 0.08, sat) * (1.0 - smoothstep(0.22, 0.30, sat));
-    // Bleu ciel diurne pale (teinte azur 0,51..0,67) et nuages azur (hue >= 0,522, sat >= 0,022).
+    // Pale daytime sky blue (azure hue 0.51..0.67) and azure clouds (hue >= 0.522, sat >= 0.022).
     float sky_blue = smoothstep(0.51, 0.55, hue) * (1.0 - smoothstep(0.63, 0.67, hue))
                    * (1.0 - smoothstep(0.48, 0.64, sat));
     float sky_pale = smoothstep(0.522, 0.542, hue) * (1.0 - smoothstep(0.64, 0.68, hue))
                    * smoothstep(0.022, 0.052, sat) * (1.0 - smoothstep(0.44, 0.58, sat));
-    // Coeur incandescent : les 3 canaux montent ensemble (lo >= 0,64, hi >= 0,92 -> faisceaux et feu).
+    // Incandescent core: all 3 channels rise together (lo >= 0.64, hi >= 0.92 -> beams and fire).
     float core_white = smoothstep(0.920, 0.970, hi) * smoothstep(0.64, 0.84, lo)
                      * (1.0 - peach * 0.90) * (1.0 - sky_pale * 0.95) * (1.0 - pink_skin * 0.95);
-    // Neon froid/pur et feu/faisceaux orange-jaune (saturation franche > peau au feu, haute luminance).
+    // Cold/pure neon and orange-yellow fire/beams (clear saturation > skin under fire, high luminance).
     float warm_band = smoothstep(0.030, 0.055, hue) * (1.0 - smoothstep(0.16, 0.22, hue));
     float core_neon = smoothstep(0.95, 0.995, hi) * smoothstep(0.54, 0.80, lum) * smoothstep(0.45, 0.75, sat)
                     * (1.0 - warm_band) * (1.0 - sky_blue);
@@ -81,7 +81,7 @@ vec4 hook() {
     vec4 s2 = emq_sample(HOOKED_pos + vec2(-o.x,  o.y), white), s3 = emq_sample(HOOKED_pos + vec2(o.x,  o.y), white);
     vec4 avg = (s0 + s1 + s2 + s3) * 0.25;
     vec3 peak_rba = max(max(s0.rba, s1.rba), max(s2.rba, s3.rba));
-    // Moyenne pour .g (ambiance), melange moyenne/pic pour .r, .b, .a (preserve faisceaux et auras fines).
+    // Mean for .g (ambience), mean/peak mix for .r, .b, .a (preserves beams and thin auras).
     vec3 m_rba = mix(avg.rba, peak_rba, 0.55);
     return vec4(m_rba.x, avg.g, m_rba.y, m_rba.z);
 }
@@ -92,7 +92,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_Q.w
 //!HEIGHT AJG_EMIT_Q.h
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou fin H
+//!DESC Kirari HDR anime - emitter detector, fine blur H
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -109,7 +109,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_FH.w
 //!HEIGHT AJG_EMIT_FH.h
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou fin V
+//!DESC Kirari HDR anime - emitter detector, fine blur V
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -125,7 +125,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_FINE.w
 //!HEIGHT AJG_EMIT_FINE.h
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou moyen H
+//!DESC Kirari HDR anime - emitter detector, medium blur H
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -141,7 +141,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_MH.w
 //!HEIGHT AJG_EMIT_MH.h
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou moyen V
+//!DESC Kirari HDR anime - emitter detector, medium blur V
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -157,7 +157,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_MED.w 4 /
 //!HEIGHT AJG_EMIT_MED.h 4 /
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou large H
+//!DESC Kirari HDR anime - emitter detector, wide blur H
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -173,7 +173,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_WH.w
 //!HEIGHT AJG_EMIT_WH.h
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, flou large V
+//!DESC Kirari HDR anime - emitter detector, wide blur V
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -189,10 +189,10 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_WIDE.w 4 /
 //!HEIGHT AJG_EMIT_WIDE.h 4 /
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, ambiance scene H
+//!DESC Kirari HDR anime - emitter detector, scene ambience H
 
-// Ambiance globale uniforme du plan (moyenne 5x5 dans la zone active 0,20..0,80 en Y pour ignorer
-// les bandes noires cinema 2,35:1) : un gros emetteur n'empoisonne pas sa propre ambiance.
+// Uniform global ambience of the shot (5x5 mean in the active area 0.20..0.80 in Y to ignore 2.35:1 cinema
+// black bars): a large emitter does not poison its own ambience.
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
     float y = AJG_EMIT_WIDE_pos.y;
@@ -207,7 +207,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_FARH.w
 //!HEIGHT AJG_EMIT_FARH.h
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, ambiance scene V
+//!DESC Kirari HDR anime - emitter detector, scene ambience V
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -227,13 +227,13 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_Q.w
 //!HEIGHT AJG_EMIT_Q.h
 //!COMPONENTS 2
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, champ de confiance au 1/4
+//!DESC Kirari HDR anime - emitter detector, confidence field at 1/4
 
-// Champ de confiance au 1/4 avant lissage spatial (ferme les trous et coupe les detections incertaines) :
-//  1) Emetteurs a couronne chromatique (magie, feu, explosion, aura, corne, projecteur, neons, cristal).
-//  2) Lumieres blanches pures tres certaines (laser blanc, phare en plan sombre) contre wide.g.
-//  3) Petites lumieres colorees de nuit sans coeur blanc (fenetres, cristal au sol).
-// Prise continue sur 2 rayons dans AJG_EMIT_WIDE : ne saute jamais une zone sombre (couloir/corset).
+// Confidence field at 1/4 before spatial smoothing (closes holes and cuts uncertain detections):
+//  1) Emitters with a chromatic corona (magic, fire, explosion, aura, horn, spotlight, neons, crystal).
+//  2) Very certain pure white lights (white laser, headlight in a dark shot) against wide.g.
+//  3) Small colored night lights without a white core (windows, crystal on the ground).
+// Continuous grip over 2 radii in AJG_EMIT_WIDE: never skips a dark area (corridor/corset).
 vec2 wide_ray(vec2 uv, vec2 d1, vec2 d2) {
     vec4 w1 = AJG_EMIT_WIDE_tex(uv + d1), w2 = AJG_EMIT_WIDE_tex(uv + d2);
     return max(w1.ba * smoothstep(0.38, 0.60, w1.g), w2.ba * smoothstep(0.55, 0.75, w1.g));
@@ -268,7 +268,7 @@ vec4 hook() {
                      * (1.0 - smoothstep(0.41, 0.45, far.g) * smoothstep(0.42, 0.54, far.a));
     float env_ok = not_daylight * not_sunset;
 
-    // 1) Voie chromatique : couronne locale + anneau continu sur gros coeurs blancs (wide.b >= 0,55).
+    // 1) Chromatic path: local corona + continuous ring on large white cores (wide.b >= 0.55).
     float corona_loc = smoothstep(0.050, 0.18, max(fine.a, med.a * 1.25));
     float corona_fire = env_ok * smoothstep(0.14, 0.36, wide.b)
                       * max(smoothstep(0.03, 0.12, wide.a), smoothstep(0.55, 0.78, wide.b) * smoothstep(0.04, 0.16, ring_a));
@@ -297,7 +297,7 @@ vec4 hook() {
     float p_white = smoothstep(0.65, 0.95, q.b) * smoothstep(0.50, 0.85, fine.b) * smoothstep(0.02, 0.20, med.b)
                   * smoothstep(0.970, 0.988, fine.g) * dark_enough * not_sunset * compact_core * peaked
                   * smoothstep(0.18, 0.38, max(q.g, fine.g) - wide.g);
-    // 3) Petites lumieres colorees nocturnes sans coeur blanc (neons, ecrans, fenetres) : haute luminance reelle.
+    // 3) Small colored night lights without a white core (neons, screens, windows): real high luminance.
     float dark_scene = 1.0 - smoothstep(0.20, 0.34, max(wide.g, far.g));
     float hg = max(q.g, fine.g);
     float p_dark = dark_scene * smoothstep(0.24, 0.65, max(q.a, fine.a)) * smoothstep(0.84, 0.95, max(q.r, fine.r))
@@ -312,10 +312,10 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_M0.w
 //!HEIGHT AJG_EMIT_M0.h
 //!COMPONENTS 2
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, lissage du masque H
+//!DESC Kirari HDR anime - emitter detector, mask smoothing H
 
-// Lissage gaussien du champ de masque (pas 0,85 : ferme les trous internes et gomme la posterisation
-// tout en gardant la vivacite des faisceaux et auras fines).
+// Gaussian smoothing of the mask field (step 0.85: closes inner holes and erases posterization while keeping
+// the vividness of beams and thin auras).
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
     vec2 dx = vec2(AJG_EMIT_M0_pt.x * 0.85, 0.0);
@@ -330,7 +330,7 @@ vec4 hook() {
 //!WIDTH AJG_EMIT_MSH.w
 //!HEIGHT AJG_EMIT_MSH.h
 //!COMPONENTS 2
-//!DESC AnimeJaNai HDR anime - detecteur d'emetteurs, lissage du masque V
+//!DESC Kirari HDR anime - emitter detector, mask smoothing V
 
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
@@ -345,14 +345,14 @@ vec4 hook() {
 //!BIND AJG_EMIT_MASK
 //!BIND AJG_EMIT_FINE
 //!COMPONENTS 4
-//!DESC AnimeJaNai HDR anime - releve des surfaces, noirs, contraste, saturation et masque d'emetteurs
+//!DESC Kirari HDR anime - surface lift, blacks, contrast, saturation and emitter mask
 
-// Le grade HDR du lecteur (methode « HDR anime ») :
-//  - Surfaces : un relevement fixe an_lift (le meme dans tous les plans) : une peau, un mur, une chemise
-//    gardent leur niveau d'un plan a l'autre.
-//  - Noirs profonds selon la serie, peps (contraste, saturation), garde-fou sous le pic.
-//  - Masque des emetteurs dans px.a (0..1) : champ lisse AJG_EMIT_MASK module en douceur par la clarte du
-//    pixel (arret net sur les traits d'encre et les peaux diffuses voisines, sans jamais creuser de trou).
+// The player's HDR grade ("anime HDR" method):
+// - Surfaces: a fixed lift an_lift (the same in all shots): a skin, a wall, a shirt keep their level from one
+//    shot to the next.
+//  - Deep blacks according to the series, punch (contrast, saturation), safeguard below the peak.
+// - Emitter mask in px.a (0..1): smooth field AJG_EMIT_MASK gently modulated by the pixel's brightness (clean
+//    stop on ink lines and nearby diffuse skin, without ever digging a hole).
 const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
 const mat3 AN_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
                                  -0.5876411,  1.1328999, -0.1005789,
@@ -375,11 +375,11 @@ vec3 an_nits(vec3 e) {
     return clamp(to2020 * (pow(clamp(e, 0.0, 1.0), vec3(sdr_gamma)) * sdr_white), 0.0, 10000.0);
 }
 
-// Modulation pleine resolution douce et respectueuse des bords (traits d'encre, peau voisine d'une aura) :
-//  - Champ principal lisse AJG_EMIT_MASK (sans trou ni falaise) module par une rampe large (0,40..0,84).
-//  - Complement d'aura fine froide (vert, cyan, magenta) juste autour d'un coeur fin (fine.b) pour garder
-//    tout l'eclat des liseres fins de 4-10 px (auras magiques fines, traits neon) sans jamais toucher ni peau,
-//    ni ciel bleu, ni nuages blancs, ni joues.
+// Soft, edge-respecting full-resolution modulation (ink lines, skin next to an aura):
+//  - Main smooth field AJG_EMIT_MASK (no hole, no cliff) modulated by a wide ramp (0.40..0.84).
+// - Cold thin-aura complement (green, cyan, magenta) just around a thin core (fine.b) to keep the full glow
+//    of thin 4-10 px edges (thin magic auras, neon lines) without ever touching skin, blue sky, white clouds
+//    or cheeks.
 float refine_emitter(vec3 src_nits, float white, vec2 field, vec4 fine) {
     float m = field.x;
     float allow_thin = field.y;
@@ -403,7 +403,8 @@ float refine_emitter(vec3 src_nits, float white, vec2 field, vec4 fine) {
                     * smoothstep(0.04, 0.08, sat) * (1.0 - smoothstep(0.30, 0.38, sat));
     float m_main = m * bright_gate * (1.0 - skin_peach * 0.95) * (1.0 - skin_pink * 0.95);
 
-    // Aura fine froide/emissive (vert/cyan/magenta, hors bleu ciel pale et peau), ancree sur fine.b / fine.a.
+    // Cold/emissive thin aura (green/cyan/magenta, outside pale sky blue and skin), anchored on fine.b /
+    // fine.a.
     float sky_blue = smoothstep(0.51, 0.55, hue) * (1.0 - smoothstep(0.63, 0.67, hue))
                    * (1.0 - smoothstep(0.48, 0.64, sat));
     float cool_hue = smoothstep(0.20, 0.28, hue) * (1.0 - smoothstep(0.86, 0.93, hue)) * (1.0 - sky_blue);
@@ -417,14 +418,14 @@ float refine_emitter(vec3 src_nits, float white, vec2 field, vec4 fine) {
     return pow(smoothstep(0.07, 0.88, out_m), 0.82);
 }
 
-// Epaule douce vers `top` : pente 1 au genou, jamais au-dessus du sommet.
+// Soft shoulder toward `top`: slope 1 at the knee, never above the top.
 float shoulder(float v, float knee, float top) {
     if (v <= knee) return v;
     float room = max(top - knee, 1e-3);
     return knee + room * (1.0 - exp(-(v - knee) / room));
 }
 
-// Pied des noirs sur le maximum RGB (le meme que le grade actuel : shadows, shadow_knee).
+// Black toe on the RGB maximum (the same as the current grade: shadows, shadow_knee).
 float shadow_ratio(float m, float depth) {
     if (m >= shadow_knee) return 1.0;
     float u = 1.0 - m / shadow_knee;

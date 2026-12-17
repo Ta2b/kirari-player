@@ -1,4 +1,4 @@
-// Netteté (sharpen.h) : sharpen.hook lu par libplacebo, et les deux //!PARAM que le lecteur y règle
+// Sharpening (sharpen.h): sharpen.hook read by libplacebo, and the two //!PARAM the player sets in it
 // (sharpness, sharpen_linear).
 #include "render/sharpen.h"
 

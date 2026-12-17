@@ -1,6 +1,6 @@
-// La resynthèse du grain AV1 à l'affichage (render/film_grain.h), jugée contre libplacebo lui-même : le grain
-// qu'il applique à une image YCbCr au rendu (pl_frame::film_grain), et notre hook appliqué à la même image
-// rendue d'abord sans grain. Lavapipe suffit ; sans appareil Vulkan, le test se saute.
+// AV1 grain resynthesis at display time (render/film_grain.h), judged against libplacebo itself: the grain it
+// applies to a YCbCr image at render time (pl_frame::film_grain), and our hook applied to the same image
+// rendered first without grain. Lavapipe is enough; without a Vulkan device, the test is skipped.
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -17,7 +17,7 @@ namespace {
 
 using namespace gpu_test;
 
-// Un grain AV1 moyen : luma et chroma tirée de la luma, gabarit d'ordre 2, recouvrement.
+// A medium AV1 grain: luma and chroma derived from luma, order-2 template, overlap.
 Av1Grain test_grain() {
   Av1Grain g;
   g.width = kSide;
@@ -38,7 +38,7 @@ Av1Grain test_grain() {
   return g;
 }
 
-// Une image YCbCr 8 bits rangée en 16 bits (alignée en haut), douce : aucun RVB hors de [0, 1].
+// An 8-bit YCbCr image stored in 16 bits (aligned high), smooth: no RGB outside [0, 1].
 std::vector<std::uint16_t> ycc_pixels() {
   std::vector<std::uint16_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4);
   for (int y = 0; y < kSide; ++y) {
@@ -89,7 +89,7 @@ std::vector<std::uint16_t> download(pl_gpu gpu, pl_tex tex) {
   return pixels;
 }
 
-// L'image YCbCr rendue en RVB, avec ou sans le grain de libplacebo.
+// The YCbCr image rendered in RGB, with or without libplacebo's grain.
 std::vector<std::uint16_t> render_ycc(Gpu& gpu, const std::vector<std::uint16_t>& ycc,
                                       const Av1Grain* grain) {
   Textures t(gpu.vk->gpu, ycc);
@@ -113,7 +113,7 @@ std::vector<std::uint16_t> render_ycc(Gpu& gpu, const std::vector<std::uint16_t>
   return download(gpu.vk->gpu, t.target);
 }
 
-// Une image RVB de side pixels de côté rendue telle quelle, avec ou sans notre hook.
+// An RGB image of side pixels per side rendered as is, with or without our hook.
 std::vector<std::uint16_t> render_rgb(Gpu& gpu, const std::vector<std::uint16_t>& rgb, const pl_hook* hook,
                                       int side = kSide) {
   Textures t(gpu.vk->gpu, rgb, side);
@@ -130,7 +130,7 @@ std::vector<std::uint16_t> render_rgb(Gpu& gpu, const std::vector<std::uint16_t>
   return download(gpu.vk->gpu, t.target);
 }
 
-// L'écart absolu moyen sur R, G et B, en codes 8 bits.
+// The mean absolute difference over R, G and B, in 8-bit codes.
 double mean_gap(const std::vector<std::uint16_t>& a, const std::vector<std::uint16_t>& b) {
   double sum = 0.0;
   std::size_t n = 0;
@@ -164,7 +164,7 @@ TEST_CASE("grain AV1 : le hook rend le grain que libplacebo applique au décodag
   CHECK(error < 0.1 * grain_size);
 }
 
-// L'image propre agrandie ×2 au plus proche voisin : chaque pixel en 2 × 2.
+// The clean image upscaled ×2 by nearest neighbor: each pixel in 2 × 2.
 std::vector<std::uint16_t> doubled(const std::vector<std::uint16_t>& pixels) {
   const auto side = static_cast<std::size_t>(kSide);
   std::vector<std::uint16_t> out(side * side * 16);
@@ -189,8 +189,7 @@ TEST_CASE("grain AV1 : sur une image agrandie ×2, le grain garde sa force et la
   FilmGrain hook;
   const std::vector<std::uint16_t> big = render_rgb(gpu, big_clean, hook.hook_for(&grain, 0), 2 * kSide);
   REQUIRE(hook.applied() == 1);
-  // Le grain agrandi est celui de la source : la moyenne de chaque bloc 2 × 2 retrouve le grain de
-  // libplacebo.
+  // The upscaled grain is the source's: the mean of each 2 × 2 block finds libplacebo's grain again.
   const auto side = static_cast<std::size_t>(kSide);
   std::vector<std::uint16_t> reduced(side * side * 4);
   for (std::size_t y = 0; y < side; ++y) {
@@ -235,7 +234,7 @@ TEST_CASE("grain AV1 : le réglage Grain dose l'écart ajouté", "[render][gpu][
   CHECK(full > 1.0);
   CHECK(std::abs(half - 0.5 * full) < 0.1 * full);
   hook.set_strength(0.0);
-  CHECK(hook.hook_for(&grain, 0) == nullptr);  // 0 % : l'image n'est pas touchée
+  CHECK(hook.hook_for(&grain, 0) == nullptr);  // 0%: the image is not touched
 }
 
 TEST_CASE("grain AV1 : rien sans grain visible ni pour une source RVB", "[render][gpu][grain]") {

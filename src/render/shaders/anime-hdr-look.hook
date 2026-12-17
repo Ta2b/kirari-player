@@ -1,24 +1,26 @@
-// AnimeJaNai HDR - look (LUT 3D .cube) : la passe qui suit le grade et précède le vrai noir, propre à ce dépôt.
-// Posée sur OUTPUT, sur l'image déjà encodée en PQ BT.2020 (une sortie SDR y passe aussi : sdr_tm).
+// Kirari HDR - look (3D .cube LUT): the pass that follows the grade and precedes the true black, specific to
+// this repository. Put on OUTPUT, on the image already encoded in PQ BT.2020 (an SDR output goes through it
+// too: sdr_tm).
 //
-// Une LUT .cube est faite pour une image d'écran SDR, BT.709, encodée en gamma (blanc = 1). L'image est donc
-// ramenée à ce domaine :
-//   - en nits, puis en BT.709 linéaire, le blanc de référence `look_white` (203 nits en HDR, le blanc de l'image en
-//     SDR) valant 1 ;
-//   - ce qui dépasse le blanc (éclats HDR) ne passe pas par la LUT : la couleur est divisée par son maximum quand
-//     celui-ci dépasse 1, passe par la LUT, puis est remultipliée. La teinte du look s'applique, l'éclat reste ;
-//   - l'entrée de la LUT est encodée par le gamma `look_gamma` (2,4 : BT.1886) ;
-//   - jusqu'à vingt LUT s'enchaînent dans cet ordre (comme les nœuds de Resolve), chacune lue telle quelle et
-//     mélangée à son entrée par sa propre intensité (look_mix, look_mix2 ... look_mix19 ; 0 : la LUT est sautée) ;
-//     toutes à 0 : passe sautée (look_on), image identique octet pour octet. Une seule LUT d'HDR (look_pq) met
-//     toute la chaîne en codes PQ. Le lecteur lit pourtant toujours la pile dans une table de 129 points
-//     (look_table, pour le temps ; entre deux points, elle interpole la pile au lieu de la parcourir, audit
-//     A41-01) : render/look_table.h reprend ce texte, qui ne revient seul que si le GPU refuse la table.
-// Les intensités, les textures et la chaîne sont écrites à l'exécution aux marques LOOK (render/grade.cpp) ; les
-// blocs de texture AJG_LUT suivent ce texte, un par LUT distincte.
+// A .cube LUT is made for an SDR display image, BT.709, gamma encoded (white = 1). The image is therefore
+// brought to this domain:
+// - in nits, then in linear BT.709, the reference white `look_white` (203 nits in HDR, the image's white in
+//     SDR) being 1;
+// - what exceeds white (HDR highlights) does not go through the LUT: the color is divided by its maximum when
+//     that exceeds 1, goes through the LUT, then is multiplied back. The look's hue applies, the highlight
+//     stays;
+//   - the LUT input is encoded by the gamma `look_gamma` (2.4: BT.1886);
+// - up to twenty LUTs chain in this order (like Resolve's nodes), each read as is and blended with its input
+//     by its own strength (look_mix, look_mix2 ... look_mix19; 0: the LUT is skipped); all at 0: pass skipped
+//     (look_on), image identical byte for byte. A single HDR LUT (look_pq) puts the whole chain in PQ codes.
+//     The player still always reads the stack from a 129-point table (look_table, for speed; between two
+//     points, it interpolates the stack instead of walking it): render/look_table.h reuses this text, which
+//     only comes back alone if the GPU refuses the table.
+// The strengths, textures and chain are written at run time at the LOOK marks (render/grade.cpp); the AJG_LUT
+// texture blocks follow this text, one per distinct LUT.
 
 //!PARAM look_mix
-//!DESC Intensité du look (0 = aucun, 1 = entier)
+//!DESC Look strength (0 = none, 1 = whole)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
@@ -27,42 +29,42 @@
 //@LOOK_PARAMS@
 
 //!PARAM look_on
-//!DESC 1 = une LUT au moins s'applique (posé par le lecteur ; l'expression de WHEN ne tient pas vingt intensités)
+//!DESC 1 = at least one LUT applies (set by the player; the WHEN expression cannot hold twenty strengths)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.0
 
 //!PARAM look_white
-//!DESC Blanc de référence de la LUT (nits)
+//!DESC LUT reference white (nits)
 //!TYPE float
 //!MINIMUM 50.0
 //!MAXIMUM 1000.0
 203.0
 
 //!PARAM look_pq
-//!DESC 1 = la LUT attend du PQ BT.2020 (étalonnée pour l'HDR), 0 = SDR BT.709 en gamma
+//!DESC 1 = the LUT expects PQ BT.2020 (graded for HDR), 0 = SDR BT.709 in gamma
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.0
 
 //!PARAM look_clean
-//!DESC 1 = la pile sur la couleur du voisinage : grain et paliers gardent leur contraste d'origine
+//!DESC 1 = the stack on the neighborhood's color: grain and steps keep their original contrast
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.0
 
 //!PARAM look_toe
-//!DESC Pied adouci de la pile d'HDR : le blanc relevé de la source (nits) ; 0 = la pile telle quelle
+//!DESC Softened toe of the HDR stack: the source's lifted white (nits); 0 = the stack as is
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1000.0
 0.0
 
 //!PARAM look_gamma
-//!DESC Gamma de l'entrée de la LUT
+//!DESC LUT input gamma
 //!TYPE float
 //!MINIMUM 1.8
 //!MAXIMUM 3.0
@@ -74,7 +76,7 @@
 //!WHEN look_on
 //!COMPONENTS 4
 //!COMPUTE 16 16
-//!DESC AnimeJaNai HDR - look (LUT 3D)
+//!DESC Kirari HDR - look (3D LUT)
 
 const mat3 AJL_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
                                   -0.5876411,  1.1328999, -0.1005789,
@@ -94,9 +96,9 @@ vec3 ajl_encode(vec3 n) {
 
 //@LOOK_CHAIN@
 
-// La pile d'SDR (LUT en BT.709 gamma) sur des nits BT.2020, rendue en nits BT.2020 entre 0 et 10 000.
+// The SDR stack (LUTs in BT.709 gamma) on BT.2020 nits, returned in BT.2020 nits between 0 and 10,000.
 vec3 ajl_look_sdr(vec3 nits) {
-    // Linéaire BT.709, blanc de référence = 1.
+    // Linear BT.709, reference white = 1.
     vec3 lin = AJL_2020_TO_709 * nits / look_white;
     lin = max(lin, 0.0);
     float over = max(max(lin.r, max(lin.g, lin.b)), 1.0);
@@ -106,26 +108,26 @@ vec3 ajl_look_sdr(vec3 nits) {
     return clamp(AJL_709_TO_2020 * out_lin, 0.0, 10000.0);
 }
 
-// Pied adouci de la pile d'HDR (audit A41-03, docs/anime-hdr.md). La LUT de base rendait noir tout ce qui est
-// sous RVB 16 (0,30 nit rendu à 0,02) : les détails des nuits disparaissaient. Sous RVB 48 (là où la pile vaut
-// presque l'identité), l'image quitte la pile pour un pied de pente 1,3 en log (la pile en avait 2), teinte
-// gardée ; la pile reprend toute sa part entre RVB 32 et RVB 48. Le noir pur reste un vrai noir : 0 sous RVB 4,
-// pied entier dès RVB 8. Les seuils sont les codes 8 bits d'une source au gamma 2,4, sur le maximum RVB :
-// (c / 255)^2,4 × look_toe. Même calcul : render/output_tune.h. `lin` : le pixel en nits, `m` son maximum RVB
-// (sous RVB 48), `graded` : la pile en nits. Rend des nits.
+// Softened toe of the HDR stack (docs/anime-hdr.md). The base LUT rendered everything below RGB 16 black
+// (0.30 nit rendered at 0.02): night details disappeared. Below RGB 48 (where the stack is almost the
+// identity), the image leaves the stack for a toe of slope 1.3 in log (the stack had 2), hue kept; the stack
+// takes back its whole share between RGB 32 and RGB 48. Pure black stays true black: 0 below RGB 4, whole toe
+// from RGB 8. The thresholds are the 8-bit codes of a source at gamma 2.4, on the RGB maximum: (c / 255)^2.4
+// * look_toe. Same computation: render/output_tune.h. `lin`: the pixel in nits, `m` its RGB maximum (below
+// RGB 48), `graded`: the stack in nits. Returns nits.
 vec3 ajl_toe(vec3 lin, float m, vec3 graded) {
     float join = 1.8167e-2 * look_toe;  // RVB 48
     float toe = join * pow(max(m, 1e-9) / join, 1.3) *
-                smoothstep(4.6693e-5 * look_toe, 2.4644e-4 * look_toe, m);  // RVB 4 et RVB 8
+                smoothstep(4.6693e-5 * look_toe, 2.4644e-4 * look_toe, m);  // RGB 4 and RGB 8
     float pile = smoothstep(log(6.8654e-3 * look_toe), log(join), log(max(m, 1e-9)));  // RVB 32
     return mix(lin * (toe / max(m, 1e-9)), graded, pile);
 }
 
-// Le look d'un pixel encodé en PQ BT.2020, lu par les passes de ce hook seulement ; grade.cpp n'y
-// insère que la pile (marque LOOK_CHAIN).
+// The look of a pixel encoded in PQ BT.2020, read by this hook's passes only; grade.cpp only inserts the
+// stack into it (LOOK_CHAIN mark).
 vec3 ajl_look(vec3 e) {
     if (look_pq > 0.5) {
-        // LUT d'HDR : elle lit directement les codes PQ BT.2020 de l'image et rend des codes PQ.
+        // HDR LUT: it reads the image's PQ BT.2020 codes directly and returns PQ codes.
         vec3 graded = ajl_chain(e);
         if (look_toe <= 0.0) return graded;
         vec3 lin = ajl_decode(e);
@@ -136,9 +138,9 @@ vec3 ajl_look(vec3 e) {
     return ajl_encode(ajl_look_sdr(ajl_decode(e)));
 }
 
-// Le même look, des nits aux nits, pour le voisinage de hook() : ajl_decode(ajl_look(ajl_encode(n))) aux
-// arrondis près, bornes de 0 et 10 000 nits comprises, sans les conversions PQ qu'il peut sauter : la pile
-// d'SDR travaille en linéaire, et le pied de la pile d'HDR reprend les nits reçus au lieu de les redécoder.
+// The same look, from nits to nits, for hook()'s neighborhood: ajl_decode(ajl_look(ajl_encode(n))) up to
+// rounding, bounds of 0 and 10,000 nits included, without the PQ conversions it can skip: the SDR stack works
+// in linear, and the HDR stack's toe takes the nits received instead of decoding them again.
 #define AJL_LOOK_NITS 1
 vec3 ajl_look_nits(vec3 n) {
     n = clamp(n, 0.0, 10000.0);
@@ -150,24 +152,22 @@ vec3 ajl_look_nits(vec3 n) {
 }
 //@LOOK_END@
 
-// Audit F1 (--clean-looks) : la pile étire le grain des ombres (×1,4 à ×2) et les petites variations des
-// peaux et des aplats clairs (×3 à 3,5), et les paliers 8 bits avec. Le pixel est ramené à la luminance de
-// son voisinage (3 × 3 points tous les 6 pixels, moyenne linéaire), passe par la pile, puis retrouve son écart
-// relatif tel quel : la pile donne la couleur et le niveau du voisinage, le grain et les paliers gardent leur
-// contraste d'origine. Les bords francs (écart > 20 %) gardent la pile entière ; transition douce entre les
-// deux. Coût : la pile une fois par pixel dans les aplats (w = 1 : la pile du pixel n'y compte pas, elle n'est
-// pas lue, B41-06) et sur les bords francs (w = 0) ; deux fois entre les deux seulement. L'image est la même
-// qu'avec deux traversées partout.
-// Passe de calcul en tuiles de 16 × 16 : la luminance de chaque pixel de la tuile et de sa marge de 6 pixels
-// est décodée une fois, en mémoire partagée (28 × 28 = 784 décodages pour 256 pixels), au lieu de neuf
-// décodages par pixel. Les points lus sont les mêmes (bord de l'image : le texel du bord, comme la lecture
-// bornée de la texture) : l'image ne change pas.
+// --clean-looks: the stack stretches shadow grain (x1.4 to x2) and the small variations of skin and bright
+// flat areas (x3 to 3.5), and 8-bit steps with them. The pixel is brought to its neighborhood's luminance (3
+// x 3 points every 6 pixels, linear mean), goes through the stack, then gets its relative difference back as
+// is: the stack gives the neighborhood's color and level, grain and steps keep their original contrast. Hard
+// edges (difference > 20%) keep the whole stack; smooth transition between the two. Cost: the stack once per
+// pixel in flat areas (w = 1: the pixel's own stack does not count there, it is not read) and on hard edges
+// (w = 0); twice only in between. The image is the same as with two traversals everywhere. Compute pass in 16
+// x 16 tiles: the luminance of each pixel of the tile and its 6-pixel margin is decoded once, in shared
+// memory (28 x 28 = 784 decodes for 256 pixels), instead of nine decodes per pixel. The points read are the
+// same (image edge: the edge texel, like the clamped texture read): the image does not change.
 float ajl_luma(vec3 n) {
     return max(dot(n, vec3(0.2627, 0.6780, 0.0593)), 1e-4);
 }
 
 shared float ajl_y[28][28];
-shared vec3 ajl_n[16][16];  // les nits des pixels de la tuile, décodés une fois avec leur luminance
+shared vec3 ajl_n[16][16];  // the nits of the tile's pixels, decoded once with their luminance
 
 void hook() {
     ivec2 origin = ivec2(gl_WorkGroupID.xy) * 16;
@@ -184,7 +184,7 @@ void hook() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (p.x >= imageSize(out_image).x || p.y >= imageSize(out_image).y) return;
     vec4 px = HOOKED_tex((vec2(p) + 0.5) * HOOKED_pt);
-    float w = 0.0;  // la part de la pile du voisinage
+    float w = 0.0;  // the neighborhood's share of the stack
     vec3 lin = vec3(0.0);
     float r = 1.0;
     if (look_clean > 0.5) {

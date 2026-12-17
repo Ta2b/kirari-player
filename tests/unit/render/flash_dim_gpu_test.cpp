@@ -1,6 +1,6 @@
-// L'atténuation des flashs à l'affichage (render/flash_dim.h) sous libplacebo : le gain de chaque case
-// appliqué en lumière linéaire, en SDR gamma comme en PQ, interpolé entre les cases. Lavapipe suffit ; sans
-// appareil Vulkan, le test se saute.
+// Flash dimming at display time (render/flash_dim.h) under libplacebo: each cell's gain applied in linear
+// light, in SDR gamma as in PQ, interpolated between cells. Lavapipe is enough; without a Vulkan device, the
+// test is skipped.
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -25,7 +25,7 @@ std::vector<std::uint16_t> flat(double code) {
   return pixels;
 }
 
-// L'image rendue telle quelle (SDR gamma 2,2 ou PQ), avec le hook.
+// The image rendered as is (SDR gamma 2.2 or PQ), with the hook.
 std::vector<std::uint16_t> render(Gpu& gpu, const std::vector<std::uint16_t>& pixels, bool sdr,
                                   const pl_hook* hook) {
   pl_tex_params p{};
@@ -75,9 +75,9 @@ TEST_CASE("flashs : en SDR, chaque case baisse de son gain en lumière linéaire
   CHECK(hook.applied() == 1);
   CHECK(hook.failed() == 0);
   const double dimmed = std::pow(std::pow(0.6, 2.2) * 0.25, 1.0 / 2.2);
-  CHECK(code_at(out, 8, 100) == Catch::Approx(0.6).margin(0.004));       // case gardée
-  CHECK(code_at(out, 247, 100) == Catch::Approx(dimmed).margin(0.004));  // case atténuée
-  const double middle = code_at(out, kSide / 2, 100);  // entre les deux : ni l'un ni l'autre
+  CHECK(code_at(out, 8, 100) == Catch::Approx(0.6).margin(0.004));       // cell kept
+  CHECK(code_at(out, 247, 100) == Catch::Approx(dimmed).margin(0.004));  // cell dimmed
+  const double middle = code_at(out, kSide / 2, 100);  // in between: neither one nor the other
   CHECK(middle < 0.6 - 0.01);
   CHECK(middle > dimmed + 0.01);
 }

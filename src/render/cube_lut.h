@@ -1,6 +1,5 @@
-// LUT 3D au format .cube (Adobe/Resolve) : lecture, validation et texte de la texture que le hook du look
-// lit. Une LUT est une table de size³ couleurs RVB ; la première composante (R) varie le plus vite, puis G,
-// puis B.
+// 3D LUT in .cube format (Adobe/Resolve): parsing, validation and the texture text that the look hook reads.
+// A LUT is a table of size³ RGB colors; the first component (R) varies fastest, then G, then B.
 #pragma once
 
 #include <array>
@@ -17,67 +16,67 @@ namespace kirari::render {
 
 inline constexpr int kLutMinSize = 17;
 inline constexpr int kLutMaxSize = 65;
-// LUT enchaînées au plus : la pile du look HDR anime à ses curseurs au maximum (1 base, 6 + 8 de contraste,
-// 3 d'éclats, 1 « skin fix ») en demande 19, le minimum.
+// Most LUTs chained: the anime HDR look stack with its sliders at maximum (1 base, 6 + 8 for contrast, 3 for
+// highlights, 1 "skin fix") needs 19, the minimum.
 inline constexpr std::size_t kLookSlots = 19;
-inline constexpr std::size_t kLutMaxBytes = 16U * 1024U * 1024U;  // un .cube de 65³ pèse ~5 Mo
+inline constexpr std::size_t kLutMaxBytes = 16U * 1024U * 1024U;  // a 65³ .cube weighs ~5 MB
 
 struct CubeLut {
-  int size = 0;            // points par axe (17 à 65)
-  std::vector<float> rgb;  // size³ × 3, les sorties telles que le fichier les donne (P3.69)
-  // Le domaine d'entrée (DOMAIN_MIN, DOMAIN_MAX, LUT_3D_INPUT_RANGE) : une entrée c lit la grille en
-  // (c − domain_min) / (domain_max − domain_min). Les sorties n'en dépendent pas.
+  int size = 0;            // points per axis (17 to 65)
+  std::vector<float> rgb;  // size³ × 3, the outputs as the file gives them
+  // The input domain (DOMAIN_MIN, DOMAIN_MAX, LUT_3D_INPUT_RANGE): an input c reads the grid at (c −
+  // domain_min) / (domain_max − domain_min). The outputs do not depend on it.
   std::array<float, 3> domain_min{0.0F, 0.0F, 0.0F};
   std::array<float, 3> domain_max{1.0F, 1.0F, 1.0F};
-  std::string title;  // TITLE du fichier, vide si absent
+  std::string title;  // the file's TITLE, empty if absent
   friend bool operator==(const CubeLut&, const CubeLut&) = default;
 };
 
-// Refus nommé : fichier trop gros, LUT 1D (LUT_1D_SIZE), taille hors de 17 à 65, nombre de lignes qui ne
-// vaut pas size³, valeur illisible ou non finie, DOMAIN_MIN/MAX incohérent.
+// Named refusal: file too large, 1D LUT (LUT_1D_SIZE), size outside 17 to 65, number of lines that is not
+// size³, unreadable or non-finite value, inconsistent DOMAIN_MIN/MAX.
 std::expected<CubeLut, Refusal> parse_cube(std::string_view text);
 
-// Une pile de LUT et l'intensité de chacune, dans l'ordre : une LUT absente ou d'intensité 0 est sautée.
+// A LUT stack and the strength of each, in order: a missing LUT or one with strength 0 is skipped.
 struct LookChain {
   std::span<const CubeLut* const> luts;
   std::span<const double> mixes;
-  bool active() const;  // une LUT au moins s'applique
+  bool active() const;  // at least one LUT applies
 };
 
-// La couleur `c` passée par la pile comme dans le hook du look : à chaque LUT, entrée bornée à [0, 1],
-// lecture trilinéaire, mélange à son intensité. C'est le calcul exact, celui du shader.
+// The color `c` passed through the stack as in the look hook: at each LUT, input clamped to [0, 1], trilinear
+// lookup, blend at its strength. This is the exact computation, the shader's.
 std::array<float, 3> sample_chain(const LookChain& chain, std::array<float, 3> c);
 
-// Une pile de LUT réduite à une seule table de size³ points (--bake-looks, pour un autre lecteur). Une
-// approximation : entre deux points la table interpole la pile entière au lieu de la parcourir, jusqu'à 18
-// codes PQ 10 bits d'écart à 65 points pour la pile livrée (A41-01). Le lecteur, lui, la lit dans une table
-// de 129 points construite sur le GPU (render/look_table.h), la pile exacte en secours. Une pile d'une seule
-// LUT de 17 ou 33 points se refait à 65 points sans écart.
+// A LUT stack reduced to a single table of size³ points (--bake-looks, for another player). An approximation:
+// between two points the table interpolates the whole stack instead of walking it, up to 18 10-bit PQ codes
+// off at 65 points for the shipped stack. The player itself reads it from a 129-point table built on the GPU
+// (render/look_table.h), with the exact stack as a fallback. A stack of a single 17- or 33-point LUT is
+// redone at 65 points without error.
 CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const double> mixes,
                      int size = kLutMaxSize);
 
-// Le texte .cube d'une LUT (TITLE, LUT_3D_SIZE, puis les points, rouge le plus rapide), relisible par
-// parse_cube à 1e-6 près.
+// The .cube text of a LUT (TITLE, LUT_3D_SIZE, then the points, red fastest), readable again by parse_cube to
+// within 1e-6.
 std::string write_cube(const CubeLut& lut);
 
-// Le texte d'un bloc //!TEXTURE libplacebo (rgba32f, linéaire, bords tenus) nommé `name`, données comprises.
+// The text of a libplacebo //!TEXTURE block (rgba32f, linear, clamped edges) named `name`, data included.
 std::string lut_texture_block(const CubeLut& lut, std::string_view name);
 
-// Les entrées d'une LUT qui ne servent jamais : certaines LUT d'HDR rendent (0, 0, 0) pour les couleurs hors
-// de leur gamut d'entrée (un tiers du cube pour « HDR grading base »). L'interpolation entre une zone valide
-// et ce noir assombrit les pixels proches du bord ; ces entrées (sortie noire pour une entrée qui ne l'est
-// pas) sont recopiées du voisin valide le plus proche. Rend le nombre d'entrées remplacées.
+// The LUT entries that are never used: some HDR LUTs return (0, 0, 0) for colors outside their input gamut (a
+// third of the cube for "HDR grading base"). Interpolation between a valid area and this black darkens pixels
+// near the edge; these entries (black output for an input that is not) are copied from the nearest valid
+// neighbor. Returns the number of entries replaced.
 std::size_t fill_unreachable(CubeLut& lut);
 
-// La lecture trilinéaire de la texture (comme le hook du look) : le point c, borné à [0, 1]³, tombe à
-// c × (size − 1) dans la grille.
+// The trilinear lookup of the texture (like the look hook): point c, clamped to [0, 1]³, falls at c × (size −
+// 1) in the grid.
 std::array<float, 3> sample_lut(const CubeLut& lut, const std::array<float, 3>& c);
 
-// La LUT neutre (identité) de `size` points.
+// The neutral LUT (identity) of `size` points.
 CubeLut identity_lut(int size);
 
-// Une LUT dont le nom ou le titre dit « pq », « hdr » ou « 2020 » attend du PQ BT.2020 (étalonnée pour l'HDR)
-// ; toute autre est lue comme une LUT SDR BT.709.
+// A LUT whose name or title says "pq", "hdr" or "2020" expects PQ BT.2020 (graded for HDR); any other is read
+// as an SDR BT.709 LUT.
 bool look_is_pq(std::string_view name, std::string_view title);
 
 }  // namespace kirari::render

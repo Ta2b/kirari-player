@@ -18,135 +18,132 @@
 
 namespace kirari::render {
 
-// --- Plages des réglages ---
+// --- Setting ranges ---
 
-// Plages incluses : une valeur hors plage est refusée, jamais corrigée.
+// Inclusive ranges: an out-of-range value is refused, never corrected.
 namespace grade_limits {
 inline constexpr core::Range<double> kShadows{0.0, 0.8};
 inline constexpr core::Range<double> kBlackNits{0.0, 50.0};
 inline constexpr core::Range<double> kPeakNits{100.0, 10000.0};
-// Vrai noir OLED : fin du pied, en pas de code de la source au-dessus du noir.
+// OLED true black: end of the toe, in source code steps above black.
 inline constexpr core::Range<double> kBlackSteps{0.5, 8.0};
-// Saturation et contraste de la méthode anime, en % : le menu, play.toml et le grade lisent la même plage.
+// Saturation and contrast of the anime method, in %: the menu, play.toml and the grade read the same range.
 inline constexpr core::Range<int> kAnimePercent{0, 200};
-// Pic du grade quand l'écran ne le dit pas.
+// Grade peak when the display does not say.
 inline constexpr double kDefaultPeakNits = 1000.0;
-// Le blanc d'une source SDR sur la route native : 203 nits (BT.2408).
+// The white of an SDR source on the native route: 203 nits (BT.2408).
 inline constexpr double kSdrWhiteNits = 203.0;
 }  // namespace grade_limits
 
-// --- Réglages ---
+// --- Settings ---
 
-// Le relèvement des surfaces (GradeParams::an_lift), le même pour tous les plans (C41-01) : une exposition
-// par plan ferait sauter un même décor d'un plan à l'autre en HDR, et tm_white l'annulerait en SDR. Seule la
-// marge de la sortie SDR suit le plan (fs_apl, tm_top).
+// The surface lift (GradeParams::an_lift), the same for all shots: a per-shot exposure would make the same
+// set jump from one shot to the next in HDR, and tm_white would cancel it in SDR. Only the SDR output's
+// margin follows the shot (fs_apl, tm_top).
 inline constexpr double kAnimeLift = 1.15;
 
-// La lumière de la scène que le lecteur connaît (analyse à l'ingestion, pré-analyse des plans) : sa
-// luminance moyenne au blanc SDR de 203 cd/m² et sa part de grands aplats clairs. La sortie SDR du grade en
-// tire la marge au-dessus des surfaces (GradeParams::fs_apl, tm_top) : le pic en scène sombre, moins en scène
-// claire.
+// The scene light the player knows (analysis at ingestion, shot pre-analysis): its average luminance at the
+// 203 cd/m² SDR white and its share of large bright flat areas. The grade's SDR output derives from it the
+// margin above surfaces (GradeParams::fs_apl, tm_top): the peak in a dark scene, less in a bright scene.
 struct SceneLight {
   double apl_nits = 0.0;
   double lit = 0.0;
   friend bool operator==(const SceneLight&, const SceneLight&) = default;
 };
 
-// Une source HDR n'est pas gradée ; la route native place le blanc de la source à 203 nits ; le mode SDR sur
-// une sortie HDR10 le place au blanc papier fixe de 203 nits, borné à 75 % du pic (C41-07).
+// An HDR source is not graded; the native route puts the source's white at 203 nits; SDR mode on an HDR10
+// output puts it at a fixed paper white of 203 nits, clamped to 75% of the peak.
 struct GradeSettings {
-  bool grade = true;  // grade activé
+  bool grade = true;  // grade on
   double shadows = 0.15;
-  // La lumière de la scène de l'image qui vient ; vide, inconnue. Jamais écrite dans play.toml.
+  // The scene light of the coming frame; empty, unknown. Never written into play.toml.
   std::optional<SceneLight> scene_light;
-  // La médiane des luminances moyennes des plans connus (nits au blanc de 203 ; 0 : inconnue), pour les noirs
-  // profonds (P3.52). Jamais écrite dans play.toml.
+  // The median of the known shots' average luminances (nits at the 203 white; 0: unknown), for deep blacks.
+  // Never written into play.toml.
   double series_apl_nits = 0.0;
-  // Le peps de la méthode « HDR anime » (--anime-contrast, --anime-saturation), en % ;
-  // 100 : la méthode telle quelle. Écrit dans play.toml par le menu (settings_toml.cpp) ; une option donnée à
-  // la main ne l'est pas (settings_to_save).
+  // The punch of the "anime HDR" method (--anime-contrast, --anime-saturation), in %; 100: the method as is.
+  // Written into play.toml by the menu (settings_toml.cpp); an option given by hand is not
+  // (settings_to_save).
   int anime_contrast = 100;
   int anime_saturation = 100;
-  // Détecteur d'éclats/lumières dans le tiers haut ([hdr] bright_lights) : expérimental, éteint par défaut
-  // (des peaux et des blancs pris pour des lumières).
+  // Highlight/light detector in the top third ([hdr] bright_lights): experimental, off by default (skin and
+  // whites taken for lights).
   bool emitters = false;
-  bool emitters_mask = false;  // vue thermique du masque (--emitters-mask ; jamais écrit dans play.toml)
-  double black_lo = 0.0;       // nits : vrai noir OLED sous ce seuil
-  double black_hi = 0.0;       // nits : fin du pied ; <= black_lo, la passe est sautée
-  bool true_black = false;     // vrai noir : passe black_lo / black_hi (OLED, ou forcé)
+  bool emitters_mask = false;  // heat-map view of the mask (--emitters-mask; never written into play.toml)
+  double black_lo = 0.0;       // nits: OLED true black below this threshold
+  double black_hi = 0.0;       // nits: end of the toe; <= black_lo, the pass is skipped
+  bool true_black = false;     // true black: black_lo / black_hi pass (OLED, or forced)
   friend bool operator==(const GradeSettings&, const GradeSettings&) = default;
 };
 
-// FieldOutOfRange en nommant le champ (« grade.shadows »).
+// FieldOutOfRange naming the field ("grade.shadows").
 std::expected<void, Refusal> check_grade_settings(const GradeSettings& settings);
 
-// --- Paramètres des hooks ---
+// --- Hook parameters ---
 
-// Ce qui est gradé, et comment. Une sortie SDR prend le grade PQ ramené au SDR (sdr_tonemap, C41-07).
+// What is graded, and how. An SDR output takes the PQ grade brought back to SDR (sdr_tonemap).
 enum class GradeMode : std::uint8_t {
-  Neutral,  // pas de grade : sortie non PQ, grade coupé, ou source HDR
-  Native,   // SDR converti par libplacebo en PQ (route native, ou mode SDR sur une sortie HDR10)
+  Neutral,  // no grade: non-PQ output, grade off, or HDR source
+  Native,   // SDR converted by libplacebo to PQ (native route, or SDR mode on an HDR10 output)
 };
 
 struct GradeContext {
-  core::HdrMode route = core::HdrMode::Off;  // la route HDR jouée
-  bool source_hdr = false;                   // source PQ ou HLG
-  bool output_pq = false;                    // la cible est encodée en PQ ; sinon SDR BT.709
+  core::HdrMode route = core::HdrMode::Off;  // the HDR route played
+  bool source_hdr = false;                   // PQ or HLG source
+  bool output_pq = false;                    // the target is encoded in PQ; otherwise SDR BT.709
   bool enabled = true;                       // bascule A/B de l'utilisateur
   double peak_nits = grade_limits::kDefaultPeakNits;
 };
 
-// Les //!PARAM du grade (anime-hdr-params.hook).
+// The grade's //!PARAM (anime-hdr-params.hook).
 struct GradeParams {
   double peak = 1000.0;
   double paper = 203.0;
   double shadows = 0.30;
   double shadow_knee = 50.0;
-  // 1 : la source SDR est placée à sdr_white (route native, le défaut) ; 0 : son blanc au blanc papier.
+  // 1: the SDR source is placed at sdr_white (native route, the default); 0: its white at paper white.
   double adapt = 0.0;
   double sdr_white = 203.0;
   double black_lo = 0.0;
   double black_hi = 0.0;
-  double sdr_gamma = 2.2;  // l'exposant de la cible SDR BT.709 (sdr_tm)
-  // Sortie SDR de la méthode « HDR anime » (sdr_tonemap) : 1, l'image SDR passe en PQ avant le grade, le
-  // grade et la pile de LUT d'HDR travaillent comme sur un écran HDR de `peak` nits, puis une courbe par plan
-  // ramène tm_white (les surfaces) au blanc SDR et tm_top (la marge des éclats du plan) juste sous lui.
+  double sdr_gamma = 2.2;  // the exponent of the SDR BT.709 target (sdr_tm)
+  // SDR output of the "anime HDR" method (sdr_tonemap): 1, the SDR image goes to PQ before the grade, the
+  // grade and the HDR LUT stack work as on an HDR display of `peak` nits, then a per-shot curve brings
+  // tm_white (the surfaces) to SDR white and tm_top (the shot's highlight margin) just below it.
   double sdr_tm = 0.0;
   double tm_white = 233.0;
   double tm_top = 1000.0;
-  // Le look (LUT .cube, anime-hdr-look.hook) : intensité (0 : passe sautée), blanc de référence de la LUT en
-  // nits, 1 si la LUT attend du PQ BT.2020 plutôt que du SDR BT.709.
-  std::array<double, kLookSlots> look_mixes{};  // une intensité par LUT enchaînée, [0] la première
+  // The look (.cube LUT, anime-hdr-look.hook): strength (0: pass skipped), reference white of the LUT in
+  // nits, 1 if the LUT expects PQ BT.2020 rather than SDR BT.709.
+  std::array<double, kLookSlots> look_mixes{};  // one strength per chained LUT, [0] the first
   double look_white = 203.0;
   double look_pq = 0.0;
-  double look_clean = 0.0;  // 1 : la pile sur la couleur du voisinage, grain et paliers non étirés
-  // 1 : la pile lue dans une table de 129³ points construite sur le GPU (render/look_table.h), une lecture
-  // par pixel au lieu de vingt ; une approximation (quelques codes PQ au pire) que le lecteur pose toujours
-  // (live/chain_hdr.cpp) : 0 n'est que la valeur de la structure, celle des tests.
+  double look_clean = 0.0;  // 1: the stack on the neighborhood's color, grain and steps not stretched
+  // 1: the stack read from a 129³-point table built on the GPU (render/look_table.h), one read per pixel
+  // instead of twenty; an approximation (a few PQ codes at worst) that the player always sets
+  // (live/chain_hdr.cpp): 0 is only the struct's value, the tests'.
   double look_table = 0.0;
-  // Le blanc des surfaces en part du pic de l'écran (0,2 à 1), réglé par la dernière passe (output_tune) ;
-  // 0 : là où la pile le porte (vers 70 % du pic), la valeur de la structure, celle des tests.
+  // Surface white as a share of the display's peak (0.2 to 1), set by the last pass (output_tune); 0: where
+  // the stack puts it (around 70% of the peak), the struct's value, the tests'.
   double white_level = 0.0;
-  // La luminance moyenne de la scène à l'écran (nits ; < 0 : inconnue), donnée par le lecteur.
+  // The scene's average luminance on the display (nits; < 0: unknown), given by the player.
   double fs_apl = -1.0;
-  // La luminance moyenne de la série (la médiane des plans connus, nits ; < 0 : inconnue) : les noirs
-  // profonds.
+  // The series' average luminance (the median of the known shots, nits; < 0: unknown): deep blacks.
   double fs_series = -1.0;
-  // Relèvement des surfaces (kAnimeLift, le même pour tous les plans).
+  // Surface lift (kAnimeLift, the same for all shots).
   double an_lift = kAnimeLift;
-  double an_punch = 0.0;   // --anime-contrast : contraste en plus (0 : aucun)
-  double an_chroma = 1.0;  // --anime-saturation : facteur de saturation (1 : identité)
-  double an_gamut = 0.0;   // expansion de gamut anime, BT.709 vers P3 (0 : aucune ; anime-hdr-black.hook)
-  double emit_strength =
-      0.0;  // éclats des émetteurs dans la marge au-dessus des surfaces (0 : aucun, 1 : entier)
-  double emit_view = 0.0;  // 1 : carte thermique du masque des émetteurs (--emitters-mask)
+  double an_punch = 0.0;       // --anime-contrast : contraste en plus (0 : aucun)
+  double an_chroma = 1.0;      // --anime-saturation: saturation factor (1: identity)
+  double an_gamut = 0.0;       // anime gamut expansion, BT.709 toward P3 (0: none; anime-hdr-black.hook)
+  double emit_strength = 0.0;  // emitter highlights in the margin above surfaces (0: none, 1: whole)
+  double emit_view = 0.0;      // 1: heat map of the emitter mask (--emitters-mask)
   friend bool operator==(const GradeParams&, const GradeParams&) = default;
 };
 
-// Le grade de la chaîne pour chaque sortie ; l'écran prend celui de sa cible (PQ ou SDR).
+// The chain's grade for each output; the display takes its target's (PQ or SDR).
 struct GradeChoice {
   std::optional<GradeParams> pq;
-  // Sortie SDR de la méthode « HDR anime » : le grade PQ, ramené au SDR plan par plan (sdr_tonemap).
+  // SDR output of the "anime HDR" method: the PQ grade, brought back to SDR shot by shot (sdr_tonemap).
   std::optional<GradeParams> sdr_anime;
   friend bool operator==(const GradeChoice&, const GradeChoice&) = default;
 };
@@ -156,17 +153,17 @@ struct GradeDecision {
   GradeParams params;  // significatifs hors Neutral
 };
 
-// --- Décision ---
+// --- Decision ---
 
-// Le grade PQ d'une source SDR, tourné vers une sortie SDR (méthode « HDR anime ») : sdr_tm, les bornes de la
-// courbe du plan (tm_white : les surfaces relevées ; tm_top : la marge des éclats que la méthode donne au
-// plan, selon sa luminosité moyenne fs_apl), sans pile de LUT (étalonnée pour l'écran HDR). Le vrai noir
-// reste : ses seuils sont mesurés sur la sortie jouée.
+// The PQ grade of an SDR source, turned toward an SDR output ("anime HDR" method): sdr_tm, the bounds of the
+// shot's curve (tm_white: the lifted surfaces; tm_top: the highlight margin the method gives the shot,
+// according to its average brightness fs_apl), without the LUT stack (graded for the HDR display). True black
+// stays: its thresholds are measured on the played output.
 void sdr_tonemap(GradeParams& p);
 
-// La sortie HDR d'une luminosité stable d'un plan à l'autre : la marge des éclats au pic, quelle que soit la
-// clé de la scène (fs_apl inconnue) ; la dalle limite elle-même les scènes claires. La série (fs_series)
-// reste : elle ne bouge pas aux coupes.
+// HDR output with stable brightness from one shot to the next: the highlight margin at the peak, whatever the
+// scene's key (fs_apl unknown); the panel itself limits bright scenes. The series (fs_series) stays: it does
+// not move at cuts.
 void steady_hdr(GradeParams& p);
 
 std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& settings,
@@ -174,17 +171,17 @@ std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& settings
 
 // --- Vrai noir OLED ---
 
-// Vrai noir OLED calé sur la rampe de 32 marches quasi noires de la source (8 bits limité : un pas
-// vaut 1/219 de la plage), mesurée en nits à la sortie, grade compris, vrai noir coupé.
+// OLED true black fitted to the source's ramp of 32 near-black steps (8-bit limited: one step is 1/219 of the
+// range), measured in nits at the output, grade included, true black off.
 inline constexpr int kBlackRampSteps = 32;
 struct BlackThresholds {
   double lo = 0.0;
   double hi = 0.0;
   friend bool operator==(const BlackThresholds&, const BlackThresholds&) = default;
 };
-// black_lo à mi-chemin du noir de la source (marche 0) et de la première marche, black_hi à la
-// marche `steps` (interpolée) : le noir devient 0, la première marche reste visible, le pied
-// rejoint l'identité à `steps` pas. Rien si la rampe ne monte pas (sortie plate, mesure ratée).
+// black_lo halfway between the source's black (step 0) and the first step, black_hi at step `steps`
+// (interpolated): black becomes 0, the first step stays visible, the toe joins the identity at `steps` steps.
+// Nothing if the ramp does not rise (flat output, failed measurement).
 std::optional<BlackThresholds> black_thresholds(std::span<const double> step_nits, double steps);
 
 }  // namespace kirari::render

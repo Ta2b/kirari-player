@@ -1,10 +1,10 @@
-// L'atténuation des flashs dangereux à l'affichage (media/flash_dimmer.h, docs/flash-limiter.md) : un hook de
-// libplacebo sur RGB, avant Anime4K, la netteté et le grade, qui multiplie la lumière de chaque point par le
-// gain de sa case, interpolé entre les cases.
+// Dimming of dangerous flashes at display time (media/flash_dimmer.h, docs/flash-limiter.md): a libplacebo
+// hook on RGB, before Anime4K, sharpening and the grade, that multiplies the light of each point by its
+// cell's gain, interpolated between cells.
 //
-// Le gain s'applique en lumière linéaire (pl_shader_linearize sur l'espace de l'image à cette étape : SDR,
-// PQ ou HLG), le même sur R, V et B : la teinte, les traits et le grain gardent leur forme, seule la lumière
-// baisse. La grille est petite (16 × 9 cases au plus) : un tableau de variables, sans texture.
+// The gain applies in linear light (pl_shader_linearize on the image's space at this step: SDR, PQ or HLG),
+// the same on R, G and B: hue, lines and grain keep their shape, only the light goes down. The grid is small
+// (16 × 9 cells at most): an array of variables, without a texture.
 #pragma once
 
 #include <array>
@@ -26,11 +26,11 @@ class FlashDimHook {
   FlashDimHook& operator=(FlashDimHook&&) = delete;
   ~FlashDimHook() = default;
 
-  // Le hook de l'image qui vient, pour ses gains (w × h cases, ligne par ligne, de 0 à 1) ; nullptr si aucun
-  // gain n'est sous 1, ou si la grille dépasse kFlashDimMaxCells.
+  // The hook of the coming frame, for its gains (w × h cells, row by row, from 0 to 1); nullptr if no gain is
+  // below 1, or if the grid exceeds kFlashDimMaxCells.
   const pl_hook* hook_for(int w, int h, std::span<const float> gains);
 
-  // Passes réussies et échouées, pour le journal.
+  // Successful and failed passes, for the log.
   std::uint64_t applied() const { return applied_; }
   std::uint64_t failed() const { return failed_; }
 

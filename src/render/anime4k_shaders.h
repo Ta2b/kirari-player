@@ -1,6 +1,6 @@
-// Les shaders d'Anime4K (third_party/anime4k), octet pour octet : le .cpp qui les définit est généré à la
-// construction par embed_shaders.cmake, à part des hooks du grade (render/shaders.h) pour ne pas recompiler
-// les uns quand les autres changent. Chaque nom est celui du fichier de l'amont, sans « .glsl ».
+// Anime4K's shaders (third_party/anime4k), byte for byte: the .cpp that defines them is generated at build
+// time by embed_shaders.cmake, separately from the grade hooks (render/shaders.h) so that one set is not
+// recompiled when the other changes. Each name is the upstream file's, without ".glsl".
 #pragma once
 
 #include <string_view>

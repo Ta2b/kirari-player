@@ -1,8 +1,8 @@
-// Le grade avant le warp (chain/run/source_grade.h) face au grade de l'image affichée, sur le GPU :
-// une image intermédiaire est un mélange de pixels voisins de ses deux sources (lectures bilinéaires du warp,
-// masque de RIFE) ; le grade d'un mélange n'est pas le mélange des grades. L'écart se mesure ici en codes PQ
-// 10 bits sur des plans en mouvement : un panoramique, un zoom, et le fantôme d'un mouvement que le flot n'a
-// pas suivi (flot nul, deux images différentes mêlées à moitié), le pire cas.
+// The grade before the warp (chain/run/source_grade.h) against the grade of the displayed image, on the GPU:
+// an intermediate frame is a mix of neighboring pixels of its two sources (the warp's bilinear reads, RIFE's
+// mask); the grade of a mix is not the mix of the grades. The gap is measured here in 10-bit PQ codes on
+// moving shots: a pan, a zoom, and the ghost of a motion the flow did not follow (zero flow, two different
+// frames mixed half and half), the worst case.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -26,7 +26,7 @@ using namespace kirari::render::gpu_test;
 
 constexpr std::size_t kPixels = static_cast<std::size_t>(kSide) * kSide;
 
-// Une image source, RGB en gamma 2,4 de 0 à 1 (ce que SPAN rend), kSide × kSide.
+// A source frame, RGB in gamma 2.4 from 0 to 1 (what SPAN returns), kSide × kSide.
 using Image = std::vector<float>;
 
 float at(const Image& img, int x, int y, int c) {
@@ -36,7 +36,7 @@ float at(const Image& img, int x, int y, int c) {
              static_cast<std::size_t>(c)];
 }
 
-// Lecture bilinéaire, bords répétés, comme le warp.
+// Bilinear read, edges repeated, like the warp.
 float sample(const Image& img, double x, double y, int c) {
   const double fx = std::floor(x);
   const double fy = std::floor(y);
@@ -49,7 +49,7 @@ float sample(const Image& img, double x, double y, int c) {
   return top * (1.0F - ay) + bottom * ay;
 }
 
-// Où le warp lit chaque source pour l'image intermédiaire d'un pixel, et le poids de a (le masque).
+// Where the warp reads each source for a pixel's intermediate frame, and a's weight (the mask).
 struct Motion {
   std::function<std::array<double, 2>(double, double)> from_a;
   std::function<std::array<double, 2>(double, double)> from_b;
@@ -72,7 +72,7 @@ Image warp(const Image& a, const Image& b, const Motion& m) {
   return out;
 }
 
-// Une source mise en PQ BT.2020 comme l'écran la donne au grade (relevée à 203 nits × kAnimeLift).
+// A source put into PQ BT.2020 as the display gives it to the grade (lifted to 203 nits × kAnimeLift).
 std::vector<std::uint16_t> to_pq(const Image& img) {
   std::vector<std::uint16_t> px(kPixels * 4);
   for (std::size_t i = 0; i < kPixels; ++i) {
@@ -90,7 +90,7 @@ std::vector<std::uint16_t> to_pq(const Image& img) {
   return px;
 }
 
-// Une image gradée (PQ 16 bits) relue dans le tenseur fp16 de SPAN : 11 bits de mantisse.
+// A graded image (16-bit PQ) read back into SPAN's fp16 tensor: 11 bits of mantissa.
 Image graded_tensor(const std::vector<std::uint16_t>& px) {
   Image out(kPixels * 3);
   for (std::size_t i = 0; i < kPixels; ++i) {
@@ -132,9 +132,9 @@ Gaps summary(std::vector<double> gaps) {
   return out;
 }
 
-// L'écart, sur une paire, de warp(G(a), G(b)) à G(warp(a, b)) ; et sans grade, celui du seul passage du
-// mélange du gamma de la source au PQ de la sortie (PQ(warp(a, b)) face à warp(PQ(a), PQ(b))), la part de
-// l'écart que tout grade en PQ donnerait.
+// The gap, on a pair, from warp(G(a), G(b)) to G(warp(a, b)); and without a grade, that of the mere move of
+// the blend from the source's gamma to the output's PQ (PQ(warp(a, b)) against warp(PQ(a), PQ(b))), the share
+// of the gap any PQ grade would give.
 
 struct PairGaps {
   std::vector<double> graded;
@@ -152,10 +152,10 @@ void pair_gaps(Gpu& gpu, const GradeParams& params, const Image& a, const Image&
   add_gaps(gaps.plain, mixed, warp(graded_tensor(pa), graded_tensor(pb), m));
 }
 
-// Les trois mouvements à mi-chemin (t = 0,5) entre a et b, b tiré de a.
+// The three motions halfway (t = 0.5) between a and b, b derived from a.
 struct Moves {
-  Image pan;   // b : a décalée de (5,5 ; 2,25) pixels
-  Image zoom;  // b : a agrandie de 4 % autour du centre
+  Image pan;   // b: a shifted by (5.5; 2.25) pixels
+  Image zoom;  // b: a enlarged by 4% around the center
 };
 
 constexpr double kPanX = 5.5;
@@ -198,7 +198,7 @@ Motion ghost_motion() {
           .from_b = [](double x, double y) { return std::array{x, y}; }};
 }
 
-// Une image façon cellulo : un ciel en dégradé, des aplats ronds aux couleurs saturées, cernés de noir.
+// A cel-style image: a gradient sky, round flat areas in saturated colors, outlined in black.
 Image cel_image(std::uint32_t seed) {
   std::mt19937 rng(seed);
   std::uniform_real_distribution<float> unit(0.0F, 1.0F);
@@ -282,12 +282,13 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
   REQUIRE(gpu.grade);
   const Report report = measure(gpu, {cel_image(1), cel_image(2), cel_image(3)});
   print(report);
-  // Des gardes autour de la mesure sur lavapipe (docs/anime-hdr.md, « Le grade avant le warp ») : ces aplats
-  // saturés cernés de noir sont plus durs que les plans réels, où le flot juste donne 0,8 code en moyenne.
+  // Guards around the measurement on lavapipe (docs/anime-hdr.md, "The grade before the warp"): these
+  // saturated flat areas outlined in black are harder than real shots, where correct flow gives 0.8 code on
+  // average.
   CHECK(report.pan.mean < 4.0);
   CHECK(report.zoom.mean < 4.0);
   CHECK(report.ghost.mean < 40.0);
-  // Une image tenue (a = b, flot nul) : le même grade, à l'arrondi du tenseur fp16 près.
+  // A held frame (a = b, zero flow): the same grade, up to the fp16 tensor's rounding.
   const Pile pile(0, 0, true);
   set_player_output(gpu, pile, kPeak);
   GradeParams params = player_params(kPeak);
@@ -297,8 +298,9 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
   CHECK(summary(still.graded).max <= 0.5);
 }
 
-// Les images réelles : les plans de data/calibration/calibration.mkv, découpés en kSide × kSide par
-// tools/grade/warp_stills.sh (RGB 8 bits brut, à la file), dans le dossier temporaire. Sans eux, sautée.
+// Real frames: the shots of data/calibration/calibration.mkv, cut into kSide × kSide by
+// tools/grade/warp_stills.sh (raw 8-bit RGB, one after the other), in the temporary folder. Without them,
+// skipped.
 TEST_CASE("mesure : grade avant le warp sur les plans de calibration", "[.mesure]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-warp-stills.rgb";
   std::ifstream in(file, std::ios::binary);

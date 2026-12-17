@@ -1,13 +1,12 @@
-// Ce que la sortie HDR du grade rend, sans GPU : le blanc des surfaces et le pied des noirs. Les shaders font
-// le même calcul (anime-hdr-look.hook, anime-hdr-black.hook) ; ce fichier en est le double en C++, pour
-// régler leurs paramètres et pour les tests.
+// What the grade's HDR output renders, without a GPU: surface white and the black toe. The shaders do the
+// same computation (anime-hdr-look.hook, anime-hdr-black.hook); this file is its C++ double, to set their
+// parameters and for the tests.
 //
-// La pile de LUT est réglée à l'œil sous la compression que KWin faisait sans métadonnées : la dernière passe
-// applique la même courbe, de 10 000 nits vers le pic de l'écran. Le blanc d'une surface sort donc là où la
-// pile le porte (vers 70 % du pic), et les curseurs de la pile le déplacent ; le réglage « Blanc des
-// surfaces » le pose en part du pic (GradeParams::white_level), plus bas ou plus haut.
-// Décision 17 du chantier C06 : vrai noir pour le noir pur (sous RVB 4 environ), pied adouci au-dessus pour
-// garder les nuits.
+// The LUT stack is tuned by eye under the compression KWin applied without metadata: the last pass applies
+// the same curve, from 10,000 nits toward the display's peak. A surface's white therefore comes out where the
+// stack puts it (around 70% of the peak), and the stack's sliders move it; the "Surface white" setting puts
+// it as a share of the peak (GradeParams::white_level), lower or higher. True black for pure black (below
+// about RGB 4), softened toe above it to keep night scenes.
 #pragma once
 
 #include <array>
@@ -18,54 +17,53 @@
 
 namespace kirari::render {
 
-// Nits d'un code PQ (ST 2084) et son inverse.
+// Nits of a PQ code (ST 2084) and its inverse.
 namespace pq {
 double to_nits(double code);
 double from_nits(double nits);
 }  // namespace pq
 
-// Le pied adouci de la pile d'HDR, sur le maximum RVB avant la pile (nits). Les seuils sont les codes
-// 8 bits d'une source au gamma 2,4, son blanc à `white` nits (le blanc relevé : sdr_white × kAnimeLift).
+// The softened toe of the HDR stack, on the RGB maximum before the stack (nits). The thresholds are the 8-bit
+// codes of a source at gamma 2.4, its white at `white` nits (the lifted white: sdr_white × kAnimeLift).
 struct LookToe {
   double black = 0.0;  // RVB 4 : en dessous, 0
-  double full = 0.0;   // RVB 8 : le pied entier
-  double mid = 0.0;    // RVB 32 : la pile commence à reprendre sa part
-  double join = 0.0;   // RVB 48 : la pile seule
+  double full = 0.0;   // RGB 8: the whole toe
+  double mid = 0.0;    // RGB 32: the stack starts taking back its share
+  double join = 0.0;   // RGB 48: the stack alone
 };
-inline constexpr double kToeExponent = 1.3;  // pente du pied en log (celle de la pile : 2)
+inline constexpr double kToeExponent = 1.3;  // slope of the toe in log (the stack's: 2)
 LookToe look_toe(double white);
-// Le niveau du pied pour un maximum RVB `m`, et la part de la pile (0 : le pied seul, 1 : la pile seule).
+// The toe level for an RGB maximum `m`, and the stack's share (0: the toe alone, 1: the stack alone).
 double toe_level(const LookToe& toe, double m);
 double toe_pile_share(const LookToe& toe, double m);
-// Un gris de `nits` passé par la pile (codes PQ, chaque LUT lue en trilinéaire) et le pied : ses nits.
+// A gray of `nits` passed through the stack (PQ codes, each LUT read trilinearly) and the toe: its nits.
 double look_neutral(const LookChain& chain, const LookToe& toe, double nits);
 
-// La compression de la dernière passe sur un gris : `content_nits` (signal PQ) rendu en nits affichés, pour
-// le blanc de référence `reference` du compositeur et le sommet `curve_peak` de la courbe (nits affichés).
+// The last pass's compression on a gray: `content_nits` (PQ signal) rendered in displayed nits, for the
+// compositor's reference white `reference` and the top `curve_peak` of the curve (displayed nits).
 double compress_neutral(double content_nits, double reference, double curve_peak);
-// Le sommet de la courbe qui ne compresse rien (l'identité) pour le blanc de référence `reference`.
+// The top of the curve that compresses nothing (the identity) for the reference white `reference`.
 double identity_curve_peak(double reference);
 
-// Le sommet de la courbe qui rend `content_nits` à `target` nits affichés. Borné : jamais sous la courbe de
-// Reinhard seule (cible trop basse), jamais au-dessus de l'identité (rien n'est compressé).
+// The top of the curve that renders `content_nits` at `target` displayed nits. Clamped: never below the
+// Reinhard-alone curve (target too low), never above the identity (nothing is compressed).
 double curve_peak_for(double content_nits, double target, double reference);
-// La courbe qui rend `content_nits` à `target` nits affichés, sans butée (B10-03) : le sommet de
-// curve_peak_for, puis, sous Reinhard seul, un gain (< 1) sur toute la sortie. Chaque cran du curseur « Blanc
-// des surfaces » baisse ainsi le blanc, même sur un écran peu lumineux ou sous un blanc SDR de KDE élevé.
+// The curve that renders `content_nits` at `target` displayed nits, without an end stop: the top from
+// curve_peak_for, then, below Reinhard alone, a gain (< 1) on the whole output. Each step of the "Surface
+// white" slider thus lowers white, even on a dim display or under a high KDE SDR white.
 struct SurfaceCurve {
-  double peak = 1000.0;  // sommet de la courbe, nits affichés
-  double gain = 1.0;     // facteur sur la sortie de la courbe : 1, sauf sous Reinhard seul
+  double peak = 1000.0;  // top of the curve, displayed nits
+  double gain = 1.0;     // factor on the curve's output: 1, except below Reinhard alone
 };
 SurfaceCurve surface_curve_for(double content_nits, double target, double reference);
 
-// Les réglages de la dernière passe pour un grade, les LUT de sa pile (leurs intensités sont dans
-// params.look_mixes ; aucune : pas de pile) et l'écran.
-// Avec la pile, la courbe va vers le pic de l'écran ; sans elle, la dernière passe ne compresse pas une image
-// que la pile n'a pas montée (A41-04).
+// The last pass's settings for a grade, the LUTs of its stack (their strengths are in params.look_mixes;
+// none: no stack) and the display. With the stack, the curve goes toward the display's peak; without it, the
+// last pass does not compress an image that the stack did not raise.
 struct OutputTune {
-  double curve_peak = 1000.0;  // sommet de la courbe de compression, nits affichés
-  double curve_gain = 1.0;     // facteur sur la sortie de la courbe (SurfaceCurve::gain)
-  double white = 700.0;        // blanc d'une surface à l'écran, nits affichés (le MaxFALL annoncé)
+  double curve_peak = 1000.0;  // top of the compression curve, displayed nits
+  double curve_gain = 1.0;     // factor on the curve's output (SurfaceCurve::gain)
+  double white = 700.0;        // a surface's white on the display, displayed nits (the announced MaxFALL)
   friend bool operator==(const OutputTune&, const OutputTune&) = default;
 };
 OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const> luts, double reference,

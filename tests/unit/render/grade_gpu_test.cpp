@@ -1,8 +1,8 @@
-// Le grade sur le GPU : les hooks embarqués rendus par libplacebo sur des rampes PQ BT.2020 (ou
-// SDR BT.709 gamma 2,2) synthétiques, cible identique à la source (aucune conversion, aucun tramage). Un
-// Vulkan logiciel (lavapipe) suffit, ce qui les fait tourner en CI ; sans aucun appareil Vulkan, ils se
-// sautent. L'instance porte la couche de validation selon tests/support/vulkan_validation.h : ses
-// erreurs, que libplacebo journalise en « vk … », sont notées et font échouer l'exécutable.
+// The grade on the GPU: the embedded hooks rendered by libplacebo on synthetic PQ BT.2020 (or SDR BT.709
+// gamma 2.2) ramps, target identical to the source (no conversion, no dithering). A software Vulkan
+// (lavapipe) is enough, which makes them run in CI; without any Vulkan device, they are skipped. The instance
+// carries the validation layer according to tests/support/vulkan_validation.h: its errors, which libplacebo
+// logs as "vk …", are recorded and fail the executable.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -52,8 +52,8 @@ TEST_CASE("look : les LUT s'enchaînent, la dernière compte comme la première"
   CHECK(once[32][0] > base[32][0] + 0.1);  // sombre -> clair
 }
 
-// Le look (LUT 3D) : ni la passe sautée (look_mix = 0), ni une identité ne changent l'image ; une LUT
-// inversée l'inverse ; une LUT d'HDR lit les codes PQ.
+// The look (3D LUT): neither the skipped pass (look_mix = 0) nor an identity changes the image; an inverted
+// LUT inverts it; an HDR LUT reads the PQ codes.
 TEST_CASE("look : identité et intensité nulle laissent l'image, une LUT inversée l'inverse",
           "[render][gpu][lut]") {
   Gpu gpu;
@@ -77,9 +77,9 @@ TEST_CASE("look : identité et intensité nulle laissent l'image, une LUT invers
   params.look_mixes[0] = 0.0;
   const std::vector<Rgb> skipped = graded_codes(gpu, source, params, true);
   for (std::size_t x = 0; x < skipped.size(); ++x)
-    for (std::size_t c = 0; c < 3; ++c) CHECK(skipped[x][c] == base[x][c]);  // octet pour octet
-  REQUIRE(
-      gpu.grade->set_looks(std::array<const CubeLut*, kLookSlots>{}));  // retour à l'identité 2x2x2 sans LUT
+    for (std::size_t c = 0; c < 3; ++c) CHECK(skipped[x][c] == base[x][c]);  // byte for byte
+  REQUIRE(gpu.grade->set_looks(std::array<const CubeLut*, kLookSlots>{}));   // back to the 2x2x2 identity
+                                                                             // without a LUT
 }
 
 TEST_CASE("look : une LUT d'HDR (PQ BT.2020) lit les codes PQ, l'identité ne bouge rien",
@@ -100,7 +100,7 @@ TEST_CASE("look : une LUT d'HDR (PQ BT.2020) lit les codes PQ, l'identité ne bo
   const std::vector<Rgb> out = graded_codes(gpu, source, params);
   for (std::size_t x = 4; x < out.size(); ++x)
     for (std::size_t c = 0; c < 3; ++c) CHECK(std::abs(out[x][c] - base[x][c]) < 6e-3);
-  // Le chemin SDR-dans-HDR avec une LUT neutre garde l'image à quelques millièmes près en dessous du blanc.
+  // The SDR-in-HDR path with a neutral LUT keeps the image to within a few thousandths below white.
   params.look_pq = 0.0;
   const std::vector<Rgb> via_sdr = graded_codes(gpu, source, params);
   for (std::size_t x = 4; x < via_sdr.size(); ++x)
@@ -122,12 +122,12 @@ TEST_CASE("look : deux LUT s'enchaînent dans l'ordre, deux inversions se compen
   const std::vector<Rgb> twice = graded_codes(gpu, source, params, true);
   for (std::size_t x = 8; x < twice.size(); ++x)
     for (std::size_t c = 0; c < 3; ++c)
-      CHECK(std::abs(twice[x][c] - base[x][c]) < 8e-3);  // inversion puis inversion
-  params.look_mixes[1] = 0.0;                            // la deuxième sautée : une seule inversion
+      CHECK(std::abs(twice[x][c] - base[x][c]) < 8e-3);  // inversion then inversion
+  params.look_mixes[1] = 0.0;                            // the second skipped: a single inversion
   const std::vector<Rgb> once = graded_codes(gpu, source, params, true);
   CHECK(once[32][0] > base[32][0] + 0.1);
   params.look_mixes[0] = 0.0;
-  params.look_mixes[1] = 1.0;  // seule la deuxième
+  params.look_mixes[1] = 1.0;  // only the second
   const std::vector<Rgb> second_only = graded_codes(gpu, source, params, true);
   CHECK(second_only[32][0] > base[32][0] + 0.1);
   params.look_mixes[1] = 0.0;

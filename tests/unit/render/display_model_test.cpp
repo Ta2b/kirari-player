@@ -1,5 +1,5 @@
-// Le modèle de l'écran (render/display_model.h) : échelle de KWin, pic en unités du contenu, courbe du
-// limiteur d'une dalle OLED.
+// The display model (render/display_model.h): KWin's scale, peak in content units, limiter curve of an OLED
+// panel.
 #include "render/display_model.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -9,11 +9,12 @@ using Catch::Matchers::WithinRel;
 using kirari::render::DisplayModel;
 
 TEST_CASE("Modèle d'écran : le pic de KWin en unités du contenu", "[render][display]") {
-  // Luminosité SDR à 300 : le blanc de 203 du contenu s'affiche à 300 ; un pic de 1000 affiché se vise à 677.
+  // SDR brightness at 300: the content's 203 white is displayed at 300; a displayed peak of 1000 is targeted
+  // at 677.
   const DisplayModel kwin{.panel_peak_nits = 1000.0, .reference_nits = 300.0};
   CHECK_THAT(kwin.scale(), WithinRel(300.0 / 203.0, 1e-9));
   CHECK_THAT(kwin.content_peak_nits(), WithinRel(1000.0 * 203.0 / 300.0, 1e-9));
-  // Référence à 203 (ou Windows) : rien ne change.
+  // Reference at 203 (or Windows): nothing changes.
   CHECK_THAT(DisplayModel{.panel_peak_nits = 800.0}.content_peak_nits(), WithinRel(800.0, 1e-9));
 }
 
@@ -23,15 +24,15 @@ TEST_CASE("Modèle d'écran : limiteur d'une dalle OLED, pic tenu par un LCD", "
   CHECK_THAT(qd.at(1), WithinRel(460.0, 1e-9));
   CHECK_THAT(qd.at(4), WithinRel(261.0, 1e-9));
   CHECK(kirari::render::oled_abl_ratio(0.01) == kirari::render::oled_abl_ratio(0.02));
-  // Décroissante entre deux relevés.
+  // Decreasing between two measurements.
   CHECK(kirari::render::oled_abl_ratio(0.05) < 1.0);
   CHECK(kirari::render::oled_abl_ratio(0.05) > 460.0 / 1016.0);
   CHECK(kirari::render::oled_abl_ratio(0.3) < kirari::render::oled_abl_ratio(0.25));
   for (const double nits : kirari::render::default_abl(1000.0, false)) CHECK(nits == 1000.0);
 }
 
-// C41-06 : la courbe est ramenée au pic de la dalle, comme l'annonce l'en-tête. Avant, une OLED de 800 cd/m²
-// recevait en plein champ les 261 d'une QD-OLED de 1016, et un MaxFALL trop haut.
+// The curve is scaled to the panel's peak, as the header says. Before, an 800 cd/m² OLED received at full
+// field the 261 of a 1016 QD-OLED, and too high a MaxFALL.
 TEST_CASE("Modèle d'écran : le limiteur d'une OLED suit son pic (C41-06)", "[render][display]") {
   const auto woled = kirari::render::default_abl(800.0, true);
   CHECK(woled.at(0) == 800.0);
@@ -50,8 +51,8 @@ TEST_CASE("Option --hdr-metadata : le maximum annoncé est le pic du contenu", "
 }
 
 TEST_CASE("contrat : k = 1,305, C_pk = 766, MaxFALL = 197 en contenu", "[render][display]") {
-  // KDE à 265 nits de référence sur un OLED de 1000 : le plein écran du limiteur (1000 × 261 / 1016 = 257)
-  // vaut 197 du contenu.
+  // KDE at 265 nits of reference on a 1000 OLED: the limiter's full screen (1000 × 261 / 1016 = 257) is 197
+  // in content units.
   kirari::render::DisplayContract c{.reference_nits = 265.0, .panel_peak_nits = 1000.0};
   c.oled = true;
   c.abl = kirari::render::default_abl(c.panel_peak_nits, c.oled);
@@ -60,7 +61,7 @@ TEST_CASE("contrat : k = 1,305, C_pk = 766, MaxFALL = 197 en contenu", "[render]
   CHECK_THAT(c.abl.back(), WithinRel(1000.0 * 261.0 / 1016.0, 1e-9));
   CHECK_THAT(c.content_frame_average_nits(), WithinRel(196.8, 0.01));
   CHECK(c.abl.front() == 1000.0);
-  // Une dalle LCD tient son pic sur toute surface.
+  // An LCD panel holds its peak over any area.
   for (const double nits : kirari::render::default_abl(600.0, false)) CHECK(nits == 600.0);
 }
 
@@ -75,22 +76,22 @@ TEST_CASE("métadonnées du contrat v2 : C_pk annoncé, MaxFALL et noir en unit�
   CHECK(meta.max_cll == meta.max_luma);
   CHECK_THAT(meta.max_fall, WithinRel(196.8, 0.01));
   CHECK_THAT(meta.min_luma, WithinRel(0.0005, 1e-9));
-  CHECK(meta.primaries == kirari::render::kDisplayP3);  // sans primaires de l'EDID
+  CHECK(meta.primaries == kirari::render::kDisplayP3);  // without EDID primaries
   c.primaries = kirari::render::Chromaticities{0.68, 0.30, 0.25, 0.71, 0.15, 0.06, 0.3135, 0.3291};
   CHECK(kirari::render::contract_metadata(c).primaries == *c.primaries);
 }
 
 TEST_CASE("limiteur : la courbe va du pic au plein champ que l'écran dit (C11-04)", "[render][display]") {
-  // WOLED de 800 nits, 150 plein champ : de 800 à 2 % à 150 à 100 %, toujours décroissante.
+  // 800-nit WOLED, 150 at full field: from 800 at 2% to 150 at 100%, always decreasing.
   const auto woled = kirari::render::abl_to_full_frame(800.0, 150.0);
   CHECK_THAT(woled.front(), WithinRel(800.0, 1e-9));
   CHECK_THAT(woled.back(), WithinRel(150.0, 1e-9));
   for (std::size_t i = 1; i < woled.size(); ++i) CHECK(woled[i] < woled[i - 1]);
-  // La courbe QD-OLED de référence se retrouve avec ses propres bouts.
+  // The reference QD-OLED curve comes back with its own ends.
   const auto qd = kirari::render::abl_to_full_frame(1016.0, 261.0);
   CHECK_THAT(qd[1], WithinRel(460.0, 1e-6));
   CHECK_THAT(qd[3], WithinRel(310.0, 1e-6));
-  // Un plein champ au pic (LCD) ou inconnu : le pic partout.
+  // A full field at the peak (LCD) or unknown: the peak everywhere.
   for (const double nits : kirari::render::abl_to_full_frame(600.0, 600.0)) CHECK(nits == 600.0);
   for (const double nits : kirari::render::abl_to_full_frame(600.0, 0.0)) CHECK(nits == 600.0);
 }

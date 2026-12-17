@@ -1,22 +1,22 @@
-// Les hooks mpv embarqués dans render (src/render/shaders/), octet pour octet. Le .cpp qui les
-// définit est généré à la construction par embed_shaders.cmake.
+// The mpv hooks embedded in render (src/render/shaders/), byte for byte. The .cpp that defines them is
+// generated at build time by embed_shaders.cmake.
 #pragma once
 
 #include <string_view>
 
 namespace kirari::render::shaders {
 
-// Les //!PARAM du grade (la passe anime se lit derrière eux).
+// The grade's //!PARAM (the anime pass is read behind them).
 extern const std::string_view anime_hdr_params;
-// Les trois passes du grade : carte locale 1/8, zone ~2,5 % lissée, puis la passe « anime » (surfaces
-// ancrées, seuls les émetteurs montent, carte locale guidée par le pixel).
+// The grade's three passes: 1/8 local map, ~2.5% smoothed area, then the "anime" pass (anchored surfaces,
+// only emitters rise, local map guided by the pixel).
 extern const std::string_view anime_hdr_anime;
-// Le look : une LUT 3D .cube (cube_lut.h) mélangée à l'image après le grade, avant le vrai noir. Le bloc
-// //!TEXTURE AJG_LUT s'ajoute derrière ce texte à l'exécution.
+// The look: a 3D .cube LUT (cube_lut.h) blended into the image after the grade, before the true black. The
+// //!TEXTURE AJG_LUT block is appended behind this text at run time.
 extern const std::string_view anime_hdr_look;
-// Dixième passe, propre à ce dépôt : le vrai noir OLED (pied smoothstep sous black_hi).
+// Tenth pass, specific to this repository: OLED true black (smoothstep toe below black_hi).
 extern const std::string_view anime_hdr_black;
-// La netteté (render/sharpen.h) : un masque flou adaptatif sur SCALED.
+// Sharpening (render/sharpen.h): an adaptive unsharp mask on SCALED.
 extern const std::string_view sharpen;
 
 }  // namespace kirari::render::shaders

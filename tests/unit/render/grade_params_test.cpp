@@ -1,5 +1,5 @@
-// decide_grade() : les valeurs des //!PARAM du grade anime guidé (anime-hdr-params.hook) pour une route, une
-// source et un écran donnés.
+// decide_grade(): the values of the guided anime grade's //!PARAM (anime-hdr-params.hook) for a given route,
+// source and display.
 #include "render/grade_params.h"
 
 #include <cmath>
@@ -19,8 +19,7 @@ GradeContext pq_context(core::HdrMode route, double peak = 1000.0) {
       .route = route, .source_hdr = false, .output_pq = true, .enabled = true, .peak_nits = peak};
 }
 
-// La réponse des curseurs du grade (grade_params.cpp) : puissance 0,7 sur la course, butée poussée par
-// `gain`.
+// The response of the grade sliders (grade_params.cpp): power 0.7 over the travel, end stop pushed by `gain`.
 double resp(double x, double hi, double gain) {
   return gain * hi * std::pow(x / hi, 0.7);
 }
@@ -35,14 +34,14 @@ TEST_CASE("route native : blanc de la source à 203 nits, blanc papier à la moi
   CHECK(decision->mode == GradeMode::Native);
   const GradeParams& p = decision->params;
   CHECK(p.peak == 800.0);
-  CHECK(p.paper == 400.0);  // la moitié du pic
+  CHECK(p.paper == 400.0);  // half the peak
   CHECK(p.adapt == 1.0);
   CHECK(p.sdr_white == 203.0);
   CHECK(p.shadows == Approx(resp(0.5, 0.8, 1.2)));
-  CHECK(p.black_hi == 0.0);  // sans vrai noir
+  CHECK(p.black_hi == 0.0);  // without true black
 }
 
-// C41-07 : la sortie SDR n'a plus de grade propre : elle prend le grade PQ ramené au SDR (sdr_tonemap).
+// The SDR output has no grade of its own anymore: it takes the PQ grade brought back to SDR (sdr_tonemap).
 TEST_CASE("sortie SDR : pas de grade propre, la méthode anime y ramène le grade PQ") {
   GradeSettings settings;
   for (const core::HdrMode route : {core::HdrMode::Off, core::HdrMode::Native}) {
@@ -60,12 +59,12 @@ TEST_CASE("le mode SDR sur une sortie HDR10 est gradé au blanc papier") {
   REQUIRE(off);
   CHECK(off->mode == GradeMode::Native);
   CHECK(off->params.adapt == 0.0);
-  CHECK(off->params.paper == 203.0);  // le blanc papier fixe
-  // Sous un pic bas, le blanc papier reste à 75 % du pic.
+  CHECK(off->params.paper == 203.0);  // the fixed paper white
+  // Under a low peak, paper white stays at 75% of the peak.
   const auto low = decide_grade(settings, pq_context(core::HdrMode::Off, 200.0));
   REQUIRE(low);
   CHECK(low->params.paper == 150.0);
-  // Une source HDR en mode SDR reste neutre.
+  // An HDR source in SDR mode stays neutral.
   auto hdr_source = pq_context(core::HdrMode::Off);
   hdr_source.source_hdr = true;
   CHECK(decide_grade(settings, hdr_source)->mode == GradeMode::Neutral);
@@ -99,7 +98,7 @@ TEST_CASE("le peps de la passe anime et la lumière de la scène") {
   CHECK(p.an_chroma == Approx(0.8));
   CHECK(p.fs_apl == Approx(40.0));
   CHECK(p.an_lift == kAnimeLift);
-  // Sans lumière connue : la luminance moyenne reste inconnue, le relèvement fixe.
+  // Without known light: the average luminance stays unknown, the lift fixed.
   const auto plain = decide_grade(GradeSettings{}, pq_context(core::HdrMode::Native));
   REQUIRE(plain);
   CHECK(plain->params.fs_apl < 0.0);
@@ -120,7 +119,8 @@ TEST_CASE("un réglage hors plage est refusé en nommant le champ") {
 }
 
 TEST_CASE("un curseur float poussé à sa borne garde le grade") {
-  // 0,8f relu en double vaut 0,800000012 : au bout du curseur Noirs profonds, le grade entier était refusé.
+  // 0.8f read back as a double is 0.800000012: at the end of the Deep blacks slider, the whole grade was
+  // refused.
   GradeSettings settings;
   settings.shadows = static_cast<double>(0.8F);
   CHECK(check_grade_settings(settings));
@@ -130,17 +130,17 @@ TEST_CASE("un curseur float poussé à sa borne garde le grade") {
 }
 
 TEST_CASE("vrai noir : seuils tirés de la rampe mesurée") {
-  // Noir de la source relevé à 0,02 nit, puis une marche tous les 0,01 nit.
+  // Source black lifted to 0.02 nit, then one step every 0.01 nit.
   std::vector<double> ramp(kBlackRampSteps);
   for (std::size_t k = 0; k < ramp.size(); ++k) ramp[k] = 0.02 + 0.01 * static_cast<double>(k);
   const auto two = black_thresholds(ramp, 2.0);
   REQUIRE(two);
-  CHECK(two->lo == Approx(0.025));  // entre le noir et la première marche
-  CHECK(two->hi == Approx(0.04));   // la deuxième marche
+  CHECK(two->lo == Approx(0.025));  // between black and the first step
+  CHECK(two->hi == Approx(0.04));   // the second step
   const auto half = black_thresholds(ramp, 2.5);
   REQUIRE(half);
   CHECK(half->hi == Approx(0.045));
-  // Plate ou ratée : rien.
+  // Flat or failed: nothing.
   CHECK_FALSE(black_thresholds(std::vector<double>(kBlackRampSteps, 0.0), 2.0));
   CHECK_FALSE(black_thresholds(std::vector<double>{0.1}, 2.0));
 }
@@ -154,8 +154,8 @@ TEST_CASE("sortie SDR de l'anime : surfaces au blanc SDR, marge des éclats du p
   p.an_lift = 1.15;
   p.black_lo = 0.1;
   p.black_hi = 2.0;
-  p.fs_apl = 10.0;        // scène sombre : toute la marge
-  p.look_mixes[0] = 1.0;  // la pile d'HDR
+  p.fs_apl = 10.0;        // dark scene: the whole margin
+  p.look_mixes[0] = 1.0;  // the HDR stack
   p.look_mixes[10] = 0.5;
   p.look_pq = 1.0;
   p.emit_strength = 1.0;
@@ -167,22 +167,22 @@ TEST_CASE("sortie SDR de l'anime : surfaces au blanc SDR, marge des éclats du p
   CHECK(p.emit_strength == 0.0);
   CHECK(p.emit_view == 0.0);
   CHECK(p.sdr_tm == 1.0);
-  // A41-07 : le vrai noir annoncé par le panneau s'applique aussi sur une sortie SDR.
+  // The true black announced by the panel also applies on an SDR output.
   CHECK(p.black_lo == 0.1);
   CHECK(p.black_hi == 2.0);
   CHECK(p.tm_white == Approx(203.0 * 1.15));
   CHECK(p.tm_top == Approx(800.0));
-  p.fs_apl = 203.0;  // scène très claire : la moitié du pic
+  p.fs_apl = 203.0;  // very bright scene: half the peak
   sdr_tonemap(p);
   CHECK(p.tm_top == Approx(400.0));
-  p.peak = 200.0;  // jamais sous les surfaces
+  p.peak = 200.0;  // never below the surfaces
   sdr_tonemap(p);
   CHECK(p.tm_top == Approx(1.25 * p.tm_white));
 }
 
-// C41-01 : en sortie SDR, l'exposition par plan était annulée par tm_white, qui suivait an_lift. Choix de
-// Tatoub : les surfaces stables, l'exposition par plan retirée. Une surface sort au même niveau du blanc SDR
-// dans un plan sombre ou clair ; seule la marge des éclats (tm_top) suit le plan.
+// In SDR output, the per-shot exposure was canceled by tm_white, which followed an_lift. Decision: stable
+// surfaces, per-shot exposure removed. A surface comes out at the same level of SDR white in a dark or bright
+// shot; only the highlight margin (tm_top) follows the shot.
 TEST_CASE("sortie SDR de l'anime : les surfaces ne bougent pas d'un plan à l'autre (C41-01)", "[render]") {
   const auto sdr_anime = [](double apl) {
     GradeSettings s;
