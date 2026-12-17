@@ -14,10 +14,6 @@
   <img src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Windows-lightgrey.svg" alt="Linux and Windows">
 </p>
 
-<p align="center">
-  <strong>English</strong> · <a href="README.fr.md">Français</a>
-</p>
-
 ---
 
 **Kirari Player** (`kirari`, from Japanese *きらり*, a crisp sparkle) is a desktop video player built **exclusively for anime**. Double-click an episode and play: no VapourSynth scripts, no mpv shader configs, no TensorRT first-run engine builds, and no external ML runtimes to install.
@@ -70,7 +66,7 @@ ctest --preset linux-prefix
 
 - **CUDA backend (Linux, NVIDIA GPU):** use the `linux-prefix-cuda` preset.
 - **Windows:** builds via vcpkg (`cmake --preset debug` / `windows-release`).
-- **Contributing & Architecture:** read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`GUIDE.md`](GUIDE.md) (technical hand-over guide), and [`docs/README.md`](docs/README.md) (architecture and design docs; internal docs and code comments are written in French, UI strings in English).
+- **Contributing & Architecture:** read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CLAUDE.md`](CLAUDE.md) (maintainer guide: build, tests, layout, code rules), and [`docs/README.md`](docs/README.md) (architecture and design docs).
 
 ## Acknowledgements
 
