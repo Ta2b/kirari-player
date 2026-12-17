@@ -1,24 +1,19 @@
 # Documents
 
-Commencer par [`GUIDE.md`](../GUIDE.md) à la racine (le guide de reprise). Le reste, court, décrit le code
-actuel. Les anciens documents (audits, rapports datés, bilans, plans de versions) ont été retirés le 2 décembre
-2026 ; ils restent dans l'historique git et sous l'étiquette `archive/docs-avant-tri`.
+Start with [`CLAUDE.md`](../CLAUDE.md) at the root (the maintainer guide) and [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+The documents below are short and describe the current code.
 
-| Document | Sujet |
+| Document | Subject |
 |---|---|
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, journal, règles de code |
-| [`moteurs.md`](moteurs.md) | Vulkan, backend CUDA (noyaux natifs), verdict des noyaux, livraison du module |
-| [`interpolation.md`](interpolation.md) | Les moteurs du mouvement, les cadences, le mode Auto |
-| [`temporalfix.md`](temporalfix.md) | La stabilisation temporelle avant SPAN |
-| [`hdr-anime.md`](hdr-anime.md) | Le grade HDR anime, le détecteur d'éclats, la sortie HDR ou SDR, le grade à l'export |
-| [`luts.md`](luts.md) | Les LUT 3D du grade |
-| [`anime4k.md`](anime4k.md) | Anime4K, l'agrandissement en shaders des petites cartes |
-| [`grain-av1.md`](grain-av1.md) | Le grain AV1 retiré au décodage, remis à l'écran |
-| [`flashs.md`](flashs.md) | Le limiteur de flashs : règles BT.1702 et WCAG, atténuation par case à l'affichage |
-| [`menu-et-infobulles.md`](menu-et-infobulles.md) | Le menu à la manière de Dolphin, l'écriture des infobulles |
-| [`bancs.md`](bancs.md) | Mesurer : témoin, banc des PR, nsys, banc de qualité |
-| [`decisions.md`](decisions.md) | Décisions en vigueur, pistes mesurées et écartées, fonctions retirées |
-| [`adr/`](adr/README.md) | Les ADR en vigueur : 0012 (lecteur simple), 0016 (nom), 0017 (refonte), 0018 (sortie de TensorRT) |
-| [`signature-des-releases.md`](signature-des-releases.md) | Signer les releases et le manifeste des mises à jour |
-| [`support.md`](support.md) | Journal et vidages pour un rapport de bogue |
-| [`a-faire-1-0.md`](a-faire-1-0.md) | Ce qui reste avant la 1.0 |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, threads, log, code rules |
+| [`moteurs.md`](moteurs.md) | Vulkan, the CUDA backend (native kernels), the kernel verdict, shipping the module |
+| [`interpolation.md`](interpolation.md) | The motion engines, frame pacing, Auto mode |
+| [`temporalfix.md`](temporalfix.md) | Temporal stabilization before SPAN |
+| [`hdr-anime.md`](hdr-anime.md) | The anime HDR grade, bright lights, HDR or SDR output, the grade in export |
+| [`luts.md`](luts.md) | The grade's 3D LUTs |
+| [`anime4k.md`](anime4k.md) | Anime4K, shader upscaling for small GPUs |
+| [`grain-av1.md`](grain-av1.md) | AV1 film grain removed at decode, put back on screen |
+| [`flashs.md`](flashs.md) | The flash limiter: BT.1702 and WCAG rules, per-cell dimming at display time |
+| [`menu-et-infobulles.md`](menu-et-infobulles.md) | The Dolphin-style menu, how tooltips are written |
+| [`support.md`](support.md) | Log and crash dumps for a bug report |
+| [`verifying-releases.md`](verifying-releases.md) | Checking a downloaded release against its signed manifest |

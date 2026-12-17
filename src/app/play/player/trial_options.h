@@ -37,8 +37,8 @@ inline constexpr TrialOption kTrialOptions[]{
     // GMFSS et GMFlow.
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/moteurs.md"},
     // L'anneau, les images tenues et le plan par plan.
-    {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/decisions.md"},
-    {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/decisions.md"},
+    {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
+    {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
     {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},
     {"--shot-plan",              Trial::Essai,   "2027-01-15", "docs/interpolation.md"},
     // La boucle d'affichage, l'horloge et la présentation (chantier 6).
@@ -71,7 +71,7 @@ inline constexpr TrialOption kTrialOptions[]{
 // Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Une option de ligne de commande peut
 // en poser une pour une lecture.
 inline constexpr TrialOption kTrialSettings[]{
-    {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/bancs.md"},
+    {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/moteurs.md"},
 };
 
 // Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule
@@ -80,7 +80,7 @@ inline constexpr TrialOption kTrialEnv[]{
     // SPAN, RIFE et DistilDRBA : décidés à leur migration.
     {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
-    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/bancs.md"},
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/moteurs.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/moteurs.md"},
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/moteurs.md"},

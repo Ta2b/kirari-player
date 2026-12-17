@@ -6,7 +6,7 @@
 #   tools/release/verify-download.sh manifest.toml manifest.toml.sig kirari-linux-x64.tar.gz
 #
 # KIRARI_UPDATE_PUBKEY : la clé publique en hexadécimal (64 caractères) ; par défaut celle des releases
-# (docs/signature-des-releases.md). Sortie 0 si tout concorde, 1 sinon.
+# (docs/verifying-releases.md). Sortie 0 si tout concorde, 1 sinon.
 set -euo pipefail
 
 [ $# -eq 3 ] || { sed -n '2,10p' "$0"; exit 2; }
