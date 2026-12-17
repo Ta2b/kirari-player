@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iterator>
@@ -65,6 +66,19 @@ std::optional<render::GradeParams> grade_for(const render::GradeChoice& choice, 
   render::GradeParams params = *choice.sdr_anime;
   params.sdr_gamma = *gamma;
   return params;
+}
+
+// L'essai du grade avant le warp en sortie SDR (KIRARI_AB_SDR_SOURCE_GRADE, registre des essais). Sous
+// Vulkan, en sortie SDR, le grade de l'écran tourne à chaque présentation et coûte 20 % de la lecture, contre
+// 8,5 % en HDR10 où chaque source est gradée une fois (RTX 4070 Ti). La première source d'un plan y prend le
+// grade du plan affiché, celui d'avant : en SDR, il n'en diffère que par la marge des éclats (tm_top), qui ne
+// courbe que le haut de la plage, à moins de 0,5 % jusqu'au blanc des surfaces (docs/hdr-anime.md).
+bool sdr_source_grade_trial() {
+  static const bool on = [] {
+    const char* value = std::getenv("KIRARI_AB_SDR_SOURCE_GRADE");  // env: banc
+    return value != nullptr && std::string_view(value) == "1";
+  }();
+  return on;
 }
 
 pl_color_space color_space_of(const ColorInfo& color) {
@@ -335,7 +349,7 @@ void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   const bool pq = target.transfer == PL_COLOR_TRC_PQ;
   if (!grade || !graded(target)) {
     state.off = "pas de grade sur cette sortie";
-  } else if (!pq) {
+  } else if (!pq && !sdr_source_grade_trial()) {
     state.off = "sortie SDR";
   } else if (anime4k) {
     state.off = "Anime4K";
