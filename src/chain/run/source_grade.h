@@ -11,8 +11,8 @@
 // Ce qui change à l'image : le grade d'une image intermédiaire est le mélange des grades de ses deux sources
 // au lieu du grade de leur mélange ; un réglage changé en pause ne se voit qu'à l'image source suivante ; les
 // paramètres du plan sont ceux de l'écran au moment de l'agrandissement, une image source plus tôt environ.
-// Sortie HDR10 seulement, sauf sous l'essai KIRARI_AB_SDR_SOURCE_GRADE (placebo_grade.cpp) : en SDR, la marge
-// des éclats change à la coupe de plan, mais seulement au-dessus du blanc des surfaces.
+// Sorties HDR10 et SDR : en SDR, la marge des éclats change à la coupe de plan, mais seulement au-dessus du
+// blanc des surfaces, et la première source d'un plan ne se distingue pas (docs/hdr-anime.md).
 #pragma once
 
 #include <array>
