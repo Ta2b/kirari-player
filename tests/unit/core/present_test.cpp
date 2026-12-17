@@ -19,9 +19,9 @@ TEST_CASE("vblank : 164,78 Hz retrouvés à 0,01 Hz sur 2 s à ±0,3 ms de gigue
   std::mt19937 rng(7);
   std::uniform_real_distribution<double> jitter(-300.0, 300.0);
   VblankClock clock;
-  clock.set_nominal_period(1e6 / 165.0);  // l'écran s'annonce à 165 Hz
+  clock.set_nominal_period(1e6 / 165.0);  // the display announces 165 Hz
   std::int64_t k = 0;
-  for (int i = 0; i < 330; ++i) {  // 2 s ; une image sur trois seulement est présentée
+  for (int i = 0; i < 330; ++i) {  // 2 s; only one frame in three is presented
     k += 1 + (i % 3 == 0 ? 1 : 0);
     const auto visible =
         static_cast<std::int64_t>(5'000'000.0 + period * static_cast<double>(k) + jitter(rng));
@@ -51,8 +51,8 @@ TEST_CASE("vsync : aucune alternance 1-2-1 près du milieu, gigue ±0,3 ms à 60
   std::int64_t previous_gap = 0;
   int decreases = 0;
   int gaps_bad = 0;
-  int repeats = 0;  // deux écarts égaux de suite : le motif 3-2 rompu
-  // 24 im/s : une image toutes les 2,5 vblanks, une sur deux près du milieu. 10 min.
+  int repeats = 0;  // two equal gaps in a row: the 3-2 pattern broken
+  // 24 fps: one frame every 2.5 vblanks, one in two near the middle. 10 min.
   for (int i = 0; i < 14'400; ++i) {
     const double x = 2.5 * i + jitter(rng) / period;
     const std::int64_t k = picker.pick(x);
@@ -68,12 +68,12 @@ TEST_CASE("vsync : aucune alternance 1-2-1 près du milieu, gigue ±0,3 ms à 60
   CHECK(decreases == 0);
   CHECK(gaps_bad == 0);
   CHECK(repeats == 0);
-  // Une dérive lente traverse le milieu : le sens d'arrondi change une fois, pas à chaque gigue.
+  // A slow drift crosses the middle: the rounding direction changes once, not at each jitter.
   VsyncPicker drifting;
   int flips = 0;
   std::int64_t last_offset = -1;
   for (int i = 0; i < 2'000; ++i) {
-    const double fraction = 0.3 + 0.4 * i / 2'000.0;  // de 0,3 à 0,7
+    const double fraction = 0.3 + 0.4 * i / 2'000.0;  // from 0.3 to 0.7
     const std::int64_t offset = drifting.pick(100.0 + fraction + jitter(rng) / period) - 100;
     if (last_offset >= 0 && offset != last_offset) ++flips;
     last_offset = offset;
@@ -96,11 +96,11 @@ TEST_CASE("PLL : la gigue est filtrée, un saut est recalé, une dérive suivie"
     }
   }
   CHECK(std::sqrt(filtered) < std::sqrt(raw) / 3.0);
-  const auto jump = pll.update(50'000.0, 20'000.0);  // saut de 50 ms : recalé d'un coup
+  const auto jump = pll.update(50'000.0, 20'000.0);  // 50 ms jump: resynced at once
   CHECK(jump.offset_us == Approx(50'000.0));
   ClockPll drift;
   double error = 0.0;
-  for (int i = 0; i < 400; ++i) {  // 0,1 % de dérive, lecture toutes les 20 ms
+  for (int i = 0; i < 400; ++i) {  // 0.1 % drift, a reading every 20 ms
     const double m = 20.0 * i;
     error = std::abs(drift.update(m, 20'000.0).offset_us - m);
   }
@@ -108,8 +108,8 @@ TEST_CASE("PLL : la gigue est filtrée, un saut est recalé, une dérive suivie"
   CHECK(drift.update(8000.0, 20'000.0).speed <= 1.0005);
 }
 
-// D04-6 (M10) : la première lecture après une pause d'une seconde ne compte que pour kMaxIntervalUs ; sinon
-// le gain intégral recevrait cinquante fois sa part d'un seul écart.
+// The first reading after a one-second pause only counts as kMaxIntervalUs; otherwise the integral gain would
+// receive fifty times its share of a single offset.
 TEST_CASE("PLL : un long intervalle compte comme kMaxIntervalUs", "[core][clock]") {
   const auto after = [](double interval_us) {
     ClockPll pll;
@@ -120,7 +120,7 @@ TEST_CASE("PLL : un long intervalle compte comme kMaxIntervalUs", "[core][clock]
   const auto capped = after(ClockPll::kMaxIntervalUs);
   CHECK(paused.offset_us == Approx(capped.offset_us));
   CHECK(paused.speed == Approx(capped.speed));
-  CHECK(capped.offset_us == Approx(ClockPll::kKp * 5.0 * 1'000.0));  // la moitié de l'écart, pas tout
+  CHECK(capped.offset_us == Approx(ClockPll::kKp * 5.0 * 1'000.0));  // half the offset, not all of it
 }
 
 TEST_CASE("attente : grossière jusqu'à 1,5 ms avant l'échéance, puis précise", "[core][present]") {
@@ -128,15 +128,15 @@ TEST_CASE("attente : grossière jusqu'à 1,5 ms avant l'échéance, puis précis
   CHECK(wait_plan(0, 10'000).precise_until_us == 10'000);
   CHECK(wait_plan(0, 1'000).coarse_ms == 0);
   CHECK(wait_plan(5'000, 1'000).coarse_ms == 0);
-  // Windows : 2,5 ms de marge, Sleep glissant de 1 à 2 ms (C12-07).
+  // Windows: 2.5 ms of margin, Sleep slipping by 1 to 2 ms.
   CHECK(wait_plan(0, 10'000, kWaitMarginWindowsUs).coarse_ms == 7);
   CHECK(wait_plan(0, 3'600, kWaitMarginWindowsUs).coarse_ms == 1);
 }
 
 namespace {
 
-// Des présentations à l'image neuve : 23,976 i/s sur un écran à `hz`, chacune au premier vblank après son
-// échéance (tous les 6 ou 7 vblanks à 144 Hz), à ±jitter µs.
+// Presentations on a new frame: 23.976 fps on a display at `hz`, each at the first vblank after its deadline
+// (every 6 or 7 vblanks at 144 Hz), at ±jitter µs.
 void feed_on_demand(VblankClock& clock, double hz, int frames, double jitter_us, std::int64_t from_us = 0) {
   const double period = 1e6 / hz;
   const double frame = 1e6 * 1001.0 / 24000.0;
@@ -156,20 +156,20 @@ TEST_CASE("A12-01 : présentations à l'image neuve, la grille garde la période
           "[core][present]") {
   for (const double hz : {60.0, 120.0, 144.0, 164.78}) {
     VblankClock clock;
-    clock.set_nominal_period(1e6 / std::round(hz));  // l'écran s'annonce à 60, 120, 144 ou 165 Hz
-    feed_on_demand(clock, hz, 240, 150.0);           // dix secondes depuis zéro
+    clock.set_nominal_period(1e6 / std::round(hz));  // the display announces 60, 120, 144 or 165 Hz
+    feed_on_demand(clock, hz, 240, 150.0);           // ten seconds from zero
     INFO("écran à " << hz << " Hz");
     CHECK(clock.hz() == Approx(hz).margin(0.01));
   }
 }
 
 TEST_CASE("vblank : sans période annoncée, aucune grille", "[core][present]") {
-  // Rien ne dit si un écart vu compte un vblank ou plusieurs : la grille apprendrait la cadence du contenu.
+  // Nothing says whether a seen gap counts one vblank or several: the grid would learn the content rate.
   VblankClock clock;
   feed_on_demand(clock, 144.0, 240, 0.0);
   CHECK_FALSE(clock.grid().has_value());
   CHECK(clock.hz() == 0.0);
-  // L'écran s'annonce ensuite : la grille se fait sur les dates qui suivent.
+  // The display announces itself afterwards: the grid is built on the following dates.
   clock.set_nominal_period(1e6 / 144.0);
   feed_on_demand(clock, 144.0, 120, 0.0, 11'000'000);
   CHECK(clock.hz() == Approx(144.0).margin(0.05));
@@ -183,15 +183,15 @@ TEST_CASE("A12-01 : une date hors de la grille est écartée, un autre mode fait
     clock.observe(1'000'000 + static_cast<std::int64_t>(std::llround(period * 6 * k)),
                   static_cast<std::uint64_t>(k), 0);
   const std::size_t kept = clock.samples();
-  // À mi-chemin entre deux vblanks (l'heure d'une soumission, pas d'un affichage) : écartée.
+  // Midway between two vblanks (the time of a submission, not of a display): dropped.
   clock.observe(1'000'000 + static_cast<std::int64_t>(std::llround(period * (6 * 63 + 2.5))), 99, 0);
   CHECK(clock.samples() == kept);
   CHECK(clock.hz() == Approx(144.0).margin(0.01));
-  // L'écran passe à 60 Hz : les dates d'avant ne valent plus.
+  // The display switches to 60 Hz: the earlier dates no longer count.
   clock.set_nominal_period(1e6 / 60.0);
   CHECK(clock.samples() == 0);
   CHECK_FALSE(clock.grid().has_value());
-  // Une suite de dates qui ne tiennent pas la grille annoncée ne fait jamais de grille fausse.
+  // A sequence of dates that do not fit the announced grid never makes a wrong grid.
   VblankClock wrong;
   wrong.set_nominal_period(1e6 / 60.0);
   for (int k = 0; k < 200; ++k)
@@ -202,8 +202,8 @@ TEST_CASE("A12-01 : une date hors de la grille est écartée, un autre mode fait
 
 namespace {
 
-// La vitesse proposée (extrêmes après convergence) pour une dérive constante, des lectures toutes les
-// interval_us dont une sur `lose_every` est perdue (0 : aucune).
+// The proposed speed (extremes after convergence) for a constant drift, readings every interval_us of which
+// one in `lose_every` is lost (0: none).
 std::pair<double, double> pll_speed_range(double drift, double interval_us, int lose_every) {
   ClockPll pll;
   double t = 0.0;
@@ -212,7 +212,7 @@ std::pair<double, double> pll_speed_range(double drift, double interval_us, int 
   double high = 0.0;
   for (int i = 0; i < 6000; ++i) {
     t += interval_us;
-    if (lose_every > 0 && i % lose_every == 0) continue;  // lecture perdue : la suivante couvre deux pas
+    if (lose_every > 0 && i % lose_every == 0) continue;  // lost reading: the next one covers two steps
     const double speed = pll.update(drift * t, t - last).speed;
     last = t;
     if (i >= 4000) {
@@ -227,8 +227,8 @@ std::pair<double, double> pll_speed_range(double drift, double interval_us, int 
 
 TEST_CASE("A12-11 : la PLL audio est réglée en temps, pas en lectures", "[core][clock]") {
   const double drift = 100e-6;  // 100 ppm
-  // 10 ms (WASAPI) et 21,3 ms (quantum PipeWire de 1 024 trames), avec et sans lecture perdue : la vitesse
-  // proposée vaut la dérive à 1 ppm près.
+  // 10 ms (WASAPI) and 21.3 ms (PipeWire quantum of 1,024 frames), with and without a lost reading: the
+  // proposed speed equals the drift within 1 ppm.
   for (const double interval : {10'000.0, 21'333.0}) {
     for (const int lose_every : {0, 3}) {
       const auto [low, high] = pll_speed_range(drift, interval, lose_every);
@@ -237,8 +237,8 @@ TEST_CASE("A12-11 : la PLL audio est réglée en temps, pas en lectures", "[core
       CHECK(high == Approx(1.0 + drift).margin(1e-6));
     }
   }
-  // Même constante de temps quel que soit le périphérique : après un échelon de 5 ms, l'écart filtré a
-  // parcouru la même part du chemin au bout d'une demi-seconde.
+  // Same time constant whatever the device: after a 5 ms step, the filtered offset has covered the same share
+  // of the way after half a second.
   const auto after_step = [](double interval) {
     ClockPll pll;
     pll.update(0.0, interval);

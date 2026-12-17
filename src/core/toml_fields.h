@@ -1,6 +1,5 @@
-// Lecture typée des champs TOML, pour les .cpp de core seulement : toml++ reste
-// une dépendance privée, aucun en-tête public ne l'inclut. Chaque refus porte le
-// chemin du champ, par exemple « model[2].sha256 ».
+// Typed reading of TOML fields, for core's .cpp files only: toml++ stays a private dependency, no public
+// header includes it. Each refusal carries the field path, for example "model[2].sha256".
 #pragma once
 
 #include <cstdint>
@@ -23,7 +22,7 @@
 
 namespace kirari::core::fields {
 
-// Texte TOML lu en table, ou refus `unreadable` qui nomme la ligne fautive.
+// TOML text read as a table, or an `unreadable` refusal that names the faulty line.
 inline std::expected<toml::table, Refusal> parse(std::string_view text, RefusalCode unreadable,
                                                  std::string_view what) {
   toml::parse_result parsed = toml::parse(text);
@@ -40,7 +39,7 @@ std::expected<std::optional<T>, Refusal> optional(const toml::table& table, std:
   const toml::node* node = table.get(key);
   if (node == nullptr) return std::optional<T>{};
   if constexpr (std::is_same_v<T, double>) {
-    // Un réel écrit « 30 » est un entier TOML : on l'accepte comme réel.
+    // A real written "30" is a TOML integer: it is accepted as a real.
     if (auto i = node->value_exact<std::int64_t>()) return std::optional<T>{static_cast<double>(*i)};
   }
   std::optional<T> value = node->value_exact<T>();
@@ -62,7 +61,7 @@ std::expected<T, Refusal> in_range(T value, Range<T> range, std::string_view whe
   return value;
 }
 
-// Tableau facultatif : absent = vide ; refus FieldType s'il n'est pas un tableau.
+// Optional array: missing = empty; FieldType refusal if it is not an array.
 inline std::expected<const toml::array*, Refusal> array(const toml::table& table, std::string_view key,
                                                         std::string_view where) {
   static const toml::array kEmpty;
@@ -72,7 +71,7 @@ inline std::expected<const toml::array*, Refusal> array(const toml::table& table
   return refuse(RefusalCode::FieldType, std::format("{}.{}", where, key));
 }
 
-// Table facultative : absente = vide ; refus FieldType si ce n'en est pas une.
+// Optional table: missing = empty; FieldType refusal if it is not one.
 inline std::expected<const toml::table*, Refusal> table(const toml::table& parent, std::string_view key,
                                                         std::string_view where) {
   static const toml::table kEmpty;
@@ -82,13 +81,13 @@ inline std::expected<const toml::table*, Refusal> table(const toml::table& paren
   return refuse(RefusalCode::FieldType, std::format("{}.{}", where, key));
 }
 
-// Table enfant à modifier, créée si absente ; une valeur d'un autre type est remplacée.
+// Child table to modify, created if missing; a value of another type is replaced.
 inline toml::table& child(toml::table& parent, std::string_view key) {
   if (toml::table* found = parent[key].as_table()) return *found;
   return *parent.insert_or_assign(key, toml::table{}).first->second.as_table();
 }
 
-// Texte TOML d'une table, chaînes entre guillemets doubles.
+// TOML text of a table, strings in double quotes.
 inline std::string format(const toml::table& root) {
   constexpr toml::format_flags kFlags = toml::toml_formatter::default_flags &
                                         ~toml::format_flags::allow_literal_strings &
@@ -98,7 +97,7 @@ inline std::string format(const toml::table& root) {
   return out.str();
 }
 
-// Version du fichier : obligatoire, égale à `expected`, sinon FormatVersion.
+// File version: mandatory, equal to `expected`, otherwise FormatVersion.
 inline std::expected<void, Refusal> check_version(const toml::table& root, std::int64_t expected,
                                                   std::string_view what) {
   auto version = required<std::int64_t>(root, "version", what);

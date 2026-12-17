@@ -1,5 +1,5 @@
-// Réglages de l'application (settings.h) : lecture tolérante de settings.toml (P2.21), validation, et
-// réécriture qui garde les clés et les moteurs inconnus (B22-07).
+// Application settings (settings.h): tolerant reading of settings.toml, validation, and a rewrite that keeps
+// unknown keys and engines.
 #include "core/settings.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@
 
 namespace kirari::core {
 
-// --- Lecture tolérante ---
+// --- Tolerant reading ---
 
 namespace {
 
@@ -32,14 +32,14 @@ std::expected<void, Refusal> no_duplicate(const std::vector<T>& values, std::str
   return {};
 }
 
-// P2.21 : la lecture est tolérante, comme celle de play.toml. Une valeur fausse (type, nom inconnu, hors
-// plage) est écartée seule, et nommée dans skipped ; le reste du fichier vaut.
+// The reading is tolerant, like that of play.toml. A wrong value (type, unknown name, out of range) is
+// dropped alone, and named in skipped; the rest of the file holds.
 struct Reader {
   std::vector<std::string>* skipped;
   void skip(std::string where) const {
     if (skipped != nullptr) skipped->push_back(std::move(where));
   }
-  // La valeur lue, ou rien (écartée et nommée) si elle est fausse.
+  // The value read, or nothing (dropped and named) if it is wrong.
   template <class T>
   std::optional<T> take(std::expected<T, Refusal> read) const {
     if (read) return std::move(*read);
@@ -91,7 +91,7 @@ void read_engines(const toml::table& root, Settings& settings, const Reader& rea
     if (auto installed = engines(**table, "installed", reader))
       settings.installed_engines = std::move(*installed);
   }
-  // Vulkan est livré partout et ne se désinstalle pas (engines.h, Delivery::Bundled).
+  // Vulkan ships everywhere and cannot be uninstalled (engines.h, Delivery::Bundled).
   for (std::vector<EngineId>* list : {&settings.chosen_engines, &settings.installed_engines})
     if (!std::ranges::contains(*list, EngineId::Vulkan)) list->insert(list->begin(), EngineId::Vulkan);
   auto preferred = reader.take(fields::table(**table, "preferred", "engines"));
@@ -124,10 +124,10 @@ void read_rest(const toml::table& root, Settings& settings, const Reader& reader
   }
 }
 
-// --- Moteurs inconnus à la réécriture ---
+// --- Unknown engines on rewrite ---
 
-// Les noms des moteurs, suivis de ceux du fichier que cette version ne connaît pas : le moteur d'une version
-// plus récente reste à la réécriture (B22-07).
+// The engine names, followed by those of the file that this version does not know: the engine of a newer
+// version stays on rewrite.
 toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on_disk = nullptr) {
   toml::array names;
   for (const EngineId id : engines) names.push_back(std::string(engine_name(id)));
@@ -144,12 +144,12 @@ toml::array names_of(const std::vector<EngineId>& engines, const toml::array* on
 
 }  // namespace
 
-// --- Validation et lecture ---
+// --- Validation and reading ---
 
 std::expected<void, Refusal> validate_settings(const Settings& settings) {
   if (auto r = no_duplicate(settings.chosen_engines, "engines.chosen"); !r) return r;
   if (auto r = no_duplicate(settings.installed_engines, "engines.installed"); !r) return r;
-  // Vulkan est livré partout et ne se désinstalle pas (engines.h, Delivery::Bundled).
+  // Vulkan ships everywhere and cannot be uninstalled (engines.h, Delivery::Bundled).
   for (const auto& [where, list] : {std::pair{"engines.chosen", &settings.chosen_engines},
                                     std::pair{"engines.installed", &settings.installed_engines}}) {
     if (!std::ranges::contains(*list, EngineId::Vulkan)) {
@@ -170,13 +170,12 @@ std::expected<void, Refusal> validate_settings(const Settings& settings) {
 
 std::expected<Settings, Refusal> parse_settings(std::string_view toml_text,
                                                 std::vector<std::string>* skipped) {
-  // Un TOML invalide est un fichier lu mais pas compris (ProfileUnreadable, comme play.toml) : le lecteur le
-  // met de côté et repart des défauts, au lieu de ne plus jamais pouvoir l'écrire.
+  // Invalid TOML is a file read but not understood (ProfileUnreadable, like play.toml): the player sets it
+  // aside and starts again from the defaults, instead of never being able to write it again.
   auto root = fields::parse(toml_text, RefusalCode::ProfileUnreadable, "settings.toml");
   if (!root) return std::unexpected(root.error());
-  // Une version plus récente se lit avec ce que celle-ci en connaît (A22-07) : le lecteur ne perd pas ses
-  // moteurs choisis pour un numéro ; ses clés inconnues restent à la réécriture. Une version absente ou
-  // inférieure à 1 reste refusée.
+  // A newer version is read with what this one knows of it: the player does not lose its chosen engines over
+  // a number; its unknown keys stay on rewrite. A missing version or one below 1 stays refused.
   const auto version = fields::required<std::int64_t>(*root, "version", "settings.toml");
   if (!version) return std::unexpected(version.error());
   if (*version < kSettingsVersion)
@@ -189,7 +188,7 @@ std::expected<Settings, Refusal> parse_settings(std::string_view toml_text,
   const Reader reader{.skipped = skipped};
   read_engines(*root, settings, reader);
   read_rest(*root, settings, reader);
-  if (auto r = validate_settings(settings); !r) return std::unexpected(r.error());  // ne devrait plus arriver
+  if (auto r = validate_settings(settings); !r) return std::unexpected(r.error());  // should no longer happen
   return settings;
 }
 
@@ -201,7 +200,7 @@ std::expected<Settings, Refusal> load_settings(const std::filesystem::path& path
   return parse_settings(**text, skipped);
 }
 
-// --- Écriture ---
+// --- Writing ---
 
 std::expected<std::string, Refusal> format_settings(const Settings& settings,
                                                     std::string_view existing_toml) {
@@ -209,14 +208,14 @@ std::expected<std::string, Refusal> format_settings(const Settings& settings,
   auto root = fields::parse(existing_toml, RefusalCode::ProfileUnreadable, "settings.toml");
   if (!root) return std::unexpected(root.error());
 
-  // Jamais abaissée : la version plus récente, relancée, sait qu'un lecteur plus ancien est passé.
+  // Never lowered: the newer version, relaunched, knows that an older player went by.
   const std::int64_t on_disk = root->contains("version") ? (*root)["version"].value_or<std::int64_t>(0) : 0;
   root->insert_or_assign("version", std::max<std::int64_t>(kSettingsVersion, on_disk));
   root->insert_or_assign("first_run_done", settings.first_run_done);
   root->insert_or_assign("first_run_step", settings.first_run_step);
   root->insert_or_assign("open_with_registered", settings.open_with_registered);
   toml::table& engines_table = fields::child(*root, "engines");
-  // Les listes du fichier, lues avant d'être remplacées : leurs entrées inconnues reviennent (B22-07).
+  // The lists of the file, read before being replaced: their unknown entries come back.
   const toml::array chosen_on_disk = engines_table.get_as<toml::array>("chosen") != nullptr
                                          ? *engines_table.get_as<toml::array>("chosen")
                                          : toml::array{};
@@ -226,7 +225,7 @@ std::expected<std::string, Refusal> format_settings(const Settings& settings,
   engines_table.insert_or_assign("chosen", names_of(settings.chosen_engines, &chosen_on_disk));
   engines_table.insert_or_assign("installed", names_of(settings.installed_engines, &installed_on_disk));
   toml::table& preferred = fields::child(engines_table, "preferred");
-  preferred.erase("truehdr");  // RTX HDR, retiré
+  preferred.erase("truehdr");  // RTX HDR, retired
   for (std::size_t i = 0; i < kUsageCount; ++i) {
     if (const std::optional<EngineId>& engine = settings.preferred[i]) {
       preferred.insert_or_assign(kUsageNames[i], std::string(engine_name(*engine)));
@@ -234,7 +233,7 @@ std::expected<std::string, Refusal> format_settings(const Settings& settings,
                    preferred.contains(kUsageNames[i]) ? preferred[kUsageNames[i]].value_exact<std::string>()
                                                       : std::nullopt;
                !stored || parse_engine(*stored) || retired_engine(*stored)) {
-      // Un moteur qu'une version plus récente a choisi (nom inconnu d'ici) reste dans le fichier.
+      // An engine that a newer version chose (a name unknown here) stays in the file.
       preferred.erase(kUsageNames[i]);
     }
   }

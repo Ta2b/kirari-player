@@ -1,6 +1,6 @@
-// Mesures d'une lecture entière en mémoire bornée (A33-05) : toutes comptées et additionnées, et, au-delà de
-// la capacité, un échantillon réservoir (algorithme R) uniforme sur toute la lecture. Les centiles d'un banc
-// de soirée couvrent alors la chauffe et la fin, pas seulement la première demi-heure.
+// Measurements of a whole playback in bounded memory: all counted and summed, and, beyond the capacity, a
+// reservoir sample (algorithm R) uniform over the whole playback. The percentiles of an evening bench then
+// cover the warm-up and the end, not only the first half hour.
 #pragma once
 
 #include <cstddef>
@@ -21,19 +21,19 @@ class SampleReservoir {
       kept_.push_back(value);
       return;
     }
-    // Chaque mesure a la même chance capacity / seen d'être gardée.
+    // Each measurement has the same chance capacity / seen of being kept.
     const std::uint64_t at = next() % seen_;
     if (at < capacity_) kept_[static_cast<std::size_t>(at)] = value;
   }
 
   const std::vector<T>& kept() const { return kept_; }
   std::vector<T>& kept() { return kept_; }
-  std::uint64_t seen() const { return seen_; }  // toutes les mesures, gardées ou non
-  double total() const { return total_; }       // leur somme
+  std::uint64_t seen() const { return seen_; }  // all measurements, kept or not
+  double total() const { return total_; }       // their sum
   bool empty() const { return seen_ == 0; }
 
  private:
-  // splitmix64 : déterministe, sans état global.
+  // splitmix64: deterministic, no global state.
   std::uint64_t next() {
     std::uint64_t z = (state_ += 0x9E3779B97F4A7C15ULL);
     z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;

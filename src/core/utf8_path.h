@@ -1,10 +1,9 @@
-// Chemins en UTF-8, quel que soit le système (P5.12) : la seule paire de conversions du projet.
+// Paths in UTF-8, whatever the system: the project's only pair of conversions.
 //
-// Sous Windows, path::string() passe par la page de code ANSI et lève une exception sur un caractère
-// qu'elle ne sait pas écrire, et path(std::string) lit ses octets dans cette même page. Un chemin écrit
-// dans un message, un journal, une ligne de commande, un fichier ou un appel à FFmpeg passe par
-// to_utf8 ; un chemin lu de ces endroits, par path_from_utf8. tools/ci/check-path-string.sh empêche
-// les path::string() de se multiplier.
+// On Windows, path::string() goes through the ANSI code page and throws an exception on a character it cannot
+// write, and path(std::string) reads its bytes in that same code page. A path written into a message, a log,
+// a command line, a file or an FFmpeg call goes through to_utf8; a path read from those places, through
+// path_from_utf8. tools/ci/check-path-string.sh keeps path::string() calls from multiplying.
 #pragma once
 
 #include <exception>
@@ -14,8 +13,8 @@
 
 namespace kirari::core {
 
-// Le nom NTFS qui porte une moitié de paire de substitution n'a pas d'UTF-8 : u8string() lève. Un message ne
-// doit jamais lever, le caractère devient U+FFFD (C20-09).
+// An NTFS name that carries half of a surrogate pair has no UTF-8: u8string() throws. A message must never
+// throw, so the character becomes U+FFFD.
 inline std::string to_utf8(const std::filesystem::path& path) {
 #ifdef _WIN32
   try {

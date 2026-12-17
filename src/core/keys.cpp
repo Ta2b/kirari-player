@@ -1,4 +1,4 @@
-// Raccourcis clavier (keys.h) : noms des touches, carte des raccourcis, lecture de la section [keys].
+// Keyboard shortcuts (keys.h): key names, shortcut map, reading the [keys] section.
 #include "core/keys.h"
 
 #include <algorithm>
@@ -13,7 +13,7 @@
 namespace kirari::core {
 namespace {
 
-// --- Noms des touches et des actions ---
+// --- Key and action names ---
 
 Key offset(Key first, int n) {
   return static_cast<Key>(static_cast<int>(first) + n);
@@ -22,7 +22,7 @@ int distance(Key first, Key key) {
   return static_cast<int>(key) - static_cast<int>(first);
 }
 
-// Touches nommées ; le premier nom d'une touche est sa forme canonique.
+// Named keys; the first name of a key is its canonical form.
 constexpr std::array<std::pair<std::string_view, Key>, 29> kNamedKeys{{
     {"Space", Key::Space},
     {"Tab", Key::Tab},
@@ -102,7 +102,7 @@ std::size_t index(Action action) {
 
 }  // namespace
 
-// --- Raccourcis et commandes ---
+// --- Shortcuts and commands ---
 
 std::string_view action_name(Action action) {
   return kActionNames[index(action)];
@@ -132,7 +132,7 @@ std::expected<Chord, Refusal> parse_chord(std::string_view text) {
     if (iequal(modifier, "alt")) flag = &chord.alt;
     if (iequal(modifier, "shift")) flag = &chord.shift;
     if (iequal(modifier, "meta") || iequal(modifier, "cmd")) flag = &chord.meta;
-    if (flag == nullptr || *flag) return unknown();  // inconnu ou répété
+    if (flag == nullptr || *flag) return unknown();  // unknown or repeated
     *flag = true;
   }
   const std::optional<Key> key = parse_key(tokens.back());
@@ -174,12 +174,12 @@ Command command_for(Action action) {
       return cmd::SubtitleSeek{.direction = -1};
     case Action::NextSubtitle:
       return cmd::SubtitleSeek{.direction = 1};
-      // Chaque cas est nommé : une action ajoutée sans commande fait échouer -Wswitch.
+      // Each case is named: an action added without a command makes -Wswitch fail.
   }
-  return cmd::TogglePause{};  // inatteignable : le switch couvre chaque action
+  return cmd::TogglePause{};  // unreachable: the switch covers every action
 }
 
-// --- La carte des raccourcis ---
+// --- The shortcut map ---
 
 KeyMap KeyMap::defaults() {
   KeyMap map;
@@ -238,11 +238,11 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
   const toml::table* keys = keys_node->as_table();
   if (keys == nullptr) return refuse(RefusalCode::FieldType, "keys");
 
-  // Toutes les redéfinitions d'abord, puis les conflits : échanger deux touches reste possible.
+  // All redefinitions first, then conflicts: swapping two keys stays possible.
   std::vector<Action> redefined;
   for (const auto& [key, node] : *keys) {
     const std::string where = std::format("keys.{}", key.str());
-    // Les raccourcis des profils (retirés) d'un ancien user.toml : sans objet.
+    // Profile shortcuts (retired) from an old user.toml: irrelevant.
     if (key.str().starts_with("profile_")) continue;
     const std::optional<Action> action = parse_action(key.str());
     if (!action) return refuse(RefusalCode::KeyUnknown, where);
@@ -264,7 +264,7 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
       if (other == index(action) || map.chords_[other] != chord) continue;
       if (file_wins_default(static_cast<Action>(other)) &&
           std::ranges::find(redefined, static_cast<Action>(other)) == redefined.end()) {
-        map.chords_[other] = std::nullopt;  // un raccourci par défaut venu après le fichier lui cède
+        map.chords_[other] = std::nullopt;  // a default shortcut that came after the file gives way to it
         continue;
       }
       return refuse(RefusalCode::KeyConflict,
@@ -275,7 +275,7 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
   return map;
 }
 
-// --- Touches gardées par le lecteur ---
+// --- Keys reserved by the player ---
 
 bool fixed_key(Key key) {
   constexpr std::array fixed{Key::Q,      Key::F,        Key::Escape, Key::M,   Key::J, Key::Z,
@@ -294,15 +294,15 @@ bool file_wins_default(Action action) {
 
 bool fixed_chord(const Chord& chord) {
   if (!chord.ctrl && !chord.alt && !chord.meta) return fixed_key(chord.key);
-  // Ctrl + « - » et Ctrl + « + » règlent le délai audio, avec ou sans Maj (B38-10).
+  // Ctrl + "-" and Ctrl + "+" adjust the audio delay, with or without Shift.
   return chord.ctrl && !chord.alt && !chord.meta && (chord.key == Key::Minus || chord.key == Key::Equals);
 }
 
-// --- Lecture tolérante de [keys] ---
+// --- Tolerant reading of [keys] ---
 
 namespace {
 
-// Une entrée de [keys] : l'action et sa touche (aucune pour ""), ou le texte à dire si elle est ignorée.
+// An entry of [keys]: the action and its key (none for ""), or the text to report if it is ignored.
 struct Entry {
   Action action;
   std::optional<Chord> chord;
@@ -321,12 +321,12 @@ std::expected<Entry, std::string> read_entry(std::string_view name, const toml::
   return Entry{.action = *action, .chord = *chord};
 }
 
-// owner tient encore un raccourci par défaut venu après les fichiers (file_wins_default) : il le cède.
+// owner still holds a default shortcut that came after the files (file_wins_default): it gives it up.
 bool yields(Action owner, const std::vector<Action>& redefined) {
   return file_wins_default(owner) && std::ranges::find(redefined, owner) == redefined.end();
 }
 
-// L'autre action qui tient déjà cette touche.
+// The other action that already holds this key.
 std::optional<Action> other_owner(const KeyMap& map, Action action, const Chord& chord) {
   for (std::size_t other = 0; other < kActionCount; ++other)
     if (other != index(action) && map.chord(static_cast<Action>(other)) == chord)
@@ -352,7 +352,7 @@ KeysRead read_keys(std::string_view profile_toml) {
   }
   std::vector<Action> redefined;
   for (const auto& [key, node] : *keys) {
-    if (key.str().starts_with("profile_")) continue;  // les profils retirés d'un ancien user.toml
+    if (key.str().starts_with("profile_")) continue;  // the retired profiles of an old user.toml
     auto entry = read_entry(key.str(), node);
     if (!entry) {
       out.ignored.push_back(std::move(entry.error()));
@@ -362,8 +362,8 @@ KeysRead read_keys(std::string_view profile_toml) {
     out.map.chords_[index(action)] = entry->chord;
     redefined.push_back(action);
   }
-  // Les conflits après toutes les redéfinitions (échanger deux touches reste possible) : l'action en conflit
-  // reprend son raccourci par défaut s'il est libre, sinon aucun.
+  // Conflicts after all redefinitions (swapping two keys stays possible): the conflicting action takes back
+  // its default shortcut if it is free, otherwise none.
   const KeyMap defaults = KeyMap::defaults();
   for (const Action action : redefined) {
     const std::optional<Chord> chord = out.map.chord(action);
@@ -373,8 +373,8 @@ KeysRead read_keys(std::string_view profile_toml) {
       out.map.chords_[index(*owner)] = std::nullopt;
       continue;
     }
-    // Sans langue : le texte va à l'écran. « toggle_grade = Space (pause) » nomme l'action qui tient la
-    // touche.
+    // Untranslated: the text goes on screen. "toggle_grade = Space (pause)" names the action that holds the
+    // key.
     out.ignored.push_back(
         std::format("{} = {} ({})", action_name(action), format_chord(*chord), action_name(*owner)));
     const std::optional<Chord>& fallback = defaults.chord(action);

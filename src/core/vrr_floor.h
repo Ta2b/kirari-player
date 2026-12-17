@@ -1,6 +1,6 @@
-// Le plancher d'un écran à fréquence variable (VRR) : sous sa fréquence minimale, l'écran répète lui-même
-// l'image, à son rythme et pas au nôtre. Mieux vaut représenter l'image tenue à intervalles égaux, tous
-// au-dessus du plancher, que de la laisser durer puis rattraper (18,9 ms puis 2 ms).
+// The floor of a variable refresh rate (VRR) display: below its minimum frequency, the display repeats the
+// frame by itself, at its own rhythm and not ours. Better to present the held frame again at equal intervals,
+// all above the floor, than to let it last and then catch up (18.9 ms then 2 ms).
 #pragma once
 
 #include <algorithm>
@@ -8,13 +8,12 @@
 
 namespace kirari::core {
 
-// L'intervalle entre deux présentations d'une image tenue hold_us, sans jamais dépasser floor_us :
-// hold / ceil(hold / floor). Au plancher ou en dessous, ou sans plancher (floor_us ≤ 0), l'image ne se
-// représente pas : hold_us est rendu tel quel.
-// shortest_us : l'intervalle le plus court que l'écran tient (sa fréquence maximale ; 0 : inconnu). Jamais
-// plus de représentations qu'il n'en tient : une représentation plus serrée paraît au rafraîchissement
-// suivant et retarde d'autant l'image neuve d'après (mesuré en VRR à 165 Hz, pas de 7 ms : une image sur
-// deux représentée à 5,7 ms, l'écran tenu à 165 Hz, la suivante montrée à 12 ms au lieu de 7).
+// The interval between two presentations of a frame held for hold_us, never exceeding floor_us: hold /
+// ceil(hold / floor). At or below the floor, or without a floor (floor_us ≤ 0), the frame is not presented
+// again: hold_us is returned as is. shortest_us: the shortest interval the display holds (its maximum
+// frequency; 0: unknown). Never more presentations than it holds: a tighter presentation appears at the next
+// refresh and delays the next new frame by as much (measured with VRR at 165 Hz, 7 ms step: one frame in two
+// presented again at 5.7 ms, the display held at 165 Hz, the next one shown at 12 ms instead of 7).
 constexpr std::int64_t floor_step_us(std::int64_t hold_us, std::int64_t floor_us,
                                      std::int64_t shortest_us = 0) {
   if (hold_us <= 0 || floor_us <= 0 || hold_us <= floor_us) return hold_us;
@@ -23,7 +22,7 @@ constexpr std::int64_t floor_step_us(std::int64_t hold_us, std::int64_t floor_us
   return parts <= 1 ? hold_us : hold_us / parts;
 }
 
-// Le plancher en µs d'un écran dont la fréquence minimale est min_hz, avec 10 % de marge ; 0 si inconnue.
+// The floor in µs of a display whose minimum frequency is min_hz, with a 10 % margin; 0 if unknown.
 constexpr std::int64_t vrr_floor_us(int min_hz) {
   if (min_hz <= 0) return 0;
   return static_cast<std::int64_t>(1'000'000.0 / (static_cast<double>(min_hz) * 1.1));

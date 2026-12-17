@@ -1,26 +1,26 @@
-// Configuration de toml++, lue par chaque inclusion (TOML_CONFIG_HEADER, posé par
-// cmake/Dependencies.cmake sur kirari::dep::toml) au milieu de son préprocesseur : après sa
-// définition de TOML_ASSUME, avant celles de TOML_MAX_NESTED_VALUES et de TOML_ASSERT_ASSUME.
+// toml++ configuration, read by each inclusion (TOML_CONFIG_HEADER, set by cmake/Dependencies.cmake on
+// kirari::dep::toml) in the middle of its preprocessing: after its definition of TOML_ASSUME, before those of
+// TOML_MAX_NESTED_VALUES and TOML_ASSERT_ASSUME.
 #pragma once
 
-// La copie corrigée par cmake/TomlFixes.cmake : <toml++-kirari/toml.hpp>, jamais <toml++/toml.hpp>,
-// dont l'analyse a des comportements indéfinis sur un fichier mal formé.
+// The copy fixed by cmake/TomlFixes.cmake: <toml++-kirari/toml.hpp>, never <toml++/toml.hpp>, whose parser
+// has undefined behavior on a malformed file.
 #ifndef KIRARI_TOML_FIXED
 #error "inclure <toml++-kirari/toml.hpp>, la copie de toml++ corrigée par cmake/TomlFixes.cmake"
 #endif
 
-// Une version de toml++ qui lirait ce fichier avant sa propre définition de TOML_ASSUME
-// l'écraserait sans avertissement (en-tête système) : l'erreur le dit.
+// A version of toml++ that would read this file before its own definition of TOML_ASSUME would overwrite it
+// without a warning (system header): the error says so.
 #ifndef TOML_ASSUME
 #error "toml++ lit TOML_CONFIG_HEADER avant TOML_ASSUME : revoir src/core/toml_config.h"
 #endif
-// En Release, TOML_ASSERT_ASSUME devient __assume (MSVC) ou __builtin_assume (Clang) : une
-// précondition de l'analyse que toml++ croit acquise et qu'une entrée mal formée viole (comme
-// celle que corrige TomlFixes.cmake) laisserait le compilateur supprimer la branche qui rapporte
-// l'erreur. Rien n'est supposé : la vérification reste en Debug (TOML_ASSERT), sans effet ailleurs.
+// In Release, TOML_ASSERT_ASSUME becomes __assume (MSVC) or __builtin_assume (Clang): a parser precondition
+// that toml++ takes for granted and that a malformed input violates (like the one TomlFixes.cmake fixes)
+// would let the compiler remove the branch that reports the error. Nothing is assumed: the check stays in
+// Debug (TOML_ASSERT), without effect elsewhere.
 #undef TOML_ASSUME
 #define TOML_ASSUME(expr) static_cast<void>(0)
 
-// 128 valeurs imbriquées (tableaux, tables en ligne) au plus, au lieu de 256 : chaque niveau prend
-// environ 3 Ko de pile sous ASan, et la branche master de toml++ a baissé la limite pour ça.
+// At most 128 nested values (arrays, inline tables) instead of 256: each level takes about 3 KB of stack
+// under ASan, and toml++'s master branch lowered the limit for that reason.
 #define TOML_MAX_NESTED_VALUES 128

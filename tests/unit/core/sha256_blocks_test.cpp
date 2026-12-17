@@ -1,6 +1,5 @@
-// Les deux chemins de SHA-256 (instructions SHA du processeur, code portable) donnent le même résultat : sur
-// une machine à instructions SHA, les empreintes des tests onnx ne passent que par le premier
-// (C06-11).
+// Both SHA-256 paths (the processor's SHA instructions, portable code) give the same result: on a machine
+// with SHA instructions, the digests of the onnx tests only go through the first.
 #include "core/sha256_blocks.h"
 
 #include <array>
@@ -20,7 +19,7 @@ constexpr std::array<std::uint32_t, 8> kInitial = {0x6a09e667, 0xbb67ae85, 0x3c6
 }  // namespace
 
 TEST_CASE("SHA-256 : le chemin portable donne le vecteur « abc » de FIPS 180-2", "[sha256]") {
-  // « abc » bourré à un bloc : 0x80 puis la longueur en bits (24) sur 8 octets.
+  // "abc" padded to one block: 0x80 then the length in bits (24) over 8 bytes.
   std::array<std::uint8_t, 64> block{};
   block[0] = 'a';
   block[1] = 'b';
@@ -45,7 +44,7 @@ TEST_CASE("SHA-256 : le chemin du processeur et le chemin portable s'accordent",
     sha256_blocks_portable(portable, data.data(), blocks);
     CHECK(native == portable);
   }
-  // Un état de départ quelconque, pas seulement l'initial.
+  // An arbitrary starting state, not only the initial one.
   std::array<std::uint32_t, 8> start{};
   for (std::uint32_t& word : start) word = static_cast<std::uint32_t>(random());
   std::vector<std::uint8_t> data(64 * 5);

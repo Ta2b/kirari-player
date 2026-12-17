@@ -1,58 +1,58 @@
-// La place d'un thread face à la lecture : qui passe devant quand le processeur est plein.
+// A thread's place relative to playback: who goes first when the processor is full.
 //
-// Les threads de la lecture (rendu, calcul GPU, audio) doivent tenir leur cadence même quand un travail de
-// fond (la pré-analyse des plans, qui décode tout le fichier) occupe tous les cœurs. Chaque thread déclare
-// son rôle au début de son corps ; le système en fait ce qu'il sait faire :
-//   - Windows : MMCSS (« Playback », « Audio ») pour la lecture, mode de fond (processeur, E/S et mémoire)
-//     pour le fond ; ni l'un ni l'autre ne passe aux threads créés ensuite, d'où un seul thread de décodage
-//     pour la pré-analyse (media/shot_probe.cpp) ;
-//   - Linux : nice 10 pour le fond (hérité par les threads qu'il crée ensuite, ceux de FFmpeg compris) ;
-//     la lecture est relevée par un crochet que l'application installe (SDL_SetCurrentThreadPriority, qui
-//     passe par rtkit quand le système l'a). Cette hausse, elle, ne passe pas aux threads de module créés
-//     ensuite (return_to_base_priority, C34-01) ni aux processus qu'ils lancent ;
-//   - macOS : classes de qualité de service (interactive, utilitaire).
-// Jamais d'échec : un système qui refuse laisse le thread tel qu'il est, et le dit une fois par rôle au
-// crochet que l'application installe (set_role_refusal_reporter), qui le journalise (B20-06).
+// The playback threads (render, GPU compute, audio) must hold their rate even when background work (the shot
+// pre-analysis, which decodes the whole file) occupies all cores. Each thread declares its role at the start
+// of its body; the system does what it can with it:
+// - Windows: MMCSS ("Playback", "Audio") for playback, background mode (processor, I/O and memory) for the
+//     background; neither passes to threads created afterwards, hence a single decoding thread for the
+//     pre-analysis (media/shot_probe.cpp);
+// - Linux: nice 10 for the background (inherited by the threads it creates afterwards, FFmpeg's included);
+//     playback is raised by a hook that the application installs (SDL_SetCurrentThreadPriority, which goes
+//     through rtkit when the system has it). That raise does not pass to module threads created afterwards
+//     (return_to_base_priority) nor to the processes they launch;
+//   - macOS: quality of service classes (interactive, utility).
+// Never a failure: a system that refuses leaves the thread as it is, and says so once per role to the hook
+// that the application installs (set_role_refusal_reporter), which logs it.
 #pragma once
 
 namespace kirari {
 
 enum class ThreadRole {
-  Playback,    // rendu, calcul GPU de la lecture
+  Playback,    // render, GPU compute of playback
   Audio,       // sortie audio
-  Background,  // analyse, téléchargement : ne doit jamais retarder la lecture
+  Background,  // analysis, download: must never delay playback
 };
 
-// Relève la priorité du thread appelant ; rend vrai si le système l'a accordée. Le cœur ne dépend pas de SDL
-// : l'application installe ce crochet après SDL_Init. Sans crochet, la lecture garde la priorité normale.
+// Raises the calling thread's priority; returns true if the system granted it. The core does not depend on
+// SDL: the application installs this hook after SDL_Init. Without a hook, playback keeps normal priority.
 using PriorityRaiser = bool (*)() noexcept;
-// Installe le crochet et relève aussitôt le thread appelant (le principal, dont le rôle était posé plus tôt).
-// Rend vrai si le système l'a accordée.
+// Installs the hook and raises the calling thread at once (the main thread, whose role was set earlier).
+// Returns true if the system granted it.
 bool set_thread_priority_raiser(PriorityRaiser raiser) noexcept;
 
-// Le premier refus du système pour chaque rôle (MMCSS refusé, rtkit absent, nice refusé) : what dit lequel.
-// core_os n'a pas de journal : l'application installe ce crochet, qui y écrit.
+// The system's first refusal for each role (MMCSS refused, rtkit missing, nice refused): what says which.
+// core_os has no log: the application installs this hook, which writes there.
 using RoleRefusalReporter = void (*)(ThreadRole role, const char* what) noexcept;
 void set_role_refusal_reporter(RoleRefusalReporter reporter) noexcept;
 
-// Applique le rôle au thread appelant, pour toute sa vie ; rend faux si le système l'a refusé.
+// Applies the role to the calling thread, for its whole life; returns false if the system refused it.
 bool set_thread_role(ThreadRole role) noexcept;
 
-// Pose thread_start (core/thread.h) : chaque start_thread et start_task passe ensuite par
-// return_to_base_priority et reserve_crash_stack, et donne son nom au système (pthread_setname_np, 15 octets
-// sous Linux ; SetThreadDescription sous Windows), pour Nsight, gdb et les vidages de plantage (A20-11). À
-// appeler une fois au démarrage, avant le premier thread.
+// Sets thread_start (core/thread.h): each start_thread and start_task then goes through
+// return_to_base_priority and reserve_crash_stack, and gives its name to the system (pthread_setname_np, 15
+// bytes on Linux; SetThreadDescription on Windows), for Nsight, gdb and crash dumps. To call once at startup,
+// before the first thread.
 void install_system_thread_names() noexcept;
 
-// Linux (C34-01) : rend au thread appelant le nice qu'avait le thread principal avant sa hausse
-// (set_thread_priority_raiser), s'il est plus haut placé que lui : la hausse héritée de son créateur ne lui
-// revient pas. Un thread de fond (nice 10) reste où il est. Ailleurs, rien : MMCSS (Windows) et les classes
-// de qualité de service (macOS) ne passent pas aux threads créés.
+// Linux: gives the calling thread back the nice value the main thread had before its raise
+// (set_thread_priority_raiser), if it ranks higher than it: the raise inherited from its creator does not
+// pass on to it. A background thread (nice 10) stays where it is. Elsewhere, nothing: MMCSS (Windows) and
+// quality of service classes (macOS) do not pass to created threads.
 void return_to_base_priority() noexcept;
 
-// C34-05 : la pile que garde un thread pour son gestionnaire quand la sienne déborde, sans quoi le vidage de
-// plantage tourne sur une pile épuisée et ne laisse rien. Windows : SetThreadStackGuarantee ; ailleurs, une
-// pile de secours (sigaltstack) par thread.
+// The stack a thread keeps for its handler when its own overflows, without which the crash dump runs on an
+// exhausted stack and leaves nothing. Windows: SetThreadStackGuarantee; elsewhere, an alternate stack
+// (sigaltstack) per thread.
 inline constexpr unsigned long kCrashStackReserve = 64UL * 1024UL;
 void reserve_crash_stack() noexcept;
 

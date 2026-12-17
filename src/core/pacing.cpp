@@ -1,8 +1,8 @@
-// Réécrit d'après :
-//   - the-database/mpv@5afefa76 player/video.c:706-716 (calc_best_speed) : la vitesse
-//     ratio / rint(ratio) qui cale une image sur un nombre entier de vsyncs, bornée
-//     par un écart maximal. Seul le multiple 1 est gardé : un motif 1-2 saccade.
-// Comportement fixé par tests/unit/core/pacing_test.cpp.
+// Rewritten from:
+// - the-database/mpv@5afefa76 player/video.c:706-716 (calc_best_speed): the speed ratio / rint(ratio) that
+//   fits a frame on a whole number of vsyncs, bounded by a maximum deviation. Only multiple 1 is kept: a 1-2
+//   pattern judders.
+// Behavior pinned by tests/unit/core/pacing_test.cpp.
 #include "core/pacing.h"
 
 #include <cmath>

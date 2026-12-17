@@ -16,5 +16,5 @@ TEST_CASE("Noms des moteurs : stables et réciproques", "[engine_names]") {
   }
   CHECK(engine_name(EngineId::Cuda) == "cuda");
   CHECK_FALSE(parse_engine("TensorRT"));
-  CHECK(parse_engine("tensorrt") == EngineId::Cuda);  // l'ancien nom du module CUDA
+  CHECK(parse_engine("tensorrt") == EngineId::Cuda);  // the old name of the CUDA module
 }

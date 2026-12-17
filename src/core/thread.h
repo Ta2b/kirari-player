@@ -1,12 +1,12 @@
-// Démarrage des threads de module : la seule façon de lancer un std::jthread dans src/.
+// Starting module threads: the only way to launch a std::jthread in src/.
 //
-// Deux promesses, pour tous les modules :
-//   - le démarrage ne lève rien : un refus du système (std::system_error, mémoire)
-//     devient Refusal ThreadUnavailable, rendu par start_thread ;
-//   - aucune exception ne sort du corps : celle qui s'en échappe devient un refus
-//     ThreadFailed, remis au rapporteur du thread, puis le thread se termine.
-// Le corps reçoit le même rapporteur pour signaler ses propres refus.
-// Fait partie de core_types : aucune dépendance hors bibliothèque standard.
+// Two promises, for all modules:
+// - starting throws nothing: a system refusal (std::system_error, memory) becomes a ThreadUnavailable
+//     Refusal, returned by start_thread;
+// - no exception leaves the body: one that escapes becomes a ThreadFailed refusal, handed to the thread's
+//     reporter, then the thread ends.
+// The body receives the same reporter to report its own refusals. Part of core_types: no dependency outside
+// the standard library.
 #pragma once
 
 #include <atomic>
@@ -28,8 +28,8 @@
 
 namespace kirari {
 
-// Le refus qu'est devenue l'exception en cours, à appeler dans un bloc catch.
-// Ne lève jamais : sans mémoire pour le détail, le refus part sans détail.
+// The refusal the current exception became, to call in a catch block. Never throws: without memory for the
+// detail, the refusal goes without detail.
 inline Refusal refusal_from_exception(RefusalCode code, std::string_view where) noexcept {
   try {
     try {
@@ -44,8 +44,8 @@ inline Refusal refusal_from_exception(RefusalCode code, std::string_view where) 
   }
 }
 
-// Ce qu'un thread signale à son propriétaire, depuis le thread lui-même : le
-// rappel pousse d'ordinaire dans la boîte de app, ou vers l'OSD.
+// What a thread reports to its owner, from the thread itself: the callback usually pushes into app's inbox,
+// or toward the OSD.
 class ThreadReport {
  public:
   ThreadReport() = default;
@@ -53,13 +53,12 @@ class ThreadReport {
 
   explicit operator bool() const noexcept { return static_cast<bool>(sink_); }
 
-  // Ne lève jamais : une exception du rappel est perdue, faute d'un autre
-  // endroit où la signaler.
+  // Never throws: an exception from the callback is lost, for lack of another place to report it.
   void operator()(const Refusal& refusal) const noexcept {
     if (!sink_) return;
     try {
       sink_(refusal);
-    } catch (...) {  // NOLINT(bugprone-empty-catch) : dernier recours, rien à prévenir
+    } catch (...) {  // NOLINT(bugprone-empty-catch): last resort, nothing to warn
     }
   }
 
@@ -67,29 +66,28 @@ class ThreadReport {
   std::function<void(const Refusal&)> sink_;
 };
 
-// Ce que le système fait au début de chaque thread de module, avant son corps : core_os installe celui de la
-// plateforme (install_system_thread_names, thread_role.h), le cœur ne dépend d'aucun en-tête du système
-// (A20-11). Il donne le nom du thread au système (Nsight, gdb, vidages de plantage ; name nul : pas de nom),
-// rend sous Linux la priorité d'avant la hausse du thread principal, qui sinon passe à tout thread créé
-// ensuite (C34-01), et réserve sous Windows la pile du gestionnaire de plantage (C34-05). Nul : rien.
+// What the system does at the start of each module thread, before its body: core_os installs the platform's
+// (install_system_thread_names, thread_role.h), and the core depends on no system header. It gives the thread
+// name to the system (Nsight, gdb, crash dumps; null name: no name), on Linux restores the priority from
+// before the main thread was raised, which would otherwise pass to every thread created afterwards, and on
+// Windows reserves the crash handler's stack. Null: nothing.
 using ThreadStart = void (*)(const char* name) noexcept;
 inline std::atomic<ThreadStart>& thread_start() noexcept {
   static std::atomic<ThreadStart> start{nullptr};
   return start;
 }
 
-// Le corps d'un thread : il tourne jusqu'à la demande d'arrêt ou sa propre fin.
+// The body of a thread: it runs until it is asked to stop or ends by itself.
 template <class Body>
 concept ThreadBody =
     std::move_constructible<Body> && std::invocable<Body&, const std::stop_token&, const ThreadReport&>;
 
-// Lance body(stop, report) sur un std::jthread nommé name (« source », « audio »…), préparé par thread_start
-// quand il est posé (nom, priorité de base).
-// Refus : rapporteur absent (FieldMissing), thread refusé par le système (ThreadUnavailable).
-// Un refus de démarrage détruit body sans l'avoir appelé.
+// Runs body(stop, report) on a std::jthread named name ("source", "audio"…), prepared by thread_start when it
+// is set (name, base priority). Refusals: missing reporter (FieldMissing), thread refused by the system
+// (ThreadUnavailable). A start refusal destroys body without having called it.
 template <ThreadBody Body>
 std::expected<std::jthread, Refusal> start_thread(std::string_view name, ThreadReport report, Body body) {
-  // Tout ce qui alloue est dans le try (P2.33) : même le texte d'un refus ne fait pas lever start_thread.
+  // Everything that allocates is inside the try: even the text of a refusal does not make start_thread throw.
   try {
     if (!report) {
       return std::unexpected(
@@ -105,7 +103,7 @@ std::expected<std::jthread, Refusal> start_thread(std::string_view name, ThreadR
         report(refusal_from_exception(RefusalCode::ThreadFailed, where));
       }
     });
-  } catch (...) {  // std::system_error de std::thread, ou mémoire insuffisante
+  } catch (...) {  // std::system_error from std::thread, or out of memory
     try {
       return std::unexpected(
           refusal_from_exception(RefusalCode::ThreadUnavailable, std::format("thread {}", name)));
@@ -115,14 +113,13 @@ std::expected<std::jthread, Refusal> start_thread(std::string_view name, ThreadR
   }
 }
 
-// std::async(std::launch::async, fn) sans exception (P2.3) : l'exception du corps devient un refus
-// ThreadFailed, un thread refusé par le système un futur déjà prêt sur ThreadUnavailable. Nul seulement
-// sans mémoire pour ce futur.
-// Deux choses à savoir (A20-05) : la destruction du dernier futur ATTEND la fin de la tâche (règle de
-// std::async), donc une tâche longue reçoit un arrêt avant que son propriétaire ne la lâche ; et sous MSVC la
-// tâche tourne sur le pool de Windows, sur un thread réutilisé : elle ne pose ni rôle (set_thread_role) ni
-// thread_local qui lui survivrait. Pour un travail long ou de fond, start_thread. Comme start_thread, la
-// tâche passe d'abord par thread_start (priorité de base, C34-01), sans nom sur le pool de Windows.
+// std::async(std::launch::async, fn) without exceptions: the body's exception becomes a ThreadFailed refusal,
+// a thread refused by the system a future already ready with ThreadUnavailable. Null only without memory for
+// this future. Two things to know: destroying the last future WAITS for the task to end (std::async's rule),
+// so a long task receives a stop before its owner lets go of it; and under MSVC the task runs on the Windows
+// pool, on a reused thread: it sets neither a role (set_thread_role) nor a thread_local that would outlive
+// it. For long or background work, start_thread. Like start_thread, the task first goes through thread_start
+// (base priority), without a name on the Windows pool.
 template <class T, class Fn>
 std::shared_ptr<std::future<std::expected<T, Refusal>>> start_task(std::string_view name, Fn fn) noexcept {
   using Result = std::expected<T, Refusal>;
@@ -133,7 +130,7 @@ std::shared_ptr<std::future<std::expected<T, Refusal>>> start_task(std::string_v
           if (const ThreadStart start = thread_start().load(std::memory_order_acquire)) {
 #if defined(_MSC_VER)
             static_cast<void>(label);
-            start(nullptr);  // un thread du pool, réutilisé : il ne garde pas le nom d'une tâche
+            start(nullptr);  // a pool thread, reused: it does not keep a task's name
 #else
             start(label.c_str());
 #endif

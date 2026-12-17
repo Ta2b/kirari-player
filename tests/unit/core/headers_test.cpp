@@ -1,4 +1,4 @@
-// Chaque en-tête de core_types se compile seul.
+// Each header of core_types compiles alone.
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/frame.h"

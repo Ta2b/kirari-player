@@ -1,15 +1,14 @@
-// Le manifeste d'une mise à jour du lecteur (docs/ARCHITECTURE.md, 4.5) : un petit fichier TOML publié avec
-// la release, signé en Ed25519 (manifest.toml.sig, en hexadécimal) ; le lecteur ne croit rien qui n'est pas
-// signé.
+// The manifest of a player update (docs/ARCHITECTURE.md): a small TOML file published with the release,
+// signed in Ed25519 (manifest.toml.sig, in hexadecimal); the player believes nothing that is not signed.
 //
 //   version = "0.5.0"
-//   expires = "2027-02-27"     # au-delà, le manifeste est refusé : un ancien ne se rejoue pas
+//   expires = "2027-02-27"     # beyond it, the manifest is refused: an old one cannot be replayed
 //   notes_url = "https://github.com/…/releases/tag/v0.5.0"
-//   revoked_keys = ["…"]      # clés publiques (64 chiffres hexadécimaux) que le lecteur ne croit plus
+//   revoked_keys = ["…"]      # public keys (64 hexadecimal digits) the player no longer trusts
 //
-// Le lecteur ne lit que ces champs (B26-07). Le manifeste porte aussi, pour verify-download.sh, le canal, la
-// date et une section par archive ([linux-x64]… avec url, sha256, size) : il les ignore, de sorte qu'une
-// section abîmée pour une plateforme ne prive personne de sa notification.
+// The player only reads these fields. For verify-download.sh, the manifest also carries the channel, the date
+// and one section per archive ([linux-x64]… with url, sha256, size): it ignores them, so that a damaged
+// section for one platform deprives no one of their notification.
 #pragma once
 
 #include <array>
@@ -26,24 +25,24 @@
 namespace kirari::core {
 
 struct UpdateManifest {
-  std::string version;              // « 0.5.0 » ou « 0.5.0-rc.1 »
-  std::chrono::sys_days expires{};  // jour UTC après lequel le manifeste ne vaut plus
+  std::string version;              // "0.5.0" or "0.5.0-rc.1"
+  std::chrono::sys_days expires{};  // UTC day after which the manifest is no longer valid
   std::string notes_url;
-  std::vector<std::string> revoked_keys;  // clés publiques retirées, en hexadécimal minuscule
+  std::vector<std::string> revoked_keys;  // revoked public keys, in lowercase hexadecimal
 };
 
-// Refus pour un TOML mal formé, une version illisible, une clé révoquée qui n'est pas hexadécimale sur 64
-// chiffres, une notes_url qui n'est pas en https, un expires absent ou illisible (AAAA-MM-JJ).
+// Refusal for malformed TOML, an unreadable version, a revoked key that is not 64 hexadecimal digits, a
+// notes_url that is not https, a missing or unreadable expires (YYYY-MM-DD).
 std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view toml_text);
-// Le manifeste a passé son expiration (today en UTC) : un manifeste signé ancien, rejoué pour geler les mises
-// à jour, ne vaut plus.
+// The manifest is past its expiry (today in UTC): an old signed manifest, replayed to freeze updates, is no
+// longer valid.
 inline bool manifest_expired(const UpdateManifest& manifest, std::chrono::sys_days today) {
   return today > manifest.expires;
 }
 
-// Les versions « majeure.mineure.correctif[-préversion.N] » : <0, 0, >0. Une préversion précède sa version
-// finale (0.5.0-rc.2 < 0.5.0) ; deux préversions de même début se comparent par leur nombre final. nullopt si
-// l'un des textes n'est pas une version.
+// Versions "major.minor.patch[-prerelease.N]": <0, 0, >0. A pre-release comes before its final version
+// (0.5.0-rc.2 < 0.5.0); two pre-releases with the same start compare by their final number. nullopt if one of
+// the texts is not a version.
 std::optional<int> compare_versions(std::string_view a, std::string_view b);
 
 }  // namespace kirari::core

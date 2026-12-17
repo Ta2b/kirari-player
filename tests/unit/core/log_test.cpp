@@ -20,7 +20,7 @@
 
 namespace {
 
-// Un puits qui garde « canal : message » de chaque ligne reçue.
+// A sink that keeps "channel: message" for each received line.
 class Capture {
  public:
   spdlog::sink_ptr sink() {
@@ -72,16 +72,16 @@ TEST_CASE("Journal : un canal n'entre pas au registre de spdlog", "[log]") {
   const std::shared_ptr<spdlog::logger> channel = kirari::log_channel("prepare");
   CHECK(channel->name() == "prepare");
   CHECK(spdlog::get("prepare") == nullptr);
-  CHECK(channel == kirari::log_channel("prepare"));  // 1.11 : un canal par module, gardé
+  CHECK(channel == kirari::log_channel("prepare"));  // one channel per module, kept
 }
 
 TEST_CASE("Journal : un seul canal par module, refait quand les puits changent", "[core][log]") {
   Capture capture;
   kirari::install_log_sinks({capture.sink()}, spdlog::level::info);
   const auto first = kirari::log_channel("unique");
-  CHECK(kirari::log_channel("unique") == first);  // le même logger, pas un nouveau à chaque appel
+  CHECK(kirari::log_channel("unique") == first);  // the same logger, not a new one at each call
   CHECK(kirari::log_channel("autre") != first);
-  // Un niveau réinstallé : le canal se refait et suit le niveau.
+  // A reinstalled level: the channel is rebuilt and follows the level.
   kirari::install_log_sinks({capture.sink()}, spdlog::level::warn);
   const auto again = kirari::log_channel("unique");
   CHECK(again != first);
@@ -118,7 +118,7 @@ TEST_CASE("Journal nettoyé : frontière de composant, disques montés, casse so
 TEST_CASE("Journal nettoyé : un point final et les barres inverses doublées (B20-02)", "[log]") {
   kirari::set_log_home("/home/jean");
   CHECK(kirari::redact_log_text("dossier /home/jean.") == "dossier ~.");
-  CHECK(kirari::redact_log_text("dossier /home/jean.x") == "dossier /home/jean.x");  // un autre dossier
+  CHECK(kirari::redact_log_text("dossier /home/jean.x") == "dossier /home/jean.x");  // another directory
   CHECK(kirari::redact_log_text("/home/jean/.cache") == "~/.cache");
   kirari::set_log_home("C:\\Users\\jean");
   CHECK(kirari::redact_log_text("C:\\\\Users\\\\jean\\\\x") == "~\\\\x");
@@ -148,15 +148,15 @@ TEST_CASE("Journal nettoyé : les chemins sont réduits au nom de leur fichier (
   CHECK(kirari::reduce_log_paths("journal : ~/.local/share/kirari/kirari.log · kirari 1.0") ==
         "journal : …/kirari.log · kirari 1.0");
   CHECK(kirari::reduce_log_paths("vidéo /run/media/x/Données SSD/a.mkv, 24 i/s") == "vidéo …/a.mkv, 24 i/s");
-  CHECK(kirari::reduce_log_paths("1/2 et /s") == "1/2 et /s");  // pas des dossiers
-  // C20-01 : une fraction ou une parenthèse après le nom ne le mange plus.
+  CHECK(kirari::reduce_log_paths("1/2 et /s") == "1/2 et /s");  // not directories
+  // A fraction or a parenthesis after the name no longer eats it.
   CHECK(kirari::reduce_log_paths("ouvre /home/jean/Videos/ep01.mkv (24000/1001 fps, 1920x1080)") ==
         "ouvre …/ep01.mkv (24000/1001 fps, 1920x1080)");
   CHECK(kirari::reduce_log_paths("modèle /srv/kirari/models/span.onnx chargé en 0.8 s (cache 3/4)") ==
         "modèle …/span.onnx chargé en 0.8 s (cache 3/4)");
   CHECK(kirari::reduce_log_paths("échec '/home/jean/Videos/ep.mkv' (lu 1/2)") == "échec '…/ep.mkv' (lu 1/2)");
   CHECK(kirari::reduce_log_paths("vidéo /home/jean/Anime (2020)/ep.mkv") == "vidéo …/ep.mkv");
-  // Le puits : le dossier personnel, puis les chemins.
+  // The sink: the home directory, then the paths.
   std::vector<std::string> seen;
   kirari::set_log_home("/home/jean");
   const auto sink = kirari::redacting_sink(
@@ -167,7 +167,7 @@ TEST_CASE("Journal nettoyé : les chemins sont réduits au nom de leur fichier (
   kirari::set_log_home("");
   REQUIRE(seen.size() == 1);
   CHECK(seen.front() == "cache …/x.bin");
-  // C35-05 : un nom de fichier qui porte un saut de ligne ou une séquence ESC n'écrit pas de fausse ligne.
+  // A file name that carries a line break or an ESC sequence does not write a fake line.
   sink->log(
       spdlog::details::log_msg("app", spdlog::level::info, "ouvre Ep 01\n[app] [info] faux\x1b[31m.mkv"));
   REQUIRE(seen.size() == 2);
@@ -189,7 +189,7 @@ TEST_CASE("Journal : le fichier s'ouvre par son chemin et tourne en parts (B33-0
     sink->log(spdlog::details::log_msg("app", spdlog::level::info, text));
   };
   write("premiere ligne de quarante caracteres..");
-  write("deuxieme ligne de quarante caracteres..");  // dépasse 64 : la première part passe en .1
+  write("deuxieme ligne de quarante caracteres..");  // exceeds 64: the first part moves to .1
   write("troisieme ligne de quarante caracteres.");
   write("quatrieme ligne de quarante caracteres.");
   sink->flush();
@@ -200,9 +200,9 @@ TEST_CASE("Journal : le fichier s'ouvre par son chemin et tourne en parts (B33-0
   CHECK(read(file).contains("quatrieme"));
   CHECK(read(dir / "kirari.1.log").contains("troisieme"));
   CHECK(read(dir / "kirari.2.log").contains("deuxieme"));
-  CHECK_FALSE(fs::exists(dir / "kirari.3.log"));  // la première, au-delà des deux parts, est partie
+  CHECK_FALSE(fs::exists(dir / "kirari.3.log"));  // the first one, beyond the two parts, is gone
   CHECK(kirari::log_file_sink(dir / "absent" / "kirari.log", 64, 2) == nullptr);
-  sink.reset();  // kirari.log refermé : Windows refuse de retirer un fichier ouvert
+  sink.reset();  // kirari.log closed again: Windows refuses to remove an open file
   fs::remove_all(dir.parent_path());
 }
 
@@ -220,7 +220,7 @@ TEST_CASE("Journal : les séances d'avant tournent avec leurs parts (C18-10)", "
   put("kirari.1.log", "séance 3, part 1");
   put("kirari.log.1", "séance 2");
   put("kirari.1.log.1",
-      "séance 1, part 1");  // plus ancienne que kirari.log.1 : la séance 2 n'avait qu'une part
+      "séance 1, part 1");  // older than kirari.log.1: session 2 only had one part
   put("kirari.log.2", "séance 1");
   put("kirari.log.3", "séance 0");
   kirari::rotate_session_logs(dir / "kirari.log", 3, 2);
@@ -229,7 +229,7 @@ TEST_CASE("Journal : les séances d'avant tournent avec leurs parts (C18-10)", "
   CHECK(read("kirari.1.log.1") == "séance 3, part 1");
   CHECK(read("kirari.log.2") == "séance 2");
   CHECK(read("kirari.1.log.2") == "séance 1, part 1");
-  CHECK(read("kirari.log.3") == "séance 1");  // la séance 0, au-delà des trois gardées, est partie
+  CHECK(read("kirari.log.3") == "séance 1");  // session 0, beyond the three kept, is gone
   CHECK_FALSE(fs::exists(dir / "kirari.log.4"));
   fs::remove_all(dir);
 }

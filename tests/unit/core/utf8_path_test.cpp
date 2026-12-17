@@ -1,4 +1,4 @@
-// Les chemins en UTF-8 (core/utf8_path.h) : ce que Windows lirait autrement dans sa page ANSI.
+// Paths in UTF-8 (core/utf8_path.h): what Windows would otherwise read in its ANSI code page.
 #include "core/utf8_path.h"
 
 #include <string>

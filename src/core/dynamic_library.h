@@ -1,5 +1,5 @@
-// Bibliothèque chargée à l'exécution : dlopen sous Linux, LoadLibraryExW sous Windows.
-// Fermée à la destruction ; un symbole ne sert que tant qu'elle vit.
+// Library loaded at run time: dlopen on Linux, LoadLibraryExW on Windows. Closed on destruction; a symbol is
+// only valid while it lives.
 #pragma once
 
 #include <algorithm>
@@ -16,10 +16,10 @@
 
 namespace kirari {
 
-// Chemin en texte UTF-8 pour les messages : path::string() lève sous Windows sur un caractère hors de la
-// page de code ANSI.
+// Path as UTF-8 text for messages: path::string() throws on Windows for a character outside the ANSI code
+// page.
 inline std::string library_path_text(const std::filesystem::path& path) {
-  std::string text = core::to_utf8(path);  // jamais de levée, même sur un nom NTFS sans UTF-8 (C20-09)
+  std::string text = core::to_utf8(path);  // never throws, even on an NTFS name without valid UTF-8
 #ifdef _WIN32
   std::ranges::replace(text, '\\', '/');
 #endif
@@ -27,19 +27,18 @@ inline std::string library_path_text(const std::filesystem::path& path) {
 }
 
 enum class SymbolScope : std::uint8_t {
-  Local,   // RTLD_LOCAL : symboles réservés aux bibliothèques qui en dépendent
-  Global,  // RTLD_GLOBAL : visibles des bibliothèques ouvertes ensuite
+  Local,   // RTLD_LOCAL: symbols reserved to the libraries that depend on it
+  Global,  // RTLD_GLOBAL: visible to the libraries opened afterwards
 };
 
 class DynamicLibrary {
  public:
-  // Refuse (LibraryUnavailable) un chemin relatif, ou avec le message du chargeur du système.
+  // Refuses (LibraryUnavailable) a relative path, or with the system loader's message.
   static std::expected<DynamicLibrary, Refusal> open(const std::filesystem::path& path,
                                                      SymbolScope scope = SymbolScope::Local);
-  // Une bibliothèque du système, par son nom seul (« libvulkan.so.1 », « vulkan-1.dll ») : le chargeur du
-  // système la cherche dans ses dossiers à lui (sous Windows, System32 seulement : ni le PATH, ni le dossier
-  // du lecteur, ni ceux des bibliothèques déjà ouvertes). Réservé aux noms fixés dans le code : un nom venu
-  // d'un fichier passe par open.
+  // A system library, by its bare name ("libvulkan.so.1", "vulkan-1.dll"): the system loader searches its own
+  // directories (on Windows, System32 only: neither PATH, nor the player directory, nor those of libraries
+  // already open). Reserved for names fixed in the code: a name read from a file goes through open.
   static std::expected<DynamicLibrary, Refusal> open_system(const char* name);
 
   DynamicLibrary(DynamicLibrary&& other) noexcept;
@@ -50,7 +49,7 @@ class DynamicLibrary {
 
   const std::filesystem::path& path() const { return path_; }
 
-  // Fn est un type de fonction : symbol<RunFn>("NvVFX_Run") rend un RunFn*.
+  // Fn is a function type: symbol<RunFn>("NvVFX_Run") returns a RunFn*.
   template <class Fn>
   std::expected<Fn*, Refusal> symbol(const char* name) const {
     void* address = raw_symbol(name);
@@ -59,8 +58,8 @@ class DynamicLibrary {
           Refusal{RefusalCode::LibraryUnavailable,
                   std::format("symbole {} absent de {}", name, library_path_text(path_.filename()))});
     }
-    // void* vers pointeur de fonction : admis sous condition par C++, garanti par POSIX
-    // (dlsym) et par Windows (GetProcAddress).
+    // void* to function pointer: conditionally supported by C++, guaranteed by POSIX (dlsym) and by Windows
+    // (GetProcAddress).
     static_assert(std::is_function_v<Fn> && sizeof(Fn*) == sizeof(void*));
     return reinterpret_cast<Fn*>(address);
   }

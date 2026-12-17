@@ -1,5 +1,5 @@
-// La file asynchrone du journal, dans un binaire à lui : le journal asynchrone ne se pose qu'une fois par
-// processus (install_log_sinks), les autres tests du journal sont synchrones.
+// The log's asynchronous queue, in a binary of its own: the asynchronous log is only set once per process
+// (install_log_sinks), the other log tests are synchronous.
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -18,7 +18,7 @@ TEST_CASE("Journal : les lignes jetées par la file pleine sont comptées dans l
   std::vector<std::string> lines;
   std::atomic<bool> held{true};
   std::atomic<bool> first_seen{false};
-  // Le disque qui ralentit : la première ligne bloque l'écriture tant que held tient.
+  // The disk slowing down: the first line blocks writing while held holds.
   auto slow = std::make_shared<spdlog::sinks::callback_sink_mt>([&](const spdlog::details::log_msg& msg) {
     first_seen = true;
     while (held) std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -32,8 +32,8 @@ TEST_CASE("Journal : les lignes jetées par la file pleine sont comptées dans l
   for (std::size_t i = 0; i < kirari::kLogQueue + kExtra; ++i)
     kirari::log_channel("app")->info("ligne {}", i);
   held = false;
-  // La file se vide (la première, les kLogQueue gardées et la ligne du compte) avant la dernière, qui ne
-  // déborde donc pas.
+  // The queue drains (the first line, the kLogQueue kept ones and the count line) before the last one, which
+  // therefore does not overflow.
   for (int waited = 0; waited < 10000; ++waited) {
     {
       const std::scoped_lock lock(mutex);

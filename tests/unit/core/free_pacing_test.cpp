@@ -1,5 +1,5 @@
-// La cadence du mode Instantané sur écran à fréquence fixe (FreeInputs::steady, core/free_grid.h) : Stable
-// arrondit le pas à un nombre entier de périodes, Maximale garde le pas moyen du GPU.
+// The pacing of Instant mode on a fixed-rate display (FreeInputs::steady, core/free_grid.h): Steady rounds
+// the step to a whole number of periods, Highest rate keeps the GPU's average step.
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -20,7 +20,7 @@ SourceStamp stamp(std::uint32_t id, std::int64_t pts) {
   return {.id = {id}, .pts_us = pts, .epoch = 0};
 }
 
-// Les écarts entre images consécutives, en périodes d'écran, sur `pairs` paires au pas `step_us`.
+// The gaps between consecutive frames, in display periods, over `pairs` pairs at step `step_us`.
 std::map<std::int64_t, int> gaps(bool steady, std::int64_t step_us, int pairs = 240,
                                  std::int64_t vsync = kPeriod, std::int64_t min_gap = 0) {
   FreeGrid grid;
@@ -46,11 +46,11 @@ std::map<std::int64_t, int> gaps(bool steady, std::int64_t step_us, int pairs = 
 
 TEST_CASE("Cadence Stable : un pas d'un peu plus d'une période donne deux périodes à chaque image",
           "[core][free][pacing]") {
-  // Séance du 1er décembre (TemporalFix, 165 Hz) : un pas de 6,4 ms.
+  // A recorded session (TemporalFix, 165 Hz): a 6.4 ms step.
   const auto steady = gaps(true, 6'400);
   REQUIRE(steady.size() == 1);
   CHECK(steady.begin()->first == 2);
-  // Maximale, le comportement d'avant : surtout une période, parfois deux, dans un ordre irrégulier.
+  // Highest rate, the earlier behavior: mostly one period, sometimes two, in an irregular order.
   const auto highest = gaps(false, 6'400);
   CHECK(highest.at(1) > highest.at(2));
   CHECK(highest.at(2) > 0);
@@ -59,13 +59,13 @@ TEST_CASE("Cadence Stable : un pas d'un peu plus d'une période donne deux péri
 TEST_CASE("Cadence Stable : rien ne change tant que le pas tient dans une période", "[core][free][pacing]") {
   CHECK(gaps(true, 5'000) == gaps(false, 5'000));
   CHECK(gaps(true, kPeriod) == gaps(false, kPeriod));
-  // Quelques µs de plus que la période (arrondis du temps de contenu) restent une période.
+  // A few µs more than the period (content time rounding) stays one period.
   const auto rounding = gaps(true, kPeriod + 20);
   REQUIRE(rounding.size() == 1);
   CHECK(rounding.begin()->first == 1);
 }
 
-// D04-6 (M7) : un plafond d'une période et quelques µs (arrondis) reste une période en cadence Stable.
+// A cap of one period and a few µs (rounding) stays one period with Steady pacing.
 TEST_CASE("Cadence Stable : un plafond d'une période et quelques µs garde une période",
           "[core][free][pacing]") {
   const auto capped = gaps(true, 5'000, 240, kPeriod, kPeriod + 20);
@@ -73,9 +73,9 @@ TEST_CASE("Cadence Stable : un plafond d'une période et quelques µs garde une 
   CHECK(capped.begin()->first == 1);
 }
 
-// D04-6 (M5) : la phase mesurée de l'écran bouge de quelques µs d'une paire à l'autre (arrondis du retour de
-// présentation). Le dernier instant émis, calé sur l'ancienne grille, plus une période tombe alors juste
-// après un vsync de la nouvelle : sans la marge d'un huitième de période, l'instant suivant en sauterait un.
+// The measured display phase moves by a few µs from one pair to the next (rounding of the presentation
+// feedback). The last emitted instant, aligned on the old grid, plus one period then falls just after a vsync
+// of the new one: without the margin of an eighth of a period, the next instant would skip one.
 TEST_CASE("Cadence Maximale : une phase d'écran qui tremble de 3 µs ne saute aucun vsync",
           "[core][free][pacing]") {
   FreeGrid grid;
@@ -95,7 +95,7 @@ TEST_CASE("Cadence Maximale : une phase d'écran qui tremble de 3 µs ne saute a
   }
   CAPTURE(out);
   REQUIRE_FALSE(out.empty());
-  CHECK(out.rbegin()->first == 1);  // une image à chaque vsync, aucune tenue deux
+  CHECK(out.rbegin()->first == 1);  // one frame at each vsync, none held for two
 }
 
 TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
@@ -109,7 +109,7 @@ TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
     vrr_steady.steady = true;
     const CadenceStep step_a = steady.push(stamp(k + 1, k * kSourcePeriod), vrr_steady);
     const CadenceStep step_b = highest.push(stamp(k + 1, k * kSourcePeriod), vrr);
-    const auto a = step_a.instants();  // vues sur les étapes, gardées vivantes
+    const auto a = step_a.instants();  // seen on the steps, kept alive
     const auto b = step_b.instants();
     REQUIRE(a.size() == b.size());
     for (std::size_t i = 0; i < a.size(); ++i) CHECK(a[i].pts_us == b[i].pts_us);
@@ -128,11 +128,11 @@ TEST_CASE("Cadence Stable : l'hystérésis ne redescend qu'avec une marge", "[co
   };
   push(1, 6'400);
   CHECK(grid.steady_periods() == 2);
-  push(2, 5'700);  // sous une période, mais pas assez : le pas mesuré oscille
+  push(2, 5'700);  // under one period, but not by enough: the measured step varies
   CHECK(grid.steady_periods() == 2);
-  push(3, 5'500);  // sous 92 % d'une période : une période
+  push(3, 5'500);  // under 92 % of a period: one period
   CHECK(grid.steady_periods() == 1);
-  push(4, 13'000);  // une scène lourde : trois périodes tout de suite
+  push(4, 13'000);  // a heavy scene: three periods at once
   CHECK(grid.steady_periods() == 3);
   grid.reset();
   CHECK(grid.steady_periods() == 1);
@@ -140,7 +140,7 @@ TEST_CASE("Cadence Stable : l'hystérésis ne redescend qu'avec une marge", "[co
 
 TEST_CASE("Écran fixe : un plafond entre une et deux périodes garde sa cadence moyenne",
           "[core][free][pacing]") {
-  // 144 i/s sur un écran fixe de 165 Hz : deux périodes à chaque image donnaient 82,5 i/s.
+  // 144 fps on a fixed 165 Hz display: two periods at each frame gave 82.5 fps.
   const std::int64_t cap = 1'000'000 / 144;
   const auto highest = gaps(false, 3'000, 240, kPeriod, cap);
   int frames = 0;
@@ -153,7 +153,7 @@ TEST_CASE("Écran fixe : un plafond entre une et deux périodes garde sa cadence
   const double mean_us = static_cast<double>(periods * kPeriod) / frames;
   CHECK(mean_us == Catch::Approx(static_cast<double>(cap)).epsilon(0.03));
   CHECK(highest.at(1) > highest.at(2));
-  // Stable : un nombre entier de périodes, le plus petit qui tient le plafond.
+  // Steady: a whole number of periods, the smallest that holds the cap.
   const auto steady = gaps(true, 3'000, 240, kPeriod, cap);
   REQUIRE(steady.size() == 1);
   CHECK(steady.begin()->first == 2);

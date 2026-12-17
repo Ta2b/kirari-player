@@ -1,13 +1,13 @@
-// Phase des vsyncs d'un écran à fréquence fixe, suivie sur des instants où un vsync a été vu (µs, horloge
-// hôte). Pur. Un instant n'est une mesure que si l'écran l'a imposé : le retour d'une acquisition qui a
-// attendu la libération d'une image (file FIFO pleine). L'heure où une présentation est soumise ou rendue par
-// le pilote n'en est pas une : elle suit l'heure choisie par la boucle, elle-même tirée de cette phase, et la
-// phase se nourrirait d'elle-même sans jamais voir l'écran (A12-03).
+// Vsync phase of a fixed-rate display, followed over instants when a vsync was seen (µs, host clock). Pure.
+// An instant is only a measurement if the display imposed it: the return of an acquire that waited for an
+// image to be released (full FIFO queue). The time when a presentation is submitted or returned by the driver
+// is not one: it follows the time chosen by the loop, itself drawn from this phase, and the phase would feed
+// on itself without ever seeing the display.
 //
-// La position de chaque instant modulo la période est un point sur un cercle ; leur moyenne exponentielle
-// (vecteur) donne la phase, et sa longueur dit s'ils s'accordent. La phase n'est connue (known) qu'après
-// kMinNotes instants qui s'accordent : des instants quelconques, répartis sur la période, ne la rendent
-// jamais connue. Elle suit la dérive de l'écran et de l'horloge sans accumuler d'erreur.
+// The position of each instant modulo the period is a point on a circle; their exponential average (a vector)
+// gives the phase, and its length says whether they agree. The phase is only known (known) after kMinNotes
+// instants that agree: arbitrary instants, spread over the period, never make it known. It follows the drift
+// of the display and of the clock without accumulating error.
 #pragma once
 
 #include <cstdint>
@@ -17,35 +17,35 @@ namespace kirari::core {
 class VsyncPhase {
  public:
   static constexpr double kSmoothing = 0.08;
-  // Assez d'instants pour que la moyenne ait presque tout son poids (1 − 0,92²⁴ = 0,86) : sur 2 000 tirages
-  // de dix minutes, des instants au hasard ne passent jamais le seuil d'accord (4 fois sur 2 000 avec 8
-  // instants). Le prix : la phase d'un écran à 60 Hz se connaît après 0,4 s de vsyncs vus.
+  // Enough instants for the average to have almost all its weight (1 − 0.92²⁴ = 0.86): over 2,000 draws of
+  // ten minutes, random instants never pass the agreement threshold (4 times in 2,000 with 8 instants). The
+  // price: the phase of a 60 Hz display is known after 0.4 s of seen vsyncs.
   static constexpr int kMinNotes = 24;
-  // Longueur du vecteur moyen au-dessus de laquelle les instants s'accordent : 0,8 vaut un écart type
-  // d'environ un dixième de période ; des instants au hasard donnent 0,2 à 0,4.
+  // Length of the mean vector above which the instants agree: 0.8 is a standard deviation of about a tenth of
+  // a period; random instants give 0.2 to 0.4.
   static constexpr double kAgreement = 0.8;
-  // B12-07 : sans instant vu depuis ce temps (aucune acquisition n'a attendu, GPU juste), la phase vieillit
-  // avec l'écart entre la période annoncée et la réelle (8 µs par vsync de 165 Hz annoncés à 164,78 réels :
-  // 1,3 ms par seconde) ; au-delà, elle est tenue pour inconnue et les instants ne se calent plus sur elle.
+  // Without an instant seen for this long (no acquire waited, GPU barely keeping up), the phase ages with the
+  // gap between the announced and the real period (8 µs per vsync for 165 Hz announced at 164.78 real: 1.3 ms
+  // per second); beyond it, it is held as unknown and instants no longer align on it.
   static constexpr std::int64_t kStaleUs = 500'000;
 
-  // La période a changé (autre écran, autre mode) : la phase repart.
+  // The period changed (another display, another mode): the phase starts over.
   void set_period(std::int64_t period_us);
   std::int64_t period_us() const { return period_us_; }
-  // Un vsync vu à host_us.
+  // A vsync seen at host_us.
   void note(std::int64_t host_us);
   bool known() const;
-  // Connue, et un instant vu depuis moins de kStaleUs à host_us.
+  // Known, and an instant seen less than kStaleUs before host_us.
   bool fresh(std::int64_t host_us) const { return known() && host_us - last_note_us_ <= kStaleUs; }
-  // Le vsync (instant hôte) le plus proche de host_us ; host_us si la phase est inconnue.
-  std::int64_t nearest(std::int64_t host_us) const;  // pas « near » : une macro de windows.h
+  // The vsync (host instant) closest to host_us; host_us if the phase is unknown.
+  std::int64_t nearest(std::int64_t host_us) const;  // not "near": a windows.h macro
 
  private:
-  double phase_us() const;  // modulo period_us_, dans [0, period)
+  double phase_us() const;  // modulo period_us_, in [0, period)
   std::int64_t period_us_ = 0;
-  double cos_ = 0.0;  // moyenne exponentielle du point du cercle
+  double cos_ = 0.0;  // exponential average of the point on the circle
   double sin_ = 0.0;
-  double weight_ = 0.0;  // poids reçu par la moyenne : corrige son départ de zéro
+  double weight_ = 0.0;  // weight received by the average: corrects its start from zero
   int notes_ = 0;
   std::int64_t last_note_us_ = 0;
 };

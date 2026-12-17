@@ -1,4 +1,4 @@
-// Vocabulaire partagé par tous les modules. Aucune dépendance hors bibliothèque standard.
+// Vocabulary shared by all modules. No dependency outside the standard library.
 #pragma once
 
 #include <cstdint>
@@ -9,89 +9,88 @@
 
 namespace kirari {
 
-// Identifie une source d'images : la vidéo décodée, ou la sortie d'un niveau
-// d'interpolation qui devient la source du niveau suivant.
+// Identifies an image source: the decoded video, or the output of an interpolation level that becomes the
+// source of the next level.
 struct SourceId {
   std::uint32_t value = 0;
   friend bool operator==(SourceId, SourceId) = default;
 };
 
-// Toute erreur qui traverse une frontière de module est un refus nommé,
-// renvoyé par std::expected<T, Refusal> et affiché tel quel.
-// Les codes de refus, une ligne chacun : l'énumération et son nom (name) en viennent (P5.18).
+// Every error that crosses a module boundary is a named refusal, returned through std::expected<T, Refusal>
+// and shown as is. The refusal codes, one line each: the enumeration and its name (name) come from it.
 #define KIRARI_REFUSAL_CODES(X)                                                                              \
-  X(ProfileUnreadable) /* fichier absent ou TOML invalide */                                                 \
-  X(FieldMissing)      /* clé obligatoire absente */                                                         \
-  X(FieldType)         /* clé du mauvais type */                                                             \
-  X(FieldOutOfRange)   /* valeur hors de sa plage constexpr */                                               \
-  X(ModelUnavailable)  /* modèle absent des capacités */                                                     \
-  X(HdrUnavailable)    /* route HDR impossible sur ce système ou cet écran */                                \
-  X(SequenceOrder)  /* hors séquence : source avant le début, après la fin ou reprise, époque qui recule */  \
-  X(FileUnreadable) /* fichier hors profil absent, illisible ou TOML invalide */                             \
-  X(FileUnwritable) /* écriture ou renommage impossible */                                                   \
-  X(InsufficientSpace) /* pas assez de place libre pour installer un moteur (dit combien il faut et combien  \
-                          il reste) */                                                                       \
-  X(FormatVersion)     /* version inconnue de settings.toml, d'un index ou d'un INI */                       \
-  X(KeyUnknown)        /* nom de touche ou d'action inconnu */                                               \
-  X(KeyConflict)       /* deux actions sur le même raccourci */                                              \
-  X(OptionUnknown)     /* option de ligne de commande inconnue */                                            \
-  X(HashMismatch)      /* taille ou SHA-256 différents de l'index */                                         \
-  X(MediaUnreadable)   /* fichier absent ou conteneur illisible */                                           \
-  X(TrackUnavailable)  /* piste absente, ou d'un autre type que demandé */                                   \
-  X(HwDecodeUnavailable) /* une API de décodage matériel ne convient pas (codec, appareil, pilote) */        \
-  X(DecoderUnavailable)  /* aucun essai de décodage n'a abouti */                                            \
-  X(DecodeFailed)        /* erreur de lecture ou de décodage en cours de flux */                             \
-  X(FormatUnsupported) /* format de pixel ou couleur hors du vocabulaire de core/frame.h, ou refusé par un  \
-                          noyau */                                                                           \
-  X(SeekFailed)        /* cible hors du fichier ou seek refusé par le conteneur */                           \
-  X(AudioCodecUnavailable)  /* aucun décodeur FFmpeg pour ce flux audio */                                   \
-  X(AudioDecodeFailed)      /* paquet ou conversion audio refusés par FFmpeg */                              \
-  X(AudioDeviceUnavailable) /* périphérique ou file SDL3 impossibles à ouvrir */                             \
-  X(SubtitleUnreadable)     /* fichier de sous-titres absent, illisible ou trop gros */                      \
-  X(SubtitleFormat)         /* script ASS ou SRT mal formé, extension inconnue */                            \
-  X(SubtitleAtlasFull)      /* les images d'un instant dépassent l'atlas borné */                            \
-  X(SubtitleBacklog)        /* trop de demandes de rendu en attente d'un atlas */                            \
-  X(LibassFailed)           /* libass n'a pas créé sa bibliothèque, son moteur ou une piste */               \
-  X(ThreadUnavailable)      /* le système refuse de lancer un thread de plus */                              \
-  X(CacheIo)                /* lecture, écriture ou renommage impossible dans le cache des moteurs */        \
-  X(CacheBusy)              /* verrou de clé tenu par un autre constructeur */                               \
-  X(Cancelled)              /* construction annulée par sa demande ou par l'arrêt du thread */               \
-  X(BuilderFailed)          /* constructeur introuvable, sorti en erreur, ou moteur vide */                  \
-  X(BuilderCrashed)         /* constructeur tué par un signal ou un plantage */                              \
-  X(BuilderTimeout)         /* construction plus longue que son délai */                                     \
-  X(ModelUnreadable)        /* ONNX absent, tronqué ou malformé */                                           \
-  X(ModelMismatch)          /* hachage, précision ou forme différents de ModelSpec */                        \
-  X(ReceiptInvalid)         /* reçu de qualification illisible, incomplet ou au hachage faux */              \
-  /* Bibliothèques externes : chargement dynamique, appels, contrat d'entrée */                              \
-  X(SdkRejected) /* SDK refusé : fichier absent ou vide, architecture, version, ABI, pilote trop ancien */   \
-  X(LibraryUnavailable) /* bibliothèque ou symbole introuvable au chargement */                              \
-  X(VendorCallFailed)   /* un appel d'un SDK constructeur a renvoyé une erreur */                            \
-  X(InputMismatch)      /* image ou tampon hors du contrat d'entrée (taille, format, tramage) */             \
-  X(IoFailed)           /* lecture, copie ou écriture de fichier impossible */                               \
-  /* lower : lecture ONNX et IR de graphes */                                                                \
-  X(OnnxMalformed)    /* octets qui ne forment pas un ModelProto lisible */                                  \
-  X(OnnxExternalData) /* poids hors du fichier ONNX, refusés */                                              \
-  X(OnnxUnsupported)  /* type, opset ou construction ONNX hors du sous-ensemble lu */                        \
-  X(OperatorUnknown)  /* opérateur hors du jeu de l'IR ; le détail porte son nom */                          \
-  X(GraphInvalid)     /* tenseur absent, cycle, attribut ou entrée incohérents */                            \
-  X(ShapeInvalid) /* formes incompatibles, dimension impossible à déduire, ou taille refusée par un noyau */ \
-  X(SourceResized) /* la source change de taille en cours de lecture : le détail porte « LxH » ; la chaîne \
-                      se rouvre */                                                                           \
-  /* core : threads et backends chargés à l'exécution */                                                     \
-  X(ThreadFailed)   /* une exception a interrompu le corps d'un thread, qui s'est arrêté */                  \
-  X(DeviceLost)     /* contexte CUDA ou appareil Vulkan perdu : relancer le lecteur */                       \
-  X(AbiMismatch)    /* bibliothèque d'une autre version de l'interface (kBackendAbi) */                      \
-  X(DeviceMismatch) /* le backend ne sait pas exploiter l'appareil de rendu (API, constructeur, UUID) */     \
-  /* media : pistes annexes de la source */                                                                  \
-  X(PacketBacklog) /* paquets annexes non retirés : réserve de la source pleine avant la première image */   \
-  /* gpu/vulkan/compute : socle de calcul Vulkan */                                                          \
-  X(VulkanCallFailed)   /* un appel Vulkan a renvoyé une erreur ; le détail cite l'appel et son VkResult */  \
-  X(DeviceUnavailable)  /* aucun appareil, aucune file compute, ou UUID introuvable */                       \
-  X(FeatureUnavailable) /* version, extension, fonction, format ou limite absents de l'appareil */           \
-  X(GpuMemoryExhausted) /* mémoire de l'appareil, sous-allocateur ou pool de descripteurs à leur borne */    \
-  /* export : encodage et mux */                                                                             \
-  X(EncoderUnavailable) /* aucun encodeur du codec demandé ne s'ouvre (absent de FFmpeg, GPU, pilote) */     \
-  X(EncodeFailed)       /* l'encodeur ou le mux a refusé une image ou un paquet */
+  X(ProfileUnreadable) /* file missing or invalid TOML */                                                    \
+  X(FieldMissing)      /* missing mandatory key */                                                           \
+  X(FieldType)         /* key of the wrong type */                                                           \
+  X(FieldOutOfRange)   /* value outside its constexpr range */                                               \
+  X(ModelUnavailable)  /* model missing from the capabilities */                                             \
+  X(HdrUnavailable)    /* no HDR route on this system or this display */                                     \
+  X(SequenceOrder) /* out of sequence: source before the start, after the end or resume, epoch going back */ \
+  X(FileUnreadable)      /* non-profile file missing, unreadable or invalid TOML */                          \
+  X(FileUnwritable)      /* write or rename impossible */                                                    \
+  X(InsufficientSpace)   /* not enough free space to install an engine (says how much is needed and how much \
+                            is left) */                                                                      \
+  X(FormatVersion)       /* unknown version of settings.toml, of an index or of an INI */                    \
+  X(KeyUnknown)          /* unknown key or action name */                                                    \
+  X(KeyConflict)         /* two actions on the same shortcut */                                              \
+  X(OptionUnknown)       /* unknown command-line option */                                                   \
+  X(HashMismatch)        /* size or SHA-256 different from the index */                                      \
+  X(MediaUnreadable)     /* file missing or unreadable container */                                          \
+  X(TrackUnavailable)    /* track missing, or of another type than asked */                                  \
+  X(HwDecodeUnavailable) /* a hardware decoding API does not fit (codec, device, driver) */                  \
+  X(DecoderUnavailable)  /* no decoding attempt succeeded */                                                 \
+  X(DecodeFailed)        /* read or decode error mid-stream */                                               \
+  X(FormatUnsupported)   /* pixel format or color outside the vocabulary of core/frame.h, or refused by a    \
+                            kernel */                                                                        \
+  X(SeekFailed)          /* target outside the file or seek refused by the container */                      \
+  X(AudioCodecUnavailable)  /* no FFmpeg decoder for this audio stream */                                    \
+  X(AudioDecodeFailed)      /* audio packet or conversion refused by FFmpeg */                               \
+  X(AudioDeviceUnavailable) /* SDL3 device or stream cannot be opened */                                     \
+  X(SubtitleUnreadable)     /* subtitle file missing, unreadable or too large */                             \
+  X(SubtitleFormat)         /* malformed ASS or SRT script, unknown extension */                             \
+  X(SubtitleAtlasFull)      /* the images of one instant exceed the bounded atlas */                         \
+  X(SubtitleBacklog)        /* too many render requests waiting for an atlas */                              \
+  X(LibassFailed)           /* libass did not create its library, its renderer or a track */                 \
+  X(ThreadUnavailable)      /* the system refuses to start one more thread */                                \
+  X(CacheIo)                /* read, write or rename impossible in the engine cache */                       \
+  X(CacheBusy)              /* key lock held by another builder */                                           \
+  X(Cancelled)              /* build cancelled by its request or by the thread stopping */                   \
+  X(BuilderFailed)          /* builder not found, exited with an error, or empty engine */                   \
+  X(BuilderCrashed)         /* builder killed by a signal or a crash */                                      \
+  X(BuilderTimeout)         /* build longer than its timeout */                                              \
+  X(ModelUnreadable)        /* ONNX missing, truncated or malformed */                                       \
+  X(ModelMismatch)          /* hash, precision or shape different from ModelSpec */                          \
+  X(ReceiptInvalid)         /* qualification receipt unreadable, incomplete or with a wrong hash */          \
+  /* External libraries: dynamic loading, calls, input contract */                                           \
+  X(SdkRejected)        /* SDK refused: file missing or empty, architecture, version, ABI, driver too old */ \
+  X(LibraryUnavailable) /* library or symbol not found at load time */                                       \
+  X(VendorCallFailed)   /* a call to a vendor SDK returned an error */                                       \
+  X(InputMismatch)      /* image or buffer outside the input contract (size, format, pitch) */               \
+  X(IoFailed)           /* file read, copy or write impossible */                                            \
+  /* lower: ONNX reading and graph IR */                                                                     \
+  X(OnnxMalformed)    /* bytes that do not form a readable ModelProto */                                     \
+  X(OnnxExternalData) /* weights outside the ONNX file, refused */                                           \
+  X(OnnxUnsupported)  /* ONNX type, opset or construct outside the subset read */                            \
+  X(OperatorUnknown)  /* operator outside the IR's set; the detail carries its name */                       \
+  X(GraphInvalid)     /* missing tensor, cycle, inconsistent attribute or input */                           \
+  X(ShapeInvalid)     /* incompatible shapes, dimension impossible to infer, or size refused by a kernel */  \
+  X(SourceResized) /* the source changes size during playback: the detail carries "WxH"; the chain reopens   \
+                    */                                                                                       \
+  /* core: threads and backends loaded at run time */                                                        \
+  X(ThreadFailed)   /* an exception interrupted the body of a thread, which stopped */                       \
+  X(DeviceLost)     /* CUDA context or Vulkan device lost: restart the player */                             \
+  X(AbiMismatch)    /* library from another version of the interface (kBackendAbi) */                        \
+  X(DeviceMismatch) /* the backend cannot use the rendering device (API, vendor, UUID) */                    \
+  /* media: side tracks of the source */                                                                     \
+  X(PacketBacklog) /* side packets not taken: source reserve full before the first frame */                  \
+  /* gpu/vulkan/compute: Vulkan compute base */                                                              \
+  X(VulkanCallFailed)   /* a Vulkan call returned an error; the detail cites the call and its VkResult */    \
+  X(DeviceUnavailable)  /* no device, no compute queue, or UUID not found */                                 \
+  X(FeatureUnavailable) /* version, extension, function, format or limit missing from the device */          \
+  X(GpuMemoryExhausted) /* device memory, sub-allocator or descriptor pool at their limit */                 \
+  /* export: encoding and muxing */                                                                          \
+  X(EncoderUnavailable) /* no encoder of the requested codec opens (missing from FFmpeg, GPU, driver) */     \
+  X(EncodeFailed)       /* the encoder or the muxer refused a frame or a packet */
 
 enum class RefusalCode : std::uint8_t {
 #define KIRARI_REFUSAL_ENUM(code) code,
@@ -101,16 +100,16 @@ enum class RefusalCode : std::uint8_t {
 
 struct Refusal {
   RefusalCode code;
-  std::string detail;  // où et pourquoi, par exemple « audio.delay_ms : 9000 hors de -2000 à 2000 »
-  // Vrai quand l'étage qui refuse continue : la lecture n'a pas à s'arrêter. Faux par défaut, un
-  // refus arrête l'étage qui le signale.
+  std::string detail;  // where and why, for example "audio.delay_ms: 9000 outside -2000 to 2000"
+  // True when the refusing stage continues: playback does not have to stop. False by default, a refusal stops
+  // the stage that reports it.
   bool recoverable = false;
-  // La clé fautive d'un fichier de réglages, « audio.delay_ms » ; vide sinon. La reprise la lit, jamais le
-  // texte de detail (P2.11).
+  // The faulty key of a settings file, "audio.delay_ms"; empty otherwise. Recovery reads it, never the text
+  // of detail.
   std::string key;
 };
 
-// Le refus d'une fonction qui rend std::expected : un seul pour tous les modules (P5.13).
+// The refusal of a function that returns std::expected: a single one for all modules.
 inline std::unexpected<Refusal> refuse(RefusalCode code, std::string detail) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(detail)});
 }

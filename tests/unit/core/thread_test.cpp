@@ -31,7 +31,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-// Les refus reçus par le rapporteur, depuis le thread lancé.
+// The refusals received by the reporter, from the launched thread.
 class Reports {
  public:
   ThreadReport report() {
@@ -50,7 +50,7 @@ class Reports {
   std::vector<Refusal> received_;
 };
 
-// Un corps qui lève en se déplaçant : le démarrage échoue avant tout appel.
+// A body that throws while being moved: startup fails before any call.
 struct ThrowsOnMove {
   ThrowsOnMove() = default;
   ThrowsOnMove(ThrowsOnMove&& /*other*/) {  // NOLINT(performance-noexcept-move-constructor)
@@ -78,23 +78,22 @@ TEST_CASE("start_thread : le corps tourne jusqu'à la demande d'arrêt", "[threa
                                });
     REQUIRE(thread);
     CHECK(started.get_future().wait_for(2s) == std::future_status::ready);
-  }  // le std::jthread demande l'arrêt et attend
+  }  // the std::jthread asks to stop and waits
   CHECK(stopped);
   CHECK(reports.received().empty());
 }
 
 #if defined(__linux__)
-// Audit de app : sigaltstack ne valait que pour le thread principal ; un débordement de pile sur un
-// thread de module ne laissait rien au journal.
+// sigaltstack only applied to the main thread; a stack overflow on a module thread left nothing in the log.
 TEST_CASE("start_thread : chaque thread de module a sa pile de secours", "[thread]") {
-  kirari::install_system_thread_names();  // le lecteur le fait au démarrage
+  kirari::install_system_thread_names();  // the player does it at startup
   Reports reports;
   std::promise<bool> armed;
   {
     auto thread = start_thread("essai", reports.report(), [&](const std::stop_token&, const ThreadReport&) {
       stack_t stack{};
 #if defined(__SANITIZE_ADDRESS__)
-      // Sous ASan, sa propre pile de secours tient lieu de la nôtre (thread_role.cpp), à sa taille.
+      // Under ASan, its own alternate stack stands in for ours (thread_role.cpp), at its size.
       armed.set_value(sigaltstack(nullptr, &stack) == 0 && (stack.ss_flags & SS_DISABLE) == 0);
 #else
       armed.set_value(sigaltstack(nullptr, &stack) == 0 && (stack.ss_flags & SS_DISABLE) == 0 &&
@@ -157,7 +156,7 @@ TEST_CASE("start_thread : un rapporteur qui lève ne fait pas sortir l'exception
     throw std::logic_error("corps en panne");
   });
   REQUIRE(thread);
-  thread->join();  // pas de std::terminate
+  thread->join();  // no std::terminate
   CHECK(calls == 1);
 }
 
@@ -217,7 +216,7 @@ TEST_CASE("Priorité : le crochet relève la lecture et l'audio, pas le fond", "
     ++raised;
     return true;
   });
-  CHECK(accepted);  // le thread appelant est relevé tout de suite
+  CHECK(accepted);  // the calling thread is raised at once
   const int base = raised.load();
   std::thread([] {
     kirari::set_thread_role(kirari::ThreadRole::Playback);
@@ -236,16 +235,16 @@ int own_nice() {
 }
 }  // namespace
 
-// C34-01. Un nice négatif demande des droits que les tâches de la CI n'ont pas : la base est donc posée plus
-// bas (nice 15, qu'un thread peut toujours prendre), et le thread du test, resté à son nice, joue le thread
-// relevé. Avant la correction, un thread créé par lui gardait son nice : la hausse passait à tous.
+// A negative nice value needs permissions that CI jobs do not have: the base is therefore set lower (nice 15,
+// which a thread can always take), and the test thread, left at its nice, plays the raised thread. Before the
+// fix, a thread created by it kept its nice: the raise passed to all.
 TEST_CASE("Linux : la hausse du thread principal ne passe pas aux threads créés ensuite (C34-01)",
           "[thread][core]") {
   kirari::install_system_thread_names();
   const int raised = own_nice();
   std::thread([] {
     REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 15) == 0);
-    // Le crochet lit la base avant de relever ; celui-ci ne relève rien.
+    // The hook reads the base before raising; this one raises nothing.
     CHECK(kirari::set_thread_priority_raiser([]() noexcept { return true; }));
   }).join();
   REQUIRE(raised < 15);
@@ -258,7 +257,7 @@ TEST_CASE("Linux : la hausse du thread principal ne passe pas aux threads créé
   CHECK(future.get() == 15);
   thread->join();
   CHECK(kirari::start_task<int>("essai", [] { return own_nice(); })->get() == 15);
-  // Un thread de fond, plus bas que la base, le reste : la hausse seule est rendue.
+  // A background thread, lower than the base, stays so: only the raise is given back.
   std::thread([] {
     REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 19) == 0);
     std::promise<int> below;
@@ -271,7 +270,7 @@ TEST_CASE("Linux : la hausse du thread principal ne passe pas aux threads créé
   }).join();
   CHECK(kirari::set_thread_priority_raiser(nullptr) == false);
   kirari::thread_start().store(nullptr);
-  CHECK(own_nice() == raised);  // le thread du test n'a pas bougé
+  CHECK(own_nice() == raised);  // the test thread did not move
 }
 #endif
 
@@ -297,7 +296,8 @@ TEST_CASE("Rôle d'un thread : un refus du système se dit une fois par rôle (B
   CHECK_FALSE(kirari::set_thread_role(kirari::ThreadRole::Playback));
   CHECK(g_role_refusals.load() == 1);
   kirari::set_thread_priority_raiser(nullptr);
-  CHECK(kirari::set_thread_role(kirari::ThreadRole::Playback));  // sans crochet : rien demandé, rien refusé
+  CHECK(kirari::set_thread_role(kirari::ThreadRole::Playback));  // without a hook: nothing asked, nothing
+                                                                 // refused
   kirari::set_role_refusal_reporter(nullptr);
 }
 #endif

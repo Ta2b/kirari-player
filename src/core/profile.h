@@ -1,5 +1,5 @@
-// Ce qui reste du profil TOML v5, retiré du lecteur (ADR 0012) : les types et les plages que les réglages
-// (play.toml), la cadence et les modèles partagent encore.
+// What remains of the TOML v5 profile, retired from the player: the types and ranges that the settings
+// (play.toml), the cadence and the models still share.
 #pragma once
 
 #include <array>
@@ -14,7 +14,7 @@
 
 namespace kirari::core {
 
-// Filtres de la réduction : Area et Spline36 (ceux d'AnimeJaNai), puis ceux du menu du lecteur.
+// Downscaling filters: Area and Spline36 (AnimeJaNai's), then those of the player menu.
 enum class DownscaleFilter : std::uint8_t {
   Area,
   Spline36,
@@ -24,7 +24,7 @@ enum class DownscaleFilter : std::uint8_t {
   CatmullRom,
   Hermite
 };
-// « truehdr » des anciens profils (RTX HDR, retiré) se lit comme Native.
+// "truehdr" from old profiles (RTX HDR, retired) reads as Native.
 enum class HdrMode : std::uint8_t { Off, Native };
 
 struct Ratio {
@@ -34,7 +34,7 @@ struct Ratio {
   friend bool operator==(const Ratio&, const Ratio&) = default;
 };
 
-// Plages de chaque champ. Une valeur hors plage est refusée, jamais corrigée.
+// Range of each field. A value out of range is refused, never corrected.
 template <class T>
 struct Range {
   T lo;

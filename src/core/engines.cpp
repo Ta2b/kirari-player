@@ -1,11 +1,11 @@
-// La présélection des moteurs (engines.h) : Vulkan partout, TensorRT en plus sur une RTX sous Linux et
+// The engine preselection (engines.h): Vulkan everywhere, CUDA as well on an RTX card under Linux and
 // Windows.
 #include "core/engines.h"
 
 namespace kirari::core {
 namespace {
 
-// Moteur d'inférence propre à un fabricant : badge, et la condition qui le rend utile.
+// A vendor-specific inference engine: badge, and the condition that makes it useful.
 EngineOffer vendor_engine(EngineId id, Badge only, bool fits) {
   EngineOffer offer{.id = id,
                     .delivery = Delivery::Download,
@@ -34,7 +34,7 @@ std::vector<EngineOffer> recommend_engines(const SystemInfo& system) {
 
   if (rtx && system.os != Os::MacOs) offers.push_back(vendor_engine(EngineId::Cuda, Badge::NvidiaOnly, rtx));
 
-  // Vulkan est recommandé quand aucun moteur plus rapide ne convient à ce GPU.
+  // Vulkan is recommended when no faster engine suits this GPU.
   bool faster_engine = false;
   for (const EngineOffer& offer : offers) {
     faster_engine |= offer.id != EngineId::Vulkan && offer.reason == Reason::FastestForThisGpu;

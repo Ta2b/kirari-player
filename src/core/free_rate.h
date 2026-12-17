@@ -1,26 +1,25 @@
-// Mode « Rapide » (Auto libre) : le temps de service mesuré par image, la contre-pression et le repli. Pur :
-// le lecteur donne des instants (µs, horloge hôte) et des mesures, jamais d'horloge à lire ici.
+// "Fast" mode (free Auto): the measured service time per frame, back-pressure and fallback. Pure: the player
+// passes instants (µs, host clock) and measurements, never a clock to read here.
 //
-// Aucun palier, aucun multiplicateur, aucune cadence visée : le producteur sort une image dès que le GPU
-// peut la livrer à l'instant où elle sera vue (core/free_grid.h). Cette classe ne fixe que l'écart
-// minimal entre deux images consécutives d'une paire, `step_us` : le temps de service mesuré d'une image
-// × 1,10, élargi par la contre-pression quand des images sont perdues à l'écran.
+// No steps, no multiplier, no target rate: the producer outputs a frame as soon as the GPU can deliver it at
+// the instant it will be seen (core/free_grid.h). This class only sets the minimum spacing between two
+// consecutive frames of a pair, `step_us`: the measured service time of a frame × 1.10, widened by
+// back-pressure when frames are lost on screen.
 //
-// - Temps de service : la durée GPU propre à une image créée (jamais l'attente d'un slot du ring), moyenne
-//   qui monte vite (une scène lourde : au plus ×2 par mesure, kRiseCap) et descend lentement (elle ne
-//   s'emballe pas sur un coup de chance).
-//   Une paire réduite à une image interpolée se mesure aussi ; une paire que l'écart a réduite à sa seule
-//   source ne mesure rien et fait redescendre l'estimation (`starved`), sinon un à-coup du GPU la figerait
-//   au-dessus de l'écart des sources et plus aucune paire ne la corrigerait (A12-12).
-// - Contre-pression : une image sautée ou manquée à l'écran élargit l'écart tout de suite (× 1,12 par
-//   image perdue, au plus × 2) ; elle ne se relâche qu'après 1 s sans perte, puis lentement (3 s).
-// - Aucun repli : une paire que l'écart réduit à sa source laisse l'image d'origine à l'écran, et l'image
-//   interpolée revient dès que le GPU suit. Couper RIFE qui ne suit plus du tout est l'affaire du lecteur
-//   (app/play/live/motion_cut.h).
-// - Mouvement fort anticipé : une paire en mouvement fort coûte bien plus par image (RIFE à chaque instant au
-//   lieu du milieu et des poses). Son temps de service se mesure à part, et le lecteur, qui sait une paire à
-//   l'avance qu'elle sera lourde, planifie son écart sur ce temps-là, avant que la chaîne ne décroche. Sans
-//   mesure lourde encore, l'écart est celui d'une paire calme × kHeavyGuess.
+// - Service time: the GPU time of one created frame (never the wait for a ring slot), an average that rises
+//   quickly (a heavy scene: at most ×2 per measurement, kRiseCap) and falls slowly (it does not run away on a
+//   lucky pass). A pair reduced to one interpolated frame is measured too; a pair that the spacing reduced to
+//   its source alone measures nothing and lowers the estimate (`starved`), otherwise a GPU hitch would freeze
+//   it above the source spacing and no pair would correct it any more.
+// - Back-pressure: a frame skipped or missed on screen widens the spacing at once (× 1.12 per lost frame, at
+//   most × 2); it only relaxes after 1 s without loss, then slowly (3 s).
+// - No fallback: a pair that the spacing reduces to its source leaves the original frame on screen, and the
+//   interpolated frame comes back as soon as the GPU keeps up. Cutting RIFE when it no longer keeps up at all
+//   is the player's job (app/play/live/motion_cut.h).
+// - Strong motion anticipated: a pair in strong motion costs much more per frame (RIFE at every instant
+//   instead of the middle and the poses). Its service time is measured apart, and the player, which knows one
+//   pair ahead that it will be heavy, plans its spacing on that time, before the chain falls behind. Without
+//   a heavy measurement yet, the spacing is that of a calm pair × kHeavyGuess.
 #pragma once
 
 #include <array>
@@ -29,13 +28,13 @@
 namespace kirari::core {
 
 struct FreeInfo {
-  double fps = 0.0;                   // images planifiées par seconde (fenêtre de 2 s)
-  int load_pct = -1;                  // temps de service × cadence en % d'une seconde de GPU ; -1 : inconnu
-  std::int64_t step_us = 0;           // l'écart de service planifié ; 0 : inconnu
-  std::int64_t service_us = 0;        // le temps de service d'une image mesuré ; 0 : inconnu
-  std::int64_t heavy_service_us = 0;  // le même, en mouvement fort ; 0 : pas encore mesuré
+  double fps = 0.0;                   // frames planned per second (2 s window)
+  int load_pct = -1;                  // service time × rate as a % of one second of GPU; -1: unknown
+  std::int64_t step_us = 0;           // the planned service spacing; 0: unknown
+  std::int64_t service_us = 0;        // the measured service time of a frame; 0: unknown
+  std::int64_t heavy_service_us = 0;  // the same, in strong motion; 0: not measured yet
   double pressure = 1.0;              // contre-pression (1 : aucune)
-  std::uint32_t lost = 0;             // images perdues depuis le début
+  std::uint32_t lost = 0;             // frames lost since the start
 };
 
 class FreeRate {
@@ -43,71 +42,68 @@ class FreeRate {
   static constexpr double kMargin = 1.10;
   static constexpr double kPressureStep = 1.12;
   static constexpr double kPressureMax = 2.0;
-  static constexpr std::int64_t kCalmUs = 1'000'000;     // sans perte avant que la pression se relâche
-  static constexpr std::int64_t kReleaseUs = 3'000'000;  // constante de temps du relâchement
-  // La cadence affichée (FreeInfo::fps) : les images des 2 dernières secondes, assez court pour suivre un
-  // changement de plan, assez long pour ne pas sautiller.
+  static constexpr std::int64_t kCalmUs = 1'000'000;     // without loss before the pressure relaxes
+  static constexpr std::int64_t kReleaseUs = 3'000'000;  // time constant of the relaxation
+  // The displayed rate (FreeInfo::fps): the frames of the last 2 seconds, short enough to follow a plan
+  // change, long enough not to jitter.
   static constexpr std::int64_t kInfoWindowUs = 2'000'000;
-  static constexpr std::int64_t kSettleUs = 1'200'000;  // après seek ou reprise : mesures ignorées
-  // Le démarrage, après l'activation du mode (moteurs qui chauffent) : pertes et paires affamées ignorées ;
-  // le temps de service y suit chaque mesure à moitié dans les deux sens (kStartFollow), une mesure bornée à
-  // kStartCapUs par image. Ignorées comme après un seek, les mesures laisseraient 5 s à deux images par
-  // paire : 48 i/s au plancher du VRR au lieu de 165, une dizaine d'images par seconde de moins sur une
-  // minute.
+  static constexpr std::int64_t kSettleUs = 1'200'000;  // after a seek or resume: measurements ignored
+  // Startup, after the mode is enabled (engines warming up): losses and starved pairs are ignored; the
+  // service time follows each measurement halfway in both directions (kStartFollow), a measurement bounded to
+  // kStartCapUs per frame. Ignored as after a seek, the measurements would leave 5 s at two frames per pair:
+  // 48 fps at the VRR floor instead of 165, about ten frames per second fewer over a minute.
   static constexpr std::int64_t kStartUs = 5'000'000;
   static constexpr double kStartFollow = 0.5;
-  // La moyenne du temps de service : vite quand une mesure monte (une scène lourde), lentement quand elle
-  // descend.
+  // The average service time: quickly when a measurement rises (a heavy scene), slowly when it falls.
   static constexpr double kRise = 0.6;
   static constexpr double kFall = 0.12;
-  // Une mesure ne compte qu'à kRiseCap fois l'estimation au plus (hors démarrage). Journal d'une lecture
-  // réelle (RTX 4070 Ti, CUDA, TFix + SPAN + RIFE 4.25, 165 Hz, rc.26) : après un plan presque fixe (SPAN
-  // repris, médiane 0,4 ms, charge GPU 0 à 5 %), des passes de 23 à 66 ms ; l'écart planifié passait de 6,1 à
-  // 24-50 ms et y restait 15 à 20 s, faute de paire mesurée pendant les dessins tenus : 5 à 33 i/s planifiées
-  // au lieu de 165. Que ces passes viennent du GPU qui sort de ses fréquences de repos est déduit, pas
-  // mesuré.
+  // A measurement only counts at most kRiseCap times the estimate (outside startup). Log of a real playback
+  // (RTX 4070 Ti, CUDA, TFix + SPAN + RIFE 4.25, 165 Hz): after an almost still shot (SPAN reused, median 0.4
+  // ms, GPU load 0 to 5 %), passes of 23 to 66 ms; the planned spacing went from 6.1 to 24-50 ms and stayed
+  // there 15 to 20 s, for lack of a measured pair during held drawings: 5 to 33 fps planned instead of 165.
+  // That these passes come from the GPU leaving its idle clocks is deduced, not measured.
   static constexpr double kRiseCap = 2.0;
-  // Une paire mesurée après kColdUs sans aucune paire (plan fixe, dessins tenus) ne fait pas monter
-  // l'estimation : le GPU sort de ses fréquences de repos. Le même journal en rc.27, kRiseCap seul : ces
-  // passes (24 à 44 ms) revenaient une à une entre les plans fixes et doublaient l'écart à chaque fois, 18 à
-  // 35 ms pendant 45 s, 112 i/s en mouvement au lieu de 150. Une scène lourde, elle, enchaîne ses paires : la
-  // deuxième la mesure. Les images que cette paire fait perdre ne poussent pas la contre-pression non plus
-  // pendant kColdLossUs (le relevé des pertes passe toutes les 500 ms) : journal rc.27 suivant, pression
-  // ×1,76 à ×2 à chaque sortie de plan fixe, sur un passage revu plusieurs fois.
+  // A pair measured after kColdUs without any pair (still shot, held drawings) does not raise the estimate:
+  // the GPU is leaving its idle clocks. The same log with kRiseCap alone: these passes (24 to 44 ms) came
+  // back one by one between still shots and doubled the spacing every time, 18 to 35 ms for 45 s, 112 fps in
+  // motion instead of 150. A heavy scene chains its pairs: the second one measures it. The frames this pair
+  // makes lose do not push back-pressure either during kColdLossUs (losses are read every 500 ms): in a later
+  // log, pressure ×1.76 to ×2 at each exit from a still shot, on a passage watched several times.
   static constexpr std::int64_t kColdUs = 200'000;
   static constexpr std::int64_t kColdLossUs = 1'000'000;
-  static constexpr std::int64_t kStartCapUs = 20'000;  // l'écart d'une demi-paire à 24 i/s, comme sans mesure
+  static constexpr std::int64_t kStartCapUs = 20'000;  // the spacing of half a pair at 24 fps, as without a
+                                                       // measurement
   static constexpr std::int64_t kMaxSampleUs = 300'000;
   static constexpr std::int64_t kBucketUs = 250'000;
-  static constexpr double kHeavyGuess = 2.0;  // paire lourde jamais mesurée : coût d'une calme × 2
+  static constexpr double kHeavyGuess = 2.0;  // heavy pair never measured: cost of a calm one × 2
 
-  // L'écart minimal entre deux images (période de l'écran ou du plafond), en µs de temps réel.
+  // The minimum spacing between two frames (period of the display or of the cap), in µs of real time.
   void set_min_gap(std::int64_t us) { min_gap_us_ = us; }
   std::int64_t min_gap_us() const { return min_gap_us_; }
 
-  // La part de l'estimation perdue par paire affamée : la pente d'une scène plus légère, vers zéro.
+  // The share of the estimate lost per starved pair: the slope of a lighter scene, toward zero.
   static constexpr double kStarvedDecay = 0.12;
 
-  // Une paire de `images` images calculées a occupé le GPU `busy_us`. Une image seule ne compte que si elle
-  // est interpolée : une source seule (coupe, dessin tenu) ne dit rien du coût d'une image interpolée, à
-  // l'appelant de ne pas la donner. `heavy` : une paire en mouvement fort, mesurée à part.
+  // A pair of `images` computed frames kept the GPU busy for `busy_us`. A single frame only counts if it is
+  // interpolated: a lone source (cut, held drawing) says nothing about the cost of an interpolated frame, and
+  // the caller must not pass it. `heavy`: a pair in strong motion, measured apart.
   void cost(int images, std::int64_t busy_us, std::int64_t now_us, bool heavy = false);
-  // Une paire interpolée où l'écart n'a laissé que la source : rien n'est mesuré, donc rien ne confirme
-  // l'estimation. Elle redescend de kStarvedDecay, jusqu'à ce qu'une paire porte de nouveau une image
-  // interpolée et la mesure. `heavy` : la paire était planifiée sur le temps du mouvement fort.
+  // An interpolated pair where the spacing only left the source: nothing is measured, so nothing confirms the
+  // estimate. It goes down by kStarvedDecay, until a pair carries an interpolated frame again and measures
+  // it. `heavy`: the pair was planned on the strong-motion time.
   void starved(std::int64_t now_us, bool heavy = false);
-  // `images` images planifiées par la paire qui vient d'être préparée.
+  // `images` frames planned by the pair just prepared.
   void produced(int images, std::int64_t now_us);
-  // `lost` images sautées ou manquées à l'écran depuis le dernier appel ; celles qui suivent de près une
-  // paire après un repos du GPU (kColdLossUs) sont comptées sans pousser la contre-pression.
+  // `lost` frames skipped or missed on screen since the last call; those that closely follow a pair after the
+  // GPU was idle (kColdLossUs) are counted without pushing back-pressure.
   void missed(std::int64_t now_us, std::int64_t lost);
-  // Seek, reprise, (re)chargement : les mesures du coût s'arrêtent kSettleUs.
+  // Seek, resume, (re)load: cost measurements stop for kSettleUs.
   void settle(std::int64_t now_us);
-  // Repart de zéro (le mode vient d'être activé).
+  // Starts from zero (the mode was just enabled).
   void reset(std::int64_t now_us);
 
-  // Le temps de service d'une image, avec marge et pression, en µs de temps réel ; au moins l'écart
-  // minimal. 0 tant qu'aucune mesure n'existe. `heavy` : pour une paire annoncée en mouvement fort.
+  // The service time of a frame, with margin and pressure, in µs of real time; at least the minimum spacing.
+  // 0 while no measurement exists. `heavy`: for a pair announced in strong motion.
   std::int64_t step_us(std::int64_t now_us, bool heavy = false) const;
   double pressure(std::int64_t now_us) const;
   FreeInfo info(std::int64_t now_us) const;
@@ -118,17 +114,18 @@ class FreeRate {
     int produced = 0;
   };
   Bucket& bucket(std::int64_t now_us);
-  int produced_in(std::int64_t now_us, std::int64_t span_us) const;  // les images des tranches de la durée
+  int produced_in(std::int64_t now_us, std::int64_t span_us) const;  // the frames of the slices of the
+                                                                     // duration
 
   std::int64_t min_gap_us_ = 0;
   double service_us_ = 0.0;
-  double heavy_us_ = 0.0;  // temps de service d'une image en mouvement fort ; 0 : jamais mesuré
+  double heavy_us_ = 0.0;  // service time of a frame in strong motion; 0: never measured
   double pressure_ = 1.0;
   std::int64_t last_loss_us_ = 0;
-  std::int64_t last_pair_us_ = 0;   // la dernière paire mesurée ou affamée
-  std::int64_t cold_pair_us_ = -1;  // la dernière paire après un repos du GPU ; -1 : aucune
+  std::int64_t last_pair_us_ = 0;   // the last measured or starved pair
+  std::int64_t cold_pair_us_ = -1;  // the last pair after the GPU was idle; -1: none
   std::int64_t settled_until_us_ = 0;
-  std::int64_t started_until_us_ = 0;  // fin du démarrage (kStartUs après reset)
+  std::int64_t started_until_us_ = 0;  // end of startup (kStartUs after reset)
   std::uint32_t lost_total_ = 0;
   std::array<Bucket, 24> buckets_{};
 };

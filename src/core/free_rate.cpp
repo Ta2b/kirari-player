@@ -1,4 +1,4 @@
-// Mode Rapide (free_rate.h, docs/interpolation.md) : temps de service, contre-pression, cadence affichée.
+// Fast mode (free_rate.h, docs/interpolation.md): service time, back-pressure, displayed rate.
 #include "core/free_rate.h"
 
 #include <algorithm>
@@ -8,15 +8,15 @@
 namespace kirari::core {
 namespace {
 
-// Une estimation qui suit une nouvelle mesure : vite quand elle monte, lentement quand elle descend ; au
-// démarrage, à moitié dans les deux sens. La première mesure, elle, la fixe : à l'appelant.
+// An estimate that follows a new measurement: quickly when it rises, slowly when it falls; at startup,
+// halfway in both directions. The first measurement sets it: up to the caller.
 void follow_cost(double& estimate, double sample, bool starting) {
   if (starting) {
-    estimate += FreeRate::kStartFollow * (sample - estimate);  // démarrage : vite, dans les deux sens
+    estimate += FreeRate::kStartFollow * (sample - estimate);  // startup: quickly, in both directions
   } else if (sample > estimate) {
-    estimate += FreeRate::kRise * (sample - estimate);  // une scène lourde : tout de suite
+    estimate += FreeRate::kRise * (sample - estimate);  // a heavy scene: at once
   } else {
-    estimate += FreeRate::kFall * (sample - estimate);  // une scène légère : lentement
+    estimate += FreeRate::kFall * (sample - estimate);  // a light scene: slowly
   }
 }
 
@@ -45,15 +45,15 @@ void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool 
   const bool cold = last_pair > 0 && now_us - last_pair > kColdUs;  // 0 : aucune paire encore
   if (cold) cold_pair_us_ = now_us;
   if (images < 1 || busy_us <= 0 || (!starting && now_us < settled_until_us_)) return;
-  // Au démarrage, une passe qui chauffe (graphe CUDA capturé, shaders) ne compte pas plus qu'une demi-paire.
+  // At startup, a warming pass (captured CUDA graph, shaders) counts no more than half a pair.
   const std::int64_t cap = starting ? kStartCapUs : kMaxSampleUs;
   const double sample = static_cast<double>(std::min(busy_us, cap * images)) / images;
   double& service = heavy ? heavy_us_ : service_us_;
   if (service <= 0.0) {
     service = sample;
   } else {
-    // Une mesure au plus kRiseCap fois l'estimation : un à-coup isolé (une passe retenue) ne la fait plus
-    // bondir, une scène lourde la double à chaque paire. Après un repos du GPU, au plus l'estimation.
+    // A measurement at most kRiseCap times the estimate: an isolated hitch (a delayed pass) no longer makes
+    // it jump, a heavy scene doubles it at every pair. After the GPU has been idle, at most the estimate.
     const double rise = cold ? 1.0 : kRiseCap;
     follow_cost(service, starting ? sample : std::min(sample, rise * service), starting);
   }
@@ -62,7 +62,7 @@ void FreeRate::cost(int images, std::int64_t busy_us, std::int64_t now_us, bool 
 void FreeRate::starved(std::int64_t now_us, bool heavy) {
   last_pair_us_ = now_us;
   if (now_us < settled_until_us_) return;
-  // Le temps qui a fixé l'écart de cette paire (step_us) : c'est lui qui l'a affamée.
+  // The time that set the spacing of this pair (step_us): that is what starved it.
   double& service = heavy && heavy_us_ > service_us_ ? heavy_us_ : service_us_;
   service *= 1.0 - kStarvedDecay;
 }
@@ -89,7 +89,7 @@ void FreeRate::reset(std::int64_t now_us) {
   const std::int64_t gap = min_gap_us_;
   *this = FreeRate{};
   min_gap_us_ = gap;
-  settled_until_us_ = now_us + kStartUs;  // le démarrage perd toujours quelques images
+  settled_until_us_ = now_us + kStartUs;  // startup always loses a few frames
   started_until_us_ = now_us + kStartUs;
   last_pair_us_ = now_us;
 }
@@ -103,9 +103,9 @@ double FreeRate::pressure(std::int64_t now_us) const {
 
 std::int64_t FreeRate::step_us(std::int64_t now_us, bool heavy) const {
   double service = service_us_;
-  // Mouvement fort annoncé : son propre temps, jamais moins qu'une paire calme ; deviné s'il manque.
+  // Strong motion announced: its own time, never less than a calm pair; guessed if missing.
   if (heavy) service = heavy_us_ > 0.0 ? std::max(heavy_us_, service_us_) : service_us_ * kHeavyGuess;
-  if (service <= 0.0) service = heavy_us_;  // que des paires lourdes mesurées
+  if (service <= 0.0) service = heavy_us_;  // only measured heavy pairs
   if (service <= 0.0) return 0;
   const auto step = static_cast<std::int64_t>(std::llround(service * kMargin * pressure(now_us)));
   return std::max(step, min_gap_us_);
@@ -113,8 +113,8 @@ std::int64_t FreeRate::step_us(std::int64_t now_us, bool heavy) const {
 
 FreeInfo FreeRate::info(std::int64_t now_us) const {
   FreeInfo out;
-  // Les tranches finies seules (B12-05) : la tranche en cours, à peine entamée, ferait sous-compter la
-  // cadence et la charge de 0 à 12,5 % en dents de scie toutes les 250 ms.
+  // Finished slices only: the current slice, barely started, would make the rate and the load under-count by
+  // 0 to 12.5 % in a sawtooth every 250 ms.
   const int produced = produced_in(now_us - kBucketUs, kInfoWindowUs);
   out.fps = static_cast<double>(produced) * 1e6 / static_cast<double>(kInfoWindowUs);
   out.service_us = static_cast<std::int64_t>(std::llround(service_us_));

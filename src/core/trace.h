@@ -1,5 +1,5 @@
-// Plages de trace pour Nsight Systems (NVTX). Sans KIRARI_WITH_NVTX (CMake : KIRARI_WITH_CUDA et les
-// en-têtes NVTX3 du kit CUDA), KIRARI_TRACE ne produit rien : aucun coût, aucune dépendance.
+// Trace ranges for Nsight Systems (NVTX). Without KIRARI_WITH_NVTX (CMake: KIRARI_WITH_CUDA and the NVTX3
+// headers of the CUDA toolkit), KIRARI_TRACE produces nothing: no cost, no dependency.
 #pragma once
 
 #if defined(KIRARI_WITH_NVTX) && __has_include(<nvtx3/nvtx3.hpp>)

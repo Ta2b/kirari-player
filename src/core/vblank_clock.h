@@ -1,17 +1,17 @@
-// L'horloge des vblanks de l'écran, apprise des dates où les images sont devenues visibles
-// (retour de présentation Vulkan, ou wp_presentation). Pure : aucune E/S, aucune horloge propre.
+// The display's vblank clock, learned from the dates when frames became visible (Vulkan presentation
+// feedback, or wp_presentation). Pure: no I/O, no clock of its own.
 //
-// Chaque observation donne la date d'affichage d'une image ; on lui attribue un numéro de vblank
-// entier par rapport au premier, et une régression linéaire sur les 256 dernières donne la phase
-// et la période de la grille. De là : la fréquence réelle (164,78 Hz et non 165), et la latence
-// de sortie, c'est-à-dire l'écart médian entre l'instant visé et l'instant affiché.
+// Each observation gives the display date of a frame; it is assigned an integer vblank number relative to the
+// first one, and a linear regression over the last 256 gives the phase and the period of the grid. From that:
+// the real frequency (164.78 Hz and not 165), and the output latency, that is the median gap between the
+// target instant and the displayed instant.
 //
-// Le pas qui numérote les vblanks est la période annoncée de l'écran (set_nominal_period : la durée de
-// rafraîchissement de la swapchain ou du compositeur), jamais le plus petit écart vu : un lecteur qui ne
-// présente qu'à l'image neuve (23,976 i/s sur 144 Hz, tous les 6 ou 7 vblanks) n'a aucun écart d'un seul
-// vblank, et la grille apprendrait alors la cadence du contenu (A12-01). Une date qui ne tombe pas près d'un
-// multiple entier de la période est écartée. Sans période annoncée (VRR, fréquence inconnue), aucune grille :
-// rien ne dirait si un écart vu compte un vblank ou plusieurs.
+// The step that numbers vblanks is the display's announced period (set_nominal_period: the refresh duration
+// of the swapchain or of the compositor), never the smallest gap seen: a player that only presents on a new
+// frame (23.976 fps on 144 Hz, every 6 or 7 vblanks) has no single-vblank gap, and the grid would then learn
+// the content rate. A date that does not fall near a whole multiple of the period is dropped. Without an
+// announced period (VRR, unknown frequency), no grid: nothing would say whether a seen gap counts one vblank
+// or several.
 #pragma once
 
 #include <cstddef>
@@ -22,11 +22,11 @@
 namespace kirari::core {
 
 struct VblankGrid {
-  double phase_us = 0.0;   // date d'un vblank de la grille
-  double period_us = 0.0;  // durée d'un vblank
-  // La date du k-ième vblank après la phase.
+  double phase_us = 0.0;   // date of a grid vblank
+  double period_us = 0.0;  // duration of a vblank
+  // The date of the k-th vblank after the phase.
   double at(std::int64_t k) const { return phase_us + period_us * static_cast<double>(k); }
-  // Le numéro (fractionnaire) du vblank à la date t_us.
+  // The (fractional) number of the vblank at date t_us.
   double index_of(double t_us) const { return (t_us - phase_us) / period_us; }
 };
 
@@ -35,29 +35,29 @@ class VblankClock {
   static constexpr std::size_t kWindow = 256;
   static constexpr std::size_t kMinSamples = 8;
 
-  // Une date plus loin que cela d'un multiple entier de la période (en périodes) n'est pas un vblank.
+  // A date further than this from a whole multiple of the period (in periods) is not a vblank.
   static constexpr double kOffGrid = 0.3;
-  // La régression ne remplace la période annoncée pour numéroter que si elle en reste à 2 % près.
+  // The regression only replaces the announced period for numbering if it stays within 2 % of it.
   static constexpr double kNominalTolerance = 0.02;
-  // Autant de dates écartées de suite : c'est la dernière gardée qui était fausse, la grille repart.
+  // That many dates dropped in a row: the last kept one was wrong, the grid starts over.
   static constexpr int kMaxRejects = 8;
-  // Un trou plus long (pause, fenêtre cachée) : le numéro du vblank ne se compte plus sûrement, la grille
-  // repart.
+  // A longer gap (pause, hidden window): the vblank number can no longer be counted safely, the grid starts
+  // over.
   static constexpr std::int64_t kMaxGapUs = 5'000'000;
 
-  // La période annoncée de l'écran, en µs (0 : inconnue). Changée de plus de 0,5 % (autre mode, autre
-  // écran) : la grille repart.
+  // The display's announced period, in µs (0: unknown). Changed by more than 0.5 % (another mode, another
+  // display): the grid starts over.
   void set_nominal_period(double period_us);
   double nominal_period_us() const { return nominal_us_; }
 
-  // visible_us : date où l'image est apparue ; target_us : date visée (0 : inconnue).
+  // visible_us: date when the frame appeared; target_us: target date (0: unknown).
   void observe(std::int64_t visible_us, std::uint64_t id, std::int64_t target_us);
 
-  // La grille ajustée ; rien tant que kMinSamples dates n'ont pas été vues, ou sans période annoncée.
+  // The fitted grid; nothing until kMinSamples dates have been seen, or without an announced period.
   std::optional<VblankGrid> grid() const { return fit_; }
-  // La fréquence mesurée, en Hz ; 0 sans grille.
+  // The measured frequency, in Hz; 0 without a grid.
   double hz() const;
-  // Médiane de (affiché − visé) sur les images qui avaient une date visée ; 0 sans mesure.
+  // Median of (displayed − target) over the frames that had a target date; 0 without a measurement.
   std::int64_t output_latency_us() const;
   std::size_t samples() const { return times_.size(); }
   void reset();
@@ -65,11 +65,11 @@ class VblankClock {
  private:
   struct Sample {
     std::int64_t visible_us;
-    std::int64_t k;  // numéro de vblank depuis la première observation
+    std::int64_t k;  // vblank number since the first observation
   };
-  void restart(std::int64_t visible_us);  // la grille repart de cette date
+  void restart(std::int64_t visible_us);  // the grid starts over from this date
   void push(std::int64_t visible_us, std::int64_t steps);
-  void refit();  // la régression des dates gardées, dans fit_
+  void refit();  // the regression of the kept dates, in fit_
   std::deque<Sample> times_;
   std::deque<std::int64_t> latencies_;
   std::optional<VblankGrid> fit_;

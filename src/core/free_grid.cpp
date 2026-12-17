@@ -1,4 +1,4 @@
-// Grille libre du mode Rapide (free_grid.h, docs/interpolation.md) : les instants de sortie de chaque paire.
+// Free grid of Fast mode (free_grid.h, docs/interpolation.md): the output instants of each pair.
 #include "core/free_grid.h"
 
 #include <algorithm>
@@ -9,7 +9,7 @@
 namespace kirari::core {
 namespace {
 
-// Le vsync à x ou le premier après lui ; période 0 (VRR) : x tel quel.
+// The vsync at x or the first one after it; period 0 (VRR): x as is.
 std::int64_t up_to_vsync(std::int64_t x, std::int64_t period, std::int64_t origin) {
   if (period <= 0) return x;
   const std::int64_t r = ((x - origin) % period + period) % period;
@@ -52,41 +52,42 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   const std::int64_t gap = d - g;
   const std::int64_t vsync = std::max<std::int64_t>(inputs.vsync_period_us, 0);
   const std::int64_t min_gap = std::max<std::int64_t>({inputs.min_gap_us, vsync, 1});
-  // Sans mesure, deux instants par paire ; jamais plus de kMaxInstantsPerPair dans une paire.
+  // Without a measurement, two instants per pair; never more than kMaxInstantsPerPair in a pair.
   const std::size_t limit = std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair);
   const std::int64_t step = pair_step(gap, inputs, vsync, min_gap);
 
-  // Jamais avant l'horloge prédite (l'image serait passée en paraissant), jamais plus près que l'écart
-  // minimal du dernier instant émis, jamais avant la paire : les instants d'avant sont abandonnés sans
-  // calcul. Au-delà, le pas : la phase continue d'une paire à l'autre.
-  // Sur écran fixe, l'instant monte au vsync suivant (jamais entre deux) ; `base` est l'instant idéal, avant
-  // ce calage : le pas moyen reste celui du GPU et l'image tenue l'est un vsync de plus quand il le faut. Un
-  // écart minimal de « une période et quelques µs » (arrondis) ne doit pas sauter un vsync de plus.
-  // L'écart au dernier instant émis borne l'instant calé, jamais `base` : y recaler `base` perdrait l'avance
-  // de l'arrondi à chaque vsync monté, et un pas à peine plus long que la période en sauterait un sur cinq
-  // (mesuré sans VRR à 165 Hz : pas de 6,5 ms, 120 i/s au lieu de 153).
-  // Sur écran fixe, l'écart dur ne dépasse pas une période : un plafond entre une et deux périodes (144 i/s à
-  // 165 Hz) en aurait fait deux à chaque image, 82,5 i/s. Le pas de `base` garde la moyenne du plafond (des
-  // écarts d'une et de deux périodes) ; la cadence Stable l'arrondit d'abord à un nombre entier de périodes.
+  // Never before the predicted clock (the frame would be past when it appears), never closer than the minimum
+  // spacing to the last emitted instant, never before the pair: earlier instants are abandoned without
+  // computing them. Beyond that, the step: the phase carries over from one pair to the next. On a fixed-rate
+  // display, the instant moves up to the next vsync (never between two); `base` is the ideal instant, before
+  // that alignment: the average step stays the GPU's and the held frame is held one more vsync when needed. A
+  // minimum spacing of "one period and a few µs" (rounding) must not skip one more vsync. The spacing to the
+  // last emitted instant bounds the aligned instant, never `base`: realigning `base` there would lose the
+  // rounding lead at each vsync moved up, and a step barely longer than the period would skip one in five
+  // (measured without VRR at 165 Hz: 6.5 ms step, 120 fps instead of 153). On a fixed-rate display, the hard
+  // spacing does not exceed one period: a cap between one and two periods (144 fps at 165 Hz) would have made
+  // two at every frame, 82.5 fps. The step of `base` keeps the average of the cap (spacings of one and two
+  // periods); Steady pacing first rounds it to a whole number of periods.
   const std::int64_t spacing = vsync > 0 ? std::min(min_gap, vsync) - vsync / 8 : min_gap;
   const std::int64_t after_last = last_emitted_.value_or(INT64_MIN) + spacing;
-  // Sans vsync (VRR), l'instant tel quel : il n'est jamais avant after_last.
+  // Without vsync (VRR), the instant as is: it is never before after_last.
   const auto on_vsync = [&](std::int64_t x) {
     return up_to_vsync(std::max(x, after_last), vsync, inputs.vsync_origin_us);
   };
-  const bool phase = vsync > 0 && next_due_.has_value();  // écran fixe, phase reportée : `base` la garde
+  const bool phase = vsync > 0 && next_due_.has_value();  // fixed-rate display, carried phase: `base` keeps
+                                                          // it
   const std::int64_t ready = inputs.ready_us;
   std::int64_t base = std::max({next_due_.value_or(INT64_MIN), phase ? INT64_MIN : after_last, ready, g + 1});
   std::int64_t t = on_vsync(base);
-  // Le même premier instant sans l'échéance reportée : ce que la paire aurait eu si le pas ne l'avait pas
-  // repoussée.
+  // The same first instant without the carried deadline: what the pair would have had if the step had not
+  // pushed it back.
   const std::int64_t unheld = on_vsync(std::max({last_emitted_.value_or(INT64_MIN) + spacing, ready, g + 1}));
   CadenceStep out(GridEvent::Pair, pair->left, source.id);
   std::size_t emitted = 0;
   std::size_t interpolated = 0;
-  // Un instant à moins d'un quart de pas de la source droite lui est ramené : l'image est la source elle-même
-  // (aucune passe d'interpolation), décalée de quelques millisecondes au plus. Sur écran fixe (P3.37), le
-  // vsync à moins d'une demi-période avant la source la montre telle quelle, à l'heure du vsync.
+  // An instant less than a quarter step from the right source is brought back to it: the frame is the source
+  // itself (no interpolation pass), shifted by a few milliseconds at most. On a fixed-rate display, the vsync
+  // less than half a period before the source shows it as is, at the vsync time.
   const std::int64_t snap = vsync > 0 ? vsync / 2 : step / 4;
   bool source_shown = false;
   while (emitted < limit && t <= d) {
@@ -97,32 +98,32 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
     ++emitted;
     if (!on_source) ++interpolated;
     base = vsync > 0 ? base + step : at + step;
-    t = on_vsync(std::max(base, at + spacing));  // VRR : base, que at + spacing ne dépasse jamais
+    t = on_vsync(std::max(base, at + spacing));  // VRR: base, which at + spacing never exceeds
     if (on_source) {
       source_shown = true;
       break;
     }
   }
-  // Sur écran fixe, le vsync à moins d'une demi-période après la source la montre aussi telle quelle
-  // (B12-04). Sans cela, la paire suivante la recalculerait par le réseau à t presque nul : une inférence de
-  // plus et une image légèrement adoucie au lieu du dessin d'origine.
+  // On a fixed-rate display, the vsync less than half a period after the source also shows it as is.
+  // Otherwise the next pair would recompute it through the network at almost zero t: one more inference and a
+  // slightly softened frame instead of the original drawing.
   if (vsync > 0 && !source_shown && emitted > 0 && emitted < limit && t > d && t - d < snap) {
-    out.add({.t = {1, 1}, .pts_us = t});  // à l'heure du vsync, comme une source rattrapée avant lui
+    out.add({.t = {1, 1}, .pts_us = t});  // at the vsync time, like a source caught up before it
     last_emitted_ = t;
     ++emitted;
-    base += step;  // la source a pris l'instant de `base` ; la paire suivante se cale après elle
+    base += step;  // the source took the instant of `base`; the next pair aligns after it
   }
   if (emitted == 0) {
-    // Le GPU ne tient pas une image dans cette paire : la source seule, comme sans interpolation. Sur écran
-    // fixe, au vsync le plus proche de son pts (jamais plus près du dernier instant que l'écart minimal) :
-    // hors de la grille, elle pourrait viser le vblank de l'image d'avant, et l'une des deux manquerait.
+    // The GPU cannot fit a frame in this pair: the source alone, as without interpolation. On a fixed-rate
+    // display, at the vsync nearest to its pts (never closer to the last instant than the minimum spacing):
+    // off the grid, it could aim at the vblank of the previous frame, and one of the two would be missed.
     const std::int64_t at =
         vsync > 0 ? on_vsync(std::max(d - vsync / 2, last_emitted_.value_or(INT64_MIN) + spacing)) : d;
     out.add({.t = {1, 1}, .pts_us = at});
     last_emitted_ = at;
     base = std::max(base, at + min_gap);
   }
-  // Affamée par le pas : la source seule, alors qu'un instant tenait à un écart minimal avant elle.
+  // Starved by the step: the source alone, while an instant fit at a minimum spacing before it.
   starved_ = interpolated == 0 && inputs.step_us > 0 && unheld <= d - min_gap;
   next_due_ = base;
   left_ = source;
@@ -148,22 +149,22 @@ std::int64_t FreeGrid::pair_step(std::int64_t gap, const FreeInputs& inputs, std
   const auto limit =
       static_cast<std::int64_t>(std::clamp<std::size_t>(inputs.max_instants, 1, kMaxInstantsPerPair));
   const std::int64_t wanted = inputs.step_us > 0 ? inputs.step_us : gap / 2;
-  // Le pas que le GPU et la limite d'instants demandent, puis l'écart minimal de l'écran.
+  // The step that the GPU and the instant limit ask for, then the display's minimum spacing.
   const std::int64_t need = std::max(wanted, (gap + limit - 1) / limit);
   if (!inputs.steady || vsync <= 0) {
     periods_ = 1;
     return std::max(need, min_gap);
   }
-  // Le plafond aussi en périodes entières (144 i/s à 165 Hz : deux), hors de l'hystérésis du pas du GPU.
+  // The cap in whole periods too (144 fps at 165 Hz: two), outside the hysteresis of the GPU step.
   const std::int64_t cap = std::max<std::int64_t>((min_gap - vsync / 32 + vsync - 1) / vsync, 1) * vsync;
   return std::max(cap, steady_step(need, vsync));
 }
 
 std::int64_t FreeGrid::steady_step(std::int64_t step, std::int64_t vsync) {
-  // Une période et quelques µs (arrondis du passage au temps de contenu) restent une période.
+  // One period and a few µs (rounding from the conversion to content time) stays one period.
   const std::int64_t slack = vsync / 32;
   const auto needed = static_cast<int>(std::max<std::int64_t>((step - slack + vsync - 1) / vsync, 1));
-  // Monter tout de suite (sinon des images arrivent en retard) ; descendre seulement avec la marge.
+  // Move up at once (otherwise frames arrive late); move down only with the margin.
   if (needed > periods_ ||
       static_cast<double>(step) <= kSteadyDown * static_cast<double>((periods_ - 1) * vsync))
     periods_ = needed;

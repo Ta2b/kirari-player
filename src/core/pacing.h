@@ -1,6 +1,6 @@
-// Calage de la cadence sur un écran fixe : la sortie doit tenir un nombre entier k de vsyncs
-// par image, sinon le motif 1-2 (x4 à 144 Hz) saccade. Ce fichier donne la vitesse de lecture
-// qui rattrape l'écart.
+// Fitting the frame rate to a fixed-rate display: the output must hold a whole number k of vsyncs per frame,
+// otherwise the 1-2 pattern (x4 at 144 Hz) judders. This file gives the playback speed that catches up the
+// difference.
 #pragma once
 
 #include <cstdint>
@@ -12,14 +12,14 @@
 namespace kirari::core {
 
 namespace pacing {
-// L'audio suit la vitesse par rééchantillonnage, borné à 0,125 %.
+// Audio follows the speed by resampling, bounded to 0.125 %.
 inline constexpr double kMaxSpeedChange = 0.00125;
 inline constexpr int kMaxVsyncsPerFrame = 16;
 }  // namespace pacing
 
-// La vitesse de lecture qui fait tenir à chaque image de output_fps un nombre entier de vsyncs d'un écran
-// fixe à refresh_hz, à kMaxSpeedChange près ; rien sans calage possible (sortie plus rapide que l'écran,
-// rapport trop loin d'un entier, valeur inconnue). Rien n'est pas « calé à la vitesse 1 ».
+// The playback speed that makes each frame at output_fps hold a whole number of vsyncs of a fixed-rate
+// display at refresh_hz, within kMaxSpeedChange; nothing if no fit is possible (output faster than the
+// display, ratio too far from an integer, unknown value). Nothing is not "fitted at speed 1".
 std::optional<double> vsync_lock(double refresh_hz, double output_fps);
 
 }  // namespace kirari::core

@@ -1,5 +1,5 @@
-// Bibliothèque chargée à l'exécution (dynamic_library.h) : dlopen, ou LoadLibraryExW et ses dossiers de
-// recherche sous Windows.
+// Library loaded at run time (dynamic_library.h): dlopen, or LoadLibraryExW and its search directories on
+// Windows.
 #include "core/dynamic_library.h"
 
 #ifdef _WIN32
@@ -20,8 +20,8 @@ std::string utf8(const std::filesystem::path& path) {
 }
 
 #ifdef _WIN32
-// Chaque dossier une fois dans la recherche du processus (B20-03) : AddDllDirectory ajoute une entrée à
-// chaque appel, la liste grossirait d'un doublon par bibliothèque ouverte.
+// Each directory once in the process search path: AddDllDirectory adds an entry on every call, so the list
+// would grow by one duplicate per opened library.
 void add_dll_directory_once(const std::filesystem::path& dir) {
   static std::mutex mutex;
   static std::set<std::filesystem::path> added;
@@ -30,8 +30,7 @@ void add_dll_directory_once(const std::filesystem::path& dir) {
   if (AddDllDirectory(dir.c_str()) == nullptr) added.erase(dir);
 }
 
-// Le code seul ne dit rien à distance : 126 cache quelle dépendance manque, 193 une DLL x86 ou abîmée
-// (C20-04).
+// The code alone says nothing remotely: 126 hides which dependency is missing, 193 an x86 or damaged DLL.
 std::string windows_error(DWORD code) {
   std::string text = std::system_category().message(static_cast<int>(code));
   while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) text.pop_back();
@@ -40,7 +39,7 @@ std::string windows_error(DWORD code) {
   return std::format("erreur Windows {} ({}{})", code, text, hint);
 }
 
-// 126 : une dépendance manque ; elle se cherche dans ces dossiers.
+// 126: a dependency is missing; it is searched for in these directories.
 std::string not_found_note(DWORD code, const std::filesystem::path& path) {
   if (code != ERROR_MOD_NOT_FOUND) return {};
   return std::format(", une dépendance manque, cherchée dans {} puis les dossiers du système",
@@ -52,23 +51,23 @@ std::string not_found_note(DWORD code, const std::filesystem::path& path) {
 
 std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesystem::path& given,
                                                             SymbolScope scope) {
-  // « C:\x\engines/trt/nvinfer_10.dll » : des séparateurs mêlés trompent le chargeur sur le dossier de la
-  // DLL, et ses voisines ne se trouvent pas (C20-05).
+  // "C:\x\engines/trt/nvinfer_10.dll": mixed separators mislead the loader about the DLL's directory, and its
+  // neighbors are not found.
   const std::filesystem::path path = std::filesystem::path(given).lexically_normal().make_preferred();
   const std::string shown = utf8(path.filename());
-  // Un nom seul ferait chercher le système (LD_LIBRARY_PATH, dossiers de Windows) : jamais.
-  // LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR exige d'ailleurs un chemin absolu.
+  // A bare name would make the system search (LD_LIBRARY_PATH, Windows directories): never.
+  // LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR requires an absolute path anyway.
   if (!path.is_absolute()) {
     return refuse(RefusalCode::LibraryUnavailable,
                   std::format("{} : chemin relatif refusé, une bibliothèque s'ouvre par son chemin absolu",
                               utf8(path)));
   }
 #ifdef _WIN32
-  (void)scope;  // Windows n'a qu'un espace de symboles par module
-  // Les dépendances se cherchent à côté de la DLL, puis dans les dossiers du système. Son dossier s'ajoute
-  // aussi à la recherche du processus : une DLL qu'elle charge plus tard par son nom s'y trouve, alors que le
-  // PATH n'est plus lu (SetDefaultDllDirectories dans main.cpp, A20-07). Jamais retiré : la bibliothèque peut
-  // charger jusqu'à sa fermeture, et un dossier du lecteur n'apporte rien d'étranger.
+  (void)scope;  // Windows has a single symbol space per module
+  // Dependencies are searched next to the DLL, then in the system directories. Its directory is also added to
+  // the process search path: a DLL it loads later by name is found there, while PATH is no longer read
+  // (SetDefaultDllDirectories in main.cpp). Never removed: the library may load until it is closed, and a
+  // player directory brings nothing foreign.
   add_dll_directory_once(path.parent_path());
   HMODULE module = LoadLibraryExW(path.c_str(), nullptr,
                                   LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
@@ -94,8 +93,8 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesyste
 std::expected<DynamicLibrary, Refusal> DynamicLibrary::open_system(const char* name) {
   const std::filesystem::path path(name);
 #ifdef _WIN32
-  // System32 seul (B20-03) : LOAD_LIBRARY_SEARCH_DEFAULT_DIRS chercherait aussi le dossier du lecteur et ceux
-  // des moteurs déjà ouverts, où un vulkan-1.dll périmé copié à la main masquerait le chargeur du pilote.
+  // System32 only: LOAD_LIBRARY_SEARCH_DEFAULT_DIRS would also search the player directory and those of the
+  // engines already open, where a stale vulkan-1.dll copied by hand would hide the driver's loader.
   HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (module == nullptr) {
     return refuse(RefusalCode::LibraryUnavailable,

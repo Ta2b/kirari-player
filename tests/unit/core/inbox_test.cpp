@@ -29,7 +29,7 @@ TEST_CASE("Inbox : chaque type a sa propre borne", "[Inbox]") {
   CHECK_FALSE(inbox.try_push(Command{"seek"}));
   CHECK(inbox.pending<Frame>() == 2);
   CHECK(inbox.pending<Command>() == 1);
-  // Boîte pleine : l'emplacement réservé prend un seul message de plus (un refus fatal).
+  // Full inbox: the reserved slot takes a single extra message (a fatal refusal).
   CHECK(inbox.try_push(Command{"fatal"}, /*reserved=*/true));
   CHECK_FALSE(inbox.try_push(Command{"encore"}, /*reserved=*/true));
 }
@@ -43,7 +43,7 @@ TEST_CASE("Inbox : wait rend les messages dans l'ordre d'arrivée et libère la 
   auto first = inbox.wait(stop.get_token());
   REQUIRE(first);
   CHECK(std::get<Frame>(*first).index == 7);
-  CHECK(inbox.try_push(Frame{8}));  // la place est revenue
+  CHECK(inbox.try_push(Frame{8}));  // the slot came back
 
   auto second = inbox.wait(stop.get_token());
   REQUIRE(second);
@@ -65,12 +65,12 @@ TEST_CASE("Inbox : try_pop prend ce qui attend déjà, dans l'ordre, sans attend
   CHECK(inbox.try_push(Frame{1}));
   CHECK(inbox.try_push(Command{"c"}));
   CHECK(inbox.try_push(Frame{2}));
-  CHECK_FALSE(inbox.try_push(Frame{3}));  // borne des Frame atteinte
+  CHECK_FALSE(inbox.try_push(Frame{3}));  // Frame bound reached
 
   auto first = inbox.try_pop();
   REQUIRE(first);
   CHECK(std::get<Frame>(*first).index == 1);
-  CHECK(inbox.try_push(Frame{3}));  // la place rendue par try_pop
+  CHECK(inbox.try_push(Frame{3}));  // the slot returned by try_pop
   auto second = inbox.try_pop();
   REQUIRE(second);
   CHECK(std::get<Command>(*second).text == "c");

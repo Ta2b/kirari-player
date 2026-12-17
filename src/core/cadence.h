@@ -1,11 +1,10 @@
-// Accumulateur de cadence : pour un facteur rationnel num/den, les instants de
-// sortie de chaque paire de sources (k, k+1) et leurs horodatages.
+// Cadence accumulator: for a rational factor num/den, the output instants of each source pair (k, k+1) and
+// their timestamps.
 //
-// La sortie vit sur une grille uniforme de num/den fois la cadence source :
-// l'image j se place à la position j·den/num de la source d'origine. Une
-// position entière est la source elle-même ; une position fractionnaire est
-// interpolée à t = sa partie fractionnaire. Tout se compte en entiers, en
-// 1/num de paire : la grille ne dérive pas, même sur des heures.
+// The output lives on a uniform grid at num/den times the source rate: frame j sits at position j·den/num of
+// the original source. An integer position is the source itself; a fractional position is interpolated at t =
+// its fractional part. Everything counts in integers, in 1/num of a pair: the grid does not drift, even over
+// hours.
 #pragma once
 
 #include <array>
@@ -21,56 +20,56 @@
 
 namespace kirari::core {
 
-// num <= 10·den : au plus 10 instants par paire (×10 au plus).
+// num <= 10·den: at most 10 instants per pair (×10 at most).
 inline constexpr std::size_t kMaxInstantsPerPair = 10;
 
-// La fraction sous sa forme irréductible, dénominateur positif.
+// The fraction in lowest terms, positive denominator.
 Ratio reduced(Ratio ratio);
 
-// Une source vue par l'accumulateur.
+// A source as the accumulator sees it.
 struct SourceStamp {
   SourceId id;
   std::optional<std::int64_t> pts_us;  // absent : horodatage invalide
   std::uint32_t epoch = 0;
 };
 
-// La source d'une image décodée ; kNoPts y devient un horodatage absent (known_pts).
+// The source of a decoded frame; kNoPts becomes a missing timestamp there (known_pts).
 inline SourceStamp stamp_of(const DecodedFrame& frame) {
   return {.id = frame.id, .pts_us = known_pts(frame.pts_us), .epoch = frame.epoch};
 }
 
-// Un instant de sortie, à la position t de la paire (gauche, droite).
+// An output instant, at position t of the (left, right) pair.
 struct OutputInstant {
-  Ratio t;                             // (0, 1], en 1/num non réduit ; 1 : la source droite elle-même
-  std::optional<std::int64_t> pts_us;  // absent seulement pour une origine sans horodatage
+  Ratio t;                             // (0, 1], in unreduced 1/num; 1: the right source itself
+  std::optional<std::int64_t> pts_us;  // missing only for an origin without timestamp
   bool is_source() const { return t.num == t.den; }
 };
 
-// Ce que la source reçue fait de la grille.
+// What the received source does to the grid.
 enum class GridEvent : std::uint8_t {
-  Pair,              // la grille continue : instants entre gauche et droite
-  Start,             // première source : origine de la grille
-  NewEpoch,          // première source après Flush, ou d'une époque plus récente
-  InvalidPts,        // horodatage absent, ici ou à gauche : origine
-  PtsNotIncreasing,  // horodatage qui ne croît pas : origine
-  Stale,             // source d'une époque passée : jetée, rien à émettre
+  Pair,              // the grid continues: instants between left and right
+  Start,             // first source: grid origin
+  NewEpoch,          // first source after a Flush, or from a newer epoch
+  InvalidPts,        // missing timestamp, here or on the left: origin
+  PtsNotIncreasing,  // timestamp that does not increase: origin
+  Stale,             // source from a past epoch: dropped, nothing to emit
 };
 
-// Les instants qu'émet une source reçue. Une origine émet la source seule (t = 1).
+// The instants a received source emits. An origin emits the source alone (t = 1).
 class CadenceStep {
  public:
   CadenceStep(GridEvent kind, SourceId from, SourceId to) : event(kind), left(from), right(to) {}
 
   GridEvent event;
   SourceId left;   // Pair seulement
-  SourceId right;  // la source reçue
+  SourceId right;  // the received source
 
   std::span<const OutputInstant> instants() const { return {slots_.data(), count_}; }
 
  private:
   friend class CadenceAccumulator;
   friend class FreeGrid;
-  // num <= 10·den borne la boucle de push() à kMaxInstantsPerPair appels.
+  // num <= 10·den bounds the loop of push() to kMaxInstantsPerPair calls.
   void add(const OutputInstant& instant) { slots_[count_++] = instant; }
 
   std::array<OutputInstant, kMaxInstantsPerPair> slots_{};
@@ -80,25 +79,24 @@ class CadenceStep {
 // Repris de vf_animejanai.c (rife_acc, rife_num, rife_den) : voir cadence.cpp.
 class CadenceAccumulator {
  public:
-  // Refuse un facteur hors de 1 < num/den <= kMaxInstantsPerPair ou des bornes de ses termes.
+  // Refuses a factor outside 1 < num/den <= kMaxInstantsPerPair or outside the bounds of its terms.
   static std::expected<CadenceAccumulator, Refusal> create(Ratio factor);
 
   Ratio factor() const { return {num_, den_}; }
 
-  // Change le facteur sans casser la grille : le dernier point émis reste où il est et le suivant tombe un
-  // pas du nouveau facteur plus loin (même phase dans la paire, pas de saut de rythme ni de paire sans
-  // intermédiaire). Pour le mode auto, dont le facteur bouge par petits pas. Refuse comme create().
+  // Changes the factor without breaking the grid: the last emitted point stays where it is and the next one
+  // falls a step of the new factor further (same phase in the pair, no rhythm jump and no pair without an
+  // intermediate frame). For Auto mode, whose factor moves in small steps. Refuses like create().
   std::expected<void, Refusal> retarget(Ratio factor);
 
-  // La source suivante, dans l'ordre de présentation.
+  // The next source, in presentation order.
   CadenceStep push(const SourceStamp& source);
 
-  // L'interpolation de la dernière paire a échoué : gpu émet sa source droite
-  // seule, et la grille repart d'elle.
+  // Interpolation of the last pair failed: gpu emits its right source alone, and the grid restarts from it.
   void resync();
 
-  // Seek ou changement de Plan : la prochaine source de `epoch` redevient l'origine.
-  // Refuse une époque plus ancienne que la courante.
+  // Seek or Plan change: the next source of `epoch` becomes the origin again. Refuses an epoch older than the
+  // current one.
   std::expected<void, Refusal> flush(std::uint32_t epoch);
 
  private:
@@ -107,7 +105,7 @@ class CadenceAccumulator {
 
   std::int64_t num_;
   std::int64_t den_;
-  std::int64_t acc_;  // prochain point de grille dans la paire courante, en 1/num : (0, den]
+  std::int64_t acc_;  // next grid point in the current pair, in 1/num: (0, den]
   std::optional<SourceStamp> left_;
   std::uint32_t epoch_ = 0;
   bool started_ = false;

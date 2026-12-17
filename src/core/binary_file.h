@@ -1,5 +1,5 @@
-// Un fichier binaire entier, d'un seul read : l'ONNX d'un modèle, un paquet de poids. Chaque appelant garde
-// son refus (code et texte) ; seule la lecture est commune.
+// A whole binary file in a single read: a model's ONNX, a weight package. Each caller keeps its own refusal
+// (code and text); only the read is shared.
 #pragma once
 
 #include <cstddef>
@@ -13,16 +13,16 @@
 
 namespace kirari::core {
 
-// Pourquoi la lecture a échoué. size : la taille trouvée, pour BadSize.
+// Why the read failed. size: the size found, for BadSize.
 struct BinaryReadError {
   enum class Kind { NotRegular, BadSize, Truncated };
   Kind kind = Kind::NotRegular;
   std::uintmax_t size = 0;
 };
 
-// Un fichier ordinaire de 1 octet à max_bytes, lu en entier. La taille vient du système de fichiers, jamais
-// de tellg() : sur un dossier, tellg() rend une position sans rapport avec un contenu (LLONG_MAX sous ext4),
-// et un fichier spécial ou énorme n'est pas lu (A02-07).
+// A regular file of 1 byte to max_bytes, read whole. The size comes from the file system, never from tellg():
+// on a directory, tellg() returns a position unrelated to any content (LLONG_MAX on ext4), and a special or
+// huge file is not read.
 inline std::expected<std::vector<std::byte>, BinaryReadError> read_binary_file(
     const std::filesystem::path& path, std::uintmax_t max_bytes) {
   using Kind = BinaryReadError::Kind;

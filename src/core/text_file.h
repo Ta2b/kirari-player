@@ -1,5 +1,5 @@
-// Fichiers texte entiers : play.toml, settings.toml, user.toml, calibration.toml et les autres. L'écriture
-// passe par file_sync.h (write_text_atomically).
+// Whole text files: play.toml, settings.toml, user.toml, calibration.toml and the others. Writing goes
+// through file_sync.h (write_text_atomically).
 #pragma once
 
 #include <expected>
@@ -12,10 +12,10 @@
 
 namespace kirari::core {
 
-// Lecture entière d'un fichier ordinaire ; refus FileUnreadable s'il manque ou ne se lit pas.
+// Whole read of a regular file; FileUnreadable refusal if it is missing or cannot be read.
 std::expected<std::string, Refusal> read_text_file(const std::filesystem::path& path);
-// Fichier facultatif : std::nullopt s'il n'existe pas ; refus FileUnreadable s'il
-// existe sans se lire, ou si son existence ne peut pas être établie (droits).
+// Optional file: std::nullopt if it does not exist; FileUnreadable refusal if it exists but cannot be read,
+// or if its existence cannot be established (permissions).
 std::expected<std::optional<std::string>, Refusal> read_text_file_if_present(
     const std::filesystem::path& path);
 

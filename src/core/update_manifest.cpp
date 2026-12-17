@@ -1,5 +1,4 @@
-// Lecture du manifeste de mise à jour et comparaison des versions (update_manifest.h, SemVer pour les
-// préversions).
+// Reading the update manifest and comparing versions (update_manifest.h, SemVer for pre-releases).
 #include "core/update_manifest.h"
 
 #include <algorithm>
@@ -17,7 +16,7 @@ namespace {
 
 struct Version {
   std::array<std::uint64_t, 3> parts{};
-  std::string pre;  // « preview.1 » ; vide : version finale
+  std::string pre;  // "preview.1"; empty: final version
 };
 
 std::optional<Version> parse_version(std::string_view text) {
@@ -25,8 +24,8 @@ std::optional<Version> parse_version(std::string_view text) {
   const std::size_t dash = text.find('-');
   if (dash != std::string_view::npos) {
     out.pre = std::string(text.substr(dash + 1));
-    // Préversion au sens de SemVer : lettres, chiffres, « . » et « - », bornée (A35-03) ; un saut de ligne ou
-    // un texte de mille signes ne s'affiche pas dans la notification.
+    // Pre-release in the SemVer sense: letters, digits, "." and "-", bounded; a line break or a text of a
+    // thousand characters is not shown in the notification.
     const auto semver = [](char c) {
       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '.' || c == '-';
     };
@@ -47,10 +46,10 @@ std::optional<Version> parse_version(std::string_view text) {
     }
     text = text.substr(dot + 1);
   }
-  return std::nullopt;  // un quatrième nombre
+  return std::nullopt;  // a fourth number
 }
 
-// « 2027-02-27 » : un jour du calendrier ; rien si le texte ou la date est faux.
+// "2027-02-27": a calendar day; nothing if the text or the date is wrong.
 std::optional<std::chrono::sys_days> parse_day(std::string_view text) {
   int parts[3] = {};
   if (text.size() != 10 || text[4] != '-' || text[7] != '-') return std::nullopt;
@@ -86,7 +85,7 @@ std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view to
     for (const toml::node& key : *keys) {
       std::string hex = key.value_or(std::string());
       hex = ascii_lower(hex);
-      if (!is_sha256_hex(hex))  // même forme : 64 chiffres hexadécimaux
+      if (!is_sha256_hex(hex))  // same form: 64 hexadecimal digits
         return refuse(RefusalCode::FieldOutOfRange,
                       "manifeste : revoked_keys attend des clés de 64 chiffres");
       out.revoked_keys.push_back(std::move(hex));
@@ -106,10 +105,9 @@ std::optional<int> compare_versions(std::string_view a, std::string_view b) {
   if (!left || !right) return std::nullopt;
   if (left->parts != right->parts) return left->parts < right->parts ? -1 : 1;
   if (left->pre.empty() != right->pre.empty())
-    return left->pre.empty() ? 1 : -1;  // la finale suit ses préversions
+    return left->pre.empty() ? 1 : -1;  // the final release follows its pre-releases
   if (left->pre == right->pre) return 0;
-  // « rc.2 » contre « rc.10 », « rc2 » contre « rc10 » : par nombre quand les deux finissent par un nombre
-  // derrière le même début (B26-11).
+  // "rc.2" against "rc.10", "rc2" against "rc10": by number when both end with a number after the same start.
   const auto split = [](const std::string& pre) -> std::pair<std::string_view, std::optional<std::uint64_t>> {
     std::size_t start = pre.size();
     while (start > 0 && pre[start - 1] >= '0' && pre[start - 1] <= '9') --start;

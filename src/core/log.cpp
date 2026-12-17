@@ -1,4 +1,4 @@
-// Journal du lecteur (log.h) : répartiteurs de puits, cache des canaux par module, fermeture qui vide tout.
+// Player log (log.h): sink dispatchers, per-module channel cache, shutdown that flushes everything.
 #include "core/log.h"
 
 #include <algorithm>
@@ -18,23 +18,22 @@
 
 namespace kirari {
 
-// --- Répartiteurs et cache des canaux ---
+// --- Dispatchers and channel cache ---
 
 namespace {
 
-// Le répartiteur de install_log_sinks : un type à lui pour le reconnaître dans le journal
-// par défaut, et ne jamais en empiler un second. En asynchrone, il dit aussi les lignes que la file pleine
-// a jetées (B20-05) : sans cela, le journal perdrait la ligne de cause d'une rafale sans que rien ne le
-// montre.
+// The dispatcher of install_log_sinks: a type of its own to recognize it in the default logger, and never
+// stack a second one. In asynchronous mode, it also reports the lines the full queue dropped: otherwise the
+// log would lose the cause line of a burst with nothing to show it.
 class LogHub final : public spdlog::sinks::dist_sink_mt {
  public:
-  // Posé avant que le journal asynchrone ne serve, jamais changé ensuite.
-  // Ni fort ni faible : le pool tient les lignes, qui tiennent le logger, qui tient ce répartiteur ; un lien
-  // fort empêcherait close_log de détruire le pool, donc de vider sa file. Un lien faible verrouillé ici
-  // (weak_ptr::lock) donnerait au fil du pool, le temps d'une ligne, la dernière référence pendant
-  // spdlog::shutdown : le pool se détruirait alors sur son propre fil, qui ne peut pas se joindre, et
-  // std::terminate arrêterait le processus à la fermeture (test core_log_close, sous ASan et gcc-13). Seul le
-  // fil du pool appelle sink_it_, et le pool le joint avant de libérer sa file : le pointeur nu reste valide.
+  // Set before the asynchronous log is used, never changed afterwards. Neither strong nor weak: the pool
+  // holds the lines, which hold the logger, which holds this dispatcher; a strong link would prevent
+  // close_log from destroying the pool, hence from draining its queue. A weak link locked here
+  // (weak_ptr::lock) would give the pool thread, for the time of one line, the last reference during
+  // spdlog::shutdown: the pool would then be destroyed on its own thread, which cannot join itself, and
+  // std::terminate would stop the process at shutdown (test core_log_close, under ASan and gcc-13). Only the
+  // pool thread calls sink_it_, and the pool joins it before freeing its queue: the raw pointer stays valid.
   void watch(spdlog::details::thread_pool* pool) { pool_ = pool; }
 
  protected:
@@ -54,8 +53,8 @@ class LogHub final : public spdlog::sinks::dist_sink_mt {
   }
 
  private:
-  spdlog::details::thread_pool* pool_ = nullptr;  // à lui seul, jamais propriétaire (voir watch)
-  std::size_t seen_lost_ = 0;                     // sous le verrou du répartiteur
+  spdlog::details::thread_pool* pool_ = nullptr;  // its own, never owning (see watch)
+  std::size_t seen_lost_ = 0;                     // under the dispatcher's lock
 };
 
 std::shared_ptr<LogHub> hub_of(const spdlog::logger& logger) {
@@ -63,10 +62,10 @@ std::shared_ptr<LogHub> hub_of(const spdlog::logger& logger) {
   return std::dynamic_pointer_cast<LogHub>(logger.sinks().front());
 }
 
-// Le répartiteur de install_module_log_sinks, à ce binaire seul, et le niveau de ses canaux.
+// The dispatcher of install_module_log_sinks, private to this binary, and the level of its channels.
 struct ModuleHub {
   std::mutex mutex;
-  std::shared_ptr<LogHub> hub;                            // sous mutex ; nul hors d'un backend
+  std::shared_ptr<LogHub> hub;                            // under mutex; null outside a backend
   spdlog::level::level_enum level = spdlog::level::info;  // sous mutex
 };
 
@@ -75,9 +74,9 @@ ModuleHub& module_hub() {
   return module;
 }
 
-// Un canal par module (1.11) : log_channel le rend sans recréer de logger à chaque appel. Une entrée vaut
-// pour la génération des puits (install_log_sinks, install_module_log_sinks) et le journal par défaut d'où
-// elle vient ; l'un ou l'autre changé, elle se refait.
+// One channel per module: log_channel returns it without recreating a logger at every call. An entry is valid
+// for the generation of sinks (install_log_sinks, install_module_log_sinks) and the default logger it comes
+// from; if either changes, it is rebuilt.
 struct ChannelCache {
   std::mutex mutex;
   std::uint64_t generation = 0;  // sous mutex
@@ -110,18 +109,17 @@ std::shared_ptr<spdlog::logger> make_channel(std::string_view module, const spdl
       return channel;
     }
   }
-  // Les puits du journal par défaut ne changent jamais en place (install_log_sinks remplace le
-  // journal, ou le contenu de son répartiteur sous son verrou) et son niveau est atomique : le
-  // copier pendant qu'un autre thread s'en sert est sûr.
-  // Après close_log, plus de journal par défaut : un canal sans puits, qui ne dit rien et ne
-  // plante pas (un thread détaché qui journalise après la fermeture, A18-01).
+  // The sinks of the default logger never change in place (install_log_sinks replaces the logger, or the
+  // contents of its dispatcher under its lock) and its level is atomic: copying it while another thread uses
+  // it is safe. After close_log, no default logger any more: a channel without sinks, which says nothing and
+  // does not crash (a detached thread that logs after shutdown).
   if (source == nullptr) return std::make_shared<spdlog::logger>(std::string(module));
   return spdlog::default_logger()->clone(std::string(module));
 }
 
 }  // namespace
 
-// --- Canaux et puits ---
+// --- Channels and sinks ---
 
 std::shared_ptr<spdlog::logger> log_channel(std::string_view module) {
   const std::shared_ptr<spdlog::logger> source = spdlog::default_logger();
@@ -154,7 +152,7 @@ void install_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level::level
       routed = std::make_shared<spdlog::logger>(current->name(), hub);
     }
     routed->set_level(level);
-    // Une erreur part tout de suite dans le fichier : un arrêt brutal juste après ne la perd pas.
+    // An error goes to the file at once: a hard stop right after does not lose it.
     routed->flush_on(std::min(current->flush_level(), spdlog::level::err));
     spdlog::set_default_logger(std::move(routed));
   } else {
@@ -162,7 +160,7 @@ void install_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level::level
   }
   hub->set_level(level);
   hub->set_sinks(std::move(sinks));
-  new_generation();  // les canaux suivent le niveau
+  new_generation();  // channels follow the level
 }
 
 void install_module_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level::level_enum level) {
@@ -174,14 +172,14 @@ void install_module_log_sinks(std::vector<spdlog::sink_ptr> sinks, spdlog::level
     routed.hub->set_level(level);
     routed.hub->set_sinks(std::move(sinks));
   }
-  new_generation();  // hors du verrou du répartiteur : log_channel prend le cache, puis lui
+  new_generation();  // outside the dispatcher's lock: log_channel takes the cache, then it
 }
 
-// --- Exceptions et fermeture ---
+// --- Exceptions and shutdown ---
 
 namespace {
 
-// Le texte de l'exception en cours, ou rien hors d'un gestionnaire.
+// The text of the current exception, or nothing outside a handler.
 std::string current_exception_text() {
   const std::exception_ptr caught = std::current_exception();
   if (caught == nullptr) return {};
@@ -202,16 +200,16 @@ int run_logged(const std::function<int()>& body) {
   } catch (...) {
     try {
       log_channel("app")->critical("arrêt sur une exception non rattrapée : {}", current_exception_text());
-    } catch (...) {  // NOLINT(bugprone-empty-catch) : le journal lui-même a échoué, rien à dire de plus
+    } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing more to say
     }
     return 1;
   }
 }
 
 void close_log() {
-  // spdlog::shutdown ne vide aucun puits : le fichier reste tenu par les canaux du cache, son tampon
-  // ne part qu'à un exit() normal, jamais avant abort() ni execv() (A18-01). Les puits sont retenus,
-  // la file asynchrone vidée par shutdown (le pool écrit tout avant de s'arrêter), puis eux.
+  // spdlog::shutdown flushes no sink: the file stays held by the cached channels, its buffer only goes out on
+  // a normal exit(), never before abort() or execv(). The sinks are retained, the asynchronous queue drained
+  // by shutdown (the pool writes everything before stopping), then them.
   std::vector<spdlog::sink_ptr> sinks;
   if (const std::shared_ptr<spdlog::logger> current = spdlog::default_logger()) sinks = current->sinks();
   {
@@ -223,10 +221,10 @@ void close_log() {
   for (const spdlog::sink_ptr& sink : sinks) {
     try {
       sink->flush();
-    } catch (...) {  // NOLINT(bugprone-empty-catch) : un puits qui ne se vide pas n'arrête pas la fermeture
+    } catch (...) {  // NOLINT(bugprone-empty-catch): a sink that does not flush does not stop the shutdown
     }
   }
-  // Les canaux gardés lâchent les puits ; les suivants sont sans puits (make_channel).
+  // The kept channels let go of the sinks; the following ones have no sinks (make_channel).
   ChannelCache& cache = channel_cache();
   const std::scoped_lock lock(cache.mutex);
   cache.channels.clear();
@@ -238,7 +236,7 @@ void install_terminate_flush() {
     try {
       const std::string cause = current_exception_text();
       log_channel("app")->critical("std::terminate{}{}", cause.empty() ? "" : " : ", cause);
-    } catch (...) {  // NOLINT(bugprone-empty-catch) : on s'arrête de toute façon
+    } catch (...) {  // NOLINT(bugprone-empty-catch): stopping anyway
     }
     close_log();
     std::abort();

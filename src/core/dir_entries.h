@@ -1,6 +1,6 @@
-// Les entrées d'un dossier, lues sans exception. Une boucle « for (… : directory_iterator(dir, error)) » lève
-// quand l'incrément échoue (dossier qui disparaît pendant le parcours, droits) : l'error_code ne vaut que
-// pour la construction. Ici l'incrément prend l'error_code, et une erreur arrête la liste en la gardant dans
+// The entries of a directory, read without exceptions. A loop "for (… : directory_iterator(dir, error))"
+// throws when the increment fails (directory removed during the walk, permissions): the error_code only
+// covers construction. Here the increment takes the error_code, and an error stops the list and keeps it in
 // error.
 #pragma once
 
