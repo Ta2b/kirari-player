@@ -9,7 +9,7 @@
 // ncnn, en GEMM : il perd 1,7 à 4 fois hors des petites grilles (tune/deduced.cpp). Le choix passe ensuite
 // par la vérification contre le noyau direct et par la porte de bout en bout, qui rendent les sommes en float
 // à une couche trop loin de la référence. Les recettes de l'abaissement (Target::wino_cn, tile_weights ;
-// docs/moteurs.md) remplacent le rang d'une table ou le choix déduit par leur variante, pour la mesurer face
+// docs/engines.md) remplacent le rang d'une table ou le choix déduit par leur variante, pour la mesurer face
 // à la table sans campagne de tables : déduit lui aussi, jugé par la même vérification et la même porte.
 #pragma once
 

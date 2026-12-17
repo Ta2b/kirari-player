@@ -24,7 +24,7 @@
 
 namespace kirari::app::play {
 
-// Fp16Native : le SPAN entier en FP16 par les noyaux natifs (docs/moteurs.md), paquet « -fp16c2- » en
+// Fp16Native : le SPAN entier en FP16 par les noyaux natifs (docs/engines.md), paquet « -fp16c2- » en
 // « .span8 » tiré de l'ONNX (drapeau fp16 du paquet), sans calibration, ni porte, ni reçu : il ne quantifie
 // rien. Fp32Native : le même à sommes f32 (drapeau acc32), paquet « -fp32n2- », le cran Qualité.
 // Int8 : l'ONNX à Q/DQ INT8 (« -int8- »), cran Performance sous Vulkan.

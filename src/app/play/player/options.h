@@ -163,7 +163,7 @@ struct PlayOptions {
   bool kernel_check = true;
   // --span-tiles-check (mesure, avec --debug) : une image par tuiles sur 24 se calcule
   // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
-  // docs/moteurs.md). Coûte une attente hôte.
+  // docs/engines.md). Coûte une attente hôte.
   bool span_tiles_check = false;
   bool no_emitters = false;    // --no-emitters : coupe les éclats des émetteurs (comparaison A/B)
   bool emitters_mask = false;  // --emitters-mask : carte thermique du masque des émetteurs

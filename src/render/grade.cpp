@@ -1,6 +1,6 @@
 // Grade (grade.h) : les trois hooks lus par libplacebo (le grade point à point, le look, le vrai noir) et
 // l'écriture de leurs //!PARAM, ceux de la dernière passe (output_tune.h) et du look en une table compris.
-// Méthode et mesures : docs/hdr-anime.md ; la pile de LUT : docs/luts.md.
+// Méthode et mesures : docs/anime-hdr.md ; la pile de LUT : docs/luts.md.
 //
 // Sortie SDR de la méthode anime (GradeParams::sdr_tm) : la passe anime lit l'image SDR de la cible et la
 // met d'elle-même en PQ BT.2020 (son blanc à sdr_white), sans passe pleine taille de plus ; les passes

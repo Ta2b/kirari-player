@@ -1,53 +1,56 @@
 # Architecture
 
-Le lecteur part des réglages de `play.toml` (`PlaySettings`, `src/app/play/settings/settings.h` ; le fichier, version 2,
-suit la table de `settings_schema.cpp`, une ligne par réglage dans l'ordre du menu) : `app` en tire la
-chaîne, ouvre les moteurs et lance les threads ; les autres modules exécutent ce que la chaîne leur demande. La
-refonte en cours suit l'[ADR 0017](adr/0017-runtime-et-arborescence.md).
+The player starts from the settings in `play.toml` (`PlaySettings`, `src/app/play/settings/settings.h`; the file,
+version 2, follows the table in `settings_schema.cpp`, one line per setting in menu order): `app` derives the chain
+from them, opens the engines and starts the threads; the other modules execute what the chain asks of them.
 
 ## Modules
 
-Un dossier de `src/` = un module = une cible CMake `kirari::<nom>` (`kirari_add_module`). Le graphe est acyclique :
-`app` dépend de tout, rien ne dépend de `app` ; `kernels` est une feuille.
+One folder of `src/` = one module = one CMake target `kirari::<name>` (`kirari_add_module`). The graph is acyclic:
+`app` depends on everything, nothing depends on `app`; `kernels` is a leaf.
 
-| Module | Rôle | Thread |
+| Module | Role | Thread |
 |---|---|---|
-| `core`, `core_types`, `core_log` | Cadence, choix des moteurs, raccourcis, fichiers ; contrats entre modules (`frame.h`, `ring.h`, `inbox.h`…) ; canaux du journal | main / aucun |
-| `media`, `av` | Démultiplexage, décodage matériel, horodatage, pré-analyse des plans | source |
-| `chain` | La chaîne : `plan/` décide (modèles, tailles, Auto, HDR), `run/` exécute (anneau, TemporalFix, RIFE) | onnx |
-| `gpu` | Backends chargés à l'exécution : `vulkan`, `nvidia` (backend CUDA, noyaux natifs) | celui qui les appelle |
-| `lower` | Représentation des réseaux ONNX pour Vulkan (import, passes, interpréteur de référence) | appelant |
-| `onnx` | Découpe et réécriture des ONNX, lecture des poids des noyaux natifs, processus, SHA-256, chemins (l'ancien `prepare`, ADR 0018) | install |
-| `kernels` | Spécification des noyaux et référence CPU FP32 | aucun |
-| `render` | Composition libplacebo, grade, sous-titres, OSD | main |
-| `audio`, `subs`, `export` | Sortie SDL3 et horloge ; libass ; encodage et mux | le leur |
-| `app` | Boucle SDL3, menu, interface, threads | main |
+| `core`, `core_types`, `core_log` | Cadence, engine choice, key bindings, files; contracts between modules (`frame.h`, `ring.h`, `inbox.h`...); log channels | main / none |
+| `media`, `av` | Demuxing, hardware decoding, timestamps, shot pre-analysis | source |
+| `chain` | The chain: `plan/` decides (models, sizes, Auto, HDR), `run/` executes (ring, TemporalFix, RIFE) | onnx |
+| `gpu` | Backends loaded at run time: `vulkan`, `nvidia` (CUDA backend, native kernels) | whoever calls them |
+| `lower` | Representation of ONNX networks for Vulkan (import, passes, reference interpreter) | caller |
+| `onnx` | Splitting and rewriting ONNX graphs, reading native-kernel weights, processes, SHA-256, paths | install |
+| `kernels` | Kernel specifications and FP32 CPU references | none |
+| `render` | libplacebo composition, grade, subtitles, OSD | main |
+| `audio`, `subs`, `export` | SDL3 output and clock; libass; encoding and muxing | their own |
+| `app` | SDL3 loop, menu, interface, threads | main |
 
-Sous `src/gpu/nvidia` : `nets/` (un dossier par réseau : span, artcnn, rife, drba, gmfss, gmflow, tfix), `kernels/conv`
-(le moteur de convolution commun, `conv_native`) et `kernels/warp`, `io/` (ingestion, anneau, export),
+Under `src/gpu/nvidia`: `nets/` (one folder per network: span, artcnn, rife, drba, gmfss, gmflow, tfix),
+`kernels/conv` (the shared convolution engine, `conv_native`) and `kernels/warp`, `io/` (ingestion, ring, export),
 `sched/`, `verdict/`.
 
-Sous `src/gpu/vulkan` : `compute/` (le socle : appareil, mémoire, pipelines, enregistrements, file), `shaders/`, et
-`backend/`, rangé comme `nvidia` : `nets/` (les moteurs fondus de rife, drba, tfix), `net/` (abaissement d'un
-graphe `lower` en passes, programme, poids, artefact), `tune/` (autotuner, tables pré-réglées, porte de qualité),
-`io/` (ingestion, anneau, tranche, statistiques), `sched/` (file, étapes différées, horloge), `device/` (famille et
-profil de la carte), `tools/`.
+Under `src/gpu/vulkan`: `compute/` (the base: device, memory, pipelines, recordings, queue), `shaders/`, and
+`backend/`, laid out like `nvidia`: `nets/` (the fused rife, drba and tfix engines), `net/` (lowering a `lower` graph
+into passes, program, weights, artifact), `tune/` (autotuner, pre-tuned tables, quality gate), `io/` (ingestion, ring,
+slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card family and profile), `tools/`.
+
+## The interpolation ring
+
+The frames waiting for interpolation live in a ring of RGBA16 images. RGB10A2 halves its memory and bandwidth; it
+stays under trial (`--ring-rgb10a2`, `--no-ring-rgb10a2`) until its banding is measured on the grade test shots.
 
 ## Threads
 
-Un thread se lance par `start_thread()` (`core/thread.h`) ; une exception qui s'en échappe devient `ThreadFailed`
-sans emporter le processus. Chaque thread n'attend que sa boîte `Inbox`. Threads : main (SDL, interface, rendu),
-source, audio, sous-titres, onnx (la chaîne GPU), et ceux des backends.
+A thread is started by `start_thread()` (`core/thread.h`); an exception escaping it becomes `ThreadFailed` without
+taking the process down. Each thread only waits on its `Inbox`. Threads: main (SDL, interface, rendering), source,
+audio, subtitles, onnx (the GPU chain), and those of the backends.
 
-## Journal
+## Log
 
-spdlog par `kirari::core_log` : un module journalise par `log_channel("<module>")` ; `app` installe les puits
-avant de lancer les threads ; un backend écrit par `BackendInit::log`.
+spdlog through `kirari::core_log`: a module logs through `log_channel("<module>")`; `app` installs the sinks before
+starting the threads; a backend writes through `BackendInit::log`.
 
-## Règles de code
+## Code rules
 
-- C++23 pour l'hôte, `.cu` en C++20. Erreurs en `std::expected<T, Refusal>` ; aucune exception ne traverse un
-  module. Aucun global mutable. Aucun `getenv` (option : `play.toml` ou ligne de commande).
-- Tests Catch2, un exécutable par module (`tests/unit/<module>`), sous ASan, UBSan et TSan.
-- Code repris d'un autre dépôt : dépôt et commit en tête de fichier, un test de parité avant de le modifier.
-- Les règles vérifiées par la CI sont dans `GUIDE.md`.
+- C++23 for the host, C++20 for `.cu`. Errors as `std::expected<T, Refusal>`; no exception crosses a module. No
+  mutable global. No `getenv` (an option goes in `play.toml` or on the command line).
+- Catch2 tests, one executable per module (`tests/unit/<module>`), under ASan, UBSan and TSan.
+- Code taken from another repository: repository and commit at the top of the file, a parity test before changing it.
+- The rules CI checks are listed in [`CLAUDE.md`](../CLAUDE.md).

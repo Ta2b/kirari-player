@@ -1,0 +1,138 @@
+# Anime HDR grade
+
+One HDR: the anime grade. It changes colors and levels, pixel by pixel, and invents no detail: a global curve, the
+same for the whole image and from one frame to the next. Shaders: `src/render/shaders/` (`anime-hdr-anime.hook`,
+then the LUT stack, then `anime-hdr-black.hook`); output settings: `src/render/output_tune.h`.
+
+## Highlight and light detector
+
+The old detection (block map, sparks, glows, memory, `--effect-*` trials) was removed (it left white blotches), then
+redone from scratch on a smooth multi-scale Gaussian pyramid (`anime-hdr-anime.hook`), with no 8 × 8 grid and no
+temporal memory, evaluated on the clean SDR BT.709 signal before the LUT stack:
+
+- **A 1/4 → 1/32 pyramid, independent of resolution** (`AJG_EMIT_Q` at 1/4 of the image, capped at 480 × 270: beyond
+  1080p, the source taps spread out accordingly, so 1080p, 1440p and 4K see the same field; then separable blurs
+  `FINE` at 1/4, `MED` at 1/8, `WIDE` at 1/16 and `FAR` at 1/32) carrying four channels: `maxRGB` level, BT.709
+  luminance, an incandescent-core seed (`min(R,G,B) ≥ 0.64` with `maxRGB ≥ 0.92`, extended to pure neons and very
+  saturated orange-yellow fire and beam cores) and a clear chromatic corona (including indigo/blue-violet magic auras,
+  excluding peach/pink skin tones, daytime blue sky and azure clouds).
+- **Three confidence paths at 1/4** (`AJG_EMIT_M0`, then separable Gaussian smoothing `AJG_EMIT_MASK`):
+  1. *chromatic path*: a core inside a local corona (`FINE`/`MED`/`WIDE`), filling the center of large beams and
+     explosions by continuous framing over two radii in `WIDE` (never jumping a dark area nor reading the global mean
+     `FAR`), a colored halo seeded by a nearby core, and fire plumes; bright daytime shots, wide sunset skies and large
+     full-screen flashes are filtered out;
+  2. *achromatic white path*: very certain compact white lights (white lasers, orbs, headlights in a dark shot,
+     `FINE.g ≥ 0.97`, local peak against `WIDE.g`), with no false positive on gaps in cloudy skies;
+  3. *colored night path*: small colored lights without a white core in a dark scene (`WIDE` and `FAR` dark, high real
+     luminance, no false positive on diffuse red clothes or faces).
+- **Full-resolution refinement and HDR lift**: the main pass of `anime-hdr-anime.hook` modulates `AJG_EMIT_MASK` by
+  the pixel's lightness (a sharp stop on ink lines and nearby skin) and adds a fine cold aura (green/cyan/magenta)
+  around a thin core. The continuous mask (0 to 1) travels in the alpha channel, kept as is by `anime-hdr-look.hook`
+  and by the `LookTable` 3D table, up to `anime-hdr-black.hook`, which lifts the emitters, hue kept, into the headroom
+  between `kwin_surface` (400 nits by default) and the display's peak (`kwin_peak`), with a soft shoulder above 88 %
+  of the peak, then sets `px.a = 1` again.
+
+### Place in the video chain
+
+The detector runs in `Grade`, always **after TemporalFix** (and after SPAN when SPAN is active), never on the raw
+source:
+
+- **HDR10 or SDR playback with motion RIFE or DistilDRBA** (without Anime4K or AV1 grain): the "grade before the warp"
+  (`PlaceboSourceGrader`, `src/chain/run/upscale_span.cpp`) runs the full grade, highlight detector and HDR lift
+  included, **once per source frame**, right after TemporalFix (and after SPAN when it is active) and before the warp.
+  Without SPAN, it grades a copy of each source at the working size (`graded_copies`,
+  `src/chain/run/upscale_start.cpp`), TemporalFix included; DistilDRBA then uses its motion variant (same graph, final
+  warp redone outside the network) so that the warp reads those copies. The interpolator then warps frames that are
+  already graded, in the output's space (PQ BT.2020 in HDR10) (3 RGB channels, without carrying a 4th mask channel in
+  the ring, while keeping the crest of fine sparks in motion).
+- **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
+  Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
+  (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or
+  exported frame, after interpolation. Without interpolation, a frame presented again on screen reuses its kept
+  composition.
+
+On an SDR output too. Grading at every presentation cost 20 % of playback under Vulkan there (RTX 4070 Ti, Windows,
+driver 621.14, rc.50: 134.6 fps without the grade, 108.3 with). Measurement of the trial on rc.51 (same machine, Nia
+Liston S01E06 at 300 s, 15 s per pass, five ABBA pairs): 97.9 → 111.0 fps on average (+13 %), winning in all five
+pairs (+7.7 to +17.4); a first series on a local build gave +12 %. The card drifted from 90 to 107 fps without the
+trial during the series: by the bench's strict rule, the control's spread exceeds the effect. Kept on the paired
+analysis (t ≈ 7) and the mechanism: 357 sources graded once instead of 1,455 to 1,600 presentations. SPAN and
+TemporalFix gain too (17.0 → 15.2–15.6 ms, 10.0 → 9.2 ms), with fewer graphics passes at the same time.
+
+A source is graded before the screen reaches its shot: the first one of a shot takes the previous shot's grade. In SDR,
+it only differs by `fs_apl`, hence by `tm_top`, which only bends the top of the range (above 90 % of the surface white,
+`ajt_curve`): less than 0.5 % difference up to the surface white, and nothing above it without the highlights, which
+are off in SDR (`emit_strength = 0`). Measured: under a software GPU (lavapipe, RIFE 4.22 lite, lamp clip, four cuts),
+0 pixels change at the cuts; on the RTX 4070 Ti (rc.51, 4K capture of the first source after the cut at 5:07.93),
+51.5 dB against the screen's grade, 98.3 % of pixels within 2 codes, RGB means within 0.07 code. Grading shots ahead
+was therefore not kept (commit c076c1945).
+
+Warping the mask separately as a 4th channel would add +33 % bandwidth on the tensors and risk misalignment at
+occlusion boundaries, with no gain over the grade before the warp (main playback) and the measured cost per frame
+(+0.028 ms in 4K).
+
+### Cost, limits and diagnostics
+
+- **Measured cost (RTX 4070 Ti, 4K, `kirari_render_tests "[.mesure][emitters]"`)**: about 0.55 ms with the 3D table;
+  the detector adds less than 0.03 ms (budget < 0.3 ms; pyramid capped at 480 × 270).
+- **HDR10 output only**: on an SDR output or with `--no-hdr-metadata` (without `kwin_match`), `emit_on` is 0 and all
+  the pyramid passes return `vec4(0)` at once.
+- **Known limits**: achromatic white sources in bright daylight are deliberately treated with caution (to avoid any
+  false positive on clouds, snow and white clothes).
+- **Setting**: Video > Image > Brightness > "Bright lights (experimental)" (off by default: too many skins and whites
+  taken for lights; grayed out on a source that is already HDR or on an SDR output), saved in `play.toml` under
+  `[hdr]` (`bright_lights = true`), applied live. The old `emitters` key, written as on in every file, is ignored:
+  everyone starts again with it off.
+- **Options (`--debug`)**: `--no-emitters` turns the highlights off for this playback only (the saved setting is not
+  overwritten), `--emitters-mask` shows the mask's heat map (playback and HDR10 export, a diagnostic tool: no setting
+  in the menu).
+- **Checks**: `tests/unit/render/emitters_gpu_test.cpp` (276 GPU assertions) and visual validation on 31 varied anime
+  clips.
+
+## HDR or SDR output
+
+It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`), read again every 2 s during playback:
+
+| Situation | Output |
+|---|---|
+| System HDR on, peak ≥ 350 nits | HDR10, anime grade |
+| HDR off, or peak < 350 nits, or `--sdr` | graded SDR |
+
+Video > General > HDR: Auto (the default), On, Off (`hdr_wanted`). A source that is already HDR (PQ, HLG) is never
+graded.
+
+On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default, `windows_hdr.h`) turns on HDR
+for the window's display only at the start of a video, on a separate thread, then restores it as it was: at the end of
+the video, when the display changes, when the option or the HDR output is turned off, and at the next launch after a
+crash (`windows-hdr.txt`). The output switches to HDR10 at the next reading, as for a manual switch.
+
+## Levels on screen (HDR10, 1,000-nit display)
+
+- Surface white as a % of the display's peak (`hdr.white_level`), 40 % by default (400 nits, the level of the old
+  Auto), the top left to the lights. At equal saturation, higher whites wash the image out: from 400 to 690 nits, the
+  Oklab chroma / lightness ratio of bright scenes drops by 20 % (25 frames, same grade, measured). From 20 to 100 %:
+  lower, a calmer image, which spares OLED panels that dim large bright areas (ABL); higher, the curve relaxes towards
+  identity and the top of the highlights clips at the peak. The old keys (`surface_level`, as a % of the stack, and its
+  Auto) are ignored.
+- Extended colors, always full and without a setting (the HDR grade should use the display's gamut; turning the grade
+  off gives the source's colors). The output used to stay almost entirely in the source's BT.709 (99 % of pixels over
+  25 frames) when the display shows P3. The last pass moves a vivid color read in BT.709 onto P3 primaries (like
+  libplacebo's "saturation" mode); nothing on grays, pale tones and the skin hue band; luminance kept; continuous at
+  the BT.709 boundary. Over 6 frames (lavapipe, measured): Oklab chroma of vivid pixels +4 to +13 %, 21 to 38 % of
+  pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance unchanged. HDR output only.
+- Pure black at 0 below RGB 4, a softened toe up to RGB 48.
+- No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
+  shot.
+- `tests/unit/render/grade_chain_gpu_test.cpp` checks these levels on the shipped LUTs.
+
+## Export
+
+The export keeps the grade (`export_grade`, `src/app/play/export/export_job.h`): HEVC, AV1 and lossless in HDR10 (PQ
+BT.2020, 1,000-nit peak); H.264 in graded SDR BT.709. No true OLED black, no flash limiter
+([`flash-limiter.md`](flash-limiter.md)) and no per-shot curve in export.
+
+## Pre-analysis
+
+`media/shot_probe.h` splits the video into shots ahead of playback (`media/shot_cutter.cpp`: a jump beyond 0.28 or
+2.5 times the recent motion, a shot of at least 160 ms). The grade reads each shot's light from it, interpolation its
+cuts.

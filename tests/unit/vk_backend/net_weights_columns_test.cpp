@@ -4,7 +4,7 @@
 // l'essai ; les réglages cN_wino qui déversent leurs registres sur RDNA 3 n'y sont plus proposés. Sur un
 // appareil à matrices coopératives, chaque variante avec et sans l'essai, sorties identiques au bit près ;
 // ailleurs (lavapipe), rien ne s'exécute. Les instructions gagnées (ACO, appareils RADV nuls gfx1152 et
-// gfx1201) sont dans docs/moteurs.md.
+// gfx1201) sont dans docs/engines.md.
 #include <algorithm>
 #include <array>
 #include <cstddef>

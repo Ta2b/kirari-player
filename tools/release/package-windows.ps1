@@ -70,7 +70,7 @@ Copy-Item "$Build/src/app/kirari.exe" $Stage
 # Un build Windows réutilisé peut encore contenir un ancien moteur ; Vulkan et CUDA sont copiés ci-dessous.
 Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"
 Copy-Item "$Root/LICENSE", "$Root/THIRD_PARTY_NOTICES.md" $Stage
-Copy-Item (Join-Path $PSScriptRoot "windows/LISEZMOI.txt") $Stage
+Copy-Item (Join-Path $PSScriptRoot "windows/README.txt") $Stage
 Copy-Item "$Build/src/gpu/vulkan/backend/kirari_backend_vulkan.dll" $Stage
 Copy-Item "$Build/src/gpu/vulkan/backend/*.dll" $Stage -Exclude "kirari_backend_*" -ErrorAction SilentlyContinue
 if (-not (Test-PlayerSpdlog (Join-Path $Stage "spdlog.dll"))) { throw "spdlog.dll du lecteur absent ou différent du port vcpkg" }

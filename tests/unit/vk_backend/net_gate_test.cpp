@@ -75,7 +75,7 @@ TEST_CASE("Porte de bout en bout : le verdict suit la perte sous les noyaux de r
           "[vk_backend][net][gate]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
-  // SPAN b5f48 sur lavapipe (docs/moteurs.md) : 81,6 dB aux noyaux de référence, 74,3 dB en sommes float16.
+  // SPAN b5f48 sur lavapipe (docs/engines.md) : 81,6 dB aux noyaux de référence, 74,3 dB en sommes float16.
   CHECK(gate_verdict(81.6, 81.6, std::nullopt) == GateVerdict::Keep);
   CHECK(gate_verdict(81.6, 81.2, std::nullopt) == GateVerdict::Keep);
   // Au-dessus de kGateInvisibleDb, la perte ne se voit pas : SPAN b5f48 en sommes float16 (74,3 dB ici, 70 dB

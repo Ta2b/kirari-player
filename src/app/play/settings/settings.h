@@ -123,7 +123,7 @@ struct PlaySettings : ChainSettings {
   // Netteté après SPAN (render/sharpen.h), de 0 à 100 % ; 0 : l'image n'est pas touchée. En direct,
   // [picture] sharpness de play.toml.
   int sharpness = 0;
-  // Le grain AV1 des sources (docs/grain-av1.md), de 0 à 100 %. Il est toujours retiré au décodage, la
+  // Le grain AV1 des sources (docs/av1-grain.md), de 0 à 100 %. Il est toujours retiré au décodage, la
   // chaîne travaille sur l'image propre ; l'écran le remet à cette intensité (render/film_grain.h). 0 : aucun
   // grain ; 100 : celui de l'encodeur, le défaut. [picture] grain de play.toml, en direct.
   int grain = 100;
@@ -210,12 +210,12 @@ struct PlaySettings : ChainSettings {
   // Le blanc des surfaces en HDR, en % du pic de l'écran. 40, le défaut (le niveau de l'ancien Auto) : à
   // saturation égale, des blancs plus hauts délavent l'image (le rapport chroma / clarté Oklab baisse de 20 %
   // entre 400 et 690 nits) ; le haut du pic reste aux éclats et à de futures lumières détectées
-  // (docs/hdr-anime.md). Plus haut, les blancs prennent cette marge, et le haut des éclats s'écrête au pic. À
+  // (docs/anime-hdr.md). Plus haut, les blancs prennent cette marge, et le haut des éclats s'écrête au pic. À
   // surveiller : le limiteur de luminance moyenne des OLED sur les grands aplats clairs. Clé white_level de
   // play.toml ; les anciennes clés surface_level (en % de la pile) et surface_white sont ignorées.
   int white_level = 40;
-  // Limiteur de flashs (docs/flashs.md) : pendant une séquence de flashs dangereux (règles d'IRIS), toute
-  // l'image est atténuée à l'affichage, sur toute source et toute sortie. Coupé, rien ne change.
+  // Limiteur de flashs (docs/flash-limiter.md) : pendant une séquence de flashs dangereux (règles d'IRIS),
+  // toute l'image est atténuée à l'affichage, sur toute source et toute sortie. Coupé, rien ne change.
   bool flash_guard = true;
   // Vrai noir OLED (dernière passe du grade) : selon l'écran détecté (display_edid.h), forcé ou
   // coupé ; le pied finit `oled_black_steps` pas de code au-dessus du noir de la source.

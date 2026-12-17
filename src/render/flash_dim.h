@@ -1,4 +1,4 @@
-// L'atténuation des flashs dangereux à l'affichage (media/flash_dimmer.h, docs/flashs.md) : un hook de
+// L'atténuation des flashs dangereux à l'affichage (media/flash_dimmer.h, docs/flash-limiter.md) : un hook de
 // libplacebo sur RGB, avant Anime4K, la netteté et le grade, qui multiplie la lumière de chaque point par le
 // gain de sa case, interpolé entre les cases.
 //

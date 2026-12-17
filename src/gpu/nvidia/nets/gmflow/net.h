@@ -1,6 +1,6 @@
 // Sections : Attention ; Backbone ; Agrandissement convexe ; MLP ; Propagation ; Transformer.
 //
-// Les couches d'attention du transformeur de GMFlow natif (docs/moteurs.md, PR 2) : une couche du plan
+// Les couches d'attention du transformeur de GMFlow natif (docs/engines.md, PR 2) : une couche du plan
 // de onnx/gmflow_attention.h exécutée par les noyaux de nets/gmflow/attention.cuh (la GEMM QKV, puis
 // l'attention fondue avec la fusion, la LayerNorm et le résiduel). GmflowTransformerNet l'enchaîne avec le
 // MLP pour le flot de la paire (pair_flow_net.h). Sans std::expected, car nvcc lit cet en-tête en C++20.
@@ -47,7 +47,7 @@ class GmflowAttentionNet {
 
 // --- Backbone ---
 
-// Le squelette CNN de GMFlow natif (docs/moteurs.md) : le plan de onnx/gmflow_backbone.h exécuté à la
+// Le squelette CNN de GMFlow natif (docs/engines.md) : le plan de onnx/gmflow_backbone.h exécuté à la
 // lettre par les noyaux de nets/gmflow/backbone.cuh, sur les deux images de GMFlow en lot. Le trident
 // réutilise la convolution au quart lorsque les deux branches partagent exactement les mêmes poids.
 // Sans std::expected, car nvcc lit cet en-tête en C++20.
@@ -165,7 +165,7 @@ class GmflowPropagationNet {
 
 // --- Transformer ---
 
-// Les six blocs du transformeur de GMFlow à une échelle (docs/moteurs.md).
+// Les six blocs du transformeur de GMFlow à une échelle (docs/engines.md).
 
 namespace kirari::gpu::cuda {
 

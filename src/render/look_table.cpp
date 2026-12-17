@@ -1,4 +1,4 @@
-// Le look en une table (look_table.h, docs/hdr-anime.md « Le look en une table ») : la passe de calcul
+// Le look en une table (look_table.h, docs/anime-hdr.md « Le look en une table ») : la passe de calcul
 // qui évalue le GLSL de la pile aux nœuds de la table 3D, et le passage du look qui la lit.
 #include "render/look_table.h"
 

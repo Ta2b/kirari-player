@@ -31,7 +31,7 @@ Les entrées du GridNet sont celles de la fusion FP32 (ses tenseurs relevés par
 comme les écrivent les splats et l'IFNet du lecteur.
 
 Les paires de test sont à mouvement fort, puisque le FP8 de GMFSS a été retiré pour une mauvaise image dans les
-gros mouvements (docs/moteurs.md) : de vraies paires d'images voisines de l'extrait de Re:Zero
+gros mouvements (docs/engines.md) : de vraies paires d'images voisines de l'extrait de Re:Zero
 (combat, effets, personnage en course), et deux mouvements de caméra connus sur une image de cet extrait
 (panoramique de 96 pixels ; translation (64, −40), rotation de 2° et un objet qui traverse le décor).
 

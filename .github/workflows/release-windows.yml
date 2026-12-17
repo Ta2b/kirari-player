@@ -120,7 +120,7 @@ jobs:
       - name: CUDA
         shell: pwsh
         run: pwsh tools/deps/windows-cuda.ps1 "$env:RUNNER_TEMP/nvidia"
-      # AMD et Intel passent par Vulkan, NVIDIA par le module CUDA (docs/moteurs.md). La compilation seule d'abord :
+      # AMD et Intel passent par Vulkan, NVIDIA par le module CUDA (docs/engines.md). La compilation seule d'abord :
       # le cache de vcpkg se sauve dès qu'elle a configuré, l'étape Paquet la reprend sans rien recompiler.
       - name: Construction
         shell: pwsh

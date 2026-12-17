@@ -1,58 +1,49 @@
-# Stabilisation temporelle (TemporalFix)
+# Temporal stabilization (TemporalFix)
 
-Vidéo > Agrandissement > Stabilité (`[image] temporal_fix` : `off`, `light`, `normal`, `strong` ; « pleine
-taille » dans Avancé, demi-taille par défaut). Éteinte par défaut. Fusionnée sous CUDA et sous Vulkan.
+Video > Upscaling > Stability (`[image] temporal_fix`: `off`, `light`, `normal`, `strong`; "Full size" in Advanced,
+half size by default). Off by default. Fused under CUDA and under Vulkan.
 
-TemporalFix (pifroggi, [vs_temporalfix](https://github.com/pifroggi/vs_temporalfix), Apache 2.0) retire le
-scintillement d'une image à l'autre (grain, bruit de compression, traits qui bougent sans raison) : le réseau lit
-sept images, trois avant et trois après, aligne les voisines par un flot et rend l'image du milieu stabilisée.
-Forces : s1 (légère), s2 (normale), s3 (forte).
+TemporalFix (pifroggi, [vs_temporalfix](https://github.com/pifroggi/vs_temporalfix), Apache 2.0) removes the flicker
+from one frame to the next (grain, compression noise, lines that move for no reason): the network reads seven frames,
+three before and three after, aligns the neighbors with a flow and outputs the stabilized middle frame. Strengths: s1
+(light), s2 (normal), s3 (strong).
 
-## Dans la chaîne
+## In the chain
 
-Avant tout le reste, à la taille de travail : SPAN, l'interpolation et le grade lisent l'image stabilisée. En
-demi-taille, le réseau tourne sur les sept images moyennées 2 × 2 et seule sa correction est agrandie et ajoutée
-à l'image pleine taille. Aux bords d'une époque (ouverture, saut, fin), la fenêtre se reflète comme `gen_shifts`
-de vs_temporalfix. Les dessins tenus attendent la tenue suivante au lieu d'une passe (#1092).
+Before everything else, at the working size: SPAN, interpolation and the grade read the stabilized frame. At half
+size, the network runs on the seven frames averaged 2 × 2, and only its correction is upscaled and added to the
+full-size frame. At the edges of an epoch (opening, seek, end), the window is mirrored like vs_temporalfix's
+`gen_shifts`. Held drawings wait for the next hold instead of a pass (#1092).
 
-## Fusionnée
+## Fused
 
-Le modèle est coupé en cinq morceaux de convolutions (`src/onnx/tfix_split.*`) : l'encodeur, lancé une fois
-par image ingérée, puis par fenêtre les trois blocs du flot et la tête de confiance, en lots de six appuis. Entre
-eux, nos noyaux font la colle (Resize, flot doublé, warp des pyramides, Concat) et le mélange final
-(`src/gpu/nvidia/nets/tfix`) ; la fenêtre entière est un graphe CUDA. Les convolutions tournent par nos noyaux
-(`conv_native`). 1080p sur RTX 4070 Ti : 27,9 ms (graphe d'origine) → 10,85 ms (fusionné, convolutions alors
-sous TensorRT, recette non notée). En natif, 6,1 ms au plancher et 8,6 ms en médiane sous charge (pleine taille) ;
-la mesure de référence est à refaire avec sa recette.
+The model is cut into five convolution pieces (`src/onnx/tfix_split.*`): the encoder, run once per ingested frame,
+then per window the three flow blocks and the confidence head, in batches of six taps. Between them, our kernels do
+the glue (Resize, doubled flow, pyramid warp, Concat) and the final blend (`src/gpu/nvidia/nets/tfix`); the whole
+window is a CUDA graph. The convolutions run on our kernels (`conv_native`). 1080p on an RTX 4070 Ti: 27.9 ms
+(original graph) → 10.85 ms (fused, convolutions then under TensorRT, recipe not recorded). Native: 6.1 ms at the
+floor and 8.6 ms median under load (full size); the reference measurement is to be redone with its recipe.
 
-Relevé du 2 décembre 2026 : les passes au pixel de TemporalFix (tête de confiance 2,15 ms, colle 2 × 0,54 ms,
-mélange 0,77 ms) font ~4 ms par image source, la plus grosse part au pixel de la chaîne recommandée ; la tête
-perd 45 % de ses accès en mémoire partagée en conflits de banques.
+Per-pixel passes of TemporalFix (confidence head 2.15 ms, glue 2 × 0.54 ms, blend 0.77 ms) take ~4 ms per source
+frame, the largest per-pixel share of the recommended chain; the head loses 45 % of its shared-memory accesses to
+bank conflicts.
 
-## Sous Vulkan
+## Under Vulkan
 
-La même coupe (`src/gpu/vulkan/backend/nets/tfix/fused_engine.h`) : les cinq morceaux abaissés par l'import
-commun (`src/lower`), reliés par les noyaux `src/kernels/glsl/tfix_fused_*.comp`. Avec matrices coopératives, les
-colles écrivent les entrées des trois blocs et de la tête par pixel (Nhwc16), point par point en blocs de 16 octets,
-comme les noyaux natifs : leurs Conv les lisent sans copie (en demi-taille 1080p, ~115 Mo de copies par fenêtre en
-moins) ; sans matrices, elles restent en plans. RTX 4070 Ti, avec matrices, banc `[.tfix_fused_banc]`, 1080p : fenêtre
-2,10 ms en demi-taille et 7,30 ms en pleine taille, contre 1,70 et 6,21 ms en CUDA natif (15 décembre 2026). L'écart
-restant : la colle du bloc 2 et sa première Conv, que le CUDA fond (0,69 + 0,56 contre 0,87 ms en pleine taille), la
-tête de confiance (2,35 contre 1,96 ms) et le mélange (0,55 contre 0,43 ms).
+The same cut (`src/gpu/vulkan/backend/nets/tfix/fused_engine.h`): the five pieces lowered by the shared import
+(`src/lower`), linked by the `src/kernels/glsl/tfix_fused_*.comp` kernels. With cooperative matrices, the glue writes
+the inputs of the three blocks and of the head per pixel (Nhwc16), point by point in 16-byte blocks, like the native
+kernels: their Convs read them without a copy (at half size 1080p, ~115 MB fewer copies per window); without matrices,
+they stay planar. RTX 4070 Ti, with matrices, bench `[.tfix_fused_banc]`, 1080p: window 2.10 ms at half size and
+7.30 ms at full size, against 1.70 and 6.21 ms in native CUDA. The remaining gap: block 2's glue and its first Conv,
+which CUDA fuses (0.69 + 0.56 against 0.87 ms at full size), the confidence head (2.35 against 1.96 ms) and the blend
+(0.55 against 0.43 ms).
 
-Quand la version fusionnée est refusée (taille hors des noyaux, refus du moteur), le graphe à cache de l'encodeur
-tourne tel quel : Equal, Where et ConstantOfShape se plient une fois la taille fixée ; Abs, Expand, CumSum,
-ReduceSum et ReduceL2 ont leur noyau (`net_unary`, `net_copy`, `net_cum_sum`, `net_reduce`). Les sept images
-rangées en 1 × 7 × C × H × W sont ramenées au rang 4 et les Gather d'appuis deviennent des Slice
-(`lower/pass_rank.cpp`). Les entrées libres de la fenêtre prennent la hauteur et la largeur de travail
-(`net/build.cpp`).
+When the fused version is refused (size outside the kernels, engine refusal), the graph with the encoder cache runs as
+is: Equal, Where and ConstantOfShape fold once the size is fixed; Abs, Expand, CumSum, ReduceSum and ReduceL2 have
+their kernel (`net_unary`, `net_copy`, `net_cum_sum`, `net_reduce`). The seven frames stored as 1 × 7 × C × H × W are
+brought back to rank 4 and the tap Gathers become Slices (`lower/pass_rank.cpp`). The window's free inputs take the
+working height and width (`net/build.cpp`).
 
-Vérifié sous lavapipe : l'interpréteur rend le modèle s2 comme onnxruntime en FP16 (écart max 0,006 sur
-96 × 64), l'appareil comme l'interpréteur (écart moyen 0,0006, max 0,019, tenseurs en float16) ; la lecture
-construit, charge et fait tourner la fenêtre.
-
-## Ce qui manque
-
-- Sous Vulkan, la fusion. Mesuré en lecture (RTX 4070 Ti, pilote 620.85.02, 1080 × 1920, s2) : encodeur
-  0,66 ms et fenêtre 12,0 ms par image source, contre 7,3 ms au banc isolé ; le ×2 de SPAN Balanced et
-  RIFE 4.25 tient alors 48 i/s en 1080p, avec peu de marge (`interpolation.md`).
+Checked under lavapipe: the interpreter renders the s2 model like onnxruntime in FP16 (max gap 0.006 on 96 × 64), the
+device like the interpreter (mean gap 0.0006, max 0.019, float16 tensors); playback builds, loads and runs the window.

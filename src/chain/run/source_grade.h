@@ -12,7 +12,7 @@
 // au lieu du grade de leur mélange ; un réglage changé en pause ne se voit qu'à l'image source suivante ; les
 // paramètres du plan sont ceux de l'écran au moment de l'agrandissement, une image source plus tôt environ.
 // Sorties HDR10 et SDR : en SDR, la marge des éclats change à la coupe de plan, mais seulement au-dessus du
-// blanc des surfaces, et la première source d'un plan ne se distingue pas (docs/hdr-anime.md).
+// blanc des surfaces, et la première source d'un plan ne se distingue pas (docs/anime-hdr.md).
 #pragma once
 
 #include <array>

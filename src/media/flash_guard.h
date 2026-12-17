@@ -1,6 +1,6 @@
 // Détection des flashs dangereux pour les personnes photosensibles.
 //
-// Règles d'EA IRIS (BSD-3), l'outil libre qui sert d'arbitre (docs/flashs.md), elles-mêmes celles de
+// Règles d'EA IRIS (BSD-3), l'outil libre qui sert d'arbitre (docs/flash-limiter.md), elles-mêmes celles de
 // UIT-R BT.1702 et des tests de Harding :
 //
 // - Une transition : la luminance moyenne de l'image varie dans un sens de 14 cd/m² au moins (les écarts de

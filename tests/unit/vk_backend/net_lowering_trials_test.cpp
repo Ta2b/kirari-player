@@ -1,4 +1,4 @@
-// Les essais des recettes de l'abaissement (docs/moteurs.md) : --vk-tile-weights (le jumeau « _tb » d'un
+// Les essais des recettes de l'abaissement (docs/engines.md) : --vk-tile-weights (le jumeau « _tb » d'un
 // coopmat à la place de la table ou du choix déduit), --vk-wino-cn (cN_wino d'abord, 96 canaux et sommes en
 // float), --vk-store16 (épilogue de coopmat en écritures de 16 octets). Sans essai, candidats et programmes
 // d'avant ; sous essai, les noms, la mémoire partagée de chaque module, l'abaissement ; sur un appareil à

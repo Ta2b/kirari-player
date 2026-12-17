@@ -44,7 +44,7 @@ TEST_CASE("Pré-analyse : sans grade, elle part quand l'interpolation lit les co
   CHECK(work.current.probe == nullptr);
 }
 
-// Le limiteur de flashs vaut pour toute source et toute sortie (docs/flashs.md) : l'analyse part.
+// Le limiteur de flashs vaut pour toute source et toute sortie (docs/flash-limiter.md) : l'analyse part.
 TEST_CASE("Pré-analyse : le limiteur la lance partout", "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;

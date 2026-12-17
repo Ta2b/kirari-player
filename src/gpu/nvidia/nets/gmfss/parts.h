@@ -1,4 +1,4 @@
-// Ce que l'on voit d'un réseau natif de GMFSS (docs/moteurs.md), le GridNet de la fusion ou la paire : des
+// Ce que l'on voit d'un réseau natif de GMFSS (docs/engines.md), le GridNet de la fusion ou la paire : des
 // morceaux dont les sommes se choisissent à part (nets/gmfss/plan.cuh). En-tête sans std::expected :
 // il est lu par nvcc en C++20.
 #pragma once

@@ -1,5 +1,5 @@
 // Les écrans de l'assistant (wizard_screens.h) : des goûts en phrases, chaque case avec son infobulle
-// (docs/menu-et-infobulles.md : ce que ça fait, ce qu'on voit, la recommandation).
+// (docs/menu-and-tooltips.md : ce que ça fait, ce qu'on voit, la recommandation).
 #include "app/play/ui/wizard_screens.h"
 
 #include <array>

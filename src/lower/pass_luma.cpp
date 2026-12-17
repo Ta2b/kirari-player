@@ -1,7 +1,7 @@
 // Fin des modèles de luma enveloppés en RGB (tools/upscale/wrap_luma_rgb.py : ArtCNN) fondue en un nœud
 // LumaChroma (passes.h, fuse_luma_chroma), la recette du moteur CUDA (gpu/nvidia/nets/artcnn/net.cu, fin de
 // l'enveloppe). Les sept nœuds de cette fin, dont quatre sur l'image agrandie, prenaient 8,4 ms sur 24,3
-// d'ArtCNN C4F16 en 1080p vers 4K sur une RX 6500 (docs/moteurs.md) : chacun relit et réécrit l'image
+// d'ArtCNN C4F16 en 1080p vers 4K sur une RX 6500 (docs/engines.md) : chacun relit et réécrit l'image
 // entière.
 #include <array>
 #include <cstddef>

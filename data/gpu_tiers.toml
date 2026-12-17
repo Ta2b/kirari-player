@@ -3,7 +3,7 @@
 # Vulkan). Une RTX 2060 y dépasse ainsi une GTX 1080 Ti, plus rapide en jeu mais sans unités matricielles. Le
 # classement sert au préréglage Auto (docs/ARCHITECTURE.md, 4.7) tant que la carte n'est pas calibrée : la
 # calibration de l'assistant mesure la chaîne sur la carte et prime (machine_calibration.h). Ce sont des
-# ESTIMATIONS, que le menu laisse changer (Vidéo > Général) ; docs/moteurs.md donne les chiffres.
+# ESTIMATIONS, que le menu laisse changer (Vidéo > Général) ; docs/engines.md donne les chiffres.
 #
 # Tranches, avec les noms du menu (gpu_tier.cpp, tier_label) et ce qu'Auto y règle (auto_config.cpp). L'Auto
 # interpole en mode Instantané, à la fréquence de l'écran et au débit de la carte, sans multiplicateur par

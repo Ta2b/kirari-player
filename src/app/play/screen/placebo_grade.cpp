@@ -331,7 +331,7 @@ void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
 // netteté ne l'écarte pas : elle reste à l'écran, sur l'image agrandie par l'affichage, après le grade
 // (render/sharpen.h). En SDR aussi : grader chaque source une fois plutôt que chaque présentation y fait
 // gagner 13 % à la lecture sous Vulkan (RTX 4070 Ti, Windows, rc.51, cinq paires ABBA, 97,9 → 111,0 i/s), et
-// la première source d'un plan, gradée au plan d'avant, ne s'en distingue pas (docs/hdr-anime.md).
+// la première source d'un plan, gradée au plan d'avant, ne s'en distingue pas (docs/anime-hdr.md).
 void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   SourceGradeState state;
   if (!grade || !graded(target)) {

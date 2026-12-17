@@ -1,5 +1,5 @@
 // La chaîne complète du grade HDR sur le GPU (audit A41-11) : la passe anime, la pile de LUT livrée et la
-// dernière passe. Les niveaux écrits ici sont ceux de docs/hdr-anime.md : le blanc d'avant la
+// dernière passe. Les niveaux écrits ici sont ceux de docs/anime-hdr.md : le blanc d'avant la
 // 0.11 (décision du 11/11/2026), les noirs de la décision 17 du 09/11/2026.
 #include <algorithm>
 #include <array>

@@ -1,6 +1,6 @@
 // Sections : Réseau natif fusionné ; Réseau natif par paire ; IFNet natif.
 //
-// Le GridNet de la fusion de GMFSS Fortuna Union par les noyaux de kernels/conv/conv.cuh (docs/moteurs.md) ;
+// Le GridNet de la fusion de GMFSS Fortuna Union par les noyaux de kernels/conv/conv.cuh (docs/engines.md) ;
 // l'IFNet de la fusion, natif lui aussi (section IFNet natif), lui donne son image. Les entrées sont celles
 // de la fusion, en plans FP16 ; la sortie, les trois plans de l'image au double de la taille, bornés
 // à [0, 1]. En-tête sans std::expected : il est lu par nvcc en C++20.
@@ -55,7 +55,7 @@ class GmfssNativeNet : public GmfssNativeParts {
 
 // --- Réseau natif par paire ---
 
-// Le FeatureNet et le MetricNet natifs de GMFSS (docs/moteurs.md) ; GMFlow et l'entrée du MetricNet sont
+// Le FeatureNet et le MetricNet natifs de GMFSS (docs/engines.md) ; GMFlow et l'entrée du MetricNet sont
 // le « flot », natif lui aussi (nets/gmflow, onnx/gmfss_pair_split.h). Les entrées et les sorties sont celles
 // de la paire, en plans FP16, pour que les splats et la fusion les lisent comme avant. En-tête sans
 // std::expected : il est lu par nvcc en C++20.

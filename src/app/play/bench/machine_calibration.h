@@ -46,7 +46,7 @@ namespace kirari::app::play {
 // vraiment la cadence (A07-02) : une version 2 a pu retenir une chaîne où le Rapide avait coupé RIFE.
 // 4 : une chaîne ne tient qu'avec au plus kMaxLossPerImage de pertes par image visée (B07-02) ; une version
 // 3 a pu retenir une chaîne qui perd une image par seconde.
-// 5 : Vulkan est deux fois plus rapide (noyaux de SPAN, autotuneur, réseaux fusionnés, docs/moteurs.md) ; une
+// 5 : Vulkan est deux fois plus rapide (noyaux de SPAN, autotuneur, réseaux fusionnés, docs/engines.md) ; une
 // mesure Vulkan de version 4 borne la carte trop bas. Le moteur NVIDIA n'a pas changé : sa version 4 reste
 // suivie (kCudaCalibrationVersion).
 // 6 : SPAN FP16 pour tous les préréglages ; les temps des variantes quantifiées ne bornent pas l'Auto.

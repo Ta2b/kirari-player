@@ -1,5 +1,5 @@
 // Le FeatureNet et le MetricNet de la paire de GMFSS Fortuna Union tels que les noyaux natifs les font
-// (docs/moteurs.md) : deux petits réseaux aux types du GridNet (gmfss_grid.h), lus dans l'ONNX de la paire
+// (docs/engines.md) : deux petits réseaux aux types du GridNet (gmfss_grid.h), lus dans l'ONNX de la paire
 // par onnx/gmfss_pair_native.h. GMFlow et ce qui prépare l'entrée du MetricNet (backwarp, distances,
 // cohérence des flots) forment le « flot » (onnx/gmfss_pair_split.h), natif lui aussi (nets/gmflow). En-tête
 // sans std::expected : nvcc le lit en C++20.

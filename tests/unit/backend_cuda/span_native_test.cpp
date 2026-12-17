@@ -1,4 +1,4 @@
-// Le SPAN FP16 natif (docs/moteurs.md) dans le backend CUDA, par son paquet « .span8 » : refus nommés d'un
+// Le SPAN FP16 natif (docs/engines.md) dans le backend CUDA, par son paquet « .span8 » : refus nommés d'un
 // paquet inutilisable (sans passer par les noyaux), même image rejouée par graphe qu'en lancement direct, et
 // tuiles qui bougent reprises avec un nouveau fond.
 #include <algorithm>

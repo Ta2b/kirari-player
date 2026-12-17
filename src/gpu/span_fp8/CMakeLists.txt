@@ -1,4 +1,4 @@
-# gpu_span_fp8 : le paquet de poids « .span8 » du SPAN FP16 natif (docs/moteurs.md), ses garde-fous de taille,
+# gpu_span_fp8 : le paquet de poids « .span8 » du SPAN FP16 natif (docs/engines.md), ses garde-fous de taille,
 # et le SPAN f32 du processeur qui juge les noyaux au chargement (forward.h). C++ pur, sans CUDA : le paquet se
 # lit et se vérifie partout, les noyaux qui le consomment vivent dans le backend CUDA (nets/span/native16.cu).
 kirari_add_module(gpu_span_fp8 SOURCES forward.cpp package.cpp

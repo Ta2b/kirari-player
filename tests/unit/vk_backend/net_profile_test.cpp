@@ -341,7 +341,7 @@ TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[
 }
 
 // SPAN b5f48 d'AnimeJaNai en 1080p, avec matrices coopératives (cible : son temps CUDA natif,
-// docs/moteurs.md). Sur demande seulement : « kirari_vk_backend_tests "[.span_profil]" ».
+// docs/engines.md). Sur demande seulement : « kirari_vk_backend_tests "[.span_profil]" ».
 TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[.span_profil]") {
   profile_model(KIRARI_SPAN_MODEL, "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16",
                 {1, 3, 1080, 1920}, true);

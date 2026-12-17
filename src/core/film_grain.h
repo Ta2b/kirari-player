@@ -1,5 +1,5 @@
 // Les paramètres de la synthèse de grain d'AV1 (section 7.18.3 de la norme), tels que le décodeur les exporte
-// au lieu d'appliquer le grain (docs/grain-av1.md). Une copie simple, sans FFmpeg : la chaîne travaille sur
+// au lieu d'appliquer le grain (docs/av1-grain.md). Une copie simple, sans FFmpeg : la chaîne travaille sur
 // l'image propre et l'affichage resynthétise le grain d'après eux.
 #pragma once
 

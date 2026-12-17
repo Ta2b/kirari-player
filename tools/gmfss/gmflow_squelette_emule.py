@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Le squelette CNN de GMFlow natif rejoué tel que le C++ le lit, contre ONNX Runtime (docs/moteurs.md, PR 1).
+"""Le squelette CNN de GMFlow natif rejoué tel que le C++ le lit, contre ONNX Runtime (docs/engines.md, PR 1).
 
 Le plan (tenseurs, opérations, statistiques) et les poids viennent de gmflow_squelette_vide (tools/gmfss/
 gmflow_squelette), qui appelle la lecture du lecteur (onnx/gmflow_native.h) sur la paire ONNX. Ce script

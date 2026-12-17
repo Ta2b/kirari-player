@@ -85,7 +85,7 @@ struct Target {
   // tuile de 16 × 16 (net/weights.h, matrix_weights_columns), lus ainsi (B_COLS) ; posé seulement sur les
   // familles dont chaque voie lit une colonne de B (device/family.h, matrix_b_columns_suited).
   bool weights_columns = false;
-  // Recettes de l'abaissement (docs/moteurs.md), posées par le backend sur matrices coopératives
+  // Recettes de l'abaissement (docs/engines.md), posées par le backend sur matrices coopératives
   // (take_lowering_recipes) ; artefacts et mesures à part (device/profile.h, set_lowering_trial). Éteintes
   // ici : les tests comparent avec et sans. tile_weights : la variante coopmat que prend la table ou le choix
   // déduit cède la place à son jumeau aux poids par tuiles (tune/deduced.h, trial_choice). wino_cn (NVIDIA) :

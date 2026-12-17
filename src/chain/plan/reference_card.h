@@ -1,5 +1,5 @@
 // La carte du poste de mesure, la RTX 4070 Ti : deux chemins réglés et mesurés sur elle seule y sont allumés
-// d'office, sans option ni case au menu (docs/moteurs.md, « Réservé à la RTX 4070 Ti »). Les autres cartes,
+// d'office, sans option ni case au menu (docs/engines.md, « Réservé à la RTX 4070 Ti »). Les autres cartes,
 // RTX 40 comprises, ne les ont pas : personne ne les y a mesurés.
 //
 // - le warp cubique RIFE 4K sur sources RVB groupées (gpu::kTrialPackedWarp), +127 Mo de mémoire vidéo ;

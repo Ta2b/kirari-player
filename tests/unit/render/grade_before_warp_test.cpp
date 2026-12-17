@@ -282,7 +282,7 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
   REQUIRE(gpu.grade);
   const Report report = measure(gpu, {cel_image(1), cel_image(2), cel_image(3)});
   print(report);
-  // Des gardes autour de la mesure sur lavapipe (docs/hdr-anime.md, « Le grade avant le warp ») : ces aplats
+  // Des gardes autour de la mesure sur lavapipe (docs/anime-hdr.md, « Le grade avant le warp ») : ces aplats
   // saturés cernés de noir sont plus durs que les plans réels, où le flot juste donne 0,8 code en moyenne.
   CHECK(report.pan.mean < 4.0);
   CHECK(report.zoom.mean < 4.0);

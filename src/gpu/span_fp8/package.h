@@ -1,5 +1,5 @@
 // Le paquet de poids du SPAN entier : ce que le lecteur tire de l'ONNX (span_variants.cpp) et ce que les
-// noyaux natifs du backend CUDA chargent (docs/moteurs.md). Seul le drapeau fp16 se calcule encore : un
+// noyaux natifs du backend CUDA chargent (docs/engines.md). Seul le drapeau fp16 se calcule encore : un
 // paquet FP8 (sans lui) se lit, puis le backend le refuse. Un fichier « .span8 », petit-boutiste :
 //
 //   en-tête de 40 octets : « AJPSPAN8 », version (u32 = 2 ; 1 reste lue), blocs (u32, 2 à 8 ; 8 en
@@ -68,7 +68,7 @@ struct Package {
   // calibration ni porte ; les échelles valent alors 1 et ne servent pas.
   bool fp16 = false;
   // Avec fp16 seulement : le SPAN natif somme en f32 (SpanFp8Weights::sums), le cran Qualité ; en f16
-  // sans lui, comme TensorRT FP16 et AnimeJaNai (docs/moteurs.md).
+  // sans lui, comme TensorRT FP16 et AnimeJaNai (docs/engines.md).
   bool acc32 = false;
 };
 

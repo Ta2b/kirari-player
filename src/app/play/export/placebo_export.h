@@ -76,7 +76,7 @@ struct FrameExportSetup {
   bool grade_pq = false;
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks{};
   // Le grain AV1 laissé de côté au décodage (RingFrame::grain), remis comme à l'écran avant Anime4K et le
-  // grade, au réglage Grain : 0 à 100 % (docs/grain-av1.md).
+  // grade, au réglage Grain : 0 à 100 % (docs/av1-grain.md).
   int grain_percent = 100;
 };
 

@@ -1,57 +1,58 @@
-# Avis des composants tiers
+# Third-party notices
 
-Le lecteur (Kirari Player) est publié sous la **Mozilla Public License 2.0** (fichier `LICENSE`). Les composants ci-dessous gardent leur propre licence. Cette liste décrit ce que les paquets livrent ou chargent ; chaque licence amont fait foi.
+The player (Kirari Player) is released under the **Mozilla Public License 2.0** (file `LICENSE`). The components below keep their own license. This list describes what the packages ship or load; each upstream license is authoritative.
 
-## Modèles de réseaux livrés dans `models/`
-Source de chaque fichier : `tools/release/fetch-models.sh` (SHA-256 vérifiés).
+## Network models shipped in `models/`
+Source of each file: `tools/release/fetch-models.sh` (SHA-256 checked).
 
-| Modèle | Auteur | Licence | Remarque |
+| Model | Author | License | Note |
 |---|---|---|---|
-| AnimeJaNai HD V3.1 (SPAN), dossier `onnx/` | the-database | **CC BY-NC-SA 4.0** | Attribution, usage non commercial, partage à l'identique des dérivés (dont les poids quantifiés par `tools/span/quantize_span.py`). https://github.com/the-database/mpv-upscale-2x_animejanai |
-| RIFE 4.25 et 4.22 lite, dossier `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | Conversions ONNX fp16 de vs-mlrt, reprises de la release `models-rife-fp16-1` de `the-database/animejanai-inference`. |
-| DistilDRBA v2 lite, dossier `rife/` | neko (routineLife1) | MIT, © 2025 neko | Converti en ONNX fp16 par `tools/drba/export_distil_drba.py`. Le dépôt DRBA d'origine est aussi sous MIT. |
-| TemporalFix s1, s2 et s3, dossier `temporalfix/` | pifroggi (vs_temporalfix) | Apache 2.0 | Les ONNX fp16 publiés, tels quels (commit `bc3d5d8`) ; le lecteur en dérive, à la lecture, une variante à la taille de travail et à sept entrées (`src/app/play/engines/temporal_fix_model.h`). Texte de la licence dans `temporalfix/LICENSE.txt`. |
+| AnimeJaNai HD V3.1 (SPAN), folder `onnx/` | the-database | **CC BY-NC-SA 4.0** | Attribution, non-commercial use, derivatives shared alike (including the weights quantized by `tools/span/quantize_span.py`). https://github.com/the-database/mpv-upscale-2x_animejanai |
+| RIFE 4.25 and 4.22 lite, folder `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | fp16 ONNX conversions by vs-mlrt, taken from the `models-rife-fp16-1` release of `the-database/animejanai-inference`. |
+| DistilDRBA v2 lite, folder `rife/` | neko (routineLife1) | MIT, © 2025 neko | Converted to fp16 ONNX by `tools/drba/export_distil_drba.py`. The original DRBA repository is MIT too. |
+| TemporalFix s1, s2 and s3, folder `temporalfix/` | pifroggi (vs_temporalfix) | Apache 2.0 | The published fp16 ONNX files, as is (commit `bc3d5d8`); at playback the player derives from them a variant at the working size with seven inputs (`src/app/play/engines/temporal_fix_model.h`). License text in `temporalfix/LICENSE.txt`. |
+| GMFSS Fortuna Union, folder `rife/` | 98mxr, HolyWu, Haofei Xu (GMFlow), Megvii (IFNet) | MIT and Apache 2.0 | Converted to fp16 ONNX by `tools/gmfss/export_gmfss.py` from vsgmfss_fortuna 1.0.0; licenses and origins next to the files (`rife/ORIGINES.txt`). |
 
-À noter : l'outil de conversion vs-mlrt (AmusementClub) est sous GPL-3.0 pour son code ; il n'est pas livré, et seuls les fichiers de poids convertis le sont. Le dépôt `animejanai-inference`, d'où vient l'archive RIFE, ne publie aucun fichier de licence : la licence de RIFE reste celle de ses auteurs (MIT).
+Note: the vs-mlrt conversion tool (AmusementClub) is GPL-3.0 for its code; it is not shipped, only the converted weight files are. The `animejanai-inference` repository, where the RIFE archive comes from, publishes no license file: RIFE's license remains its authors' (MIT).
 
-## Bibliothèques liées
-| Composant | Licence | Version ou source |
+## Linked libraries
+| Component | License | Version or source |
 |---|---|---|
-| FFmpeg | LGPL-2.1 ou plus récent | n9.1, construit sans `--enable-gpl` ni `--enable-nonfree` (`tools/deps/linux-from-source.sh`, `macos-from-source.sh`). https://ffmpeg.org |
-| libplacebo | LGPL-2.1 ou plus récent | 7.387.0 (`ports/libplacebo`). https://code.videolan.org/videolan/libplacebo |
-| libass, avec le rendu sur plusieurs fils de the-database/libass | ISC | 0.17.5 et `ports/libass/rendu-sur-plusieurs-fils.patch` |
+| FFmpeg | LGPL-2.1 or later | n9.1, built without `--enable-gpl` or `--enable-nonfree` (`tools/deps/linux-from-source.sh`, `macos-from-source.sh`). https://ffmpeg.org |
+| libplacebo | LGPL-2.1 or later | 7.387.0 (`ports/libplacebo`). https://code.videolan.org/videolan/libplacebo |
+| libass, with the-database/libass multi-threaded rendering | ISC | 0.17.5 and `ports/libass/rendu-sur-plusieurs-fils.patch` |
 | dav1d | BSD-2-Clause | via vcpkg |
 | SDL3 | zlib | via vcpkg |
 | Dear ImGui, spdlog, toml++ | MIT | via vcpkg |
-| wayland-protocols, `presentation-time.xml` | MIT, © 2013-2014 Collabora, Ltd. | 1.38, copié dans `third_party/wayland-protocols/` (licence dans le fichier) ; code client produit par wayland-scanner à la compilation (`--present=wayland`). https://gitlab.freedesktop.org/wayland/wayland-protocols |
-| wayland-protocols, `xdg-activation-v1.xml` | MIT, © 2020 Aleix Pol Gonzalez, © 2020 Carlos Garnacho | 1.45, copié dans `third_party/wayland-protocols/` (licence dans le fichier) ; code client produit par wayland-scanner à la compilation (fenêtre passée devant pour un fichier reçu d'un autre lancement). https://gitlab.freedesktop.org/wayland/wayland-protocols |
-| wayland-client | MIT | bibliothèque du système, liée sous Linux quand elle est là |
-| FreeType (FTL), HarfBuzz, FriBidi (LGPL-2.1), Fontconfig, lcms2 | licences de leurs projets | via libplacebo et libass |
-| libunibreak | zlib et Unicode-3.0 (tables) | 8.0.1, via libass |
+| wayland-protocols, `presentation-time.xml` | MIT, © 2013-2014 Collabora, Ltd. | 1.38, copied into `third_party/wayland-protocols/` (license in the file); client code generated by wayland-scanner at build time (`--present=wayland`). https://gitlab.freedesktop.org/wayland/wayland-protocols |
+| wayland-protocols, `xdg-activation-v1.xml` | MIT, © 2020 Aleix Pol Gonzalez, © 2020 Carlos Garnacho | 1.45, copied into `third_party/wayland-protocols/` (license in the file); client code generated by wayland-scanner at build time (window raised for a file received from another launch). https://gitlab.freedesktop.org/wayland/wayland-protocols |
+| wayland-client | MIT | system library, linked on Linux when present |
+| FreeType (FTL), HarfBuzz, FriBidi (LGPL-2.1), Fontconfig, lcms2 | their projects' licenses | via libplacebo and libass |
+| libunibreak | zlib and Unicode-3.0 (tables) | 8.0.1, via libass |
 
-## Code repris
+## Reused code
 
-| Composant | Licence | Où |
+| Component | License | Where |
 |---|---|---|
-| TweetNaCl (D. J. Bernstein, W. Janssen, T. Lange, P. Schwabe, S. Smetsers, B. van Gastel) | **domaine public** | Arithmétique de la vérification Ed25519 des mises à jour, réécrite en C++ (`src/app/play/system/ed25519.cpp`) ; le SHA-512 vient de libavutil (FFmpeg). https://tweetnacl.cr.yp.to |
-| Mesures de luminance d'une dalle QD-OLED 27" 4K (RTINGS, PG27UCDM) | faits mesurés, cités | Courbe du limiteur du modèle d'écran (`src/render/display_model.cpp`). https://www.rtings.com |
+| TweetNaCl (D. J. Bernstein, W. Janssen, T. Lange, P. Schwabe, S. Smetsers, B. van Gastel) | **public domain** | Arithmetic of the Ed25519 update verification, rewritten in C++ (`src/app/play/system/ed25519.cpp`); SHA-512 comes from libavutil (FFmpeg). https://tweetnacl.cr.yp.to |
+| Luminance measurements of a 27" 4K QD-OLED panel (RTINGS, PG27UCDM) | measured facts, cited | Limiter curve of the display model (`src/render/display_model.cpp`). https://www.rtings.com |
 
-FFmpeg, libplacebo et FriBidi sont des bibliothèques partagées (`lib/`) : vous pouvez les remplacer par une version modifiée de la même interface. Leurs sources sont disponibles aux adresses et versions ci-dessus.
+FFmpeg, libplacebo and FriBidi are shared libraries (`lib/`): you can replace them with a modified version of the same interface. Their sources are available at the addresses and versions above.
 
-## LUT d'HDR (data/luts)
+## HDR LUTs (data/luts)
 
-4 LUT 3D `.cube` (« HDR LUT ver.9.1 », générées par DaVinci Resolve) ajoutées au dépôt à la demande de son propriétaire, qui répond de leur redistribution ; auteur et licence d'origine non indiqués dans l'archive reçue (ni readme ni licence), voir `data/luts/ATTRIBUTION.md`. À compléter dès qu'ils sont connus, ou à retirer si l'auteur s'y oppose.
+4 `.cube` 3D LUTs ("HDR LUT ver.9.1", generated by DaVinci Resolve) added to the repository by its owner, who answers for their redistribution; the archive received named neither author nor license (no readme, no license), see `data/luts/ATTRIBUTION.md`. To be completed as soon as they are known, or removed if the author objects.
 
-## Plans de test du grade (data/calibration)
+## Grade test shots (data/calibration)
 
-`calibration.mkv` : dix-huit plans fixes de 6 s (H.264 1920×1080, 108 s, extraits de Blu-ray et de WEB-DL), tirés d'Akudama Drive (saison 1, épisode 1), des Enfants du Temps (film), de Violet Evergarden (saison 1, épisode 1), de Frieren (saison 1, épisode 1), de Your Name (film), de Re:Zero kara Hajimeru Isekai Seikatsu (saison 4, épisode 18, © Tappei Nagatsuki, KADOKAWA / Re:Zero 4 Partners), de Tensei Shitara Slime Datta Ken (saison 4, épisode 24, © Fuse, Micro Magazine / Tensura Project) et de Black Clover (saison 2, épisode 5). Ajoutés à la demande du propriétaire du dépôt, qui répond de leur redistribution, pour les seuls tests et comparaisons du grade (test de bout en bout, banc de qualité, `tools/ring/banding.py`, `tools/grade/compare_shots.sh`). Le lecteur n'embarque pas cette vidéo et ne s'en sert plus pour calibrer : la calibration du grade adaptatif est retirée. Les images restent la propriété de leurs ayants droit ; liste et instants dans `data/calibration/SOURCES.md`.
+`calibration.mkv`: eighteen 6 s still shots (H.264 1920×1080, 108 s, taken from Blu-rays and WEB-DLs), from Akudama Drive (season 1, episode 1), Weathering with You (film), Violet Evergarden (season 1, episode 1), Frieren (season 1, episode 1), Your Name (film), Re:Zero kara Hajimeru Isekai Seikatsu (season 4, episode 18, © Tappei Nagatsuki, KADOKAWA / Re:Zero 4 Partners), Tensei Shitara Slime Datta Ken (season 4, episode 24, © Fuse, Micro Magazine / Tensura Project) and Black Clover (season 2, episode 5). Added by the repository owner, who answers for their redistribution, for grade tests and comparisons only (end-to-end test, quality bench, `tools/ring/banding.py`, `tools/grade/compare_shots.sh`). The player does not embed this video and no longer uses it for calibration: the adaptive grade calibration is retired. The images remain the property of their rights holders; list and times in `data/calibration/SOURCES.md`.
 
-## ArtCNN C4F32 (modèle livré depuis la 0.10.2) et C4F16
-ArtCNN, © 2024 João Chrisóstomo, licence MIT (texte dans `tools/upscale/models/ArtCNN-LICENSE.txt`, à joindre à toute redistribution des modèles `2x_ArtCNN_C4F32_rgb_fp16.onnx` et `2x_ArtCNN_C4F16_rgb_fp16.onnx`).
+## ArtCNN C4F32 (shipped model since 0.10.2) and C4F16
+ArtCNN, © 2024 João Chrisóstomo, MIT license (text in `tools/upscale/models/ArtCNN-LICENSE.txt`, to be included with any redistribution of the models `2x_ArtCNN_C4F32_rgb_fp16.onnx` and `2x_ArtCNN_C4F16_rgb_fp16.onnx`).
 
-## Inter (police embarquée)
+## Inter (embedded font)
 Inter 4.1, © 2016 The Inter Project Authors, SIL Open Font License 1.1. `Inter-Regular.ttf` (`third_party/inter/`),
-embarqué tel quel dans le lecteur : la police de l'interface et de l'OSD, la même sous Linux, Windows et macOS.
+embedded as is in the player: the interface and OSD font, the same on Linux, Windows and macOS.
 https://github.com/rsms/inter
 
 ```
@@ -149,10 +150,10 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## Gandhi Sans (police des sous-titres embarquée)
-Gandhi Sans, © Librerías Gandhi S.A. de C.V., licence propre (texte ci-dessous) : distribution libre, ni modification
-ni vente. Les quatre styles (`third_party/gandhi-sans/`), embarqués tels quels : la police par défaut des sous-titres
-texte et des ASS dont la police manque. https://www.fontsquirrel.com/fonts/gandhi-sans
+## Gandhi Sans (embedded subtitle font)
+Gandhi Sans, © Librerías Gandhi S.A. de C.V., its own license (text below): free distribution, no modification, no
+sale. The four styles (`third_party/gandhi-sans/`), embedded as is: the default font of text subtitles and of ASS
+subtitles whose font is missing. https://www.fontsquirrel.com/fonts/gandhi-sans
 
 ```
 [The English version of this License is reproduced below.]
@@ -193,10 +194,10 @@ Notes:
 -The authors shall not be liable for any direct, indirect, consequential, or incidental damages (including damages from loss of business profits, business interruption, loss of business information, and the like) arising out of the use of or inability to use the fonts.
 ```
 
-## Noto Sans CJK JP (paquet Linux, `fonts/`)
-Noto Sans CJK, © 2014-2021 Adobe (http://www.adobe.com/), avec le nom réservé « Source », SIL Open Font License 1.1.
-`NotoSansCJKjp-Regular.otf` de l'étiquette Sans2.004 (`tools/release/fetch-fonts.sh`, SHA-256 vérifié), joint tel
-quel au paquet Linux : repli des sous-titres et de l'interface sur un système sans police japonaise.
+## Noto Sans CJK JP (Linux package, `fonts/`)
+Noto Sans CJK, © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name "Source", SIL Open Font License 1.1.
+`NotoSansCJKjp-Regular.otf` from tag Sans2.004 (`tools/release/fetch-fonts.sh`, SHA-256 checked), included as is in
+the Linux package: subtitle and interface fallback on a system without a Japanese font.
 https://github.com/notofonts/noto-cjk
 
 ```
@@ -294,9 +295,9 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## Anime4K (shaders embarqués)
-Anime4K, © 2019-2021 bloc97, licence MIT. Neuf shaders GLSL de mpv (commit `7684e95`, `third_party/anime4k/`),
-embarqués tels quels dans le lecteur pour l'agrandissement Anime4K (Vidéo > Modèle). https://github.com/bloc97/Anime4K
+## Anime4K (embedded shaders)
+Anime4K, © 2019-2021 bloc97, MIT license. Nine mpv GLSL shaders (commit `7684e95`, `third_party/anime4k/`), embedded
+as is in the player for Anime4K upscaling (Video > Model). https://github.com/bloc97/Anime4K
 
 ```
 MIT License
@@ -322,8 +323,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Moteurs facultatifs téléchargés depuis l'écran de bienvenue
-MoltenVK (Apache-2.0) sur Mac. TensorRT, CUDA et cuDNN sont sous les licences propriétaires de NVIDIA, que l'utilisateur accepte à l'écran avant le téléchargement.
-
-## État de ce relevé
-Licences des modèles et configuration de FFmpeg : vérifiées dans les dépôts amont et dans les scripts de construction. Les autres lignes sont celles annoncées par leurs projets, à relire au prochain relevé complet avec les fichiers de licence installés par vcpkg (`share/<port>/copyright`).
+## Status of this survey
+Model licenses and the FFmpeg configuration: checked in the upstream repositories and in the build scripts. The other lines are those announced by their projects, to be re-read at the next full survey with the license files vcpkg installs (`share/<port>/copyright`).

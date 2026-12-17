@@ -1,7 +1,7 @@
 // L'atténuation des flashs dangereux : pendant une séquence que media/flash_guard.h a marquée, toute l'image
 // baisse d'un même gain, tenu jusqu'au bout de la scène, comme les diffuseurs japonais baissent la lumière de
 // tout un passage plutôt que d'image en image. Le flash garde sa forme et ses traits, mais plus son éclat.
-// Un seul gain pour l'écran (docs/flashs.md) : un gain par case faisait des taches qui bougeaient.
+// Un seul gain pour l'écran (docs/flash-limiter.md) : un gain par case faisait des taches qui bougeaient.
 //
 // Principe : le filtrage temporel adaptatif de l'UIT-R BT.1702-3 (Annexe 4) et la réduction d'Apple (Video
 // Flashing Reduction, 2023), écrits ici sans en reprendre les constantes. Dans la séquence :

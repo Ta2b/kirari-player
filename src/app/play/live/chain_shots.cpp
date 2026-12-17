@@ -49,7 +49,7 @@ void note_cache_failure(const std::filesystem::path& dir) {
 bool wants_shots(bool shot_cuts, const PlaySettings& settings, bool source_hdr, bool hdr_output,
                  bool shot_plan = false) {
   // Le limiteur de flashs lit toujours la pré-analyse, quelle que soit la source ou la sortie
-  // (docs/flashs.md).
+  // (docs/flash-limiter.md).
   const bool grade = settings.grade && !source_hdr && !hdr_output;
   return grade || settings.flash_guard || ((shot_cuts || shot_plan) && settings.rife_factor != 0) ||
          (shot_plan && settings.temporal_fix != TemporalFix::Off);
