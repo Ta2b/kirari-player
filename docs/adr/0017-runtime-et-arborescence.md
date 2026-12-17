@@ -12,9 +12,10 @@ options d'essai. Le backend CUDA compte 209 fichiers (52 000 lignes avec `src/ke
 noyau dans les 21 captures nsys du 1er décembre. La chaîne du lecteur (`src/app/play/chain_*`, `upscale_*`,
 `auto_*`) mêle les décisions (quel réseau, quelle taille, quelle cadence) et leur exécution.
 
-mpv-AnimeJaNai sépare nettement trois étages : mpv joue, VapourSynth porte le graphe, vs-mlrt fait l'inférence ;
-ses chaînes sont déclaratives (conditions de taille et de cadence) et ses moteurs se mettent en cache sous une clé
-complète. On reprend cette séparation et ces deux idées. On va plus loin là où VapourSynth le limite : un seul
+Les chaînes à base de VapourSynth séparent nettement trois étages : le lecteur joue, VapourSynth porte le graphe,
+vs-mlrt fait l'inférence ; leurs chaînes sont déclaratives (conditions de taille et de cadence) et leurs moteurs se
+mettent en cache sous une clé complète. On reprend cette séparation et ces deux idées. On va plus loin là où
+VapourSynth limite : un seul
 graphe GPU du décodage à l'affichage, sans recopie entre filtres ; un plan déduit de la source et de la carte, sans
 profil ; des noyaux natifs jugés au chargement sans TensorRT ; une cadence pensée pour l'interpolation en direct.
 
@@ -200,10 +201,10 @@ Ordre de travail (décision de Tatoub, 1er décembre) : le nettoyage, l'architec
 lesquels ces points d'accroche s'installent avec leur seule implémentation d'aujourd'hui ; les pistes ensuite, une à
 une, mesurées. Le modèle adapté à chaque série est abandonné.
 
-### 10. Au-delà de mpv-AnimeJaNai (ajouté le 1er décembre 2026)
+### 10. Au-delà des chaînes VapourSynth (ajouté le 1er décembre 2026)
 
-On ne copie pas l'architecture de mpv-AnimeJaNai ; on lui prend trois pratiques : décider séparé d'exécuter, des
-chaînes déclaratives, un cache sous une clé complète. Le reste de son architecture tient aux contraintes de
+On ne copie pas l'architecture des chaînes VapourSynth ; on leur prend trois pratiques : décider séparé d'exécuter,
+des chaînes déclaratives, un cache sous une clé complète. Le reste de cette architecture tient aux contraintes de
 VapourSynth (filtres fermés, une image à la fois, une recopie à chaque frontière, aucune notion du vsync). Les pistes
 qui suivent vont ailleurs ; chacune attend sa mesure.
 

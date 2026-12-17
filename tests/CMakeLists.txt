@@ -23,23 +23,19 @@ function(kirari_add_hardware_tests target label timeout)
   endforeach()
 endfunction()
 
-# Où les tests de moteurs cherchent les modèles que le poste a déjà (jamais copiés dans le dépôt). HOME n'existe pas
-# sous Windows : sans ce repli, les chemins devenaient « /.local/... », et les tests SPAN, RIFE et DistilDRBA du
-# backend TensorRT se sautaient en silence sur le PC de Tatoub (B28-10). Deux réglages à poser d'un coup pour un autre
-# rangement : KIRARI_MODELS_DIR (rife_v4.25.onnx, distil_drba_v2_lite.onnx…, le dossier que tools/release/fetch-models.sh
-# remplit) et KIRARI_ANIMEJANAI_ONNX_DIR (les SPAN d'AnimeJaNai) ; chaque test garde son réglage précis (KIRARI_SPAN_MODEL…).
+# Where the engine tests look for the models the machine already has: the folder tools/release/fetch-models.sh
+# fills (onnx/ for SPAN, rife/ for RIFE and DistilDRBA), the one the player also tries (kDevModelsDir, options.h).
+# HOME does not exist on Windows: without this fallback the paths became "/kirari/...", and the engine tests were
+# skipped silently (B28-10). Two settings to set together for another layout: KIRARI_MODELS_DIR (rife_v4.25.onnx,
+# distil_drba_v2_lite.onnx...) and KIRARI_ANIMEJANAI_ONNX_DIR (the AnimeJaNai SPAN models); each test keeps its own
+# precise setting (KIRARI_SPAN_MODEL...).
 if(WIN32)
-  # Des « / » : le chemin entre dans des définitions de compilation (une chaîne C, où « \U » est une erreur).
+  # Forward slashes: the path goes into compile definitions (a C string, where "\U" is an error).
   file(TO_CMAKE_PATH "$ENV{USERPROFILE}" KIRARI_TEST_HOME)
-  # Là où une installation d'AnimeJaNai pour Windows range ses SPAN, le second dossier que le lecteur essaie
-  # (default_model_candidates, options.cpp) : l'ancien défaut était un chemin Linux et le SPAN, le moteur principal de la
-  # cible, se sautait en silence sous Windows (C28-03).
-  set(KIRARI_ANIMEJANAI_ONNX_DEFAULT
-      "${KIRARI_TEST_HOME}/Documents/mpv-AnimeJaNai-HDR/BuildMpvUpscale2xAnimeJaNai/mpv-upscale-2x_animejanai/animejanai/onnx")
 else()
   set(KIRARI_TEST_HOME "$ENV{HOME}")
-  set(KIRARI_ANIMEJANAI_ONNX_DEFAULT "${KIRARI_TEST_HOME}/.local/share/AnimeJaNai-HDR-linux/animejanai/onnx")
 endif()
+set(KIRARI_ANIMEJANAI_ONNX_DEFAULT "${KIRARI_TEST_HOME}/kirari/models/onnx")
 set(KIRARI_MODELS_DIR "${KIRARI_TEST_HOME}/kirari/models/rife" CACHE PATH "Dossier des RIFE et DistilDRBA ONNX pour les tests de moteurs")
 set(KIRARI_ANIMEJANAI_ONNX_DIR "${KIRARI_ANIMEJANAI_ONNX_DEFAULT}"
     CACHE PATH "Dossier des SPAN ONNX d'AnimeJaNai pour les tests de moteurs")

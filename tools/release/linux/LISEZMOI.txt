@@ -24,8 +24,7 @@ Paquets du système (non livrés)
   Pilote AMD ouvert (RADV, Mesa 24 ou plus) conseillé ; pilote NVIDIA propriétaire pour NVIDIA.
 
 Modèles
-  Livrés dans models/ : rien à installer. Une installation d'AnimeJaNai
-  (~/.local/share/AnimeJaNai-HDR-linux/animejanai/onnx/ et rife/) passe devant s'il y en a une.
+  Livrés dans models/ : rien à installer.
   Un autre fichier : --model=FICHIER.onnx et --rife-model=FICHIER.onnx.
   GMFSS Fortuna Union se sélectionne dans Vidéo > Interpolation, sous CUDA comme sous Vulkan (FP16 exigé).
 

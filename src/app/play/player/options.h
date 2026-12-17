@@ -270,9 +270,12 @@ std::string compare_usage();
 
 // --- Modèles par défaut ---
 
-// Où chercher le modèle par défaut, dans l'ordre : les modèles livrés avec le lecteur (bundled/onnx, si
-// bundled n'est pas vide), puis l'installation d'AnimeJaNai et le profil par défaut du dépôt
-// mpv-AnimeJaNai-HDR (postes de développement, B18-06). home vient de SDL (SDL_GetUserFolder).
+// The folder that tools/release/fetch-models.sh fills on a development machine (onnx/, rife/), under home: a
+// player run from the build tree has no models/ next to it.
+inline constexpr std::string_view kDevModelsDir = "kirari/models";
+// Where to look for the default model, in order: the models bundled with the player (bundled/onnx, when
+// bundled is not empty), then kDevModelsDir/onnx (development machines, B18-06). home comes from SDL
+// (SDL_GetUserFolder).
 std::vector<std::filesystem::path> default_model_candidates(const std::filesystem::path& home,
                                                             const std::filesystem::path& bundled = {});
 // RIFE : kDefaultRifeFile dans chaque dossier, bundled/rife en premier ; avec files, chacun d'eux,

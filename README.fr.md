@@ -74,7 +74,7 @@ ctest --preset linux-prefix
 
 ## Remerciements
 
-- [the-database](https://github.com/the-database) pour **AnimeJaNai** et [mpv-AnimeJaNai](https://github.com/the-database/mpv-AnimeJaNai), dont ce lecteur est parti
+- [the-database](https://github.com/the-database) pour les modèles **AnimeJaNai**
 - [hzwer](https://github.com/hzwer/Practical-RIFE) pour **RIFE** · routineLife1 pour **DistilDRBA** · [pifroggi](https://github.com/pifroggi/vs_temporalfix) pour **TemporalFix** · [bloc97](https://github.com/bloc97/Anime4K) pour **Anime4K**
 - [AmusementClub/vs-mlrt](https://github.com/AmusementClub/vs-mlrt)
 - [libplacebo](https://code.videolan.org/videolan/libplacebo), [FFmpeg](https://ffmpeg.org), [libass](https://github.com/libass/libass), [SDL3](https://libsdl.org) et [Dear ImGui](https://github.com/ocornut/imgui)
