@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Joint des fichiers à la release d'une étiquette du lecteur, pour les trois workflows de plateforme (release-linux,
 # release-windows, release-macos). La release est créée en préversion si elle n'existe pas encore, avec les notes de
-# tools/release/notes/<étiquette>.md ; elle n'est jamais rendue finale ni « latest » ici : c'est le job « publier » de
+# tools/release/notes/<étiquette>.md (en anglais : c'est la page publique) ; elle n'est jamais rendue finale ni « latest » ici : c'est le job « publier » de
 # release.yml qui le fait, une fois les trois plateformes et le manifeste signé joints (A28-03).
 #
 #   GH_TOKEN=… [KIRARI_RELEASE_REPO=…] tools/release/attach-assets.sh <étiquette> <fichier>…
