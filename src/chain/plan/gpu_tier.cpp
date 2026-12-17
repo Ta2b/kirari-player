@@ -1,4 +1,4 @@
-// La tranche d'une carte ; le contrat est dans gpu_tier.h, la table dans data/gpu_tiers.toml.
+// A card's tier; the contract is in gpu_tier.h, the table in data/gpu_tiers.toml.
 #include "chain/plan/gpu_tier.h"
 
 #include <algorithm>
@@ -22,7 +22,7 @@ std::unexpected<Refusal> refuse(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, std::move(detail)});
 }
 
-// Minuscules, sans « (tm) » ni « (r) » : « Intel(R) Arc(tm) A770 » devient « intel arc a770 ».
+// Lowercase, without "(tm)" or "(r)": "Intel(R) Arc(tm) A770" becomes "intel arc a770".
 std::string normalized(std::string_view name) {
   std::string out = core::ascii_lower(name);
   for (const std::string_view mark : {"(tm)", "(r)"}) {
@@ -89,8 +89,8 @@ TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu) {
         std::ranges::all_of(rule.contains, [&](const std::string& part) { return name.contains(part); });
     if (all) return {.tier = rule.tier, .matched = true, .integrated = rule.integrated};
   }
-  // Inconnue : ce que la carte sait faire. Les unités matricielles font les réseaux de neurones ; sans
-  // elles, la VRAM dit la classe de la carte.
+  // Unknown: what the card can do. Matrix units run neural networks; without them, the VRAM tells the card's
+  // class.
   const bool integrated =
       gpu.vendor == GpuVendor::Apple || (gpu.vendor != GpuVendor::Nvidia && gpu.vram_bytes <= kGiB);
   if (gpu.vram_bytes != 0 && gpu.vram_bytes < 2 * kGiB)

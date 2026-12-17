@@ -1,4 +1,4 @@
-// Le thread gpu de la tranche verticale : le contrat est dans ring_stage.h.
+// The gpu thread of the vertical slice: the contract is in ring_stage.h.
 #include "chain/run/ring_stage.h"
 
 #include <algorithm>
@@ -16,7 +16,7 @@
 
 namespace kirari::app::play {
 
-// --- Cycle de vie et entrée ---
+// --- Life cycle and input ---
 
 RingStage::RingStage(VideoStageInit init, std::uint32_t slots, std::uint32_t generation,
                      std::size_t extra_frames)
@@ -55,12 +55,12 @@ bool RingStage::try_push(DecodedFrame&& frame) {
   return true;
 }
 
-// --- Boucle du thread ---
+// --- Thread loop ---
 
 void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
   while (true) {
-    // En attente d'un slot : réveillé toutes les kHealthAfterUs pour demander à la sous-classe si l'appareil
-    // répond encore ; sinon, attente simple.
+    // Waiting for a slot: woken every kHealthAfterUs to ask the subclass whether the device still answers;
+    // otherwise, a plain wait.
     auto message = [&] {
       if (slot_wait_since_us_ == 0) return inbox_.wait(stop);
       KIRARI_TRACE("ring.slot_wait");
@@ -72,7 +72,7 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
         if (auto healthy = health(); !healthy) {
           fail(report, healthy.error());
           slot_wait_since_us_ = 0;
-          emit(report);  // l'étage en échec jette ce qui attend
+          emit(report);  // the failed stage drops what is waiting
         }
       }
       continue;
@@ -85,7 +85,7 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
             if constexpr (std::is_same_v<M, DecodedFrame>) {
               pending_.push_back(std::move(m));
             } else if constexpr (std::is_same_v<M, SlotFree>) {
-              // Un SlotFree d'un autre ring, ou hors des slots, est ignoré (core/ring.h).
+              // A SlotFree from another ring, or outside the slots, is ignored (core/ring.h).
               if (m.generation == generation_ && m.slot < free_.size()) {
                 free_[m.slot] = true;
                 released_[m.slot] = m.semaphore_value;
@@ -102,8 +102,8 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
           taken);
     };
     take(*message);
-    // Tout ce qui attend déjà avant de produire : l'image suivante arrivée derrière la tête est
-    // alors dans pending_, et outputs() peut l'ingérer et la mesurer en avance (next()).
+    // Everything already waiting before producing: the next frame that arrived behind the head is then in
+    // pending_, and outputs() can ingest and measure it ahead (next()).
     while (!quit) {
       auto more = inbox_.try_pop();
       if (!more) break;
@@ -114,16 +114,16 @@ void RingStage::run(const std::stop_token& stop, const ThreadReport& report) {
   }
 }
 
-// --- Émission vers le ring ---
+// --- Emission to the ring ---
 
 void RingStage::fail(const ThreadReport& report, const Refusal& refusal) {
-  failed_ = true;  // une image refusée arrête la vidéo : l'OSD le dit, main arrête la lecture
-  if (refusal.code == RefusalCode::SourceResized) {  // main rouvre la chaîne à la nouvelle taille
+  failed_ = true;  // a refused frame stops the video: the OSD says so, main stops playback
+  if (refusal.code == RefusalCode::SourceResized) {  // main reopens the chain at the new size
     report(refusal);
     return;
   }
-  // Fatal pour main par sa clé, le code gardé : DeviceLost dit « relancer » et déclenche la relance (A31-01).
-  // L'étage nommé par le refus (C09-01) reste dans la clé : main ne retire que lui.
+  // Fatal for main through its key, the code kept: DeviceLost says "restart" and triggers the restart. The
+  // stage named by the refusal stays in the key: main only removes that one.
   Refusal fatal = refusal;
   fatal.key = fatal_stage_key(refusal.key);
   report(fatal);
@@ -148,8 +148,8 @@ RingFrame RingStage::ring_frame(const Output& produced, std::uint32_t epoch, std
 }
 
 std::shared_ptr<const Av1Grain> RingStage::grain_of(const Output& produced) const {
-  // La source left de l'image si elle attend encore, sinon right ; une image intermédiaire prend le grain de
-  // sa première source, l'écran le fait varier d'une image montrée à l'autre.
+  // The left source of the frame if it is still waiting, otherwise right; an intermediate frame takes the
+  // grain of its first source, and the display varies it from one shown frame to the next.
   for (const SourceId id : {produced.left, produced.right}) {
     const auto found = std::ranges::find_if(pending_, [&](const DecodedFrame& f) { return f.id == id; });
     if (found != pending_.end()) return found->grain;
@@ -160,12 +160,12 @@ std::shared_ptr<const Av1Grain> RingStage::grain_of(const Output& produced) cons
 bool RingStage::waits_ahead() const {
   const std::size_t wanted = frames_ahead();
   if (wanted == 0) return false;
-  // Une image d'une autre époque derrière la tête : l'époque de la tête finit, rien de plus ne viendra.
+  // A frame from another epoch behind the head: the head's epoch ends, nothing more will come.
   for (std::size_t i = 1; i < pending_.size(); ++i) {
     if (pending_[i].epoch != pending_[0].epoch) return false;
   }
   if (pending_.size() > wanted) return false;
-  return !(ended_.load() && in_flight_.load() <= pending_.size());  // fin du flux : toutes sont là
+  return !(ended_.load() && in_flight_.load() <= pending_.size());  // end of stream: all are there
 }
 
 void RingStage::slot_found() {
@@ -179,7 +179,7 @@ void RingStage::slot_found() {
 }
 
 std::uint32_t RingStage::next_free_slot() const {
-  // Un slot rendu tôt ne passe pas devant les autres. Le tour repart après le dernier slot écrit.
+  // A slot returned early does not jump ahead of the others. The round restarts after the last written slot.
   const auto count = static_cast<std::uint32_t>(free_.size());
   for (std::uint32_t k = 0; k < count; ++k) {
     const std::uint32_t slot = (next_slot_ + k) % count;
@@ -190,7 +190,7 @@ std::uint32_t RingStage::next_free_slot() const {
 
 void RingStage::emit(const ThreadReport& report) {
   while (!pending_.empty()) {
-    if (pending_.front().epoch < epoch_ || failed_) {  // d'avant le Flush, ou étage en échec : jetée
+    if (pending_.front().epoch < epoch_ || failed_) {  // from before the Flush, or failed stage: dropped
       pending_.pop_front();
       front_outputs_ = 0;
       --in_flight_;
@@ -198,7 +198,7 @@ void RingStage::emit(const ThreadReport& report) {
       continue;
     }
     const DecodedFrame& frame = pending_.front();
-    if (front_outputs_ == 0 && waits_ahead()) return;  // attend les suivantes
+    if (front_outputs_ == 0 && waits_ahead()) return;  // waits for the following ones
     if (front_outputs_ == 0 && pending_.size() > 1 && pending_[1].epoch == frame.epoch &&
         passed(frame, pending_[1])) {
       pending_.pop_front();
@@ -234,13 +234,13 @@ void RingStage::emit(const ThreadReport& report) {
           break;
         }
         ++front_done_;
-        // Une sortie manquée après l'écart voulu : la prochaine écrite vient après un vrai manque.
+        // An output missed after the intended gap: the next written one comes after a real miss.
         gap_ = false;
         continue;
       }
       const auto count = static_cast<std::uint32_t>(free_.size());
       const std::uint32_t slot = next_free_slot();
-      if (slot == count) {  // attend un SlotFree
+      if (slot == count) {  // waits for a SlotFree
         if (slot_wait_since_us_ == 0) slot_wait_since_us_ = host_now_us();
         return;
       }
@@ -256,11 +256,11 @@ void RingStage::emit(const ThreadReport& report) {
       gap_ = false;
       free_[slot] = false;
       next_slot_ = (slot + 1) % count;
-      released_[slot] = ready;  // le slot est écrit : sa prochaine attente part de ready + 1
+      released_[slot] = ready;  // the slot is written: its next wait starts from ready + 1
       ++front_done_;
       if (!init_.ring->try_push(ring)) {
-        // Boîte de main pleine : contraire au contrat (borne = slots). Le slot ne reviendra
-        // jamais ; l'étage s'arrête en le disant plutôt que de se figer après quelques pertes.
+        // Main's inbox full: against the contract (bound = slots). The slot would never come back; the stage
+        // stops and says so rather than freezing after a few losses.
         fail(report, Refusal{RefusalCode::SequenceOrder, "boîte de main pleine : RingFrame perdu"});
         break;
       }

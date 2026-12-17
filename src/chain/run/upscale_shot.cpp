@@ -1,10 +1,10 @@
-// L'Auto plan par plan dans l'étage gpu (shot_plan.h) : DistilDRBA et RIFE mouvement chargés ensemble, l'un
-// ou l'autre selon le plan de l'image qui arrive, et TemporalFix seulement sur les plans qui le demandent.
+// Per-shot Auto in the gpu stage (shot_plan.h): DistilDRBA and RIFE motion loaded together, one or the other
+// depending on the shot of the arriving frame, and TemporalFix only on the shots that ask for it.
 //
-// Le moteur ne change qu'à une coupe connue des plans (ou au début d'une époque) : la paire qui enjambe la
-// coupe n'est pas interpolée, aucun des deux moteurs ne lit les images de l'autre plan. Ce que le moteur
-// quitté avait lancé en avance pour l'image qui arrive (DistilDRBA : la suivante ingérée et mesurée dans
-// drba_.after ; RIFE : ahead_ et la mesure du mouvement) est relu et oublié ; l'image s'ingère de nouveau.
+// The engine only changes at a known shot cut (or at the start of an epoch): the pair that spans the cut is
+// not interpolated, and neither engine reads the frames of the other shot. What the engine being left had
+// launched ahead for the arriving frame (DistilDRBA: the next frame ingested and measured in drba_.after;
+// RIFE: ahead_ and the motion measurement) is read back and forgotten; the frame is ingested again.
 #include <utility>
 
 #include "chain/run/upscale_stage.h"
@@ -19,8 +19,8 @@ int estimators_of(const UpscaleSetup& setup) {
 }
 
 std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup) {
-  // Les deux variantes mouvement, avec SPAN (les mêmes tampons et le même ordre du warp dans les deux
-  // moteurs), sans GMFSS ni dessins lissés, que la bascule ne suit pas.
+  // Both motion variants, with SPAN (the same buffers and the same warp order in both engines), without GMFSS
+  // or smoothed drawings, which the switch does not follow.
   if (!setup.drba_by_shot) return {};
   if (setup.distil_drba == nullptr || setup.rife_motion == nullptr || setup.rife != nullptr ||
       !setup.drba_motion || setup.engine == nullptr || setup.gmfss.use != GmfssUse::Off ||
@@ -37,14 +37,14 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
   if (!setup_.drba_by_shot || setup_.live == nullptr || frame.pts_us == kNoPts) return {};
   const ShotPlanBook& book = setup_.live->shot_plan();
   const std::optional<ShotChoice> choice = book.at(frame.pts_us);
-  if (!choice) {  // pas encore analysé : le moteur reste
+  if (!choice) {  // not analyzed yet: the engine stays
     ++shot_.unknown_frames;
   } else if (const bool want = choice->motion == ShotMotion::Drba; want != shot_.drba) {
     const bool fresh = !previous_ || previous_->epoch != frame.epoch || previous_->pts_us == kNoPts;
     const bool cut = !fresh && book.cut_between(previous_->pts_us, frame.pts_us).value_or(false);
     if (fresh || cut) {
       gpu::KernelOps& ops = *setup_.backend->kernels();
-      if (shot_.drba) {  // DistilDRBA → RIFE : la suivante lue en avance par DistilDRBA ne sert plus
+      if (shot_.drba) {  // DistilDRBA → RIFE: the next frame read ahead by DistilDRBA is no longer used
         for (auto* ticket : {&drba_.after_ticket, &drba_.bridge_ticket}) {
           if (const auto pending = std::exchange(*ticket, std::nullopt)) {
             if (auto taken = ops.scores_take(*pending); !taken)
@@ -56,7 +56,7 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
         drba_.bridge = false;
         drba_.continuous = false;
         drba_.small_taken = false;
-      } else {  // RIFE → DistilDRBA : la suivante de RIFE et sa mesure du mouvement non plus
+      } else {  // RIFE → DistilDRBA: neither is RIFE's next frame and its motion measurement
         if (const std::uint64_t pending = std::exchange(ahead_.ticket, 0); pending != 0) {
           if (auto taken = ops.scores_take(pending); !taken) return std::unexpected(std::move(taken.error()));
         }
@@ -69,7 +69,7 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
       shot_.drba = want;
       ++(want ? shot_.to_drba : shot_.to_rife);
     } else {
-      ++shot_.held_back;  // jamais au milieu d'un plan
+      ++shot_.held_back;  // never in the middle of a shot
     }
   }
   ++(shot_.drba ? shot_.drba_frames : shot_.rife_frames);
@@ -78,7 +78,7 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
 
 bool UpscaleStage::temporal_wanted(const DecodedFrame& frame) {
   if (!setup_.temporal_by_shot || setup_.live == nullptr) return true;
-  // Un plan pas encore analysé garde TemporalFix : le scintillement coûte plus qu'une passe de trop.
+  // A shot not analyzed yet keeps TemporalFix: flicker costs more than one pass too many.
   const std::optional<ShotChoice> choice = setup_.live->shot_plan().at(frame.pts_us);
   const bool wanted = !choice || choice->temporal;
   ++(wanted ? shot_.temporal_frames : shot_.temporal_skipped);

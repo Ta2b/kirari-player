@@ -1,11 +1,11 @@
-// Le veilleur d'écriture de l'anneau (chantier 6.5), actif à chaque lecture : un thread qui attend les
-// sémaphores timeline des slots écrits par gpu (vkWaitSemaphores, WAIT_ANY, 100 ms au plus, plus un sémaphore
-// de réveil à lui), date chaque écriture finie à la sortie de l'attente et réveille main. main ne sonde pas
-// « la tête est-elle écrite ? » chaque milliseconde : il dort jusqu'à son échéance ou jusqu'au réveil, et la
-// latence d'écriture se mesure à l'heure exacte.
+// The ring's write watcher, active during every playback: a thread that waits for the timeline semaphores of
+// the slots written by gpu (vkWaitSemaphores, WAIT_ANY, 100 ms at most, plus a wake-up semaphore of its own),
+// dates each finished write when the wait returns and wakes main. main does not probe "is the head written?"
+// every millisecond: it sleeps until its deadline or until woken, and the write latency is measured at the
+// exact time.
 //
-// Un slot se surveille de sa réception par main (watch) à la lecture de sa date (take). forget_all, avant la
-// destruction des sémaphores de l'anneau, rend la main quand le thread n'en attend plus aucun.
+// A slot is watched from its reception by main (watch) to the reading of its date (take). forget_all, before
+// the ring's semaphores are destroyed, returns once the thread waits for none of them any more.
 #pragma once
 
 #include <condition_variable>
@@ -24,27 +24,26 @@ class RingWatcher {
  public:
   using Waker = void (*)(void*);
 
-  // Rien sans vkWaitSemaphores ou si le thread ne démarre pas.
+  // Nothing without vkWaitSemaphores or if the thread does not start.
   static std::unique_ptr<RingWatcher> start(VkDevice device, PFN_vkGetDeviceProcAddr device_proc, Waker waker,
                                             void* context);
   ~RingWatcher();
   RingWatcher(const RingWatcher&) = delete;
   RingWatcher& operator=(const RingWatcher&) = delete;
 
-  // Surveiller l'écriture de `value` sur `semaphore`.
+  // Watch the write of `value` on `semaphore`.
   void watch(VkSemaphore semaphore, std::uint64_t value);
-  // L'heure hôte où l'écriture a été vue finie, une fois ; rien si elle ne l'est pas encore (ou pas
-  // surveillée).
+  // The host time when the write was seen finished, once; nothing if it is not finished yet (or not watched).
   std::optional<std::int64_t> take(VkSemaphore semaphore, std::uint64_t value);
-  // Plus aucun sémaphore surveillé, et le thread n'en attend plus : ils peuvent être détruits.
+  // No semaphore watched any more, and the thread no longer waits for any: they can be destroyed.
   void forget_all();
 
-  std::uint64_t wakes() const;  // réveils de main envoyés
-  // Faux une fois le thread sorti sur une erreur de vkWaitSemaphores (appareil perdu, mémoire) : main sonde
-  // alors l'anneau comme sans veilleur (A10-03).
+  std::uint64_t wakes() const;  // wake-ups of main sent
+  // False once the thread has exited on a vkWaitSemaphores error (device lost, memory): main then probes the
+  // ring as without a watcher.
   bool alive() const;
 
-  // Les fonctions Vulkan du veilleur ; publiques pour qu'un test en simule l'échec (start_with).
+  // The watcher's Vulkan functions; public so that a test can simulate their failure (start_with).
   struct Api {
     PFN_vkWaitSemaphores wait = nullptr;
     PFN_vkGetSemaphoreCounterValue counter = nullptr;
@@ -58,11 +57,11 @@ class RingWatcher {
   struct Entry {
     VkSemaphore semaphore;
     std::uint64_t value;
-    std::int64_t written_us;  // 0 : pas encore écrite
+    std::int64_t written_us;  // 0: not written yet
   };
   RingWatcher(VkDevice device, Api api, VkSemaphore wake, Waker waker, void* context);
   void run(const std::stop_token& stop);
-  void nudge();  // signale le sémaphore de réveil, sous mutex_
+  void nudge();  // signals the wake-up semaphore, under mutex_
   void die(VkResult result);
 
   VkDevice device_;
@@ -73,12 +72,12 @@ class RingWatcher {
   mutable std::mutex mutex_;
   std::condition_variable settled_;
   std::vector<Entry> entries_;
-  std::uint64_t wake_value_ = 0;  // dernière valeur signalée du sémaphore de réveil
+  std::uint64_t wake_value_ = 0;  // last signaled value of the wake-up semaphore
   std::uint64_t forget_epoch_ = 0;
-  std::uint64_t seen_epoch_ = 0;  // forget_epoch_ vu par le thread hors de toute attente
+  std::uint64_t seen_epoch_ = 0;  // forget_epoch_ seen by the thread outside any wait
   std::uint64_t wakes_ = 0;
   bool stopping_ = false;
-  bool dead_ = false;  // le thread est sorti sur une erreur : plus personne n'avance seen_epoch_
+  bool dead_ = false;  // the thread exited on an error: nobody advances seen_epoch_ any more
   std::jthread thread_;
 };
 

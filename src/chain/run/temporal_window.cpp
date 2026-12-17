@@ -1,4 +1,4 @@
-// La fenêtre de la stabilisation temporelle : le contrat est dans temporal_window.h.
+// The temporal stabilization window: the contract is in temporal_window.h.
 #include "chain/run/temporal_window.h"
 
 #include <algorithm>
@@ -16,7 +16,7 @@ std::optional<std::size_t> TemporalWindow::find(const DecodedFrame& frame,
 
 std::size_t TemporalWindow::claim(const DecodedFrame& frame, const gpu::Reduction& reduce, bool debanded) {
   for (Raw& r : raws_) {
-    if (r.filled && r.epoch != frame.epoch) r.filled = false;  // un seek : l'époque d'avant ne sert plus
+    if (r.filled && r.epoch != frame.epoch) r.filled = false;  // a seek: the previous epoch is no longer used
   }
   std::size_t chosen = raws_.size();
   for (std::size_t i = 0; i < raws_.size(); ++i) {
@@ -37,8 +37,7 @@ std::size_t TemporalWindow::claim(const DecodedFrame& frame, const gpu::Reductio
 
 std::array<std::size_t, kTemporalFixFrames> TemporalWindow::window(std::size_t center, bool* mirrored) const {
   const Raw& middle = raws_[center];
-  // Les voisines de la même époque et de la même réduction, de part et d'autre du pts du milieu, les plus
-  // proches d'abord.
+  // The neighbors of the same epoch and the same downscale, on either side of the middle pts, nearest first.
   std::vector<std::size_t> before;
   std::vector<std::size_t> after;
   for (std::size_t i = 0; i < raws_.size(); ++i) {
@@ -57,8 +56,8 @@ std::array<std::size_t, kTemporalFixFrames> TemporalWindow::window(std::size_t c
     if (k < after.size()) next[k] = after[k];
   }
   bool reflected = false;
-  // Le reflet de vs_temporalfix : la voisine k manquante d'un côté est la voisine k de l'autre côté ; sans
-  // elle non plus, la voisine k - 1 de son propre côté (déjà comblée), et le milieu pour la première.
+  // vs_temporalfix's mirroring: neighbor k missing on one side is neighbor k of the other side; without it
+  // either, neighbor k - 1 of its own side (already filled), and the middle for the first.
   const auto fill = [&](std::array<std::optional<std::size_t>, kRadius>& side,
                         const std::array<std::optional<std::size_t>, kRadius>& other) {
     std::array<std::size_t, kRadius> filled{};

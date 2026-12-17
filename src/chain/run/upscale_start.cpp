@@ -1,4 +1,4 @@
-// L'étage gpu (upscale_stage.h) : sa construction, ses tampons et son bilan au journal (C09-09).
+// The gpu stage (upscale_stage.h): its construction, its buffers and its summary in the log.
 #include <algorithm>
 #include <array>
 #include <format>
@@ -16,9 +16,9 @@
 
 namespace kirari::app::play {
 
-// --- Attentes de l'hôte ---
+// --- Host waits ---
 
-// « profil hôte · attente … : médiane, p95 (nombre) » au journal de fin, si l'attente a été chronométrée.
+// "profil hôte · attente …: median, p95 (count)" in the final log, if the wait was timed.
 void UpscaleStage::HostWaits::log(std::string_view what) {
   if (us.empty()) return;
   std::ranges::sort(us);
@@ -35,23 +35,23 @@ gpu::Shape planes(int channels, int width, int height) {
   return gpu::Shape{.dims = {1, channels, height, width}};
 }
 
-// La sortie de l'étage : celle de SPAN, ou sans lui la taille de travail (les copies gradées, warps_spanned).
+// The stage's output: SPAN's, or without it the working size (graded copies, warps_spanned).
 gpu::Shape output_shape(const UpscaleSetup& s) {
   const int factor = s.engine != nullptr ? kSpanFactor : 1;
   return planes(3, s.work_width * factor, s.work_height * factor);
 }
 
-// Sans SPAN, le grade avant le warp grade une copie de chaque source (warps_spanned), que RIFE ne lit pas.
-// Ni GMFSS, ni Smooth : ils font leurs images depuis les sources de travail (l'écran grade). TemporalFix
-// oui : sa sortie prend la place de l'image ingérée (upscale_temporal.cpp), la copie la prend donc après
-// lui, comme SPAN, et le grade tourne une fois par source juste après TemporalFix.
+// Without SPAN, the grade before the warp grades a copy of each source (warps_spanned), which RIFE does not
+// read. Neither GMFSS nor Smooth: they make their frames from the working sources (the display grades).
+// TemporalFix yes: its output takes the place of the ingested frame (upscale_temporal.cpp), so the copy takes
+// it after it, like SPAN, and the grade runs once per source right after TemporalFix.
 bool graded_copies(const UpscaleSetup& s) {
   return s.engine == nullptr && s.grader != nullptr && !s.yuv_slots && s.gmfss.use == GmfssUse::Off &&
          !s.smooth_drawings;
 }
 
-// L'écran grade chaque image de cette chaîne : le journal le dit, sans quoi seule l'absence de la ligne de
-// fin du grade avant le warp le montre.
+// The display grades each frame of this chain: the log says so, otherwise only the absence of the final line
+// of the grade before the warp shows it.
 void note_screen_grade(const UpscaleSetup& s, bool interpolates, bool spanned) {
   if (s.grader == nullptr || !interpolates || spanned) return;
   log_channel("gpu")->info(
@@ -70,9 +70,9 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
   note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.check = setup_.span_reuse.check;
   if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
-  // SPAN seul : la paire de la reprise ou des tuiles se mesure en avance (look_ahead), comme sous RIFE.
+  // SPAN alone: the pair for reuse or tiles is measured ahead (look_ahead), as under RIFE.
   reuse_.alone = setup_.engine != nullptr && !interpolates() && setup_.distil_drba == nullptr;
-  // Ce que les tuiles feront, dit au démarrage : leur grille, ou pourquoi ce SPAN n'en calcule pas.
+  // What the tiles will do, said at startup: their grid, or why this SPAN does not compute any.
   if (setup_.engine != nullptr) {
     const kernels::SpanTileGrid& grid = reuse_.tiles.grid();
     if (reuse_.tiles.active())
@@ -84,7 +84,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
   }
 }
 
-// --- Bilan au journal ---
+// --- Summary in the log ---
 
 UpscaleStage::~UpscaleStage() {
   stop();
@@ -156,8 +156,8 @@ void UpscaleStage::log_interpolation() const {
   }
   if (const std::string reuse = reuse_.summary(); !reuse.empty()) log_channel("gpu")->info("{}", reuse);
   if (const std::string tiles = reuse_.tiles.summary(); !tiles.empty()) log_channel("gpu")->info("{}", tiles);
-  // Le travail d'une image ne s'enfile qu'avec un slot libre : ces attentes sont du temps où l'étage ne
-  // nourrissait pas le GPU parce que l'écran n'avait pas encore rendu de slot.
+  // A frame's work is only queued with a free slot: these waits are time when the stage was not feeding the
+  // GPU because the display had not returned a slot yet.
   if (const SlotWaits& waits = slot_waits(); waits.count > 0)
     log_channel("gpu")->info(
         "anneau : {} attentes d'un slot libre, {:.1f} ms en tout, la plus longue {:.1f} ms", waits.count,
@@ -190,7 +190,7 @@ void UpscaleStage::log_interpolation() const {
   }
 }
 
-// --- Démarrage et tampons ---
+// --- Startup and buffers ---
 
 std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoStageInit init,
                                                                         UpscaleSetup setup) {
@@ -208,7 +208,7 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
                               setup.work_height, setup.source_width, setup.source_height));
   }
   if (auto ok = check_by_shot(setup); !ok) return std::unexpected(std::move(ok.error()));
-  const int estimators = estimators_of(setup);  // plan par plan : DistilDRBA et RIFE comptent pour un
+  const int estimators = estimators_of(setup);  // per shot: DistilDRBA and RIFE count as one
   if (estimators > 1) {
     return refuse(RefusalCode::FieldOutOfRange,
                   "étage gpu : RIFE image, RIFE mouvement ou DistilDRBA, un seul des trois");
@@ -308,7 +308,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     }
   }
   if (auto ok = allocate_temporal(); !ok) return ok;
-  if (looks_ahead()) {  // plan par plan aussi : RIFE d'abord, DistilDRBA avec (allocate_ahead)
+  if (looks_ahead()) {  // per shot too: RIFE first, DistilDRBA with it (allocate_ahead)
     if (auto ok = allocate_ahead(); !ok) return ok;
   }
   if (drba()) return allocate_drba();
@@ -329,7 +329,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
       if (auto ok = alloc(mask_, planes(1, g.padded_width, g.padded_height)); !ok) return ok;
     }
   }
-  return allocate_gmfss();  // après allocate_half
+  return allocate_gmfss();  // after allocate_half
 }
 
 }  // namespace kirari::app::play

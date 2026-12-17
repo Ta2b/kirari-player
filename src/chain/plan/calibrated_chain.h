@@ -1,6 +1,6 @@
-// Ce que la calibration de l'assistant a mesuré sur cette carte (calibration.toml, machine_calibration.h) :
-// en Auto, la chaîne garde ces bornes et s'adapte encore à chaque vidéo (source, cadence, écran). Dans son
-// propre en-tête, sans dépendance : auto_config.h l'applique, le panneau des réglages le transporte.
+// What the wizard's calibration measured on this card (calibration.toml, machine_calibration.h): in Auto, the
+// chain keeps these bounds and still adapts to each video (source, frame rate, display). In its own header,
+// without dependencies: auto_config.h applies it, the settings panel carries it.
 #pragma once
 
 #include <array>
@@ -9,42 +9,41 @@
 
 namespace kirari::app::play {
 
-// Les hauteurs de travail que la calibration essaie, de la plus légère à la plus lourde, jusqu'à celle de la
-// séquence (media/bench_clip.h : 1080p). 900p n'y est pas : un essai et un moteur de plus pour une réduction
-// de la source 1080p qu'aucun écran n'appelle. L'Auto calibré ne descend que sur ces paliers : un autre
-// jouerait une taille que la calibration n'a jamais mesurée (C07-01).
+// The working heights that calibration tries, from the lightest to the heaviest, up to that of the sequence
+// (media/bench_clip.h: 1080p). 900p is not there: one more trial and engine for a downscale of the 1080p
+// source that no display calls for. Calibrated Auto only goes down on these steps: another would play a size
+// that calibration never measured.
 inline constexpr std::array<int, 5> kCalibrationHeights{360, 480, 540, 720, 1080};
-// La cadence de la séquence de la calibration (media/bench_clip.h) : ses hauteurs tiennent à ce débit
-// d'images.
+// The frame rate of the calibration sequence (media/bench_clip.h): its heights hold at this frame rate.
 inline constexpr double kCalibrationFps = 24.0;
 
 struct CalibratedChain {
   bool span = true;
   bool rife = true;
-  int height = 0;          // la plus haute résolution de travail que SPAN tient avec la chaîne recommandée
-  std::string span_model;  // le SPAN mesuré, joué en FP16 ; vide : le modèle par défaut
-  std::string rife_model;  // le RIFE mesuré ; vide : RIFE 4.22 lite
+  int height = 0;          // the highest working resolution SPAN holds with the recommended chain
+  std::string span_model;  // the measured SPAN, played in FP16; empty: the default model
+  std::string rife_model;  // the measured RIFE; empty: RIFE 4.22 lite
   bool operator==(const CalibratedChain&) const = default;
 };
 
-// La machine telle qu'elle est maintenant, pour juger si une calibration vaut encore (A36-02, A25-02,
-// A07-05) : la carte, l'écran, le moteur qui joue SPAN et RIFE et le pilote.
+// The machine as it is now, to judge whether a calibration still holds: the card, the display, the engine
+// that plays SPAN and RIFE, and the driver.
 struct CalibrationHost {
   std::string gpu;
-  int display_height = 0;   // 0 : inconnue, non comparée
-  bool on_cuda = false;     // SPAN et RIFE passent par CUDA (sinon Vulkan)
-  std::string driver;       // vide : inconnu, non comparé
-  double display_hz = 0.0;  // la fréquence de l'écran (C37-08) ; 0 : inconnue, non comparée
+  int display_height = 0;   // 0: unknown, not compared
+  bool on_cuda = false;     // SPAN and RIFE go through CUDA (otherwise Vulkan)
+  std::string driver;       // empty: unknown, not compared
+  double display_hz = 0.0;  // the display refresh rate; 0: unknown, not compared
 };
 
-// Ce que l'Auto fait d'une calibration. Followed : ses bornes s'appliquent. Les autres : l'Auto garde son
-// estimation, et le tableau du banc dit pourquoi.
+// What Auto does with a calibration. Followed: its bounds apply. The others: Auto keeps its estimate, and the
+// bench table says why.
 enum class CalibrationUse : std::uint8_t {
   Followed,
-  OldVersion,    // écrite par une version dont les essais ou le verdict diffèrent de ceux-ci
-  OnBattery,     // mesurée sur batterie : carte bridée
-  OtherMachine,  // une autre carte ou un autre écran (sa hauteur, sa fréquence)
-  OtherEngine,   // mesurée sous Vulkan et jouée sous CUDA, ou l'inverse : ses bornes ne valent pas
+  OldVersion,    // written by a version whose trials or verdict differ from these
+  OnBattery,     // measured on battery: throttled card
+  OtherMachine,  // another card or another display (its height, its refresh rate)
+  OtherEngine,   // measured under Vulkan and played under CUDA, or the reverse: its bounds do not hold
 };
 
 }  // namespace kirari::app::play

@@ -1,8 +1,7 @@
-// La tranche de performance d'une carte graphique, pour les réglages automatiques
-// (docs/ARCHITECTURE.md, 4.7). Elle vient de data/gpu_tiers.toml, embarqué dans le lecteur : des règles
-// par famille (« rtx 4070 », « rx 7900 », « arc a7 »…), la première qui correspond gagne ; une carte
-// inconnue reçoit une estimation par fabricant, VRAM et unités matricielles. Ce sont des estimations,
-// que le menu laisse changer (Vidéo > Général). Rien ici ne change un réglage.
+// The performance tier of a graphics card, for automatic settings (docs/ARCHITECTURE.md). It comes from
+// data/gpu_tiers.toml, embedded in the player: rules per family ("rtx 4070", "rx 7900", "arc a7"…), the first
+// one that matches wins; an unknown card gets an estimate by vendor, VRAM and matrix units. These are
+// estimates, which the menu lets the user change (Video > General). Nothing here changes a setting.
 #pragma once
 
 #include <cstdint>
@@ -31,22 +30,22 @@ struct TierTable {
   std::vector<TierRule> rules;
 };
 
-// Lit un data/gpu_tiers.toml. Refus pour un TOML mal formé, un fabricant ou une tranche inconnus, une
-// règle sans `contains`.
+// Reads a data/gpu_tiers.toml. Refusal for malformed TOML, an unknown vendor or tier, a rule without
+// `contains`.
 std::expected<TierTable, Refusal> parse_tier_table(std::string_view toml);
-// La table embarquée (le fichier de dépôt data/gpu_tiers.toml).
+// The embedded table (the repository file data/gpu_tiers.toml).
 const TierTable& builtin_tier_table();
-// Le texte brut embarqué (data/gpu_tiers.toml).
+// The raw embedded text (data/gpu_tiers.toml).
 extern const std::string_view kGpuTiersToml;
 
 struct TierEstimate {
   Tier tier = Tier::Fast;
-  bool matched = false;     // une règle de la table : sinon estimation par les faits
+  bool matched = false;     // a rule of the table: otherwise an estimate from the facts
   bool integrated = false;  // iGPU
 };
 
-// La tranche de la carte : une règle de la table, sinon une estimation par fabricant, VRAM, unités
-// matricielles (cœurs Tensor, WMMA). Le nom est normalisé (minuscules, sans « (tm) » ni « (r) »).
+// The card's tier: a rule of the table, otherwise an estimate by vendor, VRAM, matrix units (Tensor cores,
+// WMMA). The name is normalized (lowercase, without "(tm)" or "(r)").
 TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu);
 inline TierEstimate estimate_tier(const GpuFacts& gpu) {
   return estimate_tier(builtin_tier_table(), gpu);

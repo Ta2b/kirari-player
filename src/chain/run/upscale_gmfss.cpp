@@ -1,9 +1,8 @@
-// GMFSS Fortuna Union dans l'étage gpu (upscale_stage.h, kernels/spec/gmfss.h). Le graphe « paire » une fois
-// par paire, sur a et b à la taille de RIFE ; à chaque image voulue, huit splats (l'image et les
-// caractéristiques du niveau 1, les niveaux 2 et 3, deux côtés) puis le graphe « fusion », qui reçoit
-// l'instant.
+// GMFSS Fortuna Union in the gpu stage (upscale_stage.h, kernels/spec/gmfss.h). The "pair" graph once per
+// pair, on a and b at RIFE's size; at each wanted frame, eight splats (the image and the level 1 features,
+// levels 2 and 3, two sides) then the "fusion" graph, which receives the instant.
 //
-// GMFSS seul (GmfssUse::Only) : la fusion à chaque instant, comme RIFE image, sans RIFE.
+// GMFSS alone (GmfssUse::Only): the fusion at each instant, like RIFE image, without RIFE.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -24,12 +23,12 @@
 
 namespace kirari::app::play {
 
-// --- Tenseurs nommés et splats ---
+// --- Named tensors and splats ---
 
 namespace {
 
-// Les plans [first, first + count) d'un tenseur F16 1 × c × h × w : les plans se suivent en mémoire, la
-// tranche est le même tampon décalé de first plans.
+// The planes [first, first + count) of an F16 1 × c × h × w tensor: the planes follow each other in memory,
+// the slice is the same buffer offset by first planes.
 gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int64_t count) {
   gpu::Tensor slice = whole;
   const std::int64_t plane = whole.shape.dims[2] * whole.shape.dims[3];
@@ -38,8 +37,8 @@ gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int
   return slice;
 }
 
-// Les plans remplis de GMFSS : la taille de RIFE au multiple de kGmfssAlign (GMFlow divise par 64, le RIFE
-// d'une fusion à IFNet remplacé travaille à la demi-taille au 1/64).
+// GMFSS's padded planes: RIFE's size at a multiple of kGmfssAlign (GMFlow divides by 64, and the RIFE of a
+// fusion with IFNet replaced works at half size at 1/64).
 kernels::RifeGeometry gmfss_geometry(int width, int height) {
   return kernels::rife_geometry(width, height, kernels::kGmfssAlign);
 }
@@ -52,7 +51,7 @@ std::expected<void, Refusal> alloc_f16(gpu::Backend& backend, std::unique_ptr<gp
   return {};
 }
 
-// Ce que le mode demande à l'étage : les deux graphes, sans autre interpolation, à la taille de travail.
+// What the mode asks of the stage: both graphs, without other interpolation, at the working size.
 std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s, bool by_motion, bool drba) {
   if (s.gmfss.pair == nullptr || s.gmfss.fusion == nullptr)
     return refuse(RefusalCode::FieldMissing, "GMFSS : les graphes « paire » et « fusion » manquent");
@@ -67,11 +66,11 @@ std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s, bool by_motion, b
   return {};
 }
 
-// Les tenseurs nommés des deux graphes, aux plans remplis g : par côté, half et feature à 1/2, puis par
-// niveau l (1/2, 1/4, 1/8) source (niveaux 2 et 3), motion et warped ; enfin time, 1 × 1 × 1 × 1.
+// The named tensors of both graphs, at padded planes g: per side, half and feature at 1/2, then per level l
+// (1/2, 1/4, 1/8) source (levels 2 and 3), motion and warped; finally time, 1 × 1 × 1 × 1.
 std::expected<void, Refusal> allocate_named(gpu::Backend& backend, GmfssBuffers& gmfss,
                                             const kernels::RifeGeometry& g) {
-  std::vector<std::pair<std::string, std::array<int, 2>>> wanted;  // nom, plans et diviseur
+  std::vector<std::pair<std::string, std::array<int, 2>>> wanted;  // name, planes and divisor
   for (int side = 0; side < 2; ++side) {
     wanted.push_back({std::format("half{}", side), {kernels::kGmfssImagePlanes, 2}});
     wanted.push_back({std::format("feature{}_1", side), {kernels::kGmfssFeaturePlanes, 2}});
@@ -84,7 +83,7 @@ std::expected<void, Refusal> allocate_named(gpu::Backend& backend, GmfssBuffers&
     }
   }
   for (const auto& [name, dims] : wanted) {
-    const bool doubled = !name.starts_with("warped");  // une sortie de la paire : un tenseur par jeu
+    const bool doubled = !name.starts_with("warped");  // an output of the pair: one tensor per set
     for (int set = 0; set < (doubled ? 2 : 1); ++set) {
       std::unique_ptr<gpu::TensorBuffer> tensor;
       const int scale = dims[1];
@@ -104,7 +103,7 @@ const gpu::Tensor* named_tensor(const GmfssBuffers& gmfss, std::string_view name
   return found == gmfss.named.end() ? nullptr : &found->second->tensor();
 }
 
-// Le tenseur name du jeu set : sa copie « #1 » au second jeu, sinon le commun (warped, time).
+// The tensor name of set set: its "#1" copy in the second set, otherwise the shared one (warped, time).
 const gpu::Tensor* set_tensor(const GmfssBuffers& gmfss, std::string_view name, std::uint32_t set) {
   if (set == 1) {
     if (const gpu::Tensor* own = named_tensor(gmfss, std::string(name) + "#1")) return own;
@@ -112,7 +111,7 @@ const gpu::Tensor* set_tensor(const GmfssBuffers& gmfss, std::string_view name, 
   return named_tensor(gmfss, name);
 }
 
-// Les tenseurs dans l'ordre que dit le moteur ; un nom inconnu vient d'un autre export.
+// The tensors in the order the engine says; an unknown name comes from another export.
 std::expected<void, Refusal> order_tensors(const GmfssBuffers& gmfss, std::uint32_t set,
                                            std::span<const std::string> names, std::vector<gpu::Tensor>& into,
                                            std::string_view graph) {
@@ -126,8 +125,8 @@ std::expected<void, Refusal> order_tensors(const GmfssBuffers& gmfss, std::uint3
   return {};
 }
 
-// Chaque côté pousse ses sources par son mouvement ; au niveau 1, l'image puis les caractéristiques, chacune
-// dans sa tranche de warped{k}_1.
+// Each side pushes its sources by its motion; at level 1, the image then the features, each in its slice of
+// warped{k}_1.
 void list_splats(GmfssBuffers& gmfss, std::uint32_t set) {
   const auto at = [&](const std::string& name) { return *set_tensor(gmfss, name, set); };
   std::vector<GmfssBuffers::Splat>& splats = gmfss.splats[set];
@@ -178,8 +177,8 @@ void bind_feature_views(GmfssBuffers& gmfss, std::uint32_t set, bool reuse) {
   const auto previous = views.bound[set ^ 1U];
   std::array<std::size_t, 2> free{};
   std::size_t count = 0;
-  // La paire précédente peut encore servir sur la voie d'interpolation. Sa B ne devient qu'une lecture
-  // de A. Les nouvelles sorties s'écrivent dans les deux banques que cette paire ne lit pas.
+  // The previous pair may still be used on the interpolation lane. Its B only becomes a read of A. The new
+  // outputs are written into the two banks that this pair does not read.
   for (std::size_t bank = 0; bank < views.banks.size(); ++bank) {
     if (bank != previous[0] && bank != previous[1]) free[count++] = bank;
   }
@@ -188,7 +187,7 @@ void bind_feature_views(GmfssBuffers& gmfss, std::uint32_t set, bool reuse) {
     const auto& planes = views.banks[views.bound[set][side]];
     for (std::size_t level = 0; level < planes.size(); ++level) {
       gmfss.pair_outputs[set][views.outputs[side][level]] = planes[level];
-      // list_splats range l'image avant les trois niveaux de caractéristiques, pour chaque côté.
+      // list_splats puts the image before the three feature levels, for each side.
       gmfss.splats[set][side * (planes.size() + 1) + level + 1].source = planes[level];
     }
   }
@@ -205,10 +204,10 @@ std::expected<void, Refusal> enqueue_pair(const UpscaleSetup& setup, GmfssBuffer
 
 }  // namespace
 
-// --- Allocation et graphe « paire » ---
+// --- Allocation and "pair" graph ---
 
 std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
-  if (auto ok = allocate_half(); !ok) return ok;  // appelé à la fin d'allocate, après l'échelle par paire
+  if (auto ok = allocate_half(); !ok) return ok;  // called at the end of allocate, after the scale per pair
   gmfss_.early_t.fill(-1.0F);
   const GmfssSetup& setup = setup_.gmfss;
   if (setup.use == GmfssUse::Off) return {};
@@ -238,7 +237,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
 
 std::expected<void, Refusal> UpscaleStage::run_gmfss(float t, const gpu::Tensor& into) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // Fusion déjà enfilée à l'arrivée de la paire (run_gmfss_early).
+  // Fusion already queued at the arrival of the pair (run_gmfss_early).
   for (std::size_t k = 0; k < gmfss_.early_t.size(); ++k) {
     if (gmfss_.early_t[k] == t) return ops.rife_crop(gmfss_.early[k]->tensor(), into);
   }
@@ -247,9 +246,9 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss(float t, const gpu::Tensor&
 }
 
 std::expected<void, Refusal> UpscaleStage::run_gmfss_pair() {
-  // Sur sa voie et dans l'autre jeu de tenseurs : la paire tourne pendant les fusions encore en file de la
-  // paire d'avant, qui lisent leur jeu (gpu/lanes.h : le backend pose les attentes entre voies, sur les
-  // images d'entrée écrites par la mesure et sur le jeu que des fusions lisent encore).
+  // On its lane and in the other tensor set: the pair runs during the fusions of the previous pair still
+  // queued, which read their set (gpu/lanes.h: the backend sets the waits between lanes, on the input frames
+  // written by the measurement and on the set that fusions still read).
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const gpu::Lane back = lane_;
   gmfss_.set ^= 1U;
@@ -273,10 +272,10 @@ bool UpscaleStage::gmfss_ahead_expired() const {
   const ClockSnapshot clock = setup_.clock->snapshot();
   if (!clock.valid || clock.epoch != after->epoch || !(clock.rate > 0.0)) return false;
   const auto host = host_now_us();
-  // Les intermédiaires de la grille fixe précèdent la source droite.
+  // The intermediate frames of the fixed grid come before the right source.
   if (after->pts_us < clock.media_at(host)) return true;
   if (!cadence_) return false;
-  // Rejouer la grille sur une copie laisse la voie à la demande disponible si l’horloge se recale.
+  // Replaying the grid on a copy leaves the on-demand lane available if the clock realigns.
   auto projected = *cadence_;
   const auto future = projected.push(core::stamp_of(*after));
   if (future.event != core::GridEvent::Pair) return false;
@@ -290,10 +289,10 @@ bool UpscaleStage::gmfss_ahead_expired() const {
 }
 
 std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
-  // La paire en cours a eu son graphe « paire » (sinon le jeu de l'autre côté pourrait encore lui servir).
-  // Rien pendant une tenue lissée, où l'image d'après n'est pas la B de la paire suivante.
+  // The current pair has had its "pair" graph (otherwise the set on the other side could still serve it).
+  // Nothing during a smoothed hold, where the frame after is not the B of the next pair.
   if (setup_.gmfss.use == GmfssUse::Off) return {};
-  // La paire en cours a-t-elle eu une fusion depuis le dernier passage ? (ahead_cool)
+  // Has the current pair had a fusion since the last pass? (ahead_cool)
   if (gmfss_.fusions != gmfss_.fusions_seen) {
     gmfss_.ahead_cool = false;
   } else if (gmfss_.ahead_adopted) {
@@ -328,8 +327,8 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
 }
 
 void UpscaleStage::adopt_gmfss_ahead(const DecodedFrame& frame, bool taken) {
-  // next_source vient de passer : l'image de gauche est current_ ^ 1. La paire faite en avance sert si
-  // l'image d'après est bien celle-ci, prise telle qu'ingérée en avance, à droite de la même image.
+  // next_source just passed: the left frame is current_ ^ 1. The pair done ahead is used if the frame after
+  // is indeed this one, taken as ingested ahead, to the right of the same frame.
   const bool same = taken && gmfss_.ahead_queued && gmfss_.ahead_frame == frame.id.value &&
                     gmfss_.ahead_epoch == frame.epoch && gmfss_.ahead_left == source_serial_[current_ ^ 1U];
   gmfss_.ahead_queued = false;
@@ -341,11 +340,11 @@ void UpscaleStage::adopt_gmfss_ahead(const DecodedFrame& frame, bool taken) {
   ++gmfss_.ahead_used;
 }
 
-// --- Fusion d'un instant ---
+// --- Fusion of an instant ---
 
 std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor& padded) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  if (!gmfss_.pair_ready) {  // le graphe « paire » sert toutes les images de la paire
+  if (!gmfss_.pair_ready) {  // the "pair" graph serves all the frames of the pair
     if (auto ok = run_gmfss_pair(); !ok) return ok;
   }
   gmfss_.jobs.clear();
@@ -371,7 +370,7 @@ std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor
       return blame_stage(std::move(fused), kMotionRefusalKey);
   }
   {
-    KIRARI_TRACE("gmfss.splats");  // Nsight Systems : l'envoi des huit splats et de l'instant
+    KIRARI_TRACE("gmfss.splats");  // Nsight Systems: sending the eight splats and the instant
     if (auto ok = ops.soft_splat_fill(gmfss_.jobs, gmfss_.time, t); !ok) return ok;
   }
   if (auto ok =
@@ -382,17 +381,18 @@ std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor
   return {};
 }
 
-// --- Fusions à l'arrivée de la paire ---
+// --- Fusions at the arrival of the pair ---
 
 std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
-  // Comme les passes à l'arrivée de RIFE (upscale_early.cpp) : sans elles, une fusion partirait à chaque slot
-  // rendu par l'écran et le GPU attendrait entre elles. Les splats et la fusion d'un instant se suivent sur
-  // la voie d'interpolation, dans l'ordre : warped et time servent à tour de rôle sans se marcher dessus.
+  // Like the passes at RIFE's arrival (upscale_early.cpp): without them, a fusion would go at each slot
+  // returned by the display and the GPU would wait between them. The splats and the fusion of an instant
+  // follow each other on the interpolation lane, in order: warped and time serve in turn without stepping on
+  // each other.
   gmfss_.early_t.fill(-1.0F);
-  // En Instantané, fate peut abandonner l'instant pendant l'attente du slot. La fusion à la demande
-  // garde le même instant et les mêmes entrées, et ne lance rien avant le verdict.
+  // In Instant mode, fate may abandon the instant while waiting for the slot. The on-demand fusion keeps the
+  // same instant and the same inputs, and launches nothing before the verdict.
   if (late_fate_now_) return {};
-  if (!early_possible()) return {};  // early_.runs et gmfss_.early ont kMaxInstantsPerPair places
+  if (!early_possible()) return {};  // early_.runs and gmfss_.early have kMaxInstantsPerPair places
   const gpu::Lane back = lane_;
   use_lane(gpu::Lane::Interpolate);
   std::expected<void, Refusal> ok;

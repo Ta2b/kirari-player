@@ -1,7 +1,7 @@
-// Ce que l'ouverture de la chaîne tire des réglages et qui ne se refait pas en direct : la profondeur de
-// l'anneau et l'ordre du warp et de SPAN (qui décide aussi la variante mouvement de DistilDRBA). Un réglage
-// qui les change rouvre la chaîne (change_between, settings.h), sinon l'interpolation tournerait dans un
-// anneau trop court ou avec un SPAN par image créée (A08-03).
+// What opening the chain draws from the settings and that is not redone live: the depth of the ring and the
+// order of the warp and SPAN (which also decides the motion variant of DistilDRBA). A setting that changes
+// them reopens the chain (change_between, settings.h), otherwise interpolation would run in a ring that is
+// too short or with one SPAN per created frame.
 #pragma once
 
 #include <cstddef>
@@ -16,24 +16,23 @@
 
 namespace kirari::app::play {
 
-// Le plus haut facteur d'interpolation que la lecture peut prendre : celui choisi à la main, ou en Auto le
-// palier entier le plus haut que l'écran affiche (core/auto_ceiling ; rife_factor n'y sert que
-// d'interrupteur) ; 1 sans interpolation ou écran inconnu en Auto. C'est le plafond que le menu affiche («
-// Auto va jusqu'à ×N »).
+// The highest interpolation factor playback can take: the one chosen by hand, or in Auto the highest whole
+// step the display shows (core/auto_ceiling; rife_factor only serves as a switch there); 1 without
+// interpolation or with an unknown display in Auto. It is the cap the menu shows ("Auto goes up to ×N").
 int top_factor(const ChainSettings& settings, double display_hz, double source_fps);
-// Le facteur qui décide l'ordre du warp et de SPAN : celui choisi à la main, ou en Auto le plus haut qu'il
-// peut prendre sur cet écran (top_factor, sans le plafond choisi, qui se change en lecture sans rouvrir la
-// chaîne). L'ordre ne bouge donc pas avec la charge. Contre la vraie image, les deux ordres sont à 0,1 dB
-// l'un de l'autre (tools/bench/qualite/ordre.py, docs/bancs.md) ; un facteur 0 en Auto (B22-03) ferait
-// passer par SPAN chaque image créée, six fois de plus par source sur un écran 1080p à 144 ou 165 Hz
-// (C32-01). Écran ou cadence inconnus en Auto : 1, seule la hauteur décide.
+// The factor that decides the order of the warp and SPAN: the one chosen by hand, or in Auto the highest it
+// can take on this display (top_factor, without the chosen cap, which changes during playback without
+// reopening the chain). The order therefore does not move with the load. Against the true frame, both orders
+// are within 0.1 dB of each other (tools/bench/qualite/ordre.py); a factor of 0 in Auto would send every
+// created frame through SPAN, six more times per source on a 1080p display at 144 or 165 Hz. Unknown display
+// or frame rate in Auto: 1, only the height decides.
 int order_factor(const ChainSettings& settings, double display_hz, double source_fps);
-// Emplacements du ring : 4 images, 6 de ×3 à ×4, 8 au-delà. En Rapide, le facteur suit l'écran : l'anneau
-// se taille sur top_factor de l'écran de l'ouverture (B08-08 : 4 sur 60 Hz au lieu de 8, la moitié de la
-// mémoire vidéo d'une sortie 4K), 8 quand l'écran est inconnu. factor : Factor{} sans interpolation chargée.
-// Avec GMFSS, kGmfssRingSlots au moins.
+// Ring slots: 4 frames, 6 from ×3 to ×4, 8 beyond. In Fast mode, the factor follows the display: the ring is
+// sized on top_factor of the display at opening (4 on 60 Hz instead of 8, half the video memory of a 4K
+// output), 8 when the display is unknown. factor: Factor{} without interpolation loaded. With GMFSS, at least
+// kGmfssRingSlots.
 inline constexpr std::uint32_t kGmfssRingSlots = 10;
-// Slots du ring au plus : la borne des RingFrame dans la boîte de main (player/links.h).
+// Ring slots at most: the bound of RingFrame in main's inbox (player/links.h).
 inline constexpr std::size_t kMaxRingSlots = 16;
 std::uint32_t ring_depth(const ChainSettings& settings, Factor factor, double display_hz, double source_fps);
 
@@ -43,12 +42,12 @@ struct ChainShape {
   bool operator==(const ChainShape&) const = default;
 };
 
-// Une chaîne ouverte : sa forme, et ce dont elle a été tirée (l'écran et la source de l'ouverture, pour
-// qu'un réglage se compare à la même mesure).
+// An open chain: its shape, and what it was drawn from (the display and the source at opening, so that a
+// setting is compared against the same measurement).
 struct OpenedChain {
-  // Ce que le moteur d'interpolation a été chargé pour : les réglages de l'ouverture. Coupée, l'interpolation
-  // laisse changer ces réglages en direct (rien ne se recharge, live_part), mais le moteur chargé reste
-  // celui-ci : change_between compare le choix à lui quand l'interpolation revient (B22-01).
+  // What the interpolation engine was loaded for: the settings at opening. Turned off, interpolation lets
+  // these settings change live (nothing reloads, live_part), but the loaded engine stays this one:
+  // change_between compares the choice to it when interpolation comes back.
   struct Loaded {
     MotionEngine motion_engine = MotionEngine::Rife;
     std::string rife_model;
@@ -65,30 +64,30 @@ struct OpenedChain {
   ChainShape shape;
   double display_hz = 0.0;  // 0 : inconnue
   double source_fps = 0.0;
-  int output_height = 0;     // lignes après SPAN
-  bool span = false;         // SPAN chargé : sans lui, l'ordre du warp ne change rien
-  bool rife_loaded = false;  // sans moteur d'interpolation, l'anneau reste à 4
-  // DistilDRBA tel que la chaîne l'a pris (A23-07) : le panneau le dit, au lieu de laisser croire que la case
-  // « fusionné » décide seule.
-  bool drba = false;                // DistilDRBA est le moteur du mouvement chargé
-  bool drba_fused = false;          // ses quatre moteurs fusionnés tournent
-  bool drba_motion = false;         // la variante mouvement (un SPAN par image source)
-  bool drba_fused_capable = false;  // le backend sait le fusionner
-  // Un moteur fusionné demandé, essayé, puis refusé (A03-21) : le réseau entier tourne à sa place, plus
-  // lent. Le code du refus, pour le dire à l'écran et au panneau ; le détail est au journal.
+  int output_height = 0;     // lines after SPAN
+  bool span = false;         // SPAN loaded: without it, the warp order changes nothing
+  bool rife_loaded = false;  // without an interpolation engine, the ring stays at 4
+  // DistilDRBA as the chain took it: the panel says so, instead of letting one believe the "fused" checkbox
+  // decides alone.
+  bool drba = false;                // DistilDRBA is the loaded motion engine
+  bool drba_fused = false;          // its four fused engines run
+  bool drba_motion = false;         // the motion variant (one SPAN per source frame)
+  bool drba_fused_capable = false;  // the backend can fuse it
+  // A fused engine asked for, tried, then refused: the whole network runs in its place, slower. The refusal
+  // code, to say it on screen and in the panel; the detail is in the log.
   std::optional<RefusalCode> drba_fused_refused;
   std::optional<RefusalCode> rife_fused_refused;
-  std::optional<Loaded> loaded;  // rien : on compare au réglage en cours
+  std::optional<Loaded> loaded;  // nothing: compare with the current setting
 };
 
-// Les réglages de l'ouverture que le moteur d'interpolation a chargés (OpenedChain::loaded).
+// The settings at opening that the interpolation engine loaded (OpenedChain::loaded).
 OpenedChain::Loaded loaded_by(const ChainSettings& settings);
 
-// La forme que ces réglages demandent pour l'écran et la source de at.
+// The shape these settings ask for, for the display and the source of at.
 ChainShape chain_shape(const ChainSettings& settings, const OpenedChain& at);
-// Ces réglages tournent-ils dans la chaîne ouverte ? Sans interpolation, toujours. Un anneau plus profond que
-// demandé convient ; l'ordre du warp doit être le même, dans les deux sens (avant SPAN est le choix de
-// qualité sous ×3, le garder après serait une baisse de qualité sans mesure).
+// Do these settings run in the open chain? Without interpolation, always. A deeper ring than asked fits; the
+// warp order must be the same, in both directions (before SPAN is the quality choice under ×3, keeping it
+// after would be a quality drop without measurement).
 bool fits(const OpenedChain& opened, const ChainSettings& wanted);
 
 }  // namespace kirari::app::play

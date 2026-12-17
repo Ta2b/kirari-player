@@ -1,4 +1,4 @@
-// Le facteur d'interpolation ; le contrat est dans factor.h.
+// The interpolation factor; the contract is in factor.h.
 #include "chain/plan/factor.h"
 
 #include <algorithm>

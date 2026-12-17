@@ -1,5 +1,5 @@
-// Les slots de l'export par puits CUDA et le côté de l'échelle par paire, à côté de l'étage gpu
-// (upscale_stage.h) qui les inclut.
+// The slots of the export through a CUDA sink and the side of the scale per pair, next to the gpu stage
+// (upscale_stage.h) that includes them.
 #pragma once
 
 #include <algorithm>
@@ -10,20 +10,20 @@
 
 namespace kirari::app::play {
 
-// Les slots de l'export par puits CUDA (export_sink.h) : chaque slot est une image de l'encodeur,
-// que write_slot remplit en YUV (KernelOps::write_yuv) au lieu du ring ; done_value est la valeur
-// qu'aurait signalée le slot du ring (RingFrame::ready_value). Appelé depuis le thread gpu.
+// The slots of the export through a CUDA sink (export_sink.h): each slot is an encoder frame, which
+// write_slot fills in YUV (KernelOps::write_yuv) instead of the ring; done_value is the value the ring slot
+// would have signaled (RingFrame::ready_value). Called from the gpu thread.
 class YuvSlots {
  public:
   virtual ~YuvSlots() = default;
   virtual gpu::YuvTarget target(std::uint32_t slot, std::uint64_t done_value) const = 0;
-  // Le bloc qui loge les signaux done des cibles, aligné sur une page et en multiple de pages, pour que le
-  // backend y écrive depuis le GPU (KernelOps::map_fences) ; vide : rappels hôtes.
+  // The block that holds the targets' done signals, page-aligned and a multiple of pages, so that the backend
+  // writes into it from the GPU (KernelOps::map_fences); empty: host callbacks.
   virtual std::span<std::byte> fence_block() const { return {}; }
 };
 
-// Échelle par paire (PlaySettings::pair_scale) : le côté où le second RIFE estime les paires à mouvement
-// fort, la moitié de celui de RIFE, pair (1080 → 540, 1280 → 640).
+// Scale per pair (PlaySettings::pair_scale): the side at which the second RIFE estimates pairs with strong
+// motion, half of RIFE's, even (1080 → 540, 1280 → 640).
 constexpr int pair_scale_side(int rife_side) {
   return std::max(2, rife_side / 4 * 2);
 }

@@ -1,6 +1,5 @@
-// La sortie HDR et la crête du grade, décidées à partir de la crête que l'écran annonce (screen/host_facts.h
-// la relève). Des règles pures : le relevé reste du côté de l'écran, la décision ici (ADR 0017, décider
-// séparé d'exécuter).
+// HDR output and the grade's peak, decided from the peak the display announces (screen/host_facts.h reads
+// it). Pure rules: the reading stays on the display side, the decision here (deciding apart from executing).
 #pragma once
 
 #include <optional>
@@ -9,17 +8,17 @@
 
 namespace kirari::app::play {
 
-// La crête « automatique » du grade : celle de l'écran bornée à 200-4000 nits (un écran HDR de 310 nits ne
-// reçoit pas une cible de 400 ; un téléviseur de 3000 nits est exploité, B37-09) ; 1000 si inconnue.
+// The grade's "automatic" peak: the display's bounded to 200-4000 nits (a 310-nit HDR display does not get a
+// 400 target; a 3000-nit television is used); 1000 if unknown.
 int auto_peak_nits(std::optional<double> detected);
-// Le HDR suit le système, sans réglage : la sortie est en HDR10 quand l'écran en reçoit (Windows ou le
-// compositeur l'a activé) et que sa crête atteint kMinHdrPeakNits. En dessous, un écran qui se dit HDR mais
-// n'a pas la lumière pour les éclats (300 nits) : l'image reste en SDR, gradée. HDR coupé dans le système sur
-// un écran HDR : SDR aussi. --sdr force le SDR.
+// HDR follows the system, without a setting: the output is HDR10 when the display receives it (Windows or the
+// compositor enabled it) and its peak reaches kMinHdrPeakNits. Below that, a display that calls itself HDR
+// but lacks the light for highlights (300 nits): the image stays in SDR, graded. HDR turned off in the system
+// on an HDR display: SDR too. --sdr forces SDR.
 inline constexpr double kMinHdrPeakNits = 350.0;
 bool system_hdr(std::optional<double> peak_nits);
-// La sortie HDR voulue (Vidéo > Général) : Auto suit system_hdr ; Activé prend le HDR dès que le système en
-// reçoit (peak_nits connu), même sous kMinHdrPeakNits ; Désactivé et --sdr (forced_sdr) gardent le SDR.
+// The wanted HDR output (Video > General): Auto follows system_hdr; On takes HDR as soon as the system
+// receives it (peak_nits known), even under kMinHdrPeakNits; Off and --sdr (forced_sdr) keep SDR.
 bool hdr_wanted(HdrMode mode, bool forced_sdr, std::optional<double> peak_nits);
 
 }  // namespace kirari::app::play

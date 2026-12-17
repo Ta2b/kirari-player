@@ -1,4 +1,4 @@
-// Le GPU de rendu et ce qui s'en déduit ; le contrat est dans gpu_facts.h.
+// The rendering GPU and what follows from it; the contract is in gpu_facts.h.
 #include "chain/plan/gpu_facts.h"
 
 #include <algorithm>
@@ -12,15 +12,15 @@ namespace kirari::app::play {
 
 bool amd_matrix_cores(std::string_view gpu_name) {
   const std::string name = core::ascii_lower(gpu_name);
-  // RADV nomme la puce : NAVI3x pour RDNA3, GFX1200 et GFX1201 pour RDNA4 (Mesa ne leur donne
-  // pas de nom de code). Des APU RDNA3, seule Strix Halo (GFX1151) compte : Phoenix (GFX1103), Strix Point
-  // (GFX1150) et Krackan (GFX1152) ont l'instruction sans la puissance qui fait préférer un réseau lourd.
+  // RADV names the chip: NAVI3x for RDNA3, GFX1200 and GFX1201 for RDNA4 (Mesa gives them no code name). Of
+  // the RDNA3 APUs, only Strix Halo (GFX1151) counts: Phoenix (GFX1103), Strix Point (GFX1150) and Krackan
+  // (GFX1152) have the instruction without the power that makes a heavy network preferable.
   constexpr std::array kWmmaChips{"navi31", "navi32", "navi33", "gfx1151", "gfx12"};
   if (name.contains("(radv ")) {
     return std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); });
   }
   if (name.contains("pro w7") || name.contains("r9700")) return true;
-  // Le pilote AMD ne donne que le produit : toutes les RX 7000 (portables comprises) et 9000.
+  // The AMD driver only gives the product: all RX 7000 (laptops included) and 9000.
   for (std::size_t at = name.find("rx "); at != std::string::npos; at = name.find("rx ", at + 1)) {
     const std::string_view model = std::string_view(name).substr(at + 3);
     if (model.size() >= 4 && (model[0] == '7' || model[0] == '9') &&
@@ -38,7 +38,7 @@ bool intel_matrix_cores(std::string_view gpu_name) {
   }
   constexpr std::array kXmxMarks{"(dg2", "(bmg", "(lnl", "130v", "140v"};
   if (std::ranges::any_of(kXmxMarks, [&](std::string_view mark) { return name.contains(mark); })) return true;
-  // Le pilote d'Intel ne donne que le produit : Arc A et B, Pro compris (« Arc Pro A60 »).
+  // Intel's driver only gives the product: Arc A and B, Pro included ("Arc Pro A60").
   for (const std::string_view series : {"arc a", "arc b", "arc pro a", "arc pro b"}) {
     const std::size_t at = name.find(series);
     if (at != std::string::npos && at + series.size() < name.size() &&

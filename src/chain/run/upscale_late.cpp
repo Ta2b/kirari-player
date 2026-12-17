@@ -1,8 +1,7 @@
-// Rapide à pas constant, producteur « une image à la fois » (chantier 7.6, UpscaleSetup::late_fate) : le pts
-// de chaque instant est comparé à l'horloge prédite juste avant son calcul, et pas seulement à l'arrivée de
-// la paire. Un instant passé n'est ni calculé ni écrit (Fate::Late) ; la source en retard garde son SPAN
-// quand la paire suivante le lit (warp après SPAN), sans être écrite : aucune source n'est calculée pour être
-// jetée.
+// Fast mode at constant step, "one frame at a time" producer (UpscaleSetup::late_fate): the pts of each
+// instant is compared with the predicted clock just before its computation, and not only at the arrival of
+// the pair. A past instant is neither computed nor written (Fate::Late); the late source keeps its SPAN when
+// the next pair reads it (warp after SPAN), without being written: no source is computed to be dropped.
 #include <algorithm>
 #include <cstdint>
 #include <expected>
@@ -15,8 +14,8 @@
 namespace kirari::app::play {
 namespace {
 
-// L'écart de pts planifié entre deux instants qui se suivent ; 0 : inconnu (pas d'instant d'avant, pts absent
-// ou qui recule).
+// The planned pts gap between two consecutive instants; 0: unknown (no instant before, missing or decreasing
+// pts).
 std::int64_t planned_gap(std::int64_t before_us, std::int64_t pts_us) {
   return before_us != kNoPts && pts_us != kNoPts && pts_us > before_us ? pts_us - before_us : 0;
 }
@@ -29,14 +28,13 @@ void UpscaleStage::resync_grids(bool unrun, bool free_mode) {
   if (free_mode) free_grid_.resync();
 }
 
-// Rapide libre : main compte un instant sauté ou jeté comme manqué, jamais l'écart voulu par la grille (un
-// pas lourd de deux vsyncs à 165 Hz, une paire affamée) : chaque sortie porte l'écart depuis l'instant
-// planifié d'avant, celui-là sauté en retard compris. Le même parcours que outputs() pour les instants
-// gardés.
+// Free Fast mode: main counts an instant skipped or dropped as missed, never the gap wanted by the grid (a
+// heavy step of two vsyncs at 165 Hz, a starved pair): each output carries the gap since the previous planned
+// instant, including one skipped for being late. The same walk as outputs() for the kept instants.
 void UpscaleStage::plan_gaps(const DecodedFrame& frame, const core::CadenceStep* step, std::size_t late,
                              bool on) {
   if (!on) {
-    planned_pts_ = kNoPts;  // les instants de la paire, neufs, valent 0 : inconnu
+    planned_pts_ = kNoPts;  // the pair's instants, new, are 0: unknown
     return;
   }
   const auto next = [this](std::int64_t pts) { return planned_gap(std::exchange(planned_pts_, pts), pts); };
@@ -48,7 +46,7 @@ void UpscaleStage::plan_gaps(const DecodedFrame& frame, const core::CadenceStep*
   std::size_t skipped = 0;
   for (const core::OutputInstant& at : step->instants()) {
     const bool source = at.is_source() && !smooth_first_;
-    const std::int64_t pts = at.pts_us.value_or(frame.pts_us);  // celui que outputs() donne à l'image
+    const std::int64_t pts = at.pts_us.value_or(frame.pts_us);  // the one outputs() gives the frame
     const std::int64_t gap = next(pts);
     if (!source && skipped < late) {
       ++skipped;
@@ -74,9 +72,9 @@ bool UpscaleStage::instant_late(const DecodedFrame& frame, std::uint32_t output,
   return pts < ready_media_us(now, host_now_us(), 0, latency_us()) + margin;
 }
 
-// Une paire du Rapide à une image. Réduite à sa source par le pas seul (FreeGrid::starved), elle fait
-// redescendre l'estimation du temps de service, que plus rien ne mesure. Une image interpolée et calculée se
-// mesure. Toute autre image seule (coupe, dessin tenu, copie d'une pose) ne dit rien.
+// A Fast mode pair with one frame. Reduced to its source by the step alone (FreeGrid::starved), it brings
+// down the service time estimate, which nothing measures any more. An interpolated and computed frame is
+// measured. Any other lone frame (cut, held drawing, copy of a pose) says nothing.
 void UpscaleStage::expect_pair(std::uint32_t id, int written, std::int64_t lead_us, bool free, bool runs) {
   LonePair lone = LonePair::Source;
   if (free && free_grid_.starved()) {
@@ -90,22 +88,22 @@ void UpscaleStage::expect_pair(std::uint32_t id, int written, std::int64_t lead_
 std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::uint32_t output) {
   ++late_dropped_;
   if (setup_.live) setup_.live->auto_unexpect(frame.id.value, 1);
-  // DistilDRBA, côté b tenu : la sortie chargée d'écrire b a été jugée Write, puis est passée en retard en
-  // attendant un slot. b n'est pas à l'écran : la sortie suivante (la source) l'écrit (B09-03). La copie
-  // d'une pose (copy_written_) n'a pas ce cas : late_fate_now_ est éteint pour elle.
+  // DistilDRBA, side b held: the output in charge of writing b was judged Write, then became late while
+  // waiting for a slot. b is not on screen: the next output (the source) writes it. The copy of a pose
+  // (copy_written_) does not have this case: late_fate_now_ is off for it.
   if (b_shown_ && output == b_output_) b_shown_ = false;
   const Instant& instant = instants_[std::min<std::size_t>(output, instants_.size() - 1)];
   const bool last = output + 1 >= outputs_;
-  // Si aucune sortie n'a encore matérialisé B, le warp de la paire suivante a besoin de son SPAN,
-  // même quand la grille n'avait programmé que des intermédiaires et que tous sont passés.
+  // If no output has materialized B yet, the warp of the next pair needs its SPAN, even when the grid had
+  // only scheduled intermediate frames and all of them are past.
   if (instant.t >= 1.0F || (last && warps_spanned() && !spanned_now_)) {
     if (warps_spanned()) {
       if (auto ok = span_current(); !ok) return ok;
     }
-    output_has_source_ = false;  // la sortie agrandie n'est plus celle de cette source
+    output_has_source_ = false;  // the upscaled output is no longer this source's
     shown_source_ = false;
   }
-  // La dernière sortie de la paire : la source reste l'image d'avant de la suivante, écrite ou non.
+  // The last output of the pair: the source stays the frame before the next one, written or not.
   if (last) previous_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
   return {};
 }

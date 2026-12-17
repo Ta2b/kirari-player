@@ -1,8 +1,8 @@
-// La stabilisation temporelle (TemporalFix de pifroggi, docs/temporalfix.md) : un réseau qui lit sept images
-// de travail (trois avant, l'image, trois après) et rend l'image sans le fourmillement d'une image à l'autre.
-// Elle passe avant SPAN et l'interpolation, à la taille de travail : SPAN reçoit une image stable et la rend
-// stable, RIFE estime son mouvement sur des images qui ne scintillent plus. Ses trois forces sont trois
-// modèles (s1, s2, s3) ; l'étage gpu tient trois images d'avance (upscale_temporal.cpp).
+// Temporal stabilization (pifroggi's TemporalFix, docs/temporalfix.md): a network that reads seven working
+// frames (three before, the frame, three after) and returns the frame without the shimmer from one frame to
+// the next. It runs before SPAN and interpolation, at the working size: SPAN receives a stable frame and
+// returns it stable, RIFE estimates its motion on frames that no longer flicker. Its three strengths are
+// three models (s1, s2, s3); the gpu stage holds three frames ahead (upscale_temporal.cpp).
 #pragma once
 
 #include <array>
@@ -13,25 +13,25 @@ namespace kirari::app::play {
 
 enum class TemporalFix : std::uint8_t { Off, Light, Normal, Strong };
 
-// Le nom de l'entrée des modèles livrés, et celui des entrées de traits de la fenêtre (onnx/onnx_cache.h).
+// The input name of the shipped models, and that of the window's feature inputs (onnx/onnx_cache.h).
 inline constexpr std::string_view kTemporalFixInput = "input";
 inline constexpr std::string_view kTemporalFixFeatures = "features";
 inline constexpr int kTemporalFixCount = 4;
 
-// Les images que le réseau lit : kTemporalFixRadius avant et après l'image.
+// The frames the network reads: kTemporalFixRadius before and after the frame.
 inline constexpr int kTemporalFixRadius = 3;
 inline constexpr int kTemporalFixFrames = 2 * kTemporalFixRadius + 1;
 
-// Les images en vol que l'étage gpu tient en plus (RingStage, extra_frames) : la fenêtre de la plus lointaine
-// image lue en avance (look_ahead en lit une sans que frames_ahead la compte).
+// The frames in flight that the gpu stage holds in addition (RingStage, extra_frames): the window of the
+// farthest frame read ahead (look_ahead reads one that frames_ahead does not count).
 constexpr std::size_t temporal_extra_frames(bool on) {
   return on ? static_cast<std::size_t>(kTemporalFixRadius) + 1 : 0;
 }
 
 struct TemporalFixLevel {
   std::string_view key;    // play.toml
-  std::string_view label;  // menu, traduit par i18n::tr
-  std::string_view model;  // fichier ONNX de pifroggi/vs_temporalfix ; vide : éteint
+  std::string_view label;  // menu, translated by i18n::tr
+  std::string_view model;  // ONNX file from pifroggi/vs_temporalfix; empty: off
 };
 
 inline constexpr std::array<TemporalFixLevel, kTemporalFixCount> kTemporalFixLevels{{

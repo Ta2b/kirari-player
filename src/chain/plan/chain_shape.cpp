@@ -1,4 +1,4 @@
-// La forme de la chaîne (anneau, ordre du warp) et ses avis ; le contrat est dans chain_shape.h.
+// The shape of the chain (ring, warp order) and its notices; the contract is in chain_shape.h.
 #include "chain/plan/chain_shape.h"
 
 #include <algorithm>
@@ -11,15 +11,15 @@ namespace kirari::app::play {
 int top_factor(const ChainSettings& settings, double display_hz, double source_fps) {
   if (settings.rife_factor < 2) return 1;
   if (!settings.rife_auto) return settings.rife_factor / std::max(settings.rife_factor_den, 1);
-  // Auto : ce que l'écran (ou le plafond choisi) affiche ; rife_factor n'y est qu'un interrupteur (Q1).
+  // Auto: what the display (or the chosen cap) shows; rife_factor is only a switch there.
   const int ceiling = core::auto_ceiling(core::auto_limit_hz(display_hz, settings.auto_cap), source_fps);
-  // Le warp et l'anneau suivent l'écran, pas le facteur demandé (6 à 165 Hz sur 23,976 i/s).
+  // The warp and the ring follow the display, not the requested factor (6 to 165 Hz on 23.976 fps).
   return std::max(ceiling, 1);
 }
 
 int order_factor(const ChainSettings& settings, double display_hz, double source_fps) {
   if (settings.rife_factor < 2 || !settings.rife_auto) return top_factor(settings, display_hz, source_fps);
-  // Le plafond choisi (auto_cap) ne décide pas : le changer en lecture ne rouvre pas la chaîne (B22-03).
+  // The chosen cap (auto_cap) does not decide: changing it during playback does not reopen the chain.
   return std::max(core::auto_ceiling(display_hz, source_fps), 1);
 }
 
@@ -32,8 +32,8 @@ std::uint32_t ring_depth(const ChainSettings& settings, Factor factor, double di
   }
   const int den = std::max(factor.den, 1);
   const std::uint32_t depth = factor.num >= 5 * den ? 8U : factor.num >= 3 * den ? 6U : 4U;
-  // GMFSS (gmfss_wanted) : une paire forte coûte plus qu'une période de source, une paire tenue presque rien.
-  // Dix images d'avance (167 ms à 60 i/s) permettent de préparer les images coûteuses en avance.
+  // GMFSS (gmfss_wanted): a strong pair costs more than a source period, a held pair almost nothing. Ten
+  // frames ahead (167 ms at 60 fps) let the costly frames be prepared in advance.
   const bool gmfss = factor.num > den && settings.motion_engine == MotionEngine::Gmfss;
   return gmfss ? std::max(depth, kGmfssRingSlots) : depth;
 }

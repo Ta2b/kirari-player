@@ -1,4 +1,4 @@
-// La sortie HDR et la crête du grade ; le contrat est dans hdr_output.h.
+// HDR output and the grade's peak; the contract is in hdr_output.h.
 #include "chain/plan/hdr_output.h"
 
 #include <algorithm>
@@ -6,7 +6,7 @@
 
 namespace kirari::app::play {
 
-static_assert(limits::kTrueHdrPeak.lo == static_cast<int>(kMinHdrPeakNits));  // un seul seuil (P3.66)
+static_assert(limits::kTrueHdrPeak.lo == static_cast<int>(kMinHdrPeakNits));  // a single threshold
 
 bool system_hdr(std::optional<double> peak_nits) {
   return peak_nits && std::isfinite(*peak_nits) && *peak_nits >= kMinHdrPeakNits;

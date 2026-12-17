@@ -1,6 +1,6 @@
-// La chaîne selon la source : l'interpolation ne tourne qu'à une cadence d'anime. Les deux autres règles de
-// la source vivent ailleurs : pas de grade sur une source déjà HDR (render::decide_grade), sortie jamais
-// au-dessus de la 4K (chain_work_size, options.h).
+// The chain according to the source: interpolation only runs at an anime frame rate. The two other source
+// rules live elsewhere: no grade on a source that is already HDR (render::decide_grade), output never above
+// 4K (chain_work_size, options.h).
 #pragma once
 
 #include <array>
@@ -10,15 +10,15 @@
 
 namespace kirari::app::play {
 
-// Les cadences d'un anime : 23,976 et 24 (la plupart des séries et des films), 25 (PAL), 29,97 et 30 (NTSC,
-// télécinéma). Une autre cadence (50, 59,94, 60 : jeu, captation, vidéo déjà interpolée ; 12 ou 15 : extrait
-// ou GIF) n'est pas interpolée : RIFE y inventerait des images entre des images qui n'en manquent pas.
+// Anime frame rates: 23.976 and 24 (most series and films), 25 (PAL), 29.97 and 30 (NTSC, telecine). Another
+// frame rate (50, 59.94, 60: game, live capture, already interpolated video; 12 or 15: clip or GIF) is not
+// interpolated: RIFE would invent frames between frames that are not missing any.
 inline constexpr std::array<double, 5> kAnimeRates{24000.0 / 1001.0, 24.0, 25.0, 30000.0 / 1001.0, 30.0};
-// L'écart toléré, relatif : une cadence moyenne lue sur un MKV (23,975, 29,971) reste reconnue, 25 et 24 ne
-// se confondent pas.
+// The tolerated relative gap: an average frame rate read from an MKV (23.975, 29.971) stays recognized, 25
+// and 24 are not confused.
 inline constexpr double kAnimeRateTolerance = 0.005;
 
-// Vrai : la source est à une cadence d'anime, ou sa cadence est inconnue (0 : rien ne change pour elle).
+// True: the source is at an anime frame rate, or its frame rate is unknown (0: nothing changes for it).
 inline bool anime_rate(double fps) {
   if (!(fps > 0.0)) return true;
   for (const double rate : kAnimeRates) {
@@ -27,7 +27,7 @@ inline bool anime_rate(double fps) {
   return false;
 }
 
-// L'interpolation demandée et coupée pour cette source : sa cadence n'est pas celle d'un anime.
+// Interpolation asked for and turned off for this source: its frame rate is not an anime's.
 inline bool motion_off_for_rate(const ChainSettings& s, double fps) {
   return s.rife_factor >= 2 && !anime_rate(fps);
 }

@@ -1,18 +1,18 @@
-// Le grade avant le warp (toujours pris, sans réglage) : l'image source sortie de SPAN, ou sans SPAN sa copie
-// à la taille de travail, est gradée une fois, sur place, avant que le warp de RIFE n'en tire les images
-// intermédiaires. Avec RIFE ×8, le grade tourne une fois par source au lieu de huit.
+// The grade before the warp (always taken, without a setting): the source frame out of SPAN, or without SPAN
+// its copy at the working size, is graded once, in place, before RIFE's warp draws the intermediate frames
+// from it. With RIFE ×8, the grade runs once per source instead of eight times.
 //
-// L'étage d'agrandissement (upscale_stage.h) appelle grade() juste après SPAN, sur son propre fil : le
-// tenseur est écrit dans une image du même protocole que le ring (core/ring.h), gradé par libplacebo hors
-// écran avec les paramètres que l'écran applique à cet instant, puis relu dans le même tenseur
-// (KernelOps::read_ring). Le warp mélange alors des images gradées, et l'écran les montre telles quelles
+// The upscaling stage (upscale_stage.h) calls grade() right after SPAN, on its own thread: the tensor is
+// written into an image with the same protocol as the ring (core/ring.h), graded by libplacebo off-screen
+// with the parameters the display applies at that instant, then read back into the same tensor
+// (KernelOps::read_ring). The warp then blends graded frames, and the display shows them as they are
 // (RingFrame::graded).
 //
-// Ce qui change à l'image : le grade d'une image intermédiaire est le mélange des grades de ses deux sources
-// au lieu du grade de leur mélange ; un réglage changé en pause ne se voit qu'à l'image source suivante ; les
-// paramètres du plan sont ceux de l'écran au moment de l'agrandissement, une image source plus tôt environ.
-// Sorties HDR10 et SDR : en SDR, la marge des éclats change à la coupe de plan, mais seulement au-dessus du
-// blanc des surfaces, et la première source d'un plan ne se distingue pas (docs/anime-hdr.md).
+// What changes in the image: the grade of an intermediate frame is the blend of the grades of its two sources
+// instead of the grade of their blend; a setting changed while paused only shows at the next source frame;
+// the shot parameters are those of the display at the time of upscaling, about one source frame earlier.
+// HDR10 and SDR outputs: in SDR, the highlight headroom changes at the shot cut, but only above the surface
+// white, and the first source of a shot cannot be told apart (docs/anime-hdr.md).
 #pragma once
 
 #include <array>
@@ -34,17 +34,17 @@
 
 namespace kirari::app::play {
 
-// Ce que l'écran applique à sa dernière présentation, publié pour le fil de l'agrandissement.
+// What the display applies at its last presentation, published for the upscaling thread.
 struct SourceGradeState {
-  // Le grade de la sortie ; rien : pas de grade avant le warp maintenant (grade coupé ou absent, sortie SDR,
-  // source HDR, Anime4K en jeu).
+  // The output's grade; nothing: no grade before the warp now (grade off or missing, SDR output, HDR source,
+  // Anime4K in use).
   std::optional<render::GradeParams> params;
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks;
   std::optional<render::Grade::KwinMatch> kwin;
-  pl_color_space source{};  // la couleur des images du ring
-  pl_color_space target{};  // celle de la sortie : les images gradées y sont
-  bool deband = false;      // débandage de libplacebo, sans grain (celui de l'écran sous le grade)
-  std::string_view off;     // sans params : pourquoi, pour le journal de fin du grade avant le warp
+  pl_color_space source{};  // the color of the ring frames
+  pl_color_space target{};  // the output's: the graded frames are in it
+  bool deband = false;      // libplacebo debanding, without grain (the display's, under the grade)
+  std::string_view off;     // without params: why, for the final log of the grade before the warp
 };
 
 class SourceGradeShare {
@@ -67,7 +67,7 @@ class SourceGradeShare {
   SourceGradeState state_;
 };
 
-// La source gradée : son époque et son pts.
+// The graded source: its epoch and its pts.
 struct GradedSource {
   std::uint32_t epoch = 0;
   std::int64_t pts_us = kNoPts;
@@ -82,12 +82,11 @@ class SourceGrader {
   SourceGrader& operator=(SourceGrader&&) = delete;
   virtual ~SourceGrader() = default;
   virtual bool available() const { return false; }
-  // rgb (RGB planaire de la taille des slots du ring, la sortie de SPAN) gradé sur place, sur la voie
-  // courante du backend. Vrai : gradé ; faux : rien à grader maintenant, l'image reste telle quelle et
-  // l'écran la gradera. Refus : le backend sans read_ring, une image ou un rendu refusés ; l'étage cesse
-  // alors de grader, et l'écran reprend le grade. debanded : la source a été débandée avant SPAN
-  // (KernelOps::deband), libplacebo ne la débande pas une seconde fois. source : l'époque et le pts de
-  // l'image.
+  // rgb (planar RGB the size of the ring slots, SPAN's output) graded in place, on the backend's current
+  // lane. True: graded; false: nothing to grade now, the frame stays as is and the display will grade it.
+  // Refusal: the backend without read_ring, a refused image or render; the stage then stops grading, and the
+  // display takes the grade back. debanded: the source was debanded before SPAN (KernelOps::deband),
+  // libplacebo does not deband it a second time. source: the epoch and pts of the frame.
   virtual std::expected<bool, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
                                              const GradedSource& source) = 0;
 };

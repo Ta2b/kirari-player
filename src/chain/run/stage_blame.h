@@ -1,5 +1,5 @@
-// Les refus des étages image par image et l'étage qu'ils nomment : le repli en lecture
-// (app/play/live/stage_fallback.h, retreat_stage) ne retire que l'étage nommé.
+// The refusals of the per-frame stages and the stage they name: the fallback during playback
+// (app/play/live/stage_fallback.h, retreat_stage) only removes the named stage.
 #pragma once
 
 #include <algorithm>
@@ -12,20 +12,19 @@
 
 namespace kirari::app::play {
 
-// La clé d'un refus qui arrête la lecture sans perdre son code (A31-01) : un étage gpu qui refuse une image
-// garde DeviceLost, GpuMemoryExhausted… au lieu de les réécrire en ThreadFailed, et le message les dit.
+// The key of a refusal that stops playback without losing its code: a gpu stage that refuses a frame keeps
+// DeviceLost, GpuMemoryExhausted… instead of rewriting them into ThreadFailed, and the message says them.
 inline constexpr std::string_view kFatalStageKey = "stage.fatal";
-// C09-01 : la clé d'un refus que rend un réseau de la chaîne (enqueue de SPAN, de RIFE ou de DistilDRBA), ou
-// l'anneau refusé à l'ouverture (mémoire vidéo) : le repli en lecture (stage_fallback.h, retreat_stage) ne
-// retire que l'étage nommé, et un refus qui n'en nomme aucun (ingestion, mesure) reste fatal sans rien
-// retirer.
+// The key of a refusal returned by a chain network (enqueue of SPAN, RIFE or DistilDRBA), or the ring refused
+// at opening (video memory): the fallback during playback (stage_fallback.h, retreat_stage) only removes the
+// named stage, and a refusal that names none (ingestion, measurement) stays fatal without removing anything.
 inline constexpr std::string_view kSpanRefusalKey = "stage.span";
 inline constexpr std::string_view kMotionRefusalKey = "stage.motion";
 inline constexpr std::string_view kRingRefusalKey = "stage.ring";
-// TemporalFix, sous-étage de SPAN : son refus le retire seul, SPAN reste.
+// TemporalFix, a sub-stage of SPAN: its refusal removes it alone, SPAN stays.
 inline constexpr std::string_view kTemporalRefusalKey = "stage.temporal";
-// La clé fatale d'un refus de l'étage gpu, qui garde l'étage nommé : « stage.fatal » ou
-// « stage.fatal|stage.span ».
+// The fatal key of a refusal of the gpu stage, which keeps the named stage: "stage.fatal" or
+// "stage.fatal|stage.span".
 inline std::string fatal_stage_key(std::string_view blamed) {
   std::string key(kFatalStageKey);
   if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey || blamed == kTemporalRefusalKey)
@@ -36,8 +35,8 @@ inline bool is_fatal_stage_key(std::string_view key) {
   return key == kFatalStageKey || (key.starts_with(kFatalStageKey) && key.size() > kFatalStageKey.size() &&
                                    key[kFatalStageKey.size()] == '|');
 }
-// L'étage qu'une clé nomme (kSpanRefusalKey, kMotionRefusalKey, kTemporalRefusalKey ou kRingRefusalKey),
-// fatale ou non ; vide : aucun.
+// The stage a key names (kSpanRefusalKey, kMotionRefusalKey, kTemporalRefusalKey or kRingRefusalKey), fatal
+// or not; empty: none.
 inline std::string_view blamed_stage_key(std::string_view key) {
   if (is_fatal_stage_key(key)) key.remove_prefix(std::min(key.size(), kFatalStageKey.size() + 1));
   if (key == kSpanRefusalKey || key == kMotionRefusalKey || key == kTemporalRefusalKey ||
@@ -45,7 +44,7 @@ inline std::string_view blamed_stage_key(std::string_view key) {
     return key;
   return {};
 }
-// Le refus d'un réseau, avec l'étage qui l'a rendu (une clé déjà posée reste).
+// The refusal of a network, with the stage that returned it (a key already set stays).
 inline std::expected<void, Refusal> blame_stage(std::expected<void, Refusal> ok, std::string_view key) {
   if (!ok && ok.error().key.empty()) ok.error().key = key;
   return ok;

@@ -1,4 +1,4 @@
-// La règle de reprise de SPAN (upscale_reuse.h).
+// The SPAN reuse rule (upscale_reuse.h).
 #include "chain/run/upscale_reuse.h"
 
 #include <algorithm>
@@ -13,16 +13,16 @@ ReuseKind SpanReuse::decide(const ReuseFacts& facts) {
   ++seen_;
   if (facts.corrupt) ++corrupt_;
   tile_plan = TilePlan{};
-  // L'écart de l'ancre (la dernière image calculée) à l'image : sa mesure, ou la paire au début d'une série
-  // (la précédente est l'ancre).
+  // The gap from the anchor (the last computed frame) to the frame: its measurement, or the pair at the start
+  // of a series (the previous one is the anchor).
   const PairBlocks gap = facts.anchor ? facts.anchor->view() : in_row_ == 0 ? facts.blocks : PairBlocks{};
   const auto compute = [&] {
     in_row_ = 0;
     anchor_ready_ = false;
-    const bool behind_bad = std::exchange(anchor_bad_, facts.corrupt);  // la nouvelle ancre, abîmée ou non
+    const bool behind_bad = std::exchange(anchor_bad_, facts.corrupt);  // the new anchor, damaged or not
     if (!tiles.active()) return ReuseKind::Compute;
     const bool restart = !facts.same_epoch || facts.corrupt || behind_bad || !facts.has_output;
-    // Les tuiles suivent chaque image calculée, même entière : leur état repart de là.
+    // The tiles follow each computed frame, even a whole one: their state starts over from there.
     tile_plan = tiles.plan(TileFacts{
         .stale = facts.tiles_stale != TileStale::Chain && restart ? TileStale::Restart : facts.tiles_stale,
         .spread_px = facts.spread_px,
@@ -39,15 +39,15 @@ ReuseKind SpanReuse::decide(const ReuseFacts& facts) {
   }
   if (facts.anchor) {
     if (!kernels::is_held(facts.anchor->worst_block)) {
-      if (in_row_ > 0) ++stopped_anchor_;  // à 0, la mesure est celle de la paire
+      if (in_row_ > 0) ++stopped_anchor_;  // at 0, the measurement is the pair's
       return compute();
     }
-  } else if (in_row_ >= kPairOnlyInRow) {  // la paire seule : deux de suite au plus
+  } else if (in_row_ >= kPairOnlyInRow) {  // the pair alone: two in a row at most
     ++stopped_limit_;
     return compute();
   }
-  // Après une image par tuiles aussi, la reprise entière suit la seule règle du lot A : les tuiles s'ajoutent
-  // à ses séries sans en arrêter aucune (SpanTiles::held).
+  // After a tiled frame too, whole reuse follows the batch A rule alone: tiles add to its series without
+  // stopping any of them (SpanTiles::held).
   take();
   tiles.held(facts.blocks, gap);
   return ReuseKind::Whole;
@@ -55,14 +55,14 @@ ReuseKind SpanReuse::decide(const ReuseFacts& facts) {
 
 void SpanReuse::force() {
   ++seen_;
-  anchor_ready_ = false;  // la série imposée reprend a sans en copier l'image
+  anchor_ready_ = false;  // the imposed series takes a over without copying its image
   tile_plan = TilePlan{};
   tiles.held(PairBlocks{}, PairBlocks{});
   take();
 }
 
 void SpanReuse::note_pair(std::uint32_t worst_block) {
-  // Les bornes en centièmes de niveau, comme kernels::kHeldThreshold.
+  // The bounds in hundredths of a level, like kernels::kHeldThreshold.
   static constexpr std::array<std::uint32_t, 6> kBounds{70, 100, 150, 200, 300, 500};
   std::size_t bucket = 0;
   while (bucket < kBounds.size() && !kernels::is_held(worst_block, kBounds[bucket])) ++bucket;

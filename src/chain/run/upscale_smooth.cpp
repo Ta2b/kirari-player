@@ -1,12 +1,11 @@
-// Smooth (« Lisser les dessins tenus », --smooth-drawings, chantier 7.9, essai) : un dessin tenu de deux à
-// six sources (a, puis ses copies) suivi d'un dessin nouveau b se fond en un seul mouvement de a vers b, au
-// lieu de rester figé puis de sauter. Chaque paire de tête de la tenue (une copie, la suivante) interpole a →
-// b à u = (k + t) / n, la copie tenue elle-même comprise, à u = (k + 1) / n ; la dernière paire (dernière
-// copie, b) reprend à u = (n - 1 + t) / n (rife_plan.h, smooth_hold_u). b est lue en avance : la suivante de
-// la première copie pour une tenue de deux sources (ahead_), plus loin sinon (smooth_far_rgb_), l'étage
-// attendant kSmoothMaxHold - 1 images derrière la tête (frames_ahead). Une coupe, une image absente ou une
-// tenue plus longue gardent le rythme des sources. L'idée vient du --smooth_dedup de TheAnimeScripter ; rien
-// de son code.
+// Smooth ("Smooth held drawings", --smooth-drawings, trial): a drawing held over two to six sources (a, then
+// its copies) followed by a new drawing b blends into a single motion from a to b, instead of staying frozen
+// and then jumping. Each leading pair of the hold (a copy, the next one) interpolates a → b at u = (k + t) /
+// n, the held copy itself included, at u = (k + 1) / n; the last pair (last copy, b) resumes at u = (n - 1 +
+// t) / n (rife_plan.h, smooth_hold_u). b is read ahead: the next frame after the first copy for a hold of two
+// sources (ahead_), further otherwise (smooth_far_rgb_), the stage waiting kSmoothMaxHold - 1 frames behind
+// the head (frames_ahead). A cut, a missing frame or a longer hold keep the source pace. The idea comes from
+// TheAnimeScripter's --smooth_dedup; none of its code.
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -37,20 +36,20 @@ void UpscaleStage::smooth_stop() {
   smooth_second_ = false;
   smooth_hold_ = 0;
   smooth_far_ = false;
-  // Le tampon du SPAN de b peut recevoir celui d'une copie qui ne reprend plus celui de a : b refait le sien.
+  // b's SPAN buffer may receive that of a copy that no longer takes over a's: b redoes its own.
   span_ahead_.reset();
 }
 
 void UpscaleStage::smooth_advance(const DecodedFrame& frame, PairFacts& facts, bool on_grid) {
   if (!smooth_first_) {
-    if (smooth_second_) smooth_stop();  // la tenue est finie
+    if (smooth_second_) smooth_stop();  // the hold is over
     return;
   }
   const std::uint32_t rank = smooth_rank_ + 1;
   const bool last = rank + 1 == smooth_hold_;
-  // Une paire de tête se fait sur la grille, sans coupe ; la dernière arrive avec b. Sinon (seek, image
-  // sautée en retard, interpolation coupée en cours de tenue) la tenue s'arrête : la paire reprend son
-  // rythme.
+  // A leading pair is done on the grid, without a cut; the last one arrives with b. Otherwise (seek, frame
+  // skipped for being late, interpolation turned off during the hold) the hold stops: the pair resumes its
+  // pace.
   const bool kept = facts.same_epoch && (last ? frame.id == smooth_b_.id
                                               : frame.id != smooth_b_.id && on_grid && !pair_cut(facts));
   if (!kept) {
@@ -68,9 +67,11 @@ std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& fra
   if (!smooth_possible() || !on_grid || !facts.same_epoch || !facts.scores || smooth_first_ || smooth_second_)
     return {};
   if (pair_cut(facts) || !kernels::is_held(facts.scores->worst_block)) return {};
-  if (setup_.live && setup_.live->keep_poses()) return {};  // les poses ont leur propre traitement du tenu
-  // a doit commencer le dessin : la paire d'avant tenait déjà (tenue trop longue, ou déjà jugée) : le rythme
-  // source reste.
+  if (setup_.live && setup_.live->keep_poses())
+    return {};  // the poses have their own handling of held
+                // drawings
+  // a must start the drawing: the previous pair was already holding (hold too long, or already judged): the
+  // source pace stays.
   if (now_ == PairMotion::Still) return {};
   if (!looks_ahead() || !ahead_.rgb || !ahead_scores_ || next() == nullptr) return {};
   if (auto ok = look_ahead(frame, spec, true); !ok) return ok;
@@ -78,10 +79,10 @@ std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& fra
   auto scores = setup_.backend->kernels()->scores_take(std::exchange(ahead_.ticket, 0));
   if (!scores) return std::unexpected(std::move(scores.error()));
   ahead_taken_ = std::pair{frame.id, *scores};
-  // Une coupe derrière la copie garde le rythme source.
+  // A cut behind the copy keeps the source pace.
   if (cut_measured(*scores, frame.pts_us, next()->pts_us)) return {};
   std::uint32_t hold = 2;
-  if (kernels::is_held(scores->worst_block)) {  // la suivante tient encore : b est plus loin
+  if (kernels::is_held(scores->worst_block)) {  // the next one still holds: b is further
     auto found = smooth_find_b(frame, spec);
     if (!found) return std::unexpected(std::move(found.error()));
     if (*found == 0) return {};
@@ -102,15 +103,15 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
                                                                   const gpu::IngestSpec& spec) {
   if (!smooth_far_rgb_) return 0U;
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // La copie en cours (frame) est a à la mesure près : chaque image de la tenue se compare à elle, et non à
-  // la précédente, pour qu'un fondu lent, tenu paire par paire, ne passe pas pour un seul dessin.
+  // The current copy (frame) is a up to the measurement: each frame of the hold is compared with it, and not
+  // with the previous one, so that a slow fade, held pair by pair, does not pass for a single drawing.
   for (std::uint32_t hold = 3; hold <= kSmoothMaxHold; ++hold) {
     const DecodedFrame* candidate = next(hold - 1);
     if (candidate == nullptr || candidate->width != setup_.source_width ||
         candidate->height != setup_.source_height)
       return 0U;
-    // La mesure se fait à la taille de RIFE quand elle existe : la taille de travail n'est ingérée que pour
-    // le b trouvé, pas pour chaque copie encore tenue (une ingestion pleine taille de moins par candidat).
+    // The measurement is made at RIFE's size when it exists: the working size is only ingested for the b
+    // found, not for each copy still held (one full-size ingestion fewer per candidate).
     if (smooth_far_small_) {
       if (auto ok = ops.ingest(*candidate, gpu::IngestSpec{}, smooth_far_small_->tensor()); !ok)
         return std::unexpected(std::move(ok.error()));
@@ -123,7 +124,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
     auto scores = ops.scores_now(decision_source(rife_source(current_)), decision_source(far));
     if (!scores) return std::unexpected(std::move(scores.error()));
     if (cut_measured(*scores, frame.pts_us, candidate->pts_us)) return 0U;
-    if (!kernels::is_held(scores->worst_block)) {  // b : le dessin nouveau
+    if (!kernels::is_held(scores->worst_block)) {  // b: the new drawing
       if (smooth_far_small_) {
         auto debanded = ingest_source(*candidate, spec, smooth_far_rgb_->tensor());
         if (!debanded) return std::unexpected(std::move(debanded.error()));
@@ -132,14 +133,13 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::smooth_find_b(const DecodedF
       return hold;
     }
   }
-  return 0U;  // tenue de plus de kSmoothMaxHold sources : une pose, le rythme source reste
+  return 0U;  // hold of more than kSmoothMaxHold sources: a pose, the source pace stays
 }
 
 std::expected<void, Refusal> UpscaleStage::span_smooth_b() {
   if (smooth_spanned_) return {};
   smooth_spanned_ = true;
-  // Le tampon que les copies ne prennent pas (elles reprennent celui de a) : celui où SPAN de b irait de
-  // toute façon.
+  // The buffer the copies do not take (they take over a's): the one where b's SPAN would go anyway.
   span_ahead_buf_ = span_of_[current_ ^ 1U] ^ 1U;
   span_ahead_ = smooth_b_.id;
   const gpu::Lane back = lane_;

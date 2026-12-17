@@ -1,13 +1,13 @@
-// Ce que chaque moteur d'interpolation accepte du mode Rapide (docs/interpolation.md) : le nombre
-// d'instants qu'une paire peut recevoir, chacun à un tau arbitraire de ]0, 1[.
+// What each interpolation engine accepts from Fast mode (docs/interpolation.md): the number of instants a
+// pair can receive, each at an arbitrary tau in ]0, 1[.
 //
-// - RIFE (entier, fusionné, variante mouvement) : une entrée par instant, le tau est un plan de l'entrée (ou
-//   le facteur du warp) ; la grille libre n'a aucune contrainte.
-// - DistilDRBA : drba_call(t) prend n'importe quel t de ]0, 1[ (fenêtre centrée sur a avant le milieu, sur b
-//   après) ; une passe du graphe par instant.
-// - Au plus kMaxInstantsPerPair instants par paire pour tous : c'est la borne du ring
-// (RingStage::kMaxOutputs).
-// - Apple (flux optique du système) : instants fixés par le système, pas de tau arbitraire : Auto.
+// - RIFE (whole, fused, motion variant): one input per instant, tau is an input plane (or the warp factor);
+//   the free grid has no constraint.
+// - DistilDRBA: drba_call(t) takes any t in ]0, 1[ (window centered on a before the middle, on b after); one
+//   graph pass per instant.
+// - At most kMaxInstantsPerPair instants per pair for all: it is the bound of the ring
+//   (RingStage::kMaxOutputs).
+// - Apple (the system's optical flow): instants fixed by the system, no arbitrary tau: Auto.
 #pragma once
 
 #include <cstdint>
@@ -19,8 +19,8 @@
 
 namespace kirari::app::play {
 
-// Le nombre maximal d'instants par paire pour ce moteur ; 0 : le moteur ne calcule pas à un tau arbitraire,
-// le mode libre y replie sur Auto.
+// The maximum number of instants per pair for this engine; 0: the engine does not compute at an arbitrary
+// tau, and free mode falls back to Auto there.
 constexpr std::uint32_t free_instants_limit(MotionEngine engine) {
   switch (engine) {
     case MotionEngine::Rife:

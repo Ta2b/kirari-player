@@ -1,4 +1,4 @@
-// L'Auto plan par plan ; le contrat est dans shot_plan.h.
+// Shot-by-shot Auto; the contract is in shot_plan.h.
 #include "chain/plan/shot_plan.h"
 
 #include <algorithm>
@@ -15,8 +15,8 @@ ShotChoice judge_shot(const media::ShotRhythm& rhythm) {
   const float cadence = media::drawing_cadence(rhythm);
   const float strong =
       rhythm.pairs > 0 ? static_cast<float>(rhythm.strong) / static_cast<float>(rhythm.pairs) : 0.0F;
-  // Le sakuga d'abord : un passage en deux mais rapide reste à RIFE, que DistilDRBA ne bat pas sur les
-  // grands mouvements.
+  // Sakuga first: a passage on twos but fast stays with RIFE, which DistilDRBA does not beat on large
+  // motions.
   const bool sakuga = strong >= shot_plan::kSakugaShare;
   choice.motion = !sakuga && cadence >= shot_plan::kLimitedCadence ? ShotMotion::Drba : ShotMotion::Rife;
   choice.temporal = rhythm.still >= shot_plan::kFlickerStill && rhythm.grain >= shot_plan::kFlickerGrain;
@@ -30,8 +30,8 @@ std::vector<ShotChoice> plan_shots(std::span<const media::Shot> shots, ShotChoic
     const media::Shot& shot = shots[i];
     const bool follows = i > 0 && shots[i - 1].end_us == shot.start_us;
     ShotChoice previous = follows ? out.back() : first;
-    // Sans coupe devant (reprise d'une analyse au milieu d'un plan) ou trop court pour se juger : le choix
-    // d'avant, pour ne jamais basculer au milieu d'un plan réel ni sur un éclair.
+    // Without a cut before it (an analysis resumed in the middle of a shot) or too short to be judged: the
+    // previous choice, so as never to switch in the middle of a real shot or on a flash.
     if ((follows && !shot.cut_before) || shot.rhythm.pairs < shot_plan::kMinPairs) {
       previous.judged = false;
       out.push_back(previous);

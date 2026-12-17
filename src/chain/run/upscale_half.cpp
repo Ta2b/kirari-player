@@ -1,8 +1,8 @@
-// Échelle par paire (PlaySettings::pair_scale) dans l'étage gpu (upscale_stage.h) : une paire qui bouge fort,
-// où RIFE mouvement passe à chaque instant hors du milieu, l'estime par un second moteur, sur a et b réduites
-// de moitié (pair_scale_side, filtre Area). Le warp met ce mouvement à l'échelle des images comme il le fait
-// pour la taille de RIFE ; le milieu mesuré et les paires calmes restent à pleine taille. Une paire n'est
-// dite forte que sur la mesure de la précédente, ou sur celle de son propre milieu (upscale_motion.cpp).
+// Scale per pair (PlaySettings::pair_scale) in the gpu stage (upscale_stage.h): a pair that moves a lot,
+// where RIFE motion runs at every instant outside the middle, estimates it through a second engine, on a and
+// b downscaled by half (pair_scale_side, Area filter). The warp scales this motion to the frames as it does
+// for RIFE's size; the measured middle and the calm pairs stay at full size. A pair is only called strong on
+// the measurement of the previous one, or on that of its own middle (upscale_motion.cpp).
 #include <array>
 #include <utility>
 
@@ -76,7 +76,7 @@ std::expected<void, Refusal> UpscaleStage::fill_half_input(float t) {
   auto b = half_source(current_, smooth_first_);
   if (!b) return std::unexpected(std::move(b.error()));
   auto ok = ops.rife_input(**a, **b, t, input);
-  // Comme rife_in_images_ : B lissée n'est pas la source current_.
+  // Like rife_in_images_: smoothed B is not the current_ source.
   half_.in_images[rife_pair_] = {ok ? source_serial_[current_ ^ 1U] : 0U,
                                  ok && !smooth_first_ ? source_serial_[current_] : 0U};
   half_.in_pair = ok.has_value();
@@ -101,7 +101,7 @@ std::expected<UpscaleStage::StrongRun, Refusal> UpscaleStage::run_strong(float t
       !ok) {
     return std::unexpected(std::move(ok.error()));
   }
-  // Un pixel de la réduite en vaut rife_height / sa hauteur de RIFE.
+  // One pixel of the downscaled copy is worth rife_height / its RIFE height.
   return StrongRun{.motion = motion,
                    .scale = static_cast<float>(setup_.rife_height) /
                             static_cast<float>(pair_scale_side(setup_.rife_height))};

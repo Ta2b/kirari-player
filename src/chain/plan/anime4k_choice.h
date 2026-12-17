@@ -1,11 +1,11 @@
-// Anime4K dans la liste des modèles (Vidéo > Modèle) : deux entrées à côté des modèles ONNX de SPAN, qui ne
-// demandent aucun fichier ni moteur de réseau. Le réglage `model` de play.toml les nomme « anime4k-fast » et
-// « anime4k-hq » ; un lecteur plus ancien, qui ne les connaît pas, les lit comme un modèle hors catalogue et
-// reprend le modèle par défaut. `--model=anime4k-fast` les choisit aussi pour une lecture.
+// Anime4K in the model list (Video > Model): two entries next to the SPAN ONNX models, which need no file and
+// no network engine. The `model` setting of play.toml names them "anime4k-fast" and "anime4k-hq"; an older
+// player, which does not know them, reads them as a model outside the catalog and takes the default model.
+// `--model=anime4k-fast` also chooses them for one playback.
 //
-// Anime4K agrandit comme SPAN (render/anime4k.h) : la même hauteur de travail, la même réduction, le même ×2,
-// mais dans la présentation (libplacebo) au lieu du thread gpu ; la chaîne joue sans SPAN et l'écran pose
-// les shaders sur l'image de travail. Le mode (A, B ou C) suit la source et la réduction.
+// Anime4K upscales like SPAN (render/anime4k.h): the same working height, the same downscale, the same ×2,
+// but in presentation (libplacebo) instead of the gpu thread; the chain plays without SPAN and the display
+// applies the shaders to the working image. The mode (A, B or C) follows the source and the downscale.
 #pragma once
 
 #include <array>
@@ -17,18 +17,18 @@
 
 namespace kirari::app::play {
 
-inline constexpr std::string_view kAnime4kFast = "anime4k-fast";   // réseaux M
-inline constexpr std::string_view kAnime4kQuality = "anime4k-hq";  // réseaux VL
+inline constexpr std::string_view kAnime4kFast = "anime4k-fast";   // M networks
+inline constexpr std::string_view kAnime4kQuality = "anime4k-hq";  // VL networks
 inline constexpr std::array<std::string_view, 2> kAnime4kModels{kAnime4kFast, kAnime4kQuality};
 
-// La taille des réseaux qu'un nom de modèle désigne ; nullopt : un modèle ONNX (ou vide, le défaut).
+// The network size a model name designates; nullopt: an ONNX model (or empty, the default).
 std::optional<render::Anime4kSize> anime4k_size(std::string_view model);
-// « Anime4K Fast », « Anime4K HQ » : le libellé du menu (model_label).
+// "Anime4K Fast", "Anime4K HQ": the menu label (model_label).
 std::string anime4k_label(render::Anime4kSize size);
 
-// Le choix d'Anime4K pour une lecture : model en est un, et l'agrandissement tourne (span_runs : sinon la
-// source est gardée telle quelle, sans agrandissement, comme SPAN). source_height et work_height : celles de
-// la chaîne (work_height, la hauteur de l'image de travail après réduction).
+// The choice of Anime4K for one playback: model is one of them, and upscaling runs (span_runs: otherwise the
+// source is kept as is, without upscaling, as with SPAN). source_height and work_height: those of the chain
+// (work_height, the height of the working image after downscaling).
 std::optional<render::Anime4kChoice> anime4k_choice(std::string_view model, bool upscales, int source_height,
                                                     int work_height);
 

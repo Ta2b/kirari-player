@@ -1,18 +1,17 @@
-// Les compteurs de l'interpolation du Rapide (LiveSettings::motion_tally) et leur lecture seconde par
-// seconde (MotionWatch) : la règle de « Couper l'interpolation si la carte ne suit pas » (motion_cut.h, côté
-// lecteur). Pur : le lecteur donne des instants (µs, horloge hôte) et les compteurs du fil du GPU, jamais
-// d'horloge lue ici.
+// Fast mode interpolation counters (LiveSettings::motion_tally) and their second-by-second reading
+// (MotionWatch): the rule of "Turn off interpolation if the card cannot keep up" (motion_cut.h, player side).
+// Pure: the player gives instants (µs, host clock) and the GPU thread's counters, never a clock read here.
 #pragma once
 
 #include <cstdint>
 
 namespace kirari::app::play {
 
-// Les compteurs du fil du GPU (LiveSettings::motion_tally), cumulés depuis l'ouverture de la chaîne.
+// The GPU thread's counters (LiveSettings::motion_tally), accumulated since the chain was opened.
 struct MotionTally {
-  std::uint64_t owed = 0;      // paires du Rapide qui devaient porter au moins une image interpolée
-  std::uint64_t made = 0;      // images interpolées planifiées par ces paires
-  std::uint64_t restarts = 0;  // seeks, sauts d'époque, (re)chargements vus par le fil du GPU
+  std::uint64_t owed = 0;      // Fast mode pairs that were to carry at least one interpolated frame
+  std::uint64_t made = 0;      // interpolated frames planned by these pairs
+  std::uint64_t restarts = 0;  // seeks, epoch jumps, (re)loads seen by the GPU thread
 };
 
 class MotionWatch {
@@ -22,9 +21,9 @@ class MotionWatch {
   static constexpr std::int64_t kSettleUs = 2'000'000;
   static constexpr std::uint64_t kMinOwed = 3;
 
-  // Un relevé, à chaque tour de la boucle qui relit l'écran. `counting` : le Rapide tourne, la lecture
-  // avance et la fenêtre se voit. Vrai au relevé qui complète la dernière seconde en retard : l'interpolation
-  // est à couper.
+  // A reading, at each round of the loop that reads the display back. `counting`: Fast mode runs, playback
+  // advances and the window is visible. True at the reading that completes the last late second:
+  // interpolation is to be turned off.
   bool note(std::int64_t now_us, const MotionTally& tally, bool counting) {
     const MotionTally before = seen_;
     seen_ = tally;
@@ -40,11 +39,11 @@ class MotionWatch {
     owed_ += tally.owed - before.owed;
     made_ += tally.made - before.made;
     if (now_us - window_us_ < kWindowUs) return false;
-    if (owed_ >= kMinOwed) behind_ = made_ < owed_ ? behind_ + 1 : 0;  // trop peu de paires : sans verdict
+    if (owed_ >= kMinOwed) behind_ = made_ < owed_ ? behind_ + 1 : 0;  // too few pairs: no verdict
     open_window(now_us);
     return behind_ >= kCutWindows;
   }
-  // Les secondes de suite où RIFE n'a pas tenu une image interpolée par paire.
+  // The consecutive seconds where RIFE did not hold one interpolated frame per pair.
   int behind() const { return behind_; }
   void reset() { *this = MotionWatch{}; }
 

@@ -1,5 +1,5 @@
-// La configuration automatique : le contrat est dans auto_config.h ; ici les tables des tranches (paliers de
-// travail, plafonds, multiplicateurs) et la chaîne que chaque préréglage écrit.
+// The automatic configuration: the contract is in auto_config.h; here the tier tables (working steps, caps,
+// multipliers) and the chain that each preset writes.
 #include "chain/plan/auto_config.h"
 
 #include <algorithm>
@@ -16,7 +16,7 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Noms des préréglages ---
+// --- Preset names ---
 
 struct PresetName {
   Preset preset;
@@ -33,9 +33,9 @@ constexpr std::array<PresetName, kPresetCount> kPresets{{
     {Preset::Custom, "custom", "Custom"},
 }};
 
-// --- Tables des tranches ---
+// --- Tier tables ---
 
-// Les résolutions de travail proposées par le menu, de la plus petite à la plus grande.
+// The working resolutions offered by the menu, from the smallest to the largest.
 constexpr std::array<int, 5> kWorkHeights{480, 540, 720, 900, 1080};
 
 int step_of(int height) {
@@ -43,15 +43,15 @@ int step_of(int height) {
   return static_cast<int>(at - kWorkHeights.begin());
 }
 
-// Le palier au plus égal à height (le plus petit si height est en dessous) : la calibration arrondit vers le
-// bas, l'Auto estimé aussi (A37-06).
+// The step at most equal to height (the smallest if height is below): calibration rounds down, and so does
+// the estimated Auto.
 int step_below(int height) {
   const auto at = std::ranges::upper_bound(kWorkHeights, height);
   return std::max(0, static_cast<int>(at - kWorkHeights.begin()) - 1);
 }
 
-// La hauteur de l'image dans l'écran, pas celle de l'écran : une vidéo 16:9 sur un écran 1920 × 1200 n'en
-// occupe que 1080 lignes (A37-06). Largeur ou source inconnues : toute la hauteur.
+// The height of the image on the display, not that of the display: a 16:9 video on a 1920 × 1200 display only
+// takes 1080 of its lines. Unknown width or source: the whole height.
 int image_height(int display_height, int display_width, const core::SourceInfo& source) {
   if (display_height <= 0 || display_width <= 0 || source.width <= 0 || source.height <= 0)
     return display_height;
@@ -60,29 +60,29 @@ int image_height(int display_height, int display_width, const core::SourceInfo& 
   return std::min(display_height, fitted);
 }
 
-// La plus grande résolution de travail que la tranche tient. Qualité et Ultra tiennent la 1080p (A49-02) :
-// le b8f64 FP16 y prend 8,3 ms sur une RTX 4070 Ti en CUDA natif pour 41,7 ms par image source, et sa
-// calibration y tient SPAN et RIFE 4.25 (docs/interpolation.md).
+// The largest working resolution the tier holds. Quality and Ultra hold 1080p: the FP16 b8f64 takes 8.3 ms
+// there on an RTX 4070 Ti with native CUDA, for 41.7 ms per source frame, and its calibration holds SPAN and
+// RIFE 4.25 there (docs/interpolation.md).
 constexpr std::array<int, kTierCount> kWorkCap{720, 540, 720, 1080, 1080};
-// Pas de résolution par rapport à l'idéal de l'écran (la moitié de sa hauteur), pour Léger et Normal : chaque
-// niveau travaille plus haut que le précédent (480p, 540p sur un écran 1080p). Qualité et Ultra ne suivent
-// pas l'écran : voir keeps_source.
+// Resolution step relative to the display's ideal (half its height), for Light and Normal: each level works
+// higher than the previous one (480p, 540p on a 1080p display). Quality and Ultra do not follow the display:
+// see keeps_source.
 constexpr std::array<int, kTierCount> kWorkOffset{0, -1, 0, 0, 0};
-// Qualité et Ultra gardent la source jusqu'à 1080p sur tout écran (A49-02, compromis C2 de la synthèse des
-// audits) : réduire une source 1080p à la moitié de l'écran jette plus de la moitié de ses pixels avant le
-// réseau, sans mesure qui le justifie. Sur un écran plus petit que la sortie de SPAN, libplacebo réduit.
+// Quality and Ultra keep the source up to 1080p on any display: downscaling a 1080p source to half the
+// display throws away more than half its pixels before the network, with no measurement to justify it. On a
+// display smaller than SPAN's output, libplacebo downscales.
 constexpr bool keeps_source(Tier level) {
   return level == Tier::Quality || level == Tier::Ultra;
 }
-// La tranche interpole-t-elle ? En Auto, rife_factor n'est qu'un interrupteur : le mode Instantané suit la
-// fréquence de l'écran (top_factor) et s'adapte au débit du GPU ; un plafond par tranche (×2, ×3, ×4) n'y
-// bornait rien (Q1). Économe n'interpole pas.
+// Does the tier interpolate? In Auto, rife_factor is only a switch: Instant mode follows the display refresh
+// rate (top_factor) and adapts to the GPU's throughput; a cap per tier (×2, ×3, ×4) bounded nothing there.
+// Economy does not interpolate.
 constexpr std::array<bool, kTierCount> kInterpolates{false, true, true, true, true};
 
-// --- Chaîne d'une tranche ---
+// --- Chain of a tier ---
 
-// Le modèle du niveau (RIFE 4.22 lite, ou 4.25 pour Qualité et Ultra), ou en Auto le modèle plus fin
-// que la machine a exploré quand il tient aussi.
+// The level's model (RIFE 4.22 lite, or 4.25 for Quality and Ultra), or in Auto the finer model that the
+// machine explored when it also fits.
 void use_rife(ChainSettings& out, const ChainSettings& settings, const Machine& machine,
               std::string_view model) {
   out.motion_engine = MotionEngine::Rife;
@@ -91,32 +91,32 @@ void use_rife(ChainSettings& out, const ChainSettings& settings, const Machine& 
     out.rife_model = std::string(nearest_rife_model(machine.explored_rife_model));
 }
 
-// AnimeJaNai tel qu'entraîné à la place de sa variante Sharp1, même coût ; vide (le modèle par défaut du
-// lecteur, Sharp1 Performance) : Performance. Les autres modèles restent.
+// AnimeJaNai as trained instead of its Sharp1 variant, same cost; empty (the player's default model, Sharp1
+// Performance): Performance. The other models stay.
 std::string_view natural_variant(std::string_view model) {
   if (model.empty() || model == kSpanCatalogue[3]) return kSpanCatalogue[1];
   if (model == kSpanCatalogue[2]) return kSpanCatalogue[0];
   return model;
 }
 
-// Les modèles légers des deux tranches du bas, une fois admis (kLightSpanInAuto) : le plus léger (C4F16, 16
-// canaux) pour la plus faible, C4F32 au-dessus. Le banc peut les échanger ou les égaler s'il mesure autre
-// chose.
+// The light models of the two bottom tiers, once admitted (kLightSpanInAuto): the lightest (C4F16, 16
+// channels) for the weakest, C4F32 above. The bench can swap them or make them equal if it measures
+// otherwise.
 constexpr std::string_view kEconomySpanModel = kLightestSpanModel;
 constexpr std::string_view kLightTierSpanModel = kLightSpanModel;
 
-// SPAN de la tranche : rien en Économe (sauf Anime4K ou le modèle léger s'ils sont admis, P6.7), le modèle
-// du niveau au-dessus (level_span_model) ; les modèles légers, s'ils sont admis, dans les deux tranches du
-// bas ; Anime4K, s'il est admis, en Économe avant eux. span_fits faux (Auto sans unités matricielles,
-// Machine::matrices) : ArtCNN C4F16 à la place de SPAN au-dessus d'Économe ; avec DistilDRBA, il tient 50 i/s
-// sur une RX 6500 (mesuré), où SPAN Balanced prend 118,9 ms par image en 720p.
+// SPAN of the tier: nothing in Economy (except Anime4K or the light model if they are admitted), the model of
+// the level above (level_span_model); the light models, if admitted, in the two bottom tiers; Anime4K, if
+// admitted, in Economy before them. span_fits false (Auto without matrix units, Machine::matrices): ArtCNN
+// C4F16 instead of SPAN above Economy; with DistilDRBA, it holds 50 fps on an RX 6500 (measured), where SPAN
+// Balanced takes 118.9 ms per frame at 720p.
 void set_span(ChainSettings& out, Tier level, int work, bool span_fits) {
   const bool economy = level == Tier::Economy;
   constexpr bool kEconomyUpscales = kLightSpanInAuto || kAnime4kInAuto;
   out.upscale = !economy || kEconomyUpscales;
   out.work_height = economy && !kEconomyUpscales ? 0 : work;
   out.model = std::string(level_span_model(level));
-  // if constexpr : MSVC 14.44 refuse sous /W4 /WX une condition constante (C4127).
+  // if constexpr: MSVC 14.44 refuses a constant condition under /W4 /WX (C4127).
   if constexpr (kLightSpanInAuto) {
     if (economy) out.model = std::string(kEconomySpanModel);
     if (level == Tier::Fast) out.model = std::string(kLightTierSpanModel);
@@ -130,10 +130,10 @@ void set_span(ChainSettings& out, Tier level, int work, bool span_fits) {
 
 }  // namespace
 
-// La résolution de travail du niveau, avant l'exploration et la source. Qualité et Ultra : la source telle
-// quelle jusqu'à 1080p, sur tout écran (keeps_source). Léger et Normal
-// : SPAN double, la sortie vise l'écran (écran 1080p : 540p ; 1440p et 4K : 720p), jamais plus que la tranche
-// ne tient ; la calibration, qui mesure, monte plus haut quand la carte tient. Écran inconnu (0) : 1080p.
+// The level's working resolution, before exploration and the source. Quality and Ultra: the source as is up
+// to 1080p, on any display (keeps_source). Light and Normal: SPAN doubles, the output aims at the display
+// (1080p display: 540p; 1440p and 4K: 720p), never more than the tier holds; calibration, which measures,
+// goes higher when the card holds. Unknown display (0): 1080p.
 int level_work_height(Tier level, int display_height) {
   const auto at = static_cast<std::size_t>(level);
   if (keeps_source(level)) return kWorkCap[at];
@@ -145,13 +145,13 @@ int level_work_height(Tier level, int display_height) {
 
 namespace {
 
-// Le budget par image (C07-02) : SPAN tourne une fois par image source, et son coût suit le nombre de pixels
-// (la hauteur au carré, à rapport d'image égal). Une hauteur tenue à kCalibrationFps (la calibration, ou le
-// budget du niveau : 14,25 ms pour 41,7 ms par image) ne tient plus à 60 i/s, où l'image n'a que 16,7 ms : la
-// hauteur descend au plus haut palier de heights dont le débit de pixels reste sous celui de la mesure, avec
-// kRateMargin de marge. 30 i/s (29,97 du NTSC) garde ainsi la hauteur mesurée : 25 % de pixels par seconde en
-// plus, que la marge des essais couvre (à confirmer sur une RTX) ; 50 et 60 i/s descendent de
-// 1080p à 720p. Cadence inconnue (0) : 24 i/s, rien ne change.
+// The per-frame budget: SPAN runs once per source frame, and its cost follows the number of pixels (the
+// height squared, at equal aspect ratio). A height held at kCalibrationFps (calibration, or the level's
+// budget: 14.25 ms for 41.7 ms per frame) no longer holds at 60 fps, where a frame only has 16.7 ms: the
+// height goes down to the highest step of heights whose pixel rate stays under that of the measurement, with
+// kRateMargin of margin. 30 fps (NTSC 29.97) thus keeps the measured height: 25 % more pixels per second,
+// which the trials' margin covers (to be confirmed on an RTX); 50 and 60 fps go down from 1080p to 720p.
+// Unknown frame rate (0): 24 fps, nothing changes.
 constexpr double kRateMargin = 1.25;
 int height_for_rate(int height, double fps, std::span<const int> heights) {
   if (!(fps > kCalibrationFps * kRateMargin) || height <= 0) return height;
@@ -164,37 +164,38 @@ int height_for_rate(int height, double fps, std::span<const int> heights) {
   return std::min(kept, height);
 }
 
-// Le multiplicateur que la fréquence demande, arrondi avec 1 % de tolérance (P3.14) : 59,94 Hz sur une source
-// à 30 i/s vaut ×2, pas ×1. Borné à ×10 (core::kAutoMaxStep, la borne de validate) : en Auto, il n'est qu'un
-// interrupteur (top_factor prend auto_ceiling), mais ×11 et plus, dès un écran de 264 Hz (280, 360, 500 Hz)
-// ou pour une source à 15 i/s et moins, faisaient refuser les réglages à l'ouverture et quitter le lecteur.
+// The multiplier the refresh rate asks for, rounded with 1 % tolerance: 59.94 Hz on a 30 fps source counts as
+// ×2, not ×1. Bounded to ×10 (core::kAutoMaxStep, the bound of validate): in Auto it is only a switch
+// (top_factor takes auto_ceiling), but ×11 and more, from a 264 Hz display (280, 360, 500 Hz) or for a source
+// at 15 fps or less, made the settings be refused at opening and the player quit.
 int wanted_factor(double display_hz, double fps) {
   return std::min(static_cast<int>(std::floor((display_hz / fps) + 0.01)), core::kAutoMaxStep);
 }
 
-// --- Auto calibré ---
+// --- Calibrated Auto ---
 
-// Auto calibré : la chaîne mesurée (SPAN, sa hauteur, son modèle en FP16 ; RIFE en mode Instantané ou rien,
-// avec le modèle mesuré), adaptée à la source comme le reste d'Auto. SPAN en FP16.
+// Calibrated Auto: the measured chain (SPAN, its height, its model in FP16; RIFE in Instant mode or nothing,
+// with the measured model), adapted to the source like the rest of Auto. SPAN in FP16.
 void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source) {
   out.upscale = cal.span;
-  // Sans SPAN, la calibration a mesuré la chaîne à la taille de la source (candidate_settings) : la hauteur
-  // du niveau réduirait la source sans la réagrandir, une perte d'image ni mesurée ni annoncée.
+  // Without SPAN, calibration measured the chain at the size of the source (candidate_settings): the level's
+  // height would downscale the source without upscaling it back, an image loss neither measured nor
+  // announced.
   if (!cal.span) out.work_height = 0;
   int height = cal.span ? cal.height : 0;
   if (height > 0) {
-    // La mesure vaut à kCalibrationFps : une source plus rapide descend d'autant (C07-02).
+    // The measurement holds at kCalibrationFps: a faster source goes down accordingly.
     height = height_for_rate(height, source.fps, kCalibrationHeights);
     out.work_height =
         source.height > 0 ? std::min(height, std::max(source.height, kWorkHeights.front())) : height;
   }
   out.model = cal.span_model;
-  // Le tracé naturel vaut aussi ici : la variante d'AnimeJaNai tel qu'entraîné a le même coût que la
-  // Sharp1 mesurée.
+  // The natural line art applies here too: the AnimeJaNai variant as trained has the same cost as the
+  // measured Sharp1.
   if (out.natural_lines) out.model = std::string(natural_variant(out.model));
   out.span_precision = PrecisionTier::Balanced;
   out.motion_engine = MotionEngine::Rife;
-  // Une ancienne calibration peut nommer un modèle retiré : le plus proche du menu.
+  // An old calibration can name a retired model: the closest one in the menu.
   out.rife_model =
       cal.rife_model.empty() ? std::string(kLightRifeModel) : std::string(nearest_rife_model(cal.rife_model));
   if (!cal.rife) {
@@ -205,7 +206,7 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
 
 }  // namespace
 
-// --- Modèles des niveaux et noms ---
+// --- Level models and names ---
 
 std::string_view level_span_model(Tier level) {
   return keeps_source(level) ? kQualitySpanModel : std::string_view{};
@@ -227,7 +228,7 @@ std::optional<Preset> preset_from_key(std::string_view text) {
   return std::nullopt;
 }
 
-// --- Préréglage appliqué ---
+// --- Applied preset ---
 
 std::optional<Tier> chain_level(Preset preset, Tier detected) {
   switch (preset) {
@@ -253,7 +254,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
                            const core::SourceInfo& source) {
   std::optional<Tier> level = chain_level(settings.preset, machine.tier);
   if (!level) return settings;
-  // Une carte estimée Économe que la calibration a vue tenir SPAN suit la mesure, pas l'estimation.
+  // A card estimated as Economy that calibration saw holding SPAN follows the measurement, not the estimate.
   if (settings.preset == Preset::Auto && machine.calibrated && *level == Tier::Economy) level = Tier::Fast;
   const auto at = static_cast<std::size_t>(*level);
   ChainSettings out = settings;
@@ -262,27 +263,27 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   int work = level_work_height(*level, image_height(machine.display_height, machine.display_width, source));
   if (settings.preset == Preset::Auto && machine.explored_work_height > 0)
     work = std::max(work,
-                    machine.explored_work_height);  // l'exploration a trouvé que la machine tient plus haut
+                    machine.explored_work_height);  // exploration found that the machine holds higher
   if (source.height > 0) work = std::min(work, std::max(source.height, kWorkHeights.front()));
-  // Le budget du niveau vaut à 24 i/s : une source plus rapide descend d'autant (C07-02).
+  // The level's budget holds at 24 fps: a faster source goes down accordingly.
   work = height_for_rate(work, source.fps, kWorkHeights);
 
-  // Tranche Économe : on ne réduit ni n'agrandit, la chaîne est la source telle quelle (P3.20 : une 4K reste
-  // en 4K, 0 ne réduit rien).
+  // Economy tier: neither downscale nor upscale, the chain is the source as is (a 4K source stays 4K, 0
+  // downscales nothing).
   set_span(out, *level, work, settings.preset != Preset::Auto || machine.matrices);
-  // SPAN réduit puis réagrandit : la calibration mesure ainsi (candidate_settings), et sans ce réglage une
-  // source plus haute que le palier passerait telle quelle, sans SPAN, sous un préréglage qui l'annonce.
+  // SPAN downscales then upscales back: calibration measures this way (candidate_settings), and without this
+  // setting a source taller than the step would pass as is, without SPAN, under a preset that announces it.
   out.restore_lines = true;
-  out.downscale = Downscale::Hermite;  // net sur les traits, sans rebond, quatre points comme Mitchell
+  out.downscale = Downscale::Hermite;  // sharp on lines, without ringing, four points like Mitchell
   out.span_order = SpanOrder::Auto;
 
-  // Interpolation : multiplicateur en Auto ; une source déjà à la cadence de l'écran n'est pas interpolée.
+  // Interpolation: multiplier in Auto; a source already at the display rate is not interpolated.
   const double fps = source.fps > 0.0 ? source.fps : 24.0;
   const int factor = kInterpolates[at] ? wanted_factor(display_hz, fps) : 0;
   out.rife_auto = factor >= 2;
   out.rife_factor = factor >= 2 ? factor : 0;
   out.rife_factor_den = 1;
-  out.keep_poses = true;  // mesuré A/B (4070 Ti, ×3) : tient mieux, qualité équivalente
+  out.keep_poses = true;  // measured A/B (4070 Ti, ×3): holds better, equivalent quality
   out.span_precision = PrecisionTier::Balanced;
   out.rife_model.clear();
   switch (*level) {
@@ -296,7 +297,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
       break;
     case Tier::Quality:
     case Tier::Ultra:
-      // DistilDRBA y rentre quand sa porte de qualité est passée (kDistilDrbaInAuto).
+      // DistilDRBA enters when its quality gate is passed (kDistilDrbaInAuto).
       if constexpr (kDistilDrbaInAuto) {
         out.motion_engine = MotionEngine::DistilDrba;
       } else {
@@ -304,18 +305,18 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
       }
       break;
   }
-  // Auto calibré : la chaîne mesurée, adaptée à la source et à la cadence de cette vidéo
+  // Calibrated Auto: the measured chain, adapted to the source and frame rate of this video
   // (follow_calibration).
   if (settings.preset == Preset::Auto && machine.calibrated)
     follow_calibration(out, *machine.calibrated, source);
   return out;
 }
 
-// --- Bascule en Personnalisé et changement d'écran ---
+// --- Switch to Custom and display change ---
 
 namespace {
 
-// Les réglages avancés du mouvement que l'infobulle de Personnalisé promet de suivre (C23-06).
+// The advanced motion settings that the Custom tooltip promises to follow.
 bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
   return a.keep_poses != b.keep_poses || a.rife_model != b.rife_model || a.motion_engine != b.motion_engine ||
          a.rife_fused != b.rife_fused || a.drba_fused != b.drba_fused ||
@@ -335,9 +336,9 @@ bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
 
 bool display_moves_chain(Preset preset, const DisplayMove& move) {
   if (preset == Preset::Custom) return false;
-  // C1-03 : un autre écran ne rouvre que si la hauteur de travail du niveau change. Sans l'exploration ni la
-  // forme de l'image, la comparaison reste prudente : elle peut rouvrir pour rien, jamais manquer un
-  // changement, la hauteur du niveau croissant avec celle de l'écran.
+  // Another display only reopens if the level's working height changes. Without the exploration or the image
+  // shape, the comparison stays cautious: it can reopen for nothing, never miss a change, the level's height
+  // growing with that of the display.
   if (move.opened_height > 0 && move.now_height > 0 && move.opened_height != move.now_height) {
     const std::optional<Tier> level = chain_level(preset, move.level);
     if (!level) return false;
@@ -349,7 +350,8 @@ bool display_moves_chain(Preset preset, const DisplayMove& move) {
     if (work(move.opened_height) != work(move.now_height)) return true;
   }
   if (move.opened_hz <= 0.0 || move.now_hz <= 0.0 || move.source_fps <= 0.0) return false;
-  // Seul le passage de ×1 à ×2 ou plus change la chaîne : au-delà, l'Auto suit l'écran sans rouvrir (Q1).
+  // Only the move from ×1 to ×2 or more changes the chain: beyond that, Auto follows the display without
+  // reopening.
   return (wanted_factor(move.opened_hz, move.source_fps) >= 2) !=
          (wanted_factor(move.now_hz, move.source_fps) >= 2);
 }

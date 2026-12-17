@@ -1,6 +1,6 @@
-# chain_plan : le plan de la chaîne (ADR 0017) : moteurs, modèles, tailles et choix selon la source et la carte.
-# Des règles pures, sans le lecteur : ni réglages de play.toml (ChainSettings seulement), ni textes de
-# l'interface (app/play/ui/chain_labels.h).
+# chain_plan: the chain plan: engines, models, sizes and choices according to the source and the card. Pure
+# rules, without the player: neither play.toml settings (ChainSettings only) nor interface texts
+# (app/play/ui/chain_labels.h).
 kirari_add_module(chain_plan
   SOURCES
     plan/anime4k_choice.cpp plan/anime_shots.cpp plan/auto_config.cpp plan/chain_shape.cpp plan/cut_book.cpp
@@ -8,7 +8,7 @@ kirari_add_module(chain_plan
     plan/interp_retired.cpp plan/model_choice.cpp plan/shot_plan.cpp plan/work_size.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
   DEPS kirari::core kirari::core_types kirari::gpu kirari::kernels kirari::media kirari::render
   PRIVATE_DEPS kirari::core_log kirari::dep::toml)
-# data/gpu_tiers.toml, embarqué octet pour octet (gpu_tier.h).
+# data/gpu_tiers.toml, embedded byte for byte (gpu_tier.h).
 add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
@@ -18,8 +18,8 @@ add_custom_command(
   COMMENT "Embarque data/gpu_tiers.toml"
   VERBATIM)
 
-# chain_run : les étages image par image (agrandissement, stabilisation, interpolation, anneau), sans le
-# lecteur : ce qu'ils échangent avec lui passe par les types de chain/ et core/.
+# chain_run: the per-frame stages (upscaling, stabilization, interpolation, ring), without the player: what
+# they exchange with it goes through the types of chain/ and core/.
 kirari_add_module(chain_run
   SOURCES
     run/pair_marks.cpp run/rife_plan.cpp run/ring_stage.cpp run/ring_watcher.cpp run/temporal_window.cpp

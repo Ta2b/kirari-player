@@ -1,6 +1,6 @@
-// Les fichiers ONNX d'une lecture : le modèle SPAN et le modèle RIFE. L'option de la ligne de
-// commande l'emporte, puis le choix du menu (un nom de fichier à côté du modèle par défaut),
-// puis le modèle par défaut ; le dossier du modèle par défaut donne la liste du menu.
+// The ONNX files of a playback: the SPAN model and the RIFE model. The command-line option wins, then the
+// menu's choice (a file name next to the default model), then the default model; the default model's
+// directory gives the menu's list.
 #pragma once
 
 #include <array>
@@ -22,15 +22,15 @@ namespace kirari::app::play {
 
 struct ModelChoice {
   std::filesystem::path path;
-  std::vector<std::string> available;  // fichiers du dossier proposés au menu, triés
-  std::string default_name;            // celui qu'un nom vide désigne
+  std::vector<std::string> available;  // files of the directory offered in the menu, sorted
+  std::string default_name;            // the one an empty name designates
 };
 
-// Les modèles SPAN que le menu propose (aucun modèle « legacy » du dossier d'AnimeJaNai, comme le Compact
-// SD 1.x) : AnimeJaNai HD V3.1, Performance ou Balanced, avec ou sans Sharp1,
-// et ArtCNN (P6.7), bien plus léger, pour les petites cartes : C4F32 (32 canaux) et C4F16 (16 canaux, environ
-// quatre fois moins de calcul, pour les iGPU les plus faibles). --model lit tout autre fichier, pour
-// les essais ; un réglage de play.toml qui nomme un autre modèle retombe sur le défaut.
+// The SPAN models the menu offers (no "legacy" model from the AnimeJaNai directory, like Compact SD 1.x):
+// AnimeJaNai HD V3.1, Performance or Balanced, with or without Sharp1, and ArtCNN, much lighter, for small
+// cards: C4F32 (32 channels) and C4F16 (16 channels, about four times less computation, for the weakest
+// iGPUs). --model reads any other file, for trials; a play.toml setting that names another model falls back
+// to the default.
 inline constexpr std::string_view kLightSpanModel = "2x_ArtCNN_C4F32_rgb_fp16.onnx";
 inline constexpr std::string_view kLightestSpanModel = "2x_ArtCNN_C4F16_rgb_fp16.onnx";
 inline constexpr std::array<std::string_view, 6> kSpanCatalogue{
@@ -41,25 +41,24 @@ inline constexpr std::array<std::string_view, 6> kSpanCatalogue{
     kLightSpanModel,
     kLightestSpanModel};
 
-// Les modèles du catalogue avec dégroupage 2×2 demandent deux dimensions paires.
-// Une forme logique impaire est refusée tant que le remplissage dédié n'est pas qualifié.
+// Catalog models with 2×2 unshuffling need two even dimensions. An odd logical shape is refused until the
+// dedicated padding is qualified.
 constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
   return !filename.contains("_unshuffle") || even_dimensions(work.width, work.height);
 }
 
-// Les versions de RIFE du menu (kInterpLevels) : RIFE 4.25 (le plus précis : 7,1 ms par passe
-// à 720p sur une 4070 Ti) et RIFE 4.22 lite (le plus léger en paramètres, aux traits fins ; en temps à peine
-// moins cher en natif sur une 4070 Ti, 3,37 ms la passe contre 3,6 à 4,0). Un ancien play.toml qui nomme un
-// modèle retiré tombe sur le plus proche (interp_retired.h). Les exports ONNX de vs-mlrt à 11 plans d'entrée,
-// en FP16, tels que convertis par animejanai-inference (tools/release/fetch-models.sh). Chez animejanai, la
-// grille est en FP32 et une partie des Resize lit du FP16. Perte mesurée (docs/bancs.md, B09-06) : 0,9 dB
-// contre la vraie image en 720p, 1,2 dB en 1024 lignes, face au même graphe tout en FP32 ; ces Resize passés
-// en FP32 n'en rendent rien (47,56 dB des deux côtés), la perte est ailleurs. --rife-model lit tout autre
-// fichier, pour les essais.
+// The RIFE versions of the menu (kInterpLevels): RIFE 4.25 (the most precise: 7.1 ms per pass at 720p on a
+// 4070 Ti) and RIFE 4.22 lite (the lightest in parameters, with thin lines; in time barely cheaper natively
+// on a 4070 Ti, 3.37 ms per pass against 3.6 to 4.0). An old play.toml that names a retired model falls on
+// the closest one (interp_retired.h). The vs-mlrt ONNX exports with 11 input planes, in FP16, as converted by
+// animejanai-inference (tools/release/fetch-models.sh). In animejanai, the grid is in FP32 and part of the
+// Resize ops read FP16. Measured loss: 0.9 dB against the true frame at 720p, 1.2 dB at 1024 lines, against
+// the same graph entirely in FP32; those Resize ops moved to FP32 recover nothing (47.56 dB on both sides),
+// the loss is elsewhere. --rife-model reads any other file, for trials.
 //
-// Le modèle par défaut, le premier présent dans cet ordre : 4.25 sur une RTX, 4.22 lite s'il
-// manque ; 4.22 lite, plus légère, sur les autres cartes (AMD, Intel, GTX), 4.25 si elle manque. Aucun
-// modèle historique n'est repris automatiquement si les deux modèles publics manquent.
+// The default model, the first present in this order: 4.25 on an RTX, 4.22 lite if it is missing; 4.22 lite,
+// lighter, on other cards (AMD, Intel, GTX), 4.25 if it is missing. No historical model is taken
+// automatically if both public models are missing.
 inline constexpr std::array<std::string_view, 2> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx"};
 inline constexpr std::array<std::string_view, 2> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx"};
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu);

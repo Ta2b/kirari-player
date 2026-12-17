@@ -1,4 +1,4 @@
-// La taille de travail ; le contrat est dans work_size.h.
+// The working size; the contract is in work_size.h.
 #include "chain/plan/work_size.h"
 
 #include <algorithm>
@@ -21,12 +21,12 @@ int span_height_cap(int width, int height) {
   constexpr int kHalfWidth = kMaxOutputWidth / 2;
   constexpr int kHalfHeight = kMaxOutputHeight / 2;
   if (width <= 0 || height <= 0) return kHalfHeight;
-  // La source tient déjà dans la moitié de la 4K. Le plafond ne doit pas la réduire d'une ligne
-  // quand sa hauteur est impaire ; les contraintes des réseaux se vérifient séparément.
+  // The source already fits in half of 4K. The cap must not reduce it by a line when its height is odd; the
+  // networks' constraints are checked separately.
   if (width <= kHalfWidth && height <= kHalfHeight) return kHalfHeight;
   int lines = std::min(kHalfHeight, static_cast<int>(static_cast<long long>(kHalfWidth) * height / width));
   lines -= lines % 2;
-  // work_size arrondit la largeur puis la rend paire : une ligne de moins tant qu'elle dépasse.
+  // work_size rounds the width then makes it even: one line less as long as it exceeds.
   while (lines > 2 && work_size(width, height, lines).width > kHalfWidth) lines -= 2;
   return std::max(2, lines);
 }

@@ -1,6 +1,6 @@
-// Les trois crans de précision de SPAN : Performance (INT8, sous Vulkan), Équilibre (FP16), Qualité (FP16 à
-// sommes f32, noyaux natifs). Un cran ne change que le fichier que la chaîne charge ; un cran absent, ou que
-// le moteur refuse, laisse la place à Équilibre, le réseau tel que livré.
+// The three precision levels of SPAN: Performance (INT8, under Vulkan), Balance (FP16), Quality (FP16 with
+// f32 sums, native kernels). A level only changes the file the chain loads; a missing level, or one the
+// engine refuses, gives way to Balance, the network as shipped.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +11,7 @@ namespace kirari::app::play {
 enum class PrecisionTier : std::uint8_t { Performance, Balanced, Quality };
 inline constexpr int kPrecisionTierCount = 3;
 
-constexpr std::string_view name(PrecisionTier tier) {  // la clé de play.toml
+constexpr std::string_view name(PrecisionTier tier) {  // the play.toml key
   switch (tier) {
     case PrecisionTier::Performance:
       return "performance";
@@ -23,7 +23,7 @@ constexpr std::string_view name(PrecisionTier tier) {  // la clé de play.toml
   return "balanced";
 }
 
-constexpr std::string_view label(PrecisionTier tier) {  // clé de traduction du menu (i18n::tr)
+constexpr std::string_view label(PrecisionTier tier) {  // menu translation key (i18n::tr)
   switch (tier) {
     case PrecisionTier::Performance:
       return "Performance";
@@ -35,7 +35,7 @@ constexpr std::string_view label(PrecisionTier tier) {  // clé de traduction du
   return "Balance";
 }
 
-// La précision de calcul du cran : « INT8 », « FP16 », « FP32 ».
+// The computing precision of the level: "INT8", "FP16", "FP32".
 constexpr std::string_view precision_text(PrecisionTier tier) {
   switch (tier) {
     case PrecisionTier::Performance:
@@ -48,15 +48,15 @@ constexpr std::string_view precision_text(PrecisionTier tier) {
   return "FP16";
 }
 
-// Les crans que le poste peut rendre : Équilibre (FP16) l'est toujours ; Performance demande le SPAN INT8 et
-// un moteur Vulkan qui le calcule, Qualité les noyaux natifs de SPAN à sommes f32 (span_tiers).
+// The levels the machine can deliver: Balance (FP16) always; Performance needs the INT8 SPAN and a Vulkan
+// engine that computes it, Quality the native SPAN kernels with f32 sums (span_tiers).
 struct TierSupport {
   bool performance = false;
   bool quality = false;
   constexpr bool has(PrecisionTier tier) const {
     return tier == PrecisionTier::Balanced || (tier == PrecisionTier::Performance ? performance : quality);
   }
-  // Le cran demandé s'il est rendu, Équilibre sinon.
+  // The requested level if it is delivered, Balance otherwise.
   constexpr PrecisionTier effective(PrecisionTier tier) const {
     return has(tier) ? tier : PrecisionTier::Balanced;
   }
