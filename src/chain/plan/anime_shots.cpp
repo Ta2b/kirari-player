@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <optional>
 
 #include "render/grade_params.h"
 
@@ -25,39 +24,6 @@ bool series_at_cut(double known, double& shown, bool cut) {
   if (!cut || std::abs(known - shown) <= 0.01 * std::max(shown, 1.0)) return false;
   shown = known;
   return true;
-}
-
-bool light_moved(const render::SceneLight& now, const render::SceneLight& was) {
-  return std::abs(now.apl_nits - was.apl_nits) > std::max(0.03 * was.apl_nits, 0.25) ||
-         std::abs(now.lit - was.lit) > 0.02;
-}
-
-std::vector<ShotAhead> shots_ahead(std::span<const media::Shot> shots, std::int64_t end_us,
-                                   const ShotAheadFrom& from) {
-  constexpr std::int64_t kJoinUs = 100'000;
-  std::vector<ShotAhead> out;
-  // Triés par début sans chevauchement, les plans le sont aussi par fin : le premier qui finit après end_us
-  // suit celui qui finit à end_us, même plus court que 0,1 s.
-  const auto next =
-      std::ranges::partition_point(shots, [end_us](const media::Shot& s) { return s.end_us <= end_us; });
-  std::optional<render::SceneLight> light = from.light;
-  double series = from.series_shown;
-  std::int64_t previous_end = end_us;
-  for (auto it = next; it != shots.end() && out.size() < kShotsAhead; ++it) {
-    const media::Shot& shot = *it;
-    if (!shot.cut_before || shot.start_us - previous_end > kJoinUs || shot.start_us >= end_us + kShotsAheadUs)
-      break;
-    const render::SceneLight own{.apl_nits = shot.first.apl_nits, .lit = shot.first.lit};
-    if (from.hdr) {
-      light.reset();
-    } else if (from.anime || !light || light_moved(own, *light)) {
-      light = own;
-    }
-    series_at_cut(from.series_known, series, true);
-    out.push_back({.from_us = shot.start_us, .light = light, .series_apl = series});
-    previous_end = shot.end_us;
-  }
-  return out;
 }
 
 void AnimeGlide::aim(const AnimeShotLook& target, std::int64_t now_us, bool cut) {

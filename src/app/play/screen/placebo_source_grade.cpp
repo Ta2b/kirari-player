@@ -64,10 +64,9 @@ class PlaceboSourceGrader final : public SourceGrader {
   bool available() const override { return share_->available(); }
 
   std::expected<bool, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
-                                     const GradedSource& source) override {
+                                     const GradedSource& /*source*/) override {
     const SourceGradeState state = share_->get();
-    const render::GradeParams* params = grade_of_source(state, source);
-    if (params == nullptr) {
+    if (!state.params) {
       ++left_;
       left_why_ = state.off;
       return false;
@@ -76,7 +75,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     const int width = static_cast<int>(rgb.shape.dims[3]);
     const int height = static_cast<int>(rgb.shape.dims[2]);
     if (auto ok = open(width, height); !ok) return std::unexpected(std::move(ok.error()));
-    if (auto ok = follow(state, *params); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = follow(state); !ok) return std::unexpected(std::move(ok.error()));
 
     // Entrée : le backend écrit (attente de sa libération, signal impair), libplacebo la lit puis la rend.
     const std::uint64_t in_ready = in_ready_ == 0 ? 1 : in_ready_ + 2;
@@ -155,9 +154,10 @@ class PlaceboSourceGrader final : public SourceGrader {
     return {};
   }
 
-  // Le grade à part suit celui de l'écran : ses LUT (par identité), la passe de sortie, et les paramètres du
-  // plan de la source (grade_of_source).
-  std::expected<void, Refusal> follow(const SourceGradeState& state, const render::GradeParams& wanted) {
+  // Le grade à part suit celui de l'écran : ses LUT (par identité), ses paramètres, la passe de sortie.
+  std::expected<void, Refusal> follow(const SourceGradeState& state) {
+    if (!state.params) return {};  // sans grade, rien à suivre (l'appelant l'a déjà écarté)
+    const render::GradeParams& wanted = *state.params;
     if (!grade_) {
       auto made = render::Grade::create(gpu_);
       if (!made) return std::unexpected(std::move(made.error()));

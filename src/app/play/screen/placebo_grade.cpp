@@ -9,7 +9,6 @@
 #include <format>
 #include <iterator>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -71,25 +70,15 @@ std::optional<render::GradeParams> grade_for(const render::GradeChoice& choice, 
 
 // L'essai du grade avant le warp en sortie SDR (KIRARI_AB_SDR_SOURCE_GRADE, registre des essais). Sous
 // Vulkan, en sortie SDR, le grade de l'écran tourne à chaque présentation et coûte 20 % de la lecture, contre
-// 8,5 % en HDR10 où chaque source est gradée une fois (RTX 4070 Ti). L'essai donne aussi à chaque source le
-// grade de son plan, tiré d'avance de la pré-analyse (set_grade_ahead), en SDR comme en HDR10.
+// 8,5 % en HDR10 où chaque source est gradée une fois (RTX 4070 Ti). La première source d'un plan y prend le
+// grade du plan affiché, celui d'avant : en SDR, il n'en diffère que par la marge des éclats (tm_top), qui ne
+// courbe que le haut de la plage, à moins de 0,5 % jusqu'au blanc des surfaces (docs/hdr-anime.md).
 bool sdr_source_grade_trial() {
   static const bool on = [] {
     const char* value = std::getenv("KIRARI_AB_SDR_SOURCE_GRADE");  // env: banc
     return value != nullptr && std::string_view(value) == "1";
   }();
   return on;
-}
-
-// Les grades des plans à venir pour cette cible ; un plan sans grade sur elle n'y est pas.
-std::vector<GradeAhead> ahead_params(std::span<const GradeAheadChoice> ahead, const pl_color_space& target) {
-  std::vector<GradeAhead> out;
-  out.reserve(ahead.size());
-  for (const GradeAheadChoice& next : ahead) {
-    if (auto params = grade_for(next.choice, target))
-      out.push_back({.from_us = next.from_us, .params = *params});
-  }
-  return out;
 }
 
 pl_color_space color_space_of(const ColorInfo& color) {
@@ -205,18 +194,6 @@ void PlaceboScreen::set_grade_after(const render::GradeChoice& choice, const Rin
   s.grade_next = choice;
   s.grade_next_pts = after.pts_us;
   s.grade_next_epoch = after.epoch;
-}
-
-void PlaceboScreen::set_grade_ahead(std::vector<GradeAheadChoice> ahead, std::uint32_t epoch) {
-  Impl& s = *impl_;
-  if (ahead == s.grade_ahead && epoch == s.grade_ahead_epoch) return;
-  s.grade_ahead = std::move(ahead);
-  s.grade_ahead_epoch = epoch;
-  s.publish_source_grade(s.target_color);
-}
-
-bool PlaceboScreen::wants_grade_ahead() const {
-  return sdr_source_grade_trial();
 }
 
 void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
@@ -382,10 +359,6 @@ void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
     state.params = grade->params();
     state.looks = grade->shared_looks();
     state.kwin = kwin_applied;
-    if (sdr_source_grade_trial()) {
-      state.ahead = ahead_params(grade_ahead, target);
-      state.ahead_epoch = grade_ahead_epoch;
-    }
   }
   state.source = source;
   state.target = target;

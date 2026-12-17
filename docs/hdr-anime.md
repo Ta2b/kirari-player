@@ -56,12 +56,13 @@ la source brute :
 En sortie SDR, le grade de l'écran tourne à chaque présentation : sous Vulkan, il coûte 20 % de la lecture de
 Tatoub (RTX 4070 Ti, Windows, pilote 621.14, rc.50 : 134,6 → 108,3 i/s, TemporalFix 8,5 → 10,0 ms par fenêtre),
 contre 8,5 % en HDR10 sous Linux. L'essai `KIRARI_AB_SDR_SOURCE_GRADE=1` (variable de banc, 15 janvier 2027) y
-prend aussi le grade avant le warp, pour mesurer le gain. La source est gradée avant que l'écran n'arrive à son
-plan : la chaîne tire donc de la pré-analyse le grade du plan qui vient et des huit suivants au plus (une
-seconde), chacun avec la lumière que le grade lui donnera à sa coupe (`shots_ahead`, `anime_shots.h`), et chaque
-source prend celui de son plan (`grade_of_source`, `source_grade.h`). Sans pré-analyse à cet endroit (scène vue
-à l'ingestion), la première source d'un plan garde le grade du plan affiché, une source environ. Défaut après
-une mesure sous Windows en SDR.
+prend aussi le grade avant le warp ; défaut après une mesure sous Windows en SDR. Une source est gradée avant que
+l'écran n'arrive à son plan : la première d'un plan prend le grade du plan d'avant. En SDR, il n'en diffère que
+par `fs_apl`, donc par `tm_top`, qui ne courbe que le haut de la plage (au-delà de 90 % du blanc des surfaces,
+`ajt_curve`) : moins de 0,5 % d'écart jusqu'au blanc des surfaces, et rien au-dessus sans les éclats, coupés en SDR
+(`emit_strength = 0`). Mesuré sous GPU logiciel (lavapipe, RIFE 4.22 lite, clip de lampes sur fond sombre et
+clair, quatre coupes) : sans la mise en avance des grades de plan, 0 pixel ne change aux coupes ; avec elle
+(2 à 3 sources par coupe au grade du plan qui vient), non plus. Elle n'a donc pas été gardée (commit c076c1945).
 
 Warper séparément le masque comme 4e canal ajouterait +33 % de bande passante sur les tenseurs et risquerait un
 désalignement aux frontières d'occlusion, sans gain face au grade avant le warp (lecture principale) et au coût

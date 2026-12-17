@@ -92,26 +92,6 @@ constexpr kernels::SpanTileGrid kTileGrid{.tile_w = 64,
 
 }  // namespace
 
-TEST_CASE("Grade avant le warp : chaque source prend le grade de son plan à venir", "[app][stage]") {
-  SourceGradeState state;
-  CHECK(grade_of_source(state, {.epoch = 3, .pts_us = 0}) == nullptr);  // rien à grader
-  render::GradeParams shown;
-  shown.peak = 100.0;
-  state.params = shown;
-  render::GradeParams b = shown;
-  b.peak = 200.0;
-  render::GradeParams c = shown;
-  c.peak = 300.0;
-  state.ahead = {{.from_us = 1'000'000, .params = b}, {.from_us = 1'500'000, .params = c}};
-  state.ahead_epoch = 3;
-  CHECK(grade_of_source(state, {.epoch = 3, .pts_us = 958'000})->peak == 100.0);  // le plan affiché
-  CHECK(grade_of_source(state, {.epoch = 3, .pts_us = 999'800})->peak == 200.0);  // la coupe, à 0,5 ms près
-  CHECK(grade_of_source(state, {.epoch = 3, .pts_us = 1'499'000})->peak == 200.0);
-  CHECK(grade_of_source(state, {.epoch = 3, .pts_us = 2'000'000})->peak == 300.0);
-  CHECK(grade_of_source(state, {.epoch = 4, .pts_us = 2'000'000})->peak == 100.0);  // après un saut
-  CHECK(grade_of_source(state, {.epoch = 3, .pts_us = kNoPts})->peak == 100.0);
-}
-
 TEST_CASE("Étage gpu : grade avant le warp, un grade par SPAN et toutes les images gradées", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);

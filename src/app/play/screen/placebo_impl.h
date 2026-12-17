@@ -281,9 +281,6 @@ struct PlaceboScreen::Impl {
   std::int64_t grade_next_pts = 0;
   std::uint32_t grade_next_epoch = 0;
   std::int64_t grade_next_since_us = 0;
-  // Posé par set_grade_ahead : les grades des plans à venir, pour le grade avant le warp.
-  std::vector<GradeAheadChoice> grade_ahead;
-  std::uint32_t grade_ahead_epoch = 0;
   // --hdr-metadata (ScreenOptions::kde_sdr_nits) : le maximum annoncé à la swapchain (0 : rien d'annoncé).
   std::optional<double> kde_sdr_nits;
   bool kde_sdr_auto = false;

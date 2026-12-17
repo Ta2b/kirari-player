@@ -265,7 +265,6 @@ void set_grade(Chain& to, const PlaySettings& wanted, bool from_measured_frame) 
   s.grade_values.scene_light = to.scene_light;
   s.grade_values.series_apl_nits = to.series_apl_shown;
   render::GradeChoice choice = grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr);
-  ++to.grade_sent;
   to.live.set_deband_source(wanted.deband);  // la case Débandage, sur tous les moteurs (P3.56)
   // En pause, rien ne se présente de lui-même : le grade passe tout de suite.
   const RingFrame* newest =
@@ -284,6 +283,12 @@ namespace {
 // Au plus une lumière de scène tous les dixièmes de seconde hors coupe : le grade ne repompe pas à chaque
 // image.
 constexpr std::int64_t kSceneLightEveryUs = 100'000;
+
+// Une lumière de scène qui change vraiment : 3 % de luminance moyenne, 2 points de part claire.
+bool light_moved(const render::SceneLight& now, const render::SceneLight& was) {
+  return std::abs(now.apl_nits - was.apl_nits) > std::max(0.03 * was.apl_nits, 0.25) ||
+         std::abs(now.lit - was.lit) > 0.02;
+}
 
 // La lumière de la scène pour le grade en trois passes : envoyée quand elle change vraiment (light_moved), au
 // plus tous les dixièmes de seconde, sauf à une coupe. Sous --anime-shots (méga plan A2), celle d'un plan de
@@ -323,40 +328,6 @@ void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t n
   set_grade(to, to.running, true);
 }
 
-// Le grade avant le warp grade chaque source avant que l'écran n'y arrive (chain/run/source_grade.h) : le
-// grade du plan qui vient et ceux des plans qui le suivent lui sont donnés d'avance, chacun dès sa première
-// image. Sans eux, la première source d'un plan prendrait le grade du plan affiché, celui d'avant. Une scène
-// vue à l'ingestion n'en a pas : ses sources gardent le grade de l'écran.
-void send_grade_ahead(Chain& to, const std::optional<ShotScene>& shot) {
-  if (!to.screen.wants_grade_ahead()) return;
-  const RingFrame* newest = to.session.newest_frame();
-  const Chain::GradeAheadKey key{.serial = shot ? shot->serial : 0,
-                                 .shots = to.plan_shots_seen,
-                                 .grade = to.grade_sent,
-                                 .epoch = newest != nullptr ? newest->epoch : 0};
-  if (key == to.grade_ahead_key) return;
-  to.grade_ahead_key = key;
-  std::vector<GradeAheadChoice> ahead;
-  const auto shots = shot && shot->planned && to.running.grade ? plan_shots(to) : nullptr;
-  if (shots != nullptr && newest != nullptr) {
-    PlaySettings s = to.running;
-    const auto choice_of = [&](const std::optional<render::SceneLight>& light, double series) {
-      s.grade_values.scene_light = light;
-      s.grade_values.series_apl_nits = series;
-      return grade_of(s, to.auto_peak, to.display, to.black, to.source_hdr);
-    };
-    ahead.push_back({.from_us = shot->start_us, .choice = choice_of(to.scene_light, to.series_apl_shown)});
-    const ShotAheadFrom from{.light = to.scene_light,
-                             .series_shown = to.series_apl_shown,
-                             .series_known = to.anime_series_apl,
-                             .anime = to.anime_shots,
-                             .hdr = to.screen.hdr_output()};
-    for (const ShotAhead& next : shots_ahead(*shots, shot->end_us, from))
-      ahead.push_back({.from_us = next.from_us, .choice = choice_of(next.light, next.series_apl)});
-  }
-  to.screen.set_grade_ahead(std::move(ahead), key.epoch);
-}
-
 }  // namespace
 
 void grade_tick(Chain& to, std::int64_t now_us) {
@@ -390,7 +361,6 @@ void grade_tick(Chain& to, std::int64_t now_us) {
                                       : "flashs dangereux finis");
   }
   light_tick(to, shot ? shot : next_live(to), now_us, new_shot, shot && shot->planned);
-  send_grade_ahead(to, shot);
 }
 
 // --- Écran suivi et vrai noir OLED ---
