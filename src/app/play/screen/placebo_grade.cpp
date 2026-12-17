@@ -215,6 +215,10 @@ void PlaceboScreen::set_grade_ahead(std::vector<GradeAheadChoice> ahead, std::ui
   s.publish_source_grade(s.target_color);
 }
 
+bool PlaceboScreen::wants_grade_ahead() const {
+  return sdr_source_grade_trial();
+}
+
 void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
   if (!grade_next) return;
   constexpr std::int64_t kWaitUs = 250'000;

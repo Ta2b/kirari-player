@@ -328,6 +328,7 @@ void light_tick(Chain& to, const std::optional<ShotScene>& scene, std::int64_t n
 // image. Sans eux, la première source d'un plan prendrait le grade du plan affiché, celui d'avant. Une scène
 // vue à l'ingestion n'en a pas : ses sources gardent le grade de l'écran.
 void send_grade_ahead(Chain& to, const std::optional<ShotScene>& shot) {
+  if (!to.screen.wants_grade_ahead()) return;
   const RingFrame* newest = to.session.newest_frame();
   const Chain::GradeAheadKey key{.serial = shot ? shot->serial : 0,
                                  .shots = to.plan_shots_seen,
