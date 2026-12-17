@@ -1,6 +1,6 @@
-// Les paramètres de la synthèse de grain d'AV1 (section 7.18.3 de la norme), tels que le décodeur les exporte
-// au lieu d'appliquer le grain (docs/av1-grain.md). Une copie simple, sans FFmpeg : la chaîne travaille sur
-// l'image propre et l'affichage resynthétise le grain d'après eux.
+// AV1 film grain synthesis parameters (section 7.18.3 of the specification), as the decoder exports them
+// instead of applying the grain (docs/av1-grain.md). A plain copy, without FFmpeg: the chain works on the
+// clean image and the display resynthesizes the grain from them.
 #pragma once
 
 #include <array>
@@ -12,8 +12,8 @@ enum class ColorMatrix : std::uint8_t;  // core/frame.h
 enum class ColorRange : std::uint8_t;
 
 struct Av1Grain {
-  // L'image décodée que le grain suppose : sa taille, sa profondeur et sa matrice YCbCr. L'affichage
-  // synthétise le grain à cette taille et dans cet espace, quelle que soit la taille de l'image agrandie.
+  // The decoded image the grain assumes: its size, its depth and its YCbCr matrix. The display synthesizes
+  // the grain at this size and in this space, whatever the size of the upscaled image.
   int width = 0;
   int height = 0;
   int bit_depth = 8;
@@ -21,7 +21,7 @@ struct Av1Grain {
   ColorRange range{};
   std::uint64_t seed = 0;
   int num_y_points = 0;
-  std::array<std::array<std::uint8_t, 2>, 14> y_points{};  // valeur, échelle
+  std::array<std::array<std::uint8_t, 2>, 14> y_points{};  // value, scaling
   bool chroma_scaling_from_luma = false;
   std::array<int, 2> num_uv_points{};  // Cb, Cr
   std::array<std::array<std::array<std::uint8_t, 2>, 10>, 2> uv_points{};
@@ -39,7 +39,8 @@ struct Av1Grain {
   friend bool operator==(const Av1Grain&, const Av1Grain&) = default;
 };
 
-// Le grain change-t-il l'image ? Sans point d'échelle ni chroma tirée de la luma, la synthèse n'ajoute rien.
+// Does the grain change the image? Without a scaling point or chroma derived from luma, synthesis adds
+// nothing.
 constexpr bool grain_visible(const Av1Grain& grain) {
   return grain.num_y_points > 0 || grain.chroma_scaling_from_luma || grain.num_uv_points[0] > 0 ||
          grain.num_uv_points[1] > 0;

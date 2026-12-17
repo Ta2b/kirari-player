@@ -1,5 +1,5 @@
-// Contrats de la vague 2 entre modules : appareil de rendu, ring de sortie, écran.
-// Leurs valeurs par défaut doivent être sûres : rien d'inventé, rien d'activé en silence.
+// Contracts between modules: rendering device, output ring, display. Their default values must be safe:
+// nothing invented, nothing silently enabled.
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -39,7 +39,7 @@ TEST_CASE("GpuDevice : le fabricant se déduit de l'identifiant PCI", "[contract
   GpuDevice rtx{.api = GpuApi::Vulkan, .pci_vendor = pci::kNvidia, .name = "NVIDIA GeForce RTX 4070 Ti"};
   rtx.vulkan.emplace();
   CHECK(rtx.vendor() == GpuVendor::Nvidia);
-  // Sans verrou ni file de décodage, rien n'est partagé par défaut.
+  // Without a lock or a decode queue, nothing is shared by default.
   CHECK(rtx.vulkan->lock_queue == nullptr);
   CHECK(rtx.vulkan->unlock_queue == nullptr);
   CHECK_FALSE(rtx.vulkan->video_decode);
@@ -70,14 +70,14 @@ TEST_CASE("Ring : un SlotFree porte la génération du ring et passe par la boî
   const auto* slot = std::get_if<SlotFree>(&*freed);
   REQUIRE(slot != nullptr);
   CHECK(slot->slot == 3);
-  CHECK(slot->semaphore_value == 8);  // ready_value 7 du protocole, plus un
+  CHECK(slot->semaphore_value == 8);  // ready_value 7 of the protocol, plus one
   CHECK(slot->generation == 2);
 }
 
 TEST_CASE("Ring : chaque image rend son slot, et les valeurs du sémaphore croissent", "[contracts]") {
-  // Trois tours d'un même slot : gpu attend la libération et signale la valeur suivante,
-  // impaire ; main rend la paire suivante, même pour une image jetée (époque passée).
-  std::uint64_t released = 0;  // rien à attendre au premier tour
+  // Three rounds of the same slot: gpu waits for the release and signals the next value, which is odd; main
+  // returns the next pair, even for a dropped frame (past epoch).
+  std::uint64_t released = 0;  // nothing to wait for on the first round
   for (std::uint32_t round = 0; round < 3; ++round) {
     const RingFrame frame{.slot = 2, .generation = 5, .epoch = round, .ready_value = released + 1};
     CHECK(frame.ready_value % 2 == 1);
@@ -89,13 +89,13 @@ TEST_CASE("Ring : chaque image rend son slot, et les valeurs du sémaphore crois
     released = freed.semaphore_value;
   }
   CHECK(released == 6);
-  CHECK(kRingLayout == 1U);  // VK_IMAGE_LAYOUT_GENERAL, dans les deux sens
+  CHECK(kRingLayout == 1U);  // VK_IMAGE_LAYOUT_GENERAL, in both directions
 }
 
 namespace {
 
-// Une image d'une autre mémoire que Vulkan, comme un faux de test ou un module futur qui ne
-// redéfinit que l'essentiel : l'accès Vulkan doit refuser, jamais rendre un état inventé.
+// A frame in memory other than Vulkan, like a test fake or a future module that only redefines the
+// essentials: Vulkan access must refuse, never return an invented state.
 class HostOnly final : public FrameData {
  public:
   FrameMemory memory() const override { return FrameMemory::Host; }
@@ -115,9 +115,9 @@ TEST_CASE("FrameData : sans redéfinition, l'accès Vulkan est refusé", "[contr
   auto access = frame.begin_vulkan_access();
   REQUIRE_FALSE(access);
   CHECK(access.error().code == RefusalCode::FormatUnsupported);
-  frame.end_vulkan_access({}, true);  // sans effet
+  frame.end_vulkan_access({}, true);  // no effect
 
   const VulkanImageAccess none;
-  CHECK(none.state.layout == 0U);                  // VK_IMAGE_LAYOUT_UNDEFINED : rien de supposé
+  CHECK(none.state.layout == 0U);                  // VK_IMAGE_LAYOUT_UNDEFINED: nothing assumed
   CHECK(none.state.queue_family == 0xFFFF'FFFFU);  // VK_QUEUE_FAMILY_IGNORED
 }

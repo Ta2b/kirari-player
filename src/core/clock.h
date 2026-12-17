@@ -1,7 +1,6 @@
-// Horloge maître de la lecture. D'ordinaire l'audio la publie, sur tout écran ;
-// sous calage sur l'écran (ou sans son), present la publie et l'audio la suit
-// en se rééchantillonnant. present et gpu la lisent sans attendre.
-// Fait partie de core_types : aucune dépendance hors bibliothèque standard.
+// Playback master clock. Usually audio publishes it, on any display; when locked to the display (or without
+// sound), present publishes it and audio follows by resampling. present and gpu read it without waiting. Part
+// of core_types: no dependency outside the standard library.
 #pragma once
 
 #include <chrono>
@@ -11,22 +10,22 @@
 
 namespace kirari {
 
-// Instant hôte en microsecondes, sur l'horloge monotone commune à tous les threads.
+// Host instant in microseconds, on the monotonic clock shared by all threads.
 inline std::int64_t host_now_us() {
   const auto now = std::chrono::steady_clock::now().time_since_epoch();
   return std::chrono::duration_cast<std::chrono::microseconds>(now).count();
 }
 
-// Point de référence d'une horloge : le temps média vaut media_us à l'instant
-// hôte host_us, puis avance de rate microsecondes média par microseconde hôte.
+// Reference point of a clock: media time equals media_us at host instant host_us, then advances by rate media
+// microseconds per host microsecond.
 struct ClockSnapshot {
   std::int64_t media_us = 0;
   std::int64_t host_us = 0;
-  double rate = 0.0;        // 0 en pause, 1 à vitesse nominale
-  std::uint32_t epoch = 0;  // époque du Flush dont vient la position
-  bool valid = false;       // false : position inconnue depuis le dernier Flush
+  double rate = 0.0;        // 0 when paused, 1 at nominal speed
+  std::uint32_t epoch = 0;  // epoch of the Flush the position comes from
+  bool valid = false;       // false: position unknown since the last Flush
 
-  // Temps média extrapolé à l'instant hôte host.
+  // Media time extrapolated to host instant host.
   std::int64_t media_at(std::int64_t host) const {
     const auto here = static_cast<std::uint64_t>(host), origin = static_cast<std::uint64_t>(host_us);
     const double delta =
@@ -49,7 +48,7 @@ struct ClockSnapshot {
   }
 };
 
-// Ce que lisent present et gpu, quel que soit le maître. Un seul thread écrit.
+// What present and gpu read, whoever the master is. A single thread writes.
 class MasterClock {
  public:
   virtual ~MasterClock() = default;

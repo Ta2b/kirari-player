@@ -1,13 +1,13 @@
-// Boucle à verrouillage de phase du second ordre pour l'horloge audio (étape 6.9). Pure.
+// Second-order phase-locked loop for the audio clock. Pure.
 //
-// Chaque lecture donne l'écart brut entre l'horloge audio et la référence ; la boucle le filtre, suit une
-// dérive constante sans erreur, recale d'un coup au-delà de 20 ms, et propose une correction de vitesse
-// bornée à ±0,05 %.
+// Each reading gives the raw offset between the audio clock and the reference; the loop filters it, follows a
+// constant drift without error, resyncs at once beyond 20 ms, and proposes a speed correction bounded to
+// ±0.05 %.
 //
-// La boucle est réglée en temps, pas en lectures (A12-11) : la dérive se compte en µs par µs et les gains
-// (Kp 0,1 et Ki 0,005 pour une lecture toutes les 20 ms) s'appliquent au prorata de l'intervalle. Une
-// lecture perdue ou un périphérique plus lent (quantum PipeWire de 21 ms contre 10 ms sous WASAPI) ne
-// changent ni la vitesse proposée ni la constante de temps.
+// The loop is tuned in time, not in readings: drift counts in µs per µs and the gains (Kp 0.1 and Ki 0.005
+// for one reading every 20 ms) apply in proportion to the interval. A lost reading or a slower device
+// (PipeWire quantum of 21 ms against 10 ms under WASAPI) changes neither the proposed speed nor the time
+// constant.
 #pragma once
 
 #include <algorithm>
@@ -24,17 +24,17 @@ class ClockPll {
   static constexpr double kMaxSpeed = 0.0005;
 
   struct Out {
-    double offset_us = 0.0;  // l'écart filtré
-    double speed = 1.0;      // facteur de vitesse proposé
+    double offset_us = 0.0;  // the filtered offset
+    double speed = 1.0;      // proposed speed factor
   };
 
-  // L'intervalle de lecture pour lequel kKp et kKi sont donnés.
+  // The reading interval for which kKp and kKi are given.
   static constexpr double kReferenceUs = 20'000.0;
-  // Au-delà, l'intervalle compte pour cela : un gain proportionnel au-dessus de 1 dépasserait la mesure.
+  // Beyond it, the interval counts as this: a proportional gain above 1 would overshoot the measurement.
   static constexpr double kMaxIntervalUs = 5.0 * kReferenceUs;
 
-  // measured_us : écart brut de cette lecture ; interval_us : temps écoulé depuis la précédente (<= 0 :
-  // inconnu, compté pour kReferenceUs).
+  // measured_us: raw offset of this reading; interval_us: time since the previous one (<= 0: unknown, counted
+  // as kReferenceUs).
   Out update(double measured_us, double interval_us) {
     if (!locked_ || std::abs(measured_us - phase_) > kStepUs) {
       phase_ = measured_us;
@@ -43,7 +43,8 @@ class ClockPll {
     } else {
       const double dt = interval_us > 0.0 ? std::min(interval_us, kMaxIntervalUs) : kReferenceUs;
       const double share = dt / kReferenceUs;
-      // La phase avance d'abord de la dérive suivie pendant dt, puis reçoit sa part de l'erreur restante.
+      // The phase first advances by the drift followed during dt, then receives its share of the remaining
+      // error.
       phase_ += rate_ * dt;
       const double error = measured_us - phase_;
       phase_ += std::min(kKp * share, 1.0) * error;
@@ -55,7 +56,7 @@ class ClockPll {
 
  private:
   double phase_ = 0.0;
-  double rate_ = 0.0;  // dérive suivie, en µs par µs
+  double rate_ = 0.0;  // followed drift, in µs per µs
   bool locked_ = false;
 };
 

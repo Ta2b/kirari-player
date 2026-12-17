@@ -1,4 +1,4 @@
-// A33-05 : les mesures au-delà de la capacité ne sont plus ignorées.
+// Measurements beyond the capacity are no longer ignored.
 #include "core/sample_reservoir.h"
 
 #include <algorithm>
@@ -16,7 +16,7 @@ TEST_CASE("Réservoir : sous la capacité, tout est gardé", "[core][profil]") {
 }
 
 TEST_CASE("Réservoir : au-delà, la fin de la lecture compte autant que le début", "[core][profil]") {
-  // Une première moitié à 1 ms, une seconde à 3 ms (la chauffe) : l'échantillon voit les deux.
+  // A first half at 1 ms, a second at 3 ms (the warm-up): the sample sees both.
   SampleReservoir<float> reservoir(1000);
   for (int i = 0; i < 100000; ++i) reservoir.add(i < 50000 ? 1.0F : 3.0F);
   CHECK(reservoir.kept().size() == 1000);

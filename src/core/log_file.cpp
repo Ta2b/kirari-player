@@ -1,5 +1,5 @@
-// Le fichier du journal (log_file.h, B33-06) : un puits spdlog ouvert par son chemin, ses parts et leur
-// rotation d'une séance à l'autre.
+// The log file (log_file.h): a spdlog sink opened by its path, its parts and their rotation from one session
+// to the next.
 #include "core/log_file.h"
 
 #include <chrono>
@@ -36,10 +36,10 @@ class PathFileSink final : public spdlog::sinks::base_sink<std::mutex> {
   void sink_it_(const spdlog::details::log_msg& msg) override {
     spdlog::memory_buf_t formatted;
     formatter_->format(msg, formatted);
-    // Une part pleine passe à la suivante ; jamais avant d'avoir écrit quelque chose (disque plein).
+    // A full part moves to the next one; never before having written something (full disk).
     if (written_ > 0 && written_ + formatted.size() > max_bytes_) rotate();
-    // C20-02 : la part refusée à l'ouverture (un antivirus la tenait pendant la rotation) se rouvre, au plus
-    // une fois par seconde, au lieu de perdre en silence toute la suite de la séance.
+    // The part refused at opening (an antivirus held it during the rotation) is reopened, at most once per
+    // second, instead of silently losing the rest of the session.
     if (!out_.is_open()) reopen();
     if (!out_.is_open()) return;
     out_.write(formatted.data(), static_cast<std::streamsize>(formatted.size()));
@@ -58,8 +58,8 @@ class PathFileSink final : public spdlog::sinks::base_sink<std::mutex> {
       fs::remove(to, error);
       fs::rename(from, to, error);
     }
-    // Le renommage refusé (un antivirus tient l'ancienne part) : la part en cours recommence quand même,
-    // le fichier ne grossit pas sans fin.
+    // The rename refused (an antivirus holds the old part): the current part starts over anyway, so the file
+    // does not grow without end.
     out_.open(file_, std::ios::binary | std::ios::trunc);
     out_.clear();
     written_ = 0;
@@ -103,7 +103,7 @@ void rotate_session_logs(const fs::path& file, int kept, std::size_t parts) {
       if (fs::exists(from, error)) {
         fs::rename(from, to, error);
       } else if (i == 0) {
-        fs::remove(to, error);  // kirari.1.log.1 d'une séance plus ancienne que kirari.log.1
+        fs::remove(to, error);  // kirari.1.log.1 from a session older than kirari.log.1
       }
     }
   }

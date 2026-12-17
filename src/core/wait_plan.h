@@ -1,6 +1,6 @@
-// Attendre une échéance à la microseconde (étape 6.7) : une attente grossière du système jusqu'à
-// 1,5 ms (2,5 ms sous Windows) avant l'échéance, puis une attente absolue précise. Fonction pure ; l'appelant
-// fait les attentes (SDL_WaitEventTimeout, puis sleep_until_precise de loop_wait.cpp).
+// Waiting for a deadline to the microsecond: a coarse system wait until 1.5 ms (2.5 ms on Windows) before the
+// deadline, then a precise absolute wait. Pure function; the caller does the waits (SDL_WaitEventTimeout,
+// then sleep_until_precise from loop_wait.cpp).
 #pragma once
 
 #include <algorithm>
@@ -9,14 +9,14 @@
 namespace kirari::core {
 
 inline constexpr std::int64_t kWaitMarginUs = 1500;
-// Sous Windows, l'attente grossière (SDL_WaitEventTimeout) dort comme Sleep, qui glisse de 1 à 2 ms même avec
-// timeBeginPeriod(1) : une marge de 1,5 ms laissait le réveil tomber après l'échéance (le tour qui choisit
-// l'image en retard d'une fraction de période à 165 Hz). Le minuteur haute résolution fait le reste.
+// On Windows, the coarse wait (SDL_WaitEventTimeout) sleeps like Sleep, which slips by 1 to 2 ms even with
+// timeBeginPeriod(1): a 1.5 ms margin let the wake-up fall after the deadline (the round that picks the frame
+// late by a fraction of a period at 165 Hz). The high-resolution timer does the rest.
 inline constexpr std::int64_t kWaitMarginWindowsUs = 2500;
 
 struct WaitPlan {
-  std::int64_t coarse_ms = 0;         // attente grossière (0 : passer directement à la précise)
-  std::int64_t precise_until_us = 0;  // échéance de l'attente absolue
+  std::int64_t coarse_ms = 0;         // coarse wait (0: go straight to the precise one)
+  std::int64_t precise_until_us = 0;  // deadline of the absolute wait
 };
 
 inline WaitPlan wait_plan(std::int64_t now_us, std::int64_t deadline_us,

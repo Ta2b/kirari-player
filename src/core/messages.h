@@ -1,4 +1,4 @@
-// Messages échangés entre threads par leurs boîtes Inbox. Fait partie de core_types.
+// Messages exchanged between threads through their Inbox. Part of core_types.
 #pragma once
 
 #include <array>
@@ -8,30 +8,30 @@
 
 namespace kirari {
 
-// Le consommateur rend une place : le producteur peut réessayer try_push.
+// The consumer gives a slot back: the producer can retry try_push.
 struct Credit {
   std::uint32_t count = 1;
 };
 
-// Un slot du ring revient au thread gpu après le rendu qui l'a lu (protocole : core/ring.h).
+// A ring slot returns to the gpu thread after the render that read it (protocol: core/ring.h).
 struct SlotFree {
   std::uint32_t slot = 0;
-  std::uint64_t semaphore_value = 0;  // valeur du sémaphore du slot à attendre côté GPU
-  std::uint32_t generation = 0;       // génération du ring ; celui d'un ring remplacé est ignoré
+  std::uint64_t semaphore_value = 0;  // value of the slot's semaphore to wait for on the GPU
+  std::uint32_t generation = 0;       // ring generation; that of a replaced ring is ignored
 };
 
-// Vide les files au seek ou au changement de Plan ; les images d'époque < epoch sont jetées.
+// Empties the queues on a seek or a Plan change; frames of epoch < epoch are dropped.
 struct Flush {
   std::uint32_t epoch = 0;
 };
 
-// La source a livré la dernière image de l'époque : un étage qui attend la suivante (DistilDRBA)
-// produit alors la dernière sans elle.
+// The source delivered the last frame of the epoch: a stage waiting for the next one (DistilDRBA) then
+// produces the last one without it.
 struct StreamEnd {
   std::uint32_t epoch = 0;
 };
 
-// Base opaque d'un Program (moteurs d'un Plan), construit par prepare, exécuté par gpu.
+// Opaque base of a Program (engines of a Plan), built by prepare, run by gpu.
 class ProgramBase {
  public:
   virtual ~ProgramBase() = default;
@@ -42,27 +42,27 @@ struct Install {
   std::shared_ptr<const ProgramBase> program;
 };
 
-// Commandes de l'utilisateur, routées par app vers les threads concernés.
+// User commands, routed by app to the threads concerned.
 namespace cmd {
 struct Play {};
 struct Pause {};
 struct TogglePause {};
 struct Seek {
   std::int64_t target_us = 0;
-  bool exact = true;  // false : point clé le plus proche
+  bool exact = true;  // false: nearest keyframe
 };
 struct SeekRelative {
   std::int64_t delta_us = 0;
   bool exact = true;
 };
 struct StepFrame {
-  int direction = 1;  // +1 avant, -1 arrière
+  int direction = 1;  // +1 forward, -1 backward
 };
 struct ProcessingOff {};
 struct ToggleGrade {};
 struct ToggleInterpolation {};
 struct ToggleOsd {};
-// La réplique précédente (−1) ou suivante (+1) du sous-titre affiché, comme le sub-seek de mpv.
+// The previous (−1) or next (+1) line of the displayed subtitle, like mpv's sub-seek.
 struct SubtitleSeek {
   int direction = 1;
 };
@@ -70,7 +70,7 @@ struct SetAudioDelay {
   std::int64_t delay_us = 0;
 };
 struct SetVolume {
-  float gain = 1.0F;  // 0 à 2
+  float gain = 1.0F;  // 0 to 2
 };
 struct Quit {};
 }  // namespace cmd

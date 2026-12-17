@@ -1,6 +1,6 @@
-// xxHash64 maison contre la bibliothèque de référence : les valeurs attendues viennent de xxhash 4.1.0
-// (Python, xxh64_intdigest), une par chemin de l'algorithme (vide, octets seuls, mot de 4, mots de 8, voies
-// de 32 octets, graine).
+// In-house xxHash64 against the reference library: the expected values come from xxhash 4.1.0 (Python,
+// xxh64_intdigest), one per path of the algorithm (empty, lone bytes, 4-byte word, 8-byte words, 32-byte
+// lanes, seed).
 #include "core/xxh64.h"
 
 #include <cstdint>

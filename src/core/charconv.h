@@ -1,6 +1,6 @@
-// std::from_chars, flottants compris là où la bibliothèque standard ne les lit pas encore (libc++
-// de Xcode 16, sans __cpp_lib_to_chars) : repli par un flux en locale « C », sans dépendre de la
-// locale du processus. Mêmes règles qu'ailleurs pour l'appelant : il vérifie ec et ptr.
+// std::from_chars, floating point included where the standard library does not read it yet (Xcode 16's
+// libc++, without __cpp_lib_to_chars): fallback through a stream in the "C" locale, independent of the
+// process locale. Same rules as elsewhere for the caller: it checks ec and ptr.
 #pragma once
 
 #include <charconv>
@@ -24,7 +24,7 @@ std::from_chars_result from_chars(const char* first, const char* last, T& value)
   if constexpr (!std::is_floating_point_v<T>) {
     return std::from_chars(first, last, value);
   } else {
-    // Comme std::from_chars : ni blanc ni « + » en tête.
+    // Like std::from_chars: no leading whitespace or "+".
     if (first == last || *first == '+' || *first == ' ' || *first == '\t') {
       return {first, std::errc::invalid_argument};
     }
@@ -40,7 +40,7 @@ std::from_chars_result from_chars(const char* first, const char* last, T& value)
 #endif
 }
 
-// text lu en entier, sans rien avant ni après ; rien sinon.
+// text read whole, nothing before or after; nothing otherwise.
 inline std::optional<int> parse_int(std::string_view text) {
   int value = 0;
   const auto [stop, error] = std::from_chars(text.data(), text.data() + text.size(), value);

@@ -1,9 +1,8 @@
-// Boîte de messages d'un thread : plusieurs producteurs, un seul consommateur.
+// A thread's message inbox: several producers, a single consumer.
 //
-// Chaque type de message a sa propre borne. Quand try_push échoue, le
-// producteur n'attend pas ici : il attend dans sa propre boîte un crédit du
-// consommateur. wait() est le seul point d'attente du thread propriétaire ; try_pop
-// prend ce qui attend déjà sans attendre.
+// Each message type has its own bound. When try_push fails, the producer does not wait here: it waits in its
+// own inbox for a credit from the consumer. wait() is the owner thread's only waiting point; try_pop takes
+// what is already waiting without waiting.
 #pragma once
 
 #include <array>
@@ -31,8 +30,8 @@ class Inbox {
   Inbox(const Inbox&) = delete;
   Inbox& operator=(const Inbox&) = delete;
 
-  // false si la borne de M est atteinte ; le message n'est alors pas pris. reserved : un emplacement de plus
-  // que la borne, gardé au message qui ne doit pas se perdre (un refus fatal derrière 64 refus, P2.25).
+  // false if M's bound is reached; the message is then not taken. reserved: one slot more than the bound,
+  // kept for the message that must not be lost (a fatal refusal behind 64 refusals).
   template <class M>
   [[nodiscard]] bool try_push(M&& message, bool reserved = false) {
     constexpr std::size_t kind = index_of<std::remove_cvref_t<M>>();
@@ -41,7 +40,7 @@ class Inbox {
     {
       std::scoped_lock lock(mutex_);
       if (counts_[kind] >= bounds_[kind] + (reserved ? 1U : 0U)) return false;
-      // Compté après la construction : un message qui lève (mémoire épuisée) ne garde pas sa place (C20-07).
+      // Counted after construction: a message that throws (out of memory) does not keep its slot.
       queue_.emplace_back(std::in_place_index<kind>, std::forward<M>(message));
       ++counts_[kind];
       waker = waker_;
@@ -52,8 +51,8 @@ class Inbox {
     return true;
   }
 
-  // Appelé après chaque message reçu, depuis le thread du producteur : réveille un propriétaire qui
-  // n'attend pas dans wait() (la boucle d'affichage attend les événements de la fenêtre). nullptr : aucun.
+  // Called after each received message, from the producer's thread: wakes an owner that does not wait in
+  // wait() (the display loop waits for window events). nullptr: none.
   using Waker = void (*)(void* context);
   void set_waker(Waker waker, void* context) {
     std::scoped_lock lock(mutex_);
@@ -61,16 +60,16 @@ class Inbox {
     waker_context_ = context;
   }
 
-  // Attend le prochain message, dans l'ordre d'arrivée tous types confondus.
-  // Renvoie std::nullopt quand l'arrêt du thread est demandé.
+  // Waits for the next message, in arrival order across all types. Returns std::nullopt when the thread is
+  // asked to stop.
   std::optional<Message> wait(std::stop_token stop) {
     std::unique_lock lock(mutex_);
     if (!ready_.wait(lock, std::move(stop), [this] { return !queue_.empty(); })) return std::nullopt;
     return pop();
   }
 
-  // Comme wait, au plus timeout : std::nullopt aussi quand il passe sans message (stop.stop_requested()
-  // les distingue). Pour un thread qui surveille autre chose pendant qu'il attend (RingStage, étape 11.5).
+  // Like wait, for at most timeout: std::nullopt also when it passes without a message (stop.stop_requested()
+  // tells them apart). For a thread that watches something else while waiting (RingStage).
   template <class Rep, class Period>
   std::optional<Message> wait_for(std::stop_token stop, std::chrono::duration<Rep, Period> timeout) {
     std::unique_lock lock(mutex_);
@@ -79,7 +78,7 @@ class Inbox {
     return pop();
   }
 
-  // Le prochain message s'il y en a déjà un, sans attendre ; std::nullopt sinon.
+  // The next message if one is already there, without waiting; std::nullopt otherwise.
   std::optional<Message> try_pop() {
     std::scoped_lock lock(mutex_);
     if (queue_.empty()) return std::nullopt;

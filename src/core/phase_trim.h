@@ -1,20 +1,19 @@
-// Calage de phase de la vitesse sur un écran fixe (A12-06). Pur.
+// Phase locking of the speed on a fixed-rate display. Pure.
 //
-// core/pacing.h cale la fréquence : la vitesse qui fait tenir à chaque image un nombre entier de vsyncs.
-// Mais la fréquence de l'écran n'est connue qu'à quelques millièmes de hertz près (0,002 Hz à 144 Hz : 14
-// millionièmes). Sans rattrapage du reste, l'échéance des images glisse lentement sur la grille des vblanks,
-// et une image est doublée ou sautée chaque fois qu'elle passe le milieu de deux vblanks (une toutes les huit
-// minutes à 144 Hz).
+// core/pacing.h fits the frequency: the speed that makes each frame hold a whole number of vsyncs. But the
+// display frequency is only known to a few thousandths of a hertz (0.002 Hz at 144 Hz: 14 parts per million).
+// Without catching up the remainder, the frame deadline slowly slides over the vblank grid, and a frame is
+// doubled or skipped each time it crosses the middle between two vblanks (one every eight minutes at 144 Hz).
 //
-// Cette boucle ramène l'échéance des images sur le vblank : chaque image neuve donne sa position sur la
-// grille mesurée, en fraction de période (0 : pile sur un vblank ; ±0,5 : au milieu de deux), et la vitesse
-// reçoit une correction proportionnelle à cette position lissée, bornée à kMaxTrim. Elle ne change que par
-// pas de kStep et au plus une fois par kMinGapUs : l'audio, qui suit la vitesse par rééchantillonnage, ne
-// reçoit pas un ordre par image.
+// This loop brings the frame deadline back onto the vblank: each new frame gives its position on the measured
+// grid, as a fraction of a period (0: right on a vblank; ±0.5: midway between two), and the speed receives a
+// correction proportional to this smoothed position, bounded to kMaxTrim. It only changes in steps of kStep
+// and at most once per kMinGapUs: audio, which follows the speed by resampling, does not receive an order per
+// frame.
 //
-// Une image en retard sur son vblank (position positive) demande d'aller plus vite : correction positive.
-// Régime : pour une erreur de fréquence e, la position se stabilise à e / kGain (14 millionièmes : 0,07
-// période), loin du milieu ; constante de temps d'une période / kGain (35 s à 144 Hz).
+// A frame late on its vblank (positive position) asks to go faster: positive correction. Steady state: for a
+// frequency error e, the position settles at e / kGain (14 parts per million: 0.07 period), far from the
+// middle; time constant of one period / kGain (35 s at 144 Hz).
 #pragma once
 
 #include <algorithm>
@@ -25,21 +24,21 @@ namespace kirari::core {
 
 class PhaseTrim {
  public:
-  static constexpr double kGain = 200e-6;     // correction par période d'écart
-  static constexpr double kMaxTrim = 100e-6;  // ±0,01 % : sous la borne de la synchro (pacing.h)
-  static constexpr double kStep = 2e-6;       // pas de la correction publiée
-  static constexpr double kSmoothing = 0.05;  // lissage de la position, par image
+  static constexpr double kGain = 200e-6;     // correction per period of offset
+  static constexpr double kMaxTrim = 100e-6;  // ±0.01 %: under the bound of the sync (pacing.h)
+  static constexpr double kStep = 2e-6;       // step of the published correction
+  static constexpr double kSmoothing = 0.05;  // smoothing of the position, per frame
   static constexpr std::int64_t kMinGapUs = 1'000'000;
-  static constexpr int kMinSamples = 24;  // positions vues avant la première correction
+  static constexpr int kMinSamples = 24;  // positions seen before the first correction
 
-  // La position d'une image neuve sur la grille des vblanks : son numéro fractionnaire (VblankGrid::index_of
-  // de l'instant où son pts tombe sur l'horloge). Rend vrai quand la correction publiée change.
+  // The position of a new frame on the vblank grid: its fractional index (VblankGrid::index_of of the instant
+  // where its pts falls on the clock). Returns true when the published correction changes.
   bool note(double vblank_index, std::int64_t now_us) {
     const double position = vblank_index - std::round(vblank_index);  // [−0,5 ; 0,5]
     if (samples_ == 0) {
       position_ = position;
     } else {
-      // L'écart le plus court : une position qui passe de +0,49 à −0,49 n'a bougé que de 0,02.
+      // The shortest distance: a position going from +0.49 to −0.49 only moved by 0.02.
       double delta = position - position_;
       delta -= std::round(delta);
       position_ += kSmoothing * delta;
@@ -55,11 +54,11 @@ class PhaseTrim {
     return true;
   }
 
-  // La correction de vitesse à ajouter à celle du calage (0 : aucune).
+  // The speed correction to add to the fit's (0: none).
   double trim() const { return trim_; }
-  // La position lissée, en fraction de période.
+  // The smoothed position, as a fraction of a period.
   double position() const { return position_; }
-  // Autre écran, autre cadence, seek, calage coupé : tout repart.
+  // Another display, another frame rate, seek, fit turned off: everything starts over.
   void reset() { *this = PhaseTrim{}; }
 
  private:

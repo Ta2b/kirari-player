@@ -1,5 +1,5 @@
-// Le registre du retour de présentation (core/present_ledger.h), avec un pilote simulé : file de retour
-// bornée, dates rendues en retard et dans le désordre.
+// The presentation feedback ledger (core/present_ledger.h), with a simulated driver: bounded feedback queue,
+// dates returned late and out of order.
 #include "core/present_ledger.h"
 
 #include <cstdint>
@@ -17,8 +17,8 @@ using namespace kirari::core;
 
 namespace {
 
-// Le pilote : chaque présentation datée paraît au vblank suivant sa soumission ; sa date se relit deux
-// présentations plus tard, au plus `queue` en attente à la fois.
+// The driver: each dated presentation appears at the vblank after its submission; its date is read back two
+// presentations later, at most `queue` pending at a time.
 struct Driver {
   std::size_t queue = 16;
   std::deque<std::pair<std::uint64_t, std::int64_t>> waiting;  // id, date d'affichage
@@ -33,12 +33,12 @@ TEST_CASE("retour de présentation : 600 images, chacune revient avec son vblank
   std::uniform_real_distribution<double> jitter(-300.0, 300.0);
   PresentLedger ledger;
   VblankClock clock;
-  clock.set_nominal_period(1e6 / 165.0);  // l'écran s'annonce à 165 Hz
+  clock.set_nominal_period(1e6 / 165.0);  // the display announces 165 Hz
   Driver driver;
   std::set<std::uint64_t> seen;
   for (int i = 0; i < 600; ++i) {
     const auto now = static_cast<std::int64_t>(1'000'000.0 + period * static_cast<double>(i));
-    // La relecture, avant la présentation : ce qui a paru, deux par deux et dans le désordre.
+    // The readback, before the presentation: what appeared, two by two and out of order.
     while (driver.waiting.size() > 2) {
       auto first = driver.waiting.front();
       driver.waiting.pop_front();
@@ -58,7 +58,7 @@ TEST_CASE("retour de présentation : 600 images, chacune revient avec son vblank
   CHECK(ledger.returned() == 600);
   CHECK(ledger.lost() == 0);
   CHECK(ledger.in_flight() == 0);
-  CHECK_FALSE(ledger.report(5, 0).has_value());  // déjà rendue
+  CHECK_FALSE(ledger.report(5, 0).has_value());  // already returned
   CHECK(clock.hz() == Approx(164.78).margin(0.01));
 }
 
@@ -68,7 +68,7 @@ TEST_CASE("retour de présentation : file pleine forcée, les demandes reprennen
   std::uint64_t timed = 0;
   for (int i = 0; i < 300; ++i) {
     const std::int64_t now = 1'000'000 + std::int64_t{i} * 6'069;
-    // Une date sur deux seulement est prête au tour suivant.
+    // Only one date in two is ready at the next round.
     if (!driver.waiting.empty() && i % 2 == 0) {
       CHECK(ledger.report(driver.waiting.front().first, now - 3'000).has_value());
       driver.waiting.pop_front();
@@ -76,7 +76,7 @@ TEST_CASE("retour de présentation : file pleine forcée, les demandes reprennen
     const PresentLedger::Issue issue = ledger.issue(now, 0);
     if (!issue.timing) continue;
     if (driver.full()) {
-      ledger.queue_full();  // VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT : l'image part quand même
+      ledger.queue_full();  // VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT: the frame goes out anyway
       CHECK(ledger.suspended());
       continue;
     }
@@ -84,7 +84,7 @@ TEST_CASE("retour de présentation : file pleine forcée, les demandes reprennen
     driver.waiting.emplace_back(issue.id, now);
   }
   CHECK(ledger.issued() == 300);
-  CHECK(timed >= 100);  // jamais bloqué : une demande reprend à chaque retour
+  CHECK(timed >= 100);  // never blocked: a request resumes at each feedback
   CHECK(ledger.returned() + ledger.untimed() + ledger.in_flight() == ledger.issued());
   CHECK(ledger.lost() == 0);
 }
@@ -96,7 +96,7 @@ TEST_CASE("retour de présentation : une nouvelle swapchain perd ce qui était e
   ledger.forget();
   CHECK(ledger.lost() == 2);
   CHECK_FALSE(ledger.report(1, 30).has_value());
-  CHECK(ledger.issue(40, 0).id == 3);  // les identifiants restent croissants
+  CHECK(ledger.issue(40, 0).id == 3);  // identifiers stay increasing
   CHECK_FALSE(ledger.issue(50, 0, false).timing);
   CHECK(ledger.untimed() == 1);
 }

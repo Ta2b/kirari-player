@@ -1,4 +1,4 @@
-// Le registre des présentations en vol et le recalage des domaines de temps (present_ledger.h).
+// The ledger of in-flight presentations and the realignment of time domains (present_ledger.h).
 #include "core/present_ledger.h"
 
 #include <algorithm>
@@ -32,7 +32,7 @@ std::optional<PresentSample> PresentLedger::report(std::uint64_t id, std::int64_
       .id = id, .submit_us = it->submit_us, .target_us = it->target_us, .visible_us = visible_us};
   pending_.erase(it);
   ++returned_;
-  suspended_ = false;  // la file de retour a fait de la place
+  suspended_ = false;  // the feedback queue made room
   return sample;
 }
 

@@ -1,5 +1,5 @@
-// Image décodée et description de couleur : ce que media remet à gpu.
-// Fait partie de core_types : aucune dépendance hors bibliothèque standard.
+// Decoded frame and color description: what media hands to gpu. Part of core_types: no dependency outside the
+// standard library.
 #pragma once
 
 #include <array>
@@ -18,10 +18,9 @@ namespace kirari {
 
 // --- Horodatage ---
 
-// Horodatage inconnu, partout où un pts tient dans un std::int64_t (DecodedFrame, ring,
-// paquets). media traduit AV_NOPTS_VALUE de FFmpeg en kNoPts ; un module qui préfère
-// std::optional (core/cadence) passe par known_pts et pts_or_unknown, les deux seules
-// conversions. Un calcul sur un pts doit d'abord écarter kNoPts.
+// Unknown timestamp, wherever a pts fits in a std::int64_t (DecodedFrame, ring, packets). media translates
+// FFmpeg's AV_NOPTS_VALUE into kNoPts; a module that prefers std::optional (core/cadence) goes through
+// known_pts and pts_or_unknown, the only two conversions. A computation on a pts must first rule out kNoPts.
 inline constexpr std::int64_t kNoPts = std::numeric_limits<std::int64_t>::min();
 
 constexpr std::optional<std::int64_t> known_pts(std::int64_t pts_us) {
@@ -33,28 +32,28 @@ constexpr std::int64_t pts_or_unknown(std::optional<std::int64_t> pts_us) {
   return pts_us.value_or(kNoPts);
 }
 
-// --- Format et couleur ---
+// --- Format and color ---
 
 enum class PixelFormat : std::uint8_t {
-  Nv12,       // 8 bits, chroma entrelacée
-  P010,       // 10 bits dans 16, chroma entrelacée
-  P016,       // 16 bits, chroma entrelacée
-  Yuv420p,    // 8 bits planaire
-  Yuv420p10,  // 10 bits dans 16, planaire
-  Yuv444p16,  // repli prouvé du ring
-  Yuv422p16,  // 16 bits 4:2:2 planaire, décodage logiciel sous TensorRT seulement (DecoderOptions::host_422)
-  Rgba16Unorm,  // format par défaut du ring
+  Nv12,         // 8 bits, interleaved chroma
+  P010,         // 10 bits in 16, interleaved chroma
+  P016,         // 16 bits, interleaved chroma
+  Yuv420p,      // 8 bits planaire
+  Yuv420p10,    // 10 bits in 16, planar
+  Yuv444p16,    // proven fallback of the ring
+  Yuv422p16,    // 16-bit planar 4:2:2, software decoding only (DecoderOptions::host_422)
+  Rgba16Unorm,  // default ring format
   Rgba8Unorm,
 };
 
 enum class ColorMatrix : std::uint8_t { Bt601, Bt709, Bt2020Ncl, Rgb };
 enum class ColorRange : std::uint8_t { Limited, Full };
 enum class Transfer : std::uint8_t { Bt1886, Srgb, Linear, Pq, Hlg };
-// DciP3 : SMPTE 431 (blanc DCI) ; DisplayP3 : SMPTE 432 (mêmes primaires, blanc D65).
+// DciP3: SMPTE 431 (DCI white); DisplayP3: SMPTE 432 (same primaries, D65 white).
 enum class Primaries : std::uint8_t { Bt709, Bt601_625, Bt601_525, Bt2020, DciP3, DisplayP3 };
 enum class ChromaSiting : std::uint8_t { Left, Center, TopLeft };
 
-// Métadonnées HDR10 : affichage de mastering (SMPTE ST 2086) et niveaux de lumière.
+// HDR10 metadata: mastering display (SMPTE ST 2086) and light levels.
 struct HdrMetadata {
   std::array<float, 6> primaries_xy{};  // R, G, B en (x, y)
   std::array<float, 2> white_xy{};
@@ -73,107 +72,106 @@ struct ColorInfo {
   std::optional<HdrMetadata> hdr;
 };
 
-// --- Mémoire des pixels ---
+// --- Pixel memory ---
 
-// Où vivent les pixels d'une image.
+// Where the pixels of a frame live.
 enum class FrameMemory : std::uint8_t { Host, Cuda, Vulkan, D3d11, VaApi, VideoToolbox };
 
-// État d'une image Vulkan entre deux soumissions, comme l'AVVkFrame le note.
+// State of a Vulkan image between two submissions, as the AVVkFrame records it.
 struct VulkanImageState {
   std::uint32_t layout = 0;                   // VkImageLayout ; 0 : VK_IMAGE_LAYOUT_UNDEFINED
-  std::uint32_t queue_family = 0xFFFF'FFFFU;  // VK_QUEUE_FAMILY_IGNORED : image partagée (CONCURRENT)
+  std::uint32_t queue_family = 0xFFFF'FFFFU;  // VK_QUEUE_FAMILY_IGNORED: shared image (CONCURRENT)
 };
 
-// Ce qu'une soumission qui lit une image Vulkan doit respecter (hwcontext_vulkan.h) : attendre
-// wait_value, partir de state par sa première barrière, signaler signal_value.
+// What a submission that reads a Vulkan image must respect (hwcontext_vulkan.h): wait for wait_value, start
+// from state with its first barrier, signal signal_value.
 struct VulkanImageAccess {
   std::uintptr_t semaphore = 0;    // VkSemaphore timeline de l'image
   std::uint64_t wait_value = 0;    // valeur courante de l'image
   std::uint64_t signal_value = 0;  // wait_value + 1
   VulkanImageState state;
-  // Comment l'image a été créée (AVVulkanFramesContext) : ses usages (VkImageUsageFlags), ses
-  // drapeaux (VkImageCreateFlags) et son format (VkFormat). Un lecteur en lit les plans en place
-  // quand elle est échantillonnable à format mutable ; 0 : inconnu, il la copie.
+  // How the image was created (AVVulkanFramesContext): its usages (VkImageUsageFlags), its flags
+  // (VkImageCreateFlags) and its format (VkFormat). A reader reads its planes in place when it is sampleable
+  // with a mutable format; 0: unknown, it copies it.
   std::uint32_t usage = 0;
   std::uint32_t flags = 0;
   std::uint32_t format = 0;
 };
 
-// Propriétaire des pixels. media l'implémente autour d'une référence AVFrame ;
-// la dernière copie de DecodedFrame relâchée rend le tampon à son pool.
+// Owner of the pixels. media implements it around an AVFrame reference; the last released copy of
+// DecodedFrame returns the buffer to its pool.
 class FrameData {
  public:
   virtual ~FrameData() = default;
   virtual FrameMemory memory() const = 0;
   virtual int plane_count() const = 0;
-  // Mémoire hôte seulement : octets et pas de ligne du plan i.
+  // Host memory only: bytes and row pitch of plane i.
   virtual std::span<const std::byte> host_plane(int plane) const = 0;
   virtual std::size_t host_stride(int plane) const = 0;
-  // Mémoire GPU : pointeur natif du plan i (CUdeviceptr, VkImage, ID3D11Texture2D…).
+  // GPU memory: native pointer of plane i (CUdeviceptr, VkImage, ID3D11Texture2D…).
   virtual std::uintptr_t native_plane(int plane) const = 0;
-  // Mémoire GPU linéaire (Cuda) : pas de ligne du plan i, en octets. 0 pour une mémoire
-  // opaque, dont le pilote seul connaît la disposition (VkImage, texture D3D11, surface
-  // VA-API non exportée, CVPixelBuffer), et pour l'hôte, qui a host_stride.
+  // Linear GPU memory (Cuda): row pitch of plane i, in bytes. 0 for opaque memory, whose layout only the
+  // driver knows (VkImage, D3D11 texture, unexported VA-API surface, CVPixelBuffer), and for the host, which
+  // has host_stride.
   virtual std::size_t native_pitch(int plane) const = 0;
-  // Ce qu'il faut attendre côté GPU avant de lire, 0 si rien : CUevent du flux de décodage
-  // (Cuda), ou VkSemaphore timeline de l'AVVkFrame (Vulkan).
+  // What to wait for on the GPU before reading, 0 if nothing: CUevent of the decode stream (Cuda), or
+  // timeline VkSemaphore of the AVVkFrame (Vulkan).
   virtual std::uintptr_t ready_event() const = 0;
-  // Vulkan : la valeur du sémaphore timeline de ready_event qui marque la fin du décodage,
-  // lue à la livraison. 0 pour un CUevent ou sans attente. Le lecteur garde l'image tant que
-  // sa propre lecture n'est pas achevée côté GPU : FFmpeg peut la réécrire dès qu'elle revient
-  // au pool. Ce n'est qu'un instantané : une lecture Vulkan passe par begin_vulkan_access.
+  // Vulkan: the value of ready_event's timeline semaphore that marks the end of decoding, read at delivery. 0
+  // for a CUevent or without a wait. The player keeps the image until its own read has finished on the GPU:
+  // FFmpeg may rewrite it as soon as it returns to the pool. This is only a snapshot: a Vulkan read goes
+  // through begin_vulkan_access.
   virtual std::uint64_t ready_value() const = 0;
 
-  // Vulkan : ouvre l'accès à l'image le temps d'une soumission, sous le verrou de l'AVVkFrame.
-  // Le décodeur peut garder l'image comme référence et la relire pendant que le lecteur la
-  // tient : chaque soumission suit donc l'état noté dans l'image (valeur, disposition, file),
-  // jamais l'instantané de la livraison. Chaque appel est suivi, sur le même thread, d'un
-  // end_vulkan_access juste après vkQueueSubmit, sans attendre la fin du travail soumis.
-  // Refus : image qui n'est pas en mémoire Vulkan (FormatUnsupported).
+  // Vulkan: opens access to the image for one submission, under the AVVkFrame lock. The decoder may keep the
+  // image as a reference and read it again while the player holds it: each submission therefore follows the
+  // state recorded in the image (value, layout, queue), never the snapshot from delivery. Each call is
+  // followed, on the same thread, by an end_vulkan_access right after vkQueueSubmit, without waiting for the
+  // submitted work to finish. Refusal: image not in Vulkan memory (FormatUnsupported).
   virtual std::expected<VulkanImageAccess, Refusal> begin_vulkan_access() const {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "image sans accès Vulkan"});
   }
-  // Ferme l'accès et rend le verrou. submitted : la soumission signale signal_value, qui
-  // devient la valeur de l'image, et la laisse dans after. false : rien n'a été soumis, l'image
-  // garde sa valeur et son état, sans quoi le décodeur attendrait une valeur jamais signalée.
+  // Closes access and releases the lock. submitted: the submission signals signal_value, which becomes the
+  // image's value, and leaves it in after. false: nothing was submitted, the image keeps its value and state,
+  // otherwise the decoder would wait for a value never signaled.
   virtual void end_vulkan_access(const VulkanImageState& /*after*/, bool /*submitted*/) const {}
 
-  // Mémoire native : le lot d'images (pool du décodeur) d'où vient celle-ci. Deux images du
-  // même lot rendent le même numéro ; une poignée d'image ne désigne un autre objet qu'une fois
-  // son lot détruit. native_pool garde le lot vivant tant que le pointeur rendu l'est : tant
-  // qu'on le tient, aucun autre lot ne peut prendre son numéro. 0 et nul : image hôte.
+  // Native memory: the batch of images (decoder pool) this one comes from. Two images of the same batch
+  // return the same number; an image handle only designates another object once its batch is destroyed.
+  // native_pool keeps the batch alive as long as the returned pointer is: while it is held, no other batch
+  // can take its number. 0 and null: host image.
   virtual std::uintptr_t native_pool_id() const { return 0; }
   virtual std::shared_ptr<const void> native_pool() const { return nullptr; }
 };
 
-// --- Image décodée et livraison ---
+// --- Decoded frame and delivery ---
 
-// Le repli de décodage travaille sur des dimensions paires (chroma 4:2:0, noyaux Vulkan et CUDA) : une
-// source impaire perd sa dernière colonne ou ligne à l'ingestion. TrackInfo garde sa dimension logique ;
-// seule la géométrie des pixels traités utilise cette conversion, dont le lecteur signale le recadrage.
+// The decoding fallback works on even dimensions (4:2:0 chroma, Vulkan and CUDA kernels): an odd source loses
+// its last column or row at ingestion. TrackInfo keeps its logical dimension; only the geometry of the
+// processed pixels uses this conversion, whose crop the player reports.
 constexpr int chain_dimension(int n) {
   return n - (n & 1);
 }
 
 struct DecodedFrame {
-  SourceId id;  // identité explicite : le pool recycle les adresses
+  SourceId id;  // explicit identity: the pool recycles addresses
   int width = 0;
   int height = 0;
   PixelFormat format = PixelFormat::Nv12;
   ColorInfo color;
-  std::int64_t pts_us = kNoPts;  // horodatage de présentation, microsecondes ; kNoPts si inconnu
-  std::int64_t duration_us = 0;  // durée nominale, microsecondes
-  std::uint32_t epoch = 0;       // incrémenté à chaque Flush ; une image d'une époque passée est jetée
+  std::int64_t pts_us = kNoPts;  // presentation timestamp, microseconds; kNoPts if unknown
+  std::int64_t duration_us = 0;  // nominal duration, microseconds
+  std::uint32_t epoch = 0;       // incremented at each Flush; a frame from a past epoch is dropped
   std::shared_ptr<const FrameData> data;
-  // Abîmée au décodage (AV_FRAME_FLAG_CORRUPT, decode_error_flags) : montrée, mais ni reprise ni ancre de la
-  // reprise de SPAN (chain/run/upscale_reuse.h).
+  // Damaged at decoding (AV_FRAME_FLAG_CORRUPT, decode_error_flags): shown, but neither reused nor an anchor
+  // of SPAN reuse (chain/run/upscale_reuse.h).
   bool corrupt = false;
-  // Le grain AV1 que le décodeur n'a pas appliqué (DecoderOptions::grain_split) : rien sinon.
+  // The AV1 grain the decoder did not apply (DecoderOptions::grain_split): nothing otherwise.
   std::shared_ptr<const Av1Grain> grain;
 };
 
-// Ce que media appelle pour livrer une image ; gpu l'implémente par sa boîte.
-// false : la borne est atteinte, le producteur attend un Credit.
+// What media calls to deliver a frame; gpu implements it through its inbox. false: the bound is reached, the
+// producer waits for a Credit.
 class FrameSink {
  public:
   virtual ~FrameSink() = default;

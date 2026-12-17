@@ -1,5 +1,5 @@
-// Les briques du socle que seuls les tests GPU exerçaient (C20-10) : DynamicLibrary, text.h, les droits
-// gardés par l'écriture atomique (C20-08) et la place rendue par une boîte dont le message lève (C20-07).
+// The building blocks of the base that only the GPU tests exercised: DynamicLibrary, text.h, the permissions
+// kept by the atomic write and the slot returned by an inbox whose message throws.
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -32,7 +32,7 @@ TEST_CASE("DynamicLibrary : chemin relatif refusé, fichier absent refusé, symb
   REQUIRE_FALSE(missing);
   CHECK(missing.error().detail.find("kirari_symbole_absent") != std::string::npos);
   CHECK(missing.error().detail.find("libc.so.6") != std::string::npos);
-  // Le déplacement garde la bibliothèque ouverte.
+  // Moving keeps the library open.
   kirari::DynamicLibrary moved = std::move(*libc);
   CHECK(moved.symbol<int(const char*)>("puts"));
 #endif

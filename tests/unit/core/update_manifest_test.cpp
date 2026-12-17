@@ -36,7 +36,7 @@ TEST_CASE("manifeste : les sections d'archive, le canal et la date n'empêchent 
     text.replace(text.find(from), from.size(), to);
     return text;
   };
-  // Une archive d'une autre plateforme vide ou en http, un canal inconnu, une date absurde : ignorés.
+  // An archive of another platform that is empty or in http, an unknown channel, an absurd date: ignored.
   CHECK(parse_update_manifest(with("size = 123456", "size = 0")));
   CHECK(parse_update_manifest(
       with("https://github.com/Ta2b/kirari-player/releases/download", "http://x/releases/download")));
@@ -83,7 +83,7 @@ TEST_CASE("versions : ordre, préversions avant la finale", "[update]") {
   CHECK(compare_versions("0.5.0", "0.5.0") == 0);
   CHECK(compare_versions("0.5.0-preview.2", "0.5.0") == -1);
   CHECK(compare_versions("0.5.0-preview.10", "0.5.0-preview.2") == 1);
-  // B26-11 : le nombre final se compare comme un nombre, avec ou sans point.
+  // The final number compares as a number, with or without a dot.
   CHECK(compare_versions("0.5.0-rc10", "0.5.0-rc2") == 1);
   CHECK(compare_versions("0.5.0-rc.2", "0.5.0-rc.10") == -1);
   CHECK(compare_versions("0.5.0-rc2", "0.5.0-rc2") == 0);
@@ -91,7 +91,7 @@ TEST_CASE("versions : ordre, préversions avant la finale", "[update]") {
   CHECK(compare_versions("1.0.0", "0.99.99") == 1);
   CHECK_FALSE(compare_versions("0.5", "0.5.0"));
   CHECK_FALSE(compare_versions("a.b.c", "0.5.0"));
-  // A35-03 : une préversion sur plusieurs lignes ou sans fin n'est pas une version.
+  // A pre-release over several lines or without end is not a version.
   CHECK_FALSE(compare_versions("0.5.0-preview\nVisitez http://x", "0.5.0"));
   CHECK_FALSE(compare_versions("0.5.0-" + std::string(65, 'a'), "0.5.0"));
   CHECK(compare_versions("0.5.0-rc-1.2", "0.5.0"));

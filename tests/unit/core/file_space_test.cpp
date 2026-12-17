@@ -1,5 +1,4 @@
-// Le disque plein dit tel quel (A31-11) : la place libre lue sous un dossier, ou son premier parent qui
-// existe.
+// A full disk reported as such: the free space read under a directory, or its first existing parent.
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -22,7 +21,7 @@ TEST_CASE("Place libre : assez, rien ; pas assez, InsufficientSpace qui dit comb
   REQUIRE(full);
   CHECK(full->code == RefusalCode::InsufficientSpace);
   CHECK(full->detail.find("disque plein") != std::string::npos);
-  // Un dossier qui n'existe pas encore (le cache des moteurs avant sa première construction) : son parent.
+  // A directory that does not exist yet (the engine cache before its first build): its parent.
   const auto missing = lacking_space(dir / "kirari-pas-encore" / "engines", huge);
   REQUIRE(missing);
   CHECK(missing->code == RefusalCode::InsufficientSpace);

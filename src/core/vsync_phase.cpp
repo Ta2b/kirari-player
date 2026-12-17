@@ -1,4 +1,5 @@
-// Phase des vsyncs d'un écran fixe (vsync_phase.h) : moyenne exponentielle des instants vus sur le cercle.
+// Vsync phase of a fixed-rate display (vsync_phase.h): exponential average of the seen instants on the
+// circle.
 #include "core/vsync_phase.h"
 
 #include <algorithm>
@@ -22,7 +23,8 @@ void VsyncPhase::note(std::int64_t host_us) {
   const double angle = 2.0 * std::numbers::pi * std::fmod(static_cast<double>(host_us), period) / period;
   cos_ += kSmoothing * (std::cos(angle) - cos_);
   sin_ += kSmoothing * (std::sin(angle) - sin_);
-  weight_ += kSmoothing * (1.0 - weight_);  // la moyenne part de zéro : son poids la ramène à l'échelle
+  weight_ += kSmoothing * (1.0 - weight_);  // the average starts from zero: its weight brings it back to
+                                            // scale
   notes_ = std::min(notes_ + 1, kMinNotes);
   last_note_us_ = host_us;
 }

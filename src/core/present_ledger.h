@@ -1,15 +1,11 @@
-// Le registre des présentations en vol et de leur retour (chantier 6.3). Pur : aucune E/S, aucune horloge
-// propre ; placebo_feedback.cpp le nourrit de ce que Vulkan relit.
+// The ledger of in-flight presentations and of their feedback. Pure: no I/O, no clock of its own;
+// placebo_feedback.cpp feeds it with what Vulkan reads back.
 //
-// Chaque présentation reçoit un identifiant croissant (VkPresentId2KHR). Le retour (date où l'image est
-// devenue visible) arrive plus tard, dans le désordre et parfois en partie : chaque identifiant n'est
-// rendu qu'une fois, avec la date visée et l'heure de soumission gardées à l'envoi. La file de retour du
-// pilote est bornée : quand elle déborde (VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT), les demandes de date
-// sont suspendues jusqu'au retour suivant. Une présentation restée sans retour derrière kLost plus
-// récentes est perdue.
-//
-// Le domaine de temps du retour : CLOCK_MONOTONIC (celui de host_now_us) tel quel, sinon un domaine
-// propre à la swapchain recalé sur l'hôte toutes les kRecalibrateUs (TimeDomainMap).
+// Each presentation receives an increasing identifier (VkPresentId2KHR). The feedback (date when the frame
+// became visible) arrives later, out of order and sometimes partially: each identifier is returned only once,
+// with the target date and the submission time kept at sending. The driver's feedback queue is bounded: when
+// it overflows (VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT), date requests are suspended until the next feedback.
+// A presentation left without feedback behind kLost newer ones is lost.
 #pragma once
 
 #include <cstddef>
@@ -21,9 +17,9 @@ namespace kirari::core {
 
 struct PresentSample {
   std::uint64_t id = 0;
-  std::int64_t submit_us = 0;   // heure hôte de la soumission
-  std::int64_t target_us = 0;   // date visée, heure hôte (0 : aucune)
-  std::int64_t visible_us = 0;  // date où l'image est apparue, heure hôte
+  std::int64_t submit_us = 0;   // host time of the submission
+  std::int64_t target_us = 0;   // target date, host time (0: none)
+  std::int64_t visible_us = 0;  // date when the frame appeared, host time
 };
 
 class PresentLedger {
@@ -32,27 +28,27 @@ class PresentLedger {
 
   struct Issue {
     std::uint64_t id = 0;
-    bool timing = false;  // demander la date de cette présentation
+    bool timing = false;  // ask for the date of this presentation
   };
 
-  // Une présentation part : son identifiant, et s'il faut demander sa date (wanted, sauf file suspendue).
-  // Seules les présentations datées attendent un retour.
+  // A presentation leaves: its identifier, and whether to ask for its date (wanted, unless the queue is
+  // suspended). Only dated presentations wait for feedback.
   Issue issue(std::int64_t submit_us, std::int64_t target_us, bool wanted = true);
-  // La dernière présentation émise n'a pas eu de place dans la file de retour : plus de demande jusqu'au
-  // retour suivant (elle-même n'en aura pas).
+  // The last emitted presentation found no room in the feedback queue: no more requests until the next
+  // feedback (it will not get one itself).
   void queue_full();
-  // Le retour d'une présentation ; rien pour un identifiant inconnu, déjà rendu ou perdu.
+  // The feedback of a presentation; nothing for an identifier that is unknown, already returned or lost.
   std::optional<PresentSample> report(std::uint64_t id, std::int64_t visible_us);
-  // La plus ancienne présentation en vol (niveau Wait : celle à sonder), 0 s'il n'y en a pas.
+  // The oldest presentation in flight (Wait level: the one to probe), 0 if there is none.
   std::uint64_t oldest() const { return pending_.empty() ? 0 : pending_.front().id; }
-  // Une nouvelle swapchain : les présentations en vol sur l'ancienne ne reviendront pas.
+  // A new swapchain: the presentations in flight on the old one will not come back.
   void forget();
 
   bool suspended() const { return suspended_; }
   std::uint64_t issued() const { return next_id_ - 1; }
   std::uint64_t returned() const { return returned_; }
-  std::uint64_t lost() const { return lost_; }        // datées restées sans retour
-  std::uint64_t untimed() const { return untimed_; }  // présentations parties sans demande de date
+  std::uint64_t lost() const { return lost_; }        // dated ones left without feedback
+  std::uint64_t untimed() const { return untimed_; }  // presentations sent without a date request
   std::size_t in_flight() const { return pending_.size(); }
 
  private:
@@ -69,26 +65,26 @@ class PresentLedger {
   bool suspended_ = false;
 };
 
-// L'écart entre un domaine de temps de la swapchain et l'heure hôte, relevé par des horodatages calibrés.
+// The offset between a swapchain time domain and host time, read from calibrated timestamps.
 class TimeDomainMap {
  public:
   static constexpr std::int64_t kRecalibrateUs = 2'000'000;
 
-  // Domaine CLOCK_MONOTONIC : aucun écart, jamais de recalage.
+  // CLOCK_MONOTONIC domain: no offset, never any recalibration.
   void set_monotonic() {
     monotonic_ = true;
     known_ = true;
     offset_ns_ = 0;
   }
-  // Un relevé simultané des deux horloges (en ns), à l'heure hôte now_us.
+  // A simultaneous reading of both clocks (in ns), at host time now_us.
   void calibrate(std::uint64_t domain_ns, std::uint64_t monotonic_ns, std::int64_t now_us);
   bool due(std::int64_t now_us) const {
     return !monotonic_ && (!known_ || now_us - taken_us_ >= kRecalibrateUs);
   }
   bool known() const { return known_; }
-  // Une date du domaine (ns) en heure hôte (µs).
+  // A domain date (ns) in host time (µs).
   std::int64_t to_host_us(std::uint64_t domain_ns) const;
-  // Une heure hôte (µs) en date du domaine (ns) ; 0 pour 0.
+  // A host time (µs) as a domain date (ns); 0 for 0.
   std::uint64_t to_domain_ns(std::int64_t host_us) const;
   void reset() { *this = TimeDomainMap{}; }
 

@@ -50,7 +50,7 @@ TEST_CASE("Moteurs : AMD et Intel passent par Vulkan, seul proposé", "[engines]
       SystemInfo{.os = Os::Linux, .gpus = {GpuInfo{.vendor = GpuVendor::Intel, .name = "Arc A770"}}}};
   for (const SystemInfo& system : systems) {
     const auto offers = recommend_engines(system);
-    CHECK(offers.size() == 1);  // P3.5 : ni case ni écran Moteurs hors RTX
+    CHECK(offers.size() == 1);  // no Engines checkbox or screen outside RTX
     CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
   }
 }
@@ -70,7 +70,7 @@ TEST_CASE("Moteurs : sans GPU reconnu, Vulkan seul est recommandé", "[engines]"
                              [](const EngineOffer& o) { return o.id != EngineId::Vulkan && o.preselected; }));
 }
 
-// C40-09 : la règle « TensorRT seulement sur une RTX » a son cas négatif NVIDIA.
+// The rule "CUDA only on an RTX card" has its negative NVIDIA case.
 TEST_CASE("Moteurs : une NVIDIA sans tensor cores (GTX) n'a ni TensorRT ni case Moteurs", "[engines]") {
   const std::array systems{
       SystemInfo{

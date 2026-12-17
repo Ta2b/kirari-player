@@ -1,7 +1,6 @@
-// Repris de the-database/mpv@5afefa76 video/filter/vf_animejanai.c:1705-1756 et
-// 1795-1855 (accumulateur rife_acc, rife_num, rife_den), :402-421 (flush) et
-// :592-611 (réduction du facteur). Mêmes instants ; les horodatages sont
-// calculés en entiers au lieu de doubles. Comportement fixé par
+// Taken from the-database/mpv@5afefa76 video/filter/vf_animejanai.c:1705-1756 and 1795-1855 (rife_acc,
+// rife_num, rife_den accumulator), :402-421 (flush) and :592-611 (factor reduction). Same instants;
+// timestamps are computed in integers instead of doubles. Behavior pinned by
 // tests/unit/core/cadence_test.cpp.
 #include "core/cadence.h"
 
@@ -15,8 +14,8 @@
 namespace kirari::core {
 namespace {
 
-// left + (right - left)·acc/num, arrondi au plus proche, sans débordement :
-// l'écart passe en non signé (right > left), puis se divise avant de se multiplier.
+// left + (right - left)·acc/num, rounded to nearest, without overflow: the difference goes unsigned (right >
+// left), then is divided before being multiplied.
 std::int64_t between(std::int64_t left, std::int64_t right, std::int64_t acc, std::int64_t num) {
   const std::uint64_t delta = static_cast<std::uint64_t>(right) - static_cast<std::uint64_t>(left);
   const auto a = static_cast<std::uint64_t>(acc);
@@ -49,22 +48,22 @@ std::expected<CadenceAccumulator, Refusal> CadenceAccumulator::create(Ratio fact
 std::expected<void, Refusal> CadenceAccumulator::retarget(Ratio factor) {
   auto made = create(factor);
   if (!made) return std::unexpected(std::move(made.error()));
-  // Même facteur (à l'échelle près) : rien à faire.
+  // Same factor (up to scale): nothing to do.
   if (made->num_ * den_ == made->den_ * num_) return {};
-  // La grille se compte en 1 / num de période : à un facteur réduit (5/1), le pas serait d'un cinquième de
-  // période et la phase arrondie de loin. Les termes sont mis à l'échelle (même facteur, grille plus fine),
-  // sans sortir de kRatioTerm : une fraction exacte (11011/3200 à 165 Hz) est déjà fine (A12-07).
+  // The grid counts in 1 / num of a period: at a reduced factor (5/1), the step would be a fifth of a period
+  // and the phase rounded coarsely. The terms are scaled (same factor, finer grid) without leaving
+  // kRatioTerm: an exact fraction (11011/3200 at 165 Hz) is already fine.
   constexpr std::int64_t kScale = 64;
   const std::int64_t scale = std::clamp<std::int64_t>(limits::kRatioTerm.hi / made->num_, 1, kScale);
   const std::int64_t new_num = made->num_ * scale;
   const std::int64_t new_den = made->den_ * scale;
-  // Positions en périodes source depuis le début de la paire suivante : le dernier point émis est à
-  // (acc - den) / num (<= 0), le suivant un pas du nouveau facteur plus loin, arrondi à 1 / new_num.
+  // Positions in source periods from the start of the next pair: the last emitted point is at (acc - den) /
+  // num (<= 0), the next one a step of the new factor further, rounded to 1 / new_num.
   const double last = (static_cast<double>(acc_) - static_cast<double>(den_)) / static_cast<double>(num_);
   std::int64_t next = std::llround((last + static_cast<double>(new_den) / static_cast<double>(new_num)) *
                                    static_cast<double>(new_num));
-  // Déjà due avant la paire : juste après son début (l'écart reste entre l'ancien et le nouveau pas, jamais
-  // un trou).
+  // Already due before the pair: right after its start (the gap stays between the old and the new step, never
+  // a hole).
   if (next <= 0) next = 1;
   num_ = new_num;
   den_ = new_den;
@@ -73,7 +72,7 @@ std::expected<void, Refusal> CadenceAccumulator::retarget(Ratio factor) {
 }
 
 CadenceStep CadenceAccumulator::origin(const SourceStamp& source, GridEvent event) {
-  // La source est l'origine de la grille : le point suivant tombe à den/num dans la paire suivante.
+  // The source is the grid origin: the next point falls at den/num in the next pair.
   acc_ = den_;
   left_ = source;
   started_ = true;
@@ -85,7 +84,7 @@ CadenceStep CadenceAccumulator::origin(const SourceStamp& source, GridEvent even
 CadenceStep CadenceAccumulator::push(const SourceStamp& source) {
   if (source.epoch < epoch_) return CadenceStep(GridEvent::Stale, {}, source.id);
   if (source.epoch > epoch_) {
-    // Une image d'une époque plus récente vaut un Flush, quel que soit l'ordre d'arrivée.
+    // A frame from a newer epoch counts as a Flush, whatever the arrival order.
     epoch_ = source.epoch;
     left_.reset();
   }
@@ -95,13 +94,12 @@ CadenceStep CadenceAccumulator::push(const SourceStamp& source) {
   const std::int64_t right_pts = *source.pts_us;
   if (right_pts <= left_pts) return origin(source, GridEvent::PtsNotIncreasing);
 
-  // Les points de grille dus dans la paire : acc, acc + den… tant que <= num.
-  // acc == num est la source droite elle-même.
+  // The grid points due in the pair: acc, acc + den… while <= num. acc == num is the right source itself.
   CadenceStep step(GridEvent::Pair, left_->id, source.id);
   for (; acc_ <= num_; acc_ += den_) {
     step.add({.t = {acc_, num_}, .pts_us = between(left_pts, right_pts, acc_, num_)});
   }
-  acc_ -= num_;  // se recale dans la paire suivante
+  acc_ -= num_;  // realigns in the next pair
   left_ = source;
   return step;
 }

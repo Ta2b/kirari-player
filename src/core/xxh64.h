@@ -1,9 +1,8 @@
-// xxHash64 (Yann Collet, algorithme XXH64 de xxhash.h, mêmes valeurs que la bibliothèque) : la somme de
-// contrôle des fichiers de cache de plusieurs Mo, artefacts et cache de pipelines Vulkan. Huit octets par
-// pas sur quatre voies indépendantes, quand FNV-1a en traite un par pas et attend chaque multiplication :
-// la relecture des artefacts de DistilDRBA (22,5 Mo) passe de 31 à 10 ms en -O2 sur un Xeon à 2,3 GHz.
-// Elle protège d'une écriture coupée ou d'un octet abîmé, pas d'un fichier forgé : ce n'est pas une
-// empreinte cryptographique.
+// xxHash64 (the XXH64 algorithm of xxhash.h, same values as the library): the checksum of multi-MB cache
+// files, artifacts and the Vulkan pipeline cache. Eight bytes per step over four independent lanes, where
+// FNV-1a handles one per step and waits for each multiplication: reading back DistilDRBA's artifacts (22.5
+// MB) goes from 31 to 10 ms at -O2 on a 2.3 GHz Xeon. It protects from a cut write or a damaged byte, not
+// from a forged file: it is not a cryptographic digest.
 #pragma once
 
 #include <bit>
@@ -23,7 +22,7 @@ inline constexpr std::uint64_t kP3 = 0x165667B19E3779F9ULL;
 inline constexpr std::uint64_t kP4 = 0x85EBCA77C2B2AE63ULL;
 inline constexpr std::uint64_t kP5 = 0x27D4EB2F165667C5ULL;
 
-// Les mots se lisent en petit-boutien, comme la bibliothèque : une somme ne dépend pas de l'hôte.
+// Words are read little-endian, like the library: a checksum does not depend on the host.
 template <class T>
 T read_le(const std::byte* at) {
   T value = 0;

@@ -1,6 +1,6 @@
-// L'UTF-8 conforme (RFC 3629), un seul validateur pour les balises des conteneurs, les sous-titres et les
-// noms de modèles : ni forme trop longue, ni moitié de paire UTF-16, ni code au-delà de U+10FFFF. Le deuxième
-// octet borne ces cas selon l'octet de tête. tools/ci/check-utilities.sh refuse une copie locale.
+// Conforming UTF-8 (RFC 3629), a single validator for container tags, subtitles and model names: no overlong
+// form, no half of a UTF-16 pair, no code point beyond U+10FFFF. The second byte bounds these cases according
+// to the lead byte. tools/ci/check-utilities.sh refuses a local copy.
 #pragma once
 
 #include <cstddef>
@@ -8,7 +8,7 @@
 
 namespace kirari::core {
 
-// Longueur de la séquence UTF-8 conforme qui commence à text[i], 0 si elle est invalide.
+// Length of the conforming UTF-8 sequence that starts at text[i], 0 if it is invalid.
 constexpr std::size_t utf8_sequence_length(std::string_view text, std::size_t i) {
   const auto lead = static_cast<unsigned char>(text[i]);
   std::size_t extra = 0;
@@ -37,7 +37,7 @@ constexpr std::size_t utf8_sequence_length(std::string_view text, std::size_t i)
   return extra + 1;
 }
 
-// Vrai si tout text est de l'UTF-8 conforme.
+// True if all of text is conforming UTF-8.
 constexpr bool is_utf8(std::string_view text) {
   for (std::size_t i = 0; i < text.size();) {
     const std::size_t length = utf8_sequence_length(text, i);

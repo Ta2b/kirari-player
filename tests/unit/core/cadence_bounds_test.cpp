@@ -1,5 +1,4 @@
-// Bornes de la cadence (chantier D04, défauts B12-04 et B12-05) : chaque cas échouait avant sa correction.
-// B12-01, B12-02 et B12-06 portaient sur l'ancien Auto Stable, retiré (ADR 0017).
+// Cadence limits: each case failed before its fix. The cases about the old Steady Auto were removed with it.
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -21,7 +20,7 @@ SourceStamp src(std::uint32_t id, std::int64_t pts) {
 
 TEST_CASE("B12-04 : sur écran fixe, une source juste avant un vsync est montrée telle quelle",
           "[core][cadence_bounds]") {
-  // 60 Hz, vsyncs en 0, 16 667, 33 334, 50 001… Source droite à 48 001 : 2 ms avant le vsync de 50 001.
+  // 60 Hz, vsyncs at 0, 16,667, 33,334, 50,001… Right source at 48,001: 2 ms before the vsync at 50,001.
   constexpr std::int64_t kVsync = 16'667;
   FreeGrid grid;
   const FreeInputs in{
@@ -32,7 +31,7 @@ TEST_CASE("B12-04 : sur écran fixe, une source juste avant un vsync est montré
   bool source_shown = false;
   for (const OutputInstant& i : a.instants()) source_shown |= i.is_source();
   CHECK(source_shown);
-  // La paire suivante ne recalcule pas la source 2 à t presque nul.
+  // The next pair does not recompute source 2 at almost zero t.
   const OutputInstant first = b.instants().front();
   INFO("premier instant de la paire suivante : " << first.t.num << "/" << first.t.den);
   CHECK((first.is_source() || first.t.value() > 0.25));

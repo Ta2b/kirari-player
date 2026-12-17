@@ -44,12 +44,12 @@ TEST_CASE("Raccourcis : les touches par défaut du plan donnent leurs commandes"
   CHECK(std::get<cmd::StepFrame>(command_of(map, key(Key::Period))).direction == 1);
   CHECK(std::get<cmd::StepFrame>(command_of(map, key(Key::Comma))).direction == -1);
 
-  CHECK_FALSE(map.command_for(ctrl(Key::Digit1)));  // les profils, retirés
+  CHECK_FALSE(map.command_for(ctrl(Key::Digit1)));  // profiles, retired
   CHECK(std::holds_alternative<cmd::ProcessingOff>(command_of(map, ctrl(Key::Digit0))));
   CHECK(std::holds_alternative<cmd::ToggleGrade>(command_of(map, ctrl(Key::G))));
   CHECK(std::holds_alternative<cmd::ToggleInterpolation>(command_of(map, ctrl(Key::I))));
   CHECK(std::holds_alternative<cmd::ToggleOsd>(command_of(map, key(Key::Tab))));
-  // La réplique d'avant et la suivante, comme le sub-seek de mpv.
+  // The previous and the next subtitle line, like mpv's sub-seek.
   CHECK(std::get<cmd::SubtitleSeek>(command_of(map, ctrl(Key::Left))).direction == -1);
   CHECK(std::get<cmd::SubtitleSeek>(command_of(map, ctrl(Key::Right))).direction == 1);
 
@@ -94,7 +94,7 @@ TEST_CASE("Raccourcis : le texte d'une touche se lit sans égard à la casse et 
 }
 
 TEST_CASE("Raccourcis : chaque touche, avec chaque modificateur, s'écrit puis se relit", "[keys]") {
-  // format_chord nomme chaque touche : une touche ajoutée sans nom ferait échouer ce test.
+  // format_chord names each key: a key added without a name would make this test fail.
   for (int k = 0; k <= static_cast<int>(Key::F12); ++k) {
     for (const Chord modifiers : {Chord{}, Chord{.ctrl = true, .alt = true, .shift = true, .meta = true}}) {
       Chord chord = modifiers;
@@ -169,11 +169,11 @@ pause = "Ctrl+Nope"
 seek_forward = 3
 toggle_grade = "Space"
 )");
-  // Avant : une seule de ces fautes rendait tous les raccourcis par défaut, F1 compris.
+  // Before: a single one of these faults returned all the default shortcuts, F1 included.
   CHECK(read.map.chord(Action::ToggleOsd) == Chord{.key = Key::F1});
   CHECK(read.map.action_for(key(Key::Space)) == Action::TogglePause);
   CHECK(read.map.chord(Action::SeekForward) == KeyMap::defaults().chord(Action::SeekForward));
-  // Le conflit : toggle_grade reprend son raccourci par défaut, resté libre.
+  // The conflict: toggle_grade takes back its default shortcut, which stayed free.
   CHECK(read.map.chord(Action::ToggleGrade) == ctrl(Key::G));
   REQUIRE(read.ignored.size() == 4);
   const auto named = [&](std::string_view what) {
@@ -184,28 +184,28 @@ toggle_grade = "Space"
   CHECK(named("seek_forward"));
   CHECK(named("toggle_grade"));
 
-  // Un échange reste un échange, sans rien d'ignoré ; un fichier sain se lit comme avec parse_keys.
+  // A swap stays a swap, with nothing ignored; a sound file reads as with parse_keys.
   const KeysRead swapped = read_keys("[keys]\nseek_backward = \"Right\"\nseek_forward = \"Left\"\n");
   CHECK(swapped.ignored.empty());
   CHECK(swapped.map == *parse_keys("[keys]\nseek_backward = \"Right\"\nseek_forward = \"Left\"\n"));
   CHECK(read_keys("version = 5\n").map == KeyMap::defaults());
 
-  // Illisible : les raccourcis par défaut, et la raison.
+  // Unreadable: the default shortcuts, and the reason.
   const KeysRead broken = read_keys("[keys\n");
   CHECK(broken.map == KeyMap::defaults());
   CHECK(broken.ignored.size() == 1);
 }
 
 TEST_CASE("Raccourcis : une touche gardée par le lecteur n'est pas donnée à une action (A24-06)", "[keys]") {
-  // Avant : « pause = "M" » était accepté, puis M coupait le son et la pause n'avait plus de touche.
+  // Before: "pause = "M"" was accepted, then M muted the sound and pause no longer had a key.
   const KeysRead read =
       read_keys("[keys]\npause = \"M\"\ntoggle_osd = \"Shift+N\"\nstep_forward = \"Ctrl+M\"\n");
   CHECK(read.map.chord(Action::TogglePause) == KeyMap::defaults().chord(Action::TogglePause));
   CHECK(read.map.chord(Action::ToggleOsd) == KeyMap::defaults().chord(Action::ToggleOsd));
-  CHECK(read.map.chord(Action::StepForward) == ctrl(Key::M));  // avec Ctrl, la touche est libre
+  CHECK(read.map.chord(Action::StepForward) == ctrl(Key::M));  // with Ctrl, the key is free
   REQUIRE(read.ignored.size() == 2);
   CHECK(read.ignored[0].contains("(fixed)"));
-  // Aucun raccourci par défaut n'est sur une touche gardée.
+  // No default shortcut is on a reserved key.
   for (std::size_t a = 0; a < kActionCount; ++a) {
     const auto chord = KeyMap::defaults().chord(static_cast<Action>(a));
     if (chord && !chord->ctrl && !chord->alt && !chord->meta) CHECK_FALSE(fixed_key(chord->key));
@@ -214,7 +214,7 @@ TEST_CASE("Raccourcis : une touche gardée par le lecteur n'est pas donnée à u
 
 TEST_CASE("Raccourcis : Ctrl+Moins et Ctrl+Plus règlent le délai audio, [keys] ne les prend pas (B38-10)",
           "[keys]") {
-  // Avant : « toggle_grade = "Ctrl+=" » était accepté sans avis, puis la touche réglait le délai audio.
+  // Before: "toggle_grade = "Ctrl+="" was accepted without a notice, then the key adjusted the audio delay.
   const KeysRead read =
       read_keys("[keys]\ntoggle_grade = \"Ctrl+=\"\npause = \"Ctrl+-\"\ntoggle_osd = \"Ctrl+Shift+=\"\n");
   REQUIRE(read.ignored.size() == 3);
@@ -248,7 +248,7 @@ TEST_CASE("Raccourcis : rebind refuse de prendre la touche d'une autre action", 
 }
 
 TEST_CASE("Raccourcis : un ancien user.toml passe avant les touches venues après lui", "[keys]") {
-  // Écrit avant Ctrl+←/→ (répliques) et avant la touche gardée S (capture).
+  // Written before Ctrl+←/→ (subtitle lines) and before the reserved key S (screenshot).
   const std::string old_file = R"(
 [keys]
 seek_forward = "Ctrl+Right"
@@ -258,13 +258,13 @@ toggle_osd = "S"
   CHECK(read.ignored.empty());
   CHECK(read.map.chord(Action::SeekForward) == ctrl(Key::Right));
   CHECK(read.map.action_for(ctrl(Key::Right)) == Action::SeekForward);
-  CHECK_FALSE(read.map.chord(Action::NextSubtitle));                   // le raccourci par défaut cède
-  CHECK(read.map.chord(Action::PreviousSubtitle) == ctrl(Key::Left));  // l'autre reste
+  CHECK_FALSE(read.map.chord(Action::NextSubtitle));                   // the default shortcut gives way
+  CHECK(read.map.chord(Action::PreviousSubtitle) == ctrl(Key::Left));  // the other one stays
   CHECK(read.map.chord(Action::ToggleOsd) == key(Key::S));
   auto strict = parse_keys(old_file);
   REQUIRE(strict);
   CHECK(*strict == read.map);
-  // Redéfini aussi dans le fichier, le raccourci des répliques reste un conflit.
+  // Also redefined in the file, the subtitle-line shortcut stays a conflict.
   const KeysRead both = read_keys("[keys]\nseek_forward = \"Ctrl+Right\"\nnext_subtitle = \"Ctrl+Right\"\n");
   CHECK_FALSE(both.ignored.empty());
 }

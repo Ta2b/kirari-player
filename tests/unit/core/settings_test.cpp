@@ -45,12 +45,12 @@ Settings full() {
   return settings;
 }
 
-// Le fichier lu malgré la valeur fausse : les clés écartées, une seule ici.
+// The file read despite the wrong value: the dropped keys, a single one here.
 std::vector<std::string> skipped_of(const std::string& text) {
   std::vector<std::string> skipped;
   auto settings = parse_settings("version = 1\nfirst_run_step = 3\n" + text, &skipped);
   REQUIRE(settings);
-  CHECK(settings->first_run_step == 3);  // le reste du fichier vaut
+  CHECK(settings->first_run_step == 3);  // the rest of the file holds
   return skipped;
 }
 
@@ -149,7 +149,7 @@ TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P
     INFO(text);
     CHECK(skipped_of(text).size() == 1);
   }
-  // Vulkan, livré avec le lecteur, revient de lui-même dans une liste qui l'oublie.
+  // Vulkan, shipped with the player, comes back by itself in a list that forgets it.
   auto without_vulkan = parse_settings("version = 1\n[engines]\nchosen = [\"tensorrt\"]\n");
   REQUIRE(without_vulkan);
   CHECK(without_vulkan->chosen_engines == std::vector{EngineId::Vulkan, EngineId::Cuda});
@@ -187,7 +187,7 @@ TEST_CASE("Réglages : l'écriture est atomique et garde les clés inconnues", "
   REQUIRE(reread);
   CHECK(*reread == full());
 
-  // Rien d'autre que settings.toml dans le dossier : le fichier temporaire a été renommé.
+  // Nothing but settings.toml in the directory: the temporary file was renamed.
   CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator{}) == 1);
 }
 
@@ -197,7 +197,7 @@ TEST_CASE("Réglages : un refus laisse le fichier en place", "[settings]") {
   write(path, "version = 1\nfirst_run_done = true\n");
 
   Settings wrong = full();
-  wrong.installed_engines.push_back(EngineId::Vulkan);  // un doublon
+  wrong.installed_engines.push_back(EngineId::Vulkan);  // a duplicate
   auto refused = save_settings(path, wrong);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
@@ -208,13 +208,13 @@ TEST_CASE("Réglages : un refus laisse le fichier en place", "[settings]") {
   REQUIRE_FALSE(corrupt);
   CHECK(corrupt.error().code == RefusalCode::ProfileUnreadable);
   CHECK(read(path) == "version = [\n");
-  // Lu mais pas compris : ProfileUnreadable, que le lecteur met de côté (player.cpp, set_aside) ; un fichier
-  // qui ne se lit pas (FileUnreadable, ci-dessous) reste en place.
+  // Read but not understood: ProfileUnreadable, which the player sets aside (player.cpp, set_aside); a file
+  // that cannot be read (FileUnreadable, below) stays in place.
   auto load = load_settings(path);
   REQUIRE_FALSE(load);
   CHECK(load.error().code == RefusalCode::ProfileUnreadable);
 
-  // Un dossier à la place du fichier : refusé, jamais lu comme un fichier vide ni remplacé par les défauts.
+  // A directory instead of the file: refused, never read as an empty file nor replaced by the defaults.
   const fs::path folder = dir / "dossier.toml";
   fs::create_directories(folder);
   auto from_folder = load_settings(folder);
@@ -255,7 +255,7 @@ TEST_CASE("Réglages : une version plus récente se lit, sans être abaissée (A
   REQUIRE(skipped.size() == 1);
   CHECK(skipped[0].find("version = 7") != std::string::npos);
 
-  // Réécrit par ce lecteur : la version et les clés inconnues restent.
+  // Rewritten by this player: the version and the unknown keys remain.
   auto text = format_settings(*newer, "version = 7\nfuture_option = 42\n");
   REQUIRE(text);
   CHECK(text->find("version = 7") != std::string::npos);
@@ -275,7 +275,7 @@ TEST_CASE("Réglages : un ancien settings.toml avec langues et délai se relit (
   CHECK(settings->first_run_done);
   CHECK_FALSE(settings->resume_position);
   CHECK(skipped.empty());
-  // La réécriture garde les clés que ce lecteur ne connaît plus.
+  // The rewrite keeps the keys this player no longer knows.
   auto text = format_settings(*settings, old);
   REQUIRE(text);
   CHECK(text->find("audio_delay_ms = -120") != std::string::npos);
@@ -289,19 +289,19 @@ TEST_CASE("Réglages : un moteur d'une version plus récente reste à la réécr
   std::vector<std::string> skipped;
   auto settings = parse_settings(newer, &skipped);
   REQUIRE(settings);
-  CHECK_FALSE(skipped.empty());  // le moteur inconnu est écarté à la lecture
+  CHECK_FALSE(skipped.empty());  // the unknown engine is dropped on reading
   CHECK_FALSE(settings->preferred[0]);
   auto text = format_settings(*settings, newer);
   REQUIRE(text);
   CHECK(text->find("nouveau") != std::string::npos);
-  // La préférence inconnue reste ; la connue se réécrit comme avant.
+  // The unknown preference remains; the known one is rewritten as before.
   CHECK(text->find("upscale = \"nouveau\"") != std::string::npos);
   CHECK(text->find("interpolate = \"vulkan\"") != std::string::npos);
-  // « nouveau » reste dans les deux listes et dans la préférence : trois fois.
+  // "nouveau" stays in both lists and in the preference: three times.
   std::size_t kept = 0;
   for (auto at = text->find("nouveau"); at != std::string::npos; at = text->find("nouveau", at + 1)) ++kept;
   CHECK(kept == 3);
-  // Une préférence que l'utilisateur retire (moteur connu) s'efface.
+  // A preference that the user removes (known engine) is erased.
   Settings cleared = *settings;
   cleared.preferred[1].reset();
   auto without = format_settings(cleared, *text);

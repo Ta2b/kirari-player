@@ -1,5 +1,5 @@
-// La place d'un thread face à la lecture (thread_role.h) : MMCSS sous Windows, nice et rtkit sous Linux,
-// classes de qualité de service sous macOS, et le nom de chaque thread pour le système.
+// A thread's place relative to playback (thread_role.h): MMCSS on Windows, nice and rtkit on Linux, quality
+// of service classes on macOS, and each thread's name for the system.
 #include "core/thread_role.h"
 
 #include <array>
@@ -14,7 +14,7 @@
 #include "core/thread.h"
 
 #if defined(_WIN32)
-// windows.h avant avrt.h, qui en dépend.
+// windows.h before avrt.h, which depends on it.
 // clang-format off
 #include <windows.h>
 #include <avrt.h>
@@ -33,25 +33,25 @@
 
 namespace kirari {
 
-// --- Crochets et état partagé ---
+// --- Hooks and shared state ---
 
 namespace {
-// Posé une fois au démarrage.
+// Set once at startup.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<PriorityRaiser> g_raiser{nullptr};
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<RoleRefusalReporter> g_refusal_reporter{nullptr};
-// Un drapeau par rôle : le premier refus seulement se dit.
+// One flag per role: only the first refusal is reported.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::array<std::atomic<bool>, 3> g_refusal_told{};
 
 #if defined(__linux__)
-// Le nice du thread principal avant sa hausse (C34-01) : sous Linux, la priorité est propre à chaque thread
-// mais un thread ou un processus créé l'hérite de son créateur. Sans cette valeur rendue à chaque thread de
-// module, la hausse du principal (nice -10, par SDL ou rtkit) passerait à tous les threads créés ensuite et
-// à leurs enfants (trtexec, curl) : la hiérarchie lecture > reste > fond n'existerait que sous Windows, où
-// MMCSS ne s'hérite pas. INT_MIN : pas de hausse posée, rien à rendre.
+// The main thread's nice value before its raise: on Linux, priority is specific to each thread but a created
+// thread or process inherits it from its creator. Without this value given back to each module thread, the
+// main thread's raise (nice -10, through SDL or rtkit) would pass to every thread created afterwards and to
+// their children (trtexec, curl): the hierarchy playback > rest > background would only exist on Windows,
+// where MMCSS is not inherited. INT_MIN: no raise set, nothing to give back.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<int> g_base_nice{INT_MIN};
 
@@ -59,7 +59,8 @@ pid_t current_tid() noexcept {
   return static_cast<pid_t>(syscall(SYS_gettid));
 }
 
-// Le nice du thread appelant ; rien si le système ne le dit pas (getpriority rend -1, une valeur valable).
+// The calling thread's nice value; nothing if the system does not say (getpriority returns -1, a valid
+// value).
 std::optional<int> own_nice() noexcept {
   errno = 0;
   const int nice = getpriority(PRIO_PROCESS, static_cast<id_t>(current_tid()));
@@ -68,7 +69,7 @@ std::optional<int> own_nice() noexcept {
 }
 #endif
 
-[[maybe_unused]] bool raise_if_set() noexcept {  // seul Linux s'en sert
+[[maybe_unused]] bool raise_if_set() noexcept {  // only Linux uses it
   const PriorityRaiser raiser = g_raiser.load(std::memory_order_acquire);
   return raiser != nullptr && raiser();
 }
@@ -83,7 +84,7 @@ bool refused(ThreadRole role, const char* what) noexcept {
 }
 }  // namespace
 
-// --- Rôle et priorité ---
+// --- Role and priority ---
 
 void set_role_refusal_reporter(RoleRefusalReporter reporter) noexcept {
   g_refusal_reporter.store(reporter, std::memory_order_release);
@@ -91,7 +92,7 @@ void set_role_refusal_reporter(RoleRefusalReporter reporter) noexcept {
 
 bool set_thread_priority_raiser(PriorityRaiser raiser) noexcept {
 #if defined(__linux__)
-  // La base est lue avant la hausse, une fois : un second crochet ne prend pas le nice déjà relevé pour elle.
+  // The base is read before the raise, once: a second hook does not take the already raised nice for it.
   if (raiser == nullptr) {
     g_base_nice.store(INT_MIN, std::memory_order_release);
   } else if (g_base_nice.load(std::memory_order_acquire) == INT_MIN) {
@@ -102,7 +103,7 @@ bool set_thread_priority_raiser(PriorityRaiser raiser) noexcept {
 #if defined(__linux__)
   return raise_if_set();
 #else
-  return false;  // Windows (MMCSS) et macOS (QoS) n'en ont pas besoin
+  return false;  // Windows (MMCSS) and macOS (QoS) do not need it
 #endif
 }
 
@@ -111,8 +112,8 @@ bool set_thread_role(ThreadRole role) noexcept {
   switch (role) {
     case ThreadRole::Playback:
     case ThreadRole::Audio: {
-      // MMCSS garde au thread sa part du processeur à cadence fixe, même sous une charge de fond. La tâche
-      // reste inscrite jusqu'à la fin du thread.
+      // MMCSS keeps the thread's share of the processor at a fixed rate, even under background load. The task
+      // stays registered until the thread ends.
       DWORD index = 0;
       if (AvSetMmThreadCharacteristicsW(role == ThreadRole::Audio ? L"Audio" : L"Playback", &index) ==
           nullptr)
@@ -120,8 +121,8 @@ bool set_thread_role(ThreadRole role) noexcept {
       return true;
     }
     case ThreadRole::Background:
-      // Le mode de fond baisse aussi la priorité d'E/S et de mémoire du thread, comme le nice 10 de Linux
-      // (A20-06) ; sans lui (refusé), la priorité basse seule.
+      // Background mode also lowers the thread's I/O and memory priority, like Linux's nice 10; without it
+      // (refused), the low priority alone.
       if (SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) != 0) return true;
       if (SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) != 0)
         return refused(role, "mode de fond refusé, priorité basse seule");
@@ -134,13 +135,13 @@ bool set_thread_role(ThreadRole role) noexcept {
     return refused(role, "classe de qualité de service refusée");
   return true;
 #elif defined(__linux__)
-  // Sous Linux, la priorité nice est propre à chaque thread (PRIO_PROCESS avec l'identifiant du thread).
+  // On Linux, the nice priority is specific to each thread (PRIO_PROCESS with the thread identifier).
   if (role == ThreadRole::Background) {
     if (setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10) != 0)
       return refused(role, "nice 10 refusé");
     return true;
   }
-  // Sans crochet (les tests, avant SDL_Init), rien n'est demandé : rien de refusé non plus.
+  // Without a hook (tests, before SDL_Init), nothing is asked: nothing refused either.
   if (g_raiser.load(std::memory_order_acquire) == nullptr) return true;
   if (!raise_if_set()) return refused(role, "priorité haute refusée (rtkit absent ou limite RLIMIT_RTPRIO)");
   return true;
@@ -154,7 +155,7 @@ void return_to_base_priority() noexcept {
 #if defined(__linux__)
   const int base = g_base_nice.load(std::memory_order_acquire);
   if (base == INT_MIN) return;
-  // Seulement une hausse héritée : un thread né d'un thread de fond (nice 10) le reste, comme FFmpeg.
+  // Only an inherited raise: a thread born from a background thread (nice 10) stays one, like FFmpeg's.
   if (const std::optional<int> nice = own_nice(); nice && *nice < base)
     setpriority(PRIO_PROCESS, static_cast<id_t>(current_tid()), base);
 #endif
@@ -165,12 +166,12 @@ void reserve_crash_stack() noexcept {
   ULONG guarantee = kCrashStackReserve;
   SetThreadStackGuarantee(&guarantee);
 #elif defined(__SANITIZE_ADDRESS__)
-  // ASan pose déjà sa pile de secours sur chaque thread et la libère (munmap) à sa fin : remplacée par la
-  // nôtre, prise sur son tas, il échoue à la rendre et arrête le processus.
+  // ASan already sets its own alternate stack on each thread and frees it (munmap) when it ends: replaced by
+  // ours, taken from its heap, it fails to return it and stops the process.
 #else
-  // sigaltstack ne vaut que pour le thread qui l'appelle : chaque thread de module a la sienne, rendue à sa
-  // fin. Le tas plutôt qu'un tableau thread_local : un module chargé par dlopen n'a pas de place pour 64 Kio
-  // de TLS statique.
+  // sigaltstack only applies to the thread that calls it: each module thread has its own, returned when it
+  // ends. The heap rather than a thread_local array: a module loaded by dlopen has no room for 64 KiB of
+  // static TLS.
   thread_local const std::unique_ptr<char[]> spare(new (std::nothrow) char[kCrashStackReserve]);
   if (spare == nullptr) return;
   stack_t stack{};
@@ -180,14 +181,14 @@ void reserve_crash_stack() noexcept {
 #endif
 }
 
-// --- Début de chaque thread de module ---
+// --- Start of each module thread ---
 
 namespace {
 
-// Le début de chaque thread de module (thread_start, core/thread.h) : nom, pile de secours, priorité de base.
+// The start of each module thread (thread_start, core/thread.h): name, alternate stack, base priority.
 void start_for_system([[maybe_unused]] const char* name) noexcept {
-  // C34-05 : la place qu'un débordement de pile laisse au gestionnaire (crash_dump.cpp) ; sans elle, il
-  // tourne sur la pile épuisée et ne laisse rien au journal.
+  // The room a stack overflow leaves for the handler (crash_dump.cpp); without it, the handler runs on the
+  // exhausted stack and leaves nothing in the log.
   reserve_crash_stack();
   return_to_base_priority();
   if (name == nullptr) return;
@@ -195,7 +196,7 @@ void start_for_system([[maybe_unused]] const char* name) noexcept {
   std::array<wchar_t, 64> wide{};
   const int written =
       MultiByteToWideChar(CP_UTF8, 0, name, -1, wide.data(), static_cast<int>(wide.size()) - 1);
-  // Pris dans kernel32 à l'exécution : SetThreadDescription n'existe que depuis Windows 10 1607.
+  // Taken from kernel32 at run time: SetThreadDescription only exists since Windows 10 1607.
   using Describe = HRESULT(WINAPI*)(HANDLE, PCWSTR);
   static const auto describe =
       reinterpret_cast<Describe>(  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
@@ -204,7 +205,7 @@ void start_for_system([[maybe_unused]] const char* name) noexcept {
 #elif defined(__APPLE__)
   pthread_setname_np(name);
 #elif defined(__linux__)
-  // 16 octets, le zéro final compris : un nom plus long est refusé entier, il est donc coupé.
+  // 16 bytes, final zero included: a longer name is refused entirely, so it is cut.
   std::array<char, 16> cut{};
   std::strncpy(cut.data(), name, cut.size() - 1);
   pthread_setname_np(pthread_self(), cut.data());

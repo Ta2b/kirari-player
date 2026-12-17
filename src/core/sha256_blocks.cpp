@@ -1,5 +1,5 @@
-// La compression SHA-256 des blocs de 64 octets (FIPS 180-4, section 6.2.2) : code portable, et instructions
-// SHA des x86 choisies par cpuid (sha256_blocks.h, P4.10).
+// The SHA-256 compression of 64-byte blocks (FIPS 180-4, section 6.2.2): portable code, and x86 SHA
+// instructions chosen by cpuid (sha256_blocks.h).
 #include "core/sha256_blocks.h"
 
 #include <bit>
@@ -53,8 +53,8 @@ void block_portable(std::array<std::uint32_t, 8>& state, const std::uint8_t* dat
 }
 
 #ifdef KIRARI_SHA_NI
-// Les instructions SHA des x86 (Intel depuis Goldmont et Ice Lake, AMD depuis Zen), 4 à 5 fois le débit du
-// code portable (P4.10). Quatre tours par groupe ; le message des groupes 4 à 15 se calcule au fil de l'eau.
+// The x86 SHA instructions (Intel since Goldmont and Ice Lake, AMD since Zen), 4 to 5 times the throughput of
+// the portable code. Four rounds per group; the message of groups 4 to 15 is computed on the fly.
 bool cpu_has_sha() {
 #ifdef _MSC_VER
   std::array<int, 4> r{};
@@ -84,7 +84,7 @@ void blocks_sha_ni(std::array<std::uint32_t, 8>& state, const std::uint8_t* data
   for (; count > 0; --count, data += 64) {
     const __m128i abef = state0;
     const __m128i cdgh = state1;
-    __m128i msg[4];  // NOLINT(modernize-avoid-c-arrays) : std::array perd les attributs de __m128i
+    __m128i msg[4];  // NOLINT(modernize-avoid-c-arrays): std::array loses the attributes of __m128i
     for (std::size_t i = 0; i < 4; ++i)
       msg[i] = _mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(data + 16 * i)), mask);
     for (std::size_t g = 0; g < 16; ++g) {

@@ -1,7 +1,6 @@
-// Heure Unix de l'hôte, sur l'horloge murale : les dates écrites dans un fichier ou envoyées au réseau
-// (relance, jetons des listes, vérification des mises à jour, temps restant de Discord). Une durée se mesure
-// sur host_now_us (core/clock.h), que l'horloge murale peut faire reculer.
-// Fait partie de core_types : aucune dépendance hors bibliothèque standard.
+// Unix time of the host, on the wall clock: the dates written into a file or sent to the network (relaunch,
+// list tokens, update check, Discord's remaining time). A duration is measured on host_now_us (core/clock.h),
+// which the wall clock can move backwards. Part of core_types: no dependency outside the standard library.
 #pragma once
 
 #include <chrono>

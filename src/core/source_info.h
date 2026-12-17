@@ -1,4 +1,4 @@
-// La source telle que le choix automatique de la chaîne la voit : taille et cadence.
+// The source as the automatic choice of the chain sees it: size and frame rate.
 #pragma once
 
 namespace kirari::core {

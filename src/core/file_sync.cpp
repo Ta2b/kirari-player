@@ -1,5 +1,5 @@
-// L'écriture sur disque autour d'un renommage (file_sync.h) : fsync ou FlushFileBuffers, réessais des refus
-// passagers de Windows, et la seule écriture atomique du projet (P5.11).
+// Writing to disk around a rename (file_sync.h): fsync or FlushFileBuffers, retries of Windows' transient
+// refusals, and the project's only atomic write.
 #include "core/file_sync.h"
 
 #include <algorithm>
@@ -26,12 +26,12 @@
 
 namespace kirari::core {
 
-// --- Écriture sur le disque ---
+// --- Writing to disk ---
 
 std::error_code sync_file(const std::filesystem::path& file) {
 #ifdef _WIN32
-  // FlushFileBuffers demande une poignée ouverte en écriture. Tout partage, suppression comprise : un
-  // antivirus qui a ouvert le temporaire avec FILE_SHARE_DELETE ne fait pas refuser l'ouverture (B31-17).
+  // FlushFileBuffers needs a handle open for writing. Full sharing, deletion included: an antivirus that
+  // opened the temporary file with FILE_SHARE_DELETE does not make the open fail.
   HANDLE handle =
       CreateFileW(file.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -45,8 +45,8 @@ std::error_code sync_file(const std::filesystem::path& file) {
   if (fd < 0) return {errno, std::generic_category()};
   const bool flushed = ::fsync(fd) == 0;
   int code = flushed ? 0 : errno;
-  // Un système de fichiers qui ne sait pas vider (FUSE, fichier spécial) : les octets sont écrits, rien de
-  // plus à faire. Seuls le disque plein et une erreur d'écriture refusent (B20-01).
+  // A file system that cannot flush (FUSE, special file): the bytes are written, nothing more to do. Only a
+  // full disk and a write error refuse.
   if (code == EINVAL || code == ENOTSUP || code == EROFS) code = 0;
   ::close(fd);
   return {code, std::generic_category()};
@@ -62,14 +62,14 @@ void sync_directory([[maybe_unused]] const std::filesystem::path& folder) {
 #endif
 }
 
-// --- Réessais des refus passagers ---
+// --- Retrying transient refusals ---
 
 namespace {
 
-// Sous Windows, le renommage, et l'ouverture du temporaire pour le vider, échouent tant qu'un autre processus
-// (antivirus, indexeur, sauvegarde) tient la destination ou le temporaire ouvert sans le partage voulu :
-// refus passagers, réessayés pendant un peu plus d'une seconde (A20-01, B20-01, B36-03). Ailleurs, rename(2)
-// remplace même un fichier ouvert : un refus est définitif.
+// On Windows, the rename, and opening the temporary file to flush it, fail while another process (antivirus,
+// indexer, backup) holds the destination or the temporary file open without the needed sharing: transient
+// refusals, retried for a little over a second. Elsewhere, rename(2) replaces even an open file: a refusal is
+// final.
 bool transient_refusal([[maybe_unused]] const std::error_code& error) {
 #ifdef _WIN32
   if (error.category() != std::system_category()) return false;
@@ -90,8 +90,8 @@ std::string temp_suffix() {
 
 namespace {
 
-// attempt tant qu'il rend un refus passager, pendant patience au plus : 10, 20, 40, 80, 160 puis 250 ms
-// entre deux essais.
+// attempt while it returns a transient refusal, for patience at most: 10, 20, 40, 80, 160 then 250 ms between
+// attempts.
 std::error_code retrying(const std::function<std::error_code()>& attempt,
                          std::chrono::milliseconds patience = kRenamePatience) {
   const auto deadline = std::chrono::steady_clock::now() + patience;
@@ -124,17 +124,17 @@ std::error_code sync_file_retrying(const std::filesystem::path& file, std::chron
   return retrying([&] { return sync_file(file); }, patience);
 }
 
-// --- Écriture atomique ---
+// --- Atomic write ---
 
 namespace {
 
-// Un temporaire plus vieux que ceci n'a plus d'écrivain : un arrêt brutal l'a laissé (A20-08). L'âge laisse
-// tranquille celui qu'un autre processus écrit en ce moment.
+// A temporary file older than this has no writer left: a hard stop left it behind. The age leaves alone the
+// one another process is writing right now.
 constexpr auto kOrphanAge = std::chrono::hours(1);
 
-// La destination réelle : un lien symbolique (play.toml mis dans un dépôt de fichiers de configuration, par
-// exemple) reste un lien, c'est le fichier qu'il nomme qui est remplacé (A20-08). Les liens en chaîne sont
-// suivis ; un lien cassé désigne le fichier qu'il nommerait.
+// The real destination: a symbolic link (play.toml kept in a dotfiles repository, for example) stays a link,
+// and the file it names is replaced. Chained links are followed; a broken link designates the file it would
+// name.
 std::filesystem::path real_destination(const std::filesystem::path& path) {
   std::filesystem::path target = path;
   std::error_code error;
@@ -146,7 +146,7 @@ std::filesystem::path real_destination(const std::filesystem::path& path) {
   return target;
 }
 
-// Les « .<nom>.*.tmp » abandonnés à côté du fichier, de ses écritures d'avant.
+// The abandoned ".<name>.*.tmp" files next to the file, from its earlier writes.
 void remove_orphan_temps(const std::filesystem::path& path) {
   const std::filesystem::path folder =
       path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
@@ -193,7 +193,7 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
   {
     std::ofstream out(temp, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    out.close();  // la fermeture vide le tampon : son échec compte aussi
+    out.close();  // closing flushes the buffer: its failure counts too
     if (!out) {
       std::filesystem::remove(temp, error);
       if (auto full = lacking_space(path.parent_path(), bytes.size()))
@@ -201,7 +201,7 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
       return std::unexpected(Refusal{RefusalCode::FileUnwritable, to_utf8(temp)});
     }
   }
-  // Sur le disque avant le renommage : une coupure juste après ne laisse pas un fichier vide.
+  // On disk before the rename: a power cut right after does not leave an empty file.
   if (const std::error_code synced = retrying([&] { return sync_file(temp); })) {
     std::filesystem::remove(temp, error);
     if (synced == std::errc::no_space_on_device)
@@ -210,7 +210,7 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
     return std::unexpected(
         Refusal{RefusalCode::FileUnwritable, std::format("{} : {}", to_utf8(temp), synced.message())});
   }
-  // Les droits de l'ancien fichier (un play.toml mis en 0600) restent les siens (C20-08).
+  // The permissions of the old file (a play.toml set to 0600) stay its own.
   if (const auto kept = std::filesystem::status(path, error); !error && std::filesystem::exists(kept))
     std::filesystem::permissions(temp, kept.permissions(), error);
   if (const std::error_code renamed = rename_retrying(temp, path)) {

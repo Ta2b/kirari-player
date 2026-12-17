@@ -35,7 +35,7 @@ std::vector<Ratio> instants_t(const CadenceStep& step) {
   return out;
 }
 
-// 23,976 im/s en microsecondes : 1001000/24 = 125125/3 µs par source, arrondi par défaut.
+// 23.976 fps in microseconds: 1001000/24 = 125125/3 µs per source, rounded down.
 std::int64_t ntsc_pts(std::int64_t k) {
   return k * 125125 / 3;
 }
@@ -75,7 +75,7 @@ TEST_CASE("cadence : la première source est l'origine de la grille", "[cadence]
 TEST_CASE("cadence : instants de chaque paire, comme rife_acc", "[cadence]") {
   struct Case {
     Ratio factor;
-    std::vector<std::vector<Ratio>> pairs;  // motif répété
+    std::vector<std::vector<Ratio>> pairs;  // repeated pattern
   };
   const std::vector<Case> cases{
       {{2, 1}, {{{1, 2}, {2, 2}}}},
@@ -120,11 +120,11 @@ TEST_CASE("cadence : horodatages interpolés, arrondis au plus proche", "[cadenc
   const CadenceStep second = accumulator.push(stamp(2, 83417));
   REQUIRE(second.instants().size() == 2);
   CHECK(second.instants()[0].pts_us == 55611);  // 41708 + 41709/3
-  CHECK(second.instants()[1].pts_us == 83417);  // la source elle-même
+  CHECK(second.instants()[1].pts_us == 83417);  // the source itself
 
   CadenceAccumulator half = make({2, 1});
   half.push(stamp(0, 0));
-  CHECK(half.push(stamp(1, 3)).instants()[0].pts_us == 2);  // 1,5 arrondi vers le haut
+  CHECK(half.push(stamp(1, 3)).instants()[0].pts_us == 2);  // 1.5 rounded up
 }
 
 TEST_CASE("cadence : aucune dérive sur une longue séquence, contre le calcul exact", "[cadence]") {
@@ -134,12 +134,12 @@ TEST_CASE("cadence : aucune dérive sur une longue séquence, contre le calcul e
     CAPTURE(factor.num, factor.den);
     CadenceAccumulator accumulator = make(factor);
     const std::int64_t sources = factor.num > 100 ? 100000 : 20000;
-    std::int64_t j = 0;  // rang de l'image de sortie depuis l'origine
+    std::int64_t j = 0;  // rank of the output frame since the origin
     bool all_exact = true;
     for (std::int64_t k = 0; k < sources; ++k) {
       const CadenceStep step = accumulator.push(stamp(static_cast<std::uint32_t>(k), ntsc_pts(k)));
       for (const OutputInstant& instant : step.instants()) {
-        // L'image j se place à la position exacte j·den/num de la source d'origine.
+        // Frame j sits at the exact position j·den/num of the original source.
         const std::int64_t whole = j * factor.den / factor.num;
         const std::int64_t r = j * factor.den % factor.num;
         const Ratio expected_t = r == 0 ? Ratio{factor.num, factor.num} : Ratio{r, factor.num};
@@ -170,7 +170,7 @@ TEST_CASE("cadence : 11011/3200 tient 82,5 im/s sur une heure de 23,976 im/s", "
       ++j;
     }
   }
-  // L'image j tombe à j/82,5 s : 2·j·10⁶/165 µs, à l'arrondi des pts source près.
+  // Frame j falls at j/82.5 s: 2·j·10⁶/165 µs, within the rounding of the source pts.
   const std::int64_t exact = (j - 1) * 2'000'000 / 165;
   CHECK(last - exact <= 1);
   CHECK(exact - last <= 1);
@@ -218,12 +218,12 @@ TEST_CASE("cadence : un pts invalide ou qui ne croît pas resynchronise", "[cade
   REQUIRE(invalid.instants().size() == 1);
   CHECK_FALSE(invalid.instants()[0].pts_us);
 
-  // La gauche n'a pas d'horodatage : la source suivante redevient l'origine.
+  // The left one has no timestamp: the next source becomes the origin again.
   const CadenceStep after = accumulator.push(stamp(3, 120000));
   CHECK(after.event == GridEvent::InvalidPts);
   CHECK(after.instants()[0].pts_us == 120000);
 
-  // La grille repart à den/num : le motif de 5/2 recommence.
+  // The grid restarts at den/num: the 5/2 pattern starts again.
   CHECK(instants_t(accumulator.push(stamp(4, 160000))) == std::vector<Ratio>{{2, 5}, {4, 5}});
 
   CHECK(accumulator.push(stamp(5, 160000)).event == GridEvent::PtsNotIncreasing);
@@ -233,12 +233,12 @@ TEST_CASE("cadence : un pts invalide ou qui ne croît pas resynchronise", "[cade
 
 TEST_CASE("cadence : stamp_of traduit kNoPts en horodatage absent, et retour", "[cadence]") {
   const kirari::DecodedFrame unknown{.id = {4}, .epoch = 2};
-  CHECK(unknown.pts_us == kirari::kNoPts);  // inconnu tant que media ne l'a pas posé
+  CHECK(unknown.pts_us == kirari::kNoPts);  // unknown until media sets it
   const SourceStamp none = stamp_of(unknown);
   CHECK(none.id == SourceId{4});
   CHECK(none.epoch == 2);
   CHECK_FALSE(none.pts_us);
-  CHECK(stamp_of(kirari::DecodedFrame{.pts_us = 0}).pts_us == 0);  // 0 est un pts connu
+  CHECK(stamp_of(kirari::DecodedFrame{.pts_us = 0}).pts_us == 0);  // 0 is a known pts
 
   CadenceAccumulator accumulator = make({2, 1});
   accumulator.push(stamp(1, 0, 2));
@@ -253,7 +253,7 @@ TEST_CASE("cadence : resync() après un échec relance la grille à la source dr
   accumulator.push(stamp(0, 0));
   CHECK(instants_t(accumulator.push(stamp(1, 40000))) == std::vector<Ratio>{{2, 3}});
   accumulator.resync();
-  // Sans resync, la paire suivante serait {1/3, 3/3}.
+  // Without a resync, the next pair would be {1/3, 3/3}.
   CHECK(instants_t(accumulator.push(stamp(2, 80000))) == std::vector<Ratio>{{2, 3}});
 }
 
@@ -269,8 +269,8 @@ TEST_CASE("cadence : horodatages extrêmes sans débordement", "[cadence]") {
 }
 
 TEST_CASE("cadence : une source à cadence variable garde la grille des paires", "[cadence]") {
-  // Comme rife_acc : les instants ne dépendent que du rang de la paire, les
-  // horodatages se placent dans chaque paire, quel que soit son écart.
+  // Like rife_acc: the instants only depend on the rank of the pair, the timestamps are placed in each pair,
+  // whatever its gap.
   CadenceAccumulator accumulator = make({2, 1});
   accumulator.push(stamp(0, 0));
   const std::vector<std::pair<std::int64_t, std::vector<std::int64_t>>> pairs{
@@ -288,20 +288,20 @@ TEST_CASE("cadence : resync() sans paire en cours ne change rien", "[cadence]") 
   CadenceAccumulator accumulator = make({5, 2});
   accumulator.resync();
   CHECK(accumulator.push(stamp(0, 0)).event == GridEvent::Start);
-  accumulator.resync();  // l'origine vient d'être posée : la grille part déjà d'elle
+  accumulator.resync();  // the origin was just set: the grid already starts from it
   CHECK(instants_t(accumulator.push(stamp(1, 40000))) == std::vector<Ratio>{{2, 5}, {4, 5}});
 }
 
 namespace {
 
-// La boucle de vf_animejanai.c:1795-1855 telle quelle, en doubles, sans échec
-// d'interpolation : les instants (acc, pts) d'une source reçue.
+// The loop of vf_animejanai.c:1795-1855 as is, in doubles, without interpolation failures: the (acc, pts)
+// instants of a received source.
 struct ForkLoop {
   using Instant = std::pair<std::int64_t, std::optional<double>>;
   std::int64_t num;
   std::int64_t den;
   std::int64_t acc = den;
-  std::optional<std::optional<double>> prev;  // absent : début ; vide : pts invalide
+  std::optional<std::optional<double>> prev;  // absent: start; empty: invalid pts
 
   std::vector<Instant> push(std::optional<double> pts) {
     std::vector<Instant> out;
@@ -323,7 +323,7 @@ struct ForkLoop {
 }  // namespace
 
 TEST_CASE("cadence : même suite que la boucle du fork, pts invalides et reculs compris", "[cadence]") {
-  std::mt19937_64 random(20261018);  // suite fixée : mt19937_64 est défini par la norme
+  std::mt19937_64 random(20261018);  // fixed sequence: mt19937_64 is defined by the standard
   for (const Ratio factor : {Ratio{2, 1}, Ratio{4, 1}, Ratio{5, 2}, Ratio{5, 3}, Ratio{3, 2}, Ratio{8, 1},
                              Ratio{11011, 3200}, Ratio{11011, 4800}}) {
     CAPTURE(factor.num, factor.den);
@@ -333,7 +333,7 @@ TEST_CASE("cadence : même suite que la boucle du fork, pts invalides et reculs 
     bool same = true;
     for (std::uint32_t k = 0; k < 5000; ++k) {
       const std::uint64_t draw = random() % 100;
-      std::optional<std::int64_t> pts;  // 2 % sans horodatage
+      std::optional<std::int64_t> pts;  // 2 % without a timestamp
       if (draw >= 2) {
         clock += 30000 + static_cast<std::int64_t>(random() % 20000);  // cadence variable
         pts = draw < 4 ? clock - 70000 : clock;                        // 2 % de reculs
@@ -352,8 +352,8 @@ TEST_CASE("cadence : même suite que la boucle du fork, pts invalides et reculs 
   }
 }
 
-// Le mode auto change le facteur par petits pas : la grille garde sa phase (aucun saut de rythme) et ne
-// dérive pas, même après des dizaines de minutes de changements.
+// Auto mode changes the factor in small steps: the grid keeps its phase (no rhythm jump) and does not drift,
+// even after tens of minutes of changes.
 TEST_CASE("cadence : retarget garde les instants équidistants, monotones et sans dérive", "[cadence][auto]") {
   constexpr std::int64_t kSourcePeriod = 41'708;  // 23,976 i/s
   const std::int64_t kSeconds = 600;
@@ -361,13 +361,13 @@ TEST_CASE("cadence : retarget garde les instants équidistants, monotones et san
   const std::array<std::int64_t, 3> steps{67, 55, 120};  // 67 → 55 → 120 i/s environ
   std::int64_t current = steps[0];
   std::vector<std::int64_t> pts;
-  std::vector<std::int64_t> step_at;  // le pas en vigueur pour chaque instant
+  std::vector<std::int64_t> step_at;  // the step in force for each instant
   std::int64_t source_pts = 0;
   std::uint32_t id = 1;
   int retargets = 0;
   double ideal = 0.0;
   for (std::int64_t n = 0; source_pts < kSeconds * 1'000'000; ++n) {
-    if (n > 0 && n % 120 == 0) {  // toutes les 5 s environ
+    if (n > 0 && n % 120 == 0) {  // about every 5 s
       current = steps[static_cast<std::size_t>((n / 120) % 3)];
       REQUIRE(accumulator.retarget(Ratio{.num = current, .den = 24}));
       ++retargets;
@@ -385,8 +385,8 @@ TEST_CASE("cadence : retarget garde les instants équidistants, monotones et san
   for (std::size_t i = 1; i < pts.size(); ++i) {
     REQUIRE(pts[i] > pts[i - 1]);  // pts strictement croissants
     const double gap = static_cast<double>(pts[i] - pts[i - 1]) / static_cast<double>(kSourcePeriod);
-    // Équidistants à un pas de grille près (1 / num de période) ; à un changement, l'écart reste entre
-    // l'ancien et le nouveau pas, jamais un trou.
+    // Equidistant within one grid step (1 / num of a period); at a change, the gap stays between the old and
+    // the new step, never a hole.
     const double now_gap = 24.0 / static_cast<double>(step_at[i]);
     const double before_gap = 24.0 / static_cast<double>(step_at[i - 1]);
     const double tolerance = 1.5 / static_cast<double>(std::min(step_at[i], step_at[i - 1])) + 1e-3;
@@ -394,9 +394,9 @@ TEST_CASE("cadence : retarget garde les instants équidistants, monotones et san
     CHECK(gap <= std::max(now_gap, before_gap) + tolerance);
     if (step_at[i] == step_at[i - 1]) CHECK(std::abs(gap - now_gap) <= tolerance);
   }
-  // Aucune dérive : le nombre d'instants suit l'intégrale de la cadence, à un instant par changement près.
+  // No drift: the number of instants follows the integral of the rate, within one instant per change.
   CHECK(std::abs(static_cast<double>(pts.size()) - ideal) <= static_cast<double>(retargets) + 2.0);
-  // Et le dernier instant tombe sur la fin de la lecture : la vitesse du contenu n'a pas bougé.
+  // And the last instant falls on the end of playback: the content speed did not move.
   CHECK(pts.back() <= source_pts);
   CHECK(pts.back() >= source_pts - 2 * kSourcePeriod);
 }
@@ -410,34 +410,33 @@ TEST_CASE("cadence : retarget refuse un facteur invalide et ne change rien", "[c
 
 TEST_CASE("A12-07 : retarget garde les termes dans leurs bornes", "[cadence][auto]") {
   auto accumulator = make(Ratio{.num = 11011, .den = 6400});
-  // 11011/3200 (deux rafraîchissements par image à 165 Hz) : × 64, les termes sortaient de kRatioTerm.
+  // 11011/3200 (two refreshes per frame at 165 Hz): × 64, the terms left kRatioTerm.
   REQUIRE(accumulator.retarget(Ratio{.num = 11011, .den = 3200}));
   const Ratio factor = accumulator.factor();
   CHECK(limits::kRatioTerm.contains(factor.num));
   CHECK(limits::kRatioTerm.contains(factor.den));
   CHECK(factor.num * 3200 == factor.den * 11011);
-  // Un petit facteur garde l'échelle fine d'avant.
+  // A small factor keeps the fine scale from before.
   REQUIRE(accumulator.retarget(Ratio{.num = 5, .den = 2}));
   CHECK(accumulator.factor() == Ratio{.num = 5 * 64, .den = 2 * 64});
 }
 
 TEST_CASE("A12-10 : une heure à 11011/3200, chaque image sur un vsync sur deux à 165 Hz, sans dérive",
           "[cadence][auto]") {
-  // 23,976 i/s × 11011/3200 = 82,5 i/s : une image tous les deux rafraîchissements d'un écran à 165 Hz.
+  // 23.976 fps × 11011/3200 = 82.5 fps: one frame every two refreshes of a 165 Hz display.
   auto accumulator = make(Ratio{.num = 11011, .den = 3200});
   const double vsync = 1e6 / 165.0;
   std::int64_t outputs = 0;
   std::int64_t previous = -1;
   double worst = 0.0;
-  const std::int64_t sources = 3600LL * 24000 / 1001;  // une heure
+  const std::int64_t sources = 3600LL * 24000 / 1001;  // one hour
   for (std::int64_t k = 0; k <= sources; ++k) {
     const CadenceStep step = accumulator.push(stamp(static_cast<std::uint32_t>(k + 1), ntsc_pts(k)));
     for (const OutputInstant& at : step.instants()) {
       REQUIRE(at.pts_us);
       if (previous >= 0) {
         REQUIRE(*at.pts_us > previous);
-        // L'image n tombe sur le vsync 2n, aux arrondis des horodatages près (1 µs par source et par
-        // instant).
+        // Frame n falls on vsync 2n, within the rounding of the timestamps (1 µs per source and per instant).
         const double expected = 2.0 * vsync * static_cast<double>(outputs);
         worst = std::max(worst, std::abs(static_cast<double>(*at.pts_us) - expected));
       }
@@ -446,5 +445,5 @@ TEST_CASE("A12-10 : une heure à 11011/3200, chaque image sur un vsync sur deux 
     }
   }
   CHECK(outputs == sources * 11011 / 3200 + 1);
-  CHECK(worst < 3.0);  // µs, après une heure : aucune dérive
+  CHECK(worst < 3.0);  // µs, after one hour: no drift
 }

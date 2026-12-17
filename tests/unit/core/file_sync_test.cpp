@@ -1,6 +1,6 @@
-// L'écriture atomique (write_atomic) : contenu entier, temporaire retiré sur un refus, et sous Windows une
-// destination tenue ouverte par un autre processus le temps d'un scan (A20-01), liens symboliques et
-// temporaires abandonnés (A20-08).
+// The atomic write (write_atomic): whole content, temporary file removed on a refusal, and on Windows a
+// destination held open by another process for the time of a scan, symbolic links and abandoned temporary
+// files.
 #include "core/file_sync.h"
 
 #include <chrono>
@@ -56,7 +56,7 @@ TEST_CASE("Écriture atomique : le nouveau contenu remplace l'ancien, sans tempo
 TEST_CASE("Écriture atomique : un refus est rendu et le temporaire retiré", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-refused";
   fs::remove_all(dir);
-  // La destination est un dossier non vide : le renommage est refusé, sur tous les systèmes.
+  // The destination is a non-empty directory: the rename is refused, on every system.
   fs::create_directories(dir / "play.toml" / "dedans");
   const auto written = kirari::core::write_text_atomically(dir / "play.toml", "x");
   REQUIRE_FALSE(written);
@@ -67,7 +67,7 @@ TEST_CASE("Écriture atomique : un refus est rendu et le temporaire retiré", "[
 
 #ifdef __linux__
 TEST_CASE("Écriture atomique : un fichier qu'on ne sait pas vider n'est pas une erreur (B20-01)", "[core]") {
-  // fsync sur un fichier spécial rend EINVAL, comme sur certains systèmes de fichiers FUSE.
+  // fsync on a special file returns EINVAL, as on some FUSE file systems.
   CHECK_FALSE(kirari::core::sync_file("/dev/null"));
   CHECK(kirari::core::sync_file("/chemin/absent") == std::errc::no_such_file_or_directory);
 }
@@ -83,7 +83,7 @@ TEST_CASE(
   fs::create_directories(dir);
   const fs::path file = dir / "update.toml";
   REQUIRE(kirari::core::write_text_atomically(file, "avant"));
-  // Comme un antivirus : lecture partagée en lecture seule, ni écriture ni suppression.
+  // Like an antivirus: shared read-only access, neither write nor delete.
   HANDLE held = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                             FILE_ATTRIBUTE_NORMAL, nullptr);
   REQUIRE(held != INVALID_HANDLE_VALUE);
@@ -130,7 +130,7 @@ TEST_CASE("Écriture atomique : les temporaires abandonnés depuis plus d'une he
   fs::last_write_time(other, two_hours_ago);
   REQUIRE(kirari::core::write_text_atomically(dir / "play.toml", "a = 1\n"));
   CHECK_FALSE(fs::exists(old_temp));
-  CHECK(fs::exists(fresh_temp));  // un autre écrivain peut l'écrire en ce moment
-  CHECK(fs::exists(other));       // les temporaires d'un autre fichier ne sont pas les siens
+  CHECK(fs::exists(fresh_temp));  // another writer may be writing it right now
+  CHECK(fs::exists(other));       // the temporary files of another file are not its own
   fs::remove_all(dir);
 }

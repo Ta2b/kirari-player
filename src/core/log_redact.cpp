@@ -1,5 +1,5 @@
-// Le journal nettoyé (log_redact.h, P1.32) : dossier personnel remplacé par « ~ », chemins absolus réduits
-// au nom de leur fichier, caractères de contrôle échappés.
+// The cleaned log (log_redact.h): home directory replaced by "~", absolute paths reduced to their file name,
+// control characters escaped.
 #include "core/log_redact.h"
 
 #include <algorithm>
@@ -33,8 +33,8 @@ namespace {
 
 struct Home {
   std::mutex mutex;
-  std::vector<std::string> forms;   // sous mutex : le dossier sous chaque séparateur, et sa forme courte
-  std::vector<std::string> mounts;  // sous mutex : « /run/media/<nom>/ », « /media/<nom>/ »
+  std::vector<std::string> forms;   // under mutex: the directory under each separator, and its short form
+  std::vector<std::string> mounts;  // under mutex: "/run/media/<name>/", "/media/<name>/"
 };
 
 Home& home() {
@@ -42,7 +42,7 @@ Home& home() {
   return state;
 }
 
-// Sous Windows, les chemins ne distinguent pas la casse : « c:\users\jean » est le même dossier.
+// On Windows, paths are case-insensitive: "c:\users\jean" is the same directory.
 constexpr bool kFoldCase =
 #ifdef _WIN32
     true;
@@ -61,22 +61,21 @@ bool same_at(std::string_view text, std::size_t at, std::string_view form) {
   return true;
 }
 
-// Un nom de dossier continue après la forme (« /home/al » dans « /home/alice ») : pas une frontière.
+// A directory name that continues after the form ("/home/al" in "/home/alice"): not a boundary.
 bool name_char(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' ||
          c == '-' || c == '~' || static_cast<unsigned char>(c) >= 0x80;
 }
 
-// La forme finit à une frontière de composant : séparateur, fin, espace, ponctuation. Un point n'en est une
-// que s'il n'est pas suivi d'un caractère de nom (« /home/jean. » finit la phrase, « /home/jean.x » est un
-// autre dossier) (B20-02).
+// The form ends at a component boundary: separator, end, space, punctuation. A dot is one only if it is not
+// followed by a name character ("/home/jean." ends the sentence, "/home/jean.x" is another directory).
 bool ends_component(std::string_view text, std::size_t after) {
   if (after == text.size()) return true;
   if (text[after] == '.') return after + 1 == text.size() || !name_char(text[after + 1]);
   return !name_char(text[after]);
 }
 
-// Remplace form par to là où il finit à une frontière de composant.
+// Replaces form with to where it ends at a component boundary.
 void replace_all(std::string& text, std::string_view form, std::string_view to) {
   std::size_t at = 0;
   while (at + form.size() <= text.size()) {
@@ -96,7 +95,7 @@ std::string user_of(std::string_view dir) {
 }
 
 #ifdef _WIN32
-// La forme courte 8.3 du dossier (« C:\Users\JEAN-P~1 »), que GetTempPathW et d'autres rendent.
+// The 8.3 short form of the directory ("C:\Users\JEAN-P~1"), which GetTempPathW and others return.
 std::string short_form(const std::string& dir) {
   const std::filesystem::path path = core::path_from_utf8(dir);
   const DWORD size = GetShortPathNameW(path.c_str(), nullptr, 0);
@@ -109,13 +108,13 @@ std::string short_form(const std::string& dir) {
 }
 #endif
 
-// --- Reconnaissance des chemins ---
+// --- Path recognition ---
 
 bool is_separator(char c) {
   return c == '/' || c == '\\';
 }
 
-// Les caractères de contrôle d'une ligne du journal, la tabulation exceptée.
+// The control characters of a log line, except tab.
 bool is_control(char c) {
   const auto byte = static_cast<unsigned char>(c);
   return (byte < 0x20 && c != '\t') || byte == 0x7F;
@@ -125,17 +124,17 @@ bool is_digit(char c) {
   return c >= '0' && c <= '9';
 }
 
-// Ce qui peut précéder un chemin : le début, un blanc, une ponctuation d'ouverture ou de liaison, ou un
-// caractère hors ASCII (flèche, espace insécable : ses octets valent 0x80 et plus). Liste large exprès : un
-// chemin non reconnu part en clair, avec le nom d'utilisateur, dans une issue publique (B19-05, B39-07).
+// What can precede a path: the start, a blank, an opening or joining punctuation, or a non-ASCII character
+// (arrow, non-breaking space: its bytes are 0x80 and above). A deliberately broad list: an unrecognized path
+// goes out in clear, with the user name, in a public issue.
 bool opens_path(char before) {
   if (static_cast<unsigned char>(before) >= 0x80) return true;
   constexpr std::string_view kOpeners = " \t\n\"'([{=:,;<>|@`*";
   return kOpeners.find(before) != std::string_view::npos;
 }
 
-// Le dossier personnel nu (« /home/nom », « C:\\Users\\nom », sans fichier après) : réduit à « …/nom » il
-// laisserait le nom d'utilisateur ; il devient « ~ ».
+// The bare home directory ("/home/name", "C:\\Users\\name", with no file after): reduced to "…/name" it would
+// leave the user name; it becomes "~".
 bool is_home_folder(std::string_view path) {
   std::string_view rest = path;
   if (rest.size() > 2 && rest[1] == ':') rest.remove_prefix(2);
@@ -148,8 +147,8 @@ bool is_home_folder(std::string_view path) {
   return false;
 }
 
-// Le début d'un chemin absolu en text[at] : « X:\ », « X:/ », « \\ » (réseau), « \??\ » (préfixe NT),
-// « \Users\ » ou « Users\ » (sans lecteur), « / » suivi d'un nom, « ~/ ».
+// The start of an absolute path at text[at]: "X:\", "X:/", "\\" (network), "\??\" (NT prefix), "\Users\" or
+// "Users\" (without a drive), "/" followed by a name, "~/".
 bool path_starts(std::string_view text, std::size_t at) {
   const char c = text[at];
   const char next = at + 1 < text.size() ? text[at + 1] : '\0';
@@ -163,9 +162,9 @@ bool path_starts(std::string_view text, std::size_t at) {
   return false;
 }
 
-// La fin du chemin qui commence en text[at] : un nom de dossier peut porter des espaces (« Données SSD »),
-// l'étendue court donc jusqu'à une fin de ligne, un guillemet, un séparateur du journal (« , », « : »,
-// « · », « ; »), la parenthèse qui ferme celle d'où le chemin sort, ou un autre chemin.
+// The end of the path that starts at text[at]: a directory name can contain spaces ("Données SSD"), so the
+// span runs up to an end of line, a quote, a log separator (",", ":", "·", ";"), the parenthesis that closes
+// the one the path comes out of, or another path.
 std::size_t path_end(std::string_view text, std::size_t at) {
   const char opener = at == 0 ? '\0' : text[at - 1];
   std::size_t end = at;
@@ -177,8 +176,8 @@ std::size_t path_end(std::string_view text, std::size_t at) {
         rest.starts_with("; "))
       break;
     if ((opener == '(' && c == ')') || (opener == '\'' && c == '\'')) break;
-    // « ep.mkv (24000/1001 fps) » : la parenthèse ouverte après un blanc commente le chemin, sauf si elle
-    // ferme sur un séparateur (« Anime (2020)/ep.mkv », un nom de dossier) (C20-01).
+    // "ep.mkv (24000/1001 fps)": the parenthesis opened after a blank comments on the path, unless it closes
+    // on a separator ("Anime (2020)/ep.mkv", a directory name).
     if (rest.starts_with(" (")) {
       const std::size_t close = rest.find(')');
       if (close == std::string_view::npos || close + 1 >= rest.size() || !is_separator(rest[close + 1]))
@@ -190,8 +189,8 @@ std::size_t path_end(std::string_view text, std::size_t at) {
   return end;
 }
 
-// Les dossiers du système, qui ne portent aucune donnée de l'utilisateur (son dossier personnel est déjà
-// remplacé avant) : le support veut les voir en entier (quel ICD Vulkan, quelle libcuda, Flatpak ou système).
+// System directories, which carry no user data (the home directory is already replaced before): support wants
+// to see them in full (which Vulkan ICD, which libcuda, Flatpak or system).
 bool is_system_path(std::string_view path) {
   for (const std::string_view prefix :
        {"/usr/", "/lib/", "/lib64/", "/opt/", "/etc/", "/dev/", "/sys/", "/proc/"})
@@ -204,23 +203,23 @@ bool is_system_path(std::string_view path) {
   return false;
 }
 
-// --- Le puits nettoyé ---
+// --- The cleaned sink ---
 
 class RedactingSink final : public spdlog::sinks::sink {
  public:
   explicit RedactingSink(spdlog::sink_ptr inner) : inner_(std::move(inner)) {}
 
   void log(const spdlog::details::log_msg& msg) override {
-    // Aussi propre que le rapport de « Signaler un problème » (B39-05) : l'utilisateur joint kirari.log quand
-    // une boîte d'erreur le lui dit, sans passer par le bouton.
+    // As clean as the "Report a problem" report: the user attaches kirari.log when an error box tells them
+    // to, without going through the button.
     const std::string text =
         reduce_log_paths(redact_log_text(std::string_view(msg.payload.data(), msg.payload.size())));
     spdlog::details::log_msg copy = msg;
     copy.payload = text;
-    // Un nom de fichier porte ce qu'il veut sous Linux : un « \n » y écrirait de fausses lignes au journal
-    // joint à un rapport public, une séquence ESC brouillerait le terminal (C35-05). Les contrôles sont
-    // écrits « \xNN » ; une ligne qui suit un « \n » est décalée, elle ne peut plus passer pour une ligne du
-    // journal (les rapports sur plusieurs lignes, voulus, restent lisibles).
+    // A file name carries whatever it wants on Linux: a "\n" would write fake lines into the log attached to
+    // a public report, an ESC sequence would scramble the terminal. Control characters are written "\xNN"; a
+    // line that follows a "\n" is indented, so it can no longer pass for a log line (multi-line reports,
+    // which are intended, stay readable).
     std::string clean;
     if (std::ranges::any_of(text, is_control)) {
       clean.reserve(text.size() + 8);
@@ -248,14 +247,14 @@ class RedactingSink final : public spdlog::sinks::sink {
 
 }  // namespace
 
-// --- Remplacement et réduction ---
+// --- Replacement and reduction ---
 
 void set_log_home(std::string_view path) {
   std::string dir(path);
   while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
   std::vector<std::string> forms;
   std::vector<std::string> mounts;
-  // « / » seul ou un dossier d'un caractère : tout chemin y serait remplacé.
+  // "/" alone or a one-character directory: every path would be replaced.
   if (dir.size() > 3) {
     std::vector<std::string> bases{dir};
 #ifdef _WIN32
@@ -267,14 +266,14 @@ void set_log_home(std::string_view path) {
       std::ranges::replace(slashes, '\\', '/');
       std::string backslashes = base;
       std::ranges::replace(backslashes, '/', '\\');
-      // Les barres inverses doublées d'un chemin échappé (« C:\\Users\\jean ») (B20-02).
+      // The doubled backslashes of an escaped path ("C:\\Users\\jean").
       std::string doubled;
       for (const char c : backslashes) doubled.append(c == '\\' ? 2 : 1, c);
       forms.push_back(std::move(slashes));
       if (doubled != backslashes) forms.push_back(std::move(doubled));
       forms.push_back(std::move(backslashes));
     }
-    // Les disques montés de l'utilisateur gardent son nom (A20-03).
+    // The user's mounted disks carry their name.
     if (const std::string user = user_of(dir); user.size() > 1)
       for (const std::string_view root : {"/run/media/", "/media/"})
         mounts.push_back(std::string(root) + user);
@@ -299,7 +298,7 @@ std::string reduce_log_paths(std::string_view text) {
   std::size_t at = 0;
   while (at < text.size()) {
     const bool line_start = at == 0 || text[at - 1] == '\n';
-    // « file:///home/nom/a.mkv » : le chemin commence après « file:// ».
+    // "file:///home/name/a.mkv": the path starts after "file://".
     const bool after_scheme = at >= 7 && text.substr(at - 7, 7) == "file://";
     if (!(line_start || after_scheme || opens_path(text[at - 1])) || !path_starts(text, at)) {
       out.push_back(text[at++]);
@@ -314,14 +313,14 @@ std::string reduce_log_paths(std::string_view text) {
     std::size_t last = std::string_view::npos;
     std::size_t separators = 0;
     for (std::size_t i = at; i < end; ++i) {
-      // « 3/4 », « 16/9 » : une fraction après le nom n'est pas son dossier (C20-01).
+      // "3/4", "16/9": a fraction after the name is not its directory.
       const bool fraction = i > at && i + 1 < end && is_digit(text[i - 1]) && is_digit(text[i + 1]);
       if (is_separator(text[i]) && !fraction) {
         last = i;
         ++separators;
       }
     }
-    // « /s », « /x » : un seul séparateur, pas un dossier.
+    // "/s", "/x": a single separator, not a directory.
     if (text[at] == '/' && separators < 2) {
       out.push_back(text[at++]);
       continue;

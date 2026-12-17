@@ -1,6 +1,6 @@
-// mode Rapide, A12-12 : l'estimation du temps de service ne se fige plus au-dessus de l'écart des sources.
-// Avant, seules les paires de deux images la mesuraient ; un à-coup du GPU la portait au-dessus d'une paire,
-// plus aucune paire n'avait deux images, et l'interpolation s'arrêtait pour la séance.
+// Fast mode: the service time estimate no longer freezes above the source spacing. Before, only pairs of two
+// frames measured it; a GPU hitch carried it above a pair, no pair had two frames any more, and interpolation
+// stopped for the session.
 #include <cstdint>
 
 #include <catch2/catch_test_macros.hpp>
@@ -19,14 +19,14 @@ SourceStamp stamp(std::uint32_t id, std::int64_t pts) {
 }
 
 struct Played {
-  int pairs_of_two = 0;   // paires d'au moins deux images
-  int lone = 0;           // paires d'une image interpolée
-  int starved = 0;        // paires réduites à leur source par le pas
-  std::int64_t step = 0;  // le pas à la fin
+  int pairs_of_two = 0;   // pairs of at least two frames
+  int lone = 0;           // pairs with one interpolated frame
+  int starved = 0;        // pairs reduced to their source by the step
+  std::int64_t step = 0;  // the step at the end
 };
 
-// Joue `seconds` de 23,976 i/s : la grille planifie sur le pas de `rate`, chaque image calculée coûte
-// `image_us` au GPU. `ready_lag_us` : l'avance de l'horloge prédite sur la source gauche (GPU en retard).
+// Plays `seconds` of 23.976 fps: the grid plans on the step of `rate`, each computed frame costs `image_us`
+// of GPU. `ready_lag_us`: how far the predicted clock is ahead of the left source (GPU late).
 Played play(FreeRate& rate, FreeGrid& grid, std::uint32_t& id, std::int64_t& now, int seconds,
             std::int64_t image_us, std::int64_t min_gap_us = 6'061, std::int64_t ready_lag_us = INT64_MIN) {
   Played out;
@@ -72,17 +72,17 @@ TEST_CASE("free rate : un à-coup du GPU ne coupe pas l'interpolation pour la s�
   Session s;
   play(s.rate, s.grid, s.id, s.now, 2, 10'000);
   CHECK(s.rate.step_us(s.now) == 11'000);
-  // Un à-coup isolé (une paire à 100 ms par image) ne compte qu'au double de l'estimation (kRiseCap).
+  // An isolated hitch (one pair at 100 ms per frame) only counts at twice the estimate (kRiseCap).
   s.rate.cost(2, 200'000, s.now);
   CHECK(s.rate.step_us(s.now) == 17'600);
-  // Un à-coup qui dure, cinq paires de suite : le pas dépasse l'écart des sources.
+  // A hitch that lasts, five pairs in a row: the step exceeds the source spacing.
   for (int k = 0; k < 4; ++k) s.rate.cost(2, 200'000, s.now);
   CHECK(s.rate.step_us(s.now) > kSourcePeriod);
-  // La première seconde : des paires à une image, mesurées ou affamées, font redescendre le pas.
+  // The first second: pairs with one frame, measured or starved, bring the step down.
   const Played first = play(s.rate, s.grid, s.id, s.now, 1, 10'000);
   CHECK(first.lone + first.starved > 0);
   CHECK(first.step < kSourcePeriod);
-  // Une minute plus tard : le pas d'avant l'à-coup, toutes les paires interpolées.
+  // One minute later: the step from before the hitch, all pairs interpolated.
   const Played later = play(s.rate, s.grid, s.id, s.now, 60, 10'000);
   CHECK(later.step <= 11'100);
   CHECK(later.starved == 0);
@@ -90,8 +90,8 @@ TEST_CASE("free rate : un à-coup du GPU ne coupe pas l'interpolation pour la s�
 }
 
 TEST_CASE("free rate : un à-coup au plafond de mesure se rattrape aussi", "[free]") {
-  // Le pas dépasse quatre paires : tout instant est ramené à la source (un quart de pas), aucune image
-  // interpolée ne mesure plus rien. Seules les paires affamées font redescendre l'estimation.
+  // The step exceeds four pairs: every instant is brought back to the source (a quarter step), no
+  // interpolated frame measures anything any more. Only starved pairs bring the estimate down.
   Session s;
   play(s.rate, s.grid, s.id, s.now, 2, 10'000);
   for (int k = 0; k < 10; ++k) s.rate.cost(2, 2 * FreeRate::kMaxSampleUs, s.now);
@@ -102,8 +102,8 @@ TEST_CASE("free rate : un à-coup au plafond de mesure se rattrape aussi", "[fre
 }
 
 TEST_CASE("free rate : un GPU vraiment lent n'est pas pris pour un à-coup", "[free]") {
-  // 60 ms par image interpolée : plus d'une paire. Les images seules mesurées tiennent l'estimation haute,
-  // les paires affamées la sondent sans l'emballer.
+  // 60 ms per interpolated frame: more than a pair. The lone measured frames hold the estimate high, the
+  // starved pairs probe it without letting it run away.
   Session s;
   s.rate.cost(2, 2 * 60'000, s.now);
   const Played slow = play(s.rate, s.grid, s.id, s.now, 30, 60'000);
@@ -132,7 +132,7 @@ TEST_CASE("free rate : la paire affamée en mouvement fort baisse le temps qui a
   rate.starved(now, true);
   CHECK(rate.info(now).heavy_service_us == 44'000);
   CHECK(rate.info(now).service_us == 10'000);
-  // Sans mesure lourde, l'écart vient du temps calme × kHeavyGuess : c'est lui qui redescend.
+  // Without a heavy measurement, the spacing comes from the calm time × kHeavyGuess: that is what comes down.
   FreeRate guess;
   guess.cost(2, 2 * 30'000, now);
   guess.starved(now, true);
@@ -140,17 +140,17 @@ TEST_CASE("free rate : la paire affamée en mouvement fort baisse le temps qui a
 }
 
 TEST_CASE("free grid : affamée par le pas seulement, pas par l'horloge ni par une coupe", "[free]") {
-  // Le pas reporté dépasse la paire : la source seule, alors qu'un instant tenait.
+  // The carried step exceeds the pair: the source alone, while an instant fit.
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const FreeInputs wide{.ready_us = INT64_MIN, .min_gap_us = 6'061, .step_us = 70'400};
-  grid.push(stamp(2, kSourcePeriod), wide);  // un instant à 6 ms, l'échéance suivante à 76 ms
+  grid.push(stamp(2, kSourcePeriod), wide);  // an instant at 6 ms, the next deadline at 76 ms
   CHECK_FALSE(grid.starved());
   const CadenceStep none = grid.push(stamp(3, 2 * kSourcePeriod), wide);
   REQUIRE(none.instants().size() == 1);
   CHECK(none.instants()[0].is_source());
   CHECK(grid.starved());
-  // Le GPU en retard : l'horloge prédite est déjà à la source droite. Ce n'est pas le pas.
+  // The GPU is late: the predicted clock is already at the right source. It is not the step.
   FreeGrid late;
   late.push(stamp(1, 0), {});
   const FreeInputs behind{.ready_us = kSourcePeriod - 2'000, .min_gap_us = 6'061, .step_us = 9'000};
@@ -158,12 +158,12 @@ TEST_CASE("free grid : affamée par le pas seulement, pas par l'horloge ni par u
   REQUIRE(only.instants().size() == 1);
   CHECK(only.instants()[0].is_source());
   CHECK_FALSE(late.starved());
-  // Sans mesure du temps de service, rien à faire redescendre.
+  // Without a service time measurement, nothing to bring down.
   FreeGrid unknown;
   unknown.push(stamp(1, 0), {});
   unknown.push(stamp(2, kSourcePeriod), {.ready_us = kSourcePeriod - 2'000, .min_gap_us = 6'061});
   CHECK_FALSE(unknown.starved());
-  // L'origine d'une époque : jamais affamée.
+  // The origin of an epoch: never starved.
   CHECK(grid.push(SourceStamp{.id = {9}, .pts_us = 0, .epoch = 1}, wide).event == GridEvent::NewEpoch);
   CHECK_FALSE(grid.starved());
 }

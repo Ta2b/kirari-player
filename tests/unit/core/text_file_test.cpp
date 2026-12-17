@@ -1,4 +1,4 @@
-// Fichiers texte entiers (text_file.h) : lecture, fichier facultatif, et remplacement atomique.
+// Whole text files (text_file.h): reading, optional file, and atomic replacement.
 #include "core/text_file.h"
 
 #include <filesystem>
@@ -42,7 +42,7 @@ TEST_CASE("Fichiers texte : lecture entière et remplacement atomique", "[text_f
   REQUIRE_FALSE(folder);
   CHECK(folder.error().code == RefusalCode::FileUnreadable);
 
-  // Facultatif : absent n'est pas une erreur, présent se lit, un dossier reste refusé.
+  // Optional: missing is not an error, present is read, a directory stays refused.
   auto absent = read_text_file_if_present(dir / "absent");
   REQUIRE(absent);
   CHECK_FALSE(*absent);
@@ -53,7 +53,7 @@ TEST_CASE("Fichiers texte : lecture entière et remplacement atomique", "[text_f
   auto under_file = read_text_file_if_present(path / "sous-fichier");
   REQUIRE(under_file);
   CHECK_FALSE(*under_file);
-  // Un dossier à la place du fichier : le renommage échoue, rien n'est laissé derrière.
+  // A directory instead of the file: the rename fails, nothing is left behind.
   fs::create_directories(dir / "dossier");
   auto blocked = write_text_atomically(dir / "dossier", "x");
   REQUIRE_FALSE(blocked);

@@ -1,7 +1,7 @@
-// La zone qui bouge entre deux images (P6.6, P6.18) : d'après l'écart de chaque bloc 16 × 16 que la mesure
-// des dessins tenus relit déjà, les blocs qui changent et la boîte qui les tient. Le lecteur s'en sert pour
-// mesurer ce qu'une passe de SPAN par tuiles ou de RIFE sur la seule boîte épargnerait, avant de la coder
-// dans les moteurs (formes dynamiques, recadrage, recollage) ; rien n'en dépend encore à l'image.
+// The area that moves between two frames: from the deviation of each 16 × 16 block that the held-drawing
+// measurement already reads, the blocks that change and the box that holds them. The player uses it to
+// measure what a pass of tiled SPAN or of RIFE on the box alone would save, before coding it in the engines
+// (dynamic shapes, crop, paste back); nothing depends on it per frame yet.
 #pragma once
 
 #include <cstdint>
@@ -10,19 +10,19 @@
 namespace kirari::core {
 
 struct MovingArea {
-  std::uint32_t blocks = 0;  // blocs dont l'écart dépasse le seuil
+  std::uint32_t blocks = 0;  // blocks whose deviation exceeds the threshold
   std::uint32_t total = 0;   // blocs de l'image
-  // La boîte des blocs qui changent, en blocs, [x0, x1) × [y0, y1) ; vide si blocks est nul.
+  // The box of the changing blocks, in blocks, [x0, x1) × [y0, y1); empty if blocks is zero.
   std::uint32_t x0 = 0;
   std::uint32_t y0 = 0;
   std::uint32_t x1 = 0;
   std::uint32_t y1 = 0;
 
-  // Part des blocs qui changent : ce qu'un SPAN par tuiles calculerait encore (P6.6), de 0 à 1.
+  // Share of the blocks that change: what a tiled SPAN would still compute, from 0 to 1.
   double block_share() const {
     return total == 0 ? 0.0 : static_cast<double>(blocks) / static_cast<double>(total);
   }
-  // Part de l'image dans la boîte : ce qu'un RIFE sur la boîte calculerait encore (P6.18), de 0 à 1.
+  // Share of the image in the box: what a RIFE on the box would still compute, from 0 to 1.
   double box_share() const {
     return total == 0
                ? 0.0
@@ -30,12 +30,12 @@ struct MovingArea {
   }
 };
 
-// deviation : l'écart de chaque bloc, ligne par ligne, blocks_x par ligne (en 1/256 de niveau 8 bits, comme
-// PairScores::worst_block) ; un bloc change si son écart dépasse limit (même unité).
+// deviation: the deviation of each block, row by row, blocks_x per row (in 1/256 of an 8-bit level, like
+// PairScores::worst_block); a block changes if its deviation exceeds limit (same unit).
 MovingArea moving_area(std::span<const std::uint32_t> deviation, std::uint32_t blocks_x, std::uint32_t limit);
 
-// Le cumul d'une lecture, pour son journal : la part moyenne calculée encore par chaque piste, et les paires
-// où la boîte tient moins de la moitié de l'image (là où RIFE sur la boîte gagnerait).
+// The total of a playback, for its log: the average share still computed by each track, and the pairs where
+// the box holds less than half the image (where RIFE on the box would win).
 struct MovingTally {
   std::uint64_t pairs = 0;
   std::uint64_t small_boxes = 0;
@@ -50,8 +50,8 @@ struct MovingTally {
   }
 };
 
-// Le seuil des dessins tenus (kernels::kHeldThreshold, en centièmes de niveau) dans l'unité de deviation : un
-// bloc tenu ne bouge pas.
+// The held-drawing threshold (kernels::kHeldThreshold, in hundredths of a level) in deviation units: a held
+// block does not move.
 constexpr std::uint32_t moving_limit(std::uint32_t held_threshold) {
   return held_threshold * 256U / 100U;
 }

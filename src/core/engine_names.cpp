@@ -1,4 +1,4 @@
-// Les noms stables des moteurs (engine_names.h).
+// The stable engine names (engine_names.h).
 #include "core/engine_names.h"
 
 #include <algorithm>
@@ -12,7 +12,7 @@ constexpr std::array<std::pair<std::string_view, EngineId>, 2> kEngineNames{{
     {"vulkan", EngineId::Vulkan},
     {"cuda", EngineId::Cuda},
 }};
-// Les moteurs retirés (engines.h), et les SDK de RTX HDR, retiré : un ancien fichier les nomme encore.
+// The retired engines (engines.h), and the SDKs of RTX HDR, retired: an old file still names them.
 constexpr std::array<std::string_view, 11> kRetiredEngines{
     "migraphx", "openvino", "directml", "rtx_video_sdk", "maxine_vfx", "metal",
     "coreml",   "zml",      "hip",      "slang",         "triton"};

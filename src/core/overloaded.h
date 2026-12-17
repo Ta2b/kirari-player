@@ -1,5 +1,5 @@
-// Les lambdas d'un std::visit réunies en un seul objet (le motif « overloaded » de cppreference).
-// tools/ci/check-utilities.sh refuse une copie locale.
+// The lambdas of a std::visit gathered in a single object (cppreference's "overloaded" pattern).
+// tools/ci/check-utilities.sh refuses a local copy.
 #pragma once
 
 namespace kirari::core {

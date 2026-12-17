@@ -1,33 +1,31 @@
-// Ring de sortie : les images finales que gpu écrit et que render (thread main) présente.
-// Fait partie de core_types : bibliothèque standard seulement.
+// Output ring: the final frames that gpu writes and that render (main thread) presents. Part of core_types:
+// standard library only.
 //
-// Protocole d'un slot. Chaque slot a son sémaphore timeline, dont les valeurs alternent :
-//   1. gpu attend la valeur de libération (0 au premier tour), écrit le slot, puis signale
-//      ready_value, impaire, et envoie RingFrame au thread main ;
-//   2. main attend ready_value côté GPU, échantillonne le slot, signale ready_value + 1 à la
-//      fin de son rendu, puis renvoie release_of(frame) à gpu : SlotFree{slot,
-//      ready_value + 1, generation} ;
-//   3. gpu attend cette valeur avant de réécrire le slot.
-// Un seul écrivain à la fois par slot : la suite des valeurs croît donc toujours, comme un
-// sémaphore timeline l'exige, sans qu'aucun côté n'attende sur l'hôte.
+// Protocol of a slot. Each slot has its timeline semaphore, whose values alternate:
+// 1. gpu waits for the release value (0 on the first round), writes the slot, then signals ready_value, which
+//      is odd, and sends RingFrame to the main thread;
+// 2. main waits for ready_value on the GPU, samples the slot, signals ready_value + 1 at the end of its
+//      render, then sends release_of(frame) back to gpu: SlotFree{slot, ready_value + 1, generation};
+//   3. gpu waits for this value before rewriting the slot.
+// A single writer at a time per slot: the sequence of values therefore always increases, as a timeline
+// semaphore requires, without either side waiting on the host.
 //
-// Chaque RingFrame reçu rend son slot, même une image jetée (époque passée, retard) : main
-// soumet alors l'attente de ready_value et le signal de ready_value + 1 sans rien dessiner,
-// puis renvoie le SlotFree. Un slot jamais rendu affame gpu, qui n'écrit que dans un slot
-// libre ; un signal depuis l'hôte, avant celui du GPU, casserait l'ordre croissant.
+// Each received RingFrame returns its slot, even a dropped frame (past epoch, late): main then submits the
+// wait for ready_value and the signal of ready_value + 1 without drawing anything, then sends the SlotFree
+// back. A slot never returned starves gpu, which only writes into a free slot; a signal from the host, before
+// the GPU's, would break the increasing order.
 //
-// Passage d'un slot entre main et gpu, dans les deux sens : l'image est en kRingLayout
-// (VK_IMAGE_LAYOUT_GENERAL). Vers une autre API (CUDA), main la cède à
-// VK_QUEUE_FAMILY_EXTERNAL et la reprend de lui ; sur le même VkDevice, render la crée en
-// partage concurrent entre les familles de GpuDevice::vulkan, sans transfert de propriété.
-// render la crée échantillonnable et inscriptible (VK_IMAGE_USAGE_STORAGE_BIT) : gpu l'écrit.
+// Passing a slot between main and gpu, in both directions: the image is in kRingLayout
+// (VK_IMAGE_LAYOUT_GENERAL). Toward another API (CUDA), main releases it to VK_QUEUE_FAMILY_EXTERNAL and
+// acquires it back from there; on the same VkDevice, render creates it with concurrent sharing between the
+// families of GpuDevice::vulkan, without ownership transfer. render creates it sampleable and writable
+// (VK_IMAGE_USAGE_STORAGE_BIT): gpu writes it.
 //
-// Un ring recréé (taille ou format de sortie changés par un nouveau Plan) prend la
-// génération suivante. gpu cesse d'écrire l'ancienne dès qu'il reçoit la nouvelle et ignore
-// un SlotFree d'une autre génération. main ne présente plus un RingFrame d'une génération
-// ancienne mais attend quand même sa ready_value ; il ne détruit l'ancien ring qu'après le
-// premier RingFrame de la nouvelle génération (gpu envoie dans l'ordre : tout RingFrame de
-// l'ancienne l'a précédé), une fois ces attentes achevées côté GPU.
+// A recreated ring (output size or format changed by a new Plan) takes the next generation. gpu stops writing
+// the old one as soon as it receives the new one and ignores a SlotFree of another generation. main no longer
+// presents a RingFrame of an old generation but still waits for its ready_value; it only destroys the old
+// ring after the first RingFrame of the new generation (gpu sends in order: every RingFrame of the old one
+// came before it), once these waits have finished on the GPU.
 #pragma once
 
 #include <cstdint>
@@ -39,30 +37,29 @@
 
 namespace kirari {
 
-// Rgba16Unorm par défaut ; Rgb10a2Unorm (VK_FORMAT_A2B10G10R10_UNORM_PACK32, moitié moins de mémoire) sous
-// TensorRT avec --ring-rgb10a2 (étape 5.5a) ; Yuv444p16 reste réservé au contrat des slots, sans chemin qui
-// l'écrive. Rgb10a2Unorm vient en dernier : les valeurs des deux autres restent celles qu'elles ont.
+// Rgba16Unorm by default; Rgb10a2Unorm (VK_FORMAT_A2B10G10R10_UNORM_PACK32, half the memory) with
+// --ring-rgb10a2; Yuv444p16 stays reserved to the slot contract, with no path that writes it. Rgb10a2Unorm
+// comes last: the values of the other two stay what they are.
 enum class RingFormat : std::uint8_t { Rgba16Unorm, Yuv444p16, Rgb10a2Unorm };
 
-// Disposition d'un slot quand il passe de main à gpu ou de gpu à main : VK_IMAGE_LAYOUT_GENERAL.
+// Layout of a slot when it passes from main to gpu or from gpu to main: VK_IMAGE_LAYOUT_GENERAL.
 inline constexpr std::uint32_t kRingLayout = 1;
 
-// Handle système exporté par Vulkan pour une autre API (CUDA, D3D11, autre VkDevice).
+// System handle exported by Vulkan for another API (CUDA, D3D11, another VkDevice).
 enum class HandleKind : std::uint8_t {
   None,
   OpaqueFd,     // Linux : descripteur (VK_EXTERNAL_*_HANDLE_TYPE_OPAQUE_FD_BIT)
   OpaqueWin32,  // Windows : HANDLE NT (VK_EXTERNAL_*_HANDLE_TYPE_OPAQUE_WIN32_BIT)
 };
 
-// Le créateur du ring possède l'original et le ferme à la destruction du ring ; un module qui
-// l'importe en importe une copie (dup, DuplicateHandle), car l'import d'un fd en prend la
-// propriété.
+// The ring's creator owns the original and closes it when the ring is destroyed; a module that imports it
+// imports a copy (dup, DuplicateHandle), because importing an fd takes ownership of it.
 struct ExportedHandle {
   HandleKind kind = HandleKind::None;
-  std::uintptr_t value = 0;  // OpaqueFd : le descripteur ; OpaqueWin32 : le HANDLE
+  std::uintptr_t value = 0;  // OpaqueFd: the descriptor; OpaqueWin32: the HANDLE
 };
 
-// Un slot du ring, tel que render l'a alloué et exporté.
+// A ring slot, as render allocated and exported it.
 struct RingSlotDesc {
   std::uint32_t index = 0;
   std::uint32_t generation = 0;
@@ -70,53 +67,53 @@ struct RingSlotDesc {
   int height = 0;
   RingFormat format = RingFormat::Rgba16Unorm;
   std::uint64_t image = 0;          // VkImage, handle non dispatchable de 64 bits
-  ExportedHandle memory;            // la mémoire de l'image
-  std::uint64_t memory_size = 0;    // octets de l'allocation exportée
-  std::uint64_t memory_offset = 0;  // début de l'image dans l'allocation
-  // L'allocation est dédiée à l'image (VkMemoryDedicatedAllocateInfo) : CUDA ne prend le drapeau
-  // cudaExternalMemoryDedicated que dans ce cas. Sous Windows, le pilote l'accepte aussi sur une mémoire
-  // partagée par plusieurs images (décalage 0) et lit alors l'image avec une mauvaise disposition.
+  ExportedHandle memory;            // the image memory
+  std::uint64_t memory_size = 0;    // bytes of the exported allocation
+  std::uint64_t memory_offset = 0;  // start of the image in the allocation
+  // The allocation is dedicated to the image (VkMemoryDedicatedAllocateInfo): CUDA only takes the
+  // cudaExternalMemoryDedicated flag in that case. On Windows, the driver also accepts it on memory shared by
+  // several images (offset 0) and then reads the image with a wrong layout.
   bool dedicated = false;
-  std::uint64_t semaphore = 0;      // VkSemaphore timeline du slot
-  ExportedHandle semaphore_handle;  // le même sémaphore, exporté
+  std::uint64_t semaphore = 0;      // timeline VkSemaphore of the slot
+  ExportedHandle semaphore_handle;  // the same semaphore, exported
 };
 
-// Une image écrite dans le ring, envoyée par gpu au thread main.
+// A frame written into the ring, sent by gpu to the main thread.
 struct RingFrame {
   std::uint32_t slot = 0;
   std::uint32_t generation = 0;
-  std::int64_t pts_us = kNoPts;  // horodatage de présentation, microsecondes
-  // La paire d'où vient l'image : left == right pour une source montrée telle quelle.
+  std::int64_t pts_us = kNoPts;  // presentation timestamp, microseconds
+  // The pair the frame comes from: left == right for a source shown as is.
   SourceId left;
   SourceId right;
-  // Instant dans la paire, t = t_num / t_den dans [0, 1[ : 0 est la source left.
+  // Instant in the pair, t = t_num / t_den in [0, 1[: 0 is the left source.
   std::int64_t t_num = 0;
   std::int64_t t_den = 1;
-  bool repeated = false;   // REPEATED : l'image d'un instant déjà calculé, rien de recalculé
-  bool scene_cut = false;  // coupe de scène entre left et right : aucune interpolation
-  // La paire qui finit sur cette image est restée sans images intermédiaires, à dessein (coupe
-  // de scène, dessin tenu) : l'écart de pts qui la précède n'est pas un manque.
+  bool repeated = false;   // REPEATED: the frame of an instant already computed, nothing recomputed
+  bool scene_cut = false;  // scene cut between left and right: no interpolation
+  // The pair that ends on this frame was left without intermediate frames on purpose (scene cut, held
+  // drawing): the pts gap before it is not a missing frame.
   bool uninterpolated = false;
-  // Mode Rapide : l'écart de pts que le producteur a planifié depuis l'instant d'avant (sauté en retard
-  // compris) ; 0 : inconnu, l'écart attendu est alors la période de sortie. Un pas lourd, une paire affamée
-  // ou un vsync de plus voulus par la grille libre ne sont pas des images manquées.
+  // Fast mode: the pts gap that the producer planned since the previous instant (including one skipped for
+  // being late); 0: unknown, the expected gap is then the output period. A heavy step, a starved pair or one
+  // more vsync wanted by the free grid are not missed frames.
   std::int64_t planned_gap_us = 0;
-  // Les sources de l'image ont été débandées avant SPAN (KernelOps::deband) : l'écran ne débande plus.
+  // The frame's sources were debanded before SPAN (KernelOps::deband): the display no longer debands.
   bool debanded = false;
-  // Les sources de l'image ont été gradées à leur sortie de SPAN (chain/run/source_grade.h) :
-  // l'écran la montre telle quelle, dans l'espace de couleur de sa sortie, sans repasser par le grade.
+  // The frame's sources were graded at the output of SPAN (chain/run/source_grade.h): the display shows it as
+  // is, in the color space of its output, without going through the grade again.
   bool graded = false;
-  std::uint32_t epoch = 0;        // d'une époque passée : main ne la présente pas, mais rend le slot
-  std::uint64_t ready_value = 0;  // valeur du sémaphore du slot à attendre avant lecture
-  // Instant hôte (host_now_us) où gpu a soumis l'écriture du slot ; 0 : inconnu. main en tire le
-  // retard des images (chain/run/frame_latency.h).
+  std::uint32_t epoch = 0;        // from a past epoch: main does not present it, but returns the slot
+  std::uint64_t ready_value = 0;  // value of the slot's semaphore to wait for before reading
+  // Host instant (host_now_us) when gpu submitted the write of the slot; 0: unknown. main derives the frame
+  // latency from it (chain/run/frame_latency.h).
   std::int64_t submitted_us = 0;
-  // Le grain AV1 de la source left, laissé de côté au décodage (DecodedFrame::grain) : l'écran le
-  // resynthétise sur l'image montrée (render/film_grain.h). Rien sans --grain-split ou sans grain.
+  // The AV1 grain of the left source, set aside at decoding (DecodedFrame::grain): the display resynthesizes
+  // it on the shown frame (render/film_grain.h). Nothing without --grain-split or without grain.
   std::shared_ptr<const Av1Grain> grain;
 };
 
-// Le SlotFree qui rend le slot d'une image reçue, présentée ou jetée (étape 2 du protocole).
+// The SlotFree that returns the slot of a received frame, presented or dropped (step 2 of the protocol).
 constexpr SlotFree release_of(const RingFrame& frame) {
   return SlotFree{
       .slot = frame.slot, .semaphore_value = frame.ready_value + 1, .generation = frame.generation};

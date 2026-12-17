@@ -1,4 +1,4 @@
-// Lecture d'un fichier texte entier (text_file.h) : seul un fichier ordinaire est lu.
+// Reading a whole text file (text_file.h): only a regular file is read.
 #include "core/text_file.h"
 
 #include <format>
@@ -11,7 +11,7 @@
 namespace kirari::core {
 
 std::expected<std::string, Refusal> read_text_file(const std::filesystem::path& path) {
-  // Un dossier s'ouvre sous Linux et se lit vide : seul un fichier ordinaire est lu.
+  // A directory opens on Linux and reads as empty: only a regular file is read.
   if (std::error_code error; !std::filesystem::is_regular_file(path, error)) {
     return refuse(RefusalCode::FileUnreadable, to_utf8(path));
   }
