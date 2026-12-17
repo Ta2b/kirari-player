@@ -2,8 +2,8 @@
 # Les modèles téléchargés et vérifiés par leur SHA-256. --production limite le paquet public à models-production.txt
 # et vérifie que le dossier n'en contient pas d'autre :
 #
-#   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), depuis le
-#                  dépôt mpv-AnimeJaNai-HDR à un commit fixé ; licence CC BY-NC-SA 4.0
+#   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), par the-database,
+#                  rangés dans tools/span/models ; licence CC BY-NC-SA 4.0
 #                  ArtCNN C4F32 et C4F16 enveloppés en RGB (P6.7), rangés dans tools/upscale/models ;
 #                  licence MIT
 #   <dest>/rife/   RIFE 4.25 et 4.22 lite en fp16 (conversions de vs-mlrt), depuis la release
@@ -36,8 +36,9 @@ SEVENZ="$(command -v 7z || command -v 7zz || true)"
 if command -v sha256sum >/dev/null; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
 mkdir -p "$DEST/onnx" "$DEST/rife" "$DEST/temporalfix" "$CACHE"
 
-SPAN_COMMIT=55a8ae53bb0e2dc531449b68a9a0717c61ae982b
-SPAN_URL="https://raw.githubusercontent.com/Ta2b/mpv-AnimeJaNai-HDR/$SPAN_COMMIT/BuildMpvUpscale2xAnimeJaNai/mpv-upscale-2x_animejanai/animejanai/onnx"
+# SPAN AnimeJaNai HD V3.1 (the-database, https://github.com/the-database/mpv-upscale-2x_animejanai): kept in the
+# repository (0.7 and 2 MB each), next to their INT8 derivatives, and checked against their SHA-256.
+SPAN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../span/models" && pwd)"
 SPAN=(
   "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
   "dde763c8202cfebac5ec030ea6644f3ee339ea35bbda8a76e257405399552f0f 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx"
@@ -75,7 +76,8 @@ fetch() {  # url fichier sha256 : téléchargé à côté, vérifié, puis mis e
 for entry in "${SPAN[@]}"; do
   read -r sha name <<<"$entry"
   selected "onnx/$name" || continue
-  fetch "$SPAN_URL/$name" "$DEST/onnx/$name" "$sha"
+  cp "$SPAN_DIR/$name" "$DEST/onnx/"
+  check "$sha" "$DEST/onnx/$name"
 done
 
 archive="$CACHE/rife-fp16-1.7z"
@@ -109,7 +111,6 @@ cp "$ARTCNN_DIR/ArtCNN-LICENSE.txt" "$DEST/onnx/"
 # Les SPAN INT8 (cran Performance sous Vulkan, sur les cartes à noyau INT8 rapide) : dérivés des quatre SPAN
 # ci-dessus par tools/span/quantize_span.py, rangés dans le dépôt (0,4 et 1 Mo) avec leur reçu ; CC BY-NC-SA 4.0
 # comme leur source.
-SPAN_INT8_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../span/models" && pwd)"
 SPAN_INT8=(
   "ed9f60e37a5f19654acffaf6596fb1c048bf4f9178bef7bc45ae57c958e761a8 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16-int8-dde763c8202cfeba"
   "1c38011728dea0b2dc181f0cc61cb2874ee4c9d29b67a56d201350d377b242e1 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-72246eded3aab52f"
@@ -119,7 +120,7 @@ SPAN_INT8=(
 for entry in "${SPAN_INT8[@]}"; do
   read -r sha stem <<<"$entry"
   selected "onnx/$stem.onnx" || continue
-  cp "$SPAN_INT8_DIR/$stem.onnx" "$SPAN_INT8_DIR/$stem.toml" "$DEST/onnx/"
+  cp "$SPAN_DIR/$stem.onnx" "$SPAN_DIR/$stem.toml" "$DEST/onnx/"
   check "$sha" "$DEST/onnx/$stem.onnx"
 done
 

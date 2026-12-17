@@ -1,12 +1,9 @@
-// Les paramètres (PARAM) du grade HDR anime (anime-hdr-anime.hook), déclarés une
-// fois ici et lus par render::Grade (src/render/grade.cpp, kGradeParams) ; leurs valeurs viennent de
-// render::decide_grade (src/render/grade_params.cpp). Le grade part du shader de
-// https://github.com/Ta2b/mpv-AnimeJaNai-HDR (commit 33ff79d) ; seuls restent les paramètres que le grade
-// anime lit encore.
+// The parameters (PARAM) of the anime HDR grade (anime-hdr-anime.hook), declared once here and read by
+// render::Grade (src/render/grade.cpp, kGradeParams); their values come from render::decide_grade
+// (src/render/grade_params.cpp). Only the parameters the anime grade still reads are kept.
 //
-// L'image arrive sur OUTPUT déjà encodée en PQ BT.2020 pour l'écran. Sur une sortie SDR, elle est en BT.709 au
-// gamma sdr_gamma : sdr_tm = 1, la passe anime la lit en PQ (anime-hdr-black la ramène au
-// SDR).
+// The image reaches OUTPUT already encoded in PQ BT.2020 for the display. On an SDR output, it is BT.709 at
+// gamma sdr_gamma: sdr_tm = 1, the anime pass reads it as PQ (anime-hdr-black brings it back to SDR).
 
 //!PARAM peak
 //!DESC Pic de sortie (nits)

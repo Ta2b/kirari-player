@@ -1,9 +1,8 @@
-// Contrat des fonctions de transfert (PQ, HLG, sRGB, BT.1886) et des primaires BT.709 ↔ BT.2020.
+// Contract of the transfer functions (PQ, HLG, sRGB, BT.1886) and of the BT.709 <-> BT.2020 primaries.
 //
-// Sources : SMPTE ST 2084 et ITU-R BT.2100 (PQ, HLG), IEC 61966-2-1 (sRGB), ITU-R BT.1886,
-// ITU-R BT.709, BT.2020 et BT.2087 (conversion de gamut en lumière linéaire). Les constantes PQ
-// sont celles du hook anime-hdr-grade.hook du lecteur actuel (ta2b/mpv-animejanai-hdr).
-// Tests : tests/unit/kernels/transfer_test.cpp.
+// Sources: SMPTE ST 2084 and ITU-R BT.2100 (PQ, HLG), IEC 61966-2-1 (sRGB), ITU-R BT.1886, ITU-R BT.709,
+// BT.2020 and BT.2087 (gamut conversion in linear light). The PQ constants are those of SMPTE ST 2084.
+// Tests: tests/unit/kernels/transfer_test.cpp.
 #pragma once
 
 #include <array>

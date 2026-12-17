@@ -1,10 +1,8 @@
-// Réglages et paramètres du grade HDR, sans GPU.
+// Settings and parameters of the HDR grade, without a GPU.
 //
-// GradeSettings porte les réglages du grade (play.toml, section grade) ; decide_grade() en tire, pour une
-// route, une source et un écran donnés, le mode du grade et les valeurs des //!PARAM des hooks
-// (anime-hdr-params.hook). Le calcul part de M.plan de hdr-grade.lua
-// (https://github.com/Ta2b/mpv-AnimeJaNai-HDR, commit 33ff79d) ; tests/unit/render/grade_params_test.cpp fixe
-// ses sorties.
+// GradeSettings holds the grade settings (play.toml, grade section); decide_grade() derives from them, for a
+// given route, source and display, the grade mode and the values of the hooks' PARAM directives
+// (anime-hdr-params.hook). tests/unit/render/grade_params_test.cpp pins its outputs.
 #pragma once
 
 #include <array>

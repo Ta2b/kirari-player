@@ -45,6 +45,4 @@ place de sources qu'il pourrait montrer.
 
 ## Mesures de référence
 
-Contre mpv-AnimeJaNai (RTX 4070 Ti, décembre 2026) : PSNR des images interpolées 22,48 dB contre 22,37 sur
-182 paires ; ~4 ms par instant contre 27,9. GMFSS union tient mieux les rotations et panoramiques rapides à l'œil,
-RIFE l'égale ou le bat en PSNR.
+GMFSS union tient mieux les rotations et panoramiques rapides à l'œil, RIFE l'égale ou le bat en PSNR.

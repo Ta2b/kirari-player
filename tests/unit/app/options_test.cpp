@@ -316,8 +316,7 @@ TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][o
   CHECK(factor_log({.num = 48, .den = 24}) == "×2");
   CHECK(factor_log({.num = 11011, .den = 3200}) == "×3,44");
   CHECK(default_rife_candidates("/home/x").front() ==
-        std::filesystem::path(
-            "/home/x/.local/share/AnimeJaNai-HDR-linux/animejanai/rife/rife_v4.22_lite.onnx"));
+        std::filesystem::path("/home/x/kirari/models/rife/rife_v4.22_lite.onnx"));
 }
 
 TEST_CASE("kirari play : le pic du grade HDR, refus nommés hors plage", "[app][options]") {
@@ -378,15 +377,14 @@ TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", 
   CHECK(find_rife_model(options, candidates) == present);
   options.rife_model = std::filesystem::path("nulle-part.onnx");
   CHECK(find_rife_model(options, candidates).error().code == RefusalCode::ModelUnreadable);
-  // Les candidats par défaut sont l'installation d'AnimeJaNai, puis le dépôt mpv.
+  // Without a package, the only default candidate is the development folder that fetch-models.sh fills.
   const auto defaults = default_model_candidates("/home/x");
-  REQUIRE(defaults.size() == 2);
-  CHECK(defaults[0] == std::filesystem::path("/home/x/.local/share/AnimeJaNai-HDR-linux/animejanai/onnx") /
-                           kDefaultModelFile);
+  REQUIRE(defaults.size() == 1);
+  CHECK(defaults[0] == std::filesystem::path("/home/x/kirari/models/onnx") / kDefaultModelFile);
   // B18-06 : les modèles livrés avec le lecteur viennent en premier, SPAN comme RIFE : un fichier de même
   // nom d'une installation faite à la main ne passe plus devant le modèle vérifié du paquet.
   const auto bundled = default_model_candidates("/home/x", "/opt/kirari/models");
-  REQUIRE(bundled.size() == 3);
+  REQUIRE(bundled.size() == 2);
   CHECK(bundled.front() == std::filesystem::path("/opt/kirari/models/onnx") / kDefaultModelFile);
   CHECK(default_rife_candidates("/home/x", "/opt/kirari/models").front() ==
         std::filesystem::path("/opt/kirari/models/rife/rife_v4.22_lite.onnx"));

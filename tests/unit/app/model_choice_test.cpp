@@ -33,7 +33,7 @@ struct FakeHome {
   std::filesystem::path rife;
   explicit FakeHome(std::string_view test)
       : home(kirari::test::scratch_root() / std::format("kirari-model-choice-{}", test)),
-        rife(home / ".local/share/AnimeJaNai-HDR-linux/animejanai/rife") {
+        rife(home / "kirari/models/rife") {
     std::filesystem::remove_all(home);
     std::filesystem::create_directories(rife);
     for (const char* name : {"rife_v4.18.onnx", "rife_v4.26_heavy.onnx", "rife_v4.22_lite.onnx", "notes.txt"})
@@ -280,12 +280,8 @@ TEST_CASE("DistilDRBA : cherché aussi hors du paquet, dossier des données puis
   const FakeHome fake("drba-places");
   const PlayerPaths paths{.home = fake.home, .heavy = fake.home / "data", .models = fake.home / "build"};
   const std::vector<std::filesystem::path> dirs = motion_model_dirs(paths, std::nullopt);
-  const std::vector<std::filesystem::path> expected{fake.home / "build/rife",
-                                                    fake.rife,
-                                                    fake.home / ".local/share/AnimeJaNai/animejanai/rife",
-                                                    fake.home / "data/models/rife",
-                                                    fake.home / "data/rife",
-                                                    fake.home / "kirari/models/rife"};
+  const std::vector<std::filesystem::path> expected{fake.home / "build/rife", fake.home / "data/models/rife",
+                                                    fake.home / "data/rife", fake.rife};
   CHECK(dirs == expected);
   CHECK_FALSE(find_distil_drba(dirs));
   std::filesystem::create_directories(fake.home / "kirari/models/rife");
@@ -302,7 +298,7 @@ TEST_CASE(
     "Modèle SPAN : le menu n'a que le catalogue (HD V3.1, ArtCNN), un modèle hérité retombe sur le défaut",
     "[app][model_choice]") {
   const FakeHome fake("span");
-  const std::filesystem::path onnx = fake.home / ".local/share/AnimeJaNai-HDR-linux/animejanai/onnx";
+  const std::filesystem::path onnx = fake.home / "kirari/models/onnx";
   std::filesystem::create_directories(onnx);
   for (const std::string_view name : kSpanCatalogue) std::ofstream(onnx / std::string(name)) << "x";
   const std::string legacy = "2x_AnimeJaNai_SD_V1beta34_Compact_1x3xHxW_dyn-HW_strong_fp16_op21_dynamo.onnx";

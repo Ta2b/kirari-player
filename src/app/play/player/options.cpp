@@ -529,15 +529,11 @@ std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std
 
 std::vector<std::filesystem::path> default_model_candidates(const std::filesystem::path& home,
                                                             const std::filesystem::path& bundled) {
-  // B18-06 : le modèle livré, vérifié avec le paquet, passe avant une installation d'AnimeJaNai faite à la
-  // main, dont le fichier de même nom peut être d'une autre version.
+  // B18-06: the bundled model, checked with the package, comes before any copy outside it, whose file of the
+  // same name may be another version.
   std::vector<std::filesystem::path> candidates;
   if (!bundled.empty()) candidates.push_back(bundled / "onnx" / kDefaultModelFile);
-  candidates.push_back(home / ".local/share/AnimeJaNai-HDR-linux/animejanai/onnx" / kDefaultModelFile);
-  candidates.push_back(
-      home /
-      "Documents/mpv-AnimeJaNai-HDR/BuildMpvUpscale2xAnimeJaNai/mpv-upscale-2x_animejanai/animejanai/onnx" /
-      kDefaultModelFile);
+  candidates.push_back(home / kDevModelsDir / "onnx" / kDefaultModelFile);
   return candidates;
 }
 
@@ -551,9 +547,8 @@ std::vector<std::filesystem::path> default_rife_candidates(const std::filesystem
                                                            std::span<const std::string_view> files,
                                                            const std::filesystem::path& bundled) {
   std::vector<std::filesystem::path> dirs;
-  if (!bundled.empty()) dirs.push_back(bundled / "rife");  // le paquet d'abord (B18-06)
-  dirs.push_back(home / ".local/share/AnimeJaNai-HDR-linux/animejanai/rife");
-  dirs.push_back(home / ".local/share/AnimeJaNai/animejanai/rife");
+  if (!bundled.empty()) dirs.push_back(bundled / "rife");  // the package first (B18-06)
+  dirs.push_back(home / kDevModelsDir / "rife");
   std::vector<std::filesystem::path> candidates;
   for (const std::filesystem::path& dir : dirs) {
     for (const std::string_view file : files) candidates.push_back(dir / file);
