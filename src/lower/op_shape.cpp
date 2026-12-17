@@ -1,5 +1,5 @@
-// Opérations sur les formes : Shape, Gather, Reshape, Unsqueeze, Squeeze, Transpose.
-// Reshape, Unsqueeze et Squeeze ne déplacent aucune donnée : seule la forme change.
+// Operations on shapes: Shape, Gather, Reshape, Unsqueeze, Squeeze, Transpose. Reshape, Unsqueeze and Squeeze
+// move no data: only the shape changes.
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -12,7 +12,7 @@
 namespace kirari::lower::detail {
 namespace {
 
-// Bornes [début, fin) de Shape, ramenées dans [0, rang].
+// Bounds [start, end) of Shape, brought into [0, rank].
 std::pair<std::size_t, std::size_t> shape_range(const ShapeAttrs& attrs, std::size_t rank) {
   const auto signed_rank = static_cast<std::int64_t>(rank);
   auto clamp = [&](std::int64_t v) {
@@ -129,7 +129,7 @@ Inferred infer_gather(const Node& node, std::span<const Operand> in) {
   if (in[1].type != DataType::I64) return graph_error(node, "indices entiers attendus");
   auto axis = normalize_axis(node, (*attrs)->axis, data.size());
   if (!axis) return std::unexpected(axis.error());
-  // Des indices connus d'avance sont vérifiés dès l'inférence.
+  // Indices known in advance are checked at inference.
   if (in[1].value != nullptr) {
     const std::int64_t extent = data[*axis];
     for (const std::int64_t raw : in[1].value->i) {
@@ -228,8 +228,8 @@ Evaluated eval_transpose(const Node& node, std::span<const Value* const> in,
   return std::vector<Value>{gather_elements(data, outs[0], source)};
 }
 
-// Range : start + k × delta pour k < max(ceil((limit − start) / delta), 0). La longueur dépend des
-// valeurs : les trois bornes doivent être connues dès l'inférence (pliées depuis les formes).
+// Range: start + k × delta for k < max(ceil((limit − start) / delta), 0). The length depends on the values:
+// the three bounds must be known at inference (folded from shapes).
 namespace {
 
 std::expected<std::int64_t, Refusal> range_length(const Node& node, std::span<const Operand> in) {
@@ -242,7 +242,7 @@ std::expected<std::int64_t, Refusal> range_length(const Node& node, std::span<co
   if (in[0].type == DataType::I64) {
     const std::int64_t delta = in[2].value->i[0];
     if (delta == 0) return graph_error(node, "pas nul");
-    // Au-delà de 2^53, le double ne compte plus exactement, et la différence déborderait en int64.
+    // Beyond 2^53, double no longer counts exactly, and the difference would overflow int64.
     constexpr std::int64_t kExactBound = std::int64_t{1} << 53;
     for (std::size_t k = 0; k < 2; ++k) {
       if (in[k].value->i[0] > kExactBound || in[k].value->i[0] < -kExactBound)
@@ -274,10 +274,9 @@ Evaluated eval_range(const Node& /*node*/, std::span<const Value* const> in,
   Value out = make_output(outs[0]);
   if (in[0]->type == DataType::I64) {
     for (std::size_t k = 0; k < out.i.size(); ++k)
-      out.i[k] =
-          in[0]->i[0] + (static_cast<std::int64_t>(k) * in[2]->i[0]);  // bornes ≤ 2^53 : sans débordement
+      out.i[k] = in[0]->i[0] + (static_cast<std::int64_t>(k) * in[2]->i[0]);  // bounds ≤ 2^53: no overflow
   } else {
-    // Comme ONNX Runtime : start + k × delta, en float.
+    // Like ONNX Runtime: start + k × delta, in float.
     for (std::size_t k = 0; k < out.f.size(); ++k)
       out.f[k] = in[0]->f[0] + (static_cast<float>(k) * in[2]->f[0]);
   }

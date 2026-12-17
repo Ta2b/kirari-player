@@ -1,4 +1,4 @@
-// Opérations élément par élément et opérations de forme : valeurs calculées à la main.
+// Element-wise and shape operations: values computed by hand.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -26,7 +26,7 @@ Value ints(Dims dims, std::vector<std::int64_t> values) {
   return Value{.type = DataType::I64, .dims = std::move(dims), .i = std::move(values)};
 }
 
-// Graphe d'un seul nœud : x en entrée, les autres opérandes en constantes déjà posées dans m.
+// Single-node graph: x as input, the other operands as constants already set in m.
 Value run_node(ModelBuilder& m, const Value& x, std::string_view op,
                std::initializer_list<std::string_view> inputs,
                std::initializer_list<ProtoWriter> attrs = {}) {
@@ -161,7 +161,7 @@ TEST_CASE("Entiers : Add, Sub et Mul refusent le débordement au lieu de le repl
       {"Mul", -1, kMin, true},
       {"Mul", std::int64_t{1} << 32, std::int64_t{1} << 30, false},
       {"Mul", std::int64_t{1} << 32, std::int64_t{1} << 31, true},  // 2^63
-      {"Mul", 3037000500, 3037000500, true},                        // juste au-delà de la racine de 2^63
+      {"Mul", 3037000500, 3037000500, true},                        // just beyond the square root of 2^63
       {"Mul", -3037000499, 3037000499, false},
   };
   for (const Case& c : cases) {
@@ -198,14 +198,14 @@ TEST_CASE("Concat, Split et anciens attributs split", "[lower][ops][shape]") {
   CHECK(parts[0].value.f[1] == x.f[3]);
   CHECK(parts[1].value.f[0] == x.f[1]);
 
-  // Opset 11 : la répartition est un attribut, et l'import la passe en entrée.
+  // Opset 11: the split is an attribute, and the import turns it into an input.
   ModelBuilder old(11);
   old.input("x", x.dims).node("Split", {"x"}, {"a", "b"}, {attr_int("axis", 3), attr_ints("split", {2, 1})});
   old.output("a").output("b");
   parts = execute(build(old), {{.name = "x", .value = x}});
   CHECK(parts[0].value.dims == Dims{1, 2, 2, 2});
 
-  // Opset 18 : parts égales, la dernière plus petite.
+  // Opset 18: equal parts, the last one smaller.
   ModelBuilder equal(18);
   equal.input("x", {1, 7})
       .node("Split", {"x"}, {"a", "b"}, {attr_int("axis", 1), attr_int("num_outputs", 2)});
@@ -326,7 +326,7 @@ TEST_CASE("ReduceMean : axes, keepdims et noop_with_empty_axes", "[lower][ops][s
   CHECK(run_node(noop, x, "ReduceMean", {"x"}, {attr_int("noop_with_empty_axes", 1)}).f == x.f);
 }
 
-// --- Opérations de TemporalFix ---
+// --- TemporalFix operations ---
 
 TEST_CASE("CumSum : sens et exclusion, comme l'exemple d'ONNX", "[lower][ops][temporal]") {
   const Value x = floats({1, 3}, {1, 2, 3});
@@ -369,7 +369,7 @@ TEST_CASE("Neg et Tile de GMFSS", "[lower][ops][gmfss]") {
   const Value t = run_node(tile, floats({2, 2}, {1, 2, 3, 4}), "Tile", {"x", "repeats"});
   CHECK(t.dims == Dims{4, 6});
   CHECK(t.f == std::vector<float>{1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4, 1, 2, 1, 2, 1, 2, 3, 4, 3, 4, 3, 4});
-  // Une répétition dont le produit déborde d'un int64 est refusée, pas enroulée.
+  // A repetition whose product overflows an int64 is refused, not wrapped.
   ModelBuilder huge;
   huge.ints("repeats", {std::int64_t{1} << 62, 1});
   huge.input("x", {4, 2}).node("Tile", {"x", "repeats"}, {"y"}).output("y");
@@ -384,7 +384,7 @@ TEST_CASE("Abs, Expand, Equal, Where, ConstantOfShape", "[lower][ops][temporal]"
   const Value e = run_node(expand, floats({2, 1}, {1, 2}), "Expand", {"x", "shape"});
   CHECK(e.dims == Dims{2, 2, 3});
   CHECK(e.f == std::vector<float>{1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2});
-  // Equal en I64 (0 ou 1) que Where lit : la forme d'un Reshape -1 réécrite par l'export de PyTorch.
+  // Equal in I64 (0 or 1) that Where reads: the shape of a Reshape -1 rewritten by PyTorch's export.
   ModelBuilder logic;
   logic.ints("minus", {-1, -1}).ints("fill", {4, 7});
   logic.node("Equal", {"x", "minus"}, {"c"}).node("Where", {"c", "fill", "x"}, {"y"}).output("y");
@@ -392,11 +392,11 @@ TEST_CASE("Abs, Expand, Equal, Where, ConstantOfShape", "[lower][ops][temporal]"
   const Value w = execute1(build(logic), {{.name = "x", .value = ints({2}, {-1, 9})}});
   CHECK(w.i == std::vector<std::int64_t>{4, 9});
   ModelBuilder fill;
-  fill.ints("shape", {2, 3}).node("ConstantOfShape", {"shape"}, {"zeros"});  // 0.0 en float par défaut
+  fill.ints("shape", {2, 3}).node("ConstantOfShape", {"shape"}, {"zeros"});  // 0.0 in float by default
   const Value z = run_node(fill, floats({3}, {1, 2, 3}), "Add", {"x", "zeros"});
   CHECK(z.dims == Dims{2, 3});
   CHECK(z.f == std::vector<float>{1, 2, 3, 1, 2, 3});
-  // Trop grand pour être plié (TemporalFix en pleine taille) : l'Expand de la valeur seule, même résultat.
+  // Too large to fold (full-size TemporalFix): the Expand of the value alone, same result.
   ModelBuilder big;
   big.ints("shape", {1, 3, 1200, 1200}).node("ConstantOfShape", {"shape"}, {"zeros"});
   big.node("Add", {"x", "zeros"}, {"y"}).output("y").input("x", {1});

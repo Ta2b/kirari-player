@@ -12,9 +12,9 @@ namespace {
 
 using namespace detail;
 
-constexpr std::size_t kMany = 4096;  // Concat, Split : borne de l'arité variable
+constexpr std::size_t kMany = 4096;  // Concat, Split: bound of the variable arity
 
-// Une ligne par OpKind, dans l'ordre de l'énumération (vérifié par op_info).
+// One line per OpKind, in enumeration order (checked by op_info).
 constexpr std::array<OpInfo, 58> kOps{{
     {OpKind::Conv, "Conv", 2, 3, 5, 1, 1, infer_conv, eval_conv},
     {OpKind::ConvTranspose, "ConvTranspose", 2, 3, 3, 1, 1, infer_conv_transpose, eval_conv_transpose},
@@ -85,8 +85,8 @@ constexpr bool table_in_order() {
 }
 static_assert(table_in_order(), "kOps suit l'ordre de OpKind");
 
-// C44-06 : un OpKind hors de la table (énumération corrompue, passe future mal écrite) n'est plus pris pour
-// un Identity : sa ligne n'accepte aucune arité (min > max) et ses règles refusent le nœud.
+// An OpKind outside the table (corrupted enumeration, badly written future pass) is no longer taken for an
+// Identity: its line accepts no arity (min > max) and its rules refuse the node.
 Inferred infer_unknown(const Node& node, std::span<const Operand> /*inputs*/) {
   return graph_error(node, "opérateur hors de la table");
 }

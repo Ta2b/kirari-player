@@ -1,5 +1,5 @@
-// Découpes et assemblages : Concat, Split, Slice, Pad. Les calculs passent par
-// une table d'indices source, commune aux tenseurs flottants et entiers.
+// Slicing and assembling: Concat, Split, Slice, Pad. Computations go through a table of source indices,
+// shared by float and integer tensors.
 #include <algorithm>
 #include <format>
 #include <limits>
@@ -12,7 +12,7 @@
 namespace kirari::lower::detail {
 namespace {
 
-// Produit des dimensions avant et après un axe.
+// Product of the dimensions before and after an axis.
 std::pair<std::size_t, std::size_t> outer_inner(const Dims& dims, std::size_t axis) {
   std::size_t outer = 1;
   std::size_t inner = 1;
@@ -35,12 +35,12 @@ std::expected<std::vector<std::int64_t>, Refusal> split_sizes(const Node& node, 
     sizes = std::move(*given);
   } else if (num_outputs != 0) {
     if (num_outputs != parts) return graph_error(node, "num_outputs contredit le nombre de sorties");
-    // Opset 18 : parts égales arrondies au-dessus, la dernière plus petite.
+    // Opset 18: equal parts rounded up, the last one smaller.
     const std::int64_t chunk = (extent + parts - 1) / parts;
     for (std::int64_t k = 0; k < parts; ++k)
       sizes.push_back(std::clamp<std::int64_t>(extent - (k * chunk), 0, chunk));
   } else {
-    // Avant l'opset 18 : parts strictement égales.
+    // Before opset 18: strictly equal parts.
     if (extent % parts != 0) {
       return shape_error(node, std::format("{} ne se partage pas en {} parts égales", extent, parts));
     }
@@ -62,7 +62,7 @@ struct SliceAxis {
   std::int64_t length = 0;
 };
 
-// Bornes d'une découpe selon ONNX : négatifs ramenés, puis bornés selon le signe du pas.
+// Bounds of a slice according to ONNX: negatives brought back, then clamped according to the step's sign.
 std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const Node& node, std::span<const Operand> in) {
   const Dims& dims = *in[0].dims;
   auto starts = const_ints(node, in, 1, "starts");
@@ -97,14 +97,14 @@ std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const Node& node, std:
     const std::int64_t dim = dims[*axis];
     const std::int64_t step = steps[k];
     if (step == 0) return graph_error(node, "pas nul");
-    if (dim == 0) {  // rien à découper ; les bornes d'un pas négatif n'existent pas
+    if (dim == 0) {  // nothing to slice; the bounds of a negative step do not exist
       plan[*axis] = {.start = 0, .step = step, .length = 0};
       continue;
     }
     std::int64_t start = (*starts)[k];
     std::int64_t end = (*ends)[k];
-    // ONNX Runtime lit ends = INT_MAX comme « jusqu'au bout », même à rebours ; la
-    // spécification le borne à dim - 1, soit une découpe vide. Sens incertain : refusé.
+    // ONNX Runtime reads ends = INT_MAX as "to the end", even backward; the specification clamps it to dim -
+    // 1, which is an empty slice. Uncertain meaning: refused.
     if (step < 0 && (end == std::numeric_limits<std::int32_t>::max() ||
                      end == std::numeric_limits<std::int64_t>::max())) {
       return unsupported_error(node, "pas négatif jusqu'à INT_MAX (INT_MIN attendu)");
@@ -159,7 +159,7 @@ std::expected<std::vector<PadAxis>, Refusal> pad_plan(const Node& node, std::spa
   return plan;
 }
 
-// Indice source d'une coordonnée c hors de [0, dim) selon le mode ; kFill pour une constante.
+// Source index of a coordinate c outside [0, dim) according to the mode; kFill for a constant.
 std::int64_t pad_source(PadMode mode, std::int64_t c, std::int64_t dim) {
   if (c >= 0 && c < dim) return c;
   switch (mode) {
@@ -200,7 +200,7 @@ Evaluated eval_concat(const Node& node, std::span<const Value* const> in, std::s
   auto normalized = normalize_axis(node, (*attrs)->axis, outs[0].dims.size());
   if (!normalized) return std::unexpected(normalized.error());
   const std::size_t axis = *normalized;
-  // Les entrées se suivent dans une seule table : décalage de chacune.
+  // The inputs follow each other in a single table: the offset of each.
   Value joined{.type = in[0]->type};
   std::vector<std::size_t> offsets;
   for (const Value* value : in) {

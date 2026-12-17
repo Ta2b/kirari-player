@@ -1,8 +1,7 @@
-// Table des opérations de l'IR : nom ONNX, nombre d'entrées et de sorties,
-// règle de forme et calcul de référence FP32.
+// Table of IR operations: ONNX name, number of inputs and outputs, shape rule and FP32 reference computation.
 //
-// La règle de forme et le calcul partagent leur validation : evaluate() appelle
-// d'abord la règle, puis calcule sur des sorties déjà dimensionnées.
+// The shape rule and the computation share their validation: evaluate() first calls the rule, then computes
+// on outputs already sized.
 #pragma once
 
 #include <cstddef>
@@ -17,8 +16,8 @@
 
 namespace kirari::lower {
 
-// Ce que la règle de forme sait d'une entrée. dims == nullptr : entrée absente.
-// value n'est renseignée que si l'entrée est connue avant l'exécution.
+// What the shape rule knows about an input. dims == nullptr: input absent. value is only set if the input is
+// known before execution.
 struct Operand {
   DataType type = DataType::F32;
   const Dims* dims = nullptr;
@@ -34,14 +33,14 @@ using Inferred = std::expected<std::vector<OutputInfo>, Refusal>;
 using Evaluated = std::expected<std::vector<Value>, Refusal>;
 
 using InferFn = Inferred (*)(const Node&, std::span<const Operand>);
-// Les entrées sont toutes connues (nullptr : absente) ; outputs vient de la règle de forme.
+// The inputs are all known (nullptr: absent); outputs comes from the shape rule.
 using EvalFn = Evaluated (*)(const Node&, std::span<const Value* const>, std::span<const OutputInfo>);
 
 struct OpInfo {
   OpKind kind;
   std::string_view name;
   std::size_t min_inputs;
-  std::size_t onnx_max_inputs;  // les fusions peuvent en ajouter (Conv)
+  std::size_t onnx_max_inputs;  // fusions may add some (Conv)
   std::size_t max_inputs;
   std::size_t min_outputs;
   std::size_t max_outputs;
@@ -53,10 +52,10 @@ const OpInfo& op_info(OpKind op);
 std::string_view name(OpKind op);
 std::optional<OpKind> op_from_onnx(std::string_view op_type);
 
-// Règle de forme du nœud : vérifie l'arité, puis les bornes des formes produites.
+// Shape rule of the node: checks the arity, then the bounds of the shapes produced.
 Inferred infer_node(const Node& node, std::span<const Operand> inputs);
 
-// Calcul de référence du nœud sur des valeurs connues.
+// Reference computation of the node on known values.
 Evaluated evaluate(const Node& node, std::span<const Value* const> inputs);
 
 }  // namespace kirari::lower

@@ -1,4 +1,4 @@
-// Import d'un modèle ONNX vers l'IR : tenseurs, nœuds triés, attributs typés.
+// Import of an ONNX model into the IR: tensors, sorted nodes, typed attributes.
 #pragma once
 
 #include <cstddef>
@@ -12,15 +12,15 @@
 
 namespace kirari::lower {
 
-// Opsets du domaine ONNX par défaut dont la sémantique est connue de l'import.
+// Opsets of the default ONNX domain whose semantics the import knows.
 inline constexpr std::int64_t kMinOpset = 11;
 inline constexpr std::int64_t kMaxOpset = 23;
 
-// Les nœuds Constant deviennent des tenseurs constants ; un opérateur hors du
-// jeu de l'IR est refusé (OperatorUnknown) avec son nom.
+// Constant nodes become constant tensors; an operator outside the IR's set is refused (OperatorUnknown) with
+// its name.
 std::expected<Graph, Refusal> import_model(const onnx::Model& model);
 
-// read_onnx() puis import_model().
+// read_onnx() then import_model().
 std::expected<Graph, Refusal> load_onnx(std::span<const std::byte> bytes);
 std::expected<Graph, Refusal> load_onnx_file(const std::filesystem::path& path);
 

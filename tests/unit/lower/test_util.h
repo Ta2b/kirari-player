@@ -1,5 +1,4 @@
-// Outils communs des tests lower : chargement d'un modèle construit, données
-// déterministes, exécution et comparaison.
+// Shared tools of the lower tests: loading a built model, deterministic data, execution and comparison.
 #pragma once
 
 #include <algorithm>
@@ -21,7 +20,7 @@
 
 namespace kirari::lower::test {
 
-// Charge le modèle et infère ses formes ; le test échoue sur un refus.
+// Loads the model and infers its shapes; the test fails on a refusal.
 inline Graph build(const ModelBuilder& model, const std::vector<InputShape>& shapes = {}) {
   auto graph = load_onnx(model.bytes());
   if (graph) {
@@ -31,7 +30,7 @@ inline Graph build(const ModelBuilder& model, const std::vector<InputShape>& sha
   return std::move(*graph);
 }
 
-// Refus attendu au chargement ou à l'inférence des formes.
+// Refusal expected at load or at shape inference.
 inline Refusal refusal(const ModelBuilder& model, const std::vector<InputShape>& shapes = {}) {
   auto graph = load_onnx(model.bytes());
   if (!graph) return graph.error();
@@ -40,7 +39,7 @@ inline Refusal refusal(const ModelBuilder& model, const std::vector<InputShape>&
   return ok.error();
 }
 
-// Suite déterministe dans [lo, hi[ : partie fractionnaire de (k + seed) φ.
+// Deterministic sequence in [lo, hi[: fractional part of (k + seed) φ.
 inline std::vector<float> sequence(std::size_t count, float lo = -1.0F, float hi = 1.0F,
                                    std::size_t seed = 0) {
   std::vector<float> out(count);
@@ -66,7 +65,7 @@ inline Value random_floats(const Dims& dims, std::size_t seed = 0, float lo = -1
   return floats(dims, sequence(count_of(dims), lo, hi, seed));
 }
 
-// Exécute le graphe et rend ses sorties ; le test échoue sur un refus.
+// Executes the graph and returns its outputs; the test fails on a refusal.
 inline std::vector<NamedValue> execute(const Graph& graph, const std::vector<NamedValue>& inputs) {
   auto outputs = run(graph, inputs);
   if (!outputs) FAIL("refus " << kirari::name(outputs.error().code) << " : " << outputs.error().detail);
@@ -81,7 +80,7 @@ inline Value execute1(const Graph& graph, const std::vector<NamedValue>& inputs)
 
 inline float max_abs_diff(const std::vector<float>& a, const std::vector<float>& b) {
   REQUIRE(a.size() == b.size());
-  // Un NaN d'un seul côté est un écart infini ; std::max l'ignorerait sinon.
+  // A NaN on one side only is an infinite gap; std::max would ignore it otherwise.
   float worst = 0.0F;
   for (std::size_t k = 0; k < a.size(); ++k) {
     if (std::isnan(a[k]) && std::isnan(b[k])) continue;

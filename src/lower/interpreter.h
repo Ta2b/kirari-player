@@ -1,8 +1,7 @@
-// Interpréteur CPU FP32 de l'IR : la référence de justesse du moteur Vulkan.
+// FP32 CPU interpreter of the IR: the correctness reference of the Vulkan engine.
 //
-// Il exécute les nœuds dans l'ordre du graphe avec les calculs de ops.h, et
-// libère chaque activation après sa dernière lecture. Les tenseurs F16 sont
-// calculés en FP32 ; seul un Cast vers F16 arrondit.
+// It executes the nodes in graph order with the computations of ops.h, and frees each activation after its
+// last read. F16 tensors are computed in FP32; only a Cast to F16 rounds.
 #pragma once
 
 #include <expected>
@@ -20,8 +19,8 @@ struct NamedValue {
   Value value;
 };
 
-// Chaque entrée du graphe est donnée une fois, avec son type et sa forme.
-// Les sorties reviennent dans l'ordre de graph.outputs.
+// Each graph input is given once, with its type and shape. The outputs come back in the order of
+// graph.outputs.
 std::expected<std::vector<NamedValue>, Refusal> run(const Graph& graph, std::span<const NamedValue> inputs);
 
 }  // namespace kirari::lower

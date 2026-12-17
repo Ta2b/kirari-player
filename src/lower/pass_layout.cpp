@@ -1,4 +1,4 @@
-// Disposition NHWC à canaux alignés sur 16, et enchaînement des passes.
+// NHWC layout with channels aligned to 16, and the chaining of the passes.
 #include <algorithm>
 #include <format>
 #include <functional>
@@ -14,12 +14,12 @@
 namespace kirari::lower {
 namespace {
 
-// Canaux en dessous desquels un tenseur reste en Nchw : rangés par 16, le flot (2), une image
-// (3) ou un masque (1) liraient et écriraient 5 à 16 fois leurs octets utiles.
+// Channels below which a tensor stays in Nchw: stored in groups of 16, the flow (2), an image (3) or a mask
+// (1) would read and write 5 to 16 times their useful bytes.
 constexpr std::int64_t kNhwcMinChannels = 8;
 
-// Activation interne de rang 4 et flottante, d'au moins kNhwcMinChannels canaux : seule
-// candidate à Nhwc16.
+// Internal float activation of rank 4, with at least kNhwcMinChannels channels: the only candidate for
+// Nhwc16.
 bool internal_image(const Graph& graph, TensorId id) {
   if (id == kNoTensor) return false;
   const Tensor& t = graph.tensors[id];
@@ -27,7 +27,7 @@ bool internal_image(const Graph& graph, TensorId id) {
          t.dims[1] >= kNhwcMinChannels && !is_graph_output(graph, id);
 }
 
-// Les opérations qui lisent toute entrée image en Nhwc16 quelle qu'en soit la forme.
+// Operations that read any image input in Nhwc16 whatever its shape.
 bool layout_free(OpKind op) {
   switch (op) {
     case OpKind::Conv:
@@ -55,8 +55,8 @@ bool layout_free(OpKind op) {
   }
 }
 
-// Le nœud sait-il lire ou écrire ce tenseur en NHWC ? Les opérations qui
-// réinterprètent les axes (Reshape, Transpose, Gather…) ne le savent pas.
+// Can the node read or write this tensor in NHWC? Operations that reinterpret axes (Reshape, Transpose,
+// Gather…) cannot.
 bool accepts_nhwc(const Graph& graph, const Node& node, TensorId id) {
   if (layout_free(node.op)) return true;
   switch (node.op) {
@@ -64,26 +64,25 @@ bool accepts_nhwc(const Graph& graph, const Node& node, TensorId id) {
     case OpKind::Sub:
     case OpKind::Mul:
     case OpKind::Div:
-    case OpKind::PRelu:  // un opérande diffusé reste en Nchw
+    case OpKind::PRelu:  // a broadcast operand stays in Nchw
       return graph.tensors[id].dims == graph.tensors[node.outputs[0]].dims;
-    case OpKind::GridSample:  // la grille [N, H, W, 2] n'a pas de canaux ; [N, 2, H, W] en a deux
+    case OpKind::GridSample:  // the [N, H, W, 2] grid has no channels; [N, 2, H, W] has two
       return id != node.inputs[1] || std::get<GridSampleAttrs>(node.attrs).grid_nchw;
     default:
       return false;
   }
 }
 
-// Activations internes d'images d'un nœud, couplées : une seule disposition pour toutes.
-// Une convolution relit son entrée par son propre noyau : elle peut changer de
-// disposition, seuls sa sortie et son résiduel (lu élément par élément) sont couplés.
+// A node's internal image activations, coupled: a single layout for all of them. A convolution re-reads its
+// input through its own kernel: it can change layout, only its output and its residual (read element by
+// element) are coupled.
 std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
   std::vector<TensorId> candidates;
   if (node.op == OpKind::Conv) {
     candidates.push_back(node.outputs[0]);
     if (node.inputs.size() > kConvResidual) candidates.push_back(node.inputs[kConvResidual]);
   } else if (node.op == OpKind::GridSample) {
-    // La grille est lue par position, dans sa propre disposition : seules l'image et la sortie
-    // sont couplées.
+    // The grid is read by position, in its own layout: only the image and the output are coupled.
     candidates = {node.inputs[0], node.outputs[0]};
   } else if (node.op != OpKind::ConvTranspose) {
     candidates = node.inputs;
@@ -96,15 +95,15 @@ std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
   return ids;
 }
 
-// Au-delà, la copie coûte plus que ce que la Conv y gagne. Depuis la copie par paquets de huit canaux
-// (net_unary.comp, flat_copy 2), mesurée sur DistilDRBA en 1080p (RTX 4070 Ti, banc [.drba_fused_banc]) :
-// bloc 2, 109 canaux en 480 × 272, copie 0,128 ms pour une tête 0,416 → 0,084 ms ; bloc 1,
-// copie 0,022 ms pour 0,168 → 0,065 ms (passe 2,68 → 2,41 ms). Avant elle, une copie élément par élément
-// (0,39 ms au bloc 2) perdait au-delà de 4 Mio.
+// Beyond this, the copy costs more than what the Conv gains from it. Since the copy in packets of eight
+// channels (net_unary.comp, flat_copy 2), measured on DistilDRBA at 1080p (RTX 4070 Ti, bench
+// [.drba_fused_banc]): block 2, 109 channels at 480 × 272, copy 0.128 ms for a head going from 0.416 to 0.084
+// ms; block 1, copy 0.022 ms for 0.168 → 0.065 ms (pass 2.68 → 2.41 ms). Before it, an element-by-element
+// copy (0.39 ms at block 2) lost beyond 4 MiB.
 constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{64} << 20U;
 
-// Entrée du graphe que seules des Conv lisent, et seulement comme image (kConvX), assez petite pour que sa
-// copie Nhwc16, qui leur ouvre les variantes rapides, se paie.
+// A graph input that only Convs read, and only as an image (kConvX), small enough for its Nhwc16 copy, which
+// opens the fast variants to them, to pay off.
 bool conv_only_input(const Graph& graph, std::span<const std::size_t> readers, TensorId id,
                      std::uint64_t max_bytes = kNhwcCopyMaxBytes) {
   const Tensor& t = graph.tensors[id];
@@ -127,7 +126,7 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
     if (!conv_only_input(graph, readers[id], id) || graph.tensors[id].dims[1] < min_channels) continue;
     copies.emplace_back(*std::ranges::min_element(readers[id]), id);
   }
-  // Chaque insertion décale les nœuds qui suivent : du dernier premier lecteur au premier.
+  // Each insertion shifts the following nodes: from the last first reader to the first.
   std::ranges::sort(copies, std::greater{});
   for (const auto& [first, id] : copies) {
     Tensor copy = graph.tensors[id];
@@ -135,7 +134,7 @@ int inputs_as_nhwc(Graph& graph, std::int64_t min_channels) {
     copy.kind = TensorKind::Activation;
     const TensorId inner = add_tensor(graph, std::move(copy));
     replace_uses(graph, id, inner);
-    // Juste avant le premier lecteur : la copie ne vit pas plus longtemps que nécessaire.
+    // Just before the first reader: the copy does not live longer than needed.
     graph.nodes.insert(
         graph.nodes.begin() + static_cast<std::ptrdiff_t>(first),
         Node{.name = graph.tensors[inner].name, .op = OpKind::Identity, .inputs = {id}, .outputs = {inner}});
@@ -178,7 +177,7 @@ int outputs_as_nhwc_external(Graph& graph, std::int64_t min_channels) {
 int assign_layout(Graph& graph) {
   std::vector<bool> nhwc(graph.tensors.size(), false);
   for (TensorId id = 0; id < graph.tensors.size(); ++id) nhwc[id] = internal_image(graph, id);
-  // Un tenseur qu'un de ses nœuds ne sait pas ranger en NHWC reste en Nchw.
+  // A tensor that one of its nodes cannot store in NHWC stays in Nchw.
   for (const Node& node : graph.nodes) {
     for (const auto* list : {&node.inputs, &node.outputs}) {
       for (const TensorId id : *list) {
@@ -186,7 +185,7 @@ int assign_layout(Graph& graph) {
       }
     }
   }
-  // Point fixe : si une activation couplée d'un nœud reste en Nchw, toutes le restent.
+  // Fixed point: if a coupled activation of a node stays in Nchw, all of them do.
   for (bool changed = true; changed;) {
     changed = false;
     for (const Node& node : graph.nodes) {

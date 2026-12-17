@@ -1,5 +1,5 @@
-// L'ONNX synthétique à l'interface RIFE v2 : l'interface, les métadonnées et le fondu calculé par
-// l'interpréteur.
+// The synthetic ONNX with the RIFE v2 interface: the interface, the metadata and the blend computed by the
+// interpreter.
 #include "onnx/onnx_blend.h"
 
 #include <cstddef>
@@ -42,7 +42,7 @@ TEST_CASE("onnx : le graphe de l'interpolateur fait le fondu a + (b − a) t", "
   constexpr std::size_t kPlane = kHeight * kWidth;
   const std::vector<InputShape> shapes{{.name = "input", .dims = {1, 7, kHeight, kWidth}}};
   REQUIRE(infer_shapes(*graph, shapes));
-  // Des valeurs exactes en F16 : a = k/8, b = 1 − k/16, t = 1/4 puis 3/4 selon la ligne.
+  // Exact values in F16: a = k/8, b = 1 − k/16, t = 1/4 then 3/4 depending on the row.
   std::vector<float> values(7 * kPlane);
   for (std::size_t k = 0; k < 3 * kPlane; ++k) {
     values[k] = static_cast<float>(k % 8) / 8.0F;

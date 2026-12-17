@@ -1,11 +1,11 @@
-// Rang 4 au plus pour les moteurs à tenseurs NCHW (Vulkan) : TemporalFix range ses sept images en 1 × 7 × C ×
-// H × W et en tire les appuis par Gather. Deux réécritures, sans rien changer au calcul :
-// - un Gather d'indices connus sur une activation devient des Slice (un par suite d'indices consécutifs),
-//   réunis par Concat, ou suivis d'un Reshape quand l'indice est un scalaire qui retire l'axe ;
-// - un tenseur de rang 5 dont la première dimension vaut 1 perd cette dimension, et les nœuds qui le
-//   touchent sont recâblés (axes décalés, formes de Reshape et d'Expand réécrites).
-// La seconde travaille sur une copie, vérifiée par une nouvelle inférence des formes : un nœud qu'elle ne
-// sait pas recâbler laisse le graphe tel quel, et le moteur refuse alors le rang 5 comme avant.
+// Rank 4 at most for engines with NCHW tensors (Vulkan): TemporalFix stores its seven frames as 1 × 7 × C × H
+// × W and takes the taps out of it with Gather. Two rewrites, without changing anything in the computation:
+// - a Gather of known indices on an activation becomes Slices (one per run of consecutive indices), joined by
+//   a Concat, or followed by a Reshape when the index is a scalar that removes the axis;
+// - a rank-5 tensor whose first dimension is 1 loses this dimension, and the nodes that touch it are rewired
+//   (axes shifted, Reshape and Expand shapes rewritten).
+// The second works on a copy, checked by a new shape inference: a node it cannot rewire leaves the graph as
+// is, and the engine then refuses rank 5 as before.
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -43,9 +43,9 @@ std::optional<std::int64_t> normalized(std::int64_t axis, std::size_t rank) {
 
 // --- Gather d'indices connus ---
 
-// Les nœuds qui remplacent le Gather index ; vide s'il ne s'y prête pas.
+// The nodes that replace Gather index; empty if it does not lend itself to it.
 std::vector<Node> gather_slices(Graph& graph, const Node& node) {
-  // Copiés : add_activation et add_ints agrandissent graph.tensors, une référence n'y survivrait pas.
+  // Copied: add_activation and add_ints grow graph.tensors, a reference would not survive there.
   const Tensor& source = graph.tensors[node.inputs[0]];
   const Dims data_dims = source.dims;
   const DataType data_type = source.type;
@@ -62,7 +62,7 @@ std::vector<Node> gather_slices(Graph& graph, const Node& node) {
     if (index < -extent || index >= extent) return {};
     picks.push_back(index < 0 ? index + extent : index);
   }
-  // Suites d'indices consécutifs : [début, fin[.
+  // Runs of consecutive indices: [start, end[.
   std::vector<std::pair<std::int64_t, std::int64_t>> runs;
   for (std::int64_t index : picks) {
     if (!runs.empty() && runs.back().second == index) {
@@ -105,15 +105,15 @@ std::vector<Node> gather_slices(Graph& graph, const Node& node) {
   return made;
 }
 
-// --- Rang 5 ramené au rang 4 ---
+// --- Rank 5 brought down to rank 4 ---
 
 bool squeezable(const Graph& graph, const Tensor& t, TensorId id) {
   return t.known && t.dims.size() == 5 && t.dims[0] == 1 && t.kind != TensorKind::Input &&
          !is_graph_output(graph, id);
 }
 
-// Les axes d'un nœud dont l'entrée 0 a perdu son premier axe : chacun recule d'un cran, l'axe 0 ne peut
-// plus être nommé.
+// The axes of a node whose input 0 lost its first axis: each moves back one step, axis 0 can no longer be
+// named.
 std::optional<Dims> shifted(const Dims& axes) {
   Dims out;
   for (std::int64_t axis : axes) {
@@ -134,14 +134,14 @@ bool shift_input(Graph& graph, Node& node, std::size_t index) {
   return true;
 }
 
-// Les opérations élément par élément : diffusion alignée à droite, un 1 de tête n'y change rien.
+// Element-wise operations: right-aligned broadcasting, a leading 1 changes nothing.
 constexpr std::array kBroadcastOnly{OpKind::Add,  OpKind::Sub,       OpKind::Mul,      OpKind::Div,
                                     OpKind::Relu, OpKind::LeakyRelu, OpKind::Sigmoid,  OpKind::Tanh,
                                     OpKind::Clip, OpKind::Cast,      OpKind::Identity, OpKind::Reciprocal,
                                     OpKind::Abs,  OpKind::Where,     OpKind::Equal};
 
-// La forme écrite en clair (Reshape, Expand ; Unsqueeze et Squeeze deviennent des Reshape) : celle, déjà
-// ramenée, de la sortie.
+// The shape written out (Reshape, Expand; Unsqueeze and Squeeze become Reshapes): the output's, already
+// brought down.
 bool rewrite_shape(Graph& graph, Node& node) {
   const Dims dims = graph.tensors[node.outputs[0]].dims;
   if (node.op != OpKind::Expand) {
@@ -170,8 +170,8 @@ bool shift_reduce(Graph& graph, Node& node) {
   const bool single_second = axes->i.size() == 1 && normalized(axes->i[0], 5) == 1;
   if (!shift_input(graph, node, 1)) return false;
   if (attrs->keepdims) return true;
-  // Sans keepdims, retirer l'axe 1 d'un 1 × A × … revient à réduire A en gardant l'axe : la sortie de
-  // rang 4 commence par ce 1.
+  // Without keepdims, removing axis 1 of a 1 × A × … amounts to reducing A while keeping the axis: the rank-4
+  // output starts with this 1.
   if (!single_second) return false;
   attrs->keepdims = true;
   return true;
@@ -186,7 +186,7 @@ bool shift_perm(Node& node) {
   return true;
 }
 
-// Recâble un nœud dont une entrée ou une sortie a perdu son premier axe (rank5 : l'entrée 0 l'avait).
+// Rewires a node whose input or output lost its first axis (rank5: input 0 had it).
 bool rewire(Graph& graph, Node& node, bool rank5) {
   switch (node.op) {
     case OpKind::Reshape:
@@ -227,7 +227,7 @@ std::optional<Graph> squeezed(const Graph& graph) {
     if (!std::ranges::any_of(node.inputs, touched) && !std::ranges::any_of(node.outputs, touched)) continue;
     if (!rewire(out, node, rank5)) return std::nullopt;
   }
-  // Vérification : les formes recalculées sont celles qu'on a posées.
+  // Check: the recomputed shapes are the ones that were set.
   std::vector<Dims> expected;
   expected.reserve(out.tensors.size());
   for (const Tensor& t : out.tensors) expected.push_back(t.dims);
@@ -262,7 +262,7 @@ int tiles_as_expands(Graph& graph) {
     if (node.op != OpKind::Tile) continue;
     const Dims& in = graph.tensors[node.inputs[0]].dims;
     const Dims out = graph.tensors[node.outputs[0]].dims;  // copie : add_ints agrandit graph.tensors
-    // Une répétition sur un axe plus long que 1 n'est pas une diffusion.
+    // A repetition along an axis longer than 1 is not a broadcast.
     bool broadcast = in.size() == out.size();
     for (std::size_t a = 0; broadcast && a < in.size(); ++a) broadcast = in[a] == out[a] || in[a] == 1;
     if (!broadcast) continue;

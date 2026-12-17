@@ -1,6 +1,6 @@
-// Fusions : réarrangements de pixels reconnus, Conv + biais, Conv + résiduel,
-// Conv + activation, porte de SPAN, Conv + DepthToSpace. Une fusion n'a lieu que si la sortie intermédiaire
-// n'a qu'un lecteur et n'est pas une sortie du graphe.
+// Fusions: recognized pixel rearrangements, Conv + bias, Conv + residual, Conv + activation, SPAN's gate,
+// Conv + DepthToSpace. A fusion only happens if the intermediate output has a single reader and is not a
+// graph output.
 #include <algorithm>
 #include <limits>
 #include <optional>
@@ -13,8 +13,8 @@
 namespace kirari::lower {
 namespace {
 
-// Valeurs par canal d'une constante qui se diffuse sur [N, channels, H, W] sans
-// en changer la forme : scalaire, [C, 1, 1] ou [1, C, 1, 1].
+// Per-channel values of a constant that broadcasts over [N, channels, H, W] without changing its shape:
+// scalar, [C, 1, 1] or [1, C, 1, 1].
 std::optional<std::vector<float>> per_channel(const Value& value, std::int64_t channels) {
   if (value.type == DataType::I64 || value.dims.size() > 4) return std::nullopt;
   const std::size_t count = element_count(value.dims);
@@ -38,9 +38,8 @@ TensorId add_constant(Graph& graph, const std::string& base, Value value) {
   return add_tensor(graph, std::move(tensor));
 }
 
-// Conv sans activation fusionnée ; plain exige aussi qu'elle soit sans résiduel.
-// L'épilogue applique biais, résiduel puis activation : une activation se fond
-// encore après un résiduel, jamais l'inverse.
+// Conv without a fused activation; plain also requires it to be without a residual. The epilogue applies
+// bias, residual then activation: an activation can still fuse after a residual, never the reverse.
 ConvAttrs* open_conv(Node& node, bool plain) {
   auto* attrs = std::get_if<ConvAttrs>(&node.attrs);
   if (node.op != OpKind::Conv || attrs == nullptr) return nullptr;
@@ -52,7 +51,7 @@ ConvAttrs* plain_conv(Node& node) {
   return open_conv(node, true);
 }
 
-// Biais et poids après une opération par canal y op c, avec y la sortie de la Conv.
+// Bias and weights after a per-channel operation y op c, with y the Conv's output.
 bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float>& c) {
   const Tensor& weights = graph.tensors[conv.inputs[kConvW]];
   const std::int64_t channels = weights.dims[0];
@@ -60,7 +59,7 @@ bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float
   const std::size_t per_out = element_count(weights.dims) / static_cast<std::size_t>(channels);
   const bool has_bias = conv.inputs.size() > kConvB && conv.inputs[kConvB] != kNoTensor;
   const Value* bias = constant_operand(graph, conv, kConvB);
-  if (has_bias && bias == nullptr) return false;  // biais calculé à l'exécution : rien à fondre
+  if (has_bias && bias == nullptr) return false;  // bias computed at run time: nothing to fold
   if (op == OpKind::Div && std::ranges::find(c, 0.0F) != c.end()) return false;
   Value w = weights.value;
   Value b = bias != nullptr ? *bias : make_value(w.type, Dims{channels});
@@ -83,8 +82,8 @@ bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float
         return false;
     }
   }
-  // Une Value F16 de l'IR est exactement représentable en binary16 : les poids et le biais fondus
-  // sont arrondis une fois ici, et non à l'envoi au GPU.
+  // An F16 Value of the IR is exactly representable in binary16: the fused weights and bias are rounded once
+  // here, and not when sent to the GPU.
   if (w.type == DataType::F16) {
     for (float& v : w.f) v = kernels::ref::round_to_half(v);
   }
@@ -98,7 +97,7 @@ bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float
   return true;
 }
 
-// Tente de fondre le lecteur de la Conv n ; renvoie vrai si le graphe a changé.
+// Tries to fuse the reader of Conv n; returns true if the graph changed.
 bool try_bias(Graph& graph, std::size_t n, GraphIndex& index) {
   Node& conv = graph.nodes[n];
   if (plain_conv(conv) == nullptr || constant_operand(graph, conv, kConvW) == nullptr) return false;
@@ -133,7 +132,7 @@ bool try_residual(Graph& graph, std::size_t n, GraphIndex& index) {
       graph.tensors[add.outputs[0]].dims != yt.dims) {
     return false;
   }
-  // La Conv prend la place de l'Add : le résiduel y est déjà calculé.
+  // The Conv takes the Add's place: the residual is already computed there.
   attrs->epilogue.residual = true;
   Node conv = std::move(graph.nodes[n]);
   conv.inputs.resize(kConvResidual + 1, kNoTensor);
@@ -215,7 +214,7 @@ bool try_activation(Graph& graph, std::size_t n, GraphIndex& index) {
   return true;
 }
 
-// Porte : m = Mul(s, a), s = Add(x, r), a = Conv(x) de la forme de x, a et s lus par m seul.
+// Gate: m = Mul(s, a), s = Add(x, r), a = Conv(x) of x's shape, a and s read by m alone.
 bool try_gate(Graph& graph, std::size_t m, GraphIndex& index) {
   const Node& mul = graph.nodes[m];
   if (mul.op != OpKind::Mul || mul.inputs.size() != 2 || mul.inputs[0] == mul.inputs[1]) return false;
@@ -244,7 +243,7 @@ bool try_gate(Graph& graph, std::size_t m, GraphIndex& index) {
     conv.inputs.resize(std::max(conv.inputs.size(), kConvResidual + 1), kNoTensor);
     conv.inputs[kConvResidual] = r;
     conv.outputs[0] = mul.outputs[0];
-    // La Conv prend la place du Mul, après l'Add et elle-même : r y est calculé.
+    // The Conv takes the Mul's place, after the Add and itself: r is computed there.
     graph.nodes[m] = std::move(conv);
     for (const std::size_t gone : {std::max(conv_at, add_at), std::min(conv_at, add_at)})
       graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(gone));
@@ -253,7 +252,7 @@ bool try_gate(Graph& graph, std::size_t m, GraphIndex& index) {
   return false;
 }
 
-// DepthToSpace d dont l'entrée vient d'une Conv qu'il lit seul : la Conv écrit sa sortie.
+// DepthToSpace d whose input comes from a Conv that it alone reads: the Conv writes its output.
 bool try_space(Graph& graph, std::size_t d, GraphIndex& index) {
   const Node& space = graph.nodes[d];
   const auto* block = std::get_if<BlockAttrs>(&space.attrs);
@@ -274,11 +273,11 @@ bool try_space(Graph& graph, std::size_t d, GraphIndex& index) {
   return true;
 }
 
-// Après une fusion, le nœud d'indice n a changé : on le réexamine.
+// After a fusion, the node at index n has changed: it is examined again.
 template <class Fn>
 int fuse_each(Graph& graph, Fn&& fuse) {
   int fused = 0;
-  GraphIndex index(graph);  // refait après chaque fusion seulement, pas à chaque candidat (B44-02)
+  GraphIndex index(graph);  // rebuilt only after each fusion, not at each candidate
   for (std::size_t n = 0; n < graph.nodes.size();) {
     if (fuse(graph, n, index)) {
       index.invalidate();
@@ -292,7 +291,7 @@ int fuse_each(Graph& graph, Fn&& fuse) {
 
 }  // namespace
 
-// Une Conv peut absorber plusieurs opérations de suite (Mul puis Add) : fuse_each la réexamine.
+// A Conv can absorb several operations in a row (Mul then Add): fuse_each examines it again.
 int fuse_conv_bias(Graph& graph) {
   return fuse_each(graph, try_bias);
 }
@@ -309,8 +308,8 @@ int fuse_spaces(Graph& graph) {
   return fuse_each(graph, try_space);
 }
 
-// Deux nœuds avant le Mul disparaissent à chaque fusion : on repart du début plutôt que d'en
-// sauter un (fuse_each réexamine l'indice du nœud changé).
+// Two nodes before the Mul disappear at each fusion: restart from the beginning rather than skip one
+// (fuse_each examines the changed node's index again).
 int fuse_gates(Graph& graph) {
   int fused = 0;
   GraphIndex index(graph);

@@ -1,6 +1,5 @@
-// Attributs ONNX vers attributs typés. Un attribut du mauvais type, ou une
-// valeur hors du sous-ensemble pris en charge (Resize cubique, Pad wrap…),
-// est refusé avec le nom de l'opérateur ; rien n'est corrigé en silence.
+// ONNX attributes to typed attributes. An attribute of the wrong type, or a value outside the supported
+// subset (cubic Resize, wrap Pad…), is refused with the operator's name; nothing is silently corrected.
 #include "lower/import_attrs.h"
 
 #include <algorithm>
@@ -51,7 +50,7 @@ class AttrReader {
     return attr->ints;
   }
 
-  // Le tenseur d'un élément de ConstantOfShape.
+  // The one-element tensor of ConstantOfShape.
   std::expected<FillAttrs, Refusal> fill(std::string_view name) const {
     const onnx::Attribute* attr = node_.attribute(name);
     if (attr == nullptr || !typed(*attr, AttributeType::Tensor) || attr->tensors.size() != 1)
@@ -75,7 +74,7 @@ class AttrReader {
   }
 
  private:
-  // Les très anciens exports omettent le type : on accepte alors l'attribut tel quel.
+  // Very old exports omit the type: the attribute is then accepted as is.
   static bool typed(const onnx::Attribute& attr, AttributeType type) {
     return attr.type == type || attr.type == AttributeType::Undefined;
   }
@@ -87,7 +86,7 @@ class AttrReader {
   const onnx::Node& node_;
 };
 
-// Choix d'une valeur textuelle parmi une liste fermée.
+// Choice of a text value from a closed list.
 template <class E>
 std::expected<E, Refusal> choose(const AttrReader& reader, std::string_view name, std::string fallback,
                                  std::initializer_list<std::pair<std::string_view, E>> choices) {
@@ -120,7 +119,7 @@ std::expected<AutoPad, Refusal> auto_pad(const AttrReader& reader) {
                           {"VALID", AutoPad::Valid}});
 }
 
-// Champs communs aux fenêtres 2D : noyau, pas, dilatation, marges, auto_pad.
+// Fields common to 2D windows: kernel, stride, dilation, pads, auto_pad.
 struct WindowAttrs {
   Pair kernel;
   Pair strides;
@@ -214,16 +213,16 @@ std::expected<Attrs, Refusal> resize_attrs(const AttrReader& r) {
   if (!axes) return std::unexpected(axes.error());
   if (*policy != "stretch") return r.unsupported("keep_aspect_ratio_policy autre que stretch");
   if (*antialias != 0) return r.unsupported("antialias non pris en charge");
-  // C44-05 : exclude_outside = 1 pondère autrement les voisins hors cadre ; le calcul ne le fait pas, donc
-  // refus.
+  // exclude_outside = 1 weights out-of-frame neighbors differently; the computation does not do that, hence a
+  // refusal.
   if (*exclude_outside != 0) return r.unsupported("exclude_outside non pris en charge");
   return ResizeAttrs{.mode = *mode, .coord = *coord, .nearest = *nearest, .axes = std::move(*axes)};
 }
 
 std::expected<Attrs, Refusal> grid_sample_attrs(const AttrReader& r, std::int64_t opset) {
-  // GridSample n'existe dans le domaine ONNX qu'à partir de l'opset 16.
+  // GridSample only exists in the ONNX domain from opset 16.
   if (opset < 16) return r.unsupported(std::format("absent de l'opset {}", opset));
-  // Opset 20 renomme bilinear en linear ; les deux noms sont lus.
+  // Opset 20 renames bilinear to linear; both names are read.
   auto mode = choose<GridMode>(
       r, "mode", opset >= 20 ? "linear" : "bilinear",
       {{"bilinear", GridMode::Bilinear}, {"linear", GridMode::Bilinear}, {"nearest", GridMode::Nearest}});
@@ -246,7 +245,7 @@ std::expected<Attrs, Refusal> block_attrs(const AttrReader& r, OpKind op) {
   return BlockAttrs{.blocksize = *blocksize, .mode = *mode};
 }
 
-// Attribut d'entiers d'un ancien opset, rendu en valeur I64 pour l'entrée 1.
+// Integer attribute of an old opset, returned as an I64 value for input 1.
 std::expected<std::optional<Value>, Refusal> moved_ints(const AttrReader& r, std::string_view name) {
   if (!r.has(name)) return std::optional<Value>{};
   auto values = r.integers(name);
@@ -278,7 +277,7 @@ std::expected<ImportedAttrs, Refusal> reduce_attrs(const AttrReader& r, OpKind o
   auto noop = r.integer("noop_with_empty_axes", 0);
   if (!keepdims) return std::unexpected(keepdims.error());
   if (!noop) return std::unexpected(noop.error());
-  // ReduceSum prend ses axes en entrée dès l'opset 13, les autres dès le 18.
+  // ReduceSum takes its axes as an input from opset 13, the others from 18.
   const std::int64_t moved = op == OpKind::ReduceSum ? 13 : 18;
   return with_moved(ReduceAttrs{.keepdims = *keepdims != 0, .noop_with_empty_axes = *noop != 0}, r, "axes",
                     opset < moved);
@@ -292,7 +291,7 @@ std::expected<CumSumAttrs, Refusal> cum_sum_attrs(const AttrReader& r) {
   return CumSumAttrs{.exclusive = *exclusive != 0, .reverse = *reverse != 0};
 }
 
-// Softmax (axe -1 dès l'opset 13, 1 avant), LayerNormalization (axe -1), InstanceNormalization : axe et
+// Softmax (axis -1 from opset 13, 1 before), LayerNormalization (axis -1), InstanceNormalization: axis and
 // epsilon.
 std::expected<ImportedAttrs, Refusal> norm_attrs(const AttrReader& r, OpKind op, std::int64_t opset) {
   const std::int64_t fallback = op == OpKind::Softmax && opset < 13 ? 1 : -1;
@@ -305,7 +304,7 @@ std::expected<ImportedAttrs, Refusal> norm_attrs(const AttrReader& r, OpKind op,
           NormAttrs{.axis = *axis, .epsilon = *epsilon, .flattened = op == OpKind::Softmax && opset < 13}};
 }
 
-// Les réductions et les opérations de TemporalFix, hors de l'aiguillage principal ; nullopt pour les autres.
+// Reductions and TemporalFix's operations, outside the main switch; nullopt for the others.
 std::optional<std::expected<ImportedAttrs, Refusal>> reduction_attrs(const AttrReader& r, OpKind op,
                                                                      std::int64_t opset) {
   switch (op) {
@@ -418,8 +417,8 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
       return DataType::F16;
     case onnx::kInt64:
     case onnx::kInt32:
-    case onnx::kBool:  // les booléens de GMFlow viennent de comparaisons (0 ou 1) : un Cast vers bool les
-                       // garde
+    case onnx::kBool:  // GMFlow's booleans come from comparisons (0 or 1): a Cast to bool
+                       // keeps them
       return DataType::I64;
     default:
       return std::unexpected(
@@ -445,7 +444,7 @@ std::expected<Value, Refusal> constant_value(const onnx::Node& node) {
         Refusal{RefusalCode::GraphInvalid, std::format("Constant {} : un seul attribut", node.name)});
   }
   const onnx::Attribute& attr = node.attributes[0];
-  // Le type déclaré doit être celui du nom : sinon le champ lu serait vide, donc 0 en silence.
+  // The declared type must be the one of the name: otherwise the field read would be empty, hence 0 silently.
   const auto expected = [&]() -> std::optional<AttributeType> {
     if (attr.name == "value") return AttributeType::Tensor;
     if (attr.name == "value_float") return AttributeType::Float;

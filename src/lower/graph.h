@@ -1,4 +1,4 @@
-// Outils sur les valeurs et les graphes de l'IR : tailles, noms, voisinage, compactage.
+// Tools on IR values and graphs: sizes, names, neighborhood, compaction.
 #pragma once
 
 #include <cstddef>
@@ -16,7 +16,7 @@
 
 namespace kirari::lower {
 
-// Bornes de toute forme connue : au-delà, l'inférence refuse.
+// Bounds of any known shape: beyond them, inference refuses.
 inline constexpr std::int64_t kMaxDim = std::int64_t{1} << 24;
 inline constexpr std::uint64_t kMaxElements = std::uint64_t{1} << 32;
 inline constexpr std::size_t kMaxRank = 8;
@@ -26,17 +26,17 @@ inline constexpr std::size_t kNoNode = std::numeric_limits<std::size_t>::max();
 std::string_view name(DataType type);
 std::size_t element_size(DataType type);
 
-// Produit des dimensions ; les dimensions sont supposées connues et bornées.
+// Product of the dimensions; the dimensions are assumed known and bounded.
 std::size_t element_count(const Dims& dims);
-// Rang, dimensions et nombre d'éléments dans les bornes ci-dessus.
+// Rank, dimensions and element count within the bounds above.
 bool bounded_dims(const Dims& dims);
 std::string format_dims(const Dims& dims);
 
-// Valeur de la forme donnée, remplie de zéros.
+// Value of the given shape, filled with zeros.
 Value make_value(DataType type, Dims dims);
-std::size_t value_size(const Value& value);  // nombre d'éléments stockés
+std::size_t value_size(const Value& value);  // number of stored elements
 
-// Octets occupés par un tenseur dans sa disposition (Nhwc16 compte le bourrage).
+// Bytes taken by a tensor in its layout (Nhwc16 counts the padding).
 std::uint64_t storage_bytes(const Tensor& tensor);
 std::int64_t align_up(std::int64_t value, std::int64_t alignment);
 
@@ -45,26 +45,26 @@ std::optional<TensorId> find_tensor(const Graph& graph, std::string_view name);
 bool is_graph_output(const Graph& graph, TensorId id);
 bool is_graph_input(const Graph& graph, TensorId id);
 
-// Pour chaque tenseur, les nœuds qui le lisent (indices dans graph.nodes).
+// For each tensor, the nodes that read it (indices in graph.nodes).
 std::vector<std::vector<std::size_t>> consumers(const Graph& graph);
-// Pour chaque tenseur, le nœud qui l'écrit, ou kNoNode.
+// For each tensor, the node that writes it, or kNoNode.
 std::vector<std::size_t> producers(const Graph& graph);
 
-// La valeur de la constante qui est l'entrée `index` du nœud, ou nullptr (absente, facultative ou calculée).
+// The value of the constant that is input `index` of the node, or nullptr (absent, optional or computed).
 const Value* constant_operand(const Graph& graph, const Node& node, std::size_t index);
 
-// Producteurs et lecteurs des tenseurs, construits au premier besoin et refaits après invalidate() : une
-// passe qui examine beaucoup de candidats sans rien changer ne reconstruit pas tout le graphe à chacun
-// (B44-02). À invalider dès que le graphe change (nœud retiré ou recâblé, tenseur ajouté).
+// Producers and readers of tensors, built at first need and rebuilt after invalidate(): a pass that examines
+// many candidates without changing anything does not rebuild the whole graph for each. To invalidate as soon
+// as the graph changes (node removed or rewired, tensor added).
 class GraphIndex {
  public:
   explicit GraphIndex(const Graph& graph) : graph_(&graph) {}
   void invalidate() { fresh_ = false; }
-  // Le nœud qui écrit id, ou kNoNode.
+  // The node that writes id, or kNoNode.
   std::size_t producer(TensorId id);
-  // Les nœuds qui lisent id, une fois chacun.
+  // The nodes that read id, once each.
   std::span<const std::size_t> readers(TensorId id);
-  // Le lecteur unique de id, s'il le lit une seule fois et que id n'est pas une sortie du graphe.
+  // The single reader of id, if it reads it only once and id is not a graph output.
   std::optional<std::size_t> sole_reader(TensorId id);
 
  private:
@@ -76,14 +76,14 @@ class GraphIndex {
   std::vector<std::size_t> readers_;
 };
 
-// Remplace from par to dans les entrées de tous les nœuds.
+// Replaces from with to in the inputs of all nodes.
 void replace_uses(Graph& graph, TensorId from, TensorId to);
 
-// Retire les tenseurs qu'aucun nœud ni aucune interface ne référence, et renumérote.
+// Removes the tensors that no node and no interface references, and renumbers.
 void compact(Graph& graph);
 
-// Vérifie les identifiants, l'unicité des producteurs, l'ordre topologique, la
-// cohérence des constantes et que toute entrée figure dans l'interface.
+// Checks the identifiers, the uniqueness of producers, the topological order, the consistency of constants
+// and that every input appears in the interface.
 std::expected<void, Refusal> validate(const Graph& graph);
 
 }  // namespace kirari::lower

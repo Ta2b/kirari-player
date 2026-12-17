@@ -1,4 +1,4 @@
-// Opérations élément par élément : binaires avec diffusion, activations, Clip, Cast.
+// Element-wise operations: binary with broadcasting, activations, Clip, Cast.
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -12,7 +12,7 @@
 namespace kirari::lower::detail {
 namespace {
 
-// Appelle fn(position de sortie, position dans a, position dans b).
+// Calls fn(output position, position in a, position in b).
 template <class Fn>
 void for_each_pair(const Dims& a, const Dims& b, const Dims& out, Fn&& fn) {
   const std::vector<std::size_t> sa = broadcast_strides(a, out);
@@ -47,8 +47,8 @@ float apply_float(OpKind op, float a, float b) {
   }
 }
 
-// Le produit déborde-t-il de int64 ? Calculé modulo 2^64 (sans UB), puis vérifié
-// par division : hors de 0 et -1, r / b == a exactement quand rien n'a débordé.
+// Does the product overflow int64? Computed modulo 2^64 (without UB), then checked by division: outside 0 and
+// -1, r / b == a exactly when nothing overflowed.
 bool product_overflows(std::int64_t a, std::int64_t b) {
   constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
   if (a == 0 || b == 0) return false;
@@ -57,7 +57,7 @@ bool product_overflows(std::int64_t a, std::int64_t b) {
   return r / b != a;
 }
 
-// Arithmétique entière des formes : un débordement est refusé, jamais replié.
+// Integer arithmetic of shapes: an overflow is refused, never wrapped.
 std::expected<std::int64_t, Refusal> apply_int(const Node& node, std::int64_t a, std::int64_t b, bool fmod) {
   constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
   constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
@@ -84,7 +84,7 @@ std::expected<std::int64_t, Refusal> apply_int(const Node& node, std::int64_t a,
   }
   if (node.op == OpKind::Div) return a / b;
   const std::int64_t r = a % b;
-  // fmod = 0 : le reste prend le signe du diviseur, comme en Python.
+  // fmod = 0: the remainder takes the divisor's sign, as in Python.
   if (!fmod && r != 0 && ((r < 0) != (b < 0))) return r + b;
   return r;
 }
@@ -94,9 +94,9 @@ bool fmod_of(const Node& node) {
   return attrs != nullptr && attrs->fmod;
 }
 
-// Règle NaN des activations : Relu et Clip masquent un NaN (en 0, en lo : x > 0 et fmax le
-// refusent), LeakyRelu, Sigmoid et Tanh le propagent. ONNX ne fixe pas le comportement ; ce choix
-// est celui de la référence des tests, et les noyaux GLSL doivent le suivre.
+// NaN rule of the activations: Relu and Clip mask a NaN (to 0, to lo: x > 0 and fmax reject it), LeakyRelu,
+// Sigmoid and Tanh propagate it. ONNX does not fix the behavior; this choice is the test reference's, and the
+// GLSL kernels must follow it.
 float activate(const Node& node, float x, float lo, float hi) {
   switch (node.op) {
     case OpKind::Relu:
@@ -128,7 +128,7 @@ float activate(const Node& node, float x, float lo, float hi) {
   }
 }
 
-// Borne de Clip : scalaire facultatif, ±infini s'il est absent.
+// Clip bound: optional scalar, ±infinity if absent.
 std::expected<float, Refusal> clip_bound(const Node& node, std::span<const Value* const> in,
                                          std::size_t index, float absent) {
   if (index >= in.size() || in[index] == nullptr) return absent;
@@ -151,7 +151,7 @@ std::expected<Value, Refusal> cast(const Node& node, const Value& in, DataType t
       out.f[k] = to == DataType::F16 ? kernels::ref::round_to_half(in.f[k]) : in.f[k];
     return out;
   }
-  // Flottant vers entier : troncature vers zéro, sans valeur hors de int64.
+  // Float to integer: truncation toward zero, without a value outside int64.
   constexpr float kLimit = 9.2e18F;
   for (std::size_t k = 0; k < in.f.size(); ++k) {
     const float value = in.f[k];
@@ -215,7 +215,7 @@ Inferred infer_unary(const Node& node, std::span<const Operand> in) {
     if (!attrs) return std::unexpected(attrs.error());
     return std::vector<OutputInfo>{{.type = (*attrs)->to, .dims = *x.dims}};
   }
-  // Neg vaut aussi pour les entiers des formes.
+  // Neg also applies to shape integers.
   if (node.op != OpKind::Identity && !(node.op == OpKind::Neg && x.type == DataType::I64)) {
     if (auto ok = expect_float(node, x, "l'entrée"); !ok) return std::unexpected(ok.error());
   }
@@ -238,7 +238,7 @@ Evaluated eval_unary(const Node& node, std::span<const Value* const> in, std::sp
     return std::vector<Value>{std::move(*out)};
   }
   if (node.op == OpKind::Identity) return std::vector<Value>{x};
-  if (x.type == DataType::I64) {  // Neg d'entiers (infer_unary n'en laisse pas d'autre)
+  if (x.type == DataType::I64) {  // Neg of integers (infer_unary leaves no other)
     Value out = make_output(outs[0]);
     for (std::size_t k = 0; k < x.i.size(); ++k) out.i[k] = -x.i[k];
     return std::vector<Value>{std::move(out)};

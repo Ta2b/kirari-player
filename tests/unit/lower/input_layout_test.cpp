@@ -1,6 +1,5 @@
-// Entrées du graphe copiées en Nhwc16 devant les Conv qui les lisent (inputs_as_nhwc) : la copie
-// n'apparaît que si seules des Conv lisent l'entrée comme image et qu'elle a assez de canaux ; mêmes
-// sorties de l'interpréteur.
+// Graph inputs copied to Nhwc16 in front of the Convs that read them (inputs_as_nhwc): the copy only appears
+// if only Convs read the input as an image and it has enough channels; same interpreter outputs.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -15,8 +14,8 @@ using namespace kirari::lower::test;
 
 namespace {
 
-// x [1, cin, 10, 12] → Conv 3 × 3 de pas 2 (cin → 16) et Conv 1 × 1 (cin → 16) ; avec add, x entre
-// aussi dans un Add de la seconde.
+// x [1, cin, 10, 12] → stride-2 3 × 3 Conv (cin → 16) and 1 × 1 Conv (cin → 16); with add, x also enters an
+// Add of the second one.
 ModelBuilder input_model(std::int64_t cin, bool add) {
   ModelBuilder m(17);
   const auto weights = [&](std::int64_t k) { return static_cast<std::size_t>(16 * cin * k * k); };
@@ -69,7 +68,7 @@ TEST_CASE("Entrée lue hors d'une Conv ou de trop peu de canaux : pas de copie",
   CHECK(check(input_model(24, true), 24, after).input_copies == 0);
   CHECK(count_ops(after, OpKind::Identity) == 0);
   CHECK(check(input_model(4, false), 4, after).input_copies == 0);
-  // Sans l'option, la passe ne joue pas.
+  // Without the option, the pass does not play.
   Graph plain = build(input_model(24, false));
   const auto stats = optimize(plain);
   REQUIRE(stats.has_value());
@@ -84,7 +83,7 @@ TEST_CASE("Entrée déclarée en Nhwc16 par l'appelant : ni copie, entrée en Nh
   CHECK(stats->input_copies == 0);
   CHECK(count_ops(graph, OpKind::Identity) == 0);
   CHECK(graph.tensors[graph.inputs.front()].layout == Layout::Nhwc16);
-  // Lue aussi par un Add : l'entrée reste en Nchw.
+  // Also read by an Add: the input stays in Nchw.
   Graph mixed = build(input_model(24, true));
   REQUIRE(optimize(mixed, {.input_nhwc_external = true}).has_value());
   CHECK(mixed.tensors[mixed.inputs.front()].layout == Layout::Nchw);

@@ -20,8 +20,8 @@ const Tensor* find_initializer(const Graph& graph, const std::string& name) {
   return it == graph.initializers.end() ? nullptr : &*it;
 }
 
-// Des zéros INT8 tous nuls (scalaire ou un par canal) : les seuls que la fusion sait absorber. Sans zéro,
-// l'ONNX quantifie en UINT8 : rien.
+// INT8 zero points all zero (scalar or one per channel): the only ones the fusion can absorb. Without a zero
+// point, ONNX quantizes to UINT8: nothing.
 bool int8_zero(const Graph& graph, const Node& node) {
   if (node.inputs.size() != 3) return false;
   const Tensor* zero = find_initializer(graph, node.inputs[2]);
@@ -33,13 +33,13 @@ float on_grid(float v, float s) {
   return round_to_int8(v / s) * s;
 }
 
-// q × échelle comme le calcule DequantizeLinear : dans le type de l'échelle (FLOAT ou FLOAT16).
+// q × scale as DequantizeLinear computes it: in the scale's type (FLOAT or FLOAT16).
 float dequantized(float q, float scale, std::int32_t type) {
   const float v = q * scale;
   return type == kFloat16 ? kernels::ref::round_to_half(v) : v;
 }
 
-// Échelles flottantes strictement positives, scalaire ou une par canal.
+// Strictly positive float scales, scalar or one per channel.
 const Tensor* positive_scale(const Graph& graph, const Node& node) {
   const Tensor* scale = find_initializer(graph, node.inputs[1]);
   if (scale == nullptr || scale->dims.size() > 1 || scale->floats.empty() ||
@@ -49,7 +49,7 @@ const Tensor* positive_scale(const Graph& graph, const Node& node) {
   return scale->data_type == kFloat || scale->data_type == kFloat16 ? scale : nullptr;
 }
 
-// Axe de quantification (1 par défaut, ONNX) ; nullopt si block_size ou un axe hors rang.
+// Quantization axis (1 by default, ONNX); nullopt if block_size or an axis out of rank.
 std::optional<std::int64_t> quant_axis(const Node& node) {
   std::int64_t axis = 1;
   for (const Attribute& a : node.attributes) {
@@ -59,8 +59,8 @@ std::optional<std::int64_t> quant_axis(const Node& node) {
   return axis;
 }
 
-// Poids constants quantifiés par canal : x_k arrondi à la grille de l'échelle de son canal. dequantize : x_k
-// est déjà le q d'un initialiseur INT8 (DequantizeLinear seul), rendu q × échelle.
+// Constant weights quantized per channel: x_k rounded to the grid of its channel's scale. dequantize: x_k is
+// already the q of an INT8 initializer (DequantizeLinear alone), returned as q × scale.
 std::optional<Tensor> fold_per_channel(const Tensor& weights, const Tensor& scale, std::int64_t axis,
                                        std::string name, bool dequantize = false) {
   const auto rank = static_cast<std::int64_t>(weights.dims.size());
@@ -84,17 +84,17 @@ std::optional<Tensor> fold_per_channel(const Tensor& weights, const Tensor& scal
   return out;
 }
 
-// Le DequantizeLinear INT8 qui lit seul la sortie du QuantizeLinear. Sans zéro (deux entrées), le sien vaut 0
-// dans le type de son entrée, celui du QuantizeLinear.
+// The INT8 DequantizeLinear that alone reads the QuantizeLinear's output. Without a zero point (two inputs),
+// its own is 0 in the type of its input, the QuantizeLinear's.
 bool pairs_with(const Graph& graph, const Node& quant, const Node& dequant) {
   return is_default_domain(dequant.domain) && dequant.op_type == "DequantizeLinear" &&
          dequant.outputs.size() == 1 && (dequant.inputs.size() == 2 || dequant.inputs.size() == 3) &&
          dequant.inputs[0] == quant.outputs[0] && (dequant.inputs.size() == 2 || int8_zero(graph, dequant));
 }
 
-// Un DequantizeLinear seul d'un initialiseur INT8 (poids rangés en entiers par l'outil de quantification) :
-// l'initialiseur flottant q × échelle, dans le type de l'échelle, scalaire ou par canal ; nullopt sinon. Sans
-// zéro (deux entrées), celui d'un INT8 vaut 0.
+// A lone DequantizeLinear of an INT8 initializer (weights stored as integers by the quantization tool): the
+// float initializer q × scale, in the scale's type, scalar or per channel; nullopt otherwise. Without a zero
+// point (two inputs), an INT8's is 0.
 std::optional<Tensor> fold_dequantized(const Graph& graph, const Node& dequant) {
   if (!is_default_domain(dequant.domain) || dequant.op_type != "DequantizeLinear" ||
       dequant.outputs.size() != 1 || (dequant.inputs.size() != 2 && !int8_zero(graph, dequant)))
@@ -113,8 +113,8 @@ std::optional<Tensor> fold_dequantized(const Graph& graph, const Node& dequant) 
   return fold_per_channel(*weights, *scale, *axis, dequant.outputs[0], true);
 }
 
-// Les DequantizeLinear INT8 seuls, sur des poids entiers, pliés en initialiseurs (ajoutés à folded) ; leur
-// nombre.
+// The lone INT8 DequantizeLinear nodes, on integer weights, folded into initializers (added to folded); their
+// count.
 std::size_t fold_lone_dequantized(const Graph& graph, std::vector<bool>& removed,
                                   std::vector<Tensor>& folded) {
   std::size_t fused = 0;
@@ -129,8 +129,8 @@ std::size_t fold_lone_dequantized(const Graph& graph, std::vector<bool>& removed
   return fused;
 }
 
-// Les nœuds retirés, les initialiseurs pliés ajoutés ; puis les zéros et les poids INT8 que plus aucun nœud
-// ne lit.
+// The removed nodes, the added folded initializers; then the INT8 zero points and weights that no node reads
+// anymore.
 void apply_fusion(Graph& graph, const std::vector<bool>& removed, std::vector<Tensor>& folded) {
   std::size_t kept = 0;
   for (std::size_t n = 0; n < graph.nodes.size(); ++n) {
@@ -188,7 +188,7 @@ std::size_t fuse_int8_quant_pairs(Graph& graph) {
       quant = std::move(fake);
       removed[d] = true;
     } else {
-      // Par canal : seuls des poids constants se plient, en un initialiseur arrondi.
+      // Per channel: only constant weights fold, into a rounded initializer.
       const Tensor* weights = find_initializer(graph, quant.inputs[0]);
       if (weights == nullptr || *q_axis != *d_axis) continue;
       auto rounded = fold_per_channel(*weights, *qs, *q_axis, dequant.outputs[0]);

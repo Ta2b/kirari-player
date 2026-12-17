@@ -1,6 +1,5 @@
-// Conv, ConvTranspose et AveragePool face à des implémentations naïves écrites
-// ici, en double, d'après la définition ONNX (fenêtre lue pour Conv, pixels
-// répandus à rebours pour ConvTranspose).
+// Conv, ConvTranspose and AveragePool against naive implementations written here, in double, from the ONNX
+// definition (window read for Conv, pixels spread backward for ConvTranspose).
 #include <cstdint>
 #include <vector>
 
@@ -60,7 +59,7 @@ std::vector<float> naive_conv(const Value& x, const Value& w, const std::vector<
   return out;
 }
 
-// Sortie (oh, ow) : somme des pixels d'entrée dont le noyau la touche.
+// Output (oh, ow): sum of the input pixels whose kernel touches it.
 std::vector<float> naive_conv_transpose(const Value& x, const Value& w, const std::vector<float>& bias,
                                         const Geometry& g, Pair output_padding, Dims& out_dims) {
   const Dims& xd = x.dims;
@@ -106,7 +105,7 @@ std::vector<ProtoWriter> geometry_attrs(const Geometry& g) {
           attr_ints("dilations", {g.dilations[0], g.dilations[1]}), attr_int("group", g.group)};
 }
 
-// Conv (ou ConvTranspose) seule, exécutée par l'interpréteur.
+// Conv (or ConvTranspose) alone, executed by the interpreter.
 Value run_window_op(std::string_view op, const Value& x, const Value& w, const std::vector<float>& bias,
                     const std::vector<ProtoWriter>& attrs) {
   ModelBuilder m;
@@ -164,7 +163,7 @@ TEST_CASE("Conv : en profondeur (groupe = canaux)", "[lower][ops][conv]") {
 TEST_CASE("Conv : auto_pad SAME_UPPER et SAME_LOWER", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 7, 6}, 9);
   const Value w = random_floats({3, 2, 4, 3}, 10);
-  // Sortie ceil(7/2) x ceil(6/2) = 4 x 3 ; marges totales 3 et 1.
+  // Output ceil(7/2) x ceil(6/2) = 4 x 3; total pads 3 and 1.
   for (const bool upper : {true, false}) {
     const Geometry g{.strides = {2, 2}, .pads = upper ? Quad{1, 0, 2, 1} : Quad{2, 1, 1, 0}};
     Dims dims;
@@ -193,7 +192,7 @@ TEST_CASE("Conv : formes incohérentes refusées", "[lower][ops][conv]") {
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_ints("kernel_shape", {5, 5})})).code ==
         RefusalCode::ShapeInvalid);
   CHECK(refusal(conv_model({2, 4, 7, 7}, {})).code ==
-        RefusalCode::ShapeInvalid);  // noyau plus grand que l'image
+        RefusalCode::ShapeInvalid);  // kernel larger than the image
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_ints("strides", {0, 1})})).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_ints("pads", {-1, 0, 0, 0})})).code ==
         RefusalCode::ShapeInvalid);
@@ -234,7 +233,7 @@ TEST_CASE("ConvTranspose : groupes, marges asymétriques, output_padding", "[low
 TEST_CASE("ConvTranspose : output_shape fixe les marges, surplus en début", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 3, 3}, 16);
   const Value w = random_floats({2, 2, 4, 4}, 17);
-  // Sortie pleine 8 x 8, demandée 7 x 7 : une marge en haut et à gauche (règle ONNX hors SAME_UPPER).
+  // Full output 8 x 8, requested 7 x 7: one pad at the top and the left (ONNX rule outside SAME_UPPER).
   Dims dims;
   const std::vector<float> expected =
       naive_conv_transpose(x, w, {}, Geometry{.strides = {2, 2}, .pads = {1, 1, 0, 0}}, {0, 0}, dims);
@@ -246,7 +245,7 @@ TEST_CASE("ConvTranspose : output_shape fixe les marges, surplus en début", "[l
 
 TEST_CASE("AveragePool : marges comptées ou non", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 5, 6}, 18);
-  // Une moyenne est une Conv en profondeur de poids 1/9, hors bords.
+  // An average is a depthwise Conv with weights 1/9, away from the edges.
   const Value ones = floats({2, 1, 3, 3}, std::vector<float>(18, 1.0F / 9.0F));
   Dims dims;
   const std::vector<float> with_pad =
@@ -264,7 +263,7 @@ TEST_CASE("AveragePool : marges comptées ou non", "[lower][ops][conv]") {
     if (include) {
       CHECK(max_abs_diff(got.f, with_pad) < 1e-5F);
     } else {
-      // Coin (0, 0) : 4 pixels réels sur 9 ; centre (1, 1) : les 9 pixels.
+      // Corner (0, 0): 4 real pixels out of 9; center (1, 1): all 9 pixels.
       const float corner = (x.f[0] + x.f[1] + x.f[6] + x.f[7]) / 4.0F;
       CHECK(std::abs(got.f[0] - corner) < 1e-6F);
       CHECK(std::abs(got.f[4] - with_pad[4]) < 1e-6F);

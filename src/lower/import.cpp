@@ -138,17 +138,17 @@ std::expected<Node, Refusal> import_node(Builder& b, const onnx::Node& source, s
   return node;
 }
 
-// Tri topologique stable : un nœud vient dès que toutes ses entrées existent. L'ordre rendu est celui de
-// passes répétées sur la liste (à chaque passe, dans l'ordre du fichier, les nœuds dont les entrées sont
-// prêtes), calculé en une fois : la passe d'un nœud est celle de ses producteurs, plus une quand le
-// producteur vient après lui dans le fichier. Les passes elles-mêmes coûtaient le carré du nombre de nœuds
-// sur un fichier en ordre inverse (A44-03 : 8,5 s pour 40 000 nœuds).
+// Stable topological sort: a node comes as soon as all its inputs exist. The order returned is that of
+// repeated passes over the list (at each pass, in file order, the nodes whose inputs are ready), computed in
+// one go: a node's pass is that of its producers, plus one when the producer comes after it in the file. The
+// passes themselves cost the square of the node count on a file in reverse order (8.5 s for 40,000 nodes).
 std::expected<std::vector<Node>, Refusal> sort_nodes(const Graph& graph, std::vector<Node> nodes) {
   std::vector<std::size_t> producer(graph.tensors.size(), kNoNode);
   for (std::size_t n = 0; n < nodes.size(); ++n) {
     for (const TensorId id : nodes[n].outputs) producer[id] = n;
   }
-  // Ce qu'un nœud attend : ses entrées qui sortent d'un nœud. Une activation sans producteur n'arrive jamais.
+  // What a node waits for: its inputs that come out of a node. An activation without a producer never
+  // arrives.
   const auto waits_on = [&](TensorId id) {
     return id != kNoTensor && graph.tensors[id].kind == TensorKind::Activation;
   };
@@ -190,12 +190,12 @@ std::expected<std::vector<Node>, Refusal> sort_nodes(const Graph& graph, std::ve
   return sorted;
 }
 
-// QuantizeLinear ou DequantizeLinear (un modèle aux poids INT8 peut n'avoir que des DequantizeLinear).
+// QuantizeLinear or DequantizeLinear (a model with INT8 weights may only have DequantizeLinear).
 bool quantize_op(std::string_view op_type) {
   return op_type == "QuantizeLinear" || op_type == "DequantizeLinear";
 }
 
-// Zéros et entiers INT8 des Q/DQ : jamais des constantes du graphe.
+// Zero points and INT8 integers of Q/DQ: never graph constants.
 bool quantized_storage(std::int32_t data_type) {
   return data_type == onnx::kInt8;
 }
@@ -205,7 +205,7 @@ bool quantized_storage(std::int32_t data_type) {
 std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
   auto opset = default_opset(model);
   if (!opset) return std::unexpected(opset.error());
-  // Les Q/DQ INT8 deviennent des FakeQuantInt8 sur une copie du graphe, jamais sur l'original.
+  // INT8 Q/DQ become FakeQuantInt8 on a copy of the graph, never on the original.
   onnx::Graph fused;
   const bool quantized =
       std::ranges::any_of(model.graph.nodes, [](const onnx::Node& n) { return quantize_op(n.op_type); });
@@ -218,17 +218,17 @@ std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
   b.graph.opset = *opset;
 
   for (const onnx::Tensor& tensor : source.initializers) {
-    // Un zéro ou des entiers restés après la fusion appartiennent à un Q/DQ non fusionné : le nœud est refusé
-    // sous son nom d'opérateur, plus parlant que le type du tenseur.
+    // A zero point or integers left after the fusion belong to an unfused Q/DQ: the node is refused under its
+    // operator name, more telling than the tensor type.
     if (quantized_storage(tensor.data_type)) continue;
     if (auto ok = declare_constant(b, tensor.name, detail::tensor_value(tensor)); !ok)
       return std::unexpected(ok.error());
   }
   for (const onnx::ValueInfo& info : source.inputs) {
-    if (b.contains(info.name)) continue;  // IR < 4 : les poids figurent aussi parmi les entrées
+    if (b.contains(info.name)) continue;  // IR < 4: the weights also appear among the inputs
     if (auto ok = declare_input(b, info); !ok) return std::unexpected(ok.error());
   }
-  // Les sorties des nœuds d'abord, pour accepter un fichier dont l'ordre n'est pas topologique.
+  // Node outputs first, to accept a file whose order is not topological.
   for (std::size_t n = 0; n < source.nodes.size(); ++n) {
     const onnx::Node& node = source.nodes[n];
     if (node.op_type == "Constant" && is_default_domain(node.domain)) {
@@ -267,9 +267,8 @@ std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
 }
 
 std::expected<Graph, Refusal> load_onnx(std::span<const std::byte> bytes) {
-  // Un fichier hostile qui passe les plafonds du décodeur sans les atteindre peut encore épuiser la mémoire :
-  // un refus typé (« étage refusé, la vidéo continue »), pas une exception qui traverse la construction
-  // (B44-01).
+  // A hostile file that passes the decoder's caps without reaching them can still exhaust memory: a typed
+  // refusal ("stage refused, the video continues"), not an exception that crosses the build.
   try {
     auto model = onnx::read_onnx(bytes);
     if (!model) return std::unexpected(model.error());
@@ -285,7 +284,7 @@ std::expected<Graph, Refusal> load_onnx_file(const std::filesystem::path& path) 
     return std::unexpected(
         Refusal{RefusalCode::OnnxMalformed, std::format("{} illisible", core::to_utf8(path))});
   const std::streamoff size = file.tellg();
-  // Un message protobuf ne dépasse pas 2 Gio.
+  // A protobuf message does not exceed 2 GiB.
   if (size < 0 || size > std::streamoff{0x7FFFFFFF}) {
     return unsupported(std::format("{} : taille hors de [0, 2 Gio]", core::to_utf8(path)));
   }

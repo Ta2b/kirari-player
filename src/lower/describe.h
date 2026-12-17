@@ -1,4 +1,4 @@
-// Descriptions lisibles de l'IR, pour kirari_onnx_info et les journaux.
+// Readable descriptions of the IR, for kirari_onnx_info and the logs.
 #pragma once
 
 #include <cstdint>
@@ -12,13 +12,13 @@ namespace kirari::lower {
 
 std::string format_bytes(std::uint64_t bytes);
 
-// « Conv 23, Relu 10, … », du plus fréquent au plus rare.
+// "Conv 23, Relu 10, …", from most to least frequent.
 std::string describe_ops(const Graph& graph);
 
-// Entrées et sorties avec type et forme, une par ligne.
+// Inputs and outputs with type and shape, one per line.
 std::string describe_interface(const Graph& graph);
 
-// Une ligne par nœud : opération, paramètres, sorties avec forme et disposition.
+// One line per node: operation, parameters, outputs with shape and layout.
 std::string describe_nodes(const Graph& graph);
 
 std::string describe_stats(const PassStats& stats);

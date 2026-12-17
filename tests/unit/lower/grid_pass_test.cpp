@@ -1,6 +1,6 @@
-// promote_grid_chains (passes.h) : la grille d'un GridSample quitte le float16. Le graphe FP16 de DistilDRBA
-// livré jusqu'en novembre 2026 y calcule base + flot × pas : à 1024 de large, le warp se pose à plus d'un
-// dixième de pixel du flot (A03-18, A44-01).
+// promote_grid_chains (passes.h): a GridSample's grid leaves float16. DistilDRBA's FP16 graph, as shipped up
+// to 0.12, computes base + flow × step there: at 1024 wide, the warp lands more than a tenth of a pixel away
+// from the flow.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -24,10 +24,10 @@ constexpr int kWidth = 1024;
 constexpr int kHeight = 2;
 constexpr float kFlowX = 3.25F;  // exact en float16
 
-// Le warp de l'export de DistilDRBA tel que convert_rife_fp16.py le laissait : base (float, venue des
-// formes) arrondie par un Cast, flot float16 × pas arrondi, somme, Concat, Transpose, Cast float16 (le
-// grid.to(image.dtype) de l'export), puis le Cast float devant GridSample. `grid_f32` : la même chaîne
-// telle que le convertisseur corrigé la laisse, sans aucun float16 entre la base et GridSample.
+// The warp of DistilDRBA's export as convert_rife_fp16.py left it: base (float, from the shapes) rounded by a
+// Cast, float16 flow × rounded step, sum, Concat, Transpose, Cast to float16 (the export's
+// grid.to(image.dtype)), then the Cast to float in front of GridSample. `grid_f32`: the same chain as the
+// fixed converter leaves it, without any float16 between the base and GridSample.
 ModelBuilder drba_warp(bool grid_f32) {
   std::vector<float> base_x(kWidth);
   for (int x = 0; x < kWidth; ++x)
@@ -65,8 +65,8 @@ ModelBuilder drba_warp(bool grid_f32) {
   return m;
 }
 
-// Une rampe : la sortie du warp, × (largeur − 1), est la position échantillonnée. Rend l'écart au flot, en
-// pixels, au pire des colonnes.
+// A ramp: the warp's output, × (width − 1), is the sampled position. Returns the gap to the flow, in pixels,
+// at the worst column.
 float worst_position_error(const Graph& graph) {
   std::vector<float> ramp(static_cast<std::size_t>(kHeight) * kWidth);
   for (int y = 0; y < kHeight; ++y) {
@@ -101,22 +101,22 @@ DataType type_of(const Graph& graph, std::string_view name) {
 
 TEST_CASE("passes : la grille float16 d'un GridSample passe en float", "[lower][passes][grid]") {
   Graph graph = build(drba_warp(false));
-  // Telle quelle, la somme float16 pose le warp à plus d'un dixième de pixel du flot.
+  // As is, the float16 sum lands the warp more than a tenth of a pixel away from the flow.
   CHECK(worst_position_error(graph) > 0.1F);
   CHECK(type_of(graph, "gx") == DataType::F16);
 
   CHECK(promote_grid_chains(graph) == 11);
   for (const char* name : {"bx", "by", "sx", "sy", "mx", "my", "gx", "gy", "g", "gt", "gc"})
     CHECK(type_of(graph, name) == DataType::F32);
-  CHECK(type_of(graph, "fx") == DataType::F16);  // le flot reste une donnée float16
+  CHECK(type_of(graph, "fx") == DataType::F16);  // the flow stays float16 data
   CHECK(worst_position_error(graph) < 2e-3F);
-  CHECK(promote_grid_chains(graph) == 0);  // rien à refaire
+  CHECK(promote_grid_chains(graph) == 0);  // nothing to redo
 
-  // Avant optimize : sinon le pliage arrondit la base à travers son Cast, et la passe arrive trop tard.
+  // Before optimize: otherwise folding rounds the base through its Cast, and the pass comes too late.
   auto stats = optimize(graph);
   REQUIRE(stats.has_value());
   CHECK(worst_position_error(graph) < 2e-3F);
-  // Les Cast de la chaîne, devenus de float vers float, sont retirés ; restent ceux du flot, exacts.
+  // The chain's Casts, now from float to float, are removed; those of the flow remain, exact.
   CHECK(count_ops(graph, OpKind::Cast) == 2);
 }
 
@@ -129,8 +129,8 @@ TEST_CASE("passes : une grille déjà en float n'est pas touchée", "[lower][pas
 }
 
 TEST_CASE("passes : la grille n'entraîne ni le flot ni l'image en float", "[lower][passes][grid]") {
-  // Le flot vient d'un Mul float16 (flot × échelle) : il n'est pas le produit flot × pas de la somme, la
-  // passe s'arrête à lui. L'image float16 de GridSample n'est pas sa grille.
+  // The flow comes from a float16 Mul (flow × scale): it is not the flow × step product of the sum, the pass
+  // stops at it. GridSample's float16 image is not its grid.
   std::vector<float> base(static_cast<std::size_t>(4) * 4 * 2, 0.0F);
   ModelBuilder m(17);
   m.input("image", {1, 1, 4, 4}, onnx::kFloat16)
@@ -153,8 +153,8 @@ TEST_CASE("passes : la grille n'entraîne ni le flot ni l'image en float", "[low
   CHECK(type_of(graph, "image") == DataType::F16);
 }
 
-// C44-02 : la grille passée en float ne rend pas le graphe inexécutable (ONNX : image et grille ont chacune
-// leur type). Le graphe promu passe l'inférence de formes et l'interpréteur.
+// The grid moved to float does not make the graph unexecutable (ONNX: image and grid each have their own
+// type). The promoted graph passes shape inference and the interpreter.
 TEST_CASE("passes : promote_grid_chains laisse un graphe exécutable", "[lower][passes][grid]") {
   ModelBuilder m;
   m.input("x", {1, 3, 6, 8}, onnx::kFloat16).input("flow", {1, 2, 6, 8}, onnx::kFloat16);
@@ -169,7 +169,7 @@ TEST_CASE("passes : promote_grid_chains laisse un graphe exécutable", "[lower][
   Graph graph = build(m);
   REQUIRE(promote_grid_chains(graph) > 0);
   REQUIRE(optimize(graph));
-  REQUIRE(infer_shapes(graph));  // un nouvel appel ne refuse plus la grille float sous une image float16
+  REQUIRE(infer_shapes(graph));  // a new call no longer refuses the float grid under a float16 image
   Value x = random_floats({1, 3, 6, 8}, 1);
   Value f = random_floats({1, 2, 6, 8}, 2);
   x.type = f.type = DataType::F16;

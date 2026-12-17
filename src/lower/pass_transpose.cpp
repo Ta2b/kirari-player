@@ -1,11 +1,11 @@
-// ConvTranspose de pas s réécrite en Conv de pas 1 suivie de DepthToSpace.
+// Stride-s ConvTranspose rewritten as a stride-1 Conv followed by DepthToSpace.
 //
-// Chaque phase (ry, rx) de la sortie, oy = s × m + ry, ne lit que les prises ky = ry + pt − s × dy
-// de l'entrée iy = m + dy : une Conv sur l'entrée, de noyau couvrant les décalages dy, dont les
-// s² × cout canaux rangent les phases dans l'ordre DCR, en donne toutes les valeurs. Une Conv sait
-// passer par les matrices coopératives, pas la ConvTranspose. Un DepthToSpace lecteur unique de la
-// sortie (le PixelShuffle qui suit la dernière couche des blocs de RIFE) se fond dans le premier :
-// les canaux de la Conv sont rangés pour un seul DepthToSpace de bloc s × b.
+// Each phase (ry, rx) of the output, oy = s × m + ry, only reads the taps ky = ry + pt − s × dy of input iy =
+// m + dy: a Conv on the input, with a kernel covering the offsets dy, whose s² × cout channels store the
+// phases in DCR order, gives all its values. A Conv can go through cooperative matrices, the ConvTranspose
+// cannot. A DepthToSpace that is the output's single reader (the PixelShuffle that follows the last layer of
+// RIFE's blocks) fuses into the first: the Conv's channels are stored for a single DepthToSpace of block s ×
+// b.
 #include <algorithm>
 #include <iterator>
 #include <limits>
@@ -20,14 +20,14 @@
 namespace kirari::lower {
 namespace {
 
-// Décalages d'entrée lus par une phase sur un axe : [lo, hi], ou rien si une prise sort de la
-// borne de 3 décalages (le coût en calcul exploserait).
+// Input offsets read by a phase along an axis: [lo, hi], or nothing if a tap goes beyond the bound of 3
+// offsets (the computation cost would explode).
 struct Offsets {
   std::int64_t lo = 0;
   std::int64_t hi = 0;
 };
 
-// Décalages lus par la seule phase r : rien si elle n'en lit aucun.
+// Offsets read by phase r alone: nothing if it reads none.
 std::optional<Offsets> phase_offsets(std::int64_t s, std::int64_t k, std::int64_t pad, std::int64_t r) {
   Offsets o{.lo = std::numeric_limits<std::int64_t>::max(), .hi = std::numeric_limits<std::int64_t>::min()};
   for (std::int64_t kk = 0; kk < k; ++kk) {
@@ -52,7 +52,7 @@ std::optional<Offsets> offsets(std::int64_t s, std::int64_t k, std::int64_t pad)
   return o;
 }
 
-// Le DepthToSpace qui lit seul id, s'il y en a un.
+// The DepthToSpace that alone reads id, if there is one.
 std::optional<std::size_t> sole_depth_to_space(const Graph& graph, TensorId id) {
   if (is_graph_output(graph, id)) return std::nullopt;
   const auto readers = consumers(graph)[id];
@@ -60,10 +60,10 @@ std::optional<std::size_t> sole_depth_to_space(const Graph& graph, TensorId id) 
   return readers[0];
 }
 
-// Tuiles de 16 canaux, celles des matrices coopératives : une phase de cout canaux en occupe ceil(cout / 16),
-// la Conv unique ceil(s² × cout / 16). Peu de canaux (l'encodeur de RIFE, 4 par phase) laisseraient chaque
-// phase dans une tuile presque vide : la Conv unique y fait moins de calcul, en un dispatch, sans Concat ni
-// DepthToSpace à part.
+// Tiles of 16 channels, those of the cooperative matrices: a phase of cout channels takes ceil(cout / 16) of
+// them, the single Conv ceil(s² × cout / 16). Few channels (RIFE's encoder, 4 per phase) would leave each
+// phase in an almost empty tile: the single Conv does less computation there, in one dispatch, without a
+// separate Concat or DepthToSpace.
 std::int64_t tiles(std::int64_t channels) {
   return (channels + 15) / 16;
 }
@@ -73,10 +73,10 @@ TensorId add_named(Graph& graph, Tensor tensor) {
   return add_tensor(graph, std::move(tensor));
 }
 
-// Une Conv par phase (ry, rx), sans prise nulle : noyau des seuls décalages de la phase, cout
-// canaux ; puis Concat dans l'ordre DCR et DepthToSpace de bloc s vers la sortie de la
-// ConvTranspose. Faux, rien de touché, si une phase ne lit rien, si ses marges seraient négatives
-// ou si le calcul économisé, compté en tuiles de 16 canaux, n'atteint pas 40 %.
+// One Conv per phase (ry, rx), without zero taps: kernel of the phase's offsets only, cout channels; then a
+// Concat in DCR order and a DepthToSpace of block s to the ConvTranspose's output. False, nothing touched, if
+// a phase reads nothing, if its pads would be negative or if the computation saved, counted in tiles of 16
+// channels, does not reach 40%.
 bool rewrite_phases(Graph& graph, std::size_t index, std::int64_t max_channels, const Offsets& uy,
                     const Offsets& ux) {
   const Node& node = graph.nodes[index];
@@ -107,11 +107,11 @@ bool rewrite_phases(Graph& graph, std::size_t index, std::int64_t max_channels, 
               (px[static_cast<std::size_t>(rx)].hi - px[static_cast<std::size_t>(rx)].lo + 1);
     }
   }
-  // En tuiles de 16 canaux (tiles) : peu de canaux par phase les laisseraient presque vides.
+  // In tiles of 16 channels (tiles): few channels per phase would leave them almost empty.
   const std::int64_t whole = (uy.hi - uy.lo + 1) * (ux.hi - ux.lo + 1) * tiles(s * s * cout);
   if (taps * tiles(cout) * 10 > whole * 6) return false;
 
-  // Copies : add_named agrandit graph.tensors, les références ne tiendraient pas.
+  // Copies: add_named grows graph.tensors, references would not hold.
   const bool has_bias = node.inputs.size() > 2 && node.inputs[2] != kNoTensor;
   const std::vector<float> bias = has_bias ? graph.tensors[node.inputs[2]].value.f : std::vector<float>{};
   const std::vector<float> weights = w.value.f;
@@ -225,7 +225,7 @@ bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool ph
   if (!oy || !ox) return false;
   if (phases && rewrite_phases(graph, index, max_channels, *oy, *ox)) return true;
 
-  // Le DepthToSpace suivant, fondu : bloc total s × b, canaux rangés pour lui.
+  // The next DepthToSpace, fused: total block s × b, channels stored for it.
   std::int64_t b = 1;
   BlockMode mode = BlockMode::Dcr;
   const auto next = sole_depth_to_space(graph, node.outputs[0]);
@@ -250,8 +250,8 @@ bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool ph
       for (std::int64_t i = 0; i < b; ++i) {
         for (std::int64_t j = 0; j < b; ++j) {
           for (std::int64_t c = 0; c < c2; ++c) {
-            // Canal co de la ConvTranspose lu par le DepthToSpace en (i, j, c) ; canal de la Conv
-            // que lit le DepthToSpace fondu, DCR de bloc s × b, pour la même sortie.
+            // Channel co of the ConvTranspose read by the DepthToSpace at (i, j, c); channel of the Conv that
+            // the fused DepthToSpace reads, DCR of block s × b, for the same output.
             const std::int64_t co =
                 mode == BlockMode::Dcr ? ((i * b + j) * c2) + c : (c * b * b) + (i * b) + j;
             const std::int64_t ch = ((((ry * b) + i) * big) + (rx * b) + j) * c2 + c;
@@ -310,14 +310,14 @@ bool rewrite(Graph& graph, std::size_t index, std::int64_t max_channels, bool ph
                .inputs = {mid},
                .outputs = {final_out}};
   if (next) {
-    graph.nodes[*next] = std::move(shuffle);  // à sa place : l'ordre topologique tient
+    graph.nodes[*next] = std::move(shuffle);  // in its place: the topological order holds
   } else {
     graph.nodes.insert(graph.nodes.begin() + static_cast<std::ptrdiff_t>(index) + 1, std::move(shuffle));
   }
   return true;
 }
 
-// Les pixels de la première entrée d'un nœud, 0 hors de [N, C, H, W].
+// The pixels of a node's first input, 0 outside [N, C, H, W].
 std::int64_t input_pixels(const Graph& graph, std::size_t index) {
   const Node& node = graph.nodes[index];
   if (node.inputs.empty()) return 0;

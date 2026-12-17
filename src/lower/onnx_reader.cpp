@@ -1,9 +1,8 @@
-// Décodeur ONNX sans dépendance, au niveau du format filaire protobuf.
+// ONNX decoder without dependencies, at the level of the protobuf wire format.
 //
-// Numéros de champ d'onnx.proto (ONNX 1.17). Seuls les champs déclarés comme
-// messages sont relus en protobuf : les données brutes et les chaînes ne le sont
-// jamais. Approche voisine de animejanai-inference-rtx@118c272 src/onnx_shape.cpp,
-// réécrite pour décoder tout le graphe et refuser au lieu d'ignorer.
+// Field numbers from onnx.proto (ONNX 1.17). Only fields declared as messages are re-read as protobuf: raw
+// data and strings never are. Approach similar to animejanai-inference-rtx@118c272 src/onnx_shape.cpp,
+// rewritten to decode the whole graph and to refuse instead of ignoring.
 #include <format>
 #include <limits>
 #include <optional>
@@ -56,8 +55,8 @@ std::expected<void, Refusal> read_dimension(Bytes bytes, ValueInfo& info) {
     if (field.number == 1) {
       auto dim = proto::as_int64(field);
       if (!dim) return std::unexpected(dim.error());
-      // Certains exports (RIFE 4.26) écrivent -1 pour une dimension dynamique : elle reste
-      // inconnue, comme une dimension sans valeur. Toute autre valeur négative est refusée.
+      // Some exports (RIFE 4.26) write -1 for a dynamic dimension: it stays unknown, like a dimension without
+      // a value. Any other negative value is refused.
       if (*dim < -1) return proto::malformed(std::format("{} : dimension {}", info.name, *dim));
       value = *dim;
     } else if (field.number == 2) {
@@ -66,8 +65,8 @@ std::expected<void, Refusal> read_dimension(Bytes bytes, ValueInfo& info) {
     return {};
   });
   if (!ok) return ok;
-  // Un rang au-delà de kMaxRank est refusé à l'import : le décodeur le dit dès la dimension qui le dépasse,
-  // sans accumuler des millions de dimensions vides (B44-01).
+  // A rank beyond kMaxRank is refused at import: the decoder says so from the dimension that exceeds it,
+  // without accumulating millions of empty dimensions.
   if (info.dims.size() >= kMaxRank)
     return proto::malformed(std::format("{} : rang au-delà de {}", info.name, kMaxRank));
   info.dims.push_back(value);

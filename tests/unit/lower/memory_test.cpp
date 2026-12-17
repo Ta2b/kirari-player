@@ -1,4 +1,4 @@
-// Disposition NHWC16 et plan mémoire.
+// NHWC16 layout and memory plan.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -14,7 +14,7 @@ using namespace kirari::lower::test;
 
 namespace {
 
-// x -> Conv -> Conv -> ... -> y, toutes les activations de forme [1, 8, 8, 8].
+// x -> Conv -> Conv -> ... -> y, all activations of shape [1, 8, 8, 8].
 ModelBuilder conv_chain(int count) {
   ModelBuilder m;
   m.input("x", {1, 8, 8, 8}).weight("w", {8, 8, 1, 1}, sequence(64, -0.5F, 0.5F, 1));
@@ -28,7 +28,7 @@ ModelBuilder conv_chain(int count) {
   return m;
 }
 
-// Aucun couple de tampons vivants en même temps ne se recouvre dans l'arène.
+// No pair of buffers alive at the same time overlaps in the arena.
 void check_disjoint(const MemoryPlan& plan, std::uint64_t alignment = kBufferAlignment) {
   for (std::size_t a = 0; a < plan.allocations.size(); ++a) {
     const Allocation& p = plan.allocations[a];
@@ -53,7 +53,7 @@ TEST_CASE("mémoire : une chaîne de Conv alterne entre deux tampons", "[lower][
   REQUIRE(planned);
   const MemoryPlan& plan = *planned;
   REQUIRE(plan.allocations.size() == 3);
-  constexpr std::uint64_t kBuffer = std::uint64_t{8} * 8 * 16 * 4;  // 8 canaux rangés sur 16, en F32
+  constexpr std::uint64_t kBuffer = std::uint64_t{8} * 8 * 16 * 4;  // 8 channels stored on 16, in F32
   for (const Allocation& a : plan.allocations) {
     CHECK(a.bytes == kBuffer);
     CHECK(a.last == a.first + 1);
@@ -66,7 +66,7 @@ TEST_CASE("mémoire : une chaîne de Conv alterne entre deux tampons", "[lower][
 }
 
 TEST_CASE("mémoire : un tampon lu plus loin reste réservé", "[lower][memory]") {
-  // a est relu par le dernier Add : il vit pendant toute la chaîne.
+  // a is re-read by the last Add: it lives during the whole chain.
   ModelBuilder m;
   m.input("x", {1, 4, 4, 4})
       .node("Relu", {"x"}, {"a"})
@@ -76,7 +76,7 @@ TEST_CASE("mémoire : un tampon lu plus loin reste réservé", "[lower][memory]"
       .node("Add", {"a", "d"}, {"y"})
       .output("y");
   Graph graph = build(m);
-  auto planned = plan_memory(graph);  // sans passes : disposition Nchw
+  auto planned = plan_memory(graph);  // without passes: Nchw layout
   REQUIRE(planned);
   const MemoryPlan& plan = *planned;
   REQUIRE(plan.allocations.size() == 4);
@@ -109,7 +109,7 @@ TEST_CASE("mémoire : tailles diverses, alignement choisi", "[lower][memory]") {
     for (const Allocation& a : plan->allocations) CHECK(a.bytes % alignment == 0);
     check_disjoint(*plan, alignment);
   }
-  // Alignement nul (division par zéro) ou démesuré : refusé, pas corrigé.
+  // Zero alignment (division by zero) or an excessive one: refused, not corrected.
   for (const std::uint64_t alignment : {std::uint64_t{0}, kMaxBufferAlignment + 1}) {
     auto plan = plan_memory(graph, alignment);
     REQUIRE_FALSE(plan);
@@ -135,7 +135,7 @@ TEST_CASE("disposition : les nœuds qui réinterprètent les axes gardent Nchw",
       .output("y");
   Graph graph = build(m);
   REQUIRE(optimize(graph));
-  // Relu est fondue dans la Conv ; sa sortie est lue par Reshape, qui ne sait pas lire NHWC.
+  // Relu is fused into the Conv; its output is read by Reshape, which cannot read NHWC.
   for (const Tensor& t : graph.tensors) {
     if (t.kind == TensorKind::Activation) CHECK(t.layout == Layout::Nchw);
   }

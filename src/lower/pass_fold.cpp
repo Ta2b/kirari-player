@@ -1,4 +1,4 @@
-// Pliage des constantes, élimination du code mort et des nœuds sans effet.
+// Constant folding, dead-code elimination and removal of no-op nodes.
 #include <algorithm>
 #include <utility>
 
@@ -9,10 +9,10 @@
 namespace kirari::lower {
 namespace {
 
-// Au-delà, plier coûterait plus de mémoire que de calculer à l'exécution.
+// Beyond this, folding would cost more memory than computing at run time.
 constexpr std::size_t kMaxFoldedElements = std::size_t{1} << 22;
-// Travail d'un pliage coûteux (sortie × plus grande entrée) : au-delà, le nœud reste à l'exécution
-// plutôt que de figer le chargement d'un modèle hostile sur un seul cœur.
+// Work of a costly fold (output × largest input): beyond this, the node stays at run time rather than
+// freezing the loading of a hostile model on a single core.
 constexpr std::uint64_t kMaxFoldedWork = std::uint64_t{1} << 32;
 
 bool too_costly(const Graph& graph, const Node& node) {
@@ -42,7 +42,7 @@ bool has_input(const Node& node, std::size_t index) {
   return index < node.inputs.size() && node.inputs[index] != kNoTensor;
 }
 
-// Entrée facultative absente, ou constante dont tous les éléments vérifient pred.
+// Optional input absent, or a constant whose every element satisfies pred.
 template <class Pred>
 bool absent_or_all(const Graph& graph, const Node& node, std::size_t index, Pred pred) {
   if (!has_input(node, index)) return true;
@@ -61,7 +61,7 @@ bool identity_perm(const Node& node) {
   return !attrs->perm.empty();
 }
 
-// Le nœud recopie-t-il sa première entrée sur sa sortie, sans rien changer ?
+// Does the node copy its first input to its output, unchanged?
 bool is_noop(const Graph& graph, const Node& node) {
   if (node.inputs.empty() || node.outputs.size() != 1 || node.inputs[0] == kNoTensor) return false;
   const Tensor& in = graph.tensors[node.inputs[0]];
@@ -71,8 +71,8 @@ bool is_noop(const Graph& graph, const Node& node) {
   switch (node.op) {
     case OpKind::Identity:
       return true;
-    case OpKind::Cast:  // types égaux vérifiés plus haut
-      // L'interpréteur calcule en FP32 : un Cast vers F16 arrondit, il n'est pas neutre.
+    case OpKind::Cast:  // equal types checked above
+      // The interpreter computes in FP32: a Cast to F16 rounds, it is not neutral.
       return in.type != DataType::F16;
     case OpKind::Reshape:
     case OpKind::Unsqueeze:
@@ -84,19 +84,19 @@ bool is_noop(const Graph& graph, const Node& node) {
       return node.inputs.size() == 1;
     case OpKind::Split:
       return same_dims;
-    case OpKind::Slice:  // même forme et pas de 1 : tout est gardé, dans l'ordre
+    case OpKind::Slice:  // same shape and step of 1: everything is kept, in order
       return same_dims && absent_or_all(graph, node, 4, [](auto v) { return v == 1; });
     case OpKind::Pad:
       return same_dims && has_input(node, 1) && absent_or_all(graph, node, 1, [](auto v) { return v == 0; });
-    case OpKind::Resize:  // sizes égales, ou échelles exactement 1
+    case OpKind::Resize:  // equal sizes, or scales exactly 1
       return same_dims && absent_or_all(graph, node, 2, [](auto v) { return v == 1; });
     default:
       return false;
   }
 }
 
-// Un ConstantOfShape trop grand pour être plié (TemporalFix en pleine taille) devient l'Expand de sa valeur
-// seule vers sa forme : les backends savent diffuser, pas remplir.
+// A ConstantOfShape too large to fold (full-size TemporalFix) becomes the Expand of its value alone to its
+// shape: backends can broadcast, not fill.
 void fill_as_expand(Graph& graph, Node& node) {
   const Tensor& out = graph.tensors[node.outputs[0]];
   if (!out.known) return;
@@ -136,7 +136,7 @@ std::expected<int, Refusal> fold_constants(Graph& graph) {
       kept.push_back(std::move(node));
       continue;
     }
-    // Shape ne lit que la forme : une valeur sans données suffit.
+    // Shape only reads the shape: a value without data is enough.
     Value probe;
     std::vector<const Value*> args;
     if (node.op == OpKind::Shape) {
@@ -198,7 +198,7 @@ int eliminate_identities(Graph& graph) {
     if (!is_graph_output(graph, out)) {
       replace_uses(graph, out, in);
     } else {
-      // La sortie du graphe garde son nom : son producteur l'écrit directement.
+      // The graph output keeps its name: its producer writes it directly.
       const std::size_t producer = producers(graph)[in];
       if (producer == kNoNode || is_graph_output(graph, in)) {
         ++n;

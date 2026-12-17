@@ -1,10 +1,9 @@
-// Représentation interne (IR) d'un réseau : tenseurs nommés et opérations.
+// Internal representation (IR) of a network: named tensors and operations.
 //
-// Base commune du moteur Vulkan maison et du futur générateur Metal. Le jeu
-// d'opérations se limite à SPAN, RIFE, DistilDRBA, TemporalFix et aux modèles
-// AnimeJaNai ; tout autre opérateur est refusé dès l'import. Les paramètres qu'ONNX passe en
-// entrée (formes de Reshape, bornes de Slice, échelles de Resize…) restent des
-// entrées : le pliage des constantes les rend constants.
+// Common basis of the in-house Vulkan engine and of the future Metal generator. The operation set is limited
+// to SPAN, RIFE, DistilDRBA, TemporalFix and the AnimeJaNai models; any other operator is refused at import.
+// The parameters ONNX passes as inputs (Reshape shapes, Slice bounds, Resize scales…) stay inputs: constant
+// folding makes them constant.
 #pragma once
 
 #include <array>
@@ -21,10 +20,9 @@ enum class DataType : std::uint8_t { F32, F16, I64 };
 
 using Dims = std::vector<std::int64_t>;
 
-// Valeurs d'un tenseur en ordre ligne, sur la forme logique ONNX (NCHW).
-// F32 et F16 vivent dans f, I64 dans i. Les constantes F16 importées sont
-// représentables en F16 ; les valeurs calculées ne le sont pas forcément :
-// l'interpréteur calcule toujours en FP32 et seul un Cast vers F16 arrondit.
+// A tensor's values in row order, over the logical ONNX shape (NCHW). F32 and F16 live in f, I64 in i.
+// Imported F16 constants are representable in F16; computed values are not necessarily: the interpreter
+// always computes in FP32 and only a Cast to F16 rounds.
 struct Value {
   DataType type = DataType::F32;
   Dims dims;
@@ -34,8 +32,8 @@ struct Value {
 
 enum class TensorKind : std::uint8_t { Input, Constant, Activation };
 
-// Rangement en mémoire d'un tenseur. Nchw : ordre logique ONNX, sans bourrage.
-// Nhwc16 : canaux en dernier, leur nombre arrondi au multiple de 16 supérieur.
+// Memory layout of a tensor. Nchw: logical ONNX order, without padding. Nhwc16: channels last, their count
+// rounded up to a multiple of 16.
 enum class Layout : std::uint8_t { Nchw, Nhwc16 };
 
 struct Tensor {
@@ -43,7 +41,7 @@ struct Tensor {
   TensorKind kind = TensorKind::Activation;
   DataType type = DataType::F32;
   Dims dims;           // -1 : dimension encore inconnue
-  bool known = false;  // toutes les dimensions sont connues
+  bool known = false;  // all dimensions are known
   Value value;         // constantes seulement
   Layout layout = Layout::Nchw;
 };
@@ -84,12 +82,12 @@ enum class OpKind : std::uint8_t {
   ReduceMean,
   AveragePool,
   Reciprocal,
-  Range,  // plié : ses bornes viennent des formes, connues avant la construction
-  // Paire Q/DQ INT8 à zéro nul fusionnée à l'import (onnx_int8.h) : x → sature(arrondi(x / échelle)) ×
-  // échelle (int8.h).
+  Range,  // folded: its bounds come from the shapes, known before the build
+  // INT8 Q/DQ pair with a zero zero point fused at import (onnx_int8.h): x → saturate(round(x / scale)) ×
+  // scale (int8.h).
   FakeQuantInt8,
-  // TemporalFix (docs/temporalfix.md) : ses grilles et ses pondérations. Equal rend 0 ou 1 en I64, que
-  // Where lit comme condition ; les formes fixées, Equal, Where et ConstantOfShape se plient.
+  // TemporalFix (docs/temporalfix.md): its grids and weightings. Equal returns 0 or 1 in I64, which Where
+  // reads as a condition; with shapes fixed, Equal, Where and ConstantOfShape fold.
   Abs,
   Equal,
   Where,
@@ -98,12 +96,12 @@ enum class OpKind : std::uint8_t {
   CumSum,
   ReduceSum,
   ReduceL2,
-  // GMFSS (docs/interpolation.md) : signe des grilles et répétition des grilles de coordonnées.
+  // GMFSS (docs/interpolation.md): sign of the grids and repetition of the coordinate grids.
   Neg,
   Tile,
-  // GMFlow, le transformeur du graphe « paire » de GMFSS : ses encodages de position (Sin, Cos, Pow), ses
-  // normalisations, son attention (MatMul, Softmax), son MLP (Erf), et la logique de ses fenêtres décalées
-  // (comparaisons sur les formes, pliées une fois la taille fixée ; booléens en I64, 0 ou 1).
+  // GMFlow, the transformer of GMFSS's "pair" graph: its position encodings (Sin, Cos, Pow), its
+  // normalizations, its attention (MatMul, Softmax), its MLP (Erf), and the logic of its shifted windows
+  // (comparisons on shapes, folded once the size is fixed; booleans in I64, 0 or 1).
   Pow,
   Sin,
   Cos,
@@ -117,41 +115,39 @@ enum class OpKind : std::uint8_t {
   Softmax,
   LayerNormalization,
   InstanceNormalization,
-  // Fin des modèles de luma enveloppés en RGB (tools/upscale/wrap_luma_rgb.py, ArtCNN), fondue par
-  // fuse_luma_chroma, seule à poser ses LumaChromaAttrs : un nœud de ce nom lu dans un fichier est refusé.
+  // End of luma models wrapped in RGB (tools/upscale/wrap_luma_rgb.py, ArtCNN), fused by fuse_luma_chroma,
+  // the only one to set its LumaChromaAttrs: a node of this name read from a file is refused.
   LumaChroma,
 };
-// La dernière valeur de OpKind : la borne des artefacts relus (gpu/vulkan/backend/net/artifact.cpp).
+// The last OpKind value: the bound of reloaded artifacts (gpu/vulkan/backend/net/artifact.cpp).
 inline constexpr OpKind kLastOpKind = OpKind::LumaChroma;
 
 enum class AutoPad : std::uint8_t { NotSet, SameUpper, SameLower, Valid };
 
-// Activation appliquée en fin de convolution, après le biais et le résiduel.
+// Activation applied at the end of a convolution, after the bias and the residual.
 enum class Activation : std::uint8_t { None, Relu, LeakyRelu, PRelu, Sigmoid, Tanh, Clip };
 
-// DCR : profondeur, colonne, ligne (ONNX par défaut). CRD : ordre de
-// pixel_shuffle et pixel_unshuffle de PyTorch.
+// DCR: depth, column, row (ONNX default). CRD: the order of PyTorch's pixel_shuffle and pixel_unshuffle.
 enum class BlockMode : std::uint8_t { Dcr, Crd };
 
 struct Epilogue {
-  bool residual = false;  // ajoute l'entrée kConvResidual
+  bool residual = false;  // adds the kConvResidual input
   Activation act = Activation::None;
   float alpha = 0.0F;  // LeakyRelu
   float lo = 0.0F;     // Clip
   float hi = 0.0F;     // Clip
-  // Porte de SPAN : la sortie activée multiplie (x + r), x l'entrée de la Conv au même élément
-  // (sortie de la forme de x) et r l'entrée kConvResidual, qui n'est alors pas ajoutée avant
-  // l'activation (residual reste faux).
+  // SPAN's gate: the activated output multiplies (x + r), x the Conv's input at the same element (output of
+  // x's shape) and r the kConvResidual input, which is then not added before the activation (residual stays
+  // false).
   bool gate = false;
-  // DepthToSpace fondu : la Conv écrit directement la sortie du DepthToSpace qui la lisait, en
-  // blocs de space × space pixels rangés selon space_mode ; 0 : pas de réarrangement. Le résiduel
-  // et la porte gardent la forme calculée par la Conv (conv_result_dims).
+  // Fused DepthToSpace: the Conv directly writes the output of the DepthToSpace that read it, in blocks of
+  // space × space pixels ordered by space_mode; 0: no rearrangement. The residual and the gate keep the shape
+  // computed by the Conv (conv_result_dims).
   std::int64_t space = 0;
   BlockMode space_mode = BlockMode::Dcr;
 };
 
-// Forme calculée par une Conv avant son DepthToSpace fondu : celle de son tenseur de sortie
-// sans réarrangement.
+// Shape computed by a Conv before its fused DepthToSpace: that of its output tensor without rearrangement.
 inline Dims conv_result_dims(Dims out, const Epilogue& e) {
   if (e.space > 1 && out.size() == 4) {
     out[1] *= e.space * e.space;
@@ -161,12 +157,12 @@ inline Dims conv_result_dims(Dims out, const Epilogue& e) {
   return out;
 }
 
-// Entrées d'une Conv : les trois d'ONNX, puis celles qu'ajoutent les fusions.
+// Inputs of a Conv: ONNX's three, then those the fusions add.
 inline constexpr std::size_t kConvX = 0;
 inline constexpr std::size_t kConvW = 1;
 inline constexpr std::size_t kConvB = 2;
 inline constexpr std::size_t kConvResidual = 3;
-inline constexpr std::size_t kConvSlope = 4;  // pente PRelu, une par canal de sortie
+inline constexpr std::size_t kConvSlope = 4;  // PRelu slope, one per output channel
 
 using Pair = std::array<std::int64_t, 2>;  // (hauteur, largeur)
 using Quad = std::array<std::int64_t, 4>;  // (haut, gauche, bas, droite)
@@ -174,21 +170,21 @@ using Quad = std::array<std::int64_t, 4>;  // (haut, gauche, bas, droite)
 struct NoAttrs {};
 
 struct ConvAttrs {
-  Pair kernel{0, 0};  // 0 : déduit des poids
+  Pair kernel{0, 0};  // 0: deduced from the weights
   Pair strides{1, 1};
   Pair dilations{1, 1};
   Quad pads{0, 0, 0, 0};
   AutoPad auto_pad = AutoPad::NotSet;
   std::int64_t group = 1;
   Epilogue epilogue;
-  // INT8 (FakeQuantInt8 fusionnés par fuse_int8_quant) : in_quant > 0 lit x arrondi à la grille de cette
-  // échelle (la porte de SPAN garde le x brut) ; out_quant > 0 arrondit de même le résultat, après le biais
-  // et avant résiduel, activation et porte.
+  // INT8 (FakeQuantInt8 fused by fuse_int8_quant): in_quant > 0 reads x rounded to the grid of this scale
+  // (SPAN's gate keeps the raw x); out_quant > 0 rounds the result the same way, after the bias and before
+  // residual, activation and gate.
   float in_quant = 0.0F;
   float out_quant = 0.0F;
 };
 
-// La valeur rendue par l'arrondi d'une Conv : v sur la grille INT8 de l'échelle scale.
+// The value returned by a Conv's rounding: v on the INT8 grid of scale scale.
 float quant_round(float v, float scale);
 
 struct ConvTransposeAttrs {
@@ -197,7 +193,7 @@ struct ConvTransposeAttrs {
   Pair dilations{1, 1};
   Quad pads{0, 0, 0, 0};
   Pair output_padding{0, 0};
-  Dims output_shape;  // vide : déduite des pads
+  Dims output_shape;  // empty: deduced from the pads
   AutoPad auto_pad = AutoPad::NotSet;
   std::int64_t group = 1;
 };
@@ -220,7 +216,7 @@ struct ReshapeAttrs {
 };
 
 struct TransposeAttrs {
-  Dims perm;  // vide : ordre inversé
+  Dims perm;  // empty: reversed order
 };
 
 struct ShapeAttrs {
@@ -255,7 +251,7 @@ struct ResizeAttrs {
   ResizeMode mode = ResizeMode::Nearest;
   CoordMode coord = CoordMode::HalfPixel;
   NearestMode nearest = NearestMode::RoundPreferFloor;
-  Dims axes;  // vide : tous les axes
+  Dims axes;  // empty: all axes
 };
 
 enum class GridMode : std::uint8_t { Bilinear, Nearest };
@@ -265,7 +261,7 @@ struct GridSampleAttrs {
   GridMode mode = GridMode::Bilinear;
   GridPadding padding = GridPadding::Zeros;
   bool align_corners = false;
-  bool grid_nchw = false;  // grille [N, 2, H, W] : le Transpose qui la rangeait en [N, H, W, 2], replié
+  bool grid_nchw = false;  // [N, 2, H, W] grid: the Transpose that stored it as [N, H, W, 2], folded back
 };
 
 struct ReduceAttrs {
@@ -278,16 +274,16 @@ struct CumSumAttrs {
   bool reverse = false;
 };
 
-struct FillAttrs {  // ConstantOfShape : un seul élément, 0.0 en F32 par défaut
+struct FillAttrs {  // ConstantOfShape: a single element, 0.0 in F32 by default
   DataType type = DataType::F32;
   float f = 0.0F;
   std::int64_t i = 0;
 };
 
-struct NormAttrs {  // Softmax, LayerNormalization (axis), InstanceNormalization (epsilon seul)
+struct NormAttrs {  // Softmax, LayerNormalization (axis), InstanceNormalization (epsilon only)
   std::int64_t axis = -1;
   float epsilon = 1e-5F;
-  bool flattened = false;  // Softmax d'avant l'opset 13 : x[axis:] normalisé d'un bloc, pas l'axe seul
+  bool flattened = false;  // Softmax before opset 13: x[axis:] normalized as one block, not the axis alone
 };
 
 struct PoolAttrs {
@@ -298,15 +294,15 @@ struct PoolAttrs {
   bool count_include_pad = false;
 };
 
-// LumaChroma : entrées R'G'B' [N, 3, H, W] et luma agrandie [N, 1, 2H, 2W], sortie [N, 3, 2H, 2W]. Chaque
-// valeur vaut borne(borne(luma, lo, hi) + couleur, out_lo, out_hi), la couleur étant R'G'B' − Y' (Y' = somme
-// des poids luma par composante) agrandie en bilinéaire ×2, coordonnées demi-pixel bornées au bord : le
-// Resize de l'enveloppe.
+// LumaChroma: inputs R'G'B' [N, 3, H, W] and upscaled luma [N, 1, 2H, 2W], output [N, 3, 2H, 2W]. Each value
+// is clamp(clamp(luma, lo, hi) + color, out_lo, out_hi), the color being R'G'B' − Y' (Y' = sum of the luma
+// weights per component) upscaled bilinearly ×2, half-pixel coordinates clamped at the edge: the wrapper's
+// Resize.
 struct LumaChromaAttrs {
   std::array<float, 3> luma{};
-  float lo = -std::numeric_limits<float>::infinity();  // Clip de la luma agrandie
+  float lo = -std::numeric_limits<float>::infinity();  // Clip of the upscaled luma
   float hi = std::numeric_limits<float>::infinity();
-  float out_lo = -std::numeric_limits<float>::infinity();  // Clip de la somme
+  float out_lo = -std::numeric_limits<float>::infinity();  // Clip of the sum
   float out_hi = std::numeric_limits<float>::infinity();
 };
 
@@ -319,11 +315,11 @@ struct Node {
   std::string name;
   OpKind op = OpKind::Identity;
   Attrs attrs;
-  std::vector<TensorId> inputs;  // kNoTensor : entrée facultative absente
+  std::vector<TensorId> inputs;  // kNoTensor: optional input absent
   std::vector<TensorId> outputs;
 };
 
-// Un graphe dont les nœuds sont toujours rangés en ordre topologique.
+// A graph whose nodes are always in topological order.
 struct Graph {
   std::vector<Tensor> tensors;
   std::vector<Node> nodes;

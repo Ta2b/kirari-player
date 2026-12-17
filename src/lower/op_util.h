@@ -1,4 +1,4 @@
-// Outils communs aux règles de forme et aux calculs des opérations (interne au module).
+// Tools shared by the shape rules and the computations of the operations (internal to the module).
 #pragma once
 
 #include <cstddef>
@@ -17,7 +17,7 @@ namespace kirari::lower::detail {
 
 std::unexpected<Refusal> shape_error(const Node& node, std::string_view detail);
 std::unexpected<Refusal> graph_error(const Node& node, std::string_view detail);
-// Construction valide en ONNX, mais hors du sous-ensemble dont le sens est sûr.
+// A construction that is valid in ONNX, but outside the subset whose meaning is certain.
 std::unexpected<Refusal> unsupported_error(const Node& node, std::string_view detail);
 
 template <class A>
@@ -31,40 +31,40 @@ inline bool present(std::span<const Operand> in, std::size_t index) {
   return index < in.size() && in[index].dims != nullptr;
 }
 
-// Entiers ou flottants d'une entrée connue avant l'exécution (forme, axes, échelles…).
+// Integers or floats of an input known before execution (shape, axes, scales…).
 std::expected<std::vector<std::int64_t>, Refusal> const_ints(const Node& node, std::span<const Operand> in,
                                                              std::size_t index, std::string_view what);
 std::expected<std::vector<float>, Refusal> const_floats(const Node& node, std::span<const Operand> in,
                                                         std::size_t index, std::string_view what);
 
-// Axe éventuellement négatif ramené dans [0, rank).
+// Possibly negative axis brought into [0, rank).
 std::expected<std::size_t, Refusal> normalize_axis(const Node& node, std::int64_t axis, std::size_t rank);
 
-// Diffusion multidirectionnelle à la numpy.
+// Numpy-style multidirectional broadcasting.
 std::expected<Dims, Refusal> broadcast_dims(const Node& node, const Dims& a, const Dims& b);
 
 std::expected<void, Refusal> expect_float(const Node& node, const Operand& operand, std::string_view what);
-// Entrée facultative absente, ou présente avec ce type.
+// Optional input absent, or present with this type.
 std::expected<void, Refusal> expect_type_if_present(const Node& node, std::span<const Operand> in,
                                                     std::size_t index, DataType type, std::string_view what);
 std::expected<void, Refusal> expect_rank(const Node& node, const Dims& dims, std::size_t rank,
                                          std::string_view what);
 
-// Pas en éléments de chaque axe, en ordre ligne.
+// Element stride of each axis, in row order.
 std::vector<std::size_t> row_strides(const Dims& dims);
-// Pas d'un opérande dans l'espace de la sortie où il se diffuse : 0 sur les axes diffusés.
+// Stride of an operand in the output space where it broadcasts: 0 on broadcast axes.
 std::vector<std::size_t> broadcast_strides(const Dims& operand, const Dims& out);
-// Position linéaire de (a, b, c, e) dans une forme de rang 4.
+// Linear position of (a, b, c, e) in a rank-4 shape.
 inline std::size_t at4(const Dims& d, std::int64_t a, std::int64_t b, std::int64_t c, std::int64_t e) {
   return static_cast<std::size_t>((((((a * d[1]) + b) * d[2]) + c) * d[3]) + e);
 }
 
 Value make_output(const OutputInfo& info);
 
-// Opérandes connus de valeurs déjà calculées (nullptr : entrée absente).
+// Known operands of values already computed (nullptr: input absent).
 std::vector<Operand> operands_of(std::span<const Value* const> values);
 
-// Parcourt les indices multiples d'une forme en ordre ligne ; fn(index, position linéaire).
+// Walks the multi-indices of a shape in row order; fn(index, linear position).
 template <class Fn>
 void for_each_index(const Dims& dims, Fn&& fn) {
   const std::size_t count = [&] {
@@ -82,13 +82,12 @@ void for_each_index(const Dims& dims, Fn&& fn) {
   }
 }
 
-// Sortie dont chaque élément copie in à l'indice source[k] ; kFill donne fill.
+// Output whose every element copies in at index source[k]; kFill gives fill.
 inline constexpr std::size_t kFill = static_cast<std::size_t>(-1);
 Value gather_elements(const Value& in, const OutputInfo& out, std::span<const std::size_t> source,
                       float fill = 0.0F);
 
-// Pour chaque élément de out = DepthToSpace(x) (blocs de b × b pixels, ordre mode), son indice
-// dans x.
+// For each element of out = DepthToSpace(x) (blocks of b × b pixels, mode order), its index in x.
 std::vector<std::size_t> depth_to_space_source(const Dims& x, const Dims& out, std::int64_t b,
                                                BlockMode mode);
 

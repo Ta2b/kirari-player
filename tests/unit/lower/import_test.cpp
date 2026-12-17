@@ -1,4 +1,4 @@
-// Import ONNX vers l'IR, puis inférence des formes.
+// ONNX import into the IR, then shape inference.
 #include <chrono>
 #include <cstdint>
 #include <format>
@@ -45,7 +45,7 @@ TEST_CASE("import : un opérateur inconnu est refusé avec son nom", "[lower][im
   CHECK(domain.code == RefusalCode::OperatorUnknown);
   CHECK(domain.detail == "com.microsoft:FusedConv");
 
-  // Un nom d'opérateur de l'IR dans un autre domaine reste inconnu.
+  // An IR operator name in another domain stays unknown.
   ModelBuilder relu_elsewhere;
   relu_elsewhere.input("x", {1}).node("Relu", {"x"}, {"y"}, {}, "ai.onnx.ml").output("y");
   CHECK(load_refusal(relu_elsewhere).code == RefusalCode::OperatorUnknown);
@@ -60,7 +60,7 @@ TEST_CASE("import : chaque opérateur du jeu de l'IR est reconnu", "[lower][impo
     INFO(op);
     CHECK(op_from_onnx(op));
   }
-  CHECK_FALSE(op_from_onnx("Constant"));  // devenu tenseur constant à l'import
+  CHECK_FALSE(op_from_onnx("Constant"));  // turned into a constant tensor at import
   CHECK_FALSE(op_from_onnx("Einsum"));
 }
 
@@ -84,7 +84,7 @@ TEST_CASE("import : opsets hors de la plage connue refusés", "[lower][import]")
   none.input("x", {1}).node("Relu", {"x"}, {"y"}).output("y");
   ProtoWriter model;
   model.message(7, none.graph()).message(8, ProtoWriter{}.bytes(1, "com.microsoft").varint(2, 1));
-  CHECK(load_onnx(model.data()).error().code == RefusalCode::OnnxUnsupported);  // pas d'opset ONNX
+  CHECK(load_onnx(model.data()).error().code == RefusalCode::OnnxUnsupported);  // no ONNX opset
 }
 
 TEST_CASE("import : nœuds Constant devenus tenseurs constants", "[lower][import]") {
@@ -109,8 +109,8 @@ TEST_CASE("import : nœuds Constant devenus tenseurs constants", "[lower][import
   CHECK(load_refusal(sparse).code == RefusalCode::OnnxUnsupported);
 }
 
-// Comportement repris de animejanai-inference-rtx@118c272 src/onnx_shape.cpp
-// (aji_onnx_input) : une entrée qui figure aussi parmi les initialiseurs est un poids.
+// Behavior taken from animejanai-inference-rtx@118c272 src/onnx_shape.cpp (aji_onnx_input): an input that
+// also appears among the initializers is a weight.
 TEST_CASE("import : une entrée doublée d'un initialiseur est un poids, comme onnx_shape.cpp",
           "[lower][import]") {
   ModelBuilder m;
@@ -123,8 +123,8 @@ TEST_CASE("import : une entrée doublée d'un initialiseur est un poids, comme o
 
 TEST_CASE("import : un fichier mélangé garde l'ordre des passes répétées, en temps linéaire",
           "[lower][import]") {
-  // A44-03. L'ordre rendu est celui de l'ancien tri (passes répétées dans l'ordre du fichier) : passe 0
-  // « a » et « d » (d suit a dans le fichier), passe 1 « b », passe 2 « c » puis « y ».
+  // The order returned is that of the old sort (repeated passes in file order): pass 0 "a" and "d" (d follows
+  // a in the file), pass 1 "b", pass 2 "c" then "y".
   ModelBuilder mixed;
   mixed.input("x", {3})
       .node("Relu", {"b"}, {"c"})
@@ -139,7 +139,7 @@ TEST_CASE("import : un fichier mélangé garde l'ordre des passes répétées, e
   for (const Node& node : graph.nodes) made.push_back(graph.tensors[node.outputs[0]].name);
   CHECK(made == std::vector<std::string>{"a", "d", "b", "c", "y"});
 
-  // 20 000 Relu en ordre inverse : le tri par passes en faisait 20 000, soit 200 millions de visites.
+  // 20,000 Relu in reverse order: the sort by passes made 20,000 of them, that is 200 million visits.
   constexpr int kCount = 20'000;
   ModelBuilder reversed;
   reversed.input("t0", {3});
@@ -193,7 +193,7 @@ TEST_CASE("import : attributs d'anciens opsets passés en entrée", "[lower][imp
   CHECK(graph.tensors[graph.nodes[0].inputs[1]].value.i == std::vector<std::int64_t>{0, 2});
   CHECK(graph.tensors[graph.nodes[0].outputs[0]].dims == Dims{1, 3, 1});
 
-  // Dans un opset récent, axes est une entrée : l'attribut est refusé.
+  // In a recent opset, axes is an input: the attribute is refused.
   ModelBuilder modern(13);
   modern.input("x", {3}).node("Unsqueeze", {"x"}, {"y"}, {attr_ints("axes", {0})}).output("y");
   CHECK(load_refusal(modern).code == RefusalCode::GraphInvalid);
@@ -204,8 +204,8 @@ TEST_CASE("formes : entrée symbolique à donner, puis vérifiée", "[lower][sha
   m.input("x", {1, 3, -1, -1}).node("Relu", {"x"}, {"y"}).output("y");
   CHECK(refusal(m).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(m, {{.name = "x", .dims = {1, 4, 8, 8}}}).code ==
-        RefusalCode::ShapeInvalid);                                                         // canal déclaré 3
-  CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 8}}}).code == RefusalCode::ShapeInvalid);  // rang
+        RefusalCode::ShapeInvalid);  // channel declared 3
+  CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 8}}}).code == RefusalCode::ShapeInvalid);     // rang
   CHECK(refusal(m, {{.name = "z", .dims = {1, 3, 8, 8}}}).code == RefusalCode::GraphInvalid);  // nom
   CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 1 << 25, 1}}}).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 1 << 20, 1 << 20}}}).code == RefusalCode::ShapeInvalid);
@@ -215,7 +215,7 @@ TEST_CASE("formes : entrée symbolique à donner, puis vérifiée", "[lower][sha
 }
 
 TEST_CASE("formes : Reshape et Resize dont les paramètres dérivent de Shape", "[lower][shape]") {
-  // Taille de sortie calculée dans le graphe : Shape -> Slice -> Mul -> Concat -> Resize.
+  // Output size computed in the graph: Shape -> Slice -> Mul -> Concat -> Resize.
   ModelBuilder m;
   m.input("x", {1, 3, -1, -1})
       .ints("s", {2})
@@ -234,7 +234,7 @@ TEST_CASE("formes : Reshape et Resize dont les paramètres dérivent de Shape", 
   CHECK(tensor_named(graph, "sizes").dims == Dims{4});
   CHECK(tensor_named(graph, "big").dims == Dims{1, 3, 10, 14});
   CHECK(tensor_named(graph, "y").dims == Dims{1, 3, 140});
-  // Les valeurs de forme restent des activations : seul le pliage les rend constantes.
+  // Shape values stay activations: only folding makes them constant.
   CHECK(tensor_named(graph, "sizes").kind == TensorKind::Activation);
   const Value y = execute1(graph, {{.name = "x", .value = random_floats({1, 3, 5, 7})}});
   CHECK(y.dims == Dims{1, 3, 140});
@@ -250,7 +250,7 @@ TEST_CASE("formes : une forme impossible est refusée au nœud fautif", "[lower]
 }
 
 TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'exige", "[lower][import]") {
-  // L'échelle est obligatoire (opset 17) : sans elle, la normalisation lirait une entrée absente.
+  // The scale is mandatory (opset 17): without it, the normalization would read an absent input.
   const auto inferred = [](const ModelBuilder& m) {
     auto graph = load_onnx(m.bytes());
     REQUIRE(graph);
@@ -267,7 +267,7 @@ TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'
       .output("y");
   CHECK(inferred(scaled));
 
-  // Une échelle d'une autre taille que les axes normalisés, ou de rang plus grand, ferait lire hors d'elle.
+  // A scale of a size other than the normalized axes, or of a larger rank, would be read out of bounds.
   for (const std::vector<std::int64_t>& dims :
        {std::vector<std::int64_t>{4}, std::vector<std::int64_t>{2, 1, 8}, std::vector<std::int64_t>{4, 8}}) {
     std::int64_t count = 1;
@@ -279,7 +279,7 @@ TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'
         .output("y");
     CHECK_FALSE(inferred(wrong));
   }
-  ModelBuilder spread;  // diffusée : un 1 sur un axe normalisé reste permis
+  ModelBuilder spread;  // broadcast: a 1 on a normalized axis stays allowed
   spread.input("x", {1, 4, 8})
       .weight("scale", {1, 8}, std::vector<float>(8, 1.F))
       .node("LayerNormalization", {"x", "scale"}, {"y"}, {attr_int("axis", -2)})
@@ -288,8 +288,8 @@ TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'
 }
 
 TEST_CASE("formes : Softmax d'avant l'opset 13 n'est pris que sur un seul axe", "[lower][import]") {
-  // Avant l'opset 13, Softmax normalise x[axis:] d'un bloc ; le calcul par axe ne vaut que si ce bloc est
-  // l'axe même.
+  // Before opset 13, Softmax normalizes x[axis:] as one block; the per-axis computation only holds if this
+  // block is the axis itself.
   const auto inferred = [](std::int64_t opset, std::vector<std::int64_t> dims, std::int64_t axis) {
     ModelBuilder m(opset);
     m.input("x", std::move(dims)).node("Softmax", {"x"}, {"y"}, {attr_int("axis", axis)}).output("y");
@@ -297,8 +297,8 @@ TEST_CASE("formes : Softmax d'avant l'opset 13 n'est pris que sur un seul axe", 
     REQUIRE(graph);
     return infer_shapes(*graph).has_value();
   };
-  CHECK_FALSE(inferred(11, {1, 4, 8}, 1));  // [4, 8] d'un bloc : refusé
-  CHECK(inferred(11, {1, 4, 8}, -1));       // le dernier axe : le même calcul
-  CHECK(inferred(11, {1, 4, 1}, 1));        // les axes suivants de taille 1
-  CHECK(inferred(13, {1, 4, 8}, 1));        // dès l'opset 13 : l'axe seul
+  CHECK_FALSE(inferred(11, {1, 4, 8}, 1));  // [4, 8] as one block: refused
+  CHECK(inferred(11, {1, 4, 8}, -1));       // the last axis: the same computation
+  CHECK(inferred(11, {1, 4, 1}, 1));        // the following axes of size 1
+  CHECK(inferred(13, {1, 4, 8}, 1));        // from opset 13: the axis alone
 }

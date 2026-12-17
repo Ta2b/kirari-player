@@ -1,7 +1,7 @@
-// Réarrangements de pixels (DepthToSpace, SpaceToDepth) et réductions (ReduceMean, ReduceSum, ReduceL2).
+// Pixel rearrangements (DepthToSpace, SpaceToDepth) and reductions (ReduceMean, ReduceSum, ReduceL2).
 //
-// DCR range les canaux par bloc puis par canal, comme ONNX par défaut ; CRD par
-// canal puis par bloc, comme pixel_shuffle et pixel_unshuffle de PyTorch.
+// DCR orders channels by block then by channel, like ONNX by default; CRD by channel then by block, like
+// PyTorch's pixel_shuffle and pixel_unshuffle.
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -28,7 +28,7 @@ std::expected<Block, Refusal> block_of(const Node& node, const Dims& x) {
   return Block{.size = b, .mode = (*attrs)->mode};
 }
 
-// Axes réduits, ou std::nullopt quand ReduceMean ne fait rien (noop_with_empty_axes).
+// Reduced axes, or std::nullopt when ReduceMean does nothing (noop_with_empty_axes).
 std::expected<std::optional<std::vector<bool>>, Refusal> reduced_axes(const Node& node,
                                                                       std::span<const Operand> in) {
   auto attrs = attrs_of<ReduceAttrs>(node);
@@ -137,9 +137,9 @@ Evaluated eval_reduce(const Node& node, std::span<const Value* const> in, std::s
   const Value& x = *in[0];
   auto reduced = reduced_axes(node, operands_of(in));
   if (!reduced) return std::unexpected(reduced.error());
-  if (!*reduced) return std::vector<Value>{x};  // noop_with_empty_axes : la sortie est l'entrée (ONNX)
+  if (!*reduced) return std::vector<Value>{x};  // noop_with_empty_axes: the output is the input (ONNX)
 
-  // Chaque élément s'ajoute à la case de sortie dont les axes réduits valent 0.
+  // Each element is added to the output cell whose reduced axes are 0.
   Dims kept = x.dims;
   for (std::size_t k = 0; k < kept.size(); ++k) {
     if ((**reduced)[k]) kept[k] = 1;
