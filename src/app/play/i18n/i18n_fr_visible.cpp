@@ -1,6 +1,5 @@
-// Table française des textes visibles (i18n_fr.h) : préparation du mode Performance, étapes de
-// construction d'un moteur, écran, erreurs dites à l'utilisateur. Chaque entrée : (clé anglaise,
-// français).
+// French table of the visible texts (i18n_fr.h): Performance mode preparation, engine build steps, screen,
+// errors told to the user. Each entry: (English key, French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

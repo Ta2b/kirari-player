@@ -1,6 +1,6 @@
-// Les couleurs et le HDR du menu des paramètres : la sortie de Vidéo > Général, et l'onglet Vidéo > Image
-// (couleurs du grade anime, en HDR comme en SDR ; pic de l'écran, blanc des surfaces, flashs ; en avancé, les
-// LUT et le calcul du grade).
+// The colours and HDR of the settings menu: the output of Video > General, and the Video > Image tab (anime
+// grade colours, in HDR as in SDR; screen peak, surface white, flashes; in Advanced, the LUTs and the grade
+// computation).
 #pragma once
 
 #include "app/play/settings/settings.h"
@@ -9,12 +9,12 @@
 
 namespace kirari::app::play {
 
-// Un curseur sur un réglage du grade (double) ; true s'il a bougé. La valeur revient arrondie au centième et
-// bornée.
+// A slider on a grade setting (double); true if it moved. The value comes back rounded to the hundredth and
+// bounded.
 bool grade_slider(const char* label, double& value, core::Range<double> range);
-// Vidéo > Général : la sortie HDR voulue (Auto, Activé, Désactivé) et ce qui tourne.
+// Video > General: the wanted HDR output (Auto, On, Off) and what is running.
 void output_section(PlaySettings& d, const SettingsChoices& choices);
-// Vidéo > Image : couleurs, luminosité HDR, et en avancé les LUT et le grade.
+// Video > Image: colours, HDR brightness, and in Advanced the LUTs and the grade.
 void image_page(PlaySettings& d, const SettingsChoices& choices);
 
 }  // namespace kirari::app::play

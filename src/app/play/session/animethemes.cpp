@@ -1,4 +1,4 @@
-// L'opening et l'ending retrouvés grâce à AnimeThemes (animethemes.h).
+// The opening and the ending found through AnimeThemes (animethemes.h).
 #include "app/play/session/animethemes.h"
 
 #include <algorithm>
@@ -16,13 +16,13 @@
 
 namespace kirari::app::play {
 
-// --- Questions et réponses ---
+// --- Questions and answers ---
 
 namespace {
 
 constexpr std::string_view kAudioHost = "https://a.animethemes.moe/";
 constexpr std::string_view kGraphql = "https://graphql.animethemes.moe/";
-// Une série a souvent des dizaines de génériques et de vidéos : la réponse dépasse les 64 Ko d'AniSkip.
+// A series often has dozens of themes and videos: the answer exceeds AniSkip's 64 KB.
 constexpr std::size_t kAnswerBytes = std::size_t{1} << 20;
 
 int number_at(std::string_view text, std::size_t& i) {
@@ -37,7 +37,7 @@ int number_at(std::string_view text, std::size_t& i) {
 }  // namespace
 
 std::string animethemes_query(int mal_id) {
-  // L'API GraphQL, celle du site : l'API REST (api.animethemes.moe) répond 503 à toute question.
+  // The GraphQL API, the website's: the REST API (api.animethemes.moe) answers 503 to every question.
   return std::format(
       R"({{"query":"{{ findAnimeByExternalSite(site: MAL, id: [{}]) {{ animethemes {{ type )"
       R"(animethemeentries {{ episodes videos {{ nodes {{ audio {{ link }} }} }} }} }} }} }}"}})",
@@ -45,8 +45,8 @@ std::string animethemes_query(int mal_id) {
 }
 
 std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
-  // Lecture dans l'ordre du document : un « type » de générique, puis les « episodes » de chacune de ses
-  // entrées, puis les « link » de leurs audios. Les liens de vidéo (v.animethemes.moe) sont écartés.
+  // Reading in document order: a theme "type", then the "episodes" of each of its entries, then the "link" of
+  // their audios. The video links (v.animethemes.moe) are set aside.
   std::vector<ThemeAudio> out;
   std::optional<bool> opening;
   std::string episodes;
@@ -69,7 +69,7 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
     } else if (key == "\"episodes\"") {
       episodes = std::string(json_string(rest, "episodes").value_or(""));
     } else if (const auto raw = json_string(rest, "link"); raw && opening) {
-      // JSON échappe les « / » : « https:\/\/a.animethemes.moe\/… ».
+      // JSON escapes the "/": "https:\/\/a.animethemes.moe\/…".
       std::string link(*raw);
       for (std::size_t at = link.find("\\/"); at != std::string::npos; at = link.find("\\/", at))
         link.erase(at, 1);
@@ -93,7 +93,7 @@ bool covers_episode(std::string_view episodes, int episode) {
       ++i;
       std::size_t probe = i;
       const int end = number_at(episodes, probe);
-      last = end < 0 ? std::numeric_limits<int>::max() : end;  // « 13- » : jusqu'à la fin
+      last = end < 0 ? std::numeric_limits<int>::max() : end;  // "13-": up to the end
       if (end >= 0) i = probe;
     }
     if (episode >= first && episode <= last) return true;
@@ -108,11 +108,11 @@ const ThemeAudio* theme_for(const std::vector<ThemeAudio>& themes, bool opening,
   return nullptr;
 }
 
-// --- Réseau ---
+// --- Network ---
 
 namespace {
 
-// L'audio d'un générique, téléchargé dans work, lu puis effacé.
+// A theme's audio, downloaded into work, read then deleted.
 std::expected<audio::Fingerprint, Refusal> theme_fingerprint(const ThemeAudio& theme,
                                                              const std::filesystem::path& work,
                                                              const std::stop_token& stop) {

@@ -1,5 +1,5 @@
-// Dessin de la barre de lecture avec Dear ImGui, dans le cadre en cours (ui.cpp l'ouvre et le
-// ferme). L'état vit dans Controls ; ce qui est demandé (seek, pause, volume…) revient en Input.
+// Drawing of the playback bar with Dear ImGui, in the current frame (ui.cpp opens and closes it). The state
+// lives in Controls; what is requested (seek, pause, volume…) comes back in Input.
 #pragma once
 
 #include <cstdint>
@@ -16,7 +16,7 @@ struct ImTextureData;
 
 namespace kirari::app::play {
 
-// Une vignette prête à dessiner : sa texture, la part qu'elle en occupe (u1, v1) et sa taille en pixels.
+// A thumbnail ready to draw: its texture, the part of it it occupies (u1, v1) and its size in pixels.
 struct PreviewTile {
   ImTextureData* texture = nullptr;
   float u1 = 1.0F;
@@ -25,8 +25,8 @@ struct PreviewTile {
   float height = 0.0F;
 };
 
-// Les vignettes au survol de la barre (seek_previews.h). tile demande celle de at_us et rend la plus proche
-// déjà prête ; rien tant qu'aucune ne l'est.
+// The thumbnails when hovering over the bar (seek_previews.h). tile requests the one for at_us and returns
+// the closest one already ready; nothing as long as none is.
 class BarPreviews {
  public:
   virtual ~BarPreviews() = default;
@@ -34,48 +34,46 @@ class BarPreviews {
 };
 
 struct UiLook {
-  float scale = 1.0F;            // échelle de l'écran (densité de pixels × échelle du bureau)
-  std::string title;             // nom du fichier, en haut
-  std::string next_title;        // l'épisode suivant que la fin lancera (lecture enchaînée), vide sinon
-  std::string previous_episode;  // le titre de l'épisode d'avant dans le dossier, vide s'il n'y en a pas
-  std::string next_episode;      // celui d'après, même sans lecture enchaînée
-  bool remaining_time = false;   // le temps de la barre en temps restant (PlaySettings::remaining_time)
-  // « Skip opening » (skip_offer.h) : à l'écran ; seul, barre cachée (1 au début du générique, puis s'efface)
-  // ; rempli de 0 à 1 pendant le délai du passage automatique, négatif sans lui.
+  float scale = 1.0F;            // screen scale (pixel density × desktop scale)
+  std::string title;             // file name, at the top
+  std::string next_title;        // the next episode the end will start (chained playback), empty otherwise
+  std::string previous_episode;  // the title of the previous episode in the folder, empty if there is none
+  std::string next_episode;      // the next one's, even without chained playback
+  bool remaining_time = false;   // the bar's time as remaining time (PlaySettings::remaining_time)
+  // "Skip opening" (skip_offer.h): on screen; alone, bar hidden (1 at the start of the theme, then fades
+  // out); filled from 0 to 1 during the automatic skip delay, negative without it.
   bool skip_visible = false;
   float skip_offer = 0.0F;
   float skip_countdown = -1.0F;
-  TrackMenu tracks;                 // menus des pistes audio et sous-titres
-  bool keep_visible = false;        // le menu des paramètres est ouvert : la barre reste
-  BarPreviews* previews = nullptr;  // les vignettes au survol ; nul : réglage coupé ou vidéo sans vignette
-  std::optional<PreviewTile> next_image;  // l'image de la carte de l'épisode suivant (next_preview.h)
+  TrackMenu tracks;                 // audio and subtitle track menus
+  bool keep_visible = false;        // the settings menu is open: the bar stays
+  BarPreviews* previews = nullptr;  // thumbnails on hover; null: setting off or video without thumbnails
+  std::optional<PreviewTile> next_image;  // the image of the next episode card (next_preview.h)
 };
 
-// Hauteur de la barre en bas de l'écran, en pixels : les sous-titres passent au-dessus quand elle
-// est visible.
+// Height of the bar at the bottom of the screen, in pixels: subtitles go above it when it is visible.
 float controls_height(float scale);
-// Hauteur du titre en haut de l'écran, en pixels : les lignes de mesure passent dessous.
+// Height of the title at the top of the screen, in pixels: the measurement lines go below it.
 float title_height(float scale);
 
-// Ce que la superposition montre avant la lecture, pendant la préparation des moteurs : une fine
-// barre à la place de la barre de progression, un libellé court et le pourcentage ; les détails
-// (étape, temps, moteur) seulement avec les statistiques.
+// What the overlay shows before playback, during engine preparation: a thin bar in place of the progress bar,
+// a short label and the percentage; the details (step, time, engine) only with the statistics.
 struct PrepareView {
-  i18n::Translated label;            // « Préparation du moteur SPAN »
-  std::optional<float> fraction;     // rien : durée inconnue (chargement), barre sans pourcentage
-  std::string steps;                 // « Prêts : SPAN 0:42 », les préparations finies avant celle-ci
-  std::vector<std::string> details;  // affichés avec les statistiques (Tab)
+  i18n::Translated label;            // "Preparing the SPAN engine"
+  std::optional<float> fraction;     // nothing: unknown duration (loading), bar without a percentage
+  std::string steps;                 // "Ready: SPAN 0:42", the preparations finished before this one
+  std::vector<std::string> details;  // displayed with the statistics (Tab)
   bool show_details = false;
-  // Non nul : le bouton « Annuler et regarder », qui le met à vrai (P3.10).
+  // Not null: the "Cancel and watch" button, which sets it to true.
   bool* watch_now = nullptr;
-  // Non nul : le bouton « Paramètres », qui le met à vrai ; le menu s'ouvre sur la préparation
+  // Not null: the "Settings" button, which sets it to true; the menu opens over the preparation
   // (loading_settings.h).
   bool* open_settings = nullptr;
 };
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us);
 
-// Dessine la barre, le titre et le message bref s'ils sont visibles ; rend true si quelque chose
-// l'est. Les tailles sont en pixels de la sortie, multipliées par look.scale.
+// Draws the bar, the title and the short message if they are visible; returns true if something is. Sizes are
+// in output pixels, multiplied by look.scale.
 bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& look, std::int64_t now_us,
                    std::vector<Input>& actions);
 

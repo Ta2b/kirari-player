@@ -1,4 +1,4 @@
-// Les graphes de GMFSS Fortuna Union et leurs dérivés ; le contrat est dans gmfss_model.h.
+// The graphs of GMFSS Fortuna Union and their derivatives; the contract is in gmfss_model.h.
 #include "app/play/engines/gmfss_model.h"
 
 #include <algorithm>
@@ -19,8 +19,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Les dimensions nommées des deux graphes pour des plans remplis de padded_width × padded_height (multiples
-// de 64) : « H », « W », puis « H/2 » à « W/8 ».
+// The named dimensions of the two graphs for padded planes of padded_width × padded_height (multiples of 64):
+// "H", "W", then "H/2" to "W/8".
 std::vector<onnx::NamedDim> gmfss_dims(int padded_width, int padded_height) {
   std::vector<onnx::NamedDim> dims{{"H", padded_height}, {"W", padded_width}};
   for (const int scale : {2, 4, 8}) {
@@ -43,7 +43,7 @@ std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem:
   };
   for (const std::filesystem::path& dir : dirs) {
     add(dir);
-    // « ~/kirari/models/rife/ » comme « ~/kirari/models/rife » : le voisin de rife.
+    // "~/kirari/models/rife/" like "~/kirari/models/rife": rife's neighbour.
     const std::filesystem::path named = dir.has_filename() ? dir : dir.parent_path();
     if (named.has_relative_path()) add(named.parent_path() / "gmfss");
   }
@@ -77,7 +77,7 @@ std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pai
   if (!graph) return std::unexpected(std::move(graph.error()));
   for (const std::string_view name : kGmfssPairLevel1) {
     if (std::ranges::find(graph->outputs, name) == graph->outputs.end())
-      return refuse(RefusalCode::GraphInvalid,  // i18n-ok : refus interne, écrit au journal
+      return refuse(RefusalCode::GraphInvalid,  // i18n-ok: internal refusal, written to the log
                     std::format("{} : export d'avant le format 2, sans la sortie « {} » (le réexporter par "
                                 "tools/gmfss/export_gmfss.py)",
                                 core::to_utf8(pair.filename()), name));
@@ -140,7 +140,7 @@ std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int 
        {std::pair{&models.pair, &fixed.pair}, std::pair{&models.fusion, &fixed.fusion}}) {
     auto derived = derived_model(*from, size, dir, fix);
     if (!derived) return std::unexpected(std::move(derived.error()));
-    // Une taille par définition de vidéo lue : les anciennes s'en vont (A09-11).
+    // One size per played video definition: the old ones go.
     purge_sized_derivatives(dir, core::to_utf8(from->stem()) + "-", *derived);
     *into = std::move(*derived);
   }

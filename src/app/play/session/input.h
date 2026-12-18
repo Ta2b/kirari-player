@@ -1,9 +1,7 @@
-// Touches SDL3 vers les commandes du lecteur : la carte de core/keys.h (espace, flèches…),
-// plus les touches de la tranche verticale que core::Action ne porte pas encore : « f » (plein
-// écran), Échap (quitter le plein écran), « q » (quitter), « m » (muet), haut et bas (volume),
-// « j » (sous-titres suivants), « a » (piste audio suivante), « p » (paramètres),
-// Page précédente et Page suivante (chapitre suivant et précédent, comme dans mpv).
-// L'interface (ui.h) rend les mêmes actions.
+// SDL3 keys to the player's commands: the map of core/keys.h (space, arrows…), plus the keys of the vertical
+// slice that core::Action does not carry yet: "f" (full screen), Escape (leave full screen), "q" (quit), "m"
+// (mute), up and down (volume), "j" (next subtitles), "a" (next audio track), "p" (settings), Page Up and
+// Page Down (next and previous chapter, as in mpv). The interface (ui.h) returns the same actions.
 #pragma once
 
 #include <cstdint>
@@ -28,77 +26,77 @@ struct VolumeStep {
   float delta = 0.0F;
 };
 struct SelectAudio {
-  int track = -1;  // index du flux
+  int track = -1;  // stream index
 };
 struct SelectSubtitles {
-  std::optional<int> track;  // rien : sous-titres désactivés
+  std::optional<int> track;  // nothing: subtitles off
 };
 struct CycleAudio {};
-// Chapitre suivant (+1) ou précédent (−1) : Page précédente et Page suivante, comme dans mpv.
+// Next (+1) or previous (−1) chapter: Page Up and Page Down, as in mpv.
 struct StepChapter {
   int direction = 1;
 };
 struct CycleSubtitles {};
-// Un fichier glissé sur la fenêtre (P3.85) : une vidéo (video_extensions(), la seule table des extensions),
-// des sous-titres (.ass, .ssa, .srt) ou autre chose.
+// A file dropped on the window: a video (video_extensions(), the only table of extensions), subtitles (.ass,
+// .ssa, .srt) or something else.
 enum class DropKind : std::uint8_t { Video, Subtitles, Other };
 struct Dropped {
   std::filesystem::path path;
   DropKind kind = DropKind::Other;
 };
-// Décalage des sous-titres (P3.72) : « z » −100 ms, « x » +100 ms, comme mpv ; du son avec audio (P3.79).
+// Subtitle offset: "z" −100 ms, "x" +100 ms, like mpv; the sound with audio.
 struct SubtitleDelayStep {
   int delta_ms = 0;
   bool audio = false;
 };
 struct ToggleSettings {};
-// Épisode suivant (+1) ou précédent (−1) du dossier (episodes.h) : « n » et Maj + « n ».
+// Next (+1) or previous (−1) episode of the folder (episodes.h): "n" and Shift + "n".
 struct StepEpisode {
   int direction = 1;
-  bool restart_first = false;  // le bouton « précédent » : d'abord le début de l'épisode (après 3 s)
+  bool restart_first = false;  // the "previous" button: first the start of the episode (after 3 s)
 };
-// Le temps de la barre : durée totale ou temps restant, au clic (retenu dans play.toml).
+// The bar's time: total duration or remaining time, on click (kept in play.toml).
 struct ToggleRemainingTime {};
-// Passer le générique (opening ou ending) : « o ».
+// Skip the theme (opening or ending): "o".
 struct SkipCredits {};
-// Capture d'écran en PNG, comme mpv : « s » avec les sous-titres, Maj + « s » sans.
+// Screenshot as PNG, like mpv: "s" with subtitles, Shift + "s" without.
 struct TakeScreenshot {
   bool subtitles = true;
 };
-// Réglages du menu des paramètres : en direct, ou confirmés pour rouvrir la chaîne.
+// Settings menu adjustments: live, or confirmed to reopen the chain.
 struct ApplySettings {
   PlaySettings settings;
   bool reopen = false;
 };
-// « Appliquer (redémarre le lecteur) » : un réglage posé au lancement (settings.h : ChangeCost::Restart). Les
-// réglages s'écrivent dans play.toml, puis le lecteur se relance sur la vidéo, au même endroit.
+// "Apply (restarts the player)": a setting set at launch (settings.h: ChangeCost::Restart). The settings are
+// written to play.toml, then the player restarts on the video, at the same place.
 struct RestartPlayer {
   PlaySettings settings;
 };
-// Vidéo > Général, moteur : la chaîne sur un autre moteur installé (engine_switch.h), ou l'écran des
-// moteurs rouvert ; la chaîne se rouvre ensuite au même endroit.
+// Video > General, engine: the chain on another installed engine (engine_switch.h), or the engines screen
+// reopened; the chain then reopens at the same place.
 struct UseEngine {
   core::EngineId id = core::EngineId::Vulkan;
 };
-// Lire un autre fichier à cet instant, en pause ou non, ou l'accueil (file vide). Le panneau des paramètres
-// reste ouvert.
+// Play another file at this instant, paused or not, or the home screen (empty queue). The settings panel
+// stays open.
 struct PlayFile {
   std::filesystem::path file;
   std::int64_t start_us = 0;
   bool paused = false;
 };
-// Général > « Relancer l'assistant ».
+// General > "Run the setup assistant again".
 struct OpenWizard {};
 using EngineChange = std::variant<UseEngine, OpenWizard>;
-// Onglet Export : la lecture se ferme, l'export se fait (export_run.h), puis la lecture reprend.
+// Export tab: playback closes, the export runs (export_run.h), then playback resumes.
 struct StartExport {
   ExportJob job;
 };
-// « Lancer la calibration » pendant la lecture (P3.12) : la lecture se ferme et libère la mémoire vidéo, la
-// calibration mesure, puis la lecture reprend avec la chaîne trouvée.
+// "Run calibration" during playback: playback closes and frees video memory, calibration measures, then
+// playback resumes with the chain found.
 struct StartCalibration {};
-// « Réessayer » (décision 10) : les étages refusés ou annulés sont oubliés, la chaîne se rouvre au même
-// endroit telle qu'elle est demandée (stage_fallback.h).
+// "Retry": the refused or cancelled stages are forgotten, the chain reopens at the same place as it is
+// requested (stage_fallback.h).
 struct RetryStages {};
 using Input =
     std::variant<Command, ToggleFullscreen, LeaveFullscreen, ToggleMute, VolumeStep, SelectAudio,
@@ -106,10 +104,10 @@ using Input =
                  SkipCredits, TakeScreenshot, ToggleRemainingTime, ToggleSettings, ApplySettings,
                  RestartPlayer, UseEngine, OpenWizard, StartExport, PlayFile, StartCalibration, RetryStages>;
 
-// L'action d'un événement SDL, ou rien. Fermer la fenêtre vaut cmd::Quit.
+// The action of an SDL event, or nothing. Closing the window means cmd::Quit.
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys);
 
-// La touche neutre de core d'un code de touche SDL, ou rien pour une touche sans équivalent.
+// The neutral core key of an SDL key code, or nothing for a key without an equivalent.
 std::optional<core::Key> key_of(SDL_Keycode key);
 
 }  // namespace kirari::app::play

@@ -1,4 +1,4 @@
-// La progression envoyée aux listes (list_sync.h).
+// The progress sent to the lists (list_sync.h).
 #include "app/play/session/list_sync.h"
 
 #include <format>
@@ -14,7 +14,7 @@ bool episode_watched(std::int64_t position_us, std::int64_t duration_us) {
 
 std::optional<ListUpdate> list_update(int episode, int current, int episodes) {
   if (episode <= 0 || episode <= current) return std::nullopt;
-  if (episodes > 0 && episode > episodes) return std::nullopt;  // une numérotation d'une autre saison
+  if (episodes > 0 && episode > episodes) return std::nullopt;  // a numbering from another season
   return ListUpdate{.progress = episode, .completed = episodes > 0 && episode == episodes};
 }
 
@@ -39,8 +39,8 @@ std::string mal_status_body(const ListUpdate& update) {
 }
 
 int mal_progress(std::string_view answer) {
-  // La réponse dit num_episodes_watched, le PATCH num_watched_episodes ; la documentation ne montre pas la
-  // réponse, les deux sont lus.
+  // The answer says num_episodes_watched, the PATCH num_watched_episodes; the documentation does not show the
+  // answer, both are read.
   auto watched = json_number(answer, "num_episodes_watched");
   if (!watched) watched = json_number(answer, "num_watched_episodes");
   return watched && *watched >= 0.0 && *watched < 1e6 ? static_cast<int>(*watched) : 0;

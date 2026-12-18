@@ -1,7 +1,6 @@
-// Les choix des mises à jour du lecteur (P5.29) : des énumérations, lues et écrites par leur nom dans
-// play.toml ([updates] mode, frequency), plus des chaînes comparées partout. La mise à jour n'est qu'une
-// notification : un ancien « auto » se lit « notify », et la clé channel (canal Préversions) est ignorée
-// (settings_toml.cpp).
+// The player's update choices: enums, read and written by their name in play.toml ([updates] mode,
+// frequency), plus strings compared everywhere. The update is only a notification: an old "auto" reads as
+// "notify", and the channel key (Pre-releases channel) is ignored (settings_toml.cpp).
 #pragma once
 
 #include <array>
@@ -11,7 +10,7 @@
 
 namespace kirari::app::play {
 
-enum class UpdateMode : std::uint8_t { Notify, Never };  // « Me prévenir » est le défaut
+enum class UpdateMode : std::uint8_t { Notify, Never };  // "Notify me" is the default
 enum class UpdateFrequency : std::uint8_t { Launch, Daily, Weekly };
 
 inline constexpr std::array<std::string_view, 2> kUpdateModeNames{"notify", "never"};
@@ -24,7 +23,7 @@ constexpr std::string_view name(UpdateFrequency v) {
   return kUpdateFrequencyNames.at(static_cast<std::size_t>(v));
 }
 
-// Le choix nommé text ; std::nullopt pour un nom inconnu.
+// The choice named text; std::nullopt for an unknown name.
 template <typename Choice, std::size_t N>
 constexpr std::optional<Choice> choice_named(const std::array<std::string_view, N>& names,
                                              std::string_view text) {

@@ -1,10 +1,10 @@
-// Le bouton des cartes posées sur la vidéo (« Épisode suivant », série d'un dossier) : plein et clair pour
-// l'action principale, sombre pour l'autre.
+// The button of the cards put over the video ("Next episode", a folder's series): filled and bright for the
+// main action, dark for the other.
 #pragma once
 
 namespace kirari::app::play {
 
-// Vrai s'il vient d'être pressé. width en pixels, la hauteur celle d'une ligne.
+// True if it has just been pressed. width in pixels, the height that of a line.
 bool card_button(const char* label, float width, bool primary);
 
 }  // namespace kirari::app::play

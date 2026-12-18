@@ -1,5 +1,5 @@
-// Calques de PlaceboScreen : l'atlas R8 des sous-titres et celui de l'OSD, téléversés
-// seulement quand ils changent, dessinés en monochrome coloré (subs/subtitle_frame.h).
+// PlaceboScreen's layers: the R8 atlas of the subtitles and that of the OSD, uploaded only when they change,
+// drawn in coloured monochrome (subs/subtitle_frame.h).
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -36,15 +36,15 @@ std::expected<bool, Refusal> Overlays::add(Layer& layer, const subs::SubtitleFra
     pl_tex_transfer_params upload{};
     upload.tex = layer.tex;
     upload.row_pitch = static_cast<std::size_t>(atlas.width);
-    upload.ptr = const_cast<std::uint8_t*>(atlas.pixels.data());  // NOLINT : lu seulement
+    upload.ptr = const_cast<std::uint8_t*>(atlas.pixels.data());  // NOLINT: read only
     if (!pl_tex_upload(gpu_, &upload)) {
       return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "atlas : pl_tex_upload"});
     }
     layer.atlas = &atlas;
     layer.generation = atlas.generation;
   }
-  // Les rectangles sont placés pour la taille demandée ; une fenêtre redimensionnée depuis les
-  // étire à la taille courante.
+  // The rectangles are placed for the requested size; a window resized since stretches them to the current
+  // size.
   const float sx = static_cast<float>(out.width) / static_cast<float>(frame.width);
   const float sy = static_cast<float>(out.height) / static_cast<float>(frame.height);
   layer.parts.clear();
@@ -62,15 +62,16 @@ std::expected<bool, Refusal> Overlays::add(Layer& layer, const subs::SubtitleFra
     part.color[3] = static_cast<float>(rect.color.a) / 255.0F;
     layer.parts.push_back(part);
   }
-  // Les dialogues du bas montent au-dessus de la barre de lecture visible : libass les place ainsi dès que
-  // la demande porte la montée (frame.line_lift, A24-19). Le temps que cette image arrive, celle rendue
-  // sans montée est décalée ici, panneaux de la moitié basse compris.
+  // The bottom dialogues move up above the visible playback bar: libass places them so as soon as the request
+  // carries the lift (frame.line_lift). Until that image arrives, the one rendered without the lift is
+  // shifted here, panels in the lower half included.
   if (ui_bottom > 0 && frame.line_lift == 0.0F) {
     const float height = static_cast<float>(out.height);
     std::vector<std::pair<float, float>> spans;
     spans.reserve(layer.parts.size());
     for (const pl_overlay_part& part : layer.parts) spans.emplace_back(part.dst.y0, part.dst.y1);
-    // Seul le paquet collé au bas de l'image monte (C24-03) : un panneau lié au décor reste en place.
+    // Only the packet stuck to the bottom of the frame moves up: a panel tied to the background stays in
+    // place.
     const std::vector<bool> lifted = bottom_cluster(spans, height);
     float bottom = 0.0F;
     for (std::size_t i = 0; i < spans.size(); ++i) {
@@ -96,8 +97,8 @@ std::expected<bool, Refusal> Overlays::add(Layer& layer, const subs::SubtitleFra
   return true;
 }
 
-// Le débogage des paires : un voile sur toute la cible et un cadre de quatre bandes, d'une texture 1 × 1
-// pleine que la couleur de chaque partie teinte (PL_OVERLAY_MONOCHROME).
+// Pair debugging: a veil over the whole target and a frame of four bands, from a full 1 × 1 texture that each
+// part's colour tints (PL_OVERLAY_MONOCHROME).
 std::expected<void, Refusal> Overlays::add_tint(const PairTint& tint, OutputSize out) {
   if (out.width <= 0 || out.height <= 0) return {};
   if (tint_.tex == nullptr) {
@@ -109,8 +110,8 @@ std::expected<void, Refusal> Overlays::add_tint(const PairTint& tint, OutputSize
     params.host_writable = true;
     const std::uint8_t full = 255;
     params.initial_data = &full;
-    // pl_tex_create, pas pl_tex_recreate : libplacebo refuse initial_data à recreate, et ce refus arrêterait
-    // la lecture dès le débogage des paires allumé.
+    // pl_tex_create, not pl_tex_recreate: libplacebo refuses initial_data for recreate, and that refusal
+    // would stop playback as soon as pair debugging is turned on.
     tint_.tex = pl_tex_create(gpu_, &params);
     if (tint_.tex == nullptr)
       return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "teinte des paires : pl_tex_create"});
@@ -158,13 +159,13 @@ std::expected<Overlays::Built, Refusal> Overlays::build(const subs::SubtitleFram
     if (!frame) return std::unexpected(std::move(frame.error()));
     if (*frame != nullptr) {
       if (auto added = add(osd_, **frame, out); !added) return std::unexpected(std::move(added.error()));
-      for (pl_overlay_part& part : osd_.parts) {  // sous le titre de l'interface
+      for (pl_overlay_part& part : osd_.parts) {  // under the interface's title
         part.dst.y0 += static_cast<float>(ui_top);
         part.dst.y1 += static_cast<float>(ui_top);
       }
     }
   }
-  if (tint) {  // sous l'OSD : le texte reste lisible
+  if (tint) {  // under the OSD: the text stays readable
     if (auto added = add_tint(*tint, out); !added) return std::unexpected(std::move(added.error()));
     if (count_ > static_cast<int>(subtitle_count) + 1)
       std::rotate(overlays_.begin() + static_cast<std::ptrdiff_t>(subtitle_count),

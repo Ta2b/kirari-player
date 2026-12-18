@@ -1,5 +1,5 @@
-// Ce que l'écran dit d'une chaîne ouverte : un moteur fusionné refusé, une précision réduite pour la vitesse.
-// Les faits viennent du plan (chain_shape.h) et du backend ; ici seulement leur phrase.
+// What the screen says about an open chain: a refused fused engine, a precision reduced for speed. The facts
+// come from the plan (chain_shape.h) and the backend; here only their sentence.
 #pragma once
 
 #include <string>
@@ -10,12 +10,12 @@
 
 namespace kirari::app::play {
 
-// L'avis de l'ouverture quand un moteur fusionné a été refusé ; vide sinon.
+// The opening's notice when a fused engine was refused; empty otherwise.
 i18n::Translated fused_refusal_notice(const OpenedChain& opened);
 
-// L'avis d'une perte de précision consentie à la vitesse (repli Vulkan, C45-01) : le nombre de couches, la
-// perte contre le calcul en float et le gain de vitesse, chacun dit « non mesuré » quand il l'est. Vide sans
-// couche.
+// The notice of a precision loss accepted for speed (Vulkan fallback): the number of layers, the loss against
+// the float computation and the speed gain, each one stated as "not measured" when it is not. Empty without a
+// layer.
 i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::PrecisionNotice& reduced);
 
 }  // namespace kirari::app::play

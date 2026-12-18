@@ -1,5 +1,5 @@
-// La vidéo à rouvrir après une relance, et la sortie d'une fermeture bloquée : le contrat et le format de
-// relaunch.txt sont dans relaunch_target.h.
+// The video to reopen after a relaunch, and the exit of a stuck closing: the contract and the format of
+// relaunch.txt are in relaunch_target.h.
 #include "app/play/player/relaunch_target.h"
 
 #include <atomic>
@@ -20,7 +20,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Lus par le garde d'une fermeture bloquée, sur son propre thread (exit_stuck).
+// Read by the guard of a stuck closing, on its own thread (exit_stuck).
 std::atomic<bool>& relaunch_asked() {
   static std::atomic<bool> asked{false};
   return asked;
@@ -74,7 +74,7 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
     std::ifstream in(store, std::ios::binary);
     std::string line;
     while (std::getline(in, line)) {
-      // Un fichier aux fins de ligne Windows (écrit en mode texte, ou à la main) : le \r n'est pas la valeur.
+      // A file with Windows line endings (written in text mode, or by hand): the \r is not part of the value.
       if (line.ends_with('\r')) line.pop_back();
       const std::size_t equal = line.find('=');
       if (equal == std::string::npos) continue;
@@ -98,7 +98,7 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
       }
     }
   }
-  std::filesystem::remove(store, error);  // lu une fois : une relance suivante ne le rejoue pas
+  std::filesystem::remove(store, error);  // read once: a following relaunch does not replay it
   if (!has_file || !has_time || now_s - target.written_s > kRelaunchFreshS || target.written_s > now_s + 5)
     return std::nullopt;
   return target;
@@ -159,12 +159,12 @@ void exit_chain_stuck() {
 void exit_stuck(std::string_view why) {
   const auto log = log_channel("app");
   const bool relaunch = relaunch_asked().load(std::memory_order_acquire);
-  // La cause vient de l'appelant (C30-05) : un démontage bloqué peut aussi être une lecture de fichier sur
-  // un partage réseau muet, pas seulement le GPU.
+  // The cause comes from the caller: a stuck teardown can also be a file read on a silent network share, not
+  // only the GPU.
   log->error("{} : le lecteur sort sans l'attendre{}", why, relaunch ? " et se relance" : "");
   log->flush();
   if (void (*const again)() = stuck_relaunch().load(std::memory_order_acquire); relaunch && again != nullptr)
-    again();  // POSIX : execv remplace le processus ; Windows : le nouveau lecteur part, celui-ci sort
+    again();  // POSIX: execv replaces the process; Windows: the new player starts, this one exits
   std::_Exit(kStuckExitCode);
 }
 

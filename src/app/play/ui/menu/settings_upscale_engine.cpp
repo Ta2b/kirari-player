@@ -1,4 +1,4 @@
-// La liste du moteur d'agrandissement, sa variante et les traits d'AnimeJaNai (settings_upscale_engine.h).
+// The upscaling engine list, its variant and AnimeJaNai's lines (settings_upscale_engine.h).
 #include "app/play/ui/menu/settings_upscale_engine.h"
 
 #include <algorithm>
@@ -21,7 +21,7 @@ namespace {
 
 struct Variant {
   std::string_view model;
-  std::string_view sharp;  // la variante Sharp1, ou le même modèle
+  std::string_view sharp;  // the Sharp1 variant, or the same model
   const char* name;
   const char* text;
 };
@@ -30,8 +30,8 @@ struct EngineEntry {
   UpscaleEngine engine;
   const char* name;
   const char* description;
-  std::array<Variant, 2> variants;  // de la plus légère à la plus fine
-  int preferred;                    // celle que le moteur prend quand on le choisit
+  std::array<Variant, 2> variants;  // from the lightest to the finest
+  int preferred;                    // the one the engine takes when it is chosen
 };
 
 constexpr std::string_view kPerformance = kSpanCatalogue[1];
@@ -77,7 +77,7 @@ bool present(std::string_view model, const SettingsChoices& choices) {
   return anime4k_size(model) || std::ranges::contains(choices.models, model);
 }
 
-// La variante d'un modèle dans son moteur, -1 hors catalogue.
+// A model's variant within its engine, -1 outside the catalogue.
 int variant_of(const EngineEntry& entry, std::string_view model) {
   for (std::size_t i = 0; i < entry.variants.size(); ++i) {
     if (model == entry.variants[i].model || model == entry.variants[i].sharp) return static_cast<int>(i);
@@ -89,8 +89,8 @@ void set_model(PlaySettings& d, const SettingsChoices& choices, std::string_view
   d.model = model == choices.default_model ? std::string() : std::string(model);
 }
 
-// Le modèle que prend un moteur choisi dans la liste : celui par défaut s'il en est, sinon sa variante
-// préférée, la saveur Sharp1 du modèle en cours gardée ; une variante absente cède à l'autre.
+// The model an engine chosen in the list takes: the default one if there is one, otherwise its preferred
+// variant, the current model's Sharp1 flavour kept; a missing variant gives way to the other one.
 std::string_view pick(const EngineEntry& entry, const SettingsChoices& choices, bool sharp) {
   int at = variant_of(entry, choices.default_model);
   if (at < 0) at = entry.preferred;
@@ -124,7 +124,7 @@ std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sh
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
-  // Sans unités matricielles, ArtCNN, que l'Auto prend (auto_config.h : Machine::matrices).
+  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
   const std::optional<UpscaleEngine> recommended =
       choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
   const auto text = [&](const EngineEntry& entry) {
@@ -132,8 +132,8 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
     if (entry.engine == recommended) shown += i18n::tr(" (recommended)");
     return shown;
   };
-  // Sans unités matricielles, SPAN ne tient pas la lecture (auto_config.h : Machine::matrices) : la liste le
-  // dit, sans le recommander, et il reste au choix pour qui veut l'essayer ou exporter.
+  // Without matrix units, SPAN does not keep up with playback (auto_config.h: Machine::matrices): the list
+  // says so, without recommending it, and it stays available for whoever wants to try it or export.
   const auto slow = [&](UpscaleEngine engine) {
     return engine == UpscaleEngine::AnimeJaNai && choices.slow_networks;
   };
@@ -142,7 +142,7 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   };
   std::string shown = now ? text(entry_of(*now)) : model_label(current);
   if (now && slow(*now)) shown = entry_of(*now).name;
-  // Sans modèle (rien d'installé), l'agrandissement ne tourne pas : Désactivé, en attendant un moteur.
+  // Without a model (nothing installed), upscaling does not run: Off, until an engine is there.
   if (!d.upscale || current.empty()) shown = i18n::tr("Off");
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
     if (panel::option(i18n::tr("Off"), !d.upscale)) d.upscale = false;
@@ -177,9 +177,9 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
 void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> engine = upscale_engine(current);
-  // Hors catalogue, la ligne montre les variantes d'AnimeJaNai, grisées.
+  // Outside the catalogue, the row shows AnimeJaNai's variants, greyed.
   const EngineEntry& entry = entry_of(engine.value_or(UpscaleEngine::AnimeJaNai));
-  std::vector<int> shown;  // les variantes installées
+  std::vector<int> shown;  // the installed variants
   for (std::size_t i = 0; i < entry.variants.size(); ++i) {
     if (present(entry.variants[i].model, choices)) shown.push_back(static_cast<int>(i));
   }
@@ -190,7 +190,7 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
   const int now = variant_of(entry, current);
   const int reference = static_cast<int>(std::ranges::find(shown, entry.preferred) - shown.begin());
   int chosen = static_cast<int>(std::ranges::find(shown, now) - shown.begin());
-  // Hors catalogue, aucune variante n'est la sienne : la ligne grisée montre la préférée, sans gras.
+  // Outside the catalogue, no variant is its own: the greyed row shows the preferred one, without bold.
   if (chosen >= static_cast<int>(shown.size())) chosen = reference;
   const bool usable = upscale_on(d, choices) && engine.has_value() && shown.size() > 1;
   ImGui::BeginDisabled(!usable);
@@ -214,16 +214,17 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
 void lines_choice(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const bool usable = upscale_on(d, choices) && upscale_engine(current) == UpscaleEngine::AnimeJaNai;
-  // Le tracé du modèle par défaut (Sharp1 dans le paquet) est la référence : ni gras ni rétabli ailleurs.
+  // The default model's line style (Sharp1 in the package) is the reference: neither bold nor reset
+  // elsewhere.
   const int reference = is_sharp(choices.default_model) ? 1 : 0;
   ImGui::BeginDisabled(!usable);
-  // Deux boutons plutôt qu'une case : les deux tracés sont des choix de goût, aucun n'est « désactivé ».
+  // Two buttons rather than a checkbox: both line styles are matters of taste, neither is "off".
   const std::array<const char*, 2> names{i18n::tr("Standard"), i18n::tr("Sharper")};
   int chosen = is_sharp(current) ? 1 : 0;
   if (panel::segmented(i18n::tr("Lines"), chosen, reference, names) && usable) {
     const int variant = variant_of(entry_of(UpscaleEngine::AnimeJaNai), current);
     set_model(d, choices, upscale_engine_model(UpscaleEngine::AnimeJaNai, variant, chosen == 1));
-    // Retenu aussi pour l'Auto, qui refait le modèle à chaque vidéo : le tracé choisi reste le sien.
+    // Kept for the Auto too, which remakes the model at each video: the chosen line style stays its own.
     d.natural_lines = chosen == 0;
   }
   ImGui::EndDisabled();

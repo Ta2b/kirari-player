@@ -1,6 +1,6 @@
-// Une texture d'ImGui carrée où l'on recopie une vignette (media/keyframe_preview.h) : celles de la barre
-// (seek_previews.h) et l'aperçu de l'épisode suivant (next_preview.h). La vignette en occupe le coin haut
-// gauche ; une vidéo plus haute que large est coupée en bas.
+// A square ImGui texture into which a thumbnail is copied (media/keyframe_preview.h): those of the bar
+// (seek_previews.h) and the next episode's preview (next_preview.h). The thumbnail occupies its top left
+// corner; a video taller than wide is cut at the bottom.
 #pragma once
 
 #include <memory>
@@ -19,9 +19,9 @@ class PreviewTexture {
   PreviewTexture(const PreviewTexture&) = delete;
   PreviewTexture& operator=(const PreviewTexture&) = delete;
 
-  // Recopie image si ce n'est pas déjà elle, et rend sa place dans la texture. Thread de l'interface.
+  // Copies image if it is not already there, and returns its place in the texture. Interface thread.
   PreviewTile show(const std::shared_ptr<const media::PreviewImage>& image);
-  // La texture inscrite auprès du contexte ImGui en cours ; à rendre avant lui.
+  // The texture registered with the current ImGui context; to be released before it.
   void release();
 
  private:
@@ -29,7 +29,7 @@ class PreviewTexture {
 
   int side_;
   std::unique_ptr<ImTextureData> texture_;
-  std::shared_ptr<const media::PreviewImage> shown_;  // l'image montrée, gardée tant qu'elle l'est
+  std::shared_ptr<const media::PreviewImage> shown_;  // the shown image, kept as long as it is
 };
 
 }  // namespace kirari::app::play

@@ -1,5 +1,5 @@
-// La sonde d'une vidéo avant sa lecture : le contrat est dans player_probe.h ; ici, les refus d'avance
-// (audio seul, Dolby Vision 5, format que la chaîne refuserait).
+// Probing a video before playing it: the contract is in player_probe.h; here, the early refusals (audio only,
+// Dolby Vision 5, a format the chain would refuse).
 #include "app/play/player/player_probe.h"
 
 #include <format>
@@ -21,28 +21,28 @@
 
 namespace kirari::app::play {
 
-// La piste vidéo que la source choisira, lue d'avance : sa taille fixe le moteur et le ring.
+// The video track the source will choose, read ahead: its size fixes the engine and the ring.
 std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path& file) {
   auto demuxer = media::Demuxer::open(file, {.attachments = false});
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
   const media::TrackChoice choice = media::choose_tracks(demuxer->tracks(), {});
   if (!choice.video) {
-    // P3.28 : un fichier audio seul est dit tel quel, pas comme un fichier abîmé.
+    // An audio-only file is said as such, not as a damaged file.
     Refusal refusal{RefusalCode::TrackUnavailable,
                     std::format("{} : aucune piste vidéo", core::to_utf8(file))};
     if (choice.audio) refusal.key = kAudioOnlyKey;
     return std::unexpected(std::move(refusal));
   }
   const media::TrackInfo& video = *demuxer->track(*choice.video);
-  // P3.26 : le profil 5 n'a pas de couche de base HDR10 ou SDR (IPTPQc2) ; les profils 7 et 8 se lisent par
-  // leur couche de base, sans les métadonnées dynamiques.
+  // Profile 5 has no HDR10 or SDR base layer (IPTPQc2); profiles 7 and 8 are read through their base layer,
+  // without the dynamic metadata.
   if (video.dolby_vision_profile == 5) {
     Refusal refusal{RefusalCode::FormatUnsupported,
                     std::format("{} : Dolby Vision profil 5", core::to_utf8(file))};
     refusal.key = kDolbyVision5Key;
     return std::unexpected(std::move(refusal));
   }
-  // A15-07 : un format ou une couleur que la chaîne refuserait se dit ici, avant de construire la chaîne.
+  // A format or a colour the chain would refuse is said here, before building the chain.
   if (std::optional<Refusal> unreadable = media::unreadable_video(video)) {
     unreadable->detail = std::format("{} : {}", core::to_utf8(file.filename()), unreadable->detail);
     return std::unexpected(std::move(*unreadable));
@@ -71,8 +71,8 @@ std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe) {
   return probe.wait(kProbeLimit, true, true);
 }
 
-// C18-01 : la sonde du fichier donné, attendue la fenêtre ouverte. Faux : la fenêtre a été fermée pendant
-// l'attente. Lu, le titre de la fenêtre nomme le fichier ; illisible, la raison va à l'accueil.
+// The probe of the given file, waited for with the window open. False: the window was closed during the wait.
+// Read, the window's title names the file; unreadable, the reason goes to the home screen.
 bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
                         const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
                         std::optional<Refusal>& unreadable_why) {
@@ -87,8 +87,8 @@ bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen,
     ui.set_title(recent_title(file));
     return true;
   }
-  // Lancé depuis le gestionnaire de fichiers (« Ouvrir avec »), sans terminal : un refus silencieux ne dirait
-  // rien. L'accueil s'ouvre avec la raison.
+  // Launched from the file manager ("Open with"), without a terminal: a silent refusal would say nothing. The
+  // home screen opens with the reason.
   log_channel("app")->warn("{}", video.error().detail);
   unreadable_why = std::move(video.error());
   return true;

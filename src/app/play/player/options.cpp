@@ -1,5 +1,5 @@
-// Lecture des options de « kirari play », « kirari bench » et « kirari compare » : le contrat est dans
-// options.h, l'aide dans options_usage.cpp, le registre des options d'essai dans trial_options.h.
+// Reading the options of "kirari play", "kirari bench" and "kirari compare": the contract is in options.h,
+// the help in options_usage.cpp, the registry of trial options in trial_options.h.
 #include "app/play/player/options.h"
 
 #include <algorithm>
@@ -18,7 +18,7 @@
 
 namespace kirari::app::play {
 
-// --- Valeurs et drapeaux de « play » ---
+// --- Values and flags of "play" ---
 
 namespace {
 
@@ -30,10 +30,10 @@ std::optional<T> number(std::string_view text) {
   return value;
 }
 
-// Secondes, décimales permises (« 12.5 »), en microsecondes dans limits::kSeconds.
+// Seconds, decimals allowed ("12.5"), in microseconds within limits::kSeconds.
 std::expected<std::int64_t, Refusal> seconds(std::string_view option, std::string_view text) {
   const auto value = number<double>(text);
-  // Comparé en double avant toute conversion : un double hors de l'int64 serait indéfini.
+  // Compared as a double before any conversion: a double outside int64 would be undefined.
   if (!value || !std::isfinite(*value) || *value < 0.0 || *value > static_cast<double>(limits::kSeconds.hi) ||
       !limits::kSeconds.contains(static_cast<std::int64_t>(*value))) {
     return refuse(RefusalCode::FieldOutOfRange,
@@ -58,7 +58,7 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
   return {};
 }
 
-// Les options à valeur, dans l'ordre où elles se cherchent (--snapshot-at avant --snapshot).
+// The options with a value, in the order they are looked up (--snapshot-at before --snapshot).
 constexpr std::array<std::string_view, 25> kValuedOptions{
     "--model",        "--window",      "--start",           "--seconds",          "--fullscreen-after",
     "--stats",        "--snapshot-at", "--snapshot-frames", "--snapshot",         "--keys",
@@ -66,7 +66,7 @@ constexpr std::array<std::string_view, 25> kValuedOptions{
     "--truehdr-peak", "--data-dir",    "--bake-looks",      "--bench-level",      "--bench-out",
     "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir"};
 
-// Les options qui ne donnent qu'un chemin.
+// The options that only give a path.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
 std::optional<PathMember> path_option(std::string_view name) {
   constexpr std::array<std::pair<std::string_view, PathMember>, 8> kPaths{{
@@ -84,7 +84,7 @@ std::optional<PathMember> path_option(std::string_view name) {
   return std::nullopt;
 }
 
-// Dans l'ordre de MotionChoice.
+// In MotionChoice's order.
 std::expected<void, Refusal> motion(std::string_view text, PlayOptions& options) {
   constexpr std::array<std::string_view, 3> kNames{"rife", "drba", "gmfss"};
   const auto found = std::ranges::find(kNames, text);
@@ -95,7 +95,7 @@ std::expected<void, Refusal> motion(std::string_view text, PlayOptions& options)
   return {};
 }
 
-// « 3:Right,5.5:Space » : instants en secondes et noms de touches, dans l'ordre.
+// "3:Right,5.5:Space": instants in seconds and key names, in order.
 std::expected<void, Refusal> keys(std::string_view text, PlayOptions& options) {
   while (!text.empty()) {
     const auto comma = text.find(',');
@@ -108,8 +108,8 @@ std::expected<void, Refusal> keys(std::string_view text, PlayOptions& options) {
     auto at = seconds("--keys", item.substr(0, colon));
     if (!at) return std::unexpected(std::move(at.error()));
     const std::string name(item.substr(colon + 1));
-    // « click=XxY » : la souris arrive 0,1 s avant, comme une vraie main (ImGui n'active un
-    // élément que s'il était déjà sous la souris).
+    // "click=XxY": the mouse arrives 0.1 s before, like a real hand (ImGui only activates an item if it was
+    // already under the mouse).
     if (name.starts_with("click="))
       options.keys.emplace_back(std::max<std::int64_t>(*at - 100'000, 0), "mouse=" + name.substr(6));
     options.keys.emplace_back(*at, name);
@@ -118,14 +118,14 @@ std::expected<void, Refusal> keys(std::string_view text, PlayOptions& options) {
   return {};
 }
 
-// Option à valeur (« --nom=valeur » ou « --nom valeur ») : sa valeur, ou rien ; i passe la valeur séparée.
+// Option with a value ("--name=value" or "--name value"): its value, or nothing; i skips the separate value.
 std::expected<std::optional<std::string_view>, Refusal> valued(std::span<const std::string_view> args,
                                                                std::size_t& i, std::string_view name) {
   const std::string_view arg = args[i];
   if (!arg.starts_with(name)) return std::nullopt;
   const std::string_view rest = arg.substr(name.size());
   if (rest.starts_with('=')) return rest.substr(1);
-  if (!rest.empty()) return std::nullopt;  // « --modelX » n'est pas « --model »
+  if (!rest.empty()) return std::nullopt;  // "--modelX" is not "--model"
   if (i + 1 >= args.size()) return refuse(RefusalCode::FieldMissing, std::format("{}: missing value", name));
   return args[++i];
 }
@@ -144,7 +144,7 @@ struct Flag {
   bool value;
 };
 
-// Les drapeaux sans valeur : leur champ de PlayOptions et ce qu'ils y posent.
+// The flags without a value: their PlayOptions field and what they set there.
 constexpr Flag kFlags[]{
     {"--fullscreen", &PlayOptions::fullscreen, true},
     {"--hidden", &PlayOptions::hidden, true},
@@ -155,9 +155,9 @@ constexpr Flag kFlags[]{
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
     {"--no-ring-rgb10a2", &PlayOptions::ring_rgb10a2, false},
     {"--no-probe-nvdec", &PlayOptions::probe_nvdec, false},
-    {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // les coupes de l'interpolation par RIFE seul
+    {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // the interpolation's cuts by RIFE alone
     {"--shot-plan", &PlayOptions::shot_plan, true},
-    // Le relèvement fixe, la lumière de la scène mesurée en direct.
+    // The fixed lift, the scene light measured live.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
     {"--no-vrr", &PlayOptions::no_vrr, true},
     {"--display-loss-pressure", &PlayOptions::display_loss_pressure, true},
@@ -177,7 +177,7 @@ constexpr Flag kFlags[]{
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
 };
 
-// --relaunched=gpu-lost|engine-updated|settings : posé par main.cpp sur le processus relancé (B39-01).
+// --relaunched=gpu-lost|engine-updated|settings: set by main.cpp on the relaunched process.
 std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   const std::string_view reason = arg.substr(std::string_view("--relaunched=").size());
   for (const RelaunchedFor known :
@@ -186,7 +186,7 @@ std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost, engine-updated or settings", arg));
 }
 
-// Les réglages fins : le peps du grade (--anime-*, en %) et la cadence haute (cadence_watch.h).
+// The fine settings: the grade's punch (--anime-*, in %) and the high frame rate (cadence_watch.h).
 std::expected<void, Refusal> tuning(std::string_view name, std::string_view text, PlayOptions& options) {
   if (name == "--swap-mode") {
     const auto mode = parse_swap_mode(text);
@@ -213,10 +213,9 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
   return {};
 }
 
-// Les options retirées : une ancienne commande reste lue, sans effet, et le journal le dit (main.cpp). Les
-// unes ne faisaient plus rien (chantier NVOF), les autres posaient le défaut ; les essais contre TensorRT
-// sont partis avec lui (ADR 0018) ; ceux de la décision Q8, essais comme secours, sont devenus le défaut ou
-// partis (docs/decisions.md).
+// The removed options: an old command is still read, without effect, and the log says so (main.cpp). Some no
+// longer did anything, others set the default; the trials against TensorRT left with it; the trial and
+// fallback options either became the default or left.
 // clang-format off
 constexpr std::string_view kRetiredFlags[]{
     "--no-probe-flow", "--effect-highlights", "--guided-glows", "--no-guided-glows", "--fused-layers",
@@ -232,12 +231,11 @@ constexpr std::string_view kRetiredFlags[]{
     "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16",
     "--no-effect-highlights", "--effect-mask-view", "--effect-mask-raw", "--effect-halo",
     "--effect-spark-context", "--effect-cap"};
-// Les options retirées qui prenaient une valeur (« --nom=valeur » ou « --nom valeur ») : la valeur est lue
-// et oubliée.
+// The removed options that took a value ("--name=value" or "--name value"): the value is read and forgotten.
 constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on
 
-// Un drapeau de kFlags ou une option retirée ; i passe la valeur séparée d'une option retirée à valeur.
+// A flag of kFlags or a removed option; i skips the separate value of a removed option with a value.
 bool set_flag(std::span<const std::string_view> args, std::size_t& i, PlayOptions& options) {
   const std::string_view arg = args[i];
   if (std::ranges::find(kRetiredFlags, arg) != std::ranges::end(kRetiredFlags)) {
@@ -256,19 +254,19 @@ bool set_flag(std::span<const std::string_view> args, std::size_t& i, PlayOption
   return true;
 }
 
-// Les contraintes qui portent sur l'ensemble des options, une fois les arguments lus.
+// The constraints on the options as a whole, once the arguments are read.
 std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
   if (options.registration != Registration::None && !options.file.empty()) {
     return refuse(RefusalCode::OptionUnknown, "--register and --unregister take no video file");
   }
   if (options.model && options.model->extension() == ".span8")
     return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
-  return options;  // sans fichier : l'écran d'accueil (home_screen.h)
+  return options;  // without a file: the home screen (home_screen.h)
 }
 
 }  // namespace
 
-// --- Lecture de « play » ---
+// --- Reading "play" ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args) {
@@ -292,12 +290,12 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
     } else if (arg == "--help" || arg == "--version") {
       (arg == "--help" ? options.help : options.version) = true;
     } else if (arg == "--debug" || set_flag(args, i, options)) {
-      // --debug est lu avant la boucle (asks_debug) ; set_flag pose un drapeau de kFlags ou retient une
-      // option retirée
+      // --debug is read before the loop (asks_debug); set_flag sets a flag of kFlags or remembers a removed
+      // option
     } else if (arg == "--no-upscale") {
       options.upscale = false;
       options.given.emplace_back(arg);
-    } else if (arg == "--no-restore-lines") {  // l'essai B de « Restaurer les traits » (kirari compare)
+    } else if (arg == "--no-restore-lines") {  // trial B of "Restore lines" (kirari compare)
       options.given.emplace_back(arg);
     } else if (arg == "--mute") {
       options.mute = true;
@@ -367,7 +365,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
                           std::format("--snapshot-frames: \"{}\" outside 1 to {}", text, kMaxSnapshotFrames));
           options.snapshot_frames = *frames;
         } else if (name == "--truehdr-peak") {
-          // Les bornes de play.toml (limits::), 0 pour « celui de l'écran ».
+          // The bounds of play.toml (limits::), 0 for "the screen's".
           const auto setting = number<int>(text);
           const core::Range<int> range = limits::kTrueHdrPeak;
           if (!setting || !(range.contains(*setting) || *setting == 0)) {
@@ -432,7 +430,7 @@ bool PlayOptions::was_given(std::string_view name) const {
   return std::ranges::find(given, name) != given.end();
 }
 
-// --- Lecture de « bench » et « compare » ---
+// --- Reading "bench" and "compare" ---
 
 std::expected<BenchOptions, Refusal> parse_bench_options(std::span<const std::string_view> args) {
   BenchOptions options;
@@ -465,7 +463,7 @@ std::expected<BenchOptions, Refusal> parse_bench_options(std::span<const std::st
       return refuse(RefusalCode::OptionUnknown, std::format("unknown option: {}", arg));
     }
   }
-  return options;  // sans fichier : la séquence de test du lecteur (media/bench_clip.h)
+  return options;  // without a file: the player's test sequence (media/bench_clip.h)
 }
 
 std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std::string_view> args) {
@@ -525,11 +523,11 @@ std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std
   return options;
 }
 
-// --- Modèles par défaut et facteur d'interpolation ---
+// --- Default models and interpolation factor ---
 
 std::vector<std::filesystem::path> default_model_candidates(const std::filesystem::path& home,
                                                             const std::filesystem::path& bundled) {
-  // B18-06: the bundled model, checked with the package, comes before any copy outside it, whose file of the
+  // The bundled model, checked with the package, comes before any copy outside it, whose file of the
   // same name may be another version.
   std::vector<std::filesystem::path> candidates;
   if (!bundled.empty()) candidates.push_back(bundled / "onnx" / kDefaultModelFile);
@@ -547,7 +545,7 @@ std::vector<std::filesystem::path> default_rife_candidates(const std::filesystem
                                                            std::span<const std::string_view> files,
                                                            const std::filesystem::path& bundled) {
   std::vector<std::filesystem::path> dirs;
-  if (!bundled.empty()) dirs.push_back(bundled / "rife");  // the package first (B18-06)
+  if (!bundled.empty()) dirs.push_back(bundled / "rife");  // the package first
   dirs.push_back(home / kDevModelsDir / "rife");
   std::vector<std::filesystem::path> candidates;
   for (const std::filesystem::path& dir : dirs) {
@@ -558,9 +556,9 @@ std::vector<std::filesystem::path> default_rife_candidates(const std::filesystem
 
 namespace {
 
-// Le fichier donné par l'option (il doit exister), sinon le premier candidat présent. Un nom seul, sans
-// dossier (« rife_v4.25.onnx »), absent du dossier courant, se cherche dans les dossiers des candidats
-// (A18-18) : le banc et la ligne de commande nomment un modèle du catalogue sans savoir où il est installé.
+// The file given by the option (it must exist), otherwise the first candidate present. A bare name, without a
+// folder ("rife_v4.25.onnx"), missing from the current folder, is looked up in the candidates' folders: the
+// benchmark and the command line name a catalogue model without knowing where it is installed.
 std::expected<std::filesystem::path, Refusal> find_file(const std::optional<std::filesystem::path>& given,
                                                         std::string_view option, std::string_view what,
                                                         std::span<const std::filesystem::path> candidates) {
@@ -589,7 +587,7 @@ std::expected<std::filesystem::path, Refusal> find_file(const std::optional<std:
 std::expected<std::filesystem::path, Refusal> find_model(const PlayOptions& options,
                                                          std::span<const std::filesystem::path> candidates) {
   auto found = find_file(options.model, "--model", "AnimeJaNai model", candidates);
-  // La garde de sélection vaut aussi sans passer par le parseur (options internes, candidat du catalogue).
+  // The selection guard also holds without going through the parser (internal options, catalogue candidate).
   if (found && found->extension() == ".span8") return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
   return found;
 }

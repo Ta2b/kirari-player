@@ -1,7 +1,7 @@
-// Ce que l'enfant d'un banc dit à son parent (P2.11) : une ligne JSON par événement sur sa sortie standard,
+// What a bench child tells its parent: one JSON line per event on its standard output,
 //   kirari-bench {"event":"build"}
 //   kirari-bench {"event":"refusal","code":"DeviceLost","detail":"…"}
-// que le parent lit champ par champ, au lieu de chercher des mots dans le journal de l'enfant.
+// which the parent reads field by field, instead of looking for words in the child's log.
 #pragma once
 
 #include <optional>
@@ -11,21 +11,20 @@
 namespace kirari::app::play {
 
 struct ChildBenchEvent {
-  std::string
-      event;  // « build » : un moteur se construit ; « refusal » : la lecture s'est arrêtée sur un refus
-  std::string code;  // name(RefusalCode) d'un refus
+  std::string event;  // "build": an engine is being built; "refusal": playback stopped on a refusal
+  std::string code;   // name(RefusalCode) of a refusal
   std::string detail;
   friend bool operator==(const ChildBenchEvent&, const ChildBenchEvent&) = default;
 };
 
 inline constexpr std::string_view kBenchEventTag = "kirari-bench ";
 
-std::string bench_event_line(const ChildBenchEvent& event);  // sans fin de ligne
-// L'événement d'une ligne de l'enfant ; absent pour toute autre ligne, ou un JSON mal formé.
+std::string bench_event_line(const ChildBenchEvent& event);  // without a line ending
+// The event of a child's line; absent for any other line, or malformed JSON.
 std::optional<ChildBenchEvent> parse_bench_event(std::string_view line);
 
-// Dans l'enfant (--bench-out) : écrit l'événement sur la sortie standard, vidée aussitôt. Sans effet tant que
-// set_bench_child n'a pas été appelé. Sûr depuis tout fil.
+// In the child (--bench-out): writes the event to standard output, flushed at once. No effect as long as
+// set_bench_child has not been called. Safe from any thread.
 void set_bench_child(bool child);
 void tell_bench_parent(const ChildBenchEvent& event);
 

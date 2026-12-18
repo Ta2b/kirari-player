@@ -1,5 +1,5 @@
-// Écritures de fichiers hors du thread d'affichage : le contrat est dans latest_writer.h ; ici, le thread
-// d'écriture et ce qu'il laisse en cours à la sortie du processus.
+// File writes off the display thread: the contract is in latest_writer.h; here, the write thread and what it
+// leaves in progress when the process exits.
 #include "app/play/player/latest_writer.h"
 
 #include <utility>
@@ -12,7 +12,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Les états des writers détruits pendant qu'une écriture durait : wait_abandoned les attend à la sortie.
+// The states of writers destroyed while a write was still going on: wait_abandoned waits for them on exit.
 struct Abandoned {
   std::mutex mutex;
   std::vector<std::weak_ptr<void>> states;
@@ -23,7 +23,7 @@ Abandoned& abandoned() {
   return instance;
 }
 
-// Le job, dont une exception devient un refus : elle n'arrête ni le thread d'écriture ni l'affichage.
+// The job, whose exception becomes a refusal: it stops neither the write thread nor the display.
 std::expected<void, Refusal> guarded(const LatestWriter::Job& job) noexcept {
   try {
     return job();
@@ -63,17 +63,17 @@ LatestWriter::~LatestWriter() {
   }
   state_->wake.notify_all();
   if (!thread_.joinable()) return;
-  if (finished) return;  // le thread sort seul, jthread l'attend
-  // Une écriture dure encore : le thread la finit sans nous (il tient l'état), le processus l'attend à sa
-  // sortie.
+  if (finished) return;  // the thread exits by itself, jthread waits for it
+  // A write is still going on: the thread finishes it without us (it holds the state), the process waits for
+  // it on exit.
   log_channel("app")->warn("écritures encore en cours après {} ms : elles finissent en arrière-plan",
                            kFlushLimit.count());
   {
     const std::scoped_lock lock(abandoned().mutex);
     abandoned().states.emplace_back(state_);
   }
-  // Gardé au registre des fils abandonnés plutôt que détaché : à la sortie, settle_abandoned_threads sait
-  // qu'il écrit encore et choisit quick_exit plutôt que les destructeurs statiques sous ses pieds (C30-04).
+  // Kept in the registry of abandoned threads rather than detached: on exit, settle_abandoned_threads knows
+  // it is still writing and chooses quick_exit rather than running the static destructors under its feet.
   abandon_thread(std::move(thread_), [weak = std::weak_ptr<State>(state_)] {
     const std::shared_ptr<State> state = weak.lock();
     if (!state) return true;
@@ -118,7 +118,8 @@ void LatestWriter::wait_abandoned(std::chrono::milliseconds limit) {
   }
   const auto until = std::chrono::steady_clock::now() + limit;
   for (const std::weak_ptr<void>& weak : states) {
-    // Le thread tient l'état tant qu'il tourne : verrouillé ici, il est encore là ; sinon il a fini.
+    // The thread holds the state as long as it runs: locked here, it is still there; otherwise it has
+    // finished.
     const std::shared_ptr<void> alive = weak.lock();
     if (!alive) continue;
     State& state = *static_cast<State*>(alive.get());
@@ -131,14 +132,14 @@ void LatestWriter::run(const std::shared_ptr<State>& state) {
   std::unique_lock lock(state->mutex);
   while (true) {
     state->wake.wait(lock, [&state] { return state->stop || !state->pending.empty(); });
-    if (state->pending.empty()) return;  // arrêt demandé, plus rien à écrire
+    if (state->pending.empty()) return;  // stop requested, nothing more to write
     auto next = state->pending.begin();
     std::string key = next->first;
     Job job = std::move(next->second);
     state->pending.erase(next);
     ++state->running;
     lock.unlock();
-    const auto written = guarded(job);  // ne lève pas (P2.5) : l'écriture finit toujours
+    const auto written = guarded(job);  // does not throw: the write always finishes
     finish(*state, key, written);
     lock.lock();
     --state->running;

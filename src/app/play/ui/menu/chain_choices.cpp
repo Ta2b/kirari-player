@@ -1,4 +1,4 @@
-// Les choix du menu tirés d'une chaîne ouverte ; le contrat est dans chain_choices.h.
+// The menu's choices drawn from an open chain; the contract is in chain_choices.h.
 #include "app/play/ui/menu/chain_choices.h"
 
 #include <filesystem>
@@ -51,7 +51,7 @@ std::function<void(SettingsChoices&, const PlaySettings&)> motion_models_refresh
 
 namespace {
 
-// Ce que le moteur chargé calcule pour les crans de SPAN : le SPAN natif, l'INT8 sous Vulkan.
+// What the loaded engine computes for SPAN's notches: native SPAN, INT8 under Vulkan.
 TierEngine span_engine(const Player& p, const ChainEngines& c) {
   if (!c.backend) return {};
   const gpu::BackendCaps caps = c.backend->capabilities();
@@ -71,7 +71,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
   const bool gmfss_supported = c.backend && c.backend->capabilities().gmfss;
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = gmfss_supported ? probe.read(c.model_places) : GmfssAvailability{};
-  // Les modèles du poste, que SPAN tourne ou non : un agrandissement désactivé ne vide pas le menu.
+  // The machine's models, whether SPAN runs or not: a disabled upscaling does not empty the menu.
   const std::optional<ModelChoice>& span = c.model ? c.model : c.span_list;
   return SettingsChoices{
       .models = span ? span->available : std::vector<std::string>{},

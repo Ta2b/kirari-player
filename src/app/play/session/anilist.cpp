@@ -1,4 +1,4 @@
-// Une série demandée à AniList (anilist.h).
+// A series requested from AniList (anilist.h).
 #include "app/play/session/anilist.h"
 
 #include <format>
@@ -10,7 +10,7 @@ namespace kirari::app::play {
 
 namespace {
 
-// Les champs d'une série, les mêmes pour une recherche et pour la liste des candidates.
+// A series' fields, the same for a search and for the list of candidates.
 constexpr std::string_view kFields = "id idMal title{userPreferred} seasonYear episodes";
 constexpr int kAskSeconds = 10;
 
@@ -49,7 +49,7 @@ std::string anilist_candidates_request(std::string_view search) {
 }
 
 std::vector<AniListSeries> anilist_candidates(std::string_view answer) {
-  // Chaque série de la liste est l'objet qui contient sa clé « idMal ».
+  // Each series of the list is the object that contains its "idMal" key.
   std::vector<AniListSeries> out;
   for (std::size_t at = answer.find("\"idMal\""); at != std::string_view::npos && out.size() < kCandidates;
        at = answer.find("\"idMal\"", at + 1)) {

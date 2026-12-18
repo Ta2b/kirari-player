@@ -1,6 +1,6 @@
-// L'état des mises à jour (<données>/update.toml) : lecture, réécriture sans perdre les clés d'une version
-// plus récente, et les vérifications du fil de fond et du bouton « Check now », qui ne tiennent le verrou que
-// pour lire puis réécrire le fichier (B26-09, B30-02).
+// The update state (<data>/update.toml): reading, rewriting without losing the keys of a more recent version,
+// and the checks of the background thread and the "Check now" button, which only hold the lock to read then
+// rewrite the file.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -30,7 +30,7 @@ namespace fs = std::filesystem;
 
 }  // namespace
 
-// --- Format et lecture ---
+// --- Format and reading ---
 
 std::string format_update_state(const UpdateState& state) {
   toml::table root;
@@ -66,9 +66,9 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
 
 namespace {
 
-// Les clés révoquées qu'un update.toml abîmé (tronqué, édité à la main) laisse encore lire : toute suite de
-// 64 chiffres hexadécimaux entre guillemets, dans la liste après « revoked_keys ». Une clé révoquée ne
-// redevient pas crue parce que le fichier est illisible (B26-10).
+// The revoked keys a damaged update.toml (truncated, edited by hand) still lets us read: any sequence of 64
+// hexadecimal digits in quotes, in the list after "revoked_keys". A revoked key does not become trusted again
+// because the file is unreadable.
 std::vector<std::string> salvage_revoked_keys(std::string_view text) {
   std::vector<std::string> keys;
   const std::size_t name = text.find("revoked_keys");
@@ -78,7 +78,7 @@ std::vector<std::string> salvage_revoked_keys(std::string_view text) {
   if (open == std::string_view::npos) return keys;
   text.remove_prefix(open + 1);
   if (const std::size_t close = text.find(']'); close != std::string_view::npos) text = text.substr(0, close);
-  constexpr std::size_t kQuoted = 66;  // 64 chiffres et deux guillemets
+  constexpr std::size_t kQuoted = 66;  // 64 digits and two quotes
   for (std::size_t i = 0; i + kQuoted <= text.size();) {
     if (text[i] != '"' || text[i + kQuoted - 1] != '"') {
       ++i;
@@ -104,8 +104,8 @@ void forget_installed_announce(UpdateState& state, std::string_view installed) {
 }
 
 std::expected<UpdateState, Refusal> read_update_state(const fs::path& file) {
-  // Absent n'est pas illisible (C36-03) : un fichier tenu par un antivirus ne passe pas pour un état neuf,
-  // dont la sauvegarde effacerait les clés révoquées.
+  // Missing is not unreadable: a file held by an antivirus does not pass for a new state, whose save would
+  // erase the revoked keys.
   auto read = core::read_text_file_if_present(file);
   if (!read) return std::unexpected(std::move(read.error()));
   if (!*read) return UpdateState{};
@@ -123,15 +123,15 @@ std::expected<UpdateState, Refusal> read_update_state(const fs::path& file) {
 UpdateState load_update_state(const fs::path& file) {
   auto state = read_update_state(file);
   if (state) return std::move(*state);
-  log_channel("app")->warn("update.toml ne se lit pas : {}", state.error().detail);  // i18n-ok : journal
+  log_channel("app")->warn("update.toml ne se lit pas : {}", state.error().detail);  // i18n-ok: log
   return {};
 }
 
-// --- Réécriture sous verrou ---
+// --- Rewriting under the lock ---
 
 namespace {
 
-// Les clés que cette version écrit, et celles des versions qui s'appliquaient elles-mêmes : retirées.
+// The keys this version writes, and those of the versions that applied themselves: removed.
 bool own_or_obsolete_key(std::string_view key) {
   static constexpr std::array<std::string_view, 6> kOwn{
       "last_check_unix", "latest_version", "notes_url", "last_error", "revoked_keys", "last_attempt_unix"};
@@ -139,7 +139,7 @@ bool own_or_obsolete_key(std::string_view key) {
          key == "previous_version";
 }
 
-// Une à la fois dans le processus : le fil des mises à jour et le bouton « Check now » (A26-10).
+// One at a time in the process: the updates thread and the "Check now" button.
 std::mutex& update_state_mutex() {
   static std::mutex mutex;
   return mutex;
@@ -152,7 +152,7 @@ std::string merge_update_state(std::string_view previous, const UpdateState& sta
   toml::parse_result before = toml::parse(previous);
   if (!before) return own;
   toml::table merged = toml::parse(own).table();
-  // Les clés d'une version plus récente restent : un retour à celle-ci les retrouve (A36-05).
+  // The keys of a more recent version stay: going back to it finds them again.
   for (auto&& [key, node] : before.table())
     if (!own_or_obsolete_key(key.str())) merged.insert(key, node);
   std::ostringstream out;
@@ -162,10 +162,10 @@ std::string merge_update_state(std::string_view previous, const UpdateState& sta
 
 std::expected<void, Refusal> save_update_state(const fs::path& file, const UpdateState& state) {
   auto read = core::read_text_file_if_present(file);
-  if (!read) return std::unexpected(std::move(read.error()));  // C36-03 : jamais écrit par-dessus l'inconnu
+  if (!read) return std::unexpected(std::move(read.error()));  // never written over the unknown
   const std::string previous = read->value_or(std::string());
   if (!previous.empty() && !toml::parse(previous)) {
-    // Un fichier illisible va être remplacé : sa copie reste à côté, pour qui voudrait y regarder (B26-10).
+    // An unreadable file is about to be replaced: its copy stays alongside, for whoever wants to look at it.
     fs::path backup = file;
     backup += ".bak";
     if (const auto kept = core::write_text_atomically(backup, previous); !kept)
@@ -178,7 +178,7 @@ std::expected<void, Refusal> change_update_state(const fs::path& file,
                                                  const std::function<void(UpdateState&)>& change) {
   const std::scoped_lock lock(update_state_mutex());
   auto read = read_update_state(file);
-  if (!read) return std::unexpected(std::move(read.error()));  // C36-03 : rien n'est réécrit
+  if (!read) return std::unexpected(std::move(read.error()));  // nothing is rewritten
   UpdateState state = std::move(*read);
   const UpdateState before = state;
   change(state);
@@ -186,19 +186,19 @@ std::expected<void, Refusal> change_update_state(const fs::path& file,
   return save_update_state(file, state);
 }
 
-// --- Vérifications ---
+// --- Checks ---
 
 namespace {
 
-// L'état du fichier, lu sous le verrou ; le réseau, lui, ne le tient jamais (B26-09, B30-02) : « Check now »
-// pendant une vérification de fond, ou la fermeture du lecteur, n'attendent pas quarante secondes de curl.
+// The file's state, read under the lock; the network never holds it: "Check now" during a background check,
+// or closing the player, do not wait forty seconds for curl.
 UpdateState load_locked(const fs::path& file) {
   const std::scoped_lock lock(update_state_mutex());
   return load_update_state(file);
 }
 
-// Ce qu'une vérification a changé (after par rapport à before) se reporte sur l'état du fichier tel qu'il est
-// maintenant : une autre vérification, ou une clé révoquée entre-temps, n'est pas écrasée.
+// What a check changed (after compared with before) is carried over to the file's state as it is now: another
+// check, or a key revoked in the meantime, is not overwritten.
 void adopt_check(UpdateState& current, const UpdateState& before, const UpdateState& after) {
   if (after.last_check_unix != before.last_check_unix) current.last_check_unix = after.last_check_unix;
   if (after.last_attempt_unix != before.last_attempt_unix)
@@ -226,15 +226,15 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
 void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency frequency, bool may_check,
                           std::int64_t now_unix, const std::stop_token& stop, const UpdateFetch& get) {
   if (!may_check) return;
-  // C36-03 : un update.toml qui ne se lit pas cette fois (antivirus) fait sauter la vérification, plutôt
-  // qu'elle ne tourne sans les clés révoquées.
+  // An update.toml that cannot be read this time (antivirus) makes the check skip, rather than run without
+  // the revoked keys.
   std::expected<UpdateState, Refusal> read;
   {
     const std::scoped_lock lock(update_state_mutex());
     read = read_update_state(file);
   }
   if (!read) {
-    log_channel("app")->warn("update.toml ne se lit pas, vérification remise : {}",  // i18n-ok : journal
+    log_channel("app")->warn("update.toml ne se lit pas, vérification remise : {}",  // i18n-ok: log
                              read.error().detail);
     return;
   }
@@ -244,7 +244,7 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
   const auto message = run_update_check(after, stop, get, now_unix);
   if (const auto kept = keep_check(file, before, after); !kept)
     log_channel("app")->warn("update.toml : {}", kept.error().detail);
-  log_channel("app")->info("mise à jour : {}",  // i18n-ok : journal
+  log_channel("app")->info("mise à jour : {}",  // i18n-ok: log
                            message ? *message : message.error().detail);
 }
 
@@ -265,10 +265,10 @@ std::expected<std::string, Refusal> check_updates_now(const fs::path& file, cons
 bool update_due(const UpdateState& state, UpdateMode mode, UpdateFrequency frequency, std::int64_t now_unix) {
   if (mode == UpdateMode::Never) return false;
   if (frequency == UpdateFrequency::Launch) return true;
-  // Une horloge revenue en arrière : vérifier, plutôt que d'attendre qu'elle rattrape la date gardée.
+  // A clock that went backwards: check, rather than waiting for it to catch up with the kept date.
   if (now_unix < state.last_check_unix || now_unix < state.last_attempt_unix) return true;
-  // Une tentative récente restée sans réponse (pas de réseau) : un nouvel essai au bout d'une heure, pas de
-  // la période entière (A26-07).
+  // A recent attempt that got no answer (no network): a new attempt after an hour, not after the whole
+  // period.
   if (state.last_attempt_unix > state.last_check_unix &&
       now_unix - state.last_attempt_unix < kUpdateRetrySeconds)
     return false;

@@ -1,7 +1,7 @@
-// L'image de la carte « Épisode suivant » : une image clé du prochain épisode, prise juste après son
-// opening pour ne rien divulgâcher (sa fin connue par theme_cache.h, la comparaison d'épisodes l'ayant
-// gardée pour les deux), sinon à kFallbackShare de sa durée. Lue en fond dès que l'épisode suivant est connu,
-// par un décodeur logiciel d'un thread (media/keyframe_preview.h) : une seule image, quelques ms.
+// The image of the "Next episode" card: a keyframe of the next episode, taken just after its opening so as to
+// spoil nothing (its end known through theme_cache.h, the episode comparison having kept it for both),
+// otherwise at kFallbackShare of its duration. Read in the background as soon as the next episode is known,
+// by a single-threaded software decoder (media/keyframe_preview.h): a single frame, a few ms.
 #pragma once
 
 #include <filesystem>
@@ -27,11 +27,11 @@ class NextPreview {
   NextPreview(const NextPreview&) = delete;
   NextPreview& operator=(const NextPreview&) = delete;
 
-  // L'épisode suivant (rien : pas d'aperçu) ; store : themes.tsv. Le même fichier garde son image.
+  // The next episode (nothing: no preview); store: themes.tsv. The same file keeps its image.
   void set(std::optional<std::filesystem::path> next, std::filesystem::path store);
-  // L'image est arrivée depuis le dernier appel : l'interface se recompose pour la montrer.
+  // The image has arrived since the last call: the interface is recomposed to show it.
   bool take_fresh();
-  // L'image, si elle est prête. Thread de l'interface.
+  // The image, if it is ready. Interface thread.
   std::optional<PreviewTile> tile();
   void release_texture() { texture_.release(); }
 

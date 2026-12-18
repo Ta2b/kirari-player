@@ -1,4 +1,4 @@
-// Général > Application (settings_system.h).
+// General > Application (settings_system.h).
 #include "app/play/ui/menu/settings_system.h"
 
 #include <algorithm>
@@ -35,7 +35,7 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
-// --- Lecteur par défaut, langue et taille de l'interface ---
+// --- Default player, interface language and size ---
 
 void default_player_page(const PlayerPlace& place, SystemNote& last, bool already_default) {
   section(i18n::tr("Default player"));
@@ -78,9 +78,9 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 }
 
 bool interface_language_combo(const char* label, std::string& code) {
-  // Les noms des langues restent dans leur langue ; « Système » dit celle qu'il donne ici.
+  // The languages' names stay in their own language; "System" states the one it gives here.
   const auto name = [](i18n::Language language) {
-    return language == i18n::Language::French ? "Français" : "English";  // i18n-ok : noms des langues
+    return language == i18n::Language::French ? "Français" : "English";  // i18n-ok: language names
   };
   const std::string system =
       i18n::tr_format("System ({})", name(interface_language(kSystemInterfaceLanguage)));
@@ -104,7 +104,7 @@ bool interface_language_combo(const char* label, std::string& code) {
 
 namespace {
 
-// Taille de l'interface : automatique, ou de 100 à 200 % par pas de 25.
+// Interface size: automatic, or from 100 to 200 % in steps of 25.
 void ui_scale_combo(int& percent) {
   const std::string automatic = i18n::tr("Automatic");
   const std::string shown = percent == 0 ? automatic : std::format("{} %", percent);
@@ -122,7 +122,7 @@ void ui_scale_combo(int& percent) {
                       "Automatic."));
 }
 
-// Une pastille de la teinte devant son nom : la couleur se voit avant d'être choisie.
+// A badge of the hue before its name: the colour can be seen before it is chosen.
 bool accent_item(AccentColor color, bool selected) {
   const float side = ImGui::GetTextLineHeight();
   const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -140,10 +140,10 @@ bool accent_item(AccentColor color, bool selected) {
 
 }  // namespace
 
-// La couleur d'accent : quatre teintes de même clarté (theme.cpp), prises en direct.
+// The accent colour: four hues of the same lightness (theme.cpp), taken live.
 void accent_combo(AccentColor& color) {
   constexpr AccentColor kDefault = AccentColor::Cyan;  // PlaySettings::accent
-  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) : label rend un littéral
+  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
   if (panel::combo(i18n::tr("Accent colour"), label(color).data(), color != kDefault)) {
     for (int i = 0; i < kAccentColorCount; ++i) {
       const auto each = static_cast<AccentColor>(i);
@@ -171,16 +171,16 @@ void language_section(PlaySettings& d) {
   panel::check(i18n::tr("Reduce animations"), d.reduce_motion, PlaySettings{}.reduce_motion,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});
-  // La langue se pose par apply_live (lecture) ou à l'accueil quand elle change, pas ici à chaque image
-  // (C23-11).
+  // The language is set by apply_live (playback) or on the home screen when it changes, not here at each
+  // frame.
 }
 
-// --- Mises à jour ---
+// --- Updates ---
 
 namespace {
 
-// A23-04 : update.toml relu à l'ouverture de la page, après une vérification, puis toutes les deux secondes
-// (le fil des mises à jour peut l'écrire), pas à chaque image.
+// update.toml read again when the page opens, after a check, then every two seconds (the updates thread may
+// write it), not at each frame.
 const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& file) {
   const auto now = std::chrono::steady_clock::now();
   if (!note.state || now - note.read_at > std::chrono::seconds(2)) {
@@ -201,13 +201,13 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     result.pending.reset();
     result.text = done ? *done : visible_error(done.error());
     result.refused = !done;
-    result.state.reset();  // la vérification vient de réécrire update.toml
+    result.state.reset();  // the check has just rewritten update.toml
   }
   const UpdateState& state = page_state(result, state_file);
 
-  // Une simple notification (updater.h) : une version existe, et où la prendre ; rien ne s'installe.
+  // A simple notification (updater.h): a version exists, and where to get it; nothing is installed.
   section(i18n::tr("Updates"));
-  // Une seule liste, comme chez Dolphin : « Jamais » ou la fréquence des notifications.
+  // A single list, as in Dolphin: "Never" or the frequency of notifications.
   struct Choice {
     UpdateMode mode;
     UpdateFrequency frequency;
@@ -268,8 +268,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     result.refused = false;
   }
   ImGui::EndDisabled();
-  // La page de la release (ses notes, du manifeste signé, en https), sinon celle des releases : l'utilisateur
-  // y prend l'archive ou l'installeur.
+  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
+  // user takes the archive or the installer there.
   if (!state.latest_version.empty()) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Download page"))) {
@@ -290,11 +290,11 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     note(i18n::tr_format("The last check failed: {}", i18n::tr_view(state.last_error)));
 }
 
-// --- Signaler un problème ---
+// --- Report a problem ---
 
 namespace {
 
-// Encode une valeur pour une chaîne de requête (tout ce qui n'est pas non réservé passe en %XX).
+// Encodes a value for a query string (everything that is not unreserved becomes %XX).
 std::string url_encoded(std::string_view text) {
   std::string out;
   for (const char raw : text) {
@@ -308,9 +308,9 @@ std::string url_encoded(std::string_view text) {
   return out;
 }
 
-// La page du signalement avec ce que le lecteur sait déjà : version, carte graphique et pilote vidéo
-// (B39-06). Aucun chemin n'y passe. Le dépôt est celui qui porte le formulaire
-// (.github/ISSUE_TEMPLATE/bug.yml) : le dépôt des releases, lui, n'a pas ce formulaire.
+// The report page with what the player already knows: version, graphics card and video driver. No path goes
+// through it. The repository is the one that carries the form (.github/ISSUE_TEMPLATE/bug.yml): the releases
+// repository does not have this form.
 std::string issue_url(const std::string& gpu_name) {
   std::string url = "https://github.com/Ta2b/kirari-player/issues/new?template=bug.yml";
   url += "&version=" + url_encoded(installed_version());
@@ -322,8 +322,8 @@ std::string issue_url(const std::string& gpu_name) {
 
 void report_problem_section(const PlayerPlace& place, const std::string& gpu_name) {
   const std::string issue = issue_url(gpu_name);
-  // Ce que le dernier clic a donné, montré sous le bouton.
-  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) : le seul thread de l'interface
+  // What the last click gave, shown under the button.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the only interface thread
   static std::string last;
   section(i18n::tr("Report a problem"));
   if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {

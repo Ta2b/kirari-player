@@ -1,4 +1,4 @@
-// La série confirmée pour un dossier (series_folders.h) : un fichier texte réécrit d'un coup.
+// The series confirmed for a folder (series_folders.h): a text file rewritten in one go.
 #include "app/play/session/series_folders.h"
 
 #include <expected>
@@ -19,7 +19,7 @@ struct Entry {
   std::string path;
 };
 
-// suivi, AniList, MyAnimeList, épisodes, titre, chemin ; séparés par des tabulations.
+// tracking, AniList, MyAnimeList, episodes, title, path; separated by tabs.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
   if (fields.size() != 6 || fields[5].empty() || (fields[0] != "0" && fields[0] != "1")) return std::nullopt;
@@ -60,7 +60,7 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   const auto key = tsv::path_field(folder);
   if (!key) return refuse(RefusalCode::FileUnreadable, "dossier introuvable : série non retenue");
   const std::scoped_lock lock(writers());
-  // Illisible : refusé, sinon la réécriture perdrait toutes les autres entrées.
+  // Unreadable: refused, otherwise the rewrite would lose all the other entries.
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);

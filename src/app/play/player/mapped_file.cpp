@@ -1,4 +1,4 @@
-// Projection d'un fichier en mémoire, Windows et POSIX : le contrat est dans mapped_file.h.
+// Mapping a file into memory, Windows and POSIX: the contract is in mapped_file.h.
 #include "app/play/player/mapped_file.h"
 
 #include <cstdint>
@@ -14,8 +14,8 @@
 
 namespace kirari::app::play {
 
-// La taille vient du fichier ouvert, pas du chemin (A18-14) : une police remplacée ou tronquée entre les deux
-// ne laisse pas une taille plus grande que la projection.
+// The size comes from the open file, not from the path: a font replaced or truncated between the two does not
+// leave a size larger than the mapping.
 std::shared_ptr<MappedFile> MappedFile::open(const std::filesystem::path& path, std::size_t max_bytes) {
   std::shared_ptr<MappedFile> mapped(new MappedFile());
 #ifdef _WIN32
@@ -33,7 +33,7 @@ std::shared_ptr<MappedFile> MappedFile::open(const std::filesystem::path& path, 
   CloseHandle(file);
   if (mapping == nullptr) return nullptr;
   void* view = MapViewOfFile(mapping, FILE_MAP_COPY, 0, 0, size);
-  CloseHandle(mapping);  // la vue garde la projection
+  CloseHandle(mapping);  // the view keeps the mapping
   if (view == nullptr) return nullptr;
 #else
   const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
@@ -45,7 +45,7 @@ std::shared_ptr<MappedFile> MappedFile::open(const std::filesystem::path& path, 
   }
   const auto size = static_cast<std::size_t>(facts.st_size);
   void* view = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
-  ::close(fd);  // la projection garde le fichier
+  ::close(fd);  // the mapping keeps the file
   if (view == MAP_FAILED) return nullptr;
 #endif
   mapped->data_ = static_cast<unsigned char*>(view);

@@ -1,4 +1,4 @@
-// Les entrées d'essai de --keys ; le contrat est dans scripted_input.h.
+// The --keys trial inputs; the contract is in scripted_input.h.
 #include "app/play/session/scripted_input.h"
 
 #include <charconv>
@@ -17,8 +17,8 @@
 
 namespace kirari::app::play {
 
-// « mouse=XxY » ou « click=XxY » de --keys : la souris passe (et clique) à ce point de la
-// fenêtre (fractions de sa taille).
+// "mouse=XxY" or "click=XxY" of --keys: the mouse moves to (and clicks) this point of the window (fractions
+// of its size).
 std::optional<std::pair<float, float>> mouse_point(std::string_view text) {
   if (!text.starts_with("mouse=") && !text.starts_with("click=")) return std::nullopt;
   text.remove_prefix(6);
@@ -34,8 +34,8 @@ std::optional<std::pair<float, float>> mouse_point(std::string_view text) {
   return std::pair{x, y};
 }
 
-// « wheel=N » : N crans vers le haut (négatif : vers le bas) ; « hwheel=N » : vers la droite (négatif : vers
-// la gauche), comme un pavé tactile. Là où est la souris.
+// "wheel=N": N notches up (negative: down); "hwheel=N": to the right (negative: to the left), like a
+// touchpad. Where the mouse is.
 void push_wheel(const std::string& name, SDL_Window* window) {
   const bool across = name.starts_with("hwheel=");
   int notches = 0;
@@ -54,12 +54,12 @@ void push_wheel(const std::string& name, SDL_Window* window) {
   SDL_PushEvent(&wheel);
 }
 
-// Touche pressée d'office (--keys) : un événement SDL de plus dans la file, comme le clavier.
-// « mouse=XxY » déplace la souris (la barre de lecture paraît), « click=XxY » y clique, « wheel=N » et
-// « hwheel=N » tournent la molette (push_wheel) : les pages du menu se parcourent ainsi.
+// Key pressed automatically (--keys): one more SDL event in the queue, like the keyboard. "mouse=XxY" moves
+// the mouse (the playback bar appears), "click=XxY" clicks there, "wheel=N" and "hwheel=N" turn the wheel
+// (push_wheel): the menu's pages are scrolled this way.
 void press(const std::string& name, SDL_Window* window) {
-  if (name.starts_with("drop=")) {           // un fichier glissé sur la fenêtre
-    static std::deque<std::string> dropped;  // SDL garde le pointeur jusqu'à la lecture de l'événement
+  if (name.starts_with("drop=")) {           // a file dropped on the window
+    static std::deque<std::string> dropped;  // SDL keeps the pointer until the event is read
     dropped.push_back(name.substr(5));
     SDL_Event drop{};
     drop.type = SDL_EVENT_DROP_FILE;
@@ -69,7 +69,7 @@ void press(const std::string& name, SDL_Window* window) {
     SDL_PushEvent(&drop);
     return;
   }
-  if (name.starts_with("size=")) {  // la fenêtre redimensionnée, en pixels de fenêtre (banc de l'interface)
+  if (name.starts_with("size=")) {  // the window resized, in window pixels (interface bench)
     const std::string_view text = std::string_view(name).substr(5);
     const std::size_t cross = text.find('x');
     int w = 0;
@@ -120,7 +120,7 @@ void press(const std::string& name, SDL_Window* window) {
   event.type = SDL_EVENT_KEY_DOWN;
   event.key.windowID = SDL_GetWindowID(window);
   std::string_view key = name;
-  if (key.starts_with("ctrl+")) {  // « ctrl+2 » : Ctrl tenu
+  if (key.starts_with("ctrl+")) {  // "ctrl+2": Ctrl held
     event.key.mod = SDL_KMOD_LCTRL;
     key.remove_prefix(5);
   }
@@ -132,7 +132,7 @@ void press(const std::string& name, SDL_Window* window) {
   }
   log_channel("app")->info("--keys : {}", name);
   SDL_PushEvent(&event);
-  // La touche relâchée suit : sans elle, l'assistant au clavier (A25-14) la verrait tenue et la répéterait.
+  // The key release follows: without it, the keyboard assistant would see it held and repeat it.
   event.type = SDL_EVENT_KEY_UP;
   event.key.down = false;
   SDL_PushEvent(&event);
@@ -140,8 +140,8 @@ void press(const std::string& name, SDL_Window* window) {
 
 std::optional<ExportJob> scripted_export(std::string_view name, const PlaySettings& running,
                                          const media::TrackInfo& video, const std::filesystem::path& source) {
-  // « export-lossless » : FFV1 sans perte, encodé par le processeur (les bancs de qualité, une machine sans
-  // encodeur matériel).
+  // "export-lossless": lossless FFV1, encoded by the CPU (quality benches, a machine without a hardware
+  // encoder).
   const bool lossless = name == "export-lossless" || name.starts_with("export-lossless=");
   const std::string_view key = lossless ? std::string_view("export-lossless") : std::string_view("export");
   if (name != key && !name.starts_with(std::string(key) + "=")) return std::nullopt;

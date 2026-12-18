@@ -1,4 +1,4 @@
-// L'épisode regardé montré sur Discord (discord_presence.h).
+// The episode being watched shown on Discord (discord_presence.h).
 #include "app/play/session/discord_presence.h"
 
 #include <array>
@@ -24,10 +24,10 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr std::chrono::seconds kRejoinEvery{15};  // Discord cherché de nouveau, s'il ne tourne pas
-constexpr std::int64_t kDriftMs = 2000;           // un temps qui glisse moins ne vaut pas un envoi
-constexpr int kActivityWatching = 3;              // type d'activité « Regarde »
-constexpr int kStatusShowsDetails = 2;            // la liste des membres montre la série, pas « Kirari »
+constexpr std::chrono::seconds kRejoinEvery{15};  // Discord looked for again, if it is not running
+constexpr std::int64_t kDriftMs = 2000;           // a time that slides less is not worth a send
+constexpr int kActivityWatching = 3;              // "Watching" activity type
+constexpr int kStatusShowsDetails = 2;            // the member list shows the series, not "Kirari"
 
 std::string roman(int n) {
   constexpr std::array<std::string_view, 10> kRoman{"",  "i",  "ii",  "iii",  "iv",
@@ -40,7 +40,7 @@ bool within_drift(const std::optional<std::int64_t>& a, const std::optional<std:
   return !a || std::llabs(*a - *b) < kDriftMs;
 }
 
-// Le même affichage, au glissement du temps près.
+// The same display, apart from the sliding of time.
 bool same_shown(const std::optional<DiscordShown>& a, const std::optional<DiscordShown>& b) {
   if (a.has_value() != b.has_value()) return false;
   return !a || (a->lines == b->lines && within_drift(a->start_ms, b->start_ms) &&
@@ -61,7 +61,7 @@ bool title_says_season(std::string_view title, int season) {
   const std::string t = core::ascii_lower(title);
   for (const std::string_view word : {"season", "saison", "part ", "cour", "2nd", "3rd", "4th", "5th"})
     if (t.find(word) != std::string::npos) return true;
-  // Un mot seul qui vaut le numéro : « Mushoku Tensei II: … », « Oshi no Ko 2 ».
+  // A single word worth the number: "Mushoku Tensei II: …", "Oshi no Ko 2".
   const std::string number = std::to_string(season);
   const std::string numeral = roman(season);
   std::string word;
@@ -109,7 +109,7 @@ std::string discord_activity_command(const std::optional<DiscordShown>& shown, l
                      activity, json_quoted(nonce));
 }
 
-// --- Le fil qui parle à Discord ---
+// --- The thread that talks to Discord ---
 
 DiscordPresence::~DiscordPresence() {
   thread_.request_stop();
@@ -144,7 +144,7 @@ void DiscordPresence::run(const std::stop_token& stop) {
       asked = asked_;
     }
     const auto now = std::chrono::steady_clock::now();
-    // Discord rejoint (lancé après Kirari, ou relancé) : l'activité est renvoyée, même inchangée.
+    // Discord joined (started after Kirari, or restarted): the activity is sent again, even unchanged.
     if (!discord.is_open() && wanted && (!tried || now - *tried >= kRejoinEvery)) {
       tried = now;
       if (auto opened = discord.open(kDiscordClientId, places); opened) {

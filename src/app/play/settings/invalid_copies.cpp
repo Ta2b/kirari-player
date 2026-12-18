@@ -1,4 +1,4 @@
-// Le plafond des copies d'un fichier de réglages mis de côté ; le contrat est dans invalid_copies.h.
+// The cap on the copies of a settings file set aside; the contract is in invalid_copies.h.
 #include "app/play/settings/invalid_copies.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ void prune_invalid_copies(const std::filesystem::path& path, std::size_t kept) {
     if (core::to_utf8(it->path().filename()).starts_with(prefix)) copies.push_back(it->path());
   }
   if (copies.size() <= kept) return;
-  std::ranges::sort(copies);  // AAAAMMJJ-HHMMSS : l'ordre des noms est celui des dates
+  std::ranges::sort(copies);  // YYYYMMDD-HHMMSS: the order of the names is that of the dates
   for (std::size_t i = 0; i + kept < copies.size(); ++i) {
     std::error_code gone;
     std::filesystem::remove(copies[i], gone);

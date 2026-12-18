@@ -1,5 +1,5 @@
-// Petits pas de play() (player.cpp) : la machine que l'ouverture lit et celle vue de l'écran, la relance
-// après perte du GPU, la reprise lue hors de la fenêtre, la chaîne refaite pour un nouvel écran.
+// Small steps of play() (player.cpp): the machine the opening reads and the one seen from the screen, the
+// relaunch after a GPU loss, the resume point read off the window, the chain rebuilt for a new screen.
 #pragma once
 
 #include <cstdint>
@@ -23,37 +23,35 @@ namespace kirari::app::play {
 
 struct PlayerPaths;
 
-// Ce que l'ouverture d'une vidéo lit de la machine pour le préréglage : sa tranche (la mesure de bench.toml
-// si elle est de cette carte et de ce moteur, sinon l'estimation), l'exploration du banc et ses unités
-// matricielles. Un essai du benchmark (bench_level) impose son niveau (ou l'estimé), sans exploration ni
-// calibration ni réglage de play.toml (chosen passe en Auto), et joue la chaîne que l'Auto jouera à ce
-// niveau : sans unités matricielles, ArtCNN C4F16 à la place de SPAN, comme la calibration
-// (calibration_models).
+// What the opening of a video reads from the machine for the preset: its tier (the bench.toml measurement if
+// it is from this card and this engine, otherwise the estimate), the benchmark's exploration and its matrix
+// units. A benchmark run (bench_level) imposes its level (or the estimated one), without exploration,
+// calibration or play.toml setting (chosen goes to Auto), and plays the chain Auto will play at that level:
+// without matrix units, ArtCNN C4F16 in place of SPAN, like the calibration (calibration_models).
 struct OpeningMachine {
   Tier tier = Tier::Normal;
-  const BenchResult* explored = nullptr;  // dans measured
+  const BenchResult* explored = nullptr;  // in measured
   bool bench = false;
   bool matrices = true;
 };
 OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchResult>& measured, bool on_cuda,
                                PlayOptions& file_options, PlaySettings& chosen);
-// La machine vue de l'écran où est la fenêtre : à l'ouverture, et quand elle change d'écran (B29-01).
-// explored : l'exploration du banc quand elle vaut pour cette carte ; calibrated : la calibration de l'écran
-// ; matrices : Machine::matrices.
+// The machine as seen from the screen the window is on: at opening, and when it changes screen. explored: the
+// benchmark's exploration when it holds for this card; calibrated: the screen's calibration; matrices:
+// Machine::matrices.
 Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
                    std::optional<CalibratedChain> calibrated, bool matrices);
-// A31-02 : la relance après une perte du GPU, sauf une seconde dans la minute.
+// The relaunch after a GPU loss, except for a second one within the minute.
 bool relaunch_allowed(bool lost_recently, std::int64_t launched_s);
-// B29-08 : weakly_canonical et file_size sur un partage lent, hors du thread de la fenêtre.
+// weakly_canonical and file_size on a slow share, off the window's thread.
 std::optional<std::int64_t> resume_from(const std::filesystem::path& store,
                                         const std::filesystem::path& file);
-// La machine à laquelle une calibration se compare (A25-02, A07-05), écran compris (hauteur et fréquence,
-// C37-08).
+// The machine a calibration is compared with, screen included (height and refresh rate).
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
                                  const core::Settings& engines, const PlayerPaths& paths);
-// B29-01 : la chaîne du préréglage pour le nouvel écran ; Personnalisé reste tel quel (apply_preset). Un
-// raccourci de séance (Ctrl+I) garde son interpolation.
+// The preset's chain for the new screen; Custom stays as is (apply_preset). A session shortcut (Ctrl+I) keeps
+// its interpolation.
 PlaySettings rederived(const PlaySettings& settings, const Machine& machine, const core::SourceInfo& source,
                        const PlayOptions& file_options, const KeptChoices& kept);
 

@@ -1,5 +1,5 @@
-// Travaux pompés : le contrat est dans pumped_task.h ; ici, le registre des threads abandonnés et l'attente
-// fenêtre cachée après la croix.
+// Pumped work: the contract is in pumped_task.h; here, the registry of abandoned threads and the wait with
+// the window hidden after the close button.
 #include "app/play/player/pumped_task.h"
 
 #include <algorithm>
@@ -44,11 +44,11 @@ AbandonedRegistry& abandoned() {
   return registry;
 }
 
-// Joint ceux qui ont fini ; rend le nombre de ceux qui restent. Sous le verrou du registre.
+// Joins those that have finished; returns the number of those that remain. Under the registry's lock.
 std::size_t reap(std::vector<Left>& threads) {
   std::erase_if(threads, [](Left& each) {
     if (!each.finished()) return false;
-    if (each.thread.joinable()) each.thread.join();  // le corps a rendu son résultat : join immédiat
+    if (each.thread.joinable()) each.thread.join();  // the body returned its result: immediate join
     return true;
   });
   return threads.size();
@@ -79,7 +79,7 @@ std::size_t abandoned_running(Abandoned kind) {
 }
 
 void finish_after_close(std::string_view name, const std::function<bool()>& finished) {
-  // Les fenêtres se cachent : la croix a répondu. SDL_GetWindows rend une copie à libérer.
+  // The windows hide: the close button has answered. SDL_GetWindows returns a copy to free.
   const bool video = SDL_WasInit(SDL_INIT_VIDEO) != 0;
   int count = 0;
   if (SDL_Window** windows = video ? SDL_GetWindows(&count) : nullptr) {

@@ -1,7 +1,7 @@
-// La connexion d'un compte AniList ou MyAnimeList depuis le menu (Général > Application > Avancé, listes
-// d'anime), en fond pour que le menu reste fluide : le jeton collé se vérifie (AniList), ou le retour de la
-// page d'autorisation s'attend sur 127.0.0.1 et s'échange contre un jeton (MyAnimeList, list_login.h). Le
-// compte trouvé est gardé dans list-accounts.tsv (list_accounts.h). Une connexion à la fois.
+// Connecting an AniList or MyAnimeList account from the menu (General > Application > Advanced, anime lists),
+// in the background so that the menu stays smooth: the pasted token is checked (AniList), or the return from
+// the authorization page is awaited on 127.0.0.1 and exchanged for a token (MyAnimeList, list_login.h). The
+// account found is kept in list-accounts.tsv (list_accounts.h). One connection at a time.
 #pragma once
 
 #include <expected>
@@ -19,11 +19,12 @@
 namespace kirari::app::play {
 
 struct ListLoginState {
-  std::optional<ListService> busy;  // une connexion en cours
-  bool waiting_browser = false;     // MyAnimeList : le retour de la page n'est pas encore venu
+  std::optional<ListService> busy;  // a connection in progress
+  bool waiting_browser = false;     // MyAnimeList: the return from the page has not come yet
   std::optional<ListService> failed;
-  std::string error;  // la dernière connexion refusée, lisible
-  int serial = 0;     // compte les connexions et déconnexions abouties : de quoi relire les comptes
+  std::string error;  // the last refused connection, readable
+  int serial = 0;     // counts the successful connections and disconnections: enough to read the accounts
+                      // again
 };
 
 class ListLoginJob {
@@ -33,11 +34,11 @@ class ListLoginJob {
   ListLoginJob(const ListLoginJob&) = delete;
   ListLoginJob& operator=(const ListLoginJob&) = delete;
 
-  // AniList : le jeton (ou l'adresse) collé depuis la page que le menu a ouverte (anilist_login_url).
+  // AniList: the token (or the address) pasted from the page the menu opened (anilist_login_url).
   void paste_anilist(std::string pasted);
-  // MyAnimeList : l'attente du retour commence ; l'adresse à ouvrir dans le navigateur.
+  // MyAnimeList: the wait for the return begins; the address to open in the browser.
   std::string start_mal();
-  // MyAnimeList : l'adresse de la page d'erreur, si le retour n'a pas pu venir (port pris).
+  // MyAnimeList: the address of the error page, if the return could not come (port taken).
   void paste_mal(std::string pasted);
   void cancel();
   void disconnect(ListService service);
@@ -46,7 +47,7 @@ class ListLoginJob {
   ListAccounts accounts() const;
 
  private:
-  // browser : l'attente du retour de MyAnimeList, que paste_mal arrête.
+  // browser: the wait for MyAnimeList's return, which paste_mal stops.
   void launch(ListService service, std::function<void(const std::stop_token&)> work,
               std::optional<std::stop_source> browser = std::nullopt);
   void finish(ListService service, std::expected<ListAccount, Refusal> found);
@@ -58,8 +59,8 @@ class ListLoginJob {
   ListAccounts accounts_;
   std::optional<MalLogin> mal_;
   std::optional<std::string> mal_pasted_;
-  std::stop_source browser_wait_;  // arrêté par paste_mal : l'adresse collée prend la place du retour
-  std::jthread thread_;            // en dernier : arrêté et rejoint avant le reste
+  std::stop_source browser_wait_;  // stopped by paste_mal: the pasted address takes the place of the return
+  std::jthread thread_;            // last: stopped and joined before the rest
 };
 
 }  // namespace kirari::app::play

@@ -1,5 +1,5 @@
-// L'activation par xdg_activation_v1 (interface dans wayland_activation.h) ; sans wayland-client à la
-// compilation, toujours faux.
+// Activation through xdg_activation_v1 (interface in wayland_activation.h); without wayland-client at build
+// time, always false.
 #include "app/play/screen/wayland_activation.h"
 
 #ifdef KIRARI_WITH_WAYLAND_PRESENTATION
@@ -43,8 +43,8 @@ bool wayland_activate(SDL_Window* window, std::string_view token) {
   auto* surface = static_cast<wl_surface*>(
       SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr));
   if (display == nullptr || surface == nullptr) return false;
-  // Une file à nous, comme placebo_wayland.cpp : les événements du registre ne passent pas par la boucle de
-  // SDL. Un aller-retour suffit (les globaux), puis la demande part avec le flush.
+  // A queue of our own, like placebo_wayland.cpp: the registry's events do not go through SDL's loop. One
+  // round trip is enough (the globals), then the request goes out with the flush.
   wl_event_queue* queue = wl_display_create_queue(display);
   auto* wrapper = static_cast<wl_display*>(wl_proxy_create_wrapper(display));
   bool done = false;

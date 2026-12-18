@@ -1,7 +1,7 @@
-// Ce que l'Auto prend de chaque génération NVIDIA (a-faire-1-0, point 2) : une ligne par génération, ce que
-// la carte sait faire pour Kirari et, pour chaque choix, s'il est mesuré ou déduit. Seule l'Ada est mesurée
-// (RTX 4070 Ti, la carte du poste de mesure) ; les autres sont déduites de son architecture face à l'Ada. La
-// tranche de chaque carte reste celle de data/gpu_tiers.toml (son débit FP16 matriciel face à la 4070 Ti).
+// What Auto takes from each NVIDIA generation: one row per generation, what the card can do for Kirari and,
+// for each choice, whether it is measured or deduced. Only Ada is measured (RTX 4070 Ti, the measurement
+// machine's card); the others are deduced from their architecture compared with Ada. Each card's tier stays
+// that of data/gpu_tiers.toml (its FP16 matrix throughput compared with the 4070 Ti).
 #pragma once
 
 #include <optional>
@@ -15,17 +15,16 @@ enum class NvidiaGeneration : unsigned char { Turing, Ampere, Ada, Hopper, Black
 struct GenerationRow {
   NvidiaGeneration generation;
   std::string_view name;
-  std::span<const std::string_view> archs;  // « sm75 », « sm86 »…
+  std::span<const std::string_view> archs;  // "sm75", "sm86"…
   bool span_native = false;                 // SPAN FP16 natif (SpanFp8Net::supported_fp16_device)
-  bool gmflow_fast = false;                 // noyaux f16 de GMFlow rapide (nets/gmflow/pair_flow_net.cpp)
-  std::string_view measured;                // ce qui est mesuré sur cette génération
-  std::string_view deduced;                 // ce qui est déduit, et de quoi
+  bool gmflow_fast = false;                 // fast GMFlow's f16 kernels (nets/gmflow/pair_flow_net.cpp)
+  std::string_view measured;                // what is measured on this generation
+  std::string_view deduced;                 // what is deduced, and from what
 };
 
-// Toutes les générations, de la plus ancienne à la plus récente.
+// All generations, from the oldest to the most recent.
 std::span<const GenerationRow> nvidia_generations();
-// La ligne d'une architecture (« sm89 ») ; rien pour une architecture hors de la table (avant Turing,
-// inconnue).
+// An architecture's row ("sm89"); nothing for an architecture outside the table (before Turing, unknown).
 std::optional<GenerationRow> generation_of_arch(std::string_view arch);
 
 }  // namespace kirari::app::play

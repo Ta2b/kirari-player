@@ -1,5 +1,5 @@
-// Lecture du contrat d'écran (interface dans display_contract.h) : le pic et la courbe du limiteur selon
-// leur source, la ligne du journal, et le filtre d'événements de SDL qui fait relire le contrat.
+// Reading the screen contract (interface in display_contract.h): the limiter's peak and curve according to
+// their source, the log line, and the SDL event filter that makes the contract be read again.
 #include "app/play/screen/display_contract.h"
 
 #include <algorithm>
@@ -22,9 +22,9 @@ constexpr bool kWindows = false;
 constexpr std::string_view kSystemName = "KDE";
 #endif
 
-// Le filtre de SDL voit chaque événement en file, quel que soit le fil : il ne fait que poser le drapeau.
+// SDL's filter sees each queued event, whatever the thread: it only sets the flag.
 bool on_event(void* context, SDL_Event* event) {
-  // Le HDR de la fenêtre, son écran, ou tout changement d'un écran (branché, retiré, mode).
+  // The window's HDR, its screen, or any change of a screen (plugged, removed, mode).
   const bool display = event->type >= SDL_EVENT_DISPLAY_FIRST && event->type <= SDL_EVENT_DISPLAY_LAST;
   if (event->type == SDL_EVENT_WINDOW_HDR_STATE_CHANGED || event->type == SDL_EVENT_WINDOW_DISPLAY_CHANGED ||
       display) {
@@ -54,7 +54,7 @@ render::DisplayContract::PeakSource peak_source_of(ContentPeak::Source source) {
   return Peak::Default;
 }
 
-// La courbe du limiteur (C11-04) : du pic au plein champ que l'écran dit, sinon la table QD-OLED.
+// The limiter's curve: from the peak to the full field the screen reports, otherwise the QD-OLED table.
 void fill_abl(render::DisplayContract& out, const DisplayFacts& facts,
               const std::optional<ContentPeak>& system_peak) {
   using Abl = render::DisplayContract::AblSource;
@@ -83,8 +83,8 @@ render::DisplayContract contract_of(const DisplayFacts& facts, const std::option
   out.oled = facts.oled;
   out.reference_nits = kwin && kwin->reference ? *kwin->reference : render::kContentReferenceNits;
   out.from_compositor = kwin && kwin->reference;
-  // La crête : celle réglée dans KDE (ou celle de Windows), sinon la marge de SDL × la référence, sinon
-  // l'EDID.
+  // The peak: the one set in KDE (or Windows's), otherwise SDL's headroom × the reference, otherwise the
+  // EDID.
   if (kwin && kwin->peak_override) {
     out.panel_peak_nits = *kwin->peak_override;
     out.peak_source = render::DisplayContract::PeakSource::Compositor;
@@ -105,7 +105,7 @@ render::DisplayContract contract_of(const DisplayFacts& facts, const std::option
 }
 
 std::string describe(const render::DisplayContract& c) {
-  // La source de chaque valeur (A10-19) : un contrat par défaut ne se lit pas comme un écran HDR mesuré.
+  // The source of each value: a default contract does not read like a measured HDR screen.
   using Source = render::DisplayContract::PeakSource;
   const std::string_view peak = c.peak_source == Source::Compositor ? kSystemName
                                 : c.peak_source == Source::Headroom ? "marge de SDL"
@@ -150,8 +150,7 @@ render::DisplayContract ContractWatch::read() const {
     white = SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F);
   }
   const std::string edid = kwin_edid_key(facts.manufacturer, facts.product);
-  // B11-10 : sous Windows, le pic du grade (DXGI), relu par la sonde (C11-06) ; sous Linux, celui de KWin
-  // (read_kwin_output).
+  // Under Windows, the grade's peak (DXGI), read again by the probe; under Linux, KWin's (read_kwin_output).
   return contract_of(facts, read_kwin_output(facts.connector, edid), headroom,
                      sdr_white_nits_of(white, kWindows), kWindows ? system_peak_ : std::nullopt);
 }

@@ -1,5 +1,5 @@
-// Les textes de la chaîne pour l'interface : libellés des préréglages, des priorités et des niveaux, facteur
-// écrit, refus de l'Auto. Le plan (src/chain/plan) n'en garde que les clés, sans traduction (ADR 0017).
+// The chain's texts for the interface: labels of the presets, priorities and levels, written factor, Auto
+// refusals. The plan (src/chain/plan) only keeps their keys, without translation.
 #pragma once
 
 #include <string>
@@ -12,14 +12,14 @@
 
 namespace kirari::app::play {
 
-// « Auto », « Économe », « Rapide », « Normal », « Qualité », « Ultra », « Personnalisé ».
+// "Auto", "Economy", "Fast", "Normal", "Quality", "Ultra", "Custom".
 std::string_view label(Preset preset);
-// Les noms du menu : « Economy », « Fast », « Normal », « Quality », « Ultra » (en français Économe, Rapide,
-// Normal, Qualité, Ultra), ceux des valeurs. Les fichiers gardent l'entier (0 à 4), inchangé.
+// The menu's names: "Economy", "Fast", "Normal", "Quality", "Ultra", those of the values. The files keep the
+// integer (0 to 4), unchanged.
 std::string_view tier_label(Tier tier);
-// Ce que le préréglage Auto de la tranche règle, en une phrase (l'écran Prêt de l'assistant).
+// What the slice's Auto preset sets, in one sentence (the assistant's Ready screen).
 std::string_view tier_summary(Tier tier);
-// « ×3 », « ×1,5 ».
+// "×3", "×1.5".
 std::string factor_text(Factor factor);
 
 }  // namespace kirari::app::play

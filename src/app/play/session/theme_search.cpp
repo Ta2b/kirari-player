@@ -1,5 +1,5 @@
-// Opening et ending par comparaison de deux épisodes (theme_search.h) : démultiplexeur et décodeur audio à
-// part de la lecture, sortie mono 8 kHz par libswresample, empreinte et passage commun du module audio.
+// Opening and ending by comparing two episodes (theme_search.h): demuxer and audio decoder apart from
+// playback, mono 8 kHz output through libswresample, the audio module's fingerprint and common passage.
 #include "app/play/session/theme_search.h"
 
 #include <algorithm>
@@ -22,8 +22,8 @@ std::int64_t head_end_us(std::int64_t duration_us) {
   return std::min(duration_us / 2, kThemeHeadUs);
 }
 
-// Un passage de where (qui commence à where_us) retrouvé dans other (à other_us) : les deux plages ; faux
-// s'il n'y en a pas.
+// A passage of where (which starts at where_us) found in other (at other_us): the two ranges; false if there
+// is none.
 bool place(const audio::Fingerprint& where, std::int64_t where_us, const audio::Fingerprint& other,
            std::int64_t other_us, std::optional<ThemeRange>& where_range,
            std::optional<ThemeRange>& other_range, const std::stop_token& stop) {
@@ -44,7 +44,7 @@ std::expected<EpisodeAudio, Refusal> read_episode_head(const std::filesystem::pa
   if (!opened) return std::unexpected(std::move(opened.error()));
   const std::int64_t duration = opened->demuxer.duration_us();
   if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
-  // Un épisode court : la moitié chacun, pour que l'ending ne soit pas cherché dans l'opening.
+  // A short episode: half each, so that the ending is not searched in the opening.
   EpisodeAudio out{.tail_from_us = std::max(duration / 2, duration - kThemeTailUs), .duration_us = duration};
   ReadPace pace(opened->demuxer, late_frames);
   auto head = decode_span(opened->demuxer, opened->track, 0, head_end_us(duration), stop, &pace);
@@ -118,7 +118,7 @@ bool complete_from_middle(ThemePair& pair, const EpisodeAudio& first, const Epis
   EpisodeThemes& in_other = middle_of_first ? pair.second : pair.first;
   const std::int64_t middle_us = head_end_us(owner.duration_us);
   bool added = false;
-  // L'opening : le début de l'autre, joué tard dans celui-ci ; l'ending : sa fin, jouée plus tôt.
+  // The opening: the other's start, played late in this one; the ending: its end, played earlier.
   if (!pair.first.opening)
     added = place(other.head, 0, middle, middle_us, in_other.opening, in_owner.opening, stop);
   if (!pair.first.ending)

@@ -1,4 +1,4 @@
-// La texture d'une vignette (preview_texture.h).
+// A thumbnail's texture (preview_texture.h).
 #include "app/play/ui/preview_texture.h"
 
 #include <algorithm>
@@ -27,7 +27,7 @@ PreviewTile PreviewTexture::show(const std::shared_ptr<const media::PreviewImage
       .texture = texture_.get(), .u1 = width / side, .v1 = height / side, .width = width, .height = height};
 }
 
-// Réécrite à chaque vignette : une seule texture, quelle que soit la vignette montrée.
+// Rewritten for each thumbnail: a single texture, whatever the thumbnail shown.
 void PreviewTexture::upload(const media::PreviewImage& image) {
   const bool created = texture_ == nullptr;
   if (created) {
@@ -44,7 +44,7 @@ void PreviewTexture::upload(const media::PreviewImage& image) {
     ImGui::RegisterUserTexture(texture_.get());
     return;
   }
-  if (texture_->Status != ImTextureStatus_OK) return;  // création pas encore faite : elle enverra tout
+  if (texture_->Status != ImTextureStatus_OK) return;  // creation not done yet: it will send everything
   const ImTextureRect all{0, 0, static_cast<unsigned short>(side_), static_cast<unsigned short>(side_)};
   texture_->Updates.push_back(all);
   texture_->UpdateRect = all;

@@ -1,4 +1,4 @@
-// Le lancement des essais du banc et du comparateur A/B ; le contrat est dans auto_bench_run.h.
+// Launching the runs of the bench and the A/B comparator; the contract is in auto_bench_run.h.
 #include "app/play/bench/auto_bench_run.h"
 
 #include <algorithm>
@@ -22,21 +22,21 @@
 
 namespace kirari::app::play {
 
-// --- Lignes de commande des essais ---
+// --- Command lines of the runs ---
 
 namespace {
 
-// Ce qu'un essai a donné : sa lecture, ou pourquoi il n'en a pas donné.
+// What a run gave: its reading, or why it did not give one.
 struct Trial {
   std::optional<BenchReading> reading;
   bool cancelled = false;
   bool timed_out = false;
   std::chrono::milliseconds elapsed{};
-  std::string why;  // une phrase pour l'utilisateur quand il n'y a pas de lecture
+  std::string why;  // a sentence for the user when there is no reading
 };
 
-// Les options de fenêtre d'un essai : silencieux, rendu hors écran à la taille de l'écran de l'utilisateur
-// (--hidden : aucune fenêtre ne se montre, placebo_offscreen.cpp) ; sinon en plein écran.
+// A run's window options: silent, rendered off screen at the size of the user's screen (--hidden: no window
+// shows, placebo_offscreen.cpp); otherwise full screen.
 void window_args(const BenchPlan& plan, std::vector<std::string>& args) {
   if (plan.silent) {
     args.emplace_back("--hidden");
@@ -79,18 +79,17 @@ std::vector<std::string> variant_child_args(const BenchPlan& plan, const Variant
                                 std::format("--data-dir={}", core::to_utf8(data_dir)),
                                 std::format("--bench-out={}", core::to_utf8(out_file))};
   window_args(plan, args);
-  args.emplace_back("--debug");  // les variantes comparées sont souvent des options d'essai (P2.35)
+  args.emplace_back("--debug");  // the compared variants are often trial options
   args.insert(args.end(), variant.args.begin(), variant.args.end());
   return args;
 }
 
-// --- Un essai ---
+// --- A run ---
 
 namespace {
 
-// Les réglages de l'essai n'ont pas pu se copier dans son dossier jetable (disque plein, fichier
-// verrouillé) : l'essai ne se joue pas, il aurait mesuré les réglages par défaut sous le nom de la chaîne
-// demandée (A07-10).
+// The run's settings could not be copied into its throwaway folder (disk full, locked file): the run does not
+// play, it would have measured the default settings under the requested chain's name.
 Trial unprepared(const std::string& what, const std::error_code& error) {
   const auto log = log_channel("app");
   log->warn("essai {} : réglages non copiés ({})", what, error.message());
@@ -99,8 +98,8 @@ Trial unprepared(const std::string& what, const std::error_code& error) {
   return trial;
 }
 
-// Un essai : l'enfant joue, rend sa lecture ; une lecture absente est un essai vide (ne tient pas), dit en
-// une phrase (what : « des réglages « Rapide » »). allowance : le délai de plus que la durée de l'essai.
+// A run: the child plays, returns its reading; a missing reading is an empty run (does not hold), said in one
+// sentence (what: "the "Fast" settings"). allowance: the delay on top of the run's duration.
 Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Variant* variant, int index,
                const std::stop_token& stop, std::chrono::seconds allowance, const std::string& what,
                const std::vector<std::string>& extra = {}) {
@@ -110,13 +109,12 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   std::filesystem::remove_all(dir, error);
   std::filesystem::create_directories(dir, error);
   const std::filesystem::path out = dir / "mesures.toml";
-  // Le dossier de réglages jetable de l'essai : les moteurs choisis par l'utilisateur et l'assistant déjà vu
-  // (sinon chaque essai rouvrirait l'écran de bienvenue et n'avancerait pas), puis le play.toml de la
-  // variante.
+  // The run's throwaway settings folder: the engines chosen by the user and the wizard already seen
+  // (otherwise each run would reopen the welcome screen and not move forward), then the variant's play.toml.
   std::filesystem::create_directories(dir / "reglages", error);
   if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
-    // Le moteur choisi par l'utilisateur, celui auquel l'Auto compare la calibration (calibration_host) :
-    // imposer CUDA quand il a choisi Vulkan rendrait une mesure que l'Auto ne suit jamais (B07-05).
+    // The engine chosen by the user, the one Auto compares the calibration with (calibration_host): forcing
+    // CUDA when they chose Vulkan would return a measurement Auto never follows.
     std::filesystem::copy_file(plan.data / "settings.toml", dir / "reglages" / "settings.toml", error);
     if (error) return unprepared(what, error);
   } else {
@@ -135,7 +133,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
                          .timeout = limit};
   const auto log = log_channel("app");
   ChildTail tail;
-  std::string refused;  // le refus que l'enfant a dit (bench_events.h), préféré à ses dernières lignes
+  std::string refused;  // the refusal the child reported (bench_events.h), preferred to its last lines
   const auto exit = onnx::run_process(
       spec,
       [&](std::string_view line) {
@@ -160,7 +158,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     } else if (exit->kind != onnx::ExitKind::Exited || exit->code != 0) {
       trial.timed_out = exit->kind == onnx::ExitKind::TimedOut;
       trial.why = explain_trial(what, *exit, problem, limit);
-      // Le code de sortie et les dernières lignes de l'enfant : de quoi conclure sans refaire l'essai.
+      // The child's exit code and last lines: enough to conclude without redoing the run.
       log->warn("essai {} : {} ; dernières lignes de l'enfant :\n{}", what, onnx::describe(*exit),
                 tail.text());
     } else if (auto read = load_reading(out)) {
@@ -180,7 +178,7 @@ std::string level_what(const std::optional<Tier>& level) {
                : std::string(i18n::tr("of preparation"));
 }
 
-// Le pire de deux passages : plus de pertes, plus de retard, plus long.
+// The worse of two passes: more losses, more delay, longer.
 BenchReading worse(const BenchReading& x, const BenchReading& y) {
   BenchReading out = x;
   out.run.dropped = std::max(x.run.dropped, y.run.dropped);
@@ -193,12 +191,11 @@ BenchReading worse(const BenchReading& x, const BenchReading& y) {
   return out;
 }
 
-// Un essai de l'exploration tient-il ? Un essai qui n'a rien rendu (modèle introuvable, refus) se dit dans
-// les notes du rapport : sans cela la recherche s'arrête en silence et l'Auto garde la chaîne du niveau sans
-// que rien ne l'explique (A18-18).
-// Un essai joué sur un autre moteur que le premier (un verdict qui renvoie la chaîne de CUDA sur Vulkan) ne
-// compte pas : le résultat ne vaut que pour le moteur du premier essai (C07-06). Un essai sans lecture laisse
-// sa raison dans notes.
+// Does an exploration run hold? A run that returned nothing (model not found, refusal) is said in the
+// report's notes: otherwise the search stops silently and Auto keeps the level's chain without anything
+// explaining it. A run played on another engine than the first (a verdict that sends CUDA's chain to Vulkan)
+// does not count: the result only holds for the first run's engine. A run without a reading leaves its reason
+// in notes.
 void keep_engine(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
   if (trial.reading && trial.reading->engine != engine) {
     log_channel("app")->warn("essai joué sur {} au lieu de {} : écarté", trial.reading->engine, engine);
@@ -217,7 +214,7 @@ bool explore_held(Trial& trial, const std::string& engine, std::vector<std::stri
 
 BenchRun judged_run(const BenchReading& reading) {
   BenchRun run = reading.run;
-  // Économe ne joue ni SPAN ni RIFE (auto_config.cpp) ; les autres niveaux jouent les deux.
+  // Economy plays neither SPAN nor RIFE (auto_config.cpp); the other levels play both.
   const bool full = run.level != Tier::Economy;
   const ChainCandidate chain{.span = full, .rife = full, .height = reading.work_height};
   run.short_of_target = !trial_holds(chain, reading, trial_target_fps(chain, run.period_us));
@@ -234,8 +231,7 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
     Refusal refusal{
         RefusalCode::DecodeFailed,
         trial.why.empty() ? i18n::tr_format("the \"{}\" variant produced nothing", variant.name) : trial.why};
-    if (trial.timed_out)
-      refusal.key = std::string(kTrialTimedOutKey);  // une construction trop longue (P3.12)
+    if (trial.timed_out) refusal.key = std::string(kTrialTimedOutKey);  // a build that takes too long
     return std::unexpected(std::move(refusal));
   }
   return std::move(*trial.reading);
@@ -296,7 +292,7 @@ std::string format_compare_report(const CompareOutcome& outcome) {
   return out;
 }
 
-// --- Évaluation de la machine ---
+// --- Evaluating the machine ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std::stop_token& stop,
@@ -307,14 +303,14 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
   };
   const auto log = log_channel("app");
   BenchOutcome outcome;
-  std::optional<Tier> level;                          // absent : « auto », le premier essai
-  std::vector<std::optional<BenchReading>> readings;  // une par essai, comme outcome.runs
+  std::optional<Tier> level;                          // absent: "auto", the first run
+  std::vector<std::optional<BenchReading>> readings;  // one per run, like outcome.runs
   int index = 0;
   bool any_held = false;
   std::chrono::milliseconds first_elapsed{};
   for (; index <= kTierCount; ++index) {
     const bool first = outcome.runs.empty();
-    const Tier current = level.value_or(outcome.estimated);  // le niveau joué (le premier essai : l'estimé)
+    const Tier current = level.value_or(outcome.estimated);  // the level played (the first run: the estimate)
     if (first) {
       say(BenchStep::Prepare, i18n::tr("preparing engines and first measurement"), 0.1F,
           i18n::tr("If this is the first time on this PC, building the engines can take several minutes."));
@@ -322,15 +318,15 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
       say(BenchStep::Levels, i18n::tr_format("testing the \"{}\" settings", tier_label(current)),
           std::min(0.9F, static_cast<float>(outcome.runs.size() - 1) / 3.0F));
     }
-    // Tant qu'aucun niveau n'a tenu, le résultat dépend de cet essai : il a le temps qu'il lui faut. Après,
-    // un niveau dont les moteurs sont trop longs à construire est dit non testé.
+    // As long as no level has held, the result depends on this run: it gets the time it needs. Afterwards, a
+    // level whose engines take too long to build is reported as untested.
     const std::chrono::seconds allowance = any_held ? plan.build_allowance : plan.first_allowance;
     Trial trial = play_one(plan, level, nullptr, index, stop, allowance, level_what(level));
     if (trial.cancelled) return refuse(RefusalCode::Cancelled, i18n::tr("evaluation cancelled"));
     if (first) {
       if (!trial.reading) return refuse(RefusalCode::DecodeFailed, trial.why);
       outcome.estimated = trial.reading->run.level;
-      // La carte, le pilote et le moteur de l'essai : un niveau ne vaut que pour eux (C07-06).
+      // The run's card, driver and engine: a level only holds for them.
       outcome.result = {
           .gpu = trial.reading->gpu, .driver = trial.reading->driver, .engine = trial.reading->engine};
       first_elapsed = trial.elapsed;
@@ -345,7 +341,7 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
     }
     keep_engine(trial, outcome.result.engine, outcome.notes);
     outcome.runs.push_back(trial.reading ? judged_run(*trial.reading)
-                                         : BenchRun{.level = current});  // vide : ne tient pas
+                                         : BenchRun{.level = current});  // empty: does not hold
     readings.push_back(trial.reading);
     if (holds(outcome.runs.back())) any_held = true;
     level = next_level(outcome.runs, outcome.estimated);
@@ -353,11 +349,10 @@ std::expected<BenchOutcome, Refusal> run_bench(const BenchPlan& plan, const std:
   }
   outcome.result.level = best_level(outcome.runs);
 
-  // L'exploration, une fois le niveau connu : la hauteur de travail au-dessus de celle du niveau tant que la
-  // machine tient, puis le modèle RIFE au-dessus du modèle léger. Le multiplicateur reste au mode Auto, qui
-  // le règle en direct. Un essai qui ne rend rien ou ne tient pas arrête la piste. Une hauteur nouvelle
-  // construit son moteur (explore_allowance) ; si ceux du niveau viennent d'être construits, elle attend la
-  // suivante.
+  // The exploration, once the level is known: the work height above the level's as long as the machine holds,
+  // then the RIFE model above the light one. The multiplier stays in Auto mode, which sets it live. A run
+  // that returns nothing or does not hold stops the track. A new height builds its engine
+  // (explore_allowance); if the level's engines have just been built, it waits for the next one.
   std::optional<BenchReading> base;
   for (std::size_t i = 0; i < readings.size(); ++i) {
     if (readings[i] && outcome.runs[i].level == outcome.result.level && holds(outcome.runs[i]))
@@ -407,11 +402,10 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
                                                     const std::filesystem::path& data_dir,
                                                     const std::stop_token& stop,
                                                     const std::function<void(const std::string&)>& progress) {
-  // Sans vidéo, le lecteur écrit lui-même la séquence de l'évaluation, une fois pour toutes
-  // (media/bench_clip.h).
+  // Without a video, the player writes the evaluation sequence itself, once and for all (media/bench_clip.h).
   BenchPlan own = plan;
   if (own.video.empty()) {
-    // B36-08 : hors du profil itinérant.
+    // Outside the roaming profile.
     own.video = local_data(data_dir) / std::string(media::kBenchClipName);
     std::error_code error;
     if (!std::filesystem::is_regular_file(own.video, error)) {
@@ -432,7 +426,7 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
     done.report += i18n::tr("bench.toml: ") + saved.error().detail + "\n";
   for (const std::string& note : outcome->notes) done.report += note + "\n";
   done.outcome = std::move(*outcome);
-  log_channel("app")->info("évaluation de la machine :\n{}", done.report);  // i18n-ok : journal
+  log_channel("app")->info("évaluation de la machine :\n{}", done.report);  // i18n-ok: log
   return done;
 }
 

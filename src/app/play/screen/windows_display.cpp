@@ -1,4 +1,4 @@
-// La configuration d'affichage de Windows (windows_display.h).
+// Windows's display configuration (windows_display.h).
 #include "app/play/screen/windows_display.h"
 
 #if defined(_WIN32)
@@ -29,7 +29,7 @@ std::optional<ActivePaths> active_paths() {
                                            out.modes.data(), nullptr);
     if (status == ERROR_INSUFFICIENT_BUFFER) continue;
     if (status != ERROR_SUCCESS) return std::nullopt;
-    out.paths.resize(paths);  // Windows peut en rendre moins que la taille annoncée
+    out.paths.resize(paths);  // Windows can return fewer than the announced size
     out.modes.resize(modes);
     return out;
   }

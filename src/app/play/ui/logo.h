@@ -1,6 +1,6 @@
-// Le logo de Kirari (tools/release/linux/kirari.png, 256 × 256), embarqué octet pour octet et décodé par
-// le décodeur PNG de FFmpeg, déjà lié pour la vidéo : aucune dépendance de plus. L'accueil le montre à côté
-// du titre ; sans décodeur PNG, le titre reste seul.
+// Kirari's logo (tools/release/linux/kirari.png, 256 × 256), embedded byte for byte and decoded by FFmpeg's
+// PNG decoder, already linked for the video: no extra dependency. The home screen shows it next to the title;
+// without a PNG decoder, the title stays alone.
 #pragma once
 
 #include <memory>
@@ -15,23 +15,24 @@ namespace kirari::app::play {
 
 extern const std::string_view kLogoPng;
 
-// Une image RGBA 8 bits, alpha droit, rangée ligne par ligne sans marge.
+// An 8-bit RGBA image, straight alpha, stored row by row without padding.
 struct RgbaImage {
   int width = 0;
   int height = 0;
   std::vector<unsigned char> pixels;
 };
 
-// Un PNG décodé en RGBA ; rien si FFmpeg n'a pas de décodeur PNG ou si l'image n'est pas en RGBA.
+// A PNG decoded into RGBA; nothing if FFmpeg has no PNG decoder or if the image is not in RGBA.
 std::optional<RgbaImage> decode_png(std::string_view bytes);
 
-// Le logo en icône de la fenêtre. Sous Wayland, sans lui, le bureau cherche l'icône dans la fiche .desktop de
-// l'app_id, absente tant que le lecteur n'est pas inscrit (lancé depuis l'archive) : KDE montre alors son « W
-// » par défaut. SDL la passe par xdg-toplevel-icon quand le compositeur le sait, par _NET_WM_ICON sous X11.
+// The logo as the window's icon. Under Wayland, without it, the desktop looks for the icon in the app_id's
+// .desktop entry, missing as long as the player is not registered (launched from the archive): KDE then shows
+// its default "W". SDL passes it through xdg-toplevel-icon when the compositor supports it, through
+// _NET_WM_ICON under X11.
 void set_window_icon(SDL_Window* window);
 
-// La texture du logo pour le contexte ImGui en cours : inscrite auprès d'ImGui, que le backend envoie au GPU
-// à la première image. Nul si le logo ne se décode pas.
+// The logo's texture for the current ImGui context: registered with ImGui, which the backend sends to the GPU
+// at the first frame. Null if the logo does not decode.
 class LogoTexture {
  public:
   LogoTexture();

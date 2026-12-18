@@ -1,10 +1,9 @@
-// Le menu des paramètres, à la manière de Dolphin : un panneau à droite de l'écran, redimensionnable par ses
-// bords, une colonne de cinq catégories (Général, Vidéo, Audio, Langues, Export) et, dans chacune, des
-// onglets (settings_pages). Chaque onglet range ses réglages dans des encadrés titrés, les réglages rares
-// sous « Avancé », en bas, toujours visibles. Les réglages en direct s'appliquent pendant qu'on les change
-// (le panneau s'efface pendant qu'on tient un curseur) ; ceux qui demandent de recharger la vidéo ou de
-// relancer le lecteur attendent « Appliquer », sous un encadré qui dit ce qui sera fait (settings.h :
-// change_between).
+// The settings menu, in the manner of Dolphin: a panel on the right of the screen, resizable by its edges, a
+// column of five categories (General, Video, Audio, Languages, Export) and, in each one, tabs
+// (settings_pages). Each tab arranges its settings in titled boxes, the rare settings under "Advanced", at
+// the bottom, always visible. Live settings apply while they are being changed (the panel fades out while a
+// slider is held); those that require reloading the video or restarting the player wait for "Apply", under a
+// box that says what will be done (settings.h: change_between).
 #pragma once
 
 #include <array>
@@ -42,95 +41,96 @@ struct SubtitleSyncNote;  // settings_languages.h
 struct ListsNote;         // settings_online.h
 class ListTracker;        // list_tracker.h
 
-// Ce que le panneau propose, fixé par le lecteur.
+// What the panel offers, set by the player.
 struct SettingsChoices {
-  std::filesystem::path luts_dir;   // les .cube de l'utilisateur (look_catalog.h)
-  std::vector<std::string> models;  // fichiers SPAN du dossier des modèles
-  std::string default_model;        // celui qu'un nom vide désigne
-  int source_width = 0;             // la vidéo lue (onglet Export)
-  int source_height = 0;            // la réduction n'a de sens que sous cette hauteur
-  double source_fps = 0.0;          // images par seconde de la source ; 0 : inconnues
-  bool source_hdr = false;          // la vidéo est PQ ou HLG : pas de grade anime (Couleurs grisées)
-  media::Rational source_rate;      // la même, exacte (nom et fréquence de l'export)
-  double display_hz = 0.0;          // fréquence de l'écran ; 0 : inconnue
-  bool display_vrr = false;         // l'écran sait le VRR (vrr_capable)
-  bool display_vrr_armed = false;   // le système l'a armé en ce moment
-  bool display_oled = false;        // l'EDID dit OLED (vrai noir, soin de la barre)
-  bool window_fullscreen = false;   // KDE n'arme le VRR qu'en plein écran
-  bool rife_available = false;      // une interpolation possible : RIFE, DistilDRBA
-  // Les crans de précision (precision.h) que le poste rend : Équilibre toujours ; Qualité selon le moteur.
-  TierSupport span_tiers;              // pour le modèle SPAN en cours (span_variants.h)
-  bool distil_drba_available = false;  // le graphe de DistilDRBA
-  bool gmfss_available = false;        // les deux graphes de GMFSS union, sur un moteur qui les fait tourner
-  bool gmfss_loaded = false;           // le moteur chargé sur la chaîne active, indépendamment des fichiers
-  int gmfss_only_auto_cap = 0;         // en i/s, pour le GMFSS seul chargé ; 0 sans lui
-  bool rife_loaded = false;            // moteur RIFE chargé : ×N en direct
-  // La chaîne ouverte (chain_shape.h) : un facteur, Auto ou Rapide qui demandent un autre anneau ou un autre
-  // ordre du warp attendent « Appliquer ». Rien : à l'accueil, aucune chaîne.
+  std::filesystem::path luts_dir;   // the user's .cube files (look_catalog.h)
+  std::vector<std::string> models;  // SPAN files of the models folder
+  std::string default_model;        // the one an empty name designates
+  int source_width = 0;             // the video being played (Export tab)
+  int source_height = 0;            // reduction only makes sense under this height
+  double source_fps = 0.0;          // frames per second of the source; 0: unknown
+  bool source_hdr = false;          // the video is PQ or HLG: no anime grade (Colours greyed)
+  media::Rational source_rate;      // the same, exact (export name and frame rate)
+  double display_hz = 0.0;          // screen refresh rate; 0: unknown
+  bool display_vrr = false;         // the screen supports VRR (vrr_capable)
+  bool display_vrr_armed = false;   // the system has armed it right now
+  bool display_oled = false;        // the EDID says OLED (true black, bar care)
+  bool window_fullscreen = false;   // KDE only arms VRR in full screen
+  bool rife_available = false;      // an interpolation is possible: RIFE, DistilDRBA
+  // The precision notches (precision.h) the machine provides: Balanced always; Quality depending on the
+  // engine.
+  TierSupport span_tiers;              // for the current SPAN model (span_variants.h)
+  bool distil_drba_available = false;  // DistilDRBA's graph
+  bool gmfss_available = false;        // GMFSS Union's two graphs, on an engine that runs them
+  bool gmfss_loaded = false;           // the engine loaded on the active chain, independently of the files
+  int gmfss_only_auto_cap = 0;         // in fps, for the loaded GMFSS alone; 0 without it
+  bool rife_loaded = false;            // RIFE engine loaded: ×N live
+  // The open chain (chain_shape.h): a factor, Auto or Fast that require another ring or another warp order
+  // wait for "Apply". Nothing: on the home screen, no chain.
   std::optional<OpenedChain> opened;
-  bool no_video = false;  // l'accueil : aucune vidéo, rien à recharger, un réglage passe tout de suite
+  bool no_video = false;  // the home screen: no video, nothing to reload, a setting goes through at once
   const OpenedChain* chain() const { return opened ? &*opened : nullptr; }
-  std::vector<std::string> rife_models;  // fichiers RIFE du dossier du modèle par défaut
-  std::string default_rife_model;        // celui qu'un nom vide désigne
-  std::string rife_folder;               // le dossier des modèles RIFE (et de DistilDRBA)
+  std::vector<std::string> rife_models;  // RIFE files of the default model's folder
+  std::string default_rife_model;        // the one an empty name designates
+  std::string rife_folder;               // the folder of the RIFE (and DistilDRBA) models
   std::function<void(SettingsChoices&, const PlaySettings&)> refresh_motion_models;
-  bool tensor_cores = false;  // une NVIDIA RTX (GpuFacts) : les conseils de card_advice.h
-  // Sans unités matricielles (gpu_facts.h : matrix_units), SPAN et GMFSS ne tiennent pas la lecture : l'Auto
-  // prend ArtCNN C4F16 (auto_config.h : Machine::matrices) et le menu les signale. Faux à l'export, hors
-  // temps réel.
+  bool tensor_cores = false;  // an NVIDIA RTX (GpuFacts): card_advice.h's advice
+  // Without matrix units (gpu_facts.h: matrix_units), SPAN and GMFSS do not keep up with playback: the Auto
+  // takes ArtCNN C4F16 (auto_config.h: Machine::matrices) and the menu flags them. False at export, outside
+  // real time.
   bool slow_networks = false;
-  bool hdr_output = true;                       // l'écran reçoit du PQ (sinon ni HDR natif ni grade)
-  int auto_peak = 0;                            // pic automatique de l'écran, en nits
-  std::vector<core::EngineId> switchable;       // moteurs de SPAN et RIFE installés (engine_switch.h)
-  std::optional<core::EngineId> engine_in_use;  // celui de la bibliothèque chargée
-  std::string engine_note;                      // le moteur préféré a refusé ce GPU : pourquoi
-  std::string display_text;                     // l'écran selon son EDID (display_edid.h : describe)
-  std::filesystem::path source_file;            // le fichier lu : l'export se propose à côté
-  std::filesystem::path subtitle_file;          // les sous-titres externes choisis : « Caler sur l'audio »
-  std::shared_ptr<ListTracker> lists;           // le suivi des listes d'anime, en lecture ; nul sinon
-  std::string black_status;                     // seuils du vrai noir en cours
-  // Vidéo > Général (auto_config.h) : la machine telle que le préréglage Auto la voit.
+  bool hdr_output = true;                       // the screen receives PQ (otherwise neither native HDR nor
+                                                // grade)
+  int auto_peak = 0;                            // the screen's automatic peak, in nits
+  std::vector<core::EngineId> switchable;       // installed SPAN and RIFE engines (engine_switch.h)
+  std::optional<core::EngineId> engine_in_use;  // the loaded library's
+  std::string engine_note;                      // the preferred engine refused this GPU: why
+  std::string display_text;                     // the screen according to its EDID (display_edid.h: describe)
+  std::filesystem::path source_file;            // the file being played: the export is offered next to it
+  std::filesystem::path subtitle_file;          // the chosen external subtitles: "Align to audio"
+  std::shared_ptr<ListTracker> lists;           // anime list tracking, during playback; null otherwise
+  std::string black_status;                     // current true black thresholds
+  // Video > General (auto_config.h): the machine as the Auto preset sees it.
   int machine_tier =
-      2;  // la tranche (gpu_tier.h : Tier, 0 à 4), estimée ou mesurée par « Calibrer cette machine »
-  // La tranche estimée d'après le nom de la carte (estimate_tier), sans bench.toml : celle dont une
-  // calibration prend ses modèles, quel que soit le bouton qui la lance (assistant, lecture, panneau,
-  // B07-10).
+      2;  // the tier (gpu_tier.h: Tier, 0 to 4), estimated or measured by "Calibrate this machine"
+  // The tier estimated from the card's name (estimate_tier), without bench.toml: the one a calibration takes
+  // its models from, whatever the button that starts it (assistant, playback, panel).
   int estimated_tier = 2;
-  int display_height = 0;  // hauteur de l'écran en pixels ; 0 : inconnue
-  int display_width = 0;   // sa largeur ; 0 : inconnue (16:9 supposé)
-  // Ce que la machine a mesuré, tel que le lecteur le passe à apply_preset à l'ouverture d'une vidéo
-  // (A23-03) : choisir « Auto » au panneau doit donner la même chaîne. calibrated : Auto suit la calibration
-  // de l'assistant (calibration.toml) sur cette carte et cet écran ; explored_* : ce que l'exploration du
-  // benchmark a trouvé (bench.toml), pour cette carte et ce pilote.
+  int display_height = 0;  // screen height in pixels; 0: unknown
+  int display_width = 0;   // its width; 0: unknown (16:9 assumed)
+  // What the machine measured, as the player passes it to apply_preset when a video opens: choosing "Auto" in
+  // the panel must give the same chain. calibrated: Auto follows the assistant's calibration
+  // (calibration.toml) on this card and this screen; explored_*: what the benchmark's exploration found
+  // (bench.toml), for this card and this driver.
   std::optional<CalibratedChain> calibrated;
-  CalibrationHost calibration_host;  // la machine à laquelle le tableau du banc compare sa mesure
+  CalibrationHost calibration_host;  // the machine the bench table compares its measurement with
   int explored_work_height = 0;
   std::string explored_rife_model;
-  std::string gpu_name;           // la carte
-  std::vector<std::string> gpus;  // toutes les cartes du système : le choix n'est montré qu'à partir de deux
+  std::string gpu_name;           // the card
+  std::vector<std::string> gpus;  // all the system's cards: the choice is only shown from two
   struct AudioOut {
     std::string name;
     int channels = 0;
     bool is_default = false;
   };
-  std::vector<AudioOut> audio_outputs;    // les appareils de sortie du système (audio/devices.h)
-  bool default_player_is_kirari = false;  // Kirari est déjà le lecteur des vidéos (xdg-mime, Linux)
-  PlayerPlace place;  // l'exécutable et le dossier de l'utilisateur (Général > Application)
-  // Les étages que la chaîne joue sans eux, ou à un autre cran, et pourquoi (stage_fallback.h) : la page
-  // Vidéo > Général l'affiche avec « Réessayer ». Vide : la chaîne demandée tourne.
+  std::vector<AudioOut> audio_outputs;    // the system's output devices (audio/devices.h)
+  bool default_player_is_kirari = false;  // Kirari is already the video player (xdg-mime, Linux)
+  PlayerPlace place;                      // the executable and the user's folder (General > Application)
+  // The stages the chain plays without, or at another notch, and why (stage_fallback.h): the Video > General
+  // page shows it with "Retry". Empty: the requested chain is running.
   std::string stage_note;
-  // L'interpolation coupée faute de carte pour cette vidéo (motion_cut.h), avec le même « Réessayer ». Vide :
-  // elle n'est pas coupée.
+  // Interpolation cut for lack of card power for this video (motion_cut.h), with the same "Retry". Empty: it
+  // is not cut.
   std::string motion_note;
-  // L'opening et l'ending de la vidéo en cours, pour Général > Application (« This video: opening 1:32–3:02,
-  // ending 21:02–22:32 ») ; vide : aucun connu.
+  // The opening and the ending of the current video, for General > Application ("This video: opening
+  // 1:32–3:02, ending 21:02–22:32"); empty: none known.
   std::string themes_note;
-  std::filesystem::path settings_dir;  // le dossier de play.toml, bench.toml, settings.toml
-  std::filesystem::path bench_clip;    // la séquence du banc (paths::bench_clip)
+  std::filesystem::path settings_dir;  // the folder of play.toml, bench.toml, settings.toml
+  std::filesystem::path bench_clip;    // the bench sequence (paths::bench_clip)
 };
 
-// Un onglet des réglages (settings_panel.cpp) : ce qu'il dessine, sa catégorie (la colonne de gauche) et son
-// nom. Une catégorie d'un seul onglet n'a pas de rangée d'onglets.
+// A settings tab (settings_panel.cpp): what it draws, its category (the left column) and its name. A category
+// with a single tab has no row of tabs.
 enum class Page : std::uint8_t {
   Application,
   Statistics,
@@ -148,23 +148,22 @@ struct SettingsPage {
   const char* category;
   const char* name;
 };
-// Tous les onglets, dans l'ordre de l'écran (les catégories se déduisent du changement de `category`).
+// All the tabs, in screen order (the categories follow from the change of `category`).
 std::span<const SettingsPage> settings_pages();
 
-// Un champ de dossier du menu (folder_field : le dossier des moteurs, celui des captures) : le texte en cours
-// de saisie, repris du réglage à chaque ouverture du menu (P5.27 : porté par SettingsPanel, pas par un tampon
-// statique).
+// A folder field of the menu (folder_field: the engines folder, the screenshots folder): the text being
+// entered, taken from the setting at each opening of the menu (carried by SettingsPanel, not by a static
+// buffer).
 struct FolderField {
-  std::array<char, 4096> text{};  // la longueur d'un chemin (kMaxFolderBytes) : rien n'est coupé en silence
-  std::string committed;          // la valeur du réglage que le champ a reprise ou validée en dernier
-  std::string problem;            // pourquoi la saisie n'a pas été prise ; vide : rien à dire
+  std::array<char, 4096> text{};  // a path's length (kMaxFolderBytes): nothing is cut silently
+  std::string committed;          // the value of the setting the field last took or validated
+  std::string problem;            // why the input was not taken; empty: nothing to say
   bool read = false;
 };
 
-// Ce qu'il y a derrière le menu. Une vidéo : il se déplace, se redimensionne et s'efface pendant qu'on tient
-// un réglage en direct, pour la laisser voir. Un écran du lecteur (l'accueil sans vidéo, la construction d'un
-// moteur) : rien à voir derrière, il garde une place fixe à droite, qui laisse la carte de l'écran visible,
-// et reste opaque.
+// What is behind the menu. A video: it moves, resizes and fades out while a live setting is held, to let it
+// be seen. A player screen (the home screen without a video, an engine build): nothing to see behind, it
+// keeps a fixed place on the right, which leaves the screen's card visible, and stays opaque.
 enum class PanelBackdrop : std::uint8_t { Video, Screen };
 
 class SettingsPanel {
@@ -182,43 +181,43 @@ class SettingsPanel {
     history_.reset(running);
     engine_draft_.reset();
   }
-  // Ferme, et arrête un calage des sous-titres en cours (settings_languages.h).
+  // Closes, and stops a subtitle alignment in progress (settings_languages.h).
   void close();
   bool is_open() const { return open_; }
-  // Ouvert : ses bords gauche et droit à l'image précédente (l'écran d'accueil se pose à côté).
+  // Open: its left and right edges in the previous frame (the home screen sits next to it).
   std::optional<PanelSpan> span() const {
     return open_ && span_.right > 0.0F ? std::optional(span_) : std::nullopt;
   }
-  // Ouvert : la place des messages brefs dans son pied, à l'image précédente.
+  // Open: the place of short messages in its footer, in the previous frame.
   std::optional<ToastSlot> toast_slot() const {
     return open_ && toast_slot_.right > toast_slot_.left ? std::optional(toast_slot_) : std::nullopt;
   }
-  // Une tâche tourne dans le panneau (optimisation, préparation) : des images régulières, même en pause.
+  // A task is running in the panel (optimisation, preparation): regular frames, even while paused.
   bool busy() const;
-  // Il y a quelque chose à dessiner : le panneau ouvert, ou qui s'efface après sa fermeture.
+  // There is something to draw: the panel open, or fading out after closing.
   bool wants_draw() const { return open_ || appear_.moving(host_now_us()); }
-  // Une apparition, une disparition ou un changement de page en cours (motion.h) : une image par tour.
+  // An appearance, a disappearance or a page change in progress (motion.h): one frame per round.
   bool animating() const {
     const std::int64_t now = host_now_us();
     return appear_.moving(now) || page_motion_.moving(now);
   }
 
   struct Result {
-    std::optional<PlaySettings> live;     // à appliquer tout de suite
-    std::optional<PlaySettings> reopen;   // confirmé : rouvrir la chaîne avec ces réglages
-    std::optional<PlaySettings> restart;  // confirmé : écrire ces réglages et relancer le lecteur
+    std::optional<PlaySettings> live;     // to apply at once
+    std::optional<PlaySettings> reopen;   // confirmed: reopen the chain with these settings
+    std::optional<PlaySettings> restart;  // confirmed: write these settings and restart the player
   };
-  // Dessine le panneau dans le cadre ImGui en cours (s'il est ouvert).
+  // Draws the panel in the current ImGui frame (if it is open).
   Result draw(const PlaySettings& running, const SettingsChoices& choices, float scale,
               std::vector<Input>& actions, PanelBackdrop backdrop);
 
  private:
-  // La colonne des catégories, les onglets de la catégorie, le corps de l'onglet choisi, puis le pied du
-  // panneau (annuler, appliquer) : draw les assemble.
+  // The category column, the category's tabs, the chosen tab's body, then the panel's footer (undo, apply):
+  // draw puts them together.
   void draw_categories(float scale);
-  void scroll_categories();  // la molette sur la colonne : une catégorie par geste (B23-10)
-  // Pose la place de la fenêtre du panneau pour l'image (fixe ou choisie, selon ce qu'il y a derrière) ;
-  // rend ses drapeaux ImGui.
+  void scroll_categories();  // the wheel on the column: one category per gesture
+  // Sets the place of the panel's window for the frame (fixed or chosen, depending on what is behind it);
+  // returns its ImGui flags.
   int place(float scale, PanelBackdrop backdrop);
   void draw_tabs();
   void draw_page(const PlaySettings& running, const SettingsChoices& choices, std::vector<Input>& actions,
@@ -227,54 +226,53 @@ class SettingsPanel {
                          std::vector<Input>& actions, Result& result, bool& delay_held, bool& sub_delay_held,
                          float footer, float scale, std::int64_t now);
   void grow(bool fixed, float appeared) const;
-  // « Annuler : Modèle » et « Rétablir », qui disent le réglage qu'ils reprennent (settings_history.h).
+  // "Undo: Model" and "Redo", which state the setting they take back (settings_history.h).
   void draw_undo_redo();
   void draw_footer(const PlaySettings& running, const SettingsChoices& choices, const PlaySettings& before,
                    bool delay_held, bool sub_delay_held, std::vector<Input>& actions, Result& result);
-  // Ce qui passe sans « Appliquer » (sans vidéo : presque tout).
+  // What goes through without "Apply" (without a video: almost everything).
   PlaySettings applied_now(const PlaySettings& running, const SettingsChoices& choices) const;
-  // Le texte du bandeau « Appliquer » et ce que le bouton fera ; vide quand rien n'attend.
+  // The text of the "Apply" banner and what the button will do; empty when nothing is waiting.
   void measure_pending(const PlaySettings& running, const SettingsChoices& choices);
 
   bool open_ = false;
-  Appear appear_{380'000, 200'000};      // l'ouverture (il grandit) et la fermeture (il rentre)
-  const ImGuiWindow* window_ = nullptr;  // sa fenêtre ImGui, pour l'agrandir (window_motion.h)
-  Appear page_motion_{320'000};          // la page qui paraît quand on en change, en glissant
-  std::array<float, 2>
-      page_from_{};   // d'où elle arrive : (0, ±1) une autre catégorie, (±1, 0) un autre onglet
-  Spring highlight_;  // le fond d'accent de la colonne, en rangées : il glisse, un rien élastique
+  Appear appear_{380'000, 200'000};      // opening (it grows) and closing (it goes back in)
+  const ImGuiWindow* window_ = nullptr;  // its ImGui window, to enlarge it (window_motion.h)
+  Appear page_motion_{320'000};          // the page that appears when it changes, sliding
+  std::array<float, 2> page_from_{};     // where it comes from: (0, ±1) another category, (±1, 0) another tab
+  Spring highlight_;  // the column's accent background, in rows: it slides, a touch elastic
   bool highlight_set_ = false;
-  Spring tab_left_;   // le trait sous l'onglet choisi, ses deux bouts : il glisse d'un onglet à
-  Spring tab_right_;  // l'autre, en s'étirant (le bout de tête part avant celui de queue)
+  Spring tab_left_;   // the line under the chosen tab, its two ends: it slides from one tab to
+  Spring tab_right_;  // the other, stretching (the leading end leaves before the trailing one)
   int tab_category_ = -1;
-  std::vector<float> hover_;  // le survol de chaque catégorie, 0 à 1 (fondu)
+  std::vector<float> hover_;  // the hover of each category, 0 to 1 (fade)
   int shown_page_ = -1;
-  PlaySettings draft_;       // ce que montre le panneau ; diffère de running pour ce qui attend « Appliquer »
-  PlaySettings seen_;        // running au tour précédent
-  SettingsHistory history_;  // annuler / rétablir, sans ce que le lecteur change seul (settings_history.h)
-  PlaySettings before_;      // le brouillon au début de l'image (B23-09)
-  float wheel_ = 0.0F;       // la molette cumulée sur l'arbre (une page par geste, B23-10)
+  PlaySettings draft_;       // what the panel shows; differs from running for what waits for "Apply"
+  PlaySettings seen_;        // running at the previous round
+  SettingsHistory history_;  // undo / redo, without what the player changes on its own (settings_history.h)
+  PlaySettings before_;      // the draft at the start of the frame
+  float wheel_ = 0.0F;       // the wheel accumulated on the tree (one page per gesture)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  int page_ = 3;        // l'onglet affiché (settings_panel.cpp : kPages) ; Vidéo > Général à l'ouverture
-  int select_tab_ = 2;  // l'onglet que la rangée doit sélectionner à l'image suivante ; -1 : celui du clic
-  float alpha_ = 1.0F;  // l'opacité du panneau : il s'efface pendant qu'on tient un curseur en direct
-  PanelSize size_;      // la place choisie pendant une vidéo ; l'accueil ne la change pas
-  PanelBackdrop backdrop_ = PanelBackdrop::Video;  // celui de l'image précédente
-  ToastSlot toast_slot_;                           // le pied à droite d'Annuler et Rétablir
-  PanelSpan span_;                                 // les bords du panneau à l'image précédente
-  std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // le dernier onglet de chaque catégorie
-  std::string pending_text_;  // le texte du bandeau « Appliquer » de l'image, vide s'il n'y en a pas (C23-02)
-  ChangeCost pending_cost_ = ChangeCost::None;  // Reopen ou Restart : ce que fera « Appliquer »
-  FolderField screenshots_folder_;              // Général > Application > Avancé : le dossier des captures
-  std::optional<core::EngineId> engine_draft_;  // moteur choisi dans Vidéo > Général, pas appliqué
-  std::unique_ptr<ExportDraft> export_;         // l'onglet Export, gardé d'une ouverture à l'autre
-  SystemNote system_;                           // le lecteur par défaut : sa dernière action
-  UpdateNote updates_;                    // Général > Application : la vérification en cours ou son résultat
-  std::unique_ptr<MachineNote> machine_;  // Vidéo > Général : les résultats de la calibration
-  std::unique_ptr<SubtitleSyncNote> sync_;  // Langues > Sous-titres : « Caler sur l'audio »
+  int page_ = 3;        // the displayed tab (settings_panel.cpp: kPages); Video > General at opening
+  int select_tab_ = 2;  // the tab the row must select at the next frame; -1: the clicked one
+  float alpha_ = 1.0F;  // the panel's opacity: it fades out while a live slider is held
+  PanelSize size_;      // the place chosen during a video; the home screen does not change it
+  PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame
+  ToastSlot toast_slot_;                           // the footer to the right of Undo and Redo
+  PanelSpan span_;                                 // the panel's edges in the previous frame
+  std::array<int, 8> category_page_{-1, -1, -1, -1, -1, -1, -1, -1};  // the last tab of each category
+  std::string pending_text_;  // the text of the frame's "Apply" banner, empty if there is none
+  ChangeCost pending_cost_ = ChangeCost::None;  // Reopen or Restart: what "Apply" will do
+  FolderField screenshots_folder_;              // General > Application > Advanced: the screenshot folder
+  std::optional<core::EngineId> engine_draft_;  // engine chosen in Video > General, not applied
+  std::unique_ptr<ExportDraft> export_;         // the Export tab, kept from one opening to the next
+  SystemNote system_;                           // the default player: its last action
+  UpdateNote updates_;                          // General > Application: the check in progress or its result
+  std::unique_ptr<MachineNote> machine_;        // Video > General: the calibration results
+  std::unique_ptr<SubtitleSyncNote> sync_;      // Languages > Subtitles: "Align to audio"
   bool lists_busy() const;
-  std::unique_ptr<ListsNote> lists_;  // Général > Application > Avancé : les connexions aux listes
+  std::unique_ptr<ListsNote> lists_;  // General > Application > Advanced: the connections to the lists
 };
 
 }  // namespace kirari::app::play

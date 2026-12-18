@@ -1,4 +1,4 @@
-// Le suivi des listes pendant la lecture (list_tracker.h).
+// List tracking during playback (list_tracker.h).
 #include "app/play/session/list_tracker.h"
 
 #include <utility>
@@ -19,9 +19,8 @@ bool has_account(const ListAccounts& accounts, const ListWatch& watch) {
   return (watch.anilist && accounts.anilist) || (watch.mal && accounts.mal);
 }
 
-// Seul le jeton de MyAnimeList se renouvelle pendant un envoi. Il remplace celui du fichier s'il est encore
-// celui qu'on a renouvelé (read) : une déconnexion ou une connexion faite pendant l'envoi (le menu) n'est pas
-// effacée.
+// Only the MyAnimeList token renews during a send. It replaces the file's if that is still the one that was
+// renewed (read): a disconnection or a connection made during the send (the menu) is not erased.
 void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const ListAccounts& sent) {
   const auto renewed = [&](ListAccounts& now) {
     if (now.mal && read.mal && now.mal->refresh == read.mal->refresh) now.mal = sent.mal;
@@ -42,7 +41,7 @@ ListTracker::~ListTracker() {
   thread_.request_stop();
 }
 
-// --- Le tour du lecteur ---
+// --- The player's round ---
 
 void ListTracker::follow(const ListWatch& watch) {
   const std::scoped_lock lock(mutex_);
@@ -127,7 +126,7 @@ std::vector<ListSent> ListTracker::take_sent() {
   return std::exchange(sent_, {});
 }
 
-// --- Le fil ---
+// --- The thread ---
 
 void ListTracker::run(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
@@ -165,7 +164,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
     }
   }
   lock.lock();
-  if (folder_due_ || watch_.file.parent_path() != folder) return;  // le dossier a changé entre-temps
+  if (folder_due_ || watch_.file.parent_path() != folder) return;  // the folder changed in the meantime
   if (failed) {
     if (failed->code == RefusalCode::Cancelled) return;
     ++failures_;

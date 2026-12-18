@@ -1,7 +1,6 @@
-// La taille de la fenêtre à sa création. SDL la compte en points sous macOS et Wayland (la densité
-// des pixels fait le reste), en pixels de l'écran sous Windows et X11 : là, 1280 × 720 deviendrait
-// une petite fenêtre sur un écran à 150 % ou 200 %, dont l'interface, mise à l'échelle du bureau,
-// déborderait.
+// The window's size at creation. SDL counts it in points under macOS and Wayland (pixel density does the
+// rest), in screen pixels under Windows and X11: there, 1280 × 720 would become a small window on a screen at
+// 150 % or 200 %, whose interface, scaled by the desktop, would overflow.
 #pragma once
 
 #include <algorithm>
@@ -15,10 +14,10 @@ struct WindowSize {
   bool operator==(const WindowSize&) const = default;
 };
 
-// width × height points pour une fenêtre dont l'échelle du bureau, rapportée aux coordonnées de
-// SDL, est content_scale (SDL_GetWindowDisplayScale / SDL_GetWindowPixelDensity) : multipliés
-// quand elle dépasse 1, puis ramenés au besoin aux 9/10 de la zone utile de l'écran
-// (usable_width × usable_height, 0 : inconnue), proportions gardées. Sans échelle, inchangés.
+// width × height points for a window whose desktop scale, relative to SDL's coordinates, is content_scale
+// (SDL_GetWindowDisplayScale / SDL_GetWindowPixelDensity): multiplied when it exceeds 1, then brought back if
+// needed to 9/10 of the screen's usable area (usable_width × usable_height, 0: unknown), proportions kept.
+// Without a scale, unchanged.
 inline WindowSize window_size_for(int width, int height, float content_scale, int usable_width,
                                   int usable_height) {
   if (!(content_scale > 1.01F)) return {.width = width, .height = height};

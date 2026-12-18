@@ -1,7 +1,7 @@
-// La taille de l'interface : l'échelle du bureau, ou celle choisie dans Général > Application.
-// GNOME laisse un écran 2560×1440 de 24 pouces à 100 % là où Windows propose 125 % : le menu y paraîtrait
-// minuscule et crénelé. Hors Windows et macOS, dont l'échelle est celle que le système recommande,
-// l'automatique agrandit donc un grand écran laissé à 100 %.
+// The interface size: the desktop scale, or the one chosen in General > Application. GNOME leaves a 24-inch
+// 2560×1440 screen at 100% where Windows offers 125%: the menu would look tiny and jagged there. Outside
+// Windows and macOS, whose scale is the one the system recommends, automatic mode therefore enlarges a large
+// screen left at 100%.
 #pragma once
 
 #include <algorithm>
@@ -10,11 +10,11 @@
 
 namespace kirari::app::play {
 
-// La taille choisie, en pour cent ; 0 : automatique.
+// The chosen size, in percent; 0: automatic.
 inline constexpr core::Range<int> kUiScalePercent{100, 200};
 
-// L'échelle automatique, d'après celle du bureau et la hauteur de l'écran en pixels. trust_system : le
-// système choisit lui-même une échelle recommandée (Windows, macOS), qu'on garde telle quelle.
+// The automatic scale, from the desktop's and the screen height in pixels. trust_system: the system picks a
+// recommended scale itself (Windows, macOS), kept as is.
 constexpr float auto_ui_scale(float system, int display_height, bool trust_system) {
   if (!(system > 0.0F)) system = 1.0F;
   if (trust_system || system > 1.0F) return system;
@@ -23,8 +23,7 @@ constexpr float auto_ui_scale(float system, int display_height, bool trust_syste
   return system;
 }
 
-// L'échelle de l'interface : percent (kUiScalePercent) si l'utilisateur en a choisi une, l'automatique
-// sinon.
+// The interface scale: percent (kUiScalePercent) if the user chose one, automatic otherwise.
 constexpr float ui_scale(int percent, float system, int display_height, bool trust_system) {
   if (percent > 0)
     return static_cast<float>(std::clamp(percent, kUiScalePercent.lo, kUiScalePercent.hi)) / 100.0F;

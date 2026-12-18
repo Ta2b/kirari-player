@@ -1,4 +1,4 @@
-// Le banc de l'assistant (wizard_bench.h).
+// The assistant's bench (wizard_bench.h).
 #include "app/play/ui/wizard_bench.h"
 
 #include <format>
@@ -19,16 +19,16 @@ struct WizardBench::BenchTarget {
 
 namespace {
 
-// Les étages voulus que la chaîne retenue garde.
+// The wanted stages the retained chain keeps.
 int wished_kept(const ChainCandidate& chosen, const CalibrationWish& wish) {
   return (wish.span && chosen.span ? 1 : 0) + (wish.rife && chosen.rife ? 1 : 0);
 }
 
 }  // namespace
 
-// Le banc, sur son thread. Une exception devient un refus ThreadFailed, remis au rapporteur (core/thread.h).
-// Un étage voulu retiré alors que la stabilité tournait : un second passage sans elle, gardé s'il retire
-// moins (la stabilité part la première, puis la fluidité, puis la netteté).
+// The bench, on its thread. An exception becomes a ThreadFailed refusal, handed to the reporter
+// (core/thread.h). A wanted stage removed while stability was running: a second pass without it, kept if it
+// removes less (stability goes first, then smoothness, then sharpness).
 void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySettings& base,
                             const BenchTarget& target, const std::stop_token& stop) {
   const auto progress = [&shared](float fraction) {
@@ -44,7 +44,7 @@ void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySet
     PlaySettings steadier_off = base;
     steadier_off.temporal_fix = TemporalFix::Off;
     BenchPlan unsaved = plan;
-    unsaved.data.clear();  // calibration.toml n'est récrit que si ce passage est retenu
+    unsaved.data.clear();  // calibration.toml is only rewritten if this pass is retained
     auto again =
         calibrate_machine(unsaved, steadier_off, target.height, target.tier, stop, progress, target.wish);
     if (again && wished_kept(again->chosen, target.wish) > wished_kept(done->chosen, target.wish)) {
@@ -65,7 +65,7 @@ WizardBench::WizardBench(BenchPlan plan, int display_height, Tier tier)
       display_height_(display_height),
       tier_(tier),
       shared_(std::make_shared<Shared>()) {
-  plan_.shown = &shared_->progress;  // vit autant que shared_, que le thread garde
+  plan_.shown = &shared_->progress;  // lives as long as shared_, which the thread keeps
 }
 
 WizardBench::~WizardBench() {
@@ -104,7 +104,7 @@ void WizardBench::cancel() {
 WizardBenchView WizardBench::view() const {
   const std::scoped_lock lock(shared_->mutex);
   if (!worker_ || shared_->result) return {.running = false, .fraction = shared_->result ? 1.0F : 0.0F};
-  // La barre avance aussi pendant un essai long (une construction), sans atteindre l'étape suivante.
+  // The bar also moves during a long trial (a build), without reaching the next step.
   const double waited = static_cast<double>(host_now_us() - shared_->changed_us) / 1e6;
   return {.running = true,
           .fraction = creeping_fraction(shared_->fraction, waited),
@@ -126,11 +126,11 @@ std::optional<std::expected<MachineCalibration, Refusal>> WizardBench::result() 
   return shared_->result;
 }
 
-// --- Résultat ---
+// --- Result ---
 
 namespace {
 
-// Le meilleur essai joué de la chaîne retenue : sa cadence obtenue contre celle visée.
+// The best trial played of the retained chain: its achieved frame rate against the target.
 const CandidateTrial* trial_of(const MachineCalibration& calibration, const ChainCandidate& chain) {
   for (const CandidateTrial& trial : calibration.tried)
     if (trial.chain == chain) return &trial;
@@ -182,15 +182,15 @@ PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
                                   bool flicker_dropped, bool matrices) {
   if (calibration && flicker_dropped) chosen.temporal_fix = TemporalFix::Off;
   if (calibration) {
-    // Auto calibré : le lecteur relit les bornes mesurées (calibration.toml) et refait la chaîne pour chaque
-    // vidéo ; la chaîne mesurée, ses modèles compris, reste écrite pour qui repasse en Personnalisé.
+    // Calibrated Auto: the player reads the measured bounds again (calibration.toml) and rebuilds the chain
+    // for each video; the measured chain, models included, stays written for whoever switches back to Custom.
     PlaySettings out = candidate_settings(calibration->chosen, std::move(chosen), calibration->models);
     out.preset = Preset::Auto;
     return out;
   }
   const CalibrationWish wish = calibration_wish(wizard);
-  if (wish.span && wish.rife) return chosen;  // l'Auto estimé
-  // Sans banc, l'Auto jouerait les deux étages : la chaîne du niveau, sans l'étage décoché, en Personnalisé.
+  if (wish.span && wish.rife) return chosen;  // the estimated Auto
+  // Without a bench, Auto would play both stages: the tier's chain, without the unticked stage, in Custom.
   return candidate_settings(
       ChainCandidate{
           .span = wish.span, .rife = wish.rife, .height = wish.span ? calibration_start_height(tier) : 0},

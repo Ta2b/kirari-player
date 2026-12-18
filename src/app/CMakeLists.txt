@@ -1,12 +1,11 @@
-# app : boucle SDL3, commandes, état de l'interface. Crée les threads et
-# dépend de tous les modules, jamais l'inverse. core_log : app seul installe
-# les puits du journal (install_log_sinks), depuis main.
+# app: SDL3 loop, commands, interface state. Creates the threads and depends on all the modules, never the
+# reverse. core_log: app alone installs the log sinks (install_log_sinks), from main.
 #
-# play/ : la tranche verticale « kirari play » (session du thread main, câblage des
-# threads source, gpu, audio et subs, horloge audio maîtresse).
+# play/: the "kirari play" vertical slice (main thread session, wiring of the source, gpu, audio and subs
+# threads, master audio clock).
 kirari_add_module(app
   SOURCES
-    # player/ : le processus et ses fils (lancement, options, câblage, boucle)
+    # player/: the process and its threads (launch, options, wiring, loop)
     play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
     play/player/gpu_telemetry.cpp play/player/gpu_counters.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
     play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
@@ -17,7 +16,7 @@ kirari_add_module(app
     play/player/modal_repaint.cpp play/player/single_instance.cpp play/player/sleep_notice.cpp
     play/player/sleep_watch.cpp
     play/player/wiring.cpp
-    # session/ : la lecture vue du fil main (images, présentation, pistes, entrées)
+    # session/: playback as seen from the main thread (frames, presentation, tracks, inputs)
     play/session/cadence_watch.cpp play/session/chapters.cpp play/session/edition_plan.cpp
     play/session/episodes.cpp play/session/external_subtitles.cpp play/session/frame_queue.cpp
     play/session/frame_stats.cpp play/session/input.cpp play/session/loop_wait.cpp play/session/osd_text.cpp
@@ -28,17 +27,17 @@ kirari_add_module(app
     play/session/anilist.cpp play/session/animethemes.cpp play/session/aniskip.cpp play/session/series_lookup.cpp play/session/series_folders.cpp play/session/list_sync.cpp play/session/list_accounts.cpp play/session/list_login.cpp play/session/list_client.cpp play/session/list_tracker.cpp play/session/list_login_job.cpp play/session/discord_presence.cpp play/session/episode_name.cpp play/session/theme_cache.cpp play/session/theme_finder.cpp play/session/theme_search.cpp play/session/tsv_store.cpp play/session/audio_read.cpp play/session/subtitle_sync.cpp play/session/tracks.cpp play/session/user_keys.cpp "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_bold_italic.cpp" "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_italic.cpp"
     "${CMAKE_CURRENT_BINARY_DIR}/gandhi_sans_regular.cpp"
-    # ui/menu, screen, player, engines : ce qui entoure le plan de la chaîne (src/chain, kirari::chain_plan)
+    # ui/menu, screen, player, engines: what surrounds the chain plan (src/chain, kirari::chain_plan)
     play/ui/menu/card_advice.cpp play/ui/menu/chain_choices.cpp
     play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/screen/windows_display.cpp play/screen/windows_hdr.cpp
     play/player/model_lookup.cpp play/engines/motion_model.cpp
-    # live/ : la chaîne dans le lecteur (ouverture, bascule, retraits, garde du mouvement, statistiques)
+    # live/: the chain inside the player (opening, switching, fallbacks, motion guard, statistics)
     play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp
     play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
     play/live/chain_setup.cpp play/live/chain_verdict.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp
     play/live/motion_cut.cpp play/live/stage_fallback.cpp
-    # screen/ : l'écran (libplacebo, Wayland, écran physique, VRR)
+    # screen/: the screen (libplacebo, Wayland, physical display, VRR)
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
     play/screen/placebo_cache.cpp play/screen/placebo_feedback.cpp play/screen/placebo_grade.cpp
@@ -47,48 +46,48 @@ kirari_add_module(app
     play/screen/placebo_screen.cpp play/screen/placebo_snapshot.cpp play/screen/placebo_source_grade.cpp
     play/screen/placebo_wayland.cpp play/screen/system_peak.cpp play/screen/vulkan_share.cpp
     play/screen/wayland_activation.cpp play/screen/wayland_output.cpp play/screen/window_vrr.cpp
-    # ui/ : ce qu'on dessine (contrôles, accueil, assistant, erreurs visibles)
+    # ui/: what is drawn (controls, home screen, wizard, visible errors)
     play/ui/build_progress.cpp play/ui/build_history.cpp play/ui/chain_labels.cpp play/ui/chain_notices.cpp play/ui/controls.cpp play/ui/controls_draw.cpp play/ui/controls_icons.cpp play/ui/theme.cpp play/ui/motion.cpp play/ui/window_motion.cpp play/ui/hover_ink.cpp play/ui/button_motion.cpp
     play/ui/engine_screen.cpp play/ui/first_run.cpp play/ui/first_run_wizard.cpp play/ui/wizard_screens.cpp play/ui/wizard_bench.cpp play/ui/home_screen.cpp
     play/ui/home_recent.cpp play/ui/home_view.cpp play/ui/loading_settings.cpp play/ui/logo.cpp play/ui/recent_list.cpp play/ui/card_button.cpp play/ui/next_card.cpp play/ui/series_card.cpp play/ui/next_preview.cpp play/ui/preview_texture.cpp play/ui/seek_previews.cpp play/ui/skip_offer.cpp play/ui/ui.cpp play/ui/ui_fonts.cpp
     play/ui/wizard.cpp "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp" "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
-    # ui/menu/ : le menu des paramètres
+    # ui/menu/: the settings menu
     play/ui/menu/close_button.cpp play/ui/menu/panel_size.cpp play/ui/menu/panel_tip.cpp play/ui/menu/settings_bench_results.cpp
     play/ui/menu/settings_chain_tabs.cpp play/ui/menu/settings_color_tabs.cpp play/ui/menu/settings_engines.cpp
     play/ui/menu/settings_export.cpp play/ui/menu/settings_history.cpp play/ui/menu/settings_languages.cpp play/ui/menu/settings_online.cpp
     play/ui/menu/settings_motion_tab.cpp play/ui/menu/settings_pages.cpp play/ui/menu/settings_panel.cpp
     play/ui/menu/settings_sound.cpp play/ui/menu/settings_system.cpp play/ui/menu/settings_upscale_engine.cpp
-    # i18n/ : les traductions
+    # i18n/: the translations
     play/i18n/i18n.cpp play/i18n/i18n_fr.cpp play/i18n/i18n_fr_image.cpp play/i18n/i18n_fr_menu.cpp
     play/i18n/i18n_fr_messages.cpp play/i18n/i18n_fr_settings.cpp play/i18n/i18n_fr_sound.cpp
     play/i18n/i18n_fr_stats.cpp play/i18n/i18n_fr_system.cpp play/i18n/i18n_fr_visible.cpp
     play/i18n/i18n_fr_wizard.cpp play/i18n/system_language.cpp
-    # settings/ : play.toml et les dossiers
+    # settings/: play.toml and the folders
     play/settings/data_dirs.cpp play/settings/invalid_copies.cpp
     play/settings/settings.cpp play/settings/settings_changes.cpp play/settings/settings_schema.cpp
     play/settings/settings_merge.cpp play/settings/settings_options.cpp play/settings/settings_toml.cpp
     play/settings/settings_toml_lenient.cpp
-    # engines/ : installer, construire et dériver les moteurs
+    # engines/: installing, building and deriving the engines
     play/engines/backend_library.cpp play/engines/derived_model.cpp play/engines/drba_model.cpp
     play/engines/engine_build.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
    
     play/engines/engine_switch.cpp play/engines/engine_tools.cpp
     play/engines/gmfss_model.cpp
     play/engines/kernel_verdict.cpp play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
-    # bench/ : la calibration
+    # bench/: the calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/machine_calibration.cpp
-    # export/ : l'export
+    # export/: the export
     play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp
-    # system/ : lecteur par défaut et mises à jour
+    # system/: default player and updates
     play/system/config_home.cpp play/system/default_player.cpp play/system/ed25519.cpp play/system/json_scan.cpp play/system/unix_socket.cpp play/system/discord_ipc.cpp play/system/web_query.cpp play/system/private_file.cpp play/system/loopback_http.cpp play/system/update_thread.cpp play/system/updater.cpp
     play/system/updater_state.cpp
   DEPS kirari::chain_plan kirari::chain_run kirari::core kirari::kernels kirari::core_log kirari::core_os kirari::media kirari::gpu kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari::onnx kirari::audio kirari::subs
        kirari::render kirari::export
   PRIVATE_DEPS kirari::av kirari::dep::ffmpeg kirari::dep::placebo kirari::dep::sdl3 kirari::dep::spdlog kirari::dep::vulkan
                kirari::dep::imgui kirari::dep::toml ${CMAKE_DL_LIBS})
-# La police de l'interface (ui_fonts.h), embarquée octet pour octet.
+# The interface font (ui_fonts.h), embedded byte for byte.
 add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/ui_font_data.cpp"
@@ -97,7 +96,7 @@ add_custom_command(
   DEPENDS "${PROJECT_SOURCE_DIR}/third_party/inter/Inter-Regular.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   COMMENT "Embarque third_party/inter/Inter-Regular.ttf"
   VERBATIM)
-# Le logo de l'accueil (logo.h), embarqué octet pour octet.
+# The home screen logo (logo.h), embedded byte for byte.
 add_custom_command(
   OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/logo_data.cpp"
@@ -106,7 +105,7 @@ add_custom_command(
   DEPENDS "${PROJECT_SOURCE_DIR}/tools/release/linux/kirari.png" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   COMMENT "Embarque tools/release/linux/kirari.png"
   VERBATIM)
-# La police des sous-titres (subtitle_fonts.h), ses quatre styles embarqués octet pour octet.
+# The subtitle font (subtitle_fonts.h), its four styles embedded byte for byte.
 foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bold_italic;BoldItalic")
   list(GET kirari_style 0 kirari_file)
   list(GET kirari_style 1 kirari_name)
@@ -121,15 +120,14 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
     COMMENT "Embarque third_party/gandhi-sans/GandhiSans-${kirari_name}.otf"
     VERBATIM)
 endforeach()
-# L'EDID des écrans sous Windows (display_edid.cpp) : SetupAPI.
-# Le registre et SHChangeNotify de l'inscription comme lecteur par défaut (default_player.cpp) :
-# advapi32 et shell32. Les minidumps de plantage (crash_dump.cpp) : dbghelp. Le retour de connexion à
-# MyAnimeList sur 127.0.0.1 (loopback_http.cpp) : ws2_32.
+# The displays' EDID under Windows (display_edid.cpp): SetupAPI. The registry and SHChangeNotify of the
+# registration as default player (default_player.cpp): advapi32 and shell32. The crash minidumps
+# (crash_dump.cpp): dbghelp. The MyAnimeList sign-in return on 127.0.0.1 (loopback_http.cpp): ws2_32.
 if(WIN32)
   target_link_libraries(kirari_app PRIVATE setupapi dxgi pdh advapi32 shell32 shlwapi winmm user32 dbghelp winhttp ole32 ws2_32)
 endif()
-# wp_presentation (placebo_wayland.cpp) et xdg_activation_v1 (wayland_activation.cpp, C34-15) : le code
-# client des protocoles, produit par wayland-scanner depuis third_party/wayland-protocols/.
+# wp_presentation (placebo_wayland.cpp) and xdg_activation_v1 (wayland_activation.cpp): the protocols' client
+# code, produced by wayland-scanner from third_party/wayland-protocols/.
 if(TARGET kirari::dep::wayland)
   set(kirari_wl_dir "${CMAKE_CURRENT_BINARY_DIR}/wayland")
   set(kirari_wl_code "")
@@ -155,21 +153,21 @@ if(TARGET kirari::dep::wayland)
   target_link_libraries(kirari_app PRIVATE kirari_wayland_presentation)
   target_compile_definitions(kirari_app PRIVATE KIRARI_WITH_WAYLAND_PRESENTATION=1)
 endif()
-# Police de l'interface : celle du bureau par fontconfig quand il est là, sinon celle d'ImGui.
+# Interface font: the desktop's through fontconfig when it is there, otherwise ImGui's.
 if(TARGET kirari::dep::fontconfig)
   target_link_libraries(kirari_app PRIVATE kirari::dep::fontconfig)
   target_compile_definitions(kirari_app PRIVATE KIRARI_WITH_FONTCONFIG=1)
 endif()
 
-# La version, le dépôt des releases et la clé publique des mises à jour (updater.h) ; la clé se donne à la configuration
-# (-DKIRARI_UPDATE_PUBKEY=<64 chiffres hexadécimaux> pour une autre clé). La clé privée correspondante vit hors du dépôt,
-# sur le poste de signature (docs/signature-des-releases.md).
+# The version, the releases repository and the updates' public key (updater.h); the key is given at
+# configuration time (-DKIRARI_UPDATE_PUBKEY=<64 hexadecimal digits> for another key). The matching private
+# key lives outside the repository, on the signing machine.
 set(KIRARI_UPDATE_PUBKEY "c09703350d91e8a6ebdb815bf27ec8b662e301c954aed52568da164258d45088" CACHE STRING "Clé publique Ed25519 (hexadécimal) des mises à jour")
-# La clé de secours (P1.14) : un manifeste signé par elle est cru aussi, et peut révoquer l'active (revoked_keys).
-# Sa clé privée reste hors ligne, jamais dans la CI (docs/signature-des-releases.md).
+# The backup key: a manifest signed by it is trusted too, and may revoke the active one (revoked_keys). Its
+# private key stays offline, never in the CI.
 set(KIRARI_UPDATE_PUBKEY_BACKUP "5300ff802baa8ad547045edf4a02bf469e5837cc7ae7eee1b39980c876880e2a" CACHE STRING "Clé publique Ed25519 de secours (hexadécimal) des mises à jour")
-# Les clés sont des hexadécimaux de 64 chiffres, ramenés en minuscules : le lecteur les compare à celles que les
-# manifestes révoquent, écrites en minuscules (B26-04). La clé de secours peut rester vide.
+# The keys are 64-digit hexadecimal strings, brought to lower case: the player compares them with those the
+# manifests revoke, written in lower case. The backup key may stay empty.
 foreach(kirari_key_var KIRARI_UPDATE_PUBKEY KIRARI_UPDATE_PUBKEY_BACKUP)
   string(TOLOWER "${${kirari_key_var}}" ${kirari_key_var})
   if(${kirari_key_var} AND NOT ${kirari_key_var} MATCHES "^[0-9a-f]+$")
@@ -180,24 +178,23 @@ foreach(kirari_key_var KIRARI_UPDATE_PUBKEY KIRARI_UPDATE_PUBKEY_BACKUP)
     message(FATAL_ERROR "${kirari_key_var} : attendu 64 chiffres hexadécimaux, ${kirari_key_length} reçus")
   endif()
 endforeach()
-# Le dépôt des releases par défaut vient de tools/release/versions.env, la seule source des workflows et des scripts
-# de paquet (A28-05).
+# The default releases repository comes from tools/release/versions.env, the only source for the workflows and
+# the packaging scripts.
 file(STRINGS "${PROJECT_SOURCE_DIR}/tools/release/versions.env" kirari_release_repo_line REGEX "^KIRARI_RELEASE_REPO=")
-# Un changement de versions.env refait la configuration : sans cela, le binaire garderait l'ancien dépôt (B18-08).
+# A change to versions.env redoes the configuration: otherwise, the binary would keep the old repository.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/release/versions.env")
 string(REGEX REPLACE "^KIRARI_RELEASE_REPO=" "" kirari_release_repo_default "${kirari_release_repo_line}")
 if(NOT kirari_release_repo_default)
   message(FATAL_ERROR "KIRARI_RELEASE_REPO absent de tools/release/versions.env")
 endif()
 set(KIRARI_RELEASE_REPO "${kirari_release_repo_default}" CACHE STRING "Dépôt GitHub des releases")
-# Le suffixe de préversion de l'étiquette (« -rc.1 »), posé par la CI de release (A26-04) : le binaire dit alors la même
-# version que l'étiquette. Vide pour une release finale et hors CI.
+# The tag's pre-release suffix ("-rc.1"), set by the release CI: the binary then reports the same version as
+# the tag. Empty for a final release and outside the CI.
 set(KIRARI_VERSION_SUFFIX "" CACHE STRING "Suffixe de préversion de la version (-rc.N), tiré de l'étiquette")
 if(KIRARI_VERSION_SUFFIX AND NOT KIRARI_VERSION_SUFFIX MATCHES "^-[0-9A-Za-z.]+$")
   message(FATAL_ERROR "KIRARI_VERSION_SUFFIX « ${KIRARI_VERSION_SUFFIX} » : attendu -<lettres, chiffres, points>")
 endif()
-# Sur les deux seules sources qui les lisent : posées sur kirari_app, un changement de version recompilait ses
-# 230 unités.
+# On the only two sources that read them: set on kirari_app, a version change recompiled its 230 units.
 set_property(SOURCE play/system/updater.cpp APPEND PROPERTY COMPILE_DEFINITIONS
              KIRARI_VERSION="${PROJECT_VERSION}${KIRARI_VERSION_SUFFIX}"
              KIRARI_RELEASE_REPO="${KIRARI_RELEASE_REPO}"
@@ -206,12 +203,11 @@ set_property(SOURCE play/system/updater.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 set_property(SOURCE play/player/problem_report.cpp APPEND PROPERTY COMPILE_DEFINITIONS
              KIRARI_SYSTEM_LIBS="${KIRARI_SYSTEM_LIBS_TEXT}")
 
-# kirari : l'exécutable. Les backends CUDA et Vulkan se cherchent à côté de lui, puis dans
-# l'arbre de construction quand ils y sont construits (CUDA : KIRARI_WITH_CUDA).
+# kirari: the executable. The CUDA and Vulkan backends are looked for next to it, then in the build tree when
+# they are built there (CUDA: KIRARI_WITH_CUDA).
 add_executable(kirari main.cpp)
-# Windows : une application fenêtrée, sans la console qu'un double clic ouvrait un instant (le lecteur
-# semblait s'ouvrir deux fois). main() reste le point d'entrée ; d'un terminal, leave_lone_console() reprend
-# sa console.
+# Windows: a windowed application, without the console a double click opened for an instant (the player seemed
+# to open twice). main() stays the entry point; from a terminal, leave_lone_console() takes its console back.
 if(WIN32)
   target_sources(kirari PRIVATE kirari.rc)
   set_target_properties(kirari PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -220,8 +216,8 @@ if(WIN32)
   endif()
 endif()
 target_link_libraries(kirari PRIVATE kirari::app kirari::dep::ffmpeg kirari::dep::sdl3 kirari::dep::spdlog)
-# C18-06 : les chemins des backends dans l'arbre de construction ne servent qu'aux postes de développement ; le
-# binaire livré (Release) ne les porte plus, ni ne les essaie en repli.
+# The backends' paths in the build tree only serve development machines; the shipped binary (Release) no
+# longer carries them, nor tries them as a fallback.
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   set(kirari_dev_backend_paths_default OFF)
 else()
@@ -231,7 +227,7 @@ option(KIRARI_DEV_BACKEND_PATHS "Chercher aussi les backends dans l'arbre de con
        ${kirari_dev_backend_paths_default})
 set(kirari_local_commands)
 set(kirari_local_targets)
-# Un module attendu et absent laisserait kirari charger un ancien module à côté de lui, ou Vulkan : refus.
+# An expected module that is missing would let kirari load an old module next to it, or Vulkan: refusal.
 if(KIRARI_WITH_CUDA AND NOT TARGET kirari_backend_cuda)
   message(FATAL_ERROR "KIRARI_WITH_CUDA : la cible kirari_backend_cuda manque")
 endif()
@@ -250,7 +246,7 @@ foreach(runtime cuda vulkan)
   endif()
 endforeach()
 if(kirari_local_commands)
-  # En Debug comme en Release : même un module déjà construit ou une ressource locale effacée est remis.
+  # In Debug as in Release: even an already built module or a deleted local resource is put back.
   add_custom_target(kirari_local_modules ${kirari_local_commands} VERBATIM)
   add_dependencies(kirari_local_modules ${kirari_local_targets})
   add_dependencies(kirari kirari_local_modules)

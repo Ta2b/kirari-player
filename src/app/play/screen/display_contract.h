@@ -1,8 +1,8 @@
-// Le contrat d'écran lu et relu (chantier 8.2, render::DisplayContract) : le blanc de référence et la crête
-// de KWin, la marge HDR de SDL, l'EDID (primaires, noir, OLED, plein champ) et le pic de Windows. Relu quand
-// SDL signale un changement d'état HDR (SDL_EVENT_WINDOW_HDR_STATE_CHANGED) ou quand KDE réécrit
-// kwinoutputconfig.json : KDE qui assombrit l'écran fait passer la référence à 83. Le contrat se lit et se
-// journalise ; le grade et l'indication à la swapchain ne s'en servent qu'au contrat v2 (8.4, éteint).
+// The screen contract read and read again (render::DisplayContract): KWin's reference white and peak, SDL's
+// HDR headroom, the EDID (primaries, black, OLED, full field) and Windows's peak. Read again when SDL signals
+// an HDR state change (SDL_EVENT_WINDOW_HDR_STATE_CHANGED) or when KDE rewrites kwinoutputconfig.json: KDE
+// dimming the screen makes the reference go to 83. The contract is read and logged; the grade and the
+// swapchain hint only use it with the v2 contract (off).
 #pragma once
 
 #include <atomic>
@@ -22,29 +22,29 @@ struct SDL_Window;
 
 namespace kirari::app::play {
 
-// sdr_white_nits (A11-06) : le blanc SDR que le système dit, quand il le dit (sous Windows, le curseur
-// « luminosité du contenu SDR »). La marge de SDL est relative à lui : le pic vaut marge × ce blanc ;
-// marge × 203 serait faux dès que le curseur quitte sa valeur par défaut. 0 : inconnu.
-// system_peak (B11-10) : sous Windows, le pic que le grade vise (content_peak, MaxLuminance de DXGI réglé par
-// l'application « Étalonnage HDR », sinon son estimation), avec sa source (C11-09) ; il passe devant marge ×
-// blanc, pour qu'une seule source dise le pic de l'écran. Rien ailleurs.
-// La courbe du limiteur va du pic au plein champ que l'écran dit (C11-04), dans l'ordre : DXGI
-// (MaxFullFrameLuminance, avec le pic calibré), DisplayID, MaxFALL de l'EDID ; sinon la table QD-OLED.
+// sdr_white_nits: the SDR white the system reports, when it does (under Windows, the "SDR content brightness"
+// slider). SDL's headroom is relative to it: the peak is headroom × this white; headroom × 203 would be wrong
+// as soon as the slider leaves its default value. 0: unknown. system_peak: under Windows, the peak the grade
+// aims at (content_peak, DXGI's MaxLuminance set by the "HDR Calibration" app, otherwise its estimate), with
+// its source; it goes before headroom × white, so that a single source states the screen's peak. Nothing
+// elsewhere. The limiter's curve goes from the peak to the full field the screen reports, in order: DXGI
+// (MaxFullFrameLuminance, with the calibrated peak), DisplayID, the EDID's MaxFALL; otherwise the QD-OLED
+// table.
 render::DisplayContract contract_of(const DisplayFacts& facts, const std::optional<KwinOutput>& kwin,
                                     double headroom, double sdr_white_nits = 0.0,
                                     const std::optional<ContentPeak>& system_peak = {});
-// Le blanc SDR du système d'après la propriété de SDL (1,0 = 80 nits en scRGB, sous Windows seulement) ;
-// 0 ailleurs ou quand SDL ne dit rien. Pur.
+// The system's SDR white according to SDL's property (1.0 = 80 nits in scRGB, under Windows only); 0
+// elsewhere or when SDL says nothing. Pure.
 constexpr double sdr_white_nits_of(float sdl_white_level, bool windows) {
   return windows && sdl_white_level > 0.0F ? static_cast<double>(sdl_white_level) * 80.0 : 0.0;
 }
 
-// « référence 265 nits (k 1,305), pic 1000 nits (766 du contenu), MaxFALL 261 (200 du contenu), noir
-// 0,0006, OLED, primaires R 0,684/0,305 G 0,250/0,715 B 0,147/0,062 »
+// "reference 265 nits (k 1.305), peak 1000 nits (766 for content), MaxFALL 261 (200 for content), black
+// 0.0006, OLED, primaries R 0.684/0.305 G 0.250/0.715 B 0.147/0.062"
 std::string describe(const render::DisplayContract& contract);
 
-// La relecture : tick() à chaque tour de la boucle d'affichage (ou toutes les 500 ms), qui rend le contrat
-// quand il a changé (et le journalise).
+// Reading again: tick() at each round of the display loop (or every 500 ms), which returns the contract when
+// it has changed (and logs it).
 class ContractWatch {
  public:
   ContractWatch(SDL_Window* window, std::optional<DisplayFacts> facts, std::shared_ptr<spdlog::logger> log);
@@ -52,27 +52,27 @@ class ContractWatch {
   ContractWatch(const ContractWatch&) = delete;
   ContractWatch& operator=(const ContractWatch&) = delete;
 
-  // Ce que le filtre d'événements de SDL pose (display_contract.cpp).
+  // What SDL's event filter sets (display_contract.cpp).
   struct Flags {
     std::atomic<bool>* hdr;
     std::atomic<bool>* peak;
   };
   std::optional<render::DisplayContract> tick();
-  // La fenêtre est passée sur un autre écran (A11-01) : son connecteur et son EDID remplacent ceux de
-  // l'ouverture, et le contrat est relu au prochain tick. Sans cela, KWin serait lu pour l'ancien
-  // connecteur, avec les primaires, le noir, l'OLED et le pic de repli de l'ancien écran.
+  // The window has moved to another screen: its connector and its EDID replace those of the opening, and the
+  // contract is read again at the next tick. Without this, KWin would be read for the old connector, with the
+  // old screen's primaries, black, OLED and fallback peak.
   void set_display(std::optional<DisplayFacts> facts) {
     facts_ = std::move(facts);
     hdr_changed_.store(true, std::memory_order_relaxed);
     peak_changed_.store(true, std::memory_order_relaxed);
   }
-  // Vrai une fois après un événement qui peut changer le HDR ou le pic du système : HDR allumé ou coupé,
-  // fenêtre passée sur un autre écran, réglages de KDE réécrits. Le relevé du pic (énumérations d'écrans
-  // coûteuses sous Windows, A11-02) se fait alors tout de suite, au lieu d'un sondage toutes les 2 s.
+  // True once after an event that can change the system's HDR or peak: HDR turned on or off, window moved to
+  // another screen, KDE settings rewritten. Reading the peak (screen enumerations that are costly under
+  // Windows) then happens at once, instead of polling every 2 s.
   bool take_peak_change() { return peak_changed_.exchange(false, std::memory_order_relaxed); }
   const std::optional<render::DisplayContract>& current() const { return contract_; }
-  // Sous Windows, le pic relu par la sonde de l'écran (display_probe.h) : le contrat ne fait pas lui-même
-  // l'énumération DXGI et la lecture du registre sur le thread qui présente (C11-06). Relu s'il change.
+  // Under Windows, the peak read again by the screen probe (display_probe.h): the contract does not itself do
+  // the DXGI enumeration and the registry read on the presenting thread. Read again if it changes.
   void set_system_peak(std::optional<ContentPeak> peak);
 
  private:
@@ -84,8 +84,8 @@ class ContractWatch {
   std::optional<render::DisplayContract> contract_;
   std::optional<std::int64_t> kwin_stamp_;
   std::optional<ContentPeak> system_peak_;  // set_system_peak
-  std::atomic<bool> hdr_changed_{true};     // posé par le filtre d'événements SDL ; vrai : première lecture
-  std::atomic<bool> peak_changed_{false};   // les mêmes événements, pour take_peak_change
+  std::atomic<bool> hdr_changed_{true};     // set by the SDL event filter; true: first read
+  std::atomic<bool> peak_changed_{false};   // the same events, for take_peak_change
   Flags flags_{&hdr_changed_, &peak_changed_};
 };
 

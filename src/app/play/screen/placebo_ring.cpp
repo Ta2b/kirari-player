@@ -1,6 +1,5 @@
-// Le ring de PlaceboScreen : textures RGBA16 (ou RGB10A2) exportées vers CUDA (descripteurs, HANDLE sous
-// Windows), passage des slots en disposition GENERAL par VK_QUEUE_FAMILY_EXTERNAL (core/ring.h :
-// kRingLayout).
+// PlaceboScreen's ring: RGBA16 (or RGB10A2) textures exported to CUDA (descriptors, HANDLE under Windows),
+// slots moved to the GENERAL layout through VK_QUEUE_FAMILY_EXTERNAL (core/ring.h: kRingLayout).
 #include <algorithm>
 #include <format>
 #include <string_view>
@@ -18,12 +17,11 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Poignées, cession et format ---
+// --- Handles, handover and format ---
 
 constexpr VkImageLayout kLayout = VK_IMAGE_LAYOUT_GENERAL;
 
-// Les poignées que le backend CUDA importe : descripteurs sous Linux, HANDLE NT
-// sous Windows.
+// The handles the CUDA backend imports: descriptors under Linux, NT HANDLE under Windows.
 #ifdef _WIN32
 constexpr HandleKind kExportKind = HandleKind::OpaqueWin32;
 std::uintptr_t raw_handle(const pl_handle& handle) {
@@ -43,9 +41,9 @@ void close_handle(std::uintptr_t handle) {
 #endif
 static_assert(static_cast<std::uint32_t>(kLayout) == kRingLayout);
 
-// libplacebo dédie l'allocation d'une image (VkMemoryDedicatedAllocateInfo) quand le pilote le préfère
-// (vulkan/gpu_tex.c, prefersDedicatedAllocation) ; sinon l'image est une page d'un bloc partagé, même à
-// un décalage nul. CUDA doit le savoir pour mapper l'image avec la bonne disposition (ring_slot.cpp).
+// libplacebo dedicates an image's allocation (VkMemoryDedicatedAllocateInfo) when the driver prefers it
+// (vulkan/gpu_tex.c, prefersDedicatedAllocation); otherwise the image is a page of a shared block, even at a
+// zero offset. CUDA must know it to map the image with the right layout (ring_slot.cpp).
 bool dedicated_image(PFN_vkGetImageMemoryRequirements2 requirements, VkDevice device, VkImage image) {
   if (requirements == nullptr || device == VK_NULL_HANDLE || image == VK_NULL_HANDLE) return false;
   VkMemoryDedicatedRequirements dedicated{.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS};
@@ -56,9 +54,9 @@ bool dedicated_image(PFN_vkGetImageMemoryRequirements2 requirements, VkDevice de
   return dedicated.prefersDedicatedAllocation == VK_TRUE;
 }
 
-// Cède tex à CUDA : la transition et le transfert de file sont faits quand sem atteint value.
-// qf : VK_QUEUE_FAMILY_EXTERNAL pour CUDA, VK_QUEUE_FAMILY_IGNORED sur le même VkDevice (le backend
-// Vulkan écrit le slot sans acquisition : aucun transfert de propriété, core/ring.h).
+// Hands tex over to CUDA: the transition and the queue transfer are done when sem reaches value. qf:
+// VK_QUEUE_FAMILY_EXTERNAL for CUDA, VK_QUEUE_FAMILY_IGNORED on the same VkDevice (the Vulkan backend writes
+// the slot without acquisition: no ownership transfer, core/ring.h).
 bool hand_to_cuda(pl_gpu gpu, pl_tex tex, VkSemaphore sem, std::uint64_t value, std::uint32_t qf) {
   pl_vulkan_hold_params hold{};
   hold.tex = tex;
@@ -68,7 +66,7 @@ bool hand_to_cuda(pl_gpu gpu, pl_tex tex, VkSemaphore sem, std::uint64_t value, 
   return pl_vulkan_hold_ex(gpu, &hold);
 }
 
-// Reprend tex de CUDA : libplacebo attend que sem atteigne value avant de la lire.
+// Takes tex back from CUDA: libplacebo waits for sem to reach value before reading it.
 void take_from_cuda(pl_gpu gpu, pl_tex tex, VkSemaphore sem, std::uint64_t value, std::uint32_t qf) {
   pl_vulkan_release_params release{};
   release.tex = tex;
@@ -78,9 +76,9 @@ void take_from_cuda(pl_gpu gpu, pl_tex tex, VkSemaphore sem, std::uint64_t value
   pl_vulkan_release_ex(gpu, &release);
 }
 
-// Le format des emplacements : RGB10A2 (étape 5.5a) s'il est inscriptible et échantillonnable, sinon
-// RGBA16 ; le format Vulkan est contrôlé sur le premier emplacement (l'ordre des bits doit être celui de
-// store_ring). Une cible de rendu (renderable) demande aussi PL_FMT_CAP_RENDERABLE.
+// The slots' format: RGB10A2 if it is storable and sampleable, otherwise RGBA16; the Vulkan format is checked
+// on the first slot (the bit order must be that of store_ring). A render target (renderable) also requires
+// PL_FMT_CAP_RENDERABLE.
 std::expected<pl_fmt, Refusal> ring_format(pl_gpu gpu, RingFormat wanted, bool renderable) {
   const auto ring_caps = static_cast<pl_fmt_caps>(PL_FMT_CAP_STORABLE | PL_FMT_CAP_SAMPLEABLE |
                                                   (renderable ? PL_FMT_CAP_RENDERABLE : 0));
@@ -100,7 +98,7 @@ std::expected<pl_fmt, Refusal> ring_format(pl_gpu gpu, RingFormat wanted, bool r
 
 }  // namespace
 
-// --- Création ---
+// --- Creation ---
 
 std::uint32_t PlaceboRing::family() const {
   return external_ ? VK_QUEUE_FAMILY_EXTERNAL : VK_QUEUE_FAMILY_IGNORED;
@@ -117,7 +115,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   const pl_fmt format = *chosen;
   const bool ten_bits = std::string_view(format->name) == "rgb10a2";
   const RingFormat taken = ten_bits ? RingFormat::Rgb10a2Unorm : RingFormat::Rgba16Unorm;
-  // Lecture des sémaphores sans attente (ready) : Vulkan 1.2, ou VK_KHR_timeline_semaphore.
+  // Reading the semaphores without waiting (ready): Vulkan 1.2, or VK_KHR_timeline_semaphore.
   const pl_vulkan vk = pl_vulkan_get(gpu);
   device_ = VK_NULL_HANDLE;
   counter_ = nullptr;
@@ -145,16 +143,16 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     }
     device_ = vk->device;
   }
-  // Sémaphore de la première cession, attendu sur l'hôte une fois pour tout le ring : le slot
-  // doit être en GENERAL côté CUDA avant sa première écriture, qui n'attend que 0.
+  // Semaphore of the first handover, waited for on the host once for the whole ring: the slot must be in
+  // GENERAL on the CUDA side before its first write, which only waits for 0.
   pl_vulkan_sem_params temp_params{};
   temp_params.type = VK_SEMAPHORE_TYPE_TIMELINE;
   VkSemaphore handover = pl_vulkan_sem_create(gpu, &temp_params);
   if (handover == VK_NULL_HANDLE) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_sem_create");
 
-  // Exporter la mémoire et les sémaphores ne sert qu'au backend CUDA, qui les importe ; le
-  // backend Vulkan écrit sur l'appareil même du rendu. Un appareil qui n'exporte pas (lavapipe)
-  // garde un ring sans poignées.
+  // Exporting the memory and the semaphores only serves the CUDA backend, which imports them; the Vulkan
+  // backend writes on the rendering device itself. A device that does not export (lavapipe) keeps a ring
+  // without handles.
   const bool exported =
       external && (gpu->export_caps.tex & kRingHandle) != 0 && (gpu->export_caps.sync & kRingHandle) != 0;
   const pl_handle_type handles = exported ? kRingHandle : pl_handle_type{};
@@ -191,7 +189,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     VkImageUsageFlags usage{};
     const VkImage image = pl_vulkan_unwrap(gpu, slot.tex, &vk_format, &usage);
     if (ten_bits && vk_format != VK_FORMAT_A2B10G10R10_UNORM_PACK32) {
-      // Un autre ordre des bits que celui de store_ring : tout est refait en RGBA16.
+      // A bit order other than store_ring's: everything is redone in RGBA16.
       pl_gpu_finish(gpu);
       pl_vulkan_sem_destroy(gpu, &handover);
       clear(gpu);
@@ -217,7 +215,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   return descs;
 }
 
-// --- Prise et retour des slots ---
+// --- Taking and returning slots ---
 
 std::expected<pl_tex, Refusal> PlaceboRing::slot_of(const RingFrame& frame) {
   if (frame.generation != generation_ || frame.slot >= slots_.size()) {
@@ -232,8 +230,8 @@ std::expected<pl_tex, Refusal> PlaceboRing::acquire(pl_gpu gpu, const RingFrame&
   auto tex = slot_of(frame);
   if (!tex) return tex;
   Slot& slot = slots_[frame.slot];
-  // ready_value 0 : une image que libplacebo écrit la première (le grade avant le warp, source_grade.h),
-  // reprise sans attente.
+  // ready_value 0: an image libplacebo writes first (the grade before the warp, source_grade.h), taken back
+  // without waiting.
   if (slot.placebo_value != frame.ready_value || frame.ready_value == 0) {
     take_from_cuda(gpu, slot.tex, slot.semaphore, frame.ready_value, family());
     slot.placebo_value = frame.ready_value;
@@ -242,14 +240,14 @@ std::expected<pl_tex, Refusal> PlaceboRing::acquire(pl_gpu gpu, const RingFrame&
 }
 
 bool PlaceboRing::ready(const RingFrame& frame) const {
-  // Hors du ring courant, ou sans moyen de lire : vrai, acquire ou retire en décident.
+  // Outside the current ring, or without a way to read: true, acquire or retire decide.
   if (counter_ == nullptr || frame.generation != generation_ || frame.slot >= slots_.size()) return true;
   const Slot& slot = slots_[frame.slot];
   if (slot.seen_value >= frame.ready_value) return true;
   std::uint64_t value = 0;
   const VkResult read = counter_(device_, slot.semaphore, &value);
-  // Appareil perdu : l'image ne sera jamais écrite, libplacebo l'attendrait sans fin (A31-13) ; l'écran le
-  // dit à la session (Screen::device_lost). Une autre erreur laisse acquire en décider.
+  // Device lost: the image will never be written, libplacebo would wait for it forever; the screen tells the
+  // session (Screen::device_lost). Another error lets acquire decide.
   if (read == VK_ERROR_DEVICE_LOST) {
     lost_ = true;
     return false;
@@ -280,14 +278,14 @@ bool PlaceboRing::wait_ready(const RingFrame& frame, std::uint64_t timeout_ns) c
 SlotFree PlaceboRing::retire(pl_gpu gpu, const RingFrame& frame) {
   if (slot_of(frame)) {
     Slot& slot = slots_[frame.slot];
-    // Jamais montrée : libplacebo attend tout de même ready_value avant de la rendre, pour que
-    // les valeurs du sémaphore restent croissantes (core/ring.h).
+    // Never shown: libplacebo still waits for ready_value before returning it, so that the semaphore's values
+    // stay increasing (core/ring.h).
     if (slot.placebo_value != frame.ready_value)
       take_from_cuda(gpu, slot.tex, slot.semaphore, frame.ready_value, family());
-    // Cession refusée (mémoire de commandes, appareil en échec) : le sémaphore n'atteindra jamais la valeur
-    // que l'écriture suivante attend. Le slot n'est pas rendu au producteur, et le journal le dit (A10-09).
-    // Un anneau qui a perdu kMaxRefusedSlots slots n'en a bientôt plus de libre et la vidéo se figerait sans
-    // message sous le son (C10-06) : il se dit perdu, et la lecture se relance avec un avis.
+    // Handover refused (command memory, failing device): the semaphore will never reach the value the next
+    // write waits for. The slot is not returned to the producer, and the log says so. A ring that has lost
+    // kMaxRefusedSlots slots will soon have no free one left and the video would freeze without a message
+    // under the sound: it declares itself lost, and playback restarts with a notice.
     if (!hand_to_cuda(gpu, slot.tex, slot.semaphore, frame.ready_value + 1, family())) {
       constexpr std::uint32_t kMaxRefusedSlots = 2;
       ++refused_;
@@ -308,7 +306,7 @@ VkSemaphore PlaceboRing::semaphore_of(const RingFrame& frame) const {
 }
 
 void PlaceboRing::clear(pl_gpu gpu) {
-  if (watcher_ != nullptr) watcher_->forget_all();  // ses sémaphores vont être détruits
+  if (watcher_ != nullptr) watcher_->forget_all();  // its semaphores are about to be destroyed
   if (gpu != nullptr && !slots_.empty()) pl_gpu_finish(gpu);
   for (Slot& slot : slots_) {
     if (gpu != nullptr) {

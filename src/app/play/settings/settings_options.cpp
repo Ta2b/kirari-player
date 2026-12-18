@@ -1,5 +1,5 @@
-// Les réglages d'une lecture face aux options de la ligne de commande : ce qu'elles remplacent et ce que
-// play.toml garde ; le contrat est dans settings_options.h.
+// The settings of a playback against the command-line options: what they replace and what play.toml keeps;
+// the contract is in settings_options.h.
 #include "app/play/settings/settings_options.h"
 
 #include <array>
@@ -18,12 +18,12 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
   if (options.was_given("--no-restore-lines")) s.restore_lines = false;
   if (options.was_given("--model") && options.model) s.model = core::to_utf8(options.model->filename());
   if (options.was_given("--work-height")) s.work_height = options.work_height;
-  // A18-17 : le RIFE chargé est celui que le menu montre et que --bench-out enregistre.
+  // The loaded RIFE is the one the menu shows and --bench-out records.
   if (options.was_given("--rife-model") && options.rife_model) {
     s.rife_model = core::to_utf8(options.rife_model->filename());
     s.motion_engine = MotionEngine::Rife;
   }
-  // A18-09 ; --motion=gmfss : GMFSS union seul, avec ou sans --gmfss-native (la comparaison des deux).
+  // --motion=gmfss: GMFSS Union alone, with or without --gmfss-native (the comparison of the two).
   if (options.motion) {
     constexpr std::array kEngines{MotionEngine::Rife, MotionEngine::DistilDrba, MotionEngine::Gmfss};
     s.motion_engine = kEngines[static_cast<std::size_t>(*options.motion)];
@@ -31,7 +31,7 @@ PlaySettings settings_for(const PlaySettings& saved, const PlayOptions& options)
   if (options.was_given("--rife")) {
     s.rife_factor = options.rife_factor;
     s.rife_factor_den = options.rife_factor_den;
-    s.rife_auto = false;  // un multiplicateur donné à la main coupe le mode auto, comme dans le menu
+    s.rife_auto = false;  // a multiplier given by hand turns off auto mode, as in the menu
   }
   if (options.was_given("--truehdr-peak")) s.true_hdr_peak = options.true_hdr_peak;
   if (options.smooth_drawings) s.smooth_drawings = true;
@@ -58,18 +58,17 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
   keep("--motion", &PlaySettings::motion_engine);
   keep("--rife", &PlaySettings::rife_factor);
   keep("--rife", &PlaySettings::rife_factor_den);
-  keep("--rife", &PlaySettings::rife_auto);  // l'option la coupe pour cette lecture seulement (A22-05)
+  keep("--rife", &PlaySettings::rife_auto);  // the option turns it off for this playback only
   keep("--truehdr-peak", &PlaySettings::true_hdr_peak);
-  // --smooth-drawings est un drapeau (absent de `given`) : l'essai de la ligne de commande ne
-  // s'enregistre pas.
+  // --smooth-drawings is a flag (missing from `given`): the command-line trial is not saved.
   if (options.smooth_drawings && running.smooth_drawings == started.smooth_drawings)
     out.smooth_drawings = from_file.smooth_drawings;
-  // Les peps de l'anime vivent dans grade_values : une option donnée à la main n'est pas enregistrée.
+  // The anime boosts live in grade_values: an option given by hand is not saved.
   const auto keep_grade = [&](std::string_view option, int render::GradeSettings::* member) {
     if (options.was_given(option) && running.grade_values.*member == started.grade_values.*member)
       out.grade_values.*member = from_file.grade_values.*member;
   };
-  // --no-emitters coupe les éclats pour cette lecture seulement : le réglage du menu reste celui du fichier.
+  // --no-emitters turns off the bright lights for this playback only: the menu's setting stays the file's.
   if (options.no_emitters && running.grade_values.emitters == started.grade_values.emitters)
     out.grade_values.emitters = from_file.grade_values.emitters;
   keep_grade("--anime-contrast", &render::GradeSettings::anime_contrast);
@@ -80,8 +79,8 @@ PlaySettings settings_to_save(const PlaySettings& running, const PlaySettings& f
 PlayOptions options_for(const PlayOptions& options, const PlaySettings& s) {
   PlayOptions out = options;
   out.upscale = s.upscale;
-  // --model donne un chemin complet : il reste tel quel ; sinon le nom choisi dans le dossier des
-  // modèles (le lecteur le cherche à côté du modèle par défaut).
+  // --model gives a full path: it stays as it is; otherwise the name chosen in the models folder (the player
+  // looks for it next to the default model).
   if (!options.was_given("--model")) out.model.reset();
   out.work_height = s.work_height;
   out.rife_factor = s.rife_factor;

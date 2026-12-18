@@ -1,5 +1,4 @@
-// Mémoire des génériques trouvés (theme_cache.h) : un fichier texte réécrit d'un coup
-// (write_text_atomically).
+// Memory of the found themes (theme_cache.h): a text file rewritten in one go (write_text_atomically).
 #include "app/play/session/theme_cache.h"
 
 #include <array>
@@ -21,12 +20,12 @@ namespace {
 struct Entry {
   std::uintmax_t size = 0;
   EpisodeThemes themes;
-  bool finished = true;  // faux : une recherche encore en cours, ses manques notés -2 (kPending)
+  bool finished = true;  // false: a search still in progress, its gaps noted -2 (kPending)
   std::string path;
 };
 
-// Un générique pas encore cherché (recherche interrompue), à distinguer de -1, cherché sans rien trouver. Une
-// version d'avant lit -2 comme -1.
+// A theme not searched yet (interrupted search), to tell apart from -1, searched without finding anything. An
+// earlier version reads -2 as -1.
 constexpr std::int64_t kPending = -2;
 
 std::optional<Entry> identify(const std::filesystem::path& file) {
@@ -43,7 +42,7 @@ std::optional<ThemeRange> range_of(std::int64_t start, std::int64_t end) {
   return ThemeRange{.start_us = start, .end_us = end};
 }
 
-// Une ligne : taille, début et fin de l'opening, de l'ending, chemin ; séparés par des tabulations.
+// One line: size, start and end of the opening, of the ending, path; separated by tabs.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
   if (fields.size() != 6 || fields[5].empty()) return std::nullopt;
@@ -92,7 +91,7 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
   entry->themes = themes;
   entry->finished = finished;
   const std::scoped_lock lock(writers());
-  // Illisible : refusé, sinon la réécriture perdrait toutes les autres entrées.
+  // Unreadable: refused, otherwise the rewrite would lose all the other entries.
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);

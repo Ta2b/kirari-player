@@ -1,4 +1,4 @@
-// Les avis d'une relance ou d'un moteur remplacé : le contrat est dans player_notices.h.
+// The notices of a relaunch or a replaced engine: the contract is in player_notices.h.
 #include "app/play/player/player_notices.h"
 
 #include "app/play/ui/first_run.h"

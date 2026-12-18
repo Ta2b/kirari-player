@@ -1,6 +1,6 @@
-// La série et le numéro d'épisode lus dans un nom de fichier d'anime (« [Groupe] Titre - 05 (1080p).mkv »,
-// « Titre S02E05.mkv », « Titre.EP05.mkv ») : la question posée à AniList puis AniSkip (aniskip.h). Une
-// lecture au mieux, sans liste de groupes ni de séries : un nom mal lu ne trouve rien, il ne trompe pas.
+// The series and the episode number read in an anime file name ("[Group] Title - 05 (1080p).mkv", "Title
+// S02E05.mkv", "Title.EP05.mkv"): the question asked to AniList then AniSkip (aniskip.h). A best-effort
+// reading, without a list of groups or series: a misread name finds nothing, it does not mislead.
 #pragma once
 
 #include <filesystem>
@@ -11,24 +11,23 @@
 namespace kirari::app::play {
 
 struct EpisodeName {
-  std::string title;  // sans groupe, qualité ni numéro ; le dossier quand le nom n'a que le numéro
-  int season = 0;     // 0 : pas écrit
-  int episode = 0;    // à partir de 1
-  bool film = false;  // un film (« Titre 2025 1080p ») : sans numéro, compté comme l'épisode 1 en ligne
+  std::string title;  // without group, quality or number; the folder when the name only has the number
+  int season = 0;     // 0: not written
+  int episode = 0;    // from 1
+  bool film = false;  // a film ("Title 2025 1080p"): without a number, counted as episode 1 online
   bool operator==(const EpisodeName&) const = default;
 };
 
-// Le titre et l'épisode d'un nom (sans extension) ; sans numéro d'épisode, un film si une année suit le titre
-// (« Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p ») ; rien sinon.
+// The title and the episode of a name (without extension); without an episode number, a film if a year
+// follows the title ("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p"); nothing otherwise.
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
 
-// Deux fichiers de la même série : un titre et une saison lus dans les deux noms, égaux sans tenir compte de
-// la casse. Un dossier mélangé (des épisodes de séries différentes, un film) n'a pas de voisin pour les
-// génériques.
+// Two files of the same series: a title and a season read in both names, equal regardless of case. A mixed
+// folder (episodes of different series, a film) has no neighbour for the themes.
 bool same_series(const std::filesystem::path& a, const std::filesystem::path& b);
 
-// Ce qu'on cherche dans AniList : le titre, et « Season N » au-delà de la première saison.
+// What is searched for in AniList: the title, and "Season N" beyond the first season.
 std::string series_search(const EpisodeName& name);
 
 }  // namespace kirari::app::play

@@ -1,4 +1,4 @@
-// Le retrait d'un étage sur un refus pendant la lecture : le contrat est dans chain_retreat.h.
+// Retiring a stage on a refusal during playback: the contract is in chain_retreat.h.
 #include "app/play/live/chain_retreat.h"
 
 #include "app/play/live/stage_fallback.h"

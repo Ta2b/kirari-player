@@ -1,9 +1,8 @@
-// La recherche de l'opening et de l'ending de la vidéo en cours, en fond : la mémoire d'abord
-// (theme_cache.h), puis AniSkip et AnimeThemes si les options le veulent (aniskip.h, animethemes.h), puis,
-// pour ce qui manque encore ou sans réseau, la comparaison avec un épisode voisin du dossier
-// (theme_search.h), dont le résultat est gardé pour les deux épisodes. La lecture
-// continue pendant ce temps ; les chapitres arrivent quand la recherche répond (une à quelques secondes de
-// décodage audio).
+// The search for the opening and the ending of the current video, in the background: the memory first
+// (theme_cache.h), then AniSkip and AnimeThemes if the options want it (aniskip.h, animethemes.h), then, for
+// what is still missing or without network, the comparison with a neighbouring episode of the folder
+// (theme_search.h), whose result is kept for both episodes. Playback continues meanwhile; the chapters arrive
+// when the search answers (one to a few seconds of audio decoding).
 #pragma once
 
 #include <atomic>
@@ -22,9 +21,9 @@
 
 namespace kirari::app::play {
 
-// Les façons de chercher que les réglages permettent ; la mémoire répond toujours.
+// The ways of searching the settings allow; the memory always answers.
 struct ThemeSources {
-  bool compare = true;       // skip_button : la comparaison d'épisodes
+  bool compare = true;       // skip_button: the episode comparison
   bool aniskip = false;      // online_themes
   bool animethemes = false;  // animethemes
   friend bool operator==(const ThemeSources&, const ThemeSources&) = default;
@@ -32,9 +31,9 @@ struct ThemeSources {
 
 class ThemeFinder {
  public:
-  // neighbour : l'épisode suivant du dossier, sinon le précédent ; duration_us : celle de la vidéo (0 :
-  // inconnue, AniSkip n'est pas demandé) ; series : la série du fichier (series_lookup.h), qu'AniSkip et
-  // AnimeThemes attendent, même longtemps si le réseau manque ; nulle sans eux.
+  // neighbour: the next episode of the folder, otherwise the previous one; duration_us: the video's (0:
+  // unknown, AniSkip is not asked); series: the file's series (series_lookup.h), which AniSkip and
+  // AnimeThemes wait for, even for long if the network is missing; null without them.
   ThemeFinder(std::filesystem::path file, std::optional<std::filesystem::path> neighbour,
               std::filesystem::path store, ThemeSources sources, std::int64_t duration_us,
               std::shared_ptr<SeriesLookup> series);
@@ -44,24 +43,24 @@ class ThemeFinder {
 
   const std::filesystem::path& file() const { return file_; }
   const ThemeSources& sources() const { return sources_; }
-  // Le résultat, dès qu'il est là (rien avant, ou si rien n'a pu être cherché).
+  // The result, as soon as it is there (nothing before, or if nothing could be searched).
   std::optional<EpisodeThemes> result();
-  // Le compte des images sautées ou manquées de la lecture (FrameStats) : s'il monte, la lecture des
-  // épisodes se met en pause (read_episode_audio).
+  // The count of skipped or missed playback frames (FrameStats): if it goes up, reading the episodes pauses
+  // (read_episode_audio).
   void follow_playback(std::int64_t late_frames) {
     late_frames_.store(late_frames, std::memory_order_relaxed);
   }
 
  private:
   void run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour);
-  // known : ce que le réseau a déjà donné, gardé dans ce qui est dit pendant la comparaison.
+  // known: what the network has already given, kept in what is announced during the comparison.
   std::optional<EpisodeThemes> compare(const std::stop_token& stop, const std::filesystem::path& neighbour,
                                        const EpisodeThemes& known);
-  // Ce qui est déjà trouvé, rendu par result() avant la fin de la recherche ; keep : gardé aussi dans le
-  // magasin, pour une vidéo rouverte, avec finished faux tant que la recherche n'est pas finie.
+  // What is already found, returned by result() before the end of the search; keep: also kept in the store,
+  // for a reopened video, with finished false as long as the search is not finished.
   void publish(const EpisodeThemes& themes, bool keep, bool finished = false);
-  // Comble l'opening ou l'ending absent de themes par AniSkip, puis AnimeThemes, chacun demandé une fois ;
-  // vrai s'il en a ajouté un. patience : l'attente de la série (AniList), sans limite si vide.
+  // Fills the opening or the ending missing from themes through AniSkip, then AnimeThemes, each asked once;
+  // true if it added one. patience: the wait for the series (AniList), without a limit if empty.
   bool complete_online(const std::stop_token& stop, EpisodeThemes& themes,
                        std::optional<std::chrono::milliseconds> patience);
   bool ask_online_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes);
@@ -76,14 +75,14 @@ class ThemeFinder {
   ThemeSources sources_;
   std::int64_t duration_us_ = 0;
   std::shared_ptr<SeriesLookup> series_;
-  std::optional<EpisodeAudio> mine_;  // le son de l'épisode, une fois lu
+  std::optional<EpisodeAudio> mine_;  // the episode's sound, once read
   bool aniskip_asked_ = false;
   bool animethemes_asked_ = false;
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};
-  // Chaque boucle longue de la recherche regarde l'arrêt : le destructeur, sur le thread de lecture, le
-  // demande et le rejoint sans attendre.
+  // Each long loop of the search checks for the stop: the destructor, on the playback thread, requests it and
+  // joins without waiting.
   std::jthread thread_;
 };
 

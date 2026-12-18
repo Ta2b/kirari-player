@@ -1,4 +1,4 @@
-// Le garde de la présentation ; le contrat est dans present_watch.h.
+// The presentation guard; the contract is in present_watch.h.
 #include "app/play/session/present_watch.h"
 
 #include <format>
@@ -21,8 +21,8 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::chrono::milliseconds kPresentWatchTick{250};
-// La boîte d'avant la sortie : le lecteur sort à sa fermeture, ou passé ce délai sans personne pour la fermer
-// (un banc, une session sans témoin) ; sinon le démontage attendrait le garde, donc un clic.
+// The box before exiting: the player exits when it is closed, or after this delay without anyone to close it
+// (a bench, an unattended session); otherwise teardown would wait for the guard, hence for a click.
 constexpr std::chrono::seconds kStallBoxWait{30};
 
 }  // namespace
@@ -41,13 +41,13 @@ std::string read_present_stall(const std::filesystem::path& file) {
 
 PresentWatch::PresentWatch(std::filesystem::path file, std::string key, bool tell)
     : file_(std::move(file)), key_(std::move(key)), tell_(tell) {
-  // Sans thread (refus du système) : la présentation tourne sans garde.
+  // Without a thread (refused by the system): presentation runs without a guard.
   auto started = start_thread("garde de présentation", ThreadReport([](const Refusal&) {}),
                               [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
   if (started) thread_ = std::move(*started);
 }
 
-PresentWatch::~PresentWatch() = default;  // std::jthread demande l'arrêt et attend le thread
+PresentWatch::~PresentWatch() = default;  // std::jthread requests the stop and waits for the thread
 
 PresentWatch::Scope::Scope(PresentWatch* watch, const char* stage) : watch_(watch) {
   if (watch_ == nullptr) return;
@@ -97,7 +97,7 @@ void PresentWatch::tell_then_wait() {
                      closed->store(true, std::memory_order_release);
                    });
   if (!box) return;
-  // Détachée : la sortie qui suit l'emporte, fermée ou non.
+  // Detached: the exit that follows takes it away, closed or not.
   box->detach();
   const auto until = std::chrono::steady_clock::now() + kStallBoxWait;
   while (!closed->load(std::memory_order_acquire) && std::chrono::steady_clock::now() < until)

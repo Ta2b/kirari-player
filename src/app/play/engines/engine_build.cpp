@@ -1,4 +1,4 @@
-// La construction d'un moteur sur son fil ; le contrat est dans engine_build.h.
+// Building an engine on its thread; the contract is in engine_build.h.
 #include "app/play/engines/engine_build.h"
 
 #include <cmath>
@@ -29,7 +29,7 @@ std::expected<gpu::Artifact, Refusal> with_space_reason(std::expected<gpu::Artif
 std::expected<std::unique_ptr<EngineBuild>, Refusal> EngineBuild::start(EngineRequest request) {
   std::unique_ptr<EngineBuild> build(new EngineBuild());
   EngineBuild* self = build.get();
-  // Copiés avant le déplacement de request : l'ordre d'évaluation des arguments n'est pas fixé.
+  // Copied before moving request: the evaluation order of the arguments is not fixed.
   auto* const wake = request.wake;
   void* const context = request.wake_context;
   auto thread = start_thread(
@@ -41,7 +41,7 @@ std::expected<std::unique_ptr<EngineBuild>, Refusal> EngineBuild::start(EngineRe
         if (wake != nullptr) wake(context);
       }),
       [self, request = std::move(request)](const std::stop_token& stop, const ThreadReport&) mutable {
-        set_thread_role(ThreadRole::Background);  // une reconstruction ne concurrence pas le rendu (C20-06)
+        set_thread_role(ThreadRole::Background);  // a rebuild does not compete with rendering
         self->run(stop, request);
       });
   if (!thread) return std::unexpected(std::move(thread.error()));
@@ -62,10 +62,10 @@ void EngineBuild::run(const std::stop_token& stop, const EngineRequest& request)
     }
     if (request.wake != nullptr) request.wake(request.wake_context);
   };
-  // B08-03 : l'instance de l'ouverture, créée au premier moteur et reprise par les suivants (énumération des
-  // appareils, contexte et runtime une fois par ouverture, pas une fois par moteur). Celle d'une autre
-  // bibliothèque est remplacée : après un verdict des noyaux refusé, la chaîne passe de CUDA à Vulkan au
-  // milieu de l'ouverture, et ses moteurs se construisent pour le backend qui les chargera.
+  // The opening's instance, created at the first engine and taken over by the following ones (device
+  // enumeration, context and runtime once per opening, not once per engine). Another library's is replaced:
+  // after a refused kernel verdict, the chain moves from CUDA to Vulkan in the middle of the opening, and its
+  // engines are built for the backend that will load them.
   BackendLibrary::Instance own;
   BackendLibrary::Instance* backend = request.builder ? request.builder.get() : &own;
   if (!*backend || backend->get_deleter().library != request.library) {
@@ -78,7 +78,7 @@ void EngineBuild::run(const std::stop_token& stop, const EngineRequest& request)
   }
   gpu::Progress progress{.report =
                              [this](float fraction, const std::string& stage) {
-                               // Une vraie construction avance entre 0 et 1 ; un moteur en cache rend 1 seul.
+                               // A real build moves between 0 and 1; a cached engine only returns 1.
                                if (fraction > 0.0F && fraction < 1.0F && !told_build_.exchange(true))
                                  tell_bench_parent({.event = "build"});
                                const std::scoped_lock lock(mutex_);

@@ -1,4 +1,4 @@
-// La langue et le mouvement réduit du système, et les préférences de pistes qui en découlent
+// The system's language and reduced motion, and the track preferences that follow from them
 // (system_language.h).
 #include "app/play/i18n/system_language.h"
 
@@ -23,12 +23,12 @@
 
 namespace kirari::app::play {
 
-// --- Langues du système ---
+// --- System languages ---
 
 namespace {
 
-std::string g_system_language = "eng";  // NOLINT : posée une fois au démarrage, avant les réglages
-bool g_system_reduced_motion = false;   // NOLINT : posée une fois au démarrage, avant les réglages
+std::string g_system_language = "eng";  // NOLINT: set once at startup, before the settings
+bool g_system_reduced_motion = false;   // NOLINT: set once at startup, before the settings
 
 std::string read_text(const std::filesystem::path& file) {
   std::ifstream in(file, std::ios::binary);
@@ -38,7 +38,7 @@ std::string read_text(const std::filesystem::path& file) {
   return text.str();
 }
 
-// La valeur de key dans la section [group] d'un fichier de configuration KDE (format INI) ; vide sans elle.
+// The value of key in the [group] section of a KDE configuration file (INI format); empty without it.
 std::string ini_value(std::string_view text, std::string_view group, std::string_view key) {
   bool inside = false;
   while (!text.empty()) {
@@ -51,7 +51,7 @@ std::string ini_value(std::string_view text, std::string_view group, std::string
     }
     const std::size_t eq = line.find('=');
     if (!inside || eq == std::string_view::npos) continue;
-    // « LANGUAGE[$e]=… » : KDE marque ainsi une valeur à développer ; la clé reste LANGUAGE.
+    // "LANGUAGE[$e]=…": KDE marks a value to expand this way; the key stays LANGUAGE.
     std::string_view name = core::trim(line.substr(0, eq));
     name = name.substr(0, name.find('['));
     if (name == key) return std::string(core::trim(line.substr(eq + 1)));
@@ -59,7 +59,7 @@ std::string ini_value(std::string_view text, std::string_view group, std::string
   return {};
 }
 
-// « fr:en_US » (LANGUAGE de gettext) : chaque langue, dans l'ordre.
+// "fr:en_US" (gettext's LANGUAGE): each language, in order.
 std::vector<std::string> split_list(std::string_view list) {
   std::vector<std::string> out;
   while (!list.empty()) {
@@ -71,7 +71,7 @@ std::vector<std::string> split_list(std::string_view list) {
   return out;
 }
 
-// La langue primaire d'une balise, en minuscules : « fr_FR.UTF-8@euro », « fr-CA » et « FR » donnent « fr ».
+// A tag's primary language, in lower case: "fr_FR.UTF-8@euro", "fr-CA" and "FR" give "fr".
 std::string primary(std::string_view tag) {
   std::string out(tag.substr(0, tag.find_first_of("-_.@")));
   out = core::ascii_lower(out);
@@ -120,11 +120,11 @@ std::vector<std::string> system_locales(const std::filesystem::path& home) {
       if (locales[i]->country != nullptr) tag += std::string("_") + locales[i]->country;
       out.push_back(std::move(tag));
     }
-    SDL_free(reinterpret_cast<void*>(locales));  // un seul bloc, pointeurs compris
+    SDL_free(reinterpret_cast<void*>(locales));  // a single block, pointers included
   }
-  // Les fichiers de KDE ne passent devant que si le système ne dit rien de plus précis que « C » ou
-  // l'anglais : un ancien plasma-localerc resté après un passage à une autre session ne l'emporte pas sur
-  // LANG (A19-12). Sous Plasma, LANG suit déjà la langue choisie dans ses réglages.
+  // KDE's files only go first if the system says nothing more precise than "C" or English: an old
+  // plasma-localerc left over after switching to another session does not win over LANG. Under Plasma, LANG
+  // already follows the language chosen in its settings.
   const bool vague = std::ranges::all_of(out, [](const std::string& tag) {
     const std::string code = primary(tag);
     return code.empty() || code == "c" || code == "posix" || code == "en";
@@ -149,7 +149,7 @@ std::string pick_menu_language(std::span<const std::string> locales) {
   return "eng";
 }
 
-// --- Mouvement réduit du bureau ---
+// --- Desktop reduced motion ---
 
 bool reduced_motion_in(std::string_view kdeglobals, std::string_view gtk_settings) {
   const std::string factor = ini_value(kdeglobals, "KDE", "AnimationDurationFactor");
@@ -186,7 +186,7 @@ void read_system_preferences(const std::filesystem::path& home) {
   set_system_reduced_motion(system_reduces_motion(home));
 }
 
-// --- Langue retenue et langue de l'interface ---
+// --- Chosen language and interface language ---
 
 void set_system_language(std::string code) {
   g_system_language = std::move(code);
@@ -209,7 +209,7 @@ bool known_interface_language(std::string_view setting) {
   return setting == kSystemInterfaceLanguage || setting == "en" || setting == "fr";
 }
 
-// --- Versions et préférences de pistes ---
+// --- Versions and track preferences ---
 
 std::string_view version_name(LanguageVersion version) {
   switch (version) {
@@ -235,7 +235,7 @@ std::vector<media::LanguagePreset> language_presets_for(std::string_view own_in,
   const std::string own = own_in.empty() ? std::string("eng") : std::string(own_in);
   std::vector<media::LanguagePreset> out;
   const auto add_with = [&](std::string_view audio, std::string_view subtitles) {
-    // Sa propre langue en audio : pas de sous-titres par-dessus.
+    // One's own language in audio: no subtitles on top.
     media::LanguagePreset preset{std::string(audio), audio == own ? std::string{} : std::string(subtitles)};
     if (std::ranges::find(out, preset) == out.end()) out.push_back(std::move(preset));
   };
@@ -244,18 +244,18 @@ std::vector<media::LanguagePreset> language_presets_for(std::string_view own_in,
   add(media::kOriginalAudio);
   add("jpn");
   add("chi");
-  // Sans sous-titres dans sa langue, les anglais, bien plus répandus ; sans eux non plus, rien.
+  // Without subtitles in one's language, the English ones, far more common; without those either, nothing.
   if (own != "jpn") add_with("jpn", "eng");
   if (version != LanguageVersion::Dubbed) add(own);
   return out;
 }
 
 std::optional<std::string> legacy_default_language(const std::vector<media::LanguagePreset>& presets) {
-  // Les listes attendues sont nommées : comparées en temporaires, GCC 16 en -O3 y voit un pointeur pendant
-  // (-Wdangling-pointer, faux positif sur leur initializer_list).
+  // The expected lists are named: compared as temporaries, GCC 16 at -O3 sees a dangling pointer there
+  // (-Wdangling-pointer, false positive on their initializer_list).
   using Presets = std::vector<media::LanguagePreset>;
   const Presets japanese{{"jpn", ""}, {"", ""}};
-  if (presets == japanese) return "jpn";  // le défaut d'un système en japonais
+  if (presets == japanese) return "jpn";  // the default of a system in Japanese
   if (presets.size() != 2) return std::nullopt;
   std::string own = presets[1].audio;
   const Presets expected{{"jpn", own}, {own, ""}};

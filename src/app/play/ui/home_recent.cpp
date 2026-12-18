@@ -1,4 +1,4 @@
-// La liste « Reprendre » dans la boucle de l'accueil (home_recent.h).
+// The "Resume" list in the home screen loop (home_recent.h).
 #include "app/play/ui/home_recent.h"
 
 #include <cstddef>
@@ -16,7 +16,7 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr std::size_t kRecentShown = 6;  // une carte d'accueil sans défilement
+constexpr std::size_t kRecentShown = 6;  // a home screen card without scrolling
 
 }  // namespace
 

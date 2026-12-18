@@ -1,5 +1,5 @@
-// Le retour wp_presentation (interface dans placebo_wayland.h) : écouteurs du protocole et lecture non
-// bloquante de notre file ; sans wayland-client à la compilation, aucune source.
+// The wp_presentation feedback (interface in placebo_wayland.h): protocol listeners and non-blocking reading
+// of our queue; without wayland-client at build time, no source.
 #include "app/play/screen/placebo_wayland.h"
 
 #include <format>
@@ -19,7 +19,7 @@
 
 namespace kirari::app::play {
 
-// --- Horodatages de <stats>.screen.tsv ---
+// --- Timestamps of <stats>.screen.tsv ---
 
 ScreenStamp stamp_of(std::uint64_t seq, std::uint32_t sec_hi, std::uint32_t sec_lo, std::uint32_t nsec,
                      std::uint32_t refresh_ns, std::uint32_t seq_hi, std::uint32_t seq_lo,
@@ -53,12 +53,12 @@ struct WaylandPresentation::State {
   wl_display* display = nullptr;
   wl_surface* surface = nullptr;
   wl_event_queue* queue = nullptr;
-  wl_display* wrapper = nullptr;  // la connexion vue de notre file
+  wl_display* wrapper = nullptr;  // the connection as seen from our queue
   wl_registry* registry = nullptr;
   wp_presentation* presentation = nullptr;
   std::uint32_t clock_id = UINT32_MAX;
   std::vector<WaylandDone>* out = nullptr;  // pendant read()
-  std::vector<WaylandDone> early;           // arrivés hors read()
+  std::vector<WaylandDone> early;           // arrived outside read()
   std::vector<Pending*> pending;
 
   void finish(Pending* p, const ScreenStamp& stamp) {
@@ -145,7 +145,7 @@ std::unique_ptr<WaylandPresentation> WaylandPresentation::open(
   wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(state->wrapper), state->queue);
   state->registry = wl_display_get_registry(state->wrapper);
   wl_registry_add_listener(state->registry, &kRegistry, state.get());
-  // À l'ouverture seulement : deux allers-retours sur notre file (les globaux, puis l'horloge).
+  // At opening only: two round trips on our queue (the globals, then the clock).
   if (wl_display_roundtrip_queue(state->display, state->queue) < 0) return nullptr;
   if (state->presentation == nullptr) {
     channel->info("présentation : le compositeur n'offre pas wp_presentation");
@@ -164,7 +164,7 @@ std::unique_ptr<WaylandPresentation> WaylandPresentation::open(
 void WaylandPresentation::request(std::uint64_t id) {
   State& s = *state_;
   auto* p = new State::Pending{.owner = &s, .id = id, .feedback = nullptr};
-  // Le retour naît sur la file de wp_presentation, la nôtre.
+  // The feedback is born on wp_presentation's queue, ours.
   p->feedback = wp_presentation_feedback(s.presentation, s.surface);
   if (p->feedback == nullptr) {
     delete p;
@@ -179,8 +179,8 @@ void WaylandPresentation::read(std::vector<WaylandDone>& out) {
   out.insert(out.end(), s.early.begin(), s.early.end());
   s.early.clear();
   s.out = &out;
-  // Lecture sans attente (wayland-client.h, « multi-threaded event reading ») : préparer, sonder le fd à
-  // délai nul, lire ou renoncer, puis répartir ce qui revient à notre file.
+  // Reading without waiting (wayland-client.h, "multi-threaded event reading"): prepare, poll the fd with a
+  // zero delay, read or give up, then dispatch what comes back to our queue.
   while (wl_display_prepare_read_queue(s.display, s.queue) != 0)
     wl_display_dispatch_queue_pending(s.display, s.queue);
   wl_display_flush(s.display);
@@ -196,7 +196,7 @@ void WaylandPresentation::read(std::vector<WaylandDone>& out) {
 
 #else
 
-// --- Sans wayland-client ---
+// --- Without wayland-client ---
 
 struct WaylandPresentation::State {};
 

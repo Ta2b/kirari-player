@@ -1,4 +1,4 @@
-// Les outils du système et son proxy ; le contrat est dans engine_tools.h.
+// The system's tools and its proxy; the contract is in engine_tools.h.
 #include "app/play/engines/engine_tools.h"
 
 #include <array>
@@ -22,11 +22,11 @@
 
 namespace kirari::app::play {
 
-// --- Outils du système ---
+// --- System tools ---
 
 std::optional<std::filesystem::path> system_tool(std::string_view name) {
 #if defined(_WIN32)
-  // Le dossier système réel (Windows ailleurs que sur C:, ou dans un autre dossier), jamais un chemin en dur.
+  // The real system folder (Windows elsewhere than on C:, or in another folder), never a hard-coded path.
   std::array<wchar_t, MAX_PATH> system{};
   const UINT length = GetSystemDirectoryW(system.data(), static_cast<UINT>(system.size()));
   if (length == 0 || length >= system.size()) return std::nullopt;
@@ -43,7 +43,7 @@ std::optional<std::filesystem::path> system_tool(std::string_view name) {
   return std::nullopt;
 }
 
-// --- Proxy du système ---
+// --- System proxy ---
 
 std::string url_host(std::string_view url) {
   const std::size_t scheme = url.find("://");
@@ -56,7 +56,7 @@ std::string url_host(std::string_view url) {
 }
 
 std::optional<std::string> proxy_from_setting(std::string_view setting) {
-  // « hôte:port » pour tous, ou « http=h1:p;https=h2:p » par protocole.
+  // "host:port" for all, or "http=h1:p;https=h2:p" per protocol.
   if (setting.empty()) return std::nullopt;
   if (setting.find('=') == std::string_view::npos) {
     const std::size_t end = setting.find_first_of("; ");
@@ -95,7 +95,7 @@ std::optional<std::string> kde_proxy(std::string_view kioslaverc) {
   }
   std::string proxy = https.empty() ? http : https;
   if (!manual || proxy.empty()) return std::nullopt;
-  // « http://hôte 3128 » : le port après une espace, comme KDE l'écrit ; « hôte:port » reste tel quel.
+  // "http://host 3128": the port after a space, as KDE writes it; "host:port" stays as is.
   if (const std::size_t space = proxy.rfind(' '); space != std::string::npos) proxy[space] = ':';
   return proxy;
 }
@@ -103,7 +103,7 @@ std::optional<std::string> kde_proxy(std::string_view kioslaverc) {
 namespace {
 
 #if defined(__linux__)
-// Le proxy manuel de KDE, lu dans kioslaverc du dossier de configuration (C34-12).
+// KDE's manual proxy, read from kioslaverc in the configuration folder.
 std::optional<std::string> linux_proxy() {
   const auto config = config_home();
   if (!config) return std::nullopt;
@@ -126,9 +126,9 @@ std::string utf8_of(const wchar_t* wide) {
   return text;
 }
 
-// Le proxy qu'un script PAC ou la détection automatique donne pour l'hôte des releases : le réglage
-// « Détecter automatiquement » ou « Utiliser un script » de Windows, que le proxy manuel seul ne couvre pas
-// (B06-08, B34-10). Sans lui, tout proxy d'entreprise sur PAC ferait échouer le téléchargement sans un mot.
+// The proxy that a PAC script or automatic detection gives for the releases host: Windows' "Automatically
+// detect settings" or "Use setup script" setting, which the manual proxy alone does not cover. Without it,
+// any corporate proxy on PAC would make the download fail without a word.
 std::optional<std::string> auto_proxy(const WINHTTP_CURRENT_USER_IE_PROXY_CONFIG& config,
                                       const std::wstring& target) {
   if (config.fAutoDetect == FALSE && config.lpszAutoConfigUrl == nullptr) return std::nullopt;
@@ -158,11 +158,10 @@ std::optional<std::string> auto_proxy(const WINHTTP_CURRENT_USER_IE_PROXY_CONFIG
 }
 #endif
 
-// Le proxy de l'hôte de cette URL. Avec « Détecter automatiquement » (le réglage par défaut de Windows),
-// chaque question relance une détection WPAD/DHCP/DNS : la réponse se retient quelques minutes par hôte, au
-// lieu de l'être à chaque tentative d'une plage (jusqu'à 4 par fichier tiers, 10 fichiers). Elle est demandée
-// pour l'hôte réellement tiré (GitHub, son CDN, pypi.nvidia.com), qu'un script PAC peut router vers des
-// proxys différents (C06-08).
+// The proxy for this URL's host. With "Automatically detect settings" (Windows' default), each question
+// restarts a WPAD/DHCP/DNS detection: the answer is remembered for a few minutes per host, instead of at each
+// attempt of a range (up to 4 per third-party file, 10 files). It is asked for the host actually fetched from
+// (GitHub, its CDN, pypi.nvidia.com), which a PAC script may route to different proxies.
 std::optional<std::string> windows_proxy(std::string_view url) {
 #if defined(_WIN32)
   using Clock = std::chrono::steady_clock;

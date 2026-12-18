@@ -1,5 +1,5 @@
-// La sonde d'une vidéo avant sa lecture : la piste vidéo que la source choisira, lue d'avance (sa taille fixe
-// le moteur et l'anneau), hors du thread de la fenêtre et bornée.
+// Probing a video before playing it: the video track the source will choose, read ahead (its size fixes the
+// engine and the ring), off the window's thread and bounded.
 #pragma once
 
 #include <chrono>
@@ -16,26 +16,25 @@ namespace kirari::app::play {
 class PlaceboScreen;
 class PlayerUi;
 
-// Un partage réseau qui ne répond plus rend la main au bout de ce délai, avec une raison (P2.15).
+// A network share that no longer answers returns after this delay, with a reason.
 inline constexpr auto kProbeLimit = std::chrono::seconds(20);
 
-// Sur le thread appelant : le démultiplexeur ouvert, la piste vidéo choisie, et les refus d'avance (Dolby
-// Vision 5, audio seul, format que la chaîne refuserait).
+// On the calling thread: the demuxer opened, the video track chosen, and the early refusals (Dolby Vision 5,
+// audio only, a format the chain would refuse).
 std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path& file);
 
-// probe_once sur un thread, borné à kProbeLimit ; window_open : la fenêtre est pompée et peut se fermer.
+// probe_once on a thread, bounded to kProbeLimit; window_open: the window is pumped and can close.
 std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path& file, bool window_open);
 
-// C18-01 : la sonde du fichier donné au lancement part avant l'ouverture de la fenêtre, puis s'attend une
-// fois la fenêtre ouverte (finish_given_probe), pompée : un fichier sur un NAS ou un disque en veille ne
-// laisse pas jusqu'à 20 s sans rien à l'écran. Rien si le thread est refusé : la sonde se fait alors à la
-// première vidéo.
+// The probe of the file given at launch starts before the window opens, then is waited for once the window is
+// open (finish_given_probe), pumped: a file on a NAS or a sleeping disk does not leave up to 20 s with
+// nothing on screen. Nothing if the thread is refused: the probe then happens at the first video.
 using GivenProbe = PumpedTask<media::TrackInfo>;
 std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file);
 std::expected<media::TrackInfo, Refusal> finish_given_probe(GivenProbe& probe);
 
-// C18-01 : attendre la sonde fenêtre ouverte, puis transmettre sa piste ou son refus à l'accueil.
-// Faux si la fenêtre a été fermée pendant l'attente.
+// Wait for the probe with the window open, then pass its track or its refusal to the home screen. False if
+// the window was closed during the wait.
 bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen, PlayerUi& ui,
                         const std::filesystem::path& file, std::optional<media::TrackInfo>& given,
                         std::optional<Refusal>& unreadable_why);

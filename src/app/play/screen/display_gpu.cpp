@@ -1,4 +1,4 @@
-// La carte de l'écran (interface dans display_gpu.h) : DXGI sous Windows, sysfs sous Linux.
+// The screen's card (interface in display_gpu.h): DXGI under Windows, sysfs under Linux.
 #include "app/play/screen/display_gpu.h"
 
 #include <cstring>
@@ -43,7 +43,7 @@ std::string screen_card_line(const ScreenCard& card, std::string_view render_nam
 #if defined(__linux__)
 namespace {
 
-// « 0x10de\n » : 0x10de ; 0 s'il ne se lit pas.
+// "0x10de\n": 0x10de; 0 if it does not read.
 std::uint32_t read_hex(const std::filesystem::path& file) {
   std::ifstream in(file);
   std::string text;
@@ -97,7 +97,7 @@ std::optional<ScreenCard> screen_card([[maybe_unused]] SDL_Window* window,
   const std::uint32_t vendor = read_hex(device / "vendor");
   const std::uint32_t id = read_hex(device / "device");
   if (vendor == 0) return std::nullopt;
-  // Deux cartes identiques (même fabricant et même modèle) ne se départagent pas ainsi : prises pour une.
+  // Two identical cards (same vendor and same model) cannot be told apart this way: taken as one.
   return ScreenCard{
       .name = std::format("PCI {:04x}:{:04x}", vendor, id),
       .renders = vendor == render.pci_vendor && (render.pci_device == 0 || id == render.pci_device)};
@@ -117,7 +117,7 @@ std::optional<i18n::Translated> note_render_device(SDL_Window* window, std::stri
     return std::nullopt;
   }
   log->warn("{}", line);
-  static bool told = false;  // une fois par lancement : chaque réouverture de la chaîne repasse ici
+  static bool told = false;  // once per launch: each reopening of the chain comes through here again
   if (told || !screen_card_warns(*card, display_height(window), display_refresh_hz(window)))
     return std::nullopt;
   told = true;

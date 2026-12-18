@@ -1,11 +1,11 @@
-// État de l'interface de lecture, séparé de son dessin (controls_draw.cpp) et testé seul :
-// visibilité et fondu selon l'activité de la souris, glissement sur la barre de progression,
-// volume et muet, messages brefs, et le choix de recomposer l'interface ou non.
+// State of the playback interface, separate from its drawing (controls_draw.cpp) and tested alone: visibility
+// and fade according to mouse activity, dragging on the progress bar, volume and mute, short messages, and
+// the choice of recomposing the interface or not.
 //
-// Comme dans mpv, VLC ou YouTube : la barre paraît au moindre mouvement de la souris, reste tant
-// que la lecture est en pause, qu'un menu est ouvert ou que la souris est dessus, et s'efface
-// après kHideAfterUs d'inactivité. Sur OLED (set_oled_care), une pause sans activité efface aussi
-// la barre après kPausedHideUs : une image fixe et une barre immobile marqueraient la dalle.
+// As in mpv, VLC or YouTube: the bar appears at the slightest mouse movement, stays as long as playback is
+// paused, a menu is open or the mouse is over it, and fades out after kHideAfterUs of inactivity. On OLED
+// (set_oled_care), a pause without activity also fades out the bar after kPausedHideUs: a still image and a
+// motionless bar would mark the panel.
 #pragma once
 
 #include <cstdint>
@@ -26,26 +26,26 @@
 
 namespace kirari::app::play {
 
-inline constexpr std::int64_t kHideAfterUs = 2'000'000;    // inactivité avant l'effacement
-inline constexpr std::int64_t kPausedHideUs = 20'000'000;  // OLED : en pause, inactivité avant l'effacement
-inline constexpr std::int64_t kFadeUs = 200'000;           // durée du fondu
-inline constexpr std::int64_t kToastUs = 1'600'000;        // durée d'un message bref
-inline constexpr std::int64_t kNoticeUs = 4'000'000;       // durée d'un avis à lire (qualité perdue, repli)
-inline constexpr std::int64_t kNoticeCharUs = 70'000;      // un long avis dure davantage, 70 ms par caractère
+inline constexpr std::int64_t kHideAfterUs = 2'000'000;    // inactivity before fading out
+inline constexpr std::int64_t kPausedHideUs = 20'000'000;  // OLED: while paused, inactivity before fading out
+inline constexpr std::int64_t kFadeUs = 200'000;           // fade duration
+inline constexpr std::int64_t kToastUs = 1'600'000;        // duration of a short message
+inline constexpr std::int64_t kNoticeUs = 4'000'000;       // duration of a notice to read (quality lost,
+                                                           // fallback)
+inline constexpr std::int64_t kNoticeCharUs = 70'000;      // a long notice lasts longer, 70 ms per character
 inline constexpr std::int64_t kNoticeMaxUs = 8'000'000;
 inline constexpr std::size_t kNoticesKept = 6;
-inline constexpr std::int64_t kDragSeekUs = 120'000;  // seeks au plus à ce rythme pendant le glissement
-inline constexpr std::int64_t kUiFrameUs = 16'000;    // interface recomposée au plus à ~60 Hz
-inline constexpr std::int64_t kMorphUs = 160'000;     // lecture ⇄ pause : la transformation de l'icône
-inline constexpr std::int64_t kPositionStepUs =
-    1'000'000;                             // position affichée : par seconde, comme l'horloge
-inline constexpr float kMaxVolume = 1.5F;  // 150 % ; cmd::SetVolume accepte jusqu'à 2
+inline constexpr std::int64_t kDragSeekUs = 120'000;        // seeks at most at this pace while dragging
+inline constexpr std::int64_t kUiFrameUs = 16'000;          // interface recomposed at most at ~60 Hz
+inline constexpr std::int64_t kMorphUs = 160'000;           // play ⇄ pause: the icon's transformation
+inline constexpr std::int64_t kPositionStepUs = 1'000'000;  // displayed position: per second, like the clock
+inline constexpr float kMaxVolume = 1.5F;                   // 150 %; cmd::SetVolume accepts up to 2
 inline constexpr float kVolumeStep = 0.05F;
 
-// Ce que la session montre, lu par le dessin à chaque image de l'interface.
-// La place des messages brefs quand le menu est ouvert : son pied, à droite d'Annuler et Rétablir, en pixels
-// de la fenêtre. Un message posé au-dessus de la barre tombait sur le bas du menu ; il se lit là où l'on
-// regarde, et les erreurs du menu ne sont plus qu'à un endroit.
+// What the session shows, read by the drawing at each interface frame. The place of short messages when the
+// menu is open: its footer, to the right of Undo and Redo, in window pixels. A message placed above the bar
+// fell on the bottom of the menu; it is read where one is looking, and the menu's errors are now in a single
+// place.
 struct ToastSlot {
   float left = 0.0F;
   float top = 0.0F;
@@ -55,128 +55,126 @@ struct ToastSlot {
 
 struct ControlsView {
   std::int64_t position_us = kNoPts;
-  std::int64_t duration_us = 0;  // 0 : inconnue, la barre ne permet pas de seek
+  std::int64_t duration_us = 0;  // 0: unknown, the bar does not allow seeking
   bool paused = false;
   bool fullscreen = false;
-  bool stats = false;                     // lignes de mesure (OSD, Tab) affichées
-  std::span<const ChapterMark> chapters;  // dans l'ordre ; vide : boutons de chapitre absents
-  bool on_source = false;                 // l'image montrée est une source, pas un instant interpolé
-  std::optional<ToastSlot> toast_slot;    // le menu ouvert : les messages brefs vont dans son pied
-  // Une étape de la chaîne ouverte sans elle (stage_panel_note) : un point ambre sur la roue, la raison en
-  // bulle. Le message bref de l'ouverture passe ; ce témoin reste tant que la chaîne n'a pas changé.
+  bool stats = false;                     // measurement lines (OSD, Tab) displayed
+  std::span<const ChapterMark> chapters;  // in order; empty: chapter buttons absent
+  bool on_source = false;                 // the shown frame is a source, not an interpolated instant
+  std::optional<ToastSlot> toast_slot;    // the menu is open: short messages go into its footer
+  // A step of the chain opened without it (stage_panel_note): an amber dot on the wheel, the reason in a
+  // tooltip. The opening's short message passes; this indicator stays as long as the chain has not changed.
   std::string_view chain_note;
 };
 
-// --pause-at : la lecture en cours montre-t-elle la première image source de pts at_us ou après ? Un instant
-// interpolé ne compte pas : deux lectures s'arrêtent ainsi sur la même image.
+// --pause-at: does the current playback show the first source frame with pts at_us or after? An interpolated
+// instant does not count: two playbacks thus stop on the same frame.
 inline bool pause_reached(const ControlsView& view, std::int64_t at_us) {
   return !view.paused && view.on_source && view.position_us != kNoPts && view.position_us >= at_us;
 }
 
-// Temps affiché : « 4:05 », « 12:34 », ou « 1:02:03 » quand la durée dépasse l'heure (même
-// largeur pour la position et la durée). « --:-- » pour un temps inconnu.
+// Displayed time: "4:05", "12:34", or "1:02:03" when the duration exceeds an hour (same width for the
+// position and the duration). "--:--" for an unknown time.
 std::string format_clock(std::int64_t us, std::int64_t duration_us);
 
-// Décalage vers le haut des sous-titres du bas (bas du texte à text_bottom) pour qu'ils restent
-// au-dessus d'une barre de hauteur reserved, sur une sortie de hauteur height ; 0 s'ils y sont déjà.
+// Upward shift of the bottom subtitles (bottom of the text at text_bottom) so that they stay above a bar of
+// height reserved, on an output of height height; 0 if they already are.
 float subtitle_lift(float text_bottom, float height, float reserved);
-// C24-03 : parmi des rectangles de sous-titres (haut, bas), ceux du paquet collé au bas de l'image : en
-// partant du plus bas, on remonte tant que l'écart avec le rectangle suivant reste d'une ligne (5 % de la
-// hauteur). Un panneau typographié de la moitié basse, séparé du dialogue, n'en fait pas partie et ne monte
-// pas avec lui. Rend un drapeau par rectangle, dans l'ordre donné ; seuls ceux de la moitié basse comptent.
+// Among subtitle rectangles (top, bottom), those of the block stuck to the bottom of the image: starting from
+// the lowest, we go up as long as the gap with the next rectangle stays within a line (5 % of the height). A
+// typeset sign in the lower half, separate from the dialogue, is not part of it and does not go up with it.
+// Returns one flag per rectangle, in the given order; only those of the lower half count.
 std::vector<bool> bottom_cluster(std::span<const std::pair<float, float>> spans, float height);
-// La montée demandée à libass (subs::RenderTarget::line_lift) pour une barre de reserved pixels sur une
-// sortie de height pixels : la part de la hauteur que la barre prend, au plus la moitié ; 0 sans barre.
+// The lift requested from libass (subs::RenderTarget::line_lift) for a bar of reserved pixels on an output of
+// height pixels: the share of the height the bar takes, at most half; 0 without a bar.
 float line_lift(int reserved, int height);
 
-// Fraction de la barre ↔ temps, bornés à [0, 1] et [0, durée].
+// Bar fraction ↔ time, bounded to [0, 1] and [0, duration].
 double fraction_of(std::int64_t position_us, std::int64_t duration_us);
 std::int64_t time_at(double fraction, std::int64_t duration_us);
-// Le temps qui reste, au moins 0 ; kNoPts (« --:-- ») tant que la position est inconnue : avant la première
-// image, et au passage à l'épisode suivant pendant que la carte s'efface. durée − kNoPts débordait (vu sous
-// UBSan, deux épisodes enchaînés).
+// The remaining time, at least 0; kNoPts ("--:--") as long as the position is unknown: before the first
+// frame, and when moving to the next episode while the card fades out. duration − kNoPts overflowed (seen
+// under UBSan, two chained episodes).
 std::int64_t remaining_us(std::int64_t position_us, std::int64_t duration_us);
 
 class Controls {
  public:
-  // Mouvement, clic ou molette : la barre paraît (fondu) et le délai d'effacement repart.
+  // Movement, click or wheel: the bar appears (fade) and the fade-out delay starts again.
   void activity(std::int64_t now_us);
-  // La souris a quitté la fenêtre : la barre s'efface sans attendre (sauf pause ou menu).
+  // The mouse left the window: the bar fades out without waiting (except while paused or in the menu).
   void pointer_left(std::int64_t now_us);
-  // Souris sur la barre, menu ouvert ou glissement : la barre reste.
+  // Mouse over the bar, menu open or dragging: the bar stays.
   void set_held(bool held) { held_ = held; }
-  // « Watch credits » : la carte de cet épisode suivant ne revient pas (une autre vidéo l'efface).
+  // "Watch credits": this next episode's card does not come back (another video clears it).
   void dismiss_next(std::string next) { dismissed_next_ = std::move(next); }
   bool next_dismissed(std::string_view next) const {
     return !dismissed_next_.empty() && dismissed_next_ == next;
   }
-  // L'apparition des pièces posées au-dessus de la barre (motion.h) : la carte de l'épisode suivant et
-  // « Skip opening ». Pendant leur course, l'interface se recompose (needs_frame).
+  // The appearance of the pieces put above the bar (motion.h): the next episode card and "Skip opening".
+  // During their movement, the interface is recomposed (needs_frame).
   Appear& next_card_motion() { return next_card_; }
   Appear& skip_motion() { return skip_pill_; }
-  // Écran OLED : la pause ne retient plus la barre au-delà de kPausedHideUs sans activité.
+  // OLED screen: the pause no longer holds the bar beyond kPausedHideUs without activity.
   void set_oled_care(bool on) { oled_care_ = on; }
 
-  // Opacité de la barre : 1 visible, 0 effacée, entre les deux pendant un fondu.
+  // Bar opacity: 1 visible, 0 faded out, in between during a fade.
   float opacity(std::int64_t now_us, bool paused) const;
   bool shown(std::int64_t now_us, bool paused) const { return opacity(now_us, paused) > 0.0F; }
-  // Le curseur se cache avec la barre, sauf hors de la fenêtre.
+  // The cursor hides with the bar, except outside the window.
   bool cursor_hidden(std::int64_t now_us, bool paused) const;
 
-  // Volume (gain 0 à kMaxVolume) et muet ; chaque changement rend la commande pour audio.
+  // Volume (gain 0 to kMaxVolume) and mute; each change returns the command for audio.
   float volume() const { return volume_; }
   bool muted() const { return muted_; }
-  cmd::SetVolume set_volume(float volume);  // borne, et quitte le muet
+  cmd::SetVolume set_volume(float volume);  // bounds, and leaves mute
   cmd::SetVolume step_volume(float delta);
   cmd::SetVolume toggle_mute();
   cmd::SetVolume volume_command() const { return {.gain = muted_ ? 0.0F : volume_}; }
 
-  // Clic sur l'image, hors de la barre (P3.77) : le simple clic met en pause (ou reprend) tout de suite ; le
-  // second d'un double clic (au seuil du système, compté par SDL) bascule le plein écran et annule la pause
-  // du premier. Au-delà, rien.
+  // Click on the image, outside the bar: the single click pauses (or resumes) at once; the second of a double
+  // click (at the system's threshold, counted by SDL) toggles full screen and cancels the first one's pause.
+  // Beyond that, nothing.
   enum class VideoClick : std::uint8_t { TogglePause, Fullscreen };
   static std::optional<VideoClick> click(int clicks);
 
-  // Barre de progression. Clic : la tête suit la souris (press) ; glissement : seeks au point
-  // clé, au plus toutes les kDragSeekUs et seulement si la cible a changé ; au lâcher, un seek
-  // exact.
+  // Progress bar. Click: the head follows the mouse (press); dragging: seeks to the keyframe, at most every
+  // kDragSeekUs and only if the target changed; on release, an exact seek.
   void press(double fraction);
   std::optional<cmd::Seek> drag_to(double fraction, std::int64_t duration_us, std::int64_t now_us);
   cmd::Seek release(double fraction, std::int64_t duration_us);
   bool dragging() const { return dragging_; }
-  // Fraction affichée pendant le glissement (la tête suit la souris, pas l'image).
+  // Fraction displayed while dragging (the head follows the mouse, not the frame).
   std::optional<double> drag_fraction() const {
     return dragging_ ? std::optional(drag_fraction_) : std::nullopt;
   }
 
-  // Message bref (volume, piste, réglage), en haut de l'écran.
+  // Short message (volume, track, setting), at the top of the screen.
   void notify(const i18n::Translated& text, std::int64_t now_us);
-  // Avis à lire (qualité perdue, repli d'un moteur, A24-01) : montré plus longtemps qu'un message bref, et à
-  // la suite de ceux qui attendent au lieu de les remplacer. Un message bref passe devant le temps de
-  // s'afficher, puis l'avis reprend.
+  // Notice to read (quality lost, engine fallback): shown longer than a short message, and after those that
+  // are waiting instead of replacing them. A short message goes first for the time it is displayed, then the
+  // notice resumes.
   void warn(const i18n::Translated& text, std::int64_t now_us);
-  // Message d'avant la lecture (installation, repli) : mis de côté, montré à la première image, comme des
-  // avis.
+  // Message from before playback (installation, fallback): set aside, shown at the first frame, like notices.
   void defer(const i18n::Translated& text);
   void show_deferred(std::int64_t now_us);
   std::optional<std::string_view> toast(std::int64_t now_us) const;
   float toast_opacity(std::int64_t now_us) const;
 
-  // Faut-il recomposer l'interface à ce tour ? Oui après une entrée (input_pending), pendant un
-  // fondu ou un message, quand la position affichée change d'un pas, et une fois après que la
-  // barre s'est effacée (pour l'ôter de l'écran). Jamais plus souvent que kUiFrameUs.
+  // Should the interface be recomposed at this round? Yes after an input (input_pending), during a fade or a
+  // message, when the displayed position changes by a step, and once after the bar has faded out (to take it
+  // off the screen). Never more often than kUiFrameUs.
   bool needs_frame(std::int64_t now_us, const ControlsView& view, bool input_pending) const;
-  // L'interface vient d'être recomposée avec view ; drawn : quelque chose était visible.
+  // The interface has just been recomposed with view; drawn: something was visible.
   void framed(std::int64_t now_us, const ControlsView& view, bool drawn);
   bool drawn() const { return drawn_; }
-  // L'icône de lecture qui devient pause, et l'inverse, en kMorphUs après le changement : 0 lecture, 1 pause.
+  // The play icon that becomes pause, and the reverse, over kMorphUs after the change: 0 play, 1 pause.
   float play_pause_shape(std::int64_t now_us, bool paused) const;
 
-  // Un fondu, un message, une carte ou l'icône de lecture en route : la boucle ne dort pas plus d'une image
-  // d'interface (kUiFrameUs), sinon l'animation suit le rythme de la vidéo, ou 30 Hz en pause.
+  // A fade, a message, a card or the play icon in motion: the loop does not sleep more than one interface
+  // frame (kUiFrameUs), otherwise the animation follows the video's pace, or 30 Hz while paused.
   bool animating(std::int64_t now_us, bool paused) const;
 
-  // Les ressorts des boutons de la barre, d'une image à l'autre (button_motion.h).
+  // The springs of the bar's buttons, from one frame to the next (button_motion.h).
   ButtonMotions& buttons() { return buttons_; }
 
  private:
@@ -184,9 +182,9 @@ class Controls {
 
   ButtonMotions buttons_;
 
-  std::optional<std::int64_t> active_at_;  // dernière activité ; rien : jamais montrée
-  std::int64_t shown_since_ = 0;           // début du fondu d'apparition
-  bool left_ = false;                      // souris hors de la fenêtre
+  std::optional<std::int64_t> active_at_;  // last activity; nothing: never shown
+  std::int64_t shown_since_ = 0;           // start of the fade-in
+  bool left_ = false;                      // mouse outside the window
   std::int64_t left_at_ = 0;
   bool held_ = false;
   std::string dismissed_next_;
@@ -209,14 +207,13 @@ class Controls {
 
   std::string toast_;
   std::vector<std::string> deferred_;
-  std::vector<Notice> notices_;  // dans l'ordre : chacun commence quand le précédent finit
+  std::vector<Notice> notices_;  // in order: each one starts when the previous one ends
   std::int64_t toast_at_us_ = 0;
   std::optional<std::int64_t> framed_at_;
   std::int64_t framed_position_step_ = -1;
   bool framed_paused_ = false;
-  std::uint64_t framed_chapters_ = 0;  // empreinte des chapitres de la dernière image
-  std::int64_t paused_changed_us_ =
-      0;  // le dernier changement de pause vu par framed, pour la transformation
+  std::uint64_t framed_chapters_ = 0;   // fingerprint of the last frame's chapters
+  std::int64_t paused_changed_us_ = 0;  // the last pause change seen by framed, for the transformation
   bool drawn_ = false;
 };
 

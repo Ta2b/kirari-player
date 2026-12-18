@@ -1,6 +1,6 @@
-// Ce dont la relance du lecteur a besoin pour lancer le processus suivant (main.cpp) : les arguments rejoués,
-// leur citation pour _spawnv sous Windows, et les descripteurs fermés au passage sous POSIX. Hors de main.cpp
-// pour être testés (C18-10).
+// What the player's relaunch needs to start the next process (main.cpp): the replayed arguments, their
+// quoting for _spawnv under Windows, and the descriptors closed on the way under POSIX. Outside main.cpp so
+// they can be tested.
 #pragma once
 
 #include <filesystem>
@@ -13,27 +13,27 @@
 
 namespace kirari::app::play {
 
-// Les arguments du lancement, sans un --relaunched= d'une relance d'avant, puis celui de cette relance : le
-// lecteur relancé sait qu'il l'est et pourquoi (options.h).
+// The launch's arguments, without a --relaunched= from an earlier relaunch, then this relaunch's: the
+// relaunched player knows it is one and why (options.h).
 std::vector<std::string> relaunch_arguments(std::span<const std::string_view> launched, RelaunchedFor reason);
 
-// Un argument cité à la façon de CommandLineToArgvW : _spawnv ne met aucun argument entre guillemets, et un
-// chemin à espaces (« C:\Mes vidéos\a.mkv ») arriverait coupé en deux. Antislashs doublés seulement devant un
-// guillemet, cité ou fermant.
+// An argument quoted the way CommandLineToArgvW expects: _spawnv puts no argument in quotes, and a path with
+// spaces ("C:\My videos\a.mkv") would arrive cut in two. Backslashes doubled only before a quote, quoted or
+// closing.
 std::string windows_quoted(const std::string& argument);
 
-// Le programme que la relance lance : dans un AppImage (appimage : la variable APPIMAGE de son lanceur, vide
-// ailleurs), le fichier .AppImage lui-même, pas l'exécutable monté. close_on_exec_all ferme aussi le
-// descripteur par lequel le lanceur garde l'image montée : à l'execv, le montage disparaît, et un exécutable
-// monté relancé n'y trouverait plus ses bibliothèques ; il se fermerait sans se rouvrir.
+// The program the relaunch starts: in an AppImage (appimage: the APPIMAGE variable of its launcher, empty
+// elsewhere), the .AppImage file itself, not the mounted executable. close_on_exec_all also closes the
+// descriptor through which the launcher keeps the image mounted: at execv, the mount disappears, and a
+// relaunched mounted executable would no longer find its libraries there; it would close without reopening.
 std::filesystem::path relaunch_program(const std::filesystem::path& executable, std::string_view appimage);
 
-// Linux : la variable APPIMAGE, posée par le lanceur d'un AppImage ; vide ailleurs.
+// Linux: the APPIMAGE variable, set by an AppImage's launcher; empty elsewhere.
 std::string appimage_launcher();
 
-// POSIX : tous les descripteurs au-delà de 2 marqués FD_CLOEXEC (A18-12) ; rien d'ouvert ne passe au lecteur
-// relancé (pilote NVIDIA, socket, fichiers) : un contexte CUDA gardé par un descripteur hérité retiendrait sa
-// mémoire vidéo. close_range quand le noyau l'a (C18-12), sinon un balayage borné. Rien sous Windows.
+// POSIX: all descriptors beyond 2 marked FD_CLOEXEC; nothing open passes to the relaunched player (NVIDIA
+// driver, socket, files): a CUDA context kept by an inherited descriptor would hold on to its video memory.
+// close_range when the kernel has it, otherwise a bounded sweep. Nothing under Windows.
 void close_on_exec_all();
 
 }  // namespace kirari::app::play

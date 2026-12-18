@@ -1,6 +1,6 @@
-// Une ouverture de la chaîne (player_run.cpp) : moteurs, HDR, threads, session et boucle de
-// main, jusqu'à la fin du fichier, q, ou un réglage qui demande de la rouvrir. Interne au lecteur :
-// player.cpp enchaîne les ouvertures ; stopped_preparation est dans ui/loading_settings.cpp.
+// One opening of the chain (player_run.cpp): engines, HDR, threads, session and main loop, until the end of
+// the file, q, or a setting that asks to reopen it. Internal to the player: player.cpp chains the openings;
+// stopped_preparation is in ui/loading_settings.cpp.
 #pragma once
 
 #include <cstdint>
@@ -16,35 +16,35 @@
 
 namespace kirari::app::play {
 
-// Fin d'une ouverture de la chaîne : la lecture est finie (rien), ou le menu demande de la rouvrir
-// avec ces réglages à cette position.
+// End of one opening of the chain: playback is finished (nothing), or the menu asks to reopen it with these
+// settings at this position.
 struct Reopen {
   PlaySettings settings;
   std::int64_t position_us = 0;
-  bool paused = false;                  // la lecture était en pause : elle le reste
-  std::optional<EngineChange> engines;  // onglet Moteurs : à faire avant de rouvrir
-  std::optional<ExportJob> export_job;  // onglet Export : à faire avant de rouvrir
-  bool calibrate = false;               // « Refaire le banc » : la calibration avant de rouvrir
-  bool restart = false;  // un réglage posé au lancement (RestartPlayer) : play.toml écrit, puis la relance
-  std::optional<std::filesystem::path> next_file;  // fichier glissé sur la fenêtre : le lire à la place
-                                                   // (vide : l'accueil)
-  std::optional<std::int64_t> next_start_us;       // l'instant où l'ouvrir (PlayFile) ; rien : la reprise
-  bool next_paused = false;                        // l'ouvrir en pause (PlayFile)
-  // L'assistant a écrit play.toml : rien à y réécrire, la vidéo rouverte le relit (A25-01).
+  bool paused = false;                  // playback was paused: it stays so
+  std::optional<EngineChange> engines;  // Engines tab: to do before reopening
+  std::optional<ExportJob> export_job;  // Export tab: to do before reopening
+  bool calibrate = false;               // "Rerun the benchmark": the calibration before reopening
+  bool restart = false;  // a setting applied at launch (RestartPlayer): play.toml written, then the relaunch
+  std::optional<std::filesystem::path> next_file;  // file dropped on the window: play it instead
+                                                   // (empty: the home screen)
+  std::optional<std::int64_t> next_start_us;       // the instant to open it at (PlayFile); nothing: the
+                                                   // resume point
+  bool next_paused = false;                        // open it paused (PlayFile)
+  // The wizard wrote play.toml: nothing to rewrite there, the reopened video reads it again.
   bool settings_written = false;
-  // B29-01 : la fenêtre a changé d'écran ; le préréglage refait la chaîne pour lui (hauteur de travail,
-  // multiplicateur) avant de rouvrir.
+  // The window has changed screen; the preset rebuilds the chain for it (work height, multiplier) before
+  // reopening.
   bool rederive = false;
 };
 
-// Une préparation arrêtée sans refus de l'étage (player_engines.h : preparation_stopped) : la réouverture qui
-// suit, vers la vidéo glissée (A08-08) ou avec les réglages du menu (loading_settings.h) ; rien sinon.
+// A preparation stopped without a stage refusal (player_engines.h: preparation_stopped): the reopening that
+// follows, to the dropped video or with the menu's settings (loading_settings.h); nothing otherwise.
 std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, const PlaySettings& settings,
                                           std::int64_t start_us, bool start_paused);
 
-// Une ouverture de la chaîne : moteurs, HDR, threads, session et boucle de main, jusqu'à la
-// fin du fichier, q, ou un réglage qui demande de la rouvrir. start_paused : la lecture rouverte
-// attend l'utilisateur sur sa première image.
+// One opening of the chain: engines, HDR, threads, session and main loop, until the end of the file, q, or a
+// setting that asks to reopen it. start_paused: the reopened playback waits for the user on its first frame.
 std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings settings,
                                                         std::int64_t start_us, bool start_paused = false);
 

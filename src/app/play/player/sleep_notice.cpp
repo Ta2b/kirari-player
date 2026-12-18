@@ -1,5 +1,5 @@
-// L'annonce de la veille : le contrat et les sources par système sont dans sleep_notice.h ; ici, la porte
-// SleepGate, puis l'écoute de logind (Linux) ou de powrprof (Windows).
+// The sleep announcement: the contract and the sources per system are in sleep_notice.h; here, the SleepGate
+// gate, then listening to logind (Linux) or powrprof (Windows).
 #include "app/play/player/sleep_notice.h"
 
 #include <algorithm>
@@ -25,7 +25,7 @@
 
 namespace kirari::app::play {
 
-// --- Porte entre le système et la boucle ---
+// --- Gate between the system and the loop ---
 
 bool SleepGate::announce(std::chrono::milliseconds limit) {
   std::unique_lock lock(mutex_);
@@ -35,7 +35,7 @@ bool SleepGate::announce(std::chrono::milliseconds limit) {
   if (wake_ != nullptr) wake_(context_);
   lock.lock();
   const bool done = changed_.wait_for(lock, limit, [&] { return ready_; });
-  announced_ = false;  // prise ou non, l'annonce ne vaut plus après la veille
+  announced_ = false;  // taken or not, the announcement no longer holds after the sleep
   return done;
 }
 
@@ -70,21 +70,21 @@ void SleepGate::ready() {
 #if defined(__linux__) || defined(_WIN32)
 namespace {
 
-// Le temps laissé à la boucle pour se mettre en pause : logind retient la veille jusqu'à InhibitDelayMaxSec
-// (5 s par défaut), Windows attend le rappel environ 2 s. Rien sur macOS, hors chantier.
+// The time left to the loop to pause: logind holds the sleep until InhibitDelayMaxSec (5 s by default),
+// Windows waits for the callback about 2 s. Nothing on macOS, which is set aside.
 constexpr std::chrono::milliseconds kPauseLimit{1500};
 
 }  // namespace
 #endif
 
-// --- Linux : logind ---
+// --- Linux: logind ---
 
 #if defined(__linux__)
 
 namespace {
 
-// Ce que le lecteur prend de sd-bus (libsystemd.so.0), chargé à l'exécution : un système sans systemd
-// garde SleepWatch seul.
+// What the player takes from sd-bus (libsystemd.so.0), loaded at run time: a system without systemd keeps
+// SleepWatch alone.
 struct SdBus {
   using Bus = void;
   using Message = void;
@@ -135,7 +135,7 @@ struct SleepNotice::Listener {
   SleepGate& gate;
   SdBus sd;
   SdBus::Bus* bus = nullptr;
-  int lock_fd = -1;  // le verrou « delay » de logind ; -1 : aucun
+  int lock_fd = -1;  // logind's "delay" lock; -1: none
   std::atomic<bool> sleeping{false};
   std::jthread thread;  // en dernier
 
@@ -145,7 +145,7 @@ struct SleepNotice::Listener {
       return;
     }
     if (!connect()) return;
-    // Par start_thread (C30-08) : sans fil, la veille se voit au réveil, comme sans bus.
+    // Through start_thread: without a thread, the sleep is seen on waking, as without a bus.
     auto started = start_thread("veille", ThreadReport([](const Refusal&) {}),
                                 [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
     if (!started) {
@@ -157,8 +157,8 @@ struct SleepNotice::Listener {
     thread = std::move(*started);
   }
 
-  // Le bus système, le signal PrepareForSleep et le verrou « delay ». Faux (et rien d'ouvert) au premier
-  // refus.
+  // The system bus, the PrepareForSleep signal and the "delay" lock. False (and nothing open) at the first
+  // refusal.
   bool connect() {
     if (sd.open_system(&bus) < 0) {
       bus = nullptr;
@@ -181,11 +181,11 @@ struct SleepNotice::Listener {
     bus = nullptr;
   }
 
-  // Le fil d'écoute. Une erreur du bus (logind ou D-Bus redémarré, mise à jour de systemd sur une
-  // distribution en publication continue) ne le tue pas : il se reconnecte, avec un délai qui double jusqu'à
-  // une demi-minute, et le dit au journal. Sans cela, plus aucune veille ne serait annoncée, sans un mot.
+  // The listening thread. A bus error (logind or D-Bus restarted, systemd update on a rolling-release
+  // distribution) does not kill it: it reconnects, with a delay that doubles up to half a minute, and says so
+  // in the log. Without this, no sleep would be announced any more, without a word.
   void run(const std::stop_token& stop) {
-    constexpr std::uint64_t kWaitUs = 200'000;  // le fil revoit stop à ce rythme
+    constexpr std::uint64_t kWaitUs = 200'000;  // the thread checks stop again at this pace
     constexpr std::chrono::seconds kFirstRetry{1};
     constexpr std::chrono::seconds kLastRetry{30};
     constexpr std::chrono::milliseconds kSlice{200};
@@ -224,7 +224,7 @@ struct SleepNotice::Listener {
   Listener& operator=(const Listener&) = delete;
 
   void take_lock() {
-    release_lock();  // un seul verrou : un signal « réveil » sans « veille » avant ne doit pas en perdre un
+    release_lock();  // a single lock: a "wake" signal without a "sleep" before must not lose one
     SdBus::Error error;
     SdBus::Message* reply = nullptr;
     const int r = sd.call_method(bus, kLogin, kLoginPath, kManager, "Inhibit", &error, &reply, "ssss",
@@ -255,10 +255,10 @@ struct SleepNotice::Listener {
       log_channel("app")->info("veille annoncée par logind : pause de la lecture");
       if (!listener.gate.announce(kPauseLimit))
         log_channel("app")->warn("veille : la lecture ne s'est pas mise en pause à temps");
-      listener.release_lock();  // la veille peut suivre
+      listener.release_lock();  // the sleep can follow
     } else {
-      listener.take_lock();     // réveil : le verrou pour la prochaine veille
-      listener.gate.resumed();  // la veille est finie, ou annulée : l'annonce ne vaut plus
+      listener.take_lock();     // wake: the lock for the next sleep
+      listener.gate.resumed();  // the sleep is over, or cancelled: the announcement no longer holds
     }
     return 0;
   }
@@ -266,11 +266,11 @@ struct SleepNotice::Listener {
 
 #elif defined(_WIN32)
 
-// --- Windows : powrprof ---
+// --- Windows: powrprof ---
 
 namespace {
 
-// powrprof.h, recopiés pour ne dépendre ni de la version du SDK ni de powrprof.lib.
+// powrprof.h, copied so as to depend neither on the SDK version nor on powrprof.lib.
 struct NotifyParameters {
   ULONG(CALLBACK* callback)(PVOID context, ULONG type, PVOID setting);
   PVOID context;
@@ -282,8 +282,8 @@ constexpr ULONG kResumeAutomatic = 18;         // PBT_APMRESUMEAUTOMATIC
 constexpr ULONG kPowerSettingChange = 0x8013;  // PBT_POWERSETTINGCHANGE
 using Register = DWORD(WINAPI*)(DWORD, HANDLE, PVOID*);
 using Unregister = DWORD(WINAPI*)(PVOID);
-// PowerSettingRegisterNotification (powrprof.dll, Windows 8) : un réglage d'alimentation, ici l'état de
-// l'écran. Même rappel que ci-dessus ; `setting` y pointe un POWERBROADCAST_SETTING.
+// PowerSettingRegisterNotification (powrprof.dll, Windows 8): a power setting, here the display state. Same
+// callback as above; `setting` points there to a POWERBROADCAST_SETTING.
 using SettingRegister = DWORD(WINAPI*)(const GUID*, DWORD, HANDLE, PVOID*);
 using SettingUnregister = DWORD(WINAPI*)(PVOID);
 struct BroadcastSetting {  // POWERBROADCAST_SETTING
@@ -291,7 +291,7 @@ struct BroadcastSetting {  // POWERBROADCAST_SETTING
   DWORD length;
   UCHAR data[1];
 };
-// GUID_CONSOLE_DISPLAY_STATE : 0 éteint, 1 allumé, 2 atténué.
+// GUID_CONSOLE_DISPLAY_STATE: 0 off, 1 on, 2 dimmed.
 constexpr GUID kConsoleDisplayState{
     0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
 
@@ -320,8 +320,8 @@ struct SleepNotice::Listener {
       handle = nullptr;
       log_channel("app")->info("veille : annonce de Windows refusée, la pause se fera au réveil");
     }
-    // La veille moderne (S0) ne dit pas PBT_APMSUSPEND : l'écran qui s'éteint (couvercle fermé, bouton)
-    // l'annonce à la place.
+    // Modern standby (S0) does not say PBT_APMSUSPEND: the display turning off (lid closed, button) announces
+    // it instead.
     const auto setting = reinterpret_cast<SettingRegister>(
         reinterpret_cast<void*>(GetProcAddress(library, "PowerSettingRegisterNotification")));
     unregister_setting = reinterpret_cast<SettingUnregister>(
@@ -344,7 +344,7 @@ struct SleepNotice::Listener {
   Listener(const Listener&) = delete;
   Listener& operator=(const Listener&) = delete;
 
-  // L'état de l'écran : éteint, la veille moderne peut suivre sans autre annonce ; rallumé, elle est finie.
+  // The display state: off, modern standby may follow without another announcement; back on, it is over.
   static ULONG CALLBACK on_setting(PVOID context, ULONG type, PVOID setting) {
     if (type != kPowerSettingChange || setting == nullptr) return ERROR_SUCCESS;
     const auto* change = static_cast<const BroadcastSetting*>(setting);

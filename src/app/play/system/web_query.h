@@ -1,8 +1,8 @@
-// Une petite question à un service web (AniList, AniSkip, MyAnimeList) : curl du système, https seulement,
-// réponse lue sur sa sortie et bornée à kMaxAnswerBytes. Pour un fichier à garder, c'est fetch_https
-// (updater.h). Une question qui porte un secret (jeton, code de connexion) le passe à curl par un fichier de
-// configuration (-K) lisible du seul utilisateur et retiré aussitôt : la ligne de commande, que `ps` montre à
-// tous, n'en a rien.
+// A small question to a web service (AniList, AniSkip, MyAnimeList): the system's curl, https only, answer
+// read from its output and bounded to kMaxAnswerBytes. For a file to keep, it is fetch_https (updater.h). A
+// question that carries a secret (token, connection code) passes it to curl through a configuration file (-K)
+// readable by the user alone and removed at once: the command line, which `ps` shows to everyone, has nothing
+// of it.
 #pragma once
 
 #include <cstddef>
@@ -16,11 +16,11 @@
 
 namespace kirari::app::play {
 
-// Une réponse d'API tient en quelques Ko ; au-delà, ce n'est pas ce qu'on attendait.
+// An API answer fits in a few KB; beyond that, it is not what was expected.
 inline constexpr std::size_t kMaxAnswerBytes = std::size_t{64} * 1024;
 
-// GET url, ou POST de json_body (Content-Type: application/json) quand il est donné. Le corps de la réponse,
-// ou le refus lisible de curl (pas de connexion, HTTP 404…).
+// GET url, or POST of json_body (Content-Type: application/json) when it is given. The answer's body, or
+// curl's readable refusal (no connection, HTTP 404…).
 std::expected<std::string, Refusal> query_https(std::string_view url,
                                                 std::optional<std::string_view> json_body, int max_seconds,
                                                 const std::stop_token& stop,
@@ -28,25 +28,25 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
 
 struct PrivateQuery {
   std::string_view url;
-  std::string_view method;        // vide : GET, ou POST s'il y a un corps ; sinon « PATCH »…
-  std::string bearer;             // le jeton de « Authorization: Bearer » ; vide : sans
-  std::string body;               // envoyé tel quel ; vide : sans
-  std::string_view content_type;  // celui du corps
+  std::string_view method;        // empty: GET, or POST if there is a body; otherwise "PATCH"…
+  std::string bearer;             // the "Authorization: Bearer" token; empty: without
+  std::string body;               // sent as it is; empty: without
+  std::string_view content_type;  // the body's
 };
 
-// La réponse, même refusée par le serveur : un jeton expiré (401) se lit à son statut.
+// The answer, even refused by the server: an expired token (401) is read from its status.
 struct PrivateAnswer {
   int status = 0;
   std::string body;
 };
 
-// Le fichier de configuration s'écrit dans private_dir (le dossier des réglages). Refusé sans même lancer
-// curl si un secret contient un retour à la ligne : il ne doit rien ajouter à la configuration.
+// The configuration file is written in private_dir (the settings folder). Refused without even running curl
+// if a secret contains a line break: it must add nothing to the configuration.
 std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& query,
                                                           const std::filesystem::path& private_dir,
                                                           int max_seconds, const std::stop_token& stop);
 
-// Les lignes du fichier de configuration de curl pour query (exposé pour les tests).
+// The lines of curl's configuration file for query (exposed for the tests).
 std::expected<std::string, Refusal> curl_private_config(const PrivateQuery& query);
 
 }  // namespace kirari::app::play

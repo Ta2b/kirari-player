@@ -1,5 +1,5 @@
-// Ce que le poste et l'écran de la fenêtre disent d'eux-mêmes : rafraîchissement et marge HDR
-// selon SDL, nom de l'écran (pour son EDID), GPU selon Vulkan, moteurs présents pour l'assistant.
+// What the machine and the window's screen say about themselves: refresh rate and HDR headroom according to
+// SDL, the screen's name (for its EDID), GPU according to Vulkan, engines present for the wizard.
 #pragma once
 
 #include <algorithm>
@@ -21,77 +21,75 @@
 
 namespace kirari::app::play {
 
-// Période de rafraîchissement de l'écran de la fenêtre ; 0 si inconnue (la session la mesure
-// alors sur les présentations).
+// Refresh period of the window's screen; 0 if unknown (the session then measures it on the presentations).
 std::int64_t display_period_us(SDL_Window* window);
-// Le même rafraîchissement, exact quand SDL le donne en fraction (59,94 Hz = 60000/1001) ; 0 si
-// inconnu.
+// The same refresh rate, exact when SDL gives it as a fraction (59.94 Hz = 60000/1001); 0 if unknown.
 double display_refresh_hz(SDL_Window* window);
-// La hauteur en pixels du mode de l'écran de la fenêtre ; 0 si inconnue.
+// The height in pixels of the window's screen mode; 0 if unknown.
 int display_height(SDL_Window* window);
-// Sa largeur, dans les mêmes unités ; 0 : inconnue.
+// Its width, in the same units; 0: unknown.
 int display_width(SDL_Window* window);
-// Crête vue par le contenu (content_peak plus bas) ; rien si l'écran n'est pas en HDR.
+// Peak seen by content (content_peak below); nothing if the screen is not in HDR.
 std::optional<double> content_peak_nits(SDL_Window* window);
-// Ce que seuls les appels vidéo de SDL disent (le thread main seul les fait) : le mode et le nom de l'écran
-// de la fenêtre. Les deux relevés qui suivent, avec lui, ne font aucun appel vidéo de SDL (les propriétés
-// de la fenêtre se lisent de tout thread) : sous Windows, QueryDisplayConfig, DXGI, le registre, qui
-// coûtent des millisecondes, se font hors du thread qui présente (B11-05, B11-06, display_probe.h).
+// What only SDL's video calls say (only the main thread makes them): the mode and the name of the window's
+// screen. The two samplings that follow, with it, make no SDL video call (window properties can be read from
+// any thread): under Windows, QueryDisplayConfig, DXGI, the registry, which cost milliseconds, happen off the
+// presenting thread (display_probe.h).
 struct DisplaySdl {
-  double hz = 0.0;   // le mode de SDL ; 0 : inconnu
-  std::string name;  // le nom de l'écran selon SDL, pour son EDID
+  double hz = 0.0;   // SDL's mode; 0: unknown
+  std::string name;  // the screen's name according to SDL, for its EDID
 };
 DisplaySdl display_sdl(SDL_Window* window);
 double display_refresh_hz(SDL_Window* window, const DisplaySdl& sdl);
 std::optional<double> content_peak_nits(SDL_Window* window, const DisplaySdl& sdl);
-// La même crête avec sa source (C11-09) et, sous Windows, le plein champ de DXGI (C11-04). Hors du thread qui
-// présente (display_probe.h) : DXGI, le registre et l'EDID y sont lus.
+// The same peak with its source and, under Windows, DXGI's full field. Off the presenting thread
+// (display_probe.h): DXGI, the registry and the EDID are read there.
 std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sdl);
-// Ce que le système dit de l'écran, et la crête qui s'en déduit : la règle de content_peak, sans fenêtre ni
-// système, pour qu'un test la tienne (A11-12).
+// What the system says about the screen, and the peak deduced from it: content_peak's rule, without a window
+// or a system, so that a test can hold it.
 struct PeakFacts {
   bool windows = false;
-  bool sdl_hdr = false;           // SDL dit le HDR actif, avec une marge au-dessus de 1
-  double headroom = 1.0;          // la marge HDR de SDL
-  double sdr_white_nits = 203.0;  // Windows : le curseur « luminosité du contenu SDR »
-  // Le système dit le HDR actif, ce que SDL ne voit pas toujours : « Utiliser le HDR » sous Windows,
-  // « highDynamicRange » de la sortie dans le fichier de KWin sous Linux (C34-09).
+  bool sdl_hdr = false;           // SDL says HDR is active, with a headroom above 1
+  double headroom = 1.0;          // SDL's HDR headroom
+  double sdr_white_nits = 203.0;  // Windows: the "SDR content brightness" slider
+  // The system says HDR is active, which SDL does not always see: "Use HDR" under Windows, the output's
+  // "highDynamicRange" in KWin's file under Linux.
   bool system_hdr_active = false;
-  std::optional<double> edid_peak;          // la crête que l'EDID annonce
-  std::optional<double> system_peak;        // le pic calibré du système (system_peak_nits)
-  std::optional<double> system_full_frame;  // Windows : son plein champ (DXGI)
+  std::optional<double> edid_peak;          // the peak the EDID announces
+  std::optional<double> system_peak;        // the system's calibrated peak (system_peak_nits)
+  std::optional<double> system_full_frame;  // Windows: its full field (DXGI)
 };
-// Le pic calibré d'abord, dès que le HDR est actif selon SDL ou selon Windows (C11-01 : sinon, quand SDL ne
-// voit pas le HDR, l'« Étalonnage HDR » de Windows serait ignoré) ; sinon l'estimation de
-// uncalibrated_peak_nits.
+// The calibrated peak first, as soon as HDR is active according to SDL or Windows (otherwise, when SDL does
+// not see HDR, Windows's "HDR Calibration" would be ignored); otherwise uncalibrated_peak_nits's estimate.
 std::optional<ContentPeak> peak_of(const PeakFacts& facts);
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts);
-// La sortie HDR et la crête du grade qui se déduisent de ces relevés : chain/plan/hdr_output.h.
+// The HDR output and the grade's peak deduced from these samples: chain/plan/hdr_output.h.
 
-// Un portable débranché (SDL_GetPowerInfo) : la carte y est bridée (P3.12), le banc le note. L'Auto n'y est
-// pas plafonné : son plafond reste le maximum de l'écran (décision 11).
+// An unplugged laptop (SDL_GetPowerInfo): the card is throttled there, the benchmark notes it. Auto is not
+// capped there: its ceiling stays the screen's maximum.
 bool on_battery();
-// Ce que SDL (et, sous Windows, la configuration d'affichage) dit du HDR de l'écran de la fenêtre, pour le
-// journal : de quoi comprendre pourquoi un écran HDR est vu en SDR.
+// What SDL (and, under Windows, the display configuration) says about the HDR of the window's screen, for the
+// log: enough to understand why an HDR screen is seen as SDR.
 std::string describe_hdr(SDL_Window* window);
-// Le nom de l'écran de la fenêtre selon SDL, pour choisir son EDID.
+// The name of the window's screen according to SDL, to choose its EDID.
 std::string display_name(SDL_Window* window);
-// Sous Windows, le chemin d'interface du moniteur de la fenêtre (pick_display, B34-02) ; vide ailleurs ou
-// s'il ne se lit pas. Sans appel vidéo de SDL : de tout thread.
+// Under Windows, the interface path of the window's monitor (pick_display); empty elsewhere or if it does not
+// read. Without an SDL video call: from any thread.
 std::string monitor_interface(SDL_Window* window);
-// L'écran de la fenêtre selon son EDID, avec son VRR armé : DRM sous Linux, NVAPI sous Windows sur une carte
-// NVIDIA (window_vrr_armed). Rien si aucun EDID ne se lit.
+// The window's screen according to its EDID, with its armed VRR: DRM under Linux, NVAPI under Windows on an
+// NVIDIA card (window_vrr_armed). Nothing if no EDID reads.
 std::optional<DisplayFacts> window_display(SDL_Window* window);
-// La même, avec le nom de l'écran déjà relu sur le thread main (display_sdl) : de tout thread (C11-06).
+// The same, with the screen's name already read on the main thread (display_sdl): from any thread.
 std::optional<DisplayFacts> window_display(SDL_Window* window, const DisplaySdl& sdl);
-// Le VRR armé à cet instant sur l'écran de la fenêtre : le CRTC DRM du connecteur sous Linux ; sous Windows,
-// NvAPI_Disp_GetVRRInfo (G-SYNC ou G-SYNC Compatible engagé sur cet écran), relu au plus 4 fois par seconde.
-// Rien : le système ne le dit pas (carte AMD ou Intel sous Windows, macOS), le retour de présentation reste.
+// VRR armed right now on the window's screen: the connector's DRM CRTC under Linux; under Windows,
+// NvAPI_Disp_GetVRRInfo (G-SYNC or G-SYNC Compatible engaged on this screen), read again at most 4 times per
+// second. Nothing: the system does not say (AMD or Intel card under Windows, macOS), the presentation
+// feedback remains.
 std::optional<bool> window_vrr_armed(SDL_Window* window, std::string_view connector);
 GpuFacts gpu_facts(const PlaceboScreen& screen);
-// Le backend CUDA est-il à côté du lecteur ?
+// Is the CUDA backend next to the player?
 bool cuda_backend_present(const PlayerPaths& paths);
-// Les backends présents.
+// The backends present.
 EnginesHere engines_here(const PlayerPaths& paths);
 
 }  // namespace kirari::app::play

@@ -1,5 +1,5 @@
-// Le plafond des parcours du dossier de la vidéo (épisode voisin, sous-titres externes) : B35-07, un dossier
-// de 20 000 fichiers sur un partage réseau ne retarde pas la première image.
+// The cap on walks of the video's folder (neighbouring episode, external subtitles): a folder of 20,000 files
+// on a network share does not delay the first frame.
 #pragma once
 
 #include <cstddef>

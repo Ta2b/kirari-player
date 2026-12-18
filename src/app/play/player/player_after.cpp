@@ -1,4 +1,4 @@
-// Ce qui fait rouvrir la chaîne après sa boucle : le contrat est dans player_after.h.
+// What makes the chain reopen after its loop: the contract is in player_after.h.
 #include "app/play/player/player_after.h"
 
 #include <chrono>
@@ -20,10 +20,10 @@
 namespace kirari::app::play {
 namespace {
 
-// Les E/S du dossier de la vidéo (fichier qui grandit, épisode suivant) : au-delà, laissées à leur sort, la
-// lecture continue comme si elles n'avaient rien trouvé.
+// The I/O of the video's folder (growing file, next episode): beyond this, left to their fate, playback goes
+// on as if they had found nothing.
 constexpr std::chrono::milliseconds kFolderIoLimit{5000};
-// Une source qui change de taille 4 fois en une minute est refusée : la chaîne se rouvrirait sans fin.
+// A source that changes size 4 times in a minute is refused: the chain would reopen endlessly.
 constexpr std::int64_t kResizeWindowUs = 60'000'000;
 constexpr std::size_t kResizesRefused = 4;
 
@@ -32,8 +32,8 @@ constexpr std::size_t kResizesRefused = 4;
 void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
                     std::optional<Refusal>& failure) {
   const auto log = log_channel("app");
-  // La source a changé de taille en cours de lecture : la chaîne se rouvre à la nouvelle taille, au même
-  // endroit ; au-delà de 4 réouvertures par minute, c'est un refus.
+  // The source changed size during playback: the chain reopens at the new size, at the same place; beyond 4
+  // reopenings per minute, it is a refusal.
   if (session.resize_asked() && !chain.reopen && !failure) {
     std::deque<std::int64_t>& resizes = p.resizes;
     const std::int64_t now = host_now_us();
@@ -46,16 +46,16 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
       chain.reopen = chain.running;
     }
   }
-  // B13-10, B29-08, B31-12 : l'attente du fichier qui grandit et le parcours du dossier se font hors du
-  // thread de la fenêtre, pompée, et bornés (un NAS lent ou muet ne la gèle pas).
+  // Waiting for the growing file and scanning the folder happen off the window's thread, pumped, and bounded
+  // (a slow or silent NAS does not freeze it).
   if (!chain.reopen && !failure && !session.quit_asked() &&
       run_pumped_for<bool>("growing-file", kFolderIoLimit, true, [file = p.options.file, opened_file] {
         return opened_file.grew(file);
       }).value_or(false)) {
     log->info("le fichier grandit encore : relu au même endroit");
-    chain.reopen = chain.running;  // A29-03 : comme une réouverture de la chaîne, pistes gardées
+    chain.reopen = chain.running;  // like a reopening of the chain, tracks kept
   }
-  // Fin de la vidéo, sans demande de quitter : l'épisode suivant du dossier, si le réglage le veut.
+  // End of the video, without a request to quit: the folder's next episode, if the setting wants it.
   if (!chain.reopen && !failure && !session.quit_asked() && !p.options.bench_out &&
       chain.running.autoplay_next && !p.options.file.empty()) {
     if (const auto next = run_pumped_for<std::optional<std::filesystem::path>>(
@@ -69,8 +69,8 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
   }
 }
 
-// Les voisins du dossier se lisent hors du thread de la fenêtre, bornés comme à la fin de la vidéo. L'épisode
-// suivant s'annonce à la fin seulement si la lecture enchaînée le lancera.
+// The folder's neighbours are read off the window's thread, bounded as at the end of the video. The next
+// episode is only announced at the end if continuous playback will start it.
 void announce_episodes(Player& p, const Chain& chain) {
   if (p.options.file.empty() || p.options.bench_out) {
     p.ui.set_next_title({});
@@ -91,12 +91,12 @@ void announce_episodes(Player& p, const Chain& chain) {
   p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
   p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
   p.ui.set_next_file(next, p.settings_path.parent_path() / "themes.tsv");
-  // Les génériques se comparent à un épisode de la même série : dans un dossier mélangé, le fichier d'à côté
-  // est une autre série ou un film, sans passage commun.
+  // The credits are compared with an episode of the same series: in a mixed folder, the file next to it is
+  // another series or a film, without a common passage.
   const std::optional<std::filesystem::path> sibling = next ? next : previous;
   p.theme_neighbour =
       sibling && same_series(p.options.file, *sibling) ? sibling : std::optional<std::filesystem::path>{};
-  if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // la même vidéo la garde
+  if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // the same video keeps it
 }
 
 void follow_series(Player& p, const Chain& chain) {
@@ -144,8 +144,7 @@ void follow_discord(Player& p, const Chain& chain) {
   const ControlsView view = chain.session.view();
   DiscordShown shown{.lines =
                          discord_lines(p.options.file, p.series->name(), p.series->series(), view.paused)};
-  // Le temps restant que Discord compte seul : le début et la fin de l'épisode en heure Unix, à cette
-  // position.
+  // The remaining time Discord counts by itself: the episode's start and end in Unix time, at this position.
   if (!view.paused && view.position_us != kNoPts && view.duration_us > 0) {
     const std::int64_t now_ms = core::unix_now_ms();
     shown.start_ms = now_ms - view.position_us / 1000;
@@ -155,8 +154,8 @@ void follow_discord(Player& p, const Chain& chain) {
 }
 
 void follow_themes(Player& p, Chain& chain) {
-  // Les réglages s'appliquent en direct : allumée pendant la lecture, ou avec AniSkip en plus, la recherche
-  // (re)part au tour suivant, et son résultat remplace le précédent.
+  // The settings apply live: turned on during playback, or with AniSkip in addition, the search (re)starts on
+  // the next round, and its result replaces the previous one.
   const ThemeSources sources{.compare = chain.running.skip_button,
                              .aniskip = chain.running.online_themes,
                              .animethemes = chain.running.animethemes};

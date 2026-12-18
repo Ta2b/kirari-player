@@ -1,6 +1,6 @@
-// Général > Application du menu des paramètres : la langue et la taille de l'interface, les mises à jour,
-// le lecteur inscrit auprès du système pour paraître dans « Ouvrir avec » et devenir le lecteur des vidéos
-// (default_player.h), « Signaler un problème ».
+// General > Application of the settings menu: the interface language and size, updates, the player registered
+// with the system to appear in "Open with" and become the video player (default_player.h), "Report a
+// problem".
 #pragma once
 
 #include <chrono>
@@ -20,24 +20,24 @@
 
 namespace kirari::app::play {
 
-// Ce que la dernière action de l'onglet a donné, montré sous ses boutons jusqu'à la suivante.
+// What the tab's last action gave, shown under its buttons until the next one.
 struct SystemNote {
   std::string text;
   bool refused = false;
-  // L'action en cours sur un autre fil : xdg-mime et consorts peuvent durer des secondes, et le
-  // thread de présentation ne les attend pas.
+  // The action in progress on another thread: xdg-mime and the like can last seconds, and the presentation
+  // thread does not wait for them.
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
 };
 
-// Général > Application : le mode, le canal, la fréquence, « Vérifier maintenant », le retour arrière.
-// Le panneau qui se ferme arrête la vérification ou le téléchargement en cours (P2.6) : le futur attendu par
-// le destructeur rend la main au lieu de tenir la fermeture jusqu'à 30 minutes.
+// General > Application: the mode, the channel, the frequency, "Check now", going back. The panel that closes
+// stops the check or the download in progress: the future awaited by the destructor hands back control
+// instead of holding the closing for up to 30 minutes.
 struct UpdateNote {
   std::string text;
   bool refused = false;
   std::shared_ptr<std::stop_source> stop = std::make_shared<std::stop_source>();
-  std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;  // détruit avant stop
-  std::optional<UpdateState> state;  // update.toml lu par la page, relu au plus toutes les deux secondes
+  std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;  // destroyed before stop
+  std::optional<UpdateState> state;  // update.toml read by the page, read again at most every two seconds
   std::chrono::steady_clock::time_point read_at;
   UpdateNote() = default;
   ~UpdateNote() { stop->request_stop(); }
@@ -46,22 +46,22 @@ struct UpdateNote {
   UpdateNote(UpdateNote&&) = delete;
   UpdateNote& operator=(UpdateNote&&) = delete;
 };
-// La langue de l'interface : anglais ou français, prise en direct.
+// The interface language: English or French, taken live.
 void language_section(PlaySettings& d);
-// La liste de la langue de l'interface : Système (celle de l'ordinateur), English, Français. code : le
-// réglage (« system », « en », « fr ») ; vide se montre comme Système. Vrai quand un autre est choisi.
+// The interface language list: System (the computer's), English, Français. code: the setting ("system", "en",
+// "fr"); empty shows as System. True when another one is chosen.
 bool interface_language_combo(const char* label, std::string& code);
-// La couleur d'accent, prise en direct (le menu et l'assistant).
+// The accent colour, taken live (the menu and the assistant).
 void accent_combo(AccentColor& color);
 void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& note);
 
-// Le lecteur par défaut et « Ouvrir avec » (Général > Application).
-// Quand le lecteur est déjà celui des vidéos, un mot qui le dit. Rien ne le propose au démarrage.
+// The default player and "Open with" (General > Application). When the player already is the video player, a
+// word that says so. Nothing offers it at startup.
 void default_player_page(const PlayerPlace& place, SystemNote& last, bool already_default);
 
-// « Signaler un problème » (Général > Application, P1.33) : la version, la carte et la fin de kirari.log,
-// déjà nettoyé à l'écriture (core/log_redact.h), copiées dans le presse-papiers ; puis la page de
-// nouvelle issue s'ouvre sur le modèle .github/ISSUE_TEMPLATE/bug.yml.
+// "Report a problem" (General > Application): the version, the card and the end of kirari.log, already
+// cleaned at writing (core/log_redact.h), copied to the clipboard; then the new issue page opens on the
+// .github/ISSUE_TEMPLATE/bug.yml template.
 void report_problem_section(const PlayerPlace& place, const std::string& gpu_name);
 
 }  // namespace kirari::app::play

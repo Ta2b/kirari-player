@@ -1,6 +1,6 @@
-// L'onglet Vidéo > Interpolation du menu des paramètres (settings_chain_tabs.h) : le multiplicateur,
-// l'Auto, le niveau et ses options ; en avancé, GMFSS et les essais. L'onglet Export le
-// reprend (exporting) pour la chaîne de l'export.
+// The Video > Interpolation tab of the settings menu (settings_chain_tabs.h): the multiplier, the Auto, the
+// level and its options; in Advanced, GMFSS and the trials. The Export tab takes it back (exporting) for the
+// export's chain.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -32,12 +32,12 @@ using panel::section;
 
 namespace {
 
-// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+// The default values: a setting that departs from them is written in bold (panel::check).
 const PlaySettings kDefaults{};
 
-// --- Cases des options ---
+// --- Option checkboxes ---
 
-// Le warp de Catmull-Rom (PlaySettings::cubic_warp) : allumé par défaut.
+// The Catmull-Rom warp (PlaySettings::cubic_warp): on by default.
 void cubic_warp_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Sharper in-between frames"), d.cubic_warp, kDefaults.cubic_warp,
@@ -48,10 +48,10 @@ void cubic_warp_checkbox(PlaySettings& d) {
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
 }
 
-// --- Précision du mouvement ---
+// --- Motion precision ---
 
-// Pourquoi le réglage est grisé, ou vide s'il s'applique. GMFSS ne réduit son mouvement qu'en CUDA natif :
-// sous Vulkan, son GMFlow garde la taille du graphe.
+// Why the setting is greyed, or empty if it applies. GMFSS only reduces its motion in native CUDA: under
+// Vulkan, its GMFlow keeps the graph's size.
 std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small) {
   const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
   if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {
@@ -61,10 +61,9 @@ std::string_view motion_precision_refusal(const PlaySettings& d, bool already_sm
   return i18n::tr("RIFE, DistilDRBA or GMFSS only");
 }
 
-// Un seul réglage pour le mouvement estimé moins grand : Pleine (la taille de travail),
-// 720p (motion_720p, toutes les paires), ou 720p et les paires rapides de RIFE à demi-taille (pair_scale en
-// plus). Actif à partir de 1080 lignes de travail : en dessous, l'écart avec 720p est trop faible pour valoir
-// la perte ; le troisième cran n'est que pour RIFE.
+// A single setting for motion estimated at a smaller size: Full (the working size), 720p (motion_720p, all
+// pairs), or 720p and RIFE's fast pairs at half size (pair_scale as well). Active from 1080 working lines:
+// below, the difference with 720p is too small to be worth the loss; the third notch is only for RIFE.
 void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   const bool already_small = choices.source_height > 0 &&
                              chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
@@ -115,7 +114,7 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
       panel::Apply::Reload, why, lines);
 }
 
-// Moins de passes RIFE sur les paires fortes (PlaySettings::strong_middle) : un essai, éteint par défaut.
+// Fewer RIFE passes on strong pairs (PlaySettings::strong_middle): a trial, off by default.
 void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
@@ -127,7 +126,7 @@ void strong_middle_checkbox(PlaySettings& d) {
                                     i18n::tr("RIFE with Keep poses only"))});
 }
 
-// --- État de la chaîne et niveaux ---
+// --- Chain state and levels ---
 
 std::string motion_description(const InterpChoice& choice) {
   switch (choice.level) {
@@ -152,8 +151,8 @@ std::string motion_description(const InterpChoice& choice) {
   return {};
 }
 
-// L'état réel de DistilDRBA dans la chaîne ouverte (A23-07) : fusionné ou entier, variante mouvement, et
-// pourquoi il n'est pas fusionné quand la case est cochée.
+// The real state of DistilDRBA in the open chain: fused or whole, motion variant, and why it is not fused
+// when the checkbox is ticked.
 void drba_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   const OpenedChain* chain = choices.chain();
   if (chain == nullptr || !chain->drba) return;
@@ -171,7 +170,7 @@ void drba_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   }
 }
 
-// RIFE fusionné demandé puis refusé (A03-21) : la case reste cochée, le panneau dit ce qui tourne.
+// Fused RIFE requested then refused: the checkbox stays ticked, the panel says what is running.
 void rife_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   const OpenedChain* chain = choices.chain();
   if (chain == nullptr || !d.rife_fused || !chain->rife_fused_refused) return;
@@ -184,7 +183,7 @@ void fused_state_notes(const PlaySettings& d, const SettingsChoices& choices) {
   rife_state_notes(d, choices);
 }
 
-// Le nom du modèle dans la liste : les modèles par leur nom, pas par niveau.
+// The model's name in the list: the models by their name, not by level.
 std::string level_name(InterpLevel level) {
   switch (level) {
     case InterpLevel::DistilDrba:
@@ -216,9 +215,9 @@ void gmfss_state_note(const PlaySettings& d, const SettingsChoices& choices) {
     note(i18n::tr("GMFSS could not load for this video. RIFE is running instead."));
 }
 
-// GMFSS estime le mouvement à la moitié de la taille de travail, sans réglage plus léger : au-dessus de 720p
-// de travail, il ne tient le temps réel que sur une très grosse carte (1080p à ×2 : 71 ms par image source
-// sur une RTX 4070 Ti, pour 41,7 ms à 24 i/s). Le choix reste à l'utilisateur, la note le conseille.
+// GMFSS estimates motion at half the working size, without a lighter setting: above a 720p working size, it
+// only holds real time on a very large card (1080p at ×2: 71 ms per source frame on an RTX 4070 Ti, for 41.7
+// ms at 24 fps). The choice stays with the user, the note advises it.
 void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
   if (d.motion_engine != MotionEngine::Gmfss || choices.source_height <= 0) return;
   if (chain_work_size(d, choices.source_width, choices.source_height).height <= 720) return;
@@ -230,14 +229,14 @@ void gmfss_work_note(const PlaySettings& d, const SettingsChoices& choices) {
 void gmfss_notes(const PlaySettings& d, const SettingsChoices& choices) {
   gmfss_state_note(d, choices);
   gmfss_work_note(d, choices);
-  // Sans unités matricielles, GMFSS ne tient pas la lecture (SettingsChoices::slow_networks).
+  // Without matrix units, GMFSS does not keep up with playback (SettingsChoices::slow_networks).
   if (d.motion_engine == MotionEngine::Gmfss && choices.slow_networks)
     note(
         i18n::tr("GMFSS is too slow for playback on this card, which has no matrix units; it remains useful "
                  "for export."));
 }
 
-// Le choix se montre : son moteur est proposé ici, son modèle est là.
+// The choice is shown: its engine is offered here, its model there.
 bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
   if (!offered(choice.engine)) return false;
   if (choice.engine == MotionEngine::Gmfss && !gmfss_available(choices)) return false;
@@ -247,7 +246,7 @@ bool level_present(const InterpChoice& choice, const SettingsChoices& choices) {
   return true;
 }
 
-// Les niveaux de la liste Interpolation ; choisir un niveau quand elle est désactivée l'allume.
+// The levels of the Interpolation list; choosing a level when it is off turns it on.
 template <class Text>
 void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting, bool on,
                  std::optional<InterpLevel> level_now, const Text& level_text) {
@@ -261,7 +260,7 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
         d.rife_model =
             choice.rife_model == choices.default_rife_model ? std::string() : std::string(choice.rife_model);
       if (!on) {
-        // En lecture, l'Auto jusqu'à ×10 (C12-06) ; à l'export, ×2 en attendant le multiplicateur.
+        // During playback, the Auto up to ×10; at export, ×2 until the multiplier is set.
         d.rife_auto = !exporting;
         d.rife_factor = exporting ? 2 : core::kAutoMaxStep;
         d.rife_factor_den = 1;
@@ -271,10 +270,10 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
   }
 }
 
-// --- Liste Interpolation et GMFSS ---
+// --- Interpolation list and GMFSS ---
 
-// L'interpolation : Désactivée ou un niveau, en tête de l'onglet. Un niveau allume l'Auto en lecture (un
-// facteur fixe à l'export) ; Désactivée garde le niveau pour la fois suivante.
+// Interpolation: Off or a level, at the top of the tab. A level turns on the Auto during playback (a fixed
+// factor at export); Off keeps the level for the next time.
 void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   const bool chosen_here =
       choices.default_rife_model.empty() || std::ranges::contains(choices.rife_models, d.rife_model);
@@ -308,7 +307,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
-  // Chaque niveau proposé, expliqué dans l'infobulle de la liste, du plus léger au plus lourd.
+  // Each offered level, explained in the list's tooltip, from the lightest to the heaviest.
   std::vector<std::string> names;
   std::vector<std::string> texts;
   for (const InterpChoice& choice : kInterpLevels) {
@@ -330,8 +329,8 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
 
 // --- Dessins tenus ---
 
-// Les dessins tenus (deux, trois images par dessin) avec RIFE : une liste pour deux cases qui s'excluaient,
-// « Garder les poses » (keep_poses) et « Lisser les dessins tenus » (smooth_drawings, qui l'emporte).
+// Held drawings (two, three frames per drawing) with RIFE: one list for two checkboxes that excluded each
+// other, "Keep poses" (keep_poses) and "Smooth held drawings" (smooth_drawings, which wins).
 enum class HeldDrawings : std::uint8_t { Keep, Smooth, Plain };
 
 HeldDrawings held_of(const PlaySettings& d) {
@@ -388,26 +387,26 @@ void held_drawings_combo(PlaySettings& d) {
              panel::Apply::Reload, panel::unless(rife, i18n::tr("RIFE only")), lines);
 }
 
-// --- Limite, VRR et cadence ---
+// --- Limit, VRR and cadence ---
 
-// La limite d'images par seconde de l'interpolation : un curseur jusqu'à la fréquence de l'écran, comme dans
-// les jeux, et la phrase qui dit où l'Auto s'arrête.
+// The interpolation's frames-per-second limit: a slider up to the screen's refresh rate, as in games, and the
+// sentence that says where the Auto stops.
 void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
-  // Tout en haut, le maximum de l'écran : auto_cap vaut 0 et suit l'écran s'il change.
+  // At the very top, the screen's maximum: auto_cap is 0 and follows the screen if it changes.
   const int top = choices.display_hz > 0.0 ? static_cast<int>(std::lround(choices.display_hz)) : 240;
   const int bottom = std::min(48, top);
   int shown = d.auto_cap == 0 ? top : std::clamp(d.auto_cap, bottom, top);
   const std::string value =
       shown >= top ? i18n::tr_format("Max ({} fps)", top) : i18n::tr_format("{} fps", shown);
-  // La valeur est écrite au bout du rail : le panneau tient la colonne du libellé (left), sans champ.
+  // The value is written at the end of the rail: the panel holds the label column (left), without a field.
   const std::string id = panel::left(i18n::tr("FPS limit"));
   ImGui::SetNextItemWidth(-1.0F);
-  // Le texte le plus long, réservé au bout, pour que le rail ne bouge pas quand la valeur change.
+  // The longest text, reserved at the end, so that the rail does not move when the value changes.
   if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
   panel::tip(i18n::tr("FPS limit"),
              i18n::tr("The highest frame rate interpolation aims for; a lower limit saves power and heat. "
                       "Recommended: the display maximum."));
-  // Q5 : la cadence Stable tient chaque image un nombre entier de rafraîchissements ; la limite s'arrondit.
+  // The Stable cadence holds each frame for a whole number of refreshes; the limit is rounded.
   if (d.steady_pacing && d.auto_cap > 0 && choices.display_hz > 0.0) {
     const double steady = core::steady_cap_fps(choices.display_hz, d.auto_cap);
     if (std::abs(steady - d.auto_cap) >= 0.5)
@@ -416,7 +415,7 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   }
 }
 
-// L'Auto au-dessus de ×1 : ce que le VRR de l'écran lui permet, et comment l'armer.
+// The Auto above ×1: what the screen's VRR allows it, and how to arm it.
 void vrr_notes(const SettingsChoices& choices) {
   if (!choices.display_vrr) {
     note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
@@ -433,14 +432,15 @@ void vrr_notes(const SettingsChoices& choices) {
   }
 #ifndef _WIN32
   else if (!choices.window_fullscreen && !choices.display_vrr_armed) {
-    // Hors plein écran, KDE n'arme pas le VRR (C23-09).
+    // Outside full screen, KDE does not arm VRR.
     note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
   }
 #endif
 }
 
-// Un facteur fixe en lecture (ligne de commande, calibration, repli) : la ligne le montre et ramène à l'Auto.
-// En Auto, rien : l'Auto vise les instants de présentation (core/free_rate.h), sans autre mode.
+// A fixed factor during playback (command line, calibration, fallback): the line shows it and brings it back
+// to the Auto. In Auto, nothing: the Auto targets the presentation instants (core/free_rate.h), without
+// another mode.
 void fixed_combo(PlaySettings& d) {
   const std::string shown = i18n::tr_format("Fixed ({})", factor_text(factor_of(d)));
   if (ImGui::BeginCombo(panel::left(i18n::tr("Mode")).c_str(), shown.c_str())) {
@@ -456,7 +456,7 @@ void fixed_combo(PlaySettings& d) {
                       "previous one when the graphics card falls behind. Recommended: Auto."));
 }
 
-// En Auto, la coupure de l'interpolation quand la carte ne suit pas (motion_cut.h) ; grisée à facteur fixe.
+// In Auto, cutting interpolation when the card does not keep up (motion_cut.h); greyed with a fixed factor.
 void keep_up_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Turn off if the graphics card can't keep up"), d.auto_off, kDefaults.auto_off,
@@ -465,8 +465,7 @@ void keep_up_checkbox(PlaySettings& d) {
        .unavailable = panel::unless(d.rife_auto, i18n::tr("Auto mode only"))});
 }
 
-// En Auto, la cadence quand la carte ne tient pas chaque rafraîchissement
-// (FreeInputs::steady).
+// In Auto, the cadence when the card does not hold each refresh (FreeInputs::steady).
 void pacing_combo(PlaySettings& d) {
   const std::array<panel::Option<bool>, 2> modes{{
       {true, i18n::tr("Steady"),
@@ -480,11 +479,11 @@ void pacing_combo(PlaySettings& d) {
                                   "VRR.")});
 }
 
-// Le multiplicateur de l'export : toujours fixe, indépendant de l'écran.
+// The export's multiplier: always fixed, independent of the screen.
 void multiplier_combo(PlaySettings& d, double source_fps) {
-  // Une liste déroulante plutôt qu'un bouton par facteur : ×1,5 puis ×2 à ×8 tiennent sur une ligne.
-  // Jusqu'à ×8 : au-delà, le profil (core::limits::kInterpFactor) refuserait la règle, et le choix
-  // ne survivrait pas au fichier suivant.
+  // A combo box rather than one button per factor: ×1.5 then ×2 to ×8 fit on one line. Up to ×8: beyond that,
+  // the profile (core::limits::kInterpFactor) would refuse the rule, and the choice would not survive the
+  // next file.
   constexpr std::array<Factor, 9> kFactors{{{.num = 0, .den = 1},
                                             {.num = 3, .den = 2},
                                             {.num = 2, .den = 1},
@@ -521,37 +520,36 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 }  // namespace
 
-// --- Notes de charge ---
+// --- Load notes ---
 
 namespace {
 
-// Ce que la carte aura du mal à tenir : DistilDRBA au-delà de ×5, la sortie 4K, la copie 720p de RIFE.
+// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
-  // Sortie 4K : une source 1080p (ou plus) sans réduction, agrandie par SPAN.
+  // 4K output: a 1080p (or larger) source without reduction, upscaled by SPAN.
   const bool four_k = d.upscale && (d.work_height == 0 || d.work_height >= choices.source_height) &&
                       choices.source_height >= 1080;
   if (d.motion_engine == MotionEngine::DistilDrba && now.num > 5 * now.den) {
     note(i18n::tr("Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter."));
   }
-  // La copie 720p de RIFE : la même condition que la chaîne, sur la taille de travail réellement jouée
-  // (C23-04).
+  // RIFE's 720p copy: the same condition as the chain, on the working size actually played.
   const bool reduced_motion =
       d.motion_engine == MotionEngine::Rife && now.num > now.den && choices.source_height > 0 &&
       rife_motion_reduced(chain_work_size(d, choices.source_width, choices.source_height), d.motion_720p);
   if (exporting) {
-    // Les limites de la lecture en direct ne valent pas à l'export.
+    // The limits of live playback do not apply at export.
   } else if (four_k && now.num >= 3 * now.den) {
     note(i18n::tr(
         "4K output: ×3 and above need a high-end GPU. A 720p working resolution lightens everything."));
   } else if (reduced_motion) {
-    // Le gain de vitesse n'est pas mesuré : la note le dit, sans chiffre inventé (C23-03).
+    // The speed gain is not measured: the note says so, without an invented figure.
     note(i18n::tr(
         "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
         "they do."));
   }
 }
 
-// Le plafond réel (A23-09) tient compte de l'écran, de la source et du mode.
+// The real cap takes the screen, the source and the mode into account.
 void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
   const double limit_hz = core::auto_limit_hz(choices.display_hz, d.auto_cap);
   int gmfss_cap = 0;
@@ -570,18 +568,18 @@ void auto_limit_note(const PlaySettings& d, const SettingsChoices& choices) {
 
 }  // namespace
 
-// --- L'onglet ---
+// --- The tab ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);
-  // Deux encadrés, comme chez Dolphin : ce que l'interpolation fabrique (modèle, dessins tenus, mouvement),
-  // puis la cadence et ce qui se passe si la carte ne suit pas. Désactivée, tout le reste est grisé.
+  // Two boxes, as in Dolphin: what interpolation makes (model, held drawings, motion), then the cadence and
+  // what happens if the card does not keep up. Off, everything else is greyed.
   if (panel::begin_boxes()) {
     panel::next_box();
     section(i18n::tr("Interpolation"));
-    // La chaîne ne l'allume qu'à une cadence d'anime (source_fit.h) : le choix reste, pour la vidéo suivante.
+    // The chain only turns it on at an anime frame rate (source_fit.h): the choice stays, for the next video.
     if (choices.source_fps > 0.0 && motion_off_for_rate(d, choices.source_fps))
       note(i18n::tr_format(
           "Off for this video: {:.2f} fps is not an anime frame rate (23.976, 24, 25, 29.97 or 30).",
@@ -631,11 +629,11 @@ void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exportin
   load_notes(d, choices, now, exporting);
 }
 
-// --- L'Avancé ---
+// --- The Advanced section ---
 
-// L'Avancé de l'onglet : les essais, chacun avec sa date au registre (trial_options.h). Les moteurs
-// fusionnés, la précision et l'ordre du warp n'ont pas de place au menu : leur réglage par défaut est le bon
-// partout, et play.toml ne garde plus les moteurs fusionnés ni l'ordre du warp.
+// The tab's Advanced section: the trials, each with its date in the registry (trial_options.h). The fused
+// engines, the precision and the warp order have no place in the menu: their default setting is the right one
+// everywhere, and play.toml no longer keeps the fused engines or the warp order.
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting) {
   const Factor now = exporting ? export_factor(d, choices.source_fps) : factor_of(d);
   const bool on = now.num > now.den && interpolation_available(choices);

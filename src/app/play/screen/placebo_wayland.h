@@ -1,9 +1,9 @@
-// Le retour de présentation par wp_presentation (chantier 6.4, niveau Wayland) : quand Vulkan ne date pas
-// les images, le compositeur dit quand chacune est apparue. Une file d'événements à nous, sur la connexion
-// de SDL ; une demande de retour (wp_presentation.feedback) juste avant chaque présentation, que le commit
-// du pilote dans vkQueuePresentKHR emporte ; une relecture non bloquante sur main. Exige l'horloge
-// CLOCK_MONOTONIC du compositeur, celle de host_now_us (comme mpv). Rien sans Wayland, sans wp_presentation
-// ou sans wayland-client à la compilation (KIRARI_WITH_WAYLAND_PRESENTATION).
+// The presentation feedback through wp_presentation (Wayland level): when Vulkan does not timestamp the
+// frames, the compositor says when each one appeared. An event queue of our own, on SDL's connection; a
+// feedback request (wp_presentation.feedback) just before each presentation, which the driver's commit in
+// vkQueuePresentKHR carries along; a non-blocking readback on main. Requires the compositor's CLOCK_MONOTONIC
+// clock, that of host_now_us (as mpv does). Nothing without Wayland, without wp_presentation or without
+// wayland-client at build time (KIRARI_WITH_WAYLAND_PRESENTATION).
 #pragma once
 
 #include <cstdint>
@@ -20,47 +20,47 @@ namespace kirari::app::play {
 
 struct WaylandDone {
   std::uint64_t id = 0;
-  std::int64_t visible_us = 0;   // 0 : image écartée par le compositeur (discarded)
-  std::uint32_t refresh_ns = 0;  // durée d'un rafraîchissement dite par le compositeur ; 0 : inconnue ou VRR
-  std::uint64_t msc = 0;         // compteur des rafraîchissements de la sortie (0 : inconnu)
-  std::uint32_t flags = 0;       // wp_presentation_feedback.kind (vsync, horloge matérielle, zéro copie…)
+  std::int64_t visible_us = 0;   // 0: frame discarded by the compositor
+  std::uint32_t refresh_ns = 0;  // refresh duration stated by the compositor; 0: unknown or VRR
+  std::uint64_t msc = 0;         // the output's refresh counter (0: unknown)
+  std::uint32_t flags = 0;       // wp_presentation_feedback.kind (vsync, hardware clock, zero copy…)
 };
 
-// L'horodatage d'une image vue (0.7) : ce que dit wp_presentation_feedback.presented, en clair.
+// The timestamp of a seen frame: what wp_presentation_feedback.presented says, in plain form.
 struct ScreenStamp {
-  std::uint64_t seq = 0;  // la présentation (PresentFeedback)
+  std::uint64_t seq = 0;  // the presentation (PresentFeedback)
   std::int64_t presented_us = 0;
   std::uint32_t refresh_ns = 0;
   std::uint64_t msc = 0;
   std::uint32_t flags = 0;
   friend bool operator==(const ScreenStamp&, const ScreenStamp&) = default;
 };
-// Les arguments de presented (secondes sur 64 bits en deux moitiés, nanosecondes, MSC en deux moitiés).
+// The arguments of presented (64-bit seconds in two halves, nanoseconds, MSC in two halves).
 ScreenStamp stamp_of(std::uint64_t seq, std::uint32_t sec_hi, std::uint32_t sec_lo, std::uint32_t nsec,
                      std::uint32_t refresh_ns, std::uint32_t seq_hi, std::uint32_t seq_lo,
                      std::uint32_t flags);
-// <stats>.screen.tsv : l'en-tête, puis une ligne par image vue.
+// <stats>.screen.tsv: the header, then one line per seen frame.
 std::string_view screen_stamp_header();
 std::string screen_stamp_line(const ScreenStamp& stamp);
 
 class WaylandPresentation {
  public:
-  // Rien hors Wayland, sans wp_presentation, ou à une autre horloge que CLOCK_MONOTONIC.
+  // Nothing outside Wayland, without wp_presentation, or with a clock other than CLOCK_MONOTONIC.
   static std::unique_ptr<WaylandPresentation> open(SDL_Window* window,
                                                    const std::shared_ptr<spdlog::logger>& channel);
   virtual ~WaylandPresentation();
   WaylandPresentation(const WaylandPresentation&) = delete;
   WaylandPresentation& operator=(const WaylandPresentation&) = delete;
 
-  // Juste avant la présentation `id` : la demande de retour, emportée par le commit qui suit.
+  // Just before presentation `id`: the feedback request, carried by the commit that follows.
   virtual void request(std::uint64_t id);
-  // Sans attendre : les retours arrivés depuis la dernière relecture.
+  // Without waiting: the feedback arrived since the last readback.
   virtual void read(std::vector<WaylandDone>& out);
 
   struct State;
 
  protected:
-  // Une source de retours simulée (tests de PresentFeedback, C10-11) : aucune connexion Wayland.
+  // A simulated feedback source (PresentFeedback tests): no Wayland connection.
   WaylandPresentation();
 
  private:

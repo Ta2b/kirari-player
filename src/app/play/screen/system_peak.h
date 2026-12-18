@@ -1,8 +1,8 @@
-// Le pic que le système a calibré pour l'écran, lu là où le système le garde : KDE Plasma
-// (~/.config/kwinoutputconfig.json, réglages d'écran > HDR : « luminosité de crête » et « luminosité SDR ») ;
-// Windows (DXGI_OUTPUT_DESC1::MaxLuminance, que l'application « Étalonnage HDR » de Windows règle). La marge
-// HDR de SDL3 est relative au blanc de référence du compositeur, pas à 203 nits : sans ce blanc, le pic qui
-// s'en déduit est faux dès que la luminosité SDR n'est pas 203.
+// The peak the system calibrated for the screen, read where the system keeps it: KDE Plasma
+// (~/.config/kwinoutputconfig.json, display settings > HDR: "peak brightness" and "SDR brightness"); Windows
+// (DXGI_OUTPUT_DESC1::MaxLuminance, which Windows's "HDR Calibration" app sets). SDL3's HDR headroom is
+// relative to the compositor's reference white, not to 203 nits: without this white, the peak deduced from it
+// is wrong as soon as the SDR brightness is not 203.
 #pragma once
 
 #include <cstdint>
@@ -12,48 +12,48 @@
 
 namespace kirari::app::play {
 
-// Ce que KWin garde pour une sortie : la crête réglée à la main (« maxPeakBrightnessOverride ») et le blanc
-// de référence (« sdrBrightness », ou « referenceLuminance » selon les versions), en nits.
+// What KWin keeps for an output: the peak set by hand ("maxPeakBrightnessOverride") and the reference white
+// ("sdrBrightness", or "referenceLuminance" depending on the version), in nits.
 struct KwinOutput {
   std::optional<double> peak_override;
   std::optional<double> reference;
-  bool hdr = false;  // « highDynamicRange » : KWin envoie du HDR à cette sortie (C34-09)
+  bool hdr = false;  // "highDynamicRange": KWin sends HDR to this output
 };
-// Le pic vu par le contenu sur l'écran de la fenêtre (content_peak, host_facts.h) et d'où il vient (C11-09) :
-// Compositor seulement pour le pic que le système a calibré (DXGI, KDE), Headroom pour la marge de SDL
-// (× blanc), Edid pour la crête de l'EDID, Default pour la valeur prudente de Windows sans rien d'autre.
+// The peak seen by content on the window's screen (content_peak, host_facts.h) and where it comes from:
+// Compositor only for the peak the system calibrated (DXGI, KDE), Headroom for SDL's headroom (× white), Edid
+// for the EDID's peak, Default for Windows's cautious value with nothing else.
 struct ContentPeak {
   enum class Source : std::uint8_t { Default, Compositor, Headroom, Edid };
   double nits = 0.0;
   Source source = Source::Default;
-  std::optional<double> full_frame_nits;  // Windows : MaxFullFrameLuminance de DXGI, avec le pic calibré
+  std::optional<double> full_frame_nits;  // Windows: DXGI's MaxFullFrameLuminance, with the calibrated peak
   friend bool operator==(const ContentPeak&, const ContentPeak&) = default;
 };
 
-// connector : « DP-1 » (le préfixe « card1- » de DRM est ôté). Rien si la sortie n'y est pas.
-// edid : le début de « edidIdentifier » de l'écran branché (kwin_edid_key), vide si inconnu. KWin garde une
-// entrée par écran déjà vu sur ce port : celle de cet écran l'emporte (A11-04) ; sans elle, celle où le HDR
-// est actif, sinon la première.
+// connector: "DP-1" (DRM's "card1-" prefix is removed). Nothing if the output is not there. edid: the start
+// of the connected screen's "edidIdentifier" (kwin_edid_key), empty if unknown. KWin keeps one entry per
+// screen ever seen on this port: this screen's wins; without it, the one where HDR is active, otherwise the
+// first.
 std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_view connector,
                                             std::string_view edid = {});
-// « MSI 15066 » : le fabricant PNP et le product id en décimal, comme KWin commence « edidIdentifier ». Vide
-// sans fabricant.
+// "MSI 15066": the PNP vendor and the product id in decimal, as KWin starts "edidIdentifier". Empty without a
+// vendor.
 std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product);
-// La sortie de ce connecteur DRM (« card1-DP-1 ») lue dans ~/.config/kwinoutputconfig.json ; rien hors Linux,
-// sans le fichier ou sans la sortie.
+// The output of this DRM connector ("card1-DP-1") read from ~/.config/kwinoutputconfig.json; nothing outside
+// Linux, without the file or without the output.
 std::optional<KwinOutput> read_kwin_output(std::string_view connector, std::string_view edid = {});
-// La date de modification de ce fichier (ns), pour le relire quand KDE le réécrit ; rien sans lui.
+// This file's modification time (ns), to read it again when KDE rewrites it; nothing without it.
 std::optional<std::int64_t> kwin_config_stamp();
 
-// Le pic calibré par le système pour l'écran de ce connecteur DRM (« card1-DP-1 »), en unités du contenu PQ
-// (render/display_model.h) ; headroom : la marge HDR de SDL3. Linux : la crête de KWin, sinon marge × blanc
-// de référence de KWin, ramenées au blanc de 203 du contenu ; Windows : MaxLuminance de la sortie DXGI en
-// HDR. Rien si le système ne le dit pas. monitor : sous Windows, le HMONITOR de la fenêtre ; seule sa sortie
-// compte (P3.57). Sans lui, la plus lumineuse des sorties en HDR. edid : sous Linux, kwin_edid_key de l'écran
-// branché, comme le contrat d'écran : l'entrée KWin d'un ancien écran du même port ne compte pas (B11-04).
-// Hors KDE (GNOME, Hyprland, Sway), rien : le journal le dit une fois, et le pic reste marge de SDL × 203.
-// Le fichier de KDE se cherche sous ~/.config : XDG_CONFIG_HOME n'est pas lu (aucune variable
-// d'environnement dans src/, B11-12).
+// The peak calibrated by the system for the screen of this DRM connector ("card1-DP-1"), in PQ content units
+// (render/display_model.h); headroom: SDL3's HDR headroom. Linux: KWin's peak, otherwise headroom × KWin's
+// reference white, brought back to the content's white of 203; Windows: MaxLuminance of the DXGI output in
+// HDR. Nothing if the system does not say. monitor: under Windows, the window's HMONITOR; only its output
+// counts. Without it, the brightest of the outputs in HDR. edid: under Linux, the connected screen's
+// kwin_edid_key, like the screen contract: the KWin entry of an old screen on the same port does not count.
+// Outside KDE (GNOME, Hyprland, Sway), nothing: the log says so once, and the peak stays SDL's headroom ×
+// 203. KDE's file is looked for under ~/.config: XDG_CONFIG_HOME is not read (no environment variable in
+// src/).
 std::optional<double> system_peak_nits(std::string_view connector, double headroom,
                                        const void* monitor = nullptr, std::string_view edid = {},
                                        double* full_frame_nits = nullptr);

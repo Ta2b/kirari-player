@@ -1,11 +1,10 @@
-// La notification des nouvelles versions du lecteur : une simple notification, l'utilisateur installe
-// lui-même (chantier C01).
+// Notification of new player versions: a simple notification, the user installs it themselves.
 //
-//   Vérification : manifest.toml et manifest.toml.sig de la dernière release (https, curl du système), la
-//   signature Ed25519 vérifiée avec les clés publiques compilées dans le lecteur. Seule donnée envoyée : la
-//   requête HTTPS. Une version plus récente se signale (notice et page Général > Application) avec le lien de
-//   sa release ; le lecteur ne télécharge ni n'installe rien lui-même.
-// Sans clé de signature compilée, rien n'est cru : la vérification dit pourquoi et ne fait rien d'autre.
+//   Check: manifest.toml and manifest.toml.sig of the latest release (https, the system's curl), the
+//   Ed25519 signature checked with the public keys compiled into the player. The only data sent: the
+//   HTTPS request. A more recent version is announced (notice and General > Application page) with the
+//   link to its release; the player neither downloads nor installs anything itself.
+// Without a compiled signing key, nothing is trusted: the check says why and does nothing else.
 #pragma once
 
 #include <cstdint>
@@ -24,125 +23,123 @@
 
 namespace kirari::app::play {
 
-// Le dépôt des releases et la clé publique (hexadécimale, 64 chiffres), posés à la compilation
-// (KIRARI_RELEASE_REPO, KIRARI_UPDATE_PUBKEY) ; la clé est vide tant que la clé de signature n'existe pas.
+// The releases repository and the public key (hexadecimal, 64 digits), set at compile time
+// (KIRARI_RELEASE_REPO, KIRARI_UPDATE_PUBKEY); the key is empty as long as the signing key does not exist.
 std::string_view release_repo();
 std::string_view installed_version();
 
-// Où chercher le manifeste : celui de la dernière release (« latest »), seul canal publié.
+// Where to look for the manifest: that of the latest release ("latest"), the only published channel.
 std::string manifest_url(std::string_view repo);
-// La page des releases, où l'utilisateur prend la nouvelle version.
+// The releases page, where the user takes the new version.
 std::string releases_page(std::string_view repo);
 
-// Ce que le lecteur retient entre deux lancements (<données>/update.toml). Les champs des versions qui
-// s'appliquaient elles-mêmes (staged_*, previous_version, unconfirmed_*…) sont ignorés à la lecture.
+// What the player keeps between two launches (<data>/update.toml). The fields of the versions that applied
+// themselves (staged_*, previous_version, unconfirmed_*…) are ignored when reading.
 struct UpdateState {
-  std::int64_t last_check_unix = 0;    // la dernière vérification qui a eu une réponse du serveur
-  std::int64_t last_attempt_unix = 0;  // la dernière tentative, réponse ou non (nouvel essai après une panne)
-  std::string latest_version;          // la plus récente vue et plus récente que l'installée ; vide : à jour
+  std::int64_t last_check_unix = 0;    // the last check that got an answer from the server
+  std::int64_t last_attempt_unix = 0;  // the last attempt, answered or not (new attempt after an outage)
+  std::string latest_version;          // the most recent seen and more recent than the installed one; empty:
+                                       // up to date
   std::string notes_url;
   std::string last_error;
-  std::vector<std::string> revoked_keys;  // clés publiques qu'un manifeste vérifié a révoquées
+  std::vector<std::string> revoked_keys;  // public keys a verified manifest has revoked
   friend bool operator==(const UpdateState&, const UpdateState&) = default;
 };
 
-// Un téléchargement : l'adresse dans le fichier, en max_seconds au plus. Celui du lecteur est curl ; un test
-// donne le sien.
+// A download: the address into the file, in max_seconds at most. The player's is curl; a test gives its own.
 using UpdateFetch = std::function<std::expected<void, Refusal>(
     std::string_view url, const std::filesystem::path& file, int max_seconds, const std::stop_token& stop)>;
 
 std::string format_update_state(const UpdateState& state);
 std::expected<UpdateState, Refusal> parse_update_state(std::string_view toml_text);
-// Oublie l'annonce d'une version déjà installée (ou plus ancienne, ou illisible) : après l'installation,
-// la notice ne revient pas jusqu'à la vérification suivante, qui peut tarder d'une semaine (B26-01).
+// Forgets the announcement of a version already installed (or older, or unreadable): after installation, the
+// notice does not come back until the next check, which may take a week.
 void forget_installed_announce(UpdateState& state, std::string_view installed);
-// Absent : l'état vide. Illisible : l'état vide, mais avec les clés révoquées qu'on y lit encore (B26-10) ;
-// save_update_state garde alors une copie du fichier dans <fichier>.bak. L'annonce d'une version
-// qui n'est plus nouvelle est oubliée.
+// Missing: the empty state. Unreadable: the empty state, but with the revoked keys that can still be read in
+// it; save_update_state then keeps a copy of the file in <file>.bak. The announcement of a version that is no
+// longer new is forgotten.
 UpdateState load_update_state(const std::filesystem::path& file);
-// Comme load_update_state, mais un fichier présent qui ne se lit pas (tenu, droits) est un refus, pas l'état
-// vide (C36-03).
+// Like load_update_state, but a file present that cannot be read (held, permissions) is a refusal, not the
+// empty state.
 std::expected<UpdateState, Refusal> read_update_state(const std::filesystem::path& file);
-// Réécrit le fichier : les champs de state, plus les clés inconnues d'une version plus récente (A36-05).
+// Rewrites the file: state's fields, plus the unknown keys of a more recent version.
 std::expected<void, Refusal> save_update_state(const std::filesystem::path& file, const UpdateState& state);
-// Le texte à écrire : state, puis les clés de previous que cette version ne connaît pas (hors les champs des
-// versions qui s'appliquaient elles-mêmes).
+// The text to write: state, then the keys of previous this version does not know (except the fields of the
+// versions that applied themselves).
 std::string merge_update_state(std::string_view previous, const UpdateState& state);
-// Lire, changer, réécrire si quelque chose a changé, sans qu'un autre fil du processus s'intercale entre la
-// lecture et l'écriture (A26-10). change est court : jamais de réseau sous ce verrou.
+// Read, change, rewrite if something changed, without another thread of the process slipping in between the
+// read and the write. change is short: never any network under this lock.
 std::expected<void, Refusal> change_update_state(const std::filesystem::path& file,
                                                  const std::function<void(UpdateState&)>& change);
-// Le fil des mises à jour : une vérification si may_check (premier tour, ou rien ne joue) et si elle est due,
-// gardée dans file et journalisée.
+// The updates thread: a check if may_check (first round, or nothing is playing) and if it is due, kept in
+// file and logged.
 void check_updates_if_due(const std::filesystem::path& file, UpdateMode mode, UpdateFrequency frequency,
                           bool may_check, std::int64_t now_unix, const std::stop_token& stop);
-// « Check now » : une vérification tout de suite, gardée dans file ; le refus d'écriture compte après
-// une vérification réussie.
+// "Check now": a check at once, kept in file; the write refusal counts after a successful check.
 std::expected<std::string, Refusal> check_updates_now(const std::filesystem::path& file,
                                                       const std::stop_token& stop);
-// Les mêmes, avec ce téléchargement (essais). Le verrou de l'état n'est tenu que pour lire puis réécrire le
-// fichier, jamais pendant le téléchargement (B26-09, B30-02) : ce qu'une autre tâche y change entre-temps
-// reste, la vérification n'en reporte que ses propres champs.
+// The same, with this download (trials). The state lock is only held to read then rewrite the file, never
+// during the download: what another task changes there in the meantime stays, the check only carries over its
+// own fields.
 void check_updates_if_due(const std::filesystem::path& file, UpdateMode mode, UpdateFrequency frequency,
                           bool may_check, std::int64_t now_unix, const std::stop_token& stop,
                           const UpdateFetch& fetch);
 std::expected<std::string, Refusal> check_updates_now(const std::filesystem::path& file,
                                                       const std::stop_token& stop, const UpdateFetch& fetch);
 
-// Après une tentative sans réponse du serveur (pas de réseau), la suivante attend au moins ce délai, pas
-// toute la période choisie (A26-07).
+// After an attempt without an answer from the server (no network), the next one waits at least this delay,
+// not the whole chosen period.
 inline constexpr std::int64_t kUpdateRetrySeconds = 3600;
 
-// Faut-il vérifier maintenant ? frequency : « launch » (à chaque lancement), « daily », « weekly » ; mode «
-// never » : jamais.
+// Should we check now? frequency: "launch" (at each launch), "daily", "weekly"; mode "never": never.
 bool update_due(const UpdateState& state, UpdateMode mode, UpdateFrequency frequency, std::int64_t now_unix);
 
 struct CheckResult {
-  std::optional<core::UpdateManifest> newer;  // plus récent que le lecteur
-  std::string message;                        // « à jour », « 0.7.0 disponible »…
-  std::vector<std::string> revoked_keys;      // révoquées par le manifeste vérifié, à retenir
+  std::optional<core::UpdateManifest> newer;  // more recent than the player
+  std::string message;                        // "up to date", "0.7.0 available"…
+  std::vector<std::string> revoked_keys;      // revoked by the verified manifest, to keep
 };
 
-// Le statut HTTP que curl écrit par --write-out kCurlStatusFormat (« kirari-http 404 »), jamais lu dans ses
-// messages d'erreur (P2.11) ; absent pour une autre ligne.
+// The HTTP status curl writes through --write-out kCurlStatusFormat ("kirari-http 404"), never read in its
+// error messages; missing for another line.
 inline constexpr std::string_view kCurlStatusFormat = "kirari-http %{http_code}\n";
 std::optional<int> curl_status_line(std::string_view line);
 
-// Le refus lisible d'un échec de curl (code de sortie, statut HTTP, 0 sans réponse) : « pas de connexion
-// Internet »… ; un fichier absent du serveur (HTTP 404) est refusé TrackUnavailable.
+// The readable refusal of a curl failure (exit code, HTTP status, 0 without an answer): "no Internet
+// connection"…; a file missing from the server (HTTP 404) is refused as TrackUnavailable.
 Refusal curl_failure(int code, int http_status);
 
-// Les arguments de curl communs à fetch_https et query_https (web_query.h) : -q en premier (aucun .curlrc ne
-// change ce que fait curl), https seulement, redirections comprises, taille et durée bornées, puis le proxy
-// et la révocation du système (curl_system_args).
+// The curl arguments common to fetch_https and query_https (web_query.h): -q first (no .curlrc changes what
+// curl does), https only, redirects included, size and duration bounded, then the system's proxy and
+// revocation (curl_system_args).
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds);
 
-// Où mène « Download page » : la page de notes de la release si elle est sous https://github.com/<repo>/,
-// sinon la page des releases du dépôt (un manifeste, ou update.toml, ne mène pas l'utilisateur ailleurs).
+// Where "Download page" leads: the release's notes page if it is under https://github.com/<repo>/, otherwise
+// the repository's releases page (a manifest, or update.toml, does not lead the user elsewhere).
 std::string download_page_url(std::string_view notes_url, std::string_view repo);
 
-// Le téléchargement du lecteur : curl du système, https seulement (un 404 est refusé TrackUnavailable).
+// The player's download: the system's curl, https only (a 404 is refused as TrackUnavailable).
 std::expected<void, Refusal> fetch_https(std::string_view url, const std::filesystem::path& file,
                                          int max_seconds, const std::stop_token& stop);
-// La même, pour un fichier plus gros que les manifestes (l'audio d'un générique, aniskip.h).
+// The same, for a file larger than the manifests (a theme's audio, aniskip.h).
 std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const std::filesystem::path& file,
                                                std::int64_t max_bytes, int max_seconds,
                                                const std::stop_token& stop);
-// Les clés publiques que le lecteur croit : l'active, puis celle de secours si elle est compilée, moins les
-// révoquées.
+// The public keys the player trusts: the active one, then the backup one if it is compiled, minus the revoked
+// ones.
 std::vector<std::string> update_public_keys(const std::vector<std::string>& revoked);
-// La même vérification, avec ce téléchargement, ces clés publiques (hexadécimal) et cette version installée :
-// le manifeste doit être signé par l'une d'elles, et ne vaut plus si sa propre clé y est révoquée.
+// The same check, with this download, these public keys (hexadecimal) and this installed version: the
+// manifest must be signed by one of them, and no longer holds if its own key is revoked in it.
 std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop, const UpdateFetch& fetch,
                                                      const std::vector<std::string>& keys,
                                                      std::string_view installed);
 
-// Les clés qu'un manifeste vérifié révoque, ajoutées à kept sans doublon et jusqu'à 16 en tout : un manifeste
-// démesuré ne fait pas grossir update.toml sans fin.
+// The keys a verified manifest revokes, added to kept without duplicates and up to 16 in all: an oversized
+// manifest does not make update.toml grow without end.
 void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> fresh);
 
-// La vérification en arrière-plan : met à jour state (tentative, dernière réponse, version vue, clés
-// révoquées). Rend le message. À lancer hors de la lecture.
+// The check in the background: updates state (attempt, last answer, version seen, revoked keys). Returns the
+// message. To be run outside playback.
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
                                                      const UpdateFetch& fetch, std::int64_t now_unix);
 

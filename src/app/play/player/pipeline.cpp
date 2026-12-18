@@ -1,5 +1,5 @@
-// Les threads de la lecture d'un fichier : le contrat et le schéma sont dans pipeline.h ; ici, la lecture du
-// fichier, le choix des pistes, l'ouverture de l'audio et des sous-titres, et leurs changements en lecture.
+// The threads that play a file: the contract and the diagram are in pipeline.h; here, reading the file,
+// choosing the tracks, opening audio and subtitles, and their changes during playback.
 #include "app/play/player/pipeline.h"
 
 #include <algorithm>
@@ -28,11 +28,11 @@
 
 namespace kirari::app::play {
 
-// --- Pistes, sous-titres et sortie audio ---
+// --- Tracks, subtitles and audio output ---
 
 namespace {
 
-// Paquets audio en vol pour un fichier TrueHD, MLP ou DTS (C16-08) : environ 2 s de TrueHD, 15 s de DTS.
+// Audio packets in flight for a TrueHD, MLP or DTS file: about 2 s of TrueHD, 15 s of DTS.
 constexpr std::size_t kHighRatePackets = 1536;
 
 std::string track_text(std::string_view kind, const media::TrackInfo& track) {
@@ -42,9 +42,9 @@ std::string track_text(std::string_view kind, const media::TrackInfo& track) {
   return text;
 }
 
-// Un choix de sous-titres gardé d'une autre ouverture (réouverture, épisode précédent, fichier glissé
-// d'ailleurs) : pris seulement s'il existe ici. Un index externe peut ne plus désigner aucun fichier
-// trouvé à côté de la vidéo : il est oublié, jamais déréférencé (A13-01). nullopt (aucun) existe toujours.
+// A subtitle choice kept from another opening (reopening, previous episode, file dropped from elsewhere):
+// only taken if it exists here. An external index may no longer designate any file found next to the video:
+// it is forgotten, never dereferenced. nullopt (none) always exists.
 bool subtitle_exists(std::optional<int> wanted, const media::Demuxer& demuxer, std::size_t externals) {
   if (!wanted) return true;
   if (*wanted >= kExternalSubtitleBase) {
@@ -57,15 +57,15 @@ bool subtitle_exists(std::optional<int> wanted, const media::Demuxer& demuxer, s
   return track != nullptr && track->kind == media::TrackKind::Subtitle;
 }
 
-// La raison d'une piste choisie qui ne se lit pas, à l'OSD ; un index externe n'a pas de piste.
+// The reason a chosen track does not read, for the OSD; an external index has no track.
 void report_unreadable(const media::Demuxer& demuxer, int index, MainMail& mail) {
   const media::TrackInfo* track = demuxer.track(index);
   if (track == nullptr) return;
   if (auto refused = subtitle_track(*track, 0); !refused) mail.report("subs", refused.error(), false);
 }
 
-// A17-02 : des pistes de sous-titres image (PGS, VobSub) et rien d'autre de choisi : dit une fois, au lieu
-// d'une lecture sans sous-titres et sans un mot.
+// Image subtitle tracks (PGS, VobSub) and nothing else chosen: said once, instead of playing without
+// subtitles and without a word.
 void note_image_subtitles(const media::Demuxer& demuxer, bool chosen, MainMail& mail) {
   if (chosen) return;
   std::string codecs;
@@ -81,15 +81,15 @@ void note_image_subtitles(const media::Demuxer& demuxer, bool chosen, MainMail& 
               false);
 }
 
-// Une piste de sous-titres que le lecteur sait lire. A17-02 : une piste image (PGS) que rien ne lit n'empêche
-// pas le fichier d'à côté.
+// A subtitle track the player can read. An image track (PGS) that nothing reads does not prevent the file
+// next to it.
 bool readable_subtitles(const media::Demuxer& demuxer) {
   return std::ranges::any_of(demuxer.tracks(), [](const media::TrackInfo& t) {
     return t.kind == media::TrackKind::Subtitle && media::subtitle_readable(t.codec);
   });
 }
 
-// A18-15 : une piste mov_text (MP4) arrive avec sa longueur en tête, que le pont retire.
+// A mov_text (MP4) track arrives with its length at the head, which the bridge removes.
 void mark_mov_text(const media::Demuxer& demuxer, int index, SubsBridge& bridge, std::vector<int>& mov_text) {
   if (const media::TrackInfo* track = demuxer.track(index); track && track->codec == "mov_text") {
     bridge.mov_text(index);
@@ -97,24 +97,22 @@ void mark_mov_text(const media::Demuxer& demuxer, int index, SubsBridge& bridge,
   }
 }
 
-// La piste que relit SubtitleLead : une piste du conteneur, pas un fichier externe.
+// The track SubtitleLead reads again: a container track, not an external file.
 std::optional<int> container_track(std::optional<int> track) {
   if (track && *track >= kExternalSubtitleBase) return std::nullopt;
   return track;
 }
 
-// A16-05 : la correction de dérive de l'audio couvre tout calage de vitesse, avec de la marge.
+// The audio drift correction covers any speed adjustment, with margin.
 static_assert(audio::limits::kMaxSpeedChangeCovered == core::pacing::kMaxSpeedChange);
 
-// A16-07 : la sortie prend le format de l'appareil quand il est connu, et libswresample fait la seule
-// conversion de chaque piste vers lui : une piste 5.1 choisie après une 2.0 garde ses canaux sur un
-// ampli 5.1, une piste 44,1 kHz n'est pas rééchantillonnée deux fois. Un appareil stéréo reçoit de la stéréo
-// (libswresample mixe le surround). Sans format connu, celui de la piste, plafonné : au-delà de ce que SDL
-// ouvre, le périphérique choisit (0).
+// The output takes the device's format when it is known, and libswresample does the only conversion of each
+// track to it: a 5.1 track chosen after a 2.0 one keeps its channels on a 5.1 amplifier, a 44.1 kHz track is
+// not resampled twice. A stereo device receives stereo (libswresample downmixes the surround). Without a
+// known format, the track's, capped: beyond what SDL opens, the device chooses (0).
 audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name) {
   std::optional<audio::AudioDevice> device = audio::resolve_device(audio::playback_devices(), name);
-  // La liste ne nomme pas le défaut du système (C16-09) : le format que SDL lui donne plutôt que celui de la
-  // piste.
+  // The list does not name the system default: the format SDL gives it rather than the track's.
   if (!device) device = audio::system_default_device();
   const auto in_limits = [](int rate) {
     return rate >= audio::limits::kMinSampleRate && rate <= audio::limits::kMaxSampleRate;
@@ -128,7 +126,7 @@ audio::OutputRequest output_request(const media::TrackInfo& track, const std::st
   return {.sample_rate = rate, .channels = channels, .device = name};
 }
 
-// Les langues de sous-titres voulues, préréglages d'abord : l'ordre des fichiers externes (A17-11).
+// The wanted subtitle languages, presets first: the order of the external files.
 std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& languages) {
   std::vector<std::string> wanted;
   for (const media::LanguagePreset& preset : languages.presets)
@@ -144,8 +142,8 @@ std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& langu
 std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const PipelineConfig& config) {
   auto demuxer = media::Demuxer::open(config.file);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
-  // P3.73 : les sous-titres à côté de la vidéo concourent avec ceux du conteneur, à leur langue lue dans le
-  // nom (« Épisode 01.fr.ass »).
+  // Subtitles next to the video compete with the container's, at their language read from the name ("Episode
+  // 01.fr.ass").
   std::vector<ExternalSubtitle> externals =
       config.subtitles ? find_external_subtitles(config.file, wanted_subtitles(config.languages))
                        : std::vector<ExternalSubtitle>{};
@@ -154,10 +152,10 @@ std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const Pipelin
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
   }
-  // B15-01 : le télécinéma supposé d'une piste entrelacée à 29,97 i/s se vérifie ; du vrai 30i n'a pas à
-  // perdre une image sur cinq. Sans conclusion, le télécinéma supposé (le cas des animes) reste.
-  // C15-01 : la même lecture dit si les deux champs de chaque image sont du même instant (2:2 d'un DVD PAL,
-  // MBAFF progressif) : fieldmatch les recoud avant bwdif. Du vrai entrelacé garde bwdif seul.
+  // The assumed telecine of an interlaced track at 29.97 fps is checked; real 30i does not have to lose one
+  // frame in five. Without a conclusion, the assumed telecine (the anime case) stays. The same reading says
+  // whether the two fields of each frame are from the same instant (2:2 from a PAL DVD, progressive MBAFF):
+  // fieldmatch stitches them back before bwdif. Real interlaced keeps bwdif alone.
   if (const media::TrackInfo* chosen = demuxer->track(*choice.video);
       chosen != nullptr && chosen->interlaced) {
     const media::InterlaceMeasure measured = media::measure_interlace(*demuxer, *chosen);
@@ -181,7 +179,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   media::Demuxer* demuxer = &read->demuxer;
   std::vector<ExternalSubtitle>& externals = read->externals;
   const media::TrackChoice& choice = read->choice;
-  // read_source refuse un fichier sans vidéo ; une lecture venue d'ailleurs se vérifie ici aussi.
+  // read_source refuses a file without video; a read coming from elsewhere is checked here too.
   if (!choice.video) {
     return std::unexpected(Refusal{RefusalCode::TrackUnavailable,
                                    std::format("{}: no video track", core::to_utf8(config.file))});
@@ -191,8 +189,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   for (const media::Chapter& chapter : demuxer->chapters())
     p->chapters_.push_back({.start_us = chapter.start_us, .title = chapter.title});
   std::ranges::sort(p->chapters_, {}, &ChapterMark::start_us);
-  // A14-03 : une édition ordonnée se joue dans son ordre ; seuls les chapitres liés à d'autres fichiers
-  // manquent.
+  // An ordered edition is played in its order; only the chapters linked to other files are missing.
   const media::ChapterLayout layout = demuxer->chapter_layout();
   p->chapters_flattened_ = layout.linked;
   for (const media::ChapterPart& part : layout.parts)
@@ -200,8 +197,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   AttachedFonts fonts = attached_fonts(demuxer->tracks());
   std::vector<media::PacketRoute> routes;
 
-  // Toutes les pistes audio et de sous-titres lisibles sont routées : la barre de lecture en
-  // change pendant la lecture (les ponts ne gardent que la piste choisie).
+  // All readable audio and subtitle tracks are routed: the playback bar switches between them during playback
+  // (the bridges only keep the chosen track).
   if (config.audio && choice.audio) p->open_audio(config, *demuxer, *choice.audio, routes);
 
   for (const media::TrackInfo& track : demuxer->tracks()) {
@@ -247,8 +244,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   return p;
 }
 
-// Les pistes choisies : par langue, parmi celles du conteneur et les fichiers externes, ou celles d'avant
-// une réouverture si elles existent encore.
+// The chosen tracks: by language, among the container's and the external files, or those from before a
+// reopening if they still exist.
 media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::Demuxer& demuxer,
                                     const std::vector<ExternalSubtitle>& externals) {
   std::vector<media::TrackInfo> candidates(demuxer.tracks().begin(), demuxer.tracks().end());
@@ -261,7 +258,7 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
                           .title = core::to_utf8(externals[k].path.filename())});
   }
   media::TrackChoice choice = media::choose_tracks(candidates, config.languages);
-  // B29-11 : le choix à la main d'une vidéo d'avant passe devant les préréglages, s'il a son pareil ici.
+  // The choice made by hand on an earlier video goes before the presets, if it has its match here.
   if (config.manual.audio) {
     if (auto alike = matching_track(candidates, media::TrackKind::Audio, *config.manual.audio, choice.audio))
       choice.audio = alike;
@@ -285,8 +282,8 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
   return choice;
 }
 
-// L'audio : décodeurs des pistes lisibles, sortie, thread et horloge. Un échec ne ferme pas la lecture : la
-// vidéo joue sans son, sur l'horloge hôte, et le refus paraît à l'OSD.
+// Audio: decoders of the readable tracks, output, thread and clock. A failure does not close playback: the
+// video plays without sound, on the host clock, and the refusal appears in the OSD.
 void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,
                           std::vector<media::PacketRoute>& routes) {
   std::optional<Refusal> audio_failure;
@@ -312,9 +309,9 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
     if (!output) {
       audio_failure = std::move(output.error());
     } else {
-      // C16-08 : la borne compte des paquets. TrueHD/MLP (environ 1,3 ms le paquet) et DTS (environ 10 ms) en
-      // alignent beaucoup plus par seconde que AAC ou FLAC : 256 paquets n'y couvrent que 0,3 à 2,7 s, et la
-      // source resterait bloquée sur l'entrelacement du fichier. La borne monte si le fichier en porte une.
+      // The bound counts packets. TrueHD/MLP (about 1.3 ms per packet) and DTS (about 10 ms) line up many
+      // more per second than AAC or FLAC: 256 packets only cover 0.3 to 2.7 s there, and the source would
+      // stay stuck on the file's interleaving. The bound rises if the file carries one.
       const auto high_rate = [](const media::TrackInfo& t) {
         return t.kind == media::TrackKind::Audio &&
                (t.codec == "truehd" || t.codec == "mlp" || t.codec == "dts");
@@ -350,8 +347,8 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
   }
 }
 
-// Les sous-titres : menu, fichiers externes, thread subs (lancé même sans piste : un fichier glissé
-// pendant la lecture s'y ajoute, P3.85), polices et piste choisie.
+// Subtitles: menu, external files, subs thread (started even without a track: a file dropped during playback
+// is added there), fonts and chosen track.
 std::expected<void, Refusal> Pipeline::open_subtitles(
     const PipelineConfig& config, const media::Demuxer& demuxer, std::optional<int> subtitle,
     std::vector<ExternalSubtitle> externals, AttachedFonts fonts, std::vector<media::PacketRoute>& routes) {
@@ -360,8 +357,8 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
       continue;
     menu_.subtitles.push_back({.index = track.index, .label = track_label(track)});
   }
-  // Les fichiers à côté de la vidéo : après les pistes du conteneur, choisis d'office seulement
-  // quand le conteneur n'en a aucune et qu'aucun choix n'a été fait.
+  // The files next to the video: after the container's tracks, chosen automatically only when the container
+  // has none and no choice has been made.
   external_ = std::move(externals);
   for (std::size_t k = 0; k < external_.size(); ++k) {
     const int index = kExternalSubtitleBase + static_cast<int>(k);
@@ -382,12 +379,12 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
     subtitle.reset();
   }
 
-  // Le fil des sous-titres tourne même sans piste : un fichier glissé pendant la lecture s'y ajoute (P3.85).
+  // The subtitle thread runs even without a track: a file dropped during playback is added there.
   subs_inbox_ = std::make_shared<subs::SubsInbox>(subs::kSubsInboxBounds);
   auto thread = subs::SubsThread::start(with_subtitle_fonts(config.subs), mail_, subs_inbox_);
   if (!thread) {
-    // C13-06 : un étage qui manque laisse la vidéo continuer. Sans fil des sous-titres, la lecture se fait
-    // sans eux, avec un avis ; le menu n'en propose aucun, et un fichier glissé est refusé (subs_inbox_ nul).
+    // A missing stage lets the video go on. Without a subtitle thread, playback goes without them, with a
+    // notice; the menu offers none, and a dropped file is refused (subs_inbox_ null).
     mail_.report("subs", thread.error(), false);
     subs_inbox_.reset();
     menu_.subtitles.clear();
@@ -400,7 +397,7 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
   if (subtitle && std::ranges::contains(menu_.subtitles, *subtitle, &TrackEntry::index)) {
     chosen = subtitle;
     if (auto select = subtitle_select(*chosen)) {
-      if (!subs_inbox_->try_push(std::move(*select)))  // P2.36 : un choix perdu se dit
+      if (!subs_inbox_->try_push(std::move(*select)))  // a lost choice is said
         log_channel("app")->warn("subtitles: track {} choice lost, inbox full", *chosen);
       subtitle_track_ = *track_info(*chosen);
     } else {
@@ -417,7 +414,7 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
     mark_mov_text(demuxer, entry.index, *subs_bridge_, mov_text);
     contained = true;
   }
-  // A17-05, A17-06 : la piste choisie du conteneur, relue en avance au seek et pour un délai négatif.
+  // The chosen container track, read again ahead at the seek and for a negative delay.
   if (contained) {
     subs_lead_ = std::make_unique<SubtitleLead>(SubtitleLeadConfig{.file = config.file,
                                                                    .reference = video_track_.index,
@@ -438,9 +435,9 @@ void Pipeline::send_fonts(AttachedFonts fonts) {
                  false);
   }
   for (subs::AttachFont& font : fonts.fonts) {
-    // La boîte tient 64 polices à la fois : au-delà, on laisse au thread subs le temps d'en
-    // prendre (une seconde au plus) avant d'en écarter une. try_push ne prend la police que s'il
-    // réussit : elle n'est pas recopiée à chaque essai (A17-09).
+    // The mailbox holds 64 fonts at once: beyond that, the subs thread is given time to take some (a second
+    // at most) before one is set aside. try_push only takes the font if it succeeds: it is not copied again
+    // at each attempt.
     const std::string name = font.name;
     bool pushed = subs_inbox_->try_push(std::move(font));
     for (int wait = 0; !pushed && wait < 1000; ++wait) {
@@ -452,7 +449,7 @@ void Pipeline::send_fonts(AttachedFonts fonts) {
   }
 }
 
-// --- Pistes en cours de lecture ---
+// --- Tracks during playback ---
 
 const audio::AudioCodecInfo* Pipeline::audio_codec(int track) const {
   const auto found = std::ranges::find(audio_codecs_, track, &std::pair<int, audio::AudioCodecInfo>::first);
@@ -470,12 +467,13 @@ std::expected<void, Refusal> Pipeline::select_audio(int track, std::uint32_t fro
   if (codec == nullptr || !audio_bridge_)
     return std::unexpected(
         Refusal{RefusalCode::TrackUnavailable, std::format("piste audio {} absente", track)});
-  // Ordre : les paquets de l'époque from_epoch sont de la nouvelle piste. AudioTrack part avant le seek, qui
-  // pose le Flush : le thread audio sait déjà, quand les paquets de l'époque arrivent, qu'ils sont à elle, et
-  // l'ancien décodeur ne lit que les siens (A16-06).
+  // Order: the packets of epoch from_epoch are from the new track. AudioTrack goes before the seek, which
+  // posts the Flush: the audio thread already knows, when the epoch's packets arrive, that they belong to it,
+  // and the old decoder only reads its own.
   audio_bridge_->select(track, from_epoch);
   if (!audio_->post(audio::AudioTrack{.codec = *codec, .from_epoch = from_epoch})) {
-    // Le décodeur ne changera pas : le pont garde la piste d'avant, comme le menu, et rien n'est relu.
+    // The decoder will not change: the bridge keeps the previous track, like the menu, and nothing is read
+    // again.
     audio_bridge_->undo_select();
     return std::unexpected(Refusal{RefusalCode::PacketBacklog, "audio track: audio mailbox full"});
   }
@@ -549,16 +547,16 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
   return index;
 }
 
-// --- Tour de main et description ---
+// --- Main's round and description ---
 
 void Pipeline::pump() {
   if (subs_bridge_ && subs_bridge_->take_refused())
-    std::ignore = source_inbox_.try_push(Credit{});  // crédits bornés au ring : jamais de trop
+    std::ignore = source_inbox_.try_push(Credit{});  // credits bounded by the ring: never too many
 }
 
 SessionConfig Pipeline::session_config() const {
-  // Matrice de la vidéo pour les couleurs VSFilter : celle que le flux annonce, sinon celle que mpv
-  // devine à la taille. La plage vient du flux aussi : en plage pleine, VSFilter ne convertit pas.
+  // The video's matrix for VSFilter colours: the one the stream announces, otherwise the one mpv guesses from
+  // the size. The range comes from the stream too: in full range, VSFilter does not convert.
   const bool hd = !kernels::sd_size(video_track_.width, video_track_.height);
   return SessionConfig{
       .duration_us = duration_us_,

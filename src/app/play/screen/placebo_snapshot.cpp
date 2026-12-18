@@ -1,7 +1,7 @@
-// Instantané de PlaceboScreen : la composition de la fenêtre rendue une fois de plus, dans l'espace SDR de
-// la fenêtre (sRGB si elle est en HDR), dans une texture hors écran relue sur l'hôte et écrite en PPM. Outil
-// de vérification (--snapshot), hors du chemin de lecture. Un fichier en « .pq.ppm » garde la sortie HDR
-// telle que l'écran la reçoit (PQ BT.2020, grade compris), en PPM 16 bits.
+// PlaceboScreen's snapshot: the window's composition rendered once more, in the window's SDR space (sRGB if
+// it is in HDR), into an offscreen texture read back on the host and written as PPM. A verification tool
+// (--snapshot), off the playback path. A ".pq.ppm" file keeps the HDR output as the screen receives it (PQ
+// BT.2020, grade included), as 16-bit PPM.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -15,7 +15,7 @@
 
 namespace kirari::app::play {
 
-// --- Rendu hors écran ---
+// --- Offscreen rendering ---
 
 std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_offscreen(
     const pl_frame* image, const pl_frame& target, OutputSize out, const ImDrawData* ui_data, bool pq) {
@@ -37,9 +37,8 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   sdr.planes[0].components = 4;
   for (int c = 0; c < 4; ++c) sdr.planes[0].component_mapping[c] = c;
   sdr.repr = pl_color_repr_rgb;
-  // A10-18 : une fenêtre SDR donne l'instantané dans son propre espace (primaires et courbe de la surface),
-  // ce que l'écran reçoit, même quand la surface n'est pas en sRGB. Une fenêtre HDR sans « .pq.ppm » reste
-  // rendue en sRGB.
+  // An SDR window gives the snapshot in its own space (the surface's primaries and curve), what the screen
+  // receives, even when the surface is not sRGB. An HDR window without ".pq.ppm" stays rendered in sRGB.
   sdr.color = snapshot_keeps_target(pq, pl_color_transfer_is_hdr(target.color.transfer))
                   ? target.color
                   : pl_color_space_srgb;
@@ -62,15 +61,15 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   return pixels;
 }
 
-// --- Instantané de vérification (--snapshot) ---
+// --- Verification snapshot (--snapshot) ---
 
 std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* image, const pl_frame& target,
                                                                 OutputSize out, const ImDrawData* ui_data,
                                                                 const std::filesystem::path& path) {
-  // PQ seulement si l'écran le reçoit ; sinon l'instantané reste en SDR.
+  // PQ only if the screen receives it; otherwise the snapshot stays in SDR.
   const bool pq = core::to_utf8(path).ends_with(".pq.ppm") && target.color.transfer == PL_COLOR_TRC_PQ;
-  // Constat 6 de l'audit du grade : le grade chargé est celui du PQ ; rendu en sRGB, l'instantané sort sans
-  // lui (coché ou décoché, le même fichier). Seul .pq.ppm est fidèle : le journal le dit.
+  // The loaded grade is the PQ one; rendered in sRGB, the snapshot comes out without it (ticked or unticked,
+  // the same file). Only .pq.ppm is faithful: the log says so.
   if (!pq && target.color.transfer == PL_COLOR_TRC_PQ && grade && channel)
     channel->warn(
         "instantané {} : sortie HDR10, l'image SDR est sans grade ; un nom en .pq.ppm garde "
@@ -87,7 +86,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* 
       file.write(reinterpret_cast<const char*>(&pixels[i]), 3);
       continue;
     }
-    for (std::size_t c = 0; c < 3; ++c) {  // PPM 16 bits : poids fort d'abord
+    for (std::size_t c = 0; c < 3; ++c) {  // 16-bit PPM: most significant byte first
       const std::array<char, 2> sample{static_cast<char>(pixels[i + 2 * c + 1]),
                                        static_cast<char>(pixels[i + 2 * c])};
       file.write(sample.data(), 2);
@@ -103,7 +102,7 @@ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& t
   if (!snapshot) return;
   std::filesystem::path path = *snapshot;
   if (snapshot_count > 1) {
-    // « nom.pq.ppm » → « nom-001.pq.ppm », « nom.ppm » → « nom-001.ppm ».
+    // "name.pq.ppm" → "name-001.pq.ppm", "name.ppm" → "name-001.ppm".
     const std::string file = core::to_utf8(path.filename());
     const std::size_t dot = file.ends_with(".pq.ppm") ? file.size() - 7 : file.rfind('.');
     path.replace_filename(
@@ -118,21 +117,21 @@ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& t
   note_snapshot_frame(core::to_utf8(path.filename()));
 }
 
-// --- Capture d'écran (touche s) ---
+// --- Screenshot (s key) ---
 
 void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& target, OutputSize out,
                                        std::span<const pl_overlay> subtitles) {
   if (!capture_wanted) return;
   const bool with_subtitles = *capture_wanted;
   capture_wanted.reset();
-  if (image == nullptr) return;  // rien à l'écran
-  // Ce que montre la fenêtre, sans l'interface ni les messages : la vidéo, et ses sous-titres pour « s ».
+  if (image == nullptr) return;  // nothing on screen
+  // What the window shows, without the interface or the messages: the video, and its subtitles for "s".
   pl_frame shown = target;
   shown.overlays = with_subtitles ? subtitles.data() : nullptr;
   shown.num_overlays = with_subtitles ? static_cast<int>(subtitles.size()) : 0;
-  // Le rendu hors écran et sa relecture (pl_tex_download) retiennent cette présentation le temps d'un rendu
-  // de plus et d'une copie de 33 Mo en 4K, une fois par appui : une relecture asynchrone (pl_buf, rendue à un
-  // tour suivant) l'éviterait. Les appuis sont rares, et ScreenshotSaver borne ce qui attend en mémoire.
+  // The offscreen render and its readback (pl_tex_download) hold this presentation for one more render and a
+  // 33 MB copy in 4K, once per key press: an asynchronous readback (pl_buf, returned on a later round) would
+  // avoid it. Key presses are rare, and ScreenshotSaver bounds what waits in memory.
   auto pixels = render_offscreen(image, shown, out, nullptr, false);
   if (!pixels) {
     channel->warn("capture d'écran : {}", pixels.error().detail);
@@ -143,8 +142,7 @@ void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& ta
 
 namespace {
 
-// « 16:20,042 » : le pts d'une image à la milliseconde, pour reconnaître la même image d'une capture à
-// l'autre.
+// "16:20,042": a frame's pts to the millisecond, to recognize the same frame from one screenshot to another.
 std::string clock_ms(std::int64_t pts_us) {
   if (pts_us == kNoPts) return "?";
   const std::int64_t ms = std::max<std::int64_t>(pts_us, 0) / 1000;
@@ -153,7 +151,7 @@ std::string clock_ms(std::int64_t pts_us) {
 
 }  // namespace
 
-// Le journal identifie toujours le PTS réel et le type de l'image, pour les comparatifs visuels.
+// The log always identifies the frame's real PTS and type, for visual comparisons.
 void PlaceboScreen::Impl::note_snapshot_frame(const std::string& name) const {
   channel->info("instantané {} (image {} à {}) : {}", name, shown_source ? "source" : "interpolée",
                 clock_ms(shown_pts), frame_graded ? "grade avant le warp" : "écran");

@@ -1,4 +1,4 @@
-// Le profil GPU de fin de lecture et la mesure du banc : le contrat est dans gpu_profile_out.h.
+// The end-of-playback GPU profile and the benchmark measurement: the contract is in gpu_profile_out.h.
 #include "app/play/player/gpu_profile_out.h"
 
 #include <vector>
@@ -30,7 +30,7 @@ void keep_gpu_profile(std::span<const gpu::GpuStageSummary> stages,
   }
   if (bench_out) {
     auto reading = load_reading(*bench_out);
-    if (!reading) return;  // pas de mesure écrite (essai refusé avant) : rien à compléter
+    if (!reading) return;  // no measurement written (run refused before): nothing to complete
     reading->gpu_stages.assign(stages.begin(), stages.end());
     if (auto written = save_reading(*bench_out, *reading); !written) log->warn("{}", written.error().detail);
   }

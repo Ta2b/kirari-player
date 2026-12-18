@@ -1,7 +1,7 @@
-// play.toml, version 2 : une entrée par réglage, dans l'ordre du menu (section, clé, champ de PlaySettings,
-// mode d'application). La lecture, l'écriture et le rapport des réglages changés viennent tous de cette table
-// (settings_schema.cpp) : ajouter un réglage au fichier, c'est y ajouter une ligne. Un fichier d'une version
-// plus ancienne est supprimé au chargement, les défauts le remplacent (load_settings).
+// play.toml, version 2: one entry per setting, in menu order (section, key, PlaySettings field, application
+// mode). Reading, writing and the report of changed settings all come from this table (settings_schema.cpp):
+// adding a setting to the file means adding a line to it. A file of an older version is deleted at loading,
+// the defaults replace it (load_settings).
 #pragma once
 
 #include <cstdint>
@@ -13,25 +13,25 @@
 
 namespace kirari::app::play {
 
-// Ce que demande un réglage changé seul, depuis les défauts, une vidéo ouverte avec RIFE chargé
-// (change_between) : en direct, rouvrir la vidéo, relancer le lecteur ; Varies, selon l'état (le facteur,
-// le préréglage, le moteur du mouvement), que change_between seul tranche.
+// What a setting changed alone requires, from the defaults, with a video open and RIFE loaded
+// (change_between): live, reopening the video, restarting the player; Varies, depending on the state (the
+// factor, the preset, the motion engine), which change_between alone decides.
 enum class SettingApply : std::uint8_t { Live, Reload, Restart, Varies };
 
-// Une clé du fichier, sans sa lecture : pour le menu, les tests et le rapport.
+// A key of the file, without its reading: for the menu, the tests and the report.
 struct SettingKey {
   std::string_view section;
   std::string_view name;
   SettingApply apply = SettingApply::Live;
 };
 
-// Les clés de play.toml, dans l'ordre où le fichier les écrit (celui du menu).
+// The keys of play.toml, in the order the file writes them (the menu's).
 std::vector<SettingKey> setting_keys();
 
-// La valeur de cette clé diffère-t-elle entre a et b ? copy_setting pose dans `to` la valeur de `from`.
+// Does this key's value differ between a and b? copy_setting puts `from`'s value into `to`.
 bool setting_differs(const SettingKey& key, const PlaySettings& a, const PlaySettings& b);
 void copy_setting(const SettingKey& key, const PlaySettings& from, PlaySettings& to);
-// Les noms qu'un énuméré écrit dans le fichier, dans l'ordre de ses valeurs ; vide pour une autre clé.
+// The names an enum writes to the file, in the order of its values; empty for another key.
 std::vector<std::string> setting_names(const SettingKey& key);
 
 }  // namespace kirari::app::play

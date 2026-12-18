@@ -1,7 +1,7 @@
-// L'opening et l'ending d'un épisode sans chapitres, trouvés en comparant son audio à celui d'un épisode
-// voisin du dossier (la méthode du plugin Intro Skipper de Jellyfin) : les six
-// premières minutes de l'un contre celles de l'autre donnent l'opening, les cinq dernières l'ending
-// (audio/common_passage.h). Rien ne sort de la machine ; seul l'audio est décodé, en fond.
+// The opening and the ending of an episode without chapters, found by comparing its audio with that of a
+// neighbouring episode of the folder (the method of Jellyfin's Intro Skipper plugin): the first six minutes
+// of one against those of the other give the opening, the last five the ending (audio/common_passage.h).
+// Nothing leaves the machine; only the audio is decoded, in the background.
 #pragma once
 
 #include <atomic>
@@ -17,28 +17,27 @@
 
 namespace kirari::app::play {
 
-inline constexpr std::int64_t kThemeHeadUs =
-    360'000'000;  // l'opening se cherche dans les 6 premières minutes
-inline constexpr std::int64_t kThemeTailUs = 300'000'000;  // l'ending dans les 5 dernières
+inline constexpr std::int64_t kThemeHeadUs = 360'000'000;  // the opening is searched in the first 6 minutes
+inline constexpr std::int64_t kThemeTailUs = 300'000'000;  // the ending in the last 5
 
-// L'empreinte du début et de la fin d'un épisode.
+// The fingerprint of the start and the end of an episode.
 struct EpisodeAudio {
-  audio::Fingerprint head;  // depuis 0
-  audio::Fingerprint tail;  // depuis tail_from_us
+  audio::Fingerprint head;  // from 0
+  audio::Fingerprint tail;  // from tail_from_us
   std::int64_t tail_from_us = 0;
   std::int64_t duration_us = 0;
 };
 
-// Décode la première piste audio de file (début et fin) en mono 8 kHz et en tire les empreintes. late_frames
-// : le compte des images sautées ou manquées de la lecture (FrameStats) ; s'il monte, la lecture du fichier
-// ralentit kSlowUs (audio_read.h). Refus : fichier illisible, pas d'audio décodable, durée inconnue,
+// Decodes the first audio track of file (start and end) in mono 8 kHz and derives the fingerprints from it.
+// late_frames: the count of skipped or missed playback frames (FrameStats); if it goes up, reading the file
+// slows down for kSlowUs (audio_read.h). Refusal: unreadable file, no decodable audio, unknown duration,
 // Cancelled.
 std::expected<EpisodeAudio, Refusal> read_episode_audio(
     const std::filesystem::path& file, const std::stop_token& stop,
     const std::atomic<std::int64_t>* late_frames = nullptr);
 
-// Le début seul (tail vide, tail_from_us et duration_us posés), puis la fin dans le même EpisodeAudio : la
-// comparaison dit l'opening avant d'avoir lu les fins. Mêmes refus que read_episode_audio.
+// The start alone (tail empty, tail_from_us and duration_us set), then the end in the same EpisodeAudio: the
+// comparison announces the opening before having read the ends. Same refusals as read_episode_audio.
 std::expected<EpisodeAudio, Refusal> read_episode_head(
     const std::filesystem::path& file, const std::stop_token& stop,
     const std::atomic<std::int64_t>* late_frames = nullptr);
@@ -51,8 +50,8 @@ struct ThemePair {
   EpisodeThemes second;
 };
 
-// L'opening et l'ending communs à deux épisodes, pour chacun d'eux ; rien de trouvé si stop est demandé.
-// compare_heads ne remplit que l'opening, compare_tails que l'ending.
+// The opening and the ending common to two episodes, for each of them; nothing found if stop is requested.
+// compare_heads only fills the opening, compare_tails only the ending.
 ThemePair compare_episodes(const EpisodeAudio& first, const EpisodeAudio& second,
                            const std::stop_token& stop = {});
 void compare_heads(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
@@ -60,28 +59,28 @@ void compare_heads(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudi
 void compare_tails(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
                    const std::stop_token& stop = {});
 
-// L'empreinte du milieu de l'épisode, entre son début et sa fin : un premier épisode joue souvent son opening
-// tard, après une longue introduction (Komi-san, épisode 1 : à 17 min 30). Vide pour un épisode court dont le
-// début et la fin se touchent. Même refus que read_episode_audio.
+// The fingerprint of the middle of the episode, between its start and its end: a first episode often plays
+// its opening late, after a long introduction (Komi-san, episode 1: at 17 min 30). Empty for a short episode
+// whose start and end touch. Same refusal as read_episode_audio.
 std::expected<audio::Fingerprint, Refusal> read_episode_middle(
     const std::filesystem::path& file, const EpisodeAudio& episode, const std::stop_token& stop,
     const std::atomic<std::int64_t>* late_frames = nullptr);
 
-// Ce qui manque encore à first, cherché dans un milieu : le début (pour l'opening) et la fin (pour l'ending)
-// de other retrouvés dans middle, le milieu de first (first_has_middle) ou celui de other. Vrai si quelque
-// chose a été ajouté.
+// What first is still missing, searched in a middle: the start (for the opening) and the end (for the ending)
+// of other found in middle, the middle of first (first_has_middle) or that of other. True if something was
+// added.
 bool complete_from_middle(ThemePair& pair, const EpisodeAudio& first, const EpisodeAudio& second,
                           const audio::Fingerprint& middle, bool middle_of_first,
                           const std::stop_token& stop = {});
 
-// --- Un générique seul (animethemes.h) ---
+// --- A single theme (animethemes.h) ---
 
-inline constexpr std::int64_t kThemeAudioUs = 180'000'000;  // un générique version longue tient en 3 min
+inline constexpr std::int64_t kThemeAudioUs = 180'000'000;  // a long version of a theme fits in 3 min
 
-// L'empreinte d'un fichier audio de générique, ses kThemeAudioUs premières secondes au plus.
+// The fingerprint of a theme audio file, its first kThemeAudioUs seconds at most.
 std::expected<audio::Fingerprint, Refusal> read_theme_audio(const std::filesystem::path& file,
                                                             const std::stop_token& stop);
-// Ce générique retrouvé dans le début (opening vrai) ou la fin de l'épisode ; rien s'il n'y est pas.
+// This theme found in the start (opening true) or the end of the episode; nothing if it is not there.
 EpisodeThemes find_theme(const EpisodeAudio& episode, const audio::Fingerprint& theme, bool opening,
                          const std::stop_token& stop = {});
 

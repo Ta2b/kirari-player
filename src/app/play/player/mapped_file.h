@@ -1,5 +1,5 @@
-// Un fichier projeté en mémoire, en lecture et copie à l'écriture (P4.19) : une police CJK de 20 à 60 Mo
-// n'est pas lue entière à chaque lancement, FreeType ne touche que les pages des glyphes demandés.
+// A file mapped into memory, read-only and copy-on-write: a CJK font of 20 to 60 MB is not read whole at each
+// launch, FreeType only touches the pages of the requested glyphs.
 #pragma once
 
 #include <cstddef>
@@ -10,7 +10,7 @@ namespace kirari::app::play {
 
 class MappedFile {
  public:
-  // Rien si le fichier ne s'ouvre pas, est vide ou dépasse max_bytes.
+  // Nothing if the file does not open, is empty or exceeds max_bytes.
   static std::shared_ptr<MappedFile> open(const std::filesystem::path& path, std::size_t max_bytes);
   MappedFile(const MappedFile&) = delete;
   MappedFile& operator=(const MappedFile&) = delete;

@@ -1,5 +1,5 @@
-// Un seul lecteur par dossier de réglages : le contrat et le protocole sont dans single_instance.h ; ici, le
-// message, sa remise à SDL, puis le canal nommé (Windows) ou le socket Unix (ailleurs).
+// A single player per settings folder: the contract and the protocol are in single_instance.h; here, the
+// message, its handover to SDL, then the named pipe (Windows) or the Unix socket (elsewhere).
 #include "app/play/player/single_instance.h"
 
 #include <algorithm>
@@ -43,7 +43,7 @@
 
 namespace kirari::app::play {
 
-// --- Message et remise à SDL ---
+// --- Message and handover to SDL ---
 
 namespace {
 
@@ -62,7 +62,7 @@ bool message_complete(std::string_view message) {
 
 namespace {
 
-// Le dernier jeton d'activation reçu, pris par la fenêtre (raise_for_forwarded) : état du processus, sous
+// The last activation token received, taken by the window (raise_for_forwarded): process state, under a
 // mutex.
 std::mutex g_activation_mutex;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::string g_activation;       // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
@@ -76,8 +76,8 @@ std::string take_forwarded_activation() {
 
 namespace {
 
-// Les dépôts transmis encore dans la file de SDL, au plus `held` ; `held` si la file en contient trop pour
-// les compter (rien ne sera alors libéré).
+// The forwarded drops still in SDL's queue, at most `held`; `held` if the queue holds too many to count them
+// (nothing will then be freed).
 std::size_t forwarded_in_queue(std::size_t held) {
   if (held == 0) return 0;
   std::vector<SDL_Event> queued(held + 256);
@@ -92,8 +92,8 @@ std::size_t forwarded_in_queue(std::size_t held) {
 
 }  // namespace
 
-// Les fichiers reçus vont dans la file de SDL comme un glisser-déposer ; SDL garde le pointeur jusqu'à la
-// lecture de l'événement, les textes restent donc ici (quelques chemins par session).
+// The received files go into SDL's queue like a drag and drop; SDL keeps the pointer until the event is read,
+// so the texts stay here (a few paths per session).
 bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token) {
   if (!activation_token.empty()) {
     const std::scoped_lock lock(g_activation_mutex);
@@ -102,14 +102,14 @@ bool push_forwarded_files(const std::vector<std::string>& files, std::string_vie
   static std::mutex mutex;
   static std::deque<std::string> held;
   const std::scoped_lock lock(mutex);
-  // Sans fichier (l'icône relancée), un dépôt vide : la fenêtre passe devant, rien ne s'ouvre.
+  // Without a file (the icon launched again), an empty drop: the window comes to the front, nothing opens.
   const std::vector<std::string> dropped = files.empty() ? std::vector<std::string>{std::string()} : files;
   bool all = true;
-  // SDL ne copie pas la chaîne : un texte dont l'événement attend encore dans la file reste gardé, quel que
-  // soit le nombre de messages arrivés avant la lecture (une saison par « Ouvrir avec », deux lancements
-  // pendant une attente pompée). La file est dans l'ordre : ces textes-là sont les derniers poussés. Au-delà,
-  // 64 de marge pour un événement tiré mais pas encore lu (C33-06). deque ne déplace pas les autres éléments
-  // en retirant le premier, leurs pointeurs restent bons.
+  // SDL does not copy the string: a text whose event is still waiting in the queue stays kept, whatever the
+  // number of messages arrived before the read (a season through "Open with", two launches during a pumped
+  // wait). The queue is in order: those texts are the last ones pushed. Beyond that, a margin of 64 for an
+  // event pulled but not yet read. deque does not move the other elements when removing the first, their
+  // pointers stay valid.
   constexpr std::size_t kHeldFiles = 64;
   const std::size_t queued = forwarded_in_queue(held.size());
   while (held.size() > queued + kHeldFiles) held.pop_front();
@@ -129,9 +129,9 @@ bool push_forwarded_files(const std::vector<std::string>& files, std::string_vie
 
 namespace {
 
-// Remet les fichiers à SDL puis répond au lancement qui les envoie (A19-02) : « ok » seulement une fois
-// les fichiers dans la file, sinon il ouvre lui-même sa fenêtre. Un lecteur qui démarre encore (SDL pas
-// prêt avant la fin de l'attente de l'autre côté) répond tout de suite et remet les fichiers ensuite.
+// Hands the files to SDL then answers the launch that sends them: "ok" only once the files are in the queue,
+// otherwise it opens its own window. A player still starting (SDL not ready before the end of the wait on the
+// other side) answers at once and hands the files over afterwards.
 template <class Reply>
 void hand_over(std::string_view message, const std::stop_token& stop, Reply reply) {
   const std::vector<std::string> files = instance_message_files(message);
@@ -156,7 +156,7 @@ void hand_over(std::string_view message, const std::stop_token& stop, Reply repl
 
 bool shares_instance(std::span<const std::string_view> args) {
   for (const std::string_view arg : args)
-    if (arg.starts_with("--") && !arg.starts_with("--relaunched=")) return false;  // une relance partage
+    if (arg.starts_with("--") && !arg.starts_with("--relaunched=")) return false;  // a relaunch shares
   return true;
 }
 
@@ -177,8 +177,8 @@ std::string instance_message(const std::vector<std::string>& files, std::string_
     message += '\n';
   }
   message += '\n';
-  // Le jeton après la ligne vide (C34-15) : un lecteur plus ancien lit les fichiers jusqu'à elle et ignore
-  // la suite, qui finit elle aussi par une ligne vide.
+  // The token after the empty line: an older player reads the files up to it and ignores the rest, which also
+  // ends with an empty line.
   if (!activation_token.empty() && activation_token.find('\n') == std::string_view::npos) {
     message += kActivationPrefix;
     message += activation_token;
@@ -188,7 +188,7 @@ std::string instance_message(const std::vector<std::string>& files, std::string_
 }
 
 std::string instance_message_token(std::string_view message) {
-  // Passer les lignes de fichiers et la ligne vide qui les termine.
+  // Skip the file lines and the empty line that ends them.
   while (!message.empty()) {
     const std::size_t end = message.find('\n');
     if (end == std::string_view::npos) return {};
@@ -198,7 +198,7 @@ std::string instance_message_token(std::string_view message) {
   if (!message.starts_with(kActivationPrefix)) return {};
   message.remove_prefix(kActivationPrefix.size());
   const std::size_t end = message.find('\n');
-  if (end == std::string_view::npos) return {};  // jeton coupé : ignoré
+  if (end == std::string_view::npos) return {};  // token cut: ignored
   return std::string(message.substr(0, end));
 }
 
@@ -206,24 +206,24 @@ std::vector<std::string> instance_message_files(std::string_view message) {
   std::vector<std::string> files;
   while (!message.empty()) {
     const std::size_t end = message.find('\n');
-    if (end == std::string_view::npos || end == 0) break;  // ligne coupée ou ligne vide : la fin
+    if (end == std::string_view::npos || end == 0) break;  // line cut or empty line: the end
     files.emplace_back(message.substr(0, end));
     message.remove_prefix(end + 1);
   }
   return files;
 }
 
-// --- Windows : canal nommé ---
+// --- Windows: named pipe ---
 
 #ifdef _WIN32
 
 namespace {
 
-constexpr auto kReadLimit = std::chrono::seconds(2);  // le message d'un client, comme sous Linux
+constexpr auto kReadLimit = std::chrono::seconds(2);  // a client's message, as under Linux
 
 std::wstring pipe_name(std::string_view key) {
   std::wstring name = L"\\\\.\\pipe\\";
-  for (const char c : key) name += static_cast<wchar_t>(c);  // ASCII : « kirari- » et des chiffres
+  for (const char c : key) name += static_cast<wchar_t>(c);  // ASCII: "kirari-" and digits
   return name;
 }
 
@@ -237,9 +237,9 @@ class InstanceListener {
   ~InstanceListener() {
     if (thread_.joinable()) {
       thread_.request_stop();
-      // ConnectNamedPipe attend un client : ce lancement s'y connecte lui-même pour la libérer. Le thread
-      // peut être entre DisconnectNamedPipe et ConnectNamedPipe (ERROR_PIPE_BUSY ici, puis attente sans fin
-      // là) : réessayé jusqu'à sa sortie, avec CancelSynchronousIo qui rompt l'appel bloqué (C30-09).
+      // ConnectNamedPipe waits for a client: this launch connects to it itself to release it. The thread may
+      // be between DisconnectNamedPipe and ConnectNamedPipe (ERROR_PIPE_BUSY here, then an endless wait
+      // there): retried until it exits, with CancelSynchronousIo which breaks the blocked call.
       constexpr int kReleaseAttempts = 300;  // 3 s
       for (int attempt = 0; attempt < kReleaseAttempts && !served_.load(std::memory_order_acquire);
            ++attempt) {
@@ -273,9 +273,8 @@ class InstanceListener {
       if (ConnectNamedPipe(pipe_, nullptr) == 0) {
         const DWORD error = GetLastError();
         if (error != ERROR_PIPE_CONNECTED) {
-          // ERROR_NO_DATA (un client venu puis parti) et toute autre erreur : le canal se déconnecte avant
-          // l'essai suivant, sinon chaque ConnectNamedPipe rend la même erreur et l'écoute est morte
-          // (A19-07).
+          // ERROR_NO_DATA (a client that came then left) and any other error: the pipe disconnects before the
+          // next attempt, otherwise each ConnectNamedPipe returns the same error and listening is dead.
           DisconnectNamedPipe(pipe_);
           if (error != last_error_) log_channel("app")->info("instance : ConnectNamedPipe, erreur {}", error);
           last_error_ = error;
@@ -286,7 +285,7 @@ class InstanceListener {
       last_error_ = 0;
       if (stop.stop_requested()) break;
       const std::string message = read_message(stop);
-      if (message.empty()) {  // C31-03 : un lecteur relancé qui regarde si le canal est libre, sans message
+      if (message.empty()) {  // a relaunched player that checks whether the pipe is free, without a message
         DisconnectNamedPipe(pipe_);
         continue;
       }
@@ -302,9 +301,9 @@ class InstanceListener {
     }
   }
 
-  // Le message d'un client, lu sans ReadFile bloquant : seulement ce que PeekNamedPipe dit disponible, au
-  // plus kReadLimit, comme sous Linux. Un client connecté qui se tait ne bloque pas ce thread, ni la
-  // destruction qui le joint (A30-06).
+  // A client's message, read without a blocking ReadFile: only what PeekNamedPipe says is available, at most
+  // kReadLimit, as under Linux. A connected client that stays silent blocks neither this thread nor the
+  // destruction that joins it.
   std::string read_message(const std::stop_token& stop) const {
     std::string message;
     std::array<char, 4096> chunk{};
@@ -325,15 +324,15 @@ class InstanceListener {
   }
 
   HANDLE pipe_;
-  DWORD last_error_ = 0;  // la dernière erreur de ConnectNamedPipe journalisée
+  DWORD last_error_ = 0;  // the last ConnectNamedPipe error logged
   std::wstring name_;
-  std::atomic<bool> served_{false};  // serve a rendu la main
+  std::atomic<bool> served_{false};  // serve has returned
   std::jthread thread_;
 };
 
 namespace {
 
-// Vrai si le lecteur qui tient le canal a accusé réception.
+// True if the player holding the pipe acknowledged receipt.
 bool send_files(const std::wstring& name, const std::string& message) {
   HANDLE pipe = INVALID_HANDLE_VALUE;
   for (int attempt = 0; attempt < 3 && pipe == INVALID_HANDLE_VALUE; ++attempt) {
@@ -341,11 +340,11 @@ bool send_files(const std::wstring& name, const std::string& message) {
     if (pipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(name.c_str(), 1000);
   }
   if (pipe == INVALID_HANDLE_VALUE) return false;
-  AllowSetForegroundWindow(ASFW_ANY);  // la fenêtre du premier lecteur peut passer devant
+  AllowSetForegroundWindow(ASFW_ANY);  // the first player's window can come to the front
   DWORD written = 0;
   bool acked = WriteFile(pipe, message.data(), static_cast<DWORD>(message.size()), &written, nullptr) != 0 &&
                written == message.size();
-  // L'accusé, sans lecture bloquante : un premier lecteur gelé ne retient pas celui-ci.
+  // The acknowledgement, without a blocking read: a frozen first player does not hold this one up.
   std::string reply;
   const auto until = std::chrono::steady_clock::now() + kAckWait;
   while (acked && !reply.ends_with('\n') && std::chrono::steady_clock::now() < until) {
@@ -381,12 +380,12 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
         listener->start();
         return {.forwarded = false, .listener = std::move(listener)};
       }
-      // Un canal déjà tenu : ERROR_ACCESS_DENIED (FILE_FLAG_FIRST_PIPE_INSTANCE), ou ERROR_PIPE_BUSY quand sa
-      // seule instance est prise (nMaxInstances = 1).
+      // A pipe already held: ERROR_ACCESS_DENIED (FILE_FLAG_FIRST_PIPE_INSTANCE), or ERROR_PIPE_BUSY when its
+      // only instance is taken (nMaxInstances = 1).
       if (const DWORD error = GetLastError(); error != ERROR_ACCESS_DENIED && error != ERROR_PIPE_BUSY)
         return {};
       if (!take_over) break;
-      // C31-03 : le lecteur figé qui vient de relancer celui-ci tient encore le canal ; il sort sous peu.
+      // The frozen player that has just relaunched this one still holds the pipe; it exits shortly.
       if (std::chrono::steady_clock::now() >= until) {
         const auto log = log_channel("app");
         log->warn("instance : canal toujours tenu après la relance, ce lancement démarre seul");
@@ -397,14 +396,14 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
     if (send_files(name, instance_message(files))) return {.forwarded = true, .listener = nullptr};
     const auto log = log_channel("app");
     log->warn("instance : le lecteur ouvert ne répond pas, ce lancement démarre seul");
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : sans instance unique, le lecteur démarre quand même
+  } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }
   return {};
 }
 
 #else
 
-// --- POSIX : socket Unix ---
+// --- POSIX: Unix socket ---
 
 using namespace local_socket;  // Fd, unix_socket, socket_address… (unix_socket.h)
 
@@ -445,7 +444,7 @@ class InstanceListener {
         if (got <= 0) break;
         message.append(chunk.data(), static_cast<std::size_t>(got));
       }
-      if (message.empty()) continue;  // C31-03 : un lecteur relancé qui regarde si le canal est libre
+      if (message.empty()) continue;  // a relaunched player that checks whether the pipe is free
       hand_over(message, stop, [&] { write_all(client.get(), kAck); });
     }
   }
@@ -457,14 +456,14 @@ class InstanceListener {
 
 namespace {
 
-// Le jeton d'activation que le lanceur (gestionnaire de fichiers, menu) donne à ce lancement (C34-15) : une
-// fenêtre de ce processus n'en aura pas, c'est le lecteur ouvert qui s'en sert.
+// The activation token the launcher (file manager, menu) gives this launch: a window of this process will not
+// have one, it is the open player that uses it.
 std::string launcher_activation_token() {
   const char* token = std::getenv("XDG_ACTIVATION_TOKEN");  // env: système
   return token != nullptr ? std::string(token) : std::string();
 }
 
-// Vrai si le lecteur qui tient le socket a accusé réception.
+// True if the player holding the socket acknowledged receipt.
 bool send_files(int fd, const std::string& message) {
   if (!write_all(fd, message)) return false;
   std::string reply;
@@ -489,20 +488,20 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
     const std::filesystem::path path = channel_dir / "instance.sock";
     const auto address = socket_address(path);
     if (!address) {
-      // A19-10 : le lecteur marche sans instance unique, mais le journal dit pourquoi.
+      // The player works without a single instance, but the log says why.
       log_channel("app")->warn(
           "instance : chemin du socket trop long ({} octets), instance unique éteinte : {}",
           core::to_utf8(path).size(), core::to_utf8(path));
       return {};
     }
-    // Deux lancements simultanés (A19-13) : sans verrou, le second peut trouver le socket du premier lié mais
-    // pas encore à l'écoute (ECONNREFUSED), le prendre pour orphelin et le retirer. Le verrou tient de la
-    // connexion à l'écoute ; il tombe avec le descripteur, même si le lecteur est tué.
+    // Two simultaneous launches: without a lock, the second can find the first's socket bound but not yet
+    // listening (ECONNREFUSED), take it for an orphan and remove it. The lock holds from connection to
+    // listening; it falls with the descriptor, even if the player is killed.
     const Fd lock(::open((channel_dir / "instance.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600));
     if (lock) ::flock(lock.get(), LOCK_EX);
-    // Deux tours : un socket resté d'un lecteur arrêté net se retire, et un lancement simultané qui vient
-    // de le prendre se trouve au second. take_over : un tour de plus tant que l'ancien écoute, pendant
-    // kTakeOverWait au plus (C31-03).
+    // Two rounds: a socket left by a player stopped dead is removed, and a simultaneous launch that has just
+    // taken it is found on the second. take_over: one more round as long as the old one listens, for
+    // kTakeOverWait at most.
     const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
     for (int attempt = 0; attempt < 2; ++attempt) {
       Fd client = unix_socket();
@@ -515,7 +514,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
             return {};
           }
           std::this_thread::sleep_for(kSlice);
-          attempt = -1;  // l'ancien lecteur n'est pas encore sorti : un tour de plus
+          attempt = -1;  // the old player has not exited yet: one more round
           continue;
         }
         if (send_files(client.get(), instance_message(files, launcher_activation_token())))
@@ -524,7 +523,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
         log->warn("instance : le lecteur ouvert ne répond pas, ce lancement démarre seul");
         return {};
       }
-      if (errno == ECONNREFUSED) ::unlink(path.c_str());  // personne derrière : le socket est orphelin
+      if (errno == ECONNREFUSED) ::unlink(path.c_str());  // nobody behind it: the socket is an orphan
       Fd server = unix_socket();
       if (!server) return {};
       if (::bind(server.get(), as_sockaddr(*address), sizeof(sockaddr_un)) == 0 &&
@@ -534,8 +533,8 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
         listener->start();
         return {.forwarded = false, .listener = std::move(listener)};
       }
-      // Système de fichiers sans sockets (exFAT, NTFS monté), quota, droits : sans trace, deux fenêtres
-      // s'ouvriraient sans que rien au journal n'explique pourquoi.
+      // File system without sockets (exFAT, mounted NTFS), quota, permissions: without a trace, two windows
+      // would open without anything in the log explaining why.
       const int failure = errno;
       if (failure != EADDRINUSE) {
         log_channel("app")->warn("instance : socket {} impossible ({}), pas d'instance unique",
@@ -543,7 +542,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
         return {};
       }
     }
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : sans instance unique, le lecteur démarre quand même
+  } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }
   return {};
 }

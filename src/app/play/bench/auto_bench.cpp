@@ -1,4 +1,4 @@
-// La décision de « Calibrer cette machine » et ses fichiers ; le contrat est dans auto_bench.h.
+// The decision of "Calibrate this machine" and its files; the contract is in auto_bench.h.
 #include "app/play/bench/auto_bench.h"
 
 #include <algorithm>
@@ -26,7 +26,7 @@ constexpr std::int64_t kDefaultPeriodUs = 16'667;  // 60 Hz
 
 }  // namespace
 
-// --- Décision ---
+// --- Decision ---
 
 bool holds(const BenchRun& run) {
   if (run.short_of_target || run.presents < kMinPresents) return false;
@@ -39,7 +39,7 @@ std::optional<int> next_work_height(int tenue, int source_height) {
   constexpr std::array<int, 5> kHeights{480, 540, 720, 900, 1080};
   for (const int height : kHeights) {
     if (height <= tenue) continue;
-    if (source_height > 0 && height > source_height) return std::nullopt;  // jamais plus haut que la source
+    if (source_height > 0 && height > source_height) return std::nullopt;  // never higher than the source
     return height;
   }
   return std::nullopt;
@@ -61,7 +61,7 @@ std::optional<Tier> next_level(const std::vector<BenchRun>& runs, Tier estimated
     if (at + 1 >= kTierCount || tried(static_cast<Tier>(at + 1))) return std::nullopt;
     return static_cast<Tier>(at + 1);
   }
-  // Un niveau plus bas qui tient déjà (essayé avant) : rien de plus à chercher.
+  // A lower level that already holds (tried before): nothing more to look for.
   if (at == 0 || tried(static_cast<Tier>(at - 1))) return std::nullopt;
   return static_cast<Tier>(at - 1);
 }
@@ -97,8 +97,8 @@ std::expected<BenchResult, Refusal> parse_bench(std::string_view text) {
     return refuse(RefusalCode::ProfileUnreadable,
                   std::format("bench.toml : {}", parsed.error().description()));
   const toml::table& root = parsed.table();
-  // B07-06 : une mesure faite avec d'autres chaînes (version plus ancienne) ne décide pas de la tranche ni de
-  // la hauteur explorée ; l'estimation de la carte la remplace jusqu'au prochain « kirari bench ».
+  // A measurement made with other chains (an older version) does not decide the tier or the explored height;
+  // the card's estimate replaces it until the next "kirari bench".
   const bool on_cuda = root["engine"].value_or(std::string()) == "cuda";
   if (const std::int64_t version = root["version"].value_or(std::int64_t{0});
       version < (on_cuda ? kCudaBenchVersion : kBenchVersion))
@@ -134,7 +134,7 @@ std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const
   return core::write_text_atomically(file, format_bench(result));
 }
 
-// --- Mesures d'un essai ---
+// --- Measurements of a run ---
 
 std::string format_reading(const BenchReading& reading) {
   toml::table root;
@@ -229,11 +229,11 @@ std::expected<void, Refusal> save_reading(const std::filesystem::path& file, con
   return core::write_text_atomically(file, format_reading(reading));
 }
 
-// --- Carte, pilote et moteur ---
+// --- Card, driver and engine ---
 
 namespace {
 
-// La majeure d'un driverVersion écrit en décimal ; rien s'il ne se lit pas.
+// The major of a driverVersion written in decimal; nothing if it does not parse.
 std::optional<std::uint32_t> driver_major(std::string_view driver) {
   if (driver.empty() || driver.size() > 10) return std::nullopt;
   std::uint64_t raw = 0;
@@ -251,14 +251,14 @@ bool driver_branch_changed(std::string_view measured, std::string_view now) {
   if (measured.empty() || now.empty() || measured == now) return false;
   const auto before = driver_major(measured);
   const auto after = driver_major(now);
-  // Illisible d'un côté : seule l'égalité des textes dit que c'est le même.
+  // Unreadable on one side: only equal texts say it is the same.
   if (!before || !after) return true;
   return *before != *after;
 }
 
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda) {
   if (measured.gpu != gpu.name || driver_branch_changed(measured.driver, gpu.driver)) return false;
-  // Un niveau mesuré sous CUDA déborde Vulkan, celui de Vulkan bride CUDA (C07-06).
+  // A level measured under CUDA overflows Vulkan, Vulkan's throttles CUDA.
   return measured.engine.empty() || (measured.engine == "cuda") == on_cuda;
 }
 

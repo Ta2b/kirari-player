@@ -1,5 +1,5 @@
-// Le menu des paramètres, à la manière de Dolphin : infobulles, encadrés, onglets
-// Vidéo > Général, Agrandissement, Interpolation et HDR, et ce que le pied du panneau dit.
+// The settings menu, in the manner of Dolphin: tooltips, boxes, the Video > General, Upscaling, Interpolation
+// and HDR tabs, and what the panel footer says.
 #include <array>
 #include <span>
 
@@ -8,7 +8,7 @@
 namespace kirari::app::play::i18n {
 namespace {
 
-// Menu des paramètres : (clé anglaise, français).
+// Settings menu: (English key, French).
 constexpr std::array kMenuTexts{
     Entry{"GMFSS above 720p of work needs a very strong card: if playback stutters, choose 720p in "
           "Upscaling > Working resolution.",

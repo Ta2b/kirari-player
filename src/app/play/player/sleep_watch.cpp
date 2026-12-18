@@ -1,5 +1,5 @@
-// La veille et les gels vus de la boucle : le contrat et le choix des horloges sont dans sleep_watch.h ; ici,
-// les horloges de chaque système, le veilleur d'événements de la fenêtre et l'économiseur d'écran.
+// Sleep and freezes as seen from the loop: the contract and the choice of clocks are in sleep_watch.h; here,
+// each system's clocks, the window's event watch and the screensaver.
 #include "app/play/player/sleep_watch.h"
 
 #include <algorithm>
@@ -25,7 +25,7 @@ namespace kirari::app::play {
 
 std::int64_t suspend_aware_now_us() {
 #if defined(_WIN32)
-  return static_cast<std::int64_t>(GetTickCount64()) * 1000;  // compte la veille, au ms près
+  return static_cast<std::int64_t>(GetTickCount64()) * 1000;  // counts the sleep, to the ms
 #elif defined(__APPLE__)
   mach_timebase_info_data_t base{};
   mach_timebase_info(&base);
@@ -52,7 +52,7 @@ std::optional<std::int64_t> SleepWatch::turn(std::int64_t steady_us, std::int64_
   steady_us_ = steady_us;
   aware_us_ = aware_us;
   if (!before) return std::nullopt;
-  const std::int64_t gap = (std::max)(steady_us - *before, aware_us - aware_before);  // windows.h : max
+  const std::int64_t gap = (std::max)(steady_us - *before, aware_us - aware_before);  // windows.h: max
   if (gap <= kSleepGapUs) return std::nullopt;
   gap_steady_us_ = steady_us - *before;
   gap_aware_us_ = aware_us - aware_before;
@@ -61,7 +61,7 @@ std::optional<std::int64_t> SleepWatch::turn(std::int64_t steady_us, std::int64_
 }
 
 GapKind SleepWatch::last_kind(std::int64_t window_event_aware_us) const {
-  constexpr bool kClocksSplit = true;  // sleep_unaware_now_us et suspend_aware_now_us
+  constexpr bool kClocksSplit = true;  // sleep_unaware_now_us and suspend_aware_now_us
   const bool held = window_event_aware_us > gap_from_aware_ + kHeldAfterUs &&
                     window_event_aware_us <= gap_from_aware_ + gap_aware_us_;
   return gap_kind(gap_steady_us_, gap_aware_us_, held, kClocksSplit);
@@ -108,8 +108,8 @@ AwakeWhile::~AwakeWhile() {
 
 void ScreenSaverHold::want(bool awake) {
   if (awake_ == awake) return;
-  // L'état n'est retenu qu'une fois tenu (C11-10) : un échec (bus D-Bus pas prêt juste après la connexion à
-  // KDE) se retente au tour suivant, au lieu de laisser l'écran se verrouiller en pleine vidéo. Dit une fois.
+  // The state is only remembered once held: a failure (D-Bus not ready just after logging in to KDE) is
+  // retried on the next round, instead of letting the screen lock in the middle of a video. Said once.
   if (const bool done = awake ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver(); done) {
     awake_ = awake;
     failed_ = false;

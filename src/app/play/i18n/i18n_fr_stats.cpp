@@ -1,5 +1,5 @@
-// Table française des statistiques à l'écran, de l'export en cours, du vrai noir et de l'accueil
-// (i18n_fr.h). Chaque entrée : (clé anglaise, français).
+// French table of the on-screen statistics, the export in progress, true black and home (i18n_fr.h). Each
+// entry: (English key, French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

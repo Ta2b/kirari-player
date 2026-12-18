@@ -1,4 +1,4 @@
-// Le retour d'une page d'autorisation OAuth (loopback_http.h).
+// The return from an OAuth authorization page (loopback_http.h).
 #include "app/play/system/loopback_http.h"
 
 #include <format>
@@ -21,11 +21,12 @@ namespace kirari::app::play {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-constexpr std::chrono::milliseconds kStopCheck{200};  // l'arrêt demandé se voit au plus tard après ce temps
-constexpr std::chrono::seconds kRequestPatience{5};   // le navigateur envoie sa requête d'un coup
+constexpr std::chrono::milliseconds kStopCheck{200};  // a requested stop is seen at the latest after this
+                                                      // time
+constexpr std::chrono::seconds kRequestPatience{5};   // the browser sends its request in one go
 constexpr std::size_t kMaxRequestBytes = 8192;
 
-// --- Le socket de la plateforme ---
+// --- The platform's socket ---
 
 #ifdef _WIN32
 using Native = SOCKET;
@@ -33,7 +34,7 @@ constexpr Native kNoSocket = INVALID_SOCKET;
 void close_native(Native s) {
   closesocket(s);
 }
-// WSAStartup compte ses appels : chaque écoute a le sien, rendu à sa fin.
+// WSAStartup counts its calls: each listener has its own, given back at its end.
 struct NetworkUse {
   bool ready = false;
   NetworkUse() {
@@ -82,17 +83,17 @@ class Socket {
   Native s_;
 };
 
-// 127.0.0.1 seulement : un autre ordinateur du réseau ne joint pas ce port.
+// 127.0.0.1 only: another computer on the network cannot reach this port.
 Socket listen_loopback(std::uint16_t port) {
 #ifdef SOCK_CLOEXEC
-  // Fermée à la création pour les enfants (banc, curl) : pas de fenêtre entre socket et fcntl.
+  // Closed for children at creation (bench, curl): no window between socket and fcntl.
   Socket s(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
 #else
   Socket s(::socket(AF_INET, SOCK_STREAM, 0));
 #endif
   if (!s) return s;
 #ifdef _WIN32
-  // Aucun autre programme ne peut se lier au même port pour lire le code d'autorisation.
+  // No other program can bind to the same port to read the authorization code.
   const BOOL exclusive = TRUE;
   ::setsockopt(s.get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive),
                sizeof exclusive);
@@ -100,8 +101,8 @@ Socket listen_loopback(std::uint16_t port) {
 #ifndef SOCK_CLOEXEC
   ::fcntl(s.get(), F_SETFD, FD_CLOEXEC);
 #endif
-  // Une connexion de la minute précédente, encore en TIME_WAIT, ne bloque pas une nouvelle écoute. Pas sous
-  // Windows, où SO_REUSEADDR laisserait un autre programme prendre le port à côté.
+  // A connection from the previous minute, still in TIME_WAIT, does not block a new listener. Not under
+  // Windows, where SO_REUSEADDR would let another program take the port alongside.
   const int reuse = 1;
   ::setsockopt(s.get(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
 #endif

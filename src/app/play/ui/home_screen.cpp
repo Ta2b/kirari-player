@@ -1,5 +1,5 @@
-// L'écran d'accueil (home_screen.h) : boîte « Ouvrir une vidéo », ce que le menu propose sans vidéo,
-// fichiers déposés sur la fenêtre, et la boucle de l'accueil.
+// The home screen (home_screen.h): "Open a video" dialog, what the menu offers without a video, files dropped
+// on the window, and the home screen loop.
 #include "app/play/ui/home_screen.h"
 
 #include <algorithm>
@@ -65,7 +65,7 @@
 
 namespace kirari::app::play {
 
-// --- Boîte « Ouvrir une vidéo » ---
+// --- "Open a video" dialog ---
 
 namespace {
 
@@ -75,22 +75,23 @@ constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
 }
 
-// Les filtres de la boîte « Ouvrir une vidéo » : SDL les lit jusqu'à la réponse, d'où le static. Les
-// extensions sont celles de video_extensions() (P3.85).
+// The filters of the "Open a video" dialog: SDL reads them until the answer, hence the static. The extensions
+// are those of video_extensions().
 const std::array<SDL_DialogFileFilter, 2> kVideoFiltersEn{{
     {.name = "Videos", .pattern = video_dialog_pattern()},
     {.name = "All files", .pattern = "*"},
 }};
 const std::array<SDL_DialogFileFilter, 2> kVideoFiltersFr{{
-    {.name = "Vidéos", .pattern = video_dialog_pattern()},  // i18n-ok : le filtre de la boîte suit la langue
+    {.name = "Vidéos", .pattern = video_dialog_pattern()},  // i18n-ok: the dialog's filter follows the
+                                                            // language
     {.name = "Tous les fichiers", .pattern = "*"},          // i18n-ok
 }};
 const std::array<SDL_DialogFileFilter, 2>& video_filters() {
   return i18n::language() == i18n::Language::French ? kVideoFiltersFr : kVideoFiltersEn;
 }
 
-// La réponse de la boîte, rendue par SDL sur un autre thread selon le système. Partagée avec le
-// rappel : l'accueil peut se fermer avant elle.
+// The dialog's answer, returned by SDL on another thread depending on the system. Shared with the callback:
+// the home screen can close before it.
 class FilePick {
  public:
   bool open() const {
@@ -102,7 +103,7 @@ class FilePick {
     return std::exchange(chosen_, std::nullopt);
   }
 
-  // Une boîte à la fois, ouverte depuis la fenêtre du lecteur, dans le dossier des vidéos.
+  // One dialog at a time, opened from the player's window, in the videos folder.
   static void show(const std::shared_ptr<FilePick>& pick, SDL_Window* window) {
     {
       const std::scoped_lock lock(pick->mutex_);
@@ -135,37 +136,37 @@ class FilePick {
   std::string start_in_;
 };
 
-// --- Réglages et menu sans vidéo ---
+// --- Settings and menu without a video ---
 
-// Les réglages que l'accueil prend, et leur langue tout de suite : l'image suivante est dans la nouvelle. Par
-// valeur : une référence au paramètre rendue survivrait mal à un temporaire.
+// The settings the home screen takes, and their language at once: the next frame is in the new one. By value:
+// a reference to the returned parameter would not survive a temporary well.
 PlaySettings with_language(PlaySettings wanted) {
   i18n::set_language(interface_language(wanted.language));
   return wanted;
 }
 
-// Le SPAN natif présumé, sur une RTX 30, 40 ou 50 avec le module CUDA : il offre le cran
-// Qualité ; le moteur le confirme à l'ouverture d'une vidéo.
+// The presumed native SPAN, on an RTX 30, 40 or 50 with the CUDA module: it offers the Quality notch; the
+// engine confirms it when a video opens.
 bool native_span_here(const HomeScreen& h, bool on_cuda) {
   const GpuFacts gpu = gpu_facts(h.screen);
   return on_cuda && gpu.vendor == GpuVendor::Nvidia && span_native_presumed(gpu.name);
 }
 
-// L'agrandissement présumé sous Vulkan (le moteur préféré, sinon Vulkan faute de CUDA) : le cran
-// Performance (INT8) y est offert ; la chaîne le vérifie à l'ouverture.
+// The presumed upscaling under Vulkan (the preferred engine, otherwise Vulkan for want of CUDA): the
+// Performance notch (INT8) is offered there; the chain checks it at opening.
 bool home_upscale_vulkan(const HomeState& st, bool on_cuda) {
   const std::optional<core::EngineId> preferred = st.engines.preferred[usage(core::Usage::Upscale)];
   return preferred ? *preferred == core::EngineId::Vulkan : !on_cuda;
 }
 
-// Le moteur effectif n'est connu qu'à l'ouverture : celui que la règle du plan présume (gmfss_engine.h).
+// The effective engine is only known at opening: the one the plan's rule presumes (gmfss_engine.h).
 bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool cuda_present) {
   return gmfss_runs_on(gmfss_engine({.vendor = vendor,
                                      .cuda_present = cuda_present,
                                      .cuda_chosen = chosen(st.engines, core::EngineId::Cuda)}));
 }
 
-// Ce que le menu propose sans vidéo ouverte : les modèles et les moteurs du poste, la source type.
+// What the menu offers without an open video: the machine's models and engines, the typical source.
 SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   const auto model = choose_model(h.options, h.paths.home, running, h.paths.models);
   std::optional<ModelChoice> rife;
@@ -211,28 +212,29 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .display_text = display ? describe(*display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = {},
       .display_height = display_height(h.screen.window())};
-  // Vidéo > Général sans vidéo ouverte : la carte, sa tranche, les sorties son, comme en lecture.
+  // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
   fill_host_choices(choices, h.screen, h.paths, h.settings_path.parent_path());
   choices.no_video = true;
   return choices;
 }
 
-// Les réglages que la lecture prendra : play.toml, puis les options de la ligne de commande.
+// The settings playback will take: play.toml, then the command-line options.
 PlaySettings home_settings(const HomeScreen& h, const PlaySettings& base) {
   return settings_for(base, h.options);
 }
 
-// Quelque chose avance sans événement et se regarde : l'accueil garde son rythme plein (home_idle.h).
+// Something moves without an event and is being watched: the home screen keeps its full pace (home_idle.h).
 bool home_busy(const HomeScreen& h, const HomeView& view) {
   const bool scripted = !h.options.keys.empty() || h.options.snapshot.has_value();
   return scripted || view.dialog_open || h.ui.controls().toast(host_now_us()).has_value() ||
          h.ui.animating(host_now_us(), true);
 }
 
-// L'assistant depuis l'accueil, pour « Relancer l'assistant » (A24-24). Il écrit play.toml : st.saved le
-// relit, sans quoi l'accueil réécrirait par-dessus ses réglages d'avant. Rend faux quand la fenêtre se ferme.
+// The assistant from the home screen, for "Run the setup assistant again". It writes play.toml: st.saved
+// reads it again, otherwise the home screen would write its previous settings over it. Returns false when the
+// window closes.
 bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
-  writer.flush();  // l'écran qui s'ouvre lit et écrit play.toml : la dernière écriture de l'accueil d'abord
+  writer.flush();  // the screen that opens reads and writes play.toml: the home screen's last write first
   const EngineScreen screen{.screen = h.screen,
                             .ui = h.ui,
                             .options = h.options,
@@ -245,7 +247,7 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   return !shown || *shown;
 }
 
-// L'accueil passe sur un autre moteur des réseaux : settings.toml le garde pour la vidéo qui s'ouvrira.
+// The home screen switches to another network engine: settings.toml keeps it for the video that will open.
 void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
   st.engines = using_engine(std::move(st.engines), id);
   if (auto written = core::save_settings(paths::engine_settings(h.settings_path.parent_path()), st.engines);
@@ -256,7 +258,7 @@ void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
 
 }  // namespace
 
-// --- Fichiers déposés ---
+// --- Dropped files ---
 
 std::optional<std::filesystem::path> dropped_file(const SDL_Event& event) {
   auto drop = dropped(event);
@@ -273,9 +275,9 @@ void raise_for_forwarded(const SDL_Event& event) {
   if (count > 0) {
     if ((SDL_GetWindowFlags(windows[0]) & SDL_WINDOW_MINIMIZED) != 0) SDL_RestoreWindow(windows[0]);
     SDL_RaiseWindow(windows[0]);
-    // Sous Wayland (KWin, Mutter), la fenêtre ne passe devant qu'avec un jeton d'activation : celui que le
-    // lanceur a donné au lancement qui transmet (C34-15). Sans lui, la barre des tâches la signale au moins
-    // jusqu'à ce qu'elle ait le focus (A19-08).
+    // Under Wayland (KWin, Mutter), the window only comes to the front with an activation token: the one the
+    // launcher gave to the forwarding launch. Without it, the taskbar at least flags it until it has the
+    // focus.
     if (!wayland_activate(windows[0], take_forwarded_activation()))
       SDL_FlashWindow(windows[0], SDL_FLASH_UNTIL_FOCUSED);
   }
@@ -284,7 +286,7 @@ void raise_for_forwarded(const SDL_Event& event) {
 
 bool DeferredDrops::keep(const SDL_Event& event) {
   if (event.type != SDL_EVENT_DROP_FILE) return false;
-  // dropped() fait passer la fenêtre devant, même pour un dépôt vide (l'icône relancée).
+  // dropped() brings the window to the front, even for an empty drop (the icon launched again).
   const std::optional<Dropped> drop = dropped(event);
   if (!drop) return true;
   if (drop->kind != DropKind::Video) {
@@ -317,17 +319,16 @@ DropKind drop_kind(const std::filesystem::path& path) {
   return DropKind::Other;
 }
 
-// A24-15 : les trois gestes sont séparés et nommés (la fenêtre qui passe devant, la lecture du disque, le
-// tri par extension). Le disque n'est lu que pour une vidéo.
+// The three gestures are separate and named (the window coming to the front, reading the disk, sorting by
+// extension). The disk is only read for a video.
 std::optional<Dropped> dropped(const SDL_Event& event) {
   if (event.type != SDL_EVENT_DROP_FILE || event.drop.data == nullptr) return std::nullopt;
   raise_for_forwarded(event);
   std::filesystem::path path = core::path_from_utf8(event.drop.data);
-  // Un dossier ou un fichier qui n'est pas une vidéo (image, texte, PDF) ne ferme pas la lecture en cours :
-  // il ne se lirait pas, et la vidéo serait perdue pour rien.
-  // C24-11 : le tri se fait par l'extension, sans toucher le disque (un partage réseau ou un disque
-  // endormi bloquerait la boucle d'événements) ; seul un « fichier vidéo » est vérifié, car il va être lu
-  // tout de suite et qu'un dossier nommé « x.mkv » ne doit pas fermer la lecture.
+  // A folder or a file that is not a video (image, text, PDF) does not close the current playback: it would
+  // not play, and the video would be lost for nothing. The sorting is done by extension, without touching the
+  // disk (a network share or a sleeping disk would block the event loop); only a "video file" is checked,
+  // because it is about to be read at once and a folder named "x.mkv" must not close playback.
   const DropKind kind = drop_kind(path);
   if (kind == DropKind::Video) {
     std::error_code error;
@@ -336,7 +337,7 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
   return Dropped{.path = std::move(path), .kind = kind};
 }
 
-// --- Boucle de l'accueil ---
+// --- Home screen loop ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
@@ -354,7 +355,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   const RecentStore recent = recent_store(h, st, view);
   bool dirty = false;
   std::int64_t saved_at = host_now_us();
-  // A24-16 : play.toml s'écrit hors du thread de l'interface (disque lent) ; la sortie attend la dernière.
+  // play.toml is written outside the interface thread (slow disk); exit waits for the last write.
   LatestWriter writer;
   const auto save = [&] {
     st.saved = settings_to_save(running, from_file, started, h.options);
@@ -373,7 +374,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   std::vector<Input> actions;
   std::optional<std::filesystem::path> chosen;
   bool quit = false;
-  std::int64_t last_event = opened;  // A24-17 : au repos, l'accueil ralentit (home_idle.h)
+  std::int64_t last_event = opened;  // at rest, the home screen slows down (home_idle.h)
   while (!chosen && !quit) {
     for (; st.next_key < h.options.keys.size() && host_now_us() - opened >= h.options.keys[st.next_key].first;
          ++st.next_key)
@@ -412,7 +413,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             },
                             [&](const ApplySettings& apply) { changed(apply.settings); },
                             [&](const RestartPlayer& restart) {
-                              changed(restart.settings);  // écrit à la sortie de l'accueil, puis la relance
+                              changed(restart.settings);  // written when leaving the home screen, then the
+                                                          // restart
                               quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings);
                             },
                             [&](const UseEngine& use) {
@@ -420,9 +422,9 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               refresh();
                             },
                             [&](const OpenWizard&) {
-                              save();  // l'assistant part des réglages à jour
+                              save();  // the assistant starts from the up-to-date settings
                               quit = !home_wizard(h, st, writer);
-                              // et l'accueil repart de ce qu'il a écrit
+                              // and the home screen starts again from what it wrote
                               from_file = st.saved;
                               started = running = home_settings(h, st.saved);
                               refresh();
@@ -432,11 +434,11 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               chosen = play.file;
                               st.start = play;
                             },
-                            [](const auto&) {}},  // pistes, chapitres, export : rien sans vidéo
+                            [](const auto&) {}},  // tracks, chapters, export: nothing without a video
                  input);
     }
     actions.clear();
-    if (settings_save_due(writer, h.ui, dirty, saved_at, host_now_us())) save();  // B31-08, B36-01
+    if (settings_save_due(writer, h.ui, dirty, saved_at, host_now_us())) save();
     st.snapshot.maybe(h.screen, opened);
     view.dialog_open = pick->open();
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
@@ -449,7 +451,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   if (dirty) save();
   if (!chosen) return std::nullopt;
   log_channel("app")->info("accueil : {}", core::to_utf8(chosen->filename()));
-  if (!st.start) h.ui.close_settings();  // PlayFile : le panneau reste ouvert
+  if (!st.start) h.ui.close_settings();  // PlayFile: the panel stays open
   return chosen;
 }
 

@@ -1,10 +1,10 @@
-// L'assistant du premier lancement (wizard.h : Bienvenue, ce que vous regardez, votre image, confort, le
-// banc, le résultat) : le GPU vu par Vulkan, les moteurs que core::recommend_engines présélectionne pour lui
-// (Vulkan toujours). Sa fin écrit settings.toml (moteurs choisis, first_run_done) ; --first-run le remontre,
-// comme « Relancer l'assistant » pendant la lecture.
+// The first-launch assistant (wizard.h: Welcome, what you watch, your picture, comfort, the bench, the
+// result): the GPU as Vulkan sees it, the engines core::recommend_engines preselects for it (Vulkan always).
+// Its end writes settings.toml (chosen engines, first_run_done); --first-run shows it again, like "Run the
+// setup assistant again" during playback.
 //
-// SPAN et RIFE passent par CUDA sur une carte NVIDIA qui l'a choisi, sinon par le backend
-// Vulkan. Ce qui change se dit au journal.
+// SPAN and RIFE go through CUDA on an NVIDIA card that chose it, otherwise through the Vulkan backend. What
+// changes is reported in the log.
 #pragma once
 
 #include <array>
@@ -31,86 +31,82 @@ namespace kirari::app::play {
 
 class WizardBench;
 
-// A37-08, A37-11 : pourquoi le pilote empêche CUDA (pilote NVIDIA trop ancien, ou NVK) ; vide sinon,
-// et hors NVIDIA.
+// Why the driver prevents CUDA (NVIDIA driver too old, or NVK); empty otherwise, and outside NVIDIA.
 std::string cuda_driver_problem(const GpuFacts& gpu);
-// « NVIDIA GeForce RTX 4070 Ti · 12 Go · cœurs Tensor »
+// "NVIDIA GeForce RTX 4070 Ti · 12 GB · Tensor cores"
 std::string gpu_line(const GpuFacts& gpu);
 
-// Resizable BAR (ou Smart Access Memory) : « actif, 16 Go », « inactif, 256 Mo », ou rien quand la
-// carte n'est pas une carte à mémoire dédiée ou que le pilote n'expose pas de tas visible.
+// Resizable BAR (or Smart Access Memory): "active, 16 GB", "inactive, 256 MB", or nothing when the card is
+// not a card with dedicated memory or the driver exposes no visible heap.
 std::string rebar_text(const GpuFacts& gpu);
-// Resizable BAR connu et inactif, quelle que soit la langue de rebar_text.
+// Resizable BAR known and inactive, whatever the language of rebar_text.
 bool rebar_inactive(const GpuFacts& gpu);
 
-// Ce qui est déjà sur ce poste.
+// What is already on this machine.
 struct EnginesHere {
-  // Le système dont l'écran propose les moteurs : celui de l'hôte, ou celui qu'un test vérifie.
+  // The system whose screen offers the engines: the host's, or the one a test checks.
   core::Os os = core::kHostOs;
-  bool on_cuda = false;  // backend kirari_backend_cuda trouvé
+  bool on_cuda = false;  // kirari_backend_cuda backend found
 };
 
 struct EngineRow {
   core::EngineOffer offer;
-  bool usable = false;  // présent et accepté par le pilote
+  bool usable = false;  // present and accepted by the driver
   bool chosen = false;
-  std::string status;  // « livré avec le lecteur », ou ce qui l'empêche
+  std::string status;  // "shipped with the player", or what prevents it
 };
 
-// P3.4 : les lignes Moteurs du résumé de l'assistant : les moteurs retenus, et le moteur recommandé pour
-// cette carte qui n'est pas pris, avec sa raison (A25-02, A25-13).
+// The Engines lines of the assistant's summary: the engines kept, and the engine recommended for this card
+// that is not taken, with its reason.
 std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows);
 
 struct FirstRunView {
   std::string gpu;
   std::vector<EngineRow> engines;
-  bool done = false;       // « Terminer »
-  bool cancelled = false;  // « Annuler » (pendant une lecture seulement) : rien ne change
-  // Ouvert pendant une lecture, l'assistant entier compris (A25-14) : « Annuler » rend la lecture, fermer
-  // la fenêtre n'est plus la seule sortie.
+  bool done = false;       // "Finish"
+  bool cancelled = false;  // "Cancel" (during playback only): nothing changes
+  // Opened during playback, the whole assistant included: "Cancel" returns to playback, closing the window is
+  // no longer the only way out.
   bool during_playback = false;
-  // L'assistant du premier lancement (wizard.h).
+  // The first-launch assistant (wizard.h).
   Wizard wizard;
   WizardFacts facts;
-  std::string tier_line;     // « Niveau estimé : Rapide »
-  std::string tier_detail;   // ce que ce niveau règle : agrandissement, interpolation, grade (tier_summary)
-  std::string display_line;  // « Écran 3840×2160 · 165 Hz »
-  bool laptop = false;       // un portable (A25-03)
-  // Refait les textes traduits à la construction (ligne GPU, niveau, écran, état des moteurs) quand la
-  // langue de l'interface change à l'écran Bienvenue (B25-02).
+  std::string tier_line;     // "Estimated level: Fast"
+  std::string tier_detail;   // what this level sets: upscaling, interpolation, grade (tier_summary)
+  std::string display_line;  // "Display 2160p · 165 Hz"
+  bool laptop = false;       // a laptop
+  // Remakes the texts translated at construction (GPU line, level, screen, engine state) when the interface
+  // language changes at the Welcome screen.
   std::function<void(FirstRunView&)> retranslate;
-  // Le banc de l'écran « Kirari mesure votre carte », lancé en y arrivant (wizard_bench.h) ; vide sans rien
-  // à mesurer.
+  // The bench of the "Kirari measures your card" screen, started on arriving there (wizard_bench.h); empty
+  // with nothing to measure.
   std::shared_ptr<WizardBench> bench;
 };
 
-// Les lignes de recommend_engines pour ce GPU, choisies selon la présélection au premier lancement, selon le
-// choix de current ensuite (Vulkan toujours).
+// The recommend_engines lines for this GPU, chosen according to the preselection at the first launch,
+// according to current's choice afterwards (Vulkan always).
 FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& current = {});
 
-// settings avec les moteurs choisis, ceux présents, les préférés qui en découlent, et
-// first_run_done.
+// settings with the chosen engines, those present, the preferred ones that follow, and first_run_done.
 core::Settings settings_after(const FirstRunView& view, core::Settings settings);
 
-// id fait partie des moteurs choisis à l'écran de bienvenue.
+// id is one of the engines chosen at the welcome screen.
 bool chosen(const core::Settings& settings, core::EngineId id);
 
-// Les bibliothèques de backend à essayer, dans l'ordre : celle de CUDA seulement si
-// leur moteur a été choisi, Vulkan restant le recours.
+// The backend libraries to try, in order: CUDA's only if its engine was chosen, Vulkan staying the fallback.
 std::vector<std::filesystem::path> backends_within(std::span<const std::filesystem::path> candidates,
                                                    const core::Settings& engines);
 
-// La chaîne que les moteurs choisis permettent : sans CUDA ni Vulkan, ni SPAN ni RIFE. notes dit ce
-// qui a changé.
+// The chain the chosen engines allow: without CUDA or Vulkan, neither SPAN nor RIFE. notes says what changed.
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,
                             std::vector<std::string>& notes);
-// « Vulkan, CUDA », pour l'encadré Moteur.
+// "Vulkan, CUDA", for the Engine box.
 std::string chosen_line(const core::Settings& engines);
 
 std::string_view engine_label(core::EngineId id);
 
-// Dessine l'assistant dans le cadre ImGui en cours ; view.done passe à vrai sur « Terminer »,
-// view.cancelled sur « Annuler ».
+// Draws the assistant in the current ImGui frame; view.done becomes true on "Finish", view.cancelled on
+// "Cancel".
 void draw_first_run(FirstRunView& view, float scale);
 
 }  // namespace kirari::app::play

@@ -1,5 +1,4 @@
-// Le tour de boucle après un trou dans le temps (veille, gel) : le contrat et ses références sont dans
-// after_gap.h.
+// The loop round after a gap in time (sleep, freeze): the contract and its references are in after_gap.h.
 #include "app/play/player/after_gap.h"
 
 #include <cstdint>
@@ -30,8 +29,8 @@ AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_u
   const std::int64_t at = session.view().position_us;
   const bool was_announced = std::exchange(announced, false);
   const bool sleep = was_announced || sleep_seen;
-  // C31-08 : une veille vue au réveil seulement (verrou de logind refusé, signal manqué) rouvre la chaîne
-  // comme une veille annoncée : ses tampons perdus ne disent rien non plus.
+  // A sleep only seen on waking (logind lock refused, missed signal) reopens the chain like an announced
+  // sleep: its lost buffers say nothing either.
   AfterGap out{.reopen = sleep, .paused = sleep};
   log->warn("trou de {:.1f} s ({}) : recalage à {}", static_cast<double>(gap_us) / 1e6,
             was_announced ? "veille annoncée, pause"
@@ -39,7 +38,7 @@ AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_u
                           : "gel de la boucle, sans pause",
             format_position(at));
   if (health && !*health) {
-    // C31-01 : la relance garde la pause de la veille.
+    // The restart keeps the sleep's pause.
     if (health->error().code == RefusalCode::DeviceLost) return {.lost = health->error(), .paused = sleep};
     log->warn("GPU au réveil : {} ; la chaîne se rouvre", health->error().detail);
     out.reopen = true;

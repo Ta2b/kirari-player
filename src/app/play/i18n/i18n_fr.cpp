@@ -1,5 +1,5 @@
-// Table française de la barre de lecture, des pistes et des notifications (i18n_fr.h), et
-// french_entries(), qui réunit toutes les tables. Chaque entrée : (clé anglaise, français).
+// French table of the playback bar, the tracks and the notifications (i18n_fr.h), and french_entries(), which
+// gathers all the tables. Each entry: (English key, French).
 #include "app/play/i18n/i18n_fr.h"
 
 #include <array>

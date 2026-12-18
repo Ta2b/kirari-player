@@ -1,4 +1,4 @@
-// Couleurs et icônes au trait de la barre de lecture (controls_icons.h).
+// Colours and line icons of the playback bar (controls_icons.h).
 #include "app/play/ui/controls_icons.h"
 
 #include <algorithm>
@@ -22,20 +22,20 @@ ImVec2 at(ImVec2 c, float x, float y) {
 }
 
 // --- Formes arrondies ---
-// Toutes les icônes ont des coins arrondis et des bouts de trait ronds, comme les jeux d'icônes courants
-// (Material Rounded, Lucide) : des pointes vives juraient avec le reste de l'interface, tout en rondeurs.
+// All icons have rounded corners and round line ends, like the common icon sets (Material Rounded, Lucide):
+// sharp points clashed with the rest of the interface, all in curves.
 
 ImVec2 toward(ImVec2 from, ImVec2 to, float distance) {
   const float dx = to.x - from.x;
   const float dy = to.y - from.y;
   const float length = std::sqrt(dx * dx + dy * dy);
   if (length <= 0.0F) return from;
-  const float t = std::min(distance / length, 0.5F);  // deux arrondis voisins ne se croisent pas
+  const float t = std::min(distance / length, 0.5F);  // two neighbouring roundings do not cross
   return {from.x + dx * t, from.y + dy * t};
 }
 
-// Le contour fermé de points, chaque coin arrondi sur radius (une courbe de Bézier quadratique posée sur le
-// coin), mis dans le chemin de la liste.
+// The closed outline of points, each corner rounded over radius (a quadratic Bézier curve placed on the
+// corner), put into the list's path.
 void rounded_path(ImDrawList* list, std::span<const ImVec2> points, float radius) {
   const std::size_t n = points.size();
   for (std::size_t i = 0; i < n; ++i) {
@@ -47,14 +47,14 @@ void rounded_path(ImDrawList* list, std::span<const ImVec2> points, float radius
   }
 }
 
-// Une forme pleine aux coins arrondis, convexe ou non (le haut-parleur ne l'est pas).
+// A filled shape with rounded corners, convex or not (the speaker is not).
 void fill_rounded(const Pen& pen, std::span<const ImVec2> points, float radius, ImU32 color) {
   rounded_path(pen.list, points, radius);
   pen.list->PathFillConcave(color);
 }
 
-// Un bout de trait rond : le demi-disque au-delà de end, dans le prolongement de from → end. Posé hors du
-// trait, il ne le recouvre pas : pas de tache plus opaque pendant un fondu.
+// A round line end: the half-disc beyond end, in the continuation of from → end. Placed outside the line, it
+// does not cover it: no more opaque spot during a fade.
 void round_cap(const Pen& pen, ImVec2 from, ImVec2 end, float stroke, ImU32 color) {
   const float angle = std::atan2(end.y - from.y, end.x - from.x);
   constexpr float kQuarter = std::numbers::pi_v<float> / 2.0F;
@@ -62,14 +62,14 @@ void round_cap(const Pen& pen, ImVec2 from, ImVec2 end, float stroke, ImU32 colo
   pen.list->PathFillConvex(color);
 }
 
-// Un trait ouvert : coins arrondis sur radius, bouts ronds.
+// An open line: corners rounded over radius, round ends.
 void stroke_rounded(const Pen& pen, std::span<const ImVec2> points, float radius, float stroke, ImU32 color) {
   const std::size_t n = points.size();
   if (n < 2) return;
   pen.list->PathLineTo(points[0]);
   for (std::size_t i = 1; i + 1 < n; ++i) {
-    // Sans arrondi (les arcs des ondes du son), le point seul : une courbe de longueur nulle donnait au trait
-    // des pointes à chaque sommet, les ondes en dents de scie.
+    // Without rounding (the arcs of the sound waves), the point alone: a zero-length curve gave the line
+    // points at each vertex, the waves like a saw blade.
     if (radius <= 0.0F) {
       pen.list->PathLineTo(points[i]);
       continue;
@@ -88,7 +88,7 @@ void line_rounded(const Pen& pen, ImVec2 a, ImVec2 b, float stroke, ImU32 color)
   stroke_rounded(pen, points, 0.0F, stroke, color);
 }
 
-// Un arc au trait, bouts ronds.
+// A line arc, round ends.
 void arc_rounded(const Pen& pen, ImVec2 center, float radius, float from, float to, float stroke,
                  ImU32 color) {
   constexpr int kSteps = 12;
@@ -100,7 +100,7 @@ void arc_rounded(const Pen& pen, ImVec2 center, float radius, float from, float 
   stroke_rounded(pen, points, 0.0F, stroke, color);
 }
 
-// Le trait commun : 2 unités de la grille de 24, jamais moins d'un pixel et demi.
+// The common line: 2 units of the 24 grid, never less than one and a half pixels.
 float stroke_of(float size) {
   return std::max(1.5F, size * 2.0F / 24.0F);
 }
@@ -118,22 +118,22 @@ ImU32 accent(float a) {
   return rgba(c.x, c.y, c.z, a);
 }
 
-// --- La grille commune ---
-// Chaque icône se dessine sur une grille de 24 unités centrée sur c (u = size / 24), comme les jeux d'icônes
-// courants (Material, Lucide) : toutes tiennent dans le même carré optique de 16 à 18 unités, le trait vaut
-// 2 unités, bouts et angles arrondis. Les commandes de lecture (lecture, pause, épisodes) sont pleines, les
-// autres au trait ; le volume, les sous-titres, la langue, les réglages et le plein écran partagent ce trait.
+// --- The common grid ---
+// Each icon is drawn on a 24-unit grid centred on c (u = size / 24), like the common icon sets (Material,
+// Lucide): all fit in the same optical square of 16 to 18 units, the line is 2 units, ends and corners
+// rounded. The playback controls (play, pause, episodes) are filled, the others outlined; volume, subtitles,
+// language, settings and full screen share this line.
 
 void icon_play(const Pen& pen, ImVec2 c, float size) {
   const float u = size / 24.0F;
-  // Le centre de gravité d'un triangle est au tiers de sa base : décalé d'une unité, il paraît centré.
+  // A triangle's centre of gravity is at a third of its base: shifted by one unit, it looks centred.
   const std::array<ImVec2, 3> triangle{at(c, -5.0F * u, -7.5F * u), at(c, 8.0F * u, 0.0F),
                                        at(c, -5.0F * u, 7.5F * u)};
   fill_rounded(pen, triangle, 3.0F * u, white(pen.opacity));
 }
 
 void icon_pause(const Pen& pen, ImVec2 c, float size) {
-  // Deux barres de 4 unités, 4 d'écart, 14 de haut : serrées comme chez Netflix ou YouTube.
+  // Two bars of 4 units, 4 apart, 14 high: tight like at Netflix or YouTube.
   const float u = size / 24.0F;
   const float r = 1.5F * u;
   pen.list->AddRectFilled(at(c, -6.0F * u, -7.0F * u), at(c, -2.0F * u, 7.0F * u), white(pen.opacity), r);
@@ -147,7 +147,7 @@ void icon_play_pause(const Pen& pen, ImVec2 c, float size, float shape) {
   const auto mix = [&](ImVec2 a, ImVec2 b) {
     return at(c, (a.x + (b.x - a.x) * shape) * u, (a.y + (b.y - a.y) * shape) * u);
   };
-  // La lecture : le triangle (−5, ±7,5) → (8, 0), coupé à x = 1,5 ; la pause : les barres de icon_pause.
+  // Play: the triangle (−5, ±7.5) → (8, 0), cut at x = 1.5; pause: icon_pause's bars.
   constexpr float kCut = 1.5F;
   constexpr float kCutY = 7.5F * (8.0F - kCut) / 13.0F;
   const std::array<ImVec2, 4> left{mix({-5.0F, -7.5F}, {-6.0F, -7.0F}), mix({kCut, -kCutY}, {-2.0F, -7.0F}),
@@ -162,16 +162,16 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, float muted
   const float u = size / 24.0F;
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
-  // Le haut-parleur : un seul contour fermé, plein, aux coins arrondis. Il n'est pas convexe (le corps et le
-  // pavillon) : AddConvexPolyFilled le remplissait de travers, une encoche au raccord.
+  // The speaker: a single closed outline, filled, with rounded corners. It is not convex (the body and the
+  // horn): AddConvexPolyFilled filled it wrongly, a notch at the joint.
   const std::array<ImVec2, 6> speaker{at(c, -9.0F * u, -3.5F * u), at(c, -5.0F * u, -3.5F * u),
                                       at(c, 0.0F, -8.0F * u),      at(c, 0.0F, 8.0F * u),
                                       at(c, -5.0F * u, 3.5F * u),  at(c, -9.0F * u, 3.5F * u)};
   fill_rounded(pen, speaker, 2.0F * u, color);
-  // Couper : les ondes se resserrent et s'effacent pendant que la croix se trace depuis son centre.
+  // Mute: the waves close in and fade out while the cross is drawn from its centre.
   const float cross = std::clamp(muted, 0.0F, 1.0F);
   if (cross > 0.01F) {
-    const ImVec2 mid = at(c, 8.0F * u, 0.0F);  // cinq unités d'air après le haut-parleur : à quatre, collée
+    const ImVec2 mid = at(c, 8.0F * u, 0.0F);  // five units of air after the speaker: at four, stuck to it
     const float h = 3.0F * u * cross;
     const ImU32 ink = white(pen.opacity * std::min(1.0F, cross * 1.5F));
     line_rounded(pen, at(mid, -h, -h * 7.0F / 6.0F), at(mid, h, h * 7.0F / 6.0F), stroke, ink);
@@ -179,7 +179,7 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, float muted
   }
   const float waves = 1.0F - cross;
   if (waves < 0.01F || volume <= 0.0F) return;
-  constexpr float kArc = 0.8F;  // demi-angle des ondes, en radians
+  constexpr float kArc = 0.8F;  // half-angle of the waves, in radians
   const ImU32 wave = white(pen.opacity * waves);
   const float shrink = 0.6F + 0.4F * waves;
   arc_rounded(pen, at(c, 0.5F * u, 0.0F), (4.5F + reach * 0.5F) * u * shrink, -kArc, kArc, stroke, wave);
@@ -188,8 +188,8 @@ void icon_volume(const Pen& pen, ImVec2 c, float size, float volume, float muted
 }
 
 void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spread) {
-  // Quatre équerres aux bras égaux aux coins d'un cadre de 18 × 15 unités : des bras inégaux (5 et 3,75)
-  // faisaient paraître l'icône étirée, comme une image déformée, quel que soit le cadre.
+  // Four corners with equal arms at the corners of an 18 × 15 unit frame: unequal arms (5 and 3.75) made the
+  // icon look stretched, like a distorted image, whatever the frame.
   const float u = size / 24.0F;
   const float hx = 9.0F * u;
   const float hy = 7.5F * u;
@@ -199,9 +199,9 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spr
       {{-1.0F, -1.0F}, {1.0F, -1.0F}, {1.0F, 1.0F}, {-1.0F, 1.0F}}};
   for (const auto& [sx, sy] : kCorners) {
     std::array<ImVec2, 3> points{};
-    // Le long de la diagonale du coin, dans le sens où pointe l'équerre.
+    // Along the corner's diagonal, in the direction the corner points.
     const float push = (leave ? -spread : spread) * u * 0.75F;
-    if (leave) {  // les équerres tournées vers le centre
+    if (leave) {  // the corners turned towards the centre
       const ImVec2 elbow = at(c, sx * (hx - arm + push), sy * (hy - arm + push));
       points = {at(elbow, sx * arm, 0.0F), elbow, at(elbow, 0.0F, sy * arm)};
     } else {
@@ -213,9 +213,9 @@ void icon_fullscreen(const Pen& pen, ImVec2 c, float size, bool leave, float spr
 }
 
 void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
-  // Tout en pixels entiers : centre, cadre, rangées et tirets. Les tirets sont des pavés pleins aux bords
-  // entiers ; tracés en traits à bouts ronds, les plus courts se réduisaient à des points flous, et en 1440p
-  // leurs bouts à demi teintés les coupaient en morceaux.
+  // Everything in whole pixels: centre, frame, rows and dashes. The dashes are filled blocks with whole
+  // edges; drawn as lines with round ends, the shortest were reduced to blurry dots, and at 1440p their
+  // half-tinted ends cut them into pieces.
   c = {std::round(c.x), std::round(c.y)};
   const float u = size / 24.0F;
   const float stroke = std::max(2.0F, std::round(stroke_of(size)));
@@ -224,16 +224,16 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
   const float half_h = std::round(7.5F * u);
   pen.list->AddRect(at(c, -half_w, -half_h), at(c, half_w, half_h), color, 3.0F * u, ImDrawFlags_None,
                     stroke);
-  // Deux rangées de l'épaisseur du trait, séparées d'un trait ; la marge qui reste se partage au-dessus et
-  // au-dessous (le pixel de trop va dessous). Sur les côtés, un trait de marge : plus, les mots raccourcis
-  // ne se lisaient plus que comme des points.
+  // Two rows of the line's thickness, separated by one line; the remaining margin is shared above and below
+  // (the extra pixel goes below). On the sides, one line of margin: more, and the shortened words only read
+  // as dots.
   const float inner_h = 2.0F * (half_h - stroke);
   const float margin = std::floor((inner_h - 3.0F * stroke) * 0.5F);
   const float top = -half_h + stroke + margin;
   const float bottom = top + 2.0F * stroke;
   const float left = -half_w + 2.0F * stroke;
   const float right = half_w - 2.0F * stroke;
-  // Un mot long et un court, échangés d'une rangée à l'autre ; entre eux, un vide d'un trait.
+  // A long word and a short one, swapped from one row to the other; between them, a gap of one line.
   const float split = std::round((right - left - stroke) * 0.62F);
   const float rounding = stroke * 0.5F;
   const auto dash = [&](float from, float to, float y) {
@@ -243,24 +243,24 @@ void icon_subtitles(const Pen& pen, ImVec2 c, float size, bool on) {
   dash(left + split + stroke, right, top);
   dash(left, right - split - stroke, bottom);
   dash(right - split, right, bottom);
-  if (on)  // trait sous l'icône quand une piste est choisie
+  if (on)  // line under the icon when a track is chosen
     line_rounded(pen, at(c, -6.0F * u, std::round(11.5F * u)), at(c, 6.0F * u, std::round(11.5F * u)), stroke,
                  accent(pen.opacity));
 }
 
-// Un globe (langues de la piste audio) : cercle, méridien et équateur, au trait des autres icônes.
+// A globe (languages of the audio track): circle, meridian and equator, with the other icons' line.
 void icon_audio_track(const Pen& pen, ImVec2 c, float size, float turn) {
   const float u = size / 24.0F;
-  // 10 unités de rayon : un contour fin de 17 unités paraissait plus petit que les autres icônes.
+  // 10 units of radius: a thin outline of 17 units looked smaller than the other icons.
   const float r = 10.0F * u;
   const ImU32 color = white(pen.opacity);
   const float stroke = stroke_of(size);
   pen.list->AddCircle(c, r, color, 32, stroke);
-  // L'équateur s'arrête au trait du cercle : ses bouts ronds dépassaient d'un demi-trait de chaque côté.
+  // The equator stops at the circle's line: its round ends went half a line past it on each side.
   const float inside = r - stroke * 0.5F;
   line_rounded(pen, at(c, -inside, 0.0F), at(c, inside, 0.0F), stroke, color);
-  // Le méridien d'un globe qui tourne : vu de face à la longitude phi, une ellipse de demi-largeur
-  // r × |sin phi| ; 0,42 au repos.
+  // The meridian of a turning globe: seen from the front at longitude phi, an ellipse of half-width r × |sin
+  // phi|; 0.42 at rest.
   const float phi = std::asin(0.42F) + turn;
   const float half = r * std::abs(std::sin(phi));
   if (half > stroke * 0.5F) {
@@ -270,7 +270,7 @@ void icon_audio_track(const Pen& pen, ImVec2 c, float size, float turn) {
   }
 }
 
-// Une roue dentée au trait : huit dents trapézoïdales sur un anneau et un moyeu, dans le carré des autres.
+// A line cogwheel: eight trapezoidal teeth on a ring and a hub, in the others' square.
 void icon_gear(const Pen& pen, ImVec2 c, float size, float angle) {
   const float u = size / 24.0F;
   const ImU32 color = white(pen.opacity);
@@ -282,7 +282,7 @@ void icon_gear(const Pen& pen, ImVec2 c, float size, float angle) {
   std::array<ImVec2, static_cast<std::size_t>(kTeeth) * 4> outline{};
   for (int i = 0; i < kTeeth; ++i) {
     const float mid = static_cast<float>(i) * kStep + angle;
-    // Le pied de la dent un peu plus large que sa tête : le profil d'un engrenage, pas d'une étoile.
+    // The tooth's foot a little wider than its head: the profile of a gear, not of a star.
     const std::array<std::pair<float, float>, 4> corners{{{inner, mid - kStep * 0.24F},
                                                           {outer, mid - kStep * 0.15F},
                                                           {outer, mid + kStep * 0.15F},
@@ -298,8 +298,8 @@ void icon_gear(const Pen& pen, ImVec2 c, float size, float angle) {
 }
 
 void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
-  // Le triangle de la lecture, réduit, contre une barre aussi haute que lui (⏮ ⏭) ; l'ensemble, de −6 à 7
-  // unités, est recentré d'une demi-unité sur c, le centre de son disque de survol.
+  // The play triangle, reduced, against a bar as tall as itself (⏮ ⏭); the whole, from −6 to 7 units, is
+  // recentred by half a unit on c, the centre of its hover disc.
   const float u = size / 24.0F;
   const float d = direction < 0 ? -1.0F : 1.0F;
   c.x -= d * 0.5F * u;
@@ -314,8 +314,8 @@ void icon_episode(const Pen& pen, ImVec2 c, float size, int direction) {
 }
 
 void icon_chevron(const Pen& pen, ImVec2 c, float size, int direction) {
-  // Un chevron au trait, centré à l'œil : le triangle de sa pointe et de ses deux bouts a son centre de
-  // gravité à une unité vers les bouts ; décalé d'autant vers la pointe, il paraît au milieu de son disque.
+  // A line chevron, centred by eye: the triangle of its tip and its two ends has its centre of gravity one
+  // unit towards the ends; shifted by as much towards the tip, it looks centred in its disc.
   const float u = size / 24.0F;
   const float d = direction < 0 ? -1.0F : 1.0F;
   c.x += d * 1.0F * u;

@@ -1,7 +1,7 @@
-// La langue du système, pour les langues préférées par défaut (audio japonais et sous-titres dans la langue
-// du système, puis audio dans la langue du système sans sous-titres). Lue une fois au démarrage
-// (set_system_language) : sous KDE Plasma dans plasma-localerc (Paramètres du système > Langue), puis par SDL
-// (Windows : les langues d'affichage de l'utilisateur ; Linux et macOS : celles de la session).
+// The system's language, for the default preferred languages (Japanese audio and subtitles in the system's
+// language, then audio in the system's language without subtitles). Read once at startup
+// (set_system_language): under KDE Plasma in plasma-localerc (System Settings > Language), then through SDL
+// (Windows: the user's display languages; Linux and macOS: the session's).
 #pragma once
 
 #include <cstdint>
@@ -17,65 +17,64 @@
 
 namespace kirari::app::play {
 
-// Les langues de l'utilisateur, la préférée d'abord, en balises (« fr_FR », « en-US », « fr »). home : le
-// dossier de l'utilisateur, où KDE range ~/.config/plasma-localerc ; vide, seul SDL est lu.
+// The user's languages, the preferred one first, as tags ("fr_FR", "en-US", "fr"). home: the user's folder,
+// where KDE stores ~/.config/plasma-localerc; empty, only SDL is read.
 std::vector<std::string> system_locales(const std::filesystem::path& home);
 
-// Les langues de KDE Plasma lues dans le texte de plasma-localerc ([Translations] LANGUAGE, « fr:en_US »)
-// ou, à défaut, de kdeglobals ([Locale] Language) ; vide sans elles.
+// KDE Plasma's languages read from the text of plasma-localerc ([Translations] LANGUAGE, "fr:en_US") or,
+// failing that, from kdeglobals ([Locale] Language); empty without them.
 std::vector<std::string> kde_locales(std::string_view plasma_localerc, std::string_view kdeglobals);
 
-// L'ordre de gettext : LANGUAGE (« fr:en_US »), ignorée quand la locale des messages est C ou absente, puis
-// la locale des messages, LC_ALL avant LC_MESSAGES avant LANG. SDL lit LANG avant LANGUAGE : un bureau réglé
-// en formats en_US et langue fr sortirait en anglais (Q15).
+// gettext's order: LANGUAGE ("fr:en_US"), ignored when the messages locale is C or missing, then the messages
+// locale, LC_ALL before LC_MESSAGES before LANG. SDL reads LANG before LANGUAGE: a desktop set to en_US
+// formats and the fr language would come out in English.
 std::vector<std::string> gettext_locales(std::string_view language, std::string_view lc_all,
                                          std::string_view lc_messages, std::string_view lang);
 
-// Le code (ISO 639-2/B, « fre ») de la première langue de locales que les menus des langues préférées
-// proposent ; « eng » sans aucune.
+// The code (ISO 639-2/B, "fre") of the first language of locales that the preferred-language menus offer;
+// "eng" without any.
 std::string pick_menu_language(std::span<const std::string> locales);
 
-// Le choix simple des langues (Langues > Langues, assistant) : la version originale sous-titrée dans sa
-// langue, ou la version doublée dans sa langue ; Custom : les préférences réglées une à une (Avancé).
+// The simple choice of languages (Languages > Languages, wizard): the original version subtitled in one's
+// language, or the version dubbed in one's language; Custom: the preferences set one by one (Advanced).
 enum class LanguageVersion : std::uint8_t { Original, Dubbed, Custom };
 inline constexpr std::size_t kLanguageVersionCount = 3;
-std::string_view version_name(LanguageVersion version);  // « original », « dubbed », « custom » (play.toml)
+std::string_view version_name(LanguageVersion version);  // "original", "dubbed", "custom" (play.toml)
 std::optional<LanguageVersion> version_from_name(std::string_view name);
 
-// Les préférences de pistes d'une langue (code ISO 639-2/B, « fre ») et d'une version. L'originale : la piste
-// marquée originale par le fichier, puis le japonais, puis le chinois (les animés chinois), sous-titrés dans
-// sa langue, puis le japonais sous-titré en anglais, enfin sa langue doublée sans sous-titres. La doublée :
-// sa langue sans sous-titres d'abord, puis la même suite que l'originale. Un audio dans sa propre langue ne
-// prend jamais de sous-titres. Custom n'a pas de suite à elle : celle de l'originale.
+// The track preferences of a language (ISO 639-2/B code, "fre") and a version. The original: the track the
+// file marks as original, then Japanese, then Chinese (Chinese animation), subtitled in one's language, then
+// Japanese subtitled in English, finally one's language dubbed without subtitles. The dubbed one: one's
+// language without subtitles first, then the same sequence as the original. Audio in one's own language never
+// takes subtitles. Custom has no sequence of its own: the original's.
 std::vector<media::LanguagePreset> language_presets_for(std::string_view own, LanguageVersion version);
-// Les deux préférences par défaut d'avant le choix simple ({jpn, X}, {X, ""}) : la langue X, pour relire un
-// ancien play.toml comme l'originale dans cette langue ; rien pour d'autres préférences.
+// The two default preferences from before the simple choice ({jpn, X}, {X, ""}): the language X, to read an
+// old play.toml back as the original in that language; nothing for other preferences.
 std::optional<std::string> legacy_default_language(const std::vector<media::LanguagePreset>& presets);
 
-// Le mouvement réduit du bureau, lu au démarrage pour le défaut de « Réduire les animations » à l'assistant
-// (Q16) : KDE ([KDE] AnimationDurationFactor=0 de kdeglobals), GTK (gtk-enable-animations=false de
-// settings.ini, GNOME l'y recopie), Windows (animations du système coupées). Les textes, purs, pour les
-// tests.
+// The desktop's reduced motion, read at startup for the default of "Reduce animations" in the wizard: KDE
+// ([KDE] AnimationDurationFactor=0 in kdeglobals), GTK (gtk-enable-animations=false in settings.ini, which
+// GNOME copies there), Windows (system animations turned off). The texts, pure, for the tests.
 bool reduced_motion_in(std::string_view kdeglobals, std::string_view gtk_settings);
 bool system_reduces_motion(const std::filesystem::path& home);
 void set_system_reduced_motion(bool reduced);
 bool system_reduced_motion();
-// Lit au démarrage la langue (system_locales, pick_menu_language) et le mouvement réduit du système.
+// Reads the system's language (system_locales, pick_menu_language) and reduced motion at startup.
 void read_system_preferences(const std::filesystem::path& home);
 
-// La langue du système retenue au démarrage (« eng » tant qu'aucune ne l'a été) et les préférences de
-// langue par défaut qui en découlent (l'originale dans cette langue).
+// The system language chosen at startup ("eng" as long as none has been) and the default language preferences
+// that follow from it (the original in that language).
 void set_system_language(std::string code);
 std::string_view system_language();
 std::vector<media::LanguagePreset> default_language_presets();
-// La langue de l'interface que suit le réglage « system » (le défaut) : « fr » sur un système en français,
-// « en » sinon, l'anglais pour toute langue que l'interface n'a pas (A19-03).
+// The interface language the "system" setting (the default) follows: "fr" on a system in French, "en"
+// otherwise, English for any language the interface does not have.
 std::string default_interface_language();
-// Le réglage de la langue de l'interface (interface.language de play.toml) qui suit celle du système.
+// The interface language setting (interface.language in play.toml) that follows the system's.
 inline constexpr std::string_view kSystemInterfaceLanguage = "system";
-// La langue montrée pour un réglage « system », « en » ou « fr » : « system » prend celle du système.
+// The language shown for a "system", "en" or "fr" setting: "system" takes the system's.
 i18n::Language interface_language(std::string_view setting);
-// « system », « en » ou « fr » : ce que play.toml peut dire de la langue de l'interface.
+// "system", "en" or "fr": what play.toml can say about the interface language.
 bool known_interface_language(std::string_view setting);
 
 }  // namespace kirari::app::play

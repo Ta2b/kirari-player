@@ -1,4 +1,4 @@
-// La logique de l'assistant (wizard.h) : écrans de la machine, navigation, résumé et réglages écrits.
+// The assistant's logic (wizard.h): the machine's screens, navigation, summary and written settings.
 #include "app/play/ui/wizard.h"
 
 #include <algorithm>
@@ -37,9 +37,9 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   Wizard wizard;
   wizard.steps = wizard_steps(facts);
   wizard.hdr_display = facts.hdr_display;
-  wizard.reduce_motion = system_reduced_motion();  // le bureau d'abord ; play.toml, s'il existe, l'emporte
-  // Le suivant du dernier écran vu : le premier écran de cette machine dont le rang dépasse last_step_seen.
-  // Le banc ne se reprend pas en route : un assistant fermé pendant le banc revient aux goûts.
+  wizard.reduce_motion = system_reduced_motion();  // the desktop first; play.toml, if it exists, wins
+  // The one after the last screen seen: the first screen of this machine whose rank exceeds last_step_seen.
+  // The bench does not resume midway: an assistant closed during the bench comes back to the tastes screen.
   for (std::size_t i = 0; i < wizard.steps.size(); ++i) {
     if (static_cast<int>(wizard.steps[i]) > last_step_seen) {
       wizard.at = i;
@@ -64,7 +64,7 @@ bool skipped(const Wizard& wizard, WizardStep step) {
   return std::ranges::find(wizard.skipped, step) != wizard.skipped.end();
 }
 void next(Wizard& wizard) {
-  // « Suivant » sur un écran passé puis revu par « Précédent » : il ne compte plus comme passé (P3.16).
+  // "Next" on a screen passed then seen again through "Previous": it no longer counts as passed.
   std::erase(wizard.skipped, current(wizard));
   wizard.seen = std::max(wizard.seen, static_cast<int>(current(wizard)));
   if (!is_last(wizard)) ++wizard.at;
@@ -72,7 +72,7 @@ void next(Wizard& wizard) {
 void previous(Wizard& wizard) {
   if (is_first(wizard)) return;
   --wizard.at;
-  // Le banc ne se revoit pas en reculant : il se relance depuis les goûts.
+  // The bench is not seen again when going back: it starts again from the tastes screen.
   if (current(wizard) == WizardStep::Bench && !is_first(wizard)) --wizard.at;
 }
 void skip(Wizard& wizard) {
@@ -108,7 +108,7 @@ bool bench_wanted(const Wizard& wizard) {
 namespace {
 
 void watching_summary(const Wizard& wizard, std::vector<std::string>& out) {
-  if (wizard.keep_recommended) return;  // rien de choisi : les réglages en place restent, sans le dire
+  if (wizard.keep_recommended) return;  // nothing chosen: the settings in place stay, silently
   if (skipped(wizard, WizardStep::Watching)) {
     out.push_back(i18n::tr("Languages: skipped (Languages > Languages)"));
     return;
@@ -155,8 +155,8 @@ core::Settings wizard_settings(core::Settings settings) {
 }
 
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
-  // Le niveau estimé pour la carte (gpu_tier.h), ou la chaîne que le banc a calibrée : Auto la prend à
-  // l'ouverture de la vidéo.
+  // The tier estimated for the card (gpu_tier.h), or the chain the bench calibrated: Auto takes it when the
+  // video opens.
   settings.preset = Preset::Auto;
   if (!wizard.interface_language.empty()) settings.language = wizard.interface_language;
   if (!skipped(wizard, WizardStep::Watching)) {
@@ -169,7 +169,7 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.autoplay_next = wizard.autoplay_next;
   }
   if (!skipped(wizard, WizardStep::Picture)) {
-    // Un cran déjà choisi dans le menu reste ; cochée, la stabilité part du cran Normal.
+    // A notch already chosen in the menu stays; when checked, stability starts from the Normal notch.
     if (!wizard.steadier)
       settings.temporal_fix = TemporalFix::Off;
     else if (settings.temporal_fix == TemporalFix::Off)

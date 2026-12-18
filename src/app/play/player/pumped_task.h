@@ -1,6 +1,6 @@
-// Un travail long du thread de la fenêtre (chargement d'un backend, nvidia-smi) passé sur un thread, la
-// fenêtre pompée pendant l'attente (P2.12) : Windows ne la marque pas « Ne répond pas » au bout de cinq
-// secondes. Les événements restent dans la file de SDL, lus ensuite par la boucle qui les attend.
+// Long work of the window's thread (loading a backend, nvidia-smi) moved to a thread, the window pumped
+// during the wait: Windows does not mark it "Not responding" after five seconds. The events stay in SDL's
+// queue, read afterwards by the loop that waits for them.
 #pragma once
 
 #include <atomic>
@@ -23,32 +23,31 @@
 
 namespace kirari::app::play {
 
-// --- Fenêtre pompée et threads abandonnés ---
+// --- Pumped window and abandoned threads ---
 
-// SDL_PumpEvents : la fenêtre répond au système, ses événements restent en file.
+// SDL_PumpEvents: the window answers the system, its events stay in the queue.
 void pump_window_events();
 
-// Les threads que run_pumped_for laisse à son sort, gardés plutôt que détachés (A30-05) : finished dit s'il a
-// rendu la main. Au-delà de kMaxAbandonedThreads sondes encore bloquées, une nouvelle sonde est refusée tout
-// de suite au lieu d'ajouter un thread et un descripteur bloqués de plus (A33-07). C30-02, C33-05 : le
-// plafond ne compte que les sondes ; un fil de fond abandonné (sous-titres en avance, pré-analyse des plans,
-// question du lecteur par défaut) ne fait pas refuser la sonde d'un fichier local ni celle de l'épisode
-// suivant.
+// The threads run_pumped_for leaves to their fate, kept rather than detached: finished says whether it has
+// returned. Beyond kMaxAbandonedThreads probes still stuck, a new probe is refused at once instead of adding
+// one more stuck thread and descriptor. The ceiling only counts probes; an abandoned background thread
+// (subtitles ahead, shot pre-analysis, the default player question) does not make the probe of a local file
+// or of the next episode be refused.
 enum class Abandoned : std::uint8_t { Probe, Background };
 inline constexpr std::size_t kMaxAbandonedThreads = 2;
 void abandon_thread(std::jthread thread, std::function<bool()> finished,
                     Abandoned kind = Abandoned::Background);
-// Tous les threads abandonnés encore en route, ou seulement ceux d'une sorte.
+// All abandoned threads still running, or only those of one kind.
 std::size_t abandoned_running();
 std::size_t abandoned_running(Abandoned kind);
-// À la sortie du processus : attend au plus grace que les threads abandonnés finissent, et les joint.
-// Faux si l'un reste bloqué : il pourrait journaliser après close_log ou toucher SDL après SDL_Quit, et
-// l'appelant termine alors par std::quick_exit, ses fichiers déjà écrits (A30-05).
+// On process exit: waits at most grace for the abandoned threads to finish, and joins them. False if one
+// stays stuck: it could log after close_log or touch SDL after SDL_Quit, and the caller then ends with
+// std::quick_exit, its files already written.
 bool settle_abandoned_threads(std::chrono::milliseconds grace);
 
-// Comme start_task, mais le futur rendu n'attend pas la tâche à sa destruction : le fil est gardé au registre
-// des abandonnés, settle_abandoned_threads décide à la sortie. Pour une commande du système sans arrêt
-// possible (xdg-mime, update-desktop-database) que l'utilisateur peut lancer juste avant de quitter (C30-06).
+// Like start_task, but the returned future does not wait for the task on destruction: the thread is kept in
+// the registry of abandoned ones, settle_abandoned_threads decides on exit. For a system command that cannot
+// be stopped (xdg-mime, update-desktop-database) that the user may start just before quitting.
 template <class T, class Fn>
 std::shared_ptr<std::future<std::expected<T, Refusal>>> start_abandonable_task(std::string_view name, Fn fn) {
   using Result = std::expected<T, Refusal>;
@@ -57,7 +56,7 @@ std::shared_ptr<std::future<std::expected<T, Refusal>>> start_abandonable_task(s
   auto ready = std::make_shared<std::atomic<bool>>(false);
   auto started = start_thread(
       name, ThreadReport([](const Refusal&) {}),
-      [promise, ready, fn = std::move(fn), where = std::format("tâche {}", name)](  // i18n-ok : journal
+      [promise, ready, fn = std::move(fn), where = std::format("tâche {}", name)](  // i18n-ok: log
           const std::stop_token&, const ThreadReport&) mutable {
         try {
           promise->set_value(Result(fn()));
@@ -75,32 +74,31 @@ std::shared_ptr<std::future<std::expected<T, Refusal>>> start_abandonable_task(s
   return future;
 }
 
-// La fermeture de la fenêtre demandée (SDL_EVENT_QUIT, croix) : vue sans la retirer de la file, la boucle
-// qui suit la lit aussi.
+// Closing the window requested (SDL_EVENT_QUIT, close button): seen without removing it from the queue, the
+// loop that follows reads it too.
 bool window_close_requested();
 
-// La clé du refus rendu quand la fenêtre se ferme pendant l'attente : ce n'est ni un échec de l'étage ni
-// « Annuler et regarder », la lecture s'arrête (watch_now, prepare_chain, play).
+// The key of the refusal returned when the window closes during the wait: it is neither a stage failure nor
+// "Cancel and watch", playback stops (watch_now, prepare_chain, play).
 inline constexpr std::string_view kWindowClosedKey = "window.closed";
 
-// C30-01 : la fenêtre fermée pendant un travail sans délai (run_pumped). Ce travail lit des objets de son
-// appelant (backend, artefact, chemins) : il n'est pas laissé à son sort. Les fenêtres se cachent
-// (la croix répond tout de suite), puis l'attente continue, pompée, jusqu'à ce que finished soit vrai. Un
-// travail qui ne rend jamais la main (cuInit après un TDR) est borné par kCloseWaitLimit : la sortie du
-// processus par exit_stuck, comme une fermeture bloquée sur le GPU.
+// The window closed during work without a timeout (run_pumped). This work reads its caller's objects
+// (backend, artifact, paths): it is not left to its fate. The windows hide (the close button answers at
+// once), then the wait goes on, pumped, until finished is true. Work that never returns (cuInit after a TDR)
+// is bounded by kCloseWaitLimit: the process exits through exit_stuck, like a closing stuck on the GPU.
 inline constexpr std::chrono::seconds kCloseWaitLimit{60};
 void finish_after_close(std::string_view name, const std::function<bool()>& finished);
 
 // --- PumpedTask ---
 
-// Un travail lancé sur un thread, attendu plus tard par le thread de la fenêtre. C18-01 : la sonde du fichier
-// donné part avant l'ouverture de la fenêtre et s'attend une fois la fenêtre ouverte, pompée.
+// Work started on a thread, waited for later by the window's thread. The probe of the given file starts
+// before the window opens and is waited for once the window is open, pumped.
 template <class T>
 class PumpedTask {
  public:
-  // bounded : une sonde que wait bornera (run_pumped_for). Elle est refusée tout de suite quand
-  // kMaxAbandonedThreads sondes restent bloquées. Le corps détruit son résultat lui-même si personne ne
-  // l'attend plus (C30-01) : rien de ce qu'il a fabriqué ne meurt plus tard sur un autre thread.
+  // bounded: a probe that wait will bound (run_pumped_for). It is refused at once when kMaxAbandonedThreads
+  // probes stay stuck. The body destroys its result itself if nobody waits for it any more: nothing it made
+  // dies later on another thread.
   template <class Fn>
   static std::expected<PumpedTask, Refusal> start(std::string_view name, bool bounded, Fn fn) {
     if (const std::size_t stuck = abandoned_running(Abandoned::Probe);
@@ -121,7 +119,7 @@ class PumpedTask {
                        const std::scoped_lock lock(shared->mutex);
                        if (!shared->abandoned) shared->result = std::move(done);
                        shared->finished = true;
-                       // abandonné : done est détruit ici, sur ce thread, sous le verrou
+                       // abandoned: done is destroyed here, on this thread, under the lock
                      });
     if (!started) return std::unexpected(std::move(started.error()));
     return PumpedTask(std::string(name), std::move(shared), std::move(*started));
@@ -131,21 +129,21 @@ class PumpedTask {
   PumpedTask& operator=(PumpedTask&&) noexcept = default;
   PumpedTask(const PumpedTask&) = delete;
   PumpedTask& operator=(const PumpedTask&) = delete;
-  // Jamais attendu (un retour anticipé de l'appelant) : le thread est laissé à son sort comme une sonde.
+  // Never waited for (an early return of the caller): the thread is left to its fate like a probe.
   ~PumpedTask() {
     if (thread_.joinable()) leave(Abandoned::Probe);
   }
 
-  // Attend le résultat, la fenêtre pompée (pump) tant qu'il manque. limit se compte depuis le lancement.
-  // Passé limit, le thread est laissé à son sort et le refus dit IoFailed. À la fermeture de la fenêtre
-  // (closable) : un travail borné est laissé à son sort, un travail sans limite est attendu fenêtre cachée
-  // (finish_after_close) ; le refus dit Cancelled.
+  // Waits for the result, the window pumped (pump) as long as it is missing. limit counts from the start.
+  // Past limit, the thread is left to its fate and the refusal says IoFailed. When the window closes
+  // (closable): bounded work is left to its fate, work without a limit is waited for with the window hidden
+  // (finish_after_close); the refusal says Cancelled.
   std::expected<T, Refusal> wait(std::optional<std::chrono::milliseconds> limit, bool pump, bool closable) {
     constexpr auto kSlice = std::chrono::milliseconds(16);
     bool closed = false;
     while (!limit || std::chrono::steady_clock::now() - from_ < *limit) {
       if (auto done = take()) {
-        thread_.join();  // le corps a rendu son résultat : join immédiat
+        thread_.join();  // the body returned its result: immediate join
         return std::move(*done);
       }
       if (pump) pump_window_events();
@@ -165,12 +163,12 @@ class PumpedTask {
     }
     if (thread_.joinable()) leave(Abandoned::Probe);
     if (closed) {
-      std::string detail = std::format("{} : fenêtre fermée pendant l'attente", name_);  // i18n-ok : journal
+      std::string detail = std::format("{} : fenêtre fermée pendant l'attente", name_);  // i18n-ok: log
       return std::unexpected(Refusal{
           .code = RefusalCode::Cancelled, .detail = std::move(detail), .key = std::string(kWindowClosedKey)});
     }
     const auto seconds = limit->count() / 1000;
-    std::string detail = std::format("{} : pas de réponse en {} s", name_, seconds);  // i18n-ok : journal
+    std::string detail = std::format("{} : pas de réponse en {} s", name_, seconds);  // i18n-ok: log
     return std::unexpected(Refusal{RefusalCode::IoFailed, std::move(detail)});
   }
 
@@ -193,7 +191,7 @@ class PumpedTask {
     return out;
   }
 
-  // Le résultat qui viendrait encore n'a plus de lecteur : le corps le détruira lui-même.
+  // The result that might still come no longer has a reader: the body will destroy it itself.
   void leave(Abandoned kind) {
     {
       const std::scoped_lock lock(shared_->mutex);
@@ -215,7 +213,7 @@ class PumpedTask {
   std::jthread thread_;
 };
 
-// --- run_pumped et ses variantes ---
+// --- run_pumped and its variants ---
 
 namespace detail {
 
@@ -230,26 +228,26 @@ std::expected<T, Refusal> run_pumped_until(std::string_view name,
 
 }  // namespace detail
 
-// Le travail sur un thread, la fenêtre pompée pendant l'attente. Fermer la fenêtre pendant ce temps
-// (chargement d'un backend, cuInit bloqué après un TDR) cache la fenêtre tout de suite (B30-06) et rend
-// Cancelled une fois le travail fini (C30-01 : il lit des objets de l'appelant), au plus kCloseWaitLimit.
+// The work on a thread, the window pumped during the wait. Closing the window meanwhile (loading a backend,
+// cuInit stuck after a TDR) hides the window at once and returns Cancelled once the work is finished (it
+// reads the caller's objects), at most kCloseWaitLimit.
 template <class T, class Fn>
 std::expected<T, Refusal> run_pumped(std::string_view name, Fn fn) {
   return detail::run_pumped_until<T>(name, std::nullopt, true, true, std::move(fn));
 }
 
-// Un travail qui lit des objets de l'appelant (un backend, un artefact). run_pumped attend tout travail sans
-// délai après la croix (C30-01 ; fenêtre cachée, au plus kCloseWaitLimit) : les deux se confondent, le nom
-// dit l'intention au site d'appel.
+// Work that reads the caller's objects (a backend, an artifact). run_pumped waits for any work without a
+// timeout after the close button (window hidden, at most kCloseWaitLimit): the two are the same, the name
+// states the intent at the call site.
 template <class T, class Fn>
 std::expected<T, Refusal> run_pumped_borrowing(std::string_view name, Fn fn) {
   return run_pumped<T>(name, std::move(fn));
 }
 
-// run_pumped borné à limit (P2.15) : un partage réseau muet bloque read() dans le noyau, hors de portée du
-// rappel d'interruption de FFmpeg. Passé limit, le thread est laissé à son sort et le refus dit IoFailed.
-// pump : pomper la fenêtre (faux avant qu'elle n'existe) ; elle peut alors aussi se fermer (Cancelled).
-// fn est laissé à son sort : il ne capture rien par référence.
+// run_pumped bounded to limit: a silent network share blocks read() in the kernel, out of reach of FFmpeg's
+// interrupt callback. Past limit, the thread is left to its fate and the refusal says IoFailed. pump: pump
+// the window (false before it exists); it can then also close (Cancelled). fn is left to its fate: it
+// captures nothing by reference.
 template <class T, class Fn>
 std::expected<T, Refusal> run_pumped_for(std::string_view name, std::chrono::milliseconds limit, bool pump,
                                          Fn fn) {

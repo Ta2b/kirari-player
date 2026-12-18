@@ -1,5 +1,5 @@
-// Anime4K à la place de SPAN, au départ de la chaîne (prepare_chain_once, chain_setup.cpp) : son choix, ses
-// shaders sur l'écran et la liste des modèles du menu.
+// Anime4K in place of SPAN, at the start of the chain (prepare_chain_once, chain_setup.cpp): its choice, its
+// shaders on the screen and the menu's list of models.
 #include <optional>
 #include <utility>
 #include <vector>
@@ -13,9 +13,9 @@
 namespace kirari::app::play {
 namespace {
 
-// La liste des modèles ONNX du menu quand SPAN n'est pas chargé (agrandissement désactivé, coupé pour la
-// source, ou Anime4K à sa place) : le menu offre ce que le poste a, pas ce que la chaîne a ouvert. Un --model
-// qui nomme Anime4K n'est pas un fichier à chercher. Aucun modèle ONNX : la liste ne propose qu'Anime4K.
+// The menu's list of ONNX models when SPAN is not loaded (upscaling disabled, turned off for the source, or
+// Anime4K in its place): the menu offers what the machine has, not what the chain opened. A --model that
+// names Anime4K is not a file to look for. No ONNX model: the list only offers Anime4K.
 std::optional<ModelChoice> span_menu_list(const Player& p, const PlaySettings& settings) {
   PlayOptions listing = p.options;
   listing.model.reset();
@@ -27,9 +27,9 @@ std::optional<ModelChoice> span_menu_list(const Player& p, const PlaySettings& s
 
 }  // namespace
 
-// SPAN ou Anime4K, quand l'agrandissement tourne (span_runs ; c.work déjà posé) : Anime4K choisi, la liste du
-// menu et ses shaders lus sur l'écran, pour la lecture comme pour l'export ; refusés, la chaîne reste sans
-// agrandissement (l'image de travail, agrandie par le filtre de la fenêtre). Vrai : SPAN est à charger.
+// SPAN or Anime4K, when upscaling runs (span_runs; c.work already set): Anime4K chosen, the menu's list and
+// its shaders read on the screen, for playback as for the export; refused, the chain stays without upscaling
+// (the work frame, enlarged by the window's filter). True: SPAN is to be loaded.
 bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings) {
   const int height = p.video.height;
   const bool upscales = span_runs(settings, height);
@@ -42,8 +42,8 @@ bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings) {
   if (auto shaders = p.screen.set_anime4k(c.anime4k); !shaders) {
     log_channel("app")->warn("Anime4K refusé ({}) : image de travail sans agrandissement",
                              shaders.error().detail);
-    // C08-11 : comme un SPAN refusé, un avis à l'écran et « Réessayer » dans le panneau, pas une ligne de
-    // journal seule (l'image reste à la taille de travail).
+    // Like a refused SPAN, a notice on screen and "Retry" in the panel, not a log line alone (the frame stays
+    // at the work size).
     c.stage_notes.push_back({.stage = ChainStage::Upscale,
                              .change = StageChange::Dropped,
                              .refusal = std::move(shaders.error())});

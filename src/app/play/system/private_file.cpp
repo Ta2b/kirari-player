@@ -1,4 +1,4 @@
-// Un fichier lisible du seul utilisateur (private_file.h).
+// A file readable by the user alone (private_file.h).
 #include "app/play/system/private_file.h"
 
 #include <format>
@@ -39,8 +39,8 @@ std::expected<void, Refusal> write_private_file(const fs::path& path, std::strin
     std::ofstream create(scratch, std::ios::binary | std::ios::trunc);
     if (!create) return failed("création impossible");
 #else
-    // Créé d'emblée en 0600, et neuf : un fichier ouvert par un autre pendant qu'il était lisible de tous,
-    // avant les droits posés, lirait ensuite le texte écrit par le même descripteur.
+    // Created at once as 0600, and new: a file opened by someone else while it was readable by everyone,
+    // before the permissions were set, would then read the text written through the same descriptor.
     const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
     if (fd < 0) return failed("création impossible");
     ::close(fd);

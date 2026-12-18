@@ -1,5 +1,5 @@
-// Ce que la chaîne ouverte montre d'elle-même : le contrat est dans chain_stats.h. Ici, en plus : les relevés
-// de la mémoire vidéo et du GPU, sur un fil à part qui dort quand l'OSD ne les lit pas.
+// What the open chain shows of itself: the contract is in chain_stats.h. Here, in addition: the video memory
+// and GPU readings, on a separate thread that sleeps when the OSD does not read them.
 #include "app/play/live/chain_stats.h"
 
 #include <algorithm>
@@ -34,7 +34,7 @@ std::string free_status_text(const core::FreeInfo& info) {
   return text;
 }
 
-// --- Compteurs et cadences ---
+// --- Counters and frame rates ---
 
 std::optional<std::string> ChainStats::rife() const {
   if (!interpolates_) return std::nullopt;
@@ -49,8 +49,8 @@ std::optional<std::string> ChainStats::rife() const {
 
 double ChainStats::output_fps() const {
   if (source_fps_ <= 0.0) return 0.0;
-  if (live_.free_active()) return 0.0;  // aucune cadence : l'écart des images est celui du temps de service
-  const Factor factor = live_.factor_now();  // rien, 0 ou 1 : pas d'interpolation
+  if (live_.free_active()) return 0.0;  // no frame rate: the gap between frames is that of the service time
+  const Factor factor = live_.factor_now();  // nothing, 0 or 1: no interpolation
   return interpolates_ && factor.den > 0 && factor.num > factor.den ? source_fps_ * factor.num / factor.den
                                                                     : source_fps_;
 }
@@ -62,8 +62,8 @@ std::int64_t ChainStats::source_period_us() const {
 std::int64_t ChainStats::output_period_us() const {
   if (live_.free_active()) {
     const std::int64_t step = live_.free_info(host_now_us()).step_us;
-    // Sur un écran fixe, un écart entre deux images est un nombre entier de vsyncs : jusqu'au vsync au-dessus
-    // du pas, ce n'est pas une image manquée.
+    // On a fixed-rate screen, a gap between two frames is a whole number of vsyncs: up to the vsync above the
+    // step, it is not a missed frame.
     const std::int64_t vsync = live_.vsync_period_us();
     return vsync > 0 && step > 0 ? (step + vsync - 1) / vsync * vsync : step;
   }
@@ -71,12 +71,12 @@ std::int64_t ChainStats::output_period_us() const {
   return rate > 0.0 ? static_cast<std::int64_t>(std::llround(1e6 / rate)) : 0;
 }
 
-// --- Relevés de la mémoire et du GPU ---
+// --- Memory and GPU readings ---
 
 namespace {
 
-// Un avertissement de la carte (écrêtage thermique ou de puissance, horloges basses) qui change : une ligne
-// dans le journal, pas une par relevé (A39-06). Le rapport montre ainsi à quel moment la carte a bridé.
+// A card warning (thermal or power throttling, low clocks) that changes: one line in the log, not one per
+// reading. The report thus shows when the card throttled.
 void log_gpu_warning(const std::string& warning, const std::string& line) {
   static std::mutex mutex;
   static std::string last;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables) : sous mutex
@@ -143,11 +143,11 @@ void ChainStats::start_sampler() {
                            memory_text_ = std::move(memory);
                            gpu_text_ = std::move(gpu);
                          }
-                         // L'OSD caché ne lit plus rien : le relevé dort jusqu'à ce qu'il reparaisse.
+                         // The hidden OSD reads nothing any more: the reading sleeps until it reappears.
                          if (!demand_.wait(stop, milliseconds(500), milliseconds(1000))) break;
                        }
                      });
-    // Sans thread, les relevés restent vides : l'OSD n'affiche alors ni mémoire ni charge du GPU.
+    // Without a thread, the readings stay empty: the OSD then shows neither memory nor GPU load.
     if (started) sampler_ = std::move(*started);
   });
 }
@@ -162,21 +162,21 @@ void ChainStats::publish_memory() {
 
 void ChainStats::stop() {
   if (std::exchange(stopped_, true)) return;
-  set_device_memory_reader(nullptr);        // le journal ne lit plus les noyaux, détruits après
-  std::call_once(sampler_started_, [] {});  // un appel de l'OSD après stop() ne relance pas le fil
+  set_device_memory_reader(nullptr);        // the log no longer reads the kernels, destroyed afterwards
+  std::call_once(sampler_started_, [] {});  // an OSD call after stop() does not restart the thread
   if (sampler_.joinable()) {
     sampler_.request_stop();
     sampler_.join();
   }
-  // A33-08 : à chaque fermeture de chaîne, ce que le processus et la carte tiennent encore.
+  // At each chain closing, what the process and the card still hold.
   std::string line = describe(process_resources());
   if (const auto memory = kernels_.device_memory()) {
     constexpr double kMiB = 1024.0 * 1024.0;
-    constexpr std::string_view kVideo = ", mémoire vidéo";  // i18n-ok : journal
+    constexpr std::string_view kVideo = ", mémoire vidéo";  // i18n-ok: log
     line += std::format("{} {:.0f} / {:.0f} Mio", kVideo, static_cast<double>(memory->used) / kMiB,
                         static_cast<double>(memory->total) / kMiB);
   }
-  log_channel("app")->info("ressources à la fermeture de la chaîne : {}", line);  // i18n-ok : journal
+  log_channel("app")->info("ressources à la fermeture de la chaîne : {}", line);  // i18n-ok: log
 }
 
 std::optional<std::string> ChainStats::memory() {

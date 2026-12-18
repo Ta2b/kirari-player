@@ -1,4 +1,4 @@
-// L'image de la carte « Épisode suivant » (next_preview.h).
+// The image of the "Next episode" card (next_preview.h).
 #include "app/play/ui/next_preview.h"
 
 #include <utility>
@@ -10,7 +10,7 @@
 namespace kirari::app::play {
 
 NextPreview::~NextPreview() {
-  thread_ = {};  // arrêté et rejoint avant que l'image ne parte
+  thread_ = {};  // stopped and joined before the image goes
 }
 
 void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem::path store) {

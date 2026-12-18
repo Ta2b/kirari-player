@@ -1,5 +1,5 @@
-// Table française de l'onglet Audio (i18n_fr.h) : appareil de sortie, délai, synchronisation. Chaque
-// entrée : (clé anglaise, français).
+// French table of the Audio tab (i18n_fr.h): output device, delay, synchronization. Each entry: (English key,
+// French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

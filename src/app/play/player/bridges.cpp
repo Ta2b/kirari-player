@@ -1,5 +1,5 @@
-// Raccords de media vers audio et subs : le contrat est dans bridges.h ; ici, la lecture des paramètres
-// FFmpeg et du format mov_text (tx3g).
+// Bridges from media to audio and subs: the contract is in bridges.h; here, reading the FFmpeg parameters and
+// the mov_text format (tx3g).
 #include "app/play/player/bridges.h"
 
 #include <algorithm>
@@ -40,7 +40,7 @@ std::expected<audio::AudioCodecInfo, Refusal> audio_codec_info(const media::Trac
       .bit_rate = par.bit_rate};
   const auto extra = track.parameters->extradata();
   info.extradata.resize(extra.size());
-  if (!extra.empty()) std::memcpy(info.extradata.data(), extra.data(), extra.size());  // C18-11
+  if (!extra.empty()) std::memcpy(info.extradata.data(), extra.data(), extra.size());
   return info;
 }
 
@@ -70,7 +70,7 @@ audio::AudioPacket audio_packet(const media::Packet& packet) {
   const auto bytes = packet.data();
   audio::AudioPacket out{.pts_us = known_pts(packet.pts_us), .epoch = packet.epoch};
   out.data.resize(bytes.size());
-  if (!bytes.empty()) std::memcpy(out.data.data(), bytes.data(), bytes.size());  // C18-11 : un bloc
+  if (!bytes.empty()) std::memcpy(out.data.data(), bytes.data(), bytes.size());  // one block
   if (packet.av) {
     for (int i = 0; i < packet.av->side_data_elems; ++i) {
       const AVPacketSideData& side = packet.av->side_data[i];
@@ -82,13 +82,13 @@ audio::AudioPacket audio_packet(const media::Packet& packet) {
                                .bytes = std::vector<std::uint8_t>(side.data, side.data + side.size)});
     }
   }
-  // A16-14 : la source dit où la lecture reprend, même quand le seek a échoué et qu'elle revient en arrière.
+  // The source says where playback resumes, even when the seek failed and it goes back.
   out.discard_before_us = packet.discard_before_us;
   return out;
 }
 
 bool AudioBridge::try_push(media::Packet&& packet) {
-  if (packet.track != track_for(packet.epoch)) return true;  // une autre piste : écartée
+  if (packet.track != track_for(packet.epoch)) return true;  // another track: set aside
   return audio_.push_packet(audio_packet(packet));
 }
 
@@ -103,8 +103,8 @@ std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo&
     if (!extra.empty()) std::memcpy(header.data(), extra.data(), extra.size());
     return subs::SelectTrack{.id = id, .source = subs::AssStream{.header = std::move(header)}};
   }
-  // mov_text (MP4) : le texte derrière sa longueur, relu par SubsBridge ; WebVTT : le texte de la réplique
-  // (A18-15). Les balises de style de l'un et de l'autre ne sont pas rendues.
+  // mov_text (MP4): the text behind its length, read again by SubsBridge; WebVTT: the cue's text. The style
+  // tags of either are not rendered.
   if (track.codec == "subrip" || track.codec == "text" || track.codec == "srt" || track.codec == "mov_text" ||
       track.codec == "webvtt") {
     return subs::SelectTrack{.id = id, .source = subs::TextStream{}};
@@ -115,8 +115,8 @@ std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo&
 }
 
 std::span<const std::byte> mov_text_payload(std::span<const std::byte> packet) {
-  // tx3g (ISO 14496-17) : une longueur sur deux octets, gros-boutiste, puis le texte en UTF-8, puis les
-  // boîtes de style, laissées de côté.
+  // tx3g (ISO 14496-17): a two-byte big-endian length, then the text in UTF-8, then the style boxes, left
+  // aside.
   if (packet.size() < 2) return {};
   const std::size_t length =
       (std::to_integer<std::size_t>(packet[0]) << 8U) | std::to_integer<std::size_t>(packet[1]);
@@ -149,8 +149,8 @@ subs::TrackPacket subs_packet(const media::Packet& packet, bool mov_text) {
 }
 
 bool SubsBridge::try_push(media::Packet&& packet) {
-  if (packet.track != track_.load()) return true;  // piste non choisie : écartée
-  if (packet.pts_us == kNoPts) return true;        // sans instant, rien à afficher : écarté
+  if (packet.track != track_.load()) return true;  // track not chosen: set aside
+  if (packet.pts_us == kNoPts) return true;        // without an instant, nothing to display: set aside
   if (inbox_->try_push(subs_packet(packet, std::ranges::contains(mov_text_, packet.track)))) return true;
   refused_.store(true);
   return false;

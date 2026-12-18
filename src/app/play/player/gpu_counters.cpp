@@ -1,5 +1,5 @@
-// Les compteurs GPU de Windows : le contrat est dans gpu_counters.h ; ici, les lectures pures, puis le relevé
-// par PDH et la taille de la mémoire vidéo par DXGI.
+// Windows GPU counters: the contract is in gpu_counters.h; here, the pure readings, then the sampling through
+// PDH and the video memory size through DXGI.
 #include "app/play/player/gpu_counters.h"
 
 #include <algorithm>
@@ -34,7 +34,7 @@ char lower(char c) {
   return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
-// La position de luid_text dans name, sans tenir compte de la casse ; npos si absent.
+// The position of luid_text in name, ignoring case; npos if absent.
 std::size_t find_luid(std::string_view name, std::string_view luid_text) {
   if (luid_text.empty() || name.size() < luid_text.size()) return std::string_view::npos;
   for (std::size_t at = 0; at + luid_text.size() <= name.size(); ++at) {
@@ -49,7 +49,7 @@ std::size_t find_luid(std::string_view name, std::string_view luid_text) {
 }  // namespace
 
 std::string pdh_luid_text(const DeviceLuid& luid) {
-  // LUID { DWORD LowPart ; LONG HighPart } : les quatre premiers octets, puis les quatre suivants.
+  // LUID { DWORD LowPart; LONG HighPart }: the first four bytes, then the next four.
   std::uint32_t low = 0;
   std::uint32_t high = 0;
   std::memcpy(&low, luid.data(), sizeof(low));
@@ -58,7 +58,7 @@ std::string pdh_luid_text(const DeviceLuid& luid) {
 }
 
 unsigned engine_percent(std::span<const CounterValue> engines, std::string_view luid_text) {
-  // Le moteur est la fin du nom à partir du LUID : « luid_…_phys_0_eng_0_engtype_3D », sans le pid.
+  // The engine is the end of the name from the LUID: "luid_…_phys_0_eng_0_engtype_3D", without the pid.
   std::map<std::string, double> by_engine;
   for (const CounterValue& item : engines) {
     const std::size_t at = find_luid(item.name, luid_text);
@@ -80,17 +80,16 @@ unsigned adapter_mib(std::span<const CounterValue> memory, std::string_view luid
   return static_cast<unsigned>(bytes / (1024.0 * 1024.0));
 }
 
-// --- Relevé (Windows) ---
+// --- Sampling (Windows) ---
 
 #if defined(_WIN32)
 
 namespace {
 
-// Une carte intégrée annonce quelques centaines de Mio « dédiés » ; sa mémoire est celle du système,
-// partagée.
+// An integrated card announces a few hundred MiB as "dedicated"; its memory is the system's, shared.
 constexpr std::uint64_t kDedicatedFloor = 1024ULL * 1024ULL * 1024ULL;
 
-// Les instances d'un compteur à joker, lues après PdhCollectQueryData. Les noms sont en ASCII.
+// The instances of a wildcard counter, read after PdhCollectQueryData. The names are in ASCII.
 std::vector<CounterValue> instances(PDH_HCOUNTER counter) {
   DWORD bytes = 0;
   DWORD count = 0;
@@ -114,7 +113,7 @@ std::vector<CounterValue> instances(PDH_HCOUNTER counter) {
   return out;
 }
 
-// La mémoire de la carte annoncée par DXGI : dédiée, et partagée pour une carte intégrée.
+// The card's memory announced by DXGI: dedicated, and shared for an integrated card.
 std::pair<std::uint64_t, std::uint64_t> adapter_sizes(const DeviceLuid& luid) {
   IDXGIFactory4* factory = nullptr;
   if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory4), reinterpret_cast<void**>(&factory)))) return {0, 0};
@@ -137,7 +136,7 @@ std::pair<std::uint64_t, std::uint64_t> adapter_sizes(const DeviceLuid& luid) {
 struct WindowsGpuCounters::Impl {
   PDH_HQUERY query = nullptr;
   PDH_HCOUNTER engines = nullptr;
-  PDH_HCOUNTER memory = nullptr;  // dédiée, ou partagée pour une carte intégrée
+  PDH_HCOUNTER memory = nullptr;  // dedicated, or shared for an integrated card
   std::string luid_text;
   unsigned total_mib = 0;
 
@@ -155,7 +154,7 @@ std::unique_ptr<WindowsGpuCounters> WindowsGpuCounters::open(const DeviceLuid& l
   const auto [dedicated, shared] = adapter_sizes(luid);
   const bool integrated = dedicated < kDedicatedFloor && shared > 0;
   impl->total_mib = static_cast<unsigned>((integrated ? shared : dedicated) / (1024ULL * 1024ULL));
-  // Les noms anglais : ceux des compteurs suivent la langue de Windows.
+  // The English names: the counters' names follow Windows's language.
   if (PdhOpenQueryW(nullptr, 0, &impl->query) != ERROR_SUCCESS) return nullptr;
   if (PdhAddEnglishCounterW(impl->query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &impl->engines) !=
       ERROR_SUCCESS)
@@ -163,7 +162,7 @@ std::unique_ptr<WindowsGpuCounters> WindowsGpuCounters::open(const DeviceLuid& l
   const wchar_t* memory =
       integrated ? L"\\GPU Adapter Memory(*)\\Shared Usage" : L"\\GPU Adapter Memory(*)\\Dedicated Usage";
   if (PdhAddEnglishCounterW(impl->query, memory, 0, &impl->memory) != ERROR_SUCCESS) impl->memory = nullptr;
-  // Un pourcentage se calcule entre deux relevés : le premier sert de départ.
+  // A percentage is computed between two samples: the first one serves as the start.
   if (PdhCollectQueryData(impl->query) != ERROR_SUCCESS) return nullptr;
   return std::unique_ptr<WindowsGpuCounters>(new WindowsGpuCounters(std::move(impl)));
 }

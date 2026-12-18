@@ -1,4 +1,4 @@
-// La lecture en avance de la piste de sous-titres ; le contrat est dans subtitle_lead.h.
+// Reading the subtitle track ahead; the contract is in subtitle_lead.h.
 #include "app/play/session/subtitle_lead.h"
 
 #include <algorithm>
@@ -21,21 +21,21 @@ namespace kirari::app::play {
 
 namespace {
 
-// Boîte de subs pleine : on retente après ce temps, tant qu'aucun seek ne rend le paquet inutile.
+// subs's box full: retry after this time, as long as no seek makes the packet useless.
 constexpr auto kRetry = std::chrono::milliseconds(5);
-// Les répliques d'un conteneur suivent leur grappe de quelques secondes au plus : la lecture ne s'arrête
-// dans la vidéo qu'à cette marge au-delà de ce qui est voulu.
+// A container's lines follow their cluster by a few seconds at most: reading in the video only stops at this
+// margin beyond what is wanted.
 constexpr std::int64_t kGuardSlackUs = 2'000'000;
 
 }  // namespace
 
-// --- État partagé avec le thread ---
+// --- State shared with the thread ---
 
 struct SubtitleLead::Core {
   static constexpr std::int64_t kNothingRead = std::numeric_limits<std::int64_t>::min();
   struct Job {
     int track = 0;
-    std::optional<std::int64_t> place;  // où replacer le fichier avant de lire
+    std::optional<std::int64_t> place;  // where to place the file before reading
     std::uint64_t generation = 0;
   };
 
@@ -57,40 +57,41 @@ struct SubtitleLead::Core {
   void mark_stopped();
 
   SubtitleLeadConfig config;
-  std::unique_ptr<media::Demuxer> demuxer;  // écrit par le thread sous mutex, interrompu par le destructeur
-  std::optional<int> kept;                  // thread : la piste que garde le démultiplexeur
-  bool unusable = false;                    // thread : le fichier ne s'est pas ouvert une seconde fois
+  std::unique_ptr<media::Demuxer> demuxer;  // written by the thread under the mutex, interrupted by the
+                                            // destructor
+  std::optional<int> kept;                  // thread: the track the demuxer keeps
+  bool unusable = false;                    // thread: the file did not open a second time
 
   mutable std::mutex mutex;
   std::condition_variable_any wake;
   std::optional<int> track;
-  std::optional<std::int64_t> place;  // seek reçu, pas encore fait
+  std::optional<std::int64_t> place;  // seek received, not done yet
   std::int64_t want_us = kNothingRead;
-  std::int64_t read_us = kNothingRead;  // pts du dernier paquet lu depuis le dernier placement
+  std::int64_t read_us = kNothingRead;  // pts of the last packet read since the last placement
   std::int64_t delay_us = 0;
-  std::optional<Range> backfill;  // B17-07 : la plage plus ancienne, lue quand la première est finie
-  std::optional<Range> covered;   // la plage déjà lue pour la piste choisie
-  std::int64_t segment_from = 0;  // d'où la plage en cours a été placée
-  std::uint64_t generation = 0;   // change à chaque seek ou piste : un paquet d'avant est jeté
+  std::optional<Range> backfill;  // the older range, read when the first one is done
+  std::optional<Range> covered;   // the range already read for the chosen track
+  std::int64_t segment_from = 0;  // where the current range was placed from
+  std::uint64_t generation = 0;   // changes at each seek or track: a packet from before is thrown away
   std::uint64_t sent = 0;
-  bool ended = false;  // fin du fichier ou lecture refusée : rien jusqu'au prochain seek
+  bool ended = false;  // end of the file or read refused: nothing until the next seek
   bool busy = false;
-  bool stopped = false;  // le thread a rendu la main (sous mutex)
+  bool stopped = false;  // the thread has handed back control (under the mutex)
   std::condition_variable stopped_cv;
 };
 
-// --- Démarrage et arrêt ---
+// --- Start and stop ---
 
 SubtitleLead::SubtitleLead(SubtitleLeadConfig config) : core_(std::make_shared<Core>(std::move(config))) {
-  // B30-04 : un thread refusé par le système, ou une exception du corps (mémoire épuisée), ne doit ni arrêter
-  // le lecteur ni faire échouer l'ouverture : la lecture continue sans lecture en avance (la source livre
-  // encore les sous-titres, à partir du point clé d'un seek).
+  // A thread refused by the system, or an exception from the body (memory exhausted), must neither stop the
+  // player nor make the opening fail: playback continues without reading ahead (the source still delivers the
+  // subtitles, from the keyframe of a seek).
   auto started = start_thread("sous-titres en avance", ThreadReport([](const Refusal& refusal) {
                                 log_channel("app")->warn("sous-titres en avance : {} ({})",
                                                          name(refusal.code), refusal.detail);
                               }),
                               [core = core_](const std::stop_token& stop, const ThreadReport&) {
-                                // Rend la main au destructeur même si le corps lève.
+                                // Hands back control to the destructor even if the body throws.
                                 struct Stopped {
                                   Core& core;
                                   ~Stopped() { core.mark_stopped(); }
@@ -110,12 +111,11 @@ SubtitleLead::~SubtitleLead() {
   thread_.request_stop();
   {
     const std::scoped_lock lock(core_->mutex);
-    if (core_->demuxer)
-      core_->demuxer->interrupt();  // une lecture suspendue à un partage réseau rend la main
+    if (core_->demuxer) core_->demuxer->interrupt();  // a read stuck on a network share hands back control
   }
   core_->wake.notify_all();
-  // B30-01 : un read() bloqué dans le noyau (partage réseau muet) ne voit pas le drapeau d'interruption.
-  // Passé kSubtitleStopLimit, le thread est laissé à son sort au lieu de figer la fenêtre.
+  // A read() blocked in the kernel (silent network share) does not see the interrupt flag. Past
+  // kSubtitleStopLimit, the thread is left to its fate instead of freezing the window.
   {
     std::unique_lock lock(core_->mutex);
     if (core_->stopped_cv.wait_for(lock, kSubtitleStopLimit, [this] { return core_->stopped; })) return;
@@ -136,7 +136,7 @@ void SubtitleLead::Core::mark_stopped() {
   stopped_cv.notify_all();
 }
 
-// --- Demandes de main ---
+// --- Requests from main ---
 
 void SubtitleLead::select(std::optional<int> track) {
   Core& c = *core_;
@@ -145,10 +145,10 @@ void SubtitleLead::select(std::optional<int> track) {
     if (c.track == track) return;
     c.track = track;
     ++c.generation;
-    // La piste nouvelle se lit au seek qui suit le choix (Pipeline::select_subtitles).
+    // The new track is read at the seek that follows the choice (Pipeline::select_subtitles).
     c.place.reset();
     c.backfill.reset();
-    c.covered.reset();  // une autre piste : rien n'en a été lu
+    c.covered.reset();  // another track: nothing has been read from it
     c.ended = true;
   }
   c.wake.notify_all();
@@ -176,12 +176,12 @@ void SubtitleLead::follow(std::int64_t pts_us, std::int64_t delay_us) {
   {
     const std::scoped_lock lock(c.mutex);
     c.delay_us = delay_us;
-    if (delay_us >= 0) return;  // la source livre à temps : rien à lire en avance
+    if (delay_us >= 0) return;  // the source delivers in time: nothing to read ahead
     const std::int64_t want = pts_us - delay_us + kSubtitleLeadUs;
     if (want <= c.want_us) return;
     c.want_us = want;
-    // Délai devenu négatif en pleine lecture, ou rien lu encore : la lecture reprend à l'instant demandé,
-    // pas là où elle s'était arrêtée (tout le fichier d'entre les deux).
+    // Delay that became negative in the middle of playback, or nothing read yet: reading resumes at the
+    // requested instant, not where it stopped (the whole file in between).
     if (!c.place && c.read_us < pts_us - kSubtitleLeadUs) {
       ++c.generation;
       c.place = pts_us;
@@ -202,7 +202,7 @@ bool SubtitleLead::idle() const {
   return !core_->busy && !core_->wanted();
 }
 
-// --- Thread de lecture ---
+// --- Reading thread ---
 
 bool SubtitleLead::Core::wanted() const {
   return track.has_value() && (place.has_value() || (!ended && read_us < want_us) || backfill.has_value());
@@ -212,8 +212,8 @@ bool SubtitleLead::Core::is_covered(std::int64_t from, std::int64_t to) const {
   return covered && covered->from <= from && covered->to >= to;
 }
 
-// La plage lue depuis segment_from jusqu'à `to` s'ajoute à celle déjà lue si elles se touchent, la remplace
-// sinon (une seule plage est retenue : deux plages éloignées se relisent).
+// The range read from segment_from up to `to` is added to the one already read if they touch, replaces it
+// otherwise (only one range is kept: two distant ranges are read again).
 void SubtitleLead::Core::note_covered(std::int64_t to) {
   if (to < segment_from) return;
   if (covered && segment_from <= covered->to && to >= covered->from) {
@@ -231,7 +231,7 @@ void SubtitleLead::Core::run(const std::stop_token& stop) {
       busy = false;
       if (!wake.wait(lock, stop, [this] { return wanted(); }) || !track) return;
       busy = true;
-      // La première plage lue, la plus ancienne vient ensuite (seek), sans nouveau seek de la session.
+      // The first range read, the older one comes next (seek), without a new seek from the session.
       if (!place && (ended || read_us >= want_us) && backfill) {
         place = backfill->from;
         want_us = backfill->to;
@@ -247,8 +247,8 @@ void SubtitleLead::Core::run(const std::stop_token& stop) {
   }
 }
 
-// Ouvre le fichier au premier besoin, garde la piste choisie et place le fichier. false : rien à lire
-// jusqu'au prochain seek.
+// Opens the file at the first need, keeps the chosen track and places the file. false: nothing to read until
+// the next seek.
 bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
   const auto log = log_channel("app");
   const auto stop_reading = [this, &job] {
@@ -258,8 +258,7 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
   };
   if (unusable) return stop_reading();
   if (!demuxer) {
-    // B30-01 : l'arrêt atteint aussi l'ouverture, qui se fait avant que le destructeur puisse interrompre
-    // le démultiplexeur.
+    // The stop also reaches the opening, which happens before the destructor can interrupt the demuxer.
     auto opened = media::Demuxer::open(config.file, {.attachments = false}, stop);
     if (!opened) {
       if (stop.stop_requested()) return false;
@@ -270,12 +269,12 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
     }
     const std::scoped_lock lock(mutex);
     demuxer = std::make_unique<media::Demuxer>(std::move(*opened));
-    if (stop.stop_requested()) demuxer->interrupt();  // arrêté entre l'ouverture et ce verrou
+    if (stop.stop_requested()) demuxer->interrupt();  // stopped between the opening and this lock
   }
   if (kept != job.track) {
-    // B17-07 : la piste vidéo de référence reste lue (ses paquets sont jetés ici) : ses horodatages disent
-    // où en est le fichier, et la lecture s'arrête dès qu'il a dépassé ce qui est voulu, au lieu de
-    // traverser en silence toute une plage sans réplique jusqu'au paquet de sous-titres suivant.
+    // The reference video track stays read (its packets are thrown away here): its timestamps tell where the
+    // file is, and reading stops as soon as it has gone past what is wanted, instead of silently crossing a
+    // whole range without a line until the next subtitle packet.
     const std::array<int, 2> keep{job.track, config.reference};
     if (auto done = demuxer->keep_only(keep); !done) {
       log->debug("sous-titres en avance : piste {} : {}", job.track, done.error().detail);
@@ -300,7 +299,7 @@ void SubtitleLead::Core::read_one(const Job& job, const std::stop_token& stop) {
     const std::scoped_lock lock(mutex);
     if (generation == job.generation) {
       ended = true;
-      note_covered(std::numeric_limits<std::int64_t>::max() / 2);  // jusqu'à la fin du fichier
+      note_covered(std::numeric_limits<std::int64_t>::max() / 2);  // up to the end of the file
     }
     return;
   }
@@ -315,12 +314,12 @@ void SubtitleLead::Core::read_one(const Job& job, const std::stop_token& stop) {
   const std::scoped_lock lock(mutex);
   if (generation != job.generation) return;
   read_us = std::max(read_us, read.pts_us);
-  if (read_us >= want_us) note_covered(read_us);  // la plage n'est retenue qu'une fois lue en entier
+  if (read_us >= want_us) note_covered(read_us);  // the range is only kept once read in full
   if (pushed) ++sent;
 }
 
-// Un paquet vidéo passé au-delà de ce qui est voulu (marge kGuardSlackUs) : plus aucune réplique d'avant
-// n'est à lire. Un délai négatif qui s'aggrave reprendra à la suite (follow).
+// A video packet beyond what is wanted (margin kGuardSlackUs): no earlier line remains to be read. A negative
+// delay that gets worse will resume from there (follow).
 void SubtitleLead::Core::note_video(std::int64_t pts_us, std::uint64_t at_generation) {
   const std::scoped_lock lock(mutex);
   if (generation != at_generation || pts_us == kNoPts || pts_us < want_us + kGuardSlackUs) return;
@@ -328,8 +327,8 @@ void SubtitleLead::Core::note_video(std::int64_t pts_us, std::uint64_t at_genera
   note_covered(read_us);
 }
 
-// Retente tant que la boîte de subs est pleine ; false si un seek, un changement de piste ou l'arrêt rend
-// le paquet inutile.
+// Retries as long as subs's box is full; false if a seek, a track change or the stop makes the packet
+// useless.
 bool SubtitleLead::Core::push(subs::TrackPacket packet, std::uint64_t at_generation,
                               const std::stop_token& stop) {
   while (!config.inbox->try_push(std::move(packet))) {  // NOLINT(bugprone-use-after-move) : rendu intact

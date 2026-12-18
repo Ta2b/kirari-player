@@ -1,5 +1,5 @@
-// Le profil GPU de fin de lecture (chantier 0.2, gpu/gpu_profile.h) : au journal, dans <stats>.gpu.tsv à côté
-// de --stats, et dans la mesure du banc (--bench-out) déjà écrite.
+// The end-of-playback GPU profile (gpu/gpu_profile.h): in the log, in <stats>.gpu.tsv next to --stats, and in
+// the benchmark measurement (--bench-out) already written.
 #pragma once
 
 #include <cstdint>
@@ -15,25 +15,25 @@
 
 namespace kirari::app::play {
 
-// « run.tsv » → « run.gpu.tsv ».
+// "run.tsv" → "run.gpu.tsv".
 std::filesystem::path gpu_profile_path(const std::filesystem::path& stats);
 
 void keep_gpu_profile(std::span<const gpu::GpuStageSummary> stages,
                       const std::optional<std::filesystem::path>& stats,
                       const std::optional<std::filesystem::path>& bench_out);
 
-// La chaîne qu'un essai du banc a jouée, pour sa mesure.
+// The chain a benchmark run played, for its measurement.
 struct BenchChain {
   Tier level = Tier::Normal;
-  std::int64_t period_us = 0;  // période de l'écran ; 0 : inconnue
+  std::int64_t period_us = 0;  // the screen's period; 0: unknown
   int work_height = 0;
   std::string rife_model;
   std::string span_variant;
-  std::string engine;  // le moteur en service (« cuda », « vulkan »)
+  std::string engine;  // the engine in use ("cuda", "vulkan")
 };
 
-// Écrit la mesure du banc (--bench-out, auto_bench.h) : ce que la lecture a présenté et la chaîne jouée. Un
-// échec d'écriture va au journal.
+// Writes the benchmark measurement (--bench-out, auto_bench.h): what playback presented and the played chain.
+// A write failure goes to the log.
 void write_bench_reading(const std::filesystem::path& file, const GpuFacts& gpu, const FrameStats& seen,
                          const BenchChain& chain);
 

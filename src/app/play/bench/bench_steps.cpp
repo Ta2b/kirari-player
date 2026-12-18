@@ -1,4 +1,4 @@
-// Les étapes du banc, sa barre et ses phrases d'échec ; le contrat est dans bench_steps.h.
+// The bench's steps, its bar and its failure sentences; the contract is in bench_steps.h.
 #include "app/play/bench/bench_steps.h"
 
 #include <algorithm>
@@ -12,12 +12,12 @@
 namespace kirari::app::play {
 namespace {
 
-// Le poids de chaque étape dans la barre globale : la préparation et les essais pèsent le plus.
+// The weight of each step in the global bar: preparation and the runs weigh the most.
 constexpr std::array<float, kBenchSteps> kWeights{0.3F, 0.4F, 0.3F};
 
 bool looks_like_error(std::string_view line) {
   const std::string text = core::ascii_lower(line);
-  // « échec » s'écrit en échappement : ce mot est lu dans le journal, pas affiché.
+  // "échec" is written as an escape: this word is read in the log, not displayed.
   for (const std::string_view word :
        {"[error]", "[critical]", "erreur", "refus", "\u00e9chec", "failed", "error"})
     if (text.contains(word)) return true;
@@ -57,8 +57,8 @@ BenchProgress::View BenchProgress::get() const {
 
 std::string strip_log_prefix(std::string_view line) {
   std::size_t at = 0;
-  // Les groupes « [...] » du début : horodatage, canal, niveau. Un essai en imbrique plusieurs (sa ligne est
-  // reprise par le journal du parent).
+  // The leading "[...]" groups: timestamp, channel, level. A run nests several (its line is taken over by the
+  // parent's log).
   while (at < line.size() && line[at] == '[') {
     const std::size_t close = line.find(']', at);
     if (close == std::string_view::npos) break;
@@ -82,7 +82,7 @@ void ChildTail::add(std::string_view line) {
 }
 
 std::string ChildTail::problem() const {
-  // Une ligne que le journal a marquée [error] ou [critical] d'abord, puis une qui parle d'erreur.
+  // A line the log marked [error] or [critical] first, then one that talks about an error.
   for (auto it = lines_.rbegin(); it != lines_.rend(); ++it) {
     const std::string text = core::ascii_lower(*it);
     if (text.contains("[error]") || text.contains("[critical]")) return strip_log_prefix(*it);
@@ -117,7 +117,7 @@ std::string explain_trial(std::string_view what, const onnx::ProcessExit& exit, 
       why = i18n::tr_format("the test player stopped ({})", onnx::describe(exit));
       break;
   }
-  // Un délai dépassé n'a pas de ligne d'erreur : la dernière ligne n'est qu'un message de progression.
+  // An exceeded delay has no error line: the last line is only a progress message.
   if (!problem.empty() && exit.kind != onnx::ExitKind::TimedOut) why = std::format("{} — {}", problem, why);
   return i18n::tr_format("Test {} produced nothing: {}", what, why);
 }

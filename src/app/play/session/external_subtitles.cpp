@@ -1,5 +1,5 @@
-// La recherche des sous-titres voisins ; le contrat est dans external_subtitles.h. Ce fichier ajoute la
-// comparaison des noms sans balises (P3.80) et la langue lue dans le nom.
+// The search for neighbouring subtitles; the contract is in external_subtitles.h. This file adds the
+// comparison of names without tags and the language read in the name.
 #include "app/play/session/external_subtitles.h"
 
 #include <algorithm>
@@ -21,8 +21,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Le premier jeton après le nom de la vidéo qui est une langue connue : sa balise (« fr », « eng ») et son
-// nom. Les jetons se séparent par un point, un tiret bas ou une espace (« 2_English », « Subs/fr »).
+// The first token after the video's name that is a known language: its tag ("fr", "eng") and its name. Tokens
+// are separated by a dot, an underscore or a space ("2_English", "Subs/fr").
 std::pair<std::string, std::string> language_of(std::string_view tags) {
   std::size_t at = 0;
   while (at < tags.size()) {
@@ -32,7 +32,7 @@ std::pair<std::string, std::string> language_of(std::string_view tags) {
     if (!tag.empty()) {
       const std::string name = language_name(tag);
       if (!name.empty() && name != tag) return {tag, name};
-      for (const Language& known : menu_languages()) {  // « English », « French » en toutes lettres
+      for (const Language& known : menu_languages()) {  // "English", "French" spelled out
         if (core::ascii_lower(std::string(known.name)) == tag)
           return {std::string(known.code), language_name(known.code)};
       }
@@ -47,8 +47,8 @@ bool is_subtitle(const std::filesystem::path& path) {
   return extension == ".ass" || extension == ".ssa" || extension == ".srt";
 }
 
-// Le nom sans les balises entre crochets ou parenthèses (« [Groupe] », « [1080p] », « (BD) »), les tirets
-// bas en espaces, les espaces fusionnées (P3.80) : « [G] Show_-_01 [1080p] » et « Show - 01 » se valent.
+// The name without the tags in brackets or parentheses ("[Group]", "[1080p]", "(BD)"), underscores as spaces,
+// spaces merged: "[G] Show_-_01 [1080p]" and "Show - 01" are equal.
 std::string loose(std::string_view name) {
   std::string out;
   int depth = 0;
@@ -66,12 +66,12 @@ std::string loose(std::string_view name) {
   return out;
 }
 
-// Ce qui suit le nom de la vidéo dans le nom du sous-titre (« .fr »), ou rien si ce n'est pas le sien.
+// What follows the video's name in the subtitle's name (".fr"), or nothing if it is not its own.
 std::optional<std::string> tags_after(const std::string& name, const std::string& stem) {
   for (const auto& [n, v] : {std::pair{name, stem}, std::pair{loose(name), loose(stem)}}) {
     if (v.empty() || !n.starts_with(v)) continue;
     std::string rest = n.substr(v.size());
-    if (rest.empty() || rest.front() == '.') return rest;  // « Épisode 010.srt » n'est pas « Épisode 01 »
+    if (rest.empty() || rest.front() == '.') return rest;  // "Épisode 010.srt" is not "Épisode 01"
   }
   return std::nullopt;
 }
@@ -99,8 +99,8 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
       video.has_parent_path() ? video.parent_path() : std::filesystem::path(".");
   const std::string stem = core::ascii_lower(core::to_utf8(video.stem()));
   if (stem.empty()) return found;
-  // Le dossier de la vidéo, puis ses dossiers Subs/ (P3.80) : un fichier au nom de la vidéo, ou tout fichier
-  // d'un sous-dossier Subs/<nom de la vidéo>/ (« Subs/Episode 01/2_English.srt »).
+  // The video's folder, then its Subs/ folders: a file with the video's name, or any file of a Subs/<video
+  // name>/ subfolder ("Subs/Episode 01/2_English.srt").
   std::vector<std::filesystem::path> dirs{dir};
   std::error_code error;
   std::size_t scanned = 0;
@@ -111,7 +111,7 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
           kMaxScannedEntries);
       break;
     }
-    std::error_code entry;  // C35-06 : une entrée illisible n'arrête pas le parcours
+    std::error_code entry;  // an unreadable entry does not stop the walk
     if (it->is_directory(entry) && is_subs_dir(core::ascii_lower(core::to_utf8(it->path().filename()))))
       dirs.push_back(it->path());
   }
@@ -128,11 +128,11 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
       }
       const std::filesystem::path& path = it->path();
       const std::string name = core::ascii_lower(core::to_utf8(path.stem()));
-      std::error_code entry;  // distinct de celui de l'itérateur (C35-06)
+      std::error_code entry;  // distinct from the iterator's
       if (d > 0 && it->is_directory(entry)) {
         if (tags_after(core::ascii_lower(core::to_utf8(path.filename())), stem)) {
           std::error_code inner;
-          std::size_t inside = 0;  // la même borne que les deux autres parcours (C35-06)
+          std::size_t inside = 0;  // the same bound as the two other walks
           for (std::filesystem::directory_iterator sub(path, inner), stop;
                !inner && sub != stop && ++inside <= kMaxScannedEntries; sub.increment(inner)) {
             std::error_code file_error;
@@ -142,13 +142,13 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
         }
         continue;
       }
-      // B35-07 : le nom d'abord, un stat par entrée seulement pour ce qui commence comme la vidéo.
+      // The name first, a stat per entry only for what starts like the video.
       if (!is_subtitle(path)) continue;
       const auto rest = tags_after(name, stem);
       if (rest && it->is_regular_file(entry)) add(found, path, *rest);
     }
   }
-  // La langue voulue d'abord : la coupe à kMaxExternalSubtitles ne doit pas la laisser de côté.
+  // The wanted language first: the cut at kMaxExternalSubtitles must not leave it out.
   std::ranges::sort(found, {}, [&](const ExternalSubtitle& s) {
     return std::pair(-media::language_score(wanted, s.language), core::to_utf8(s.path.filename()));
   });

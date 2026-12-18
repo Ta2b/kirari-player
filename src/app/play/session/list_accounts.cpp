@@ -1,4 +1,4 @@
-// Les comptes des listes d'anime (list_accounts.h).
+// The anime list accounts (list_accounts.h).
 #include "app/play/session/list_accounts.h"
 
 #include <algorithm>
@@ -26,7 +26,7 @@ std::mutex& writers() {
   return mutex;
 }
 
-// Une ligne illisible est ignorée : son compte se reconnecte.
+// An unreadable line is ignored: its account reconnects.
 ListAccounts parse_accounts(std::string_view text) {
   ListAccounts accounts;
   for (const std::string_view line : tsv::lines(text)) {

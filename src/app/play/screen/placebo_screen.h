@@ -1,6 +1,6 @@
-// L'écran du lecteur : fenêtre SDL3, appareil Vulkan et swapchain libplacebo, ring de sortie exporté vers
-// CUDA, composition des slots avec sous-titres et OSD. Le contrat qu'il tient est celui de Screen
-// (links.h) et du ring (core/ring.h).
+// The player's screen: SDL3 window, Vulkan device and libplacebo swapchain, output ring exported to CUDA,
+// composition of the slots with subtitles and OSD. The contract it holds is that of Screen (links.h) and of
+// the ring (core/ring.h).
 #pragma once
 
 #include <cstdint>
@@ -35,14 +35,14 @@ struct pl_frame;
 
 namespace kirari::app::play {
 
-// Images que la file de l'écran (FIFO) garde au plus : deux suffisent à ne pas manquer de vsync
-// quand le rendu tient dans la période, et chacune de plus retarde l'image d'une période.
+// Images the screen's queue (FIFO) keeps at most: two are enough not to miss a vsync when rendering fits in
+// the period, and each one more delays the frame by a period.
 inline constexpr int kSwapchainDepth = 2;
 
 class LiveSettings;
 class SourceGrader;
 
-// Une capture d'écran relue de la carte : RGBA 8 bits sRGB, ligne par ligne sans marge.
+// A screenshot read back from the card: 8-bit sRGB RGBA, row by row without padding.
 struct ScreenCapture {
   int width = 0;
   int height = 0;
@@ -54,137 +54,137 @@ struct ScreenOptions {
   int width = 1280;
   int height = 720;
   bool fullscreen = false;
-  bool hidden = false;  // fenêtre minuscule sans bordure ni focus (--window pour l'évaluation sans --hidden)
-  // Les essais du bench (--hidden) : aucune fenêtre visible. Chaque image se rend en entier dans une image
-  // hors écran de offscreen_width × offscreen_height (la taille de l'écran), à la cadence de l'écran, avec
-  // deux images en file comme la swapchain : la même charge du GPU que la lecture, sans rien montrer.
+  bool hidden = false;  // tiny window without border or focus (--window for evaluation without --hidden)
+  // The bench runs (--hidden): no visible window. Each frame is rendered whole into an offscreen image of
+  // offscreen_width × offscreen_height (the screen's size), at the screen's frame rate, with two images
+  // queued like the swapchain: the same GPU load as playback, without showing anything.
   bool offscreen = false;
   int offscreen_width = 1920;
   int offscreen_height = 1080;
-  bool hdr = true;  // HDR10 (PQ, BT.2020) si l'écran l'offre, SDR sinon
-  // --hdr-metadata : la luminosité SDR de KDE (nits). La sortie HDR10 annonce alors son vrai maximum, et le
-  // grade fait lui-même la compression que KWin ferait sans métadonnées (render::Grade::set_kwin_match).
+  bool hdr = true;  // HDR10 (PQ, BT.2020) if the screen offers it, SDR otherwise
+  // --hdr-metadata: KDE's SDR brightness (nits). The HDR10 output then announces its true maximum, and the
+  // grade itself does the compression KWin would do without metadata (render::Grade::set_kwin_match).
   std::optional<double> kde_sdr_nits;
-  bool kde_sdr_auto = false;    // la luminosité SDR du contrat d'écran (KDE), kde_sdr_nits en repli
-  bool allow_software = false;  // appareil Vulkan logiciel (lavapipe) accepté : essais sans GPU
+  bool kde_sdr_auto = false;    // the screen contract's SDR brightness (KDE), kde_sdr_nits as a fallback
+  bool allow_software = false;  // software Vulkan device (lavapipe) accepted: runs without a GPU
   std::string
-      device_name;  // la carte demandée (play.toml, engines.gpu) ; absente ou vide : libplacebo choisit
-  // --present : le retour de présentation (chantier 6, present_level.h). Le lecteur passe toujours celui des
-  // options (wait par défaut, options.h, player.cpp) : la valeur ci-dessous n'est jamais prise.
+      device_name;  // the requested card (play.toml, engines.gpu); absent or empty: libplacebo chooses
+  // --present: the presentation feedback (present_level.h). The player always passes the options' one (wait
+  // by default, options.h, player.cpp): the value below is never taken.
   PresentWanted present = PresentWanted::Open;
-  // --swap-mode : le mode de présentation de la swapchain (cadence_watch.h) ; libplacebo retombe sur FIFO si
-  // la surface ne l'offre pas.
+  // --swap-mode: the swapchain's present mode (cadence_watch.h); libplacebo falls back to FIFO if the surface
+  // does not offer it.
   SwapMode swap_mode = SwapMode::Fifo;
-  // Le cache des shaders et pipelines de libplacebo (le grade, ses passes, les LUT) : relu à l'ouverture,
-  // gardé à la fermeture. Sans lui, tout se recompile à chaque lancement. Vide : pas de cache.
+  // The cache of libplacebo's shaders and pipelines (the grade, its passes, the LUTs): read at opening, kept
+  // at closing. Without it, everything recompiles at each launch. Empty: no cache.
   std::filesystem::path shader_cache;
-  // --stats avec le retour wp_presentation (--present, niveau Wayland) : <stats>.screen.tsv, les horodatages
-  // du compositeur (0.7). Vide : rien.
+  // --stats with the wp_presentation feedback (--present, Wayland level): <stats>.screen.tsv, the
+  // compositor's timestamps. Empty: nothing.
   std::filesystem::path screen_stamps;
 };
 
 class PlaceboScreen final : public Screen {
  public:
-  // SDL doit être initialisé (vidéo). Refus : fenêtre, instance, appareil ou swapchain
-  // impossibles (DeviceMismatch, LibraryUnavailable).
+  // SDL must be initialized (video). Refusals: window, instance, device or swapchain impossible
+  // (DeviceMismatch, LibraryUnavailable).
   static std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open(const ScreenOptions& options);
   ~PlaceboScreen() override;
   PlaceboScreen(const PlaceboScreen&) = delete;
   PlaceboScreen& operator=(const PlaceboScreen&) = delete;
 
-  // L'appareil de rendu : son UUID choisit le GPU de CUDA et de NVDEC.
+  // The rendering device: its UUID chooses the GPU of CUDA and NVDEC.
   const GpuDevice& device() const;
-  // L'appareil Vulkan prêté à FFmpeg (vulkan_share.h) : le décodeur Vulkan Video y décode des
-  // images que le backend Vulkan lit en place ; nullptr si FFmpeg ne l'a pas accepté.
+  // The Vulkan device lent to FFmpeg (vulkan_share.h): the Vulkan Video decoder decodes there frames the
+  // Vulkan backend reads in place; nullptr if FFmpeg did not accept it.
   const media::HwDeviceSource* shared_devices() const;
-  // Le même, en AVHWDeviceContext emprunté, pour l'encodeur de l'export ; nullptr sans partage.
+  // The same, as a borrowed AVHWDeviceContext, for the export's encoder; nullptr without sharing.
   AVBufferRef* vulkan_device() const;
-  // Ce que Vulkan dit de l'appareil pour l'écran de bienvenue : sa mémoire locale (le plus grand
-  // tas DEVICE_LOCAL) et les matrices coopératives (les cœurs Tensor d'une RTX).
+  // What Vulkan says about the device for the welcome screen: its local memory (the largest DEVICE_LOCAL
+  // heap) and cooperative matrices (an RTX's Tensor cores).
   struct DeviceFacts {
     std::string name;              // VkPhysicalDeviceProperties::deviceName
     std::uint32_t pci_vendor = 0;  // vendorID
-    std::string driver;            // driverVersion, en décimal
+    std::string driver;            // driverVersion, in decimal
     std::uint64_t vram_bytes = 0;
-    // Le plus grand tas visible de l'hôte parmi ceux de la VRAM : ~256 Mio sans Resizable BAR,
-    // la VRAM entière avec ; 0 si aucun type DEVICE_LOCAL | HOST_VISIBLE.
+    // The largest host-visible heap among the VRAM ones: ~256 MiB without Resizable BAR, the whole VRAM with
+    // it; 0 if there is no DEVICE_LOCAL | HOST_VISIBLE type.
     std::uint64_t host_visible_vram_bytes = 0;
     bool cooperative_matrix = false;
-    // A37-11 : NVK, le pilote libre de Mesa (VK_DRIVER_ID_MESA_NVK) ; sa version n'a pas le codage de NVIDIA.
+    // NVK, Mesa's open driver (VK_DRIVER_ID_MESA_NVK); its version does not have NVIDIA's encoding.
     bool mesa_nvk = false;
   };
   DeviceFacts device_facts() const;
-  // Les noms de toutes les cartes Vulkan du système, pour le choix de la carte (portables à deux cartes).
+  // The names of all Vulkan cards in the system, for choosing the card (laptops with two cards).
   std::vector<std::string> device_names() const;
   SDL_Window* window() const;
   int swapchain_depth() const;
-  // Ce que l'écran présente : sa sortie (sRGB ou PQ) et son type, pour l'OSD.
+  // What the screen presents: its output (sRGB or PQ) and its type, for the OSD.
   std::string output_description() const;
-  // Faux quand le grade n'a pas pu se créer sur ce GPU (ses hooks refusés) : l'image passe sans lui.
+  // False when the grade could not be created on this GPU (its hooks refused): the frame goes through without
+  // it.
   bool has_grade() const;
 
-  // Crée le ring : count slots RGBA16 (ou RGB10A2, si format le demande et que l'appareil le prend) de
-  // width × height, exportés (mémoire et sémaphore timeline) et cédés à CUDA en disposition GENERAL,
-  // prêts pour la première écriture.
+  // Creates the ring: count RGBA16 slots (or RGB10A2, if format requests it and the device takes it) of width
+  // × height, exported (memory and timeline semaphore) and handed over to CUDA in the GENERAL layout, ready
+  // for the first write.
   std::expected<std::vector<RingSlotDesc>, Refusal> create_ring(int width, int height, std::uint32_t count,
                                                                 bool external = true,
                                                                 RingFormat format = RingFormat::Rgba16Unorm);
-  // Le grade avant le warp (source_grade.h) pour l'étage d'agrandissement : ses deux images au protocole du
-  // ring (external : cédées à CUDA), la génération du ring courant.
+  // The grade before the warp (source_grade.h) for the upscaling stage: its two images on the ring protocol
+  // (external: handed over to CUDA), the current ring's generation.
   std::shared_ptr<SourceGrader> source_grader(bool external, std::uint32_t generation);
-  // Détruit le ring et l'image composée gardée (A33-01) : à la fermeture d'une chaîne, après le backend qui
-  // importait le ring, pour que l'accueil et la calibration retrouvent la mémoire vidéo.
+  // Destroys the ring and the kept composed image: when a chain closes, after the backend that imported the
+  // ring, so that the home screen and the calibration get the video memory back.
   void release_ring();
-  // Couleur des images du ring : celle de la source (l'agrandissement ne la change pas).
+  // Colour of the ring's frames: the source's (upscaling does not change it).
   void set_source_color(const ColorInfo& color);
-  // Forme du pixel de la vidéo (SAR, largeur / hauteur) : l'image s'affiche étirée de ce rapport.
+  // The video's pixel shape (SAR, width / height): the frame is displayed stretched by this ratio.
   void set_sample_aspect(double sar);
-  // Grade (render/grade.h) posé sur OUTPUT : celui du PQ sur une sortie HDR10, celui du SDR sur une
-  // sortie SDR BT.709 (sRGB, gamma 2,2 ou 2,4) ; rien : sans grade.
+  // Grade (render/grade.h) applied on OUTPUT: the PQ one on an HDR10 output, the SDR one on an SDR BT.709
+  // output (sRGB, gamma 2.2 or 2.4); nothing: without a grade.
   void set_grade(const render::GradeChoice& choice);
-  // Le même, à partir de la première image présentée après after (pts et époque de la dernière image reçue
-  // du GPU) : le grade change avec le plan de l'image que le GPU vient de traiter, et les images
-  // déjà prêtes devant elle, encore de la scène d'avant, gardent l'ancien grade. Repli au bout de 250 ms
-  // (pause, seek).
+  // The same, from the first frame presented after after (pts and epoch of the last frame received from the
+  // GPU): the grade changes with the shot of the frame the GPU has just processed, and the frames already
+  // ready ahead of it, still from the previous scene, keep the old grade. Fallback after 250 ms (pause,
+  // seek).
   void set_grade_after(const render::GradeChoice& choice, const RingFrame& after);
-  // Les LUT du look (render/grade.h : set_looks) ; nullptr : aucune. Refus si libplacebo ne lit pas la
+  // The look's LUTs (render/grade.h: set_looks); nullptr: none. Refusal if libplacebo does not read the
   // texture.
   std::expected<void, Refusal> set_looks(const std::array<const render::CubeLut*, render::kLookSlots>& luts);
-  // Composition finale : filtre qui étire vers la fenêtre, débandage, netteté (0 à 100 %, render/sharpen.h) ;
-  // sans effet sur l'export.
+  // Final composition: filter that stretches to the window, debanding, sharpening (0 to 100 %,
+  // render/sharpen.h); no effect on the export.
   void set_finish(FinalScaler scaler, bool deband, int sharpness);
-  // Le grain AV1 resynthétisé (render/film_grain.h), de 0 à 100 % ; posé à l'ouverture de la chaîne.
+  // Resynthesized AV1 grain (render/film_grain.h), from 0 to 100 %; set when the chain opens.
   void set_grain(int percent);
-  // Le limiteur de flashs (media/flash_dimmer.h) : pour le pts de l'image montrée, les gains de ses cases,
-  // posés avant Anime4K, la netteté et le grade (render/flash_dim.h). Vide : aucun.
+  // The flash limiter (media/flash_dimmer.h): for the shown frame's pts, its cells' gains, applied before
+  // Anime4K, sharpening and the grade (render/flash_dim.h). Empty: none.
   using FlashDims = std::function<std::optional<media::FlashDim>(std::int64_t pts_us)>;
   void set_flash_dims(FlashDims dims);
-  // Anime4K (render/anime4k.h) posé sur MAIN devant la netteté et le grade, pour la chaîne qui s'ouvre ; rien
-  // : retiré. Ses shaders se lisent ici : un refus (VendorCallFailed) laisse l'image sans lui.
+  // Anime4K (render/anime4k.h) applied on MAIN before sharpening and the grade, for the chain that opens;
+  // nothing: removed. Its shaders are read here: a refusal (VendorCallFailed) leaves the frame without it.
   std::expected<void, Refusal> set_anime4k(const std::optional<render::Anime4kChoice>& choice);
-  // Les hooks d'Anime4K posés, pour l'export qui rend le ring lui-même (vide sans Anime4K).
+  // The applied Anime4K hooks, for the export that renders the ring itself (empty without Anime4K).
   std::span<const pl_hook* const> anime4k_hooks() const;
-  bool hdr_output() const;  // la dernière présentation était en PQ
-  // Sortie SDR même sur un écran HDR (HDR du système absent ou trop sombre, system_hdr) : la swapchain change
-  // d'espace de couleur à la présentation suivante, sans réouverture. Faux : HDR10 si l'écran en reçoit et
-  // que --sdr ne l'a pas coupé.
+  bool hdr_output() const;  // the last presentation was in PQ
+  // SDR output even on an HDR screen (system HDR absent or too dark, system_hdr): the swapchain changes
+  // colour space at the next presentation, without reopening. False: HDR10 if the screen accepts it and --sdr
+  // has not turned it off.
   void set_sdr_output(bool sdr);
-  // Vrai noir OLED : ces niveaux (0 à 1, dans la couleur des images du ring : SDR, ou PQ après
-  // TrueHDR) passent par libplacebo et le grade en cours sans le vrai noir ; rend leurs nits en
-  // sortie (PQ, ou SDR à son blanc). Rendu à part (renderer et grade propres), relu tout de suite.
+  // OLED true black: these levels (0 to 1, in the colour of the ring's frames: SDR, or PQ after TrueHDR) go
+  // through libplacebo and the current grade without true black; returns their nits at the output (PQ, or SDR
+  // at its white). Rendered separately (own renderer and grade), read back at once.
   std::expected<std::vector<double>, Refusal> grade_ramp(std::span<const float> levels);
-  // Soumet le travail en attente (rendus, cessions de slots) sans l'attendre.
+  // Submits the pending work (renders, slot handovers) without waiting for it.
   void flush();
-  // La prochaine présentation est aussi rendue en SDR hors écran et écrite en PPM (P6) : ce
-  // que montre la fenêtre, pour le vérifier sans capture d'écran.
-  // count > 1 : autant de présentations de suite, « nom-001.pq.ppm », « nom-002.pq.ppm »…
+  // The next presentation is also rendered in SDR offscreen and written as PPM (P6): what the window shows,
+  // to check it without a screenshot. count > 1: as many presentations in a row, "name-001.pq.ppm",
+  // "name-002.pq.ppm"…
   void snapshot_next(std::filesystem::path path, int count = 1);
-  // Capture d'écran (touches s et Maj+S de mpv) : la prochaine présentation est rendue une fois de
-  // plus, en SDR, sans l'interface ni les messages, avec ou sans les sous-titres ; take_capture la rend
-  // ensuite.
+  // Screenshot (mpv's s and Shift+S keys): the next presentation is rendered once more, in SDR, without the
+  // interface or the messages, with or without the subtitles; take_capture then returns it.
   void screenshot_next(bool subtitles);
   std::optional<ScreenCapture> take_capture();
-  // Détruit les textures de l'interface (placebo_imgui.h) : avant l'écran, contexte ImGui vivant.
+  // Destroys the interface's textures (placebo_imgui.h): before the screen, with the ImGui context alive.
   void release_ui(ImGuiPlatformIO& platform);
 
   OutputSize size() const override;
@@ -196,13 +196,13 @@ class PlaceboScreen final : public Screen {
   std::optional<std::int64_t> written_at(const RingFrame& frame) override;
   bool wakes_on_write() const override;
   std::optional<core::VblankGrid> vblank_grid() const override;
-  // Le VRR tel que present timing le dit (6.10) : armé, non armé, ou rien (niveau sans cette lecture).
+  // VRR as present timing says it: armed, not armed, or nothing (a level without this reading).
   std::optional<bool> vrr_armed() const;
-  // Vrai une fois quand cet état vient de changer : main le relit sans attendre son tour.
+  // True once when this state has just changed: main reads it again without waiting its turn.
   bool vrr_changed();
-  // Le veilleur d'écriture le temps d'une chaîne : waker réveille main ; nullptr l'arrête.
+  // The write watcher for the duration of a chain: waker wakes main; nullptr stops it.
   void watch_writes(void (*waker)(void*), void* context);
-  // Le contrat d'écran relu (8.2, display_contract.h) : gardé pour le grade.
+  // The screen contract read again (display_contract.h): kept for the grade.
   void set_contract(const render::DisplayContract& contract);
   const std::optional<render::DisplayContract>& contract() const;
   void new_scene() override;
@@ -210,14 +210,14 @@ class PlaceboScreen final : public Screen {
   bool fullscreen() const override;
 
  private:
-  friend class FrameExport;  // l'export rend les slots du ring avec l'appareil de l'écran
+  friend class FrameExport;  // the export renders the ring's slots with the screen's device
   struct Impl;
   std::expected<bool, Refusal> acquire(OutputSize& out, pl_frame& target);
   explicit PlaceboScreen(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;
 };
 
-// release_ring à la sortie de la portée : déclaré avant le backend d'une chaîne, il passe après lui.
+// release_ring on leaving the scope: declared before a chain's backend, it runs after it.
 class RingRelease {
  public:
   explicit RingRelease(PlaceboScreen& screen) : screen_(screen) {}
@@ -231,7 +231,7 @@ class RingRelease {
   PlaceboScreen& screen_;
 };
 
-// Le veilleur d'écriture le temps d'une portée (run_chain) : waker nul, aucun veilleur.
+// The write watcher for the duration of a scope (run_chain): null waker, no watcher.
 class WriteWatch {
  public:
   WriteWatch(PlaceboScreen& screen, void (*waker)(void*), void* context) : screen_(screen) {

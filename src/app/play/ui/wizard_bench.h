@@ -1,6 +1,6 @@
-// Le banc de l'assistant (wizard.h, écran « Kirari mesure votre carte ») : la calibration de la machine
-// (machine_calibration.h) bornée par les goûts, sur son thread, pendant que l'assistant se dessine. Le
-// résultat dit, étage par étage, ce qui est gardé ou retiré, et devient la chaîne de l'Auto.
+// The assistant's bench (wizard.h, "Measuring your card" screen): the machine calibration
+// (machine_calibration.h) bounded by the tastes, on its thread, while the assistant is drawn. The result
+// says, stage by stage, what is kept or removed, and becomes Auto's chain.
 #pragma once
 
 #include <cstdint>
@@ -20,31 +20,31 @@
 
 namespace kirari::app::play {
 
-// Ce que l'écran montre du banc en cours.
+// What the screen shows of the bench in progress.
 struct WizardBenchView {
   bool running = false;
   float fraction = 0.0F;
-  std::string note;  // une construction de moteur en cours, sinon vide
+  std::string note;  // an engine build in progress, otherwise empty
 };
 
-// Le banc lancé depuis l'assistant. Détruit, il arrête les essais en cours.
+// The bench started from the assistant. When destroyed, it stops the trials in progress.
 class WizardBench {
  public:
-  // plan : la séquence, le dossier des essais et l'écran ; base : les réglages choisis jusque-là (la
-  // stabilité et le grade y jouent pendant les essais) ; tier : le niveau estimé, d'où partent les essais.
+  // plan: the sequence, the trial folder and the screen; base: the settings chosen so far (stability and the
+  // grade play during the trials); tier: the estimated tier, where the trials start.
   WizardBench(BenchPlan plan, int display_height, Tier tier);
   ~WizardBench();
   WizardBench(const WizardBench&) = delete;
   WizardBench& operator=(const WizardBench&) = delete;
 
   void start(const PlaySettings& base, const CalibrationWish& wish);
-  void cancel();  // « Annuler et garder l'estimation »
+  void cancel();  // "Cancel and keep the estimate"
   WizardBenchView view() const;
   bool finished() const;
-  // Le résultat une fois fini : la calibration, ou pourquoi elle a échoué ou a été annulée.
+  // The result once finished: the calibration, or why it failed or was cancelled.
   std::optional<std::expected<MachineCalibration, Refusal>> result() const;
   CalibrationWish wish() const { return wish_; }
-  // La stabilité retirée pour garder un autre étage (second passage) : elle s'écrit éteinte.
+  // Stability removed to keep another stage (second pass): it is written as off.
   bool flicker_dropped() const;
 
  private:
@@ -67,20 +67,21 @@ class WizardBench {
   std::optional<std::jthread> worker_;
 };
 
-// Une ligne du résultat : un étage voulu, gardé ou retiré, avec ce que le banc en a mesuré.
+// A result line: a wanted stage, kept or removed, with what the bench measured of it.
 struct StageVerdict {
-  std::string name;  // « Image plus nette »
+  std::string name;  // "Sharper picture"
   bool kept = false;
-  std::string detail;  // « 1080p · 23,9 i/s pour 24 » ; retiré : pourquoi
+  std::string detail;  // "23.9 frames per second for 24"; removed: why
 };
-// Les lignes du résultat pour les goûts de wizard, d'après la calibration.
-// flicker_dropped : la stabilité retirée au second passage (WizardBench::flicker_dropped).
+// The result lines for the wizard's tastes, from the calibration. flicker_dropped: stability removed at the
+// second pass (WizardBench::flicker_dropped).
 std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCalibration& calibration,
                                          bool flicker_dropped = false);
 
-// Les réglages après le banc : la chaîne calibrée (Auto la suit, calibration.toml écrit par le banc), ou sans
-// banc l'Auto estimé ; un étage décoché sans banc passe en Personnalisé, la chaîne du niveau estimé sans lui
-// (ses modèles : calibration_models, matrices dit si la carte a des unités matricielles).
+// The settings after the bench: the calibrated chain (Auto follows it, calibration.toml written by the
+// bench), or without a bench the estimated Auto; a stage unticked without a bench switches to Custom, the
+// estimated tier's chain without it (its models: calibration_models, matrices says whether the card has
+// matrix units).
 PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
                                   const std::optional<MachineCalibration>& calibration, Tier tier,
                                   bool flicker_dropped = false, bool matrices = true);

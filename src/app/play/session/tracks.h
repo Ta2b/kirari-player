@@ -1,5 +1,5 @@
-// Les pistes audio et sous-titres qu'on peut choisir pendant la lecture, telles que la barre les
-// montre : un libellé lisible (langue, titre) et la piste choisie.
+// The audio and subtitle tracks that can be chosen during playback, as the bar shows them: a readable label
+// (language, title) and the chosen track.
 #pragma once
 
 #include <filesystem>
@@ -14,61 +14,62 @@
 namespace kirari::app::play {
 
 struct TrackEntry {
-  int index = -1;     // index du flux dans le conteneur
-  std::string label;  // « Français · CR_French »
+  int index = -1;     // stream index in the container
+  std::string label;  // "French · CR_French"
 };
 
 struct TrackMenu {
   std::vector<TrackEntry> audio;
   std::vector<TrackEntry> subtitles;
-  std::optional<int> audio_selected;     // index du flux
-  std::optional<int> subtitle_selected;  // rien : sous-titres désactivés
-  std::filesystem::path subtitle_file;   // les sous-titres choisis, quand c'est un fichier externe
+  std::optional<int> audio_selected;     // stream index
+  std::optional<int> subtitle_selected;  // nothing: subtitles off
+  std::filesystem::path subtitle_file;   // the chosen subtitles, when it is an external file
 };
 
-// Une langue que l'interface nomme. code : ISO 639-2/B, la forme de media::canonical_language.
+// A language the interface names. code: ISO 639-2/B, the form of media::canonical_language.
 struct Language {
   std::string_view code;
-  const char* name;   // clé anglaise de i18n::tr
-  bool menu = false;  // proposée aux menus des langues préférées (onglet Langues)
+  const char* name;   // English key of i18n::tr
+  bool menu = false;  // offered in the preferred language menus (Languages tab)
 };
 
-// Nom français d'une langue du conteneur (« jpn », « fr », « en-US ») ; la balise telle quelle si
-// elle est inconnue, vide si elle est absente ou indéterminée (« und »).
+// The name of a container language ("jpn", "fr", "en-US") in the interface's language; the tag as it is if it
+// is unknown, empty if it is missing or undetermined ("und").
 std::string language_name(std::string_view tag);
-// Les langues des menus des langues préférées, dans leur ordre.
+// The languages of the preferred language menus, in their order.
 std::span<const Language> menu_languages();
-// Même langue primaire, quelle que soit la forme : « fra », « fr-CA » et « FRE » se valent.
+// Same primary language, whatever the form: "fra", "fr-CA" and "FRE" are equal.
 bool same_language(std::string_view a, std::string_view b);
 
-// « Langue · titre », sans répéter la langue si le titre la contient déjà ; le codec pour un
-// sous-titre qui n'est pas de l'ASS ; « Piste N » sans langue ni titre.
+// "Language · title", without repeating the language if the title already contains it; the codec for a
+// subtitle that is not ASS; "Track N" without a language or a title.
 std::string track_label(const media::TrackInfo& track);
 
-// La piste de sous-titres suivante dans le menu, puis aucune, puis la première (touche j).
+// The next subtitle track in the menu, then none, then the first one (j key).
 std::optional<int> next_subtitle(const TrackMenu& menu);
-// La piste audio suivante, en boucle (touche a) ; rien sans piste audio.
+// The next audio track, looping (a key); nothing without an audio track.
 std::optional<int> next_audio(const TrackMenu& menu);
 
-// Une piste choisie à la main, retenue par sa langue et son titre : l'épisode suivant n'a pas les mêmes
-// numéros de flux.
+// A track chosen by hand, kept by its language and its title: the next episode does not have the same stream
+// numbers.
 struct TrackLike {
-  std::string language;  // balise du conteneur ; vide : la piste n'en dit rien
+  std::string language;  // container tag; empty: the track says nothing about it
   std::string title;
 };
 
-// Les pistes choisies à la main pendant la séance (B29-11) : elles valent pour les vidéos suivantes tant
-// qu'une piste de la même langue existe, avant les préréglages de langue. subtitles : rien = aucun choix ;
-// nullopt dedans = coupés (touche j ou menu), ce qui vaut pour toute vidéo.
+// The tracks chosen by hand during the session: they hold for the following videos as long as a track of the
+// same language exists, before the language presets. subtitles: nothing = no choice; nullopt inside = turned
+// off (j key or menu), which holds for any video.
 struct ManualTracks {
   std::optional<TrackLike> audio;
   std::optional<std::optional<TrackLike>> subtitles;
 };
 
-// Le choix retenu d'une piste ; rien si elle ne dit pas sa langue (rien à reconnaître ailleurs).
+// The kept choice of a track; nothing if it does not say its language (nothing to recognise elsewhere).
 std::optional<TrackLike> track_like(const media::TrackInfo& track);
-// Dans tracks, la piste de ce type qui ressemble à wanted : même langue et même titre, sinon fallback s'il
-// est de la même langue, sinon la première de la même langue ; rien si aucune n'a cette langue.
+// In tracks, the track of this type that resembles wanted: same language and same title, otherwise fallback
+// if it is of the same language, otherwise the first one of the same language; nothing if none has this
+// language.
 std::optional<int> matching_track(std::span<const media::TrackInfo> tracks, media::TrackKind kind,
                                   const TrackLike& wanted, std::optional<int> fallback);
 

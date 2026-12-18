@@ -1,8 +1,8 @@
-// Les polices que le lecteur livre pour les sous-titres. Un fichier ASS qui nomme sa police (jointe ou du
-// système) la garde ; les pistes texte (SRT, WebVTT) et un ASS dont la police manque prennent Gandhi Sans
-// (third_party/gandhi-sans), la police de dialogue des sous-titres d'anime de fansub. Le japonais, le chinois
-// et le coréen viennent des polices du système ; sous Linux, le paquet joint en dernier recours Noto Sans CJK
-// JP (fonts/ à côté du lecteur) pour un système qui n'en a aucune.
+// The fonts the player ships for subtitles. An ASS file that names its font (attached or from the system)
+// keeps it; text tracks (SRT, WebVTT) and an ASS whose font is missing take Gandhi Sans
+// (third_party/gandhi-sans), the dialogue font of fansub anime subtitles. Japanese, Chinese and Korean come
+// from the system's fonts; under Linux, the package ships Noto Sans CJK JP as a last resort (fonts/ next to
+// the player) for a system that has none.
 #pragma once
 
 #include <filesystem>
@@ -12,26 +12,25 @@
 
 namespace kirari::app::play {
 
-// Les quatre styles de Gandhi Sans, octet pour octet (src/app/CMakeLists.txt).
+// The four styles of Gandhi Sans, byte for byte (src/app/CMakeLists.txt).
 extern const std::string_view kGandhiSansRegular;
 extern const std::string_view kGandhiSansItalic;
 extern const std::string_view kGandhiSansBold;
 extern const std::string_view kGandhiSansBoldItalic;
 
 inline constexpr std::string_view kSubtitleFamily = "Gandhi Sans";
-// Gandhi Sans est un peu plus étroite que Trebuchet MS : élargie de 5 %, elle en garde la longueur de ligne.
+// Gandhi Sans is a little narrower than Trebuchet MS: widened by 5 %, it keeps its line length.
 inline constexpr double kSubtitleScaleX = 1.05;
-// La police des sous-titres de Crunchyroll et d'ADN, propriétaire : remplacée par Gandhi Sans là où elle
-// manque.
+// The subtitle font of Crunchyroll and ADN, proprietary: replaced by Gandhi Sans where it is missing.
 inline constexpr std::string_view kCrunchyrollFamily = "Trebuchet MS";
-// Le nom du fichier de repli CJK dans fonts/ à côté du lecteur (tools/release/fetch-fonts.sh).
+// The name of the CJK fallback file in fonts/ next to the player (tools/release/fetch-fonts.sh).
 inline constexpr std::string_view kBundledCjkFile = "NotoSansCJKjp-Regular.otf";
 
-// fonts/<kBundledCjkFile> à côté du lecteur ; vide s'il n'y est pas (Windows, macOS, construction locale).
+// fonts/<kBundledCjkFile> next to the player; empty if it is not there (Windows, macOS, local build).
 std::filesystem::path bundled_cjk_font();
 
-// options, avec les polices livrées : Gandhi Sans jointe et prise par défaut, à la place de Trebuchet MS
-// quand le système ne l'a pas, la police CJK livrée en dernier recours.
+// options, with the shipped fonts: Gandhi Sans attached and taken by default, in place of Trebuchet MS when
+// the system does not have it, the shipped CJK font as a last resort.
 subs::RendererOptions with_subtitle_fonts(subs::RendererOptions options);
 
 }  // namespace kirari::app::play

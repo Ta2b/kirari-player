@@ -1,4 +1,4 @@
-// L'onglet Langues et le choix des langues de l'assistant (settings_languages.h).
+// The Languages tab and the assistant's language choice (settings_languages.h).
 #include "app/play/ui/menu/settings_languages.h"
 
 #include <algorithm>
@@ -27,12 +27,12 @@ namespace {
 std::string language_label(std::string_view tag) {
   if (tag == media::kOriginalAudio) return i18n::tr("Original (marked by the file)");
   std::string name = language_name(tag);
-  return name.empty() ? std::string(tag) : name;  // une balise écrite à la main dans play.toml
+  return name.empty() ? std::string(tag) : name;  // a tag written by hand in play.toml
 }
 
-// Une langue au choix : `none_label` pour la valeur vide (audio : « Selon le fichier », sous-titres :
-// « Aucun » ; nul : pas de valeur vide), l'originale marquée par le fichier si `original`, sinon une des
-// langues du menu. Vrai quand le choix change.
+// A language to choose: `none_label` for the empty value (audio: "As in the file", subtitles: "None"; null:
+// no empty value), the original marked by the file if `original`, otherwise one of the menu's languages. True
+// when the choice changes.
 bool language_combo(const char* label, const char* none_label, std::string& tag, bool original) {
   const std::string current = tag.empty() && none_label != nullptr ? none_label : language_label(tag);
   if (!panel::combo(label, current.c_str())) return false;
@@ -76,8 +76,8 @@ const char* rank_title(std::size_t rank) {
   }
 }
 
-// Le calage sur l'audio, sous le délai : il pose le délai trouvé dans le brouillon, comme le curseur, pour
-// qu'« Annuler » du pied le reprenne.
+// Aligning on the audio, under the delay: it puts the delay found into the draft, like the slider, so that
+// the footer's "Undo" takes it back.
 void subtitle_sync(PlaySettings& d, const std::filesystem::path& video,
                    const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
   if (sync.file != subtitles) {
@@ -146,12 +146,12 @@ void simple_languages(std::string& own, LanguageVersion& version,
 }
 
 void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& version) {
-  // Les cinq choix montrés, même quand le fichier en garde moins : la liste gardée ne change qu'à un choix,
-  // sinon ouvrir la page compterait pour un changement (« Annuler » s'allumerait).
+  // The five choices shown, even when the file keeps fewer: the kept list only changes on a choice, otherwise
+  // opening the page would count as a change ("Undo" would light up).
   std::vector<media::LanguagePreset> presets = kept;
   presets.resize(limits::kLanguagePresets);
   bool any = false;
-  // Les cinq choix en encadrés deux par deux.
+  // The five choices in boxes two by two.
   if (!panel::begin_boxes()) return;
   for (std::size_t rank = 0; rank < presets.size(); ++rank) {
     ImGui::PushID(static_cast<int>(rank));
@@ -167,9 +167,9 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
         language_combo(i18n::tr("Subtitle language"), i18n::tr("None"), presets[rank].subtitles, false);
     panel::tip(i18n::tr("Subtitle language"),
                i18n::tr("Picked when a file opens. Change the current track from the bar."));
-    panel::end_group();  // l'encadré de la section ouvre sa propre fenêtre fille : il se ferme avant le PopID
-    // Réordonner sans tout ressaisir : deux flèches posées sur le filet du haut de l'encadré, à droite,
-    // comme son titre l'est à gauche ; elles ne prennent aucune ligne.
+    panel::end_group();  // the section's box opens its own child window: it closes before PopID
+    // Reordering without entering everything again: two arrows placed on the box's top rule, on the right, as
+    // its title is on the left; they take no line.
     const float side = ImGui::GetFrameHeight() * 0.8F;
     const ImVec2 box_min = ImGui::GetItemRectMin();
     const ImVec2 box_max = ImGui::GetItemRectMax();
@@ -194,7 +194,7 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
     panel::tip(i18n::tr("Move down"), i18n::tr("Tries this choice after the one below it."));
     ImGui::EndDisabled();
     ImGui::PopStyleVar();
-    // Le curseur revient sous l'encadré, comme si les flèches n'étaient pas là.
+    // The cursor goes back under the box, as if the arrows were not there.
     ImGui::SetCursorScreenPos({after.x, box_max.y});
     ImGui::Dummy({0.0F, 0.0F});
     if (changed) version = LanguageVersion::Custom;
@@ -207,7 +207,7 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
 
 bool languages_page(PlaySettings& d, const std::filesystem::path& video,
                     const std::filesystem::path& subtitles, SubtitleSyncNote& sync) {
-  // Les langues et les sous-titres côte à côte.
+  // Languages and subtitles side by side.
   if (!panel::begin_boxes()) return false;
   panel::next_box();
   section(i18n::tr("Languages"));

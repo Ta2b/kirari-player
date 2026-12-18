@@ -1,4 +1,4 @@
-// La garde de l'interpolation pendant la lecture : le contrat est dans motion_cut.h.
+// Guarding interpolation during playback: the contract is in motion_cut.h.
 #include "app/play/live/motion_cut.h"
 
 #include "app/play/i18n/i18n.h"
@@ -22,10 +22,10 @@ bool MotionGuard::held(Chain& chain) {
   return cut_.has_value();
 }
 
-// GMFSS choisi qui ne tient pas une image interpolée par paire pendant environ 10 s (la même règle que la
-// coupure, comptée même quand « Couper si la carte ne suit pas » est éteint) : le dire une fois par vidéo,
-// sans rien couper ni changer le choix. GMFSS sort encore quelques images interpolées en perdant des images
-// à l'écran : la coupure, qui attend qu'il n'en sorte plus, ne se déclencherait pas.
+// A chosen GMFSS that does not hold one interpolated frame per pair for about 10 s (the same rule as the
+// cut-off, counted even when "Turn off if the card cannot keep up" is off): say so once per video, without
+// cutting anything or changing the choice. GMFSS still produces a few interpolated frames while dropping
+// frames on screen: the cut-off, which waits until it produces none, would not trigger.
 void MotionGuard::watch_gmfss(Chain& chain, bool counting, std::int64_t now_us) {
   if (gmfss_told_ || chain.running.motion_engine != MotionEngine::Gmfss) return;
   if (!gmfss_watch_.note(now_us, chain.live.motion_tally(), counting)) return;
@@ -41,13 +41,14 @@ bool MotionGuard::watch(Chain& chain, double room_hz, double source_fps, std::in
   if (cut_) return false;
   const bool active = chain.live.free_active() && !chain.session.view().paused && !chain.live.hidden() &&
                       room_hz >= 2.0 * source_fps;
-  if (!chain.running.auto_off) watch_gmfss(chain, active, now_us);  // sinon la coupure le dit
+  if (!chain.running.auto_off) watch_gmfss(chain, active, now_us);  // otherwise the cut-off says it
   const bool counting = chain.running.auto_off && active;
   if (!watch_.note(now_us, chain.live.motion_tally(), counting)) return false;
   log_channel("app")->warn("interpolation coupée : moins d'une image interpolée par paire depuis {} s ({})",
                            watch_.behind(), free_status_text(chain.live.free_info(now_us)));
   cut_ = interpolation_choice(chain.running);
-  chain.live.set_rife_factor(Factor{.num = 1, .den = 1});  // la carte rendue à SPAN ; le moteur reste chargé
+  chain.live.set_rife_factor(Factor{.num = 1, .den = 1});  // the card returned to SPAN; the engine stays
+                                                           // loaded
   chain.ui.controls().warn(chain.running.motion_engine == MotionEngine::Gmfss
                                ? i18n::ui_tr("GMFSS is too heavy for this graphics card at this frame rate: "
                                              "DistilDRBA keeps up")

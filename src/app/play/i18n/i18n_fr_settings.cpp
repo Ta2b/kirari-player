@@ -1,5 +1,5 @@
-// Table française des pages de réglages (i18n_fr.h) : libellés des onglets et des encadrés, codecs de
-// l'export, calibration. Chaque entrée : (clé anglaise, français).
+// French table of the settings pages (i18n_fr.h): labels of the tabs and boxes, export codecs, calibration.
+// Each entry: (English key, French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

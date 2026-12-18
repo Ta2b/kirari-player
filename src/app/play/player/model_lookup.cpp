@@ -1,4 +1,4 @@
-// Les fichiers des modèles d'une lecture ; le contrat est dans model_lookup.h.
+// The model files of a playback; the contract is in model_lookup.h.
 #include "app/play/player/model_lookup.h"
 
 #include <algorithm>
@@ -16,8 +16,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Le défaut trouvé, la liste de son dossier (fichiers qui commencent par prefix), et le fichier
-// choisi au menu s'il existe à côté.
+// The default found, the list of its folder (files that start with prefix), and the file chosen in the menu
+// if it exists next to it.
 ModelChoice choose_in(const std::filesystem::path& found, std::string_view prefix,
                       const std::string& chosen_name, bool option_given) {
   ModelChoice choice{.path = found, .default_name = core::to_utf8(found.filename())};
@@ -39,7 +39,7 @@ ModelChoice choose_in(const std::filesystem::path& found, std::string_view prefi
   return choice;
 }
 
-// B18-06: a model taken outside the package (a development folder) is logged: image quality and the built
+// A model taken outside the package (a development folder) is logged: image quality and the built
 // engine then depend on a file the player does not check.
 void note_outside_bundle(const std::filesystem::path& found, const std::filesystem::path& bundled_dir,
                          bool option_given) {
@@ -59,8 +59,8 @@ std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
   auto found = find_model(defaults, default_model_candidates(home, bundled));
   if (!found) return std::unexpected(std::move(found.error()));
   note_outside_bundle(*found, bundled.empty() ? bundled : bundled / "onnx", options.was_given("--model"));
-  // Le catalogue réduit : un modèle hors catalogue (hérité) ne se choisit pas et n'entre pas au menu ;
-  // --model reste libre.
+  // The reduced catalogue: a model outside the catalogue (legacy) cannot be chosen and does not enter the
+  // menu; --model stays free.
   const std::string chosen = std::ranges::contains(kSpanCatalogue, settings.model) ? settings.model : "";
   ModelChoice choice = choose_in(*found, "2x_", chosen, options.was_given("--model"));
   std::erase_if(choice.available,

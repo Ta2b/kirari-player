@@ -1,5 +1,5 @@
-// Le prêt de l'appareil Vulkan à FFmpeg (interface dans vulkan_share.h) : l'AVVulkanDeviceContext rempli
-// avec l'instance, l'appareil, les files et les extensions de libplacebo.
+// Lending the Vulkan device to FFmpeg (interface in vulkan_share.h): the AVVulkanDeviceContext filled with
+// libplacebo's instance, device, queues and extensions.
 #include "app/play/screen/vulkan_share.h"
 
 #include <algorithm>
@@ -22,8 +22,8 @@ extern "C" {
 namespace kirari::app::play {
 namespace {
 
-// FFmpeg verrouille chaque file par ces fonctions, comme le backend Vulkan : libplacebo tient le
-// verrou, et user_opaque porte le pl_vulkan.
+// FFmpeg locks each queue through these functions, like the Vulkan backend: libplacebo holds the lock, and
+// user_opaque carries the pl_vulkan.
 void lock_queue(AVHWDeviceContext* ctx, std::uint32_t family, std::uint32_t index) {
   const auto vk = static_cast<pl_vulkan>(ctx->user_opaque);
   vk->lock_queue(vk, family, index);
@@ -47,15 +47,15 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
   hw->inst = vk->instance;
   hw->phys_dev = vk->phys_device;
   hw->act_dev = vk->device;
-  // Les fonctionnalités activées, telles que libplacebo les garde : la chaîne vit avec lui.
+  // The enabled features, as libplacebo keeps them: the chain lives with it.
   hw->device_features = *vk->features;
   hw->enabled_inst_extensions = inst->extensions;
   hw->nb_enabled_inst_extensions = inst->num_extensions;
   hw->enabled_dev_extensions = vk->extensions;
   hw->nb_enabled_dev_extensions = vk->num_extensions;
-  // Dépréciés par FFmpeg 7.1 au profit de VK_KHR_internally_synchronized_queues, mais toujours
-  // honorés avant libavutil 62 : sans eux, FFmpeg verrouillerait ses propres mutex, et libplacebo
-  // soumettrait sur les mêmes files à côté.
+  // Deprecated by FFmpeg 7.1 in favour of VK_KHR_internally_synchronized_queues, but still honoured before
+  // libavutil 62: without them, FFmpeg would lock its own mutexes, and libplacebo would submit on the same
+  // queues alongside.
 #if FF_API_VULKAN_SYNC_QUEUES
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -76,8 +76,8 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
     "libavutil sans lock_queue/unlock_queue : FFmpeg et libplacebo soumettraient sur les mêmes files sans verrou (VK_KHR_internally_synchronized_queues à activer)"
 #endif
 
-  // Les familles de files dont libplacebo a créé les files, avec leurs capacités ; FFmpeg complète
-  // les opérations vidéo de celles qui décodent ou encodent.
+  // The queue families whose queues libplacebo created, with their capabilities; FFmpeg completes the video
+  // operations of those that decode or encode.
   const auto get_families = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
   if (get_families == nullptr)
@@ -87,8 +87,8 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
   std::vector<VkQueueFamilyProperties> families(count);
   get_families(vk->phys_device, &count, families.data());
   hw->nb_qf = 0;
-  // pl_vulkan.queues est déprécié depuis libplacebo 6.271, mais reste la seule liste des files de
-  // libplacebo (graphique, calcul, transfert). Les familles vidéo n'y sont pas : elles suivent.
+  // pl_vulkan.queues is deprecated since libplacebo 6.271, but remains the only list of libplacebo's queues
+  // (graphics, compute, transfer). The video families are not in it: they follow.
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
@@ -111,8 +111,8 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
 #elif defined(_MSC_VER)
 #pragma warning(pop)
 #endif
-  // Les familles vidéo, créées avec toutes leurs files (kVideoQueueFlags) : sans elles, FFmpeg ne
-  // trouve aucune file de décodage (« Decoding of hevc is not supported by this device »).
+  // The video families, created with all their queues (kVideoQueueFlags): without them, FFmpeg finds no
+  // decoding queue ("Decoding of hevc is not supported by this device").
   for (std::uint32_t family = 0; family < count && hw->nb_qf < kMaxFamilies; ++family) {
     const VkQueueFamilyProperties& props = families[family];
     if ((props.queueFlags & kVideoQueueFlags) == 0 || props.queueCount == 0) continue;

@@ -1,4 +1,4 @@
-// La place du menu des réglages en parts de la fenêtre (panel_size.h).
+// The place of the settings menu as shares of the window (panel_size.h).
 #include "app/play/ui/menu/panel_size.h"
 
 #include <algorithm>
@@ -41,7 +41,7 @@ PanelRect PanelSize::target(PanelArea area, PanelRect first) {
   area_ = area;
   const float width = share_.width * area.width;
   const float height = share_.height * area.height;
-  // Le panneau reste dans la place : un bord poussé dehors revient au bord.
+  // The panel stays within the place: an edge pushed outside comes back to the edge.
   return {.x = std::clamp(share_.x * area.width, 0.0F, std::max(0.0F, area.width - width)),
           .y = std::clamp(share_.y * area.height, 0.0F, std::max(0.0F, area.height - height)),
           .width = width,
@@ -49,7 +49,7 @@ PanelRect PanelSize::target(PanelArea area, PanelRect first) {
 }
 
 void PanelSize::observe(PanelRect rect) {
-  // Un rectangle raboté par le minimum du panneau, ou imposé parce que la place a changé, ne compte pas.
+  // A rectangle trimmed by the panel's minimum, or imposed because the place changed, does not count.
   if (!area_changed_ && last_.width > 0.0F && moved(rect, last_)) share_ = shares_of(rect, area_);
   last_ = rect;
 }

@@ -1,4 +1,4 @@
-// La présentation pendant la boucle modale de Windows ; le contrat est dans modal_repaint.h.
+// Presentation during Windows's modal loop; the contract is in modal_repaint.h.
 #include "app/play/player/modal_repaint.h"
 
 #include <utility>
@@ -26,8 +26,8 @@ ModalRepaint::~ModalRepaint() {
 }
 
 void ModalRepaint::exposed(bool live_resize) {
-  // Une veille est appelée par le fil qui pousse l'événement : seul celui de la fenêtre repeint.
-  // Le fil d'abord : armed_ et les autres ne se lisent que sur le fil propriétaire.
+  // A watch is called by the thread that pushes the event: only the window's thread repaints. The thread
+  // first: armed_ and the others are only read on the owning thread.
   if (std::this_thread::get_id() != owner_ || !live_resize || !armed_ || inside_ || stopped_) return;
   inside_ = true;
   stopped_ = !paint_();

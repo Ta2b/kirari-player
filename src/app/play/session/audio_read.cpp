@@ -1,4 +1,4 @@
-// L'audio d'un fichier lu à part (audio_read.h) : sortie mono 8 kHz par libswresample.
+// A file's audio read apart (audio_read.h): mono 8 kHz output through libswresample.
 #include "app/play/session/audio_read.h"
 
 #include <array>
@@ -12,7 +12,7 @@
 
 namespace kirari::app::play {
 
-// --- Le rythme ---
+// --- The pace ---
 
 ReadPace::ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t>* late)
     : demuxer_(demuxer), late_(late), seen_(late != nullptr ? late->load(std::memory_order_relaxed) : 0) {
@@ -21,7 +21,7 @@ ReadPace::ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t
 
 namespace {
 
-// Une attente que l'arrêt interrompt aussitôt.
+// A wait that stopping interrupts at once.
 bool sleep_unless_stopped(std::chrono::steady_clock::duration time, const std::stop_token& stop) {
   std::mutex mutex;
   std::condition_variable_any wake;
@@ -40,7 +40,7 @@ bool ReadPace::wait(const std::stop_token& stop) {
       slow_until_ = now + std::chrono::microseconds(kSlowUs);
     }
   }
-  // Un changement d'allure repart de zéro : l'avance prise à pleine allure ne se paie pas en retenue.
+  // A change of pace starts again from zero: the lead taken at full pace is not paid back in restraint.
   if (const bool slow = now < slow_until_; slow != slow_) {
     slow_ = slow;
     restart();
@@ -57,7 +57,7 @@ void ReadPace::restart() {
   start_bytes_ = demuxer_.bytes_read();
 }
 
-// --- Ouverture et décodage ---
+// --- Opening and decoding ---
 
 std::expected<OpenedAudio, Refusal> open_audio(const std::filesystem::path& file,
                                                const std::stop_token& stop) {
@@ -108,13 +108,13 @@ std::expected<void, Refusal> decode_each(media::Demuxer& demuxer, const media::T
       return refuse(RefusalCode::Cancelled, "lecture de l'audio interrompue");
     auto packet = demuxer.read();
     if (!packet) return std::unexpected(std::move(packet.error()));
-    if (!*packet) {  // fin du fichier
+    if (!*packet) {  // end of the file
       if (auto rest = decoder->drain()) keep(std::move(*rest));
       break;
     }
     if ((*packet)->track != track.index) continue;
     auto blocks = decoder->decode(audio_packet(**packet));
-    if (!blocks) continue;  // un paquet abîmé n'arrête pas la lecture
+    if (!blocks) continue;  // a damaged packet does not stop the reading
     keep(std::move(*blocks));
   }
   return {};

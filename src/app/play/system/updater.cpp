@@ -1,5 +1,5 @@
-// La vérification des mises à jour (interface dans updater.h) : manifeste et signature pris par curl,
-// signature Ed25519, révocations des clés. L'état gardé (update.toml) est dans updater_state.cpp.
+// The update check (interface in updater.h): manifest and signature fetched by curl, Ed25519 signature, key
+// revocations. The kept state (update.toml) is in updater_state.cpp.
 #include "app/play/system/updater.h"
 
 #include <algorithm>
@@ -14,7 +14,7 @@
 #include <vector>
 
 #ifndef _WIN32
-#include <unistd.h>  // mkdtemp (macOS : pas dans <cstdlib>)
+#include <unistd.h>  // mkdtemp (macOS: not in <cstdlib>)
 #endif
 
 #include "app/play/engines/engine_tools.h"
@@ -42,11 +42,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// --- Téléchargement par curl ---
+// --- Download through curl ---
 
-// Un dossier neuf, à nous seuls, pour le manifeste : mkdtemp (0700, nom imprévisible) hors Windows ; sous
-// Windows, le dossier temporaire est celui de l'utilisateur, et un nom tiré au hasard doit ne pas exister. Un
-// dossier préparé d'avance (lien symbolique que curl -o suivrait) n'est jamais repris.
+// A new folder, ours alone, for the manifest: mkdtemp (0700, unpredictable name) outside Windows; under
+// Windows, the temporary folder is the user's, and a randomly drawn name must not exist. A folder prepared in
+// advance (symbolic link that curl -o would follow) is never reused.
 std::expected<fs::path, Refusal> private_temp_dir() {
   std::error_code error;
   const fs::path base = fs::temp_directory_path(error);
@@ -67,33 +67,33 @@ std::expected<fs::path, Refusal> private_temp_dir() {
 #endif
 }
 
-// Les clés révoquées retenues dans update.toml : une clé compilée en a au plus quelques-unes (C26-05).
+// The revoked keys kept in update.toml: a compiled key has at most a few.
 constexpr std::size_t kMaxRevokedKeys = 16;
 
-// Au-delà, le fichier lu n'est ni un manifeste ni un index de moteurs : curl l'abandonne.
+// Beyond this, the file read is neither a manifest nor an engine index: curl gives it up.
 constexpr std::int64_t kMaxFetchBytes = std::int64_t{1} << 20;
 
-// curl du système : https seulement, délai et taille bornés. Un fichier absent du serveur (HTTP 404) est
-// refusé TrackUnavailable, que check_for_update distingue d'une panne.
+// The system's curl: https only, delay and size bounded. A file missing from the server (HTTP 404) is refused
+// as TrackUnavailable, which check_for_update tells apart from an outage.
 std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, int max_seconds,
                                    const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes) {
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
-  // Un manifeste ou un index tient en quelques Ko (SEC-13, A35-05). Sous Windows, le proxy et la révocation
-  // vérifiée au mieux, comme les moteurs (A06-13).
+  // A manifest or an index fits in a few KB. Under Windows, the proxy and revocation checked on a best-effort
+  // basis, like the engines.
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
-  // --max-filesize ne coupe pas un corps découpé : le débit borné limite ce qu'un flux sans fin écrit avant
-  // le contrôle de taille (C26-07).
-  // --max-time borne chaque essai et repart à chaque reprise : --retry-max-time arrête les reprises une
-  // fois max_seconds passées, un essai commencé pouvant encore durer max_seconds. Au plus 2 × max_seconds en
-  // tout, sous le délai du processus : curl n'est plus tué au milieu de ses propres reprises.
+  // --max-filesize does not cut a chunked body: the bounded rate limits what an endless stream writes before
+  // the size check. --max-time bounds each attempt and restarts at each retry: --retry-max-time stops the
+  // retries once max_seconds have passed, an attempt already started can still last max_seconds. At most 2 ×
+  // max_seconds in all, under the process's timeout: curl is no longer killed in the middle of its own
+  // retries.
   for (std::string arg : {std::string("--limit-rate"), std::string("1M"), std::string("--retry"),
                           std::string("2"), std::string("--retry-max-time"), std::to_string(max_seconds)})
     args.push_back(std::move(arg));
-  // Le fichier s'écrit par son seul nom, dans le dossier de travail de curl : sous Windows, un dossier
-  // d'utilisateur hors de la page de code ANSI n'est pas relu par curl, un nom ASCII l'est toujours (B26-06).
-  // Un nom qui n'est pas ASCII garde le chemin complet.
+  // The file is written by its name alone, in curl's working folder: under Windows, a user folder outside the
+  // ANSI code page is not read back by curl, an ASCII name always is. A name that is not ASCII keeps the full
+  // path.
   const std::string name = core::to_utf8(file.filename());
   const bool relative = !file.parent_path().empty() && std::ranges::all_of(name, [](char c) {
     return static_cast<unsigned char>(c) < 0x80;
@@ -119,8 +119,8 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     return refuse(RefusalCode::DecodeFailed,
                   std::format("{} : {}", i18n::tr("download"), onnx::describe(*exit)));
   if (exit->code != 0) return std::unexpected(curl_failure(static_cast<int>(exit->code), status));
-  // --max-filesize ne coupe pas un corps sans Content-Length (transfert découpé) : la taille se contrôle ici,
-  // avant que sa lecture ne charge le fichier en mémoire (B26-05).
+  // --max-filesize does not cut a body without Content-Length (chunked transfer): the size is checked here,
+  // before reading it loads the file into memory.
   std::error_code size_error;
   const auto written = fs::file_size(file, size_error);
   if (!size_error && written > static_cast<std::uintmax_t>(max_bytes)) {
@@ -134,7 +134,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
 
 }  // namespace
 
-// --- Adresses, clés et erreurs de curl ---
+// --- Addresses, keys and curl errors ---
 
 std::string_view release_repo() {
   return KIRARI_RELEASE_REPO;
@@ -142,7 +142,7 @@ std::string_view release_repo() {
 
 std::string download_page_url(std::string_view notes_url, std::string_view repo) {
   const std::string prefix = std::format("https://github.com/{}/", repo);
-  // Sans « .. » : un chemin remonté sortirait du dépôt des releases.
+  // Without "..": a path going up would leave the releases repository.
   if (!repo.empty() && notes_url.starts_with(prefix) && notes_url.size() > prefix.size() &&
       !notes_url.contains(".."))
     return std::string(notes_url);
@@ -150,8 +150,8 @@ std::string download_page_url(std::string_view notes_url, std::string_view repo)
 }
 
 std::vector<std::string> update_public_keys(const std::vector<std::string>& revoked) {
-  // En minuscules, comme les clés qu'un manifeste révoque : une clé compilée en majuscules serait sinon
-  // introuvable dans la liste des révoquées, et sa révocation sans effet (B26-04).
+  // In lowercase, like the keys a manifest revokes: a key compiled in uppercase would otherwise not be found
+  // in the revoked list, and its revocation would have no effect.
   const auto is_revoked = [&](const std::string& key) {
     return std::ranges::any_of(revoked,
                                [&](const std::string& other) { return core::ascii_lower(other) == key; });
@@ -167,8 +167,8 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
 }
 
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {
-  // --globoff : sans lui, curl lit les [ ] d'une adresse comme un motif et la refuse (code 3), comme celles
-  // d'AnimeThemes (filter[has]=…).
+  // --globoff: without it, curl reads the [ ] of an address as a pattern and refuses it (code 3), like
+  // AnimeThemes' (filter[has]=…).
   std::vector<std::string> args{"-q",
                                 "--globoff",
                                 "-fsSL",
@@ -253,15 +253,15 @@ Refusal curl_failure(int code, int http_status) {
   }
 }
 
-// --- Vérification du manifeste ---
+// --- Manifest verification ---
 
 namespace {
 
-// Les révocations qu'un manifeste signé par keys[signer] peut porter : une clé ne révoque que celles qui la
-// précèdent dans la liste (l'active, puis la clé de secours). Une clé qui tient l'active ne peut donc pas
-// révoquer la clé de secours, seule parade à son vol ; la clé de secours peut révoquer l'active. Une clé que
-// le lecteur ne connaît pas est ignorée : elle ne signe rien ici, et la retenir désactiverait les mises à
-// jour d'une version future qui la compilerait (C26-05).
+// The revocations a manifest signed by keys[signer] can carry: a key only revokes those that precede it in
+// the list (the active one, then the backup key). A key that holds the active one cannot therefore revoke the
+// backup key, the only remedy for its theft; the backup key can revoke the active one. A key the player does
+// not know is ignored: it signs nothing here, and keeping it would disable updates for a future version that
+// compiles it.
 std::vector<std::string> allowed_revocations(const std::vector<std::string>& keys, std::size_t signer,
                                              const std::vector<std::string>& wanted) {
   std::vector<std::string> allowed;
@@ -292,15 +292,15 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     }
   } cleanup{dir};
   const std::string url = manifest_url(release_repo());
-  // Le manifeste et sa signature se prennent en deux requêtes : si la release change entre les deux
-  // (manifeste de l'ancienne, signature de la neuve), la signature est fausse. Une seconde tentative refait
-  // les deux (B26-03). Une signature absente (404) se lit comme une signature fausse.
+  // The manifest and its signature are fetched in two requests: if the release changes between the two
+  // (manifest from the old one, signature from the new one), the signature is wrong. A second attempt redoes
+  // both. A missing signature (404) reads as a wrong signature.
   std::string manifest_text;
   auto signer = keys.end();
   for (int attempt = 0; attempt < 2 && signer == keys.end(); ++attempt) {
     if (auto got = fetch(url, dir / "manifest.toml", 30, stop); !got) {
-      // La dernière release sans manifeste : la CI de release en joint toujours un, son absence n'est jamais
-      // « à jour » (SEC-05, A28-02), elle se dit.
+      // The latest release without a manifest: the release CI always attaches one, its absence is never "up
+      // to date", it is reported.
       if (got.error().code == RefusalCode::TrackUnavailable)
         return refuse(RefusalCode::TrackUnavailable,
                       i18n::tr("the latest release has no update manifest: check the releases page"));
@@ -309,7 +309,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     const auto sig = fetch(url + ".sig", dir / "manifest.toml.sig", 30, stop);
     if (!sig && sig.error().code != RefusalCode::TrackUnavailable) return std::unexpected(sig.error());
     if (!sig) continue;
-    // Illisible, un fichier se lit vide : la signature le refuse alors comme tout manifeste faux.
+    // Unreadable, a file reads as empty: the signature then refuses it like any wrong manifest.
     manifest_text = core::read_text_file(dir / "manifest.toml").value_or(std::string{});
     const std::string signature(
         core::trim(core::read_text_file(dir / "manifest.toml.sig").value_or(std::string{})));
@@ -320,9 +320,8 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     return refuse(RefusalCode::HashMismatch, i18n::tr("the manifest signature is wrong: update ignored"));
   auto manifest = core::parse_update_manifest(manifest_text);
   if (!manifest) {
-    // Le détail de core est en français, pour le journal ; l'écran dit la même chose dans la langue choisie
-    // (B26-08).
-    log_channel("app")->info("manifeste des mises à jour : {}",  // i18n-ok : journal
+    // core's detail is in French, for the log; the screen says the same thing in the chosen language.
+    log_channel("app")->info("manifeste des mises à jour : {}",  // i18n-ok: log
                              manifest.error().detail);
     return refuse(manifest.error().code, i18n::tr("the update manifest is unreadable or incomplete"));
   }
@@ -337,7 +336,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
   const auto order = core::compare_versions(manifest->version, installed);
   if (order && *order > 0) {
     result.message = i18n::tr_format("{} is available", manifest->version);
-    // Une page hors du dépôt des releases n'est pas retenue : le bouton retombe sur la page des releases.
+    // A page outside the releases repository is not kept: the button falls back to the releases page.
     if (download_page_url(manifest->notes_url, release_repo()) != manifest->notes_url)
       manifest->notes_url.clear();
     result.newer = std::move(*manifest);
@@ -357,18 +356,17 @@ std::expected<std::string, Refusal> run_update_check(UpdateState& state, const s
                                                      const UpdateFetch& fetch, std::int64_t now_unix) {
   state.last_attempt_unix = now_unix;
   auto checked = check_for_update(stop, fetch, update_public_keys(state.revoked_keys), installed_version());
-  // La vérification compte quand le serveur a répondu et qu'on l'a lue : un manifeste vérifié (même refusé
-  // ensuite : expiré, illisible), ou une release sans manifeste (404). Sans réponse, ou coupée avant la
-  // signature (pas de réseau, annulation à la fermeture, signature fausse), seule la tentative est notée et
-  // un nouvel essai vient au bout d'une heure (A26-07, B26-03).
+  // The check counts when the server has answered and we have read it: a verified manifest (even refused
+  // afterwards: expired, unreadable), or a release without a manifest (404). Without an answer, or cut off
+  // before the signature (no network, cancellation at closing, wrong signature), only the attempt is noted
+  // and a new attempt comes after an hour.
   const bool answered = checked || checked.error().code == RefusalCode::TrackUnavailable ||
                         checked.error().code == RefusalCode::FieldOutOfRange ||
                         checked.error().code == RefusalCode::FieldMissing ||
                         checked.error().code == RefusalCode::FileUnreadable;
   if (answered) state.last_check_unix = now_unix;
   if (answered) {
-    // Une clé que ce binaire ne compile pas ne retient rien : un update.toml qui en garde une s'en
-    // débarrasse (C26-05).
+    // A key this binary does not compile keeps nothing: an update.toml that keeps one gets rid of it.
     const std::vector<std::string> compiled = update_public_keys({});
     std::erase_if(state.revoked_keys, [&](const std::string& key) {
       return std::ranges::find(compiled, core::ascii_lower(key)) == compiled.end();

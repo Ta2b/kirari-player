@@ -1,7 +1,7 @@
-// Les petits fichiers de la session, une entrée par ligne et des champs séparés par des tabulations :
-// la reprise (resume.tsv), les génériques trouvés, la série des dossiers, les comptes des listes. Leur
-// lecture, leurs champs et la borne de leurs entrées sont écrits une fois : un correctif de l'un vaut pour
-// tous (la purge A09-11 n'était arrivée que sur un chemin). Chacun garde son format et son écriture.
+// The session's small files, one entry per line and fields separated by tabs: resume (resume.tsv), the found
+// themes, the folders' series, the list accounts. Their reading, their fields and the bound on their entries
+// are written once: a fix to one holds for all (a purge fix had only reached one path). Each keeps its format
+// and its writing.
 #pragma once
 
 #include <cstddef>
@@ -18,38 +18,37 @@
 
 namespace kirari::app::play::tsv {
 
-// Les lignes d'un texte, sans leur fin (« \n » ou « \r\n », un fichier repassé par un éditeur Windows).
+// The lines of a text, without their end ("\n" or "\r\n", a file that went through a Windows editor).
 std::vector<std::string_view> lines(std::string_view text);
 
-// Les champs d'une ligne ; une ligne sans tabulation en a un.
+// The fields of a line; a line without a tab has one.
 std::vector<std::string_view> fields(std::string_view line);
 
-// Un texte libre (titre, nom d'utilisateur) tenu sur un champ : tabulations et fins de ligne deviennent des
-// espaces.
+// A free text (title, user name) kept on one field: tabs and line ends become spaces.
 std::string one_line(std::string_view text);
 
-// Un entier qui occupe tout le champ.
+// An integer that fills the whole field.
 template <class T>
 bool number(std::string_view text, T& value) {
   const auto [end, error] = core::from_chars(text.data(), text.data() + text.size(), value);
   return error == std::errc{} && end == text.data() + text.size();
 }
 
-// Le chemin absolu d'un fichier ou d'un dossier tel qu'un champ le garde : sans . ni .., en UTF-8 (jamais
-// path::string(), un nom japonais sous Windows, A13-11). Rien s'il ne se résout pas ou s'il contient une
-// tabulation ou une fin de ligne, qu'une ligne ne sait pas porter.
+// The absolute path of a file or a folder as a field keeps it: without . or .., in UTF-8 (never
+// path::string(), a Japanese name under Windows). Nothing if it does not resolve or if it contains a tab or a
+// line end, which a line cannot carry.
 std::optional<std::string> path_field(const std::filesystem::path& path);
 
-// Pourquoi on lit : chercher une entrée, ou relire avant de réécrire tout le fichier.
+// Why we read: to look for an entry, or to read again before rewriting the whole file.
 enum class ReadFor : bool { Lookup, Rewrite };
 
-// Le texte du fichier ; vide s'il n'existe pas. Présent mais illisible : refusé. Avant une réécriture,
-// quelques essais d'abord : un fichier tenu un instant par un autre programme sous Windows ne doit pas passer
-// pour vide, sinon la réécriture perd toutes les autres entrées.
+// The file's text; empty if it does not exist. Present but unreadable: refused. Before a rewrite, a few
+// attempts first: a file held for a moment by another program under Windows must not pass for empty,
+// otherwise the rewrite loses all the other entries.
 std::expected<std::string, Refusal> read_text(const std::filesystem::path& store, ReadFor why);
 
-// Les entrées lisibles du fichier, de la plus ancienne à la plus récente ; parse rend un std::optional
-// d'entrée, et une ligne qu'il refuse est ignorée.
+// The readable entries of the file, from the oldest to the most recent; parse returns a std::optional of an
+// entry, and a line it refuses is ignored.
 template <class Parse>
 auto read_entries(const std::filesystem::path& store, ReadFor why, Parse parse)
     -> std::expected<std::vector<typename decltype(parse(std::string_view()))::value_type>, Refusal> {
@@ -62,7 +61,7 @@ auto read_entries(const std::filesystem::path& store, ReadFor why, Parse parse)
   return entries;
 }
 
-// Ne garde que les cap entrées les plus récentes (les dernières).
+// Only keeps the cap most recent entries (the last ones).
 template <class Entry>
 void keep_last(std::vector<Entry>& entries, std::size_t cap) {
   if (entries.size() > cap) entries.erase(entries.begin(), entries.end() - static_cast<std::ptrdiff_t>(cap));

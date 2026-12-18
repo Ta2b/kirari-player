@@ -1,3 +1,3 @@
-// Ressources de kirari.exe : l'icône (identifiant 1, celui que SDL donne à sa fenêtre), vue par l'Explorateur, la
-// barre des tâches, « Ouvrir avec » et « Applications par défaut ».
+// Resources of kirari.exe: the icon (identifier 1, the one SDL gives its window), seen by Explorer, the
+// taskbar, "Open with" and "Default apps".
 1 ICON "../../tools/release/windows/kirari.ico"

@@ -1,5 +1,5 @@
-// Table française de l'onglet Export, des moteurs, de Général > Application et des mises à jour
-// (i18n_fr.h). Chaque entrée : (clé anglaise, français).
+// French table of the Export tab, the engines, General > Application and the updates (i18n_fr.h). Each entry:
+// (English key, French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

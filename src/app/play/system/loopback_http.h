@@ -1,7 +1,8 @@
-// Le retour d'une page d'autorisation OAuth dans le navigateur (list_login.h, MyAnimeList) : Kirari écoute un
-// port de 127.0.0.1 le temps de la connexion, lit la première requête GET de son chemin, répond une page
-// courte (« Kirari est connecté ») et rend la requête (« code=…&state=… »). Rien d'autre ne passe par ce
-// port : une requête d'un autre chemin reçoit un 404, et l'écoute se ferme dès le retour lu. RFC 8252, § 7.3.
+// The return from an OAuth authorization page in the browser (list_login.h, MyAnimeList): Kirari listens on a
+// 127.0.0.1 port for the duration of the connection, reads the first GET request on its path, answers a short
+// page ("Kirari is connected") and returns the query ("code=…&state=…"). Nothing else goes through this port:
+// a request for another path gets a 404, and the listener closes as soon as the return is read. RFC 8252, §
+// 7.3.
 #pragma once
 
 #include <chrono>
@@ -17,13 +18,13 @@ namespace kirari::app::play {
 
 inline constexpr std::chrono::minutes kLoopbackPatience{10};
 
-// La requête du retour, ou un refus : port déjà pris (l'utilisateur colle alors l'adresse), délai écoulé,
-// arrêt demandé (Cancelled).
+// The return's query, or a refusal: port already taken (the user then pastes the address), delay elapsed,
+// stop requested (Cancelled).
 std::expected<std::string, Refusal> await_loopback_return(
     std::uint16_t port, std::string_view path, std::string_view page_html, const std::stop_token& stop,
     std::chrono::milliseconds patience = kLoopbackPatience);
 
-// La requête de la ligne « GET /kirari?code=… HTTP/1.1 » si son chemin est path ; rien sinon (exposé pour les
+// The query of the line "GET /kirari?code=… HTTP/1.1" if its path is path; nothing otherwise (exposed for the
 // tests).
 std::optional<std::string> loopback_query(std::string_view request_line, std::string_view path);
 

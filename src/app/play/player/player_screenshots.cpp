@@ -1,4 +1,4 @@
-// Les captures d'écran pendant la lecture (player_screenshots.h).
+// Screenshots during playback (player_screenshots.h).
 #include "app/play/player/player_screenshots.h"
 
 #include <string>
@@ -13,8 +13,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Le dossier choisi (PlaySettings::screenshot_dir), sinon Kirari dans le dossier Images du système
-// (XDG_PICTURES_DIR, « Images » de Windows) ou, à défaut, dans le dossier personnel.
+// The chosen folder (PlaySettings::screenshot_dir), otherwise Kirari in the system's Pictures folder
+// (XDG_PICTURES_DIR, Windows's "Pictures") or, failing that, in the home folder.
 std::filesystem::path screenshot_folder(const std::string& chosen) {
   if (!chosen.empty()) return core::path_from_utf8(chosen);
   if (const char* pictures = SDL_GetUserFolder(SDL_FOLDER_PICTURES))

@@ -1,5 +1,5 @@
-// Dessin de la barre de lecture (controls_draw.h) : titre, progression et chapitres, boutons, menus des
-// pistes, messages brefs, et la barre de préparation des moteurs.
+// Drawing of the playback bar (controls_draw.h): title, progress and chapters, buttons, track menus, short
+// messages, and the engine preparation bar.
 #include "app/play/ui/controls_draw.h"
 
 #include <algorithm>
@@ -41,22 +41,22 @@ using icons::icon_volume;
 using icons::Pen;
 using icons::white;
 
-// --- Outils de dessin ---
+// --- Drawing tools ---
 
-// Géométrie de la barre, en pixels à l'échelle 1.
+// Geometry of the bar, in pixels at scale 1.
 constexpr float kPad = 18.0F;
-// La rangée sous la barre : boutons, icônes, volume et temps d'un même facteur ; la lecture un cran
-// au-dessus, l'action principale (YouTube, Netflix, Plex font de même).
+// The row under the bar: buttons, icons, volume and time by the same factor; play one notch above, the main
+// action (YouTube, Netflix, Plex do the same).
 constexpr float kRow = 52.0F;
 constexpr float kIcon = 25.0F;
 constexpr float kPlayIcon = 30.0F;
 constexpr float kVolumeWidth = 112.0F;
-constexpr float kClockScale = 1.1F;  // le temps, × la police de l'interface
+constexpr float kClockScale = 1.1F;  // the time, × the interface font
 constexpr float kBarZone = 22.0F;
 constexpr float kPanelExtra = 8.0F;
-constexpr float kTitleSize = kUiFontSize * 1.1F;  // taille du titre (police de l'interface × 1,1)
+constexpr float kTitleSize = kUiFontSize * 1.1F;  // title size (interface font × 1.1)
 
-// Menu d'une liste de pistes, au-dessus de son bouton. none_label : l'entrée « aucune » (ou rien).
+// Menu of a track list, above its button. none_label: the "none" entry (or nothing).
 void track_popup(const char* id, const char* heading, const std::vector<TrackEntry>& entries,
                  std::optional<int> selected, const char* none_label, float right, float bottom, float scale,
                  std::vector<Input>& actions, bool subtitles) {
@@ -69,8 +69,8 @@ void track_popup(const char* id, const char* heading, const std::vector<TrackEnt
     actions.emplace_back(SelectSubtitles{});
   for (const TrackEntry& entry : entries) {
     ImGui::PushID(entry.index);
-    // B35-05 : le titre vient du fichier ; « ## » dans un Selectable cacherait la suite du texte. L'étiquette
-    // est donc dessinée à part, sans interprétation.
+    // The title comes from the file; "##" in a Selectable would hide the rest of the text. The label is
+    // therefore drawn apart, without interpretation.
     const ImVec2 row = ImGui::GetCursorPos();
     const bool chosen = ImGui::Selectable("##track", selected == entry.index);
     ImGui::SetCursorPos(row);
@@ -87,8 +87,8 @@ void track_popup(const char* id, const char* heading, const std::vector<TrackEnt
   ImGui::EndPopup();
 }
 
-// Bouton rond invisible : au survol, un disque clair qui grandit depuis le centre, un rien élastique ; à
-// l'appui, il fonce et l'icône se tasse (swell). Rend le geste du bouton, clicked au clic.
+// Invisible round button: on hover, a light disc that grows from the centre, a touch elastic; on press, it
+// darkens and the icon squashes (swell). Returns the button's gesture, clicked on click.
 ButtonMotion& round_button(Controls& controls, const Pen& pen, const char* id, ImVec2 center, float size,
                            std::int64_t now_us) {
   ImGui::SetCursorScreenPos({center.x - size * 0.5F, center.y - size * 0.5F});
@@ -103,9 +103,9 @@ ButtonMotion& round_button(Controls& controls, const Pen& pen, const char* id, I
   return m;
 }
 
-// Les bulles de la barre se posent au-dessus de leur bouton, centrées, comme chez YouTube : sous le pointeur,
-// où ImGui les met, le bas de l'écran les repoussait sur l'icône, qu'elles couvraient à moitié.
-// Près d'un bord, la bulle s'aligne sur le bouton plutôt que de déborder de l'écran.
+// The bar's tooltips sit above their button, centred, as on YouTube: under the pointer, where ImGui puts
+// them, the bottom of the screen pushed them back onto the icon, which they half covered. Near an edge, the
+// tooltip aligns with the button rather than overflowing the screen.
 void above_item() {
   const ImVec2 min = ImGui::GetItemRectMin();
   const ImVec2 max = ImGui::GetItemRectMax();
@@ -124,11 +124,11 @@ void above_item() {
 void tooltip(std::string_view text) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
   above_item();
-  const std::string shown = french_spaces(text);  // « : », « % » ne passent pas seuls en début de ligne
+  const std::string shown = french_spaces(text);  // ":", "%" do not go alone at the start of a line
   ImGui::SetTooltip("%s", shown.c_str());
 }
 
-// La roue : sa bulle dit aussi l'étape retirée, coupée en lignes lisibles.
+// The wheel: its tooltip also states the removed step, cut into readable lines.
 void gear_tooltip(std::string_view chain_note, float scale) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
   above_item();
@@ -137,7 +137,7 @@ void gear_tooltip(std::string_view chain_note, float scale) {
   if (!chain_note.empty()) {
     const std::string note = french_spaces(chain_note);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.0F * scale);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // kWarn du menu
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // the menu's kWarn
     ImGui::TextUnformatted(note.c_str());
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
@@ -145,16 +145,16 @@ void gear_tooltip(std::string_view chain_note, float scale) {
   ImGui::EndTooltip();
 }
 
-// Le témoin d'une chaîne incomplète : un point ambre cerné de sombre, lisible sur une image claire.
+// The indicator of an incomplete chain: an amber dot ringed with dark, readable on a bright image.
 void warn_dot(const Pen& pen, ImVec2 c) {
   const float r = 3.5F * pen.scale;
   pen.list->AddCircleFilled(c, r + 1.5F * pen.scale, IM_COL32(0, 0, 0, static_cast<int>(160 * pen.opacity)));
   pen.list->AddCircleFilled(c, r, IM_COL32(255, 194, 102, static_cast<int>(255 * pen.opacity)));
 }
 
-// La roue des réglages, avec son témoin quand la chaîne a perdu une étape. Elle tourne d'un quart de tour
-// quand le pointeur entre (huit dents : elle revient à son dessin), d'un tour entier au clic, chaque fois sur
-// la courbe d'élan : un départ lent, une forte accélération, une arrivée amortie.
+// The settings wheel, with its indicator when the chain has lost a step. It turns a quarter turn when the
+// pointer enters (eight teeth: it comes back to its drawing), a full turn on click, each time on the momentum
+// curve: a slow start, a strong acceleration, a damped arrival.
 void gear_button(Controls& controls, const Pen& pen, std::string_view chain_note, ImVec2 c, float row,
                  float icon, std::int64_t now_us, std::vector<Input>& actions) {
   constexpr float kPi = std::numbers::pi_v<float>;
@@ -170,8 +170,8 @@ void gear_button(Controls& controls, const Pen& pen, std::string_view chain_note
   if (!chain_note.empty()) warn_dot(pen, {c.x + icon * 0.42F, c.y - icon * 0.42F});
 }
 
-// Bulle de texte centrée sur x, posée au-dessus de bottom, gardée entre min_x et max_x. Au
-// premier plan : elle dépasse le haut de la fenêtre de la barre.
+// Text tooltip centred on x, placed above bottom, kept between min_x and max_x. In the foreground: it goes
+// past the top of the bar's window.
 void bubble(const Pen& pen, float x, float bottom, std::string_view text, float min_x, float max_x) {
   ImDrawList* list = ImGui::GetForegroundDrawList();
   const ImVec2 size = ImGui::CalcTextSize(text.data(), text.data() + text.size());
@@ -183,13 +183,13 @@ void bubble(const Pen& pen, float x, float bottom, std::string_view text, float 
   list->AddText({p0.x + pad.x, p0.y + pad.y}, white(pen.opacity), text.data(), text.data() + text.size());
 }
 
-// La vignette de l'instant survolé, au-dessus de sa bulle, gardée dans la barre.
+// The thumbnail of the hovered instant, above its tooltip, kept within the bar.
 void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, float x, float bubble_bottom,
                   ImVec2 span) {
   const std::optional<PreviewTile> tile = previews.tile(at_us);
   if (!tile || tile->texture == nullptr) return;
   const float s = pen.scale;
-  constexpr float kShownWidth = 192.0F;  // comme YouTube : lisible sans cacher l'image
+  constexpr float kShownWidth = 192.0F;  // like YouTube: readable without hiding the image
   const ImVec2 size{kShownWidth * s, kShownWidth * s * tile->height / std::max(tile->width, 1.0F)};
   const float bottom = bubble_bottom - ImGui::GetFontSize() - 8.0F * s - 6.0F * s;
   const float left = std::clamp(x - size.x * 0.5F, span.x, std::max(span.x, span.y - size.x));
@@ -203,12 +203,12 @@ void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, flo
                         white(pen.opacity), round);
 }
 
-// text coupé par « … » pour tenir dans max_width (un caractère UTF-8 entier à la fois).
+// text cut with "…" to fit in max_width (one whole UTF-8 character at a time).
 std::string ellipsize(std::string text, float max_width) {
   if (ImGui::CalcTextSize(text.c_str()).x <= max_width) return text;
   while (!text.empty()) {
     std::size_t cut = text.size() - 1;
-    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0U) == 0x80U) --cut;  // octet de suite
+    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0U) == 0x80U) --cut;  // continuation byte
     text.resize(cut);
     const std::string shown = text + "…";
     if (ImGui::CalcTextSize(shown.c_str()).x <= max_width) return shown;
@@ -226,8 +226,8 @@ void draw_title(const Pen& pen, std::string_view title, float width) {
   pen.list->PopClipRect();
 }
 
-// Où s'arrête le texte de préparation : au bord droit, ou avant le bouton « Annuler et regarder » qui tient
-// la fin de la même ligne (sa largeur, plus un écart).
+// Where the preparation text stops: at the right edge, or before the "Cancel and watch" button that holds the
+// end of the same line (its width, plus a gap).
 float preparing_text_limit(float x0, float x1, bool button, float scale) {
   if (!button) return x1;
   const float taken = ImGui::CalcTextSize(i18n::tr("Cancel and watch")).x +
@@ -235,8 +235,8 @@ float preparing_text_limit(float x0, float x1, bool button, float scale) {
   return std::max(x0, x1 - taken);
 }
 
-// L'infobulle du bouton lecture/pause avec la touche réellement liée dans [keys] (B24-07) ; les autres
-// infobulles nomment des touches fixes (f, m, a, j, p, Page précédente/suivante).
+// The play/pause button's tooltip with the key actually bound in [keys]; the other tooltips name fixed keys
+// (f, m, a, j, p, Page Up/Page Down).
 std::string pause_tooltip(bool paused) {
   const std::optional<core::Chord>& chord = configured_keys().chord(core::Action::TogglePause);
   if (!chord) return std::string(paused ? i18n::tr("Play") : i18n::tr("Pause"));
@@ -245,20 +245,20 @@ std::string pause_tooltip(bool paused) {
   return paused ? i18n::tr_format("Play ({})", shown) : i18n::tr_format("Pause ({})", shown);
 }
 
-// C24-07 : en bas, centré, au-dessus de la barre quand elle est là : le haut porte le titre et les lignes de
-// l'OSD (statistiques), qu'un message en haut à droite masquait.
+// At the bottom, centred, above the bar when it is there: the top carries the title and the OSD lines
+// (statistics), which a message at the top right used to hide.
 void draw_toast(const Controls& controls, float width, float height, float bottom, float scale,
                 std::int64_t now_us, const std::optional<ToastSlot>& slot) {
   const auto toast = controls.toast(now_us);
   if (!toast) return;
-  // Typographie française des messages brefs (B43-12) : « : », « % » ne passent pas seuls en début de ligne.
+  // French typography of short messages: ":", "%" do not go alone at the start of a line.
   std::string text = i18n::language() == i18n::Language::French ? french_spaces(*toast) : std::string(*toast);
   const float opacity = controls.toast_opacity(now_us);
   ImDrawList* list = ImGui::GetForegroundDrawList();
   const ImVec2 pad{16.0F * scale, 8.0F * scale};
-  // Un message long revient à la ligne au lieu de sortir de la fenêtre par la gauche (A24-12) : au plus
-  // 60 % de la largeur, et chaque avis différé a sa ligne. Menu ouvert, une seule ligne coupée par « … » :
-  // plus haute, elle couvrirait les réglages ; le bandeau de Vidéo > Général dit la panne en entier.
+  // A long message wraps instead of leaving the window on the left: at most 60 % of the width, and each
+  // deferred notice has its line. Menu open, a single line cut with "…": taller, it would cover the settings;
+  // the banner of Video > General states the failure in full.
   if (slot) {
     const std::size_t end = text.find('\n');
     const bool more = end != std::string::npos;
@@ -270,7 +270,7 @@ void draw_toast(const Controls& controls, float width, float height, float botto
   ImFont* font = ImGui::GetFont();
   const float font_size = ImGui::GetFontSize();
   const ImVec2 size = font->CalcTextSizeA(font_size, FLT_MAX, wrap, text.data(), text.data() + text.size());
-  // Menu ouvert : dans son pied, centré sur la ligne d'Annuler.
+  // Menu open: in its footer, centred on Undo's line.
   const ImVec2 p0 = slot ? ImVec2{slot->left, std::min((slot->top + slot->bottom - size.y) * 0.5F - pad.y,
                                                        slot->bottom - size.y - 2.0F * pad.y)}
                          : ImVec2{(width - size.x - 2.0F * pad.x) * 0.5F,
@@ -281,11 +281,10 @@ void draw_toast(const Controls& controls, float width, float height, float botto
                 text.data() + text.size(), wrap);
 }
 
-// Un bouton en pilule au-dessus de la barre, à droite, comme sur les plateformes de streaming. Vrai si la
-// souris le survole (la barre reste).
-// « Passer l'opening » à la manière de Netflix : un grand bouton à fond sombre opaque et liseré blanc, texte
-// grossi d'un tiers ; au survol, il passe en blanc, texte sombre. Une pilule de la taille du texte de la
-// barre se perdait sur l'image.
+// A pill button above the bar, on the right, as on streaming platforms. True if the mouse hovers over it (the
+// bar stays). "Skip opening" in the manner of Netflix: a large button with an opaque dark background and a
+// white border, text enlarged by a third; on hover, it turns white, with dark text. A pill the size of the
+// bar's text got lost on the image.
 bool pill_button(const char* id, const std::string& label, float width, float top, float s, float opacity,
                  bool& pressed, float fill = -1.0F) {
   constexpr float kTextScale = 1.35F;
@@ -310,8 +309,7 @@ bool pill_button(const char* id, const std::string& label, float width, float to
   ImGui::PushStyleColor(ImGuiCol_Border, theme::with_alpha(theme::kText, 0.9F));
   pressed = ImGui::Button(label.c_str(), size);
   ImGui::PopStyleColor(5);
-  // Le passage automatique remplit le bouton de gauche à droite, sous un voile clair qui laisse lire le
-  // texte.
+  // Automatic skipping fills the button from left to right, under a light veil that lets the text be read.
   if (fill > 0.0F) {
     const ImVec2 at = ImGui::GetItemRectMin();
     ImGui::GetWindowDrawList()->AddRectFilled(at, {at.x + size.x * std::min(fill, 1.0F), at.y + size.y},
@@ -322,7 +320,7 @@ bool pill_button(const char* id, const std::string& label, float width, float to
   return hovered;
 }
 
-// La couleur d'une plage de chapitre sur la barre : opening vert d'eau, ending violet, aperçu blanc.
+// The colour of a chapter range on the bar: opening sea green, ending purple, preview white.
 ImU32 chapter_color(ChapterKind kind, float alpha) {
   switch (kind) {
     case ChapterKind::Opening:
@@ -337,19 +335,20 @@ ImU32 chapter_color(ChapterKind kind, float alpha) {
   return white(0.0F);
 }
 
-// Au-dessus de la barre : la carte de l'épisode suivant à la fin (même barre cachée, next_card.h), sinon
-// « Skip opening » dans un générique ; rien, menu ouvert. Vrai si la souris en survole une.
+// Above the bar: the next episode card at the end (even with the bar hidden, next_card.h), otherwise "Skip
+// opening" during a theme; nothing with the menu open. True if the mouse hovers over one.
 struct Pills {
-  bool hovered = false;  // la barre reste
-  bool shown = false;    // l'interface se dessine, même barre cachée
+  bool hovered = false;  // the bar stays
+  bool shown = false;    // the interface is drawn, even with the bar hidden
 };
 Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& look, ImVec2 screen, float s,
                  float opacity, std::int64_t now_us, std::vector<Input>& actions) {
-  // Le menu des paramètres ouvert couvre la place des pilules : elles attendent sa fermeture.
+  // The open settings menu covers the pills' place: they wait for it to close.
   if (look.keep_visible) return {};
   const float top = screen.y - controls_height(s);
   bool pressed = false;
-  // La carte glisse depuis la droite en paraissant, et repart de même (« Watch credits », fin du générique).
+  // The card slides in from the right when appearing, and leaves the same way ("Watch credits", end of the
+  // theme).
   Appear& card_motion = controls.next_card_motion();
   const bool due = !controls.next_dismissed(look.next_episode) && next_card_due(view, look.next_episode);
   card_motion.follow(due, now_us);
@@ -363,8 +362,8 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
     if (result.dismissed) controls.dismiss_next(look.next_episode);
     return {.hovered = result.hovered, .shown = true};
   }
-  // « Passer l'opening » : avec la barre, seul les premières secondes du générique (UiLook::skip_offer), ou
-  // plein pendant le délai du passage automatique. Il monte de quelques points en paraissant.
+  // "Skip opening": with the bar, alone for the first seconds of the theme (UiLook::skip_offer), or filled
+  // during the automatic skip delay. It rises by a few points when appearing.
   const bool counting = look.skip_countdown >= 0.0F;
   const float shown = counting ? 1.0F : std::max(opacity, look.skip_offer);
   Appear& pill = controls.skip_motion();
@@ -382,10 +381,10 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   return {.hovered = hovered, .shown = look.skip_offer > 0.0F || counting};
 }
 
-// --- Pièces de la barre ---
+// --- Pieces of the bar ---
 
-// Opening, ending et aperçu en couleur sur la barre, par-dessus la progression : on les voit encore une fois
-// passés. Puis le début de chaque chapitre, en encoche.
+// Opening, ending and preview in colour on the bar, over the progress: they can still be seen once passed.
+// Then the start of each chapter, as a notch.
 void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, float bar_y, float thick) {
   if (view.duration_us <= 0) return;
   const float s = pen.scale;
@@ -407,10 +406,10 @@ void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, f
   }
 }
 
-// ⏮ ‹ ⏯ › ⏭ : les chapitres collés à la lecture, les épisodes voisins du dossier autour d'eux. Chacun n'est
-// là que s'il sert (des chapitres, un épisode avant ou après). Rend l'abscisse du bouton suivant.
-// Toutes enflent au survol et se tassent sous le doigt, centrées sur leur disque de survol (penchées vers où
-// elles mènent, elles sortaient du disque).
+// ⏮ ‹ ⏯ › ⏭: the chapters next to play, the folder's neighbouring episodes around them. Each one is only
+// there if it is of use (chapters, an episode before or after). Returns the abscissa of the next button. All
+// swell on hover and squash under the finger, centred on their hover disc (leaning towards where they lead,
+// they went out of the disc).
 float draw_transport(Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen,
                      ImVec2 at, float icon, std::int64_t now_us, std::vector<Input>& actions) {
   const float row = kRow * pen.scale;
@@ -455,8 +454,8 @@ float draw_transport(Controls& controls, const ControlsView& view, const UiLook&
   return x;
 }
 
-// Le temps, puis le chapitre en cours, coupé à la place qui reste. Un clic sur le temps : durée totale ou
-// temps restant, comme YouTube.
+// The time, then the current chapter, cut to the room that remains. A click on the time: total duration or
+// remaining time, like YouTube.
 void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, ImVec2 at, float room,
                 std::vector<Input>& actions) {
   const float row = kRow * pen.scale;
@@ -480,8 +479,8 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
                     white(0.95F * pen.opacity), clock.c_str());
 }
 
-// Le bouton du son et son curseur : la croix se trace quand on coupe, les ondes s'écartent au survol ; le
-// curseur s'épaissit et sa poignée grossit au ressort. Rend l'abscisse de la fin du curseur.
+// The sound button and its slider: the cross is drawn when muting, the waves spread on hover; the slider
+// thickens and its handle grows on a spring. Returns the abscissa of the end of the slider.
 float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImVec2 span, std::int64_t now_us,
                   std::vector<Input>& actions) {
   const ImGuiIO& io = ImGui::GetIO();
@@ -519,7 +518,7 @@ float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImV
                           track * 0.5F);
   pen.list->AddRectFilled({vx0, cy - track * 0.5F}, {vx0 + vw * level, cy + track * 0.5F}, white(opacity),
                           track * 0.5F);
-  const float unity = vx0 + vw / kMaxVolume;  // repère des 100 %
+  const float unity = vx0 + vw / kMaxVolume;  // 100 % marker
   pen.list->AddLine({unity, cy - 5.0F * s}, {unity, cy + 5.0F * s}, white(0.45F * opacity), 1.0F * s);
   pen.list->AddCircleFilled({vx0 + vw * level, cy},
                             (5.5F + 1.5F * volume_feel.hover.value + 1.5F * volume_feel.press.value) * s,
@@ -535,7 +534,7 @@ float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImV
 
 }  // namespace
 
-// --- Barre de lecture ---
+// --- Playback bar ---
 
 float controls_height(float scale) {
   return (kPad + kRow + kBarZone + kPanelExtra) * scale;
@@ -552,7 +551,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   const float width = io.DisplaySize.x;
   const float height = io.DisplaySize.y;
   const float s = look.scale;
-  if (look.keep_visible) controls.set_held(true);  // visible dès ce tour
+  if (look.keep_visible) controls.set_held(true);  // visible from this round
   const float opacity = controls.opacity(now_us, view.paused);
   bool held = look.keep_visible;
 
@@ -562,7 +561,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     const float bar_zone = kBarZone * s;
     const float panel = controls_height(s);
 
-    // Dégradés sous la barre et sous le titre : le texte reste lisible sur une image claire.
+    // Gradients under the bar and under the title: the text stays readable on a bright image.
     ImDrawList* back = ImGui::GetBackgroundDrawList();
     const float shade = panel * 2.0F;
     back->AddRectFilledMultiColor({0.0F, height - shade}, {width, height}, black(0.0F), black(0.0F),
@@ -580,10 +579,10 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse;
     ImGui::Begin("##controls", nullptr, kPanel);
-    ImGui::PopStyleVar();  // marges : seulement la fenêtre de la barre, pas ses menus
+    ImGui::PopStyleVar();  // margins: only the bar's window, not its menus
     const Pen pen{ImGui::GetWindowDrawList(), s, opacity};
 
-    // Barre de progression : fine, plus épaisse au survol, bulle du temps sous la souris.
+    // Progress bar: thin, thicker on hover, time tooltip under the mouse.
     const float x0 = pad;
     const float x1 = width - pad;
     const float bar_y = height - pad - row - bar_zone * 0.5F;
@@ -605,8 +604,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     }
     const double played = controls.drag_fraction().value_or(fraction_of(view.position_us, view.duration_us));
     const bool lit = (bar_hovered || bar_active) && seekable;
-    // La barre s'épaissit et sa poignée sort d'un point, au ressort ; elle grossit encore pendant qu'on la
-    // tire.
+    // The bar thickens and its handle comes out of a dot, on a spring; it grows further while it is dragged.
     const ButtonMotion& seek_feel = controls.buttons().follow(
         ImGui::GetID("##seek"), lit, bar_active && seekable, false, io.DeltaTime, now_us);
     const float thick = (3.5F + 2.5F * std::max(seek_feel.hover.value, 0.0F)) * s;
@@ -637,14 +635,14 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
         draw_preview(pen, *look.previews, shown_us, xs, bar_y - 12.0F * s, {x0, x1});
     }
 
-    // Rangée de boutons : lecture, volume, temps à gauche ; réglages et plein écran à droite.
+    // Row of buttons: play, volume, time on the left; settings and full screen on the right.
     const float cy = height - pad - row * 0.5F;
     const float icon = kIcon * s;
     float x = pad + row * 0.5F;
     x = draw_transport(controls, view, look, pen, {x, cy}, icon, now_us, actions);
     const float volume_end = draw_volume(controls, pen, {x, cy}, icon, {x0, x1}, now_us, actions);
 
-    // Le temps et le chapitre s'arrêtent avant les boutons de droite : un titre de chapitre long est coupé.
+    // The time and the chapter stop before the right-hand buttons: a long chapter title is cut.
     int right_buttons = 2;
     if (!look.tracks.audio.empty()) ++right_buttons;
     if (!look.tracks.subtitles.empty()) ++right_buttons;
@@ -654,7 +652,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
 
     float rx = width - pad - row * 0.5F;
     {
-      // Les équerres s'écartent au survol, comme celles de YouTube, et se resserrent à l'appui.
+      // The corners spread on hover, like YouTube's, and close in on press.
       const ButtonMotion& m = round_button(controls, pen, "##fullscreen", {rx, cy}, row, now_us);
       if (m.clicked) actions.emplace_back(ToggleFullscreen{});
       tooltip(view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)"));
@@ -665,7 +663,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     const TrackMenu& tracks = look.tracks;
     if (!tracks.audio.empty()) {
       rx -= row;
-      // Le globe enfle au survol comme les autres icônes ; il ne tourne plus (une animation sans objet).
+      // The globe swells on hover like the other icons; it no longer turns (an animation without purpose).
       const ButtonMotion& m = round_button(controls, pen, "##audio", {rx, cy}, row, now_us);
       if (m.clicked) ImGui::OpenPopup("##audio_menu");
       tooltip(i18n::tr("Audio track (a)"));
@@ -678,8 +676,8 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
       const ButtonMotion& m = round_button(controls, pen, "##subtitles", {rx, cy}, row, now_us);
       if (m.clicked) ImGui::OpenPopup("##subtitles_menu");
       tooltip(i18n::tr("Subtitles (j)"));
-      // Sans enflure : calé au pixel, ce logo change de proportions à chaque taille intermédiaire du zoom et
-      // sautillait d'un pixel à l'autre au survol. Le disque de survol suffit à le dire.
+      // Without swelling: snapped to the pixel, this logo changes proportions at each intermediate zoom size
+      // and jittered from one pixel to the other on hover. The hover disc is enough to signal it.
       icon_subtitles(pen, {rx, cy}, icon, tracks.subtitle_selected.has_value());
       track_popup("##subtitles_menu", i18n::tr("Subtitles"), tracks.subtitles, tracks.subtitle_selected,
                   i18n::tr("None"), rx + row * 0.5F, height - panel - 4.0F * s, s, actions, true);
@@ -689,7 +687,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
     const ImGuiWindow* bar_window = ImGui::GetCurrentWindow();
     ImGui::End();
     ImGui::PopStyleVar();
-    // La barre monte un peu en paraissant, et redescend en s'effaçant.
+    // The bar rises a little when appearing, and comes down when fading out.
     transform_window(bar_window, {}, 1.0F, {0.0F, (1.0F - opacity) * 14.0F * s});
   }
   const Pills pills = draw_pills(controls, view, look, {width, height}, s, opacity, now_us, actions);
@@ -699,7 +697,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   return std::max({opacity, static_cast<float>(pills.shown), controls.toast_opacity(now_us)}) > 0.0F;
 }
 
-// --- Préparation des moteurs ---
+// --- Engine preparation ---
 
 void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t now_us) {
   const ImGuiIO& io = ImGui::GetIO();
@@ -712,7 +710,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                 black(0.6F), black(0.6F));
   draw_title(Pen{list, s, 1.0F}, look.title, width);
 
-  // La barre à la place de la barre de progression.
+  // The bar in place of the progress bar.
   const float pad = kPad * s;
   const float x0 = pad;
   const float x1 = width - pad;
@@ -727,7 +725,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                         thick * 0.5F);
     text += std::format(" · {} %", static_cast<int>(std::floor(f * 100.0F)));
   } else {
-    // Durée inconnue : un segment qui parcourt la barre.
+    // Unknown duration: a segment that runs along the bar.
     const float span = (x1 - x0) * 0.18F;
     const float t = static_cast<float>(now_us % 1'600'000) / 1'600'000.0F;
     const float start = x0 + t * (x1 - x0 + span) - span;
@@ -736,13 +734,13 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   }
   const float cy = height - pad - kRow * s * 0.5F;
   const ImVec2 size = ImGui::CalcTextSize(text.c_str());
-  // A24-11 : le texte s'arrête avant « Annuler et regarder » et au bord de la fenêtre, au lieu de passer
-  // sous le bouton ou de sortir à 1 280 px.
+  // The text stops before "Cancel and watch" and at the window's edge, instead of going under the button or
+  // leaving at 1,280 px.
   list->PushClipRect({x0, 0.0F}, {preparing_text_limit(x0, x1, view.watch_now != nullptr, s), height});
   list->AddText({x0, cy - size.y * 0.5F}, white(0.95F), text.c_str());
   list->PopClipRect();
   const float line = ImGui::GetTextLineHeightWithSpacing();
-  // Les étapes déjà prêtes, juste au-dessus de la barre ; les détails (Tab) montent d'autant.
+  // The steps already ready, just above the bar; the details (Tab) go up accordingly.
   float above = bar_y - 14.0F * s;
   if (!view.steps.empty()) {
     above -= line;
@@ -759,7 +757,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
     }
     list->PopClipRect();
   }
-  // P3.10 : « Annuler et regarder » à droite de la ligne du texte : la vidéo part sans ce moteur.
+  // "Cancel and watch" on the right of the text line: the video starts without this engine.
   if (view.watch_now != nullptr) {
     const char* label = i18n::tr("Cancel and watch");
     const ImVec2 button = ImGui::CalcTextSize(label);
@@ -775,7 +773,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
     ImGui::End();
     ImGui::PopStyleVar();
   }
-  // « Paramètres » en haut à droite : changer de moteur, de modèle ou de résolution sans attendre la fin.
+  // "Settings" at the top right: change engine, model or resolution without waiting for the end.
   if (view.open_settings != nullptr) {
     ImGui::SetNextWindowPos({x1, pad}, ImGuiCond_Always, {1.0F, 0.0F});
     ImGui::SetNextWindowBgAlpha(0.0F);

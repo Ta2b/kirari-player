@@ -1,4 +1,4 @@
-// L'image de l'écran d'accueil (home_view.h), placée à côté du menu des paramètres.
+// The home screen's frame (home_view.h), placed next to the settings menu.
 #include "app/play/ui/home_view.h"
 
 #include <algorithm>
@@ -17,8 +17,8 @@ using panel::note;
 
 namespace {
 
-// Une ligne de « Reprendre » : le titre à gauche, le temps qui reste à droite, une fine barre de progression
-// en bas ; le × à droite la retire de la liste.
+// A "Resume" line: the title on the left, the remaining time on the right, a thin progress bar at the bottom;
+// the × on the right removes it from the list.
 void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const RecentRow& row = view.recent[index];
   ImGui::PushID(static_cast<int>(index));
@@ -64,7 +64,7 @@ void draw_recent(HomeView& view, float scale) {
   ImGui::TextUnformatted(i18n::tr("Continue watching"));
   for (std::size_t i = 0; i < view.recent.size(); ++i) draw_recent_row(view, i, scale);
   ImGui::Spacing();
-  // Effacer tout se confirme d'un second clic ; une ligne seule se retire sans confirmation.
+  // Clearing everything is confirmed with a second click; a single line is removed without confirmation.
   if (!view.confirm_forget_all) {
     if (ImGui::SmallButton(i18n::tr("Clear history"))) view.confirm_forget_all = true;
     return;
@@ -85,12 +85,11 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   const ImGuiIO& io = ImGui::GetIO();
   const ImGuiStyle& style = ImGui::GetStyle();
   const float pad = 18.0F * scale;
-  // La carte s'élargit un peu avec la fenêtre (jusqu'à 1,4 fois sa largeur de base au-delà de 1280 × 720, à
-  // l'échelle de l'interface) ; son texte garde la taille de celui du menu des paramètres.
+  // The card widens a little with the window (up to 1.4 times its base width beyond 1280 × 720, at the
+  // interface scale); its text keeps the size of the settings menu's.
   const float grow = std::clamp(
       std::min(io.DisplaySize.x / (1280.0F * scale), io.DisplaySize.y / (720.0F * scale)), 1.0F, 1.4F);
-  // À côté du menu des paramètres, dans la plus grande des deux places qu'il laisse ; trop étroit, on le
-  // chevauche.
+  // Next to the settings menu, in the larger of the two places it leaves; too narrow, it overlaps it.
   float from = 0.0F;
   float room = io.DisplaySize.x;
   if (settings) {
@@ -104,11 +103,11 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   }
   const float width = std::max(std::min(560.0F * scale * grow, room - 2.0F * pad), 120.0F * scale);
   ImGui::SetNextWindowPos({from + room * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
-  ImGui::SetNextWindowSize({width, 0.0F}, ImGuiCond_Always);  // hauteur : son contenu
+  ImGui::SetNextWindowSize({width, 0.0F}, ImGuiCond_Always);  // height: its content
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
   if (ImGui::Begin("##accueil", nullptr, kFlags)) {
-    // Le logo à gauche du titre, de la hauteur de deux lignes de titre.
+    // The logo to the left of the title, the height of two title lines.
     ImGui::PushFont(nullptr, style.FontSizeBase * 2.2F);
     if (logo != nullptr) {
       const float side = ImGui::GetTextLineHeight() * 2.0F;
@@ -124,8 +123,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     ImGui::Spacing();
     const float tall = ImGui::GetFrameHeight() * 1.6F;
     ImGui::BeginDisabled(view.dialog_open);
-    // Le bouton principal garde son accent au survol, plus clair : le survol commun, sombre, éteignait son
-    // texte foncé.
+    // The main button keeps its accent on hover, lighter: the common hover, dark, dimmed its dark text.
     ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
                           inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));

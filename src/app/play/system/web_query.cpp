@@ -1,4 +1,4 @@
-// Une petite question à un service web (web_query.h).
+// A small question to a web service (web_query.h).
 #include "app/play/system/web_query.h"
 
 #include <chrono>
@@ -17,7 +17,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// La ligne la plus longue que run_process transmet d'un bloc (LineSplitter, onnx/process.h).
+// The longest line run_process passes on in one block (LineSplitter, onnx/process.h).
 constexpr std::size_t kProcessLineBytes = std::size_t{64} * 1024;
 
 struct CurlRun {
@@ -44,7 +44,7 @@ std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::
         }
         run.too_long = run.too_long || run.body.size() + line.size() > max_bytes;
         if (run.too_long) return;
-        // run_process coupe une longue ligne en morceaux (LineSplitter) : ils se recollent tels quels.
+        // run_process cuts a long line into pieces (LineSplitter): they are glued back as they are.
         if (!run.body.empty() && !cut) run.body.push_back('\n');
         run.body.append(line);
         cut = line.size() >= kProcessLineBytes;
@@ -58,17 +58,16 @@ std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::
   return run;
 }
 
-// Le statut sur sa propre ligne : le corps ne finit pas toujours par un saut de ligne.
+// The status on its own line: the body does not always end with a line break.
 void end_with_status(std::vector<std::string>& args, std::string_view url) {
   for (std::string arg :
        {std::string("--write-out"), std::format("\n{}", kCurlStatusFormat), std::string(url)})
     args.push_back(std::move(arg));
 }
 
-// --- Le fichier de configuration d'une question privée ---
+// --- The configuration file of a private question ---
 
-// Une valeur entre guillemets de la configuration de curl : « \ » et « " » échappés ; un retour à la ligne
-// est refusé plus haut.
+// A quoted value of curl's configuration: "\" and """ escaped; a line break is refused further up.
 std::string curl_quoted(std::string_view value) {
   std::string out = "\"";
   for (char c : value) {
@@ -94,7 +93,7 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
   if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl introuvable");
   std::vector<std::string> args = curl_https_args(url, static_cast<std::int64_t>(max_bytes), max_seconds);
   if (json_body) {
-    // --data-raw : un « @ » en tête ne fait pas lire un fichier de la machine.
+    // --data-raw: a leading "@" does not make it read a file from the machine.
     for (std::string arg : {std::string("-H"), std::string("Content-Type: application/json"),
                             std::string("--data-raw"), std::string(*json_body)})
       args.push_back(std::move(arg));
@@ -131,7 +130,7 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
   auto config = curl_private_config(query);
   if (!config) return std::unexpected(config.error());
   const fs::path file = private_scratch_name(private_dir, ".curl-", ".conf");
-  // Le jeton ne reste pas sur le disque, quelle que soit la sortie.
+  // The token does not stay on the disk, whatever the exit.
   const struct Erase {
     const fs::path& file;
     ~Erase() {
@@ -142,7 +141,8 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
   if (auto written = write_private_file(file, *config); !written) return std::unexpected(written.error());
   std::vector<std::string> args =
       curl_https_args(query.url, static_cast<std::int64_t>(kMaxAnswerBytes), max_seconds);
-  // Sans -f : un refus du serveur (jeton expiré, 401) rend son statut et son corps au lieu d'un échec muet.
+  // Without -f: a refusal from the server (expired token, 401) returns its status and its body instead of a
+  // silent failure.
   std::erase(args, std::string("-fsSL"));
   for (std::string arg : {std::string("-sSL"), std::string("-K"), onnx::ansi_safe_path(file)})
     args.push_back(std::move(arg));

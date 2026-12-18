@@ -1,4 +1,4 @@
-// Les mesures de la présentation et leurs formats ; le contrat est dans frame_stats.h.
+// The presentation's measurements and their formats; the contract is in frame_stats.h.
 #include "app/play/session/frame_stats.h"
 
 #include <algorithm>
@@ -60,15 +60,15 @@ void FrameStats::presented(std::int64_t render_us, std::int64_t present_us, bool
   if (held) return;
   if (last_present_us != 0) present_interval.add(present_us - last_present_us);
   last_present_us = present_us;
-  // Les images neuves après le début de la fenêtre, jusqu'à celle-ci comprise.
+  // The new frames after the start of the window, up to this one included.
   if (fps_since_us == 0) {
     fps_since_us = present_us;
   } else {
     if (fresh) ++fps_frames;
     if (const std::int64_t span = present_us - fps_since_us; span >= 1'000'000) {
-      // Les instants tenus se comptent sur les pts : après un à-coup, l'image qui rattrape l'horloge en
-      // apportait toute la seconde d'avant, et le compteur passait de 20 à 240 i/s sur un écran de 165 Hz.
-      // Jamais plus d'instants que de vsyncs dans la fenêtre.
+      // Held instants are counted on the pts: after a hitch, the frame that catches up with the clock brought
+      // the whole previous second with it, and the counter went from 20 to 240 fps on a 165 Hz screen. Never
+      // more instants than vsyncs in the window.
       std::int64_t shown = fps_frames + fps_held;
       if (period_us > 0) shown = std::min(shown, (span + period_us / 2) / period_us);
       shown_fps = static_cast<double>(shown) * 1e6 / static_cast<double>(span);
@@ -90,23 +90,23 @@ void FrameStats::paced(std::int64_t pts_us, std::int64_t lag_us, std::int64_t pe
                        std::int64_t planned_gap_us) {
   if (pts_us == kNoPts) return;
   if (last_new_pts_us != kNoPts && planned_gap_us > 0 && pts_us > last_new_pts_us) {
-    // Mode Rapide : l'image d'avant planifiée est à pts − écart. Si la dernière montrée la précède, au moins
-    // un instant planifié n'a pas paru ; le reste du trou se compte en écarts de cette image. Un pas lourd,
-    // une paire affamée ou un vsync de plus voulus par la grille ne manquent pas (sinon, à 165 Hz, chaque
-    // paire lourde compterait une image manquée et le Rapide se replierait sans perte visible).
+    // Fast mode: the scheduled previous frame is at pts − gap. If the last one shown precedes it, at least
+    // one scheduled instant did not appear; the rest of the hole is counted in gaps of this frame. A heavy
+    // step, a starved pair or an extra vsync wanted by the grid are not missing (otherwise, at 165 Hz, each
+    // heavy pair would count a missed frame and Fast mode would back off without any visible loss).
     const std::int64_t hole = pts_us - planned_gap_us - last_new_pts_us;
     if (hole > planned_gap_us / 4) {
       const std::int64_t count = std::max<std::int64_t>(1, (hole + planned_gap_us / 2) / planned_gap_us);
       (on_purpose ? uninterpolated : missing) += count;
       if (on_purpose) fps_held += count;
     }
-    // Un dessin tenu planifié d'un seul écart : les instants de sortie qu'il couvre, sinon le compteur ne
-    // verrait qu'une image là où l'écran en tient plusieurs.
+    // A held drawing scheduled with a single gap: the output instants it covers, otherwise the counter would
+    // only see one frame where the screen holds several.
     if (on_purpose && period_us > 0)
       fps_held += std::max<std::int64_t>(0, (planned_gap_us + period_us / 2) / period_us - 1);
   } else if (last_new_pts_us != kNoPts && period_us > 0 && pts_us > last_new_pts_us) {
-    // n périodes entre les deux images : n − 1 manquées. Le quart de période de marge couvre
-    // l'arrondi des pts et un écran à peine plus lent que la sortie.
+    // n periods between the two frames: n − 1 missed. The quarter-period margin covers the rounding of the
+    // pts and a screen barely slower than the output.
     const std::int64_t periods = (pts_us - last_new_pts_us + period_us / 4) / period_us;
     if (periods > 1) (on_purpose ? uninterpolated : missing) += periods - 1;
     if (periods > 1 && on_purpose) fps_held += periods - 1;

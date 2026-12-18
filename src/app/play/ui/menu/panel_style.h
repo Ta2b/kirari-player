@@ -1,4 +1,4 @@
-// Les couleurs, notes et titres de section communs au menu des paramètres et à ses onglets.
+// The colours, notes and section titles shared by the settings menu and its tabs.
 #pragma once
 
 #include <algorithm>
@@ -6,7 +6,7 @@
 #include <string_view>
 
 #include <imgui.h>
-#include <imgui_internal.h>  // GetCurrentTable : la colonne des libellés d'une grille
+#include <imgui_internal.h>  // GetCurrentTable: the label column of a grid
 
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
@@ -18,21 +18,21 @@ namespace kirari::app::play::panel {
 
 using play::french_spaces;
 
-// --- Couleurs et texte ---
+// --- Colours and text ---
 
-inline constexpr ImVec4 kNote = theme::kTextSecondary;  // un état, pas un réglage
+inline constexpr ImVec4 kNote = theme::kTextSecondary;  // a state, not a setting
 inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
-inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // titres des encadrés
-inline constexpr ImVec4 kGood = theme::kGood;              // pastille Recommandé
-inline constexpr ImVec4 kExperimental = kWarn;             // pastille Expérimental : ambre, pas erreur
+inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // box titles
+inline constexpr ImVec4 kGood = theme::kGood;              // Recommended badge
+inline constexpr ImVec4 kExperimental = kWarn;             // Experimental badge: amber, not error
 
-// L'état de mise en page du menu (panel_state.h), porté par le contexte ImGui.
+// The menu's layout state (panel_state.h), carried by the ImGui context.
 inline State& state() {
   return *static_cast<State*>(ImGui::GetIO().UserData);
 }
 
-// Un texte à la ligne, avec la typographie française (A43-07) : toute phrase qui s'écrit passe par ici, ou
-// par note() et tip(), jamais par ImGui::TextWrapped directement.
+// A wrapped text, with French typography: every sentence that is written goes through here, or through note()
+// and tip(), never through ImGui::TextWrapped directly.
 inline void wrapped(const std::string& text) {
   const std::string shown = french_spaces(text);
   ImGui::TextWrapped("%s", shown.c_str());
@@ -51,30 +51,29 @@ inline void note(const std::string& text) {
   note(text.c_str());
 }
 
-// --- Pages et encadrés ---
+// --- Pages and boxes ---
 
-// Dans une page des réglages (begin_page … end_page), chaque section est un encadré titré ; ailleurs, un
-// titre et un filet.
+// In a settings page (begin_page … end_page), each section is a titled box; elsewhere, a title and a rule.
 inline bool& page_open() {
   return state().page_open;
 }
 inline bool& group_open() {
   return state().group_open;
 }
-// Le cadre d'un encadré, son titre posé dans la bordure du haut, comme les QGroupBox de Dolphin : un filet
-// fin aux coins arrondis, comme le reste de l'interface, interrompu par le titre en gras.
+// A box's frame, its title placed in the top border, like Dolphin's QGroupBox: a thin rule with rounded
+// corners, like the rest of the interface, interrupted by the bold title.
 inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const ImU32 line = ImGui::GetColorU32(theme::kLine);
-  max.x -= 1.0F;  // le filet de droite reste dans la fenêtre fille, hors de la barre de défilement
+  max.x -= 1.0F;  // the right rule stays in the child window, outside the scrollbar
   const float unit = ImGui::GetFontSize() / 16.0F;
   if (state().bold != nullptr) ImGui::PushFont(state().bold, 0.0F);
   const ImVec2 text = ImGui::CalcTextSize(title);
   const float start = min.x + 10.0F * unit;
   const float gap = 4.0F * unit;
   const float r = 6.0F * unit;
-  // De la fin du titre, dans le sens des aiguilles d'une montre, jusqu'à son début (angles en douzièmes de
-  // tour : 0 à droite, 3 en bas, 6 à gauche, 9 en haut).
+  // From the end of the title, clockwise, to its start (angles in twelfths of a turn: 0 on the right, 3 at
+  // the bottom, 6 on the left, 9 at the top).
   draw->PathLineTo(ImVec2(start + text.x + gap, min.y));
   draw->PathArcToFast(ImVec2(max.x - r, min.y + r), r, 9, 12);
   draw->PathArcToFast(ImVec2(max.x - r, max.y - r), r, 0, 3);
@@ -83,15 +82,14 @@ inline void frame_group(const char* title, ImVec2 min, ImVec2 max) {
   draw->PathLineTo(ImVec2(start - gap, min.y));
   draw->PathStroke(line, ImDrawFlags_None, 1.0F);
   draw->AddText(ImVec2(start, min.y - text.y * 0.5F), ImGui::GetColorU32(kTitle),
-                title);  // grisé avec l'encadré
+                title);  // greyed with the box
   if (state().bold != nullptr) ImGui::PopFont();
 }
 
-// Les encadrés d'une même ligne finissent à la même hauteur, comme les QGroupBox d'une QGridLayout chez
-// Dolphin : une case peut en empiler plusieurs, son dernier s'allonge jusqu'au bas de la plus haute case de
-// la ligne. Chaque case note sa hauteur naturelle (son contenu, pas sa taille imposée, pour que la ligne
-// rapetisse quand un encadré se replie) ; la ligne garde le maximum de l'image précédente, la case son
-// nombre d'encadrés.
+// The boxes of the same row end at the same height, like the QGroupBox of a QGridLayout in Dolphin: a cell
+// can stack several, its last one stretches down to the bottom of the row's tallest cell. Each cell notes its
+// natural height (its content, not its imposed size, so that the row shrinks when a box folds); the row keeps
+// the previous frame's maximum, the cell its number of boxes.
 inline ImGuiID box_row_key() {
   return ImGui::GetID(1000 + ImGui::TableGetRowIndex());
 }
@@ -112,7 +110,7 @@ inline float box_row_height() {
 inline bool in_boxes() {
   return state().boxes_open && ImGui::GetCurrentTable() != nullptr;
 }
-// Le dernier encadré de sa case s'allonge : la hauteur qui lui manque pour finir avec la ligne.
+// The last box of its cell stretches: the height it lacks to end with the row.
 inline float box_min_height() {
   const float row = box_row_height();
   const int index = state().cell_box++;
@@ -131,9 +129,9 @@ inline void end_group() {
     ImGui::PopItemWidth();
     ImGuiWindow* box = ImGui::GetCurrentWindow();
     const float bottom = box->DC.CursorMaxPos.y + box->WindowPadding.y;
-    // Le cadre et son titre se dessinent dans l'encadré, par-dessus son fond opaque : dessinés derrière, dans
-    // la page, le fond cachait la moitié basse du titre. Le titre déborde au-dessus de l'encadré : la découpe
-    // est celle de la page.
+    // The frame and its title are drawn in the box, over its opaque background: drawn behind, in the page,
+    // the background hid the lower half of the title. The title goes past the top of the box: the clipping is
+    // the page's.
     if (state().group_title != nullptr) {
       const ImGuiWindow* page = box->ParentWindow != nullptr ? box->ParentWindow : box;
       ImGui::PushClipRect(page->ClipRect.Min, page->ClipRect.Max, false);
@@ -154,16 +152,16 @@ inline void end_page() {
   page_open() = false;
 }
 
-// --- Libellés, grilles et encadrés côte à côte ---
+// --- Labels, grids and side-by-side boxes ---
 
-// La largeur de la colonne des libellés d'un encadré ou d'une case de grille : le plus long libellé de
-// l'image précédente, gardé dans la mémoire d'ImGui, pour que les champs d'une colonne s'alignent sans
-// laisser de vide entre un libellé court et son champ (comme la QGridLayout de Dolphin).
+// The width of a box's or a grid cell's label column: the longest label of the previous frame, kept in
+// ImGui's storage, so that the fields of a column align without leaving a gap between a short label and its
+// field (like Dolphin's QGridLayout).
 inline float label_column(float text) {
   ImGuiStorage* storage = ImGui::GetStateStorage();
   const int column = ImGui::GetCurrentTable() != nullptr ? ImGui::TableGetColumnIndex() : -1;
-  const ImGuiID used = ImGui::GetID(column) + 1U;  // la largeur de l'image précédente
-  const ImGuiID widest = used + 1U;                // le maximum de cette image
+  const ImGuiID used = ImGui::GetID(column) + 1U;  // the previous frame's width
+  const ImGuiID widest = used + 1U;                // this frame's maximum
   const ImGuiID frame = used + 2U;
   if (storage->GetInt(frame, -1) != ImGui::GetFrameCount()) {
     storage->SetFloat(used, storage->GetFloat(widest, text));
@@ -174,8 +172,8 @@ inline float label_column(float text) {
   return std::max(storage->GetFloat(used), text);
 }
 
-// Une ligne de réglage commence : si le brouillon a changé depuis la précédente, c'est elle qui l'a changé
-// (State::changed_label). Appelée par left() et check() ; label vide pour clore la page.
+// A setting row starts: if the draft changed since the previous one, it is the one that changed it
+// (State::changed_label). Called by left() and check(); empty label to close the page.
 inline void note_row(const char* label) {
   if (ImGui::GetIO().UserData == nullptr) return;
   State& st = state();
@@ -184,9 +182,9 @@ inline void note_row(const char* label) {
   st.row_label = french_spaces(std::string(whole.substr(0, whole.find("##"))));
 }
 
-// Le libellé d'un champ à gauche, en colonne comme chez Dolphin, et le champ juste après : rend l'identifiant
-// caché à passer au widget, `ImGui::BeginCombo(panel::left(label).c_str(), …)`. Hors d'un encadré
-// (l'assistant), le libellé reste à droite du champ, comme ImGui le dessine.
+// A field's label on the left, in a column as in Dolphin, and the field right after: returns the hidden
+// identifier to pass to the widget, `ImGui::BeginCombo(panel::left(label).c_str(), …)`. Outside a box (the
+// assistant), the label stays to the right of the field, as ImGui draws it.
 inline std::string left(const char* label) {
   note_row(label);
   if (ImGui::GetIO().UserData == nullptr || !group_open()) return label;
@@ -199,22 +197,21 @@ inline std::string left(const char* label) {
   ImGui::TextUnformatted(shown.c_str());
   ImGui::SameLine(0.0F, 0.0F);
   ImGui::SetCursorScreenPos(ImVec2(start + column, ImGui::GetCursorScreenPos().y));
-  ImGui::SetNextItemWidth(-1.0F);  // le champ remplit le reste de sa case ou de sa ligne, comme chez Dolphin
+  ImGui::SetNextItemWidth(-1.0F);  // the field fills the rest of its cell or its row, as in Dolphin
   return "##" + std::string(whole);
 }
 inline std::string left(const std::string& label) {
   return left(label.c_str());
 }
-// Une liste déroulante, son libellé à gauche (left).
+// A combo box, its label on the left (left).
 inline bool combo(const char* label, const char* preview) {
   return ImGui::BeginCombo(left(label).c_str(), preview);
 }
 
-// Une ligne d'une liste déroulante (ImGui::Selectable). Le survol d'ImGui y reprenait la teinte d'accent de
-// la ligne choisie, à peine plus claire : survolée juste au-dessus d'elle, les deux lignes ne faisaient
-// qu'un bloc. Le survol d'une autre ligne est neutre, celui des boutons et des champs ; la ligne choisie
-// garde son accent et s'éclaircit nettement sous le pointeur. Hors d'une fenêtre surgissante, la ligne
-// d'ImGui telle quelle.
+// A line of a combo box (ImGui::Selectable). ImGui's hover took the accent tint of the selected line, barely
+// lighter: hovered just above it, the two lines made a single block. The hover of another line is neutral,
+// that of buttons and fields; the selected line keeps its accent and lightens clearly under the pointer.
+// Outside a popup window, ImGui's line as it is.
 inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags = 0, ImVec2 size = {}) {
   if ((ImGui::GetCurrentWindow()->RootWindow->Flags & ImGuiWindowFlags_Popup) == 0)
     return ImGui::Selectable(label, selected, flags, size);
@@ -230,8 +227,7 @@ inline bool option(const char* label, bool selected, ImGuiSelectableFlags flags 
 inline void section(const char* title) {
   if (page_open()) {
     end_group();
-    // Le titre se pose dans la bordure du haut à la fermeture (frame_group) : ici, la place de sa
-    // demi-hauteur.
+    // The title is placed in the top border at closing (frame_group): here, the room for its half-height.
     ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.5F));
     state().group_title = title;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
@@ -240,14 +236,14 @@ inline void section(const char* title) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme::kSurface);
     if (in_boxes())
       ImGui::SetNextWindowSizeConstraints(ImVec2(0.0F, box_min_height()), ImVec2(FLT_MAX, FLT_MAX));
-    // Un encadré suit son contenu et ne défile jamais : c'est la page qui défile.
+    // A box follows its content and never scrolls: it is the page that scrolls.
     ImGui::BeginChild(title, ImVec2(0, 0),
                       ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    // Un encadré est une fenêtre fille : la largeur des champs repart de son défaut. Les libellés (à droite
-    // du champ) gardent 44 % de la largeur, assez pour les plus longs sans les couper.
+    // A box is a child window: the width of fields starts again from its default. The labels (to the right of
+    // the field) keep 44 % of the width, enough for the longest ones without cutting them.
     ImGui::PushItemWidth(-ImGui::GetContentRegionAvail().x * 0.44F);
     group_open() = true;
     return;
@@ -259,10 +255,10 @@ inline void section(const char* title) {
   ImGui::Separator();
 }
 
-// Deux réglages côte à côte dans un encadré, comme les grilles de Dolphin : chaque cell() ouvre la case
-// suivante, de gauche à droite puis à la ligne. Un libellé à gauche (left) se place dans sa case.
-// Deux colonnes égales séparées d'un écart fixe ; les champs remplissent leur case, comme chez Dolphin, et
-// deux réglages voisins ne sont séparés que par cet écart.
+// Two settings side by side in a box, like Dolphin's grids: each cell() opens the next cell, from left to
+// right then to the next row. A label on the left (left) goes into its cell. Two equal columns separated by a
+// fixed gap; the fields fill their cell, as in Dolphin, and two neighbouring settings are only separated by
+// this gap.
 inline bool begin_grid(const char* id = "##grille") {
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,
                       ImVec2(ImGui::GetFontSize() * 1.25F, ImGui::GetStyle().CellPadding.y));
@@ -279,7 +275,7 @@ inline void end_grid() {
   ImGui::EndTable();
 }
 
-// Des encadrés côte à côte, deux par ligne : next_box() avant chaque section, end_boxes() à la fin.
+// Boxes side by side, two per row: next_box() before each section, end_boxes() at the end.
 inline bool begin_boxes() {
   end_group();
   const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -306,9 +302,8 @@ inline void end_boxes() {
 
 // --- Curseurs ---
 
-// Un contrôle grisé (BeginDisabled) perd l'accent : coche, poignée et choix enfoncé passent au gris des
-// textes grisés, pour qu'un réglage inactif ne se lise pas comme choisi (audit UI/UX). Les couleurs se
-// retirent à la destruction.
+// A greyed control (BeginDisabled) loses the accent: tick, handle and pressed choice turn to the grey of
+// greyed text, so that an inactive setting does not read as chosen. The colours are popped at destruction.
 class GreyIfDisabled {
  public:
   GreyIfDisabled()
@@ -328,10 +323,10 @@ class GreyIfDisabled {
   int pushed_;
 };
 
-// Un curseur à la manière de Dolphin : un rail fin sur toute la largeur, une poignée, et la valeur écrite au
-// bout, hors du rail. `value` est le texte de la valeur en cours (« 144 i/s ») ; sa place est réservée sur
-// trois caractères au moins, pour que le rail ne bouge pas avec la valeur. `draw` dessine le curseur ImGui
-// (sans texte) à la largeur posée.
+// A slider in the manner of Dolphin: a thin rail over the whole width, a handle, and the value written at the
+// end, outside the rail. `value` is the text of the current value ("144 fps"); its room is reserved for at
+// least three characters, so that the rail does not move with the value. `draw` draws the ImGui slider
+// (without text) at the set width.
 template <class Draw>
 bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
   const ImGuiStyle& style = ImGui::GetStyle();
@@ -341,7 +336,7 @@ bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
       std::max(ImGui::GetFontSize() * 4.0F, ImGui::GetContentRegionAvail().x - text - style.ItemSpacing.x);
   const ImVec2 at = ImGui::GetCursorScreenPos();
   const float mid = at.y + ImGui::GetFrameHeight() * 0.5F;
-  // Le rail, sous la poignée : tracé avant le curseur, dont le fond est transparent.
+  // The rail, under the handle: drawn before the slider, whose background is transparent.
   ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, mid - 1.5F * unit),
                                             ImVec2(at.x + width, mid + 1.5F * unit),
                                             ImGui::GetColorU32(ImGuiCol_FrameBgActive), 2.0F * unit);
@@ -350,8 +345,8 @@ bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
   ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
   ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 10.0F * unit);
   ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 5.0F * unit);
-  // Le texte du curseur est caché (la valeur s'écrit au bout), sauf pendant une saisie au clavier
-  // (Ctrl + clic), qui le montre dans le champ.
+  // The slider's text is hidden (the value is written at the end), except during keyboard input (Ctrl +
+  // click), which shows it in the field.
   const bool typing = ImGui::GetCurrentContext()->TempInputId == ImGui::GetID(id);
   ImGui::PushStyleColor(ImGuiCol_Text, typing ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : ImVec4(0, 0, 0, 0));
   ImGui::SetNextItemWidth(width);
@@ -362,8 +357,8 @@ bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
   }
   ImGui::PopStyleVar(2);
   ImGui::PopStyleColor(4);
-  // La valeur se dessine sans être un élément : le dernier élément reste le curseur, pour live_preview, tip
-  // et IsItemActive.
+  // The value is drawn without being an item: the last item stays the slider, for live_preview, tip and
+  // IsItemActive.
   const ImVec2 end = ImGui::GetItemRectMax();
   const float y = at.y + (ImGui::GetFrameHeight() - ImGui::GetFontSize()) * 0.5F;
   ImGui::GetWindowDrawList()->AddText(ImVec2(end.x + style.ItemSpacing.x, y),
@@ -371,8 +366,8 @@ bool dolphin_slider(const char* id, const std::string& value, Draw draw) {
   return changed;
 }
 
-// Flags : AlwaysClamp par défaut ; sans lui, Ctrl + clic peut saisir une valeur hors du rail (le délai
-// audio).
+// Flags: AlwaysClamp by default; without it, Ctrl + click can enter a value outside the rail (the audio
+// delay).
 inline bool slider_int(const char* id, int* v, int lo, int hi, const std::string& value,
                        ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp) {
   return dolphin_slider(id, value, [&] { return ImGui::SliderInt(id, v, lo, hi, "%d", flags); });
@@ -382,15 +377,15 @@ inline bool slider_float(const char* id, float* v, float lo, float hi, const std
       id, value, [&] { return ImGui::SliderFloat(id, v, lo, hi, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
 }
 
-// Après un curseur qui s'applique en direct : tenu, il efface le panneau, pour voir l'image changer dessous.
+// After a slider that applies live: held, it fades out the panel, to see the image change underneath.
 inline void live_preview() {
   if (ImGui::IsItemActive()) state().dim = true;
 }
 
-// --- Bandeau « Avancé », boutons et pastilles ---
+// --- "Advanced" band, buttons and badges ---
 
-// Le bandeau « Avancé » en bas d'un onglet : un titre et un filet, puis les encadrés des réglages rares,
-// toujours visibles.
+// The "Advanced" band at the bottom of a tab: a title and a rule, then the boxes of the rare settings, always
+// visible.
 inline void advanced_header() {
   end_group();
   ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.8F));
@@ -402,8 +397,8 @@ inline void advanced_header() {
   ImGui::PopStyleColor();
 }
 
-// Place le bouton `label` (à venir) sur la ligne du dernier élément s'il y tient, sinon à la ligne : une
-// rangée de boutons ne déborde pas du cadre quand la fenêtre est étroite ou l'échelle grande.
+// Places the button `label` (to come) on the last item's line if it fits, otherwise on the next line: a row
+// of buttons does not overflow the frame when the window is narrow or the scale large.
 inline void same_line_if_fits(const char* label) {
   const ImGuiStyle& style = ImGui::GetStyle();
   const float need = ImGui::CalcTextSize(label).x + 2.0F * style.FramePadding.x;
@@ -411,11 +406,10 @@ inline void same_line_if_fits(const char* label) {
   if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + need <= right) ImGui::SameLine();
 }
 
-// Une pastille : le texte sur un rectangle arrondi teinté, sur la ligne du dernier élément. Vert recommandé,
-// bleu rapide, violet fin, ambre lourd, rouge expérimental.
-// Les mesures suivent la taille de la police, donc l'échelle de l'interface (A24-13), et une pastille qui ne
-// tient pas au bout de la ligne passe à la suivante au lieu d'être coupée par le bord du panneau
-// (« Recommenc… »).
+// A badge: the text on a tinted rounded rectangle, on the last item's line. Green recommended, blue fast,
+// purple fine, amber heavy, red experimental. The measurements follow the font size, hence the interface
+// scale, and a badge that does not fit at the end of the line goes to the next one instead of being cut by
+// the panel's edge ("Recommen…").
 inline void badge(const char* text, ImVec4 color) {
   const ImVec2 size = ImGui::CalcTextSize(text);
   const float unit = ImGui::GetFontSize() / 16.0F;
@@ -426,8 +420,8 @@ inline void badge(const char* text, ImVec4 color) {
   ImGui::SameLine();
   if (ImGui::GetContentRegionAvail().x < box.x) ImGui::NewLine();
   ImVec2 at = ImGui::GetCursorScreenPos();
-  // Centrée sur l'élément qu'elle suit (champ ou simple texte) : la pastille suit le milieu du libellé, pas
-  // le haut de la ligne.
+  // Centred on the item it follows (field or plain text): the badge follows the middle of the label, not the
+  // top of the line.
   at.y += (line - box.y) * 0.5F;
   ImDrawList* draw = ImGui::GetWindowDrawList();
   ImVec4 fill = color;

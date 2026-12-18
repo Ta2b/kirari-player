@@ -1,7 +1,7 @@
-// Les moteurs d'une ouverture de la chaîne, pour ces réglages : le backend, SPAN, et l'estimateur du
-// mouvement (RIFE ou sa variante mouvement, DistilDRBA), construits ou lus du cache
-// puis chargés, la préparation à l'écran. La lecture (player.cpp) et l'export (export_run.h) les
-// ouvrent de la même façon, et l'étage gpu se décrit d'eux (upscale()).
+// The engines of one opening of the chain, for these settings: the backend, SPAN, and the motion estimator
+// (RIFE or its motion variant, DistilDRBA), built or read from the cache then loaded, the preparation on
+// screen. Playback (player.cpp) and the export (export_run.h) open them the same way, and the gpu stage is
+// described from them (upscale()).
 #pragma once
 
 #include <expected>
@@ -37,51 +37,48 @@
 
 namespace kirari::app::play {
 
-// --- Faits de la lecture, pour le rapport ---
+// --- Playback facts, for the report ---
 
-// Ce que le rapport « Signaler un problème » dit de la lecture en cours (B39-02) : la vidéo (nom, codec,
-// taille, cadence, transfert de la source), l'écran, la sortie HDR10 ou SDR, la chaîne jouée. Les faits sont
-// remplacés à chaque nouvelle vidéo, et placés en tête du rapport : la fin du journal les perd après une
-// longue séance.
+// What the "Report a problem" report says about the current playback: the video (name, codec, size, frame
+// rate, source transfer), the screen, the HDR10 or SDR output, the played chain. The facts are replaced at
+// each new video, and placed at the top of the report: the end of the log loses them after a long session.
 struct PlaybackFacts {
-  std::string file;   // le nom du fichier seul
-  std::string codec;  // « hevc », « h264 »
+  std::string file;   // the file name only
+  std::string codec;  // "hevc", "h264"
   int width = 0;
   int height = 0;
-  double frame_rate = 0;  // 0 : inconnue
-  std::string transfer;   // « SDR », « PQ », « HLG »
-  std::string screen;     // describe_hdr : pic, HDR du système, fréquence
+  double frame_rate = 0;  // 0: unknown
+  std::string transfer;   // "SDR", "PQ", "HLG"
+  std::string screen;     // describe_hdr: peak, system HDR, refresh rate
   bool hdr_output = false;
-  std::string chain;  // l'étiquette de la chaîne : SPAN, RIFE, facteur
+  std::string chain;  // the chain's label: SPAN, RIFE, factor
 };
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts);
-// Les faits de la lecture qui s'ouvre, retenus pour le rapport.
+// The facts of the playback that opens, kept for the report.
 void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source, const std::string& screen,
                          bool hdr_output, const std::string& chain, const std::filesystem::path& file);
-// La chaîne qui joue : au journal avec le nom du fichier, et dans les faits du rapport.
+// The chain that plays: in the log with the file name, and in the report's facts.
 void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain);
 
-// --- Décodeur ---
+// --- Decoder ---
 
-// Les décodeurs à essayer pour un backend : NVDEC en mémoire CUDA pour le backend CUDA, puis le décodage
-// logiciel pour ce que NVDEC refuse (H.264 10 bits, VP9 profils 1 et 3…), envoyé par le backend
-// (host_upload.h) ; ailleurs, Vulkan Video sur l'appareil de l'écran quand FFmpeg le partage
-// (shared_vulkan : les images restent sur le GPU, le backend Vulkan les lit en place), puis, sous
-// Linux, VA-API (le bloc vidéo d'AMD ou d'Intel) et, sous Windows, D3D11VA, copiés en mémoire hôte,
-// puis le décodage logiciel.
-// Sur un Mac, VideoToolbox (le bloc média de la puce) d'abord, copié en mémoire hôte.
-// Sur une carte NVIDIA, VA-API n'existe que par un pilote tiers au-dessus de NVDEC : l'essai est
-// sauté (nvidia_gpu).
+// The decoders to try for a backend: NVDEC in CUDA memory for the CUDA backend, then software decoding for
+// what NVDEC refuses (10-bit H.264, VP9 profiles 1 and 3…), uploaded by the backend (host_upload.h);
+// elsewhere, Vulkan Video on the screen's device when FFmpeg shares it (shared_vulkan: the frames stay on the
+// GPU, the Vulkan backend reads them in place), then, under Linux, VA-API (AMD's or Intel's video block) and,
+// under Windows, D3D11VA, copied to host memory, then software decoding. On a Mac, VideoToolbox (the chip's
+// media block) first, copied to host memory. On an NVIDIA card, VA-API only exists through a third-party
+// driver on top of NVDEC: the attempt is skipped (nvidia_gpu).
 std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared_vulkan,
                                            bool nvidia_gpu = false);
 
-// Images décodées tenues au plus en même temps : par le thread source, par l'étage gpu
-// (RingStage::kMaxFrames en vol) et par le backend après ingest. Autant de surfaces NVDEC rendues
-// sans copie (DecoderOptions::direct_surfaces). Le Smooth en tient plus en vol (smooth_extra_frames), la
-// stabilisation temporelle aussi (temporal_extra_frames).
+// Decoded frames held at most at the same time: by the source thread, by the gpu stage (RingStage::kMaxFrames
+// in flight) and by the backend after ingest. As many NVDEC surfaces returned without a copy
+// (DecoderOptions::direct_surfaces). Smooth holds more in flight (smooth_extra_frames), temporal
+// stabilization too (temporal_extra_frames).
 inline constexpr int kHeldDecodedFrames =
     media::kSourceHeldFrames + static_cast<int>(RingStage::kMaxFrames) + gpu::kMaxIngestHeldFrames;
-// Ce que l'étage gpu tient en plus : les images du Smooth, la fenêtre de la stabilisation temporelle.
+// What the gpu stage holds in addition: Smooth's frames, the temporal stabilization's window.
 struct HeldExtras {
   bool smooth_drawings = false;
   bool temporal_fix = false;
@@ -94,181 +91,178 @@ static_assert(held_decoded_frames({.smooth_drawings = true, .temporal_fix = true
                   media::kMaxExtraHwFrames,
               "NVDEC: 32 extra surfaces at most, the one frame the decoder still holds included (B15-03)");
 
-// Les options du décodeur pour ce backend et cet écran : les essais de decoder_attempts ; sous
-// CUDA, qui lit les images NVDEC en place, les surfaces directes ; ailleurs, la copie en
-// mémoire hôte des images matérielles (DecoderOptions::download).
-// extras : ce que l'étage gpu tient en plus (held_decoded_frames).
+// The decoder's options for this backend and this screen: the attempts of decoder_attempts; under CUDA, which
+// reads the NVDEC frames in place, direct surfaces; elsewhere, copying the hardware frames to host memory
+// (DecoderOptions::download). extras: what the gpu stage holds in addition (held_decoded_frames).
 media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice& render,
                                       const media::HwDeviceSource* shared, HeldExtras extras = {});
 
-// --- Moteurs d'une ouverture ---
+// --- Engines of one opening ---
 
-// Ordre de déclaration = ordre inverse de destruction : les moteurs partent avant leur backend.
+// Declaration order = reverse destruction order: the engines go before their backend.
 struct ChainEngines {
   ChainEngines() = default;
   ChainEngines(ChainEngines&&) noexcept = default;
   ChainEngines& operator=(ChainEngines&&) noexcept = default;
   ChainEngines(const ChainEngines&) = delete;
   ChainEngines& operator=(const ChainEngines&) = delete;
-  // Le travail encore enfilé (une dernière passe du thread gpu arrêté) finit avant que les moteurs, leurs
-  // graphes et leurs poids partent, sur tous les chemins : lecture, export, sortie anticipée (A30-01).
+  // The work still enqueued (a last pass of the stopped gpu thread) finishes before the engines, their graphs
+  // and their weights go, on every path: playback, export, early exit.
   ~ChainEngines() {
     if (backend) backend->drain();
   }
 
   BackendLibrary::Instance backend;
-  std::string backend_name;          // « cuda », « vulkan »
-  std::optional<ModelChoice> model;  // SPAN ; rien : sans agrandissement, ou Anime4K
-  // Anime4K à la place de SPAN (anime4k_choice.h) : la chaîne rend l'image de travail telle quelle (factor
-  // 1), l'écran et l'export y posent les shaders. span_list : la liste du menu, que model ne porte pas alors.
+  std::string backend_name;          // "cuda", "vulkan"
+  std::optional<ModelChoice> model;  // SPAN; nothing: without upscaling, or Anime4K
+  // Anime4K in place of SPAN (anime4k_choice.h): the chain returns the work frame as is (factor 1), the
+  // screen and the export apply the shaders to it. span_list: the menu's list, which model does not carry
+  // then.
   std::optional<render::Anime4kChoice> anime4k;
   std::optional<ModelChoice> span_list;
-  std::optional<SpanVariant> span_variant;  // sa variante native, construite à sa place (span_variants.h)
-  int factor = 1;                           // kSpanFactor avec SPAN
-  int order_factor = 0;  // le facteur qui décide l'ordre du warp et de SPAN (0 : inconnu, en Auto)
-  // La forme de cette ouverture (anneau, ordre du warp) et ses mesures : ce qu'un réglage changé en direct
-  // doit retrouver, sinon la chaîne se rouvre (chain_shape.h).
+  std::optional<SpanVariant> span_variant;  // its native variant, built in its place (span_variants.h)
+  int factor = 1;                           // kSpanFactor with SPAN
+  int order_factor = 0;  // the factor that decides the order of the warp and SPAN (0: unknown, in Auto)
+  // This opening's shape (ring, warp order) and its measurements: what a setting changed live must find
+  // again, otherwise the chain reopens (chain_shape.h).
   OpenedChain opened;
-  WorkSize work;       // entrée des moteurs pour la vidéo de la lecture
-  std::string reduce;  // « 1920x1080 → Area 1280x720 », ou « 1920x1080 »
-  // RIFE cherché même sans interpolation : le menu peut l'allumer.
+  WorkSize work;       // the engines' input for the playback's video
+  std::string reduce;  // "1920x1080 → Area 1280x720", or "1920x1080"
+  // RIFE looked up even without interpolation: the menu can turn it on.
   std::optional<ModelChoice> rife_choice;
   std::optional<std::filesystem::path> rife_model;
-  std::vector<std::filesystem::path> model_places;  // dossiers des graphes de DistilDRBA et de GMFSS
+  std::vector<std::filesystem::path> model_places;  // DistilDRBA's and GMFSS's graph folders
   bool drba_found = false;
-  bool reference_card = false;           // la RTX 4070 Ti : warp compact et splats directs (reference_card.h)
-  int drba_align = 64;                   // multiple des plans remplis de DistilDRBA : 128 au demi-flot
-  WorkSize rife_size;                    // où RIFE mouvement estime (720p pour une sortie 4K), sinon work
-  kernels::RifeGeometry geometry;        // de rife_size
-  kernels::RifeGeometry image_geometry;  // de work
+  bool reference_card = false;           // the RTX 4070 Ti: compact warp and direct splats (reference_card.h)
+  int drba_align = 64;                   // multiple of DistilDRBA's padded planes: 128 at half flow
+  WorkSize rife_size;                    // where motion RIFE estimates (720p for a 4K output), otherwise work
+  kernels::RifeGeometry geometry;        // of rife_size
+  kernels::RifeGeometry image_geometry;  // of work
   int rife_planes = kernels::kRifeInputChannels;
   bool skip_held = false;               // --skip-held (UpscaleSetup::skip_held)
   bool span_tiles_check = false;        // --span-tiles-check (UpscaleSetup::span_reuse)
   bool one_lane = false;                // --one-lane (UpscaleSetup::one_lane)
   bool smooth_drawings = false;         // --smooth-drawings (UpscaleSetup::smooth_drawings)
   std::unique_ptr<gpu::Engine> engine;  // SPAN
-  // La stabilisation temporelle avant SPAN (chain_temporal.cpp), à la taille de travail : la fenêtre et
-  // l'encodeur de ses images (onnx/onnx_cache.h) ; nuls : éteinte ou refusée.
+  // Temporal stabilization before SPAN (chain_temporal.cpp), at the work size: the window and the encoder of
+  // its frames (onnx/onnx_cache.h); null: off or refused.
   std::unique_ptr<gpu::Engine> temporal_fix;
   std::unique_ptr<gpu::Engine> temporal_encoder;
-  int temporal_features = 0;  // canaux d'une entrée de traits (onnx::feature_channels)
+  int temporal_features = 0;  // channels of a features input (onnx::feature_channels)
   std::unique_ptr<gpu::Engine> drba;
   std::unique_ptr<gpu::Engine> rife;  // RIFE image
   std::unique_ptr<gpu::Engine> rife_motion;
-  // Échelle par paire (PlaySettings::pair_scale) : rife_motion à rife_half_size, pour les paires à mouvement
-  // fort ; nul sans l'option ou si sa préparation est refusée.
+  // Per-pair scale (PlaySettings::pair_scale): rife_motion at rife_half_size, for pairs with strong motion;
+  // null without the option or if its preparation is refused.
   std::unique_ptr<gpu::Engine> rife_motion_half;
   WorkSize rife_half_size;
-  // GMFSS Fortuna Union (chain_gmfss.cpp) : ses deux graphes.
+  // GMFSS Fortuna Union (chain_gmfss.cpp): its two graphs.
   std::unique_ptr<gpu::Engine> gmfss_pair;
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
-  bool rife_fused = false;        // rife ou rife_motion suit le découpage fusionné
-  bool rife_cuda_direct = false;  // les poids ont été chargés directement dans nos noyaux CUDA
-  bool drba_fused = false;        // drba est DistilDRBA fusionné (quatre moteurs et noyaux de colle)
-  // Le fusionné essayé puis refusé, le réseau entier à sa place (A03-21) : voir OpenedChain.
+  bool rife_fused = false;        // rife or rife_motion follows the fused split
+  bool rife_cuda_direct = false;  // the weights were loaded directly into our CUDA kernels
+  bool drba_fused = false;        // drba is fused DistilDRBA (four engines and glue kernels)
+  // The fused one tried then refused, the whole network in its place: see OpenedChain.
   std::optional<RefusalCode> rife_fused_refused;
   std::optional<RefusalCode> drba_fused_refused;
-  bool drba_motion = false;  // drba rend flot et masque (variante mouvement, warp après SPAN)
-  WorkSize drba_size;        // où DistilDRBA estime : rife_size en variante mouvement, sinon work
-  // Les réglages que la chaîne joue vraiment : ceux demandés, sans les étages refusés et avec les crans
-  // ramenés à Équilibre (stage_fallback.h) ; stage_notes dit ce qui a changé.
+  bool drba_motion = false;  // drba returns flow and mask (motion variant, warp after SPAN)
+  WorkSize drba_size;        // where DistilDRBA estimates: rife_size in the motion variant, otherwise work
+  // The settings the chain really plays: those requested, without the refused stages and with the levels
+  // brought back to Balanced (stage_fallback.h); stage_notes says what changed.
   PlaySettings played;
   std::vector<StageNote> stage_notes;
-  bool fallback_fresh = false;  // B08-02 : un repli interne refusé à cette ouverture, pas retenu d'avant
+  bool fallback_fresh = false;  // an internal fallback refused at this opening, not remembered from before
 
-  // --shot-plan (shot_plan.h) : l'Auto plan par plan ; drba_by_shot, DistilDRBA chargé avec RIFE mouvement,
-  // l'un ou l'autre selon le plan (chain_shot_plan.cpp). DistilDRBA n'est alors pas le moteur de la chaîne.
+  // --shot-plan (shot_plan.h): the shot-by-shot Auto; drba_by_shot, DistilDRBA loaded with motion RIFE, one
+  // or the other depending on the shot (chain_shot_plan.cpp). DistilDRBA is then not the chain's engine.
   bool shot_plan = false;
   bool drba_by_shot = false;
   bool use_drba() const { return drba != nullptr && !drba_by_shot; }
   bool interpolates() const { return rife || rife_motion || use_drba() || gmfss_use == GmfssUse::Only; }
-  // « DistilDRBA », « GMFSS » ou « RIFE », pour les compteurs.
+  // "DistilDRBA", "GMFSS" or "RIFE", for the counters.
   std::string_view motion_name() const;
   HeldExtras held_extras() const {
     return {.smooth_drawings = smooth_drawings && rife_motion != nullptr && gmfss_use != GmfssUse::Only,
             .temporal_fix = temporal_fix != nullptr};
   }
-  // « RIFE ×2 · rife_v4.25 · », ou rien sans interpolation.
+  // "RIFE ×2 · rife_v4.25 · ", or nothing without interpolation.
   std::string motion_label(const PlaySettings& settings) const;
-  // « SPAN ×2 · modèle · vulkan · 1920x1080 → 3840x2160 », « Anime4K ×2 · M · mode A · … », ou « sans
-  // agrandissement · … ».
+  // "SPAN ×2 · model · vulkan · 1920x1080 → 3840x2160", "Anime4K ×2 · M · mode A · …", or "without upscaling
+  // · …".
   std::string span_label() const;
 
-  // L'étage gpu pour des images source width × height écrites dans slots. clock nullptr : aucune
-  // paire sautée pour retard (export).
+  // The gpu stage for source frames of width × height written into slots. clock nullptr: no pair skipped for
+  // lateness (export).
   UpscaleSetup upscale(const PlaySettings& settings, std::shared_ptr<LiveSettings> live,
                        const MasterClock* clock, int width, int height,
                        std::vector<RingSlotDesc> slots) const;
 };
 
-// --- Préparation de la chaîne et de ses étages ---
+// --- Preparing the chain and its stages ---
 
-// Les options d'essai de la ligne de commande que la chaîne porte telles quelles (--skip-held,
-// --span-tiles-check…).
+// The command line's trial options that the chain carries as is (--skip-held, --span-tiles-check…).
 void take_trials(ChainEngines& c, const PlayOptions& o);
 
-// Le module du moteur (CUDA, Vulkan) : il entre dans les signatures des refus retenus.
+// The engine's module (CUDA, Vulkan): it goes into the signatures of the remembered refusals.
 std::string library_name(const Player& p);
 
-// SPAN ou Anime4K, quand l'agrandissement tourne (span_runs ; c.work déjà posé) : Anime4K choisi, la liste du
-// menu et ses shaders lus sur l'écran, pour la lecture comme pour l'export ; refusés, la chaîne reste sans
-// agrandissement (l'image de travail, agrandie par le filtre de la fenêtre). Vrai : SPAN est à charger
-// (chain_upscaler.cpp).
+// SPAN or Anime4K, when upscaling runs (span_runs; c.work already set): Anime4K chosen, the menu's list and
+// its shaders read on the screen, for playback as for the export; refused, the chain stays without upscaling
+// (the work frame, enlarged by the window's filter). True: SPAN is to be loaded (chain_upscaler.cpp).
 bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings);
 
-// Le backend de p.library, puis les moteurs que settings demandent pour p.video. Rien : la fenêtre
-// fermée pendant une préparation. Un étage refusé ou annulé (SPAN, interpolation) est retenu dans memory et
-// la chaîne se prépare sans lui (ChainEngines::played, stage_notes) ; un cran Qualité refusé ne ramène
-// que son étage à Équilibre. memory nullptr (export, banc) : les crans retombent encore, mais un étage refusé
-// reste un refus. Refus : backend refusé, ou étage refusé sans mémoire.
+// The backend of p.library, then the engines settings request for p.video. Nothing: the window closed during
+// a preparation. A refused or cancelled stage (SPAN, interpolation) is remembered in memory and the chain is
+// prepared without it (ChainEngines::played, stage_notes); a refused Quality level only brings its stage back
+// to Balanced. memory nullptr (export, benchmark): the levels still fall back, but a refused stage stays a
+// refusal. Refusals: backend refused, or stage refused without memory.
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,
                                                                   StageMemory* memory);
 
-// Échelle par paire (chain_half.cpp) : le second RIFE mouvement, à demi-taille, dans c.rife_motion_half quand
-// settings.pair_scale le demande et que c a un RIFE mouvement. Rien si l'utilisateur ferme la fenêtre ; un
-// refus laisse la lecture à pleine taille (journal), retenu pour la séance dans inner (C08-12).
+// Per-pair scale (chain_half.cpp): the second motion RIFE, at half size, in c.rife_motion_half when
+// settings.pair_scale requests it and c has a motion RIFE. Nothing if the user closes the window; a refusal
+// leaves playback at full size (log), remembered for the session in inner.
 std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                  const PlaySettings& settings, InnerFallbacks& inner,
                                                  const std::string& library,
                                                  const std::filesystem::path& models_dir);
 
-// GMFSS (chain_gmfss.cpp) : gmfss_wanted dit s'il est demandé ; load_gmfss charge ses deux moteurs à c.work,
-// avant RIFE. Rien si l'utilisateur ferme la fenêtre ; un refus (moteur sans GMFSS, graphes absents,
-// construction) laisse RIFE, la raison au journal, retenu pour la séance dans inner.
+// GMFSS (chain_gmfss.cpp): gmfss_wanted says whether it is requested; load_gmfss loads its two engines at
+// c.work, before RIFE. Nothing if the user closes the window; a refusal (engine without GMFSS, missing
+// graphs, build) leaves RIFE, the reason in the log, remembered for the session in inner.
 GmfssUse gmfss_wanted(const PlaySettings& settings);
-// Le plafond de la cadence Auto (Hz, 0 : l'écran) quand GMFSS tourne, ce qu'une RTX 4070 Ti tient en travail
-// 720p (une fusion de 11 à 13 ms par instant, une paire de 35 ms) au lieu de monter à ×8 : GMFSS seul, ×2 de
-// la source. cap, le plafond choisi.
+// The ceiling of the Auto frame rate (Hz, 0: the screen) when GMFSS runs, what an RTX 4070 Ti holds with 720p
+// work (a fusion of 11 to 13 ms per instant, a pair of 35 ms) instead of going up to ×8: GMFSS alone, ×2 the
+// source. cap, the chosen ceiling.
 int gmfss_auto_cap(const ChainEngines& c, int cap, double source_fps);
 std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                              const PlaySettings& settings, InnerFallbacks& inner,
                                              const std::string& library);
-// L'interpolation entière : GMFSS seul d'abord (RIFE ne se charge que s'il est refusé), sinon RIFE.
-// Faux : la fenêtre fermée.
+// The whole interpolation: GMFSS alone first (RIFE only loads if it is refused), otherwise RIFE. False: the
+// window closed.
 std::expected<bool, StageFailure> load_motion(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                               const PlaySettings& settings, InnerFallbacks& inner,
                                               const std::string& library);
 
-// L'Auto plan par plan (chain_shot_plan.cpp, --shot-plan). drba_for_shots : DistilDRBA est-il à charger en
-// plus de RIFE (RIFE choisi, DistilDRBA trouvé, warp après SPAN pour que les deux soient en variante
-// mouvement) ? settle_shot_plan, après le chargement : les deux moteurs vont ensemble, ou DistilDRBA est
-// rendu et RIFE joue seul (la raison au journal).
+// The shot-by-shot Auto (chain_shot_plan.cpp, --shot-plan). drba_for_shots: is DistilDRBA to be loaded in
+// addition to RIFE (RIFE chosen, DistilDRBA found, warp after SPAN so that both are in the motion variant)?
+// settle_shot_plan, after loading: the two engines go together, or DistilDRBA is returned and RIFE plays
+// alone (the reason in the log).
 bool drba_for_shots(const ChainEngines& c, const PlaySettings& settings);
 void settle_shot_plan(ChainEngines& c);
 
-// La stabilisation temporelle (chain_temporal.cpp) : le modèle de settings.temporal_fix à c.work dans
-// c.temporal_fix, sous CUDA ou Vulkan. Rien si l'utilisateur ferme la fenêtre ; un refus (autre moteur,
-// modèle absent, construction) laisse la lecture sans elle, la raison au journal, retenu pour la séance dans
+// Temporal stabilization (chain_temporal.cpp): the model of settings.temporal_fix at c.work in
+// c.temporal_fix, under CUDA or Vulkan. Nothing if the user closes the window; a refusal (other engine,
+// missing model, build) leaves playback without it, the reason in the log, remembered for the session in
 // inner.
 std::vector<std::filesystem::path> temporal_fix_dirs(const PlayerPaths& paths);
 std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                     const PlaySettings& settings, InnerFallbacks& inner,
                                                     const std::string& library);
 
-// RIFE (chain_rife.cpp) : c.rife_size, la géométrie, puis le fusionné, la variante mouvement ou RIFE image,
-// au cran de précision de settings. Faux : la fenêtre fermée pendant une construction ; un refus de l'étage
-// le rend.
+// RIFE (chain_rife.cpp): c.rife_size, the geometry, then the fused one, the motion variant or image RIFE, at
+// the precision level of settings. False: the window closed during a build; a stage refusal returns it.
 std::expected<bool, StageFailure> load_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings, InnerFallbacks& inner,
                                             const std::string& library);

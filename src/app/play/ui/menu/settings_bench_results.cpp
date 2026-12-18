@@ -1,5 +1,5 @@
-// « Résultats du bench » (settings_bench_results.h) : le bench refait sur son thread, puis le tableau des
-// chaînes essayées, colorées selon leur marge.
+// "Bench results" (settings_bench_results.h): the bench run again on its thread, then the table of the chains
+// tried, coloured by their margin.
 #include "app/play/ui/menu/settings_bench_results.h"
 
 #include <algorithm>
@@ -27,14 +27,14 @@ using panel::note;
 using panel::section;
 
 MachineNote::~MachineNote() {
-  if (stop) stop->request_stop();  // les essais dépendent du lecteur qui ouvre ce panneau
+  if (stop) stop->request_stop();  // the trials depend on the player that opens this panel
 }
 
 namespace {
 
 // --- Bench refait ---
 
-// Le bench refait depuis le panneau, sur son thread : les mêmes essais que l'assistant.
+// The bench run again from the panel, on its thread: the same trials as the assistant.
 void start_bench(const SettingsChoices& choices, const PlaySettings& base, MachineNote& bench) {
   bench.fraction = std::make_shared<std::atomic<float>>(0.0F);
   bench.stop = std::make_shared<std::stop_source>();
@@ -60,16 +60,16 @@ void start_bench(const SettingsChoices& choices, const PlaySettings& base, Machi
         try {
           return calibrate_machine(plan, base, height, tier, stop->get_token(),
                                    [fraction](float f) { fraction->store(f); });
-        } catch (const std::exception& thrown) {  // un thread qui lève ne doit pas emporter le lecteur
+        } catch (const std::exception& thrown) {  // a thread that throws must not take the player down
           return std::unexpected(Refusal{RefusalCode::ThreadFailed, thrown.what()});
         }
       });
 }
 
-// --- Lignes du tableau ---
+// --- Table rows ---
 
-// La couleur d'une ligne : vert, la machine tient avec de la marge (la recommandée l'est toujours) ; orange,
-// elle tient de justesse ou rate de peu ; rouge, elle ne suit pas.
+// A row's colour: green, the machine keeps up with margin (the recommended one always is); orange, it barely
+// keeps up or barely misses; red, it does not keep up.
 enum class Rating : std::uint8_t { Good, Fair, Poor };
 
 Rating rate(const CandidateTrial& trial, bool recommended) {
@@ -95,16 +95,16 @@ ImVec4 color_of(Rating rating) {
   return ImVec4{1.0F, 0.38F, 0.38F, 1.0F};
 }
 
-// La réduction avant SPAN : la hauteur de travail, « no » quand l'image garde sa taille (sans SPAN, ou au
-// moins la hauteur de la séquence).
+// The reduction before SPAN: the working height, "no" when the image keeps its size (without SPAN, or at
+// least the sequence's height).
 std::string downscale_text(const ChainCandidate& chain) {
   if (!chain.span || chain.height <= 0 || chain.height >= media::BenchClipSpec{}.height) return "no";
   return std::format("{}p", chain.height);
 }
 
-// Sous l'en-tête du tableau : les modèles que les essais ont joués, et pourquoi l'Auto ne suit pas la mesure
-// quand c'est le cas (version plus ancienne, batterie, autre moteur, autre carte ou écran), ou que le pilote
-// a changé depuis.
+// Under the table's header: the models the trials played, and why the Auto does not follow the measurement
+// when that is the case (older version, battery, another engine, another card or screen), or that the driver
+// has changed since.
 void measure_notes(const MachineCalibration& r, const CalibrationHost& host) {
   note(i18n::tr_format("SPAN: {} in FP16 · RIFE: {}",
                        model_label(r.models.span.empty() ? std::string(kDefaultModelFile) : r.models.span),
@@ -131,8 +131,7 @@ void measure_notes(const MachineCalibration& r, const CalibrationHost& host) {
   }
 }
 
-// Le bench refait est fini : son résultat au tableau, et la chaîne que l'Auto en suit, tout de suite
-// (B07-13).
+// The bench run again is finished: its result in the table, and the chain the Auto follows from it, at once.
 void collect_bench(const SettingsChoices& choices, MachineNote& bench) {
   if (!bench.pending || bench.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
   auto done = bench.pending->get();
@@ -148,7 +147,7 @@ void collect_bench(const SettingsChoices& choices, MachineNote& bench) {
 
 }  // namespace
 
-// --- La section ---
+// --- The section ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, MachineNote& bench,
@@ -199,7 +198,7 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
         };
         const bool rendered = trial.lost_percent >= 0.0;
         cell(downscale_text(trial.chain));
-        cell(trial.chain.span ? "on" : "off");  // les mots demandés, dans les deux langues
+        cell(trial.chain.span ? "on" : "off");  // the requested words, in both languages
         cell(trial.chain.rife ? "on" : "off");
         cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
                       : std::string("-"));
@@ -228,9 +227,9 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
     if (choices.source_file.empty()) {
       start_bench(choices, d, bench);
     } else {
-      // Pendant une lecture (P3.12) : elle se ferme d'abord, sa mémoire vidéo ne fausse pas la mesure.
+      // During playback: it closes first, its video memory does not skew the measurement.
       actions.emplace_back(StartCalibration{});
-      bench.read = false;  // calibration.toml relu au retour
+      bench.read = false;  // calibration.toml read again on return
     }
   }
   panel::tip(bench.result ? i18n::tr("Run the calibration again") : i18n::tr("Run the calibration"),

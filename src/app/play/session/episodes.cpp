@@ -1,5 +1,5 @@
-// L'épisode voisin dans le dossier ; le contrat est dans episodes.h. Ce fichier ajoute la lecture des
-// noms : numéro d'épisode, bonus (NCOP, PV, menu) et version (« 01v2 »).
+// The neighbouring episode in the folder; the contract is in episodes.h. This file adds the reading of names:
+// episode number, extras (NCOP, PV, menu) and version ("01v2").
 #include "app/play/session/episodes.h"
 
 #include <algorithm>
@@ -18,7 +18,7 @@
 
 namespace kirari::app::play {
 
-// --- Mots du nom : numéro, bonus, version ---
+// --- Words of the name: number, extra, version ---
 
 namespace {
 
@@ -30,7 +30,7 @@ char folded(char c) {
   return core::ascii_lower(c);
 }
 
-// Les mots d'un nom (lettres et chiffres), en majuscules.
+// The words of a name (letters and digits), in uppercase.
 std::vector<std::string> words_of(std::string_view name) {
   std::vector<std::string> words;
   std::string word;
@@ -49,8 +49,8 @@ bool pure_number(const std::string& word) {
   return !word.empty() && std::ranges::all_of(word, digit);
 }
 
-// Un numéro d'épisode : un nombre seul qui n'est ni une année (« (2008) »), ni le rang d'un volume ou d'un
-// disque (« Vol 1 Menu », « BD 2 Menu »).
+// An episode number: a number alone that is neither a year ("(2008)"), nor the rank of a volume or a disc
+// ("Vol 1 Menu", "BD 2 Menu").
 bool episode_number(const std::vector<std::string>& words, std::size_t i) {
   const std::string& word = words[i];
   if (!pure_number(word)) return false;
@@ -61,11 +61,10 @@ bool episode_number(const std::vector<std::string>& words, std::size_t i) {
          before != "DVD";
 }
 
-// Un bonus et pas un épisode (P3.81) : générique sans texte (NCOP, NCED), bande-annonce, publicité, menu.
-// NCOP, NCED et CREDITLESS le disent partout. Les autres mots sont aussi des mots de titre (« Soma - 05 - The
-// Menu ») : ils ne comptent que si aucun numéro d'épisode ne les précède (A13-03).
-// Le mot de bonus, seul ou collé à son numéro (« CM01 », « PV2 », « Menu01 » : words_of garde ensemble
-// lettres et chiffres).
+// An extra and not an episode: textless theme (NCOP, NCED), trailer, commercial, menu. NCOP, NCED and
+// CREDITLESS say so everywhere. The other words are also title words ("Soma - 05 - The Menu"): they only
+// count if no episode number precedes them. The extra's word, alone or stuck to its number ("CM01", "PV2",
+// "Menu01": words_of keeps letters and digits together).
 bool extra_word(std::string_view w) {
   for (const std::string_view tag : {"PV", "CM", "MENU", "TRAILER", "TEASER", "PREVIEW"}) {
     if (w.starts_with(tag) && std::ranges::all_of(w.substr(tag.size()), digit)) return true;
@@ -85,8 +84,8 @@ bool extra(std::string_view stem) {
   return false;
 }
 
-// Le nom sans sa version (« 01v2 » donne « 01 ») et la version (1 sans marque) : deux versions d'un même
-// épisode ne se lisent pas l'une après l'autre (P3.81).
+// The name without its version ("01v2" gives "01") and the version (1 without a mark): two versions of the
+// same episode are not played one after the other.
 std::pair<std::string, int> without_version(std::string_view stem) {
   std::string key;
   int version = 1;
@@ -113,8 +112,8 @@ std::pair<std::string, int> without_version(std::string_view stem) {
 
 namespace {
 
-// Le chiffre qui commence en `i` (ASCII, ou pleine chasse U+FF10 à U+FF19 des noms japonais, EF BC 90..99
-// en UTF-8) et sa longueur en octets, ou -1 (A13-04).
+// The digit that starts at `i` (ASCII, or full width U+FF10 to U+FF19 of Japanese names, EF BC 90..99 in
+// UTF-8) and its length in bytes, or -1.
 int digit_at(std::string_view s, std::size_t i, std::size_t& length) {
   if (digit(s[i])) {
     length = 1;
@@ -131,13 +130,12 @@ int digit_at(std::string_view s, std::size_t i, std::size_t& length) {
   return -1;
 }
 
-// Les chiffres qui commencent en `i`, sans les zéros de tête ; `i` avance après eux.
+// The digits that start at `i`, without leading zeros; `i` moves past them.
 std::string number_at(std::string_view s, std::size_t& i) {
   std::string value;
   std::size_t length = 0;
   for (int d = digit_at(s, i, length); d >= 0; d = i < s.size() ? digit_at(s, i, length) : -1) {
-    if (!value.empty() || d != 0)
-      value.push_back(static_cast<char>('0' + d));  // les zéros de tête ne comptent pas
+    if (!value.empty() || d != 0) value.push_back(static_cast<char>('0' + d));  // leading zeros do not count
     i += length;
   }
   return value;
@@ -166,28 +164,28 @@ int natural_compare(std::string_view a, std::string_view b) {
   return 0;
 }
 
-// --- Épisode voisin ---
+// --- Neighbouring episode ---
 
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
   std::error_code error;
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
-  // Les bonus restent hors de la liste, sauf si l'on en lit un : on passe alors d'un bonus à l'autre.
+  // Extras stay out of the list, unless one is being played: we then go from one extra to the other.
   const bool among_extras = extra(core::to_utf8(current.stem()));
   struct Video {
     std::filesystem::path path;
-    std::string key;  // le nom sans extension ni version : « 12 » avant « 12.5 » (P3.81)
+    std::string key;  // the name without extension or version: "12" before "12.5"
     int version = 1;
   };
   std::vector<Video> videos;
   std::size_t scanned = 0;
   for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
-    // B35-07 : plafond de lecture d'un dossier (partage réseau), l'extension avant tout stat.
+    // Cap on reading a folder (network share), the extension before any stat.
     if (++scanned > kMaxScannedEntries) break;
     std::string extension = core::to_utf8(it->path().extension());
     std::ranges::transform(extension, extension.begin(), folded);
     if (std::ranges::find(video_extensions(), extension) == video_extensions().end()) continue;
-    if (!it->is_regular_file(error)) continue;  // un lien cassé n'est pas un fichier : sauté
+    if (!it->is_regular_file(error)) continue;  // a broken link is not a file: skipped
     const std::string stem = core::to_utf8(it->path().stem());
     if (extra(stem) != among_extras) continue;
     auto [key, version] = without_version(stem);
@@ -196,12 +194,12 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
   if (error) return std::nullopt;
   std::ranges::sort(videos, [](const Video& a, const Video& b) {
     const int order = natural_compare(a.key, b.key);
-    return order != 0 ? order < 0 : a.version > b.version;  // la plus haute version d'abord
+    return order != 0 ? order < 0 : a.version > b.version;  // the highest version first
   });
   auto here =
       std::ranges::find_if(videos, [&](const Video& v) { return v.path.filename() == current.filename(); });
-  // Ouvert sous une autre casse (« show - 01.mkv » pour « Show - 01.mkv », que NTFS confond) : le même
-  // fichier.
+  // Opened under another case ("show - 01.mkv" for "Show - 01.mkv", which NTFS treats as the same): the same
+  // file.
   if (here == videos.end()) {
     here = std::ranges::find_if(videos, [&](const Video& v) {
       std::error_code same;
@@ -209,17 +207,17 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
     });
   }
   if (here == videos.end()) return std::nullopt;
-  // Le voisin dont le nom diffère (une autre version du même épisode n'en est pas un) et qui se lit (P3.81).
+  // The neighbour whose name differs (another version of the same episode is not one) and that is readable.
   const auto readable = [](const Video& v) { return std::ifstream(v.path, std::ios::binary).good(); };
   if (direction > 0) {
     for (auto it = here + 1; it != videos.end(); ++it)
-      if (it->key != here->key && readable(*it)) return it->path;  // la plus haute version vient d'abord
+      if (it->key != here->key && readable(*it)) return it->path;  // the highest version comes first
     return std::nullopt;
   }
   for (auto it = here; it != videos.begin();) {
     --it;
     if (it->key == here->key) continue;
-    // La plus haute version de cet épisode : la première de son groupe.
+    // The highest version of this episode: the first of its group.
     auto first = it;
     while (first != videos.begin() && (first - 1)->key == it->key) --first;
     if (readable(*first)) return first->path;
@@ -228,7 +226,7 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
   return std::nullopt;
 }
 
-// --- Fichier en téléchargement ---
+// --- File being downloaded ---
 
 GrowingFile GrowingFile::of(const std::filesystem::path& file) {
   std::error_code error;

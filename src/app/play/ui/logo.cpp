@@ -1,4 +1,4 @@
-// Le logo de l'accueil (logo.h) : décodage PNG par FFmpeg, texture inscrite auprès d'ImGui.
+// The home screen's logo (logo.h): PNG decoding by FFmpeg, texture registered with ImGui.
 #include "app/play/ui/logo.h"
 
 #include <cstring>
@@ -26,8 +26,7 @@ std::optional<RgbaImage> decode_png(std::string_view bytes) {
   const av::PacketPtr packet(av_packet_alloc());
   const av::FramePtr frame(av_frame_alloc());
   if (!context || !packet || !frame || avcodec_open2(context.get(), codec, nullptr) < 0) return std::nullopt;
-  // Le décodeur lit jusqu'à AV_INPUT_BUFFER_PADDING_SIZE octets au-delà des données : une copie bordée de
-  // zéros.
+  // The decoder reads up to AV_INPUT_BUFFER_PADDING_SIZE bytes beyond the data: a zero-padded copy.
   if (av_new_packet(packet.get(), static_cast<int>(bytes.size())) < 0) return std::nullopt;
   std::memcpy(packet->data, bytes.data(), bytes.size());
   if (avcodec_send_packet(context.get(), packet.get()) < 0 ||
@@ -48,11 +47,11 @@ void set_window_icon(SDL_Window* window) {
   if (window == nullptr) return;
   std::optional<RgbaImage> image = decode_png(kLogoPng);
   if (!image) return;
-  // SDL_PIXELFORMAT_RGBA32 : les octets dans l'ordre R, G, B, A, quel que soit le boutisme.
+  // SDL_PIXELFORMAT_RGBA32: the bytes in R, G, B, A order, whatever the endianness.
   SDL_Surface* surface = SDL_CreateSurfaceFrom(image->width, image->height, SDL_PIXELFORMAT_RGBA32,
                                                image->pixels.data(), image->width * 4);
   if (surface == nullptr) return;
-  (void)SDL_SetWindowIcon(window, surface);  // copiée par SDL
+  (void)SDL_SetWindowIcon(window, surface);  // copied by SDL
   SDL_DestroySurface(surface);
 }
 

@@ -1,8 +1,8 @@
-// L'écran d'accueil : « kirari » lancé sans fichier, et rendu à la fin d'une vidéo ouverte depuis lui.
-// La fenêtre montre le menu des paramètres, tous ses onglets, et « Ouvrir une vidéo »
-// (SDL_ShowOpenFileDialog) ; un fichier glissé sur la fenêtre lance aussi la lecture, comme celui que
-// le Finder ouvre avec Kirari.app sous macOS (SDL le rend en SDL_EVENT_DROP_FILE). Les réglages changés
-// ici sont gardés comme pendant la lecture : play.toml, user.toml (raccourcis), settings.toml (moteurs).
+// The home screen: "kirari" launched without a file, and shown again at the end of a video opened from it.
+// The window shows the settings menu, all its tabs, and "Open a video" (SDL_ShowOpenFileDialog); a file
+// dropped on the window also starts playback, like the one the Finder opens with Kirari.app under macOS (SDL
+// returns it as SDL_EVENT_DROP_FILE). The settings changed here are kept as during playback: play.toml,
+// user.toml (shortcuts), settings.toml (engines).
 #pragma once
 
 #include <cstddef>
@@ -28,8 +28,8 @@ union SDL_Event;
 
 namespace kirari::app::play {
 
-// La source supposée tant qu'aucune vidéo n'est ouverte, la plus courante : un épisode 1080p à
-// 23,976 images par seconde. Elle choisit la règle que le menu montre.
+// The source assumed as long as no video is open, the most common: a 1080p episode at 23.976 frames per
+// second. It chooses the rule the menu shows.
 inline constexpr core::SourceInfo kHomeSource{.width = 1920, .height = 1080, .fps = 24000.0 / 1001.0};
 
 struct HomeScreen {
@@ -40,50 +40,48 @@ struct HomeScreen {
   std::filesystem::path settings_path;  // play.toml
 };
 
-// Ce que l'accueil lit et garde.
+// What the home screen reads and keeps.
 struct HomeState {
-  PlaySettings& saved;      // play.toml, réécrit quand un réglage change
+  PlaySettings& saved;      // play.toml, rewritten when a setting changes
   core::Settings& engines;  // settings.toml
   std::size_t& next_key;
   SnapshotPlan& snapshot;
-  std::optional<PlayFile> start;  // la vidéo choisie par PlayFile : instant et pause
+  std::optional<PlayFile> start;  // the video chosen by PlayFile: instant and pause
 };
 
-// Ce qu'est un chemin glissé, d'après son extension seule, sans toucher au disque (A24-15). Pur.
+// What a dropped path is, from its extension alone, without touching the disk. Pure.
 DropKind drop_kind(const std::filesystem::path& path);
-// Le fichier d'un SDL_EVENT_DROP_FILE et ce qu'il est (Dropped, input.h) ; rien pour un autre événement ou un
-// dossier. Lit le disque une fois (dossier ou fichier) et appelle raise_for_forwarded.
+// The file of an SDL_EVENT_DROP_FILE and what it is (Dropped, input.h); nothing for another event or a
+// folder. Reads the disk once (folder or file) and calls raise_for_forwarded.
 std::optional<Dropped> dropped(const SDL_Event& event);
-// La fenêtre passe devant quand l'événement est un fichier transmis par un autre lancement
-// (single_instance.h).
+// The window comes to the front when the event is a file forwarded by another launch (single_instance.h).
 void raise_for_forwarded(const SDL_Event& event);
-// La vidéo d'un SDL_EVENT_DROP_FILE ; rien pour le reste.
+// The video of an SDL_EVENT_DROP_FILE; nothing for the rest.
 std::optional<std::filesystem::path> dropped_file(const SDL_Event& event);
 
-// Les vidéos déposées sur la fenêtre, ou transmises par un second lancement, pendant une attente qui n'en
-// ouvre aucune (assistant, installation des moteurs, calibration) : elles sont gardées et rendues à la file
-// de SDL à la fin, d'où la boucle suivante les lit comme un dépôt. Sans cela, l'événement serait consommé et
-// perdu alors que le second lancement a répondu « ok » et s'est fermé (B29-04). La fenêtre passe devant
-// dans tous les cas.
+// The videos dropped on the window, or forwarded by a second launch, during a wait that opens none
+// (assistant, engine installation, calibration): they are kept and given back to SDL's queue at the end, from
+// where the next loop reads them like a drop. Otherwise, the event would be consumed and lost while the
+// second launch answered "ok" and closed. The window comes to the front in every case.
 class DeferredDrops {
  public:
   DeferredDrops() = default;
   ~DeferredDrops();
   DeferredDrops(const DeferredDrops&) = delete;
   DeferredDrops& operator=(const DeferredDrops&) = delete;
-  // Vrai si l'événement est un dépôt (il ne va pas plus loin) ; une vidéo est gardée, le reste est écarté.
+  // True if the event is a drop (it goes no further); a video is kept, the rest is set aside.
   bool keep(const SDL_Event& event);
-  // Les chemins gardés, le plus ancien d'abord. Pour les tests.
+  // The kept paths, the oldest first. For the tests.
   const std::vector<std::string>& files() const { return files_; }
-  // Rend les fichiers à la file de SDL maintenant ; la liste se vide.
+  // Gives the files back to SDL's queue now; the list empties.
   void release();
 
  private:
   std::vector<std::string> files_;
 };
 
-// L'accueil jusqu'à une vidéo choisie ; rien si l'utilisateur quitte. problem : pourquoi la vidéo
-// précédente n'a pas pu être lue, vide sinon.
+// The home screen until a video is chosen; nothing if the user quits. problem: why the previous video could
+// not be played, empty otherwise.
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& state,
                                                                       const std::string& problem);
 

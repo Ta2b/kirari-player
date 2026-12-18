@@ -1,4 +1,4 @@
-// Les graphes de DistilDRBA et leurs dérivés ; le contrat est dans drba_model.h.
+// DistilDRBA's graphs and their derivatives; the contract is in drba_model.h.
 #include "app/play/engines/drba_model.h"
 
 #include <format>
@@ -42,7 +42,7 @@ std::expected<std::filesystem::path, Refusal> static_distil_drba(const std::file
   const std::vector<onnx::NamedDim> dims{{"H", padded_height}, {"W", padded_width}};
   const auto fix = [&](std::span<const std::byte> bytes) { return onnx::with_fixed_dims(bytes, dims); };
   auto fixed = derived_model(model, std::format("{}x{}", padded_width, padded_height), dir, fix);
-  // Une taille par définition de vidéo lue : les anciennes s'en vont (A09-11).
+  // One size per played video definition: the old ones go.
   if (fixed) purge_sized_derivatives(dir, core::to_utf8(model.stem()) + "-", *fixed);
   return fixed;
 }

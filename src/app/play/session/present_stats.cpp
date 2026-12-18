@@ -1,4 +1,4 @@
-// Les colonnes de --stats et leur écriture par paquets ; le contrat est dans present_stats.h.
+// The --stats columns and their writing in batches; the contract is in present_stats.h.
 #include "app/play/session/present_stats.h"
 
 #include <array>
@@ -79,8 +79,8 @@ void StatsSink::add(const PresentRecord& record, std::int64_t now_us) {
 
 void StatsSink::flush() {
   if (pending_.empty()) return;
-  // Une clé par paquet, dans l'ordre (le fil d'écriture prend les clés en attente dans l'ordre) : aucun
-  // paquet n'en remplace un autre.
+  // One key per batch, in order (the writing thread takes the pending keys in order): no batch replaces
+  // another one.
   writer_.post(std::format("stats.{:012}", ++chunks_),
                [out = &out_, text = std::exchange(pending_, {})]() -> std::expected<void, Refusal> {
                  out->write(text.data(), static_cast<std::streamsize>(text.size()));

@@ -1,4 +1,4 @@
-// La connexion aux listes d'anime (list_login.h).
+// The connection to the anime lists (list_login.h).
 #include "app/play/session/list_login.h"
 
 #include <charconv>
@@ -13,7 +13,7 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::string_view kUnreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
-constexpr std::size_t kVerifierChars = 64;  // entre les 43 et 128 de la RFC 7636
+constexpr std::size_t kVerifierChars = 64;  // between RFC 7636's 43 and 128
 constexpr std::size_t kStateChars = 16;
 
 std::string random_unreserved(std::size_t count) {
@@ -25,7 +25,7 @@ std::string random_unreserved(std::size_t count) {
   return out;
 }
 
-// La valeur de name dans « a=1&name=2 » (après « ? » ou « # » s'il y en a), décodée des %XX.
+// The value of name in "a=1&name=2" (after "?" or "#" if there is one), decoded from %XX.
 std::optional<std::string> parameter(std::string_view text, std::string_view name) {
   if (const auto mark = text.find_first_of("?#"); mark != std::string_view::npos)
     text.remove_prefix(mark + 1);
@@ -122,7 +122,7 @@ std::string mal_refresh_body(std::string_view refresh) {
                      url_encoded(refresh));
 }
 
-// --- Les deux ---
+// --- Both ---
 
 std::optional<TokenGrant> token_grant(std::string_view answer) {
   auto token = json_text(answer, "access_token");

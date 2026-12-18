@@ -1,9 +1,9 @@
-// Le registre des essais : les options de ligne de commande acceptées avec --debug seulement (P2.35), les
-// cases « (test) » du menu (PlaySettings::experimental) et les variables de banc KIRARI_AB_, chacun avec sa
-// nature, sa date de décision et l'endroit où il se décide. Règle de GUIDE.md : pas d'essai sans date,
-// mesure et décision. tools/ci/check-trial-options.py lit ces tableaux et fait échouer les règles quand une
-// date est passée : on décide alors (garder par défaut, garder en secours, supprimer) ou on repousse la date
-// en le justifiant dans la PR.
+// The trial registry: the command-line options accepted only with --debug, the menu's "(test)" boxes
+// (PlaySettings::experimental) and the KIRARI_AB_ bench variables, each with its kind, its decision date and
+// where it is decided. Rule: no trial without a date, a measurement and a decision.
+// tools/ci/check-trial-options.py reads these tables and makes the rules fail when a date has passed: one
+// then decides (keep as default, keep as fallback, delete) or pushes the date back with a justification in
+// the PR.
 #pragma once
 
 #include <algorithm>
@@ -14,45 +14,45 @@
 namespace kirari::app::play {
 
 enum class Trial : std::uint8_t {
-  Essai,    // une bascule à juger : défaut, secours ou suppression à la date dite
-  Secours,  // l'ancien chemin d'un défaut, pour comparer ou se replier ; supprimé à la date sauf mesure
-  Outil,    // une aide de mesure ou de diagnostic, sans date ; ne change pas le défaut
+  Essai,    // a toggle to judge: default, fallback or deletion at the given date
+  Secours,  // the old path of a default, to compare or fall back; deleted at the date unless measured
+  Outil,    // a measurement or diagnostic aid, without a date; does not change the default
 };
 
 struct TrialOption {
-  std::string_view name;  // l'option sans valeur (« --present »), ou la clé de play.toml (« experimental.… »)
+  std::string_view name;  // the option without a value ("--present"), or the play.toml key ("experimental.…")
   Trial kind;
-  std::string_view until;  // AAAA-MM-JJ, la décision ; vide pour un outil
-  std::string_view where;  // le document ou le chantier qui décide
+  std::string_view until;  // YYYY-MM-DD, the decision; empty for a tool
+  std::string_view where;  // the document or the work that decides
 };
 
-// --- Le registre ---
+// --- The registry ---
 
 // clang-format off
 inline constexpr TrialOption kTrialOptions[]{
     // SPAN.
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/engines.md"},
-    // RIFE, DistilDRBA et le warp.
+    // RIFE, DistilDRBA and the warp.
     {"--rife-image",             Trial::Outil,   "",           "docs/interpolation.md"},
-    // GMFSS et GMFlow.
+    // GMFSS and GMFlow.
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/engines.md"},
-    // L'anneau, les images tenues et le plan par plan.
+    // The ring, the held frames and shot by shot.
     {"--ring-rgb10a2",           Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
     {"--no-ring-rgb10a2",        Trial::Essai,   "2027-01-15", "docs/ARCHITECTURE.md"},
     {"--no-skip-held",           Trial::Secours, "2027-01-31", "docs/interpolation.md"},
     {"--shot-plan",              Trial::Essai,   "2027-01-15", "docs/interpolation.md"},
-    // La boucle d'affichage, l'horloge et la présentation (chantier 6).
+    // The display loop, the clock and presentation.
     {"--no-present",             Trial::Secours, "2026-12-31", "docs/ARCHITECTURE.md"},
     {"--display-loss-pressure",  Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--swap-mode",              Trial::Outil,   "",           "docs/interpolation.md"},
     {"--vrr-margin",             Trial::Outil,   "",           "docs/interpolation.md"},
-    // La pré-analyse et le grade.
+    // The pre-analysis and the grade.
     {"--no-probe-nvdec",         Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--no-shot-cuts",           Trial::Secours, "2026-12-31", "docs/interpolation.md"},
     {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
     {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
     {"--no-emitters",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
-    // Les outils de mesure et de diagnostic.
+    // The measurement and diagnostic tools.
     {"--emitters-mask",          Trial::Outil,   "",           "docs/anime-hdr.md"},
     {"--hdr-metadata",           Trial::Outil,   "",           "docs/anime-hdr.md"},
     {"--present",                Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
@@ -68,32 +68,32 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/engines.md"},
 };
 
-// Les cases « (test) » du menu, gardées dans play.toml ([experimental]). Une option de ligne de commande peut
-// en poser une pour une lecture.
+// The menu's "(test)" boxes, kept in play.toml ([experimental]). A command-line option can set one for one
+// playback.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/engines.md"},
 };
 
-// Les variables d'environnement des essais A/B (marque « env: banc », tools/ci/check-no-getenv.sh) : la seule
-// entorse à la règle « aucun getenv », tenue au même registre et aux mêmes dates.
+// The environment variables of the A/B trials ("env: banc" marker, tools/ci/check-no-getenv.sh): the only
+// exception to the "no getenv" rule, held in the same registry and to the same dates.
 inline constexpr TrialOption kTrialEnv[]{
-    // SPAN, RIFE et DistilDRBA : décidés à leur migration.
+    // SPAN, RIFE and DistilDRBA: decided at their migration.
     {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/engines.md"},
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/engines.md"},
-    // Vulkan : sommes float16 du direct empaqueté vidées tous les 16, 32 ou 64 canaux (device/profile.h).
+    // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/engines.md"},
-    // Vulkan : Conv en produits float16 par paires à somme float (v_dot2_f32_f16, net/program.h,
-    // Target::f16_dot2), par défaut sous RADV ; 0 l'éteint (secours, ABBA), 1 la force en GLSL sous le pilote
-    // AMD (essai à mesurer sur Radeon 860M).
+    // Vulkan: Conv as float16 products in pairs with a float sum (v_dot2_f32_f16, net/program.h,
+    // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
+    // the AMD driver (trial to measure on a Radeon 860M).
     {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/engines.md"},
-    // Vulkan : statistiques du compilateur par pipeline (registres, mémoire scratch), un diagnostic
+    // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/engines.md"},
-    // GMFSS et GMFlow.
+    // GMFSS and GMFlow.
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Essai, "2027-01-05", "docs/engines.md"},
@@ -104,13 +104,13 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/engines.md"},
-    // La présentation.
+    // Presentation.
     {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Essai, "2026-12-31", "docs/interpolation.md"},
     {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2026-12-31", "docs/interpolation.md"},
 };
 // clang-format on
 
-// Vrai pour une option du registre, avec ou sans valeur (« --present=wait »).
+// True for an option of the registry, with or without a value ("--present=wait").
 inline bool is_trial(std::string_view arg) {
   const std::string_view name = arg.substr(0, arg.find('='));
   return std::ranges::find(kTrialOptions, name, &TrialOption::name) != std::ranges::end(kTrialOptions);

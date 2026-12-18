@@ -1,4 +1,4 @@
-// Les questions aux listes d'anime avec le jeton (list_client.h).
+// The questions to the anime lists with the token (list_client.h).
 #include "app/play/session/list_client.h"
 
 #include <format>
@@ -22,7 +22,7 @@ constexpr std::string_view kSignedOut = "compte à reconnecter";
 constexpr int kHttpOk = 200;
 constexpr int kHttpUnauthorized = 401;
 
-// AniList répond 400 « Invalid token » à un jeton révoqué, MyAnimeList 401 « invalid_token ».
+// AniList answers 400 "Invalid token" to a revoked token, MyAnimeList 401 "invalid_token".
 bool refused_token(const PrivateAnswer& answer) {
   return answer.status == kHttpUnauthorized || answer.body.find("Invalid token") != std::string::npos ||
          answer.body.find("invalid_token") != std::string::npos;
@@ -106,7 +106,7 @@ std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::i
   return renewed;
 }
 
-// --- Envoi d'un épisode vu ---
+// --- Sending a watched episode ---
 
 std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService service,
                                                                const ListAccount& account, int series_id,

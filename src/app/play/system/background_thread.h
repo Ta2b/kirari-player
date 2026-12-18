@@ -1,6 +1,6 @@
-// Les fils de fond du lecteur (aperçus, captures, listes, Discord, cache des shaders…) : start_thread
-// (core/thread.h) avec un rapporteur qui journalise. Un fil que le système refuse rend un std::jthread vide :
-// la fonction qu'il portait manque, la lecture continue ; une exception du corps finit au journal, pas dans
+// The player's background threads (previews, screenshots, lists, Discord, shader cache…): start_thread
+// (core/thread.h) with a reporter that logs. A thread the system refuses returns an empty std::jthread: the
+// function it carried is missing, playback continues; an exception from the body ends up in the log, not in
 // std::terminate.
 #pragma once
 
@@ -21,11 +21,11 @@ template <class Body>
 std::jthread background_thread(std::string_view name, Body body) {
   auto started = start_thread(
       name, ThreadReport([where = std::string(name)](const Refusal& refused) {
-        log_channel("app")->warn("fil {} : {}", where, refused.detail);  // i18n-ok : journal
+        log_channel("app")->warn("fil {} : {}", where, refused.detail);  // i18n-ok: log
       }),
       [body = std::move(body)](const std::stop_token& stop, const ThreadReport&) mutable { body(stop); });
   if (started) return std::move(*started);
-  log_channel("app")->warn("{}", started.error().detail);  // i18n-ok : journal
+  log_channel("app")->warn("{}", started.error().detail);  // i18n-ok: log
   return {};
 }
 

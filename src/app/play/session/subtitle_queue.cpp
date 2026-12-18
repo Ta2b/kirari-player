@@ -1,4 +1,4 @@
-// La file des sous-titres rendus ; le contrat est dans subtitle_queue.h.
+// The queue of rendered subtitles; the contract is in subtitle_queue.h.
 #include "app/play/session/subtitle_queue.h"
 
 #include <algorithm>
@@ -13,10 +13,10 @@ bool same_look(const subs::SubtitleFrame& a, const subs::SubtitleFrame& b) {
   const bool drawn_a = a.atlas && !a.rects.empty();
   const bool drawn_b = b.atlas && !b.rects.empty();
   if (drawn_a != drawn_b) return false;
-  if (!drawn_a) return true;  // rien à dessiner, des deux côtés
-  // B17-01 : la montée des dialogues compte aussi. Une réponse redemandée avec la barre est la même image
-  // pour libass (panneau \pos), mais l'affichage décale celle rendue sans montée : la jeter servirait la
-  // mauvaise.
+  if (!drawn_a) return true;  // nothing to draw, on either side
+  // The lift of the dialogue counts too. An answer requested again with the bar is the same image for libass
+  // (\pos sign), but the display shifts the one rendered without the lift: throwing it away would serve the
+  // wrong one.
   return a.atlas->generation == b.atlas->generation && a.width == b.width && a.height == b.height &&
          a.line_lift == b.line_lift && a.rects == b.rects;
 }
@@ -24,12 +24,12 @@ bool same_look(const subs::SubtitleFrame& a, const subs::SubtitleFrame& b) {
 }  // namespace
 
 void SubtitleQueue::push(subs::SubtitleFrame&& frame, std::int64_t shown_pts) {
-  // subs répond dans l'ordre des demandes ; une réponse en retard se range quand même à sa place.
+  // subs answers in the order of the requests; a late answer still goes to its place.
   auto at = std::upper_bound(frames_.begin(), frames_.end(), frame.pts_us,
                              [](std::int64_t pts, const subs::SubtitleFrame& f) { return pts < f.pts_us; });
-  // Les mêmes sous-titres que la réponse d'avant : elle sert déjà ce pts (la dernière de pts <= pts). Une
-  // réponse d'après identique devient inutile, celle-ci la couvre. Les réponses gardées comptent ainsi les
-  // changements de sous-titres, pas les images du ring.
+  // The same subtitles as the previous answer: it already serves this pts (the last one with pts <= pts). An
+  // identical answer after it becomes useless, this one covers it. The kept answers thus count subtitle
+  // changes, not ring frames.
   if (at != frames_.begin() && same_look(*(at - 1), frame)) {
     if (shown_pts != kNoPts) forget_before(shown_pts);
     return;
@@ -48,7 +48,7 @@ const subs::SubtitleFrame* SubtitleQueue::for_pts(std::int64_t pts) {
 }
 
 void SubtitleQueue::forget_before(std::int64_t pts) {
-  // Garde la dernière réponse de pts <= pts (celle de l'image) et tout ce qui la suit.
+  // Keeps the last answer with pts <= pts (the frame's) and everything after it.
   while (frames_.size() > 1 && frames_[1].pts_us <= pts) frames_.pop_front();
 }
 

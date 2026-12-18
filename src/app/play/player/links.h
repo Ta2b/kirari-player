@@ -1,13 +1,11 @@
-// Ce que la session de lecture (thread main) échange avec le reste du lecteur.
+// What the playback session (main thread) exchanges with the rest of the player.
 //
-// La session ne connaît ni SDL, ni libplacebo, ni les threads : elle parle à des
-// interfaces, que player.cpp relie aux vrais modules et que les tests remplacent par des
-// doublures.
-//   - MainInbox : ce que les autres threads envoient au thread main (images du ring,
-//     sous-titres, fin de flux, refus). main ne l'attend jamais : il la vide entre deux
-//     vsyncs (drain).
-//   - Stages : les boîtes des threads source, gpu, audio et subs, vues de main.
-//   - Screen : la fenêtre, la composition et la présentation (render et present).
+// The session knows neither SDL, nor libplacebo, nor the threads: it talks to interfaces, which player.cpp
+// connects to the real modules and which the tests replace with doubles.
+// - MainInbox: what the other threads send to the main thread (ring frames, subtitles, end of stream,
+//     refusals). main never waits for it: it empties it between two vsyncs (drain).
+//   - Stages: the mailboxes of the source, gpu, audio and subs threads, as seen from main.
+//   - Screen: the window, composition and presentation (render and present).
 #pragma once
 
 #include <algorithm>
@@ -37,17 +35,17 @@ struct ImDrawData;
 
 namespace kirari::app::play {
 
-// --- Boîte de main : fin de flux et refus ---
+// --- Main's mailbox: end of stream and refusals ---
 
-// La source a livré sa dernière image et son dernier paquet pour cette époque.
+// The source has delivered its last frame and its last packet for this epoch.
 struct StreamEnded {
   std::uint32_t epoch = 0;
 };
 
-// Un thread s'est arrêté ou a refusé quelque chose : affiché tel quel. fatal arrête la
-// lecture (thread arrêté, fichier illisible).
+// A thread has stopped or refused something: displayed as is. fatal stops playback (thread stopped,
+// unreadable file).
 struct StageRefusal {
-  std::string stage;  // « source », « gpu », « audio », « subs »
+  std::string stage;  // "source", "gpu", "audio", "subs"
   Refusal refusal;
   bool fatal = false;
 };
@@ -55,152 +53,151 @@ struct StageRefusal {
 using MainInbox = Inbox<RingFrame, subs::SubtitleFrame, StreamEnded, StageRefusal>;
 inline constexpr MainInbox::Bounds kMainInboxBounds{kMaxRingSlots, subs::kMaxPendingRequests, 4, 64};
 
-// Message suivant sans attendre, ou rien : un seul verrou (P4.13).
+// Next message without waiting, or nothing: a single lock.
 inline std::optional<MainInbox::Message> try_take(MainInbox& inbox) {
   return inbox.try_pop();
 }
 
-// --- Boîtes des autres threads ---
+// --- Other threads' mailboxes ---
 
-// Les boîtes des autres threads. Chaque envoi peut échouer sur une borne pleine : false,
-// le message n'est pas pris, la session le signale et continue.
+// The other threads' mailboxes. Each send can fail on a full bound: false, the message is not taken, the
+// session reports it and goes on.
 class Stages {
  public:
   virtual ~Stages() = default;
-  // Flush{epoch} à source, gpu, audio et subs, dans cet ordre.
+  // Flush{epoch} to source, gpu, audio and subs, in this order.
   virtual bool flush(std::uint32_t epoch) = 0;
-  // cmd::Seek au thread source, toujours après flush (protocole de media/source.h).
+  // cmd::Seek to the source thread, always after flush (protocol of media/source.h).
   virtual bool seek(const cmd::Seek& seek) = 0;
-  // Lecture de l'horloge maître : Play depuis media_us (position de la première image de
-  // l'époque), ou Pause.
+  // Master clock playback: Play from media_us (position of the epoch's first frame), or Pause.
   virtual bool play(std::uint32_t epoch, std::int64_t media_us) = 0;
   virtual bool pause() = 0;
-  // Un slot revient au thread gpu (protocole de core/ring.h).
+  // A slot goes back to the gpu thread (protocol of core/ring.h).
   virtual bool slot_free(const SlotFree& free) = 0;
-  // Le thread gpu n'a plus d'image en cours : après StreamEnded, la fin de lecture n'attend plus
-  // une chaîne lente (première exécution d'un moteur) que la grâce d'une seconde.
+  // The gpu thread no longer has a frame in progress: after StreamEnded, the end of playback no longer waits
+  // for a slow chain (an engine's first run), only for the one-second grace.
   virtual bool idle() const { return true; }
-  // Demande l'image de sous-titres d'un pts de sortie ; la réponse arrive dans MainInbox.
+  // Requests the subtitle image for an output pts; the answer arrives in MainInbox.
   virtual bool request_subtitles(const subs::RenderRequest& request) = 0;
-  // Réglage du son (cmd::SetVolume, cmd::SetAudioDelay) au thread audio ; true sans piste audio.
+  // Sound setting (cmd::SetVolume, cmd::SetAudioDelay) to the audio thread; true without an audio track.
   virtual bool audio(const Command& command) = 0;
-  // Synchro sur l'écran : la vitesse de lecture qui cale la sortie sur les vsyncs. Autre que 1,
-  // l'horloge hôte mène à cette vitesse et l'audio la suit ; 1, l'audio mène de nouveau. false :
-  // la boîte audio est pleine, rien n'a changé.
+  // Sync to the screen: the playback speed that aligns the output with the vsyncs. Other than 1, the host
+  // clock leads at this speed and audio follows it; 1, audio leads again. false: the audio mailbox is full,
+  // nothing changed.
   virtual bool set_speed(double /*speed*/) { return true; }
-  // L'audio qui mène ne fournit plus d'horloge (piste illisible, trou, début tardif, fin avant la
-  // vidéo) : l'horloge hôte mène à sa place, depuis media_us, jusqu'au prochain Flush. false :
-  // rien n'a changé (pas d'audio, ou l'hôte mène déjà).
+  // The leading audio no longer provides a clock (unreadable track, gap, late start, end before the video):
+  // the host clock leads in its place, from media_us, until the next Flush. false: nothing changed (no audio,
+  // or the host already leads).
   virtual bool audio_lost(std::uint32_t /*epoch*/, std::int64_t /*media_us*/) { return false; }
-  // cmd::Quit à tous les threads.
+  // cmd::Quit to all threads.
   virtual void quit() = 0;
 };
 
-// --- Écran ---
+// --- Screen ---
 
-// Taille de l'image de sortie, en pixels : la fenêtre, ou l'écran en plein écran.
+// Size of the output image, in pixels: the window, or the screen in full screen.
 struct OutputSize {
   int width = 0;
   int height = 0;
   friend bool operator==(const OutputSize&, const OutputSize&) = default;
 };
 
-// Une acquisition plus longue que cela a attendu l'écran (une image rendue par le compositeur ou le pilote
-// à un vsync) ; plus courte, elle a trouvé une image libre.
+// An acquisition longer than this waited for the screen (an image returned by the compositor or the driver at
+// a vsync); shorter, it found a free image.
 inline constexpr std::int64_t kAcquireBlockedUs = 1'000;
-// Une présentation plus longue est dite au journal, avec ses étapes (placebo_screen.cpp) : à 60 Hz, six
-// images manquées.
+// A longer presentation is reported to the log, with its steps (placebo_screen.cpp): at 60 Hz, six missed
+// frames.
 inline constexpr std::int64_t kSlowPresentUs = 100'000;
-// La n-ième présentation lente (n ≥ 1) est-elle écrite ? Les 10 premières, puis une sur 100. Pur.
+// Is the n-th slow presentation (n ≥ 1) written? The first 10, then one in 100. Pure.
 constexpr bool slow_present_logged(int n) {
   return n >= 1 && (n <= 10 || n % 100 == 0);
 }
 
-// Ce qu'une présentation a coûté, mesuré par l'écran.
+// What a presentation cost, measured by the screen.
 struct ScreenTiming {
-  std::int64_t acquire_us = 0;  // attente d'une image de la swapchain (start_frame)
-  std::int64_t render_us = 0;   // composition (grade, sous-titres, OSD) soumise, l'acquisition exclue
-  // Instant hôte où pl_swapchain_swap_buffers a rendu la main : la présentation est soumise. Ce n'est pas un
-  // vsync, ni l'heure d'affichage (A10-14) : celle-ci vient du retour de présentation (visible_us).
+  std::int64_t acquire_us = 0;  // waiting for a swapchain image (start_frame)
+  std::int64_t render_us = 0;   // composition (grade, subtitles, OSD) submitted, acquisition excluded
+  // Host instant at which pl_swapchain_swap_buffers returned: the presentation is submitted. This is neither
+  // a vsync nor the display time: that one comes from the presentation feedback (visible_us).
   std::int64_t present_us = 0;
-  // Temps passé dans swap_buffers : l'attente des commandes des images en vol (libplacebo en garde
-  // swapchain_depth), pas celle de l'écran. L'attente de la file FIFO tombe dans l'acquisition (acquire_us).
+  // Time spent in swap_buffers: waiting for the commands of the frames in flight (libplacebo keeps
+  // swapchain_depth of them), not for the screen. Waiting for the FIFO queue falls in the acquisition
+  // (acquire_us).
   std::int64_t queue_wait_us = 0;
-  // Instant hôte où l'acquisition a rendu la main après avoir attendu la libération d'une image
-  // (kAcquireBlockedUs au moins) : en FIFO, un vsync vient de passer. 0 : l'acquisition n'a pas attendu,
-  // cette présentation ne dit rien de la phase de l'écran (A12-03).
+  // Host instant at which the acquisition returned after waiting for an image to be released
+  // (kAcquireBlockedUs at least): in FIFO, a vsync has just passed. 0: the acquisition did not wait, this
+  // presentation says nothing about the screen's phase.
   std::int64_t vsync_us = 0;
-  std::int64_t display_gpu_us = 0;  // temps GPU des passes d'affichage (libplacebo, avec son retard)
-  bool presented = true;            // false : fenêtre cachée ou réduite, rien de présenté
-  // Retour de présentation (6.3, niveaux Timing et Wait ; tout à 0 au niveau Open) : l'identifiant de
-  // cette présentation, et le dernier retour relu avant elle (celui d'une présentation antérieure).
+  std::int64_t display_gpu_us = 0;  // GPU time of the display passes (libplacebo, with its delay)
+  bool presented = true;            // false: window hidden or minimized, nothing presented
+  // Presentation feedback (Timing and Wait levels; all at 0 at the Open level): the identifier of this
+  // presentation, and the last feedback read before it (that of an earlier presentation).
   PresentLevel level = PresentLevel::Open;
   std::uint64_t present_id = 0;
-  std::uint64_t feedback_id = 0;  // 0 : rien relu à ce tour
-  std::int64_t target_us = 0;     // date visée de la présentation revenue (0 : aucune)
-  std::int64_t visible_us = 0;    // date où elle est apparue, heure hôte
-  std::int64_t vsync_k = -1;      // son vblank sur la grille mesurée ; −1 sans grille
+  std::uint64_t feedback_id = 0;  // 0: nothing read this round
+  std::int64_t target_us = 0;     // target time of the returned presentation (0: none)
+  std::int64_t visible_us = 0;    // time at which it appeared, host time
+  std::int64_t vsync_k = -1;      // its vblank on the measured grid; −1 without a grid
 };
 
 struct ShowRequest {
-  const RingFrame* frame = nullptr;                // nullptr : rien encore, image noire
-  const subs::SubtitleFrame* subtitles = nullptr;  // nullptr : aucun sous-titre
-  std::span<const std::string> osd;                // lignes de l'OSD, en haut à gauche
-  const ImDrawData* ui = nullptr;                  // interface (barre de lecture, menus), par-dessus tout
-  std::uint64_t ui_serial =
-      0;              // UiFrame::serial : l'interface gardée tant qu'il ne change pas ; 0 : dessinée
-  int ui_bottom = 0;  // pixels pris en bas par l'interface : les sous-titres du bas passent au-dessus
-  int ui_top = 0;     // pixels pris en haut par l'interface : l'OSD passe dessous
-  // D'autres présentations de la même image suivront (cadence fixe, plancher du VRR, interface ou OSD
-  // visibles) : l'écran garde l'image composée et la recopie tant qu'elle n'a pas changé
-  // (app/play/session/compose_key.h) ; faux, il compose directement dans la cible.
+  const RingFrame* frame = nullptr;                // nullptr: nothing yet, black image
+  const subs::SubtitleFrame* subtitles = nullptr;  // nullptr: no subtitle
+  std::span<const std::string> osd;                // OSD lines, top left
+  const ImDrawData* ui = nullptr;                  // interface (playback bar, menus), on top of everything
+  std::uint64_t ui_serial = 0;  // UiFrame::serial: the interface kept as long as it does not change; 0: drawn
+  int ui_bottom = 0;  // pixels taken at the bottom by the interface: the bottom subtitles move above
+  int ui_top = 0;     // pixels taken at the top by the interface: the OSD moves below
+  // Other presentations of the same frame will follow (fixed frame rate, VRR floor, interface or OSD
+  // visible): the screen keeps the composed image and copies it again as long as it has not changed
+  // (app/play/session/compose_key.h); false, it composes directly into the target.
   bool redraws_expected = false;
-  // L'instant hôte où l'image doit paraître (6.6, SessionConfig::vsync_index) ; 0 : dès que possible. Seul le
-  // niveau TimingAbsolute en VRR s'en sert.
+  // The host instant at which the frame must appear (SessionConfig::vsync_index); 0: as soon as possible.
+  // Only the TimingAbsolute level in VRR uses it.
   std::int64_t target_us = 0;
-  // Débogage des paires (pair_marks.h) : l'image montrée vient d'une paire tenue ou coupée ; posée par-dessus
-  // l'image comme l'OSD, hors de la composition gardée.
+  // Pair debugging (pair_marks.h): the shown frame comes from a held or cut pair; drawn on top of the frame
+  // like the OSD, outside the kept composition.
   std::optional<PairTint> tint;
 };
 
-// L'image de l'interface pour ce tour (ui.h) : changed demande une présentation même sans image
-// neuve. draw reste valable jusqu'à la recomposition suivante de l'interface.
+// The interface image for this round (ui.h): changed requests a presentation even without a new frame. draw
+// stays valid until the interface's next recomposition.
 struct UiFrame {
-  const ImDrawData* draw = nullptr;  // nullptr : rien à dessiner
+  const ImDrawData* draw = nullptr;  // nullptr: nothing to draw
   bool changed = false;
-  std::uint64_t serial = 0;      // numéro de la recomposition de draw, qui croît à chacune (B32-05)
-  int bottom = 0;                // pixels pris en bas de l'écran (barre visible), 0 sinon
-  int top = 0;                   // pixels pris en haut (titre visible), 0 sinon
-  std::int64_t input_at_us = 0;  // la plus ancienne entrée que cette recomposition montre ; 0 : aucune
+  std::uint64_t serial = 0;      // number of draw's recomposition, which grows with each one
+  int bottom = 0;                // pixels taken at the bottom of the screen (visible bar), 0 otherwise
+  int top = 0;                   // pixels taken at the top (visible title), 0 otherwise
+  std::int64_t input_at_us = 0;  // the oldest entry this recomposition shows; 0: none
 };
 
 class Screen {
  public:
   virtual ~Screen() = default;
   virtual OutputSize size() const = 0;
-  // Compose puis présente ; attend au plus la vsync suivante (FIFO).
+  // Composes then presents; waits at most for the next vsync (FIFO).
   virtual std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) = 0;
-  // Le slot de frame ne sera plus lu par main : rend la SlotFree à envoyer à gpu. La
-  // valeur est signalée côté GPU après le dernier rendu qui l'a lu, ou tout de suite après
-  // ready_value pour une image jamais montrée.
+  // The frame's slot will no longer be read by main: returns the SlotFree to send to gpu. The value is
+  // signalled on the GPU side after the last render that read it, or right after ready_value for a frame
+  // never shown.
   virtual SlotFree retire(const RingFrame& frame) = 0;
-  // Le slot de frame est écrit (ready_value atteint), lu sans attendre. Montrée ou rendue avant,
-  // l'image ferait attendre son écriture à la file de l'affichage, et derrière elle chaque
-  // présentation suivante, interface et OSD compris. Faute de pouvoir le lire : vrai.
+  // The frame's slot is written (ready_value reached), read without waiting. Shown or rendered before, the
+  // frame would make the display queue wait for its write, and behind it every following presentation,
+  // interface and OSD included. If it cannot be read: true.
   virtual bool ready(const RingFrame& /*frame*/) const { return true; }
-  // L'appareil de l'écran est perdu (TDR, Xid, pilote rechargé) : la session s'arrête sur ce refus, de code
-  // DeviceLost, au lieu de figer l'image (A10-01, A31-13). Rien : il répond.
+  // The screen's device is lost (TDR, Xid, driver reloaded): the session stops on this refusal, with code
+  // DeviceLost, instead of freezing the image. Nothing: it responds.
   virtual std::optional<Refusal> device_lost() const { return std::nullopt; }
-  // Veilleur d'écriture (6.5) : surveiller l'écriture d'une image reçue ; l'heure exacte où
-  // elle a été vue écrite, une fois ; et si une écriture finie réveille main (sinon il sonde ready).
+  // Write watcher: watch the write of a received frame; the exact time it was seen written, once; and whether
+  // a finished write wakes main (otherwise it polls ready).
   virtual void watch(const RingFrame& /*frame*/) {}
   virtual std::optional<std::int64_t> written_at(const RingFrame& /*frame*/) { return std::nullopt; }
   virtual bool wakes_on_write() const { return false; }
-  // La grille des vblanks mesurée par le retour de présentation (6.8), en fréquence fixe et assez
-  // d'observations ; rien au niveau Open, en VRR ou tant qu'elle n'est pas sûre.
+  // The vblank grid measured by the presentation feedback, at a fixed refresh rate and with enough
+  // observations; nothing at the Open level, in VRR or as long as it is not certain.
   virtual std::optional<core::VblankGrid> vblank_grid() const { return std::nullopt; }
-  // Un seek ou un autre fichier : l'état tenu d'une image à l'autre (détection de pic, grade) vient
-  // de la scène d'avant et ne dit plus rien.
+  // A seek or another file: the state held from one frame to the next (peak detection, grade) comes from the
+  // previous scene and no longer means anything.
   virtual void new_scene() {}
   virtual void set_fullscreen(bool on) = 0;
   virtual bool fullscreen() const = 0;

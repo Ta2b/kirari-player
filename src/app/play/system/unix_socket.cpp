@@ -1,4 +1,4 @@
-// Les sockets Unix locaux (unix_socket.h).
+// Local Unix sockets (unix_socket.h).
 #include "app/play/system/unix_socket.h"
 
 #ifndef _WIN32
@@ -15,9 +15,9 @@ namespace kirari::app::play::local_socket {
 namespace {
 
 #ifdef MSG_NOSIGNAL
-constexpr int kNoSignal = MSG_NOSIGNAL;  // un pair parti ne tue pas le lecteur par SIGPIPE
+constexpr int kNoSignal = MSG_NOSIGNAL;  // a peer that left does not kill the player with SIGPIPE
 #else
-constexpr int kNoSignal = 0;  // macOS : SO_NOSIGPIPE sur le socket
+constexpr int kNoSignal = 0;  // macOS: SO_NOSIGPIPE on the socket
 #endif
 
 }  // namespace
@@ -29,12 +29,12 @@ void Fd::reset() {
 
 Fd unix_socket() {
 #ifdef SOCK_CLOEXEC
-  Fd fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));  // les enfants (banc, curl) n'en héritent pas
+  Fd fd(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));  // children (bench, curl) do not inherit it
   if (!fd) return fd;
 #else
   Fd fd(::socket(AF_UNIX, SOCK_STREAM, 0));
   if (!fd) return fd;
-  ::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);  // les enfants (banc, curl) n'en héritent pas
+  ::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);  // children (bench, curl) do not inherit it
 #endif
 #ifdef SO_NOSIGPIPE
   const int on = 1;

@@ -1,5 +1,5 @@
-// Une ouverture de la chaîne : le contrat est dans player_run.h. run_chain se lit dans l'ordre : moteurs,
-// HDR, fichier et threads, session, boucle de main, écritures de fin, démontage.
+// One opening of the chain: the contract is in player_run.h. run_chain reads in order: engines, HDR, file and
+// threads, session, main loop, final writes, teardown.
 #include "app/play/player/player_run.h"
 
 #include <algorithm>
@@ -96,30 +96,29 @@
 
 namespace kirari::app::play {
 
-// --- Petits pas de run_chain ---
+// --- Small steps of run_chain ---
 
 namespace {
 
-// Le limiteur de flashs de l'écran lit la chaîne à chaque image montrée (flash_dim_at) ; le lien tombe avant
-// elle.
+// The screen's flash limiter reads the chain at each shown frame (flash_dim_at); the link goes before it.
 using FlashDimsLink = std::unique_ptr<PlaceboScreen, void (*)(PlaceboScreen*)>;
 FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
   screen.set_flash_dims([&chain](std::int64_t pts_us) { return flash_dim_at(chain, pts_us); });
   return {&screen, [](PlaceboScreen* linked) { linked->set_flash_dims({}); }};
 }
 
-// L'Auto sur un écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync.
+// Auto on a screen with an unknown refresh rate: 60 Hz assumed, without a vsync grid.
 constexpr double kUnknownDisplayHz = 60.0;
-// La ligne de l'Auto au journal, au plus toutes les 5 s.
+// The Auto line in the log, at most every 5 s.
 constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
-// Les premières secondes d'une chaîne, à chaque relevé de l'écran (500 ms), avec le compteur de l'OSD : la
-// montée du démarrage (moteurs chargés, graphes CUDA capturés) se lit sans --stats.
+// The first seconds of a chain, at each screen reading (500 ms), with the OSD counter: the startup ramp
+// (engines loaded, CUDA graphs captured) can be read without --stats.
 constexpr std::int64_t kFreeStartLogUs = 8'000'000;
 
-// Un tour réduit de la boucle pendant la boucle modale de Windows (modal_repaint.h) : les images reçues,
-// puis une présentation sans l'interface. Le relevé des trous est nourri, pour qu'un long geste ne passe pas
-// pour un gel recalé par un seek. Une erreur arrête seulement ces tours : le tour suivant de la boucle la
-// retrouve (Session::tick) et suit son chemin habituel.
+// A reduced round of the loop during Windows's modal loop (modal_repaint.h): the received frames, then a
+// presentation without the interface. The gap watch is fed, so that a long gesture does not pass for a freeze
+// realigned by a seek. An error only stops these rounds: the loop's next round finds it again (Session::tick)
+// and follows its usual path.
 struct ModalTurn {
   SleepWatch& watch;
   Pipeline& pipeline;
@@ -149,38 +148,38 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
   const ModalRepaint::Armed armed(modal);
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    if (auto drop = dropped(event)) {  // vidéo, sous-titres ou refus (P3.85)
+    if (auto drop = dropped(event)) {  // video, subtitles or refusal
       take_drop(chain, *drop, host_now_us());
       continue;
     }
-    if (p.ui.handle(event, host_now_us(), actions)) continue;  // saisie dans l'interface
+    if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
-  follow_series(p, chain);  // avant les génériques, qui l'attendent
+  follow_series(p, chain);  // before the credits, which wait for it
   follow_themes(p, chain);
   follow_discord(p, chain);
   follow_lists(p, chain);
   follow_screenshots(p, chain);
 }
 
-// Seuils du vrai noir recalés au plus 5 fois par seconde pendant qu'on règle.
+// True black thresholds readjusted at most 5 times per second while adjusting.
 constexpr std::int64_t kBlackRefreshUs = 200'000;
-// En pause, l'attente d'un événement SDL au plus (P4.7 : 33 ms, l'interface à 30 i/s ; une image réveille).
+// While paused, waiting for an SDL event at most (33 ms, the interface at 30 fps; a frame wakes it).
 constexpr std::int32_t kPausedWaitMs = 33;
 
-// L'écran de la fenêtre est relu deux fois par seconde (sa fréquence, son VRR : la cadence s'y règle), sur
-// le fil de DisplayProbe ; le HDR et le pic sur événement, sinon toutes les 10 s (display_follow.cpp).
+// The window's screen is read again twice per second (its refresh rate, its VRR: the frame rate adjusts to
+// it), on DisplayProbe's thread; HDR and peak on an event, otherwise every 10 s (display_follow.cpp).
 constexpr std::int64_t kDisplayPollUs = 500'000;
-// Les E/S du dossier de la vidéo (taille du fichier ; la suite : player_after.cpp) : au-delà, laissées à leur
-// sort, la lecture continue comme si elles n'avaient rien trouvé.
+// The I/O of the video's folder (file size; what follows: player_after.cpp): beyond this, left to their fate,
+// playback goes on as if they had found nothing.
 constexpr std::chrono::milliseconds kFolderIoLimit{5000};
-// L'ouverture du fichier par le pipeline (démuxeur, télécinéma, sous-titres) : la borne de la sonde.
+// Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
-// Le démontage d'une chaîne saine (moteurs CUDA compris) se compte en secondes (placebo_open.cpp).
+// Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 
-// L'attente quand rien n'a été présenté. Une animation de l'interface (menu, barre, survol) : une image
-// d'interface par kUiFrameUs, pas au rythme de la vidéo ni des 33 ms de la pause.
+// The wait when nothing was presented. An interface animation (menu, bar, hover): one interface frame per
+// kUiFrameUs, not at the video's pace nor the pause's 33 ms.
 std::int64_t idle_wait(const PlayerUi& ui, Session& session) {
   const bool paused = session.view().paused;
   const std::int64_t wait_us =
@@ -188,8 +187,8 @@ std::int64_t idle_wait(const PlayerUi& ui, Session& session) {
   return ui.animating(host_now_us(), paused) ? std::min(wait_us, kUiFrameUs) : wait_us;
 }
 
-// Les réglages d'une réouverture demandée, écrits une fois la chaîne rouverte (Player::unsaved), sans les
-// raccourcis de séance (A08-04).
+// The settings of a requested reopening, written once the chain has reopened (Player::unsaved), without the
+// session shortcuts.
 void save_reopened(Player& p) {
   if (!p.unsaved) return;
   const PlaySettings kept = with_kept_choices(p.kept, *p.unsaved);
@@ -199,22 +198,22 @@ void save_reopened(Player& p) {
   p.unsaved.reset();
 }
 
-// L'anneau refusé à l'ouverture du pipeline : la retraite le lit sous sa clé (C09-01, links.h).
+// The ring refused when the pipeline opens: the retreat reads it under its key (links.h).
 Refusal ring_refusal(Refusal refusal) {
   refusal.key = std::string(kRingRefusalKey);
   return refusal;
 }
 
-// B31-02 : l'étage que ce refus retire pour la réouverture (stage_fallback.h, retreat_stage) ; rien pour le
-// banc, qui mesure la chaîne demandée ou rien.
+// The stage this refusal retires for the reopening (stage_fallback.h, retreat_stage); nothing for the
+// benchmark, which measures the requested chain or nothing.
 std::optional<ChainStage> retreat(Player& p, const ChainEngines& c, const Refusal& refusal) {
   return retreat_stage(p.options.bench_out ? nullptr : p.stages, refusal, c.played, c.interpolates(),
                        c.engine != nullptr, p.video.width, p.video.height, library_name(p), p.options.file,
                        {.display_hz = c.opened.display_hz, .source_fps = c.opened.source_fps});
 }
 
-// Les annonces de début de lecture : la reprise là où elle s'était arrêtée, et CUDA ouvert avec une
-// seule voie de calcul faute de mémoire vidéo libre (C37-04).
+// The start-of-playback announcements: resuming where it had stopped, and CUDA opened with a single compute
+// lane for lack of free video memory.
 void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) {
   if (p.resumed) {
     p.ui.controls().notify(i18n::ui_tr_format("Resumed at {}", format_clock(start_us, duration_us)),
@@ -226,8 +225,8 @@ void announce_start(Player& p, std::int64_t start_us, std::int64_t duration_us) 
                            host_now_us());
 }
 
-// L'écran avant la première image : le dossier des LUT de l'utilisateur (créé dès le premier lancement : il
-// n'a qu'à y déposer ses .cube), les looks, le grade, la finition et le grain.
+// The screen before the first frame: the user's LUT folder (created at the first launch: they only have to
+// drop their .cube files there), the looks, the grade, the finishing and the grain.
 void prepare_screen(Player& p, const PlaySettings& settings, const render::GradeChoice& grade) {
   std::error_code made;
   std::filesystem::create_directories(paths::luts(p.paths), made);
@@ -238,8 +237,8 @@ void prepare_screen(Player& p, const PlaySettings& settings, const render::Grade
   p.screen.set_grain(settings.grain);
 }
 
-// L'interface d'abord, une fois par tour : la taille de la fenêtre et le menu, sur une lecture qui peine
-// (images manquées), suspendent l'interpolation du fil du GPU (interaction_yield.h).
+// The interface first, once per round: the window size and the menu, on a playback that struggles (missed
+// frames), suspend the GPU thread's interpolation (interaction_yield.h).
 void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std::int64_t missing) {
   SDL_Window* window = chain.screen.window();
   if (window == nullptr) return;
@@ -251,7 +250,7 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   chain.live.set_yield(yield);
 }
 
-// La ligne de l'Auto au journal : toutes les 5 s, et à chaque relevé pendant le démarrage de la chaîne.
+// The Auto line in the log: every 5 s, and at each reading during the chain's startup.
 class FreeLog {
  public:
   void show(const LiveSettings& live, double shown_fps) {
@@ -272,7 +271,7 @@ class FreeLog {
   std::int64_t logged_us_ = 0;
 };
 
-// --- Préparation de la chaîne ---
+// --- Preparing the chain ---
 
 struct ChainColor {
   int auto_peak = 0;
@@ -285,29 +284,29 @@ struct ChainColor {
 ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const ChainEngines& c) {
   const auto log = log_channel("app");
   const PlaySettings& played = c.played;
-  // La variante de SPAN chargée, pour la mesure d'un essai du bench (--bench-out).
+  // The loaded SPAN variant, for the measurement of a bench run (--bench-out).
   const std::string span_variant = c.span_variant ? std::string(variant_text(c.span_variant->kind))
                                    : !c.model     ? std::string()
                                    : c.model->path.extension() == ".span8"
                                        ? std::string("direct SPAN package")
                                        : std::string("FP16");
-  settings.stats.all = p.details;  // Tab pendant la préparation
+  settings.stats.all = p.details;  // Tab during the preparation
   log->info("{}", describe_hdr(p.screen.window()));
   const std::optional<double> peak_seen = content_peak_nits(p.screen.window());
   const int auto_peak = auto_peak_nits(peak_seen);
-  // Le HDR suit le système (system_hdr) : sortie HDR10 si l'écran en reçoit assez, sinon SDR gradée, la
-  // swapchain en SDR comme avec --sdr.
+  // HDR follows the system (system_hdr): HDR10 output if the screen accepts enough of it, otherwise graded
+  // SDR, the swapchain in SDR as with --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
   if (!settings.hdr_native)
     log->info("sortie SDR (réglage {}, HDR du système absent, coupé ou sous {} nits) : image SDR gradée",
               name(settings.hdr_mode), kMinHdrPeakNits);
   p.screen.set_sdr_output(!settings.hdr_native);
-  // La couleur de la source telle que le flux l'étiquette : l'écran en convertit gamut, courbe, HDR10, HLG.
+  // The source's colour as the stream tags it: the screen converts gamut, curve, HDR10, HLG.
   const ColorInfo source = media::track_color(p.video).value_or(ColorInfo{});
   const bool source_hdr = source.transfer == Transfer::Pq || source.transfer == Transfer::Hlg;
   p.screen.set_source_color(source);
   const std::string label_text = std::format("{}{}{}", c.motion_label(settings),
-                                             // Le HDR, s'il tourne vraiment sur une sortie HDR10.
+                                             // HDR, if it really runs on an HDR10 output.
                                              settings.hdr_native ? "HDR · " : "", c.span_label());
   announce_playback(p, source, settings.hdr_native, label_text);
   auto live = std::make_shared<LiveSettings>();
@@ -322,8 +321,8 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
           .live = std::move(live)};
 }
 
-// Le grade avant le warp (source_grade.h) : prêt sur toute chaîne d'un ring, il ne grade que si le réglage et
-// l'écran le demandent.
+// The grade before the warp (source_grade.h): ready on any chain with a ring, it only grades if the setting
+// and the screen ask for it.
 UpscaleSetup graded(UpscaleSetup setup, const ChainEngines& c, Player& p) {
   if (!setup.slots.empty()) {
     setup.grader = p.screen.source_grader(c.backend_name == "cuda", setup.slots.front().generation);
@@ -335,19 +334,19 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     Player& p, const PlaySettings& settings, const ChainEngines& c, const std::shared_ptr<LiveSettings>& live,
     const PipelineConfig& config, std::int64_t start_us, bool start_paused, std::optional<Reopen>& reopen) {
   const auto log = log_channel("app");
-  // C08-07 : le démuxeur, la mesure du télécinéma et les sous-titres du dossier hors du thread de la fenêtre,
-  // bornés comme la sonde : un partage réseau endormi ne gèle pas la fenêtre.
+  // The demuxer, the telecine measurement and the folder's subtitles off the window's thread, bounded like
+  // the probe: a sleeping network share does not freeze the window.
   auto read = run_pumped_for<Pipeline::SourceRead>("source-open", kSourceOpenLimit, true,
                                                    [config] { return Pipeline::read_source(config); });
   if (!read &&
-      read.error().code == RefusalCode::Cancelled) {  // la fenêtre fermée pendant la lecture du fichier
+      read.error().code == RefusalCode::Cancelled) {  // the window closed while the file was being read
     p.quit = true;
     return nullptr;
   }
   if (!read) return std::unexpected(std::move(read.error()));
-  // C08-02 : la cadence de la séance est celle de la piste ouverte, après la mesure du télécinéma, et non
-  // celle de la sonde, qui suppose un télécinéma pour tout 29,97 entrelacé. L'anneau, l'ordre du warp, les
-  // paliers de l'Auto et ChainStats en dépendent : la chaîne se rouvre une fois sur la cadence mesurée.
+  // The session's frame rate is that of the opened track, after the telecine measurement, and not the
+  // probe's, which assumes a telecine for any interlaced 29.97. The ring, the warp order, Auto's steps and
+  // ChainStats depend on it: the chain reopens once on the measured frame rate.
   if (const media::TrackInfo* track = read->choice.video ? read->demuxer.track(*read->choice.video) : nullptr;
       track != nullptr) {
     if (const media::Rational measured = track->frame_rate;
@@ -359,7 +358,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
       return nullptr;
     }
   }
-  // B31-02, C08-01 : l'anneau ou l'étage GPU (ses tenseurs) ne tient pas en mémoire vidéo.
+  // The ring or the GPU stage (its tensors) does not fit in video memory.
   bool stage_refused = false;
   auto pipeline = Pipeline::open(
       config,
@@ -367,8 +366,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
         const int width = stage.track->decoded_width();
         const int height = stage.track->decoded_height();
         const WorkSize sized = chain_work_size(c.played, width, height);
-        // Anneau RGBA16 ; RGB10A2 derrière --ring-rgb10a2 tant que la porte de banding n'est pas mesurée (ADR
-        // 0008).
+        // RGBA16 ring; RGB10A2 behind --ring-rgb10a2 as long as banding has not been measured.
         const RingFormat ring_format = p.options.ring_rgb10a2 && c.backend->capabilities().ring_rgb10a2
                                            ? RingFormat::Rgb10a2Unorm
                                            : RingFormat::Rgba16Unorm;
@@ -382,15 +380,15 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
         auto started = UpscaleStage::start(
             std::move(stage),
             graded(c.upscale(c.played, live, clock, width, height, std::move(*slots)), c, p));
-        // Un tenseur de l'étage refusé (cudaMallocAsync sous CachyOS, où la VRAM ne déborde pas) est un refus
-        // de l'étage comme l'anneau ; retreat_stage écarte l'appareil perdu.
+        // A refused stage tensor (cudaMallocAsync under CachyOS, where VRAM does not overflow) is a stage
+        // refusal like the ring; retreat_stage sets the lost device aside.
         stage_refused = !started;
         return started;
       },
       std::move(*read));
   if (!pipeline) {
-    // B31-02 : l'anneau ou l'étage refusé retire un étage, et la chaîne se rouvre au même endroit sans lui ;
-    // aucun des deux ne nomme son étage : l'interpolation d'abord (kRingRefusalKey, C09-01).
+    // The refused ring or stage retires a stage, and the chain reopens at the same place without it; neither
+    // names its stage: interpolation first (kRingRefusalKey).
     if (stage_refused && retreat(p, c, ring_refusal(pipeline.error()))) {
       reopen = Reopen{.settings = settings, .position_us = start_us, .paused = start_paused};
       return nullptr;
@@ -440,7 +438,7 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
                             std::int64_t duration_us) {
   save_reopened(p);
   announce_start(p, start_us, duration_us);
-  p.prepared.clear();  // la prochaine ouverture recompte ses étapes
+  p.prepared.clear();  // the next opening counts its steps again
   if (const i18n::Translated dropped = stage_notice(c.stage_notes); !dropped.empty())
     p.notice = p.notice.empty() ? dropped : dropped + i18n::Translated::data(" · ") + p.notice;
   if (!p.notice.empty()) {
@@ -450,7 +448,7 @@ void announce_chain_notices(Player& p, const ChainEngines& c, std::int64_t start
 }
 
 GrowingFile probe_opened_file(const Player& p) {
-  // B31-12 : la taille du fichier hors du thread de la fenêtre, bornée (un partage réseau muet).
+  // The file size off the window's thread, bounded (a silent network share).
   const std::uintmax_t file_bytes =
       p.options.file.empty()
           ? 0
@@ -465,8 +463,8 @@ void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const
                      MotionGuard& motion_guard, const DisplayState& screen_state, double source_fps) {
   const bool free = !motion_guard.held(chain) && chain.running.rife_auto && chain.opened.rife_loaded &&
                     chain.running.rife_factor >= 2;
-  // Écran de fréquence inconnue : 60 Hz supposés, sans grille de vsync (comme un écran VRR), pour que
-  // l'Auto tourne partout ; le plafond choisi, ou celui de GMFSS, borne la cadence (A12-04, A31-10).
+  // Screen with an unknown refresh rate: 60 Hz assumed, without a vsync grid (like a VRR screen), so that
+  // Auto runs everywhere; the chosen ceiling, or GMFSS's, bounds the frame rate.
   const bool display_known =
       screen_state.known_hz > 0.0 && (screen_state.vrr_armed || screen_state.known_period_us > 0);
   const double screen_hz = display_known ? screen_state.known_hz : kUnknownDisplayHz;
@@ -474,7 +472,8 @@ void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const
       core::auto_limit_hz(screen_hz, gmfss_auto_cap(c, chain.running.auto_cap, source_fps));
   const std::int64_t refresh_us =
       session.display_period_us() > 0 ? session.display_period_us() : screen_state.known_period_us;
-  // Écart minimal : la période de l'écran ou du plafond, à 1 % près ; à fréquence fixe, sur les vsyncs.
+  // Minimal gap: the period of the screen or of the ceiling, within 1 %; at a fixed refresh rate, on the
+  // vsyncs.
   const bool vsync = free && !screen_state.vrr_armed && display_known;
   chain.live.set_free(
       free, std::llround(1e6 / (vsync ? limit_hz : limit_hz * (1.0 - p.options.vrr_margin_pct / 100.0))),
@@ -493,7 +492,7 @@ void run_scripted_keys(Player& p, const Chain& chain, std::vector<Input>& action
   }
 }
 
-// --- Boucle de main ---
+// --- Main loop ---
 
 struct LoopRunner {
   Player& p;
@@ -513,12 +512,12 @@ struct LoopRunner {
   CadenceWatch cadence{{p.options.swap_mode, p.options.display_loss_pressure, p.options.vrr_margin_pct}};
   FreeLog free_log;
   SleepWatch sleep_watch;
-  SleepNotice sleep_notice{&LoopWake::push, &wake};  // B31-01 : la veille dite avant
+  SleepNotice sleep_notice{&LoopWake::push, &wake};  // the sleep announced before
   bool sleep_announced = false;
-  bool lost_paused = false;          // C31-01 : la veille a mis en pause avant la perte du GPU
-  const WindowEvents window_events;  // B31-13 : la barre de titre tenue sous Windows n'est pas une veille
-  ScreenSaverHold screen_saver;      // coupé seulement pendant qu'une vidéo avance (A33-02)
-  InteractionYield interaction;      // redimensionnement, menu sur une lecture qui peine : interface d'abord
+  bool lost_paused = false;          // the sleep paused before the GPU loss
+  const WindowEvents window_events;  // the title bar held under Windows is not a sleep
+  ScreenSaverHold screen_saver;      // turned off only while a video advances
+  InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
   std::int64_t kept_us = kNoPts;
   std::int64_t remembered_at = host_now_us();
   std::int64_t saved_at = remembered_at;
@@ -536,7 +535,7 @@ struct LoopRunner {
     writer.post("resume", [store = p.resume_path, file = p.options.file, at = view.position_us,
                            duration = view.duration_us > 0 || !session.finished() ? view.duration_us
                                                                                   : view.position_us] {
-      return remember_position(store, file, at, duration);  // P3.83 : sans durée, la fin vue oublie
+      return remember_position(store, file, at, duration);  // without a duration, the seen end forgets
     });
   }
 
@@ -549,7 +548,7 @@ struct LoopRunner {
 
   bool handle_sleep_and_gap(std::optional<Refusal>& failure) {
     if (sleep_notice.take()) {
-      // Pause avant la veille : le son s'arrête, le GPU finit ce qu'il a en vol, puis la veille suit.
+      // Pause before sleep: the sound stops, the GPU finishes what it has in flight, then the sleep follows.
       session.command(cmd::Pause{});
       p.screen.flush();
       sleep_notice.ready();
@@ -564,8 +563,8 @@ struct LoopRunner {
       }
       chain.reopen = chain.running;
     }
-    // Veille annoncée puis annulée (couvercle rouvert) : sans cela, l'indicateur levé ferait lire un gel de
-    // la boucle, dix minutes plus tard, comme une veille.
+    // Sleep announced then cancelled (lid reopened): without this, the raised flag would make a freeze of the
+    // loop, ten minutes later, read as a sleep.
     if (sleep_notice.take_resumed()) sleep_announced = false;
     return true;
   }
@@ -573,12 +572,13 @@ struct LoopRunner {
   void poll_display_and_cadence(DisplayFollow& follow) {
     if (host_now_us() - display_polled_at < kDisplayPollUs && !p.screen.vrr_changed()) return;
     display_polled_at = host_now_us();
-    // L'écran change (éteint, autre sortie, nouveau mode) : sa fréquence, son VRR et son état sont relus,
-    // hors du thread qui présente (display_follow.h).
+    // The screen changes (off, another output, new mode): its refresh rate, its VRR and its state are read
+    // again, off the presenting thread (display_follow.h).
     follow.poll();
-    // Images perdues : la contre-pression du mode Rapide, sans celles de l'affichage (cadence_watch.h).
+    // Lost frames: Fast mode's back-pressure, without the display's (cadence_watch.h).
     cadence.poll(chain.live, session.stats(), host_now_us());
-    // RIFE qui ne tient plus une image interpolée par paire : coupé, la carte rendue à SPAN (motion_cut.h).
+    // RIFE that no longer holds one interpolated frame per pair: turned off, the card returned to SPAN
+    // (motion_cut.h).
     const int cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
     if (motion_guard.watch(chain, core::auto_limit_hz(screen_state.known_hz, cap), source_fps, host_now_us()))
       apply_auto();
@@ -593,7 +593,7 @@ struct LoopRunner {
   }
 
   void persist_periodic() {
-    if (settings_save_due(writer, p.ui, chain.dirty, saved_at, host_now_us())) {  // B31-08, B36-01
+    if (settings_save_due(writer, p.ui, chain.dirty, saved_at, host_now_us())) {
       writer.post("play.toml", save_job(p.settings_path, saved_settings()));
       chain.dirty = false;
       saved_at = host_now_us();
@@ -605,11 +605,11 @@ struct LoopRunner {
   }
 
   void finish_writes() {
-    if (!chain.reopen) p.discord.show(std::nullopt);  // l'accueil ou la sortie : plus d'épisode à montrer
+    if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
     remember();
     stats_sink.reset();
-    finish_settings_writes(writer, p.settings_path, saved_settings());  // attente bornée (B30-05)
+    finish_settings_writes(writer, p.settings_path, saved_settings());  // bounded wait
   }
 
   bool tick_once(DisplayFollow& follow, ModalRepaint& modal, std::optional<Refusal>& failure) {
@@ -618,15 +618,15 @@ struct LoopRunner {
     run_scripted_keys(p, chain, actions);
     if (p.snapshot.pause_due(session.view())) session.command(cmd::Pause{});
     const bool snapshot_now = p.snapshot.maybe(p.screen, p.began_us);
-    // Remis à faux avant de vider la file (P2.24) : un message arrivé pendant ce tour repousse son réveil, au
-    // lieu de trouver pending vrai et de laisser l'attente suivante aller à son terme (jusqu'à 4 ms).
+    // Reset to false before emptying the queue: a message arriving during this round brings its wake-up
+    // forward, instead of finding pending true and letting the next wait run its course (up to 4 ms).
     wake.pending.store(false, std::memory_order_release);
     poll_chain_inputs(p, chain, keys, actions, modal);
     poll_display_and_cadence(follow);
-    follow.take();  // le relevé de l'écran fini sur son fil, s'il y en a un
+    follow.take();  // the screen reading finished on its thread, if there is one
     grade_tick(chain, host_now_us());
     yield_tick(interaction, chain, p.ui.settings_open(), session.stats().missing);
-    cadence.follow_pause(session.view().paused, chain.live, host_now_us());  // la reprise : pas une perte
+    cadence.follow_pause(session.view().paused, chain.live, host_now_us());  // the resume: not a loss
     pipeline.pump();
     while (auto message = try_take(pipeline.inbox())) session.handle(std::move(*message));
     if (chain.black_dirty && host_now_us() - chain.black_at_us >= kBlackRefreshUs) refresh_black(chain);
@@ -639,14 +639,14 @@ struct LoopRunner {
       failure = std::move(record.error());
       return false;
     }
-    // La phase des vsyncs ne se nourrit que d'un vsync vu (acquisition qui a attendu l'écran), jamais de
-    // l'heure de la présentation, que la boucle a elle-même choisie (A12-03).
+    // The vsync phase is only fed by a seen vsync (an acquisition that waited for the screen), never by the
+    // presentation time, which the loop chose itself.
     if (*record && (*record)->fresh) chain.live.vsync_note((*record)->vsync_us, p.screen.vblank_grid());
     if (*record && stats_sink) stats_sink->add(**record, host_now_us());
-    // Rien de présenté (rien n'a changé, ou fenêtre cachée) : la FIFO n'impose pas le rythme.
+    // Nothing presented (nothing changed, or window hidden): FIFO does not set the pace.
     if (!*record) {
       const std::int64_t wait_us = idle_wait(p.ui, session);
-      modal.during([&] { wait_loop(wait_us); });  // à la µs (6.7)
+      modal.during([&] { wait_loop(wait_us); });  // to the µs
     }
     return true;
   }
@@ -660,7 +660,7 @@ struct LoopRunner {
     if (p.display)
       log_channel("app")->info("VRR : {} · {}", p.display->vrr.value_or(false) ? "capable" : "non capable",
                                p.display->vrr_armed.value_or(false) ? "armé" : "non armé");
-    // Sous Windows, la fenêtre tirée ou redimensionnée : la vidéo avance quand même (modal_repaint.h).
+    // Under Windows, the window dragged or resized: the video advances anyway (modal_repaint.h).
     ModalRepaint modal(ModalTurn{sleep_watch, pipeline, session, chain.live, p.screen, stats_sink});
     while (!session.finished() && !chain.reopen) {
       if (!tick_once(follow, modal, failure)) break;
@@ -669,17 +669,17 @@ struct LoopRunner {
   }
 };
 
-// --- Mise en place et fin de la chaîne ---
+// --- Setting up and ending the chain ---
 
 PlaySettings prepare_settings(Player& p, const PlaySettings& settings, std::int64_t start_us,
                               bool start_paused) {
-  // B31-03 : une perte du GPU pendant la préparation relance au départ demandé, pas à 0:00.
+  // A GPU loss during the preparation relaunches at the requested start, not at 0:00.
   p.stop_at(start_us, start_paused);
   std::vector<std::string> unavailable;
   PlaySettings resolved = within_engines(settings, p.engines, unavailable);
   const auto log = log_channel("app");
   for (const std::string& line : unavailable) log->warn("{}", line);
-  // La pré-analyse des plans part avant la préparation des moteurs : elle a de l'avance quand l'image vient.
+  // Shot pre-analysis starts before the engines' preparation: it is ahead when the frame comes.
   if (p.shots != nullptr)
     open_shots_early(*p.shots, p.options.file, resolved, start_us, p.video,
                      content_peak_nits(p.screen.window()), p.options.sdr);
@@ -729,12 +729,12 @@ std::ofstream open_stats_file(const std::optional<std::filesystem::path>& path) 
 std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session& session,
                                        const PlaySettings& settings, std::int64_t start_us) {
   if (p.began_us == 0) p.began_us = host_now_us();
-  std::vector<Input> actions;  // vidée à chaque tour en s'appliquant, sinon rejouée sans fin
-  // Les réglages en direct changés pendant la préparation (loading_settings.h).
+  std::vector<Input> actions;  // emptied at each round as it applies, otherwise replayed endlessly
+  // The live settings changed during the preparation (loading_settings.h).
   if (auto later = std::exchange(p.loading.live, {})) actions.emplace_back(ApplySettings{.settings = *later});
   session.begin(host_now_us());
   announce_chain_notices(p, c, start_us, session.view().duration_us);
-  // Son : le volume de la barre et le délai des réglages valent dès la première image.
+  // Sound: the bar's volume and the settings' delay hold from the first frame.
   session.command(Command{p.ui.controls().volume_command()});
   if (settings.audio_delay_ms != 0)
     session.command(cmd::SetAudioDelay{.delay_us = std::int64_t{settings.audio_delay_ms} * 1000});
@@ -756,7 +756,7 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
   log_summary(session);
   log->info("{}", cadence.summary());
   if (GpuTelemetry* const nvml = telemetry.get()) {
-    // Énergie de la lecture : le compteur NVML relu au début et à la fin, à l'instant même (B11-14).
+    // Playback energy: the NVML counter read again at the start and the end, at that very instant.
     const std::uint64_t energy_start_mj = telemetry.energy_start_mj();
     const std::uint64_t energy_end_mj = nvml->energy_mj(host_now_us());
     if (const auto per_frame =
@@ -779,14 +779,14 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
 std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Chain& chain,
                                            const Session& session, const Pipeline& pipeline,
                                            const GrowingFile& opened_file, std::optional<Refusal>& failure) {
-  // Un étage arrêté sur un refus fatal : un échec, jamais une fin d'épisode (pas d'épisode suivant).
+  // A stage stopped on a fatal refusal: a failure, never the end of an episode (no next episode).
   if (!failure && session.failure()) failure = *session.failure();
   if (failure && p.options.bench_out)
     tell_bench_parent(
         {.event = "refusal", .code = std::string(name(failure->code)), .detail = failure->detail});
   plan_follow_up(p, chain, session, opened_file, failure);
-  // B31-02 : un refus de l'étage GPU pendant la lecture (enqueue, mémoire) retire un étage ; la chaîne se
-  // rouvre au même endroit sans lui, avec l'avis et « Réessayer ». Un appareil perdu reste une perte.
+  // A refusal from the GPU stage during playback (enqueue, memory) retires a stage; the chain reopens at the
+  // same place without it, with the notice and "Retry". A lost device stays a loss.
   if (failure && retreats(*failure, c) && retreat(p, c, *failure)) {
     failure.reset();
     chain.reopen = chain.running;
@@ -805,15 +805,15 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
                 .next_paused = chain.next_paused,
                 .rederive = chain.rederive};
   reopen.settings.volume = p.ui.controls().volume();
-  p.kept = chain.kept;  // la chaîne rouverte garde les raccourcis de séance (A08-04)
+  p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
   p.audio_track = pipeline.tracks().audio_selected;
   p.subtitle_track = pipeline.tracks().subtitle_selected;
   return reopen;
 }
 
 void check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& failure) {
-  // A31-16 : un refus fatal vu d'abord ailleurs (NVDEC au réveil, l'écran) sur un appareil mort : le backend
-  // le dit, et la lecture se traite comme une perte du GPU (message, relance).
+  // A fatal refusal first seen elsewhere (NVDEC on waking, the screen) on a dead device: the backend says so,
+  // and playback is handled as a GPU loss (message, relaunch).
   if (!failure || failure->code == RefusalCode::DeviceLost) return;
   if (auto healthy = c.backend->kernels()->health();
       !healthy && healthy.error().code == RefusalCode::DeviceLost) {
@@ -822,9 +822,9 @@ void check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& f
   }
 }
 
-// Le démontage qui suit se compte en secondes (jointure des fils, attente du GPU, moteurs) :
-// fenêtre visible et figée, Windows la marque « Ne répond pas » au bout de cinq secondes. La croix la cache
-// d'abord ; une réouverture montre « Chargement » au lieu d'une image qui ne répond plus.
+// The teardown that follows takes seconds (joining threads, waiting for the GPU, engines): window visible and
+// frozen, Windows marks it "Not responding" after five seconds. The close button hides it first; a reopening
+// shows "Loading" instead of a frame that no longer responds.
 void mask_before_teardown(Player& p, bool closing, bool reopening) {
   if (closing) {
     SDL_HideWindow(p.screen.window());
@@ -840,27 +840,27 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
 
 std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings settings,
                                                         std::int64_t start_us, bool start_paused) {
-  // --- Préparation des moteurs ---
+  // --- Preparing the engines ---
   settings = prepare_settings(p, settings, start_us, start_paused);
   const PlayOptions options = options_for(p.options, settings);
-  // Un étage refusé ou annulé laisse la vidéo jouer sans lui (décisions 6 et 10) ; le banc mesure la chaîne
-  // demandée ou rien.
-  const ResourcesAfterTeardown ring_release(p.screen);  // après le backend (A33-01), puis le relevé (C33-03)
+  // A refused or cancelled stage lets the video play without it; the benchmark measures the requested chain
+  // or nothing.
+  const ResourcesAfterTeardown ring_release(p.screen);  // after the backend, then the reading
   auto prepared = prepare_chain(p, settings, p.options.bench_out ? nullptr : p.stages);
   if (auto reopen = prepared ? std::nullopt
                              : stopped_preparation(p, prepared.error(), settings, start_us, start_paused))
     return reopen;
   if (!prepared) return std::unexpected(std::move(prepared.error()));
-  if (!*prepared) {  // q ou la fenêtre fermée pendant la préparation des moteurs
+  if (!*prepared) {  // q or the window closed during the engines' preparation
     p.quit = true;
     return std::nullopt;
   }
   ChainEngines& c = **prepared;
   const ChainColor color = configure_hdr_and_live(p, settings, c);
 
-  // --- Fichier et threads ---
+  // --- File and threads ---
   const PipelineConfig config = pipeline_config(p, settings, options.file, c);
-  LoopWake wake{.event = loop_wake_event()};  // vit plus longtemps que la chaîne, qui l'appelle
+  LoopWake wake{.event = loop_wake_event()};  // lives longer than the chain, which calls it
   std::optional<Reopen> early_reopen;
   auto pipeline =
       open_chain_pipeline(p, settings, c, color.live, config, start_us, start_paused, early_reopen);
@@ -869,8 +869,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   (*pipeline)->inbox().set_waker(&LoopWake::push, &wake);
   const WriteWatch watching(p.screen, &LoopWake::push, &wake);  // 6.5
 
-  // --- Session et chaîne ---
-  const LateTelemetry telemetry(p.screen.device());  // ouverte sur son fil (C11-13)
+  // --- Session and chain ---
+  const LateTelemetry telemetry(p.screen.device());  // opened on its thread
   ChainStats chain_stats(*color.live, *c.backend->kernels(), c.interpolates(), std::string(c.motion_name()),
                          fps_of(p.video.frame_rate), &telemetry);
   SessionConfig session_config =
@@ -883,13 +883,13 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const auto flash_dims = link_flash_dims(p.screen, chain);
   apply_oled_care(chain, settings);
 
-  // --- Écritures, boucle de main et fin ---
+  // --- Writes, main loop and end ---
   std::ofstream stats = open_stats_file(options.stats);
   std::vector<Input> actions = start_chain_session(p, c, session, settings, start_us);
-  // play.toml, la position et la mémoire de l'Auto s'écrivent sur leur thread, sans attendre le disque.
+  // play.toml, the position and Auto's memory are written on their thread, without waiting for the disk.
   LatestWriter writer;
-  if (p.shots != nullptr) p.shots->writer = &writer;  // le cache des plans aussi
-  std::optional<StatsSink> stats_sink;                // B32-04 : --stats s'écrit sur ce même fil
+  if (p.shots != nullptr) p.shots->writer = &writer;  // the shot cache too
+  std::optional<StatsSink> stats_sink;                // --stats is written on this same thread
   if (stats.is_open()) stats_sink.emplace(stats, writer);
   const std::unique_ptr<ShotWork, void (*)(ShotWork*)> shots_writer(
       p.shots, [](ShotWork* shot_work) { shot_work->writer = nullptr; });
@@ -915,16 +915,16 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);
   std::optional<Reopen> reopen = resolve_chain_reopen(p, c, chain, session, **pipeline, opened_file, failure);
 
-  // --- Démontage ---
-  // Ordre d'arrêt : slots, threads, moteur, backend (imports du ring), puis le ring (ring_release).
-  p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // C31-01 : relance en pause
+  // --- Teardown ---
+  // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
+  p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // relaunch paused
   if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, RelaunchReason::GpuLost);
   const CloseWatch teardown(kTeardownLimit, exit_chain_stuck);
   session.end();
   p.screen.flush();
   mask_before_teardown(p, session.quit_asked() && !reopen, reopen.has_value());
-  chain_stats.stop();  // son relevé lit les noyaux du backend, détruits par prepared->reset() (A08-02)
+  chain_stats.stop();  // its reading reads the backend's kernels, destroyed by prepared->reset()
   pipeline->reset();
   check_post_teardown_health(c, failure);
   keep_gpu_profile(c.backend->kernels()->gpu_profile(), options.stats, p.options.bench_out);  // 0.2

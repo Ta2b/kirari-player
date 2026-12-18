@@ -1,6 +1,6 @@
-// Les moteurs d'une lecture : construits (ou lus du cache) puis chargés, la préparation à l'écran,
-// et ce qui survit à une réouverture de la chaîne (Player), que lisent aussi la chaîne, l'accueil, les
-// moteurs et l'export.
+// A playback's engines: built (or read from the cache) then loaded, the preparation on screen, and what
+// survives a reopening of the chain (Player), which the chain, the home screen, the engines and the export
+// also read.
 #pragma once
 
 #include <cstddef>
@@ -45,47 +45,46 @@
 
 namespace kirari::app::play {
 
-// --- État du lecteur (Player) ---
+// --- Player state (Player) ---
 
-// Un moteur à construire, tel que la préparation le montre.
-// Une préparation finie pendant l'ouverture de la chaîne : l'écran de préparation montre celles d'avant,
-// étape par étape, pendant la suivante.
+// An engine to build, as the preparation shows it. A preparation finished during the chain's opening: the
+// preparation screen shows the earlier ones, step by step, during the next one.
 struct PreparedStep {
-  std::string name;  // « SPAN »
+  std::string name;  // "SPAN"
   double seconds = 0.0;
 };
 
 struct EngineLabel {
-  std::string name;     // « SPAN », « RIFE »
-  std::string model;    // nom du modèle
-  std::string backend;  // « cuda », « vulkan »
-  int width = 0;        // entrée du moteur
+  std::string name;     // "SPAN", "RIFE"
+  std::string model;    // model name
+  std::string backend;  // "cuda", "vulkan"
+  int width = 0;        // engine input
   int height = 0;
   double expected_s = kDefaultBuildSeconds;
-  // Durée annoncée sans préparation mesurée du même modèle (expected_build_seconds) : GMFSS dure bien
-  // plus que les autres.
+  // Duration announced without a measured preparation of the same model (expected_build_seconds): GMFSS lasts
+  // much longer than the others.
   double first_build_s = kDefaultBuildSeconds;
-  // expected_s vient d'une préparation mesurée de ce modèle sur cette machine (build_history.h) : le temps
-  // restant se dit ; sinon, l'écran annonce une première préparation, à la durée approximative.
+  // expected_s comes from a measured preparation of this model on this machine (build_history.h): the
+  // remaining time is said; otherwise, the screen announces a first preparation, with an approximate
+  // duration.
   bool expected_known = false;
 };
 
-// Instantané demandé (--snapshot) : pris pendant la première construction de moteur qui dure jusqu'à
-// at_us, sinon pendant la lecture.
+// Requested snapshot (--snapshot): taken during the first engine build that lasts until at_us, otherwise
+// during playback.
 struct SnapshotPlan {
   std::optional<std::filesystem::path> path;
   std::int64_t at_us = 0;
   int frames = 1;
-  // Demande l'instantané à l'écran si since_us remonte à at_us ; true s'il vient d'être demandé
-  // (une présentation doit suivre, même en pause).
+  // Requests the snapshot from the screen if since_us goes back to at_us; true if it has just been requested
+  // (a presentation must follow, even while paused).
   bool maybe(PlaceboScreen& screen, std::int64_t since_us) {
     if (!path || host_now_us() - since_us < at_us) return false;
     screen.snapshot_next(*path, frames);
     path.reset();
     return true;
   }
-  // --pause-at : vrai une fois, quand la lecture atteint son image (pause_reached) ; l'appelant la met en
-  // pause.
+  // --pause-at: true once, when playback reaches its frame (pause_reached); the caller pauses it.
   std::optional<std::int64_t> pause_at_us;
   bool pause_due(const ControlsView& view) {
     if (!pause_at_us || !pause_reached(view, *pause_at_us)) return false;
@@ -94,9 +93,8 @@ struct SnapshotPlan {
   }
 };
 
-// Ce qui survit à une réouverture de la chaîne : la fenêtre, l'interface, la bibliothèque du
-// backend (que l'onglet Moteurs peut changer), les touches et l'instantané d'essai, les pistes
-// choisies.
+// What survives a reopening of the chain: the window, the interface, the backend library (which the Engines
+// tab can change), the keys and the trial snapshot, the chosen tracks.
 struct Player {
   const PlayOptions& options;
   const PlayerPaths& paths;
@@ -105,166 +103,163 @@ struct Player {
   std::shared_ptr<BackendLibrary> library;
   media::TrackInfo video;
   std::filesystem::path settings_path;
-  PlaySettings from_file;  // play.toml au lancement
-  PlaySettings started;    // réglages du début de la lecture (options comprises)
+  PlaySettings from_file;  // play.toml at launch
+  PlaySettings started;    // settings at the start of playback (options included)
   SnapshotPlan snapshot;
-  bool details = false;  // Tab pendant une préparation
+  bool details = false;  // Tab during a preparation
   std::size_t next_key = 0;
   std::int64_t began_us = 0;
   std::optional<int> audio_track;
   std::optional<std::optional<int>> subtitle_track;
-  // Les sous-titres glissés sur la fenêtre pendant cette vidéo : rajoutés à chaque réouverture de la chaîne
-  // (A29-03), dans le même ordre, donc aux mêmes numéros.
+  // The subtitles dropped on the window during this video: added back at each reopening of the chain, in the
+  // same order, hence at the same numbers.
   std::vector<std::filesystem::path> dropped_subtitles;
-  core::Settings engines;               // settings.toml : les moteurs choisis à l'écran de bienvenue
-  std::optional<DisplayFacts> display;  // l'écran selon son EDID (OLED ou non)
-  std::filesystem::path resume_path;    // mémoire de lecture (resume.h) ; vide : aucune
-  bool resumed = false;                 // la lecture reprend là où elle s'était arrêtée : à annoncer
-  i18n::Translated notice;              // à annoncer à la prochaine ouverture (moteur changé)
-  std::vector<PreparedStep> prepared;   // moteurs construits pour l'ouverture en cours ; vidés à la lecture
-  UpdateNews* update_news = nullptr;    // l'avis de version, annoncé quand la vérification répond (C26-09)
-  bool quit = false;                    // la dernière ouverture s'est fermée par q ou la fenêtre
-  // Réglages d'une réouverture demandée : écrits dans play.toml une fois la chaîne ouverte, pas avant
-  // (une chaîne qui ne s'ouvre pas ne doit pas devenir celle du prochain lancement).
+  core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
+  std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)
+  std::filesystem::path resume_path;    // playback memory (resume.h); empty: none
+  bool resumed = false;                 // playback resumes where it had stopped: to announce
+  i18n::Translated notice;              // to announce at the next opening (engine changed)
+  std::vector<PreparedStep> prepared;   // engines built for the current opening; emptied at playback
+  UpdateNews* update_news = nullptr;    // the version notice, announced when the check answers
+  bool quit = false;                    // the last opening was closed by q or the window
+  // Settings of a requested reopening: written to play.toml once the chain is open, not before (a chain that
+  // does not open must not become the next launch's).
   std::optional<PlaySettings> unsaved;
-  // Raccourcis de séance (Chain::kept) : ils survivent aux réouvertures de la chaîne de cette vidéo, et
-  // tout ce que la lecture écrit dans play.toml passe par with_kept_choices (A08-04).
+  // Session shortcuts (Chain::kept): they survive the reopenings of this video's chain, and everything
+  // playback writes to play.toml goes through with_kept_choices.
   KeptChoices kept;
-  // La pré-analyse des plans (chain_shots.h) : celle du lecteur, qui survit aux réouvertures de la chaîne
-  // et aux vidéos suivantes.
+  // Shot pre-analysis (chain_shots.h): the player's, which survives the chain's reopenings and the following
+  // videos.
   ShotWork* shots = nullptr;
-  // P3.30 : les réouvertures pour une source qui change de taille, de cette vidéo seulement (survivent aux
-  // réouvertures de sa chaîne, pas à la vidéo suivante).
+  // The reopenings for a source that changes size, for this video only (they survive its chain's reopenings,
+  // not the next video).
   std::deque<std::int64_t> resizes;
-  // Les étages refusés ou annulés de la séance (stage_fallback.h) : ceux du lecteur, qui survivent aux vidéos
-  // suivantes. Nul : aucun repli, un refus arrête la lecture.
+  // The session's refused or cancelled stages (stage_fallback.h): the player's, which survive the following
+  // videos. Null: no fallback, a refusal stops playback.
   StageMemory* stages = nullptr;
-  ManualTracks* manual_tracks = nullptr;  // play() : les pistes choisies à la main de la séance (B29-11)
-  // Une vidéo glissée sur la fenêtre pendant la construction d'un moteur (A08-08) : la préparation s'arrête
-  // et la lecture passe à elle.
+  ManualTracks* manual_tracks = nullptr;  // play(): the tracks chosen by hand in the session
+  // A video dropped on the window during an engine build: the preparation stops and playback moves to it.
   std::optional<std::filesystem::path> dropped_video;
-  // Le menu des paramètres ouvert pendant la préparation (loading_settings.h) : ce qu'il a demandé.
+  // The settings menu opened during the preparation (loading_settings.h): what it requested.
   LoadingChange loading;
-  // Où en était la dernière ouverture de la chaîne quand elle s'est fermée : la relance après une perte du
-  // GPU reprend là (A31-02).
+  // Where the last opening of the chain was when it closed: the relaunch after a GPU loss resumes there.
   std::int64_t stopped_at_us = 0;
-  bool stopped_paused = false;  // et si elle était en pause (C31-01)
-  // Un instant sans valeur (kNoPts, le plus petit int64) garde celui d'avant ; un instant négatif vaut 0.
+  bool stopped_paused = false;  // and whether it was paused
+  // An instant without a value (kNoPts, the smallest int64) keeps the previous one; a negative instant counts
+  // as 0.
   void stop_at(std::int64_t at_us, bool paused) {
     if (at_us != std::numeric_limits<std::int64_t>::min()) stopped_at_us = at_us < 0 ? 0 : at_us;
     stopped_paused = paused;
   }
-  // B31-04 : une perte du GPU relancera le lecteur (pas une seconde perte dans la minute, pas un essai
-  // scripté) ; la relance est alors demandée avant le démontage, que le garde de fermeture peut couper.
+  // A GPU loss will relaunch the player (not a second loss within the minute, not a scripted run); the
+  // relaunch is then requested before the teardown, which the closing guard can cut short.
   bool relaunch_on_loss = false;
-  // B08-03 : l'instance de construction des moteurs d'une ouverture (EngineRequest::builder), posée par
-  // prepare_chain et rendue à sa fin : elle ne garde pas un contexte CUDA pendant la lecture.
+  // The build instance for one opening's engines (EngineRequest::builder), set by prepare_chain and returned
+  // at its end: it does not keep a CUDA context during playback.
   std::shared_ptr<BackendLibrary::Instance> builder;
-  // C08-05 : le backend d'un tour de prepare_chain qui a échoué (un étage refusé), repris par le tour suivant
-  // au lieu d'un nouveau contexte CUDA ; rendu à la fin de prepare_chain.
+  // The backend of a prepare_chain round that failed (a refused stage), taken up by the next round instead of
+  // a new CUDA context; returned at the end of prepare_chain.
   BackendLibrary::Instance spare_backend;
-  // La série de la vidéo en cours sur AniList (series_lookup.h), que partagent les génériques en ligne,
-  // Discord et le suivi des listes : remplacée à la vidéo suivante ; nulle quand aucun ne la veut.
+  // The current video's series on AniList (series_lookup.h), shared by online credits, Discord and list
+  // tracking: replaced at the next video; null when none wants it.
   std::shared_ptr<SeriesLookup> series;
-  // L'opening et l'ending de la vidéo en cours cherchés en fond (theme_finder.h) : survit aux réouvertures
-  // de sa chaîne, remplacé à la vidéo suivante. Nul : rien à chercher (chapitres de générique, réglage
-  // coupé).
+  // The opening and ending of the current video searched in the background (theme_finder.h): survives its
+  // chain's reopenings, replaced at the next video. Null: nothing to search (credits chapters, setting turned
+  // off).
   std::unique_ptr<ThemeFinder> themes;
   std::optional<std::filesystem::path>
-      theme_neighbour;      // l'épisode à comparer : le suivant, sinon le précédent
-  DiscordPresence discord;  // l'épisode montré sur Discord, si le réglage le veut (lot 9)
-  // Le suivi des listes d'AniList et de MyAnimeList (list_tracker.h), créé au premier réglage allumé et
-  // partagé avec l'interface (sa carte et le menu).
+      theme_neighbour;      // the episode to compare: the next one, otherwise the previous one
+  DiscordPresence discord;  // the episode shown on Discord, if the setting wants it
+  // The tracking of AniList and MyAnimeList lists (list_tracker.h), created when the first setting is turned
+  // on and shared with the interface (its card and the menu).
   std::shared_ptr<ListTracker> lists;
-  ScreenshotSaver screenshots;  // les captures d'écran écrites en fond (touche s)
-  WindowsHdr windows_hdr;       // le HDR de Windows allumé le temps de la lecture, rendu à la fin
+  ScreenshotSaver screenshots;  // the screenshots written in the background (s key)
+  WindowsHdr windows_hdr;       // Windows HDR turned on for the duration of playback, restored at the end
 };
 
-// --- Backend, écran de chargement et refus de préparation ---
+// --- Backend, loading screen and preparation refusals ---
 
-// Les messages des backends, sur le canal « backend » du journal.
+// The backends' messages, on the log's "backend" channel.
 gpu::BackendLog backend_log();
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
                                     bool reference_card);
-// Vrai une fois après une ouverture de CUDA réduite à une seule voie de calcul (C37-04).
+// True once after a CUDA opening reduced to a single compute lane.
 bool take_single_lane_notice();
 
-// Une image de la superposition avant une étape bloquante (chargement d'un moteur) : la
-// fenêtre dit ce qu'elle attend au lieu de rester noire.
+// One overlay frame before a blocking step (loading an engine): the window says what it is waiting for
+// instead of staying black.
 void show_loading(PlaceboScreen& screen, PlayerUi& ui, i18n::Translated label);
 
-// P3.10 : la clé du refus d'une construction annulée par « Annuler et regarder » : la vidéo se rouvre sans
-// agrandissement ni interpolation.
+// The refusal key of a build cancelled by "Cancel and watch": the video reopens without upscaling or
+// interpolation.
 inline constexpr std::string_view kWatchNowKey = "engine.watch-now";
-// A08-08 : la clé du refus d'une préparation arrêtée par une vidéo glissée (Player::dropped_video).
+// The refusal key of a preparation stopped by a dropped video (Player::dropped_video).
 inline constexpr std::string_view kDroppedVideoKey = "engine.dropped-video";
 Refusal dropped_video_refusal();
-// Une préparation arrêtée sans refus de l'étage : une vidéo glissée, ou un réglage du menu qui rouvre la
-// vidéo (kSettingsChangedKey). Rien n'est retenu contre le moteur.
+// A preparation stopped without a stage refusal: a dropped video, or a menu setting that reopens the video
+// (kSettingsChangedKey). Nothing is held against the engine.
 inline bool preparation_stopped(const Refusal& refusal) {
   return refusal.key == kDroppedVideoKey || refusal.key == kSettingsChangedKey;
 }
 Refusal settings_changed_refusal();
 
-// --- Préparation des moteurs : SPAN, RIFE, DistilDRBA ---
+// --- Preparing the engines: SPAN, RIFE, DistilDRBA ---
 
-// Construit (ou lit du cache) puis charge un moteur, la préparation à l'écran. Rien si
-// l'utilisateur ferme la fenêtre. lane : la voie où le moteur tournera (ses activations y sont
-// posées, gpu/lanes.h) ; le backend revient ensuite sur Upscale.
+// Builds (or reads from the cache) then loads an engine, the preparation on screen. Nothing if the user
+// closes the window. lane: the lane where the engine will run (its activations are placed there,
+// gpu/lanes.h); the backend then comes back to Upscale.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engine(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& onnx,
     const gpu::Shape& shape, EngineLabel label, gpu::Lane lane);
 
-// Les chemins SPAN réellement offerts par cette carte, cette source et ce modèle.
+// The SPAN paths really offered by this card, this source and this model.
 SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoice& model, WorkSize work);
 
-// RIFE fusionné (kernels/spec/rife_fused.h) pour le modèle rife_onnx à la taille remplie de geometry : le
-// modèle coupé en six morceaux (dérivés dans models_dir, un manifeste « .rifefused » les nomme), leurs six
-// moteurs construits puis chargés en un seul, qui s'enfile comme le moteur RIFE entier. output : l'image
-// (warp bilinéaire ou Catmull-Rom) ou la variante mouvement (flot et masque). Rien si l'utilisateur ferme la
-// fenêtre. Refus : la découpe (structure non reconnue, taille que les noyaux ne prennent pas), la
-// construction, le chargement ou l'essai de la chaîne ; l'appelant garde alors le RIFE entier.
+// Fused RIFE (kernels/spec/rife_fused.h) for the rife_onnx model at the padded size of geometry: the model
+// split into six pieces (derived in models_dir, a ".rifefused" manifest names them), their six engines built
+// then loaded as one, which is enqueued like the whole RIFE engine. output: the image (bilinear or
+// Catmull-Rom warp) or the motion variant (flow and mask). Nothing if the user closes the window. Refusals:
+// the split (unrecognized structure, a size the kernels do not take), the build, the load or the chain's
+// check; the caller then keeps the whole RIFE.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
     const std::filesystem::path& models_dir, const kernels::RifeGeometry& geometry,
     onnx::RifeFusedOutput output);
-// La sortie du fusionné : le flot et le masque pour la variante mouvement (son warp est celui de l'étage),
-// sinon l'image, son warp en Catmull-Rom si cubic_warp (PlaySettings).
+// The fused one's output: the flow and mask for the motion variant (its warp is the stage's), otherwise the
+// image, its warp in Catmull-Rom if cubic_warp (PlaySettings).
 constexpr onnx::RifeFusedOutput rife_fused_output(bool motion, bool cubic_warp) {
   if (motion) return onnx::RifeFusedOutput::Motion;
   return cubic_warp ? onnx::RifeFusedOutput::ImageCubic : onnx::RifeFusedOutput::Image;
 }
 
-// DistilDRBA fusionné (kernels/spec/drba_fused.h) : si fused n'est pas nul, prepare_distil_drba essaie
-// d'abord le graphe coupé en quatre petits moteurs (dérivés dans le dossier des modèles, un manifeste
-// « .drbafused » les nomme, leurs quatre moteurs construits puis chargés en un seul, qui s'enfile comme le
-// moteur entier) ; tout refus (structure non reconnue, taille que les noyaux ne prennent pas, construction,
-// chargement, essai de la chaîne) est noté dans fused->declined et garde le DistilDRBA entier. fused->used :
-// le moteur rendu est le fusionné.
+// Fused DistilDRBA (kernels/spec/drba_fused.h): if fused is not null, prepare_distil_drba first tries the
+// graph split into four small engines (derived in the models folder, a ".drbafused" manifest names them,
+// their four engines built then loaded as one, which is enqueued like the whole engine); any refusal
+// (unrecognized structure, a size the kernels do not take, build, load, the chain's check) is noted in
+// fused->declined and keeps the whole DistilDRBA. fused->used: the returned engine is the fused one.
 struct DrbaFusedUse {
   bool used = false;
   std::string declined;
-  std::optional<RefusalCode> refused;  // le fusionné a été essayé et refusé : le code de ce refus (A03-21)
+  std::optional<RefusalCode> refused;  // the fused one was tried and refused: the code of that refusal
 };
-// DistilDRBA pour des images de travail work_width × work_height : son graphe, trouvé dans le
-// premier de dirs qui l'a, fixé à la taille remplie de RIFE, construit puis chargé. Rien si
-// l'utilisateur ferme la fenêtre. Refus : FieldMissing (graphe absent), et ceux de la dérivation
-// et du backend. align : le multiple des plans remplis du graphe trouvé (64, ou 128 au demi-flot).
-// motion : demandé, la variante « mouvement » (flot et masque, warp après SPAN) : le fusionné la sait, le
-// graphe entier la dérive (drba_motion_model) ; en sortie, vrai si le moteur rendu la sert. image_elsewhere :
-// l'image du graphe se jouerait à une autre taille que work (variante mouvement estimée plus bas) : sans
-// variante dérivable, rien n'est construit à cette taille, le refus de clé kDrbaImageElsewhereKey le dit
-// (A08-06). Une construction annulée (« Annuler et regarder ») est rendue telle quelle, sans autre essai.
+// DistilDRBA for work frames of work_width × work_height: its graph, found in the first of dirs that has it,
+// fixed to RIFE's padded size, built then loaded. Nothing if the user closes the window. Refusals:
+// FieldMissing (missing graph), and those of the derivation and the backend. align: the multiple of the found
+// graph's padded planes (64, or 128 at half flow). motion: requested, the "motion" variant (flow and mask,
+// warp after SPAN): the fused one knows it, the whole graph derives it (drba_motion_model); on output, true
+// if the returned engine serves it. image_elsewhere: the graph's image would play at a size other than work
+// (motion variant estimated lower): without a derivable variant, nothing is built at this size, the refusal
+// with key kDrbaImageElsewhereKey says so. A cancelled build ("Cancel and watch") is returned as is, without
+// another attempt.
 inline constexpr std::string_view kDrbaImageElsewhereKey = "drba.image-elsewhere";
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
     DrbaFusedUse* fused = nullptr, bool* motion = nullptr, bool image_elsewhere = false);
 
-// --- Lecture du fichier ---
+// --- Reading the file ---
 
-// La lecture du fichier : décodeur du moteur, langues, sortie audio (A16-02) et pistes gardées d'une
-// réouverture.
+// Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening.
 struct ChainEngines;
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
                                const ChainEngines& engines);

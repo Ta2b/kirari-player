@@ -1,7 +1,7 @@
-// Ce que placebo_open.cpp demande à Vulkan pour le retour de présentation (chantier 6.2) et ce qu'il en
-// relit : les extensions et fonctionnalités de present_id2, present_wait2, present_timing et des horodatages
-// calibrés, les capacités de la surface, les drapeaux de la swapchain. Le choix lui-même est pur
-// (present_level.h). Rien n'est demandé à --present=open : l'appareil est créé sans elles.
+// What placebo_open.cpp asks of Vulkan for the presentation feedback and what it reads back: the extensions
+// and features of present_id2, present_wait2, present_timing and calibrated timestamps, the surface's
+// capabilities, the swapchain's flags. The choice itself is pure (present_level.h). Nothing is requested with
+// --present=open: the device is created without them.
 #pragma once
 
 #include <vector>
@@ -16,9 +16,8 @@ class logger;
 
 namespace kirari::app::play {
 
-// Les fonctionnalités de présentation à chaîner devant `next` (VkPhysicalDeviceFeatures2::pNext) ; libplacebo
-// n'active que celles que l'appareil a. Vide (head() rend next) aux en-têtes Vulkan qui ne les connaissent
-// pas.
+// The presentation features to chain before `next` (VkPhysicalDeviceFeatures2::pNext); libplacebo only
+// enables those the device has. Empty (head() returns next) with Vulkan headers that do not know them.
 struct PresentFeatures {
 #if defined(VK_KHR_present_id2) && defined(VK_KHR_present_wait2) && defined(VK_EXT_present_timing)
   VkPhysicalDevicePresentTimingFeaturesEXT timing{
@@ -40,16 +39,16 @@ struct PresentFeatures {
 #endif
 };
 
-// Les extensions de présentation demandées en plus (aucune à --present=open).
+// The extra presentation extensions requested (none with --present=open).
 std::vector<const char*> present_extensions(PresentWanted wanted);
 
-// Ce que l'appareil a activé et ce que la surface offre.
+// What the device enabled and what the surface offers.
 PresentCaps read_present_caps(pl_vulkan vk, VkSurfaceKHR surface);
 
-// Les drapeaux de création de la swapchain au niveau retenu (0 à Open et Wayland).
+// The swapchain's creation flags at the chosen level (0 at Open and Wayland).
 VkSwapchainCreateFlagsKHR present_flags(PresentLevel level, const PresentCaps& caps);
 
-// Au journal : formats colorimétriques de la surface, et capacités à l'origine du niveau retenu.
+// In the log: the surface's colour formats, and the capabilities behind the chosen level.
 void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface);
 void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCaps& caps);
 

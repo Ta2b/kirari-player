@@ -1,6 +1,5 @@
-// Les recommandations des infobulles selon la carte : la tranche de la machine (gpu_tier.h), classée par
-// puissance pour kirari (docs/engines.md). Une 4070 Ti et une 1080 Ti ne reçoivent pas le même
-// conseil.
+// The tooltips' recommendations according to the card: the machine's tier (gpu_tier.h), ranked by power for
+// kirari (docs/engines.md). A 4070 Ti and a 1080 Ti do not receive the same advice.
 #pragma once
 
 #include <string>
@@ -14,21 +13,21 @@ struct SettingsChoices;
 
 struct CardAdvice {
   Tier tier = Tier::Normal;
-  bool tensor_cores = false;   // une NVIDIA RTX : GMFSS et CUDA
-  int display_height = 0;      // 0 : écran inconnu
-  bool slow_networks = false;  // sans unités matricielles : l'Auto prend ArtCNN C4F16 (SettingsChoices)
+  bool tensor_cores = false;   // an NVIDIA RTX: GMFSS and CUDA
+  int display_height = 0;      // 0: unknown screen
+  bool slow_networks = false;  // without matrix units: the Auto takes ArtCNN C4F16 (SettingsChoices)
 };
 CardAdvice card_advice(const SettingsChoices& choices);
 
-// « Recommandé : {valeur} (niveau Rapide de cette carte). », la fin d'une infobulle (split_tip).
+// "Recommended: {value} (level Fast of this card).", the end of a tooltip (split_tip).
 std::string recommended_for(const CardAdvice& card, std::string_view value);
 
-// Les valeurs conseillées, comme le préréglage Auto de la tranche les règle (auto_config.cpp).
-std::string model_advice(const CardAdvice& card);        // le modèle de la tranche
-std::string work_height_advice(const CardAdvice& card);  // celle de l'Auto sur cet écran, ou la source
+// The advised values, as the tier's Auto preset sets them (auto_config.cpp).
+std::string model_advice(const CardAdvice& card);        // the tier's model
+std::string work_height_advice(const CardAdvice& card);  // the Auto's on this screen, or the source's
 std::string interpolation_level_advice(const CardAdvice& card);
 
-// La phrase de recommandation d'une valeur conseillée pour la carte de choices.
+// The recommendation sentence of an advised value for choices' card.
 std::string advice_line(const SettingsChoices& choices, std::string (*value)(const CardAdvice&));
 
 }  // namespace kirari::app::play

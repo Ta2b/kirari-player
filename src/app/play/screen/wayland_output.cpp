@@ -1,5 +1,5 @@
-// Le connecteur d'un écran sous Wayland (interface dans wayland_output.h) ; sans wayland-client à la
-// compilation, aucun connecteur.
+// A screen's connector under Wayland (interface in wayland_output.h); without wayland-client at build time,
+// no connector.
 #include "app/play/screen/wayland_output.h"
 
 #include <format>
@@ -21,7 +21,7 @@ std::string output_at(const std::vector<WaylandOutput>& outputs, int x, int y) {
   const WaylandOutput* found = nullptr;
   for (const WaylandOutput& output : outputs) {
     if (output.x != x || output.y != y) continue;
-    if (found != nullptr) return {};  // deux sorties au même endroit (miroir) : laquelle, inconnu
+    if (found != nullptr) return {};  // two outputs at the same place (mirror): which one, unknown
     found = &output;
   }
   return found != nullptr ? found->name : std::string();
@@ -82,7 +82,7 @@ void on_global_remove(void* /*data*/, wl_registry* /*registry*/, std::uint32_t /
 
 constexpr wl_registry_listener kRegistry{.global = on_global, .global_remove = on_global_remove};
 
-// Toutes les sorties v4 : un aller-retour pour les globaux, un second pour les évènements des sorties liées.
+// All v4 outputs: one round trip for the globals, a second one for the bound outputs' events.
 std::vector<WaylandOutput> list_outputs(wl_display* display) {
   std::vector<WaylandOutput> out;
   wl_event_queue* queue = wl_display_create_queue(display);

@@ -1,4 +1,4 @@
-// La série de la vidéo en cours, en fond (series_lookup.h).
+// The series of the current video, in the background (series_lookup.h).
 #include "app/play/session/series_lookup.h"
 
 #include <algorithm>

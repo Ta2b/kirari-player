@@ -1,7 +1,7 @@
-// GMFSS Fortuna Union (kernels/spec/gmfss.h) : ses deux graphes ONNX, exportés par
-// tools/gmfss/export_gmfss.py (poids de la roue vsgmfss_fortuna 1.0.0, MIT ; flot entier) et rangés dans le
-// dossier de --gmfss-dir, un dossier des modèles RIFE ou son voisin « gmfss », puis leurs variantes aux
-// tailles fixées pour les plans remplis de la lecture (derived_model.h), construites à forme fixe.
+// GMFSS Fortuna Union (kernels/spec/gmfss.h): its two ONNX graphs, exported by tools/gmfss/export_gmfss.py
+// (weights from the vsgmfss_fortuna 1.0.0 wheel, MIT; whole flow) and stored in the --gmfss-dir folder, a
+// RIFE models folder or its neighbour "gmfss", then their variants at the fixed sizes for playback's padded
+// planes (derived_model.h), built with a fixed shape.
 #pragma once
 
 #include <array>
@@ -26,28 +26,28 @@ struct GmfssModels {
   std::filesystem::path fusion;
 };
 
-// Plafond de cadence Auto de GMFSS seul, avant la limite de l'écran ou du réglage.
+// GMFSS's Auto frame rate cap alone, before the screen's or the setting's limit.
 int gmfss_frame_limit(double source_fps);
 
-// Où chercher les graphes : chaque dossier, puis son voisin « gmfss » (~/kirari/models/gmfss à côté de
-// ~/kirari/models/rife, le --out que propose tools/gmfss/export_gmfss.py), sans doublon.
+// Where to look for the graphs: each folder, then its neighbour "gmfss" (~/kirari/models/gmfss next to
+// ~/kirari/models/rife, the --out tools/gmfss/export_gmfss.py suggests), without duplicates.
 std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem::path> dirs);
 
-// Le premier dossier avec la fusion et la paire, d'après les noms des fichiers.
+// The first folder with the fusion and the pair, from the files' names.
 std::optional<GmfssModels> find_gmfss(std::span<const std::filesystem::path> dirs);
 
-// Les sorties de la paire que l'étage lit au niveau 1 (format 2 d'export_gmfss.py, métadonnée
-// « ajp.gmfss.export ») : un export d'avant (format 1, source{k}_1 de 67 canaux) ne les a pas.
+// The pair's outputs the stage reads at level 1 (format 2 of export_gmfss.py, metadata "ajp.gmfss.export"):
+// an older export (format 1, source{k}_1 with 67 channels) does not have them.
 inline constexpr std::array<std::string_view, 4> kGmfssPairLevel1{"feature0_1", "feature1_1", "half0",
                                                                   "half1"};
 
-// La paire a-t-elle les sorties de kGmfssPairLevel1 ? Refus : ceux de onnx::read_onnx_bytes et
-// onnx::read_onnx_graph, GraphInvalid (export périmé : le dire et le réexporter).
+// Does the pair have the outputs of kGmfssPairLevel1? Refusals: those of onnx::read_onnx_bytes and
+// onnx::read_onnx_graph, GraphInvalid (outdated export: say so and re-export it).
 std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pair);
 
-// Le premier dossier dont la paire est au format 2 (gmfss_pair_current) ; une paire périmée cède la place à
-// celle du dossier suivant (dropped dit pourquoi, vide sinon). Refus : celui de la première paire périmée,
-// ou ModelUnreadable sans graphes.
+// The first folder whose pair is in format 2 (gmfss_pair_current); an outdated pair gives way to the next
+// folder's (dropped says why, empty otherwise). Refusal: the first outdated pair's, or ModelUnreadable
+// without graphs.
 std::expected<GmfssModels, Refusal> find_usable_gmfss(std::span<const std::filesystem::path> dirs,
                                                       std::string& dropped);
 
@@ -55,11 +55,11 @@ struct GmfssAvailability {
   bool available = false;
 };
 
-// Modèles à proposer au menu, dans le même ordre de recherche que le chargement de la paire.
+// Models to offer in the menu, in the same search order as loading the pair.
 GmfssAvailability gmfss_availability(std::span<const std::filesystem::path> dirs);
 
-// Le menu revérifie l'empreinte des fichiers à son ouverture. Le chargement des moteurs contrôle toujours
-// la paire qu'il a choisie en lisant l'ONNX, indépendamment de cet état du menu.
+// The menu checks the files' fingerprint again when it opens. Loading the engines still checks the pair it
+// chose by reading the ONNX, independently of this menu state.
 class GmfssMenuProbe {
  public:
   GmfssAvailability read(std::span<const std::filesystem::path> dirs);
@@ -75,8 +75,8 @@ class GmfssMenuProbe {
   GmfssAvailability available_;
 };
 
-// Les deux graphes aux tailles fixées pour ces plans remplis, dérivés (s'ils manquent) dans dir ; les tailles
-// d'une autre vidéo s'en vont. Refus : ceux de onnx::with_fixed_dims et de derived_model.
+// The two graphs at the sizes fixed for these padded planes, derived (if they are missing) in dir; another
+// video's sizes go. Refusals: those of onnx::with_fixed_dims and derived_model.
 std::expected<GmfssModels, Refusal> static_gmfss(const GmfssModels& models, int padded_width,
                                                  int padded_height, const std::filesystem::path& dir);
 

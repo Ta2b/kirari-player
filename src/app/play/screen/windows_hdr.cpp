@@ -1,4 +1,4 @@
-// Le HDR de Windows le temps de la lecture (windows_hdr.h).
+// Windows HDR for the duration of playback (windows_hdr.h).
 #include "app/play/screen/windows_hdr.h"
 
 #include <fstream>
@@ -17,7 +17,7 @@
 
 namespace kirari::app::play {
 
-// --- La règle ---
+// --- The rule ---
 
 HdrMove hdr_move(bool wanted, const std::optional<std::string>& switched,
                  const std::optional<HdrScreen>& here) {
@@ -37,20 +37,20 @@ namespace {
 
 #if defined(_WIN32)
 
-// Les structures de Windows 11 24H2 (wingdi.h, SDK 10.0.26100), redites ici : un SDK plus ancien ne les a
-// pas, et le lecteur les essaie avant l'ancienne bascule.
+// The Windows 11 24H2 structures (wingdi.h, SDK 10.0.26100), restated here: an older SDK does not have them,
+// and the player tries them before the old toggle.
 constexpr auto kGetAdvancedColorInfo2 = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(15);
 constexpr auto kSetHdrState = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(16);
 struct AdvancedColorInfo2 {
   DISPLAYCONFIG_DEVICE_INFO_HEADER header;
-  UINT32 value;  // bit 4 : highDynamicRangeSupported, bit 5 : highDynamicRangeUserEnabled
+  UINT32 value;  // bit 4: highDynamicRangeSupported, bit 5: highDynamicRangeUserEnabled
   UINT32 color_encoding;
   UINT32 bits_per_channel;
   UINT32 active_color_mode;
 };
 struct SetHdrState {
   DISPLAYCONFIG_DEVICE_INFO_HEADER header;
-  UINT32 value;  // bit 0 : enableHdr
+  UINT32 value;  // bit 0: enableHdr
 };
 
 std::string monitor_of(const DISPLAYCONFIG_PATH_INFO& path) {
@@ -61,8 +61,8 @@ std::string monitor_of(const DISPLAYCONFIG_PATH_INFO& path) {
   return core::to_utf8(std::filesystem::path(std::wstring(target.monitorDevicePath)));
 }
 
-// Le HDR de la cible : celui de 24H2 s'il répond (le HDR seul, pas la couleur avancée d'un écran SDR) ;
-// sinon la couleur avancée, sans un écran SDR qui la force (wideColorEnforced).
+// The target's HDR: 24H2's if it answers (HDR alone, not the advanced colour of an SDR screen); otherwise
+// advanced colour, without an SDR screen that forces it (wideColorEnforced).
 HdrScreen screen_of(const DISPLAYCONFIG_PATH_INFO& path) {
   HdrScreen out{.monitor = monitor_of(path)};
   AdvancedColorInfo2 info2{};
@@ -132,10 +132,10 @@ void remove_marker(const std::filesystem::path& marker) {
 
 }  // namespace
 
-// --- La bascule ---
+// --- The toggle ---
 
 WindowsHdr::~WindowsHdr() {
-  thread_ = {};  // arrêté et rejoint : la bascule en cours finit, celle en attente tombe
+  thread_ = {};  // stopped and joined: the toggle in progress finishes, the pending one is dropped
   restore();
 }
 
@@ -167,7 +167,7 @@ void WindowsHdr::apply(const Request& request) {
   const HdrMove move = hdr_move(request.wanted, switched_, here);
   if (move == HdrMove::Restore || move == HdrMove::Swap) restore();
   if ((move != HdrMove::TurnOn && move != HdrMove::Swap) || !here) return;
-  // Le fichier d'abord : un plantage pendant la bascule laisse de quoi rendre l'écran au lancement suivant.
+  // The file first: a crash during the toggle leaves enough to restore the screen at the next launch.
   write_marker(marker_, here->monitor);
   if (!set_hdr(here->monitor, true)) {
     log_channel("app")->warn("HDR de Windows : l'écran {} refuse la bascule", here->monitor);

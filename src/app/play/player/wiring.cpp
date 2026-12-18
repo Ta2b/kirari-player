@@ -1,4 +1,4 @@
-// Câblage des threads de la lecture vus du thread main : le contrat est dans wiring.h.
+// Wiring of the playback threads as seen from the main thread: the contract is in wiring.h.
 #include "app/play/player/wiring.h"
 
 #include <tuple>
@@ -9,7 +9,7 @@
 
 namespace kirari::app::play {
 
-// --- Horloge hôte ---
+// --- Host clock ---
 
 ClockSnapshot HostClock::snapshot() const {
   const std::scoped_lock lock(mutex_);
@@ -25,7 +25,7 @@ void HostClock::start(std::uint32_t epoch, std::int64_t media_us, std::int64_t h
 void HostClock::set_rate(double rate, std::int64_t host_us) {
   const std::scoped_lock lock(mutex_);
   rate_ = rate;
-  if (!snapshot_.valid || snapshot_.rate == 0.0) return;  // arrêtée : la vitesse vaut au départ
+  if (!snapshot_.valid || snapshot_.rate == 0.0) return;  // stopped: the speed holds at the start
   snapshot_ = {.media_us = snapshot_.media_at(host_us),
                .host_us = host_us,
                .rate = rate,
@@ -61,7 +61,7 @@ void HostClock::flush(std::uint32_t epoch) {
   snapshot_ = {.epoch = epoch, .valid = false};
 }
 
-// --- Courrier vers main ---
+// --- Mail to main ---
 
 void MainMail::end_of_stream(std::uint32_t epoch) {
   if (audio_ != nullptr) audio_->post(audio::EndOfStream{.epoch = epoch});
@@ -71,8 +71,8 @@ void MainMail::end_of_stream(std::uint32_t epoch) {
 }
 
 void MainMail::failed(const Refusal& refusal) {
-  // La source dit elle-même si elle continue (seek refusé, Flush ignoré, suite du fichier
-  // illisible traitée comme sa fin) ; tout autre refus l'arrête, et la lecture avec.
+  // The source says itself whether it goes on (seek refused, Flush ignored, rest of the file unreadable
+  // treated as its end); any other refusal stops it, and playback with it.
   report("source", refusal, !refusal.recoverable);
 }
 
@@ -83,17 +83,17 @@ ThreadReport MainMail::reporter(std::string stage) {
 }
 
 void MainMail::report(std::string stage, const Refusal& refusal, bool fatal) {
-  // Un refus fatal a son emplacement réservé (P2.25) : il arrête la lecture même derrière 64 refus.
+  // A fatal refusal has its reserved slot: it stops playback even behind 64 refusals.
   if (!inbox_.try_push(StageRefusal{.stage = stage, .refusal = refusal, .fatal = fatal}, fatal))
     log_channel("app")->warn("{}: refusal lost, inbox full: {}", stage, refusal.detail);
 }
 
-// --- Ordres vers les threads ---
+// --- Orders to the threads ---
 
 bool ThreadStages::flush(std::uint32_t epoch) {
   flushed_epoch_ = epoch;
-  // L'audio a une nouvelle chance à cette époque, sauf si l'écran mène. C18-08 : rien n'est oublié avant que
-  // l'audio n'ait reçu son ordre ; un envoi refusé (boîte pleine) se refait au Flush suivant.
+  // Audio gets a new chance at this epoch, unless the screen leads. Nothing is forgotten before audio has
+  // received its order; a refused send (full mailbox) is redone at the next Flush.
   if (audio_lost_) {
     const bool give_back = !host_must_lead(speed_, false, audio_delay_us_) && links_.audio != nullptr &&
                            links_.lead != nullptr && links_.lead->host_leads();
@@ -106,7 +106,7 @@ bool ThreadStages::flush(std::uint32_t epoch) {
       }
     } else if (!master_pending_ || links_.audio == nullptr ||
                links_.audio->post(audio::SyncTo{.master = links_.host_clock})) {
-      audio_lost_ = false;  // l'écran mène : l'audio suit l'horloge hôte, qui le lui a dit
+      audio_lost_ = false;  // the screen leads: audio follows the host clock, which told it so
       master_pending_ = false;
     }
   }
@@ -123,8 +123,8 @@ bool ThreadStages::seek(const cmd::Seek& seek) {
   return links_.source->try_push(Command{seek});
 }
 
-// L'horloge hôte suit play et pause même quand l'audio mène : elle est prête à mener à son tour.
-// Elle part avant l'audio, qui s'y cale dès sa reprise quand l'écran mène.
+// The host clock follows play and pause even when audio leads: it is ready to lead in turn. It starts before
+// audio, which aligns to it as soon as it resumes when the screen leads.
 bool ThreadStages::play(std::uint32_t epoch, std::int64_t media_us) {
   playing_ = true;
   const bool host_leads_audio = links_.lead != nullptr && links_.lead->host_leads();
@@ -138,8 +138,8 @@ bool ThreadStages::pause() {
   return links_.audio == nullptr || links_.audio->post(Command{cmd::Pause{}});
 }
 
-// Vitesse 1 : aucun calage sur l'écran, l'audio mène (s'il y en a). Autre vitesse : l'horloge hôte
-// reprend la position de l'audio, à cette vitesse, puis l'audio la suit (audio::SyncTo).
+// Speed 1: no alignment to the screen, audio leads (if there is any). Another speed: the host clock takes the
+// audio's position, at this speed, then audio follows it (audio::SyncTo).
 bool ThreadStages::set_speed(double speed) {
   const std::int64_t now = host_now_us();
   const bool host_leads = host_must_lead(speed, audio_lost_, audio_delay_us_);
@@ -149,7 +149,7 @@ bool ThreadStages::set_speed(double speed) {
     return true;
   }
   if (host_leads) {
-    const ClockSnapshot audio = links_.lead->snapshot();  // l'audio, qui mène encore
+    const ClockSnapshot audio = links_.lead->snapshot();  // audio, which still leads
     links_.host_clock->set_rate(speed, now);
     links_.host_clock->adopt(audio, playing_, now);
     if (!links_.audio->post(audio::SyncTo{.master = links_.host_clock})) return false;
@@ -166,9 +166,8 @@ bool ThreadStages::audio_lost(std::uint32_t epoch, std::int64_t media_us) {
   if (links_.audio == nullptr || links_.lead == nullptr || links_.lead->host_leads() || !playing_)
     return false;
   links_.host_clock->start(epoch, media_us, host_now_us());
-  // L'audio, s'il revient, se cale sur l'horloge hôte (silence ou rognage) au lieu de la mener. L'image ne
-  // s'arrête pas avec l'audio : l'hôte mène tout de suite. C18-08 : un ordre refusé se refait au Flush
-  // suivant.
+  // Audio, if it comes back, aligns to the host clock (silence or trimming) instead of leading it. The frame
+  // does not stop with audio: the host leads at once. A refused order is redone at the next Flush.
   master_pending_ = !links_.audio->post(audio::SyncTo{.master = links_.host_clock});
   links_.lead->lead_with_host(true);
   audio_lost_ = true;
@@ -184,15 +183,15 @@ bool ThreadStages::audio(const Command& command) {
   if (const auto* delay = std::get_if<cmd::SetAudioDelay>(&command)) {
     const bool before = host_must_lead(speed_, audio_lost_, audio_delay_us_);
     audio_delay_us_ = delay->delay_us;
-    // Le délai change qui doit mener : le passage se fait comme celui d'un changement de vitesse, avant que
-    // le délai n'arrive à l'audio (il se recale alors sur l'horloge qui mène).
+    // The delay changes who must lead: the switch happens like that of a speed change, before the delay
+    // reaches audio (it then realigns to the leading clock).
     if (host_must_lead(speed_, audio_lost_, audio_delay_us_) != before) set_speed(speed_);
   }
   return links_.audio == nullptr || links_.audio->post(Command{command});
 }
 
 void ThreadStages::quit() {
-  std::ignore = links_.source->try_push(Command{cmd::Quit{}});  // boîte pleine : l'arrêt du jthread suffit
+  std::ignore = links_.source->try_push(Command{cmd::Quit{}});  // full mailbox: the jthread's stop is enough
   links_.video->post(Command{cmd::Quit{}});
   if (links_.audio != nullptr) links_.audio->post(Command{cmd::Quit{}});
   if (links_.subs) std::ignore = links_.subs->try_push(Command{cmd::Quit{}});

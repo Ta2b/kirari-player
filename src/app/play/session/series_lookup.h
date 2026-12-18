@@ -1,9 +1,9 @@
-// La série de la vidéo en cours, demandée à AniList une fois par fichier, en fond, et redemandée tant que la
-// question échoue (réseau absent, AniList en panne) : après 30 s, 1 min, 2 min, puis toutes les 5 min. Un
-// nouvel épisode redemande tout de suite. Pas de test du réseau à part : la question elle-même en tient lieu
-// (un test réussirait quand AniList est en panne, ou l'inverse). La recherche des génériques en ligne
-// (theme_finder.h) et Discord (discord_presence.h) la partagent : une question par épisode, et le réseau
-// revenu en cours d'épisode profite aux deux.
+// The series of the current video, requested from AniList once per file, in the background, and requested
+// again as long as the question fails (no network, AniList down): after 30 s, 1 min, 2 min, then every 5 min.
+// A new episode requests again at once. No separate network test: the question itself stands in for one (a
+// test would succeed while AniList is down, or the reverse). The online theme search (theme_finder.h) and
+// Discord (discord_presence.h) share it: one question per episode, and a network that comes back during an
+// episode benefits both.
 #pragma once
 
 #include <chrono>
@@ -19,7 +19,7 @@
 
 namespace kirari::app::play {
 
-// L'attente après failures questions échouées (1 : la première).
+// The wait after failures failed questions (1: the first).
 std::chrono::seconds series_retry_delay(int failures);
 
 class SeriesLookup {
@@ -30,15 +30,15 @@ class SeriesLookup {
   SeriesLookup& operator=(const SeriesLookup&) = delete;
 
   const std::filesystem::path& file() const { return file_; }
-  // Le titre et l'épisode lus dans le nom, sans réseau ; rien sans numéro d'épisode (pas un anime, sans
-  // doute).
+  // The title and the episode read in the name, without network; nothing without an episode number (probably
+  // not an anime).
   const std::optional<EpisodeName>& name() const { return name_; }
-  // La série, une fois trouvée.
+  // The series, once found.
   std::optional<AniListSeries> series() const;
-  // Attend la réponse : la série, ou rien pour un titre inconnu (ou aucun nom lu) ; rien aussi si stop est
-  // demandé avant.
+  // Waits for the answer: the series, or nothing for an unknown title (or no name read); nothing too if stop
+  // is requested before.
   std::optional<AniListSeries> wait(const std::stop_token& stop);
-  // La même attente, bornée : rien si la réponse n'est pas venue à temps (réseau absent).
+  // The same wait, bounded: nothing if the answer has not come in time (no network).
   std::optional<AniListSeries> wait_for(const std::stop_token& stop, std::chrono::milliseconds patience);
 
  private:
@@ -48,9 +48,9 @@ class SeriesLookup {
   std::optional<EpisodeName> name_;
   mutable std::mutex mutex_;
   std::condition_variable_any changed_;
-  bool settled_ = false;  // trouvée, inconnue ou sans nom : plus rien ne viendra
+  bool settled_ = false;  // found, unknown or without a name: nothing more will come
   std::optional<AniListSeries> series_;
-  std::jthread thread_;  // en dernier : arrêté et rejoint avant le reste
+  std::jthread thread_;  // last: stopped and joined before the rest
 };
 
 }  // namespace kirari::app::play

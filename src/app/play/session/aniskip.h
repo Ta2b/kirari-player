@@ -1,10 +1,10 @@
-// L'opening et l'ending d'un épisode demandés à AniSkip (api.aniskip.com/v2, base communautaire de
-// plages à passer), en option et éteint par défaut : l'identifiant MyAnimeList de la série (anilist.h), le
-// numéro de l'épisode (episode_name.h) et sa durée partent vers AniSkip, rien d'autre.
+// The opening and the ending of an episode requested from AniSkip (api.aniskip.com/v2, a community database
+// of ranges to skip), optional and off by default: the series' MyAnimeList identifier (anilist.h), the
+// episode number (episode_name.h) and its length go to AniSkip, nothing else.
 //
-// Les plages d'AniSkip valent pour une version de l'épisode : mesuré sur Frieren 1, trois
-// durées demandées (1420, 1510, 1560 s) rendent trois openings différents (34, 117 et 3 s). Une plage n'est
-// gardée que si sa durée d'épisode est à kAniSkipLengthSlackS de la nôtre.
+// AniSkip's ranges hold for one version of the episode: measured on Frieren 1, three requested lengths (1420,
+// 1510, 1560 s) return three different openings (34, 117 and 3 s). A range is only kept if its episode length
+// is within kAniSkipLengthSlackS of ours.
 #pragma once
 
 #include <cstdint>
@@ -21,17 +21,17 @@ namespace kirari::app::play {
 
 inline constexpr double kAniSkipLengthSlackS = 3.0;
 
-// --- Questions et réponses (sans réseau) ---
+// --- Questions and answers (without network) ---
 
 std::string aniskip_url(int mal_id, int episode, double length_s);
-// Les plages de la réponse d'AniSkip pour un épisode de length_s secondes : « op » (sinon « mixed-op »)
-// pour l'opening, « ed » (sinon « mixed-ed ») pour l'ending ; une plage d'une autre version est écartée.
+// The ranges of AniSkip's answer for an episode of length_s seconds: "op" (otherwise "mixed-op") for the
+// opening, "ed" (otherwise "mixed-ed") for the ending; a range from another version is set aside.
 EpisodeThemes aniskip_themes(std::string_view answer, double length_s);
 
-// --- Réseau ---
+// --- Network ---
 
-// La question (quelques secondes au plus). Un épisode inconnu rend des génériques vides ; un refus dit
-// pourquoi on n'a pas pu demander (pas de connexion, pas de curl…).
+// The question (a few seconds at most). An unknown episode returns empty themes; a refusal says why the
+// question could not be asked (no connection, no curl…).
 std::expected<EpisodeThemes, Refusal> ask_aniskip(int mal_id, int episode, std::int64_t duration_us,
                                                   const std::stop_token& stop);
 

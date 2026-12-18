@@ -1,4 +1,4 @@
-// Les onglets Général > Application, Général > À l'écran et Vidéo > Général (settings_pages.h).
+// The General > Application, General > On screen and Video > General tabs (settings_pages.h).
 #include "app/play/ui/menu/settings_pages.h"
 
 #include <algorithm>
@@ -29,20 +29,20 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
-// --- Encadrés de Vidéo > Général ---
+// --- Video > General boxes ---
 
 namespace {
 
-// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+// The default values: a setting that departs from them is written in bold (panel::check).
 const PlaySettings kDefaults{};
 
-// Vidéo > Général : le niveau, d'Économe à Ultra, refait la chaîne (réduction, SPAN, interpolation) pour
-// cette machine, cet écran et cette vidéo (auto_config.h : apply_preset). Auto prend le niveau de la
-// machine ; un réglage fait à la main ailleurs passe en Personnalisé, montré seulement quand il est en cours.
+// Video > General: the level, from Economy to Ultra, rebuilds the chain (reduction, SPAN, interpolation) for
+// this machine, this screen and this video (auto_config.h: apply_preset). Auto takes the machine's level; a
+// setting made by hand elsewhere switches to Custom, shown only when it is current.
 void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Preset"));
   const auto detected = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1));
-  // Le préréglage qui porte le niveau de la machine : le nom qu'Auto affiche entre parenthèses.
+  // The preset that carries the machine's level: the name Auto shows in parentheses.
   constexpr std::array<Preset, kTierCount> kByTier{Preset::Economy, Preset::Fast, Preset::Normal,
                                                    Preset::Quality, Preset::Ultra};
   const auto text = [&](Preset preset) {
@@ -84,11 +84,11 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
 
 }  // namespace
 
-// --- Général ---
+// --- General ---
 
 void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNote& updates,
                       SystemNote& system, std::vector<Input>& actions) {
-  // Des encadrés deux par deux, comme les onglets de Dolphin : chaque section ouvre la case suivante.
+  // Boxes two by two, like Dolphin's tabs: each section opens the next cell.
   if (!panel::begin_boxes()) return;
   panel::next_box();
   language_section(d);
@@ -104,8 +104,8 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                     "finds them from the chapters, or else by comparing the episode with its neighbour in "
                     "the folder, in the background and without the Internet. Enter presses the button; O "
                     "skips at any time. Recommended: on.")});
-  // Le passage seul et son délai suivent l'offre qu'ils prolongent, dans le même encadré : un réglage de
-  // spectateur, pas de dépannage.
+  // The automatic skip and its delay follow the offer they extend, in the same box: a viewer's setting, not a
+  // troubleshooting one.
   const std::string_view no_offer = d.skip_button
                                         ? std::string_view()
                                         : i18n::tr("Turn on \"Offer to skip the opening and ending\" first.");
@@ -140,7 +140,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
 }
 
 void application_advanced(PlaySettings& d, FolderField& screenshots) {
-  // Le format (SDR seul) n'a pas de liste : une capture HDR (PNG marqué PQ) n'est pas encore écrite.
+  // The format (SDR only) has no list: an HDR screenshot (PNG tagged PQ) is not written yet.
   section(i18n::tr("Screenshots"));
   ImGui::TextUnformatted(i18n::tr("Screenshot folder"));
   folder_field("captures", d.screenshot_dir, screenshots);
@@ -153,8 +153,8 @@ void application_advanced(PlaySettings& d, FolderField& screenshots) {
 
 namespace {
 
-// Les réglages que l'assistant a trouvés en commençant (engine_screen.cpp les copie) : un clic les reprend,
-// la langue de l'interface comprise. Rien sans copie (premier lancement, ou jamais relancé).
+// The settings the assistant found when it started (engine_screen.cpp copies them): a click takes them back,
+// the interface language included. Nothing without a copy (first launch, or never run again).
 bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_dir) {
   if (settings_dir.empty()) return false;
   const std::filesystem::path copy = paths::play_before_wizard(settings_dir);
@@ -177,7 +177,7 @@ bool before_wizard(PlaySettings& draft, const std::filesystem::path& settings_di
 bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir) {
   bool reset_all = false;
   section(i18n::tr("All settings"));
-  // Une confirmation avant de tout perdre (A23-05) : le premier clic demande, le second réinitialise.
+  // A confirmation before losing everything: the first click asks, the second resets.
   ImGuiStorage* storage = ImGui::GetStateStorage();
   const ImGuiID asking_id = ImGui::GetID("reset-all-asking");
   if (!storage->GetBool(asking_id, false)) {
@@ -219,7 +219,7 @@ void statistics_page(PlaySettings& d) {
       {.body = i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: "
                         "off.")});
   panel::check(i18n::tr("All statistics (Tab)"), d.stats.all, kDefaults.stats.all, {});
-  // « Toutes les statistiques » cochée, le détail ne sert pas : grisé, deux cases par ligne.
+  // "All statistics" ticked, the detail is of no use: greyed, two checkboxes per row.
   ImGui::BeginDisabled(d.stats.all);
   if (panel::begin_grid("##stats")) {
     const StatsSettings& base = kDefaults.stats;
@@ -249,13 +249,13 @@ void statistics_page(PlaySettings& d) {
            "off.")});
 }
 
-// --- Vidéo > Général ---
+// --- Video > General ---
 
 void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
                         std::optional<core::EngineId>& engine_draft) {
   stages_note(choices, actions);
-  // Le préréglage et la sortie côte à côte, le moteur et la carte dessous : un onglet à part restait vide
-  // hors des RTX (une liste grisée). Les couleurs sont dans Image, les FPS dans Général > À l'écran.
+  // The preset and the output side by side, the engine and the card below: a separate tab stayed empty
+  // outside RTX cards (a greyed list). The colours are in Image, the FPS in General > On screen.
   if (panel::begin_boxes()) {
     panel::next_box();
     preset_section(d, choices);
@@ -267,17 +267,16 @@ void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::ve
   }
 }
 
-// Le soin d'un écran OLED : vrai noir et son seuil, barre cachée en pause, cadence fixe sous VRR.
+// OLED screen care: true black and its threshold, bar hidden while paused, fixed cadence under VRR.
 static void oled_section(PlaySettings& d, const SettingsChoices& choices);
 
 bool display_section(PlaySettings& d, const SettingsChoices& choices, const std::function<bool()>& below) {
-  // L'image et ce qui la suit d'un côté, le soin de l'écran de l'autre, comme les encadrés de Dolphin : seul,
-  // l'encadré Affichage (deux lignes) restait à moitié vide face à l'OLED.
+  // The image and what follows it on one side, the screen's care on the other, like Dolphin's boxes: alone,
+  // the Display box (two rows) stayed half empty next to the OLED one.
   if (!panel::begin_boxes()) return false;
   panel::next_box();
   section(i18n::tr("Display"));
-  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage) : les libellés sont des littéraux, terminés par un
-  // zéro
+  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage): the labels are null-terminated literals
   const std::array<panel::Option<FinalScaler>, 3> scalers{{
       {FinalScaler::Default, label(FinalScaler::Default).data(),
        i18n::tr("Light and clean. Speed: no cost.")},
@@ -303,8 +302,7 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
 
 static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("OLED screen"));
-  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage) : les libellés sont des littéraux, terminés par un
-  // zéro
+  // NOLINTBEGIN(bugprone-suspicious-stringview-data-usage): the labels are null-terminated literals
   const std::array<panel::Option<OledBlack>, 3> blacks{{
       {OledBlack::Auto, label(OledBlack::Auto).data(),
        i18n::tr("On when the display says it is an OLED, off otherwise.")},
@@ -317,11 +315,11 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
                 {.body = i18n::tr(
                      "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
                      "darkest details can merge into black. Recommended: Auto.")});
-  // Le vrai noir ne joue que sur un OLED (dit par l'EDID, ou forcé par Activé) : son seuil et le soin de la
-  // barre se grisent ailleurs ; la cadence fixe ne sert qu'avec le VRR.
+  // True black only acts on an OLED (stated by the EDID, or forced by On): its threshold and the bar's care
+  // are greyed elsewhere; fixed cadence is only of use with VRR.
   const bool oled =
       d.oled_black == OledBlack::On || (d.oled_black == OledBlack::Auto && choices.display_oled);
-  // Le seuil ne se montre que là où il agit.
+  // The threshold only shows where it acts.
   if (oled) {
     grade_slider(i18n::tr("Threshold (code steps)"), d.oled_black_steps, render::grade_limits::kBlackSteps);
     panel::live_preview();
@@ -336,7 +334,8 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
                         "flickering. Costs a little card work. Speed: one more composition per refresh. "
                         "Recommended: off; on if dark scenes flicker."),
        .unavailable = panel::unless(choices.display_vrr, i18n::tr("the display has no VRR"))});
-  // L'état, en fin d'encadré et en gris : ce que le lecteur sait de l'écran et ce qu'il en fait.
+  // The state, at the end of the box and in grey: what the player knows about the screen and what it does
+  // with it.
   note((i18n::tr("Display: ") + choices.display_text).c_str());
   if (!choices.black_status.empty()) note(choices.black_status.c_str());
 }

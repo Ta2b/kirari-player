@@ -1,5 +1,5 @@
-// La liste « Reprendre » dans la boucle de l'accueil (home_screen.cpp) : la mémoire de reprise lue à
-// l'ouverture, puis ce que l'image dessinée a demandé (ouvrir, retirer, tout effacer).
+// The "Resume" list in the home screen loop (home_screen.cpp): the resume memory read at opening, then what
+// the drawn frame requested (open, remove, clear all).
 #pragma once
 
 #include <filesystem>
@@ -12,20 +12,19 @@ namespace kirari::app::play {
 struct HomeScreen;
 struct HomeState;
 
-// La mémoire de reprise vue par l'accueil ; éteinte par --no-resume ou settings.toml, la liste aussi.
+// The resume memory as seen by the home screen; turned off by --no-resume or settings.toml, the list too.
 struct RecentStore {
   std::filesystem::path file;  // resume.tsv
   bool on = false;
   void load(HomeView& view) const;
 };
 
-// La mémoire de reprise de l'accueil (resume.tsv à côté de play.toml), et la liste de view remplie depuis
-// elle.
+// The home screen's resume memory (resume.tsv next to play.toml), and view's list filled from it.
 RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& view);
 
-// La vidéo d'une ligne cliquée ; un retrait ou l'effacement demandé change la mémoire et la liste. Un fichier
-// absent ne s'ouvre pas : l'accueil le dit, et la ligne reste à retirer d'un clic. Lit le disque seulement
-// pour la ligne cliquée.
+// The video of a clicked line; a requested removal or clearing changes the memory and the list. A missing
+// file does not open: the home screen says so, and the line stays to be removed with a click. Only reads the
+// disk for the clicked line.
 std::optional<std::filesystem::path> recent_actions(HomeView& view, const RecentStore& store);
 
 }  // namespace kirari::app::play

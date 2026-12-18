@@ -1,5 +1,5 @@
-// L'assistant du premier lancement à l'écran : un écran par étape (wizard.h, wizard_screens.cpp), la barre de
-// progression et les boutons Retour, Passer, Suivant ; le résultat finit par « Appliquer et commencer ».
+// The first-launch assistant on screen: one screen per step (wizard.h, wizard_screens.cpp), the progress bar
+// and the Back, Skip, Next buttons; the result ends with "Apply and start".
 #include <algorithm>
 #include <string>
 
@@ -16,7 +16,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Le contenu d'un écran de l'assistant.
+// The content of an assistant screen.
 void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
   switch (current(wizard)) {
     case WizardStep::Welcome:
@@ -40,8 +40,8 @@ void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
   }
 }
 
-// Entrée sans rien de choisi au clavier vaut « Suivant » (A25-14) ; un choix en surbrillance ou une liste
-// ouverte la gardent pour eux. Pas sur le résultat : la fin ne part pas d'une touche tapée trop vite.
+// Enter with nothing selected on the keyboard means "Next"; a highlighted choice or an open list keeps it for
+// themselves. Not on the result: the end does not go off from a key typed too fast.
 bool enter_goes_next() {
   const ImGuiIO& io = ImGui::GetIO();
   return (io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0 && !io.NavVisible &&
@@ -62,8 +62,8 @@ void draw_wizard(FirstRunView& view, float scale) {
                                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
   Wizard& wizard = view.wizard;
   if (ImGui::Begin(i18n::tr("Welcome"), nullptr, kFlags)) {
-    // Au clavier, un nouvel écran remet le focus sur son bouton principal : le bouton choisi à l'écran
-    // d'avant (« Garder les réglages recommandés ») a disparu avec lui, et Tab ne mènerait plus nulle part.
+    // On the keyboard, a new screen puts the focus back on its main button: the button chosen on the previous
+    // screen ("Keep the recommended settings") disappeared with it, and Tab would lead nowhere.
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID shown_step = ImGui::GetID("##ecran-vu");
     const bool focus_primary =
@@ -71,12 +71,13 @@ void draw_wizard(FirstRunView& view, float scale) {
     storage->SetInt(shown_step, static_cast<int>(wizard.at));
     note(progress_text(wizard));
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
-                          theme::accent());  // la couleur d'accent, pas le jaune par défaut
+                          theme::accent());  // the accent colour, not the default yellow
     ImGui::ProgressBar(static_cast<float>(wizard.at + 1) / static_cast<float>(wizard.steps.size()),
                        {-1.0F, 6.0F * scale}, "");
     ImGui::PopStyleColor();
     const float footer = ImGui::GetFrameHeight() * 1.6F + ImGui::GetStyle().ItemSpacing.y * 3.0F;
-    // NavFlattened : au clavier, Tab passe des choix de l'écran aux boutons sans s'arrêter sur le cadre.
+    // NavFlattened: on the keyboard, Tab goes from the screen's choices to the buttons without stopping on
+    // the frame.
     ImGui::BeginChild("##ecran", {0.0F, -footer}, ImGuiChildFlags_NavFlattened);
     draw_wizard_step(view, wizard);
     ImGui::EndChild();
@@ -86,13 +87,12 @@ void draw_wizard(FirstRunView& view, float scale) {
     if (ImGui::Button(i18n::tr("Back"), {0.0F, tall})) previous(wizard);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    // Bienvenue a ses deux choix ; le banc se passe par « Annuler et garder l'estimation ».
+    // Welcome has its two choices; the bench is skipped through "Cancel and keep the estimate".
     if (!is_last(wizard) && !is_first(wizard) && current(wizard) != WizardStep::Bench) {
       if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }
-    // Le bouton principal garde son accent au survol, plus clair : le survol commun, sombre, éteignait son
-    // texte foncé.
+    // The main button keeps its accent on hover, lighter: the common hover, dark, dimmed its dark text.
     ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
                           inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
@@ -107,7 +107,7 @@ void draw_wizard(FirstRunView& view, float scale) {
       if ((ImGui::Button(i18n::tr("Next"), {0.0F, tall}) || enter_goes_next()) && !waiting) next(wizard);
       ImGui::EndDisabled();
     }
-    ImGui::SetItemDefaultFocus();  // au clavier, Entrée part du bouton principal
+    ImGui::SetItemDefaultFocus();  // on the keyboard, Enter goes from the main button
     ImGui::PopStyleColor(4);
     if (view.during_playback) {
       ImGui::SameLine();

@@ -1,5 +1,5 @@
-// Rapport de plantage : le contrat est dans crash_dump.h. Les gestionnaires n'allouent rien et n'appellent
-// que ce qu'un gestionnaire de plantage peut appeler ; tout ce qu'ils lisent est fixé à l'installation.
+// Crash report: the contract is in crash_dump.h. The handlers allocate nothing and only call what a crash
+// handler can call; everything they read is fixed at installation.
 #include "app/play/player/crash_dump.h"
 
 #include <algorithm>
@@ -15,7 +15,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-// dbghelp.h après windows.h, qui le précède forcément.
+// dbghelp.h after windows.h, which necessarily comes before it.
 #include <array>
 #include <atomic>
 #include <csignal>
@@ -43,10 +43,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// --- Étape en cours ---
+// --- Current step ---
 
-// L'étape en cours, lue par le gestionnaire de plantage sans verrou ni allocation : un octet nul final
-// toujours là, une écriture concurrente ne peut que mêler deux étapes, jamais déborder.
+// The current step, read by the crash handler without a lock or allocation: a final zero byte is always
+// there, a concurrent write can only mix two steps, never overflow.
 std::array<char, 201> g_stage{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::mutex g_stage_writers;       // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
@@ -57,9 +57,9 @@ std::size_t stage_length() {
 }
 
 #ifdef _WIN32
-// --- Windows : minidump ---
+// --- Windows: minidump ---
 
-// Les plus anciens vidages au-delà de keep - 1 : la place du prochain.
+// The oldest dumps beyond keep - 1: room for the next one.
 void prune(const fs::path& dir, int keep) {
   std::error_code error;
   std::vector<std::pair<fs::file_time_type, fs::path>> dumps;
@@ -72,12 +72,12 @@ void prune(const fs::path& dir, int keep) {
     fs::remove(dumps[i].second, error);
 }
 
-// Le dossier et le journal, fixés à l'installation : le gestionnaire n'alloue rien.
+// The folder and the log, fixed at installation: the handler allocates nothing.
 std::array<wchar_t, 1024> g_dir{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 std::array<wchar_t, 1100> g_log{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
-// Une ligne ajoutée à kirari.log : la séance s'arrête, le journal doit le dire (A39-04). Le fichier est
-// ouvert ici, sans attendre la file du journal, qui ne se vide plus.
+// A line appended to kirari.log: the session stops, the log must say so. The file is opened here, without
+// waiting for the log's queue, which no longer empties.
 void note_crash(unsigned long code, const char* dump_name) {
   if (g_log[0] == L'\0') return;
   const HANDLE out = CreateFileW(g_log.data(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -89,7 +89,7 @@ void note_crash(unsigned long code, const char* dump_name) {
   DWORD written = 0;
   if (length > 0) WriteFile(out, line.data(), static_cast<DWORD>(length), &written, nullptr);
   if (const std::size_t stage = stage_length(); stage > 0) {
-    constexpr std::string_view kStage = "[critical] dernière étape : ";  // i18n-ok : journal
+    constexpr std::string_view kStage = "[critical] dernière étape : ";  // i18n-ok: log
     WriteFile(out, kStage.data(), static_cast<DWORD>(kStage.size()), &written, nullptr);
     WriteFile(out, g_stage.data(), static_cast<DWORD>(stage), &written, nullptr);
     WriteFile(out, "\n", 1, &written, nullptr);
@@ -105,10 +105,9 @@ bool dump(const wchar_t* file, EXCEPTION_POINTERS* info, DWORD thread) {
   exception.ThreadId = thread;
   exception.ExceptionPointers = info;
   exception.ClientPointers = FALSE;
-  // Sans MiniDumpWithIndirectlyReferencedMemory : cette option emporte la mémoire pointée par les piles
-  // (chemins complets, texte des sous-titres, nom d'utilisateur), et le vidage se joint à une issue publique
-  // (A39-04).
-  // MiniDumpFilterModulePaths retire le nom d'utilisateur des chemins de modules (C39-13).
+  // Without MiniDumpWithIndirectlyReferencedMemory: this option takes along the memory the stacks point to
+  // (full paths, subtitle text, user name), and the dump is attached to a public issue.
+  // MiniDumpFilterModulePaths removes the user name from module paths.
   const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo |
                                                MiniDumpWithUnloadedModules | MiniDumpFilterModulePaths);
   const BOOL written = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), out, type,
@@ -138,15 +137,15 @@ void dump_to_dir(EXCEPTION_POINTERS* info, DWORD thread) {
   note_crash(code, name.data());
 }
 
-// Un seul vidage par plantage : un paramètre invalide suivi de son abort n'en écrit pas deux.
+// A single dump per crash: an invalid parameter followed by its abort does not write two.
 std::atomic<bool> g_dumped{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
-// --- Fil d'écriture du vidage ---
+// --- Dump writing thread ---
 
-// La documentation de MiniDumpWriteDump demande de l'appeler d'un autre fil que le fautif : sa pile peut être
-// épuisée ou corrompue, et le vidage du fil qui écrit est le moins fiable. Ce fil, créé à l'installation,
-// attend la demande ; le gestionnaire la pose puis attend la fin de l'écriture, au plus kDumpWaitMs. Sans ce
-// fil (création refusée), le fil fautif écrit lui-même, comme avant.
+// MiniDumpWriteDump's documentation asks to call it from a thread other than the faulting one: its stack may
+// be exhausted or corrupted, and the dump of the writing thread is the least reliable. This thread, created
+// at installation, waits for the request; the handler posts it then waits for the write to finish, at most
+// kDumpWaitMs. Without this thread (creation refused), the faulting thread writes itself, as before.
 struct DumpRequest {
   EXCEPTION_POINTERS* info = nullptr;
   DWORD thread = 0;
@@ -166,7 +165,7 @@ DWORD WINAPI dump_writer(void* /*unused*/) {
 void start_dump_writer() {
   g_dump_asked = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   g_dump_written = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  // Pile courte : le fil n'appelle que dump_to_dir ; 256 Kio laissent de la marge à dbghelp.
+  // Short stack: the thread only calls dump_to_dir; 256 KiB leave dbghelp some margin.
   const HANDLE writer = g_dump_asked != nullptr && g_dump_written != nullptr
                             ? CreateThread(nullptr, SIZE_T{256} * 1024, dump_writer, nullptr,
                                            STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr)
@@ -177,7 +176,7 @@ void start_dump_writer() {
     g_dump_asked = g_dump_written = nullptr;
     return;
   }
-  CloseHandle(writer);  // le fil vit jusqu'à la fin du processus
+  CloseHandle(writer);  // the thread lives until the end of the process
 }
 
 void dump_once(EXCEPTION_POINTERS* info) {
@@ -193,16 +192,16 @@ void dump_once(EXCEPTION_POINTERS* info) {
 
 LONG WINAPI on_unhandled(EXCEPTION_POINTERS* info) {
   dump_once(info);
-  return EXCEPTION_CONTINUE_SEARCH;  // le rapport d'erreur de Windows suit
+  return EXCEPTION_CONTINUE_SEARCH;  // Windows error reporting follows
 }
 
 void on_abort(int /*signal*/) {
   dump_once(nullptr);
 }
 
-// C34-05 : un paramètre invalide passé au CRT (printf, strcpy_s…) et un appel virtuel pur finiraient par
-// __fastfail, que le filtre des exceptions ne voit jamais : ni vidage ni ligne au journal. Ces gestionnaires
-// laissent un vidage, puis arrêtent le processus.
+// An invalid parameter passed to the CRT (printf, strcpy_s…) and a pure virtual call would end in __fastfail,
+// which the exception filter never sees: neither a dump nor a log line. These handlers leave a dump, then
+// stop the process.
 void on_invalid_parameter(const wchar_t* /*expression*/, const wchar_t* /*function*/, const wchar_t* /*file*/,
                           unsigned int /*line*/, std::uintptr_t /*reserved*/) {
   dump_once(nullptr);
@@ -214,12 +213,12 @@ void on_pure_call() {
   std::abort();
 }
 #else
-// --- POSIX : signal fatal au journal ---
+// --- POSIX: fatal signal to the log ---
 
-// Un signal fatal : une ligne (et la pile, quand la libc en donne une) dans kirari.log, puis la fin normale
-// du signal, pour que le système garde son core (systemd-coredump sous CachyOS). Rien n'est alloué dans le
-// gestionnaire : le chemin, le tampon et la pile de secours sont fixés à l'installation, et write(2) est de
-// ceux qu'un gestionnaire peut appeler (A39-04).
+// A fatal signal: a line (and the stack, when libc gives one) in kirari.log, then the signal's normal end, so
+// that the system keeps its core (systemd-coredump under CachyOS). Nothing is allocated in the handler: the
+// path, the buffer and the alternate stack are fixed at installation, and write(2) is one of those a handler
+// may call.
 std::array<char, 1100> g_log_path{};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 constexpr std::array<int, 5> kFatalSignals{SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
 
@@ -261,9 +260,9 @@ const char* signal_name(int signo) {
 }
 
 #ifdef KIRARI_HAS_BACKTRACE
-// La pile, une ligne par cadre : « nom-du-module(+0xdécalage) [adresse] », sans le dossier du module, que le
-// journal ne doit pas dire (B39-05) ; backtrace_symbols_fd écrirait le chemin complet. dladdr est ce que
-// backtrace_symbols_fd appelle lui-même.
+// The stack, one line per frame: "module-name(+0xoffset) [address]", without the module's folder, which the
+// log must not reveal; backtrace_symbols_fd would write the full path. dladdr is what backtrace_symbols_fd
+// calls itself.
 void put_hex(int fd, std::uintptr_t value) {
   std::array<char, 2 + 2 * sizeof(value)> digits{};
   std::size_t at = digits.size();
@@ -306,7 +305,7 @@ void on_fatal_signal(int signo) {
     put(fd, signal_name(signo));
     put(fd, ")\n");
     if (const std::size_t stage = stage_length(); stage > 0) {
-      put(fd, "[critical] dernière étape : ");  // i18n-ok : journal
+      put(fd, "[critical] dernière étape : ");  // i18n-ok: log
       const ssize_t ignored = write(fd, g_stage.data(), stage);
       static_cast<void>(ignored);
       put(fd, "\n");
@@ -318,14 +317,14 @@ void on_fatal_signal(int signo) {
 #endif
     close(fd);
   }
-  // SA_RESETHAND a remis l'action par défaut : le même signal, et le système fait son travail.
+  // SA_RESETHAND restored the default action: the same signal, and the system does its job.
   raise(signo);
 }
 #endif
 
 }  // namespace
 
-// --- Installation et accès publics ---
+// --- Installation and public accessors ---
 
 void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
 #ifdef _WIN32
@@ -346,17 +345,17 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
   std::signal(SIGABRT, on_abort);
   _set_invalid_parameter_handler(on_invalid_parameter);
   _set_purecall_handler(on_pure_call);
-  // Un débordement de pile du thread principal laisse la place au filtre ; les threads de module la
-  // réservent au démarrage (thread_start, core/thread_role.h). Un __fastfail (/GS, std::terminate de
-  // certaines bibliothèques) ne passe par aucun gestionnaire du processus : seul le rapport d'erreur de
-  // Windows le voit, et la séance restée ouverte le dit au lancement suivant (problem_report.h).
+  // A stack overflow on the main thread leaves room for the filter; the module threads reserve it at startup
+  // (thread_start, core/thread_role.h). A __fastfail (/GS, std::terminate in some libraries) goes through no
+  // handler of the process: only Windows error reporting sees it, and the session left open says so at the
+  // next launch (problem_report.h).
   kirari::reserve_crash_stack();
 #else
   const std::string log = core::to_utf8(dir.parent_path() / "kirari.log");
   if (log.size() >= g_log_path.size()) return;
   std::ranges::copy(log, g_log_path.begin());
   g_log_path[log.size()] = '\0';
-  // Une pile de secours : un débordement de pile ne laisse pas de place au gestionnaire sur la sienne.
+  // An alternate stack: a stack overflow leaves no room for the handler on its own.
   static std::array<char, std::size_t{64} * 1024> spare{};
   stack_t stack{};
   stack.ss_sp = spare.data();
@@ -364,7 +363,7 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
   sigaltstack(&stack, nullptr);
 #ifdef KIRARI_HAS_BACKTRACE
   std::array<void*, 1> warm{};
-  backtrace(warm.data(), 1);  // le premier appel charge la libc de pile : pas dans le gestionnaire
+  backtrace(warm.data(), 1);  // the first call loads the stack libc: not in the handler
 #endif
   for (const int signo : kFatalSignals) {
     struct sigaction action{};

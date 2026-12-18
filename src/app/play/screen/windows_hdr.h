@@ -1,13 +1,13 @@
-// Le HDR de Windows le temps de la lecture : une option, coupée par défaut, allume « Utiliser le HDR » sur le
-// seul écran de la fenêtre quand une vidéo commence, puis le rend tel qu'il était : à la fin de la vidéo
-// (avant l'accueil ou l'épisode suivant, Player vivant le temps d'une vidéo), quand la fenêtre passe sur un
-// autre écran, quand l'option ou la sortie HDR sont coupées, et au lancement suivant après un plantage (le
-// fichier windows-hdr.txt du dossier des réglages garde l'écran allumé tant qu'il n'est pas rendu). Demande
-// lue sur r/OLED_Gaming : un bureau laissé en HDR use la dalle. Ailleurs que sous Windows, rien ne bascule.
+// Windows HDR for the duration of playback: an option, off by default, turns on "Use HDR" on the window's
+// screen only when a video starts, then restores it as it was: at the end of the video (before the home
+// screen or the next episode, Player living for one video), when the window moves to another screen, when the
+// option or the HDR output are turned off, and at the next launch after a crash (the windows-hdr.txt file in
+// the settings folder keeps the screen turned on as long as it is not restored). Requested on r/OLED_Gaming:
+// a desktop left in HDR wears the panel. Outside Windows, nothing toggles.
 //
-// API : DisplayConfigSetDeviceInfo avec DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE (16) depuis Windows 11 24H2,
-// qui distingue le HDR de la couleur avancée (ACM) ; sinon DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE
-// (10), comme Kodi (xbmc PR 26096).
+// API: DisplayConfigSetDeviceInfo with DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE (16) since Windows 11 24H2,
+// which separates HDR from advanced colour (ACM); otherwise
+// DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE (10), like Kodi (xbmc PR 26096).
 #pragma once
 
 #include <condition_variable>
@@ -22,25 +22,25 @@
 
 namespace kirari::app::play {
 
-// L'écran de la fenêtre selon Windows : son chemin de moniteur (stable d'un démarrage à l'autre), s'il sait
-// le HDR et s'il l'a.
+// The window's screen according to Windows: its monitor path (stable from one boot to the next), whether it
+// can do HDR and whether it has it.
 struct HdrScreen {
   std::string monitor;
   bool supported = false;
   bool active = false;
 };
 
-// Ce qu'il faut faire, la règle seule (testée hors Windows). switched : l'écran que le lecteur a allumé.
+// What to do, the rule alone (tested outside Windows). switched: the screen the player turned on.
 enum class HdrMove : std::uint8_t {
   None,
-  TurnOn,   // allumer l'écran de la fenêtre
-  Restore,  // éteindre celui que le lecteur avait allumé
-  Swap,     // les deux : la fenêtre a changé d'écran
+  TurnOn,   // turn on the window's screen
+  Restore,  // turn off the one the player had turned on
+  Swap,     // both: the window has changed screen
 };
 HdrMove hdr_move(bool wanted, const std::optional<std::string>& switched,
                  const std::optional<HdrScreen>& here);
 
-// Le fichier qui garde l'écran allumé tant qu'il n'est pas rendu.
+// The file that keeps the turned-on screen as long as it is not restored.
 std::filesystem::path hdr_marker(const std::filesystem::path& settings_dir);
 
 class WindowsHdr {
@@ -48,12 +48,13 @@ class WindowsHdr {
   WindowsHdr() = default;
   WindowsHdr(const WindowsHdr&) = delete;
   WindowsHdr& operator=(const WindowsHdr&) = delete;
-  // Rejoint le fil, puis rend l'écran allumé par le lecteur : à la fin de la vidéo, plus sur la lecture.
+  // Joins the thread, then restores the screen the player turned on: at the end of the video, no longer on
+  // playback.
   ~WindowsHdr();
 
-  // wanted : l'option est cochée et la sortie HDR n'est pas désactivée. Demande le pas que dit hdr_move, fait
-  // sur un fil à part (DisplayConfigSetDeviceInfo retient plus d'une seconde) ; une demande en attente est
-  // remplacée. À n'appeler qu'au changement (de wanted ou d'écran).
+  // wanted: the option is ticked and the HDR output is not disabled. Requests the step hdr_move says, done on
+  // a separate thread (DisplayConfigSetDeviceInfo holds for more than a second); a pending request is
+  // replaced. Only call on a change (of wanted or of screen).
   void follow(SDL_Window* window, bool wanted, const std::filesystem::path& settings_dir);
 
  private:
@@ -64,18 +65,18 @@ class WindowsHdr {
   };
   void run(const std::stop_token& stop);
   void apply(const Request& request);
-  void restore();  // sur le fil, ou au destructeur une fois le fil rejoint
+  void restore();  // on the thread, or in the destructor once the thread is joined
 
   std::mutex mutex_;
   std::condition_variable_any wake_;
   std::optional<Request> pending_;
-  std::optional<std::string> switched_;  // du fil
-  std::filesystem::path marker_;         // du fil
-  std::jthread thread_;                  // lancé à la première demande
+  std::optional<std::string> switched_;  // of the thread
+  std::filesystem::path marker_;         // of the thread
+  std::jthread thread_;                  // started at the first request
 };
 
-// Au lancement : un écran que le lecteur d'avant a allumé sans le rendre (plantage) est rendu, et le fichier
-// retiré.
+// At launch: a screen the previous player turned on without restoring it (crash) is restored, and the file
+// removed.
 void restore_left_hdr(const std::filesystem::path& settings_dir);
 
 }  // namespace kirari::app::play

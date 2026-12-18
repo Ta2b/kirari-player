@@ -1,4 +1,4 @@
-// Général > En ligne (settings_online.h).
+// General > Online (settings_online.h).
 #include "app/play/ui/menu/settings_online.h"
 
 #include <string>
@@ -26,7 +26,7 @@ void warn(const std::string& text) {
   ImGui::PopStyleColor();
 }
 
-// Le champ où se colle le jeton ou l'adresse, et son bouton : vrai au clic (ou Entrée) avec un texte.
+// The field where the token or the address is pasted, and its button: true on click (or Enter) with a text.
 bool pasted_field(const char* id, std::array<char, 2048>& text, const char* hint) {
   const ImGuiStyle& style = ImGui::GetStyle();
   ImGui::SetNextItemWidth(
@@ -41,7 +41,7 @@ bool pasted_field(const char* id, std::array<char, 2048>& text, const char* hint
   return (entered || clicked) && text[0] != '\0';
 }
 
-// L'état d'un compte sous sa case : connecté (et « Disconnect »), en cours, ou « Connect … ».
+// An account's state under its checkbox: connected (and "Disconnect"), in progress, or "Connect …".
 void account_line(ListService service, ListsNote& lists, const ListLoginState& state,
                   const std::optional<ListAccount>& account) {
   ImGui::PushID(static_cast<int>(service));
@@ -60,7 +60,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
       lists.anilist_opened = false;
     }
     if (ImGui::SmallButton(i18n::tr("Cancel"))) {
-      lists.anilist_pasted.fill('\0');  // un code à moitié collé ne reste pas en mémoire
+      lists.anilist_pasted.fill('\0');  // a half-pasted code does not stay in memory
       lists.anilist_opened = false;
     }
   } else if (!anilist && state.busy == service) {
@@ -95,7 +95,7 @@ void account_line(ListService service, ListsNote& lists, const ListLoginState& s
   ImGui::PopID();
 }
 
-// Un compte puis sa case : la case reste grisée tant que la ligne du compte au-dessus n'est pas connectée.
+// An account then its checkbox: the checkbox stays greyed as long as the account row above is not connected.
 void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
                const std::filesystem::path& settings_dir) {
   if (!lists.job) lists.job = std::make_unique<ListLoginJob>(settings_dir);
@@ -138,7 +138,7 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::next_box();
   lists_box(d, lists, tracker, settings_dir);
   panel::next_box();
-  // Les génériques demandés en ligne quand les chapitres et la comparaison des épisodes ne suffisent pas.
+  // The themes requested online when the chapters and the episode comparison are not enough.
   section(i18n::tr("Openings and endings"));
   panel::check(
       i18n::tr("Ask AniSkip"), d.online_themes, kDefaults.online_themes,

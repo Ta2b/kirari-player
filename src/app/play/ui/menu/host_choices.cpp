@@ -1,4 +1,4 @@
-// Les champs du menu tirés du poste ; le contrat est dans host_choices.h.
+// The menu's fields drawn from the machine; the contract is in host_choices.h.
 #include "app/play/ui/menu/host_choices.h"
 
 #include <optional>
@@ -21,12 +21,12 @@ namespace kirari::app::play {
 
 void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, const PlayerPaths& paths,
                        const std::filesystem::path& settings_dir) {
-  // La tranche de la machine pour Vidéo > Général : la mesure de « Calibrer cette machine » si elle
-  // est de cette carte, de cette branche de pilote et de ce moteur (A37-09, C07-06), sinon l'estimation.
+  // The machine's tier for Video > General: the measurement of "Calibrate this machine" if it is from this
+  // card, this driver branch and this engine, otherwise the estimate.
   std::optional<BenchResult> measured;
   if (auto bench = load_bench(paths::bench(settings_dir))) measured = std::move(*bench);
   const GpuFacts machine = gpu_facts(screen);
-  // Le moteur en service : celui de la bibliothèque chargée, ou à l'accueil le préféré s'il est installé.
+  // The engine in service: the loaded library's, or on the home screen the preferred one if it is installed.
   choices.calibration_host = {
       .gpu = machine.name,
       .display_height = display_height(screen.window()),
@@ -37,11 +37,11 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
   choices.estimated_tier = static_cast<int>(estimate_tier(machine).tier);
   const bool explored = measured && measured_here(*measured, machine, on_cuda);
-  // La machine que le lecteur passe à apply_preset à l'ouverture d'une vidéo (player.cpp), pour que « Auto »
-  // choisi au panneau donne la même chaîne (A23-03).
+  // The machine the player passes to apply_preset when a video opens (player.cpp), so that "Auto" chosen in
+  // the panel gives the same chain.
   choices.explored_work_height = explored ? measured->work_height : 0;
   choices.explored_rife_model = explored ? measured->rife_model : std::string();
-  choices.display_width = display_width(screen.window());  // un écran 21:9 se mesure à sa vraie taille
+  choices.display_width = display_width(screen.window());  // a 21:9 screen is measured at its real size
   choices.calibrated = calibrated_chain(settings_dir, choices.calibration_host);
   choices.gpu_name = machine.name;
   choices.gpus = screen.device_names();

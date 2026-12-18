@@ -1,7 +1,7 @@
-// L'agrandissement en tête de l'onglet Vidéo > Agrandissement, rangé comme l'interpolation : une liste du
-// moteur (Désactivé, Anime4K, ArtCNN, AnimeJaNai), puis les réglages propres au moteur choisi, toujours à la
-// même place : la variante (deux boutons, du plus léger au plus fin) et les traits d'AnimeJaNai. Rien de
-// neuf dans play.toml : moteur et variante se lisent de `upscale` et `model`.
+// Upscaling at the top of the Video > Upscaling tab, arranged like interpolation: an engine list (Off,
+// Anime4K, ArtCNN, AnimeJaNai), then the settings specific to the chosen engine, always at the same place:
+// the variant (two buttons, from the lightest to the finest) and AnimeJaNai's lines. Nothing new in
+// play.toml: engine and variant are read from `upscale` and `model`.
 #pragma once
 
 #include <cstdint>
@@ -15,20 +15,20 @@ namespace kirari::app::play {
 
 enum class UpscaleEngine : std::uint8_t { Anime4k, ArtCnn, AnimeJaNai };
 
-// Le moteur d'un modèle ; nullopt : un modèle hors catalogue (--model, un essai).
+// A model's engine; nullopt: a model outside the catalogue (--model, a trial).
 std::optional<UpscaleEngine> upscale_engine(std::string_view model);
-// Le modèle d'un moteur et d'une variante (0 : la plus légère), avec ou sans Sharp1 quand il en a une.
+// The model of an engine and a variant (0: the lightest), with or without Sharp1 when it has one.
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp);
 
-// La liste du moteur et son infobulle ; elle allume ou éteint l'agrandissement et pose le modèle.
+// The engine list and its tooltip; it turns upscaling on or off and sets the model.
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices);
-// La variante du moteur en cours : Fast ou HQ, Light ou Standard, Performance ou Balanced.
+// The current engine's variant: Fast or HQ, Light or Standard, Performance or Balanced.
 void upscale_variant(PlaySettings& d, const SettingsChoices& choices);
-// Les traits d'AnimeJaNai (Sharp1) ; grisés pour les autres moteurs.
+// AnimeJaNai's lines (Sharp1); greyed for the other engines.
 void lines_choice(PlaySettings& d, const SettingsChoices& choices);
-// Le modèle est-il une variante Sharp1 d'AnimeJaNai ?
+// Is the model a Sharp1 variant of AnimeJaNai?
 bool is_sharp(std::string_view model);
-// L'agrandissement tourne : allumé, avec un modèle (rien d'installé : Désactivé).
+// Upscaling is running: on, with a model (nothing installed: Off).
 bool upscale_on(const PlaySettings& d, const SettingsChoices& choices);
 
 }  // namespace kirari::app::play

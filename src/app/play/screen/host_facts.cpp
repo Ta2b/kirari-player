@@ -1,5 +1,5 @@
-// Les faits du poste et de l'écran ; le contrat est dans host_facts.h. Sous Windows, la configuration
-// d'affichage (QueryDisplayConfig) donne le mode exact de l'écran et le HDR que SDL ne voit pas toujours.
+// The machine's and the screen's facts; the contract is in host_facts.h. Under Windows, the display
+// configuration (QueryDisplayConfig) gives the screen's exact mode and the HDR that SDL does not always see.
 #include "app/play/screen/host_facts.h"
 
 #include <algorithm>
@@ -26,7 +26,7 @@
 
 namespace kirari::app::play {
 
-// --- Configuration d'affichage de Windows ---
+// --- Windows display configuration ---
 
 #if defined(_WIN32)
 namespace {
@@ -37,11 +37,10 @@ struct WindowsMode {
   double hz = 0.0;
 };
 
-// Le mode de l'écran de la fenêtre selon la configuration d'affichage de Windows (QueryDisplayConfig), pour
-// l'écran où la fenêtre est vraiment (MonitorFromWindow, pas le premier écran) : la définition du bureau en
-// pixels réels, que la mise à l'échelle et la virtualisation DPI ne touchent pas, et la fréquence exacte du
-// signal en fraction (59,94 Hz = 60000/1001 ; 143,86 Hz), là où le mode de SDL vient de dmDisplayFrequency,
-// un entier.
+// The mode of the window's screen according to Windows's display configuration (QueryDisplayConfig), for the
+// screen the window is really on (MonitorFromWindow, not the first screen): the desktop resolution in real
+// pixels, which scaling and DPI virtualization do not touch, and the signal's exact refresh rate as a
+// fraction (59.94 Hz = 60000/1001; 143.86 Hz), where SDL's mode comes from dmDisplayFrequency, an integer.
 std::optional<WindowsMode> windows_mode(SDL_Window* window) {
   auto* hwnd = static_cast<HWND>(
       SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
@@ -61,7 +60,8 @@ std::optional<WindowsMode> windows_mode(SDL_Window* window) {
       out.width = static_cast<int>(mode_info[at].sourceMode.width);
       out.height = static_cast<int>(mode_info[at].sourceMode.height);
     }
-    // Le signal envoyé à l'écran (vSyncFreq), sinon la fréquence du chemin ; en VRR, la fréquence maximale.
+    // The signal sent to the screen (vSyncFreq), otherwise the path's refresh rate; in VRR, the maximum
+    // refresh rate.
     DISPLAYCONFIG_RATIONAL rate = path.targetInfo.refreshRate;
     if (const UINT32 at = path.targetInfo.modeInfoIdx;
         at < modes && mode_info[at].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET) {
@@ -78,10 +78,10 @@ std::optional<WindowsMode> windows_mode(SDL_Window* window) {
 }  // namespace
 #endif
 
-// --- Mode et fréquence de l'écran ---
+// --- Screen mode and refresh rate ---
 
-// Période de rafraîchissement de l'écran de la fenêtre, d'après Windows (exacte) ou SDL ; 0 si inconnue (la
-// session la mesure alors sur les présentations).
+// Refresh period of the window's screen, according to Windows (exact) or SDL; 0 if unknown (the session then
+// measures it on the presentations).
 std::int64_t display_period_us(SDL_Window* window) {
   if (const double hz = display_refresh_hz(window); hz > 1.0) return std::llround(1e6 / hz);
   const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
@@ -99,7 +99,7 @@ DisplaySdl display_sdl(SDL_Window* window) {
     else if (mode->refresh_rate > 0.0F)
       out.hz = static_cast<double>(mode->refresh_rate);
   }
-  // Sous Wayland, le connecteur suit le nom (C34-10) : deux écrans du même modèle se départagent.
+  // Under Wayland, the connector follows the name: two screens of the same model are told apart.
   if (const char* name = SDL_GetDisplayName(display); name != nullptr)
     out.name = with_connector(name, wayland_connector(display));
   return out;
@@ -118,9 +118,9 @@ double display_refresh_hz(SDL_Window* window) {
 
 namespace {
 
-// La définition de l'écran en pixels réels. SDL3 donne le mode en points quand le bureau est mis à
-// l'échelle (un écran 4K à 200 % : 1920 × 1080, densité 2) ; Windows peut aussi le virtualiser : son
-// mode courant (EnumDisplaySettings) a le dernier mot quand il est plus grand.
+// The screen's resolution in real pixels. SDL3 gives the mode in points when the desktop is scaled (a 4K
+// screen at 200 %: 1920 × 1080, density 2); Windows can also virtualize it: its current mode
+// (EnumDisplaySettings) has the last word when it is larger.
 OutputSize display_pixels(SDL_Window* window) {
 #if defined(_WIN32)
   if (const auto windows = windows_mode(window); windows && windows->width > 0 && windows->height > 0)
@@ -160,14 +160,14 @@ int display_height(SDL_Window* window) {
   return display_pixels(window).height;
 }
 
-// --- Crête HDR ---
+// --- HDR peak ---
 
 #if defined(_WIN32)
 namespace {
 
-// Le niveau de blanc SDR réglé dans Windows (« luminosité du contenu SDR »), en nits, pour l'écran de ce nom
-// GDI ; 203 si Windows ne le dit pas. SDL exprime la marge HDR relativement à ce blanc : la crête réelle est
-// la marge × ce niveau.
+// The SDR white level set in Windows ("SDR content brightness"), in nits, for the screen with this GDI name;
+// 203 if Windows does not say. SDL expresses the HDR headroom relative to this white: the real peak is the
+// headroom × this level.
 double windows_sdr_white_nits(const wchar_t* device) {
   constexpr double kDefault = 203.0;
   const std::optional<ActivePaths> active = active_paths();
@@ -185,8 +185,8 @@ double windows_sdr_white_nits(const wchar_t* device) {
   return kDefault;
 }
 
-// Windows a-t-il le HDR actif (« Utiliser le HDR ») sur l'écran de ce nom GDI ? SDL ne le voit pas toujours
-// avec Vulkan : il rend une marge de 1,00 sur un écran que Windows dit en HDR.
+// Does Windows have HDR active ("Use HDR") on the screen with this GDI name? SDL does not always see it with
+// Vulkan: it returns a headroom of 1.00 on a screen Windows says is in HDR.
 bool windows_hdr_active(const wchar_t* device) {
   const std::optional<ActivePaths> active = active_paths();
   if (!active) return false;
@@ -200,12 +200,12 @@ bool windows_hdr_active(const wchar_t* device) {
 }  // namespace
 #endif
 
-// Windows : la marge de SDL dépend du curseur « luminosité du contenu SDR » (écran à 800 nits, blanc SDR à
-// 400 : marge 2) ; la crête que l'EDID annonce la borne par le bas, sans quoi le gris moyen (plafonné à la
-// moitié de la crête) n'a plus d'effet. Quand SDL ne voit pas le HDR (activé=false ou marge de 1,00 avec
-// Vulkan) mais que le système le dit actif (Windows, ou KWin sous Linux, C34-09) : la crête de l'EDID, sinon
-// 600 nits (un écran HDR10 courant, prudent : trop haut éclaire trop). Ailleurs, avec le HDR de SDL : la
-// marge × 203 nits.
+// Windows: SDL's headroom depends on the "SDR content brightness" slider (800-nit screen, SDR white at 400:
+// headroom 2); the peak the EDID announces bounds it from below, otherwise the mid grey (capped at half the
+// peak) no longer has an effect. When SDL does not see HDR (enabled=false or a headroom of 1.00 with Vulkan)
+// but the system says it is active (Windows, or KWin under Linux): the EDID's peak, otherwise 600 nits (a
+// common HDR10 screen, cautious: too high lights too much). Elsewhere, with SDL's HDR: the headroom × 203
+// nits.
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts) {
   constexpr double kUnknownPeakNits = 600.0;
   if (!facts.windows && facts.sdl_hdr) return facts.headroom * 203.0;
@@ -222,15 +222,14 @@ std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
         .nits = *facts.system_peak, .source = Source::Compositor, .full_frame_nits = facts.system_full_frame};
   const std::optional<double> estimated = uncalibrated_peak_nits(facts);
   if (!estimated) return std::nullopt;
-  // La source de l'estimation, pour le journal : la marge de SDL, ou la crête de l'EDID quand elle l'emporte.
+  // The estimate's source, for the log: SDL's headroom, or the EDID's peak when it wins.
   Source source = facts.sdl_hdr ? Source::Headroom : Source::Default;
   if (facts.windows && facts.edid_peak && *estimated == *facts.edid_peak) source = Source::Edid;
   return ContentPeak{.nits = *estimated, .source = source};
 }
 
-// Crête vue par le contenu sur l'écran de la fenêtre : le pic que le système a calibré (system_peak.h),
-// sinon ce que uncalibrated_peak_nits déduit de la marge HDR de SDL3 ; rien si l'écran n'est pas en HDR
-// (docs/decisions.md).
+// Peak seen by content on the window's screen: the peak the system calibrated (system_peak.h), otherwise what
+// uncalibrated_peak_nits deduces from SDL3's HDR headroom; nothing if the screen is not in HDR.
 std::optional<double> content_peak_nits(SDL_Window* window) {
   return content_peak_nits(window, display_sdl(window));
 }
@@ -254,33 +253,33 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
     facts.system_hdr_active = windows_hdr_active(device);
     if (!facts.system_hdr_active) return std::nullopt;
   }
-  // Le pic que Windows a calibré (application « Étalonnage HDR ») : MaxLuminance de la sortie DXGI de
-  // l'écran de la fenêtre, que SDL voie le HDR ou non (C11-01). Sous Windows le connecteur ne sert pas :
-  // demandé même sans EDID au registre (dock, écran virtuel, A11-07).
+  // The peak Windows calibrated ("HDR Calibration" app): MaxLuminance of the DXGI output of the window's
+  // screen, whether SDL sees HDR or not. Under Windows the connector is not used: requested even without an
+  // EDID in the registry (dock, virtual screen).
   double full_frame = 0.0;
   facts.system_peak = system_peak_nits({}, headroom, monitor ? monitor->handle : nullptr, {}, &full_frame);
   if (full_frame > 0.0) facts.system_full_frame = full_frame;
   if (!facts.system_peak) {
     if (facts.sdl_hdr) facts.sdr_white_nits = windows_sdr_white_nits(device);
-    // C11-07 : l'EDID de l'écran de la fenêtre, par son instance, pas le premier écran du même nom.
+    // The EDID of the window's screen, by its instance, not the first screen with the same name.
     if (const auto display = read_display(sdl.name, monitor_interface(window)))
       facts.edid_peak = display->peak_nits;
   }
 #else
   const std::optional<DisplayFacts> display = read_display(sdl.name);
-  // B11-04 : l'entrée KWin de cet écran, pas celle d'un ancien écran du même port.
+  // The KWin entry of this screen, not that of an old screen on the same port.
   const std::string edid = display ? kwin_edid_key(display->manufacturer, display->product) : std::string();
   if (!facts.sdl_hdr) {
-    // C34-09 : SDL ne voit pas toujours le HDR que KWin envoie à la sortie (« highDynamicRange » de son
-    // fichier) ; comme sous Windows, le système a le dernier mot.
+    // SDL does not always see the HDR KWin sends to the output ("highDynamicRange" in its file); as under
+    // Windows, the system has the last word.
     const std::optional<KwinOutput> kwin =
         display ? read_kwin_output(display->connector, edid) : std::nullopt;
     facts.system_hdr_active = kwin && kwin->hdr;
     if (!facts.system_hdr_active) return std::nullopt;
     facts.edid_peak = display->peak_nits;
   }
-  // La marge de SDL est relative au blanc de référence du compositeur (KDE : la « luminosité SDR »), pas à
-  // 203 nits : le pic que le système a calibré se lit chez lui (system_peak.h).
+  // SDL's headroom is relative to the compositor's reference white (KDE: the "SDR brightness"), not to 203
+  // nits: the peak the system calibrated is read from it (system_peak.h).
   if (display) facts.system_peak = system_peak_nits(display->connector, headroom, nullptr, edid);
 #endif
   return peak_of(facts);
@@ -289,7 +288,7 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
 std::string describe_hdr(SDL_Window* window) {
   const SDL_PropertiesID props = SDL_GetWindowProperties(window);
   std::string text =
-      std::format("HDR de l'écran selon SDL : activé={} marge={:.2f} blanc SDR={:.2f}",  // i18n-ok : journal
+      std::format("HDR de l'écran selon SDL : activé={} marge={:.2f} blanc SDR={:.2f}",  // i18n-ok: log
                   SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false),
                   SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F),
                   SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F));
@@ -298,7 +297,7 @@ std::string describe_hdr(SDL_Window* window) {
     for (std::size_t i = 0; i < active->paths.size(); ++i) {
       const auto color = advanced_color(active->paths[i]);
       if (!color) continue;
-      text += std::format(" ; Windows écran {} : HDR pris en charge={} activé={}", i,  // i18n-ok : journal
+      text += std::format(" ; Windows écran {} : HDR pris en charge={} activé={}", i,  // i18n-ok: log
                           color->advancedColorSupported != 0, color->advancedColorEnabled != 0);
     }
   }
@@ -306,7 +305,7 @@ std::string describe_hdr(SDL_Window* window) {
   return text;
 }
 
-// --- Autres faits du poste ---
+// --- Other machine facts ---
 
 bool cuda_backend_present(const PlayerPaths& paths) {
   std::error_code error;

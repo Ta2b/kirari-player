@@ -1,5 +1,5 @@
-// L'onglet Langues et le choix des langues de l'assistant : le choix simple (sa langue, la version originale
-// ou doublée) et, dans Avancé, les préférences de pistes une à une.
+// The Languages tab and the assistant's language choice: the simple choice (one's language, the original or
+// dubbed version) and, in Advanced, the track preferences one by one.
 #pragma once
 
 #include <filesystem>
@@ -11,24 +11,24 @@
 
 namespace kirari::app::play {
 
-// Sa langue et la version voulue ; refait les préférences (language_presets_for) quand l'une change. En
-// Custom, choisir une version revient aux préférences de cette version.
+// One's language and the wanted version; remakes the preferences (language_presets_for) when one of them
+// changes. In Custom, choosing a version goes back to that version's preferences.
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets);
-// Les préférences une à une, du premier choix au dernier : en changer une passe la version à Custom.
+// The preferences one by one, from the first choice to the last: changing one moves the version to Custom.
 void track_choices(std::vector<media::LanguagePreset>& presets, LanguageVersion& version);
 
-// « Caler sur l'audio » (Langues > Sous-titres) : le calage en cours ou son résultat. Fermer le menu
-// l'arrête (SettingsPanel::close) : un délai ne change pas hors de la vue de celui qui l'a demandé.
+// "Align to audio" (Languages > Subtitles): the alignment in progress or its result. Closing the menu stops
+// it (SettingsPanel::close): a delay does not change out of sight of whoever requested it.
 struct SubtitleSyncNote {
   SubtitleSyncJob job;
-  std::filesystem::path file;  // les sous-titres calés ou en calage ; d'autres choisis : la note s'efface
-  std::string text;            // le résultat dit sous le bouton ; vide : rien à dire
+  std::filesystem::path file;  // the subtitles aligned or being aligned; others chosen: the note fades out
+  std::string text;            // the result stated under the button; empty: nothing to say
 };
 
-// Langues : le choix simple, la taille, le délai et le calage des sous-titres, puis Avancé. video : le
-// fichier lu ; subtitles : les sous-titres externes choisis (vide : aucun, ou une piste du conteneur). Vrai
-// tant que le curseur du délai est tenu : le délai s'applique au relâchement (A23-12).
+// Languages: the simple choice, the size, the delay and the alignment of subtitles, then Advanced. video: the
+// file being played; subtitles: the chosen external subtitles (empty: none, or a container track). True as
+// long as the delay slider is held: the delay applies on release.
 bool languages_page(PlaySettings& d, const std::filesystem::path& video,
                     const std::filesystem::path& subtitles, SubtitleSyncNote& sync);
 

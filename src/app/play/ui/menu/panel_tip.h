@@ -1,6 +1,6 @@
-// Les infobulles du menu des paramètres, mises en forme à la manière de Dolphin : le nom du réglage en gras,
-// une phrase, la vitesse et l'impact sur la qualité sur leurs lignes, la recommandation en bleu, et en ambre
-// ce que le changement demande (recharger la vidéo, redémarrer le lecteur).
+// The settings menu's tooltips, formatted in the manner of Dolphin: the setting's name in bold, a sentence,
+// the speed and the quality impact on their lines, the recommendation in blue, and in amber what the change
+// requires (reload the video, restart the player).
 #pragma once
 
 #include <cstdint>
@@ -10,37 +10,37 @@
 
 namespace kirari::app::play::panel {
 
-// Ce qu'un réglage demande pour s'appliquer : rien (en direct), rouvrir la vidéo au même endroit, ou relancer
-// le lecteur (settings.h : ChangeCost). Le pied du panneau le dit de la même manière pour tous.
+// What a setting requires to apply: nothing (live), reopen the video at the same place, or restart the player
+// (settings.h: ChangeCost). The panel's footer says it the same way for all of them.
 enum class Apply : std::uint8_t { Live, Reload, Restart };
 
-// Le texte d'une infobulle découpé selon ses repères (« Speed: », « Vitesse : »…), dans la langue de
-// l'interface : la description d'abord, puis les champs reconnus, dans l'ordre de l'écran.
+// A tooltip's text split along its markers ("Speed:", "Vitesse :"…), in the interface's language: the
+// description first, then the recognised fields, in screen order.
 struct TipParts {
-  std::string text;         // la description, sans les champs
-  std::string speed;        // « environ −3 % »
-  std::string quality;      // « gain mineur »
-  std::string recommended;  // « activé »
-  std::string after;        // ce qui suit la recommandation (« RIFE seulement. »)
+  std::string text;         // the description, without the fields
+  std::string speed;        // "about −3 %"
+  std::string quality;      // "minor gain"
+  std::string recommended;  // "enabled"
+  std::string after;        // what follows the recommendation ("RIFE only.")
 };
 TipParts split_tip(std::string_view text);
 
-// L'infobulle du dernier élément, après un court délai, même grisé : posée sous l'élément (au-dessus en bas
-// de l'écran), avec une flèche vers lui, elle ne suit pas la souris et reste tant que l'élément est survolé.
-// title : le nom du réglage (vide : sans titre). body passe par split_tip. unavailable : pourquoi l'élément
-// est grisé, dit dans l'infobulle plutôt qu'en note sous lui.
+// The last item's tooltip, after a short delay, even when greyed: placed under the item (above at the bottom
+// of the screen), with an arrow towards it, it does not follow the mouse and stays as long as the item is
+// hovered. title: the setting's name (empty: untitled). body goes through split_tip. unavailable: why the
+// item is greyed, said in the tooltip rather than as a note under it.
 void tip(const char* title, std::string_view body, Apply apply = Apply::Live,
          std::string_view unavailable = {});
 
-// Un choix d'une liste, expliqué dans l'infobulle de la liste : son nom en gras, puis ce qu'il fait et coûte.
+// A choice of a list, explained in the list's tooltip: its name in bold, then what it does and costs.
 struct ChoiceLine {
   std::string_view name;
   std::string_view text;
 };
-// L'infobulle d'une liste : comme tip, avec chaque choix sur ses lignes, après la description.
+// A list's tooltip: like tip, with each choice on its lines, after the description.
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
          std::span<const ChoiceLine> choices);
-// Sans titre ni repère : une phrase seule (notes, choix d'une liste).
+// Without a title or a marker: a single sentence (notes, choice of a list).
 void tip(const char* body);
 inline void tip(const std::string& body) {
   tip(body.c_str());

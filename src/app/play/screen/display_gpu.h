@@ -1,7 +1,7 @@
-// La carte qui pilote l'écran de la fenêtre, comparée à celle du rendu (C37-07). Sur un portable hybride
-// (Optimus sans MUX, PRIME), l'écran est branché sur l'iGPU : Vulkan présente depuis la RTX et le système
-// recopie chaque image vers l'iGPU. Pas de G-SYNC, un retard et de la bande passante PCIe en plus ; le mode
-// « dGPU seul » du BIOS ou de l'outil du constructeur l'évite.
+// The card driving the window's screen, compared with the rendering one. On a hybrid laptop (Optimus without
+// MUX, PRIME), the screen is connected to the iGPU: Vulkan presents from the RTX and the system copies each
+// frame to the iGPU. No G-SYNC, extra latency and PCIe bandwidth; the BIOS's or the vendor tool's "dGPU only"
+// mode avoids it.
 #pragma once
 
 #include <cstdint>
@@ -17,28 +17,28 @@ struct SDL_Window;
 namespace kirari::app::play {
 
 struct ScreenCard {
-  std::string name;      // « Intel(R) UHD Graphics » sous Windows ; « PCI 8086:a7a0 » sous Linux
-  bool renders = false;  // la carte du rendu pilote aussi l'écran
+  std::string name;      // "Intel(R) UHD Graphics" under Windows; "PCI 8086:a7a0" under Linux
+  bool renders = false;  // the rendering card also drives the screen
 };
 
-// Linux : la carte d'un connecteur DRM (« card1-DP-2 » : card1) ; vide s'il n'en nomme pas. Pur.
+// Linux: the card of a DRM connector ("card1-DP-2": card1); empty if it names none. Pure.
 std::string drm_card_of(std::string_view connector);
 
-// La carte de l'écran de la fenêtre ; rien si elle ne se lit pas (macOS, une seule carte, sysfs absent).
-// connector : celui de DisplayFacts (Linux). Thread de la fenêtre.
+// The card of the window's screen; nothing if it does not read (macOS, a single card, no sysfs). connector:
+// that of DisplayFacts (Linux). Window's thread.
 std::optional<ScreenCard> screen_card(SDL_Window* window, std::string_view connector,
                                       const GpuDevice& render);
 
-// La phrase du journal : « écran sur la carte X, rendu sur Y ». Pure.
+// The log sentence: "screen on card X, rendering on Y". Pure.
 std::string screen_card_line(const ScreenCard& card, std::string_view render_name);
 
-// L'écart vaut un avertissement à l'écran quand la recopie coûte : 4K et plus, ou 144 Hz et plus. Pur.
+// The mismatch deserves an on-screen warning when the copy costs: 4K and above, or 144 Hz and above. Pure.
 constexpr bool screen_card_warns(const ScreenCard& card, int display_height, double display_hz) {
   return !card.renders && (display_height >= 2160 || display_hz >= 143.5);
 }
 
-// À l'ouverture de la chaîne : la carte de l'écran au journal, et une phrase pour l'écran la première fois
-// que la recopie coûte (C37-07).
+// When the chain opens: the screen's card in the log, and a sentence for the screen the first time the copy
+// costs.
 std::optional<i18n::Translated> note_render_device(SDL_Window* window, std::string_view connector,
                                                    const GpuDevice& render);
 

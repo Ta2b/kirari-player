@@ -1,8 +1,7 @@
-// L'opening et l'ending trouvés par comparaison d'épisodes (theme_search.h), gardés pour ne pas réécouter
-// les épisodes à chaque ouverture : themes.tsv, à côté de play.toml, une ligne par vidéo (taille, opening,
-// ending en microsecondes, -1 pour rien, puis le chemin absolu). Une recherche qui n'a rien trouvé est gardée
-// aussi. Une vidéo remplacée (autre taille) est cherchée de nouveau ; au-delà de kThemeEntries, les plus
-// anciennes sont oubliées.
+// The opening and the ending found by comparing episodes (theme_search.h), kept so as not to listen to the
+// episodes again at each opening: themes.tsv, next to play.toml, one line per video (size, opening, ending in
+// microseconds, -1 for nothing, then the absolute path). A search that found nothing is kept too. A replaced
+// video (other size) is searched again; beyond kThemeEntries, the oldest ones are forgotten.
 #pragma once
 
 #include <cstddef>
@@ -17,12 +16,12 @@ namespace kirari::app::play {
 
 inline constexpr std::size_t kThemeEntries = 2000;
 
-// Ce qui est gardé pour ce fichier, ou rien s'il n'a jamais été cherché.
+// What is kept for this file, or nothing if it was never searched.
 std::optional<EpisodeThemes> cached_themes(const std::filesystem::path& store,
                                            const std::filesystem::path& file);
 
-// La même chose, avec finished faux pour une recherche interrompue (la vidéo fermée avant la fin) : ses
-// manques restent à chercher.
+// The same thing, with finished false for an interrupted search (the video closed before the end): its gaps
+// remain to be searched.
 struct CachedThemes {
   EpisodeThemes themes;
   bool finished = true;
@@ -30,14 +29,14 @@ struct CachedThemes {
 std::optional<CachedThemes> cached_search(const std::filesystem::path& store,
                                           const std::filesystem::path& file);
 
-// Garde le résultat d'une recherche pour ce fichier (il remplace le précédent) ; finished faux : une
-// recherche pas encore finie, ce qui manque sera cherché à la prochaine ouverture.
+// Keeps the result of a search for this file (it replaces the previous one); finished false: a search not
+// finished yet, what is missing will be searched at the next opening.
 std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
                                              const std::filesystem::path& file, const EpisodeThemes& themes,
                                              bool finished = true);
 
-// Garde pour l'épisode voisin ce que la comparaison lui a trouvé, seulement si l'opening et l'ending y sont :
-// une entrée vide ou partielle l'empêcherait de se comparer à son autre voisin.
+// Keeps for the neighbouring episode what the comparison found for it, only if both the opening and the
+// ending are there: an empty or partial entry would prevent it from being compared with its other neighbour.
 std::expected<void, Refusal> remember_neighbour_themes(const std::filesystem::path& store,
                                                        const std::filesystem::path& neighbour,
                                                        const EpisodeThemes& themes);

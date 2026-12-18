@@ -1,5 +1,5 @@
-// La session hors du choix d'image : reprise, image par image, garde de l'horloge et fin de lecture (C13-09)
-// ; le contrat est dans session.h.
+// The session outside the frame choice: resume, frame stepping, clock guard and end of playback; the contract
+// is in session.h.
 #include <algorithm>
 #include <utility>
 
@@ -9,17 +9,16 @@
 namespace kirari::app::play {
 namespace {
 
-// Fin de flux : plus rien n'arrive depuis ce délai, la lecture est finie (si l'horloge a passé la fin).
+// End of stream: nothing has arrived for this long, playback is over (if the clock has passed the end).
 constexpr std::int64_t kEndGraceUs = 1'000'000;
-// Au plus ce temps après la dernière image neuve, même si l'horloge n'a pas atteint la durée annoncée.
+// At most this long after the last new frame, even if the clock has not reached the announced duration.
 constexpr std::int64_t kEndWaitMaxUs = 60'000'000;
-// Des images attendent l'horloge audio depuis 1,5 s (Session::audio_stall_grace_us_) : l'horloge
-// hôte prend la main. Après une première perte, le délai est plus court : la piste est
-// probablement illisible.
+// Frames have been waiting for the audio clock for 1.5 s (Session::audio_stall_grace_us_): the host clock
+// takes over. After a first loss, the delay is shorter: the track is probably unreadable.
 constexpr std::int64_t kAudioStallRepeatUs = 400'000;
-// refresh_held : le temps sans autre changement avant de recalculer l'image tenue.
+// refresh_held: the time without another change before recomputing the held frame.
 constexpr std::int64_t kHeldRefreshUs = 150'000;
-constexpr std::int64_t kAssumedFramePeriodUs = 41'667;  // une image de la source à 24 i/s, faute de mieux
+constexpr std::int64_t kAssumedFramePeriodUs = 41'667;  // a source frame at 24 fps, for want of better
 
 }  // namespace
 
@@ -27,24 +26,24 @@ void Session::resume() {
   if (!paused_) return;
   paused_ = false;
   stats_.hold(false);
-  // A13-07 : des pas pris dans la file n'ont pas déplacé l'audio, resté à la pause. La lecture repart par un
-  // seek exact sur l'image montrée, comme après un pas en arrière.
+  // Steps taken from the queue did not move the audio, which stayed paused. Playback restarts with an exact
+  // seek on the shown frame, as after a step back.
   if (std::exchange(stepped_in_queue_, false) && !prerolling_ && current_ && current_->pts_us != kNoPts) {
     seek_to(current_->pts_us, true);
     return;
   }
   if (prerolling_ || start_pts_ || !current_) return;
-  // C13-02 : l'horloge repart d'où elle s'est figée, et non du pts de l'image montrée, choisie jusqu'à une
-  // demi-période et le délai d'affichage en avance : l'horloge hôte qui mène sauterait de −24 à +18 ms à
-  // chaque reprise, et l'audio rattraperait l'écart en une quinzaine de secondes. Après un seek fait en
-  // pause, l'horloge n'est pas de cette époque : le pts de l'image.
+  // The clock restarts from where it froze, and not from the pts of the shown frame, chosen up to half a
+  // period and the display delay ahead: the leading host clock would jump from −24 to +18 ms at each resume,
+  // and the audio would catch up the gap in about fifteen seconds. After a seek made while paused, the clock
+  // is not from this epoch: the frame's pts.
   const ClockSnapshot frozen = clock_.snapshot();
   const bool held = frozen.valid && frozen.epoch == epoch_ && frozen.rate == 0.0;
   send_play(epoch_, held ? frozen.media_us : current_->pts_us);
 }
 
-// En pause, l'image tenue recalculée par la chaîne avec les réglages du moment (Session::refresh_held). Le
-// seek vise sa source de gauche : une image interpolée redonnerait sinon la source suivante.
+// While paused, the held frame recomputed by the chain with the current settings (Session::refresh_held). The
+// seek targets its left source: an interpolated frame would otherwise give the next source back.
 void Session::refresh_held(std::int64_t host_now, bool chain) {
   present_requested_ = true;
   if (!paused_ || !current_ || current_->pts_us == kNoPts) return;
@@ -62,31 +61,30 @@ void Session::refresh_due(std::int64_t host_now) {
   seek_to(std::max<std::int64_t>(target, 0), true);
 }
 
-// Image par image : en pause, un seek exact d'une image de la source. Le seek part de la position visée, donc
-// des pressions rapprochées avancent d'autant. P3.42 : vers l'avant, l'image suivante déjà dans la file, sans
-// seek.
+// Frame stepping: while paused, an exact seek of one source frame. The seek starts from the targeted
+// position, so presses close together move forward accordingly. Forward, the next frame already in the queue,
+// without a seek.
 void Session::step_frame(int direction) {
   if (!paused_) command(cmd::Pause{});
   if (direction > 0 && step_from_queue()) return;
   const std::int64_t period = source_period();
-  // P3.78 : la cible est le milieu de l'image voisine, pas son début : des pts arrondis à la microseconde
-  // (23,976 i/s) ne font pas tomber le seek exact deux images plus loin. Une cible en attente est déjà un
-  // milieu.
+  // The target is the middle of the neighbouring frame, not its start: pts rounded to the microsecond (23.976
+  // fps) do not make the exact seek land two frames further. A pending target is already a middle.
   std::int64_t base = 0;
   int hop = direction;
   if (pending_seek_us_) {
     base = *pending_seek_us_ - period / 2;
   } else if (current_ && current_->pts_us != kNoPts) {
-    // B13-01 : d'une image interpolée, le pas part de sa source de gauche : sans cela, la cible tomberait une
-    // source plus loin (t = 1/2 + une période et demie : la source d'après la suivante).
+    // From an interpolated frame, the step starts from its left source: otherwise the target would land one
+    // source further (t = 1/2 + one and a half periods: the source after the next).
     base = current_->pts_us;
     if (current_->t_num > 0 && current_->t_den > 0) {
       base -= period * current_->t_num / current_->t_den;
-      // C13-07 : en arrière, l'image précédente est cette source de gauche elle-même, montrée juste avant.
+      // Backward, the previous frame is that left source itself, shown just before.
       if (direction < 0) hop = 0;
     }
-    // A13-05 : le pas d'avant est retombé dans l'image montrée (elle dure plus que la période moyenne, en
-    // VFR) ; le suivant part de sa cible, sans quoi rien ne bougerait jamais.
+    // The previous step fell back into the shown frame (it lasts longer than the average period, in VFR); the
+    // next one starts from its target, otherwise nothing would ever move.
     if (direction > 0 && last_step_ && last_step_->from_pts_us == base)
       base = std::max(base, last_step_->target_us - period / 2);
   }
@@ -101,8 +99,8 @@ bool Session::step_from_queue() {
   if (pending_seek_us_ || prerolling_ || !current_ || current_->pts_us == kNoPts) return false;
   const std::int64_t period = source_period();
   const RingFrame shown = *current_;
-  // B13-01 : la source suivante (t = 0), au plus une période et un quart plus loin ; les images interpolées
-  // d'entre deux sont passées. Elle et celles d'avant doivent être écrites, sinon le seek exact la donne.
+  // The next source (t = 0), at most one and a quarter periods further; the interpolated frames in between
+  // are skipped. It and those before must be written, otherwise the exact seek gives it.
   const auto ready = [this](const RingFrame& f) { return screen_.ready(f); };
   const RingFrame* source =
       queue_.written_source_after(epoch_, shown.pts_us, shown.pts_us + period + period / 4, ready);
@@ -114,15 +112,15 @@ bool Session::step_from_queue() {
   if (!next) return false;
   retire(shown);
   current_ = next;
-  target_host_us_ = 0;       // B13-05 : la date visée de l'image d'avant ne vaut pas pour celle-ci
-  stepped_ = true;           // montrée au prochain tour
-  stepped_in_queue_ = true;  // l'audio est resté à la pause : la reprise le recale (A13-07)
+  target_host_us_ = 0;       // the previous frame's target date does not hold for this one
+  stepped_ = true;           // shown at the next round
+  stepped_in_queue_ = true;  // the audio stayed paused: the resume realigns it
   return true;
 }
 
-// Des images attendent une horloge qui ne court pas : l'audio maître n'en fournit plus (piste
-// illisible, trou, début tardif, fin avant la vidéo). Passé le délai, l'horloge hôte mène et la
-// vidéo repart ; sans cela elle resterait figée, la source bloquée sur l'image tenue.
+// Frames are waiting for a clock that is not running: the master audio no longer supplies it (unreadable
+// track, gap, late start, end before the video). After the delay, the host clock leads and the video
+// restarts; otherwise it would stay frozen, the source blocked on the held frame.
 void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
   const bool running = now.valid && now.epoch == epoch_ && now.rate != 0.0;
   if (running || paused_ || current_ == std::nullopt || queue_.first_of(epoch_) == nullptr) {
@@ -133,13 +131,13 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
     clock_stalled_since_us_ = host_now;
     return;
   }
-  // P3.75 : passé la fin connue de la piste audio, l'horloge hôte mène tout de suite et sans message : ce
-  // n'est pas une panne, la vidéo continue seule.
+  // Past the known end of the audio track, the host clock leads at once and without a message: it is not a
+  // failure, the video continues alone.
   const bool audio_over = config_.audio_end_us > 0 && current_->pts_us >= config_.audio_end_us - 200'000;
   if (host_now - *clock_stalled_since_us_ < (audio_over ? 0 : audio_stall_grace_us_)) return;
   clock_stalled_since_us_.reset();
   if (!stages_.audio_lost(epoch_, current_->pts_us) || audio_over) return;
-  audio_stall_grace_us_ = kAudioStallRepeatUs;  // l'audio a déjà manqué : la prochaine fois, plus vite
+  audio_stall_grace_us_ = kAudioStallRepeatUs;  // the audio has already failed: faster next time
   on_refusal({.stage = "main",
               .refusal = {RefusalCode::DeviceUnavailable, i18n::tr("audio missing: the display clock leads")},
               .fatal = false});
@@ -148,7 +146,7 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
 void Session::check_end(std::int64_t host_now) {
   if (playing_since_us_) {
     const std::int64_t played = host_now - *playing_since_us_;
-    // --seconds atteint : un arrêt demandé, sans épisode suivant (A13-14).
+    // --seconds reached: a requested stop, without the next episode.
     if (config_.stop_after_us > 0 && played >= config_.stop_after_us) finished_ = quit_ = true;
     if (config_.fullscreen_after_us > 0 && !fullscreen_done_ && played >= config_.fullscreen_after_us) {
       screen_.set_fullscreen(true);
@@ -171,17 +169,17 @@ void Session::check_end(std::int64_t host_now) {
   }
 }
 
-// C13-03 : la fin tombe quand l'horloge a passé la dernière image (son pts et sa durée) et la durée du
-// fichier, qui couvre un son plus long que la vidéo ou un carton de fin tenu plusieurs secondes. Horloge
-// arrêtée ou d'une autre époque : la grâce d'une seconde suffit. Une durée annoncée fausse ne retient pas la
-// fin plus de kEndWaitMaxUs.
+// The end falls when the clock has passed the last frame (its pts and its duration) and the file's duration,
+// which covers a sound longer than the video or an end card held for several seconds. Clock stopped or from
+// another epoch: the one-second grace is enough. A wrong announced duration does not hold back the end for
+// more than kEndWaitMaxUs.
 bool Session::media_over(std::int64_t host_now) const {
   if (host_now - last_fresh_host_us_ > kEndWaitMaxUs) return true;
   const ClockSnapshot now = clock_.snapshot();
   if (!now.valid || now.epoch != epoch_ || now.rate <= 0.0 || !current_ || current_->pts_us == kNoPts)
     return true;
   std::int64_t end_us = current_->pts_us + source_period();
-  // Une édition ordonnée (EditionPlan) a sa propre fin ; la durée du fichier n'y vaut pas.
+  // An ordered edition (EditionPlan) has its own end; the file's duration does not hold there.
   if (!plan_.active()) end_us = std::max(end_us, config_.duration_us);
   return now.media_at(host_now) >= end_us;
 }

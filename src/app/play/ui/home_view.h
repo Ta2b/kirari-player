@@ -1,7 +1,6 @@
-// L'image de l'écran d'accueil (home_screen.h) : « Ouvrir une vidéo », l'invite à glisser un
-// fichier sur la fenêtre, pourquoi la vidéo précédente n'a pas pu être lue, et la liste « Reprendre »
-// (recent_list.h). Le menu des
-// paramètres se dessine à côté (PlayerUi::home).
+// The home screen's frame (home_screen.h): "Open a video", the invitation to drop a file on the window, why
+// the previous video could not be played, and the "Resume" list (recent_list.h). The settings menu is drawn
+// next to it (PlayerUi::home).
 #pragma once
 
 #include <cstddef>
@@ -16,26 +15,26 @@ struct ImTextureData;
 namespace kirari::app::play {
 
 struct HomeView {
-  std::string problem;                       // la vidéo choisie ne se lit pas : pourquoi ; vide sinon
-  bool dialog_open = false;                  // la boîte « Ouvrir une vidéo » est à l'écran
-  bool open_file = false;                    // rendu : « Ouvrir une vidéo » cliqué
-  bool show_settings = false;                // rendu : « Paramètres » cliqué (menu fermé)
-  std::vector<RecentRow> recent;             // « Reprendre », vide si la mémoire de reprise est éteinte
-  std::optional<std::size_t> open_recent;    // rendu : une ligne de « Reprendre » cliquée
-  std::optional<std::size_t> forget_recent;  // rendu : son × cliqué
-  bool forget_all = false;                   // rendu : « Effacer l'historique » confirmé
-  bool confirm_forget_all = false;           // « Effacer l'historique » attend sa confirmation
+  std::string problem;                       // the chosen video does not play: why; empty otherwise
+  bool dialog_open = false;                  // the "Open a video" dialog is on screen
+  bool open_file = false;                    // returned: "Open a video" clicked
+  bool show_settings = false;                // returned: "Settings" clicked (menu closed)
+  std::vector<RecentRow> recent;             // "Resume", empty if the resume memory is off
+  std::optional<std::size_t> open_recent;    // returned: a "Resume" line clicked
+  std::optional<std::size_t> forget_recent;  // returned: its × clicked
+  bool forget_all = false;                   // returned: "Clear history" confirmed
+  bool confirm_forget_all = false;           // "Clear history" is waiting for its confirmation
 };
 
-// Le menu des paramètres ouvert, de son bord gauche à son bord droit, en pixels de la fenêtre.
+// The open settings menu, from its left edge to its right edge, in window pixels.
 struct PanelSpan {
   float left = 0.0F;
   float right = 0.0F;
 };
 
-// Dans le cadre ImGui en cours ; au milieu de la plus grande place que le menu laisse à côté de lui s'il est
-// ouvert (il se déplace), sinon de la fenêtre.
-// logo : la texture du logo, nulle s'il ne s'est pas décodé (le titre reste seul).
+// In the current ImGui frame; in the middle of the largest place the menu leaves next to it if it is open (it
+// moves), otherwise of the window. logo: the logo's texture, null if it was not decoded (the title stays
+// alone).
 void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, ImTextureData* logo);
 
 }  // namespace kirari::app::play

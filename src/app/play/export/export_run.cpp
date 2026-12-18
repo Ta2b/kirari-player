@@ -1,4 +1,4 @@
-// L'export par la chaîne de la lecture ; le contrat est dans export_run.h.
+// Export through the playback chain; the contract is in export_run.h.
 #include "app/play/export/export_run.h"
 
 #include <algorithm>
@@ -54,11 +54,11 @@ extern "C" {
 namespace kirari::app::play {
 namespace {
 
-// La progression est redessinée 4 fois par seconde : la présentation (FIFO) ne freine pas l'export.
+// The progress is redrawn 4 times per second: presentation (FIFO) does not slow the export down.
 constexpr std::int64_t kProgressEveryUs = 250'000;
-// Une écriture YUV jamais signalée au bout de ce temps : le contexte CUDA est perdu (le signal ne viendra
-// plus), l'export s'arrête au lieu d'attendre à jamais. Dernier recours (étape 11.5) : l'étage gpu voit un
-// contexte perdu en 0,2 à 0,3 s (KernelOps::health), ce délai couvre ce qu'il ne verrait pas.
+// A YUV write never signalled after this time: the CUDA context is lost (the signal will not come any more),
+// the export stops instead of waiting forever. Last resort: the gpu stage sees a lost context in 0.2 to 0.3 s
+// (KernelOps::health), this delay covers what it would not see.
 constexpr std::int64_t kYuvSignalTimeoutUs = 2'000'000;
 
 using core::Overloaded;
@@ -67,13 +67,13 @@ std::string seconds_text(double seconds) {
   return format_clock(static_cast<std::int64_t>(seconds * 1e6), 0);
 }
 
-// --- Événements de la fenêtre ---
+// --- Window events ---
 
-// Une annulation demande confirmation : un export peut durer des heures, et l'annuler efface le fichier.
-// Échap ou q une première fois arme l'annulation, une seconde dans les 5 s la fait.
+// A cancellation asks for confirmation: an export may last hours, and cancelling it deletes the file. Escape
+// or q a first time arms the cancellation, a second within 5 s does it.
 constexpr std::int64_t kCancelConfirmUs = 5'000'000;
 
-// Fermer la fenêtre pendant l'export : une boîte demande s'il faut tout arrêter (vrai) ou continuer.
+// Closing the window during the export: a box asks whether to stop everything (true) or carry on.
 bool confirm_quit(PlaceboScreen& screen) {
   const std::string text = i18n::tr("Stop the export? The file being written will be deleted.");
   const std::string stop = i18n::tr("Stop the export");
@@ -92,8 +92,8 @@ bool confirm_quit(PlaceboScreen& screen) {
   return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
 }
 
-// Une touche ou la fenêtre pendant l'export : annuler, quitter, plein écran, détails (Tab).
-// armed_at : instant de la première demande d'annulation, en attente de sa confirmation.
+// A key or the window during the export: cancel, quit, full screen, details (Tab). armed_at: instant of the
+// first cancellation request, awaiting its confirmation.
 std::optional<ExportEnd> poll_export_events(PlaceboScreen& screen, bool& details,
                                             std::optional<std::int64_t>& armed_at) {
   std::optional<ExportEnd> end;
@@ -122,8 +122,8 @@ std::optional<ExportEnd> poll_export_events(PlaceboScreen& screen, bool& details
 
 // --- Destination ---
 
-// P3.89 : la destination avant la préparation des moteurs : on y écrit, il y reste de la place (au moins
-// 512 Mio, et la taille de la source de préférence), et un FAT32 (4 Gio par fichier) est signalé.
+// The destination before preparing the engines: it can be written, there is room left (at least 512 MiB, and
+// the source's size preferably), and a FAT32 (4 GiB per file) is flagged.
 std::optional<Refusal> destination_problem(const std::filesystem::path& output,
                                            const std::filesystem::path& source) {
   std::error_code error;
@@ -141,7 +141,7 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
       return Refusal{RefusalCode::FileUnwritable, std::format("écriture refusée : {}", core::to_utf8(dir))};
   }
   std::filesystem::remove(probe, error);
-  // Deux codes d'erreur : une source sans taille (flux) ne doit pas faire sauter le contrôle de la place.
+  // Two error codes: a source without a size (a stream) must not skip the room check.
   std::error_code space_error;
   std::error_code size_error;
   const auto space = std::filesystem::space(dir, space_error);
@@ -158,19 +158,19 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   return std::nullopt;
 }
 
-// --- Sortie, grade et puits ---
+// --- Output, grade and sink ---
 
-// La sortie de la chaîne avant la taille encodée : l'anneau (l'image de travail, doublée par SPAN), ou son
-// double quand Anime4K l'agrandit au rendu (FrameExport). L'anneau garde alors l'image de travail : le puits
-// CUDA, qui écrit l'anneau tel quel dans l'encodeur, se refuse de lui-même (taille autre, sink_blocker).
+// The chain's output before the encoded size: the ring (the work image, doubled by SPAN), or twice that when
+// Anime4K enlarges it at render time (FrameExport). The ring then keeps the work image: the CUDA sink, which
+// writes the ring as is into the encoder, refuses itself (other size, sink_blocker).
 ExportSize shaded_output(const ChainEngines& c) {
   const int factor = c.anime4k ? 2 : c.factor;
   return {.width = c.work.width * factor, .height = c.work.height * factor};
 }
 
-// Le grade HDR anime de l'export (export_grade) : ses paramètres pour la cible, et la pile de LUT du look en
-// HDR10. Au pic kExportPeakNits, sans vrai noir (l'écran du fichier n'est pas connu) ; en SDR, l'exposant de
-// BT.1886, comme sur un écran SDR.
+// The export's anime HDR grade (export_grade): its parameters for the target, and the look's LUT stack in
+// HDR10. At peak kExportPeakNits, without true black (the file's screen is not known); in SDR, BT.1886's
+// exponent, as on an SDR screen.
 struct ExportGraded {
   ExportGrade look = ExportGrade::None;
   std::optional<render::GradeParams> params;
@@ -197,15 +197,15 @@ ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInf
     return ExportGraded{};
   }
   if (out.look == ExportGrade::Hdr10)
-    out.looks = load_looks(s, paths::luts(p.paths)).luts;  // le SDR la coupe
+    out.looks = load_looks(s, paths::luts(p.paths)).luts;  // SDR turns it off
   return out;
 }
 
-// La conversion par libplacebo vers l'encodeur ouvert, avec le grade de l'export.
-// La lecture du fichier pour l'export, sans son ni sous-titres. Le grain AV1 est retiré au décodage quand
-// libplacebo rend l'export (sans sink) : il le remet comme l'écran (FrameExportSetup::grain_percent).
-// L'écriture directe par l'étage gpu (export_sink.h) n'a pas de libplacebo : elle n'écrit qu'une source sans
-// grain à remettre (AV1 avec le réglage Grain à 0, ou un autre codec), où le décodeur ne retire rien.
+// The conversion by libplacebo to the open encoder, with the export's grade. Reading the file for the export,
+// without sound or subtitles. AV1 grain is removed at decode time when libplacebo renders the export (without
+// a sink): it puts it back like the screen does (FrameExportSetup::grain_percent). Direct writing by the gpu
+// stage (export_sink.h) has no libplacebo: it only writes a source without grain to put back (AV1 with the
+// Grain setting at 0, or another codec), where the decoder removes nothing.
 PipelineConfig export_pipeline(const Player& p, const ChainEngines& c, bool sink) {
   media::DecoderOptions decoder =
       decoder_options(c.backend_name, p.screen.device(), p.screen.shared_devices(), c.held_extras());
@@ -227,14 +227,14 @@ FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, co
                           .grain_percent = grain};
 }
 
-// Une source AV1 dont le grain doit revenir (réglage Grain au-dessus de 0) passe par libplacebo, qui le
-// remet.
+// An AV1 source whose grain must come back (Grain setting above 0) goes through libplacebo, which puts it
+// back.
 bool av1_grain_to_restore(const media::TrackInfo& video, int grain) {
   return video.codec == "av1" && grain > 0;
 }
 
-// Sous CUDA avec NVENC à la taille de la chaîne, l'étage gpu écrit les images de l'encodeur
-// lui-même (export_sink.h) ; sinon le ring, rendu par libplacebo (placebo_export.h).
+// Under CUDA with NVENC at the chain's size, the gpu stage writes the encoder's frames itself
+// (export_sink.h); otherwise the ring, rendered by libplacebo (placebo_export.h).
 std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool yuv_targets, ExportSize size,
                                             ExportSize chain_size, const ExportDepth& depth,
                                             const ExportGraded& graded, bool av1_grain) {
@@ -267,9 +267,9 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   };
   const media::TrackInfo& video = p.video;
   const ExportSize source_size{video.width, video.height};
-  // Avant les moteurs, l'encodeur ou toute création de fichier, même pour une sortie paire ou sans SPAN.
+  // Before the engines, the encoder or any file creation, even for an even output or one without SPAN.
   if (const auto problem = export_source_problem(source_size)) return stopped(*problem);
-  // Le dossier de destination avant la préparation des moteurs, qui dure : un refus tardif la perdrait.
+  // The destination folder before preparing the engines, which takes time: a late refusal would waste it.
   if (auto problem = destination_problem(job.output, p.options.file)) return stopped(*problem);
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(job.chain), p.engines, unavailable);
@@ -285,8 +285,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                                                  "incompatible, pas de repli implicite",
                                                  work.width, work.height),
                            .key = std::string(kTemporalFixSizeKey)});
-  const RingRelease ring_release(p.screen);             // après le backend de l'export (A33-01)
-  auto prepared = prepare_chain(p, settings, nullptr);  // l'export rejoue la chaîne demandée, ou rien
+  const RingRelease ring_release(p.screen);             // after the export's backend
+  auto prepared = prepare_chain(p, settings, nullptr);  // the export replays the requested chain, or nothing
   if (!prepared) return stopped(prepared.error());
   if (!*prepared) return {.end = ExportEnd::Quit};
   ChainEngines& c = **prepared;
@@ -295,8 +295,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (const auto problem = export_size_problem(size)) return stopped(*problem);
   const Factor factor = c.interpolates() ? factor_of(settings) : Factor{};
   media::Rational rate = export_rate(video.frame_rate, factor);
-  if (rate.num <= 0) rate = export_rate({.num = 24'000, .den = 1'001}, factor);  // fréquence inconnue
-  // P3.91 : le nom proposé suit ce que les moteurs font vraiment (un moteur absent : ni ×2, ni 4K).
+  if (rate.num <= 0) rate = export_rate({.num = 24'000, .den = 1'001}, factor);  // unknown frame rate
+  // The offered name follows what the engines really do (a missing engine: neither ×2 nor 4K).
   std::filesystem::path out_path = job.output;
   const ExportSize planned_size = export_size(chain_output(job.chain, video.width, video.height),
                                               {.width = video.width, .height = video.height}, job.height);
@@ -307,17 +307,17 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     out_path = default_export_path(p.options.file, size, rate);
     log->info("export : renommé {} (ce que les moteurs font)", core::to_utf8(out_path.filename()));
   }
-  // Le RGB du ring garde le transfert et les primaires de la source. Libplacebo en a besoin pour le rendu
-  // et le redimensionnement, même quand le grade est coupé (source HDR, par exemple).
+  // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
+  // resizing, even when the grade is off (an HDR source, for instance).
   const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
   p.screen.set_source_color(source_color);
   const ExportGraded graded = graded_export(p, job, source_color);
-  // Le ring, la conversion et la file d'écriture : deux paires en vol si les voies le permettent.
+  // The ring, the conversion and the write queue: two pairs in flight if the lanes allow it.
   const ExportDepth depth = export_depth(c.one_lane ? 1 : c.backend->capabilities().lanes);
   show_loading(p.screen, p.ui, i18n::ui_tr("Opening the export"));
 
-  // Ordre de déclaration = ordre inverse de destruction : l'écriture, qui rend ses images aux
-  // tampons de la conversion, part avant elle ; les moteurs (prepared) partent les derniers.
+  // Declaration order = reverse destruction order: the writer, which returns its frames to the conversion
+  // buffers, goes before it; the engines (prepared) go last.
   std::unique_ptr<FrameExport> frames;
   auto writer = exporter::ExportWriter::open(exporter::WriterConfig{
       .source = p.options.file,
@@ -328,8 +328,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .height = size.height,
       .fps_num = rate.num,
       .fps_den = rate.den,
-      // Sans grade, la couleur que le rendu a lue (track_color) : un HDR10 sans matrice
-      // reste en BT.2020, au lieu de la supposition BT.709 du muxer (color_of).
+      // Without a grade, the colour the render read (track_color): an HDR10 that has no matrix
+      // stays in BT.2020, instead of the muxer's BT.709 assumption (color_of).
       .color = export_color(graded.look).value_or(source_color),
       .codec = job.codec,
       .quality = job.quality,
@@ -373,7 +373,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
           if (!ring) return std::unexpected(std::move(ring.error()));
           slots = std::move(*ring);
         }
-        // Sans horloge : aucune paire sautée pour retard, chaque image intermédiaire est faite.
+        // Without a clock: no pair skipped for lateness, each intermediate frame is made.
         UpscaleSetup setup = c.upscale(settings, live, nullptr, width, height, std::move(slots));
         setup.yuv_slots = sink;
         return UpscaleStage::start(std::move(stage), std::move(setup));
@@ -389,9 +389,9 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   log->info("export : profil {} : {} slots, {} tampons de conversion, file d'écriture de {}",
             depth.throughput ? "débit" : "mémoire", depth.ring_slots, depth.buffers, depth.queue);
 
-  std::deque<RingFrame> waiting;          // reçues du thread gpu, pas encore converties
-  std::optional<exporter::Picture> held;  // puits : prise au slot, refusée par la file pleine
-  std::int64_t head_since = 0;            // puits : depuis quand la première image attend son signal
+  std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
+  std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
+  std::int64_t head_since = 0;            // sink: since when the first frame has been waiting for its signal
   bool ended = false;                     // StreamEnded vu
   std::optional<Refusal> failure;
   std::optional<ExportEnd> interrupted;
@@ -407,7 +407,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   while (true) {
     const bool was_armed = cancel_armed_at.has_value();
     interrupted = poll_export_events(p.screen, details, cancel_armed_at);
-    if (was_armed != cancel_armed_at.has_value()) shown_at = 0;  // le libellé change tout de suite
+    if (was_armed != cancel_armed_at.has_value()) shown_at = 0;  // the label changes at once
     if (interrupted) break;
     if (auto refused = (*writer)->failure()) {
       failure = std::move(*refused);
@@ -424,7 +424,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       moved = true;
     }
     if (failure) break;
-    // Lu avant de vider la boîte : le thread gpu poste ses RingFrame avant de se dire au repos.
+    // Read before emptying the mailbox: the gpu thread posts its RingFrames before reporting itself idle.
     const bool drained = ended && (*pipeline)->video_idle();
     (*pipeline)->pump();
     while (auto message = try_take((*pipeline)->inbox())) {
@@ -440,7 +440,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                  *message);
     }
     if (failure) break;
-    // Puits : chaque image finie part à l'écriture dans l'ordre, son slot repart avec une image neuve.
+    // Sink: each finished frame goes to writing in order, its slot leaves again with a new frame.
     while (sink) {
       if (!held) {
         if (waiting.empty()) break;
@@ -465,7 +465,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
         ++converted;
         moved = true;
       }
-      if (!(*writer)->try_push(std::move(*held))) break;  // refusée : l'image reste à held
+      if (!(*writer)->try_push(std::move(*held))) break;  // refused: the frame stays in held
       held.reset();
     }
     if (failure) break;
@@ -514,7 +514,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     if (!moved) SDL_Delay(1);
   }
 
-  std::string truncated;  // la source n'a pas pu être relue jusqu'au bout pour les pistes copiées
+  std::string truncated;  // the source could not be read to the end for the copied tracks
   if (!interrupted && !failure) {
     show_loading(p.screen, p.ui, i18n::ui_tr("Finishing the export"));
     if (auto finished = (*writer)->finish(); !finished)
@@ -524,8 +524,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   }
   const double elapsed = static_cast<double>(host_now_us() - started) / 1e6;
   const exporter::WriterProgress written = (*writer)->progress();
-  // Ordre d'arrêt : les slots rendus, les threads arrêtés, l'écriture (abandonnée si elle n'est pas
-  // finie : le fichier partiel est supprimé), la conversion, puis les moteurs avant leur backend.
+  // Shutdown order: the slots returned, the threads stopped, the writing (abandoned if it is not finished:
+  // the partial file is deleted), the conversion, then the engines before their backend.
   for (const RingFrame& frame : waiting)
     static_cast<void>((*pipeline)->stages().slot_free(sink ? release_of(frame) : p.screen.retire(frame)));
   waiting.clear();
@@ -534,7 +534,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   pipeline->reset();
   writer->reset();
   frames.reset();
-  sink.reset();  // attend les écritures YUV en vol : le backend vit encore
+  sink.reset();  // waits for the YUV writes in flight: the backend is still alive
   prepared->reset();
 
   if (interrupted == ExportEnd::Quit) return {.end = ExportEnd::Quit};

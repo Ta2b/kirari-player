@@ -1,4 +1,4 @@
-// Lecture minimale d'un JSON connu (json_scan.h).
+// Minimal reading of a known JSON (json_scan.h).
 #include "app/play/system/json_scan.h"
 
 #include <format>
@@ -9,7 +9,7 @@
 namespace kirari::app::play {
 namespace {
 
-// La position de la valeur de « "key": » (blancs sautés), ou npos.
+// The position of the value of ""key":" (whitespace skipped), or npos.
 std::size_t value_of(std::string_view text, std::string_view key) {
   const std::string quoted = std::format("\"{}\"", key);
   const std::size_t at = text.find(quoted);
@@ -19,7 +19,7 @@ std::size_t value_of(std::string_view text, std::string_view key) {
   return text.find_first_not_of(" \t\r\n", colon + 1);
 }
 
-// Le point de code de quatre chiffres hexadécimaux, ou rien.
+// The code point of four hexadecimal digits, or nothing.
 std::optional<char32_t> hex4(std::string_view digits) {
   if (digits.size() < 4) return std::nullopt;
   char32_t value = 0;
@@ -56,7 +56,7 @@ void append_utf8(std::string& out, char32_t c) {
   }
 }
 
-// \uXXXX à raw[at] (après la barre), paire de substitution comprise ; at avance sur ce qui est lu.
+// \uXXXX at raw[at] (after the backslash), surrogate pair included; at moves past what is read.
 std::optional<char32_t> unicode_escape(std::string_view raw, std::size_t& at) {
   const auto high = hex4(raw.substr(at + 1));
   if (!high) return std::nullopt;
@@ -82,7 +82,7 @@ char simple_escape(char c) {
     case 'f':
       return '\f';
     default:
-      return c;  // \", \\ et \/
+      return c;  // \", \\ and \/
   }
 }
 

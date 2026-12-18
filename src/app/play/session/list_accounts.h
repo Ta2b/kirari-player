@@ -1,8 +1,7 @@
-// Les comptes d'AniList et de MyAnimeList auxquels Kirari est connecté (lot 9, suivi des listes) : le jeton
-// de chacun, son renouvellement (MyAnimeList seul) et le nom de l'utilisateur, que le menu montre. Rangés
-// dans list-accounts.tsv, à côté de play.toml mais à part : un fichier lisible du seul utilisateur
-// (private_file.h), jamais copié dans un rapport de problème. Une ligne par service : service, jeton, jeton
-// de renouvellement ou vide, fin de validité (secondes Unix, 0 : inconnue), nom.
+// The AniList and MyAnimeList accounts Kirari is connected to (list tracking): each one's token, its renewal
+// (MyAnimeList only) and the user's name, which the menu shows. Kept in list-accounts.tsv, next to play.toml
+// but apart: a file readable by the user alone (private_file.h), never copied into a problem report. One line
+// per service: service, token, renewal token or empty, expiry (Unix seconds, 0: unknown), name.
 #pragma once
 
 #include <cstdint>
@@ -19,13 +18,13 @@ namespace kirari::app::play {
 
 enum class ListService : std::uint8_t { AniList, MyAnimeList };
 
-std::string_view service_key(ListService service);  // « anilist », « myanimelist »
+std::string_view service_key(ListService service);  // "anilist", "myanimelist"
 
 struct ListAccount {
   std::string token;
-  std::string refresh;         // MyAnimeList : renouvelle le jeton sans repasser par le navigateur
-  std::int64_t expires_s = 0;  // secondes Unix ; 0 : inconnue
-  std::string user;            // le nom du compte, pour « Connected as … »
+  std::string refresh;         // MyAnimeList: renews the token without going through the browser again
+  std::int64_t expires_s = 0;  // Unix seconds; 0: unknown
+  std::string user;            // the account's name, for "Connected as …"
   bool operator==(const ListAccount&) const = default;
 };
 
@@ -41,19 +40,19 @@ struct ListAccounts {
   bool operator==(const ListAccounts&) const = default;
 };
 
-// Ce que le fichier garde ; une ligne illisible est ignorée (le compte se reconnecte), un fichier absent ne
-// donne aucun compte.
+// What the file keeps; an unreadable line is ignored (the account reconnects), a missing file gives no
+// account.
 ListAccounts read_list_accounts(const std::filesystem::path& file);
 std::expected<void, Refusal> save_list_accounts(const std::filesystem::path& file,
                                                 const ListAccounts& accounts);
-// Lit, change et réécrit sous le même verrou : une connexion, une déconnexion et un jeton renouvelé en même
-// temps ne s'effacent pas l'un l'autre. Un fichier présent mais illisible est refusé sans réécriture (il
-// garde les autres comptes). Rend les comptes écrits.
+// Reads, changes and rewrites under the same lock: a connection, a disconnection and a renewed token at the
+// same time do not erase one another. A file present but unreadable is refused without rewriting (it keeps
+// the other accounts). Returns the written accounts.
 std::expected<ListAccounts, Refusal> update_list_accounts(const std::filesystem::path& file,
                                                           const std::function<void(ListAccounts&)>& change);
 
-// Un jeton n'a que les caractères d'un JWT ou d'un jeton opaque : rien qui casse une ligne du fichier ou
-// l'en-tête que curl envoie.
+// A token only has the characters of a JWT or an opaque token: nothing that breaks a line of the file or the
+// header curl sends.
 bool plausible_token(std::string_view token);
 
 }  // namespace kirari::app::play

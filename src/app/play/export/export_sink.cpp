@@ -1,4 +1,4 @@
-// Le puits CUDA de l'export ; le contrat est dans export_sink.h.
+// The export's CUDA sink; the contract is in export_sink.h.
 #include "app/play/export/export_sink.h"
 
 #include <algorithm>
@@ -49,7 +49,7 @@ FrameSource pool_frames(AVBufferRef* frames) {
   return [frames]() -> std::expected<exporter::OwnedFrame, Refusal> {
     exporter::OwnedFrame frame(av_frame_alloc());
     if (!frame) return refuse(RefusalCode::GpuMemoryExhausted, "export : image de l'encodeur");
-    // Le pool de l'encodeur grandit à la demande (VideoEncoder l'alloue d'avance pour l'export).
+    // The encoder's pool grows on demand (VideoEncoder allocates it ahead for the export).
     if (const int err = av_hwframe_get_buffer(frames, frame.get(), 0); err < 0) {
       return refuse(RefusalCode::GpuMemoryExhausted, std::format("export : av_hwframe_get_buffer : {}", err));
     }
@@ -105,7 +105,7 @@ std::expected<std::shared_ptr<ExportSink>, Refusal> ExportSink::open(ExportSinkS
     auto frame = s.frames();
     if (!frame) return std::unexpected(std::move(frame.error()));
     const AVFrame& made = **frame;
-    sink->frames_.push_back(std::move(*frame));  // rendue par le destructeur, même refusée
+    sink->frames_.push_back(std::move(*frame));  // returned by the destructor, even when refused
     if (auto ok = sink->check(made); !ok) return std::unexpected(std::move(ok.error()));
     sink->descs_.push_back(
         RingSlotDesc{.index = i, .generation = s.generation, .width = s.width, .height = s.height});
@@ -115,7 +115,7 @@ std::expected<std::shared_ptr<ExportSink>, Refusal> ExportSink::open(ExportSinkS
 }
 
 ExportSink::~ExportSink() {
-  // Les écritures promises et pas encore signalées : le GPU écrit peut-être encore leurs images.
+  // The writes promised and not yet signalled: the GPU may still be writing their frames.
   const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(kDrainTimeoutUs);
   bool drained = false;
   while (true) {
@@ -129,7 +129,7 @@ ExportSink::~ExportSink() {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   if (!drained) {
-    // Un rappel du backend peut encore venir : ses signaux et les images restent, perdus.
+    // A backend callback can still come: its signals and the frames stay, lost.
     log_channel("app")->warn("export : écritures YUV jamais signalées, leurs images ne sont pas rendues");
     [[maybe_unused]] const Fences* kept = fences_.release();
     for (exporter::OwnedFrame& frame : frames_) [[maybe_unused]]
@@ -156,10 +156,10 @@ std::expected<void, Refusal> ExportSink::check(const AVFrame& frame) const {
 
 gpu::YuvTarget ExportSink::target(std::uint32_t slot, std::uint64_t done_value) const {
   const std::scoped_lock lock(mutex_);
-  if (slot >= frames_.size()) return {};  // write_yuv refuse une cible vide
+  if (slot >= frames_.size()) return {};  // write_yuv refuses an empty target
   const AVFrame& frame = *frames_[slot];
   issued_[slot] = std::max(issued_[slot], done_value);
-  // En mémoire CUDA, data est l'adresse d'appareil : FFmpeg ne la déréférence pas.
+  // In CUDA memory, data is the device address: FFmpeg does not dereference it.
   return gpu::YuvTarget{.luma = std::bit_cast<std::uintptr_t>(frame.data[0]),
                         .chroma = std::bit_cast<std::uintptr_t>(frame.data[1]),
                         .luma_pitch = static_cast<std::size_t>(frame.linesize[0]),

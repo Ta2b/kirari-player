@@ -1,5 +1,5 @@
-// L'assistant dans la fenêtre du lecteur (engine_screen.h) : boucle de l'écran, calibration, enregistrement
-// des choix, intégration au système, ouverture du backend et changement de moteur pendant la lecture.
+// The assistant in the player's window (engine_screen.h): screen loop, calibration, saving the choices,
+// system integration, opening the backend and switching engine during playback.
 #include "app/play/ui/engine_screen.h"
 
 #include <algorithm>
@@ -46,13 +46,12 @@
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
-// --- Boucle de l'écran ---
+// --- Screen loop ---
 
 namespace {
 
-// L'assistant suit la souris : ~60 images par seconde tant qu'un événement vient d'arriver. Sans événement
-// depuis une seconde, quatre images par seconde suffisent au texte et ne tiennent pas la carte éveillée
-// (A25-15).
+// The assistant follows the mouse: ~60 frames per second as long as an event has just arrived. Without an
+// event for a second, four frames per second are enough for the text and do not keep the card awake.
 constexpr std::int32_t kWelcomeFrameMs = 16;
 constexpr std::int32_t kWelcomeIdleFrameMs = 250;
 constexpr std::int64_t kWelcomeIdleAfterUs = 1'000'000;
@@ -61,7 +60,7 @@ constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
 }
 
-// La navigation au clavier de l'interface, le temps de l'écran (A25-14).
+// Keyboard navigation of the interface, for the duration of the screen.
 class KeyboardNav {
  public:
   explicit KeyboardNav(PlayerUi& ui) : ui_(ui) { ui_.set_keyboard_nav(true); }
@@ -73,8 +72,8 @@ class KeyboardNav {
   PlayerUi& ui_;
 };
 
-// L'écran jusqu'à « Commencer » ou « Annuler » ; rien si l'utilisateur quitte. Les touches d'essai
-// (--keys) qui tombent pendant l'écran y sont pressées, comptées depuis son ouverture.
+// The screen until "Start" or "Cancel"; nothing if the user quits. The trial keys (--keys) that fall during
+// the screen are pressed there, counted from its opening.
 std::expected<std::optional<FirstRunView>, Refusal> welcome(
     PlaceboScreen& screen, PlayerUi& ui, FirstRunView view, const PlayOptions& options, std::size_t& next_key,
     SnapshotPlan& snapshot, int& furthest, const std::function<void(FirstRunView&)>& on_step) {
@@ -84,9 +83,9 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
   std::size_t at = view.wizard.at;
   std::int64_t last_event_us = started;
   const KeyboardNav nav(ui);
-  DeferredDrops drops;  // la vidéo d'un second lancement attend la fin de l'assistant (B29-04)
+  DeferredDrops drops;  // the video of a second launch waits for the end of the assistant
   while (!view.done && !view.cancelled) {
-    // P3.3 : chaque « Suivant », « Passer » ou « Précédent » enregistre les choix faits jusque-là.
+    // Each "Next", "Skip" or "Back" saves the choices made so far.
     if (view.wizard.at != at) {
       at = view.wizard.at;
       if (on_step) on_step(view);
@@ -117,7 +116,7 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
     snapshot.maybe(screen, started);
     if (auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)}); !shown)
       return std::unexpected(std::move(shown.error()));
-    // Une image toutes les 16 ms (250 ms au repos), plus tôt si un événement arrive.
+    // One frame every 16 ms (250 ms at rest), earlier if an event arrives.
     const bool scripted = next_key < options.keys.size() || snapshot.path.has_value();
     (void)SDL_WaitEventTimeout(nullptr, welcome_wait_ms(host_now_us() - last_event_us, scripted));
   }
@@ -132,7 +131,7 @@ std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted) {
 
 namespace {
 
-// « Laptop GPU » depuis les RTX 30, « with Max-Q Design » sur les portables RTX 20 (A37-04).
+// "Laptop GPU" since the RTX 30, "with Max-Q Design" on RTX 20 laptops.
 bool laptop_gpu(std::string_view name) {
   return name.find("Laptop") != std::string_view::npos || name.find("Max-Q") != std::string_view::npos;
 }
@@ -143,7 +142,7 @@ bool laptop_gpu(std::string_view name) {
 
 namespace {
 
-// Les essais de la calibration sur l'écran de cette fenêtre, dans le dossier des données.
+// The calibration trials on this window's screen, in the data folder.
 BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                             const std::filesystem::path& data_dir) {
   return BenchPlan{.executable = paths.executable,
@@ -159,22 +158,22 @@ BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
 
 }  // namespace
 
-// La calibration de la machine de l'assistant (machine_calibration.h) sur son thread : l'utilisateur ne voit
-// qu'une barre de chargement. Rien si la fenêtre se ferme ; une calibration annulée ou qui échoue rend base
-// tel quel (A25-06) : l'Auto estimé au premier lancement, la chaîne Personnalisée de qui refait le banc.
+// The calibration of the assistant's machine (machine_calibration.h) on its thread: the user only sees a
+// loading bar. Nothing if the window closes; a cancelled or failed calibration returns base as it is: the
+// Auto estimated at the first launch, the Custom chain of whoever runs the bench again.
 std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
                                                 const std::filesystem::path& data_dir, PlaySettings base) {
   const auto log = log_channel("app");
   struct Shared {
     std::mutex mutex;
     float fraction = 0.0F;
-    std::int64_t changed_us = 0;  // quand fraction a bougé
-    BenchProgress progress;       // la note d'une construction de moteur (bench_steps.h)
+    std::int64_t changed_us = 0;  // when fraction has moved
+    BenchProgress progress;       // the note of an engine build (bench_steps.h)
     std::optional<std::expected<MachineCalibration, Refusal>> result;
   };
   auto shared = std::make_shared<Shared>();
   BenchPlan plan = screen_bench_plan(screen, paths, data_dir);
-  plan.shown = &shared->progress;  // vit autant que shared, que le thread garde
+  plan.shown = &shared->progress;  // lives as long as shared, which the thread keeps
   shared->changed_us = host_now_us();
   const int height = plan.display_height;
   const Tier tier = estimate_tier(gpu_facts(screen)).tier;
@@ -196,11 +195,11 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
     log->warn("calibration de la machine : {}", worker.error().detail);
     return base;
   }
-  const AwakeWhile awake;  // jusqu'à vingt minutes sans toucher à rien
+  const AwakeWhile awake;  // up to twenty minutes without touching anything
   bool watch_now = false;
-  bool show_failed = false;  // l'échec de l'affichage est déjà journalisé
+  bool show_failed = false;  // the display failure is already logged
   std::vector<Input> ignored;
-  DeferredDrops drops;  // la vidéo d'un second lancement attend la fin de la calibration (B29-04)
+  DeferredDrops drops;  // the video of a second launch waits for the end of the calibration
   while (true) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -209,11 +208,10 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
         worker->request_stop();
         return std::nullopt;
       }
-      (void)ui.handle(event, host_now_us(), ignored);  // le bouton « Annuler et regarder »
+      (void)ui.handle(event, host_now_us(), ignored);  // the "Cancel and watch" button
     }
     ignored.clear();
-    // P3.10 : la calibration abandonnée garde les réglages d'avant (ceux de l'assistant au premier
-    // lancement).
+    // The abandoned calibration keeps the previous settings (those of the assistant at the first launch).
     if (watch_now) {
       worker->request_stop();
       log->info("calibration de la machine annulée : réglages inchangés");
@@ -223,8 +221,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
     {
       const std::scoped_lock lock(shared->mutex);
       if (shared->result) break;
-      // P3.13 : la barre avance aussi pendant un essai long (une construction), sans atteindre l'étape
-      // suivante.
+      // The bar also moves forward during a long trial (a build), without reaching the next step.
       const double waited = static_cast<double>(host_now_us() - shared->changed_us) / 1e6;
       const std::string building = shared->progress.get().note;
       view = PrepareView{.label = building.empty() ? i18n::ui_tr("Calibrating this machine")
@@ -234,9 +231,9 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
                          .watch_now = &watch_now};
     }
     if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(host_now_us(), view)}); !shown) {
-      // Le GPU perdu (TDR, veille) : inutile de calibrer plus longtemps, les essais en cours sont arrêtés et
-      // la lecture, qui voit la même perte, relance le lecteur. Toute autre erreur ne se journalise qu'une
-      // fois au lieu de dix par seconde.
+      // GPU lost (TDR, sleep): no use calibrating any longer, the trials in progress are stopped and
+      // playback, which sees the same loss, restarts the player. Any other error is only logged once instead
+      // of ten times per second.
       if (shown.error().code == RefusalCode::DeviceLost) {
         worker->request_stop();
         log->warn("calibration de la machine : GPU perdu ({}) ; réglages inchangés", shown.error().detail);
@@ -255,26 +252,26 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
     ui.controls().defer(i18n::ui_tr("Machine calibration failed: settings unchanged (see log)"));
     return base;
   }
-  // Auto calibré : le lecteur relit les bornes mesurées (calibration.toml) et refait la chaîne pour chaque
-  // vidéo ; la chaîne mesurée, ses modèles compris, reste écrite pour qui repasse en Personnalisé.
+  // Calibrated Auto: the player reads the measured bounds again (calibration.toml) and rebuilds the chain for
+  // each video; the measured chain, its models included, stays written for whoever switches back to Custom.
   PlaySettings calibrated =
       candidate_settings((*shared->result)->chosen, std::move(base), (*shared->result)->models);
   calibrated.preset = Preset::Auto;
-  // Le résultat se dit (chaîne retenue, cadence, ce qui a été abaissé) au lieu de rester au journal.
+  // The result is reported (chain kept, cadence, what was lowered) instead of staying in the log.
   const std::string notice = calibration_notice(**shared->result);
   log->info("calibration de la machine : {}", notice);
   ui.controls().defer(i18n::Translated::data(notice));
   return calibrated;
 }
 
-// --- Choix de l'assistant, enregistrement et intégration ---
+// --- Assistant choices, saving and integration ---
 
 namespace {
 
-// Ce que l'assistant dit de cet hôte : l'écran, et s'il s'agit d'un portable (A25-03).
+// What the assistant says about this host: the screen, and whether it is a laptop.
 std::string display_text(int height, double hertz) {
   if (height <= 0) return {};
-  // Une fréquence non lue (0) n'est pas dite : « 0 Hz » se lirait comme un écran éteint.
+  // An unread frequency (0) is not stated: "0 Hz" would read as a screen turned off.
   return hertz > 0.0 ? i18n::tr_format("Display {}p · {:.0f} Hz", height, hertz)
                      : i18n::tr_format("Display {}p", height);
 }
@@ -285,17 +282,17 @@ void host_notes(FirstRunView& view, const GpuFacts& gpu, SDL_Window* window) {
   if (height > 0) view.display_line = display_text(height, display_refresh_hz(window));
 }
 
-// L'assistant part des réglages en place dès que play.toml existe : repris en route (P3.3), relancé par
-// --first-run ou depuis les paramètres (A25-09). Chaque « Suivant » récrit play.toml avec les écrans pas
-// encore vus : partis des défauts, ils effaceraient « Jamais » ou la langue audio d'un poste déjà réglé.
+// The assistant starts from the settings in place as soon as play.toml exists: resumed along the way, run
+// again with --first-run or from the settings. Each "Next" rewrites play.toml with the screens not yet seen:
+// starting from the defaults, they would erase "Never" or the audio language of a machine already set up.
 void start_from_saved(Wizard& wizard, const std::filesystem::path& play_path) {
   std::error_code missing;
   if (!std::filesystem::exists(play_path, missing)) return;
   if (auto play = load_settings(play_path)) resume_choices(wizard, *play);
 }
 
-// Les réglages d'avant l'assistant, gardés quand il commence au premier écran (pas quand il reprend en
-// route : la copie de son vrai début reste) ; Général > Application > Avancé les reprend.
+// The settings from before the assistant, kept when it starts at the first screen (not when it resumes along
+// the way: the copy of its real start stays); General > Application > Advanced takes them back.
 void keep_before_wizard(const std::filesystem::path& play_path) {
   std::error_code error;
   if (!std::filesystem::is_regular_file(play_path, error)) return;
@@ -304,13 +301,12 @@ void keep_before_wizard(const std::filesystem::path& play_path) {
   if (error) log_channel("app")->warn("assistant : réglages d'avant non gardés ({})", error.message());
 }
 
-// « Ouvrir avec » et le lecteur par défaut, sur un thread, la fenêtre pompée (A25-07) : sous Linux
-// update-desktop-database et xdg-mime prennent jusqu'à des dizaines de secondes sur un disque lent, et KDE
-// proposerait de tuer la fenêtre figée.
+// "Open with" and the default player, on a thread, the window pumped: under Linux update-desktop-database and
+// xdg-mime take up to tens of seconds on a slow disk, and KDE would offer to kill the frozen window.
 void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& engines) {
   const auto log = log_channel("app");
   const PlayerPlace place = place_of(paths);
-  // Une fois, sans confirmation (elle ajoute une entrée, ne prend la place de personne).
+  // Once, without confirmation (it adds an entry, it takes nobody's place).
   std::optional<std::string> just_registered;
   if (!engines.open_with_registered) {
     if (auto registered = run_pumped<std::string>("open-with", [place] { return register_player(place); })) {
@@ -321,9 +317,9 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
       log->warn("Ouvrir avec : {}", registered.error().detail);
     }
   }
-  // Lecteur par défaut demandé à l'écran Finitions (P3.18).
+  // Default player requested at the Finishing touches screen.
   if (!make_default_requested(wizard)) return;
-  // Inscrit à l'instant : le lecteur par défaut ne le réinscrit pas (A25-07).
+  // Registered just now: the default player does not register it again.
   const auto make_default = [place, just_registered] {
     return just_registered ? default_once_registered(*just_registered) : choose_as_default(place);
   };
@@ -333,8 +329,8 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
     log->warn("lecteur par défaut : {}", made.error().detail);
 }
 
-// La langue change en direct à l'écran Bienvenue : les textes déjà faits sont refaits dans la nouvelle
-// (B25-02). Les données (carte, moteurs, niveau, écran) sont copiées ici, la vue partant ailleurs.
+// The language changes live on the Welcome screen: the texts already made are remade in the new one. The data
+// (card, engines, level, screen) are copied here, the view going elsewhere.
 std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here, core::Settings saved,
                                                  Tier tier, int height, double hertz) {
   return [gpu = std::move(gpu), here, saved = std::move(saved), tier, height, hertz](FirstRunView& shown) {
@@ -351,7 +347,7 @@ std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here,
   };
 }
 
-// P3.3 : ce que l'assistant a choisi jusque-là, écrit à chaque « Suivant », « Passer » ou « Précédent ».
+// What the assistant has chosen so far, written at each "Next", "Skip" or "Back".
 void save_wizard_progress(const std::filesystem::path& engines_path, const std::filesystem::path& play_path,
                           const FirstRunView& shown, core::Settings& engines) {
   const auto log = log_channel("app");
@@ -365,8 +361,8 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
     log->warn("{}", written.error().detail);
 }
 
-// L'écran du banc : lancé en y arrivant, borné par les goûts, sur les réglages choisis jusque-là (la
-// stabilité et le grade jouent pendant les essais) ; arrêté quand on le quitte avant sa fin.
+// The bench screen: started on arriving there, bounded by the preferences, on the settings chosen so far
+// (stability and the grade play during the trials); stopped when leaving it before its end.
 void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesystem::path& play_path,
                   Tier tier) {
   const Wizard& wizard = shown.wizard;
@@ -388,7 +384,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   shown.bench->start(base, calibration_wish(wizard));
 }
 
-// La calibration finie de l'assistant ; rien s'il n'a pas mesuré, a été annulé ou a échoué.
+// The assistant's finished calibration; nothing if it did not measure, was cancelled or failed.
 std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
   if (!view.bench || skipped(view.wizard, WizardStep::Bench)) return std::nullopt;
   auto result = view.bench->result();
@@ -400,7 +396,7 @@ std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
   return std::move(**result);
 }
 
-// La fin de l'assistant : réglages (l'Auto calibré, ou estimé pour la carte) et inscription.
+// The end of the assistant: settings (the calibrated Auto, or estimated for the card) and registration.
 void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settings& engines,
                    const std::filesystem::path& play_path, Tier tier) {
   const auto log = log_channel("app");
@@ -422,7 +418,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
 
 }  // namespace
 
-// --- L'assistant ---
+// --- The assistant ---
 
 std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Settings& engines,
                                                bool during_playback, std::size_t& next_key,
@@ -430,8 +426,8 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const auto log = log_channel("app");
   const GpuFacts gpu = gpu_facts(s.screen);
   log->info("assistant : {}", gpu_line(gpu));
-  // La langue d'avant l'assistant : choisie à l'écran Bienvenue, appliquée en direct, elle revient si l'on
-  // annule (B25-03).
+  // The language from before the assistant: chosen at the Welcome screen, applied live, it comes back if
+  // cancelled.
   const i18n::Language language_before = i18n::language();
   const EnginesHere here = engines_here(s.paths);
   FirstRunView view = first_run_view(gpu, here, engines);
@@ -439,7 +435,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.during_playback = during_playback;
   const TierEstimate estimate = estimate_tier(gpu);
   const bool from_start = s.options.first_run || s.restart_wizard;
-  view.facts.hdr_display = s.screen.hdr_output();  // « Couleurs HDR » n'est proposé qu'à un écran en HDR
+  view.facts.hdr_display = s.screen.hdr_output();  // "HDR colours" is only offered to a screen in HDR
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
   view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
   view.tier_detail = std::string(tier_summary(estimate.tier));
@@ -457,7 +453,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
       welcome(s.screen, s.ui, std::move(view), s.options, next_key, snapshot, furthest, on_step);
   if (!chosen_view) return std::unexpected(std::move(chosen_view.error()));
   if (!*chosen_view) {
-    // Fermé en route : l'assistant reprendra après le dernier écran vu.
+    // Closed along the way: the assistant will resume after the last screen seen.
     if (!during_playback && furthest > engines.first_run_step) {
       engines.first_run_step = furthest;
       if (auto written = core::save_settings(s.engines_path, engines); !written)
@@ -475,7 +471,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   return true;
 }
 
-// --- Bibliothèque du backend ---
+// --- Backend library ---
 
 std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths) {
   std::vector<std::filesystem::path> out;
@@ -497,14 +493,14 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Playe
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe) {
   const std::vector<std::filesystem::path> candidates = preferred_first(backend_candidates(paths), engines);
-  // Charger un backend et créer l'instance d'essai peut prendre plusieurs secondes : sur un thread, la
-  // fenêtre pompée (P2.12).
-  // Des copies : la croix laisse ce thread à son sort, l'appelant rend la main (pumped_task.h).
+  // Loading a backend and creating the trial instance can take several seconds: on a thread, the window
+  // pumped. Copies: the close button leaves this thread to its fate, the caller gets control back
+  // (pumped_task.h).
   auto library = run_pumped<std::shared_ptr<BackendLibrary>>(
       "backend", [within = backends_within(candidates, engines), probe] {
         return BackendLibrary::choose(within, probe);
       });
-  // Un moteur préféré qui refuse l'appareil laisse sa place sans bruit : sa raison va au journal.
+  // A preferred engine that refuses the device gives up its place quietly: its reason goes to the log.
   if (library) note_engine_facts(core::to_utf8((*library)->path().filename()), (*library)->passed_over());
   if (library && !(*library)->passed_over().empty())
     log_channel("app")->warn("moteurs : refus avant {} :{}", core::to_utf8((*library)->path().filename()),
@@ -512,7 +508,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Playe
   return library;
 }
 
-// --- Changement de moteur pendant la lecture ---
+// --- Engine switch during playback ---
 
 std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange& request) {
   const auto log = log_channel("app");
@@ -550,8 +546,8 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   const std::string name =
       now ? std::string(engine_label(*now)) : core::to_utf8(p.library->path().filename());
   if (use != nullptr && now != use->id) {
-    // CUDA refusé sur une carte qui n'est pas NVIDIA alors qu'une RTX est dans le poste (portable à deux
-    // cartes) : la cause se dit, avec où la changer (B37-01).
+    // CUDA refused on a card that is not NVIDIA while an RTX is in the machine (laptop with two cards): the
+    // cause is stated, with where to change it.
     const auto cards = p.screen.device_names();
     const bool rtx_elsewhere =
         use->id == core::EngineId::Cuda && gpu_facts(p.screen).vendor != GpuVendor::Nvidia &&
@@ -577,7 +573,7 @@ std::string fallback_note(const core::Settings& engines, const std::filesystem::
     if (const std::string problem = cuda_driver_problem(gpu); !problem.empty())
       return i18n::tr_format("{}: {} replaces it.", problem, engine_label(*in_use));
   }
-  // C31-04 : le pilote refusé par le runtime du moteur (cudaErrorInsufficientDriver) : le geste qui aide.
+  // The driver refused by the engine's runtime (cudaErrorInsufficientDriver): the action that helps.
   if (refused == RefusalCode::SdkRejected)
     return i18n::tr_format("{} needs a newer graphics driver: update it. {} replaces it until then.",
                            engine_label(*preferred), engine_label(*in_use));

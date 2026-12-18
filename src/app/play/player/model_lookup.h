@@ -1,7 +1,6 @@
-// Les fichiers des modèles d'une lecture : l'option de la ligne de commande l'emporte, puis le choix du menu
-// (un nom de fichier à côté du modèle par défaut), puis le modèle par défaut ; le dossier du modèle par
-// défaut donne la liste du menu. Le catalogue et les crans, eux, sont des règles de la chaîne
-// (model_choice.h).
+// The model files of a playback: the command-line option wins, then the menu's choice (a file name next to
+// the default model), then the default model; the default model's folder gives the menu's list. The catalogue
+// and the levels are chain rules (model_choice.h).
 #pragma once
 
 #include <expected>
@@ -20,21 +19,21 @@ namespace kirari::app::play {
 
 struct PlayerPaths;
 
-// SPAN : --model, sinon settings.model s'il est au catalogue, sinon le modèle par défaut ; le menu propose le
-// catalogue présent dans le dossier. bundled : les modèles livrés avec le lecteur (default_model_candidates),
-// cherchés en dernier.
+// SPAN: --model, otherwise settings.model if it is in the catalogue, otherwise the default model; the menu
+// offers the catalogue present in the folder. bundled: the models shipped with the player
+// (default_model_candidates), looked up last.
 std::expected<ModelChoice, Refusal> choose_model(const PlayOptions& options,
                                                  const std::filesystem::path& home,
                                                  const PlaySettings& settings,
                                                  const std::filesystem::path& bundled = {});
-// RIFE : --rife-model, sinon settings.rife_model s'il est au catalogue, sinon le premier de
-// preference présent. Un choix absent du dossier est signalé au journal et le défaut le remplace.
+// RIFE: --rife-model, otherwise settings.rife_model if it is in the catalogue, otherwise the first of
+// preference present. A choice missing from the folder is reported to the log and the default replaces it.
 std::expected<ModelChoice, Refusal> choose_rife_model(
     const PlayOptions& options, const std::filesystem::path& home, const PlaySettings& settings,
     std::span<const std::string_view> preference = kRifeForRtx, const std::filesystem::path& bundled = {});
-// Où chercher les graphes de DistilDRBA et de GMFSS : le dossier donné (--gmfss-dir), à côté du modèle RIFE
-// choisi, dans les dossiers RIFE, puis dans ceux des modèles rangés hors du paquet (dossier des données,
-// ~/kirari/models/rife). GMFSS cherche aussi le voisin « gmfss » de chacun (gmfss_places).
+// Where to look for DistilDRBA's and GMFSS's graphs: the given folder (--gmfss-dir), next to the chosen RIFE
+// model, in the RIFE folders, then in those of the models stored outside the package (data folder,
+// ~/kirari/models/rife). GMFSS also looks in the "gmfss" neighbour of each (gmfss_places).
 std::vector<std::filesystem::path> motion_model_dirs(const PlayerPaths& paths,
                                                      const std::optional<ModelChoice>& rife,
                                                      const std::optional<std::filesystem::path>& given = {});

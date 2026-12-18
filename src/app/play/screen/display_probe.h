@@ -1,12 +1,11 @@
-// Les relevés de l'écran faits hors du thread qui présente (B11-05, B11-06, B32-02, B08-09). Sous Windows, la
-// fréquence passe par QueryDisplayConfig, le pic par une fabrique DXGI et l'énumération des sorties, le VRR
-// armé par NVAPI : des millisecondes, parfois des dizaines sur un portable hybride, qui feraient manquer des
-// présentations à 144 Hz deux fois par seconde et toutes les 10 s ; l'EDID et NVAPI de l'écran
-// (window_display) à chaque bascule du plein écran (C11-06). Le thread main lit ce que seuls les appels vidéo
-// de SDL disent (display_sdl, quelques µs), un fil les complète, et la boucle prend le résultat au tour où il
-// arrive (réveillée par `wake`).
+// The screen samples taken off the presenting thread. Under Windows, the refresh rate goes through
+// QueryDisplayConfig, the peak through a DXGI factory and the enumeration of outputs, the armed VRR through
+// NVAPI: milliseconds, sometimes tens of them on a hybrid laptop, which would make presentations at 144 Hz be
+// missed twice a second and every 10 s; the screen's EDID and NVAPI (window_display) at each full-screen
+// toggle. The main thread reads what only SDL's video calls say (display_sdl, a few µs), a thread completes
+// them, and the loop takes the result on the round it arrives (woken by `wake`).
 //
-// Un seul relevé à la fois : une demande faite pendant qu'un relevé tourne remplace la précédente en attente.
+// Only one sample at a time: a request made while a sample runs replaces the previous pending one.
 #pragma once
 
 #include <condition_variable>
@@ -25,17 +24,17 @@
 namespace kirari::app::play {
 
 struct DisplayReading {
-  double hz = 0.0;                      // la fréquence de l'écran ; 0 : inconnue
-  bool peak_read = false;               // le pic a été demandé, et relu
-  std::optional<ContentPeak> peak;      // la crête vue par le contenu et sa source (content_peak)
-  bool vrr_read = false;                // le VRR armé a été demandé, et relu
+  double hz = 0.0;                      // the screen's refresh rate; 0: unknown
+  bool peak_read = false;               // the peak was requested, and read again
+  std::optional<ContentPeak> peak;      // the peak seen by content and its source (content_peak)
+  bool vrr_read = false;                // the armed VRR was requested, and read again
   std::optional<bool> vrr_armed;        // window_vrr_armed
-  bool display_read = false;            // l'écran a été demandé, et relu (C11-06)
+  bool display_read = false;            // the screen was requested, and read again
   std::optional<DisplayFacts> display;  // window_display
-  std::int64_t took_us = 0;             // le temps du relevé, pour le journal
+  std::int64_t took_us = 0;             // the sample's time, for the log
 };
 
-// Ce que le fil relit : les fonctions de host_facts.h par défaut, des doublures dans les tests.
+// What the thread reads again: host_facts.h's functions by default, doubles in the tests.
 struct DisplayReaders {
   std::function<double(SDL_Window*, const DisplaySdl&)> hz;
   std::function<std::optional<ContentPeak>(SDL_Window*, const DisplaySdl&)> peak;
@@ -46,19 +45,19 @@ DisplayReaders system_display_readers();
 
 class DisplayProbe {
  public:
-  // window vit plus longtemps que la sonde ; wake(context) est appelé du fil quand un relevé est prêt.
+  // window lives longer than the probe; wake(context) is called from the thread when a sample is ready.
   DisplayProbe(SDL_Window* window, DisplayReaders readers, void (*wake)(void*) = nullptr,
                void* context = nullptr);
   ~DisplayProbe();
   DisplayProbe(const DisplayProbe&) = delete;
   DisplayProbe& operator=(const DisplayProbe&) = delete;
 
-  // Un relevé : la fréquence toujours, le pic si `peak`, le VRR armé si `connector` n'est pas vide (Linux) ou
-  // si `vrr` (Windows, NVAPI), l'écran de la fenêtre (EDID, NVAPI) si `display`. Thread main.
+  // A sample: the refresh rate always, the peak if `peak`, the armed VRR if `connector` is not empty (Linux)
+  // or if `vrr` (Windows, NVAPI), the window's screen (EDID, NVAPI) if `display`. Main thread.
   void ask(DisplaySdl sdl, bool peak, bool vrr, std::string connector, bool display = false);
-  // Le dernier relevé fini, une fois ; rien sinon. Thread main.
+  // The last finished sample, once; nothing otherwise. Main thread.
   std::optional<DisplayReading> take();
-  // Un relevé est demandé ou tourne.
+  // A sample is requested or running.
   bool busy() const;
 
  private:
@@ -71,7 +70,7 @@ class DisplayProbe {
   };
   void run(const std::stop_token& stop);
   void serve(const Request& request);
-  void serve_pending();  // sans fil : sur le thread qui demande
+  void serve_pending();  // without a thread: on the requesting thread
 
   SDL_Window* window_;
   DisplayReaders readers_;
@@ -82,7 +81,7 @@ class DisplayProbe {
   std::optional<Request> pending_;
   bool running_ = false;
   std::optional<DisplayReading> done_;
-  std::jthread thread_;  // en dernier : arrêté avant le reste
+  std::jthread thread_;  // last: stopped before the rest
 };
 
 }  // namespace kirari::app::play

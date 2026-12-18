@@ -1,8 +1,8 @@
-// L'attente de la boucle d'affichage jusqu'à l'image suivante (étape 6.7) : une attente
-// d'événement SDL jusqu'à 1,5 ms avant l'échéance (une image reçue, une touche, la réveillent), puis une
-// attente absolue sur l'horloge monotone : clock_nanosleep en TIMER_ABSTIME sous Linux, le relâchement des
-// minuteurs du thread ramené à 1 ns (quelques dizaines de µs) ; sous Windows, un minuteur à haute résolution
-// (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), sinon sleep_until à la milliseconde du minuteur système.
+// The display loop's wait until the next frame: an SDL event wait until 1.5 ms before the deadline (a
+// received frame, a key, wake it), then an absolute wait on the monotonic clock: clock_nanosleep with
+// TIMER_ABSTIME under Linux, the thread's timer slack brought down to 1 ns (a few tens of µs); under Windows,
+// a high-resolution timer (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), otherwise sleep_until at the system
+// timer's millisecond.
 #pragma once
 
 #include <atomic>
@@ -10,18 +10,18 @@
 
 namespace kirari::app::play {
 
-// Le réveil de la boucle d'affichage par un message des autres threads : un événement SDL à elle, poussé une
-// fois par attente (pending), qui fait rendre SDL_WaitEventTimeout.
+// Waking the display loop by a message from the other threads: an SDL event of its own, pushed once per wait
+// (pending), which makes SDL_WaitEventTimeout return.
 struct LoopWake {
   std::atomic<bool> pending{false};
-  std::uint32_t event = 0;  // 0 : SDL n'a plus d'événement à donner, l'attente va à son terme
+  std::uint32_t event = 0;  // 0: SDL has no more events to give, the wait runs to its end
   static void push(void* context);
 };
 
-// L'événement SDL du réveil, enregistré une fois.
+// The wakeup SDL event, registered once.
 std::uint32_t loop_wake_event();
 
-// Attend au plus wait_us, rend plus tôt sur un événement SDL.
+// Waits at most wait_us, returns earlier on an SDL event.
 void wait_loop(std::int64_t wait_us);
 
 }  // namespace kirari::app::play

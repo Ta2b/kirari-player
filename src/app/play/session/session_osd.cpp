@@ -1,5 +1,5 @@
-// Ce que la session montre hors de l'image : les lignes de l'OSD, la demande de présentation (sous-titres,
-// interface, teinte des paires) et l'état de la barre de lecture.
+// What the session shows outside the image: the OSD lines, the presentation request (subtitles, interface,
+// pair tint) and the state of the playback bar.
 #include <algorithm>
 #include <array>
 #include <format>
@@ -12,8 +12,8 @@ namespace kirari::app::play {
 
 namespace {
 
-// Le temps par image en barres (▁ à █), de la plus ancienne à la plus récente : le haut vaut deux fois la
-// médiane, une image manquée se voit d'un coup d'œil (audit UI/UX, D6).
+// Time per frame as bars (▁ to █), from the oldest to the most recent: the top is twice the median, a missed
+// frame is visible at a glance.
 std::string frame_graph(const Window& times) {
   constexpr std::size_t kBars = 48;
   constexpr std::array<std::string_view, 8> kLevels{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
@@ -31,7 +31,7 @@ std::string frame_graph(const Window& times) {
 
 }  // namespace
 
-// Les deux lignes des images : intervalle, rendu, images sautées ; fluidité, manques, retard et calage.
+// The two frame lines: interval, render, skipped frames; smoothness, misses, lag and lock.
 void Session::frame_lines(std::vector<std::string>& lines) const {
   const std::uint64_t skipped = config_.extra != nullptr ? config_.extra->skipped() : 0;
   lines.push_back(i18n::tr_format(
@@ -56,7 +56,7 @@ void Session::frame_lines(std::vector<std::string>& lines) const {
       format_ms(stats_.lag.percentile(95)), synced));
 }
 
-// Ce que la chaîne mesure elle-même : interpolation, mémoire, GPU.
+// What the chain measures itself: interpolation, memory, GPU.
 void Session::extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const {
   if (show.all || show.rife) {
     if (auto rife = config_.extra->rife()) lines.push_back(std::move(*rife));
@@ -70,8 +70,7 @@ void Session::extra_lines(const StatsSettings& show, std::vector<std::string>& l
 std::vector<std::string> Session::osd_lines() const {
   const StatsSettings& show = show_stats_;
   std::vector<std::string> lines;
-  // « Afficher les FPS » : la cadence montrée seule, comme dans un jeu ; les statistiques des images la
-  // donnent déjà.
+  // "Show FPS": the cadence shown alone, as in a game; the frame statistics already give it.
   if (show.fps && !show.all && !show.frames)
     lines.push_back(std::format("{} FPS", format_fps(stats_.shown_fps)));
   if (show.all || show.chain) lines.insert(lines.end(), config_.header.begin(), config_.header.end());
@@ -84,13 +83,13 @@ std::vector<std::string> Session::osd_lines() const {
     lines.push_back(std::format("{} / {}{}", format_position(position), format_position(config_.duration_us),
                                 paused_ ? i18n::tr(" · paused") : ""));
   }
-  // Les refus (nom d'étage, code interne, détail en français) sont pour les statistiques et le journal :
-  // incrustés sur l'image, un refus passager y resterait jusqu'à la fin de l'épisode.
+  // Refusals (stage name, internal code, detail in French) are for the statistics and the log: overlaid on
+  // the image, a transient refusal would stay there until the end of the episode.
   if (show.all) lines.insert(lines.end(), refusals_.begin(), refusals_.end());
   return lines;
 }
 
-// Débogage des paires : la teinte de l'image montrée si sa paire a été jugée tenue ou coupée.
+// Pair debugging: the tint of the shown frame if its pair was judged held or cut.
 std::optional<PairTint> Session::pair_tint_now() const {
   if (!show_stats_.pairs || config_.extra == nullptr || !current_ || current_->pts_us == kNoPts)
     return std::nullopt;
@@ -99,12 +98,11 @@ std::optional<PairTint> Session::pair_tint_now() const {
   return pair_tint(*verdict);
 }
 
-// La cadence fixe ou le plancher du VRR représentent l'image telle quelle : l'écran garde alors sa
-// composition pour n'en refaire qu'une copie. Quand les images neuves viennent au rythme de l'écran
-// (interpolation à sa fréquence), aucune ne se représente et garder la composition coûterait une copie plein
-// écran par image, pour rien. Elle reste gardée si la cadence de sortie est inconnue ou plus lente, et
-// pendant une seconde après toute représentation (image manquée, interface) : une représentation sans elle
-// referait tout le grade.
+// Fixed cadence or the VRR floor present the image again as it is: the screen then keeps its composition so
+// as to only redo a copy of it. When new frames come at the screen's pace (interpolation at its frequency),
+// none is presented again and keeping the composition would cost a full-screen copy per frame, for nothing.
+// It stays kept if the output cadence is unknown or slower, and for one second after any re-presentation
+// (missed frame, interface): a re-presentation without it would redo the whole grade.
 bool Session::repeats_expected() const {
   if (!config_.steady_cadence && config_.vrr_floor_us <= 0) return false;
   constexpr std::int64_t kRepeatMemoryUs = 1'000'000;
@@ -117,7 +115,7 @@ bool Session::repeats_expected() const {
   return slower || under_floor;
 }
 
-// La présentation de ce tour : l'image courante, ses sous-titres, l'OSD et l'interface.
+// This round's presentation: the current frame, its subtitles, the OSD and the interface.
 ShowRequest Session::show_request(const UiFrame& ui, const subs::SubtitleFrame* subtitles) const {
   const bool shown = ui.draw != nullptr;
   return ShowRequest{.frame = current_ ? &*current_ : nullptr,

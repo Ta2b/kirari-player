@@ -1,4 +1,4 @@
-// Le canal local vers l'application Discord (discord_ipc.h).
+// The local channel to the Discord application (discord_ipc.h).
 #include "app/play/system/discord_ipc.h"
 
 #include <array>
@@ -21,9 +21,9 @@
 namespace kirari::app::play {
 namespace {
 
-constexpr int kSlots = 10;                              // discord-ipc-0 à discord-ipc-9
-constexpr std::chrono::milliseconds kAnswerWait{2000};  // une réponse de Discord, au plus
-constexpr std::uint32_t kLongestAnswer = 1U << 20U;     // plus long : pas Discord, le canal se ferme
+constexpr int kSlots = 10;                              // discord-ipc-0 to discord-ipc-9
+constexpr std::chrono::milliseconds kAnswerWait{2000};  // one answer from Discord, at most
+constexpr std::uint32_t kLongestAnswer = 1U << 20U;     // longer: not Discord, the channel closes
 
 void put_u32(std::string& out, std::uint32_t value) {
   for (int shift = 0; shift < 32; shift += 8) out.push_back(static_cast<char>((value >> shift) & 0xFFU));
@@ -62,7 +62,7 @@ std::vector<std::filesystem::path> discord_ipc_paths(
 #ifdef _WIN32
   for (int n = 0; n < kSlots; ++n) out.emplace_back(std::format(L"\\\\.\\pipe\\discord-ipc-{}", n));
 #else
-  // Le paquet natif, puis Flatpak et Snap, qui posent leur socket dans un sous-dossier.
+  // The native package, then Flatpak and Snap, which put their socket in a subfolder.
   const std::array<std::filesystem::path, 3> places{
       runtime_dir, runtime_dir / "app" / "com.discordapp.Discord", runtime_dir / "snap.discord"};
   for (const std::filesystem::path& place : places)
@@ -71,7 +71,7 @@ std::vector<std::filesystem::path> discord_ipc_paths(
   return out;
 }
 
-// --- Le canal, selon le système ---
+// --- The channel, by system ---
 
 #ifdef _WIN32
 
@@ -100,7 +100,7 @@ struct DiscordIpc::Channel {
     }
     return true;
   }
-  // ReadFile n'a pas de délai : on attend que des octets soient là (PeekNamedPipe), puis on les lit.
+  // ReadFile has no timeout: we wait for bytes to be there (PeekNamedPipe), then read them.
   bool read(std::span<char> out, std::chrono::milliseconds timeout) const {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (!out.empty()) {
@@ -139,7 +139,7 @@ struct DiscordIpc::Channel {
 
 #endif
 
-// --- Présentation et commandes ---
+// --- Handshake and commands ---
 
 DiscordIpc::DiscordIpc() = default;
 DiscordIpc::~DiscordIpc() = default;
@@ -195,7 +195,7 @@ std::expected<std::string, Refusal> DiscordIpc::command(std::string_view json) {
   return std::move(answer->second);
 }
 
-// La réponse suivante ; les PING de Discord reçoivent leur PONG en chemin.
+// The next answer; Discord's PINGs get their PONG along the way.
 std::expected<std::pair<std::uint32_t, std::string>, Refusal> DiscordIpc::receive() {
   while (channel_) {
     std::array<char, 8> head{};

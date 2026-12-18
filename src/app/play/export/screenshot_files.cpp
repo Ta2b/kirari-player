@@ -1,4 +1,4 @@
-// Où va une capture d'écran (screenshot_files.h).
+// Where a screenshot goes (screenshot_files.h).
 #include "app/play/export/screenshot_files.h"
 
 #include <algorithm>

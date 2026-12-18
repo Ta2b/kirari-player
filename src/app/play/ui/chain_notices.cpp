@@ -1,4 +1,4 @@
-// Les avis d'une chaîne ouverte ; le contrat est dans chain_notices.h.
+// The notices of an open chain; the contract is in chain_notices.h.
 #include "app/play/ui/chain_notices.h"
 
 #include "app/play/ui/visible_error.h"

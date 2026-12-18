@@ -1,6 +1,6 @@
-// La chaîne ouverte par « kirari play » et ce que les actions de l'utilisateur y changent : touches,
-// menu des paramètres en direct, pistes, grade HDR et vrai noir OLED, soins OLED. Le
-// thread main seul y touche (player.cpp ouvre la chaîne et tient la boucle).
+// The chain opened by "kirari play" and what the user's actions change in it: keys, live settings menu,
+// tracks, HDR grade and OLED true black, OLED care. Only the main thread touches it (player.cpp opens the
+// chain and holds the loop).
 #pragma once
 
 #include <array>
@@ -41,15 +41,14 @@ struct ShotWork;  // chain_shots.h
 
 // --- Looks lus en fond ---
 
-// Les LUT d'un look lues sur un fil de fond (1.11) : le résultat, posé sur l'écran au tour suivant.
-// Un fichier répété dans la pile (le contraste y est sept fois) n'est gardé qu'une fois, partagé (C41-05).
+// A look's LUTs read on a background thread: the result, applied to the screen on the next round. A file
+// repeated in the stack (the contrast is there seven times) is kept only once, shared.
 struct LoadedLooks {
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> luts;
-  std::vector<std::string> failed;  // les clés illisibles
+  std::vector<std::string> failed;  // the unreadable keys
 };
-// Un seul fil de lecture des LUT, qui ne garde que la dernière demande (P2.9) : cent allers-retours du
-// curseur ne lancent pas cent fils. La destruction le joint (A30-02) : une lecture en cours, bornée,
-// finit avant.
+// A single LUT reading thread, which only keeps the last request: a hundred back-and-forths of the slider do
+// not start a hundred threads. Destruction joins it: a reading in progress, bounded, finishes before.
 class LookLoader {
  public:
   LookLoader() = default;
@@ -59,157 +58,157 @@ class LookLoader {
   LookLoader(LookLoader&&) = delete;
   LookLoader& operator=(LookLoader&&) = delete;
 
-  // Remplace la demande pas encore commencée ; lance le fil à la première.
+  // Replaces the request not yet started; starts the thread on the first one.
   void request(const PlaySettings& s, const std::filesystem::path& luts_dir);
-  // Le résultat de la dernière demande, une fois ; rien tant qu'elle n'est pas lue.
+  // The result of the last request, once; nothing as long as it is not read.
   std::optional<LoadedLooks> take();
 
-  struct State;  // partagé avec le fil
+  struct State;  // shared with the thread
 
  private:
   std::shared_ptr<State> state_;
   std::jthread thread_;
 };
 
-// --- Raccourcis de séance ---
+// --- Session shortcuts ---
 
-// Les valeurs de play.toml qu'un raccourci de séance (Ctrl+G, interpolation, tout couper) a remplacées dans
-// la chaîne ; rien : la chaîne suit le fichier. Elles survivent aux réouvertures de la chaîne d'une vidéo
-// (Player::kept, A08-04).
+// The play.toml values that a session shortcut (Ctrl+G, interpolation, turn everything off) replaced in the
+// chain; nothing: the chain follows the file. They survive the reopenings of a video's chain (Player::kept).
 struct KeptChoices {
   std::optional<bool> grade;
-  std::optional<std::pair<int, int>> rife;  // facteur, dénominateur
+  std::optional<std::pair<int, int>> rife;  // factor, denominator
 };
 
-// Le facteur (et son dénominateur) après Ctrl+I : coupé s'il tournait ; sinon celui que la séance avait gardé
-// (B08-01 : ×2 ou ×5/2 et non ×3), à défaut kDefaultRifeFactor.
+// The factor (and its denominator) after Ctrl+I: off if it was running; otherwise the one the session had
+// kept (×2 or ×5/2 and not ×3), failing that kDefaultRifeFactor.
 std::pair<int, int> toggled_interpolation(int factor, int den,
                                           const std::optional<std::pair<int, int>>& kept);
 
-// --- La chaîne ouverte ---
+// --- The open chain ---
 
-// Ce qui vit le temps d'une ouverture de la chaîne, et ce que les actions y changent.
+// What lives for one opening of the chain, and what the actions change in it.
 struct Chain {
   Session& session;
   PlaceboScreen& screen;
   PlayerUi& ui;
   Pipeline& pipeline;
   LiveSettings& live;
-  PlaySettings& running;  // réglages en cours, gardés dans play.toml
-  // La forme de cette ouverture et ses mesures (chain_shape.h) : un réglage qui en sort rouvre ;
-  // opened.rife_loaded : un moteur d'interpolation est chargé.
+  PlaySettings& running;  // current settings, kept in play.toml
+  // The shape of this opening and its measurements (chain_shape.h): a setting that goes beyond it reopens;
+  // opened.rife_loaded: an interpolation engine is loaded.
   OpenedChain opened;
-  int auto_peak = 0;   // pic automatique de l'écran, en nits
-  bool dirty = false;  // play.toml à réécrire
-  // Raccourcis du clavier (Ctrl+G, interpolation, tout couper) : valables pour la séance, pas écrits dans
-  // play.toml. Chaque champ garde la valeur du fichier jusqu'à ce que le menu change ce réglage.
+  int auto_peak = 0;   // the screen's automatic peak, in nits
+  bool dirty = false;  // play.toml to rewrite
+  // Keyboard shortcuts (Ctrl+G, interpolation, turn everything off): valid for the session, not written to
+  // play.toml. Each field keeps the file's value until the menu changes that setting.
   KeptChoices kept;
-  std::optional<PlaySettings> reopen;   // demandé par le menu des paramètres
-  std::optional<EngineChange> engines;  // onglet Moteurs : à faire avant de rouvrir
-  std::optional<ExportJob> export_job;  // onglet Export : à faire avant de rouvrir
-  bool calibrate = false;               // « Refaire le banc » : à faire avant de rouvrir
-  bool restart = false;  // un réglage posé au lancement : le lecteur se relance (RestartPlayer)
+  std::optional<PlaySettings> reopen;   // requested by the settings menu
+  std::optional<EngineChange> engines;  // Engines tab: to do before reopening
+  std::optional<ExportJob> export_job;  // Export tab: to do before reopening
+  bool calibrate = false;               // "Rerun the benchmark": to do before reopening
+  bool restart = false;                 // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
-  StageMemory* stages = nullptr;          // les étages refusés de la séance, oubliés par « Réessayer »
-  ManualTracks* manual_tracks = nullptr;  // les pistes choisies à la main, pour les vidéos suivantes (B29-11)
-  std::optional<std::filesystem::path> next_file;  // glissé sur la fenêtre, ou l'épisode voisin
-  std::optional<std::int64_t> next_start_us;  // PlayFile : l'instant du fichier suivant (sinon la reprise)
-  bool next_paused = false;                   // PlayFile : le fichier suivant s'ouvre en pause
-  bool rederive = false;                      // B29-01 : autre écran, le préréglage refait la chaîne
-  std::filesystem::path file;                 // la vidéo en cours
+  StageMemory* stages = nullptr;                   // the session's refused stages, forgotten by "Retry"
+  ManualTracks* manual_tracks = nullptr;           // the tracks chosen by hand, for the next videos
+  std::optional<std::filesystem::path> next_file;  // dropped on the window, or the neighbouring episode
+  std::optional<std::int64_t> next_start_us;       // PlayFile: the next file's instant (otherwise the resume
+                                                   // point)
+  bool next_paused = false;                        // PlayFile: the next file opens paused
+  bool rederive = false;                           // another screen, the preset rebuilds the chain
+  std::filesystem::path file;                      // the current video
   const std::optional<DisplayFacts>& display;
-  // Vrai noir OLED : les seuils en cours, et le recalage demandé (au plus 5 fois par seconde).
+  // OLED true black: the current thresholds, and the requested readjustment (at most 5 times per second).
   std::optional<render::BlackThresholds> black;
   bool black_dirty = true;
-  std::string display_seen;  // le connecteur de l'écran que la chaîne suit (follow_display, P3.58)
+  std::string display_seen;  // the screen connector the chain follows (follow_display)
   std::int64_t black_at_us = 0;
-  // L'en-tête « chaîne » de l'OSD pour ces réglages, recalculé quand le facteur, la réduction ou le
-  // moteur HDR changent à chaud ; vide : l'en-tête reste celui de l'ouverture.
+  // The OSD's "chain" header for these settings, recomputed when the factor, the reduction or the HDR engine
+  // change on the fly; empty: the header stays the opening's.
   std::function<std::string(const PlaySettings&)> header_text;
-  std::filesystem::path luts_dir;  // les .cube de l'utilisateur (look_catalog.h)
-  bool source_hdr = false;         // la vidéo est PQ ou HLG : le grade ne la retouche pas comme du SDR
+  std::filesystem::path luts_dir;  // the user's .cube files (look_catalog.h)
+  bool source_hdr = false;         // the video is PQ or HLG: the grade does not retouch it like SDR
   gpu::KernelOps* kernels = nullptr;
-  // Pré-analyse des plans (chain_shots.h) : le grade lit la lumière du plan de l'image qui vient au lieu
-  // de la mesure en direct, dès qu'il est analysé. Nul : aucune.
+  // Shot pre-analysis (chain_shots.h): the grade reads the light of the upcoming frame's shot instead of the
+  // live measurement, as soon as it is analysed. Null: none.
   ShotWork* shots = nullptr;
-  bool shot_cuts = false;  // --shot-cuts (8.7) : les plans donnent aussi les coupes de l'interpolation
-  bool shot_plan = false;  // --shot-plan : l'Auto plan par plan (shot_plan.h) lit les plans
-  // --anime-shots (méga plan A2) : la méthode « HDR anime » décide par plan (anime_shots.h) ; anime_glide, ce
-  // qu'elle montre, anime_series_apl la médiane des APL des plans connus.
+  bool shot_cuts = false;  // --shot-cuts: the shots also give the interpolation's cuts
+  bool shot_plan = false;  // --shot-plan: the shot-by-shot Auto (shot_plan.h) reads the shots
+  // --anime-shots: the "anime HDR" method decides per shot (anime_shots.h); anime_glide, what it shows,
+  // anime_series_apl the median of the APLs of the known shots.
   bool anime_shots = false;
   AnimeGlide anime_glide;
   double anime_series_apl = 0.0;
-  std::uint64_t shot_serial = 0;  // le plan analysé que le grade suit ; 0 : la mesure en direct
-  std::int64_t shot_end_us = -1;  // sa fin, s'il vient de la pré-analyse (B42-01) ; -1 sinon
-  double series_apl_shown = 0.0;  // la série que le grade reçoit, reprise à une coupe (series_at_cut)
-  // La lumière de la scène que le grade en trois passes reçoit (render::SceneLight) ; gardée telle quelle
-  // tant qu'aucune analyse ne dit mieux (un saut ne la perd pas). scene_light_at_us : son dernier envoi.
+  std::uint64_t shot_serial = 0;  // the analysed shot the grade follows; 0: the live measurement
+  std::int64_t shot_end_us = -1;  // its end, if it comes from the pre-analysis; -1 otherwise
+  double series_apl_shown = 0.0;  // the series the grade receives, taken back at a cut (series_at_cut)
+  // The scene light the three-pass grade receives (render::SceneLight); kept as is as long as no analysis
+  // says better (a jump does not lose it). scene_light_at_us: its last send.
   std::optional<render::SceneLight> scene_light;
   std::int64_t scene_light_at_us = 0;
   std::int64_t shots_seek_us = 0;
   std::int64_t shots_newest_pts = kNoPts;
   std::int64_t shots_step_us = 41'667;
-  std::uint64_t plan_shots_seen = 0;  // feed_plan_shots : les plans déjà passés à l'écran
-  bool flash_noted = false;           // une séquence de flashs dangereux dite au journal (next_flashing)
-  // La lecture des LUT en cours (start_looks) ; seule la dernière demande sera posée.
+  std::uint64_t plan_shots_seen = 0;  // feed_plan_shots: the shots already past on screen
+  bool flash_noted = false;           // a sequence of dangerous flashes reported to the log (next_flashing)
+  // The LUT reading in progress (start_looks); only the last request will be applied.
   LookLoader looks;
 };
 
-// --- Grade et looks ---
+// --- Grade and looks ---
 
-// Les réglages que play.toml retient : le grade et l'interpolation choisis au menu, pas ceux d'un raccourci
-// de séance (Chain::kept).
+// The settings play.toml keeps: the grade and interpolation chosen in the menu, not those of a session
+// shortcut (Chain::kept).
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings);
 PlaySettings with_kept_choices(const Chain& to, PlaySettings settings);
 
-// Une fois par tour : pose le look lu sur un fil de fond, lit le plan analysé de l'image qui vient
-// (chain_shots.h), sinon la scène vue en direct, et envoie sa lumière au grade quand elle change.
+// Once per round: applies the look read on a background thread, reads the analysed shot of the upcoming frame
+// (chain_shots.h), otherwise the scene seen live, and sends its light to the grade when it changes.
 void grade_tick(Chain& to, std::int64_t now_us);
 
-// Charge les LUT du look (jusqu'à trois, enchaînées) dans le grade de l'écran. Rend les noms de celles qui
-// manquent ou ne se lisent pas (une ligne de journal chacune) ; elles sont alors sautées.
+// Loads the look's LUTs (up to three, chained) into the screen's grade. Returns the names of those that are
+// missing or do not read (one log line each); they are then skipped.
 std::vector<std::string> apply_looks(PlaceboScreen& screen, const PlaySettings& s,
                                      const std::filesystem::path& luts_dir);
-// Les mêmes, lues sur un fil de fond (un changement de look pendant la lecture) : tend_looks, à chaque tour,
-// pose la dernière demandée une fois lue et dit à l'OSD celles qui ne se lisent pas.
+// The same, read on a background thread (a look change during playback): tend_looks, on each round, applies
+// the last requested one once read and tells the OSD those that do not read.
 LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_dir);
 std::vector<std::string> show_looks(PlaceboScreen& screen, LoadedLooks& looks);
 void start_looks(Chain& to, const PlaySettings& s);
 void tend_looks(Chain& to, std::int64_t now_us);
 
-// Le grade de la chaîne pour chaque sortie : en PQ, route native si le HDR natif est choisi, aucun sinon ;
-// en SDR, sur toutes les routes. Rien là où il est neutre.
+// The chain's grade for each output: in PQ, native route if native HDR is chosen, none otherwise; in SDR, on
+// all routes. Nothing where it is neutral.
 render::GradeChoice grade_of(const PlaySettings& s, int auto_peak,
                              const std::optional<DisplayFacts>& display = {},
                              const std::optional<render::BlackThresholds>& black = {},
                              bool source_hdr = false);
-// La sortie de l'écran, ligne « Sortie » des contrôles et du journal ; une source HDR sans « étalonnage des
-// sources HDR » le dit : le grade coché n'y fait rien (mode Neutre).
+// The screen's output, the "Output" line of the controls and the log; an HDR source without "grading of HDR
+// sources" says so: the ticked grade does nothing there (Neutral mode).
 std::string output_text(const PlaceboScreen& screen, const PlaySettings& s, bool source_hdr = false);
 double fps_of(const media::Rational& rate);
 
-// --- Écran, soins OLED et actions ---
+// --- Screen, OLED care and actions ---
 
-// Soins OLED, grade avec les seuils du vrai noir, et recalage de ces seuils sur la rampe mesurée.
+// OLED care, grade with the true black thresholds, and readjustment of these thresholds on the measured ramp.
 void apply_oled_care(Chain& to, const PlaySettings& s);
-// from_measured_frame : le grade, posé à partir de l'image qui suit la dernière reçue du GPU.
+// from_measured_frame: the grade, applied from the frame following the last one received from the GPU.
 void set_grade(Chain& to, const PlaySettings& s, bool from_measured_frame = false);
 void refresh_black(Chain& to);
-// L'écran a changé, ou son pic (P3.58) : le pic automatique, les soins OLED et le vrai noir suivent l'écran
-// courant (Chain::display) et le pic relu, sans rouvrir la chaîne.
+// The screen has changed, or its peak: the automatic peak, OLED care and true black follow the current screen
+// (Chain::display) and the peak read again, without reopening the chain.
 void follow_display(Chain& to, std::optional<double> peak_nits);
-// Un fichier glissé pendant la lecture (P3.85) : une vidéo la remplace, des sous-titres s'ajoutent comme
-// piste externe et sont choisis, le reste est refusé avec un message.
+// A file dropped during playback: a video replaces it, subtitles are added as an external track and chosen,
+// the rest is refused with a message.
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us);
-// Une action de l'utilisateur (touche, barre, menu) sur la chaîne.
+// A user action (key, bar, menu) on the chain.
 void apply(const Input& input, Chain& to, std::int64_t now_us);
 
-// --stats : le bilan de fin dans le journal (les lignes : StatsSink, present_stats.h).
+// --stats: the end summary in the log (the lines: StatsSink, present_stats.h).
 void log_summary(const Session& session);
 
-// Ce que la séance garde d'une chaîne à l'autre : les étages refusés (stages) et les sous-titres glissés
-// pendant la vidéo (dropped), rajoutés à la chaîne rouverte (A29-03) ; wanted : la piste choisie avant la
-// réouverture, reprise si c'est l'un d'eux ; manual : les pistes choisies à la main de la séance (B29-11).
+// What the session keeps from one chain to the next: the refused stages (stages) and the subtitles dropped
+// during the video (dropped), added back to the reopened chain; wanted: the track chosen before the
+// reopening, taken back if it is one of them; manual: the tracks chosen by hand in the session.
 void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::path>& dropped,
                    std::optional<std::optional<int>> wanted, ManualTracks* manual);
 

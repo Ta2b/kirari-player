@@ -1,10 +1,9 @@
-// A29-02, A33-03, décision 7 : un trou dans le temps recale les horloges par un seek exact à l'image
-// d'avant ; une veille met aussi la lecture en pause, avec un message. Un gel de la boucle (barre de titre
-// tenue sous Windows, SIGSTOP) n'est pas une veille : ni pause ni message (B31-13). L'appareil perdu pendant
-// le trou arrête la lecture sur DeviceLost (relance en pause, A31-02, C31-01). Après une veille, annoncée
-// (sleep_notice.h) ou vue au réveil seulement (C31-08), la chaîne se rouvre : sous Linux, la mémoire vidéo
-// n'est pas toujours gardée (NVreg_PreserveVideoMemoryAllocations=0) et ses tampons perdus ne disent rien
-// (B31-01). Un autre refus du GPU au réveil rouvre la chaîne aussi, au lieu d'arrêter la vidéo (B31-18).
+// A gap in time realigns the clocks by an exact seek to the frame before; a sleep also pauses playback, with
+// a message. A freeze of the loop (title bar held under Windows, SIGSTOP) is not a sleep: neither pause nor
+// message. A device lost during the gap stops playback on DeviceLost (restart paused). After a sleep,
+// announced (sleep_notice.h) or only seen on waking, the chain reopens: under Linux, video memory is not
+// always kept (NVreg_PreserveVideoMemoryAllocations=0) and its lost buffers say nothing. Another GPU refusal
+// on waking reopens the chain too, instead of stopping the video.
 #pragma once
 
 #include <cstdint>
@@ -20,15 +19,15 @@
 namespace kirari::app::play {
 
 struct AfterGap {
-  std::optional<Refusal> lost;  // l'appareil est perdu : la relance
+  std::optional<Refusal> lost;  // the device is lost: the restart
   bool reopen = false;
-  bool paused = false;  // une veille : la lecture est en pause, y compris dans la relance qui suit
+  bool paused = false;  // a sleep: playback is paused, including in the restart that follows
 };
-// Le tour de boucle après un trou. announced : une veille annoncée avant le trou (remis à faux ici).
+// The loop round after a gap. announced: a sleep announced before the gap (reset to false here).
 AfterGap after_gap(Session& session, const ChainEngines& c, PlayerUi& ui, SleepWatch& watch,
                    const WindowEvents& window, bool& announced);
-// Le même tour, le trou déjà mesuré (testé seul, C12-09) : gap_us, sa durée ; sleep_seen : SleepWatch y a vu
-// une veille ; health : l'état du GPU au réveil (rien : pas de backend) ; now_us, l'instant du message.
+// The same round, the gap already measured (tested alone): gap_us, its duration; sleep_seen: SleepWatch saw a
+// sleep in it; health: the GPU's state on waking (nothing: no backend); now_us, the message's instant.
 AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_us, bool sleep_seen,
                         const std::optional<std::expected<void, Refusal>>& health, bool& announced,
                         std::int64_t now_us);

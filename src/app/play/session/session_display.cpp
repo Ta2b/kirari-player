@@ -1,4 +1,4 @@
-// La session et l'écran : période et délai d'affichage, calage de la vitesse sur la fréquence.
+// The session and the screen: period and display delay, speed locked onto the refresh rate.
 #include <algorithm>
 #include <cmath>
 
@@ -8,36 +8,36 @@
 namespace kirari::app::play {
 namespace {
 
-// Période d'écran supposée tant qu'aucune présentation rapprochée ne la borne : 60 Hz.
+// Screen period assumed as long as no close presentation bounds it: 60 Hz.
 constexpr std::int64_t kAssumedPeriodUs = 16'667;
-// Une acquisition qui attend plus d'un quart de période a trouvé la file de l'écran pleine ; la part de ces
-// attentes se lisse sur une dizaine de présentations. La file est tenue pour pleine au-dessus de 0,6 et
-// redevient libre sous 0,4.
+// An acquisition that waits more than a quarter of a period found the screen's queue full; the share of these
+// waits is smoothed over about ten presentations. The queue is taken as full above 0.6 and becomes free again
+// under 0.4.
 constexpr double kQueueFillSmoothing = 0.1;
 constexpr double kQueueFullAbove = 0.6;
 constexpr double kQueueFreeBelow = 0.4;
-// B13-09 : une période mesurée ne descend pas sous celle d'un écran de 500 Hz ; une présentation rapprochée
-// (interface, présentation refaite) la ferait tomber à quelques centaines de µs pour 240 présentations.
+// A measured period does not go below that of a 500 Hz screen; a close presentation (interface, redone
+// presentation) would make it drop to a few hundred µs for 240 presentations.
 constexpr std::int64_t kShortestPeriodUs = 2'000;
 
 }  // namespace
 
-// Mesurée faute de mieux : la présentation est à la demande, chaque intervalle est donc un
-// multiple de la période (six à 24 i/s sur 144 Hz, des centaines avant la première image) et le
-// plus court des derniers la borne. La médiane rendrait la cadence du contenu : l'image suivante
-// deviendrait due une période d'image trop tôt et les images partiraient par paires.
+// Measured for want of better: presentation is on demand, so each interval is a multiple of the period (six
+// at 24 fps on 144 Hz, hundreds before the first frame) and the shortest of the last ones bounds it. The
+// median would give the content's cadence: the next frame would become due one frame period too early and
+// frames would go out in pairs.
 std::int64_t Session::display_period() const {
   if (config_.display_period_us > 0) return config_.display_period_us;
   const std::int64_t shortest = stats_.present_interval.percentile(0);
   return shortest > 0 ? std::clamp(shortest, kShortestPeriodUs, kAssumedPeriodUs) : kAssumedPeriodUs;
 }
 
-// Imposé par le réglage, ou estimé : la file de l'écran a de la place, l'image part après son
-// rendu et paraît au vsync suivant (une demi-période plus tard en moyenne) ; file pleine, les
-// depth − 1 images déjà en file passent d'abord.
+// Imposed by the setting, or estimated: the screen's queue has room, the frame goes out after its render and
+// appears at the next vsync (half a period later on average); queue full, the depth − 1 frames already queued
+// go first.
 std::int64_t Session::display_delay_us(std::int64_t period) const {
   if (config_.video_latency_us > 0) return config_.video_latency_us;
-  // P3.45 : en fenêtré, le compositeur garde l'image une trame de plus avant l'écran.
+  // Windowed, the compositor keeps the image one more frame before the screen.
   const std::int64_t compositor = composited_ ? period : 0;
   if (queue_full_)
     return std::int64_t{std::max(config_.swapchain_depth - 1, 0)} * period + period / 2 + compositor;
@@ -57,9 +57,9 @@ void Session::note_queue_wait(std::int64_t acquire_us, std::int64_t period) {
 }
 
 void Session::set_display(std::int64_t period_us, double hz) {
-  // La fréquence mesurée par le retour de présentation (6.8) : 164,78 Hz et non les 165 annoncés, l'écart
-  // de 0,13 % dépassant la borne de la synchro (pacing.h). Même mode à 2 % près ; à 0,002 Hz près, la
-  // fréquence déjà retenue reste (pas de vitesse redemandée à chaque relevé).
+  // The frequency measured by presentation feedback: 164.78 Hz and not the announced 165, the 0.13 % gap
+  // exceeding the sync's bound (pacing.h). Same mode within 2 %; within 0.002 Hz, the frequency already kept
+  // stays (no speed requested again at each reading).
   if (const auto grid = screen_.vblank_grid(); grid && grid->period_us > 0.0 && hz > 0.0) {
     const double measured = 1e6 / grid->period_us;
     if (std::abs(measured - hz) < hz * 0.02) {
@@ -69,7 +69,7 @@ void Session::set_display(std::int64_t period_us, double hz) {
     }
   }
   if (period_us == config_.display_period_us && hz == config_.display_hz) return;
-  // Un autre mode ou un autre écran (pas le même à la mesure près) : la phase repart.
+  // Another mode or another screen (not the same within measurement accuracy): the phase starts again.
   if (config_.display_hz <= 0.0 || std::abs(hz - config_.display_hz) > config_.display_hz * 0.001)
     phase_trim_.reset();
   config_.display_period_us = period_us;
@@ -86,13 +86,13 @@ void Session::follow_display() {
                                                       : 0.0;
     lock = core::vsync_lock(hz, config_.extra->output_fps());
   }
-  // Calé sur la fréquence : la phase rattrape ce que la mesure de la fréquence laisse (A12-06). Sans
-  // calage, la correction de phase repart de zéro.
+  // Locked onto the frequency: the phase catches up with what the frequency measurement leaves. Without a
+  // lock, the phase correction starts again from zero.
   speed_locked_ = lock.has_value();
   if (lock) speed = *lock + phase_trim_.trim();
   if (!lock) phase_trim_.reset();
   if (speed == speed_) return;
-  if (stages_.set_speed(speed)) {  // boîte audio pleine : redemandé au tour suivant
+  if (stages_.set_speed(speed)) {  // audio box full: requested again at the next round
     speed_ = speed;
     osd_at_us_.reset();
   }
