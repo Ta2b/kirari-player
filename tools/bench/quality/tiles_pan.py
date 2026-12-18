@@ -74,7 +74,7 @@ def refine(a, b, dx, dy, steps=4, margin=24):
     """Lucas-Kanade on a translation: b brought back by (dx, dy) must land on a; the peak alone is biased by about
     a tenth of a pixel (trial: 0.89 read for 0.8)."""
     for _ in range(steps):
-        back = shift(b[:, :, None], -dx, -dy, "bicubique")[:, :, 0]
+        back = shift(b[:, :, None], -dx, -dy, "bicubic")[:, :, 0]
         mean = 0.5 * (a + back)
         gy, gx = np.gradient(mean)
         sl = (slice(margin, -margin), slice(margin, -margin))
@@ -99,14 +99,14 @@ def camera(frames):
     travelled = norms.sum()
     total = d.sum(axis=0)
     direct = phase_shift(lum[0], lum[-1])
-    return {"paires": pairs, "mediane": tuple(np.median(d, axis=0)), "norme_mediane": float(np.median(norms)),
+    return {"pairs": pairs, "mediane": tuple(np.median(d, axis=0)), "median_norm": float(np.median(norms)),
             "coherence": float(np.hypot(*total) / travelled) if travelled > 0 else 0.0,
-            "somme": tuple(total), "directe": direct[:2]}
+            "sum": tuple(total), "direct": direct[:2]}
 
 
 def kernel(name, t):
     t = np.abs(t)
-    if name == "bicubique":  # Keys a = −0,5 (Catmull-Rom)
+    if name == "bicubic":  # Keys a = −0.5 (Catmull-Rom)
         a = -0.5
         return np.where(t <= 1, (a + 2) * t**3 - (a + 3) * t**2 + 1,
                         np.where(t < 2, a * t**3 - 5 * a * t**2 + 8 * a * t - 4 * a, 0.0))
@@ -162,7 +162,7 @@ def subpixel(net, frame, window, deltas):
     rows = []
     for delta in deltas:
         full = upscale(shift_x(a, delta, "lanczos3"))
-        for name in ("bicubique", "lanczos3"):
+        for name in ("bicubic", "lanczos3"):
             moved = shift_x(out_a, 2 * delta, name)
             rows.append((delta, f"output shifted by 2δ ({name})", *gate(full, moved, margin)))
         rows.append((delta, "output recomputed without shift", *gate(full, out_a, margin)))
@@ -187,14 +187,14 @@ def main():
     cam = camera(frames)
     print(f"## Camera by phase correlation ({len(frames)} frames from {args.start} s, {size[0]} × {size[1]})")
     if args.detail:
-        for i, (dx, dy, peak) in enumerate(cam["paires"]):
+        for i, (dx, dy, peak) in enumerate(cam["pairs"]):
             print(f"- pair {i}: {dx:+.3f} {dy:+.3f} px (peak {peak:.2f})")
     print(f"- signed median: {cam['mediane'][0]:+.3f} {cam['mediane'][1]:+.3f} px per pair; "
-          f"median norm {cam['norme_mediane']:.3f} px")
+          f"median norm {cam['median_norm']:.3f} px")
     print(f"- direction coherence: {100 * cam['coherence']:.0f} % (near 100: a pan; "
           "near 0: nothing real)")
-    print(f"- sum of the pairs {cam['somme'][0]:+.2f} {cam['somme'][1]:+.2f} px, "
-          f"direct translation {cam['directe'][0]:+.2f} {cam['directe'][1]:+.2f} px")
+    print(f"- sum of the pairs {cam['sum'][0]:+.2f} {cam['sum'][1]:+.2f} px, "
+          f"direct translation {cam['direct'][0]:+.2f} {cam['direct'][1]:+.2f} px")
     if not args.model:
         return
     import models

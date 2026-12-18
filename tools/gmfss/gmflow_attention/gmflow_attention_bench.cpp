@@ -2,9 +2,9 @@
 // (onnx/gmflow_attention_native.h), executed by GmflowAttentionNet (the QKV GEMM, then the fused attention),
 // and two measurements.
 //
-// --check FOLDER: the real layers gmflow_attention_emulate.py --dump FOLDER writes (FOLDER/banc.txt, one line
-// "scale layer batch height width prefix"; prefix_query.bin and _keys.bin, the FP16 inputs, _natif.bin, the
-// emulated FP16 output, _ref.bin, the FP32 pair's) run on the card. Holds if the PSNR against FP32 is the
+// --check FOLDER: the real layers gmflow_attention_emulate.py --dump FOLDER writes (FOLDER/bench.txt, one
+// line "scale layer batch height width prefix"; prefix_query.bin and _keys.bin, the FP16 inputs, _native.bin,
+// the emulated FP16 output, _ref.bin, the FP32 pair's) run on the card. Holds if the PSNR against FP32 is the
 // emulation's within 0.1 dB and if at most 0.1 % of the values are more than one FP16 ulp from the emulation
 // (the order of the mma's f32 sums changes a rounding now and then, nothing more); otherwise the bench
 // returns 1: a wrong kernel is not timed.
@@ -165,7 +165,7 @@ struct Case {
 
 std::vector<Case> read_cases(const fs::path& dir) {
   std::vector<Case> out;
-  std::ifstream in(dir / "banc.txt");
+  std::ifstream in(dir / "bench.txt");
   for (std::string line; std::getline(in, line);) {
     std::istringstream s(line);
     Case c;
@@ -228,7 +228,7 @@ bool check(const GmflowAttention& a, const fs::path& dir) {
     const std::size_t n = elements(c.batch, c.grid);
     const auto query = read_raw<std::uint16_t>(dir / (c.prefix + "_query.bin"), n);
     const auto keys = read_raw<std::uint16_t>(dir / (c.prefix + "_keys.bin"), n);
-    const auto emulated = read_raw<std::uint16_t>(dir / (c.prefix + "_natif.bin"), n);
+    const auto emulated = read_raw<std::uint16_t>(dir / (c.prefix + "_native.bin"), n);
     const auto ref = read_raw<float>(dir / (c.prefix + "_ref.bin"), n);
     const auto net = make_net(a, c.scale, c.batch, c.grid);
     if (query.empty() || keys.empty() || emulated.empty() || ref.empty() || net == nullptr || c.layer < 0 ||

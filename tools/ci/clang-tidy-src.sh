@@ -14,7 +14,7 @@
 # tools/ci/clang-tidy-src.sh <build folder> [clang-tidy executable]
 set -euo pipefail
 
-build=${1:?dossier de build attendu}
+build=${1:?build folder expected}
 tidy=${2:-clang-tidy-20}
 root=$(git rev-parse --show-toplevel)
 cd "$root"

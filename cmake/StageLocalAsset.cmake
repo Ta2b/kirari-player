@@ -2,10 +2,10 @@
 cmake_minimum_required(VERSION 3.28)
 
 if(NOT DEFINED source OR NOT DEFINED destination OR source STREQUAL "" OR destination STREQUAL "")
-  message(FATAL_ERROR "StageLocalAsset : source et destination attendues")
+  message(FATAL_ERROR "StageLocalAsset: source and destination expected")
 endif()
 if(NOT EXISTS "${source}")
-  message(FATAL_ERROR "Ressource de construction absente : ${source}")
+  message(FATAL_ERROR "Build resource missing: ${source}")
 endif()
 set(copy_required OFF)
 if(WIN32 OR force_copy)

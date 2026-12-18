@@ -42,7 +42,7 @@ def engine_refusal(log_text, engine):
 
 
 def export(args, module, interp, out_dir, tag):
-    data = os.path.join(out_dir, f"donnees-{tag}")
+    data = os.path.join(out_dir, f"data-{tag}")
     shutil.rmtree(data, ignore_errors=True)
     shutil.copytree(args.data, data, ignore=shutil.ignore_patterns("kirari.log*", "resume.tsv*"))
     shutil.copy(module, args.installed_module)
@@ -91,17 +91,17 @@ def main():
     args = p.parse_args()
     player_dir = os.path.dirname(os.path.realpath(args.player))
     args.installed_module = os.path.realpath(os.path.join(player_dir, "kirari_backend_cuda.so"))
-    out_dir = args.output or tempfile.mkdtemp(prefix="temoin-")
+    out_dir = args.output or tempfile.mkdtemp(prefix="witness-")
     os.makedirs(out_dir, exist_ok=True)
-    kept = os.path.join(out_dir, "module-installe.so")
+    kept = os.path.join(out_dir, "installed-module.so")
     shutil.copy(args.installed_module, kept)
     ok = True
     try:
         for interp in args.interp.split(","):
-            a = export(args, args.before, interp, out_dir, f"{interp}-avant")
-            b = export(args, args.after, interp, out_dir, f"{interp}-apres")
+            a = export(args, args.before, interp, out_dir, f"{interp}-before")
+            b = export(args, args.after, interp, out_dir, f"{interp}-after")
             if interp == "gmfss":
-                noise = export(args, args.before, interp, out_dir, f"{interp}-avant-2")
+                noise = export(args, args.before, interp, out_dir, f"{interp}-before-2")
                 n, d0, m0 = psnr(a, noise)
                 n, d, m = psnr(a, b)
                 held = m is None or (m0 is not None and m >= m0 - 0.5)

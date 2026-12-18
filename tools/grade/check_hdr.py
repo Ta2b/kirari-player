@@ -92,9 +92,9 @@ def skin_mask(codes):
 def frame_checks(cand, ref, args):
     out = {}
     y = luminance(cand)
-    out["pic"] = float(y.max())
+    out["peak"] = float(y.max())
     out["apl"] = float(y.mean())
-    out["ok_pic"] = out["pic"] <= args.peak * PEAK_SLACK
+    out["ok_peak"] = out["peak"] <= args.peak * PEAK_SLACK
     out["ok_apl"] = out["apl"] <= BUDGET_SHARE * args.max_fall
     if ref is None:
         return out
@@ -102,20 +102,20 @@ def frame_checks(cand, ref, args):
         raise ValueError("candidate and reference of different sizes")
     under = scaled(cand, args.k)
     de = 720.0 * np.linalg.norm(itp(under) - itp(ref), axis=-1)
-    out["de_moyenne"] = float(de.mean())
+    out["de_mean"] = float(de.mean())
     out["de_p95"] = float(np.percentile(de, 95))
-    out["ok_de"] = out["de_moyenne"] <= MAX_DE_MEAN and out["de_p95"] <= MAX_DE_P95
+    out["ok_de"] = out["de_mean"] <= MAX_DE_MEAN and out["de_p95"] <= MAX_DE_P95
     hue_c, chroma_c = hue_and_chroma(under)
     hue_r, chroma_r = hue_and_chroma(ref)
     colored = (chroma_r >= CHROMA_MIN) & (chroma_c >= CHROMA_MIN)
     skin = skin_mask(ref) & colored
-    out["teinte"] = float(hue_gap(hue_c, hue_r)[colored].mean()) if colored.any() else 0.0
-    out["teinte_peau"] = float(hue_gap(hue_c, hue_r)[skin].mean()) if skin.any() else 0.0
+    out["hue"] = float(hue_gap(hue_c, hue_r)[colored].mean()) if colored.any() else 0.0
+    out["skin_hue"] = float(hue_gap(hue_c, hue_r)[skin].mean()) if skin.any() else 0.0
     y_c, y_r = luminance(under), luminance(ref)
     read = skin & (y_r > 1.0) & (y_c > 0.0)
-    out["peau_diaph"] = float(np.log2(y_c[read] / y_r[read]).mean()) if read.any() else 0.0
-    out["ok_teinte"] = out["teinte"] <= MAX_HUE and out["teinte_peau"] <= MAX_HUE_SKIN
-    out["ok_peau"] = abs(out["peau_diaph"]) <= MAX_SKIN_STOPS
+    out["skin_diaph"] = float(np.log2(y_c[read] / y_r[read]).mean()) if read.any() else 0.0
+    out["ok_hue"] = out["hue"] <= MAX_HUE and out["skin_hue"] <= MAX_HUE_SKIN
+    out["ok_skin"] = abs(out["skin_diaph"]) <= MAX_SKIN_STOPS
     return out
 
 
@@ -133,10 +133,9 @@ def cut_errors(apls):
 
 def cvvdp_score(cand_path, ref_path):
     try:
-        import pycvvdp  # noqa: F401
+        import pycvvdp
     except ImportError:
         return None
-    import pycvvdp
     metric = pycvvdp.cvvdp(display_name="standard_hdr_pq")
     cand = read_ppm16(cand_path).astype(np.float32)
     ref = read_ppm16(ref_path).astype(np.float32)
@@ -153,7 +152,7 @@ def group(folder):
     return shots
 
 
-SIGNED = {"peau_diaph"}  # signed measurements: the worst is the largest |x|, not the largest x
+SIGNED = {"skin_diaph"}  # signed measurements: the worst is the largest |x|, not the largest x
 
 
 def worst(key, values):
@@ -192,8 +191,8 @@ def check(args):
             if name in static:
                 row["ok_stable"] = sigma <= MAX_APL_SIGMA
             errors = cut_errors(apls)
-            row["coupes"] = len(errors)
-            row["ok_coupes"] = not errors
+            row["cuts"] = len(errors)
+            row["ok_cuts"] = not errors
         if args.cvvdp and args.ref:
             # All the images of the sequence, the worst decides; "not measured" if pycvvdp is missing.
             scores = [cvvdp_score(path, reference_path(args.ref, name, path)) for path in paths]
@@ -259,7 +258,7 @@ def self_test():
         bright = linear_to_pq(base * 1.6 / 10000.0)
         if run([ref, bright, ref, ref]) != 1:
             failures.append("error frame at a cut: must miss")
-        if run([ref] * 4, ref_name="autre") != 1:
+        if run([ref] * 4, ref_name="other") != 1:
             failures.append("reference missing: must miss")
     for f in failures:
         print("failure:", f)

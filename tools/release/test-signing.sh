@@ -53,7 +53,7 @@ fi
 echo "test-signing: revocation by the backup key verified"
 
 # Re-signing only signs what the old manifest names, with the same bytes.
-resign() {  # dossier
+resign() {  # folder
   KIRARI_UPDATE_PUBKEYS="$active" AJP_UPDATE_KEY="$work/active.pem" "$here/resign-manifest.sh" 9.9.9 "$1" https://example.invalid/v9.9.9
 }
 mkdir -p "$work/r1"

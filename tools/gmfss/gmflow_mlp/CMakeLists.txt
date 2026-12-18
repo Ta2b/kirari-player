@@ -9,11 +9,11 @@
 cmake_minimum_required(VERSION 3.24)
 project(gmflow_mlp LANGUAGES CXX)
 set(KIRARI_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../src")
-set(gmflow_mlp_lecture "${KIRARI_SRC}/onnx/gmflow_mlp.cpp" "${KIRARI_SRC}/onnx/gmflow_onnx_view.cpp"
+set(gmflow_mlp_reader "${KIRARI_SRC}/onnx/gmflow_mlp.cpp" "${KIRARI_SRC}/onnx/gmflow_onnx_view.cpp"
     "${KIRARI_SRC}/lower/onnx_reader.cpp"
     "${KIRARI_SRC}/lower/onnx_tensor.cpp" "${KIRARI_SRC}/lower/protobuf.cpp" "${KIRARI_SRC}/kernels/ref/half.cpp")
 
-add_executable(gmflow_mlp_empty gmflow_mlp_empty.cpp ${gmflow_mlp_lecture})
+add_executable(gmflow_mlp_empty gmflow_mlp_empty.cpp ${gmflow_mlp_reader})
 target_compile_features(gmflow_mlp_empty PRIVATE cxx_std_23)
 target_include_directories(gmflow_mlp_empty PRIVATE "${KIRARI_SRC}")
 
@@ -26,7 +26,7 @@ if(CMAKE_CUDA_COMPILER)
   enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
   add_executable(gmflow_mlp_bench gmflow_mlp_bench.cpp "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/mlp_net.cu"
-                 ${gmflow_mlp_lecture})
+                 ${gmflow_mlp_reader})
   target_compile_features(gmflow_mlp_bench PRIVATE cxx_std_23 cuda_std_20)
   target_include_directories(gmflow_mlp_bench PRIVATE "${KIRARI_SRC}")
   target_link_libraries(gmflow_mlp_bench PRIVATE CUDA::cudart)

@@ -63,8 +63,8 @@ if command -v ffmpeg >/dev/null && command -v xvfb-run >/dev/null; then
   echo "playback and snapshot: ok"
   # 4. SPAN Performance on the Vulkan engine, without interpolation (only the network is built).
   span=2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16
-  ffmpeg -loglevel error -f lavfi -i testsrc2=size=64x64:rate=24 -t 6 -c:v libx264 -pix_fmt yuv420p "$work/petit.mkv"
-  snapshot "$work/petit.mkv" "$root/kirari" --rife=0 --model="$span.onnx"
+  ffmpeg -loglevel error -f lavfi -i testsrc2=size=64x64:rate=24 -t 6 -c:v libx264 -pix_fmt yuv420p "$work/small.mkv"
+  snapshot "$work/small.mkv" "$root/kirari" --rife=0 --model="$span.onnx"
   if ! grep -q "SPAN ×2 · $span .*· vulkan" "$work/data/kirari.log"; then
     echo "::error::SPAN Performance did not run on the Vulkan engine (player log below)" >&2
     tail -n 40 "$work/data/kirari.log" >&2

@@ -36,7 +36,7 @@
     },
     {
       "name": "debug",
-      "displayName": "Debug, tests CPU",
+      "displayName": "Debug, CPU tests",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -63,7 +63,7 @@
     },
     {
       "name": "asan",
-      "displayName": "Debug sous ASan et UBSan",
+      "displayName": "Debug under ASan and UBSan",
       "inherits": "debug",
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
@@ -71,7 +71,7 @@
     },
     {
       "name": "tsan",
-      "displayName": "Debug sous TSan (Inbox)",
+      "displayName": "Debug under TSan (Inbox)",
       "inherits": "debug",
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "-fsanitize=thread"
@@ -93,7 +93,7 @@
     },
     {
       "name": "windows-release",
-      "displayName": "Windows, lecteur universel (Vulkan ; CUDA si KIRARI_WITH_CUDA), vcpkg",
+      "displayName": "Windows, universal player (Vulkan; CUDA if KIRARI_WITH_CUDA), vcpkg",
       "inherits": "base",
       "condition": {
         "type": "equals",

@@ -74,7 +74,7 @@ static_assert(sizeof(SceneTileSums) == 11 * sizeof(float));
 
 // What the backend reads back from a pair: the grid of tiles, row by row.
 struct SceneFlowTiles {
-  int divisor = 1;     // travail → flux
+  int divisor = 1;     // work → flow
   int flow_width = 0;  // flow image
   int flow_height = 0;
   int cols = 0;

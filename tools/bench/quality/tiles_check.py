@@ -82,7 +82,7 @@ def control(args, net, keep=None):
     scale = composed.shape[2] / work_w
     rows_out = []
     for k in range(1, args.images + 1):
-        path = os.path.join(args.masks, f"{k}.coeur")
+        path = os.path.join(args.masks, f"{k}.core")
         if not os.path.exists(path):
             break
         mask = np.fromfile(path, np.uint8)
@@ -116,7 +116,7 @@ def pc_flow(folder, k, size, out_size):
     return fwd
 
 
-def pc_flux(folder, size):
+def pc_flows(folder, size):
     """flicker.run's flow provider: the batches follow each other and overlap by one frame."""
     from realign import Aligned
 
@@ -153,7 +153,7 @@ def flicker(args, full, composed):
 
     names = ["whole", "tiles"]
     plans, count = flicker.run(refs(), {"whole": full, "tiles": composed},
-                                     pc_flux(args.folder, (width, height)))
+                                     pc_flows(args.folder, (width, height)))
     text = flicker.markdown(plans, names, count, flicker.verdict(plans, names[0], names[1]))
     worse = [p["plan"] for p in plans if p["scores"]["tiles"] > 1.01 * p["scores"]["whole"]]
     text += f"\nStability gate: {'held' if not worse else 'missed on shots ' + str(worse)}.\n"
@@ -178,7 +178,7 @@ def report(rows, name):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--folder", required=True, help="a flux-carte dump (k.y, taches.tsv)")
-    p.add_argument("--masks", required=True, help="the K.coeur files of tiles_replay --masks")
+    p.add_argument("--masks", required=True, help="the K.core files of tiles_replay --masks")
     p.add_argument("--model", required=True, help="a 2× three-plane network (SPAN, ArtCNN)")
     p.add_argument("--divisor", type=int, default=2, help="working pixels per luma pixel")
     p.add_argument("--images", type=int, default=159)
@@ -193,7 +193,7 @@ def main():
     report(control(args, net, keep), net.name)
     if keep is not None:
         text, held = flicker(args, *keep)
-        print("\n## Scintillement\n\n" + text)
+        print("\n## Flicker\n\n" + text)
         if not held:
             sys.exit(1)
 

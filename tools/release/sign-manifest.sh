@@ -30,7 +30,7 @@ while [ $# -gt 0 ] && [ "$1" = --revoke ]; do
 done
 [ $# -ge 4 ] || { sed -n '2,16p' "$0"; exit 2; }
 version=$1 channel=$2 dir=$3 base=$4 notes=${5:-}
-key=${AJP_UPDATE_KEY:?AJP_UPDATE_KEY : chemin de la clé privée Ed25519 (PEM)}
+key=${AJP_UPDATE_KEY:?AJP_UPDATE_KEY: path of the Ed25519 private key (PEM)}
 
 out="$dir/manifest.toml"
 {

@@ -84,15 +84,15 @@ def quadruples(frames, count):
 def measure(sess, names, align, win):
     a, b = win[0], win[3]
     mid_flow, mid_mask, biggest = estimate_at(sess, names, a, b, 0.5, align)
-    row = {"mouvement_720": biggest}
+    row = {"motion_720": biggest}
     for i, t in ((1, 1 / 3), (2, 2 / 3)):
         flow, mask, _ = estimate_at(sess, names, a, b, t, align)
         exact = rt.blend(a, b, flow, mask)
         derived = blend_at(a, b, mid_flow, mid_mask, t)
         row[f"rife_{i}"] = measures.psnr(win[i], exact)
-        row[f"deduit_{i}"] = measures.psnr(win[i], derived)
-        row[f"pire_bloc_rife_{i}"] = rt.worst_block(win[i], exact)
-        row[f"pire_bloc_deduit_{i}"] = rt.worst_block(win[i], derived)
+        row[f"derived_{i}"] = measures.psnr(win[i], derived)
+        row[f"worst_block_rife_{i}"] = rt.worst_block(win[i], exact)
+        row[f"worst_block_derived_{i}"] = rt.worst_block(win[i], derived)
     return row
 
 
@@ -101,11 +101,11 @@ def summary(rows):
              "Worst block, mean difference |", "|---|---:|---:|---:|---:|---:|---:|"]
     edges = (0, 15, 30, 45, 60, 90, 1e9)
     for lo, hi in zip(edges, edges[1:]):
-        group = [r for r in rows if lo <= r["mouvement_720"] < hi]
+        group = [r for r in rows if lo <= r["motion_720"] < hi]
         if not group:
             continue
-        delta = [r[f"deduit_{i}"] - r[f"rife_{i}"] for r in group for i in (1, 2)]
-        block = [r[f"pire_bloc_deduit_{i}"] - r[f"pire_bloc_rife_{i}"] for r in group for i in (1, 2)]
+        delta = [r[f"derived_{i}"] - r[f"rife_{i}"] for r in group for i in (1, 2)]
+        block = [r[f"worst_block_derived_{i}"] - r[f"worst_block_rife_{i}"] for r in group for i in (1, 2)]
         rife = np.mean([r[f"rife_{i}"] for r in group for i in (1, 2)])
         label = f"{lo} to {hi} px" if hi < 1e9 else f"{lo} px and more"
         span = f"{lo / 3:.0f} to {hi / 3:.0f} px" if hi < 1e9 else f"{lo / 3:.0f} px and more"

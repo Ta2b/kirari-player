@@ -12,7 +12,7 @@ must give the reference above 100 dB: it is the interpreter's check.
     python3 -I tools/bench/span_native/winograd_db.py MODEL.onnx [--input EXPORT_FOLDER | --size H W]
         [--image IMAGE] [--modes f32,direct,wino23,wino43] [--sums f16|f32] [--corner H W [--offset Y X]]
 
---input: a bench.sh EXPORT folder (entree.f16, dims.txt); --corner cuts an H × W corner of the input (the numpy
+--input: a bench.sh EXPORT folder (input.f16, dims.txt); --corner cuts an H × W corner of the input (the numpy
 computation is slow: 270 × 480 takes a few minutes per mode). Without --input, a test pattern.
 """
 import argparse
@@ -260,7 +260,7 @@ def input_(args):
     elif args.input:
         d = Path(args.input)
         hh, ww = (int(v) for v in (d / "dims.txt").read_text().split())
-        x = np.fromfile(d / "entree.f16", dtype="<f2").astype(np.float32).reshape(1, 3, hh, ww)
+        x = np.fromfile(d / "input.f16", dtype="<f2").astype(np.float32).reshape(1, 3, hh, ww)
     else:
         hh, ww = args.size
         yy, xx = np.mgrid[0:hh, 0:ww].astype(np.float32)

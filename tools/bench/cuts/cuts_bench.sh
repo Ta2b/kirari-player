@@ -1,24 +1,24 @@
 #!/bin/bash
 # Compares the shot cutting of two versions of src/media/shot_cutter.cpp on videos: the cuts of each, and for
 # each disagreement a strip of four frames (two before the cut, two after) to judge by eye.
-#   cuts_bench.sh REF_A REF_B OUTPUT VIDEO...      e.g. cuts_bench.sh origin/main HEAD ~/kirari-reports/coupes ep*.mkv
+#   cuts_bench.sh REF_A REF_B OUTPUT VIDEO...      e.g. cuts_bench.sh origin/main HEAD ~/kirari-reports/cuts ep*.mkv
 # REF_A and REF_B: git revisions of the repository. Needs g++ (C++23), ffmpeg and ffprobe. A version whose
 # shot_cutter.h reads the optical flow (media/probe_motion.h) is built with the pre-analysis NVOF session
 # (media/probe_flow.h): it then needs FFmpeg's headers (pkg-config libavutil) and an NVIDIA card. The SDK
 # headers come from the compared revision, otherwise from the stable player. BENCH_NO_FLOW=1 turns it off at
 # run time (the cuts must then be the earlier ones). Output: OUTPUT/<video>.a and .b (the cuts),
 # OUTPUT/<video>.a.flow and .b.flow (the share of unmatched blocks of each frame, if the version reads the
-# flow), OUTPUT/desaccords.tsv (video, frame, version that alone cuts),
-# OUTPUT/bandes/<video>-<frame>-<a|b>.jpg.
+# flow), OUTPUT/disagreements.tsv (video, frame, version that alone cuts),
+# OUTPUT/strips/<video>-<frame>-<a|b>.jpg.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$here" rev-parse --show-toplevel)
-ref_a=${1:?révision A attendue}
-ref_b=${2:?révision B attendue}
-out=${3:?dossier de sortie attendu}
+ref_a=${1:?revision A expected}
+ref_b=${2:?revision B expected}
+out=${3:?output folder expected}
 shift 3
 (($# > 0)) || { echo "at least one video expected" >&2; exit 2; }
-mkdir -p "$out/bandes"
+mkdir -p "$out/strips"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -74,7 +74,7 @@ strip() {  # strip VIDEO FPS FRAME OUTPUT
     -q:v 4 "$4" < /dev/null
 }
 
-printf 'video\timage\tcoupe_seule\n' > "$out/desaccords.tsv"
+printf 'video\tframe\tcuts_alone\n' > "$out/disagreements.tsv"
 for video in "$@"; do
   name=$(basename "${video%.*}")
   fps=$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=p=0 "$video" |
@@ -86,10 +86,10 @@ for video in "$@"; do
   for side in a b; do
     other=$([[ $side == a ]] && echo b || echo a)
     comm -23 <(sort -n "$out/$name.$side" | sort) <(sort "$out/$name.$other") | sort -n | while read -r frame; do
-      printf '%s\t%s\t%s\n' "$name" "$frame" "$side" >> "$out/desaccords.tsv"
-      strip "$video" "$fps" "$frame" "$out/bandes/$name-$frame-$side.jpg"
+      printf '%s\t%s\t%s\n' "$name" "$frame" "$side" >> "$out/disagreements.tsv"
+      strip "$video" "$fps" "$frame" "$out/strips/$name-$frame-$side.jpg"
     done
   done
   echo "$name: A $(wc -l < "$out/$name.a") cuts, B $(wc -l < "$out/$name.b") cuts"
 done
-echo "disagreements: $(($(wc -l < "$out/desaccords.tsv") - 1)) (strips in $out/bandes)"
+echo "disagreements: $(($(wc -l < "$out/disagreements.tsv") - 1)) (strips in $out/strips)"

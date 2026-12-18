@@ -1,7 +1,7 @@
 #!/bin/bash
 # The gate of the ring's grade: each shot of shots30.tsv captured twice in 16-bit PQ (real HDR10 output), with
 # options A then B, then compared in ΔE_ITP (de_itp.py).
-#   compare_shots.sh "A" "B" OUTPUT        e.g. compare_shots.sh "" "--grade-ring" ~/kirari-reports/porte
+#   compare_shots.sh "A" "B" OUTPUT        e.g. compare_shots.sh "" "--grade-ring" ~/kirari-reports/gate
 # Environment: L (the launcher, lancer.sh), CAL (calibration.mkv), STILLS (the excerpts of make_stills.sh),
 # BASE (settings folder copied for each capture, the user's grade and looks), WINDOW (size of the snapshots,
 # default 1920x1080; the ring's size for "at equal size", 3840x2160 for 4K), SNAP_AT (second of the capture
@@ -12,9 +12,9 @@
 # or returns an empty verdict. WAIT_MAX (seconds, default 600) bounds the wait for another kirari instance.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-a_opts=${1?options A attendues (chaîne vide possible)}
-b_opts=${2?options B attendues}
-out=${3:?dossier de sortie attendu}
+a_opts=${1?options A expected (an empty string is allowed)}
+b_opts=${2?options B expected}
+out=${3:?output folder expected}
 L=${L:-$HOME/kirari-test/lancer.sh}
 CAL=${CAL:-$HOME/kirari-test/kirari-linux-x64/calibration/calibration.mkv}
 STILLS=${STILLS:-$HOME/kirari-test/stills}
@@ -93,12 +93,12 @@ while IFS=$'\t' read -r name source start kind; do
     continue
   fi
   verdict=
-  if line=$(python3 "$here/de_itp.py" "$fa" "$fb" --heatmap "$out/frames/$name-carte.ppm" --json); then
+  if line=$(python3 "$here/de_itp.py" "$fa" "$fb" --heatmap "$out/frames/$name-map.ppm" --json); then
     verdict=$(python3 - "$line" "$MAX_P95" "$MAX_P999" <<'PY'
 import json, sys
 s = json.loads(sys.argv[1])
 ok = s["p95"] <= float(sys.argv[2]) and s["p99.9"] <= float(sys.argv[3])
-print("\t".join(f"{s[k]:.3f}" for k in ("moyenne", "p95", "p99", "p99.9", "max")) + ("\tpass" if ok else "\tFAIL"))
+print("\t".join(f"{s[k]:.3f}" for k in ("mean", "p95", "p99", "p99.9", "max")) + ("\tpass" if ok else "\tFAIL"))
 PY
 )
   fi

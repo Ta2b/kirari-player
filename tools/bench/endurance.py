@@ -23,7 +23,7 @@ from pathlib import Path
 
 # Slope ceilings, per hour, measured from the second hour on (warm-up, caches and engines loaded). Healthy
 # playback stays flat within a few MB.
-CEILINGS = {"rss_mio": 32.0, "vram_mio": 64.0, "poignees": 20.0}
+CEILINGS = {"rss_mio": 32.0, "vram_mio": 64.0, "handles": 20.0}
 LOG_MAX_MIB = 3 * 32 + 1  # kirari.log and its two rotated parts
 LINKS = 400
 
@@ -97,7 +97,7 @@ def main() -> int:
 
     output = args.output.resolve()
     episodes = output / "episodes"
-    settings = output / "reglages"
+    settings = output / "settings"
     link_(args.video.resolve(), episodes)
     settings.mkdir(parents=True, exist_ok=True)
     (settings / "play.toml").write_text("version = 2\n[general]\nnext_episode = true\n", encoding="utf-8")
@@ -107,8 +107,8 @@ def main() -> int:
     start_ = time.monotonic()
     end = start_ + args.hours * 3600
     readings = []
-    with open(output / "lecteur.txt", "w", encoding="utf-8") as console, \
-            open(output / "releves.tsv", "w", encoding="utf-8") as tsv:
+    with open(output / "player.txt", "w", encoding="utf-8") as console, \
+            open(output / "readings.tsv", "w", encoding="utf-8") as tsv:
         tsv.write("secondes\trss_mio\tvram_mio\tpoignees\tjournal_mio\n")
         player = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=console, stderr=subprocess.STDOUT)
         while time.monotonic() < end and player.poll() is None:
@@ -142,7 +142,7 @@ def main() -> int:
         failure.append(f"short run: {duration:.2f} h of {args.hours} h")
     lines.append("| reading | start | end | slope per hour (after 1 h) | ceiling |")
     lines.append("|---|---|---|---|---|")
-    for column, name in ((1, "rss_mio"), (2, "vram_mio"), (3, "poignees")):
+    for column, name in ((1, "rss_mio"), (2, "vram_mio"), (3, "handles")):
         p = slope([(r[0], r[column]) for r in stable_ones])
         values = [r[column] for r in readings]
         content = "—" if p is None else f"{p:+.1f}"
@@ -151,13 +151,13 @@ def main() -> int:
         if p is not None and p > CEILINGS[name]:
             failure.append(f"{name} rises by {p:.1f} per hour (ceiling {CEILINGS[name]})")
     size = max((r[4] for r in readings), default=0.0)
-    lines.append(f"| journal_mio | | {size:.1f} | | {LOG_MAX_MIB} at most |")
+    lines.append(f"| log_mib | | {size:.1f} | | {LOG_MAX_MIB} at most |")
     if size > LOG_MAX_MIB:
         failure.append(f"the log weighs {size:.1f} MiB")
     episodes_vus = episodes_log(settings)
     lines += ["", f"episodes chained (log): {episodes_vus}", "",
                "verdict: " + ("passed" if not failure else "failed"), *[f"- {e}" for e in failure]]
-    (output / "rapport.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0 if not failure else 1
 

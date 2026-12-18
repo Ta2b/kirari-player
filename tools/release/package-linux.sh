@@ -23,7 +23,7 @@ VERSION="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' "$ROOT/CMakeLists.txt")"
 TAG="${KIRARI_RELEASE_TAG:-v$VERSION}"
 # Reproducible archives: same files, same bytes (the signed update manifest carries their SHA-256). Date: the
 # commit's, or SOURCE_DATE_EPOCH.
-COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo inconnu)"
+COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)}"
 pack() {  # parent-folder entry archive.tar.gz: sorted tar, neutral owner, gzip without name or date
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" -C "$1" -cf - "$2" | gzip -9n > "$3"
@@ -92,7 +92,7 @@ check_portable() {  # folder of the checked binaries, [other folders shipped alo
 
 # The most recent glibc version the binaries of the given folders need ("2.39"), to state it in README.txt instead
 # of a hand-written number (C51-14): check_portable only looks at library names, not symbol versions.
-glibc_needed() {  # dossiers…
+glibc_needed() {  # folders…
   local top f
   for top in "$@"; do
     while read -r f; do

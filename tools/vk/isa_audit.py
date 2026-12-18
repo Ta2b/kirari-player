@@ -117,7 +117,7 @@ def report_audit(rows: list[dict], waves_max: int, limit: int) -> int:
         print(
             f"{r['file']:10} {r['matrices']:8} {r['mode']:7} {r['net']:24} {r['shader']:28} sg={r['sg']:3} "
             f"VGPR={number(st, 'VGPRs'):3} LDS={number(st, 'LDS size'):6} "
-            f"waves={number(st, 'Subgroups per SIMD'):2} groupes={r['groups']:8} n={r['n']} {r['spec'][:80]}"
+            f"waves={number(st, 'Subgroups per SIMD'):2} groups={r['groups']:8} n={r['n']} {r['spec'][:80]}"
         )
         shown += 1
         if shown >= limit:

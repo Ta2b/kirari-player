@@ -153,7 +153,7 @@ def main():
     parser.add_argument("--sums-fp32", action="store_true", help="FP32 sums in the native model")
     args = parser.parse_args()
     if args.sums_fp32 and not args.current_model:
-        parser.error("--sums-fp32 demande --current-model")
+        parser.error("--sums-fp32 needs --current-model")
     if args.current_model:
         if (args.height, args.width) != (1152, 1920):
             parser.error("the current composed tail is qualified only at 1152 × 1920")

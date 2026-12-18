@@ -13,7 +13,7 @@ option(KIRARI_BUILD_PLAYER "Build the player; OFF keeps only core, kernels and t
 # Warnings as errors: ON in the development and CI presets (base, prefix), OFF by default and in
 # linux-prefix-cuda-machine (the player built on the workstation, with the distribution's compiler), so that a
 # newer compiler (new warnings) still builds.
-option(KIRARI_WARNINGS_AS_ERRORS "Avertissements en erreurs" OFF)
+option(KIRARI_WARNINGS_AS_ERRORS "Warnings as errors" OFF)
 # Precompiled headers: the most read standard library headers, per module. For local builds; CI leaves them
 # off, so that ccache works and a forgotten include stays an error.
 option(KIRARI_PCH "Precompiled standard library headers in each module" OFF)
@@ -25,7 +25,7 @@ if(KIRARI_WITH_CUDA)
   # faster to compile.
   set(KIRARI_CUDA_ARCHITECTURES "75-real;86-real;89-real;120-real;120-virtual"
       CACHE STRING "CUDA architectures, passed whole to CMAKE_CUDA_ARCHITECTURES")
-  set(CMAKE_CUDA_ARCHITECTURES "${KIRARI_CUDA_ARCHITECTURES}" CACHE STRING "Reprise de KIRARI_CUDA_ARCHITECTURES" FORCE)
+  set(CMAKE_CUDA_ARCHITECTURES "${KIRARI_CUDA_ARCHITECTURES}" CACHE STRING "Taken from KIRARI_CUDA_ARCHITECTURES" FORCE)
   enable_language(CUDA)
   set(CMAKE_CUDA_STANDARD 20)
   set(CMAKE_CUDA_STANDARD_REQUIRED ON)

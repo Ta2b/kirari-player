@@ -39,7 +39,7 @@ def delta_e(a, b):
 def summary(de):
     flat = de.ravel()
     return {
-        "moyenne": float(flat.mean()),
+        "mean": float(flat.mean()),
         "p95": float(np.percentile(flat, 95)),
         "p99": float(np.percentile(flat, 99)),
         "p99.9": float(np.percentile(flat, 99.9)),

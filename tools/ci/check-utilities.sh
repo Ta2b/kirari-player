@@ -19,7 +19,7 @@ rules=(
   'lead\s*>=\s*0x[cC]2\b ;; src/core/utf8.h ;; core::utf8_sequence_length (core/utf8.h)'
   'struct\s+Overloaded\b ;; src/core/overloaded.h ;; core::Overloaded (core/overloaded.h)'
   'bool\s+is_sha256\w*\s*\(\s*std::string_view ;; src/core/text.h ;; core::is_sha256_hex (core/text.h)'
-  'system_clock::now\(\)\.time_since_epoch\(\) ;; src/core/wall_clock.h ;; core::unix_now_s ou unix_now_ms (core/wall_clock.h)'
+  'system_clock::now\(\)\.time_since_epoch\(\) ;; src/core/wall_clock.h ;; core::unix_now_s or unix_now_ms (core/wall_clock.h)'
   'steady_clock::now\(\)\.time_since_epoch\(\)\) ;; src/core/clock.h ;; host_now_us (core/clock.h)'
 )
 status=0

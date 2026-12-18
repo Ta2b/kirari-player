@@ -83,7 +83,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
-      <key>CFBundleTypeName</key><string>Vidéo</string>
+      <key>CFBundleTypeName</key><string>Video</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -94,7 +94,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <array>
     <dict>
       <key>UTTypeIdentifier</key><string>org.matroska.mkv</string>
-      <key>UTTypeDescription</key><string>Vidéo Matroska</string>
+      <key>UTTypeDescription</key><string>Matroska video</string>
       <key>UTTypeConformsTo</key><array><string>public.movie</string></array>
       <key>UTTypeTagSpecification</key>
       <dict>
@@ -104,7 +104,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     </dict>
     <dict>
       <key>UTTypeIdentifier</key><string>org.webmproject.webm</string>
-      <key>UTTypeDescription</key><string>Vidéo WebM</string>
+      <key>UTTypeDescription</key><string>WebM video</string>
       <key>UTTypeConformsTo</key><array><string>public.movie</string></array>
       <key>UTTypeTagSpecification</key>
       <dict>

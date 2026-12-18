@@ -34,7 +34,7 @@ mkdir -p "$OUT"
   fi
   echo "A: $A"
   echo "B: $B"
-} >"$OUT/contexte.txt"
+} >"$OUT/context.txt"
 
 play() { # variant options file start label
   local label="$1" options="$2" file="$3" start="$4" tag="$5"
@@ -73,7 +73,7 @@ while IFS=$'\t' read -r file start; do
     order=(A B A B); ((round % 2)) || order=(B A B A)
     for label in "${order[@]}"; do
       options="$A"; [ "$label" = B ] && options="$B"
-      tag="extrait$n-tour$round-$label-$(date +%s)-${#runs[@]}"
+      tag="excerpt$n-round$round-$label-$(date +%s)-${#runs[@]}"
       play "$label" "$options" "$file" "$start" "$tag"
       runs+=("$OUT/$tag.tsv")
     done
@@ -81,4 +81,4 @@ while IFS=$'\t' read -r file start; do
 done <"$EXCERPTS"
 
 (( ${#runs[@]} )) || { echo "no run requested" >&2; exit 2; }
-python3 -I "$HERE/bench_summary.py" "$OUT" "${runs[@]}" | tee "$OUT/resume.txt"
+python3 -I "$HERE/bench_summary.py" "$OUT" "${runs[@]}" | tee "$OUT/summary.txt"

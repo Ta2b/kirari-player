@@ -23,12 +23,12 @@ activations, more accurate than TensorRT FP16 which writes each layer in FP16), 
 (data/calibration/calibration.mkv, two images 2/24 s apart).
 
     cmake -S tools/gmfss/gmflow_backbone -B build/gmflow_backbone && cmake --build build/gmflow_backbone
-    build/gmflow_backbone/gmflow_backbone_empty paire_fp32.onnx plan32
+    build/gmflow_backbone/gmflow_backbone_empty pair_fp32.onnx plan32
     build/gmflow_backbone/gmflow_backbone_empty gmfss_fortuna_union_pair.onnx plan16
-    python -I tools/gmfss/gmflow_backbone_emulate.py --fp32 paire_fp32.onnx --fp16 gmfss_fortuna_union_pair.onnx \\
+    python -I tools/gmfss/gmflow_backbone_emulate.py --fp32 pair_fp32.onnx --fp16 gmfss_fortuna_union_pair.onnx \\
         --plan32 plan32 --plan16 plan16 [--width 640 --height 384]
 
-paire_fp32.onnx: the union pair exported in pure FP32 (gmflow_native_emulate.py --work FOLDER writes it).
+pair_fp32.onnx: the union pair exported in pure FP32 (gmflow_native_emulate.py --work FOLDER writes it).
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ class Plan:
     epsilon: float = 1e-5
     pad: list = field(default_factory=list)
     tensors: dict = field(default_factory=dict)  # id -> (level, channels)
-    convs: dict = field(default_factory=dict)  # id -> (noyau, cin, cout, poids [cout][k²][cin], biais)
+    convs: dict = field(default_factory=dict)  # id -> (kernel, cin, cout, weights [cout][k²][cin], bias)
     ops: list = field(default_factory=list)
 
 
@@ -132,14 +132,14 @@ class Emulation:
         n, _, h, wd = img.shape
         x = torch.stack([F.pad(img[:, c], (k // 2,) * 4, value=self.p.pad[c]) for c in range(3)], 1)
         cols = F.unfold(x, (k, k), stride=2)  # [N, 3·49, L], plane first
-        cols = cols.view(n, 3, k * k, -1).permute(0, 3, 2, 1).reshape(n, -1, k * k * 3)  # k = prise · 3 + plan
+        cols = cols.view(n, 3, k * k, -1).permute(0, 3, 2, 1).reshape(n, -1, k * k * 3)  # k = tap · 3 + plane
         y = cols.double() @ self.r(w.reshape(cout, k * k * 3)).double().t()
         y = (y.float() + b).permute(0, 2, 1).reshape(n, cout, h // 2, wd // 2)
         return self.r(y)
 
     def conv(self, conv: tuple, x: torch.Tensor, stride: int) -> torch.Tensor:
         k, cin, cout, w, b = conv
-        weights = self.r(w).view(cout, k, k, cin).permute(0, 3, 1, 2)  # prise = ky · k + kx
+        weights = self.r(w).view(cout, k, k, cin).permute(0, 3, 1, 2)  # tap = ky · k + kx
         y = F.conv2d(self.r(x), weights.contiguous(), None, stride, k // 2)
         return self.r(y + b.view(1, -1, 1, 1))
 
@@ -180,7 +180,7 @@ def pad_exact(plan: Plan, pair: Path) -> Plan:
 
 def subgraph(file_path: Path, folder: Path) -> Path:
     """The backbone alone (from half0, half1 to the trident's two outputs), extracted from the pair."""
-    output = folder / (file_path.stem + "_squelette.onnx")
+    output = folder / (file_path.stem + "_backbone.onnx")
     if not output.exists():
         onnx.utils.extract_model(str(file_path), str(output), ["half0", "half1"], [QUARTER, EIGHTH])
     return output
@@ -211,7 +211,7 @@ def gap(y: torch.Tensor, ref: torch.Tensor) -> dict:
     d = (y - ref).double()
     eqm = float((d * d).mean())
     peak = float(ref.abs().max())
-    return {"max": float(d.abs().max()), "moy": float(d.abs().mean()),
+    return {"max": float(d.abs().max()), "mean": float(d.abs().mean()),
             "rel": math.sqrt(eqm) / max(float(ref.double().pow(2).mean().sqrt()), 1e-30),
             "psnr": 10 * math.log10(peak**2 / eqm) if eqm > 0 else float("inf")}
 
@@ -243,14 +243,14 @@ def main():
             for scale_, y, ref in zip(("1/4", "1/8"), outputs, truth):
                 e = gap(y, ref)
                 cumulative.setdefault((name, scale_), []).append(e)
-                print(f"| {instant:g} s | {scale_} | {name} | {e['max']:.3e} | {e['moy']:.3e} | {e['rel']:.3e} | "
+                print(f"| {instant:g} s | {scale_} | {name} | {e['max']:.3e} | {e['mean']:.3e} | {e['rel']:.3e} | "
                       f"{e['psnr']:.1f} |", flush=True)
     print("\nSummary (worst max, mean of the mean and relative differences, PSNR mean / worst):")
     print("| output | recipe | max | mean | relative | PSNR mean / worst |")
     for (name, scale_), rows in cumulative.items():
         ps = [r["psnr"] for r in rows]
         print(f"| {scale_} | {name} | {max(r['max'] for r in rows):.3e} | "
-              f"{sum(r['moy'] for r in rows) / len(rows):.3e} | {sum(r['rel'] for r in rows) / len(rows):.3e} | "
+              f"{sum(r['mean'] for r in rows) / len(rows):.3e} | {sum(r['rel'] for r in rows) / len(rows):.3e} | "
               f"{sum(ps) / len(ps):.1f} / {min(ps):.1f} |")
 
 

@@ -46,7 +46,7 @@ def ssim(ref, test):
 
 def gaps(ref, test):
     d = 255.0 * np.abs(ref.astype(np.float64) - test.astype(np.float64))
-    return {"moyen": float(d.mean()), "p999": float(np.percentile(d, 99.9)), "pire": float(d.max())}
+    return {"mean": float(d.mean()), "p999": float(np.percentile(d, 99.9)), "worst": float(d.max())}
 
 
 def ictcp(rgb):
@@ -59,11 +59,11 @@ def ictcp(rgb):
 def delta_itp(ref, test):
     a, b = ictcp(ref), ictcp(test)
     d = 720.0 * np.sqrt((a[0] - b[0]) ** 2 + 0.25 * (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
-    return {"moyen": float(d.mean()), "p999": float(np.percentile(d, 99.9))}
+    return {"mean": float(d.mean()), "p999": float(np.percentile(d, 99.9))}
 
 
 def compare(ref, test):
     """All the measurements of an image against its reference, flattened."""
     e, d = gaps(ref, test), delta_itp(ref, test)
-    return {"psnr": psnr(ref, test), "ssim": ssim(ref, test), "ecart_moyen": e["moyen"], "ecart_p999": e["p999"],
-            "ecart_pire": e["pire"], "itp_moyen": d["moyen"], "itp_p999": d["p999"]}
+    return {"psnr": psnr(ref, test), "ssim": ssim(ref, test), "gap_mean": e["mean"], "gap_p999": e["p999"],
+            "gap_worst": e["worst"], "itp_mean": d["mean"], "itp_p999": d["p999"]}

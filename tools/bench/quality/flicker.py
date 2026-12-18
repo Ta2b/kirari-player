@@ -77,7 +77,7 @@ def _nvof_aligned(v, w, h):
     return Aligned(0.5 * bwd, -0.5 * bwd, err <= 1.0 + 0.05 * np.hypot(bwd[0], bwd[1]))
 
 
-def flux_nvof(tool):
+def flow_nvof(tool):
     def run(refs):
         h, w = refs[0].shape[:2]
         cw, ch = (w + GRID - 1) // GRID, (h + GRID - 1) // GRID
@@ -102,7 +102,7 @@ def flux_nvof(tool):
     return run
 
 
-def flux_rife(model, height):
+def flow_rife(model, height):
     import models
     import rife_size
 
@@ -136,10 +136,10 @@ def _pool():
     return concurrent.futures.ThreadPoolExecutor(WORKERS)
 
 
-def measure_pairs(refs, outs, flux, threshold, fade):
-    """The pairs of a batch, measured in parallel: ("coupe" | "fondu" | "ok", {output: (mean, 95th
-    percentile)}). flux returns per pair an Aligned, or a function that returns it."""
-    pairs = flux(refs)
+def measure_pairs(refs, outs, flow_of, threshold, fade):
+    """The pairs of a batch, measured in parallel: ("cut" | "fade" | "ok", {output: (mean, 95th
+    percentile)}). flow_of returns per pair an Aligned, or a function that returns it."""
+    pairs = flow_of(refs)
     ys = list(_pool().map(luma, refs))
 
     def one(k):
@@ -148,9 +148,9 @@ def measure_pairs(refs, outs, flux, threshold, fade):
         ra, rb = al.pair(ys[k], ys[k + 1])
         safe = al.inside & (box(np.abs(ra - rb)) < threshold)
         if safe.mean() < CUT_SAFE:
-            return ("coupe", {})
+            return ("cut", {})
         if abs(float(ra[safe].mean()) - float(rb[safe].mean())) > fade:
-            return ("fondu", {})
+            return ("fade", {})
         scores = {}
         for name, frames in outs.items():
             oa, ob = al.pair(frames[k], frames[k + 1])
@@ -169,21 +169,21 @@ def shots(rows, names, min_pairs):
         if cur and len(cur["ok"]) >= min_pairs:
             sc = {n: float(np.mean([s[n][0] for s in cur["ok"]])) for n in names}
             p95 = {n: float(np.mean([s[n][1] for s in cur["ok"]])) for n in names}
-            out.append({"plan": len(out) + 1, "debut": cur["debut"], "fin": cur["fin"], "paires": len(cur["ok"]),
-                        "exclues": cur["exclues"], "scores": sc, "p95": p95, "meilleure": min(sc, key=sc.get)})
+            out.append({"plan": len(out) + 1, "start": cur["start"], "end": cur["end"], "pairs": len(cur["ok"]),
+                        "excluded": cur["excluded"], "scores": sc, "p95": p95, "best": min(sc, key=sc.get)})
 
     for k, (kind, scores) in enumerate(rows):
-        if kind == "coupe":
+        if kind == "cut":
             close()
             cur = None
             continue
         if cur is None:
-            cur = {"debut": k, "fin": k + 1, "ok": [], "exclues": 0}
-        cur["fin"] = k + 1
+            cur = {"start": k, "end": k + 1, "ok": [], "excluded": 0}
+        cur["end"] = k + 1
         if kind == "ok":
             cur["ok"].append(scores)
         else:
-            cur["exclues"] += 1
+            cur["excluded"] += 1
     close()
     return out
 
@@ -206,7 +206,7 @@ def offset(refs, frames, reach=2):
     return best if score[best] > score[0] + 0.02 else 0
 
 
-def run(refs, outs, flux, threshold=10.0, fade=0.75, chunk=32, min_pairs=8):
+def run(refs, outs, flow_of, threshold=10.0, fade=0.75, chunk=32, min_pairs=8):
     """refs: iterable of source frames (H × W × 3 uint8); outs: {name: iterable of H × W luminances}. Reads in
     batches of chunk frames (the next batch takes up the last one), returns (shots, pair count). An output
     shifted on the source stops everything (its pairs would be aligned by another pair's flow); different
@@ -235,13 +235,13 @@ def run(refs, outs, flux, threshold=10.0, fade=0.75, chunk=32, min_pairs=8):
                     raise SystemExit(f"frame {max(0, shift)} of \"{nm}\" is frame {max(0, -shift)} of the source: "
                                      "same clip, same start (--source-start), without interpolation")
             first = False
-        rows += measure_pairs(buf[0][:n], {nm: buf[i + 1][:n] for i, nm in enumerate(names)}, flux, threshold, fade)
+        rows += measure_pairs(buf[0][:n], {nm: buf[i + 1][:n] for i, nm in enumerate(names)}, flow_of, threshold, fade)
         if n < chunk:
             break
         buf = [b[n - 1:] for b in buf]
-    count = {kind: sum(1 for r in rows if r[0] == kind) for kind in ("ok", "coupe", "fondu")}
+    count = {kind: sum(1 for r in rows if r[0] == kind) for kind in ("ok", "cut", "fade")}
     # One stream longer than another: frames remain in its batch or behind.
-    count["inegales"] = any(len(b) > n for b in buf) or any(next(it, None) is not None for it in iters)
+    count["uneven"] = any(len(b) > n for b in buf) or any(next(it, None) is not None for it in iters)
     return shots(rows, names, min_pairs), count
 
 
@@ -253,15 +253,15 @@ def verdict(plans, first, last):
 
 
 def markdown(plans, names, count, part):
-    lines = [f"Pairs: {count['ok']} measured, {count['coupe']} cuts, {count['fondu']} fades or flashes. "
+    lines = [f"Pairs: {count['ok']} measured, {count['cut']} cuts, {count['fade']} fades or flashes. "
              f"Shots kept: {len(plans)}." + (" The videos do not have the same length: only the common start is "
-                                                  "measured." if count.get("inegales") else ""), "",
+                                                  "measured." if count.get("uneven") else ""), "",
              f"\"{names[-1]}\" ahead of \"{names[0]}\" on {part:.0%} of the shots.", "",
              "| Shot | Frames | Pairs | " + " | ".join(names) + " | Best |",
              "|---|---|---|" + "---|" * len(names) + "---|"]
     for p in plans:
         cells = " | ".join(f"{p['scores'][n]:.3f}" for n in names)
-        lines.append(f"| {p['plan']} | {p['debut']}–{p['fin']} | {p['paires']} | {cells} | {p['meilleure']} |")
+        lines.append(f"| {p['plan']} | {p['start']}–{p['end']} | {p['pairs']} | {cells} | {p['best']} |")
     return "\n".join(lines) + "\n"
 
 
@@ -357,9 +357,9 @@ def main():
     if len(a.outputs) < 2:
         p.error("two outputs at least")
     if a.flow == "nvof" and not a.nvof_dump:
-        p.error("--flow nvof demande --nvof-dump")
+        p.error("--flow nvof needs --nvof-dump")
     if a.flow == "rife" and not a.rife:
-        p.error("--flow rife demande --rife")
+        p.error("--flow rife needs --rife")
     try:
         size = tuple(int(v) for v in a.size.split("x"))
     except ValueError:
@@ -377,12 +377,12 @@ def main():
         names.append(base if base not in names else f"{base}-{len(names) + 1}")
     if a.source is None:
         print("without --source: the flow comes from the first output, which it favours", file=sys.stderr)
-    flux = flux_nvof(a.nvof_dump) if a.flow == "nvof" else flux_rife(a.rife, a.rife_height)
+    flow_of = flow_nvof(a.nvof_dump) if a.flow == "nvof" else flow_rife(a.rife, a.rife_height)
     depth = 40  # a batch and a bit more
     refs = prefetch(decode(a.source or a.outputs[0], size, True, a.source_start if a.source else None, a.images),
                     depth)
     outs = {n: prefetch(decode(s, size, False, None, a.images), depth) for n, s in zip(names, a.outputs)}
-    plans, count = run(refs, outs, flux, a.threshold, a.fade, min_pairs=a.plan_min)
+    plans, count = run(refs, outs, flow_of, a.threshold, a.fade, min_pairs=a.plan_min)
     if count["ok"] == 0:
         raise SystemExit("no pair measured: videos unreadable, too short, or only cuts")
     part = verdict(plans, names[0], names[-1])
@@ -390,11 +390,11 @@ def main():
     print(text)
     if a.md:
         with open(a.md, "w", encoding="utf-8") as f:
-            f.write("# Scintillement\n\n" + text)
+            f.write("# Flicker\n\n" + text)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump({"sorties": names, "flux": a.flow, "taille": a.size, "paires": count, "plans": plans,
-                       "devant": part, "porte": a.gate}, f, indent=1, ensure_ascii=False)
+            json.dump({"outputs": names, "flow": a.flow, "size": a.size, "pairs": count, "shots": plans,
+                       "share": part, "gate": a.gate}, f, indent=1, ensure_ascii=False)
     if a.gate is not None and (not plans or part < a.gate):
         print(f"gate not passed: {part:.0%} of the shots, {a.gate:.0%} required", file=sys.stderr)
         return 1

@@ -10,12 +10,12 @@
 cmake_minimum_required(VERSION 3.24)
 project(gmflow_attention LANGUAGES CXX)
 set(KIRARI_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../src")
-set(gmflow_attention_lecture "${KIRARI_SRC}/onnx/gmflow_attention_native.cpp"
+set(gmflow_attention_reader "${KIRARI_SRC}/onnx/gmflow_attention_native.cpp"
     "${KIRARI_SRC}/onnx/gmflow_attention_check.cpp" "${KIRARI_SRC}/onnx/gmflow_attention_mask.cpp"
     "${KIRARI_SRC}/onnx/gmflow_onnx_view.cpp"
     "${KIRARI_SRC}/lower/onnx_reader.cpp" "${KIRARI_SRC}/lower/onnx_tensor.cpp" "${KIRARI_SRC}/lower/protobuf.cpp"
     "${KIRARI_SRC}/kernels/ref/half.cpp")
-add_executable(gmflow_attention_empty gmflow_attention_empty.cpp ${gmflow_attention_lecture})
+add_executable(gmflow_attention_empty gmflow_attention_empty.cpp ${gmflow_attention_reader})
 set_target_properties(gmflow_attention_empty PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 target_include_directories(gmflow_attention_empty PRIVATE "${KIRARI_SRC}")
 
@@ -29,7 +29,7 @@ if(KIRARI_BENCH_CUDA)
   find_package(CUDAToolkit REQUIRED)
   # The bench reads the pair in C++23; nvcc only compiles the network, in C++20 (nets/gmflow/net.h).
   add_executable(gmflow_attention_bench gmflow_attention_bench.cpp
-                 "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu" ${gmflow_attention_lecture})
+                 "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu" ${gmflow_attention_reader})
   set_target_properties(gmflow_attention_bench PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20
                                                          CUDA_STANDARD_REQUIRED ON)
   target_include_directories(gmflow_attention_bench PRIVATE "${KIRARI_SRC}")
@@ -41,7 +41,7 @@ if(KIRARI_BENCH_CUDA)
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/transformer_net.cpp"
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu"
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/mlp_net.cu"
-                 "${KIRARI_SRC}/onnx/gmflow_mlp.cpp" ${gmflow_attention_lecture})
+                 "${KIRARI_SRC}/onnx/gmflow_mlp.cpp" ${gmflow_attention_reader})
   set_target_properties(gmflow_transformer_check PROPERTIES
                         CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED ON)
   target_include_directories(gmflow_transformer_check PRIVATE "${KIRARI_SRC}")

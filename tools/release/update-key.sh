@@ -30,7 +30,7 @@ text="$(printf '%s\n' "$text" | sed -e 's/^[[:space:]"'"'"']*//' -e 's/[[:space:
 compact="$(printf '%s' "$text" | tr -d '[:space:]')"
 
 pem_ok() { openssl pkey -in "$1" -noout >/dev/null 2>&1; }
-wrap_pem() {  # corps base64 -> PEM PKCS#8
+wrap_pem() {  # base64 body -> PEM PKCS#8
   { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$1" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } \
     | sed '/^$/d' > "$2"
 }

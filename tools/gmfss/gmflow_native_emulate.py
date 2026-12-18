@@ -93,7 +93,7 @@ def graphs(packet: Path, work: Path, w: int, h: int, scale: float) -> tuple[Path
     GMFSS = load_gmfss(packet)
     models = str(packet / "models")
     suffix = "" if scale == 1.0 else "_s05"
-    p32, p16 = work / f"paire{suffix}_fp32.onnx", work / f"paire{suffix}_fp16.onnx"
+    p32, p16 = work / f"pair{suffix}_fp32.onnx", work / f"pair{suffix}_fp16.onnx"
     frames = pair(*TESTS[0][::2], w, h)
     if not p32.exists():
         g = GMFSS(models, "union", scale, False).eval()
@@ -128,7 +128,7 @@ def gaps(flow: torch.Tensor, truth: torch.Tensor) -> dict:
     peak = max(float(truth.norm(dim=1).max()), 1.0)
     mse = float(((flow - truth) ** 2).mean())
     psnr = 10 * math.log10(peak**2 / mse) if mse > 0 else float("inf")
-    return {"epe": float(epe.mean()), "p999": float(torch.quantile(epe, 0.999)), "pire": float(epe.max()),
+    return {"epe": float(epe.mean()), "p999": float(torch.quantile(epe, 0.999)), "worst": float(epe.max()),
             "psnr": psnr}
 
 
@@ -182,7 +182,7 @@ def calibrated(sd: dict, w: int, h: int, scale: float) -> dict:
 
 def line(name: str, e: dict, img: float | None, extra: str = "") -> str:
     img_txt = f"{img:7.2f}" if img is not None else "      -"
-    return (f"| {name:<16} | {e['epe']:.4f} | {e['p999']:.3f} | {e['pire']:.3f} | {e['psnr']:6.2f} | {img_txt} |"
+    return (f"| {name:<16} | {e['epe']:.4f} | {e['p999']:.3f} | {e['worst']:.3f} | {e['psnr']:6.2f} | {img_txt} |"
             f"{extra}")
 
 

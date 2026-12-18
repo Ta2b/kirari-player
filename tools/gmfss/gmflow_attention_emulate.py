@@ -24,15 +24,15 @@ from its FP32 input rounded to FP16 (what the native one would have stored) and 
 self, the layer's output (source + LN); cross, the LN message the MLP reads.
 
     cmake -S tools/gmfss/gmflow_attention -B build/gmflow_attention && cmake --build build/gmflow_attention
-    build/gmflow_attention/gmflow_attention_empty paire_fp32.onnx attn32
+    build/gmflow_attention/gmflow_attention_empty pair_fp32.onnx attn32
     build/gmflow_attention/gmflow_attention_empty gmfss_fortuna_union_pair.onnx attn16
-    python -I tools/gmfss/gmflow_attention_emulate.py --fp32 paire_fp32.onnx --plan32 attn32 --plan16 attn16 \\
+    python -I tools/gmfss/gmflow_attention_emulate.py --fp32 pair_fp32.onnx --plan32 attn32 --plan16 attn16 \\
         [--pairs 4] [--dump FOLDER]
 
-paire_fp32.onnx: the union pair exported in pure FP32 (gmflow_native_emulate.py --work FOLDER writes it). --dump
+pair_fp32.onnx: the union pair exported in pure FP32 (gmflow_native_emulate.py --work FOLDER writes it). --dump
 writes, for the bench's check (gmflow_attention_bench --check FOLDER), the FP16 input, the emulated FP16 output and
-the FP32 output of each layer measured on the first pair, and their list in FOLDER/banc.txt ("échelle couche lot
-hauteur largeur préfixe").
+the FP32 output of each layer measured on the first pair, and their list in FOLDER/bench.txt ("scale layer batch
+height width prefix").
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def read_plan(prefix: str) -> Plan:
     for line in Path(prefix + ".txt").read_text().splitlines():
         m = line.split()
         if m[0] in ("scale", "mask", "epsilon"):
-            setattr(p, {"mask": "masque"}.get(m[0], m[0]), float(m[1]))
+            setattr(p, m[0], float(m[1]))
         elif m[0] == "splits":
             p.splits = (int(m[1]), int(m[2]))
         elif m[0] == "layer":
@@ -208,7 +208,7 @@ def gap(y: torch.Tensor, ref: torch.Tensor) -> dict:
     d = (y - ref).double()
     eqm = float((d * d).mean())
     peak = float(ref.abs().max())
-    return {"max": float(d.abs().max()), "moy": float(d.abs().mean()),
+    return {"max": float(d.abs().max()), "mean": float(d.abs().mean()),
             "rel": math.sqrt(eqm) / max(float(ref.double().pow(2).mean().sqrt()), 1e-30),
             "psnr": 10 * math.log10(peak**2 / eqm) if eqm > 0 else float("inf")}
 
@@ -253,23 +253,23 @@ def main():
                     r = gap(y, ref)
                     cumulative.setdefault((e, kind, name), []).append(r)
                     print(f"| {instant:g} s | 1/{8 if e == 0 else 4} | {kind} | {name} | {r['max']:.3e} | "
-                          f"{r['moy']:.3e} | {r['rel']:.3e} | {r['psnr']:.1f} |", flush=True)
+                          f"{r['mean']:.3e} | {r['rel']:.3e} | {r['psnr']:.1f} |", flush=True)
                 if args.dump is not None and number == 0:
                     args.dump.mkdir(parents=True, exist_ok=True)
                     stem = f"e{e}_c{i}"
                     write(args.dump, stem + "_query", f16(src), np.float16)
                     write(args.dump, stem + "_keys", f16(x), np.float16)
-                    write(args.dump, stem + "_natif", lines[2][1], np.float16)
+                    write(args.dump, stem + "_native", lines[2][1], np.float16)
                     write(args.dump, stem + "_ref", ref, np.float32)
                     bench.append(f"{e} {i} {src.shape[0]} {h} {w} {stem}")
     if args.dump is not None:
-        (args.dump / "banc.txt").write_text("".join(line + "\n" for line in bench))
+        (args.dump / "bench.txt").write_text("".join(line + "\n" for line in bench))
     print("\nSummary (worst max, mean of the mean and relative differences, PSNR mean / worst):")
     print("| scale | layer | recipe | max | mean | relative | PSNR mean / worst |")
     for (e, kind, name), rows in cumulative.items():
         ps = [r["psnr"] for r in rows]
         print(f"| 1/{8 if e == 0 else 4} | {kind} | {name} | {max(r['max'] for r in rows):.3e} | "
-              f"{sum(r['moy'] for r in rows) / len(rows):.3e} | {sum(r['rel'] for r in rows) / len(rows):.3e} | "
+              f"{sum(r['mean'] for r in rows) / len(rows):.3e} | {sum(r['rel'] for r in rows) / len(rows):.3e} | "
               f"{sum(ps) / len(ps):.1f} / {min(ps):.1f} |")
 
 

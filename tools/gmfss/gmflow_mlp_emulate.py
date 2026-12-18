@@ -20,14 +20,14 @@ MLP adds, at its own scale): PSNR on the reference's peak and relative differenc
 over the pairs and the six layers, and the worst.
 
     cmake -S tools/gmfss/gmflow_mlp -B build/gmflow_mlp && cmake --build build/gmflow_mlp --target gmflow_mlp_empty
-    build/gmflow_mlp/gmflow_mlp_empty paire_fp32.onnx mlp32
+    build/gmflow_mlp/gmflow_mlp_empty pair_fp32.onnx mlp32
     build/gmflow_mlp/gmflow_mlp_empty gmfss_fortuna_union_pair.onnx mlp16
-    python -I tools/gmfss/gmflow_mlp_emulate.py --fp32 paire_fp32.onnx --fp16 gmfss_fortuna_union_pair.onnx \\
+    python -I tools/gmfss/gmflow_mlp_emulate.py --fp32 pair_fp32.onnx --fp16 gmfss_fortuna_union_pair.onnx \\
         --plan32 mlp32 --plan16 mlp16 [--width 1280 --height 768] [--work FOLDER] [--bench FOLDER]
     python -I tools/gmfss/gmflow_mlp_emulate.py --fp16 gmfss_fortuna_union_pair.onnx --plan16 mlp16 \\
-        --subgraph mlp_couche0.onnx
+        --subgraph mlp_layer0.onnx
 
-paire_fp32.onnx: the union pair exported in pure FP32 (gmflow_native_emulate.py --work FOLDER writes it; paire_s05 for
+pair_fp32.onnx: the union pair exported in pure FP32 (gmflow_native_emulate.py --work FOLDER writes it; pair_s05 for
 half flow). --bench FOLDER: the real inputs of the first pair (layers 0 and 5 at both scales) for gmflow_mlp_bench
 --check. --subgraph: layer 0's MLP alone (inputs x and message [batch, tokens, 128] FP16, output out).
 """
@@ -104,7 +104,7 @@ def layernorm(o: torch.Tensor, c: Layer) -> torch.Tensor:
 
 
 def by_chunks(f, *inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """f on chunks of MORCEAU tokens (the machine's memory), the outputs stitched back together."""
+    """f on chunks of CHUNK tokens (the machine's memory), the outputs stitched back together."""
     parts = [f(*t) for t in zip(*(e.split(CHUNK) for e in inputs))]
     return tuple(torch.cat(p) for p in zip(*parts))
 
@@ -151,13 +151,13 @@ def branches(file_path: Path, plan: Plan) -> dict[str, str]:
     return {n.output[0]: n.input[1] for n in graph.node if n.op_type == "Add" and n.output[0] in outputs}
 
 
-def subgraph(paire16: Path, use: tuple, output: Path, renamed: bool) -> Path:
+def subgraph(pair16: Path, use: tuple, output: Path, renamed: bool) -> Path:
     """The MLP of a single use, extracted from the FP16 pair; renamed: inputs x, message and output out of shape
     [batch, tokens, 128] (for trtexec)."""
     if output.exists():
         return output
     _, _, source, message, out = use
-    onnx.utils.extract_model(str(paire16), str(output), [source, message], [out])
+    onnx.utils.extract_model(str(pair16), str(output), [source, message], [out])
     if renamed:
         model = onnx.load(str(output))
         names = {source: "x", message: "message", out: "out"}
@@ -167,7 +167,7 @@ def subgraph(paire16: Path, use: tuple, output: Path, renamed: bool) -> Path:
         for v in list(model.graph.input) + list(model.graph.output):
             v.name = names[v.name]
             dims = v.type.tensor_type.shape.dim
-            for d, name in zip(dims, ("lot", "jetons")):
+            for d, name in zip(dims, ("lot", "tokens")):
                 d.ClearField("dim_value")
                 d.dim_param = name
         del model.graph.value_info[:]
@@ -204,7 +204,7 @@ def write_bench(folder: Path, use: tuple, x: torch.Tensor, m: torch.Tensor, ref:
     scale_, layer = use[0], use[1]
     prefix = f"s{scale_}_c{layer}"
     for suffix, t, dtype in ((".x.f16", x, np.float16), (".message.f16", m, np.float16),
-                              (".ref.f32", ref, np.float32), (".natif.f16", output, np.float16)):
+                              (".ref.f32", ref, np.float32), (".native.f16", output, np.float16)):
         t.numpy().astype(dtype).tofile(folder / (prefix + suffix))
     lines.append(f"{scale_} {layer} {x.shape[0]} {prefix}")
 
@@ -221,11 +221,11 @@ def options(optimized: bool) -> ort.SessionOptions:
 class Current:
     """Each layer's MLP under ONNX Runtime, extracted from the player's FP16 pair."""
 
-    def __init__(self, paire16: Path, plan16: Plan, work: Path):
+    def __init__(self, pair16: Path, plan16: Plan, work: Path):
         self.sessions = {}
         for e in plan16.uses:
             if e[0] == 0:
-                file_path = subgraph(paire16, e, work / f"mlp16_couche{e[1]}.onnx", False)
+                file_path = subgraph(pair16, e, work / f"mlp16_layer{e[1]}.onnx", False)
                 sess = ort.InferenceSession(str(file_path), options(True), providers=["CPUExecutionProvider"])
                 self.sessions[e[1]] = (sess, e)
 
@@ -266,7 +266,7 @@ def measure(args, plan32: Plan, plan16: Plan) -> dict:
         del values
         print(f"pair {instant:g} s done", flush=True)
     if args.bench is not None:
-        (args.bench / "banc.txt").write_text("\n".join(bench_lines) + "\n")
+        (args.bench / "bench.txt").write_text("\n".join(bench_lines) + "\n")
     return cumulative
 
 

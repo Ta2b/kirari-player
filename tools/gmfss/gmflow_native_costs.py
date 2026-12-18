@@ -33,8 +33,8 @@ class Op:
     block: str
     name: str
     flop: float
-    native: float  # octets
-    graph: float  # octets
+    native: float  # bytes
+    graph: float  # bytes
     kind_: str  # conv, gemm, attn, mem
     times: int = 1
     wino_flop: float = 0.0
@@ -105,7 +105,7 @@ def global_ones(l, c=128):
     the second direction; v = coordinates or flow (2 channels) in f32 on the CUDA cores."""
     t = 2.0 * l * c
     corr = 2 * (2.0 * l * l * c)  # two passes (rows, then columns)
-    prop = 2 * (2.0 * l * l * c)  # deux cartes, k = k_proj(q_proj(f))
+    prop = 2 * (2.0 * l * l * c)  # two maps, k = k_proj(q_proj(f))
     corr_graph = 4.0 * l * l * 2 * 3  # FP16 correlation: written, transposed, softmax read and written
     return [
         Op("1/8", "global matching (2 directions)", corr, 2 * t * 2, 2 * t + corr_graph, "attn"),
@@ -118,7 +118,7 @@ def tails(w4, h4):
     l, t = w4 * h4, 2.0 * w4 * h4 * 128
     up = conv("1/4", "upsampler conv 3x3 130->256", 2, 130, 256, h4, w4, 3)
     up.native = 2.0 * 2 * l * (144 + 256)
-    up1 = conv("1/4", "upsampler conv 1x1 256->144 + softmax 9 + somme convexe", 2, 256, 144, h4, w4, 1)
+    up1 = conv("1/4", "upsampler conv 1x1 256->144 + softmax 9 + convex sum", 2, 256, 144, h4, w4, 1)
     up1.native = 2.0 * 2 * l * 256 + 4.0 * 2 * 16 * l * 2
     up1.graph = up1.native + 2.0 * 2 * l * 144 * 4 + 4.0 * 2 * l * 9 * 2 * 3
     return [
@@ -197,7 +197,7 @@ def main():
                                        "Winograd F(2×2)" if args.winograd else "direct convolutions")) + "\n")
     print("| Block | Operation | × | GFLOP | MB native | MB graph | µs fp16 | µs acc16 | µs fp8 |")
     print("|---|---|---|---|---|---|---|---|---|")
-    tot = {"flop": 0.0, "natif": 0.0, "graphe": 0.0, **{r: 0.0 for r in recipes}}
+    tot = {"flop": 0.0, "native": 0.0, "graph": 0.0, **{r: 0.0 for r in recipes}}
     by_block: dict[str, list[float]] = {}
     for op in ops:
         t = [time_us(op, r, floor=args.floor, winograd=args.winograd) for r in recipes]
@@ -205,15 +205,15 @@ def main():
         print(f"| {op.block} | {op.name} | {op.times} | {flop * op.times / 1e9:.2f} | {op.native * op.times / 1e6:.1f} | "
               f"{op.graph * op.times / 1e6:.1f} | " + " | ".join(f"{x:.0f}" for x in t) + " |")
         tot["flop"] += flop * op.times
-        tot["natif"] += op.native * op.times
-        tot["graphe"] += op.graph * op.times
+        tot["native"] += op.native * op.times
+        tot["graph"] += op.graph * op.times
         b = by_block.setdefault(op.block, [0.0, 0.0] + [0.0] * len(recipes))
         b[0] += flop * op.times
         b[1] += op.native * op.times
         for i, r in enumerate(recipes):
             tot[r] += t[i]
             b[2 + i] += t[i]
-    print(f"| **total** | | | **{tot['flop'] / 1e9:.1f}** | **{tot['natif'] / 1e6:.0f}** | **{tot['graphe'] / 1e6:.0f}** | "
+    print(f"| **total** | | | **{tot['flop'] / 1e9:.1f}** | **{tot['native'] / 1e6:.0f}** | **{tot['graph'] / 1e6:.0f}** | "
           + " | ".join(f"**{tot[r] / 1e3:.2f} ms**" for r in recipes) + " |")
     print("\n| Block | GFLOP | MB native | ms fp16 | ms acc16 | ms fp8 |\n|---|---|---|---|---|---|")
     for block, v in by_block.items():

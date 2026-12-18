@@ -7,7 +7,7 @@ set -euo pipefail
 
 [ $# -eq 1 ] || { sed -n '2,5p' "$0"; exit 2; }
 file=$1
-key=${AJP_UPDATE_KEY:?AJP_UPDATE_KEY : chemin de la clé privée Ed25519 (PEM)}
+key=${AJP_UPDATE_KEY:?AJP_UPDATE_KEY: path of the Ed25519 private key (PEM)}
 openssl pkeyutl -sign -inkey "$key" -rawin -in "$file" -out "$file.sig.bin"
 # Hexadecimal without xxd (missing from some images): od, then a single line.
 od -An -tx1 -v "$file.sig.bin" | tr -d ' \n' > "$file.sig"

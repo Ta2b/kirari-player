@@ -304,7 +304,7 @@ KIRARI_SCENE_HD inline bool scene_refine_cholesky(const double (&h)[6][6], const
     double s = y[r];
     for (int q = r + 1; q < 6; ++q) s -= l[q][r] * delta[q];
     delta[r] = s / l[r][r];
-    bounded = bounded && fabs(delta[r]) < 1e6;  // NaN compris
+    bounded = bounded && fabs(delta[r]) < 1e6;  // NaN included
   }
   return bounded;
 }

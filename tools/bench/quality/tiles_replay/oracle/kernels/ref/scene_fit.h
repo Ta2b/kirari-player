@@ -20,8 +20,8 @@ struct TileView {
   float spread = 0.0F;   // standard deviation of the vectors
   float matched = 0.0F;  // share of safe vectors
   float texture = 0.0F;  // per pixel
-  float change = 0.0F;   // |b − a| moyen
-  float shift = 0.0F;    // (b − a) moyen
+  float change = 0.0F;   // mean |b − a|
+  float shift = 0.0F;    // mean (b − a)
   float cost = 0.0F;     // mean cost of the vectors
   bool valid = false;
 };

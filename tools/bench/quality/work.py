@@ -13,7 +13,7 @@ Each chain reduces the source to a working height (Hermite, the filter Auto sets
 brings it to the screen like libplacebo by default (Lanczos upwards, Hermite downwards). The result is compared
 with the screen's truth. Working heights are given at the player's scale: "720p" is 360 lines here.
 
-  python3 -I tools/bench/quality/work.py --models ~/.cache/kirari-release-models/modeles --md travail.md
+  python3 -I tools/bench/quality/work.py --models ~/.cache/kirari-release-models/modeles --md work.md
 
 Limit: the strokes are twice as thin as those SPAN learnt, and SPAN strengthens strokes instead of returning the
 original. The figures rank chains among themselves, they do not tell a chain's absolute quality.

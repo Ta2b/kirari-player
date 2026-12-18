@@ -112,7 +112,7 @@ struct Device {
   }
 };
 
-// A --check input: FOLDER/banc.txt, one line "scale layer tokens prefix".
+// A --check input: FOLDER/bench.txt, one line "scale layer tokens prefix".
 struct Case {
   int scale = 0;
   int layer = 0;
@@ -122,7 +122,7 @@ struct Case {
 
 std::vector<Case> read_cases(const std::filesystem::path& dir) {
   std::vector<Case> out;
-  std::ifstream in(dir / "banc.txt");
+  std::ifstream in(dir / "bench.txt");
   for (std::string line; std::getline(in, line);) {
     std::istringstream s(line);
     Case c;
@@ -180,7 +180,7 @@ bool check(const cu::GmflowMlpNet& net, const std::filesystem::path& dir) {
     const auto x = read_raw<std::uint16_t>(dir / (c.prefix + ".x.f16"), n);
     const auto m = read_raw<std::uint16_t>(dir / (c.prefix + ".message.f16"), n);
     const auto ref = read_raw<float>(dir / (c.prefix + ".ref.f32"), n);
-    const auto emu = read_raw<std::uint16_t>(dir / (c.prefix + ".natif.f16"), n);
+    const auto emu = read_raw<std::uint16_t>(dir / (c.prefix + ".native.f16"), n);
     if (x.empty() || m.empty() || ref.empty() || emu.empty()) {
       std::fprintf(stderr, "%s: incomplete files\n", c.prefix.c_str());
       return false;

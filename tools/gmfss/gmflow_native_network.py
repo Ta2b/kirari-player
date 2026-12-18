@@ -24,8 +24,8 @@ class Recipe:
     """The formats of an emulation. storage: fp32 or fp16 between two kernels. conv_acc16, gemm_acc16: sums in
     f16 by packets of k. gemm8: the transformer's projections and MLP in E4M3 (activation scales per tensor,
     weight scales per output channel). conv8: the backbone's and the upsampler's convolutions in E4M3 too. p16: P
-    rounded to FP16 before P·V in window attention. flot_pv: "f32" (exact P, flow in f32, CUDA cores) or "f16" (P
-    and coordinates in FP16 on the tensor cores) for global matching and propagation. tuile: keys per tile of the
+    rounded to FP16 before P·V in window attention. flow_pv: "f32" (exact P, flow in f32, CUDA cores) or "f16" (P
+    and coordinates in FP16 on the tensor cores) for global matching and propagation. tile: keys per tile of the
     online softmax (0: one-block softmax, like the original)."""
 
     name: str = "fp32"
@@ -39,7 +39,7 @@ class Recipe:
     tile: int = 0
     scales: dict = field(default_factory=dict)  # GEMM input -> recorded |max| (calibration)
     releve: dict | None = None  # calibration in progress: the |max| values are stored there
-    overflows: int = 0  # sommes f16 devenues infinies
+    overflows: int = 0  # f16 sums that became infinite
     gemm8_names: tuple = ()  # gemm8 limited to these GEMMs (qkv, merge, mlp1, mlp2); empty: all
     fp8_token: bool = False  # per-token activation scale (and per slice of 128 of K beyond 256)
 
@@ -311,7 +311,7 @@ def grid(b: int, h: int, w: int) -> torch.Tensor:
 
 def softmax_values(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, r: Recipe) -> torch.Tensor:
     """softmax(q kᵀ/√C) · v when v is a flow or coordinates (2 channels): exact P and v in f32 (CUDA cores) or P and
-    v in FP16 (tensor cores, flot_pv = f16)."""
+    v in FP16 (tensor cores, flow_pv = f16)."""
     if r.flow_pv == "f16":
         return attention_tiles(q, k, v.half().float(), None, r, True)
     return attention_tiles(q, k, v, None, r, False)
