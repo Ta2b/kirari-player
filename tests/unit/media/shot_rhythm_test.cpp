@@ -1,5 +1,5 @@
-// Le rythme des plans (media/shot_rhythm.h) : la paire mesurée sur la grille, le flux, les sommes d'un plan
-// dans le découpeur, et leur passage par le cache des plans.
+// Shot rhythm (media/shot_rhythm.h): the pair measured on the grid, the stream, a shot's sums in the cutter,
+// and their passage through the shot cache.
 #include "media/shot_rhythm.h"
 
 #include <cstddef>
@@ -28,7 +28,7 @@ std::vector<float> plane(float value) {
   return std::vector<float>(static_cast<std::size_t>(kW) * kH, value);
 }
 
-// Une image du même plan pour le découpeur : même lumière, seul son rythme change.
+// An image of the same shot for the cutter: same light, only its rhythm changes.
 ShotFrame frame(std::int64_t index, std::optional<RhythmPair> rhythm) {
   ShotFrame f;
   f.pts_us = index * kFrame;
@@ -39,7 +39,7 @@ ShotFrame frame(std::int64_t index, std::optional<RhythmPair> rhythm) {
   return f;
 }
 
-// Une image d'une autre lumière (un autre plan pour le découpeur) : histogramme et grille au niveau level.
+// An image of another light (another shot for the cutter): histogram and grid at level level.
 ShotFrame lit(std::int64_t index, float level, std::optional<RhythmPair> rhythm) {
   ShotFrame f = frame(index, rhythm);
   f.histogram.fill(0.0F);
@@ -52,7 +52,7 @@ ShotFrame lit(std::int64_t index, float level, std::optional<RhythmPair> rhythm)
 }  // namespace
 
 TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
-  // Une paire : la moitié gauche bouge de 20 codes, la droite garde un grain de 1 code.
+  // A pair: the left half moves by 20 codes, the right keeps a grain of 1 code.
   std::vector<float> a = plane(0.5F);
   std::vector<float> b = a;
   for (int y = 0; y < kH; ++y) {
@@ -64,18 +64,18 @@ TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
   CHECK(pair->changed == Approx(0.5F));
   CHECK(pair->grain == Approx(1.0F).margin(0.01));
   CHECK_FALSE(held_pair(*pair));
-  CHECK(strong_pair(*pair));  // la moitié de l'image : un grand changement, sans flux
+  CHECK(strong_pair(*pair));  // half the image: a big change, without flow
   CHECK_FALSE(rhythm_pair_of(a, std::vector<float>(3, 0.0F), kW, kH));
 
-  // La sonde : rien pour la première image ni après un saut.
+  // The probe: nothing for the first image nor after a jump.
   RhythmProbe probe;
   CHECK_FALSE(probe.push(a, kW, kH));
   CHECK(probe.push(b, kW, kH));
   probe.reset();
   CHECK_FALSE(probe.push(a, kW, kH));
 
-  // Un plan en deux : un dessin neuf une image sur deux. La première paire du plan (celle de sa première
-  // image) n'entre pas : elle enjambe la coupe.
+  // A shot on twos: a new drawing every other image. The shot's first pair (that of its first image) does not
+  // enter: it straddles the cut.
   const RhythmPair drawn{.changed = 0.2F, .grain = 0.5F};
   const RhythmPair held{.changed = 0.0F, .grain = 0.5F};
   ShotCutter cutter;
@@ -96,7 +96,7 @@ TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
   CHECK(rhythm.grain == Approx(0.5F));
   CHECK(rhythm.strong == 0);
 
-  // Le cache garde le rythme.
+  // The cache keeps the rhythm.
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-rhythm";
   std::filesystem::remove_all(dir);
   const std::string key = "dddddddddddddddd";
@@ -109,8 +109,8 @@ TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
 }
 
 TEST_CASE("rythme : bandes noires et plan court fondu", "[media][shots]") {
-  // Une source en 2,39:1 : un quart des lignes en bandes noires. Le grain se lit sur l'image seule, pas
-  // dilué par les bandes ; une paire toute noire ne change rien.
+  // A 2.39:1 source: a quarter of the lines in black bars. The grain is read on the image alone, not diluted
+  // by the bars; an all-black pair changes nothing.
   std::vector<float> a = plane(0.5F);
   for (int y = 0; y < kH; ++y) {
     if (y >= 8 && y < kH - 8) continue;
@@ -129,8 +129,8 @@ TEST_CASE("rythme : bandes noires et plan court fondu", "[media][shots]") {
   CHECK(black->changed == 0.0F);
   CHECK(black->grain == 0.0F);
 
-  // A (24 images), B (3 images, trop court : fondu dans A), puis C (24 images). Les paires de B ne passent
-  // pas à C : sa paire marquée forte ne compte nulle part dans C.
+  // A (24 images), B (3 images, too short: merged into A), then C (24 images). B's pairs do not pass to C:
+  // its pair marked strong counts nowhere in C.
   const RhythmPair calm{.changed = 0.0F, .grain = 0.5F};
   const RhythmPair loud{.changed = 1.0F, .grain = 0.5F};
   ShotCutter cutter;

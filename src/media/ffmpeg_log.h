@@ -1,6 +1,6 @@
-// Les messages de FFmpeg dans le journal (A39-05) : sans cela ils partent sur stderr, perdus sous Windows
-// (exécutable fenêtré) et absents du rapport. Seules les erreurs passent (blocs verts, HEVC abîmé, refus de
-// NVDEC) ; une même ligne répétée est comptée, pas recopiée.
+// FFmpeg's messages in the log: without this they go to stderr, lost under Windows (windowed executable) and
+// absent from the report. Only errors pass (green blocks, damaged HEVC, NVDEC refusals); a repeated line is
+// counted, not copied.
 #pragma once
 
 #include <chrono>
@@ -9,26 +9,26 @@
 
 namespace kirari::media {
 
-// À appeler une fois, après l'installation des puits du journal.
+// To call once, after the log sinks are installed.
 void route_ffmpeg_log_to_journal();
 
-// Ce qui s'écrit des lignes d'erreur de FFmpeg (B15-08). Deux lignes qui ne diffèrent que par leurs nombres
-// (« Invalid NAL unit size (123 > 45) ») sont la même ; et au plus kMaxLinesPerSecond lignes neuves par
-// seconde sortent, le reste est compté. Un flux abîmé à 24 i/s n'écrit pas 24 lignes par seconde sur le
-// thread qui décode. Sans verrou : l'appelant garde le sien.
+// What gets written of FFmpeg's error lines. Two lines that differ only by their numbers ("Invalid NAL unit
+// size (123 > 45)") are the same; and at most kMaxLinesPerSecond new lines per second come out, the rest is
+// counted. A damaged stream at 24 fps does not write 24 lines per second on the decoding thread. Without a
+// lock: the caller keeps its own.
 class ErrorFolder {
  public:
   static constexpr int kMaxLinesPerSecond = 5;
 
-  // Les lignes du journal pour `line` reçue à l'instant `now` : rien, la ligne, ou le compte des répétitions
-  // d'avant puis la ligne.
+  // The log lines for `line` received at instant `now`: nothing, the line, or the count of earlier
+  // repetitions then the line.
   std::vector<std::string> push(const std::string& line, std::chrono::steady_clock::time_point now);
 
  private:
-  std::string last_;        // la ligne précédente, nombres remplacés
-  int repeats_ = 0;         // fois qu'elle s'est répétée après la première
-  bool last_shown_ = true;  // la précédente est sortie ; sinon ses répétitions sont des lignes omises
-  int omitted_ = 0;         // lignes tues par le plafond
+  std::string last_;        // the previous line, numbers replaced
+  int repeats_ = 0;         // times it repeated after the first
+  bool last_shown_ = true;  // the previous one came out; otherwise its repetitions are omitted lines
+  int omitted_ = 0;         // lines silenced by the ceiling
   std::chrono::steady_clock::time_point window_start_{};
   int window_lines_ = 0;
 };

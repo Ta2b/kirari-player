@@ -1,16 +1,14 @@
-// La séquence de l'évaluation de la machine (« Évaluer ma machine », kirari bench) : un court clip
-// synthétique, écrit une fois par le lecteur lui-même, pour que l'évaluation n'ait besoin d'aucune vidéo
-// (docs/decisions.md). Version 4 (bench-clip-v4.mkv) : des plans de deux secondes, calme puis combat rapide
-// puis combat sombre, en boucle ; fond qui défile (40 px par image en combat), personnages qui traversent
-// l'écran en une seconde et se masquent, lame qui tourne, hachures fines, dégradés sombres et grain sur toute
-// l'image.
+// The machine evaluation's sequence ("Evaluate my machine", kirari bench): a short synthetic clip, written
+// once by the player itself, so that the evaluation needs no video. Version 4 (bench-clip-v4.mkv): two-second
+// shots, calm then fast fight then dark fight, looping; a scrolling background (40 px per image in a fight),
+// characters who cross the screen in one second and hide each other, a spinning blade, fine hatching, dark
+// gradients and grain over the whole image.
 //
-// Écart avec un épisode réel (B07-15) : MPEG-2 8 bits SDR, et chaque image change (panoramique, grain). Un
-// épisode est le plus souvent en HEVC ou AV1 10 bits, animé en deux ou trois images. Le décodage (NVDEC sur
-// une RTX) ne prend pas le GPU de calcul, mais l'envoi d'une image 10 bits double la bande passante d'entrée
-// ; les dessins tenus, eux, épargnent à RIFE des paires entières. La séquence est donc plus dure que la
-// plupart des épisodes pour l'interpolation, et un peu plus légère pour l'entrée ; la marge réelle n'est pas
-// mesurée.
+// Difference from a real episode: 8-bit SDR MPEG-2, and every image changes (pan, grain). An episode is most
+// often 10-bit HEVC or AV1, animated on twos or threes. Decoding (NVDEC on an RTX) does not take the compute
+// GPU, but sending a 10-bit image doubles the input bandwidth; held drawings, for their part, spare RIFE
+// whole pairs. The sequence is therefore harder than most episodes for interpolation, and a little lighter
+// for input; the actual margin is not measured.
 #pragma once
 
 #include <expected>
@@ -21,8 +19,8 @@
 
 namespace kirari::media {
 
-// Le nom du clip dans le dossier des données : une version de plus change ce nom, et purge_bench_leftovers
-// retire les clips des versions d'avant (B36-09).
+// The clip's name in the data folder: one more version changes this name, and purge_bench_leftovers removes
+// the clips of the previous versions.
 inline constexpr std::string_view kBenchClipName = "bench-clip-v4.mkv";
 
 struct BenchClipSpec {
@@ -32,9 +30,9 @@ struct BenchClipSpec {
   int seconds = 12;
 };
 
-// Écrit le clip (MKV, MPEG-2, ~30 Mb/s : un décodeur que toutes les machines ont) ; remplace le
-// fichier s'il existe. Refus : LibraryUnavailable si FFmpeg n'a pas l'encodeur ou le conteneur,
-// FileUnwritable si le fichier ne s'écrit pas.
+// Writes the clip (MKV, MPEG-2, ~30 Mb/s: a decoder every machine has); replaces the file if it exists.
+// Refused: LibraryUnavailable if FFmpeg lacks the encoder or the container, FileUnwritable if the file cannot
+// be written.
 std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file,
                                               const BenchClipSpec& spec = {});
 

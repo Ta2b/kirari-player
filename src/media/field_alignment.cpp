@@ -1,5 +1,5 @@
-// Mesure de l'alignement des champs (field_alignment.h) : le rapport des écarts entre lignes voisines et
-// entre lignes de même parité, compté sur les images en mouvement.
+// Measurement of field alignment (field_alignment.h): the ratio of the differences between neighboring lines
+// and between lines of the same parity, counted on moving images.
 #include "media/field_alignment.h"
 
 #include <algorithm>
@@ -9,19 +9,18 @@
 namespace kirari::media {
 namespace {
 
-// Une triplette de lignes (y, y+1, y+2) tous les kRowStep, une colonne sur kColumnStep.
+// A triplet of lines (y, y+1, y+2) every kRowStep, one column out of kColumnStep.
 constexpr int kRowStep = 8;
 constexpr int kColumnStep = 2;
-// En unités de 8 bits : en deçà d'une différence moyenne de kMoving entre deux images, rien n'a bougé ; sous
-// kFlat d'écart moyen entre lignes de même parité, l'image est trop plate pour juger.
+// In 8-bit units: below a mean difference of kMoving between two images, nothing moved; under kFlat of mean
+// difference between lines of the same parity, the image is too flat to judge.
 constexpr double kMoving = 1.0;
 constexpr double kFlat = 1.5;
-// Rapport (lignes voisines) / (lignes de même parité) : sous kAligned, les champs se prolongent ; au-dessus
-// de kComb, ils se contredisent.
+// Ratio (neighboring lines) / (same-parity lines): under kAligned, the fields continue each other; above
+// kComb, they contradict each other.
 constexpr double kAligned = 0.85;
 constexpr double kComb = 1.0;
-// Au moins kMinMoving images en mouvement pour conclure ; aligné si presque aucune n'est peignée, peigné si
-// une sur dix l'est.
+// At least kMinMoving moving images to conclude; aligned if almost none is combed, combed if one in ten is.
 constexpr int kMinMoving = 20;
 constexpr double kAlignedShare = 0.9;
 constexpr double kStrayCombs = 0.02;

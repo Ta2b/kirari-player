@@ -1,5 +1,5 @@
-// Outils FFmpeg du module (av_util.h) : refus nommés, horodatages en microsecondes calculés aux bornes de
-// int64, chroma d'une piste.
+// FFmpeg tools of the module (av_util.h): named refusals, timestamps in microseconds computed at the bounds
+// of int64, chroma of a track.
 #include "media/av_util.h"
 
 #include <algorithm>
@@ -23,21 +23,21 @@ constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
 
 }  // namespace
 
-// a + b, borné à [INT64_MIN, INT64_MAX] (std::add_sat n'arrive qu'en C++26).
+// a + b, clamped to [INT64_MIN, INT64_MAX] (std::add_sat only arrives in C++26).
 std::int64_t add_saturated(std::int64_t a, std::int64_t b) {
   if (b > 0 && a > kMax - b) return kMax;
   if (b < 0 && a < kMin - b) return kMin;
   return a + b;
 }
 
-// P2.29 : av_rescale_q rend INT64_MIN (AV_NOPTS_VALUE) quand le résultat déborde, et en soustraire le
-// décalage serait indéfini. Un débordement reste « sans horodatage », le décalage est saturé.
+// av_rescale_q returns INT64_MIN (AV_NOPTS_VALUE) when the result overflows, and subtracting the offset from
+// it would be undefined. An overflow stays "without timestamp", the offset is saturated.
 std::int64_t to_us(std::int64_t ts, AVRational time_base, std::int64_t start_us) {
   if (ts == AV_NOPTS_VALUE) return kNoPts;
   const std::int64_t us = av_rescale_q(ts, time_base, kMicroseconds);
   if (us == AV_NOPTS_VALUE) return kNoPts;
   const std::int64_t shifted = add_saturated(us, start_us == kNoPts ? kMax : -start_us);
-  return shifted == kNoPts ? kNoPts + 1 : shifted;  // une valeur saturée n'est pas « sans horodatage »
+  return shifted == kNoPts ? kNoPts + 1 : shifted;  // a saturated value is not "without timestamp"
 }
 
 std::int64_t from_us(std::int64_t us, AVRational time_base, std::int64_t start_us) {

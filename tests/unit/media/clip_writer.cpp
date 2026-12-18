@@ -22,7 +22,7 @@ namespace {
 
 constexpr int kSampleRate = 48000;
 constexpr int kSamplesPerPacket = 960;   // 20 ms
-constexpr int kAudioBytesPerSample = 4;  // s16 stéréo
+constexpr int kAudioBytesPerSample = 4;  // stereo s16
 
 std::unexpected<std::string> fail(std::string_view where, int error) {
   std::array<char, AV_ERROR_MAX_STRING_SIZE> text{};
@@ -90,12 +90,12 @@ void add_hdr10(AVCodecParameters& par) {
   light->MaxFALL = 400;
 }
 
-// Avec perte : chaque image a sa luma uniforme, que le décodage retrouve à ±3.
+// Lossy: each image has its uniform luma, which decoding finds within ±3.
 bool is_flat(const ClipSpec& spec) {
   return spec.codec == VideoCodec::Mpeg4 || !spec.encoder.empty();
 }
 
-// Contexte d'encodeur ouvert pour le clip, ou la raison de l'échec.
+// Encoder context opened for the clip, or the reason for the failure.
 std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, bool global_header) {
   const AVCodec* codec =
       spec.encoder.empty()
@@ -123,12 +123,12 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
     enc->level = 3;
   }
   if (global_header) enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
-  // Sans détection de changement de scène : les points clés tombent tous les `gop`.
+  // Without scene change detection: keyframes fall every `gop`.
   AVDictionary* options = nullptr;
   if (spec.codec == VideoCodec::Mpeg4 && spec.encoder.empty()) {
     av_dict_set(&options, "sc_threshold", "1000000000", 0);
   }
-  if (!spec.encoder.empty()) {  // NVENC : qp constant, assez fin pour la luma à ±3
+  if (!spec.encoder.empty()) {  // NVENC: constant qp, fine enough for the luma within ±3
     av_dict_set(&options, "rc", "constqp", 0);
     av_dict_set(&options, "qp", "18", 0);
   }
@@ -141,7 +141,7 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
   return enc;
 }
 
-// Un plan fixe : dégradé de ±12 autour de sa luma, chroma propre au plan (8 bits).
+// A still shot: gradient of ±12 around its luma, chroma specific to the shot (8 bits).
 int shot_value(const ClipSpec& spec, int plane, int x, int y, int n) {
   const auto at = static_cast<std::size_t>(n / spec.shot_frames) % spec.shot_lumas.size();
   const int shot = static_cast<int>(at);
@@ -196,7 +196,7 @@ class Writer {
       return fail("avio", err);
     if (const int err = avformat_write_header(out_.ctx, nullptr); err < 0) return fail("en-tête", err);
     if (spec_.interleave_subtitles) {
-      // Aucune borne d'attente entre les pistes : le muxer garde tout et range par dts.
+      // No wait bound between tracks: the muxer keeps everything and orders by dts.
       out_.ctx->max_interleave_delta = std::numeric_limits<std::int64_t>::max();
       out_.packet = av_packet_alloc();
       if (auto ok = write_subtitles(); !ok) return ok;
@@ -400,8 +400,8 @@ std::optional<std::string> encoder_unavailable(const ClipSpec& spec) {
 
 namespace {
 
-// Un clip déjà écrit après la construction de cet exécutable vient du même ClipSpec : chaque processus de
-// ctest le reprend au lieu de le réencoder. Linux seulement (/proc/self/exe) ; ailleurs, toujours réécrit.
+// A clip already written after this executable was built comes from the same ClipSpec: each ctest process
+// reuses it instead of re-encoding it. Linux only (/proc/self/exe); elsewhere, always rewritten.
 bool written_after_build(const std::filesystem::path& clip) {
 #ifdef __linux__
   std::error_code ec;
@@ -424,16 +424,16 @@ std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spe
   if (ec) return fail(std::format("dossier {} : {}", dir.string(), ec.message()));
   const std::filesystem::path path = dir / spec.name;
   if (written_after_build(path)) return path;
-  // Les tests tournent en processus parallèles : chacun écrit son temporaire.
+  // Tests run in parallel processes: each writes its own temporary.
   const std::filesystem::path temporary = dir / std::format("{}.{}.tmp", spec.name, std::random_device{}());
   {
-    Writer writer(spec);  // fermé avant le renommage
+    Writer writer(spec);  // closed before the rename
     if (auto written = writer.write(temporary); !written) return std::unexpected(written.error());
   }
   std::filesystem::rename(temporary, path, ec);
   if (ec && std::filesystem::exists(path)) {
-    // Windows refuse de remplacer un fichier qu'un lecteur tient ouvert (FFmpeg l'ouvre sans
-    // FILE_SHARE_DELETE) : le clip déjà là vient du même ClipSpec, publié entier par un renommage.
+    // Windows refuses to replace a file a reader holds open (FFmpeg opens it without FILE_SHARE_DELETE): the
+    // clip already there comes from the same ClipSpec, published whole by a rename.
     std::filesystem::remove(temporary, ec);
     return path;
   }

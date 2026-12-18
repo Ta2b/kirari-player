@@ -14,7 +14,7 @@ using kirari::media::PacketSink;
 
 namespace {
 
-// Puits qui accepte tant qu'on lui laisse de la place, et garde tout.
+// Sink that accepts as long as it has room, and keeps everything.
 class Gate final : public PacketSink {
  public:
   bool try_push(Packet&& packet) override {
@@ -56,7 +56,7 @@ TEST_CASE("PacketReserve : chaque piste garde son ordre, sans attendre les autre
   CHECK(reserve.held(1) == 1);
   CHECK(reserve.bytes() == 4 * kPacketOverhead);
 
-  subs.room = 8;  // les sous-titres partent, l'audio plein ne les retient pas
+  subs.room = 8;  // subtitles leave, the full audio does not hold them back
   CHECK_FALSE(reserve.offer(1));
   CHECK(reserve.held(1) == 0);
   REQUIRE(subs.got.size() == 1);
@@ -64,7 +64,7 @@ TEST_CASE("PacketReserve : chaque piste garde son ordre, sans attendre les autre
 
   audio.room = 1;
   CHECK_FALSE(reserve.offer(1));
-  REQUIRE(reserve.route(0, at(1, 3), 1));  // derrière ceux déjà tenus, même avec de la place
+  REQUIRE(reserve.route(0, at(1, 3), 1));  // behind those already held, even with room
   audio.room = 8;
   CHECK(reserve.offer(2));
   REQUIRE(audio.got.size() == 4);

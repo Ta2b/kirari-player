@@ -36,7 +36,7 @@ DecoderOptions software() {
   return DecoderOptions{.attempts = {HwApi::Software}};
 }
 
-// Décode la piste 0 jusqu'à la fin du flux.
+// Decodes track 0 until the end of stream.
 std::vector<DecodedFrame> drain(Demuxer& demuxer, VideoDecoder& decoder) {
   std::vector<DecodedFrame> frames;
   while (!decoder.drained()) {
@@ -58,7 +58,7 @@ std::vector<DecodedFrame> drain(Demuxer& demuxer, VideoDecoder& decoder) {
   return frames;
 }
 
-// Décode toute la piste 0 du clip.
+// Decodes the clip's whole track 0.
 std::vector<DecodedFrame> decode_all(const test::ClipSpec& spec, const DecoderOptions& options = software()) {
   auto demuxer = Demuxer::open(test::require_clip(spec));
   REQUIRE(demuxer.has_value());
@@ -68,7 +68,7 @@ std::vector<DecodedFrame> decode_all(const test::ClipSpec& spec, const DecoderOp
   return drain(*demuxer, *decoder);
 }
 
-// Même taille et mêmes horodatages que `model`, octets sans sens.
+// Same size and same timestamps as `model`, meaningless bytes.
 Packet garbage(const Packet& model) {
   AVPacket* raw = av_packet_alloc();
   REQUIRE(raw != nullptr);
@@ -104,8 +104,8 @@ TEST_CASE("VideoDecoder : pixels FFV1 exacts, pts et durées en microsecondes", 
     CHECK(frame.data->memory() == FrameMemory::Host);
     CHECK(frame.data->plane_count() == 3);
     CHECK(frame.data->ready_event() == 0);
-    CHECK(frame.data->ready_value() == 0);    // ni CUevent ni sémaphore timeline
-    CHECK(frame.data->native_pitch(0) == 0);  // mémoire hôte : le pas est host_stride
+    CHECK(frame.data->ready_value() == 0);    // neither CUevent nor timeline semaphore
+    CHECK(frame.data->native_pitch(0) == 0);  // host memory: the pitch is host_stride
     CHECK(frame.data->native_plane(0) == 0);
     CHECK(frame.data->host_stride(0) >= 64);
     CHECK(frame.data->host_plane(1).size() >= frame.data->host_stride(1) * 23 + 32);
@@ -143,7 +143,7 @@ TEST_CASE("FFV1 4:4:4 impair : le flux garde sa géométrie, le repli de décoda
     CHECK(frame.height == track.decoded_height());
     CHECK(frame.format == PixelFormat::Yuv420p);
   }
-  // Une source paire n'est pas déclarée recadrée.
+  // An even source is not declared cropped.
   const TrackInfo even{.width = 64, .height = 48};
   CHECK_FALSE(even.decoded_crop());
   CHECK(even.decoded_width() == even.width);
@@ -154,8 +154,8 @@ TEST_CASE("VideoDecoder : une source non étiquetée reçoit la couleur devinée
   const std::vector<DecodedFrame> frames = decode_all(test::full_clip());
   REQUIRE_FALSE(frames.empty());
   const kirari::ColorInfo& color = frames[0].color;
-  CHECK(color.matrix == ColorMatrix::Bt601);   // 64x48 : définition standard
-  CHECK(color.primaries == Primaries::Bt709);  // ni 576 ni 480 lignes
+  CHECK(color.matrix == ColorMatrix::Bt601);   // 64x48: standard definition
+  CHECK(color.primaries == Primaries::Bt709);  // neither 576 nor 480 lines
   CHECK(color.transfer == Transfer::Bt1886);
   CHECK(color.range == ColorRange::Limited);
   CHECK(color.siting == ChromaSiting::Left);
@@ -240,8 +240,8 @@ TEST_CASE("VideoDecoder : images B remises dans l'ordre, pts exacts à 24000/100
 }
 
 TEST_CASE("VideoDecoder : des données abîmées perdent des images, le décodage continue", "[media][decoder]") {
-  // Avec des threads d'images, l'erreur sort à la réception, en fin de flux
-  // surtout ; sans thread, à l'envoi. Les deux doivent finir le flux.
+  // With frame threads, the error comes out on receive, mostly at end of stream; without threads, on send.
+  // Both must finish the stream.
   const int threads = GENERATE(1, 0);
   const bool at_end = GENERATE(false, true);
   INFO("threads " << threads << (at_end ? ", fin abîmée" : ", milieu abîmé"));
@@ -278,11 +278,10 @@ TEST_CASE("VideoDecoder : des données abîmées perdent des images, le décodag
 
 TEST_CASE("VideoDecoder : un décodeur matériel qui lâche en pleine lecture reprend en logiciel",
           "[media][decoder]") {
-  // Avant la première image (les paquets envoyés sont rejoués), au milieu du deuxième GOP (rejoué depuis son
-  // image clé, les images déjà montrées écartées), sur l'image clé du troisième.
-  // Sur l'image clé, l'image tenue pour sa durée (held) vient du GOP d'avant : le rejeu doit partir de la
-  // dernière clé montrée, pas de la dernière envoyée. Un thread, comme un décodeur matériel, ou ceux de
-  // FFmpeg.
+  // Before the first image (the sent packets are replayed), in the middle of the second GOP (replayed from
+  // its keyframe, images already shown dropped), on the third one's keyframe. On the keyframe, the image held
+  // for its duration (held) comes from the previous GOP: the replay must start from the last keyframe shown,
+  // not from the last one sent. One thread, like a hardware decoder, or FFmpeg's.
   const int after = GENERATE(0, 14, 20);
   const int threads = GENERATE(1, 0);
   INFO("panne à l'image " << after << ", threads " << threads);
@@ -298,7 +297,7 @@ TEST_CASE("VideoDecoder : un décodeur matériel qui lâche en pleine lecture re
   CHECK(decoder->api() == HwApi::Software);
   REQUIRE(decoder->rejected().size() == 1);
   CHECK(decoder->rejected()[0].api == HwApi::Vaapi);
-  // Chaque image une fois, dans l'ordre, avec les pixels du décodage d'un trait.
+  // Each image once, in order, with the pixels of a decode in one go.
   REQUIRE(frames.size() == clean.size());
   for (std::size_t i = 0; i < frames.size(); ++i) {
     INFO("image " << i);
@@ -333,9 +332,9 @@ TEST_CASE("VideoDecoder : chaque essai matériel écarté est nommé, le logicie
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer.has_value());
   const TrackInfo& video = demuxer->tracks()[0];
-  // Ni NVDEC ni VA-API n'ont de décodeur FFV1 : deux refus avant tout appareil. FFV1
-  // n'est pas un codec Vulkan Video : sans vulkan_compute, Vulkan le refuse aussi avant
-  // tout appareil, que FFmpeg ait ou non ffv1_vulkan (il dépend du glslc de configure).
+  // Neither NVDEC nor VA-API has an FFV1 decoder: two refusals before any device. FFV1 is not a Vulkan Video
+  // codec: without vulkan_compute, Vulkan refuses it too before any device, whether or not FFmpeg has
+  // ffv1_vulkan (it depends on configure's glslc).
   const DecoderOptions options{.attempts = {HwApi::Cuda, HwApi::Vaapi, HwApi::Vulkan, HwApi::Software}};
   auto decoder = VideoDecoder::open(video, options);
   REQUIRE(decoder.has_value());
@@ -353,8 +352,8 @@ TEST_CASE("VideoDecoder : chaque essai matériel écarté est nommé, le logicie
 
 TEST_CASE("VideoDecoder : FFV1 sous Vulkan sur option, décodé par le GPU ou repli logiciel nommé",
           "[media][decoder][vulkan]") {
-  // ffv1_vulkan (compute shaders) s'initialise au premier point clé, dans get_format, pas à
-  // l'ouverture : le chemin réel ne se lit qu'une fois le flux décodé, sur le même décodeur.
+  // ffv1_vulkan (compute shaders) initializes at the first keyframe, in get_format, not at opening: the real
+  // path can only be read once the stream is decoded, on the same decoder.
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer.has_value());
   auto decoder = VideoDecoder::open(demuxer->tracks()[0],
@@ -370,7 +369,7 @@ TEST_CASE("VideoDecoder : FFV1 sous Vulkan sur option, décodé par le GPU ou re
     REQUIRE(decoder->rejected().size() == 1);
     CHECK(decoder->rejected()[0].api == HwApi::Vulkan);
     CHECK(decoder->rejected()[0].why.detail.starts_with("vulkan"));
-    // Repli avant la première image : rouvert en logiciel sur ses threads, paquets rejoués.
+    // Fallback before the first image: reopened in software on its threads, packets replayed.
     CHECK(decoder->threads() == std::clamp(av_cpu_count(), 1, kAutoDecoderThreads));
   }
   for (const DecodedFrame& frame : frames) {

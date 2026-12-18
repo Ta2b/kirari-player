@@ -1,6 +1,6 @@
-# media : démultiplexage, décodage matériel, horodatage. Thread source.
-# FFmpeg reste hors des en-têtes d'interface (source, demuxer, video_decoder,
-# packet, track, selection, hw_api) : seuls les en-têtes internes et les .cpp l'incluent.
+# media: demuxing, hardware decoding, timestamps. Source thread. FFmpeg stays out of the interface headers
+# (source, demuxer, video_decoder, packet, track, selection, hw_api): only the internal headers and the .cpp
+# files include it.
 kirari_add_module(media
   SOURCES
     av_util.cpp field_alignment.cpp ffmpeg_log.cpp bench_clip.cpp color.cpp flash_cells.cpp flash_dimmer.cpp flash_guard.cpp live_scenes.cpp shot_cache.cpp shot_cutter.cpp shot_rhythm.cpp shot_measure.cpp shot_probe.cpp shot_timeline.cpp keyframe_preview.cpp png_writer.cpp cuda_driver.cpp demuxer.cpp film_grain_av.cpp frame_data.cpp hw_device.cpp

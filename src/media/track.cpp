@@ -1,4 +1,4 @@
-// Pistes d'un fichier (track.h) : copie des paramètres de codec, reconnaissance des polices jointes.
+// A file's tracks (track.h): copy of the codec parameters, recognition of attached fonts.
 #include "media/track.h"
 
 #include <algorithm>
@@ -15,15 +15,14 @@ extern "C" {
 namespace kirari::media {
 namespace {
 
-// Types MIME et extensions des polices jointes, repris de the-database-mpv
-// sub/sd_ass.c:151-165 (font_mimetypes, font_exts). Comportement fixé par
-// tests/unit/media/demuxer_test.cpp.
+// MIME types and extensions of attached fonts, taken from the-database-mpv sub/sd_ass.c:151-165
+// (font_mimetypes, font_exts). Behavior pinned by tests/unit/media/demuxer_test.cpp.
 constexpr std::array<std::string_view, 10> kFontMimeTypes{
     "application/x-truetype-font",
     "application/vnd.ms-opentype",
     "application/x-font-otf",
     "application/x-font-ttf",
-    "application/x-font",  // probablement faux, mais présent dans des MKV
+    "application/x-font",  // probably wrong, but present in MKVs
     "application/font-sfnt",
     "font/collection",
     "font/otf",
@@ -54,8 +53,8 @@ std::span<const std::byte> CodecParameters::extradata() const {
   return std::as_bytes(std::span(params_->extradata, static_cast<std::size_t>(params_->extradata_size)));
 }
 
-// Comme attachment_is_font (sd_ass.c:166-186) : nom et données exigés, puis le
-// type MIME, puis l'extension pour les MKV mal étiquetés.
+// Like attachment_is_font (sd_ass.c:166-186): name and data required, then the MIME type, then the extension
+// for badly tagged MKVs.
 bool is_font_attachment(std::string_view filename, std::string_view mime_type) {
   if (filename.empty()) return false;
   const std::string mime = core::ascii_lower(mime_type);

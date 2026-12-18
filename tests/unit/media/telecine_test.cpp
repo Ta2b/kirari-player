@@ -16,7 +16,7 @@ namespace {
 constexpr int kWidth = 96;
 constexpr int kHeight = 64;
 
-// Le film au temps t : des motifs qui avancent de 5 pixels par pas, avec du relief sur chaque ligne.
+// The film at time t: patterns that advance 5 pixels per step, with relief on each line.
 int film(int x, int y, int t) {
   return 20 + ((x + 5 * t) * 11 + y * 3) % 200;
 }
@@ -27,14 +27,14 @@ struct Image {
   int bits;
 };
 
-// Un champ de chaque parité pris au temps `top_time` et `bottom_time` ; noise : un bruit de ±noise niveaux
-// propre à chaque image (seed), comme celui qu'un encodeur MPEG-2 laisse sur un champ répété.
+// One field of each parity taken at time `top_time` and `bottom_time`; noise: a noise of ±noise levels
+// specific to each image (seed), like the one an MPEG-2 encoder leaves on a repeated field.
 Image interlaced(int top_time, int bottom_time, int bits, int noise = 0, int seed = 0) {
   Image image{.bytes = {}, .sample_bytes = bits > 8 ? 2 : 1, .bits = bits};
   image.bytes.resize(static_cast<std::size_t>(kWidth * kHeight * image.sample_bytes));
   for (int y = 0; y < kHeight; ++y) {
     for (int x = 0; x < kWidth; ++x) {
-      // En non signé : le produit déborde, ce qui est voulu pour un hachage (et défini en non signé).
+      // Unsigned: the product overflows, which is intended for a hash (and defined for unsigned).
       const unsigned hash = (static_cast<unsigned>(x) * 73856093U) ^ (static_cast<unsigned>(y) * 19349663U) ^
                             (static_cast<unsigned>(seed) * 83492791U);
       const int grain = noise > 0 ? static_cast<int>(hash % static_cast<unsigned>(2 * noise + 1)) - noise : 0;
@@ -52,7 +52,7 @@ void push(TelecineMeter& meter, const Image& image) {
              image.sample_bytes, image.bits);
 }
 
-// 2:3 : les images du film A B C D donnent (A A) (B B) (B C) (C D) (D D).
+// 2:3: film images A B C D give (A A) (B B) (B C) (C D) (D D).
 void telecined(TelecineMeter& meter, int cycles, int bits, int noise = 0) {
   constexpr std::array<std::array<int, 2>, 5> kPattern{{{0, 0}, {1, 1}, {1, 2}, {2, 3}, {3, 3}}};
   int seed = 0;
@@ -76,8 +76,8 @@ TEST_CASE("TelecineMeter : un 2:3 sur 10 bits aussi", "[media][telecine]") {
   CHECK(meter.verdict() == TelecineMeter::Verdict::Telecine);
 }
 
-// Après un vrai encodeur MPEG-2, un champ répété diffère de 1 à 6 niveaux de sa copie : le seuil absolu
-// d'avant (0,6) donnait Native, et l'IVTC était coupé.
+// After a real MPEG-2 encoder, a repeated field differs by 1 to 6 levels from its copy: the earlier absolute
+// threshold (0.6) gave Native, and IVTC was off.
 TEST_CASE("TelecineMeter : un 2:3 bruité comme après MPEG-2 est reconnu", "[media][telecine]") {
   for (const int noise : {2, 4, 6}) {
     CAPTURE(noise);
@@ -94,7 +94,7 @@ TEST_CASE("TelecineMeter : un vrai 30i bruité reste natif", "[media][telecine]"
   CHECK(meter.verdict() == TelecineMeter::Verdict::Native);
 }
 
-// B15-01 : du vrai 30i, deux champs de deux instants, qui bougent tous les deux d'une image à l'autre.
+// Real 30i, two fields from two instants, which both move from one image to the next.
 TEST_CASE("TelecineMeter : un vrai 30i n'est pas du télécinéma", "[media][telecine]") {
   TelecineMeter meter;
   for (int frame = 0; frame < 100; ++frame) push(meter, interlaced(2 * frame, 2 * frame + 1, 8));
@@ -114,7 +114,8 @@ TEST_CASE("TelecineMeter : trop peu d'images ne concluent pas", "[media][telecin
   CHECK(meter.verdict() == TelecineMeter::Verdict::Unknown);
 }
 
-// La mesure sur un fichier : trop court pour conclure, elle ne change rien, et la lecture repart du début.
+// The measurement on a file: too short to conclude, it changes nothing, and reading starts again from the
+// beginning.
 TEST_CASE("measure_telecine : un clip court ne conclut pas et rend le demuxer au début",
           "[media][telecine]") {
   auto opened =
@@ -128,8 +129,9 @@ TEST_CASE("measure_telecine : un clip court ne conclut pas et rend le demuxer au
   CHECK((*first)->pts_us == 0);
 }
 
-// C35-01 : la mesure ouvre son décodeur sous la liste blanche, comme VideoDecoder::open. Une piste entrelacée
-// d'un codec hors liste (rawvideo) ne l'ouvre pas : rien n'est lu ni retiré du demuxer, dont l'audio reste.
+// The measurement opens its decoder under the allowlist, like VideoDecoder::open. An interlaced track with a
+// codec outside the list (rawvideo) does not open it: nothing is read or removed from the demuxer, whose
+// audio remains.
 TEST_CASE("measure_interlace : un décodeur hors de la liste blanche ne s'ouvre pas", "[media][telecine]") {
   const kirari::media::test::ClipSpec spec{.name = "rawvideo-entrelace.mkv",
                                            .field_order = AV_FIELD_TT,

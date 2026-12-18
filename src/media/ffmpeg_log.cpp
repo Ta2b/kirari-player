@@ -1,5 +1,5 @@
-// Les messages de FFmpeg dans le journal (ffmpeg_log.h) : le rappel posé sur av_log, et le pliage des lignes
-// répétées ou trop nombreuses.
+// FFmpeg's messages in the log (ffmpeg_log.h): the callback set on av_log, and the folding of repeated or too
+// many lines.
 #include "media/ffmpeg_log.h"
 
 #include <array>
@@ -28,7 +28,7 @@ Folded& folded() {
   return state;
 }
 
-// La ligne sans ses nombres : « Invalid NAL unit size (123 > 45) » et « (124 > 50) » sont la même.
+// The line without its numbers: "Invalid NAL unit size (123 > 45)" and "(124 > 50)" are the same.
 std::string without_numbers(const std::string& line) {
   std::string key;
   key.reserve(line.size());
@@ -45,8 +45,8 @@ std::string without_numbers(const std::string& line) {
 void on_ffmpeg_log(void* context, int level, const char* format, std::va_list args) {
   if (level > AV_LOG_ERROR) return;
   std::array<char, 1024> buffer{};
-  // B30-09 : l'état que FFmpeg garde d'un appel à l'autre pour recoller une ligne écrite en plusieurs
-  // morceaux ; un par thread de décodage, sinon deux threads se le disputent et chaque appel repart de 1.
+  // The state FFmpeg keeps from one call to the next to stitch back a line written in several pieces; one per
+  // decoding thread, otherwise two threads fight over it and each call starts again from 1.
   thread_local int prefix = 1;
   av_log_format_line2(context, level, format, args, buffer.data(), static_cast<int>(buffer.size()), &prefix);
   std::string line = buffer.data();

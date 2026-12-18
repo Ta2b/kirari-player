@@ -1,11 +1,10 @@
-// La couleur des images et des pistes (color.h) : format de pixel, matrice, primaires, transfert, siting et
-// HDR10 de FFmpeg traduits vers core/frame.h, rapprochés avec un avertissement ou refusés.
+// The color of images and tracks (color.h): FFmpeg's pixel format, matrix, primaries, transfer, siting and
+// HDR10 translated into core/frame.h, approximated with a warning or refused.
 //
-// Les règles de devinette des champs non renseignés sont reprises de
-// the-database-mpv video/mp_image.c:998-1019 (matrice, plage, primaires,
-// transfert), 1054-1058 (HDR10 ignoré en SDR), 1060-1069 (siting de chroma) et
-// video/csputils.c:192-214 (mp_csp_guess_colorspace, mp_csp_guess_primaries).
-// Comportement fixé par tests/unit/media/color_test.cpp.
+// The guessing rules for unset fields are taken from the-database's mpv, video/mp_image.c:998-1019 (matrix,
+// range, primaries, transfer), 1054-1058 (HDR10 ignored in SDR), 1060-1069 (chroma siting) and
+// video/csputils.c:192-214 (mp_csp_guess_colorspace, mp_csp_guess_primaries). Behavior pinned by
+// tests/unit/media/color_test.cpp.
 #include "media/color.h"
 
 #include <atomic>
@@ -46,10 +45,9 @@ bool is_subsampled(AVPixelFormat format) {
   return desc != nullptr && (desc->log2_chroma_w > 0 || desc->log2_chroma_h > 0);
 }
 
-// Une matrice voisine d'une du vocabulaire la remplace, avec un avertissement par matrice et par
-// processus (la couleur est lue à chaque image) : un léger écart de teinte vaut mieux qu'un
-// fichier refusé. Les autres (ICtCp et IPT de Dolby Vision, YCgCo) donneraient des couleurs
-// fausses : refusées.
+// A matrix close to one of the vocabulary replaces it, with one warning per matrix and per process (the color
+// is read at every image): a slight hue difference is better than a refused file. The others (Dolby Vision's
+// ICtCp and IPT, YCgCo) would give wrong colors: refused.
 ColorMatrix stand_in(AVColorSpace space, ColorMatrix used) {
   static std::atomic<std::uint64_t> warned{0};
   const std::uint64_t bit = std::uint64_t{1} << (static_cast<unsigned>(space) & 63U);
@@ -63,8 +61,8 @@ ColorMatrix stand_in(AVColorSpace space, ColorMatrix used) {
   return used;
 }
 
-// Un champ voisin d'une valeur du vocabulaire la remplace, avertie une fois par genre et par valeur
-// et par processus : primaires, transfert et siting ne valent pas un fichier refusé.
+// A field close to a value of the vocabulary replaces it, warned once per kind, per value and per process:
+// primaries, transfer and siting are not worth a refused file.
 void approximated(std::atomic<std::uint64_t>& warned, int value, const char* kind, const std::string& name,
                   const char* used) {
   const std::uint64_t bit = std::uint64_t{1} << (static_cast<unsigned>(value) & 63U);
@@ -72,8 +70,8 @@ void approximated(std::atomic<std::uint64_t>& warned, int value, const char* kin
     make_logger()->warn("{} {} lu comme {} : couleurs approchées", kind, name, used);
 }
 
-// Sans matrice étiquetée, la taille la devine (comme mpv), sauf quand les primaires BT.2020 ou un transfert
-// PQ ou HLG disent un contenu BT.2020 : un HDR10 dont le VUI omet la matrice (A15-08).
+// Without a tagged matrix, the size guesses it (like mpv), except when BT.2020 primaries or a PQ or HLG
+// transfer indicate BT.2020 content: an HDR10 whose VUI omits the matrix.
 std::expected<ColorMatrix, Refusal> map_matrix(AVColorSpace space, AVColorPrimaries primaries,
                                                AVColorTransferCharacteristic transfer, int width,
                                                int height) {
@@ -94,13 +92,13 @@ std::expected<ColorMatrix, Refusal> map_matrix(AVColorSpace space, AVColorPrimar
       return ColorMatrix::Rgb;
     case AVCOL_SPC_UNSPECIFIED:
       return guessed;
-    case AVCOL_SPC_BT2020_CL:  // mêmes coefficients, appliqués à la lumière linéaire
+    case AVCOL_SPC_BT2020_CL:  // same coefficients, applied to linear light
       return stand_in(space, ColorMatrix::Bt2020Ncl);
-    case AVCOL_SPC_SMPTE240M:  // Kr 0,212 et Kb 0,087 contre 0,2126 et 0,0722
+    case AVCOL_SPC_SMPTE240M:  // Kr 0.212 and Kb 0.087 against 0.2126 and 0.0722
       return stand_in(space, ColorMatrix::Bt709);
-    case AVCOL_SPC_FCC:  // Kr 0,30 et Kb 0,11 contre 0,299 et 0,114
+    case AVCOL_SPC_FCC:  // Kr 0.30 and Kb 0.11 against 0.299 and 0.114
       return stand_in(space, ColorMatrix::Bt601);
-    case AVCOL_SPC_CHROMA_DERIVED_NCL:  // dérivée des primaires : la matrice qui les accompagne
+    case AVCOL_SPC_CHROMA_DERIVED_NCL:  // derived from the primaries: the matrix that goes with them
     case AVCOL_SPC_CHROMA_DERIVED_CL:
       return stand_in(space, primaries == AVCOL_PRI_BT2020  ? ColorMatrix::Bt2020Ncl
                              : primaries == AVCOL_PRI_BT709 ? ColorMatrix::Bt709
@@ -119,7 +117,7 @@ std::expected<Primaries, Refusal> map_primaries(AVColorPrimaries primaries, Colo
     case AVCOL_PRI_BT470BG:
       return Primaries::Bt601_625;
     case AVCOL_PRI_SMPTE170M:
-    case AVCOL_PRI_SMPTE240M:  // mêmes primaires, voir pixfmt.h
+    case AVCOL_PRI_SMPTE240M:  // same primaries, see pixfmt.h
       return Primaries::Bt601_525;
     case AVCOL_PRI_BT2020:
       return Primaries::Bt2020;
@@ -133,7 +131,7 @@ std::expected<Primaries, Refusal> map_primaries(AVColorPrimaries primaries, Colo
       if (height == 576) return Primaries::Bt601_625;
       if (height == 480 || height == 486) return Primaries::Bt601_525;
       return Primaries::Bt709;
-    default: {  // BT.470M, FILM, SMPTE428, EBU3213 : les plus proches
+    default: {  // BT.470M, FILM, SMPTE428, EBU3213: the closest
       static std::atomic<std::uint64_t> warned{0};
       const bool p3 = primaries == AVCOL_PRI_SMPTE428;
       const Primaries used = p3                               ? Primaries::DciP3
@@ -153,15 +151,15 @@ std::expected<Primaries, Refusal> map_primaries(AVColorPrimaries primaries, Colo
 
 std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc, ColorRange range) {
   switch (trc) {
-    // Courbes SDR de prise de vue : toutes affichées en BT.1886, comme le fork.
+    // Camera SDR curves: all displayed as BT.1886.
     case AVCOL_TRC_BT709:
     case AVCOL_TRC_SMPTE170M:
-    case AVCOL_TRC_BT2020_10:  // la courbe de BT.709, à 10 et 12 bits : rien à avertir
+    case AVCOL_TRC_BT2020_10:  // BT.709's curve, at 10 and 12 bits: nothing to warn about
     case AVCOL_TRC_BT2020_12:
       return Transfer::Bt1886;
-    // B15-05 : le vocabulaire n'a pas de gamma pur. La courbe sRGB est la plus proche d'un 2,2 (un rip d'un
-    // master sRGB, courant) : BT.1886 (2,4) écraserait les ombres. Un 2,8 (PAL historique) n'a pas de voisin
-    // plus proche que BT.1886, un peu plus clair que lui. Les deux sont dits au journal.
+    // The vocabulary has no pure gamma. The sRGB curve is the closest to a 2.2 (a rip of an sRGB master,
+    // common): BT.1886 (2.4) would crush the shadows. A 2.8 (historical PAL) has no closer neighbor than
+    // BT.1886, a little brighter than it. Both are logged.
     case AVCOL_TRC_GAMMA22: {
       static std::atomic<std::uint64_t> warned{0};
       approximated(warned, static_cast<int>(trc), "transfert",
@@ -184,7 +182,7 @@ std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc,
       return Transfer::Hlg;
     case AVCOL_TRC_UNSPECIFIED:
       return range == ColorRange::Limited ? Transfer::Bt1886 : Transfer::Srgb;
-    case AVCOL_TRC_SMPTE240M:  // proches de BT.709 : l'écart se lit à peine
+    case AVCOL_TRC_SMPTE240M:  // close to BT.709: the difference barely shows
     case AVCOL_TRC_IEC61966_2_4:
     case AVCOL_TRC_BT1361_ECG: {
       static std::atomic<std::uint64_t> warned{0};
@@ -192,7 +190,7 @@ std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc,
                    name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)), "BT.1886");
       return Transfer::Bt1886;
     }
-    default:  // LOG, LOG_SQRT, SMPTE428 : une courbe fausse changerait toute l'image
+    default:  // LOG, LOG_SQRT, SMPTE428: a wrong curve would change the whole image
       return refuse(RefusalCode::FormatUnsupported,
                     "transfert " + name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)));
   }
@@ -200,7 +198,7 @@ std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc,
 
 std::expected<ChromaSiting, Refusal> map_siting(AVChromaLocation location, ColorRange range) {
   switch (location) {
-    case AVCHROMA_LOC_UNSPECIFIED:  // MPEG-2/4 et H.264 en plage limitée, JPEG en plage pleine
+    case AVCHROMA_LOC_UNSPECIFIED:  // MPEG-2/4 and H.264 in limited range, JPEG in full range
       return range == ColorRange::Full ? ChromaSiting::Center : ChromaSiting::Left;
     case AVCHROMA_LOC_LEFT:
       return ChromaSiting::Left;
@@ -208,7 +206,7 @@ std::expected<ChromaSiting, Refusal> map_siting(AVChromaLocation location, Color
       return ChromaSiting::Center;
     case AVCHROMA_LOC_TOPLEFT:
       return ChromaSiting::TopLeft;
-    default: {  // TOP, BOTTOM, BOTTOMLEFT : un demi-pixel de chroma d'écart, au plus
+    default: {  // TOP, BOTTOM, BOTTOMLEFT: half a chroma pixel off, at most
       static std::atomic<std::uint64_t> warned{0};
       const bool left = location == AVCHROMA_LOC_BOTTOMLEFT;
       approximated(warned, static_cast<int>(location), "siting",
@@ -229,7 +227,7 @@ bool within(float value, float lo, float hi) {
 
 }  // namespace
 
-// --- Couleur d'une image ---
+// --- Color of an image ---
 
 std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format) {
   switch (format) {
@@ -266,7 +264,7 @@ std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat
     color.range = ColorRange::Full;
   }
   if (rgb) {
-    color.matrix = ColorMatrix::Rgb;  // des pixels RGB n'ont pas de matrice YUV
+    color.matrix = ColorMatrix::Rgb;  // RGB pixels have no YUV matrix
   } else {
     auto matrix =
         map_matrix(frame.colorspace, frame.color_primaries, frame.color_trc, frame.width, frame.height);
@@ -284,13 +282,13 @@ std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat
     if (!siting) return std::unexpected(siting.error());
     color.siting = *siting;
   } else {
-    color.siting = ChromaSiting::Center;  // sans sous-échantillonnage, chroma et luma coïncident
+    color.siting = ChromaSiting::Center;  // without subsampling, chroma and luma coincide
   }
-  // Une source SDR garde parfois les métadonnées HDR10 de son master : elles ne
-  // décrivent pas ses pixels et sont ignorées, comme mpv (mp_image.c:1054-1058).
+  // An SDR source sometimes keeps its master's HDR10 metadata: it does not describe its pixels and is
+  // ignored, like mpv (mp_image.c:1054-1058).
   if (color.transfer != Transfer::Pq && color.transfer != Transfer::Hlg) return color;
   auto hdr = hdr_metadata(frame);
-  if (!hdr) {  // métadonnées indicatives aberrantes : l'image reste lisible sans elles
+  if (!hdr) {  // aberrant indicative metadata: the image stays readable without it
     static std::atomic<bool> warned{false};
     if (!warned.exchange(true)) make_logger()->warn("métadonnées HDR10 ignorées : {}", hdr.error().detail);
     return color;
@@ -299,7 +297,7 @@ std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat
   return color;
 }
 
-// --- Métadonnées HDR10 ---
+// --- HDR10 metadata ---
 
 std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& frame) {
   const AVFrameSideData* mastering = av_frame_get_side_data(&frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
@@ -335,7 +333,7 @@ std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& f
     if (!within(xy, 0.0F, 1.0F))
       return refuse(RefusalCode::FormatUnsupported, std::format("HDR10 : blanc {}", xy));
   }
-  constexpr float kMaxNits = 10000.0F;  // plafond de PQ
+  constexpr float kMaxNits = 10000.0F;  // PQ's ceiling
   if (!within(hdr.max_luminance, 0.0F, kMaxNits) || !within(hdr.min_luminance, 0.0F, kMaxNits) ||
       (hdr.max_luminance > 0.0F && hdr.min_luminance >= hdr.max_luminance)) {
     return refuse(RefusalCode::FormatUnsupported, std::format("HDR10 : luminance de mastering [{}, {}] nits",
@@ -348,11 +346,11 @@ std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& f
   return hdr;
 }
 
-// --- Couleur d'une piste ---
+// --- Color of a track ---
 
 namespace {
 
-// Une image vide qui porte la couleur de la piste, comme le décodeur la posera.
+// An empty image that carries the track's color, as the decoder will set it.
 FramePtr track_frame(const AVCodecParameters& par) {
   FramePtr frame(av_frame_alloc());
   if (!frame) return frame;
@@ -363,8 +361,7 @@ FramePtr track_frame(const AVCodecParameters& par) {
   frame->color_primaries = par.color_primaries;
   frame->color_trc = par.color_trc;
   frame->chroma_location = par.chroma_location;
-  // Les métadonnées HDR10 du flux, quand le conteneur les donne : les mêmes que celles que le décodeur
-  // posera sur les images.
+  // The stream's HDR10 metadata, when the container gives it: the same the decoder will set on the images.
   static constexpr std::pair<AVPacketSideDataType, AVFrameSideDataType> kHdrData[] = {
       {AV_PKT_DATA_MASTERING_DISPLAY_METADATA, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA},
       {AV_PKT_DATA_CONTENT_LIGHT_LEVEL, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL}};
@@ -394,10 +391,10 @@ std::optional<Refusal> unreadable_video(const TrackInfo& track) {
   if (track.kind != TrackKind::Video || !track.parameters) return std::nullopt;
   const AVCodecParameters& par = track.parameters->av();
   const auto format = static_cast<AVPixelFormat>(par.format);
-  if (format == AV_PIX_FMT_NONE) return std::nullopt;  // le conteneur ne le dit pas : la première image dira
+  if (format == AV_PIX_FMT_NONE) return std::nullopt;  // the container does not say: the first image will
   auto mapped = map_pixel_format(format);
   if (!mapped) {
-    // Le YUV planaire que la chaîne ne lit pas se convertit (to_chain_yuv) ; le reste est refusé.
+    // Planar YUV the chain does not read is converted (to_chain_yuv); the rest is refused.
     const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
     const bool convertible =
         desc != nullptr &&

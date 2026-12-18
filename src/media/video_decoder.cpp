@@ -1,5 +1,5 @@
-// Décodage vidéo (video_decoder.h) : ouverture par essais, repli en logiciel avant ou pendant le flux avec
-// rejeu des paquets, durée de chaque image par la suivante, désentrelacement, seek exact.
+// Video decoding (video_decoder.h): opening by attempts, software fallback before or during the stream with
+// packet replay, each image's duration from the next one, deinterlacing, exact seek.
 #include "media/video_decoder.h"
 
 #include <algorithm>
@@ -30,21 +30,20 @@ extern "C" {
 
 namespace kirari::media {
 
-// --- Threads et horodatages ---
+// --- Threads and timestamps ---
 
 namespace {
 
-// pts + durée, kNoPts si l'un manque ou si la somme déborde (un fichier forgé, A15-10). La durée n'est
-// jamais négative.
+// pts + duration, kNoPts if either is missing or if the sum overflows (a forged file). The duration is never
+// negative.
 std::int64_t end_of(std::int64_t pts, std::int64_t duration) {
   if (pts == kNoPts || duration < 0 || pts > std::numeric_limits<std::int64_t>::max() - duration)
     return kNoPts;
   return pts + duration;
 }
 
-// Threads du décodage logiciel : la valeur demandée, ou un par cœur
-// (affinité comprise) jusqu'à kAutoDecoderThreads. FFmpeg en prendrait
-// jusqu'à 16, soit 15 images de retard avant la première.
+// Software decoding threads: the requested value, or one per core (affinity included) up to
+// kAutoDecoderThreads. FFmpeg would take up to 16, that is 15 images of delay before the first.
 int software_threads(int requested) {
   if (requested > 0) return requested;
   return std::clamp(av_cpu_count(), 1, kAutoDecoderThreads);
@@ -53,94 +52,94 @@ int software_threads(int requested) {
 }  // namespace
 
 int background_decoder_threads() {
-  // B15-07, B34-05 : la même règle partout. Une HEVC 4K 10 bits sur 1 thread décode à 20 i/s : la pré-analyse
-  // des plans ne finirait pas avant l'épisode, et la frontière analysée avancerait 2 à 4 fois moins vite sous
-  // Windows. Les threads de FFmpeg n'héritent pas de la priorité basse du créateur ; mais la
-  // lecture, elle, décode par NVDEC et ses threads critiques sont en MMCSS : des ouvriers de priorité normale
-  // ne les doublent pas.
+  // The same rule everywhere. A 4K 10-bit HEVC on 1 thread decodes at 20 fps: the shot pre-analysis would not
+  // finish before the episode, and the analyzed boundary would advance 2 to 4 times slower under Windows.
+  // FFmpeg's threads do not inherit their creator's low priority; but playback decodes through NVDEC and its
+  // critical threads are in MMCSS: normal-priority workers do not overtake them.
   return std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 2, 4);
 }
 
-// --- État du décodeur ---
+// --- Decoder state ---
 
 struct VideoDecoder::State {
-  // Paquets gardés au plus avant la première image, pour la réouverture en logiciel.
+  // Packets kept at most before the first image, for the software reopening.
   static constexpr std::size_t kMaxReplayPackets = 64;
 
-  HwDevice hw;  // déclaré avant codec : détruit après lui
+  HwDevice hw;  // declared before codec: destroyed after it
   CodecContextPtr codec;
-  TrackInfo opened;           // la piste de l'ouverture, pour la réouverture en logiciel
+  TrackInfo opened;           // the opening's track, for the software reopening
   int requested_threads = 0;  // DecoderOptions::threads
   HwApi api = HwApi::Software;
   bool software_allowed = false;
   bool download = false;
   bool full_host_formats = false;  // DecoderOptions::full_host_formats
   bool host_422 = false;           // DecoderOptions::host_422
-  int extra_hw_frames = 0;         // de l'essai en cours
-  bool direct = false;             // NVDEC sans copie de sécurité (DecoderOptions::direct_surfaces)
-  bool grain_split = false;        // grain AV1 exporté, pas appliqué (DecoderOptions::grain_split)
-  int safe_extra_hw_frames = 0;    // les surfaces de plus de l'essai quand la copie de sécurité reste
+  int extra_hw_frames = 0;         // of the current attempt
+  bool direct = false;             // NVDEC without safety copy (DecoderOptions::direct_surfaces)
+  bool grain_split = false;        // AV1 grain exported, not applied (DecoderOptions::grain_split)
+  int safe_extra_hw_frames = 0;    // the attempt's extra surfaces when the safety copy stays
   std::vector<Attempt> rejected;
-  std::optional<Packet> pending;  // refusé par EAGAIN, renvoyé au prochain receive()
+  std::optional<Packet> pending;  // refused by EAGAIN, sent again at the next receive()
   bool drained = false;
   std::int64_t next_pts_us = kNoPts;
   std::int64_t nominal_duration_us = 0;
   int data_errors = 0;
-  // Bascule en logiciel avant la première image (get_format) : le contexte matériel ne décode que
-  // sur un thread, il est rouvert en logiciel sur les threads demandés et les paquets envoyés
-  // depuis l'ouverture (sent) sont rejoués (replay), la fin du flux après eux si elle était partie.
-  bool output = false;       // une image rendue depuis l'ouverture
-  bool replayable = true;    // sent tient tous les paquets envoyés depuis l'ouverture
-  bool reopen = false;       // à rouvrir en logiciel au retour de FFmpeg
-  bool ended = false;        // send_end appelé
-  bool end_pending = false;  // send_end à renvoyer après replay
+  // Switch to software before the first image (get_format): the hardware context only decodes on one thread,
+  // it is reopened in software on the requested threads and the packets sent since opening (sent) are
+  // replayed (replay), the end of stream after them if it had gone.
+  bool output = false;       // an image returned since opening
+  bool replayable = true;    // sent holds all packets sent since opening
+  bool reopen = false;       // to reopen in software when FFmpeg returns
+  bool ended = false;        // send_end called
+  bool end_pending = false;  // send_end to send again after replay
   std::vector<Packet> sent;
   std::deque<Packet> replay;
-  // P3.22 : une bascule après la première image rouvre aussi en logiciel, sur les threads demandés, à partir
-  // du dernier paquet s'il est une image clé, sinon de la suivante (wait_key).
+  // A switch after the first image also reopens in software, on the requested threads, from the last packet
+  // if it is a keyframe, otherwise from the next one (wait_key).
   std::optional<Packet> last;
   bool wait_key = false;
-  // B15-04 : les paquets envoyés depuis la dernière image clé déjà montrée, une fois la première image rendue
-  // (décodage matériel seulement, borné). Une erreur du pilote rouvre alors en logiciel depuis cette image
-  // clé, sans figer l'image jusqu'à la suivante ; delivered_us écarte ce qui a déjà été montré (catching_up).
-  // Partir de la dernière clé envoyée perdait l'image tenue (held) quand elle la précédait : une panne sur
-  // l'image clé d'un GOP sautait la dernière image du précédent.
+  // The packets sent since the last keyframe already shown, once the first image is returned (hardware
+  // decoding only, bounded). A driver error then reopens in software from that keyframe, without freezing the
+  // image until the next one; delivered_us discards what has already been shown (catching_up). Starting from
+  // the last keyframe sent lost the held image (held) when it preceded it: a failure on a GOP's keyframe
+  // skipped the last image of the previous one.
   static constexpr std::size_t kMaxGopPackets = 2048;
   static constexpr std::size_t kMaxGopBytes = std::size_t{48} << 20;
   std::deque<Packet> gop;
   std::size_t gop_bytes = 0;
-  int gop_keys = 0;  // images clés dans gop, la première comprise
+  int gop_keys = 0;  // keyframes in gop, the first included
   bool gop_valid = false;
-  std::int64_t delivered_us = kNoPts;  // pts de la dernière image remise à l'aval
+  std::int64_t delivered_us = kNoPts;  // pts of the last image handed downstream
   bool catching_up = false;
-  Deinterlacer deinterlacer;  // P3.25 : les images logicielles entrelacées, par bwdif
+  Deinterlacer deinterlacer;  // interlaced software images, through bwdif
   bool deinterlace_flushed = false;
   std::optional<std::int64_t> skip_before;  // VideoDecoder::skip_before
-  FramePtr last_skipped;                    // la dernière image écartée, ressortie à la fin du flux
-  // A15-09 : chaque image attend la suivante, dont le pts donne sa vraie durée. Celle du paquet ne vaut pas
-  // mieux en VFR : le Matroska la tire de DefaultDuration, la période moyenne. Elle ne sert qu'en dernier
-  // recours (dernière image, pts inconnu).
+  FramePtr last_skipped;                    // the last dropped image, brought out again at the end of the
+                                            // stream
+  // Each image waits for the next one, whose pts gives its true duration. The packet's is no better in VFR:
+  // Matroska takes it from DefaultDuration, the average period. It is only used as a last resort (last image,
+  // unknown pts).
   FramePtr held;
   std::shared_ptr<spdlog::logger> log = make_logger();
-  std::optional<ColorInfo>
-      last_color;  // la dernière couleur valide, pour une image dont l'étiquette est refusée
+  std::optional<ColorInfo> last_color;  // the last valid color, for an image whose tag is refused
   bool color_fallback_logged = false;
   std::chrono::steady_clock::time_point last_data_log;
   int data_errors_unlogged = 0;
-  // VideoDecoder::fail_as_hardware : le logiciel joue un décodeur matériel, qui lâche à l'image fault_after.
+  // VideoDecoder::fail_as_hardware: the software decoder plays a hardware decoder, which gives up at image
+  // fault_after.
   bool posing_as_hardware = false;
   int fault_after = -1;
   int fault_error = 0;
   int frames_received = 0;
 
-  // Une image en mémoire hôte venue d'un décodeur matériel : il est passé de lui-même en logiciel. Le
-  // logiciel qui joue un décodeur matériel (fail_as_hardware) n'en rend pas d'autre.
+  // An image in host memory coming from a hardware decoder: it switched to software by itself. The software
+  // decoder playing a hardware decoder (fail_as_hardware) returns no other kind.
   void note_host_frame(const AVFrame& frame) {
     if (frame.hw_frames_ctx == nullptr && !posing_as_hardware)
       fall_back("le décodeur a rendu une image logicielle");
   }
 
-  // La panne posée par fail_as_hardware, à la place de l'image reçue.
+  // The failure set by fail_as_hardware, in place of the received image.
   int injected(int err, AVFrame& frame) {
     if (fault_after < 0 || err < 0 || frames_received++ != fault_after) return err;
     fault_after = -1;
@@ -148,11 +147,10 @@ struct VideoDecoder::State {
     return fault_error;
   }
 
-  // --- Erreurs et repli en logiciel ---
+  // --- Errors and software fallback ---
 
-  // Données abîmées : l'image en cause est perdue, le décodage continue. Une ligne par seconde au plus avec
-  // le compte : un flux abîmé à 24 i/s ne doit pas écrire 24 lignes par seconde sur le thread source
-  // (C15-04).
+  // Damaged data: the image concerned is lost, decoding continues. At most one line per second with the
+  // count: a damaged stream at 24 fps must not write 24 lines per second on the source thread.
   void data_error(std::string_view where) {
     ++data_errors;
     ++data_errors_unlogged;
@@ -172,8 +170,8 @@ struct VideoDecoder::State {
     api = HwApi::Software;
   }
 
-  // A15-03 : une erreur du décodeur matériel en cours de flux (pilote, pool, profil hors de ses moyens) le
-  // rouvre en logiciel, une fois, quand les essais le permettent. Vrai si rouvert.
+  // A hardware decoder error mid-stream (driver, pool, profile beyond its means) reopens it in software,
+  // once, when the attempts allow it. True if reopened.
   bool recover(int err, std::string_view where) {
     if (api == HwApi::Software || !software_allowed || err == AVERROR(EAGAIN) || err == AVERROR_INVALIDDATA ||
         err == AVERROR_EOF)
@@ -182,17 +180,15 @@ struct VideoDecoder::State {
     return reopen_software();
   }
 
-  // Choisit le format matériel s'il est proposé. extra_hw_frames se pose ici,
-  // pour ce seul format : sous NVDEC il n'augmente que ulNumDecodeSurfaces
-  // (nvdec.c:416), le pool CUDA allouant ses images à la demande.
+  // Picks the hardware format if it is offered. extra_hw_frames is set here, for this format only: under
+  // NVDEC it only increases ulNumDecodeSurfaces (nvdec.c:416), the CUDA pool allocating its images on demand.
   static AVPixelFormat get_format(AVCodecContext* ctx, const AVPixelFormat* formats) {
     auto& self = *static_cast<State*>(ctx->opaque);
     if (self.hw.device) {
       for (const AVPixelFormat* format = formats; *format != AV_PIX_FMT_NONE; ++format) {
         if (*format == self.hw.format) {
-          // C15-06 : la taille du flux a pu changer depuis l'ouverture (concaténation, TS réassemblé) : une
-          // taille au-delà du plafond reprend la copie de sécurité et ses surfaces, pas une cinquantaine de
-          // surfaces 4K gardées.
+          // The stream's size may have changed since opening (concatenation, reassembled TS): a size beyond
+          // the cap takes back the safety copy and its surfaces, not fifty or so kept 4K surfaces.
           if (self.direct && std::int64_t{ctx->coded_width} * ctx->coded_height > kMaxDirectSurfacePixels) {
             self.direct = false;
             self.extra_hw_frames = self.safe_extra_hw_frames;
@@ -211,16 +207,16 @@ struct VideoDecoder::State {
     return avcodec_default_get_format(ctx, formats);
   }
 
-  // Seek exact : une image avant la cible que rien ne référence n'est pas décodée, elle serait jetée.
-  // Seulement à plus de kNonRefMarginUs de la cible, où elle ne peut couvrir la cible (une image de cadence
-  // variable peut durer), et jamais sur une piste entrelacée : bwdif et l'IVTC lisent les images voisines.
+  // Exact seek: an image before the target that nothing references is not decoded, it would be dropped. Only
+  // more than kNonRefMarginUs before the target, where it cannot cover the target (an image with a variable
+  // rate can last), and never on an interlaced track: bwdif and IVTC read the neighboring images.
   static constexpr std::int64_t kNonRefMarginUs = 1'000'000;
   bool skips_nonref(const Packet& packet) const {
     return skip_before && packet.pts_us != kNoPts && packet.pts_us < *skip_before - kNonRefMarginUs &&
            !opened.interlaced && !opened.inverse_telecine && !deinterlacer.active();
   }
 
-  // avcodec_send_packet, le paquet gardé pour une réouverture tant qu'aucune image n'est sortie.
+  // avcodec_send_packet, the packet kept for a reopening as long as no image has come out.
   int submit(const Packet& packet) {
     const bool keep = !output && replayable && sent.size() < kMaxReplayPackets;
     if (!output && !keep) replayable = false;
@@ -244,7 +240,7 @@ struct VideoDecoder::State {
     gop_valid = valid;
   }
 
-  // Retire les paquets d'avant la deuxième image clé gardée ; faux s'il n'y en a qu'une.
+  // Removes the packets before the second kept keyframe; false if there is only one.
   bool drop_to_next_key() {
     if (gop_keys < 2) return false;
     const auto next = std::find_if(gop.begin() + 1, gop.end(), is_key);
@@ -262,11 +258,14 @@ struct VideoDecoder::State {
     gop_bytes += packet.footprint();
     if (key) ++gop_keys;
     while (gop.size() > kMaxGopPackets || gop_bytes > kMaxGopBytes) {
-      if (!drop_to_next_key()) return reset_gop(false);  // trop long : le repli de P3.22
+      if (!drop_to_next_key())
+        return reset_gop(false);  // too long: the fallback for a switch after the
+                                  // first image
     }
   }
 
-  // À chaque image remise : les GOP d'avant la dernière image clé déjà montrée ne servent plus au rejeu.
+  // At each image handed over: the GOPs before the last keyframe already shown are no longer needed for
+  // replay.
   void trim_gop() {
     while (gop_keys >= 2) {
       const auto next = std::find_if(gop.begin() + 1, gop.end(), is_key);
@@ -275,12 +274,12 @@ struct VideoDecoder::State {
     }
   }
 
-  // Vrai si le décodeur est rouvert, les paquets à rejouer dans replay. Sans décodeur logiciel
-  // ouvrable, le contexte basculé garde le flux, sur un seul thread.
+  // True if the decoder is reopened, the packets to replay in replay. Without an openable software decoder,
+  // the switched context keeps the stream, on a single thread.
   bool reopen_software() {
     reopen = false;
     replayable = false;
-    HwDevice old_hw = std::exchange(hw, HwDevice{});  // déclaré avant : détruit après le codec
+    HwDevice old_hw = std::exchange(hw, HwDevice{});  // declared before: destroyed after the codec
     CodecContextPtr old_codec = std::move(codec);
     const AVCodec* decoder = avcodec_find_decoder(opened.parameters->av().codec_id);
     auto reopened =
@@ -297,8 +296,8 @@ struct VideoDecoder::State {
     }
     direct = false;
     if (output) {
-      // L'image tenue vient du pilote qu'on quitte : sa copie asynchrone n'a plus d'événement à attendre.
-      // Elle est jetée, et se redécode en logiciel avec ce qui suit (B15-04).
+      // The held image comes from the driver being left: its asynchronous copy no longer has an event to wait
+      // for. It is dropped, and is decoded again in software with what follows.
       held.reset();
       const bool key = last && (last->av->flags & AV_PKT_FLAG_KEY) != 0;
       replay.clear();
@@ -326,11 +325,11 @@ struct VideoDecoder::State {
     return true;
   }
 
-  // --- Sortie des images et rejeu ---
+  // --- Image output and replay ---
 
-  // Horodatage et événement de fin de copie d'une image prête. Un trou d'horodatage se comble par l'image
-  // précédente plus sa durée. Sans image précédente (début, ou après un flush), il reste inconnu : kNoPts,
-  // jamais un 0 inventé.
+  // Timestamp and end-of-copy event of a ready image. A timestamp gap is filled by the previous image plus
+  // its duration. Without a previous image (start, or after a flush), it stays unknown: kNoPts, never an
+  // invented 0.
   bool skipped(FramePtr& frame);
   void release_covering(const AVFrame& next);
   bool already_shown(const AVFrame& frame);
@@ -366,7 +365,7 @@ struct VideoDecoder::State {
     return decoded;
   }
 
-  // Les paquets à rejouer, puis la fin du flux ; arrêté par EAGAIN, repris au receive() suivant.
+  // The packets to replay, then the end of stream; stopped by EAGAIN, resumed at the next receive().
   std::expected<void, Refusal> resend() {
     while (!replay.empty()) {
       const int err = avcodec_send_packet(codec.get(), replay.front().av.get());
@@ -386,7 +385,7 @@ struct VideoDecoder::State {
     return {};
   }
 
-  // --- Ouverture du codec ---
+  // --- Opening the codec ---
 
   std::expected<void, Refusal> open_codec(const AVCodec& decoder, const TrackInfo& track, int threads,
                                           const std::string& resize = {}) {
@@ -395,18 +394,18 @@ struct VideoDecoder::State {
     if (const int err = avcodec_parameters_to_context(ctx.get(), &track.parameters->av()); err < 0) {
       return refuse_av(RefusalCode::DecoderUnavailable, "paramètres de la piste", err);
     }
-    ctx->pkt_timebase = kMicroseconds;  // Demuxer rend des paquets en microsecondes
+    ctx->pkt_timebase = kMicroseconds;  // Demuxer returns packets in microseconds
     ctx->opaque = this;
     ctx->get_format = &State::get_format;
-    // Les hwaccels ne gagnent rien aux threads d'images ; le logiciel, si.
+    // hwaccels gain nothing from frame threads; software does.
     ctx->thread_count = hw.device ? 1 : software_threads(threads);
     if (hw.device) ctx->hw_device_ctx = av_buffer_ref(hw.device.get());
     if (direct) ctx->hwaccel_flags |= AV_HWACCEL_FLAG_UNSAFE_OUTPUT;
-    // AV1 seulement : le grain H.274 des H.264 et HEVC n'a pas de resynthèse à l'écran, il disparaîtrait.
+    // AV1 only: the H.274 grain of H.264 and HEVC has no resynthesis on screen, it would disappear.
     if (grain_split && ctx->codec_id == AV_CODEC_ID_AV1)
       ctx->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
     AVDictionary* settings = nullptr;
-    (void)av_dict_set(&settings, "codec_whitelist", av::kAllowedDecoders, 0);  // C35-01
+    (void)av_dict_set(&settings, "codec_whitelist", av::kAllowedDecoders, 0);  // input_whitelist.h
     if (!resize.empty()) (void)av_dict_set(&settings, "resize", resize.c_str(), 0);
     const int err = avcodec_open2(ctx.get(), &decoder, &settings);
     av_dict_free(&settings);
@@ -422,7 +421,7 @@ struct VideoDecoder::State {
     api = attempt;
     hw = HwDevice{};
     direct = false;
-    // Une surface de plus pour l'image que timed() retient jusqu'à la suivante (A15-09).
+    // One more surface for the image timed() holds until the next one.
     extra_hw_frames = options.extra_hw_frames + 1;
     safe_extra_hw_frames = extra_hw_frames;
     if (attempt == HwApi::Software) {
@@ -431,7 +430,7 @@ struct VideoDecoder::State {
         return refuse(RefusalCode::DecoderUnavailable,
                       std::format("aucun décodeur {}", avcodec_get_name(id)));
       }
-      // 8.8 : l'image réduite par NVDEC, sinon le logiciel ordinaire.
+      // The image reduced by NVDEC, otherwise the ordinary software decoder.
       if (!options.cuvid_resize.empty()) {
         const std::string cuvid = std::format("{}_cuvid", avcodec_get_name(id));
         if (const AVCodec* reduced = avcodec_find_decoder_by_name(cuvid.c_str()); reduced == nullptr) {
@@ -457,8 +456,8 @@ struct VideoDecoder::State {
       const std::int64_t pixels = std::int64_t{track.width} * track.height;
       direct = pixels <= kMaxDirectSurfacePixels;
       if (direct) {
-        // B15-03 : l'aval en tient direct_surfaces et timed() une de plus (held) : sans ce +1, la surface de
-        // trop ne se mapperait pas et l'image serait perdue.
+        // The downstream holds direct_surfaces of them and timed() one more (held): without this +1, the
+        // extra surface would not map and the image would be lost.
         extra_hw_frames = std::max(extra_hw_frames, std::min(options.direct_surfaces + 1, kMaxExtraHwFrames));
       } else {
         log->info("NVDEC : copie de sécurité gardée, {}x{} au-delà de 1440p", track.width, track.height);
@@ -523,20 +522,20 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   if (track.frame_rate.num > 0 && track.frame_rate.den > 0) {
     state->nominal_duration_us = av_rescale(1'000'000, track.frame_rate.den, track.frame_rate.num);
   }
-  // H.264 High 10 (Hi10P, les vieux fansubs), High 4:2:2 et 4:4:4 : aucun bloc vidéo (NVDEC, AMD,
-  // Intel, Vulkan Video) ne les décode ; les essais matériels, qui s'ouvriraient puis reculeraient,
-  // sont sautés quand le logiciel est permis.
+  // H.264 High 10 (Hi10P, old fansubs), High 4:2:2 and 4:4:4: no video block (NVDEC, AMD, Intel, Vulkan
+  // Video) decodes them; the hardware attempts, which would open then back off, are skipped when software is
+  // allowed.
   const AVCodecParameters& av = track.parameters->av();
-  constexpr int kProfileMask = 0xFF;  // sans les bits Intra et Constraint
+  constexpr int kProfileMask = 0xFF;  // without the Intra and Constraint bits
   const int h264_profile = av.profile == AV_PROFILE_UNKNOWN ? 0 : av.profile & kProfileMask;
   const bool hardware_hopeless =
       state->software_allowed && av.codec_id == AV_CODEC_ID_H264 &&
       (h264_profile == AV_PROFILE_H264_HIGH_10 || h264_profile == AV_PROFILE_H264_HIGH_422 ||
        h264_profile == AV_PROFILE_H264_HIGH_444_PREDICTIVE);
-  // P3.25 : une piste entrelacée se décode en logiciel, où bwdif la désentrelace avant SPAN.
+  // An interlaced track is decoded in software, where bwdif deinterlaces it before SPAN.
   const bool interlaced =
       state->software_allowed && av.field_order != AV_FIELD_UNKNOWN && av.field_order != AV_FIELD_PROGRESSIVE;
-  // A15-01 : NVDEC rendrait une chroma pleine ou 4:2:2 que l'ingestion CUDA ne prend pas.
+  // NVDEC would return full or 4:2:2 chroma, which CUDA ingestion does not take.
   const bool cuda_hopeless = state->software_allowed && chroma_beyond_420(av);
   for (const HwApi attempt : options.attempts) {
     if ((hardware_hopeless || interlaced) && attempt != HwApi::Software) {
@@ -567,7 +566,7 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   return refuse(RefusalCode::DecoderUnavailable, std::move(detail));
 }
 
-// --- Décodage ---
+// --- Decoding ---
 
 HwApi VideoDecoder::api() const {
   return state_->api;
@@ -593,23 +592,23 @@ bool VideoDecoder::drained() const {
   return state_->drained;
 }
 
-// avcodec_send_packet prend le paquet même quand il rend AVERROR_INVALIDDATA :
-// l'erreur peut venir d'une image précédente, décodée pendant l'envoi.
+// avcodec_send_packet takes the packet even when it returns AVERROR_INVALIDDATA: the error can come from a
+// previous image, decoded during the send.
 std::expected<void, Refusal> VideoDecoder::send(const Packet& packet) {
   State& s = *state_;
   if (s.pending) return refuse(RefusalCode::DecodeFailed, "paquet précédent encore en attente");
   if (!packet.av) return refuse(RefusalCode::DecodeFailed, "paquet sans données");
-  if (s.wait_key) {  // P3.22 : rouvert en cours de flux, on repart d'une image clé
+  if (s.wait_key) {  // reopened mid-stream, we start again from a keyframe
     if ((packet.av->flags & AV_PKT_FLAG_KEY) == 0) return {};
     s.wait_key = false;
   }
-  if (!s.replay.empty()) {  // derrière les paquets rejoués
+  if (!s.replay.empty()) {  // behind the replayed packets
     s.replay.push_back(packet);
     return {};
   }
   const int err = s.submit(packet);
   if (s.reopen) {
-    // Paquet reçu : il est dans le rejeu ; refusé par EAGAIN, il passe après les autres.
+    // Packet received: it is in the replay; refused by EAGAIN, it goes after the others.
     if (err == AVERROR(EAGAIN)) s.pending = packet;
     if (s.reopen_software() || err == AVERROR(EAGAIN)) return {};
   }
@@ -644,7 +643,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   if (s.pending && s.replay.empty()) {
     const int err = s.submit(*s.pending);
     if (s.reopen) {
-      if (err != AVERROR(EAGAIN)) s.pending.reset();  // reçu : déjà dans sent
+      if (err != AVERROR(EAGAIN)) s.pending.reset();  // received: already in sent
       if (s.reopen_software()) return std::nullopt;
     }
     if (err == AVERROR_INVALIDDATA) s.data_error("envoi d'un paquet en attente");
@@ -654,7 +653,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
       return refuse_av(RefusalCode::DecodeFailed, "envoi d'un paquet en attente", err);
     }
   }
-  // Une image retenue par bwdif (la fin du flux, ou une image d'avance) sort avant d'en décoder une autre.
+  // An image held by bwdif (the end of stream, or an image ahead) comes out before another is decoded.
   if (auto held = s.deinterlacer.pull(); !held) {
     return std::unexpected(held.error());
   } else if (*held) {
@@ -662,18 +661,18 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   }
   FramePtr frame(av_frame_alloc());
   if (!frame) return refuse(RefusalCode::DecodeFailed, "image : mémoire insuffisante");
-  // Avec des threads d'images, l'erreur d'une image abîmée sort ici, une fois par
-  // image : chaque nouvel appel avance d'une image, au plus une par thread en vol.
+  // With frame threads, a damaged image's error comes out here, once per image: each new call advances by one
+  // image, at most one per thread in flight.
   int err = s.injected(avcodec_receive_frame(s.codec.get(), frame.get()), *frame);
   for (int errors = 0; err == AVERROR_INVALIDDATA && errors < kMaxDecoderThreads; ++errors) {
     s.data_error("réception d'une image");
     err = avcodec_receive_frame(s.codec.get(), frame.get());
   }
-  // L'image éventuelle du contexte basculé ressortira du rejeu.
+  // The switched context's possible image will come out again from the replay.
   if (s.reopen && s.reopen_software()) return std::nullopt;
   if (err == AVERROR(EAGAIN)) return std::nullopt;
   if (err == AVERROR_EOF) {
-    if (s.held) return s.deliver(std::move(s.held));  // la dernière, à la période moyenne
+    if (s.held) return s.deliver(std::move(s.held));  // the last one, at the average period
     if (s.deinterlacer.active() && !s.deinterlace_flushed) {
       s.deinterlace_flushed = true;
       if (auto flushed = s.deinterlacer.flush(); !flushed) return std::unexpected(flushed.error());
@@ -690,8 +689,8 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   if (err < 0 && s.recover(err, "réception d'une image")) return std::nullopt;
   if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "réception d'une image", err);
   s.note_host_frame(*frame);
-  // A15-02 : une image matérielle entrelacée (champ inconnu du conteneur) sortirait tissée, sans bwdif : le
-  // décodage passe en logiciel, où elle est désentrelacée.
+  // An interlaced hardware image (field unknown to the container) would come out woven, without bwdif:
+  // decoding switches to software, where it is deinterlaced.
   if (frame->hw_frames_ctx != nullptr && (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0 &&
       s.software_allowed && (s.output || s.replayable)) {
     s.fall_back("image entrelacée, désentrelacée en logiciel");
@@ -708,9 +707,9 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   return s.timed(std::move(frame));
 }
 
-// --- Horodatage et sortie d'une image ---
+// --- Timestamp and output of an image ---
 
-// A15-09 : l'image sort quand la suivante arrive, avec l'écart de leurs pts pour durée.
+// The image comes out when the next one arrives, with the difference of their pts as duration.
 std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::timed(FramePtr frame) {
   FramePtr previous = std::exchange(held, std::move(frame));
   if (!previous) return std::nullopt;
@@ -722,11 +721,10 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::timed(F
   return deliver(std::move(previous));
 }
 
-// Une image avant la cible de skip_before : son horodatage est fixé maintenant (le trou d'après se comble à
-// partir d'elle), et elle reste la dernière écartée, la précédente étant alors passée pour de bon. B15-02 :
-// la durée du paquet est la période moyenne du conteneur, fausse en cadence variable ; une image ne s'écarte
-// donc que lorsque la suivante, de pts avant la cible aussi, prouve qu'elle ne couvre pas la cible (voir
-// release_covering).
+// An image before skip_before's target: its timestamp is set now (the gap after it is filled from it), and it
+// stays the last dropped one, the previous one then being passed for good. The packet's duration is the
+// container's average period, wrong at a variable rate; an image is therefore only dropped when the next one,
+// with a pts before the target too, proves it does not cover the target (see release_covering).
 bool VideoDecoder::State::skipped(FramePtr& frame) {
   if (already_shown(*frame)) return true;
   if (!skip_before || deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0) return false;
@@ -740,7 +738,7 @@ bool VideoDecoder::State::skipped(FramePtr& frame) {
   return true;
 }
 
-// B15-04 : le rejeu depuis l'image clé repasse sur des images déjà montrées, qui ne ressortent pas.
+// The replay from the keyframe goes back over images already shown, which do not come out again.
 bool VideoDecoder::State::already_shown(const AVFrame& frame) {
   if (!catching_up) return false;
   const std::int64_t at = frame.best_effort_timestamp;
@@ -749,8 +747,9 @@ bool VideoDecoder::State::already_shown(const AVFrame& frame) {
   return false;
 }
 
-// La première image à ou après la cible arrive. La dernière écartée la couvre quand celle-ci est strictement
-// après la cible : elle sort avant, avec pour durée l'écart de leurs pts (timed()). Sinon elle est jetée.
+// The first image at or after the target arrives. The last dropped one covers it when this one is strictly
+// after the target: it comes out first, with the difference of their pts as duration (timed()). Otherwise it
+// is dropped.
 void VideoDecoder::State::release_covering(const AVFrame& next) {
   FramePtr previous = std::move(last_skipped);
   if (!previous || held || !skip_before) return;
@@ -759,10 +758,10 @@ void VideoDecoder::State::release_covering(const AVFrame& next) {
   if (pts != kNoPts && pts > *skip_before) held = std::move(previous);
 }
 
-// La copie en mémoire hôte, le désentrelacement, puis l'horodatage.
+// The copy into host memory, deinterlacing, then the timestamp.
 std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver(FramePtr frame) {
   State& s = *this;
-  // Les images d'un appareil partagé restent sur le GPU : leur propriétaire les lit en place.
+  // The images of a shared device stay on the GPU: their owner reads them in place.
   if (s.download && !s.hw.shared && frame->hw_frames_ctx != nullptr) {
     FramePtr host(av_frame_alloc());
     if (!host) return refuse(RefusalCode::DecodeFailed, "image : mémoire insuffisante");
@@ -772,7 +771,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
       return refuse_av(RefusalCode::DecodeFailed, "propriétés de l'image copiée", props);
     frame = std::move(host);
   }
-  // P3.25 : une image entrelacée en mémoire hôte passe par bwdif, avec une image de retard.
+  // An interlaced image in host memory goes through bwdif, with one image of delay.
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
     if (!s.deinterlacer.active())

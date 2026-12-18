@@ -30,7 +30,7 @@ namespace cmd = kirari::cmd;
 
 namespace {
 
-// threads 0 : automatique, jusqu'à kAutoDecoderThreads selon la machine.
+// threads 0: automatic, up to kAutoDecoderThreads depending on the machine.
 SourceMedia open_media(const std::filesystem::path& path, int threads = 0) {
   auto demuxer = Demuxer::open(path);
   REQUIRE(demuxer.has_value());
@@ -40,7 +40,7 @@ SourceMedia open_media(const std::filesystem::path& path, int threads = 0) {
   return std::move(*media);
 }
 
-// Une source en marche avec ses consommateurs de test.
+// A running source with its test consumers.
 struct Running {
   SourceInbox inbox{kSourceInboxBounds};
   TestSink sink;
@@ -57,7 +57,7 @@ struct Running {
           std::size_t reserve_bytes = kDefaultReserveBytes, ReadFault fault = {},
           const std::function<void(SourceInbox&)>& before = {})
       : sink(capacity, refuse_first) {
-    // Des messages déjà dans la boîte au démarrage du fil : traités avant la première image tenue.
+    // Messages already in the mailbox when the thread starts: processed before the first held image.
     if (before) before(inbox);
     SourceMedia media = open_media(path, threads);
     media.demuxer.fail_reads(fault);
@@ -77,7 +77,7 @@ struct Running {
     return std::move(*frame);
   }
 
-  // Première image de l'époque voulue ; les images d'une époque passée sont jetées comme gpu le ferait.
+  // First image of the wanted epoch; images from a past epoch are dropped as gpu would.
   DecodedFrame pop_epoch(std::uint32_t epoch) {
     while (true) {
       DecodedFrame frame = pop();
@@ -87,8 +87,8 @@ struct Running {
   }
 };
 
-// Clip de 100 images (4 s), un point clé toutes les 10, assez long pour qu'un dégât au milieu
-// laisse des images lisibles de part et d'autre.
+// Clip of 100 images (4 s), one keyframe every 10, long enough for damage in the middle to leave readable
+// images on both sides.
 ClipSpec long_clip() {
   ClipSpec spec = seek_clip();
   spec.name = "long.mkv";
@@ -97,7 +97,7 @@ ClipSpec long_clip() {
   return spec;
 }
 
-// Copie du clip, tronquée à `keep` de sa taille, ou abîmée par des octets 0xA5 entre `from` et `to`.
+// Copy of the clip, truncated to `keep` of its size, or damaged by 0xA5 bytes between `from` and `to`.
 std::filesystem::path damaged_copy(const std::string& name, double keep, double from = 0.0, double to = 0.0) {
   const std::filesystem::path clean = require_clip(long_clip());
   const std::filesystem::path damaged = clean.parent_path() / name;
@@ -115,15 +115,15 @@ std::filesystem::path damaged_copy(const std::string& name, double keep, double 
   return damaged;
 }
 
-// Toutes les images livrées jusqu'à la fin du flux.
+// All images delivered until the end of stream.
 std::vector<std::int64_t> play_to_end(Running& source) {
   std::vector<std::int64_t> pts;
   while (auto frame = source.sink.pop(source.inbox, 2s)) pts.push_back(frame->pts_us);
   return pts;
 }
 
-// Les `count` premières images, chacune attendue jusqu'à kTimeout : une pause de la source (nouvel essai
-// après une erreur) sur une machine chargée ne coupe pas la lecture comme le délai court de play_to_end.
+// The first `count` images, each waited for up to kTimeout: a pause of the source (a retry after an error) on
+// a loaded machine does not cut reading like play_to_end's short delay.
 std::vector<std::int64_t> play_count(Running& source, std::size_t count) {
   std::vector<std::int64_t> pts;
   while (pts.size() < count) {
@@ -161,14 +161,14 @@ TEST_CASE("SourceThread : un puits qui refuse fait attendre un Credit, sans bouc
   Running source(full_clip(), 8, 3);
   REQUIRE(source.sink.wait_refusals(1));
   std::this_thread::sleep_for(50ms);
-  CHECK(source.sink.attempts() == 1);  // pas de nouvel essai sans Credit
+  CHECK(source.sink.attempts() == 1);  // no retry without a Credit
   CHECK(source.sink.queued() == 0);
 
   for (int refusal = 2; refusal <= 3; ++refusal) {
     REQUIRE(source.inbox.try_push(Credit{}));
     REQUIRE(source.sink.wait_refusals(refusal));
   }
-  REQUIRE(source.inbox.try_push(Credit{}));  // le quatrième essai passe
+  REQUIRE(source.inbox.try_push(Credit{}));  // the fourth attempt passes
   for (int n = 0; n < 30; ++n) CHECK(source.pop().pts_us == n * kFrameUs);
   CHECK(source.listener.wait_end(0));
 }
@@ -178,7 +178,7 @@ TEST_CASE("SourceThread : Flush puis seek exact livrent l'image visible à la ci
   std::uint32_t last_id = 0;
   for (int n = 0; n < 3; ++n) last_id = source.pop().id.value;
 
-  // Au milieu de l'image 17 : points clés à 0, 10, 20, donc 7 images décodées puis jetées.
+  // In the middle of image 17: keyframes at 0, 10, 20, so 7 images decoded then dropped.
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 17 * kFrameUs + 15'000, .exact = true}}));
   const DecodedFrame first = source.pop_epoch(1);
@@ -193,7 +193,7 @@ TEST_CASE("SourceThread : Flush puis seek exact livrent l'image visible à la ci
   }
   CHECK(source.listener.wait_end(1));
 
-  // Après la fin, un nouveau seek relance la lecture.
+  // After the end, a new seek restarts playback.
   REQUIRE(source.inbox.try_push(Flush{.epoch = 2}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 3 * kFrameUs, .exact = true}}));
   const DecodedFrame again = source.pop_epoch(2);
@@ -214,12 +214,12 @@ TEST_CASE("SourceThread : seek rapide sur le point clé le plus proche, sans rej
 TEST_CASE("SourceThread : paquets audio et sous-titres livrés par piste", "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
-  auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 paquets de 20 ms
+  auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 packets of 20 ms
   auto subs = PacketQueue::create({.max_duration_us = std::nullopt}, credit);
   REQUIRE(audio.has_value());
   REQUIRE(subs.has_value());
   Running source(seek_clip(), 4, 0, {{.track = 1, .sink = audio->get()}, {.track = 2, .sink = subs->get()}});
-  inbox = &source.inbox;  // avant tout try_pop : aucun Credit n'a encore pu être rendu
+  inbox = &source.inbox;  // before any try_pop: no Credit could have been returned yet
 
   std::vector<Packet> audio_packets;
   std::vector<Packet> sub_packets;
@@ -248,16 +248,16 @@ TEST_CASE("SourceThread : paquets audio et sous-titres livrés par piste", "[med
   CHECK(sub_packets[2].duration_us == 200'000);
 }
 
-// D04-24 (MM3) : la fin du flux ne se dit qu'une fois la réserve des paquets annexes livrée ; dite avant, la
-// source se met au repos et l'audio de la fin du fichier reste dans sa réserve.
+// The end of stream is only reported once the reserve of side packets is delivered; reported earlier, the
+// source goes idle and the audio of the end of the file stays in its reserve.
 TEST_CASE("SourceThread : la fin du flux attend que l'audio de la réserve soit livré", "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
-  auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 paquets de 20 ms
+  auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 packets of 20 ms
   REQUIRE(audio.has_value());
   Running source(seek_clip(), 4, 0, {{.track = 1, .sink = audio->get()}});
   inbox = &source.inbox;
-  // Toute la vidéo, sans retirer l'audio : la file audio est pleine, le reste attend dans la réserve.
+  // The whole video, without removing audio: the audio queue is full, the rest waits in the reserve.
   int frames = 0;
   while (frames < 30 && source.sink.pop(source.inbox)) ++frames;
   REQUIRE(frames == 30);
@@ -273,11 +273,10 @@ TEST_CASE("SourceThread : la fin du flux attend que l'audio de la réserve soit 
   CHECK(source.listener.wait_end(0));
 }
 
-// Régression du blocage de la vague 1 : 16 threads d'images retiennent la première image
-// jusqu'au 16e paquet vidéo, et 30 paquets audio le précèdent dans le fichier. Sans la
-// réserve d'amorçage, la source attendait sur la file audio pleine (8 paquets) un Credit
-// que le consommateur ne rend qu'après la première image : 10 s puis échec, sur toute
-// machine puisque le nombre de threads est explicite.
+// Regression test of an old deadlock: 16 frame threads hold the first image until the 16th video packet, and
+// 30 audio packets precede it in the file. Without the priming reserve, the source waited on the full audio
+// queue (8 packets) for a Credit the consumer only returns after the first image: 10 s then failure, on any
+// machine since the thread count is explicit.
 TEST_CASE("SourceThread : la première image passe sans qu'on retire l'audio, même à 16 threads",
           "[media][source]") {
   SourceInbox* inbox = nullptr;
@@ -290,10 +289,10 @@ TEST_CASE("SourceThread : la première image passe sans qu'on retire l'audio, m�
                  16);
   inbox = &source.inbox;
 
-  CHECK(source.pop().pts_us == 0);  // l'audio n'est pas retiré
+  CHECK(source.pop().pts_us == 0);  // audio is not removed
   CHECK((*audio)->size() == 8);
-  // Amorcée, la file audio pleine ne retient plus la vidéo tant que gpu prend ses images et que la réserve
-  // reste sous la moitié de son plafond (A14-06) : un fichier mal entrelacé ne prive pas la vidéo.
+  // Once primed, the full audio queue no longer holds the video back as long as gpu takes its images and the
+  // reserve stays under half its cap: a badly interleaved file does not starve the video.
   CHECK(source.sink.pop(source.inbox, 200ms).has_value());
   CHECK((*audio)->size() == 8);
 
@@ -309,7 +308,7 @@ TEST_CASE("SourceThread : la première image passe sans qu'on retire l'audio, m�
   CHECK(frames == 30);
   REQUIRE(audio_packets.size() == 60);
   for (std::size_t k = 0; k < audio_packets.size(); ++k) {
-    CHECK(audio_packets[k].pts_us == static_cast<std::int64_t>(k) * 20'000);  // la réserve garde l'ordre
+    CHECK(audio_packets[k].pts_us == static_cast<std::int64_t>(k) * 20'000);  // the reserve keeps the order
     CHECK(audio_packets[k].epoch == 0);
   }
   CHECK(source.listener.wait_end(0));
@@ -318,8 +317,8 @@ TEST_CASE("SourceThread : la première image passe sans qu'on retire l'audio, m�
 
 TEST_CASE("SourceThread : une réserve d'amorçage pleine est un refus PacketBacklog, pas une attente",
           "[media][source]") {
-  // 64 Kio : 16 paquets PCM de 20 ms (3840 octets + kPacketOverhead). Avant la première
-  // image à 16 threads, 30 paquets audio arrivent : 8 dans la file, 22 pour la réserve.
+  // 64 KiB: 16 PCM packets of 20 ms (3840 bytes + kPacketOverhead). Before the first image at 16 threads, 30
+  // audio packets arrive: 8 in the queue, 22 for the reserve.
   auto audio = PacketQueue::create({.max_duration_us = 160'000}, [] {});
   REQUIRE(audio.has_value());
   Running source(seek_clip(), 4, 0, {{.track = 1, .sink = audio->get()}}, 16, kMinReserveBytes);
@@ -339,7 +338,7 @@ TEST_CASE("SourceThread : un Flush qui ne fait pas croître l'époque est refus�
   REQUIRE(failure.has_value());
   CHECK(failure->code == RefusalCode::FieldOutOfRange);
   std::int64_t last = 0;
-  for (int n = 1; n < 30; ++n) last = source.pop().pts_us;  // rien de perdu : l'époque n'a pas changé
+  for (int n = 1; n < 30; ++n) last = source.pop().pts_us;  // nothing lost: the epoch has not changed
   CHECK(last == 29 * kFrameUs);
 }
 
@@ -355,11 +354,11 @@ TEST_CASE("SourceThread : un seek hors du fichier est refusé, la position est g
 
 TEST_CASE("SourceThread : Quit arrête la boucle", "[media][source]") {
   Running source(full_clip(), 1);
-  REQUIRE(source.sink.wait_refusals(1));  // une image livrée, la suivante attend
+  REQUIRE(source.sink.wait_refusals(1));  // one image delivered, the next one waits
   REQUIRE(source.inbox.try_push(Command{cmd::Quit{}}));
   std::this_thread::sleep_for(50ms);
   const int attempts = source.sink.attempts();
-  CHECK(source.sink.pop(source.inbox, 50ms).has_value());  // rend un Credit
+  CHECK(source.sink.pop(source.inbox, 50ms).has_value());  // returns a Credit
   std::this_thread::sleep_for(50ms);
   CHECK(source.sink.attempts() == attempts);
 }
@@ -378,9 +377,9 @@ TEST_CASE("SourceThread : des liens incomplets ou faux sont refusés", "[media][
   CHECK(refusal({.frames = nullptr, .listener = &listener}) == RefusalCode::FieldMissing);
   CHECK(refusal({.frames = &sink, .listener = nullptr}) == RefusalCode::FieldMissing);
   CHECK(refusal({.frames = &sink, .listener = &listener, .packets = {{.track = 0, .sink = queue->get()}}}) ==
-        RefusalCode::TrackUnavailable);  // la vidéo n'est pas routée en paquets
+        RefusalCode::TrackUnavailable);  // video is not routed as packets
   CHECK(refusal({.frames = &sink, .listener = &listener, .packets = {{.track = 5, .sink = queue->get()}}}) ==
-        RefusalCode::TrackUnavailable);  // une pièce jointe n'a pas de paquets
+        RefusalCode::TrackUnavailable);  // an attachment has no packets
   CHECK(refusal({.frames = &sink, .listener = &listener, .packets = {{.track = 1, .sink = nullptr}}}) ==
         RefusalCode::TrackUnavailable);
   CHECK(refusal({.frames = &sink,
@@ -401,7 +400,7 @@ TEST_CASE("SourceThread : un MKV tronqué à 50 % se lit jusqu'au bout lisible, 
   Running source(damaged_copy("truncated.mkv", 0.5), 4);
   const std::vector<std::int64_t> pts = play_to_end(source);
   CHECK(source.listener.wait_end(0));
-  REQUIRE(pts.size() >= 40);  // environ la moitié des 100 images
+  REQUIRE(pts.size() >= 40);  // about half of the 100 images
   CHECK(pts.size() < 100);
   for (std::size_t n = 0; n < pts.size(); ++n) CHECK(pts[n] == static_cast<std::int64_t>(n) * kFrameUs);
   for (const auto& failure : source.listener.failures()) CHECK(failure.recoverable);
@@ -413,13 +412,13 @@ TEST_CASE("SourceThread : un bloc abîmé au milieu n'arrête pas la lecture", "
   CHECK(source.listener.wait_end(0));
   REQUIRE_FALSE(pts.empty());
   CHECK(pts.front() == 0);
-  CHECK(pts.back() >= 90 * kFrameUs);  // les images d'après le dégât arrivent
+  CHECK(pts.back() >= 90 * kFrameUs);  // the images after the damage arrive
   for (const auto& failure : source.listener.failures()) CHECK(failure.recoverable);
 }
 
 TEST_CASE("SourceThread : une erreur de lecture passagère est retentée, rien n'est perdu",
           "[media][source]") {
-  // Trois échecs d'entrée-sortie au milieu du fichier, comme un partage réseau qui hésite.
+  // Three input-output failures in the middle of the file, like a hesitating network share.
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 3, .error = AVERROR(EIO)});
   const std::vector<std::int64_t> pts = play_count(source, 100);
@@ -429,15 +428,15 @@ TEST_CASE("SourceThread : une erreur de lecture passagère est retentée, rien n
   CHECK(source.listener.failure_count() == 0);
 }
 
-// A14-08 : la fin du flux qui suit n'est pas une fin de fichier. Le refus qui la précède le dit, avec un code
-// d'E/S (A14-07) que la session prend pour un échec, sans enchaîner l'épisode suivant (A13-02).
+// The end of stream that follows is not an end of file. The refusal that precedes it says so, with an I/O
+// code that the session takes as a failure, without chaining the next episode.
 TEST_CASE("SourceThread : une erreur de lecture qui dure se dit en IoFailed avant la fin du flux",
           "[media][source]") {
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 200});
   const std::vector<std::int64_t> pts = play_to_end(source);
   CHECK(source.listener.wait_end(0));
-  // Les images déjà lues sortent du décodeur avant la fin du flux.
+  // The images already read come out of the decoder before the end of stream.
   REQUIRE(pts.size() >= 25);
   CHECK(pts.size() < 100);
   for (std::size_t n = 0; n < pts.size(); ++n) CHECK(pts[n] == static_cast<std::int64_t>(n) * kFrameUs);
@@ -447,8 +446,7 @@ TEST_CASE("SourceThread : une erreur de lecture qui dure se dit en IoFailed avan
   CHECK(failures.front().recoverable);
 }
 
-// C14-02 : une erreur qui ne guérit pas (mémoire, argument, bogue interne) n'attend pas les 20 s d'une panne
-// d'E/S.
+// An error that does not heal (memory, argument, internal bug) does not wait the 20 s of an I/O failure.
 TEST_CASE("SourceThread : une erreur de lecture qui ne guérit pas est refusée tout de suite",
           "[media][source]") {
   const auto started = std::chrono::steady_clock::now();
@@ -463,8 +461,8 @@ TEST_CASE("SourceThread : une erreur de lecture qui ne guérit pas est refusée 
   CHECK(failures.front().recoverable);
 }
 
-// A14-01 : un démultiplexeur MP4 rend AVERROR_EOF après une erreur d'E/S, l'erreur restant dans
-// l'AVIOContext. Ce n'est pas une fin : nouveaux essais, puis un refus qui se dit.
+// An MP4 demuxer returns AVERROR_EOF after an I/O error, the error staying in the AVIOContext. It is not an
+// end: retries, then a refusal that says so.
 TEST_CASE("SourceThread : une fin de fichier sur erreur d'E/S collée est retentée", "[media][source]") {
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 3, .error = AVERROR(EIO), .sticky_eof = true});
@@ -500,13 +498,13 @@ TEST_CASE("SourceThread : après une fin sur erreur, un seek relit le fichier", 
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 0, .exact = true}}));
   const std::vector<std::int64_t> pts = play_to_end(source);
   CHECK(source.listener.wait_end(1));
-  REQUIRE(pts.size() == 100);  // les essais ratés sont épuisés : tout le fichier se lit
+  REQUIRE(pts.size() == 100);  // the failed attempts are used up: the whole file reads
 }
 
 TEST_CASE("SourceThread : une source aux dimensions impaires arrive paire, sans refus", "[media][source]") {
   ClipSpec spec = full_clip();
   spec.name = "odd.mkv";
-  spec.width = 65;  // comme 853×480 : la chaîne traite des pixels pairs, sans masquer la taille logique
+  spec.width = 65;  // like 853×480: the chain processes even pixels, without hiding the logical size
   spec.height = 49;
   const std::filesystem::path path = require_clip(spec);
   auto demuxer = Demuxer::open(path);
@@ -520,7 +518,7 @@ TEST_CASE("SourceThread : une source aux dimensions impaires arrive paire, sans 
   const DecodedFrame first = source.pop();
   CHECK(first.width == 64);
   CHECK(first.height == 48);
-  // Les pixels gardés sont ceux de la source, sans décalage : le coin haut-gauche du motif.
+  // The pixels kept are the source's, without offset: the top-left corner of the pattern.
   const auto luma = first.data->host_plane(0);
   CHECK(static_cast<int>(luma[0]) == pattern(0, 0, 0, 0, 8));
   CHECK(static_cast<int>(luma[63]) == pattern(0, 63, 0, 0, 8));
@@ -529,8 +527,8 @@ TEST_CASE("SourceThread : une source aux dimensions impaires arrive paire, sans 
   CHECK(source.listener.failure_count() == 0);
 }
 
-// A14-04 : un seek refusé sans toucher au fichier (cible au-delà de la durée) après un Flush. Le Flush a jeté
-// l'image tenue : la lecture reprend à elle, sous la nouvelle époque, sans trou.
+// A seek refused without touching the file (target beyond the duration) after a Flush. The Flush dropped the
+// held image: playback resumes at it, under the new epoch, without a gap.
 TEST_CASE("SourceThread : un seek refusé sans bouger le fichier reprend à la dernière image tenue",
           "[media][source]") {
   Running source(require_clip(long_clip()), 4);
@@ -559,8 +557,8 @@ TEST_CASE("SourceThread : un seek refusé sans bouger le fichier reprend à la d
   CHECK(failures.front().recoverable);
 }
 
-// A14-06 : l'audio qui n'est plus retiré laisse la vidéo avancer, puis la réserve à mi-plafond la retient :
-// une attente, jamais le refus PacketBacklog qui arrêterait la lecture.
+// Audio that is no longer removed lets the video advance, then the reserve at half its cap holds it back: a
+// wait, never the PacketBacklog refusal that would stop playback.
 TEST_CASE("SourceThread : la réserve à mi-plafond retient la vidéo sans refus", "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
@@ -568,23 +566,22 @@ TEST_CASE("SourceThread : la réserve à mi-plafond retient la vidéo sans refus
   auto subs = PacketQueue::create({.max_duration_us = std::nullopt}, credit);
   REQUIRE(audio.has_value());
   REQUIRE(subs.has_value());
-  // Deux fils de décodage : à un fil par cœur (16 sur un Ryzen 9), le décodeur retient plus de paquets avant
-  // sa deuxième image que la moitié de la réserve minimale n'en laisse passer, et le test ne mesurait plus
-  // que ce nombre de cœurs (1 image sur 8 cœurs ou plus). La réserve par défaut (64 Mio) n'a pas cette
-  // limite.
+  // Two decoding threads: at one thread per core (16 on a Ryzen 9), the decoder holds more packets before its
+  // second image than half the minimum reserve lets through, and the test only measured that number of cores
+  // (1 image on 8 cores or more). The default reserve (64 MiB) does not have this limit.
   Running source(seek_clip(), 4, 0, {{.track = 1, .sink = audio->get()}, {.track = 2, .sink = subs->get()}},
                  2, kMinReserveBytes);
   inbox = &source.inbox;
   int frames = 0;
   while (source.sink.pop(source.inbox, 300ms)) ++frames;
   CHECK(frames > 1);
-  CHECK(frames < 30);  // retenue avant la fin, l'audio n'étant jamais retiré
+  CHECK(frames < 30);  // held back before the end, audio never being removed
   CHECK(source.listener.failure_count() == 0);
 }
 
-// A16-14 : les paquets audio d'après un seek portent l'instant où la lecture reprend vraiment. Seek exact
-// abouti : la cible. Seek refusé, la lecture revenue à la dernière image tenue : cette image, pas la cible
-// manquée, qui ferait jeter tout l'audio jusqu'à elle.
+// The audio packets after a seek carry the instant where playback really resumes. Successful exact seek: the
+// target. Seek refused, playback back at the last held image: that image, not the missed target, which would
+// drop all audio up to it.
 TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture reprend", "[media][source]") {
   auto audio =
       PacketQueue::create({.max_duration_us = kMaxQueueDurationUs, .max_bytes = kMaxQueueBytes}, [] {});
@@ -610,8 +607,8 @@ TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture
   REQUIRE(source.inbox.try_push(Flush{.epoch = 2}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 3'600'000'000, .exact = true}}));
   const DecodedFrame back = source.pop_epoch(2);
-  // La dernière image tenue est la dernière décodée, pas celle que le test a retirée : la source a pu remplir
-  // le puits (4 places) et décoder une image de plus, en attente d'une place.
+  // The last held image is the last decoded, not the one the test removed: the source may have filled the
+  // sink (4 slots) and decoded one more image, waiting for a slot.
   CHECK(back.pts_us >= shown);
   CHECK(back.pts_us <= shown + (kSinkCapacity + 1) * kFrameUs);
   const auto recovered = trims_of(2);
@@ -625,11 +622,11 @@ TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture
   REQUIRE(source.inbox.try_push(Flush{.epoch = 3}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 5 * kFrameUs, .exact = false}}));
   std::ignore = source.pop_epoch(3);
-  for (const auto& trim : trims_of(3)) CHECK_FALSE(trim.has_value());  // seek rapide : rien à rogner
+  for (const auto& trim : trims_of(3)) CHECK_FALSE(trim.has_value());  // fast seek: nothing to trim
 }
 
-// MM1 (S4-07) : un seek refusé avant la première image tenue reprend au début, recalé : l'audio repart de 0
-// (rogné à 0) au lieu de continuer sans position, ses premiers paquets jetés par le Flush.
+// A seek refused before the first held image resumes at the start, realigned: audio starts again from 0
+// (trimmed at 0) instead of continuing without a position, its first packets dropped by the Flush.
 TEST_CASE("SourceThread : un seek refusé avant la première image reprend au début", "[media][source][seek]") {
   auto audio =
       PacketQueue::create({.max_duration_us = kMaxQueueDurationUs, .max_bytes = kMaxQueueBytes}, [] {});
@@ -649,9 +646,9 @@ TEST_CASE("SourceThread : un seek refusé avant la première image reprend au d�
   for (const auto& trim : trims) CHECK(trim == std::optional<std::int64_t>{0});
 }
 
-// Seek exact loin dans un long GOP à images B : les images non référencées à plus d'une seconde de la cible
-// (les onze premières) ne sont pas décodées (AVDISCARD_NONREF), et l'image livrée et la suivante restent les
-// bonnes. La luma code le numéro jusqu'à l'image 37.
+// Exact seek far into a long GOP with B-frames: the unreferenced images more than one second before the
+// target (the first eleven) are not decoded (AVDISCARD_NONREF), and the delivered image and the next one stay
+// the right ones. The luma encodes the number up to image 37.
 TEST_CASE("SourceThread : seek exact dans un long GOP à images B, images justes", "[media][source][seek]") {
   ClipSpec spec = seek_clip();
   spec.name = "long-gop-b.mkv";
@@ -671,8 +668,8 @@ TEST_CASE("SourceThread : seek exact dans un long GOP à images B, images justes
   CHECK(luma_frame(next) == 37);
 }
 
-// B15-02 : en cadence variable, la durée du paquet (ici 1 ms) n'est pas celle de l'image. L'image à 1000 ms
-// dure jusqu'à 1083 ms : un seek exact à 1060 ms l'affiche, et non l'image d'après.
+// At a variable rate, the packet's duration (here 1 ms) is not the image's. The image at 1000 ms lasts until
+// 1083 ms: an exact seek at 1060 ms displays it, and not the image after.
 TEST_CASE("SourceThread : seek exact en cadence variable, l'image qui couvre la cible est livrée",
           "[media][source][seek]") {
   ClipSpec spec{.name = "cadence-variable.mkv", .frames = 6, .frame_rate = {1000, 1}, .gop = 1};
@@ -686,8 +683,8 @@ TEST_CASE("SourceThread : seek exact en cadence variable, l'image qui couvre la 
   CHECK(frame.duration_us == 83'000);
 }
 
-// B14-06 : un second seek refusé avant la première image du premier revient à la cible du premier, pas à
-// la position d'avant.
+// A second seek refused before the first image of the first one goes back to the first one's target, not to
+// the position before.
 TEST_CASE("SourceThread : un seek refusé revient à la cible du seek précédent", "[media][source][seek]") {
   Running source(require_clip(long_clip()), 2);
   CHECK(source.pop().pts_us == 0);

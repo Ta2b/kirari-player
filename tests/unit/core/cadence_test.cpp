@@ -322,7 +322,8 @@ struct ForkLoop {
 
 }  // namespace
 
-TEST_CASE("cadence : même suite que la boucle du fork, pts invalides et reculs compris", "[cadence]") {
+TEST_CASE("cadence: same sequence as the vf_animejanai.c loop, invalid and backward pts included",
+          "[cadence]") {
   std::mt19937_64 random(20261018);  // fixed sequence: mt19937_64 is defined by the standard
   for (const Ratio factor : {Ratio{2, 1}, Ratio{4, 1}, Ratio{5, 2}, Ratio{5, 3}, Ratio{3, 2}, Ratio{8, 1},
                              Ratio{11011, 3200}, Ratio{11011, 4800}}) {

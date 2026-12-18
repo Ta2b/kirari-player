@@ -1,5 +1,5 @@
-// Mesure du télécinéma et de l'alignement des champs (telecine.h) : quelques secondes décodées en logiciel
-// vers le premier quart du fichier, chaque image comparée à la précédente champ par champ.
+// Measurement of telecine and field alignment (telecine.h): a few seconds decoded in software around the
+// first quarter of the file, each image compared with the previous one field by field.
 #include "media/telecine.h"
 
 #include <algorithm>
@@ -23,28 +23,28 @@ extern "C" {
 namespace kirari::media {
 namespace {
 
-// Une ligne sur kRowStep de chaque parité, une colonne sur kColumnStep : de quoi mesurer un champ sans le
-// lire en entier.
+// One line out of kRowStep of each parity, one column out of kColumnStep: enough to measure a field without
+// reading it whole.
 constexpr int kRowStep = 8;
 constexpr int kColumnStep = 4;
-// En unités de 8 bits : en deçà d'une différence moyenne de kMoving, rien n'a bougé ; un champ est « répété »
-// s'il diffère d'au plus kRepeatShare de l'autre. Pas de seuil absolu : après un encodeur MPEG-2, un champ
-// répété diffère encore de 1 à 6 niveaux de sa copie, quand l'autre champ bouge de dizaines.
+// In 8-bit units: below a mean difference of kMoving, nothing moved; a field is "repeated" if it differs by
+// at most kRepeatShare from the other. No absolute threshold: after an MPEG-2 encoder, a repeated field still
+// differs by 1 to 6 levels from its copy, while the other field moves by tens.
 constexpr double kMoving = 1.0;
 constexpr double kRepeatShare = 0.3;
-// Au moins kMinCompared images comparées dont kMinMoving en mouvement pour conclure ; un 2:3 répète deux fois
-// sur cinq (0,4 des images en mouvement), un vrai 30i n'en répète aucune.
+// At least kMinCompared images compared, of which kMinMoving moving, to conclude; a 2:3 repeats twice out of
+// five (0.4 of the moving images), a real 30i repeats none.
 constexpr int kMinCompared = 40;
 constexpr int kMinMoving = 20;
 constexpr double kTelecineShare = 0.2;
 constexpr double kNativeShare = 0.08;
 
-// Ce qui est décodé pour mesurer : assez d'images pour conclure, sans retarder l'ouverture.
+// What is decoded to measure: enough images to conclude, without delaying the opening.
 constexpr int kMaxFrames = 120;
 constexpr int kMaxPackets = 600;
 constexpr auto kBudget = std::chrono::seconds(4);
 
-// Les images que le décodeur rend, mesurées ; leur nombre.
+// The images the decoder returns, measured; their number.
 int drain(AVCodecContext& ctx, AVFrame& frame, TelecineMeter& meter, FieldAlignmentMeter& alignment) {
   int measured = 0;
   while (avcodec_receive_frame(&ctx, &frame) >= 0) {
@@ -125,8 +125,8 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   CodecContextPtr ctx(avcodec_alloc_context3(codec));
   if (!ctx || avcodec_parameters_to_context(ctx.get(), &track.parameters->av()) < 0) return {};
   ctx->thread_count = background_decoder_threads();
-  // C35-01 : la piste n'a pas encore passé VideoDecoder::open, qui refuse un décodeur hors liste ; la mesure
-  // lui donnerait sinon des centaines de paquets du fichier.
+  // The track has not yet gone through VideoDecoder::open, which refuses a decoder outside the list; the
+  // measurement would otherwise give it hundreds of packets of the file.
   AVDictionary* settings = nullptr;
   (void)av_dict_set(&settings, "codec_whitelist", av::kAllowedDecoders, 0);
   const int opened = avcodec_open2(ctx.get(), codec, &settings);
@@ -137,7 +137,7 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
 
   const std::array<int, 1> keep{track.index};
   if (!demuxer.keep_only(keep)) return {};
-  // Vers le premier quart : un générique ou un logo fixe au début ne montre pas de mouvement.
+  // Around the first quarter: credits or a still logo at the start show no motion.
   if (const std::int64_t duration = demuxer.duration_us(); duration > 0)
     std::ignore = demuxer.seek(duration / 4, track.index, SeekTarget::NearestKeyframe);
 
@@ -158,7 +158,7 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
     }
     frames += drain(*ctx, *frame, meter, alignment);
   }
-  std::ignore = demuxer.seek_file(0, track.index);  // la lecture repart du début
+  std::ignore = demuxer.seek_file(0, track.index);  // reading starts again from the beginning
   const auto verdict = meter.verdict();
   const auto fields = alignment.verdict();
   make_logger()->info(

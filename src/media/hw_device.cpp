@@ -1,5 +1,5 @@
-// Appareils de décodage matériel (hw_device.h) : le décodeur matériel du codec, l'appareil FFmpeg créé sur le
-// GPU du rendu (UUID, LUID) ou partagé, le flux CUDA de décodage.
+// Hardware decoding devices (hw_device.h): the codec's hardware decoder, the FFmpeg device created on the
+// render GPU (UUID, LUID) or shared, the CUDA decode stream.
 #include "media/hw_device.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@ extern "C" {
 namespace kirari::media {
 namespace {
 
-// --- Création d'un appareil par API ---
+// --- Creating a device per API ---
 
 constexpr int kMaxVulkanDevices = 8;
 
@@ -54,7 +54,7 @@ std::unexpected<Refusal> refuse_hw(HwApi api, std::string_view why) {
   return refuse(RefusalCode::HwDecodeUnavailable, std::format("{} : {}", name(api), why));
 }
 
-// Premier décodeur du codec qui accepte un contexte d'appareil de ce type.
+// First decoder of the codec that accepts a device context of this type.
 std::optional<std::pair<const AVCodec*, AVPixelFormat>> find_hw_decoder(AVCodecID id, AVHWDeviceType type) {
   void* it = nullptr;
   while (const AVCodec* codec = av_codec_iterate(&it)) {
@@ -71,8 +71,8 @@ std::optional<std::pair<const AVCodec*, AVPixelFormat>> find_hw_decoder(AVCodecI
 }
 
 #if defined(_WIN32)
-// L'indice DXGI de l'adaptateur de ce LUID, celui que D3D11VA prend pour sélecteur ; rien si
-// DXGI ne le trouve (l'adaptateur par défaut sert alors).
+// The DXGI index of the adapter with this LUID, the one D3D11VA takes as selector; nothing if DXGI does not
+// find it (the default adapter is then used).
 std::optional<int> dxgi_adapter_index(const DeviceLuid& luid) {
   IDXGIFactory1* factory = nullptr;
   if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
@@ -103,9 +103,8 @@ std::expected<BufferPtr, Refusal> create_device(HwApi api, const std::string& de
   return BufferPtr(ref);
 }
 
-// Contexte primaire de l'appareil dont l'UUID égale celui du rendu : il partage
-// ses allocations avec nos noyaux et TensorRT (mpv crée au contraire un
-// contexte dédié, hwdec_cuda_vk.c:341).
+// Primary context of the device whose UUID equals the render device's: it shares its allocations with our
+// kernels (mpv instead creates a dedicated context, hwdec_cuda_vk.c:341).
 std::expected<HwDevice, Refusal> open_cuda(HwDevice hw, const DecoderOptions& options) {
   if (!options.render_device) return refuse_hw(HwApi::Cuda, "UUID de l'appareil de rendu inconnu");
   auto driver = CudaDriver::load();
@@ -121,8 +120,8 @@ std::expected<HwDevice, Refusal> open_cuda(HwDevice hw, const DecoderOptions& op
   return hw;
 }
 
-// L'UUID de chaque appareil physique de l'instance d'un appareil FFmpeg, dans l'ordre de
-// vkEnumeratePhysicalDevices : celui des index de av_hwdevice_ctx_create.
+// The UUID of each physical device of an FFmpeg device's instance, in vkEnumeratePhysicalDevices order: that
+// of av_hwdevice_ctx_create's indices.
 std::vector<DeviceUuid> vulkan_uuids(const AVBufferRef& device) {
   const auto& ctx = *reinterpret_cast<const AVHWDeviceContext*>(device.data);
   const auto& vk = *static_cast<const AVVulkanDeviceContext*>(ctx.hwctx);
@@ -148,12 +147,12 @@ std::vector<DeviceUuid> vulkan_uuids(const AVBufferRef& device) {
   return uuids;
 }
 
-// FFmpeg ne choisit un appareil Vulkan que par index ou par nom. Le premier créé dit, par son
-// instance, l'index de l'UUID du rendu : seul celui-là est créé ensuite. Si l'ordre ne tient pas
-// d'une instance à l'autre, on essaie les index un à un.
+// FFmpeg only picks a Vulkan device by index or by name. The first one created tells, through its instance,
+// the index of the render UUID: only that one is created next. If the order does not hold from one instance
+// to another, the indices are tried one by one.
 std::expected<HwDevice, Refusal> open_vulkan(HwDevice hw, const DecoderOptions& options) {
   auto first = create_device(HwApi::Vulkan, options.render_device ? "0" : std::string{}, 0);
-  if (!first) return std::unexpected(first.error());  // aucun appareil Vulkan : la vraie cause
+  if (!first) return std::unexpected(first.error());  // no Vulkan device: the real cause
   if (!options.render_device || vulkan_device_uuid(**first) == options.render_device) {
     hw.device = std::move(*first);
     return hw;
@@ -183,7 +182,7 @@ std::expected<HwDevice, Refusal> open_vulkan(HwDevice hw, const DecoderOptions& 
 
 }  // namespace
 
-// --- Noms et ordre d'essai ---
+// --- Names and order of attempts ---
 
 std::string_view name(HwApi api) {
   switch (api) {
@@ -203,11 +202,11 @@ std::string_view name(HwApi api) {
   return "inconnue";
 }
 
-// --- Ouverture de l'appareil d'un codec ---
+// --- Opening a codec's device ---
 
 namespace {
 
-// L'opération Vulkan Video qui décode ce codec, NONE pour les autres.
+// The Vulkan Video operation that decodes this codec, NONE for the others.
 VkVideoCodecOperationFlagsKHR vulkan_decode_operation(AVCodecID codec) {
   switch (codec) {
     case AV_CODEC_ID_H264:
@@ -232,8 +231,8 @@ bool is_vulkan_video_codec(AVCodecID codec) {
 std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, const DecoderOptions& options) {
   const AVHWDeviceType type = device_type(api);
   if (type == AV_HWDEVICE_TYPE_NONE) return refuse_hw(api, "pas une API matérielle");
-  // Avant toute recherche : le refus est le même que FFmpeg ait ou non ce
-  // décodeur (ffv1_vulkan n'existe que si configure a trouvé un glslc récent).
+  // Before any lookup: the refusal is the same whether or not FFmpeg has this decoder (ffv1_vulkan only
+  // exists if configure found a recent glslc).
   if (api == HwApi::Vulkan && !is_vulkan_video_codec(codec) && !options.vulkan_compute) {
     return refuse_hw(api, std::format("{} hors Vulkan Video ; son décodeur par compute shaders "
                                       "demande DecoderOptions::vulkan_compute",
@@ -250,7 +249,7 @@ std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, cons
       if (reinterpret_cast<const AVHWDeviceContext*>(shared->data)->type != type) {
         return refuse_hw(api, "l'appareil partagé est d'un autre type");
       }
-      return hw;  // partagé : son propriétaire règle flux et synchronisation
+      return hw;  // shared: its owner sets the stream and synchronization
     }
   }
   switch (api) {
@@ -260,7 +259,7 @@ std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, cons
       return open_vulkan(std::move(hw), options);
 #if defined(KIRARI_HAVE_VA)
     case HwApi::Vaapi: {
-      // Copiée en mémoire hôte, l'image peut venir d'un autre GPU que celui du rendu.
+      // Copied into host memory, the image can come from a GPU other than the render one.
       auto device = open_vaapi_device(codec, options.download);
       if (!device) return std::unexpected(device.error());
       hw.device = std::move(*device);
@@ -268,7 +267,7 @@ std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, cons
     }
 #endif
     default: {
-      // D3D11VA (l'adaptateur du rendu), VideoToolbox : adaptateur par défaut.
+      // D3D11VA (the render adapter), VideoToolbox: default adapter.
       std::string selector;
 #if defined(_WIN32)
       if (api == HwApi::D3d11va && options.render_luid) {
@@ -313,7 +312,7 @@ std::optional<DeviceUuid> vulkan_device_uuid(const AVBufferRef& device) {
   return uuid;
 }
 
-// --- Flux CUDA de décodage ---
+// --- CUDA decode stream ---
 
 std::expected<std::unique_ptr<CudaDecodeStream>, Refusal> CudaDecodeStream::attach(
     std::shared_ptr<CudaDriver> driver, AVBufferRef& device) {
@@ -321,8 +320,8 @@ std::expected<std::unique_ptr<CudaDecodeStream>, Refusal> CudaDecodeStream::atta
   const auto context = reinterpret_cast<std::uintptr_t>(cuda.cuda_ctx);
   auto stream = driver->create_stream(context);
   if (!stream) return std::unexpected(stream.error());
-  // NVDEC lit ce flux à la création du décodeur (decoder->stream) : la copie de
-  // sécurité et la libération de la surface s'y font, sans toucher au flux 0.
+  // NVDEC reads this stream when the decoder is created (decoder->stream): the safety copy and the release of
+  // the surface happen there, without touching stream 0.
   cuda.stream = std::bit_cast<CUstream>(*stream);
   return std::unique_ptr<CudaDecodeStream>(new CudaDecodeStream(std::move(driver), device, context, *stream));
 }
@@ -336,8 +335,8 @@ CudaDecodeStream::CudaDecodeStream(std::shared_ptr<CudaDriver> driver, AVBufferR
       events_(driver_->event_pool(context)) {}
 
 CudaDecodeStream::~CudaDecodeStream() {
-  // Le contexte d'appareil peut survivre au décodeur (images encore tenues) :
-  // il ne doit plus désigner un flux détruit.
+  // The device context can outlive the decoder (images still held): it must no longer point to a destroyed
+  // stream.
   if (device_) {
     auto& cuda =
         *static_cast<AVCUDADeviceContext*>(reinterpret_cast<AVHWDeviceContext*>(device_->data)->hwctx);

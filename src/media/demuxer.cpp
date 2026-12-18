@@ -1,5 +1,5 @@
-// Démultiplexage (demuxer.h) : ouverture restreinte aux fichiers et aux formats d'épisodes, description des
-// pistes, lecture des paquets avec nouveaux essais, seek sur un point clé vérifié.
+// Demuxing (demuxer.h): opening restricted to files and episode formats, track description, packet reading
+// with retries, seek to a checked keyframe.
 #include "media/demuxer.h"
 
 #include <algorithm>
@@ -37,22 +37,22 @@ extern "C" {
 
 namespace kirari::media {
 
-// --- État ---
+// --- State ---
 
 struct Demuxer::State {
   FormatPtr format;
   std::vector<TrackInfo> tracks;
   std::vector<Chapter> chapters;
-  ChapterLayout chapter_layout;  // A14-03 : édition ordonnée ou segments liés, que FFmpeg aplatit
+  ChapterLayout chapter_layout;  // ordered editions or linked segments, which FFmpeg flattens
   std::int64_t start_us = 0;
   std::int64_t duration_us = 0;
-  PacketPtr scratch;            // reçoit av_read_frame avant d'être partagé
-  std::deque<Packet> pushback;  // lus par le seek pour vérifier son point clé, rendus par read()
+  PacketPtr scratch;            // receives av_read_frame before being shared
+  std::deque<Packet> pushback;  // read by the seek to check its keyframe, returned by read()
   std::shared_ptr<spdlog::logger> log = make_logger();
   std::uint32_t file_seeks = 0;
-  std::atomic<bool> interrupted{false};  // lu par le rappel d'interruption de FFmpeg
-  std::uint64_t packets_read = 0;        // paquets rendus par av_read_frame depuis l'ouverture
-  ReadFault fault;                       // pour les tests : lectures qui échouent exprès
+  std::atomic<bool> interrupted{false};  // read by FFmpeg's interrupt callback
+  std::uint64_t packets_read = 0;        // packets returned by av_read_frame since opening
+  ReadFault fault;                       // for the tests: reads that fail on purpose
 
   std::expected<std::optional<Packet>, Refusal> read_file();
   int read_frame(AVPacket* packet);
@@ -63,20 +63,20 @@ struct Demuxer::State {
   std::expected<std::optional<std::int64_t>, Refusal> seek_after(std::int64_t target_us, int reference);
   std::int64_t indexed_before(std::int64_t target_us, int reference) const;
   std::int64_t known_extent_us(int reference) const;
-  std::int64_t last_end_us = 0;  // fin du dernier paquet lu, pour known_extent_us
+  std::int64_t last_end_us = 0;  // end of the last packet read, for known_extent_us
   void note_chapter_layout(std::string_view shown);
 };
 
 namespace {
 
-// --- Bornes de lecture et pannes ---
+// --- Read bounds and failures ---
 
-// Paquets lus au plus pour trouver le premier point clé après un seek.
+// At most this many packets read to find the first keyframe after a seek.
 constexpr int kMaxPeekPackets = 1024;
-// Reculs au plus pour trouver un point clé qui s'affiche à ou avant la cible.
+// At most this many steps back to find a keyframe displayed at or before the target.
 constexpr int kMaxRewinds = 8;
 
-// Le fichier lu par un AVIOContext ouvert à part : l'interruption de FFmpeg le coupe (C14-09).
+// The file read through an AVIOContext opened separately: FFmpeg's interrupt cuts it.
 class AvioSource final : public ByteSource {
  public:
   AvioSource(const std::string& url, const AVIOInterruptCB& interrupt) {
@@ -106,26 +106,25 @@ class AvioSource final : public ByteSource {
   AVIOContext* io_ = nullptr;
 };
 
-// --- Chemins et étiquettes ---
+// --- Paths and tags ---
 
-// B35-05 : un titre de piste ou de chapitre vient du fichier ; clean_tag_text le borne et le nettoie
-// (C14-08).
+// A track or chapter title comes from the file; clean_tag_text bounds and cleans it.
 std::string tag(const AVDictionary* metadata, const char* key) {
   const AVDictionaryEntry* entry = av_dict_get(metadata, key, nullptr, 0);
   if (entry == nullptr || entry->value == nullptr) return {};
   return clean_tag_text(entry->value);
 }
 
-// B14-01, B35-06 : FFmpeg lit tout préfixe « lettres: » d'au moins deux caractères comme un protocole
-// (« Re:Zero 01.mkv » → « Protocol not found »). Le lecteur n'ouvre que des fichiers : chemin absolu et
-// protocole « file: » explicite. FFmpeg attend un chemin UTF-8, Windows compris.
+// FFmpeg reads any "letters:" prefix of at least two characters as a protocol ("Re:Zero 01.mkv" → "Protocol
+// not found"). The player only opens files: absolute path and explicit "file:" protocol. FFmpeg expects a
+// UTF-8 path, Windows included.
 std::string open_url(const std::filesystem::path& path) {
   std::error_code ec;
   const std::filesystem::path absolute = std::filesystem::absolute(path, ec);
   return "file:" + core::to_utf8(ec ? path : absolute);
 }
 
-// --- Description des pistes ---
+// --- Track description ---
 
 std::optional<TrackKind> kind_of(AVMediaType type) {
   switch (type) {
@@ -149,15 +148,15 @@ Rational frame_rate_of(const AVStream& stream) {
   return standard_frame_rate({rate.num, rate.den});
 }
 
-// Les bornes d'une vidéo lisible (A35-06) et le nombre de chapitres gardés (A35-02).
+// The bounds of a playable video and the number of chapters kept.
 constexpr int kMaxVideoSide = 8192;
 constexpr int kMaxVideoAspect = 8;
 constexpr std::size_t kMaxChapters = 1000;
 
-// B35-01 : les polices jointes recopiées par ouverture ne dépassent pas ce total ; le reste est écarté.
+// The attached fonts copied per opening do not exceed this total; the rest is set aside.
 constexpr std::int64_t kMaxAttachmentBytes = std::int64_t{512} << 20;
 
-// Une piste vidéo hors des bornes d'une source lisible (A35-06), ou rien.
+// A video track outside the bounds of a playable source, or nothing.
 std::optional<Refusal> out_of_bounds(const AVCodecParameters& par) {
   const int longest = std::max(par.width, par.height);
   const int shortest = std::min(par.width, par.height);
@@ -168,8 +167,8 @@ std::optional<Refusal> out_of_bounds(const AVCodecParameters& par) {
   return std::nullopt;
 }
 
-// `attachment_bytes` : ce qui reste du total de polices à recopier. Une pièce jointe qui n'est pas une police
-// n'est pas recopiée du tout (B35-01) : FFmpeg en garde déjà un exemplaire entier, une 2e est du gâchis.
+// `attachment_bytes`: what remains of the total of fonts to copy. An attachment that is not a font is not
+// copied at all: FFmpeg already keeps a whole copy of it, a second one is waste.
 std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kind,
                                            std::int64_t& attachment_bytes) {
   const AVCodecParameters& par = *stream.codecpar;
@@ -196,16 +195,16 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
       .duration_us = duration_to_us(stream.duration, stream.time_base),
       .parameters = std::move(parameters),
   };
-  if (info.language == "und") info.language.clear();  // « indéterminée » : absente
+  if (info.language == "und") info.language.clear();  // "undetermined": absent
   if (kind == TrackKind::Video) {
-    // Taille logique du flux ; le recadrage du décodage ne doit ni masquer la source ni autoriser un export.
+    // Logical size of the stream; the decoding crop must neither hide the source nor allow an export.
     info.width = par.width;
     info.height = par.height;
     info.frame_rate = frame_rate_of(stream);
-    // A15-02 : 29,97 i/s entrelacé, le télécinéma d'un anime 23,976 : la chaîne reçoit les images d'origine.
+    // 29.97 fps interlaced, the telecine of a 23.976 anime: the chain receives the original images.
     const bool interlaced = par.field_order != AV_FIELD_UNKNOWN && par.field_order != AV_FIELD_PROGRESSIVE;
     info.interlaced = interlaced;
-    // Une hypothèse : Demuxer::set_inverse_telecine la corrige après mesure (B15-01).
+    // A hypothesis: Demuxer::set_inverse_telecine corrects it after measurement.
     if (interlaced && std::int64_t{info.frame_rate.num} * 1001 == std::int64_t{info.frame_rate.den} * 30000) {
       info.inverse_telecine = true;
       info.frame_rate = {24000, 1001};
@@ -224,9 +223,8 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
       case AVCOL_SPC_BT2020_NCL:
         info.color_matrix = ColorMatrix::Bt2020Ncl;
         break;
-      // B14-07 : la luminance constante (YcCbcCrc) n'est pas une matrice linéaire ; la lire comme NCL
-      // fausserait luminance et couleurs. Sans étiquette, la matrice est devinée par la taille, et open() le
-      // dit au journal.
+      // Constant luminance (YcCbcCrc) is not a linear matrix; reading it as NCL would distort luminance and
+      // colors. Without a tag, the matrix is guessed from the size, and open() logs it.
       case AVCOL_SPC_BT2020_CL:
       default:
         break;
@@ -256,8 +254,8 @@ Demuxer::Demuxer(Demuxer&&) noexcept = default;
 Demuxer& Demuxer::operator=(Demuxer&&) noexcept = default;
 Demuxer::~Demuxer() = default;
 
-// A14-03 : les parties d'une édition ordonnée passent sur la ligne de temps du Demuxer ; ce que le lecteur
-// ne joue pas (chapitres d'un autre fichier) est dit au journal.
+// The parts of an ordered edition go onto the Demuxer's timeline; what the player does not play (chapters
+// from another file) is logged.
 void Demuxer::State::note_chapter_layout(std::string_view shown) {
   for (ChapterPart& part : chapter_layout.parts) {
     part.start_us = std::max<std::int64_t>(add_saturated(part.start_us, -start_us), 0);
@@ -273,13 +271,13 @@ void Demuxer::State::note_chapter_layout(std::string_view shown) {
     log->warn("{} : chapitres liés à d'autres fichiers non pris en charge, ils ne sont pas joués", shown);
 }
 
-// Les pistes du fichier, dans state->tracks.
+// The file's tracks, in state->tracks.
 static std::expected<void, Refusal> describe_streams(const AVFormatContext& format,
                                                      std::vector<TrackInfo>& tracks, spdlog::logger& log,
                                                      const std::string& shown, OpenOptions options) {
   const AVFormatContext* raw = &format;
-  // B14-04, B35-04 : une piste vidéo hors des bornes (vignettes, bandeau 1920×200) est écartée avec un
-  // avertissement ; le fichier n'est refusé que s'il ne reste aucune vidéo lisible.
+  // A video track outside the bounds (thumbnails, a 1920×200 banner) is set aside with a warning; the file is
+  // only refused if no playable video remains.
   std::optional<Refusal> dropped_video;
   bool has_video = false;
   std::int64_t attachment_bytes = options.attachments ? kMaxAttachmentBytes : 0;
@@ -289,8 +287,8 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
     if (!kind) continue;
     if (*kind == TrackKind::Attachment && !options.attachments) continue;
     if (*kind == TrackKind::Video && (stream.disposition & AV_DISPOSITION_ATTACHED_PIC) == 0) {
-      // Une taille annoncée hors de tout épisode (16384×4, 16384×16384) ferait construire des moteurs de
-      // cette forme pendant des minutes, gardés en cache, puis refusés faute de mémoire vidéo (A35-06).
+      // An announced size outside any episode (16384×4, 16384×16384) would make engines of that shape be
+      // built for minutes, kept in cache, then refused for lack of video memory.
       if (auto refused = out_of_bounds(*stream.codecpar)) {
         log.warn("{} : piste {} écartée, {}", shown, stream.index, refused->detail);
         if (!dropped_video) dropped_video = std::move(refused);
@@ -316,26 +314,26 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
 std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path, OpenOptions options,
                                               std::stop_token stop) {
   auto state = std::make_unique<State>();
-  // L'arrêt pose le drapeau que lit le rappel d'interruption de FFmpeg, pendant l'ouverture aussi ; déjà
-  // demandé, il est posé tout de suite et l'ouverture refuse dès sa première lecture.
+  // Stopping sets the flag that FFmpeg's interrupt callback reads, during opening too; if already requested,
+  // it is set right away and opening refuses at its first read.
   const std::stop_callback cancel(std::move(stop), [flag = &state->interrupted] { flag->store(true); });
   const std::string where = open_url(path);
-  const std::string shown = core::to_utf8(path.filename());  // le journal n'a que le nom du fichier (A39-03)
+  const std::string shown = core::to_utf8(path.filename());  // the log only has the file name
   AVFormatContext* raw = avformat_alloc_context();
   if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + " : mémoire insuffisante");
-  // Le rappel d'interruption lit le drapeau de l'état, qui garde son adresse quand le Demuxer bouge.
+  // The interrupt callback reads the state's flag, which keeps its address when the Demuxer moves.
   raw->interrupt_callback = {
       .callback = [](void* opaque) { return static_cast<State*>(opaque)->interrupted.load() ? 1 : 0; },
       .opaque = state.get()};
-  // rw_timeout ne vaut que pour les protocoles réseau de FFmpeg (HTTP, TCP) : un fichier, même sur un partage
-  // SMB ou NFS monté, passe par le protocole « file », un read() du noyau que ni ce délai ni le rappel
-  // d'interruption ne coupent (B14-03, B31-05). Il reste posé pour les flux réseau. Seul « file » est permis
-  // : le lecteur n'ouvre pas d'URL, et un fichier de liste ne doit pas en suivre une.
+  // rw_timeout only applies to FFmpeg's network protocols (HTTP, TCP): a file, even on a mounted SMB or NFS
+  // share, goes through the "file" protocol, a kernel read() that neither this timeout nor the interrupt
+  // callback cut. It stays set for network streams. Only "file" is allowed: the player does not open URLs,
+  // and a playlist file must not follow one.
   AVDictionary* av_options = nullptr;
   av_dict_set(&av_options, "rw_timeout", "30000000", 0);
   av_dict_set(&av_options, "protocol_whitelist", "file", 0);
-  // C35-01 : seuls les conteneurs et décodeurs d'épisodes (input_whitelist.h) ; un fichier .mkv qui est en
-  // réalité une liste ffconcat ou un format obscur est refusé comme un format inconnu.
+  // Only episode containers and decoders (input_whitelist.h); a .mkv file that is actually an ffconcat list
+  // or an obscure format is refused as an unknown format.
   av_dict_set(&av_options, "format_whitelist", av::kAllowedDemuxers, 0);
   av_dict_set(&av_options, "codec_whitelist", av::kAllowedDecoders, 0);
   const int opened = avformat_open_input(&raw, where.c_str(), nullptr, &av_options);
@@ -350,9 +348,8 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
 
   if (auto described = describe_streams(*raw, state->tracks, *state->log, shown, options); !described)
     return std::unexpected(std::move(described.error()));
-  // Plusieurs éditions Matroska (ou un chapitre répété) donnent le même chapitre plusieurs fois : un
-  // ensemble les écarte en O(n log n), et au plus kMaxChapters sont gardés (A35-02 : 100 000 chapitres
-  // prenaient 7 s par ouverture).
+  // Several Matroska editions (or a repeated chapter) give the same chapter several times: a set sets them
+  // aside in O(n log n), and at most kMaxChapters are kept (100,000 chapters took 7 s per opening).
   std::set<std::pair<std::int64_t, std::string>> seen;
   for (unsigned i = 0; i < raw->nb_chapters && state->chapters.size() < kMaxChapters; ++i) {
     const AVChapter& chapter = *raw->chapters[i];
@@ -364,9 +361,9 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   if (raw->nb_chapters > kMaxChapters && state->chapters.size() == kMaxChapters)
     state->log->info("{} : {} chapitres, {} gardés", shown, raw->nb_chapters, kMaxChapters);
   if (std::string_view(raw->iformat->name).find("matroska") != std::string_view::npos) {
-    // B14-05 : les Cues (l'index du MKV) ne se lisent qu'au premier seek ; un seek au début, sans effet
-    // puisque rien n'est encore lu, les charge pour que known_extent_us voie jusqu'où va vraiment le fichier,
-    // sans toucher à la position d'un seek refusé plus tard.
+    // The Cues (the MKV's index) are only read at the first seek; a seek to the start, without effect since
+    // nothing is read yet, loads them so that known_extent_us sees how far the file really goes, without
+    // touching the position of a seek refused later.
     for (unsigned i = 0; i < raw->nb_streams; ++i) {
       if (raw->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_VIDEO ||
           raw->streams[i]->discard == AVDISCARD_ALL)
@@ -376,8 +373,8 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
                                       AVSEEK_FLAG_BACKWARD));
       break;
     }
-    // C14-09 : par un AVIOContext à part, qui porte le rappel d'interruption de la fermeture, et non par un
-    // std::ifstream que rien ne coupe. La position de lecture du démultiplexeur n'est pas touchée.
+    // Through a separate AVIOContext, which carries the closing's interrupt callback, and not through a
+    // std::ifstream nothing cuts. The demuxer's read position is not touched.
     AvioSource chapters_source(where, raw->interrupt_callback);
     state->chapter_layout = read_chapter_layout(chapters_source);
     state->note_chapter_layout(shown);
@@ -389,7 +386,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   return Demuxer(std::move(state));
 }
 
-// --- Pistes et interruption ---
+// --- Tracks and interruption ---
 
 void Demuxer::interrupt() {
   state_->interrupted.store(true);
@@ -438,7 +435,7 @@ std::expected<void, Refusal> Demuxer::keep_only(std::span<const int> tracks) {
   return {};
 }
 
-// --- Lecture des paquets ---
+// --- Reading packets ---
 
 std::expected<std::optional<Packet>, Refusal> Demuxer::read() {
   if (!state_->pushback.empty()) {
@@ -457,8 +454,8 @@ int Demuxer::State::read_frame(AVPacket* packet) {
   if (fault.count > 0 && packets_read >= fault.after_packets) {
     --fault.count;
     if (!fault.sticky_eof || format->pb == nullptr) return fault.error;
-    // Comme mov_read_packet après une erreur d'E/S : l'erreur reste dans l'AVIOContext et la
-    // lecture rend une fin de fichier.
+    // Like mov_read_packet after an I/O error: the error stays in the AVIOContext and the read returns an end
+    // of file.
     format->pb->error = fault.error;
     format->pb->eof_reached = 1;
     return AVERROR_EOF;
@@ -468,23 +465,23 @@ int Demuxer::State::read_frame(AVPacket* packet) {
   return err;
 }
 
-// Une erreur de lecture n'arrête pas la vidéo : retentée, puis, si elle dure, un refus `recoverable`. Rend
-// vrai pour une vraie fin de fichier, faux pour « réessayer », un refus sinon.
+// A read error does not stop the video: retried, then, if it lasts, a `recoverable` refusal. Returns true for
+// a real end of file, false for "retry", a refusal otherwise.
 std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetry& retry) {
   const AVFormatContext& ctx = *format;
-  // Une erreur d'E/S pose aussi eof_reached : beaucoup de démultiplexeurs (MP4 par avio_feof,
-  // AVI, MPEG-TS) rendent alors AVERROR_EOF. L'erreur collée à l'AVIOContext dit la vraie
-  // cause, qui passe par les nouveaux essais au lieu de finir l'épisode en silence (A14-01).
+  // An I/O error also sets eof_reached: many demuxers (MP4 through avio_feof, AVI, MPEG-TS) then return
+  // AVERROR_EOF. The error stuck to the AVIOContext tells the real cause, which goes through the retries
+  // instead of ending the episode silently.
   if (err == AVERROR_EOF && ctx.pb != nullptr && ctx.pb->error < 0 && ctx.pb->error != AVERROR_EOF)
     err = ctx.pb->error;
   if (err == AVERROR_EOF) return true;
-  // A14-07 : trois causes, trois codes. Une interruption (fermeture) : Cancelled ; une panne du disque
-  // ou du réseau : IoFailed ; des données abîmées : DecodeFailed.
+  // Three causes, three codes. An interruption (closing): Cancelled; a disk or network failure: IoFailed;
+  // damaged data: DecodeFailed.
   if (err == AVERROR_EXIT || interrupted.load())
     return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", err);
   const bool data = err == AVERROR_INVALIDDATA;
-  // C14-02 : seules les pannes d'E/S qui peuvent guérir (disque qui se réveille, Wi-Fi qui change de point
-  // d'accès) sont retentées (av/read_retry.h).
+  // Only the I/O failures that can heal (a disk waking up, Wi-Fi changing access point) are retried
+  // (av/read_retry.h).
   if (!av::ReadRetry::heals(err)) {
     auto refused = refuse_av(RefusalCode::DecodeFailed, "lecture d'un paquet, erreur qui ne guérit pas", err);
     refused.error().recoverable = true;
@@ -497,11 +494,11 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetr
     refused.error().recoverable = true;
     return refused;
   }
-  // Un seul avertissement par série : un bloc abîmé peut coûter des dizaines d'essais.
+  // A single warning per series: a damaged block can cost dozens of retries.
   if (attempts == 0) log->warn("lecture d'un paquet : {}, nouvel essai", av_error_text(err));
   if (!retry.wait(err, [this] { return interrupted.load(); }))
     return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", AVERROR_EXIT);
-  // Une erreur de l'AVIOContext reste collée : sans l'effacer, chaque essai la rendrait.
+  // An AVIOContext error stays stuck: unless cleared, every retry would return it.
   if (!data && ctx.pb != nullptr) {
     ctx.pb->error = 0;
     ctx.pb->eof_reached = 0;
@@ -509,9 +506,9 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetr
   return false;
 }
 
-// Une erreur de lecture n'arrête pas la vidéo : elle est retentée, puis, si elle dure, la lecture
-// s'arrête là comme à la fin du fichier, par un refus `recoverable` que la source traite comme
-// une fin de flux. Seule une interruption (fermeture) reste un refus qui arrête la source.
+// A read error does not stop the video: it is retried, then, if it lasts, playback stops there as at the end
+// of the file, through a `recoverable` refusal that the source treats as an end of stream. Only an
+// interruption (closing) stays a refusal that stops the source.
 std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
   const AVFormatContext& ctx = *format;
   AVPacket* raw = scratch.get();
@@ -520,15 +517,15 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
     if (const int err = read_frame(raw); err < 0) {
       auto verdict = on_read_error(err, retry);
       if (!verdict) return std::unexpected(std::move(verdict.error()));
-      if (*verdict) return std::nullopt;  // fin du fichier
+      if (*verdict) return std::nullopt;  // end of the file
       continue;
     }
-    // Tous les conteneurs ne sautent pas eux-mêmes les flux écartés (MKV non).
+    // Not all containers skip the discarded streams themselves (MKV does not).
     if (ctx.streams[raw->stream_index]->discard < AVDISCARD_ALL) break;
     av_packet_unref(raw);
   }
   const AVRational time_base = ctx.streams[raw->stream_index]->time_base;
-  // Une seule échelle pour tout le lecteur : microsecondes depuis le début.
+  // A single scale for the whole player: microseconds from the start.
   raw->pts = raw->pts == AV_NOPTS_VALUE ? AV_NOPTS_VALUE : to_us(raw->pts, time_base, start_us);
   raw->dts = raw->dts == AV_NOPTS_VALUE ? AV_NOPTS_VALUE : to_us(raw->dts, time_base, start_us);
   raw->duration = duration_to_us(raw->duration, time_base);
@@ -552,8 +549,8 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
 
 // --- Seek ---
 
-// Lit jusqu'au premier point clé de `reference` ; tout ce qui est lu reste dans
-// pushback, dans l'ordre du fichier. std::nullopt : fin du fichier ou borne atteinte.
+// Reads up to the first keyframe of `reference`; everything read stays in pushback, in file order.
+// std::nullopt: end of the file or bound reached.
 std::expected<std::optional<Packet>, Refusal> Demuxer::State::peek_keyframe(int reference) {
   for (int count = 0; count < kMaxPeekPackets; ++count) {
     auto packet = read_file();
@@ -575,11 +572,10 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
   return {};
 }
 
-// av_seek_frame peut rendre un point clé qui s'affiche après la cible : index en
-// dts (MP4 avec images B), GOP ouvert. Les images entre la cible et lui ne se
-// décoderaient jamais. On recule alors avant son dts, au plus kMaxRewinds fois,
-// ou jusqu'à retrouver le même point clé : la cible précède la première image.
-// Rend le pts du point clé où la lecture reprend, kNoPts s'il est inconnu.
+// av_seek_frame can return a keyframe displayed after the target: index in dts (MP4 with B-frames), open GOP.
+// The images between the target and it would never decode. So we step back before its dts, at most
+// kMaxRewinds times, or until the same keyframe comes back: the target precedes the first image. Returns the
+// pts of the keyframe where reading resumes, kNoPts if unknown.
 std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference) {
   const AVRational time_base = format->streams[reference]->time_base;
   const auto land = [&](std::int64_t aim_us) -> std::expected<std::optional<Packet>, Refusal> {
@@ -589,13 +585,13 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
     return peek_keyframe(reference);
   };
   std::int64_t aim_us = target_us;
-  std::int64_t landed_us = target_us;  // visée du dernier seek abouti
+  std::int64_t landed_us = target_us;  // aim of the last successful seek
   std::int64_t last_key_us = kNoPts;
   for (int rewind = 0; rewind <= kMaxRewinds; ++rewind) {
     auto key = land(aim_us);
     if (!key && rewind > 0) {
-      // Un conteneur peut refuser une visée avant son premier point clé (avidec,
-      // recherche générique) : celui déjà trouvé est le premier, on repart de lui.
+      // A container can refuse to aim before its first keyframe (avidec, generic search): the one already
+      // found is the first, we start again from it.
       log->debug("seek à {} µs : recul refusé ({}), retour à {} µs", target_us, key.error().detail,
                  landed_us);
       key = land(landed_us);
@@ -615,8 +611,8 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
   return last_key_us;
 }
 
-// Premier point clé à ou après la cible, d'après le pts lu ; std::nullopt s'il
-// n'y en a pas (cible après le dernier point clé).
+// First keyframe at or after the target, by the pts read; std::nullopt if there is none (target after the
+// last keyframe).
 std::expected<std::optional<std::int64_t>, Refusal> Demuxer::State::seek_after(std::int64_t target_us,
                                                                                int reference) {
   const AVRational time_base = format->streams[reference]->time_base;
@@ -631,9 +627,8 @@ std::expected<std::optional<std::int64_t>, Refusal> Demuxer::State::seek_after(s
   return (*key)->pts_us;
 }
 
-// Le point clé à ou avant la cible d'après l'index du conteneur, quand cet index est en pts
-// (MKV : les Cues, chargées par le premier seek) ; kNoPts sinon (MP4 range le sien en dts,
-// d'autres n'en ont pas).
+// The keyframe at or before the target according to the container's index, when that index is in pts (MKV:
+// the Cues, loaded by the first seek); kNoPts otherwise (MP4 stores its own in dts, others have none).
 std::int64_t Demuxer::State::indexed_before(std::int64_t target_us, int reference) const {
   if (std::string_view(format->iformat->name).find("matroska") == std::string_view::npos) return kNoPts;
   AVStream* stream = format->streams[reference];
@@ -645,7 +640,7 @@ std::int64_t Demuxer::State::indexed_before(std::int64_t target_us, int referenc
 }
 
 std::int64_t Demuxer::State::known_extent_us(int reference) const {
-  if (duration_us <= 0) return 0;  // durée inconnue : pas de borne
+  if (duration_us <= 0) return 0;  // unknown duration: no bound
   std::int64_t extent = std::max(duration_us, last_end_us);
   AVStream* stream = format->streams[reference];
   const int count = avformat_index_get_entries_count(stream);
@@ -658,9 +653,9 @@ std::int64_t Demuxer::State::known_extent_us(int reference) const {
 std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference, SeekTarget where) {
   if (track(reference) == nullptr)
     return refuse(RefusalCode::TrackUnavailable, std::format("piste {}", reference));
-  // B14-05 : la durée annoncée est parfois plus courte que le contenu (MKV remuxé sans mise à jour de
-  // l'en-tête). Est permis tout ce que le fichier a déjà montré : la durée, le dernier paquet lu, le
-  // dernier point de l'index du conteneur (les Cues d'un MKV).
+  // The announced duration is sometimes shorter than the content (MKV remuxed without updating the header).
+  // Allowed is everything the file has already shown: the duration, the last packet read, the last point of
+  // the container's index (an MKV's Cues).
   const std::int64_t extent_us = state_->known_extent_us(reference);
   if (target_us < 0 || (extent_us > 0 && target_us > extent_us)) {
     return refuse(RefusalCode::SeekFailed,
@@ -672,12 +667,12 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
     if (!before) return std::unexpected(before.error());
     return {};
   }
-  // Seek rapide : les deux points clés qui encadrent la cible, comparés sur
-  // leurs pts lus (un index en dts tromperait), et le plus proche gagne.
+  // Fast seek: the two keyframes around the target, compared on their read pts (an index in dts would
+  // mislead), and the closer one wins.
   auto after = state_->seek_after(target_us, reference);
   if (!after) return std::unexpected(after.error());
-  // Index en pts : le point clé d'avant s'y lit sans repositionner le fichier, et la lecture
-  // reste sur celui d'après quand il est le plus proche.
+  // Index in pts: the keyframe before is read there without repositioning the file, and reading stays on the
+  // one after when it is the closer.
   if (*after) {
     const std::int64_t indexed = state_->indexed_before(target_us, reference);
     if (indexed != kNoPts && indexed <= target_us &&

@@ -1,9 +1,8 @@
-// Pilote CUDA chargé à l'exécution (cuda_driver.h) : ouverture de la bibliothèque, table des fonctions,
-// contextes, mémoire importée, flux, événements et copies.
+// CUDA driver loaded at run time (cuda_driver.h): opening the library, function table, contexts, imported
+// memory, streams, events and copies.
 //
-// Types et signatures du pilote CUDA d'après nv-codec-headers n13.0.19.0
-// (include/ffnvcodec/dynlink_cuda.h, dynlink_loader.h), que FFmpeg charge de
-// la même façon. Aucun en-tête CUDA n'est nécessaire à la construction.
+// Types and signatures of the CUDA driver from nv-codec-headers n13.0.19.0 (include/ffnvcodec/dynlink_cuda.h,
+// dynlink_loader.h), which FFmpeg loads the same way. No CUDA header is needed for the build.
 #include "media/cuda_driver.h"
 
 #include <algorithm>
@@ -25,7 +24,7 @@
 namespace kirari::media {
 namespace {
 
-// --- Types du pilote ---
+// --- Driver types ---
 
 using CUresult = int;
 using CUdevice = int;
@@ -43,7 +42,7 @@ using CUarray = CUarrayOpaque*;
 struct CUuuid {
   std::array<char, 16> bytes;
 };
-// CUDA_EXTERNAL_MEMORY_HANDLE_DESC et CUDA_EXTERNAL_MEMORY_BUFFER_DESC, à l'identique.
+// CUDA_EXTERNAL_MEMORY_HANDLE_DESC and CUDA_EXTERNAL_MEMORY_BUFFER_DESC, identical.
 struct ExternalMemoryHandleDesc {
   int type = 0;
   union {
@@ -63,8 +62,8 @@ struct ExternalMemoryBufferDesc {
   unsigned flags = 0;
   std::array<unsigned, 16> reserved{};
 };
-// CUDA_MEMCPY2D, à l'identique : les types de mémoire sont des enum (unsigned), suivis d'un
-// pointeur, donc du même bourrage.
+// CUDA_MEMCPY2D, identical: the memory types are enums (unsigned), followed by a pointer, hence the same
+// padding.
 struct Memcpy2D {
   std::size_t src_x_bytes = 0;
   std::size_t src_y = 0;
@@ -96,12 +95,12 @@ constexpr int kHandleOpaqueFd = 1;  // CU_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD
 #endif
 constexpr unsigned kMemoryDedicated = 1;  // CUDA_EXTERNAL_MEMORY_DEDICATED
 
-// --- Ouverture de la bibliothèque ---
+// --- Opening the library ---
 
 #if defined(_WIN32)
 constexpr const char* kLibrary = "nvcuda.dll";
-// Le pilote est dans System32, et nulle part ailleurs : un nvcuda.dll posé à côté de la vidéo ou dans le
-// dossier courant n'est jamais chargé (P1.22).
+// The driver is in System32, and nowhere else: an nvcuda.dll placed next to the video or in the current
+// folder is never loaded.
 void* open_library() {
   return reinterpret_cast<void*>(LoadLibraryExW(L"nvcuda.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
 }
@@ -113,9 +112,9 @@ void close_library(void* library) {
 }
 #else
 constexpr const char* kLibrary = "libcuda.so.1";
-// Le pilote se cherche d'abord dans les dossiers du système, par chemin absolu, comme NVML
-// (gpu_telemetry.cpp) : un libcuda.so.1 déposé à côté du lecteur ou dans LD_LIBRARY_PATH ne passe pas avant
-// lui (A34-08). Le nom seul en dernier recours, pour une distribution qui le range ailleurs.
+// The driver is first looked for in the system folders, by absolute path, like NVML (gpu_telemetry.cpp): a
+// libcuda.so.1 dropped next to the player or in LD_LIBRARY_PATH does not come before it. The bare name as a
+// last resort, for a distribution that stores it elsewhere.
 void* open_library() {
   static constexpr std::array<const char*, 6> kFolders{
       "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/lib/nvidia", "/usr/lib/wsl/lib", "/lib64"};
@@ -141,7 +140,7 @@ std::unexpected<Refusal> refuse_cuda(std::string_view where, CUresult result) {
 
 }  // namespace
 
-// --- Table des fonctions et chargement ---
+// --- Function table and loading ---
 
 struct CudaDriver::Api {
   CUresult (*cuInit)(unsigned) = nullptr;
@@ -174,13 +173,12 @@ template <class Fn>
 bool bind(void* library, const char* name, Fn& slot) {
   void* symbol = find_symbol(library, name);
   if (symbol == nullptr) return false;
-  // Pointeur d'objet vers pointeur de fonction : conversion admise par POSIX
-  // (dlsym) et par Windows (GetProcAddress).
+  // Object pointer to function pointer: a conversion POSIX (dlsym) and Windows (GetProcAddress) allow.
   slot = reinterpret_cast<Fn>(symbol);
   return true;
 }
 
-// Rend le contexte courant le temps d'un appel, comme FFmpeg autour de NVDEC.
+// Makes the context current for the duration of a call, like FFmpeg around NVDEC.
 class ContextScope {
  public:
   ContextScope(const CudaDriver::Api& api, std::uintptr_t context) : api_(api) {
@@ -203,7 +201,7 @@ class ContextScope {
 
 CudaDriver::CudaDriver(std::unique_ptr<Api> api) : api_(std::move(api)) {}
 
-// Pas de dlclose (ni FreeLibrary) : voir l'en-tête.
+// No dlclose (nor FreeLibrary): see the header.
 CudaDriver::~CudaDriver() = default;
 
 std::expected<std::shared_ptr<CudaDriver>, Refusal> CudaDriver::load() {
@@ -239,13 +237,13 @@ std::expected<std::shared_ptr<CudaDriver>, Refusal> CudaDriver::load() {
     return std::unexpected(
         Refusal{RefusalCode::HwDecodeUnavailable, std::format("{} : symbole absent", kLibrary)});
   }
-  // Dès cet appel, la bibliothèque reste chargée, même si cuInit échoue : il a
-  // pu lancer ses threads avant de rendre l'erreur.
+  // From this call on, the library stays loaded, even if cuInit fails: it may have started its threads before
+  // returning the error.
   if (const CUresult result = api->cuInit(0); result != kCudaSuccess) return refuse_cuda("cuInit", result);
   return std::shared_ptr<CudaDriver>(new CudaDriver(std::move(api)));
 }
 
-// --- Appareils et contexte primaire ---
+// --- Devices and primary context ---
 
 std::expected<std::vector<CudaUuid>, Refusal> CudaDriver::uuids() const {
   int count = 0;
@@ -293,8 +291,8 @@ std::expected<PrimaryContext, Refusal> CudaDriver::retain_primary(int ordinal) c
   CUdevice device = 0;
   if (const CUresult result = api_->cuDeviceGet(&device, ordinal); result != kCudaSuccess)
     return refuse_cuda("cuDeviceGet", result);
-  // Inactif, il prend l'attente bloquante, que FFmpeg et TensorRT exigent d'un contexte déjà actif : le flux
-  // de la pré-analyse l'active parfois le premier (moteur Vulkan), avant NVENC ou TensorRT choisi en route.
+  // When inactive, it takes the blocking wait that FFmpeg requires from an already active context: the
+  // pre-analysis stream sometimes activates it first (Vulkan engine), before NVENC chosen along the way.
   unsigned flags = 0;
   int active = 0;
   if (api_->cuDevicePrimaryCtxGetState(device, &flags, &active) == kCudaSuccess && active == 0 &&
@@ -309,7 +307,7 @@ std::expected<PrimaryContext, Refusal> CudaDriver::retain_primary(int ordinal) c
   return PrimaryContext{.context = std::bit_cast<std::uintptr_t>(context), .owner = std::move(owner)};
 }
 
-// --- Mémoire Vulkan importée ---
+// --- Imported Vulkan memory ---
 
 std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t context,
                                                                  std::uintptr_t handle, std::size_t size,
@@ -324,7 +322,7 @@ std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t 
   desc.type = kHandleOpaqueWin32;
   desc.handle.win32.handle = std::bit_cast<void*>(handle);
 #else
-  // CUDA prend le descripteur importé ; Vulkan garde le sien, fermé avec le tampon.
+  // CUDA takes the imported descriptor; Vulkan keeps its own, closed with the buffer.
   desc.type = kHandleOpaqueFd;
   desc.handle.fd = dup(static_cast<int>(handle));
   if (desc.handle.fd < 0) return std::unexpected(Refusal{RefusalCode::IoFailed, "dup du descripteur Vulkan"});
@@ -332,7 +330,7 @@ std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t 
   CUexternalMemory memory = nullptr;
   if (const CUresult result = api_->cuImportExternalMemory(&memory, &desc); result != kCudaSuccess) {
 #if !defined(_WIN32)
-    close(desc.handle.fd);  // pris par CUDA seulement en cas de succès
+    close(desc.handle.fd);  // taken by CUDA only on success
 #endif
     return refuse_cuda("cuImportExternalMemory", result);
   }
@@ -343,8 +341,8 @@ std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t 
     api_->cuDestroyExternalMemory(memory);
     return refuse_cuda("cuExternalMemoryGetMappedBuffer", result);
   }
-  // Le tampon mappé se libère avant la mémoire importée, dans le contexte, par le dernier
-  // propriétaire, depuis n'importe quel thread.
+  // The mapped buffer is freed before the imported memory, in the context, by the last owner, from any
+  // thread.
   std::shared_ptr<const CudaDriver> driver = shared_from_this();
   std::shared_ptr<const void> owner(memory, [driver, context, pointer](CUextMemoryOpaque* m) {
     const ContextScope destroy_scope(*driver->api_, context);
@@ -354,7 +352,7 @@ std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t 
   return ImportedMemory{.pointer = static_cast<std::uintptr_t>(pointer), .owner = std::move(owner)};
 }
 
-// --- Flux et événements ---
+// --- Streams and events ---
 
 std::expected<std::uintptr_t, Refusal> CudaDriver::create_stream(std::uintptr_t context) const {
   const ContextScope scope(*api_, context);
@@ -383,7 +381,7 @@ class CudaDriver::EventPool {
   EventPool& operator=(const EventPool&) = delete;
 
   std::uintptr_t context() const { return context_; }
-  // Un événement libre, ou nul : à créer.
+  // A free event, or null: to be created.
   CUevent take() {
     const std::scoped_lock lock(mutex_);
     if (free_.empty()) return nullptr;
@@ -399,8 +397,8 @@ class CudaDriver::EventPool {
     const std::scoped_lock lock(mutex_);
     return created_;
   }
-  // Par le thread qui relâche la dernière copie de l'image (gpu) ; au-delà de kMaxFreeEvents
-  // libres, détruit dans le contexte comme FFmpeg détruit les siens.
+  // By the thread that releases the image's last copy (gpu); beyond kMaxFreeEvents free ones, destroyed in
+  // the context as FFmpeg destroys its own.
   void give_back(CUevent event) {
     {
       const std::scoped_lock lock(mutex_);
@@ -449,7 +447,7 @@ std::expected<ReadyEvent, Refusal> CudaDriver::record(const std::shared_ptr<Even
   return ReadyEvent{.handle = std::bit_cast<std::uintptr_t>(event), .owner = std::move(owner)};
 }
 
-// --- Copie et attente ---
+// --- Copy and wait ---
 
 std::expected<void, Refusal> CudaDriver::copy_2d(std::uintptr_t context, std::uintptr_t stream,
                                                  std::uintptr_t dst, std::size_t dst_pitch,

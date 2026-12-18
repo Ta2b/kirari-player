@@ -1,5 +1,5 @@
-// La séquence de l'évaluation de la machine (bench_clip.h) : chaque image dessinée en YUV 4:2:0, encodée en
-// MPEG-2 dans un MKV écrit à côté puis renommé.
+// The machine evaluation's sequence (bench_clip.h): each image drawn in YUV 4:2:0, encoded in MPEG-2 into an
+// MKV written alongside then renamed.
 #include "media/bench_clip.h"
 
 #include <algorithm>
@@ -17,21 +17,21 @@
 namespace kirari::media {
 namespace {
 
-// --- Dessin d'une image ---
+// --- Drawing an image ---
 
 struct Rgb {
   std::uint8_t r, g, b;
 };
 
-// Une teinte de la scène numéro `scene` : couleurs plates, comme un aplat d'animation.
+// A tint of scene number `scene`: flat colors, like an animation fill.
 Rgb palette(int scene, int index) {
   constexpr Rgb kColors[]{{232, 92, 120},  {80, 150, 230},  {250, 210, 90}, {96, 200, 140},
                           {150, 100, 220}, {245, 245, 240}, {30, 34, 52},   {255, 140, 60}};
   return kColors[static_cast<std::size_t>((scene * 3 + index) % 8)];
 }
 
-// Un grain d'image fixe par pixel et par image (hachage, sans état) : ±5 codes de luma, comme le grain
-// d'une source réelle ; RIFE et le décodeur n'ont pas d'aplats parfaits.
+// Image grain fixed per pixel and per image (hash, stateless): ±5 luma codes, like the grain of a real
+// source; RIFE and the decoder do not get perfect flat areas.
 int grain(int x, int y, int index) {
   std::uint32_t h = static_cast<std::uint32_t>(x) * 73856093U ^ static_cast<std::uint32_t>(y) * 19349663U ^
                     static_cast<std::uint32_t>(index) * 83492791U;
@@ -42,7 +42,7 @@ int grain(int x, int y, int index) {
 }
 
 void put(AVFrame& frame, int x, int y, Rgb c, int noise = 0) {
-  // BT.709 limité, YUV 4:2:0 : Y partout, U et V au pixel pair.
+  // Limited BT.709, YUV 4:2:0: Y everywhere, U and V at the even pixel.
   const float r = c.r;
   const float g = c.g;
   const float b = c.b;
@@ -63,34 +63,34 @@ Rgb scaled(Rgb c, float k) {
           static_cast<std::uint8_t>(std::min(255.0F, static_cast<float>(c.b) * k))};
 }
 
-// Trois sortes de plans de deux secondes, en boucle : calme (le mode auto monte haut), combat rapide (il doit
-// redescendre à temps), combat dans le noir (dégradés sombres, là où le FP8 et le débandage souffrent).
-// Le passage d'un plan calme à un plan rapide est ce qui fait perdre des images à un contrôleur en retard.
+// Three kinds of two-second shots, looping: calm (auto mode goes high), fast fight (it must come back down in
+// time), fight in the dark (dark gradients, where FP8 and debanding suffer). Going from a calm shot to a fast
+// one is what makes a late controller drop frames.
 void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
-  const int scene = index / (fps * 2);  // une coupe toutes les deux secondes
-  const int t = index % (fps * 2);      // l'instant dans le plan
-  const int kind = scene % 3;           // 0 calme, 1 rapide, 2 rapide et sombre
+  const int scene = index / (fps * 2);  // a cut every two seconds
+  const int t = index % (fps * 2);      // the instant in the shot
+  const int kind = scene % 3;           // 0 calm, 1 fast, 2 fast and dark
   const bool fast = kind != 0;
   const float dark = kind == 2 ? 0.22F : 1.0F;
-  // Le fond défile : 3 px par image au calme, 40 en combat (un travelling très vif en 1080p).
+  // The background scrolls: 3 px per image when calm, 40 in a fight (a very fast tracking shot at 1080p).
   const int pan = (t * (fast ? 40 : 3) + scene * 517) % 8192;
   const int band = std::max(1, height / 9);
   const float fh = static_cast<float>(height);
   for (int y = 0; y < height; ++y) {
-    const float shade = dark * (0.70F + 0.30F * static_cast<float>(y) / fh);  // dégradé vertical
+    const float shade = dark * (0.70F + 0.30F * static_cast<float>(y) / fh);  // vertical gradient
     for (int x = 0; x < width; ++x) {
       const int column = ((x + pan) / (width / 6)) % 4;
       Rgb color = scaled(palette(scene, column), shade);
-      // Hachures fines (cheveux, herbe) : de la haute fréquence au contour franc, qui défile aussi.
+      // Fine hatching (hair, grass): high frequency with a sharp outline, which scrolls too.
       if (((x + y * 2 + pan / 3) % 14) < 2 && (y / band) % 2 == 0) color = scaled(palette(scene, 5), dark);
       put(frame, x, y, color, grain(x, y, index));
     }
   }
   const float phase = static_cast<float>(t) / static_cast<float>(fps * 2);
-  // Deux personnages : un aplat arrondi à contour sombre ; en combat ils traversent l'écran en une seconde
-  // (80 px par image), se croisent et rebondissent, avec occlusion de l'un par l'autre.
+  // Two characters: a rounded fill with a dark outline; in a fight they cross the screen in one second (80 px
+  // per image), pass each other and bounce, one occluding the other.
   for (int who = 0; who < 2; ++who) {
-    const float travel = fast ? 2.0F * phase : 0.25F * phase;  // largeurs parcourues dans le plan
+    const float travel = fast ? 2.0F * phase : 0.25F * phase;  // widths traveled in the shot
     float u = std::fmod(travel + 0.37F * static_cast<float>(who), 2.0F);
     if (u > 1.0F) u = 2.0F - u;  // aller-retour
     const float cx = static_cast<float>(width) * (who == 0 ? u : 1.0F - u);
@@ -116,7 +116,7 @@ void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
       }
     }
   }
-  // Une lame qui tourne (un coup d'épée) : du mouvement qui n'est pas une translation, le plus dur pour RIFE.
+  // A spinning blade (a sword stroke): motion that is not a translation, the hardest for RIFE.
   if (fast) {
     const float angle = 6.2832F * phase * 2.5F;
     const float ca = std::cos(angle);
@@ -143,8 +143,8 @@ void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
 // --- Encodage ---
 
 std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, const BenchClipSpec& spec) {
-  // MPEG-2 (P3.12) : le seul encodeur propre à FFmpeg que les décodeurs matériels lisent (NVDEC, D3D11VA,
-  // VA-API) ; décodé par le processeur, le clip ne suivrait pas le chemin de la lecture.
+  // MPEG-2: the only FFmpeg-native encoder that hardware decoders read (NVDEC, D3D11VA, VA-API); decoded by
+  // the CPU, the clip would not follow the playback path.
   const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_MPEG2VIDEO);
   if (codec == nullptr) return refuse(RefusalCode::LibraryUnavailable, "encodeur MPEG-2 absent de FFmpeg");
   AVFormatContext* raw = nullptr;
@@ -166,7 +166,7 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
   encoder->time_base = AVRational{1, spec.fps};
   encoder->framerate = AVRational{spec.fps, 1};
   encoder->pix_fmt = AV_PIX_FMT_YUV420P;
-  encoder->bit_rate = 30'000'000;  // le grain demande plus que les aplats
+  encoder->bit_rate = 30'000'000;  // the grain asks for more than the flat areas
   encoder->gop_size = spec.fps;
   encoder->max_b_frames = 0;
   encoder->colorspace = AVCOL_SPC_BT709;
@@ -227,10 +227,10 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
 
 }  // namespace
 
-// --- Écriture à côté, puis renommage ---
+// --- Writing alongside, then renaming ---
 
-// Écrit à côté puis renomme (P2.20) : un clip interrompu (arrêt, disque plein) ne reste jamais sous son nom,
-// où il servirait à toutes les calibrations suivantes.
+// Writes alongside then renames: an interrupted clip (stop, full disk) never stays under its name, where it
+// would serve all following calibrations.
 std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file, const BenchClipSpec& spec) {
   std::filesystem::path partial = file;
   partial += ".partial";
@@ -238,8 +238,8 @@ std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file,
   auto written = write_clip_to(partial, spec);
   if (written && std::filesystem::file_size(partial, error) == 0 && !error)
     written = refuse(RefusalCode::FileUnwritable, "clip de calibration vide");
-  // Sur le disque avant le renommage (C36-08) : une coupure juste après ne laisse pas un clip tronqué sous
-  // son nom définitif, suivi par toutes les calibrations.
+  // On disk before the rename: a power cut right after does not leave a truncated clip under its final name,
+  // followed by all calibrations.
   if (written)
     if (const std::error_code synced = core::sync_file_retrying(partial))
       written = refuse(RefusalCode::FileUnwritable,

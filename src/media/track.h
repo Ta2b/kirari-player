@@ -1,6 +1,5 @@
-// Pistes et chapitres d'un fichier, tels que le conteneur les décrit.
-// Aucun en-tête FFmpeg ici : les modules qui décodent eux-mêmes (audio, subs)
-// atteignent AVCodecParameters par CodecParameters::av().
+// A file's tracks and chapters, as the container describes them. No FFmpeg header here: the modules that
+// decode themselves (audio, subs) reach AVCodecParameters through CodecParameters::av().
 #pragma once
 
 #include <cstddef>
@@ -27,7 +26,7 @@ struct Rational {
   friend bool operator==(const Rational&, const Rational&) = default;
 };
 
-// Copie immuable des paramètres de codec d'une piste.
+// Immutable copy of a track's codec parameters.
 class CodecParameters {
  public:
   static std::expected<std::shared_ptr<const CodecParameters>, Refusal> copy_of(
@@ -37,7 +36,7 @@ class CodecParameters {
   CodecParameters& operator=(const CodecParameters&) = delete;
 
   const AVCodecParameters& av() const { return *params_; }
-  // Données privées du codec : en-tête ASS, configuration AAC, police d'une pièce jointe.
+  // Codec private data: ASS header, AAC configuration, an attachment's font.
   std::span<const std::byte> extradata() const;
 
  private:
@@ -46,53 +45,54 @@ class CodecParameters {
 };
 
 struct TrackInfo {
-  int index = -1;  // index du flux dans le conteneur
+  int index = -1;  // stream index in the container
   TrackKind kind = TrackKind::Video;
-  std::string codec;     // nom court FFmpeg : « mpeg4 », « aac », « ass », « ttf »
-  std::string language;  // balise du conteneur (« jpn », « en-US »), vide si absente
+  std::string codec;     // FFmpeg short name: "mpeg4", "aac", "ass", "ttf"
+  std::string language;  // container tag ("jpn", "en-US"), empty if absent
   std::string title;
   bool is_default = false;
   bool forced = false;
-  bool attached_picture = false;  // pochette : jamais choisie comme vidéo
-  bool original = false;          // langue originale du contenu (FlagOriginal de Matroska)
+  bool attached_picture = false;  // cover image: never chosen as video
+  bool original = false;          // the content's original language (Matroska's FlagOriginal)
   std::int64_t duration_us = 0;   // 0 si inconnue
 
-  int width = 0;  // vidéo : taille logique du flux, sans recadrage ni arrondi
+  int width = 0;  // video: logical size of the stream, without crop or rounding
   int height = 0;
-  // Taille des pixels remis à la chaîne par to_decoded_frame (frame_data.cpp), éventuellement recadrés.
+  // Size of the pixels handed to the chain by to_decoded_frame (frame_data.cpp), possibly cropped.
   constexpr int decoded_width() const { return chain_dimension(width); }
   constexpr int decoded_height() const { return chain_dimension(height); }
   constexpr bool decoded_crop() const { return decoded_width() != width || decoded_height() != height; }
-  Rational frame_rate;  // fréquence moyenne, {0, 1} si inconnue ; celle d'après l'IVTC si inverse_telecine
-  // A15-02 : entrelacé à 29,97 i/s, du télécinéma 3:2 qui sort à 23,976 (Deinterlacer, InverseTelecine).
+  Rational frame_rate;  // average rate, {0, 1} if unknown; the one after IVTC if inverse_telecine
+  // Interlaced at 29.97 fps, 3:2 telecine that comes out at 23.976 (Deinterlacer, InverseTelecine).
   bool inverse_telecine = false;
-  // C15-01 : le conteneur étiquette la piste entrelacée, et la mesure (FieldAlignmentMeter) a vu que les deux
-  // champs de chaque image sont du même instant : fieldmatch les recoud avant bwdif (FieldMode::MatchFields).
+  // The container tags the track interlaced, and the measurement (FieldAlignmentMeter) saw that both fields
+  // of each image are from the same instant: fieldmatch stitches them back before bwdif
+  // (FieldMode::MatchFields).
   bool interlaced = false;
   bool field_match = false;
-  Rational sample_aspect;  // forme du pixel (SAR) : celle du flux, sinon du conteneur ; {0, 1} si inconnue
-  // Ce que le conteneur étiquette (codecpar) : rien si non renseigné, ou hors de ces trois valeurs.
+  Rational sample_aspect;  // pixel shape (SAR): the stream's, otherwise the container's; {0, 1} if unknown
+  // What the container tags (codecpar): nothing if unset, or outside these three values.
   std::optional<ColorMatrix> color_matrix;
   bool full_range = false;
-  int dolby_vision_profile = 0;  // configuration Dolby Vision du conteneur (P3.26) ; 0 : sans
+  int dolby_vision_profile = 0;  // the container's Dolby Vision configuration; 0: none
 
   int sample_rate = 0;  // audio
   int channels = 0;
 
-  std::string filename;  // pièce jointe
+  std::string filename;  // attachment
   std::string mime_type;
 
   std::shared_ptr<const CodecParameters> parameters;
 };
 
-// La couleur d'une piste vidéo telle que le conteneur et le flux l'étiquettent, devinée comme pour une
-// image décodée (mêmes règles) : connue avant la première image. Rien pour une piste qui n'est pas de
-// la vidéo, ou dont la couleur sort du vocabulaire de core/frame.h.
+// The color of a video track as the container and the stream tag it, guessed as for a decoded image (same
+// rules): known before the first image. Nothing for a track that is not video, or whose color falls outside
+// core/frame.h's vocabulary.
 std::optional<ColorInfo> track_color(const TrackInfo& track);
 
-// Pourquoi les images de la piste vidéo seraient refusées (format de pixel que rien ne convertit, gris, RGB
-// planaire, matrice ou transfert hors du vocabulaire), dit dès la sonde plutôt qu'à la première image, une
-// fois la chaîne construite (A15-07). Rien si elles se lisent, ou si le conteneur ne le dit pas.
+// Why the video track's images would be refused (pixel format nothing converts, gray, planar RGB, matrix or
+// transfer outside the vocabulary), stated at probing rather than at the first image, once the chain is
+// built. Nothing if they can be read, or if the container does not say.
 std::optional<Refusal> unreadable_video(const TrackInfo& track);
 
 struct Chapter {
@@ -101,10 +101,10 @@ struct Chapter {
   std::string title;
 };
 
-// Pièce jointe que libass peut charger comme police : nom et données non vides,
-// type MIME de police, ou à défaut extension de police (MKV mal étiquetés).
+// Attachment libass can load as a font: non-empty name and data, font MIME type, or failing that a font
+// extension (badly tagged MKVs).
 bool is_font(const TrackInfo& track);
-// Le nom et le type MIME d'une pièce jointe disent une police : décidé avant d'en copier les octets (B35-01).
+// The name and MIME type of an attachment say it is a font: decided before copying its bytes.
 bool is_font_attachment(std::string_view filename, std::string_view mime_type);
 
 }  // namespace kirari::media

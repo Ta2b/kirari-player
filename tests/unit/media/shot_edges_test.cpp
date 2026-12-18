@@ -1,6 +1,5 @@
-// Les bords de la pré-analyse des plans (chantier D06 de l'audit 2) : la part d'un fondu où la lumière
-// change, l'origine d'un flux vidéo qui commence tard, le cache abîmé ou laissé en route, la moyenne
-// glissante des scènes vues à l'ingestion.
+// The edges of the shot pre-analysis: the part of a fade where the light changes, the origin of a video
+// stream that starts late, a damaged or abandoned cache, the sliding average of the scenes seen at ingestion.
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -32,7 +31,7 @@ namespace {
 
 constexpr std::int64_t kFrame = 41'667;  // 24 im/s
 
-// Une image uniforme de luminance moyenne luma (histogramme étalé sur neuf cases autour d'elle).
+// A uniform image of average luminance luma (histogram spread over nine bins around it).
 ShotFrame flat(std::int64_t index, float luma) {
   ShotFrame f;
   f.pts_us = index * kFrame;
@@ -61,7 +60,7 @@ std::vector<Shot> cut(const std::vector<ShotFrame>& frames) {
 }  // namespace
 
 TEST_CASE("plans : un plan fini par un fondu reste stable jusqu'au fondu (B42-03)", "[media][shots]") {
-  // Une seconde stable à 0,5, puis une seconde et demie qui tombe au noir, sans coupe.
+  // One stable second at 0.5, then a second and a half falling to black, without a cut.
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 24; ++i) frames.push_back(flat(i, 0.5F));
   for (int i = 1; i <= 36; ++i)
@@ -72,10 +71,10 @@ TEST_CASE("plans : un plan fini par un fondu reste stable jusqu'au fondu (B42-03
   CHECK(shots.at(0).ramp_to_us > shots.at(0).ramp_from_us);
   ShotTimeline timeline;
   timeline.add(shots.at(0));
-  // Au milieu de la partie stable, la lumière est celle du début : elle ne dérivait plus vers le noir.
+  // In the middle of the stable part, the light is the start's: it no longer drifted toward black.
   REQUIRE(timeline.at(12 * kFrame));
   CHECK(timeline.at(12 * kFrame)->stats.mean == Approx(0.5F).margin(0.01));
-  // Le fondu est suivi : à la fin, la lumière est celle de la fin du plan.
+  // The fade is followed: at the end, the light is the shot's end.
   CHECK(timeline.at(59 * kFrame)->stats.mean < 0.2F);
 }
 
@@ -99,8 +98,8 @@ TEST_CASE("plans : un flux vidéo qui commence tard ne laisse pas de trou en tê
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 400'000, .end_us = 5'000'000});
   timeline.add(Shot{.start_us = 5'000'000, .end_us = 9'000'000});
-  CHECK(timeline.first_gap_us() == 0);  // l'origine inconnue : le début manque
-  timeline.set_origin_us(400'000);      // la première image vue par une analyse partie du début
+  CHECK(timeline.first_gap_us() == 0);  // unknown origin: the start is missing
+  timeline.set_origin_us(400'000);      // the first image seen by an analysis started from the beginning
   CHECK(timeline.first_gap_us() == timeline.end_us());
 }
 
@@ -118,7 +117,7 @@ TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[
     std::ifstream in(file, std::ios::binary);
     bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
-  // Après la magie (8), la version de l'analyse (4) et la variante (4) : le nombre de plans.
+  // After the magic (8), the analysis version (4) and the variant (4): the number of shots.
   REQUIRE(bytes.size() > 20);
   const std::uint32_t huge = 199'999;
   std::memcpy(bytes.data() + 16, &huge, sizeof huge);
@@ -127,17 +126,16 @@ TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[
   std::filesystem::remove_all(dir);
 }
 
-// D04-24 (MM2) : un cache dont les plans se chevauchent ou reculent n'est pas relu ; la chronologie les veut
-// dans l'ordre, bord à bord au plus.
+// A cache whose shots overlap or go back is not read; the timeline wants them in order, edge to edge at most.
 TEST_CASE("plans : un cache aux plans qui se chevauchent est refait", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-order";
   std::filesystem::remove_all(dir);
   std::vector<Shot> shots(2);
   shots.at(0) = Shot{.start_us = 0, .end_us = 1'000'000};
   shots.at(1) = Shot{.start_us = 500'000, .end_us = 1'500'000};
-  REQUIRE(save_shot_cache(dir, "1111111111111111", shots, true));  // l'écriture ne juge pas
+  REQUIRE(save_shot_cache(dir, "1111111111111111", shots, true));  // writing does not judge
   CHECK_FALSE(load_shot_cache(dir, "1111111111111111"));
-  shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 1'500'000};  // bord à bord : relu
+  shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 1'500'000};  // edge to edge: read back
   REQUIRE(save_shot_cache(dir, "2222222222222222", shots, true));
   const auto kept = load_shot_cache(dir, "2222222222222222");
   REQUIRE(kept);
@@ -164,8 +162,8 @@ TEST_CASE("plans : les restes d'une écriture coupée du cache sont retirés (B3
   REQUIRE(save_shot_cache(dir, "ffffffffffffffff", shots, true));
   CHECK_FALSE(std::filesystem::exists(old_part));
   CHECK_FALSE(std::filesystem::exists(old_tmp));
-  CHECK(std::filesystem::exists(fresh));  // une écriture peut-être en cours
-  // Aucun temporaire laissé par l'écriture elle-même.
+  CHECK(std::filesystem::exists(fresh));  // a write maybe in progress
+  // No temporary left by the write itself.
   for (const auto& entry : std::filesystem::directory_iterator(dir))
     CHECK(entry.path().extension() != ".tmp");
   std::filesystem::remove_all(dir);
@@ -173,8 +171,8 @@ TEST_CASE("plans : les restes d'une écriture coupée du cache sont retirés (B3
 
 TEST_CASE("plans : la scène vue à l'ingestion suit une dérive lente de la lumière (B42-12)",
           "[media][shots]") {
-  // Un dégradé horizontal autour de v : un histogramme étalé, comme une vraie image (un aplat uniforme
-  // changerait de case à chaque pas et ferait une coupe).
+  // A horizontal gradient around v: a spread histogram, like a real image (a uniform flat area would change
+  // bin at each step and make a cut).
   const auto gray = [](float v) {
     kirari::kernels::RgbImage image(64, 36);
     for (int y = 0; y < 36; ++y)
@@ -186,22 +184,22 @@ TEST_CASE("plans : la scène vue à l'ingestion suit une dérive lente de la lum
   };
   LiveScenes live;
   std::int64_t index = 0;
-  for (; index < 600; ++index) live.push(index * kFrame, gray(0.5F));  // 25 s de plan fixe
+  for (; index < 600; ++index) live.push(index * kFrame, gray(0.5F));  // 25 s of still shot
   const auto before = live.at((index - 1) * kFrame);
   REQUIRE(before);
-  // La lumière baisse lentement, sans coupe : de 0,5 à 0,4 en dix secondes.
+  // The light drops slowly, without a cut: from 0.5 to 0.4 in ten seconds.
   for (int step = 1; step <= 240; ++step, ++index)
     live.push(index * kFrame, gray(0.5F - (0.1F * static_cast<float>(step) / 240.0F)));
   const auto after = live.at((index - 1) * kFrame);
   REQUIRE(after);
-  CHECK(after->serial == before->serial);  // la même scène
-  // La moyenne cumulée resterait vers 0,486 ; la moyenne glissante suit la baisse.
+  CHECK(after->serial == before->serial);  // the same scene
+  // The cumulative average would stay around 0.486; the sliding average follows the drop.
   CHECK(after->stats.mean < 0.45F);
 }
 
-// B30-01 : une analyse suspendue (une lecture bloquée sur un partage réseau muet, ici le cache qui ne rend
-// pas la main) ne fige plus la fermeture : passé stop_limit, son thread est confié à abandon. Avant, la
-// destruction joignait le thread sans délai, sur le thread de la fenêtre.
+// A stuck analysis (a read blocked on a silent network share, here the cache that does not hand back control)
+// no longer freezes closing: past stop_limit, its thread is handed to abandon. Before, destruction joined the
+// thread without a delay, on the window thread.
 TEST_CASE("plans : la fermeture n'attend pas une analyse suspendue (B30-01)", "[media][shots]") {
   auto release = std::make_shared<std::atomic<bool>>(false);
   std::jthread abandoned;
@@ -223,7 +221,7 @@ TEST_CASE("plans : la fermeture n'attend pas une analyse suspendue (B30-01)", "[
   CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(2));
   REQUIRE(abandoned.joinable());
   CHECK_FALSE(abandoned_stopped());
-  release->store(true);  // la lecture rend la main : le thread finit seul, sur l'état qu'il partage
+  release->store(true);  // reading hands back control: the thread finishes alone, on the state it shares
   abandoned.join();
   CHECK(abandoned_stopped());
 }
@@ -238,11 +236,11 @@ TEST_CASE("C36-02 : deux variantes du même épisode (deux écrans) gardent chac
   std::vector<Shot> sdr(2);
   sdr.at(0) = Shot{.start_us = 0, .end_us = 500'000};
   sdr.at(1) = Shot{.start_us = 500'000, .end_us = 1'000'000};
-  constexpr std::uint32_t kHdrScreen = 0x2bc;  // gain des flashs d'un écran de 1000 nits
+  constexpr std::uint32_t kHdrScreen = 0x2bc;  // flash gain of a 1000-nit screen
   constexpr std::uint32_t kSdrScreen = 0x0c8;
   REQUIRE(save_shot_cache(dir, key, hdr, true, kShotCacheKeep, {}, kHdrScreen));
   REQUIRE(save_shot_cache(dir, key, sdr, true, kShotCacheKeep, {}, kSdrScreen));
-  // Avant : la seconde écrasait la première, et chaque changement d'écran refaisait la pré-analyse.
+  // Before: the second overwrote the first, and each screen change redid the pre-analysis.
   const auto on_hdr = load_shot_cache(dir, key, kHdrScreen);
   const auto on_sdr = load_shot_cache(dir, key, kSdrScreen);
   REQUIRE(on_hdr);

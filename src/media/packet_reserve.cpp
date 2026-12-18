@@ -1,4 +1,4 @@
-// Réserve des paquets annexes refusés pendant l'amorçage d'une époque (packet_reserve.h).
+// Reserve of the side packets refused while an epoch is priming (packet_reserve.h).
 #include "media/packet_reserve.h"
 
 #include <format>
@@ -7,7 +7,7 @@
 namespace kirari::media {
 namespace {
 
-// Une copie : un refus ne consomme rien, et l'époque se pose à la livraison.
+// A copy: a refusal consumes nothing, and the epoch is set at delivery.
 bool deliver(PacketSink& sink, const Packet& packet, std::uint32_t epoch) {
   Packet copy = packet;
   copy.epoch = epoch;

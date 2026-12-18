@@ -1,6 +1,6 @@
-// Lecture EBML minimale : en-tête, segment, SeekHead et Chapters, rien d'autre. Chaque taille est bornée par
-// son parent et par la taille du fichier ; un octet faux rend une disposition simple, jamais un refus.
-// Identifiants d'éléments : RFC 8794 (EBML) et RFC 9559 (Matroska).
+// Minimal EBML reading: header, segment, SeekHead and Chapters, nothing else. Each size is bounded by its
+// parent and by the file size; a wrong byte returns a simple layout, never a refusal. Element IDs: RFC 8794
+// (EBML) and RFC 9559 (Matroska).
 #include "media/mkv_chapters.h"
 
 #include <algorithm>
@@ -13,7 +13,7 @@
 namespace kirari::media {
 namespace {
 
-// --- Identifiants et bornes ---
+// --- IDs and bounds ---
 
 constexpr std::uint32_t kEbml = 0x1A45DFA3;
 constexpr std::uint32_t kSegment = 0x18538067;
@@ -35,19 +35,19 @@ constexpr std::uint32_t kChapterFlagEnabled = 0x4598;
 constexpr std::uint64_t kNsPerUs = 1000;
 constexpr std::size_t kMaxParts = 1024;
 constexpr std::uint64_t kUnknownSize = ~std::uint64_t{0};
-constexpr std::uint64_t kMaxChaptersBytes = std::uint64_t{16} << 20U;  // bien au-delà de mille chapitres
-constexpr int kMaxTopElements = 64;                                    // avant le premier Cluster
+constexpr std::uint64_t kMaxChaptersBytes = std::uint64_t{16} << 20U;  // well beyond a thousand chapters
+constexpr int kMaxTopElements = 64;                                    // before the first Cluster
 
-// --- Éléments EBML ---
+// --- EBML elements ---
 
-// Un en-tête d'élément : identifiant (marque comprise), taille des données, où elles commencent.
+// An element header: ID (marker included), data size, where the data starts.
 struct Element {
   std::uint32_t id = 0;
   std::uint64_t size = 0;
   std::uint64_t data = 0;
 };
 
-// Lit un entier de longueur variable ; `keep_marker` pour un identifiant. std::nullopt sur un octet invalide.
+// Reads a variable-length integer; `keep_marker` for an ID. std::nullopt on an invalid byte.
 template <class Read>
 std::optional<std::uint64_t> vint(Read& read, bool keep_marker, int& length) {
   const std::optional<std::uint8_t> first = read();
@@ -72,7 +72,7 @@ class File {
   std::uint64_t size() const { return size_; }
 
   std::optional<Element> element(std::uint64_t at) {
-    // Un en-tête tient en 12 octets au plus (identifiant de 4, taille de 8) : une seule lecture.
+    // A header fits in 12 bytes at most (4-byte ID, 8-byte size): a single read.
     std::array<std::uint8_t, 12> head{};
     if (at >= size_) return std::nullopt;
     const std::size_t count = static_cast<std::size_t>(std::min<std::uint64_t>(head.size(), size_ - at));
@@ -105,7 +105,7 @@ class File {
   std::uint64_t size_ = 0;
 };
 
-// Un fichier lu par std::ifstream : pour les tests et les outils, sans interruption possible.
+// A file read through std::ifstream: for tests and tools, with no possible interruption.
 class StreamSource final : public ByteSource {
  public:
   explicit StreamSource(const std::filesystem::path& path) : in_(path, std::ios::binary) {
@@ -125,7 +125,7 @@ class StreamSource final : public ByteSource {
   std::uint64_t size_ = 0;
 };
 
-// Les éléments d'un bloc déjà lu en mémoire, un par un.
+// The elements of a block already read into memory, one by one.
 class Block {
  public:
   explicit Block(const std::vector<std::uint8_t>& bytes, std::size_t from = 0, std::size_t to = 0)
@@ -161,7 +161,7 @@ class Block {
   std::size_t end_;
 };
 
-// --- Éditions et chapitres ---
+// --- Editions and chapters ---
 
 void read_atom(Block atom, ChapterLayout& layout, int depth) {
   while (const auto e = atom.next()) {
@@ -170,9 +170,9 @@ void read_atom(Block atom, ChapterLayout& layout, int depth) {
   }
 }
 
-// Les parties d'un chapitre d'une édition ordonnée, dans ce fichier et activées : le chapitre lui-même, ou,
-// s'il en contient, ses chapitres imbriqués dans l'ordre (RFC 9559, 20.2.4 : la fin d'un parent ne compte pas
-// pour la lecture). Un parent désactivé ou d'un autre segment retire ses enfants avec lui.
+// The parts of a chapter of an ordered edition, in this file and enabled: the chapter itself, or, if it
+// contains any, its nested chapters in order (RFC 9559, 20.2.4: a parent's end does not count for playback).
+// A disabled parent or one from another segment takes its children out with it.
 void parts_of(Block atom, std::vector<ChapterPart>& parts, int depth) {
   ChapterPart part;
   bool enabled = true;
@@ -225,7 +225,7 @@ ChapterLayout read_chapters(const std::vector<std::uint8_t>& bytes) {
   return layout;
 }
 
-// La position du Chapters que nomme un SeekHead, relative au début des données du segment.
+// The position of the Chapters a SeekHead names, relative to the start of the segment's data.
 std::optional<std::uint64_t> chapters_in_seek_head(const std::vector<std::uint8_t>& bytes) {
   Block head(bytes);
   while (const auto seek = head.next()) {
@@ -244,7 +244,7 @@ std::optional<std::uint64_t> chapters_in_seek_head(const std::vector<std::uint8_
 
 }  // namespace
 
-// --- Lecture du segment ---
+// --- Reading the segment ---
 
 ChapterLayout read_chapter_layout(const std::filesystem::path& path) {
   StreamSource source(path);
@@ -275,7 +275,7 @@ ChapterLayout read_chapter_layout(ByteSource& source) {
         return inside ? read_chapters(*inside) : ChapterLayout{};
       }
     }
-    if (e->id == kCluster) return {};  // les chapitres viennent avant les images, ou par le SeekHead
+    if (e->id == kCluster) return {};  // chapters come before the images, or through the SeekHead
     at = e->data + e->size;
   }
   return {};

@@ -254,7 +254,7 @@ TEST_CASE("couleur : RGBA16 UNORM, clamp puis arrondi", "[color]") {
   CHECK(*rgba == std::vector<std::uint16_t>{0, 0, 16384, 65535, 65535, 0, 0, 65535});
 }
 
-TEST_CASE("couleur : étiquettes manquantes, règles du fork", "[color]") {
+TEST_CASE("color: missing tags, the vf_animejanai.c rules", "[color]") {
   CHECK(effective_matrix(std::nullopt, 720, 576) == Matrix::Bt601);
   CHECK(effective_matrix(std::nullopt, 1280, 536) == Matrix::Bt709);  // the width counts
   for (int h = 577; h <= 719; ++h) CHECK(effective_matrix(std::nullopt, 960, h) == Matrix::Bt709);

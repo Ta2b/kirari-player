@@ -1,4 +1,4 @@
-// Choix des pistes à l'ouverture d'un fichier, par priorité de langues.
+// Track choice when opening a file, by language priority.
 #pragma once
 
 #include <optional>
@@ -11,11 +11,10 @@
 
 namespace kirari::media {
 
-// Un préréglage : l'audio et les sous-titres voulus ensemble. audio vide : la piste que le fichier
-// préfère (sa langue ne compte pas) ; subtitles vide : aucun sous-titre.
-// La langue d'audio « original » : la piste que le fichier marque comme langue originale du contenu (drapeau
-// FlagOriginal de Matroska), quelle que soit sa langue ; aucune piste marquée, le préréglage ne s'applique
-// pas.
+// A preset: the audio and subtitles wanted together. Empty audio: the track the file prefers (its language
+// does not count); empty subtitles: no subtitles. The audio language "original": the track the file marks as
+// the content's original language (Matroska's FlagOriginal flag), whatever its language; no track marked, the
+// preset does not apply.
 inline constexpr std::string_view kOriginalAudio = "original";
 
 struct LanguagePreset {
@@ -24,37 +23,35 @@ struct LanguagePreset {
   friend bool operator==(const LanguagePreset&, const LanguagePreset&) = default;
 };
 
-// Langues voulues, de la plus voulue à la moins voulue : « jpn », « ja », « en-US »…
-// presets : des couples audio + sous-titres, du préféré au moins préféré ; le premier dont l'audio
-// ET les sous-titres existent dans le fichier est pris tel quel (sans sous-titres si son rang le
-// dit). Si aucun n'est entier, on retombe sur les listes ci-dessous, complétées des langues des
-// préréglages, piste par piste.
+// Wanted languages, from most to least wanted: "jpn", "ja", "en-US"… presets: audio + subtitle pairs, from
+// preferred to least preferred; the first whose audio AND subtitles exist in the file is taken as is (without
+// subtitles if its rank says so). If none is whole, we fall back on the lists below, completed with the
+// presets' languages, track by track.
 struct LanguagePriorities {
   std::vector<std::string> audio;
   std::vector<std::string> subtitles;
   std::vector<LanguagePreset> presets;
 };
 
-// Index de flux choisis ; std::nullopt : aucune piste de ce type.
+// Chosen stream indices; std::nullopt: no track of this type.
 struct TrackChoice {
   std::optional<int> video;
   std::optional<int> audio;
   std::optional<int> subtitle;
 };
 
-// Le module de sous-titres sait lire ce codec (ASS, SSA, SubRip, texte, mov_text, WebVTT). Un codec inconnu
-// (vide) compte comme lisible. Les pistes illisibles ne sont jamais choisies automatiquement.
+// The subtitle module can read this codec (ASS, SSA, SubRip, text, mov_text, WebVTT). An unknown codec
+// (empty) counts as readable. Unreadable tracks are never chosen automatically.
 bool subtitle_readable(std::string_view codec);
-// Sous-titres image (PGS, VobSub, DVB) : pas lus, dits à l'ouverture (A17-02).
+// Image subtitles (PGS, VobSub, DVB): not read, reported at opening.
 bool subtitle_image(std::string_view codec);
 
-// Vidéo : la piste par défaut, sinon la première, jamais une pochette.
-// La langue d'une piste : sa balise, sinon celle que nomme son titre (track_language.h).
-// Audio : meilleure langue, puis drapeau défaut, puis ordre du fichier.
-// Sous-titres : meilleure langue, en préférant une piste de dialogue (ni « Signs & Songs », ni
-// commentaire, ni SDH), puis une piste complète à une piste forcée ; sans langue voulue, la piste
-// forcée dans la langue de l'audio, sinon la piste par défaut, sinon aucune. Les pistes que le
-// module de sous-titres ne sait pas lire (PGS, VobSub…) ne sont jamais choisies.
+// Video: the default track, otherwise the first, never a cover image. A track's language: its tag, otherwise
+// the one its title names (track_language.h). Audio: best language, then default flag, then file order.
+// Subtitles: best language, preferring a dialogue track (neither "Signs & Songs", nor commentary, nor SDH),
+// then a complete track over a forced one; without a wanted language, the forced track in the audio's
+// language, otherwise the default track, otherwise none. Tracks the subtitle module cannot read (PGS,
+// VobSub…) are never chosen.
 TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePriorities& priorities);
 
 }  // namespace kirari::media

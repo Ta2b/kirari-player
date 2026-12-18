@@ -1,5 +1,5 @@
-// Les vignettes de la barre de lecture : couleur et réduction d'une image décodée, puis lecture d'une vraie
-// vidéo (écrite à l'exécution) à plusieurs instants.
+// The seek bar thumbnails: color and reduction of a decoded image, then reading a real video (written at run
+// time) at several instants.
 #include "media/keyframe_preview.h"
 
 #include <filesystem>
@@ -42,7 +42,7 @@ class HostFrame final : public FrameData {
   std::vector<std::size_t> strides_;
 };
 
-// Une image Yuv420p 1920x1080 : la moitié gauche blanche (Y 235), la droite noire (Y 16), chroma neutre.
+// A 1920x1080 Yuv420p image: the left half white (Y 235), the right black (Y 16), neutral chroma.
 DecodedFrame halves(ColorInfo color = {}) {
   constexpr std::size_t w = 1920, h = 1080;
   std::vector<std::byte> y(w * h), u(w * h / 4, std::byte{128}), v(w * h / 4, std::byte{128});
@@ -74,9 +74,9 @@ TEST_CASE("une image décodée devient une vignette RGBA au rapport de la source
         preview->rgba[(static_cast<std::size_t>(y) * 160U + static_cast<std::size_t>(x)) * 4U +
                       static_cast<std::size_t>(c)]);
   };
-  CHECK(pixel(10, 45, 0) == 255);  // plage limitée : Y 235 est le blanc
+  CHECK(pixel(10, 45, 0) == 255);  // limited range: Y 235 is white
   CHECK(pixel(10, 45, 1) == 255);
-  CHECK(pixel(150, 45, 2) == 0);    // Y 16 est le noir
+  CHECK(pixel(150, 45, 2) == 0);    // Y 16 is black
   CHECK(pixel(150, 45, 3) == 255);  // alpha plein
 }
 
@@ -94,7 +94,7 @@ TEST_CASE("les vignettes d'une vraie vidéo suivent l'instant demandé", "[media
   INFO((written ? std::string() : written.error().detail));
   REQUIRE(written);
   {
-    // Le lecteur de vignettes se ferme avant remove : Windows refuse d'effacer un fichier ouvert.
+    // The thumbnail reader closes before remove: Windows refuses to delete an open file.
     auto previews = KeyframePreview::open(file, 160);
     INFO((previews ? std::string() : previews.error().detail));
     REQUIRE(previews);
@@ -105,8 +105,8 @@ TEST_CASE("les vignettes d'une vraie vidéo suivent l'instant demandé", "[media
       REQUIRE(preview);
       CHECK(preview->width == 160);
       CHECK(preview->height == 90);
-      CHECK(preview->pts_us <= target);             // l'image clé qui précède
-      CHECK(preview->pts_us > target - 1'000'000);  // à moins d'un GOP (une seconde, bench_clip.cpp)
+      CHECK(preview->pts_us <= target);             // the preceding keyframe
+      CHECK(preview->pts_us > target - 1'000'000);  // within one GOP (one second, bench_clip.cpp)
       CHECK(preview->pts_us >= last);
       last = preview->pts_us;
     }

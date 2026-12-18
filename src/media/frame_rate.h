@@ -1,4 +1,4 @@
-// Cadence d'une piste ramenée à une cadence de diffusion usuelle.
+// A track's rate brought back to a usual broadcast rate.
 #pragma once
 
 #include <array>
@@ -8,10 +8,9 @@
 
 namespace kirari::media {
 
-// La cadence standard la plus proche de `rate` à 0,1 % près, sinon `rate` telle quelle. Un MPEG-TS ou un MKV
-// sans durée par défaut rend une moyenne estimée (2997/100, 29970/1000, 23,9761) qui ne vaut pas le rationnel
-// exact 30000/1001 : sans cette étape, ni le télécinéma ni les niveaux d'interpolation ne la reconnaîtraient
-// (C14-07).
+// The standard rate closest to `rate` within 0.1%, otherwise `rate` as is. An MPEG-TS or an MKV without a
+// default duration returns an estimated average (2997/100, 29970/1000, 23.9761) that does not equal the exact
+// rational 30000/1001: without this step, neither telecine nor the interpolation levels would recognize it.
 constexpr Rational standard_frame_rate(Rational rate) {
   if (rate.num <= 0 || rate.den <= 0) return rate;
   constexpr std::array<Rational, 10> kStandard = {{{24000, 1001},
@@ -24,7 +23,7 @@ constexpr Rational standard_frame_rate(Rational rate) {
                                                    {60, 1},
                                                    {120000, 1001},
                                                    {120, 1}}};
-  // Écart relatif |r - s| / s en millionièmes, calculé en entiers (r = n/d, s = a/b).
+  // Relative difference |r - s| / s in millionths, computed in integers (r = n/d, s = a/b).
   const auto relative_gap_ppm = [&](Rational s) {
     const std::int64_t lhs = std::int64_t{rate.num} * s.den;  // r * (d*b)
     const std::int64_t rhs = std::int64_t{s.num} * rate.den;  // s * (d*b)
@@ -32,7 +31,7 @@ constexpr Rational standard_frame_rate(Rational rate) {
     return gap * 1'000'000 / rhs;
   };
   Rational best = rate;
-  std::int64_t best_gap = 1'001;  // 0,1 % : au-delà, la cadence reste telle quelle
+  std::int64_t best_gap = 1'001;  // 0.1%: beyond, the rate stays as is
   for (const Rational s : kStandard) {
     const std::int64_t gap = relative_gap_ppm(s);
     if (gap < best_gap) {

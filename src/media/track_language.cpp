@@ -1,6 +1,6 @@
-// La banque des noms de langue que portent les titres de pistes : codes de trois lettres, noms en
-// français, en anglais et dans la langue même, et les sigles des sorties françaises (VF, VOSTFR).
-// Comportement fixé par tests/unit/media/track_language_test.cpp.
+// The bank of language names that track titles carry: three-letter codes, names in French, in English and in
+// the language itself, and the acronyms of French releases (VF, VOSTFR). Behavior pinned by
+// tests/unit/media/track_language_test.cpp.
 #include "media/track_language.h"
 
 #include <algorithm>
@@ -12,7 +12,7 @@ namespace kirari::media {
 namespace {
 
 struct Name {
-  std::string_view word;  // en minuscules ; un mot entier, ou une suite d'octets hors ASCII
+  std::string_view word;  // lowercase; a whole word, or a sequence of non-ASCII bytes
   std::string_view language;
 };
 
@@ -46,8 +46,7 @@ bool ascii_word_char(unsigned char c) {
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-// Minuscules ASCII, et les majuscules latines accentuées (« É », « Ç », « Ñ » : U+00C0 à U+00DE
-// sauf ×) ; le reste tel quel.
+// ASCII lowercase, and accented Latin capitals ("É", "Ç", "Ñ": U+00C0 to U+00DE except ×); the rest as is.
 std::string folded(std::string_view text) {
   std::string out(text);
   for (std::size_t i = 0; i < out.size(); ++i) {
@@ -67,7 +66,7 @@ bool is_ascii(std::string_view word) {
   return std::ranges::all_of(word, [](char c) { return static_cast<unsigned char>(c) < 0x80; });
 }
 
-// Un mot du titre : une suite de lettres et chiffres, les octets hors ASCII compris (« français »).
+// A word of the title: a sequence of letters and digits, non-ASCII bytes included ("français").
 struct Word {
   std::size_t at = 0;
   std::string_view text;
@@ -85,8 +84,8 @@ std::optional<Word> next_word(std::string_view text, std::size_t& from) {
   return Word{.at = start, .text = text.substr(start, from - start)};
 }
 
-// Sur une piste audio, « VOSTFR » et « VOSTA » disent la version originale (sous-titrée) : la langue de la
-// piste n'est pas celle des sous-titres (A14-05). Ces mots ne nomment alors aucune langue.
+// On an audio track, "VOSTFR" and "VOSTA" mean the original version (subtitled): the track's language is not
+// the subtitles'. These words then name no language.
 bool original_version(std::string_view word) {
   return word == "vostfr" || word == "vosta" || word == "vost" || word == "vo" || word == "vostf";
 }
@@ -101,8 +100,8 @@ std::string_view language_in(std::string_view title, bool audio) {
       best = language;
     }
   };
-  // Les noms ASCII comptent en mot entier ; les autres (日本語, русский) n'importe où, souvent
-  // collés à d'autres caractères (« 日本語字幕 »).
+  // ASCII names count as a whole word; the others (日本語, русский) anywhere, often stuck to other characters
+  // ("日本語字幕").
   std::size_t from = 0;
   while (const std::optional<Word> word = next_word(text, from)) {
     if (audio && original_version(word->text)) continue;

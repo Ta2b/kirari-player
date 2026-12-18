@@ -1,5 +1,5 @@
-// La chronologie des plans (shot_timeline.h) : un plan ajouté sans effacer ses voisins, des séquences de
-// flashs fusionnées, le plan d'un instant avec son fondu interpolé.
+// The shot timeline (shot_timeline.h): a shot added without erasing its neighbors, flash sequences merged,
+// the shot of an instant with its interpolated fade.
 #include "media/shot_timeline.h"
 
 #include <algorithm>
@@ -35,11 +35,11 @@ ShotStats blend(const ShotStats& a, const ShotStats& b, float t) {
 
 }  // namespace
 
-// --- Ajout d'un plan ---
+// --- Adding a shot ---
 
-// Les plans qui peuvent toucher [from_us, to_us) : de celui qui finit après from_us (les plans sont triés et
-// ne se chevauchent pas, leurs fins aussi sont triées) à celui qui commence avant to_us. Une dichotomie au
-// lieu d'un parcours de toute la chronologie à chaque ajout (C42-09).
+// The shots that can touch [from_us, to_us): from the one that ends after from_us (shots are sorted and do
+// not overlap, their ends are sorted too) to the one that starts before to_us. A binary search instead of a
+// walk through the whole timeline at each addition.
 std::pair<std::size_t, std::size_t> ShotTimeline::window(std::int64_t from_us, std::int64_t to_us) const {
   const auto first =
       std::ranges::partition_point(shots_, [from_us](const Shot& s) { return s.end_us <= from_us; });
@@ -52,8 +52,8 @@ void ShotTimeline::add(const Shot& found) {
   constexpr std::int64_t kEdgeUs = 250'000;
   const std::scoped_lock lock(mutex_);
   const auto [from, to] = window(found.start_us, found.end_us);
-  // Un plan qui déborde de quelques images sur un voisin déjà trouvé (l'analyse arrêtée à l'entrée d'une
-  // zone connue) s'arrête à lui au lieu de le remplacer.
+  // A shot that overflows by a few images onto an already found neighbor (the analysis stopped at the
+  // entrance of a known zone) stops at it instead of replacing it.
   Shot shot = found;
   for (std::size_t i = from; i < to; ++i) {
     const Shot& s = shots_[i];
@@ -66,10 +66,9 @@ void ShotTimeline::add(const Shot& found) {
     }
   }
   if (shot.end_us <= shot.start_us) return;
-  // Un plan coupé par un départ en cours de vidéo ne remplace pas un plan entier déjà trouvé : il n'en garde
-  // que la part qui ne recouvre rien (A42-03 : jeté entier, il laisserait pour toujours le trou d'un plan
-  // clos à la frontière d'un saut). Un plan entier remplace ceux qu'il recouvre (la même zone, analysée à
-  // nouveau après un saut).
+  // A shot cut by a start mid-video does not replace a whole shot already found: it only keeps the part that
+  // overlaps nothing (dropped whole, it would forever leave the gap of a shot closed at a jump's boundary). A
+  // whole shot replaces those it covers (the same zone, analyzed again after a jump).
   if (!shot.cut_before) {
     for (std::size_t i = from; i < to; ++i) {
       const Shot& s = shots_[i];
@@ -82,9 +81,8 @@ void ShotTimeline::add(const Shot& found) {
       if (shot.end_us <= shot.start_us) return;
     }
   }
-  // Un voisin que le plan ne recouvre qu'en partie garde la part qu'il ne recouvre pas (C42-03 : effacé
-  // entier, il laisserait un trou que l'analyse ne reprend qu'une fois). Sa part d'après le plan ne commence
-  // plus à une coupe connue.
+  // A neighbor the shot only partly covers keeps the part it does not cover (erased whole, it would leave a
+  // gap the analysis only takes up once). Its part after the shot no longer starts at a known cut.
   for (std::size_t i = to; i-- > from;) {
     Shot& s = shots_[i];
     if (!overlaps(s, shot)) continue;
@@ -115,7 +113,7 @@ void ShotTimeline::add(const Shot& found) {
   ++shots_version_;
 }
 
-// --- Séquences de flashs ---
+// --- Flash sequences ---
 
 void ShotTimeline::add_flash(FlashSpan span) {
   if (span.until_us <= span.from_us) return;
@@ -123,7 +121,7 @@ void ShotTimeline::add_flash(FlashSpan span) {
   for (std::size_t i = flashes_.size(); i-- > 0;) {
     const FlashSpan& known = flashes_.at(i);
     if (known.until_us < span.from_us || span.until_us < known.from_us) continue;
-    if (known.from_us <= span.from_us && known.until_us >= span.until_us) return;  // déjà connue
+    if (known.from_us <= span.from_us && known.until_us >= span.until_us) return;  // already known
     span = {.from_us = std::min(span.from_us, known.from_us),
             .until_us = std::max(span.until_us, known.until_us)};
     flashes_.erase(flashes_.begin() + static_cast<std::ptrdiff_t>(i));
@@ -166,7 +164,7 @@ std::vector<FlashDim> ShotTimeline::dims() const {
   return dims_;
 }
 
-// --- Versions et lecture ---
+// --- Versions and reading ---
 
 std::uint64_t ShotTimeline::version() const {
   const std::scoped_lock lock(mutex_);
@@ -201,7 +199,7 @@ std::optional<ShotAt> ShotTimeline::at(std::int64_t pts_us) const {
                .fade = shot.fade,
                .cut_before = shot.cut_before};
   if (shot.fade) {
-    // La part où la lumière change (B42-03) ; tout le plan si elle n'est pas connue.
+    // The part where the light changes; the whole shot if it is not known.
     const bool ramp = shot.ramp_to_us > shot.ramp_from_us;
     const std::int64_t from = ramp ? shot.ramp_from_us : shot.start_us;
     const std::int64_t to = ramp ? shot.ramp_to_us : shot.end_us;

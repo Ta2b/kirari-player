@@ -1,5 +1,5 @@
-// Les scènes de la lecture (live_scenes.h) : une coupe franche ouvre une scène, dont la moyenne glisse sur
-// kLiveWindow images ; le limiteur de flashs suit les mêmes images.
+// Playback scenes (live_scenes.h): a hard cut opens a scene, whose average slides over kLiveWindow images;
+// the flash limiter follows the same images.
 #include "media/live_scenes.h"
 
 #include <algorithm>
@@ -33,9 +33,9 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
   for (FlashDim& dim : dimmer_.take()) dims_.push_back(std::move(dim));
   while (dims_.size() > kLiveKept) dims_.pop_front();
   previous_ = frame;
-  // Moyenne de la scène : chaque image y entre avec le poids 1 / (images vues), jamais sous 1 / kLiveWindow
-  // (B42-12) : au-delà de cinq secondes de scène, la moyenne glisse et suit encore un fondu ou une dérive de
-  // la lumière, au lieu de rester figée sur son histoire.
+  // Scene average: each image enters it with weight 1 / (images seen), never under 1 / kLiveWindow: beyond
+  // five seconds of scene, the average slides and still follows a fade or a drift of the light, instead of
+  // staying frozen on its history.
   frames_ = std::min(frames_ + 1, kLiveWindow);
   const float w = 1.0F / static_cast<float>(frames_);
   const auto mix = [w](float& into, float value) { into += w * (value - into); };

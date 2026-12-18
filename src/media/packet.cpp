@@ -1,4 +1,4 @@
-// Paquets des pistes annexes et leur file bornée en durée et en octets (packet.h).
+// Packets of the side tracks and their queue bounded in duration and in bytes (packet.h).
 #include "media/packet.h"
 
 #include <algorithm>
@@ -12,7 +12,7 @@ extern "C" {
 namespace kirari::media {
 namespace {
 
-// Une durée inconnue ou négative ne compte pas : la borne en octets reste.
+// An unknown or negative duration does not count: the byte bound remains.
 std::int64_t counted_duration(const Packet& packet) {
   return std::max<std::int64_t>(packet.duration_us, 0);
 }

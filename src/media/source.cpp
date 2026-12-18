@@ -1,5 +1,4 @@
-// Thread source (source.h) : vérification des liens, ouverture du décodeur vidéo, lancement de la boucle
-// (source_loop.h).
+// Source thread (source.h): link checks, opening of the video decoder, launch of the loop (source_loop.h).
 #include "media/source.h"
 
 #include <algorithm>
@@ -68,7 +67,7 @@ std::expected<std::unique_ptr<SourceThread>, Refusal> SourceThread::start(Source
       start_thread("source", ThreadReport([listener](const Refusal& refusal) { listener->failed(refusal); }),
                    [loop = SourceLoop(std::move(media), std::move(links), inbox)](
                        const std::stop_token& stop, const ThreadReport& /*report*/) mutable {
-                     set_thread_role(ThreadRole::Playback);  // devant la pré-analyse, qui décode aussi
+                     set_thread_role(ThreadRole::Playback);  // ahead of the pre-analysis, which decodes too
                      loop.run(stop);
                    });
   if (!thread) return std::unexpected(std::move(thread.error()));

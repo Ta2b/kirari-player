@@ -1,5 +1,5 @@
-// Chemins matériels qui peuvent tourner ici : refus nommés sans pilote CUDA,
-// appareil Vulkan sur lavapipe, appareil partagé par un autre module.
+// Hardware paths that can run here: named refusals without a CUDA driver, Vulkan device on lavapipe, device
+// shared by another module.
 #include <catch2/catch_test_macros.hpp>
 
 extern "C" {
@@ -15,7 +15,7 @@ using kirari::RefusalCode;
 
 namespace {
 
-// HEVC a un hwaccel Vulkan dans cette construction de FFmpeg.
+// HEVC has a Vulkan hwaccel in this FFmpeg build.
 constexpr AVCodecID kVulkanCodec = AV_CODEC_ID_HEVC;
 
 class SharedDevice final : public HwDeviceSource {
@@ -42,7 +42,7 @@ TEST_CASE("hw : CUDA exige l'UUID du rendu", "[media][hw]") {
   REQUIRE_FALSE(device);
   CHECK(device.error().code == RefusalCode::HwDecodeUnavailable);
 #if defined(__APPLE__)
-  // FFmpeg n'a pas NVDEC sous macOS : l'API est écartée avant l'appareil, comme dans le cas suivant.
+  // FFmpeg has no NVDEC under macOS: the API is set aside before the device, as in the next case.
   CHECK(device.error().detail.find("aucun décodeur") != std::string::npos);
 #else
   CHECK(device.error().detail.find("UUID") != std::string::npos);
@@ -89,14 +89,14 @@ TEST_CASE("hw : un appareil Vulkan partagé est repris tel quel, d'un autre type
   CHECK(reused->device->data == created->device->data);
   CHECK_FALSE(reused->stream);
 
-  const SharedDevice wrong(HwApi::Cuda, created->device.get());  // un Vulkan présenté comme CUDA
+  const SharedDevice wrong(HwApi::Cuda, created->device.get());  // a Vulkan presented as CUDA
   auto refused = open_hw_device(kVulkanCodec, HwApi::Cuda, {.devices = &wrong});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().detail.find("autre type") != std::string::npos);
 }
 
 TEST_CASE("hw : Vulkan Video exige une file de l'appareil qui décode le codec", "[media][hw]") {
-  // Un appareil partagé dont seules les files sont posées : la vérification ne lit qu'elles.
+  // A shared device where only the queues are set: the check only reads them.
   BufferPtr device(av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_VULKAN));
   if (!device) SKIP("FFmpeg sans Vulkan");
   auto& ctx = *reinterpret_cast<AVHWDeviceContext*>(device->data);
@@ -126,7 +126,7 @@ TEST_CASE("hw : Vulkan ne décode par défaut que les codecs Vulkan Video", "[me
   CHECK_FALSE(is_vulkan_video_codec(AV_CODEC_ID_FFV1));
   CHECK_FALSE(is_vulkan_video_codec(AV_CODEC_ID_PRORES));
   CHECK_FALSE(is_vulkan_video_codec(AV_CODEC_ID_MPEG4));
-  // Refus avant tout appareil, avec ou sans ffv1_vulkan dans cette construction.
+  // Refused before any device, with or without ffv1_vulkan in this build.
   for (const AVCodecID codec : {AV_CODEC_ID_FFV1, AV_CODEC_ID_PRORES, AV_CODEC_ID_DPX}) {
     auto refused = open_hw_device(codec, HwApi::Vulkan, DecoderOptions{});
     REQUIRE_FALSE(refused);
@@ -134,7 +134,7 @@ TEST_CASE("hw : Vulkan ne décode par défaut que les codecs Vulkan Video", "[me
     CHECK(refused.error().detail.starts_with("vulkan"));
     CHECK(refused.error().detail.find("vulkan_compute") != std::string::npos);
   }
-  // Sur option, la recherche continue : un codec sans hwaccel Vulkan reste refusé autrement.
+  // With the option, the search continues: a codec without a Vulkan hwaccel is still refused otherwise.
   auto mpeg4 = open_hw_device(AV_CODEC_ID_MPEG4, HwApi::Vulkan, {.vulkan_compute = true});
   REQUIRE_FALSE(mpeg4);
   CHECK(mpeg4.error().code == RefusalCode::HwDecodeUnavailable);

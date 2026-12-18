@@ -1,5 +1,5 @@
-// Lecture des points d'une image décodée en mémoire hôte (Nv12, Yuv420p, P010, Yuv420p10) : les images fixes
-// du SPAN FP8 (stills.cpp) et les mesures de la pré-analyse des plans (shot_measure.cpp). En-tête interne.
+// Reading the points of an image decoded in host memory (Nv12, Yuv420p, P010, Yuv420p10): the still images of
+// SPAN FP8 (stills.cpp) and the measurements of the shot pre-analysis (shot_measure.cpp). Internal header.
 #pragma once
 
 #include <cstddef>
@@ -19,9 +19,9 @@ inline bool is_hdr(const ColorInfo& color) {
 
 struct Layout {
   int bits = 8;
-  bool semi_planar = false;  // chroma entrelacée (Nv12, P010)
-  bool high = false;         // échantillons de 16 bits
-  int shift = 0;             // décalage vers le bas des bits utiles (P010 : 6)
+  bool semi_planar = false;  // interleaved chroma (Nv12, P010)
+  bool high = false;         // 16-bit samples
+  int shift = 0;             // downward shift of the useful bits (P010: 6)
 };
 
 inline std::optional<Layout> layout_of(PixelFormat format) {

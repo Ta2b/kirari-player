@@ -1,10 +1,8 @@
-// Choix des pistes à l'ouverture (selection.h) : les préréglages d'abord, puis les listes de langues, chaque
-// piste classée par un rang.
+// Track choice at opening (selection.h): presets first, then the language lists, each track ranked.
 //
-// Règles reprises de the-database-mpv player/loadfile.c:561-604 (compare_track)
-// et 653-733 (select_default_track), réduites aux pistes internes d'un fichier
-// et aux options par défaut de mpv (subs-fallback=default, subs-fallback-forced=yes).
-// Comportement fixé par tests/unit/media/selection_test.cpp.
+// Rules taken from the-database-mpv player/loadfile.c:561-604 (compare_track) and 653-733
+// (select_default_track), reduced to a file's internal tracks and to mpv's default options
+// (subs-fallback=default, subs-fallback-forced=yes). Behavior pinned by tests/unit/media/selection_test.cpp.
 #include "media/selection.h"
 
 #include <algorithm>
@@ -21,20 +19,19 @@
 namespace kirari::media {
 namespace {
 
-// Clé d'ordre : plus grande = préférée. L'index le plus bas gagne les égalités.
-// (langue, piste complète, critère propre au type, drapeau défaut, -index)
+// Order key: larger = preferred. The lowest index wins ties. (language, complete track, type-specific
+// criterion, default flag, -index)
 using Rank = std::tuple<int, bool, bool, bool, int>;
 
-// Une piste de panneaux, de chansons seules, de commentaire ou pour malentendants n'est pas la
-// piste de dialogue : elle ne passe qu'après une piste complète de la même langue. Une piste qui se dit
-// complète ou de dialogue l'est, même si son titre nomme aussi les panneaux (« Full Subtitles (Dialogue +
-// Signs) »).
+// A track of signs, songs only, commentary or for the hard of hearing is not the dialogue track: it only
+// comes after a complete track of the same language. A track that calls itself complete or dialogue is one,
+// even if its title also names signs ("Full Subtitles (Dialogue + Signs)").
 bool is_full_dialogue(const TrackInfo& track) {
   std::string word;
   const auto special = [&] {
     static constexpr std::string_view kWords[] = {
         "sign", "signs", "song", "songs", "commentary", "commentaire", "sdh", "cc", "hearing",
-        // P3.80 : les mots français.
+        // The French words.
         "panneau", "panneaux", "chanson", "chansons", "karaoke", "malentendants", "sourds"};
     return std::ranges::find(kWords, word) != std::end(kWords);
   };
@@ -53,8 +50,8 @@ bool is_full_dialogue(const TrackInfo& track) {
       word.clear();
     }
   }
-  // Les titres japonais (看板 panneaux, 歌詞 paroles, 解説 et コメ… commentaire) : l'UTF-8 n'est pas
-  // découpé en mots, on cherche la suite d'octets.
+  // Japanese titles (看板 signs, 歌詞 lyrics, 解説 and コメ… commentary): UTF-8 is not split into words, the
+  // byte sequence is searched.
   static constexpr std::string_view kJapanese[] = {"\xE7\x9C\x8B\xE6\x9D\xBF", "\xE6\xAD\x8C\xE8\xA9\x9E",
                                                    "\xE8\xA7\xA3\xE8\xAA\xAC", "\xE3\x82\xB3\xE3\x83\xA1"};
   for (const std::string_view w : kJapanese) found = found || track.title.find(w) != std::string::npos;
@@ -88,8 +85,8 @@ const TrackInfo* find_track(std::span<const TrackInfo> tracks, std::optional<int
 }  // namespace
 
 bool subtitle_readable(std::string_view codec) {
-  // Codec inconnu (vide) : lisible, le refus éventuel vient plus loin. mov_text (MP4) et WebVTT passent en
-  // texte (A18-15) ; les formats image (PGS, VobSub, DVB) ne sont pas lus par le module de sous-titres.
+  // Unknown codec (empty): readable, any refusal comes later. mov_text (MP4) and WebVTT pass as text; image
+  // formats (PGS, VobSub, DVB) are not read by the subtitle module.
   return codec.empty() || codec == "ass" || codec == "ssa" || codec == "subrip" || codec == "srt" ||
          codec == "text" || codec == "mov_text" || codec == "webvtt";
 }
@@ -101,7 +98,7 @@ bool subtitle_image(std::string_view codec) {
 
 namespace {
 
-// La meilleure piste de sous-titres lisible dans `language` (dialogue complet d'abord), sinon rien.
+// The best readable subtitle track in `language` (complete dialogue first), otherwise nothing.
 std::optional<int> subtitle_in(std::span<const TrackInfo> tracks, const std::string& language) {
   const std::vector<std::string> wanted{language};
   return best_track(tracks, TrackKind::Subtitle, [&](const TrackInfo& t) -> std::optional<Rank> {
@@ -137,7 +134,7 @@ TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePrior
     return Rank{0, true, t.is_default, false, -t.index};
   });
   for (const LanguagePreset& preset : priorities.presets) {
-    // Un préréglage sans langue d'audio prend la piste que le fichier préfère.
+    // A preset without an audio language takes the track the file prefers.
     const std::optional<int> audio = preset.audio.empty()
                                          ? best_track(tracks, TrackKind::Audio,
                                                       [](const TrackInfo& t) -> std::optional<Rank> {
@@ -154,7 +151,7 @@ TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePrior
     choice.subtitle = subtitle;
     return choice;
   }
-  // Aucun préréglage entier : leurs langues, de rang en rang, rejoignent les listes.
+  // No whole preset: their languages, rank by rank, join the lists.
   for (const LanguagePreset& preset : priorities.presets) {
     if (!preset.audio.empty() && preset.audio != kOriginalAudio) priorities.audio.push_back(preset.audio);
     if (!preset.subtitles.empty()) priorities.subtitles.push_back(preset.subtitles);
@@ -171,7 +168,7 @@ TrackChoice choose_tracks(std::span<const TrackInfo> tracks, const LanguagePrior
   });
   if (choice.subtitle) return choice;
 
-  // Aucune langue voulue : les panneaux forcés dans la langue de l'audio, sinon le défaut.
+  // No wanted language: forced signs in the audio's language, otherwise the default.
   const TrackInfo* audio = find_track(tracks, choice.audio);
   const std::string audio_language = audio != nullptr ? track_language(*audio) : std::string{};
   const std::vector<std::string> audio_only{audio_language};

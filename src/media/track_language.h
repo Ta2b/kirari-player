@@ -1,6 +1,5 @@
-// La langue d'une piste quand le conteneur ne la donne pas : beaucoup de fichiers d'anime laissent
-// la balise vide (ou « und ») et nomment la langue dans le titre de la piste (« VOSTFR »,
-// « Japanese », « 日本語 »).
+// A track's language when the container does not give it: many anime files leave the tag empty (or "und") and
+// name the language in the track's title ("VOSTFR", "Japanese", "日本語").
 #pragma once
 
 #include <string>
@@ -10,16 +9,15 @@
 
 namespace kirari::media {
 
-// La langue que nomme un titre de piste, en ISO 639-2/B (« fre », « jpn ») ; vide si aucune.
-// Plusieurs langues nommées : la première du titre (« Japanese [English subs] » : « jpn »).
-// Les mots de deux lettres ambigus (« en », « de », « it ») ne comptent pas.
+// The language a track title names, in ISO 639-2/B ("fre", "jpn"); empty if none. Several languages named:
+// the title's first ("Japanese [English subs]": "jpn"). Ambiguous two-letter words ("en", "de", "it") do not
+// count.
 std::string_view language_from_title(std::string_view title);
-// Le même titre lu pour une piste audio : « VOSTFR », « VOSTA », « VO » y disent la version originale et ne
-// nomment aucune langue (« VOSTFR Japonais » : « jpn » ; « VOSTFR » seul : vide).
+// The same title read for an audio track: "VOSTFR", "VOSTA", "VO" mean the original version there and name no
+// language ("VOSTFR Japonais": "jpn"; "VOSTFR" alone: empty).
 std::string_view audio_language_from_title(std::string_view title);
 
-// La balise de la piste ; vide, « und », « mul » ou « zxx » : la langue de son titre, lu selon le type de
-// piste.
+// The track's tag; empty, "und", "mul" or "zxx": the language of its title, read according to the track type.
 std::string track_language(const TrackInfo& track);
 
 }  // namespace kirari::media

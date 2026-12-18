@@ -1,5 +1,5 @@
-// Fixe les règles de couleur reprises de the-database-mpv video/mp_image.c:998-1019
-// et 1060-1069, video/csputils.c:192-214, et les refus de ce que core/frame.h ne sait pas dire.
+// Pins the color rules taken from the-database-mpv video/mp_image.c:998-1019 and 1060-1069,
+// video/csputils.c:192-214, and the refusals of what core/frame.h cannot express.
 #include "media/color.h"
 
 #include <cstring>
@@ -75,13 +75,13 @@ TEST_CASE("color : une source non étiquetée est devinée par sa taille, comme 
 }
 
 TEST_CASE("color : siting deviné d'après la plage, centré sans sous-échantillonnage", "[media][color]") {
-  // mp_image.c:1060-1069 : gauche en plage limitée (MPEG), centré en plage pleine (JPEG).
+  // mp_image.c:1060-1069: left in limited range (MPEG), centered in full range (JPEG).
   CHECK(color_info(*frame(64, 48), AV_PIX_FMT_YUV420P)->siting == ChromaSiting::Left);
   CHECK(color_info(*frame(64, 48, AV_PIX_FMT_YUVJ420P), AV_PIX_FMT_YUVJ420P)->siting == ChromaSiting::Center);
   FramePtr full = frame(64, 48);
   full->color_range = AVCOL_RANGE_JPEG;
   CHECK(color_info(*full, AV_PIX_FMT_YUV420P)->siting == ChromaSiting::Center);
-  full->chroma_location = AVCHROMA_LOC_LEFT;  // une étiquette explicite l'emporte
+  full->chroma_location = AVCHROMA_LOC_LEFT;  // an explicit tag wins
   CHECK(color_info(*full, AV_PIX_FMT_YUV420P)->siting == ChromaSiting::Left);
   CHECK(color_info(*frame(64, 48, AV_PIX_FMT_YUV444P16LE), AV_PIX_FMT_YUV444P16LE)->siting ==
         ChromaSiting::Center);
@@ -94,14 +94,14 @@ TEST_CASE("color : HDR10 lu en PQ et HLG, ignoré en SDR même invalide", "[medi
   mastering->has_luminance = 1;
   mastering->max_luminance = av_make_q(1000, 1);
   mastering->min_luminance = av_make_q(1, 10000);
-  f->color_trc = AVCOL_TRC_BT709;  // reste d'un master HDR sur une source SDR
+  f->color_trc = AVCOL_TRC_BT709;  // leftover from an HDR master on an SDR source
   CHECK_FALSE(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr.has_value());
   f->color_trc = AVCOL_TRC_SMPTE2084;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr->max_luminance == 1000.0F);
   f->color_trc = AVCOL_TRC_ARIB_STD_B67;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr.has_value());
 
-  mastering->max_luminance = av_make_q(-5, 1);  // invalide : ignoré, l'image reste lisible
+  mastering->max_luminance = av_make_q(-5, 1);  // invalid: ignored, the image stays readable
   CHECK(refusal_of(*f) == std::nullopt);
   CHECK_FALSE(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr.has_value());
 }
@@ -125,7 +125,7 @@ TEST_CASE("color : plage pleine pour YUVJ et RGB, RGB en sRGB sans matrice", "[m
   CHECK(full.transfer == Transfer::Srgb);  // transfert inconnu en plage pleine
 
   FramePtr rgb = frame(64, 48, AV_PIX_FMT_RGBA);
-  rgb->colorspace = AVCOL_SPC_BT709;  // une étiquette YUV sur des pixels RGB est sans objet
+  rgb->colorspace = AVCOL_SPC_BT709;  // a YUV tag on RGB pixels is meaningless
   const auto color = *color_info(*rgb, AV_PIX_FMT_RGBA);
   CHECK(color.matrix == ColorMatrix::Rgb);
   CHECK(color.range == ColorRange::Full);
@@ -141,10 +141,9 @@ TEST_CASE("color : étiquettes reconnues", "[media][color]") {
   const auto hlg = *color_info(*f, AV_PIX_FMT_YUV420P10LE);
   CHECK(hlg.transfer == Transfer::Hlg);
   CHECK(hlg.siting == ChromaSiting::Center);
-  f->color_trc = AVCOL_TRC_GAMMA28;  // BT.470 BG, courant sur les DVD PAL
+  f->color_trc = AVCOL_TRC_GAMMA28;  // BT.470 BG, common on PAL DVDs
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->transfer == Transfer::Bt1886);
-  f->color_trc =
-      AVCOL_TRC_GAMMA22;  // B15-05 : rip d'un master sRGB, plus près de la courbe sRGB que de BT.1886
+  f->color_trc = AVCOL_TRC_GAMMA22;  // rip of an sRGB master, closer to the sRGB curve than to BT.1886
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->transfer == Transfer::Srgb);
   f->color_trc = AVCOL_TRC_BT2020_10;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->transfer == Transfer::Bt1886);
@@ -183,7 +182,7 @@ TEST_CASE("color : ce que core/frame.h ne sait pas dire est refusé ou approché
   f->color_trc = AVCOL_TRC_LOG;
   CHECK(refusal_of(*f) == RefusalCode::FormatUnsupported);
   f->color_trc = AVCOL_TRC_BT709;
-  f->color_primaries = AVCOL_PRI_SMPTE432;  // P3 D65 : Display P3, pas DCI-P3 (autre blanc)
+  f->color_primaries = AVCOL_PRI_SMPTE432;  // P3 D65: Display P3, not DCI-P3 (another white)
   CHECK(refusal_of(*f) == std::nullopt);
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->primaries == Primaries::DisplayP3);
   f->color_primaries = AVCOL_PRI_BT709;
@@ -192,7 +191,7 @@ TEST_CASE("color : ce que core/frame.h ne sait pas dire est refusé ou approché
   f->color_trc = AVCOL_TRC_BT709;
   f->chroma_location = AVCHROMA_LOC_BOTTOM;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->siting == ChromaSiting::Center);
-  // Sans sous-échantillonnage, le siting est sans objet.
+  // Without subsampling, siting is meaningless.
   FramePtr full = frame(1920, 1080, AV_PIX_FMT_YUV444P16LE);
   full->chroma_location = AVCHROMA_LOC_BOTTOM;
   CHECK(refusal_of(*full) == std::nullopt);
@@ -219,7 +218,7 @@ TEST_CASE("color : métadonnées HDR10 lues, valeurs hors bornes physiques refus
   mastering->min_luminance = av_make_q(5, 1000);
   CHECK((*hdr_metadata(*f))->max_luminance == 4000.0F);
 
-  mastering->min_luminance = av_make_q(5000, 1);  // au-dessus du maximum
+  mastering->min_luminance = av_make_q(5000, 1);  // above the maximum
   CHECK_FALSE(hdr_metadata(*f));
   mastering->min_luminance = av_make_q(0, 1);
   mastering->has_primaries = 1;
@@ -256,7 +255,7 @@ TEST_CASE("track_color : la couleur du flux, devinée comme celle d'une image", 
   CHECK(hdr->primaries == Primaries::Bt2020);
   CHECK(hdr->matrix == ColorMatrix::Bt2020Ncl);
 
-  // Une définition standard sans étiquette : BT.601, comme pour une image décodée.
+  // An untagged standard definition: BT.601, as for a decoded image.
   const auto dvd = track_color(track_of(720, 480, AV_PIX_FMT_YUV420P, AVCOL_SPC_UNSPECIFIED,
                                         AVCOL_PRI_UNSPECIFIED, AVCOL_TRC_UNSPECIFIED));
   REQUIRE(dvd);
@@ -264,7 +263,7 @@ TEST_CASE("track_color : la couleur du flux, devinée comme celle d'une image", 
   CHECK(dvd->primaries == Primaries::Bt601_525);
   CHECK(dvd->transfer == Transfer::Bt1886);
 
-  // Pas une piste vidéo, ou pas de paramètres : rien.
+  // Not a video track, or no parameters: nothing.
   CHECK_FALSE(track_color(TrackInfo{.kind = TrackKind::Audio}));
   CHECK_FALSE(track_color(TrackInfo{.kind = TrackKind::Video}));
 }

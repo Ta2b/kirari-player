@@ -1,6 +1,6 @@
-// Seek exact du thread source sur des cas limites : images B dans un MP4 (index
-// en dts), cible sur une frontière d'image, cible à la fin du fichier ; Flush
-// qui suspend la livraison jusqu'au Seek ; époque des paquets après Flush.
+// The source thread's exact seek on edge cases: B-frames in an MP4 (index in dts), target on an image
+// boundary, target at the end of the file; Flush that suspends delivery until the Seek; packet epoch after
+// Flush.
 #include <chrono>
 #include <cstdint>
 #include <tuple>
@@ -25,7 +25,7 @@ namespace cmd = kirari::cmd;
 
 namespace {
 
-// threads 0 : automatique, jusqu'à kAutoDecoderThreads selon la machine.
+// threads 0: automatic, up to kAutoDecoderThreads depending on the machine.
 SourceMedia open_media(const ClipSpec& spec, int threads = 0) {
   auto demuxer = Demuxer::open(require_clip(spec));
   REQUIRE(demuxer.has_value());
@@ -50,7 +50,7 @@ struct Running {
     thread = std::move(*started);
   }
 
-  // Envoie Flush puis Seek, et rend la première image de la nouvelle époque.
+  // Sends Flush then Seek, and returns the first image of the new epoch.
   DecodedFrame seek(std::uint32_t epoch, std::int64_t target_us, bool exact = true) {
     REQUIRE(inbox.try_push(Flush{.epoch = epoch}));
     REQUIRE(inbox.try_push(Command{cmd::Seek{.target_us = target_us, .exact = exact}}));
@@ -78,7 +78,7 @@ TEST_CASE("seek exact : images B d'un MP4, chaque image visée est la première 
   Running source(bframes_clip(), 2);
   std::uint32_t epoch = 0;
   for (int n = 0; n < 24; ++n) {
-    // Sur la frontière de l'image, puis au milieu de sa durée.
+    // On the image's boundary, then in the middle of its duration.
     for (const std::int64_t target : {bframes_pts(n), (bframes_pts(n) + bframes_pts(n + 1)) / 2}) {
       INFO("image " << n << ", cible " << target << " µs");
       const DecodedFrame frame = source.seek(++epoch, target);
@@ -97,7 +97,7 @@ TEST_CASE("seek exact : la cible 0 livre la première image", "[media][seek]") {
 
 TEST_CASE("seek exact : une cible à la fin du fichier livre la dernière image", "[media][seek]") {
   Running source(seek_clip(), 2);
-  const DecodedFrame frame = source.seek(1, 30 * kFrameUs);  // durée du fichier
+  const DecodedFrame frame = source.seek(1, 30 * kFrameUs);  // file duration
   CHECK(frame.pts_us == 29 * kFrameUs);
   CHECK(luma_frame(frame) == 29);
   CHECK(source.listener.wait_end(1));
@@ -106,7 +106,7 @@ TEST_CASE("seek exact : une cible à la fin du fichier livre la dernière image"
 }
 
 TEST_CASE("seek exact : une cible avant la première image vidéo livre celle-ci", "[media][seek]") {
-  Running source(late_video_clip(), 2);  // vidéo à partir de l'image 5, audio dès 0
+  Running source(late_video_clip(), 2);  // video from image 5, audio from 0
   std::uint32_t epoch = 0;
   for (const std::int64_t target : {std::int64_t{0}, 3 * kFrameUs, 5 * kFrameUs}) {
     INFO("cible " << target << " µs");
@@ -121,8 +121,8 @@ TEST_CASE("Flush : rien ne part avant le Seek qui suit, pas même avec de la pla
   Running source(seek_clip(), 4);
   REQUIRE(source.sink.pop(source.inbox).has_value());
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
-  // Les images de l'époque 0 déjà livrées sont rendues : leurs Credit réveillent
-  // la source, qui ne doit rien livrer de l'ancienne position sous l'époque 1.
+  // The epoch 0 images already delivered are returned: their Credits wake the source, which must deliver
+  // nothing from the old position under epoch 1.
   while (auto old = source.sink.pop(source.inbox, 100ms)) CHECK(old->epoch == 0);
   CHECK(source.sink.queued() == 0);
 
@@ -141,7 +141,7 @@ TEST_CASE("Flush : un Seek refusé ensuite est signalé et la lecture reprend", 
   const auto failure = source.listener.wait_failure();
   REQUIRE(failure.has_value());
   CHECK(failure->code == kirari::RefusalCode::SeekFailed);
-  while (true) {  // la lecture reprend sous l'époque 1 jusqu'à la fin
+  while (true) {  // playback resumes under epoch 1 until the end
     auto frame = source.sink.pop(source.inbox);
     REQUIRE(frame.has_value());
     if (frame->epoch == 1 && luma_frame(*frame) == 29) break;
@@ -153,24 +153,24 @@ TEST_CASE("seek exact : paquets audio et sous-titres de la nouvelle époque, dep
           "[media][seek]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(kirari::Credit{}); };
-  auto audio = PacketQueue::create({.max_duration_us = 160'000}, credit);  // 8 paquets de 20 ms
+  auto audio = PacketQueue::create({.max_duration_us = 160'000}, credit);  // 8 packets of 20 ms
   auto subs = PacketQueue::create({.max_duration_us = std::nullopt}, credit);
   REQUIRE(audio.has_value());
   REQUIRE(subs.has_value());
-  // 16 threads d'images : la première image attend le 16e paquet vidéo, précédé de 30
-  // paquets audio. La file audio en prend 8, la réserve d'amorçage le reste, et la
-  // source s'arrête dessus une fois l'image livrée.
+  // 16 frame threads: the first image waits for the 16th video packet, preceded by 30 audio packets. The
+  // audio queue takes 8, the priming reserve the rest, and the source stops on it once the image is
+  // delivered.
   Running source(seek_clip(), 2, {{.track = 1, .sink = audio->get()}, {.track = 2, .sink = subs->get()}}, 16);
   inbox = &source.inbox;
 
-  // Laisse la lecture remplir les files, puis seek vers l'image 25 (point clé 20). Le
-  // Flush vide la réserve : rien de l'ancienne position ne repart sous l'époque 1.
+  // Lets playback fill the queues, then seeks to image 25 (keyframe 20). The Flush empties the reserve:
+  // nothing from the old position leaves again under epoch 1.
   REQUIRE(source.sink.pop(source.inbox).has_value());
   REQUIRE((*audio)->size() == 8);
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 25 * kFrameUs}}));
 
-  // Comme audio et subs : un paquet d'une époque passée est jeté à sa sortie de la file.
+  // Like audio and subs: a packet from a past epoch is dropped when it leaves the queue.
   std::vector<Packet> audio_packets;
   std::vector<Packet> sub_packets;
   const auto take = [](PacketQueue& queue, std::vector<Packet>& out) {
@@ -194,13 +194,13 @@ TEST_CASE("seek exact : paquets audio et sous-titres de la nouvelle époque, dep
   REQUIRE(last_frame);
   REQUIRE_FALSE(audio_packets.empty());
   for (const Packet& packet : audio_packets) CHECK(packet.epoch == 1);
-  // Rien d'avant le point clé de l'image 20, puis tout jusqu'à la fin, sans trou.
+  // Nothing before the keyframe of image 20, then everything until the end, without a gap.
   CHECK(audio_packets.front().pts_us >= 18 * kFrameUs);
   CHECK(audio_packets.front().pts_us <= 20 * kFrameUs);
   for (std::size_t k = 1; k < audio_packets.size(); ++k) {
     CHECK(audio_packets[k].pts_us == audio_packets[k - 1].pts_us + 20'000);
   }
-  REQUIRE(sub_packets.size() == 1);  // « Trois » à 900 ms ; « Deux » (500-800 ms) est fini
+  REQUIRE(sub_packets.size() == 1);  // "Trois" at 900 ms; "Deux" (500-800 ms) is over
   CHECK(sub_packets[0].epoch == 1);
   CHECK(sub_packets[0].pts_us == 900'000);
 }
