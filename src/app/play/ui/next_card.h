@@ -1,7 +1,7 @@
-// La carte « Épisode suivant » de la fin d'un épisode, comme Netflix : en bas à droite, à la place
-// du bouton « Skip », l'image du prochain épisode (next_preview.h), son titre, le temps avant l'enchaînement
-// quand la lecture enchaînée est active, et deux boutons : « Play now » (comme N) et « Watch credits », qui
-// la ferme pour cet épisode. Elle paraît dans l'ending, ou dans les kNextEpisodeLeadUs dernières secondes.
+// The "Next episode" card at the end of an episode, like Netflix: at the bottom right, in place of the "Skip"
+// button, the next episode's image (next_preview.h), its title, the time before moving on when chained
+// playback is active, and two buttons: "Play now" (like N) and "Watch credits", which closes it for this
+// episode. It appears during the ending, or in the last kNextEpisodeLeadUs seconds.
 #pragma once
 
 #include <cstdint>
@@ -18,22 +18,22 @@ namespace kirari::app::play {
 
 inline constexpr std::int64_t kNextEpisodeLeadUs = 20'000'000;
 
-// La carte est-elle due à cette position (épisode suivant connu, pas fermée) ?
+// Is the card due at this position (next episode known, not closed)?
 bool next_card_due(const ControlsView& view, const std::string& next_episode);
 
 struct NextCardView {
-  std::string title;                         // l'épisode suivant
-  std::optional<PreviewTile> image;          // rien : pas encore prête, ou vidéo sans aperçu
-  std::optional<std::int64_t> starts_in_us;  // le temps avant l'enchaînement ; rien sans lecture enchaînée
+  std::string title;                         // the next episode
+  std::optional<PreviewTile> image;          // nothing: not ready yet, or video without a preview
+  std::optional<std::int64_t> starts_in_us;  // the time before moving on; nothing without chained playback
 };
 
 struct NextCardResult {
   bool hovered = false;
-  bool dismissed = false;  // « Watch credits »
+  bool dismissed = false;  // "Watch credits"
 };
 
-// Où et comment la poser : right et bottom, ses bords en pixels ; alpha pendant son apparition ; inputs
-// faux pendant qu'elle disparaît (ses boutons ne répondent plus).
+// Where and how to place it: right and bottom, its edges in pixels; alpha during its appearance; inputs false
+// while it disappears (its buttons no longer respond).
 struct NextCardPlace {
   float right = 0.0F;
   float bottom = 0.0F;

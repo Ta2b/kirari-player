@@ -1,4 +1,4 @@
-// L'onglet Audio du panneau des réglages : appareil et synchronisation.
+// The settings panel's Audio tab: device and synchronisation.
 #include "app/play/ui/menu/settings_sound.h"
 
 #include <algorithm>
@@ -23,9 +23,8 @@ namespace kirari::app::play {
 using panel::note;
 using panel::section;
 
-// Un autre appareil choisi : le délai du précédent est gardé pour lui, celui du nouveau repris (P2.7). Suivre
-// le système et nommer la carte que le système prend (system_default) est le même appareil : le délai reste
-// (B23-06).
+// Another device chosen: the previous one's delay is kept for it, the new one's taken back. Following the
+// system and naming the card the system takes (system_default) are the same device: the delay stays.
 void switch_device_delay(PlaySettings& d, const std::string& before, std::string_view system_default) {
   if (d.audio_device == before) return;
   const bool same_card = !system_default.empty() && ((before.empty() && d.audio_device == system_default) ||
@@ -37,7 +36,7 @@ void switch_device_delay(PlaySettings& d, const std::string& before, std::string
   d.audio_device_delays_ms.erase(d.audio_device);
 }
 
-// L'appareil de sortie : celui du système, suivi quand il change, ou un autre de la liste.
+// The output device: the system's, followed when it changes, or another one from the list.
 void device_section(PlaySettings& d, const SettingsChoices& choices) {
   const std::string device_before = d.audio_device;
   section(i18n::tr("Device"));
@@ -48,8 +47,8 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
     if (!d.audio_device.empty() && out.name == d.audio_device) chosen = &out;
   }
   const SettingsChoices::AudioOut* active = chosen != nullptr ? chosen : system_default;
-  // Une seule liste : « Celui du système » en tête, suivi quand le système change d'appareil, puis chaque
-  // appareil. Un appareil enregistré qui a disparu reste le réglage, nommé comme tel (B23-07).
+  // A single list: "The system's" first, followed when the system changes device, then each device. A saved
+  // device that has disappeared stays the setting, named as such.
   const std::string follow_label = system_default != nullptr
                                        ? i18n::tr_format("System default ({})", system_default->name)
                                        : std::string(i18n::tr("System default"));
@@ -64,7 +63,7 @@ void device_section(PlaySettings& d, const SettingsChoices& choices) {
   if (open) {
     if (panel::option(follow_label.c_str(), d.audio_device.empty())) d.audio_device.clear();
     for (const SettingsChoices::AudioOut& out : choices.audio_outputs) {
-      // Deux appareils de même nom ont le même libellé : l'identifiant ImGui vient de la place (C23-07).
+      // Two devices with the same name have the same label: the ImGui identifier comes from the position.
       ImGui::PushID(static_cast<int>(&out - choices.audio_outputs.data()));
       if (panel::option(out.name.c_str(), chosen == &out)) d.audio_device = out.name;
       ImGui::PopID();
@@ -93,7 +92,7 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Sync"));
   if (!panel::begin_grid("##synchro")) return false;
   panel::cell();
-  // Sans AlwaysClamp : Ctrl + clic saisit un délai au-delà du rail, jusqu'à ±5 000 ms.
+  // Without AlwaysClamp: Ctrl + click enters a delay beyond the rail, up to ±5,000 ms.
   const std::string delay_id = panel::left(i18n::tr("Audio delay"));
   panel::slider_int(delay_id.c_str(), &d.audio_delay_ms, limits::kAudioDelaySlider.lo,
                     limits::kAudioDelaySlider.hi, std::format("{} ms", d.audio_delay_ms),

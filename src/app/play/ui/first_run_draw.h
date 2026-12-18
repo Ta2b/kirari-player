@@ -1,5 +1,5 @@
-// Le dessin partagé par l'écran des moteurs (first_run.cpp) et l'assistant du premier lancement
-// (first_run_wizard.cpp) : notes, titres de section, lignes de moteur, couleur d'accent.
+// The drawing shared by the engines screen (first_run.cpp) and the first-launch assistant
+// (first_run_wizard.cpp): notes, section titles, engine lines, accent colour.
 #pragma once
 
 #include <string>
@@ -11,10 +11,10 @@
 
 namespace kirari::app::play {
 
-void note(const std::string& text);  // texte grisé, replié à la largeur
-void section(const char* title);     // titre en couleur d'accent, souligné
+void note(const std::string& text);  // greyed text, wrapped to the width
+void section(const char* title);     // title in accent colour, underlined
 
-// Les écrans de l'assistant (wizard.h), centrés dans la fenêtre.
+// The assistant's screens (wizard.h), centred in the window.
 void draw_wizard(FirstRunView& view, float scale);
 
 }  // namespace kirari::app::play

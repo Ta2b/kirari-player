@@ -1,13 +1,13 @@
-// L'export par puits CUDA (étude 1, 5.3) : sous CUDA, quand l'encodeur lit la mémoire CUDA
-// (NVENC) et que le fichier a la taille de la sortie de la chaîne, l'étage gpu écrit chaque image en
-// NV12 ou P010 tramé (KernelOps::write_yuv) directement dans une image du pool de l'encodeur : ni
-// ring Vulkan, ni rendu libplacebo, ni copie, et l'export ne dépend pas de l'écran.
+// Export through the CUDA sink: under CUDA, when the encoder reads CUDA memory (NVENC) and the file has the
+// size of the chain's output, the gpu stage writes each frame in dithered NV12 or P010 (KernelOps::write_yuv)
+// directly into a frame of the encoder's pool: no Vulkan ring, no libplacebo render, no copy, and the export
+// does not depend on the screen.
 //
-// Chaque slot de l'étage tient une image de l'encodeur. Le protocole des slots reste celui du ring
-// (core/ring.h) : l'étage écrit le slot puis poste son RingFrame ; main attend que le GPU ait fini
-// (ready, signalé par le backend), prend l'image du slot pour l'écriture et en remet une neuve à
-// sa place (take), puis rend le slot. Le slot n'attend donc jamais l'encodeur : l'image confiée
-// lui appartient, et revient au pool quand il la relâche.
+// Each slot of the stage holds an encoder frame. The slot protocol stays the ring's (core/ring.h): the stage
+// writes the slot then posts its RingFrame; main waits for the GPU to finish (ready, signalled by the
+// backend), takes the slot's frame for writing and puts a new one in its place (take), then returns the slot.
+// The slot thus never waits for the encoder: the entrusted frame belongs to it, and goes back to the pool
+// when it releases it.
 #pragma once
 
 #include <array>
@@ -38,17 +38,17 @@ struct AVFrame;
 
 namespace kirari::app::play {
 
-// Une image neuve de l'encodeur, ou le refus du pool.
+// A new encoder frame, or the pool's refusal.
 using FrameSource = std::function<std::expected<exporter::OwnedFrame, Refusal>()>;
 
-// Les images du contexte d'images CUDA de l'encodeur (ExportWriter::cuda_frames(), emprunté).
+// The frames of the encoder's CUDA frames context (ExportWriter::cuda_frames(), borrowed).
 FrameSource pool_frames(AVBufferRef* frames);
 
 struct ExportSinkSetup {
   FrameSource frames;
-  int width = 0;  // la taille encodée, celle de la sortie de la chaîne
+  int width = 0;  // the encoded size, that of the chain's output
   int height = 0;
-  kernels::Format format = kernels::Format::P010;  // Nv12 ou P010 : la disposition de l'encodeur
+  kernels::Format format = kernels::Format::P010;  // Nv12 or P010: the encoder's layout
   kernels::Matrix matrix = kernels::Matrix::Bt709;
   kernels::Range range = kernels::Range::Limited;
   kernels::Siting siting = kernels::kOutputSiting;
@@ -56,46 +56,45 @@ struct ExportSinkSetup {
   std::uint32_t generation = 1;
 };
 
-// Ce qui empêche le puits pour cet export, ou rien : backend sans write_yuv, encodeur qui ne lit
-// pas la mémoire CUDA, disposition autre que P010 ou NV12, flux étiqueté RGB, ou taille encodée
-// autre que la sortie de la chaîne (le rendu libplacebo la met à l'échelle), ou un grade HDR à poser au rendu
-// (graded : le puits écrit l'anneau tel quel, sans libplacebo), ou un grain AV1 à remettre (av1_grain : sans
-// libplacebo, le décodeur garderait le grain sous les réseaux, et le réglage Grain serait ignoré).
+// What prevents the sink for this export, or nothing: a backend without write_yuv, an encoder that does not
+// read CUDA memory, a layout other than P010 or NV12, a stream tagged RGB, or an encoded size other than the
+// chain's output (the libplacebo render scales it), or an HDR grade to apply at render time (graded: the sink
+// writes the ring as is, without libplacebo), or AV1 grain to put back (av1_grain: without libplacebo, the
+// decoder would keep the grain under the networks, and the Grain setting would be ignored).
 std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, exporter::Layout layout,
                                         ColorMatrix matrix, ExportSize size, ExportSize chain,
                                         bool graded = false, bool av1_grain = false);
 
-// Le réglage du puits pour un flux étiqueté color, à la disposition layout (P010 ou NV12).
+// The sink's setting for a stream tagged color, in layout layout (P010 or NV12).
 ExportSinkSetup sink_setup(FrameSource frames, ExportSize size, exporter::Layout layout,
                            const ColorInfo& color, std::uint32_t slots);
 
 class ExportSink final : public YuvSlots {
  public:
-  // Les écritures en vol attendues au plus ce temps à la destruction ; au-delà, leurs images et
-  // leurs signaux ne sont pas rendus (le GPU pourrait encore y écrire).
+  // The writes in flight are waited for at most this long at destruction; beyond that, their frames and
+  // signals are not returned (the GPU could still write to them).
   static constexpr std::int64_t kDrainTimeoutUs = 2'000'000;
 
-  // Une image prise par slot. Refus : FieldOutOfRange (1 à kMaxRingSlots slots), ShapeInvalid
-  // (taille impaire ou plans trop étroits), FormatUnsupported (ni NV12 ni P010), ceux de frames.
+  // One frame taken per slot. Refusals: FieldOutOfRange (1 to kMaxRingSlots slots), ShapeInvalid (odd size or
+  // planes too narrow), FormatUnsupported (neither NV12 nor P010), those of frames.
   static std::expected<std::shared_ptr<ExportSink>, Refusal> open(ExportSinkSetup setup);
   ~ExportSink() override;
   ExportSink(const ExportSink&) = delete;
   ExportSink& operator=(const ExportSink&) = delete;
 
-  // Les slots de l'étage : indice, génération et taille, ni image ni sémaphore.
+  // The stage's slots: index, generation and size, neither frame nor semaphore.
   const std::vector<RingSlotDesc>& slots() const { return descs_; }
-  // Thread gpu : l'image du slot et son signal.
+  // Gpu thread: the slot's frame and its signal.
   gpu::YuvTarget target(std::uint32_t slot, std::uint64_t done_value) const override;
-  // Les signaux, sur une page à eux : le backend les fait écrire par le GPU (étape 11.5).
+  // The signals, on a page of their own: the backend has the GPU write them.
   std::span<std::byte> fence_block() const override {
     return {reinterpret_cast<std::byte*>(fences_.get()), sizeof(Fences)};
   }
 
-  // Thread main. L'écriture de frame finie côté GPU.
+  // Main thread. The frame's write finished on the GPU side.
   bool ready(const RingFrame& frame) const;
-  // L'image finie du slot, à confier à l'écriture (Picture::frame, rendue par elle), une neuve
-  // prise à sa place : le slot peut repartir à l'étage. Refus : ceux de frames, le slot gardant
-  // son image.
+  // The slot's finished frame, to entrust to writing (Picture::frame, returned by it), a new one taken in its
+  // place: the slot can go back to the stage. Refusals: those of frames, the slot keeping its frame.
   std::expected<exporter::OwnedFrame, Refusal> take(std::uint32_t slot);
 
  private:
@@ -111,8 +110,8 @@ class ExportSink final : public YuvSlots {
   std::vector<RingSlotDesc> descs_;
   std::unique_ptr<Fences> fences_ = std::make_unique<Fences>();
   mutable std::mutex mutex_;
-  std::vector<exporter::OwnedFrame> frames_;   // sous mutex_ : l'image de chaque slot
-  mutable std::vector<std::uint64_t> issued_;  // sous mutex_ : dernière valeur promise par slot
+  std::vector<exporter::OwnedFrame> frames_;   // under mutex_: each slot's frame
+  mutable std::vector<std::uint64_t> issued_;  // under mutex_: last value promised per slot
 };
 
 }  // namespace kirari::app::play

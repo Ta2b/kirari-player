@@ -1,5 +1,5 @@
-// Le menu des paramètres pendant une préparation (loading_settings.h) : les réglages reçus, et la
-// préparation arrêtée pour rouvrir la vidéo avec eux.
+// The settings menu during a preparation (loading_settings.h): the settings received, and the preparation
+// stopped to reopen the video with them.
 #include "app/play/ui/loading_settings.h"
 
 #include <type_traits>
@@ -31,14 +31,14 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
               change.reopen = value.settings;
             } else {
               change.live = value.settings;
-              ui.set_running(value.settings);  // le panneau ne redemande pas ce qu'il vient de livrer
+              ui.set_running(value.settings);  // the panel does not request again what it has just delivered
             }
           } else if constexpr (std::is_same_v<T, RestartPlayer>) {
             change.restart = std::move(value.settings);
           } else if constexpr (std::is_same_v<T, UseEngine> || std::is_same_v<T, OpenWizard>) {
             change.engines = EngineChange(value);
           }
-          // Un seul return : MSVC tient pour inatteignable un « return true » qui suit une branche else.
+          // A single return: MSVC considers unreachable a "return true" that follows an else branch.
           return std::is_same_v<T, ToggleSettings> || std::is_same_v<T, ApplySettings> ||
                  std::is_same_v<T, RestartPlayer> || std::is_same_v<T, UseEngine> ||
                  std::is_same_v<T, OpenWizard>;
@@ -54,7 +54,7 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
 std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, const PlaySettings& settings,
                                           std::int64_t start_us, bool start_paused) {
   if (refusal.key == kDroppedVideoKey && p.dropped_video) {
-    // A08-08 : une vidéo glissée pendant la construction d'un moteur : la lecture passe à elle.
+    // A video dropped during an engine build: playback switches to it.
     return Reopen{
         .settings = settings, .position_us = start_us, .next_file = std::exchange(p.dropped_video, {})};
   }

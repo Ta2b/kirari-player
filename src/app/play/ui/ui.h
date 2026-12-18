@@ -1,10 +1,10 @@
-// L'interface du lecteur : le contexte Dear ImGui, les événements SDL3 vers ImGui (en pixels de
-// la sortie, sans le backend SDL d'ImGui), la police embarquée à l'échelle de l'écran, le thème,
-// et l'image de l'interface, recomposée seulement quand Controls le demande.
+// The player's interface: the Dear ImGui context, SDL3 events to ImGui (in output pixels, without ImGui's SDL
+// backend), the embedded font scaled to the screen, the theme, and the interface frame, recomposed only when
+// Controls asks for it.
 //
-// La souris sur l'image (hors de la barre) : simple clic pause, double clic plein écran, clic
-// droit pause, molette volume. Les touches restent au lecteur (input.h), sauf pendant une saisie
-// dans l'interface.
+// The mouse on the image (outside the bar): single click pauses, double click toggles full screen, right
+// click pauses, wheel sets the volume. Keys stay with the player (input.h), except during text input in the
+// interface.
 #pragma once
 
 #include <cstdint>
@@ -40,14 +40,14 @@ namespace kirari::app::play {
 
 class PlaceboScreen;
 
-// Les polices de l'interface, cherchées (fontconfig) et lues sur un thread pendant que l'écran
-// s'ouvre : à froid, FcInit bâtit son cache (300 ms pour une centaine de polices) et la police
-// japonaise pèse souvent 17 Mo. Elles complètent la police embarquée (ui_fonts.h).
+// The interface fonts, looked up (fontconfig) and read on a thread while the screen opens: when cold, FcInit
+// builds its cache (300 ms for about a hundred fonts) and the Japanese font often weighs 17 MB. They
+// complement the embedded font (ui_fonts.h).
 class FontSearch {
  public:
   static FontSearch start();
-  // Les polices trouvées, la principale d'abord ; attend la fin de la recherche. Sans thread
-  // (refusé par le système), la recherche se fait ici.
+  // The fonts found, the main one first; waits for the search to end. Without a thread (refused by the
+  // system), the search runs here.
   std::vector<FontFile> take();
 
  private:
@@ -57,166 +57,165 @@ class FontSearch {
 
 class PlayerUi {
  public:
-  // Refus : contexte ImGui impossible (LibraryUnavailable).
+  // Refusal: ImGui context impossible (LibraryUnavailable).
   static std::expected<std::unique_ptr<PlayerUi>, Refusal> create(SDL_Window* window, std::string title,
                                                                   FontSearch& fonts);
   ~PlayerUi();
   PlayerUi(const PlayerUi&) = delete;
   PlayerUi& operator=(const PlayerUi&) = delete;
 
-  // Un événement SDL. ImGui le voit ; la souris montre la barre. Les gestes sur l'image vont dans
-  // actions. true : l'interface prend l'événement (saisie en cours), le lecteur ne le traite pas.
+  // An SDL event. ImGui sees it; the mouse shows the bar. Gestures on the image go into actions. true: the
+  // interface takes the event (input in progress), the player does not handle it.
   bool handle(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);
-  // Recompose l'interface si Controls le demande (au plus ~60 Hz) ; rend ce qu'il faut dessiner.
-  // Les clics de l'interface, et le simple clic sur l'image une fois son délai passé, vont dans
-  // actions.
+  // Recomposes the interface if Controls asks for it (at most ~60 Hz); returns what to draw. Interface
+  // clicks, and a single click on the image once its delay has passed, go into actions.
   UiFrame frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
-  // Une animation de l'interface en route (barre, menu, cartes) : la boucle revient dans kUiFrameUs au plus.
+  // An interface animation in progress (bar, menu, cards): the loop comes back within kUiFrameUs at most.
   bool animating(std::int64_t now_us, bool paused) const {
     return panel_.animating() || controls_.animating(now_us, paused) || motion_noted();
   }
-  // L'image de la préparation des moteurs (avant la lecture), recomposée à chaque appel.
-  // actions non nul : le menu des paramètres s'y dessine aussi, ses demandes vont dans actions
-  // (loading_settings.h).
+  // The engine preparation frame (before playback), recomposed on every call. Non-null actions: the settings
+  // menu is drawn on it too, and its requests go into actions (loading_settings.h).
   const ImDrawData* preparation(std::int64_t now_us, const PrepareView& view,
                                 std::vector<Input>* actions = nullptr);
-  // Avant une préparation : le menu montre ces réglages, sans la chaîne d'avant (tout ce qui touche à la
-  // chaîne demande alors de recharger).
+  // Before a preparation: the menu shows these settings, without the previous chain (anything touching the
+  // chain then asks for a reload).
   void preparing(const PlaySettings& settings);
-  // L'image de l'écran de bienvenue (first_run.h), recomposée à chaque appel.
+  // The welcome screen frame (first_run.h), recomposed on every call.
   const ImDrawData* welcome(std::int64_t now_us, FirstRunView& view);
-  // La navigation au clavier d'ImGui, le temps de l'assistant (A25-14) : Tab et les flèches parcourent les
-  // choix, Entrée et Espace les activent, et les lettres ne sont plus des raccourcis du lecteur.
+  // ImGui's keyboard navigation, for as long as the assistant lasts: Tab and the arrows go through the
+  // choices, Enter and Space activate them, and letters are no longer player shortcuts.
   void set_keyboard_nav(bool on);
-  // L'image de l'écran d'accueil (home_view.h) et du menu des paramètres s'il est ouvert ;
-  // recomposée à chaque appel. Les réglages changés au menu vont dans actions.
+  // The home screen frame (home_view.h) and the settings menu if it is open; recomposed on every call.
+  // Settings changed in the menu go into actions.
   const ImDrawData* home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions);
 
   Controls& controls() { return controls_; }
-  // Les pistes que les menus de la barre proposent, et celles choisies.
+  // The tracks the bar's menus offer, and the ones chosen.
   void set_tracks(TrackMenu tracks);
-  // Les réglages en cours et ce que le menu des paramètres propose.
-  // `refresh_host` : relire les sorties son et le lecteur par défaut pendant que le menu est ouvert (B23-08).
+  // The current settings and what the settings menu offers. `refresh_host`: read the audio outputs and the
+  // default player again while the menu is open.
   void set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host = false);
-  // L'état du VRR relu en cours de lecture (plein écran) : l'avertissement du mode auto le suit.
+  // The VRR state read again during playback (full screen): the auto mode warning follows it.
   void set_display_vrr(bool capable, bool armed, bool fullscreen) {
     choices_.display_vrr = capable;
     choices_.display_vrr_armed = armed;
     choices_.window_fullscreen = fullscreen;
   }
-  // L'interpolation coupée faute de carte (motion_cut.h) : Vidéo > Général le dit ; vide : rendue.
-  // Le niveau détecté de la carte (SettingsChoices::machine_tier), que l'Auto suit.
+  // Interpolation cut for lack of a card (motion_cut.h): Video > General says so; empty: restored. The card's
+  // detected tier (SettingsChoices::machine_tier), which Auto follows.
   int machine_tier() const { return choices_.machine_tier; }
   void set_motion_note(std::string note) { choices_.motion_note = std::move(note); }
   void set_running(const PlaySettings& running);
-  // B08-04 : la sortie HDR ou SDR et le pic de l'écran ont changé pendant la lecture (système, écran) ; la
-  // sortie de Vidéo > Général les suit, sans toucher au reste des choix.
+  // The HDR or SDR output and the screen's peak changed during playback (system, screen); the output in Video
+  // > General follows them, without touching the other choices.
   void set_display_output(bool hdr_output, int auto_peak);
-  void set_black_status(std::string status);  // ligne du vrai noir, Vidéo > Général (Affichage)
+  void set_black_status(std::string status);  // true black line, Video > General (Display)
   void toggle_settings();
   void open_settings();
-  // Le nom de la vidéo, en haut de l'image pendant la lecture.
+  // The video's name, at the top of the image during playback.
   void set_title(std::string title);
-  // Le fichier de la vidéo : les vignettes au survol de la barre le lisent (seek_previews.h).
+  // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h).
   void set_file(std::filesystem::path file) {
     previews_.set_file(std::move(file));
     skip_.forget();
     controls_.dismiss_next({});
     series_card_.new_file();
   }
-  // Le suivi des listes d'anime (list_tracker.h) : sa carte en haut à gauche et le menu ; nul : aucun.
+  // Anime list tracking (list_tracker.h): its card at the top left and the menu; null: none.
   void set_lists(std::shared_ptr<ListTracker> lists) { lists_ = std::move(lists); }
-  // L'épisode suivant du dossier (rien : pas de carte d'image) ; store : themes.tsv (next_preview.h).
+  // The next episode in the folder (none: no image card); store: themes.tsv (next_preview.h).
   void set_next_file(std::optional<std::filesystem::path> next, std::filesystem::path store) {
     next_preview_.set(std::move(next), std::move(store));
   }
-  // L'épisode que la fin de celui-ci lancera, annoncé dans les dernières secondes ; vide : aucun.
+  // The episode the end of this one will start, announced in the last seconds; empty: none.
   void set_next_title(std::string title);
-  // Les épisodes voisins du dossier (titres), vides s'il n'y en a pas : les boutons ⏮ et ⏭ de la barre.
+  // The neighbouring episodes in the folder (titles), empty if there are none: the bar's ⏮ and ⏭ buttons.
   void set_episodes(std::string previous, std::string next);
   void close_settings();
   bool settings_open() const { return panel_.is_open(); }
-  // Rend les textures de l'interface à l'écran avant qu'il ne soit détruit.
+  // Releases the interface textures on the screen before it is destroyed.
   void release(PlaceboScreen& screen);
 
  private:
-  // Les touches : « Skip », modificateurs, Échap sur une liste, saisie.
+  // Keys: "Skip", modifiers, Escape on a list, text input.
   bool handle_key(const SDL_Event& event, std::vector<Input>& actions);
-  bool skip_key(const SDL_Event& event, std::vector<Input>& actions);  // Entrée et Échap du bouton « Skip »
+  bool skip_key(const SDL_Event& event, std::vector<Input>& actions);  // Enter and Escape for the "Skip"
+                                                                       // button
   PlayerUi(SDL_Window* window, std::string title);
   void apply_scale();
   bool over_ui() const;
   void begin_frame(std::int64_t now_us);
-  // Une image de plus est demandée : entrée, infobulle qui attend, pause en route, menu qui s'anime.
+  // One more frame is requested: input, a tooltip waiting, a pause in progress, a menu animating.
   bool redraw_asked(std::int64_t now_us) const;
   void route_clicks(std::int64_t now_us, std::vector<Input>& actions);
   void follow_text_input();
-  SkipOffer skip_;          // « Skip opening » et le passage automatique
-  SeriesCard series_card_;  // la série du dossier à confirmer, en haut à gauche
+  SkipOffer skip_;          // "Skip opening" and the automatic skip
+  SeriesCard series_card_;  // the folder's series to confirm, at the top left
   std::shared_ptr<ListTracker> lists_;
-  // La carte de la série, si elle est due ; vrai si elle est à l'écran.
+  // The series card, if it is due; true if it is on screen.
   bool draw_series_card(std::int64_t now_us);
-  // Le menu des paramètres par-dessus la vidéo ; ses demandes vont dans actions.
+  // The settings menu over the video; its requests go into actions.
   void draw_panel_over_video(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
 
   SDL_Window* window_;
-  std::vector<FontFile> fonts_;  // lues par l'atlas d'ImGui tant que le contexte vit
+  std::vector<FontFile> fonts_;  // read by ImGui's atlas while the context lives
   ImGuiContext* context_ = nullptr;
-  std::unique_ptr<LogoTexture> logo_;  // inscrit auprès du contexte : détruit avant lui
-  SeekPreviews previews_;              // sa texture aussi
-  NextPreview next_preview_;           // l'image de la carte « Épisode suivant »
-  panel::State panel_state_;           // io.UserData du contexte (panel_style.h)
+  std::unique_ptr<LogoTexture> logo_;  // registered with the context: destroyed before it
+  SeekPreviews previews_;              // its texture too
+  NextPreview next_preview_;           // the image of the "Next episode" card
+  panel::State panel_state_;           // the context's io.UserData (panel_style.h)
   Controls controls_;
   UiLook look_;
-  bool applied_ui_scale_ = false;  // apply_scale a posé le style une première fois
+  bool applied_ui_scale_ = false;  // apply_scale has set the style once
   AccentColor applied_accent_ = AccentColor::Cyan;
   SettingsPanel panel_;
-  bool panel_drawn_ = false;  // le panneau était dans la dernière image composée
+  bool panel_drawn_ = false;  // the panel was in the last composed frame
   PlaySettings running_;
   SettingsChoices choices_;
-  bool refresh_host_ = false;  // relire les choix du poste (B23-08)
+  bool refresh_host_ = false;  // read the machine's choices again
   std::int64_t refreshed_us_ = 0;
-  bool refresh_pending_ = false;  // le menu vient de s'ouvrir : à relire tout de suite
+  bool refresh_pending_ = false;  // the menu just opened: read again right away
   static constexpr std::int64_t kChoicesRefreshUs = 4'000'000;
   void refresh_choices(std::int64_t now_us);
   bool input_pending_ = false;
-  bool close_popups_ = false;  // Échap sur une liste ouverte : elle seule se ferme, au tour suivant (A24-14)
+  bool close_popups_ = false;  // Escape on an open list: only it closes, on the next pass
   static constexpr int kSettleFrames = 2;
-  int settle_ = 0;  // images encore à recomposer après la dernière entrée
-  // Un élément survolé attend son infobulle (immobilité de la souris puis délai d'ImGui) : en pause,
-  // l'interface se recompose jusqu'à kTooltipWindowUs après la dernière entrée.
+  int settle_ = 0;  // frames still to recompose after the last input
+  // A hovered element waits for its tooltip (mouse still, then ImGui's delay): while paused, the interface
+  // keeps recomposing until kTooltipWindowUs after the last input.
   static constexpr std::int64_t kTooltipWindowUs = 300'000;
   bool hover_waiting_ = false;
   std::int64_t last_input_us_ = 0;
-  // L'instant (horloge de l'hôte) de la plus ancienne entrée de l'utilisateur pas encore recomposée, lu sur
-  // l'horodatage de SDL : l'attente dans la file d'événements compte (colonne input_us de --stats).
+  // The time (host clock) of the oldest user input not yet recomposed, read from SDL's timestamp: the wait in
+  // the event queue counts (input_us column of --stats).
   std::int64_t input_at_us_ = 0;
   void note_input(const SDL_Event& event, std::int64_t now_us);
   void handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);
-  std::int64_t last_busy_frame_us_ = 0;  // la dernière image demandée par une tâche du panneau
+  std::int64_t last_busy_frame_us_ = 0;  // the last frame requested by a panel task
   struct Click {
     int button = 0;
     int count = 1;
     std::int64_t at_us = 0;
   };
-  // C24-04 : le clic gauche simple attend l'intervalle de double clic avant de mettre en pause, pour
-  // qu'un double clic (plein écran) n'arrête pas la lecture entre ses deux clics ; 0 : rien en attente.
-  // main.cpp (prepare_libraries) donne le même intervalle au double clic de SDL.
+  // A single left click waits for the double-click interval before pausing, so that a double click (full
+  // screen) does not stop playback between its two clicks; 0: nothing pending. main.cpp (prepare_libraries)
+  // gives SDL's double click the same interval.
   static constexpr std::int64_t kDoubleClickUs = 300'000;
   std::int64_t pending_pause_us_ = 0;
   std::int64_t last_right_click_us_ = -kDoubleClickUs;
-  std::vector<Click> clicks_;  // en attente de l'image ImGui qui dira s'ils touchent l'interface
-  float wheel_ = 0.0F;         // crans de molette pas encore rendus en pas de volume
+  std::vector<Click> clicks_;  // waiting for the ImGui frame that will tell whether they touch the interface
+  float wheel_ = 0.0F;         // wheel notches not yet turned into volume steps
   bool cursor_hidden_ = false;
   bool text_input_ = false;
-  bool keyboard_nav_ = false;  // l'assistant : Tab, flèches, Entrée et Espace vont à ImGui (A25-14)
-  bool home_ = false;          // l'écran d'accueil est à l'écran : le menu y prend la molette
-  bool wizard_ = false;        // l'assistant est à l'écran : ses listes et son cadre défilent à la molette
+  bool keyboard_nav_ = false;  // the assistant: Tab, arrows, Enter and Space go to ImGui
+  bool home_ = false;          // the home screen is on screen: the menu takes the wheel there
+  bool wizard_ = false;        // the assistant is on screen: its lists and frame scroll with the wheel
   std::int64_t last_frame_us_ = 0;
-  const ImDrawData* draw_ = nullptr;  // dernière image recomposée, si quelque chose y est visible
-  std::uint64_t serial_ = 0;          // compte les recompositions de frame() (UiFrame::serial)
-  int bottom_ = 0;                    // hauteur de la barre dans cette image
-  int top_ = 0;                       // hauteur du titre
+  const ImDrawData* draw_ = nullptr;  // last frame recomposed, if anything is visible in it
+  std::uint64_t serial_ = 0;          // counts frame() recompositions (UiFrame::serial)
+  int bottom_ = 0;                    // height of the bar in this frame
+  int top_ = 0;                       // height of the title
 };
 
 }  // namespace kirari::app::play

@@ -1,6 +1,6 @@
-// Les noms et libellés des choix, la validation des réglages et ce que coûte un changement (live_part,
-// change_between) ; le contrat est dans settings.h, la lecture et l'écriture de play.toml dans
-// settings_toml.cpp et settings_schema.cpp.
+// The names and labels of the choices, the validation of the settings and what a change costs (live_part,
+// change_between); the contract is in settings.h, reading and writing play.toml in settings_toml.cpp and
+// settings_schema.cpp.
 #include "app/play/settings/settings.h"
 
 #include <algorithm>
@@ -27,7 +27,7 @@
 
 namespace kirari::app::play {
 
-// --- Noms et libellés des choix ---
+// --- Names and labels of the choices ---
 
 namespace {
 
@@ -36,7 +36,7 @@ struct DownscaleName {
   std::string_view key;
   std::string_view label;
 };
-// Dans l'ordre des valeurs de core::DownscaleFilter.
+// In the order of core::DownscaleFilter's values.
 constexpr std::array<DownscaleName, kDownscaleCount> kDownscales{{
     {Downscale::Area, "area", "Area"},
     {Downscale::Spline36, "spline36", "Spline36"},
@@ -54,13 +54,13 @@ std::expected<void, Refusal> check(std::string_view key, T value, core::Range<T>
                     std::format(" : {} hors de {} à {}", value, range.lo, range.hi));
 }
 
-// La taille de l'interface : 0 (automatique) ou kUiScalePercent.
+// The interface size: 0 (automatic) or kUiScalePercent.
 std::expected<void, Refusal> check_ui_scale(int percent) {
   if (percent == 0) return {};
   return check("general.interface_size", percent, kUiScalePercent);
 }
 
-// Des balises de langue : lettres et tirets (« fre », « en-US »).
+// Language tags: letters and hyphens ("fre", "en-US").
 std::expected<void, Refusal> check_languages(std::string_view key,
                                              const std::vector<std::string>& languages) {
   for (const std::string& tag : languages) {
@@ -75,7 +75,7 @@ std::expected<void, Refusal> check_languages(std::string_view key,
 }
 
 bool is_noise(std::string_view token) {
-  // b5f48, SPANF3, unshuffle, fp16, 1x3xHxW, dyn-HW, op21, dynamo : la fabrique du modèle.
+  // b5f48, SPANF3, unshuffle, fp16, 1x3xHxW, dyn-HW, op21, dynamo: how the model was made.
   if (token.starts_with("SPAN") || token == "unshuffle" || token == "fp16" || token == "rgb" ||
       token == "dynamo" || token.starts_with("dyn-") || token.starts_with("1x3x"))
     return true;
@@ -101,7 +101,7 @@ std::string model_label(const std::string& file) {
     const std::string_view token = name.substr(0, cut);
     if (!is_noise(token)) {
       std::string word(token);
-      // « V3.1Sharp1 » : « V3.1 Sharp1 ».
+      // "V3.1Sharp1": "V3.1 Sharp1".
       if (const std::size_t sharp = word.find("Sharp"); sharp != std::string::npos && sharp > 0)
         word.insert(sharp, " ");
       out += out.empty() ? word : " " + word;
@@ -302,14 +302,14 @@ std::string resolution_text(int height) {
 
 namespace {
 
-// Les langues : nombre de préréglages et étiquettes de langue.
+// Languages: number of presets and language tags.
 std::expected<void, Refusal> check_language_settings(const PlaySettings& s) {
   if (s.language_presets.size() > limits::kLanguagePresets)
     return refuse_key(
         RefusalCode::FieldOutOfRange, "languages.presets",
         std::format(" : {} préréglages, {} au plus", s.language_presets.size(), limits::kLanguagePresets));
-  // Une langue fautive écarte la liste des préférences seule (lecture tolérante) : la langue et la version
-  // restent.
+  // A faulty language only sets aside the list of preferences (tolerant reading): the language and the
+  // version stay.
   if (auto ok = check_languages("languages.own", {s.own_language}); !ok) return std::unexpected(ok.error());
   for (std::size_t i = 0; i < s.language_presets.size(); ++i) {
     const media::LanguagePreset& preset = s.language_presets[i];
@@ -324,7 +324,7 @@ std::expected<void, Refusal> check_language_settings(const PlaySettings& s) {
   return {};
 }
 
-// Le grade, la LUT et le HDR : chaque curseur dans ses bornes.
+// The grade, the LUT and HDR: each slider within its bounds.
 std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
   if (s.true_hdr_peak != 0) {
     if (auto peak = check("hdr.peak", s.true_hdr_peak, limits::kTrueHdrPeak); !peak)
@@ -377,7 +377,7 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
         std::format(" : {} hors de {} à {} (0 : l'écran)", s.auto_cap, kAutoCapMin, kAutoCapMax));
   if (auto ok = check_language_settings(s); !ok) return std::unexpected(ok.error());
   if (auto ok = check_color_settings(s); !ok) return std::unexpected(ok.error());
-  // Un dossier sans retour à la ligne ni octet nul, d'une longueur de chemin (A22-09).
+  // A folder without line breaks or null bytes, of a path's length.
   if (s.screenshot_dir.size() > kMaxFolderBytes ||
       s.screenshot_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
     return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder",
@@ -392,7 +392,7 @@ std::string ignored_values_note(const std::vector<std::string>& ignored) {
   constexpr std::size_t kShown = 3;
   std::string keys;
   for (std::size_t i = 0; i < ignored.size() && i < kShown; ++i) {
-    // « section.clé (raison) » ou « [section] (raison) » : la clé seule.
+    // "section.key (reason)" or "[section] (reason)": the key alone.
     const std::string& entry = ignored[i];
     const std::string key = entry.substr(0, entry.find(" ("));
     keys += keys.empty() ? key : ", " + key;
@@ -402,11 +402,11 @@ std::string ignored_values_note(const std::vector<std::string>& ignored) {
   return i18n::tr_format("Invalid settings in play.toml went back to their default: {}", keys);
 }
 
-// --- Réglages en direct ---
+// --- Live settings ---
 
 PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted) {
   PlaySettings s = wanted;
-  s.gpu = running.gpu;  // les champs de restart_reasons, et eux seuls
+  s.gpu = running.gpu;  // the fields of restart_reasons, and only them
   s.fast_precision = running.fast_precision;
   return s;
 }
@@ -419,42 +419,42 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.rife_auto = wanted.rife_auto;
   s.auto_cap = wanted.auto_cap;
   s.auto_off = wanted.auto_off;
-  if (!wanted.upscale) s.span_precision = wanted.span_precision;  // sans SPAN, rien à recharger
-  if (!running.upscale && !wanted.upscale) {  // idem pour le modèle et les traits (C22-05)
+  if (!wanted.upscale) s.span_precision = wanted.span_precision;  // without SPAN, nothing to reload
+  if (!running.upscale && !wanted.upscale) {                      // likewise for the model and the lines
     s.model = wanted.model;
     s.restore_lines = wanted.restore_lines;
     s.natural_lines = wanted.natural_lines;
   }
-  // Stabilisation éteinte des deux côtés : sa taille attend qu'on l'allume (settle n'annonce rien).
+  // Stabilisation off on both sides: its size waits until it is turned on (settle announces nothing).
   if (running.temporal_fix == TemporalFix::Off && wanted.temporal_fix == TemporalFix::Off)
     s.temporal_fix_full = wanted.temporal_fix_full;
-  // Sans moteur chargé (accueil, préparation, source sans interpolation), un multiplicateur qui passe d'une
-  // valeur ≥ 2 à une autre n'a rien à recharger : l'ouverture suivante le lira. De < 2 à ≥ 2, change_between
-  // annonce le chargement.
+  // Without a loaded engine (home screen, preparation, source without interpolation), a multiplier that goes
+  // from a value ≥ 2 to another has nothing to reload: the next opening will read it. From < 2 to ≥ 2,
+  // change_between announces the loading.
   if (rife_loaded || wanted.rife_factor < 2 || running.rife_factor >= 2) {
     s.rife_factor = wanted.rife_factor;
     s.rife_factor_den = wanted.rife_factor_den;
   }
-  if (wanted.rife_factor < 2) {  // sans interpolation, rien à recharger
+  if (wanted.rife_factor < 2) {  // without interpolation, nothing to reload
     s.motion_engine = wanted.motion_engine;
     s.rife_model = wanted.rife_model;
     s.span_order = wanted.span_order;
-    s.rife_fused =
-        wanted.rife_fused;  // sans interpolation, rien à recharger : le réglage s'enregistre (A22-01)
+    s.rife_fused = wanted.rife_fused;  // without interpolation, nothing to reload: the setting is saved
     s.drba_fused = wanted.drba_fused;
     s.smooth_drawings = wanted.smooth_drawings;
     s.cubic_warp = wanted.cubic_warp;
     s.motion_720p = wanted.motion_720p;
     s.pair_scale = wanted.pair_scale;
   }
-  // Le modèle RIFE ne sert pas à un autre moteur du mouvement : le changer ne recharge rien.
+  // The RIFE model does not serve another motion engine: changing it reloads nothing.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
     s.rife_model = wanted.rife_model;
-  // De même, DistilDRBA fusionné ne sert qu'à DistilDRBA.
+  // Likewise, fused DistilDRBA only serves DistilDRBA.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::DistilDrba)
     s.drba_fused = wanted.drba_fused;
-  s.true_hdr_peak = wanted.true_hdr_peak;  // hdr_native reste celui de la sortie (il suit le système)
-  s.hdr_mode = wanted.hdr_mode;            // la boucle du lecteur en tire hdr_native (display_follow.cpp)
+  s.true_hdr_peak = wanted.true_hdr_peak;  // hdr_native stays the output's (it follows the system)
+  s.hdr_mode = wanted.hdr_mode;            // the player's loop derives hdr_native from it
+                                           // (display_follow.cpp)
   s.final_scaler = wanted.final_scaler;
   s.deband = wanted.deband;
   s.sharpness = wanted.sharpness;
@@ -478,15 +478,15 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.accent = wanted.accent;
   s.reduce_motion = wanted.reduce_motion;
   s.system_hdr = wanted.system_hdr;
-  // Le délai d'un autre appareil ne vaut qu'à la réouverture : en direct, le son de l'appareil en cours ne
-  // se décale pas, et ce délai ne s'enregistre pas pour lui (C23-01).
+  // Another device's delay only holds at reopening: live, the current device's sound is not shifted, and this
+  // delay is not saved for it.
   if (wanted.audio_device == running.audio_device) s.audio_delay_ms = wanted.audio_delay_ms;
   s.display_sync = wanted.display_sync;
   s.video_latency_ms = wanted.video_latency_ms;
   s.volume = wanted.volume;
   s.subtitle_scale = wanted.subtitle_scale;
   s.subtitle_delay_ms = wanted.subtitle_delay_ms;
-  s.language_presets = wanted.language_presets;  // au prochain fichier
+  s.language_presets = wanted.language_presets;  // at the next file
   s.own_language = wanted.own_language;
   s.language_version = wanted.language_version;
   s.grade = wanted.grade;
@@ -503,11 +503,10 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.oled_care = wanted.oled_care;
   s.steady_cadence = wanted.steady_cadence;
   s.stats = wanted.stats;
-  // La carte, le dossier et la précision des moteurs : posés au lancement, ils attendent
-  // « Appliquer », qui relance le lecteur (change_between : Restart). La peau des visages relance l'analyse
-  // des plans : elle attend la réouverture.
-  // Ce qui demande un autre anneau ou un autre ordre du warp attend la réouverture, d'un bloc : la cadence
-  // en cours reste celle pour laquelle la chaîne a été ouverte.
+  // The card, the folder and the precision of the engines: set at launch, they wait for "Apply", which
+  // restarts the player (change_between: Restart). Face skin restarts the plan analysis: it waits for the
+  // reopening. What requires another ring or another warp order waits for the reopening, all at once: the
+  // current cadence stays the one the chain was opened for.
   if (opened != nullptr && !fits(*opened, s)) {
     s.rife_auto = running.rife_auto;
     s.auto_cap = running.auto_cap;
@@ -521,7 +520,7 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
                             bool rife_loaded) {
   PlaySettings s = live_part(draft, running, rife_loaded);
   s.experimental = running.experimental;
-  // Les réglages que live_part ne prend que selon l'état de running (interpolation coupée, SPAN éteint).
+  // The settings live_part only takes depending on running's state (interpolation cut, SPAN off).
   const auto keep = [&](auto member) {
     if (running.*member == seen.*member) s.*member = draft.*member;
   };
@@ -543,12 +542,12 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   return s;
 }
 
-// --- Coût d'un changement ---
+// --- Cost of a change ---
 
 namespace {
 
-// La forme tirée à l'ouverture (A08-03, A22-04) : ce que wanted demande et que la chaîne ouverte n'a pas.
-// L'ordre du warp n'est dit que si le réglage span_order ne le dit pas déjà. opened nullptr : aucune chaîne.
+// The shape drawn at opening: what wanted asks for and the open chain does not have. The warp order is only
+// mentioned if the span_order setting does not already say it. opened nullptr: no chain.
 void add_shape_reasons(std::vector<std::string>& reopen, const PlaySettings& running,
                        const PlaySettings& wanted, const OpenedChain* opened) {
   if (opened == nullptr || fits(*opened, wanted)) return;
@@ -560,8 +559,8 @@ void add_shape_reasons(std::vector<std::string>& reopen, const PlaySettings& run
                                               : i18n::tr("warp runs before SPAN"));
 }
 
-// Les options de l'étage RIFE changées avec RIFE : « Lisser les dessins tenus » (l'étage lit cinq images en
-// avance, ou plus), le warp de Catmull-Rom et l'échelle par paire (un second moteur).
+// The options of the RIFE stage changed along with RIFE: "Smooth held drawings" (the stage reads five frames
+// ahead, or more), the Catmull-Rom warp and the per-pair scale (a second engine).
 void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                              const PlaySettings& wanted) {
   if (wanted.rife_factor < 2) return;
@@ -594,13 +593,13 @@ void add_warp_order_reason(std::vector<std::string>& reopen, const PlaySettings&
                                                                 : i18n::tr("warp order follows the output"));
 }
 
-// Ce que recharge un agrandissement changé : SPAN, ou Anime4K, qui n'a rien à construire.
+// What a changed upscaling reloads: SPAN, or Anime4K, which has nothing to build.
 std::string upscale_reason(const PlaySettings& wanted) {
   if (wanted.upscale && anime4k_size(wanted.model)) return i18n::tr("the upscaler changes to Anime4K");
   return i18n::tr("SPAN reloads (prepared the first time for this size)");
 }
 
-// La réouverture et ses raisons, jointes pour l'encadré du panneau.
+// The reopening and its reasons, joined for the panel's box.
 Change reopen_for(const std::vector<std::string>& reasons) {
   std::string reason;
   for (const std::string& part : reasons) reason += std::format("{}{}", reason.empty() ? "" : " ; ", part);
@@ -608,7 +607,7 @@ Change reopen_for(const std::vector<std::string>& reasons) {
                 .reason = reason + i18n::tr(" ; playback resumes at the same spot")};
 }
 
-// Le fusionné allumé ou éteint pour l'interpolation demandée : RIFE (six moteurs) ou DistilDRBA (quatre).
+// Fused on or off for the requested interpolation: RIFE (six engines) or DistilDRBA (four).
 void add_fused_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                        const PlaySettings& wanted) {
   if (wanted.rife_factor < 2) return;
@@ -622,7 +621,7 @@ void add_fused_reasons(std::vector<std::string>& reopen, const PlaySettings& bas
                             : i18n::tr("whole DistilDRBA instead of fused DistilDRBA"));
 }
 
-// Ce que seul un nouveau lancement prend (ChangeCost::Restart).
+// What only a new launch takes (ChangeCost::Restart).
 std::vector<std::string> restart_reasons(const PlaySettings& running, const PlaySettings& wanted) {
   std::vector<std::string> out;
   if (running.gpu != wanted.gpu) out.emplace_back(i18n::tr("the graphics card changes"));
@@ -633,9 +632,9 @@ std::vector<std::string> restart_reasons(const PlaySettings& running, const Play
 
 }  // namespace
 
-// Le moteur d'interpolation chargé : celui de l'ouverture, pas le réglage en cours. Interpolation coupée, un
-// choix de moteur, de modèle, de précision, de fusion ou d'ordre passe en direct (live_part) sans rien
-// recharger : à son retour, c'est la chaîne chargée qu'il faut comparer au choix (B22-01).
+// The loaded interpolation engine: the one from the opening, not the current setting. With interpolation cut,
+// a choice of engine, model, precision, fusion or order goes live (live_part) without reloading anything:
+// when it comes back, it is the loaded chain that must be compared with the choice.
 static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, const OpenedChain* opened) {
   PlaySettings base = running;
   if (!rife_loaded || opened == nullptr || !opened->loaded) return base;
@@ -653,7 +652,7 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
 
 namespace {
 
-// La fin de change_between : la stabilisation, les visages, puis relancer, recharger, en direct ou rien.
+// The end of change_between: stabilisation, faces, then restart, reload, live or nothing.
 Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vector<std::string> reopen) {
   if (running.temporal_fix != wanted.temporal_fix) {
     reopen.emplace_back(
@@ -689,8 +688,8 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
                       const OpenedChain* opened) {
   std::vector<std::string> reopen;
   const PlaySettings base = loaded_base(running, rife_loaded, opened);
-  // Agrandissement éteint des deux côtés : le modèle et les traits ne rechargent rien (live_part les prend) ;
-  // la hauteur de travail réduit encore l'image, sans SPAN à recharger (C22-05).
+  // Upscaling off on both sides: the model and the lines reload nothing (live_part takes them); the working
+  // height still reduces the image, without SPAN to reload.
   const bool upscaling = running.upscale || wanted.upscale;
   if (running.upscale != wanted.upscale ||
       (upscaling &&
@@ -720,7 +719,7 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   return settle(running, wanted, std::move(reopen));
 }
 
-// --- Délai audio de repli ---
+// --- Fallback audio delay ---
 
 std::optional<std::int64_t> audio_fallback_delay_us(const PlaySettings& settings) {
   if (settings.audio_device.empty()) return std::nullopt;

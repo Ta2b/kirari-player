@@ -1,8 +1,8 @@
-// Le canal local vers l'application Discord, celui de sa Rich Presence : un socket Unix « discord-ipc-N »
-// (N de 0 à 9) dans XDG_RUNTIME_DIR, ou dans les dossiers de ses paquets Flatpak et Snap ; sous Windows, le
-// canal nommé \\.\pipe\discord-ipc-N. Chaque message : son code et sa longueur sur 32 bits, petit-boutistes,
-// puis du JSON (protocole de discord-rpc, repris par pypresence et filthy-rich). Rien ne passe par le réseau
-// : c'est l'application Discord qui publie l'activité quand elle est en ligne.
+// The local channel to the Discord application, the one for its Rich Presence: a Unix socket "discord-ipc-N"
+// (N from 0 to 9) in XDG_RUNTIME_DIR, or in the folders of its Flatpak and Snap packages; under Windows, the
+// named pipe \\.\pipe\discord-ipc-N. Each message: its opcode and its length on 32 bits, little-endian, then
+// JSON (discord-rpc's protocol, taken up by pypresence and filthy-rich). Nothing goes over the network: it is
+// the Discord application that publishes the activity when it is online.
 #pragma once
 
 #include <cstdint>
@@ -21,18 +21,18 @@ namespace kirari::app::play {
 
 enum class DiscordOp : std::uint32_t { Handshake = 0, Frame = 1, Close = 2, Ping = 3, Pong = 4 };
 
-// Un message tel qu'il passe sur le canal.
+// A message as it goes over the channel.
 std::string discord_frame(DiscordOp op, std::string_view json);
-// L'en-tête lu : le code et la longueur du JSON qui suit.
+// The header read: the opcode and the length of the JSON that follows.
 struct DiscordHeader {
   std::uint32_t op = 0;
   std::uint32_t length = 0;
 };
 DiscordHeader discord_header(std::string_view eight_bytes);
 
-// Où chercher Discord, dans l'ordre. runtime_dir : XDG_RUNTIME_DIR (Linux), ignoré sous Windows.
+// Where to look for Discord, in order. runtime_dir: XDG_RUNTIME_DIR (Linux), ignored under Windows.
 std::vector<std::filesystem::path> discord_ipc_paths(const std::filesystem::path& runtime_dir);
-// Les mêmes, depuis le XDG_RUNTIME_DIR de la session (/tmp sans lui).
+// The same, from the session's XDG_RUNTIME_DIR (/tmp without it).
 std::vector<std::filesystem::path> discord_ipc_paths();
 
 class DiscordIpc {
@@ -42,16 +42,16 @@ class DiscordIpc {
   DiscordIpc(const DiscordIpc&) = delete;
   DiscordIpc& operator=(const DiscordIpc&) = delete;
 
-  // Rejoint Discord et se présente sous client_id (l'application déclarée chez Discord). Refus : Discord ne
-  // tourne pas (TrackUnavailable), ou refuse la présentation.
+  // Joins Discord and introduces itself as client_id (the application registered with Discord). Refusal:
+  // Discord is not running (TrackUnavailable), or refuses the handshake.
   std::expected<void, Refusal> open(std::string_view client_id, std::span<const std::filesystem::path> paths);
   bool is_open() const;
-  // Une commande et sa réponse. Refus : Discord parti ; le canal est alors fermé.
+  // A command and its answer. Refusal: Discord gone; the channel is then closed.
   std::expected<std::string, Refusal> command(std::string_view json);
   void close();
 
  private:
-  struct Channel;  // le socket ou le canal nommé
+  struct Channel;  // the socket or the named pipe
   std::expected<std::pair<std::uint32_t, std::string>, Refusal> receive();
   std::unique_ptr<Channel> channel_;
 };

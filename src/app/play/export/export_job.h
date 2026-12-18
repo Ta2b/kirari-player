@@ -1,6 +1,6 @@
-// Un export demandé par l'onglet Export du menu des paramètres : la chaîne (Vidéo > Agrandissement et
-// Interpolation), la taille, le codec, la qualité et le fichier. Les calculs purs de l'export (taille
-// encodée, fréquence de sortie, nom du fichier) vivent ici, testés sans GPU ; export_run.h le réalise.
+// An export requested by the Export tab of the settings menu: the chain (Video > Upscaling and
+// Interpolation), the size, the codec, the quality and the file. The export's pure computations (encoded
+// size, output rate, file name) live here, tested without a GPU; export_run.h carries it out.
 #pragma once
 
 #include <cstdint>
@@ -17,49 +17,49 @@
 
 namespace kirari::app::play {
 
-// La hauteur encodée : celle de la sortie de la chaîne, celle de la source, ou une hauteur fixe.
+// The encoded height: that of the chain's output, that of the source, or a fixed height.
 inline constexpr int kExportChainHeight = 0;
 inline constexpr int kExportSourceHeight = -1;
 
-// Le format du fichier gradé : Auto suit le codec (HDR10 en 10 bits, SDR en H.264), HDR10 ou SDR imposé.
+// The graded file's format: Auto follows the codec (HDR10 in 10 bits, SDR in H.264), HDR10 or SDR forced.
 enum class ExportRange : std::uint8_t { Auto, Hdr10, Sdr };
 inline constexpr int kExportRangeCount = 3;
 
 struct ExportJob {
-  PlaySettings chain;               // la chaîne de l'export, réduite par export_chain
-  int height = kExportChainHeight;  // ou kExportSourceHeight, ou un nombre de lignes
+  PlaySettings chain;               // the export's chain, reduced by export_chain
+  int height = kExportChainHeight;  // or kExportSourceHeight, or a number of rows
   exporter::Codec codec = exporter::Codec::Hevc;
   exporter::Quality quality = exporter::Quality::VeryHigh;
   bool constant_rate = true;              // WriterConfig::constant_rate
-  ExportRange range = ExportRange::Auto;  // le grade se coupe par chain.grade, à part de la lecture
+  ExportRange range = ExportRange::Auto;  // the grade is turned off by chain.grade, apart from playback
   std::filesystem::path output;           // .mkv
-  exporter::CopyChoice copies;            // les pistes choisies à la lecture (P3.90)
+  exporter::CopyChoice copies;            // the tracks chosen during playback
   friend bool operator==(const ExportJob&, const ExportJob&) = default;
 };
 
-// La cadence automatique devient ×2 dans le fichier ; une source hors des cadences d'anime reste à ×1.
+// The automatic frame rate becomes ×2 in the file; a source outside the anime frame rates stays at ×1.
 Factor export_factor(const PlaySettings& s);
 Factor export_factor(const PlaySettings& s, double source_fps);
 
-// La chaîne d'un export : celle des réglages sans HDR ni grade : l'image de la chaîne telle quelle, comme la
-// lecture la donne en SDR. L'Auto devient ×2, qui ne dépend pas de l'écran (P3.87). Le grade se pose au rendu
-// de l'export (export_grade).
+// An export's chain: the settings' chain without HDR or grade: the chain's image as is, as playback gives it
+// in SDR. Auto becomes ×2, which does not depend on the screen. The grade is applied when the export renders
+// (export_grade).
 PlaySettings export_chain(const PlaySettings& s);
 
-// Le grade HDR anime à l'export : rien quand il est coupé (case de l'onglet Export, à part de la lecture) ou
-// que la source est déjà HDR (elle passe telle quelle) ; sinon un fichier HDR10 (PQ BT.2020) ou le même grade
-// ramené au SDR BT.709, comme sur un écran SDR. Auto prend HDR10 dans un codec 10 bits ; H.264 (8 bits, où le
-// PQ ferait des paliers) sort toujours en SDR, même si HDR10 est demandé.
+// The anime HDR grade on export: nothing when it is off (Export tab's checkbox, apart from playback) or when
+// the source is already HDR (it goes through as is); otherwise an HDR10 file (PQ BT.2020) or the same grade
+// brought back to SDR BT.709, as on an SDR screen. Auto takes HDR10 in a 10-bit codec; H.264 (8 bits, where
+// PQ would band) always comes out in SDR, even if HDR10 is requested.
 enum class ExportGrade : std::uint8_t { None, Hdr10, Sdr };
 ExportGrade export_grade(const PlaySettings& chain, bool source_hdr, exporter::Codec codec,
                          ExportRange range = ExportRange::Auto);
-// H.264 ne porte pas de HDR10 : le choix HDR10 y est grisé.
+// H.264 does not carry HDR10: the HDR10 choice is greyed out there.
 bool export_range_allowed(ExportRange range, exporter::Codec codec);
-// Le pic d'un export HDR10 : l'écran n'est pas connu, le grade vise celui que la lecture prend quand l'écran
-// ne dit pas le sien, et le fichier l'annonce (mastering et MaxCLL).
+// The peak of an HDR10 export: the screen is not known, the grade aims at the one playback takes when the
+// screen does not report its own, and the file announces it (mastering and MaxCLL).
 inline constexpr int kExportPeakNits = 1000;
-// L'étiquette du flux d'un export gradé : HDR10 au pic kExportPeakNits, ou SDR BT.709 ; rien sans grade
-// (celle de la source, ExportWriter).
+// The stream tag of a graded export: HDR10 at peak kExportPeakNits, or SDR BT.709; nothing without a grade
+// (the source's, ExportWriter).
 std::optional<ColorInfo> export_color(ExportGrade grade);
 
 struct ExportSize {
@@ -68,34 +68,34 @@ struct ExportSize {
   friend bool operator==(const ExportSize&, const ExportSize&) = default;
 };
 
-// La sortie de la chaîne pour une source : la taille de travail (chain_work_size), doublée quand SPAN tourne.
+// The chain's output for a source: the work size (chain_work_size), doubled when SPAN runs.
 ExportSize chain_output(const PlaySettings& chain, int source_width, int source_height);
 
-// La taille demandée : sortie de la chaîne ou source exacte, ou height lignes au rapport de la
-// chaîne (seul ce redimensionnement demandé arrondit aux dimensions paires du 4:2:0).
+// The requested size: chain output or exact source, or height rows at the chain's aspect ratio (only this
+// requested resize rounds to the even dimensions of 4:2:0).
 ExportSize export_size(ExportSize chain, ExportSize source, int height);
-// Tous les formats de sortie actuels sont en 4:2:0, de dimensions positives et paires.
+// All current output formats are in 4:2:0, with positive and even dimensions.
 std::optional<Refusal> export_size_problem(ExportSize size);
-// Le décodage d'une source impaire la recadre ; refuser l'export même si la taille demandée est paire.
+// Decoding an odd source crops it; refuse the export even if the requested size is even.
 std::optional<Refusal> export_source_problem(ExportSize source);
 
-// La fréquence des images exportées : celle de la source multipliée par l'interpolation (rien de
-// plus sans elle), réduite. {0, 1} si celle de la source est inconnue.
+// The frame rate of the exported frames: the source's multiplied by the interpolation (nothing more without
+// it), reduced. {0, 1} if the source's is unknown.
 media::Rational export_rate(media::Rational source, Factor factor);
-// « 48 », « 47.952 » : trois décimales au plus, sans zéros de fin, avec un point ; vide si elle est inconnue.
-// Le nom du fichier et l'écran de l'export l'écrivent de la même façon.
+// "48", "47.952": three decimals at most, without trailing zeros, with a dot; empty if it is unknown. The
+// file name and the export screen write it the same way.
 std::string export_rate_text(media::Rational rate);
 
-// Le dossier est sur un FAT (FAT32, vfat, msdos) : un fichier n'y dépasse pas 4 Gio (P3.89).
+// The folder is on a FAT (FAT32, vfat, msdos): a file there does not exceed 4 GiB.
 bool on_fat32(const std::filesystem::path& dir);
 
-// « Épisode 01 [kirari 3840x2160 47.952fps].mkv » à côté de la source ; « (2) », « (3) »… si le nom
-// est pris ; un chemin vide si « (999) » l'est aussi. Le nom de la source est borné à 160 octets.
+// "Episode 01 [kirari 3840x2160 47.952fps].mkv" next to the source; "(2)", "(3)"… if the name is taken; an
+// empty path if "(999)" is too. The source's name is bounded to 160 bytes.
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
                                           media::Rational rate);
 
-// Le codec et la qualité dans la langue de l'interface (« HEVC 10 bits », « Très haute qualité ») ;
-// exporter::label garde le français des journaux.
+// The codec and the quality in the interface's language ("HEVC 10-bit", "Very high quality"); exporter::label
+// keeps the logs' wording.
 const char* codec_label(exporter::Codec codec);
 const char* quality_label(exporter::Quality quality);
 

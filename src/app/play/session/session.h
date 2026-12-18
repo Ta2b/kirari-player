@@ -1,15 +1,15 @@
-// Session de lecture du thread main : époques, amorce, pause, seek, choix de l'image à
-// chaque vsync, sous-titres, retour des slots, fin de lecture.
+// Playback session of the main thread: epochs, startup, pause, seek, choice of the frame at each vsync,
+// subtitles, slot returns, end of playback.
 //
-// Horloge : la maître (audio, ou l'horloge hôte sans piste audio) dit le temps média ; la
-// session montre l'image dont le pts est atteint et rend les slots des images doublées.
+// Clock: the master (audio, or the host clock without an audio track) gives the media time; the session shows
+// the frame whose pts has been reached and returns the slots of the overtaken frames.
 //
-// Amorce : à l'ouverture et après chaque seek, l'horloge est en pause. La première image
-// de l'époque est montrée dès son arrivée, puis l'horloge part de son pts (sauf pause
-// demandée), si bien que le son ne devance jamais l'image après un seek.
+// Startup: at opening and after each seek, the clock is paused. The epoch's first frame is shown as soon as
+// it arrives, then the clock starts from its pts (unless a pause was requested), so that the sound never gets
+// ahead of the picture after a seek.
 //
-// Seek : Pause, Flush{e + 1} à tous les threads puis Seek au thread source ; les images et
-// sous-titres d'époque < e + 1 sont jetés à leur arrivée.
+// Seek: Pause, Flush{e + 1} to all threads then Seek to the source thread; frames and subtitles of epoch < e
+// + 1 are thrown away when they arrive.
 #pragma once
 
 #include <cstdint>
@@ -42,45 +42,45 @@
 
 namespace kirari::app::play {
 
-// --- Constantes et mesures de la chaîne ---
+// --- Constants and chain measurements ---
 
-// Cadence fixe : marge sous la période de l'écran, pour présenter avant le vsync visé.
+// Fixed cadence: margin under the screen's period, to present before the targeted vsync.
 inline constexpr std::int64_t kCadenceSlackUs = 500;
-// Demandes de sous-titres en vol au plus, et réponses gardées : ensemble, render ne tient jamais
-// plus de kMaxAtlasesInFlight − 1 atlas (contrat de subs/subtitle_frame.h). Les réponses gardées sont
-// les changements de sous-titres de l'image à l'écran et de celles en avance (SubtitleQueue fond les
-// réponses identiques) : le ring peut être plus profond qu'elles.
+// Subtitle requests in flight at most, and kept answers: together, render never holds more than
+// kMaxAtlasesInFlight − 1 atlases (contract of subs/subtitle_frame.h). The kept answers are the subtitle
+// changes of the frame on screen and of those ahead (SubtitleQueue merges identical answers): the ring can be
+// deeper than them.
 inline constexpr std::size_t kMaxSubtitleRequests = 3;
-// Les sous-titres suivent l'horloge, pas l'image : un changement de la piste se demande à son instant exact,
-// assez tôt pour que libass l'ait rendu (une réplique neuve en 4K, avec ses glyphes à tracer).
+// Subtitles follow the clock, not the frame: a change in the track is requested at its exact instant, early
+// enough for libass to have rendered it (a new line in 4K, with its glyphs to draw).
 inline constexpr std::int64_t kSubtitleChangeLeadUs = 250'000;
 inline constexpr std::size_t kMaxSubtitleChanges = 8;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
 
-// Mesures que la session ne tient pas elle-même (compteurs de RIFE, mémoire vidéo), lues à
-// chaque relecture de l'OSD ; rien quand la mesure n'existe pas.
+// Measurements the session does not hold itself (RIFE counters, video memory), read at each OSD refresh;
+// nothing when the measurement does not exist.
 class StatsSource {
  public:
   virtual ~StatsSource() = default;
   virtual std::optional<std::string> rife() const = 0;
-  // Non const (P5.28) : la première lecture peut lancer le fil qui relève la mesure.
+  // Not const: the first read can start the thread that takes the measurement.
   virtual std::optional<std::string> memory() = 0;
-  // Horloges, puissance et chaleur de la carte (NVML) ; rien sans NVML ou sur une autre carte.
+  // Clocks, power and temperature of the card (NVML); nothing without NVML or on another card.
   virtual std::optional<std::string> gpu() { return std::nullopt; }
-  // Période nominale des images de sortie (la source, divisée par le facteur de RIFE) ; 0 :
-  // inconnue. Sans elle, la session ne compte pas les images manquées.
+  // Nominal period of the output frames (the source's, divided by RIFE's factor); 0: unknown. Without it, the
+  // session does not count missed frames.
   virtual std::int64_t output_period_us() const { return 0; }
-  // La même cadence, exacte (images par seconde) : la synchro sur l'écran s'y cale ; 0 : inconnue.
+  // The same cadence, exact (frames per second): display sync locks onto it; 0: unknown.
   virtual double output_fps() const { return 0.0; }
-  // Mode Rapide : aucune cadence visée, la sortie suit ce que la carte produit. L'OSD n'affiche alors que la
-  // cadence mesurée, sans cible (celle-ci n'est que le pas de service arrondi au vsync).
+  // Fast mode: no targeted cadence, the output follows what the card produces. The OSD then only shows the
+  // measured cadence, without a target (which would only be the service step rounded to the vsync).
   virtual bool uncapped() const { return false; }
-  // Période d'une image de la source (le pas de l'image par image) ; 0 : inconnue.
+  // Period of a source frame (the frame stepping step); 0: unknown.
   virtual std::int64_t source_period_us() const { return 0; }
-  // Images source que gpu a sautées avant leur calcul, déjà passées : la chaîne ne suit pas.
+  // Source frames gpu skipped before computing them, already past: the chain is not keeping up.
   virtual std::uint64_t skipped() const { return 0; }
-  // Débogage des paires : le verdict de la paire d'où vient l'image d'époque epoch à pts_us (pair_marks.h) ;
-  // rien hors d'une paire notée.
+  // Pair debugging: the verdict of the pair the frame of epoch epoch at pts_us comes from (pair_marks.h);
+  // nothing outside a noted pair.
   virtual std::optional<PairVerdict> pair_verdict(std::uint32_t /*epoch*/, std::int64_t /*pts_us*/) const {
     return std::nullopt;
   }
@@ -89,84 +89,83 @@ class StatsSource {
 // --- Configuration ---
 
 struct SessionConfig {
-  // Une image de sortie vue écrite par le GPU (host_now) : le mode auto en tire le coût de la paire.
+  // An output frame seen written by the GPU (host_now): auto mode derives the pair's cost from it.
   std::function<void(const RingFrame&, std::int64_t)> on_written;
-  std::int64_t start_us = 0;     // > 0 : seek exact à l'ouverture
-  std::int64_t duration_us = 0;  // 0 : inconnue ; borne les seeks relatifs
-  // La fin de la piste audio quand elle finit avant la vidéo (P3.75) ; 0 : inconnue ou pas avant.
+  std::int64_t start_us = 0;     // > 0: exact seek at opening
+  std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
+  // The end of the audio track when it ends before the video; 0: unknown or not before.
   std::int64_t audio_end_us = 0;
-  std::vector<ChapterMark> chapters;     // du fichier, dans l'ordre
-  std::vector<PlayPart> parts;           // édition ordonnée jouée dans son ordre (A14-03) ; vide : le fichier
-  std::int64_t stop_after_us = 0;        // quitte après ce temps de lecture ; 0 jamais
-  std::int64_t fullscreen_after_us = 0;  // bascule en plein écran après ce temps ; 0 jamais
-  bool subtitles = false;                // une piste est choisie : demander leurs images
-  int video_width = 0;                   // taille de stockage de la vidéo, pour libass
+  std::vector<ChapterMark> chapters;     // of the file, in order
+  std::vector<PlayPart> parts;           // ordered edition played in its order; empty: the file
+  std::int64_t stop_after_us = 0;        // quits after this playback time; 0 never
+  std::int64_t fullscreen_after_us = 0;  // switches to full screen after this time; 0 never
+  bool subtitles = false;                // a track is chosen: request their images
+  int video_width = 0;                   // storage size of the video, for libass
   int video_height = 0;
-  double video_sar = 1.0;                         // forme du pixel de la vidéo (largeur / hauteur), 1 : carré
+  double video_sar = 1.0;                         // pixel aspect of the video (width / height), 1: square
   std::optional<subs::VideoMatrix> video_matrix;  // couleurs VSFilter
-  float subtitle_scale = 1.0F;                    // taille des sous-titres (subs::RenderTarget::font_scale)
-  std::int64_t subtitle_delay_us = 0;             // > 0 : les sous-titres plus tard (P3.72)
-  std::vector<std::string> header;                // la chaîne : modèles, tailles, moteur
-  std::vector<std::string> tracks;                // pistes vidéo, audio et sous-titres
-  std::string output;                             // sortie de l'écran (HDR10 ou SDR)
-  std::int64_t display_period_us = 0;             // période de rafraîchissement de l'écran ; 0 : mesurée
-  double display_hz = 0.0;                        // le même rafraîchissement, exact ; 0 : inconnu
-  // Synchro sur l'écran : sur un écran fixe, la lecture accélère ou ralentit d'au plus 0,125 %
-  // pour que chaque image tienne un nombre entier de vsyncs (aucune image doublée ni sautée par
-  // dérive) ; l'audio suit en se rééchantillonnant. Sans calage possible, l'audio reste maître.
+  float subtitle_scale = 1.0F;                    // subtitle size (subs::RenderTarget::font_scale)
+  std::int64_t subtitle_delay_us = 0;             // > 0: subtitles later
+  std::vector<std::string> header;                // the chain: models, sizes, engine
+  std::vector<std::string> tracks;                // video, audio and subtitle tracks
+  std::string output;                             // screen output (HDR10 or SDR)
+  std::int64_t display_period_us = 0;             // screen refresh period; 0: measured
+  double display_hz = 0.0;                        // the same refresh, exact; 0: unknown
+  // Display sync: on a fixed-rate screen, playback speeds up or slows down by at most 0.125 % so that each
+  // frame holds a whole number of vsyncs (no frame doubled or skipped by drift); the audio follows by
+  // resampling. Without a possible lock, the audio stays master.
   bool display_sync = false;
-  int swapchain_depth = 2;  // images que la file de l'écran garde au plus
-  // Délai entre le choix d'une image et son apparition à l'écran ; 0 : estimé (rendu, attente du
-  // vsync, file de l'écran). La session choisit l'image dont le pts tombe à son apparition.
+  int swapchain_depth = 2;  // frames the screen's queue keeps at most
+  // Delay between choosing a frame and its appearance on screen; 0: estimated (render, vsync wait, screen
+  // queue). The session chooses the frame whose pts falls at its appearance.
   std::int64_t video_latency_us = 0;
-  // Cadence fixe : l'image est représentée à chaque période de l'écran même sans changement, pour
-  // que le VRR reste à une fréquence constante (une fréquence qui varie fait scintiller les scènes
-  // sombres d'un OLED). Sans effet si la période est inconnue.
+  // Fixed cadence: the image is presented again at each screen period even without a change, so that VRR
+  // stays at a constant frequency (a varying frequency makes dark scenes flicker on an OLED). No effect if
+  // the period is unknown.
   bool steady_cadence = false;
-  // Le choix par vblank (6.6), que le lecteur allume toujours : avec la grille des vblanks mesurée
-  // (Screen::vblank_grid), l'image se choisit par le numéro de son vblank, avec hystérésis près du milieu
-  // (core::VsyncPicker) ; et, en VRR au niveau TimingAbsolute, l'image part avec la date de son pts
-  // (ShowRequest::target_us). Faux : le choix par pts seul, que gardent les tests sans grille.
+  // The choice by vblank, which the player always turns on: with the measured vblank grid
+  // (Screen::vblank_grid), the frame is chosen by the number of its vblank, with hysteresis near the middle
+  // (core::VsyncPicker); and, in VRR at the TimingAbsolute level, the frame goes out with its pts's date
+  // (ShowRequest::target_us). False: the choice by pts alone, which the tests without a grid keep.
   bool vsync_index = false;
-  std::int64_t vrr_floor_us =
-      0;                // VRR armé : plancher de l'écran (core/vrr_floor.h) ; 0 : pas de représentation
-  StatsSettings stats;  // mesures affichées (Tab bascule toutes)
-  StatsSource* extra = nullptr;  // vit plus longtemps que la session
-  // Le retard des images, de leur soumission par gpu à leur écriture vue par main : la session le
-  // mesure, gpu le lit. Vit plus longtemps que la session ; rien : pas de mesure.
+  std::int64_t vrr_floor_us = 0;  // VRR armed: screen floor (core/vrr_floor.h); 0: no re-presentation
+  StatsSettings stats;            // displayed measurements (Tab toggles them all)
+  StatsSource* extra = nullptr;   // lives longer than the session
+  // The frames' lag, from their submission by gpu to their writing as seen by main: the session measures it,
+  // gpu reads it. Lives longer than the session; nothing: no measurement.
   FrameLatency* latency = nullptr;
 };
 
-// --- Relevé d'une présentation ---
+// --- Record of a presentation ---
 
-// Une ligne par présentation, pour --stats.
+// One line per presentation, for --stats.
 struct PresentRecord {
-  std::int64_t seq = 0;  // rang de la présentation réussie, à partir de 1
+  std::int64_t seq = 0;  // rank of the successful presentation, from 1
   std::int64_t host_us = 0;
   std::int64_t pts_us = 0;
   bool fresh = false;
-  std::int64_t acquire_us = 0;     // attente d'une image de la swapchain
-  std::int64_t render_us = 0;      // composition soumise, l'acquisition exclue
-  std::int64_t queue_wait_us = 0;  // temps passé dans swap_buffers (ScreenTiming::queue_wait_us)
-  std::int64_t vsync_us = 0;       // un vsync vu par l'acquisition (ScreenTiming::vsync_us) ; 0 : aucun
-  std::int64_t interval_us = 0;    // depuis l'image neuve précédente ; 0 pour un redessin
-  std::int64_t dropped = 0;        // total des images sautées
-  // Ce qui a demandé la présentation : « i » image neuve, « s » sous-titres, « o » OSD, « u »
-  // interface, « t » taille de sortie ; plusieurs lettres si plusieurs ont changé.
+  std::int64_t acquire_us = 0;     // wait for a swapchain image
+  std::int64_t render_us = 0;      // composition submitted, acquisition excluded
+  std::int64_t queue_wait_us = 0;  // time spent in swap_buffers (ScreenTiming::queue_wait_us)
+  std::int64_t vsync_us = 0;       // a vsync seen by the acquisition (ScreenTiming::vsync_us); 0: none
+  std::int64_t interval_us = 0;    // since the previous new frame; 0 for a redraw
+  std::int64_t dropped = 0;        // total of skipped frames
+  // What requested the presentation: "i" new frame, "s" subtitles, "o" OSD, "u" interface, "t" output size;
+  // several letters if several changed.
   std::string why;
-  std::int64_t missing = 0;         // total des images manquées (FrameStats::missing)
-  std::int64_t lag_us = 0;          // retard de l'image neuve sur l'horloge ; 0 pour un redessin
-  std::int64_t uninterpolated = 0;  // total des instants sans image à dessein (FrameStats)
-  std::int64_t display_gpu_us = 0;  // temps GPU de l'affichage (ScreenTiming) ; 0 : non relevé
-  // Retour de présentation (ScreenTiming, 6.3) : l'identifiant de celle-ci, puis le dernier retour relu.
+  std::int64_t missing = 0;         // total of missed frames (FrameStats::missing)
+  std::int64_t lag_us = 0;          // lag of the new frame behind the clock; 0 for a redraw
+  std::int64_t uninterpolated = 0;  // total of instants without a frame on purpose (FrameStats)
+  std::int64_t display_gpu_us = 0;  // GPU time of the display (ScreenTiming); 0: not recorded
+  // Presentation feedback (ScreenTiming): the identifier of this one, then the last feedback read back.
   std::uint64_t present_id = 0;
   std::uint64_t feedback_id = 0;
   std::int64_t target_us = 0;
   std::int64_t visible_us = 0;
   std::int64_t vsync_k = -1;
   std::string level = "open";
-  // De la plus ancienne entrée de l'utilisateur (souris, clavier) à cette présentation qui la montre ; 0 :
-  // aucune entrée en attente (la réactivité pendant la lecture).
+  // From the oldest user input (mouse, keyboard) to this presentation that shows it; 0: no input waiting
+  // (responsiveness during playback).
   std::int64_t input_us = 0;
 };
 
@@ -176,35 +175,34 @@ class Session {
  public:
   Session(SessionConfig config, Stages& stages, Screen& screen, const MasterClock& clock);
 
-  // À l'ouverture : seek vers start_us s'il y a lieu.
+  // At opening: seek to start_us if needed.
   void begin(std::int64_t host_now);
   void handle(MainInbox::Message&& message);
-  // Commande de l'utilisateur (touches, interface) : pause, seek, volume, statistiques, quitter.
+  // User command (keys, interface): pause, seek, volume, statistics, quit.
   void command(const Command& command);
   void toggle_fullscreen();
-  // Sous-titres affichés ou non (piste choisie ou aucune) : demandes et réponses s'arrêtent.
+  // Subtitles shown or not (track chosen or none): requests and answers stop.
   void set_subtitles(bool on);
-  // Taille des sous-titres : les demandes suivantes la portent, et l'image à l'écran est redemandée.
+  // Subtitle size: the next requests carry it, and the frame on screen is requested again.
   void set_subtitle_scale(float scale);
   void set_subtitle_delay(std::int64_t delay_us);
-  // Mesures affichées, relues au tour suivant.
+  // Displayed measurements, read again at the next round.
   void set_stats(const StatsSettings& stats);
   void set_steady_cadence(bool on) { config_.steady_cadence = on; }
   void set_vrr_floor(std::int64_t floor_us) { config_.vrr_floor_us = floor_us; }
-  void set_display_sync(bool on) { config_.display_sync = on; }  // au tour suivant
-  // Un réglage de rendu (grade, finition, HDR) a changé : l'image tenue est recomposée au tour suivant, même
-  // si rien d'autre n'a bougé (la présentation est à la demande).
+  void set_display_sync(bool on) { config_.display_sync = on; }  // at the next round
+  // A render setting (grade, finish, HDR) has changed: the held image is recomposed at the next round, even
+  // if nothing else moved (presentation is on demand).
   void request_present() { present_requested_ = true; }
-  // Un réglage que la chaîne applique avant l'anneau (réduction, grade ou débandage faits sur la source,
-  // look) : en pause, l'image tenue est déjà calculée et une recomposition la remontrerait telle quelle. Elle
-  // est recalculée par un seek exact sur sa source, kHeldRefreshUs après le dernier changement (un curseur
-  // tiré ne lance pas un seek par image de l'interface). chain : le réglage agit dans la chaîne quoi qu'il
-  // arrive (réduction) ; sinon seulement si l'image tenue a été gradée ou débandée avant l'anneau.
+  // A setting the chain applies before the ring (reduction, grade or debanding done on the source, look):
+  // while paused, the held frame is already computed and a recomposition would show it again as it was. It is
+  // recomputed by an exact seek on its source, kHeldRefreshUs after the last change (a dragged slider does
+  // not start a seek per interface frame). chain: the setting acts in the chain whatever happens (reduction);
+  // otherwise only if the held frame was graded or debanded before the ring.
   void refresh_held(std::int64_t host_now, bool chain);
   void set_video_latency(std::int64_t latency_us) { config_.video_latency_us = latency_us; }
-  // L'opening et l'ending trouvés sans chapitres (theme_finder.h), posés une fois dans les chapitres.
-  // Les génériques trouvés, posés sur les chapitres du fichier (une nouvelle recherche remplace la
-  // précédente).
+  // The opening and the ending found without chapters (theme_finder.h), put once into the chapters. The
+  // themes found, put onto the file's chapters (a new search replaces the previous one).
   void set_themes(const EpisodeThemes& themes) {
     if (!themes_) file_chapters_ = config_.chapters;
     config_.chapters = with_themes(file_chapters_, themes);
@@ -214,56 +212,57 @@ class Session {
   const std::vector<ChapterMark>& file_chapters() const {
     return themes_ ? file_chapters_ : config_.chapters;
   }
-  double speed() const { return speed_; }  // vitesse de lecture appliquée (1 : aucun calage)
+  double speed() const { return speed_; }  // playback speed applied (1: no lock)
   const StatsSettings& stats_settings() const { return show_stats_; }
-  // Les pistes et la sortie ont changé (piste choisie, HDR) : relues au tour suivant.
+  // The tracks and the output have changed (track chosen, HDR): read again at the next round.
   void set_tracks(std::vector<std::string> tracks);
   void set_output(std::string output);
   void set_header(std::vector<std::string> header);
-  // Un tour : choisit l'image, puis compose et présente seulement si quelque chose a changé
-  // (image neuve, sous-titres, OSD, interface, taille de sortie) ; rien sinon. Rend les slots. Un
-  // refus de l'écran est rendu tel quel : la boucle s'arrête.
+  // One round: chooses the frame, then composes and presents only if something changed (new frame, subtitles,
+  // OSD, interface, output size); nothing otherwise. Returns the slots. A refusal from the screen is returned
+  // as is: the loop stops.
   std::expected<std::optional<PresentRecord>, Refusal> tick(std::int64_t host_now, const UiFrame& ui = {});
-  // Rend tous les slots tenus et arrête les threads.
+  // Returns all the held slots and stops the threads.
   void end();
 
   bool finished() const { return finished_; }
-  // Le refus fatal d'un étage qui a fini la lecture (le premier) : une erreur, pas une fin de
-  // fichier. std::nullopt après une fin normale, un arrêt demandé ou un changement de taille.
+  // The fatal refusal of a stage that ended playback (the first one): an error, not an end of file.
+  // std::nullopt after a normal end, a requested stop or a size change.
   const std::optional<Refusal>& failure() const { return failure_; }
-  // Le dernier refus passager qui touche la lecture (une lecture du fichier reprise, un seek refusé), à dire
-  // à l'écran par un message bref ; rendu une fois. Les refus internes restent au journal et à l'OSD.
+  // The last transient refusal that affects playback (a file read resumed, a refused seek), to be said on
+  // screen by a short message; returned once. Internal refusals stay in the log and the OSD.
   std::optional<Refusal> take_notice() { return std::exchange(notice_, std::nullopt); }
-  // Le délai entre la présentation d'une image et son affichage, tel que choisi pour la sélection des images.
+  // The delay between presenting a frame and its display, as chosen for frame selection.
   std::int64_t visible_delay_us() const { return display_delay_us(display_period()); }
-  // Après un tour sans présentation, combien la boucle peut dormir : jusqu'à l'échéance de la prochaine
-  // image si elle est écrite (une demi-milliseconde avant), 1 ms si son écriture GPU se termine, 4 ms sans
-  // image (son arrivée réveille la boucle).
+  // After a round without presentation, how long the loop can sleep: until the next frame's deadline if it is
+  // written (half a millisecond before), 1 ms if its GPU writing is finishing, 4 ms without a frame (its
+  // arrival wakes the loop).
   std::int64_t idle_wait_us(std::int64_t host_now);
-  // La fenêtre a changé d'écran : nouvelle période et nouvelle fréquence, la synchro les suit.
+  // The window changed screen: new period and new frequency, display sync follows them.
   void set_display(std::int64_t period_us, double hz);
-  // La fréquence et la période adoptées : celles du retour de présentation quand la grille des vblanks est
-  // mesurée (164,78 Hz et non les 165 annoncés), sinon celles données à set_display ; 0 : inconnues.
+  // The adopted frequency and period: those of the presentation feedback when the vblank grid is measured
+  // (164.78 Hz and not the announced 165), otherwise those given to set_display; 0: unknown.
   double display_hz() const { return config_.display_hz; }
   std::int64_t display_period_us() const { return config_.display_period_us; }
-  bool resize_asked() const { return resized_; }  // la source a changé de taille : rouvrir la chaîne
-  bool quit_asked() const { return quit_; }       // q ou fenêtre fermée, pas la fin du fichier
+  bool resize_asked() const { return resized_; }  // the source changed size: reopen the chain
+  bool quit_asked() const { return quit_; }       // q or window closed, not the end of the file
   bool paused() const { return paused_; }
-  // P3.45 : fenêtré, l'image passe par le compositeur, une trame de plus avant l'écran.
+  // Windowed, the image goes through the compositor, one more frame before the screen.
   void set_composited(bool composited) { composited_ = composited; }
   std::uint32_t epoch() const { return epoch_; }
-  // La dernière image reçue du GPU pour l'époque en cours (la plus avancée de la file) ; nullptr : aucune.
+  // The last frame received from the GPU for the current epoch (the most advanced in the queue); nullptr:
+  // none.
   const RingFrame* newest_frame() const { return newest_ && newest_->epoch == epoch_ ? &*newest_ : nullptr; }
   const FrameStats& stats() const { return stats_; }
   const std::vector<std::string>& refusals() const { return refusals_; }
   std::vector<std::string> osd_lines() const;
-  // Les lignes de l'OSD recomposées au plus toutes les kOsdPeriodUs : vrai si elles ont changé.
+  // The OSD lines recomposed at most every kOsdPeriodUs: true if they changed.
   bool refresh_osd(std::int64_t host_now);
-  // Ce que la barre de lecture montre : la position (la cible d'un seek en cours, sinon l'image à
-  // l'écran), la durée, la pause, le plein écran, les statistiques.
+  // What the playback bar shows: the position (the target of a seek in progress, otherwise the frame on
+  // screen), the duration, the pause, full screen, the statistics.
   ControlsView view() const;
-  // Le début de la réplique d'avant (direction −1) ou de la suivante (+1), d'après la dernière image de
-  // sous-titres reçue ; rien sans sous-titres, ou sans réplique de ce côté (cmd::SubtitleSeek).
+  // The start of the previous line (direction −1) or the next one (+1), according to the last subtitle image
+  // received; nothing without subtitles, or without a line on that side (cmd::SubtitleSeek).
   std::optional<std::int64_t> subtitle_line(int direction) const {
     return direction < 0 ? previous_line_us_ : next_line_us_;
   }
@@ -273,8 +272,8 @@ class Session {
   void on_frame(const RingFrame& frame);
   void on_subtitles(subs::SubtitleFrame&& frame);
   void on_refusal(const StageRefusal& refusal);
-  // La source a abandonné la lecture (disque débranché, partage perdu) : sa fin de flux n'est pas la fin de
-  // la vidéo. Un échec, qui se dit et n'enchaîne pas l'épisode suivant (A13-02).
+  // The source abandoned playback (drive unplugged, share lost): its end of stream is not the end of the
+  // video. A failure, which says so and does not move on to the next episode.
   void on_stream_ended(const StreamEnded& end) {
     if (end.epoch != epoch_) return;
     stream_ended_ = true;
@@ -282,148 +281,147 @@ class Session {
   }
   void request_subtitles(const RingFrame& frame);
   void retire(const RingFrame& frame);
-  void retire_written();  // les images rendues avant d'être écrites, qui le sont maintenant
-  void measure_latency(std::int64_t host_now);  // les images écrites depuis le tour d'avant
+  void retire_written();                        // the frames returned before being written, which are now
+  void measure_latency(std::int64_t host_now);  // the frames written since the previous round
   void choose(std::int64_t host_now);
-  bool step_from_queue();  // P3.42 : image suivante de la file, en pause, sans seek
+  bool step_from_queue();  // next frame of the queue, while paused, without a seek
   void check_end(std::int64_t host_now);
   ShowRequest show_request(const UiFrame& ui, const subs::SubtitleFrame* subtitles) const;
   bool repeats_expected() const;
   std::optional<PairTint> pair_tint_now() const;
-  // Une présentation vient d'être rendue. Si c'est la première image d'une époque, l'horloge part de son pts
-  // maintenant, et --seconds compte d'ici : partie au choix de l'image, elle courrait pendant ce premier
-  // rendu (la compilation des shaders, plus d'une seconde sous lavapipe sans cache) et la lecture sauterait
-  // autant d'images.
+  // A presentation has just been rendered. If it is the first frame of an epoch, the clock starts from its
+  // pts now, and --seconds counts from here: started at the frame choice, it would run during this first
+  // render (shader compilation, more than a second under lavapipe without a cache) and playback would skip as
+  // many frames.
   void shown_at(std::int64_t at_us) {
     shown_once_ = true;
     shown_at_us_ = at_us;
-    if (!fresh_) last_repeat_host_us_ = at_us;  // une image représentée (repeats_expected)
+    if (!fresh_) last_repeat_host_us_ = at_us;  // a frame presented again (repeats_expected)
     if (!start_pts_) return;
     if (!paused_) send_play(epoch_, *start_pts_);
     if (!playing_since_us_) playing_since_us_ = at_us;
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
-  // Play et Pause à l'horloge ; refusés (boîte audio pleine), redits par retry_clock à chaque tour (A13-06).
+  // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
   void send_play(std::uint32_t epoch, std::int64_t media_us);
   void send_pause();
   void retry_clock();
-  void retry_pending(
-      std::int64_t host_now);      // seeks et commandes d'horloge refusés, au tour qui leur revient
-  void resume();                   // cmd::Play
-  void step_frame(int direction);  // cmd::StepFrame
-  void frame_lines(std::vector<std::string>& lines) const;  // les lignes des images de l'OSD
-  void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // celles de la chaîne
+  void retry_pending(std::int64_t host_now);  // refused seeks and clock commands, at the round that is theirs
+  void resume();                              // cmd::Play
+  void step_frame(int direction);             // cmd::StepFrame
+  void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
+  void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
   struct ClockRetry {
     bool play = false;
     std::uint32_t epoch = 0;
     std::int64_t media_us = 0;
   };
   std::optional<ClockRetry> clock_retry_;
-  // Le dernier pas vers l'avant : l'image d'où il partait et sa cible (A13-05).
+  // The last step forward: the frame it started from and its target.
   struct StepMark {
     std::int64_t from_pts_us = 0;
     std::int64_t target_us = 0;
   };
   std::optional<StepMark> last_step_;
-  bool stepped_in_queue_ = false;  // P3.42 : un pas pris dans la file, l'audio resté à la pause (A13-07)
-  // Seek refusé par la source sans position retrouvée : l'instant où il est rejoué, et le délai suivant
-  // (A13-08).
+  bool stepped_in_queue_ = false;  // a step taken from the queue, the audio left paused
+  // Seek refused by the source without a position found again: the instant it is replayed, and the next
+  // delay.
   std::optional<std::int64_t> seek_lost_at_us_;
   std::int64_t seek_lost_wait_us_ = 2'000'000;
 
   SessionConfig config_;
-  std::optional<EpisodeThemes> themes_;     // set_themes déjà passé
-  std::vector<ChapterMark> file_chapters_;  // les chapitres d'avant set_themes
+  std::optional<EpisodeThemes> themes_;     // set_themes already passed
+  std::vector<ChapterMark> file_chapters_;  // the chapters from before set_themes
   Stages& stages_;
   Screen& screen_;
   const MasterClock& clock_;
 
   std::uint32_t epoch_ = 0;
-  bool prerolling_ = true;                        // l'époque n'a pas encore d'image montrée
-  std::optional<std::int64_t> preroll_since_us_;  // la première image de l'époque attend ses sous-titres
-  bool composited_ = false;                       // P3.45 : fenêtré, une trame du compositeur avant l'écran
-  bool stepped_ = false;  // P3.42 : une image avancée en pause, à montrer au prochain tour
-  bool paused_ = false;   // pause demandée par l'utilisateur
+  bool prerolling_ = true;                        // the epoch has no shown frame yet
+  std::optional<std::int64_t> preroll_since_us_;  // the epoch's first frame is waiting for its subtitles
+  bool composited_ = false;                       // windowed, one compositor frame before the screen
+  bool stepped_ = false;  // a frame stepped forward while paused, to show at the next round
+  bool paused_ = false;   // pause requested by the user
   bool stream_ended_ = false;
   bool finished_ = false;
   std::optional<Refusal> failure_;
-  std::optional<Refusal> read_lost_;  // lecture abandonnée par la source dans l'époque courante (A13-02)
+  std::optional<Refusal> read_lost_;  // playback abandoned by the source in the current epoch
   bool resized_ = false;
   bool quit_ = false;
-  EditionPlan plan_;                             // A14-03 : les parties d'une édition ordonnée
-  bool plan_jump_ = false;                       // le seek en cours vient du plan : il ne le recalcule pas
-  std::optional<std::int64_t> pending_seek_us_;  // cible du dernier seek, jusqu'à sa première image
-  // Seek dont une boîte a refusé le Flush ou le Seek : rejoué par tick, jusqu'à ce que tout passe.
+  EditionPlan plan_;                             // the parts of an ordered edition
+  bool plan_jump_ = false;                       // the seek in progress comes from the plan: it does not
+                                                 // recompute it
+  std::optional<std::int64_t> pending_seek_us_;  // target of the last seek, until its first frame
+  // Seek for which a box refused the Flush or the Seek: replayed by tick, until everything goes through.
   struct SeekRetry {
     std::int64_t target_us = 0;
     bool exact = false;
     std::int64_t at_us = 0;
   };
   std::optional<SeekRetry> retry_seek_;
-  std::int64_t last_tick_us_ = 0;  // instant hôte du dernier tick
-  std::int64_t input_at_us_ = 0;   // la plus ancienne entrée pas encore présentée (UiFrame::input_at_us)
-  std::optional<std::int64_t> clock_stalled_since_us_;  // des images attendent une horloge arrêtée
+  std::int64_t last_tick_us_ = 0;  // host instant of the last tick
+  std::int64_t input_at_us_ = 0;   // the oldest input not yet presented (UiFrame::input_at_us)
+  std::optional<std::int64_t> clock_stalled_since_us_;  // frames are waiting for a stopped clock
   std::int64_t audio_stall_grace_us_ = 1'500'000;
 
   FrameQueue queue_;
   std::optional<RingFrame> newest_;   // newest_frame
-  std::optional<RingFrame> current_;  // montrée, slot tenu par main
-  std::vector<RingFrame> late_;       // réservé une fois, réutilisé à chaque tour
+  std::optional<RingFrame> current_;  // shown, slot held by main
+  std::vector<RingFrame> late_;       // reserved once, reused at each round
   core::VsyncPicker vsync_picker_;    // SessionConfig::vsync_index
-  std::int64_t target_host_us_ = 0;   // l'instant hôte où le pts de l'image choisie tombe (0 : aucun)
+  std::int64_t target_host_us_ = 0;   // the host instant where the chosen frame's pts falls (0: none)
   std::optional<RingFrame> pick(const ClockSnapshot& now, std::int64_t host_now, std::int64_t lead_us);
-  std::vector<RingFrame> unwritten_;   // rendues par main avant d'être écrites : parties une fois écrites
-  std::vector<RingFrame> unmeasured_;  // reçues, pas encore vues écrites : leur retard reste à mesurer
+  std::vector<RingFrame> unwritten_;   // returned by main before being written: sent once written
+  std::vector<RingFrame> unmeasured_;  // received, not yet seen written: their lag remains to be measured
   SubtitleQueue subtitles_{kMaxKeptSubtitles};
   std::optional<std::int64_t> previous_line_us_;  // subtitle_line
   std::optional<std::int64_t> next_line_us_;
-  std::size_t subtitle_requests_ = 0;  // demandes de l'époque sans réponse
-  // La plus récente image dont la demande a dû attendre une réponse : la seule qui compte, les
-  // précédentes auraient donné des sous-titres déjà périmés.
+  std::size_t subtitle_requests_ = 0;  // requests of the epoch without an answer
+  // The most recent frame whose request had to wait for an answer: the only one that counts, the previous
+  // ones would have given subtitles already out of date.
   std::optional<RingFrame> subtitle_waiting_;
-  // Sous-titres d'une image tenue : sans image neuve, un plan fixe les figerait. Le pts de la dernière
-  // demande avance sur la grille des sources tant que l'horloge dépasse l'image montrée de plus d'une
-  // période.
+  // Subtitles of a held frame: without a new frame, a still shot would freeze them. The pts of the last
+  // request moves forward on the source grid as long as the clock is ahead of the shown frame by more than
+  // one period.
   std::optional<std::int64_t> subtitle_pts_;
-  std::optional<std::int64_t>
-      held_subtitle_pts_;  // le pts à lire pendant une tenue ; vide : celui de l'image
-  // Les changements de la piste annoncés par les réponses (SubtitleFrame::next_change_us), pas encore
-  // demandés : chacun l'est à son instant exact, kSubtitleChangeLeadUs avant que l'horloge l'atteigne.
+  std::optional<std::int64_t> held_subtitle_pts_;  // the pts to read during a hold; empty: the frame's
+  // The track changes announced by the answers (SubtitleFrame::next_change_us), not yet requested: each one
+  // is requested at its exact instant, kSubtitleChangeLeadUs before the clock reaches it.
   std::vector<std::int64_t> subtitle_changes_;
   void note_subtitle_change(std::optional<std::int64_t> change_us);
   void request_changes(const ClockSnapshot& now, std::int64_t host_now);
-  // L'instant des sous-titres de la présentation de ce tour : celui de l'horloge quand elle paraîtra, jamais
-  // avant l'image montrée ; en pause ou sans horloge, celui de l'image.
+  // The subtitle instant of this round's presentation: the clock's when it appears, never before the shown
+  // frame; while paused or without a clock, the frame's.
   std::int64_t subtitle_time(std::int64_t host_now) const;
   void follow_subtitles(std::int64_t host_now, const UiFrame& ui);
-  // La place des sous-titres (session_subtitles.cpp) : la cible d'une demande, et l'image à l'écran qui
-  // redemande les siens quand la taille de sortie change (A24-20, en pause aussi) ou quand la barre du
-  // lecteur paraît ou disparaît (A24-19 : libass monte les dialogues, pas les panneaux).
+  // The placement of the subtitles (session_subtitles.cpp): the target of a request, and the frame on screen
+  // that requests its own again when the output size changes (while paused too) or when the player's bar
+  // appears or disappears (libass lifts the dialogue, not the signs).
   subs::RenderTarget subtitle_target(OutputSize size);
   void place_subtitles(const UiFrame& ui);
-  OutputSize placed_size_;  // taille de la dernière demande
-  float line_lift_ = 0.0F;  // montée demandée à libass (controls.h, line_lift)
-  // L'image tenue se représente à intervalles égaux sous le plancher du VRR : l'intervalle voulu, 0 si
-  // inactif.
+  OutputSize placed_size_;  // size of the last request
+  float line_lift_ = 0.0F;  // lift requested from libass (controls.h, line_lift)
+  // The held image is presented again at equal intervals under the VRR floor: the wanted interval, 0 if
+  // inactive.
   std::int64_t floor_step_us_now(std::int64_t host_now) const;
-  void begin_tick(std::int64_t host_now, std::int64_t input_at_us);  // UiFrame::input_at_us gardée
-  std::int64_t input_shown(std::int64_t present_us);                 // PresentRecord::input_us, puis oubliée
+  void begin_tick(std::int64_t host_now, std::int64_t input_at_us);  // UiFrame::input_at_us kept
+  std::int64_t input_shown(std::int64_t present_us);                 // PresentRecord::input_us, then
+                                                                     // forgotten
 
-  bool fresh_ = false;       // ce tour montre une image neuve
-  bool shown_once_ = false;  // une présentation a eu lieu : la suivante seulement si ça change
-  // Ce que montraient les sous-titres de la dernière présentation : une réponse plus récente au
-  // même contenu (même atlas, mêmes rectangles) ne recompose pas l'écran.
+  bool fresh_ = false;       // this round shows a new frame
+  bool shown_once_ = false;  // a presentation has taken place: the next one only if something changes
+  // What the subtitles of the last presentation showed: a more recent answer with the same content (same
+  // atlas, same rectangles) does not recompose the screen.
   struct SubtitleLook {
-    std::uint64_t generation = 0;  // 0 : aucun sous-titre
+    std::uint64_t generation = 0;  // 0: no subtitle
     std::vector<subs::SubtitleRect> rects;
     friend bool operator==(const SubtitleLook&, const SubtitleLook&) = default;
   };
   static SubtitleLook look_of(const subs::SubtitleFrame* frame);
   static bool same_look(const SubtitleLook& shown, const subs::SubtitleFrame* frame);
-  // Les sous-titres de l'image montrée à ce tour : le défaut du clignotement (une image sans réponse alors
-  // que d'autres attendent, compté à la présentation, B13-04) et le changement d'aspect, comparé en place
-  // (B13-08).
+  // The subtitles of the frame shown at this round: the flicker defect (a frame without an answer while
+  // others are waiting, counted at presentation) and the change of appearance, compared in place.
   struct SubtitleTick {
     const subs::SubtitleFrame* frame = nullptr;
     bool gap = false;
@@ -431,12 +429,12 @@ class Session {
   };
   SubtitleTick subtitles_now(std::int64_t host_now);
   SubtitleLook shown_subtitles_;
-  OutputSize shown_size_;         // taille de sortie de la dernière présentation
-  std::int64_t shown_at_us_ = 0;  // instant hôte de la dernière présentation
+  OutputSize shown_size_;         // output size of the last presentation
+  std::int64_t shown_at_us_ = 0;  // host instant of the last presentation
   bool present_requested_ = false;
-  std::optional<std::int64_t> refresh_at_us_;  // refresh_held : le seek de l'image tenue, à cette heure
+  std::optional<std::int64_t> refresh_at_us_;  // refresh_held: the seek of the held frame, at this time
   void refresh_due(std::int64_t host_now);
-  // L'interface et l'OSD attendent l'image neuve quand elle est proche (overlay_hold.h, A24-02).
+  // The interface and the OSD wait for the new frame when it is close (overlay_hold.h).
   OverlayHold overlay_;
   bool overlay_due(std::int64_t host_now, const UiFrame& ui, bool& osd_changed) {
     const bool hold =
@@ -448,53 +446,53 @@ class Session {
     if (due.ui) stats_.ui_wait.add(host_now - std::exchange(ui_since_us_, 0));
     return due.ui;
   }
-  std::int64_t ui_since_us_ = 0;                  // le premier changement de l'interface pas encore présenté
-  bool shown_ui_ = false;                         // la dernière présentation avait une interface
-  StatsSettings show_stats_;                      // mesures affichées
-  std::vector<std::string> osd_;                  // relu toutes les kOsdPeriodUs
-  std::optional<std::int64_t> osd_at_us_;         // rien : à relire au prochain tour
-  std::optional<std::int64_t> playing_since_us_;  // instant hôte de la première image
-  std::optional<std::int64_t> start_pts_;         // première image choisie, horloge pas encore partie
+  std::int64_t ui_since_us_ = 0;                  // the first interface change not yet presented
+  bool shown_ui_ = false;                         // the last presentation had an interface
+  StatsSettings show_stats_;                      // displayed measurements
+  std::vector<std::string> osd_;                  // read again every kOsdPeriodUs
+  std::optional<std::int64_t> osd_at_us_;         // nothing: to read again at the next round
+  std::optional<std::int64_t> playing_since_us_;  // host instant of the first frame
+  std::optional<std::int64_t> start_pts_;         // first frame chosen, clock not started yet
   std::int64_t last_fresh_host_us_ = 0;
-  std::int64_t last_repeat_host_us_ = 0;  // instant hôte de la dernière présentation sans image neuve
+  std::int64_t last_repeat_host_us_ = 0;  // host instant of the last presentation without a new frame
   bool fullscreen_done_ = false;
   FrameStats stats_;
-  ReadySeen ready_seen_;               // l'heure où chaque image a été vue écrite (cadence_watch.h)
-  std::vector<std::string> refusals_;  // derniers refus, pour l'OSD
-  std::optional<Refusal> notice_;      // voir take_notice()
+  ReadySeen ready_seen_;               // the time each frame was seen written (cadence_watch.h)
+  std::vector<std::string> refusals_;  // last refusals, for the OSD
+  std::optional<Refusal> notice_;      // see take_notice()
 
-  // La période attendue entre deux images neuves, 0 si inconnue ; et la mesure d'une image neuve,
-  // à l'instant où elle paraît.
+  // The expected period between two new frames, 0 if unknown; and the measurement of a new frame, at the
+  // instant it appears.
   std::int64_t pacing_period_us() const;
   void pace(const RingFrame& frame, std::int64_t visible_us);
-  // Synchro sur l'écran : la vitesse qui cale la sortie, demandée quand elle change.
+  // Display sync: the speed that locks the output, requested when it changes.
   void follow_display();
-  // Le remplissage de la file de l'écran, lissé : une acquisition qui a attendu une image libre (plus d'un
-  // quart de période, et au moins kAcquireBlockedUs) a trouvé la file FIFO pleine (B13-02 : c'est
-  // l'acquisition qui attend l'écran, pas swap_buffers).
+  // The filling of the screen's queue, smoothed: an acquisition that waited for a free image (more than a
+  // quarter of a period, and at least kAcquireBlockedUs) found the FIFO queue full (it is the acquisition
+  // that waits for the screen, not swap_buffers).
   void note_queue_wait(std::int64_t acquire_us, std::int64_t period);
-  std::int64_t display_period() const;  // la période de l'écran, connue, mesurée ou supposée
+  std::int64_t display_period() const;  // the screen's period, known, measured or assumed
   std::int64_t display_delay_us(std::int64_t period) const;
-  // L'avance du choix d'image par seuil de pts : le délai d'affichage et une demi-période d'arrondi.
+  // The lead of the frame choice by pts threshold: the display delay and half a period of rounding.
   std::int64_t pick_lead_us(std::int64_t period) const { return display_delay_us(period) + period / 2; }
-  // L'instant hôte où pts tombe sur l'horloge.
+  // The host instant where pts falls on the clock.
   static std::int64_t host_of(const ClockSnapshot& now, std::int64_t host_now, std::int64_t pts_us);
-  // Du choix à l'apparition, sans l'attente moyenne du vsync (C13-04) : le vblank où paraît une image
-  // présentée maintenant est le premier après ce délai.
+  // From choice to appearance, without the average vsync wait: the vblank where a frame presented now appears
+  // is the first after this delay.
   std::int64_t appear_delay_us(std::int64_t period) const;
-  std::int64_t source_period() const;            // la période de la source, ou 24 i/s faute de mieux
-  bool media_over(std::int64_t host_now) const;  // l'horloge a passé la fin du média (C13-03)
+  std::int64_t source_period() const;            // the source's period, or 24 fps for want of better
+  bool media_over(std::int64_t host_now) const;  // the clock has passed the end of the media
 
   double speed_ = 1.0;
-  // Calage de phase de la vitesse calée (A12-06) : nourri par la position des images neuves sur la grille
-  // mesurée des vblanks, seulement quand la vitesse est calée sur l'écran (speed_locked_).
+  // Phase alignment of the locked speed: fed by the position of the new frames on the measured vblank grid,
+  // only when the speed is locked onto the screen (speed_locked_).
   core::PhaseTrim phase_trim_;
   bool speed_locked_ = false;
-  double queue_fill_ = 0.0;  // part récente des présentations qui ont attendu une place en file
-  // B13-03 : la file tenue pour pleine, avec hystérésis (entrée au-dessus de 0,6, sortie sous 0,4) : sans
-  // elle, un remplissage autour de 0,5 ferait changer le délai visible d'une période à chaque présentation.
+  double queue_fill_ = 0.0;  // recent share of presentations that waited for a place in the queue
+  // The queue taken as full, with hysteresis (entering above 0.6, leaving under 0.4): without it, a filling
+  // around 0.5 would change the visible delay by a period at each presentation.
   bool queue_full_ = false;
-  std::int64_t presented_seq_ = 0;  // présentations réussies (PresentRecord::seq)
+  std::int64_t presented_seq_ = 0;  // successful presentations (PresentRecord::seq)
 };
 
 }  // namespace kirari::app::play

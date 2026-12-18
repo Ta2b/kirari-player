@@ -1,7 +1,7 @@
-// Câblage des threads de la lecture vus du thread main : les boîtes à qui la session
-// parle (ThreadStages), ce que les threads lui renvoient (MainMail), l'horloge hôte qui
-// remplace l'audio quand le fichier n'a pas de piste audio ou quand l'écran mène, et l'horloge
-// que lisent la session et le thread gpu (LeadClock).
+// Wiring of the playback threads as seen from the main thread: the mailboxes the session talks to
+// (ThreadStages), what the threads send back to it (MainMail), the host clock that replaces audio when the
+// file has no audio track or when the screen leads, and the clock the session and the gpu thread read
+// (LeadClock).
 #pragma once
 
 #include <atomic>
@@ -28,20 +28,20 @@ class SubtitleLead;
 
 // --- Horloges ---
 
-// Horloge maître sans piste audio, ou quand l'écran mène : le temps hôte, mis en marche et arrêté
-// par la session, à la vitesse qui cale la sortie sur les vsyncs (1 sinon).
+// Master clock without an audio track, or when the screen leads: host time, started and stopped by the
+// session, at the speed that aligns the output with the vsyncs (1 otherwise).
 class HostClock final : public MasterClock {
  public:
   ClockSnapshot snapshot() const override;
-  // Part de media_us ; keep_position : d'où elle s'est arrêtée si c'est la même époque (la reprise
-  // quand l'écran mène et que l'audio la suit, comme l'audio maître reprend d'où il s'est arrêté).
+  // Starts from media_us; keep_position: from where it stopped if it is the same epoch (resuming when the
+  // screen leads and audio follows it, as master audio resumes from where it stopped).
   void start(std::uint32_t epoch, std::int64_t media_us, std::int64_t host_us, bool keep_position = false);
   void pause(std::int64_t host_us);
   void flush(std::uint32_t epoch);
-  // Vitesse : tout de suite si l'horloge court (depuis sa position à host_us), sinon au départ.
+  // Speed: at once if the clock is running (from its position at host_us), otherwise at the start.
   void set_rate(double rate, std::int64_t host_us);
-  // Reprend la position d'une autre horloge à host_us, en marche ou non : le passage de l'audio
-  // maître à l'écran maître ne fait ni saut ni retour.
+  // Takes the position of another clock at host_us, running or not: the switch from master audio to master
+  // screen makes neither a jump nor a step back.
   void adopt(const ClockSnapshot& from, bool running, std::int64_t host_us);
 
  private:
@@ -50,9 +50,9 @@ class HostClock final : public MasterClock {
   double rate_ = 1.0;
 };
 
-// L'horloge que lisent la session et le thread gpu quand le fichier a du son : celle de l'audio,
-// ou l'horloge hôte quand l'écran mène (synchro sur l'écran, ThreadStages::set_speed). Le choix
-// change en pleine lecture ; les deux horloges vivent aussi longtemps qu'elle.
+// The clock the session and the gpu thread read when the file has sound: audio's, or the host clock when the
+// screen leads (sync to the screen, ThreadStages::set_speed). The choice changes in the middle of playback;
+// both clocks live as long as it does.
 class LeadClock final : public MasterClock {
  public:
   LeadClock(std::shared_ptr<const MasterClock> audio, std::shared_ptr<const MasterClock> host)
@@ -67,14 +67,14 @@ class LeadClock final : public MasterClock {
   std::atomic<bool> host_leads_{false};
 };
 
-// --- Courrier vers main ---
+// --- Mail to main ---
 
-// Ce que les autres threads envoient à main, depuis leur thread, dans sa boîte.
+// What the other threads send to main, from their thread, into its mailbox.
 class MainMail final : public RingSink, public subs::SubtitleSink, public media::SourceListener {
  public:
-  // audio, s'il existe, reçoit EndOfStream avec la fin du flux.
+  // audio, if it exists, receives EndOfStream with the end of the stream.
   MainMail(MainInbox& inbox, audio::AudioThread* audio) : inbox_(inbox), audio_(audio) {}
-  // Avant le départ du thread source, seul à appeler end_of_stream.
+  // Before the source thread starts, the only one to call end_of_stream.
   void attach_audio(audio::AudioThread* audio) { audio_ = audio; }
   void attach_video(VideoStage* video) { video_ = video; }
 
@@ -84,7 +84,7 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   void end_of_stream(std::uint32_t epoch) override;
   void failed(const Refusal& refusal) override;
 
-  // Rapporteur d'un thread : ses refus vont à l'OSD, son arrêt arrête la lecture.
+  // A thread's reporter: its refusals go to the OSD, its stop stops playback.
   ThreadReport reporter(std::string stage);
   void report(std::string stage, const Refusal& refusal, bool fatal);
 
@@ -94,32 +94,31 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   VideoStage* video_ = nullptr;
 };
 
-// --- Ordres vers les threads ---
+// --- Orders to the threads ---
 
 struct StageLinks {
   media::SourceInbox* source = nullptr;
   VideoStage* video = nullptr;
-  audio::AudioThread* audio = nullptr;  // nullptr : pas de piste audio, l'horloge hôte mène
+  audio::AudioThread* audio = nullptr;  // nullptr: no audio track, the host clock leads
   AudioBridge* audio_bridge = nullptr;
-  std::shared_ptr<subs::SubsInbox> subs;  // nullptr : pas de sous-titres
-  // Toujours : maître sans audio ; avec audio, prête à mener quand l'écran se cale (lead).
+  std::shared_ptr<subs::SubsInbox> subs;  // nullptr: no subtitles
+  // Always: master without audio; with audio, ready to lead when the screen aligns (lead).
   std::shared_ptr<HostClock> host_clock;
-  LeadClock* lead = nullptr;  // avec audio : qui mène, l'audio ou l'horloge hôte
-  // nullptr : pas de piste de sous-titres du conteneur. Suit les seeks et les demandes de rendu
-  // (A17-05, A17-06).
+  LeadClock* lead = nullptr;  // with audio: who leads, audio or the host clock
+  // nullptr: no container subtitle track. Follows the seeks and the render requests.
   SubtitleLead* subs_lead = nullptr;
 };
 
-// Un délai audio négatif fait entendre le son avant l'image : pour que l'image voulue soit montrée,
-// la source doit lire |délai| de son plus loin que l'image, donc garder autant d'images décodées en
-// attente. Passé ce délai, la file d'images (huit au plus) est pleine avant que l'audio n'ait son
-// avance : l'horloge audio s'arrête faute de son, l'image attend l'horloge et la source attend
-// l'image (blocage de 1,5 s à chaque départ et chaque seek, puis « audio absent »). Au-delà de ce
-// délai l'horloge hôte mène d'emblée, l'audio s'y cale avec son avance.
+// A negative audio delay makes the sound heard before the frame: for the wanted frame to be shown, the source
+// must read |delay| of sound further than the frame, hence keep as many decoded frames waiting. Past this
+// delay, the frame queue (eight at most) is full before audio has its lead: the audio clock stops for lack of
+// sound, the frame waits for the clock and the source waits for the frame (a 1.5 s stall at each start and
+// each seek, then "audio missing"). Beyond this delay the host clock leads from the outset, audio aligns to
+// it with its lead.
 inline constexpr std::int64_t kEarlyAudioUs = 60'000;
 
-// Qui mène : l'horloge hôte (vitesse de calage autre que 1, audio perdu, ou son en avance de plus de
-// kEarlyAudioUs) ou l'audio.
+// Who leads: the host clock (alignment speed other than 1, audio lost, or sound ahead by more than
+// kEarlyAudioUs) or audio.
 constexpr bool host_must_lead(double speed, bool audio_lost, std::int64_t audio_delay_us) {
   return speed != 1.0 || audio_lost || audio_delay_us <= -kEarlyAudioUs;
 }
@@ -143,11 +142,11 @@ class ThreadStages final : public Stages {
  private:
   StageLinks links_;
   std::uint32_t flushed_epoch_ = 0;
-  bool playing_ = false;             // play depuis la dernière pause : l'horloge hôte reprise court
-  double speed_ = 1.0;               // dernière vitesse acceptée par set_speed
-  bool audio_lost_ = false;          // l'horloge hôte mène faute d'audio, jusqu'au prochain Flush
-  bool master_pending_ = false;      // l'audio n'a pas reçu SyncTo{host_clock} (boîte pleine) : à refaire
-  std::int64_t audio_delay_us_ = 0;  // dernier délai audio demandé (host_must_lead)
+  bool playing_ = false;             // play since the last pause: the resumed host clock is running
+  double speed_ = 1.0;               // last speed accepted by set_speed
+  bool audio_lost_ = false;          // the host clock leads for lack of audio, until the next Flush
+  bool master_pending_ = false;      // audio has not received SyncTo{host_clock} (full mailbox): to redo
+  std::int64_t audio_delay_us_ = 0;  // last requested audio delay (host_must_lead)
 };
 
 }  // namespace kirari::app::play

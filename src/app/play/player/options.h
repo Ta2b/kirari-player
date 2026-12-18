@@ -1,19 +1,18 @@
-// Options de « kirari play <fichier> » : ce que la tranche verticale lit sur la ligne de
-// commande, et rien d'autre (aucune variable d'environnement).
+// Options of "kirari play <file>": what the player reads on the command line, and nothing else (no
+// environment variable).
 //
-//   kirari play <fichier> [--model=FICHIER.onnx] [--no-upscale] [--window=LxH] [--fullscreen]
-//                      [--start=S] [--seconds=S] [--fullscreen-after=S] [--stats=FICHIER]
-//                      [--snapshot=FICHIER.ppm] [--snapshot-at=S] [--keys=S:touche,…]
-//                      [--work-height=N] [--rife=N] [--rife-model=FICHIER.onnx]
+//   kirari play <file> [--model=FILE.onnx] [--no-upscale] [--window=WxH] [--fullscreen]
+//                      [--start=S] [--seconds=S] [--fullscreen-after=S] [--stats=FILE]
+//                      [--snapshot=FILE.ppm] [--snapshot-at=S] [--keys=S:key,…]
+//                      [--work-height=N] [--rife=N] [--rife-model=FILE.onnx]
 //                      [--truehdr-peak=NITS]
-//                      [--first-run] [--mute] [--data-dir=DOSSIER] [--bench-level=auto|0..4]
-//                      [--bench-out=FICHIER]
-//   kirari bench <fichier> [--seconds=S] [--report=FICHIER] [--windowed]
+//                      [--first-run] [--mute] [--data-dir=FOLDER] [--bench-level=auto|0..4]
+//                      [--bench-out=FILE]
+//   kirari bench <file> [--seconds=S] [--report=FILE] [--windowed]
 //   kirari --register | --unregister
 //
-// Le modèle par défaut est celui du lecteur actuel du propriétaire (AnimeJaNai, slot par
-// défaut de animejanai.conf) : SPAN V3.1 Sharp1 Performance, ×2. Il est lu en place, en
-// lecture seule, jamais copié dans le dépôt.
+// The default model is AnimeJaNai's SPAN V3.1 Sharp1 Performance, ×2. It is read in place, read-only, never
+// copied into the repository.
 #pragma once
 
 #include <cstdint>
@@ -35,11 +34,11 @@
 
 namespace kirari::app::play {
 
-// --- Modèles, facteurs et bornes ---
+// --- Models, factors and bounds ---
 
 inline constexpr std::string_view kDefaultModelFile =
     "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx";
-// RIFE par défaut : RIFE 4.22 lite, lu en place comme SPAN.
+// Default RIFE: RIFE 4.22 lite, read in place like SPAN.
 inline constexpr std::string_view kDefaultRifeFile = "rife_v4.22_lite.onnx";
 inline constexpr int kMaxSnapshotFrames = 240;
 
@@ -48,218 +47,215 @@ inline constexpr core::Range<int> kWindowSide{64, 16384};
 inline constexpr core::Range<std::int64_t> kSeconds{0, std::int64_t{24} * 3600};
 }  // namespace limits
 
-// --- Options de « kirari play » ---
+// --- Options of "kirari play" ---
 
-// --register, --unregister : le lecteur s'inscrit auprès du système (« Ouvrir avec », lecteur par
-// défaut : default_player.h) ou retire son inscription, puis quitte, sans fichier.
+// --register, --unregister: the player registers with the system ("Open with", default player:
+// default_player.h) or removes its registration, then quits, without a file.
 enum class Registration : std::uint8_t { None, Register, Unregister };
 
-inline constexpr double kDefaultKdeSdrNits = 200.0;  // la luminosité SDR de KDE par défaut
+inline constexpr double kDefaultKdeSdrNits = 200.0;  // KDE's default SDR brightness
 
-// --motion : RIFE, DistilDRBA ou GMFSS union seul (settings.h : MotionEngine, que ce fichier ne voit pas).
+// --motion: RIFE, DistilDRBA or GMFSS union alone (settings.h: MotionEngine, which this file does not see).
 enum class MotionChoice : std::uint8_t { Rife, DistilDrba, Gmfss };
 
 enum class RelaunchedFor : std::uint8_t { None, GpuLost, EngineUpdated, Settings };
-// Le texte de --relaunched= ; vide pour None.
+// The text of --relaunched=; empty for None.
 std::string_view relaunched_name(RelaunchedFor reason);
 
 struct PlayOptions {
-  std::filesystem::path file;                  // vide : l'écran d'accueil choisit la vidéo
-  std::optional<std::filesystem::path> model;  // --model : absent, celui du lecteur actuel
-  bool upscale = true;                         // --no-upscale : image source telle quelle
+  std::filesystem::path file;                  // empty: the home screen chooses the video
+  std::optional<std::filesystem::path> model;  // --model: absent, the default one
+  bool upscale = true;                         // --no-upscale: source image as is
   int window_width = 1280;                     // --window=LxH
   int window_height = 720;
-  bool fullscreen = false;                     // --fullscreen : plein écran dès l'ouverture
-  bool hidden = false;                         // --hidden : fenêtre cachée (essais silencieux du benchmark)
-  std::int64_t start_us = 0;                   // --start=S : position de départ
-  std::int64_t stop_after_us = 0;              // --seconds=S : quitte après S s de lecture ; 0 jamais
-  std::int64_t fullscreen_after_us = 0;        // --fullscreen-after=S : bascule après S s ; 0 jamais
-  std::optional<std::filesystem::path> stats;  // --stats : une ligne par image présentée
-  std::optional<std::filesystem::path> snapshot;  // --snapshot : la fenêtre en PPM, une fois
-  // --snapshot-at=S : après S s de lecture (ou de construction).
+  bool fullscreen = false;                        // --fullscreen: full screen from the opening
+  bool hidden = false;                            // --hidden: hidden window (silent benchmark runs)
+  std::int64_t start_us = 0;                      // --start=S: starting position
+  std::int64_t stop_after_us = 0;                 // --seconds=S: quits after S s of playback; 0 never
+  std::int64_t fullscreen_after_us = 0;           // --fullscreen-after=S: switches after S s; 0 never
+  std::optional<std::filesystem::path> stats;     // --stats: one line per presented frame
+  std::optional<std::filesystem::path> snapshot;  // --snapshot: the window as PPM, once
+  // --snapshot-at=S: after S s of playback (or of building).
   std::int64_t snapshot_at_us = 3'000'000;
-  // --pause-at=S (essai) : la lecture se met en pause sur la première image source (pas un instant
-  // interpolé) de pts S ou après : la même image d'une lecture à l'autre, pour comparer deux instantanés.
+  // --pause-at=S (trial): playback pauses on the first source frame (not an interpolated instant) at pts S or
+  // after: the same frame from one playback to the next, to compare two snapshots.
   std::optional<std::int64_t> pause_at_us;
-  int snapshot_frames = 1;  // --snapshot-frames=N : N présentations de suite, numérotées
-  // --keys=S:touche,… : touches pressées d'office à ces instants (essais sans clavier), par
-  // exemple « 3:Right,5:Space,6:Space,8:F ». Noms de touches de SDL ; « export » ou
-  // « export=FICHIER.mkv » lance l'export de la chaîne en cours (scripted_input.h).
+  int snapshot_frames = 1;  // --snapshot-frames=N: N presentations in a row, numbered
+  // --keys=S:key,…: keys pressed automatically at these instants (runs without a keyboard), for instance
+  // "3:Right,5:Space,6:Space,8:F". SDL key names; "export" or "export=FILE.mkv" starts the export of the
+  // current chain (scripted_input.h).
   std::vector<std::pair<std::int64_t, std::string>> keys;
-  // --work-height=N : la source plus haute que N est réduite par Area à N lignes avant SPAN
-  // (1080p vers 720p, puis ×2 vers 1440p, comme le profil du lecteur actuel) ; 0 : jamais.
+  // --work-height=N: a source taller than N is reduced by Area to N rows before SPAN (1080p to 720p, then ×2
+  // to 1440p); 0: never.
   int work_height = 720;
-  // --rife=N : interpolation ×N (2 à 10, ou une moitié : 1.5, 2.5…) avant SPAN ; 0 ou 1 : aucune.
+  // --rife=N: interpolation ×N (2 to 10, or a half: 1.5, 2.5…) before SPAN; 0 or 1: none.
   int rife_factor = kDefaultRifeFactor;
-  int rife_factor_den = 1;                          // 2 pour un facteur en moitié : ×rife_factor / 2
-  std::optional<std::filesystem::path> rife_model;  // --rife-model : absent, celui du lecteur actuel
-  // --gmfss-dir : le dossier des deux graphes de GMFSS union, cherché avant ceux de RIFE (gmfss_model.h).
+  int rife_factor_den = 1;                          // 2 for a half factor: ×rife_factor / 2
+  std::optional<std::filesystem::path> rife_model;  // --rife-model: absent, the default one
+  // --gmfss-dir: the folder of GMFSS union's two graphs, looked up before RIFE's (gmfss_model.h).
   std::optional<std::filesystem::path> gmfss_dir;
-  // --motion=rife|drba (A18-09) : le moteur de l'interpolation pour cette lecture, comme le menu ; absent,
-  // celui de play.toml ou du préréglage.
+  // --motion=rife|drba: the interpolation engine for this playback, like the menu; absent, that of play.toml
+  // or of the preset.
   std::optional<MotionChoice> motion;
-  int true_hdr_peak = 0;  // --truehdr-peak=350..4000 nits (limits::kTrueHdrPeak) ; 0 : la crête vue par le
-                          // contenu sur l'écran
+  int true_hdr_peak = 0;  // --truehdr-peak=350..4000 nits (limits::kTrueHdrPeak); 0: the peak the
+                          // content reaches on the screen
   bool help = false;      // --help
-  bool version = false;   // --version : la version du lecteur, puis rien d'autre
-  bool debug = false;     // --debug : les options d'essai (bascules des chantiers) sont acceptées
-  std::vector<std::string> retired_flags;  // options retirées lues sans effet, dites au journal
-  // --rife-image : RIFE sort l'image à chaque instant (sans la variante mouvement), pour comparer.
+  bool version = false;   // --version: the player's version, then nothing else
+  bool debug = false;     // --debug: the trial options are accepted
+  std::vector<std::string> retired_flags;  // removed options read without effect, reported to the log
+  // --rife-image: RIFE outputs the image at each instant (without the motion variant), to compare.
   bool rife_image = false;
-  // --software-gpu : accepte un appareil Vulkan logiciel (lavapipe), pour les essais sans GPU.
+  // --software-gpu: accepts a software Vulkan device (lavapipe), for runs without a GPU.
   bool software_gpu = false;
-  // --sdr : sortie SDR même sur un écran HDR (la swapchain ne demande pas HDR10), pour les essais.
+  // --sdr: SDR output even on an HDR screen (the swapchain does not request HDR10), for trials.
   bool sdr = false;
-  // --ring-rgb10a2 : anneau en RGB10A2 UNORM sous CUDA (moitié moins de mémoire, étape 5.5a), repli
-  // silencieux sur RGBA16 si l'appareil ne le prend pas. Éteint par défaut (RGBA16) : la porte de banding de
-  // l'ADR 0008 n'a pas été mesurée, et le grade HDR étire les paliers de 10 bits (A21-03, A49-04).
+  // --ring-rgb10a2: ring in RGB10A2 UNORM under CUDA (half the memory), silent fallback to RGBA16 if the
+  // device does not take it. Off by default (RGBA16): banding has not been measured, and the HDR grade
+  // stretches 10-bit steps.
   bool ring_rgb10a2 = false;
-  // --hdr-metadata[=NITS] : la sortie HDR10 porte ses métadonnées (son vrai maximum), et le grade fait la
-  // compression que KWin ferait sans elles ; NITS, la luminosité SDR de KDE (kDefaultKdeSdrNits sans
-  // valeur).
+  // --hdr-metadata[=NITS]: the HDR10 output carries its metadata (its true maximum), and the grade does the
+  // compression KWin would do without it; NITS, KDE's SDR brightness (kDefaultKdeSdrNits without a value).
   std::optional<double> kde_sdr_nits;
-  // --hdr-metadata sans valeur : la luminosité SDR lue dans KDE (le contrat d'écran), kde_sdr_nits en repli.
-  // Par défaut sous Linux : la sortie annonce ses métadonnées et le grade compresse vers le pic de l'écran,
-  // au blanc SDR de KDE quand KDE le donne, sinon (GNOME, Hyprland…) au blanc neutre de 203 nits.
-  // Par défaut sous Windows aussi : Windows affiche le PQ tel quel, sans compression, et la pile de LUT y
-  // écrêterait au pic du panneau ; le grade fait la même compression que KWin à son blanc neutre (203 nits).
-  // --no-hdr-metadata : sortie sans métadonnées, la compression laissée à KWin (Windows : aucune).
+  // --hdr-metadata without a value: the SDR brightness read from KDE (the screen contract), kde_sdr_nits as a
+  // fallback. The default under Linux: the output announces its metadata and the grade compresses towards the
+  // screen's peak, at KDE's SDR white when KDE gives it, otherwise (GNOME, Hyprland…) at the neutral white of
+  // 203 nits. The default under Windows too: Windows displays PQ as is, without compression, and the LUT
+  // stack would clip there at the panel's peak; the grade does the same compression as KWin at its neutral
+  // white (203 nits). --no-hdr-metadata: output without metadata, the compression left to KWin (Windows:
+  // none).
 #if defined(__linux__) || defined(_WIN32)
   bool kde_sdr_auto = true;
 #else
   bool kde_sdr_auto = false;
 #endif
-  // Les plans de la pré-analyse donnent les coupes de l'interpolation (RIFE ne fait que signaler les
-  // désaccords) ; --no-shot-cuts les coupe.
-  bool shot_cuts = true;  // par défaut (désaccords jugés à l'image)
-  // --shot-plan, essai : l'Auto plan par plan (shot_plan.h). DistilDRBA chargé avec RIFE, l'un ou l'autre
-  // selon le rythme de chaque plan lu par la pré-analyse ; TemporalFix sauté sur les plans sans grain.
+  // The pre-analysis shots give the interpolation's cuts (RIFE only reports the disagreements);
+  // --no-shot-cuts turns them off.
+  bool shot_cuts = true;  // default (disagreements judged on the frame)
+  // --shot-plan, trial: the shot-by-shot Auto (shot_plan.h). DistilDRBA loaded with RIFE, one or the other
+  // depending on the rhythm of each shot read by the pre-analysis; TemporalFix skipped on shots without
+  // grain.
   bool shot_plan = false;
-  // --anime-shots (méga plan A2, actif par défaut) : en sortie SDR, la méthode « HDR anime » décide par plan
-  // : exposition des surfaces et marge des éclats fixées par la pré-analyse, glissant hors des coupes
-  // (anime_shots.h) ; --no-anime-shots garde le relèvement fixe. Sans effet en sortie HDR
-  // (render::steady_hdr).
-  bool anime_shots = true;  // par défaut (jugé à l'image)
-  // La pré-analyse des plans décodée par NVDEC en 256 × 144 (8.8), repli logiciel, par défaut ;
-  // --no-probe-nvdec : décodage logiciel.
+  // --anime-shots (on by default): in SDR output, the "anime HDR" method decides per shot: surface exposure
+  // and highlight headroom fixed by the pre-analysis, gliding outside cuts (anime_shots.h); --no-anime-shots
+  // keeps the fixed lift. No effect in HDR output (render::steady_hdr).
+  bool anime_shots = true;  // default (judged on the frame)
+  // Shot pre-analysis decoded by NVDEC at 256 × 144, software fallback, by default; --no-probe-nvdec:
+  // software decoding.
   bool probe_nvdec = true;
-  // --profile-dispatches : temps GPU et nombre de dispatchs par shader des réseaux Vulkan, au journal
-  // quand un réseau se décharge (BackendInit::profile_dispatches).
+  // --profile-dispatches: GPU time and number of dispatches per shader of the Vulkan networks, in the log
+  // when a network unloads (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
-  bool gmfss_feature_reuse = true;  // reprend FeatureNet quand deux paires partagent la même source
-  bool vk_no_matrix = false;        // --vk-no-matrix : Vulkan sans matrices coopératives (kTrialVkNoMatrix).
-  bool vk_int8_dot4 = false;        // --vk-int8-dot4 : SPAN INT8 en dot4 sans matrices (kTrialVkInt8Dot4).
-  bool vk_coopmat_m8 = false;       // --vk-coopmat-m8 : tuiles 8 × 16 × 16 d'Intel Xe2 (kTrialVkCoopmatM8).
-  bool vk_weights_columns = false;  // --vk-weights-columns : poids des matrices en colonnes, RDNA 3 et 4.
-  bool vk_autotune = false;         // --vk-autotune : Vulkan mesure chaque couche (kTrialVkAutotune).
-  // --one-lane : une seule file de calcul (UpscaleSetup::one_lane) même pour GMFSS seul, qui en prend trois
-  // sinon, pour profiler le coût propre de chaque moteur.
+  bool gmfss_feature_reuse = true;  // reuses FeatureNet when two pairs share the same source
+  bool vk_no_matrix = false;        // --vk-no-matrix: Vulkan without cooperative matrices (kTrialVkNoMatrix).
+  bool vk_int8_dot4 = false;        // --vk-int8-dot4: INT8 SPAN in dot4 without matrices (kTrialVkInt8Dot4).
+  bool vk_coopmat_m8 = false;       // --vk-coopmat-m8: Intel Xe2's 8 × 16 × 16 tiles (kTrialVkCoopmatM8).
+  bool vk_weights_columns = false;  // --vk-weights-columns: matrix weights in columns, RDNA 3 and 4.
+  bool vk_autotune = false;         // --vk-autotune: Vulkan measures each layer (kTrialVkAutotune).
+  // --one-lane: a single compute queue (UpscaleSetup::one_lane) even for GMFSS alone, which otherwise takes
+  // three, to profile each engine's own cost.
   bool one_lane = false;
-  // En lecture, un instant identique à l'image affichée n'est ni calculé ni écrit (étapes 4.3 à 4.5) : par
-  // défaut (docs/interpolation.md) ; --no-skip-held, en secours, l'écrit.
+  // In playback, an instant identical to the displayed frame is neither computed nor written: the default
+  // (docs/interpolation.md); --no-skip-held, as a fallback, writes it.
   bool skip_held = true;
-  // --no-kernel-check : les noyaux CUDA natifs servent sans verdict contre la référence Vulkan (ADR 0018),
-  // comme la case de Vidéo > Général > Avancé.
+  // --no-kernel-check: the native CUDA kernels serve without a verdict against the Vulkan reference, like the
+  // box in Video > General > Advanced.
   bool kernel_check = true;
-  // --span-tiles-check (mesure, avec --debug) : une image par tuiles sur 24 se calcule
-  // aussi entière, et l'écart des deux va au journal de fin (porte des tuiles qui bougent,
-  // docs/engines.md). Coûte une attente hôte.
+  // --span-tiles-check (measurement, with --debug): one tiled frame in 24 is also computed whole, and the gap
+  // between the two goes to the end log (gate for moving tiles, docs/engines.md). Costs a host wait.
   bool span_tiles_check = false;
-  bool no_emitters = false;    // --no-emitters : coupe les éclats des émetteurs (comparaison A/B)
-  bool emitters_mask = false;  // --emitters-mask : carte thermique du masque des émetteurs
-  // --smooth-drawings : un dessin tenu de deux à six sources se fond en un seul mouvement vers le suivant
-  // (chantier 7.9, UpscaleSetup::smooth_drawings) ; pour cette lecture, l'option du menu
-  // (PlaySettings::smooth_drawings, settings_for). RIFE mouvement seulement, éteint par défaut.
+  bool no_emitters = false;    // --no-emitters: turns off the emitters' highlights (A/B comparison)
+  bool emitters_mask = false;  // --emitters-mask: heat map of the emitters' mask
+  // --smooth-drawings: a drawing held for two to six sources melts into a single motion towards the next one
+  // (UpscaleSetup::smooth_drawings); for this playback, the menu's option (PlaySettings::smooth_drawings,
+  // settings_for). Motion RIFE only, off by default.
   bool smooth_drawings = false;
-  // --present=auto|timing|timing-absolute|wait|wayland|open : le retour de présentation (chantier 6.2,
-  // present_level.h). wait (le défaut) : wp_presentation quand le compositeur l'offre (il date l'affichage,
-  // d'où la grille des vblanks), sinon present_wait2, sinon open ; auto et timing ne rendent aucun retour sur
-  // NVIDIA 615 / KDE Wayland (mesuré : 0 revenue) et retombent alors seuls (present_level.h :
-  // feedback_silent) ; --no-present ou --present=open : la présentation sans retour.
+  // --present=auto|timing|timing-absolute|wait|wayland|open: the presentation feedback (present_level.h).
+  // wait (the default): wp_presentation when the compositor offers it (it timestamps the display, hence the
+  // vblank grid), otherwise present_wait2, otherwise open; auto and timing return no feedback on NVIDIA 615 /
+  // KDE Wayland (measured: 0 returned) and then fall back by themselves (present_level.h: feedback_silent);
+  // --no-present or --present=open: presentation without feedback.
   PresentWanted present = PresentWanted::Wait;
-  // --anime-contrast=N, --anime-saturation=N (0 à 200 %, 100 : la méthode telle quelle)
-  // : le peps du grade HDR anime, à régler à l'œil (render::GradeSettings::anime_contrast…).
-  // --bake-looks=FICHIER.cube : la pile de LUT de play.toml, intensités comprises, composée en une seule LUT
-  // (render::compose_luts, 65 points : une approximation de la pile, que le lecteur parcourt LUT par LUT) et
-  // écrite là ; le lecteur s'arrête.
+  // --anime-contrast=N, --anime-saturation=N (0 to 200 %, 100: the method as is): the punch of the anime HDR
+  // grade, to tune by eye (render::GradeSettings::anime_contrast…). --bake-looks=FILE.cube: play.toml's LUT
+  // stack, intensities included, composed into a single LUT (render::compose_luts, 65 points: an
+  // approximation of the stack, which the player walks LUT by LUT) and written there; the player stops.
   std::optional<std::filesystem::path> bake_looks;
   int anime_contrast = 100;
   int anime_saturation = 100;
-  // --no-vrr : traite l'écran comme à fréquence fixe même si le VRR est armé (essai du mode Rapide sur les
-  // vsyncs).
+  // --no-vrr: treats the screen as fixed-rate even if VRR is armed (trial of Fast mode on vsyncs).
   bool no_vrr = false;
-  // La cadence haute (cadence_watch.h) : --swap-mode=fifo|mailbox|immediate|relaxed, le mode de présentation
-  // de la swapchain (fifo par défaut) ; --display-loss-pressure, les images perdues par l'affichage alors
-  // qu'elles étaient prêtes comptent dans la contre-pression du mode Rapide ;
-  // --vrr-margin=N, la marge sous le maximum d'un écran VRR, en % (1 par défaut, de 0 à 10).
+  // The high frame rate (cadence_watch.h): --swap-mode=fifo|mailbox|immediate|relaxed, the swapchain's
+  // present mode (fifo by default); --display-loss-pressure, frames lost by the display while they were ready
+  // count in Fast mode's back-pressure; --vrr-margin=N, the margin below a VRR screen's maximum, in % (1 by
+  // default, from 0 to 10).
   SwapMode swap_mode = SwapMode::Fifo;
   bool display_loss_pressure = false;
   double vrr_margin_pct = 1.0;
-  // --no-resume : ni reprise à la position retenue, ni mémoire de la position (resume.h).
+  // --no-resume: neither resuming at the remembered position, nor remembering the position (resume.h).
   bool resume = true;
-  // --first-run : l'écran de bienvenue (moteurs, profil de démarrage) même s'il a déjà été vu.
+  // --first-run: the welcome screen (engines, startup profile) even if it has already been seen.
   bool first_run = false;
-  // --mute : volume à 0 pour cette lecture (les essais du benchmark), sans toucher à play.toml.
+  // --mute: volume at 0 for this playback (the benchmark runs), without touching play.toml.
   bool mute = false;
-  // --data-dir=DOSSIER : play.toml, user.toml, bench.toml, resume.tsv et kirari.log y vivent au lieu du
-  // dossier de données ; les moteurs construits et les modèles restent partagés. Les essais du benchmark
-  // l'emploient pour ne rien changer chez l'utilisateur.
+  // --data-dir=FOLDER: play.toml, user.toml, bench.toml, resume.tsv and kirari.log live there instead of the
+  // data folder; the built engines and the models stay shared. The benchmark runs use it so as to change
+  // nothing for the user.
   std::optional<std::filesystem::path> data_dir;
-  // --bench-level : joue la chaîne du niveau 0 (Économe) à 4 (Ultra), ou « auto » (-1) : le niveau estimé de
-  // la machine. Avec --bench-out, les mesures de la lecture y sont écrites à la fin (auto_bench.h :
+  // --bench-level: plays the chain of level 0 (Economy) to 4 (Ultra), or "auto" (-1): the machine's estimated
+  // level. With --bench-out, the playback's measurements are written there at the end (auto_bench.h:
   // BenchReading).
   std::optional<int> bench_level;
   std::optional<std::filesystem::path> bench_out;
   Registration registration = Registration::None;
-  // --relaunched=gpu-lost|engine-updated|settings : posé par le lecteur qui se relance (main.cpp), jamais par
-  // l'utilisateur. Seul un processus relancé lit relaunch.txt (un double-clic sur une autre vidéo n'ouvre
-  // pas l'ancienne, B18-02), et la garde contre une boucle de pertes du GPU ne dépend pas du disque
-  // (B31-07).
+  // --relaunched=gpu-lost|engine-updated|settings: set by the player that relaunches itself (main.cpp), never
+  // by the user. Only a relaunched process reads relaunch.txt (a double-click on another video does not open
+  // the old one), and the guard against a loop of GPU losses does not depend on the disk.
   RelaunchedFor relaunched = RelaunchedFor::None;
-  // Options données sur la ligne de commande (« --rife », « --truehdr-peak »…) : elles remplacent les
-  // réglages de play.toml pour cette lecture.
+  // Options given on the command line ("--rife", "--truehdr-peak"…): they replace play.toml's settings for
+  // this playback.
   std::vector<std::string> given;
   bool was_given(std::string_view name) const;
 };
 
-// Un paquet SPAN (« .span8 ») est interne au lecteur, tiré de l'ONNX (span_variants.h) : jamais un --model.
+// A SPAN package (".span8") is internal to the player, drawn from the ONNX (span_variants.h): never a
+// --model.
 inline constexpr const char* kSpanPackageRefusal = "--model takes an ONNX file, not a SPAN package (.span8)";
 
-// --- Lecture des arguments et aide ---
+// --- Reading the arguments and help ---
 
-// Arguments qui suivent « play ». Une option inconnue (OptionUnknown), ou une valeur
-// illisible ou hors plage (FieldOutOfRange), sont refusées ; sans fichier, l'écran d'accueil.
+// Arguments that follow "play". An unknown option (OptionUnknown), or an unreadable or out-of-range value
+// (FieldOutOfRange), are refused; without a file, the home screen.
 std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::string_view> args);
 
-// debug : avec les options d'essai (--debug --help).
+// debug: with the trial options (--debug --help).
 std::string play_usage(bool debug = false);
-// Ce que --help ou --version écrivent avant que le lecteur ne s'arrête ; rien sans l'une ni l'autre.
+// What --help or --version write before the player stops; nothing without either.
 std::optional<std::string> help_or_version(const PlayOptions& options);
 
-// --- kirari bench et kirari compare ---
+// --- kirari bench and kirari compare ---
 
-// « kirari bench <fichier> » : évalue la machine (auto_bench_run.h) en jouant ce fichier à chaque niveau.
+// "kirari bench <file>": evaluates the machine (auto_bench_run.h) by playing this file at each level.
 struct BenchOptions {
   std::filesystem::path file;
   int seconds = 12;
   std::optional<std::filesystem::path>
-      report;              // --report : le rapport lisible, en plus de la sortie standard
-  bool fullscreen = true;  // --windowed le retire
-  bool silent = true;      // --visible montre la fenêtre des essais
+      report;              // --report: the readable report, in addition to standard output
+  bool fullscreen = true;  // --windowed removes it
+  bool silent = true;      // --visible shows the runs' window
   bool help = false;
 };
-// Arguments qui suivent « bench ». Une option inconnue ou une durée hors de 5 à 120 s : refus.
+// Arguments that follow "bench". An unknown option or a duration outside 5 to 120 s: refusal.
 std::expected<BenchOptions, Refusal> parse_bench_options(std::span<const std::string_view> args);
 std::string bench_usage();
 
-// « kirari compare <fichier> --a="OPTIONS" --b="OPTIONS" » : deux variantes de la chaîne côte à côte
-// (auto_bench_run.h : Variant). Les options sont celles de « kirari play », séparées par des espaces.
+// "kirari compare <file> --a="OPTIONS" --b="OPTIONS"": two variants of the chain side by side
+// (auto_bench_run.h: Variant). The options are those of "kirari play", separated by spaces.
 struct CompareOptions {
   std::filesystem::path file;
   int seconds = 12;
   std::vector<std::string> a;
   std::vector<std::string> b;
-  std::filesystem::path a_settings;  // --a-settings=play.toml de départ de A (poses DRBA, moteur…)
+  std::filesystem::path a_settings;  // --a-settings=A's starting play.toml (DRBA poses, engine…)
   std::filesystem::path b_settings;
   std::optional<std::filesystem::path> report;
   bool fullscreen = true;
@@ -268,29 +264,28 @@ struct CompareOptions {
 std::expected<CompareOptions, Refusal> parse_compare_options(std::span<const std::string_view> args);
 std::string compare_usage();
 
-// --- Modèles par défaut ---
+// --- Default models ---
 
 // The folder that tools/release/fetch-models.sh fills on a development machine (onnx/, rife/), under home: a
 // player run from the build tree has no models/ next to it.
 inline constexpr std::string_view kDevModelsDir = "kirari/models";
 // Where to look for the default model, in order: the models bundled with the player (bundled/onnx, when
-// bundled is not empty), then kDevModelsDir/onnx (development machines, B18-06). home comes from SDL
+// bundled is not empty), then kDevModelsDir/onnx (development machines). home comes from SDL
 // (SDL_GetUserFolder).
 std::vector<std::filesystem::path> default_model_candidates(const std::filesystem::path& home,
                                                             const std::filesystem::path& bundled = {});
-// RIFE : kDefaultRifeFile dans chaque dossier, bundled/rife en premier ; avec files, chacun d'eux,
-// dossier par dossier.
+// RIFE: kDefaultRifeFile in each folder, bundled/rife first; with files, each of them, folder by folder.
 std::vector<std::filesystem::path> default_rife_candidates(const std::filesystem::path& home,
                                                            const std::filesystem::path& bundled = {});
 std::vector<std::filesystem::path> default_rife_candidates(const std::filesystem::path& home,
                                                            std::span<const std::string_view> files,
                                                            const std::filesystem::path& bundled = {});
 
-// Le modèle à charger : --model s'il est donné (il doit exister), sinon le premier
-// candidat présent. Refus ModelUnreadable avec les chemins essayés.
+// The model to load: --model if it is given (it must exist), otherwise the first candidate present.
+// ModelUnreadable refusal with the paths tried.
 std::expected<std::filesystem::path, Refusal> find_model(const PlayOptions& options,
                                                          std::span<const std::filesystem::path> candidates);
-// Le modèle RIFE : --rife-model s'il est donné (il doit exister), sinon le premier candidat.
+// The RIFE model: --rife-model if it is given (it must exist), otherwise the first candidate.
 std::expected<std::filesystem::path, Refusal> find_rife_model(
     const PlayOptions& options, std::span<const std::filesystem::path> candidates);
 

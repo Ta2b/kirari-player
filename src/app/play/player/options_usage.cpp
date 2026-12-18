@@ -1,4 +1,4 @@
-// L'aide des commandes du lecteur (options.h), à part de la lecture des options.
+// The help for the player's commands (options.h), apart from reading the options.
 #include <format>
 #include <optional>
 #include <string>
@@ -9,7 +9,7 @@
 
 namespace kirari::app::play {
 
-// L'aide, en anglais comme l'interface par défaut : écrite avant la lecture des réglages et de la langue.
+// The help, in English like the default interface: written before the settings and the language are read.
 std::string compare_usage() {
   return "kirari compare <file> --a=\"OPTIONS\" --b=\"OPTIONS\" [options]   two chains side by side, sound "
          "off\n"
@@ -95,7 +95,7 @@ std::string play_usage(bool debug) {
 
 namespace {
 
-// Les options d'essai (--debug), à part de play_usage : la liste s'allonge à chaque essai.
+// The trial options (--debug), apart from play_usage: the list grows with each trial.
 std::string trial_usage() {
   return "Trial options, with --debug:\n"
          "  --rife-image           image RIFE at every instant (without the motion variant)\n"

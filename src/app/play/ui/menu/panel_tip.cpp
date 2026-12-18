@@ -1,5 +1,4 @@
-// Les infobulles du menu des paramètres (panel_tip.h) : découpe selon les repères des deux langues, puis
-// mise en forme.
+// The settings menu's tooltips (panel_tip.h): split along the markers of both languages, then formatted.
 #include "app/play/ui/menu/panel_tip.h"
 
 #include <algorithm>
@@ -23,24 +22,25 @@ struct Marker {
   std::string_view text;
   Field field;
 };
-// Les repères des deux langues : les textes anglais et leurs traductions (i18n_fr_*.cpp) les écrivent ainsi.
+// The markers of both languages: the English texts and their translations (i18n_fr_*.cpp) write them this
+// way.
 constexpr std::array<Marker, 6> kMarkers{{
     {"Speed:", Field::Speed},
     {"Quality impact:", Field::Quality},
     {"Recommended:", Field::Recommended},
     {"Vitesse :", Field::Speed},
-    {"Impact sur la qualité :", Field::Quality},  // i18n-ok : repère des traductions
-    {"Recommandé :", Field::Recommended},         // i18n-ok : repère des traductions
+    {"Impact sur la qualité :", Field::Quality},  // i18n-ok: translation marker
+    {"Recommandé :", Field::Recommended},         // i18n-ok: translation marker
 }};
 
-// La valeur d'un champ, sans le point final : « environ −3 % ».
+// A field's value, without the final period: "about −3 %".
 std::string value_of(std::string_view s) {
   s = core::trim(s);
   if (s.ends_with('.')) s.remove_suffix(1);
   return std::string(core::trim(s));
 }
 
-// Le prochain repère à partir de `from` : sa place et lequel ; npos s'il n'y en a plus.
+// The next marker from `from`: its place and which one; npos if there are no more.
 std::pair<std::size_t, const Marker*> next_marker(std::string_view text, std::size_t from) {
   std::size_t best = std::string_view::npos;
   const Marker* found = nullptr;
@@ -63,7 +63,7 @@ constexpr ImVec4 kTipKey{0.62F, 0.64F, 0.70F, 1.0F};
 constexpr ImVec4 kTipBlue{0.45F, 0.70F, 1.0F, 1.0F};
 constexpr ImVec4 kTipAmber{1.0F, 0.76F, 0.40F, 1.0F};
 
-// Un texte en gras : la police grasse si l'atlas l'a, sinon le texte tracé deux fois à un pixel d'écart.
+// A bold text: the bold font if the atlas has it, otherwise the text drawn twice one pixel apart.
 void bold(const std::string& text, ImVec4 color) {
   const State* state = static_cast<const State*>(ImGui::GetIO().UserData);
   ImGui::PushStyleColor(ImGuiCol_Text, color);
@@ -81,7 +81,7 @@ void bold(const std::string& text, ImVec4 color) {
   ImGui::PopStyleColor();
 }
 
-// « Vitesse : environ −3 % » : le nom du champ en gris, sa valeur en clair.
+// "Speed: about −3 %": the field's name in grey, its value in bright.
 void field_line(const char* key, const std::string& value) {
   if (value.empty()) return;
   ImGui::PushStyleColor(ImGuiCol_Text, kTipKey);
@@ -110,7 +110,7 @@ TipParts split_tip(std::string_view text) {
         parts.quality = value_of(value);
         break;
       case Field::Recommended: {
-        // La recommandation s'arrête à sa première phrase ; la suite (« RIFE seulement. ») va dessous.
+        // The recommendation stops at its first sentence; the rest ("RIFE only.") goes below.
         value = core::trim(value);
         const std::size_t end = value.find(". ");
         parts.recommended = value_of(value.substr(0, end));
@@ -126,10 +126,10 @@ TipParts split_tip(std::string_view text) {
 
 namespace {
 
-constexpr float kTipWrapEm = 28.0F;          // largeur du texte de la bulle, en tailles de police
-constexpr ImVec2 kTipPadding{14.0F, 12.0F};  // marges intérieures de la bulle
+constexpr float kTipWrapEm = 28.0F;          // width of the tooltip's text, in font sizes
+constexpr ImVec2 kTipPadding{14.0F, 12.0F};  // inner margins of the tooltip
 
-// La bulle sous l'élément survolé, ou au-dessus dans le bas de l'écran ; rend la pointe de la flèche.
+// The tooltip under the hovered item, or above it at the bottom of the screen; returns the tip of the arrow.
 struct Anchor {
   ImVec2 tip;
   bool above = false;
@@ -141,8 +141,8 @@ Anchor place_below_item() {
   const ImGuiViewport* view = ImGui::GetMainViewport();
   const bool above = hi.y > view->WorkPos.y + view->WorkSize.y * 0.6F;
   const float x = std::min(lo.x + arrow * 3.0F, (lo.x + hi.x) * 0.5F);
-  // La bulle reste dans la fenêtre : un réglage de la colonne de droite la poussait hors de l'écran. Sa
-  // largeur est au plus celle du retour à la ligne (kTipWrapEm) et de ses marges ; la flèche garde sa place.
+  // The tooltip stays in the window: a setting of the right column pushed it off the screen. Its width is at
+  // most that of the wrap (kTipWrapEm) and its margins; the arrow keeps its place.
   const float width = ImGui::GetFontSize() * kTipWrapEm + 2.0F * kTipPadding.x;
   const float margin = arrow;
   const float right = view->WorkPos.x + view->WorkSize.x - margin;
@@ -152,7 +152,7 @@ Anchor place_below_item() {
   return {.tip = ImVec2(x, above ? lo.y - 1.0F : hi.y + 1.0F), .above = above};
 }
 
-// La flèche de la bulle vers l'élément, au premier plan, de la couleur du fond de la bulle.
+// The tooltip's arrow towards the item, in the foreground, the colour of the tooltip's background.
 void draw_arrow(const Anchor& anchor) {
   const float arrow = ImGui::GetFontSize() * 0.5F;
   const float base = anchor.above ? anchor.tip.y - arrow : anchor.tip.y + arrow;
@@ -169,9 +169,9 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
 
 void tip(const char* title, std::string_view body, Apply apply, std::string_view unavailable,
          std::span<const ChoiceLine> choices) {
-  // Une liste déroulante ou un menu contextuel ouverts : la bulle, placée sous le réglage, les couvrirait. La
-  // bulle se ferme dès que la souris quitte le réglage : une bulle tenue ouverte laissait passer les clics
-  // aux réglages qu'elle couvre (Q16).
+  // A combo box or a context menu open: the tooltip, placed under the setting, would cover them. The tooltip
+  // closes as soon as the mouse leaves the setting: a tooltip held open let clicks through to the settings it
+  // covers.
   if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
   const TipParts parts = split_tip(body);
@@ -183,7 +183,7 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   const auto gap = [] { ImGui::Dummy(ImVec2(0.0F, ImGui::GetFontSize() * 0.35F)); };
   bool first = true;
   if (title != nullptr && *title != '\0') {
-    // Le nom du réglage sans l'identifiant ImGui (« Annuler##moteur »).
+    // The setting's name without the ImGui identifier ("Cancel##engine").
     std::string name(title);
     if (const std::size_t hash = name.find("##"); hash != std::string::npos) name.resize(hash);
     bold(name, ImGui::GetStyleColorVec4(ImGuiCol_Text));

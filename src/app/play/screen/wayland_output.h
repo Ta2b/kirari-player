@@ -1,7 +1,7 @@
-// Le connecteur de l'écran (« DP-2 ») sous Wayland (C34-10) : deux écrans du même modèle portent le même nom
-// pour SDL et le même nom d'EDID, seul le connecteur les sépare. SDL lit l'évènement name de wl_output mais
-// ne le donne pas : on lie nos propres wl_output, sur notre file, et on retrouve celui de l'écran par sa
-// position dans l'espace du compositeur.
+// The screen's connector ("DP-2") under Wayland: two screens of the same model carry the same name for SDL
+// and the same EDID name, only the connector separates them. SDL reads wl_output's name event but does not
+// give it: we bind our own wl_output, on our queue, and find the screen's by its position in the compositor's
+// space.
 #pragma once
 
 #include <string>
@@ -13,20 +13,20 @@
 namespace kirari::app::play {
 
 struct WaylandOutput {
-  std::string name;  // « DP-2 » (wl_output v4) ; vide si le compositeur ne le dit pas
-  int x = 0;         // wl_output.geometry : la position dans l'espace du compositeur
+  std::string name;  // "DP-2" (wl_output v4); empty if the compositor does not say
+  int x = 0;         // wl_output.geometry: the position in the compositor's space
   int y = 0;
 };
 
-// La sortie à cette position, si une seule y est ; vide sinon. Pur.
+// The output at this position, if only one is there; empty otherwise. Pure.
 std::string output_at(const std::vector<WaylandOutput>& outputs, int x, int y);
 
-// Le nom de SDL suivi du connecteur entre parenthèses (« LG ULTRAGEAR (DP-2) ») sous Wayland quand il se lit,
-// le nom de SDL seul sinon : pick_display trouve ainsi la sortie sans heuristique de noms. Pur.
+// SDL's name followed by the connector in parentheses ("LG ULTRAGEAR (DP-2)") under Wayland when it reads,
+// SDL's name alone otherwise: pick_display thus finds the output without a name heuristic. Pure.
 std::string with_connector(std::string_view sdl_name, std::string_view connector);
 
-// Le connecteur de l'écran display ; vide hors Wayland ou s'il ne se lit pas. Gardé par écran : le nom d'une
-// sortie ne change pas, seule une position nouvelle la relit. Tout thread.
+// The connector of screen display; empty outside Wayland or if it does not read. Kept per screen: an output's
+// name does not change, only a new position reads it again. Any thread.
 std::string wayland_connector(SDL_DisplayID display);
 
 }  // namespace kirari::app::play

@@ -1,4 +1,4 @@
-// La langue en cours et la recherche dans les tables françaises (i18n.h).
+// The current language and the lookup in the French tables (i18n.h).
 #include "app/play/i18n/i18n.h"
 
 #include <atomic>
@@ -44,7 +44,7 @@ const char* tr(const char* key) {
   if (language() == Language::English) return key;
   const auto& table = french_table();
   const auto found = table.find(key);
-  // Les textes français sont des littéraux : terminés par un zéro.
+  // The French texts are literals: zero-terminated.
   return found != table.end() ? found->second.data()
                               : key;  // NOLINT(bugprone-suspicious-stringview-data-usage)
 }

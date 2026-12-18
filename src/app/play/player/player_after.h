@@ -1,5 +1,5 @@
-// Après la boucle d'une ouverture de la chaîne (player_run.cpp) : ce qui la fait rouvrir sans que
-// l'utilisateur l'ait demandé. Interne à player_run.cpp.
+// After the loop of one opening of the chain (player_run.cpp): what makes it reopen without the user asking.
+// Internal to player_run.cpp.
 #pragma once
 
 #include <optional>
@@ -13,30 +13,30 @@
 
 namespace kirari::app::play {
 
-// La source a changé de taille (au-delà de 4 fois par minute : un refus, rangé dans `failure`), le
-// fichier grandit encore, ou la vidéo est finie et l'épisode suivant du dossier est demandé : marque
-// chain.reopen (et chain.next_file). Rien quand la chaîne se rouvre déjà ou quand la lecture a échoué.
+// The source changed size (beyond 4 times per minute: a refusal, stored in `failure`), the file is still
+// growing, or the video is finished and the folder's next episode is requested: marks chain.reopen (and
+// chain.next_file). Nothing when the chain is already reopening or playback failed.
 void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
                     std::optional<Refusal>& failure);
 
-// Les épisodes voisins du dossier, donnés à la barre : les boutons ⏮ et ⏭, et l'annonce de fin (le suivant,
-// seulement si la lecture enchaînée le lancera), et l'épisode auquel comparer celui-ci pour trouver son
-// opening et son ending (Player::theme_neighbour : le suivant, sinon le précédent).
+// The folder's neighbouring episodes, given to the bar: the ⏮ and ⏭ buttons, the end announcement (the next
+// one, only if continuous playback will start it), and the episode to compare this one with to find its
+// opening and ending (Player::theme_neighbour: the next one, otherwise the previous one).
 void announce_episodes(Player& p, const Chain& chain);
 
-// La série de la vidéo sur AniList (Player::series), demandée dès qu'un réglage la veut (génériques en ligne,
-// Discord, listes d'anime) et redemandée à chaque nouvelle vidéo.
+// The video's series on AniList (Player::series), requested as soon as a setting wants it (online credits,
+// Discord, anime lists) and requested again at each new video.
 void follow_series(Player& p, const Chain& chain);
 
-// Les listes d'anime (Player::lists) : la position donnée au suivi, et les listes avancées annoncées à
-// l'écran.
+// The anime lists (Player::lists): the position given to tracking, and the advanced lists announced on
+// screen.
 void follow_lists(Player& p, const Chain& chain);
 
-// L'épisode montré sur Discord (Player::discord) quand le réglage le veut ; effacé sinon.
+// The episode shown on Discord (Player::discord) when the setting wants it; cleared otherwise.
 void follow_discord(Player& p, const Chain& chain);
 
-// L'opening et l'ending d'une vidéo sans chapitres de générique : la recherche en fond lancée si le réglage
-// le veut (Player::themes), puis son résultat posé dans les chapitres de la lecture dès qu'il arrive.
+// The opening and ending of a video without credits chapters: the background search started if the setting
+// wants it (Player::themes), then its result set in the playback's chapters as soon as it arrives.
 void follow_themes(Player& p, Chain& chain);
 
 }  // namespace kirari::app::play

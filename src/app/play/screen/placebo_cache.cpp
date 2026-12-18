@@ -1,6 +1,6 @@
-// Le cache des shaders et pipelines de libplacebo (ScreenOptions::shader_cache) : au plus 64 Mo, relu d'un
-// fichier à l'ouverture de l'écran, gardé en cours de séance et à la fermeture. Un fichier abîmé ou d'une
-// autre version de libplacebo est simplement ignoré (pl_cache_load le refuse) et sera réécrit.
+// The cache of libplacebo's shaders and pipelines (ScreenOptions::shader_cache): at most 64 MB, read from a
+// file when the screen opens, kept during the session and at closing. A damaged file or one from another
+// libplacebo version is simply ignored (pl_cache_load refuses it) and will be rewritten.
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -22,8 +22,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Les « <cache>.<n>.part » d'une fermeture interrompue (save_shader_cache) : effacés passé une heure, le
-// temps qu'un autre lecteur finisse d'écrire le sien (A10-11).
+// The "<cache>.<n>.part" files of an interrupted closing (save_shader_cache): deleted after an hour, the time
+// for another player to finish writing its own.
 void purge_cache_parts(const std::filesystem::path& file) {
   std::error_code error;
   const std::u8string prefix = file.filename().u8string() + u8".";
@@ -38,13 +38,12 @@ void purge_cache_parts(const std::filesystem::path& file) {
   }
 }
 
-// L'écriture d'un instantané du cache, par l'écriture atomique du projet (core::write_atomic : à côté, sur le
-// disque, puis renommé) : une fermeture brutale ne laisse jamais un fichier à moitié écrit. pl_cache est sûr
-// d'un thread à l'autre (libplacebo/cache.h).
+// Writing a snapshot of the cache, through the project's atomic write (core::write_atomic: next to it, on
+// disk, then renamed): an abrupt closing never leaves a half-written file. pl_cache is thread-safe
+// (libplacebo/cache.h).
 void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logger& channel) {
-  // En un seul passage : deux pl_cache_save (la taille, puis les octets) laissaient le cache grandir entre
-  // les deux, et le second rendait la taille voulue, pas celle écrite, d'où un fichier tronqué puis comblé de
-  // zéros.
+  // In a single pass: two pl_cache_save calls (the size, then the bytes) let the cache grow in between, and
+  // the second returned the wanted size, not the written one, hence a truncated file then padded with zeros.
   std::vector<std::byte> bytes;
   const auto append = [](void* priv, std::size_t size, const void* ptr) {
     auto& out = *static_cast<std::vector<std::byte>*>(priv);
@@ -56,11 +55,10 @@ void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logg
     channel.warn("cache des shaders non écrit : {}", written.error().detail);
 }
 
-// Le cache est aussi gardé en cours de séance (C10-05) : gardé seulement à la fermeture normale, un arrêt
-// brutal (plantage, exit_stuck, fin de session Windows, kill) perdrait tout ce qui a été compilé, et la
-// séance suivante recompilerait le grade, la pile de LUT et Anime4K pendant ses premières images.
-// Toutes les kKeepEveryUs de présentation, s'il a changé, sur un thread à part : rien sur le chemin de
-// l'image qu'un relevé de sa signature.
+// The cache is also kept during the session: kept only at a normal closing, an abrupt stop (crash,
+// exit_stuck, Windows session end, kill) would lose everything compiled, and the next session would recompile
+// the grade, the LUT stack and Anime4K during its first frames. Every kKeepEveryUs of presentation, if it has
+// changed, on a separate thread: nothing on the frame's path but a reading of its signature.
 constexpr std::int64_t kKeepEveryUs = 20'000'000;
 
 }  // namespace
@@ -78,11 +76,11 @@ void PlaceboScreen::Impl::open_shader_cache(const std::filesystem::path& file) {
   std::error_code error;
   const std::uintmax_t on_disk = std::filesystem::file_size(file, error);
   if (!error && on_disk > params.max_total_size) {
-    // Jamais écrit par nous à cette taille : abîmé ou d'ailleurs, il n'est pas lu en mémoire (A10-11).
+    // Never written by us at this size: damaged or from elsewhere, it is not read into memory.
     impl.channel->warn("cache des shaders : {} Mo sur le disque, plus que le plafond, ignoré",
                        on_disk >> 20u);
   } else if (std::ifstream in(file, std::ios::binary); !error && in) {
-    // D'un seul bloc, à la taille du fichier : jusqu'à 64 Mo sur le chemin de l'ouverture de la fenêtre.
+    // In a single block, at the file's size: up to 64 MB on the path of the window's opening.
     std::vector<char> bytes(static_cast<std::size_t>(on_disk));
     in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     bytes.resize(static_cast<std::size_t>(in.gcount()));
@@ -103,7 +101,7 @@ void PlaceboScreen::Impl::keep_shader_cache(std::int64_t now_us) {
   const std::uint64_t signature = pl_cache_signature(shader_cache);
   if (signature == shader_cache_saved) return;
   shader_cache_saved = signature;
-  if (shader_cache_writer.joinable()) shader_cache_writer.join();  // fini : shader_cache_writing est faux
+  if (shader_cache_writer.joinable()) shader_cache_writer.join();  // finished: shader_cache_writing is false
   shader_cache_writing.store(true, std::memory_order_release);
   shader_cache_writer = background_thread("cache shaders", [this](const std::stop_token&) {
     write_cache(shader_cache, shader_cache_file, *channel);
@@ -112,8 +110,8 @@ void PlaceboScreen::Impl::keep_shader_cache(std::int64_t now_us) {
   if (!shader_cache_writer.joinable()) shader_cache_writing.store(false, std::memory_order_release);
 }
 
-// Gardé à la fermeture. Un cache que la lecture n'a pas changé depuis sa dernière écriture n'est pas réécrit
-// (B36-05 : jusqu'à 64 Mo à chaque fermeture).
+// Kept at closing. A cache that playback has not changed since its last write is not rewritten (up to 64 MB
+// at each closing).
 void PlaceboScreen::Impl::save_shader_cache() {
   if (shader_cache_writer.joinable()) shader_cache_writer.join();
   if (shader_cache == nullptr) return;

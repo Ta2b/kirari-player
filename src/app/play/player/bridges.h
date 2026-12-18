@@ -1,6 +1,5 @@
-// Raccords entre media et les modules qui ne le connaissent pas : audio et subs. Ils
-// traduisent les paquets du thread source dans les messages de ces modules (audio::AudioPacket,
-// subs::TrackPacket et subs::AttachFont).
+// Bridges between media and the modules that do not know it: audio and subs. They translate the source
+// thread's packets into these modules' messages (audio::AudioPacket, subs::TrackPacket and subs::AttachFont).
 #pragma once
 
 #include <atomic>
@@ -21,31 +20,31 @@
 
 namespace kirari::app::play {
 
-// Paramètres du flux audio recopiés d'AVCodecParameters. Refus AudioCodecUnavailable
-// pour un codec sans nom connu de FFmpeg.
+// Audio stream parameters copied from AVCodecParameters. AudioCodecUnavailable refusal for a codec without a
+// name known to FFmpeg.
 std::expected<audio::AudioCodecInfo, Refusal> audio_codec_info(const media::TrackInfo& track);
 
-// Un paquet audio du démultiplexeur dans le format du module audio : octets, horodatage, et les données
-// annexes que le décodeur lit (amorce, nouvel extradata, changement de paramètres).
+// An audio packet from the demuxer in the audio module's format: bytes, timestamp, and the side data the
+// decoder reads (priming, new extradata, parameter change).
 audio::AudioPacket audio_packet(const media::Packet& packet);
 
-// Paquets de la piste audio choisie vers le thread audio, appelé depuis le thread source.
-// La copie des octets est permise ici : ce sont des paquets audio, pas des images.
+// Packets of the chosen audio track to the audio thread, called from the source thread. Copying the bytes is
+// allowed here: these are audio packets, not frames.
 //
-// Toutes les pistes audio passent par lui ; il ne garde que la piste choisie. Un changement de
-// piste vaut à partir d'une époque : les paquets d'avant gardent l'ancienne piste (son décodeur les
-// lit encore), ceux d'après prennent la nouvelle (après le Flush, audio ouvre son décodeur).
+// All audio tracks go through it; it only keeps the chosen track. A track change holds from an epoch: the
+// packets before keep the old track (its decoder still reads them), those after take the new one (after the
+// Flush, audio opens its decoder).
 class AudioBridge final : public media::PacketSink {
  public:
   AudioBridge(audio::AudioThread& audio, int track)
       : audio_(audio), track_(track), previous_(track), undo_track_(track), undo_previous_(track) {}
 
-  // Depuis main, avant le seek d'époque from_epoch qui fait entendre la piste track.
+  // From main, before the epoch seek from_epoch that makes track heard.
   void select(int track, std::uint32_t from_epoch);
-  // Annule le dernier select (le thread audio a refusé la piste) : les paquets des époques
-  // suivantes restent routés vers la piste d'avant.
+  // Cancels the last select (the audio thread refused the track): the packets of the following epochs stay
+  // routed to the previous track.
   void undo_select();
-  // La piste que garde un paquet de cette époque.
+  // The track a packet of this epoch keeps.
   int track_for(std::uint32_t epoch) const;
 
   bool try_push(media::Packet&& packet) override;
@@ -56,46 +55,45 @@ class AudioBridge final : public media::PacketSink {
   int track_;
   int previous_;
   std::uint32_t switch_epoch_ = 0;
-  // Ce que select a remplacé, pour undo_select.
+  // What select replaced, for undo_select.
   int undo_track_;
   int undo_previous_;
   std::uint32_t undo_switch_epoch_ = 0;
 };
 
-// La piste de sous-titres choisie, en SelectTrack : ASS avec son en-tête, ou texte (SRT).
-// Refus TrackUnavailable pour un format que subs ne lit pas (PGS, VobSub).
+// The chosen subtitle track, as SelectTrack: ASS with its header, or text (SRT). TrackUnavailable refusal for
+// a format subs does not read (PGS, VobSub).
 std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo& track, std::uint32_t id);
 
-// Plafond total des polices jointes (A17-09) : chacune existe en trois copies (FFmpeg, TrackInfo, libass).
-// C35-02 : 256 Mio, deux fois les plus gros packs de fansub vus (polices CJK comprises).
+// Total ceiling of the attached fonts: each one exists in three copies (FFmpeg, TrackInfo, libass). 256 MiB,
+// twice the largest fansub packs seen (CJK fonts included).
 inline constexpr std::size_t kMaxAttachedFontBytes = std::size_t{256} << 20;
 
 struct AttachedFonts {
   std::vector<subs::AttachFont> fonts;
-  std::size_t dropped = 0;  // polices écartées au-delà de kMaxAttachedFontBytes
+  std::size_t dropped = 0;  // fonts set aside beyond kMaxAttachedFontBytes
 };
 
-// Les polices jointes du fichier, à envoyer avant SelectTrack, dans l'ordre du fichier jusqu'au plafond.
+// The file's attached fonts, to send before SelectTrack, in the file's order up to the ceiling.
 AttachedFonts attached_fonts(std::span<const media::TrackInfo> tracks,
                              std::size_t max_bytes = kMaxAttachedFontBytes);
 
-// Identifiant de piste de subs (SelectTrack, TrackPacket) d'un flux du conteneur : jamais 0.
+// The subs track identifier (SelectTrack, TrackPacket) of a container stream: never 0.
 inline std::uint32_t subs_track_id(int stream_index) {
   return static_cast<std::uint32_t>(stream_index) + 1U;
 }
 
-// Paquets de la piste de sous-titres choisie vers le thread subs. Toutes les pistes lisibles
-// passent par lui ; les autres sont écartées ici (subs écarterait aussi un paquet d'une autre
-// piste que la sienne). Sa boîte ne rend pas de Credit : sur un refus, take_refused() le dit une
-// fois à main, qui rend lui-même un Credit à source.
+// Packets of the chosen subtitle track to the subs thread. All readable tracks go through it; the others are
+// set aside here (subs would also set aside a packet from a track other than its own). Its mailbox returns no
+// Credit: on a refusal, take_refused() tells main once, which itself returns a Credit to source.
 class SubsBridge final : public media::PacketSink {
  public:
   SubsBridge(std::shared_ptr<subs::SubsInbox> inbox, std::optional<int> track)
       : inbox_(std::move(inbox)), track_(track.value_or(kNone)) {}
 
-  // Depuis main : la piste dont les paquets passent ; rien : aucune.
+  // From main: the track whose packets go through; nothing: none.
   void select(std::optional<int> track) { track_.store(track.value_or(kNone)); }
-  // Avant le départ des threads : les pistes mov_text, dont le texte suit une longueur (A18-15).
+  // Before the threads start: the mov_text tracks, whose text follows a length.
   void mov_text(int track) { mov_text_.push_back(track); }
   bool try_push(media::Packet&& packet) override;
   bool take_refused() { return refused_.exchange(false); }
@@ -105,12 +103,12 @@ class SubsBridge final : public media::PacketSink {
   std::shared_ptr<subs::SubsInbox> inbox_;
   std::atomic<int> track_;
   std::atomic<bool> refused_{false};
-  std::vector<int> mov_text_;  // écrit avant les threads, lu ensuite seulement
+  std::vector<int> mov_text_;  // written before the threads, only read afterwards
 };
 
-// Le texte d'un paquet mov_text (tx3g) : ce qui suit sa longueur, sans les boîtes de style.
+// The text of a mov_text (tx3g) packet: what follows its length, without the style boxes.
 std::span<const std::byte> mov_text_payload(std::span<const std::byte> packet);
-// Le TrackPacket de subs d'un paquet du conteneur ; mov_text : le texte sans sa longueur.
+// The subs TrackPacket of a container packet; mov_text: the text without its length.
 subs::TrackPacket subs_packet(const media::Packet& packet, bool mov_text);
 
 }  // namespace kirari::app::play

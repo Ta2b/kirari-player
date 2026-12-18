@@ -1,11 +1,10 @@
-// Réglages de « kirari play » que le menu des paramètres change, gardés dans play.toml (dossier de
-// données du lecteur) d'une lecture à l'autre ; une option donnée sur la ligne de commande les
-// remplace pour cette lecture seulement.
+// Settings of "kirari play" that the settings menu changes, kept in play.toml (the player's data folder) from
+// one playback to the next; an option given on the command line replaces them for this playback only.
 //
-// Chaque réglage a sa plage ; une valeur hors plage est refusée en la nommant, jamais corrigée.
-// Un changement s'applique en direct (réglages du HDR, facteur RIFE, réduction, son,
-// statistiques), demande de rouvrir la chaîne à la même position (modèle, hauteur de travail,
-// RIFE sans moteur chargé) ou de relancer le lecteur (carte, moteurs) : le menu le dit avant d'appliquer.
+// Each setting has its range; an out-of-range value is refused by naming it, never corrected. A change
+// applies live (HDR settings, RIFE factor, reduction, sound, statistics), requires reopening the chain at the
+// same position (model, working height, RIFE without a loaded engine) or restarting the player (card,
+// engines): the menu says so before applying.
 #pragma once
 
 #include <array>
@@ -33,313 +32,305 @@
 
 namespace kirari::app::play {
 
-// --- Choix et leurs noms ---
+// --- Choices and their names ---
 
 inline constexpr int kDownscaleCount = 7;
-std::string_view name(Downscale filter);  // « area », la clé de play.toml
-// Libellé lisible d'un modèle AnimeJaNai : « HD V3.1 Sharp1 Performance ».
+std::string_view name(Downscale filter);  // "area", the play.toml key
+// Readable label of an AnimeJaNai model: "HD V3.1 Sharp1 Performance".
 std::string model_label(const std::string& file);
-std::string_view label(Downscale filter);  // « Area », pour le menu
-// Libellé lisible d'un modèle RIFE : « rife_v4.22_lite.onnx » devient « RIFE 4.22 lite ».
+std::string_view label(Downscale filter);  // "Area", for the menu
+// Readable label of a RIFE model: "rife_v4.22_lite.onnx" becomes "RIFE 4.22 lite".
 std::string rife_label(const std::string& file);
 
-std::string_view name(MotionEngine engine);   // « rife », la clé de play.toml
-std::string_view label(MotionEngine engine);  // « RIFE », pour le menu
+std::string_view name(MotionEngine engine);   // "rife", the play.toml key
+std::string_view label(MotionEngine engine);  // "RIFE", for the menu
 
-// Les repères des listes (docs/ARCHITECTURE.md, 3) : une pastille à côté du choix, le détail en infobulle.
+// The list markers (docs/ARCHITECTURE.md): a badge next to the choice, the detail in a tooltip.
 enum class Badge : std::uint8_t { Recommended, Fastest, Finest, Experimental };
-std::string_view badge_text(
-    Badge badge);  // « Recommandé », « Le plus rapide », « Le plus fin », « Expérimental »
+std::string_view badge_text(Badge badge);  // "Recommended", "Fastest", "Finest", "Experimental"
 std::optional<Badge> badge_of(Downscale filter);
-// « 720p » ; la hauteur d'image en français courant, jamais « lignes ».
+// "720p"; the image height in everyday language, never "lines".
 std::string resolution_text(int height);
 
-std::string_view name(SpanOrder order);  // « auto », la clé de play.toml
+std::string_view name(SpanOrder order);  // "auto", the play.toml key
 
 inline constexpr int kHdrModeCount = 3;
-std::string_view name(HdrMode mode);  // « auto », la clé de play.toml
+std::string_view name(HdrMode mode);  // "auto", the play.toml key
 
-// La couleur d'accent de l'interface (theme.h) : le cyan du logo par défaut, ou une autre teinte de même
-// clarté. Ni vert (le recommandé), ni ambre (les avertissements), ni rouge (la marque, une erreur).
+// The interface's accent colour (theme.h): the logo's cyan by default, or another hue of the same lightness.
+// Neither green (the recommended), nor amber (warnings), nor red (the brand, an error).
 enum class AccentColor : std::uint8_t { Cyan, Blue, Violet, Sakura };
 inline constexpr int kAccentColorCount = 4;
-std::string_view name(AccentColor color);   // « cyan », la clé de play.toml
-std::string_view label(AccentColor color);  // « Cyan », pour le menu
+std::string_view name(AccentColor color);   // "cyan", the play.toml key
+std::string_view label(AccentColor color);  // "Cyan", for the menu
 
 enum class OledBlack : std::uint8_t { Auto, On, Off };
 inline constexpr int kOledBlackCount = 3;
-std::string_view name(OledBlack mode);   // « auto », la clé de play.toml
-std::string_view label(OledBlack mode);  // « Auto », pour le menu
+std::string_view name(OledBlack mode);   // "auto", the play.toml key
+std::string_view label(OledBlack mode);  // "Auto", for the menu
 
-// Statistiques à l'écran : toutes (Tab), ou mesure par mesure.
+// On-screen statistics: all (Tab), or measurement by measurement.
 struct StatsSettings {
   bool all = false;
-  bool fps = false;       // la cadence montrée seule, en haut à gauche (Vidéo > Général)
-  bool chain = false;     // modèles, tailles, moteur
-  bool frames = false;    // temps par image, σ, composition, images sautées
-  bool rife = false;      // paires interpolées, dessins tenus, coupes
-  bool tracks = false;    // pistes vidéo, audio, sous-titres
-  bool output = false;    // sortie HDR10 ou SDR
-  bool position = false;  // position à la milliseconde
-  bool memory = false;    // mémoire vidéo
-  // Débogage : chaque paire jugée tenue ou coupée teinte l'écran et va au journal (pair_marks.h). Le temps de
-  // la session seulement : ni play.toml ni any() ne le connaissent.
+  bool fps = false;       // the cadence shown alone, at the top left (Video > General)
+  bool chain = false;     // models, sizes, engine
+  bool frames = false;    // time per frame, σ, composition, skipped frames
+  bool rife = false;      // interpolated pairs, held drawings, cuts
+  bool tracks = false;    // video, audio, subtitle tracks
+  bool output = false;    // HDR10 or SDR output
+  bool position = false;  // position to the millisecond
+  bool memory = false;    // video memory
+  // Debugging: each pair judged held or cut tints the screen and goes to the log (pair_marks.h). For the
+  // session's duration only: neither play.toml nor any() know it.
   bool pairs = false;
   bool any() const { return all || fps || chain || frames || rife || tracks || output || position || memory; }
   friend bool operator==(const StatsSettings&, const StatsSettings&) = default;
 };
 
-// --- Défauts, rythme d'écriture et essais ---
+// --- Defaults, write pace and trials ---
 
-// Les réglages par défaut du grade et du look : la configuration de référence, réglée à l'œil sur
-// des épisodes.
+// The default settings of the grade and the look: the reference configuration, tuned by eye on episodes.
 inline render::GradeSettings default_grade_values() {
   render::GradeSettings g;
-  g.shadows = 0.50;  // le maximum des noirs profonds dynamiques
+  g.shadows = 0.50;  // the maximum of the dynamic deep blacks
   return g;
 }
 
-// Une LUT de la pile du look au-delà de la première : son nom (comme PlaySettings::look) et son intensité de
-// 0 à 1.
+// A LUT of the look stack beyond the first: its name (like PlaySettings::look) and its strength from 0 to 1.
 struct LookLayer {
   std::string key;
   double mix = 1.0;
   friend bool operator==(const LookLayer&, const LookLayer&) = default;
 };
 
-// play.toml se réécrit au plus une fois par seconde pendant qu'on règle (accueil et lecture).
+// play.toml is rewritten at most once per second while adjusting (home screen and playback).
 inline constexpr std::int64_t kSettingsSaveEveryUs = 1'000'000;
-// Après une écriture refusée de play.toml : le nouvel essai, plus lent pour ne pas remplir le journal
-// (B36-01).
+// After a refused write of play.toml: the next attempt, slower so as not to fill the log.
 inline constexpr std::int64_t kSettingsRetryUs = 10'000'000;
 
 // --- PlaySettings ---
 
 struct PlaySettings : ChainSettings {
-  // Composition finale de libplacebo (toutes les routes) : filtre qui étire la chaîne vers la
-  // fenêtre, et débandage des aplats et dégradés, sans effet sur l'export ; en direct.
+  // libplacebo's final composition (all routes): filter that stretches the chain to the window, and debanding
+  // of flat areas and gradients, without effect on the export; live.
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
-  // Netteté après SPAN (render/sharpen.h), de 0 à 100 % ; 0 : l'image n'est pas touchée. En direct,
-  // [picture] sharpness de play.toml.
+  // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [picture]
+  // sharpness in play.toml.
   int sharpness = 0;
-  // Le grain AV1 des sources (docs/av1-grain.md), de 0 à 100 %. Il est toujours retiré au décodage, la
-  // chaîne travaille sur l'image propre ; l'écran le remet à cette intensité (render/film_grain.h). 0 : aucun
-  // grain ; 100 : celui de l'encodeur, le défaut. [picture] grain de play.toml, en direct.
+  // The sources' AV1 grain (docs/av1-grain.md), from 0 to 100 %. It is always removed at decoding, the chain
+  // works on the clean image; the screen puts it back at this strength (render/film_grain.h). 0: no grain;
+  // 100: the encoder's, the default. [picture] grain in play.toml, live.
   int grain = 100;
-  // Mises à jour du lecteur (updater.h) : une notification, « notify » (Me prévenir, le défaut) ou
-  // « never » ; la fréquence « launch », « daily », « weekly ».
+  // Player updates (updater.h): a notification, "notify" (Notify me, the default) or "never"; the frequency
+  // "launch", "daily", "weekly".
   UpdateMode update_mode = UpdateMode::Notify;
   UpdateFrequency update_frequency = UpdateFrequency::Daily;
-  // Langue de l'interface : « system » (le défaut, celle du système si l'interface l'a, l'anglais sinon :
-  // interface_language), « en » ou « fr » ; prise en direct, à l'accueil comme en lecture
+  // Interface language: "system" (the default, the system's if the interface has it, English otherwise:
+  // interface_language), "en" or "fr"; taken live, on the home screen as during playback
   // (app/play/i18n/i18n.h).
   std::string language = std::string(kSystemInterfaceLanguage);
-  // Taille de l'interface en pour cent (kUiScalePercent, ui_scale.h) ; 0 : automatique, l'échelle du bureau,
-  // plus grande sur un grand écran que Linux laisse à 100 %. Prise en direct.
+  // Interface size in percent (kUiScalePercent, ui_scale.h); 0: automatic, the desktop's scale, larger on a
+  // big screen that Linux leaves at 100 %. Taken live.
   int ui_scale = 0;
   AccentColor accent = AccentColor::Cyan;  // en direct
-  bool system_hdr = false;  // le HDR du système allumé le temps de la lecture (Windows seul : windows_hdr.h)
-  bool reduce_motion = false;  // « Réduire les animations » : fondus et glissements instantanés (motion.h)
-  // La carte graphique de la lecture (P3.16, portables à deux cartes) : son nom Vulkan ; vide, le choix de
-  // libplacebo (la carte dédiée d'abord). Le changer relance le lecteur.
+  bool system_hdr = false;     // the system's HDR turned on for the duration of playback (Windows only:
+                               // windows_hdr.h)
+  bool reduce_motion = false;  // "Reduce animations": instant fades and slides (motion.h)
+  // The graphics card for playback (laptops with two cards): its Vulkan name; empty, libplacebo's choice (the
+  // dedicated card first). Changing it restarts the player.
   std::string gpu;
-  // « Vitesse avant précision » (Vidéo > Général) : le moteur Vulkan garde ses sommes en float16 quand la
-  // perte ne se voit pas (au-dessus de 60 dB contre le calcul en float, gpu/vulkan/backend/tune/gate.h), au
-  // lieu de la règle stricte des 0,5 dB qui rend SPAN deux fois plus lent sur une GeForce Ada. Décochée : la
-  // règle stricte (gpu::kStrictPrecision). Le changer relance le lecteur ; les moteurs se reconstruisent.
+  // "Speed over precision" (Video > General): the Vulkan engine keeps its sums in float16 when the loss
+  // cannot be seen (above 60 dB against the float computation, gpu/vulkan/backend/tune/gate.h), instead of
+  // the strict 0.5 dB rule that makes SPAN twice as slow on an Ada GeForce. Unticked: the strict rule
+  // (gpu::kStrictPrecision). Changing it restarts the player; the engines are rebuilt.
   bool fast_precision = true;
-  // « Vérifier les noyaux » à la première ouverture d'un modèle et d'une taille : sous CUDA, le verdict des
-  // noyaux natifs (live/chain_verdict.h) ; sous Vulkan, chaque couche contre son noyau direct et la porte de
-  // bout en bout (gpu::BackendInit::kernel_check). Décoché (Vidéo > Général > Avancé), comme
-  // --no-kernel-check, les noyaux servent sans être jugés, et Vulkan ne garde que des sommes en float.
+  // "Check kernels" at the first opening of a model and a size: under CUDA, the native kernels' verdict
+  // (live/chain_verdict.h); under Vulkan, each layer against its direct kernel and the end-to-end gate
+  // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
+  // kernels serve without being judged, and Vulkan only keeps float sums.
   bool kernel_check = true;
-  // À la fin de la vidéo, lire la suivante du dossier (ordre naturel des noms) ; vaut au prochain
-  // fichier. Sans effet depuis l'accueil, qui ramène à la liste.
-  bool autoplay_next = true;    // l'épisode suivant du dossier à la fin, comme le README le promet (P3.84)
-  bool seek_previews = false;   // vignettes au survol de la barre (seek_previews.h) : un décodeur de plus
-  bool remaining_time = false;  // le temps de la barre en temps restant (« −22:08 ») : clic sur la durée
-  // « Passer l'opening » / « Passer l'ending » pendant un générique ; sans chapitres, les génériques se
-  // cherchent alors en comparant les épisodes (theme_finder.h). L'ancienne clé general.theme_search est
-  // ignorée.
+  // At the end of the video, play the next one in the folder (natural order of names); applies at the next
+  // file. No effect from the home screen, which returns to the list.
+  bool autoplay_next = true;    // the next episode of the folder at the end, as the README promises
+  bool seek_previews = false;   // thumbnails when hovering over the bar (seek_previews.h): one more decoder
+  bool remaining_time = false;  // the bar's time as remaining time ("−22:08"): click on the duration
+  // "Skip opening" / "Skip ending" during a theme; without chapters, the themes are then searched by
+  // comparing episodes (theme_finder.h). The old general.theme_search key is ignored.
   bool skip_button = true;
-  bool auto_skip = false;      // le générique passé seul, auto_skip_delay_s après son début
-  int auto_skip_delay_s = 3;   // limits::kAutoSkipDelayS ; 0 : dès le début
-  bool online_themes = false;  // ce qui manque demandé à AniSkip (aniskip.h) : le titre part sur le réseau
-  bool animethemes = false;    // puis retrouvé avec l'audio d'AnimeThemes (animethemes.h)
-  std::string screenshot_dir;  // le dossier des captures (UTF-8, absolu) ; vide : Images/Kirari
-  bool discord = false;        // l'épisode regardé montré sur Discord (discord_presence.h), lot 9
-  bool anilist_list = false;   // la liste AniList avancée à chaque épisode vu (list_tracker.h)
-  bool mal_list = false;       // la liste MyAnimeList, de même
+  bool auto_skip = false;      // the theme skipped on its own, auto_skip_delay_s after its start
+  int auto_skip_delay_s = 3;   // limits::kAutoSkipDelayS; 0: from the start
+  bool online_themes = false;  // what is missing asked from AniSkip (aniskip.h): the title goes over the
+                               // network
+  bool animethemes = false;    // then found with AnimeThemes' audio (animethemes.h)
+  std::string screenshot_dir;  // the screenshot folder (UTF-8, absolute); empty: Pictures/Kirari
+  bool discord = false;        // the episode being watched shown on Discord (discord_presence.h)
+  bool anilist_list = false;   // the AniList list moved forward at each watched episode (list_tracker.h)
+  bool mal_list = false;       // the MyAnimeList list, likewise
   int audio_delay_ms = 0;
-  // Décalage des sous-titres (P3.72), de séance : z et x, ou le menu ; jamais écrit dans play.toml.
+  // Subtitle offset, for the session: z and x, or the menu; never written to play.toml.
   int subtitle_delay_ms = 0;
-  // L'appareil de sortie audio (vide : celui du système, suivi quand il change).
+  // The audio output device (empty: the system's, followed when it changes).
   std::string audio_device;
-  bool audio_night = false;  // mode nuit : voix plus fortes, éclats plus bas (audio/shaper.h)
-  // Le délai de chaque autre appareil, repris quand on y revient (P2.7) : un casque Bluetooth garde le sien,
-  // que SDL ne mesure pas. Clé vide : la sortie du système. Celui de audio_device est audio_delay_ms.
+  bool audio_night = false;  // night mode: louder voices, lower bursts (audio/shaper.h)
+  // The delay of each other device, taken back when returning to it: a Bluetooth headset keeps its own, which
+  // SDL does not measure. Empty key: the system's output. audio_device's is audio_delay_ms.
   std::map<std::string, int> audio_device_delays_ms;
-  // Synchro sur l'écran (SessionConfig::display_sync), en direct ; délai d'affichage de la vidéo
-  // en ms, 0 : estimé (SessionConfig::video_latency_us).
+  // Display sync (SessionConfig::display_sync), live; video display delay in ms, 0: estimated
+  // (SessionConfig::video_latency_us).
   bool display_sync = true;
   int video_latency_ms = 0;
   float volume = 1.0F;
-  float subtitle_scale = 1.0F;  // taille des sous-titres
-  bool subtitle_box = false;    // sous-titres texte sur un bandeau plutôt que contournés (subs/srt.h)
-  // Langues voulues à l'ouverture d'un fichier, de la plus voulue à la moins voulue (balises
-  // ISO 639 : « jpn », « fre ») ; vide : les drapeaux du fichier. Une piste sans balise suit son
-  // titre (« VOSTFR », « Japanese »). Valent au prochain fichier ; la barre change la piste en cours.
-  // Audio et sous-titres voulus ensemble, du préréglage préféré au suivant : le premier dont l'audio
-  // et les sous-titres existent dans le fichier est pris (media/selection.h). Audio vide : « selon le
-  // fichier » ; sous-titres vides : aucun.
+  float subtitle_scale = 1.0F;  // subtitle size
+  bool subtitle_box = false;    // text subtitles on a banner rather than outlined (subs/srt.h)
+  // Languages wanted when opening a file, from the most wanted to the least wanted (ISO 639 tags: "jpn",
+  // "fre"); empty: the file's flags. A track without a tag follows its title ("VOSTFR", "Japanese"). Apply at
+  // the next file; the bar changes the current track. Audio and subtitles wanted together, from the preferred
+  // preset to the next: the first whose audio and subtitles exist in the file is taken (media/selection.h).
+  // Empty audio: "as in the file"; empty subtitles: none.
   std::vector<media::LanguagePreset> language_presets = default_language_presets();
-  // Le choix simple qui a donné ces préférences (language_presets_for) : la langue de l'utilisateur et la
-  // version ; Custom quand elles ont été réglées une à une dans Avancé.
+  // The simple choice that gave these preferences (language_presets_for): the user's language and the
+  // version; Custom when they were set one by one in Advanced.
   std::string own_language = std::string(system_language());
   LanguageVersion language_version = LanguageVersion::Original;
-  // Grade HDR sur la sortie PQ (render/grade_params.h), sur les deux routes ; en direct.
+  // HDR grade on the PQ output (render/grade_params.h), on both routes; live.
   bool grade = true;
   render::GradeSettings grade_values = default_grade_values();
-  // Le look de la méthode HDR anime (ADR 0012) : la LUT de base et « skin fix », fixes, et deux
-  // curseurs de -100 à 100 sur les LUT de contraste et d'éclats ; 0 : la pile de référence (contraste ×7,
-  // éclats ×1,5), le défaut. -100 : la LUT retirée ; 100 : son intensité doublée. Les clés look, look_mix,
-  // looks et looks_mix d'un ancien play.toml sont ignorées.
+  // The look of the anime HDR method: the base LUT and "skin fix", fixed, and two sliders from -100 to 100 on
+  // the contrast and bright-light LUTs; 0: the reference stack (contrast ×7, bright lights ×1.5), the
+  // default. -100: the LUT removed; 100: its strength doubled. The look, look_mix, looks and looks_mix keys
+  // of an old play.toml are ignored.
   int look_contrast = 0;
   int look_highlight = 0;
-  // Le blanc des surfaces en HDR, en % du pic de l'écran. 40, le défaut (le niveau de l'ancien Auto) : à
-  // saturation égale, des blancs plus hauts délavent l'image (le rapport chroma / clarté Oklab baisse de 20 %
-  // entre 400 et 690 nits) ; le haut du pic reste aux éclats et à de futures lumières détectées
-  // (docs/anime-hdr.md). Plus haut, les blancs prennent cette marge, et le haut des éclats s'écrête au pic. À
-  // surveiller : le limiteur de luminance moyenne des OLED sur les grands aplats clairs. Clé white_level de
-  // play.toml ; les anciennes clés surface_level (en % de la pile) et surface_white sont ignorées.
+  // The white of surfaces in HDR, in % of the screen's peak. 40, the default (the level of the old Auto): at
+  // equal saturation, higher whites wash out the image (the Oklab chroma / lightness ratio drops by 20 %
+  // between 400 and 690 nits); the top of the peak stays for bright lights and future detected lights
+  // (docs/anime-hdr.md). Higher, whites take this margin, and the top of the bright lights clips at the peak.
+  // To watch: the average luminance limiter of OLEDs on large bright flat areas. white_level key of
+  // play.toml; the old surface_level (in % of the stack) and surface_white keys are ignored.
   int white_level = 40;
-  // Limiteur de flashs (docs/flash-limiter.md) : pendant une séquence de flashs dangereux (règles d'IRIS),
-  // toute l'image est atténuée à l'affichage, sur toute source et toute sortie. Coupé, rien ne change.
+  // Flash limiter (docs/flash-limiter.md): during a sequence of dangerous flashes (IRIS rules), the whole
+  // image is attenuated at display, on any source and any output. Off, nothing changes.
   bool flash_guard = true;
-  // Vrai noir OLED (dernière passe du grade) : selon l'écran détecté (display_edid.h), forcé ou
-  // coupé ; le pied finit `oled_black_steps` pas de code au-dessus du noir de la source.
+  // True OLED black (last pass of the grade): according to the detected screen (display_edid.h), forced or
+  // off; the toe ends `oled_black_steps` code steps above the source's black.
   OledBlack oled_black = OledBlack::Auto;
   double oled_black_steps = 8.0;
-  // Soins OLED, sur un écran détecté OLED (ou un vrai noir forcé) : en pause, la barre s'efface
-  // après 20 s sans activité. Cadence fixe : l'image est représentée à chaque période de l'écran,
-  // pour un VRR à fréquence constante (sans scintillement des scènes sombres), au prix d'une
-  // composition par période.
+  // OLED care, on a screen detected as OLED (or a forced true black): while paused, the bar fades out after
+  // 20 s without activity. Fixed cadence: the image is presented again at each screen period, for a VRR at
+  // constant frequency (no flicker in dark scenes), at the cost of one composition per period.
   bool oled_care = true;
   bool steady_cadence = false;
   StatsSettings stats;
   friend bool operator==(const PlaySettings&, const PlaySettings&) = default;
 };
 
-// --- Plages et lectures dérivées ---
+// --- Ranges and derived readings ---
 
-// Les réglages s, la part de la chaîne remplacée par chain (apply_preset, auto_config.h).
+// The settings s, the part of the chain replaced by chain (apply_preset, auto_config.h).
 inline PlaySettings with_chain(PlaySettings s, const ChainSettings& chain) {
   static_cast<ChainSettings&>(s) = chain;
   return s;
 }
 
-// Le curseur « Blanc des surfaces », en % du pic de l'écran (PlaySettings::white_level).
+// The "Surface white" slider, in % of the screen's peak (PlaySettings::white_level).
 inline constexpr core::Range<int> kWhiteLevel{20, 100};
 
-// La longueur d'un chemin de dossier (captures) que le menu et play.toml acceptent (A22-09).
+// The length of a folder path (screenshots) the menu and play.toml accept.
 inline constexpr std::size_t kMaxFolderBytes = 4096;
 
 namespace limits {
 inline constexpr core::Range<int> kAudioDelayMs{-5000, 5000};
-// Le curseur du délai audio va moins loin que la saisie au clavier (Ctrl+clic), qui va jusqu'à kAudioDelayMs.
+// The audio delay slider goes less far than keyboard input (Ctrl+click), which goes up to kAudioDelayMs.
 inline constexpr core::Range<int> kAudioDelaySlider{-1000, 1000};
 inline constexpr core::Range<int> kSubtitleDelaySlider{-5000, 5000};
 inline constexpr core::Range<int> kVideoLatencyMs{0, 250};
 inline constexpr core::Range<float> kVolume{0.0F, 1.5F};
 inline constexpr core::Range<float> kSubtitleScale{0.5F, 2.0F};
-inline constexpr std::size_t kLanguagePresets = 5;  // préréglages de langue
+inline constexpr std::size_t kLanguagePresets = 5;  // language presets
 inline constexpr core::Range<int> kSubtitleDelayMs{-30'000, 30'000};
 inline constexpr core::Range<int> kSharpness{0, 100};
 inline constexpr core::Range<int> kGrain{0, 100};
 inline constexpr core::Range<int> kAutoSkipDelayS{0, 10};
 }  // namespace limits
 
-// --- Validation, play.toml et options ---
+// --- Validation, play.toml and options ---
 
-// Refuse (FieldOutOfRange) le premier réglage hors plage, en le nommant.
+// Refuses (FieldOutOfRange) the first out-of-range setting, naming it.
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& settings);
 
-// play.toml : une clé absente garde sa valeur par défaut, une clé inconnue est ignorée ; un type
-// faux (FieldType) ou une valeur hors plage (FieldOutOfRange) est refusé, TOML invalide
-// (ProfileUnreadable) aussi.
+// play.toml: a missing key keeps its default value, an unknown key is ignored; a wrong type (FieldType) or an
+// out-of-range value (FieldOutOfRange) is refused, invalid TOML (ProfileUnreadable) too.
 std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text);
-// Comme parse_settings, mais une valeur fautive n'invalide que sa clé : elle est écartée (le défaut la
-// remplace), dite dans `dropped` (« section.clé : raison »), et le reste du fichier reste en vigueur. TOML
-// invalide : refusé.
+// Like parse_settings, but a faulty value only invalidates its key: it is set aside (the default replaces
+// it), reported in `dropped` ("section.key: reason"), and the rest of the file stays in force. Invalid TOML:
+// refused.
 std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view toml_text,
                                                             std::vector<std::string>* dropped = nullptr);
 std::string format_settings(const PlaySettings& settings);
-// Les réglages qui diffèrent du défaut, par section, une ligne « clé = valeur » chacun : ce que le rapport
-// « Signaler un problème » joint (une option à l'essai allumée s'y voit). « (aucun) » si tout est au défaut.
+// The settings that differ from the default, by section, one "key = value" line each: what the "Report a
+// problem" report attaches (a trial option turned on shows there). "(none)" if everything is at the default.
 std::string settings_changes_text(const PlaySettings& settings);
-// Pose pour le rapport les faits « Préréglage » et « Réglages changés ».
+// Sets the "Preset" and "Changed settings" facts for the report.
 void note_preset_facts(const PlaySettings& settings);
 
-// Fichier absent : les réglages par défaut. Un fichier qui existe sans se lire (verrou passager réessayé,
-// droits, dossier) est refusé (FileUnreadable), et ce processus ne le réécrit plus (B22-02). ignored reçoit
-// les valeurs fautives écartées (« section.clé (raison) »), le défaut les remplace : l'appelant les dit
-// (B22-05).
+// Missing file: the default settings. A file that exists without being readable (transient lock retried,
+// permissions, folder) is refused (FileUnreadable), and this process no longer rewrites it. ignored receives
+// the faulty values set aside ("section.key (reason)"), the default replaces them: the caller reports them.
 std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& path,
                                                    std::vector<std::string>* ignored = nullptr);
-// Comme load_settings, sans rien journaliser ni toucher à la base de fusion de save_settings : pour un fil
-// qui relit un réglage sans reprendre les autres (B36-02, le fil des mises à jour). Une édition du fichier
-// faite pendant que le lecteur tourne reste ainsi protégée.
+// Like load_settings, without logging anything or touching save_settings's merge base: for a thread that
+// reads a setting again without taking the others back (the updates thread). An edit of the file made while
+// the player is running thus stays protected.
 std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& path);
-// settings.toml (les moteurs choisis et installés) lu comme play.toml : un verrou passager (antivirus sous
-// Windows) se réessaie avant de refuser, pour que l'assistant ne s'ouvre pas sur des défauts (C22-03).
+// settings.toml (the chosen and installed engines) read like play.toml: a transient lock (antivirus under
+// Windows) is retried before refusing, so that the assistant does not open on defaults.
 std::expected<core::Settings, Refusal> load_engine_settings(const std::filesystem::path& path,
                                                             std::vector<std::string>* skipped = nullptr);
-// Écrit à côté puis remplace (FileUnwritable si impossible) : jamais un fichier à moitié écrit. Un fichier
-// existant qui ne se lit pas n'est pas écrasé (FileUnreadable) ; un TOML invalide est gardé en copie d'abord.
+// Writes alongside then replaces (FileUnwritable if impossible): never a half-written file. An existing file
+// that cannot be read is not overwritten (FileUnreadable); an invalid TOML is kept as a copy first.
 std::expected<void, Refusal> save_settings(const std::filesystem::path& path, const PlaySettings& settings);
-// Le numéro d'un instantané, pris quand l'écriture est décidée (au post d'une écriture différée) : une
-// écriture qui arrive après une plus récente du même fichier est sautée (C30-03).
+// The number of a snapshot, taken when the write is decided (when a deferred write is posted): a write that
+// arrives after a more recent one of the same file is skipped.
 std::uint64_t settings_ticket();
 std::expected<void, Refusal> save_settings(const std::filesystem::path& path, const PlaySettings& settings,
                                            std::uint64_t ticket);
 
-// L'avis des valeurs fautives que load_settings a écartées : les clés (« work_height, peak »), pour
-// l'accueil. Vide s'il n'y en a pas (B22-05).
+// The notice of the faulty values load_settings set aside: the keys ("work_height, peak"), for the home
+// screen. Empty if there are none.
 std::string ignored_values_note(const std::vector<std::string>& ignored);
 
-// --- Coût d'un changement ---
+// --- Cost of a change ---
 
-// Ce qu'un changement de réglages demande : rien, en direct, rouvrir la vidéo au même endroit, ou relancer le
-// lecteur sur la vidéo au même endroit (la carte, le dossier ou la précision des moteurs :
-// posés au lancement). Le panneau le dit de la même manière pour tous, avant d'appliquer.
+// What a change of settings requires: nothing, live, reopening the video at the same place, or restarting the
+// player on the video at the same place (the card, the folder or the precision of the engines: set at
+// launch). The panel says it the same way for all of them, before applying.
 enum class ChangeCost : std::uint8_t { None, Live, Reopen, Restart };
 struct Change {
   ChangeCost cost = ChangeCost::None;
-  std::string
-      reason;  // pour Reopen et Restart : ce qui sera reconstruit ou rechargé, affiché avant d'appliquer
+  std::string reason;  // for Reopen and Restart: what will be rebuilt or reloaded, shown before applying
 };
 struct OpenedChain;  // chain_shape.h
-// rife_loaded : un moteur RIFE est chargé (passer de 0 à ×N se fait alors en direct).
-// opened : la chaîne ouverte ; un facteur, Auto, Rapide ou plafond qui demandent un anneau plus profond ou un
-// autre ordre du warp la rouvrent (A08-03). nullptr : aucune chaîne ouverte, rien à comparer.
+// rife_loaded: a RIFE engine is loaded (going from 0 to ×N is then live). opened: the open chain; a factor,
+// Auto, Fast or cap that requires a deeper ring or another warp order reopens it. nullptr: no open chain,
+// nothing to compare.
 Change change_between(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                       const OpenedChain* opened = nullptr);
-// Sans vidéo ouverte (l'accueil) : rien à recharger, tout wanted passe, sauf ce que seul un nouveau lancement
-// prend (la carte graphique, la précision des moteurs Vulkan : restart_reasons).
+// Without an open video (the home screen): nothing to reload, all of wanted goes through, except what only a
+// new launch takes (the graphics card, the precision of the Vulkan engines: restart_reasons).
 PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted);
-// La part de wanted qui s'applique en direct : running, avec les réglages directs de wanted. Avec opened, le
-// facteur, Auto, Rapide et le plafond de wanted ne passent que si la chaîne ouverte leur convient.
+// The part of wanted that applies live: running, with wanted's direct settings. With opened, wanted's factor,
+// Auto, Fast and cap only go through if the open chain suits them.
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened = nullptr);
-// Le brouillon du panneau quand running a changé ailleurs (seen : running vu avant) : il prend les réglages
-// directs de running, sans perdre un choix qui attend « Appliquer » (×8 choisi sans RIFE chargé, un moteur du
-// mouvement changé sans interpolation) : un tel réglage ne suit running que si running l'a lui-même changé.
+// The panel's draft when running changed elsewhere (seen: running as seen before): it takes running's direct
+// settings, without losing a choice waiting for "Apply" (×8 chosen without RIFE loaded, a motion engine
+// changed without interpolation): such a setting only follows running if running itself changed it.
 PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen, const PlaySettings& running,
                             bool rife_loaded);
 
-// Le délai que la sortie du système reprend quand l'appareil choisi disparaît (A16-02) : celui mémorisé pour
-// elle, 0 sans mémoire. Rien quand on suit déjà le système : son délai est celui de la séance.
+// The delay the system output takes back when the chosen device disappears: the one remembered for it, 0
+// without a memory. Nothing when already following the system: its delay is the session's.
 std::optional<std::int64_t> audio_fallback_delay_us(const PlaySettings& settings);
 
 }  // namespace kirari::app::play

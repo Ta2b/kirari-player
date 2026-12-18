@@ -1,10 +1,10 @@
-// Un seul lecteur par dossier de réglages (P2.13). Le premier lancement tient le canal : un canal nommé
-// sous Windows (FILE_FLAG_FIRST_PIPE_INSTANCE, la prise est atomique), un socket Unix ailleurs. Un
-// lancement suivant lui passe sa vidéo, attend son accusé et se ferme : la vidéo s'ouvre dans la fenêtre
-// déjà là, comme glissée dessus. Deux lecteurs n'écrivent pas play.toml, resume.tsv et le journal en même
-// temps, ni n'appliquent la même mise à jour.
+// A single player per settings folder. The first launch holds the channel: a named pipe under Windows
+// (FILE_FLAG_FIRST_PIPE_INSTANCE, taking it is atomic), a Unix socket elsewhere. A following launch passes it
+// its video, waits for its acknowledgement and closes: the video opens in the window already there, as if
+// dropped on it. Two players do not write play.toml, resume.tsv and the log at the same time, nor apply the
+// same update.
 //
-// Protocole : une ligne UTF-8 par fichier, puis une ligne vide ; le premier répond « ok ».
+// Protocol: one UTF-8 line per file, then an empty line; the first one answers "ok".
 #pragma once
 
 #include <chrono>
@@ -17,49 +17,46 @@
 
 namespace kirari::app::play {
 
-// La source (SDL_DropEvent::source) d'un fichier venu d'un autre lancement : la fenêtre passe devant.
+// The source (SDL_DropEvent::source) of a file coming from another launch: the window comes to the front.
 inline constexpr std::string_view kForwardedDrop = "kirari-instance";
 
-// Un lancement simple, double-clic ou « Ouvrir avec » : au plus des fichiers, aucune option. Les essais du
-// banc, les captures et toute option gardent leur propre processus. Un lecteur relancé (--relaunched=)
-// reprend la place de celui qu'il remplace.
+// A simple launch, double-click or "Open with": at most files, no option. Benchmark runs, snapshots and any
+// option keep their own process. A relaunched player (--relaunched=) takes the place of the one it replaces.
 bool shares_instance(std::span<const std::string_view> args);
 
-// Le nom du canal pour ce dossier de réglages : stable d'une version à l'autre (FNV-1a de son chemin).
+// The channel's name for this settings folder: stable from one version to the next (FNV-1a of its path).
 std::string instance_key(const std::filesystem::path& settings_dir);
 
 class InstanceListener;
 
 struct InstanceClaim {
-  // Vrai : un autre lecteur a reçu les fichiers, ce lancement s'arrête là.
+  // True: another player received the files, this launch stops there.
   bool forwarded = false;
-  // Le canal tenu par ce lancement, qui pousse les fichiers reçus dans la file de SDL ; nul s'il n'a pu être
-  // pris (le lecteur démarre quand même, sans instance unique).
+  // The channel held by this launch, which pushes the received files into SDL's queue; null if it could not
+  // be taken (the player starts anyway, without a single instance).
   std::shared_ptr<InstanceListener> listener;
 };
 
-// Prend le canal ou passe files au lecteur qui le tient. channel_dir porte le socket Unix (ignoré sous
-// Windows). Ne lève rien ; un échec du système laisse le lancement démarrer seul.
-// take_over : un lecteur relancé (--relaunched=) remplace celui qui tient encore le canal (C31-03, C18-03) :
-// une fermeture figée sur le GPU relance avant que l'ancien processus ne meure. Il ne lui passe jamais ses
-// fichiers (l'ancien va disparaître avec eux) ; il attend que le canal se libère, au plus kTakeOverWait, puis
-// démarre seul.
+// Takes the channel or passes files to the player holding it. channel_dir holds the Unix socket (ignored
+// under Windows). Throws nothing; a system failure lets the launch start alone. take_over: a relaunched
+// player (--relaunched=) replaces the one still holding the channel: a closing frozen on the GPU relaunches
+// before the old process dies. It never passes it its files (the old one will disappear with them); it waits
+// for the channel to be released, at most kTakeOverWait, then starts alone.
 inline constexpr auto kTakeOverWait = std::chrono::seconds(10);
 InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::string_view key,
                              const std::vector<std::string>& files, bool take_over = false);
 
-// Remet des fichiers dans la file de SDL, comme un glisser-déposer venu d'un autre lancement (la fenêtre
-// passe devant). Faux si SDL en refuse un. Sert aussi à rendre à la boucle suivante les vidéos reçues
-// pendant une attente qui ne les ouvre pas (DeferredDrops, B29-04).
-// activation_token : le jeton d'activation Wayland du lancement qui transmet (C34-15), gardé pour
-// take_forwarded_activation.
+// Puts files back into SDL's queue, like a drag and drop coming from another launch (the window comes to the
+// front). False if SDL refuses one. Also used to hand back to the next loop the videos received during a wait
+// that does not open them (DeferredDrops). activation_token: the Wayland activation token of the forwarding
+// launch, kept for take_forwarded_activation.
 bool push_forwarded_files(const std::vector<std::string>& files, std::string_view activation_token = {});
 
-// Le dernier jeton d'activation reçu, vidé ; vide s'il n'y en a pas.
+// The last activation token received, emptied; empty if there is none.
 std::string take_forwarded_activation();
 
-// Les fichiers d'un message (lignes jusqu'à la ligne vide), puis son jeton d'activation éventuel
-// (« activation=<jeton> » après la ligne vide, C34-15) ; exposé pour les tests.
+// The files of a message (lines up to the empty line), then its optional activation token
+// ("activation=<token>" after the empty line); exposed for the tests.
 std::vector<std::string> instance_message_files(std::string_view message);
 std::string instance_message_token(std::string_view message);
 std::string instance_message(const std::vector<std::string>& files, std::string_view activation_token = {});

@@ -1,5 +1,5 @@
-// Une erreur dite à l'utilisateur : une phrase dans la langue de l'interface, jamais le détail technique d'un
-// refus (écrit en français, au journal). Le détail reste au journal : l'appelant le journalise.
+// An error told to the user: a sentence in the interface's language, never the technical detail of a refusal
+// (written in French, in the log). The detail stays in the log: the caller logs it.
 #pragma once
 
 #include <array>
@@ -13,25 +13,24 @@
 
 namespace kirari::app::play {
 
-// --- Clés des refus ---
+// --- Refusal keys ---
 
-// Des refus à dire en clair à l'ouverture (P3.26, P3.28) : la clé du refus les distingue.
+// Refusals to state plainly on opening: the refusal key tells them apart.
 inline constexpr std::string_view kDolbyVision5Key = "dolby-vision-5";
 inline constexpr std::string_view kAudioOnlyKey = "audio-only";
-inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";  // A17-02
-inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";    // B31-14
-inline constexpr std::string_view kSurfaceLostKey = "surface-lost";        // C31-06 : l'écran, pas la carte
+inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
+inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
+inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
 inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
-// --- Familles de codes ---
+// --- Code families ---
 
 namespace detail {
 
-// Les codes de refus par famille, une phrase chacune (A20-09, A24-09) : une table plutôt qu'un switch de
-// soixante cas.
+// Refusal codes by family, one sentence each: a table rather than a sixty-case switch.
 enum class ErrorFamily : std::uint8_t {
   Other,
   Unreadable,
@@ -128,7 +127,7 @@ inline ErrorFamily error_family(RefusalCode code) {
   return ErrorFamily::Other;
 }
 
-// Les refus que leur clé nomme, avant leur famille ; vide pour les autres.
+// The refusals their key names, before their family; empty for the others.
 inline std::string keyed_error(std::string_view key) {
   if (key == kDolbyVision5Key)
     return i18n::tr("Dolby Vision profile 5 is not supported (no HDR10 or SDR picture in this file)");
@@ -151,9 +150,9 @@ inline std::string keyed_error(std::string_view key) {
 }
 }  // namespace detail
 
-// --- Phrase montrée ---
+// --- Sentence shown ---
 
-// Le moteur GPU : le pilote refusé et le délai dépassé disent ce qui aide, le reste reste général (B43).
+// The GPU engine: the refused driver and the exceeded timeout say what helps, the rest stays general.
 inline std::string builder_error(RefusalCode code) {
   if (code == RefusalCode::SdkRejected)
     return i18n::tr("the GPU engine could not be prepared: update the graphics driver");

@@ -1,5 +1,5 @@
-// L'interface Dear ImGui dessinée par libplacebo (interface dans placebo_imgui.h) : textures d'ImGui, dessin
-// direct ou interface gardée dans une texture (B32-05).
+// The Dear ImGui interface drawn by libplacebo (interface in placebo_imgui.h): ImGui's textures, direct
+// drawing or the interface kept in a texture.
 #include "app/play/screen/placebo_imgui.h"
 
 #include <algorithm>
@@ -13,8 +13,8 @@
 #include <libplacebo/shaders/custom.h>
 #include <libplacebo/shaders/sampling.h>
 
-// C24-09 : les refus de la couche graphique portent FeatureUnavailable (famille « pilote »), pas les codes de
-// fichier ou de modèle (FormatUnsupported, InputMismatch) que visible_error dit à l'utilisateur comme tels.
+// The graphics layer's refusals carry FeatureUnavailable ("driver" family), not the file or model codes
+// (FormatUnsupported, InputMismatch) that visible_error tells the user as such.
 namespace kirari::app::play {
 namespace {
 
@@ -28,7 +28,7 @@ bool has_caps(pl_fmt_caps have, pl_fmt_caps needed) {
   return (static_cast<unsigned>(have) & static_cast<unsigned>(needed)) == static_cast<unsigned>(needed);
 }
 
-// Rectangle de découpe d'ImGui, en pixels de la cible ; vide s'il sort de la cible.
+// ImGui's clip rectangle, in target pixels; empty if it leaves the target.
 pl_rect2d clip_rect(const ImDrawCmd& cmd, pl_tex target) {
   const auto to_pixel = [](float v, int limit) {
     return std::clamp(static_cast<int>(std::lround(v)), 0, limit);
@@ -41,7 +41,7 @@ pl_rect2d clip_rect(const ImDrawCmd& cmd, pl_tex target) {
 
 }  // namespace
 
-// --- Textures d'ImGui ---
+// --- ImGui's textures ---
 
 ImGuiLayer::ImGuiLayer(pl_gpu gpu, pl_log log) : gpu_(gpu), dispatch_(pl_dispatch_create(log, gpu)) {}
 
@@ -71,7 +71,7 @@ std::uint64_t ImGuiLayer::adopt(pl_tex tex) {
 void ImGuiLayer::destroy(ImTextureData& texture) {
   const std::uint64_t id = texture.GetTexID();
   if (texture_of(id) != nullptr) {
-    // libplacebo diffère la destruction réelle après le travail GPU en cours.
+    // libplacebo defers the real destruction until after the GPU work in progress.
     pl_tex_destroy(gpu_, &textures_[static_cast<std::size_t>(id - 1)]);
   }
   texture.SetTexID(ImTextureID_Invalid);
@@ -82,8 +82,8 @@ void ImGuiLayer::release_textures(ImGuiPlatformIO& platform) {
   for (ImTextureData* texture : platform.Textures) {
     if (texture_of(texture->GetTexID()) == nullptr) continue;
     destroy(*texture);
-    // ImGui ne redemande que les textures de son atlas : une texture inscrite (le logo) garde ses pixels et
-    // se recrée sur le prochain écran.
+    // ImGui only asks again for its atlas's textures: a registered texture (the logo) keeps its pixels and is
+    // recreated on the next screen.
     if (texture->Pixels != nullptr) texture->SetStatus(ImTextureStatus_WantCreate);
   }
 }
@@ -99,7 +99,7 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
   pl_tex tex = texture_of(texture.GetTexID());
   const bool create = texture.Status == ImTextureStatus_WantCreate || tex == nullptr;
   if (create) {
-    if (tex != nullptr) destroy(texture);  // recréée (atlas agrandi)
+    if (tex != nullptr) destroy(texture);  // recreated (atlas enlarged)
     pl_tex_params params{};
     params.w = texture.Width;
     params.h = texture.Height;
@@ -113,9 +113,9 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
     if (tex == nullptr) return std::unexpected(render_failed("pl_tex_create (texture de l'interface)"));
     texture.SetTexID(adopt(tex));
   }
-  // Envoi depuis l'origine jusqu'au coin bas-droit des rectangles à jour (toute la texture à la
-  // création) : le chemin Vulkan de libplacebo 7.360 prend la fin du rectangle pour sa taille
-  // (imageExtent = rc.x1), si bien qu'un rectangle qui ne part pas de (0, 0) déborde de l'image.
+  // Upload from the origin to the bottom-right corner of the updated rectangles (the whole texture at
+  // creation): libplacebo 7.360's Vulkan path takes the end of the rectangle as its size (imageExtent =
+  // rc.x1), so a rectangle that does not start at (0, 0) overflows the image.
   int right = texture.Width;
   int bottom = texture.Height;
   if (!create) {
@@ -139,7 +139,7 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
   return {};
 }
 
-// --- Interface gardée ---
+// --- Kept interface ---
 
 std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_frame& target,
                                               float white_nits, std::uint64_t serial) {
@@ -170,8 +170,8 @@ std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_f
       pl_tex_params params{};
       params.w = w;
       params.h = h;
-      // Une cible flottante (scRGB sous Windows) porte des valeurs au-delà de 1 : une texture gardée en
-      // entiers normalisés les écrêterait et ternirait l'interface. Sinon rgba16, plus précis sur [0, 1].
+      // A floating-point target (scRGB under Windows) carries values beyond 1: a texture kept in normalized
+      // integers would clip them and dull the interface. Otherwise rgba16, more precise on [0, 1].
       const bool float_target = target_tex->params.format->type == PL_FMT_FLOAT;
       const std::array<const char*, 2> names = float_target ? std::array<const char*, 2>{"rgba16f", "rgba32f"}
                                                             : std::array<const char*, 2>{"rgba16", "rgba16f"};
@@ -187,7 +187,7 @@ std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_f
       params.blit_dst = true;  // pl_tex_clear
       params.debug_tag = "kirari interface gardée";
       if (params.format != nullptr) cache_ = pl_tex_create(gpu_, &params);
-      // Sans texture gardée, le dessin direct.
+      // Without a kept texture, direct drawing.
       if (cache_ == nullptr) return draw_lists(data, target, target_tex, white_nits, nullptr);
     }
     pl_tex_clear(gpu_, cache_, std::array<float, 4>{0.0F, 0.0F, 0.0F, 0.0F}.data());
@@ -216,11 +216,11 @@ bool ImGuiLayer::cache_matches(std::uint64_t serial, const pl_frame& target, flo
          pl_color_repr_equal(&cache_repr_, &target.repr);
 }
 
-// La texture gardée, déjà prémultipliée par pl_alpha_overlay (couleur × alpha, alpha accumulé), se mélange
-// par « over » : cible × (1 − alpha) + couleur. Seul le rectangle couvert par l'interface est touché.
+// The kept texture, already premultiplied by pl_alpha_overlay (colour × alpha, accumulated alpha), blends
+// with "over": target × (1 − alpha) + colour. Only the rectangle covered by the interface is touched.
 std::expected<void, Refusal> ImGuiLayer::blend_cache(pl_tex target_tex) {
-  // Un passage par bande (titre en haut, barre en bas) : leur union couvrirait toute la hauteur et
-  // relirait la texture gardée entière à chaque présentation (C24-01).
+  // One pass per band (title at the top, bar at the bottom): their union would cover the whole height and
+  // read the whole kept texture at each presentation.
   for (const pl_rect2d& b : cache_bounds_) {
     if (b.x1 <= b.x0 || b.y1 <= b.y0) continue;
     pl_shader sh = pl_dispatch_begin(dispatch_);
@@ -249,7 +249,7 @@ std::expected<void, Refusal> ImGuiLayer::blend_cache(pl_tex target_tex) {
 
 void add_dirty_rect(std::vector<pl_rect2d>& rects, pl_rect2d added) {
   if (added.x1 <= added.x0 || added.y1 <= added.y0) return;
-  // Un rectangle qui touche ou recouvre un autre s'y fond ; la fusion peut en toucher d'autres.
+  // A rectangle that touches or overlaps another merges into it; the merge can touch others.
   for (bool merged = true; merged;) {
     merged = false;
     for (auto it = rects.begin(); it != rects.end(); ++it) {
@@ -262,7 +262,7 @@ void add_dirty_rect(std::vector<pl_rect2d>& rects, pl_rect2d added) {
     }
   }
   rects.push_back(added);
-  // Au-delà de la borne (interface très morcelée), on fond les deux plus proches : l'aire reste bornée.
+  // Beyond the bound (a very fragmented interface), the two closest are merged: the area stays bounded.
   while (rects.size() > kMaxDirtyRects) {
     std::size_t best_a = 0;
     std::size_t best_b = 1;
@@ -286,7 +286,7 @@ void add_dirty_rect(std::vector<pl_rect2d>& rects, pl_rect2d added) {
   }
 }
 
-// --- Listes de commandes ---
+// --- Command lists ---
 
 std::expected<void, Refusal> ImGuiLayer::draw_lists(const ImDrawData& data, const pl_frame& target,
                                                     pl_tex into, float white_nits,
@@ -303,7 +303,7 @@ std::expected<void, Refusal> ImGuiLayer::draw_lists(const ImDrawData& data, cons
   pl_color_space ui = pl_color_space_srgb;
   if (pl_color_space_is_hdr(&target.color)) ui.hdr.max_luma = white_nits;
   pl_color_repr repr = target.repr;
-  repr.alpha = PL_ALPHA_INDEPENDENT;  // alpha droit : le mélange pl_alpha_overlay le veut ainsi
+  repr.alpha = PL_ALPHA_INDEPENDENT;  // straight alpha: the pl_alpha_overlay blend wants it so
   const bool flipped = target.planes[0].flipped;
   const int height = into->params.h;
 
@@ -357,8 +357,7 @@ std::expected<void, Refusal> ImGuiLayer::draw_lists(const ImDrawData& data, cons
       if (!pl_dispatch_vertex(dispatch_, &params))
         return std::unexpected(render_failed("pl_dispatch_vertex (interface)"));
       if (bounds != nullptr) {
-        // libplacebo retourne la découpe avec les sommets (vertex_flipped) : la même, en lignes de la
-        // texture.
+        // libplacebo flips the clip with the vertices (vertex_flipped): the same, in texture rows.
         const pl_rect2d in_tex{.x0 = scissors.x0,
                                .y0 = flipped ? height - scissors.y1 : scissors.y0,
                                .x1 = scissors.x1,

@@ -1,15 +1,14 @@
-// L'export d'un fichier par la chaîne de la lecture (onglet Export du menu des paramètres) : les mêmes
-// moteurs (chain_setup.h) et le même étage gpu, mais sans horloge, donc sans paire sautée pour retard :
-// chaque image est faite, au moins aussi fine qu'en direct. Chaque image du ring est rendue à la taille
-// de l'export et convertie en YUV par libplacebo (placebo_export.h), ou écrite directement dans une image
-// de l'encodeur par le puits CUDA (export_sink.h), puis encodée par l'encodeur matériel du GPU et écrite
-// en MKV avec l'audio, les sous-titres, les polices et les chapitres de la source
-// (export/export_writer.h). Le grade HDR anime s'y pose comme à la lecture (export_grade,
-// docs/anime-hdr.md).
+// Exporting a file through the playback chain (Export tab of the settings menu): the same engines
+// (chain_setup.h) and the same gpu stage, but without a clock, so without a pair skipped for lateness: each
+// frame is made, at least as fine as live. Each ring frame is rendered at the export's size and converted to
+// YUV by libplacebo (placebo_export.h), or written directly into an encoder frame by the CUDA sink
+// (export_sink.h), then encoded by the GPU's hardware encoder and written to MKV with the source's audio,
+// subtitles, fonts and chapters (export/export_writer.h). The anime HDR grade is applied as during playback
+// (export_grade, docs/anime-hdr.md).
 //
-// La lecture est fermée pendant l'export (la mémoire vidéo va aux moteurs) et la fenêtre montre la
-// progression. Échap ou q, deux fois en 5 s, annulent (le fichier partiel est supprimé) ; fermer la
-// fenêtre demande confirmation, puis quitte.
+// Playback is closed during the export (video memory goes to the engines) and the window shows the progress.
+// Escape or q, twice within 5 s, cancel (the partial file is deleted); closing the window asks for
+// confirmation, then quits.
 #pragma once
 
 #include <cstdint>
@@ -21,15 +20,15 @@
 namespace kirari::app::play {
 
 enum class ExportEnd : std::uint8_t {
-  Done,       // fichier écrit
-  Cancelled,  // Échap ou q
-  Failed,     // refusé ou arrêté en route ; notice dit pourquoi
-  Quit,       // fenêtre fermée pendant l'export ou sa préparation
+  Done,       // file written
+  Cancelled,  // Escape or q
+  Failed,     // refused or stopped on the way; notice says why
+  Quit,       // window closed during the export or its preparation
 };
 
 struct ExportOutcome {
   ExportEnd end = ExportEnd::Done;
-  i18n::Translated notice;  // à annoncer quand la lecture reprend
+  i18n::Translated notice;  // to announce when playback resumes
 };
 
 ExportOutcome run_export(Player& p, const ExportJob& job);

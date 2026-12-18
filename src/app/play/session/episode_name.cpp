@@ -1,4 +1,4 @@
-// La série et l'épisode lus dans un nom de fichier (episode_name.h).
+// The series and the episode read in a file name (episode_name.h).
 #include "app/play/session/episode_name.h"
 
 #include <algorithm>
@@ -14,14 +14,14 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Mots du nom ---
+// --- Words of the name ---
 
 bool digit(char c) {
   return std::isdigit(static_cast<unsigned char>(c)) != 0;
 }
 
-// Le nom sans ses groupes entre crochets, parenthèses ou accolades (groupe, qualité, somme de contrôle),
-// « _ » et « . » lus comme des espaces, découpé aux espaces.
+// The name without its groups in brackets, parentheses or braces (group, quality, checksum), "_" and "." read
+// as spaces, split at the spaces.
 std::vector<std::string> words_of(std::string_view stem) {
   std::vector<std::string> words;
   std::string word;
@@ -46,7 +46,7 @@ std::vector<std::string> words_of(std::string_view stem) {
   return words;
 }
 
-// Le nombre qui commence en `from` de word et va jusqu'au bout, une version « v2 » permise ; rien sinon.
+// The number that starts at `from` in word and goes to the end, a "v2" version allowed; nothing otherwise.
 std::optional<int> number_in(std::string_view word, std::size_t from = 0) {
   std::string_view digits = word.substr(std::min(from, word.size()));
   if (const std::size_t v = digits.find_first_of("vV"); v != std::string_view::npos && v > 0 &&
@@ -65,15 +65,15 @@ std::string upper(std::string_view word) {
   return out;
 }
 
-// --- Numéro d'épisode ---
+// --- Episode number ---
 
 struct Found {
-  std::size_t at = 0;  // le premier mot qui n'est plus le titre
+  std::size_t at = 0;  // the first word that is no longer the title
   int season = 0;
   int episode = 0;
 };
 
-// « S02E05 », « E05 », « EP05 », « Episode 5 ».
+// "S02E05", "E05", "EP05", "Episode 5".
 std::optional<Found> marked_episode(const std::vector<std::string>& words) {
   for (std::size_t i = 0; i < words.size(); ++i) {
     const std::string w = upper(words[i]);
@@ -97,7 +97,7 @@ std::optional<Found> marked_episode(const std::vector<std::string>& words) {
   return std::nullopt;
 }
 
-// Un nombre seul : celui qui suit « - » (« Titre - 05 »), sinon le dernier qui n'est pas une année.
+// A number alone: the one after "-" ("Title - 05"), otherwise the last one that is not a year.
 std::optional<Found> bare_episode(const std::vector<std::string>& words) {
   std::optional<Found> last;
   for (std::size_t i = 1; i < words.size(); ++i) {
@@ -112,7 +112,7 @@ std::optional<Found> bare_episode(const std::vector<std::string>& words) {
   return last;
 }
 
-// Le titre : les mots avant le numéro, sans « - » ni « S2 » au bout (la saison est gardée à part).
+// The title: the words before the number, without "-" or "S2" at the end (the season is kept apart).
 std::string title_of(const std::vector<std::string>& words, std::size_t end, int& season) {
   while (end > 0) {
     const std::string w = upper(words[end - 1]);
@@ -135,7 +135,7 @@ std::string title_of(const std::vector<std::string>& words, std::size_t end, int
   return title;
 }
 
-// Un film : pas de numéro d'épisode, mais une année après au moins un mot de titre ; le titre s'arrête là.
+// A film: no episode number, but a year after at least one title word; the title stops there.
 std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
   for (std::size_t i = 1; i < words.size(); ++i) {
     const bool year = words[i].size() == 4 && (words[i].starts_with("19") || words[i].starts_with("20")) &&

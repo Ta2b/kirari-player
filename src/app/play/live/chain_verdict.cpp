@@ -1,4 +1,4 @@
-// Le verdict des noyaux CUDA natifs dans la chaîne : la référence Vulkan, la comparaison, la bascule
+// The verdict of the native CUDA kernels in the chain: the Vulkan reference, the comparison, the switch
 // (chain_verdict.h).
 #include "app/play/live/chain_verdict.h"
 
@@ -31,8 +31,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> vulkan_library(const Pla
   return BackendLibrary::open(vulkan);
 }
 
-// La sortie du même modèle sous Vulkan en mode référence : une instance à elle, sur le thread du travail, ses
-// artefacts à part (gpu::kReferenceKernels), le réseau en F32 de bout en bout.
+// The output of the same model under Vulkan in reference mode: an instance of its own, on the work thread,
+// its artifacts apart (gpu::kReferenceKernels), the network in F32 end to end.
 std::expected<kernels::RgbImage, Refusal> reference_output(std::shared_ptr<BackendLibrary> library,
                                                            gpu::BackendInit init, const ChainEngines& c,
                                                            const std::filesystem::path& onnx,
@@ -70,8 +70,8 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
   if (c.backend_name != "cuda" || !c.engine || !c.model) return KernelCheck::Skipped;
   const auto log = log_channel("app");
   const gpu::BackendCaps caps = c.backend->capabilities();
-  // CUDA ne dit que la version de son API (« CUDA 13.0 »), la même d'un pilote 580 à un 590 : la version
-  // complète du pilote, lue par Vulkan, rejoue le verdict après une mise à jour.
+  // CUDA only gives its API version ("CUDA 13.0"), the same from a 580 driver to a 590: the full driver
+  // version, read by Vulkan, replays the verdict after an update.
   const KernelVerdictKey key{
       .card = caps.device_name,
       .driver = std::format("{} · {}", caps.driver_version, p.screen.device().driver_version),
@@ -101,17 +101,17 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
               reference.error().detail);
     return KernelCheck::Skipped;
   }
-  // Les tenseurs de la chaîne sont en F16 (chain/run/upscale_*.cpp).
+  // The chain's tensors are in F16 (chain/run/upscale_*.cpp).
   auto native = run_for_verdict(*c.backend, *c.engine, input, reference->width(), reference->height(),
                                 gpu::TensorType::F16);
   if (!native) {
     log->warn("verdict des noyaux : le SPAN CUDA n'a pas tourné ({})", native.error().detail);
-    return KernelCheck::Refused;  // un moteur qui ne tourne pas sur une image ne tournera pas en lecture
+    return KernelCheck::Refused;  // an engine that does not run on one frame will not run in playback
   }
   const double db = verdict_psnr(*reference, *native);
   const double tile_db = verdict_worst_tile_psnr(*reference, *native);
   const bool passed = db >= kKernelVerdictMinDb && tile_db >= kKernelVerdictTileMinDb;
-  const std::string_view said = passed ? "conforme" : "refusé";  // i18n-ok : journal
+  const std::string_view said = passed ? "conforme" : "refusé";  // i18n-ok: log
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
   log->info(
       "verdict des noyaux : SPAN {} {}x{}, {:.1f} dB contre la référence Vulkan (seuil {:.0f}), pire tuile "
@@ -129,7 +129,7 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
   auto backend = run_pumped<BackendLibrary::Instance>(
       "backend", [library = *library, init] { return BackendLibrary::create(library, init); });
   if (!backend) return std::unexpected(std::move(backend.error()));
-  c.engine.reset();  // avant son backend
+  c.engine.reset();  // before its backend
   c.span_variant.reset();
   c.backend->drain();
   c.backend = std::move(*backend);

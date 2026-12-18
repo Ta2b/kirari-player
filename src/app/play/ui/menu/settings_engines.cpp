@@ -1,4 +1,4 @@
-// Les moteurs dans le menu des paramètres (settings_engines.h).
+// The engines in the settings menu (settings_engines.h).
 #include "app/play/ui/menu/settings_engines.h"
 
 #include <array>
@@ -22,7 +22,7 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
-// --- Champ de dossier et carte de la lecture ---
+// --- Folder field and playback card ---
 
 std::string clean_folder_text(std::string_view typed) {
   const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
@@ -37,8 +37,8 @@ std::string clean_folder_text(std::string_view typed) {
 
 namespace {
 
-// Le dossier accepte-t-il l'écriture ? Un fichier d'essai l'établit ; un dossier qui n'existe pas encore se
-// juge sur son parent, où la création le posera.
+// Does the folder accept writing? A test file establishes it; a folder that does not exist yet is judged on
+// its parent, where creation will put it.
 bool writable_folder(const std::filesystem::path& path) {
   std::error_code error;
   const std::filesystem::path where = std::filesystem::is_directory(path, error) ? path : path.parent_path();
@@ -56,7 +56,7 @@ bool writable_folder(const std::filesystem::path& path) {
 }  // namespace
 
 void folder_field(const char* id, std::string& value, FolderField& folder) {
-  // Le champ reprend le réglage quand il a changé ailleurs (Annuler, Rétablir, Tout réinitialiser, A23-16).
+  // The field takes the setting back when it changed elsewhere (Undo, Redo, Reset all).
   if (!folder.read || folder.committed != value) {
     std::snprintf(folder.text.data(), folder.text.size(), "%s", value.c_str());
     folder.committed = value;
@@ -66,18 +66,18 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
   const ImGuiStyle& style = ImGui::GetStyle();
   ImGui::SetNextItemWidth(
       -(ImGui::CalcTextSize(i18n::tr("Default")).x + 2.0F * style.FramePadding.x + style.ItemSpacing.x));
-  // Le dossier est pris à la fin de la saisie (Entrée ou clic ailleurs), une fois vérifié : pas à chaque
-  // frappe, où play.toml se réécrivait avec un chemin à moitié tapé (A22-09).
+  // The folder is taken at the end of the input (Enter or a click elsewhere), once checked: not at each
+  // keystroke, where play.toml was rewritten with a half-typed path.
   ImGui::InputTextWithHint(std::format("##{}", id).c_str(), i18n::tr("Default folder"), folder.text.data(),
                            folder.text.size());
   if (ImGui::IsItemDeactivatedAfterEdit()) {
     const std::string typed = clean_folder_text(folder.text.data());
     std::snprintf(folder.text.data(), folder.text.size(), "%s",
-                  typed.c_str());  // le champ montre ce qui compte
+                  typed.c_str());  // the field shows what counts
     std::error_code error;
     const std::filesystem::path path = core::path_from_utf8(typed);
-    // Un chemin relatif dépendrait du dossier de lancement ; le dossier doit exister (ou son parent, que la
-    // création fera) et accepter l'écriture, sinon l'écriture échouerait plus tard (B23-14).
+    // A relative path would depend on the launch folder; the folder must exist (or its parent, which creation
+    // will make) and accept writing, otherwise the write would fail later.
     if (typed.empty()) {
       value.clear();
       folder.committed.clear();
@@ -111,7 +111,7 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
 
 namespace {
 
-// La carte de la lecture, sur un poste qui en a deux ou plus (portables).
+// The playback card, on a machine that has two or more (laptops).
 void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
   if (gpus.size() < 2) return;
   const char* shown = gpu.empty() ? i18n::tr("Automatic (dedicated card first)") : gpu.c_str();
@@ -127,7 +127,7 @@ void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
 
 }  // namespace
 
-// --- Encadrés ---
+// --- Boxes ---
 
 void engine_section(const SettingsChoices& choices, std::optional<core::EngineId>& draft, std::string& gpu) {
   section(i18n::tr("Engine"));

@@ -1,11 +1,10 @@
-// FrameExport, chemin Vulkan Video : les images de l'encodeur, sur l'appareil de l'écran
-// (vulkan_share.h), rendues dans leurs plans. Une image du pool de FFmpeg est une VkImage à deux
-// plans (NV12 ou P010) ; chaque plan s'enveloppe en texture libplacebo (pl_vulkan_wrap), rendable
-// parce que l'encodeur a demandé COLOR_ATTACHMENT à la création. Autour du rendu, le sémaphore
-// timeline de l'image, comme hwcontext_vulkan.h le prescrit : libplacebo attend sa valeur
-// (release), rend, puis la signale (hold) ; l'image porte la valeur suivante et sa disposition,
-// et l'encodeur l'attend à son tour. Les plans ont chacun leur disposition (aspects distincts) :
-// les deux enveloppes d'une même image ne se gênent pas.
+// FrameExport, Vulkan Video path: the encoder's frames, on the screen's device (vulkan_share.h), rendered
+// into their planes. A frame of FFmpeg's pool is a VkImage with two planes (NV12 or P010); each plane is
+// wrapped in a libplacebo texture (pl_vulkan_wrap), renderable because the encoder requested COLOR_ATTACHMENT
+// at creation. Around the render, the frame's timeline semaphore, as hwcontext_vulkan.h prescribes:
+// libplacebo waits for its value (release), renders, then signals it (hold); the frame carries the next value
+// and its layout, and the encoder waits for it in turn. The planes each have their own layout (distinct
+// aspects): the two wrappers of one frame do not interfere.
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -28,11 +27,11 @@ extern "C" {
 namespace kirari::app::play {
 namespace {
 
-// Les formats des deux plans d'une image 4:2:0 semi-planaire, par son format.
+// The formats of the two planes of a semi-planar 4:2:0 frame, by its format.
 struct PlaneFormats {
   VkFormat luma;
   VkFormat chroma;
-  bool packed;  // 10 bits dans 16 placés par la texture (rx10)
+  bool packed;  // 10 bits in 16 placed by the texture (rx10)
 };
 
 std::optional<PlaneFormats> plane_formats_of(VkFormat image) {
@@ -69,7 +68,7 @@ std::expected<void, Refusal> FrameExport::open_vulkan(pl_gpu gpu, AVBufferRef* f
   AVBufferRef* ref = av_buffer_ref(frames);
   if (ref == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "référence du contexte d'images");
   vulkan_ = VulkanFrames{.frames = ref};
-  // Une image d'essai : ses plans doivent s'envelopper et se rendre ; elle retourne au pool.
+  // A trial frame: its planes must wrap and render; it goes back to the pool.
   exporter::OwnedFrame probe(av_frame_alloc());
   if (!probe) return refuse(RefusalCode::GpuMemoryExhausted, "image d'essai");
   if (av_hwframe_get_buffer(ref, probe.get(), 0) < 0)
@@ -82,7 +81,7 @@ std::expected<void, Refusal> FrameExport::open_vulkan(pl_gpu gpu, AVBufferRef* f
 
 void FrameExport::close_vulkan(pl_gpu gpu) {
   if (!vulkan_) return;
-  pl_gpu_finish(gpu);  // les rendus en cours écrivent dans les images du pool
+  pl_gpu_finish(gpu);  // the renders in progress write into the pool's frames
   for (VulkanFrames::Wrap& wrap : vulkan_->wraps) {
     for (pl_tex& tex : wrap.planes) pl_tex_destroy(gpu, &tex);
   }
@@ -143,7 +142,7 @@ FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFr
   const FrameParts parts = parts_of(*v.frames, *out);
   AVVkFrame& image = *parts.image;
   if (parts.context->lock_frame != nullptr) parts.context->lock_frame(parts.frames, parts.image);
-  // libplacebo attend le dernier usage de l'image (l'encodeur, ou rien) avant d'y rendre.
+  // libplacebo waits for the frame's last use (the encoder, or nothing) before rendering into it.
   for (const pl_tex tex : *planes) {
     pl_vulkan_release_params release{};
     release.tex = tex;
@@ -154,10 +153,10 @@ FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFr
   }
   const bool packed = plane_formats_of(parts.context->format[0]).value_or(PlaneFormats{}).packed;
   Converted converted = render(frame, std::span<const pl_tex>(*planes), packed);
-  // Reprise des plans, rendus ou non : chaque enveloppe signale une valeur de plus (deux signaux
-  // d'une même soumission vont croissant), l'image passe à la dernière valeur réellement signalée.
-  // Un plan dont la reprise échoue ne signale rien : la valeur n'avance pas pour lui, sinon
-  // l'encodeur attendrait pour toujours un signal qui ne vient pas.
+  // Taking back the planes, rendered or not: each wrapper signals one more value (two signals of one
+  // submission go increasing), the frame moves to the last value really signalled. A plane whose take-back
+  // fails signals nothing: the value does not advance for it, otherwise the encoder would wait forever for a
+  // signal that never comes.
   VkImageLayout layout = image.layout[0];
   bool held = true;
   std::uint64_t signalled = image.sem_value[0];
@@ -176,9 +175,9 @@ FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFr
   }
   image.sem_value[0] = signalled;
   image.layout[0] = layout;
-  image.access[0] = VK_ACCESS_2_NONE;  // la soumission signalée rend tout visible
+  image.access[0] = VK_ACCESS_2_NONE;  // the signalled submission makes everything visible
   if (parts.context->unlock_frame != nullptr) parts.context->unlock_frame(parts.frames, parts.image);
-  pl_gpu_flush(gpu);  // le signal part maintenant : l'encodeur n'attend pas la prochaine image
+  pl_gpu_flush(gpu);  // the signal leaves now: the encoder does not wait for the next frame
   if (!converted.failure && !held)
     converted.failure = Refusal{RefusalCode::VendorCallFailed, "export : pl_vulkan_hold_ex"};
   if (converted.failure) return converted;
@@ -193,7 +192,7 @@ bool FrameExport::deliver_vulkan(VulkanFrames& v, const std::function<bool(expor
   picture.pts_us = next.pts_us;
   picture.frame = std::move(next.frame);
   if (!push(std::move(picture))) {
-    // Refusée : try_push ne déplace qu'une image acceptée, celle-ci attend encore.
+    // Refused: try_push only moves an accepted frame, this one still waits.
     next.frame = std::move(picture.frame);  // NOLINT(bugprone-use-after-move)
     return false;
   }

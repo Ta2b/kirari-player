@@ -1,4 +1,5 @@
-// Le verdict des noyaux CUDA natifs : image, mesure, cache et passage d'un moteur (kernel_verdict.h).
+// The verdict of the native CUDA kernels: image, measurement, cache and passing of an engine
+// (kernel_verdict.h).
 #include "app/play/engines/kernel_verdict.h"
 
 #include <algorithm>
@@ -20,11 +21,11 @@
 
 namespace kirari::app::play {
 
-// --- Image et mesure ---
+// --- Image and measurement ---
 
 kernels::RgbImage verdict_image(int width, int height) {
   kernels::RgbImage image(width, height);
-  // Une palette d'aplats d'anime : peau, ciel, cheveux, ombre, blanc cassé.
+  // A palette of anime flat areas: skin, sky, hair, shadow, off-white.
   constexpr std::array<std::array<float, 3>, 5> kPalette{{{0.96F, 0.82F, 0.72F},
                                                           {0.45F, 0.68F, 0.92F},
                                                           {0.32F, 0.20F, 0.38F},
@@ -36,12 +37,12 @@ kernels::RgbImage verdict_image(int width, int height) {
     for (int x = 0; x < width; ++x) {
       const int cell = ((x / kCell) * 3 + (y / kCell) * 7) % static_cast<int>(kPalette.size());
       std::array<float, 3> rgb = kPalette[static_cast<std::size_t>(cell)];
-      // Un dégradé de ciel sur le premier tiers, comme un fond peint.
+      // A sky gradient over the first third, like a painted background.
       if (y < height / 3) {
         const float t = static_cast<float>(y) / static_cast<float>(std::max(1, height / 3));
         rgb = {0.35F + 0.4F * t, 0.55F + 0.3F * t, 0.90F};
       }
-      // Un trait sombre d'un pixel au bord des aplats, et des diagonales fines.
+      // A one-pixel dark line at the edge of the flat areas, and thin diagonals.
       if (x % kCell == 0 || y % kCell == 0 || (x + y) % 97 == 0) rgb = {0.06F, 0.05F, 0.08F};
       noise = noise * 1664525U + 1013904223U;
       const float grain = (static_cast<float>(noise >> 24U) / 255.0F - 0.5F) * 0.02F;
@@ -61,7 +62,7 @@ double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b) {
     const auto& pb = b.planes[c].data;
     for (std::size_t i = 0; i < pa.size(); ++i) {
       const double d = static_cast<double>(pa[i]) - static_cast<double>(pb[i]);
-      // Un NaN ou un infini de la sortie est une erreur entière, pas un écart qui disparaît de la somme.
+      // A NaN or an infinity in the output is a whole error, not a difference that disappears from the sum.
       sum += std::isfinite(d) ? d * d : 1.0;
     }
     count += pa.size();
@@ -97,7 +98,7 @@ double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbIma
   return worst;
 }
 
-// --- Octets des tenseurs ---
+// --- Tensor bytes ---
 
 std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type) {
   const std::size_t area = image.planes[0].area();
@@ -143,7 +144,7 @@ kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, 
 
 namespace {
 
-// Taille et date d'un fichier : un module ou un modèle remplacé change la clé.
+// A file's size and date: a replaced module or model changes the key.
 std::string file_stamp(const std::filesystem::path& file) {
   std::error_code error;
   const std::uintmax_t size = std::filesystem::file_size(file, error);
@@ -200,7 +201,7 @@ std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, con
   std::ostringstream out;
   for (const std::string& line : lines_of(file))
     if (!line.starts_with(text + '\t')) out << line << '\n';
-  // Un PSNR infini (sorties égales) s'écrit comme un grand nombre, relu sans erreur.
+  // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
   const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
   out << text << '\t' << (record.passed ? "ok" : "refus") << '\t' << std::format("{:.2f}", db) << '\n';
   std::error_code error;
@@ -208,7 +209,7 @@ std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, con
   return core::write_text_atomically(file, out.str());
 }
 
-// --- Passage d'un moteur ---
+// --- Passing an engine ---
 
 std::expected<kernels::RgbImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
                                                           const kernels::RgbImage& input, int out_width,

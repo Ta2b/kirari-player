@@ -1,4 +1,4 @@
-// Le mouvement d'une fenêtre ImGui tracée (window_motion.h).
+// The motion of a drawn ImGui window (window_motion.h).
 #include "app/play/ui/window_motion.h"
 
 #include <imgui_internal.h>
@@ -6,7 +6,7 @@
 namespace kirari::app::play {
 namespace {
 
-// root, ou une de ses filles (fenêtre fille, ou menu déroulant ouvert depuis elle) à n'importe quel degré.
+// root, or one of its children (child window, or a drop-down menu opened from it) at any depth.
 bool descends_from(const ImGuiWindow* window, const ImGuiWindow* root) {
   for (const ImGuiWindow* w = window; w != nullptr; w = w->ParentWindow)
     if (w == root) return true;

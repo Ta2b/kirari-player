@@ -1,8 +1,8 @@
-// L'assistant de premier démarrage (docs/ARCHITECTURE.md, 4.8) : six écrans, les goûts d'abord, puis un banc
-// borné par ces goûts (machine_calibration.h) et son résultat expliqué. Le moteur se choisit seul (CUDA sur
-// une carte qui le prend, Vulkan ailleurs). Ici la logique, sans dessin : quels écrans, dans quel ordre, ce
-// qui a été choisi ou sauté, le résumé et ce qui s'applique à la fin. Le dessin est dans
-// first_run_wizard.cpp et wizard_screens.cpp, le banc dans wizard_bench.h.
+// The first-run assistant: six screens, tastes first, then a bench bounded by those tastes
+// (machine_calibration.h) and its result explained. The engine picks itself (CUDA on a card that takes it,
+// Vulkan elsewhere). Here the logic, without drawing: which screens, in which order, what was chosen or
+// skipped, the summary and what applies at the end. The drawing is in first_run_wizard.cpp and
+// wizard_screens.cpp, the bench in wizard_bench.h.
 #pragma once
 
 #include <cstdint>
@@ -16,94 +16,94 @@
 
 namespace kirari::app::play {
 
-// Dans l'ordre de l'assistant. La valeur est celle de first_run_step (1 à 6) ; une valeur plus haute d'une
-// version d'avant reprend au dernier écran.
+// In the assistant's order. The value is first_run_step's (1 to 6); a higher value from an earlier version
+// resumes at the last screen.
 enum class WizardStep : std::uint8_t {
-  Welcome = 1,  // langue de l'interface, ce qui est détecté ; personnaliser ou garder le recommandé
-  Watching,     // version et sous-titres, génériques, épisode suivant
-  Picture,      // les étages en goûts : netteté, fluidité, stabilité, HDR
-  Comfort,      // facultatif : accent, animations, mises à jour, lecteur par défaut
-  Bench,        // le banc, borné par les goûts
-  Result,       // ce qui est gardé ou retiré, et pourquoi
+  Welcome = 1,  // interface language, what is detected; customize or keep the recommended
+  Watching,     // version and subtitles, openings and endings, next episode
+  Picture,      // stages as tastes: sharpness, smoothness, stability, HDR
+  Comfort,      // optional: accent, animations, updates, default player
+  Bench,        // the bench, bounded by the tastes
+  Result,       // what is kept or removed, and why
 };
 inline constexpr int kWizardSteps = 6;
 
 std::string_view title(WizardStep step);
 
-// Ce que la machine permet ou montre.
+// What the machine allows or shows.
 struct WizardFacts {
-  bool updates_managed = false;  // paquet de distribution, Flatpak : mis à jour ailleurs (ligne grisée)
-  bool hdr_display = false;      // l'écran est en HDR : « Couleurs HDR » est proposé
+  bool updates_managed = false;  // distribution package, Flatpak: updated elsewhere (greyed-out line)
+  bool hdr_display = false;      // the screen is in HDR: "HDR colours" is offered
 };
 
-// Les écrans de cette machine, dans l'ordre.
+// This machine's screens, in order.
 std::vector<WizardStep> wizard_steps(const WizardFacts& facts);
 
-// L'état de l'assistant : l'écran courant, ce qui est choisi, ce qui est sauté.
+// The assistant's state: the current screen, what is chosen, what is skipped.
 struct Wizard {
   std::vector<WizardStep> steps;
   std::size_t at = 0;
   std::vector<WizardStep> skipped;
-  int seen = 0;              // le plus loin atteint (rang de WizardStep), pour reprendre en route
-  bool hdr_display = false;  // WizardFacts::hdr_display : « Couleurs HDR » ne s'écrit que s'il est montré
+  int seen = 0;              // the furthest reached (WizardStep rank), to resume midway
+  bool hdr_display = false;  // WizardFacts::hdr_display: "HDR colours" is only written if it is shown
   // Bienvenue.
-  std::string interface_language;  // « system », « en » ou « fr » ; vide : celle de play.toml, inchangée
-  bool keep_recommended = false;   // « Garder les réglages recommandés » : tout sauté, l'Auto estimé
-  // Ce que vous regardez. Le choix des langues (system_language.h) : sa langue (celle du système par défaut),
-  // la version, et les préférences de pistes qui en découlent ; advanced_languages les montre une à une.
+  std::string interface_language;  // "system", "en" or "fr"; empty: play.toml's, unchanged
+  bool keep_recommended = false;   // "Keep the recommended settings": everything skipped, the estimated Auto
+  // What you watch. The language choice (system_language.h): its language (the system's by default), the
+  // version, and the track preferences that follow from it; advanced_languages shows them one by one.
   std::string own_language = std::string(system_language());
   LanguageVersion language_version = LanguageVersion::Original;
   std::vector<media::LanguagePreset> language_presets = default_language_presets();
   bool advanced_languages = false;
-  bool skip_offer = true;      // proposer de passer l'opening et l'ending
-  bool online_themes = false;  // compléter avec AniSkip et AnimeThemes (le titre part sur le réseau)
-  bool autoplay_next = true;   // l'épisode suivant à la fin
-  // Votre image : des goûts, pas des modèles ni des crans.
-  bool sharper = true;         // agrandissement (SPAN, ou Anime4K sur une petite carte)
-  bool natural_lines = false;  // le tracé d'AnimeJaNai : naturel, ou Sharp1 (le défaut)
-  bool smoother = true;        // interpolation jusqu'à la fréquence de l'écran
+  bool skip_offer = true;      // offer to skip the opening and the ending
+  bool online_themes = false;  // complete with AniSkip and AnimeThemes (the title goes over the network)
+  bool autoplay_next = true;   // the next episode at the end
+  // Your picture: tastes, not models or notches.
+  bool sharper = true;         // upscaling (SPAN, or Anime4K on a small card)
+  bool natural_lines = false;  // AnimeJaNai's line drawing: natural, or Sharp1 (the default)
+  bool smoother = true;        // interpolation up to the screen's refresh rate
   bool steadier = true;        // TemporalFix
-  bool hdr = true;             // grade HDR anime, quand l'écran est en HDR
+  bool hdr = true;             // anime HDR grade, when the screen is in HDR
   // Confort.
   AccentColor accent = AccentColor::Cyan;
   bool reduce_motion = false;
   UpdateMode update_mode = UpdateMode::Notify;
-  bool make_default = false;  // lecteur par défaut des vidéos, demandé à la fin
+  bool make_default = false;  // default video player, asked at the end
 };
 
 bool skipped(const Wizard& wizard, WizardStep step);
-// Le lecteur par défaut est-il demandé ? Non si l'écran qui le propose a été passé (A25-04).
+// Is the default player asked for? Not if the screen that offers it was skipped.
 bool make_default_requested(const Wizard& wizard);
 
-// Reprend à l'écran noté dans first_run_step (le suivant du dernier vu), sans dépasser le résultat.
+// Resumes at the screen noted in first_run_step (the one after the last seen), without going past the result.
 Wizard begin_wizard(const WizardFacts& facts, int last_step_seen);
 
 WizardStep current(const Wizard& wizard);
 bool is_first(const Wizard& wizard);
 bool is_last(const Wizard& wizard);
 void next(Wizard& wizard);      // Suivant
-void previous(Wizard& wizard);  // Précédent
-void skip(Wizard& wizard);      // Passer : l'écran est noté sauté, on avance
-// « Garder les réglages recommandés » : les écrans de goûts et le banc sont sautés, on va au résultat.
+void previous(Wizard& wizard);  // Back
+void skip(Wizard& wizard);      // Skip: the screen is noted as skipped, moving on
+// "Keep the recommended settings": the taste screens and the bench are skipped, straight to the result.
 void keep_recommended(Wizard& wizard);
-// « Étape 3 sur 6 » : le rang parmi les écrans de cette machine.
+// "Step 3 of 6": the rank among this machine's screens.
 std::string progress_text(const Wizard& wizard);
 
-// Les étages que le banc essaie : ceux que les goûts gardent.
+// The stages the bench tries: the ones the tastes keep.
 CalibrationWish calibration_wish(const Wizard& wizard);
-// Le banc a-t-il quelque chose à mesurer ? Ni netteté ni fluidité : rien.
+// Does the bench have anything to measure? Neither sharpness nor smoothness: nothing.
 bool bench_wanted(const Wizard& wizard);
 
-// Le résumé final : une ligne par choix fait ou sauté, avec où le changer.
+// The final summary: one line per choice made or skipped, with where to change it.
 std::vector<std::string> wizard_summary(const Wizard& wizard);
 
-// Ce que la fin écrit : le dernier écran vu.
+// What the end writes: the last screen seen.
 core::Settings wizard_settings(core::Settings settings);
-// Les réglages de lecture choisis : langues, génériques, goûts de l'image, confort, et le préréglage Auto (le
-// niveau estimé, ou la chaîne calibrée que wizard_bench applique ensuite). Un écran sauté n'écrase rien ; un
-// étage décoché sans banc passe en Personnalisé (wizard_without_bench).
+// The chosen playback settings: languages, openings and endings, picture tastes, comfort, and the Auto preset
+// (the estimated tier, or the calibrated chain wizard_bench then applies). A skipped screen overwrites
+// nothing; a stage unticked without a bench switches to Custom (wizard_without_bench).
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
-// L'assistant repris en route ou relancé retrouve les choix enregistrés (P3.3, A25-09).
+// The assistant resumed midway or started again finds the recorded choices.
 void resume_choices(Wizard& wizard, const PlaySettings& saved);
 
 }  // namespace kirari::app::play

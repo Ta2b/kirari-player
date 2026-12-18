@@ -1,5 +1,5 @@
-// La fusion de play.toml à la réécriture : les valeurs que la lecture lâche a écartées et les changements de
-// ce processus ; le contrat est dans settings_toml_lenient.h.
+// Merging play.toml at rewrite: the values the lenient reading set aside and this process's changes; the
+// contract is in settings_toml_lenient.h.
 #include <sstream>
 #include <string>
 #include <utility>
@@ -16,7 +16,7 @@ std::string text_of(const toml::node& node) {
   return out.str();
 }
 
-// Le nœud au chemin path (sections puis clé), ou nul.
+// The node at path (sections then key), or null.
 const toml::node* node_at(const toml::table& root, const std::vector<std::string>& path) {
   const toml::table* table = &root;
   for (std::size_t i = 0; i + 1 < path.size(); ++i) {
@@ -31,8 +31,8 @@ bool same_value(const toml::node& a, const toml::node& b) {
   return a.type() == b.type() && text_of(a) == text_of(b);
 }
 
-// Les valeurs de existing absentes de pruned : chemin et valeur. Une section entière écartée donne
-// chacune de ses valeurs.
+// The values of existing missing from pruned: path and value. A whole section set aside gives each of its
+// values.
 void rejected_leaves(const toml::table& existing, const toml::table* pruned, std::vector<std::string>& at,
                      std::vector<std::pair<std::vector<std::string>, const toml::node*>>& out) {
   for (const auto& [key, node] : existing) {
@@ -57,7 +57,7 @@ void keep_rejected_values(toml::table& fresh, const toml::table& existing, const
   for (const auto& [path, value] : rejected) {
     const toml::node* now = node_at(fresh, path);
     const toml::node* lenient = node_at(read_back, path);
-    // Changée par ce processus depuis la lecture : la sienne l'emporte.
+    // Changed by this process since the reading: its own wins.
     if (now != nullptr && (lenient == nullptr || !same_value(*now, *lenient))) continue;
     toml::table* table = &fresh;
     for (std::size_t i = 0; i + 1 < path.size() && table != nullptr; ++i) {

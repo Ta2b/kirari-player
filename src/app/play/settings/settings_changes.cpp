@@ -1,4 +1,4 @@
-// Les réglages qui diffèrent du défaut, pour le rapport « Signaler un problème » (C39-01).
+// The settings that differ from the default, for the "Report a problem" report.
 #include <set>
 #include <string>
 #include <string_view>
@@ -11,7 +11,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Les lignes d'un texte TOML, coupées à chaque fin de ligne.
+// The lines of a TOML text, cut at each line end.
 template <class Visit>
 void for_each_line(std::string_view text, Visit&& visit) {
   while (!text.empty()) {
@@ -25,7 +25,7 @@ void for_each_line(std::string_view text, Visit&& visit) {
 }  // namespace
 
 std::string settings_changes_text(const PlaySettings& settings) {
-  // « section\0clé = valeur » du réglage par défaut : une ligne qui n'y figure pas a été changée.
+  // "section\0key = value" of the default setting: a line that does not appear there has been changed.
   std::set<std::string> defaults;
   std::string section;
   for_each_line(format_settings(PlaySettings{}), [&](std::string_view line) {
@@ -57,8 +57,8 @@ std::string settings_changes_text(const PlaySettings& settings) {
 }
 
 void note_preset_facts(const PlaySettings& settings) {
-  note_report_fact("Préréglage", label(settings.preset));                        // i18n-ok : rapport
-  note_report_fact("Réglages changés", "\n" + settings_changes_text(settings));  // i18n-ok : rapport
+  note_report_fact("Préréglage", label(settings.preset));                        // i18n-ok: report
+  note_report_fact("Réglages changés", "\n" + settings_changes_text(settings));  // i18n-ok: report
 }
 
 }  // namespace kirari::app::play

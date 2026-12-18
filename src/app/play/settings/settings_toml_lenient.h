@@ -1,5 +1,5 @@
-// La lecture lâche de play.toml (parse_settings_lenient, settings_toml.cpp) et la fusion à la réécriture :
-// drop_offending et keep_unknown_keys (settings_toml_lenient.cpp), keep_rejected_values et
+// The lenient reading of play.toml (parse_settings_lenient, settings_toml.cpp) and the merge at rewrite:
+// drop_offending and keep_unknown_keys (settings_toml_lenient.cpp), keep_rejected_values and
 // apply_own_changes (settings_merge.cpp).
 #pragma once
 
@@ -17,36 +17,37 @@
 
 namespace kirari::app::play {
 
-// La version du fichier que ce lecteur écrit : une plus récente garde ses clés à la réécriture (P2.22).
+// The file version this player writes: a more recent one keeps its keys at rewrite.
 inline constexpr std::int64_t kSettingsVersion = 2;
 
-// La lecture lâche de play.toml (settings_toml.cpp) quand un refus ne nomme pas une clé du fichier : écarte
-// de root la première clé (sinon la première section) dont le retrait lève ce refus, et le note dans
-// dropped ; faux si aucune. Une nouvelle version du lecteur ne remet pas tout le fichier aux défauts pour une
-// valeur qu'elle n'accepte plus.
+// The lenient reading of play.toml (settings_toml.cpp) when a refusal does not name a key of the file:
+// removes from root the first key (otherwise the first section) whose removal lifts this refusal, and notes
+// it in dropped; false if none. A new version of the player does not reset the whole file to the defaults for
+// a value it no longer accepts.
 using TableReader = std::expected<PlaySettings, Refusal> (*)(const toml::table&);
 bool drop_offending(toml::table& root, const Refusal& refusal, std::vector<std::string>* dropped,
                     const TableReader& read);
 
-// P2.22 : les clés de existing que read ne lit pas (celles d'une version plus récente du lecteur) passent
-// dans fresh, la table que le lecteur va écrire. Une clé est gardée quand l'ôter de existing ne change rien à
-// ce que read en tire, et que fresh ne l'a pas déjà. Rien n'est gardé si existing ne se lit pas.
+// The keys of existing that read does not read (those of a more recent version of the player) go into fresh,
+// the table the player is going to write. A key is kept when removing it from existing changes nothing in
+// what read derives from it, and fresh does not already have it. Nothing is kept if existing cannot be read.
 void keep_unknown_keys(toml::table& fresh, const toml::table& existing, const TableReader& read);
 
-// Lecture lâche de root (parse_settings_lenient) : les valeurs refusées en sont ôtées, root garde le reste.
+// Lenient reading of root (parse_settings_lenient): the refused values are removed from it, root keeps the
+// rest.
 std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
                                                            std::vector<std::string>* dropped);
 
-// A22-06, A36-01 : les valeurs de existing que la lecture lâche a écartées (pruned : ce qu'il en reste),
-// une valeur nouvelle d'une clé connue, repassent telles quelles dans fresh, tant que fresh garde à leur
-// place ce que la lecture lâche en avait fait (read_back : les réglages lus, mis en forme). Un retour à une
-// version plus ancienne ne remet pas aux défauts un moteur ou un préréglage de la plus récente.
+// The values of existing that the lenient reading set aside (pruned: what is left of it), a new value of a
+// known key, go back as they are into fresh, as long as fresh keeps in their place what the lenient reading
+// had made of them (read_back: the settings read, formatted). Going back to an older version does not reset
+// to the defaults an engine or a preset of the more recent one.
 void keep_rejected_values(toml::table& fresh, const toml::table& existing, const toml::table& pruned,
                           const toml::table& read_back);
 
-// P2.14 : les clés que ce processus a changées depuis before (ce qu'il a lu ou écrit) jusqu'à now passent
-// dans disk, le fichier tel qu'un autre processus a pu le réécrire entre-temps ; ses autres clés restent.
-// Une clé de before absente de now est retirée de disk. Les tableaux comptent comme une valeur.
+// The keys this process changed from before (what it read or wrote) to now go into disk, the file as another
+// process may have rewritten it in the meantime; its other keys stay. A key of before missing from now is
+// removed from disk. Arrays count as one value.
 void apply_own_changes(toml::table& disk, const toml::table& before, const toml::table& now);
 
 }  // namespace kirari::app::play

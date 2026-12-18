@@ -1,4 +1,4 @@
-// Chapitres : position, pas, génériques et libellé ; le contrat est dans chapters.h.
+// Chapters: position, step, themes and label; the contract is in chapters.h.
 #include "app/play/session/chapters.h"
 
 #include <algorithm>
@@ -35,8 +35,8 @@ std::optional<std::size_t> chapter_step(std::span<const ChapterMark> chapters, s
 
 namespace {
 
-// Le titre en minuscules ASCII, É capital (U+00C9) compris : la mise en minuscules ASCII le laisse, et
-// « GÉNÉRIQUE » doit se reconnaître.
+// The title in ASCII lowercase, capital É (U+00C9) included: ASCII lowercasing leaves it, and "GÉNÉRIQUE"
+// must be recognised.
 std::string lowered_title(const ChapterMark& chapter) {
   std::string title = core::ascii_lower(chapter.title);
   for (std::size_t at = title.find("\xC3\x89"); at != std::string::npos; at = title.find("\xC3\x89", at + 2))
@@ -44,7 +44,7 @@ std::string lowered_title(const ChapterMark& chapter) {
   return title;
 }
 
-// Les mots du titre : lettres seules, « OP2 » donne « op ».
+// The title's words: letters only, "OP2" gives "op".
 std::vector<std::string_view> title_words(std::string_view title) {
   std::vector<std::string_view> words;
   std::size_t at = 0;
@@ -69,11 +69,11 @@ bool has_word(const std::vector<std::string_view>& words, const std::string_view
 bool is_credits_chapter(const ChapterMark& chapter) {
   const std::string title = lowered_title(chapter);
   const std::vector<std::string_view> words = title_words(title);
-  // « Avant-générique », « Pre-credits », « Preview » : ce qui précède un générique n'en est pas un. « Pré »
-  // s'écrit « pr » une fois le é écarté du découpage en lettres ASCII (C14-03).
+  // "Avant-générique", "Pre-credits", "Preview": what comes before a theme is not one. "Pré" is written "pr"
+  // once the é is left out of the split into ASCII letters.
   constexpr std::string_view kBefore[] = {"avant", "pre", "pr", "preview", "recap"};
-  // Les titres japonais (P3.82) : アバン (avant-générique) et 予告 (aperçu) n'en sont pas ; オープニング,
-  // エンディング et スタッフ (générique des crédits) en sont.
+  // Japanese titles: アバン (pre-credits) and 予告 (preview) are not themes; オープニング, エンディング and
+  // スタッフ (credits roll) are.
   constexpr std::string_view kBeforeJa[] = {"アバン", "予告"};
   constexpr std::string_view kCreditsJa[] = {"オープニング", "エンディング", "スタッフ"};
   const auto contains = [&](std::string_view part) { return title.contains(part); };
@@ -92,7 +92,7 @@ ChapterKind chapter_kind(const ChapterMark& chapter) {
   constexpr std::string_view kOpening[] = {"op", "opening", "intro"};
   if (has_word(words, kOpening) || title.contains("オープニング") || title.contains("début"))
     return ChapterKind::Opening;
-  return ChapterKind::Ending;  // « ED », « Ending », « Outro », « Credits », « Générique de fin », スタッフ
+  return ChapterKind::Ending;  // "ED", "Ending", "Outro", "Credits", "Générique de fin", スタッフ
 }
 
 std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> chapters,
@@ -104,8 +104,8 @@ std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> cha
     if (step) return chapters[*step].start_us;
     return duration_us > 0 ? std::optional(duration_us) : std::nullopt;
   }
-  // Au premier chapitre (ou avant lui), « précédent » ramène au début de la vidéo, même si le premier
-  // chapitre commence plus loin.
+  // At the first chapter (or before it), "previous" goes back to the start of the video, even if the first
+  // chapter starts further on.
   return step && *step > 0 ? chapters[*step].start_us : 0;
 }
 

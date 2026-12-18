@@ -1,5 +1,5 @@
-// La vérification Ed25519 (interface dans ed25519.h). Les noms du corps et de la courbe (car25519,
-// pack25519, scalarmult…) suivent TweetNaCl.
+// Ed25519 verification (interface in ed25519.h). The names of the field and the curve (car25519, pack25519,
+// scalarmult…) follow TweetNaCl.
 #include "app/play/system/ed25519.h"
 
 #include <array>
@@ -13,7 +13,7 @@ extern "C" {
 namespace kirari::app::play {
 namespace {
 
-// --- Corps GF(2^255 - 19), seize limbes de 16 bits ---
+// --- Field GF(2^255 - 19), sixteen 16-bit limbs ---
 
 using i64 = std::int64_t;
 using gf = std::array<i64, 16>;
@@ -128,10 +128,10 @@ int parity(const gf& a) {
   return d[0] & 1;
 }
 
-// --- Courbe et points ---
+// --- Curve and points ---
 
-// Les constantes de la courbe, calculées : d = -121665 / 121666, 2d, sqrt(-1) = 2^((p-1)/4), la base (4/5, x
-// pair).
+// The curve's constants, computed: d = -121665 / 121666, 2d, sqrt(-1) = 2^((p-1)/4), the base point (4/5, x
+// even).
 struct Curve {
   gf d;
   gf d2;
@@ -149,7 +149,7 @@ const Curve& curve() {
     Curve c{};
     c.d = times(minus(small(0), small(121665)), invert(small(121666)));
     c.d2 = plus(c.d, c.d);
-    // 2^(2^253 - 5) : 250 bits à 1, puis 0, 1, 1.
+    // 2^(2^253 - 5): 250 bits at 1, then 0, 1, 1.
     gf r = small(1);
     for (int bit = 252; bit >= 0; --bit) {
       r = square(r);
@@ -159,7 +159,7 @@ const Curve& curve() {
     c.sqrt_m1 = r;
     c.base_y = times(small(4), invert(small(5)));
     std::array<std::uint8_t, 32> encoded{};
-    pack25519(encoded.data(), c.base_y);  // bit de signe 0 : x pair
+    pack25519(encoded.data(), c.base_y);  // sign bit 0: x even
     Point negated{};
     unpack_negated(negated, encoded.data(), c);
     c.base_x = minus(small(0), negated[0]);
@@ -276,7 +276,7 @@ void reduce_64(std::uint8_t* r) {
   mod_l(r, x);
 }
 
-// S < L : refuse les signatures malléables.
+// S < L: refuses malleable signatures.
 bool canonical_s(const std::uint8_t* s) {
   for (int i = 31; i >= 0; --i) {
     if (s[i] < kL[static_cast<std::size_t>(i)]) return true;
@@ -285,10 +285,10 @@ bool canonical_s(const std::uint8_t* s) {
   return false;  // S == L
 }
 
-// --- Condensat et hexadécimal ---
+// --- Hash and hexadecimal ---
 
-// Rien si libavutil ne donne pas de contexte : la vérification échoue alors fermée (un condensat nul
-// réduirait la vérification à R == S·B, qu'on fabrique pour tout S).
+// Nothing if libavutil gives no context: verification then fails closed (a null hash would reduce
+// verification to R == S·B, which can be forged for any S).
 std::optional<std::array<std::uint8_t, 64>> sha512(
     std::initializer_list<std::span<const std::uint8_t>> parts) {
   AVSHA512* context = av_sha512_alloc();
@@ -313,7 +313,7 @@ int hex_value(char c) {
 
 }  // namespace
 
-// --- Vérification ---
+// --- Verification ---
 
 bool ed25519_verify(std::span<const std::uint8_t, 32> public_key, std::span<const std::uint8_t> message,
                     std::span<const std::uint8_t, 64> signature) {

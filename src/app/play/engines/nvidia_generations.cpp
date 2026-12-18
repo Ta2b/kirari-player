@@ -1,4 +1,4 @@
-// La table des générations NVIDIA (nvidia_generations.h).
+// The table of NVIDIA generations (nvidia_generations.h).
 #include "app/play/engines/nvidia_generations.h"
 
 #include <algorithm>

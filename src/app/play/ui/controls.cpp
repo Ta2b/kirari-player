@@ -1,5 +1,5 @@
-// État de la barre de lecture (controls.h) : horloge affichée, place des sous-titres, fondu, volume,
-// glissement, messages brefs et avis.
+// State of the playback bar (controls.h): displayed clock, subtitle placement, fade, volume, dragging, short
+// messages and notices.
 #include "app/play/ui/controls.h"
 
 #include <algorithm>
@@ -14,7 +14,7 @@ namespace {
 
 constexpr std::int64_t kSecondUs = 1'000'000;
 
-// Les fondus de la barre et des messages ; instantanés avec « Réduire les animations ».
+// The fades of the bar and the messages; instant with "Reduce animations".
 float ramp(std::int64_t elapsed_us) {
   if (reduced_motion()) return elapsed_us > 0 ? 1.0F : 0.0F;
   return std::clamp(static_cast<float>(elapsed_us) / static_cast<float>(kFadeUs), 0.0F, 1.0F);
@@ -22,7 +22,7 @@ float ramp(std::int64_t elapsed_us) {
 
 }  // namespace
 
-// --- Temps et sous-titres ---
+// --- Time and subtitles ---
 
 std::string format_clock(std::int64_t us, std::int64_t duration_us) {
   if (us == kNoPts || us < 0) return "--:--";
@@ -48,10 +48,10 @@ std::vector<bool> bottom_cluster(std::span<const std::pair<float, float>> spans,
   }
   std::ranges::sort(order, [&](std::size_t a, std::size_t b) { return spans[a].second > spans[b].second; });
   const float gap = height * 0.05F;
-  float top = 0.0F;  // haut du paquet déjà formé
+  float top = 0.0F;  // top of the block already formed
   bool started = false;
   for (const std::size_t i : order) {
-    if (started && spans[i].second < top - gap) continue;  // séparé du paquet du bas
+    if (started && spans[i].second < top - gap) continue;  // separate from the bottom block
     in[i] = true;
     top = started ? std::min(top, spans[i].first) : spans[i].first;
     started = true;
@@ -80,10 +80,10 @@ std::int64_t remaining_us(std::int64_t position_us, std::int64_t duration_us) {
   return std::max<std::int64_t>(duration_us - std::max<std::int64_t>(position_us, 0), 0);
 }
 
-// --- Visibilité de la barre ---
+// --- Bar visibility ---
 
 void Controls::activity(std::int64_t now_us) {
-  // Une activité après l'effacement fait repartir le fondu d'apparition.
+  // Activity after the fade-out restarts the fade-in.
   if (!active_at_ || left_ || now_us - *active_at_ >= kHideAfterUs + kFadeUs) shown_since_ = now_us;
   active_at_ = now_us;
   left_ = false;
@@ -96,14 +96,14 @@ void Controls::pointer_left(std::int64_t now_us) {
 }
 
 float Controls::opacity(std::int64_t now_us, bool paused) const {
-  // OLED : une pause longue sans activité laisse la barre s'effacer, comme en lecture.
+  // OLED: a long pause without activity lets the bar fade out, as during playback.
   const bool paused_hold = paused && !(oled_care_ && active_at_ && now_us - *active_at_ >= kPausedHideUs);
   if (paused && !paused_hold && !held_ && !dragging_) {
     if (left_) return 0.0F;
     return 1.0F - ramp(now_us - (*active_at_ + kPausedHideUs));
   }
   if (paused_hold || held_ || dragging_) {
-    // Fondu d'apparition seulement s'il vient d'une activité récente.
+    // Fade-in only if it comes from recent activity.
     return active_at_ && now_us - shown_since_ < kFadeUs && !left_ ? ramp(now_us - shown_since_) : 1.0F;
   }
   if (!active_at_) return 0.0F;
@@ -126,7 +126,7 @@ cmd::SetVolume Controls::set_volume(float volume) {
 }
 
 cmd::SetVolume Controls::step_volume(float delta) {
-  // Les pas tombent sur des multiples de kVolumeStep, même après un réglage à la souris.
+  // The steps land on multiples of kVolumeStep, even after an adjustment with the mouse.
   const float steps = std::round((volume_ + delta) / kVolumeStep);
   return set_volume(steps * kVolumeStep);
 }
@@ -136,7 +136,7 @@ cmd::SetVolume Controls::toggle_mute() {
   return volume_command();
 }
 
-// --- Clics et barre de progression ---
+// --- Clicks and progress bar ---
 
 std::optional<Controls::VideoClick> Controls::click(int clicks) {
   if (clicks == 1) return VideoClick::TogglePause;
@@ -168,7 +168,7 @@ cmd::Seek Controls::release(double fraction, std::int64_t duration_us) {
   return cmd::Seek{.target_us = time_at(fraction, duration_us), .exact = true};
 }
 
-// --- Messages et avis ---
+// --- Messages and notices ---
 
 bool Controls::brief_shown(std::int64_t now_us) const {
   if (toast_.empty()) return false;
@@ -186,7 +186,7 @@ const Controls::Notice* Controls::notice_at(std::int64_t now_us) const {
 void Controls::notify(const i18n::Translated& text, std::int64_t now_us) {
   toast_ = text.str();
   toast_at_us_ = now_us;
-  // Les avis en attente repartent après ce message bref, dans leur ordre.
+  // The waiting notices start again after this short message, in their order.
   std::int64_t cursor = now_us + kToastUs;
   for (Notice& notice : notices_) {
     if (notice.at_us + notice.duration_us <= now_us) continue;
@@ -251,21 +251,21 @@ bool Controls::animating(std::int64_t now_us, bool paused) const {
 float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {
   const float settled = paused ? 0.0F : 1.0F;
   if (reduced_motion()) return settled;
-  // Le changement n'est daté qu'à la fin de l'image qui le voit (framed) : jusque-là, l'icône d'avant. Sans
-  // quoi cette image montrait déjà l'icône d'arrivée, puis la transformation repartait de l'icône de départ :
-  // un aller-retour à chaque lecture ou pause.
+  // The change is only timestamped at the end of the frame that sees it (framed): until then, the previous
+  // icon. Otherwise this frame already showed the final icon, then the transformation started again from the
+  // initial icon: a back-and-forth at each play or pause.
   if (paused != framed_paused_ && drawn_) return 1.0F - settled;
   if (paused_changed_us_ <= 0) return settled;
   const float t =
       std::clamp(static_cast<float>(now_us - paused_changed_us_) / static_cast<float>(kMorphUs), 0.0F, 1.0F);
-  const float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);  // rapide au départ, doux à l'arrivée
+  const float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);  // fast at the start, gentle at the end
   return paused ? 1.0F - eased : eased;
 }
 
 namespace {
 
-// Une empreinte des chapitres montrés : l'opening ou l'ending trouvé en pause doit paraître sur la barre
-// sans attendre que la position avance.
+// A fingerprint of the shown chapters: the opening or the ending found while paused must appear on the bar
+// without waiting for the position to move forward.
 std::uint64_t chapters_print(std::span<const ChapterMark> chapters) {
   std::uint64_t print = chapters.size();
   for (const ChapterMark& chapter : chapters)
@@ -279,7 +279,7 @@ bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool i
   if (framed_at_ && now_us - *framed_at_ < kUiFrameUs) return false;
   if (next_card_.moving(now_us) || skip_pill_.moving(now_us)) return true;
   const bool visible = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
-  if (!visible) return drawn_;  // une dernière fois, pour ôter la barre de l'écran
+  if (!visible) return drawn_;  // one last time, to take the bar off the screen
   if (input_pending || !drawn_ || animating(now_us, view.paused) || view.paused != framed_paused_ ||
       chapters_print(view.chapters) != framed_chapters_)
     return true;

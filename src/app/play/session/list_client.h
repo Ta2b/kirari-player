@@ -1,7 +1,7 @@
-// Les questions aux listes d'AniList et de MyAnimeList avec le jeton de l'utilisateur (lot 9, suivi) : la
-// connexion (vérifier le jeton, lire le nom du compte), le renouvellement du jeton de MyAnimeList, et l'envoi
-// d'un épisode vu. Les messages viennent de list_login.h et list_sync.h ; le jeton passe par
-// query_https_private (web_query.h), jamais par la ligne de commande de curl.
+// The questions to the AniList and MyAnimeList lists with the user's token (tracking): the connection (check
+// the token, read the account's name), the renewal of the MyAnimeList token, and sending a watched episode.
+// The messages come from list_login.h and list_sync.h; the token goes through query_https_private
+// (web_query.h), never through curl's command line.
 #pragma once
 
 #include <cstdint>
@@ -19,24 +19,24 @@
 
 namespace kirari::app::play {
 
-// Le jeton refusé par le service (expiré, révoqué) : le compte est à reconnecter, ce n'est pas une panne.
+// The token refused by the service (expired, revoked): the account needs reconnecting, it is not an outage.
 bool signed_out(const Refusal& refusal);
 
-// Le compte AniList du jeton collé, vérifié par la question de son nom.
+// The AniList account of the pasted token, checked by asking for its name.
 std::expected<ListAccount, Refusal> connect_anilist(std::string_view pasted,
                                                     const std::filesystem::path& private_dir,
                                                     const std::stop_token& stop);
-// Le compte MyAnimeList du code de retour de la page d'autorisation.
+// The MyAnimeList account of the return code from the authorization page.
 std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const MalLogin& login,
                                                 const std::filesystem::path& private_dir,
                                                 const std::stop_token& stop);
-// Le jeton de MyAnimeList renouvelé s'il finit dans moins d'un jour ; le même sinon.
+// The MyAnimeList token renewed if it ends in less than a day; the same one otherwise.
 std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::int64_t now_s,
                                               const std::filesystem::path& private_dir,
                                               const std::stop_token& stop);
 
-// Ce que l'envoi d'un épisode vu a fait : la liste avancée, ou rien (elle était déjà aussi loin, ou l'épisode
-// sort de la série).
+// What sending a watched episode did: the list moved forward, or nothing (it was already that far, or the
+// episode is outside the series).
 std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService service,
                                                                const ListAccount& account, int series_id,
                                                                int episode, int episodes,

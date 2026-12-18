@@ -1,8 +1,5 @@
-// kirari : « kirari play <fichier> [options] », ou « kirari <fichier> » ; « kirari --register » l'inscrit
-// comme lecteur vidéo auprès du système (default_player.h).
-//
-// Tranche verticale : la ligne de commande complète (export, bench, engines…) vient du
-// chantier app-shell ; ici, seulement la lecture.
+// kirari: "kirari play <file> [options]", or "kirari <file>"; "kirari --register" registers it with the
+// system as a video player (default_player.h).
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -72,7 +69,7 @@ extern char** environ;  // NOLINT : env: hérité de la relance
 #include "media/ffmpeg_log.h"
 
 #ifdef _WIN32
-// timeapi.h veut windows.h avant lui.
+// timeapi.h wants windows.h before it.
 // clang-format off
 #include <windows.h>
 #include <timeapi.h>
@@ -80,9 +77,9 @@ extern char** environ;  // NOLINT : env: hérité de la relance
 #endif
 
 #ifdef _WIN32
-// Portables à deux GPU (Optimus, PowerXpress) : les pilotes NVIDIA et AMD donnent le GPU dédié,
-// à pleine puissance, à l'exécutable qui exporte ces symboles (RTX 4050 mobile, RX 6500M) plutôt
-// que l'iGPU qui pilote l'écran.
+// Laptops with two GPUs (Optimus, PowerXpress): the NVIDIA and AMD drivers give the dedicated GPU, at full
+// power, to the executable that exports these symbols (RTX 4050 mobile, RX 6500M) rather than the iGPU that
+// drives the screen.
 extern "C" {
 __declspec(dllexport) unsigned long NvOptimusEnablement = 1;         // NOLINT
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;  // NOLINT
@@ -91,41 +88,41 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;  // NOLINT
 
 namespace {
 
-// Avant SDL_Init : les erreurs de FFmpeg vont au journal (ses avertissements de sonde sont du bruit), et SDL
-// reçoit le nom, la version et l'identifiant de l'application (B19-01). L'identifiant devient l'app_id
-// Wayland et le WM_CLASS X11 : le bureau rattache la fenêtre à la fiche .desktop (icône, épinglage).
+// Before SDL_Init: FFmpeg's errors go to the log (its probe warnings are noise), and SDL receives the
+// application's name, version and identifier. The identifier becomes the Wayland app_id and the X11 WM_CLASS:
+// the desktop ties the window to the .desktop entry (icon, pinning).
 void prepare_libraries() {
   kirari::media::route_ffmpeg_log_to_journal();
   SDL_SetAppMetadata(std::string(kirari::app::play::kAppName).c_str(),
                      std::string(kirari::app::play::installed_version()).c_str(),
                      std::string(kirari::app::play::kAppId).c_str());
-  // Le double clic de SDL au même intervalle que la pause différée (ui.h, kDoubleClickUs) : un second clic
-  // après la pause ne bascule plus le plein écran.
+  // SDL's double click at the same interval as the deferred pause (ui.h, kDoubleClickUs): a second click
+  // after the pause no longer toggles full screen.
   SDL_SetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_TIME, "300");
 }
 
-// SDL rend ses chemins en UTF-8, quel que soit le système.
+// SDL returns its paths in UTF-8, whatever the system.
 std::filesystem::path sdl_path(const char* path) {
   return path != nullptr ? kirari::core::path_from_utf8(path) : std::filesystem::path();
 }
 
-// Le lecteur, que l'inscription nomme : à côté de SDL_GetBasePath hors de macOS, où Kirari.app
-// s'inscrit par son Info.plist.
+// The player, which the registration names: next to SDL_GetBasePath outside macOS, where Kirari.app registers
+// through its Info.plist.
 #ifdef _WIN32
 constexpr std::string_view kExecutable = "kirari.exe";
 #else
 constexpr std::string_view kExecutable = "kirari";
 #endif
 
-// Les modules des backends (bibliothèques MODULE de CMake : .so hors de Windows, macOS compris).
+// The backends' modules (CMake MODULE libraries: .so outside Windows, macOS included).
 #ifdef _WIN32
 constexpr std::string_view kModuleSuffix = ".dll";
 #else
 constexpr std::string_view kModuleSuffix = ".so";
 #endif
 
-// Les dossiers où chercher un module : celui de l'exécutable, puis, dans un paquet .app (où
-// SDL_GetBasePath rend Contents/Resources), Contents/PlugIns.
+// The folders where a module is looked for: the executable's, then, in a .app bundle (where SDL_GetBasePath
+// returns Contents/Resources), Contents/PlugIns.
 std::vector<std::filesystem::path> module_dirs(const std::filesystem::path& base) {
   std::vector<std::filesystem::path> dirs{base};
 #ifdef __APPLE__
@@ -134,9 +131,9 @@ std::vector<std::filesystem::path> module_dirs(const std::filesystem::path& base
   return dirs;
 }
 
-constexpr int kKeptLogs = 3;  // kirari.log.1 à kirari.log.3
+constexpr int kKeptLogs = 3;  // kirari.log.1 to kirari.log.3
 
-// Le journal est ouvert : un refus s'y écrit (A18-10).
+// The log is open: a refusal is written there.
 bool& log_open() {
   static bool open = false;
   return open;
@@ -152,9 +149,9 @@ int fail(const kirari::Refusal& refusal) {
   return 1;
 }
 
-// Un refus avant toute fenêtre, lancé par un double-clic : sans console, personne ne lit stderr, une boîte le
-// dit (A18-07, A18-10). SDL_ShowSimpleMessageBox se passe de SDL_Init. Pas de boîte pendant un essai scripté
-// (--keys, --snapshot, banc, fenêtre cachée), qui doit finir seul.
+// A refusal before any window, launched by a double click: without a console, nobody reads stderr, a box says
+// it. SDL_ShowSimpleMessageBox does without SDL_Init. No box during a scripted run (--keys, --snapshot,
+// bench, hidden window), which must finish on its own.
 int fail_shown(const kirari::Refusal& refusal, const kirari::app::play::PlayOptions& options) {
   const int code = fail(refusal);
   if (!options.keys.empty() || options.snapshot || options.bench_out || options.hidden) return code;
@@ -163,8 +160,8 @@ int fail_shown(const kirari::Refusal& refusal, const kirari::app::play::PlayOpti
   return code;
 }
 
-// C18-04 : une ligne de commande refusée (option inconnue ou retirée, raccourci ou fiche .desktop d'une
-// version d'avant) se dit aussi dans une boîte quand personne ne lit stderr : ni terminal, ni essai scripté.
+// A refused command line (unknown or removed option, shortcut or .desktop entry from an earlier version) is
+// also said in a box when nobody reads stderr: neither a terminal nor a scripted run.
 int fail_arguments(const kirari::Refusal& refusal, std::span<const std::string_view> args) {
   const int code = fail(refusal);
   const bool scripted = std::ranges::any_of(args, [](std::string_view arg) {
@@ -183,7 +180,7 @@ int fail_arguments(const kirari::Refusal& refusal, std::span<const std::string_v
   return code;
 }
 
-// --report=FICHIER de bench et compare : un dossier absent ou protégé rend 1 avec le chemin (A18-11).
+// --report=FILE of bench and compare: a missing or protected folder returns 1 with the path.
 int write_report(const std::optional<std::filesystem::path>& file, const std::string& report) {
   if (!file) return 0;
   std::ofstream out(*file, std::ios::binary);
@@ -194,26 +191,26 @@ int write_report(const std::optional<std::filesystem::path>& file, const std::st
                std::format("--report : {} ne s'écrit pas", kirari::core::to_utf8(*file))});
 }
 
-// Les échecs se disent dans une boîte, sauf pendant un essai scripté (--keys, --snapshot, banc, fenêtre
-// cachée, --seconds), qui doit finir seul : une boîte zenity attendrait un clic sans fin. Posé dès que les
-// options sont lues.
+// Failures are said in a box, except during a scripted run (--keys, --snapshot, bench, hidden window,
+// --seconds), which must finish on its own: a zenity box would wait for a click forever. Set as soon as the
+// options are read.
 bool& quiet_failures() {
   static bool quiet = false;
   return quiet;
 }
 
-// Une ligne ajoutée à kirari.log quand le journal est déjà fermé (la relance l'a vidé avant execv).
+// A line appended to kirari.log when the log is already closed (the relaunch flushed it before execv).
 void append_to_log(const std::filesystem::path& log_file, std::string_view line) {
   if (log_file.empty()) return;
   std::ofstream out(log_file, std::ios::binary | std::ios::app);
-  // Hors du puits : la cause peut citer un chemin avec le nom d'utilisateur.
+  // Outside the sink: the cause may quote a path with the user name.
   out << "[error] " << kirari::reduce_log_paths(kirari::redact_log_text(line)) << '\n';
 }
 
-// B18-01 : une relance ratée ne ferme plus la fenêtre sans un mot. Le journal est déjà fermé : la cause va
-// au bout d'kirari.log, sur stderr, et dans une boîte.
+// A failed relaunch no longer closes the window without a word. The log is already closed: the cause goes to
+// the end of kirari.log, to stderr, and into a box.
 int relaunch_failed(const std::filesystem::path& log_file, const std::string& cause) {
-  const std::string line = "relance impossible : " + cause;  // i18n-ok : journal
+  const std::string line = "relance impossible : " + cause;  // i18n-ok: log
   append_to_log(log_file, line);
   std::fprintf(stderr, "kirari : %s\n", line.c_str());
   if (!quiet_failures()) {
@@ -223,21 +220,21 @@ int relaunch_failed(const std::filesystem::path& log_file, const std::string& ca
   return 1;
 }
 
-// Relance le lecteur avec les mêmes arguments, après la mise à jour d'un moteur ou la perte du GPU : il
-// remplace ce processus (POSIX) ou démarre à sa place (Windows). fresh (POSIX) : un processus neuf par
-// posix_spawn, l'appelant sortant ensuite ; une fermeture figée ne peut pas faire execv, qui attendrait la
-// fin d'un fil bloqué dans un ioctl du pilote (C31-03).
+// Relaunches the player with the same arguments, after an engine update or the loss of the GPU: it replaces
+// this process (POSIX) or starts in its place (Windows). fresh (POSIX): a new process by posix_spawn, the
+// caller exiting afterwards; a frozen shutdown cannot do execv, which would wait for the end of a thread
+// blocked in a driver ioctl.
 int relaunch(const std::filesystem::path& executable, int argc, char** argv,
              kirari::app::play::RelaunchedFor reason, const std::filesystem::path& log_file,
              bool fresh = false) {
   const std::vector<std::string_view> launched(argv + 1, argv + argc);
   const std::vector<std::string> kept = kirari::app::play::relaunch_arguments(launched, reason);
   kirari::log_channel("app")->info("relance ({})", kirari::app::play::relaunched_name(reason));
-  kirari::app::play::end_session();  // une relance voulue n'est pas un plantage
-  kirari::close_log();               // execv remplace le processus : la file du journal s'écrit avant
+  kirari::app::play::end_session();  // an intended relaunch is not a crash
+  kirari::close_log();               // execv replaces the process: the log queue is written before
 #ifdef _WIN32
-  static_cast<void>(fresh);  // _spawnv lance toujours un processus neuf
-  // L'exécutable est gardé dans une chaîne qui vit jusqu'au lancement (c_str() d'un temporaire pendrait).
+  static_cast<void>(fresh);  // _spawnv always launches a new process
+  // The executable is kept in a string that lives until the launch (c_str() of a temporary would dangle).
   const std::string program = executable.string();
   std::vector<std::string> arguments{kirari::app::play::windows_quoted(program)};
   for (const std::string& argument : kept) arguments.push_back(kirari::app::play::windows_quoted(argument));
@@ -248,7 +245,7 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   const int error = errno;
   return relaunch_failed(log_file, std::format("_spawnv : {} (errno {})", std::strerror(error), error));
 #else
-  // Dans un AppImage, le fichier .AppImage : close_on_exec_all fait disparaître le montage à la relance.
+  // In an AppImage, the .AppImage file: close_on_exec_all makes the mount disappear at relaunch.
   const std::filesystem::path program =
       kirari::app::play::relaunch_program(executable, kirari::app::play::appimage_launcher());
   kirari::app::play::close_on_exec_all();
@@ -264,13 +261,13 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
                            std::format("posix_spawn : {} (errno {})", std::strerror(spawned), spawned));
   }
   execve(program.c_str(), arguments.data(), env);
-  const int error = errno;  // execve ne revient que sur un échec
+  const int error = errno;  // execve only returns on failure
   return relaunch_failed(log_file, std::format("execve : {} (errno {})", std::strerror(error), error));
 #endif
 }
 
-// B31-04 : la relance qu'une fermeture bloquée sur le GPU fait elle-même (relaunch_target.h : exit_stuck),
-// avec les arguments du lancement. Posés une fois par run_player, lus par le garde sur son thread.
+// The relaunch that a shutdown stuck on the GPU does itself (relaunch_target.h: exit_stuck), with the
+// launch's arguments. Set once by run_player, read by the guard on its thread.
 struct StuckRelaunch {
   std::filesystem::path executable;
   int argc = 0;
@@ -283,12 +280,12 @@ StuckRelaunch& stuck_relaunch_args() {
 }
 void relaunch_when_stuck() {
   const StuckRelaunch& args = stuck_relaunch_args();
-  // Une fermeture bloquée vient d'un GPU qui ne répond plus : la relance se dit perte du GPU (B39-01).
+  // A stuck shutdown comes from a GPU that no longer answers: the relaunch reports a GPU loss.
   if (args.argv != nullptr)
     (void)relaunch(args.executable, args.argc, args.argv, kirari::app::play::RelaunchedFor::GpuLost,
                    args.log_file, /*fresh=*/true);
 }
-// Le dossier des moteurs, et la relance armée avant la lecture.
+// The engines' folder, and the relaunch armed before playback.
 void before_play(const std::filesystem::path& engines, const std::filesystem::path& executable, int argc,
                  char** argv, const std::filesystem::path& log_file) {
   std::error_code error;
@@ -298,7 +295,7 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
   kirari::app::play::set_stuck_relaunch(&relaunch_when_stuck);
 }
 
-// « kirari compare <fichier> --a=… --b=… » : deux chaînes côte à côte (auto_bench_run.h).
+// "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
 int run_compare_command(const std::vector<std::string_view>& args) {
   namespace play = kirari::app::play;
   const auto options = play::parse_compare_options(args);
@@ -333,8 +330,7 @@ int run_compare_command(const std::vector<std::string_view>& args) {
   return write_report(options->report, report);
 }
 
-// « kirari bench <fichier> » : les essais sont des processus « kirari play » ; celui-ci n'ouvre ni fenêtre ni
-// SDL.
+// "kirari bench <file>": the runs are "kirari play" processes; this one opens neither a window nor SDL.
 int run_bench_command(const std::vector<std::string_view>& args) {
   namespace play = kirari::app::play;
   const auto options = play::parse_bench_options(args);
@@ -368,12 +364,12 @@ int run_bench_command(const std::vector<std::string_view>& args) {
   return write_report(options->report, report->report);
 }
 
-// « kirari calibrate [--display-height=N] [--tier=N] [--no-matrix] [--visible] » : le bench de la page «
-// Résultats du bench », en ligne de commande (essais sur un poste de mesure) ; écrit calibration.toml dans
-// les données de l'utilisateur. --tier : le niveau de la carte (0 Économe à 4 Ultra), qui donne les modèles
-// joués (auto_config.h) ; cette commande n'ouvre pas la carte et ne peut pas l'estimer : sans --tier, 3
-// (Qualité, Tier::Quality), le niveau de la RTX 4070 Ti du poste de mesure. --no-matrix : les modèles d'une
-// carte sans unités matricielles (ArtCNN C4F16 à la place de SPAN), qu'elle ne sait pas non plus deviner.
+// "kirari calibrate [--display-height=N] [--tier=N] [--no-matrix] [--visible]": the bench of the "Bench
+// results" page, from the command line (runs on a measurement machine); writes calibration.toml in the user's
+// data. --tier: the card's level (0 Economy to 4 Ultra), which gives the models played (auto_config.h); this
+// command does not open the card and cannot estimate it: without --tier, 3 (Quality, Tier::Quality), the
+// level of the measurement machine's RTX 4070 Ti. --no-matrix: the models of a card without matrix units
+// (ArtCNN C4F16 instead of SPAN), which it cannot guess either.
 int run_calibrate_command(const std::vector<std::string_view>& args) {
   namespace play = kirari::app::play;
   int display_height = 2160;
@@ -395,7 +391,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
         return 2;
       }
     } else if (arg.starts_with("--display-height=")) {
-      // from_chars et une plage (P2.35) : « abc » ou « 99999 » ne donnent plus 0 ou une hauteur absurde.
+      // from_chars and a range: "abc" or "99999" no longer give 0 or an absurd height.
       const std::string_view text = arg.substr(17);
       const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), display_height);
       if (error != std::errc{} || end != text.data() + text.size() || display_height < 360 ||
@@ -406,14 +402,14 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
     } else if (arg == "--visible") {
       silent = false;
     } else if (arg == "--no-matrix") {
-      matrices = false;  // les modèles d'une carte sans unités matricielles (calibration_models)
+      matrices = false;  // the models of a card without matrix units (calibration_models)
     } else {
       std::fputs(kUsage, stderr);
       return 2;
     }
   }
   const auto base = sdl_path(SDL_GetBasePath());
-  // Le dossier des réglages du lecteur (settings.toml, moteurs choisis), comme le panneau du bench.
+  // The player's settings folder (settings.toml, chosen engines), like the bench panel.
   const auto data = kirari::app::play::prefs_dir();
   std::error_code error;
   const play::BenchPlan plan{.executable = base / std::string(kExecutable),
@@ -443,7 +439,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   return 0;
 }
 
-// --register, --unregister : l'inscription auprès du système, puis la sortie.
+// --register, --unregister: the registration with the system, then exit.
 int run_registration(kirari::app::play::Registration registration,
                      const kirari::app::play::PlayerPlace& place) {
   const auto done = registration == kirari::app::play::Registration::Register
@@ -454,19 +450,18 @@ int run_registration(kirari::app::play::Registration registration,
   return 0;
 }
 
-// Le journal de la séance ; rend son fichier (vide : stderr seul). trial_dir : --data-dir, où vont alors
-// réglages et journal (les essais du benchmark).
+// The session's log; returns its file (empty: stderr only). trial_dir: --data-dir, where settings and log
+// then go (the benchmark's runs).
 std::filesystem::path open_journal(const std::filesystem::path& home, const std::filesystem::path& data,
                                    const std::filesystem::path& trial_dir) {
-  // Le journal va aussi dans <données>/kirari.log, recommencé à chaque lancement : ouvert depuis le
-  // Finder ou l'Explorateur, le lecteur n'a pas de terminal, et c'est le fichier à joindre à un
-  // rapport. Sans fichier (dossier en lecture seule, chemin hors de la page de code), stderr seul.
-  // Chaque ligne y entre nettoyée (P1.32) : le dossier personnel devient « ~ ».
+  // The log also goes to <data>/kirari.log, started anew at each launch: opened from the Finder or Explorer,
+  // the player has no terminal, and it is the file to attach to a report. Without a file (read-only folder,
+  // path outside the code page), stderr only. Each line goes in cleaned: the home folder becomes "~".
   kirari::set_log_home(kirari::core::to_utf8(home));
   std::vector<spdlog::sink_ptr> sinks{
       kirari::redacting_sink(std::make_shared<spdlog::sinks::stderr_color_sink_mt>())};
-  // B36-08 : journal et minidumps dans le dossier local (pas dans le profil itinérant de Windows) ; ceux
-  // d'une version d'avant y passent, ce qui est dit une fois le journal ouvert.
+  // Log and minidumps in the local folder (not in Windows' roaming profile); those of an earlier version move
+  // there, which is said once the log is open.
   std::vector<std::string> moved;
   std::filesystem::path diagnostics = trial_dir.empty() ? data : trial_dir;
   if (trial_dir.empty() && !data.empty()) {
@@ -477,13 +472,13 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
   const std::filesystem::path log_file =
       diagnostics.empty() ? std::filesystem::path() : diagnostics / "kirari.log";
   if (!log_file.empty()) {
-    // Borné pendant la séance (P2.43) : passé 32 Mo, kirari.log devient kirari.1.log (puis kirari.2.log), une
-    // soirée de lecture ne remplit plus le disque.
+    // Bounded during the session: past 32 MB, kirari.log becomes kirari.1.log (then kirari.2.log), an evening
+    // of playback no longer fills the disk.
     constexpr std::size_t kLogBytes = std::size_t{32} * 1024 * 1024;
     constexpr std::size_t kLogParts = 2;
     kirari::rotate_session_logs(log_file, kKeptLogs, kLogParts);
-    // Ouvert par son chemin (UTF-16 sous Windows) : un dossier de données au nom japonais ne fait plus
-    // partir le journal sans un mot (B33-06).
+    // Opened by its path (UTF-16 under Windows): a data folder with a Japanese name no longer makes the log
+    // go away without a word.
     if (spdlog::sink_ptr file_sink = kirari::log_file_sink(log_file, kLogBytes, kLogParts))
       sinks.push_back(kirari::redacting_sink(std::move(file_sink)));
   }
@@ -491,8 +486,8 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
   kirari::install_log_sinks(std::move(sinks), spdlog::level::info, /*asynchronous=*/true);  // 1.11
   log_open() = true;
   if (logs_to_file) {
-    // Un plantage dans un pilote ne vide rien (pas de vidage sûr depuis un signal) : un quart de seconde au
-    // plus de perdu, l'étage qui tournait reste au journal (C20-03).
+    // A crash in a driver flushes nothing (no safe flush from a signal): a quarter of a second at most is
+    // lost, the stage that was running stays in the log.
     spdlog::flush_every(std::chrono::milliseconds(250));
     kirari::log_channel("app")->info("journal : {} · kirari {}", kirari::core::to_utf8(log_file.filename()),
                                      kirari::app::play::installed_version());
@@ -504,8 +499,8 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
   return log_file;
 }
 
-// B20-06 : un rôle refusé par le système (MMCSS, rtkit) se dit une fois au journal ; sans cela, une cadence
-// qui dérive sous charge ne se distinguait pas d'un défaut du lecteur.
+// A role refused by the system (MMCSS, rtkit) is said once in the log; otherwise, a frame rate drifting under
+// load could not be told apart from a player defect.
 void report_role_refusals() {
   kirari::set_role_refusal_reporter([](kirari::ThreadRole role, const char* what) noexcept {
     try {
@@ -514,13 +509,13 @@ void report_role_refusals() {
                                        : role == kirari::ThreadRole::Audio    ? "audio"
                                                                               : "de lecture",
                                        what);
-    } catch (...) {  // NOLINT(bugprone-empty-catch) : le journal a échoué, le rôle reste tel quel
+    } catch (...) {  // NOLINT(bugprone-empty-catch): the log failed, the role stays as it is
     }
   });
 }
 
-// Le lecteur, puis l'attente d'une écriture que la fin d'une vidéo n'a pas attendue (disque lent) : elle
-// finit avant que le processus ne parte.
+// The player, then waiting for a write that the end of a video did not wait for (slow disk): it finishes
+// before the process leaves.
 std::expected<void, kirari::Refusal> play_then_settle(const kirari::app::play::PlayOptions& options,
                                                       const kirari::app::play::PlayerPaths& paths) {
   auto played = kirari::app::play::play(options, paths);
@@ -528,10 +523,9 @@ std::expected<void, kirari::Refusal> play_then_settle(const kirari::app::play::P
   return played;
 }
 
-// C36-07 : un lancement qui ne tient pas l'instance du lecteur (--data-dir, banc, --keys, --snapshot) : il
-// partage le dossier des réglages sans être le lecteur de l'utilisateur.
-// Un essai scripté (--keys, --snapshot, banc, fenêtre cachée, --seconds) : ses échecs ne se disent pas
-// dans une boîte (quiet_failures).
+// A launch that does not hold the player instance (--data-dir, bench, --keys, --snapshot): it shares the
+// settings folder without being the user's player. A scripted run (--keys, --snapshot, bench, hidden window,
+// --seconds): its failures are not said in a box (quiet_failures).
 bool scripted_trial(const kirari::app::play::PlayOptions& options) {
   return !options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
          options.stop_after_us > 0;
@@ -543,23 +537,22 @@ bool scripted_launch(const kirari::app::play::PlayOptions& options, std::span<co
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv) {
-  // Les trois voies CUDA, le flux de décodage, celui des copies et les flux auxiliaires des réseaux se
-  // partagent 8 files matérielles par défaut : des flux sans lien s'y alignent. 32 en donne une à chacun,
-  // sous Linux comme sous Windows (où le CRT de MSVC reporte la variable dans l'environnement du processus,
-  // que lit nvcuda.dll). Lue au premier appel CUDA : posée ici, avant toute bibliothèque ; une valeur de
-  // l'utilisateur prime.
+  // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
+  // hardware queues by default: unrelated streams line up there. 32 gives one to each, under Linux as under
+  // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
+  // Read at the first CUDA call: set here, before any library; a user value takes precedence.
   SDL_setenv_unsafe("CUDA_DEVICE_MAX_CONNECTIONS", "32", 0);
 #ifdef _WIN32
-  // Les DLL qu'une bibliothèque chargée demande par son seul nom (le runtime CUDA, NVRTC) ne se
-  // cherchent plus dans le PATH ni le dossier courant (A20-07) : dossier du lecteur, System32, et les
-  // dossiers que core/dynamic_library.cpp ajoute pour chaque bibliothèque ouverte.
+  // The DLLs a loaded library asks for by name alone (the CUDA runtime, NVRTC) are no longer looked for in
+  // the PATH or the current folder: the player's folder, System32, and the folders core/dynamic_library.cpp
+  // adds for each opened library.
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-  // Minuteur à 1 ms : les attentes courtes (vidange de l'export, démarrage) ne s'arrondissent pas
-  // aux 15,6 ms par défaut de Windows. La cadence de lecture suit, elle, le swapchain.
+  // 1 ms timer: short waits (export drain, startup) are not rounded to Windows' default 15.6 ms. The playback
+  // frame rate, for its part, follows the swapchain.
   timeBeginPeriod(1);
 #ifdef PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
-  // Windows 11 ignore sinon la résolution demandée d'un processus dont la fenêtre est masquée, et
-  // peut le brider en économie d'énergie : la lecture n'est pas un travail de fond.
+  // Windows 11 otherwise ignores the requested resolution of a process whose window is hidden, and may
+  // throttle it for power saving: playback is not background work.
   PROCESS_POWER_THROTTLING_STATE throttling{.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
                                             .ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED |
                                                            PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
@@ -594,8 +587,8 @@ int run_player(int argc, char** argv) {
   quiet_failures() = scripted_trial(*options);
   const auto base = sdl_path(SDL_GetBasePath());
   const bool normal_launch = !options->data_dir && !options->bench_out;
-  const auto data = kirari::app::play::prefs_dir();  // avant SDL_Init : l'inscription s'en sert
-  if (data.empty())  // A18-07 : sans dossier de données, play.toml et engines/ iraient dans le dossier
+  const auto data = kirari::app::play::prefs_dir();  // before SDL_Init: the registration uses it
+  if (data.empty())  // without a data folder, play.toml and engines/ would go into the folder
                      // courant
     return fail_shown(
         {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath : ") + SDL_GetError()}, *options);
@@ -603,12 +596,12 @@ int run_player(int argc, char** argv) {
                                              .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
                                              .data = kirari::app::play::user_data(data),
                                              .app_data = data};
-  // La langue et le mouvement réduit du système, avant tout réglage : les défauts les prennent.
+  // The system's language and reduced motion, before any setting: the defaults take them.
   kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)
     return run_registration(options->registration, place);
-  // Un seul lecteur (P2.13) : un double-clic sur une vidéo l'ouvre dans la fenêtre déjà là ; rendu avant
-  // chaque relance.
+  // A single player: a double click on a video opens it in the window already there; returned before each
+  // relaunch.
   std::shared_ptr<kirari::app::play::InstanceListener> instance;
   if (!options->data_dir && !options->bench_out && !data.empty() &&
       kirari::app::play::shares_instance(args)) {
@@ -616,15 +609,14 @@ int run_player(int argc, char** argv) {
     std::error_code absolute;
     if (!options->file.empty())
       files.push_back(kirari::core::to_utf8(std::filesystem::absolute(options->file, absolute)));
-    // C31-03 : un lecteur relancé prend la place de l'ancien, même s'il tient encore le canal.
+    // A relaunched player takes the old one's place, even if it still holds the channel.
     auto claim =
         kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files,
                                           options->relaunched != kirari::app::play::RelaunchedFor::None);
     if (claim.forwarded) return 0;
     instance = std::move(claim.listener);
   }
-  // --data-dir : réglages, profils et journal ailleurs (les essais du benchmark) ; moteurs et modèles
-  // restent.
+  // --data-dir: settings, profiles and log elsewhere (the benchmark's runs); engines and models stay.
   std::filesystem::path settings_dir = data;
   if (options->data_dir) {
     settings_dir = *options->data_dir;
@@ -638,7 +630,7 @@ int run_player(int argc, char** argv) {
   for (const std::string& flag : options->retired_flags)
     kirari::log_channel("app")->warn(
         "option {} retirée : sans effet (son réglage est le défaut ou n'existe plus)", flag);
-  // Le thread principal présente les images : il passe devant les travaux de fond (core/thread_role.h).
+  // The main thread presents the frames: it goes ahead of background work (core/thread_role.h).
   kirari::set_thread_role(kirari::ThreadRole::Playback);
   if (options->bake_looks) {
     const auto baked =
@@ -651,7 +643,7 @@ int run_player(int argc, char** argv) {
   if (!SDL_Init(SDL_INIT_VIDEO))
     return fail_shown({kirari::RefusalCode::LibraryUnavailable, std::string("SDL_Init : ") + SDL_GetError()},
                       *options);
-  // Linux : le thread principal et ceux de la lecture passent devant les travaux de fond (rtkit au besoin).
+  // Linux: the main thread and the playback threads go ahead of background work (rtkit if needed).
   {
     const bool raised = kirari::set_thread_priority_raiser(
         []() noexcept { return SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH); });
@@ -661,10 +653,10 @@ int run_player(int argc, char** argv) {
     static_cast<void>(raised);
 #endif
   }
-  // L'audio est facultatif : sans serveur ni carte son (machine virtuelle, session sans PipeWire), la vidéo
-  // joue sur l'horloge hôte (le sink audio retente l'initialisation et dit son refus) au lieu de ne pas
-  // démarrer.
-  // C18-05 : la connexion à PipeWire ou WASAPI se fait avant la fenêtre ; sa durée se dit quand elle se voit.
+  // Audio is optional: without a server or a sound card (virtual machine, session without PipeWire), the
+  // video plays on the host clock (the audio sink retries the initialization and reports its refusal) instead
+  // of not starting. The connection to PipeWire or WASAPI happens before the window; its duration is reported
+  // when it is noticeable.
   const auto audio_from = std::chrono::steady_clock::now();
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
     kirari::log_channel("app")->warn("audio indisponible, lecture sans son : {}", SDL_GetError());
@@ -674,11 +666,11 @@ int run_player(int argc, char** argv) {
   const kirari::app::play::DataPlaces places = kirari::app::play::settle_data(data, place, normal_launch);
   const std::filesystem::path& heavy = places.heavy;
   const std::filesystem::path& cache = places.cache;
-  bool engines_updated = false;  // un moteur mis à jour ou le GPU perdu : le lecteur se relance (play())
+  bool engines_updated = false;  // an engine updated or the GPU lost: the player relaunches (play())
   auto relaunch_reason = kirari::app::play::RelaunchedFor::EngineUpdated;
   kirari::app::play::PlayerPaths paths{
       .home = place.home,
-      .data = data,  // le dossier des données du lecteur
+      .data = data,  // the player's data folder
       .executable = place.executable,
       .engines = cache / "engines",
       .heavy = heavy,
@@ -688,8 +680,8 @@ int run_player(int argc, char** argv) {
       .relaunch = &engines_updated,
       .relaunch_reason = &relaunch_reason,
   };
-  // CUDA d'abord (cartes NVIDIA), puis Vulkan (le recours partout) ; chacun à côté de l'exécutable,
-  // puis dans l'arbre de construction.
+  // CUDA first (NVIDIA cards), then Vulkan (the fallback everywhere); each next to the executable, then in
+  // the build tree.
   const auto beside = [&](std::string_view backend) {
     for (const std::filesystem::path& dir : module_dirs(base))
       paths.backends.push_back(
@@ -705,21 +697,20 @@ int run_player(int argc, char** argv) {
 #endif
   before_play(paths.engines, place.executable, argc, argv, log_file);
   const auto played = play_then_settle(*options, paths);
-  instance.reset();  // avant SDL_Quit : le fil du canal pousse dans la file de SDL
+  instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
   SDL_Quit();
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
-  // C18-09 : la fenêtre fermée pendant une attente (moteur, sonde) est une sortie voulue : ni erreur ni
-  // code 1.
+  // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.
   if (played.error().code == kirari::RefusalCode::Cancelled) {
     kirari::log_channel("app")->info("fermé pendant l'attente : {}", played.error().detail);
     return 0;
   }
-  // Par le journal, qui l'écrit aussi sur stderr : le refus reste dans kirari.log.
+  // Through the log, which also writes it to stderr: the refusal stays in kirari.log.
   kirari::log_channel("app")->error("{} {}", kirari::name(played.error().code), played.error().detail);
-  // Lancé par un double-clic, personne ne lit stderr : la fenêtre ne se ferme pas sans un mot. Pas
-  // de boîte pendant un essai scripté (--keys, --snapshot, banc), qui doit finir seul, ni pour une
-  // annulation voulue.
+  // Launched by a double click, nobody reads stderr: the window does not close without a word. No box during
+  // a scripted run (--keys, --snapshot, bench), which must finish on its own, nor for an intended
+  // cancellation.
   if (!quiet_failures()) {
     namespace i18n = kirari::app::play::i18n;
     std::string text =
@@ -732,29 +723,29 @@ int run_player(int argc, char** argv) {
 
 }  // namespace
 
-// Une exception qui sort du lecteur, ou un std::terminate, laisse sa cause dans kirari.log et vide la file
-// asynchrone du journal avant de s'arrêter (P2.1).
+// An exception that leaves the player, or a std::terminate, leaves its cause in kirari.log and flushes the
+// log's asynchronous queue before stopping.
 int main(int argc, char** argv) {
   kirari::install_terminate_flush();
-  kirari::install_system_thread_names();  // Nsight, gdb et les vidages nomment chaque thread (A20-11)
-  bool threw = true;                      // remis à faux par run_player qui rend
+  kirari::install_system_thread_names();  // Nsight, gdb and the dumps name each thread
+  bool threw = true;                      // set back to false by run_player when it returns
   const int code = kirari::run_logged([&] {
     const int returned = run_player(argc, argv);
     threw = false;
     return returned;
   });
   if (threw) {
-    // B31-10 : une exception (mémoire pleine) ne ferme plus la fenêtre sans un mot, et la séance reste
-    // marquée ouverte : le lancement suivant joint ce journal au rapport.
+    // An exception (memory full) no longer closes the window without a word, and the session stays marked
+    // open: the next launch attaches this log to the report.
     if (!quiet_failures()) {
       const std::string text = kirari::app::play::i18n::tr("The player stopped on an internal error.");
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
     }
   } else {
-    kirari::app::play::end_session();  // une sortie qui revient jusqu'ici n'est pas un plantage
+    kirari::app::play::end_session();  // an exit that comes back up to here is not a crash
   }
-  // Une sonde de fichier bloquée sur un partage muet (run_pumped_for) : un instant pour finir, sinon le
-  // processus se termine sans elle, avant qu'elle ne journalise après close_log (A30-05).
+  // A file probe stuck on a silent share (run_pumped_for): an instant to finish, otherwise the process ends
+  // without it, before it logs after close_log.
   if (!kirari::app::play::settle_abandoned_threads(std::chrono::seconds(2))) {
     kirari::log_channel("app")->warn("sonde d'un fichier toujours bloquée : sortie sans l'attendre");
     kirari::close_log();

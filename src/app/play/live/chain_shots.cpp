@@ -1,5 +1,5 @@
-// La pré-analyse des plans dans la lecture : le contrat est dans chain_shots.h. Ici, en plus : la variante du
-// cache, la part faite gardée à l'arrêt, et le calage de l'analyse sur la lecture.
+// Shot pre-analysis in playback: the contract is in chain_shots.h. Here, in addition: the cache variant, the
+// part done kept at the stop, and keeping the analysis in step with playback.
 #include "app/play/live/chain_shots.h"
 
 #include <algorithm>
@@ -22,16 +22,16 @@
 
 namespace kirari::app::play {
 
-// --- Cache et lancement de l'analyse ---
+// --- Cache and starting the analysis ---
 
 namespace {
 
-constexpr std::int64_t kSeekBehindUs = 2'000'000;  // la lecture revient derrière l'analyse : saut
-constexpr std::int64_t kSeekAheadUs = 5'000'000;   // ou la dépasse de loin
+constexpr std::int64_t kSeekBehindUs = 2'000'000;  // playback comes back behind the analysis: jump
+constexpr std::int64_t kSeekAheadUs = 5'000'000;   // or goes far beyond it
 constexpr std::int64_t kSeekEveryUs = 1'000'000;
 
-// Un échec d'écriture du cache des plans (dossier en lecture seule, disque plein) : dit une fois par séance,
-// sinon chaque vidéo se réanalyse à chaque ouverture sans une ligne au journal (A42-15).
+// A failure to write the shot cache (read-only folder, full disk): said once per session, otherwise each
+// video is analysed again at each opening without a line in the log.
 void note_cache_failure(const std::filesystem::path& dir) {
   static std::atomic<bool> said{false};
   if (said.exchange(true)) return;
@@ -39,32 +39,31 @@ void note_cache_failure(const std::filesystem::path& dir) {
                            core::to_utf8(dir.filename()));
 }
 
-// Le grade lit les plans, sauf sur une source déjà HDR, qu'il laisse telle quelle (render::decide_grade) : la
-// pré-analyse y décoderait tout le fichier une seconde fois pour rien. L'interpolation les lit aussi,
-// sous --shot-cuts. B42-02 : en sortie HDR, le grade efface l'exposition par plan et la marge selon la scène
-// (render::steady_hdr) ; il n'y lit que les flashs dangereux. Sans
-// limiteur, la pré-analyse (un second décodage logiciel de tout le fichier) ne part pas : la série des
-// noirs profonds reste alors à sa clé moyenne.
-// L'Auto plan par plan (--shot-plan, shot_plan.h) les lit aussi.
+// The grade reads the shots, except on a source already in HDR, which it leaves as is (render::decide_grade):
+// the pre-analysis would decode the whole file a second time for nothing. Interpolation reads them too, under
+// --shot-cuts. In HDR output, the grade clears per-shot exposure and scene-dependent headroom
+// (render::steady_hdr); it only reads the dangerous flashes there. Without the limiter, the pre-analysis (a
+// second software decode of the whole file) does not start: the series of deep blacks then stays at its
+// average key. The shot-by-shot Auto (--shot-plan, shot_plan.h) reads them too.
 bool wants_shots(bool shot_cuts, const PlaySettings& settings, bool source_hdr, bool hdr_output,
                  bool shot_plan = false) {
-  // Le limiteur de flashs lit toujours la pré-analyse, quelle que soit la source ou la sortie
+  // The flash limiter always reads the pre-analysis, whatever the source or the output
   // (docs/flash-limiter.md).
   const bool grade = settings.grade && !source_hdr && !hdr_output;
   return grade || settings.flash_guard || ((shot_cuts || shot_plan) && settings.rife_factor != 0) ||
          (shot_plan && settings.temporal_fix != TemporalFix::Off);
 }
 
-// La variante du cache (media/shot_cache.h) : le chemin de décodage. Les bits 1 à 29 portaient le gain du
-// limiteur de flashs, jugé autrefois à la lumière du grade ; il vaut 1 (100) depuis qu'il juge
-// la source, comme IRIS. Le bit 30 marquait les caches avec la peau des visages, retirée : ils ne sont plus
-// repris. Le bit 31 reste celui des caches sans NVOF ; les anciens caches avec flux ne sont pas repris.
+// The cache variant (media/shot_cache.h): the decoding path. Bits 1 to 29 carried the flash limiter's gain,
+// formerly judged in the grade's light; it is 1 (100) since it judges the source, like IRIS. Bit 30 marked
+// the caches with face skin, now removed: they are no longer taken up. Bit 31 stays that of the caches
+// without NVOF; the old caches with flow are not taken up.
 std::uint32_t cache_variant(bool nvdec) {
   return (nvdec ? 1U : 0U) + (100U << 1U) + (1U << 31U);
 }
 
-// Le thread de l'analyse garde au cache la part faite quand elle s'arrête (B42-05), sauf si la vidéo y est
-// déjà entière.
+// The analysis thread keeps the part done in the cache when it stops, unless the video is already there
+// whole.
 void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::filesystem::path& dir,
                   const std::string& name, std::uint32_t variant, const media::ShotTimeline& timeline,
                   bool complete) {
@@ -79,15 +78,15 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
     } else {
       note_cache_failure(dir);
     }
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : le cache est un confort, pas une obligation
+  } catch (...) {  // NOLINT(bugprone-empty-catch): the cache is a convenience, not an obligation
   }
 }
 
-// L'analyse de la vidéo depuis from_us. Son thread lit d'abord le cache : la chronologie entière, sans
-// analyse, ou la part déjà faite, que l'analyse complète.
+// Analysing the video from from_us. Its thread first reads the cache: the whole timeline, without analysis,
+// or the part already done, which the analysis completes.
 void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
   media::ShotProbeOptions options = work.probe;
-  // B30-01 : une analyse bloquée sur un partage muet ne fige pas la fenêtre à la fermeture.
+  // An analysis stuck on a silent share does not freeze the window on closing.
   options.abandon = [](std::jthread thread, std::function<bool()> finished) {
     abandon_thread(std::move(thread), std::move(finished));
   };
@@ -117,8 +116,8 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
   job.probe = media::ShotProbe::start(job.file, job.timeline, from_us, std::move(options));
 }
 
-// B42-07 : les flashs se jugent à la lumière que l'écran montrera (son pic), et sans gain pour une source
-// déjà en PQ ou HLG, que le grade ne relève pas.
+// Flashes are judged in the light the screen will show (its peak), and without gain for a source already in
+// PQ or HLG, which the grade does not lift.
 ShotJob new_job(const ShotWork& work, const std::filesystem::path& file) {
   ShotJob job;
   job.cache_dir = work.cache_dir;
@@ -129,10 +128,10 @@ ShotJob new_job(const ShotWork& work, const std::filesystem::path& file) {
   return job;
 }
 
-// Analysée jusqu'au bout sans trou : au cache.
+// Analysed to the end without a hole: to the cache.
 void keep_if_done(const ShotWork& work, ShotJob& job) {
   if (job.complete || !job.probe || !job.probe->finished() || job.probe->failure()) return;
-  if (job.cache->complete.load(std::memory_order_acquire)) {  // lue entière du cache : rien à écrire
+  if (job.cache->complete.load(std::memory_order_acquire)) {  // read whole from the cache: nothing to write
     job.complete = true;
     return;
   }
@@ -150,7 +149,7 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
       note_cache_failure(dir);
     return {};
   };
-  job.cache->kept.store(true, std::memory_order_release);  // l'arrêt de l'analyse n'écrit plus sa part
+  job.cache->kept.store(true, std::memory_order_release);  // stopping the analysis no longer writes its part
   if (work.writer != nullptr) {
     work.writer->post("shots:" + job.cache->key, save);
   } else {
@@ -160,7 +159,7 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
 
 }  // namespace
 
-// --- La vidéo suivie ---
+// --- The followed video ---
 
 ShotJob& ShotJob::operator=(ShotJob&& other) noexcept {
   if (this == &other) return *this;
@@ -180,8 +179,8 @@ ShotJob::~ShotJob() {
 }
 
 void ShotJob::retire() noexcept {
-  // Le thread de l'analyse s'arrête (au plus deux secondes, puis laissé à son sort : B30-01) et garde au
-  // cache sa part faite, de son côté (B42-05).
+  // The analysis thread stops (at most two seconds, then left to its fate) and keeps its part done in the
+  // cache, on its side.
   probe.reset();
 }
 
@@ -195,14 +194,14 @@ void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySet
   const std::int64_t from = std::max<std::int64_t>(start_us, 0);
   if (work.current.file == file && work.current.timeline) {
     if (work.current.complete) return;
-    if (!work.current.probe) {  // arrêtée quand plus rien ne lisait les plans : elle reprend
+    if (!work.current.probe) {  // stopped when nothing read the shots any more: it resumes
       start_probe(work, work.current, from);
     } else if (!work.current.probe->failure()) {
       work.current.probe->seek(from);
     }
     return;
   }
-  work.current.retire();  // l'analyse de l'autre fichier s'arrête, sa part faite va au cache
+  work.current.retire();  // the other file's analysis stops, its part done goes to the cache
   work.current = new_job(work, file);
   start_probe(work, work.current, from);
 }
@@ -219,7 +218,7 @@ void tend_shots(ShotWork& work) {
   keep_if_done(work, work.current);
 }
 
-// --- Le plan de l'image qui vient ---
+// --- The shot of the upcoming frame ---
 
 namespace {
 
@@ -227,8 +226,8 @@ ShotScene scene_of(const media::ShotStats& s, std::uint64_t serial, bool fade) {
   return ShotScene{.light = {.apl_nits = s.apl_nits, .lit = s.lit}, .serial = serial, .fade = fade};
 }
 
-// Sans plan analysé : la scène que l'analyse à l'ingestion a vue pour cette image (media/live_scenes.h).
-// Ses numéros ne croisent jamais ceux des plans.
+// Without an analysed shot: the scene the analysis at ingestion saw for this frame (media/live_scenes.h). Its
+// numbers never cross those of the shots.
 std::optional<ShotScene> live_scene(const Chain& to, std::int64_t pts_us) {
   const auto live = to.live.scenes().at(pts_us);
   if (!live) return std::nullopt;
@@ -251,8 +250,8 @@ std::optional<ShotScene> next_live(Chain& to) {
 bool next_flashing(Chain& to) {
   const auto pts = next_pts(to);
   if (!pts) return false;
-  // La pré-analyse d'abord : elle a vu la séquence entière et la marque dès sa première transition (A42-17).
-  // L'analyse à l'ingestion reste le secours, avec le retard de ce qu'elle a déjà montré.
+  // The pre-analysis first: it saw the whole sequence and marks it from its first transition. The analysis at
+  // ingestion stays the fallback, with the delay of what it has already shown.
   if (to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file &&
       to.shots->current.timeline->flashing(*pts))
     return true;
@@ -272,15 +271,15 @@ std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us
 void feed_plan_shots(Chain& to) {
   if (to.shots == nullptr || !to.shots->current.timeline || to.shots->current.file != to.file) return;
   const media::ShotTimeline& timeline = *to.shots->current.timeline;
-  // La version, pas le nombre (A42-11) : un plan entier qui en remplace un partiel ne change pas le compte.
-  // Celle des plans seuls (C42-09) : une séquence de flashs qui s'allonge ne recopie rien. Les plans sont
-  // partagés avec le livre des coupes, sans copie.
+  // The version, not the count: a whole shot that replaces a partial one does not change the count. That of
+  // the shots alone: a sequence of flashes that grows longer copies nothing. The shots are shared with the
+  // cut book, without a copy.
   const std::uint64_t version = timeline.shots_version();
   if (version == to.plan_shots_seen) return;
   to.plan_shots_seen = version;
   std::shared_ptr<const std::vector<media::Shot>> shots = timeline.shots_snapshot();
-  to.anime_series_apl = series_apl_of(*shots);             // aussi pour les noirs profonds (P3.52)
-  if (to.shot_plan) to.live.shot_plan().set_shots(shots);  // l'Auto plan par plan (shot_plan.h)
+  to.anime_series_apl = series_apl_of(*shots);             // also for the deep blacks
+  if (to.shot_plan) to.live.shot_plan().set_shots(shots);  // the shot-by-shot Auto (shot_plan.h)
   if (to.shot_cuts) to.live.cuts().set_shots(std::move(shots));
 }
 
@@ -293,14 +292,14 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
   tend_shots(*to.shots);
   const media::ShotTimeline& timeline = *job.timeline;
   const ControlsView view = to.session.view();
-  // Le grade s'est rallumé après l'ouverture (le panneau) : l'analyse arrêtée à l'ouverture reprend ici,
-  // sinon seul ce qu'elle avait vu en partant serait connu. Coupé au panneau sans que l'interpolation lise
-  // les plans, elle ne repart pas (A42-09).
+  // The grade turned back on after the opening (the panel): the analysis stopped at the opening resumes here,
+  // otherwise only what it had seen when it left would be known. Turned off in the panel without
+  // interpolation reading the shots, it does not start again.
   const bool wanted =
       wants_shots(to.shot_cuts, to.running, to.source_hdr, to.screen.hdr_output(), to.shot_plan);
   if (!job.probe && !job.complete && view.position_us != kNoPts && wanted)
     start_probe(*to.shots, job, std::max<std::int64_t>(view.position_us, 0));
-  // Plus rien ne lit les plans (sortie passée en HDR, limiteur décoché) : l'analyse s'arrête (B42-02).
+  // Nothing reads the shots any more (output switched to HDR, limiter unticked): the analysis stops.
   if (job.probe && !wanted) job.probe.reset();
   media::ShotProbe* probe = job.probe.get();
   if (probe != nullptr && view.position_us != kNoPts) {
@@ -313,9 +312,9 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
       probe->seek(view.position_us);
     }
   }
-  // L'image qui suit la dernière préparée : celle que le GPU traite au prochain tour, et que le grade
-  // de l'écran recevra après la dernière (set_grade_after). Son instant : la dernière plus l'écart entre
-  // les deux dernières (la cadence de sortie, interpolation comprise).
+  // The frame following the last prepared one: the one the GPU processes on the next round, and that the
+  // screen's grade will receive after the last one (set_grade_after). Its instant: the last plus the gap
+  // between the last two (the output frame rate, interpolation included).
   const RingFrame* newest = to.session.newest_frame();
   if (newest == nullptr || newest->pts_us == kNoPts) return std::nullopt;
   if (newest->pts_us != to.shots_newest_pts) {
@@ -333,7 +332,7 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
   return scene;
 }
 
-// --- Ouverture avant les moteurs ---
+// --- Opening before the engines ---
 
 void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySettings settings,
                       std::int64_t start_us, const media::TrackInfo& video, std::optional<double> peak_seen,

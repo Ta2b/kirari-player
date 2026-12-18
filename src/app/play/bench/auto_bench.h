@@ -1,9 +1,8 @@
-// « Calibrer cette machine » (docs/ARCHITECTURE.md, 4.7) : la décision. Le lecteur joue quelques secondes de
-// vidéo avec la chaîne d'un niveau (auto_config.h) et relève ce que la présentation en a fait ; la
-// recherche monte d'un niveau tant que la machine tient, redescend sinon, et garde le plus haut niveau qui
-// tient. Le résultat remplace la tranche estimée de la carte (gpu_tier.h) et se garde dans bench.toml.
-// Ici rien ne joue : ce sont les mesures, la règle de décision et le fichier. Le lancement des essais est
-// dans auto_bench_run.h.
+// "Calibrate this machine" (docs/ARCHITECTURE.md): the decision. The player plays a few seconds of video with
+// a level's chain (auto_config.h) and records what presentation made of it; the search goes up one level as
+// long as the machine holds, comes back down otherwise, and keeps the highest level that holds. The result
+// replaces the card's estimated tier (gpu_tier.h) and is kept in bench.toml. Nothing plays here: these are
+// the measurements, the decision rule and the file. Launching the runs is in auto_bench_run.h.
 #pragma once
 
 #include <cstdint>
@@ -20,58 +19,58 @@
 
 namespace kirari::app::play {
 
-// Ce qu'un essai a mesuré (les chiffres de FrameStats, frame_stats.h, sur toute la durée de l'essai).
+// What a run measured (the FrameStats figures, frame_stats.h, over the whole run).
 struct BenchRun {
   Tier level = Tier::Normal;
-  std::int64_t presents = 0;    // présentations de l'écran pendant l'essai
-  std::int64_t dropped = 0;     // images arrivées trop tard, jamais montrées
-  std::int64_t missing = 0;     // images manquées (GPU en retard), hors celles volontaires
-  std::int64_t lag_p95_us = 0;  // retard de présentation, 95e centile
-  std::int64_t period_us = 0;   // période de l'écran ; 0 : inconnue (60 Hz)
-  // C07-06 : le verdict de la calibration (trial_holds, machine_calibration.h) a dit non : pertes par image
-  // visée au-dessus du seuil, ou RIFE coupé par l'Auto. Posé par celui qui lance l'essai, pas lu du fichier.
+  std::int64_t presents = 0;    // screen presentations during the run
+  std::int64_t dropped = 0;     // frames that arrived too late, never shown
+  std::int64_t missing = 0;     // missed frames (GPU late), apart from intended ones
+  std::int64_t lag_p95_us = 0;  // presentation delay, 95th percentile
+  std::int64_t period_us = 0;   // screen period; 0: unknown (60 Hz)
+  // The calibration's verdict (trial_holds, machine_calibration.h) said no: losses per target frame above the
+  // threshold, or RIFE cut by Auto. Set by whoever launches the run, not read from the file.
   bool short_of_target = false;
 };
 
-inline constexpr double kMaxLossRate = 0.02;       // images perdues ou manquées, par présentation
-inline constexpr int kMaxLagPeriods = 2;           // retard p95 toléré, en périodes de l'écran
-inline constexpr std::int64_t kMinPresents = 120;  // sous ce nombre, l'essai ne dit rien
+inline constexpr double kMaxLossRate = 0.02;       // frames lost or missed, per presentation
+inline constexpr int kMaxLagPeriods = 2;           // tolerated p95 delay, in screen periods
+inline constexpr std::int64_t kMinPresents = 120;  // under this number, the run says nothing
 
-// La machine tient-elle ce niveau ? Un essai trop court, ou en deçà de sa cadence visée, ne tient pas.
+// Does the machine hold this level? A run that is too short, or below its target frame rate, does not hold.
 bool holds(const BenchRun& run);
 
-// Le prochain niveau à essayer : l'estimé d'abord ; après un essai qui tient, le niveau au-dessus ; après un
-// qui ne tient pas, celui en dessous ; fini (nullopt) quand le plus haut niveau qui tient est connu.
+// The next level to try: the estimate first; after a run that holds, the level above; after one that does
+// not, the one below; finished (nullopt) when the highest level that holds is known.
 std::optional<Tier> next_level(const std::vector<BenchRun>& runs, Tier estimated);
 
-// Le plus haut niveau qui tient ; Économe si aucun ne tient.
+// The highest level that holds; Economy if none holds.
 Tier best_level(const std::vector<BenchRun>& runs);
 
-// Ce qu'un essai (un « kirari play --bench-out ») rend à celui qui le lance : la carte et le pilote qui ont
-// joué, et les mesures. Le niveau de la mesure est celui que l'essai a vraiment joué (le niveau estimé, pour
-// un essai demandé « auto »).
+// What a run (a "kirari play --bench-out") returns to whoever launches it: the card and the driver that
+// played, and the measurements. The measurement's level is the one the run really played (the estimated
+// level, for a run asked as "auto").
 struct BenchReading {
   std::string gpu;
   std::string driver;
   BenchRun run;
-  std::int64_t interval_median_us = 0;  // temps par image (écart entre deux images neuves), médiane
+  std::int64_t interval_median_us = 0;  // time per frame (gap between two new frames), median
   std::int64_t interval_p95_us = 0;
-  std::int64_t interval_p99_us = 0;   // les 1 % d'images les plus lentes : le « 1 % low »
-  std::int64_t interval_mean_us = 0;  // moyenne : les images par seconde moyennes
-  std::int64_t render_median_us = 0;  // composition et soumission, médiane
-  int work_height = 0;                // la hauteur de travail de la chaîne jouée ; 0 : inconnue
-  std::string rife_model;  // le modèle RIFE joué (« rife_v4.25.onnx ») ; vide : inconnu ou autre moteur
-  // La variante de SPAN jouée : « FP16 native », « FP32 native » (span_variants.h, variant_text), « FP16 » ;
-  // vide : sans SPAN ou lecteur plus ancien.
+  std::int64_t interval_p99_us = 0;   // the slowest 1 % of frames: the "1 % low"
+  std::int64_t interval_mean_us = 0;  // mean: the average frames per second
+  std::int64_t render_median_us = 0;  // composition and submission, median
+  int work_height = 0;                // the work height of the played chain; 0: unknown
+  std::string rife_model;  // the RIFE model played ("rife_v4.25.onnx"); empty: unknown or another engine
+  // The SPAN variant played: "FP16 native", "FP32 native" (span_variants.h, variant_text), "FP16"; empty:
+  // without SPAN or an older player.
   std::string span_variant;
-  // Le moteur qui a joué (« cuda », « vulkan ») ; vide : lecteur plus ancien.
+  // The engine that played ("cuda", "vulkan"); empty: an older player.
   std::string engine;
-  // Les images neuves montrées, et les instants laissés sans image à dessein (coupes, dessins tenus :
-  // FrameStats::uninterpolated) ; 0 image neuve : lecteur plus ancien. Le verdict d'un essai avec RIFE s'en
-  // sert (machine_calibration.h : credited_fps).
+  // The new frames shown, and the instants left without a frame on purpose (cuts, held drawings:
+  // FrameStats::uninterpolated); 0 new frames: an older player. The verdict of a run with RIFE uses it
+  // (machine_calibration.h: credited_fps).
   std::int64_t new_frames = 0;
   std::int64_t uninterpolated = 0;
-  // Le profil GPU de l'essai (0.2) : une table [[gpu_stage]] par étape ; vide : backend sans profil.
+  // The run's GPU profile: one [[gpu_stage]] table per step; empty: backend without a profile.
   std::vector<gpu::GpuStageSummary> gpu_stages;
 };
 
@@ -80,54 +79,53 @@ std::expected<BenchReading, Refusal> parse_reading(std::string_view toml);
 std::expected<BenchReading, Refusal> load_reading(const std::filesystem::path& file);
 std::expected<void, Refusal> save_reading(const std::filesystem::path& file, const BenchReading& reading);
 
-// Le résultat gardé : pour cette carte et ce pilote, ce niveau, à cette date.
+// The kept result: for this card and this driver, this level, on this date.
 struct BenchResult {
   std::string gpu;
-  std::string driver;  // vide : pilote inconnu ; une mesure n'est reprise que pour le même pilote
+  std::string driver;  // empty: unknown driver; a measurement is only taken over for the same driver
   Tier level = Tier::Normal;
-  std::string date;  // AAAA-MM-JJ, donnée par l'appelant
-  // Ce que l'exploration a trouvé de mieux que la chaîne du niveau, sur cette machine (auto_config.h) ; 0 ou
-  // vide : la chaîne du niveau telle quelle.
+  std::string date;  // YYYY-MM-DD, given by the caller
+  // What the exploration found better than the level's chain, on this machine (auto_config.h); 0 or empty:
+  // the level's chain as is.
   int work_height = 0;
   std::string rife_model;
-  // Le moteur qui a joué les essais (« cuda », « vulkan ») : un niveau mesuré sous un autre moteur
-  // ne vaut pas ici (C07-06, même règle que calibration_use). Vide : inconnu.
+  // The engine that played the runs ("cuda", "vulkan"): a level measured under another engine does not hold
+  // here (same rule as calibration_use). Empty: unknown.
   std::string engine;
 };
 
-// Les essais d'exploration après le niveau : le prochain palier de hauteur de travail au-dessus de celle qui
-// vient de tenir (nullopt : le plus haut est atteint ou la source n'est pas plus haute), et le modèle RIFE
-// au-dessus du modèle léger. Purs : le lancement est dans auto_bench_run.h.
+// The exploration runs after the level: the next work height step above the one that just held (nullopt: the
+// highest is reached or the source is not higher), and the RIFE model above the light one. Pure: the launch
+// is in auto_bench_run.h.
 std::optional<int> next_work_height(int tenue, int source_height);
 std::optional<std::string> next_rife_model(const std::string& tenu);
 
-// La version de bench.toml : à relever quand les chaînes des niveaux changent (modèles, hauteurs), pour
-// qu'une mesure faite avec d'autres chaînes ne décide plus (B07-06). 2 : les chaînes actuelles des niveaux ;
-// 3 : le verdict de la calibration et le moteur noté (C07-06). 4 : Vulkan deux fois plus rapide, sa mesure
-// de version 3 sous-estime la carte ; celle du moteur NVIDIA reste valable (kCudaBenchVersion).
-// 5 : chaînes des niveaux en SPAN FP16, sans promotion du modèle destiné au FP8.
-// 6 : RIFE Vulkan entier calculé en float, sans découpage ni warp mouvement ; le débit change.
-// 7 : RIFE Vulkan fusionné en mouvement, le warp hors du réseau ; le débit change.
-// 8 : Vulkan porte les recettes du natif (RIFE, SPAN, DistilDRBA), le débit change ; sans unités
-// matricielles, le niveau joue ArtCNN C4F16 à la place de SPAN, comme l'Auto (une version 7 y a mesuré SPAN).
-// CUDA 6 : noyaux natifs seuls, sans TensorRT (ADR 0018, Q12).
+// The version of bench.toml: to be raised when the levels' chains change (models, heights), so that a
+// measurement made with other chains no longer decides. 2: the current chains of the levels; 3: the
+// calibration's verdict and the recorded engine. 4: Vulkan twice as fast, its version-3 measurement
+// underestimates the card; the NVIDIA engine's stays valid (kCudaBenchVersion). 5: levels' chains in FP16
+// SPAN, without promoting the model meant for FP8. 6: whole Vulkan RIFE computed in float, without split or
+// motion warp; the throughput changes. 7: fused Vulkan RIFE in motion mode, the warp outside the network; the
+// throughput changes. 8: Vulkan carries the native recipes (RIFE, SPAN, DistilDRBA), the throughput changes;
+// without matrix units, the level plays ArtCNN C4F16 instead of SPAN, like Auto (a version 7 measured SPAN
+// there). CUDA 6: native kernels only, without TensorRT.
 inline constexpr std::int64_t kBenchVersion = 8;
 inline constexpr std::int64_t kCudaBenchVersion = 6;
 std::string format_bench(const BenchResult& result);
 std::expected<BenchResult, Refusal> parse_bench(std::string_view toml);
 std::expected<BenchResult, Refusal> load_bench(
-    const std::filesystem::path& file);  // absent ou illisible : refus FileUnreadable
+    const std::filesystem::path& file);  // absent or unreadable: FileUnreadable refusal
 std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const BenchResult& result);
 
-// A37-09 : une seule règle pour bench.toml et calibration.toml. Une mesure vaut à travers une mise à jour
-// mineure du pilote et se marque « à refaire » quand sa branche change : la majeure de driverVersion, codée
-// au bit 22 par NVIDIA (580.82) comme par Mesa (25.2.4). Pilote inconnu d'un côté : rien n'a changé.
+// A single rule for bench.toml and calibration.toml. A measurement holds across a minor driver update and is
+// marked "to redo" when its branch changes: the major of driverVersion, encoded at bit 22 by NVIDIA (580.82)
+// as by Mesa (25.2.4). Unknown driver on one side: nothing has changed.
 bool driver_branch_changed(std::string_view measured, std::string_view now);
-// La mesure est-elle de cette carte, de cette branche de pilote et de ce moteur ? on_cuda : CUDA joue
-// l'agrandissement ici (CalibrationHost::on_cuda).
+// Is the measurement from this card, this driver branch and this engine? on_cuda: CUDA plays the upscaling
+// here (CalibrationHost::on_cuda).
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda);
-// La tranche à appliquer : la mesure si elle est de cette carte, de cette branche de pilote et de ce moteur,
-// sinon l'estimation.
+// The tier to apply: the measurement if it is from this card, this driver branch and this engine, otherwise
+// the estimate.
 Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda);
 
 }  // namespace kirari::app::play

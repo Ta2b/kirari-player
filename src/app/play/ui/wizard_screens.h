@@ -1,4 +1,4 @@
-// Le contenu des six écrans de l'assistant (wizard.h) ; le cadre, la barre et les boutons du bas sont dans
+// The content of the assistant's six screens (wizard.h); the frame, the bar and the bottom buttons are in
 // first_run_wizard.cpp.
 #pragma once
 
@@ -13,7 +13,7 @@ void draw_comfort(const FirstRunView& view, Wizard& wizard);
 void draw_bench(FirstRunView& view, Wizard& wizard);
 void draw_result(const FirstRunView& view, const Wizard& wizard);
 
-// Le banc tourne : « Suivant » attend sa fin ou « Annuler et garder l'estimation ».
+// The bench is running: "Next" waits for it to end or for "Cancel and keep the estimate".
 bool bench_running(const FirstRunView& view);
 
 }  // namespace kirari::app::play

@@ -1,9 +1,9 @@
-// Les durées réelles des préparations de moteurs, de la demande au moteur prêt, quel que soit le backend
-// (CUDA, Vulkan) : la barre de préparation s'y règle (build_progress.h). Sans elles, la barre prend une
-// durée par défaut, file puis saute à 100 %, ou rampe à 99 % pendant le chargement qui suit.
+// The real durations of engine preparations, from the request to the engine being ready, whatever the backend
+// (CUDA, Vulkan): the preparation bar adjusts to them (build_progress.h). Without them, the bar takes a
+// default duration, races then jumps to 100 %, or crawls at 99 % during the loading that follows.
 //
-// Un fichier texte à côté des moteurs (build-times.tsv) : modèle, largeur, hauteur, backend, secondes ; la
-// dernière ligne d'une clé l'emporte.
+// A text file next to the engines (build-times.tsv): model, width, height, backend, seconds; a key's last
+// line wins.
 #pragma once
 
 #include <cstdint>
@@ -16,10 +16,10 @@
 namespace kirari::app::play {
 
 struct BuildKey {
-  std::string model;  // le nom du fichier du modèle, sans dossier
+  std::string model;  // the model's file name, without the folder
   int width = 0;
   int height = 0;
-  std::string backend;  // « cuda », « vulkan »
+  std::string backend;  // "cuda", "vulkan"
 };
 
 struct BuildRecord {
@@ -27,24 +27,24 @@ struct BuildRecord {
   double seconds = 0.0;
 };
 
-// Les lignes lisibles d'un texte build-times.tsv ; une ligne fautive est sautée.
+// The readable lines of a build-times.tsv text; a faulty line is skipped.
 std::vector<BuildRecord> parse_build_history(std::string_view text);
-// Le texte du fichier : une ligne par clé, la plus récente, au plus kMaxBuildRecords.
+// The file's text: one line per key, the most recent, at most kMaxBuildRecords.
 std::string format_build_history(const std::vector<BuildRecord>& records);
 inline constexpr std::size_t kMaxBuildRecords = 256;
 
-// La durée attendue pour cette clé : la mesure de la même clé, sinon celle du même modèle et du même
-// backend à la taille la plus proche, mise à l'échelle des pixels ; rien sans mesure de ce modèle.
+// The expected duration for this key: the measurement of the same key, otherwise that of the same model and
+// the same backend at the closest size, scaled by pixels; nothing without a measurement of this model.
 std::optional<double> recorded_build_seconds(const std::vector<BuildRecord>& records, const BuildKey& key);
 
-// Lecture et écriture du fichier du dossier des moteurs. L'écriture est atomique ; un échec n'est que dit
-// au journal (la barre retombe sur la durée par défaut).
+// Reading and writing the file of the engines folder. Writing is atomic; a failure is only reported in the
+// log (the bar falls back on the default duration).
 std::vector<BuildRecord> read_build_history(const std::filesystem::path& engines_dir);
 void record_build(const std::filesystem::path& engines_dir, const BuildKey& key, double seconds);
 
-// Le temps restant affiché, arrondi au-dessus : à la seconde sous 10 s, pour que le décompte finisse
-// comme celui d'une copie, à 5 s jusqu'à 2 min, à la minute au-delà ; 0 seulement pour une estimation
-// épuisée (l'écran dit alors « finalisation »).
+// The displayed remaining time, rounded up: to the second under 10 s, so that the countdown ends like that of
+// a copy, to 5 s up to 2 min, to the minute beyond; 0 only for an exhausted estimate (the screen then says
+// "finalising").
 std::int64_t shown_remaining_seconds(double remaining);
 
 }  // namespace kirari::app::play

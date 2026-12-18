@@ -1,4 +1,4 @@
-// La carte qui confirme la série d'un dossier (series_card.h).
+// The card that confirms a folder's series (series_card.h).
 #include "app/play/ui/series_card.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ constexpr float kWidth = 340.0F;
 constexpr float kPad = 12.0F;
 const ImVec4 kDim(1.0F, 1.0F, 1.0F, 0.6F);
 
-// « 2023 · 28 episodes » ; ce qui est inconnu est omis.
+// "2023 · 28 episodes"; what is unknown is left out.
 std::string details(const AniListSeries& series) {
   std::string text = series.year > 0 ? std::to_string(series.year) : std::string();
   if (series.episodes > 0) {
@@ -58,9 +58,9 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   picked_ = std::min(picked_, question_->candidates.size() - 1);
   const AniListSeries& series = question_->candidates[picked_];
 
-  // Elle glisse depuis la gauche en paraissant, comme la carte de fin depuis la droite.
+  // It slides in from the left when appearing, like the end card from the right.
   ImGui::SetNextWindowPos({left - (1.0F - shown) * 24.0F * s, top});
-  // La largeur fixe, la hauteur à son contenu (la liste des saisons ouverte l'allonge).
+  // Fixed width, height fitted to its content (the open season list lengthens it).
   ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, 10000.0F});
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, shown);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, pad});
@@ -102,7 +102,7 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
                       "Settings > General > Online > Change asks again."));
   if (choosing_) {
     ImGui::Dummy({0.0F, pad * 0.25F});
-    // Une ligne par candidate : son titre, puis l'année et les épisodes en plus pâle ; coupé à la largeur.
+    // One line per candidate: its title, then the year and the episodes in a paler tone; cut at the width.
     const float line = ImGui::GetFontSize();
     const float row = 2.0F * line + 6.0F * s;
     for (std::size_t i = 0; i < question_->candidates.size(); ++i) {

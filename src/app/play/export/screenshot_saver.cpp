@@ -1,4 +1,4 @@
-// Les captures d'écran écrites en fond (screenshot_saver.h).
+// Screenshots written in the background (screenshot_saver.h).
 #include "app/play/export/screenshot_saver.h"
 
 #include <utility>
@@ -10,7 +10,7 @@
 namespace kirari::app::play {
 
 ScreenshotSaver::~ScreenshotSaver() {
-  thread_ = {};  // l'arrêt laisse le fil vider la file avant de finir
+  thread_ = {};  // stopping lets the thread empty the queue before finishing
 }
 
 bool ScreenshotSaver::save(ScreenCapture capture, std::filesystem::path file) {
@@ -30,7 +30,7 @@ void ScreenshotSaver::run(const std::stop_token& stop) {
   std::unique_lock lock(mutex_);
   while (true) {
     wake_.wait(lock, stop, [&] { return !queue_.empty(); });
-    if (queue_.empty()) return;  // arrêt demandé, rien en attente
+    if (queue_.empty()) return;  // stop requested, nothing pending
     const Job job = std::move(queue_.front());
     queue_.pop_front();
     writing_ = true;

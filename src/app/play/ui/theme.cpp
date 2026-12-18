@@ -1,5 +1,5 @@
-// Les teintes d'accent de la palette (theme.h) : saturées, de clarté voisine, pour que le texte blanc sur
-// deep (contraste de 6:1 au moins) et la lisibilité de la barre ne changent pas d'une teinte à l'autre.
+// The palette's accent hues (theme.h): saturated, of similar lightness, so that white text on deep (contrast
+// of at least 6:1) and the bar's readability do not change from one hue to another.
 #include "app/play/ui/theme.h"
 
 #include "app/play/settings/settings.h"
@@ -7,7 +7,7 @@
 namespace kirari::app::play::theme {
 namespace {
 
-constexpr Accent kCyan{.accent = {0.15F, 0.72F, 1.0F, 1.0F},  // le faisceau du logo, saturé : #26B8FF
+constexpr Accent kCyan{.accent = {0.15F, 0.72F, 1.0F, 1.0F},  // the logo's beam, saturated: #26B8FF
                        .active = {0.50F, 0.84F, 1.0F, 1.0F},
                        .deep = {0.04F, 0.37F, 0.66F, 1.0F}};
 constexpr Accent kBlue{.accent = {0.30F, 0.49F, 1.0F, 1.0F},  // #4D7DFF
@@ -20,7 +20,7 @@ constexpr Accent kSakura{.accent = {1.0F, 0.44F, 0.69F, 1.0F},  // #FF70B0
                          .active = {1.0F, 0.68F, 0.84F, 1.0F},
                          .deep = {0.69F, 0.14F, 0.42F, 1.0F}};
 
-// Le fil de l'interface seul la lit et l'écrit, comme le style d'ImGui.
+// Only the interface thread reads and writes it, like ImGui's style.
 Accent& current_accent() {
   static Accent accent = kCyan;
   return accent;

@@ -1,4 +1,4 @@
-// Petits pas de play() : le contrat et les références sont dans player_machine.h.
+// Small steps of play(): the contract and the references are in player_machine.h.
 #include "app/play/player/player_machine.h"
 
 #include <chrono>
@@ -67,9 +67,8 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
   return out;
 }
 
-// La machine à laquelle une calibration se compare (A25-02, A07-05). Le moteur qui jouera SPAN et RIFE : la
-// bibliothèque déjà ouverte si le choix n'a pas bougé depuis (opened_for), sinon le préféré s'il est
-// installé.
+// The machine a calibration is compared with. The engine that will play SPAN and RIFE: the library already
+// open if the choice has not moved since (opened_for), otherwise the preferred one if it is installed.
 CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const BackendLibrary* library,
                                  const std::optional<core::EngineId>& opened_for,
                                  const core::Settings& engines, const PlayerPaths& paths) {
@@ -82,7 +81,7 @@ CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const
           .display_height = display_height(window),
           .on_cuda = on_cuda,
           .driver = here.driver,
-          .display_hz = display_refresh_hz(window)};  // C37-08
+          .display_hz = display_refresh_hz(window)};
 }
 
 }  // namespace kirari::app::play

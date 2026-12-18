@@ -1,5 +1,5 @@
-// Les écrans de l'assistant (wizard_screens.h) : des goûts en phrases, chaque case avec son infobulle
-// (docs/menu-and-tooltips.md : ce que ça fait, ce qu'on voit, la recommandation).
+// The assistant's screens: tastes as sentences, each box with its tooltip (docs/menu-and-tooltips.md: what it
+// does, what you see, the recommendation).
 #include "app/play/ui/wizard_screens.h"
 
 #include <array>
@@ -33,7 +33,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   panel::wrapped(view.gpu.c_str());
   note(view.tier_line);
   if (!view.display_line.empty()) note(view.display_line);
-  // La langue de l'interface : celle du système par défaut, confirmée ici ; prise en direct.
+  // The interface language: the system's by default, confirmed here; applied live.
   if (interface_language_combo(i18n::tr("Interface language"), wizard.interface_language)) {
     const i18n::Language wanted = interface_language(wizard.interface_language);
     if (wanted != i18n::language()) {
@@ -57,7 +57,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
                       "(p) can change everything later."));
 }
 
-// --- Ce que vous regardez ---
+// --- What you watch ---
 
 void draw_watching(Wizard& wizard) {
   section(i18n::tr("Languages"));
@@ -135,7 +135,7 @@ void draw_comfort(const FirstRunView& view, Wizard& wizard) {
                                  "with\" in any case. Recommended: your choice.")});
 }
 
-// --- Le banc ---
+// --- The bench ---
 
 bool bench_running(const FirstRunView& view) {
   return view.bench && view.bench->view().running;
@@ -172,7 +172,7 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
     note(i18n::tr("The measurement did not finish: the estimate for this card is kept (see log)."));
 }
 
-// --- Le résultat ---
+// --- The result ---
 
 void draw_result(const FirstRunView& view, const Wizard& wizard) {
   section(i18n::tr("Your settings"));

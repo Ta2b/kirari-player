@@ -1,4 +1,4 @@
-// Les modèles de TemporalFix et leurs dérivés ; le contrat est dans temporal_fix_model.h.
+// The TemporalFix models and their derivatives; the contract is in temporal_fix_model.h.
 #include "app/play/engines/temporal_fix_model.h"
 
 #include <format>

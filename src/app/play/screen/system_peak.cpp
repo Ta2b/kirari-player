@@ -1,5 +1,5 @@
-// Le pic calibré par le système (interface dans system_peak.h) : une lecture minimale du JSON de KWin, sans
-// bibliothèque, et l'énumération des sorties DXGI.
+// The peak calibrated by the system (interface in system_peak.h): a minimal reading of KWin's JSON, without a
+// library, and the enumeration of DXGI outputs.
 #include "app/play/screen/system_peak.h"
 
 #include <filesystem>
@@ -22,16 +22,16 @@
 namespace kirari::app::play {
 namespace {
 
-// --- JSON de KWin ---
+// --- KWin's JSON ---
 
-// Une luminance du JSON de KWin : positive, sinon rien (null ou 0 : pas de réglage).
+// A luminance from KWin's JSON: positive, otherwise nothing (null or 0: no setting).
 std::optional<double> number_after(std::string_view text, std::string_view key) {
   const std::optional<double> value = json_number(text, key);
   if (!value || !(*value > 0.0)) return std::nullopt;
   return value;
 }
 
-// « "highDynamicRange": true » dans l'objet.
+// ""highDynamicRange": true" in the object.
 bool hdr_on(std::string_view object) {
   const std::size_t at = object.find("\"highDynamicRange\"");
   if (at == std::string_view::npos) return false;
@@ -41,7 +41,7 @@ bool hdr_on(std::string_view object) {
   return value != std::string_view::npos && object.substr(value).starts_with("true");
 }
 
-// « "edidIdentifier": "MSI 15066 …" » de l'objet commence par la clé de l'écran branché.
+// The object's ""edidIdentifier": "MSI 15066 …"" starts with the connected screen's key.
 bool same_screen(std::string_view object, std::string_view edid) {
   if (edid.empty()) return false;
   const std::size_t at = object.find("\"edidIdentifier\"");
@@ -61,8 +61,8 @@ std::string kwin_edid_key(std::string_view manufacturer, std::uint16_t product) 
 std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_view connector,
                                             std::string_view edid) {
   if (connector.empty()) return std::nullopt;
-  // KWin garde une entrée par écran déjà branché : plusieurs peuvent porter le même connecteur. Celle de
-  // l'écran branché l'emporte (A11-04) ; sans elle, celle où le HDR est actif, sinon la première.
+  // KWin keeps one entry per screen ever connected: several can carry the same connector. The connected
+  // screen's wins; without it, the one where HDR is active, otherwise the first.
   std::optional<KwinOutput> first;
   std::optional<KwinOutput> hdr;
   for (std::size_t from = 0;;) {
@@ -88,12 +88,12 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
   return hdr ? hdr : first;
 }
 
-// --- Pic du système ---
+// --- System peak ---
 
 namespace {
 
-// Le pic se relit souvent (l'écran peut changer) : la ligne n'entre au journal que quand elle change, et
-// non à chaque relevé (P2.43).
+// The peak is read again often (the screen can change): the line only enters the log when it changes, and not
+// at each sample.
 [[maybe_unused]] void tell_peak(const std::string& line) {
   static std::mutex mutex;
   static std::string last;
@@ -105,16 +105,16 @@ namespace {
 }
 
 #if defined(_WIN32)
-// MaxLuminance (et le plein champ) de la sortie DXGI de cet écran, ou de la plus lumineuse en HDR sans lui.
+// MaxLuminance (and the full field) of this screen's DXGI output, or of the brightest one in HDR without it.
 std::optional<double> dxgi_peak(HMONITOR monitor, double* full_frame_nits) {
   IDXGIFactory1* factory = nullptr;
   if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))))
     return std::nullopt;
   std::optional<double> best;
   double full_frame = 0.0;
-  // Toute erreur arrête l'énumération (C11-02) : seul S_OK rend un objet. Pendant une réinitialisation du
-  // pilote, DXGI_ERROR_NOT_CURRENTLY_AVAILABLE ou E_FAIL laisseraient entrer dans la boucle avec un pointeur
-  // nul (ou celui, déjà libéré, du tour d'avant), et le relevé planterait le lecteur.
+  // Any error stops the enumeration: only S_OK returns an object. During a driver reset,
+  // DXGI_ERROR_NOT_CURRENTLY_AVAILABLE or E_FAIL would let the loop run with a null pointer (or the previous
+  // round's, already released), and the sample would crash the player.
   IDXGIAdapter1* adapter = nullptr;
   for (UINT a = 0; SUCCEEDED(factory->EnumAdapters1(a, &adapter)) && adapter != nullptr; ++a) {
     IDXGIOutput* output = nullptr;
@@ -160,16 +160,15 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
   }
   const std::optional<KwinOutput> output = read_kwin_output(connector, edid);
   if (!output) {
-    // B37-10 : seul KDE garde un pic calibré lisible ; ailleurs, la marge de SDL suppose un blanc de 203
-    // nits.
+    // Only KDE keeps a readable calibrated peak; elsewhere, SDL's headroom assumes a white of 203 nits.
     tell_peak(
         std::format("pic du système : aucune sortie {} dans ~/.config/kwinoutputconfig.json (KDE "
                     "seulement) : pic = marge de SDL × 203 nits",
                     port));
     return std::nullopt;
   }
-  // H1 : KWin affiche le contenu × blanc de référence / 203 (render/display_model.h) ; le pic se vise en
-  // unités du contenu.
+  // KWin displays content × reference white / 203 (render/display_model.h); the peak is targeted in content
+  // units.
   const double reference = output->reference.value_or(render::kContentReferenceNits);
   if (output->peak_override) {
     const render::DisplayModel model{.panel_peak_nits = *output->peak_override, .reference_nits = reference};
@@ -192,7 +191,7 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
 #endif
 }
 
-// --- Fichier de KWin ---
+// --- KWin's file ---
 
 namespace {
 

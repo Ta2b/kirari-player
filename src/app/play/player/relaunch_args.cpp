@@ -1,4 +1,4 @@
-// Les arguments et le programme de la relance : le contrat est dans relaunch_args.h.
+// The relaunch's arguments and program: the contract is in relaunch_args.h.
 #include "app/play/player/relaunch_args.h"
 
 #include <cstdlib>
@@ -37,7 +37,7 @@ std::string windows_quoted(const std::string& argument) {
     out += c;
     backslashes = 0;
   }
-  out.append(backslashes, '\\');  // avant le guillemet fermant
+  out.append(backslashes, '\\');  // before the closing quote
   out += '"';
   return out;
 }
@@ -60,7 +60,7 @@ std::string appimage_launcher() {
 void close_on_exec_all() {
 #ifndef _WIN32
 #if defined(__linux__) && defined(SYS_close_range) && defined(CLOSE_RANGE_CLOEXEC)
-  // Linux 5.11 et plus : un seul appel, sans borne sur le nombre de descripteurs.
+  // Linux 5.11 and later: a single call, without a bound on the number of descriptors.
   if (::syscall(SYS_close_range, 3U, ~0U, CLOSE_RANGE_CLOEXEC) == 0) return;
 #endif
   const long open_max = ::sysconf(_SC_OPEN_MAX);

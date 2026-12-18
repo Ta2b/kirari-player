@@ -1,7 +1,7 @@
-// RIFE dans la chaîne. Sous CUDA, le fusionné de nos noyaux, en mouvement (flot et masque) sauf --rife-image,
-// avec sa passe en demi-taille ; un refus arrête l'étage. Sous Vulkan, le fusionné en mouvement (le warp lit
-// alors les sources gradées une fois chacune, source_grade.h) sauf --rife-image ; sinon RIFE image, le
-// fusionné, puis le réseau entier.
+// RIFE in the chain. Under CUDA, the fused one from our kernels, in motion (flow and mask) except with
+// --rife-image, with its half-size pass; a refusal stops the stage. Under Vulkan, the fused one in motion
+// (the warp then reads the graded sources once each, source_grade.h) except with --rife-image; otherwise
+// image RIFE, the fused one, then the whole network.
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -26,11 +26,11 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 
 // --- CUDA, RIFE image ---
 
-// Rien (fenêtre fermée pendant la construction) : « arrêt » ; un refus : journal et RIFE entier ; une
-// annulation (« Annuler et regarder ») : l'interpolation part sans autre construction (A08-01, A31-15).
+// Nothing (window closed during the build): "stop"; a refusal: log and whole RIFE; a cancellation ("Cancel
+// and watch"): interpolation goes without any other build.
 enum class Fused : std::uint8_t { Loaded, Declined, Closed, Stopped };
 
-// Un chargement de RIFE : ce que partagent le fusionné et RIFE image.
+// A RIFE load: what the fused one and image RIFE share.
 struct RifeLoad {
   Player& p;
   const gpu::BackendInit& init;
@@ -39,19 +39,19 @@ struct RifeLoad {
   InnerFallbacks& inner;
   const std::string& library;
   std::filesystem::path models_dir;
-  std::filesystem::path rife_model;  // le RIFE de la chaîne : appelé seulement quand c.rife_model en a un
+  std::filesystem::path rife_model;  // the chain's RIFE: only called when c.rife_model has one
   bool fused_wanted = false;
   std::optional<Refusal> stopped;
 
-  // RIFE fusionné (kernels/spec/rife_fused.h) à la place du moteur entier, à la géométrie g : l'image, ou
-  // en mouvement le flot et le masque du warp final.
+  // Fused RIFE (kernels/spec/rife_fused.h) in place of the whole engine, at geometry g: the image, or in
+  // motion the flow and mask of the final warp.
   Fused try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::Engine>& into, bool motion = false);
-  // Un moteur RIFE entier de `model` à la géométrie g.
+  // A whole RIFE engine of `model` at geometry g.
   std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> engine(
       const std::filesystem::path& model, const kernels::RifeGeometry& g);
-  // RIFE image, fusionné sinon entier.
+  // Image RIFE, fused otherwise whole.
   std::expected<bool, StageFailure> image();
-  // Vulkan : RIFE fusionné en mouvement ; vrai sans le charger (refus, fusionné écarté) : RIFE image suit.
+  // Vulkan: fused RIFE in motion; true without loading it (refusal, fused one set aside): image RIFE follows.
   std::expected<bool, StageFailure> vulkan_motion();
   std::expected<bool, StageFailure> cuda_direct();
   std::expected<bool, StageFailure> selected(bool use_rife);
@@ -64,7 +64,7 @@ Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::E
   const std::string key = inner_key(std::format("rife-fused {}", onnx::output_name(output)), library,
                                     rife_model, g.padded_width, g.padded_height);
   if (const Refusal* before = inner.refused(ChainStage::Motion, key)) {
-    c.rife_fused_refused = before->code;  // le panneau dit encore pourquoi l'entier tourne
+    c.rife_fused_refused = before->code;  // the panel still says why the whole one runs
     return Fused::Declined;
   }
   auto fused = prepare_rife_fused(p, init, *c.backend, rife_model, models_dir, g, output);
@@ -137,11 +137,11 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
 std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
   if (!use_rife) return true;
   if (c.backend->capabilities().name == "cuda") return cuda_direct();
-  // Vulkan : le fusionné quand fused_choice.h le veut et que le modèle se coupe, en mouvement d'abord. Sous
-  // RIFE image, le réseau rend des images toutes faites que l'écran gradait toutes (165 par seconde à
-  // 165 Hz) ; en mouvement, le warp lit les sources gradées une fois chacune (source_grade.h). La variante
-  // mouvement est rejouée contre l'image du réseau entier par rife_fused_chain_test. Tout refus garde RIFE
-  // image, fusionné puis entier.
+  // Vulkan: the fused one when fused_choice.h wants it and the model splits, in motion first. With image
+  // RIFE, the network returns finished frames that the screen graded every one of (165 per second at 165 Hz);
+  // in motion, the warp reads the graded sources once each (source_grade.h). The motion variant is replayed
+  // against the whole network's image by rife_fused_chain_test. Any refusal keeps image RIFE, fused then
+  // whole.
   const auto log = log_channel("app");
   const std::string fused_declined =
       rife_fused_declined(settings, c.backend->capabilities().rife_fused, c.rife_planes);

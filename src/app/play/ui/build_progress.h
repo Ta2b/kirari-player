@@ -1,9 +1,9 @@
-// Pourcentage affiché pendant la préparation d'un moteur.
+// Percentage displayed during the preparation of an engine.
 //
-// Les étapes du constructeur Vulkan (mesure des noyaux, porte de qualité) disent l'avancement réel : la barre
-// les suit. Sans elles, la barre avance au temps écoulé rapporté à la durée attendue (celle des préparations
-// passées, build_history.h, ou une durée par défaut mise à l'échelle des pixels), ralentit au-delà, ne recule
-// jamais et n'atteint 100 % qu'à la fin ; les repères du début et de la fin servent de plancher.
+// The Vulkan builder's steps (kernel measurement, quality gate) tell the real progress: the bar follows them.
+// Without them, the bar moves with the elapsed time relative to the expected duration (that of past
+// preparations, build_history.h, or a default duration scaled by pixels), slows down beyond it, never goes
+// back and only reaches 100 % at the end; the start and end markers serve as a floor.
 #pragma once
 
 #include <cstdint>
@@ -12,31 +12,31 @@
 
 namespace kirari::app::play {
 
-// L'étape rapportée par le backend dans la langue de l'interface ; une étape inconnue reste telle quelle.
+// The step reported by the backend in the interface's language; an unknown step stays as it is.
 std::string build_stage_text(std::string_view stage);
 
-// Durée attendue, en secondes, sans construction précédente du modèle.
+// Expected duration, in seconds, without a previous build of the model.
 inline constexpr double kDefaultBuildSeconds = 60.0;
 
 class BuildProgress {
  public:
   BuildProgress(double expected_seconds, std::int64_t started_us);
 
-  // Repère de la construction (fraction 0 à 1, étape du backend) : plancher de la barre. Une étape du
-  // constructeur Vulkan au-delà de son début fait suivre à la barre les étapes, et non plus le temps attendu.
+  // Build marker (fraction 0 to 1, backend step): the bar's floor. A Vulkan builder step beyond its start
+  // makes the bar follow the steps, and no longer the expected time.
   void marker(float fraction, std::string_view stage = {});
   void finish() { finished_ = true; }
-  // La fraction à afficher à cet instant, 0 à 1 ; 1 seulement une fois finie.
+  // The fraction to display at this instant, 0 to 1; 1 only once finished.
   float fraction(std::int64_t now_us) const;
   double elapsed_seconds(std::int64_t now_us) const;
-  // Le temps restant estimé, comme la copie de fichiers de Windows ou 7-Zip : au départ la durée attendue
-  // (préparations passées), puis, dès que les étapes du constructeur disent l'avancement, de plus en plus la
-  // vitesse observée (écoulé ÷ fraction), pondérée par la fraction faite. L'estimation peut donc remonter
-  // quand une étape lente commence ; 0 une fois la durée estimée dépassée ou la construction finie.
+  // The estimated remaining time, like Windows's file copy or 7-Zip: at first the expected duration (past
+  // preparations), then, as soon as the builder's steps tell the progress, more and more the observed speed
+  // (elapsed ÷ fraction), weighted by the fraction done. The estimate can therefore go up when a slow step
+  // starts; 0 once the estimated duration is exceeded or the build is finished.
   double remaining_seconds(std::int64_t now_us) const;
   bool stepped() const { return stepped_; }
-  // Plus d'une fois et demie la durée attendue (B24-08) : la barre à 99 % ne dirait plus rien, l'écran
-  // passe à la barre sans pourcentage, avec le temps écoulé dans le détail.
+  // More than one and a half times the expected duration: the bar at 99 % would no longer say anything, the
+  // screen switches to the bar without a percentage, with the elapsed time in the detail.
   bool overdue(std::int64_t now_us) const {
     return !finished_ && !stepped_ && elapsed_seconds(now_us) > 1.5 * expected_s_;
   }
@@ -46,13 +46,13 @@ class BuildProgress {
   double expected_s_;
   std::int64_t started_us_;
   float marker_ = 0.0F;
-  bool stepped_ = false;  // des étapes du constructeur sont venues
+  bool stepped_ = false;  // builder steps have come
   bool finished_ = false;
 };
 
-// Durée attendue pour préparer un modèle à pixels (hauteur × largeur de l'entrée), sans préparation passée
-// mesurée (build_history.h) : first_s à kReferencePixels, allongé en pixels^0,8 pour une entrée plus grande,
-// jamais raccourci.
+// Expected duration to prepare a model at pixels (height × width of the input), without a measured past
+// preparation (build_history.h): first_s at kReferencePixels, lengthened as pixels^0.8 for a larger input,
+// never shortened.
 double expected_build_seconds(std::int64_t pixels, double first_s = kDefaultBuildSeconds);
 
 }  // namespace kirari::app::play

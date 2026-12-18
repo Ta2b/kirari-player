@@ -1,5 +1,5 @@
-// Les raccourcis du clavier de l'utilisateur : la section [keys] de user.toml, dans le dossier de données du
-// lecteur (core/keys.h). Le reste de user.toml (des profils retirés, ADR 0012) est ignoré.
+// The user's keyboard shortcuts: the [keys] section of user.toml, in the player's data folder (core/keys.h).
+// The rest of user.toml (removed profiles) is ignored.
 #pragma once
 
 #include <filesystem>
@@ -13,16 +13,17 @@ namespace kirari::app::play {
 
 class Controls;
 
-// Les raccourcis de [keys], pour les écrans et la lecture. Tant que apply_user_keys n'a pas été appelée, ce
-// sont les raccourcis par défaut. Une entrée fautive est ignorée seule (journal, puis note_ignored_keys) :
-// les autres redéfinitions tiennent (A24-07).
+// The [keys] shortcuts, for the screens and playback. As long as apply_user_keys has not been called, they
+// are the default shortcuts. A faulty entry is ignored alone (log, then note_ignored_keys): the other
+// redefinitions hold.
 void apply_user_keys(std::string_view user_toml);
-// Lit user.toml s'il existe et en applique [keys] ; absent ou illisible : les raccourcis par défaut.
+// Reads user.toml if it exists and applies its [keys]; missing or unreadable: the default shortcuts.
 void load_user_keys(const std::filesystem::path& user_toml);
 const core::KeyMap& configured_keys();
-// Les entrées ignorées par la dernière lecture, une seule fois.
+// The entries ignored by the last read, only once.
 std::vector<std::string> take_ignored_keys();
-// Les dit à l'écran, au premier message de l'interface : un raccourci qui ne répond pas a une raison visible.
+// Says them on screen, at the interface's first message: a shortcut that does not respond has a visible
+// reason.
 void note_ignored_keys(Controls& controls);
 
 }  // namespace kirari::app::play

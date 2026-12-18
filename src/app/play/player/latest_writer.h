@@ -1,7 +1,7 @@
-// Écritures de fichiers hors du thread d'affichage (play.toml, position de reprise, mémoire du mode Auto) :
-// un thread d'écriture qui ne garde, par fichier, que la dernière version demandée. Une écriture lente
-// (disque qui dort, fsync, partage réseau) ne retient pas la présentation des images : l'attente de fin
-// est bornée (flush), et un refus se rapporte à l'affichage (take_failures).
+// File writes off the display thread (play.toml, resume position, Auto mode memory): a write thread that only
+// keeps, per file, the last requested version. A slow write (sleeping disk, fsync, network share) does not
+// hold up the presentation of frames: waiting for completion is bounded (flush), and a refusal is reported to
+// the display (take_failures).
 #pragma once
 
 #include <chrono>
@@ -25,37 +25,36 @@ namespace kirari::app::play {
 class LatestWriter {
  public:
   using Job = std::function<std::expected<void, Refusal>()>;
-  // Le temps que flush et la destruction donnent aux écritures (B30-05, B36-11) : au-delà, l'affichage
-  // reprend, et l'écriture finit sur son thread.
+  // The time flush and destruction give the writes: beyond it, the display resumes, and the write finishes on
+  // its thread.
   static constexpr std::chrono::milliseconds kFlushLimit{3000};
 
-  // Sans thread (le système le refuse), chaque écriture se fait sur place.
+  // Without a thread (the system refuses it), each write happens in place.
   LatestWriter();
-  // Finit les écritures en attente (au plus kFlushLimit), puis arrête le thread. Une écriture encore en cours
-  // passé ce délai continue seule ; wait_abandoned l'attend une dernière fois à la sortie du processus.
+  // Finishes the pending writes (at most kFlushLimit), then stops the thread. A write still in progress past
+  // this delay goes on alone; wait_abandoned waits for it one last time when the process exits.
   ~LatestWriter();
   LatestWriter(const LatestWriter&) = delete;
   LatestWriter& operator=(const LatestWriter&) = delete;
 
-  // L'écriture de key (un nom de fichier) : elle remplace celle de même clé pas encore faite. Un refus va au
-  // journal et se reprend par take_failures.
+  // The write of key (a file name): it replaces the one with the same key not yet done. A refusal goes to the
+  // log and is collected by take_failures.
   void post(const std::string& key, Job job);
-  // Attend que toutes les écritures demandées soient faites, au plus limit ; faux si elles ne le sont pas.
+  // Waits until all requested writes are done, at most limit; false if they are not.
   bool flush(std::chrono::milliseconds limit = kFlushLimit);
 
-  // Les écritures refusées que l'affichage n'a pas encore vues : leur clé et leur refus, une seule fois. Une
-  // écriture de la même clé qui réussit ensuite efface le refus.
+  // The refused writes the display has not seen yet: their key and their refusal, only once. A write of the
+  // same key that succeeds afterwards clears the refusal.
   struct Failure {
     std::string key;
     Refusal refusal;
   };
-  // Dans l'ordre des clés : un refus d'une clé ne cache pas celui de play.toml (C22-02).
+  // In key order: one key's refusal does not hide play.toml's.
   std::vector<Failure> take_failures();
-  // Dit par l'affichage : l'avis d'un refus ne paraît qu'une fois par clé et par écrivain (C22-02).
+  // Said by the display: the notice of a refusal only appears once per key and per writer.
   std::set<std::string> failures_said;
 
-  // À la sortie du processus : attend, au plus limit, les écritures que des writers détruits ont laissées
-  // en cours.
+  // On process exit: waits, at most limit, for the writes that destroyed writers left in progress.
   static void wait_abandoned(std::chrono::milliseconds limit);
 
  private:
@@ -65,7 +64,7 @@ class LatestWriter {
     std::condition_variable done;
     std::map<std::string, Job> pending;
     std::map<std::string, Refusal> failed;
-    int running = 0;  // écritures sorties de pending et pas encore finies
+    int running = 0;  // writes out of pending and not yet finished
     bool stop = false;
     bool idle() const { return pending.empty() && running == 0; }
   };

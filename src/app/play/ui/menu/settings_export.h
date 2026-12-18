@@ -1,7 +1,6 @@
-// L'onglet Export du menu des paramètres : la chaîne de l'export (les onglets Agrandissement et
-// Interpolation, repris des réglages de la lecture), la résolution, le codec, la qualité et le fichier.
-// « Exporter » pousse StartExport ; export_run.h fait le reste, la lecture fermée, puis la lecture reprend
-// au même endroit.
+// The settings menu's Export tab: the export's chain (the Upscaling and Interpolation tabs, taken from the
+// playback settings), the resolution, the codec, the quality and the file. "Export" pushes StartExport;
+// export_run.h does the rest, playback closed, then playback resumes at the same place.
 #pragma once
 
 #include <array>
@@ -20,13 +19,13 @@ namespace kirari::app::play {
 
 struct ExportDraft {
   ExportJob job;
-  bool chain_set = false;         // job.chain reprise de la lecture à la première ouverture de l'onglet
-  std::array<char, 4096> path{};  // le fichier, en UTF-8, en cours de saisie (P3.92 : chemins longs)
-  bool path_edited = false;       // tant qu'il ne l'est pas, le nom suit la taille et la fréquence
-  std::string named_for;          // la taille et la fréquence du nom proposé
-  std::filesystem::path source;   // la vidéo dont l'onglet a repris la chaîne et le nom
-  // Ce que le système de fichiers a dit du fichier de sortie (A23-13) : relu quand le chemin ou le codec
-  // changent, ou une fois par seconde, pas à chaque image du panneau.
+  bool chain_set = false;         // job.chain taken from playback when the tab first opens
+  std::array<char, 4096> path{};  // the file, in UTF-8, being entered (long paths)
+  bool path_edited = false;       // as long as it is not, the name follows the size and the frame rate
+  std::string named_for;          // the size and the frame rate of the proposed name
+  std::filesystem::path source;   // the video whose chain and name the tab took
+  // What the file system said about the output file: read again when the path or the codec change, or once
+  // per second, not at each frame of the panel.
   struct PathCheck {
     std::filesystem::path output;
     std::filesystem::path source;
@@ -36,20 +35,19 @@ struct ExportDraft {
     std::chrono::steady_clock::time_point at{};
     bool valid = false;
   } check;
-  // Le bouton Exporter vit dans le pied du panneau, toujours visible quelle que soit la hauteur de la page :
-  // l'onglet prépare la tâche, le pied la lance (export_button).
+  // The Export button lives in the panel's footer, always visible whatever the page's height: the tab
+  // prepares the job, the footer starts it (export_button).
   struct Ready {
     ExportJob job;
-    bool replace = false;  // le fichier existe : le bouton le dit
-    bool blocked = true;   // chemin ou taille refusés
+    bool replace = false;  // the file exists: the button says so
+    bool blocked = true;   // path or size refused
   };
   std::optional<Ready> ready;
 };
 
-// La pastille « Expérimental » en tête de l'onglet : l'export n'est pas encore au point.
+// The "Experimental" badge at the top of the tab: the export is not finished yet.
 void export_experimental_note();
-// Le bouton du pied, quand l'onglet Export est ouvert : rien à tracer avant que l'onglet ait préparé la
-// tâche.
+// The footer's button, when the Export tab is open: nothing to draw before the tab has prepared the job.
 void export_button(ExportDraft& draft, std::vector<Input>& actions);
 void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices);
 

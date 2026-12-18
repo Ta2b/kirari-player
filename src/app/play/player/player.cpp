@@ -1,6 +1,5 @@
-// « kirari play » : le contrat est dans player.h. play() enchaîne le lancement (réglages, écran, assistant,
-// moteurs), puis les vidéos, chacune ouverte par run_chain (player_run.h) autant de fois que ses réglages le
-// demandent.
+// "kirari play": the contract is in player.h. play() chains the launch (settings, screen, wizard, engines),
+// then the videos, each one opened by run_chain (player_run.h) as many times as its settings ask.
 #include "app/play/player/player.h"
 
 #include <algorithm>
@@ -80,21 +79,20 @@
 
 namespace kirari::app::play {
 
-// --- Petits pas de play() ---
+// --- Small steps of play() ---
 
 namespace {
 
-// Le titre de la fenêtre : le nom du lecteur, et celui de la vidéo quand il y en a une.
+// The window's title: the player's name, and the video's when there is one.
 std::string window_title(const std::filesystem::path& file) {
   if (file.empty()) return "Kirari Player";
   return std::format("Kirari Player — {}", core::to_utf8(file.filename()));
 }
 
-// Un fichier de configuration que le lecteur n'a pas compris sera réécrit au prochain changement
-// de réglage : il est mis de côté d'abord (« nom.invalide-AAAAMMJJ-HHMMSS »), pour qu'aucun réglage
-// valide qu'il contenait ne se perde sans copie. Un fichier illisible (verrou, droits) n'est pas
-// déplacé : load_settings et save_settings le laissent intact, et la séance le dit (B22-02). Rend le message
-// à montrer à l'accueil.
+// A configuration file the player did not understand will be rewritten at the next settings change: it is set
+// aside first ("name.invalide-YYYYMMDD-HHMMSS"), so that no valid setting it contained is lost without a
+// copy. An unreadable file (lock, permissions) is not moved: load_settings and save_settings leave it intact,
+// and the session says so. Returns the message to show on the home screen.
 std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
   std::error_code error;
   if (why.code == RefusalCode::FileUnreadable)
@@ -114,12 +112,12 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
   }
   log_channel("app")->warn("{} mis de côté dans {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
-  prune_invalid_copies(path);  // C36-10
+  prune_invalid_copies(path);
   return i18n::tr_format("{} was invalid: copy kept as {}", core::to_utf8(path.filename()),
                          core::to_utf8(aside.filename()));
 }
 
-// play.toml, avec l'avis des valeurs fautives que le défaut a remplacées (B22-05) ajouté aux notes de départ.
+// play.toml, with the notice of the faulty values the default replaced added to the startup notes.
 std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path& path,
                                                      std::vector<std::string>& notes) {
   std::vector<std::string> ignored;
@@ -128,9 +126,9 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
   return loaded;
 }
 
-// A25-01 : l'assistant relancé en lecture a écrit play.toml (langues, mises à jour, chaîne calibrée). La
-// vidéo se rouvre comme un fichier qu'on ouvre, au même endroit : réglages relus, préréglage rejoué, et
-// l'ancienne chaîne en mémoire ne réécrit pas ses choix (Reopen::settings_written).
+// The wizard rerun during playback wrote play.toml (languages, updates, calibrated chain). The video reopens
+// like a file being opened, at the same place: settings read again, preset replayed, and the old chain in
+// memory does not rewrite its choices (Reopen::settings_written).
 void follow_wizard(const EngineChange& request, Reopen& reopen, const std::filesystem::path& file) {
   if (!std::holds_alternative<OpenWizard>(request)) return;
   reopen.next_file = file;
@@ -139,7 +137,7 @@ void follow_wizard(const EngineChange& request, Reopen& reopen, const std::files
   reopen.settings_written = true;
 }
 
-// Avant une autre vidéo : la chaîne en cours dans play.toml, sans les raccourcis de séance (A08-04).
+// Before another video: the current chain into play.toml, without the session shortcuts.
 void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
                       const PlayOptions& file_options) {
   if (reopen.settings_written) return;
@@ -150,14 +148,13 @@ void save_before_next(const Player& player, const Reopen& reopen, const PlaySett
     log_channel("app")->warn("{}", written.error().detail);
 }
 
-// Après une chaîne fermée pour l'export ou pour une relance : vrai quand le lecteur s'arrête là. Un réglage
-// posé au lancement (carte, moteurs) écrit play.toml, puis relance sur cette vidéo, à cet
-// instant.
+// After a chain closed for the export or for a restart: true when the player stops there. A setting applied
+// at launch (card, engines) writes play.toml, then restarts on this video, at this instant.
 bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcome,
                   const std::filesystem::path& file, const PlayOptions& file_options) {
   if (outcome.export_job) {
     const ExportOutcome exported = [&] {
-      const AwakeWhile awake;  // ni veille ni écran éteint pendant un export, comme pendant une construction
+      const AwakeWhile awake;  // neither sleep nor screen off during an export, as during a build
       return run_export(player, *outcome.export_job);
     }();
     player.quit = exported.end == ExportEnd::Quit;
@@ -171,26 +168,26 @@ bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcom
   return true;
 }
 
-// A33-02 : SDL coupe l'économiseur dès son ouverture ; l'accueil et l'assistant le laissent agir, la
-// lecture le coupe pendant qu'une vidéo avance (sleep_watch.h).
+// SDL turns off the screensaver as soon as it opens; the home screen and the wizard let it act, playback
+// turns it off while a video advances (sleep_watch.h).
 void allow_screensaver() {
   if (!SDL_EnableScreenSaver()) log_channel("app")->warn("économiseur d'écran : {}", SDL_GetError());
 }
 
-// Un avis de plus devant ceux de la vidéo qui s'ouvre, une fois : first est vidé.
+// One more notice ahead of those of the video that opens, once: first is emptied.
 void announce_first(i18n::Translated& notice, i18n::Translated& first) {
   if (first.empty()) return;
   notice = notice.empty() ? first : first + i18n::Translated::data(" · ") + notice;
   first = {};
 }
 
-// Annoncés une fois par lancement, pas à chaque vidéo.
+// Announced once per launch, not at each video.
 struct Announced {
   bool calibration = false;
 };
 
-// « Me prévenir » : une version plus récente vue par la dernière vérification. P3.11 : une calibration faite
-// sur une autre carte ne sert plus ; la refaire est proposé.
+// "Notify me": a more recent version seen by the last check. A calibration made on another card no longer
+// serves; redoing it is offered.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
                    const std::string& gpu, int display_height) {
   player.update_news = &news;
@@ -200,7 +197,7 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
     player.notice =
         i18n::ui_tr_format("Update {} available (Settings > General > Application)", update.latest_version);
   }
-  // La calibration de cet écran (A37-10), sinon l'ancien calibration.toml.
+  // This screen's calibration, otherwise the old calibration.toml.
   const auto calibration = load_calibration_at(player.settings_path.parent_path(), display_height);
   if (!announced.calibration && calibration && !calibration->gpu.empty() && calibration->gpu != gpu) {
     announced.calibration = true;
@@ -209,10 +206,10 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
   }
 }
 
-// A31-02, décision 9, B31-09 : le GPU perdu (TDR, Xid, veille) ne revient pas dans ce processus ; le lecteur
-// se relance une fois, en lecture comme à l'accueil ou à l'ouverture des moteurs, et le dit. Une seconde
-// perte dans la minute de la relance : le message et l'accueil. L'argument --relaunched le dit même quand
-// relaunch.txt n'a pas pu s'écrire (disque plein, B31-07).
+// A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
+// playback as on the home screen or when the engines open, and says so. A second loss within the minute of
+// the relaunch: the message and the home screen. The --relaunched argument says so even when relaunch.txt
+// could not be written (full disk).
 struct LossRelaunch {
   const PlayerPaths& paths;
   bool scripted = false;
@@ -228,7 +225,7 @@ struct LossRelaunch {
                       (reopened && reopened->reason == RelaunchReason::GpuLost)),
         launched_s(now_s) {}
 
-  // Vrai si le lecteur se relance : play() rend alors sans erreur.
+  // True if the player relaunches: play() then returns without an error.
   bool operator()(const Refusal& refused, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused) const {
     if (scripted || refused.code != RefusalCode::DeviceLost) return false;
@@ -239,21 +236,20 @@ struct LossRelaunch {
   }
 };
 
-// B18-03 : dit dans la langue de play.toml, réglée avant, pas dans celle du module (l'anglais) ; vide si le
-// fichier donné se lit.
+// Said in play.toml's language, set before, not in the module's (English); empty if the given file reads.
 std::string unreadable_text(const std::filesystem::path& file, const std::optional<Refusal>& why) {
   if (!why) return {};
   return i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
                          visible_error(*why));
 }
 
-// Un essai scripté (banc, capture, touches, fenêtre cachée) : son code de sortie dit un fichier illisible.
+// A scripted run (benchmark, snapshot, keys, hidden window): its exit code says an unreadable file.
 bool scripted_open(const PlayOptions& options) {
   return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
 }
 
-// La position de reprise (resume_from) n'est lue que plus bas : la relance la calcule ici, sinon la vidéo
-// rouverte repartirait de 0:00 (la cible de relance vaut toujours « forcée »).
+// The resume position (resume_from) is only read further down: the relaunch computes it here, otherwise the
+// reopened video would start again from 0:00 (the relaunch target always counts as "forced").
 std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
                                const PlayOptions& file_options, const core::Settings& engines,
                                const std::filesystem::path& settings_path,
@@ -265,7 +261,7 @@ std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
   return file_options.start_us;
 }
 
-// La fenêtre et la swapchain que la ligne de commande et play.toml demandent.
+// The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
   return ScreenOptions{
@@ -295,20 +291,21 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 std::expected<void, Refusal> play(const PlayOptions& launch_options, const PlayerPaths& paths) {
-  // --- Lancement : réglages, écran, interface ---
+  // --- Launch: settings, screen, interface ---
   const auto log = log_channel("app");
-  // Une relance du lecteur (perte du GPU, moteur mis à jour) rouvre la vidéo qui jouait, à son instant
-  // (relaunch_target.h, A31-02, A29-04), à la place du fichier des arguments.
+  // A relaunch of the player (GPU lost, engine updated) reopens the video that was playing, at its instant
+  // (relaunch_target.h), in place of the file from the arguments.
   PlayOptions options = launch_options;
   const std::int64_t launched_s = core::unix_now_s();
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
-  set_bench_child(options.bench_out.has_value());  // l'essai d'un banc parle à son parent (bench_events.h)
-  FontSearch fonts = FontSearch::start();  // pendant la lecture des réglages et l'ouverture de l'écran
-  // Un essai scripté lit le fichier donné avant d'ouvrir la fenêtre : un fichier illisible n'en ouvre aucune,
-  // et le code de sortie le dit. Sinon la sonde tourne pendant l'ouverture de l'écran et s'attend la fenêtre
-  // ouverte (C18-01).
+  set_bench_child(options.bench_out.has_value());  // a benchmark run talks to its parent (bench_events.h)
+  FontSearch fonts = FontSearch::start();          // while the settings are read and the screen opens
+  // A scripted run reads the given file before opening the window: an unreadable file opens none, and the
+  // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
+  // open.
   std::optional<media::TrackInfo> given;
-  std::optional<Refusal> unreadable_why;  // le fichier donné ne se lit pas : dit à l'accueil, à sa place
+  std::optional<Refusal> unreadable_why;  // the given file does not read: said on the home screen, in its
+                                          // place
   std::optional<GivenProbe> given_probe;
   if (!options.file.empty() && scripted_open(options)) {
     auto video = probe_video(options.file, false);
@@ -317,11 +314,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   } else if (!options.file.empty()) {
     given_probe = start_given_probe(options.file);
   }
-  std::atomic<bool> playing{false};  // la vérification des mises à jour attend la fin de la vidéo
-  UpdateNews update_news{.file = paths::update_state(paths.data)};  // avant le fil qui le pose
+  std::atomic<bool> playing{false};  // the update check waits for the end of the video
+  UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it
   std::jthread update_check;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
-  std::vector<std::string> startup_notes;  // fichiers mis de côté, dits à l'accueil
+  std::vector<std::string> startup_notes;  // files set aside, said on the home screen
   auto saved = load_with_notes(settings_path, startup_notes);
   i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
   if (!saved) {
@@ -329,8 +326,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     startup_notes.push_back(set_aside(settings_path, saved.error()));
     saved = PlaySettings{};
   }
-  const std::jthread resource_log = start_resource_log();         // A33-08
-  load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] seul
+  const std::jthread resource_log = start_resource_log();
+  load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = PlaceboScreen::open(screen_options(options, *saved, paths, title));
   if (!screen) return std::unexpected(std::move(screen.error()));
@@ -339,8 +336,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (!ui) return std::unexpected(std::move(ui.error()));
   note_ignored_keys((*ui)->controls());
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
-  const std::string unreadable = unreadable_text(options.file, unreadable_why);  // B18-03
-  // L'interface rend ses textures à l'écran avant qu'ils ne partent, quelle que soit la sortie.
+  const std::string unreadable = unreadable_text(options.file, unreadable_why);
+  // The interface returns its textures to the screen before they go, whatever the exit.
   class Release {
    public:
     Release(PlayerUi& ui, PlaceboScreen& screen) : ui_(ui), screen_(screen) {}
@@ -360,10 +357,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                         .pause_at_us = options.pause_at_us};
   std::size_t next_key = 0;
 
-  // --- Moteurs : assistant ---
-  // Les moteurs : settings.toml, choisis à l'écran de bienvenue au premier lancement.
+  // --- Engines: wizard ---
+  // The engines: settings.toml, chosen on the welcome screen at the first launch.
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
-  std::vector<std::string> engines_skipped;  // les valeurs écartées une à une (P2.21)
+  std::vector<std::string> engines_skipped;  // the values set aside one by one
   auto engines = load_engine_settings(engines_path, &engines_skipped);
   for (const std::string& skipped : engines_skipped) log->warn("settings.toml : {} écarté", skipped);
   if (!engines) {
@@ -371,12 +368,12 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     startup_notes.push_back(set_aside(engines_path, engines.error()));
     engines = core::Settings{};
   }
-  // Un moteur retiré (MIGraphX, OpenVINO) est écarté dès la lecture de settings.toml (core::retired_engine).
+  // A retired engine (MIGraphX, OpenVINO) is set aside as soon as settings.toml is read
+  // (core::retired_engine).
   const EngineScreen engine_screen{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .engines_path = engines_path};
-  // L'assistant s'ouvre au premier lancement dans tous les cas, double-clic compris (P3.1) : la vidéo
-  // demandée attend, puis se lance à la fin. Seuls les lancements pilotés (essais, captures, banc, dossier de
-  // réglages à part) le sautent.
+  // The wizard opens at the first launch in all cases, double-click included: the requested video waits, then
+  // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, options, reopened_after, launched_s);
   const bool scripted = relaunch_after_loss.scripted;
   if (options.first_run || (!engines->first_run_done && !scripted)) {
@@ -384,49 +381,48 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (!shown && relaunch_after_loss(shown.error(), options.file, std::nullopt, false)) return {};
     if (!shown) return std::unexpected(std::move(shown.error()));
     if (!*shown) return {};
-    // L'assistant vient d'écrire play.toml (HDR, chaîne calibrée, auto Rapide) : l'accueil part de là, sans
-    // quoi il reprendrait les réglages d'avant et les réécrirait par-dessus.
+    // The wizard has just written play.toml (HDR, calibrated chain, Fast auto): the home screen starts from
+    // there, otherwise it would take back the previous settings and rewrite them on top.
     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
   }
-  // Après l'assistant, qui choisit le mode des mises à jour (A18-03).
+  // After the wizard, which chooses the update mode.
   const bool automatic_updates = !options.bench_out && !options.data_dir;
   if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
 
-  // --- Vidéos, une à une ---
-  // Lancé sans fichier, l'accueil choisit la vidéo, et il revient à la fin de chacune. Une vidéo
-  // glissée sur la fenêtre pendant la lecture prend la place de celle en cours.
+  // --- Videos, one by one ---
+  // Launched without a file, the home screen chooses the video, and it comes back at the end of each one. A
+  // video dropped on the window during playback takes the place of the current one.
   const bool from_home = !given || (reopened_after && launch_options.file.empty());
   std::filesystem::path file = unreadable.empty() ? options.file : std::filesystem::path();
-  std::string problem = unreadable;  // la vidéo choisie ne se lit pas : dit à l'accueil
-  std::string set_aside_notes;       // play.toml ou settings.toml mis de côté
+  std::string problem = unreadable;  // the chosen video does not read: said on the home screen
+  std::string set_aside_notes;       // play.toml or settings.toml set aside
   for (const std::string& note : startup_notes) {
     if (note.empty()) continue;
     set_aside_notes += set_aside_notes.empty() ? note : " · " + note;
   }
-  // À l'accueil, sous ses boutons ; en lecture directe, sur l'image de la première vidéo (P2.23).
+  // On the home screen, under its buttons; in direct playback, on the first video's image.
   if (from_home && !set_aside_notes.empty())
     problem += problem.empty() ? set_aside_notes : " · " + set_aside_notes;
   if (from_home) set_aside_notes.clear();
-  std::shared_ptr<BackendLibrary> library;       // ouverte à la première vidéo, gardée pour les suivantes
-  std::optional<core::EngineId> library_wanted;  // le moteur préféré quand elle a été ouverte
-  // La pré-analyse des plans (chain_shots.h) et son cache : seule la vidéo lue s'analyse.
+  std::shared_ptr<BackendLibrary> library;       // opened at the first video, kept for the following ones
+  std::optional<core::EngineId> library_wanted;  // the preferred engine when it was opened
+  // Shot pre-analysis (chain_shots.h) and its cache: only the video being played is analysed.
   ShotWork shots = shot_work(paths::shot_cache(paths), options);
-  // P3.10, décisions 6 et 10 : un étage refusé ou annulé (« Annuler et regarder ») laisse la vidéo jouer sans
-  // lui ; le refus vaut pour la séance, l'annulation pour sa vidéo (stage_fallback.h). play.toml n'en garde
-  // rien.
+  // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
+  // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;
-  ManualTracks manual_tracks;        // B29-11 : d'un épisode au suivant
-  i18n::Translated engine_fallback;  // le moteur choisi remplacé à l'ouverture : à dire sur la vidéo (A31-03)
-  // PlayFile : l'instant et la pause du fichier suivant, à la place de la reprise.
+  ManualTracks manual_tracks;        // from one episode to the next
+  i18n::Translated engine_fallback;  // the chosen engine replaced at opening: to say on the video
+  // PlayFile: the next file's instant and pause, in place of the resume point.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
-  i18n::Translated relaunch_note;  // dit sur la vidéo rouverte après une perte du GPU
+  i18n::Translated relaunch_note;  // said on the video reopened after a GPU loss
   if (reopened_after && given) {
     forced_start = reopened_after->start_us;
     forced_paused = reopened_after->paused;
   }
-  relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);  // C31-07
-  Announced announced;  // la mise à jour vue, la calibration d'une autre carte
+  relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
+  Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
   while (true) {
@@ -457,7 +453,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       }
       video = std::move(*probed);
       problem.clear();
-      // Réglages relus : l'accueil ou la vidéo précédente les ont peut-être changés.
+      // Settings read again: the home screen or the previous video may have changed them.
       if (auto reread = load_settings(settings_path)) {
         saved = std::move(*reread);
         i18n::set_language(interface_language(saved->language));
@@ -465,7 +461,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       SDL_SetWindowTitle((*screen)->window(), std::format("kirari — {}", recent_title(file)).c_str());
       (*ui)->set_title(recent_title(file));
     }
-    note_crash_stage(std::format("ouverture de {}", core::to_utf8(file.filename())));  // B39-10
+    note_crash_stage(std::format("ouverture de {}", core::to_utf8(file.filename())));
     (*ui)->set_file(file);
     PlayOptions file_options = options;
     file_options.file = file;
@@ -473,15 +469,15 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         .width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
 
     PlaySettings chosen = *saved;
-    // La tranche mesurée par « Calibrer cette machine » (bench.toml), si elle est de cette carte.
+    // The tier measured by "Calibrate this machine" (bench.toml), if it is from this card.
     std::optional<BenchResult> measured_tier;
     if (auto bench = load_bench(paths::bench(settings_path.parent_path()))) measured_tier = std::move(*bench);
-    // La carte et le moteur de cette ouverture : la mesure ne vaut que pour eux (A37-09, C07-06).
+    // The card and the engine of this opening: the measurement only holds for them.
     const GpuFacts here = gpu_facts(**screen);
     const CalibrationHost host =
         calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
-    // Le préréglage (Auto, Rapide…) refait la chaîne pour cette carte, cet écran et cette vidéo ;
-    // Personnalisé laisse les réglages tels quels.
+    // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
+    // the settings as they are.
     const OpeningMachine opening = opening_machine(here, measured_tier, host.on_cuda, file_options, chosen);
     const auto machine_now = [&] {
       return machine_of((*screen)->window(), opening.tier, opening.explored,
@@ -495,8 +491,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     const auto relaunch_start_us = [&] {
       return relaunch_position(forced_start, file_options, *engines, settings_path, file);
     };
-    // Un autre moteur choisi depuis (accueil, Paramètres) : la bibliothèque se rouvre sur lui, sinon le choix
-    // serait enregistré sans être appliqué.
+    // Another engine chosen since (home screen, Settings): the library reopens on it, otherwise the choice
+    // would be saved without being applied.
     const std::optional<core::EngineId> wanted =
         engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
     if (library && wanted != library_wanted) library.reset();
@@ -506,10 +502,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           .render = &(*screen)->device(), .cache_dir = paths.engines, .log = backend_log()};
       auto opened = open_backend(paths, *engines, probe);
       if (!opened) {
-        if (opened.error().code == RefusalCode::Cancelled) return {};  // fenêtre fermée (B30-06)
+        if (opened.error().code == RefusalCode::Cancelled) return {};  // window closed
         if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
         if (scripted) return std::unexpected(std::move(opened.error()));
-        // A18-13, B31-09 : la vidéo, choisie à l'accueil ou par double-clic, y ramène avec la raison.
+        // The video, chosen on the home screen or by double-click, brings back there with the reason.
         problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
                                   visible_error(opened.error()));
         file.clear();
@@ -517,8 +513,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       }
       library = std::move(*opened);
       library_wanted = wanted;
-      // A31-03 : le moteur choisi refuse ce GPU (pilote trop ancien, module abîmé) : un autre le remplace,
-      // plus lent ; dit à l'écran une fois, la raison au journal et dans Vidéo > Général.
+      // The chosen engine refuses this GPU (driver too old, damaged module): another one replaces it, slower;
+      // said on screen once, the reason in the log and in Video > General.
       if (const std::optional<core::EngineId> in_use = engine_of_library(library->path());
           wanted && in_use && wanted != in_use)
         engine_fallback = fallback_notice(library->passed_over_code(), *wanted, *in_use);
@@ -538,7 +534,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window())};
-    player.shots = options.bench_out ? nullptr : &shots;  // A42-05 (chain_shots.h, shot_work)
+    player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
     player.stages = &stage_memory;
     player.manual_tracks = &manual_tracks;
     player.relaunch_on_loss =
@@ -546,7 +542,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     announce_once(player, announced, update_news, saved->update_mode, here.name, host.display_height);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
-    // Déjà traduites par set_aside() : montrées telles quelles.
+    // Already translated by set_aside(): shown as is.
     i18n::Translated aside = i18n::Translated::data(std::exchange(set_aside_notes, {}));
     announce_first(player.notice, aside);
     if (player.display) {
@@ -558,7 +554,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     bool start_paused = std::exchange(forced_paused, false);
     const bool forced = forced_start.has_value();
     forced_start.reset();
-    // settings.toml ([playback] resume_position) l'autorise, et --no-resume l'écarte pour une lecture.
+    // settings.toml ([playback] resume_position) allows it, and --no-resume sets it aside for one playback.
     if (file_options.resume && player.engines.resume_position) {
       player.resume_path = paths::resume(settings_path.parent_path());
       if (start_us == 0 && !forced) {
@@ -587,21 +583,21 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           break;
         }
         if (!*handled) {
-          // Un moteur mis à jour relance le lecteur : sur cette vidéo, à cet instant (A29-04).
+          // An updated engine relaunches the player: on this video, at this instant.
           if (paths.relaunch != nullptr && *paths.relaunch)
             ask_relaunch(paths, file, (*outcome)->position_us, (*outcome)->paused,
                          RelaunchReason::EngineUpdated);
           player.quit = true;
           break;
         }
-        follow_wizard(*request, **outcome, file);  // A25-01 : réglages de l'assistant relus
+        follow_wizard(*request, **outcome, file);  // the wizard's settings read again
       }
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relance
       settings = (*outcome)->settings;
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
-      // « Refaire le banc » (P3.12) : la chaîne est fermée, sa mémoire vidéo libérée ; la calibration
-      // mesure la machine seule, puis la lecture reprend avec ce qu'elle a trouvé.
+      // "Rerun the benchmark": the chain is closed, its video memory freed; the calibration measures the
+      // machine alone, then playback resumes with what it found.
       if ((*outcome)->calibrate) {
         auto calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
                                               player.settings_path.parent_path(), settings);
@@ -622,32 +618,31 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         forced_paused = (*outcome)->next_paused;
         break;
       }
-      player.unsaved = settings;  // écrits quand la chaîne rouverte est ouverte (run_chain)
+      player.unsaved = settings;  // written when the reopened chain is open (run_chain)
       log->info("réouverture à {}", format_position(start_us));
     }
-    // Une vidéo choisie à l'accueil qui échoue y ramène avec la raison, plutôt que de fermer le
-    // lecteur ; lancé sur un fichier, l'échec reste celui du programme (code de sortie, message).
+    // A video chosen on the home screen that fails brings back there with the reason, rather than closing the
+    // player; launched on a file, the failure stays the program's (exit code, message).
     std::string failed;
     if (!result) {
-      // Un fichier glissé qui ne s'ouvre pas ramène à l'accueil avec la raison : la lecture en cours n'est
-      // pas une raison de quitter.
-      // P3.10 : ouvert par double-clic, l'échec ne ferme pas la fenêtre sans un mot ; seuls les lancements
-      // pilotés (essais, banc, captures) gardent le code de sortie.
+      // A dropped file that does not open brings back to the home screen with the reason: the current
+      // playback is not a reason to quit. Opened by double-click, the failure does not close the window
+      // without a word; only driven launches (trials, benchmark, snapshots) keep the exit code.
       if (scripted || player.quit) return result;
-      if (result.error().key == kWindowClosedKey) return {};  // la croix pendant un chargement : on quitte
-      // Le GPU perdu : une relance sur cette vidéo, à cet instant (relaunch_after_loss).
+      if (result.error().key == kWindowClosedKey) return {};  // the close button during a load: quit
+      // The GPU lost: a relaunch on this video, at this instant (relaunch_after_loss).
       if (relaunch_after_loss(result.error(), file, player.stopped_at_us, player.stopped_paused)) return {};
       log->error("{}", result.error().detail);
       failed = i18n::tr_format("\"{}\" stopped: {}", core::to_utf8(file.filename()),
                                visible_error(result.error()));
       log->error("{}", failed);
     }
-    // Ce que la lecture a changé suit dans la vidéo suivante ou l'accueil.
+    // What playback changed carries over to the next video or the home screen.
     library = std::move(player.library);
     snapshot = std::move(player.snapshot);
     next_key = player.next_key;
     *engines = std::move(player.engines);
-    // Un changement de moteur pendant la lecture a déjà rouvert la bibliothèque sur le préféré.
+    // An engine change during playback has already reopened the library on the preferred one.
     if (library && engine_of_library(library->path()) ==
                        engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)])
       library_wanted = engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
@@ -655,9 +650,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       problem = std::move(failed);
       file.clear();
     } else if (next_file) {
-      file = std::move(*next_file);  // vide (PlayFile) : l'accueil
+      file = std::move(*next_file);  // empty (PlayFile): the home screen
     } else if (from_home && !player.quit) {
-      file.clear();  // fin de la vidéo : retour à l'accueil
+      file.clear();  // end of the video: back to the home screen
     } else {
       return {};
     }
@@ -668,9 +663,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   }
 }
 
-// --- Pile de LUT composée (--bake-looks) ---
+// --- Composed LUT stack (--bake-looks) ---
 
-// --bake-looks : la pile de LUT des réglages en une seule, comme le lecteur la lit (intensités, ordre).
+// --bake-looks: the settings' LUT stack as a single one, as the player reads it (intensities, order).
 std::expected<void, Refusal> bake_looks(const std::filesystem::path& settings_file,
                                         const std::filesystem::path& luts_dir,
                                         const std::filesystem::path& out) {

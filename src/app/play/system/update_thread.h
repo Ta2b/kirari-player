@@ -1,4 +1,4 @@
-// Le fil des mises à jour du lecteur (updater.h) : la vérification en arrière-plan, hors lecture.
+// The player's updates thread (updater.h): the check in the background, outside playback.
 #pragma once
 
 #include <atomic>
@@ -9,20 +9,20 @@ namespace kirari::app::play {
 
 struct PlayerPaths;
 
-// L'avis « version disponible », annoncé une fois par lancement : à la première vidéo si la vérification a
-// déjà répondu, sinon dès qu'elle répond, pendant la lecture (C26-09).
+// The "version available" notice, announced once per launch: at the first video if the check has already
+// answered, otherwise as soon as it answers, during playback.
 struct UpdateNews {
   std::filesystem::path file;      // update.toml
-  std::atomic<bool> shown{false};  // l'avis a paru
-  std::atomic<bool> fresh{false};  // posé par le fil : une version plus récente vient d'être vue
-  // Vrai une seule fois : une version est vue et l'avis n'a pas encore paru.
+  std::atomic<bool> shown{false};  // the notice has appeared
+  std::atomic<bool> fresh{false};  // set by the thread: a more recent version has just been seen
+  // True only once: a version is seen and the notice has not appeared yet.
   bool take_unseen() { return fresh.exchange(false) && !shown.exchange(true); }
 };
 
-// Au lancement si elle est due, puis relue toutes les 30 minutes tant que le lecteur reste ouvert (la
-// fréquence « au lancement » ne revérifie pas) ; pendant une lecture (playing), elle attend la fin de la
-// vidéo. Le mode et la fréquence se relisent dans play.toml à chaque tour (A18-03) : « Jamais » choisi dans
-// l'assistant ou dans Général vaut tout de suite. Le fil s'arrête avec le lecteur.
+// At launch if it is due, then again every 30 minutes as long as the player stays open (the "at launch"
+// frequency does not check again); during playback (playing), it waits for the end of the video. The mode and
+// the frequency are read again from play.toml at each round: "Never" chosen in the assistant or in General
+// applies at once. The thread stops with the player.
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news);
 

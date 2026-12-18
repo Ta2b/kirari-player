@@ -1,4 +1,4 @@
-// Les animations de l'interface (motion.h).
+// The interface's animations (motion.h).
 #include "app/play/ui/motion.h"
 
 #include <algorithm>
@@ -47,7 +47,7 @@ float approach(float value, float target, float dt, float rate) {
 
 float cubic_bezier(float x1, float y1, float x2, float y2, float t) {
   const float x = std::clamp(t, 0.0F, 1.0F);
-  // Le paramètre u dont l'abscisse vaut x, par Newton puis dichotomie (la courbe est monotone en x).
+  // The parameter u whose abscissa is x, by Newton then bisection (the curve is monotonic in x).
   const auto axis = [](float a, float b, float u) {
     const float v = 1.0F - u;
     return 3.0F * v * v * u * a + 3.0F * v * u * u * b + u * u * u;
@@ -91,7 +91,7 @@ float Spring::step(float target, float dt, float stiffness, float damping) {
     velocity = 0.0F;
     return value;
   }
-  // Pas fixes d'au plus 4 ms : stable même quand une image en a pris 100.
+  // Fixed steps of at most 4 ms: stable even when a frame took 100.
   const float critical = 2.0F * std::sqrt(stiffness);
   float left = std::clamp(dt, 0.0F, 0.1F);
   while (left > 0.0F) {
@@ -119,8 +119,8 @@ float tween(std::int64_t start_us, std::int64_t duration_us, std::int64_t now_us
 
 float ease_out(float t) {
   const float x = std::clamp(t, 0.0F, 1.0F);
-  // Moyenne d'un smoothstep (doux aux deux bouts) et d'une quadratique sortante (vive au départ) : la moitié
-  // du chemin vers 40 % du temps, sans à-coup ni à l'entrée ni à l'arrivée.
+  // Average of a smoothstep (gentle at both ends) and an outgoing quadratic (lively at the start): half the
+  // way at about 40 % of the time, without a jolt at either the start or the end.
   const float smooth = x * x * (3.0F - 2.0F * x);
   const float out = 1.0F - (1.0F - x) * (1.0F - x);
   return 0.5F * (smooth + out);

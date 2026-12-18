@@ -1,5 +1,5 @@
-// Ce que la chaîne ouverte montre d'elle-même : les mesures de l'OSD (compteurs de l'interpolation, mémoire
-// vidéo) et l'état du mode Rapide.
+// What the open chain shows of itself: the OSD's measurements (interpolation counters, video memory) and the
+// state of Fast mode.
 #pragma once
 
 #include <atomic>
@@ -21,13 +21,13 @@
 
 namespace kirari::app::play {
 
-// L'état du mode Rapide : sa cadence planifiée, à part de la cadence affichée, puis la limite GPU, l'écart de
-// service, la pression et les images perdues.
+// The state of Fast mode: its planned frame rate, apart from the displayed frame rate, then the GPU limit,
+// the service gap, the pressure and the lost frames.
 std::string free_status_text(const core::FreeInfo& info);
 
-// Mesures de la chaîne pour l'OSD. interpolates faux : aucune ligne des compteurs ; engine, le moteur
-// d'interpolation (ChainEngines::motion_name), en tête de cette ligne. source_fps : images par seconde de
-// la source (0 : inconnues).
+// The chain's measurements for the OSD. interpolates false: no counter line; engine, the interpolation engine
+// (ChainEngines::motion_name), at the head of this line. source_fps: the source's frames per second (0:
+// unknown).
 class ChainStats final : public StatsSource {
  public:
   ChainStats(const LiveSettings& live, gpu::KernelOps& kernels, bool interpolates, std::string engine,
@@ -43,16 +43,16 @@ class ChainStats final : public StatsSource {
   }
   ~ChainStats() override { stop(); }
   std::optional<std::string> rife() const override;
-  // La mémoire vidéo et la ligne GPU de l'OSD : relues à 2 Hz par un fil à part (cudaMemGetInfo
-  // prend le verrou du contexte CUDA, NVML dix appels : le fil d'affichage n'attend ni l'un ni
-  // l'autre). Le fil naît au premier appel, donc seulement quand l'OSD les demande.
+  // The OSD's video memory and GPU line: read again at 2 Hz by a separate thread (cudaMemGetInfo takes the
+  // CUDA context lock, NVML ten calls: the display thread waits for neither). The thread is born on the first
+  // call, so only when the OSD asks for them.
   std::optional<std::string> memory() override;
   std::optional<std::string> gpu() override;
   std::int64_t output_period_us() const override;
   double output_fps() const override;
   bool uncapped() const override { return live_.free_active(); }
-  // Arrête et joint le fil de relevé, qui ne renaît plus : à appeler avant de détruire le backend dont il
-  // lit les noyaux (A08-02). Sans fil lancé, rien à attendre.
+  // Stops and joins the reading thread, which is not born again: to call before destroying the backend whose
+  // kernels it reads. Without a started thread, nothing to wait for.
   void stop();
   std::int64_t source_period_us() const override;
   std::uint64_t skipped() const override { return live_.skipped(); }
@@ -66,15 +66,15 @@ class ChainStats final : public StatsSource {
   bool interpolates_;
   std::string engine_;
   double source_fps_;
-  const LateTelemetry* telemetry_;  // ouverte sur son fil (C11-13) ; nul : aucune
+  const LateTelemetry* telemetry_;  // opened on its thread; null: none
 
   std::optional<std::string> read_memory() const;
-  // A32-10 : la mémoire vidéo pleine (moins de 256 Mio libres) se dit une fois au journal ; sous Windows, le
-  // pilote déborde alors en mémoire système sans refuser, et la chaîne ralentit sans autre signe. Vrai si
-  // pleine.
+  // Full video memory (less than 256 MiB free) is said once in the log; under Windows, the driver then
+  // overflows into system memory without refusing, and the chain slows down without any other sign. True if
+  // full.
   bool note_memory(const gpu::KernelOps::DeviceMemory& memory) const;
   void check_memory() const;
-  void publish_memory();  // B33-05 : la mémoire vidéo pour la ligne des 5 minutes (resource_usage.h)
+  void publish_memory();  // the video memory for the 5-minute line (resource_usage.h)
   bool stopped_ = false;
   mutable std::atomic<bool> memory_full_told_{false};
   std::optional<std::string> read_gpu() const;
@@ -84,8 +84,8 @@ class ChainStats final : public StatsSource {
   std::optional<std::string> memory_text_;
   std::optional<std::string> gpu_text_;
   std::once_flag sampler_started_;
-  SampleDemand demand_;  // le relevé dort quand l'OSD ne le lit plus
-  // En dernier : arrêté et joint avant que les membres qu'il lit ne partent.
+  SampleDemand demand_;  // the reading sleeps when the OSD no longer reads it
+  // Last: stopped and joined before the members it reads go.
   std::jthread sampler_;
 };
 

@@ -1,4 +1,4 @@
-// Les calculs purs de l'export ; le contrat est dans export_job.h.
+// The export's pure computations; the contract is in export_job.h.
 #include "app/play/export/export_job.h"
 
 #include <algorithm>
@@ -34,7 +34,7 @@ int even(double value) {
 
 }  // namespace
 
-// --- Chaîne et grade ---
+// --- Chain and grade ---
 
 Factor export_factor(const PlaySettings& s) {
   const Factor factor = factor_of(s);
@@ -49,8 +49,8 @@ PlaySettings export_chain(const PlaySettings& s) {
   PlaySettings out = s;
   out.hdr_native = false;
   out.grade = false;
-  // P3.87 : en Auto, la lecture prend ce que l'écran affiche (×6 à 144 Hz) ; l'export, lu sur un téléviseur
-  // ou un téléphone, prend ×2 quel que soit l'écran. Un multiplicateur choisi à la main reste.
+  // On Auto, playback takes what the screen shows (×6 at 144 Hz); the export, watched on a TV or a phone,
+  // takes ×2 whatever the screen. A multiplier chosen by hand stays.
   const Factor factor = export_factor(s);
   out.rife_auto = false;
   out.rife_factor = factor.num;
@@ -74,17 +74,17 @@ std::optional<ColorInfo> export_color(ExportGrade grade) {
     case ExportGrade::None:
       return std::nullopt;
     case ExportGrade::Sdr:
-      return ColorInfo{};  // BT.709, niveaux limités, BT.1886
+      return ColorInfo{};  // BT.709, limited levels, BT.1886
     case ExportGrade::Hdr10:
       break;
   }
-  // Les primaires de BT.2020 et le blanc D65 pour l'écran de mastering : le grade travaille dans ce gamut.
+  // The BT.2020 primaries and the D65 white for the mastering display: the grade works in this gamut.
   HdrMetadata hdr{.primaries_xy = {0.708F, 0.292F, 0.170F, 0.797F, 0.131F, 0.046F},
                   .white_xy = {0.3127F, 0.3290F},
                   .max_luminance = static_cast<float>(kExportPeakNits),
                   .min_luminance = 0.0001F,
                   .max_cll = static_cast<float>(kExportPeakNits),
-                  .max_fall = 0.0F};  // inconnu : non annoncé
+                  .max_fall = 0.0F};  // unknown: not announced
   return ColorInfo{.matrix = ColorMatrix::Bt2020Ncl,
                    .range = ColorRange::Limited,
                    .transfer = Transfer::Pq,
@@ -93,7 +93,7 @@ std::optional<ColorInfo> export_color(ExportGrade grade) {
                    .hdr = hdr};
 }
 
-// --- Taille et cadence ---
+// --- Size and frame rate ---
 
 ExportSize chain_output(const PlaySettings& chain, int source_width, int source_height) {
   const WorkSize work = chain_work_size(chain, source_width, source_height);
@@ -136,7 +136,7 @@ media::Rational export_rate(media::Rational source, Factor factor) {
   return {.num = out.num / divisor, .den = out.den / divisor};
 }
 
-// --- Fichier de sortie ---
+// --- Output file ---
 
 std::string export_rate_text(media::Rational rate) {
   if (rate.num <= 0 || rate.den <= 0) return {};
@@ -150,8 +150,8 @@ std::string export_rate_text(media::Rational rate) {
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
                                           media::Rational rate) {
   const std::string fps = export_rate_text(rate);
-  // P3.96 : le nom de la source borné à 160 octets, coupé entre deux caractères UTF-8 : le nom complet tient
-  // sous NAME_MAX (255 octets) avec le suffixe, « (999) » et l'extension.
+  // The source's name bounded to 160 bytes, cut between two UTF-8 characters: the full name fits under
+  // NAME_MAX (255 bytes) with the suffix, "(999)" and the extension.
   std::string stem = core::to_utf8(source.stem());
   if (stem.size() > 160) {
     std::size_t cut = 160;
@@ -165,7 +165,7 @@ std::filesystem::path default_export_path(const std::filesystem::path& source, E
   std::error_code error;
   for (int n = 2; std::filesystem::exists(path, error) && n < 1000; ++n)
     path = dir / core::path_from_utf8(std::format("{} ({}).mkv", base, n));
-  // P3.95 : passé « (999) », aucun nom proposé plutôt qu'un fichier existant écrasé.
+  // Past "(999)", no name is offered rather than overwriting an existing file.
   if (std::filesystem::exists(path, error)) return {};
   return path;
 }
@@ -188,7 +188,7 @@ bool on_fat32(const std::filesystem::path& dir) {
 #endif
 }
 
-// --- Libellés ---
+// --- Labels ---
 
 const char* codec_label(exporter::Codec codec) {
   switch (codec) {

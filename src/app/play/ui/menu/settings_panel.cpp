@@ -1,5 +1,5 @@
-// Le menu des paramètres (settings_panel.h) : la liste des onglets, la colonne des catégories, le pied
-// « Appliquer », annuler et rétablir, la place du panneau et son dessin.
+// The settings menu (settings_panel.h): the list of tabs, the category column, the "Apply" footer, undo and
+// redo, the panel's place and its drawing.
 #include "app/play/ui/menu/settings_panel.h"
 
 #include <algorithm>
@@ -38,26 +38,25 @@ namespace {
 
 using panel::kWarn;
 
-// --- Onglets et catégories ---
+// --- Tabs and categories ---
 
-// Les onglets, dans l'ordre de l'écran ; les catégories se déduisent du changement de `category` (ADR 0012,
-// à la manière de Dolphin) : Général, Vidéo, Audio, Langues, Export.
+// The tabs, in screen order; the categories follow from the change of `category` (in the manner of Dolphin):
+// General, Video, Audio, Languages, Export.
 constexpr std::array<SettingsPage, 10> kPages{{
-    {Page::Application, "General",
-     "Application"},                             // langue, épisode suivant, mises à jour, lecteur par défaut
-    {Page::Statistics, "General", "On screen"},  // FPS, statistiques
-    {Page::Online, "General", "Online"},         // listes d'anime, génériques en ligne, Discord
-    {Page::VideoGeneral, "Video", "General"},    // préréglage, sortie HDR, moteur et carte
+    {Page::Application, "General", "Application"},  // language, next episode, updates, default player
+    {Page::Statistics, "General", "On screen"},     // FPS, statistiques
+    {Page::Online, "General", "Online"},            // anime lists, online themes, Discord
+    {Page::VideoGeneral, "Video", "General"},       // preset, HDR output, engine and card
     {Page::Upscaling, "Video", "Upscaling"},
     {Page::Interpolation, "Video", "Interpolation"},
-    {Page::Image, "Video", "Image"},  // couleurs, HDR ; LUT et grade en avancé
+    {Page::Image, "Video", "Image"},  // colours, HDR; LUTs and grade in Advanced
     {Page::Audio, "Audio", "Audio"},
-    {Page::Languages, "Languages", "Languages"},  // langues préférées, sous-titres
+    {Page::Languages, "Languages", "Languages"},  // preferred languages, subtitles
     {Page::Export, "Export", "Export"},
 }};
-static_assert(kPages[3].id == Page::VideoGeneral);  // l'onglet ouvert d'abord (settings_panel.h : page_)
+static_assert(kPages[3].id == Page::VideoGeneral);  // the tab opened first (settings_panel.h: page_)
 
-// La catégorie d'un onglet, comptée de 0 dans l'ordre de la colonne.
+// A tab's category, counted from 0 in the column's order.
 int category_of(int page) {
   int category = 0;
   for (int i = 1; i <= page; ++i) {
@@ -68,7 +67,7 @@ int category_of(int page) {
   return category;
 }
 
-// Le premier onglet d'une catégorie.
+// The first tab of a category.
 int first_page(int category) {
   for (int i = 0; i < static_cast<int>(kPages.size()); ++i) {
     if (category_of(i) == category) return i;
@@ -86,16 +85,16 @@ std::span<const SettingsPage> settings_pages() {
   return kPages;
 }
 
-// --- Colonne, onglets et page ---
+// --- Column, tabs and page ---
 
 SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
-// Une connexion à une liste en cours : son état change sans entrée de l'utilisateur.
+// A connection to a list in progress: its state changes without user input.
 bool SettingsPanel::lists_busy() const {
   return lists_ && lists_->job && lists_->job->state().busy.has_value();
 }
 
 bool SettingsPanel::busy() const {
-  // alpha_ : le panneau revient après un curseur relâché, en quelques images, même en pause.
+  // alpha_: the panel comes back after a slider is released, in a few frames, even while paused.
   return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || lists_busy() ||
                    alpha_ < 0.99F);
 }
@@ -108,16 +107,16 @@ void SettingsPanel::close() {
 
 SettingsPanel::~SettingsPanel() = default;
 
-// La colonne des catégories, comme celle de Dolphin : une ligne par catégorie, la choisie sur un fond
-// d'accent. Elle ramène à l'onglet vu en dernier dans la catégorie.
+// The category column, like Dolphin's: one row per category, the chosen one on an accent background. It
+// brings back the tab last seen in the category.
 void SettingsPanel::draw_categories(float scale) {
   ImDrawList* draw = ImGui::GetWindowDrawList();
   const float row_height = ImGui::GetFontSize() + 16.0F * scale;
   const float row_step = row_height + 2.0F * scale;
   const int current = category_of(page_);
   const float dt = ImGui::GetIO().DeltaTime;
-  // Le fond d'accent glisse d'une catégorie à l'autre, le survol s'allume et s'éteint en fondu (motion.h).
-  // GetColorU32 applique l'opacité du panneau (style.Alpha) : tout s'efface avec lui à la fermeture.
+  // The accent background slides from one category to the other, the hover fades in and out (motion.h).
+  // GetColorU32 applies the panel's opacity (style.Alpha): everything fades out with it at closing.
   if (!std::exchange(highlight_set_, true)) highlight_.value = static_cast<float>(current);
   const float lit_row = highlight_.step(static_cast<float>(current), dt, 320.0F, 0.72F);
   hover_.resize(static_cast<std::size_t>(category_count()), 0.0F);
@@ -125,7 +124,7 @@ void SettingsPanel::draw_categories(float scale) {
   const float row_width = ImGui::GetContentRegionAvail().x;
   const ImU32 accent = ImGui::GetColorU32(theme::accent_deep());
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0F, 2.0F * scale});
-  // Les survols d'abord, puis le fond d'accent par-dessus, puis les textes : InvisibleButton ne dessine rien.
+  // The hovers first, then the accent background on top, then the texts: InvisibleButton draws nothing.
   std::vector<ImVec2> rows(static_cast<std::size_t>(category_count()));
   for (int category = 0; category < category_count(); ++category) {
     const auto index = static_cast<std::size_t>(category);
@@ -154,7 +153,7 @@ void SettingsPanel::draw_categories(float scale) {
   ImGui::PopStyleVar();
 }
 
-// Les onglets de la catégorie en cours ; rien pour une catégorie d'un seul onglet.
+// The tabs of the current category; nothing for a category with a single tab.
 void SettingsPanel::draw_tabs() {
   const int category = category_of(page_);
   const int first = first_page(category);
@@ -175,8 +174,8 @@ void SettingsPanel::draw_tabs() {
   }
   select_tab_ = -1;
   ImGui::EndTabBar();
-  // Le trait d'accent sous l'onglet choisi glisse vers le suivant ; le bout qui mène part plus vite que
-  // l'autre, le trait s'étire en route puis se resserre (comme les onglets d'Android).
+  // The accent line under the chosen tab slides towards the next one; the leading end moves faster than the
+  // other, the line stretches along the way then tightens (like Android's tabs).
   if (lit_max.x <= lit_min.x) return;
   if (std::exchange(tab_category_, category) != category) {
     tab_left_ = Spring{.value = lit_min.x};
@@ -200,7 +199,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::Application: {
       application_page(draft_, choices, updates_, system_, actions);
       panel::advanced_header();
-      // Les captures et « Tout réinitialiser » côte à côte : deux encadrés courts.
+      // Screenshots and "Reset all" side by side: two short boxes.
       if (panel::begin_boxes()) {
         panel::next_box();
         application_advanced(draft_, screenshots_folder_);
@@ -222,8 +221,8 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
     case Page::VideoGeneral: {
       video_general_page(draft_, choices, actions, engine_draft_);
       panel::advanced_header();
-      // Une ligne de la calibration appliquée l'est tout de suite, sans « Appliquer » : c'est ce qu'on a
-      // demandé. Son encadré s'empile sous l'Affichage.
+      // An applied calibration row applies at once, without "Apply": that is what was asked for. Its box
+      // stacks under Display.
       if (!machine_) machine_ = std::make_unique<MachineNote>();
       if (display_section(draft_, choices,
                           [&] { return bench_results_section(draft_, choices, *machine_, actions); }) &&
@@ -265,10 +264,10 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
   }
 }
 
-// --- Appliquer, annuler, rétablir ---
+// --- Apply, undo, redo ---
 
-// Ce qui passe sans « Appliquer » : sans vidéo, tout sauf ce que seul un lancement prend (idle_part) ;
-// pendant une vidéo, la part directe (live_part).
+// What goes through without "Apply": without a video, everything except what only a launch takes (idle_part);
+// during a video, the direct part (live_part).
 PlaySettings SettingsPanel::applied_now(const PlaySettings& running, const SettingsChoices& choices) const {
   if (choices.no_video) return idle_part(running, draft_);
   return live_part(running, draft_, choices.rife_loaded, choices.chain());
@@ -284,8 +283,8 @@ void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsC
     pending_cost_ = pending.cost;
     reason = pending.reason;
   }
-  // Un autre moteur choisi dans Vidéo > Général : la vidéo se rouvre avec lui, au même endroit. Sans vidéo,
-  // il passe tout de suite (draw_footer).
+  // Another engine chosen in Video > General: the video reopens with it, at the same place. Without a video,
+  // it goes through at once (draw_footer).
   if (!choices.no_video && engine_draft_ && engine_draft_ != choices.engine_in_use) {
     const std::string engine =
         i18n::tr_format("the engine changes to {} (prepared the first time for each model and size)",
@@ -300,7 +299,7 @@ void SettingsPanel::measure_pending(const PlaySettings& running, const SettingsC
 
 namespace {
 
-// Un libellé de réglage dans un bouton : coupé à max caractères (UTF-8), avec « … ».
+// A setting label in a button: cut at max characters (UTF-8), with "…".
 std::string short_label(const std::string& label, std::size_t max) {
   std::size_t chars = 0;
   for (std::size_t at = 0; at < label.size(); ++at) {
@@ -318,7 +317,7 @@ void SettingsPanel::draw_undo_redo() {
   const std::string& undo = history_.undo_label();
   const std::string shown = undo.empty() ? std::string(i18n::tr("Undo"))
                                          : i18n::tr_format("Undo: {}", short_label(undo, kUndoLabelChars));
-  // Ctrl+Z et Ctrl+Y (ou Ctrl+Maj+Z), hors d'un champ de texte, qui garde les siens.
+  // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), outside a text field, which keeps its own.
   const bool typing = ImGui::GetIO().WantTextInput;
   const bool undo_key = !typing && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
   const bool redo_key = !typing && (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
@@ -342,13 +341,12 @@ void SettingsPanel::draw_undo_redo() {
 void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoices& choices,
                                 const PlaySettings& before, bool delay_held, bool sub_delay_held,
                                 std::vector<Input>& actions, Result& result) {
-  // Un réglage de la chaîne fait à la main : le préréglage devient Personnalisé (les valeurs restent). Avant
-  // l'historique : un réglage et son passage en Personnalisé ne font qu'une entrée d'annulation (C23-05).
+  // A chain setting made by hand: the preset becomes Custom (the values stay). Before the history: a setting
+  // and its switch to Custom make only one undo entry.
   if (draft_.preset != Preset::Custom && draft_.preset == before.preset &&
       preset_chain_differs(before, draft_))
     draft_.preset = Preset::Custom;
-  // Annuler et rétablir : un état n'est retenu que lorsque plus aucun curseur n'est tenu (un glissement
-  // compte pour un seul changement).
+  // Undo and redo: a state is only kept when no slider is held any more (a drag counts as a single change).
   if (!ImGui::IsAnyItemActive()) history_.settle(draft_, std::exchange(panel::state().changed_label, {}));
   draw_undo_redo();
   {
@@ -356,7 +354,7 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
     const ImVec2 hi = ImGui::GetItemRectMax();
     const float gap = ImGui::GetStyle().ItemSpacing.x * 3.0F;
     float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
-    // Le bouton Exporter, calé à droite du pied : visible sans faire défiler la page (D16).
+    // The Export button, set to the right of the footer: visible without scrolling the page.
     if (kPages[static_cast<std::size_t>(page_)].id == Page::Export && export_->ready) {
       const char* label =
           export_->ready->replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export");
@@ -371,19 +369,19 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   }
   ImGui::PopItemWidth();
 
-  // La part directe s'applique tout de suite ; le reste attend « Appliquer ».
+  // The direct part applies at once; the rest waits for "Apply".
   PlaySettings live = applied_now(running, choices);
   if (choices.no_video && engine_draft_) {
     if (engine_draft_ != choices.engine_in_use) actions.emplace_back(UseEngine{.id = *engine_draft_});
     engine_draft_.reset();
   }
-  // Chaque délai recale le son (il reprend les blocs en file) : un glissement hacherait le son à
-  // chaque image, le délai s'applique donc au relâchement (saisie au clavier comprise).
+  // Each delay realigns the sound (it takes back the queued blocks): a drag would chop the sound at each
+  // frame, so the delay applies on release (keyboard input included).
   if (delay_held) live.audio_delay_ms = running.audio_delay_ms;
   if (sub_delay_held) live.subtitle_delay_ms = running.subtitle_delay_ms;
   if (live != running) result.live = live;
-  // Le bandeau est celui dont la hauteur a été réservée au début de l'image (pending_text_, C23-02). Un même
-  // bandeau pour tout ce qui attend : recharger la vidéo ou relancer le lecteur, que le bouton dit.
+  // The banner is the one whose height was reserved at the start of the frame (pending_text_). One banner for
+  // everything that waits: reloading the video or restarting the player, which the button states.
   if (pending_text_.empty()) return;
   ImGui::Spacing();
   ImGui::Separator();
@@ -409,14 +407,14 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
   }
 }
 
-// --- Molette et place du panneau ---
+// --- Wheel and panel place ---
 
 void SettingsPanel::scroll_categories() {
   const ImGuiIO& io = ImGui::GetIO();
-  // La molette sur la colonne passe d'une catégorie à la suivante ou à la précédente. Une catégorie par
-  // geste, pas par cran : une molette libre ou un pavé tactile envoie des dizaines de crans (B23-10).
+  // The wheel on the column goes from one category to the next or the previous one. One category per gesture,
+  // not per notch: a free-spinning wheel or a touchpad sends dozens of notches.
   if (ImGui::IsWindowHovered() && io.MouseWheel != 0.0F && !wheel_locked_) {
-    if (wheel_ * io.MouseWheel < 0.0F) wheel_ = 0.0F;  // le sens a changé : un nouveau geste
+    if (wheel_ * io.MouseWheel < 0.0F) wheel_ = 0.0F;  // the direction changed: a new gesture
     wheel_ += io.MouseWheel;
     if (std::abs(wheel_) >= 1.0F) {
       const int step = wheel_ < 0.0F ? 1 : -1;
@@ -430,7 +428,7 @@ void SettingsPanel::scroll_categories() {
     }
   }
   if (wheel_locked_) {
-    // Le geste dure tant que la molette tourne ; un court calme le termine.
+    // The gesture lasts as long as the wheel turns; a short calm ends it.
     wheel_idle_s_ += io.DeltaTime;
     if (io.MouseWheel != 0.0F) wheel_idle_s_ = 0.0F;
     if (wheel_idle_s_ > 0.35F) wheel_locked_ = false;
@@ -438,11 +436,11 @@ void SettingsPanel::scroll_categories() {
 }
 
 int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
-  // Pendant une vidéo, le panneau se déplace par son titre et se redimensionne par tous ses bords, dans la
-  // fenêtre moins une marge. Sa place, en parts de la fenêtre (panel_size.h), revient à chaque ouverture et
-  // suit la fenêtre quand elle change de taille. La première fois : à droite, sous le titre, au-dessus de la
-  // barre de lecture. Sans vidéo : une place fixe à droite, qui laisse à gauche celle de la carte de l'écran
-  // (home_view.cpp : 420 points au moins), et la place choisie pendant une vidéo reste intacte.
+  // During a video, the panel moves by its title and resizes by all its edges, within the window minus a
+  // margin. Its place, as shares of the window (panel_size.h), comes back at each opening and follows the
+  // window when it changes size. The first time: on the right, under the title, above the playback bar.
+  // Without a video: a fixed place on the right, which leaves on the left that of the screen's card
+  // (home_view.cpp: 420 points at least), and the place chosen during a video stays intact.
   const ImGuiIO& io = ImGui::GetIO();
   const bool fixed = backdrop == PanelBackdrop::Screen;
   const float pad = 18.0F * scale;
@@ -470,10 +468,10 @@ int SettingsPanel::place(float scale, PanelBackdrop backdrop) {
   return fixed ? kFlags | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize : kFlags;
 }
 
-// --- Dessin du panneau ---
+// --- Drawing the panel ---
 
-// Le panneau grandit depuis la roue des réglages (en bas à droite, au-dessus de la barre) et y rentre ;
-// sans vidéo, depuis son centre. 92 % → 100 %, sur les courbes d'entrée et de sortie de motion.h.
+// The panel grows from the settings wheel (at the bottom right, above the bar) and goes back into it; without
+// a video, from its centre. 92 % → 100 %, on motion.h's entry and exit curves.
 void SettingsPanel::grow(bool fixed, float appeared) const {
   if (window_ == nullptr || appeared >= 1.0F) return;
   const ImVec2 pos = window_->Pos;
@@ -483,18 +481,18 @@ void SettingsPanel::grow(bool fixed, float appeared) const {
   transform_window(window_, pivot, 0.92F + 0.08F * appeared, {});
 }
 
-// La page de l'onglet, qui glisse en paraissant quand on en change (page_motion_).
+// The tab's page, which slides when appearing as it changes (page_motion_).
 void SettingsPanel::draw_sliding_page(const PlaySettings& running, const SettingsChoices& shown,
                                       std::vector<Input>& actions, Result& result, bool& delay_held,
                                       bool& sub_delay_held, float footer, float scale, std::int64_t now) {
   category_page_[static_cast<std::size_t>(category_of(page_))] = page_;
-  // Une page trop étroite garde sa disposition et gagne une barre de défilement horizontale, comme chez
-  // Dolphin, plutôt que de tasser ses colonnes.
+  // A page that is too narrow keeps its layout and gains a horizontal scrollbar, as in Dolphin, rather than
+  // squeezing its columns.
   const float page_min = 680.0F * scale;
   if (ImGui::GetContentRegionAvail().x < page_min) ImGui::SetNextWindowContentSize(ImVec2(page_min, 0.0F));
   if (const int before_page = std::exchange(shown_page_, page_); before_page != page_) {
-    // La page arrive du côté où l'on va : d'en bas pour une catégorie plus bas dans la colonne, de droite
-    // pour un onglet plus à droite.
+    // The page arrives from the side one is going to: from below for a category lower in the column, from the
+    // right for a tab further right.
     const int from_category = before_page >= 0 ? category_of(before_page) : category_of(page_);
     const float sign = page_ > before_page ? 1.0F : -1.0F;
     page_from_ = before_page < 0                       ? std::array{0.0F, 0.0F}
@@ -509,7 +507,7 @@ void SettingsPanel::draw_sliding_page(const PlaySettings& running, const Setting
   panel::begin_page();
   ImGui::PushID(page_);
   {
-    // Chaque ligne de la page dit si elle a changé le brouillon (note_row), pour « Annuler : … ».
+    // Each row of the page says whether it changed the draft (note_row), for "Undo: …".
     PlaySettings seen = draft_;
     panel::state().row_changed = [&] {
       if (draft_ == seen) return false;
@@ -536,18 +534,18 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   Result result;
   const std::int64_t now = host_now_us();
   if (!open_ && !appear_.moving(now)) return result;
-  // Fermé, le panneau s'efface encore quelques images : il ne répond plus et ne rend rien.
+  // Closed, the panel still fades out for a few frames: it no longer responds and returns nothing.
   const bool closing = !open_;
-  // Réglages changés ailleurs (Tab, volume) : le panneau les reprend, sans perdre ce qui attend.
+  // Settings changed elsewhere (Tab, volume): the panel takes them back, without losing what is waiting.
   if (running != seen_) {
     const ExternalChange external = external_changes(seen_, running, draft_);
     draft_ = follow_running(draft_, seen_, running, choices.rife_loaded);
-    history_.adopt(external, running);  // le volume des touches ne se rejoue pas avec « Annuler » (B23-01)
+    history_.adopt(external, running);  // the keys' volume is not replayed with "Undo"
     seen_ = running;
   }
   const ImGuiIO& io = ImGui::GetIO();
-  // Un curseur en direct tenu à l'image précédente : le panneau s'efface pour laisser voir la vidéo, puis
-  // revient au relâchement. Sans vidéo derrière (accueil, construction d'un moteur), il reste opaque.
+  // A live slider held in the previous frame: the panel fades out to let the video be seen, then comes back
+  // on release. Without a video behind it (home screen, engine build), it stays opaque.
   const bool fixed = backdrop == PanelBackdrop::Screen;
   const bool dim = std::exchange(panel::state().dim, false) && !fixed;
   const float target = dim ? 0.18F : 1.0F;
@@ -559,7 +557,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
       place(scale, backdrop) | (closing ? ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav : 0);
   bool keep = true;
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha_ * appeared);
-  // Sans p_open : la croix est la nôtre (close_button.h), au survol rond comme ceux de la barre.
+  // Without p_open: the close button is ours (close_button.h), with a round hover like the bar's.
   if (ImGui::Begin((std::string(i18n::tr("Settings")) + "###settings").c_str(), nullptr, flags)) {
     if (panel::close_button()) keep = false;
     span_ = {.left = ImGui::GetWindowPos().x, .right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth()};
@@ -572,18 +570,18 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     ImGui::PushItemWidth(-ImGui::GetWindowWidth() * 0.42F);
     bool delay_held = false;
     bool sub_delay_held = false;
-    // L'état d'avant les widgets de l'image : copié seulement quand il a changé, pas à chaque image (B23-09).
+    // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
     const PlaySettings& before = before_;
-    // Une calibration refaite ici vaut tout de suite pour « Auto », sans attendre la vidéo suivante (B07-13).
+    // A calibration run again here applies at once for "Auto", without waiting for the next video.
     std::optional<SettingsChoices> recalibrated;
     if (machine_ && machine_->fresh && *machine_->fresh != choices.calibrated) {
       recalibrated.emplace(choices);
       recalibrated->calibrated = *machine_->fresh;
     }
     const SettingsChoices& shown = recalibrated ? *recalibrated : choices;
-    // Le bandeau « Appliquer » de cette image, mesuré avant de tracer les colonnes : sa hauteur suit son
-    // texte, quelle que soit la langue ou le nombre de raisons (C23-02).
+    // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever
+    // the language or the number of reasons.
     const ImGuiStyle& style = ImGui::GetStyle();
     measure_pending(running, shown);
     float banner = 0.0F;
@@ -591,13 +589,13 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
       const std::string measured = french_spaces(pending_text_);
       const float text_height =
           ImGui::CalcTextSize(measured.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y;
-      // Espace, filet, texte, rangée de boutons : l'espacement entre chacun.
+      // Space, rule, text, row of buttons: the spacing between each.
       banner = text_height + ImGui::GetFrameHeight() + 4.0F * style.ItemSpacing.y + 2.0F * scale;
     }
-    // Sous les deux colonnes : annuler et rétablir (et le bandeau « Appliquer » quand il est là).
+    // Under the two columns: undo and redo (and the "Apply" banner when it is there).
     const float footer = banner + ImGui::GetFrameHeightWithSpacing() + 2.0F * style.ItemSpacing.y;
     const float column = std::min(170.0F * scale, ImGui::GetWindowWidth() * 0.26F);
-    // Barre de défilement fine, collée au bord extérieur des deux zones.
+    // Thin scrollbar, stuck to the outer edge of the two areas.
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8.0F * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 4.0F * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0F * scale, 6.0F * scale));

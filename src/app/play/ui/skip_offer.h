@@ -1,8 +1,8 @@
-// Le bouton « Skip opening » pendant un générique (credits_skip_target), comme Netflix : il paraît seul
-// kOfferUs au début du générique, puis revient avec la barre. Avec le passage automatique
-// (PlaySettings::auto_skip), il se remplit pendant le délai choisi, compté en temps de lecture (la pause
-// l'arrête), puis le générique est passé ; Échap annule ce passage-là. Un générique déjà passé seul ne l'est
-// pas une seconde fois si l'on revient dedans : on a voulu le voir.
+// The "Skip opening" button during a theme (credits_skip_target), like Netflix: it appears alone for kOfferUs
+// at the start of the theme, then comes back with the bar. With automatic skipping (PlaySettings::auto_skip),
+// it fills up during the chosen delay, counted in playback time (pause stops it), then the theme is skipped;
+// Escape cancels that skip. A theme already skipped on its own is not skipped a second time if one goes back
+// into it: one wanted to see it.
 #pragma once
 
 #include <cstdint>
@@ -26,26 +26,32 @@ class SkipOffer {
   static constexpr std::int64_t kOfferUs = 8'000'000;
   static constexpr std::int64_t kFadeUs = 300'000;
 
-  // Une image : suit le générique où l'on est, pousse SkipCredits quand le délai est écoulé. bar_shown : la
-  // barre est visible. Vrai quand le bouton demande une image (il s'anime, barre cachée).
+  // One frame: follows the theme we are in, pushes SkipCredits when the delay has elapsed. bar_shown: the bar
+  // is visible. True when the button requests a frame (it is animating, bar hidden).
   bool follow(std::int64_t now_us, const ControlsView& view, const SkipChoice& choice, bool bar_shown,
               std::vector<Input>& actions);
-  // Échap : annule le passage automatique en cours ; vrai s'il y en avait un.
+  // Escape: cancels the automatic skip in progress; true if there was one.
   bool cancel();
-  // Une autre vidéo : ses génériques n'ont pas encore été passés.
+  // Another video: its themes have not been skipped yet.
   void forget();
 
-  bool visible() const { return visible_; }       // à l'écran : Entrée le presse
-  float offer() const { return offer_; }          // 1 seul au début du générique, puis s'efface ; 0 sinon
-  float countdown() const { return countdown_; }  // de 0 à 1 pendant le délai ; négatif sans passage auto
+  bool visible() const { return visible_; }  // on screen: Enter presses it
+  float offer() const {
+    return offer_;
+  }  // 1 alone at the start of the theme, then fades out; 0
+     // otherwise
+  float countdown() const {
+    return countdown_;
+  }  // from 0 to 1 during the delay; negative without automatic
+     // skipping
 
  private:
-  std::optional<std::int64_t> key_;  // le début du générique offert
-  std::int64_t since_us_ = 0;        // horloge de l'interface à son arrivée
-  std::int64_t from_us_ = 0;         // position de lecture à son arrivée
+  std::optional<std::int64_t> key_;  // the start of the offered theme
+  std::int64_t since_us_ = 0;        // interface clock when it arrived
+  std::int64_t from_us_ = 0;         // playback position when it arrived
   std::int64_t drawn_us_ = 0;
   bool cancelled_ = false;
-  std::set<std::int64_t> skipped_;  // les génériques déjà passés seuls dans cette vidéo
+  std::set<std::int64_t> skipped_;  // the themes already skipped on their own in this video
   bool visible_ = false;
   float offer_ = 0.0F;
   float countdown_ = -1.0F;

@@ -1,5 +1,5 @@
-// La traduction de l'interface : la langue en cours, tr() et tr_format() sur des clés anglaises, le type
-// Translated pour ce qui s'affiche, et les tables françaises (i18n_fr_*.cpp).
+// The interface's translation: the current language, tr() and tr_format() on English keys, the Translated
+// type for what is displayed, and the French tables (i18n_fr_*.cpp).
 #pragma once
 
 #include <algorithm>
@@ -13,26 +13,26 @@
 
 namespace kirari::app::play::i18n {
 
-// Langue de l'interface : l'anglais par défaut, sans détection ; le français par le réglage « Language ».
+// Interface language: English by default, without detection; French through the "Language" setting.
 enum class Language { English, French };
 
 Language language();
 void set_language(Language language);
-// Le séparateur décimal de la langue : « 2,5 » en français, « 2.5 » en anglais.
+// The language's decimal separator: "2,5" in French, "2.5" in English.
 char decimal_point();
 
-// Code de réglage (« en », « fr ») : un code inconnu donne l'anglais.
+// Setting code ("en", "fr"): an unknown code gives English.
 Language language_from_code(std::string_view code);
 
-// Le texte d'interface. La clé est le texte anglais (c'est lui qui s'affiche en anglais) ; le français vient
-// de la table i18n_fr_*.cpp. Une clé absente de la table s'affiche telle quelle ; un test refuse toute clé
-// utilisée dans src/app sans entrée française.
+// The interface text. The key is the English text (it is what is displayed in English); the French comes from
+// the i18n_fr_*.cpp table. A key missing from the table is displayed as is; a test refuses any key used in
+// src/app without a French entry.
 const char* tr(const char* key);
-// Le même, pour une clé qui est déjà un string_view de littéral (étiquettes de tables).
+// The same, for a key that is already a string_view of a literal (table labels).
 std::string_view tr_view(std::string_view key);
 
-// Un réel que tr_format écrit avec le séparateur décimal de la langue (A43-03) : « 2,5 » en français, « 2.5 »
-// en anglais, avec la précision du format donné ({:.1f}).
+// A real number that tr_format writes with the language's decimal separator: "2,5" in French, "2.5" in
+// English, with the precision of the given format ({:.1f}).
 struct LocalDecimal {
   double value = 0.0;
 };
@@ -48,8 +48,8 @@ decltype(auto) localised(T&& value) {
 }
 }  // namespace detail
 
-// Un texte à trous : la clé est le format anglais, le français le sien, mêmes {} dans le même ordre. Les
-// nombres à virgule suivent la langue.
+// A text with holes: the key is the English format, the French its own, same {} in the same order. Decimal
+// numbers follow the language.
 template <typename... Args>
 std::string tr_format(const char* key, Args&&... args) {
   auto shown = std::tuple<decltype(detail::localised(std::forward<Args>(args)))...>(
@@ -58,13 +58,13 @@ std::string tr_format(const char* key, Args&&... args) {
                     shown);
 }
 
-// Un texte montré à l'écran (message bref, écran de préparation) : il ne se construit que par ui_tr ou
-// ui_tr_format, donc traduit, ou par Translated::data pour ce qui n'a pas de langue (nom de fichier, de
-// piste, de chapitre, nombre). Un littéral, un détail de refus ou une phrase en dur ne passent pas.
+// A text shown on screen (brief message, preparation screen): it is only built by ui_tr or ui_tr_format,
+// hence translated, or by Translated::data for what has no language (file, track or chapter name, number). A
+// literal, a refusal detail or a hard-coded sentence do not pass.
 class Translated {
  public:
   Translated() = default;
-  // Ce qui n'a pas de langue : montré tel quel. Jamais une phrase.
+  // What has no language: shown as is. Never a sentence.
   static Translated data(std::string text) { return Translated(std::move(text)); }
   const std::string& str() const { return text_; }
   bool empty() const { return text_.empty(); }
@@ -78,7 +78,7 @@ class Translated {
   std::string text_;
 };
 
-// tr() et tr_format() pour un texte montré.
+// tr() and tr_format() for a shown text.
 inline Translated ui_tr(const char* key) {
   return Translated(tr(key));
 }
@@ -87,7 +87,7 @@ Translated ui_tr_format(const char* key, Args&&... args) {
   return Translated(tr_format(key, args...));
 }
 
-// Les tables françaises : (clé anglaise, texte français), toutes réunies par la recherche.
+// The French tables: (English key, French text), all gathered by the lookup.
 struct Entry {
   std::string_view english;
   std::string_view french;

@@ -1,5 +1,5 @@
-// Les ressources du processus au journal (A33-08) : une fuite par réouverture ou par fichier se voit dans
-// kirari.log, en chiffres, avant qu'un utilisateur ne la sente au bout de quelques heures.
+// The process's resources in the log: a leak per reopening or per file shows in kirari.log, in figures,
+// before a user feels it after a few hours.
 #pragma once
 
 #include <cstdint>
@@ -12,43 +12,41 @@
 namespace kirari::app::play {
 
 struct ProcessResources {
-  // La mémoire du processus : résidente (VmRSS) sous Linux ; charge privée sous Windows (C34-14), que
-  // Windows ne rogne pas comme l'ensemble de travail.
+  // The process's memory: resident (VmRSS) under Linux; private commit under Windows, which Windows does not
+  // trim like the working set.
   std::optional<std::uint64_t> resident_bytes;
   std::optional<int> threads;
-  std::optional<int> handles;  // descripteurs ouverts (Linux), poignées (Windows)
+  std::optional<int> handles;  // open descriptors (Linux), handles (Windows)
 };
 
 ProcessResources process_resources();
-// « mémoire 812 Mio, 46 threads, 131 descripteurs » ; ce que le système ne dit pas est omis.
+// "memory 812 MiB, 46 threads, 131 descriptors"; what the system does not say is left out.
 std::string describe(const ProcessResources& resources);
 
-// B33-05 : la mémoire vidéo de la chaîne ouverte (utilisée, totale), ajoutée à la ligne des 5 minutes ; nul :
-// aucune chaîne. Posé par ChainStats à l'ouverture, retiré à sa fermeture (le fil du journal ne lit plus les
-// noyaux une fois retiré).
+// The open chain's video memory (used, total), added to the 5-minute line; null: no chain. Set by ChainStats
+// at opening, removed at its closing (the log's thread no longer reads the kernels once removed).
 using DeviceMemoryReader = std::function<std::optional<std::pair<std::uint64_t, std::uint64_t>>()>;
 void set_device_memory_reader(DeviceMemoryReader reader);
 
-// La dérive à signaler : mémoire résidente ou descripteurs au-delà de la moitié de plus que le premier relevé
-// (à 5 min), le texte de l'avertissement ; vide sinon.
+// The drift to report: resident memory or descriptors beyond half again the first sample (at 5 min), the
+// warning's text; empty otherwise.
 std::string resource_drift(const ProcessResources& first, const ProcessResources& now);
 
-// Une ligne « ressources : … » au journal toutes les 5 minutes, jusqu'à la destruction du fil, avec la
-// mémoire vidéo et un avertissement de dérive (B33-05 : un essai de 8 h se lit dans kirari.log seul).
+// A "resources: …" line in the log every 5 minutes, until the thread is destroyed, with the video memory and
+// a drift warning (an 8-hour run can be read in kirari.log alone).
 std::jthread start_resource_log();
 
-// Rend au système la mémoire que l'allocateur garde libre après une chaîne : glibc garde les blocs libérés
-// dans ses arènes (une par thread qui alloue, et les poids, programmes et sorties de la construction passent
-// par plusieurs threads), et la mémoire résidente montait d'une réouverture à l'autre (5,6 puis 7,6 Go sous
-// Vulkan). Mesuré sur lavapipe, cinq constructions et chargements de SPAN détruits : 130 à 237 Mio gardés
-// sans, 70 Mio stables avec. malloc_trim sous glibc, _heapmin sous Windows ; rien ailleurs.
+// Returns to the system the memory the allocator keeps free after a chain: glibc keeps freed blocks in its
+// arenas (one per allocating thread, and the build's weights, programs and outputs go through several
+// threads), and resident memory went up from one reopening to the next (5.6 then 7.6 GB under Vulkan).
+// Measured on lavapipe, five SPAN builds and loads destroyed: 130 to 237 MiB kept without, 70 MiB stable
+// with. malloc_trim under glibc, _heapmin under Windows; nothing elsewhere.
 void return_free_memory();
 
 class PlaceboScreen;
 
-// release_ring à la sortie de la portée (RingRelease, A33-01), puis les ressources une fois la chaîne
-// démontée au journal (C33-03) : c'est ce relevé qui se compare d'une réouverture à l'autre, pas celui de la
-// chaîne encore vivante.
+// release_ring on leaving the scope (RingRelease), then the resources once the chain is torn down, in the
+// log: it is this sample that is compared from one reopening to the next, not that of the chain still alive.
 class ResourcesAfterTeardown {
  public:
   explicit ResourcesAfterTeardown(PlaceboScreen& screen) : screen_(screen) {}

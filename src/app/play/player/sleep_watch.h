@@ -1,15 +1,14 @@
-// La veille du système et les gels longs du processus, vus de la boucle de lecture (A29-02, A33-03, A31-12 ;
-// décision 7 : pause avant la veille, recalage au réveil).
+// The system's sleep and the process's long freezes, as seen from the playback loop (pause before the sleep,
+// realignment on waking).
 //
-// L'horloge hôte (steady_clock) ne voit pas une veille de la même façon partout : sous Linux elle s'arrête
-// (CLOCK_MONOTONIC), sous Windows elle continue (QPC). Une seconde horloge qui compte le temps de veille
-// (CLOCK_BOOTTIME, GetTickCount64, mach_continuous_time) montre le trou dans les deux cas : deux tours de la
-// boucle séparés de plus de kSleepGapUs sur l'une ou l'autre, c'est une veille ou un gel (SIGSTOP, débogueur,
-// machine virtuelle). La lecture se met alors en pause à l'image d'avant le trou et recale ses horloges par
-// un seek exact ; l'appareil est vérifié avant de reprendre.
+// The host clock (steady_clock) does not see a sleep the same way everywhere: under Linux it stops
+// (CLOCK_MONOTONIC), under Windows it goes on (QPC). A second clock that counts sleep time (CLOCK_BOOTTIME,
+// GetTickCount64, mach_continuous_time) shows the gap in both cases: two loop rounds more than kSleepGapUs
+// apart on either one is a sleep or a freeze (SIGSTOP, debugger, virtual machine). Playback then pauses on
+// the frame before the gap and realigns its clocks by an exact seek; the device is checked before resuming.
 //
-// Et l'économiseur d'écran : SDL le coupe pour toute la vie du processus (A33-02) ; ici, il n'est coupé que
-// pendant qu'une vidéo avance.
+// And the screensaver: SDL turns it off for the whole life of the process; here, it is only turned off while
+// a video advances.
 #pragma once
 
 #include <atomic>
@@ -18,20 +17,20 @@
 
 namespace kirari::app::play {
 
-// Plus long que tout tour de boucle ordinaire (une fenêtre déplacée sous Windows tient la boucle une ou deux
-// secondes), plus court que toute veille.
+// Longer than any ordinary loop round (a window moved under Windows holds the loop for a second or two),
+// shorter than any sleep.
 inline constexpr std::int64_t kSleepGapUs = 5'000'000;
 
-// Le trou, veille ou gel de la boucle (B31-13, B29-06, B11-13). Seule la veille met en pause avec « Paused
-// after sleep » ; un gel (barre de titre tenue sous Windows, qui fait entrer la boucle modale du système,
-// SIGSTOP, débogueur) laisse la lecture se recaler d'elle-même, sans message.
+// The gap, sleep or freeze of the loop. Only a sleep pauses with "Paused after sleep"; a freeze (title bar
+// held under Windows, which makes the loop enter the system's modal loop, SIGSTOP, debugger) lets playback
+// realign by itself, without a message.
 enum class GapKind : std::uint8_t { Sleep, Freeze };
-// Un événement de la fenêtre traité pendant le trou, plus de kHeldAfterUs après son début : SDL tournait dans
-// la boucle modale de Windows (déplacement, redimensionnement), la machine ne dormait pas.
+// A window event handled during the gap, more than kHeldAfterUs after its start: SDL was running in Windows's
+// modal loop (move, resize), the machine was not asleep.
 inline constexpr std::int64_t kHeldAfterUs = 250'000;
-// window_held : un tel événement ; clocks_split : steady s'arrête pendant la veille et l'horloge de veille
-// non, la veille se reconnaît alors à leur écart (partout, C11-11 : sleep_unaware_now_us). Sans cet
-// écart, un trou sans fenêtre tenue reste une veille. Pur.
+// window_held: such an event; clocks_split: steady stops during the sleep and the sleep clock does not, the
+// sleep is then recognized by their gap (everywhere: sleep_unaware_now_us). Without this gap, a gap without a
+// held window stays a sleep. Pure.
 constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us, bool window_held,
                            bool clocks_split) {
   if (window_held) return GapKind::Freeze;
@@ -39,34 +38,34 @@ constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us
   return aware_gap_us - steady_gap_us >= kSleepGapUs ? GapKind::Sleep : GapKind::Freeze;
 }
 
-// Microsecondes d'une horloge qui avance aussi pendant la veille du système.
+// Microseconds of a clock that also advances during the system's sleep.
 std::int64_t suspend_aware_now_us();
-// Microsecondes d'une horloge qui s'arrête pendant la veille : host_now_us sous Linux et macOS ; sous
-// Windows, où le compteur de performance compte la veille, QueryUnbiasedInterruptTime (C11-11 : sans elle, un
-// gel de plus de 5 s sans événement de fenêtre, barre de titre tenue immobile ou pilote bloqué, passerait
-// pour une veille, avec pause et recalage).
+// Microseconds of a clock that stops during sleep: host_now_us under Linux and macOS; under Windows, where
+// the performance counter counts sleep, QueryUnbiasedInterruptTime (without it, a freeze of more than 5 s
+// without a window event, title bar held still or driver stuck, would pass for a sleep, with a pause and a
+// realignment).
 std::int64_t sleep_unaware_now_us();
 
 class SleepWatch {
  public:
-  // Un tour de la boucle : la durée du trou depuis le tour d'avant s'il dépasse kSleepGapUs sur l'une des
-  // deux horloges, sinon rien. Le premier tour ne voit aucun trou.
+  // A loop round: the duration of the gap since the previous round if it exceeds kSleepGapUs on either clock,
+  // otherwise nothing. The first round sees no gap.
   std::optional<std::int64_t> turn(std::int64_t steady_us, std::int64_t aware_us);
-  // Le dernier trou rendu par turn, veille ou gel. window_event_aware_us : l'instant (horloge de veille) du
-  // dernier événement de la fenêtre (WindowEvents::last_aware_us), 0 sans aucun.
+  // The last gap returned by turn, sleep or freeze. window_event_aware_us: the instant (sleep clock) of the
+  // last window event (WindowEvents::last_aware_us), 0 without any.
   GapKind last_kind(std::int64_t window_event_aware_us) const;
 
  private:
   std::optional<std::int64_t> steady_us_;
   std::int64_t aware_us_ = 0;
-  std::int64_t gap_steady_us_ = 0;  // le dernier trou, sur chaque horloge
+  std::int64_t gap_steady_us_ = 0;  // the last gap, on each clock
   std::int64_t gap_aware_us_ = 0;
-  std::int64_t gap_from_aware_ = 0;  // son début, horloge de veille
+  std::int64_t gap_from_aware_ = 0;  // its start, sleep clock
 };
 
-// Les événements de la fenêtre (déplacée, redimensionnée, à redessiner) vus par un filtre de SDL, appelé même
-// depuis la boucle modale de Windows où la boucle de lecture est arrêtée : l'instant du dernier, en horloge
-// de veille, pour SleepWatch::last_kind. Un seul à la fois, le temps d'une lecture.
+// The window's events (moved, resized, to redraw) seen by an SDL filter, called even from Windows's modal
+// loop where the playback loop is stopped: the instant of the last one, on the sleep clock, for
+// SleepWatch::last_kind. Only one at a time, for the duration of a playback.
 class WindowEvents {
  public:
   WindowEvents();
@@ -76,18 +75,18 @@ class WindowEvents {
   std::int64_t last_aware_us() const;
 
  private:
-  std::atomic<std::int64_t> aware_us_{0};  // écrit par le veilleur d'événements de SDL
+  std::atomic<std::int64_t> aware_us_{0};  // written by SDL's event watch
 };
 
-// L'économiseur d'écran et la veille automatique restent coupés seulement quand une vidéo avance : en pause,
-// à l'accueil, dans l'assistant et après la fin, l'écran peut s'éteindre (dalles OLED).
+// The screensaver and automatic sleep stay off only while a video advances: when paused, on the home screen,
+// in the wizard and after the end, the screen can turn off (OLED panels).
 constexpr bool must_stay_awake(bool playing, bool paused, bool finished) {
   return playing && !paused && !finished;
 }
 
-// L'écran reste éveillé le temps d'une attente sans touche ni image qui avance : construction d'un moteur,
-// téléchargement, calibration (jusqu'à vingt minutes). Sans lui, l'écran s'éteindrait, la session se
-// verrouillerait, et Windows mettrait le portable en veille pendant que le GPU travaille.
+// The screen stays awake during a wait without a key press or an advancing frame: engine build, download,
+// calibration (up to twenty minutes). Without this, the screen would turn off, the session would lock, and
+// Windows would put the laptop to sleep while the GPU works.
 class AwakeWhile {
  public:
   AwakeWhile();
@@ -96,14 +95,14 @@ class AwakeWhile {
   AwakeWhile& operator=(const AwakeWhile&) = delete;
 };
 
-// SDL_DisableScreenSaver ou SDL_EnableScreenSaver selon awake, seulement quand l'état change.
+// SDL_DisableScreenSaver or SDL_EnableScreenSaver depending on awake, only when the state changes.
 class ScreenSaverHold {
  public:
   void want(bool awake);
 
  private:
-  std::optional<bool> awake_;  // l'état tenu ; rien tant qu'aucun appel n'a réussi
-  bool failed_ = false;        // le dernier essai a échoué : dit au journal une fois
+  std::optional<bool> awake_;  // the held state; nothing as long as no call has succeeded
+  bool failed_ = false;        // the last attempt failed: said once in the log
 };
 
 }  // namespace kirari::app::play

@@ -1,6 +1,6 @@
-// Ce dont dépend l'image composée (vidéo gradée et sous-titres) : tant que la clé ne change pas, l'écran
-// recopie l'image déjà composée au lieu de la recomposer, puis pose l'OSD et l'interface par-dessus. L'OSD
-// n'y entre pas : il change à chaque présentation et se dessine à part.
+// What the composed image depends on (graded video and subtitles): as long as the key does not change, the
+// screen copies the already composed image instead of composing it again, then puts the OSD and the interface
+// on top. The OSD is not part of it: it changes at each presentation and is drawn apart.
 #pragma once
 
 #include <array>
@@ -15,32 +15,32 @@
 namespace kirari::app::play {
 
 struct ComposeKey {
-  bool has_frame = false;  // faux : image noire
+  bool has_frame = false;  // false: black image
   std::uint32_t slot = 0;
   std::uint32_t generation = 0;
   std::uint32_t epoch = 0;
   std::uint64_t ready_value = 0;
-  std::uint64_t subs_generation = 0;  // celle de l'atlas ; 0 : aucun sous-titre
+  std::uint64_t subs_generation = 0;  // the atlas's; 0: no subtitle
   std::uint64_t subs_rects_hash = 0;
   int width = 0;
   int height = 0;
-  std::array<float, 4> crop{};  // la place de l'image dans la cible
-  int ui_bottom = 0;            // ne compte qu'avec des sous-titres, qu'elle fait monter
-  // Augmenté par l'écran à chaque changement de ce que le grade applique (paramètres, looks, KWin, couleur de
-  // la source, nouvelle scène).
+  std::array<float, 4> crop{};  // the image's place in the target
+  int ui_bottom = 0;            // only counts with subtitles, which it raises
+  // Increased by the screen at each change of what the grade applies (parameters, looks, KWin, source colour,
+  // new scene).
   std::uint64_t grade_serial = 0;
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
   int sharpness = 0;
-  int anime4k = 0;  // 0 : sans Anime4K ; sinon son choix (anime4k_key, placebo_impl.h)
+  int anime4k = 0;  // 0: without Anime4K; otherwise its choice (anime4k_key, placebo_impl.h)
   double sar = 1.0;
-  int transfer = 0;  // ceux de la cible (pl_color_transfer, pl_color_primaries)
+  int transfer = 0;  // the target's (pl_color_transfer, pl_color_primaries)
   int primaries = 0;
   float max_luma = 0.0F;
   friend bool operator==(const ComposeKey&, const ComposeKey&) = default;
 };
 
-// FNV-1a sur la place et la couleur de chaque rectangle.
+// FNV-1a over the place and the colour of each rectangle.
 inline std::uint64_t rects_hash(std::span<const subs::SubtitleRect> rects) {
   std::uint64_t h = 0xcbf29ce484222325ULL;
   const auto mix = [&h](std::int64_t v) {
@@ -62,7 +62,7 @@ inline std::uint64_t rects_hash(std::span<const subs::SubtitleRect> rects) {
   return h;
 }
 
-// Ce que l'écran tient d'une présentation à l'autre, hors de la demande.
+// What the screen keeps from one presentation to the next, outside the request.
 struct ComposeState {
   std::array<float, 4> crop{};
   std::uint64_t grade_serial = 0;
@@ -86,7 +86,7 @@ inline ComposeKey compose_key(const RingFrame* frame, const subs::SubtitleFrame*
     key.epoch = frame->epoch;
     key.ready_value = frame->ready_value;
   }
-  // Un atlas vide ou sans rectangle ne dessine rien : comme aucun sous-titre.
+  // An empty atlas or one without rectangles draws nothing: like no subtitle.
   if (subtitles != nullptr && subtitles->atlas != nullptr && !subtitles->rects.empty()) {
     key.subs_generation = subtitles->atlas->generation;
     key.subs_rects_hash = rects_hash(subtitles->rects);
@@ -107,7 +107,7 @@ inline ComposeKey compose_key(const RingFrame* frame, const subs::SubtitleFrame*
   return key;
 }
 
-// La composition gardée sous `kept` sert encore pour `now`.
+// The composition kept under `kept` still serves for `now`.
 inline bool reusable(const std::optional<ComposeKey>& kept, const ComposeKey& now) {
   return kept.has_value() && *kept == now;
 }

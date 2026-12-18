@@ -1,4 +1,4 @@
-// Les extensions, fonctionnalités et capacités du retour de présentation (interface dans placebo_present.h).
+// The presentation feedback's extensions, features and capabilities (interface in placebo_present.h).
 #include "app/play/screen/placebo_present.h"
 
 #include <cstdint>
@@ -20,7 +20,7 @@ bool enabled(pl_vulkan vk, const char* extension) {
   return false;
 }
 
-// La structure de type `type` dans la chaîne des fonctionnalités activées, ou nullptr.
+// The structure of type `type` in the chain of enabled features, or nullptr.
 const VkBaseInStructure* find_feature(const VkPhysicalDeviceFeatures2* features, VkStructureType type) {
   for (auto* s = reinterpret_cast<const VkBaseInStructure*>(features); s != nullptr; s = s->pNext) {
     if (s->sType == type) return s;
@@ -36,7 +36,7 @@ std::vector<const char*> present_extensions(PresentWanted wanted) {
 #if defined(VK_KHR_present_id2) && defined(VK_KHR_present_wait2) && defined(VK_EXT_present_timing)
   out.push_back(VK_KHR_PRESENT_ID_2_EXTENSION_NAME);
   out.push_back(VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME);
-  // Aussi à wait : sans wp_presentation (Windows, X11), present timing est son niveau qui date (B10-01).
+  // Also for wait: without wp_presentation (Windows, X11), present timing is its timestamping level.
   out.push_back(VK_EXT_PRESENT_TIMING_EXTENSION_NAME);
 #endif
 #ifdef VK_KHR_calibrated_timestamps
@@ -48,7 +48,7 @@ std::vector<const char*> present_extensions(PresentWanted wanted) {
 PresentCaps read_present_caps(pl_vulkan vk, VkSurfaceKHR surface) {
   PresentCaps caps;
 #if defined(VK_KHR_present_id2) && defined(VK_KHR_present_wait2) && defined(VK_EXT_present_timing)
-  // L'appareil : extension et fonctionnalité activées.
+  // The device: extension and feature enabled.
   const auto* id2 = reinterpret_cast<const VkPhysicalDevicePresentId2FeaturesKHR*>(
       find_feature(vk->features, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_2_FEATURES_KHR));
   const auto* wait2 = reinterpret_cast<const VkPhysicalDevicePresentWait2FeaturesKHR*>(
@@ -61,8 +61,8 @@ PresentCaps read_present_caps(pl_vulkan vk, VkSurfaceKHR surface) {
   const bool dev_timing =
       enabled(vk, VK_EXT_PRESENT_TIMING_EXTENSION_NAME) && timing != nullptr && timing->presentTiming;
   const bool dev_absolute = dev_timing && timing->presentAtAbsoluteTime;
-  // La surface : vkGetPhysicalDeviceSurfaceCapabilities2KHR (VK_KHR_get_surface_capabilities2, que
-  // libplacebo active sur l'instance).
+  // The surface: vkGetPhysicalDeviceSurfaceCapabilities2KHR (VK_KHR_get_surface_capabilities2, which
+  // libplacebo enables on the instance).
   const auto caps2 = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceSurfaceCapabilities2KHR"));
   if (caps2 != nullptr && surface != VK_NULL_HANDLE) {
@@ -106,8 +106,8 @@ VkSwapchainCreateFlagsKHR present_flags(PresentLevel level, const PresentCaps& c
   return flags;
 }
 
-// Les espaces colorimétriques que la surface offre : dit, au journal, si un écran HDR peut recevoir du HDR10
-// (A2B10G10R10 + HDR10_ST2084) ou si le pilote ne propose que du sRGB.
+// The colour spaces the surface offers: says, in the log, whether an HDR screen can receive HDR10
+// (A2B10G10R10 + HDR10_ST2084) or whether the driver only offers sRGB.
 void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR surface) {
   const auto formats_of = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceFormatsKHR>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceSurfaceFormatsKHR"));
@@ -124,14 +124,14 @@ void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR su
                         static_cast<int>(format.colorSpace));
   }
   log.info("surface Vulkan : {} configurations, HDR10 (ST2084) {}{}",
-           formats.size(),  // i18n-ok : journal
+           formats.size(),  // i18n-ok: log
            hdr10 ? "offert" : "absent", text);
 }
 
-// Le niveau retenu et ce qui l'a permis, au journal.
+// The chosen level and what allowed it, in the log.
 void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCaps& c) {
   log.info(
-      "présentation : niveau {} (present_id2 {}, present_wait2 {}, present timing {}, "  // i18n-ok : journal
+      "présentation : niveau {} (present_id2 {}, present_wait2 {}, present timing {}, "  // i18n-ok: log
       "date absolue {}, horodatages calibrés {}, wp_presentation {})",
       name(level), c.present_id2, c.present_wait2, c.timing, c.timing_absolute, c.calibrated,
       c.wayland_presentation);

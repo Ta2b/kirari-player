@@ -1,11 +1,11 @@
-// L'opening et l'ending d'un épisode retrouvés grâce à AnimeThemes (api.animethemes.moe, base de génériques
-// d'anime), en option et éteint par défaut : la série est cherchée par son identifiant MyAnimeList
-// (anilist.h), l'audio de son opening et de son ending est téléchargé (quelques Mo, a.animethemes.moe), puis
-// retrouvé dans le son de l'épisode par la même empreinte que la comparaison d'épisodes (theme_search.h).
-// Ne part sur le réseau que l'identifiant de la série.
+// The opening and the ending of an episode found through AnimeThemes (api.animethemes.moe, a database of
+// anime themes), optional and off by default: the series is looked up by its MyAnimeList identifier
+// (anilist.h), the audio of its opening and its ending is downloaded (a few MB, a.animethemes.moe), then
+// found in the episode's sound by the same fingerprint as the episode comparison (theme_search.h). Only the
+// series identifier goes over the network.
 //
-// Non vérifié de bout en bout : l'API répondait 503 (vérification Cloudflare) depuis la machine de
-// développement. Les noms de champs suivent la documentation de l'API (type, episodes, link).
+// Not verified end to end: the API answered 503 (Cloudflare check) from the development machine. The field
+// names follow the API's documentation (type, episodes, link).
 #pragma once
 
 #include <cstdint>
@@ -22,32 +22,32 @@
 
 namespace kirari::app::play {
 
-// Au-delà, ce n'est pas l'audio d'un générique (90 s en Ogg Vorbis font 2 à 3 Mo).
+// Beyond this, it is not a theme's audio (90 s of Ogg Vorbis weigh 2 to 3 MB).
 inline constexpr std::int64_t kThemeAudioBytes = std::int64_t{12} << 20;
 
-// --- Questions et réponses (sans réseau) ---
+// --- Questions and answers (without network) ---
 
-// Le corps JSON de la question GraphQL : les génériques de l'anime d'identifiant MyAnimeList mal_id.
+// The JSON body of the GraphQL question: the themes of the anime with MyAnimeList identifier mal_id.
 std::string animethemes_query(int mal_id);
 
 struct ThemeAudio {
-  bool opening = true;   // OP, sinon ED
-  std::string episodes;  // « 1-12 », « 2, 4-6 », vide : toute la série
+  bool opening = true;   // OP, otherwise ED
+  std::string episodes;  // "1-12", "2, 4-6", empty: the whole series
   std::string link;      // https://a.animethemes.moe/….ogg
   bool operator==(const ThemeAudio&) const = default;
 };
 
-// Les audios d'opening et d'ending de la réponse, dans son ordre.
+// The opening and ending audios of the answer, in its order.
 std::vector<ThemeAudio> animethemes_audio(std::string_view answer);
-// « 1-12 », « 2, 4-6 », « 13- », vide : l'épisode y est-il ?
+// "1-12", "2, 4-6", "13-", empty: is the episode in it?
 bool covers_episode(std::string_view episodes, int episode);
-// L'opening (opening vrai) ou l'ending à télécharger pour cet épisode : le premier qui le couvre.
+// The opening (opening true) or the ending to download for this episode: the first one that covers it.
 const ThemeAudio* theme_for(const std::vector<ThemeAudio>& themes, bool opening, int episode);
 
-// --- Réseau ---
+// --- Network ---
 
-// Les génériques de l'épisode retrouvés dans son son (mine) ; work : un dossier où poser les audios le temps
-// de les lire. Une série inconnue rend des génériques vides.
+// The episode's themes found in its sound (mine); work: a folder to put the audios in while reading them. An
+// unknown series returns empty themes.
 std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, const EpisodeAudio& mine,
                                                       const std::filesystem::path& work,
                                                       const std::stop_token& stop);

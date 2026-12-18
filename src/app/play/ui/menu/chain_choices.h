@@ -1,5 +1,5 @@
-// Ce que le menu des paramètres sait d'une ouverture de la chaîne (player_run.cpp) : modèles, crans, moteurs,
-// écran, étages refusés.
+// What the settings menu knows about an opening of the chain (player_run.cpp): models, notches, engines,
+// screen, refused stages.
 #pragma once
 
 #include <functional>

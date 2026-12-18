@@ -1,5 +1,5 @@
-// La configuration d'affichage de Windows (QueryDisplayConfig, DisplayConfigGetDeviceInfo), partagée par les
-// faits de l'écran (host_facts.cpp) et la bascule du HDR (windows_hdr.cpp). Windows seul.
+// Windows's display configuration (QueryDisplayConfig, DisplayConfigGetDeviceInfo), shared by the screen
+// facts (host_facts.cpp) and the HDR toggle (windows_hdr.cpp). Windows only.
 #pragma once
 
 #if defined(_WIN32)
@@ -11,23 +11,23 @@
 
 namespace kirari::app::play {
 
-// Ce chemin mène-t-il à l'écran de ce nom GDI ? Sans nom, tout chemin convient.
+// Does this path lead to the screen with this GDI name? Without a name, any path will do.
 bool path_on(const DISPLAYCONFIG_PATH_INFO& path, const wchar_t* device);
 
-// Les chemins d'affichage actifs de Windows et leurs modes : la seule énumération (QueryDisplayConfig) du
-// lecteur. La configuration peut changer entre la demande des tailles et la lecture (écran branché, HDR
-// basculé) : Windows répond alors ERROR_INSUFFICIENT_BUFFER, et la lecture se refait, trois fois au plus.
+// Windows's active display paths and their modes: the player's only enumeration (QueryDisplayConfig). The
+// configuration can change between asking for the sizes and reading (screen plugged, HDR toggled): Windows
+// then answers ERROR_INSUFFICIENT_BUFFER, and the read is redone, three times at most.
 struct ActivePaths {
   std::vector<DISPLAYCONFIG_PATH_INFO> paths;
   std::vector<DISPLAYCONFIG_MODE_INFO> modes;
 };
 std::optional<ActivePaths> active_paths();
 
-// Les faits de couleur avancée (HDR) de la cible d'un chemin, ou rien si Windows ne les dit pas.
+// The advanced colour (HDR) facts of a path's target, or nothing if Windows does not say.
 std::optional<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO> advanced_color(const DISPLAYCONFIG_PATH_INFO& path);
 
-// L'écran de la fenêtre (P3.57) : son moniteur et son nom GDI (« \\.\DISPLAY2 »), pour ne lire que son
-// chemin dans la configuration d'affichage, pas le premier ni le plus lumineux.
+// The window's screen: its monitor and its GDI name ("\\.\DISPLAY2"), so as to read only its path in the
+// display configuration, not the first or the brightest.
 struct WindowMonitor {
   HMONITOR handle = nullptr;
   MONITORINFOEXW info{};

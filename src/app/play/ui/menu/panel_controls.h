@@ -1,6 +1,6 @@
-// Les commandes du menu à la manière de Dolphin : un réglage qui n'est plus à sa valeur par défaut s'écrit en
-// gras, et un clic droit l'y ramène ; un élément grisé dit pourquoi dans son infobulle ; un curseur nomme ses
-// deux bouts. La référence (la valeur par défaut) vient de l'appelant : PlaySettings{} pour le menu.
+// The menu's controls in the manner of Dolphin: a setting that is no longer at its default value is written
+// in bold, and a right click brings it back; a greyed element says why in its tooltip; a slider names its two
+// ends. The reference (the default value) comes from the caller: PlaySettings{} for the menu.
 #pragma once
 
 #include <algorithm>
@@ -20,8 +20,8 @@
 
 namespace kirari::app::play::panel {
 
-// L'infobulle d'un réglage : son nom, son texte (split_tip), ce qu'il demande pour s'appliquer, et pourquoi
-// il est grisé (vide : actif).
+// A setting's tooltip: its name, its text (split_tip), what it requires to apply, and why it is greyed
+// (empty: active).
 struct Tip {
   const char* title = nullptr;
   std::string_view body;
@@ -29,7 +29,7 @@ struct Tip {
   std::string_view unavailable;
 };
 
-// La police grasse pendant la vie de l'objet, si modified et si l'atlas l'a.
+// The bold font during the object's life, if modified and if the atlas has it.
 class BoldIf {
  public:
   explicit BoldIf(bool modified) {
@@ -47,9 +47,9 @@ class BoldIf {
   bool pushed_ = false;
 };
 
-// Le clic droit sur le dernier élément, quand sa valeur n'est plus celle par défaut : « Rétablir la valeur
-// par défaut ». Rend vrai si la valeur a été rétablie. popup nomme le menu quand le dernier élément n'a pas
-// d'identifiant (un groupe, comme les boutons de segmented) : sans lui, ImGui le refuse.
+// The right click on the last element, when its value is no longer the default: "Reset to default". Returns
+// true if the value was reset. popup names the menu when the last element has no identifier (a group, like
+// segmented's buttons): without it, ImGui refuses it.
 template <class T>
 bool reset_on_right_click(T& value, const T& reference, const char* popup = nullptr) {
   if (value == reference) return false;
@@ -64,20 +64,20 @@ bool reset_on_right_click(T& value, const T& reference, const char* popup = null
   return reset;
 }
 
-// Une liste déroulante, son libellé à gauche, en gras quand le réglage n'est plus à sa valeur par défaut :
-// pour les listes que choice ne couvre pas (choix calculés, entrées en plus). Suivie de reset_on_right_click.
+// A combo box, its label on the left, in bold when the setting is no longer at its default value: for the
+// lists choice does not cover (computed choices, extra entries). Followed by reset_on_right_click.
 inline bool combo(const char* label, const char* preview, bool modified) {
   const BoldIf bold(modified);
   return ImGui::BeginCombo(left(label).c_str(), preview);
 }
 
-// La raison du grisé quand ok est faux, sinon rien : Tip::unavailable.
+// The reason for greying when ok is false, otherwise nothing: Tip::unavailable.
 inline std::string_view unless(bool ok, const char* why) {
   return ok ? std::string_view() : std::string_view(why);
 }
 
-// Une case : en gras hors de sa valeur par défaut, rétablie au clic droit, grisée avec sa raison dans
-// l'infobulle quand tip.unavailable est donné. Rend vrai si la valeur a changé.
+// A checkbox: in bold away from its default value, reset on right click, greyed with its reason in the
+// tooltip when tip.unavailable is given. Returns true if the value changed.
 inline bool check(const char* label, bool& value, bool reference, const Tip& tip) {
   note_row(label);
   const bool disabled = !tip.unavailable.empty();
@@ -95,8 +95,7 @@ inline bool check(const char* label, bool& value, bool reference, const Tip& tip
   return changed;
 }
 
-// Les deux bouts du dernier curseur, en petit et en gris sous son rail : « Désactivé » à gauche, « Fort » à
-// droite.
+// The two ends of the last slider, small and grey under its rail: "Off" on the left, "Strong" on the right.
 inline void slider_ends(const char* low, const char* high) {
   const ImVec2 lo = ImGui::GetItemRectMin();
   const ImVec2 hi = ImGui::GetItemRectMax();
@@ -110,9 +109,9 @@ inline void slider_ends(const char* low, const char* high) {
   ImGui::Dummy(ImVec2(0.0F, size));
 }
 
-// Des boutons accolés pour deux ou trois choix courts, à la place d'une liste ou d'une case : le choix en
-// cours en couleur de bouton enfoncé, le libellé à gauche (left), en gras hors de reference. Le groupe est
-// le dernier élément : l'infobulle qui suit le couvre entier. Rend vrai si le choix a changé.
+// Adjacent buttons for two or three short choices, in place of a list or a checkbox: the current choice in
+// the pressed button colour, the label on the left (left), in bold away from reference. The group is the last
+// element: the tooltip that follows covers all of it. Returns true if the choice changed.
 inline bool segmented(const char* label, int& chosen, int reference, std::span<const char* const> names) {
   const std::string id = left(label);
   const BoldIf bold(chosen != reference);
@@ -123,8 +122,8 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
   bool changed = false;
   ImGui::PushID(id.c_str());
   const GreyIfDisabled grey;
-  // Le choix en cours se voit même grisé, sans accent (GreyIfDisabled) : le fond des boutons est un voile
-  // blanc presque transparent, le choix en prend trois fois plus.
+  // The current choice can be seen even when greyed, without an accent (GreyIfDisabled): the buttons'
+  // background is an almost transparent white veil, the choice takes three times as much.
   const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
   const ImVec4 base = ImGui::GetStyleColorVec4(ImGuiCol_Button);
   const ImVec4 lit = disabled ? ImVec4(base.x, base.y, base.z, std::min(1.0F, base.w * 3.0F))
@@ -133,8 +132,7 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
   for (std::size_t i = 0; i < names.size(); ++i) {
     if (i > 0) ImGui::SameLine(0.0F, style.ItemInnerSpacing.x);
     const bool on = static_cast<int>(i) == chosen;
-    // Le choix en cours survolé reste allumé, un rien plus clair : le survol commun le faisait paraître
-    // éteint.
+    // The hovered current choice stays lit, a touch lighter: the common hover made it look turned off.
     if (on) ImGui::PushStyleColor(ImGuiCol_Button, lit);
     if (on) ImGui::PushStyleColor(ImGuiCol_ButtonHovered, inked(theme::mix(lit, theme::accent(), 0.3F)));
     if (ImGui::Button(names[i], ImVec2(each, 0.0F)) && !on) {
@@ -148,9 +146,9 @@ inline bool segmented(const char* label, int& chosen, int reference, std::span<c
   return changed;
 }
 
-// --- Un choix parmi plusieurs ---
+// --- One choice among several ---
 
-// Un choix d'un réglage : sa valeur, son nom à l'écran, et ce qu'il fait et coûte (vide : rien à dire).
+// A choice of a setting: its value, its name on screen, and what it does and costs (empty: nothing to say).
 template <class T>
 struct Option {
   T value;
@@ -158,10 +156,9 @@ struct Option {
   std::string_view text = {};
 };
 
-// Un réglage à choix, à la manière de Dolphin, en un appel : deux ou trois choix courts deviennent des
-// boutons accolés, davantage une liste ; en gras hors de reference, rétabli au clic droit, grisé avec sa
-// raison (tip.unavailable), et l'infobulle explique chaque choix qui a un texte. Rend vrai si la valeur a
-// changé.
+// A choice setting, in the manner of Dolphin, in one call: two or three short choices become adjacent
+// buttons, more become a list; in bold away from reference, reset on right click, greyed with its reason
+// (tip.unavailable), and the tooltip explains each choice that has a text. Returns true if the value changed.
 template <class T>
 bool choice(const char* label, T& value, const std::type_identity_t<T>& reference,
             std::type_identity_t<std::span<const Option<T>>> options, const Tip& tip) {
@@ -172,7 +169,7 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
   int base = -1;
   for (std::size_t i = 0; i < options.size(); ++i)
     if (options[i].value == reference) base = static_cast<int>(i);
-  // Des boutons quand chaque nom tient dans le sien, à côté du libellé : sinon une liste.
+  // Buttons when each name fits in its own, next to the label: otherwise a list.
   const ImGuiStyle& style = ImGui::GetStyle();
   const float room =
       ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(label).x - 4.0F * style.ItemSpacing.x;
@@ -213,8 +210,8 @@ bool choice(const char* label, T& value, const std::type_identity_t<T>& referenc
   return changed;
 }
 
-// Un curseur entier, en gras hors de reference, rétabli au clic droit, ses deux bouts nommés quand low et
-// high sont donnés. Rend vrai si la valeur a changé.
+// An integer slider, in bold away from reference, reset on right click, its two ends named when low and high
+// are given. Returns true if the value changed.
 inline bool slider(const char* label, int& value, int reference, int lo, int hi, const std::string& shown,
                    const Tip& tip, const char* low = nullptr, const char* high = nullptr) {
   const bool disabled = !tip.unavailable.empty();

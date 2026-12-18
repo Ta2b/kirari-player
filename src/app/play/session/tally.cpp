@@ -1,4 +1,4 @@
-// Histogramme cumulé de durées ; le contrat est dans tally.h.
+// Cumulative histogram of durations; the contract is in tally.h.
 #include "app/play/session/tally.h"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ void Tally::add(std::int64_t us) {
 
 std::int64_t Tally::percentile(int percent) const {
   if (count_ == 0) return 0;
-  // Même rang que Window::percentile : la valeur de rang (n − 1)·p/100 dans l'ordre croissant.
+  // Same rank as Window::percentile: the value of rank (n − 1)·p/100 in increasing order.
   const std::int64_t rank = (count_ - 1) * std::clamp(percent, 0, 100) / 100;
   if (rank == 0) return min_;
   if (rank == count_ - 1) return max_;
@@ -37,7 +37,7 @@ std::int64_t Tally::percentile(int percent) const {
   for (std::size_t i = 0; i < kBuckets; ++i) {
     seen += counts_[i];
     if (seen > rank)
-      return i == kBuckets - 1 ? max_ : std::clamp(middle(i), min_, max_);  // au-delà : le pire
+      return i == kBuckets - 1 ? max_ : std::clamp(middle(i), min_, max_);  // beyond: the worst
   }
   return max_;
 }

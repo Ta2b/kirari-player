@@ -1,4 +1,4 @@
-// La lecture d'une édition ordonnée ; le contrat est dans edition_plan.h.
+// Playing an ordered edition; the contract is in edition_plan.h.
 #include "app/play/session/edition_plan.h"
 
 namespace kirari::app::play {
@@ -12,7 +12,7 @@ std::optional<std::int64_t> EditionPlan::seek(std::int64_t target_us) {
   if (!active()) return target_us;
   entered_ = false;
   jumped_ = false;
-  // La partie en cours d'abord : une plage reprise deux fois (un générique) garde sa place dans l'édition.
+  // The current part first: a range used twice (a theme) keeps its place in the edition.
   if (inside(index_, target_us, 0)) return target_us;
   for (std::size_t n = 0; n < parts_.size(); ++n) {
     if (inside(n, target_us, 0)) {
@@ -36,18 +36,18 @@ EditionPlan::Step EditionPlan::shown(std::int64_t pts_us, std::int64_t period_us
       entered_ = true;
       jumped_ = false;
     } else if (!jumped_) {
-      // Le début du fichier n'est pas celui de l'édition, ou l'image montrée est hors de la partie.
+      // The file's start is not the edition's, or the shown frame is outside the part.
       jumped_ = true;
       return Jump{parts_[index_].start_us};
     } else {
-      return {};  // le saut n'a pas encore d'image
+      return {};  // the jump has no frame yet
     }
   }
   const PlayPart& part = parts_[index_];
   if (part.end_us == PlayPart::kToEnd || pts_us + period_us < part.end_us) return {};
   if (index_ + 1 >= parts_.size()) return End{};
   ++index_;
-  // La partie suivante prolonge celle-ci dans le fichier : la lecture continue sans seek.
+  // The next part extends this one in the file: playback continues without a seek.
   if (parts_[index_].start_us == part.end_us) return {};
   entered_ = false;
   jumped_ = true;

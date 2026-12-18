@@ -1,6 +1,6 @@
-// « Signaler un problème » : le contrat et les références sont dans problem_report.h ; ici, les faits tenus
-// sous verrou, l'identité de l'exécutable (build-id ELF, clé du PDB), la composition bornée du rapport et la
-// marque de séance.
+// "Report a problem": the contract and the references are in problem_report.h; here, the facts held under a
+// lock, the executable's identity (ELF build-id, PDB key), the bounded composition of the report and the
+// session mark.
 #include "app/play/player/problem_report.h"
 
 #include <algorithm>
@@ -48,18 +48,19 @@ struct State {
   fs::path session_dir;
   fs::path log_file;
   bool previous_crashed = false;
-  bool owns_mark = false;           // session.open porte le PID de ce processus : seul lui la retire
-  std::string previous_relaunched;  // la raison de la relance voulue qui a lancé cette séance ; vide : aucune
+  bool owns_mark = false;           // session.open carries this process's PID: only it removes it
+  std::string previous_relaunched;  // the reason for the intended relaunch that started this session; empty:
+                                    // none
 };
 
 #ifdef __linux__
-// Le premier objet que dl_iterate_phdr donne est l'exécutable : ses notes ELF portent le build-id.
+// The first object dl_iterate_phdr gives is the executable: its ELF notes carry the build-id.
 int find_build_id(dl_phdr_info* info, std::size_t /*size*/, void* data) {
   std::string& hex = *static_cast<std::string*>(data);
   for (int i = 0; i < info->dlpi_phnum; ++i) {
     const ElfW(Phdr) & header = info->dlpi_phdr[i];
     if (header.p_type != PT_NOTE) continue;
-    // L'adresse du segment est un entier (base de chargement + décalage) : le cast est voulu.
+    // The segment's address is an integer (load base + offset): the cast is intended.
     // NOLINTNEXTLINE(performance-no-int-to-ptr)
     const auto* at = reinterpret_cast<const std::uint8_t*>(info->dlpi_addr + header.p_vaddr);
     const std::uint8_t* end = at + header.p_memsz;
@@ -81,7 +82,7 @@ int find_build_id(dl_phdr_info* info, std::size_t /*size*/, void* data) {
       at += next;
     }
   }
-  return 1;  // seulement le premier objet
+  return 1;  // only the first object
 }
 #endif
 
@@ -92,7 +93,7 @@ State& state() {
 
 }  // namespace
 
-// --- Faits du rapport ---
+// --- Report facts ---
 
 void note_report_fact(std::string_view name, std::string_view value) {
   State& s = state();
@@ -122,7 +123,8 @@ void note_system_library_facts() {
 void note_engine_facts(std::string_view engine, std::string_view passed_over) {
   note_system_library_facts();
   note_report_fact("Moteur", engine);
-  // Un refus d'un moteur précédent ne reste pas affiché quand le moteur suivant a réussi sans refus (C39-06).
+  // A refusal from a previous engine does not stay displayed when the next engine succeeded without a
+  // refusal.
   if (!passed_over.empty())
     note_report_fact("Moteurs refusés", passed_over);
   else
@@ -147,10 +149,10 @@ void clear_report_facts() {
   s.facts.clear();
 }
 
-// --- Système et exécutable ---
+// --- System and executable ---
 
 std::string codeview_key(std::span<const std::uint8_t> record) {
-  constexpr std::size_t kRsds = 4 + 16 + 4;  // signature, GUID, âge
+  constexpr std::size_t kRsds = 4 + 16 + 4;  // signature, GUID, age
   if (record.size() < kRsds || std::memcmp(record.data(), "RSDS", 4) != 0) return {};
   const auto little = [&](std::size_t at, std::size_t bytes) {
     std::uint32_t value = 0;
@@ -169,7 +171,7 @@ std::string build_id_description() {
   dl_iterate_phdr(find_build_id, &hex);
   return hex;
 #elif defined(_WIN32)
-  // L'en-tête PE de l'exécutable chargé, puis son répertoire de débogage : l'entrée CodeView dit le PDB.
+  // The PE header of the loaded executable, then its debug directory: the CodeView entry names the PDB.
   const auto* base =
       reinterpret_cast<const std::uint8_t*>(GetModuleHandleW(nullptr));  // NOLINT(*-reinterpret-cast)
   if (base == nullptr) return {};
@@ -228,12 +230,12 @@ std::string os_description() {
 #endif
 }
 
-// --- Chemins, journaux et composition ---
+// --- Paths, logs and composition ---
 
 std::string sanitize_report_paths(std::string_view text, std::string_view home) {
   std::string out = reduce_log_paths(text);
   if (!home.empty()) {
-    // Le dossier personnel qui aurait échappé au journal (autre casse, autre séparateur).
+    // The home folder that would have escaped the log (other case, other separator).
     for (std::size_t from = out.find(home); from != std::string::npos; from = out.find(home, from)) {
       out.replace(from, home.size(), "~");
       ++from;
@@ -242,7 +244,7 @@ std::string sanitize_report_paths(std::string_view text, std::string_view home) 
   return out;
 }
 
-// Dit au lecteur du rapport que le début du journal manque (A23-14).
+// Tells the report's reader that the start of the log is missing.
 constexpr std::string_view kLogCut = "[… début du journal omis]\n";
 
 std::string read_tail(const fs::path& file, std::size_t max_bytes) {
@@ -253,7 +255,7 @@ std::string read_tail(const fs::path& file, std::size_t max_bytes) {
   in.seekg(start);
   std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   if (start > 0) {
-    // Coupé au milieu d'une ligne : la première, partielle, saute.
+    // Cut in the middle of a line: the first, partial, is skipped.
     const std::size_t newline = text.find('\n');
     text.erase(0, newline == std::string::npos ? text.size() : newline + 1);
     text.insert(0, kLogCut);
@@ -300,7 +302,7 @@ std::string compose_report(const ReportParts& parts, std::size_t max_bytes) {
   const bool both = !previous.empty();
   std::size_t room = max_bytes > head.size() ? max_bytes - head.size() : 0;
   if (both) room = room > kPrevious.size() + kCurrent.size() ? room - kPrevious.size() - kCurrent.size() : 0;
-  // La séance d'avant garde la moitié de la place : c'est elle qui porte le plantage.
+  // The previous session keeps half the room: it is the one that carries the crash.
   const std::size_t previous_room = both ? room / 2 : 0;
   const std::size_t current_room = room - previous_room;
   const auto tail = [](const std::string& text, std::size_t room_bytes) {
@@ -322,7 +324,7 @@ std::string compose_report(const ReportParts& parts, std::size_t max_bytes) {
   return report;
 }
 
-// --- La séance ouverte ---
+// --- The open session ---
 
 namespace {
 
@@ -334,7 +336,7 @@ std::uint64_t own_pid() {
 #endif
 }
 
-// Le processus de ce PID tourne-t-il ? Une marque d'un lecteur encore là n'est pas celle d'un plantage.
+// Is the process with this PID running? A mark from a player still there is not that of a crash.
 bool process_alive(std::uint64_t pid) {
   if (pid == 0) return false;
 #ifdef _WIN32
@@ -351,24 +353,23 @@ bool process_alive(std::uint64_t pid) {
 
 }  // namespace
 
-// Le diagnostic d'une séance : un plantage laisse un minidump à côté du journal sous Windows (P2.2), et le
-// rapport de « Signaler un problème » garde en tête la version, le système et le journal à lire. La marque
-// de séance, restée ouverte, dit que la séance d'avant s'est arrêtée brutalement : son journal est alors
-// kirari.log.1 (A39-01).
-// B39-01 : après une relance voulue (perte du GPU, moteur mis à jour), la séance d'avant n'a pas planté mais
-// son journal, kirari.log.1, porte la cause : le rapport le joint aussi.
+// A session's diagnosis: a crash leaves a minidump next to the log under Windows, and the "Report a problem"
+// report keeps at the top the version, the system and the log to read. The session mark, left open, says the
+// previous session stopped abruptly: its log is then kirari.log.1. After an intended relaunch (GPU loss,
+// engine updated), the previous session did not crash but its log, kirari.log.1, carries the cause: the
+// report attaches it too.
 void start_diagnostics(const std::filesystem::path& settings_dir, const std::filesystem::path& log_file,
                        RelaunchedFor relaunched, bool scripted) {
-  if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes");  // B36-08
+  if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes");
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
   note_report_fact("Système", os_description());
   if (const std::string build = build_id_description(); !build.empty()) note_report_fact("Build", build);
-  // C36-07 : un lancement scripté (--keys, --snapshot, banc) partage le dossier du lecteur sans être lui :
-  // il ne prend ni ne retire la marque du lecteur qui tourne peut-être à côté.
+  // A scripted launch (--keys, --snapshot, benchmark) shares the player's folder without being it: it neither
+  // takes nor removes the mark of the player that may be running next to it.
   if (!scripted && !settings_dir.empty() && begin_session(settings_dir))
     log_channel("app")->warn("la séance précédente s'est arrêtée brutalement : son journal est kirari.log.1");
-  // Le HDR de Windows allumé pour une lecture et jamais rendu (plantage) revient tel qu'il était.
+  // Windows HDR turned on for a playback and never restored (crash) comes back as it was.
   if (!scripted && !settings_dir.empty()) restore_left_hdr(settings_dir);
   if (relaunched != RelaunchedFor::None) {
     note_previous_session_relaunched(relaunched_name(relaunched));
@@ -384,9 +385,9 @@ bool begin_session(const fs::path& dir) {
   std::error_code error;
   const fs::path mark = dir / "session.open";
   const bool existed = fs::exists(mark, error);
-  // Le PID du lecteur qui l'a posée (une marque sans PID, d'un ancien format : inconnu). Un autre lecteur
-  // encore vivant sur ce dossier (un lancement qui ne passe pas par l'instance unique) n'a pas planté : sa
-  // marque reste la sienne, ce lancement n'y touche pas et ne la retirera pas à sa sortie.
+  // The PID of the player that set it (a mark without a PID, from an old format: unknown). Another player
+  // still alive on this folder (a launch that does not go through the single instance) has not crashed: its
+  // mark stays its own, this launch does not touch it and will not remove it on exit.
   std::uint64_t other = 0;
   if (existed) {
     std::ifstream in(mark, std::ios::binary);
@@ -444,7 +445,7 @@ fs::path report_log_file() {
 }
 
 std::string current_report(std::string_view home) {
-  constexpr std::size_t kBody = std::size_t{60} * 1024;  // sous les 65 536 caractères d'un corps d'issue
+  constexpr std::size_t kBody = std::size_t{60} * 1024;  // under the 65,536 characters of an issue body
   constexpr std::size_t kTail = std::size_t{48} * 1024;
   const fs::path log = report_log_file();
   ReportParts parts;
@@ -459,8 +460,8 @@ std::string current_report(std::string_view home) {
       parts.previous_log = read_tail(previous, kTail);
       if (!previous_session_crashed()) parts.previous_title = "relancée : " + relaunched;
     }
-    // Le minidump n'est nommé que si la séance d'avant a planté : un vieux .dmp sans lien ferait demander un
-    // fichier pour rien (C39-07).
+    // The minidump is only named if the previous session crashed: an old unrelated .dmp would make one ask
+    // for a file for nothing.
     if (previous_session_crashed()) parts.dump_name = latest_dump_name(log.parent_path() / "crashes");
 #ifdef __linux__
     parts.system_core = previous_session_crashed();

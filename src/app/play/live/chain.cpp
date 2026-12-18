@@ -1,6 +1,6 @@
-// Les actions de l'utilisateur sur la chaîne ouverte (le contrat est dans chain.h) : raccourcis de séance,
-// pistes, réglages en direct du menu, réouvertures (moteurs, relance, épisode voisin, fichier glissé) et
-// bilan de fin de --stats.
+// The user's actions on the open chain (the contract is in chain.h): session shortcuts, tracks, live settings
+// from the menu, reopenings (engines, restart, neighbouring episode, dropped file) and the end-of---stats
+// summary.
 #include "app/play/live/chain.h"
 
 #include <algorithm>
@@ -40,8 +40,7 @@ i18n::Translated volume_text(const Controls& controls) {
   return i18n::ui_tr_format("Volume {} %", std::lround(controls.volume() * 100.0F));
 }
 
-// Un fichier dans le journal : son nom seul, le rapport public ne dit ni le dossier ni l'utilisateur
-// (A39-03).
+// A file in the log: its name only, the public report says neither the folder nor the user.
 std::string file_for_log(const std::filesystem::path& file) {
   return file.empty() ? std::string("l'accueil") : core::to_utf8(file.filename());
 }
@@ -57,7 +56,7 @@ double fps_of(const media::Rational& rate) {
   return rate.den > 0 ? static_cast<double>(rate.num) / static_cast<double>(rate.den) : 0.0;
 }
 
-// --- Raccourcis de séance ---
+// --- Session shortcuts ---
 
 PlaySettings with_kept_choices(const KeptChoices& kept, PlaySettings settings) {
   if (kept.grade) settings.grade = *kept.grade;
@@ -74,7 +73,7 @@ PlaySettings with_kept_choices(const Chain& to, PlaySettings settings) {
 
 namespace {
 
-// Ce qui recompose le grade : une seule liste pour la pose du grade et pour la recomposition en pause.
+// What recomposes the grade: a single list for applying the grade and for recomposing while paused.
 bool grade_changed(const PlaySettings& a, const PlaySettings& b) {
   return a.grade != b.grade || a.grade_values != b.grade_values || a.hdr_native != b.hdr_native ||
          a.true_hdr_peak != b.true_hdr_peak || a.oled_black != b.oled_black ||
@@ -93,7 +92,7 @@ std::pair<int, int> toggled_interpolation(int factor, int den,
 
 namespace {
 
-// Ce que dit l'écran après « Skip » : le générique passé, d'après le chapitre où l'on était.
+// What the screen says after "Skip": the credits skipped, according to the chapter one was in.
 i18n::Translated skipped_toast(const ControlsView& view) {
   const auto here = chapter_at(view.chapters, view.position_us);
   switch (here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other) {
@@ -106,7 +105,7 @@ i18n::Translated skipped_toast(const ControlsView& view) {
   }
 }
 
-// Un raccourci change la chaîne pour la séance : play.toml garde ce qu'il avait avant.
+// A shortcut changes the chain for the session: play.toml keeps what it had before.
 void keep_for_file(Chain& to, bool grade, bool rife) {
   if (grade && !to.kept.grade) to.kept.grade = to.running.grade;
   if (rife && !to.kept.rife) to.kept.rife = std::pair{to.running.rife_factor, to.running.rife_factor_den};
@@ -114,7 +113,7 @@ void keep_for_file(Chain& to, bool grade, bool rife) {
 
 // --- Pistes ---
 
-// Piste audio : le pont change de piste à l'époque du seek qui suit, à la position courante.
+// Audio track: the bridge switches track at the epoch of the following seek, at the current position.
 void switch_audio(Chain& to, int track, std::int64_t now_us) {
   if (to.pipeline.tracks().audio_selected == track) return;
   const std::int64_t position = std::max<std::int64_t>(to.session.view().position_us, 0);
@@ -136,8 +135,8 @@ void switch_audio(Chain& to, int track, std::int64_t now_us) {
                           now_us);
 }
 
-// Sous-titres : subs prend la nouvelle piste, un seek à la position courante relit ses paquets. Un fichier
-// externe est lu en entier : pas de seek, l'image ne saute pas (P3.80).
+// Subtitles: subs takes the new track, a seek to the current position reads its packets again. An external
+// file is read whole: no seek, the frame does not jump.
 void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) {
   if (to.pipeline.tracks().subtitle_selected == track) return;
   auto switched = to.pipeline.select_subtitles(track);
@@ -147,8 +146,8 @@ void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) 
     return;
   }
   to.session.set_subtitles(track.has_value());
-  // Coupés : la règle vaut partout ; une piste sans langue ne se reconnaît pas ailleurs, les préréglages
-  // reprennent la main à la vidéo suivante.
+  // Turned off: the rule applies everywhere; a track without a language is not recognized elsewhere, the
+  // presets take over again at the next video.
   if (to.manual_tracks != nullptr) {
     const auto& playing = to.pipeline.subtitles_playing();
     if (!track) {
@@ -171,9 +170,9 @@ void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) 
       now_us);
 }
 
-// --- Réglages en direct ---
+// --- Live settings ---
 
-// B08-14 : la finition (filtre final, débandage, netteté) se pose une fois, même quand plusieurs changent.
+// The finishing (final filter, debanding, sharpening) is applied once, even when several change.
 void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const PlaySettings& r = to.running;
   const bool sharpness = wanted.sharpness != r.sharpness;
@@ -194,10 +193,10 @@ void apply_finish(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
 }
 
-// C08-10 : l'interpolation demandée est refusée pour la séance et ce fichier (StageMemory) : la rallumer
-// rouvrirait la chaîne (écran « Chargement », seek) pour la voir refusée de nouveau ; un avis à la place.
-// « Réessayer » du panneau l'oublie.
-// La source hors des cadences d'anime (source_fit.h) : la réouverture la laisserait aussi sans interpolation.
+// The requested interpolation is refused for the session and this file (StageMemory): turning it back on
+// would reopen the chain ("Loading" screen, seek) to see it refused again; a notice instead. The panel's
+// "Retry" forgets it. A source outside the anime frame rates (source_fit.h): reopening would leave it without
+// interpolation too.
 bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   if (!to.opened.rife_loaded && motion_off_for_rate(wanted, to.opened.source_fps)) {
     to.ui.controls().notify(
@@ -212,8 +211,8 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
   return true;
 }
 
-// Le multiplicateur changé en direct. C08-10 : l'interpolation refusée à l'ouverture ne tourne pas ; un autre
-// facteur n'y change rien, le panneau garde « Réessayer ».
+// The multiplier changed live. An interpolation refused at opening does not run; another factor changes
+// nothing, the panel keeps "Retry".
 void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
   if (wanted.rife_factor >= 2 && !to.opened.rife_loaded) {
@@ -232,12 +231,12 @@ void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
 
 namespace {
 
-// Les choix de l'interpolation qui passent en direct : poses gardées, moins de passes sur les paires fortes.
+// The interpolation choices that apply live: held poses, fewer passes on strong pairs.
 void apply_live_motion(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const PlaySettings& r = to.running;
   Controls& controls = to.ui.controls();
   if (wanted.keep_poses != r.keep_poses) {
-    // « Lisser les dessins tenus » l'emporte sur les poses ; il recharge la chaîne, qui les reprend alors.
+    // "Smooth held drawings" wins over the poses; it reloads the chain, which then takes them back.
     to.live.set_keep_poses(wanted.keep_poses && !smooth_drawings_requested(r));
     controls.notify(wanted.keep_poses ? i18n::ui_tr(("Keep poses: on")) : i18n::ui_tr(("Keep poses: off")),
                     now_us);
@@ -256,9 +255,9 @@ void apply_live_motion(Chain& to, const PlaySettings& wanted, std::int64_t now_u
   }
 }
 
-// Grade et finition agissent sur l'image tenue : sans cette demande, en pause (ou entre deux images neuves)
-// rien ne la recomposerait et le réglage n'apparaîtrait qu'au mouvement suivant. La réduction, et le grade ou
-// le débandage faits avant l'anneau, demandent en pause que la chaîne la recalcule.
+// Grade and finishing act on the held frame: without this request, while paused (or between two new frames)
+// nothing would recompose it and the setting would only appear at the next movement. The reduction, and the
+// grade or debanding done before the ring, ask the chain to recompute it while paused.
 void show_held(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const PlaySettings& r = to.running;
   if (wanted.downscale != r.downscale || grade_changed(wanted, r) || wanted.deband != r.deband) {
@@ -271,7 +270,7 @@ void show_held(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
 
 }  // namespace
 
-// Réglages en direct du menu des paramètres : RIFE, réduction, HDR, son, statistiques.
+// Live settings from the settings menu: RIFE, reduction, HDR, sound, statistics.
 void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   PlaySettings& r = to.running;
   Controls& controls = to.ui.controls();
@@ -291,11 +290,11 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     controls.notify(i18n::ui_tr_format("Downscale: {}", label(wanted.downscale)), now_us);
   }
   if (!same_look_files(wanted, r)) {
-    start_looks(to, wanted);  // lues en fond, posées au tour suivant (tend_looks)
+    start_looks(to, wanted);  // read in the background, applied on the next round (tend_looks)
   }
   const bool grade_moved = grade_changed(wanted, r);
   if (grade_moved) {
-    // SDR ou HDR en direct : la swapchain change d'espace de couleur à la présentation suivante.
+    // SDR or HDR live: the swapchain changes colour space at the next present.
     if (wanted.hdr_native != r.hdr_native) to.screen.set_sdr_output(!wanted.hdr_native);
     set_grade(to, wanted);
     to.black_dirty = true;
@@ -335,7 +334,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   to.dirty = true;
 }
 
-// Raccourcis Ctrl+G, Ctrl+I, Ctrl+0 : la chaîne voulue, en direct si elle le permet.
+// Ctrl+G, Ctrl+I, Ctrl+0 shortcuts: the wanted chain, live if it allows it.
 void switch_chain(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   const Change change = change_between(to.running, wanted, to.opened.rife_loaded, &to.opened);
   if (change.cost == ChangeCost::Reopen) {
@@ -345,16 +344,16 @@ void switch_chain(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
 }
 
-// --- Réouvertures : moteurs, relance, épisode voisin, fichier glissé ---
+// --- Reopenings: engines, restart, neighbouring episode, dropped file ---
 
-// « Appliquer » du panneau, ou des réglages directs qui ne tiennent pas dans la chaîne ouverte : le panneau
-// ne livre en direct que ce qui y tient, ce garde-fou rouvre si un autre chemin en sortait (A08-03).
+// The panel's "Apply", or direct settings that do not fit in the open chain: the panel only delivers live
+// what fits there, this safeguard reopens if another path let one out.
 bool must_reopen(const Chain& to, const ApplySettings& apply) {
   return apply.reopen || !fits(to.opened, apply.settings);
 }
 
-// Onglet Moteurs : la chaîne se ferme pour changer de moteur ou relancer l'assistant, puis se rouvre avec
-// les mêmes réglages au même endroit.
+// Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
+// the same place.
 void ask_engines(Chain& to, EngineChange request) {
   log_channel("app")->info("moteurs : {}", std::holds_alternative<UseEngine>(request)
                                                ? "changement du moteur des réseaux"
@@ -364,8 +363,8 @@ void ask_engines(Chain& to, EngineChange request) {
   to.reopen = to.running;
 }
 
-// « Appliquer (relance le lecteur) » : la chaîne se ferme, play.toml s'écrit, puis le lecteur se relance sur
-// cette vidéo, à cet instant (player.cpp).
+// "Apply (restarts the player)": the chain closes, play.toml is written, then the player restarts on this
+// video, at this instant (player.cpp).
 void ask_restart(Chain& to, const PlaySettings& settings) {
   log_channel("app")->info("paramètres : le lecteur se relance pour les appliquer");
   to.ui.close_settings();
@@ -375,8 +374,8 @@ void ask_restart(Chain& to, const PlaySettings& settings) {
 
 }  // namespace
 
-// L'épisode voisin dans le dossier. Hors du thread de la fenêtre, borné comme la fin d'épisode : un dossier
-// sur un NAS lent ou endormi ne fige pas l'image ni l'interface le temps du parcours.
+// The neighbouring episode in the folder. Off the window's thread, bounded like the end of an episode: a
+// folder on a slow or sleeping NAS does not freeze the frame or the interface during the scan.
 void step_episode(Chain& to, int direction, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
   constexpr std::chrono::milliseconds kFolderLimit{5000};
@@ -404,11 +403,11 @@ void step_episode(Chain& to, int direction, std::int64_t now_us) {
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
   const std::string name = core::to_utf8(drop.path.filename());
   if (drop.kind == DropKind::Video && same_video_file(drop.path, to.file)) {
-    // La vidéo en cours, glissée ou transmise encore une fois : rouvrir la chaîne ne changerait rien.
+    // The current video, dropped or passed again: reopening the chain would change nothing.
     log_channel("app")->info("fichier glissé déjà en lecture, ignoré : {}", name);
     return;
   }
-  if (drop.kind == DropKind::Video) {  // une autre vidéo : la chaîne se ferme pour elle
+  if (drop.kind == DropKind::Video) {  // another video: the chain closes for it
     log_channel("app")->info("fichier glissé : {}", name);
     to.next_file = drop.path;
     to.reopen = to.running;
@@ -421,8 +420,7 @@ void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
       switch_subtitles(to, *added, now_us);
       return;
     }
-    // B08-11 : des sous-titres illisibles ne sont pas « ni une vidéo ni des sous-titres » ; la raison va au
-    // journal.
+    // Unreadable subtitles are not "neither a video nor subtitles"; the reason goes to the log.
     log_channel("app")->warn("sous-titres glissés refusés : {} ({})", name, added.error().detail);
     to.ui.controls().notify(
         i18n::ui_tr_format("Subtitles refused ({}): {}", visible_error(added.error()), name), now_us);
@@ -450,7 +448,7 @@ void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::
   to.session.set_tracks(to.pipeline.describe());
 }
 
-// --- Actions de l'utilisateur ---
+// --- User actions ---
 
 namespace {
 
@@ -461,8 +459,7 @@ void start_calibration(Chain& to) {
   to.reopen = to.running;
 }
 
-// « Réessayer » (décision 10) : les étages refusés sont oubliés, la chaîne se rouvre telle qu'elle est
-// demandée.
+// "Retry": the refused stages are forgotten, the chain reopens as it is requested.
 void retry_stages(Chain& to) {
   log_channel("app")->info("réessayer : les étages refusés sont oubliés, la chaîne se rouvre");
   if (to.stages != nullptr) to.stages->forget();
@@ -470,8 +467,8 @@ void retry_stages(Chain& to) {
   to.reopen = to.running;
 }
 
-// Le bouton « précédent » de la barre : au début de l'épisode s'il a joué plus de 3 s, sinon l'épisode
-// d'avant, comme une piste de lecteur audio. Maj+N va toujours à l'épisode d'avant.
+// The bar's "previous" button: to the start of the episode if it has played more than 3 s, otherwise the
+// episode before, like a track in an audio player. Shift+N always goes to the episode before.
 void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) {
   if (const ControlsView view = to.session.view();
       step.restart_first && step.direction < 0 && view.position_us > kChapterRestartUs) {
@@ -483,7 +480,7 @@ void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) 
   step_episode(to, step.direction, now_us);
 }
 
-// Chapitre voisin ; aux bords, le début ou la fin de l'épisode.
+// Neighbouring chapter; at the edges, the start or the end of the episode.
 void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   const ControlsView view = to.session.view();
   const auto target = chapter_step_target(view.chapters, view.position_us, view.duration_us, direction);
@@ -501,7 +498,7 @@ void step_chapter(Chain& to, int direction, std::int64_t now_us) {
   }
 }
 
-// Un autre fichier à ouvrir (accueil, glisser-déposer, épisode choisi) : la chaîne se rouvre avec lui.
+// Another file to open (home, drag and drop, chosen episode): the chain reopens with it.
 void play_file(Chain& to, const PlayFile& play) {
   log_channel("app")->info("lecture de {}", file_for_log(play.file));
   to.next_file = play.file;
@@ -512,7 +509,7 @@ void play_file(Chain& to, const PlayFile& play) {
 
 }  // namespace
 
-// Une action du clavier ou de l'interface. La barre paraît aussi après un seek au clavier.
+// A keyboard or interface action. The bar also appears after a keyboard seek.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void apply(const Input& input, Chain& to, std::int64_t now_us) {
   Session& session = to.session;
@@ -542,7 +539,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               if (!motion_held_off(to, wanted, now_us)) switch_chain(to, wanted, now_us);
               return;
             }
-            if (std::holds_alternative<cmd::ProcessingOff>(command)) {  // B08-05 : SPAN et finition restent
+            if (std::holds_alternative<cmd::ProcessingOff>(command)) {  // SPAN and finishing stay
               PlaySettings wanted = to.running;
               wanted.grade = false;
               wanted.rife_factor = 0;
@@ -559,7 +556,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
             session.command(command);
             if (std::holds_alternative<cmd::SeekRelative>(command)) controls.activity(now_us);
-            if (std::holds_alternative<cmd::SetVolume>(command)) {  // curseur de la barre
+            if (std::holds_alternative<cmd::SetVolume>(command)) {  // the bar's slider
               to.running.volume = controls.volume();
               to.ui.set_running(to.running);
               to.dirty = true;
@@ -611,7 +608,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           [&](const TakeScreenshot& shot) { screen.screenshot_next(shot.subtitles); },
           [&](const SkipCredits&) {
             const ControlsView view = session.view();
-            // P3.82 : seulement dans un chapitre de générique, jamais un saut à l'aveugle.
+            // Only in a credits chapter, never a blind jump.
             const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
             if (!credits) {
               controls.notify(i18n::ui_tr("No credits chapter here"), now_us);
@@ -631,13 +628,13 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           },
           [&](const ToggleSettings&) { to.ui.toggle_settings(); },
           [&](const ApplySettings& apply) {
-            // Le menu qui change un de ces réglages le choisit pour de bon ; sinon le raccourci reste.
+            // The menu that changes one of these settings chooses it for good; otherwise the shortcut stays.
             if (apply.settings.grade != to.running.grade) to.kept.grade.reset();
             if (apply.settings.rife_factor != to.running.rife_factor ||
                 apply.settings.rife_factor_den != to.running.rife_factor_den)
               to.kept.rife.reset();
             if (must_reopen(to, apply)) {
-              // Le raccourci de séance tient, play.toml n'en garde rien (Player::kept, A08-04).
+              // The session shortcut holds, play.toml keeps nothing of it (Player::kept).
               log_channel("app")->info("paramètres : réouverture de la chaîne");
               to.reopen = apply.settings;
             } else {
@@ -651,7 +648,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             log_channel("app")->info("export demandé : la lecture se ferme pendant l'export");
             to.ui.close_settings();
             to.export_job = start.job;
-            // P3.90 : les pistes et le délai audio de la lecture passent dans le fichier.
+            // The playback's tracks and audio delay go into the file.
             const TrackMenu& tracks = to.pipeline.tracks();
             to.export_job->copies = {.audio = tracks.audio_selected.value_or(-1),
                                      .subtitle = tracks.subtitle_selected.value_or(-1) < kExternalSubtitleBase
@@ -666,7 +663,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
       input);
 }
 
-// --- Bilan de fin (--stats) ---
+// --- End summary (--stats) ---
 
 void log_summary(const Session& session) {
   const FrameStats& stats = session.stats();

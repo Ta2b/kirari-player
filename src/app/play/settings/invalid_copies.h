@@ -1,5 +1,5 @@
-// Les copies « <nom>.invalide-AAAAMMJJ-HHMMSS » d'un fichier de réglages mis de côté : sans plafond, un
-// disque qui abîme play.toml à chaque coupure en laisserait une par séance (C36-10).
+// The "<name>.invalide-YYYYMMDD-HHMMSS" copies of a settings file set aside: without a cap, a disk that
+// damages play.toml at each power cut would leave one per session.
 #pragma once
 
 #include <cstddef>
@@ -9,7 +9,7 @@ namespace kirari::app::play {
 
 inline constexpr std::size_t kKeptInvalidCopies = 3;
 
-// Ne garde que les kept copies les plus récentes de path (l'horodatage du nom se trie comme la date).
+// Only keeps the kept most recent copies of path (the name's timestamp sorts like the date).
 void prune_invalid_copies(const std::filesystem::path& path, std::size_t kept = kKeptInvalidCopies);
 
 }  // namespace kirari::app::play

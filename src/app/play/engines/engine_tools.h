@@ -1,5 +1,5 @@
-// Outils du système : curl à des emplacements connus (le lanceur ne cherche pas dans PATH), et le
-// proxy du système que curl doit prendre.
+// System tools: curl at known locations (the launcher does not search the PATH), and the system proxy curl
+// must take.
 #pragma once
 
 #include <filesystem>
@@ -12,22 +12,21 @@ namespace kirari::app::play {
 
 std::optional<std::filesystem::path> system_tool(std::string_view name);
 
-// Ce que curl demande pour passer comme le système sous Windows : le proxy manuel ou celui d'un script PAC
-// (détection automatique comprise, B06-08), et la révocation du certificat vérifiée au mieux
-// (--ssl-revoke-best-effort) : Schannel refuse sinon toute connexion dont la révocation ne se vérifie pas
-// (antivirus qui inspecte le HTTPS, OCSP bloqué ; A06-13). Sous Linux, le proxy manuel de KDE (kde_proxy).
+// What curl needs to pass like the system under Windows: the manual proxy or that of a PAC script (automatic
+// detection included), and certificate revocation checked on a best-effort basis (--ssl-revoke-best-effort):
+// Schannel otherwise refuses any connection whose revocation cannot be checked (an antivirus that inspects
+// HTTPS, blocked OCSP). Under Linux, KDE's manual proxy (kde_proxy).
 std::vector<std::string> curl_system_args(std::string_view url = {});
-// L'hôte d'une URL (« github.com » pour « https://github.com/x »), vide sans « :// » : le proxy se demande
-// pour lui.
+// A URL's host ("github.com" for "https://github.com/x"), empty without "://": the proxy is asked for it.
 std::string url_host(std::string_view url);
-// Le proxy manuel de Windows (« hôte:port », ou la valeur https= d'une liste par protocole) ; rien sans proxy
-// manuel ou hors Windows. Exposé pour les tests.
+// Windows' manual proxy ("host:port", or the https= value of a per-protocol list); nothing without a manual
+// proxy or outside Windows. Exposed for the tests.
 std::optional<std::string> proxy_from_setting(std::string_view setting);
-// Le proxy manuel réglé dans KDE (C34-12), lu dans le texte de ~/.config/kioslaverc : groupe
-// [Proxy Settings], ProxyType=1, httpsProxy (sinon httpProxy), que KDE écrit « http://hôte 3128 ». Rien pour
-// un autre type (aucun, script PAC, détection, variables d'environnement, que curl lit déjà). Une session KDE
-// n'exporte pas ce réglage aux applications lancées du menu : sans lui, les téléchargements échoueraient
-// derrière un proxy d'entreprise sous KDE, là où ils passent sous Windows. Pur.
+// The manual proxy set in KDE, read from the text of ~/.config/kioslaverc: group [Proxy Settings],
+// ProxyType=1, httpsProxy (otherwise httpProxy), which KDE writes "http://host 3128". Nothing for another
+// type (none, PAC script, detection, environment variables, which curl already reads). A KDE session does not
+// export this setting to applications launched from the menu: without it, downloads would fail behind a
+// corporate proxy under KDE, where they pass under Windows. Pure.
 std::optional<std::string> kde_proxy(std::string_view kioslaverc);
 
 }  // namespace kirari::app::play

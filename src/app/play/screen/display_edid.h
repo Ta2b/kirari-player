@@ -1,13 +1,13 @@
-// L'écran tel que son EDID le décrit (Linux : /sys/class/drm/<sortie>/edid ; Windows : le registre
-// des écrans présents, par SetupAPI ; les deux lisibles sans droits) :
-// nom, bloc HDR statique de CTA-861 (PQ, luminances), et s'il est OLED, dans l'ordre du plan :
-//   1. DisplayID 2.0, bloc 0x21 (paramètres de l'écran), octet 0x1E, bits 6:4 = 010b : définitif ;
-//   2. table des modèles connus, par fabricant et product id EDID ou par nom ;
-//   3. heuristique EDID : noir ≤ 0,001 nit ou code ≤ 2, et plein écran ≤ 0,5 × pic, les trois annoncés (un
-//      mini-LED peut annoncer un noir quasi nul ; le réglage « vrai noir » du menu reste maître) ;
-//   4. sinon, inconnu.
-// Le pic vient de CTA, sinon de DisplayID ; le noir, du même bloc que le pic quand il le donne.
-// Sans dépendance : libdisplay-info n'est pas dans le préfixe des dépendances.
+// The screen as its EDID describes it (Linux: /sys/class/drm/<output>/edid; Windows: the registry of present
+// screens, through SetupAPI; both readable without privileges): name, CTA-861 static HDR block (PQ,
+// luminances), and whether it is OLED, in this order:
+// 1. DisplayID 2.0, block 0x21 (display parameters), byte 0x1E, bits 6:4 = 010b: definitive;
+// 2. table of known models, by vendor and EDID product id or by name;
+// 3. EDID heuristic: black ≤ 0.001 nit or code ≤ 2, and full screen ≤ 0.5 × peak, all three announced (a
+//    mini-LED can announce an almost null black; the menu's "true black" setting stays in charge);
+// 4. otherwise, unknown.
+// The peak comes from CTA, otherwise from DisplayID; the black, from the same block as the peak when it gives
+// one. No dependency: libdisplay-info is not in the dependency prefix.
 #pragma once
 
 #include <cstdint>
@@ -24,97 +24,97 @@ namespace kirari::app::play {
 enum class OledSource : std::uint8_t { DisplayId, KnownModel, Heuristic, Unknown };
 
 struct DisplayFacts {
-  std::string connector;                     // « card1-DP-1 »
-  std::string name;                          // descripteur 0xFC : « MAG 272U E16 »
-  std::string manufacturer;                  // identifiant PNP : « CND »
-  std::uint16_t product = 0;                 // product id EDID : 0x8CD7
-  std::string panel;                         // technologie connue : « QD-OLED », vide sinon
-  bool pq = false;                           // EOTF ST 2084 annoncée
-  std::optional<double> peak_nits;           // contenu max désiré (CTA) ou pic de DisplayID
-  std::optional<double> frame_average_nits;  // moyenne d'image max (CTA)
-  std::optional<double> min_nits;            // noir annoncé, du bloc qui donne le pic
+  std::string connector;                     // "card1-DP-1"
+  std::string name;                          // 0xFC descriptor: "MAG 272U E16"
+  std::string manufacturer;                  // PNP identifier: "CND"
+  std::uint16_t product = 0;                 // EDID product id: 0x8CD7
+  std::string panel;                         // known technology: "QD-OLED", empty otherwise
+  bool pq = false;                           // EOTF ST 2084 announced
+  std::optional<double> peak_nits;           // desired max content (CTA) or DisplayID peak
+  std::optional<double> frame_average_nits;  // max frame average (CTA)
+  std::optional<double> min_nits;            // announced black, from the block that gives the peak
   std::optional<double> full_frame_nits;     // luminance tenue plein champ (DisplayID 2.0, bloc 0x21)
-  std::optional<int> min_code;               // octet du noir dans le bloc CTA (0 : noir parfait)
-  // Ce que chaque bloc annonce, avant le choix ci-dessus (A11-11) : le journal les montre côte à côte quand
-  // les deux blocs parlent, pour décider d'une seule source par grandeur sur un écran réel.
+  std::optional<int> min_code;               // black byte in the CTA block (0: perfect black)
+  // What each block announces, before the choice above: the log shows them side by side when both blocks
+  // speak, to settle on a single source per quantity on a real screen.
   std::optional<double> cta_peak_nits;
   std::optional<double> cta_min_nits;
   std::optional<double> displayid_peak_nits;
   std::optional<double> displayid_min_nits;
-  std::optional<bool> displayid_oled;  // bloc 0x21 lu : AMOLED ou non
+  std::optional<bool> displayid_oled;  // block 0x21 read: AMOLED or not
   bool oled = false;
-  // Fréquence variable (VRR) utilisable : propriété DRM vrr_capable sous Linux (le compositeur
-  // l'arme à son gré, KDE en plein écran) ; sous Windows, la plage VRR de l'EDID (vrr_range), jamais la
-  // présentation sans vsync (DXGI_FEATURE_PRESENT_ALLOW_TEARING), que tout Windows 10 offre même sur un écran
-  // 60 Hz fixe. Rien : inconnu.
+  // Usable variable refresh rate (VRR): DRM property vrr_capable under Linux (the compositor arms it as it
+  // pleases, KDE in full screen); under Windows, the EDID's VRR range (vrr_range), never presentation without
+  // vsync (DXGI_FEATURE_PRESENT_ALLOW_TEARING), which every Windows 10 offers even on a fixed 60 Hz screen.
+  // Nothing: unknown.
   std::optional<bool> vrr;
-  // VRR armé maintenant par le compositeur (VRR_ENABLED du CRTC sous Linux) ou le pilote (NVAPI sous Windows,
-  // rempli par window_display de host_facts.h). Rien : inconnu (AMD ou Intel sous Windows : le retour de
-  // présentation le dit, 6.10).
+  // VRR armed now by the compositor (the CRTC's VRR_ENABLED under Linux) or the driver (NVAPI under Windows,
+  // filled in by window_display in host_facts.h). Nothing: unknown (AMD or Intel under Windows: the
+  // presentation feedback says it).
   std::optional<bool> vrr_armed;
-  // Fréquence verticale minimale du descripteur de plage 0xFD de l'EDID (Hz), qu'il annonce ou non une
-  // fréquence variable : le plancher du VRR quand vrr_range manque.
+  // Minimal vertical frequency of the EDID's 0xFD range descriptor (Hz), whether or not it announces a
+  // variable frequency: the VRR floor when vrr_range is missing.
   std::optional<int> vrr_min_hz;
-  // La plage de fréquence variable que l'écran annonce (12.2), dans l'ordre : DisplayID 2.0 bloc 0x2B
-  // (Adaptive-Sync), bloc AMD FreeSync de CTA-861, HF-VSDB HDMI 2.1 (VRRmin, VRRmax), puis le descripteur
-  // 0xFD d'un EDID 1.4 qui se dit à fréquence continue (octet 0x18, bit 0). Une plage de 10 Hz ou moins
-  // n'en est pas une. Rien : l'écran n'annonce pas de VRR.
+  // The variable frequency range the screen announces, in order: DisplayID 2.0 block 0x2B (Adaptive-Sync),
+  // CTA-861's AMD FreeSync block, HDMI 2.1 HF-VSDB (VRRmin, VRRmax), then the 0xFD descriptor of an EDID 1.4
+  // that says it is continuous-frequency (byte 0x18, bit 0). A range of 10 Hz or less is not one. Nothing:
+  // the screen announces no VRR.
   struct VrrRange {
     int min_hz = 0;
     int max_hz = 0;
     friend bool operator==(const VrrRange&, const VrrRange&) = default;
   };
   std::optional<VrrRange> vrr_range;
-  // Le plancher du VRR (Hz) : celui de vrr_range, sinon vrr_min_hz, sinon 0.
+  // The VRR floor (Hz): that of vrr_range, otherwise vrr_min_hz, otherwise 0.
   int vrr_floor_hz() const { return vrr_range ? vrr_range->min_hz : vrr_min_hz.value_or(0); }
-  // Primaires et blanc des octets 0x19 à 0x22 du bloc de base (10 bits : (fort << 2 | faible) / 1024),
-  // gardés seulement si le blanc est à ±0,01 de D65.
+  // Primaries and white from bytes 0x19 to 0x22 of the base block (10 bits: (high << 2 | low) / 1024), only
+  // kept if the white is within ±0.01 of D65.
   std::optional<render::Chromaticities> primaries;
   OledSource source = OledSource::Unknown;
 };
 
-// Ce que dit un EDID (128 octets par bloc, extensions comprises) ; un bloc illisible est ignoré.
+// What an EDID says (128 bytes per block, extensions included); an unreadable block is ignored.
 DisplayFacts parse_edid(std::span<const std::uint8_t> edid);
-// « MAG 272U E16 · HDR10, pic 1037 nits, moyenne 265, noir 0,00064 nit · OLED : non (EDID) »
+// "MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · OLED: no (EDID)"
 std::string describe(const DisplayFacts& display);
-// Pour le journal, à la suite de describe : vide tant qu'un seul bloc de l'EDID annonce le pic ou le noir ;
-// sinon ce que dit chacun, ce qui est retenu (pic du CTA et noir du même bloc), et ce que DisplayID d'abord
-// donnerait (comme pour l'OLED).
+// For the log, after describe: empty as long as a single EDID block announces the peak or the black;
+// otherwise what each one says, what is kept (CTA's peak and the black from the same block), and what
+// DisplayID first would give (as for OLED).
 std::string luminance_sources(const DisplayFacts& display);
-// La ligne du journal : describe, puis luminance_sources.
+// The log line: describe, then luminance_sources.
 std::string describe_for_log(const DisplayFacts& display);
-// Le VRR armé à cet instant pour ce connecteur (« card1-DP-1 »), sans relire l'EDID : connector_id dans
-// sysfs, puis /dev/dri/cardN, GETCONNECTOR, GETENCODER et la propriété VRR_ENABLED du CRTC
-// (B34-14). Rien hors Linux ou si le système ne le dit pas.
+// VRR armed right now for this connector ("card1-DP-1"), without reading the EDID again: connector_id in
+// sysfs, then /dev/dri/cardN, GETCONNECTOR, GETENCODER and the CRTC's VRR_ENABLED property. Nothing outside
+// Linux or if the system does not say.
 std::optional<bool> vrr_armed_now(std::string_view connector);
 
-// L'état armé lu dans DRM (B11-01), pur. Sans CRTC (sortie éteinte), rien n'est armé ; VRR_ENABLED absente
-// (descripteur sans DRM_CLIENT_CAP_ATOMIC, pilote sans VRR) est un état inconnu, jamais « non armé ».
+// The armed state read in DRM, pure. Without a CRTC (output off), nothing is armed; VRR_ENABLED missing
+// (descriptor without DRM_CLIENT_CAP_ATOMIC, driver without VRR) is an unknown state, never "not armed".
 constexpr std::optional<bool> vrr_armed_from(std::uint32_t crtc, std::optional<std::uint64_t> vrr_enabled) {
   if (crtc == 0) return false;
   if (!vrr_enabled) return std::nullopt;
   return *vrr_enabled != 0;
 }
 
-// L'écran de `found` que nomme `wanted` (le nom que SDL donne à l'écran de la fenêtre). Pur (A11-03).
-// Dans l'ordre : le connecteur nommé en toutes lettres (« DP-2 » pour « card1-DP-2 »), puis le nom de
-// l'EDID. Deux écrans du même modèle portent le même nom : si le premier gagnait, son connecteur passerait
-// pour celui de la fenêtre (VRR armé et réglages KWin de l'autre écran). L'EDID commun est rendu, sans
-// connecteur ni état propre à une sortie : inconnu plutôt que faux. Sans aucun nom reconnu, le premier.
+// The screen of `found` that `wanted` names (the name SDL gives the window's screen). Pure. In order: the
+// connector named in full ("DP-2" for "card1-DP-2"), then the EDID's name. Two screens of the same model
+// carry the same name: if the first won, its connector would pass for the window's (VRR armed and KWin
+// settings of the other screen). The common EDID is returned, without a connector or a state specific to an
+// output: unknown rather than wrong. Without any recognized name, the first.
 //
-// instance (Windows, B34-02) : le chemin d'interface du moniteur de la fenêtre (EnumDisplayDevices,
-// EDD_GET_DEVICE_INTERFACE_NAME), ou son identifiant d'instance. L'écran dont le connecteur (l'identifiant
-// d'instance de SetupAPI) lui correspond passe devant les noms : deux écrans du même modèle, un nom SDL
-// générique (« Generic PnP Monitor ») ou un EDID sans nom ne font pas lire l'EDID d'un autre écran.
+// instance (Windows): the interface path of the window's monitor (EnumDisplayDevices,
+// EDD_GET_DEVICE_INTERFACE_NAME), or its instance identifier. The screen whose connector (SetupAPI's instance
+// identifier) matches it goes before the names: two screens of the same model, a generic SDL name ("Generic
+// PnP Monitor") or an EDID without a name do not make another screen's EDID be read.
 std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found, std::string_view wanted,
                                          std::string_view instance = {});
-// L'écran branché (Linux : /sys/class/drm/*-*/status = connected ; Windows : présent) que pick_display
-// retient parmi tous. Rien si aucun EDID ne se lit, et toujours rien sur macOS.
+// The connected screen (Linux: /sys/class/drm/*-*/status = connected; Windows: present) that pick_display
+// chooses among all. Nothing if no EDID reads, and always nothing on macOS.
 std::optional<DisplayFacts> read_display(std::string_view wanted, std::string_view instance = {});
 
-// « \\?\DISPLAY#GSM5B08#5&2a0b3e4c&0&UID4352#{e6f07b5f-…} » (chemin d'interface) ou
-// « DISPLAY\GSM5B08\5&2A0B3E4C&0&UID4352 » (identifiant d'instance) : les deux rendent le second, en
-// capitales, pour les comparer. Pur.
+// "\\?\DISPLAY#GSM5B08#5&2a0b3e4c&0&UID4352#{e6f07b5f-…}" (interface path) or
+// "DISPLAY\GSM5B08\5&2A0B3E4C&0&UID4352" (instance identifier): both return the second, in capitals, to
+// compare them. Pure.
 std::string monitor_instance_from_interface(std::string_view path);
 
 }  // namespace kirari::app::play

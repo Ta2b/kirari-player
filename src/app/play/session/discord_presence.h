@@ -1,9 +1,9 @@
-// L'épisode regardé montré sur Discord (lot 9, réglage désactivé par défaut) : « Regarde Kirari », la série
-// et l'épisode, avec le temps restant. La série vient d'AniList quand elle y est trouvée (series_lookup.h),
-// sinon du titre lu dans le nom du fichier, entier ; le nom du fichier seulement si aucun épisode n'y est lu
-// (un nom tronqué tromperait plus qu'il n'aide). L'application Discord est cherchée en local toutes les 15 s
-// (discord_ipc.h), sans attendre le réseau ; un fil à part lui parle, la boucle de lecture ne fait que poser
-// ce qu'elle montre.
+// The episode being watched shown on Discord (setting off by default): "Watching Kirari", the series and the
+// episode, with the remaining time. The series comes from AniList when it is found there (series_lookup.h),
+// otherwise from the title read in the file name, whole; the file name only if no episode is read in it (a
+// truncated name would mislead more than help). The Discord application is looked for locally every 15 s
+// (discord_ipc.h), without waiting for the network; a separate thread talks to it, the playback loop only
+// posts what it shows.
 #pragma once
 
 #include <chrono>
@@ -21,34 +21,34 @@
 
 namespace kirari::app::play {
 
-// L'application « Kirari » déclarée chez Discord (portail des développeurs de Discord) ; un
-// identifiant public, comme chez tous les lecteurs qui le font.
+// The "Kirari" application registered with Discord (Discord's developer portal); a public identifier, as with
+// every player that does it.
 inline constexpr std::string_view kDiscordClientId = "1578330862087307296";
-// L'image de l'activité : la ressource « kirari » de l'application.
+// The activity's image: the application's "kirari" asset.
 inline constexpr std::string_view kDiscordImage = "kirari";
 
-// Les deux lignes de l'activité : la série (ou le fichier), puis la saison et l'épisode.
+// The activity's two lines: the series (or the file), then the season and the episode.
 struct DiscordLines {
   std::string details;
   std::string state;
   bool operator==(const DiscordLines&) const = default;
 };
 
-// Le titre dit déjà la saison (« Season 2 », « Part 2 », « II », « 2nd Season », un « 2 » final) : on ne
-// l'écrit pas une seconde fois.
+// The title already says the season ("Season 2", "Part 2", "II", "2nd Season", a final "2"): it is not
+// written a second time.
 bool title_says_season(std::string_view title, int season);
 DiscordLines discord_lines(const std::filesystem::path& file, const std::optional<EpisodeName>& name,
                            const std::optional<AniListSeries>& series, bool paused);
 
-// Ce que la lecture montre : les lignes, et la fin de l'épisode si elle avance (rien en pause).
+// What playback shows: the lines, and the end of the episode if it is moving (nothing while paused).
 struct DiscordShown {
   DiscordLines lines;
-  std::optional<std::int64_t> start_ms;  // heure Unix du début de l'épisode, à cette vitesse
+  std::optional<std::int64_t> start_ms;  // Unix time of the episode's start, at this speed
   std::optional<std::int64_t> end_ms;
   bool operator==(const DiscordShown&) const = default;
 };
 
-// La commande SET_ACTIVITY ; sans shown, l'activité effacée.
+// The SET_ACTIVITY command; without shown, the activity cleared.
 std::string discord_activity_command(const std::optional<DiscordShown>& shown, long pid,
                                      std::string_view nonce);
 
@@ -59,8 +59,8 @@ class DiscordPresence {
   DiscordPresence(const DiscordPresence&) = delete;
   DiscordPresence& operator=(const DiscordPresence&) = delete;
 
-  // Ce qu'il faut montrer ; rien : l'activité effacée (réglage coupé, accueil). Le fil part au premier appel
-  // qui montre quelque chose. Un temps qui glisse de moins de 2 s ne renvoie rien.
+  // What to show; nothing: the activity cleared (setting off, home screen). The thread starts at the first
+  // call that shows something. A time that slides by less than 2 s sends nothing.
   void show(std::optional<DiscordShown> shown);
 
  private:
@@ -69,7 +69,7 @@ class DiscordPresence {
   std::mutex mutex_;
   std::condition_variable_any changed_;
   std::optional<DiscordShown> wanted_;
-  bool asked_ = false;  // wanted_ a changé depuis le dernier envoi
+  bool asked_ = false;  // wanted_ has changed since the last send
   std::jthread thread_;
 };
 

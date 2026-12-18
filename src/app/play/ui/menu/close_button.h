@@ -1,11 +1,11 @@
-// La croix qui ferme le panneau des réglages. Celle d'ImGui, au survol, posait un petit carré bleu à angles
-// vifs collé à la croix ; celle-ci prend le survol des boutons ronds de la barre : un disque clair centré.
+// The cross that closes the settings panel. ImGui's, on hover, put a small blue square with sharp corners
+// stuck to the cross; this one takes the hover of the bar's round buttons: a centred light disc.
 #pragma once
 
 namespace kirari::app::play::panel {
 
-// Juste après ImGui::Begin d'une fenêtre ouverte sans p_open : trace la croix à la place de celle d'ImGui,
-// dans la barre de titre, et rend true au clic.
+// Right after ImGui::Begin of a window opened without p_open: draws the cross in place of ImGui's, in the
+// title bar, and returns true on click.
 bool close_button();
 
 }  // namespace kirari::app::play::panel

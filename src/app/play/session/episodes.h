@@ -1,5 +1,5 @@
-// L'épisode suivant ou précédent d'une série : les vidéos du même dossier, dans l'ordre « naturel »
-// des noms (« ep2 » avant « ep10 »), comme les rangerait un explorateur de fichiers.
+// The next or previous episode of a series: the videos of the same folder, in the "natural" order of names
+// ("ep2" before "ep10"), as a file manager would sort them.
 #pragma once
 
 #include <chrono>
@@ -10,18 +10,17 @@
 
 namespace kirari::app::play {
 
-// Compare deux noms en lecture naturelle : les chiffres consécutifs forment un nombre, la casse ne
-// compte pas. Négatif, nul ou positif comme strcmp.
+// Compares two names in natural reading: consecutive digits form a number, case does not count. Negative,
+// zero or positive like strcmp.
 int natural_compare(std::string_view a, std::string_view b);
 
-// La vidéo voisine de `current` dans son dossier (direction +1 : la suivante, −1 : la précédente),
-// ou rien au bout de la liste ou si le dossier ne se lit pas. N'entrent que les extensions
-// vidéo connues (default_player.h).
+// The video next to `current` in its folder (direction +1: the next one, −1: the previous one), or nothing at
+// the end of the list or if the folder cannot be read. Only known video extensions enter (default_player.h).
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction);
 
-// P3.27 : un fichier encore en téléchargement. Sa fin lue n'est pas la fin de la vidéo : s'il a grandi depuis
-// l'ouverture, ou grandit pendant une courte attente (écrit dans les 10 dernières secondes), la lecture le
-// rouvre au même endroit, durée relue, au lieu d'enchaîner l'épisode suivant.
+// A file still being downloaded. Its read end is not the end of the video: if it has grown since opening, or
+// grows during a short wait (written in the last 10 seconds), playback reopens it at the same place, duration
+// read again, instead of moving on to the next episode.
 struct GrowingFile {
   std::uintmax_t size = 0;
   static GrowingFile of(const std::filesystem::path& file);

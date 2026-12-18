@@ -1,7 +1,7 @@
-// Les polices de l'interface. La principale est embarquée dans le lecteur (Inter, third_party/inter) : le
-// menu, la barre et le compteur de FPS ont le même dessin sous Linux, Windows et macOS, quelle que soit la
-// police du bureau (Noto Sans sous Fedora, plus large que Segoe UI). Les polices du système ne servent qu'aux
-// glyphes qu'Inter n'a pas : japonais, chinois, coréen, symboles.
+// The interface fonts. The main one is embedded in the player (Inter, third_party/inter): the menu, the bar
+// and the FPS counter look the same on Linux, Windows and macOS, whatever the desktop font (Noto Sans on
+// Fedora, wider than Segoe UI). System fonts only serve the glyphs Inter lacks: Japanese, Chinese, Korean,
+// symbols.
 #pragma once
 
 #include <array>
@@ -17,48 +17,49 @@ struct ImFontAtlas;
 
 namespace kirari::app::play {
 
-// Inter 4.1, Regular (third_party/inter, SIL OFL 1.1), octet pour octet.
+// Inter 4.1, Regular (third_party/inter, SIL OFL 1.1), byte for byte.
 extern const std::string_view kUiFontTtf;
-// Son nom de famille, pour libass (osd_text.cpp).
+// Its family name, for libass (osd_text.cpp).
 inline constexpr std::string_view kUiFontFamily = "Inter";
-// Pixels à l'échelle 1, multipliés par l'échelle de l'écran. Inter a un œil plus grand que Segoe UI
-// (hauteur d'x 0,546 em contre 0,500) : 16 px d'Inter ont la taille de 17 px de Segoe UI.
+// Pixels at scale 1, multiplied by the screen scale. Inter has a larger x-height than Segoe UI (0.546 em
+// against 0.500): 16 px of Inter are the size of 17 px of Segoe UI.
 inline constexpr float kUiFontSize = 16.0F;
 
-// Une police du système, lue en mémoire : son fichier et son numéro dans une collection (.ttc).
+// A system font, read into memory: its file and its number in a collection (.ttc).
 struct FontFile {
   std::string path;
   int index = 0;
-  std::shared_ptr<const MappedFile> data;  // projeté (P4.19)
+  std::shared_ptr<const MappedFile> data;  // mapped
 };
 
-// Les polices de repli du système, dans l'ordre de fusion (fontconfig hors Windows, la table plus bas sous
-// Windows). Lent à froid : appelée sur un thread (FontSearch, ui.h).
+// The system fallback fonts, in merge order (fontconfig outside Windows, the table below on Windows). Slow
+// when cold: called on a thread (FontSearch, ui.h).
 std::vector<FontFile> search_fonts();
 
-// La police embarquée, puis fallbacks fusionnés derrière elle ; bold : la même, épaissie par FreeType (titres
-// des infobulles, panel_tip.cpp), nullptr sans FreeType. fallbacks doit vivre autant que l'atlas.
+// The embedded font, then fallbacks merged behind it; bold: the same, emboldened by FreeType (tooltip titles,
+// panel_tip.cpp), nullptr without FreeType. fallbacks must live as long as the atlas.
 void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold);
 
 struct WindowsFontGroup {
-  std::string_view role;                  // pour le journal
-  bool required = false;                  // sans elle, aucune police de repli
-  std::array<const wchar_t*, 4> files{};  // la première qui se lit sert ; nullptr : fin de liste
+  std::string_view role;                  // for the log
+  bool required = false;                  // without it, no fallback font
+  std::array<const wchar_t*, 4> files{};  // the first one that reads is used; nullptr: end of list
 };
 
-// Sous Windows, où il n'y a pas de fontconfig, les polices de repli que Windows 10 et 11 installent toujours,
-// par groupe, dans l'ordre où ImGui les fusionne (un glyphe vient du premier groupe qui l'a) :
-// - Segoe UI (latin accentué, grec, cyrillique), pour ce qui manquerait à Inter ;
-// - Yu Gothic pour le japonais des titres de pistes (Meiryo ou MS Gothic à défaut), avant le chinois : les
-//   idéogrammes communs gardent leur dessin japonais ;
-// - Malgun Gothic pour le coréen et Microsoft YaHei pour le chinois, sans lesquelles une piste « 한국어 »
-//   ou un titre chinois s'afficheraient en carrés (A24-23) ;
-// - Segoe UI Symbol pour les symboles (▶, filets).
-// Hors Windows la table ne sert qu'au test.
+// On Windows, where there is no fontconfig, the fallback fonts that Windows 10 and 11 always install, by
+// group, in the order ImGui merges them (a glyph comes from the first group that has it):
+// - Segoe UI (accented Latin, Greek, Cyrillic), for whatever Inter lacks;
+// - Yu Gothic for Japanese track titles (Meiryo or MS Gothic failing that), before Chinese: common ideograms
+//   keep their Japanese shape;
+// - Malgun Gothic for Korean and Microsoft YaHei for Chinese, without which a "한국어" track or a Chinese
+// title
+//   would show as boxes;
+// - Segoe UI Symbol for symbols (▶, rules).
+// Outside Windows the table only serves the test.
 inline constexpr std::array<WindowsFontGroup, 5> kWindowsFonts{{
     {.role = "latin", .required = true, .files = {L"segoeui.ttf", L"arial.ttf"}},
     {.role = "japonais", .files = {L"YuGothM.ttc", L"YuGothR.ttc", L"meiryo.ttc", L"msgothic.ttc"}},
-    {.role = "coréen", .files = {L"malgun.ttf", L"gulim.ttc"}},  // i18n-ok : journal
+    {.role = "coréen", .files = {L"malgun.ttf", L"gulim.ttc"}},  // i18n-ok: log
     {.role = "chinois", .files = {L"msyh.ttc", L"msyh.ttf", L"simsun.ttc"}},
     {.role = "symboles", .files = {L"seguisym.ttf"}},
 }};

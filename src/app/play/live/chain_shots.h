@@ -1,7 +1,7 @@
-// La pré-analyse des plans dans la lecture (media/shot_probe.h) : lancée à l'ouverture d'une vidéo avec le
-// grade, elle survit aux réouvertures de la chaîne et aux vidéos suivantes ; le grade (chain_hdr.cpp,
-// grade_tick) y lit la lumière du plan de l'image qui vient. Une vidéo analysée entière va au cache
-// (media/shot_cache.h), seule la vidéo lue s'analyse.
+// Shot pre-analysis in playback (media/shot_probe.h): started when a video opens with the grade, it survives
+// the chain's reopenings and the following videos; the grade (chain_hdr.cpp, grade_tick) reads in it the
+// light of the upcoming frame's shot. A video analysed whole goes to the cache (media/shot_cache.h), only the
+// video being played is analysed.
 #pragma once
 
 #include <atomic>
@@ -21,29 +21,29 @@ namespace kirari::app::play {
 
 struct Chain;
 
-// --- L'analyse d'une vidéo ---
+// --- The analysis of a video ---
 
-// Une vidéo et son analyse. Remplacée ou détruite en route, son analyse s'arrête et ce qu'elle a fait va au
-// cache, marqué incomplet : la prochaine ouverture de la vidéo la reprend.
+// A video and its analysis. Replaced or destroyed on the way, its analysis stops and what it did goes to the
+// cache, marked incomplete: the next opening of the video resumes it.
 struct ShotJob {
-  std::filesystem::path cache_dir;  // vide : pas de cache
+  std::filesystem::path cache_dir;  // empty: no cache
   std::filesystem::path file;
-  // Ce que le thread de l'analyse a lu du cache avant d'analyser (A42-14) : l'empreinte de la vidéo, et si
-  // elle y était entière. Lu par le thread de la fenêtre une fois `read` levé.
+  // What the analysis thread read from the cache before analysing: the video's fingerprint, and whether it
+  // was there whole. Read by the window's thread once `read` is raised.
   struct Cache {
     std::string key;
     std::atomic<bool> read{false};
     std::atomic<bool> complete{false};
-    // Gardée entière au cache par keep_if_done : l'arrêt de l'analyse n'y écrit plus sa part (B42-05).
+    // Kept whole in the cache by keep_if_done: stopping the analysis no longer writes its part there.
     std::atomic<bool> kept{false};
   };
   std::shared_ptr<Cache> cache;
-  // Partagée avec le thread de l'analyse, qui peut lui survivre (B30-01).
+  // Shared with the analysis thread, which can outlive it.
   std::shared_ptr<media::ShotTimeline> timeline;
   std::unique_ptr<media::ShotProbe> probe;
-  // Le chemin de décodage de l'analyse (media/shot_cache.h).
+  // The analysis's decoding path (media/shot_cache.h).
   std::uint32_t variant = 0;
-  bool complete = false;  // connue entière : lue du cache, ou analysée jusqu'au bout et gardée
+  bool complete = false;  // known whole: read from the cache, or analysed to the end and kept
 
   ShotJob() = default;
   ShotJob(const ShotJob&) = delete;
@@ -51,92 +51,91 @@ struct ShotJob {
   ShotJob(ShotJob&& other) noexcept = default;
   ShotJob& operator=(ShotJob&& other) noexcept;
   ~ShotJob();
-  // Arrête l'analyse ; son thread garde au cache ce qu'elle a fait, si la vidéo n'y est pas entière
-  // (ShotProbeOptions::on_stop), sans retenir le thread de la fenêtre (B42-05).
+  // Stops the analysis; its thread keeps what it did in the cache, if the video is not there whole
+  // (ShotProbeOptions::on_stop), without holding up the window's thread.
   void retire() noexcept;
 };
 
 class LatestWriter;  // latest_writer.h
 
-// Ce qui vit d'une vidéo à l'autre (le lecteur) : le cache et la vidéo lue.
+// What lives from one video to the next (the player): the cache and the video being played.
 struct ShotWork {
-  std::filesystem::path cache_dir;  // vide : pas de cache
-  media::ShotProbeOptions probe;    // les réglages de l'analyse (--probe-nvdec : cuvid_resize)
-  // --shot-cuts : l'interpolation lit ses coupes dans les plans, l'analyse part donc aussi sans grade
-  // (A42-09).
+  std::filesystem::path cache_dir;  // empty: no cache
+  media::ShotProbeOptions probe;    // the analysis's settings (--probe-nvdec: cuvid_resize)
+  // --shot-cuts: interpolation reads its cuts in the shots, so the analysis also starts without a grade.
   bool shot_cuts = false;
-  bool shot_plan = false;  // --shot-plan : l'Auto plan par plan lit le rythme des plans (shot_plan.h)
+  bool shot_plan = false;  // --shot-plan: the shot-by-shot Auto reads the rhythm of the shots (shot_plan.h)
   ShotJob current;
-  // Le thread d'écriture de la lecture (1.11) : le cache des plans complets s'y écrit. Nul : sur place.
+  // The playback's write thread: the cache of complete shots is written there. Null: in place.
   LatestWriter* writer = nullptr;
 };
 
 struct PlayOptions;  // options.h
-// Ce que le lecteur garde d'une vidéo à l'autre, d'après ses options. Un essai de calibration (--bench-out)
-// ne s'en sert pas (A42-05) : les rafales de décodage de la pré-analyse fausseraient la mesure de la machine.
+// What the player keeps from one video to the next, according to its options. A calibration run (--bench-out)
+// does not use it: the pre-analysis's decoding bursts would distort the machine's measurement.
 ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options);
 
-// Ce que l'ouverture sait de la sortie : une source HDR (PQ, HLG), une sortie HDR, le pic du grade.
+// What the opening knows of the output: an HDR source (PQ, HLG), an HDR output, the grade's peak.
 struct ShotOutput {
   bool source_hdr = false;
   bool hdr_output = false;
   double peak_nits = render::grade_limits::kDefaultPeakNits;
 };
-// À l'ouverture d'une chaîne : reprend la vidéo du cache, ou lance l'analyse (depuis la part gardée) ; la
-// garde pour le même fichier ; rien si ni le grade ni l'interpolation n'en lisent les plans (l'analyse en
-// cours s'arrête). Le grade d'une source HDR (PQ, HLG) sans grade natif HDR n'en lit pas ; en sortie HDR, le
-// grade n'en lit que les flashs dangereux (B42-02).
+// When a chain opens: takes the video back from the cache, or starts the analysis (from the kept part); keeps
+// it for the same file; nothing if neither the grade nor interpolation read its shots (the analysis in
+// progress stops). The grade of an HDR source (PQ, HLG) without native HDR grade reads none; in HDR output,
+// the grade only reads the dangerous flashes.
 void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySettings& settings,
                 std::int64_t start_us, const ShotOutput& output = {});
-// La même, avant la préparation des moteurs : à la sortie que la chaîne prendra (system_hdr, sauf sdr) et à
-// son pic (B42-02 : en sortie HDR, rien sans le limiteur de flashs ; B42-07 : les flashs jugés à ce pic).
+// The same, before preparing the engines: at the output the chain will take (system_hdr, except sdr) and at
+// its peak (in HDR output, nothing without the flash limiter; the flashes judged at this peak).
 void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySettings settings,
                       std::int64_t start_us, const media::TrackInfo& video, std::optional<double> peak_seen,
                       bool sdr);
 
-// Le cache : à appeler à chaque tour, sans effet la plupart du temps.
+// The cache: to call on each round, without effect most of the time.
 void tend_shots(ShotWork& work);
 
-// --- Le plan de l'image qui vient ---
+// --- The shot of the upcoming frame ---
 
-// Le plan de l'image qui suit la dernière préparée, s'il est analysé : sa lumière et son numéro (il change à
-// chaque coupe). Cale aussi l'analyse sur la lecture (avance, sauts). Seule la lumière sert au grade, pas les
-// statistiques gamma du plan (C42-08).
+// The shot of the frame following the last prepared one, if it is analysed: its light and its number (it
+// changes at each cut). Also keeps the analysis in step with playback (advance, jumps). Only the light serves
+// the grade, not the shot's gamma statistics.
 struct ShotScene {
-  render::SceneLight light;  // pour le grade en trois passes (render/grade_params.h)
+  render::SceneLight light;  // for the three-pass grade (render/grade_params.h)
   std::uint64_t serial = 0;
   bool fade = false;
-  // Un plan de la pré-analyse : ses bornes, et s'il commence à une vraie coupe. Faux au point de reprise
-  // d'une analyse (un saut, une reprise) : le plan d'avant est le même plan réel (B42-01).
+  // A pre-analysis shot: its bounds, and whether it starts at a real cut. False at the point where an
+  // analysis resumes (a jump, a resume): the shot before is the same real shot.
   std::int64_t start_us = 0;
   std::int64_t end_us = 0;
   bool cut_before = true;
-  // Un plan de la pré-analyse, aux valeurs fixes ; faux pour une scène vue à l'ingestion, dont la moyenne
-  // bouge à chaque image (A42-04).
+  // A pre-analysis shot, with fixed values; false for a scene seen at ingestion, whose average moves at each
+  // frame.
   bool planned = false;
 };
-// B42-01 : shot suit sans vraie coupe le plan que le grade suivait, fini à previous_end_us (-1 : aucun), à
-// 0,1 s près : le même plan réel, coupé au point de reprise d'une analyse. La lumière glisse au lieu de
-// sauter.
+// shot follows without a real cut the shot the grade was following, ended at previous_end_us (-1: none),
+// within 0.1 s: the same real shot, cut at the point where an analysis resumes. The light glides instead of
+// jumping.
 inline bool continues_shot(const ShotScene& shot, std::int64_t previous_end_us) {
   constexpr std::int64_t kJoinUs = 100'000;
   const std::int64_t gap = shot.start_us - previous_end_us;
   return shot.planned && !shot.cut_before && previous_end_us >= 0 && gap <= kJoinUs && gap >= -kJoinUs;
 }
-// Le numéro d'une scène vue à l'ingestion : jamais celui d'un plan.
+// The number of a scene seen at ingestion: never that of a shot.
 inline constexpr std::uint64_t kLiveSerialBit = std::uint64_t{1} << 62U;
 std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us);
-// La scène de cette même image vue à l'ingestion seule (media/live_scenes.h), sans la pré-analyse.
+// The scene of this same frame seen at ingestion alone (media/live_scenes.h), without the pre-analysis.
 std::optional<ShotScene> next_live(Chain& to);
-// Les gains du limiteur de flashs pour l'image montrée à pts_us (render/flash_dim.h) : ceux de la
-// pré-analyse où elle est passée, qui atténue avant le premier flash ; sinon ceux de l'ingestion, en retard
-// d'un flash ou deux. Rien si le limiteur est décoché.
+// The flash limiter's gains for the frame shown at pts_us (render/flash_dim.h): those of the pre-analysis
+// where it has passed, which dims before the first flash; otherwise those of ingestion, one or two flashes
+// late. Nothing if the limiter is unticked.
 std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us);
-// Des flashs dangereux autour de l'image qui vient (media/flash_guard.h) : marqués d'avance par la
-// pré-analyse, sinon vus à l'ingestion. Pour le journal : l'atténuation se fait à l'affichage (flash_dim.h).
+// Dangerous flashes around the upcoming frame (media/flash_guard.h): marked ahead by the pre-analysis,
+// otherwise seen at ingestion. For the log: the dimming happens at display time (flash_dim.h).
 bool next_flashing(Chain& to);
-// Les plans connus passés au planificateur du grade v2 de l'écran (8.6), et au livre des coupes sous
-// --shot-cuts (8.7), quand la chronologie change.
+// The known shots passed to the planner of the screen's v2 grade, and to the cut book under --shot-cuts, when
+// the timeline changes.
 void feed_plan_shots(Chain& to);
 
 }  // namespace kirari::app::play

@@ -1,8 +1,8 @@
-// « Signaler un problème » (A39-01, A39-02, A39-03, A38-01) : ce que le bouton copie pour une issue publique.
-// Un bloc de faits (version, système, carte, pilote, préréglage, moteur, refus d'une construction) tenu
-// pendant la séance et placé en tête, donc jamais perdu quand la fin du journal est coupée ; la fin de la
-// séance d'avant quand elle s'est mal terminée ; le dernier minidump nommé ; et un nettoyage des chemins, qui
-// ne laisse que le nom du fichier : le nom d'utilisateur et les dossiers des vidéos ne partent pas.
+// "Report a problem": what the button copies for a public issue. A block of facts (version, system, card,
+// driver, preset, engine, build refusal) held during the session and placed at the top, so never lost when
+// the end of the log is cut; the end of the previous session when it ended badly; the last minidump named;
+// and a cleanup of paths, which only leaves the file name: the user name and the videos' folders do not
+// leave.
 #pragma once
 
 #include <cstddef>
@@ -16,92 +16,90 @@
 
 namespace kirari::app::play {
 
-// --- Faits tenus pendant la séance ---
+// --- Facts held during the session ---
 
-// Retient un fait pour le rapport (« Carte », « Pilote »…). Un même nom remplace sa valeur, l'ordre
-// d'arrivée est gardé. Utilisable de tout thread.
+// Keeps a fact for the report ("Card", "Driver"…). The same name replaces its value, the order of arrival is
+// kept. Usable from any thread.
 void note_report_fact(std::string_view name, std::string_view value);
-// Retire un fait devenu faux (rien si absent).
+// Removes a fact that has become false (nothing if absent).
 void forget_report_fact(std::string_view name);
-// Les versions, à la construction, des bibliothèques d'image et de décodage que le dépôt ne fixe
-// pas (dav1d, shaderc, lcms2, FreeType, HarfBuzz, FriBidi : celles de la distribution sous Linux,
-// de vcpkg sous Windows). Un écart de rendu ou de vitesse entre deux systèmes se cherche d'abord
-// dans ces versions (C27-04). Sans effet si la construction n'en a relevé aucune.
-void note_system_library_facts();  // appelée par note_engine_facts
-// Le moteur retenu et ceux qui ont refusé l'appareil avant lui, avec leurs raisons (vide : aucun refus).
+// The versions, at build time, of the image and decoding libraries the repository does not pin (dav1d,
+// shaderc, lcms2, FreeType, HarfBuzz, FriBidi: the distribution's under Linux, vcpkg's under Windows). A
+// rendering or speed difference between two systems is looked for first in these versions. No effect if the
+// build recorded none.
+void note_system_library_facts();  // called by note_engine_facts
+// The chosen engine and those that refused the device before it, with their reasons (empty: no refusal).
 void note_engine_facts(std::string_view engine, std::string_view passed_over);
-// Le dernier refus d'une construction de moteur, sa cause en une ligne, tenu comme le fait « Construction ».
+// The last refusal of an engine build, its cause in one line, held like the "Build" fact.
 void note_build_failure(std::string_view code, std::string_view detail);
 std::vector<std::pair<std::string, std::string>> report_facts();
 void clear_report_facts();
 
-// --- Système, chemins et composition du rapport ---
+// --- System, paths and report composition ---
 
-// Le système en une ligne : « Arch Linux · noyau 6.12 », « Windows 10.0.26100 », « macOS (Darwin 24.1) ».
+// The system in one line: "Arch Linux · kernel 6.12", "Windows 10.0.26100", "macOS (Darwin 24.1)".
 std::string os_description();
 
-// L'identité exacte de l'exécutable : sous Linux, son build-id GNU en hexadécimal, qui rattache une pile
-// brute du journal (« kirari(+0x1a2b3c) ») aux symboles de la release dont le binaire livré est dépouillé
-// (B39-04) ; sous Windows, la clé de son PDB (C34-06), qui dit quels symboles prendre pour lire un minidump,
-// même entre deux builds de même version. Vide ailleurs ou illisible.
+// The executable's exact identity: under Linux, its GNU build-id in hexadecimal, which links a raw stack from
+// the log ("kirari(+0x1a2b3c)") to the symbols of the release whose shipped binary is stripped; under
+// Windows, its PDB key, which says which symbols to take to read a minidump, even between two builds of the
+// same version. Empty elsewhere or unreadable.
 std::string build_id_description();
-// La clé d'un PDB dans un magasin de symboles, lue dans un enregistrement CodeView « RSDS » (IMAGE_DEBUG_
-// TYPE_CODEVIEW) : le GUID en capitales sans tirets (ses trois premiers champs en petit-boutiste), puis l'âge
-// en hexadécimal. Vide si record n'en est pas un. Pur.
+// The key of a PDB in a symbol store, read from a CodeView "RSDS" record (IMAGE_DEBUG_TYPE_CODEVIEW): the
+// GUID in capitals without dashes (its first three fields little-endian), then the age in hexadecimal. Empty
+// if record is not one. Pure.
 std::string codeview_key(std::span<const std::uint8_t> record);
 
-// text sans les dossiers : tout chemin absolu (Windows « D:\… », UNC, POSIX « /… », « ~/… ») est réduit à
-// « …/<nom du fichier> ». Le reste de la ligne après le nom est gardé. home sert aux chemins qui seraient
-// encore à son nom (le journal les a déjà remplacés par « ~ »).
+// text without the folders: any absolute path (Windows "D:\…", UNC, POSIX "/…", "~/…") is reduced to "…/<file
+// name>". The rest of the line after the name is kept. home serves the paths that would still carry its name
+// (the log has already replaced them with "~").
 std::string sanitize_report_paths(std::string_view text, std::string_view home);
 
-// Les derniers max_bytes d'un fichier, coupés à une fin de ligne (la première ligne n'est jamais tronquée
-// au milieu). Vide si le fichier ne s'ouvre pas.
+// The last max_bytes of a file, cut at a line end (the first line is never truncated in the middle). Empty if
+// the file does not open.
 std::string read_tail(const std::filesystem::path& file, std::size_t max_bytes);
 
-// Le nom du .dmp le plus récent de dir ; vide s'il n'y en a pas.
+// The name of the most recent .dmp in dir; empty if there is none.
 std::string latest_dump_name(const std::filesystem::path& dir);
 
 struct ReportParts {
   std::vector<std::pair<std::string, std::string>> facts;
-  std::string
-      previous_log;  // la fin de kirari.log.1, si la séance d'avant s'est mal terminée ou s'est relancée
-  std::string previous_title;  // vide : « arrêtée brutalement » ; sinon le titre de la séance d'avant
+  std::string previous_log;    // the end of kirari.log.1, if the previous session ended badly or relaunched
+  std::string previous_title;  // empty: "stopped abruptly"; otherwise the previous session's title
   std::string current_log;
-  std::string dump_name;  // le dernier minidump du dossier crashes ; vide : aucun
-  // Linux, séance d'avant plantée (C34-06) : son vidage est chez systemd-coredump, le rapport dit où.
+  std::string dump_name;  // the last minidump of the crashes folder; empty: none
+  // Linux, previous session crashed: its dump is with systemd-coredump, the report says where.
   bool system_core = false;
   std::string home;
 };
 
-// Le texte à copier : faits, minidump, séance d'avant, séance en cours, le tout nettoyé et borné à max_bytes
-// (un corps d'issue tient en 65 536 caractères) en rognant d'abord le début des journaux.
+// The text to copy: facts, minidump, previous session, current session, all cleaned up and bounded to
+// max_bytes (an issue body holds 65,536 characters) by trimming the start of the logs first.
 std::string compose_report(const ReportParts& parts, std::size_t max_bytes);
 
-// --- La séance ouverte ---
+// --- The open session ---
 
 enum class RelaunchedFor : std::uint8_t;
 void start_diagnostics(const std::filesystem::path& settings_dir, const std::filesystem::path& log_file,
                        RelaunchedFor relaunched, bool scripted);
-// Une marque « session.open » posée au lancement et retirée à la sortie propre : trouvée au lancement
-// suivant, la séance d'avant s'est arrêtée brutalement (plantage, coupure, arrêt forcé).
-// Pose la marque dans dir ; vrai si elle y était déjà. Retient aussi dir pour end_session().
+// A "session.open" mark set at launch and removed at a clean exit: found at the next launch, the previous
+// session stopped abruptly (crash, power cut, forced stop). Sets the mark in dir; true if it was already
+// there. Also keeps dir for end_session().
 bool begin_session(const std::filesystem::path& dir);
 void end_session();
-// Le résultat de begin_session, relu pendant la séance.
+// The result of begin_session, read again during the session.
 bool previous_session_crashed();
-// Cette séance vient d'une relance voulue (why : « gpu-lost », « engine-updated », « settings ») :
-// end_session a retiré la marque, mais kirari.log.1 porte la cause (la perte du GPU) et se joint au rapport
-// aussi (B39-01).
+// This session comes from an intended relaunch (why: "gpu-lost", "engine-updated", "settings"): end_session
+// removed the mark, but kirari.log.1 carries the cause (the GPU loss) and is attached to the report too.
 void note_previous_session_relaunched(std::string_view why);
 std::string previous_session_relaunched();
 
-// Le fichier du journal de cette séance (kirari.log, sous --data-dir quand il est donné) : le bouton le lit
-// là, et son voisin « .1 » est la séance d'avant.
+// This session's log file (kirari.log, under --data-dir when it is given): the button reads it there, and its
+// ".1" neighbour is the previous session.
 void set_report_log_file(const std::filesystem::path& file);
 std::filesystem::path report_log_file();
 
-// Le rapport complet pour ce lancement : lit les journaux et le dossier des minidumps.
+// The full report for this launch: reads the logs and the minidumps folder.
 std::string current_report(std::string_view home);
 
 }  // namespace kirari::app::play

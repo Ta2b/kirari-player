@@ -1,18 +1,18 @@
-// L'annonce de la veille du système, avant qu'elle n'arrive (B31-01, B08-10 ; décision 7 : pause avant la
-// veille, recalage au réveil). SleepWatch (sleep_watch.h) ne voit la veille qu'au réveil, par le trou dans
-// le temps ; ici le système la dit avant :
+// Announcing the system's sleep, before it arrives (pause before the sleep, realignment on waking).
+// SleepWatch (sleep_watch.h) only sees the sleep on waking, through the gap in time; here the system says it
+// before:
 //
-// - Linux : logind, par son bus système (sd-bus de libsystemd, chargée à l'exécution). Un verrou « delay »
-//   (Inhibit) retient la veille le temps que la lecture se mette en pause ; le signal PrepareForSleep(true)
-//   l'annonce, le verrou est rendu dès la pause faite, et repris au réveil (PrepareForSleep(false)).
-// - Windows : PowerRegisterSuspendResumeNotification (powrprof.dll), PBT_APMSUSPEND. Le rappel vient d'un fil
-//   du système, qui attend la pause un moment borné. Les portables en veille moderne (Modern Standby, S0)
-//   ne reçoivent pas PBT_APMSUSPEND : l'extinction de l'écran (GUID_CONSOLE_DISPLAY_STATE, couvercle
-//   fermé compris) annonce aussi la veille, et son rallumage la dit finie.
-// - macOS : rien (hors de la cible) ; SleepWatch reste le filet partout.
+// - Linux: logind, through its system bus (sd-bus from libsystemd, loaded at run time). A "delay" lock
+//   (Inhibit) holds the sleep while playback pauses; the PrepareForSleep(true) signal announces it, the lock
+//   is released as soon as the pause is done, and taken again on waking (PrepareForSleep(false)).
+// - Windows: PowerRegisterSuspendResumeNotification (powrprof.dll), PBT_APMSUSPEND. The callback comes from a
+//   system thread, which waits for the pause for a bounded time. Laptops in modern standby (Modern Standby,
+//   S0) do not receive PBT_APMSUSPEND: the display turning off (GUID_CONSOLE_DISPLAY_STATE, lid closed
+//   included) also announces the sleep, and it turning back on says it is over.
+// - macOS: nothing (out of scope); SleepWatch stays the safety net everywhere.
 //
-// L'annonce passe au thread main par SleepGate : le fil du système appelle announce, qui réveille la boucle
-// et attend (borné) que la boucle ait mis en pause et appelé ready.
+// The announcement passes to the main thread through SleepGate: the system thread calls announce, which wakes
+// the loop and waits (bounded) for the loop to have paused and called ready.
 #pragma once
 
 #include <chrono>
@@ -26,17 +26,17 @@ class SleepGate {
  public:
   SleepGate(void (*wake)(void*), void* context) : wake_(wake), context_(context) {}
 
-  // Fil du système : la veille arrive. Réveille la boucle, puis attend au plus `limit` qu'elle soit prête.
-  // Vrai si elle l'a été.
+  // System thread: the sleep is coming. Wakes the loop, then waits at most `limit` for it to be ready. True
+  // if it was.
   bool announce(std::chrono::milliseconds limit);
-  // Thread main : une veille annoncée, une fois.
+  // Main thread: an announced sleep, once.
   bool take();
-  // Thread main : la lecture est en pause, la veille peut suivre.
+  // Main thread: playback is paused, the sleep can follow.
   void ready();
-  // Fil du système : la veille est finie ou annulée (réveil, écran rallumé). Réveille la boucle, qui lâche
-  // alors l'annonce qu'aucun trou de temps ne confirme (C29-06).
+  // System thread: the sleep is over or cancelled (wake, display back on). Wakes the loop, which then drops
+  // the announcement that no gap in time confirms.
   void resumed();
-  // Thread main : un réveil dit par le système, une fois.
+  // Main thread: a wake reported by the system, once.
   bool take_resumed();
 
  private:
@@ -44,14 +44,14 @@ class SleepGate {
   void* context_;
   std::mutex mutex_;
   std::condition_variable changed_;
-  bool resumed_ = false;    // un réveil à prendre par la boucle
-  bool announced_ = false;  // à prendre par la boucle
-  bool ready_ = false;      // la boucle a fini
+  bool resumed_ = false;    // a wake for the loop to take
+  bool announced_ = false;  // for the loop to take
+  bool ready_ = false;      // the loop has finished
 };
 
 class SleepNotice {
  public:
-  // wake(context) réveille la boucle de lecture ; il doit vivre plus longtemps que SleepNotice.
+  // wake(context) wakes the playback loop; it must live longer than SleepNotice.
   SleepNotice(void (*wake)(void*), void* context);
   ~SleepNotice();
   SleepNotice(const SleepNotice&) = delete;
@@ -64,7 +64,7 @@ class SleepNotice {
  private:
   SleepGate gate_;
   struct Listener;
-  std::unique_ptr<Listener> listener_;  // en dernier : arrêté avant la porte
+  std::unique_ptr<Listener> listener_;  // last: stopped before the gate
 };
 
 }  // namespace kirari::app::play

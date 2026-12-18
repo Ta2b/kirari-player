@@ -1,5 +1,5 @@
-// Les moteurs de l'assistant (first_run.h) : lignes des moteurs, faits de la carte et du pilote, réglages qui
-// découlent du choix, libellés et résumé de l'assistant.
+// The assistant's engines (first_run.h): engine lines, facts about the card and the driver, settings that
+// follow from the choice, labels and summary of the assistant.
 #include "app/play/ui/first_run.h"
 
 #include <algorithm>
@@ -22,7 +22,7 @@
 
 namespace kirari::app::play {
 
-// --- Dessin partagé ---
+// --- Shared drawing ---
 
 namespace {
 
@@ -45,11 +45,11 @@ void section(const char* title) {
   ImGui::Separator();
 }
 
-// --- Moteurs proposés et choisis ---
+// --- Engines offered and chosen ---
 
 namespace {
 
-// Les préférés qui découlent des moteurs choisis : le plus rapide pour les réseaux.
+// The preferred ones that follow from the chosen engines: the fastest for the networks.
 void prefer_chosen(core::Settings& settings) {
   const core::EngineId networks =
       chosen(settings, core::EngineId::Cuda) ? core::EngineId::Cuda : core::EngineId::Vulkan;
@@ -66,7 +66,7 @@ bool chosen(const core::Settings& settings, core::EngineId id) {
 
 std::vector<std::filesystem::path> backends_within(std::span<const std::filesystem::path> candidates,
                                                    const core::Settings& engines) {
-  // Chaque bibliothèque d'un moteur facultatif ne s'essaie que choisie ; Vulkan, toujours.
+  // Each library of an optional engine is only tried when chosen; Vulkan, always.
   std::vector<std::filesystem::path> out;
   for (const std::filesystem::path& path : candidates) {
     const std::optional<core::EngineId> id = engine_of_library(path);
@@ -75,13 +75,13 @@ std::vector<std::filesystem::path> backends_within(std::span<const std::filesyst
   return out;
 }
 
-// --- La carte et son pilote ---
+// --- The card and its driver ---
 
 namespace {
 
-// Une carte dédiée NVIDIA ou AMD dont la fenêtre visible de l'hôte est connue.
+// A dedicated NVIDIA or AMD card whose host-visible window is known.
 bool rebar_known(const GpuFacts& gpu) {
-  constexpr std::uint64_t kDedicated = 3 * kGiB;  // en dessous, mémoire partagée ou carte sans intérêt
+  constexpr std::uint64_t kDedicated = 3 * kGiB;  // below, shared memory or a card of no interest
   return (gpu.vendor == GpuVendor::Nvidia || gpu.vendor == GpuVendor::Amd) && gpu.vram_bytes >= kDedicated &&
          gpu.host_visible_vram_bytes > 0;
 }
@@ -121,7 +121,7 @@ std::string gpu_line(const GpuFacts& gpu) {
 
 std::string cuda_driver_problem(const GpuFacts& gpu) {
   if (gpu.vendor != GpuVendor::Nvidia) return {};
-  // A37-11 : NVK fait tourner Vulkan, pas CUDA, qui demande le pilote de NVIDIA.
+  // NVK runs Vulkan, not CUDA, which needs NVIDIA's driver.
   if (gpu.mesa_nvk) return i18n::tr("CUDA needs the NVIDIA driver (nvidia or nvidia-open)");
   const auto version = nvidia_driver(gpu);
   if (!version || *version >= kCudaDriverMinimum) return {};
@@ -129,7 +129,7 @@ std::string cuda_driver_problem(const GpuFacts& gpu) {
                          version->second, kCudaDriverMinimum.first, kCudaDriverMinimum.second);
 }
 
-// --- Vue de l'écran et réglages qui en découlent ---
+// --- Screen view and settings that follow from it ---
 
 FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& current) {
   FirstRunView view{.gpu = gpu_line(gpu)};
@@ -149,8 +149,8 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
         }
         break;
     }
-    // Le moteur se choisit seul : celui que recommend_engines présélectionne pour cette carte au premier
-    // lancement, ensuite celui que l'encadré Moteur garde (using_engine).
+    // The engine chooses itself: the one recommend_engines preselects for this card at the first launch, then
+    // the one the Engine box keeps (using_engine).
     const bool wanted = current.first_run_done ? chosen(current, offer.id) : offer.preselected;
     row.chosen = offer.id == core::EngineId::Vulkan || (wanted && row.usable);
     view.engines.push_back(std::move(row));
@@ -174,7 +174,7 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,
                             std::vector<std::string>& notes) {
   const bool inference = chosen(engines, core::EngineId::Cuda) || chosen(engines, core::EngineId::Vulkan);
-  // Anime4K ne demande aucun moteur de réseau (anime4k_choice.h) : son agrandissement reste.
+  // Anime4K needs no network engine (anime4k_choice.h): its upscaling stays.
   const bool shaders = anime4k_size(settings.model).has_value();
   if (!inference && ((settings.upscale && !shaders) || settings.rife_factor >= 2)) {
     settings.upscale = settings.upscale && shaders;
@@ -192,7 +192,7 @@ std::string chosen_line(const core::Settings& engines) {
   return line;
 }
 
-// --- Libellés et résumé ---
+// --- Labels and summary ---
 
 std::string_view engine_label(core::EngineId id) {
   switch (id) {
@@ -209,14 +209,14 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
   std::vector<std::string> refused;
   for (const EngineRow& row : rows) {
     const std::string_view label = engine_label(row.offer.id);
-    // Le moteur recommandé pour cette carte décoché à l'écran : la lecture prendrait l'autre sans le
-    // dire (A25-02).
+    // The engine recommended for this card unticked on the screen: playback would take the other one without
+    // saying so.
     if (row.usable && !row.chosen && std::ranges::contains(row.offer.badges, core::Badge::Recommended) &&
         row.offer.id != core::EngineId::Vulkan)
       refused.push_back(i18n::tr_format(
           "{}: recommended for this card but not selected. Playback will use a slower engine.", label));
-    // Le moteur recommandé que ce poste ne peut pas prendre : sa raison (pilote trop ancien, module absent)
-    // se lit ici (A25-13).
+    // The recommended engine this machine cannot take: its reason (driver too old, module missing) is read
+    // here.
     if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan &&
         std::ranges::contains(row.offer.badges, core::Badge::Recommended))
       refused.push_back(i18n::tr_format("{} is not available here: {}", label, row.status));
@@ -229,7 +229,7 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
   return out;
 }
 
-// --- Dessin de l'écran ---
+// --- Drawing the screen ---
 
 void draw_first_run(FirstRunView& view, float scale) {
   draw_wizard(view, scale);

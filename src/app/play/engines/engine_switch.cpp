@@ -1,4 +1,4 @@
-// Le moteur des réseaux d'une bibliothèque et son choix ; le contrat est dans engine_switch.h.
+// A library's network engine and its choice; the contract is in engine_switch.h.
 #include "app/play/engines/engine_switch.h"
 
 #include <algorithm>
@@ -12,13 +12,13 @@
 namespace kirari::app::play {
 namespace {
 
-// Les moteurs des réseaux, dans l'ordre de l'onglet, et le mot de leur bibliothèque.
+// The network engines, in the tab's order, and the word of their library.
 constexpr std::array<std::pair<std::string_view, core::EngineId>, 2> kLibraries{{
     {"vulkan", core::EngineId::Vulkan},
     {"cuda", core::EngineId::Cuda},
 }};
-// Les bibliothèques des moteurs retirés (core/engines.h), qu'une ancienne version a pu laisser dans le
-// dossier : jamais proposées ni ouvertes.
+// The libraries of the retired engines (core/engines.h), which an old version may have left in the folder:
+// never offered or opened.
 constexpr std::array<std::string_view, 9> kRetiredLibraries{
     "migraphx", "openvino", "coreml", "metal", "zml", "hip", "slang", "triton", "tensorrt"};
 

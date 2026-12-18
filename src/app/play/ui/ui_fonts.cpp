@@ -1,5 +1,5 @@
-// Les polices de l'interface (ui_fonts.h) : recherche des polices de repli (fontconfig, ou la table de
-// Windows), puis l'atlas d'ImGui, police embarquée d'abord.
+// The interface fonts (ui_fonts.h): search for fallback fonts (fontconfig, or the Windows table), then
+// ImGui's atlas, embedded font first.
 #include "app/play/ui/ui_fonts.h"
 
 #include <algorithm>
@@ -30,15 +30,15 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Recherche des polices du système ---
+// --- System font search ---
 
-constexpr int kMaxFontBytes = 256 << 20;  // ImGui prend la taille en int
+constexpr int kMaxFontBytes = 256 << 20;  // ImGui takes the size as an int
 
-// Le fichier de police que fontconfig choisit pour pattern (« sans-serif », « sans-serif:lang=ja ») ;
-// seulement TrueType ou OpenType, ce que lit ImGui. need_cjk : la police doit avoir de quoi écrire le
-// japonais (あ et 日) ; fontconfig rend sinon la plus proche, parfois une police latine sans aucun
-// idéogramme. need_hangul_hanzi : elle doit aussi avoir un hangul (한) et un caractère simplifié (汉), ce
-// que les polices japonaises seules (IPAexGothic, TakaoGothic) n'ont pas (C24-10).
+// The font file fontconfig picks for pattern ("sans-serif", "sans-serif:lang=ja"); only TrueType or OpenType,
+// which ImGui reads. need_cjk: the font must be able to write Japanese (あ and 日); otherwise fontconfig
+// returns the closest one, sometimes a Latin font without a single ideogram. need_hangul_hanzi: it must also
+// have a hangul (한) and a simplified character (汉), which Japanese-only fonts (IPAexGothic, TakaoGothic)
+// lack.
 std::optional<FontFile> system_font(const char* pattern, bool need_cjk = false,
                                     bool need_hangul_hanzi = false) {
 #if KIRARI_WITH_FONTCONFIG
@@ -77,14 +77,14 @@ std::optional<FontFile> system_font(const char* pattern, bool need_cjk = false,
 #endif
 }
 
-// Le fichier projeté dans font.data ; false s'il ne s'ouvre pas.
+// The file mapped into font.data; false if it does not open.
 bool read_font(const std::filesystem::path& path, FontFile& font) {
   font.data = MappedFile::open(path, static_cast<std::size_t>(kMaxFontBytes));
   return font.data != nullptr;
 }
 
 #ifdef _WIN32
-// Le dossier des polices de Windows (%WINDIR%\Fonts).
+// The Windows fonts folder (%WINDIR%\Fonts).
 std::filesystem::path windows_fonts() {
   std::array<wchar_t, MAX_PATH> dir{};
   const UINT length = GetWindowsDirectoryW(dir.data(), static_cast<UINT>(dir.size()));
@@ -94,7 +94,7 @@ std::filesystem::path windows_fonts() {
   return root / L"Fonts";
 }
 
-// La première des polices de ce groupe qui se lit dans le dossier de Windows.
+// The first font of this group that can be read from the Windows folder.
 std::optional<FontFile> first_font(const std::filesystem::path& dir, const WindowsFontGroup& group) {
   for (const wchar_t* name : group.files) {
     if (name == nullptr) break;
@@ -105,7 +105,7 @@ std::optional<FontFile> first_font(const std::filesystem::path& dir, const Windo
   return std::nullopt;
 }
 
-// Sans fontconfig, les polices que Windows 10 et 11 installent toujours (ui_fonts.h).
+// Without fontconfig, the fonts that Windows 10 and 11 always install (ui_fonts.h).
 std::vector<FontFile> find_fonts() {
   std::vector<FontFile> fonts;
   const std::filesystem::path dir = windows_fonts();
@@ -123,9 +123,9 @@ std::vector<FontFile> find_fonts() {
   return fonts;
 }
 #else
-// Une police japonaise seule n'a ni hangul ni caractères simplifiés : si celle qu'on vient de choisir
-// (trouvée par `found_with`, nullptr : la police du bureau) n'a pas les deux, on ajoute une seconde police
-// de repli qui les a, pour les pistes coréennes et chinoises (C24-10).
+// A Japanese-only font has neither hangul nor simplified characters: if the one just chosen (found by
+// `found_with`, nullptr: the desktop font) lacks both, a second fallback font that has them is added, for
+// Korean and Chinese tracks.
 void add_hangul_hanzi_fallback(std::vector<FontFile>& fonts, const char* found_with) {
   if (found_with != nullptr) {
     const auto again = system_font(found_with, true, true);
@@ -150,24 +150,24 @@ void add_hangul_hanzi_fallback(std::vector<FontFile>& fonts, const char* found_w
       "interface : aucune police avec hangul et caractères simplifiés, pistes en carrés possibles");
 }
 
-// Police du bureau (sans-serif), complétée par une police japonaise pour les titres de pistes.
+// Desktop font (sans-serif), completed by a Japanese font for track titles.
 std::vector<FontFile> find_fonts() {
   std::vector<FontFile> fonts;
-  // La police du bureau d'abord : ce qui manquerait à Inter (autres écritures) vient d'elle.
+  // The desktop font first: whatever Inter lacks (other scripts) comes from it.
   if (std::optional<FontFile> main = system_font("sans-serif");
       main && read_font(std::filesystem::path(main->path), *main))
     fonts.push_back(std::move(*main));
-  // Titres japonais (et chinois, coréens) : la police CJK que fontconfig donne pour la langue, sinon les
-  // familles courantes des distributions (Fedora : google-noto-sans-cjk-fonts ; Debian : fonts-noto-cjk ;
-  // Arch : noto-fonts-cjk).
+  // Japanese (and Chinese, Korean) titles: the CJK font fontconfig gives for the language, otherwise the
+  // common families of the distributions (Fedora: google-noto-sans-cjk-fonts; Debian: fonts-noto-cjk; Arch:
+  // noto-fonts-cjk).
   bool main_covers = false;
   for (const char* pattern : {"sans-serif:lang=ja", "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans",
                               "IPAexGothic", "TakaoGothic", "VL Gothic", "WenQuanYi Zen Hei",
                               "Droid Sans Fallback", "sans-serif:lang=zh-cn", "sans-serif:lang=ko"}) {
     std::optional<FontFile> cjk = system_font(pattern, true);
     if (!cjk) continue;
-    // La police du bureau est déjà celle que fontconfig donne pour cette langue : elle la couvre, il n'y a
-    // rien à ajouter ni à signaler (A24-23).
+    // The desktop font is already the one fontconfig gives for this language: it covers it, there is nothing
+    // to add or report.
     if (!fonts.empty() && cjk->path == fonts.front().path) {
       main_covers = true;
       continue;
@@ -183,7 +183,7 @@ std::vector<FontFile> find_fonts() {
     add_hangul_hanzi_fallback(fonts, nullptr);
     return fonts;
   }
-  // Aucune dans le système : celle que le paquet Linux joint (fonts/ à côté du lecteur, subtitle_fonts.h).
+  // None in the system: the one the Linux package ships (fonts/ next to the player, subtitle_fonts.h).
   if (const std::filesystem::path bundled = bundled_cjk_font(); !bundled.empty()) {
     FontFile cjk{.path = core::to_utf8(bundled), .index = 0};
     if (read_font(bundled, cjk)) {
@@ -198,26 +198,26 @@ std::vector<FontFile> find_fonts() {
 }
 #endif
 
-// --- Chargement dans l'atlas ---
+// --- Loading into the atlas ---
 
-// Une police de repli, fusionnée derrière la police embarquée.
+// A fallback font, merged behind the embedded font.
 bool add_fallback(ImFontAtlas& atlas, FontFile& file) {
   ImFontConfig config;
   config.MergeMode = true;
-  // fontconfig range dans l'index d'une police variable le numéro de l'instance nommée (bits 16 et plus) :
-  // seule la face compte.
+  // fontconfig stores the named instance number in a variable font's index (bits 16 and up): only the face
+  // counts.
   config.FontNo = static_cast<ImU32>(std::max(file.index, 0)) & 0xFFFFU;
-  config.FontDataOwnedByAtlas = false;  // file.data vit dans PlayerUi
+  config.FontDataOwnedByAtlas = false;  // file.data lives in PlayerUi
   return atlas.AddFontFromMemoryTTF(file.data->data(), static_cast<int>(file.data->size()), kUiFontSize,
                                     &config) != nullptr;
 }
 
-// La police embarquée ; flags : ceux du chargeur FreeType (gras), 0 sinon.
+// The embedded font; flags: the FreeType loader's (bold), 0 otherwise.
 ImFont* add_embedded(ImFontAtlas& atlas, int flags) {
   ImFontConfig config;
-  config.FontDataOwnedByAtlas = false;  // kUiFontTtf vit autant que le programme, ImGui ne l'écrit pas
+  config.FontDataOwnedByAtlas = false;  // kUiFontTtf lives as long as the program, ImGui does not write to it
   config.FontLoaderFlags = static_cast<unsigned int>(flags);
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) : ImGui prend un void*, sans écrire dedans
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): ImGui takes a void*, without writing into it
   void* data = const_cast<char*>(kUiFontTtf.data());
   return atlas.AddFontFromMemoryTTF(data, static_cast<int>(kUiFontTtf.size()), kUiFontSize, &config);
 }
@@ -228,15 +228,14 @@ std::vector<FontFile> search_fonts() {
   return find_fonts();
 }
 
-// La police embarquée, puis les polices de repli de FontSearch. ImGui 1.92 rastérise à la taille demandée.
+// The embedded font, then FontSearch's fallback fonts. ImGui 1.92 rasterizes at the requested size.
 void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& bold) {
   const auto log = log_channel("app");
-  // Un octet par pixel au lieu de quatre (A24-18) : l'atlas n'a que des couvertures, le dessin
-  // (placebo_imgui.cpp) lit une texture r8 comme l'alpha d'un blanc, et chaque glyphe neuf renvoie l'atlas.
+  // One byte per pixel instead of four: the atlas only holds coverage, the drawing (placebo_imgui.cpp) reads
+  // an r8 texture as the alpha of a white, and every new glyph sends the atlas again.
   atlas.TexDesiredFormat = ImTextureFormat_Alpha8;
 #ifdef KIRARI_WITH_FREETYPE
-  // FreeType lit les polices que stb_truetype ne lit pas : OpenType CFF2 et variables (Noto Sans CJK de
-  // Fedora).
+  // FreeType reads the fonts stb_truetype cannot: OpenType CFF2 and variable fonts (Fedora's Noto Sans CJK).
   atlas.SetFontLoader(ImGuiFreeType::GetFontLoader());
 #endif
   if (add_embedded(atlas, 0) == nullptr) {
@@ -254,7 +253,7 @@ void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& b
     }
   }
 #ifdef KIRARI_WITH_FREETYPE
-  // Les titres des infobulles du menu : la même police, épaissie par FreeType (panel_tip.cpp).
+  // The menu tooltip titles: the same font, emboldened by FreeType (panel_tip.cpp).
   bold = add_embedded(atlas, ImGuiFreeTypeLoaderFlags_Bold);
 #else
   static_cast<void>(bold);

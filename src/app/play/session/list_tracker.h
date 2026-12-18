@@ -1,8 +1,8 @@
-// Le suivi des listes pendant la lecture (lot 9, AniList et MyAnimeList, désactivé par défaut) : la série du
-// dossier se confirme une fois (la carte en haut à gauche, series_card.h, montre la question), puis chaque
-// épisode vu à 85 % avance la liste des comptes connectés (list_accounts.h), en fond. La liste n'avance que
-// vers l'avant (list_sync.h). Un envoi échoué (réseau absent) se retente comme la recherche de la série
-// (series_retry_delay) ; un jeton refusé ne se retente pas, le compte est à reconnecter dans le menu.
+// List tracking during playback (AniList and MyAnimeList, off by default): the folder's series is confirmed
+// once (the card at the top left, series_card.h, shows the question), then each episode watched at 85 % moves
+// forward the list of the connected accounts (list_accounts.h), in the background. The list only moves
+// forward (list_sync.h). A failed send (no network) is retried like the series search (series_retry_delay); a
+// refused token is not retried, the account needs reconnecting in the menu.
 #pragma once
 
 #include <chrono>
@@ -22,24 +22,24 @@
 
 namespace kirari::app::play {
 
-// Ce que le lecteur voit à ce tour.
+// What the player sees at this round.
 struct ListWatch {
   std::filesystem::path file;
-  std::optional<EpisodeName> name;  // rien : pas un épisode (pas de suivi)
+  std::optional<EpisodeName> name;  // nothing: not an episode (no tracking)
   std::int64_t position_us = 0;
   std::int64_t duration_us = 0;
-  bool anilist = false;  // les réglages
+  bool anilist = false;  // the settings
   bool mal = false;
 };
 
-// La série d'un dossier à confirmer : les candidates d'AniList, la plus proche d'abord.
+// A folder's series to confirm: AniList's candidates, the closest first.
 struct SeriesQuestion {
   std::filesystem::path folder;
   std::vector<AniListSeries> candidates;
   bool operator==(const SeriesQuestion&) const = default;
 };
 
-// Une liste avancée, ou un jeton refusé (le compte à reconnecter), pour l'annonce à l'écran.
+// A list moved forward, or a refused token (the account to reconnect), for the on-screen notice.
 struct ListSent {
   ListService service = ListService::AniList;
   int progress = 0;
@@ -54,18 +54,18 @@ class ListTracker {
   ListTracker(const ListTracker&) = delete;
   ListTracker& operator=(const ListTracker&) = delete;
 
-  // Le tour du lecteur : rapide, les fichiers et le réseau sont lus par le fil.
+  // The player's round: quick, the files and the network are read by the thread.
   void follow(const ListWatch& watch);
-  // La question de la carte, tant que le dossier n'a pas de réponse.
+  // The card's question, as long as the folder has no answer.
   std::optional<SeriesQuestion> question() const;
-  // La réponse de la carte : la série choisie, ou rien pour « pas ce dossier » (retenu aussi).
+  // The card's answer: the chosen series, or nothing for "not this folder" (kept too).
   void answer(const std::filesystem::path& folder, const std::optional<AniListSeries>& chosen);
-  // La série retenue pour le dossier en cours, pour le menu ; « Changer » l'oublie et la carte revient.
+  // The series kept for the current folder, for the menu; "Change" forgets it and the card comes back.
   std::optional<FolderSeries> folder_series() const;
   void forget_folder();
-  // Un compte vient d'être connecté ou déconnecté (menu) : le dossier se relit avec.
+  // An account has just been connected or disconnected (menu): the folder is read again with it.
   void accounts_changed();
-  // Les listes avancées depuis le dernier appel.
+  // The lists moved forward since the last call.
   std::vector<ListSent> take_sent();
 
  private:
@@ -80,17 +80,17 @@ class ListTracker {
   mutable std::mutex mutex_;
   std::condition_variable_any changed_;
   ListWatch watch_;
-  bool folder_due_ = false;  // le dossier a changé : sa réponse à relire, ses candidates à demander
+  bool folder_due_ = false;  // the folder changed: its answer to read again, its candidates to request
   bool folder_known_ = false;
-  bool reask_ = false;  // « Changer » : la réponse retenue est ignorée, la question revient
+  bool reask_ = false;  // "Change": the kept answer is ignored, the question comes back
   std::optional<FolderSeries> folder_;
   std::optional<SeriesQuestion> question_;
-  std::filesystem::path sent_file_;  // l'épisode déjà envoyé
+  std::filesystem::path sent_file_;  // the episode already sent
   bool send_due_ = false;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;
-  std::jthread thread_;  // en dernier : arrêté et rejoint avant le reste
+  std::jthread thread_;  // last: stopped and joined before the rest
 };
 
 }  // namespace kirari::app::play

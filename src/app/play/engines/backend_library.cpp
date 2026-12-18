@@ -1,4 +1,4 @@
-// Les bibliothèques de backend ; le contrat est dans backend_library.h.
+// The backend libraries; the contract is in backend_library.h.
 #include "app/play/engines/backend_library.h"
 
 #include <cstdint>
@@ -15,9 +15,9 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Bibliothèques gardées ouvertes ---
+// --- Libraries kept open ---
 
-// Le point d'entrée name, ou nullptr. F est un pointeur de fonction (gpu/backend.h).
+// Entry point name, or nullptr. F is a function pointer (gpu/backend.h).
 template <class F>
 F symbol(const DynamicLibrary& library, const char* name) {
   auto found = library.symbol<std::remove_pointer_t<F>>(name);
@@ -34,7 +34,7 @@ Kept& kept() {
   return instance;
 }
 
-// Les bibliothèques gardées se referment ici, hors du verrou, sauf celle que choose rend.
+// The kept libraries close here, outside the lock, except the one choose returns.
 void release_kept() {
   std::vector<std::shared_ptr<BackendLibrary>> released;
   {
@@ -53,14 +53,14 @@ void BackendLibrary::keep_open(std::shared_ptr<BackendLibrary> library) {
   k.libraries.push_back(std::move(library));
 }
 
-// --- Ouverture et remplacement sur le disque ---
+// --- Opening and replacement on disk ---
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     std::span<const std::filesystem::path> candidates) {
   std::string tried;
-  // Un module sans point d'entrée ou d'une autre ABI n'arrête pas la recherche : le candidat suivant
-  // s'essaie (A21-05). Sans aucun module valable, AbiMismatch l'emporte, pour que la réinstallation d'un
-  // module périmé reste proposée.
+  // A module without an entry point or with another ABI does not stop the search: the next candidate is
+  // tried. Without any valid module, AbiMismatch prevails, so that reinstalling an outdated module stays on
+  // offer.
   RefusalCode code = RefusalCode::LibraryUnavailable;
   for (const auto& path : candidates) {
     std::error_code error;
@@ -72,14 +72,14 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
       Kept& k = kept();
       const std::scoped_lock lock(k.mutex);
       for (const auto& held : k.libraries)
-        if (held->path_ == path && !held->replaced_on_disk()) return held;  // même chemin que open l'a reçu
+        if (held->path_ == path && !held->replaced_on_disk()) return held;  // same path as open received
     }
     std::shared_ptr<BackendLibrary> library(new BackendLibrary());
-    // La date et la taille du fichier avant le chargement : un module remplacé pendant open est vu comme
-    // remplacé, jamais comme celui qui est en mémoire (B21-04).
+    // The file's date and size before loading: a module replaced during open is seen as replaced, never as
+    // the one in memory.
     const std::filesystem::file_time_type stamp = std::filesystem::last_write_time(path, error);
     const std::uintmax_t size = std::filesystem::file_size(path, error);
-    // dlopen sous Linux et macOS, LoadLibraryExW sous Windows (dépendances cherchées à côté).
+    // dlopen under Linux and macOS, LoadLibraryExW under Windows (dependencies looked for next to it).
     auto opened = DynamicLibrary::open(std::filesystem::absolute(path, error));
     if (!opened) {
       tried += std::format("\n  {}", opened.error().detail);
@@ -106,7 +106,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     return library;
   }
   if (candidates.size() == 1 && tried.size() > 3) {
-    // Un seul candidat : son refus tel quel, sans l'en-tête de la liste.
+    // A single candidate: its refusal as is, without the list's header.
     return refuse(code, tried.substr(3));
   }
   return refuse(code, std::format("aucune bibliothèque de backend :{}", tried));
@@ -115,9 +115,9 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
 BackendLibrary::~BackendLibrary() = default;
 
 bool BackendLibrary::replaced_on_disk() const {
-  // La date seule ne suffit pas (C21-03) : tar remet celle de l'archive, et deux modules de même date
-  // passeraient pour le même. La taille s'y ajoute ; deux modules de même date et de même taille restent
-  // possibles, mais il y faut deux constructions datées pareil et de la même longueur à l'octet.
+  // The date alone is not enough: tar restores the archive's, and two modules with the same date would pass
+  // for the same one. The size is added; two modules with the same date and the same size remain possible,
+  // but that takes two builds dated the same and of the same length to the byte.
   std::error_code error;
   const auto now = std::filesystem::last_write_time(path_, error);
   if (error) return false;
@@ -129,13 +129,13 @@ void BackendLibrary::Destroy::operator()(gpu::Backend* backend) const {
   if (backend != nullptr) destroy(backend);
 }
 
-// --- Choix du backend et instances ---
+// --- Backend choice and instances ---
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
     std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init) {
   std::string tried;
-  // C21-02 : comme open, un module d'une autre ABI l'emporte sur l'absence quand rien n'a abouti, pour que
-  // l'écran propose de réinstaller le module périmé au lieu de dire qu'il manque.
+  // Like open, a module with another ABI prevails over absence when nothing succeeded, so that the screen
+  // offers to reinstall the outdated module instead of saying it is missing.
   RefusalCode code = RefusalCode::LibraryUnavailable;
   std::optional<RefusalCode> first_code;
   for (const auto& path : candidates) {
@@ -147,8 +147,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
       continue;
     }
     if (auto probe = create(*library, init); !probe) {
-      // Un contexte primaire perdu ne redevient pas valide en choisissant un autre moteur dans ce
-      // processus. Les refus locaux de disponibilité continuent en revanche vers Vulkan.
+      // A lost primary context does not become valid again by choosing another engine in this process. Local
+      // availability refusals, on the other hand, carry on to Vulkan.
       if (probe.error().code == RefusalCode::DeviceLost || probe.error().code == RefusalCode::Cancelled) {
         release_kept();
         return std::unexpected(std::move(probe.error()));

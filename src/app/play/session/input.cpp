@@ -1,5 +1,5 @@
-// Les événements SDL vers les commandes du lecteur ; le contrat est dans input.h. Ce fichier ajoute les
-// accords en AZERTY (A24-05) et la rafale de seeks d'une touche maintenue (P3.43).
+// SDL events to the player's commands; the contract is in input.h. This file adds chords on AZERTY and the
+// seek burst of a held key.
 #include "app/play/session/input.h"
 
 #include <array>
@@ -18,7 +18,7 @@ E offset(E first, SDL_Keycode key, SDL_Keycode base) {
 
 }  // namespace
 
-// Les touches nommées, hors lettres, chiffres et F1 à F12 : une table, chaque touche de core::Key y est.
+// The named keys, other than letters, digits and F1 to F12: a table, every key of core::Key is in it.
 struct NamedKey {
   SDL_Keycode sdl;
   core::Key key;
@@ -57,7 +57,7 @@ std::optional<core::Key> key_of(SDL_Keycode key) {
   if (key >= SDLK_A && key <= SDLK_Z) return offset(Key::A, key, SDLK_A);
   if (key >= SDLK_0 && key <= SDLK_9) return offset(Key::Digit0, key, SDLK_0);
   if (key >= SDLK_F1 && key <= SDLK_F12) return offset(Key::F1, key, SDLK_F1);
-  // Une boucle, pas un itérateur : celui de std::array est un pointeur ici et une classe sous MSVC.
+  // A loop, not an iterator: std::array's is a pointer here and a class under MSVC.
   for (const NamedKey& named : kNamedKeys)
     if (named.sdl == key) return named.key;
   return std::nullopt;
@@ -65,9 +65,9 @@ std::optional<core::Key> key_of(SDL_Keycode key) {
 
 namespace {
 
-// La touche d'un accord. « . » et « , » se lisent par le caractère tapé : en AZERTY, « . » est Maj + « ; »,
-// et SDL rend la touche sans Maj. Maj sert alors à produire le caractère, il ne compte plus dans l'accord
-// (shift passe à faux). Vaut aussi pour une touche maintenue (A24-05).
+// A chord's key. "." and "," are read by the typed character: on AZERTY, "." is Shift + ";", and SDL returns
+// the key without Shift. Shift then serves to produce the character, it no longer counts in the chord (shift
+// becomes false). Also holds for a held key.
 std::optional<core::Key> chord_key(const SDL_KeyboardEvent& event, bool& shift) {
   auto key = key_of(event.key);
   if (shift && (!key || (*key != core::Key::Period && *key != core::Key::Comma))) {
@@ -80,8 +80,8 @@ std::optional<core::Key> chord_key(const SDL_KeyboardEvent& event, bool& shift) 
   return key;
 }
 
-// P3.79 : le délai audio au clavier, Ctrl + « - » et Ctrl + « + » (100 ms), comme mpv. Le caractère de la
-// touche sans modificateur compte aussi (A24-05) : en AZERTY, SDL rend « 6 » pour la touche du « - ».
+// The audio delay on the keyboard, Ctrl + "-" and Ctrl + "+" (100 ms), like mpv. The key's character without
+// modifier also counts: on AZERTY, SDL returns "6" for the "-" key.
 std::optional<Input> audio_delay_step(const SDL_KeyboardEvent& event) {
   if ((event.mod & SDL_KMOD_CTRL) == 0) return std::nullopt;
   const SDL_Keycode typed = SDL_GetKeyFromScancode(event.scancode, SDL_KMOD_NONE, false);
@@ -93,8 +93,7 @@ std::optional<Input> audio_delay_step(const SDL_KeyboardEvent& event) {
   return std::nullopt;
 }
 
-// B24-03 : F11 et Alt + Entrée, les deux gestes du bureau pour le plein écran, quand aucune touche de [keys]
-// ne les a pris.
+// F11 and Alt + Enter, the two desktop gestures for full screen, when no key of [keys] has taken them.
 std::optional<Input> fullscreen_shortcut(const SDL_KeyboardEvent& event) {
   if ((event.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) != 0) return std::nullopt;
   const bool alt = (event.mod & SDL_KMOD_ALT) != 0;
@@ -103,13 +102,13 @@ std::optional<Input> fullscreen_shortcut(const SDL_KeyboardEvent& event) {
   return std::nullopt;
 }
 
-// C24-05 : la touche qui a lancé la rafale de seeks ; le relâchement d'une autre (Maj, Ctrl) n'y met pas fin.
+// The key that started the seek burst; releasing another one (Shift, Ctrl) does not end it.
 SDL_Scancode& held_seek_key() {
   static SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
   return key;
 }
 
-// Vrai, une fois, au relâchement de la touche de la rafale.
+// True, once, when the burst's key is released.
 bool seek_key_released(SDL_Scancode released) {
   SDL_Scancode& key = held_seek_key();
   if (key == SDL_SCANCODE_UNKNOWN || key != released) return false;
@@ -117,8 +116,8 @@ bool seek_key_released(SDL_Scancode released) {
   return true;
 }
 
-// Les touches que le lecteur garde pour lui (core::fixed_key), lues avant [keys] : sans Ctrl, Alt ni Meta ;
-// Maj change n (épisode précédent) et s (capture sans sous-titres).
+// The keys the player keeps for itself (core::fixed_key), read before [keys]: without Ctrl, Alt or Meta;
+// Shift changes n (previous episode) and s (screenshot without subtitles).
 std::optional<Input> fixed_input(const SDL_KeyboardEvent& key) {
   if (auto step = audio_delay_step(key)) return step;
   if ((key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0) return std::nullopt;
@@ -154,8 +153,8 @@ std::optional<Input> fixed_input(const SDL_KeyboardEvent& key) {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys) {
-  // P3.43 : une touche de seek maintenue saute de point clé en point clé ; au relâchement, un seek exact
-  // à la position atteinte. Le thread de la fenêtre seul lit les touches.
+  // A held seek key jumps from keyframe to keyframe; on release, an exact seek to the position reached. Only
+  // the window's thread reads the keys.
   if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
     return Command{cmd::Quit{}};
   if (event.type == SDL_EVENT_KEY_UP && seek_key_released(event.key.scancode))
@@ -192,7 +191,7 @@ std::optional<Input> input_of(const SDL_Event& event, const core::KeyMap& keys) 
                                                                            .shift = shift,
                                                                            .meta = (mod & SDL_KMOD_GUI) != 0})
                                                : std::nullopt;
-  // Une touche gardée venue après user.toml (core::file_wins_key) reste à l'action que [keys] y a posée.
+  // A kept key that came after user.toml (core::file_wins_key) stays on the action [keys] put there.
   const std::optional<Command> bound = chord ? keys.command_for(*chord) : std::nullopt;
   if (!(bound && core::file_wins_key(chord->key))) {
     if (auto fixed = fixed_input(event.key)) return fixed;

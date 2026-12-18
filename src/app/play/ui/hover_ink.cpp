@@ -1,4 +1,4 @@
-// Le survol qui s'étale (hover_ink.h).
+// The hover that spreads (hover_ink.h).
 #include "app/play/ui/hover_ink.h"
 
 #include <algorithm>
@@ -18,20 +18,20 @@
 namespace kirari::app::play {
 namespace {
 
-// Le cercle met ce temps à couvrir le contrôle depuis le point d'entrée, sur la courbe d'entrée (motion.h) :
-// très vite au départ, il ralentit en touchant les bords.
+// The circle takes this long to cover the control from the entry point, on the entry curve (motion.h): very
+// fast at the start, it slows down as it touches the edges.
 constexpr std::int64_t kSpreadUs = 300'000;
 
-// Une couleur de survol, sa marque et sa couleur de repos par défaut (sans fond à l'image d'avant). La marque
-// diffère d'une sorte à l'autre : un menu déroulant trace son champ (FrameBgHovered) et sa flèche
-// (ButtonHovered) côte à côte.
+// A hover colour, its mark and its default rest colour (without a background in the previous frame). The mark
+// differs from one kind to the other: a combo box draws its field (FrameBgHovered) and its arrow
+// (ButtonHovered) side by side.
 struct Ink {
   ImU32 real = 0;
   ImU32 mark = 0;
   ImU32 rest_color = 0;
 };
 
-// Les bits retournés, un motif par sorte : sept sortes au plus.
+// The flipped bits, one pattern per kind: seven kinds at most.
 constexpr std::array<ImU32, 7> kFlips{
     1U << IM_COL32_R_SHIFT,
     1U << IM_COL32_G_SHIFT,
@@ -47,9 +47,9 @@ std::vector<Ink>& inks() {
   return all;
 }
 
-// La marque de real, enregistrée au besoin ; real lui-même s'il n'y a plus de motif libre. Les couleurs du
-// style ont chacune la leur, même égales (le champ et la flèche d'un menu déroulant) : leurs fonds se
-// distinguent ; une couleur poussée reprend celle d'une autre déjà vue.
+// The mark of real, registered if needed; real itself if there is no free pattern left. The style's colours
+// each have their own, even when equal (the field and the arrow of a combo box): their backgrounds are told
+// apart; a pushed colour takes back that of another one already seen.
 ImU32 register_ink(ImU32 real, ImU32 rest_color, bool shared) {
   if (shared)
     for (const Ink& ink : inks())
@@ -64,8 +64,7 @@ struct Spread {
   ImGuiID id = 0;
   ImVec2 from;
   std::int64_t start_us = 0;
-  std::array<std::optional<ImU32>, kFlips.size()>
-      rest;  // la couleur de repos de chaque sorte, lue à l'entrée
+  std::array<std::optional<ImU32>, kFlips.size()> rest;  // each kind's rest colour, read on entry
 };
 
 Spread& spread() {
@@ -73,9 +72,9 @@ Spread& spread() {
   return state;
 }
 
-// Les sommets de chaque fenêtre à l'image d'avant : le contrôle y avait sa vraie couleur de repos, celle d'un
-// onglet ou d'une ligne choisis, d'un bouton d'accent, que le style seul ne dit pas. Toutes les fenêtres : le
-// pointeur peut arriver d'une autre fenêtre droit sur le contrôle.
+// The vertices of each window in the previous frame: the control had its real rest colour there, that of a
+// selected tab or line, of an accent button, which the style alone does not say. All windows: the pointer can
+// come from another window straight onto the control.
 using Seen = std::unordered_map<const ImGuiWindow*, std::vector<ImDrawVert>>;
 
 Seen& seen() {
@@ -87,9 +86,9 @@ constexpr ImU32 opaque_bits(ImU32 color) {
   return color & ~IM_COL32_A_MASK;
 }
 
-// --- Découpe du cercle à la forme du contrôle ---
+// --- Clipping the circle to the control's shape ---
 
-// Sutherland-Hodgman : le polygone subject coupé par le polygone convexe clip, de même sens.
+// Sutherland-Hodgman: the subject polygon clipped by the convex clip polygon, in the same orientation.
 std::vector<ImVec2> clip_convex(std::vector<ImVec2> subject, const std::vector<ImVec2>& clip, float sense) {
   for (std::size_t i = 0; i < clip.size() && !subject.empty(); ++i) {
     const ImVec2 a = clip[i];
@@ -128,12 +127,12 @@ float signed_area(const std::vector<ImVec2>& polygon) {
   return area;
 }
 
-// --- Contour des fonds aux coins en texture ---
+// --- Outline of backgrounds with textured corners ---
 
-// Les coins arrondis d'ImGui viennent d'une texture : le fond n'est plus un contour de sommets mais une
-// grille de neuf pavés (coins, bords, centre), sur laquelle la découpe ne trouvait rien et le cercle ne se
-// traçait pas ; le survol n'apparaissait qu'une fois le cercle « fini ». La grille dit le contour : ses
-// colonnes et rangées extrêmes sont les coins, de rayon le plus petit des deux côtés.
+// ImGui's rounded corners come from a texture: the background is no longer an outline of vertices but a grid
+// of nine tiles (corners, edges, centre), on which the clipping found nothing and the circle was not drawn;
+// the hover only appeared once the circle was "finished". The grid gives the outline: its outermost columns
+// and rows are the corners, with the radius of the smaller of the two sides.
 std::vector<float> distinct(std::vector<float> values) {
   std::sort(values.begin(), values.end());
   std::vector<float> kept;
@@ -142,8 +141,8 @@ std::vector<float> distinct(std::vector<float> values) {
   return kept;
 }
 
-// L'écart entre le bord et la ligne suivante de la grille, s'il tient dans la moitié du fond (un coin) ;
-// sinon le bord n'a pas de coin de ce côté.
+// The gap between the edge and the next line of the grid, if it fits within half of the background (a
+// corner); otherwise the edge has no corner on that side.
 float corner(const std::vector<float>& lines, bool from_start) {
   const float span = lines.back() - lines.front();
   const float gap = from_start ? lines[1] - lines.front() : lines.back() - lines[lines.size() - 2];
@@ -166,7 +165,7 @@ std::optional<std::vector<ImVec2>> grid_outline(const std::vector<ImVec2>& point
   const float bottom = ys.size() > 2 ? corner(ys, false) : 0.0F;
   const ImVec2 min{xs.front(), ys.front()};
   const ImVec2 max{xs.back(), ys.back()};
-  // Sens horaire à l'écran : haut gauche, haut droit, bas droit, bas gauche.
+  // Clockwise on screen: top left, top right, bottom right, bottom left.
   const std::array<std::pair<ImVec2, float>, 4> corners{{
       {{min.x, min.y}, std::min(left, top)},
       {{max.x, min.y}, std::min(right, top)},
@@ -193,10 +192,10 @@ std::optional<std::vector<ImVec2>> grid_outline(const std::vector<ImVec2>& point
   return outline;
 }
 
-// --- Le cercle glissé sous le texte ---
+// --- The circle slipped under the text ---
 
-// Le cercle de rayon grown × (distance au coin le plus loin), découpé à shape, tracé à la fin de la liste
-// puis déplacé juste après le dernier indice du fond : il hérite de sa découpe et de sa texture.
+// The circle of radius grown × (distance to the farthest corner), clipped to shape, drawn at the end of the
+// list then moved right after the background's last index: it inherits its clipping and its texture.
 void insert_ink(ImDrawList& list, const std::vector<ImVec2>& shape, ImVec2 from, float grown, ImU32 color,
                 int after_cmd, int after_idx) {
   float reach = 0.0F;
@@ -215,7 +214,7 @@ void insert_ink(ImDrawList& list, const std::vector<ImVec2>& shape, ImVec2 from,
   const std::vector<ImVec2> ink = clip_convex(std::move(circle), shape, sense);
   if (ink.size() < 3) return;
 
-  // Assez de place dans les indices 16 bits de la commande, sans en ouvrir une autre.
+  // Enough room in the command's 16-bit indices, without opening another one.
   if (list._VtxCurrentIdx + ink.size() * 2 + 8 >= (1U << 16)) return;
   const int commands = list.CmdBuffer.Size;
   const int idx_before = list.IdxBuffer.Size;
@@ -225,7 +224,7 @@ void insert_ink(ImDrawList& list, const std::vector<ImVec2>& shape, ImVec2 from,
   if (added == 0) return;
   ImDrawCmd& last = list.CmdBuffer.back();
   ImDrawCmd& target = list.CmdBuffer[after_cmd];
-  // Les indices ajoutés comptent depuis la base de la dernière commande ; ils passent à celle de la cible.
+  // The added indices count from the last command's base; they move to the target's.
   const auto shift = static_cast<int>(last.VtxOffset) - static_cast<int>(target.VtxOffset);
   for (int i = idx_before; i < list.IdxBuffer.Size; ++i)
     list.IdxBuffer[i] = static_cast<ImDrawIdx>(static_cast<int>(list.IdxBuffer[i]) + shift);
@@ -237,8 +236,8 @@ void insert_ink(ImDrawList& list, const std::vector<ImVec2>& shape, ImVec2 from,
     list.CmdBuffer[c].IdxOffset += static_cast<unsigned>(added);
 }
 
-// La couleur du fond à la même place à l'image d'avant ; sans fond trouvé, celle du style (transparent pour
-// une ligne de liste).
+// The background's colour at the same place in the previous frame; without a background found, the style's
+// (transparent for a list line).
 ImU32 rest_color(const Ink& ink, const ImGuiWindow* window, const std::vector<ImVec2>& shape) {
   if (const auto before = seen().find(window); before != seen().end()) {
     const auto at = [&](ImVec2 p) -> std::optional<ImU32> {
@@ -254,7 +253,7 @@ ImU32 rest_color(const Ink& ink, const ImGuiWindow* window, const std::vector<Im
   return ink.rest_color;
 }
 
-// Un fond de la sorte ink, sommets first à last : il repasse au repos, le cercle grandit dessus.
+// A background of the ink kind, vertices first to last: it goes back to rest, the circle grows over it.
 void spread_shape(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, const ImGuiWindow* window,
                   ImVec2 from, float grown, int first, int last) {
   std::vector<ImVec2> shape;
@@ -263,9 +262,9 @@ void spread_shape(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, 
   if (shape.size() < 3) return;
   if (!rest) rest = rest_color(ink, window, shape);
   const std::vector<ImVec2> outline = grid_outline(shape).value_or(shape);
-  // Le liseré d'anticrénelage suit chaque sommet du fond, dans la même couleur, transparente.
-  // Un fond aux coins en texture n'a pas de liseré : le sommet suivant est déjà celui du texte, qui ne doit
-  // pas passer sous le cercle.
+  // The anti-aliasing fringe follows each vertex of the background, in the same colour, transparent. A
+  // background with textured corners has no fringe: the next vertex is already the text's, which must not go
+  // under the circle.
   const bool fringe = last + 1 < list.VtxBuffer.Size && list.VtxBuffer[last + 1].col == opaque_bits(ink.mark);
   const int end = last + (fringe ? 2 : 1);
   for (int v = first; v < end; ++v) {
@@ -290,12 +289,12 @@ void spread_shape(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, 
   if (after_cmd >= 0) insert_ink(list, outline, from, grown, ink.real, after_cmd, after_idx);
 }
 
-// Les fonds de la sorte ink dans la liste, chacun à part : des sommets marqués qui se suivent (un sur deux
-// avec l'anticrénelage) font une forme ; un écart, une autre.
+// The backgrounds of the ink kind in the list, each one apart: marked vertices that follow each other (one in
+// two with anti-aliasing) make a shape; a gap, another one.
 void spread_in(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, const ImGuiWindow* window,
                ImVec2 from, float grown) {
   std::vector<std::pair<int, int>> runs;
-  const int count = list.VtxBuffer.Size;  // le cercle ajoute des sommets, à sa couleur, jamais marqués
+  const int count = list.VtxBuffer.Size;  // the circle adds vertices, in its colour, never marked
   for (int v = 0; v < count; ++v) {
     if (list.VtxBuffer[v].col != ink.mark) continue;
     if (runs.empty() || v - runs.back().second > 2) {
@@ -311,7 +310,7 @@ void spread_in(ImDrawList& list, const Ink& ink, std::optional<ImU32>& rest, con
 
 void mark_hover_colors(ImGuiStyle& style) {
   inks().clear();
-  // ImGuiCol_COUNT : transparent, une ligne de liste non choisie n'a pas de fond.
+  // ImGuiCol_COUNT: transparent, an unselected list line has no background.
   constexpr std::array<std::pair<ImGuiCol, ImGuiCol>, 4> kStyled{{
       {ImGuiCol_ButtonHovered, ImGuiCol_Button},
       {ImGuiCol_FrameBgHovered, ImGuiCol_FrameBg},
@@ -322,7 +321,7 @@ void mark_hover_colors(ImGuiStyle& style) {
     const ImU32 real = ImGui::ColorConvertFloat4ToU32(style.Colors[hovered]);
     const ImU32 rest_color =
         rest == ImGuiCol_COUNT ? opaque_bits(real) : ImGui::ColorConvertFloat4ToU32(style.Colors[rest]);
-    // ColorConvertU32ToFloat4 puis GetColorU32 redonnent la marque au bit près (alpha de style à 1).
+    // ColorConvertU32ToFloat4 then GetColorU32 give the mark back to the bit (style alpha at 1).
     style.Colors[hovered] = ImGui::ColorConvertU32ToFloat4(register_ink(real, rest_color, false));
   }
 }
@@ -336,16 +335,16 @@ void spread_hover_ink(std::int64_t now_us) {
   const ImGuiContext& g = *GImGui;
   Spread& state = spread();
   const ImGuiWindow* window = g.HoveredWindow;
-  // Pas dans une fenêtre surgissante (liste d'un menu déroulant, menu des pistes) : le pointeur y passe d'une
-  // ligne à l'autre, chacune relançait son cercle depuis le point d'entrée et la couleur de repos se lisait
-  // sur la ligne voisine, qui partage ses bords ; ces listes gardent le survol immédiat d'ImGui.
+  // Not in a popup window (combo box list, track menu): the pointer moves there from one line to the next,
+  // each one restarted its circle from the entry point and the rest colour was read on the neighbouring line,
+  // which shares its edges; these lists keep ImGui's immediate hover.
   const bool popup = window != nullptr && (window->RootWindow->Flags & ImGuiWindowFlags_Popup) != 0;
   if (g.HoveredId == 0 || window == nullptr || popup) {
     state.id = 0;
   } else {
     if (g.HoveredId != state.id) state = Spread{.id = g.HoveredId, .from = g.IO.MousePos, .start_us = now_us};
     const float grown = tween(state.start_us, kSpreadUs, now_us, ease_enter);
-    // Couvert, le contrôle garde la couleur d'ImGui : sa marque ne se voit pas.
+    // Covered, the control keeps ImGui's colour: its mark cannot be seen.
     if (grown < 1.0F) {
       note_motion();
       for (std::size_t k = 0; k < inks().size(); ++k)

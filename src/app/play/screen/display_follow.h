@@ -1,6 +1,6 @@
-// L'écran de la fenêtre suivi pendant la lecture : sa fréquence, son pic et son HDR, son VRR armé, et le
-// passage d'un écran à l'autre, pour run_chain (B08-14). Les relevés coûteux se font sur le fil de
-// DisplayProbe (B11-05, B11-06, B32-02, B08-09) ; ici, sur le thread main, ce qui en découle.
+// The window's screen followed during playback: its refresh rate, its peak and its HDR, its armed VRR, and
+// moving from one screen to another, for run_chain. The costly samples are taken on DisplayProbe's thread;
+// here, on the main thread, what follows from them.
 #pragma once
 
 #include <cstdint>
@@ -24,10 +24,10 @@ class logger;
 
 namespace kirari::app::play {
 
-// Ce que le mode Auto lit de l'écran (run_chain : apply_auto).
+// What Auto mode reads from the screen (run_chain: apply_auto).
 struct DisplayState {
-  // La fréquence de l'écran, gardée quand le système ne la donne plus : un écran rallumé passe un moment sans
-  // mode courant (0 Hz), et le plafond de l'Auto retomberait sinon au rythme de la source.
+  // The screen's refresh rate, kept when the system no longer gives it: a screen turned back on spends a
+  // moment without a current mode (0 Hz), and Auto's ceiling would otherwise fall back to the source's pace.
   double known_hz = 0.0;
   std::int64_t known_period_us = 0;
   bool vrr_armed = false;
@@ -36,16 +36,16 @@ struct DisplayState {
 class DisplayFollow {
  public:
   struct Hooks {
-    std::function<void()> apply_auto;   // le plafond et le mode de l'Auto suivent l'écran
-    std::function<void()> apply_floor;  // le plancher du VRR suit son armement
+    std::function<void()> apply_auto;   // Auto's ceiling and mode follow the screen
+    std::function<void()> apply_floor;  // the VRR floor follows its arming
   };
   DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state, double source_fps,
                 Hooks hooks, std::shared_ptr<spdlog::logger> log, void (*wake)(void*), void* context);
 
-  // Toutes les kDisplayPollUs (ou quand le VRR change) : le contrat d'écran, un relevé demandé au fil, et le
-  // changement d'écran.
+  // Every kDisplayPollUs (or when VRR changes): the screen contract, a sample requested from the thread, and
+  // the screen change.
   void poll();
-  // À chaque tour : le relevé fini, s'il y en a un (fréquence, pic et HDR, VRR armé).
+  // At each round: the finished sample, if there is one (refresh rate, peak and HDR, armed VRR).
   void take();
 
  private:
@@ -53,10 +53,10 @@ class DisplayFollow {
   void follow_vrr(std::optional<bool> reading);
   void follow_window(const DisplaySdl& sdl, bool display_changed);
   void follow_display_facts(const std::optional<DisplayFacts>& display);
-  // Le HDR de Windows le temps de la lecture (windows_hdr.h) : revu au premier tour, quand l'option ou la
-  // sortie HDR changent, et quand la fenêtre change d'écran.
+  // Windows HDR for the duration of playback (windows_hdr.h): reviewed on the first round, when the option or
+  // the HDR output change, and when the window changes screen.
   void follow_windows_hdr(bool display_changed);
-  // L'ouverture vue sur un écran de cette hauteur, avec le niveau de la carte et la source (C1-03).
+  // The opening as seen on a screen of this height, with the card's level and the source.
   DisplayMove moved_to(int height) const;
 
   Player& p_;
@@ -70,16 +70,16 @@ class DisplayFollow {
   DisplayMove opened_;
   ContractWatch contract_watch_;
   VrrWatch vrr_watch_;
-  bool vrr_fullscreen_ = true;  // relu au premier relevé : VRR, compositeur (P3.45)
+  bool vrr_fullscreen_ = true;  // read again at the first sample: VRR, compositor
   std::int64_t hdr_polled_at_ = 0;
-  // Le dernier pic relu et le mode HDR du réglage quand il l'a été : un mode changé au menu bascule la
-  // sortie au tour suivant, sans attendre le relevé suivant (jusqu'à 10 s).
+  // The last peak read and the setting's HDR mode when it was: a mode changed in the menu switches the output
+  // on the next round, without waiting for the next sample (up to 10 s).
   std::optional<double> last_peak_;
   bool peak_known_ = false;
   HdrMode mode_seen_ = HdrMode::Auto;
-  std::optional<bool> windows_hdr_asked_;  // ce que follow_windows_hdr a demandé la dernière fois
-  bool display_moved_ = false;  // la fenêtre a changé d'écran : le relevé de l'écran demandé le suit
-  DisplayProbe probe_;          // en dernier : son fil s'arrête avant le reste
+  std::optional<bool> windows_hdr_asked_;  // what follow_windows_hdr asked for last time
+  bool display_moved_ = false;  // the window has changed screen: the requested screen sample follows it
+  DisplayProbe probe_;          // last: its thread stops before the rest
 };
 
 }  // namespace kirari::app::play

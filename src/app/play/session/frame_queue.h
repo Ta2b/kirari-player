@@ -1,10 +1,9 @@
-// Images du ring arrivées au thread main, pas encore montrées, et le choix de celle à
-// montrer à la prochaine vsync d'après l'horloge maître.
+// Ring frames that reached the main thread, not yet shown, and the choice of the one to show at the next
+// vsync according to the master clock.
 //
-// Doublure du futur ordonnanceur de present (cadence par vsync, VRR) : ici, la règle la
-// plus simple qui tienne une lecture correcte à l'horloge audio. À chaque tour, l'image
-// montrée est la dernière dont le pts est atteint ; celles qu'elle double sont en retard,
-// jamais montrées, et leurs slots rendus tout de suite.
+// Stand-in for the future present scheduler (cadence per vsync, VRR): here, the simplest rule that keeps
+// playback correct against the audio clock. At each round, the frame shown is the last one whose pts has been
+// reached; those it overtakes are late, never shown, and their slots are returned at once.
 #pragma once
 
 #include <cstddef>
@@ -19,27 +18,26 @@ namespace kirari::app::play {
 
 class FrameQueue {
  public:
-  // B13-08 : un vecteur réservé plutôt qu'une deque, qui allouerait et libérerait un bloc toutes les quelques
-  // images sur le thread qui présente. Chaque image tient un slot du ring : jamais plus de kMaxRingSlots (16)
-  // d'une époque, et les époques passées sont rendues au seek ; la marge couvre un seek pendant que gpu
-  // livre.
+  // A reserved vector rather than a deque, which would allocate and free a block every few frames on the
+  // presenting thread. Each frame holds a ring slot: never more than kMaxRingSlots (16) of one epoch, and
+  // past epochs are returned at a seek; the margin covers a seek while gpu delivers.
   static constexpr std::size_t kReserved = 64;
   FrameQueue() { frames_.reserve(kReserved); }
 
-  // gpu livre dans l'ordre des pts, époque par époque.
+  // gpu delivers in pts order, epoch by epoch.
   void push(const RingFrame& frame) { frames_.push_back(frame); }
 
-  // Retire et rend les images d'une époque < epoch (seek, changement de Plan).
+  // Removes and returns the frames of an epoch < epoch (seek, Plan change).
   std::vector<RingFrame> take_stale(std::uint32_t epoch);
 
-  // Retire et rend toutes les images (arrêt).
+  // Removes and returns all frames (stop).
   std::vector<RingFrame> take_all();
 
-  // Première image de l'époque, si elle est arrivée.
+  // First frame of the epoch, if it has arrived.
   const RingFrame* first_of(std::uint32_t epoch) const;
 
-  // B13-01 : la première image source (t = 0) de l'époque après after_pts et au plus à until_pts, si elle et
-  // toutes celles qui la précèdent sont écrites (ready) ; nullptr sinon, ou si une image sans pts la précède.
+  // The first source frame (t = 0) of the epoch after after_pts and at most at until_pts, if it and all those
+  // before it are written (ready); nullptr otherwise, or if a frame without pts precedes it.
   template <class Ready>
   const RingFrame* written_source_after(std::uint32_t epoch, std::int64_t after_pts, std::int64_t until_pts,
                                         const Ready& ready) const {
@@ -51,19 +49,18 @@ class FrameQueue {
     return nullptr;
   }
 
-  // L'image à montrer quand l'horloge vaut media_now_us à la vsync : la dernière dont
-  // pts ≤ media_now_us + lead_us. Celles qui la précèdent vont dans late. Une image sans
-  // pts (kNoPts) est montrée dès qu'elle est en tête. Rien si la tête n'est pas atteinte.
-  // ready : seules comptent les images de tête qu'il dit écrites ; la première qui ne l'est pas arrête le
-  // choix, et elle reste en file avec celles d'après.
+  // The frame to show when the clock reads media_now_us at the vsync: the last one whose pts ≤ media_now_us +
+  // lead_us. Those before it go into late. A frame without pts (kNoPts) is shown as soon as it is at the
+  // head. Nothing if the head has not been reached. ready: only the head frames it says are written count;
+  // the first one that is not stops the choice, and it stays queued with those after it.
   template <class Ready>
   std::optional<RingFrame> pick(std::int64_t media_now_us, std::int64_t lead_us, std::vector<RingFrame>& late,
                                 const Ready& ready) {
     return pick_by([&](const RingFrame& frame) { return frame.pts_us <= media_now_us + lead_us; }, late,
                    ready);
   }
-  // Le même choix, l'échéance dite par due (6.6 : par numéro de vblank) au lieu du seuil de pts. Des modèles
-  // et non des std::function : la lambda du choix par vblank en capture quatre, une allocation par tour.
+  // The same choice, with the deadline given by due (by vblank number) instead of the pts threshold.
+  // Templates and not std::function: the lambda of the vblank choice captures four, one allocation per round.
   template <class Due, class Ready>
   std::optional<RingFrame> pick_by(const Due& due, std::vector<RingFrame>& late, const Ready& ready) {
     std::size_t taken = 0;
@@ -75,13 +72,13 @@ class FrameQueue {
       if (chosen) late.push_back(*chosen);
       chosen = head;
       ++taken;
-      if (untimed) break;  // sans horodatage : montrée seule, à son tour
+      if (untimed) break;  // without a timestamp: shown alone, in its turn
     }
     frames_.erase(frames_.begin(), frames_.begin() + static_cast<std::ptrdiff_t>(taken));
     return chosen;
   }
 
-  // Retire l'image de tête (montrée sans horloge, à l'amorce d'une époque).
+  // Removes the head frame (shown without a clock, at the start of an epoch).
   std::optional<RingFrame> pop_front();
 
   bool empty() const { return frames_.empty(); }

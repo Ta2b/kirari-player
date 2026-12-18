@@ -1,4 +1,4 @@
-// Les étages qu'un refus retire au lieu d'arrêter la lecture : le contrat est dans stage_fallback.h.
+// The stages a refusal retires instead of stopping playback: the contract is in stage_fallback.h.
 #include "app/play/live/stage_fallback.h"
 
 #include <algorithm>
@@ -19,11 +19,10 @@
 
 namespace kirari::app::play {
 
-// --- Refus et signatures ---
+// --- Refusals and signatures ---
 
 bool watch_now(const Refusal& refusal) {
-  // La fenêtre fermée pendant l'attente (run_pumped) est aussi un Cancelled, mais pas ce choix de
-  // l'utilisateur.
+  // The window closed during the wait (run_pumped) is also a Cancelled, but not this user choice.
   return refusal.key == kWatchNowKey ||
          (refusal.code == RefusalCode::Cancelled && refusal.key != kWindowClosedKey);
 }
@@ -43,28 +42,28 @@ std::string temporal_refusal_signature(std::string_view library, int source_widt
 
 std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_width, int source_height,
                             std::string_view library, const StageRates& rates) {
-  // La taille de travail et la source fixent la forme des moteurs ; le modèle, le cran et le module, le
-  // graphe et sa construction.
+  // The work size and the source fix the engines' shape; the model, the level and the module, the graph and
+  // its build.
   const std::string common = std::format("{}|{}x{}|{}|{}|{}", library, source_width, source_height,
                                          s.work_height, name(s.downscale), s.restore_lines);
   if (stage == ChainStage::Upscale)
     return std::format("span|{}|{}|{}", common, s.model, name(s.span_precision));
-  // L'interpolation dépend aussi de SPAN : l'ordre du warp, que le facteur le plus haut et la sortie fixent,
-  // calculé comme la chaîne le calcule (order_factor, C09-03). Pas le facteur brut, que l'Auto récrit selon
-  // l'écran : un refus retenu à ×5 vaut à ×4 (même ordre), et ×5 et ×2,5 ne se confondent pas (B09-05).
-  // La clé garde les dimensions logiques (common) ; l'ordre effectif suit le travail réellement décodé.
+  // Interpolation also depends on SPAN: the warp order, which the highest factor and the output fix, computed
+  // as the chain computes it (order_factor). Not the raw factor, which Auto rewrites according to the screen:
+  // a refusal remembered at ×5 holds at ×4 (same order), and ×5 and ×2.5 are not confused. The key keeps the
+  // logical dimensions (common); the effective order follows the work really decoded.
   const int output_height =
       chain_work_size(s, chain_dimension(source_width), chain_dimension(source_height)).height * kSpanFactor;
   const bool after = s.upscale && warp_after_span(s.span_order, output_height,
                                                   order_factor(s, rates.display_hz, rates.source_fps));
-  // L'échelle par paire charge un second RIFE et réduit a et b : son refus ne vaut pas sans elle (la décocher
-  // rend l'interpolation sans attendre la fermeture du lecteur).
+  // The per-pair scale loads a second RIFE and reduces a and b: its refusal does not hold without it
+  // (unticking it brings interpolation back without waiting for the player to close).
   return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
                      s.rife_fused, s.drba_fused, s.pair_scale ? "half" : "full", s.upscale,
                      name(s.span_order), after ? "warp-after" : "warp-before");
 }
 
-// --- Mémoire de la séance ---
+// --- Session memory ---
 
 const StageMemory::Entry* StageMemory::find(ChainStage stage, std::string_view signature,
                                             const std::filesystem::path& file) const {
@@ -77,18 +76,17 @@ const StageMemory::Entry* StageMemory::find(ChainStage stage, std::string_view s
 void StageMemory::remember(Entry entry) {
   const auto same = [&](const Entry& e) { return e.stage == entry.stage && e.signature == entry.signature; };
   if (entry.for_file_only()) {
-    // Une annulation (ou une mémoire pleine passagère, C31-09) ne vaut que pour sa vidéo : elle ne remplace
-    // ni le refus réel de la même signature, qui vaut pour toutes les vidéos, ni l'entrée d'une autre vidéo
-    // (B29-03).
+    // A cancellation (or a passing full memory) only holds for its video: it replaces neither the real
+    // refusal of the same signature, which holds for all videos, nor another video's entry.
     if (std::ranges::any_of(entries_, [&](const Entry& e) { return same(e) && !e.for_file_only(); })) return;
     std::erase_if(entries_, [&](const Entry& e) { return same(e) && e.file == entry.file; });
-    // Elles ne s'accumulent pas sans fin sur une longue séance : les plus anciennes partent.
+    // They do not pile up endlessly over a long session: the oldest go.
     constexpr std::ptrdiff_t kMaxCancelled = 32;
     const auto per_file = [](const Entry& e) { return e.for_file_only(); };
     while (std::ranges::count_if(entries_, per_file) >= kMaxCancelled)
       entries_.erase(std::ranges::find_if(entries_, per_file));
   } else {
-    // Un refus réel recouvre toute annulation de la même signature.
+    // A real refusal covers any cancellation of the same signature.
     std::erase_if(entries_, same);
   }
   entries_.push_back(std::move(entry));
@@ -110,7 +108,7 @@ std::string inner_key(std::string_view what, std::string_view library, const std
 }
 
 void InnerFallbacks::note(ChainStage stage, const Refusal& refusal) {
-  // Une note par étage : le panneau dit qu'un repli joue, avec la première raison.
+  // One note per stage: the panel says a fallback is playing, with the first reason.
   if (std::ranges::any_of(
           notes_, [&](const StageNote& n) { return n.stage == stage && n.change == StageChange::Fallback; }))
     return;
@@ -127,8 +125,7 @@ const Refusal* InnerFallbacks::refused(ChainStage stage, const std::string& key)
 }
 
 void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& refusal) {
-  // « Annuler et regarder », une vidéo glissée ou un appareil perdu ne sont pas des refus du moteur : rien
-  // n'est retenu.
+  // "Cancel and watch", a dropped video or a lost device are not engine refusals: nothing is remembered.
   if (!engine_may_retry(refusal)) return;
   fresh_ = true;
   note(stage, refusal);
@@ -136,7 +133,7 @@ void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& re
     memory_->remember_inner({.stage = stage, .key = std::move(key), .refusal = refusal});
 }
 
-// --- Retrait d'un étage pendant la lecture ---
+// --- Retiring a stage during playback ---
 
 bool display_retreats(const Refusal& refusal) {
   return refusal.key.empty() &&
@@ -152,10 +149,9 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
     return std::nullopt;
   const bool motion_on = motion && played.rife_factor >= 2;
   const bool upscale_on = upscale && played.upscale;
-  // Seul l'étage que le refus nomme part (C09-01) ; l'anneau ou l'affichage (C31-05), l'interpolation
-  // d'abord.
+  // Only the stage the refusal names goes; the ring or the display, interpolation first.
   const std::string_view blamed = blamed_stage_key(refusal.key);
-  // TemporalFix refusé : lui seul part, SPAN reste (plan_stages l'éteint à la réouverture).
+  // TemporalFix refused: it alone goes, SPAN stays (plan_stages turns it off at the reopening).
   if (blamed == kTemporalRefusalKey && upscale_on && played.temporal_fix != TemporalFix::Off) {
     memory->remember({.stage = ChainStage::Upscale,
                       .signature = temporal_refusal_signature(library, source_width, source_height),
@@ -188,7 +184,7 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
   return stage;
 }
 
-// --- Réglages à essayer ---
+// --- Settings to try ---
 
 namespace {
 
@@ -196,8 +192,8 @@ bool stage_on(ChainStage stage, const PlaySettings& s) {
   return stage == ChainStage::Upscale ? s.upscale : s.rife_factor >= 2;
 }
 
-// L'étage retiré pour cette lecture. Sans SPAN, la source garde sa taille : la réduire n'a de sens que
-// pour SPAN (A29-01).
+// The stage retired for this playback. Without SPAN, the source keeps its size: reducing it only makes sense
+// for SPAN.
 void drop(ChainStage stage, PlaySettings& s) {
   if (stage == ChainStage::Upscale) {
     s.upscale = false;
@@ -215,7 +211,7 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
                                      const std::filesystem::path& file, bool allow_drop,
                                      const StageRates& rates) {
   StagePlan plan{.settings = wanted, .notes = {}};
-  // TemporalFix refusé en lecture : il part seul, avant la signature de SPAN qui pourrait le compter.
+  // TemporalFix refused in playback: it goes alone, before the SPAN signature that could count it.
   if (plan.settings.temporal_fix != TemporalFix::Off) {
     const auto* refused = memory.find(ChainStage::Upscale,
                                       temporal_refusal_signature(library, source_width, source_height), file);
@@ -226,10 +222,10 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
           {.stage = ChainStage::Upscale, .change = StageChange::Fallback, .refusal = refused->refusal});
     }
   }
-  // SPAN d'abord : le retirer change la taille de travail, donc la signature de l'interpolation.
+  // SPAN first: retiring it changes the work size, hence interpolation's signature.
   for (const ChainStage stage : {ChainStage::Upscale, ChainStage::Motion}) {
-    // TemporalFix peut tourner après un refus permanent de SPAN qui a changé la taille de travail.
-    // Sa propre annulation s'applique après ce repli, avant tout nouveau modèle de mouvement.
+    // TemporalFix can run after a permanent refusal of SPAN that changed the work size. Its own cancellation
+    // applies after this fallback, before any new motion model.
     if (stage == ChainStage::Motion && plan.settings.temporal_fix != TemporalFix::Off) {
       const auto* refused = memory.find(ChainStage::Upscale, temporal_cancel_signature(library), file);
       if (refused != nullptr && refused->cancelled) {
@@ -240,9 +236,9 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
             {.stage = ChainStage::Upscale, .change = StageChange::Cancelled, .refusal = refused->refusal});
       }
     }
-    // « Annuler et regarder » vaut pour toute la préparation de cette vidéo (B29-02) : SPAN annulé, la
-    // taille de travail change et l'interpolation demanderait une construction de plus, avec un second écran
-    // de préparation et un second bouton. Elle part avec lui.
+    // "Cancel and watch" holds for the whole preparation of this video: SPAN cancelled, the work size changes
+    // and interpolation would ask for one more build, with a second preparation screen and a second button.
+    // It goes with it.
     const auto cancelled = std::ranges::find(plan.notes, StageChange::Cancelled, &StageNote::change);
     if (cancelled != plan.notes.end() && stage_on(stage, plan.settings)) {
       if (!allow_drop) return std::nullopt;
@@ -250,7 +246,8 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
       plan.notes.push_back({.stage = stage, .change = StageChange::Cancelled, .refusal = cancelled->refusal});
       continue;
     }
-    // SPAN essaie déjà ses variantes puis le FP16 livré (chain_setup.cpp) : un refus retenu retire l'étage.
+    // SPAN already tries its variants then the shipped FP16 (chain_setup.cpp): a remembered refusal retires
+    // the stage.
     if (!stage_on(stage, plan.settings)) continue;
     const StageMemory::Entry* refused = memory.find(
         stage, stage_signature(stage, plan.settings, source_width, source_height, library, rates), file);
@@ -290,7 +287,7 @@ i18n::Translated note_text(const StageNote& note) {
 i18n::Translated stage_notice(const std::vector<StageNote>& notes) {
   i18n::Translated text;
   for (const StageNote& note : notes) {
-    // Un repli interne s'annonce à son premier refus (chain_setup.cpp) ; au panneau seulement ensuite.
+    // An internal fallback is announced at its first refusal (chain_setup.cpp); only in the panel afterwards.
     if (note.change == StageChange::Fallback) continue;
     text = text.empty() ? note_text(note) : text + i18n::Translated::data(" · ") + note_text(note);
   }

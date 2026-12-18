@@ -1,4 +1,4 @@
-// Les événements de l'enfant d'un banc, en JSON minimal ; le contrat est dans bench_events.h.
+// The events of a bench child, in minimal JSON; the contract is in bench_events.h.
 #include "app/play/bench/bench_events.h"
 
 #include <array>
@@ -28,8 +28,8 @@ void put_string(std::string& out, std::string_view text) {
   out += '"';
 }
 
-// Une chaîne JSON qui commence à text[at] ; at passe après elle. Les échappements \uXXXX au-dessus de 0x7f ne
-// viennent pas de bench_event_line, qui garde l'UTF-8 tel quel : refusés.
+// A JSON string that starts at text[at]; at moves past it. The \uXXXX escapes above 0x7f do not come from
+// bench_event_line, which keeps UTF-8 as is: refused.
 std::optional<std::string> take_string(std::string_view text, std::size_t& at) {
   if (at >= text.size() || text[at] != '"') return std::nullopt;
   std::string out;
@@ -102,7 +102,7 @@ std::optional<ChildBenchEvent> parse_bench_event(std::string_view line) {
   ++at;
   ChildBenchEvent event;
   skip_spaces(line, at);
-  if (at < line.size() && line[at] == '}') return std::nullopt;  // sans « event »
+  if (at < line.size() && line[at] == '}') return std::nullopt;  // without "event"
   while (true) {
     skip_spaces(line, at);
     auto key = take_string(line, at);
@@ -118,7 +118,7 @@ std::optional<ChildBenchEvent> parse_bench_event(std::string_view line) {
       event.code = std::move(*value);
     } else if (*key == "detail") {
       event.detail = std::move(*value);
-    }  // une clé d'une version plus récente est ignorée
+    }  // a key from a newer version is ignored
     skip_spaces(line, at);
     if (at < line.size() && line[at] == ',') {
       ++at;
@@ -137,7 +137,7 @@ void set_bench_child(bool child) {
 
 void tell_bench_parent(const ChildBenchEvent& event) {
   if (!g_child.load(std::memory_order_acquire)) return;
-  static std::mutex out;  // une ligne entière à la fois
+  static std::mutex out;  // a whole line at a time
   const std::string line = bench_event_line(event) + "\n";
   const std::scoped_lock lock(out);
   std::fputs(line.c_str(), stdout);

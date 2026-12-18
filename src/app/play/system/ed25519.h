@@ -1,7 +1,7 @@
-// Vérification d'une signature Ed25519 (RFC 8032), pour le manifeste des mises à jour
-// (docs/ARCHITECTURE.md, 4.5). Seule la vérification existe ici : la clé privée ne vit jamais dans le
-// lecteur. L'arithmétique est celle de TweetNaCl (domaine public), réécrite ; les constantes de la courbe
-// sont recalculées au démarrage plutôt que recopiées, et le SHA-512 vient de libavutil.
+// Verification of an Ed25519 signature (RFC 8032), for the update manifest (docs/ARCHITECTURE.md). Only
+// verification exists here: the private key never lives in the player. The arithmetic is TweetNaCl's (public
+// domain), rewritten; the curve's constants are recomputed at startup rather than copied, and SHA-512 comes
+// from libavutil.
 #pragma once
 
 #include <cstdint>
@@ -13,14 +13,14 @@
 
 namespace kirari::app::play {
 
-// true si signature (64 octets) est celle de message sous la clé publique (32 octets).
+// true if signature (64 bytes) is that of message under the public key (32 bytes).
 bool ed25519_verify(std::span<const std::uint8_t, 32> public_key, std::span<const std::uint8_t> message,
                     std::span<const std::uint8_t, 64> signature);
 
-// « 7d78… » → octets ; rien si la longueur ou un chiffre est faux.
+// "7d78…" → bytes; nothing if the length or a digit is wrong.
 std::optional<std::vector<std::uint8_t>> from_hex(std::string_view hex);
 
-// Les mêmes, depuis du texte hexadécimal ; false si les tailles ne sont pas 32 et 64 octets.
+// The same, from hexadecimal text; false if the sizes are not 32 and 64 bytes.
 bool ed25519_verify_hex(std::string_view public_key_hex, std::string_view message,
                         std::string_view signature_hex);
 

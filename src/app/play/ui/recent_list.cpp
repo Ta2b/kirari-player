@@ -1,4 +1,4 @@
-// La liste « Reprendre » de l'accueil (recent_list.h).
+// The home screen's "Resume" list (recent_list.h).
 #include "app/play/ui/recent_list.h"
 
 #include <algorithm>
@@ -16,7 +16,7 @@ namespace {
 
 constexpr std::string_view kSpaces = " \t_.-";
 
-// Retire une étiquette fermée en tête ou en queue ; vrai si elle a été retirée.
+// Removes a closed tag at the head or the tail; true if it was removed.
 bool strip_tag(std::string_view& text) {
   for (const auto& [open, close] : {std::pair{'[', ']'}, std::pair{'(', ')'}}) {
     if (text.size() > 1 && text.front() == open) {
@@ -53,11 +53,11 @@ std::string recent_title(const std::filesystem::path& file) {
   if (text.empty()) return stem;
   std::string title(text);
   std::ranges::replace(title, '_', ' ');
-  // Des points ou des tirets en guise d'espaces (Show.Name.S01E02, show-name-s01e02) ; un point isolé
-  // (« Vol. 2 ») ou un tiret entre deux mots (« Re - 68 ») reste.
+  // Dots or hyphens in place of spaces (Show.Name.S01E02, show-name-s01e02); an isolated dot ("Vol. 2") or a
+  // hyphen between two words ("Re - 68") stays.
   if (std::ranges::count(title, ' ') == 0) std::ranges::replace(title, '.', ' ');
   if (std::ranges::count(title, ' ') == 0) std::ranges::replace(title, '-', ' ');
-  // La saison et l'épisode en capitales (s04e18 → S04E18), lisibles d'un coup d'œil.
+  // The season and the episode in capitals (s04e18 → S04E18), readable at a glance.
   for (std::size_t i = 0; i + 3 < title.size(); ++i) {
     const auto digit = [&](std::size_t k) {
       return k < title.size() && std::isdigit(static_cast<unsigned char>(title[k]));

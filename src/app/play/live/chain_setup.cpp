@@ -1,7 +1,6 @@
-// La préparation d'une ouverture de la chaîne (le contrat est dans chain_setup.h) : faits de la carte,
-// étiquettes des moteurs (faits joués et décodeur : chain_facts.cpp), prepare_chain qui retient chaque étage
-// refusé et réessaie sans lui, puis le chargement du backend, de SPAN et de DistilDRBA (RIFE et GMFSS :
-// chain_rife.cpp, chain_gmfss.cpp).
+// Preparing an opening of the chain (the contract is in chain_setup.h): card facts, engine labels (played
+// facts and decoder: chain_facts.cpp), prepare_chain which remembers each refused stage and retries without
+// it, then loading the backend, SPAN and DistilDRBA (RIFE and GMFSS: chain_rife.cpp, chain_gmfss.cpp).
 #include "app/play/live/chain_setup.h"
 
 #include <algorithm>
@@ -36,18 +35,18 @@
 
 namespace kirari::app::play {
 
-// --- Faits du rapport ---
+// --- Report facts ---
 
 namespace {
 
-// Ce que le rapport « Signaler un problème » dit de la carte et du préréglage joué (A39-02).
+// What the "Report a problem" report says about the card and the played preset.
 void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const GpuDevice& device) {
   note_report_fact("GPU", gpu_line(gpu));
-  note_preset_facts(settings);  // préréglage et réglages changés (C39-01)
+  note_preset_facts(settings);  // preset and changed settings
   if (device.vendor() == GpuVendor::Nvidia) note_report_fact("Pilote NVIDIA", device.driver_version);
 }
 
-// Le cran de précision voulu n'est pas tenu : le journal et le rapport le disent (A39-07).
+// The wanted precision level is not held: the log and the report say so.
 void warn_span_fallback(spdlog::logger& log, PrecisionTier tier) {
   log.warn("SPAN {} : aucune variante utilisable, FP16 à la place", label(tier));
   note_report_fact("Précision SPAN", std::string("FP16 à la place de ") + std::string(label(tier)));
@@ -55,7 +54,7 @@ void warn_span_fallback(spdlog::logger& log, PrecisionTier tier) {
 
 }  // namespace
 
-// --- Étiquettes et étage gpu ---
+// --- Labels and gpu stage ---
 
 std::string_view ChainEngines::motion_name() const {
   if (gmfss_use == GmfssUse::Only) return "GMFSS";
@@ -63,9 +62,9 @@ std::string_view ChainEngines::motion_name() const {
 }
 
 std::string ChainEngines::motion_label(const PlaySettings& settings) const {
-  // C08-03 : avec « Estimer le mouvement en 720p », au-delà de 720 lignes de travail, le flot s'estime sur
-  // une copie réduite (kRifeMotionHeight) puis le warp l'applique à la taille de travail. Une perte de
-  // précision consentie pour la vitesse (passe RIFE environ deux fois plus courte) : elle se dit.
+  // With "Estimate motion at 720p", beyond 720 work rows, the flow is estimated on a reduced copy
+  // (kRifeMotionHeight) then the warp applies it at the work size. A loss of precision accepted for speed
+  // (RIFE pass about twice as short): it is said.
   const int estimated = drba_motion ? drba_size.height : rife_motion ? rife_size.height : work.height;
   const std::string reduced =
       estimated < work.height
@@ -103,7 +102,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
                                    const MasterClock* clock, int width, int height,
                                    std::vector<RingSlotDesc> slots) const {
   const WorkSize sized = chain_work_size(settings, width, height);
-  // Plan par plan en lecture seulement (l'horloge et les plans de la pré-analyse) : l'export garde RIFE.
+  // Shot by shot in playback only (the clock and the pre-analysis shots): the export keeps RIFE.
   const bool by_shot = drba_by_shot && clock != nullptr && live != nullptr;
   const WorkSize motion = gmfss_use == GmfssUse::Only ? sized
                           : rife_motion               ? rife_size
@@ -139,8 +138,8 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .rife_width = motion.width,
       .rife_height = motion.height,
       .warp_after_span = warp_after_span(settings.span_order, sized.height * kSpanFactor, order_factor),
-      // En lecture (horloge présente), un instant déjà passé n'est ni calculé ni écrit, en Rapide comme à pas
-      // constant : l'image serait jetée par la présentation (audit F11).
+      // In playback (clock present), an instant already past is neither computed nor written, in Fast as at a
+      // constant step: the frame would be thrown away by presentation.
       .late_fate = clock != nullptr,
       .smooth_drawings = held_extras().smooth_drawings,
       .gmfss = {.use = gmfss_use,
@@ -149,14 +148,14 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
                 .direct_splats = reference_card},
       .warp =
           settings.cubic_warp && rife_motion ? kernels::RifeWarp::CatmullRom : kernels::RifeWarp::Bilinear,
-      // Mouvement d'ensemble (kernels/spec/warp_pan.h), toujours : le warp de RIFE mouvement et celui de
-      // DistilDRBA mouvement. L'ancienne case « Panoramiques lents stables » (steady_slow_pans) est retirée :
-      // coût négligeable, et aucun cas connu où l'éteindre aide.
+      // Global motion (kernels/spec/warp_pan.h), always: the warp of motion RIFE and of motion DistilDRBA.
+      // The former "Stable slow pans" box (steady_slow_pans) is retired: negligible cost, and no known case
+      // where turning it off helps.
       .pan_lock = rife_motion || drba_motion,
       .slots = std::move(slots)};
 }
 
-// --- Ouverture : étages refusés et essais successifs ---
+// --- Opening: refused stages and successive attempts ---
 
 namespace {
 
@@ -164,15 +163,15 @@ using Prepared = std::expected<std::optional<ChainEngines>, StageFailure>;
 
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings);
 
-// La forme de l'ouverture (chain_shape.h) : l'anneau de ces réglages et l'ordre du warp que les moteurs
-// chargés ont pris (c.order_factor), avec l'écran et la source d'où ils viennent.
+// The opening's shape (chain_shape.h): the ring of these settings and the warp order the loaded engines took
+// (c.order_factor), with the screen and the source they come from.
 void note_opened(ChainEngines& c, const Player& p, const PlaySettings& settings) {
   c.opened = {.display_hz = display_refresh_hz(p.screen.window()),
               .source_fps = fps_of(p.video.frame_rate),
               .output_height = c.work.height * kSpanFactor,
               .span = c.engine != nullptr,
               .rife_loaded = c.interpolates()};
-  c.opened.drba = c.use_drba();  // plan par plan : RIFE reste le moteur de la chaîne
+  c.opened.drba = c.use_drba();  // shot by shot: RIFE stays the chain's engine
   c.opened.drba_fused = c.opened.drba && c.drba_fused;
   c.opened.drba_motion = c.opened.drba && c.drba_motion;
   c.opened.drba_fused_capable = c.backend != nullptr && c.backend->capabilities().drba_fused;
@@ -195,23 +194,23 @@ std::string library_name(const Player& p) {
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,
                                                                   StageMemory* memory) {
   const auto log = log_channel("app");
-  p.ui.preparing(settings);  // le menu ouvert pendant la préparation montre cette chaîne (loading_settings.h)
-  // Sans mémoire de séance (export, banc), une mémoire de cet appel : les crans retombent, rien d'autre.
+  p.ui.preparing(settings);  // the menu opened during the preparation shows this chain (loading_settings.h)
+  // Without session memory (export, benchmark), a memory of this call: the levels fall back, nothing else.
   StageMemory local;
   StageMemory& refused = memory != nullptr ? *memory : local;
   const std::string library = library_name(p);
-  // B08-03 : une instance de construction pour toute l'ouverture, rendue en sortant (pas pendant la lecture).
+  // One build instance for the whole opening, returned on the way out (not during playback).
   p.builder = std::make_shared<BackendLibrary::Instance>();
   const struct BuilderRelease {
     Player& p;
     ~BuilderRelease() {
       p.builder.reset();
       p.spare_backend.reset();
-      return_free_memory();  // ce que la construction a laissé libre dans les arènes de l'allocateur
+      return_free_memory();  // what the build left free in the allocator's arenas
     }
   } builder_release{p};
-  // La signature des refus conserve la source logique : un modèle refusé sur un flux impair ne doit pas
-  // être refusé sur un autre flux pair de la taille du recadrage.
+  // The refusal signature keeps the logical source: a model refused on an odd stream must not be refused on
+  // another even stream of the crop's size.
   const int width = p.video.width;
   const int height = p.video.height;
   if (p.video.decoded_crop()) {
@@ -221,9 +220,9 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
                                          height, p.video.decoded_width(), p.video.decoded_height());
     p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
   }
-  const StageRates rates{display_refresh_hz(p.screen.window()), fps_of(p.video.frame_rate)};  // C09-03
-  // L'interpolation à une cadence d'anime seulement (source_fit.h), pour la lecture comme pour l'export.
-  // settings reste le choix de l'utilisateur : la vidéo suivante, à 23,976, est de nouveau interpolée.
+  const StageRates rates{display_refresh_hz(p.screen.window()), fps_of(p.video.frame_rate)};
+  // Interpolation at an anime frame rate only (source_fit.h), for playback as for the export. settings stays
+  // the user's choice: the next video, at 23.976, is interpolated again.
   PlaySettings fitted = settings;
   if (motion_off_for_rate(settings, rates.source_fps)) {
     log->info("interpolation coupée : source à {:.3f} i/s, pas une cadence d'anime", rates.source_fps);
@@ -233,13 +232,13 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       p.notice =
           i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
   }
-  // Chaque tour retient un refus de plus : au plus deux crans et deux étages, puis un dernier essai.
+  // Each round remembers one more refusal: at most two levels and two stages, then a last attempt.
   constexpr int kAttempts = 5;
   std::optional<StageFailure> last;
   for (int attempt = 0; attempt < kAttempts; ++attempt) {
     std::optional<StagePlan> plan =
         plan_stages(fitted, refused, width, height, library, p.options.file, memory != nullptr, rates);
-    if (!plan) break;  // un étage refusé que seule la lecture peut laisser de côté
+    if (!plan) break;  // a refused stage that only playback can leave aside
     for (const StageNote& note : plan->notes)
       log->warn("{} : {} ({})", note.stage == ChainStage::Upscale ? "SPAN" : "interpolation",
                 note.change == StageChange::Cancelled ? "construction annulée, lecture sans lui"
@@ -251,8 +250,8 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       if (*chain) {
         ChainEngines& c = **chain;
         note_opened(c, p, plan->settings);
-        // A03-21 : le repli du fusionné vers le réseau entier se dit à l'écran, pas au journal seulement ;
-        // une fois, à son refus, pas à chaque réouverture qui reprend le repli retenu (B08-02).
+        // The fused one falling back to the whole network is said on screen, not only in the log; once, at
+        // its refusal, not at each reopening that takes up the remembered fallback.
         if (p.notice.empty() && c.fallback_fresh) p.notice = fused_refusal_notice(c.opened);
         c.played = std::move(plan->settings);
         c.stage_notes.insert(c.stage_notes.begin(), plan->notes.begin(), plan->notes.end());
@@ -260,19 +259,18 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       return std::move(*chain);
     }
     StageFailure& failure = chain.error();
-    if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // fenêtre fermée, comme « q »
-    // Une vidéo glissée arrête toute la préparation : rien n'est retenu, la lecture passe à elle (A08-08).
-    // Un appareil perdu n'est pas un refus de l'étage : la chaîne entière s'arrête, la relance suit (A31-02).
+    if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // window closed, like "q"
+    // A dropped video stops the whole preparation: nothing is remembered, playback moves to it. A lost device
+    // is not a stage refusal: the whole chain stops, the restart follows.
     if (!failure.stage || preparation_stopped(failure.refusal) ||
         failure.refusal.code == RefusalCode::DeviceLost)
       return std::unexpected(std::move(failure.refusal));
-    // Le refus retenu sous la signature de l'étage tel qu'il a été essayé : la suite (ce tour, la vidéo
-    // suivante, une réouverture) ne le reconstruit pas.
+    // The refusal remembered under the signature of the stage as it was tried: what follows (this round, the
+    // next video, a reopening) does not rebuild it.
     const ChainStage stage = *failure.stage;
     log->warn("{} refusé : {}", stage == ChainStage::Upscale ? "SPAN" : "interpolation",
               failure.refusal.detail);
-    // La fin du journal de construction part avec « Signaler un problème » (B39-03). Une annulation n'est pas
-    // un échec à signaler.
+    // The end of the build log goes with "Report a problem". A cancellation is not a failure to report.
     if (!watch_now(failure.refusal)) note_build_failure(name(failure.refusal.code), failure.refusal.detail);
     const std::string signature = failure.temporal_fix && watch_now(failure.refusal)
                                       ? temporal_cancel_signature(library)
@@ -288,11 +286,11 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
                               : Refusal{RefusalCode::BuilderFailed, "chaîne refusée"});
 }
 
-// --- Outils de chargement ---
+// --- Loading helpers ---
 
 namespace {
 
-// Ce que DistilDRBA chargé a pris : le fusionné, ou l'entier après un refus du fusionné (A03-21).
+// What the loaded DistilDRBA took: the fused one, or the whole one after a refusal of the fused one.
 void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
   c.drba_fused = fused.used;
   c.drba_fused_refused = fused.refused;
@@ -302,9 +300,8 @@ void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
     log_channel("app")->warn("DistilDRBA fusionné indisponible ({}) : DistilDRBA entier", fused.declined);
 }
 
-// GMFSS seul gagne aux trois voies (−3,6 % par instant sur une 4070 Ti, trois séries) ; --one-lane garde
-// une seule voie, pour profiler.
-// Puis le plan par plan (settle_shot_plan).
+// GMFSS alone gains from the three lanes (−3.6 % per instant on a 4070 Ti, three series); --one-lane keeps a
+// single lane, for profiling. Then shot by shot (settle_shot_plan).
 void settle_chain(ChainEngines& c, const PlayOptions& o) {
   if (c.gmfss_use == GmfssUse::Only && !o.one_lane) c.one_lane = false;
   settle_shot_plan(c);
@@ -313,8 +310,8 @@ void settle_chain(ChainEngines& c, const PlayOptions& o) {
 }  // namespace
 
 void take_trials(ChainEngines& c, const PlayOptions& o) {
-  // Une seule voie hors GMFSS seul (settle_chain) : sur une 4070 Ti en CUDA natif (SPAN ×2 vers la 4K, RIFE,
-  // TemporalFix), les trois voies font 149,7 images par seconde en mouvement contre 157,6 à une file.
+  // A single lane except for GMFSS alone (settle_chain): on a 4070 Ti in native CUDA (SPAN ×2 to 4K, RIFE,
+  // TemporalFix), the three lanes make 149.7 frames per second in motion against 157.6 with one queue.
   c.one_lane = true;
   c.skip_held = o.skip_held;
   c.span_tiles_check = o.span_tiles_check;
@@ -323,15 +320,15 @@ void take_trials(ChainEngines& c, const PlayOptions& o) {
 
 namespace {
 
-// Un refus de l'étage qui le rend : la chaîne peut se préparer sans lui (stage_fallback.h).
+// A refusal from the stage that returns it: the chain can be prepared without it (stage_fallback.h).
 std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<ChainStage> stage) {
   return std::unexpected(StageFailure{.refusal = std::move(refusal), .stage = stage});
 }
 
 // --- SPAN ---
 
-// La variante de ce genre : le paquet natif tiré de l'ONNX, ou le SPAN INT8 posé à côté ; rien si elle
-// manque ou ne se fait pas (ArtCNN, disque, autre SHA).
+// The variant of this kind: the native package drawn from the ONNX, or the INT8 SPAN placed next to it;
+// nothing if it is missing or cannot be made (ArtCNN, disk, other SHA).
 std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoice& model,
                                           const std::filesystem::path& variants) {
   auto native = kind == SpanVariantKind::Int8 ? int8_variant(model.path, variants)
@@ -340,14 +337,13 @@ std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoic
   return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 
-// La variante de SPAN du cran (precision.h, span_variants.h) : Performance l'INT8 sous Vulkan ; Équilibre le
-// FP16 natif ; Qualité le SPAN
-// natif à sommes f32, puis le FP16 natif en repli (RTX 40 et 50). Chaque variante refusée au chargement
-// (autre GPU, taille que les noyaux ne prennent pas, erreur CUDA, essai au chargement) laisse la place à la
-// suivante, et la dernière au SPAN choisi tel quel. Faux : la fenêtre fermée.
+// The level's SPAN variant (precision.h, span_variants.h): Performance the INT8 under Vulkan; Balanced the
+// native FP16; Quality the native SPAN with f32 sums, then the native FP16 as a fallback (RTX 40 and 50).
+// Each variant refused at load time (another GPU, a size the kernels do not take, a CUDA error, a load-time
+// check) gives way to the next, and the last to the chosen SPAN as is. False: the window closed.
 std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings) {
-  if (!c.model) return true;  // rien à charger : l'appelant ne vient qu'avec un modèle
+  if (!c.model) return true;  // nothing to load: the caller only comes with a model
   const auto log = log_channel("app");
   const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
@@ -367,7 +363,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   };
   using Loaded = decltype(prepare_span());
   std::optional<Loaded> loaded;
-  InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);  // B08-02
+  InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
   for (const SpanVariantKind kind : wanted) {
     std::optional<SpanVariant> found = usable_variant(kind, *c.model, variants);
     if (!found) continue;
@@ -377,7 +373,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     c.span_variant = std::move(found);
     loaded = prepare_span();
     if (*loaded) break;
-    // « Annuler et regarder » n'est pas un refus de la variante : aucune autre ne se construit (A08-01).
+    // "Cancel and watch" is not a refusal of the variant: no other is built.
     if (!engine_may_retry(loaded->error()))
       return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
     log->warn("SPAN {} refusé ({}) : variante suivante ou SPAN FP16", variant_text(kind),
@@ -386,7 +382,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     c.span_variant.reset();
     loaded.reset();
   }
-  // Le FP16 natif, repli de chaque cran (span_variant_order), ne rend pas le cran demandé.
+  // The native FP16, fallback of each level (span_variant_order), does not deliver the requested level.
   const bool tier_kept = c.span_variant && c.span_variant->kind != SpanVariantKind::Fp16Native;
   if (!tier_kept && tier != PrecisionTier::Balanced) warn_span_fallback(*log, tier);
   if (!loaded) loaded = prepare_span();
@@ -396,8 +392,8 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   return true;
 }
 
-// Le SPAN, puis le verdict de ses noyaux sous CUDA (chain_verdict.h) : un refus recharge le SPAN sous Vulkan,
-// où passe toute la chaîne. Sans Vulkan pour le reprendre, le SPAN CUDA reste, au journal.
+// SPAN, then the verdict of its kernels under CUDA (chain_verdict.h): a refusal reloads SPAN under Vulkan,
+// where the whole chain goes. Without Vulkan to take it over, the CUDA SPAN stays, in the log.
 std::expected<bool, StageFailure> load_checked_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                                     const PlaySettings& settings) {
   auto loaded = load_span(p, init, c, settings);
@@ -413,9 +409,9 @@ std::expected<bool, StageFailure> load_checked_span(Player& p, const gpu::Backen
 
 // --- DistilDRBA ---
 
-// DistilDRBA fusionné (kernels/spec/drba_fused.h) : quatre petits moteurs et des noyaux de colle à la place
-// du moteur entier, quand le backend le sait, que le réglage le veut et que le cran est Équilibre ; tout
-// échec garde le moteur entier. Un refus retenu pour la séance (B08-02) le décline sans reconstruire.
+// Fused DistilDRBA (kernels/spec/drba_fused.h): four small engines and glue kernels in place of the whole
+// engine, when the backend can do it, the setting wants it and the level is Balanced; any failure keeps the
+// whole engine. A refusal remembered for the session declines it without rebuilding.
 DrbaFusedUse drba_fused_use(const ChainEngines& c, const PlaySettings& settings, InnerFallbacks& inner,
                             const std::string& fused_key) {
   DrbaFusedUse fused;
@@ -430,30 +426,30 @@ DrbaFusedUse drba_fused_use(const ChainEngines& c, const PlaySettings& settings,
   return fused;
 }
 
-// Le moteur DistilDRBA, la variante mouvement d'abord quand le warp suit SPAN, ou sans agrandissement ; pose
-// drba_motion et drba_size.
+// The DistilDRBA engine, the motion variant first when the warp follows SPAN, or without upscaling; sets
+// drba_motion and drba_size.
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(Player& p,
                                                                                const gpu::BackendInit& init,
                                                                                ChainEngines& c,
                                                                                const PlaySettings& settings,
                                                                                DrbaFusedUse* fused) {
-  // Warp après SPAN : la variante mouvement, un SPAN par source au lieu d'un par image créée. Sans
-  // agrandissement aussi (hors GMFSS) : le warp lit alors les copies gradées de chaque source
-  // (upscale_start.cpp, graded_copies) et le grade HDR tourne une fois par source au lieu de chaque image
-  // affichée ; la variante image rendait des images que l'écran gradait toutes, 165 fois par seconde à
-  // 165 Hz. Le même graphe, dont le warp final se refait à l'identique (onnx::with_drba_motion_outputs).
+  // Warp after SPAN: the motion variant, one SPAN per source instead of one per created frame. Without
+  // upscaling too (except GMFSS): the warp then reads the graded copies of each source (upscale_start.cpp,
+  // graded_copies) and the HDR grade runs once per source instead of for each displayed frame; the image
+  // variant returned frames that the screen graded every one of, 165 times per second at 165 Hz. The same
+  // graph, whose final warp is redone identically (onnx::with_drba_motion_outputs).
   const bool upscaled_motion =
       settings.upscale && warp_after_span(settings.span_order, c.work.height * kSpanFactor, c.order_factor);
   const bool unscaled_motion = !settings.upscale && gmfss_wanted(settings) == GmfssUse::Off;
   bool motion = upscaled_motion || unscaled_motion;
-  // D4 : la variante mouvement estime à la taille de RIFE mouvement (720p pour un travail plus grand),
-  // comme RIFE ; sans variante mouvement, l'image se refait à la taille de travail. Sans agrandissement,
-  // l'estimation reste à la taille de travail, comme la variante image qu'elle remplace.
+  // The motion variant estimates at motion RIFE's size (720p for larger work), like RIFE; without a motion
+  // variant, the image is redone at the work size. Without upscaling, the estimate stays at the work size,
+  // like the image variant it replaces.
   const bool smaller = upscaled_motion && c.rife_size.height < c.work.height;
   const WorkSize at = smaller ? c.rife_size : c.work;
   auto loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, at.width, at.height, c.drba_align,
                                     fused, &motion, smaller);
-  // Sans variante mouvement, l'image se fait à la taille de travail : rien n'a été construit plus bas.
+  // Without a motion variant, the image is made at the work size: nothing was built lower.
   if (smaller &&
       ((!loaded && loaded.error().key == kDrbaImageElsewhereKey) || (loaded && *loaded && !motion))) {
     if (fused != nullptr) *fused = DrbaFusedUse{.declined = fused->declined};
@@ -468,8 +464,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   return loaded;
 }
 
-// La voie mixte peut garder RIFE si DistilDRBA est refusé. Le choix CUDA direct propage le refus au lecteur.
-// Faux : préparation annulée ; vrai : chargée ou refusée avec le repli de la voie mixte.
+// The mixed path can keep RIFE if DistilDRBA is refused. The direct CUDA choice propagates the refusal to the
+// player. False: preparation cancelled; true: loaded, or refused with the mixed path's fallback.
 std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                             const PlaySettings& settings, InnerFallbacks& inner,
                                             const std::string& library) {
@@ -489,7 +485,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
     if (try_fused && fused.refused)
       inner.failed(ChainStage::Motion, fused_key, Refusal{*fused.refused, fused.declined});
   }
-  // Annulée, la construction ne passe pas la main à RIFE : l'interpolation part, SPAN reste (A31-15).
+  // Cancelled, the build does not hand over to RIFE: interpolation goes, SPAN stays.
   if (!loaded && (direct || !engine_may_retry(loaded.error())))
     return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!loaded) {
@@ -505,9 +501,9 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   return true;
 }
 
-// --- Une préparation de la chaîne ---
+// --- One preparation of the chain ---
 
-// Le moteur retenu : au journal et au rapport de problème (B39-02).
+// The chosen engine: in the log and in the problem report.
 void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const GpuFacts& facts,
                       const std::filesystem::path& library) {
   const auto& caps = backend.capabilities();
@@ -519,8 +515,8 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
     log.warn("Resizable BAR inactif : activer Above 4G Decoding et Resizable BAR dans le BIOS");
 }
 
-// Où RIFE mouvement estime. Au-delà de 720 lignes de travail (la 4K sans réduction), sur une copie réduite à
-// 720p, le warp déformant les images de travail : la variante mouvement seulement.
+// Where motion RIFE estimates. Beyond 720 work rows (4K without reduction), on a copy reduced to 720p, the
+// warp deforming the work frames: the motion variant only.
 WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const PlaySettings& settings,
                      bool rife_image) {
   if (rife_image) return work;
@@ -559,7 +555,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
                                                     decoded.width, decoded.height)
                                   : std::format("{}x{}", video.width, video.height);
   if (reduced) c.reduce += std::format(" → {} {}x{}", label(settings.downscale), c.work.width, c.work.height);
-  // Spline36 ne tient que 32 prises : au-delà d'un rapport d'environ 5,3 le filtre est tronqué.
+  // Spline36 only holds 32 taps: beyond a ratio of about 5.3 the filter is truncated.
   constexpr double kSplineMaxRatio = 5.3;
   if (reduced && settings.downscale == Downscale::Spline36 &&
       static_cast<double>(decoded.width) / c.work.width > kSplineMaxRatio)
@@ -581,7 +577,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   if (c.rife_choice) c.rife_model = c.rife_choice->path;
   c.model_places = motion_model_dirs(p.paths, c.rife_choice, p.options.gmfss_dir);
   c.drba_found = find_distil_drba(c.model_places).has_value();
-  const bool shots_drba = drba_for_shots(c, settings);  // l'Auto plan par plan, en plus de RIFE
+  const bool shots_drba = drba_for_shots(c, settings);  // the shot-by-shot Auto, in addition to RIFE
   const bool want_drba =
       settings.rife_factor >= 2 && (settings.motion_engine == MotionEngine::DistilDrba || shots_drba);
   const bool want_gmfss_only = gmfss_wanted(settings) == GmfssUse::Only;
@@ -589,20 +585,20 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     return stage_refused(std::move(rife_found.error()), ChainStage::Motion);
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading"));
   const gpu::BackendInit init = chain_backend_init(p, settings, c.order_factor, c.reference_card);
-  // En cas de refus, le backend survit à ses moteurs dans p.spare_backend.
+  // On a refusal, the backend outlives its engines in p.spare_backend.
   const struct SpareBackend {
     Player& p;
     ChainEngines& c;
     ~SpareBackend() {
       if (!c.backend) return;
-      c.backend->drain();  // comme ~ChainEngines, avant que ses moteurs partent
+      c.backend->drain();  // like ~ChainEngines, before its engines go
       p.spare_backend = std::move(c.backend);
     }
   } spare{p, c};
   if (p.spare_backend) {
     c.backend = std::move(p.spare_backend);
   } else {
-    auto backend = run_pumped<BackendLibrary::Instance>(  // B29-09 : la fenêtre pompée
+    auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
         "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
     if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
     c.backend = std::move(*backend);
@@ -625,7 +621,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     auto drba = load_drba(p, init, c, settings, inner, library);
     if (!drba) return std::unexpected(std::move(drba.error()));
     if (!*drba) return std::nullopt;
-    c.drba_by_shot = shots_drba && c.drba != nullptr;  // RIFE se charge aussi
+    c.drba_by_shot = shots_drba && c.drba != nullptr;  // RIFE loads too
   }
   auto rife = load_motion(p, init, c, settings, inner, library);
   if (!rife) return std::unexpected(std::move(rife.error()));

@@ -1,4 +1,4 @@
-// Le geste des boutons de la barre (button_motion.h).
+// The gesture of the bar's buttons (button_motion.h).
 #include "app/play/ui/button_motion.h"
 
 #include <cmath>
@@ -8,7 +8,7 @@ namespace kirari::app::play {
 
 void ButtonMotion::spin(float by, std::int64_t duration_us, std::int64_t now_us) {
   const float now = turn(now_us);
-  // Ramené à un tour près : les icônes qui tournent ont toutes une symétrie qui divise le tour entier.
+  // Brought back within one turn: the rotating icons all have a symmetry that divides the whole turn.
   constexpr float kTurn = 2.0F * std::numbers::pi_v<float>;
   const float wrapped = std::floor(now / kTurn) * kTurn;
   turn_from_ = now - wrapped;
@@ -28,8 +28,8 @@ ButtonMotion& ButtonMotions::follow(unsigned id, bool hovered, bool held, bool c
   m.hovered = hovered;
   m.clicked = clicked;
   if (clicked) m.clicked_us = now_us;
-  // Le survol : vif, sans dépassement (un dépassement de 10 % faisait enfler l'icône puis la reprendre, un
-  // retour en arrière à l'œil) ; l'appui : raide, à peine élastique au relâcher.
+  // Hover: lively, without overshoot (a 10 % overshoot made the icon swell then shrink back, a visible step
+  // backwards); press: stiff, barely elastic on release.
   m.hover.step(hovered || held ? 1.0F : 0.0F, dt, 420.0F, 1.0F);
   m.press.step(held ? 1.0F : 0.0F, dt, 900.0F, 0.85F);
   return m;

@@ -1,5 +1,5 @@
-// Les dossiers des données : dossier local, déplacements depuis une version d'avant et purges au
-// lancement ; le contrat est dans data_dirs.h.
+// The data folders: local folder, moves from an earlier version and purges at launch; the contract is in
+// data_dirs.h.
 #include "app/play/settings/data_dirs.h"
 
 #include <algorithm>
@@ -25,17 +25,17 @@
 
 namespace kirari::app::play {
 
-// --- Dossier local des données lourdes ---
+// --- Local folder for heavy data ---
 
 namespace {
 
-// Ce qui part en local : les moteurs construits (engines), les paquets de moteurs (backends), les modèles
-// téléchargés (models) et dérivés (modeles), les téléchargements en cours, les LUT, le cache des plans et
-// celui des shaders. Le reste (play.toml, settings.toml, calibration.toml, journal) reste itinérant.
+// What goes local: the built engines (engines), the engine packages (backends), the downloaded (models) and
+// derived (modeles) models, the downloads in progress, the LUTs, the plan cache and the shader cache. The
+// rest (play.toml, settings.toml, calibration.toml, log) stays roaming.
 constexpr std::array<std::string_view, 8> kHeavy{"engines",   "backends", "models", "modeles",
                                                  "downloads", "luts",     "plans",  "shaders.cache"};
 
-// Les premiers octets d'un fichier (au plus `count`), vide s'il ne se lit pas.
+// The first bytes of a file (at most `count`), empty if it cannot be read.
 std::string head_of(const std::filesystem::path& file, std::size_t count) {
   std::ifstream in(file, std::ios::binary);
   std::string text(count, '\0');
@@ -44,7 +44,7 @@ std::string head_of(const std::filesystem::path& file, std::size_t count) {
   return text;
 }
 
-// « 1.2.0 », « v0.9.1-rc2 » : un dossier de version des mises à jour.
+// "1.2.0", "v0.9.1-rc2": an update version folder.
 bool version_name(std::string_view name) {
   if (name.starts_with('v')) name.remove_prefix(1);
   return !name.empty() && std::isdigit(static_cast<unsigned char>(name.front())) != 0 &&
@@ -53,10 +53,10 @@ bool version_name(std::string_view name) {
          });
 }
 
-// Le dossier updates/ des versions qui s'appliquaient elles-mêmes : rien que des versions, extract et
-// previous. Un parcours qui échoue ne reconnaît rien : rien ne part. signed_by_updater : dans un dossier
-// partagé avec d'autres programmes (~/.local/share, %APPDATA%), des noms de version seuls (« 2.1 ») ne
-// prouvent rien ; il faut « extract » ou « previous », que seul l'ancien lecteur y rangeait.
+// The updates/ folder of the versions that applied themselves: nothing but versions, extract and previous. A
+// walk that fails recognises nothing: nothing goes. signed_by_updater: in a folder shared with other programs
+// (~/.local/share, %APPDATA%), version names alone ("2.1") prove nothing; "extract" or "previous" is needed,
+// which only the old player put there.
 bool update_leftovers(const std::filesystem::path& updates, bool signed_by_updater = false) {
   namespace fs = std::filesystem;
   std::error_code error;
@@ -80,7 +80,7 @@ std::filesystem::path local_data(const std::filesystem::path& roaming) {
   if (SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &found) == S_OK && found) {
     std::filesystem::path local(found);
     CoTaskMemFree(found);
-    // Le nom du dossier de SDL (« kirari\ », barre finale comprise).
+    // The name of SDL's folder ("kirari\", trailing separator included).
     std::filesystem::path pref = roaming;
     if (!pref.has_filename()) pref = pref.parent_path();
     local /= pref.filename();
@@ -94,7 +94,7 @@ std::filesystem::path local_data(const std::filesystem::path& roaming) {
   return roaming;
 }
 
-// --- Dossier des réglages ---
+// --- Settings folder ---
 
 std::filesystem::path prefs_dir() {
   char* pref = SDL_GetPrefPath("", std::string(kDataName).c_str());
@@ -103,15 +103,15 @@ std::filesystem::path prefs_dir() {
   return data;
 }
 
-// --- Déplacements vers le dossier local et le cache ---
+// --- Moves to the local folder and the cache ---
 
 namespace {
 
-// Les entrées que l'on refait sans rien perdre : elles vont dans le dossier des caches.
+// The entries that can be rebuilt without losing anything: they go into the cache folder.
 constexpr std::array<std::string_view, 4> kCaches{"engines", "modeles", "plans", "shaders.cache"};
 
-// Le renommage a échoué parce que la cible est sur un autre volume (EXDEV ; ERROR_NOT_SAME_DEVICE, 17, sous
-// Windows, au cas où la bibliothèque ne le traduise pas).
+// The rename failed because the target is on another volume (EXDEV; ERROR_NOT_SAME_DEVICE, 17, under Windows,
+// in case the library does not translate it).
 bool cross_volume(const std::error_code& error) {
   if (error == std::errc::cross_device_link) return true;
 #ifdef _WIN32
@@ -138,31 +138,31 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
     fs::path staging = target;
     staging += ".migration";
     std::error_code error;
-    // Une copie coupée (processus tué, coupure de courant) ne laisse que « .migration » : retirée, la copie
-    // recommence (A19-01).
+    // An interrupted copy (process killed, power cut) only leaves ".migration": once removed, the copy starts
+    // again.
     if (fs::exists(staging, error)) fs::remove_all(staging, error);
-    // La cible n'existe qu'entière (renommée une fois copiée) : elle n'est jamais écrasée.
+    // The target only exists whole (renamed once copied): it is never overwritten.
     if (!fs::exists(source, error) || fs::exists(target, error)) continue;
     fs::create_directories(to, error);
     fs::rename(source, target, error);
     if (error) {
-      // Seul un autre volume justifie la copie, qui peut peser plusieurs Go de moteurs TensorRT : un
-      // renommage refusé pour une autre raison (fichier ouvert sous Windows, droits) se dit et se retente au
-      // lancement suivant, au lieu de figer le démarrage sur une copie.
+      // Only another volume justifies the copy, which can weigh several GB of TensorRT engines: a rename
+      // refused for another reason (file open under Windows, permissions) is reported and retried at the next
+      // launch, instead of freezing startup on a copy.
       if (!cross_volume(error)) {
-        constexpr std::string_view kBlocked = "{} : non déplacé vers {} ({})";  // i18n-ok : journal
+        constexpr std::string_view kBlocked = "{} : non déplacé vers {} ({})";  // i18n-ok: log
         say(std::format(kBlocked, core::to_utf8(source), core::to_utf8(to), error.message()));
         continue;
       }
-      // Un autre volume : copie complète à côté, puis un renommage sur le volume de la cible ; la source ne
-      // part qu'après. Une copie refusée est retirée, l'ancien dossier sert encore. C36-06 : annoncée avant
-      // (plusieurs Go se copient avant la fenêtre), sa durée dite après.
-      constexpr std::string_view kCopying = "{} : renommage refusé ({}), copie vers {}";  // i18n-ok : journal
+      // Another volume: full copy alongside, then a rename on the target's volume; the source only goes
+      // afterwards. A refused copy is removed, the old folder still serves. Announced before (several GB are
+      // copied before the window), its duration reported after.
+      constexpr std::string_view kCopying = "{} : renommage refusé ({}), copie vers {}";  // i18n-ok: log
       say(std::format(kCopying, core::to_utf8(source), error.message(), core::to_utf8(to)));
       const auto copy_from = std::chrono::steady_clock::now();
       error.clear();
       fs::copy(source, staging, fs::copy_options::recursive, error);
-      constexpr std::string_view kCopied = "{} : copie en {} s";  // i18n-ok : journal
+      constexpr std::string_view kCopied = "{} : copie en {} s";  // i18n-ok: log
       say(std::format(
           kCopied, core::to_utf8(source),
           std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - copy_from)
@@ -171,21 +171,21 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
       if (error) {
         std::error_code ignored;
         fs::remove_all(staging, ignored);
-        constexpr std::string_view kRefused = "{} : non déplacé vers {} ({})";  // i18n-ok : journal
+        constexpr std::string_view kRefused = "{} : non déplacé vers {} ({})";  // i18n-ok: log
         say(std::format(kRefused, core::to_utf8(source), core::to_utf8(to), error.message()));
         continue;
       }
-      fs::remove_all(source, error);  // un reste ne sert plus : la copie complète est lue
+      fs::remove_all(source, error);  // a leftover is no longer used: the full copy is read
     }
     ++moved;
-    constexpr std::string_view kMoved = "{} déplacé vers {}";  // i18n-ok : journal
+    constexpr std::string_view kMoved = "{} déplacé vers {}";  // i18n-ok: log
     say(std::format(kMoved, core::to_utf8(source), core::to_utf8(target)));
   }
   return moved;
 }
 
-// B36-08 : le journal, ses parts et les séances gardées (main.cpp), les minidumps et la séquence du banc se
-// refont ou se jettent : ils ne voyagent pas avec le profil itinérant.
+// The log, its parts and the kept sessions (main.cpp), the minidumps and the bench sequence are rebuilt or
+// thrown away: they do not travel with the roaming profile.
 constexpr std::array<std::string_view, 14> kDiagnostics{
     "kirari.log",     "kirari.log.1",   "kirari.log.2",   "kirari.log.3", "kirari.1.log",
     "kirari.1.log.1", "kirari.1.log.2", "kirari.1.log.3", "kirari.2.log", "kirari.2.log.1",
@@ -220,7 +220,7 @@ std::filesystem::path cache_data([[maybe_unused]] const std::filesystem::path& h
 #endif
 }
 
-// --- Purges au lancement ---
+// --- Purges at launch ---
 
 int purge_misplaced(const std::filesystem::path& shared,
                     const std::function<void(const std::string&)>& said) {
@@ -232,8 +232,7 @@ int purge_misplaced(const std::filesystem::path& shared,
     std::error_code gone;
     if (fs::remove_all(path, gone) > 0 && !gone) {
       ++removed;
-      if (said)
-        said(std::format("{} retiré (d'une version d'avant)", core::to_utf8(path)));  // i18n-ok : journal
+      if (said) said(std::format("{} retiré (d'une version d'avant)", core::to_utf8(path)));  // i18n-ok: log
     }
   };
   const fs::path state = shared / "update.toml";
@@ -246,7 +245,7 @@ int purge_misplaced(const std::filesystem::path& shared,
   if (fs::is_regular_file(cache, error) && head_of(cache, 8) == "pl_cache") drop(cache);
   const fs::path plans = shared / "plans";
   if (fs::is_directory(plans, error)) {
-    // Parcours sans exception (A19-09) : un incrément refusé arrête la boucle.
+    // Walk without exceptions: a refused increment stops the loop.
     fs::directory_iterator it(plans, error);
     for (; !error && it != fs::directory_iterator(); it.increment(error)) {
       std::error_code kind;
@@ -268,11 +267,11 @@ int purge_update_leftovers(const std::filesystem::path& data,
   std::error_code error;
   const auto count = fs::remove_all(updates, error);
   if (error) {
-    if (said) said(std::format("{} : {}", core::to_utf8(updates), error.message()));  // i18n-ok : journal
+    if (said) said(std::format("{} : {}", core::to_utf8(updates), error.message()));  // i18n-ok: log
     return 0;
   }
   if (said && count > 0)
-    said(std::format("{} retiré, ancienne mise à jour", core::to_utf8(updates)));  // i18n-ok : journal
+    said(std::format("{} retiré, ancienne mise à jour", core::to_utf8(updates)));  // i18n-ok: log
   return count > 0 ? 1 : 0;
 }
 
@@ -300,8 +299,7 @@ int purge_bench_leftovers(const std::filesystem::path& data,
     std::error_code gone;
     if (fs::remove_all(it->path(), gone) > 0 && !gone) {
       ++removed;
-      if (said)
-        said(std::format("{} retiré (reste du banc)", core::to_utf8(it->path())));  // i18n-ok : journal
+      if (said) said(std::format("{} retiré (reste du banc)", core::to_utf8(it->path())));  // i18n-ok: log
     }
   }
   return removed;
@@ -317,12 +315,12 @@ int purge_tensorrt_packages(const std::filesystem::path& data,
   if (!fs::is_directory(packages, error)) return 0;
   const auto count = fs::remove_all(packages, error);
   if (error) {
-    if (said) said(std::format("{} : {}", core::to_utf8(packages), error.message()));  // i18n-ok : journal
+    if (said) said(std::format("{} : {}", core::to_utf8(packages), error.message()));  // i18n-ok: log
     return 0;
   }
   if (fs::is_empty(backends, error) && !error) fs::remove(backends, error);
   if (said && count > 0)
-    said(std::format("{} retiré, paquet TensorRT d'une version d'avant",  // i18n-ok : journal
+    said(std::format("{} retiré, paquet TensorRT d'une version d'avant",  // i18n-ok: log
                      core::to_utf8(packages)));
   return count > 0 ? 1 : 0;
 }
@@ -332,8 +330,8 @@ void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::pa
   purge_update_leftovers(data, said);
   purge_bench_leftovers(data, said);
   if (engines.empty()) return;
-  // Le cache des moteurs TensorRT des versions d'avant (« aji-v3-*.engine », leurs voisins, les caches de
-  // temps et les dossiers de travail) : plus rien ne le lit (ADR 0018). Le reste de engines (Vulkan) reste.
+  // The TensorRT engine cache of earlier versions ("aji-v3-*.engine", their neighbours, the timing caches and
+  // the working folders): nothing reads it any more. The rest of engines (Vulkan) stays.
   namespace fs = std::filesystem;
   int removed = 0;
   std::error_code error;
@@ -346,7 +344,7 @@ void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::pa
     if (fs::remove_all(it->path(), gone) > 0 && !gone) ++removed;
   }
   if (said && removed > 0)
-    said(std::format("cache des moteurs TensorRT : {} entrée(s) retirée(s)", removed));  // i18n-ok : journal
+    said(std::format("cache des moteurs TensorRT : {} entrée(s) retirée(s)", removed));  // i18n-ok: log
 }
 
 }  // namespace kirari::app::play

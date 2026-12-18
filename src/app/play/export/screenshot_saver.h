@@ -1,7 +1,7 @@
-// Les captures d'écran écrites en fond : l'image relue de la carte (PlaceboScreen::take_capture) est encodée
-// en PNG (media/png_writer.h) par un seul fil, quelques centaines de ms en 4K, pendant que la lecture
-// continue ; le lecteur lit le résultat au tour suivant pour le dire à l'écran. Une image 4K pèse 33 Mo : au
-// plus kPending attendent ou s'écrivent, une capture de plus est laissée.
+// Screenshots written in the background: the frame read back from the card (PlaceboScreen::take_capture) is
+// encoded to PNG (media/png_writer.h) by a single thread, a few hundred ms in 4K, while playback goes on; the
+// player reads the result on the next round to say so on screen. A 4K frame weighs 33 MB: at most kPending
+// wait or are being written, one more screenshot is dropped.
 #pragma once
 
 #include <condition_variable>
@@ -24,13 +24,13 @@ class ScreenshotSaver {
   static constexpr std::size_t kPending = 2;
 
   ScreenshotSaver() = default;
-  ~ScreenshotSaver();  // les captures en attente s'écrivent avant la fermeture
+  ~ScreenshotSaver();  // the pending screenshots are written before closing
   ScreenshotSaver(const ScreenshotSaver&) = delete;
   ScreenshotSaver& operator=(const ScreenshotSaver&) = delete;
 
-  // Faux : kPending captures attendent déjà, celle-ci est laissée.
+  // False: kPending screenshots are already waiting, this one is dropped.
   bool save(ScreenCapture capture, std::filesystem::path file);
-  // Les captures finies depuis le dernier appel : le fichier écrit, ou pourquoi il ne l'est pas.
+  // The screenshots finished since the last call: the file written, or why it was not.
   std::vector<std::expected<std::filesystem::path, Refusal>> finished();
 
  private:
@@ -45,7 +45,7 @@ class ScreenshotSaver {
   std::deque<Job> queue_;
   bool writing_ = false;
   std::vector<std::expected<std::filesystem::path, Refusal>> done_;
-  std::jthread thread_;  // lancé à la première capture
+  std::jthread thread_;  // started at the first screenshot
 };
 
 }  // namespace kirari::app::play

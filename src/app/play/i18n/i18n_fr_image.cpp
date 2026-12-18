@@ -1,5 +1,5 @@
-// Table française des onglets Vidéo > Agrandissement et Vidéo > Interpolation (i18n_fr.h) : niveaux,
-// options, notes d'état, VRR, stabilisation temporelle. Chaque entrée : (clé anglaise, français).
+// French table of the Video > Upscaling and Video > Interpolation tabs (i18n_fr.h): levels, options, status
+// notes, VRR, temporal stabilization. Each entry: (English key, French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

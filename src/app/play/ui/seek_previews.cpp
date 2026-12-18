@@ -1,4 +1,4 @@
-// Vignettes au survol de la barre (seek_previews.h).
+// Thumbnails when hovering over the bar (seek_previews.h).
 #include "app/play/ui/seek_previews.h"
 
 #include <algorithm>
@@ -40,7 +40,7 @@ bool SeekPreviews::usable() const {
   return !failed_ && !file_.empty();
 }
 
-// --- Thread de fond ---
+// --- Background thread ---
 
 void SeekPreviews::run(const std::stop_token& stop) {
   std::optional<media::KeyframePreview> reader;
@@ -67,24 +67,24 @@ void SeekPreviews::run(const std::stop_token& stop) {
       reader = std::move(*made);
       opened = generation;
     }
-    // Le milieu de la tranche : l'image clé qui le précède tombe le plus souvent dedans.
+    // The middle of the slice: the keyframe that precedes it most often falls inside it.
     auto image = reader->at(slice * kSliceUs + kSliceUs / 2);
     if (stop.stop_requested()) return;
     const std::scoped_lock done(mutex_);
     if (generation_ != generation) continue;
     if (wanted_ == slice) wanted_.reset();
-    if (cache_.size() >= kCached) {  // la plus éloignée de la tranche demandée s'en va
+    if (cache_.size() >= kCached) {  // the one furthest from the requested slice goes
       const auto far = std::ranges::max_element(
           cache_, {}, [&](const auto& entry) { return std::abs(entry.first - slice); });
       cache_.erase(far);
     }
-    // Une image illisible reste notée (nulle) : elle n'est pas redemandée à chaque image de l'interface.
+    // An unreadable frame stays noted (null): it is not requested again at each interface frame.
     cache_[slice] = image ? std::make_shared<const media::PreviewImage>(std::move(*image)) : nullptr;
     fresh_ = image.has_value();
   }
 }
 
-// --- Côté interface ---
+// --- Interface side ---
 
 std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
   const std::int64_t slice = std::max<std::int64_t>(at_us, 0) / kSliceUs;
@@ -96,7 +96,7 @@ std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
       found = it->second;
     } else {
       if (it == cache_.end()) wanted_ = slice;
-      // En attendant : la plus proche déjà lue.
+      // Meanwhile: the closest one already read.
       std::int64_t best = -1;
       for (const auto& [at, image] : cache_)
         if (image && (best < 0 || std::abs(at - slice) < best)) {

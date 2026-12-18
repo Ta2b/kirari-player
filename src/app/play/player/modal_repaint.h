@@ -1,9 +1,9 @@
-// La vidéo qui continue pendant qu'on tire ou redimensionne la fenêtre sous Windows. Windows y fait entrer le
-// fil de la fenêtre dans sa boucle modale : SDL_PollEvent ne rend pas la main avant le relâchement, et la
-// boucle du lecteur s'arrête (image figée, puis rattrapage ou recalage par un seek au-delà de 5 s,
-// after_gap.h). SDL3 envoie dans cette boucle, toutes les 10 ms, un SDL_EVENT_WINDOW_EXPOSED dont data1 vaut
-// 1 (SDL_OnWindowLiveResizeUpdate) ; une veille d'événements y dessine (wiki SDL3 « AppFreezeDuringDrag »).
-// Ailleurs (Wayland, X11), cet événement ne vient pas et rien ne change.
+// The video that goes on while the window is dragged or resized under Windows. Windows makes the window's
+// thread enter its modal loop there: SDL_PollEvent does not return before the release, and the player's loop
+// stops (frozen image, then catching up or realigning by a seek beyond 5 s, after_gap.h). SDL3 sends into
+// this loop, every 10 ms, an SDL_EVENT_WINDOW_EXPOSED whose data1 is 1 (SDL_OnWindowLiveResizeUpdate); an
+// event watch draws there (SDL3 wiki "AppFreezeDuringDrag"). Elsewhere (Wayland, X11), this event does not
+// come and nothing changes.
 #pragma once
 
 #include <functional>
@@ -14,15 +14,15 @@ namespace kirari::app::play {
 
 class ModalRepaint {
  public:
-  // paint : un tour réduit de la boucle (images reçues, présentation sans interface) ; faux : ne plus
-  // repeindre jusqu'à la destruction.
+  // paint: a reduced round of the loop (frames received, presentation without interface); false: no more
+  // repainting until destruction.
   explicit ModalRepaint(std::function<bool()> paint);
   ~ModalRepaint();
   ModalRepaint(const ModalRepaint&) = delete;
   ModalRepaint& operator=(const ModalRepaint&) = delete;
 
-  // Repeindre n'est permis que pendant ce garde, posé autour des appels qui lisent les événements en début
-  // et en fin de tour de boucle, là où l'état de la séance est entier.
+  // Repainting is only allowed during this guard, set around the calls that read events at the start and end
+  // of a loop round, where the session's state is whole.
   class Armed {
    public:
     explicit Armed(ModalRepaint& repaint) : repaint_(repaint) { repaint_.armed_ = true; }
@@ -34,15 +34,15 @@ class ModalRepaint {
     ModalRepaint& repaint_;
   };
 
-  // f, sous le garde : une attente d'événements en fin de tour.
+  // f, under the guard: a wait for events at the end of a round.
   template <class F>
   void during(F&& f) {
     const Armed armed(*this);
     std::forward<F>(f)();
   }
 
-  // Un SDL_EVENT_WINDOW_EXPOSED de la boucle modale : un tour réduit, si le garde est posé, sur le fil qui a
-  // construit l'objet, et jamais à l'intérieur d'un autre.
+  // An SDL_EVENT_WINDOW_EXPOSED from the modal loop: a reduced round, if the guard is set, on the thread that
+  // built the object, and never inside another one.
   void exposed(bool live_resize);
   int painted() const { return painted_; }
 

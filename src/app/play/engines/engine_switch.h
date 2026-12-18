@@ -1,6 +1,6 @@
-// L'onglet Moteurs : SPAN et RIFE passent sur un autre moteur installé sans relancer le lecteur.
-// Le moteur choisi devient le préféré des réseaux (settings.toml) ; sa bibliothèque s'essaie alors
-// en premier, et Vulkan reste le recours si elle refuse le GPU.
+// The Engines tab: SPAN and RIFE move to another installed engine without restarting the player. The chosen
+// engine becomes the networks' preferred one (settings.toml); its library is then tried first, and Vulkan
+// stays the fallback if it refuses the GPU.
 #pragma once
 
 #include <filesystem>
@@ -13,21 +13,20 @@
 
 namespace kirari::app::play {
 
-// Le moteur d'une bibliothèque de backend, par son nom (« kirari_backend_cuda.so ») ; rien
-// pour un fichier qui n'en est pas une.
+// The engine of a backend library, by its name ("kirari_backend_cuda.so"); nothing for a file that is not
+// one.
 std::optional<core::EngineId> engine_of_library(const std::filesystem::path& library);
-// La bibliothèque d'un moteur retiré laissée par une ancienne version.
+// The library of a retired engine left by an old version.
 bool retired_library(const std::filesystem::path& library);
 
-// Les moteurs des réseaux dont la bibliothèque est parmi candidates, sans doublon, dans l'ordre de
-// l'onglet : Vulkan, CUDA.
+// The network engines whose library is among candidates, without duplicates, in the tab's order: Vulkan,
+// CUDA.
 std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::path> candidates);
 
-// settings avec id choisi, installé et préféré pour SPAN et RIFE.
+// settings with id chosen, installed and preferred for SPAN and RIFE.
 core::Settings using_engine(core::Settings settings, core::EngineId id);
 
-// candidates, la bibliothèque du moteur préféré pour les réseaux en tête ; les autres gardent leur
-// ordre.
+// candidates, the library of the networks' preferred engine first; the others keep their order.
 std::vector<std::filesystem::path> preferred_first(std::vector<std::filesystem::path> candidates,
                                                    const core::Settings& engines);
 

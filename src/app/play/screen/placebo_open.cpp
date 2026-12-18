@@ -1,6 +1,6 @@
-// Ouverture et fermeture de l'écran libplacebo : fenêtre SDL, instance et appareil Vulkan (les
-// fonctionnalités de calcul du backend, Vulkan Video pour FFmpeg), swapchain, renderer, calques,
-// et ce que l'appareil sait faire (device_facts). Présentation dans placebo_screen.cpp.
+// Opening and closing the libplacebo screen: SDL window, Vulkan instance and device (the backend's compute
+// features, Vulkan Video for FFmpeg), swapchain, renderer, layers, and what the device can do (device_facts).
+// Presentation in placebo_screen.cpp.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -48,10 +48,9 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Swapchain, fenêtre et journal de libplacebo ---
+// --- Swapchain, window and libplacebo log ---
 
-// --swap-mode (cadence_watch.h) : relaxed est le FIFO relâché, qui présente tout de suite une image en
-// retard.
+// --swap-mode (cadence_watch.h): relaxed is relaxed FIFO, which presents a late frame at once.
 VkPresentModeKHR vk_present_mode(SwapMode mode, spdlog::logger& channel) {
   if (mode != SwapMode::Fifo) channel.info("présentation : mode {} demandé (--swap-mode)", name(mode));
   constexpr std::array<VkPresentModeKHR, 4> kModes{VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
@@ -60,8 +59,7 @@ VkPresentModeKHR vk_present_mode(SwapMode mode, spdlog::logger& channel) {
   return kModes[static_cast<std::size_t>(mode)];
 }
 
-// La fenêtre en points de l'écran sous Windows et X11 aussi (window_size.h), centrée sur son
-// écran.
+// The window in screen points under Windows and X11 too (window_size.h), centred on its screen.
 void fit_display_scale(spdlog::logger& log, SDL_Window* window, int width, int height) {
   const float density = SDL_GetWindowPixelDensity(window);
   const float scale = SDL_GetWindowDisplayScale(window);
@@ -77,9 +75,8 @@ void fit_display_scale(spdlog::logger& log, SDL_Window* window, int width, int h
   log.info("fenêtre {} × {} : échelle du bureau {:.0f} %", size.width, size.height, scale / density * 100.0F);
 }
 
-// A10-01 : un même message redit sans fin (une acquisition qui échoue à chaque tour) s'écrit une fois, puis
-// son compte toutes les kRepeatSummaryUs ou au message suivant, plutôt que mille lignes par seconde au
-// journal.
+// The same message repeated endlessly (an acquisition that fails at each round) is written once, then its
+// count every kRepeatSummaryUs or at the next message, rather than a thousand lines per second in the log.
 constexpr std::int64_t kRepeatSummaryUs = 10'000'000;
 struct RepeatedLog {
   std::mutex mutex;
@@ -113,10 +110,10 @@ void placebo_log(void* priv, pl_log_level level, const char* message) {
   }
 }
 
-// --- Files et fonctionnalités de l'appareil ---
+// --- Device queues and features ---
 
-// Les files de libplacebo se verrouillent par ses fonctions : le backend Vulkan, qui adopte
-// l'appareil, soumet sous ce verrou quand il n'a pas de file à lui (engine_queue).
+// libplacebo's queues are locked through its functions: the Vulkan backend, which adopts the device, submits
+// under this lock when it has no queue of its own (engine_queue).
 void lock_placebo_queue(void* context, std::uint32_t family, std::uint32_t index) {
   const auto vk = static_cast<pl_vulkan>(context);
   vk->lock_queue(vk, family, index);
@@ -126,21 +123,19 @@ void unlock_placebo_queue(void* context, std::uint32_t family, std::uint32_t ind
   vk->unlock_queue(vk, family, index);
 }
 
-// Une file Vulkan exécute ses soumissions dans l'ordre : sur la file de l'affichage, chaque image
-// attendrait derrière les passes des moteurs, et derrière chaque réseau d'un runtime (une attente
-// de la timeline que l'hôte signale à la fin du calcul, que les pilotes Mesa retiennent même sur
-// l'hôte). libplacebo crée toutes les files de ses familles et n'emploie que la première de
-// chacune (queue_count = 1, son défaut) : le backend prend la deuxième de sa famille graphique,
-// sinon de sa famille de calcul, que le GPU ordonnance à côté de l'affichage (préemption, tranches
-// de temps). La graphique d'abord : sur NVIDIA (RTX 4070 Ti, pilote 620.85.02, [.files_banc]), le
-// même réseau sur la deuxième file de la famille de calcul coûte 29 % (DistilDRBA, 0,957 → 1,233 ms) à
-// 49 % (RIFE 4.25, 3,252 → 4,846 ms) de plus que sur la première ou sur la deuxième de la graphique.
-// Ailleurs (RADV, ANV, pilotes AMD et Intel) la famille graphique n'a qu'une file : rien ne change. Sous
-// MoltenVK, une file par famille, chacune file de commandes Metal, toutes
-// générales : libplacebo les crée toutes (extra_queues) et le backend prend une autre famille ;
-// un slot du ring passe de l'une à l'autre sans transfert de propriété, sans effet sous MoltenVK.
-// Ailleurs, une autre famille demanderait ce transfert à chaque slot : le backend reste dans
-// celles de libplacebo, où ses images sont partagées (VK_SHARING_MODE_CONCURRENT).
+// A Vulkan queue executes its submissions in order: on the display queue, each frame would wait behind the
+// engines' passes, and behind each network of a runtime (a wait on the timeline the host signals at the end
+// of the computation, which Mesa drivers hold even on the host). libplacebo creates all the queues of its
+// families and only uses the first of each (queue_count = 1, its default): the backend takes the second of
+// its graphics family, otherwise of its compute family, which the GPU schedules next to the display
+// (preemption, time slices). Graphics first: on NVIDIA (RTX 4070 Ti, driver 620.85.02, [.files_banc]), the
+// same network on the second queue of the compute family costs 29 % (DistilDRBA, 0.957 → 1.233 ms) to 49 %
+// (RIFE 4.25, 3.252 → 4.846 ms) more than on the first or on the second of the graphics family. Elsewhere
+// (RADV, ANV, AMD and Intel drivers) the graphics family has only one queue: nothing changes. Under MoltenVK,
+// one queue per family, each a Metal command queue, all general: libplacebo creates them all (extra_queues)
+// and the backend takes another family; a ring slot passes from one to the other without an ownership
+// transfer, without effect under MoltenVK. Elsewhere, another family would require this transfer at each
+// slot: the backend stays in libplacebo's, where its images are shared (VK_SHARING_MODE_CONCURRENT).
 #ifdef __APPLE__
 constexpr VkQueueFlags kBackendQueueFlags = VK_QUEUE_COMPUTE_BIT;
 #else
@@ -148,21 +143,21 @@ constexpr VkQueueFlags kBackendQueueFlags = 0;
 #endif
 constexpr std::uint32_t kPlaceboQueues = 1;  // pl_vulkan_params.queue_count
 
-// Les files demandées à libplacebo : une file par famille pour lui, les familles vidéo pour FFmpeg, et toutes
-// celles de calcul pour les moteurs. Sans calcul asynchrone, ses passes de calcul restent sur sa file
-// graphique. Sur la famille de calcul, elles tournaient à côté des réseaux et les ralentissaient de moitié
-// sous le grade, comme les réseaux eux-mêmes posés sur cette famille (RTX 4070 Ti, pilote 620.85.02, lecture
-// Vulkan de TemporalFix, SPAN et RIFE 4.25 : TemporalFix 12,2 → 8,5 ms par fenêtre, 35 → 104 i/s en
-// mouvement, et 116 → 117 i/s sans grade). Les familles de calcul restent créées : les moteurs y tournent
-// quand la graphique n'a qu'une file (pilotes AMD et Intel).
+// The queues requested from libplacebo: one queue per family for it, the video families for FFmpeg, and all
+// the compute ones for the engines. Without async compute, its compute passes stay on its graphics queue. On
+// the compute family, they ran next to the networks and slowed them down by half under the grade, like the
+// networks themselves placed on that family (RTX 4070 Ti, driver 620.85.02, Vulkan playback of TemporalFix,
+// SPAN and RIFE 4.25: TemporalFix 12.2 → 8.5 ms per window, 35 → 104 fps in motion, and 116 → 117 fps without
+// a grade). The compute families stay created: the engines run there when the graphics family has only one
+// queue (AMD and Intel drivers).
 void set_placebo_queues(pl_vulkan_params& params) {
   params.extra_queues = kVideoQueueFlags | kBackendQueueFlags | VK_QUEUE_COMPUTE_BIT;
-  params.queue_count = static_cast<int>(kPlaceboQueues);  // la file d'après reste aux moteurs
+  params.queue_count = static_cast<int>(kPlaceboQueues);  // the next queue stays with the engines
   params.async_compute = false;
 }
 
-// La famille de calcul la plus spécialisée, celle que libplacebo prendrait pour son calcul asynchrone
-// (find_qf de vulkan/context.c) : à égalité, celle qui a le plus de files.
+// The most specialized compute family, the one libplacebo would take for its async compute (find_qf in
+// vulkan/context.c): on a tie, the one with the most queues.
 std::uint32_t compute_family(std::span<const VkQueueFamilyProperties> families, std::uint32_t graphics) {
   constexpr VkQueueFlags kMask = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT | VK_QUEUE_COMPUTE_BIT;
   if (graphics >= families.size()) return graphics;
@@ -180,12 +175,12 @@ std::uint32_t compute_family(std::span<const VkQueueFamilyProperties> families, 
 
 struct EngineQueue {
   QueueRef queue;
-  bool shared = true;               // la file 0 de la famille de calcul, sous le verrou de libplacebo
-  std::uint32_t family_queues = 0;  // files de sa famille, toutes créées par libplacebo ; 0 : aucune voie
+  bool shared = true;               // queue 0 of the compute family, under libplacebo's lock
+  std::uint32_t family_queues = 0;  // queues of its family, all created by libplacebo; 0: no lane
 };
 
-// Le LUID de l'adaptateur (VkPhysicalDeviceIDProperties), que D3D11VA retrouve par DXGI pour
-// décoder sur le GPU du rendu ; rien hors de Windows, ou si le pilote ne le donne pas.
+// The adapter's LUID (VkPhysicalDeviceIDProperties), which D3D11VA finds through DXGI to decode on the
+// rendering GPU; nothing outside Windows, or if the driver does not give it.
 std::optional<DeviceLuid> device_luid(pl_vulkan vk) {
 #if defined(_WIN32)
   const auto get_properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
@@ -238,10 +233,9 @@ EngineQueue engine_queue(pl_vulkan vk) {
   return shared;
 }
 
-// L'appareil de libplacebo tel que gpu/backend.h le décrit : un backend Vulkan l'adopte au lieu
-// d'en créer un autre, et lit ainsi les images du ring sans les exporter. Le verrou seulement sur
-// une file partagée : sur la sienne, le backend soumet seul (personne d'autre n'y touche, FFmpeg
-// ne reçoit que les files de libplacebo).
+// libplacebo's device as gpu/backend.h describes it: a Vulkan backend adopts it instead of creating another
+// one, and so reads the ring's images without exporting them. The lock only on a shared queue: on its own,
+// the backend submits alone (nobody else touches it, FFmpeg only receives libplacebo's queues).
 VulkanDevice vulkan_description(pl_vulkan vk) {
   const EngineQueue engines = engine_queue(vk);
   VulkanDevice d{.instance = vk->instance,
@@ -252,11 +246,10 @@ VulkanDevice vulkan_description(pl_vulkan vk) {
                  .enabled_features = vk->features,
                  .graphics = {.family = static_cast<std::uint32_t>(vk->queue_graphics.index), .index = 0},
                  .compute = engines.queue};
-  // Les files qui suivent celle du backend, créées par libplacebo (toute la famille) et qu'il
-  // n'emploie pas : des voies de calcul en plus (au plus deux), seulement hors d'une file partagée.
-  // Comptées sur la famille, pas sur pl_vulkan_queue::count, qui ne compte que le pool de libplacebo
-  // (B10-04). FFmpeg ne reçoit que la file 0 des familles de libplacebo (vulkan_share.cpp) : ces files sont
-  // libres.
+  // The queues following the backend's, created by libplacebo (the whole family) and that it does not use:
+  // extra compute lanes (at most two), only outside a shared queue. Counted on the family, not on
+  // pl_vulkan_queue::count, which only counts libplacebo's pool. FFmpeg only receives queue 0 of libplacebo's
+  // families (vulkan_share.cpp): these queues are free.
   if (!engines.shared) d.compute_lanes = backend_lanes(engines.family_queues, d.compute.index);
   if (engines.shared) {
     d.lock_queue = lock_placebo_queue;
@@ -267,10 +260,9 @@ VulkanDevice vulkan_description(pl_vulkan vk) {
   return d;
 }
 
-// Ce que le backend Vulkan demande à l'appareil qu'il adopte (tenseurs float16, matrices
-// coopératives, produits dot4 INT8 et float16 par paires des cartes sans matrices) et ce que FFmpeg attend du
-// même appareil pour Vulkan Video (video maintenance 1 et 2), activé par libplacebo seulement là où le pilote
-// le propose.
+// What the Vulkan backend asks of the device it adopts (float16 tensors, cooperative matrices, INT8 dot4 and
+// paired float16 products for cards without matrices) and what FFmpeg expects of the same device for Vulkan
+// Video (video maintenance 1 and 2), enabled by libplacebo only where the driver offers it.
 struct ComputeFeatures {
   VkPhysicalDeviceVideoMaintenance2FeaturesKHR video2{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VIDEO_MAINTENANCE_2_FEATURES_KHR,
@@ -279,7 +271,7 @@ struct ComputeFeatures {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VIDEO_MAINTENANCE_1_FEATURES_KHR,
       .pNext = &video2,
       .videoMaintenance1 = VK_TRUE};
-  // net_conv_tiled_dot2_f16 (Target::f16_dot2) : v_dot2_f32_f16 de RDNA 2 et suivantes.
+  // net_conv_tiled_dot2_f16 (Target::f16_dot2): v_dot2_f32_f16 of RDNA 2 and later.
   VkPhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE mixed_dot{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE,
       .pNext = &video1,
@@ -292,8 +284,8 @@ struct ComputeFeatures {
                                        .pNext = &matrix,
                                        .subgroupSizeControl = VK_TRUE,
                                        .computeFullSubgroups = VK_TRUE,
-                                       // net_conv_dot4_int8 (--vk-int8-dot4) ; en Vulkan 1.2, libplacebo
-                                       // la reporte sur la structure de VK_KHR_shader_integer_dot_product.
+                                       // net_conv_dot4_int8 (--vk-int8-dot4); in Vulkan 1.2, libplacebo moves
+                                       // it onto the VK_KHR_shader_integer_dot_product structure.
                                        .shaderIntegerDotProduct = VK_TRUE};
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = &v13,
@@ -313,9 +305,9 @@ struct ComputeFeatures {
   ~ComputeFeatures() = default;
 };
 
-// Les extensions demandées si l'appareil les a : celles du backend Vulkan, puis Vulkan Video, pour
-// que FFmpeg décode et encode sur cet appareil (vulkan_share.h) ; ses files vidéo sont créées en
-// plus (extra_queues).
+// The extensions requested if the device has them: the Vulkan backend's, then Vulkan Video, so that FFmpeg
+// decodes and encodes on this device (vulkan_share.h); its video queues are created in addition
+// (extra_queues).
 constexpr std::array<const char*, 16> kOptionalExtensions{
     VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME,
     VK_KHR_SHADER_INTEGER_DOT_PRODUCT_EXTENSION_NAME,
@@ -334,12 +326,12 @@ constexpr std::array<const char*, 16> kOptionalExtensions{
     VK_KHR_VIDEO_MAINTENANCE_1_EXTENSION_NAME,
     VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME};
 
-// --- Choix de la carte ---
+// --- Choosing the card ---
 
-// B37-01 : sur un poste à deux cartes (portable RTX + iGPU : Optimus, PRIME), libplacebo prend la première
-// que le système lui donne, souvent l'iGPU, et CUDA refuse alors la carte. Sans carte demandée, la carte
-// NVIDIA RTX discrète est préférée ; seulement quand une autre carte existe, un poste à une carte ne change
-// pas. Rien si elle ne peut pas présenter : pl_vulkan_create échoue et le choix automatique reprend.
+// On a machine with two cards (RTX laptop + iGPU: Optimus, PRIME), libplacebo takes the first one the system
+// gives it, often the iGPU, and CUDA then refuses the card. Without a requested card, the discrete NVIDIA RTX
+// card is preferred; only when another card exists, a machine with one card does not change. Nothing if it
+// cannot present: pl_vulkan_create fails and the automatic choice takes over.
 std::string preferred_rtx_name(pl_vk_inst inst) {
   constexpr std::uint32_t kNvidiaPci = 0x10DE;
   const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(
@@ -361,9 +353,9 @@ std::string preferred_rtx_name(pl_vk_inst inst) {
   return {};
 }
 
-// La carte à demander à libplacebo : celle des options, sinon la RTX préférée (nul : choix automatique). Son
-// nom reste dans l'Impl, vivant jusqu'à pl_vulkan_create.
-template <class ScreenImpl>  // PlaceboScreen::Impl est privé : le gabarit évite de le nommer
+// The card to request from libplacebo: the options', otherwise the preferred RTX (null: automatic choice).
+// Its name stays in the Impl, alive until pl_vulkan_create.
+template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   if (!options.device_name.empty()) return options.device_name.c_str();
   if (options.allow_software) return nullptr;
@@ -373,25 +365,25 @@ const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   return impl.device_choice.c_str();
 }
 
-// --- Garde de la présentation ---
+// --- Presentation guard ---
 
-// present-stall.txt, à côté du cache des shaders : un fichier de ce poste, qui se perd sans dommage (le garde
-// le récrit au blocage suivant).
+// present-stall.txt, next to the shader cache: a file of this machine, which can be lost without harm (the
+// guard rewrites it at the next stall).
 std::filesystem::path present_stall_file(const std::filesystem::path& shader_cache) {
   return shader_cache.parent_path() / "present-stall.txt";
 }
 
-// present-stall.txt (present_watch.h) : la demande de retour de présentation, ou open quand ce retour a figé
-// la fenêtre sur ce poste ; stalled reçoit la carte et le pilote du fichier.
+// present-stall.txt (present_watch.h): the presentation feedback request, or open when this feedback froze
+// the window on this machine; stalled receives the file's card and driver.
 PresentWanted present_after_stall(const ScreenOptions& options, std::string& stalled) {
   if (options.present == PresentWanted::Open || options.shader_cache.empty()) return options.present;
   stalled = read_present_stall(present_stall_file(options.shader_cache));
   return stalled.empty() ? options.present : PresentWanted::Open;
 }
 
-// Le garde des appels de la swapchain, avec un retour de présentation ; le fichier d'un blocage passé retiré
-// quand la carte ou le pilote ont changé (le retour se retente au lancement suivant).
-template <class ScreenImpl>  // PlaceboScreen::Impl est privé : le gabarit évite de le nommer
+// The guard of the swapchain calls, with a presentation feedback; the file of a past stall removed when the
+// card or the driver have changed (feedback is retried at the next launch).
+template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const std::string& stalled) {
   const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
       impl.vk->get_proc_addr(impl.vk->instance, "vkGetPhysicalDeviceProperties"));
@@ -418,7 +410,7 @@ void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const st
 }
 
 void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::logger& log) {
-  // Banc A/B : fixe le minimum d'images pour comparer uniquement les deux profondeurs.
+  // A/B bench: fixes the minimum image count to compare only the two depths.
   if (const char* setting = std::getenv("KIRARI_AB_SWAP_DEPTH"); setting != nullptr) {  // env: banc
     if (const std::string_view depth(setting); depth == "2" || depth == "3") {
       sw_params.swapchain_depth = depth == "3" ? 3 : 2;
@@ -429,11 +421,10 @@ void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::log
   }
 }
 
-// Les paramètres de la swapchain : la forme et les drapeaux du niveau de retour de présentation, le mode de
-// --swap-mode. La swapchain suboptimale reste en place : le lecteur la refait quand la taille change, ou
-// quand l'état dure (present_level.h, suboptimal_settled), au lieu d'une recréation à chaque image qui le
-// dit.
-template <class ScreenImpl>  // PlaceboScreen::Impl est privé : le gabarit évite de le nommer
+// The swapchain's parameters: the shape and flags of the presentation feedback level, the --swap-mode mode. A
+// suboptimal swapchain stays in place: the player rebuilds it when the size changes, or when the state lasts
+// (present_level.h, suboptimal_settled), instead of a recreation at each frame that reports it.
+template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 pl_vulkan_swapchain_params swapchain_params(const ScreenImpl& impl, SwapMode mode, PresentWanted present) {
   const SwapchainShape shape = swapchain_shape(impl.present_level, present);
   pl_vulkan_swapchain_params params{};
@@ -447,15 +438,15 @@ pl_vulkan_swapchain_params swapchain_params(const ScreenImpl& impl, SwapMode mod
   return params;
 }
 
-// --- Description de l'appareil ---
+// --- Device description ---
 
 GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
   GpuDevice device{.api = GpuApi::Vulkan, .name = "Vulkan (libplacebo)"};
   for (std::size_t i = 0; i < device.uuid.size(); ++i) device.uuid[i] = vk->gpu->uuid[i];
   device.vulkan = description;
   device.luid = device_luid(vk);
-  // Le fabricant se déduit du vendorID, jamais du nom : sans lui la télémétrie NVML, l'avertissement de
-  // pilote et le choix de décodeur voient un fabricant inconnu.
+  // The vendor is deduced from the vendorID, never from the name: without it, NVML telemetry, the driver
+  // warning and the decoder choice see an unknown vendor.
   if (const auto properties_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
           vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties"));
       properties_of != nullptr) {
@@ -465,7 +456,7 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
     device.pci_device = properties.deviceID;
     device.name = properties.deviceName;
     if (device.vendor() == GpuVendor::Nvidia) {
-      // NVIDIA code sa version en 10.8.8.6 : « 615.78.08 ».
+      // NVIDIA encodes its version as 10.8.8.6: "615.78.08".
       const std::uint32_t v = properties.driverVersion;
       device.driver_version = std::format("{}.{}.{:02}", v >> 22, (v >> 14) & 0xFF, (v >> 6) & 0xFF);
     }
@@ -478,8 +469,8 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
 namespace {
 // --- Fermeture ---
 
-// Le profil GPU d'une passe à la fermeture : médiane et p95 en temps linéaire (C10-07 : le tri complet de
-// réservoirs de 2^20 échantillons pèserait sur le temps de fermeture, sous la garde des 60 s).
+// A pass's GPU profile at closing: median and p95 in linear time (fully sorting reservoirs of 2^20 samples
+// would weigh on the closing time, under the 60 s guard).
 void log_gpu_profile(spdlog::logger& channel, std::string_view what,
                      core::SampleReservoir<std::uint32_t>& samples) {
   if (samples.empty()) return;
@@ -495,13 +486,13 @@ void log_gpu_profile(spdlog::logger& channel, std::string_view what,
                median / 1000.0, p95 / 1000.0, samples.seen(), kept.size());
 }
 
-// Le démontage d'un pilote sain se compte en secondes (moteurs CUDA compris) ; au-delà, il ne finira pas.
+// Tearing down a healthy driver takes seconds (CUDA engines included); beyond that, it will not finish.
 constexpr std::chrono::seconds kCloseLimit{60};
 
-// Les extensions facultatives demandées à libplacebo, celles du retour de présentation comprises. Sous
-// KIRARI_AB_VK_PIPELINE_STATS (outil, gpu/vulkan/compute/context_create.cpp), les statistiques du compilateur
-// de chaque pipeline du backend aussi, au journal : statistics, chaînée devant features, doit vivre jusqu'à
-// la création de l'appareil.
+// The optional extensions requested from libplacebo, those of the presentation feedback included. Under
+// KIRARI_AB_VK_PIPELINE_STATS (tool, gpu/vulkan/compute/context_create.cpp), the compiler statistics of each
+// backend pipeline too, in the log: statistics, chained before features, must live until the device is
+// created.
 std::vector<const char*> optional_extensions(
     PresentWanted present, VkPhysicalDeviceFeatures2& features,
     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR& statistics) {
@@ -518,31 +509,30 @@ std::vector<const char*> optional_extensions(
 }  // namespace
 
 PlaceboScreen::Impl::~Impl() {
-  // La fermeture : la fenêtre est d'abord cachée et le compositeur attendu (SDL_SyncWindow), avant le
-  // démontage du GPU, qui peut durer (pilote NVIDIA, moteurs CUDA). Sous Wayland, une fenêtre que le
-  // processus garde encore pendant ce démontage reste affichée avec son dernier tampon (contours, ombre des
-  // décorations côté client) ; cachée d'abord, elle disparaît tout de suite. Le temps du démontage est au
-  // journal.
+  // Closing: the window is hidden first and the compositor waited for (SDL_SyncWindow), before the GPU
+  // teardown, which can last (NVIDIA driver, CUDA engines). Under Wayland, a window the process still holds
+  // during this teardown stays displayed with its last buffer (outlines, shadow of client-side decorations);
+  // hidden first, it disappears at once. The teardown time is in the log.
   const auto closing_since = std::chrono::steady_clock::now();
   if (window != nullptr) {
     SDL_HideWindow(window);
     SDL_SyncWindow(window);
   }
-  // A10-04 : tout ce démontage attend le GPU sans délai. Sur un GPU bloqué, le lecteur sort au lieu de
-  // rester sans fenêtre pour toujours ; le journal dit pourquoi.
+  // This whole teardown waits for the GPU without a timeout. On a stuck GPU, the player exits instead of
+  // staying without a window forever; the log says why.
   const CloseWatch stuck(kCloseLimit, [] {
     exit_stuck(
         std::format("fermeture de l'écran bloquée depuis {} s, le GPU ne répond plus", kCloseLimit.count()));
   });
-  // Le veilleur d'écriture attend sur un sémaphore de l'appareil : arrêté avant tout le reste, quel que soit
-  // le chemin qui ferme l'écran (sortie anticipée, exception), jamais après pl_vulkan_destroy.
+  // The write watcher waits on a device semaphore: stopped before everything else, whatever the path that
+  // closes the screen (early exit, exception), never after pl_vulkan_destroy.
   ring.set_watcher(nullptr);
   watcher.reset();
   if (vk != nullptr) pl_gpu_finish(vk->gpu);
   for (pl_tex& tex : offscreen_tex)
     if (tex != nullptr) pl_tex_destroy(vk->gpu, &tex);
   if (composed != nullptr) pl_tex_destroy(vk->gpu, &composed);
-  share.reset();  // avant l'appareil qu'il prête
+  share.reset();  // before the device it lends
   log_gpu_profile(*channel, "grade HDR", grade_gpu_us);
   for (const PassTime& pass : grade_passes)
     channel->info("profil GPU · grade HDR · {} : moyenne {:.3f} ms ({} passes)", pass.what,
@@ -563,7 +553,7 @@ PlaceboScreen::Impl::~Impl() {
   ui.reset();
   grade.reset();
   anime4k.reset();
-  film_grain.reset();  // ses textures de grain partent avant le GPU
+  film_grain.reset();  // its grain textures go before the GPU
   ramp_grade.reset();
   pl_renderer_destroy(&ramp_renderer);
   osd.reset();
@@ -578,7 +568,7 @@ PlaceboScreen::Impl::~Impl() {
   pl_vk_inst_destroy(&inst);
   pl_log_destroy(&log);
   if (window != nullptr) SDL_DestroyWindow(window);
-  // La destruction de la surface part au compositeur avant que le processus ne rende la main à SDL_Quit.
+  // The surface's destruction goes to the compositor before the process hands over to SDL_Quit.
   SDL_PumpEvents();
   channel->info("fermeture : {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(
                                          std::chrono::steady_clock::now() - closing_since)
@@ -592,8 +582,8 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   auto impl = std::make_unique<Impl>();
   impl->channel = log_channel("app");
 #ifdef __APPLE__
-  // Paquet .app : le chargeur Vulkan est dans Contents/Frameworks, où dlopen ne cherche pas un
-  // nom seul ; SDL le reçoit par son chemin (SDL_GetBasePath rend Contents/Resources).
+  // .app bundle: the Vulkan loader is in Contents/Frameworks, where dlopen does not look for a bare name; SDL
+  // receives it by its path (SDL_GetBasePath returns Contents/Resources).
   if (const char* base = SDL_GetBasePath(); base != nullptr) {
     const std::filesystem::path loader =
         std::filesystem::path(base) / ".." / "Frameworks" / "libvulkan.1.dylib";
@@ -603,16 +593,16 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
 #endif
   SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
   if (options.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
-  // Essais silencieux : une fenêtre minuscule, sans bordure ni focus. Une fenêtre cachée (SDL_WINDOW_HIDDEN)
-  // ne reçoit plus d'appels de rafraîchissement du compositeur : ses présentations tombent à ~20 par seconde,
-  // ce qui fausse toute mesure.
+  // Silent runs: a tiny window, without a border or focus. A hidden window (SDL_WINDOW_HIDDEN) no longer
+  // receives the compositor's refresh callbacks: its presentations drop to ~20 per second, which distorts any
+  // measurement.
   if (options.hidden) flags |= SDL_WINDOW_BORDERLESS | SDL_WINDOW_NOT_FOCUSABLE | SDL_WINDOW_UTILITY;
-  // Hors écran : rien n'est jamais présenté, la fenêtre (qui porte la surface Vulkan) reste cachée.
+  // Offscreen: nothing is ever presented, the window (which carries the Vulkan surface) stays hidden.
   if (options.offscreen) flags = (flags & ~SDL_WINDOW_FULLSCREEN) | SDL_WINDOW_HIDDEN;
 #ifdef _WIN32
-  // Windows montre la fenêtre dès sa création : elle resterait vide pendant l'ouverture de Vulkan (une à
-  // deux secondes), puis montrerait, après la mise à l'échelle du bureau (fit_display_scale), l'ancienne
-  // image dans un coin. Elle reste cachée jusqu'à ce que la swapchain ait sa taille, à la fin de l'ouverture.
+  // Windows shows the window as soon as it is created: it would stay empty during Vulkan's opening (one to
+  // two seconds), then show, after the desktop scaling (fit_display_scale), the old image in a corner. It
+  // stays hidden until the swapchain has its size, at the end of the opening.
   const bool show_when_ready = !options.offscreen && !options.hidden;
   if (show_when_ready) flags |= SDL_WINDOW_HIDDEN;
 #endif
@@ -644,15 +634,14 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
                   std::format("SDL_Vulkan_GetInstanceExtensions : {}", SDL_GetError()));
   }
 #if defined(__linux__)
-  // Le pilote Intel de Mesa (ANV) n'expose qu'une file graphique, que l'affichage et les moteurs
-  // partageraient : deux, chacune son contexte sur le moteur de rendu, que le GPU alterne par
-  // tranches de temps. Une valeur déjà posée par l'utilisateur prime ; les autres pilotes
-  // l'ignorent. Lue à l'énumération des appareils de l'instance, plus bas.
+  // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
+  // two, each its own context on the render engine, which the GPU alternates by time slices. A value already
+  // set by the user wins; other drivers ignore it. Read when the instance enumerates the devices, further
+  // down.
   SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
 #endif
-  // Le chargeur Vulkan que SDL a ouvert pour la fenêtre : libplacebo n'est pas toujours lié au
-  // chargeur (le port vcpkg de Windows le construit sans, -Dvk-proc-addr=disabled), et le Mac
-  // charge le sien par son chemin, plus haut.
+  // The Vulkan loader SDL opened for the window: libplacebo is not always linked to the loader (the Windows
+  // vcpkg port builds it without, -Dvk-proc-addr=disabled), and the Mac loads its own by its path, above.
   const auto get_proc_addr =
       reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
   if (get_proc_addr == nullptr) {
@@ -675,11 +664,11 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   vk_params.get_proc_addr = impl->inst->get_proc_addr;
   vk_params.surface = impl->surface;
   vk_params.allow_software = options.allow_software;
-  // present-stall.txt (present_watch.h) : un retour de présentation qui a déjà figé la fenêtre ici.
+  // present-stall.txt (present_watch.h): a presentation feedback that has already frozen the window here.
   std::string stalled;
   const PresentWanted present = present_after_stall(options, stalled);
   ComputeFeatures compute;
-  // Retour de présentation (chantier 6.2) : rien de plus demandé à --present=open.
+  // Presentation feedback: nothing more requested with --present=open.
   PresentFeatures present_features;
   if (present != PresentWanted::Open) compute.video2.pNext = present_features.head(nullptr);
   vk_params.features = &compute.features;
@@ -691,7 +680,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   vk_params.device_name = pick_device(options, *impl);
   impl->vk = pl_vulkan_create(impl->log, &vk_params);
   if (impl->vk == nullptr && vk_params.device_name != nullptr) {
-    // La carte choisie n'est plus là (eGPU débranché, pilote changé) : libplacebo choisit (P3.16).
+    // The chosen card is no longer there (eGPU unplugged, driver changed): libplacebo chooses.
     impl->channel->warn("carte « {} » introuvable : choix automatique", vk_params.device_name);
     vk_params.device_name = nullptr;
     impl->vk = pl_vulkan_create(impl->log, &vk_params);
@@ -706,16 +695,16 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
                         share.error().detail);
   }
   if ((gpu->export_caps.tex & kRingHandle) == 0 || (gpu->export_caps.sync & kRingHandle) == 0) {
-    // Sans export, le backend CUDA ne peut pas importer le ring ; le backend Vulkan s'en passe. La
-    // poignée est celle du système (kRingHandle) : sous Windows, un HANDLE NT, jamais un descripteur.
+    // Without export, the CUDA backend cannot import the ring; the Vulkan backend does without. The handle is
+    // the system's (kRingHandle): under Windows, an NT HANDLE, never a descriptor.
     impl->channel->info("l'appareil n'exporte pas ses images ni ses sémaphores ({}) : ring sans poignées",
                         kRingHandle == PL_HANDLE_FD ? "fd" : "HANDLE NT");
   }
 
-  // Le niveau de retour de présentation (present_level.h) : à --present=open, la swapchain ordinaire.
+  // The presentation feedback level (present_level.h): with --present=open, the ordinary swapchain.
   impl->present_caps =
       present == PresentWanted::Open ? PresentCaps{} : read_present_caps(impl->vk, impl->surface);
-  // wp_presentation (placebo_wayland.h), seulement s'il peut servir.
+  // wp_presentation (placebo_wayland.h), only if it can serve.
   std::unique_ptr<WaylandPresentation> wayland;
   if (wants_wayland(present)) wayland = WaylandPresentation::open(impl->window, impl->channel);
   impl->present_caps.wayland_presentation = wayland != nullptr;
@@ -729,7 +718,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   if (impl->present_level != PresentLevel::Open)
     impl->feedback = std::make_unique<PresentFeedback>(impl->vk, impl->present_level, impl->present_caps,
                                                        impl->channel, std::move(wayland));
-  if (impl->feedback) impl->feedback->record_stamps(options.screen_stamps);  // 0.7 : <stats>.screen.tsv
+  if (impl->feedback) impl->feedback->record_stamps(options.screen_stamps);  // <stats>.screen.tsv
   log_surface_color_spaces(*impl->channel, impl->vk, impl->surface);
   if (options.hdr) pl_swapchain_colorspace_hint(impl->swapchain, &pl_color_space_hdr10);
   impl->open_shader_cache(options.shader_cache);
@@ -777,7 +766,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   return std::unique_ptr<PlaceboScreen>(new PlaceboScreen(std::move(impl)));
 }
 
-// --- Ce que l'appareil sait faire ---
+// --- What the device can do ---
 
 int PlaceboScreen::swapchain_depth() const {
   const int depth = impl_->swapchain != nullptr ? pl_swapchain_latency(impl_->swapchain) : 0;
@@ -799,7 +788,7 @@ std::vector<std::string> PlaceboScreen::device_names() const {
   for (VkPhysicalDevice device : devices) {
     VkPhysicalDeviceProperties properties{};
     properties_of(device, &properties);
-    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;  // lavapipe n'est pas une carte
+    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;  // lavapipe is not a card
     names.emplace_back(properties.deviceName);
   }
   return names;

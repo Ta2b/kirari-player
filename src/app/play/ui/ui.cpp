@@ -1,5 +1,5 @@
-// L'interface du lecteur (ui.h) : thème, événements SDL vers ImGui, clics sur l'image, et les images de
-// la lecture, de la préparation, de l'assistant et de l'accueil.
+// The player's interface (ui.h): theme, SDL events to ImGui, clicks on the image, and the frames of playback,
+// preparation, the assistant and the home screen.
 #include "app/play/ui/ui.h"
 
 #include <algorithm>
@@ -32,19 +32,19 @@
 
 namespace kirari::app::play {
 
-// --- Thème et traduction des événements ---
+// --- Theme and event translation ---
 
 namespace {
 
-// Une tâche du panneau (l'optimisation) fait avancer sa barre : une image tous les 100 ms, même en pause.
+// A panel task (the optimisation) moves its bar forward: one frame every 100 ms, even while paused.
 constexpr std::int64_t kBusyFrameUs = 100'000;
 
-// Thème sombre, contrasté et saturé : la palette de theme.h.
+// Dark, contrasted and saturated theme: theme.h's palette.
 void apply_theme(ImGuiStyle& style) {
   ImGui::StyleColorsDark(&style);
   style.WindowRounding = 12.0F;
-  // Un réglage grisé doit se lire grisé d'un coup d'œil, texte compris : 0,6 (le défaut) le laissait presque
-  // aussi clair qu'un réglage actif sur le fond marine.
+  // A greyed setting must read as greyed at a glance, text included: 0.6 (the default) left it almost as
+  // bright as an active setting on the navy background.
   style.DisabledAlpha = 0.4F;
   style.PopupRounding = 10.0F;
   style.ChildRounding = 8.0F;
@@ -61,7 +61,7 @@ void apply_theme(ImGuiStyle& style) {
   const ImVec4 accent = theme::accent();
   const ImVec4 deep = theme::accent_deep();
   const auto with = [](ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); };
-  // Des fonds opaques en paliers (theme.h) ; l'accent plein, pas un voile, sur ce qui est choisi.
+  // Opaque backgrounds in steps (theme.h); the full accent, not a veil, on what is chosen.
   ImVec4* colors = style.Colors;
   colors[ImGuiCol_Text] = theme::kText;
   colors[ImGuiCol_TextDisabled] = theme::kTextDisabled;
@@ -87,7 +87,7 @@ void apply_theme(ImGuiStyle& style) {
   colors[ImGuiCol_Tab] = theme::kRaised;
   colors[ImGuiCol_TabHovered] = theme::mix(deep, accent, 0.25F);
   colors[ImGuiCol_TabSelected] = deep;
-  colors[ImGuiCol_TabSelectedOverline] = with(accent, 0.0F);  // le trait sous l'onglet le remplace
+  colors[ImGuiCol_TabSelectedOverline] = with(accent, 0.0F);  // the line under the tab replaces it
   colors[ImGuiCol_TabDimmed] = theme::kRaised;
   colors[ImGuiCol_TabDimmedSelected] = deep;
   colors[ImGuiCol_TitleBg] = colors[ImGuiCol_WindowBg];
@@ -104,7 +104,7 @@ void apply_theme(ImGuiStyle& style) {
   mark_hover_colors(style);
 }
 
-// La taille ou l'accent changé : le style ImGui est à refaire (apply_scale).
+// The size or the accent changed: ImGui's style has to be redone (apply_scale).
 bool restyle(const PlaySettings& wanted, const PlaySettings& shown) {
   return wanted.ui_scale != shown.ui_scale || wanted.accent != shown.accent;
 }
@@ -122,14 +122,14 @@ int mouse_button(Uint8 button) {
   }
 }
 
-// Le presse-papiers du système (A24-03) : sans ces deux fonctions, Dear ImGui garde le texte copié dans un
-// tampon à lui hors Windows, et « Signaler un problème » ne copie rien pour les autres programmes.
+// The system clipboard: without these two functions, Dear ImGui keeps the copied text in its own buffer
+// outside Windows, and "Report a problem" copies nothing for other programs.
 void set_clipboard(ImGuiContext* /*context*/, const char* text) {
   if (!SDL_SetClipboardText(text)) log_channel("app")->warn("presse-papiers : {}", SDL_GetError());
 }
 
 const char* get_clipboard(ImGuiContext* /*context*/) {
-  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) : le seul thread de l'interface
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the only interface thread
   static std::string held;
   char* text = SDL_GetClipboardText();
   held = text != nullptr ? text : "";
@@ -137,7 +137,7 @@ const char* get_clipboard(ImGuiContext* /*context*/) {
   return held.c_str();
 }
 
-// Les touches dont une saisie dans l'interface a besoin.
+// The keys an input in the interface needs.
 ImGuiKey imgui_key(SDL_Keycode key) {
   if (key >= SDLK_A && key <= SDLK_Z)
     return static_cast<ImGuiKey>(ImGuiKey_A + static_cast<int>(key - SDLK_A));
@@ -177,7 +177,7 @@ ImGuiKey imgui_key(SDL_Keycode key) {
 
 }  // namespace
 
-// --- Recherche des polices ---
+// --- Font search ---
 
 FontSearch FontSearch::start() {
   FontSearch search;
@@ -197,13 +197,13 @@ FontSearch FontSearch::start() {
 
 std::vector<FontFile> FontSearch::take() {
   if (thread_.joinable()) thread_.join();
-  // Le fil n'a pas démarré, ou sa recherche a levé (le rapporteur journalise seulement) : une liste vide
-  // laisserait l'interface sans police, sans accents en français (B30-08). On la refait ici.
+  // The thread did not start, or its search threw (the reporter only logs): an empty list would leave the
+  // interface without a font, without accents in French. It is redone here.
   if (found_->empty()) *found_ = search_fonts();
   return std::move(*found_);
 }
 
-// --- Création et échelle ---
+// --- Creation and scale ---
 
 PlayerUi::PlayerUi(SDL_Window* window, std::string title) : window_(window) {
   look_.title = std::move(title);
@@ -251,7 +251,7 @@ void PlayerUi::apply_scale() {
   if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_)))
     display_height = static_cast<int>(static_cast<float>(mode->h) * std::max(mode->pixel_density, 1.0F));
 #if defined(_WIN32) || defined(__APPLE__)
-  constexpr bool kTrustSystem = true;  // l'échelle que le système recommande pour l'écran
+  constexpr bool kTrustSystem = true;  // the scale the system recommends for the screen
 #else
   constexpr bool kTrustSystem = false;
 #endif
@@ -270,7 +270,7 @@ void PlayerUi::apply_scale() {
   look_.scale = scale;
 }
 
-// --- Cadre ImGui et clavier ---
+// --- ImGui frame and keyboard ---
 
 bool PlayerUi::over_ui() const {
   return (controls_.drawn() || home_ || wizard_) && ImGui::GetIO().WantCaptureMouse;
@@ -285,8 +285,8 @@ void PlayerUi::begin_frame(std::int64_t now_us) {
   SDL_GetWindowSizeInPixels(window_, &width, &height);
   io.DisplaySize = {static_cast<float>(std::max(width, 1)), static_cast<float>(std::max(height, 1))};
   io.DisplayFramebufferScale = {1.0F, 1.0F};
-  // Plafonné à 0,1 s (B24-04) : l'interface ne se recompose pas barre cachée, et la première image après
-  // 30 s d'inactivité additionnerait d'un coup les minuteries de survol et d'infobulle.
+  // Capped at 0.1 s: the interface is not recomposed with the bar hidden, and the first frame after 30 s of
+  // inactivity would add up the hover and tooltip timers all at once.
   io.DeltaTime = last_frame_us_ > 0
                      ? std::clamp(static_cast<float>(now_us - last_frame_us_) * 1e-6F, 1e-4F, 0.1F)
                      : 1.0F / 60.0F;
@@ -318,7 +318,7 @@ void PlayerUi::set_keyboard_nav(bool on) {
 
 namespace {
 
-// Échap appuyée alors qu'une liste ou un menu d'ImGui est ouvert.
+// Escape pressed while an ImGui list or menu is open.
 bool escapes_popup(const SDL_Event& event) {
   return event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE &&
          ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
@@ -329,22 +329,22 @@ bool escapes_popup(const SDL_Event& event) {
 bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
   if (event.type == SDL_EVENT_KEY_DOWN && skip_key(event, actions)) return true;
   ImGuiIO& io = ImGui::GetIO();
-  // Les modificateurs arrivent toujours à ImGui (Ctrl + clic sur un curseur ouvre sa saisie,
-  // et un Ctrl relâché hors saisie ne reste pas enfoncé) ; les touches, seulement en saisie.
+  // Modifiers always reach ImGui (Ctrl + click on a slider opens its input, and a Ctrl released outside input
+  // does not stay pressed); keys, only during input.
   const SDL_Keymod mod = event.key.mod;
   io.AddKeyEvent(ImGuiMod_Ctrl, (mod & SDL_KMOD_CTRL) != 0);
   io.AddKeyEvent(ImGuiMod_Shift, (mod & SDL_KMOD_SHIFT) != 0);
   io.AddKeyEvent(ImGuiMod_Alt, (mod & SDL_KMOD_ALT) != 0);
   io.AddKeyEvent(ImGuiMod_Super, (mod & SDL_KMOD_GUI) != 0);
-  // A24-14 : Échap sur une liste ouverte ne ferme que la liste. Sinon la touche partirait au lecteur, qui
-  // fermerait tout le panneau et jetterait les réglages en attente d'« Appliquer ».
+  // Escape on an open list only closes the list. Otherwise the key would go to the player, which would close
+  // the whole panel and throw away the settings waiting for "Apply".
   if (escapes_popup(event)) {
     close_popups_ = input_pending_ = true;
     return true;
   }
   const ImGuiKey key = imgui_key(event.key.key);
-  // Menu ouvert, Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z vont à ImGui : settings_panel y lit Annuler et Rétablir. Le
-  // relâché passe toujours, pour qu'aucune touche ne reste enfoncée si Ctrl est lâché avant.
+  // Menu open, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to ImGui: settings_panel reads Undo and Redo there. The
+  // release always goes through, so that no key stays pressed if Ctrl is released first.
   const bool history_key = settings_open() && (key == ImGuiKey_Z || key == ImGuiKey_Y);
   if (history_key && event.type == SDL_EVENT_KEY_UP) io.AddKeyEvent(key, false);
   if (history_key && event.type == SDL_EVENT_KEY_DOWN && (mod & SDL_KMOD_CTRL) != 0 && !text_input_) {
@@ -352,16 +352,16 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
     input_pending_ = true;
     return true;
   }
-  // Hors saisie, l'assistant au clavier (A25-14) garde pour lui les touches qu'ImGui connaît : « q » n'y
-  // ferme pas le lecteur. Les autres (F11) suivent le chemin des raccourcis.
+  // Outside input, the keyboard assistant keeps for itself the keys ImGui knows: "q" does not close the
+  // player there. The others (F11) follow the shortcut path.
   if (!text_input_ && (!keyboard_nav_ || key == ImGuiKey_None)) return false;
   if (key != ImGuiKey_None) io.AddKeyEvent(key, event.type == SDL_EVENT_KEY_DOWN);
   input_pending_ = true;
   return true;
 }
 
-// Comme le bouton qui a le focus sur une télé : Entrée presse « Skip opening » quand il est à l'écran ; Échap
-// annule le passage automatique en cours (sinon, elle quitte le plein écran).
+// Like the focused button on a TV: Enter presses "Skip opening" when it is on screen; Escape cancels the
+// automatic skip in progress (otherwise, it leaves full screen).
 bool PlayerUi::skip_key(const SDL_Event& event, std::vector<Input>& actions) {
   const bool plain = (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) == 0;
   if (!plain || event.key.repeat || text_input_ || panel_.is_open()) return false;
@@ -376,7 +376,7 @@ bool PlayerUi::skip_key(const SDL_Event& event, std::vector<Input>& actions) {
   return false;
 }
 
-// --- Événements et clics sur l'image ---
+// --- Events and clicks on the image ---
 
 void PlayerUi::note_input(const SDL_Event& event, std::int64_t now_us) {
   switch (event.type) {
@@ -396,21 +396,20 @@ void PlayerUi::note_input(const SDL_Event& event, std::int64_t now_us) {
   if (input_at_us_ == 0 || at < input_at_us_) input_at_us_ = at;
 }
 
-// La molette : le défilement d'un menu ouvert sous le pointeur, sinon le volume.
+// The wheel: scrolling an open menu under the pointer, otherwise the volume.
 void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
   controls_.activity(now_us);
   input_pending_ = true;
   if (over_ui() &&
       (panel_.is_open() || wizard_ || home_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
-    // Défilement d'un menu, comme le backend SDL3 d'ImGui : SDL compte l'horizontal positif vers la
-    // droite, ImGui vers la gauche. Le sens « naturel » d'un pavé tactile est gardé tel que le système le
-    // donne, les fractions de cran des gestes à deux doigts aussi (défilement doux) ; Maj + molette
-    // défile à l'horizontale (ImGui, hors macOS).
+    // Scrolling a menu, like ImGui's SDL3 backend: SDL counts horizontal as positive to the right, ImGui to
+    // the left. A touchpad's "natural" direction is kept as the system gives it, as are the notch fractions
+    // of two-finger gestures (smooth scrolling); Shift + wheel scrolls horizontally (ImGui, outside macOS).
     io.AddMouseWheelEvent(-event.wheel.x, event.wheel.y);
     return;
   }
-  // Molette : volume, un pas par cran (les pavés tactiles envoient des fractions de cran).
+  // Wheel: volume, one step per notch (touchpads send notch fractions).
   wheel_ += event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
   while (std::abs(wheel_) >= 1.0F) {
     const float sign = wheel_ > 0.0F ? 1.0F : -1.0F;
@@ -422,7 +421,7 @@ void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::ve
 bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
   note_input(event, now_us);
-  // Les coordonnées de SDL sont en unités de fenêtre ; l'interface travaille en pixels.
+  // SDL's coordinates are in window units; the interface works in pixels.
   const float density = std::max(SDL_GetWindowPixelDensity(window_), 1.0F / 8.0F);
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
@@ -438,7 +437,7 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
       if (button >= 0) io.AddMouseButtonEvent(button, down);
       controls_.activity(now_us);
       input_pending_ = true;
-      // Sur l'image ou sur l'interface ? Décidé à l'image ImGui qui voit ce clic (frame).
+      // On the image or on the interface? Decided at the ImGui frame that sees this click (frame).
       if (down && (button == ImGuiMouseButton_Left || button == ImGuiMouseButton_Right))
         clicks_.push_back(Click{.button = button, .count = event.button.clicks, .at_us = now_us});
       return false;
@@ -473,20 +472,20 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
   }
 }
 
-// Les clics que l'interface ne prend pas vont à l'image : simple clic pause (après l'intervalle de double
-// clic), double clic plein écran, clic droit pause.
+// The clicks the interface does not take go to the image: single click pauses (after the double-click
+// interval), double click toggles full screen, right click pauses.
 void PlayerUi::route_clicks(std::int64_t now_us, std::vector<Input>& actions) {
   const bool captured = ImGui::GetIO().WantCaptureMouse;
   for (const Click& click : clicks_) {
     if (captured) continue;
     if (click.button == ImGuiMouseButton_Right) {
-      // Le second clic droit d'un double clic n'est pas une seconde bascule.
+      // The second right click of a double click is not a second toggle.
       if (click.at_us - last_right_click_us_ >= kDoubleClickUs)
         actions.emplace_back(Command{cmd::TogglePause{}});
       last_right_click_us_ = click.at_us;
     } else if (const auto what = Controls::click(click.count)) {
       if (*what == Controls::VideoClick::Fullscreen) {
-        pending_pause_us_ = 0;  // le premier clic n'a rien mis en pause
+        pending_pause_us_ = 0;  // the first click paused nothing
         actions.emplace_back(ToggleFullscreen{});
       } else {
         pending_pause_us_ = click.at_us + kDoubleClickUs;
@@ -500,11 +499,11 @@ void PlayerUi::route_clicks(std::int64_t now_us, std::vector<Input>& actions) {
   }
 }
 
-// --- Images de l'interface ---
+// --- Interface frames ---
 
 namespace {
 
-// « This video: opening 1:32–3:02, ending 21:02–22:32. » d'après les chapitres Opening et Ending.
+// "This video: opening 1:32–3:02, ending 21:02–22:32." from the Opening and Ending chapters.
 std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t duration_us) {
   std::string opening;
   std::string ending;
@@ -526,12 +525,11 @@ std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t dura
 
 bool PlayerUi::redraw_asked(std::int64_t now_us) const {
   const bool tooltip_due = hover_waiting_ && now_us - last_input_us_ < kTooltipWindowUs;
-  // Le panneau tout juste effacé : une image sans lui, sinon sa dernière image du fondu reste à l'écran en
-  // pause.
+  // The panel just cleared: one frame without it, otherwise its last fade frame stays on screen while paused.
   const bool panel_gone = panel_drawn_ && !panel_.wants_draw();
-  // motion_noted : un ressort ou un survol encore en route à l'image d'avant. Sans lui, la boucle revenait
-  // bien dans kUiFrameUs mais ne recomposait pas : le geste n'avançait qu'aux mouvements de la souris ou aux
-  // images de la vidéo, par à-coups, et la pas de temps suivant rattrapait d'un coup (saccades, rebonds).
+  // motion_noted: a spring or a hover still moving at the previous frame. Without it, the loop did come back
+  // within kUiFrameUs but did not recompose: the gesture only moved on with mouse motion or video frames, in
+  // jerks, and the next time step caught up all at once (stutters, bounces).
   return input_pending_ || settle_ > 0 || tooltip_due || pending_pause_us_ != 0 || panel_.animating() ||
          panel_gone || motion_noted();
 }
@@ -546,13 +544,13 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
     }
     cursor_hidden_ = hide_cursor;
   }
-  // ImGui place certains éléments (onglets, fenêtre qui s'ouvre) une image après les avoir reçus :
-  // après une entrée, deux images de plus, même en pause sans autre événement.
+  // ImGui places some elements (tabs, a window opening) one frame after receiving them: after an input, two
+  // more frames, even when paused with no other event.
   if (panel_.busy() && now_us - last_busy_frame_us_ >= kBusyFrameUs) {
     last_busy_frame_us_ = now_us;
     input_pending_ = true;
   }
-  if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // une vignette arrivée
+  if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // a thumbnail arrived
   if (next_preview_.take_fresh()) input_pending_ = true;
   const SkipChoice skip_choice{
       .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
@@ -615,12 +613,12 @@ void PlayerUi::draw_panel_over_video(std::int64_t now_us, const ControlsView& vi
   if (result.live) actions.emplace_back(ApplySettings{.settings = *result.live});
   if (result.reopen) actions.emplace_back(ApplySettings{.settings = *result.reopen, .reopen = true});
   if (result.restart) actions.emplace_back(RestartPlayer{.settings = *result.restart});
-  look_.keep_visible = panel_.is_open();  // fermé par sa croix
+  look_.keep_visible = panel_.is_open();  // closed by its cross
 }
 
 bool PlayerUi::draw_series_card(std::int64_t now_us) {
   const float s = look_.scale;
-  // Toujours sous la place du titre : elle ne saute pas quand la barre paraît.
+  // Always below the title's place: it does not jump when the bar appears.
   const float top = title_height(s) + 12.0F * s;
   bool hovered = false;
   if (auto answer = series_card_.draw(now_us, 12.0F * s, top, s, hovered))
@@ -646,16 +644,16 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
   }
   spread_hover_ink(now_us);
   ImGui::Render();
-  follow_text_input();  // un champ du menu ouvert pendant la préparation reçoit les lettres, pas les
-                        // raccourcis
-  draw_ = nullptr;      // la barre de lecture se recompose à son premier tour
+  follow_text_input();  // a menu field open during preparation receives the letters, not the
+                        // shortcuts
+  draw_ = nullptr;      // the playback bar recomposes on its first pass
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
 }
 
 const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   home_ = false;
-  wizard_ = true;  // la molette défile la liste des langues ou le cadre de l'écran, pas le volume
+  wizard_ = true;  // the wheel scrolls the language list or the screen frame, not the volume
   begin_frame(now_us);
   clicks_.clear();
   draw_first_run(view, look_.scale);
@@ -667,7 +665,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
 }
 
 const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions) {
-  if (cursor_hidden_) {  // retour d'une lecture où la souris s'était effacée
+  if (cursor_hidden_) {  // back from a playback where the mouse had been hidden
     SDL_ShowCursor();
     cursor_hidden_ = false;
   }
@@ -689,12 +687,12 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
   spread_hover_ink(now_us);
   ImGui::Render();
   follow_text_input();
-  draw_ = nullptr;  // la barre de lecture se recompose à son premier tour
+  draw_ = nullptr;  // the playback bar recomposes on its first pass
   controls_.framed(now_us, ControlsView{}, false);
   return ImGui::GetDrawData();
 }
 
-// --- Réglages, pistes et titre ---
+// --- Settings, tracks and title ---
 
 void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host) {
   const bool rescale = restyle(running, running_);
@@ -724,7 +722,7 @@ void PlayerUi::preparing(const PlaySettings& settings) {
   if (rescale) apply_scale();
   choices_.opened.reset();
   choices_.rife_loaded = false;
-  choices_.no_video = false;  // une vidéo se prépare : ce qui la recharge attend « Appliquer »
+  choices_.no_video = false;  // a video is being prepared: whatever reloads it waits for "Apply"
 }
 
 void PlayerUi::set_running(const PlaySettings& running) {
@@ -747,11 +745,11 @@ void PlayerUi::toggle_settings() {
     panel_.close();
   } else {
     panel_.open(running_);
-    refresh_pending_ = true;  // une sortie son branchée depuis l'ouverture de la vidéo y paraît (B23-08)
+    refresh_pending_ = true;  // an audio output plugged in since the video opened shows up there
   }
   look_.keep_visible = panel_.is_open();
-  // Ouvert au clavier, barre effacée : sans cela, aucune image ne se dessine avant que la souris
-  // bouge, et le menu n'apparaît pas.
+  // Opened from the keyboard, bar hidden: otherwise no frame is drawn before the mouse moves, and the menu
+  // does not appear.
   controls_.set_held(look_.keep_visible);
   input_pending_ = true;
 }

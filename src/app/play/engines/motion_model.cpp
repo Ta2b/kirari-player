@@ -1,4 +1,4 @@
-// La lecture de l'entrée d'un modèle RIFE ; le contrat est dans motion_model.h.
+// Reading the input of a RIFE model; the contract is in motion_model.h.
 #include "app/play/engines/motion_model.h"
 
 #include <cstdint>
@@ -36,8 +36,8 @@ std::expected<int, Refusal> scan_input_planes(const std::filesystem::path& rife_
 }  // namespace
 
 std::expected<int, Refusal> rife_input_planes(const std::filesystem::path& rife_onnx) {
-  // Les entrées du graphe viennent après ses nœuds et ses poids : tout le fichier est lu. Le
-  // résultat est gardé pour le processus, par fichier et tant qu'il ne change pas (son SHA-256).
+  // The graph's inputs come after its nodes and weights: the whole file is read. The result is kept for the
+  // process, per file and as long as it does not change (its SHA-256).
   static std::mutex mutex;
   static std::map<std::string, int, std::less<>> known;
   auto sha = onnx::sha256_file_known(rife_onnx);

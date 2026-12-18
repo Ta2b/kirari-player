@@ -1,4 +1,4 @@
-// Le relevé de la cadence haute ; le contrat est dans cadence_watch.h.
+// The record of the high cadence; the contract is in cadence_watch.h.
 #include "app/play/session/cadence_watch.h"
 
 #include <cmath>
@@ -12,7 +12,7 @@ namespace kirari::app::play {
 
 void ReadySeen::note(const Key& key, std::int64_t written_us) {
   for (const Entry& e : entries_) {
-    if (e.used && e.key == key) return;  // la première fois seulement
+    if (e.used && e.key == key) return;  // the first time only
   }
   entries_[next_] = Entry{.key = key, .written_us = written_us, .used = true};
   next_ = (next_ + 1) % entries_.size();
@@ -22,7 +22,7 @@ bool ReadySeen::before(const Key& key, std::int64_t due_us) const {
   for (const Entry& e : entries_) {
     if (e.used && e.key == key) return e.written_us <= due_us;
   }
-  return false;  // inconnue : comptée comme une perte du GPU
+  return false;  // unknown: counted as a GPU loss
 }
 
 std::int64_t CadenceWatch::take_losses(const LossCounts& totals, bool counted) {
@@ -67,9 +67,9 @@ void CadenceWatch::sample(bool active, const core::FreeInfo& info, std::int64_t 
 }
 
 void CadenceWatch::poll(LiveSettings& live, const FrameStats& shown, std::int64_t now_us) {
-  // Une suspension voulue (menu ouvert sur une lecture qui peine, fenêtre cachée) laisse des trous dans les
-  // pts : comptés comme pertes, ils doublaient la contre-pression, et la lecture restait planifiée sous 40
-  // i/s une quinzaine de secondes après la fermeture du menu (pression ×2,00, 273 pertes, 7 i/s au plus bas).
+  // A deliberate suspension (menu open over a struggling playback, window hidden) leaves holes in the pts:
+  // counted as losses, they doubled the back-pressure, and playback stayed scheduled under 40 fps for about
+  // fifteen seconds after the menu closed (pressure ×2.00, 273 losses, 7 fps at the lowest).
   const std::int64_t lost =
       take_losses({.missing = shown.missing, .dropped = shown.dropped, .dropped_ready = shown.dropped_ready},
                   counted(live.quiet(), now_us));

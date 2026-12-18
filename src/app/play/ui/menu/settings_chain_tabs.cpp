@@ -1,5 +1,5 @@
-// L'onglet Vidéo > Agrandissement et le cran de précision partagé avec l'interpolation
-// (settings_chain_tabs.h) ; l'onglet Interpolation est dans settings_motion_tab.cpp.
+// The Video > Upscaling tab and the precision notch shared with interpolation (settings_chain_tabs.h); the
+// Interpolation tab is in settings_motion_tab.cpp.
 #include "app/play/ui/menu/settings_chain_tabs.h"
 
 #include <algorithm>
@@ -22,11 +22,11 @@ namespace kirari::app::play {
 using panel::note;
 using panel::section;
 
-// --- Hauteur de travail et stabilisation ---
+// --- Working height and stabilisation ---
 
 namespace {
 
-// Les valeurs par défaut : un réglage qui s'en écarte s'écrit en gras (panel::check).
+// The default values: a setting that departs from them is written in bold (panel::check).
 const PlaySettings kDefaults{};
 
 struct HeightChoice {
@@ -34,16 +34,16 @@ struct HeightChoice {
   const char* label;
 };
 constexpr std::array<HeightChoice, 6> kHeights{{
-    {0, "Source (no downscale)"},  // clé i18n
-    {1080, "1080p"},               // les niveaux Qualité et Ultra, et la calibration, la posent (B23-03)
+    {0, "Source (no downscale)"},  // i18n key
+    {1080, "1080p"},               // the Quality and Ultra levels, and the calibration, set it
     {900, "900p"},
     {720, "720p"},
     {540, "540p"},
     {480, "480p"},
 }};
 
-// La sortie de la chaîne sous le choix de la résolution de travail : doublée par SPAN, ou telle quelle, et la
-// réduction faite pour rester en 4K (chain_work_size).
+// The chain's output under the choice of working resolution: doubled by SPAN, or as it is, and the reduction
+// done to stay within 4K (chain_work_size).
 void output_notes(const PlaySettings& d, const SettingsChoices& choices, int work) {
   const bool doubles = span_runs(d, choices.source_height);
   note(doubles ? i18n::tr_format("Output: {} (SPAN ×2).", resolution_text(work * 2))
@@ -54,13 +54,13 @@ void output_notes(const PlaySettings& d, const SettingsChoices& choices, int wor
     note(i18n::tr_format("Reduced to {} first, so the output stays within 4K.", resolution_text(work)));
 }
 
-// La stabilisation temporelle (temporal_fix.h) : avant SPAN et l'interpolation, elle vaut même sans eux.
+// Temporal stabilisation (temporal_fix.h): before SPAN and interpolation, it applies even without them.
 void stability_section(PlaySettings& d) {
   section(i18n::tr("Stability"));
   std::array<panel::Option<TemporalFix>, kTemporalFixCount> levels{};
   for (int i = 0; i < kTemporalFixCount; ++i) {
     const auto level = static_cast<TemporalFix>(i);
-    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) : label rend un littéral
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
     levels[static_cast<std::size_t>(i)] = {.value = level, .name = i18n::tr(label(level).data())};
   }
   panel::choice(i18n::tr("Temporal stabilization"), d.temporal_fix, kDefaults.temporal_fix,
@@ -73,7 +73,7 @@ void stability_section(PlaySettings& d) {
                      "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. "
                      "Recommended: Off, or Normal on an RTX card."),
                  .apply = panel::Apply::Reload});
-  // La taille où elle travaille, juste dessous : le même échange coût contre finesse que le niveau.
+  // The size it works at, just below: the same trade-off of cost against fineness as the level.
   const std::array<panel::Option<bool>, 2> sizes{{
       {false, i18n::tr("Half size"), i18n::tr("Works at half size and keeps the full detail. Recommended.")},
       {true, i18n::tr("Full size"),
@@ -89,12 +89,12 @@ void stability_section(PlaySettings& d) {
 
 }  // namespace
 
-// --- Cran de précision ---
+// --- Precision notch ---
 
-// Le sélecteur de cran de précision : « Équilibre · FP16 », « Qualité · FP32 ». Il ne
-// montre que les crans que ce poste rend pour ce réseau (Équilibre l'est toujours) et rien du tout quand
-// Équilibre est le seul : un cran qui n'est pas une option n'apparaît pas, grisé ni « absent ». Un cran
-// choisi dans play.toml puis devenu indisponible se lit « Équilibre » : la chaîne le prend.
+// The precision notch selector: "Balanced · FP16", "Quality · FP32". It only shows the notches this machine
+// provides for this network (Balanced always is) and nothing at all when Balanced is the only one: a notch
+// that is not an option does not appear, neither greyed nor "missing". A notch chosen in play.toml then no
+// longer available reads as "Balanced": the chain takes it.
 bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support) {
   if (!support.quality) return false;
   const auto text = [](PrecisionTier t) {
@@ -124,10 +124,10 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
   return changed;
 }
 
-// La précision sous Vulkan, dans la même liste que les crans de NVIDIA : Performance charge le SPAN INT8
-// quand il est là (int8 : span_tiers, une option de vitesse sans porte de qualité) ; Équilibre laisse la
-// porte du moteur prendre le FP16 là où la perte ne se voit pas (fast_precision, gpu::kStrictPrecision) ;
-// Qualité garde la pleine précision partout. Rend vrai si le choix a changé.
+// The precision under Vulkan, in the same list as NVIDIA's notches: Performance loads INT8 SPAN when it is
+// there (int8: span_tiers, a speed option without a quality gate); Balanced lets the engine's gate take FP16
+// where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision
+// everywhere. Returns true if the choice changed.
 bool vulkan_precision(PlaySettings& d, bool int8) {
   const std::string performance = std::format("{} · INT8", i18n::tr_view(label(PrecisionTier::Performance)));
   const std::string balanced =
@@ -141,7 +141,7 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
     const panel::BoldIf bold(on_int8 || d.fast_precision != kDefaults.fast_precision);
     open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
   }
-  // Le choix d'une ligne : le cran de SPAN et la porte du moteur ensemble.
+  // A row's choice: SPAN's notch and the engine's gate together.
   const auto pick = [&](const std::string& text, bool selected, PrecisionTier tier, bool fast) {
     if (!panel::option(text.c_str(), selected) || selected) return;
     d.span_precision = tier;
@@ -154,7 +154,7 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
     pick(quality, !on_int8 && !d.fast_precision, PrecisionTier::Balanced, false);
     ImGui::EndCombo();
   }
-  // Le défaut des deux ensemble : Équilibre et la porte du moteur.
+  // The default of both together: Balanced and the engine's gate.
   if ((on_int8 || d.fast_precision != kDefaults.fast_precision) && ImGui::BeginPopupContextItem()) {
     if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
       d.span_precision = PrecisionTier::Balanced;
@@ -185,13 +185,13 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
 // --- Onglet Agrandissement ---
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
-  // Les encadrés dans l'ordre de la chaîne : la réduction à la hauteur de travail, la stabilisation (avant
-  // SPAN), l'agrandissement, puis la finition (netteté, grain) sur l'image affichée.
+  // The boxes in chain order: the reduction to the working height, stabilisation (before SPAN), upscaling,
+  // then the finish (sharpness, grain) on the displayed image.
   if (!panel::begin_boxes()) return;
   panel::next_box();
   section(i18n::tr("Resolution"));
-  // La source sans réduction, avec sa hauteur quand on la connaît : « 1080p », pas « 4K », que la sortie
-  // n'atteint qu'agrandie par SPAN.
+  // The source without reduction, with its height when it is known: "1080p", not "4K", which the output only
+  // reaches when upscaled by SPAN.
   const auto label_of = [&](const HeightChoice& choice) {
     if (choice.lines == 0 && choices.source_height > 0)
       return i18n::tr_format("Source, no downscale ({})", resolution_text(choices.source_height));
@@ -206,7 +206,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
       if (panel::option(label_of(choice).c_str(), choice.lines == d.work_height))
         d.work_height = choice.lines;
     }
-    // Une hauteur de play.toml hors de la liste reste visible et choisie, au lieu de disparaître (B23-03).
+    // A play.toml height outside the list stays visible and selected, instead of disappearing.
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
@@ -218,14 +218,14 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                            "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
           " " + advice_line(choices, work_height_advice),
       panel::Apply::Reload);
-  // La taille que la chaîne joue vraiment (chain_work_size) : la hauteur choisie, ou moins pour rester en 4K.
+  // The size the chain really plays (chain_work_size): the chosen height, or less to stay within 4K.
   const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
   if (choices.source_height > 0) output_notes(d, choices, work);
   panel::next_box();
   stability_section(d);
   panel::next_box();
   section(i18n::tr("Upscaling"));
-  // Désactivé grise ce qui ne vaut que pour l'agrandissement.
+  // Disabled greys out what only applies to upscaling.
   upscale_combo(d, choices);
   upscale_variant(d, choices);
   lines_choice(d, choices);
@@ -264,7 +264,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   const bool reduces =
       choices.source_height <= 0 ||
       chain_work_size(d, choices.source_width, choices.source_height).height < choices.source_height;
-  // Le nom de chaque filtre porte sa pastille (« Le plus fin »…) : des chaînes gardées le temps de l'appel.
+  // Each filter's name carries its badge ("Finest"…): strings kept for the duration of the call.
   std::array<std::string, kDownscaleCount> names;
   std::array<panel::Option<Downscale>, kDownscaleCount> filters{};
   for (int i = 0; i < kDownscaleCount; ++i) {
@@ -281,7 +281,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
                         "halos; Spline36 keeps a little more detail. Quality impact: minor. "
                         "Recommended: Hermite."),
        .unavailable = panel::unless(reduces, i18n::tr("the video is not shrunk"))});
-  // Une seule commande Précision : les crans de nos noyaux sous NVIDIA, la porte FP16 sous Vulkan.
+  // A single Precision control: the notches of our kernels under NVIDIA, the FP16 gate under Vulkan.
   const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
   if (vulkan) {
     vulkan_precision(d, choices.span_tiers.performance && !anime4k_size(d.model));

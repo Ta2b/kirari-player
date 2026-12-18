@@ -1,10 +1,10 @@
-// Les vignettes au survol de la barre de lecture (réglage « Previews on the progress bar », coupé par
-// défaut) : un thread de fond lit l'image clé de l'instant survolé (media/keyframe_preview.h) pendant que la
-// lecture continue, et les garde par tranches de 2 s ; l'interface montre la plus proche déjà prête, comme
-// YouTube, sans jamais attendre le décodage. Rien ne tourne tant que la barre n'est pas survolée.
+// The thumbnails when hovering over the playback bar ("Previews on the progress bar" setting, off by
+// default): a background thread reads the keyframe of the hovered instant (media/keyframe_preview.h) while
+// playback continues, and keeps them in 2 s slices; the interface shows the closest one already ready, like
+// YouTube, without ever waiting for decoding. Nothing runs as long as the bar is not hovered.
 //
-// Coût : un démultiplexeur et un décodeur logiciel d'un seul thread de plus, une image par vignette (quelques
-// ms en 1080p H.264 sur un cœur), au plus kCached vignettes de 224 px (moins de 10 Mo).
+// Cost: one more demuxer and single-threaded software decoder, one frame per thumbnail (a few ms in 1080p
+// H.264 on one core), at most kCached thumbnails of 224 px (less than 10 MB).
 #pragma once
 
 #include <condition_variable>
@@ -24,7 +24,7 @@ namespace kirari::app::play {
 
 class SeekPreviews final : public BarPreviews {
  public:
-  static constexpr int kWidth = 224;  // pixels d'une vignette ; la texture est carrée, de ce côté
+  static constexpr int kWidth = 224;  // pixels of a thumbnail; the texture is square, of this side
   static constexpr std::int64_t kSliceUs = 2'000'000;
   static constexpr std::size_t kCached = 160;
 
@@ -33,16 +33,16 @@ class SeekPreviews final : public BarPreviews {
   SeekPreviews(const SeekPreviews&) = delete;
   SeekPreviews& operator=(const SeekPreviews&) = delete;
 
-  // La vidéo en cours ; les vignettes d'avant sont oubliées. Le fichier ne s'ouvre qu'au premier survol.
+  // The current video; the previous thumbnails are forgotten. The file only opens at the first hover.
   void set_file(std::filesystem::path file);
-  // Une vignette est arrivée depuis le dernier appel : l'interface se recompose pour la montrer.
+  // A thumbnail has arrived since the last call: the interface is recomposed to show it.
   bool take_fresh();
-  // Le réglage coupé ou la vidéo sans vignette (HDR, illisible) : nul pour UiLook::previews.
+  // The setting off or the video without thumbnails (HDR, unreadable): null for UiLook::previews.
   bool usable() const;
 
   std::optional<PreviewTile> tile(std::int64_t at_us) override;
 
-  // La texture inscrite auprès du contexte ImGui en cours ; à rendre avant lui.
+  // The texture registered with the current ImGui context; to be released before it.
   void release_texture();
 
  private:
@@ -51,14 +51,14 @@ class SeekPreviews final : public BarPreviews {
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;
   std::filesystem::path file_;
-  std::uint64_t generation_ = 0;        // change avec le fichier : une vignette d'avant est jetée
-  std::optional<std::int64_t> wanted_;  // tranche demandée, pas encore prête
-  std::map<std::int64_t, std::shared_ptr<const media::PreviewImage>> cache_;  // par tranche
-  bool failed_ = false;  // la vidéo ne donne pas de vignette
+  std::uint64_t generation_ = 0;        // changes with the file: a previous thumbnail is thrown away
+  std::optional<std::int64_t> wanted_;  // slice requested, not ready yet
+  std::map<std::int64_t, std::shared_ptr<const media::PreviewImage>> cache_;  // per slice
+  bool failed_ = false;                                                       // the video gives no thumbnail
   bool fresh_ = false;
-  std::jthread thread_;  // lancé au premier survol
+  std::jthread thread_;  // started at the first hover
 
-  PreviewTexture texture_;  // thread de l'interface seulement
+  PreviewTexture texture_;  // interface thread only
 };
 
 }  // namespace kirari::app::play

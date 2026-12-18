@@ -1,4 +1,4 @@
-// Les avis montrés sur la vidéo ou à l'accueil après une relance ou un moteur remplacé (C31-04, C31-07).
+// The notices shown on the video or on the home screen after a relaunch or a replaced engine.
 #pragma once
 
 #include <optional>
@@ -12,13 +12,13 @@
 
 namespace kirari::app::play {
 
-// C31-07 : l'avis d'une relance après une perte du GPU vient de --relaunched=, que le lecteur relancé reçoit
-// toujours, même sans relaunch.txt (perte à l'accueil ou à l'écran des moteurs, disque plein) : sur la vidéo
-// rouverte, sinon à l'accueil (ajouté à problem).
+// The notice of a relaunch after a GPU loss comes from --relaunched=, which the relaunched player always
+// receives, even without relaunch.txt (loss on the home screen or the engines screen, full disk): on the
+// reopened video, otherwise on the home screen (added to problem).
 i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
                                  bool video_reopens, std::string& problem);
 
-// A31-03, C31-04 : le moteur choisi remplacé à l'ouverture ; un pilote trop ancien se dit comme tel.
+// The chosen engine replaced at opening; a driver too old is said as such.
 i18n::Translated fallback_notice(std::optional<RefusalCode> passed_over, core::EngineId wanted,
                                  core::EngineId in_use);
 

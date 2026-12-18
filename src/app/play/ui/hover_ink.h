@@ -1,9 +1,9 @@
-// Le survol qui s'étale : quand le pointeur entre sur un bouton, une case, une liste ou un onglet, sa couleur
-// de survol part du point d'entrée et gagne tout le contrôle en un cercle qui grandit (l'« ink » de Material
-// Design, sans l'onde au clic). ImGui ne trace le survol qu'en aplat, d'un coup ; ses couleurs de survol
-// reçoivent donc une marque (un bit de différence, invisible) qui laisse retrouver, après le tracé, le fond
-// du contrôle survolé dans la liste de sa fenêtre. Ce fond reprend sa couleur de repos, et le cercle, découpé
-// à sa forme, se glisse juste après lui : sous le texte, la coche et la bordure.
+// The hover that spreads: when the pointer enters a button, a checkbox, a list or a tab, its hover colour
+// starts from the entry point and covers the whole control in a growing circle (Material Design's "ink",
+// without the ripple on click). ImGui only draws the hover as a flat fill, all at once; its hover colours
+// therefore receive a mark (one bit of difference, invisible) that lets us find, after drawing, the hovered
+// control's background in its window's list. This background takes back its rest colour, and the circle,
+// clipped to its shape, slips in right after it: under the text, the tick and the border.
 #pragma once
 
 #include <cstdint>
@@ -12,14 +12,14 @@
 
 namespace kirari::app::play {
 
-// À la fin du thème : marque les couleurs de survol des boutons, champs, listes et onglets.
+// At the end of the theme: marks the hover colours of buttons, fields, lists and tabs.
 void mark_hover_colors(ImGuiStyle& style);
 
-// Une couleur de survol poussée par un contrôle (PushStyleColor(ImGuiCol_ButtonHovered, inked(…))) : elle
-// s'étale elle aussi. Sa couleur de repos se lit à l'image d'avant.
+// A hover colour pushed by a control (PushStyleColor(ImGuiCol_ButtonHovered, inked(…))): it spreads too. Its
+// rest colour is read in the previous frame.
 ImVec4 inked(ImVec4 hovered);
 
-// Avant ImGui::Render : fait grandir le survol du contrôle sous le pointeur.
+// Before ImGui::Render: grows the hover of the control under the pointer.
 void spread_hover_ink(std::int64_t now_us);
 
 }  // namespace kirari::app::play

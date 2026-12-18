@@ -1,4 +1,4 @@
-// Le bouton « Skip opening » et le passage automatique (skip_offer.h).
+// The "Skip opening" button and automatic skipping (skip_offer.h).
 #include "app/play/ui/skip_offer.h"
 
 #include <algorithm>
@@ -36,7 +36,7 @@ bool SkipOffer::follow(std::int64_t now_us, const ControlsView& view, const Skip
     }
   }
   visible_ = key_ && (countdown_ >= 0.0F || (choice.button && (offer_ > 0.0F || bar_shown)));
-  // Barre cachée, Controls ne recompose rien : le bouton demande ses images lui-même, à ~60 Hz.
+  // Bar hidden, Controls recomposes nothing: the button requests its frames itself, at ~60 Hz.
   const bool animated = offer_ > 0.0F || countdown_ >= 0.0F;
   if (arrived && key_) return true;
   if (!animated || now_us - drawn_us_ < kUiFrameUs) return false;

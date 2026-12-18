@@ -1,14 +1,14 @@
-// Le verdict des noyaux CUDA natifs dans la chaîne (ADR 0018, engines/kernel_verdict.h) : le SPAN chargé sous
-// CUDA se compare à la référence Vulkan du même modèle à la taille de travail ; un refus fait passer la
-// chaîne sur Vulkan, le dit au journal et à l'écran, et se garde pour ne pas recommencer à chaque ouverture.
+// The verdict of the native CUDA kernels in the chain (engines/kernel_verdict.h): the SPAN loaded under CUDA
+// is compared with the Vulkan reference of the same model at the work size; a refusal moves the chain to
+// Vulkan, says so in the log and on screen, and is kept so as not to start again at each opening.
 //
-// Écart à l'ADR, gardé sur mesure : le verdict tourne à l'ouverture, avant la lecture, et non sur un fil à
-// part pendant qu'elle a commencé. À froid, 1,1 s en 1080p (la plus grande entrée du SPAN ×2) et 0,7 s en
-// 720p sur une RTX 4070 Ti, sous le seuil de 2 s par chaîne de l'ADR ; rien ensuite tant que la clé du
-// verdict (carte, pilote, module, modèle, taille) ne change pas. Un fil à part ajouterait la bascule en
-// pleine lecture pour au plus une seconde. La bibliothèque du lecteur est une pour toute la chaîne, donc un
-// refus envoie tous les réseaux sur Vulkan, pas le seul SPAN. RIFE, DistilDRBA, TemporalFix et GMFSS ne sont
-// pas encore jugés (entrées multiples, ou pas de manifeste Vulkan pour GMFSS).
+// A design choice, kept on measurement: the verdict runs at opening, before playback, and not on a separate
+// thread once playback has started. Cold, 1.1 s in 1080p (the largest input of SPAN ×2) and 0.7 s in 720p on
+// an RTX 4070 Ti, under the 2 s per chain budget; nothing afterwards as long as the verdict key (card,
+// driver, module, model, size) does not change. A separate thread would add a switch in the middle of
+// playback to save at most a second. The player's library is one for the whole chain, so a refusal sends all
+// networks to Vulkan, not only SPAN. RIFE, DistilDRBA, TemporalFix and GMFSS are not judged yet (multiple
+// inputs, or no Vulkan manifest for GMFSS).
 #pragma once
 
 #include <expected>
@@ -18,17 +18,17 @@
 namespace kirari::app::play {
 
 enum class KernelCheck : std::uint8_t {
-  Passed,   // sortie conforme, ou verdict gardé conforme
-  Refused,  // sous le seuil : la chaîne doit passer sur Vulkan
-  Skipped,  // pas sous CUDA, coupé (--no-kernel-check, case Avancé) ou sans référence Vulkan
+  Passed,   // conforming output, or verdict kept as conforming
+  Refused,  // under the threshold: the chain must move to Vulkan
+  Skipped,  // not under CUDA, turned off (--no-kernel-check, Advanced box) or without a Vulkan reference
 };
 
-// Le verdict du SPAN de c (c.engine, déjà chargé). Rien n'est jugé hors du backend CUDA.
+// The verdict of c's SPAN (c.engine, already loaded). Nothing is judged outside the CUDA backend.
 KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
                                const PlaySettings& settings);
 
-// p.library et c.backend passent sur la bibliothèque Vulkan ; le SPAN chargé et sa variante sont relâchés.
-// Refus : pas de Vulkan installé, ou il refuse l'appareil.
+// p.library and c.backend move to the Vulkan library; the loaded SPAN and its variant are released. Refusals:
+// no Vulkan installed, or it refuses the device.
 std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c);
 
 }  // namespace kirari::app::play

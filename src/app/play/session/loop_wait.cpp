@@ -1,4 +1,4 @@
-// L'attente de la boucle d'affichage ; le contrat est dans loop_wait.h.
+// The display loop's wait; the contract is in loop_wait.h.
 #include "app/play/session/loop_wait.h"
 
 #include <algorithm>
@@ -26,7 +26,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Une fois, sur le thread qui attend (main) : ses minuteurs ne glissent pas des 50 µs du défaut.
+// Once, on the thread that waits (main): its timers do not slip by the default 50 µs.
 void tighten_timer_slack() {
 #ifdef __linux__
   thread_local const bool done = [] {
@@ -37,15 +37,14 @@ void tighten_timer_slack() {
 #endif
 }
 
-// L'attente absolue précise jusqu'à until_us (horloge hôte). Sous Linux, sleep_until donne clock_nanosleep,
-// au slack près (1 ns). Sous Windows, sleep_until finit en Sleep à la milliseconde, même avec
-// timeBeginPeriod(1) : le réveil glisserait de 1 à 2 ms, un tiers de période à 165 Hz (B12-08). D'où un
-// minuteur haute résolution (Windows 10 1803 et après) jusqu'à kSpinUs de l'échéance, puis une attente
-// active.
+// The precise absolute wait until until_us (host clock). Under Linux, sleep_until gives clock_nanosleep,
+// within the slack (1 ns). Under Windows, sleep_until ends in a millisecond Sleep, even with
+// timeBeginPeriod(1): the wakeup would slip by 1 to 2 ms, a third of a period at 165 Hz. Hence a
+// high-resolution timer (Windows 10 1803 and later) up to kSpinUs from the deadline, then a busy wait.
 void sleep_until_precise(std::int64_t until_us) {
 #ifdef _WIN32
   constexpr std::int64_t kSpinUs = 200;
-  // Fermé à la fin du fil (C33-06).
+  // Closed at the end of the thread.
   struct Timer {
     HANDLE handle =
         CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -64,11 +63,11 @@ void sleep_until_precise(std::int64_t until_us) {
   const bool waited = room_us > 0 && timer != nullptr &&
                       SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0) != 0 &&
                       WaitForSingleObject(timer, INFINITE) == WAIT_OBJECT_0;
-  // Minuteur absent (Windows trop ancien) ou refusé : Sleep jusqu'à 2 ms de l'échéance, pas d'attente active.
+  // Timer missing (Windows too old) or refused: Sleep until 2 ms from the deadline, no busy wait.
   if (!waited && room_us > 2000) std::this_thread::sleep_for(std::chrono::microseconds(room_us - 2000));
   while (host_now_us() < until_us) YieldProcessor();
 #else
-  // host_now_us est steady_clock : la même horloge, une échéance absolue.
+  // host_now_us is steady_clock: the same clock, an absolute deadline.
   std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::microseconds(until_us)));
 #endif
 }

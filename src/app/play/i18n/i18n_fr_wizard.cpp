@@ -1,5 +1,5 @@
-// Table française de l'assistant du premier lancement, de l'écran des moteurs et de la calibration
-// (i18n_fr.h). Chaque entrée : (clé anglaise, français).
+// French table of the first-launch wizard, the engines screen and the calibration (i18n_fr.h). Each entry:
+// (English key, French).
 #include <array>
 
 #include "app/play/i18n/i18n_fr.h"

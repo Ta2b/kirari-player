@@ -1,4 +1,4 @@
-// Les fichiers à tabulations de la session (tsv_store.h).
+// The session's tab-separated files (tsv_store.h).
 #include "app/play/session/tsv_store.h"
 
 #include <algorithm>

@@ -1,5 +1,5 @@
-// Le fichier play.toml des réglages : lecture (parse_settings, load_settings) et écriture (save_settings) ;
-// la mise en forme (format_settings) est dans settings_schema.cpp. Les valeurs lues passent par validate()
+// The play.toml settings file: reading (parse_settings, load_settings) and writing (save_settings); the
+// formatting (format_settings) is in settings_schema.cpp. The values read go through validate()
 // (settings.cpp).
 #include <algorithm>
 #include <array>
@@ -43,7 +43,7 @@
 
 namespace kirari::app::play {
 
-// --- Lecture de play.toml ---
+// --- Reading play.toml ---
 
 std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text) {
   toml::parse_result parsed = toml::parse(toml_text);
@@ -55,7 +55,7 @@ std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text) 
   return settings_from_table(parsed.table());
 }
 
-// --- Lecture lâche ---
+// --- Lenient reading ---
 
 std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view toml_text,
                                                             std::vector<std::string>* dropped) {
@@ -71,7 +71,7 @@ std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view tom
 
 std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
                                                            std::vector<std::string>* dropped) {
-  // Une valeur fautive est écartée seule (le défaut la remplace) : le reste du fichier reste en vigueur.
+  // A faulty value is set aside alone (the default replaces it): the rest of the file stays in force.
   constexpr int kMaxDropped = 64;
   for (int attempt = 0; attempt <= kMaxDropped; ++attempt) {
     auto settings = settings_from_table(root);
@@ -89,32 +89,32 @@ std::expected<PlaySettings, Refusal> read_settings_lenient(toml::table& root,
       if (dropped != nullptr) dropped->push_back(refusal.detail);
       continue;
     }
-    // Le refus ne nomme pas une clé du fichier (une règle entre deux valeurs, une liste) : la première clé
-    // dont le retrait le lève est écartée, puis, à défaut, la première section. Une nouvelle version du
-    // lecteur ne remet jamais tout le fichier aux défauts pour une valeur qu'elle n'accepte plus.
+    // The refusal does not name a key of the file (a rule between two values, a list): the first key whose
+    // removal lifts it is set aside, then, failing that, the first section. A new version of the player never
+    // resets the whole file to the defaults for a value it no longer accepts.
     if (!drop_offending(root, refusal, dropped, settings_from_table)) return settings;
   }
   return settings_from_table(root);
 }
 
-// --- Fichiers lus et écrits par ce processus ---
+// --- Files read and written by this process ---
 
 namespace {
 
-// La version écrite dans le fichier ; 0 sans version (avant 2). Un TOML invalide compte comme la version
-// actuelle : sa copie est gardée à la réécriture (keep_invalid_copy).
+// The version written in the file; 0 without a version (before 2). An invalid TOML counts as the current
+// version: its copy is kept at rewrite (keep_invalid_copy).
 std::int64_t file_version(std::string_view text) {
   const toml::parse_result parsed = toml::parse(text);
   if (!parsed) return kSettingsVersion;
   return parsed.table()["version"].value_or(std::int64_t{0});
 }
 
-// Ce que ce processus a lu ou écrit en dernier pour chaque fichier, mis en forme (P2.14) : la base de la
-// fusion à la réécriture, quand un autre lancement a réécrit le fichier entre-temps.
+// What this process last read or wrote for each file, formatted: the merge base at rewrite, when another
+// launch rewrote the file in the meantime.
 struct SeenSettings {
   std::mutex mutex;
   std::map<std::filesystem::path, toml::table> tables;
-  std::set<std::filesystem::path> unreadable;  // lus sans succès : jamais réécrits (B22-02)
+  std::set<std::filesystem::path> unreadable;  // read without success: never rewritten
 };
 
 SeenSettings& seen() {
@@ -151,12 +151,12 @@ bool is_unreadable(const std::filesystem::path& path) {
   return s.unreadable.contains(path);
 }
 
-// Le texte du fichier, absent (nullopt) ou refusé. Un verrou passager (antivirus, indexeur sous Windows : le
-// fichier est ouvert sans partage de lecture) se réessaie quelques fois ; un fichier qui reste illisible est
-// refusé, jamais lu comme « absent » (B22-02).
+// The file's text, missing (nullopt) or refused. A transient lock (antivirus, indexer under Windows: the file
+// is open without read sharing) is retried a few times; a file that stays unreadable is refused, never read
+// as "missing".
 std::expected<std::optional<std::string>, Refusal> read_file(const std::filesystem::path& path) {
-  // Un play.toml normal tient dans quelques Ko : au-delà d'un Mo, ce n'est pas le nôtre, et la lecture lâche
-  // (une copie de la table par clé) coûterait des minutes. Refusé, nommé, jamais écrasé (C22-07).
+  // A normal play.toml fits in a few KB: beyond a MB, it is not ours, and the lenient reading (one copy of
+  // the table per key) would cost minutes. Refused, named, never overwritten.
   constexpr std::uintmax_t kMaxBytes = std::uintmax_t{1} << 20;
   std::error_code size_error;
   if (const auto size = std::filesystem::file_size(path, size_error); !size_error && size > kMaxBytes)
@@ -173,11 +173,12 @@ std::expected<std::optional<std::string>, Refusal> read_file(const std::filesyst
   return text;
 }
 
-// Un play.toml au TOML invalide va être remplacé : une copie le garde d'abord (« play.toml.invalide-AAAAMMJJ-
-// HHMMSS »), pour qu'une édition à la main faite en séance ne se perde pas (B22-04). Refusé sans copie.
+// A play.toml with invalid TOML is about to be replaced: a copy keeps it first
+// ("play.toml.invalide-YYYYMMDD-HHMMSS"), so that a hand edit made during the session is not lost. Refused
+// without a copy.
 std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path) {
-  // Au plus kKept copies, les plus récentes ; une copie identique déjà gardée suffit (C22-06) : un disque qui
-  // refuse l'écriture ne remplit pas le dossier d'une copie toutes les dix secondes.
+  // At most kKept copies, the most recent ones; an identical copy already kept is enough: a disk that refuses
+  // writing does not fill the folder with a copy every ten seconds.
   constexpr std::size_t kKept = 5;
   const std::string prefix = core::to_utf8(path.filename()) + ".invalide-";
   std::vector<std::filesystem::path> copies;
@@ -185,7 +186,7 @@ std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path
   for (const auto& entry : std::filesystem::directory_iterator(path.parent_path(), error)) {
     if (core::to_utf8(entry.path().filename()).starts_with(prefix)) copies.push_back(entry.path());
   }
-  std::ranges::sort(copies);  // l'horodatage trie les noms
+  std::ranges::sort(copies);  // the timestamp sorts the names
   const auto current = core::read_text_file_if_present(path);
   for (const std::filesystem::path& copy : copies) {
     const auto kept = core::read_text_file_if_present(copy);
@@ -200,7 +201,7 @@ std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path
                                                            core::to_utf8(path), error.message()));
   log_channel("app")->warn("{} invalide : copie gardée dans {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
-  prune_invalid_copies(path, kKept);  // C36-10 : le plafond commun, ici celui de C22-06
+  prune_invalid_copies(path, kKept);  // the common cap, here that of this file
   return {};
 }
 
@@ -212,23 +213,23 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
                                                    std::vector<std::string>* ignored) {
   auto read_text = read_file(path);
   if (!read_text) {
-    // Réglages par défaut pour la séance, mais le fichier n'est pas à eux : save_settings ne l'écrase pas.
+    // Default settings for the session, but the file is not theirs: save_settings does not overwrite it.
     set_unreadable(path, true);
     return std::unexpected(read_text.error());
   }
-  // Lu, ou absent : le verrou passager est tombé, les écritures reprennent (C22-01, C36-01).
+  // Read, or missing: the transient lock has gone, writes resume.
   set_unreadable(path, false);
   if (!*read_text) return PlaySettings{};  // absent
   const std::string& text = **read_text;
-  // Un fichier d'avant la version 2 (sections et clés d'alors) n'est pas relu : les défauts le remplacent.
-  // Il est mis de côté sous play.toml.v<N> plutôt que supprimé, pour qu'on puisse y relire ses réglages.
+  // A file from before version 2 (the sections and keys of that time) is not read: the defaults replace it.
+  // It is set aside as play.toml.v<N> rather than deleted, so that its settings can still be read there.
   if (const auto version = file_version(text); version < kSettingsVersion) {
     std::filesystem::path kept = path;
     kept += std::format(".v{}", version);
     std::error_code moved;
     std::filesystem::rename(path, kept, moved);
-    // Le renommage refusé (fichier tenu, droits) : une copie du texte déjà lu, sinon le premier
-    // enregistrement l'écraserait ; rien n'est effacé.
+    // The rename refused (file held, permissions): a copy of the text already read, otherwise the first save
+    // would overwrite it; nothing is erased.
     if (moved) {
       if (const auto copied = core::write_text_atomically(kept, text); !copied) {
         log_channel("app")->warn("{} : ancienne version {}, ni renommée ni copiée ({}) ; réglages par défaut",
@@ -243,7 +244,7 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
   std::vector<std::string> dropped;
   auto settings = parse_settings_lenient(text, &dropped);
   if (const toml::parse_result parsed = toml::parse(text); parsed) {
-    // La version lue (P2.22) : une plus récente garde ses clés à la réécriture, et se dit au journal.
+    // The version read: a more recent one keeps its keys at rewrite, and is reported in the log.
     if (const auto version = parsed.table()["version"].value<std::int64_t>();
         version && *version > kSettingsVersion)
       log_channel("app")->warn("{} : version {} plus récente que {}, clés inconnues gardées",
@@ -275,12 +276,12 @@ std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& 
   return parse_settings_lenient(**text);
 }
 
-// --- Écriture ---
+// --- Writing ---
 
 namespace {
 
-// L'ordre des écritures de play.toml (C30-03) : le fil « écriture » et le thread principal écrivent le même
-// fichier. Une écriture n'a lieu que sous ce verrou, et jamais par-dessus un instantané plus récent.
+// The order of play.toml writes: the "writing" thread and the main thread write the same file. A write only
+// takes place under this lock, and never over a more recent snapshot.
 struct SaveOrder {
   std::mutex mutex;
   std::atomic<std::uint64_t> next{1};
@@ -324,9 +325,8 @@ namespace {
 std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& path,
                                                   const PlaySettings& settings) {
   if (auto valid = validate(settings); !valid) return std::unexpected(valid.error());
-  // Un fichier qui ne s'est pas lu au lancement : la séance tourne sur les défauts, les écrire le
-  // remplacerait (B22-02).
-  // C36-01 : relu à chaque essai ; un refus passager (antivirus, indexeur) ne bloque pas toute la séance.
+  // A file that could not be read at launch: the session runs on the defaults, writing them would replace it.
+  // Read again at each attempt; a transient refusal (antivirus, indexer) does not block the whole session.
   if (is_unreadable(path)) {
     if (auto again = read_file(path); !again)
       return refuse(RefusalCode::FileUnwritable,
@@ -334,22 +334,21 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
     set_unreadable(path, false);
     log_channel("app")->info("{} se lit de nouveau : les changements de la séance y sont écrits",
                              core::to_utf8(path.filename()));
-    // La séance a démarré sur les défauts : ils sont la base de la fusion, et seules les valeurs changées
-    // depuis remplacent celles du fichier.
+    // The session started on the defaults: they are the merge base, and only the values changed since replace
+    // the file's.
     if (!remembered(path))
       if (toml::parse_result base = toml::parse(format_settings(PlaySettings{})); base)
         remember(path, std::move(base).table());
   }
   std::string text = format_settings(settings);
-  // Mis en forme et lu une seule fois : la fusion et la base de la suivante partent de la même table
-  // (A22-16).
+  // Formatted and read only once: the merge and the base of the next one start from the same table.
   toml::parse_result fresh = toml::parse(text);
-  // Les clés d'une version plus récente restent (P2.22) : revenir à celle-ci ne les efface pas. Un fichier
-  // qui existe sans se lire n'est pas écrasé : l'écriture est refusée, et reprise au tour suivant.
+  // The keys of a more recent version stay: going back to this one does not erase them. A file that exists
+  // without being readable is not overwritten: the write is refused, and retried at the next round.
   auto existing = read_file(path);
   if (!existing) return std::unexpected(existing.error());
   set_unreadable(path, false);
-  // Un ancien fichier (avant la version 2) ne se fusionne pas : il est remplacé.
+  // An old file (before version 2) is not merged: it is replaced.
   if (*existing && file_version(**existing) >= kSettingsVersion) {
     toml::parse_result old = toml::parse(**existing);
     if (!old) {
@@ -357,22 +356,22 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
     }
     if (old && fresh) {
       toml::table merged = fresh.table();
-      // Le fichier lu comme au chargement : une valeur qu'il ne connaît pas (version plus récente) est
-      // écartée, sans faire échouer la base de keep_unknown_keys (A36-01).
+      // The file read as at loading: a value it does not know (more recent version) is set aside, without
+      // making the keep_unknown_keys base fail.
       toml::table pruned = old.table();
       const auto on_disk = read_settings_lenient(pruned, nullptr);
       toml::parse_result disk = on_disk ? toml::parse(format_settings(*on_disk)) : toml::parse_result{};
-      // Réécrit entre-temps par un autre lancement (P2.14) : ses clés restent, seules les nôtres changent.
+      // Rewritten in the meantime by another launch: its keys stay, only ours change.
       if (const auto before = remembered(path); before && disk) {
         merged = disk.table();
         apply_own_changes(merged, *before, fresh.table());
       }
       if (on_disk) {
         keep_unknown_keys(merged, pruned, settings_from_table);
-        // La valeur écartée revient telle quelle tant que ce processus ne l'a pas changée (A22-06).
+        // The value set aside comes back as it is as long as this process has not changed it.
         if (disk) keep_rejected_values(merged, old.table(), pruned, disk.table());
       }
-      // Jamais abaissée : la version récente, relancée, sait qu'un lecteur plus ancien est passé (A36-01).
+      // Never lowered: the recent version, launched again, knows that an older player went by.
       if (const auto version = old.table()["version"].value<std::int64_t>();
           version && *version > kSettingsVersion)
         merged.insert_or_assign("version", *version);
@@ -380,8 +379,8 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
     }
   }
   auto written = core::write_text_atomically(path, text);
-  // La base de la fusion suivante ne change qu'une fois l'écriture faite : refusée, la suivante reporte
-  // encore ce changement (A22-02).
+  // The base of the next merge only changes once the write is done: refused, the next one still carries this
+  // change.
   if (!written) return written;
   if (fresh) remember(path, std::move(fresh).table());
   return written;

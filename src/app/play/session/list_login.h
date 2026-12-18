@@ -1,14 +1,14 @@
-// La connexion de Kirari aux listes d'AniList et de MyAnimeList (lot 9, suivi), sans réseau : les adresses et
-// les messages d'OAuth 2, et la lecture des réponses. Les clients sont ceux de Kirari, publics par nature
-// (une application de bureau ne garde pas de secret) :
-// - AniList, octroi implicite : la page d'autorisation renvoie sur https://anilist.co/api/v2/oauth/pin, qui
-//   montre le jeton à copier dans le menu ; il vaut un an.
-//   https://docs.anilist.co/guide/auth/implicit
-// - MyAnimeList, code d'autorisation avec PKCE (méthode plain, la seule qu'il accepte) : la page renvoie sur
-//   http://localhost:47821/kirari, que Kirari écoute (loopback_http.h) ; si le port est pris, l'adresse de la
-//   page d'erreur se colle dans le menu. Le jeton vaut une heure à un mois selon les comptes, il se
-//   renouvelle sans navigateur.
-//   https://myanimelist.net/apiconfig/references/authorization
+// Kirari's connection to the AniList and MyAnimeList lists (tracking), without network: the OAuth 2 addresses
+// and messages, and reading the answers. The clients are Kirari's, public by nature (a desktop application
+// keeps no secret):
+//
+// - AniList, implicit grant: the authorization page redirects to https://anilist.co/api/v2/oauth/pin, which
+//   shows the token to copy into the menu; it lasts a year. https://docs.anilist.co/guide/auth/implicit
+//
+// - MyAnimeList, authorization code with PKCE (plain method, the only one it accepts): the page redirects to
+//   http://localhost:47821/kirari, which Kirari listens on (loopback_http.h); if the port is taken, the
+//   address of the error page is pasted into the menu. The token lasts from an hour to a month depending on
+//   the account, it renews without a browser. https://myanimelist.net/apiconfig/references/authorization
 #pragma once
 
 #include <cstdint>
@@ -27,38 +27,38 @@ inline constexpr std::string_view kMalRedirect = "http://localhost:47821/kirari"
 // --- AniList ---
 
 std::string anilist_login_url();
-// Le jeton collé par l'utilisateur : le jeton seul, ou l'adresse entière qui le porte (access_token=…).
+// The token pasted by the user: the token alone, or the whole address that carries it (access_token=…).
 std::optional<std::string> anilist_pasted_token(std::string_view pasted);
-std::string anilist_viewer_request();  // le nom du compte : vérifie le jeton en même temps
+std::string anilist_viewer_request();  // the account's name: checks the token at the same time
 
 // --- MyAnimeList ---
 
-// Une connexion en cours : le vérificateur PKCE (64 caractères non réservés, au hasard) et l'état qui
-// reconnaît le retour de cette connexion-ci.
+// A connection in progress: the PKCE verifier (64 unreserved characters, at random) and the state that
+// recognises the return of this very connection.
 struct MalLogin {
   std::string verifier;
   std::string state;
 };
 MalLogin new_mal_login();
 std::string mal_login_url(const MalLogin& login);
-// Le code d'un retour de la page d'autorisation : la requête « code=…&state=… », ou l'adresse entière
-// collée. Rien si l'état n'est pas celui de cette connexion, ou si l'utilisateur a refusé.
+// The code of a return from the authorization page: the "code=…&state=…" query, or the whole pasted address.
+// Nothing if the state is not this connection's, or if the user refused.
 std::optional<std::string> mal_returned_code(std::string_view query_or_url, const MalLogin& login);
-// Les corps des POST à https://myanimelist.net/v1/oauth2/token (application/x-www-form-urlencoded).
+// The POST bodies to https://myanimelist.net/v1/oauth2/token (application/x-www-form-urlencoded).
 std::string mal_token_body(std::string_view code, const MalLogin& login);
 std::string mal_refresh_body(std::string_view refresh);
 
-// --- Les deux ---
+// --- Both ---
 
-// Ce que rend un point d'accès de jeton ; rien sans access_token plausible.
+// What a token endpoint returns; nothing without a plausible access_token.
 struct TokenGrant {
   std::string token;
   std::string refresh;
-  std::int64_t expires_in_s = 0;  // 0 : inconnue
+  std::int64_t expires_in_s = 0;  // 0: unknown
 };
 std::optional<TokenGrant> token_grant(std::string_view answer);
 
-// « a b&c » → « a%20b%26c » : les caractères non réservés de la RFC 3986 restent tels quels.
+// "a b&c" → "a%20b%26c": RFC 3986's unreserved characters stay as they are.
 std::string url_encoded(std::string_view text);
 
 }  // namespace kirari::app::play

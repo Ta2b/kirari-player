@@ -1,5 +1,5 @@
-// Une bibliothèque de backend chargée à l'exécution (dlopen, LoadLibraryExW), ses points d'entrée vérifiés
-// (check_backend_abi), et les instances qu'elle crée.
+// A backend library loaded at run time (dlopen, LoadLibraryExW), its entry points checked
+// (check_backend_abi), and the instances it creates.
 #pragma once
 
 #include <cstdint>
@@ -18,8 +18,8 @@ namespace kirari::app::play {
 
 class BackendLibrary {
  public:
-  // Le premier fichier présent de candidates. Refus : aucun (LibraryUnavailable), symbole
-  // absent, ABI ou empreinte différentes (AbiMismatch).
+  // The first present file of candidates. Refusals: none (LibraryUnavailable), missing symbol, different ABI
+  // or fingerprint (AbiMismatch).
   static std::expected<std::shared_ptr<BackendLibrary>, Refusal> open(
       std::span<const std::filesystem::path> candidates);
   ~BackendLibrary();
@@ -27,34 +27,34 @@ class BackendLibrary {
   BackendLibrary& operator=(const BackendLibrary&) = delete;
 
   const std::filesystem::path& path() const { return path_; }
-  // Les candidats écartés avant celui-ci par choose, avec leur raison (une ligne chacun), vide sinon.
+  // The candidates set aside before this one by choose, with their reason (one line each), empty otherwise.
   const std::string& passed_over() const { return passed_over_; }
-  // Le code du premier refus de passed_over (le moteur préféré, essayé d'abord) : C31-04, la page Moteurs dit
-  // « mettre à jour le pilote » pour SdkRejected.
+  // The code of passed_over's first refusal (the preferred engine, tried first): the Engines page says
+  // "update the driver" for SdkRejected.
   std::optional<RefusalCode> passed_over_code() const { return passed_over_code_; }
-  // Le fichier a changé depuis l'ouverture (moteur réinstallé ou mis à jour) : il faut la rouvrir, une fois
-  // celle-ci relâchée, pour charger le nouveau.
+  // The file has changed since opening (engine reinstalled or updated): it must be reopened, once this one is
+  // released, to load the new one.
   bool replaced_on_disk() const;
 
   struct Destroy {
     gpu::BackendDestroyFn destroy = nullptr;
-    std::shared_ptr<BackendLibrary> library;  // la bibliothèque survit à ses instances
+    std::shared_ptr<BackendLibrary> library;  // the library outlives its instances
     void operator()(gpu::Backend* backend) const;
   };
   using Instance = std::unique_ptr<gpu::Backend, Destroy>;
 
-  // Le premier backend de candidates qui accepte l'appareil de rendu de init : CUDA sur une
-  // carte NVIDIA, Vulkan ailleurs (AMD, Intel). Chaque candidat est ouvert puis essayé par une
-  // instance aussitôt détruite ; un candidat absent, d'une autre ABI ou qui refuse l'appareil
-  // laisse sa place au suivant. Refus : LibraryUnavailable, avec la raison de chaque candidat.
+  // The first backend of candidates that accepts init's render device: CUDA on an NVIDIA card, Vulkan
+  // elsewhere (AMD, Intel). Each candidate is opened then tried by an instance destroyed at once; a candidate
+  // that is missing, has another ABI or refuses the device gives its place to the next one. Refusal:
+  // LibraryUnavailable, with each candidate's reason.
   static std::expected<std::shared_ptr<BackendLibrary>, Refusal> choose(
       std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init);
 
-  // Garde library ouverte jusqu'au prochain choose (P2.12) : open du même fichier, inchangé, la rend au lieu
-  // de recharger le backend (plusieurs secondes sous Windows) entre la vérification de version et le choix.
+  // Keeps library open until the next choose: open of the same, unchanged file returns it instead of
+  // reloading the backend (several seconds under Windows) between the version check and the choice.
   static void keep_open(std::shared_ptr<BackendLibrary> library);
 
-  // Une instance de plus, pour un seul thread. Refus : celui du backend.
+  // One more instance, for a single thread. Refusal: the backend's.
   static std::expected<Instance, Refusal> create(const std::shared_ptr<BackendLibrary>& library,
                                                  const gpu::BackendInit& init);
 
@@ -65,7 +65,7 @@ class BackendLibrary {
   std::string passed_over_;
   std::optional<RefusalCode> passed_over_code_;
   std::filesystem::file_time_type stamp_{};
-  std::uintmax_t size_ = 0;  // la taille du fichier à l'ouverture, avec stamp_ (C21-03)
+  std::uintmax_t size_ = 0;  // the file's size at opening, with stamp_
   gpu::BackendCreateFn create_ = nullptr;
   gpu::BackendDestroyFn destroy_ = nullptr;
 };

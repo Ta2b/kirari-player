@@ -1,4 +1,4 @@
-// Copie d'un texte dans un champ de taille fixe de l'interface (chemin d'export).
+// Copy of a text into a fixed-size field of the interface (export path).
 #pragma once
 
 #include <algorithm>
@@ -8,15 +8,15 @@
 
 namespace kirari::app::play {
 
-// Le plus long préfixe de text qui tient dans max_bytes octets sans couper un caractère UTF-8.
+// The longest prefix of text that fits in max_bytes bytes without cutting a UTF-8 character.
 inline std::size_t utf8_prefix(std::string_view text, std::size_t max_bytes) {
   if (text.size() <= max_bytes) return text.size();
   std::size_t n = max_bytes;
-  while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0U) == 0x80U) --n;  // octet de continuation
+  while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0U) == 0x80U) --n;  // continuation byte
   return n;
 }
 
-// text dans to, terminé par '\0', tronqué à un caractère entier.
+// text into to, '\0'-terminated, truncated at a whole character.
 template <std::size_t N>
 void copy_text(std::array<char, N>& to, std::string_view text) {
   const std::size_t n = utf8_prefix(text, N - 1);

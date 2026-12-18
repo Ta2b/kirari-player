@@ -1,5 +1,4 @@
-// Les tables françaises de l'interface, une par zone (i18n_fr_*.cpp) ; french_entries() (i18n.h) les
-// réunit.
+// The interface's French tables, one per area (i18n_fr_*.cpp); french_entries() (i18n.h) gathers them.
 #pragma once
 
 #include <span>
@@ -8,16 +7,15 @@
 
 namespace kirari::app::play::i18n {
 
-std::span<const Entry> french_player();    // barre de lecture, pistes, notifications
-std::span<const Entry> french_settings();  // pages de réglages
-std::span<const Entry> french_image();     // Vidéo > Agrandissement et Interpolation
-std::span<const Entry> french_system();    // Export, moteurs, application, mises à jour, configuration
-std::span<const Entry> french_wizard();    // assistant de premier lancement, écran des moteurs
-std::span<const Entry> french_visible();   // préparation du mode Performance, écran, moteurs, erreurs
-std::span<const Entry> french_stats();     // statistiques à l'écran, export, accueil
-std::span<const Entry> french_sound();     // Audio : sortie, délai, synchronisation
-std::span<const Entry> french_menu();      // le menu des paramètres : infobulles, encadrés, pied du panneau
-std::span<const Entry>
-french_messages();  // lecteur par défaut, mises à jour, benchmark, installation des moteurs
+std::span<const Entry> french_player();    // playback bar, tracks, notifications
+std::span<const Entry> french_settings();  // settings pages
+std::span<const Entry> french_image();     // Video > Upscaling and Interpolation
+std::span<const Entry> french_system();    // Export, engines, application, updates, configuration
+std::span<const Entry> french_wizard();    // first-launch wizard, engines screen
+std::span<const Entry> french_visible();   // Performance mode preparation, screen, engines, errors
+std::span<const Entry> french_stats();     // on-screen statistics, export, home
+std::span<const Entry> french_sound();     // Audio: output, delay, synchronization
+std::span<const Entry> french_menu();      // the settings menu: tooltips, boxes, panel footer
+std::span<const Entry> french_messages();  // default player, updates, benchmark, engine installation
 
 }  // namespace kirari::app::play::i18n

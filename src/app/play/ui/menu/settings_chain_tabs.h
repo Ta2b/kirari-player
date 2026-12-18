@@ -1,7 +1,6 @@
-// Les onglets Vidéo > Agrandissement (SPAN, réduction, netteté) et Vidéo > Interpolation du menu des
-// paramètres, qui règlent la chaîne : la lecture les montre, et l'onglet Export (settings_export.h) les
-// reprend pour la chaîne de l'export. Chaque onglet a sa part courante et sa part avancée, dessinée sous
-// « Avancé ».
+// The Video > Upscaling (SPAN, reduction, sharpness) and Video > Interpolation tabs of the settings menu,
+// which set the chain: playback shows them, and the Export tab (settings_export.h) takes them back for the
+// export's chain. Each tab has its common part and its advanced part, drawn under "Advanced".
 #pragma once
 
 #include "app/play/settings/settings.h"
@@ -11,14 +10,14 @@
 namespace kirari::app::play {
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices);
-// Le filtre de réduction et la précision de SPAN.
+// The reduction filter and SPAN's precision.
 void upscale_advanced(PlaySettings& d, const SettingsChoices& choices);
-// exporting : la chaîne d'un export, sans ce qui ne vaut qu'à l'écran (limites de l'écran et du direct).
+// exporting: an export's chain, without what only applies on screen (screen and live limits).
 void fluidity_tab(PlaySettings& d, const SettingsChoices& choices, bool exporting = false);
-// GMFSS et les essais.
+// GMFSS and the trials.
 void motion_advanced(PlaySettings& d, const SettingsChoices& choices, bool exporting = false);
-// Le cran de précision d'un réseau, parmi ceux que ce poste rend ; rien quand Équilibre est le seul. Vrai si
-// le choix a changé.
+// A network's precision notch, among those this machine provides; nothing when Balanced is the only one. True
+// if the choice changed.
 bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support);
 
 }  // namespace kirari::app::play

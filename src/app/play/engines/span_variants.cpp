@@ -1,4 +1,4 @@
-// Les variantes natives de SPAN ; le contrat est dans span_variants.h.
+// SPAN's native variants; the contract is in span_variants.h.
 #include "app/play/engines/span_variants.h"
 
 #include <expected>
@@ -28,9 +28,9 @@ constexpr std::string_view kPackageExtension = ".span8";
 constexpr std::string_view kOnnxExtension = ".onnx";
 constexpr std::string_view kInt8Infix = "-int8-";
 
-// Le chiffre des paquets natifs est la révision du rangement des poids (gpu/span_fp8/onnx_weights.cpp) : la
-// clé du cache n'est sinon que le SHA de l'ONNX. Un rangement changé monte ce chiffre, et l'ancien paquet
-// n'est plus relu. L'INT8 est une copie de l'ONNX, sans rangement.
+// The digit of the native packages is the revision of the weight layout (gpu/span_fp8/onnx_weights.cpp): the
+// cache key is otherwise only the ONNX's SHA. A changed layout raises this digit, and the old package is no
+// longer read. INT8 is a copy of the ONNX, without a layout.
 constexpr std::string_view infix(SpanVariantKind kind) {
   switch (kind) {
     case SpanVariantKind::Fp32Native:
@@ -47,7 +47,7 @@ constexpr std::string_view extension(SpanVariantKind kind) {
   return kind == SpanVariantKind::Int8 ? kOnnxExtension : kPackageExtension;
 }
 
-// Les dossiers où chercher le SPAN INT8 : celui du SPAN (modèles livrés), puis dir.
+// The folders where to look for the INT8 SPAN: the SPAN's (shipped models), then dir.
 std::vector<std::filesystem::path> int8_places(const std::filesystem::path& span,
                                                const std::filesystem::path& dir) {
   std::vector<std::filesystem::path> places{span.parent_path()};
@@ -55,8 +55,8 @@ std::vector<std::filesystem::path> int8_places(const std::filesystem::path& span
   return places;
 }
 
-// Le paquet au chemin path, s'il se lit et porte le drapeau fp16, et acc32 tel que demandé ; faux sinon
-// (absent, abîmé, autre).
+// The package at path path, if it reads and carries the fp16 flag, and acc32 as requested; false otherwise
+// (missing, damaged, other).
 bool native_readable(const std::filesystem::path& path, bool acc32) {
   std::ifstream in(path, std::ios::binary);
   if (!in) return false;
@@ -66,8 +66,8 @@ bool native_readable(const std::filesystem::path& path, bool acc32) {
   return parsed && parsed->fp16 && parsed->acc32 == acc32;
 }
 
-// ArtCNN natif : le backend reconnaît l'ONNX à cette copie (onnx/artcnn_native.h) et le refuse lui-même
-// s'il n'est pas ArtCNN ; rien à ranger, le nom porte déjà le SHA-256 de la source.
+// Native ArtCNN: the backend recognizes the ONNX by this copy (onnx/artcnn_native.h) and refuses it itself if
+// it is not ArtCNN; nothing to pack, the name already carries the source's SHA-256.
 std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& span,
                                                    const std::filesystem::path& path) {
   std::error_code error;
@@ -87,7 +87,7 @@ std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& 
 
 }  // namespace
 
-// --- Variantes, chemins et paquets natifs ---
+// --- Variants, paths and native packages ---
 
 bool span_native_model(const std::filesystem::path& span) {
   return span.stem().u8string().find(u8"ArtCNN") == std::u8string::npos;
@@ -129,7 +129,7 @@ std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& sp
 
 std::filesystem::path span_variant_path(SpanVariantKind kind, const std::filesystem::path& span,
                                         const std::filesystem::path& dir, std::string_view sha256) {
-  // Par path et non par string : un nom Unicode ne passe pas par la page de code sous Windows.
+  // By path and not by string: a Unicode name does not go through the code page under Windows.
   std::filesystem::path path = dir / span.stem();
   path += std::format("{}{}", infix(kind), sha256.substr(0, kShortSha));
   path += extension(kind);
@@ -162,7 +162,7 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   if (artcnn)
     return artcnn_variant(span, std::filesystem::path(path).replace_extension(onnx::kArtcnnNativeExtension));
   if (!native_readable(path, acc32)) {
-    // Les poids du modèle tels quels, rangés pour les noyaux : rien à calibrer, une fraction de seconde.
+    // The model's weights as they are, packed for the kernels: nothing to calibrate, a fraction of a second.
     auto package = gpu::span_fp8::package_from_onnx_file(span);
     if (!package) return std::unexpected(std::move(package.error()));
     package->fp16 = true;
@@ -176,7 +176,7 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   return SpanVariant{.kind = kind, .onnx = path};
 }
 
-// --- Ordre des variantes, noms de fichiers ---
+// --- Order of the variants, file names ---
 
 std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVariantCaps& caps) {
   std::vector<SpanVariantKind> order;
@@ -202,7 +202,7 @@ std::optional<std::string> span_variant_source(const std::string& file, SpanVari
       hex = hex && ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
     if (!hex) continue;
     if (kind != nullptr) *kind = candidate;
-    return std::string(stem.substr(0, stem.size() - tail.size())) + ".onnx";  // la source est un ONNX
+    return std::string(stem.substr(0, stem.size() - tail.size())) + ".onnx";  // the source is an ONNX
   }
   return std::nullopt;
 }

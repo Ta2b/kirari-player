@@ -1,4 +1,4 @@
-// Le calage d'un sous-titre externe sur l'audio (subtitle_sync.h).
+// Aligning an external subtitle on the audio (subtitle_sync.h).
 #include "app/play/session/subtitle_sync.h"
 
 #include <vector>
@@ -29,7 +29,7 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
   const std::int64_t duration = opened->demuxer.duration_us();
   if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de la vidéo inconnue");
   audio::SpeechDetector detector;
-  // Tout l'épisode, au rythme qui laisse le disque à la lecture (audio_read.h).
+  // The whole episode, at the pace that leaves the disk to playback (audio_read.h).
   ReadPace pace(opened->demuxer, nullptr);
   auto read = decode_each(
       opened->demuxer, opened->track, 0, duration, stop,

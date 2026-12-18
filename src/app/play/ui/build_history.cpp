@@ -1,4 +1,4 @@
-// Les durées réelles des préparations de moteurs (build_history.h).
+// The real durations of engine preparations (build_history.h).
 #include "app/play/ui/build_history.h"
 
 #include <algorithm>
@@ -16,8 +16,7 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::string_view kFileName = "build-times.tsv";
-// Comme expected_build_seconds : plus de pixels allongent la préparation en pixels^0,8 ; moins ne la
-// raccourcissent guère.
+// Like expected_build_seconds: more pixels lengthen preparation as pixels^0.8; fewer hardly shorten it.
 constexpr double kPixelExponent = 0.8;
 
 std::vector<std::string_view> fields(std::string_view line) {
@@ -65,7 +64,7 @@ std::vector<BuildRecord> parse_build_history(std::string_view text) {
 }
 
 std::string format_build_history(const std::vector<BuildRecord>& records) {
-  // La plus récente de chaque clé, dans l'ordre de leur dernière mesure.
+  // The most recent of each key, in the order of their last measurement.
   std::vector<BuildRecord> kept;
   for (auto it = records.rbegin(); it != records.rend() && kept.size() < kMaxBuildRecords; ++it)
     if (std::ranges::none_of(kept, [&](const BuildRecord& k) { return same_key(k.key, it->key); }))
@@ -82,7 +81,7 @@ std::optional<double> recorded_build_seconds(const std::vector<BuildRecord>& rec
   const std::int64_t pixels = std::int64_t{key.width} * key.height;
   const BuildRecord* nearest = nullptr;
   std::int64_t nearest_gap = 0;
-  for (const BuildRecord& r : records) {  // la dernière mesure d'une clé l'emporte
+  for (const BuildRecord& r : records) {  // a key's last measurement wins
     if (r.key.model != key.model || r.key.backend != key.backend) continue;
     const std::int64_t gap = std::llabs(std::int64_t{r.key.width} * r.key.height - pixels);
     if (nearest == nullptr || gap <= nearest_gap) {

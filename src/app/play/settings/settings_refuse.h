@@ -1,4 +1,4 @@
-// Le refus d'une clé du fichier de réglages (P2.11), partagé par la validation (settings.cpp) et la lecture
+// The refusal of a key of the settings file, shared by the validation (settings.cpp) and the reading
 // (settings_toml.cpp).
 #pragma once
 
@@ -11,8 +11,8 @@
 
 namespace kirari::app::play {
 
-// La clé, « audio.delay_ms », dans Refusal::key, que la lecture tolérante écarte sans relire le texte ; le
-// détail commence par elle.
+// The key, "audio.delay_ms", in Refusal::key, which the lenient reading sets aside without reading the text
+// again; the detail starts with it.
 inline std::unexpected<Refusal> refuse_key(RefusalCode code, std::string key, std::string_view rest = {}) {
   std::string detail = key;
   detail += rest;

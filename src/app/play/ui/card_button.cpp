@@ -1,4 +1,4 @@
-// Le bouton des cartes (card_button.h).
+// The cards' button (card_button.h).
 #include "app/play/ui/card_button.h"
 
 #include <imgui.h>

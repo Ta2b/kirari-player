@@ -1,8 +1,7 @@
-// Texte de l'OSD rendu par libass, comme les sous-titres : un script d'une seule ligne de
-// dialogue, en haut à gauche, rendu à la taille de sortie dans un atlas R8. L'écran le
-// dessine par le même chemin que les sous-titres.
+// OSD text rendered by libass, like the subtitles: a script with a single dialogue line, at the top left,
+// rendered at the output size into an R8 atlas. The screen draws it through the same path as the subtitles.
 //
-// Provisoire : l'OSD du lecteur sera ImGui, dessiné par render (pl_dispatch_vertex).
+// Temporary: the player's OSD will be ImGui, drawn by render (pl_dispatch_vertex).
 #pragma once
 
 #include <cstdint>
@@ -30,8 +29,8 @@ class OsdText {
   OsdText& operator=(const OsdText&) = delete;
   ~OsdText();
 
-  // L'image des lignes à la taille de sortie ; recalculée seulement si le texte ou la
-  // taille changent. Vide : rien à dessiner.
+  // The image of the lines at the output size; only recomputed if the text or the size change. Empty: nothing
+  // to draw.
   std::expected<const subs::SubtitleFrame*, Refusal> render(std::span<const std::string> lines,
                                                             OutputSize size);
 
@@ -45,17 +44,17 @@ class OsdText {
   std::vector<std::string> lines_;
   OutputSize size_;
   subs::SubtitleFrame frame_;
-  std::int64_t rendered_at_us_ = 0;  // quand les lignes affichées ont été rendues (horloge monotone)
+  std::int64_t rendered_at_us_ = 0;  // when the displayed lines were rendered (monotonic clock)
 };
 
-// C24-08 : un texte qui change à chaque image (statistiques) ne se re-rend que toutes les 250 ms : les
-// chiffres ne se lisent pas plus vite, et chaque rendu coûte libass et un téléversement d'atlas. Un
-// premier texte, un texte qui disparaît ou une autre taille se rendent tout de suite.
+// A text that changes at each frame (statistics) is only rendered again every 250 ms: the digits cannot be
+// read faster, and each render costs libass and an atlas upload. A first text, a text that disappears or
+// another size are rendered at once.
 inline constexpr std::int64_t kOsdRefreshUs = 250'000;
 bool osd_refresh_due(bool had_text, bool has_text, bool size_changed, std::int64_t since_render_us);
 
-// Le script ASS de l'OSD : une ligne de dialogue de durée illimitée, en haut à gauche, les
-// caractères spéciaux d'ASS neutralisés.
+// The OSD's ASS script: a dialogue line of unlimited duration, at the top left, ASS special characters
+// neutralised.
 std::string osd_script(std::span<const std::string> lines, OutputSize size);
 
 }  // namespace kirari::app::play

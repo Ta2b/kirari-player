@@ -1,5 +1,5 @@
-// --stats : une ligne par présentation. L'en-tête et la ligne viennent du même tableau de colonnes, pour
-// qu'ils ne se désaccordent jamais.
+// --stats: one line per presentation. The header and the line come from the same column table, so that they
+// never disagree.
 #pragma once
 
 #include <cstdint>
@@ -13,14 +13,14 @@ namespace kirari::app::play {
 
 inline constexpr int kStatsColumns = 21;
 
-// Les noms des colonnes, séparés par des tabulations, terminés par un saut de ligne.
+// The column names, separated by tabs, ending with a line break.
 std::string stats_header();
-// La ligne d'une présentation, dans le même ordre, terminée par un saut de ligne.
+// A presentation's line, in the same order, ending with a line break.
 std::string stats_line(const PresentRecord& record);
 
-// B32-04 : les lignes de --stats écrites par le fil d'écriture (LatestWriter), par paquets d'une demi-seconde
-// au plus, dans l'ordre ; le thread de présentation ne fait qu'ajouter une ligne à un texte. out et
-// writer vivent plus longtemps que le puits ; out n'est écrit que par writer.
+// The --stats lines written by the writing thread (LatestWriter), in batches of half a second at most, in
+// order; the presentation thread only appends a line to a text. out and writer live longer than the sink; out
+// is only written by writer.
 class StatsSink {
  public:
   StatsSink(std::ostream& out, LatestWriter& writer) : out_(out), writer_(writer) {}
@@ -29,7 +29,7 @@ class StatsSink {
   StatsSink& operator=(const StatsSink&) = delete;
 
   void add(const PresentRecord& record, std::int64_t now_us);
-  // Le reste, posté tout de suite.
+  // The rest, posted at once.
   void flush();
 
  private:

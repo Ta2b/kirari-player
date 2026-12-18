@@ -1,4 +1,4 @@
-// L'export rendu par libplacebo ; le contrat est dans placebo_export.h. Le chemin Vulkan Video est dans
+// The export rendered by libplacebo; the contract is in placebo_export.h. The Vulkan Video path is in
 // placebo_export_vulkan.cpp.
 #include "app/play/export/placebo_export.h"
 
@@ -25,16 +25,16 @@ extern "C" {
 
 namespace kirari::app::play {
 
-// --- Plans et codage YUV ---
+// --- Planes and YUV coding ---
 
 namespace {
 
-// Alignement de la mémoire d'un tampon : celui des pointeurs hôte que Vulkan sait importer
-// (VK_EXT_external_memory_host), pour que la relecture écrive directement dedans.
+// Memory alignment of a buffer: that of the host pointers Vulkan can import (VK_EXT_external_memory_host), so
+// that the readback writes directly into it.
 constexpr std::size_t kHostAlign = 4096;
-// Pas minimal d'une ligne : celui des images CUDA de FFmpeg, que NVENC enregistre tel quel.
+// Minimal line pitch: that of FFmpeg's CUDA frames, which NVENC registers as is.
 constexpr std::size_t kPitchAlign = 256;
-// La mémoire d'un tampon d'appareil telle que CUDA l'importe : descripteur POSIX, ou HANDLE NT.
+// A device buffer's memory as CUDA imports it: POSIX descriptor, or NT HANDLE.
 #if defined(_WIN32)
 constexpr pl_handle_type kCudaHandle = PL_HANDLE_WIN32;
 #else
@@ -45,13 +45,12 @@ std::size_t align_up(std::size_t value, std::size_t alignment) {
   return (value + alignment - 1) / alignment * alignment;
 }
 
-// Un plan de sortie : son format de texture, ses composantes (Y = 0, Cb = 1, Cr = 2) et son
-// sous-échantillonnage.
+// An output plane: its texture format, its components (Y = 0, Cb = 1, Cr = 2) and its subsampling.
 struct PlaneFormat {
   const char* format;
   int components;
   std::array<int, 2> mapping;
-  int divisor;  // 2 pour la chroma du 4:2:0
+  int divisor;  // 2 for 4:2:0 chroma
 };
 
 std::vector<PlaneFormat> planes_of(exporter::Layout layout) {
@@ -66,9 +65,8 @@ std::vector<PlaneFormat> planes_of(exporter::Layout layout) {
   return {};
 }
 
-// Le codage YUV de la sortie : matrice et niveaux de la couleur des images, profondeur de la
-// disposition (P010 : 10 bits dans les poids forts de 16 ; packed : la texture les y place
-// elle-même, rx10).
+// The output's YUV coding: matrix and levels of the frames' colour, depth of the layout (P010: 10 bits in the
+// high bits of 16; packed: the texture places them there itself, rx10).
 pl_color_repr repr_of(exporter::Layout layout, const ColorInfo& color, bool packed) {
   pl_color_repr repr{};
   switch (color.matrix) {
@@ -114,7 +112,7 @@ pl_chroma_location chroma_of(ChromaSiting siting) {
 
 }  // namespace
 
-// --- Ouverture et fermeture ---
+// --- Opening and closing ---
 
 int export_cuda_ordinal(const GpuDevice& device) {
   if (device.vendor() != GpuVendor::Nvidia) return -1;
@@ -163,8 +161,8 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
       set[p] = pl_tex_create(gpu, &params);
       if (set[p] == nullptr) return refuse(RefusalCode::VendorCallFailed, "export : pl_tex_create");
     }
-    // Les plans à la suite, au même pas (la chroma entrelacée a autant d'octets par ligne que la
-    // luma) : la disposition des images CUDA de FFmpeg, que NVENC lit d'un seul enregistrement.
+    // The planes one after the other, at the same pitch (interleaved chroma has as many bytes per line as
+    // luma): the layout of FFmpeg's CUDA frames, which NVENC reads with a single registration.
     if (end % offset_align != 0)
       return refuse(
           RefusalCode::FeatureUnavailable,
@@ -205,9 +203,9 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
   return out;
 }
 
-// Le grade de l'export, à lui (l'écran garde le sien) : ses paramètres, sa pile de LUT, la cadence exportée.
-// En PQ, la dernière passe compresse vers le pic du fichier comme la lecture vers celui de l'écran, au blanc
-// de référence du contenu (203 nits : le PQ passe tel quel, comme sous Windows).
+// The export's grade, its own (the screen keeps its own): its parameters, its LUT stack, the exported frame
+// rate. In PQ, the last pass compresses towards the file's peak as playback does towards the screen's, at the
+// content's reference white (203 nits: PQ goes through as is, as under Windows).
 std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
   if (!setup_.grade) return {};
   auto grade = render::Grade::create(gpu, render::Grade::Target::Yuv);
@@ -222,7 +220,7 @@ std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
     graded_color_.hdr.max_luma = static_cast<float>(params.peak);
     graded_color_.hdr.max_cll = static_cast<float>(params.peak);
   } else {
-    graded_color_ = pl_color_space_bt709;  // BT.1886 : le grade SDR y prend l'exposant 2,4
+    graded_color_ = pl_color_space_bt709;  // BT.1886: the SDR grade takes the 2.4 exponent there
   }
   grade_.emplace(std::move(*grade));
   log_channel("export")->info("export : grade HDR anime, sortie {} (pic {:.0f} nits)",
@@ -259,7 +257,7 @@ std::expected<void, Refusal> FrameExport::open_cuda(pl_gpu gpu, AVBufferRef* fra
 #else
     const auto handle = static_cast<std::uintptr_t>(mem.handle.fd);
 #endif
-    // Allocation non dédiée : libplacebo ne réserve VkMemoryDedicatedAllocateInfo qu'aux images.
+    // Non-dedicated allocation: libplacebo only reserves VkMemoryDedicatedAllocateInfo for images.
     auto memory = (*driver)->import_memory(primary->context, handle, mem.size, mem.offset, bytes_, false);
     if (!memory) return std::unexpected(memory.error());
     buffer.memory = std::move(*memory);
@@ -269,21 +267,21 @@ std::expected<void, Refusal> FrameExport::open_cuda(pl_gpu gpu, AVBufferRef* fra
 
 void FrameExport::close_cuda(pl_gpu gpu) {
   if (cuda_) {
-    // Les copies sont toutes finies (deliver_cuda les attend) : les images repartent au pool.
+    // The copies are all finished (deliver_cuda waits for them): the frames go back to the pool.
     cuda_->pending.clear();
     if (cuda_->stream != 0) cuda_->driver->destroy_stream(cuda_->primary.context, cuda_->stream);
     av_buffer_unref(&cuda_->frames);
   }
   for (Buffer& buffer : buffers_) {
-    buffer.memory.owner.reset();  // CUDA rend la mémoire avant que Vulkan ne la libère
+    buffer.memory.owner.reset();  // CUDA returns the memory before Vulkan frees it
     pl_buf_destroy(gpu, &buffer.buf);
   }
-  cuda_.reset();  // le contexte primaire en dernier
+  cuda_.reset();  // the primary context last
 }
 
 FrameExport::~FrameExport() {
   const pl_gpu gpu = screen_.impl_->vk->gpu;
-  pl_gpu_finish(gpu);  // les copies en cours écrivent dans les tampons : finies avant de les rendre
+  pl_gpu_finish(gpu);  // the copies in progress write into the buffers: finished before returning them
   for (const Buffer& buffer : buffers_) {
     if (buffer.data != nullptr) ::operator delete[](buffer.data, std::align_val_t{kHostAlign});
   }
@@ -295,12 +293,12 @@ FrameExport::~FrameExport() {
   pl_renderer_destroy(&renderer_);
 }
 
-// --- Rendu et relecture ---
+// --- Rendering and readback ---
 
 bool FrameExport::has_room() const {
   if (vulkan_) return vulkan_->pending.size() < buffers_.size();
   if (cuda_ && cuda_->pending.size() >= buffers_.size())
-    return false;  // l'écriture n'en prend plus : rendu suspendu
+    return false;  // the writing takes no more: rendering suspended
   return std::ranges::any_of(buffers_, [](const Buffer& b) { return !b.in_flight && !b.held.load(); });
 }
 
@@ -334,16 +332,16 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
       plane.component_mapping[c] = planes[p].mapping[static_cast<std::size_t>(c)];
   }
   target.repr = repr_of(setup_.layout, setup_.color, packed);
-  // Sans grade, la couleur du ring sans conversion ; avec, la cible du grade (HDR10 ou BT.709).
+  // Without a grade, the ring's colour without conversion; with one, the grade's target (HDR10 or BT.709).
   target.color = grade_ ? graded_color_ : s.source;
   target.crop = {0, 0, static_cast<float>(setup_.width), static_cast<float>(setup_.height)};
   pl_frame_set_chroma_location(&target, chroma_of(setup_.color.siting));
 
-  // Les filtres les plus fins de libplacebo (EWA Lanczos), sans débandage : il ajouterait du grain
-  // à une image que SPAN a déjà nettoyée. Tramage vers la profondeur de la sortie.
+  // libplacebo's finest filters (EWA Lanczos), without debanding: it would add grain to a frame SPAN has
+  // already cleaned. Dithering to the output's depth.
   pl_render_params params = pl_render_high_quality_params;
   params.deband_params = nullptr;
-  // Anime4K de la chaîne sur MAIN, puis le grade sur le RGB de sortie avant le codage YCbCr.
+  // The chain's Anime4K on MAIN, then the grade on the output RGB before YCbCr coding.
   std::array<const pl_hook*, 16> hooks{};
   std::size_t count = 0;
   const auto add = [&](std::span<const pl_hook* const> some) {
@@ -351,8 +349,8 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
       if (count < hooks.size()) hooks[count++] = hook;
     }
   };
-  // Le grain AV1 d'abord, sur l'image propre, comme à l'écran (placebo_screen.cpp) ; pas sur une image déjà
-  // gradée dans le ring.
+  // AV1 grain first, on the clean frame, as on screen (placebo_screen.cpp); not on a frame already graded in
+  // the ring.
   if (const pl_hook* grain =
           frame.graded ? nullptr
                        : grain_->hook_for(frame.grain.get(), render::grain_salt(frame.t_num, frame.t_den));
@@ -363,7 +361,7 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
   params.hooks = hooks.data();
   params.num_hooks = static_cast<int>(count);
   const bool rendered = pl_render_image(renderer_, &image, &target, &params);
-  Converted out = given_back(std::nullopt);  // la copie lit les textures de sortie, non le slot
+  Converted out = given_back(std::nullopt);  // the copy reads the output textures, not the slot
   if (!rendered) out.failure = Refusal{RefusalCode::VendorCallFailed, "export : pl_render_image"};
   return out;
 }
@@ -392,7 +390,7 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
   buffer.in_flight = true;
   buffer.pts_us = frame.pts_us;
   const auto failed = [&](const char* what) {
-    pl_gpu_finish(gpu);  // les copies déjà lancées écrivent encore dans le tampon
+    pl_gpu_finish(gpu);  // the copies already started still write into the buffer
     buffer.in_flight = false;
     out.failure = Refusal{RefusalCode::VendorCallFailed, std::format("export : {}", what)};
     return out;
@@ -402,7 +400,7 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
     download.tex = targets[p];
     download.row_pitch = pitches_[p];
     if (buffer.buf != nullptr) {
-      download.buf = buffer.buf;  // copie sur le GPU ; prêt quand le tampon n'est plus en usage
+      download.buf = buffer.buf;  // copy on the GPU; ready when the buffer is no longer in use
       download.buf_offset = offsets_[p];
     } else {
       download.ptr = buffer.data + offsets_[p];
@@ -413,8 +411,8 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
     }
     if (!pl_tex_download(gpu, &download)) return failed("pl_tex_download");
   }
-  // Le tampon passe à CUDA (barrière vers la file externe) jusqu'à sa prochaine copie, qui le
-  // reprend ; l'encodeur ne le lit qu'une fois ready(), et le rend avant qu'il ne soit réutilisé.
+  // The buffer goes to CUDA (barrier to the external queue) until its next copy, which takes it back; the
+  // encoder only reads it once ready(), and returns it before it is reused.
   if (buffer.buf != nullptr && !pl_buf_export(gpu, buffer.buf)) return failed("pl_buf_export");
   if (!async_ && buffer.buf == nullptr) buffer.planes_done = plane_count_;
   order_.push_back(static_cast<std::size_t>(free - buffers_.begin()));
@@ -424,14 +422,14 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
 
 bool FrameExport::ready(Buffer& buffer) {
   const pl_gpu gpu = screen_.impl_->vk->gpu;
-  if (buffer.buf != nullptr) return !pl_buf_poll(gpu, buffer.buf, 0);  // copie et export finis
+  if (buffer.buf != nullptr) return !pl_buf_poll(gpu, buffer.buf, 0);  // copy and export finished
   if (buffer.planes_done >= plane_count_) return true;
-  // Les rappels des relectures finies passent pendant une interrogation de libplacebo.
+  // The callbacks of finished readbacks run during a libplacebo poll.
   static_cast<void>(pl_tex_poll(gpu, planes_[buffer.set][0], 0));
   return buffer.planes_done >= plane_count_;
 }
 
-// --- Remise à l'encodeur ---
+// --- Handing over to the encoder ---
 
 std::expected<bool, Refusal> FrameExport::deliver(const std::function<bool(exporter::Picture&&)>& push) {
   if (vulkan_) return deliver_vulkan(*vulkan_, push);
@@ -461,8 +459,8 @@ std::expected<bool, Refusal> FrameExport::deliver(const std::function<bool(expor
 std::expected<exporter::OwnedFrame, Refusal> FrameExport::copy_to_pool(const Cuda& c, const Buffer& buffer) {
   exporter::OwnedFrame frame(av_frame_alloc());
   if (!frame) return refuse(RefusalCode::GpuMemoryExhausted, "export : image de l'encodeur");
-  // Le pool de l'encodeur est sans borne (VideoEncoder) : une image par appel, rendue au pool par
-  // l'écriture après encodage.
+  // The encoder's pool is unbounded (VideoEncoder): one frame per call, returned to the pool by the writing
+  // after encoding.
   if (const int err = av_hwframe_get_buffer(c.frames, frame.get(), 0); err < 0) {
     return refuse(RefusalCode::GpuMemoryExhausted, std::format("export : av_hwframe_get_buffer : {}", err));
   }
@@ -473,15 +471,15 @@ std::expected<exporter::OwnedFrame, Refusal> FrameExport::copy_to_pool(const Cud
       return refuse(RefusalCode::VendorCallFailed,
                     std::format("export : plan {} de l'image de l'encodeur", p));
     }
-    // En mémoire CUDA, data est l'adresse d'appareil : FFmpeg ne la déréférence pas.
+    // In CUDA memory, data is the device address: FFmpeg does not dereference it.
     auto copied =
         c.driver->copy_2d(c.primary.context, c.stream, std::bit_cast<std::uintptr_t>(frame->data[p]),
                           static_cast<std::size_t>(frame->linesize[p]), buffer.memory.pointer + offsets_[i],
                           pitches_[i], row_bytes_[i], static_cast<std::size_t>(rows_[i]));
     if (!copied) return std::unexpected(copied.error());
   }
-  // Quelques mégaoctets d'appareil à appareil : attendre ici coûte moins qu'un événement par image,
-  // et le tampon source repart libre au rendu dès le retour.
+  // A few megabytes from device to device: waiting here costs less than an event per frame, and the source
+  // buffer goes back free to rendering as soon as it returns.
   if (auto done = c.driver->synchronize(c.primary.context, c.stream); !done)
     return std::unexpected(done.error());
   return frame;
@@ -504,7 +502,7 @@ std::expected<bool, Refusal> FrameExport::deliver_cuda(Cuda& c,
   picture.pts_us = next.pts_us;
   picture.frame = std::move(next.frame);
   if (!push(std::move(picture))) {
-    // Refusée : try_push ne déplace qu'une image acceptée, celle-ci attend encore.
+    // Refused: try_push only moves an accepted frame, this one still waits.
     next.frame = std::move(picture.frame);  // NOLINT(bugprone-use-after-move)
     return false;
   }

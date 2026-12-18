@@ -1,4 +1,4 @@
-// Les conseils des infobulles selon la carte ; le contrat est dans card_advice.h.
+// The tooltips' advice according to the card; the contract is in card_advice.h.
 #include "app/play/ui/menu/card_advice.h"
 
 #include <algorithm>

@@ -1,4 +1,4 @@
-// La carte « Épisode suivant » (next_card.h).
+// The "Next episode" card (next_card.h).
 #include "app/play/ui/next_card.h"
 
 #include <algorithm>
@@ -17,7 +17,7 @@ bool next_card_due(const ControlsView& view, const std::string& next_episode) {
   if (view.position_us >= view.duration_us - kNextEpisodeLeadUs) return true;
   const auto here = chapter_at(view.chapters, view.position_us);
   if (here && chapter_kind(view.chapters[*here]) == ChapterKind::Ending) return true;
-  // Un générique sans titre d'ending qui va jusqu'au bout (« Credits ») annonce aussi la fin.
+  // A theme without an ending title that runs to the end ("Credits") also announces the end.
   const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
   return credits && *credits >= view.duration_us;
 }

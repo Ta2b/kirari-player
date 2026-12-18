@@ -1,4 +1,4 @@
-// Les raccourcis de user.toml ; le contrat est dans user_keys.h.
+// The key bindings of user.toml; the contract is in user_keys.h.
 #include "app/play/session/user_keys.h"
 
 #include <string>
@@ -27,7 +27,7 @@ std::vector<std::string>& ignored_slot() {
 }  // namespace
 
 void apply_user_keys(std::string_view user_toml) {
-  // Une entrée fautive ne coûte qu'elle-même (A24-07) : les autres redéfinitions tiennent.
+  // A faulty entry only costs itself: the other redefinitions hold.
   core::KeysRead read = core::read_keys(user_toml);
   for (const std::string& entry : read.ignored)
     log_channel("app")->warn("user.toml [keys] : entrée ignorée : {}", entry);

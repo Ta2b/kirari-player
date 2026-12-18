@@ -1,5 +1,5 @@
-// Ce que l'ouverture de la chaîne dit d'elle (le rapport « Signaler un problème », l'annonce au journal) et
-// les options du décodeur selon le backend ; le contrat est dans chain_setup.h.
+// What the chain's opening says about itself (the "Report a problem" report, the announcement in the log) and
+// the decoder's options depending on the backend; the contract is in chain_setup.h.
 #include <format>
 #include <string>
 #include <utility>
@@ -13,7 +13,7 @@
 
 namespace kirari::app::play {
 
-// --- Faits du rapport ---
+// --- Report facts ---
 
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts) {
   std::string rate =
@@ -49,20 +49,20 @@ void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output
   note_playback_facts(p.video, source, describe_hdr(p.screen.window()), hdr_output, chain, p.options.file);
 }
 
-// --- Décodeur ---
+// --- Decoder ---
 
 std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared_vulkan,
                                            [[maybe_unused]] bool nvidia_gpu) {
   if (backend == "cuda") return {media::HwApi::Cuda, media::HwApi::Software};
   std::vector<media::HwApi> attempts;
 #if defined(__APPLE__)
-  // Le bloc média de la puce : MoltenVK n'offre pas Vulkan Video.
+  // The chip's media block: MoltenVK does not offer Vulkan Video.
   attempts.push_back(media::HwApi::VideoToolbox);
 #endif
   if (shared_vulkan) attempts.push_back(media::HwApi::Vulkan);
 #if defined(_WIN32)
-  // Le bloc vidéo du GPU par D3D11VA quand Vulkan Video ne prend pas le codec : copié en mémoire
-  // hôte, bien plus léger que le décodage logiciel.
+  // The GPU's video block through D3D11VA when Vulkan Video does not take the codec: copied to host memory,
+  // much lighter than software decoding.
   attempts.push_back(media::HwApi::D3d11va);
 #endif
 #if defined(__linux__)
@@ -80,8 +80,8 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
           .render_luid = render.luid,
           .devices = shared,
           .download = !on_cuda,
-          // Les deux ingestions lisent Yuv444p16 et P016 en mémoire hôte ; celle de CUDA lit aussi le
-          // 4:2:2 (Yuv422p16) : la chroma d'une source logicielle n'est jamais réduite (B01-03).
+          // Both ingestions read Yuv444p16 and P016 in host memory; CUDA's also reads 4:2:2 (Yuv422p16): the
+          // chroma of a software source is never reduced.
           .full_host_formats = true,
           .host_422 = on_cuda,
           .direct_surfaces = on_cuda ? held_decoded_frames(extras) : 0};

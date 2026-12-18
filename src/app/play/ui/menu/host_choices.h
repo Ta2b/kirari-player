@@ -1,4 +1,4 @@
-// Les champs du menu des paramètres qui ne dépendent que du poste, remplis à l'accueil comme en lecture.
+// The settings menu's fields that only depend on the machine, filled on the home screen as during playback.
 #pragma once
 
 #include <filesystem>
@@ -10,13 +10,13 @@ namespace kirari::app::play {
 
 class PlaceboScreen;
 
-// Les champs du menu qui ne dépendent que du poste (carte, tranche, sorties son, dossiers, lecteur par
-// défaut) : les mêmes à l'accueil et en lecture. settings_dir : le dossier de play.toml et de bench.toml.
+// The menu's fields that only depend on the machine (card, tier, sound outputs, folders, default player): the
+// same on the home screen and during playback. settings_dir: the folder of play.toml and bench.toml.
 void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, const PlayerPaths& paths,
                        const std::filesystem::path& settings_dir);
 
-// Ce qui change pendant la séance : les sorties son, et si Kirari est le lecteur par défaut (la première
-// réponse du système est asynchrone : relue, elle finit par paraître).
+// What changes during the session: the sound outputs, and whether Kirari is the default player (the system's
+// first answer is asynchronous: read again, it ends up appearing).
 void refresh_host_choices(SettingsChoices& choices);
 
 }  // namespace kirari::app::play

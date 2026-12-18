@@ -1,5 +1,5 @@
-// La lecture lâche de play.toml : la clé fautive écartée, les clés d'une version plus récente gardées ; le
-// contrat est dans settings_toml_lenient.h.
+// The lenient reading of play.toml: the faulty key set aside, the keys of a more recent version kept; the
+// contract is in settings_toml_lenient.h.
 #include "app/play/settings/settings_toml_lenient.h"
 
 #include <format>
@@ -7,10 +7,10 @@
 
 namespace kirari::app::play {
 
-// Écarte de root la clé (sinon la section) dont le retrait fait accepter le fichier ; faux si aucune.
+// Removes from root the key (otherwise the section) whose removal makes the file accepted; false if none.
 bool drop_offending(toml::table& root, const Refusal& refusal, std::vector<std::string>* dropped,
                     const TableReader& read) {
-  // Le même refus : même code et même clé ; sans clé (une règle entre deux valeurs), même détail.
+  // The same refusal: same code and same key; without a key (a rule between two values), same detail.
   const auto same = [&](const Refusal& other) {
     return other.code == refusal.code && other.key == refusal.key &&
            (!refusal.key.empty() || other.detail == refusal.detail);
@@ -45,7 +45,7 @@ bool drop_offending(toml::table& root, const Refusal& refusal, std::vector<std::
 
 namespace {
 
-// Les chemins des valeurs de table (hors sous-tables), « a », « b.c »…
+// The paths of the table's values (outside sub-tables), "a", "b.c"…
 void leaves(const toml::table& table, std::vector<std::vector<std::string>>& out,
             std::vector<std::string>& at) {
   for (const auto& [key, node] : table) {
@@ -77,8 +77,8 @@ void keep_unknown_keys(toml::table& fresh, const toml::table& existing, const Ta
   std::vector<std::vector<std::string>> paths;
   std::vector<std::string> at;
   leaves(existing, paths, at);
-  // Chaque feuille coûte deux copies de la table : au-delà, ce n'est pas un fichier de réglages, ses clés
-  // inconnues ne sont pas gardées (C22-07).
+  // Each leaf costs two copies of the table: beyond this, it is not a settings file, its unknown keys are not
+  // kept.
   constexpr std::size_t kMaxLeaves = 2000;
   if (paths.size() > kMaxLeaves) return;
   for (const std::vector<std::string>& path : paths) {
@@ -89,11 +89,13 @@ void keep_unknown_keys(toml::table& fresh, const toml::table& existing, const Ta
     if (parent == nullptr) continue;
     const toml::node* value = parent->get(path.back());
     if (value == nullptr) continue;
-    toml::table holder;  // la valeur gardée, copiée avant le retrait
+    toml::table holder;  // the kept value, copied before the removal
     holder.insert("v", *value);
     parent->erase(path.back());
     const auto changed = read(without);
-    if (!changed || !(*changed == *baseline)) continue;  // une clé lue : l'écriture la refait, ou l'ôte
+    if (!changed || !(*changed == *baseline))
+      continue;  // a key that was read: the write redoes it, or
+                 // removes it
     if (toml::table* target = table_at(fresh, path, true)) target->insert(path.back(), *holder.get("v"));
   }
 }

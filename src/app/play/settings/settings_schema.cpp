@@ -1,6 +1,6 @@
-// La table de play.toml : le contrat est dans settings_schema.h et settings_schema_toml.h. Les sections
-// suivent les pages du menu (Général, Vidéo, Agrandissement, Interpolation, HDR, Audio, Langues), puis les
-// statistiques et les essais.
+// The play.toml table: the contract is in settings_schema.h and settings_schema_toml.h. The sections follow
+// the menu's pages (General, Video, Upscaling, Interpolation, HDR, Audio, Languages), then the statistics and
+// the trials.
 #include "app/play/settings/settings_schema.h"
 
 #include <cmath>
@@ -23,7 +23,7 @@
 namespace kirari::app::play {
 namespace {
 
-// --- Une entrée ---
+// --- One entry ---
 
 using Read = std::function<std::expected<void, Refusal>(const toml::node&, PlaySettings&)>;
 using Write = std::function<void(const PlaySettings&, toml::table&)>;
@@ -36,14 +36,14 @@ struct Entry {
   Write write;
   Same same;
   Copy copy;
-  std::vector<std::string> names;  // un énuméré : les noms qu'il écrit, dans l'ordre ; vide sinon
+  std::vector<std::string> names;  // an enum: the names it writes, in order; empty otherwise
 };
 
 std::string path_of(const SettingKey& key) {
   return std::format("{}.{}", key.section, key.name);
 }
 
-// Le champ d'un réglage, de PlaySettings ou d'une de ses bases (ChainSettings), ou d'une structure membre.
+// The field of a setting, from PlaySettings or one of its bases (ChainSettings), or from a member structure.
 template <class C, class T>
 auto field(T C::* member) {
   return [member](PlaySettings& s) -> T& { return static_cast<C&>(s).*member; };
@@ -55,7 +55,7 @@ auto field(M C::* outer, T M::* inner) {
 
 template <class At>
 auto& at_const(const At& at, const PlaySettings& s) {
-  return at(const_cast<PlaySettings&>(s));  // lecture seule : le champ n'est pas modifié
+  return at(const_cast<PlaySettings&>(s));  // read only: the field is not modified
 }
 
 template <class At>
@@ -74,13 +74,13 @@ double rounded(double v, int decimals) {
   return std::round(v * scale) / scale;
 }
 
-// Un booléen, un entier, un réel ou un texte. decimals : les réels écrits arrondis (le volume au centième).
+// A boolean, an integer, a real or a text. decimals: reals written rounded (the volume to the hundredth).
 template <class At>
 Entry value(std::string_view section, std::string_view name, SettingApply apply, At at, int decimals = -1) {
   using T = std::remove_reference_t<decltype(at(std::declval<PlaySettings&>()))>;
   const SettingKey key{.section = section, .name = name, .apply = apply};
   Read read = [at, key, decimals](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
-    static_cast<void>(decimals);  // les réels seuls l'emploient
+    static_cast<void>(decimals);  // only reals use it
     if constexpr (std::is_same_v<T, bool>) {
       if (auto v = node.value_exact<bool>()) {
         at(s) = *v;
@@ -105,7 +105,7 @@ Entry value(std::string_view section, std::string_view name, SettingApply apply,
     return refuse_key(RefusalCode::FieldType, path_of(key));
   };
   Write write = [at, name, decimals](const PlaySettings& s, toml::table& out) {
-    static_cast<void>(decimals);  // les réels seuls l'emploient
+    static_cast<void>(decimals);  // only reals use it
     const T& v = at_const(at, s);
     if constexpr (std::is_floating_point_v<T>)
       out.insert(name, rounded(static_cast<double>(v), decimals));
@@ -115,7 +115,7 @@ Entry value(std::string_view section, std::string_view name, SettingApply apply,
   return with_value_ops(key, at, read, write);
 }
 
-// Un énuméré écrit par son nom ; un autre nom est refusé.
+// An enum written by its name; another name is refused.
 template <class At, class Name>
 Entry choice(std::string_view section, std::string_view name, SettingApply apply, At at, int count,
              Name name_of) {
@@ -147,9 +147,9 @@ Entry named(std::string_view section, std::string_view name, SettingApply apply,
   return choice(section, name, apply, at, count, [](E v) { return play::name(v); });
 }
 
-// --- Entrées particulières ---
+// --- Special entries ---
 
-// Le multiplicateur : un entier (3, ×3), ou un réel en moitié (1.5, ×1,5).
+// The multiplier: an integer (3, ×3), or a real in halves (1.5, ×1.5).
 Entry factor_entry() {
   const SettingKey key{.section = "interpolation", .name = "factor", .apply = SettingApply::Varies};
   Read read = [key](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
@@ -187,8 +187,7 @@ Entry factor_entry() {
               }};
 }
 
-// Le délai mémorisé de chaque autre sortie audio : une table « appareil = ms » ; une entrée fautive est
-// écartée seule.
+// The remembered delay of each other audio output: a "device = ms" table; a faulty entry is set aside alone.
 Entry delays_entry() {
   const SettingKey key{.section = "audio", .name = "device_delays", .apply = SettingApply::Live};
   Read read = [key](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
@@ -211,8 +210,8 @@ Entry delays_entry() {
   return with_value_ops(key, field(&PlaySettings::audio_device_delays_ms), read, write);
 }
 
-// Les préférences de langue : un tableau de { audio, subtitles }, de la plus voulue à la moins voulue.
-// Hors de Custom, elles se refont depuis own et version (finish_languages).
+// The language preferences: an array of { audio, subtitles }, from the most wanted to the least wanted.
+// Outside Custom, they are rebuilt from own and version (finish_languages).
 Entry presets_entry() {
   const SettingKey key{.section = "languages", .name = "presets", .apply = SettingApply::Live};
   Read read = [key](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
@@ -238,9 +237,9 @@ Entry presets_entry() {
   return with_value_ops(key, field(&PlaySettings::language_presets), read, write);
 }
 
-// --- La table ---
+// --- The table ---
 
-// NOLINTNEXTLINE(readability-function-size) : une ligne par réglage, dans l'ordre du menu
+// NOLINTNEXTLINE(readability-function-size): one line per setting, in menu order
 std::vector<Entry> make_schema() {
   using A = SettingApply;
   using P = PlaySettings;
@@ -249,7 +248,7 @@ std::vector<Entry> make_schema() {
   using G = render::GradeSettings;
   using St = StatsSettings;
   return {
-      // Général > Application (general.theme_search, retirée, est ignorée)
+      // General > Application (general.theme_search, removed, is ignored)
       value("general", "interface_language", A::Live, field(&P::language)),
       value("general", "interface_size", A::Live, field(&P::ui_scale)),
       named("general", "accent_color", A::Live, field(&P::accent), kAccentColorCount),
@@ -258,7 +257,7 @@ std::vector<Entry> make_schema() {
       value("general", "skip_button", A::Live, field(&P::skip_button)),
       named("general", "update_mode", A::Live, field(&P::update_mode), 2),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
-      // Général > Application > Avancé
+      // General > Application > Advanced
       value("general", "auto_skip", A::Live, field(&P::auto_skip)),
       value("general", "auto_skip_delay", A::Live, field(&P::auto_skip_delay_s)),
       value("general", "online_themes", A::Live, field(&P::online_themes)),
@@ -267,10 +266,10 @@ std::vector<Entry> make_schema() {
       value("general", "anilist_list", A::Live, field(&P::anilist_list)),
       value("general", "mal_list", A::Live, field(&P::mal_list)),
       value("general", "screenshot_folder", A::Live, field(&P::screenshot_dir)),
-      // Général > À l'écran (le temps restant se choisit d'un clic sur la barre)
+      // General > On screen (remaining time is chosen with a click on the bar)
       value("general", "seek_previews", A::Live, field(&P::seek_previews)),
       value("general", "remaining_time", A::Live, field(&P::remaining_time)),
-      // Statistiques à l'écran
+      // On-screen statistics
       value("stats", "all", A::Live, field(&P::stats, &St::all)),
       value("stats", "fps", A::Live, field(&P::stats, &St::fps)),
       value("stats", "chain", A::Live, field(&P::stats, &St::chain)),
@@ -280,7 +279,7 @@ std::vector<Entry> make_schema() {
       value("stats", "output", A::Live, field(&P::stats, &St::output)),
       value("stats", "position", A::Live, field(&P::stats, &St::position)),
       value("stats", "memory", A::Live, field(&P::stats, &St::memory)),
-      // Vidéo > Général
+      // Video > General
       choice("video", "preset", A::Varies, field(&C::preset), kPresetCount, [](Preset p) { return key(p); }),
       named("video", "hdr_output", A::Live, field(&C::hdr_mode), kHdrModeCount),
       value("video", "system_hdr", A::Live, field(&P::system_hdr)),
@@ -293,7 +292,7 @@ std::vector<Entry> make_schema() {
       value("video", "true_black_threshold", A::Live, field(&P::oled_black_steps), 2),
       value("video", "hide_bar_when_paused", A::Live, field(&P::oled_care)),
       value("video", "steady_frame_rate", A::Live, field(&P::steady_cadence)),
-      // Vidéo > Général, les couleurs
+      // Video > General, the colours
       value("colors", "grade", A::Live, field(&P::grade)),
       value("colors", "saturation", A::Live, field(&P::grade_values, &G::anime_saturation)),
       value("colors", "contrast", A::Live, field(&P::grade_values, &G::anime_contrast)),
@@ -322,7 +321,7 @@ std::vector<Entry> make_schema() {
       value("interpolation", "rife_model", A::Varies, field(&C::rife_model)),
       value("interpolation", "keep_poses", A::Live, field(&C::keep_poses)),
       value("interpolation", "smooth_held_drawings", A::Reload, field(&C::smooth_drawings)),
-      // (interpolation.steady_slow_pans, retirée : le mouvement d'ensemble est toujours là, est ignorée)
+      // (interpolation.steady_slow_pans, removed: global motion is always there, is ignored)
       value("interpolation", "sharper_warp", A::Reload, field(&C::cubic_warp)),
       value("interpolation", "motion_at_720p", A::Reload, field(&C::motion_720p)),
       value("interpolation", "lighter_fast_pairs", A::Reload, field(&C::pair_scale)),
@@ -331,8 +330,8 @@ std::vector<Entry> make_schema() {
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),
       value("hdr", "white_level", A::Live, field(&P::white_level)),
       value("hdr", "limit_rapid_flashes", A::Live, field(&P::flash_guard)),
-      // L'ancienne clé hdr.emitters (activée par défaut, écrite dans chaque fichier) est ignorée : les
-      // éclats, devenus expérimentaux, repartent éteints pour tous ; les rallumer écrit hdr.bright_lights.
+      // The old hdr.emitters key (on by default, written in every file) is ignored: the bright lights, now
+      // experimental, start off for everyone; turning them back on writes hdr.bright_lights.
       value("hdr", "bright_lights", A::Live, field(&P::grade_values, &G::emitters)),
       // Audio
       value("audio", "device", A::Reload, field(&P::audio_device)),
@@ -349,7 +348,7 @@ std::vector<Entry> make_schema() {
       presets_entry(),
       value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),
       value("languages", "subtitle_box", A::Reload, field(&P::subtitle_box)),
-      // Essais et secours (player/trial_options.h)
+      // Trials and fallbacks (player/trial_options.h)
       value("experimental", "sharp1_winograd", A::Reload, field(&C::experimental, &X::sharp1_winograd)),
   };
 }
@@ -366,7 +365,7 @@ const Entry* entry_of(const SettingKey& key) {
   return nullptr;
 }
 
-// Hors de Custom, les préférences de langue se refont depuis la langue et la version.
+// Outside Custom, the language preferences are rebuilt from the language and the version.
 void finish_languages(PlaySettings& s) {
   if (s.language_version != LanguageVersion::Custom)
     s.language_presets = language_presets_for(s.own_language, s.language_version);
@@ -374,7 +373,7 @@ void finish_languages(PlaySettings& s) {
 
 }  // namespace
 
-// --- Clés ---
+// --- Keys ---
 
 std::vector<SettingKey> setting_keys() {
   std::vector<SettingKey> keys;
@@ -396,7 +395,7 @@ std::vector<std::string> setting_names(const SettingKey& key) {
   return e != nullptr ? e->names : std::vector<std::string>{};
 }
 
-// --- Lecture et écriture ---
+// --- Reading and writing ---
 
 std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root) {
   PlaySettings s;
@@ -410,7 +409,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
     return refuse_key(RefusalCode::FieldOutOfRange, "general.interface_language",
                       std::format(" : « {} »", s.language));
   finish_languages(s);
-  retire_interpolation(s);  // un choix retiré du menu tombe sur le plus proche
+  retire_interpolation(s);  // a choice removed from the menu falls back to the closest one
   return validate(s);
 }
 
@@ -427,8 +426,8 @@ toml::table settings_table(const PlaySettings& settings) {
 
 namespace {
 
-// Une valeur d'une section, écrite sur sa ligne : une table ou un tableau de tables passe en ligne, sans quoi
-// toml++ ouvrirait un en-tête ([x] ou [[x]]) hors de la section, et les clés suivantes y tomberaient.
+// A value of a section, written on its line: a table or an array of tables goes inline, otherwise toml++
+// would open a header ([x] or [[x]]) outside the section, and the following keys would fall into it.
 toml::table line_of(std::string_view key, const toml::node& node) {
   toml::table line;
   node.visit([&](const auto& value) {
@@ -453,7 +452,7 @@ toml::table line_of(std::string_view key, const toml::node& node) {
 }  // namespace
 
 std::string ordered_text(const toml::table& root) {
-  // Le rang de chaque section et de chaque clé dans la table ; une clé inconnue vient après.
+  // The rank of each section and each key in the table; an unknown key comes after.
   std::vector<std::string_view> sections;
   std::map<std::string_view, std::vector<std::string_view>, std::less<>> keys;
   for (const Entry& e : schema()) {
@@ -462,7 +461,7 @@ std::string ordered_text(const toml::table& root) {
   }
   std::ostringstream out;
   out << "# Réglages de « kirari play », écrits par le menu des paramètres.\n";
-  // Les valeurs hors section (la version) d'abord, puis les sections.
+  // The values outside sections (the version) first, then the sections.
   for (const auto& [name, node] : root) {
     if (node.is_table()) continue;
     out << line_of(name.str(), node) << '\n';

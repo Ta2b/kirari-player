@@ -1,6 +1,6 @@
-// Présentation de PlaceboScreen (interface dans placebo_screen.h) : composition (hooks, débandage, filtre
-// final), composition gardée et calques, acquisition et soumission de l'image de la swapchain. Ouverture
-// dans placebo_open.cpp, grade dans placebo_grade.cpp.
+// PlaceboScreen's presentation (interface in placebo_screen.h): composition (hooks, debanding, final filter),
+// kept composition and layers, acquiring and submitting the swapchain image. Opening in placebo_open.cpp,
+// grade in placebo_grade.cpp.
 #include "app/play/screen/placebo_screen.h"
 
 #include <algorithm>
@@ -37,15 +37,15 @@
 
 namespace kirari::app::play {
 namespace {
-// Observations de la grille des vblanks avant de s'y fier pour la synchro (≈ 0,7 s à 165 Hz).
+// Observations of the vblank grid before trusting it for sync (≈ 0.7 s at 165 Hz).
 constexpr std::size_t kGridSamples = 120;
 
-// Blanc de l'interface dans une sortie HDR : le blanc de référence (BT.2408), comme le SDR.
+// The interface's white in an HDR output: the reference white (BT.2408), like SDR.
 constexpr float kUiWhiteNits = 203.0F;
 
 }  // namespace
 
-// --- Accès et réglages ---
+// --- Accessors and settings ---
 
 PlaceboScreen::PlaceboScreen(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 
@@ -99,9 +99,9 @@ void PlaceboScreen::set_sdr_output(bool sdr) {
   if (sdr == s.sdr_forced) return;
   s.sdr_forced = sdr;
   s.hdr_wanted = s.hdr_allowed && !sdr;
-  s.channel->info("sortie demandée : {}", sdr || !s.hdr_allowed ? "SDR" : "HDR10");  // i18n-ok : journal
+  s.channel->info("sortie demandée : {}", sdr || !s.hdr_allowed ? "SDR" : "HDR10");  // i18n-ok: log
   if (s.swapchain == nullptr) return;
-  // Les métadonnées annoncées repartent de zéro : au retour en HDR, match_kwin les repose.
+  // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
   s.hinted_max_nits = 0.0;
   s.hinted_max_fall = 0.0;
   pl_swapchain_colorspace_hint(s.swapchain, s.hdr_wanted ? &pl_color_space_hdr10 : nullptr);
@@ -138,11 +138,11 @@ void PlaceboScreen::release_ui(ImGuiPlatformIO& platform) {
 // --- Composition ---
 
 void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target, std::uint64_t serial) {
-  if (data == nullptr && ui) ui->drop_cache();  // interface cachée : sa texture gardée est rendue
+  if (data == nullptr && ui) ui->drop_cache();  // interface hidden: its kept texture is returned
   if (data == nullptr || ui_failed) return;
   if (auto drawn = ui->draw(*data, target, kUiWhiteNits, serial); !drawn) {
-    // Un échec isolé (texture ou tampon d'un redimensionnement) ne retire pas l'interface : elle
-    // n'est abandonnée qu'après des échecs de suite.
+    // An isolated failure (texture or buffer of a resize) does not remove the interface: it is only given up
+    // after consecutive failures.
     ++ui_failures;
     ui_failed = ui_failures >= kMaxUiFailures;
     if (ui_failures == 1 || ui_failed)
@@ -153,9 +153,8 @@ void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target
   }
 }
 
-// Anime4K sur MAIN d'abord (l'agrandissement, render/anime4k.h), la netteté sur SCALED ensuite, puis les
-// passes du grade sur OUTPUT. Une source SDR arrive à la netteté en lumière linéaire, une source HDR encodée
-// (A41-06).
+// Anime4K on MAIN first (upscaling, render/anime4k.h), sharpening on SCALED next, then the grade's passes on
+// OUTPUT. An SDR source reaches sharpening in linear light, an HDR source encoded.
 std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image,
                                              bool graded_now) {
   std::size_t count = 0;
@@ -164,8 +163,8 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
       if (count < hooks.size()) hooks[count++] = hook;
     }
   };
-  // Le grain AV1 d'abord, sur l'image propre telle qu'elle sort de la chaîne, avant Anime4K, la netteté et le
-  // grade : celui que le décodeur aurait appliqué (render/film_grain.h).
+  // AV1 grain first, on the clean frame as it comes out of the chain, before Anime4K, sharpening and the
+  // grade: the one the decoder would have applied (render/film_grain.h).
   if (image != nullptr && film_grain && frame_grain && !frame_graded) {
     if (const pl_hook* grain = film_grain->hook_for(frame_grain.get(), frame_grain_salt); grain != nullptr) {
       add(std::array{grain});
@@ -174,13 +173,13 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
                       frame_grain->width, frame_grain->height);
     }
   }
-  // Les flashs dangereux ensuite, toute l'image, en lumière linéaire (render/flash_dim.h) : avant le grade,
-  // qui étire les hautes lumières, l'atténuation de la source en baisse au moins autant l'éclat montré.
+  // Dangerous flashes next, the whole frame, in linear light (render/flash_dim.h): before the grade, which
+  // stretches the highlights, dimming the source lowers the shown highlight at least as much.
   if (const pl_hook* dim = flash_dim_hook(image); dim != nullptr) add(std::array{dim});
   const bool sdr_source = image == nullptr || !pl_color_space_is_hdr(&image->color);
-  // Anime4K sur une source SDR seulement (C10-09) : ses réseaux ont appris sur du SDR gamma, et une source
-  // HDR leur arriverait encodée en PQ (halos, contraste faux, Clamp_Highlights à côté). Elle passe alors par
-  // l'agrandissement de l'affichage, et le menu le dit.
+  // Anime4K on an SDR source only: its networks learned on gamma SDR, and an HDR source would reach them
+  // PQ-encoded (halos, wrong contrast, Clamp_Highlights off target). It then goes through the display's
+  // upscaling, and the menu says so.
   if (anime4k && image != nullptr) {
     if (sdr_source) {
       add(anime4k->hooks());
@@ -201,8 +200,8 @@ const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image) {
     if (const std::optional<media::FlashDim> gains = flash_dims(shown_pts))
       dim = flash_dim->hook_for(gains->w, gains->h, gains->gains);
   }
-  // Une fois au journal : la séquence elle-même est dite par la chaîne (chain_hdr.cpp), et une image noire
-  // au milieu des flashs n'a rien à atténuer.
+  // Once in the log: the sequence itself is reported by the chain (chain_hdr.cpp), and a black frame in the
+  // middle of the flashes has nothing to dim.
   if (dim != nullptr && !std::exchange(flash_dim_noted, true))
     channel->info("flashs : atténuation à l'affichage");
   if (flash_dim && flash_dim->failed() > 0 && !std::exchange(flash_dim_failed_noted, true))
@@ -233,11 +232,11 @@ void PlaceboScreen::Impl::keep_pass_times(bool graded_now) const {
 std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image, const pl_frame& target) {
   KIRARI_TRACE("composition");
   pl_render_params params = pl_render_default_params;
-  // Une image déjà gradée dans l'espace exact de la cible (PQ borné au pic de l'écran) n'a rien à mesurer :
-  // la détection de pic de libplacebo y ajoutait une passe pleine taille et une relecture synchrone du GPU
-  // sur le thread d'affichage. Sous une chaîne CUDA chargée, RTX 4070 Ti, 165 Hz, HDR10 : rendu p50/p99
-  // 2,7/21 ms avec elle, 0,2/0,6 ms sans ; pertes à l'affichage 167 à 272 contre 108 sur 20 s, sortie
-  // identique (mesures/enquete-2026-12-04). La détection différée (allow_delayed) ne tenait pas : 148 pertes.
+  // A frame already graded in the exact space of the target (PQ bounded at the screen's peak) has nothing to
+  // measure: libplacebo's peak detection added a full-size pass and a synchronous GPU readback on the display
+  // thread there. Under a loaded CUDA chain, RTX 4070 Ti, 165 Hz, HDR10: render p50/p99 2.7/21 ms with it,
+  // 0.2/0.6 ms without; display drops 167 to 272 against 108 over 20 s, identical output. Delayed detection
+  // (allow_delayed) did not hold: 148 drops.
   if (frame_graded && image != nullptr && target.color.transfer == PL_COLOR_TRC_PQ &&
       target.color.hdr.max_luma > 0.0F && std::isfinite(target.color.hdr.max_luma) &&
       pl_color_space_equal(&image->color, &target.color))
@@ -245,8 +244,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   switch (final_scaler) {
     case FinalScaler::Default:
       break;
-    // Le même filtre en réduction (P3.68) : sinon une chaîne plus grande que la fenêtre garderait celui par
-    // défaut.
+    // The same filter for downscaling: otherwise a chain larger than the window would keep the default one.
     case FinalScaler::EwaLanczos:
       params.upscaler = params.downscaler = &pl_filter_ewa_lanczos;
       break;
@@ -254,12 +252,12 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
       params.upscaler = params.downscaler = &pl_filter_ewa_lanczossharp;
       break;
   }
-  // Le grade chargé est celui du PQ ou du SDR : sur une autre cible (instantané SDR d'une sortie
-  // HDR10), il est sauté.
+  // The loaded grade is the PQ or the SDR one: on another target (SDR snapshot of an HDR10 output), it is
+  // skipped.
   const bool graded_now = grade.has_value() && graded(target.color) && !frame_graded;
-  // La case Débandage décide sur tous les moteurs (P3.56) : une image déjà débandée avant SPAN (CUDA) ne
-  // l'est pas deux fois ; sinon libplacebo débande ici. Sous le grade, son grain fabriquerait du bruit dans
-  // les aplats sombres que le grade étire (écart-type 16x16 de 1,0 contre 0,0) : il y débande sans grain.
+  // The Debanding box decides on all engines: a frame already debanded before SPAN (CUDA) is not debanded
+  // twice; otherwise libplacebo debands here. Under the grade, its grain would create noise in the dark flat
+  // areas the grade stretches (16x16 standard deviation of 1.0 against 0.0): it debands there without grain.
   static const pl_deband_params kQuietDeband = [] {
     pl_deband_params quiet = pl_deband_default_params;
     quiet.grain = 0.0F;
@@ -272,8 +270,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
     params.hooks = hooks.data();
     params.num_hooks = static_cast<int>(count);
   }
-  // Le temps GPU de chaque passe, toujours relevé (libplacebo le rend avec un retard d'une image ou deux) :
-  // toutes les passes pour l'affichage, celles du grade et d'Anime4K à part.
+  // The GPU time of each pass, always recorded (libplacebo returns it one or two frames late): all passes for
+  // the display, the grade's and Anime4K's separately.
   params.info_callback = [](void* priv, const pl_render_info* info) {
     static_cast<Impl*>(priv)->note_pass(*info->pass);
   };
@@ -281,8 +279,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   grade_frame_ns = 0;
   anime4k_frame_ns = 0;
   display_frame_ns = 0;
-  // Sans image, pl_render_image efface seul la cible (border, noir) : un effacement à part serait une
-  // écriture plein écran de trop par présentation (C10-08).
+  // Without an image, pl_render_image clears the target by itself (border, black): a separate clear would be
+  // one full-screen write too many per presentation.
   if (!pl_render_image(renderer, image, &target, &params)) {
     return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image a échoué"});
   }
@@ -290,7 +288,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   return {};
 }
 
-// --- Fenêtre, anneau et VRR ---
+// --- Window, ring and VRR ---
 
 OutputSize PlaceboScreen::size() const {
   if (impl_->offscreen) return impl_->offscreen_size;
@@ -380,7 +378,7 @@ std::optional<core::VblankGrid> PlaceboScreen::vblank_grid() const {
   return feedback->clock().grid();
 }
 
-// --- Composition gardée et calques ---
+// --- Kept composition and layers ---
 
 std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* image, const pl_frame& target,
                                                                const ComposeKey& key,
@@ -404,8 +402,8 @@ std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* i
     params.format = format;
     params.renderable = true;
     params.blit_src = true;
-    params.blit_dst = true;  // le fond noir d'une présentation sans image s'écrit par un effacement
-    if (!pl_tex_recreate(gpu, &composed, &params)) return false;  // la composition directe reste
+    params.blit_dst = true;  // the black background of a presentation without an image is written by a clear
+    if (!pl_tex_recreate(gpu, &composed, &params)) return false;  // direct composition stays
     pl_frame into = target;
     into.planes[0].texture = composed;
     into.overlays = subtitles.data();
@@ -414,7 +412,7 @@ std::expected<bool, Refusal> PlaceboScreen::Impl::compose_kept(const pl_frame* i
     composed_key = key;
     ++recompositions;
   } else {
-    // Rien de recomposé : les passes de cette présentation ne sont que la copie et l'OSD.
+    // Nothing recomposed: this presentation's passes are only the copy and the OSD.
     display_frame_ns = 0;
     ++reuses;
   }
@@ -431,7 +429,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
   pl_frame on = target;
   on.overlays = layers.data();
   on.num_overlays = static_cast<int>(layers.size());
-  // Sans image, libplacebo efface la cible avant de dessiner : ici elle porte déjà la composition recopiée.
+  // Without an image, libplacebo clears the target before drawing: here it already carries the copied
+  // composition.
   pl_render_params params = pl_render_default_params;
   params.border = PL_CLEAR_SKIP;
   if (!pl_render_image(renderer, nullptr, &on, &params))
@@ -439,7 +438,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
   return {};
 }
 
-// --- Présentation ---
+// --- Presentation ---
 
 void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& steps) {
   if (steps.total_us < kSlowPresentUs) return;
@@ -458,13 +457,13 @@ void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& 
 
 namespace {
 
-// L'acquisition (de asked à acquired) a attendu l'écran : en FIFO, une image vient d'être rendue à un vsync,
-// son retour le date (A12-03). Sinon 0 : cette présentation ne dit rien de la phase de l'écran.
+// The acquisition (from asked to acquired) waited for the screen: in FIFO, an image has just been returned at
+// a vsync, its feedback timestamps it. Otherwise 0: this presentation says nothing about the screen's phase.
 std::int64_t blocked_vsync(std::int64_t asked, std::int64_t acquired) {
   return acquired - asked >= kAcquireBlockedUs ? acquired : 0;
 }
 
-// Le retour de présentation relu avant celle-ci, et son identifiant.
+// The presentation feedback read before this one, and its identifier.
 void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
   const FeedbackRead& read = feedback.last_read();
   timing.present_id = feedback.last_id();
@@ -477,8 +476,8 @@ void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
 
 }  // namespace
 
-// La présentation part. Aucun autre thread n'ouvre de commande sur le pl_gpu pendant ce temps (une commande
-// ouverte entre la prise de la swapchain et sa soumission fait échouer vk_cmd_submit dans libplacebo).
+// The presentation goes out. No other thread opens a command on the pl_gpu meanwhile (a command opened
+// between taking the swapchain image and submitting it makes vk_cmd_submit fail in libplacebo).
 std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
   frame_pending = false;
   if (present == nullptr) {
@@ -492,7 +491,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present
   return {};
 }
 
-// Le retour de présentation préparé (placebo_feedback.h), puis l'image soumise, sous le garde
+// The presentation feedback prepared (placebo_feedback.h), then the image submitted, under the guard
 // (present_watch.h).
 std::expected<void, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t target_us) {
   const PresentWatch::Scope watched(present_watch.get(), "présentation");
@@ -512,7 +511,7 @@ bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
     channel->warn(
         "présentation : l'image acquise au tour précédent n'avait pas été soumise, elle part d'abord, en "
         "noir");
-    // Rien n'y a été rendu (show est sorti en erreur) : sans effacement, elle montrerait une image ancienne.
+    // Nothing was rendered into it (show exited on an error): without a clear, it would show an old image.
     if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
       pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
     if (auto sent = submit(nullptr); !sent) channel->warn("présentation : {}", sent.error().detail);
@@ -526,27 +525,27 @@ bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
   return frame_pending;
 }
 
-// L'image de la swapchain où présenter, et la taille qu'elle a vraiment ; faux : rien n'est présenté (fenêtre
-// cachée, swapchain à refaire).
+// The swapchain image to present into, and the size it really has; false: nothing is presented (window
+// hidden, swapchain to rebuild).
 std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& target) {
   Impl& s = *impl_;
-  // Fenêtre réduite ou que le compositeur ne montre plus (Wayland « suspended », macOS) : rien n'est
-  // présenté (P2.19). En FIFO, la présentation y attendrait un rappel de rafraîchissement qui ne vient pas,
-  // et le thread de la fenêtre resterait bloqué. L'attente est rendue au premier événement, 50 ms au plus.
+  // A window minimized or no longer shown by the compositor (Wayland "suspended", macOS): nothing is
+  // presented. In FIFO, the presentation would wait there for a refresh callback that does not come, and the
+  // window's thread would stay blocked. The wait is returned at the first event, 50 ms at most.
   if ((SDL_GetWindowFlags(s.window) & (SDL_WINDOW_OCCLUDED | SDL_WINDOW_MINIMIZED)) != 0) {
     constexpr Sint32 kHiddenWaitMs = 50;
     (void)SDL_WaitEventTimeout(nullptr, kHiddenWaitMs);
     s.acquire_streak.reset();
     return false;
   }
-  // A10-01 : un échec d'acquisition sur un appareil en échec est une perte du GPU, pas une fenêtre cachée.
-  // B31-15 : sur un appareil sain, des échecs qui durent sont une surface perdue ; la relance la recrée.
+  // An acquisition failure on a failing device is a GPU loss, not a hidden window. On a healthy device,
+  // failures that last are a lost surface; the relaunch recreates it.
   const auto not_shown = [&]() -> std::expected<bool, Refusal> {
     if (auto lost = device_lost()) return std::unexpected(std::move(*lost));
     if (s.acquire_streak.failed(host_now_us())) {
       s.channel->error("présentation : aucune image acquise depuis {} s sur une fenêtre visible",
                        kLostSurfaceUs / 1'000'000);
-      // La clé dit l'écran, pas la carte (C31-06) ; le chemin reste celui de la perte (relance qui recrée).
+      // The key says the screen, not the card; the path stays that of a loss (relaunch that recreates).
       return std::unexpected(
           Refusal{.code = RefusalCode::DeviceLost,
                   .detail = "surface de la fenêtre perdue (écran débranché ou sortie détruite)",
@@ -556,7 +555,7 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
   };
   s.resize_us = 0;
   const std::int64_t now = host_now_us();
-  // Suboptimale (present_level.h, suboptimal_settled) : refaite à taille égale seulement quand l'état dure.
+  // Suboptimal (present_level.h, suboptimal_settled): rebuilt at the same size only when the state lasts.
   if (!pl_vulkan_swapchain_suboptimal(s.swapchain)) {
     s.suboptimal_since_us = 0;
   } else if (s.suboptimal_since_us == 0) {
@@ -567,7 +566,7 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     if (out == s.swapchain_size) ++s.suboptimal_rebuilds;
     int w = out.width;
     int h = out.height;
-    // Suboptimale, libplacebo la refait même à taille égale.
+    // Suboptimal, libplacebo rebuilds it even at the same size.
     const bool resized = pl_swapchain_resize(s.swapchain, &w, &h);
     s.resize_us = std::max<std::int64_t>(host_now_us() - now, 1);
     ++s.resizes;
@@ -578,16 +577,15 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
     s.swapchain_size = out;
   }
   pl_swapchain_frame swframe{};
-  if (!s.start_frame(&swframe)) return not_shown();  // fenêtre cachée, surface perdue ou GPU perdu
+  if (!s.start_frame(&swframe)) return not_shown();  // window hidden, surface lost or GPU lost
   s.acquire_streak.reset();
   std::uint64_t made = 0;
   (void)pl_vulkan_swapchain_current(s.swapchain, &made);
   s.recreated_now = made - std::min(made, s.recreations);
   s.recreations = made;
   pl_frame_from_swapchain(&target, &swframe);
-  // B10-05 : la taille réellement prise par la swapchain (currentExtent imposé par la surface pendant un
-  // redimensionnement ou un changement d'échelle), pas celle demandée : sous-titres, OSD et interface
-  // se placent dans la cible de cette présentation.
+  // The size the swapchain really took (currentExtent imposed by the surface during a resize or a scale
+  // change), not the requested one: subtitles, OSD and interface are placed in this presentation's target.
   if (swframe.fbo != nullptr) out = OutputSize{swframe.fbo->params.w, swframe.fbo->params.h};
   return true;
 }
@@ -597,7 +595,7 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   const pl_gpu gpu = s.vk->gpu;
   const std::int64_t start = host_now_us();
   OutputSize out = size();
-  std::int64_t acquired = start;  // fin de l'acquisition de l'image de la swapchain
+  std::int64_t acquired = start;  // end of acquiring the swapchain image
   pl_frame target{};
   if (s.offscreen) {
     auto drawn = s.offscreen_target();
@@ -639,8 +637,8 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   target.overlays = overlays->all.data();
   target.num_overlays = static_cast<int>(overlays->all.size());
 
-  const pl_frame* shown = frame != nullptr ? &image : nullptr;  // rien à l'écran sans image décodée
-  // La composition gardée : seulement si d'autres présentations de la même image suivent.
+  const pl_frame* shown = frame != nullptr ? &image : nullptr;  // nothing on screen without a decoded frame
+  // The kept composition: only if other presentations of the same frame follow.
   bool kept = false;
   if (request.redraws_expected) {
     const ComposeState state{.crop = {target.crop.x0, target.crop.y0, target.crop.x1, target.crop.y1},
@@ -682,12 +680,12 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
                         .display_gpu_us = static_cast<std::int64_t>(s.display_frame_ns / 1000),
                         .presented = true};
   }
-  // Retour de présentation (placebo_feedback.h) : ce qui est revenu est relu, la présentation part avec
-  // son identifiant et sa demande de date.
+  // Presentation feedback (placebo_feedback.h): what has returned is read back, the presentation goes out
+  // with its identifier and its time request.
   const std::int64_t rendered = host_now_us();
   if (auto sent = s.present_frame(request.target_us); !sent) return std::unexpected(std::move(sent.error()));
   const std::int64_t submitted = host_now_us();
-  s.swap_buffers();  // attend les commandes des images en vol, pas l'écran (A10-14)
+  s.swap_buffers();  // waits for the commands of the frames in flight, not for the screen
   const std::int64_t presented = host_now_us();
   ScreenTiming timing{.acquire_us = acquired - start,
                       .render_us = submitted - acquired,

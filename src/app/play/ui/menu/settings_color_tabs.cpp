@@ -1,4 +1,4 @@
-// Sortie, couleurs et HDR du menu des paramètres (settings_color_tabs.h).
+// Output, colours and HDR of the settings menu (settings_color_tabs.h).
 #include "app/play/ui/menu/settings_color_tabs.h"
 
 #include <algorithm>
@@ -21,11 +21,11 @@ using panel::section;
 using render::grade_limits::kAnimePercent;
 
 namespace {
-// Les valeurs par défaut du grade : un curseur qui s'en écarte s'écrit en gras.
+// The grade's default values: a slider that departs from them is written in bold.
 const render::GradeSettings kGradeDefaults = PlaySettings{}.grade_values;
 }  // namespace
 
-// --- Vidéo > Général : sortie ---
+// --- Video > General: output ---
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Output"));
@@ -50,22 +50,21 @@ void output_section(PlaySettings& d, const SettingsChoices& choices) {
 #endif
 }
 
-// Un curseur en % du grade anime (100 % : la méthode telle que réglée), qui efface le panneau tant qu'il est
-// tenu.
+// A slider in % of the anime grade (100 %: the method as tuned), which fades out the panel while it is held.
 void percent_slider(const char* label, int& value, int reference, const char* body) {
   panel::slider(label, value, reference, kAnimePercent.lo, kAnimePercent.hi, std::format("{} %", value),
                 {.body = body});
 }
 
 static void colors_section(PlaySettings& d, bool source_hdr) {
-  // Tri de l'ADR 0012 : la méthode HDR anime (guidée, par plan) fait le rendu, en HDR comme en SDR. Restent
-  // ses trois dosages et les noirs profonds (le curseur est leur maximum, dans un épisode très clair :
-  // A38-16) ; l'intensité des LUT est dans l'Avancé (lut_section).
+  // The anime HDR method (guided, per shot) does the rendering, in HDR as in SDR. What remains are its three
+  // doses and the deep blacks (the slider is their maximum, in a very bright episode); the LUT strength is in
+  // Advanced (lut_section).
   section(i18n::tr("Colors"));
-  // Une source déjà HDR n'est pas gradée (source_fit.h) : ses couleurs restent celles du disque.
+  // A source already in HDR is not graded (source_fit.h): its colours stay those of the disc.
   ImGui::BeginDisabled(source_hdr);
   render::GradeSettings& g = d.grade_values;
-  // Deux curseurs par ligne, comme chez Dolphin.
+  // Two sliders per row, as in Dolphin.
   if (!panel::begin_grid("##couleurs")) {
     ImGui::EndDisabled();
     return;
@@ -94,8 +93,8 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     note(i18n::tr("Greyed out: the video is already HDR, it is shown without the anime grade."));
 }
 
-// Le limiteur de flashs (docs/flash-limiter.md) : hors de la zone HDR, il atténue en sortie SDR comme HDR,
-// sur toute source (render/flash_dim.h, avant le grade).
+// The flash limiter (docs/flash-limiter.md): outside the HDR area, it attenuates in SDR output as in HDR, on
+// any source (render/flash_dim.h, before the grade).
 static void flashes_section(PlaySettings& d) {
   section(i18n::tr("Flashes"));
   const PlaySettings defaults;
@@ -105,12 +104,12 @@ static void flashes_section(PlaySettings& d) {
                                  "from just before it starts. SDR and HDR output. Recommended: on.")});
 }
 
-// L'intensité des LUT de contraste et d'éclats (0 : la pile de référence), dans l'Avancé de l'onglet Image :
-// un réglage fin du look, qu'on touche après les couleurs.
+// The strength of the contrast and bright-light LUTs (0: the reference stack), in the Image tab's Advanced: a
+// fine tuning of the look, touched after the colours.
 static void lut_section(PlaySettings& d, bool source_hdr) {
   section(i18n::tr("LUT"));
   ImGui::BeginDisabled(source_hdr);
-  // Un curseur par ligne : dans un demi-encadré, deux côte à côte n'avaient plus la place de leur valeur.
+  // One slider per row: in a half box, two side by side no longer had room for their value.
   {
     const std::string contrast = panel::left(i18n::tr("LUT contrast"));
     panel::slider_int(contrast.c_str(), &d.look_contrast, -100, 100, std::to_string(d.look_contrast));
@@ -137,12 +136,12 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
   ImGui::EndDisabled();
 }
 
-// --- Curseur du grade ---
+// --- Grade slider ---
 
-// Un curseur sur un réglage du grade (double) ; true s'il a bougé. La valeur revient arrondie au
-// centième et bornée : le float du curseur à 0,8 vaut 0,800000012 en double, au-dessus de la borne
-// de check_grade_settings, et une valeur saisie au clavier (Ctrl + clic) peut sortir de la plage ;
-// l'une comme l'autre ferait refuser tout le grade.
+// A slider on a grade setting (double); true if it moved. The value comes back rounded to the hundredth and
+// bounded: the slider's float at 0.8 is 0.800000012 as a double, above check_grade_settings's bound, and a
+// value entered on the keyboard (Ctrl + click) can leave the range; either one would make the whole grade
+// refused.
 bool grade_slider(const char* label, double& value, core::Range<double> range) {
   auto shown = static_cast<float>(value);
   const std::string id = panel::left(label);
@@ -153,26 +152,26 @@ bool grade_slider(const char* label, double& value, core::Range<double> range) {
   return true;
 }
 
-// --- Vidéo > Image ---
+// --- Video > Image ---
 
-// Vidéo > Image : les couleurs et le limiteur de flashs (SDR comme HDR), puis le pic de l'écran, le blanc des
-// surfaces et les lumières vives, grisés en sortie SDR ; en avancé, les LUT.
+// Video > Image: the colours and the flash limiter (SDR as HDR), then the screen's peak, the surface white
+// and the bright lights, greyed in SDR output; in Advanced, the LUTs.
 
 void image_page(PlaySettings& d, const SettingsChoices& choices) {
   colors_section(d, choices.source_hdr);
   flashes_section(d);
-  panel::end_group();  // avant la zone grisée du HDR : un encadré ne se ferme pas dans une autre zone
+  panel::end_group();  // before the greyed HDR area: a box does not close in another area
   if (!choices.hdr_output)
     panel::wrapped(
         i18n::tr("The output is SDR: the HDR settings below apply when it is HDR (Video > General)."));
   ImGui::BeginDisabled(!choices.hdr_output);
   section(i18n::tr("Brightness"));
-  // Deux réglages par ligne, comme chez Dolphin. Le blanc des surfaces et les lumières vives sont ceux du
-  // grade anime : grisés sur une source déjà HDR, qu'il ne retouche pas.
+  // Two settings per row, as in Dolphin. The surface white and the bright lights are the anime grade's:
+  // greyed on a source already in HDR, which it does not touch.
   if (panel::begin_grid("##luminosite")) {
     panel::cell();
-    // Un seul curseur : son bout gauche, sous le plus bas des pics réglables, est « Auto », la crête que
-    // l'écran annonce.
+    // A single slider: its left end, below the lowest adjustable peak, is "Auto", the peak the screen
+    // announces.
     constexpr int kAutoNotch = limits::kTrueHdrPeak.lo - 100;
     int peak = d.true_hdr_peak == 0 ? kAutoNotch : d.true_hdr_peak;
     const std::string peak_id = panel::left(i18n::tr("Display peak"));
@@ -186,8 +185,8 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     panel::live_preview();
     panel::reset_on_right_click(d.true_hdr_peak, 0);
 #if defined(__linux__)
-    // Sous KDE, le pic est en nits du contenu : KWin les affiche × luminosité SDR / 203 (system_peak.cpp).
-    // Windows affiche le PQ d'une application tel quel : contenu = écran, rien à dire.
+    // Under KDE, the peak is in content nits: KWin displays them × SDR brightness / 203 (system_peak.cpp).
+    // Windows displays an application's PQ as it is: content = screen, nothing to say.
     const char* peak_text = i18n::tr(
         "How bright the brightest lights get, in content nits: KDE shows them brighter (× its SDR "
         "brightness / 203). Auto reads it from the display; set it by hand if highlights look "
@@ -199,7 +198,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
 #endif
     panel::tip(i18n::tr("Display peak"), peak_text);
     panel::slider_ends(i18n::tr("Auto"), i18n::tr("Bright"));
-    // Grisés sur une source HDR, la raison dans l'infobulle.
+    // Greyed on an HDR source, the reason in the tooltip.
     const std::string_view source_hdr =
         choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
     const PlaySettings defaults;
@@ -237,7 +236,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
       d.grade_values.emitters = defaults.grade_values.emitters;
     }
   }
-  panel::end_group();  // l'encadré se ferme dans la zone grisée
+  panel::end_group();  // the box closes in the greyed area
   ImGui::EndDisabled();
 
   panel::advanced_header();

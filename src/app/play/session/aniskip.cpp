@@ -1,4 +1,4 @@
-// L'opening et l'ending demandés à AniSkip (aniskip.h).
+// The opening and the ending requested from AniSkip (aniskip.h).
 #include "app/play/session/aniskip.h"
 
 #include <algorithm>
@@ -11,13 +11,13 @@
 
 namespace kirari::app::play {
 
-// --- Questions et réponses ---
+// --- Questions and answers ---
 
 namespace {
 
 constexpr int kAskSeconds = 10;
 
-// Une plage de la réponse : le type, le début et la fin en secondes, la durée de l'épisode soumis.
+// A range of the answer: the type, the start and the end in seconds, the length of the submitted episode.
 struct Submitted {
   std::string_view type;
   double start_s = 0.0;
@@ -64,7 +64,7 @@ EpisodeThemes aniskip_themes(std::string_view answer, double length_s) {
     if (!submitted) continue;
     const auto range = range_of(*submitted, length_s);
     if (!range) continue;
-    // Une plage « op » l'emporte sur « mixed-op » (générique sur l'action, moins sûr à passer).
+    // An "op" range wins over "mixed-op" (theme over the action, less safe to skip).
     const auto keep = [&](std::optional<ThemeRange>& slot, bool& mixed, bool is_mixed) {
       if (slot && !(mixed && !is_mixed)) return;
       slot = range;
@@ -78,7 +78,7 @@ EpisodeThemes aniskip_themes(std::string_view answer, double length_s) {
   return themes;
 }
 
-// --- Réseau ---
+// --- Network ---
 
 std::expected<EpisodeThemes, Refusal> ask_aniskip(int mal_id, int episode, std::int64_t duration_us,
                                                   const std::stop_token& stop) {

@@ -1,5 +1,5 @@
-// L'onglet Export (settings_export.h) : tailles et codecs proposés, vérification du fichier de sortie,
-// chaîne et encodage, puis l'onglet.
+// The Export tab (settings_export.h): sizes and codecs offered, output file check, chain and encoding, then
+// the tab.
 #include "app/play/ui/menu/settings_export.h"
 
 #include <algorithm>
@@ -28,9 +28,9 @@ using panel::section;
 
 namespace {
 
-// --- Tailles et codecs ---
+// --- Sizes and codecs ---
 
-// Au-delà, l'arrondi du MKV à la milliseconde se voit dans les écarts entre images.
+// Beyond this, the MKV's rounding to the millisecond shows in the gaps between frames.
 constexpr int kExactRateFps = 100;
 
 constexpr std::array<int, 6> kHeights{kExportChainHeight, kExportSourceHeight, 720, 1080, 1440, 2160};
@@ -59,13 +59,13 @@ const char* codec_note(exporter::Codec codec) {
   return "";
 }
 
-// --- Fichier de sortie ---
+// --- Output file ---
 
 void copy_path(std::array<char, 4096>& to, const std::string& text) {
   copy_text(to, text);
 }
 
-// Ce qui empêche d'exporter vers ce fichier, ou rien.
+// What prevents exporting to this file, or nothing.
 std::string path_problem(const std::filesystem::path& output, const std::filesystem::path& source,
                          exporter::Codec codec) {
   std::error_code error;
@@ -80,7 +80,7 @@ std::string path_problem(const std::filesystem::path& output, const std::filesys
   return {};
 }
 
-// Le verdict sur le chemin de sortie, recalculé au plus une fois par seconde ou quand il change.
+// The verdict on the output path, recomputed at most once per second or when it changes.
 const ExportDraft::PathCheck& checked_path(ExportDraft& draft, const std::filesystem::path& output,
                                            const std::filesystem::path& source, exporter::Codec codec) {
   ExportDraft::PathCheck& seen = draft.check;
@@ -99,9 +99,9 @@ const ExportDraft::PathCheck& checked_path(ExportDraft& draft, const std::filesy
   return seen;
 }
 
-// --- Chaîne et encodage ---
+// --- Chain and encoding ---
 
-// Un en-tête repliable neutre : l'accent plein le rendait plus voyant que le bouton Exporter.
+// A neutral collapsing header: the full accent made it more striking than the Export button.
 bool neutral_header(const char* label) {
   ImGui::PushStyleColor(ImGuiCol_Header, theme::kRaised);
   ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme::kRaisedHover);
@@ -111,16 +111,16 @@ bool neutral_header(const char* label) {
   return open;
 }
 
-// La chaîne de l'export : les onglets Agrandissement et Interpolation, sans les limites de l'écran.
+// The export's chain: the Upscaling and Interpolation tabs, without the screen's limits.
 void chain_headers(ExportJob& job, const SettingsChoices& choices) {
   SettingsChoices chain_choices = choices;
   chain_choices.display_hz = 0.0;
-  chain_choices.slow_networks = false;  // l'export n'a pas à tenir la lecture
+  chain_choices.slow_networks = false;  // the export does not have to keep up with playback
   if (neutral_header(i18n::tr("Upscaling"))) {
     ImGui::PushID("export-image");
     image_tab(job.chain, chain_choices);
     upscale_advanced(job.chain, chain_choices);
-    panel::end_group();  // l'encadré ouvert est une fenêtre fille : il se ferme avant le PopID
+    panel::end_group();  // the open box is a child window: it closes before PopID
     ImGui::PopID();
   }
   if (neutral_header(i18n::tr("Interpolation"))) {
@@ -144,7 +144,7 @@ const char* range_label(ExportRange range) {
   return "";
 }
 
-// Le grade HDR anime du fichier, réglé ici à part de la lecture, et le format qui le porte.
+// The file's anime HDR grade, set here apart from playback, and the format that carries it.
 void grade_section(ExportJob& job, bool source_hdr) {
   section(i18n::tr("HDR anime grade"));
   ImGui::BeginDisabled(source_hdr);
@@ -170,7 +170,7 @@ void grade_section(ExportJob& job, bool source_hdr) {
         i18n::tr("Without the grade the file keeps the picture of the chain, in the source's colors (SDR)."));
     return;
   }
-  // H.264 n'a que 8 bits : le PQ y ferait des paliers, l'export y sort toujours en SDR.
+  // H.264 only has 8 bits: PQ would make steps there, the export always comes out in SDR in it.
   if (!export_range_allowed(job.range, job.codec) ||
       (job.range == ExportRange::Auto && job.codec == exporter::Codec::H264)) {
     note(i18n::tr("H.264 has 8 bits, too few for HDR10 without banding: the graded file comes out in SDR."));
@@ -183,7 +183,7 @@ void grade_section(ExportJob& job, bool source_hdr) {
                      "out."));
 }
 
-// Le codec, la qualité et la cadence fixe du fichier exporté.
+// The codec, the quality and the fixed frame rate of the exported file.
 void encoding_section(ExportJob& job, double source_fps) {
   section(i18n::tr("Encoding"));
   if (panel::combo(i18n::tr("Codec"), codec_label(job.codec))) {
@@ -206,7 +206,7 @@ void encoding_section(ExportJob& job, double source_fps) {
   if (job.codec != exporter::Codec::Lossless)
     note(i18n::tr(
         "Very high aims for a picture identical to playback; High and Standard make smaller files."));
-  // Sans interpolation, chaque image source sort telle quelle : la cadence est fixe de toute façon.
+  // Without interpolation, each source frame comes out as it is: the frame rate is fixed anyway.
   const Factor exported = export_factor(job.chain, source_fps);
   ImGui::BeginDisabled(exported.num <= exported.den);
   ImGui::Checkbox(i18n::tr("Constant frame rate"), &job.constant_rate);
@@ -219,7 +219,7 @@ void encoding_section(ExportJob& job, double source_fps) {
 
 }  // namespace
 
-// --- L'onglet ---
+// --- The tab ---
 
 void export_experimental_note() {
   note(i18n::tr("The export is not finished yet: a file can come out wrong or the export can stop."));
@@ -228,7 +228,7 @@ void export_experimental_note() {
 
 namespace {
 
-// Au-delà de 60 i/s, bien des téléviseurs et téléphones refusent ou saccadent.
+// Beyond 60 fps, many TVs and phones refuse or stutter.
 void rate_warning(media::Rational rate) {
   if (rate.den <= 0 || rate.num <= 60 * rate.den) return;
   ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
@@ -244,7 +244,7 @@ void export_button(ExportDraft& draft, std::vector<Input>& actions) {
   if (!draft.ready) return;
   const ExportDraft::Ready& ready = *draft.ready;
   ImGui::BeginDisabled(ready.blocked);
-  // Un fichier existant n'est remplacé que sur un bouton qui le dit (P3.92).
+  // An existing file is only replaced through a button that says so.
   if (ImGui::Button(ready.replace ? i18n::tr("Replace the file and export") : i18n::tr("Start export"))) {
     actions.emplace_back(StartExport{.job = ready.job});
   }
@@ -253,13 +253,13 @@ void export_button(ExportDraft& draft, std::vector<Input>& actions) {
 
 void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices) {
   draft.ready.reset();
-  if (choices.source_file.empty()) {  // l'écran d'accueil : aucune vidéo à exporter
+  if (choices.source_file.empty()) {  // the home screen: no video to export
     note(i18n::tr("Open a video: the export uses its settings and is named next to it."));
     return;
   }
   ExportJob& job = draft.job;
-  // Une autre vidéo (glisser-déposer, fichier suivant) : la chaîne, le nom proposé et un chemin
-  // saisi pour la précédente ne valent plus.
+  // Another video (drag and drop, next file): the chain, the proposed name and a path entered for the
+  // previous one no longer hold.
   if (draft.source != choices.source_file) {
     draft.source = choices.source_file;
     draft.chain_set = false;
@@ -273,8 +273,8 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
   const ExportSize source{.width = choices.source_width, .height = choices.source_height};
   const ExportSize chain = chain_output(job.chain, source.width, source.height);
 
-  // La taille et l'encodage côte à côte, comme chez Dolphin, puis le fichier et son bouton ; la chaîne,
-  // réglée comme la lecture par défaut, passe dans l'Avancé.
+  // The size and the encoding side by side, as in Dolphin, then the file and its button; the chain, set like
+  // playback by default, goes into Advanced.
   if (!panel::begin_boxes()) return;
   panel::next_box();
   section(i18n::tr("Resolution"));
@@ -300,7 +300,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     note(i18n::tr("Below the playback output, libplacebo scales down with its best filter (EWA Lanczos)."));
   }
 
-  // Le grade sous la taille, dans la même colonne : l'encodage, plus haut, tient seul l'autre.
+  // The grade under the size, in the same column: the encoding, higher up, holds the other one on its own.
   grade_section(job, choices.source_hdr);
   panel::next_box();
   encoding_section(job, choices.source_fps);
@@ -314,7 +314,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     copy_path(draft.path, core::to_utf8(default_export_path(choices.source_file, size, rate)));
     draft.named_for = named;
   }
-  // Un champ sur toute la largeur, son bouton à droite : le titre de l'encadré dit ce que c'est.
+  // A field over the whole width, its button on the right: the box's title says what it is.
   const ImGuiStyle& style = ImGui::GetStyle();
   ImGui::SetNextItemWidth(-(ImGui::CalcTextSize(i18n::tr("Suggested name")).x + 2.0F * style.FramePadding.x +
                             style.ItemSpacing.x));
@@ -324,7 +324,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     draft.path_edited = false;
     draft.named_for.clear();
   }
-  // P3.92 : un nom seul, ou un chemin relatif, se lit depuis le dossier de la source.
+  // A name alone, or a relative path, is read from the source's folder.
   std::filesystem::path output = core::path_from_utf8(draft.path.data());
   if (!output.empty() && output.is_relative()) output = choices.source_file.parent_path() / output;
   const ExportDraft::PathCheck& seen = checked_path(draft, output, choices.source_file, job.codec);

@@ -1,4 +1,4 @@
-// La connexion d'un compte depuis le menu (list_login_job.h).
+// Connecting an account from the menu (list_login_job.h).
 #include "app/play/session/list_login_job.h"
 
 #include <expected>
@@ -13,14 +13,14 @@
 namespace kirari::app::play {
 namespace {
 
-// La page que le navigateur montre au retour de MyAnimeList : Kirari reprend la main, et le menu dit si la
-// connexion a abouti (la page part avant l'échange du code).
+// The page the browser shows on return from MyAnimeList: Kirari takes back control, and the menu says whether
+// the connection succeeded (the page goes out before the code exchange).
 constexpr std::string_view kReturnPage =
     "<!doctype html><meta charset=utf-8><title>Kirari</title>"
     "<body style=\"font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:20vh\">"
     "<h1>Kirari</h1><p>Back to Kirari. You can close this tab.</p></body>";
 
-// Ce que le menu dit d'une connexion refusée ; le détail, en français, va au journal.
+// What the menu says about a refused connection; the detail, in French, goes to the log.
 std::string login_failure(ListService service, const Refusal& refusal) {
   if (signed_out(refusal)) return i18n::tr("the service refused the key; connect again");
   if (refusal.code == RefusalCode::FieldOutOfRange)
@@ -58,7 +58,7 @@ ListAccounts ListLoginJob::accounts() const {
 void ListLoginJob::launch(ListService service, std::function<void(const std::stop_token&)> work,
                           std::optional<std::stop_source> browser) {
   browser_wait_.request_stop();
-  thread_ = {};  // l'essai précédent, arrêté : il ne fait plus que rendre la main
+  thread_ = {};  // the previous attempt, stopped: it only hands back control
   {
     const std::scoped_lock lock(mutex_);
     state_.busy = service;
@@ -106,7 +106,7 @@ void ListLoginJob::paste_anilist(std::string pasted) {
 
 std::string ListLoginJob::start_mal() {
   const MalLogin login = new_mal_login();
-  // Pas const : le lambda mutable qui la copie l'arrête (request_stop), ce que MSVC refuse sur un const.
+  // Not const: the mutable lambda that copies it stops it (request_stop), which MSVC refuses on a const.
   std::stop_source wait;  // NOLINT(misc-const-correctness)
   launch(
       ListService::MyAnimeList,
@@ -121,7 +121,7 @@ std::string ListLoginJob::start_mal() {
         }
         if (stop.stop_requested())
           return finish(ListService::MyAnimeList, refuse(RefusalCode::Cancelled, ""));
-        // Le port pris ou l'attente arrêtée par un collage : l'adresse collée tient lieu de retour.
+        // The port taken or the wait stopped by a paste: the pasted address stands in for the return.
         const std::string returned = back ? *back : pasted.value_or(std::string());
         if (!back && !pasted) return finish(ListService::MyAnimeList, std::unexpected(back.error()));
         const auto code = mal_returned_code(returned, login);

@@ -1,4 +1,4 @@
-// Les modèles dérivés et leur purge ; le contrat est dans derived_model.h.
+// The derived models and their purge; the contract is in derived_model.h.
 #include "app/play/engines/derived_model.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@
 namespace kirari::app::play {
 namespace {
 
-// « 1920x1088 » en tête de text, suivi d'un tiret : rend la taille, ou rien.
+// "1920x1088" at the head of text, followed by a dash: returns the size, or nothing.
 std::string_view size_token(std::string_view text) {
   const auto digits = [&](std::size_t from) {
     std::size_t at = from;
@@ -33,9 +33,9 @@ std::string_view size_token(std::string_view text) {
   return text.substr(0, end);
 }
 
-// Un dérivé de prefix (« <source>-<suffixe>- ») : « t<version>-<empreinte>.onnx » après lui, ou
-// « <empreinte>.onnx » pour un dérivé d'avant les versions (A36-04). Le dérivé d'un suffixe plus long
-// (« window-half » derrière « window ») n'en est pas un.
+// A derivative of prefix ("<source>-<suffix>-"): "t<version>-<fingerprint>.onnx" after it, or
+// "<fingerprint>.onnx" for a derivative from before the versions. The derivative of a longer suffix
+// ("window-half" behind "window") is not one.
 bool derived_name(std::string_view name, std::string_view prefix) {
   constexpr std::string_view kExtension = ".onnx";
   constexpr std::size_t kSha = 16;
@@ -56,7 +56,7 @@ bool derived_name(std::string_view name, std::string_view prefix) {
 }
 
 struct SizedGroup {
-  // L'origine de l'horloge des fichiers peut être dans le futur (2174 avec libstdc++) : partir du minimum.
+  // The file clock's origin may be in the future (2174 with libstdc++): start from the minimum.
   std::filesystem::file_time_type served = std::filesystem::file_time_type::min();
   std::vector<std::filesystem::path> files;
 };
@@ -70,8 +70,8 @@ int purge_sized_derivatives(const std::filesystem::path& dir, std::string_view f
     if (stem.size() < 16) return 0;
     sha16 = std::string_view(stem).substr(stem.size() - 16);
   }
-  // Une fin de nom qui n'est pas une empreinte (le manifeste de RIFE finit par sa sortie) : rien n'est
-  // retiré, sans quoi chaque fichier qui ne la porte pas passerait pour celui d'une source remplacée.
+  // A name ending that is not a fingerprint (RIFE's manifest ends with its output): nothing is removed,
+  // otherwise each file that does not carry it would pass for that of a replaced source.
   if (sha16.size() != 16 ||
       !std::ranges::all_of(sha16, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }))
     return 0;
@@ -114,14 +114,14 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
                                                             const ModelTransform& transform) {
   auto sha = onnx::sha256_file_known(source);
   if (!sha) return std::unexpected(std::move(sha.error()));
-  // La version des transformations entre dans le nom (A36-04) : un correctif de with_motion_outputs,
-  // with_drba_motion_outputs ou with_fixed_dims refait les dérivés au lieu de reprendre les anciens.
+  // The transformations' version enters the name: a fix of with_motion_outputs, with_drba_motion_outputs or
+  // with_fixed_dims redoes the derivatives instead of taking over the old ones.
   const std::string prefix = std::format("{}-{}-", core::to_utf8(source.stem()), suffix);
   std::filesystem::path target =
       dir /
       core::path_from_utf8(std::format("{}t{}-{}.onnx", prefix, kDerivedModelVersion, sha->substr(0, 16)));
   std::error_code error;
-  // Un fichier vide ou illisible n'est pas un modèle : un reste d'un arrêt brutal se refait.
+  // An empty or unreadable file is not a model: a leftover from an abrupt stop is redone.
   if (const auto size = std::filesystem::file_size(target, error); !error && size > 0) return target;
 
   auto model = onnx::read_onnx_bytes(source);
@@ -130,7 +130,8 @@ std::expected<std::filesystem::path, Refusal> derived_model(const std::filesyste
   if (!derived) return std::unexpected(std::move(derived.error()));
 
   if (auto written = core::write_atomic(target, *derived); !written) return std::unexpected(written.error());
-  // Les dérivés d'avant du même modèle et du même suffixe (autre source, autre version) ne servent plus.
+  // The earlier derivatives of the same model and the same suffix (another source, another version) no longer
+  // serve.
   std::filesystem::directory_iterator it(dir, error);
   for (; !error && it != std::filesystem::directory_iterator(); it.increment(error)) {
     const std::string name = core::to_utf8(it->path().filename());

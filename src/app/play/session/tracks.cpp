@@ -1,4 +1,4 @@
-// Les pistes et les langues telles que la barre et le menu les montrent ; le contrat est dans tracks.h.
+// Tracks and languages as the bar and the menu show them; the contract is in tracks.h.
 #include "app/play/session/tracks.h"
 
 #include <algorithm>
@@ -15,8 +15,8 @@
 namespace kirari::app::play {
 namespace {
 
-// La seule table des noms de langue : une ligne par langue, les autres formes (« ja », « fra »,
-// « zho ») s'y ramènent par media::canonical_language.
+// The only table of language names: one line per language, the other forms ("ja", "fra", "zho") are brought
+// back to it by media::canonical_language.
 constexpr std::array<Language, 20> kLanguages{{
     {.code = "jpn", .name = "Japanese", .menu = true},
     {.code = "fre", .name = "French", .menu = true},
@@ -46,7 +46,7 @@ constexpr auto kMenuLanguages = [] {
   return menu;
 }();
 
-// La langue primaire en minuscules (« en-US » : « en »).
+// The primary language in lowercase ("en-US": "en").
 std::string primary(std::string_view tag) {
   return core::ascii_lower(tag.substr(0, tag.find_first_of("-_")));
 }
@@ -103,10 +103,10 @@ std::optional<int> next_audio(const TrackMenu& menu) {
 }
 
 std::optional<TrackLike> track_like(const media::TrackInfo& track) {
-  // La langue comme le choix automatique la lit : la balise, sinon le titre (« Français » sur une piste « und
-  // »).
+  // The language as the automatic choice reads it: the tag, otherwise the title ("Français" on an "und"
+  // track).
   std::string language = media::track_language(track);
-  if (language_name(language).empty()) return std::nullopt;  // absente ou « und »
+  if (language_name(language).empty()) return std::nullopt;  // missing or "und"
   return TrackLike{.language = std::move(language), .title = track.title};
 }
 

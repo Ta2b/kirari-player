@@ -1,5 +1,5 @@
-// Les ressources du processus au journal : le contrat est dans resource_usage.h ; ici, leur lecture sous
-// Linux (/proc/self) et Windows, et le fil qui les relève toutes les 5 minutes.
+// The process's resources in the log: the contract is in resource_usage.h; here, reading them under Linux
+// (/proc/self) and Windows, and the thread that samples them every 5 minutes.
 #include "app/play/player/resource_usage.h"
 
 #include <atomic>
@@ -26,7 +26,7 @@
 #ifdef _WIN32
 #include <malloc.h>  // _heapmin
 #include <windows.h>
-// windows.h d'abord : psapi.h en dépend.
+// windows.h first: psapi.h depends on it.
 #include <psapi.h>
 #include <tlhelp32.h>
 #endif
@@ -36,7 +36,7 @@ namespace kirari::app::play {
 namespace {
 
 #ifdef __linux__
-// « VmRSS:   812345 kB » : la valeur en octets ; rien si le champ manque.
+// "VmRSS:   812345 kB": the value in bytes; nothing if the field is missing.
 std::optional<std::uint64_t> status_kib(std::string_view text, std::string_view field) {
   const auto at = text.find(field);
   if (at == std::string_view::npos) return std::nullopt;
@@ -71,8 +71,8 @@ ProcessResources process_resources() {
     ++fds;
   if (!error) out.handles = fds;
 #elif defined(_WIN32)
-  // C34-14 : la charge privée, pas l'ensemble de travail, que Windows rogne (fenêtre réduite, pression
-  // mémoire) : une fuite lente s'y cacherait entre deux relevés de la règle « en hausse de 50 % ».
+  // The private commit, not the working set, which Windows trims (minimized window, memory pressure): a slow
+  // leak would hide there between two samples of the "up by 50 %" rule.
   PROCESS_MEMORY_COUNTERS_EX counters{};
   auto* plain = reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters);  // NOLINT(*-reinterpret-cast)
   if (K32GetProcessMemoryInfo(GetCurrentProcess(), plain, sizeof(counters)))
@@ -99,8 +99,8 @@ std::string describe(const ProcessResources& resources) {
   if (resources.resident_bytes)
     add(std::format("mémoire {:.0f} Mio", static_cast<double>(*resources.resident_bytes) / kMib));  // i18n-ok
   if (resources.threads) add(std::format("{} threads", *resources.threads));
-  if (resources.handles) add(std::format("{} descripteurs", *resources.handles));  // i18n-ok : journal
-  return out.empty() ? std::string("inconnues") : out;                             // i18n-ok : journal
+  if (resources.handles) add(std::format("{} descripteurs", *resources.handles));  // i18n-ok: log
+  return out.empty() ? std::string("inconnues") : out;                             // i18n-ok: log
 }
 
 namespace {
@@ -116,20 +116,20 @@ DeviceMemoryReader& reader_slot() {
 }
 
 std::string device_memory_text() {
-  const std::scoped_lock lock(reader_mutex());  // la chaîne ne se ferme pas pendant la lecture
+  const std::scoped_lock lock(reader_mutex());  // the chain does not close during playback
   if (!reader_slot()) return {};
   const auto memory = reader_slot()();
   if (!memory) return {};
   constexpr double kMib = 1024.0 * 1024.0;
-  return std::format(", mémoire vidéo {:.0f} / {:.0f} Mio",  // i18n-ok : journal
+  return std::format(", mémoire vidéo {:.0f} / {:.0f} Mio",  // i18n-ok: log
                      static_cast<double>(memory->first) / kMib, static_cast<double>(memory->second) / kMib);
 }
 
 }  // namespace
 
 namespace {
-// Chaque chaîne ouverte : le relevé suivant devient la référence de la dérive (C33-02). L'accueil, relevé
-// avant la première chaîne, ne fait pas crier à la fuite pendant toute la séance.
+// Each opened chain: the next sample becomes the drift's reference. The home screen, sampled before the first
+// chain, does not make the whole session cry leak.
 std::atomic<std::uint64_t>& chains_opened() {
   static std::atomic<std::uint64_t> opened{0};
   return opened;
@@ -147,16 +147,16 @@ std::string resource_drift(const ProcessResources& first, const ProcessResources
   std::string out;
   if (first.resident_bytes && now.resident_bytes && *first.resident_bytes > 0 &&
       static_cast<double>(*now.resident_bytes) > kDrift * static_cast<double>(*first.resident_bytes))
-    out += std::format("mémoire résidente {} Mio contre {} au premier relevé",  // i18n-ok : journal
+    out += std::format("mémoire résidente {} Mio contre {} au premier relevé",  // i18n-ok: log
                        *now.resident_bytes >> 20U, *first.resident_bytes >> 20U);
   if (first.handles && now.handles && *first.handles > 0 &&
       static_cast<double>(*now.handles) > kDrift * static_cast<double>(*first.handles))
-    out += std::format("{}{} descripteurs contre {} au premier relevé",  // i18n-ok : journal
+    out += std::format("{}{} descripteurs contre {} au premier relevé",  // i18n-ok: log
                        out.empty() ? "" : ", ", *now.handles, *first.handles);
-  // Les fils : le seul signal d'un fil abandonné ou oublié (C33-02).
+  // The threads: the only signal of an abandoned or forgotten thread.
   if (first.threads && now.threads && *first.threads > 0 &&
       static_cast<double>(*now.threads) > kDrift * static_cast<double>(*first.threads))
-    out += std::format("{}{} threads contre {} au premier relevé",  // i18n-ok : journal
+    out += std::format("{}{} threads contre {} au premier relevé",  // i18n-ok: log
                        out.empty() ? "" : ", ", *now.threads, *first.threads);
   return out;
 }
@@ -172,14 +172,14 @@ void return_free_memory() {
 ResourcesAfterTeardown::~ResourcesAfterTeardown() {
   screen_.release_ring();
   return_free_memory();
-  log_channel("app")->info("ressources après la fermeture de la chaîne : {}",  // i18n-ok : journal
+  log_channel("app")->info("ressources après la fermeture de la chaîne : {}",  // i18n-ok: log
                            describe(process_resources()));
 }
 
 std::jthread start_resource_log() {
   auto started = start_thread(
       "resources", ThreadReport([](const Refusal& refused) {
-        log_channel("app")->warn("ressources : {}", refused.detail);  // i18n-ok : journal
+        log_channel("app")->warn("ressources : {}", refused.detail);  // i18n-ok: log
       }),
       [](const std::stop_token& stop, const ThreadReport&) {
         std::mutex mutex;
@@ -199,7 +199,7 @@ std::jthread start_resource_log() {
           if (!first) first = now;
           log_channel("app")->info("ressources : {}{}", describe(now), device_memory_text());  // i18n-ok
           if (const std::string drift = resource_drift(*first, now); !drift.empty())
-            log_channel("app")->warn("ressources en hausse : {}", drift);  // i18n-ok : journal
+            log_channel("app")->warn("ressources en hausse : {}", drift);  // i18n-ok: log
         }
       });
   if (started) return std::move(*started);

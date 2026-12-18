@@ -1,5 +1,5 @@
-// La place des sous-titres dans la sortie : la cible des demandes à subs, et la demande refaite pour l'image
-// à l'écran quand cette place change.
+// The placement of subtitles in the output: the target of the requests to subs, and the request redone for
+// the frame on screen when this placement changes.
 #include "app/play/session/session.h"
 #include "app/play/ui/controls.h"
 
@@ -17,16 +17,16 @@ subs::RenderTarget Session::subtitle_target(OutputSize size) {
           .line_lift = line_lift_};
 }
 
-// Les réponses gardées sont à l'ancienne place : l'image à l'écran redemande les siennes, en pause aussi
-// (sans cela une réplique reste étirée à l'ancienne taille, ou sous la barre, jusqu'à la reprise) ; les
-// images suivantes sont demandées à la nouvelle.
+// The kept answers are at the old placement: the frame on screen requests its own again, while paused too
+// (otherwise a line stays stretched at the old size, or under the bar, until playback resumes); the following
+// frames are requested at the new one.
 void Session::place_subtitles(const UiFrame& ui) {
   const OutputSize size = screen_.size();
   if (!config_.subtitles || size.width <= 0 || size.height <= 0) return;
   const float lift = line_lift(ui.draw != nullptr ? ui.bottom : 0, size.height);
   if (lift == line_lift_ && (size == placed_size_ || placed_size_ == OutputSize{})) return;
   line_lift_ = lift;
-  placed_size_ = size;  // une seule demande par changement, même si elle doit attendre une réponse
+  placed_size_ = size;  // a single request per change, even if it must wait for an answer
   if (current_) request_subtitles(*current_);
 }
 

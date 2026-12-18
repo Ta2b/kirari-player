@@ -1,4 +1,4 @@
-// Les polices livrées pour les sous-titres ; le contrat est dans subtitle_fonts.h.
+// The fonts shipped for subtitles; the contract is in subtitle_fonts.h.
 #include "app/play/session/subtitle_fonts.h"
 
 #include <cstddef>
@@ -22,8 +22,8 @@ std::span<const std::byte> bytes(std::string_view data) {
   return std::as_bytes(std::span(data));
 }
 
-// family est installée : fontconfig la connaît sous ce nom exact. Sans fontconfig (Windows, macOS), le
-// système a les polices courantes, Trebuchet MS comprise.
+// family is installed: fontconfig knows it under this exact name. Without fontconfig (Windows, macOS), the
+// system has the common fonts, Trebuchet MS included.
 bool system_has_family(std::string_view family) {
 #if KIRARI_WITH_FONTCONFIG
   const std::string name(family);
@@ -58,13 +58,13 @@ subs::RendererOptions with_subtitle_fonts(subs::RendererOptions options) {
   options.bundled.push_back({.name = "GandhiSans-Italic.otf", .data = bytes(kGandhiSansItalic)});
   options.bundled.push_back({.name = "GandhiSans-Bold.otf", .data = bytes(kGandhiSansBold)});
   options.bundled.push_back({.name = "GandhiSans-BoldItalic.otf", .data = bytes(kGandhiSansBoldItalic)});
-  // Une police absente d'un fichier ASS retombe sur Gandhi Sans plutôt que sur la police système du moment.
+  // A font missing from an ASS file falls back to Gandhi Sans rather than to the system font of the moment.
   options.default_family = std::string(kSubtitleFamily);
-  // Dernier recours de libass quand ni la police demandée ni celles du système n'ont le glyphe (japonais sur
-  // un Linux sans police CJK).
+  // libass's last resort when neither the requested font nor the system's have the glyph (Japanese on a Linux
+  // without a CJK font).
   if (options.default_font.empty()) options.default_font = bundled_cjk_font();
-  // Trebuchet MS, la police des sous-titres de Crunchyroll et d'ADN, n'est livrée qu'avec Windows et macOS.
-  // Ailleurs, Gandhi Sans, du même dessin, élargie pour garder la longueur des lignes.
+  // Trebuchet MS, the subtitle font of Crunchyroll and ADN, only ships with Windows and macOS. Elsewhere,
+  // Gandhi Sans, of the same design, widened to keep the length of the lines.
   if (!system_has_family(kCrunchyrollFamily)) {
     options.substitutes.push_back({.family = std::string(kCrunchyrollFamily),
                                    .replacement = std::string(kSubtitleFamily),

@@ -1,6 +1,6 @@
-// Lecture minimale d'un JSON connu, sans bibliothèque : le JSON de KWin (system_peak.cpp), les réponses
-// d'AniList et d'AniSkip (aniskip.h). On y cherche une clé et sa valeur, jamais un document entier ; une
-// réponse inattendue donne « rien », pas une erreur.
+// Minimal reading of a known JSON, without a library: KWin's JSON (system_peak.cpp), the answers from AniList
+// and AniSkip (aniskip.h). We look for a key and its value in it, never a whole document; an unexpected
+// answer gives "nothing", not an error.
 #pragma once
 
 #include <cstddef>
@@ -10,22 +10,23 @@
 
 namespace kirari::app::play {
 
-// Le nombre qui suit « "key": » dans text (la première clé de ce nom) ; rien sans clé, ou pour null.
+// The number that follows ""key":" in text (the first key with this name); nothing without the key, or for
+// null.
 std::optional<double> json_number(std::string_view text, std::string_view key);
 
-// La chaîne qui suit « "key": », sans ses guillemets ni ses échappements lus (une clé ou un code ne s'en sert
-// pas) ; rien sans clé ou si la valeur n'est pas une chaîne.
+// The string that follows ""key":", without its quotes and without reading its escapes (a key or a code does
+// not use them); nothing without the key or if the value is not a string.
 std::optional<std::string_view> json_string(std::string_view text, std::string_view key);
 
-// La même chaîne, ses échappements lus (\n, \", \uXXXX et ses paires en UTF-8) : un texte à montrer, comme
-// un titre d'AniList. Rien sans clé, si la valeur n'est pas une chaîne ou si un échappement est faux.
+// The same string, its escapes read (\n, \", \uXXXX and its pairs into UTF-8): a text to show, like an
+// AniList title. Nothing without the key, if the value is not a string or if an escape is wrong.
 std::optional<std::string> json_text(std::string_view text, std::string_view key);
 
-// L'objet JSON qui contient la position at : de l'accolade ouvrante à sa fermante (les chaînes comprises) ;
-// vide s'il n'y en a pas.
+// The JSON object that contains the position at: from the opening brace to its closing one (strings
+// included); empty if there is none.
 std::string_view json_enclosing_object(std::string_view json, std::size_t at);
 
-// text entre guillemets, pour une requête : \", \\ et les caractères de contrôle échappés.
+// text in quotes, for a request: \", \\ and control characters escaped.
 std::string json_quoted(std::string_view text);
 
 }  // namespace kirari::app::play

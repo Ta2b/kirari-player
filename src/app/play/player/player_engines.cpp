@@ -1,5 +1,5 @@
-// Les moteurs d'une lecture : le contrat est dans player_engines.h ; ici, l'attente d'une construction avec
-// la fenêtre vivante, le chargement et ses replis, les variantes de SPAN, RIFE fusionné et DistilDRBA.
+// A playback's engines: the contract is in player_engines.h; here, waiting for a build with the window alive,
+// loading and its fallbacks, the SPAN variants, fused RIFE and DistilDRBA.
 #include "app/play/player/player_engines.h"
 
 #include <algorithm>
@@ -47,28 +47,27 @@
 
 namespace kirari::app::play {
 
-// --- Attente d'une construction ---
+// --- Waiting for a build ---
 
 namespace {
 
-// Une perte de précision mesurée à ce PSNR ou plus contre le calcul en float ne se voit pas : moins d'un
-// demi-pas d'un code 8 bits en moyenne.
+// A precision loss measured at this PSNR or more against the float computation is not visible: less than half
+// a step of an 8-bit code on average.
 constexpr double kInvisibleLossDb = 60.0;
 
-// Une construction plus courte ne montre rien : un moteur du cache revient tout de suite.
+// A shorter build shows nothing: an engine from the cache comes back at once.
 constexpr std::int64_t kQuietBuildUs = 250'000;
-// Pendant une construction, la superposition est redessinée 10 fois par seconde au plus : le GPU
-// sert à mesurer les tactiques.
+// During a build, the overlay is redrawn 10 times per second at most: the GPU is busy measuring tactics.
 constexpr std::int32_t kBuildFrameMs = 100;
 
-// Une vidéo glissée pendant une préparation : gardée pour la lecture, qui passe à elle (A08-08). Vrai si c'en
-// est une ; des sous-titres ou autre chose sont écartés au journal, la chaîne n'est pas encore ouverte.
+// A video dropped during a preparation: kept for playback, which moves to it. True if it is one; subtitles or
+// anything else are set aside in the log, the chain is not open yet.
 bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dropped_video,
                const std::filesystem::path& current) {
   const std::optional<Dropped> drop = dropped(event);
   if (!drop) return false;
-  // La vidéo déjà en préparation (un second double-clic impatient) : rien à changer, la construction
-  // en cours, minutes de travail, ne doit pas être détruite pour recommencer sur le même fichier.
+  // The video already being prepared (an impatient second double-click): nothing to change, the build in
+  // progress, minutes of work, must not be destroyed to start again on the same file.
   if (drop->kind == DropKind::Video && same_video_file(drop->path, current)) {
     log_channel("app")->info("vidéo glissée déjà en préparation, ignorée : {}",
                              core::to_utf8(drop->path.filename()));
@@ -85,13 +84,13 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
   return true;
 }
 
-// Une préparation plus courte n'est pas mesurée : un moteur repris tel quel, dont la durée ne dirait rien
-// de la prochaine construction.
+// A shorter preparation is not measured: an engine taken back as is, whose duration would say nothing about
+// the next build.
 constexpr double kMeasuredBuildS = 3.0;
 
-// Le titre de l'écran de préparation, avec un décompte (BuildProgress::remaining_seconds) : il se corrige
-// sur la vitesse observée quand le constructeur dit ses étapes. Décompte épuisé : « finalisation » si les
-// étapes avancent encore, sinon le temps écoulé plutôt qu'un chiffre inventé.
+// The preparation screen's title, with a countdown (BuildProgress::remaining_seconds): it corrects itself on
+// the observed speed when the builder reports its steps. Countdown exhausted: "finalizing" if the steps still
+// advance, otherwise the elapsed time rather than an invented figure.
 i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress& progress,
                                   std::int64_t now) {
   const auto clock = [](std::int64_t s) { return format_clock(s * 1'000'000, 0); };
@@ -106,14 +105,14 @@ i18n::Translated preparation_text(const EngineLabel& engine, const BuildProgress
   return i18n::ui_tr_format("Preparing engine {} · about {} left", engine.name, clock(left));
 }
 
-// Une étape après d'autres : son numéro devant, pour qu'une deuxième barre ne paraisse pas recommencer.
+// A step after others: its number in front, so that a second bar does not appear to start again.
 i18n::Translated preparation_label(const EngineLabel& engine, const BuildProgress& progress, std::int64_t now,
                                    std::size_t step) {
   const i18n::Translated text = preparation_text(engine, progress, now);
   return step > 1 ? i18n::ui_tr_format("Step {} · {}", step, text.str()) : text;
 }
 
-// Les préparations finies de cette ouverture, sur une ligne : « Ready: SPAN 0:42 · TemporalFix 0:10 ».
+// The finished preparations of this opening, on one line: "Ready: SPAN 0:42 · TemporalFix 0:10".
 std::string prepared_line(const std::vector<PreparedStep>& done) {
   if (done.empty()) return {};
   std::string names;
@@ -124,15 +123,15 @@ std::string prepared_line(const std::vector<PreparedStep>& done) {
   return i18n::tr_format("Ready: {}", names);
 }
 
-// L'estimation de construction au journal, faite pour les plans de Vulkan : sous CUDA, rien ne se construit.
+// The build estimate in the log, made for Vulkan's plans: under CUDA, nothing is built.
 std::string planned_build(const EngineLabel& engine) {
   if (engine.backend == "cuda") return {};
   return std::format(" (construction prévue {:.0f} s)", engine.expected_s);
 }
 
-// Tours d'attente de main pendant la construction d'un moteur : la fenêtre reste vivante et la
-// superposition montre la préparation. Rien si l'utilisateur ferme la fenêtre ou quitte (q) ; Tab
-// montre les détails (details, repris ensuite par les statistiques de la lecture).
+// Main's waiting rounds during an engine build: the window stays alive and the overlay shows the preparation.
+// Nothing if the user closes the window or quits (q); Tab shows the details (details, taken up afterwards by
+// the playback's statistics).
 std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     EngineBuild& build, PlaceboScreen& screen, PlayerUi& ui, const EngineLabel& engine, bool& details,
     SnapshotPlan& snapshot, std::optional<std::filesystem::path>& dropped_video,
@@ -141,11 +140,11 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
   const core::KeyMap& keys = configured_keys();
   const std::int64_t started = host_now_us();
   BuildProgress progress(engine.expected_s, started);
-  const AwakeWhile awake;  // une construction dure des minutes sans touche
+  const AwakeWhile awake;  // a build lasts minutes without a key press
   std::vector<Input> actions;
   bool watch_now = false;
-  bool open_settings = false;  // le bouton « Paramètres » de l'écran de préparation
-  bool show_failed = false;    // une ligne de journal, pas une toutes les 100 ms
+  bool open_settings = false;  // the "Settings" button of the preparation screen
+  bool show_failed = false;    // one log line, not one every 100 ms
   while (true) {
     if (std::exchange(open_settings, false)) actions.emplace_back(ToggleSettings{});
     if (watch_now) {
@@ -177,7 +176,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
       if (!*result) return std::unexpected(std::move(result->error()));
       const double took = progress.elapsed_seconds(host_now_us());
       log_channel("app")->info("moteur {} prêt en {:.1f} s{}", engine.name, took, planned_build(engine));
-      if (took >= kMeasuredBuildS && !(*result)->reused) built_s = took;  // une relecture n'est pas mesurée
+      if (took >= kMeasuredBuildS && !(*result)->reused) built_s = took;  // a reread is not measured
       return std::optional(std::move(**result));
     }
     const EngineBuild::Status status = build.status();
@@ -198,9 +197,9 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
           .show_details = details,
           .watch_now = &watch_now,
           .open_settings = &open_settings};
-      // C08-04 : une surface perdue pendant la construction (HDR du système basculé, écran débranché) n'est
-      // pas un refus du moteur : retenue sous la signature de l'étage, elle le couperait pour la séance. Le
-      // journal le dit et la construction continue ; seul un appareil perdu arrête tout.
+      // A surface lost during the build (system HDR toggled, screen unplugged) is not an engine refusal:
+      // remembered under the stage's signature, it would turn it off for the session. The log says so and the
+      // build goes on; only a lost device stops everything.
       if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(now, view, &actions)}); !shown) {
         if (shown.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(shown.error()));
         if (!show_failed)
@@ -209,14 +208,14 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
         show_failed = true;
       }
     }
-    // Une image toutes les 100 ms, plus tôt si un événement arrive (le résultat du moteur en pousse un).
+    // One frame every 100 ms, earlier if an event arrives (the engine's result pushes one).
     (void)SDL_WaitEventTimeout(nullptr, kBuildFrameMs);
   }
 }
 
 }  // namespace
 
-// --- Refus, journal du backend, écran de chargement ---
+// --- Refusals, backend log, loading screen ---
 
 Refusal dropped_video_refusal() {
   return Refusal{.code = RefusalCode::Cancelled,
@@ -232,8 +231,8 @@ Refusal settings_changed_refusal() {
 
 namespace {
 
-// CUDA ouvert avec une seule voie de calcul, faute de mémoire vidéo libre (C37-04) : dit à l'écran une
-// fois, au début de la lecture suivante. État du processus, atomique : posé par une préparation.
+// CUDA opened with a single compute lane, for lack of free video memory: said on screen once, at the start of
+// the next playback. Process state, atomic: set by a preparation.
 std::atomic<bool> g_single_lane{false};  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 }  // namespace
@@ -250,7 +249,7 @@ gpu::BackendLog backend_log() {
         break;
       case gpu::BackendLogLevel::Info:
         channel->info("{}", message);
-        // Le début de la phrase de lanes.cpp (create_lanes) : au rapport et à l'écran (C37-04).
+        // The start of lanes.cpp's sentence (create_lanes): in the report and on screen.
         if (message.starts_with("une seule voie de calcul")) {
           note_report_fact("Voies CUDA", message);
           g_single_lane = true;
@@ -272,13 +271,13 @@ void show_loading(PlaceboScreen& screen, PlayerUi& ui, i18n::Translated label) {
     log_channel("app")->warn("préparation : {}", shown.error().detail);
 }
 
-// --- Construction et chargement d'un moteur ---
+// --- Building and loading an engine ---
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engine(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& onnx,
     const gpu::Shape& shape, EngineLabel label, gpu::Lane lane) {
-  // B29-09 : le hachage d'un ONNX (la première fois du lancement) et le chargement d'un moteur prennent des
-  // centaines de ms à plusieurs secondes ; la fenêtre est pompée pendant ce temps.
+  // Hashing an ONNX (the first time in the launch) and loading an engine take hundreds of ms to several
+  // seconds; the window is pumped meanwhile.
   auto sha256 = run_pumped<std::string>(
       "sha256", [onnx = std::filesystem::path(onnx)] { return onnx::sha256_file_known(onnx); });
   if (!sha256) return std::unexpected(std::move(sha256.error()));
@@ -292,7 +291,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     label.expected_s = *measured;
     label.expected_known = true;
   }
-  LoopWake ready{.event = loop_wake_event()};  // B08-03 : le résultat réveille l'attente ; vit après build
+  LoopWake ready{.event = loop_wake_event()};  // the result wakes the wait; lives after build
   auto build = EngineBuild::start(
       EngineRequest{.library = p.library,
                     .init = init,
@@ -311,11 +310,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
     p.prepared.push_back(PreparedStep{.name = label.name, .seconds = *built_s});
   }
   if (!artifact) return std::unexpected(std::move(artifact.error()));
-  if (!*artifact) return std::nullopt;  // fenêtre fermée pendant la construction
+  if (!*artifact) return std::nullopt;  // window closed during the build
   log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
-  // C45-01 : une perte de précision consentie à la vitesse (repli Vulkan) se dit à l'écran, pas au journal
-  // seul, sauf quand elle est mesurée sous ce que l'œil peut voir (60 dB et plus, sous le pas d'un code
-  // 8 bits) : le journal suffit alors, l'écran garde ses avis pour ce qui se voit.
+  // A precision loss accepted for speed (Vulkan fallback) is said on screen, not only in the log, except when
+  // it is measured below what the eye can see (60 dB and more, under the step of an 8-bit code): the log is
+  // then enough, the screen keeps its notices for what can be seen.
   const gpu::PrecisionNotice& precision = (*artifact)->reduced;
   if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
     if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
@@ -329,8 +328,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
   backend.use_lane(lane);
   note_crash_stage(std::format("chargement du moteur {} ({})", label.name, label.backend));
-  // backend et artifact sont à l'appelant : la croix attend la fin du chargement (quelques secondes) au
-  // lieu de laisser le thread les lire détruits.
+  // backend and artifact belong to the caller: the close button waits for the load to finish (a few seconds)
+  // instead of letting the thread read them destroyed.
   auto loaded = run_pumped_borrowing<std::unique_ptr<gpu::Engine>>(
       "engine-load", [&backend, &artifact] { return backend.load(**artifact); });
   backend.use_lane(gpu::Lane::Upscale);
@@ -338,22 +337,22 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   return std::optional(std::move(*loaded));
 }
 
-// --- SPAN : variantes offertes ---
+// --- SPAN: variants offered ---
 
 SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoice& model, WorkSize work) {
-  // Le SPAN natif ne quantifie rien : une source HDR ne l'exclut pas. ArtCNN natif sur tout le backend
-  // CUDA (Turing et après, jugé au chargement), le SPAN natif sur les cartes de ses noyaux.
+  // The native SPAN quantizes nothing: an HDR source does not exclude it. Native ArtCNN on the whole CUDA
+  // backend (Turing and later, judged at load time), the native SPAN on the cards of its kernels.
   const bool artcnn = !span_native_model(model.path);
   const bool native =
       even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
   if (!native && caps.name == "cuda")
     log_channel("app")->info("SPAN natif : pas sur cette carte ou ce modèle, l'étage passe sans lui");
-  // L'INT8 sous Vulkan seulement : le CUDA natif va déjà plus vite en FP16 (docs/engines.md).
+  // INT8 under Vulkan only: native CUDA is already faster in FP16 (docs/engines.md).
   const bool int8 = caps.name == "vulkan" && caps.int8;
   return {.native16 = native, .int8 = int8};
 }
 
-// --- RIFE fusionné et DistilDRBA ---
+// --- Fused RIFE and DistilDRBA ---
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife_fused(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::filesystem::path& rife_onnx,
@@ -362,8 +361,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
   auto manifest =
       onnx::derive_rife_fused(rife_onnx, models_dir, geometry.padded_height, geometry.padded_width, output);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
-  // Six morceaux par taille, communs aux sorties : seules les dernières tailles servies restent (A09-11). Le
-  // nom du manifeste finit par sa sortie, l'empreinte se donne.
+  // Six pieces per size, shared by the outputs: only the last sizes served stay. The manifest's name ends
+  // with its output, the fingerprint is given.
   if (const auto sha = onnx::sha256_file_known(rife_onnx))
     purge_sized_derivatives(models_dir, onnx::rife_fused_family(rife_onnx), *manifest, kDerivedSizesKept,
                             std::string_view(*sha).substr(0, 16));
@@ -379,8 +378,8 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
 
 namespace {
 
-// A09-21 : le repli entre flot entier et demi-flot se dit, dans les deux sens. Le demi-flot à la place de
-// l'entier estime le mouvement à la moitié de la hauteur ; l'entier à la place du demi-flot coûte plus cher.
+// The fallback between full flow and half flow is said, in both directions. Half flow in place of full
+// estimates the motion at half the height; full in place of half flow costs more.
 void note_drba_fallback(const std::optional<DrbaModel>& found, int work_height) {
   if (!found || !found->fallback) return;
   const bool half = found->align == kDistilDrbaHalfAlign;
@@ -393,8 +392,8 @@ void note_drba_fallback(const std::optional<DrbaModel>& found, int work_height) 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
     int work_width, int work_height, int& align, DrbaFusedUse* fused) {
-  // Toutes les tailles et tous les crans : les noyaux dédiés en 1920×1088, le moteur commun ailleurs, leurs
-  // sommes fixées (le cran de précision n'y change rien).
+  // All sizes and all levels: the dedicated kernels at 1920×1088, the shared engine elsewhere, their sums
+  // fixed (the precision level changes nothing there).
   if (!found)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported, "DistilDRBA CUDA direct : poids introuvables"});
@@ -404,7 +403,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   auto manifest =
       onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
-  // Comme sous Vulkan : seules les dernières tailles servies restent (A09-11).
+  // As under Vulkan: only the last sizes served stay.
   purge_sized_derivatives(paths::derived_models(p.paths), onnx::drba_fused_family(found->path), *manifest);
   auto engine = prepare_engine(p, init, backend, *manifest, shape,
                                EngineLabel{.name = "DistilDRBA CUDA",
@@ -439,15 +438,15 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   align = found->align;
   const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height, found->align);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
-  // La durée annoncée à la première construction du graphe entier, tant qu'aucune construction passée ne la
-  // donne : 147 s mesurées à 1920x1088 sur une RTX 4070 Ti (variante mouvement), ramenées à 1280x720.
+  // The duration announced at the first build of the whole graph, as long as no past build gives it: 147 s
+  // measured at 1920x1088 on an RTX 4070 Ti (motion variant), brought down to 1280x720.
   constexpr double kDrbaFirstBuildS = 76.0;
   const EngineLabel label{.name = "DistilDRBA",
                           .model = core::to_utf8(found->path.stem()),
                           .width = g.padded_width,
                           .height = g.padded_height,
                           .first_build_s = kDrbaFirstBuildS};
-  // Le graphe coupé d'abord : un refus de la découpe, de la construction ou du chargement garde l'entier.
+  // The split graph first: a refusal of the split, the build or the load keeps the whole one.
   if (fused != nullptr) {
     auto manifest =
         onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
@@ -462,23 +461,23 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
                                                .width = g.padded_width,
                                                .height = g.padded_height},
                                    gpu::Lane::Interpolate);
-      if (!engine && !engine_may_retry(engine.error())) return engine;  // aucun repli sur l'entier
+      if (!engine && !engine_may_retry(engine.error())) return engine;  // no fallback to the whole one
       if (!engine) {
         fused->declined = engine.error().detail;
         fused->refused = engine.error().code;
       } else if (!*engine) {
-        return std::nullopt;  // fenêtre fermée pendant la construction
+        return std::nullopt;  // window closed during the build
       } else {
         fused->used = true;
-        // Cinq fichiers par taille : seules les dernières tailles servies restent (A09-11).
+        // Five files per size: only the last sizes served stay.
         purge_sized_derivatives(paths::derived_models(p.paths), onnx::drba_fused_family(found->path),
                                 *manifest);
         return engine;
       }
     }
   }
-  // Le graphe entier en variante mouvement : ses sorties changées, puis sa taille fixée ; un refus garde
-  // l'image.
+  // The whole graph in the motion variant: its outputs changed, then its size fixed; a refusal keeps the
+  // image.
   std::filesystem::path source = found->path;
   if (motion != nullptr && *motion) {
     auto derived = drba_motion_model(found->path, paths::derived_models(p.paths));
@@ -501,15 +500,15 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   return prepare_engine(p, init, backend, *fixed, shape, label, gpu::Lane::Interpolate);
 }
 
-// --- Lecture du fichier et init du backend ---
+// --- Reading the file and initializing the backend ---
 
-// La lecture du fichier : décodeur du moteur, langues, sortie audio et pistes gardées d'une réouverture.
+// Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening.
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
                                const ChainEngines& engines) {
   media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
                                                   p.screen.shared_devices(), engines.held_extras());
-  // Le grain AV1 toujours retiré au décodage : la chaîne travaille sur l'image propre, l'écran le remet au
-  // réglage Grain (docs/av1-grain.md).
+  // AV1 grain always removed at decode time: the chain works on the clean frame, the screen puts it back at
+  // the Grain setting (docs/av1-grain.md).
   decoder.grain_split = true;
   PipelineConfig config{.file = file,
                         .decoder = std::move(decoder),
@@ -526,18 +525,18 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
 
 namespace {
 
-// Le warp compact : réservé à la RTX 4070 Ti (chain/plan/reference_card.h).
+// The compact warp: reserved for the RTX 4070 Ti (chain/plan/reference_card.h).
 std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card) {
   const bool packed_warp =
       reference_card && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
-  // L'instant des poses au flot, sous RIFE (gpu::kTrialPoseField).
+  // The instant of the poses on the flow, under RIFE (gpu::kTrialPoseField).
   const bool pose_field = settings.motion_engine == MotionEngine::Rife;
   return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
 
 }  // namespace
 
-// Ce que le backend de la chaîne reçoit du lecteur, options d'essai comprises (--profile-dispatches…).
+// What the chain's backend receives from the player, trial options included (--profile-dispatches…).
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
                                     bool reference_card) {
   const ExperimentalSettings& trials = settings.experimental;

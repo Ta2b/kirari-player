@@ -1,4 +1,4 @@
-// Le texte de l'OSD par libass ; le contrat est dans osd_text.h.
+// The OSD text through libass; the contract is in osd_text.h.
 #include "app/play/session/osd_text.h"
 
 #include <algorithm>
@@ -15,10 +15,10 @@
 namespace kirari::app::play {
 namespace {
 
-// Neutralise ce qu'ASS interprète dans un texte de dialogue : accolades (en parenthèses) et barre
-// oblique inverse ; les fins de ligne, qui couperaient la ligne Dialogue, sont retirées. La barre devient
-// « ∖ » (U+2216, ressemblante) : un chemin Windows garde sa forme au lieu de passer en « / » (B24-12), et
-// « \n », « \N », « \h » d'un nom de dossier ne deviennent pas des sauts de ligne.
+// Neutralises what ASS interprets in a dialogue text: braces (into parentheses) and backslash; line ends,
+// which would cut the Dialogue line, are removed. The backslash becomes "∖" (U+2216, lookalike): a Windows
+// path keeps its shape instead of turning into "/", and "\n", "\N", "\h" in a folder name do not become line
+// breaks.
 std::string escaped(std::string_view line) {
   std::string out;
   out.reserve(line.size());
@@ -40,14 +40,14 @@ std::string escaped(std::string_view line) {
 
 std::string osd_script(std::span<const std::string> lines, OutputSize size) {
   const int font = std::max(12, size.height / 42);
-  // Une coupure entre deux lignes, même vides : une ligne vide en tête reste un saut de ligne.
+  // A break between two lines, even empty ones: an empty line at the head stays a line break.
   std::string text;
   for (std::size_t i = 0; i < lines.size(); ++i) {
     if (i > 0) text += "\\N";
     text += escaped(lines[i]);
   }
-  // Une boîte (BorderStyle 3) marine translucide derrière chaque ligne, de la couleur du menu : sur une
-  // scène claire, un contour seul laissait les chiffres illisibles. Sa marge suit la police.
+  // A translucent navy box (BorderStyle 3) behind each line, the colour of the menu: on a bright scene, an
+  // outline alone left the digits unreadable. Its margin follows the font.
   return std::format(
       "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 0\nScaledBorderAndShadow: "
       "yes\n\n"
@@ -69,7 +69,7 @@ bool osd_refresh_due(bool had_text, bool has_text, bool size_changed, std::int64
 
 OsdText::OsdText(subs::AssLibrary library, subs::SubtitleRenderer renderer)
     : library_(std::move(library)), renderer_(std::move(renderer)) {
-  // Tout vit sur le thread main : un atlas relâché revient directement dans la réserve.
+  // Everything lives on the main thread: a released atlas goes straight back into the pool.
   pool_ = std::make_unique<subs::AtlasPool>(
       [pool = &pool_](std::unique_ptr<subs::SubtitleAtlas> atlas) { (*pool)->give_back(std::move(atlas)); });
 }
@@ -82,9 +82,9 @@ OsdText::~OsdText() {
 std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
   auto library = subs::AssLibrary::create();
   if (!library) return std::unexpected(std::move(library.error()));
-  // La police de l'interface (ui_fonts.h), jointe avant le moteur de rendu qui la lit : le compteur de FPS a
-  // le même dessin partout. Par « sans-serif », fontconfig choisirait, et sous Fedora les chiffres et les
-  // lettres pourraient venir de deux polices de tailles différentes.
+  // The interface font (ui_fonts.h), attached before the renderer that reads it: the FPS counter looks the
+  // same everywhere. With "sans-serif", fontconfig would choose, and under Fedora the digits and the letters
+  // could come from two fonts of different sizes.
   if (auto added = library->add_font("Inter-Regular.ttf", std::as_bytes(std::span(kUiFontTtf))); !added)
     return std::unexpected(std::move(added.error()));
   auto renderer =
@@ -95,11 +95,11 @@ std::expected<std::unique_ptr<OsdText>, Refusal> OsdText::create() {
 
 std::expected<const subs::SubtitleFrame*, Refusal> OsdText::render(std::span<const std::string> lines,
                                                                    OutputSize size) {
-  if (size.width <= 0 || size.height <= 0) return nullptr;  // fenêtre réduite (P2.18)
+  if (size.width <= 0 || size.height <= 0) return nullptr;  // window minimised
   bool same = size == size_ && std::ranges::equal(lines, lines_);
   const std::int64_t now_us = host_now_us();
   if (!same && !osd_refresh_due(!lines_.empty(), !lines.empty(), size != size_, now_us - rendered_at_us_))
-    same = true;  // le texte précédent reste affiché jusqu'au prochain rendu
+    same = true;  // the previous text stays displayed until the next render
   if (!same) {
     rendered_at_us_ = now_us;
     auto track = subs::SubtitleTrack::from_ass(library_, osd_script(lines, size));

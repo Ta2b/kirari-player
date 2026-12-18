@@ -1,7 +1,7 @@
-// La lecture d'une édition ordonnée de Matroska dans son ordre (A14-03) : les parties sont des plages du
-// fichier, jouées l'une après l'autre. À la fin d'une partie, un seek exact mène au début de la suivante,
-// sauf si elle la prolonge dans le fichier ; après la dernière, la lecture finit. La barre de lecture reste
-// celle du fichier. Les parties d'un autre fichier (générique lié) ne sont pas jouées.
+// Playing a Matroska ordered edition in its order: the parts are ranges of the file, played one after the
+// other. At the end of a part, an exact seek leads to the start of the next one, unless it extends it in the
+// file; after the last, playback ends. The playback bar stays the file's. The parts of another file (linked
+// theme) are not played.
 #pragma once
 
 #include <cstddef>
@@ -33,22 +33,22 @@ class EditionPlan {
 
   bool active() const { return !parts_.empty(); }
 
-  // Un seek demandé (barre, touches, reprise) vers target_us : la partie qui le contient devient la partie en
-  // cours. Hors de toute partie : le début de la première partie qui suit dans le fichier. std::nullopt :
-  // après la dernière, la lecture est finie.
+  // A requested seek (bar, keys, resume) to target_us: the part that contains it becomes the current part.
+  // Outside any part: the start of the first part that follows in the file. std::nullopt: after the last,
+  // playback is over.
   std::optional<std::int64_t> seek(std::int64_t target_us);
 
-  // Une image de l'époque courante est montrée à pts_us ; period_us : la période de sortie (0 inconnue). Rend
-  // le saut vers la partie suivante quand l'image suivante sortirait de la partie, ou la fin.
+  // A frame of the current epoch is shown at pts_us; period_us: the output period (0 unknown). Returns the
+  // jump to the next part when the next frame would leave the part, or the end.
   Step shown(std::int64_t pts_us, std::int64_t period_us);
 
  private:
   bool inside(std::size_t index, std::int64_t pts_us, std::int64_t period_us) const;
 
   std::vector<PlayPart> parts_;
-  std::size_t index_ = 0;  // la partie en cours, dans l'ordre de l'édition
-  bool entered_ = false;   // une image de la partie en cours est montrée depuis le dernier saut
-  bool jumped_ = false;    // un saut vers la partie en cours attend sa première image
+  std::size_t index_ = 0;  // the current part, in the edition's order
+  bool entered_ = false;   // a frame of the current part has been shown since the last jump
+  bool jumped_ = false;    // a jump to the current part is waiting for its first frame
 };
 
 }  // namespace kirari::app::play

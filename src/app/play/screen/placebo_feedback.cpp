@@ -1,6 +1,6 @@
-// Le retour de présentation (interface dans placebo_feedback.h) : les fonctions de VK_EXT_present_timing et
-// de VK_KHR_present_wait2, chargées à l'exécution ; sans leurs en-têtes (KIRARI_PRESENT_FEEDBACK absent),
-// seul le niveau Wayland reste.
+// The presentation feedback (interface in placebo_feedback.h): the functions of VK_EXT_present_timing and
+// VK_KHR_present_wait2, loaded at run time; without their headers (KIRARI_PRESENT_FEEDBACK absent), only the
+// Wayland level remains.
 #include "app/play/screen/placebo_feedback.h"
 
 #include <algorithm>
@@ -20,11 +20,11 @@ namespace kirari::app::play {
 #endif
 
 namespace {
-constexpr std::uint32_t kQueueSize = 16;     // dates en attente de relecture dans le pilote
-constexpr std::int64_t kMaxLeadUs = 25'000;  // avance au plus d'une date visée (6.6)
+constexpr std::uint32_t kQueueSize = 16;     // times waiting to be read back in the driver
+constexpr std::int64_t kMaxLeadUs = 25'000;  // lead of at most one target time
 }  // namespace
 
-// --- Chargement et préparation de chaque présentation ---
+// --- Loading and preparing each presentation ---
 
 struct PresentFeedback::Api {
 #ifdef KIRARI_PRESENT_FEEDBACK
@@ -57,7 +57,7 @@ PresentFeedback::PresentFeedback(pl_vulkan vk, PresentLevel level, const Present
       wayland_(std::move(wayland)),
       timing_(std::make_unique<TimingStorage>()) {
 #ifdef KIRARI_PRESENT_FEEDBACK
-  // Sans appareil (tests, C10-11), aucune fonction : present timing retombe aussitôt.
+  // Without a device (tests), no function: present timing falls back at once.
   const auto load = [&](auto& into, const char* fn) {
     if (vk_ == nullptr) return;
     into = reinterpret_cast<std::remove_reference_t<decltype(into)>>(vk_->get_proc_addr(vk_->instance, fn));
@@ -71,7 +71,7 @@ PresentFeedback::PresentFeedback(pl_vulkan vk, PresentLevel level, const Present
   const bool timing = level_ == PresentLevel::Timing || level_ == PresentLevel::TimingAbsolute;
   if (timing && (api_->queue_size == nullptr || api_->past == nullptr || api_->domains == nullptr))
     fall_back("fonctions de present timing absentes");
-  // Le premier pixel visible si la surface le date, sinon le premier pixel sorti.
+  // The first visible pixel if the surface timestamps it, otherwise the first pixel out.
   stage_ = (caps_.present_stages & VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT) != 0
                ? VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT
                : VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_OUT_BIT_EXT;
@@ -110,8 +110,8 @@ const pl_vulkan_present* PresentFeedback::prepare(pl_swapchain swapchain, std::i
   } else if (level_ == PresentLevel::Wait) {
     poll_wait(sw, now_us);
   }
-  // Une date visée seulement au niveau TimingAbsolute en VRR (6.6) : la latence de sortie mesurée retirée,
-  // jamais dans le passé ni plus de kMaxLeadUs devant.
+  // A target time only at the TimingAbsolute level in VRR: the measured output latency removed, never in the
+  // past nor more than kMaxLeadUs ahead.
   if (level_ != PresentLevel::TimingAbsolute || fixed_refresh() || target_us == 0) {
     target_us = 0;
   } else {
@@ -120,7 +120,7 @@ const pl_vulkan_present* PresentFeedback::prepare(pl_swapchain swapchain, std::i
   }
   const core::PresentLedger::Issue issue = ledger_.issue(now_us, target_us, wants_timing(timing));
   last_id_ = issue.id;
-  // Wait et Timing seulement : la swapchain a VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR (present_flags).
+  // Wait and Timing only: the swapchain has VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR (present_flags).
   present_ = pl_vulkan_present{.present_id = caps_.present_id2 ? issue.id : 0, .timing = nullptr};
 #ifdef KIRARI_PRESENT_FEEDBACK
   if (timing && issue.timing) {
@@ -131,7 +131,7 @@ const pl_vulkan_present* PresentFeedback::prepare(pl_swapchain swapchain, std::i
     info.targetTimeDomainPresentStage = stage_;
     info.targetTime = target_us != 0 ? target_time(target_us) : 0;
     if (info.targetTime != 0) {
-      // En fréquence fixe, au rafraîchissement le plus proche de la date visée.
+      // At a fixed refresh rate, at the refresh closest to the target time.
       if (refresh_duration_ != 0 && refresh_interval_ == refresh_duration_)
         info.flags |= VK_PRESENT_TIMING_INFO_PRESENT_AT_NEAREST_REFRESH_CYCLE_BIT_EXT;
     }
@@ -143,25 +143,24 @@ const pl_vulkan_present* PresentFeedback::prepare(pl_swapchain swapchain, std::i
   return present_.present_id != 0 ? &present_ : nullptr;
 }
 
-// Present timing qui ne peut pas dater : wp_presentation s'il est ouvert (il date), sinon le sondage.
+// Present timing that cannot timestamp: wp_presentation if it is open (it timestamps), otherwise polling.
 void PresentFeedback::fall_back(std::string_view why) {
   level_ = fallback_level(wayland_ != nullptr, caps_);
   ledger_.forget();
   channel_->warn("présentation : {}, niveau {}", why, name(level_));
 }
 
-// Present timing qui ne rend rien (NVIDIA 615 sous KDE Wayland : 0 image revenue) retombe (A10-06).
+// Present timing that returns nothing (NVIDIA 615 under KDE Wayland: 0 frames returned) falls back.
 void PresentFeedback::drop_if_silent() {
   if (timing_level(level_) && feedback_silent(ledger_.issued(), ledger_.returned()))
     fall_back(std::format("aucun retour après {} présentations", ledger_.issued()));
 }
 
-// Au niveau Timing, la date n'est demandée qu'avec un domaine de temps calé, et jamais au-delà des places de
-// la file de retour du pilote : une présentation dans une file pleine échoue
-// (VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT). La spécification la tient pour mise en file, mais ce chemin
-// d'erreur est le moins sûr des pilotes (NVIDIA 615 sous Linux : sa barrière ne se signale jamais, voir le
-// correctif de libplacebo) ; il n'est donc pas emprunté. Seules les présentations datées sont en vol dans le
-// registre.
+// At the Timing level, the time is only requested with a calibrated time domain, and never beyond the slots
+// of the driver's feedback queue: a presentation into a full queue fails
+// (VK_ERROR_PRESENT_TIMING_QUEUE_FULL_EXT). The specification considers it queued, but this error path is the
+// least reliable in drivers (NVIDIA 615 under Linux: its fence is never signalled, see the libplacebo fix);
+// so it is not taken. Only timed presentations are in flight in the ledger.
 bool PresentFeedback::wants_timing(bool timing) const {
   if (!timing) return true;
   return domain_.known() && level_ != PresentLevel::Wait && ledger_.in_flight() < kQueueSize;
@@ -178,17 +177,17 @@ void PresentFeedback::submitted(VkResult result) {
 #endif
 }
 
-// --- Swapchain, propriétés et domaine de temps ---
+// --- Swapchain, properties and time domain ---
 
 void PresentFeedback::new_swapchain(VkSwapchainKHR swapchain, std::int64_t now_us) {
-  clock_.reset();  // P3.44 : d'un mode à l'autre (60 puis 144 Hz), les dates d'avant fausseraient la grille
-  if (level_ == PresentLevel::Wayland) return;  // les retours du compositeur suivent la surface
+  clock_.reset();  // from one mode to another (60 then 144 Hz), the previous times would distort the grid
+  if (level_ == PresentLevel::Wayland) return;  // the compositor's feedback follows the surface
   ledger_.forget();
   domain_.reset();
   local_domain_ = false;
   properties_counter_ = UINT64_MAX;
   domains_counter_ = UINT64_MAX;
-  (void)now_us;  // le calage du domaine local se fait à la première présentation (prepare)
+  (void)now_us;  // calibrating the local domain happens at the first presentation (prepare)
 #ifdef KIRARI_PRESENT_FEEDBACK
   if (level_ != PresentLevel::Timing && level_ != PresentLevel::TimingAbsolute) return;
   if (const VkResult r = api_->queue_size(vk_->device, swapchain, kQueueSize); r != VK_SUCCESS) {
@@ -209,7 +208,7 @@ void PresentFeedback::read_properties(VkSwapchainKHR swapchain) {
   VkSwapchainTimingPropertiesEXT props{.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_TIMING_PROPERTIES_EXT};
   std::uint64_t counter = 0;
   const VkResult r = api_->properties(vk_->device, swapchain, &props, &counter);
-  if (r != VK_SUCCESS) return;  // VK_NOT_READY : pas encore connues, relues au compteur suivant
+  if (r != VK_SUCCESS) return;  // VK_NOT_READY: not known yet, read again at the next counter
   properties_counter_ = counter;
   if (props.refreshDuration != refresh_duration_ || props.refreshInterval != refresh_interval_) {
     channel_->info("présentation : rafraîchissement {} ns, intervalle {}", props.refreshDuration,
@@ -228,8 +227,8 @@ void PresentFeedback::read_properties(VkSwapchainKHR swapchain) {
 #ifdef KIRARI_PRESENT_FEEDBACK
 namespace {
 
-// L'horloge de host_now_us vue par Vulkan (A10-07) : sous Windows, CLOCK_MONOTONIC n'existe pas ; le
-// demander ferait échouer le calage, et le niveau Timing ne daterait jamais rien.
+// host_now_us's clock as Vulkan sees it: under Windows, CLOCK_MONOTONIC does not exist; requesting it would
+// make the calibration fail, and the Timing level would never timestamp anything.
 struct HostDomain {
   VkTimeDomainKHR kind;
   std::uint64_t ticks_per_second;
@@ -261,8 +260,8 @@ void PresentFeedback::choose_domain(VkSwapchainKHR swapchain) {
   domain_.reset();
   local_domain_ = false;
   host_ticks_.reset();
-  // L'horloge de host_now_us telle quelle (CLOCK_MONOTONIC sous Linux, le compteur de performance sous
-  // Windows, B10-02) ; sinon un domaine local recalé sur l'hôte.
+  // host_now_us's clock as is (CLOCK_MONOTONIC under Linux, the performance counter under Windows); otherwise
+  // a local domain recalibrated on the host.
   const VkTimeDomainKHR host = host_domain().kind;
   int local = -1;
   for (std::uint32_t i = 0; i < props.timeDomainCount; ++i) {
@@ -279,7 +278,7 @@ void PresentFeedback::choose_domain(VkSwapchainKHR swapchain) {
   if (local < 0 || api_->calibrated == nullptr) return;
   domain_kind_ = kinds[static_cast<std::size_t>(local)];
   domain_id_ = ids[static_cast<std::size_t>(local)];
-  local_domain_ = true;  // inconnu jusqu'au premier calage (prepare)
+  local_domain_ = true;  // unknown until the first calibration (prepare)
 #else
   (void)swapchain;
 #endif
@@ -311,8 +310,8 @@ void PresentFeedback::calibrate(VkSwapchainKHR swapchain, std::int64_t now_us) {
 }
 
 #ifdef KIRARI_PRESENT_FEEDBACK
-// Une date relue en heure hôte (µs). Le domaine de l'hôte n'a pas d'écart : CLOCK_MONOTONIC est en ns ; le
-// compteur de Windows en ns ou en tics, selon le pilote (host_stamp_in_ticks, appris une fois).
+// A time read back in host time (µs). The host domain has no offset: CLOCK_MONOTONIC is in ns; Windows's
+// counter in ns or in ticks, depending on the driver (host_stamp_in_ticks, learned once).
 std::int64_t PresentFeedback::host_us_of(VkTimeDomainKHR domain, std::uint64_t time, std::int64_t now_us) {
   const HostDomain host = host_domain();
   if (domain != host.kind) return domain_.to_host_us(time);
@@ -325,7 +324,7 @@ std::int64_t PresentFeedback::host_us_of(VkTimeDomainKHR domain, std::uint64_t t
   return static_cast<std::int64_t>(time / 1000);
 }
 
-// Une heure hôte (µs) en date visée du domaine retenu ; 0 tant que l'unité du compteur n'est pas connue.
+// A host time (µs) as a target time of the chosen domain; 0 as long as the counter's unit is not known.
 std::uint64_t PresentFeedback::target_time(std::int64_t target_us) const {
   const HostDomain host = host_domain();
   if (domain_kind_ != host.kind || host.kind == VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR)
@@ -336,7 +335,7 @@ std::uint64_t PresentFeedback::target_time(std::int64_t target_us) const {
 }
 #endif
 
-// --- Relecture aux niveaux Timing et Wait ---
+// --- Reading back at the Timing and Wait levels ---
 
 void PresentFeedback::read_back(VkSwapchainKHR swapchain, std::int64_t now_us) {
 #ifdef KIRARI_PRESENT_FEEDBACK
@@ -363,7 +362,7 @@ void PresentFeedback::read_back(VkSwapchainKHR swapchain, std::int64_t now_us) {
   if (props.timeDomainsCounter != domains_counter_) choose_domain(swapchain);
   for (std::uint32_t i = 0; i < props.presentationTimingCount && i < kQueueSize; ++i) {
     const VkPastPresentationTimingEXT& p = t.past[i];
-    if (p.presentStageCount == 0 || p.pPresentStages[0].time == 0) continue;  // pas encore daté
+    if (p.presentStageCount == 0 || p.pPresentStages[0].time == 0) continue;  // not timestamped yet
     const std::uint64_t ns = p.pPresentStages[0].time;
     accept(p.presentId, host_us_of(p.timeDomain, ns, now_us), true);
   }
@@ -376,8 +375,8 @@ void PresentFeedback::read_back(VkSwapchainKHR swapchain, std::int64_t now_us) {
 void PresentFeedback::poll_wait(VkSwapchainKHR swapchain, std::int64_t now_us) {
 #ifdef KIRARI_PRESENT_FEEDBACK
   if (api_->wait == nullptr || !caps_.present_wait2) return;
-  // Sondé seulement (délai 0) : l'attente bloquante tourne à vide chez certains pilotes. La date n'est que
-  // celle du sondage : elle confirme l'affichage sans nourrir la grille des vblanks.
+  // Polled only (delay 0): the blocking wait spins idle in some drivers. The time is only that of the poll:
+  // it confirms the display without feeding the vblank grid.
   for (int i = 0; i < 4; ++i) {
     const std::uint64_t id = ledger_.oldest();
     if (id == 0) return;
@@ -400,7 +399,7 @@ void PresentFeedback::record_stamps(const std::filesystem::path& file) {
   if (stamps_) stamps_ << screen_stamp_header();
 }
 
-// wp_presentation : pas d'identifiant Vulkan (la swapchain n'en a pas), la demande part au compositeur.
+// wp_presentation: no Vulkan identifier (the swapchain has none), the request goes to the compositor.
 void PresentFeedback::prepare_wayland(std::int64_t now_us) {
   read_wayland();
   const core::PresentLedger::Issue issue = ledger_.issue(now_us, 0, wayland_ != nullptr);
@@ -423,9 +422,9 @@ void PresentFeedback::read_wayland() {
       if (ledger_.report(done.id, 0)) ++discarded_;
       continue;
     }
-    // Chaque retour dit l'état de la sortie, 0 compris (C10-01) : sinon une période non nulle resterait après
-    // le passage en VRR (KWin plein écran), et la grille des vblanks d'une fréquence fixe périmée choisirait
-    // encore les images.
+    // Each feedback states the output's state, 0 included: otherwise a non-zero period would stay after
+    // switching to VRR (KWin full screen), and the vblank grid of a stale fixed refresh rate would still
+    // choose the frames.
     refresh_duration_ = done.refresh_ns;
     if (const RefreshState state = wayland_refresh_state(done.refresh_ns, done.flags);
         state != wayland_state_) {
@@ -437,14 +436,14 @@ void PresentFeedback::read_wayland() {
   }
 }
 
-// --- Retour apparié à sa présentation ---
+// --- Feedback matched to its presentation ---
 
 void PresentFeedback::accept(std::uint64_t id, std::int64_t visible_us, bool dated) {
   const auto sample = ledger_.report(id, visible_us);
   if (!sample) return;
   if (dated) {
-    // La période annoncée (swapchain ou compositeur) numérote les vblanks : sans elle, des présentations
-    // à l'image neuve feraient apprendre la cadence du contenu (A12-01).
+    // The announced period (swapchain or compositor) numbers the vblanks: without it, presentations at each
+    // new frame would make it learn the content's frame rate.
     clock_.set_nominal_period(static_cast<double>(refresh_duration_) / 1000.0);
     clock_.observe(sample->visible_us, sample->id, sample->target_us);
   }

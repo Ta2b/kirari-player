@@ -1,6 +1,6 @@
-// Le grade avant le warp (source_grade.h), côté libplacebo : deux images au protocole du ring (core/ring.h),
-// l'entrée que le backend écrit et la sortie qu'il relit, un renderer et un grade à part. Tout tourne sur le
-// fil de l'agrandissement ; pl_gpu y est sûr (pl_gpu_limits.thread_safe sous Vulkan).
+// The grade before the warp (source_grade.h), on the libplacebo side: two images on the ring protocol
+// (core/ring.h), the input the backend writes and the output it reads back, a separate renderer and grade.
+// Everything runs on the upscaling thread; pl_gpu is safe there (pl_gpu_limits.thread_safe under Vulkan).
 #include <chrono>
 #include <cstdlib>
 #include <format>
@@ -17,10 +17,10 @@ namespace {
 
 constexpr std::uint32_t kIn = 0;
 constexpr std::uint32_t kOut = 1;
-// Le numéro de slot que le backend voit pour ces deux images. Elles portent la génération du ring de
-// l'écran, et le backend CUDA reconnaît un slot importé à son seul numéro dans la génération
-// (CudaBackend::slot) : avec 0 et 1, il écrirait dans les slots 0 et 1 de l'écran et attendrait leurs
-// sémaphores, et la lecture se figerait. Les deux derniers numéros (64 au plus) restent hors du ring.
+// The slot number the backend sees for these two images. They carry the generation of the screen's ring, and
+// the CUDA backend recognizes an imported slot by its number alone within the generation (CudaBackend::slot):
+// with 0 and 1, it would write into the screen's slots 0 and 1 and wait on their semaphores, and playback
+// would freeze. The last two numbers (64 at most) stay outside the ring.
 constexpr std::uint32_t kBackendIndex = 62;
 
 pl_frame frame_of(pl_tex tex, const pl_color_space& color) {
@@ -47,11 +47,11 @@ class PlaceboSourceGrader final : public SourceGrader {
   PlaceboSourceGrader(PlaceboSourceGrader&&) = delete;
   PlaceboSourceGrader& operator=(PlaceboSourceGrader&&) = delete;
   ~PlaceboSourceGrader() override {
-    // Aussi sans aucune image gradée : la mesure dit alors pourquoi l'écran a tout gradé.
+    // Also without any graded frame: the measurement then says why the screen graded everything.
     if (graded_ > 0 || left_ > 0) {
       log_channel("app")->info(
           "grade avant le warp : {} images sources gradées, moyenne GPU {:.3f} ms, entrée attendue {:.2f} ms "
-          "({} trop tard) ; {} laissées à l'écran{}",  // i18n-ok : journal
+          "({} trop tard) ; {} laissées à l'écran{}",  // i18n-ok: log
           graded_, timed_ > 0 ? static_cast<double>(gpu_ns_) / 1e6 / static_cast<double>(timed_) : 0.0,
           graded_ > 0 ? static_cast<double>(wait_ns_) / 1e6 / static_cast<double>(graded_) : 0.0,
           late_inputs_, left_, left_ > 0 ? std::format(" ({})", left_why_) : std::string());
@@ -77,7 +77,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     if (auto ok = open(width, height); !ok) return std::unexpected(std::move(ok.error()));
     if (auto ok = follow(state); !ok) return std::unexpected(std::move(ok.error()));
 
-    // Entrée : le backend écrit (attente de sa libération, signal impair), libplacebo la lit puis la rend.
+    // Input: the backend writes (waiting for its release, odd signal), libplacebo reads it then returns it.
     const std::uint64_t in_ready = in_ready_ == 0 ? 1 : in_ready_ + 2;
     if (auto ok = ops.write_ring(rgb, slots_[kIn], {.wait_value = in_ready - 1, .signal_value = in_ready});
         !ok)
@@ -94,13 +94,14 @@ class PlaceboSourceGrader final : public SourceGrader {
       return std::unexpected(std::move(out_tex.error()));
     }
     const bool drawn = render(*in_tex, *out_tex, state, state.deband && !debanded);
-    // Rendus au backend même après un échec : les valeurs des sémaphores restent croissantes.
+    // Returned to the backend even after a failure: the semaphores' values stay increasing.
     ring_.retire(gpu_, in);
     ring_.retire(gpu_, out);
     const std::uint64_t out_ready = out_free_ + 1;
     out_free_ = out_ready + 1;
     if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade avant le warp : pl_render_image");
-    // Sortie : libplacebo l'a écrite (signal impair), le backend la relit dans le tenseur puis la libère.
+    // Output: libplacebo has written it (odd signal), the backend reads it back into the tensor then releases
+    // it.
     if (auto ok = ops.read_ring(slots_[kOut], {.wait_value = out_ready, .signal_value = out_free_}, rgb); !ok)
       return std::unexpected(std::move(ok.error()));
     ++graded_;
@@ -108,22 +109,22 @@ class PlaceboSourceGrader final : public SourceGrader {
   }
 
  private:
-  // L'entrée attendue sur l'hôte avant de soumettre le grade. Soumis tout de suite, il attendait CUDA
-  // (TemporalFix puis SPAN : 15,9 ms en médiane) dans la seule VkQueue de libplacebo, celle de l'écran :
-  // chaque composition partie pendant ce temps restait derrière (15,1 ms en médiane au lieu de 1,9 ms) et
-  // 163 des 165 images sautées d'une trace nsys suivaient une telle composition (RTX 4070 Ti, HDR10,
-  // TFix + SPAN + RIFE 4.25, 165 Hz ; mesures/enquete-2026-12-04). Ce fil n'a rien d'autre à soumettre
-  // avant : la suite de la file CUDA attend de toute façon la sortie du grade. Au-delà du délai, le grade
-  // part comme avant. KIRARI_AB_GRADE_QUEUE_WAIT=1 : l'attente dans la file, pour le banc A/B.
+  // The input waited for on the host before submitting the grade. Submitted at once, it waited for CUDA
+  // (TemporalFix then SPAN: 15.9 ms median) in libplacebo's only VkQueue, the screen's: each composition
+  // submitted meanwhile stayed behind (15.1 ms median instead of 1.9 ms) and 163 of the 165 skipped frames of
+  // an nsys trace followed such a composition (RTX 4070 Ti, HDR10, TFix + SPAN + RIFE 4.25, 165 Hz). This
+  // thread has nothing else to submit before: the rest of the CUDA queue waits for the grade's output anyway.
+  // Beyond the delay, the grade goes out as before. KIRARI_AB_GRADE_QUEUE_WAIT=1: the wait in the queue, for
+  // the A/B bench.
   void wait_input(const RingFrame& in) {
     static const bool in_queue = [] {
       const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: banc
       return value != nullptr && std::string_view(value) == "1";
     }();
-    // Face à Vulkan aussi : son écriture du ring signale un sémaphore d'ailleurs, donc son lot part aussitôt
-    // (BackendQueue::submit). Soumis sans attendre, le grade figeait la présentation sous Vulkan : GPU à 0 %
-    // et swap_buffers bloqué 4 s, sur 8 passes de 22 en HDR10 (DistilDRBA ×2 + SPAN b8f64 + TemporalFix,
-    // RTX 4070 Ti, pilote 620.85.02), aucun en SDR, sans grade avant le warp.
+    // Facing Vulkan too: its ring write signals a semaphore from elsewhere, so its batch goes out at once
+    // (BackendQueue::submit). Submitted without waiting, the grade froze presentation under Vulkan: GPU at 0
+    // % and swap_buffers blocked for 4 s, on 8 runs out of 22 in HDR10 (DistilDRBA ×2 + SPAN b8f64 +
+    // TemporalFix, RTX 4070 Ti, driver 620.85.02), none in SDR, without the grade before the warp.
     if (in_queue) return;
     constexpr std::uint64_t kInputWaitNs = 250'000'000;
     const auto start = std::chrono::steady_clock::now();
@@ -133,15 +134,15 @@ class PlaceboSourceGrader final : public SourceGrader {
             .count());
   }
 
-  // Les deux images à la taille des slots du ring de l'écran ; refaites si elle change.
+  // The two images at the size of the screen's ring slots; rebuilt if it changes.
   std::expected<void, Refusal> open(int width, int height) {
     if (!slots_.empty() && slots_[kIn].width == width && slots_[kIn].height == height) return {};
-    // La sortie est la cible de pl_render_image : sans renderable, libplacebo la refuse (rc.13).
+    // The output is pl_render_image's target: without renderable, libplacebo refuses it.
     auto slots = ring_.create(gpu_, width, height, 2, external_, RingFormat::Rgba16Unorm, true);
     if (!slots) return std::unexpected(std::move(slots.error()));
     ring_generation_ = slots->front().generation;
-    // Le backend n'a qu'une génération de ring à la fois (la plus récente retire les vues des autres) : ces
-    // deux images portent celle du ring de l'écran.
+    // The backend has only one ring generation at a time (the most recent one removes the others' views):
+    // these two images carry that of the screen's ring.
     for (RingSlotDesc& slot : *slots) {
       slot.generation = generation_;
       slot.index += kBackendIndex;
@@ -154,9 +155,9 @@ class PlaceboSourceGrader final : public SourceGrader {
     return {};
   }
 
-  // Le grade à part suit celui de l'écran : ses LUT (par identité), ses paramètres, la passe de sortie.
+  // The separate grade follows the screen's: its LUTs (by identity), its parameters, the output pass.
   std::expected<void, Refusal> follow(const SourceGradeState& state) {
-    if (!state.params) return {};  // sans grade, rien à suivre (l'appelant l'a déjà écarté)
+    if (!state.params) return {};  // without a grade, nothing to follow (the caller has already set it aside)
     const render::GradeParams& wanted = *state.params;
     if (!grade_) {
       auto made = render::Grade::create(gpu_);
@@ -181,9 +182,9 @@ class PlaceboSourceGrader final : public SourceGrader {
       return quiet;
     }();
     pl_render_params params = pl_render_default_params;
-    params.dither_params = nullptr;  // RGBA16 : l'écran tramera vers sa sortie
+    params.dither_params = nullptr;  // RGBA16: the screen will dither to its output
     if (deband) params.deband_params = &kQuietDeband;
-    if (!grade_) return false;  // follow() pose le grade avant tout rendu
+    if (!grade_) return false;  // follow() applies the grade before any render
     const std::span<const pl_hook* const> hooks = grade_->hooks();
     params.hooks = hooks.data();
     params.num_hooks = static_cast<int>(hooks.size());
@@ -201,24 +202,25 @@ class PlaceboSourceGrader final : public SourceGrader {
 
   pl_gpu gpu_;
   pl_log log_;
-  std::shared_ptr<SourceGradeShare> share_;  // lu à chaque source, et le masque des effets y est noté
+  std::shared_ptr<SourceGradeShare> share_;  // read at each source, and the effects mask is noted there
   bool external_;
   std::uint32_t generation_;
   PlaceboRing ring_;
   std::uint32_t ring_generation_ = 0;
   std::vector<RingSlotDesc> slots_;
-  std::uint64_t in_ready_ = 0;  // dernière valeur prête de l'entrée (impaire), 0 avant la première
-  std::uint64_t out_free_ = 0;  // valeur où la sortie est libre (paire), 0 avant le premier rendu
+  std::uint64_t in_ready_ = 0;  // last ready value of the input (odd), 0 before the first
+  std::uint64_t out_free_ = 0;  // value at which the output is free (even), 0 before the first render
   pl_renderer renderer_ = nullptr;
   std::optional<render::Grade> grade_;
   std::optional<std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots>> looks_;
   std::uint64_t graded_ = 0;
   std::uint64_t gpu_ns_ = 0;
   std::uint64_t timed_ = 0;
-  std::uint64_t left_ = 0;     // images laissées à l'écran : rien publié à grader (SourceGradeState::off)
-  std::uint64_t wait_ns_ = 0;  // attente de l'entrée sur l'hôte (wait_input)
+  std::uint64_t left_ = 0;     // frames left to the screen: nothing published to grade
+                               // (SourceGradeState::off)
+  std::uint64_t wait_ns_ = 0;  // waiting for the input on the host (wait_input)
   std::uint64_t late_inputs_ = 0;
-  std::string_view left_why_;  // la dernière raison
+  std::string_view left_why_;  // the last reason
 };
 
 }  // namespace

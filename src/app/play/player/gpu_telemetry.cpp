@@ -1,5 +1,5 @@
-// Télémétrie de la carte : le contrat est dans gpu_telemetry.h ; ici, les textes et lectures pures, puis le
-// relevé par NVML (chargée à l'exécution) ou par sysfs amdgpu.
+// Card telemetry: the contract is in gpu_telemetry.h; here, the texts and pure readings, then the sampling
+// through NVML (loaded at run time) or through amdgpu sysfs.
 #include "app/play/player/gpu_telemetry.h"
 
 #include <algorithm>
@@ -25,7 +25,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#ifndef NOMINMAX  // déjà posé par CMakeLists.txt : redéfini, MSVC avertit (C4005)
+#ifndef NOMINMAX  // already set by CMakeLists.txt: redefined, MSVC warns (C4005)
 #define NOMINMAX
 #endif
 #include <windows.h>
@@ -33,11 +33,11 @@
 
 namespace kirari::app::play {
 
-// --- Textes et lectures pures ---
+// --- Texts and pure readings ---
 
 namespace {
 
-// Raisons d'écrêtage d'NVML (nvmlClocksThrottleReason*).
+// NVML throttling reasons (nvmlClocksThrottleReason*).
 constexpr std::uint64_t kSoftwarePowerCap = 0x4;
 constexpr std::uint64_t kHardwareSlowdown = 0x8;
 constexpr std::uint64_t kSoftwareThermal = 0x20;
@@ -85,7 +85,7 @@ GpuRange& gpu_range() {
 }  // namespace
 
 void note_gpu_range(const GpuSample& s) {
-  if (s.sm_mhz == 0) return;  // compteurs de Windows : ni horloge ni température
+  if (s.sm_mhz == 0) return;  // Windows counters: neither clock nor temperature
   GpuRange& r = gpu_range();
   const std::scoped_lock lock(r.mutex);
   if (!r.any) {
@@ -105,14 +105,14 @@ std::string take_gpu_range_text() {
   const std::scoped_lock lock(r.mutex);
   if (!r.any) return {};
   r.any = false;
-  return std::format("GPU : horloge {} à {} MHz, température {} à {} °C",  // i18n-ok : journal
+  return std::format("GPU : horloge {} à {} MHz, température {} à {} °C",  // i18n-ok: log
                      r.min_mhz, r.max_mhz, r.min_c, r.max_c);
 }
 
 std::string telemetry_line(const GpuSample& s) {
-  // Les compteurs de Windows (AMD, Intel) ne donnent que la charge et la mémoire vidéo.
+  // Windows counters (AMD, Intel) only give the load and video memory.
   const bool clocks = s.sm_mhz > 0;
-  // L'horloge maximale inconnue (appel NVML en échec, C11-12) n'est pas un « / 0 ».
+  // An unknown maximum clock (NVML call failed) is not a "/ 0".
   std::string line = !clocks            ? std::format("GPU {} %", s.gpu_percent)
                      : s.sm_max_mhz > 0 ? std::format("GPU {} / {} MHz", s.sm_mhz, s.sm_max_mhz)
                                         : std::format("GPU {} MHz", s.sm_mhz);
@@ -122,15 +122,14 @@ std::string telemetry_line(const GpuSample& s) {
   else if (s.power_mw > 0)
     line += std::format(" · {} W", s.power_mw / 1000);
   if (clocks) {
-    if (s.temperature_c > 0) line += std::format(" · {} °C", s.temperature_c);  // 0 : non lue
+    if (s.temperature_c > 0) line += std::format(" · {} °C", s.temperature_c);  // 0: not read
     line += std::format(" · {} %", s.gpu_percent);
   }
   if (s.pcie_generation > 0) line += std::format(" · PCIe {} x{}", s.pcie_generation, s.pcie_width);
   if (s.vram_total_mib > 0) {
     std::string vram = std::format("{:.1f} / {:.1f}", static_cast<double>(s.vram_used_mib) / 1024.0,
                                    static_cast<double>(s.vram_total_mib) / 1024.0);
-    // La virgule décimale et l'unité de la langue de l'interface (A11-14) : « 7,2 / 12,0 Go », « 7.2 / 12.0
-    // GB ».
+    // The interface language's decimal comma and unit: "7,2 / 12,0 Go", "7.2 / 12.0 GB".
     std::ranges::replace(vram, '.', i18n::decimal_point());
     line += std::format(" · VRAM {} {}", vram, i18n::tr("GB"));
   }
@@ -170,7 +169,7 @@ unsigned parse_pcie_generation(std::string_view text) {
   double gts = 0.0;
   const auto [end, error] = core::from_chars(text.data(), text.data() + text.size(), gts);
   if (error != std::errc{} || end == text.data()) return 0;
-  // Débits par voie : 2,5 / 5 / 8 / 16 / 32 / 64 GT/s pour les générations 1 à 6.
+  // Per-lane rates: 2.5 / 5 / 8 / 16 / 32 / 64 GT/s for generations 1 to 6.
   constexpr std::array<double, 6> kRates{2.5, 5.0, 8.0, 16.0, 32.0, 64.0};
   for (std::size_t i = 0; i < kRates.size(); ++i) {
     if (gts >= kRates[i] - 0.01 && gts <= kRates[i] + 0.01) return static_cast<unsigned>(i + 1);
@@ -191,7 +190,7 @@ std::optional<double> millijoules_per_frame(std::uint64_t start_mj, std::uint64_
   return static_cast<double>(end_mj - start_mj) / static_cast<double>(frames);
 }
 
-// --- Relevé : NVML ou sysfs amdgpu ---
+// --- Sampling: NVML or amdgpu sysfs ---
 
 #if defined(__linux__) || defined(_WIN32)
 
@@ -222,19 +221,19 @@ std::string read_text(const std::filesystem::path& path) {
   return text.str();
 }
 
-// Un entier de sysfs, 0 s'il manque ou ne se lit pas.
+// A sysfs integer, 0 if it is missing or does not read.
 std::uint64_t read_number(const std::filesystem::path& path, int base = 10) {
   const std::string text = read_text(path);
   std::string_view digits = text;
   while (!digits.empty() && (digits.front() == ' ' || digits.front() == '\n')) digits.remove_prefix(1);
-  if (base == 16 && digits.starts_with("0x")) digits.remove_prefix(2);  // sysfs écrit « 0x1002 »
+  if (base == 16 && digits.starts_with("0x")) digits.remove_prefix(2);  // sysfs writes "0x1002"
   std::uint64_t value = 0;
   const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value, base);
   return error == std::errc{} ? value : 0;
 }
 
-// Le dossier sysfs de la carte AMD (vendeur 0x1002, ce deviceID) ; vide si introuvable. Plusieurs
-// cartes identiques : la première (l'UUID Vulkan ne se retrouve pas dans sysfs).
+// The sysfs folder of the AMD card (vendor 0x1002, this deviceID); empty if not found. Several identical
+// cards: the first (the Vulkan UUID cannot be found in sysfs).
 std::filesystem::path find_amd_card(std::uint32_t pci_device) {
   std::error_code error;
   for (const auto& entry : core::dir_entries("/sys/class/drm", error)) {
@@ -253,9 +252,9 @@ std::filesystem::path find_amd_card(std::uint32_t pci_device) {
 
 struct GpuTelemetry::Impl {
   std::optional<DynamicLibrary> library;
-  std::filesystem::path amd_card;  // sysfs amdgpu (Linux), à la place de NVML
+  std::filesystem::path amd_card;  // amdgpu sysfs (Linux), in place of NVML
   std::filesystem::path amd_hwmon;
-  std::unique_ptr<WindowsGpuCounters> counters;  // PDH (Windows), à la place de NVML hors NVIDIA
+  std::unique_ptr<WindowsGpuCounters> counters;  // PDH (Windows), in place of NVML outside NVIDIA
   int (*shutdown)() = nullptr;
   Handle device = nullptr;
   int (*clock)(Handle, int, unsigned*) = nullptr;
@@ -272,7 +271,7 @@ struct GpuTelemetry::Impl {
   int (*energy)(Handle, unsigned long long*) = nullptr;
   std::optional<GpuSample> last;
   std::int64_t last_us = 0;
-  std::mutex sample_mutex;  // sample() est appelé du fil « stats » et de la boucle (A11-08)
+  std::mutex sample_mutex;  // sample() is called from the "stats" thread and the loop
 
   Impl() = default;
   explicit Impl(DynamicLibrary lib) : library(std::move(lib)) {}
@@ -310,10 +309,10 @@ std::unique_ptr<GpuTelemetry> GpuTelemetry::open(const GpuDevice& device) {
   }
 #endif
   if (device.vendor() != GpuVendor::Nvidia) return nullptr;
-  // Une bibliothèque du pilote s'ouvre par son chemin absolu (dynamic_library.h).
+  // A driver library is opened by its absolute path (dynamic_library.h).
   std::optional<DynamicLibrary> library;
 #if defined(_WIN32)
-  // nvml.dll vient du pilote, dans le dossier système.
+  // nvml.dll comes from the driver, in the system folder.
   std::array<wchar_t, MAX_PATH> system{};
   const UINT length = GetSystemDirectoryW(system.data(), static_cast<UINT>(system.size()));
   if (length == 0 || length >= system.size()) return nullptr;
@@ -321,7 +320,7 @@ std::unique_ptr<GpuTelemetry> GpuTelemetry::open(const GpuDevice& device) {
     library.emplace(std::move(*opened));
   }
 #else
-  // Les dossiers où les distributions la rangent.
+  // The folders where distributions store it.
   static constexpr std::array<const char*, 6> kFolders{
       "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/lib/nvidia", "/usr/lib/wsl/lib", "/lib64"};
   for (const char* folder : kFolders) {
@@ -366,7 +365,7 @@ std::unique_ptr<GpuTelemetry> GpuTelemetry::open(const GpuDevice& device) {
 
 std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) {
   Impl& i = *impl_;
-  // Le fil « stats » et la boucle (énergie de fin de lecture) relèvent tous deux (A11-08).
+  // The "stats" thread and the loop (end-of-playback energy) both sample.
   const std::scoped_lock lock(i.sample_mutex);
   if (!fresh && i.last && host_us - i.last_us < kRefreshUs) return i.last;
   GpuSample s;
@@ -378,7 +377,7 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
     s.mem_mhz = parse_amdgpu_dpm(read_text(i.amd_card / "pp_dpm_mclk")).current_mhz;
     s.gpu_percent = static_cast<unsigned>(read_number(i.amd_card / "gpu_busy_percent"));
     if (!i.amd_hwmon.empty()) {
-      // En microwatts et en millidegrés.
+      // In microwatts and millidegrees.
       const std::uint64_t watts = read_number(i.amd_hwmon / "power1_average") != 0
                                       ? read_number(i.amd_hwmon / "power1_average")
                                       : read_number(i.amd_hwmon / "power1_input");
@@ -403,8 +402,8 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
     return i.last;
   }
 #endif
-  // Un champ n'est écrit que si son appel réussit (NVML_SUCCESS, C11-12). L'horloge du cœur en échec (GPU
-  // perdu, pilote en réinitialisation) : aucun relevé, l'OSD se tait au lieu d'afficher des zéros.
+  // A field is only written if its call succeeds (NVML_SUCCESS). The core clock failing (GPU lost, driver
+  // resetting): no sample, the OSD goes quiet instead of showing zeros.
   if (i.clock(i.device, kClockSm, &s.sm_mhz) != 0) {
     i.last.reset();
     return std::nullopt;
@@ -417,7 +416,7 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
   read(i.max_clock, s.sm_max_mhz, kClockSm);
   int pstate = -1;
   read(i.pstate, pstate);
-  // P0 à P15 ; NVML_PSTATE_UNKNOWN (32) reste inconnu, et non « P32 ».
+  // P0 to P15; NVML_PSTATE_UNKNOWN (32) stays unknown, and not "P32".
   if (pstate >= 0 && pstate <= 15) s.pstate = pstate;
   read(i.power, s.power_mw);
   read(i.power_limit, s.power_limit_mw);
@@ -456,7 +455,7 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t /*host_us*/, bool /*f
 
 #endif
 
-// --- Ouverture sur un fil à part ---
+// --- Opening on a separate thread ---
 
 LateTelemetry::LateTelemetry(GpuDevice device)
     : thread_([this, device = std::move(device)] {

@@ -1,5 +1,5 @@
-// La sonde de l'écran (interface dans display_probe.h) : son fil, et les relevés pas encore pris qui se
-// complètent.
+// The screen probe (interface in display_probe.h): its thread, and the samples not yet taken that get
+// completed.
 #include "app/play/screen/display_probe.h"
 
 #include <utility>
@@ -20,17 +20,17 @@ DisplayReaders system_display_readers() {
 
 DisplayProbe::DisplayProbe(SDL_Window* window, DisplayReaders readers, void (*wake)(void*), void* context)
     : window_(window), readers_(std::move(readers)), wake_(wake), context_(context) {
-  // Par start_thread (C30-08) : un fil refusé par le système ne fait pas lever le constructeur, les relevés
-  // se font alors sur le thread principal (ask).
+  // Through start_thread: a thread refused by the system does not make the constructor throw, the samples
+  // then happen on the main thread (ask).
   auto started =
       start_thread("ecran", ThreadReport([](const Refusal& refused) {
-                     log_channel("app")->warn("relevé de l'écran : {}", refused.detail);  // i18n-ok : journal
+                     log_channel("app")->warn("relevé de l'écran : {}", refused.detail);  // i18n-ok: log
                    }),
                    [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
   if (started)
     thread_ = std::move(*started);
   else
-    log_channel("app")->warn("relevé de l'écran sans fil, fait sur place : {}",  // i18n-ok : journal
+    log_channel("app")->warn("relevé de l'écran sans fil, fait sur place : {}",  // i18n-ok: log
                              started.error().detail);
 }
 
@@ -42,7 +42,7 @@ DisplayProbe::~DisplayProbe() {
 void DisplayProbe::ask(DisplaySdl sdl, bool peak, bool vrr, std::string connector, bool display) {
   {
     const std::scoped_lock lock(mutex_);
-    // Une demande encore en attente garde ce qu'elle voulait déjà relire.
+    // A request still pending keeps what it already wanted to read again.
     const bool had_peak = pending_ && pending_->peak;
     const bool had_vrr = pending_ && pending_->vrr;
     const bool had_display = pending_ && pending_->display;
@@ -87,7 +87,7 @@ void DisplayProbe::run(const std::stop_token& stop) {
     {
       std::unique_lock lock(mutex_);
       if (!changed_.wait(lock, stop, [&] { return pending_.has_value(); })) return;
-      if (!pending_) continue;  // tenu par le prédicat ; dit pour l'analyse
+      if (!pending_) continue;  // held by the predicate; said for the analysis
       request = std::move(*pending_);
       pending_.reset();
       running_ = true;
@@ -116,7 +116,7 @@ void DisplayProbe::serve(const Request& request) {
     reading.took_us = host_now_us() - start;
     {
       const std::scoped_lock lock(mutex_);
-      // Un relevé pas encore pris garde ce que celui-ci n'a pas relu.
+      // A sample not yet taken keeps what this one did not read again.
       if (done_) {
         if (!reading.peak_read && done_->peak_read) {
           reading.peak_read = true;
