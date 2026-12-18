@@ -1,9 +1,8 @@
 #version 450
-// GridSample : x [N, C, H, W] échantillonnée aux positions de la grille [N, Ho, Wo, 2], ou
-// [N, 2, Ho, Wo] (GRID_NCHW, le Transpose de RIFE replié), x puis y dans [−1, 1] ; bilinéaire ou
-// nearest, bords zeros ou border, align_corners.
-// Formules et ordre de l'interpréteur (lower/op_sample.cpp, eval_grid_sample) ; une position
-// non finie donne 0.
+// GridSample: x [N, C, H, W] sampled at the positions of the grid [N, Ho, Wo, 2], or [N, 2, Ho, Wo]
+// (GRID_NCHW, RIFE's Transpose folded), x then y in [−1, 1]; bilinear or nearest, zeros or border edges,
+// align_corners. Formulas and order of the interpreter (lower/op_sample.cpp, eval_grid_sample); a non-finite
+// position gives 0.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -23,7 +22,7 @@ KIRARI_NET_BUFFER(2, dst, writeonly)
 
 layout(push_constant) uniform Push {
   TDesc x;
-  TDesc g;  // [N, Ho, Wo, 2] vu en (n, c = Ho, h = Wo, w = 2), ou [N, 2, Ho, Wo] dans sa disposition
+  TDesc g;  // [N, Ho, Wo, 2] seen as (n, c = Ho, h = Wo, w = 2), or [N, 2, Ho, Wo] in its layout
   TDesc y;
 } pc;
 
@@ -34,7 +33,8 @@ float pixel(float g, uint size) {
   return clamp(p, -2.0, s + 1.0);
 }
 
-// Hors de l'image, le bord lu puis écarté : sans garde, ni région d'exécution ni attente par lecture (ACO).
+// Outside the frame, the edge read then discarded: without a guard, neither an execution region nor a wait
+// per read (ACO).
 float at(uvec4 o, int yy, int xx) {
   const bool inside = yy >= 0 && yy < int(pc.x.h) && xx >= 0 && xx < int(pc.x.w);
   const uint y = uint(clamp(yy, 0, int(pc.x.h) - 1));

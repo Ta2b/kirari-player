@@ -1,4 +1,4 @@
-// Sous-allocateur borné, tampons, envoi et lecture hôte, image RGBA16.
+// Bounded sub-allocator, buffers, host upload and read-back, RGBA16 image.
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
@@ -32,7 +32,7 @@ TEST_CASE("mémoire : portions d'un même bloc, recousues à la libération", "[
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 4 * kMiB}));
-  // Le bloc rempli : seize portions de 64 Kio, aucune queue libre où loger la suivante.
+  // The block filled: sixteen portions of 64 KiB, no free tail to fit the next one.
   std::vector<std::optional<Buffer>> buffers;
   for (int i = 0; i < 16; ++i) {
     buffers.emplace_back(require_value(Buffer::create(*rig.context, *memory, 64 * kKiB, MemoryUse::Device)));
@@ -40,20 +40,20 @@ TEST_CASE("mémoire : portions d'un même bloc, recousues à la libération", "[
   REQUIRE(memory->block_count() == 1);
   CHECK(memory->reserved() == kMiB);
   CHECK(memory->used() == kMiB);
-  // Deux voisines libérées, recousues, laissent une place de 128 Kio dans le même bloc (A07-S4 S4-02) : la
-  // seconde rendue rejoint la suivante.
+  // Two freed neighbours, stitched back, leave a 128 KiB place in the same block: the second one given back
+  // joins the next.
   buffers[2].reset();
   buffers[1].reset();
   buffers.emplace_back(require_value(Buffer::create(*rig.context, *memory, 128 * kKiB, MemoryUse::Device)));
   CHECK(memory->block_count() == 1);
-  // Trois voisines, celle du milieu rendue en dernier : recousue des deux côtés, 192 Kio.
+  // Three neighbours, the middle one given back last: stitched on both sides, 192 KiB.
   buffers[5].reset();
   buffers[7].reset();
   buffers[6].reset();
   buffers.emplace_back(require_value(Buffer::create(*rig.context, *memory, 192 * kKiB, MemoryUse::Device)));
   CHECK(memory->block_count() == 1);
   buffers.clear();
-  // Le bloc vide reste en réserve ; la demande suivante le reprend.
+  // The empty block stays in reserve; the next request takes it back.
   CHECK(memory->block_count() == 1);
   CHECK(memory->spare_count() == 1);
   CHECK(memory->reserved() == kMiB);
@@ -72,11 +72,11 @@ TEST_CASE("mémoire : un seul bloc en réserve par type, repris par le budget", 
     Buffer b = require_value(Buffer::create(*rig.context, *memory, 768 * kKiB, MemoryUse::Device));
     CHECK(memory->block_count() == 2);
   }
-  // Deux blocs vides du même type : un seul reste.
+  // Two empty blocks of the same type: only one stays.
   CHECK(memory->block_count() == 1);
   CHECK(memory->spare_count() == 1);
   CHECK(memory->reserved() == kMiB);
-  // Un bloc à part (plus grand qu'un bloc) ne tient pas avec la réserve : elle est rendue d'abord.
+  // A separate block (larger than a block) does not fit with the reserve: it is given back first.
   Buffer big = require_value(Buffer::create(*rig.context, *memory, 3 * kMiB / 2, MemoryUse::Device));
   CHECK(memory->block_count() == 1);
   CHECK(memory->spare_count() == 0);
@@ -101,14 +101,14 @@ TEST_CASE("mémoire : des blocs propres en réserve jusqu'à large_spares", "[vk
   {
     Buffer big = require_value(Buffer::create(*rig.context, *memory, 2 * kMiB, MemoryUse::Device));
   }
-  // Gardé vide, puis repris tel quel par la même taille : aucun bloc neuf.
+  // Kept empty, then taken back as is by the same size: no new block.
   CHECK(memory->block_count() == 1);
   CHECK(memory->spare_count() == 1);
   {
     Buffer again = require_value(Buffer::create(*rig.context, *memory, 2 * kMiB, MemoryUse::Device));
     CHECK(memory->block_count() == 1);
     CHECK(memory->reserved() == 2 * kMiB);
-    // Deux autres blocs propres : 2 + 3 + 4 Mio vides dépassent 5 Mio, les plus anciens partent.
+    // Two more own blocks: 2 + 3 + 4 MiB empty exceed 5 MiB, the oldest go.
     Buffer three = require_value(Buffer::create(*rig.context, *memory, 3 * kMiB, MemoryUse::Device));
   }
   CHECK(memory->reserved() == 5 * kMiB);
@@ -117,12 +117,12 @@ TEST_CASE("mémoire : des blocs propres en réserve jusqu'à large_spares", "[vk
   }
   CHECK(memory->reserved() == 4 * kMiB);
   {
-    // Le budget reprend la réserve quand il manque : 4 + 6 Mio dépassent 8 Mio.
+    // The budget takes back the reserve when it is short: 4 + 6 MiB exceed 8 MiB.
     Buffer six = require_value(Buffer::create(*rig.context, *memory, 6 * kMiB, MemoryUse::Device));
     CHECK(memory->reserved() == 6 * kMiB);
     CHECK(memory->spare_count() == 0);
   }
-  // Plus grand que toute la réserve : rendu aussitôt.
+  // Larger than the whole reserve: given back at once.
   CHECK(memory->reserved() == 0);
 }
 
@@ -134,8 +134,8 @@ TEST_CASE("mémoire : limites de l'appareil dans les bornes", "[vk_compute][memo
   CHECK(limits.budget >= limits.block_size);
 }
 
-// Une RTX 4050 mobile sans ReBAR : la VRAM, la mémoire système (cohérente, puis en cache) et le
-// BAR de 256 Mio, seul type DEVICE_LOCAL visible de l'hôte ; puis un type paresseux, jamais pris.
+// A mobile RTX 4050 without ReBAR: the VRAM, system memory (coherent, then cached) and the 256 MiB BAR, the
+// only DEVICE_LOCAL type visible to the host; then a lazily allocated type, never taken.
 TEST_CASE("mémoire : types candidats du préféré au dernier recours", "[vk_compute][memory]") {
   constexpr VkMemoryPropertyFlags kLocal = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
   constexpr VkMemoryPropertyFlags kHost =
@@ -148,12 +148,12 @@ TEST_CASE("mémoire : types candidats du préféré au dernier recours", "[vk_co
   p.memoryTypes[3] = {.propertyFlags = kLocal | kHost, .heapIndex = 2};
   p.memoryTypes[4] = {.propertyFlags = kLocal | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, .heapIndex = 0};
   using Types = std::vector<std::uint32_t>;
-  // Le BAR plein, l'envoi passe à la mémoire système.
+  // The BAR full, the upload moves to system memory.
   CHECK(memory_candidates(p, 0x1F, MemoryUse::Upload) == Types{3, 1, 2});
   CHECK(memory_candidates(p, 0x1F, MemoryUse::Readback) == Types{2, 1, 3});
-  // L'appareil seul reste en DEVICE_LOCAL : la VRAM, puis le BAR.
+  // Device-only stays in DEVICE_LOCAL: the VRAM, then the BAR.
   CHECK(memory_candidates(p, 0x1F, MemoryUse::Device) == Types{0, 3});
-  // Sans type DEVICE_LOCAL permis, ce qui reste.
+  // Without an allowed DEVICE_LOCAL type, what remains.
   CHECK(memory_candidates(p, 0x06, MemoryUse::Device) == Types{1, 2});
   CHECK(memory_candidates(p, 0x07, MemoryUse::Upload) == Types{1, 2});
   CHECK(memory_candidates(p, 0x11, MemoryUse::Upload).empty());
@@ -171,7 +171,7 @@ TEST_CASE("mémoire : budget atteint refusé par son nom", "[vk_compute][memory]
   CHECK(third.error().detail.find("budget") != std::string::npos);
   require_refusal(Buffer::create(*rig.context, *memory, 3 * kMiB, MemoryUse::Device),
                   RefusalCode::GpuMemoryExhausted);
-  // Rien n'a été réservé par les refus.
+  // Nothing was reserved by the refusals.
   CHECK(memory->reserved() == 2 * kMiB);
 }
 
@@ -200,7 +200,7 @@ TEST_CASE("tampons : envoi et lecture hôte pour chaque usage", "[vk_compute][me
     const std::uint64_t before = rig.context->host_waits();
     write_bytes(rig, buffer, bytes, 40);
     CHECK(read_bytes(rig, buffer, bytes.size(), 40) == bytes);
-    // Seul l'usage Device passe par un transit et une soumission attendue, dans chaque sens.
+    // Only the Device usage goes through staging and an awaited submission, in each direction.
     CHECK(rig.context->host_waits() - before == (use == MemoryUse::Device ? 2U : 0U));
   }
 }

@@ -1,6 +1,6 @@
 #version 450
-// Pad, marges éventuellement négatives (découpe), modes constant, reflect et edge, sur les
-// quatre axes. Référence : lower/op_slice.cpp (eval_pad, pad_source).
+// Pad, possibly negative padding (crop), constant, reflect and edge modes, on the four axes. Reference:
+// lower/op_slice.cpp (eval_pad, pad_source).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -20,16 +20,16 @@ layout(push_constant) uniform Push {
   float value;
 } pc;
 
-// Indice source de c dans [0, dim), ou −1 pour la constante.
+// Source index of c in [0, dim), or −1 for the constant.
 int pad_source(int c, int dim) {
   if (c >= 0 && c < dim) return c;
   if (MODE == 0u) return -1;
   if (MODE == 2u) return clamp(c, 0, dim - 1);
-  // Reflect sans répéter le bord, replié par période 2 (dim − 1) : valable aussi pour une marge plus grande que
-  // dim − 1 ; un axe de taille 1 n'a que lui-même à refléter (B49-04).
+  // Reflect without repeating the edge, folded by period 2 (dim − 1): also valid for a padding larger than
+  // dim − 1; an axis of size 1 only has itself to reflect.
   if (dim == 1) return 0;
-  // Le reflet est pair (c et −c donnent la même source) : % ne voit qu'un entier positif. En GLSL, le reste
-  // d'un opérande négatif est indéfini ; le pilote NVIDIA ne suit pas la règle du C (bords faux).
+  // The reflection is even (c and −c give the same source): % only sees a positive integer. In GLSL, the
+  // remainder of a negative operand is undefined; the NVIDIA driver does not follow C's rule (wrong edges).
   int period = 2 * (dim - 1);
   int m = abs(c) % period;
   return m < dim ? m : period - m;

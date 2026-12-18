@@ -1,6 +1,6 @@
-// Les tables et les écrans de kernels/ref (resample.h, transfer.h), pris tels quels : les tables de
-// l'ingestion et de l'export Vulkan sont celles de la référence CPU, sans copie de ses formules. Les
-// erreurs de la référence deviennent les refus du socle.
+// The tables and displays of kernels/ref (resample.h, transfer.h), taken as they are: the tables of the
+// Vulkan ingestion and export are those of the CPU reference, without copying its formulas. The reference's
+// errors become the base's refusals.
 #include "gpu/vulkan/compute/weights.h"
 
 #include <cstddef>

@@ -1,4 +1,4 @@
-// Canal de journal du module vk_compute. En-tête interne, inclus par les .cpp seulement.
+// Log channel of the vk_compute module. Internal header, included by the .cpp files only.
 #pragma once
 
 #include <memory>
@@ -7,8 +7,8 @@
 
 namespace kirari::gpu::vk {
 
-// Le canal « vk_compute » (core/log.h) : dans un backend, celui-ci journalise par le rappel du
-// lecteur. Chaque objet du module qui journalise garde le sien.
+// The "vk_compute" channel (core/log.h): in a backend, it logs through the player's callback. Each object of
+// the module that logs keeps its own.
 std::shared_ptr<spdlog::logger> make_logger();
 
 }  // namespace kirari::gpu::vk

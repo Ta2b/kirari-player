@@ -1,5 +1,5 @@
-// Ingestion YUV → RGB, sortie RGB → YUV et RGBA16 : chaque noyau contre kernels/ref sur des images
-// synthétiques, avec les tolérances de kernels/spec/tolerance.h ; exact là où la référence l'est.
+// YUV → RGB ingestion, RGB → YUV and RGBA16 output: each kernel against kernels/ref on synthetic images, with
+// the tolerances of kernels/spec/tolerance.h; exact where the reference is.
 #include "kernels/ref/color.h"
 
 #include <array>
@@ -29,7 +29,7 @@ k::ref::ColorSpec ref_color(const ColorSpec& c) {
   return {.matrix = c.matrix, .range = c.range, .siting = c.siting};
 }
 
-// Toutes les combinaisons format × matrice × plage ; siting et filtre tournent.
+// All combinations of format × matrix × range; siting and filter rotate.
 struct Case {
   k::Format format;
   ColorSpec color;
@@ -64,8 +64,8 @@ void check_ingest(Rig& rig, const Case& c, Precision precision, int w, int h) {
   TensorBuffer dst = tensor_target(rig, src.view.width, src.view.height, 3, precision);
   record_and_run(rig,
                  [&](Recorder& r) { return rig.kernels().ingest(r, src.view, c.color, dst.view, c.filter); });
-  // Un port contre la référence : kRgbF16, en float comme en float16 (comparé à la référence
-  // rangée en float16).
+  // A port against the reference: kRgbF16, in float as in float16 (compared with the reference stored in
+  // float16).
   CHECK(max_abs_diff(download_rgb(rig, dst), as_stored(*want, precision)) <= k::tolerance::kRgbF16);
 }
 
@@ -88,12 +88,12 @@ void check_output(Rig& rig, const Case& c, Precision precision, int w, int h) {
       rig, [&](Recorder& r) { return rig.kernels().output_yuv(r, src.view, c.color, dst.view, c.filter); });
   const std::vector<std::byte> bytes = read_bytes(rig, dst.buffer, dst.view.layout.bytes);
   const k::YuvImage got = unpack(bytes, dst.view);
-  // La luma ne passe que par des additions et des produits : exacte. La chroma divise : un code.
+  // The luma only goes through additions and products: exact. The chroma divides: one code.
   CHECK(max_code_diff(got.y, want.y) == 0);
   const int step = static_cast<int>(k::quantizer(c.format).qdiv);
   CHECK(max_code_diff(got.u, want.u) <= k::tolerance::kCode * step);
   CHECK(max_code_diff(got.v, want.v) <= k::tolerance::kCode * step);
-  // Le bourrage de chaque ligne de luma vaut 0.
+  // The padding of each luma row is 0.
   const auto row_bytes = static_cast<std::uint32_t>(w * k::info(c.format).bytes);
   for (std::uint32_t y = 0; y < dst.view.height; ++y) {
     for (std::uint32_t b = row_bytes; b < dst.view.layout.luma.pitch; ++b) {
@@ -103,7 +103,7 @@ void check_output(Rig& rig, const Case& c, Precision precision, int w, int h) {
 }
 
 void check_rgba16(Rig& rig, Precision precision) {
-  // Hors de [0, 1] des deux côtés : le clamp de unorm16 est vérifié aussi.
+  // Outside [0, 1] on both sides: the unorm16 clamp is checked too.
   const k::RgbImage rgb = as_stored(synthetic_rgb(19, 11, 4, -0.2F, 1.2F), precision);
   TensorBuffer src = upload_rgb(rig, rgb, precision);
   StorageImage image = require_value(StorageImage::create(*rig.context, *rig.memory, 19, 11));
@@ -130,12 +130,12 @@ TEST_CASE("ingestion : tenseur float16", "[vk_compute][color]") {
 
 TEST_CASE("ingestion : bords et petites tailles", "[vk_compute][color]") {
   Rig rig = make_rig();
-  // 2 × 2 en 4:2:0 : une seule colonne de chroma, toutes les prises passent par le miroir.
+  // 2 × 2 in 4:2:0: a single chroma column, all taps go through the mirror.
   for (const k::Siting s : kSitings) {
     check_ingest(rig, {.format = k::Format::Nv12, .color = {.siting = s}, .filter = k::Filter::Spline36},
                  Precision::F32, 2, 2);
   }
-  // 4:4:4 accepte les dimensions impaires.
+  // 4:4:4 accepts odd dimensions.
   check_ingest(rig, {.format = k::Format::Yuv444p16, .color = {}, .filter = k::Filter::Spline36},
                Precision::F32, 21, 13);
   check_ingest(rig, {.format = k::Format::P010, .color = {}, .filter = k::Filter::Bilinear}, Precision::F32,
@@ -204,12 +204,12 @@ TEST_CASE("couleur : tailles, formats et dispositions hors contrat refusés", "[
   require_refusal(kr.output_yuv(r, two_planes, {}, frame.view), RefusalCode::InputMismatch);
   require_refusal(kr.ingest(r, frame.view, {.matrix = static_cast<k::Matrix>(7)}, rgb.view),
                   RefusalCode::InputMismatch);
-  // Area ne fait que réduire, et sans décalage.
+  // Area only downscales, and without an offset.
   require_refusal(kr.ingest(r, frame.view, {}, rgb.view, k::Filter::Area), RefusalCode::InputMismatch);
   require_refusal(kr.output_yuv(r, rgb.view, {.siting = k::Siting::Left}, frame.view, k::Filter::Area),
                   RefusalCode::FieldOutOfRange);
   StorageImage image = require_value(StorageImage::create(*rig.context, *rig.memory, 20, 14));
   require_refusal(kr.output_rgba16(r, rgb.view, image), RefusalCode::InputMismatch);
-  // Aucun refus n'a laissé de dispatch derrière lui.
+  // No refusal left a dispatch behind it.
   CHECK(require_value(r.finish())->dispatches() == 0);
 }

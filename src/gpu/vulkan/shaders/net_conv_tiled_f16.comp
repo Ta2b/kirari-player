@@ -1,5 +1,5 @@
 #version 450
-// Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED), sommes en float.
+// Conv by tiles in shared memory (net_conv.glsl, KIRARI_CONV_TILED), sums in float.
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #define KIRARI_CONV_TILED

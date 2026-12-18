@@ -1,5 +1,5 @@
-// Fenêtres de RIFE (remplissage mod-64 centré et recadrage) et détections temporelles (coupe de
-// scène, dessins tenus). Contrats : kernels/spec/rife.h et kernels/spec/detect.h.
+// RIFE windows (centred mod-64 padding and crop) and temporal detections (scene cut, held drawings).
+// Contracts: kernels/spec/rife.h and kernels/spec/detect.h.
 #include <array>
 #include <format>
 #include <string_view>
@@ -17,7 +17,7 @@ using detail::groups_for;
 constexpr std::uint32_t kEdgeLuma = 0;
 constexpr std::uint32_t kEdgeChroma = 1;
 
-// Un plan de la fenêtre : dimensions en échantillons, décalage de la source dans la destination.
+// A plane of the window: dimensions in samples, offset of the source in the destination.
 struct PlaneWindow {
   PlaneLayout src;
   PlaneLayout dst;
@@ -45,20 +45,20 @@ Done check_padded(const YuvView& padded, const YuvView& frame, std::string_view 
   return {};
 }
 
-// La fenêtre de l'image dans l'image remplie, lue sur leurs tailles (spec/rife.h).
+// The frame's window within the padded frame, read from their sizes (spec/rife.h).
 kernels::RifeGeometry window_of(std::uint32_t width, std::uint32_t height, std::uint32_t padded_width,
                                 std::uint32_t padded_height) {
   return kernels::rife_window(static_cast<int>(width), static_cast<int>(height),
                               static_cast<int>(padded_width), static_cast<int>(padded_height));
 }
 
-// Chaque plan de l'image : sign = 1 place la source au centre, −1 en retire la fenêtre.
+// Each plane of the frame: sign = 1 places the source at the centre, −1 takes the window out of it.
 Done windows(PipelineCache& pipelines, Recorder& recorder, const YuvView& src, const YuvView& dst,
              const kernels::RifeGeometry& g, int sign) {
   const kernels::FormatInfo info = kernels::info(src.format);
   const auto bytes = static_cast<std::uint32_t>(info.bytes);
   const int d = info.subsampled ? 2 : 1;
-  const std::uint32_t pairs = info.interleaved ? 2U : 1U;  // échantillons par pixel de chroma
+  const std::uint32_t pairs = info.interleaved ? 2U : 1U;  // samples per chroma pixel
   const std::uint32_t src_cw = chroma_width(src.format, src.width);
   const std::uint32_t dst_cw = chroma_width(dst.format, dst.width);
   const std::uint32_t src_ch = chroma_height(src.format, src.height);
@@ -89,7 +89,7 @@ Done windows(PipelineCache& pipelines, Recorder& recorder, const YuvView& src, c
   return {};
 }
 
-// Deux lumas comparables : images conformes, même format, mêmes dimensions.
+// Two comparable lumas: conforming frames, same format, same dimensions.
 Done check_pair(const YuvView& a, const YuvView& b, std::string_view what) {
   if (auto ok = check_yuv(a, what); !ok) return ok;
   if (auto ok = check_yuv(b, what); !ok) return ok;
@@ -181,7 +181,7 @@ Done KernelRunner::block_diff(Recorder& recorder, const YuvView& a, const YuvVie
     return refuse(RefusalCode::InputMismatch,
                   std::format("dessins tenus : {} o pour {} blocs et le pire", result.size, count));
   }
-  // Le pire écart repart de 0 à chaque exécution : l'atomicMax ne garde rien d'une précédente.
+  // The worst difference restarts from 0 at each execution: atomicMax keeps nothing from a previous one.
   if (auto ok =
           recorder.fill({.buffer = result.buffer, .offset = result.offset, .size = sizeof(std::uint32_t)}, 0);
       !ok) {

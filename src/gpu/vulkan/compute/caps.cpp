@@ -14,7 +14,7 @@ bool yes(VkBool32 value) {
   return value == VK_TRUE;
 }
 
-// Texte d'un tableau de taille fixe, jusqu'au premier zéro.
+// Text of a fixed-size array, up to the first zero.
 std::string text(const char* chars, std::size_t capacity) {
   const std::string_view all(chars, capacity);
   return std::string(all.substr(0, all.find('\0')));
@@ -24,7 +24,7 @@ std::string version_text(std::uint32_t version) {
   return std::format("{}.{}", VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version));
 }
 
-// Fonctions de Vulkan 1.2.
+// Vulkan 1.2 features.
 void read_v12(const VkPhysicalDeviceVulkan12Features& v12, Features& f) {
   f.timeline_semaphore = f.timeline_semaphore || yes(v12.timelineSemaphore);
   f.shader_float16 = f.shader_float16 || yes(v12.shaderFloat16);
@@ -34,7 +34,7 @@ void read_v12(const VkPhysicalDeviceVulkan12Features& v12, Features& f) {
       f.vulkan_memory_model_device_scope || yes(v12.vulkanMemoryModelDeviceScope);
 }
 
-// Fonctions lues dans une structure de la chaîne ; les autres structures sont ignorées.
+// Features read from a structure of the chain; the other structures are ignored.
 void read_link(const VkBaseInStructure& link, Features& f) {
   switch (link.sType) {
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES: {
@@ -116,14 +116,14 @@ DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, st
   const std::uint32_t api = std::min(instance_api, base.apiVersion);
 
   const std::vector<VkExtensionProperties> extensions = device_extensions(fn, device);
-  // La structure d'une extension n'entre dans la chaîne que si l'appareil a l'extension.
+  // An extension's structure only enters the chain if the device has the extension.
   VkPhysicalDevicePCIBusInfoPropertiesEXT pci{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
   const bool has_pci = has_extension(extensions, VK_EXT_PCI_BUS_INFO_EXTENSION_NAME);
   VkPhysicalDeviceSubgroupSizeControlProperties sizes{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
-  // L'adresse PCI ne dépend pas de l'API 1.3, seule la taille des sous-groupes en dépend (B49-03) : sur un
-  // chargeur ou un appareil en 1.2, `pci` reste dans la chaîne.
+  // The PCI address does not depend on API 1.3, only the subgroup size does: on a 1.2 loader or device, `pci`
+  // stays in the chain.
   VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
                                           .pNext = has_pci ? &pci : nullptr};
   VkPhysicalDeviceShaderIntegerDotProductProperties dot{
@@ -186,7 +186,7 @@ Features available_features(const InstanceFunctions& fn, VkPhysicalDevice device
   VkPhysicalDeviceVulkan11Features v11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
                                        .pNext = &v12};
   if (api_version >= VK_API_VERSION_1_3) v12.pNext = &v13;
-  // La structure d'une extension n'entre dans la chaîne que si l'appareil a l'extension.
+  // An extension's structure only enters the chain if the device has the extension.
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, .pNext = v12.pNext};
   const std::vector<VkExtensionProperties> extensions = device_extensions(fn, device);
@@ -223,9 +223,9 @@ std::string pci_text(const PciAddress& pci) {
 
 std::string describe(const DeviceCaps& caps) {
   const Features& f = caps.enabled;
-  // C49-06 : ce que le VkDevice a activé, pas ce que l'appareil propose. Une extension présente dont la
-  // fonction n'est pas activée (libplacebo n'a pas demandé cooperativeMatrix) retire les variantes à matrices
-  // coopératives sans qu'une autre ligne le dise.
+  // What the VkDevice has enabled, not what the device offers. An extension that is present but whose feature
+  // is not enabled (libplacebo did not ask for cooperativeMatrix) removes the cooperative matrix variants
+  // without another line saying so.
   std::string matrices;
   if (f.cooperative_matrix) {
     matrices = ", matrices coopératives activées";
@@ -233,8 +233,8 @@ std::string describe(const DeviceCaps& caps) {
     matrices = ", matrices coopératives présentes mais NON activées sur ce VkDevice";
   }
   if (f.vulkan_memory_model) matrices += ", modèle mémoire Vulkan";
-  // shaderIntegerDotProduct activé : la condition de la variante dot4_int8 (--vk-int8-dot4) que le journal
-  // laisse vérifier sur la carte.
+  // shaderIntegerDotProduct enabled: the condition of the dot4_int8 variant (--vk-int8-dot4) that the log
+  // lets one check on the card.
   if (f.integer_dot_product)
     matrices += caps.int_dot4_accelerated ? ", produits dot4 INT8 accélérés" : ", produits dot4 INT8 lents";
   if (f.mixed_float_dot) matrices += ", produits float16 par paires (VALVE)";

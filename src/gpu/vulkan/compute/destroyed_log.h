@@ -1,8 +1,7 @@
-// Journal des tampons et images détruits. Une valeur de poignée Vulkan se réutilise après
-// destruction, pour un autre objet : un cache d'enregistrements dont la clé porte des poignées y
-// lit celles qu'il doit oublier avant toute recherche, sans quoi il rejouerait des descripteurs
-// vers une mémoire déjà rendue. Tout thread peut écrire ; la lecture ne prend le verrou que si
-// une destruction a eu lieu depuis la précédente.
+// Log of destroyed buffers and images. A Vulkan handle value is reused after destruction, for another object:
+// a recording cache whose key carries handles reads there those it must forget before any lookup, otherwise
+// it would replay descriptors to memory already given back. Any thread can write; reading only takes the lock
+// if a destruction has happened since the previous one.
 #pragma once
 
 #include <algorithm>
@@ -16,7 +15,7 @@
 
 namespace kirari::gpu::vk {
 
-// Un handle non dispatchable en entier : un pointeur en 64 bits, un entier de 64 bits ailleurs.
+// A non-dispatchable handle as an integer: a pointer on 64 bits, a 64-bit integer elsewhere.
 template <class Handle>
 std::uint64_t handle_word(Handle handle) {
   if constexpr (std::is_pointer_v<Handle>) {
@@ -31,8 +30,8 @@ class DestroyedLog {
   static constexpr std::size_t kCapacity = 1024;
 
   struct Read {
-    std::uint64_t mark = 0;  // à garder pour la lecture suivante
-    bool complete = true;    // faux : des destructions sont perdues, tout est à oublier
+    std::uint64_t mark = 0;  // to keep for the next read
+    bool complete = true;    // false: destructions are lost, everything must be forgotten
   };
 
   void note(std::uint64_t handle) {
@@ -42,10 +41,10 @@ class DestroyedLog {
     count_.store(at + 1, std::memory_order_release);
   }
 
-  // Le numéro de la prochaine destruction.
+  // The number of the next destruction.
   std::uint64_t mark() const { return count_.load(std::memory_order_acquire); }
 
-  // Ajoute à out les poignées détruites depuis la marque from.
+  // Adds to out the handles destroyed since the mark from.
   Read since(std::uint64_t from, std::vector<std::uint64_t>& out) const {
     const std::scoped_lock lock(mutex_);
     const std::uint64_t end = count_.load(std::memory_order_relaxed);
@@ -60,13 +59,14 @@ class DestroyedLog {
   std::atomic<std::uint64_t> count_{0};
 };
 
-// La lecture du journal par un cache : chaque advance() lit les destructions survenues depuis la précédente.
+// The reading of the log by a cache: each advance() reads the destructions that happened since the previous
+// one.
 class DestroyedWatch {
  public:
   explicit DestroyedWatch(const DestroyedLog& log) : log_(&log), mark_(log.mark()) {}
 
-  // Vrai si un tampon ou une image a été détruit depuis l'appel précédent. gone() ne répond que sur ce que
-  // cet appel a lu : une poignée détruite avant, et peut-être déjà réutilisée, n'y est plus.
+  // True if a buffer or an image has been destroyed since the previous call. gone() only answers about what
+  // this call read: a handle destroyed before, and maybe already reused, is no longer there.
   bool advance() {
     gone_.clear();
     complete_ = true;
@@ -77,8 +77,8 @@ class DestroyedWatch {
     return true;
   }
 
-  // La poignée est parmi celles que le dernier advance() a lues, ou le journal en a perdu : tout est à
-  // oublier.
+  // The handle is among those the last advance() read, or the log has lost some: everything must be
+  // forgotten.
   template <class Handle>
   bool gone(Handle handle) const {
     return !complete_ || std::ranges::contains(gone_, handle_word(handle));

@@ -1,10 +1,9 @@
 #version 450
-// ConvTranspose 2D, écrite en collecte : chaque sortie (oy, ox) somme les entrées iy telles que
-// oy = iy × SH − PT + ky × DH (de même en x). Mêmes constantes, mêmes liaisons et même rangement
-// des poids que net_conv.comp ([groupe × bloc][kh][kw][cin][4 × QUADS], rangés par l'hôte depuis
-// les poids ONNX [cin][cout / groupes][kh][kw]) ; biais seul, sans résiduel ni activation (le
-// résiduel et la pente restent liés à des tampons factices). Référence : lower/op_window.cpp
-// (eval_conv_transpose).
+// 2D ConvTranspose, written as a gather: each output (oy, ox) sums the inputs iy such that oy = iy × SH − PT
+// + ky × DH (likewise in x). Same constants, same bindings and same weight layout as net_conv.comp ([group ×
+// block][kh][kw][cin][4 × QUADS], stored by the host from the ONNX weights [cin][cout / groups][kh][kw]);
+// bias only, without residual or activation (the residual and the slope stay bound to dummy buffers).
+// Reference: lower/op_window.cpp (eval_conv_transpose).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
@@ -59,7 +58,7 @@ void main() {
 
   for (uint q = 0u; q < QUADS; ++q) {
 #ifdef KIRARI_NET_F16
-    // Sortie float16 en Nhwc16, groupe unique : un quad entier en une écriture de 8 octets.
+    // float16 output in Nhwc16, a single group: a whole quad in one 8-byte write.
     const uint c4 = first_out + 4u * q;
     if (TY == 1u && LY == 1u && GROUPS == 1u && c4 + 3u < COUTG) {
       const vec4 b = vec4(bias.v[c4], bias.v[c4 + 1u], bias.v[c4 + 2u], bias.v[c4 + 3u]);

@@ -1,7 +1,7 @@
 #version 450
-// Lecture d'une image RGBA16 UNORM (core/ring.h) vers un tenseur RGB planaire : l'inverse de ring_store, pour
-// l'image source que le grade a rendue hors écran (chain/run/source_grade.h). Chaque code c rend c / 65535,
-// alpha ignoré.
+// Read of an RGBA16 UNORM image (core/ring.h) into a planar RGB tensor: the inverse of ring_store, for the
+// source image that the grade rendered off screen (chain/run/source_grade.h). Each code c returns c / 65535,
+// alpha ignored.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

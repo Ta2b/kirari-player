@@ -27,7 +27,7 @@ std::expected<VulkanLibrary, Refusal> VulkanLibrary::open_system() {
 }
 
 std::expected<VulkanLibrary, Refusal> VulkanLibrary::open(const std::filesystem::path& path) {
-  // DynamicLibrary refuse un chemin relatif : celui d'un outil se lit depuis le dossier courant.
+  // DynamicLibrary refuses a relative path: a tool's path is read from the current folder.
   std::error_code error;
   const std::filesystem::path absolute = std::filesystem::absolute(path, error);
   auto library = DynamicLibrary::open(error ? path : absolute);

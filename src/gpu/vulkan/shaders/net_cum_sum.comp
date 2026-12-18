@@ -1,7 +1,7 @@
 #version 450
-// CumSum : une invocation par ligne de l'axe AXIS (0 n, 1 c, 2 h, 3 w), qui la parcourt dans le sens
-// demandé (REVERSE) en sommant en float, l'élément courant compris ou non (EXCLUSIVE). Mêmes dimensions
-// en entrée et en sortie. Référence : lower/op_logic.cpp (eval_cum_sum).
+// CumSum: one invocation per line of axis AXIS (0 n, 1 c, 2 h, 3 w), which walks it in the requested
+// direction (REVERSE) summing in float, the current element included or not (EXCLUSIVE). Same dimensions for
+// input and output. Reference: lower/op_logic.cpp (eval_cum_sum).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

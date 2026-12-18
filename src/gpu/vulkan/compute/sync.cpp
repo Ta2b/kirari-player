@@ -51,7 +51,7 @@ TimelineSemaphore::~TimelineSemaphore() {
 }
 
 void TimelineSemaphore::destroy() {
-  // Un GPU bloqué (VkContext::settle) lit peut-être encore ce sémaphore : il reste en place.
+  // A stuck GPU (VkContext::settle) may still be reading this semaphore: it stays in place.
   if (semaphore_ != VK_NULL_HANDLE && !(context_ != nullptr && context_->stalled())) {
     if (context_ != nullptr) context_->forget(semaphore_);
     fn_->vkDestroySemaphore(device_, semaphore_, nullptr);

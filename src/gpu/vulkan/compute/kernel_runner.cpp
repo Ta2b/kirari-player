@@ -1,5 +1,5 @@
-// Entrée constante de RIFE, warp et mélange, fonctions de transfert. Les autres noyaux sont dans
-// kernels_color.cpp (couleur, rééchantillonnage) et kernels_window.cpp (fenêtres, détections).
+// Constant RIFE input, warp and blend, transfer functions. The other kernels are in kernels_color.cpp
+// (colour, resampling) and kernels_window.cpp (windows, detections).
 #include "gpu/vulkan/compute/kernel_runner.h"
 
 #include <array>
@@ -24,7 +24,7 @@ bool is_bt1886(TransferOp op) {
   return op == TransferOp::Bt1886Eotf || op == TransferOp::Bt1886InverseEotf;
 }
 
-// La fenêtre du mouvement tient dans son plan ; en 64 bits, x + width ne déborde pas.
+// The motion window fits in its plane; on 64 bits, x + width does not overflow.
 Done check_window(const kernels::Window& area, const TensorView& flow) {
   const std::int64_t right = std::int64_t{area.x} + area.width;
   const std::int64_t bottom = std::int64_t{area.y} + area.height;
@@ -36,7 +36,7 @@ Done check_window(const kernels::Window& area, const TensorView& flow) {
                             area.height, area.x, area.y, flow.width, flow.height));
 }
 
-// Les entrées du warp : images a et b, mouvement et masque, mouvement précédent des poses, de même précision.
+// The warp's inputs: frames a and b, motion and mask, previous motion of the poses, of the same precision.
 Done check_warp_inputs(const TensorView& a, const TensorView& b, const MotionView& motion,
                        const PoseView& poses, const Features& enabled) {
   if (auto ok = check_tensor(a, 3, enabled, "warp : image a"); !ok) return ok;
@@ -64,8 +64,8 @@ Done check_warp_inputs(const TensorView& a, const TensorView& b, const MotionVie
   return check_window(motion.area, motion.flow);
 }
 
-// Mouvement d'ensemble (spec/warp_pan.h) : estimé par pan_global.comp dans un tampon de l'enregistrement,
-// relu par le warp ; éteint (on faux), l'instant est lié à sa place (jamais lu).
+// Global motion (spec/warp_pan.h): estimated by pan_global.comp into a buffer of the recording, read back by
+// the warp; off (on false), the instant is bound in its place (never read).
 std::expected<BufferView, Refusal> pan_buffer(PipelineCache& pipelines, Recorder& recorder,
                                               const TensorView& a, const TensorView& b,
                                               const BufferView& time, bool on) {
@@ -128,7 +128,7 @@ Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float 
   if (!(t > 0.0F && t < 1.0F)) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("instant RIFE {} hors de ]0, 1[", t));
   }
-  // Le plan de l'instant seul ; un remplissage de tampon garderait t dans l'enregistrement.
+  // The instant plane alone; a buffer fill would keep t in the recording.
   return rife_constant_planes(recorder, input, t, static_cast<std::uint32_t>(kernels::kRifeV2InputChannels));
 }
 
@@ -176,7 +176,7 @@ Done KernelRunner::warp(Recorder& recorder, const TensorView& a, const TensorVie
   const BufferView pan = *pan_view;
   const std::array constants{motion.warp == kernels::RifeWarp::CatmullRom ? 1U : 0U};
   const std::array<std::uint32_t, 3> groups{groups_for(a.width), groups_for(a.height), 1};
-  if (dst == nullptr) {  // warp_blend_ring.comp : le slot lié après les tampons
+  if (dst == nullptr) {  // warp_blend_ring.comp: the slot bound after the buffers
     const std::array buffers{a.buffer, b.buffer, motion.flow.buffer, motion.mask.buffer, previous,
                              *time,    pan};
     const std::array images{slot};

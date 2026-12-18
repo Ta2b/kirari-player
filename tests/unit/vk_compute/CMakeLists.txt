@@ -1,9 +1,9 @@
-# Tests de vk_compute sur l'appareil Vulkan du système (lavapipe en CI) : chaque noyau contre
-# kernels/ref, l'exécution rejouée, les sémaphores timeline, l'allocateur et l'adoption.
-# Sans Vulkan, les tests qui en ont besoin sont sautés avec leur raison.
+# vk_compute tests on the system's Vulkan device (lavapipe in CI): each kernel against kernels/ref, replayed
+# execution, timeline semaphores, the allocator and adoption. Without Vulkan, the tests that need it are
+# skipped with their reason.
 
-# Un chargeur factice, construit ici et jamais rangé dans le dépôt : il s'ouvre mais n'exporte
-# pas vkGetInstanceProcAddr.
+# A dummy loader, built here and never stored in the repository: it opens but does not export
+# vkGetInstanceProcAddr.
 add_library(kirari_vk_compute_fake_loader SHARED fake_loader.cpp)
 kirari_set_warnings(kirari_vk_compute_fake_loader)
 

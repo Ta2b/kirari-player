@@ -35,7 +35,7 @@ Done check_dimensions(kernels::Format format, std::uint32_t width, std::uint32_t
   return {};
 }
 
-// Un plan de rows lignes de row_bytes octets tient dans la vue, aligné sur 4 octets.
+// A plane of rows rows of row_bytes bytes fits in the view, aligned on 4 bytes.
 Done check_plane(const PlaneLayout& plane, std::uint32_t row_bytes, std::uint32_t rows,
                  VkDeviceSize view_size, std::string_view what, std::string_view name) {
   if (plane.offset % 4 != 0 || plane.pitch % 4 != 0) {

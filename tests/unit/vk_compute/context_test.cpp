@@ -1,6 +1,5 @@
-// Contexte : chargeur introuvable, création et rapport des capacités, choix par UUID, adoption d'un
-// appareil créé par le test, qui reste à lui, et l'appareil retrouvé dans un autre runtime (UUID,
-// puis bus PCI).
+// Context: loader not found, creation and capability report, choice by UUID, adoption of a device created by
+// the test, which stays the test's, and the device found again from another runtime (UUID, then PCI bus).
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -31,7 +30,7 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-// Un appareil que le test crée et détruit lui-même, comme libplacebo pour le lecteur.
+// A device the test creates and destroys itself, as libplacebo does for the player.
 struct OwnDevice {
   VulkanLibrary library;
   GlobalFunctions global;
@@ -41,7 +40,7 @@ struct OwnDevice {
   VkPhysicalDevice physical = VK_NULL_HANDLE;
   VkDevice device = VK_NULL_HANDLE;
   std::uint32_t family = 0;
-  std::uint32_t family_queues = 1;  // files que la famille offre (1 sur lavapipe, 16 sur NVIDIA)
+  std::uint32_t family_queues = 1;  // queues the family offers (1 on lavapipe, 16 on NVIDIA)
   std::uint32_t api = VK_API_VERSION_1_2;
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .timelineSemaphore = VK_TRUE};
@@ -70,7 +69,7 @@ struct OwnDevice {
   }
 };
 
-// Instance Vulkan 1.2, premier appareil, première famille compute, timeline activé.
+// Vulkan 1.2 instance, first device, first compute family, timeline enabled.
 std::unique_ptr<OwnDevice> own_device() {
   auto library = VulkanLibrary::open_system();
   if (!library) SKIP("aucun Vulkan : " << describe(library.error()));
@@ -114,7 +113,7 @@ TEST_CASE("chargeur : bibliothèque Vulkan introuvable ou sans vkGetInstanceProc
   const std::filesystem::path missing = "/nonexistent/kirari/libvulkan-factice.so.1";
   require_refusal(VulkanLibrary::open(missing), RefusalCode::LibraryUnavailable);
   require_refusal(VkContext::create({.library = missing}), RefusalCode::LibraryUnavailable);
-  // Une vraie bibliothèque partagée, construite pour le test, qui n'exporte pas le point d'entrée.
+  // A real shared library, built for the test, that does not export the entry point.
   const std::filesystem::path fake = KIRARI_TEST_FAKE_VULKAN;
   REQUIRE(std::filesystem::exists(fake));
   require_refusal(VulkanLibrary::open(fake), RefusalCode::LibraryUnavailable);
@@ -160,7 +159,7 @@ TEST_CASE("contexte : couche de validation demandée", "[vk_compute][context]") 
   Rig rig = make_rig();
   auto validated = VkContext::create({.validation = true});
   if (!validated) {
-    // La couche n'est pas installée partout : son absence est un refus nommé, pas un succès.
+    // The layer is not installed everywhere: its absence is a named refusal, not a success.
     require_refusal(validated, RefusalCode::FeatureUnavailable);
     CHECK(validated.error().detail.find("VK_LAYER_KHRONOS_validation") != std::string::npos);
   } else {
@@ -168,8 +167,8 @@ TEST_CASE("contexte : couche de validation demandée", "[vk_compute][context]") 
   }
 }
 
-// Un VkBufferCreateInfo sans usage viole VUID-VkBufferCreateInfo-usage-requiredbitmask : la couche
-// le dit au rappel, avec error, et l'appel continue (le rappel rend VK_FALSE).
+// A VkBufferCreateInfo without usage violates VUID-VkBufferCreateInfo-usage-requiredbitmask: the layer tells
+// the callback, with error, and the call continues (the callback returns VK_FALSE).
 TEST_CASE("contexte : la couche de validation nomme une erreur au rappel", "[vk_compute][context]") {
   Rig rig = make_rig();
   std::mutex mutex;
@@ -221,15 +220,15 @@ TEST_CASE("adoption : appareil du test utilisé puis laissé intact", "[vk_compu
     rig.pipelines = require_value(PipelineCache::create(*rig.context));
     rig.runner.emplace(*rig.context, *rig.pipelines);
 
-    // Un noyau complet sur l'appareil adopté : la conversion de primaires, exacte en float.
+    // A complete kernel on the adopted device: the primaries conversion, exact in float.
     const kernels::RgbImage image = synthetic_rgb(8, 6, 3);
     TensorBuffer src = upload_rgb(rig, image, Precision::F32);
     TensorBuffer dst = tensor_target(rig, 8, 6, 3, Precision::F32);
     record_and_run(rig, [&](Recorder& r) {
       return rig.kernels().transfer(r, TransferOp::Bt709ToBt2020, src.view, dst.view);
     });
-    // La sortie comparée à la matrice appliquée sur l'hôte : un appareil adopté qui ne lancerait rien
-    // laisserait la cible telle quelle (A07-S4 S4-03).
+    // The output compared with the matrix applied on the host: an adopted device that launched nothing would
+    // leave the target as it is.
     kernels::RgbImage expected = image;
     const kernels::Mat3& m = kernels::kBt709ToBt2020;
     for (int y = 0; y < 6; ++y)
@@ -242,7 +241,7 @@ TEST_CASE("adoption : appareil du test utilisé puis laissé intact", "[vk_compu
     CHECK(locks > 0);
     CHECK(locks == unlocks);
   }
-  // Le contexte détruit, l'appareil appartient toujours au test.
+  // The context destroyed, the device still belongs to the test.
   CHECK(own->device_fn.vkDeviceWaitIdle(own->device) == VK_SUCCESS);
   auto semaphore = create_timeline(own->device_fn, own->device, 0);
   REQUIRE(semaphore);
@@ -268,13 +267,12 @@ TEST_CASE("adoption : appareil incomplet, version, timeline ou file refusés", "
   require_refusal(VkContext::adopt(bad_family), RefusalCode::DeviceUnavailable);
 
   AdoptedDevice bad_queue = own->adopted();
-  bad_queue.queue_index = own->family_queues;  // première file hors de la famille
+  bad_queue.queue_index = own->family_queues;  // first queue outside the family
   require_refusal(VkContext::adopt(bad_queue), RefusalCode::DeviceUnavailable);
 }
 
 TEST_CASE("Cache de pipelines : un fichier abîmé ou d'un autre appareil n'est pas rendu au pilote", "[vk]") {
-  // Un en-tête VkPipelineCacheHeaderVersionOne de 32 octets (appareil 0x10de:0x2782, UUID du cache 7…7),
-  // puis des données.
+  // A 32-byte VkPipelineCacheHeaderVersionOne header (device 0x10de:0x2782, cache UUID 7…7), then data.
   std::vector<std::byte> driver(48, std::byte{7});
   const std::array<std::uint32_t, 4> head{32, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, 0x10de, 0x2782};
   std::memcpy(driver.data(), head.data(), sizeof(head));
@@ -288,7 +286,7 @@ TEST_CASE("Cache de pipelines : un fichier abîmé ou d'un autre appareil n'est 
   std::vector<std::byte> damaged = file;
   damaged.at(40) = std::byte{8};
   CHECK(kirari::gpu::vk::open_pipeline_cache(damaged, 0x10de, 0x2782, uuid).empty());
-  // Même appareil, autre pilote : son UUID de cache diffère, les octets ne lui sont pas rendus.
+  // Same device, other driver: its cache UUID differs, the bytes are not given back to it.
   kirari::gpu::vk::DeviceUuid other = uuid;
   other[15] = 8;
   CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x10de, 0x2782, other).empty());
@@ -299,7 +297,7 @@ TEST_CASE("contexte : appareil perdu, soumissions refusées en DeviceLost (P2.8)
   Rig rig = make_rig();
   VkContext& ctx = *rig.context;
   REQUIRE(ctx.run_once([](VkCommandBuffer) {}));
-  // Comme un vkQueueSubmit qui aurait rendu VK_ERROR_DEVICE_LOST.
+  // Like a vkQueueSubmit that would have returned VK_ERROR_DEVICE_LOST.
   CHECK_FALSE(ctx.observe(VK_ERROR_DEVICE_LOST, "vkQueueSubmit"));
   CHECK(ctx.lost());
   require_refusal(ctx.run_once([](VkCommandBuffer) {}), RefusalCode::DeviceLost);
@@ -310,18 +308,18 @@ TEST_CASE("contexte : GPU tenu pour bloqué, puis réarmé quand il a rattrapé 
   auto ctx = require_value(VkContext::create({.settle_floor = std::chrono::milliseconds(50)}));
   CHECK(ctx->settle_timeout() >= std::chrono::milliseconds(50));
   auto timeline = require_value(TimelineSemaphore::create(*ctx));
-  CHECK_FALSE(ctx->settle(timeline.at(1)));  // jamais signalée : la longue soumission
+  CHECK_FALSE(ctx->settle(timeline.at(1)));  // never signalled: the long submission
   CHECK(ctx->stalled());
-  REQUIRE(timeline.signal(1));  // le GPU a fini depuis
+  REQUIRE(timeline.signal(1));  // the GPU has finished since
   CHECK(ctx->settle(timeline.at(1)));
   CHECK_FALSE(ctx->stalled());
 }
 
-// C49-04 : un GPU tenu pour bloqué garde aussi ses pipelines, modules et caches (un enregistrement dont la
-// fin de vie a attendu en vain peut encore s'en servir). Le test ne voit que l'absence de plantage et de
-// refus de la couche de validation ; la garde est celle des tampons (buffer.cpp), posée ici dans les deux
-// destructeurs. Ce que le GPU bloqué n'a pas laissé détruire est remis au contexte (retire) et libéré à sa
-// fin une fois le GPU rattrapé : le test ne laisse rien fuir.
+// A GPU taken as stuck also keeps its pipelines, modules and caches (a recording whose end of life waited in
+// vain may still use them). The test only sees the absence of crashes and of validation layer refusals; the
+// guard is that of the buffers (buffer.cpp), placed here in both destructors. What the stuck GPU did not let
+// be destroyed is handed to the context (retire) and freed at its end once the GPU has caught up: the test
+// leaks nothing.
 TEST_CASE("contexte : un GPU bloqué laisse les pipelines à leur place, la destruction ne touche à rien",
           "[vk_compute][context]") {
   auto ctx = require_value(VkContext::create({.settle_floor = std::chrono::milliseconds(50)}));
@@ -332,8 +330,8 @@ TEST_CASE("contexte : un GPU bloqué laisse les pipelines à leur place, la dest
     CHECK(cache->size() == 1);
     CHECK_FALSE(ctx->settle(timeline.at(1)));
     REQUIRE(ctx->stalled());
-  }  // ~PipelineCache et ~Pipeline avec stalled() vrai : rien n'est détruit, rien ne plante
-  CHECK(ctx->retired() == 2);  // les pipelines (un, sous le cache) puis le cache et ses modules
+  }  // ~PipelineCache and ~Pipeline with stalled() true: nothing is destroyed, nothing crashes
+  CHECK(ctx->retired() == 2);  // the pipelines (one, under the cache) then the cache and its modules
   REQUIRE(timeline.signal(1));
   CHECK(ctx->settle(timeline.at(1)));
   CHECK_FALSE(ctx->stalled());

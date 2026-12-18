@@ -1,7 +1,7 @@
-// Contexte de calcul Vulkan : un appareil, sa file compute et ses tables de fonctions.
-// Deux modes. Adopter l'appareil d'un autre (libplacebo en lecture) : le contexte ne détruit
-// alors que ce qu'il a créé lui-même. Créer son propre appareil (tests, outils, banc).
-// Un contexte appartient au thread qui l'utilise ; il ne se copie ni ne se déplace.
+// Vulkan compute context: a device, its compute queue and its function tables. Two modes. Adopt someone
+// else's device (libplacebo in playback): the context then only destroys what it created itself. Create its
+// own device (tests, tools, bench). A context belongs to the thread that uses it; it is neither copied nor
+// moved.
 #pragma once
 
 #include <atomic>
@@ -35,75 +35,72 @@ namespace kirari::gpu::vk {
 
 class Recording;
 
-// Interrogation avant l'attente bloquante d'une mesure lue par l'hôte (VkContext::wait_on_host), la durée
-// de la voie CUDA (lanes.cpp).
+// Polling before the blocking wait on a measurement read by the host (VkContext::wait_on_host), the same
+// duration as the CUDA lane (lanes.cpp).
 inline constexpr auto kQueryBeforeWait = std::chrono::microseconds(200);
 
-// Un appareil à créer.
-// Délai d'une fin de vie (VkContext::settle) : au moins kSettleFloor, et kSettleFactor fois la plus longue
-// attente hôte réussie jusque-là, sans dépasser kSettleCeiling (P2.16) : un GPU lent n'est pas tenu pour
-// bloqué sur un délai fait pour un GPU rapide.
+// A device to create. End-of-life timeout (VkContext::settle): at least kSettleFloor, and kSettleFactor times
+// the longest successful host wait so far, without exceeding kSettleCeiling: a slow GPU is not taken as stuck
+// by a timeout made for a fast GPU.
 inline constexpr std::chrono::milliseconds kSettleFloor{3000};
 inline constexpr std::chrono::milliseconds kSettleCeiling{30000};
 inline constexpr int kSettleFactor = 8;
 
 struct CreateOptions {
-  // Chargeur : ce vkGetInstanceProcAddr s'il est donné, sinon la bibliothèque library, sinon
-  // le chargeur du système.
+  // Loader: this vkGetInstanceProcAddr if given, otherwise the library library, otherwise the system loader.
   PFN_vkGetInstanceProcAddr get_instance_proc_addr = nullptr;
   std::optional<std::filesystem::path> library;
-  std::optional<DeviceUuid> device;     // choisi par UUID ; par défaut le premier énuméré
-  std::vector<std::string> extensions;  // extensions d'appareil exigées en plus
-  // Couche VK_LAYER_KHRONOS_validation ; refus FeatureUnavailable si elle manque. Ses messages
-  // (avertissements et erreurs, par VK_EXT_debug_utils du chargeur) vont au journal et à
-  // validation_sink s'il est donné, avec error pour une erreur, depuis n'importe quel thread ;
-  // sans VK_EXT_debug_utils, la couche écrit sur sa sortie standard.
+  std::optional<DeviceUuid> device;     // chosen by UUID; by default the first one enumerated
+  std::vector<std::string> extensions;  // device extensions required in addition
+  // VK_LAYER_KHRONOS_validation layer; refusal FeatureUnavailable if it is missing. Its messages (warnings
+  // and errors, through the loader's VK_EXT_debug_utils) go to the log and to validation_sink if given, with
+  // error for an error, from any thread; without VK_EXT_debug_utils, the layer writes to its standard output.
   bool validation = false;
   std::function<void(bool error, std::string_view message)> validation_sink;
-  // VK_KHR_cooperative_matrix et le modèle mémoire Vulkan, activés si l'appareil les a tous
-  // deux ; caps().enabled.cooperative_matrix dit s'ils le sont.
+  // VK_KHR_cooperative_matrix and the Vulkan memory model, enabled if the device has both;
+  // caps().enabled.cooperative_matrix says whether they are.
   bool cooperative_matrix = false;
-  // Tests : sur un appareil à une file, les voies en plus reprennent la file principale (même
-  // ordre d'exécution, mais toute la logique des voies est exercée).
+  // Tests: on a single-queue device, the extra lanes reuse the main queue (same execution order, but all the
+  // lane logic is exercised).
   bool alias_lanes = false;
-  // Bancs : la file principale imposée (famille, rang), sans voies en plus, pour comparer les files d'un même
-  // appareil ; refus si la famille ne calcule pas ou n'a pas ce rang.
+  // Benches: the main queue imposed (family, index), without extra lanes, to compare the queues of the same
+  // device; refusal if the family does not compute or does not have that index.
   struct Queue {
     std::uint32_t family = 0;
     std::uint32_t index = 0;
   };
   std::optional<Queue> queue;
-  // Délai minimum d'une fin de vie (settle) ; il grandit avec la plus longue attente réussie (P2.16).
+  // Minimum end-of-life timeout (settle); it grows with the longest successful wait.
   std::chrono::milliseconds settle_floor = kSettleFloor;
 };
 
-// Un appareil existant. Les champs reprennent ceux de pl_vulkan.
+// An existing device. The fields mirror those of pl_vulkan.
 struct AdoptedDevice {
   PFN_vkGetInstanceProcAddr get_instance_proc_addr = nullptr;
   VkInstance instance = VK_NULL_HANDLE;
   VkPhysicalDevice physical_device = VK_NULL_HANDLE;
   VkDevice device = VK_NULL_HANDLE;
-  std::uint32_t api_version = 0;  // VkApplicationInfo.apiVersion de l'instance
+  std::uint32_t api_version = 0;  // VkApplicationInfo.apiVersion of the instance
   std::uint32_t queue_family = 0;
   std::uint32_t queue_index = 0;
-  // Autres files de la même famille, à nous seuls (aucun verrou) : les voies de calcul en plus
-  // (VkContext::queue_lanes, gpu/lanes.h). Vide : une seule voie.
+  // Other queues of the same family, ours alone (no lock): the extra compute lanes (VkContext::queue_lanes,
+  // gpu/lanes.h). Empty: a single lane.
   std::vector<std::uint32_t> lane_queue_indices;
-  const VkPhysicalDeviceFeatures2* features = nullptr;  // la chaîne passée à vkCreateDevice
-  std::vector<std::string> extensions;                  // extensions activées sur le VkDevice
-  // Accès exclusif à la file partagée (pl_vulkan.lock_queue et unlock_queue) ; vides quand la
-  // file n'est qu'à nous.
+  const VkPhysicalDeviceFeatures2* features = nullptr;  // the chain passed to vkCreateDevice
+  std::vector<std::string> extensions;                  // extensions enabled on the VkDevice
+  // Exclusive access to the shared queue (pl_vulkan.lock_queue and unlock_queue); empty when the queue is
+  // ours alone.
   std::function<void()> lock_queue;
   std::function<void()> unlock_queue;
 };
 
-// Ce que le rappel de VK_EXT_debug_utils reçoit : le journal et le relais de CreateOptions.
+// What the VK_EXT_debug_utils callback receives: the log and the relay of CreateOptions.
 struct ValidationRelay {
   std::shared_ptr<spdlog::logger> log;
   std::function<void(bool error, std::string_view message)> sink;
 };
 
-// Une valeur d'un sémaphore timeline : ce qu'une soumission attend ou signale.
+// A value of a timeline semaphore: what a submission waits for or signals.
 struct TimelinePoint {
   VkSemaphore semaphore = VK_NULL_HANDLE;
   std::uint64_t value = 0;
@@ -111,9 +108,9 @@ struct TimelinePoint {
 
 class VkContext {
  public:
-  // Refus : LibraryUnavailable (chargeur ou fonction absents), DeviceUnavailable (aucun appareil,
-  // UUID introuvable, aucune file compute), FeatureUnavailable (Vulkan < 1.2, timeline
-  // semaphores, extension ou couche de validation absentes), VulkanCallFailed.
+  // Refusal: LibraryUnavailable (loader or function missing), DeviceUnavailable (no device, UUID not found,
+  // no compute queue), FeatureUnavailable (Vulkan < 1.2, timeline semaphores, extension or validation layer
+  // missing), VulkanCallFailed.
   static std::expected<std::unique_ptr<VkContext>, Refusal> create(const CreateOptions& options = {});
   static std::expected<std::unique_ptr<VkContext>, Refusal> adopt(AdoptedDevice adopted);
 
@@ -130,8 +127,8 @@ class VkContext {
   VkPhysicalDevice physical_device() const { return physical_device_; }
   VkDevice device() const { return device_; }
   VkQueue queue() const { return queue_; }
-  // Files sur lesquelles soumettre : 1 + les files des voies en plus (lane_queue_indices, ou celles
-  // créées avec l'appareil). La voie 0 est queue().
+  // Queues to submit on: 1 + the queues of the extra lanes (lane_queue_indices, or those created with the
+  // device). Lane 0 is queue().
   std::size_t queue_lanes() const { return lane_queues_.size() + 1; }
   std::uint32_t queue_family() const { return queue_family_; }
   std::uint32_t queue_index() const { return queue_index_; }
@@ -139,89 +136,86 @@ class VkContext {
   const DeviceUuid& uuid() const { return caps_.uuid; }
   bool owns_device() const { return owns_device_; }
   spdlog::logger& log() const { return *log_; }
-  // Les tampons et images détruits (destroyed_log.h) : chaque destruction s'y note.
+  // The destroyed buffers and images (destroyed_log.h): each destruction is noted there.
   DestroyedLog& destroyed() const { return destroyed_; }
 
-  // Soumet l'enregistrement sur la file compute : il attend waits côté GPU et signale
-  // signals. Ses exécutions successives s'enchaînent côté GPU, sans attente hôte.
+  // Submits the recording on the compute queue: it waits for waits on the GPU and signals signals. Its
+  // successive executions chain on the GPU, without a host wait.
   Done submit(Recording& recording, std::span<const TimelinePoint> waits = {},
               std::span<const TimelinePoint> signals = {});
 
-  // Comme submit, mais l'enregistrement rejoint un lot que flush() soumet d'un seul
-  // vkQueueSubmit (une soumission par image plutôt qu'une par noyau). submit, run_once,
-  // wait_on_host et la destruction d'un enregistrement vident le lot d'abord : l'ordre des
-  // soumissions reste celui des appels, et aucune attente ne porte sur un travail jamais soumis.
-  // Un sémaphore lu hors du contexte (autre file, autre API) n'est fiable qu'après flush().
+  // Like submit, but the recording joins a batch that flush() submits with a single vkQueueSubmit (one
+  // submission per frame rather than one per kernel). submit, run_once, wait_on_host and the destruction of a
+  // recording empty the batch first: the order of submissions stays that of the calls, and no wait bears on
+  // work never submitted. A semaphore read outside the context (another queue, another API) is only reliable
+  // after flush().
   //
-  // Dans le lot, les enregistrements qui se suivent partagent un VkSubmitInfo : l'ordre de
-  // soumission et la barrière finale de chacun ordonnent déjà le suivant après lui, alors une
-  // attente sur un point que le groupe signale est omise, et les signaux du groupe partent à sa
-  // fin (la plus grande valeur par sémaphore). Une attente d'ailleurs (slot du ring, image
-  // décodée, signal de l'hôte) ouvre un groupe : les enregistrements d'avant ne l'attendent pas.
+  // Within the batch, consecutive recordings share a VkSubmitInfo: the submission order and the final barrier
+  // of each already order the next one after it, so a wait on a point the group signals is omitted, and the
+  // group's signals go out at its end (the largest value per semaphore). A wait from elsewhere (ring slot,
+  // decoded frame, host signal) opens a group: the recordings before it do not wait for it.
   Done enqueue(Recording& recording, std::span<const TimelinePoint> waits = {},
                std::span<const TimelinePoint> signals = {});
-  // Le même sur la file de la voie lane (< queue_lanes()). Les lots de voies différentes ne
-  // s'ordonnent que par leurs sémaphores ; dans une voie, comme sur une file unique.
+  // The same on the queue of lane lane (< queue_lanes()). Batches of different lanes are only ordered by
+  // their semaphores; within a lane, as on a single queue.
   Done enqueue(Recording& recording, std::span<const TimelinePoint> waits,
                std::span<const TimelinePoint> signals, std::size_t lane);
-  // Une soumission sans commande sur la voie lane : elle attend waits et signale signals (la
-  // jointure des voies, Backend::signal).
+  // A submission without commands on lane lane: it waits for waits and signals signals (the join of the
+  // lanes, Backend::signal).
   Done enqueue_join(std::span<const TimelinePoint> waits, std::span<const TimelinePoint> signals,
                     std::size_t lane);
   Done flush();
-  // Appelé au début de flush() quand le lot n'est pas vide, sur le fil du contexte : attendre ce
-  // que l'hôte écrit encore pour ce lot sur un autre fil (envois d'images), avant que
-  // vkQueueSubmit rende ces écritures visibles de l'appareil (garantie d'ordre des écritures
-  // hôte : celles d'avant la soumission). Un refus annule la soumission. Un seul rappel ; vide
-  // pour le retirer.
+  // Called at the start of flush() when the batch is not empty, on the context's thread: wait for what the
+  // host is still writing for this batch on another thread (frame uploads), before vkQueueSubmit makes those
+  // writes visible to the device (ordering guarantee of host writes: those before the submission). A refusal
+  // cancels the submission. A single callback; empty to remove it.
   void before_flush(std::function<Done()> hook) { before_flush_ = std::move(hook); }
-  // Tests : les count prochains vkQueueSubmit rendent VK_ERROR_OUT_OF_DEVICE_MEMORY sans rien soumettre,
-  // comme une carte à court de mémoire un instant (A45-05).
+  // Tests: the next count vkQueueSubmit calls return VK_ERROR_OUT_OF_DEVICE_MEMORY without submitting
+  // anything, like a card briefly out of memory.
   void fail_next_submits(std::uint32_t count) { failing_submits_ = count; }
-  std::uint64_t queue_submits() const { return queue_submits_; }  // appels à vkQueueSubmit
-  std::uint64_t submit_infos() const { return submit_infos_; }    // VkSubmitInfo soumis, tous appels
+  std::uint64_t queue_submits() const { return queue_submits_; }  // calls to vkQueueSubmit
+  std::uint64_t submit_infos() const { return submit_infos_; }    // VkSubmitInfo submitted, all calls
 
-  // Attente hôte d'une valeur (tests, outils, envoi et lecture hôte) ; chaque appel compte dans
-  // host_waits. query_first : la valeur d'abord interrogée pendant au plus cette durée, puis l'attente
-  // bloquante, comme CudaBackend::wait_event (kQueryBeforeWait : une mesure courte est souvent finie
-  // avant que le fil bloqué ne se réveille). Refus VulkanCallFailed au délai dépassé ou à la perte de
-  // l'appareil.
+  // Host wait on a value (tests, tools, host upload and read-back); each call counts in host_waits.
+  // query_first: the value first polled for at most this duration, then the blocking wait, like
+  // CudaBackend::wait_event (kQueryBeforeWait: a short measurement is often finished before the blocked
+  // thread wakes up). Refusal VulkanCallFailed when the timeout is exceeded or the device is lost.
   Done wait_on_host(const TimelinePoint& point, std::chrono::nanoseconds timeout = std::chrono::seconds(10),
                     std::chrono::microseconds query_first = std::chrono::microseconds(0));
   std::uint64_t host_waits() const { return host_waits_; }
 
-  // Enregistre, soumet et attend sur l'hôte un command buffer jetable : envoi et lecture hôte,
-  // transitions d'images à la création. Compte une attente hôte. Entoure record de deux barrières globales :
-  // l'appelant n'en pose que pour changer la disposition d'une image.
+  // Records, submits and waits on the host for a disposable command buffer: host upload and read-back, image
+  // transitions at creation. Counts one host wait. Surrounds record with two global barriers: the caller only
+  // places some to change an image's layout.
   Done run_once(const std::function<void(VkCommandBuffer)>& record);
 
-  // Fin de vie d'une ressource que le GPU lit peut-être encore (tenseur, enregistrement) :
-  // attend au plus settle_timeout() que point soit atteint ; sans point, la dernière soumission de
-  // la file, dont le signal couvre tout ce qui l'a précédée. Faux si l'attente échoue ou dépasse
-  // le délai : le GPU est tenu pour bloqué, les fins de vie suivantes n'attendent plus, et
-  // l'appelant laisse fuir sa ressource plutôt que de la rendre à un GPU qui la lit encore. Le GPU
-  // bloqué est réarmé dès qu'une fin de vie trouve ses points atteints, sans attendre.
+  // End of life of a resource the GPU may still be reading (tensor, recording): waits at most
+  // settle_timeout() for point to be reached; without a point, the last submission of the queue, whose signal
+  // covers everything before it. False if the wait fails or exceeds the timeout: the GPU is taken as stuck,
+  // the following ends of life no longer wait, and the caller leaks its resource rather than giving it back
+  // to a GPU that is still reading it. The stuck GPU is rearmed as soon as an end of life finds its points
+  // reached, without waiting.
   std::chrono::nanoseconds settle_timeout() const;
   bool settle(std::optional<TimelinePoint> point = std::nullopt);
-  // Le même pour plusieurs points (la dernière soumission de chaque voie) : tous atteints.
+  // The same for several points (the last submission of each lane): all reached.
   bool settle(std::span<const TimelinePoint> points);
-  // Un sémaphore détruit (TimelineSemaphore) : la dernière soumission qui le signalait est oubliée.
+  // A destroyed semaphore (TimelineSemaphore): the last submission that signalled it is forgotten.
   void forget(VkSemaphore semaphore) const {
     for (TimelinePoint& point : last_submitted_)
       if (point.semaphore == semaphore) point = {};
   }
   bool stalled() const { return stalled_.load(std::memory_order_acquire); }
-  // Un objet qu'un GPU tenu pour bloqué ne laisse pas détruire (pipelines, modules, caches : un
-  // enregistrement peut encore s'en servir) : sa destruction est remise à la fin du contexte, après l'attente
-  // de l'appareil. Sur un GPU qui reste bloqué, le contexte ne détruit rien non plus et la fin du processus
-  // rend le tout.
+  // An object that a GPU taken as stuck does not let be destroyed (pipelines, modules, caches: a recording
+  // may still use them): its destruction is deferred to the end of the context, after waiting for the device.
+  // On a GPU that stays stuck, the context destroys nothing either and the end of the process gives
+  // everything back.
   void retire(std::function<void()> destroy) const;
   std::size_t retired() const;
-  // Appareil perdu (P2.8) : un appel a rendu VK_ERROR_DEVICE_LOST. Plus aucune soumission ne part, chacune
-  // est refusée en DeviceLost ; seul un nouveau contexte (relancer le lecteur) en sort. Sûr depuis tout fil.
+  // Device lost: a call returned VK_ERROR_DEVICE_LOST. No more submissions go out, each is refused as
+  // DeviceLost; only a new context (restarting the player) gets out of it. Safe from any thread.
   bool lost() const { return lost_.load(std::memory_order_acquire); }
   void mark_lost() const { lost_.store(true, std::memory_order_release); }
-  // Le refus de check(), l'appareil noté perdu au passage quand c'est le cas.
+  // The refusal of check(), the device noted as lost on the way when that is the case.
   Done observe(VkResult result, std::string_view call) const {
     if (result == VK_ERROR_DEVICE_LOST) mark_lost();
     return check(result, call);
@@ -233,25 +227,25 @@ class VkContext {
   Done create_device(const CreateOptions& options);
   Done finish_setup();  // file, outils internes, journal
   Done queue_submit(std::span<const VkSubmitInfo> infos, std::size_t lane = 0);
-  // Après un vkQueueSubmit refusé au groupe first d'un lot de groups groupes et count entrées : renvoie
-  // les signaux promis sans leurs command buffers, ou tient le contexte pour perdu (queue.cpp).
+  // After a vkQueueSubmit refused at group first of a batch of groups groups and count entries: resubmits the
+  // promised signals without their command buffers, or takes the context as lost (queue.cpp).
   void recover_signals(std::size_t first, std::size_t groups, std::size_t count);
 
-  // Une soumission du lot, ses tableaux réutilisés d'un lot à l'autre.
+  // A submission of the batch, its arrays reused from one batch to the next.
   struct Batched {
-    Recording* recording = nullptr;  // nul : une jointure, sans commande (enqueue_join)
+    Recording* recording = nullptr;  // null: a join, without commands (enqueue_join)
     std::size_t lane = 0;
     std::vector<VkSemaphore> wait_semaphores;
     std::vector<std::uint64_t> wait_values;
-    std::size_t own_waits = 0;  // les premières attentes : l'exécution précédente du même enregistrement
+    std::size_t own_waits = 0;  // the first waits: the previous execution of the same recording
     std::vector<VkSemaphore> signal_semaphores;
     std::vector<std::uint64_t> signal_values;
   };
-  // Un VkSubmitInfo du lot : des soumissions qui se suivent, leurs attentes et signaux fondus.
+  // A VkSubmitInfo of the batch: consecutive submissions, their waits and signals merged.
   struct Group {
     std::size_t lane = 0;
-    std::size_t entry = 0;  // première entrée du lot
-    std::size_t first = 0;  // dans batch_buffers_
+    std::size_t entry = 0;  // first entry of the batch
+    std::size_t first = 0;  // in batch_buffers_
     std::size_t count = 0;
     std::vector<VkSemaphore> wait_semaphores;
     std::vector<std::uint64_t> wait_values;
@@ -272,18 +266,18 @@ class VkContext {
   VkQueue queue_ = VK_NULL_HANDLE;
   std::uint32_t queue_family_ = 0;
   std::uint32_t queue_index_ = 0;
-  std::vector<std::uint32_t> lane_indices_;  // files des voies en plus
+  std::vector<std::uint32_t> lane_indices_;  // queues of the extra lanes
   std::vector<VkQueue> lane_queues_;
   bool owns_instance_ = false;
   bool owns_device_ = false;
-  // Couche de validation demandée : son rappel, détruit avant l'instance.
+  // Validation layer requested: its callback, destroyed before the instance.
   std::unique_ptr<ValidationRelay> validation_;
   VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
   PFN_vkDestroyDebugUtilsMessengerEXT destroy_messenger_ = nullptr;
   std::function<void()> lock_queue_;
   std::function<void()> unlock_queue_;
   DeviceCaps caps_;
-  // Outils de run_once : un pool jetable et un sémaphore qui compte ses exécutions.
+  // run_once tools: a disposable pool and a semaphore that counts its executions.
   VkCommandPool once_pool_ = VK_NULL_HANDLE;
   VkSemaphore once_done_ = VK_NULL_HANDLE;
   std::uint64_t once_count_ = 0;
@@ -292,20 +286,20 @@ class VkContext {
   std::uint32_t failing_submits_ = 0;  // fail_next_submits
   std::uint64_t submit_infos_ = 0;
   std::vector<Batched> batch_;
-  std::size_t batched_ = 0;  // entrées de batch_ en attente
+  std::size_t batched_ = 0;  // pending entries of batch_
   std::function<Done()> before_flush_;
   std::vector<Group> batch_groups_;
   std::vector<VkTimelineSemaphoreSubmitInfo> batch_timelines_;
   std::vector<VkSubmitInfo> batch_infos_;
   std::vector<VkCommandBuffer> batch_buffers_;
-  // Par voie : le premier signal de la dernière soumission.
-  // mutable : un sémaphore détruit s'en retire (forget), settle ne l'attend plus.
+  // Per lane: the first signal of the last submission. mutable: a destroyed semaphore removes itself from it
+  // (forget), settle no longer waits for it.
   mutable std::vector<TimelinePoint> last_submitted_ = std::vector<TimelinePoint>(1);
   mutable std::mutex retired_mutex_;
   mutable std::vector<std::function<void()>> retired_;
-  std::atomic<bool> stalled_{false};  // une fin de vie a attendu en vain : plus aucune n'attend
+  std::atomic<bool> stalled_{false};  // an end of life waited in vain: none waits any more
   std::chrono::milliseconds settle_floor_ = kSettleFloor;
-  std::atomic<std::int64_t> longest_wait_ns_{0};  // la plus longue attente hôte réussie
+  std::atomic<std::int64_t> longest_wait_ns_{0};  // the longest successful host wait
   void note_wait(std::chrono::steady_clock::time_point since);
   mutable std::atomic<bool> lost_{false};
   mutable DestroyedLog destroyed_;

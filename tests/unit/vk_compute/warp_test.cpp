@@ -1,5 +1,5 @@
-// Warp arrière par flot et mélange à l'instant t contre ref::warp_blend et ref::warp_blend_at,
-// mouvement dans une fenêtre de plans remplis, en float et en float16 (tolérance kWarp).
+// Backward warp by flow and blend at instant t against ref::warp_blend and ref::warp_blend_at, motion in a
+// window of padded planes, in float and in float16 (tolerance kWarp).
 #include "kernels/ref/warp.h"
 
 #include <array>
@@ -27,7 +27,7 @@ k::PlaneF stored(const k::PlaneF& plane, Precision p) {
   return out;
 }
 
-// Mouvement de plans fw × fh, fenêtre area ; hors fenêtre, des valeurs qui ne doivent pas compter.
+// Motion of fw × fh planes, window area; outside the window, values that must not count.
 k::ref::Motion synthetic_motion(int fw, int fh, k::Window area, float reach, Precision p) {
   k::ref::Motion m{.flow = {}, .mask = stored(synthetic_plane(fw, fh, 40, 0.0F, 1.0F), p), .area = area};
   for (std::size_t c = 0; c < m.flow.size(); ++c) {
@@ -66,8 +66,8 @@ void check_warp(Rig& rig, const Pair& pair, float t, Precision p) {
   CHECK(max_abs_diff(download_rgb(rig, dst), as_stored(*want, p)) <= k::tolerance::kWarp);
 }
 
-// Garder les poses (warp_blend_poses) : l'instant de chaque pixel suit le mouvement de la paire précédente.
-// previous nul : la paire précédente était tenue (C50-06).
+// Keep poses (warp_blend_poses): the instant of each pixel follows the motion of the previous pair. previous
+// null: the previous pair was held.
 void check_poses(Rig& rig, const Pair& pair, const k::ref::Motion* previous, float t, Precision p) {
   INFO("poses, t = " << t << ", précédente " << (previous ? "présente" : "tenue") << ", précision "
                      << static_cast<int>(p));
@@ -88,7 +88,8 @@ void check_poses(Rig& rig, const Pair& pair, const k::ref::Motion* previous, flo
   });
   const float diff = max_abs_diff(download_rgb(rig, dst), as_stored(*want, p));
   CHECK(diff <= k::tolerance::kWarp);
-  // Les poses changent bien l'image par rapport au même instant sans elles : le test ne passe pas à vide.
+  // The poses really change the image compared with the same instant without them: the test does not pass
+  // vacuously.
   const auto plain = k::ref::warp_blend_at(pair.a, pair.b, pair.motion, t);
   REQUIRE(plain);
   if (previous) CHECK(max_abs_diff(*want, *plain) > 1e-4F);
@@ -122,11 +123,11 @@ TEST_CASE("warp : garder les poses en float16", "[vk_compute][warp][poses]") {
 
 TEST_CASE("warp : mouvement estimé à t = 1/2 et autres instants, en float", "[vk_compute][warp]") {
   Rig rig = make_rig();
-  // Image 80 × 60, mouvement dans la fenêtre 40 × 30 de plans 64 × 64 : sx = sy = 2.
+  // 80 × 60 frame, motion in the 40 × 30 window of 64 × 64 planes: sx = sy = 2.
   const Pair pair =
       synthetic_pair(80, 60, 64, 64, {.x = 4, .y = 6, .width = 40, .height = 30}, Precision::F32);
   for (const float t : {0.5F, 0.25F, 0.7F}) check_warp(rig, pair, t, Precision::F32);
-  // Mouvement à la taille de l'image, sans fenêtre.
+  // Motion at the size of the frame, without a window.
   const Pair same =
       synthetic_pair(37, 21, 37, 21, {.x = 0, .y = 0, .width = 37, .height = 21}, Precision::F32);
   check_warp(rig, same, 0.5F, Precision::F32);
@@ -139,7 +140,7 @@ TEST_CASE("warp : images lues en Catmull-Rom (warp_blend, CUBIC), en float et en
   Pair pair = synthetic_pair(80, 60, 64, 64, {.x = 4, .y = 6, .width = 40, .height = 30}, Precision::F32);
   pair.motion.warp = k::RifeWarp::CatmullRom;
   for (const float t : {0.5F, 0.3F}) check_warp(rig, pair, t, Precision::F32);
-  // Catmull-Rom diffère bien du bilinéaire sur ces images.
+  // Catmull-Rom really differs from bilinear on these images.
   Pair bilinear = pair;
   bilinear.motion.warp = k::RifeWarp::Bilinear;
   const auto cubic = k::ref::warp_blend(pair.a, pair.b, pair.motion);

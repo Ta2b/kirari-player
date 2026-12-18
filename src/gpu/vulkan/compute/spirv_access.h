@@ -1,7 +1,7 @@
-// Ce qu'un module SPIR-V promet de ses tampons de stockage : les bindings (jeu 0) que toutes ses variables
-// déclarent readonly (décoration NonWritable sur la variable ou sur chaque membre de son bloc). Le Recorder
-// ne pose une barrière entre deux dispatchs que si l'un écrit ce que l'autre touche : deux lectures d'un même
-// tampon, ou du tampon factice d'un binding inutilisé, se recouvrent.
+// What a SPIR-V module promises about its storage buffers: the bindings (set 0) that all its variables
+// declare readonly (NonWritable decoration on the variable or on each member of its block). The Recorder only
+// places a barrier between two dispatches if one writes what the other touches: two reads of the same buffer,
+// or of the dummy buffer of an unused binding, overlap.
 #pragma once
 
 #include <cstdint>
@@ -9,7 +9,7 @@
 
 namespace kirari::gpu::vk {
 
-// Un bit par binding de 0 à 63 ; 0 pour un module illisible (tout compte alors comme écrit).
+// One bit per binding from 0 to 63; 0 for an unreadable module (everything then counts as written).
 std::uint64_t spirv_readonly_bindings(std::span<const std::uint32_t> words);
 
 }  // namespace kirari::gpu::vk

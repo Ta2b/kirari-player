@@ -1,7 +1,6 @@
-// Banc des tests de vk_compute : un appareil créé (lavapipe en CI), l'allocateur, le cache de
-// pipelines et le KernelRunner, plus l'envoi et la lecture des images de kernels/image.h.
-// Sans Vulkan (bibliothèque ou appareil absents), le test est sauté avec la raison ; tout autre
-// refus le fait échouer.
+// Rig of the vk_compute tests: a created device (lavapipe in CI), the allocator, the pipeline cache and the
+// KernelRunner, plus the upload and read-back of the images of kernels/image.h. Without Vulkan (library or
+// device missing), the test is skipped with the reason; any other refusal makes it fail.
 #pragma once
 
 #include <cstddef>
@@ -33,7 +32,7 @@ namespace kirari::gpu::vk::test {
 
 std::string describe(const Refusal& refusal);
 
-// Le succès, ou l'échec du test avec le refus.
+// Success, or failure of the test with the refusal.
 inline void require_ok(const Done& done) {
   if (!done) FAIL(describe(done.error()));
 }
@@ -44,7 +43,7 @@ T require_value(std::expected<T, Refusal> result) {
   return std::move(*result);
 }
 
-// Le refus attendu, avec son code.
+// The expected refusal, with its code.
 template <class T>
 void require_refusal(const std::expected<T, Refusal>& result, RefusalCode code) {
   REQUIRE_FALSE(result.has_value());
@@ -61,12 +60,12 @@ struct Rig {
   KernelRunner& kernels() { return *runner; }
 };
 
-// Saute le test sans Vulkan ; tout autre refus le fait échouer.
+// Skips the test without Vulkan; any other refusal makes it fail.
 Rig make_rig(const CreateOptions& options = {});
-// Saute le test sans stockage 16 bits.
+// Skips the test without 16-bit storage.
 void require_f16(const Rig& rig);
 
-// Enregistre, soumet une fois, attend sur l'hôte ; l'enregistrement reste rejouable.
+// Records, submits once, waits on the host; the recording stays replayable.
 std::unique_ptr<Recording> record(Rig& rig, const std::function<Done(Recorder&)>& body);
 void run(Rig& rig, Recording& recording);
 void record_and_run(Rig& rig, const std::function<Done(Recorder&)>& body);
@@ -83,7 +82,7 @@ std::vector<T> read_as(Rig& rig, const Buffer& buffer, std::size_t count) {
   return out;
 }
 
-// Une image YUV dans son tampon, en disposition serrée.
+// A YUV image in its buffer, in the packed layout.
 struct YuvBuffer {
   Buffer buffer;
   YuvView view;
@@ -92,11 +91,11 @@ struct YuvBuffer {
 std::vector<std::byte> pack(const kernels::YuvImage& image, const YuvLayout& layout);
 kernels::YuvImage unpack(std::span<const std::byte> bytes, const YuvView& view);
 YuvBuffer upload_yuv(Rig& rig, const kernels::YuvImage& image);
-// Cible remplie d'octets 0xA5 : un plan que le noyau n'écrit pas se voit.
+// Target filled with 0xA5 bytes: a plane the kernel does not write shows.
 YuvBuffer yuv_target(Rig& rig, kernels::Format format, std::uint32_t width, std::uint32_t height);
 kernels::YuvImage download_yuv(Rig& rig, const YuvBuffer& image);
 
-// Un tenseur planaire dans son tampon.
+// A planar tensor in its buffer.
 struct TensorBuffer {
   Buffer buffer;
   TensorView view;
@@ -109,12 +108,12 @@ TensorBuffer tensor_target(Rig& rig, std::uint32_t width, std::uint32_t height, 
 std::vector<kernels::PlaneF> download_planes(Rig& rig, const TensorBuffer& tensor);
 kernels::RgbImage download_rgb(Rig& rig, const TensorBuffer& tensor);
 
-// Images synthétiques déterministes : bruit, rampes et codes extrêmes du format.
+// Deterministic synthetic images: noise, ramps and extreme codes of the format.
 kernels::YuvImage synthetic_yuv(kernels::Format format, int width, int height, std::uint32_t seed);
 kernels::RgbImage synthetic_rgb(int width, int height, std::uint32_t seed, float lo = -0.1F, float hi = 1.1F);
 kernels::PlaneF synthetic_plane(int width, int height, std::uint32_t seed, float lo, float hi);
 
-// Ce qu'un port relit d'une image rangée en float16 : la référence reçoit la même entrée.
+// What a port reads back from an image stored in float16: the reference receives the same input.
 kernels::RgbImage as_stored(const kernels::RgbImage& image, Precision precision);
 
 float max_abs_diff(const kernels::PlaneF& a, const kernels::PlaneF& b);

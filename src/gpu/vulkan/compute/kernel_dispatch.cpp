@@ -6,7 +6,7 @@
 namespace kirari::gpu::vk::detail {
 namespace {
 
-// Les numéros de yuv.glsl suivent les énumérations de kernels/spec/color.h.
+// The numbers of yuv.glsl follow the enumerations of kernels/spec/color.h.
 static_assert(static_cast<int>(kernels::Format::Nv12) == 0 && static_cast<int>(kernels::Format::P010) == 1 &&
               static_cast<int>(kernels::Format::P016) == 2 &&
               static_cast<int>(kernels::Format::Yuv420p) == 3 &&

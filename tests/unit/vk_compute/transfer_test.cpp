@@ -1,6 +1,6 @@
-// Fonctions de transfert et primaires : le noyau en float contre la formule en double de
-// kernels/spec/transfer.h (|f − d| ≤ rel |d| + abs × crête), la variante float16 contre la
-// référence float rangée en float16.
+// Transfer functions and primaries: the kernel in float against the double-precision formula of
+// kernels/spec/transfer.h (|f − d| ≤ rel |d| + abs × peak), the float16 variant against the float reference
+// stored in float16.
 #include "kernels/ref/transfer.h"
 
 #include <array>
@@ -30,8 +30,8 @@ constexpr float kBlack = 0.1F;
 struct Op {
   TransferOp op;
   const char* name;
-  double peak;  // crête de la sortie, pour la borne absolue
-  float lo;     // domaine d'entrée parcouru (au-delà de ses bornes : l'entrée y est ramenée)
+  double peak;  // peak of the output, for the absolute bound
+  float lo;     // input domain walked (beyond its bounds: the input is brought back into it)
   float hi;
 };
 
@@ -101,7 +101,7 @@ Bt1886 bt1886() {
   return {.a = std::pow(wg - bg, g), .b = bg / (wg - bg)};
 }
 
-// La sortie en double d'un pixel ; les opérations par composante ignorent les deux autres.
+// The double-precision output of a pixel; the per-component operations ignore the other two.
 std::array<double, 3> exact(TransferOp op, std::array<double, 3> c) {
   std::array<double, 3> out{};
   const Bt1886 d = bt1886();
@@ -158,12 +158,12 @@ bool propagates_nan(TransferOp op) {
   return op == TransferOp::HlgOotf || op == TransferOp::Bt709ToBt2020 || op == TransferOp::Bt2020ToBt709;
 }
 
-// La borne basse du domaine d'entrée de chaque courbe.
+// The lower bound of the input domain of each curve.
 double lower_bound(TransferOp op) {
   return op == TransferOp::Bt1886InverseEotf ? kBlack : 0.0;
 }
 
-// La référence float pour un pixel, rangée comme le port.
+// The float reference for a pixel, stored like the port.
 std::array<float, 3> reference(TransferOp op, std::array<float, 3> c) {
   namespace r = k::ref;
   const r::HlgDisplay hlg = *r::hlg_display(kHlgPeak);
@@ -216,7 +216,7 @@ std::array<float, 3> reference(TransferOp op, std::array<float, 3> c) {
   return {out.r, out.g, out.b};
 }
 
-// Une grille du domaine, les coudes des courbes, et NaN (ramené à la borne basse).
+// A grid of the domain, the knees of the curves, and NaN (brought back to the lower bound).
 k::RgbImage inputs(const Op& op, Precision p) {
   constexpr int kWidth = 97;
   k::RgbImage image = synthetic_rgb(kWidth, 5, static_cast<std::uint32_t>(op.op) + 1U, op.lo, op.hi);
@@ -256,7 +256,7 @@ TEST_CASE("transfert : chaque opération en float contre la formule en double", 
         const std::array<float, 3> c = pixel(in, x, y);
         std::array<double, 3> input{c[0], c[1], c[2]};
         if (std::isnan(c[0])) {
-          // NaN : ramené à la borne basse par les courbes, propagé par les produits.
+          // NaN: brought back to the lower bound by the curves, propagated by the products.
           if (propagates_nan(op.op)) {
             const std::array<float, 3> f = pixel(out, x, y);
             CHECK((std::isnan(f[0]) && std::isnan(f[1]) && std::isnan(f[2])));
@@ -292,7 +292,7 @@ TEST_CASE("transfert : variante float16 contre la référence rangée en float16
         const std::array<float, 3> want = reference(op.op, pixel(in, x, y));
         const std::array<float, 3> got = pixel(out, x, y);
         for (std::size_t i = 0; i < 3; ++i) {
-          // Un pas de float16 de part et d'autre de la valeur, plus la borne des courbes.
+          // One float16 step on either side of the value, plus the bound of the curves.
           const double stored = k::ref::round_to_half(want[i]);
           const double bound = std::fabs(stored) / 1024.0 +
                                k::tolerance::kTransferRelative * std::fabs(stored) +
@@ -324,7 +324,7 @@ TEST_CASE("transfert : écrans, opérations et tenseurs hors contrat refusés", 
   require_refusal(kr.transfer(r, static_cast<TransferOp>(42), a.view, b.view), RefusalCode::InputMismatch);
   require_refusal(kr.transfer(r, TransferOp::PqEotf, a.view, c.view), RefusalCode::InputMismatch);
   CHECK(require_value(r.finish())->dispatches() == 0);
-  // Les paramètres d'écran de l'hôte sont ceux de la référence.
+  // The host's display parameters are those of the reference.
   const HlgDisplay hlg = require_value(hlg_display(kHlgPeak));
   CHECK(hlg.gamma == k::ref::hlg_display(kHlgPeak)->gamma);
   const Bt1886Display d = require_value(bt1886_display(kWhite, kBlack));

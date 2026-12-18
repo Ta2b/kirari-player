@@ -1,7 +1,7 @@
-// Images de stockage RGBA16 UNORM, la sortie du ring. L'image est créée à format mutable : les
-// noyaux l'écrivent par une vue R16G16B16A16_UINT (codes unorm16 exacts, sans la conversion
-// flottante du matériel), les consommateurs la lisent par une vue UNORM. Elle reste en
-// VK_IMAGE_LAYOUT_GENERAL pendant toute sa vie.
+// RGBA16 UNORM storage images, the output of the ring. The image is created with a mutable format: the
+// kernels write it through an R16G16B16A16_UINT view (exact unorm16 codes, without the hardware's float
+// conversion), the consumers read it through a UNORM view. It stays in VK_IMAGE_LAYOUT_GENERAL for its whole
+// life.
 #pragma once
 
 #include <cstdint>
@@ -20,8 +20,8 @@ class StorageImage {
   static constexpr VkFormat kFormat = VK_FORMAT_R16G16B16A16_UNORM;
   static constexpr VkFormat kStorageFormat = VK_FORMAT_R16G16B16A16_UINT;
 
-  // Refus : InputMismatch (dimensions hors de [1, maxImageDimension2D]), FeatureUnavailable
-  // (format sans stockage ou sans échantillonnage), ceux de l'allocateur, VulkanCallFailed.
+  // Refusal: InputMismatch (dimensions outside [1, maxImageDimension2D]), FeatureUnavailable (format without
+  // storage or sampling), those of the allocator, VulkanCallFailed.
   static std::expected<StorageImage, Refusal> create(VkContext& context, MemoryAllocator& memory,
                                                      std::uint32_t width, std::uint32_t height);
 
@@ -32,8 +32,8 @@ class StorageImage {
   ~StorageImage();
 
   VkImage image() const { return image_; }
-  VkImageView storage_view() const { return storage_view_; }  // R16G16B16A16_UINT, pour les noyaux
-  VkImageView sampled_view() const { return sampled_view_; }  // R16G16B16A16_UNORM, pour la lecture
+  VkImageView storage_view() const { return storage_view_; }  // R16G16B16A16_UINT, for the kernels
+  VkImageView sampled_view() const { return sampled_view_; }  // R16G16B16A16_UNORM, for reading
   std::uint32_t width() const { return width_; }
   std::uint32_t height() const { return height_; }
 
@@ -50,8 +50,8 @@ class StorageImage {
   std::uint32_t height_ = 0;
 };
 
-// Les codes RGBA16 de l'image, quatre par pixel, ligne par ligne : lecture hôte par un tampon de
-// transit et une soumission attendue (tests, outils). Les écritures doivent être achevées.
+// The RGBA16 codes of the image, four per pixel, row by row: host read-back through a staging buffer and an
+// awaited submission (tests, tools). The writes must be complete.
 std::expected<std::vector<std::uint16_t>, Refusal> read_rgba16(VkContext& context, MemoryAllocator& memory,
                                                                const StorageImage& image);
 

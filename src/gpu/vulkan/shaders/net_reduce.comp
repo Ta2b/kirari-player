@@ -1,13 +1,12 @@
 #version 450
-// ReduceMean, ReduceSum, ReduceL2 : chaque sortie réduit les éléments de x dont les axes gardés égalent
-// les siens (MODE 0 moyenne, 1 somme, 2 racine de la somme des carrés). y est vu avec 1 sur chaque axe
-// réduit (keepdims appliqué par l'hôte). Somme en float. GROUP 0 : un fil par sortie, dans l'ordre ligne de
-// l'entrée, comme l'interpréteur (lower/op_pixel.cpp, eval_reduce). GROUP 1 : un groupe de 256 fils par
-// sortie, chaque fil sur un élément sur 256, puis un arbre en mémoire partagée ; pour les grandes réductions
-// (TemporalFix : 6 sorties de 1,5 million d'éléments, 54 ms sur un fil chacune). GROUP 2 puis 3 : en deux
-// étages, quand les sorties sont trop peu nombreuses pour occuper la carte (6 groupes : 3,2 ms) ; chaque sortie
-// se coupe en PARTS morceaux, un groupe par morceau, dont les sommes vont au tampon de travail (GROUP 2) ; un
-// groupe par sortie les additionne et finit (GROUP 3).
+// ReduceMean, ReduceSum, ReduceL2: each output reduces the elements of x whose kept axes equal its own (MODE
+// 0 mean, 1 sum, 2 square root of the sum of squares). y is seen with 1 on each reduced axis (keepdims
+// applied by the host). Sum in float. GROUP 0: one thread per output, in the input's row order, like the
+// interpreter (lower/op_pixel.cpp, eval_reduce). GROUP 1: a group of 256 threads per output, each thread on
+// one element in 256, then a tree in shared memory; for large reductions (TemporalFix: 6 outputs of 1.5
+// million elements, 54 ms on one thread each). GROUP 2 then 3: in two stages, when the outputs are too few to
+// occupy the card (6 groups: 3.2 ms); each output is cut into PARTS pieces, one group per piece, whose sums
+// go to the work buffer (GROUP 2); one group per output adds them up and finishes (GROUP 3).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -24,8 +23,8 @@ KIRARI_NET_BUFFER(1, dst, writeonly)
 layout(push_constant) uniform Push {
   TDesc x;
   TDesc y;
-  uint reduced;  // bit k : l'axe k (n, c, h, w) est réduit
-  uint parts;    // GROUP 2 et 3 : morceaux d'une sortie
+  uint reduced;  // bit k: axis k (n, c, h, w) is reduced
+  uint parts;    // GROUP 2 and 3: pieces of an output
 } pc;
 
 layout(std430, binding = 2) buffer Partials { float v[]; } partials;
@@ -37,7 +36,7 @@ float term(uvec4 o, uint n, uint c, uint y, uint x) {
   return MODE == 2u ? v * v : v;
 }
 
-// La somme en arbre des partial[] du groupe ; le fil 0 la rend.
+// The tree sum of the group's partial[]; thread 0 returns it.
 float group_sum(uint lane, float sum) {
   partial[lane] = sum;
   barrier();
@@ -53,7 +52,7 @@ void main() {
   uint lane = gl_LocalInvocationIndex;
   uint group = i / 256u;
   uint out_index = GROUP == 0u ? i : (GROUP == 2u ? group / pc.parts : group);
-  // Toute une sortie (ou un morceau) par groupe dès GROUP 1 : le retour est uniforme dans le groupe.
+  // A whole output (or a piece) per group from GROUP 1 on: the return is uniform within the group.
   if (out_index >= t_count(pc.y)) return;
   uvec4 o = t_coords(pc.y, out_index);
   uvec4 extent = uvec4((pc.reduced & 1u) != 0u ? pc.x.n : 1u, (pc.reduced & 2u) != 0u ? pc.x.c : 1u,

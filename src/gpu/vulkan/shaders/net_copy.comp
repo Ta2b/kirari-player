@@ -1,8 +1,8 @@
 #version 450
-// Copie à pas : Slice, Split, Concat et Transpose. On parcourt une boîte iter de coordonnées o ;
-// l'élément va en sortie à o + out_offset, et vient de l'entrée à la coordonnée k telle que
-// in[perm[k]] = start[k] + o[k] × step[k] (pas négatifs de Slice compris). perm range quatre
-// axes sur deux bits chacun. Références : lower/op_slice.cpp, op_shape.cpp (eval_transpose).
+// Strided copy: Slice, Split, Concat and Transpose. A box iter of coordinates o is walked; the element goes
+// to the output at o + out_offset, and comes from the input at coordinate k such that in[perm[k]] = start[k]
+// + o[k] × step[k] (Slice's negative steps included). perm stores four axes on two bits each. References:
+// lower/op_slice.cpp, op_shape.cpp (eval_transpose).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

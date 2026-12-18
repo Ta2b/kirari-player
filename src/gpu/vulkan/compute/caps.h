@@ -1,5 +1,5 @@
-// Capacités d'un appareil Vulkan pour le calcul : identité, fonctions activées, sous-groupes et
-// limites. Le contexte les relève à la création ou à l'adoption, et les journalise.
+// Capabilities of a Vulkan device for compute: identity, enabled features, subgroups and limits. The context
+// reads them at creation or adoption, and logs them.
 #pragma once
 
 #include <array>
@@ -15,27 +15,27 @@
 
 namespace kirari::gpu::vk {
 
-// Fonctions facultatives du calcul : disponibles sur l'appareil, ou activées sur le VkDevice.
+// Optional compute features: available on the device, or enabled on the VkDevice.
 struct Features {
-  bool timeline_semaphore = false;    // obligatoire : soumission et attente par valeur
-  bool storage_buffer_16bit = false;  // variantes « _f16 » des noyaux (tenseurs float16_t)
-  bool shader_float16 = false;        // calcul en fp16 (réseaux)
+  bool timeline_semaphore = false;    // mandatory: submission and wait by value
+  bool storage_buffer_16bit = false;  // "_f16" variants of the kernels (float16_t tensors)
+  bool shader_float16 = false;        // fp16 compute (networks)
   bool shader_int16 = false;
-  bool shader_int8 = false;  // entiers 8 bits des shaders : tuiles INT8 (net_conv_coopmat_int8.glsl)
+  bool shader_int8 = false;             // 8-bit integers in shaders: INT8 tiles (net_conv_coopmat_int8.glsl)
   bool subgroup_size_control = false;   // Vulkan 1.3
   bool compute_full_subgroups = false;  // Vulkan 1.3
-  bool vulkan_memory_model = false;     // exigé par les shaders à matrices coopératives
-  // Avec le modèle mémoire activé, toute portée Device (atomiques de block_diff, flow_max) exige cette
-  // fonction : les deux vont ensemble, ou aucune des deux.
+  bool vulkan_memory_model = false;     // required by the cooperative matrix shaders
+  // With the memory model enabled, any Device scope (atomics of block_diff, flow_max) requires this feature:
+  // the two go together, or neither.
   bool vulkan_memory_model_device_scope = false;
-  bool cooperative_matrix = false;   // VK_KHR_cooperative_matrix (unités matricielles)
-  bool integer_dot_product = false;  // Vulkan 1.3 : produits scalaires entiers (net_conv_dot4_int8)
-  // VK_VALVE_shader_mixed_float_dot_product : deux produits float16 ajoutés à une somme float en une
-  // instruction (v_dot2_f32_f16 de RDNA 2 et suivantes), net_conv_tiled_dot2_f16.
+  bool cooperative_matrix = false;   // VK_KHR_cooperative_matrix (matrix units)
+  bool integer_dot_product = false;  // Vulkan 1.3: integer dot products (net_conv_dot4_int8)
+  // VK_VALVE_shader_mixed_float_dot_product: two float16 products added to a float sum in one instruction
+  // (v_dot2_f32_f16 of RDNA 2 and later), net_conv_tiled_dot2_f16.
   bool mixed_float_dot = false;
 };
 
-// Adresse PCI d'un appareil (VK_EXT_pci_bus_info).
+// PCI address of a device (VK_EXT_pci_bus_info).
 struct PciAddress {
   std::uint32_t domain = 0;
   std::uint32_t bus = 0;
@@ -48,23 +48,23 @@ struct DeviceCaps {
   std::string device_name;
   std::string driver_name;  // VkPhysicalDeviceDriverProperties
   std::string driver_info;
-  std::uint32_t api_version = 0;  // version effective : la plus petite de l'instance et de l'appareil
+  std::uint32_t api_version = 0;  // effective version: the smaller of the instance's and the device's
   std::uint32_t driver_version = 0;
   std::uint32_t vendor_id = 0;
   std::uint32_t device_id = 0;
   VkPhysicalDeviceType type = VK_PHYSICAL_DEVICE_TYPE_OTHER;
   DeviceUuid uuid{};
-  DeviceUuid pipeline_cache_uuid{};  // celui que le pilote écrit dans l'en-tête de son cache de pipelines
-  std::optional<PciAddress> pci;     // sans VK_EXT_pci_bus_info (lavapipe, MoltenVK) : absente
+  DeviceUuid pipeline_cache_uuid{};  // the one the driver writes into the header of its pipeline cache
+  std::optional<PciAddress> pci;     // without VK_EXT_pci_bus_info (lavapipe, MoltenVK): absent
   Features enabled;
-  // Sous-groupes (Vulkan 1.1) : taille et opérations en calcul ; 0 si le calcul n'y a pas accès.
+  // Subgroups (Vulkan 1.1): size and operations in compute; 0 if compute has no access to them.
   std::uint32_t subgroup_size = 0;
   VkSubgroupFeatureFlags subgroup_operations = 0;
-  // Tailles qu'un pipeline de calcul peut exiger (Vulkan 1.3, contrôle des sous-groupes : AMD 32 ou
-  // 64, Intel 8 à 32) ; 0 si le calcul ne peut pas en exiger.
+  // Sizes a compute pipeline can require (Vulkan 1.3, subgroup size control: AMD 32 or 64, Intel 8 to 32); 0
+  // if compute cannot require any.
   std::uint32_t min_subgroup_size = 0;
   std::uint32_t max_subgroup_size = 0;
-  // Limites utiles aux noyaux.
+  // Limits useful to the kernels.
   std::uint32_t max_push_constants = 0;
   std::uint32_t max_workgroup_invocations = 0;
   std::array<std::uint32_t, 3> max_workgroup_count{};
@@ -72,36 +72,35 @@ struct DeviceCaps {
   std::uint32_t max_storage_buffer_range = 0;
   VkDeviceSize min_storage_buffer_alignment = 0;
   std::uint32_t max_image_dimension_2d = 0;
-  // Présentes sur l'appareil, sans être activées par le socle.
+  // Present on the device, without being enabled by the base.
   bool cooperative_matrix = false;  // VK_KHR_cooperative_matrix
-  // Produits scalaires de quatre octets signés rangés dans un mot exécutés par le matériel (Vulkan 1.3).
+  // Dot products of four signed bytes packed into a word, executed by the hardware (Vulkan 1.3).
   bool int_dot4_accelerated = false;
-  std::vector<std::string> extensions;  // extensions activées sur le VkDevice
+  std::vector<std::string> extensions;  // extensions enabled on the VkDevice
 };
 
-// Propriétés d'un appareil (rien n'est activé : enabled reste vide), pour une instance de
-// version instance_api.
+// Properties of a device (nothing is enabled: enabled stays empty), for an instance of version instance_api.
 DeviceCaps probe_device(const InstanceFunctions& fn, VkPhysicalDevice device, std::uint32_t instance_api);
 
-// Fonctions facultatives disponibles sur l'appareil.
+// Optional features available on the device.
 Features available_features(const InstanceFunctions& fn, VkPhysicalDevice device, std::uint32_t api_version);
 
-// Fonctions activées, lues dans la chaîne VkPhysicalDeviceFeatures2 passée à vkCreateDevice
-// (celle de pl_vulkan.features par exemple) ; nullptr : rien de facultatif.
+// Enabled features, read from the VkPhysicalDeviceFeatures2 chain passed to vkCreateDevice
+// (pl_vulkan.features for example); nullptr: nothing optional.
 Features features_from_chain(const VkPhysicalDeviceFeatures2* chain);
 
-// L'extension figure-t-elle dans la liste de l'appareil ?
+// Is the extension in the device's list?
 bool has_extension(std::span<const VkExtensionProperties> extensions, const char* name);
 std::vector<VkExtensionProperties> device_extensions(const InstanceFunctions& fn, VkPhysicalDevice device);
 
-// « llvmpipe (Mesa 25.2.8), Vulkan 1.3, UUID 6d65…, timeline, stockage 16 bits… » : le
-// rapport des capacités trouvées, une ligne.
+// "llvmpipe (Mesa 25.2.8), Vulkan 1.3, UUID 6d65…, timeline, 16-bit storage…": the report of the capabilities
+// found, one line.
 std::string describe(const DeviceCaps& caps);
 
-// UUID en hexadécimal, 32 chiffres.
+// UUID in hexadecimal, 32 digits.
 std::string uuid_text(const DeviceUuid& uuid);
 
-// « 0000:03:00.0 » : domaine, bus, appareil et fonction, comme lspci -D.
+// "0000:03:00.0": domain, bus, device and function, like lspci -D.
 std::string pci_text(const PciAddress& pci);
 
 }  // namespace kirari::gpu::vk

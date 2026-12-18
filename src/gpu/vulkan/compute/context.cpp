@@ -1,5 +1,5 @@
-// Adoption d'un appareil existant, réglages communs aux deux modes et destruction.
-// La création d'un appareil propre est dans context_create.cpp, la soumission dans queue.cpp.
+// Adoption of an existing device, settings common to both modes and destruction. The creation of an own
+// device is in context_create.cpp, submission in queue.cpp.
 #include "gpu/vulkan/compute/context.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ std::string version_text(std::uint32_t version) {
   return std::format("{}.{}", VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version));
 }
 
-// La famille adoptée existe, fait du calcul et a cette file.
+// The adopted family exists, does compute and has this queue.
 Done check_queue(const InstanceFunctions& fn, VkPhysicalDevice device, std::uint32_t family,
                  std::uint32_t index) {
   std::uint32_t count = 0;
@@ -91,7 +91,7 @@ std::expected<std::unique_ptr<VkContext>, Refusal> VkContext::adopt(AdoptedDevic
       !ok) {
     return std::unexpected(ok.error());
   }
-  // Une file de voie absente ou égale à la principale : sans elle, une voie de moins.
+  // A lane queue that is missing or equal to the main one: without it, one lane fewer.
   std::erase_if(ctx->lane_indices_, [&](std::uint32_t index) {
     return index == ctx->queue_index_ ||
            !check_queue(ctx->instance_fn_, ctx->physical_device_, ctx->queue_family_, index);
@@ -124,8 +124,7 @@ Done VkContext::finish_setup() {
   return {};
 }
 
-// Une création interrompue laisse des poignées nulles ou des fonctions non chargées : chaque
-// destruction vérifie les deux.
+// An interrupted creation leaves null handles or unloaded functions: each destruction checks both.
 void VkContext::retire(std::function<void()> destroy) const {
   const std::scoped_lock lock(retired_mutex_);
   retired_.push_back(std::move(destroy));
@@ -139,20 +138,20 @@ std::size_t VkContext::retired() const {
 VkContext::~VkContext() {
   const DeviceFunctions& f = device_fn_;
   if (device_ != VK_NULL_HANDLE) {
-    // Le dernier mot sur un GPU bloqué : un constat sans attente, qui le réarme s'il a fini depuis (P2.16).
+    // The last word on a stuck GPU: a check without waiting, which rearms it if it has finished since.
     if (stalled()) settle();
     const bool stalled_now = stalled();
-    // run_once attend chacune de ses soumissions : pool et sémaphore sont au repos, sauf sous un GPU
-    // bloqué dont une attente a échoué ; ils restent alors en place, comme l'appareil.
+    // run_once waits for each of its submissions: pool and semaphore are idle, except under a stuck GPU one
+    // of whose waits failed; they then stay in place, like the device.
     if (!stalled_now) {
       if (once_done_ != VK_NULL_HANDLE) f.vkDestroySemaphore(device_, once_done_, nullptr);
       if (once_pool_ != VK_NULL_HANDLE) f.vkDestroyCommandPool(device_, once_pool_, nullptr);
     }
-    // Un GPU bloqué (settle) n'est ni attendu, ni détruit : la fin du processus le rend.
+    // A stuck GPU (settle) is neither waited for nor destroyed: the end of the process gives it back.
     if (owns_device_ && f.vkDestroyDevice != nullptr && !stalled_now) {
-      // Fin de vie de l'appareil : tout travail encore soumis s'achève avant sa destruction.
+      // End of life of the device: any work still submitted completes before its destruction.
       if (f.vkDeviceWaitIdle != nullptr) f.vkDeviceWaitIdle(device_);
-      // Les objets que le GPU bloqué avait gardés, maintenant qu'il a tout rendu : dans l'ordre inverse.
+      // The objects the stuck GPU had kept, now that it has given everything back: in reverse order.
       for (auto it = retired_.rbegin(); it != retired_.rend(); ++it) (*it)();
       retired_.clear();
       f.vkDestroyDevice(device_, nullptr);

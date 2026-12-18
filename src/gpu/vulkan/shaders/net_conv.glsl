@@ -1,20 +1,18 @@
-// Conv 2D directe, générique : groupes, dilatation, pas, marges, biais, résiduel et activation
-// fondus (gpu::ir::Epilogue : biais, puis résiduel, puis activation ; RESIDUAL 2, la porte de
-// SPAN, multiplie la sortie activée par x + r au lieu d'ajouter r avant ; SPACE > 1 écrit chaque
-// valeur à sa place après un DepthToSpace). Chaque invocation calcule
-// PIX pixels voisins d'une ligne de sortie pour QUADS × 4 canaux d'un même groupe ; un groupe de
-// travail couvre WG × PIX pixels d'une ligne. PIX > 1 lit chaque poids une fois pour PIX pixels
-// (et les colonnes d'entrée communes à deux pixels voisins une fois du cache), au prix de
-// registres : l'autotuner tranche. Les poids sont rangés par l'hôte en [groupe × bloc][kh][kw][cin][4 × QUADS]
-// (net/weights.cpp), lus en vec4 identiques pour tout le groupe de travail.
-// Variante « _f16 » : tenseurs float16 permis, calcul en float. Variante « _f16p » (KIRARI_CONV_PACKED,
-// fp16 de calcul) : poids float16, produits en f16vec4 sommés par paquets de FLUSH canaux (16 par défaut, 8
-// par uvec4 lu dans le chemin VEC), puis ajoutés en float. Une entrée float16 en Nhwc16 sans groupes (VEC) se
-// lit par uvec4, huit canaux d'un pixel par lecture. IN_Q et OUT_Q : arrondi de l'entrée et du résultat
-// (ConvAttrs::in_quant et out_quant ; > 0 grille INT8 de cette échelle, net_quant).
-// Sortie float16 en Nhwc16 (WIDE) : un quad par écriture de 8 octets, deux quads voisins par une de 16 en fp16
-// empaqueté (les lignes des épilogues CUDA) ; même conversion que to_half, donc les mêmes bits.
-// Référence : lower/op_window.cpp (eval_conv).
+// Direct 2D Conv, generic: groups, dilation, stride, padding, bias, residual and activation fused
+// (gpu::ir::Epilogue: bias, then residual, then activation; RESIDUAL 2, the SPAN gate, multiplies the
+// activated output by x + r instead of adding r before; SPACE > 1 writes each value in its place after a
+// DepthToSpace). Each invocation computes PIX neighbouring pixels of an output row for QUADS × 4 channels of
+// the same group; a workgroup covers WG × PIX pixels of a row. PIX > 1 reads each weight once for PIX pixels
+// (and the input columns common to two neighbouring pixels once from the cache), at the cost of registers:
+// the autotuner decides. The weights are stored by the host as [group × block][kh][kw][cin][4 × QUADS]
+// (net/weights.cpp), read as identical vec4 for the whole workgroup. "_f16" variant: float16 tensors allowed,
+// computation in float. "_f16p" variant (KIRARI_CONV_PACKED, fp16 compute): float16 weights, products in
+// f16vec4 summed in packages of FLUSH channels (16 by default, 8 per uvec4 read in the VEC path), then added
+// in float. A float16 input in Nhwc16 without groups (VEC) is read by uvec4, eight channels of a pixel per
+// read. IN_Q and OUT_Q: rounding of the input and of the result (ConvAttrs::in_quant and out_quant; > 0 INT8
+// grid of that scale, net_quant). float16 output in Nhwc16 (WIDE): one quad per 8-byte write, two
+// neighbouring quads per 16-byte write in packed fp16 (the rows of the CUDA epilogues); same conversion as
+// to_half, so the same bits. Reference: lower/op_window.cpp (eval_conv).
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #ifdef KIRARI_CONV_PACKED
@@ -27,16 +25,16 @@
 #ifdef KIRARI_CONV_DOT2
 #extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
 #ifdef KIRARI_DOT2_GLSL
-// Deux produits de float16, exacts en float, ajoutés à une somme float, écrits en GLSL : le compilateur d'AMD
-// (LLPC de Radeon GPU Analyzer 2.15, RDNA 3) en fait un v_dot2acc_f32_f16 ; ACO non (des v_fma_mix_f32).
+// Two float16 products, exact in float, added to a float sum, written in GLSL: AMD's compiler (LLPC of Radeon
+// GPU Analyzer 2.15, RDNA 3) makes a v_dot2acc_f32_f16 of it; ACO does not (v_fma_mix_f32 instead).
 float fdot2_mix(f16vec2 a, f16vec2 b, float acc) {
   return fma(float(a.x), float(b.x), fma(float(a.y), float(b.y), acc));
 }
 #else
 #extension GL_EXT_spirv_intrinsics : require
-// OpFDot2MixAcc32VALVE (SPV_VALVE_mixed_float_dot_product, capacité DotProductFloat16AccFloat32VALVE) : la même
-// opération, par GL_EXT_spirv_intrinsics. RADV la traduit en v_dot2_f32_f16 (Mesa 26.3.1, vtn_alu.c puis
-// aco_select_nir_alu.cpp).
+// OpFDot2MixAcc32VALVE (SPV_VALVE_mixed_float_dot_product, capability DotProductFloat16AccFloat32VALVE): the
+// same operation, through GL_EXT_spirv_intrinsics. RADV translates it into v_dot2_f32_f16 (Mesa 26.3.1,
+// vtn_alu.c then aco_select_nir_alu.cpp).
 spirv_instruction(extensions = ["SPV_VALVE_mixed_float_dot_product"], capabilities = [6912], id = 6916)
 float fdot2_mix(f16vec2 a, f16vec2 b, float acc);
 #endif
@@ -46,7 +44,7 @@ layout(local_size_x_id = 31) in;
 
 #include "net_conv_consts.glsl"
 
-// L'entrée de la Conv telle que la lit l'INT8 (ConvAttrs::in_quant) ; la porte relit x brut.
+// The input of the Conv as INT8 reads it (ConvAttrs::in_quant); the gate reads the raw x again.
 float quant_in(float v) {
   return net_quant(v, IN_Q);
 }
@@ -61,37 +59,37 @@ layout(std430, binding = 0) readonly buffer SourceV { uvec4 v[]; } src_v;
 const bool VEC = TX == 1u && LX == 1u && GROUPS == 1u;
 #endif
 #ifdef KIRARI_CONV_PACKED
-// Canaux d'entrée sommés en float16 entre deux vidages vers le float (essai KIRARI_AB_VK_F16P_FLUSH,
-// Target::f16p_flush : 16, 32 ou 64). 0 : le vidage d'avant l'essai, à chaque uvec4 lu dans le chemin VEC
-// (8 canaux), tous les 16 ailleurs. Chaque vidage coûte une conversion, un plafond et une addition par somme : 43 % des instructions de
-// la boucle sur RDNA 2 à 8 canaux (ACO, navi24).
+// Input channels summed in float16 between two flushes to float (trial KIRARI_AB_VK_F16P_FLUSH,
+// Target::f16p_flush: 16, 32 or 64). 0: the flush from before the trial, at each uvec4 read in the VEC path
+// (8 channels), every 16 elsewhere. Each flush costs a conversion, a clamp and an addition per sum: 43 % of
+// the loop's instructions on RDNA 2 at 8 channels (ACO, navi24).
 layout(constant_id = 38) const uint FLUSH = 0;
-const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 lus entre deux vidages
+const uint VEC_FLUSH = FLUSH == 0u ? 1u : FLUSH / 8u;  // uvec4 read between two flushes
 const uint SCALAR_FLUSH = FLUSH == 0u ? 16u : FLUSH;
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
-const uint CINGW = CING;  // canaux d'entrée d'une prise de poids
+const uint CINGW = CING;  // input channels of one weight tap
 vec4 weight4(uint row, uint ci, uint q) {
   return vec4(weights.w[row + ci * QUADS + q]);
 }
 #elif defined(KIRARI_CONV_DOT2)
-// Poids en float16 rangés par paires de canaux au chargement (conv_weights_pairs), cin d'un groupe complété à
-// un nombre pair par un canal nul : pour ci pair, les uvec2 row + ci × QUADS + 2q et 2q + 1 portent les 4
-// sorties du quad q, le canal pair en moitié basse de chaque mot, l'impair en haute. Réarrangés dans le noyau,
-// des poids uniformes coûtaient autant d'instructions scalaires que de produits ; un dernier canal à part, un
-// branchement et une attente de lecture par quad (ACO, navi21).
+// float16 weights stored by pairs of channels at load time (conv_weights_pairs), a group's cin padded to an
+// even number with a zero channel: for even ci, the uvec2 row + ci × QUADS + 2q and 2q + 1 carry the 4
+// outputs of quad q, the even channel in the low half of each word, the odd one in the high half. Rearranged
+// in the kernel, uniform weights cost as many scalar instructions as products; a last channel apart, a branch
+// and a read wait per quad (ACO, navi21).
 layout(std430, binding = 1) readonly buffer Weights { uvec2 w[]; } weights;
 const uint CINGW = (CING + 1u) & ~1u;
-// Les paires (ci, ci + 1) du quad q, ci pair, lues telles quelles.
+// The pairs (ci, ci + 1) of quad q, ci even, read as they are.
 uvec4 weight_pairs(uint row, uint ci, uint q) {
   const uint i = row + ci * QUADS + 2u * q;
   return uvec4(weights.w[i], weights.w[i + 1u]);
 }
-// Les 4 sorties du canal ci seul.
+// The 4 outputs of channel ci alone.
 vec4 weight4(uint row, uint ci, uint q) {
   const uvec4 w = weight_pairs(row, ci & ~1u, q) >> ((ci & 1u) * 16u);
   return vec4(unpackHalf2x16(w.x).x, unpackHalf2x16(w.y).x, unpackHalf2x16(w.z).x, unpackHalf2x16(w.w).x);
 }
-// a · w (paires float16) ajoutés aux sommes des 4 sorties.
+// a · w (float16 pairs) added to the sums of the 4 outputs.
 vec4 dot2_quad(f16vec2 a, uvec4 w, vec4 acc) {
   return vec4(fdot2_mix(a, unpackFloat2x16(w.x), acc.x), fdot2_mix(a, unpackFloat2x16(w.y), acc.y),
               fdot2_mix(a, unpackFloat2x16(w.z), acc.z), fdot2_mix(a, unpackFloat2x16(w.w), acc.w));
@@ -110,14 +108,15 @@ KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
 #ifdef KIRARI_NET_F16
 layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // quatre float16
-// Sortie float16 en Nhwc16, sans DepthToSpace fondu, groupe unique ni découpe de K : les canaux d'un quad sont
-// contigus et alignés sur 8 octets (CYP multiple de 16, vues de canaux à des décalages multiples de 16).
+// float16 output in Nhwc16, without fused DepthToSpace, a single group or K split: the channels of a quad are
+// contiguous and aligned on 8 bytes (CYP a multiple of 16, channel views at offsets that are multiples of
+// 16).
 const bool WIDE = TY == 1u && LY == 1u && SPACE <= 1u && GROUPS == 1u && SPLIT == 1u;
 #endif
 #ifdef KIRARI_CONV_PACKED
 layout(std430, binding = 5) writeonly buffer DestinationO { uvec4 v[]; } dst_o;  // huit float16
 
-// Deux quads en float16 (to_half4) rangés bit à bit dans un uvec4 : une écriture de 16 octets.
+// Two quads in float16 (to_half4) stored bit for bit in a uvec4: one 16-byte write.
 uvec4 half8_bits(vec4 a, vec4 b) {
   const f16vec4 x = to_half4(a);
   const f16vec4 y = to_half4(b);
@@ -125,7 +124,7 @@ uvec4 half8_bits(vec4 a, vec4 b) {
 }
 #endif
 
-// L'épilogue d'une somme du canal co : biais, arrondi du résultat, résiduel, activation, porte de SPAN.
+// The epilogue of a sum of channel co: bias, rounding of the result, residual, activation, SPAN gate.
 float finish(float a, uint n, uint co, uint oy, uint ox) {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
@@ -133,7 +132,7 @@ float finish(float a, uint n, uint co, uint oy, uint ox) {
   v = net_quant(v, OUT_Q);
   if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
   v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
-  // Porte de SPAN : sortie de la forme de x, lue au même élément.
+  // SPAN gate: output of the shape of x, read at the same element.
   if (RESIDUAL == 2u) v *= KIRARI_LOAD(src, TX, t_index(xd, n, co, oy, ox)) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
   return v;
 }
@@ -144,27 +143,27 @@ vec4 finish4(vec4 a, uint n, uint c4, uint oy, uint ox) {
 }
 
 #ifdef KIRARI_CONV_TILED
-// Variante par tuiles (KIRARI_CONV_TILED, sans groupes, entrée float16 en Nhwc16) : le groupe de travail
-// calcule TM pixels de sortie à la suite (toutes lignes confondues, pour les petites grilles) pour 4 × QUADS
-// canaux ; chaque invocation, TPG paquets de 4 pixels de PIX quads. K (taps × canaux) avance par paquets de KC
-// canaux d'un tap, rangés en mémoire partagée : x en [k][4 pixels], les poids en [k][quad] ; TPG lectures de 8
-// octets et PIX de 16 pour 16 × TPG × PIX produits. Les tranches de K (SPLIT) se partagent les paquets.
-// La mémoire partagée sert 128 octets par cycle et par SM (Ada) ou par CU (RDNA), pour 128 ou 64 produits : à
-// un paquet et un quad, x en float, la boucle en lisait 2 par produit (64 ds_read_b64 pour 256 v_fmac_f32
-// sur RDNA 2) ; plus de paquets et de quads par invocation en lisent moins (net/lower_conv.cpp).
-layout(constant_id = 39) const uint TPG = 1;      // 38 : FLUSH du direct empaqueté, absent ici
+// Tiled variant (KIRARI_CONV_TILED, without groups, float16 input in Nhwc16): the workgroup computes TM
+// consecutive output pixels (all rows together, for small grids) for 4 × QUADS channels; each invocation, TPG
+// packages of 4 pixels by PIX quads. K (taps × channels) advances in packages of KC channels of one tap,
+// stored in shared memory: x as [k][4 pixels], the weights as [k][quad]; TPG 8-byte reads and PIX 16-byte
+// reads for 16 × TPG × PIX products. The slices of K (SPLIT) share the packages. Shared memory serves 128
+// bytes per cycle and per SM (Ada) or per CU (RDNA), for 128 or 64 products: with one package and one quad, x
+// in float, the loop read 2 per product (64 ds_read_b64 for 256 v_fmac_f32 on RDNA 2); more packages and
+// quads per invocation read fewer (net/lower_conv.cpp).
+layout(constant_id = 39) const uint TPG = 1;      // 38: FLUSH of the packed direct kernel, absent here
 const uint KC = 16u;
-const uint QCOLS = QUADS / PIX;                   // invocations côte à côte sur les canaux
-const uint PROWS = gl_WorkGroupSize.x / QCOLS;    // invocations côte à côte sur les pixels
-const uint PGROUPS = PROWS * TPG;                 // paquets de 4 pixels
+const uint QCOLS = QUADS / PIX;                   // invocations side by side on the channels
+const uint PROWS = gl_WorkGroupSize.x / QCOLS;    // invocations side by side on the pixels
+const uint PGROUPS = PROWS * TPG;                 // packages of 4 pixels
 const uint TM = PGROUPS * 4u;
-// x en float16 tel qu'il est lu, les 4 pixels d'un canal en deux mots, converti au produit (exact) : la
-// moitié des octets d'un vec4. ACO en fait des v_fma_mix_f32, sans conversion à part (Mesa 26.3.1, navi21).
+// x in float16 as it is read, the 4 pixels of a channel in two words, converted at the product (exact): half
+// the bytes of a vec4. ACO makes v_fma_mix_f32 of it, without a separate conversion (Mesa 26.3.1, navi21).
 #ifdef KIRARI_CONV_DOT2
-// Variante à produits par paires (KIRARI_CONV_DOT2, Target::f16_dot2) : x en paires de canaux d'un pixel, telles
-// que Nhwc16 les range, [k / 2][4 pixels] ; les poids en float16 par paires de canaux, [k / 2][quad]. Une paire
-// par instruction au lieu d'un produit : la moitié des instructions de calcul ; poids en float16, la moitié des
-// octets lus et rangés.
+// Paired-product variant (KIRARI_CONV_DOT2, Target::f16_dot2): x in pairs of channels of a pixel, as Nhwc16
+// stores them, [k / 2][4 pixels]; the weights in float16 by pairs of channels, [k / 2][quad]. One pair per
+// instruction instead of one product: half the compute instructions; weights in float16, half the bytes read
+// and stored.
 shared uvec4 tile_a2[(KC / 2u) * PGROUPS];
 shared uvec4 tile_b2[(KC / 2u) * QUADS];
 #else
@@ -207,8 +206,8 @@ void main() {
   const uint per = (steps + SPLIT - 1u) / SPLIT;
   const uint s_lo = min(steps, split * per);
   const uint s_hi = min(steps, s_lo + per);
-  // acc[(g × PIX + r) × 4 + p] : pixel p du paquet tp + g × PROWS, quad tq + r × QCOLS (paquets et quads d'une
-  // invocation espacés : lectures sans conflit).
+  // acc[(g × PIX + r) × 4 + p]: pixel p of package tp + g × PROWS, quad tq + r × QCOLS (packages and quads of
+  // an invocation spaced out: reads without conflicts).
   vec4 acc[4u * PIX * TPG];
   [[unroll]] for (uint a = 0u; a < 4u * PIX * TPG; ++a) acc[a] = vec4(0.0);
   for (uint s = s_lo; s < s_hi; ++s) {
@@ -216,15 +215,15 @@ void main() {
     const uint c0 = (s % chunks) * KC;
     const uint ky = tap / KW;
     const uint kx = tap % KW;
-    // x : PGROUPS paquets de 4 pixels × deux paquets de huit canaux, chacun écrit en 8 uvec2 [k][paquet] ; hors
-    // de l'image, au-delà de cin ou des pixels, 0.
+    // x: PGROUPS packages of 4 pixels × two packages of eight channels, each written as 8 uvec2 [k][package];
+    // outside the frame, beyond cin or the pixels, 0.
     for (uint i = t; i < PGROUPS * 2u; i += gl_WorkGroupSize.x) {
       const uint g = i >> 1u;
       const uint h = i & 1u;
       const uint c = c0 + h * 8u;
-      // Les 4 pixels d'un paquet (m0 et g × 4 multiples de 4) tiennent sur une ligne quand WOUT est multiple de
-      // 4 : une division au lieu de quatre. Coordonnées non signées : une négative devient grande, une seule
-      // comparaison par axe.
+      // The 4 pixels of a package (m0 and g × 4 multiples of 4) fit on one row when WOUT is a multiple of 4:
+      // one division instead of four. Unsigned coordinates: a negative one becomes large, a single comparison
+      // per axis.
       const uint mg = m0 + g * 4u;
       const uint oyg = mg / WOUT;
       const uint oxg = mg % WOUT;
@@ -237,20 +236,20 @@ void main() {
         const uint ix = ox * SW + kx * DW - PL;
         const bool inside = m < pixels && c < CING && iy < HIN && ix < WIN;
         const uint at = inside ? (((n * HIN + iy) * WIN + ix) * CXP + c) / 8u : 0u;
-        const uvec4 x = src_v.v[at];  // lecture non gardée, comme celles du noyau direct
+        const uvec4 x = src_v.v[at];  // unguarded read, like those of the direct kernel
         v[j] = inside ? x : uvec4(0u);
       }
 #ifdef KIRARI_CONV_DOT2
       [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
         const uint cc = c + 2u * k2;
-        // Canal pair en moitié basse, impair en haute ; canaux de bourrage (au-delà de cin) : 0.
+        // Even channel in the low half, odd in the high half; padding channels (beyond cin): 0.
         const uint keep = cc + 1u < CING ? 0xFFFFFFFFu : cc < CING ? 0xFFFFu : 0u;
         tile_a2[(h * 4u + k2) * PGROUPS + g] = uvec4(v[0][k2], v[1][k2], v[2][k2], v[3][k2]) & keep;
       }
 #else
       [[unroll]] for (uint k2 = 0u; k2 < 4u; ++k2) {
         const uint k = h * 8u + 2u * k2;
-        // Moitié basse : canal pair, haute : impair ; canaux de bourrage (au-delà de cin) : 0.
+        // Low half: even channel, high half: odd; padding channels (beyond cin): 0.
         const uvec2 lo = uvec2((v[0][k2] & 0xFFFFu) | (v[1][k2] << 16u), (v[2][k2] & 0xFFFFu) | (v[3][k2] << 16u));
         const uvec2 hi =
             uvec2((v[0][k2] >> 16u) | (v[1][k2] & 0xFFFF0000u), (v[2][k2] >> 16u) | (v[3][k2] & 0xFFFF0000u));
@@ -261,17 +260,17 @@ void main() {
     }
     const uint row = ((block * KH + ky) * KW + kx) * CINGW * QUADS;
 #ifdef KIRARI_CONV_DOT2
-    // Sortie j : le canal pair en moitié basse, l'impair en haute.
+    // Output j: the even channel in the low half, the odd one in the high half.
     for (uint i = t; i < (KC / 2u) * QUADS; i += gl_WorkGroupSize.x) {
       const uint ci = c0 + 2u * (i / QUADS);
       const uint q = i % QUADS;
-      const uvec4 w = weight_pairs(row, min(ci, CINGW - 2u), q);  // lecture non gardée, écartée au-delà de cin
+      const uvec4 w = weight_pairs(row, min(ci, CINGW - 2u), q);  // unguarded read, discarded beyond cin
       tile_b2[i] = ci < CING ? w : uvec4(0u);
     }
 #else
     for (uint i = t; i < KC * QUADS; i += gl_WorkGroupSize.x) {
       const uint ci = c0 + i / QUADS;
-      const vec4 w = weight4(row, min(ci, CING - 1u), i % QUADS);  // lecture non gardée, écartée au-delà de cin
+      const vec4 w = weight4(row, min(ci, CING - 1u), i % QUADS);  // unguarded read, discarded beyond cin
       tile_b[i] = ci < CING ? w : vec4(0.0);
     }
 #endif
@@ -316,11 +315,11 @@ void main() {
   }
 }
 #elif defined(KIRARI_CONV_DW)
-// Variante par canal (KIRARI_CONV_DW, Conv en profondeur : un canal d'entrée par canal de sortie, entrée
-// float16 en Nhwc16) : chaque invocation calcule un quad de canaux d'un pixel, les invocations voisines les
-// quads voisins du même pixel, d'où des lectures de 8 octets contiguës ; le noyau direct, un canal par groupe
-// de travail, n'en gardait qu'un sur quatre et lisait 2 octets par pixel. Poids rangés comme ceux du direct à
-// un quad ([canal][kh][kw][4], seule la première valeur porte).
+// Per-channel variant (KIRARI_CONV_DW, depthwise Conv: one input channel per output channel, float16 input in
+// Nhwc16): each invocation computes one quad of channels of a pixel, neighbouring invocations the
+// neighbouring quads of the same pixel, hence contiguous 8-byte reads; the direct kernel, one channel per
+// workgroup, only kept one in four and read 2 bytes per pixel. Weights stored like those of the direct kernel
+// with one quad ([channel][kh][kw][4], only the first value counts).
 layout(std430, binding = 0) readonly buffer SourceD { uvec2 v[]; } src_d;
 const uint QN = (COUT + 3u) / 4u;
 
@@ -333,8 +332,8 @@ void main() {
   const uint oy = pix / WOUT;
   const uint ox = pix % WOUT;
   vec4 acc = vec4(0.0);
-  // Lectures non gardées, écartées hors de l'image ou au-delà de cout (comme le noyau direct, plus bas) : ni
-  // région d'exécution ni attente par prise.
+  // Unguarded reads, discarded outside the frame or beyond cout (like the direct kernel, below): neither an
+  // execution region nor a wait per tap.
   for (uint ky = 0u; ky < KH; ++ky) {
     const int iy = int(oy * SH + ky * DH) - int(PT);
     const bool row_in = iy >= 0 && iy < int(HIN);
@@ -367,17 +366,17 @@ void main() {
 #else
 void main() {
   const TDesc xd = TDesc(N, CIN, HIN, WIN, LX, CXP);
-  // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
+  // The stored output: that of the fused DepthToSpace when SPACE > 1.
   const uint sb = SPACE > 1u ? SPACE : 1u;
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
   uint ox0 = gl_GlobalInvocationID.x * PIX;
   uint oy = gl_WorkGroupID.y;
-  // z : (n, groupe, bloc de canaux, tranche de K), la tranche la plus rapide.
+  // z: (n, group, channel block, slice of K), the slice fastest.
   uint split = gl_WorkGroupID.z % SPLIT;
   uint zb = gl_WorkGroupID.z / SPLIT;
   uint n = zb / (GROUPS * BLOCKS);
   uint gb = zb % (GROUPS * BLOCKS);
-  // Les canaux d'entrée de la tranche, par multiples de 8 (lectures uvec4 du chemin VEC).
+  // The slice's input channels, in multiples of 8 (uvec4 reads of the VEC path).
   const uint chunk = ((CING + SPLIT - 1u) / SPLIT + 7u) / 8u * 8u;
   uint c_lo = min(CING, split * chunk);
   uint c_hi = min(CING, c_lo + chunk);
@@ -385,17 +384,17 @@ void main() {
   uint g = gb / BLOCKS;
   uint first_out = (gb % BLOCKS) * 4u * QUADS;
 
-  // acc[p * QUADS + q] : pixel ox0 + p, canaux first_out + 4q à 4q + 3.
+  // acc[p * QUADS + q]: pixel ox0 + p, channels first_out + 4q to 4q + 3.
   vec4 acc[PIX * QUADS];
   for (uint a = 0u; a < PIX * QUADS; ++a) acc[a] = vec4(0.0);
   for (uint ky = 0u; ky < KH; ++ky) {
     int iy = int(oy * SH + ky * DH) - int(PT);
     if (iy < 0 || iy >= int(HIN)) continue;
     for (uint kx = 0u; kx < KW; ++kx) {
-      // Colonne d'entrée de chaque pixel ; hors de l'image (ou pixel au-delà de la ligne), rien. Les lectures
-      // ne sont pas gardées : hors de l'image, l'élément 0 est lu puis écarté. Gardée, chaque lecture devient sous
-      // ACO une région d'exécution suivie de son attente ; sans garde, le compilateur les regroupe et déroule
-      // (paires Nchw, navi21 : 209 instructions par paire au lieu de 109).
+      // Input column of each pixel; outside the frame (or a pixel beyond the row), nothing. The reads are not
+      // guarded: outside the frame, element 0 is read then discarded. Guarded, each read becomes under ACO an
+      // execution region followed by its wait; unguarded, the compiler groups and unrolls them (Nchw pairs,
+      // navi21: 209 instructions per pair instead of 109).
       int ix[PIX];
       bool inside[PIX];
       bool any = false;
@@ -408,15 +407,16 @@ void main() {
       uint row = ((gb * KH + ky) * KW + kx) * CINGW * QUADS;
 #ifdef KIRARI_NET_F16
       if (VEC) {
-        // Huit canaux par uvec4 ; les canaux de bourrage (au-delà de cin) ne sont pas lus.
+        // Eight channels per uvec4; the padding channels (beyond cin) are not read.
         uint base[PIX];
         for (uint p = 0u; p < PIX; ++p)
           base[p] = inside[p] ? (((n * HIN + uint(iy)) * WIN + uint(ix[p])) * CXP) / 8u : 0u;
         uint full = CING / 8u;
         uint c8_hi = min(full, c_hi / 8u);
 #ifdef KIRARI_CONV_PACKED
-        // Vidage tous les VEC_FLUSH uvec4 et au dernier : la condition se plie à la spécialisation une fois la
-        // boucle déroulée (sans [[unroll]], ACO la garde en boucle dès que le vidage n'est plus à chaque tour).
+        // Flush every VEC_FLUSH uvec4 and at the last one: the condition folds with specialization once the
+        // loop is unrolled (without [[unroll]], ACO keeps it as a loop as soon as the flush is no longer at
+        // every iteration).
         const uint c8_lo = c_lo / 8u;
         f16vec4 part[PIX * QUADS];
         for (uint a = 0u; a < PIX * QUADS; ++a) part[a] = f16vec4(0.0);
@@ -433,7 +433,7 @@ void main() {
               f16vec4 w1 = weights.w[row + (ci + 1u) * QUADS + q];
               for (uint p = 0u; p < PIX; ++p) {
                 f16vec2 xv = unpackFloat2x16(packed[p][h]);
-                if (IN_Q != 0.0) xv = f16vec2(quant_in(float(xv.x)), quant_in(float(xv.y)));  // comme la queue (B49-05)
+                if (IN_Q != 0.0) xv = f16vec2(quant_in(float(xv.x)), quant_in(float(xv.y)));  // like the tail
                 part[p * QUADS + q] += xv.x * w0;
                 part[p * QUADS + q] += xv.y * w1;
               }
@@ -447,8 +447,8 @@ void main() {
           }
         }
 #elif defined(KIRARI_CONV_DOT2)
-        // Produits par paires (Target::f16_dot2) : x tel que Nhwc16 le range, une paire de canaux par mot, face aux
-        // poids rangés de même. Jamais sur une Conv quantifiée (IN_Q, lower_conv.cpp).
+        // Paired products (Target::f16_dot2): x as Nhwc16 stores it, one pair of channels per word, against
+        // the weights stored the same way. Never on a quantized Conv (IN_Q, lower_conv.cpp).
         for (uint c8 = c_lo / 8u; c8 < c8_hi; ++c8) {
           uvec4 packed[PIX];
           for (uint p = 0u; p < PIX; ++p) {
@@ -522,9 +522,10 @@ void main() {
       }
 #else
 #ifdef KIRARI_CONV_DOT2
-      // Hors du chemin VEC (x en Nchw, groupes) : les deux canaux d'une paire lus chacun dans son plan, face aux
-      // poids rangés de même ; c_lo est pair (multiple de 8), un dernier canal seul (cin impair) a pour voisin 0.
-      // Une seule boucle : suivie d'une queue canal par canal, lavapipe (LLVM 20) plantait à l'exécution.
+      // Outside the VEC path (x in Nchw, groups): the two channels of a pair each read from its plane,
+      // against the weights stored the same way; c_lo is even (a multiple of 8), a last channel alone (odd
+      // cin) has 0 as its neighbour. A single loop: followed by a tail channel by channel, lavapipe (LLVM 20)
+      // crashed at execution.
       for (uint ci = c_lo; ci < c_hi; ci += 2u) {
         const bool pair = ci + 1u < c_hi;
         uint xv[PIX];
@@ -532,7 +533,7 @@ void main() {
           const uint at = inside[p] ? t_index(xd, n, g * CING + ci, uint(iy), uint(ix[p])) : 0u;
           const uint next = inside[p] && pair ? t_index(xd, n, g * CING + ci + 1u, uint(iy), uint(ix[p])) : 0u;
           const vec2 v = vec2(KIRARI_LOAD(src, TX, at), pair ? KIRARI_LOAD(src, TX, next) : 0.0);
-          xv[p] = inside[p] ? packHalf2x16(v) : 0u;  // exact : x en float16 (lower_conv.cpp)
+          xv[p] = inside[p] ? packHalf2x16(v) : 0u;  // exact: x in float16 (lower_conv.cpp)
         }
         for (uint q = 0u; q < QUADS; ++q) {
           const uvec4 wp = weight_pairs(row, ci, q);
@@ -564,7 +565,7 @@ void main() {
     for (uint q = 0u; q < QUADS; ++q) {
       const uint c4 = first_out + 4u * q;
 #ifdef KIRARI_NET_F16
-      // Un quad entier : une écriture de 8 octets ; deux quads voisins en fp16 empaqueté : une de 16.
+      // A whole quad: one 8-byte write; two neighbouring quads in packed fp16: one 16-byte write.
       if (WIDE && c4 + 3u < COUTG) {
         const uint at = t_index(yd, n, c4, oy, ox);
         const vec4 o4 = finish4(acc[p * QUADS + q], n, c4, oy, ox);
@@ -584,7 +585,7 @@ void main() {
         if (o >= COUTG) continue;
         uint co = g * COUTG + o;
         if (SPLIT > 1u) {
-          // Somme partielle brute : l'épilogue attend la somme des tranches (net_conv_reduce).
+          // Raw partial sum: the epilogue waits for the sum of the slices (net_conv_reduce).
           partial.v[(((split * N + n) * COUT + co) * HOUT + oy) * WOUT + ox] = acc[p * QUADS + q][k];
           continue;
         }

@@ -1,6 +1,6 @@
-// Vocabulaire des noyaux : tenseurs RGB planaires, images YUV rangées dans un tampon, couleur,
-// opérations de transfert. Chaque vue se vérifie avant tout dispatch ; une taille, un format ou
-// une disposition hors contrat est refusée (InputMismatch), jamais corrigée.
+// Vocabulary of the kernels: planar RGB tensors, YUV images stored in a buffer, colour, transfer operations.
+// Each view is checked before any dispatch; a size, format or layout outside the contract is refused
+// (InputMismatch), never corrected.
 #pragma once
 
 #include <array>
@@ -18,14 +18,14 @@
 
 namespace kirari::gpu::vk {
 
-// Élément des tenseurs des réseaux : float, ou float16 (variantes « _f16 », stockage 16 bits).
+// Element of the networks' tensors: float, or float16 ("_f16" variants, 16-bit storage).
 enum class Precision : std::uint8_t { F32, F16 };
 
 constexpr std::uint32_t element_bytes(Precision p) {
   return p == Precision::F16 ? 2U : 4U;
 }
 
-// Tenseur NCHW sans lot : planes plans width × height contigus, ligne par ligne.
+// NCHW tensor without a batch: planes planes of width × height, contiguous, row by row.
 struct TensorView {
   BufferView buffer;
   std::uint32_t width = 0;
@@ -39,19 +39,19 @@ constexpr VkDeviceSize tensor_bytes(std::uint32_t width, std::uint32_t height, s
   return VkDeviceSize{width} * height * planes * element_bytes(precision);
 }
 
-// Un plan YUV dans la vue : début et pas de ligne en octets, multiples de 4 (les noyaux lisent
-// et écrivent des mots de 32 bits). Le bourrage d'une ligne écrite vaut 0.
+// A YUV plane in the view: start and row pitch in bytes, multiples of 4 (the kernels read and write 32-bit
+// words). The padding of a written row is 0.
 struct PlaneLayout {
   std::uint32_t offset = 0;
   std::uint32_t pitch = 0;
 };
 
-// cb porte CbCr entrelacés pour NV12, P010 et P016 ; cr ne sert alors pas.
+// cb carries interleaved CbCr for NV12, P010 and P016; cr is then unused.
 struct YuvLayout {
   PlaneLayout luma;
   PlaneLayout cb;
   PlaneLayout cr;
-  std::uint32_t bytes = 0;  // taille totale de la disposition serrée
+  std::uint32_t bytes = 0;  // total size of the packed layout
 };
 
 struct YuvView {
@@ -62,9 +62,9 @@ struct YuvView {
   YuvLayout layout;
 };
 
-// Les plans d'une image décodée lus en place : la VkImage multiplan de FFmpeg (NV12, P010 ou
-// P016) vue plan par plan, luma en views[0], CbCr entrelacés en views[1], chacune liée en image
-// échantillonnée (planes.glsl). Les vues restent à l'appelant.
+// The planes of a decoded frame read in place: FFmpeg's multi-plane VkImage (NV12, P010 or P016) seen plane
+// by plane, luma in views[0], interleaved CbCr in views[1], each bound as a sampled image (planes.glsl). The
+// views stay with the caller.
 struct YuvPlanes {
   std::array<VkImageView, 2> views{};
   kernels::Format format = kernels::Format::Nv12;
@@ -72,14 +72,14 @@ struct YuvPlanes {
   std::uint32_t height = 0;
 };
 
-// Couleur résolue d'une image YUV (effective_matrix, effective_range, effective_siting).
+// Resolved colour of a YUV image (effective_matrix, effective_range, effective_siting).
 struct ColorSpec {
   kernels::Matrix matrix = kernels::Matrix::Bt709;
   kernels::Range range = kernels::Range::Limited;
   kernels::Siting siting = kernels::Siting::Left;
 };
 
-// Numéros de KIRARI_TRANSFER_OP dans transfer.comp.
+// Numbers of KIRARI_TRANSFER_OP in transfer.comp.
 enum class TransferOp : std::uint8_t {
   PqEotf,
   PqInverseEotf,
@@ -94,53 +94,53 @@ enum class TransferOp : std::uint8_t {
   Bt2020ToBt709,
 };
 
-// Écran des opérations HLG OOTF et BT.1886, validé par hlg_display et bt1886_display.
+// Display of the HLG OOTF and BT.1886 operations, validated by hlg_display and bt1886_display.
 struct DisplayParams {
   float hlg_peak = 1000.0F;
   float bt1886_white = 1.0F;
   float bt1886_black = 0.0F;
 };
 
-// Mouvement estimé par RIFE : 4 plans (f0x, f0y, f1x, f1y), un masque d'un plan de même taille,
-// et la fenêtre de l'image dans ces plans.
+// Motion estimated by RIFE: 4 planes (f0x, f0y, f1x, f1y), a one-plane mask of the same size, and the frame's
+// window in these planes.
 struct MotionView {
   TensorView flow;
   TensorView mask;
   kernels::Window area;
-  kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;  // le filtre qui lit les images (spec/warp.h)
-  bool pan_lock = false;    // mouvement d'ensemble (spec/warp_pan.h), hors garder les poses
-  bool at_instant = false;  // flot et masque de l'instant du warp (DistilDRBA, RIFE direct), lus tels quels
+  kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;  // the filter that reads the frames (spec/warp.h)
+  bool pan_lock = false;    // global motion (spec/warp_pan.h), except when keeping poses
+  bool at_instant = false;  // flow and mask of the warp's instant (DistilDRBA, direct RIFE), read as they are
 };
 
-// Garder les poses (kernels/spec/poses.h) : previous est le flot au milieu de la paire précédente,
-// mêmes dimensions et même précision que celui du mouvement ; nul, la paire précédente était tenue.
+// Keep poses (kernels/spec/poses.h): previous is the flow in the middle of the previous pair, same dimensions
+// and precision as that of the motion; null, the previous pair was held.
 struct PoseView {
   bool keep = false;
   const TensorView* previous = nullptr;
 };
 
-// Disposition serrée : luma, puis Cb (ou CbCr), puis Cr, chaque pas arrondi à 4 octets.
-// Refus InputMismatch : dimensions hors contrat (paires dans [2, 16384] en 4:2:0).
+// Packed layout: luma, then Cb (or CbCr), then Cr, each pitch rounded to 4 bytes. Refusal InputMismatch:
+// dimensions outside the contract (even, in [2, 16384] in 4:2:0).
 std::expected<YuvLayout, Refusal> tight_layout(kernels::Format format, std::uint32_t width,
                                                std::uint32_t height);
 
-// Dimensions du plan de chroma (cw, ch) du format.
+// Dimensions of the chroma plane (cw, ch) of the format.
 std::uint32_t chroma_width(kernels::Format format, std::uint32_t width);
 std::uint32_t chroma_height(kernels::Format format, std::uint32_t height);
 
-// Une image YUV conforme : format connu, dimensions du format, chaque plan aligné sur 4 octets,
-// pas suffisant, tout dans la vue (moins de 4 Gio, les noyaux indexent en 32 bits).
+// A conforming YUV image: known format, dimensions of the format, each plane aligned on 4 bytes, sufficient
+// pitch, everything within the view (less than 4 GiB, the kernels index on 32 bits).
 Done check_yuv(const YuvView& view, std::string_view what);
 
-// Un tenseur conforme : planes plans, dimensions dans [1, 16384], vue assez grande et de moins
-// de 4 Gio, float16 seulement si le stockage 16 bits est activé (FeatureUnavailable sinon).
+// A conforming tensor: planes planes, dimensions in [1, 16384], view large enough and below 4 GiB, float16
+// only if 16-bit storage is enabled (FeatureUnavailable otherwise).
 Done check_tensor(const TensorView& tensor, std::uint32_t planes, const Features& enabled,
                   std::string_view what);
 
-// Des plans conformes : format entrelacé (NV12, P010, P016), dimensions du format, deux vues.
+// Conforming planes: interleaved format (NV12, P010, P016), dimensions of the format, two views.
 Done check_planes(const YuvPlanes& planes, std::string_view what);
 
-// Deux vues aux mêmes dimensions.
+// Two views of the same dimensions.
 Done check_same_size(std::uint32_t w0, std::uint32_t h0, std::uint32_t w1, std::uint32_t h1,
                      std::string_view what);
 

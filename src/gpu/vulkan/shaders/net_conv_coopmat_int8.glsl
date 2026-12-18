@@ -1,13 +1,12 @@
-// Conv 2D par matrices coopératives INT8 (VK_KHR_cooperative_matrix, tuiles s8 × s8 → s32
-// 16 × 16 × 16 des RDNA 3 et 4 et des RTX), pour une Conv dont l'entrée est arrondie à la grille INT8
-// (ConvAttrs::in_quant = IN_Q) et dont les poids, rangés par l'hôte en entiers INT8 (net/weights.cpp,
-// matrix_weights_bytes, octets en complément à deux), valent q × échelle de leur canal de sortie.
-// A : les canaux float16 de l'image divisés par IN_Q puis arrondis à l'entier saturé, à la copie
-// (round_int8, le même arrondi que lower/int8.h) ; produits et sommes en entiers 32 bits, exacts.
-// L'épilogue convertit la somme en float, la multiplie par IN_Q × échelle du canal (rangée à la
-// suite des biais : bias.v[NP + canal]), puis suit l'ordre de l'IR : biais, arrondi de sortie à la
-// grille INT8 (OUT_Q), résiduel, activation, porte de SPAN. Entrée float16 en Nhwc16 exigée.
-// Référence : lower/op_window.cpp (eval_conv).
+// 2D Conv through INT8 cooperative matrices (VK_KHR_cooperative_matrix, s8 × s8 → s32 16 × 16 × 16 tiles of
+// RDNA 3 and 4 and of RTX cards), for a Conv whose input is rounded to the INT8 grid (ConvAttrs::in_quant =
+// IN_Q) and whose weights, stored by the host as INT8 integers (net/weights.cpp, matrix_weights_bytes, two's
+// complement bytes), are q × the scale of their output channel. A: the image's float16 channels divided by
+// IN_Q then rounded to the saturated integer, at copy time (round_int8, the same rounding as lower/int8.h);
+// products and sums in 32-bit integers, exact. The epilogue converts the sum to float, multiplies it by IN_Q
+// × the channel's scale (stored after the biases: bias.v[NP + channel]), then follows the IR's order: bias,
+// output rounding to the INT8 grid (OUT_Q), residual, activation, SPAN gate. float16 input in Nhwc16
+// required. Reference: lower/op_window.cpp (eval_conv).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -24,26 +23,26 @@ layout(local_size_x_id = 31) in;
 layout(constant_id = 30) const uint TM = 2;
 layout(constant_id = 32) const uint SGS = 32;
 layout(constant_id = 33) const uint KC = 16;
-layout(constant_id = 34) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
-layout(constant_id = 35) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
-layout(constant_id = 36) const uint SHARED_B = 0;   // 1 : B de l'étape en mémoire partagée, comme A
-layout(constant_id = 37) const float IN_Q = 1.0;    // échelle de l'entrée (> 0, toujours)
-layout(constant_id = 38) const float OUT_Q = 0.0;   // > 0 : résultat arrondi à la grille INT8
+layout(constant_id = 34) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
+layout(constant_id = 35) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
+layout(constant_id = 36) const uint SHARED_B = 0;   // 1: the step's B in shared memory, like A
+layout(constant_id = 37) const float IN_Q = 1.0;    // scale of the input (> 0, always)
+layout(constant_id = 38) const float OUT_Q = 0.0;   // > 0: result rounded to the INT8 grid
 
 const uint NT = (COUT + 15u) / 16u;
 const uint NP = NT * 16u;
 const uint SUBGROUPS = gl_WorkGroupSize.x / SGS;
 const uint BM = SUBGROUPS * TM * 16u;
-const uint QA = KC / 16u;                       // uvec4 de 16 canaux INT8 par pixel et par étape
-const uint AS = QA + (QA >= 2u ? 1u : 0u);      // pas d'une ligne de A, en uvec4 (+1 dès KC = 32)
-const uint ABUF = BM * AS;                      // un tampon de A
-// Canaux de K par prise : ceux de x complétés à 16. CXP n'est que le pas de pixel de x, plus large quand x
-// est une tranche de canaux de son parent (sortie de Split, entrée d'un Concat rangée en place).
+const uint QA = KC / 16u;                       // uvec4 of 16 INT8 channels per pixel and per step
+const uint AS = QA + (QA >= 2u ? 1u : 0u);      // pitch of a row of A, in uvec4 (+1 from KC = 32)
+const uint ABUF = BM * AS;                      // one buffer of A
+// Channels of K per tap: those of x padded to 16. CXP is only the pixel pitch of x, wider when x is a slice
+// of channels of its parent (Split output, Concat input stored in place).
 const uint CKP = (CIN + 15u) / 16u * 16u;
 const uint CSTEPS = CKP / KC;
 const uint STEPS = KH * KW * CSTEPS;
-const uint QB = KC * NP / 16u;                  // uvec4 de B par étape
-const uint BBUF = SHARED_B == 1u ? QB : 1u;     // un tampon de B
+const uint QB = KC * NP / 16u;                  // uvec4 of B per step
+const uint BBUF = SHARED_B == 1u ? QB : 1u;     // one buffer of B
 
 layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
 layout(std430, binding = 1) readonly buffer Weights { uvec4 v[]; } weights4;
@@ -56,8 +55,8 @@ shared uvec4 tile_a[2u * ABUF];
 shared uvec4 tile_b[2u * BBUF];
 shared int tile_c[SUBGROUPS * 256u];
 
-// Les demi-flottants d'un uvec4 (huit canaux) divisés par IN_Q, ceux d'indice ≥ valid nuls, en
-// octets INT8 (complément à deux) : deux mots (quatre octets chacun).
+// The half-floats of a uvec4 (eight channels) divided by IN_Q, those of index ≥ valid zero, as INT8 bytes
+// (two's complement): two words (four bytes each).
 uvec2 quantize8(uvec4 v, uint valid) {
   uvec2 bytes = uvec2(0u);
   for (uint k = 0u; k < 4u; ++k) {
@@ -69,15 +68,15 @@ uvec2 quantize8(uvec4 v, uint valid) {
   return bytes;
 }
 
-// x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x), non arrondi.
+// x at pixel (y, x) and channel c, for the SPAN gate (output of the shape of x), not rounded.
 float source_at(uint n, uint c, uint y, uint x) {
   uint e = ((n * HIN + y) * WIN + x) * CXP + c;
   vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
   return (e & 1u) == 0u ? h.x : h.y;
 }
 
-// A de l'étape s dans le tampon buf : une invocation par uvec4 de 16 canaux d'un pixel, invocations
-// consécutives sur les uvec4 consécutifs d'un pixel, puis du pixel suivant.
+// A of step s in buffer buf: one invocation per uvec4 of 16 channels of a pixel, consecutive invocations on
+// the consecutive uvec4 of a pixel, then of the next pixel.
 void stage_a(uint buf, uint n, uint first_pixel, uint s) {
   uint c0 = (s % CSTEPS) * KC;
   uint tap = s / CSTEPS;
@@ -102,8 +101,8 @@ void stage_a(uint buf, uint n, uint first_pixel, uint s) {
   }
 }
 
-// B de l'étape s dans le tampon buf : ses KC lignes de NP octets se suivent dans le tampon des
-// poids, copiées d'un bloc.
+// B of step s in buffer buf: its KC rows of NP bytes follow each other in the weight buffer, copied in one
+// block.
 void stage_b(uint buf, uint s) {
   uint k0 = (s / CSTEPS) * CKP + (s % CSTEPS) * KC;
   for (uint i = gl_LocalInvocationIndex; i < QB; i += gl_WorkGroupSize.x) {
@@ -112,7 +111,7 @@ void stage_b(uint buf, uint s) {
 }
 
 void main() {
-  // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
+  // The stored output: that of the fused DepthToSpace when SPACE > 1.
   const uint sb = SPACE > 1u ? SPACE : 1u;
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
@@ -129,7 +128,7 @@ void main() {
   barrier();
   for (uint s = 0u; s < STEPS; ++s) {
     uint buf = s & 1u;
-    // L'autre tampon a été lu à l'étape s − 1, avant la barrière qui l'a close.
+    // The other buffer was read at step s − 1, before the barrier that closed it.
     if (s + 1u < STEPS) {
       stage_a(buf ^ 1u, n, first_pixel, s + 1u);
       if (SHARED_B == 1u) stage_b(buf ^ 1u, s + 1u);
@@ -156,8 +155,8 @@ void main() {
   }
   [[unroll]] for (uint t = 0u; t < TM; ++t) {
     [[unroll]] for (uint j = 0u; j < NT; ++j) {
-      // Par indices constants, comme net_conv_coopmat.glsl : ces boucles ne se déroulent pas (boucle d'écriture
-      // de longueur inconnue), et un accès indexé par une variable enverrait tout acc en mémoire scratch.
+      // Through constant indices, as in net_conv_coopmat.glsl: these loops do not unroll (write loop of
+      // unknown length), and an access indexed by a variable would send all of acc to scratch memory.
       coopmat<int32_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> cur = acc[0];
       [[unroll]] for (uint i = 1u; i < TM * NT; ++i) {
         if (i == t * NT + j) cur = acc[i];

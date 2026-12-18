@@ -1,5 +1,5 @@
-// Décisions temporelles : coupe de scène (réduction par groupe, somme en double sur l'hôte,
-// kSceneScoreRelative) et dessins tenus (pire bloc 16 × 16, exact), contre kernels/ref/detect.
+// Temporal decisions: scene cut (reduction per group, double-precision sum on the host, kSceneScoreRelative)
+// and held drawings (worst 16 × 16 block, exact), against kernels/ref/detect.
 #include "kernels/ref/detect.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@ std::array<int, 2> frame_size(k::Format f, int w, int h) {
   return k::info(f).subsampled ? std::array{w, h} : std::array{w + 1, h + 1};
 }
 
-// L'écart de chaque bloc, calculé comme spec/detect.h l'écrit.
+// The difference of each block, computed as spec/detect.h writes it.
 std::vector<std::uint32_t> block_deviations(const k::PlaneU16& a, const k::PlaneU16& b, k::Format f) {
   std::vector<std::uint32_t> out;
   for (int y0 = 0; y0 < a.height; y0 += k::kHeldBlock) {
@@ -75,7 +75,7 @@ TEST_CASE("coupe de scène : somme et score contre la référence, six formats",
     const double ours = sum / (static_cast<double>(w) * h);
     CHECK(std::fabs(ours - *score) <= k::tolerance::kSceneScoreRelative * *score);
     CHECK(k::is_scene_cut(ours) == k::is_scene_cut(*score));
-    // Deux images identiques : exactement 0.
+    // Two identical frames: exactly 0.
     CHECK(scene_on_gpu(rig, ga, ga) == 0.0);
   }
 }
@@ -87,9 +87,9 @@ TEST_CASE("dessins tenus : chaque bloc et le pire exacts, blocs tronqués aux bo
     INFO("format " << static_cast<int>(f) << ", " << w << "x" << h);
     const k::YuvImage a = synthetic_yuv(f, w, h, 3);
     k::YuvImage b = a;
-    // Des écarts faibles partout et un bloc du bord nettement différent.
+    // Small differences everywhere and one edge block clearly different.
     const auto shift = static_cast<std::uint32_t>(k::info(f).shift);
-    const std::uint32_t level = k::level_unit(f) >> shift;  // un niveau 8 bits, en codes vrais
+    const std::uint32_t level = k::level_unit(f) >> shift;  // one 8-bit level, in true codes
     for (std::size_t i = 0; i < b.y.data.size(); i += 7) {
       b.y.data[i] = static_cast<std::uint16_t>(((std::uint32_t{b.y.data[i]} >> shift) ^ level) << shift);
     }
@@ -123,7 +123,7 @@ TEST_CASE("dessins tenus : rejoué, le pire repart de zéro à chaque exécution
   const std::uint32_t different = read_as<std::uint32_t>(rig, result, 1)[0];
   CHECK(different == *k::ref::block_diff_max(a.y, b.y, k::Format::Nv12));
   CHECK(different > 0);
-  // b devient a : le même enregistrement doit rendre 0, pas l'ancien maximum.
+  // b becomes a: the same recording must return 0, not the old maximum.
   write_bytes(rig, gb.buffer, pack(a, ga.view.layout));
   run(rig, *recording);
   CHECK(read_as<std::uint32_t>(rig, result, 1)[0] == 0);
@@ -179,10 +179,10 @@ TEST_CASE("mesure de paire RGB : score, blocs et pire bloc contre pair_scores, a
     CHECK(std::fabs(k::pair_scene_score(total, levels, area) - want->scene_score) <=
           k::tolerance::kSceneScoreRelative * want->scene_score);
     const std::uint32_t got_worst = read_as<std::uint32_t>(rig, worst, 1U)[0];
-    // La troncature du pire bloc peut différer de deux pas selon l'ordre des sommes.
+    // The truncation of the worst block can differ by two steps depending on the order of the sums.
     CHECK(std::abs(static_cast<int>(got_worst) - static_cast<int>(want->worst_block)) <= 2);
-    // Rejouée sur les mêmes tampons pour une paire identique : le pire bloc repart de zéro au lieu de garder
-    // celui de la mesure d'avant (A07-S4 S4-15).
+    // Replayed on the same buffers for an identical pair: the worst block restarts from zero instead of
+    // keeping that of the previous measurement.
     REQUIRE(got_worst > 0U);
     record_and_run(rig, [&](Recorder& r) {
       return rig.kernels().rgb_pair_diff(r, ga.view, ga.view, sums.view(), worst.view(), levels);

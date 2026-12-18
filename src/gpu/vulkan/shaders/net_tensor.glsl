@@ -1,11 +1,10 @@
-// Tenseurs des réseaux exécutés par le moteur Vulkan (lower) : rangement, lecture et écriture.
+// Tensors of the networks run by the Vulkan engine (lower): layout, read and write.
 //
-// Un tenseur est vu en rang 4 (n, c, h, w), les rangs plus petits alignés à droite. Deux
-// dispositions, celles de lower/ir.h : 0 Nchw (ordre ligne), 1 Nhwc16 (canaux en dernier, leur
-// nombre arrondi à cp, multiple de 16). Dans la variante « _f16 » (KIRARI_NET_F16), chaque tampon est
-// lié deux fois au même binding, en float et en float16_t, et une constante de spécialisation par
-// tenseur dit lequel lire : 0 float, 1 float16. Le calcul se fait en float.
-// S'inclut en premier, avant toute déclaration : il active une extension.
+// A tensor is seen as rank 4 (n, c, h, w), smaller ranks right-aligned. Two layouts, those of lower/ir.h: 0
+// Nchw (row order), 1 Nhwc16 (channels last, their number rounded to cp, a multiple of 16). In the "_f16"
+// variant (KIRARI_NET_F16), each buffer is bound twice at the same binding, as float and as float16_t, and
+// one specialization constant per tensor says which to read: 0 float, 1 float16. The computation is done in
+// float. Included first, before any declaration: it enables an extension.
 #ifndef KIRARI_NET_TENSOR_GLSL
 #define KIRARI_NET_TENSOR_GLSL
 
@@ -18,7 +17,7 @@ struct TDesc {
   uint c;
   uint h;
   uint w;
-  uint order;  // disposition : 0 Nchw, 1 Nhwc16
+  uint order;  // layout: 0 Nchw, 1 Nhwc16
   uint cp;
 };
 
@@ -27,8 +26,8 @@ uint t_index(TDesc d, uint n, uint c, uint y, uint x) {
   return ((n * d.h + y) * d.w + x) * d.cp + c;
 }
 
-// Indice, dans d (sortie d'un DepthToSpace de blocs b × b, ordre CRD si crd, DCR sinon), de
-// l'élément (n, c, y, x) de son entrée de d.c × b² canaux ; b ≤ 1 : t_index(d, n, c, y, x).
+// Index, in d (output of a DepthToSpace with b × b blocks, CRD order if crd, DCR otherwise), of element (n,
+// c, y, x) of its input of d.c × b² channels; b ≤ 1: t_index(d, n, c, y, x).
 uint t_index_space(TDesc d, uint b, bool crd, uint n, uint c, uint y, uint x) {
   if (b <= 1u) return t_index(d, n, c, y, x);
   uint cell = crd ? c % (b * b) : c / d.c;
@@ -40,7 +39,7 @@ uint t_count(TDesc d) {
   return d.n * d.c * d.h * d.w;
 }
 
-// Coordonnées logiques de l'élément i, dans l'ordre de la mémoire de d : écritures contiguës.
+// Logical coordinates of element i, in the memory order of d: contiguous writes.
 uvec4 t_coords(TDesc d, uint i) {
   uvec4 o;  // (n, c, y, x)
   if (d.order == 0u) {
@@ -61,18 +60,18 @@ uvec4 t_coords(TDesc d, uint i) {
   return o;
 }
 
-// Indice linéaire d'un groupe de 256 invocations dans une grille 2D (gl_NumWorkGroups.x groupes
-// par ligne), pour dépasser la limite de 65535 groupes d'un axe.
+// Linear index of a group of 256 invocations in a 2D grid (gl_NumWorkGroups.x groups per row), to go beyond
+// the limit of 65535 groups on one axis.
 uint linear_invocation() {
   return (gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x) * 256u + gl_LocalInvocationIndex;
 }
 
 #ifdef KIRARI_NET_F16
-// Conversion en float16 saturée (B49-02) : au-delà de ±65 504, float16_t(v) donne ±Inf, que les couches
-// suivantes propagent en NaN ; ici la valeur se plafonne au plus grand float16 fini. Un NaN reste un NaN.
+// Saturated conversion to float16: beyond ±65,504, float16_t(v) gives ±Inf, which the following layers
+// propagate as NaN; here the value is clamped to the largest finite float16. A NaN stays a NaN.
 float16_t to_half(float v) { return float16_t(isnan(v) ? v : clamp(v, -65504.0, 65504.0)); }
-// to_half par composante, pour les écritures larges (quatre ou huit canaux Nhwc16 d'un coup) : même plafond,
-// même conversion, donc les mêmes bits.
+// to_half per component, for wide writes (four or eight Nhwc16 channels at once): same clamp, same
+// conversion, so the same bits.
 f16vec4 to_half4(vec4 v) { return f16vec4(mix(clamp(v, vec4(-65504.0), vec4(65504.0)), v, isnan(v))); }
 #define KIRARI_NET_BUFFER(b, name, access)                                       \
   layout(std430, binding = b) access buffer name##F { float v[]; } name##_f; \
