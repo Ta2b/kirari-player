@@ -143,7 +143,7 @@ def conv(x: torch.Tensor, w: torch.Tensor, b: torch.Tensor | None, stride: int, 
     return y if b is None else y + b.view(1, -1, 1, 1)
 
 
-# --- squelette CNN -------------------------------------------------------------------------------------------
+# --- CNN backbone -------------------------------------------------------------------------------------------
 
 
 def instance_norm(x: torch.Tensor, r: Recette) -> torch.Tensor:
@@ -179,7 +179,7 @@ def squelette(img: torch.Tensor, sd: dict, r: Recette) -> list[torch.Tensor]:
     return [stocke(conv(x, w, None, 2, 1, r, p + "trident2"), r), stocke(conv(x, w, None, 1, 1, r, p + "trident1"), r)]
 
 
-# --- transformeur --------------------------------------------------------------------------------------------
+# --- transformer --------------------------------------------------------------------------------------------
 
 
 def position(h: int, w: int, c: int = 128) -> torch.Tensor:
@@ -301,7 +301,7 @@ def transformeur(f0: torch.Tensor, f1: torch.Tensor, sd: dict, splits: int, r: R
     return (g0.transpose(1, 2).reshape(b, c, h, w), g1.transpose(1, 2).reshape(b, c, h, w))
 
 
-# --- appariement, propagation, agrandissement ----------------------------------------------------------------
+# --- matching, propagation, upsampling ----------------------------------------------------------------
 
 
 def grille(b: int, h: int, w: int) -> torch.Tensor:

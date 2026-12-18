@@ -16,7 +16,7 @@ namespace kirari::app::play {
 using namespace upscale_test;
 
 TEST_CASE("SPAN reuse: the rule against the anchor, and the stage with SPAN alone", "[app][stage]") {
-  const AnchorGap still{.worst_block = 10};  // sous 0,70 niveau
+  const AnchorGap still{.worst_block = 10};  // below the 0.70 level
   const AnchorGap moved{.worst_block = 1000};
   const ReuseFacts base{.same_epoch = true, .has_output = true, .pair_held = true};
   const auto with = [&](const AnchorGap& gap) {

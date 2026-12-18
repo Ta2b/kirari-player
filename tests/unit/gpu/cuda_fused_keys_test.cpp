@@ -50,7 +50,7 @@ TEST_CASE("Fused TemporalFix (TensorRT): the artifact key reads back, a damaged 
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c")->hwc8);
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,c:hwc4"));
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc,b0"));  // one engine too many
-  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:541x960:0:b0,b1,b2,c"));     // impaire
+  CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:541x960:0:b0,b1,b2,c"));     // odd
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:2:b0,b1,b2,c"));     // half size
   CHECK_FALSE(tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:b0,b1,b2,../c"));  // off cache
   CHECK_FALSE(tfix_fused_artifact_key_parse("drba-fused:1088x1920:4:enc,b0,b1,b2"));

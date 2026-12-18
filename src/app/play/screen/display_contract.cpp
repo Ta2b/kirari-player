@@ -124,7 +124,7 @@ std::string describe(const render::DisplayContract& c) {
       c.oled ? ", OLED" : "");
   if (c.primaries) {
     const render::Chromaticities& p = *c.primaries;
-    text += std::format(", primaires R {:.3f}/{:.3f} G {:.3f}/{:.3f} B {:.3f}/{:.3f}", p.rx, p.ry, p.gx, p.gy,
+    text += std::format(", primaries R {:.3f}/{:.3f} G {:.3f}/{:.3f} B {:.3f}/{:.3f}", p.rx, p.ry, p.gx, p.gy,
                         p.bx, p.by);
   }
   return text;

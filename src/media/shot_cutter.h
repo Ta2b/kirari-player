@@ -61,7 +61,7 @@ struct ShotStats {
   float p50 = 0.0F;
   float p95 = 0.0F;
   float p995 = 0.0F;
-  float dark = 0.0F;    // part sous 10 %
+  float dark = 0.0F;    // share below 10 %
   float bright = 0.0F;  // share above 80%
   float blue = 0.0F;
   float chroma = 0.0F;

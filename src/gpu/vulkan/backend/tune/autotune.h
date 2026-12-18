@@ -55,8 +55,8 @@ std::string candidate_set(const Target& target);
 // type's period, rounded to the type (float16 or float). A prime period: a shifted neighbour, row or plane
 // does not read the same value there, so that a kernel that gets its neighbour, its padding or its channel
 // wrong produces a mismatching image. 0 for the other types.
-inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65 498 octets
-inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65 524 octets
+inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65,498 bytes
+inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65,524 bytes
 float tuning_input(lower::DataType type, std::uint64_t index);
 
 // The reduced precision variants: float16 sums (coopmat_acc16, *_f16p, cN_wino) or INT8 products. Their

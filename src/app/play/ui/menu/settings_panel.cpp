@@ -44,7 +44,7 @@ using panel::kWarn;
 // General, Video, Audio, Languages, Export.
 constexpr std::array<SettingsPage, 10> kPages{{
     {Page::Application, "General", "Application"},  // language, next episode, updates, default player
-    {Page::Statistics, "General", "On screen"},     // FPS, statistiques
+    {Page::Statistics, "General", "On screen"},     // FPS, statistics
     {Page::Online, "General", "Online"},            // anime lists, online themes, Discord
     {Page::VideoGeneral, "Video", "General"},       // preset, HDR output, engine and card
     {Page::Upscaling, "Video", "Upscaling"},

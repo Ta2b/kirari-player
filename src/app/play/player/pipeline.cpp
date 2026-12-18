@@ -365,7 +365,7 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
     menu_.subtitles.push_back({.index = index, .label = external_[k].label});
     tracks_.push_back({.index = index,
                        .kind = media::TrackKind::Subtitle,
-                       .codec = "externe",
+                       .codec = "external",
                        .language = external_[k].language,
                        .title = core::to_utf8(external_[k].path.filename())});
   }
@@ -442,7 +442,7 @@ void Pipeline::send_fonts(AttachedFonts fonts) {
     bool pushed = subs_inbox_->try_push(std::move(font));
     for (int wait = 0; !pushed && wait < 1000; ++wait) {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
-      pushed = subs_inbox_->try_push(std::move(font));  // NOLINT(bugprone-use-after-move) : rendue intacte
+      pushed = subs_inbox_->try_push(std::move(font));  // NOLINT(bugprone-use-after-move) : given back intact
     }
     if (!pushed)
       mail_.report("subs", {RefusalCode::SubtitleBacklog, std::format("font {} dropped", name)}, false);
@@ -542,7 +542,7 @@ std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::p
   menu_.subtitles.push_back({.index = index, .label = external_.back().label});
   tracks_.push_back({.index = index,
                      .kind = media::TrackKind::Subtitle,
-                     .codec = "externe",
+                     .codec = "external",
                      .title = core::to_utf8(file.filename())});
   return index;
 }

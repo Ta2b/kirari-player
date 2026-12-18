@@ -195,7 +195,7 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
 
 namespace {
 
-[[maybe_unused]] std::optional<std::filesystem::path> kwin_config_path() {  // Linux seulement
+[[maybe_unused]] std::optional<std::filesystem::path> kwin_config_path() {  // Linux only
   const auto config = config_home();
   if (!config) return std::nullopt;
   return *config / "kwinoutputconfig.json";

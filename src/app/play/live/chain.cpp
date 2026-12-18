@@ -111,7 +111,7 @@ void keep_for_file(Chain& to, bool grade, bool rife) {
   if (rife && !to.kept.rife) to.kept.rife = std::pair{to.running.rife_factor, to.running.rife_factor_den};
 }
 
-// --- Pistes ---
+// --- Tracks ---
 
 // Audio track: the bridge switches track at the epoch of the following seek, at the current position.
 void switch_audio(Chain& to, int track, std::int64_t now_us) {

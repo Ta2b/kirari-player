@@ -195,7 +195,7 @@ std::expected<void, Refusal> check_step(const GmfssGrid& grid, const GmfssGridSt
   }
   if (conv.weights.size() != static_cast<std::size_t>(conv.cout) * static_cast<std::size_t>(conv.cin) * 9U ||
       conv.bias.size() != static_cast<std::size_t>(conv.cout))
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "poids"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "weights"});
   return {};
 }
 
@@ -213,7 +213,7 @@ std::expected<void, Refusal> check_net(const GmfssGrid& grid, std::string_view w
     };
     if (step.from < 0 || step.from >= count || step.to < 1 || step.to >= count || step.skip >= count ||
         step.to == step.from || step.to == step.skip)
-      return bad("tenseurs");
+      return bad("tensors");
     if (!written[static_cast<std::size_t>(step.from)] ||
         (step.skip >= 0 && !written[static_cast<std::size_t>(step.skip)]))
       return bad("reads a tensor not yet written");

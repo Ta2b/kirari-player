@@ -32,7 +32,7 @@ MachineNote::~MachineNote() {
 
 namespace {
 
-// --- Bench refait ---
+// --- Bench run again ---
 
 // The bench run again from the panel, on its thread: the same trials as the assistant.
 void start_bench(const SettingsChoices& choices, const PlaySettings& base, MachineNote& bench) {

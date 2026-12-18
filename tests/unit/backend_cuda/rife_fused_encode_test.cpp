@@ -164,7 +164,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   std::vector<std::vector<std::uint16_t>> want;
   for (const Step& s : steps) want.push_back(call(s.first, s.buffer, s.t, true, Say::Nothing));
   CHECK(want[0] != want[1]);                 // the instant does change the output
-  for (int round = 0; round < 3; ++round) {  // direct, capture, rejeu
+  for (int round = 0; round < 3; ++round) {  // direct, capture, replay
     for (std::size_t i = 0; i < steps.size(); ++i) {
       const Step& s = steps[i];
       INFO("round " << round << ", call " << i);
@@ -264,7 +264,7 @@ void kept_encoding_survives_span(const std::string& file) {
   run_span();
   const auto want = call(0.75F, false);
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
-  for (int round = 0; round < 3; ++round) {  // direct, capture, rejeu
+  for (int round = 0; round < 3; ++round) {  // direct, capture, replay
     INFO("round " << round);
     static_cast<void>(call(0.25F, false));
     run_span();  // the enlarged source image, between two instants of the same pair

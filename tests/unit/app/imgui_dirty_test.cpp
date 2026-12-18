@@ -27,7 +27,7 @@ TEST_CASE("C24-01: rectangles that touch or overlap merge", "[imgui]") {
   std::vector<pl_rect2d> rects;
   add_dirty_rect(rects, {0, 0, 100, 50});
   add_dirty_rect(rects, {0, 50, 100, 80});  // touches the first
-  add_dirty_rect(rects, {10, 10, 20, 20});  // contenu
+  add_dirty_rect(rects, {10, 10, 20, 20});  // content
   add_dirty_rect(rects, {0, 300, 100, 320});
   add_dirty_rect(rects, {0, 70, 100, 310});  // joins the two bands
   REQUIRE(rects.size() == 1);

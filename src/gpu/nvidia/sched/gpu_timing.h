@@ -48,7 +48,7 @@ class GpuTiming {
   cudaStream_t open_stream_ = nullptr;  // the queue of the start of the open pair
   std::size_t begun_ = 0;               // pairs started
   std::size_t ended_ = 0;               // pairs finished (second event recorded)
-  std::size_t read_ = 0;                // paires relues
+  std::size_t read_ = 0;                // pairs read back
   std::vector<float> samples_;
   static constexpr std::size_t kMaxAll = 1 << 18;
   // All measurements, for summary(): all counted, a uniform sample beyond kMaxAll.

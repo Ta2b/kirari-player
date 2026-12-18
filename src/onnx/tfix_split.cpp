@@ -150,7 +150,7 @@ std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model)
       encode_in->inputs[0] != split.encode_input || encode_out->outputs.size() != 1 ||
       encode_out->outputs[0] != split.encode_output || encode_out->inputs.empty() ||
       encode_out->inputs[0] != split.encode_last)
-    return unknown("encodeur");
+    return unknown("encoder");
 
   if (auto problem = blocks_problem(index, split)) return unknown(*problem);
   if (auto problem = head_problem(index, split)) return unknown(*problem);

@@ -348,7 +348,7 @@ TEST_CASE("Network: coopmat_m8 on a small SPAN, PRelu and DepthToSpace fused", "
     const vk::net::Dispatch& d = dispatch_of(program, k);
     CHECK(d.shader == "net_conv_coopmat_m8_f16");
     CHECK(d.subgroup == 16U);
-    prelu = prelu || d.bindings[3].kind == vk::net::BindingKind::Blob;  // pente PRelu
+    prelu = prelu || d.bindings[3].kind == vk::net::BindingKind::Blob;  // PRelu slope
     space = space || d.constants[34] == 2U;                             // DepthToSpace 2 × 2
   }
   CHECK(prelu);

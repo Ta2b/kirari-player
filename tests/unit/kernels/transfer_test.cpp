@@ -125,7 +125,7 @@ TEST_CASE("transfer: HLG, OETF and OOTF", "[transfer]") {
 
 TEST_CASE("transfer: sRGB, known values and continuity at the knee", "[transfer]") {
   CHECK_THAT(ref::srgb_eotf(0.5F), WithinAbs(0.214041, 1e-6));
-  CHECK_THAT(ref::srgb_inverse_eotf(0.18F), WithinAbs(0.461356, 1e-6));  // gris 18 %
+  CHECK_THAT(ref::srgb_inverse_eotf(0.18F), WithinAbs(0.461356, 1e-6));  // 18 % grey
   CHECK(ref::srgb_eotf(1.0F) == 1.0F);
   CHECK(ref::srgb_eotf(0.0F) == 0.0F);
   CHECK_THAT(ref::srgb_eotf(srgb::kEncodedKnee), WithinAbs(srgb::kLinearKnee, 1e-7));

@@ -30,7 +30,7 @@ std::expected<WeightTable, Refusal> compute_weights(int src, int dst, double shi
 // HLG (peak Lw in [400, 2000] cd/m²) and BT.1886 (white Lw > black Lb ≥ 0) displays: those of the reference.
 using HlgDisplay = kernels::ref::HlgDisplay;
 using Bt1886Display = kernels::ref::Bt1886Display;
-std::expected<HlgDisplay, Refusal> hlg_display(float peak_nits);                 // refus FieldOutOfRange
-std::expected<Bt1886Display, Refusal> bt1886_display(float white, float black);  // refus FieldOutOfRange
+std::expected<HlgDisplay, Refusal> hlg_display(float peak_nits);                 // FieldOutOfRange refusal
+std::expected<Bt1886Display, Refusal> bt1886_display(float white, float black);  // FieldOutOfRange refusal
 
 }  // namespace kirari::gpu::vk

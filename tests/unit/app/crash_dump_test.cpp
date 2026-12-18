@@ -42,7 +42,7 @@ TEST_CASE("Minidump: written under Windows, absent elsewhere", "[app][crash]") {
 
 #ifndef _WIN32
 // A fatal signal leaves its line in kirari.log: the trial process ends with that signal, the system takes
-// over (core), and the log next to it says "plantage : signal 8".
+// over (core), and the log next to it says "crash: signal 8".
 TEST_CASE("Crash under POSIX: a line in kirari.log, then the signal's normal end", "[app][crash]") {
   const std::filesystem::path root = kirari::test::scratch_root() / "kirari-crash-signal-test";
   std::error_code error;

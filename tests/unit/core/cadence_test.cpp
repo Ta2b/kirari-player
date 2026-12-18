@@ -385,7 +385,7 @@ TEST_CASE("cadence: retarget keeps the instants equidistant, monotonic and witho
   }
   REQUIRE(retargets > 100);
   for (std::size_t i = 1; i < pts.size(); ++i) {
-    REQUIRE(pts[i] > pts[i - 1]);  // pts strictement croissants
+    REQUIRE(pts[i] > pts[i - 1]);  // strictly increasing pts
     const double gap = static_cast<double>(pts[i] - pts[i - 1]) / static_cast<double>(kSourcePeriod);
     // Equidistant within one grid step (1 / num of a period); at a change, the gap stays between the old and
     // the new step, never a hole.

@@ -302,7 +302,7 @@ TEST_CASE("passes: Sub, Div, Clip and Tanh folded, residual followed by an activ
   CHECK(conv_attrs(after.nodes[1]).epilogue.act == Activation::Tanh);
   CHECK(after.nodes[3].op == OpKind::Sub);
   const std::string text = describe_nodes(after);
-  CHECK(text.find("k3x3 s1x1 g1 +biais +Clip") != std::string::npos);
+  CHECK(text.find("k3x3 s1x1 g1 +bias +Clip") != std::string::npos);
   CHECK(text.find("+residual +Tanh") != std::string::npos);
 }
 

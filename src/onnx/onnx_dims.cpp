@@ -89,7 +89,7 @@ std::expected<std::vector<std::byte>, Refusal> dimension(Bytes message, Rewrite&
 }
 
 std::expected<std::vector<std::byte>, Refusal> shape(Bytes message, Rewrite& rewrite) {
-  return map_field(message, kShapeDim, dimension, rewrite, "forme");
+  return map_field(message, kShapeDim, dimension, rewrite, "shape");
 }
 
 std::expected<std::vector<std::byte>, Refusal> tensor_type(Bytes message, Rewrite& rewrite) {

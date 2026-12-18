@@ -67,7 +67,7 @@ class AnchorTiles {
   char next(const kernels::Plane<std::uint8_t>& frame, const kernels::SceneMotion& scene);
   // The tiles the last frame computed (grid.count() bytes, non-zero: computed).
   const std::vector<std::uint8_t>& last_core() const { return core_; }
-  // "Ancre composée (essai) : …" for the end of the replay.
+  // "Composed anchor (trial, …): …" for the end of the replay.
   std::string summary() const;
 
  private:

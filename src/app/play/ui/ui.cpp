@@ -181,7 +181,7 @@ ImGuiKey imgui_key(SDL_Keycode key) {
 
 FontSearch FontSearch::start() {
   FontSearch search;
-  auto thread = start_thread("polices", ThreadReport([](const Refusal& refusal) {
+  auto thread = start_thread("fonts", ThreadReport([](const Refusal& refusal) {
                                log_channel("app")->warn("fonts: {}", refusal.detail);
                              }),
                              [found = search.found_.get()](const std::stop_token&, const ThreadReport&) {

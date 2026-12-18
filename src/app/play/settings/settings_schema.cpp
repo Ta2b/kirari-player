@@ -299,7 +299,7 @@ std::vector<Entry> make_schema() {
       value("colors", "deep_blacks", A::Live, field(&P::grade_values, &G::shadows), 2),
       value("colors", "lut_contrast", A::Live, field(&P::look_contrast)),
       value("colors", "lut_highlights", A::Live, field(&P::look_highlight)),
-      // Agrandissement
+      // Upscaling
       value("upscaling", "enabled", A::Reload, field(&C::upscale)),
       value("upscaling", "model", A::Reload, field(&C::model)),
       named("upscaling", "precision", A::Reload, field(&C::span_precision), kPrecisionTierCount),
@@ -341,7 +341,7 @@ std::vector<Entry> make_schema() {
       delays_entry(),
       value("audio", "sync_to_display", A::Live, field(&P::display_sync)),
       value("audio", "display_latency_ms", A::Live, field(&P::video_latency_ms)),
-      // Langues
+      // Languages
       value("languages", "own", A::Live, field(&P::own_language)),
       choice("languages", "version", A::Live, field(&P::language_version), 3,
              [](LanguageVersion v) { return version_name(v); }),

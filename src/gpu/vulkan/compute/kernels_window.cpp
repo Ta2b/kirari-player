@@ -174,7 +174,7 @@ Done KernelRunner::scene_diff(Recorder& recorder, const YuvView& a, const YuvVie
 
 Done KernelRunner::block_diff(Recorder& recorder, const YuvView& a, const YuvView& b,
                               const BufferView& result) {
-  if (auto ok = check_pair(a, b, "dessins tenus"); !ok) return ok;
+  if (auto ok = check_pair(a, b, "held drawings"); !ok) return ok;
   const std::uint32_t count = block_count(a.width, a.height);
   if (result.size < (VkDeviceSize{count} + 1U) * sizeof(std::uint32_t)) {
     return refuse(RefusalCode::InputMismatch,

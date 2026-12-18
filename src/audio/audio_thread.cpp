@@ -86,7 +86,7 @@ void AudioThread::run(const std::stop_token& stop) {
     try {
       std::visit([this](auto&& m) { player_->handle(std::forward<decltype(m)>(m)); }, std::move(*message));
     } catch (const std::exception& error) {
-      log->error("message perdu ({})", error.what());
+      log->error("message lost ({})", error.what());
     } catch (...) {
       log->error("message lost (unknown exception)");
     }

@@ -220,7 +220,7 @@ Evaluated eval_tile(const Node& /*node*/, std::span<const Value* const> in,
 
 Inferred infer_cum_sum(const Node& node, std::span<const Operand> in) {
   if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
-  auto axis = const_ints(node, in, 1, "l'axe");
+  auto axis = const_ints(node, in, 1, "the axis");
   if (!axis) return std::unexpected(axis.error());
   if (axis->size() != 1) return graph_error(node, "the axis is a scalar");
   if (auto a = normalize_axis(node, (*axis)[0], in[0].dims->size()); !a) return std::unexpected(a.error());

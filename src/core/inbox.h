@@ -93,7 +93,7 @@ class Inbox {
   }
 
  private:
-  // Sous mutex_, file non vide.
+  // Under mutex_, queue not empty.
   Message pop() {
     Message message = std::move(queue_.front());
     queue_.pop_front();

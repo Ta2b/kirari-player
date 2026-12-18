@@ -27,8 +27,8 @@
 // (computed whole), R (reused whole), T (by tiles); TILES 1 if by tiles; SX SY the offset of the previous
 // output (always zero); CORE out of TOTAL the recomputed tiles; FITTED 1 if the map has a camera; CX CY its
 // displacement at the centre of the image (working pixels); PAIR the pair's worst block (levels); with
-// --ancre-composee, the trial's kind and core. Then the two lines of the player's closing log, "SPAN repris :
-// …" and "SPAN par tuiles : …", what SPAN's body computed (its share of a whole frame on every frame), its
+// --ancre-composee, the trial's kind and core. Then the two lines of the player's closing log, "SPAN reused:
+// …" and "tiled SPAN: …", what SPAN's body computed (its share of a whole frame on every frame), its
 // cost (the body, plus 6 % of a whole frame per frame by tiles, measured on the PC), and the trial's line.
 //
 // --ancre-composee: next to the player, the trial of ancre_tuiles.h, tiles decided on the difference of the

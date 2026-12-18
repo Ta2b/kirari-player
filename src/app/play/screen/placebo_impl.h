@@ -299,7 +299,7 @@ struct PlaceboScreen::Impl {
   // A presentation longer than kSlowPresentUs, in the log with its steps.
   struct PresentSteps {
     std::int64_t total_us = 0;
-    std::int64_t acquire_us = 0;  // redimensionnement compris
+    std::int64_t acquire_us = 0;  // resizing included
     std::int64_t render_us = 0;
     std::int64_t submit_us = 0;  // presentation feedback included
     std::int64_t swap_us = 0;

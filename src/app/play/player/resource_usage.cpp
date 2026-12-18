@@ -100,7 +100,7 @@ std::string describe(const ProcessResources& resources) {
     add(std::format("memory {:.0f} MiB", static_cast<double>(*resources.resident_bytes) / kMib));  // i18n-ok
   if (resources.threads) add(std::format("{} threads", *resources.threads));
   if (resources.handles) add(std::format("{} descriptors", *resources.handles));  // i18n-ok: log
-  return out.empty() ? std::string("inconnues") : out;                            // i18n-ok: log
+  return out.empty() ? std::string("unknown") : out;                              // i18n-ok: log
 }
 
 namespace {

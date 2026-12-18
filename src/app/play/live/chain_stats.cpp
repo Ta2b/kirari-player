@@ -79,7 +79,7 @@ namespace {
 // reading. The report thus shows when the card throttled.
 void log_gpu_warning(const std::string& warning, const std::string& line) {
   static std::mutex mutex;
-  static std::string last;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables) : sous mutex
+  static std::string last;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables) : under mutex
   const std::scoped_lock lock(mutex);
   if (warning == last) return;
   last = warning;

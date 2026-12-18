@@ -232,7 +232,7 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
   while (blocks < kernels::kFusedMaxBlocks + 1 &&
          index.named(block_name(blocks, "lastconv/lastconv.0/ConvTranspose"), "ConvTranspose") != nullptr)
     ++blocks;
-  if (blocks < 2 || blocks > kernels::kFusedMaxBlocks) return unknown(std::format("{} blocs", blocks));
+  if (blocks < 2 || blocks > kernels::kFusedMaxBlocks) return unknown(std::format("{} blocks", blocks));
   split.plan.blocks = blocks;
   glue.concat.assign(static_cast<std::size_t>(blocks), nullptr);
   glue.flow.resize(static_cast<std::size_t>(blocks));

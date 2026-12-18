@@ -25,7 +25,7 @@ TEST_CASE("Noted pairs: found by the epoch and the interval (a, b], most recent 
   CHECK(marks.at(0, 80'000) == PairVerdict::Held);
   CHECK(marks.at(0, 100'000) == PairVerdict::Cut);
   CHECK_FALSE(marks.at(1, 80'000));
-  marks.add({.epoch = 0, .from_us = 40'000, .to_us = 80'000, .verdict = PairVerdict::Cut});  // refaite
+  marks.add({.epoch = 0, .from_us = 40'000, .to_us = 80'000, .verdict = PairVerdict::Cut});  // redone
   CHECK(marks.at(0, 80'000) == PairVerdict::Cut);
   marks.clear();
   CHECK_FALSE(marks.at(0, 100'000));
@@ -41,7 +41,7 @@ TEST_CASE("Noted pairs: the oldest give way", "[app][pairs]") {
 
 TEST_CASE("Noted pairs: the log line states the verdict, the timing and the measurements", "[app][pairs]") {
   const PairMark held{.epoch = 0, .from_us = 12'345'000, .to_us = 12'387'000, .verdict = PairVerdict::Held};
-  const gpu::PairScores scores{.scene_score = 0.031, .worst_block = 105};  // 105 / 256 = 0,41 niveau
+  const gpu::PairScores scores{.scene_score = 0.031, .worst_block = 105};  // 105 / 256 = 0.41 level
   CHECK(pair_mark_line(held, scores, std::nullopt, 1.0) ==
         "pair held 12.345 s → 12.387 s, worst block 0.41 (held ≤ 0.70), score 0.031 (cut > 0.119), shots: "
         "outside shots");

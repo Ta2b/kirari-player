@@ -60,7 +60,7 @@ struct Rgb {
 };
 
 __device__ float unit(float v) {
-  return v > 0.0F ? fminf(v, 1.0F) : 0.0F;  // NaN compris
+  return v > 0.0F ? fminf(v, 1.0F) : 0.0F;  // NaN included
 }
 
 __device__ float sample(const FrameStatsParams& p, unsigned i) {

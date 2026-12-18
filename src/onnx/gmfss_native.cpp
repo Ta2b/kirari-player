@@ -264,7 +264,7 @@ const char* read_problem(const GmfssGrid& grid, const std::vector<bool>& written
   const auto count = static_cast<int>(grid.tensors.size());
   if (step.from < 0 || step.from >= count || step.to < kGmfssGridInputs || step.to >= count ||
       step.skip >= count || step.to == step.from || step.to == step.skip)
-    return "tenseurs";
+    return "tensors";
   if (!written[static_cast<std::size_t>(step.from)] ||
       (step.skip >= 0 && !written[static_cast<std::size_t>(step.skip)]))
     return "reads a tensor not yet written";
@@ -291,7 +291,7 @@ const char* shape_problem(const GmfssGrid& grid, const GmfssGridStep& step) {
   if (conv.weights.size() !=
           static_cast<std::size_t>(conv.cout) * static_cast<std::size_t>(conv.cin) * taps ||
       conv.bias.size() != static_cast<std::size_t>(conv.cout))
-    return "poids";
+    return "weights";
   return nullptr;
 }
 

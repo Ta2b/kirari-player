@@ -63,7 +63,7 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   // registry or .desktop entry, and update-desktop-database, on a background thread.
   const auto registered = std::make_shared<std::atomic<bool>>(false);
   auto registration =
-      start_thread("inscription", ThreadReport([registered](const Refusal&) { registered->store(true); }),
+      start_thread("registration", ThreadReport([registered](const Refusal&) { registered->store(true); }),
                    [place, registered](const std::stop_token&, const ThreadReport&) {
                      if (refresh_registration(place))
                        log_channel("app")->info("data: registration redone at the player's new place");

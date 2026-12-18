@@ -300,7 +300,7 @@ inline void end_boxes() {
   ImGui::EndTable();
 }
 
-// --- Curseurs ---
+// --- Sliders ---
 
 // A greyed control (BeginDisabled) loses the accent: tick, handle and pressed choice turn to the grey of
 // greyed text, so that an inactive setting does not read as chosen. The colours are popped at destruction.

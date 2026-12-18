@@ -49,7 +49,7 @@ TEST_CASE("look: the LUTs chain, the last one counts like the first", "[render][
     for (std::size_t c = 0; c < 3; ++c) CHECK(std::abs(twice[x][c] - base[x][c]) < 8e-3);
   params.look_mixes[kLookSlots - 1] = 0.0;
   const std::vector<Rgb> once = graded_codes(gpu, source, params, true);
-  CHECK(once[32][0] > base[32][0] + 0.1);  // sombre -> clair
+  CHECK(once[32][0] > base[32][0] + 0.1);  // dark -> light
 }
 
 // The look (3D LUT): neither the skipped pass (look_mix = 0) nor an identity changes the image; an inverted
@@ -72,8 +72,8 @@ TEST_CASE("look: identity and zero intensity leave the frame, an inverted LUT in
   for (float& value : inverted.rgb) value = 1.0F - value;
   REQUIRE(gpu.grade->set_looks({&inverted, nullptr, nullptr}));
   const std::vector<Rgb> flipped = graded_codes(gpu, source, params, true);
-  CHECK(flipped[32][0] > base[32][0] + 0.1);    // sombre -> clair
-  CHECK(flipped[240][0] < base[240][0] - 0.1);  // clair -> sombre
+  CHECK(flipped[32][0] > base[32][0] + 0.1);    // dark -> light
+  CHECK(flipped[240][0] < base[240][0] - 0.1);  // light -> dark
   params.look_mixes[0] = 0.0;
   const std::vector<Rgb> skipped = graded_codes(gpu, source, params, true);
   for (std::size_t x = 0; x < skipped.size(); ++x)

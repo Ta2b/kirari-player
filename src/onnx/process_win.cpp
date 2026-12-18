@@ -114,7 +114,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   InitializeProcThreadAttributeList(nullptr, 1, 0, &list_size);
   std::vector<std::byte> list_storage(list_size);
   auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list_storage.data());
-  if (!InitializeProcThreadAttributeList(list, 1, 0, &list_size)) return failure(spec.program, "attributs");
+  if (!InitializeProcThreadAttributeList(list, 1, 0, &list_size)) return failure(spec.program, "attributes");
   std::array<HANDLE, 2> inherited{write.get(), nul.get()};
   if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(),
                                  sizeof(HANDLE) * inherited.size(), nullptr, nullptr)) {

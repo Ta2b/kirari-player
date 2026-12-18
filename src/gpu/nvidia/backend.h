@@ -147,7 +147,7 @@ class CudaBackend final : public Backend, public KernelOps {
   static constexpr std::size_t kLaneMarks = 64;
   // Below this memory, a single lane and a single activation area: the 6 GB mobile RTX 4050 does not pay for
   // the extra area (an 8 GB card, which reports a little less, keeps the lanes).
-  static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7,5 Gio
+  static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7.5 GiB
  public:
   // And below this free memory when the backend opens: an 8 GB card under Windows with the desktop and a
   // browser has 6 to 7; below that (a game, another player), the second area would overflow. Measurement (RTX

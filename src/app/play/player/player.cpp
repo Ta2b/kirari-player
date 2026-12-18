@@ -591,7 +591,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         }
         follow_wizard(*request, **outcome, file);  // the wizard's settings read again
       }
-      if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relance
+      if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
       settings = (*outcome)->settings;
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
@@ -686,7 +686,7 @@ std::expected<void, Refusal> bake_looks(const std::filesystem::path& settings_fi
     log_channel("app")->info("--bake-looks: {} at {:.0f} %", slots[i].key, 100.0 * slots[i].mix);
   }
   render::CubeLut baked = render::compose_luts(luts, mixes);
-  baked.title = "kirari anime HDR (pile composee)";
+  baked.title = "kirari anime HDR (composed stack)";
   std::ofstream file(out, std::ios::binary);
   file << render::write_cube(baked);
   if (!file)

@@ -26,7 +26,7 @@
 
 namespace kirari::app::play {
 
-// --- Lectures pures ---
+// --- Pure reads ---
 
 namespace {
 

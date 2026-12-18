@@ -143,5 +143,5 @@ TEST_CASE("hw: by default Vulkan only decodes Vulkan Video codecs", "[media][hw]
 TEST_CASE("hw: API names", "[media][hw]") {
   CHECK(name(HwApi::Cuda) == "cuda");
   CHECK(name(HwApi::D3d11va) == "d3d11va");
-  CHECK(name(HwApi::Software) == "logiciel");
+  CHECK(name(HwApi::Software) == "software");
 }

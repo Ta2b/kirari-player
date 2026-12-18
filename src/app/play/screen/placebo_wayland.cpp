@@ -57,7 +57,7 @@ struct WaylandPresentation::State {
   wl_registry* registry = nullptr;
   wp_presentation* presentation = nullptr;
   std::uint32_t clock_id = UINT32_MAX;
-  std::vector<WaylandDone>* out = nullptr;  // pendant read()
+  std::vector<WaylandDone>* out = nullptr;  // during read()
   std::vector<WaylandDone> early;           // arrived outside read()
   std::vector<Pending*> pending;
 

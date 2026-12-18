@@ -24,7 +24,7 @@ namespace kirari::onnx {
 struct ProcessSpec {
   std::filesystem::path program;        // full path of the executable
   std::vector<std::string> args;        // in UTF-8, without argv[0]
-  std::chrono::milliseconds timeout{};  // strictement positif
+  std::chrono::milliseconds timeout{};  // strictly positive
   std::filesystem::path working_dir;    // empty: the player's
 };
 

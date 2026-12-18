@@ -203,8 +203,8 @@ TEST_CASE("shapes: symbolic input to give, then checked", "[lower][shape]") {
   CHECK(refusal(m).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(m, {{.name = "x", .dims = {1, 4, 8, 8}}}).code ==
         RefusalCode::ShapeInvalid);  // channel declared 3
-  CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 8}}}).code == RefusalCode::ShapeInvalid);     // rang
-  CHECK(refusal(m, {{.name = "z", .dims = {1, 3, 8, 8}}}).code == RefusalCode::GraphInvalid);  // nom
+  CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 8}}}).code == RefusalCode::ShapeInvalid);     // rank
+  CHECK(refusal(m, {{.name = "z", .dims = {1, 3, 8, 8}}}).code == RefusalCode::GraphInvalid);  // name
   CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 1 << 25, 1}}}).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(m, {{.name = "x", .dims = {1, 3, 1 << 20, 1 << 20}}}).code == RefusalCode::ShapeInvalid);
   const Graph graph = build(m, {{.name = "x", .dims = {1, 3, 8, 6}}});

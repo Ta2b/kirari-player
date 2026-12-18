@@ -106,7 +106,7 @@ std::optional<PreviewTile> SeekPreviews::tile(std::int64_t at_us) {
     }
   }
   if (!thread_.joinable())
-    thread_ = background_thread("vignettes", [this](const std::stop_token& stop) { run(stop); });
+    thread_ = background_thread("thumbnails", [this](const std::stop_token& stop) { run(stop); });
   wake_.notify_one();
   if (!found) return std::nullopt;
   return texture_.show(found);

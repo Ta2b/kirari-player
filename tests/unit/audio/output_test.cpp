@@ -45,7 +45,7 @@ TEST_CASE("AudioOutput: position = pushed - queued - device buffer, delay includ
   output.resume();
   const DeviceReading reading = fake.play(2'400, host_now_us());
   CHECK(output.queued_us() == 50'000);
-  CHECK(output.position(reading) == 2'040'000);  // (2400 - 480) trames entendues
+  CHECK(output.position(reading) == 2'040'000);  // (2400 - 480) frames heard
   REQUIRE(output.set_delay(150'000));
   CHECK(output.position(reading) == 2'190'000);
   REQUIRE(output.set_delay(-150'000));

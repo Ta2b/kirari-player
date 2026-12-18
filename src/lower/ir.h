@@ -165,7 +165,7 @@ inline constexpr std::size_t kConvResidual = 3;
 inline constexpr std::size_t kConvSlope = 4;  // PRelu slope, one per output channel
 
 using Pair = std::array<std::int64_t, 2>;  // (height, width)
-using Quad = std::array<std::int64_t, 4>;  // (haut, gauche, bas, droite)
+using Quad = std::array<std::int64_t, 4>;  // (top, left, bottom, right)
 
 struct NoAttrs {};
 

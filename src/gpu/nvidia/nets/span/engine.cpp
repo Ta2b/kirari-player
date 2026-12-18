@@ -214,7 +214,7 @@ std::expected<float, Refusal> measure_trial(const Scratch& scratch, SpanFp8Net& 
   if (auto ok = trial_step(cudaEventSynchronize(scratch.stop), "timing", label); !ok)
     return std::unexpected(std::move(ok.error()));
   float ms = 0.F;
-  if (auto ok = trial_step(cudaEventElapsedTime(&ms, scratch.start, scratch.stop), "temps", label); !ok)
+  if (auto ok = trial_step(cudaEventElapsedTime(&ms, scratch.start, scratch.stop), "time", label); !ok)
     return std::unexpected(std::move(ok.error()));
   if (!(ms > 0.F) || !std::isfinite(ms))
     return refuse(RefusalCode::VendorCallFailed, std::format("trial {}: invalid CUDA time", label));
@@ -232,7 +232,7 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
     return std::unexpected(std::move(ok.error()));
   if (auto ok = step(cudaMalloc(&scratch.output, out_bytes), "output"); !ok)
     return std::unexpected(std::move(ok.error()));
-  if (auto ok = step(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "flux"); !ok)
+  if (auto ok = step(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "stream"); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok =
           step(cudaMemcpyAsync(scratch.input, image.data(), in_bytes, cudaMemcpyHostToDevice, scratch.stream),

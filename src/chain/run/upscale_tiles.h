@@ -132,7 +132,7 @@ class SpanTiles {
   static constexpr std::uint64_t kCheckEvery = 24;
   bool check_due() const { return tiled_ > 0 && tiled_ % kCheckEvery == 1; }
   void checked(std::uint32_t worst_block, double mean_levels);
-  // "SPAN par tuiles : …" for the final log, even without any frame by tiles: how many were, and each reason
+  // "tiled SPAN: …" for the final log, even without any frame by tiles: how many were, and each reason
   // for the whole frames (for a region too wide, what filled it); requested on an engine without a grid, why.
   // Empty without SPAN (set_grid never called) or when off (enabled).
   std::string summary() const;

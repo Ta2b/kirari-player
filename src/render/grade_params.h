@@ -150,7 +150,7 @@ struct GradeChoice {
 
 struct GradeDecision {
   GradeMode mode = GradeMode::Neutral;
-  GradeParams params;  // significatifs hors Neutral
+  GradeParams params;  // meaningful outside Neutral
 };
 
 // --- Decision ---

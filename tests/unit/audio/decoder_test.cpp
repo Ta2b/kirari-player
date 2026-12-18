@@ -82,7 +82,7 @@ TEST_CASE("AudioDecoder: stereo AAC to 5.1, the front channels carry the signal"
   CHECK(tone_amplitude(channel(all, 6, 0), 48'000, 1'000.0) > 0.4);  // FL
   CHECK(tone_amplitude(channel(all, 6, 1), 48'000, 1'000.0) > 0.4);  // FR
   CHECK(peak(channel(all, 6, 2)) < 1e-6);                            // empty FC: nothing is invented
-  CHECK(peak(channel(all, 6, 3)) < 1e-6);                            // LFE vide
+  CHECK(peak(channel(all, 6, 3)) < 1e-6);                            // empty LFE
 }
 
 // AC-3 and E-AC-3 open with drc_scale at 0 (the mixer's dynamics stay whole); opening with this option

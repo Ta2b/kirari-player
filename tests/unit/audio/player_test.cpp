@@ -426,7 +426,7 @@ TEST_CASE("AudioPlayer: a hole in the timestamps is filled with silence, the clo
           "[audio][player][clock]") {
   Rig rig;
   rig.feed(encode_sine({.seconds = 1.0, .start_us = 0}));
-  for (AudioPacket packet : encode_sine({.seconds = 1.0, .start_us = 2'000'000}).packets)  // 1 s manque
+  for (AudioPacket packet : encode_sine({.seconds = 1.0, .start_us = 2'000'000}).packets)  // 1 s missing
     rig.player->handle(std::move(packet));
   rig.player->handle(Command{cmd::Play{}});
   std::int64_t t = rig.now_us() + 100'000;

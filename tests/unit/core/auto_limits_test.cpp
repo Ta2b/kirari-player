@@ -10,7 +10,7 @@ using kirari::core::auto_ceiling;
 using kirari::core::auto_limit_hz;
 
 TEST_CASE("Auto: the highest multiplier the display shows", "[core][auto_limits]") {
-  CHECK(auto_ceiling(165.0, 23.976) == 6);  // 143,86 i/s sous 165 Hz
+  CHECK(auto_ceiling(165.0, 23.976) == 6);  // 143.86 fps under 165 Hz
   CHECK(auto_ceiling(120.0, 23.976) == 5);  // 119,88
   CHECK(auto_ceiling(60.0, 23.976) == 2);
   CHECK(auto_ceiling(144.0, 24.0) == 6);     // 1 % margin

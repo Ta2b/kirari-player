@@ -122,7 +122,7 @@ TEST_CASE("a zero scale or an infinite weight makes the package unusable", "[spa
   CHECK_FALSE(parse(serialize(zero)));
 
   Package inf = synthetic();
-  inf.blocks[2].conv[1].weights[5] = 0x7C00;  // +infini
+  inf.blocks[2].conv[1].weights[5] = 0x7C00;  // +infinity
   CHECK_FALSE(parse(serialize(inf)));
 
   Package nan = synthetic();

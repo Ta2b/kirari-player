@@ -98,7 +98,7 @@ class SpanReuse {
   // The worst block of a measured pair of the same epoch, for the summary: under the threshold, just above
   // (grain), or far (a drawing that changes).
   void note_pair(std::uint32_t worst_block);
-  // The final log: "SPAN repris : r sur n images (p %) …"; empty if nothing was decided.
+  // The final log: "SPAN reused: r of n frames (p %) …"; empty if nothing was decided.
   std::string summary() const;
 
   // The anchor's frame as the pair measures it, copied at the start of a series; null as long as none has

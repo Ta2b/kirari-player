@@ -114,7 +114,7 @@ layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q
 const bool WIDE = TY == 1u && LY == 1u && SPACE <= 1u && GROUPS == 1u && SPLIT == 1u;
 #endif
 #ifdef KIRARI_CONV_PACKED
-layout(std430, binding = 5) writeonly buffer DestinationO { uvec4 v[]; } dst_o;  // huit float16
+layout(std430, binding = 5) writeonly buffer DestinationO { uvec4 v[]; } dst_o;  // eight float16
 
 // Two quads in float16 (to_half4) stored bit for bit in a uvec4: one 16-byte write.
 uvec4 half8_bits(vec4 a, vec4 b) {

@@ -206,7 +206,7 @@ std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path
 
 }  // namespace
 
-// --- Chargement ---
+// --- Loading ---
 
 std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& path,
                                                    std::vector<std::string>* ignored) {

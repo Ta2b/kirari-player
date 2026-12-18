@@ -16,7 +16,7 @@
 
 namespace kirari::app::play {
 
-// --- Lectures pures ---
+// --- Pure reads ---
 
 // A sample of one counter instance: its name and its value.
 struct CounterValue {

@@ -47,7 +47,7 @@ TEST_CASE("clean_tag_text: UTF-8 repaired, controls and bidirectional marks remo
 
 TEST_CASE("clean_tag_text: cut at 256 bytes, never in the middle of a character", "[media][tag]") {
   std::string text;
-  for (int i = 0; i < 200; ++i) text += "\xE6\x97\xA5";  // 600 octets
+  for (int i = 0; i < 200; ++i) text += "\xE6\x97\xA5";  // 600 bytes
   const std::string cut = clean_tag_text(text);
   CHECK(cut.size() == 255);  // 85 three-byte characters
   CHECK(clean_tag_text(std::string(1000, 'a')).size() == kirari::media::kMaxTagBytes);

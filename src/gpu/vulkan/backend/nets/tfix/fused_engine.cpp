@@ -360,7 +360,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
   if (auto ok = queue.submit(*recorded[0]); !ok) return ok;  // X0
   if (auto ok = block(0); !ok) return ok;
   for (int level = 1; level < kTfixLevels; ++level) {
-    if (auto ok = queue.submit(*recorded[static_cast<std::size_t>(level)]); !ok) return ok;  // colle
+    if (auto ok = queue.submit(*recorded[static_cast<std::size_t>(level)]); !ok) return ok;  // glue
     if (auto ok = block(level); !ok) return ok;
   }
   if (auto ok = queue.submit(*recorded[3]); !ok) return ok;  // input of the head

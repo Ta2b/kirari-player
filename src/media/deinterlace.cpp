@@ -71,7 +71,7 @@ Deinterlacer& Deinterlacer::operator=(Deinterlacer&&) noexcept = default;
 std::expected<void, Refusal> Deinterlacer::rebuild(const AVFrame& frame) {
   auto fresh = std::make_unique<Graph>();
   fresh->graph.reset(avfilter_graph_alloc());
-  if (!fresh->graph) return refused("graphe", AVERROR(ENOMEM));
+  if (!fresh->graph) return refused("graph", AVERROR(ENOMEM));
   fresh->width = frame.width;
   fresh->height = frame.height;
   fresh->format = frame.format;
@@ -92,16 +92,16 @@ std::expected<void, Refusal> Deinterlacer::rebuild(const AVFrame& frame) {
                                                      step.args, nullptr, fresh->graph.get());
         err < 0)
       return refused(step.filter, err);
-    if (const int err = avfilter_link(previous, 0, filter, 0); err < 0) return refused("lien", err);
+    if (const int err = avfilter_link(previous, 0, filter, 0); err < 0) return refused("link", err);
     previous = filter;
   }
   if (const int err = avfilter_graph_create_filter(&fresh->sink, avfilter_get_by_name("buffersink"), "out",
                                                    nullptr, nullptr, fresh->graph.get());
       err < 0)
-    return refused("sortie", err);
-  if (const int err = avfilter_link(previous, 0, fresh->sink, 0); err < 0) return refused("lien", err);
+    return refused("output", err);
+  if (const int err = avfilter_link(previous, 0, fresh->sink, 0); err < 0) return refused("link", err);
   if (const int err = avfilter_graph_config(fresh->graph.get(), nullptr); err < 0)
-    return refused("graphe", err);
+    return refused("graph", err);
   graph_ = std::move(fresh);
   return {};
 }
@@ -143,7 +143,7 @@ std::expected<FramePtr, Refusal> Deinterlacer::take() {
   if (!out) return refused("image", AVERROR(ENOMEM));
   const int err = av_buffersink_get_frame(graph_->sink, out.get());
   if (err == AVERROR(EAGAIN) || err == AVERROR_EOF) return FramePtr();
-  if (err < 0) return refused("sortie", err);
+  if (err < 0) return refused("output", err);
   // bwdif doubles the time base (one image per field possible), decimate changes it: back to microseconds.
   const AVRational base = av_buffersink_get_time_base(graph_->sink);
   if (out->pts != AV_NOPTS_VALUE) out->pts = av_rescale_q(out->pts, base, kMicroseconds);

@@ -40,7 +40,7 @@ inline constexpr std::size_t kZoneCells = static_cast<std::size_t>(kZones) * kZo
 // leaves the analysis. Tuning it, or reading the bars from the shot pre-analysis, needs a measurement on a
 // card, not a number set blindly.
 inline constexpr float kBarLuma = 0.03F;
-inline constexpr float kSdrWhiteNits = 203.0F;  // blanc papier SDR (BT.2408)
+inline constexpr float kSdrWhiteNits = 203.0F;  // SDR paper white (BT.2408)
 inline constexpr float kHlgPeakNits = 1000.0F;
 // Bright area: maxRGB above kBrightNits.
 inline constexpr float kBrightNits = 100.0F;
@@ -83,7 +83,7 @@ static_assert(sizeof(FrameCounts) == sizeof(std::uint32_t) * (64 + 128 + 128 + 1
 // The measurements of an image, derived from FrameCounts (frame_stats_of).
 struct FrameStats {
   // Gamma scale.
-  std::array<float, frame_stats::kLumaBins> luma_hist{};  // parts (somme 1)
+  std::array<float, frame_stats::kLumaBins> luma_hist{};  // shares (sum 1)
   std::array<float, frame_stats::kZoneCells> zones{};
   float mean = 0.0F;
   float blue = 0.0F;
@@ -91,7 +91,7 @@ struct FrameStats {
   // Linear scale.
   std::array<float, frame_stats::kLinearBins> maxrgb_hist{};
   std::array<float, frame_stats::kLinearBins> i_hist{};
-  std::array<float, frame_stats::kPercentiles.size()> maxrgb_nits{};  // centiles kPercentiles
+  std::array<float, frame_stats::kPercentiles.size()> maxrgb_nits{};  // kPercentiles percentiles
   float apl_nits = 0.0F;
   float maxrgb_mean_nits = 0.0F;
   float bright = 0.0F;

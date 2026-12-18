@@ -86,7 +86,7 @@ TEST_CASE("Export: the chain's output is the working size, doubled by SPAN", "[a
   s.upscale = true;
   s.restore_lines = false;
   CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 1920, .height = 1080});
-  CHECK(chain_output(s, 720, 480) == ExportSize{.width = 1440, .height = 960});  // SPAN tourne
+  CHECK(chain_output(s, 720, 480) == ExportSize{.width = 1440, .height = 960});  // SPAN runs
   // Never beyond 4K: a 1440p without reduction is brought down to 1080p before SPAN.
   s.restore_lines = true;
   s.work_height = 0;

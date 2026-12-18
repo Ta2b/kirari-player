@@ -69,7 +69,7 @@ std::optional<std::chrono::sys_days> parse_day(std::string_view text) {
 }  // namespace
 
 std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view toml_text) {
-  auto root = fields::parse(toml_text, RefusalCode::FileUnreadable, "manifeste");
+  auto root = fields::parse(toml_text, RefusalCode::FileUnreadable, "manifest");
   if (!root) return std::unexpected(root.error());
   UpdateManifest out;
   out.version = (*root)["version"].value_or(std::string());

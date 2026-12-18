@@ -42,7 +42,7 @@ TEST_CASE("title: the first named language, not the ambiguous words", "[media][l
   CHECK(language_from_title("Commentaires") == "");
   CHECK(language_from_title("Signs").empty());
   CHECK(language_from_title("").empty());
-  CHECK(language_from_title("Frenchie").empty());  // mot entier seulement
+  CHECK(language_from_title("Frenchie").empty());  // whole word only
 }
 
 TEST_CASE("track: the tag first, the title without it", "[media][language]") {

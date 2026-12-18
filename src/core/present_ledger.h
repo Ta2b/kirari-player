@@ -89,7 +89,7 @@ class TimeDomainMap {
   void reset() { *this = TimeDomainMap{}; }
 
  private:
-  std::int64_t offset_ns_ = 0;  // monotone − domaine
+  std::int64_t offset_ns_ = 0;  // monotonic − domain
   std::int64_t taken_us_ = 0;
   bool monotonic_ = false;
   bool known_ = false;

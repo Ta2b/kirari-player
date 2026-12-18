@@ -11,8 +11,8 @@ its own noise (two runs of the module before).
 
 Each export must have run on the expected engine (--moteur, cuda by default): otherwise, if the kernel verdict
 sends the chain to Vulkan, both exports are Vulkan and "bit-identical" proves nothing. The run's log must name
-that engine in the "export : " line (the chain's SPAN, " · cuda · ", or DistilDRBA "Direct CUDA") and not say
-"la chaîne passe sur": the settings' chain therefore keeps SPAN, or direct DistilDRBA.
+that engine in the "export: " line (the chain's SPAN, " · cuda · ", or DistilDRBA "Direct CUDA") and not say
+"kernel verdict: the chain moves to": the settings' chain therefore keeps SPAN, or direct DistilDRBA.
 
 The settings folder is copied for each run (play.toml, settings.toml: the wanted chain). The native RIFE verdict is
 kept by code identity (verdict/rife_native_verdict.h): a change that does not touch RIFE's code reuses it as is.
@@ -31,13 +31,13 @@ def moteur_refuse(journal, moteur):
     """The reason why this log does not prove an export on the wanted engine, or None."""
     if "kernel verdict: the chain moves to" in journal:
         return "the kernel verdict sent the chain to Vulkan"
-    lignes = [l for l in journal.splitlines() if "export : " in l and " ; " in l]
+    lignes = [l for l in journal.splitlines() if "export: " in l and "; " in l]
     if not lignes:
-        return "no \"export : \" line in the log"
+        return "no \"export: \" line in the log"
     # "Direct CUDA" goes through i18n::tr: the log carries it in the interface language.
     nommes = [f" · {moteur} · "] + ([" · Direct CUDA", " · CUDA direct"] if moteur == "cuda" else [])
     if not any(n in l for l in lignes for n in nommes):
-        return f"the exported chain does not name the {moteur} engine: {lignes[0].split(' ; ')[-1]}"
+        return f"the exported chain does not name the {moteur} engine: {lignes[0].split('; ')[-1]}"
     return None
 
 

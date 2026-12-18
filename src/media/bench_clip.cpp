@@ -92,7 +92,7 @@ void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
   for (int who = 0; who < 2; ++who) {
     const float travel = fast ? 2.0F * phase : 0.25F * phase;  // widths traveled in the shot
     float u = std::fmod(travel + 0.37F * static_cast<float>(who), 2.0F);
-    if (u > 1.0F) u = 2.0F - u;  // aller-retour
+    if (u > 1.0F) u = 2.0F - u;  // back and forth
     const float cx = static_cast<float>(width) * (who == 0 ? u : 1.0F - u);
     const float cy = fh * (who == 0 ? 0.45F : 0.60F) +
                      (fast ? 140.0F : 40.0F) *
@@ -140,7 +140,7 @@ void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
   }
 }
 
-// --- Encodage ---
+// --- Encoding ---
 
 std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, const BenchClipSpec& spec) {
   // MPEG-2: the only FFmpeg-native encoder that hardware decoders read (NVDEC, D3D11VA, VA-API); decoded by
@@ -201,7 +201,7 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
     while (true) {
       const int got = avcodec_receive_packet(encoder.get(), packet.get());
       if (got == AVERROR(EAGAIN) || got == AVERROR_EOF) return {};
-      if (got < 0) return refuse_av(RefusalCode::DecodeFailed, "encodage", got);
+      if (got < 0) return refuse_av(RefusalCode::DecodeFailed, "encoding", got);
       av_packet_rescale_ts(packet.get(), encoder->time_base, stream->time_base);
       packet->stream_index = stream->index;
       if (const int err = av_interleaved_write_frame(out.get(), packet.get()); err < 0)
@@ -215,7 +215,7 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
     draw_frame(*frame, spec.width, spec.height, i, spec.fps);
     frame->pts = i;
     if (const int err = avcodec_send_frame(encoder.get(), frame.get()); err < 0)
-      return refuse_av(RefusalCode::DecodeFailed, "envoi", err);
+      return refuse_av(RefusalCode::DecodeFailed, "send", err);
     if (auto ok = drain(); !ok) return ok;
   }
   avcodec_send_frame(encoder.get(), nullptr);

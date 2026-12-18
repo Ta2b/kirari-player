@@ -47,13 +47,13 @@ std::string node_params(const Graph& graph, const Node& node) {
     const Dims& w = graph.tensors[node.inputs[kConvW]].dims;  // [M, C/g, kH, kW] after inference
     std::string out = w.size() == 4 ? std::format("k{}x{} ", w[2], w[3]) : std::string{};
     out += std::format("s{}x{} g{}", conv->strides[0], conv->strides[1], conv->group);
-    if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +biais";
+    if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +bias";
     if (conv->in_quant > 0.0F) out += std::format(" +INT8 input {}", conv->in_quant);
     if (conv->out_quant > 0.0F) out += std::format(" +INT8 output {}", conv->out_quant);
     if (conv->epilogue.residual) out += " +residual";
     if (conv->epilogue.act != Activation::None)
       out += std::format(" +{}", activation_name(conv->epilogue.act));
-    if (conv->epilogue.gate) out += " +porte";
+    if (conv->epilogue.gate) out += " +gate";
     if (conv->epilogue.space != 0) {
       out += std::format(" +DepthToSpace {} b{}", conv->epilogue.space_mode == BlockMode::Crd ? "CRD" : "DCR",
                          conv->epilogue.space);
@@ -64,12 +64,12 @@ std::string node_params(const Graph& graph, const Node& node) {
     return std::format("{} b{}", block->mode == BlockMode::Crd ? "CRD" : "DCR", block->blocksize);
   }
   if (const auto* grid = std::get_if<GridSampleAttrs>(&node.attrs)) {
-    return std::format("{} {}{}{}", grid->mode == GridMode::Bilinear ? "bilinear" : "proche",
+    return std::format("{} {}{}{}", grid->mode == GridMode::Bilinear ? "bilinear" : "nearest",
                        grid->padding == GridPadding::Border ? "border" : "zeros",
                        grid->align_corners ? " align_corners" : "", grid->grid_nchw ? " NCHW grid" : "");
   }
   if (const auto* resize = std::get_if<ResizeAttrs>(&node.attrs)) {
-    return resize->mode == ResizeMode::Linear ? "linear" : "proche";
+    return resize->mode == ResizeMode::Linear ? "linear" : "nearest";
   }
   return "";
 }

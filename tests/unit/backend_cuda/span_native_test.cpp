@@ -64,7 +64,7 @@ std::vector<float> drawing(int h, int w) {
         float v = 0.25F + 0.1F * static_cast<float>(c);
         if (x > w / 3 && x < 2 * w / 3 && y > h / 4) v = 0.7F - 0.1F * static_cast<float>(c);
         if (y > h / 2) v += 0.25F * static_cast<float>(x) / static_cast<float>(w);  // gradient
-        if ((x + 2 * y) % 97 < 2) v = 0.05F;                                        // traits
+        if ((x + 2 * y) % 97 < 2) v = 0.05F;                                        // lines
         v += 0.004F * static_cast<float>((x * 7 + y * 13 + c * 5) % 5);             // grain
         plane[static_cast<std::size_t>((c * h + y) * w + x)] = std::clamp(v, 0.F, 1.F);
       }

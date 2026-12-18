@@ -308,7 +308,7 @@ TEST_CASE("native GMFlow: the fake transformer is read, laid out for the kernels
   REQUIRE(a.layers.size() == static_cast<std::size_t>(kGmflowLayers));
   for (std::size_t i = 0; i < a.layers.size(); ++i) {
     CHECK(a.layers[i].cross == (i % 2 == 1));
-    CHECK(a.layers[i].shifted == (i / 2 % 2 == 1));  // blocs impairs
+    CHECK(a.layers[i].shifted == (i / 2 % 2 == 1));  // odd blocks
   }
   // [output][input] from the MatMuls [input][output]: k of layer 5 (rows 128 to 255), output 7, input 3; the
   // merge of layer 2, output 9, input 4; v of layer 0, output 127, input 126.

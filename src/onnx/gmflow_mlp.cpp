@@ -271,7 +271,7 @@ std::expected<void, Refusal> read_use(Reading& r, int scale, int layer) {
 // Does a layer hold? Nothing: yes.
 const char* layer_problem(const GmflowMlp& mlp, const GmflowMlpLayer& l) {
   const auto c = static_cast<std::size_t>(mlp.channels), h = static_cast<std::size_t>(mlp.hidden);
-  if (l.w1.size() != h * 2 * c || l.w2.size() != c * h) return "poids";
+  if (l.w1.size() != h * 2 * c || l.w2.size() != c * h) return "weights";
   if (l.gamma.size() != c || l.beta.size() != c) return "LayerNorm";
   if (!std::isfinite(l.epsilon) || !(l.epsilon > 0.0F)) return "ε";
   const auto fp16 = [](float v) { return std::isfinite(v) && std::abs(v) <= kFp16Max; };

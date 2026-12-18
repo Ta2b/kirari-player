@@ -66,7 +66,7 @@ const uint COLS = 2u * WT + 2u;                          // input columns read
 
 KIRARI_NET_BUFFER(0, src, readonly)
 layout(std430, binding = 0) readonly buffer SourceU { uint v[]; } src_u;  // two float16 per uint
-layout(std430, binding = 0) readonly buffer SourceQ { uvec4 v[]; } src_q;  // huit float16
+layout(std430, binding = 0) readonly buffer SourceQ { uvec4 v[]; } src_q;  // eight float16
 #ifdef KIRARI_CONV_PACKED
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
 #else

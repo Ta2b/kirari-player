@@ -101,7 +101,7 @@ struct Chord {
   bool ctrl = false;
   bool alt = false;
   bool shift = false;
-  bool meta = false;  // Cmd sous macOS, touche Windows ailleurs
+  bool meta = false;  // Cmd on macOS, the Windows key elsewhere
   friend bool operator==(const Chord&, const Chord&) = default;
 };
 

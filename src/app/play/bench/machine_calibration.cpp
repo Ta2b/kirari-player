@@ -471,7 +471,7 @@ std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,
   return core::write_text_atomically(file, format_calibration(calibration));
 }
 
-// --- Essais ---
+// --- Trials ---
 
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,

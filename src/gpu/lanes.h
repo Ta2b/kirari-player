@@ -145,7 +145,7 @@ class LaneHazards {
   // does not inherit the reads of the old one.
   void forget(std::uintptr_t resource) { states_.erase(resource); }
 
-  std::size_t tracked() const { return states_.size(); }  // adresses suivies (tests)
+  std::size_t tracked() const { return states_.size(); }  // tracked addresses (tests)
 
   // Rank of the last operation of lane; 0 if none.
   std::uint64_t last(Lane lane) const { return marks_[lane_index(lane)]; }

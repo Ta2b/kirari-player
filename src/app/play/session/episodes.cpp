@@ -108,7 +108,7 @@ std::pair<std::string, int> without_version(std::string_view stem) {
 
 }  // namespace
 
-// --- Ordre naturel ---
+// --- Natural order ---
 
 namespace {
 

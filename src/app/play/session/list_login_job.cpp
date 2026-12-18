@@ -68,7 +68,7 @@ void ListLoginJob::launch(ListService service, std::function<void(const std::sto
     mal_pasted_.reset();
     if (browser) browser_wait_ = *browser;
   }
-  thread_ = background_thread("listes", std::move(work));
+  thread_ = background_thread("lists", std::move(work));
   if (!thread_.joinable())
     finish(service, std::unexpected(Refusal{RefusalCode::ThreadUnavailable, "thread refused"}));
 }

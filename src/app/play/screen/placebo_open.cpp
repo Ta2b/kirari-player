@@ -290,7 +290,7 @@ struct ComputeFeatures {
   VkPhysicalDeviceVulkan12Features v12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                        .pNext = &v13,
                                        .shaderFloat16 = VK_TRUE,
-                                       .shaderInt8 = VK_TRUE,  // tuiles INT8 (net_conv_coopmat_int8.glsl)
+                                       .shaderInt8 = VK_TRUE,  // INT8 tiles (net_conv_coopmat_int8.glsl)
                                        .vulkanMemoryModel = VK_TRUE};
   VkPhysicalDeviceVulkan11Features v11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
                                        .pNext = &v12,
@@ -467,7 +467,7 @@ GpuDevice describe_device(pl_vulkan vk, const VulkanDevice& description) {
 }  // namespace
 
 namespace {
-// --- Fermeture ---
+// --- Closing ---
 
 // A pass's GPU profile at closing: median and p95 in linear time (fully sorting reservoirs of 2^20 samples
 // would weigh on the closing time, under the 60 s guard).

@@ -377,7 +377,7 @@ TEST_CASE("Demuxer: an additional video track outside the bounds is discarded, n
 // Titles cut at 256 bytes of whole UTF-8, control characters replaced.
 TEST_CASE("Demuxer: track titles are bounded and cleaned", "[media][demuxer]") {
   std::string long_title;
-  for (int i = 0; i < 400; ++i) long_title += "é";  // 800 octets
+  for (int i = 0; i < 400; ++i) long_title += "é";  // 800 bytes
   test::ClipSpec spec{.name = "titres-hostiles.mkv", .frames = 5};
   spec.audio.push_back({.language = "jpn", .title = long_title});
   spec.audio.push_back({.language = "eng", .title = "Ligne 1\nLigne 2\t##x"});
