@@ -5,8 +5,8 @@
 // image, or the motion variant (the flow and the mask), the playback one when the warp follows SPAN. The
 // second bench takes two sizes that the tables do not record (1280 × 768, 3840 × 2176): the deduced choices
 // serve there.
-//   kirari_vk_backend_tests "[.rife_fused_banc]"
-//   kirari_vk_backend_tests "[.rife_fused_banc_tailles]"
+//   kirari_vk_backend_tests "[.rife_fused_bench]"
+//   kirari_vk_backend_tests "[.rife_fused_bench_sizes]"
 #include <array>
 #include <chrono>
 #include <filesystem>
@@ -111,7 +111,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
 
 }  // namespace
 
-TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_banc]") {
+TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_bench]") {
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
   const bool matrices = GENERATE(true, false);
   const bool profile = GENERATE(false, true);
@@ -120,7 +120,7 @@ TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_ba
   bench(name, 1920, 1088, matrices, profile, output);
 }
 
-TEST_CASE("RIFE fusionné : temps d'une image hors des tailles des tables", "[.rife_fused_banc_tailles]") {
+TEST_CASE("RIFE fusionné : temps d'une image hors des tailles des tables", "[.rife_fused_bench_sizes]") {
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
   const auto [width, height] = GENERATE(std::pair{1280, 768}, std::pair{3840, 2176});
   const bool profile = GENERATE(false, true);

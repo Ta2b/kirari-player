@@ -8,6 +8,6 @@ kirari_add_unit_tests(gpu
 target_compile_definitions(kirari_gpu_tests PRIVATE KIRARI_GPU_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/gpu")
 
 # The fingerprint of the boundary headers follows an added virtual, not a comment.
-add_test(NAME "gpu: l'empreinte de la frontière change avec une virtuelle, pas avec un commentaire"
+add_test(NAME "gpu: the boundary fingerprint changes with a virtual, not with a comment"
          COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/boundary_hash
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/boundary_hash_test.cmake)

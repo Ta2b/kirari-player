@@ -281,7 +281,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
 }  // namespace
 
 TEST_CASE("RIFE fusionné : les noyaux CUDA suivent la référence CPU en double",
-          "[backend_cuda][cuda][rife_fused][parite]") {
+          "[backend_cuda][cuda][rife_fused][parity]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // RIFE 4.25: five blocks reduced 8, 8, 4, 2, 1; 4.22 lite: four blocks reduced 8, 4, 2, 1.
   const kernels::RifeFusedPlan v425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};

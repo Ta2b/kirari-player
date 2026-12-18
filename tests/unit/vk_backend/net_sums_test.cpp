@@ -1,6 +1,6 @@
 // On-demand measurement: what the reduced precision variants cost on the real networks, in PSNR against the
 // float computation, on the drawing of the end-to-end gate (tune/gate.h).
-//   kirari_vk_backend_tests "[.sommes]"
+//   kirari_vk_backend_tests "[.sums]"
 // On lavapipe: direct_f16p and winograd_f16p. On an RTX: coopmat_acc16 and c64_wino too, whose internal
 // Tensor Core rounding can only be measured there.
 #include <algorithm>
@@ -66,7 +66,7 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
 
 }  // namespace
 
-TEST_CASE("Mesure : précision réduite contre le calcul en float sur les vrais réseaux", "[.sommes]") {
+TEST_CASE("Mesure : précision réduite contre le calcul en float sur les vrais réseaux", "[.sums]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const std::filesystem::path rife(KIRARI_RIFE_MODEL_DIR);

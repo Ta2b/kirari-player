@@ -3,7 +3,7 @@
 // gpu stage runs it (chain/run/upscale_motion.cpp, upscale_drba.cpp): rife_input from the work images, one
 // pass of the engine, then the cropped image (rife_crop) or, in the motion variant, the warp and blend of the
 // two images at the instant (warp_blend). Hidden test, on the NVIDIA card and the player's models:
-// kirari_backend_cuda_tests "[.parite_croisee]".
+// kirari_backend_cuda_tests "[.cross_parity]".
 #include <array>
 #include <filesystem>
 #include <format>
@@ -190,7 +190,7 @@ void drba_parity(bool motion) {
 }  // namespace
 
 TEST_CASE("Parité croisée : RIFE fusionné, CUDA contre la référence Vulkan",
-          "[.parite_croisee][backend_cuda][cuda][parite]") {
+          "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("4.25, image") {
     rife_parity("rife_v4.25.onnx", "rife_4.25", false);
   }
@@ -206,7 +206,7 @@ TEST_CASE("Parité croisée : RIFE fusionné, CUDA contre la référence Vulkan"
 }
 
 TEST_CASE("Parité croisée : DistilDRBA fusionné, CUDA contre la référence Vulkan",
-          "[.parite_croisee][backend_cuda][cuda][parite]") {
+          "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("image") {
     drba_parity(false);
   }

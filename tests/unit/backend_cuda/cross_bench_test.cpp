@@ -3,7 +3,7 @@
 // after the other in the same process and under the same continuous load. Two profiled playbacks do not
 // compare: the card sets its clock by the load there (DistilDRBA, RTX 4070 Ti, nsys: 2.3 GHz in Vulkan
 // against 1.3 GHz in CUDA). Strict gate on both sides, like the player's default setting. Times to read,
-// without a threshold: kirari_backend_cuda_tests "[.banc_croise]".
+// without a threshold: kirari_backend_cuda_tests "[.cross_bench]".
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -202,7 +202,7 @@ void print(const std::string& network, Side side, const Times& t, const char* se
 }  // namespace
 
 TEST_CASE("Banc croisé : RIFE, DistilDRBA et TemporalFix, Vulkan contre CUDA à la même charge",
-          "[.banc_croise][backend_cuda][cuda]") {
+          "[.cross_bench][backend_cuda][cuda]") {
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const fs::path models(KIRARI_RIFE_MODEL_DIR);
   for (const Side side : {Side::Vulkan, Side::Cuda}) {

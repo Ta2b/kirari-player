@@ -76,10 +76,10 @@ kirari_add_unit_tests(vk_backend
 # the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the
 # machine, read in place; absent, only the synthetic models serve.
 set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
-    CACHE FILEPATH "Modèle SPAN ×2 d'AnimeJaNai pour les tests des runtimes")
+    CACHE FILEPATH "AnimeJaNai SPAN ×2 model for the runtime tests")
 # The player's RIFE folder (rife_v4.22_lite.onnx, rife_v4.25.onnx), read in place by the hidden test
 # [.rife_fused]: the fused chain against the whole RIFE, both on the Vulkan backend.
-set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Dossier des RIFE ONNX du lecteur (test caché [.rife_fused])")
+set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the player's RIFE ONNX (hidden test [.rife_fused])")
 # GMFSS's pair (gmfss_fortuna_union_pair.onnx, tools/gmfss/export_gmfss.py), read in place by
 # net_gmfss_test.cpp. tools/release/fetch-models.sh stores it with the RIFE models; without it in that place,
 # the "gmfss" neighbour of this folder, in the order the player searches
@@ -89,7 +89,7 @@ get_filename_component(_kirari_gmfss_parent "${KIRARI_MODELS_DIR}" DIRECTORY)
 if(NOT EXISTS "${KIRARI_MODELS_DIR}/gmfss_fortuna_union_pair.onnx" AND IS_DIRECTORY "${_kirari_gmfss_parent}/gmfss")
   set(_kirari_gmfss_default "${_kirari_gmfss_parent}/gmfss")
 endif()
-set(KIRARI_GMFSS_MODEL_DIR "${_kirari_gmfss_default}" CACHE PATH "Dossier des graphes ONNX de GMFSS")
+set(KIRARI_GMFSS_MODEL_DIR "${_kirari_gmfss_default}" CACHE PATH "Folder of the GMFSS ONNX graphs")
 # The shipped ArtCNN models are stored in the repository (190 and 51 KB): read in place by
 # net_artcnn_test.cpp.
 target_compile_definitions(kirari_vk_backend_tests PRIVATE
@@ -106,4 +106,4 @@ add_dependencies(kirari_vk_backend_tests kirari_backend_vulkan kirari_vk_backend
 # The hidden tests of the Vulkan fallback on the real card: fused RIFE, DistilDRBA and TemporalFix against the
 # whole engine, the GMFSS pair against the interpreter, RIFE's profile and the convolution sums (`ctest -L
 # gpu`, see tests/CMakeLists.txt). The benches stay manual (tools/ci/check-hidden-tests.py names them).
-kirari_add_hardware_tests(kirari_vk_backend_tests gpu 3600 rife_fused drba_fused tfix_fused gmfss_pair rife_profil artcnn_profil span_profil sommes)
+kirari_add_hardware_tests(kirari_vk_backend_tests gpu 3600 rife_fused drba_fused tfix_fused gmfss_pair rife_profile artcnn_profile span_profile sums)

@@ -2,29 +2,29 @@ cmake_minimum_required(VERSION 3.28)
 
 project(kirari
   VERSION 0.13.0
-  DESCRIPTION "Lecteur vidéo anime : upscaling, interpolation et HDR en temps réel"
+  DESCRIPTION "Anime video player: real-time upscaling, interpolation and HDR"
   LANGUAGES CXX)
 
 # CUDA only comes in with the native CUDA module. Architectures are always passed whole: CMake predefines
 # CMAKE_CUDA_ARCHITECTURES during enable_language(), so an "if(NOT DEFINED)" fallback would never run.
-option(KIRARI_WITH_CUDA "Construire le module CUDA et ses noyaux" OFF)
-option(KIRARI_BUILD_TESTS "Construire les tests unitaires" ON)
-option(KIRARI_BUILD_PLAYER "Construire le lecteur ; OFF ne garde que core, kernels et leurs tests" ON)
+option(KIRARI_WITH_CUDA "Build the CUDA module and its kernels" OFF)
+option(KIRARI_BUILD_TESTS "Build the unit tests" ON)
+option(KIRARI_BUILD_PLAYER "Build the player; OFF keeps only core, kernels and their tests" ON)
 # Warnings as errors: ON in the development and CI presets (base, prefix), OFF by default and in
 # linux-prefix-cuda-machine (the player built on the workstation, with the distribution's compiler), so that a
 # newer compiler (new warnings) still builds.
 option(KIRARI_WARNINGS_AS_ERRORS "Avertissements en erreurs" OFF)
 # Precompiled headers: the most read standard library headers, per module. For local builds; CI leaves them
 # off, so that ccache works and a forgotten include stays an error.
-option(KIRARI_PCH "En-têtes précompilés de la bibliothèque standard dans chaque module" OFF)
-option(KIRARI_TRANSITIVE_RPATH "RPATH valable pour les dépendances indirectes (préfixe Linux)" OFF)
+option(KIRARI_PCH "Precompiled standard library headers in each module" OFF)
+option(KIRARI_TRANSITIVE_RPATH "RPATH valid for indirect dependencies (Linux prefix)" OFF)
 
 if(KIRARI_WITH_CUDA)
   # Release: the RTX cards, Turing to Blackwell, plus PTX 120 for the next ones. Local development on
   # a 4070 Ti: KIRARI_CUDA_ARCHITECTURES is 89-real (preset linux-prefix-cuda), a single target, much
   # faster to compile.
   set(KIRARI_CUDA_ARCHITECTURES "75-real;86-real;89-real;120-real;120-virtual"
-      CACHE STRING "Architectures CUDA, passées en entier à CMAKE_CUDA_ARCHITECTURES")
+      CACHE STRING "CUDA architectures, passed whole to CMAKE_CUDA_ARCHITECTURES")
   set(CMAKE_CUDA_ARCHITECTURES "${KIRARI_CUDA_ARCHITECTURES}" CACHE STRING "Reprise de KIRARI_CUDA_ARCHITECTURES" FORCE)
   enable_language(CUDA)
   set(CMAKE_CUDA_STANDARD 20)

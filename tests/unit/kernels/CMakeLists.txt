@@ -26,7 +26,7 @@ kirari_add_unit_tests(kernels
 
 # The generated GLSL header is compiled with glslc, found when the player is built.
 if(KIRARI_GLSLC)
-  add_test(NAME "kernels: l'en-tête GLSL de spec.h se compile avec glslc"
+  add_test(NAME "kernels: the GLSL header of spec.h compiles with glslc"
     COMMAND "${KIRARI_GLSLC}" -fshader-stage=compute -I "${KIRARI_KERNELS_GLSL_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/spec_check.comp" -o "${CMAKE_CURRENT_BINARY_DIR}/spec_check.spv")
 endif()

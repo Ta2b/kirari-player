@@ -4,7 +4,7 @@
 // (chain/run/upscale_gmfss.cpp): the pair's input (gmfss_frames), the "pair" graph on its lane, then at each
 // instant the eight splats and the fusion (gmfss_fuse_splats, or soft_splat_fill and the fusion), the image
 // cropped. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
-// "[.parite_croisee]".
+// "[.cross_parity]".
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -247,7 +247,7 @@ void gmfss_parity(std::uint32_t cuda_trials, const std::string& path) {
 }  // namespace
 
 TEST_CASE("Parité croisée : GMFSS union, CUDA natif contre la référence Vulkan",
-          "[.parite_croisee][backend_cuda][cuda][parite]") {
+          "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("splats puis fusion") {
     gmfss_parity(0, "commun");
   }

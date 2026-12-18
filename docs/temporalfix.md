@@ -34,7 +34,7 @@ The same cut (`src/gpu/vulkan/backend/nets/tfix/fused_engine.h`): the five piece
 (`src/lower`), linked by the `src/kernels/glsl/tfix_fused_*.comp` kernels. With cooperative matrices, the glue writes
 the inputs of the three blocks and of the head per pixel (Nhwc16), point by point in 16-byte blocks, like the native
 kernels: their Convs read them without a copy (at half size 1080p, ~115 MB fewer copies per window); without matrices,
-they stay planar. RTX 4070 Ti, with matrices, bench `[.tfix_fused_banc]`, 1080p: window 2.10 ms at half size and
+they stay planar. RTX 4070 Ti, with matrices, bench `[.tfix_fused_bench]`, 1080p: window 2.10 ms at half size and
 7.30 ms at full size, against 1.70 and 6.21 ms in native CUDA. The remaining gap: block 2's glue and its first Conv,
 which CUDA fuses (0.69 + 0.56 against 0.87 ms at full size), the confidence head (2.35 against 1.96 ms) and the blend
 (0.55 against 0.43 ms).

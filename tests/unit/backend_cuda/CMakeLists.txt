@@ -2,10 +2,10 @@
 # AnimeJaNai's SPAN model installed on the machine, read in place (never copied into the repository); absent,
 # the test that runs it SKIPs.
 set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
-    CACHE FILEPATH "Modèle SPAN ×2 d'AnimeJaNai pour le test du module CUDA")
+    CACHE FILEPATH "AnimeJaNai SPAN ×2 model for the CUDA module test")
 # KIRARI_RIFE_MODEL_DIR: the player's RIFE folder (rife_v4.25.onnx, rife_v4.22_lite.onnx), read in place by
 # the hidden test [.rife_fused].
-set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Dossier des RIFE ONNX du lecteur (test caché [.rife_fused])")
+set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the player's RIFE ONNX (hidden test [.rife_fused])")
 # The module's pieces tested alone (backend_parts_test.cpp): compiled here, since the module is not linked.
 set(kirari_trt_dir "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
 add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp backend_fixture.cpp backend_motion_test.cpp
@@ -38,16 +38,16 @@ catch_discover_tests(kirari_backend_cuda_tests TEST_PREFIX "backend_cuda: " DISC
 
 # The hidden tests that judge quality on the real card: fused RIFE's kept encoding, fused TemporalFix's
 # windows, the CUDA cross parity against the Vulkan reference (RIFE, DistilDRBA, TemporalFix, GMFSS; also run
-# by "parite: noeuds natifs", which takes all of [parite]). `ctest -L nvidia` runs them all before a tag (see
+# by "parity: native nodes", which takes all of [parity]). `ctest -L nvidia` runs them all before a tag (see
 # tests/CMakeLists.txt). Without a model or an image (CMake variables above), a group is skipped with its
 # reason.
-kirari_add_hardware_tests(kirari_backend_cuda_tests nvidia 3600 rife_fused tfix_fused parite_croisee)
+kirari_add_hardware_tests(kirari_backend_cuda_tests nvidia 3600 rife_fused tfix_fused cross_parity)
 # Per-node parity (node_parity.h): each native kernel against its reference, under an NMSE threshold, in a
-# single launch; the parite.tsv report tracks the margins. `ctest -L parite` on a CUDA machine.
+# single launch; the parite.tsv report tracks the margins. `ctest -L parity` on a CUDA machine.
 if(KIRARI_HARDWARE_TESTS)
-  add_test(NAME "parite: noeuds natifs" COMMAND kirari_backend_cuda_tests "[parite]")
-  set_tests_properties("parite: noeuds natifs" PROPERTIES LABELS "nvidia;parite" TIMEOUT 3600 RUN_SERIAL TRUE)
+  add_test(NAME "parity: native nodes" COMMAND kirari_backend_cuda_tests "[parity]")
+  set_tests_properties("parity: native nodes" PROPERTIES LABELS "nvidia;parity" TIMEOUT 3600 RUN_SERIAL TRUE)
   if(NOT KIRARI_HARDWARE_TESTS_STRICT)
-    set_tests_properties("parite: noeuds natifs" PROPERTIES SKIP_RETURN_CODE 4)
+    set_tests_properties("parity: native nodes" PROPERTIES SKIP_RETURN_CODE 4)
   endif()
 endif()

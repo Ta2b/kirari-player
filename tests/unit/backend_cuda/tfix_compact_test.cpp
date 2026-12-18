@@ -161,7 +161,7 @@ struct Window {
 // --- The head's compact input ---
 
 TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, tête et mélange au bit près",
-          "[backend_cuda][cuda][parite][tfix_compact]") {
+          "[backend_cuda][cuda][parity][tfix_compact]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   std::mt19937 rng(24);
   const auto pieces = window_pieces(rng);

@@ -22,6 +22,6 @@ kirari_set_warnings(kirari_core_log_async_tests)
 catch_discover_tests(kirari_core_log_async_tests TEST_PREFIX "core_log_async: " DISCOVERY_MODE PRE_TEST)
 
 # Configure refuses a toml++ whose files to fix are missing.
-add_test(NAME "core: TomlFixes refuse un toml++ sans la correction de #305"
+add_test(NAME "core: TomlFixes refuses a toml++ without the #305 fix"
          COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/toml_fixes
                  -DTOML_INCLUDE=${kirari_toml_include} -P ${CMAKE_CURRENT_SOURCE_DIR}/toml_fixes_test.cmake)

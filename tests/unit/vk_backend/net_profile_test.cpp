@@ -1,5 +1,5 @@
 // Dispatch profile (tune/profile.h): a small graph for the mechanism, and the hidden bench of the real RIFE
-// v4.25, which only runs on request ("kirari_vk_backend_tests "[.rife_profil]"").
+// v4.25, which only runs on request ("kirari_vk_backend_tests "[.rife_profile]"").
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -167,7 +167,7 @@ TEST_CASE("Profil des dispatchs : désactivé, rien n'est mesuré", "[vk_backend
   CHECK(engine->profile_report().runs == 0);
 }
 
-TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]") {
+TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profile]") {
   if (!std::filesystem::exists(kRifeModel)) SKIP("modèle absent : " << kRifeModel);
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -333,15 +333,15 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
 }  // namespace
 
 // ArtCNN C4F16 (ArtCNN Light) at 540 × 960 on a target without cooperative matrices. On request only:
-// "kirari_vk_backend_tests "[.artcnn_profil]"".
-TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profil]") {
+// "kirari_vk_backend_tests "[.artcnn_profile]"".
+TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profile]") {
   profile_model(std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx",
                 "2x_ArtCNN_C4F16_rgb_fp16", {1, 3, 540, 960}, false);
 }
 
 // AnimeJaNai's SPAN b5f48 at 1080p, with cooperative matrices (target: its native CUDA time,
-// docs/engines.md). On request only: "kirari_vk_backend_tests "[.span_profil]"".
-TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[.span_profil]") {
+// docs/engines.md). On request only: "kirari_vk_backend_tests "[.span_profile]"".
+TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[.span_profile]") {
   profile_model(KIRARI_SPAN_MODEL, "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16",
                 {1, 3, 1080, 1920}, true);
 }

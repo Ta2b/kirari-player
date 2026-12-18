@@ -37,9 +37,9 @@ std::vector<std::uint16_t> halo(double lit = 195.0) {
 
 }  // namespace
 
-// The measurement, before and after: `kirari_render_tests "[.mesure]"` writes the chain's neutral curve, to
+// The measurement, before and after: `kirari_render_tests "[.measure]"` writes the chain's neutral curve, to
 // read in displayed nits.
-TEST_CASE("mesure : courbe neutre de la chaîne HDR", "[.mesure][gpu]") {
+TEST_CASE("mesure : courbe neutre de la chaîne HDR", "[.measure][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -332,7 +332,7 @@ TEST_CASE("sortie SDR de l'anime : le vrai noir OLED s'applique (A41-07)", "[ren
 // The stack reduced to a table deviated from the stack walked LUT by LUT. The measurement gives the old
 // table's gap in 10-bit PQ codes, on the colors the player presents to it: an SDR BT.709 image (grid of 48³
 // codes, gamma 2.4) lifted to 233 nits of white and put into PQ BT.2020.
-TEST_CASE("mesure : écart de la table composée à la pile exacte", "[.mesure]") {
+TEST_CASE("mesure : écart de la table composée à la pile exacte", "[.measure]") {
   const Pile pile;
   constexpr std::array<std::array<double, 3>, 3> kTo2020{{{0.6274040, 0.3292820, 0.0433136},
                                                           {0.0690970, 0.9195400, 0.0113612},

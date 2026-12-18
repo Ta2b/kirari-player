@@ -589,7 +589,7 @@ TEST_CASE("Hermite : un filtre de réduction de plus, cubique B = C = 0", "[app]
 }
 
 TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde",
-          "[settings][auto][plafond]") {
+          "[settings][auto][ceiling]") {
   using namespace kirari::app::play;
   PlaySettings s;
   CHECK(s.auto_cap == 0);  // maximum: the screen
@@ -611,7 +611,7 @@ TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde"
 }
 
 TEST_CASE("play.toml : l'ancien mode d'Auto se relit sans erreur et n'est plus écrit (ADR 0017)",
-          "[settings][auto][libre]") {
+          "[settings][auto][free]") {
   using namespace kirari::app::play;
   // An old play.toml that chose the stepped Stable Auto ("recommande"): read without an error, Auto stays
   // Auto (Instant) and the frame pacing keeps its default (Maximum, steady_pacing false).
@@ -624,7 +624,7 @@ TEST_CASE("play.toml : l'ancien mode d'Auto se relit sans erreur et n'est plus �
   CHECK(format_settings(PlaySettings{}).find("auto_mode") == std::string::npos);
 }
 
-TEST_CASE("mode Rapide : instants par paire acceptés par chaque moteur", "[settings][auto][libre]") {
+TEST_CASE("mode Rapide : instants par paire acceptés par chaque moteur", "[settings][auto][free]") {
   using namespace kirari::app::play;
   for (const MotionEngine engine : {MotionEngine::Rife, MotionEngine::DistilDrba}) {
     CHECK(free_instants_limit(engine) >= 2);

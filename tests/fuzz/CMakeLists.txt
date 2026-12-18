@@ -10,7 +10,7 @@
 # by libFuzzer) with -DCMAKE_CXX_FLAGS=-fsanitize=fuzzer-no-link,address,undefined at configure time:
 #   build/<preset>/tests/fuzz/kirari_fuzz_settings tests/fuzz/corpus/settings -max_total_time=600
 # POSIX only (the driver names the faulty input from a signal handler).
-option(KIRARI_FUZZ_LIBFUZZER "Cibles libFuzzer en plus du rejeu (Clang : -fsanitize=fuzzer)" OFF)
+option(KIRARI_FUZZ_LIBFUZZER "libFuzzer targets on top of the replay (Clang: -fsanitize=fuzzer)" OFF)
 
 set(kirari_fuzz_targets settings play_settings edid resume osd_script ass_render mkv_chapters)
 # The file and stream readers: one source for all of them, fuzz_parsers.cpp (keys and span_package:

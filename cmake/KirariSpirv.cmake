@@ -25,7 +25,7 @@ if(CMAKE_SCRIPT_MODE_FILE AND DEFINED KIRARI_SPIRV_IN)
   # A module starts with the magic number 0x07230203, stored little-endian by glslc.
   string(SUBSTRING "${hex}" 0 8 magic)
   if(digits EQUAL 0 OR NOT remainder EQUAL 0 OR NOT magic STREQUAL "03022307")
-    message(FATAL_ERROR "${KIRARI_SPIRV_IN} : module SPIR-V invalide (${digits} chiffres, en-tête ${magic})")
+    message(FATAL_ERROR "${KIRARI_SPIRV_IN}: invalid SPIR-V module (${digits} digits, header ${magic})")
   endif()
   string(REGEX REPLACE "(..)(..)(..)(..)" "0x\\4\\3\\2\\1u,\n" words "${hex}")
   file(WRITE "${KIRARI_SPIRV_OUT}" "${words}")
@@ -39,12 +39,12 @@ include_guard(GLOBAL)
 # (CI) makes it an error.
 find_program(KIRARI_SPIRV_VAL NAMES spirv-val
   HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
-option(KIRARI_REQUIRE_SPIRV_VAL "Refuser de configurer sans spirv-val" OFF)
+option(KIRARI_REQUIRE_SPIRV_VAL "Refuse to configure without spirv-val" OFF)
 if(NOT KIRARI_SPIRV_VAL)
   if(KIRARI_REQUIRE_SPIRV_VAL)
     message(FATAL_ERROR "spirv-val introuvable (KIRARI_REQUIRE_SPIRV_VAL) : paquet spirv-tools, ou SDK Vulkan")
   endif()
-  message(STATUS "spirv-val introuvable : les shaders de calcul ne sont pas validés à la construction")
+  message(STATUS "spirv-val not found: the compute shaders are not validated at build time")
 endif()
 # spirv-opt, in the same place as spirv-val. The shaders of KIRARI_SPIRV_OPT_APART are compiled by glslc
 # without -O then optimised by spirv-opt -O (the same passes): the optimiser built into shaderc 2023.8's glslc
@@ -56,7 +56,7 @@ find_program(KIRARI_SPIRV_OPT NAMES spirv-opt
 set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32
-    CACHE INTERNAL "Shaders optimisés par spirv-opt hors de glslc")
+    CACHE INTERNAL "Shaders optimized by spirv-opt outside glslc")
 # The shaders of KIRARI_SPIRV_UNCHECKED go through neither the optimiser nor spirv-val: they use a capability
 # the build's SPIRV-Tools do not know yet (DotProductFloat16AccFloat32VALVE of
 # SPV_VALVE_mixed_float_dot_product, refused by spirv-val and spirv-opt 2025.1: "Invalid capability operand").
@@ -73,7 +73,7 @@ set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Script de c
 file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../src/gpu/vulkan/compute/vulkan.h" kirari_min_api
      REGEX "kMinApiVersion = VK_API_VERSION_1_[0-9]+;")
 if(NOT kirari_min_api MATCHES "VK_API_VERSION_1_([0-9]+)")
-  message(FATAL_ERROR "kMinApiVersion introuvable dans src/gpu/vulkan/compute/vulkan.h")
+  message(FATAL_ERROR "kMinApiVersion not found in src/gpu/vulkan/compute/vulkan.h")
 endif()
 set(KIRARI_SPIRV_TARGET_ENV "vulkan1.${CMAKE_MATCH_1}" CACHE INTERNAL "Environnement cible de glslc et spirv-val")
 
@@ -122,10 +122,10 @@ endfunction()
 function(kirari_add_spirv target)
   cmake_parse_arguments(ARG "" "NAMESPACE;VARIANT" "SHADERS;DEFINES;VARIANT_SHADERS;NAMED" ${ARGN})
   if(NOT ARG_NAMESPACE OR NOT ARG_SHADERS)
-    message(FATAL_ERROR "kirari_add_spirv(${target}) : NAMESPACE et SHADERS sont obligatoires")
+    message(FATAL_ERROR "kirari_add_spirv(${target}): NAMESPACE and SHADERS are required")
   endif()
   if(ARG_VARIANT_SHADERS AND NOT ARG_VARIANT)
-    message(FATAL_ERROR "kirari_add_spirv(${target}) : VARIANT_SHADERS sans VARIANT")
+    message(FATAL_ERROR "kirari_add_spirv(${target}): VARIANT_SHADERS without VARIANT")
   endif()
 
   set(out_dir "${CMAKE_CURRENT_BINARY_DIR}/${target}_spirv")
@@ -148,7 +148,7 @@ function(kirari_add_spirv target)
     string(REPLACE "|" ";" fields "${named}")
     list(LENGTH fields field_count)
     if(NOT field_count EQUAL 3)
-      message(FATAL_ERROR "kirari_add_spirv(${target}) : NAMED attend <nom>|<source>|<définitions>, pas ${named}")
+      message(FATAL_ERROR "kirari_add_spirv(${target}): NAMED expects <name>|<source>|<definitions>, not ${named}")
     endif()
     list(GET fields 0 name)
     list(GET fields 1 source)

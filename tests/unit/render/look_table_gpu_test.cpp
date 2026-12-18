@@ -152,7 +152,7 @@ TEST_CASE("look en table : éteinte, le hook exact au bit près", "[render][gpu]
 
 // The player's whole chain (anime pass, look with the --clean-looks neighborhood, last pass): the gap the eye
 // would see, to measure without a bound.
-TEST_CASE("mesure : la chaîne entière avec le look en table", "[.mesure]") {
+TEST_CASE("mesure : la chaîne entière avec le look en table", "[.measure]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);

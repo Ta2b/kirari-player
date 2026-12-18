@@ -92,7 +92,7 @@ bool same_bits(const Measures& x, const Measures& y) {
 }  // namespace
 
 TEST_CASE("Backend CUDA : les réductions à ordre fixe rejouent la paire et l'analyse au bit près",
-          "[backend_cuda][cuda][parite]") {
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   const std::vector<Measures> ordered = runs(true, 8);
   for (const Measures& m : ordered) CHECK(same_bits(m, ordered.front()));

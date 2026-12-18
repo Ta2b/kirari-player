@@ -659,16 +659,16 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: tools/ci/check-hardware-tests.sh build/linux-prefix-cuda
-      # Per-node parity runs on a CUDA machine (ctest -L parite); without a card, the check is that it is
+      # Per-node parity runs on a CUDA machine (ctest -L parity); without a card, the check is that it is
       # registered and that its cases exist.
       - run: |
-          test "$(ctest --test-dir build/linux-prefix-cuda -N -L parite | sed -n 's/^Total Tests: *//p')" -ge 1
-          build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[parite]" --list-tests
+          test "$(ctest --test-dir build/linux-prefix-cuda -N -L parity | sed -n 's/^Total Tests: *//p')" -ge 1
+          build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[parity]" --list-tests
       # The pieces of the module that need no card (CUDA refusals, activation zone on a simulated pool, lanes,
       # launch layout): run here, without a driver. A case that touched the card would fail for lack of
-      # libcuda.so.1, which would take it out of [sans_gpu].
+      # libcuda.so.1, which would take it out of [no_gpu].
       - name: Module tests without a card
-        run: build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[sans_gpu]"
+        run: build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[no_gpu]"
       # The CUDA backend, which Linux's clang-tidy job does not compile (its .cpp files; nvcc keeps the .cu
       # files).
       - name: clang-tidy on the CUDA backend

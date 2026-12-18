@@ -2,7 +2,7 @@
 """Summary of the audit of Vulkan machine code (tests/unit/vk_backend/net_isa_audit_test.cpp).
 
 The test compiles, without running anything, each pipeline playback would create ("[.isa_audit]", "AUDIT|" lines)
-or each candidate of the large layers ("[.isa_audit_candidats]", "CAND|" lines), and prints the statistics of the
+or each candidate of the large layers ("[.isa_audit_candidates]", "CAND|" lines), and prints the statistics of the
 driver's compiler (VK_KHR_pipeline_executable_properties). On RADV, these are ACO's for an absent AMD card, through
 Mesa's drm-shim (package mesa-drm-shim):
 
@@ -153,7 +153,7 @@ def main() -> int:
     parser.add_argument("sorties", nargs="+", type=Path, help="outputs of the test, one per device")
     parser.add_argument("--vagues", type=int, default=4, help="low occupancy threshold")
     parser.add_argument("--max", type=int, default=40, help="low occupancy lines at most")
-    parser.add_argument("--candidats", metavar="PATTERN", help="the candidates of a layer ([.isa_audit_candidats])")
+    parser.add_argument("--candidats", metavar="PATTERN", help="the candidates of a layer ([.isa_audit_candidates])")
     args = parser.parse_args()
     if args.candidats:
         report_candidates(args.sorties, args.candidats)

@@ -66,7 +66,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     // Like fused RIFE (nets/rife/backend.cpp): FP16 and float sums, strict gate whatever the "Speed over
     // precision" setting. Except block 2 on a card with matrices, summed in float16 like the tail of the
     // native CUDA DistilDRBA (nets/drba/tail.cuh): its Convs in c96_wino_f16, 26-27 µs instead of 32-33, the
-    // window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_banc]) for 0.02 dB less against the
+    // window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench]) for 0.02 dB less against the
     // float interpreter (62.22 → 62.20 dB at tau 0.5). Without matrices, nothing to gain (3.26 ms with the
     // strict gate, 3.24 with the tail allowed).
     const bool tail16 = profile_.target.matrix_units && !options_.drba_tail_strict;

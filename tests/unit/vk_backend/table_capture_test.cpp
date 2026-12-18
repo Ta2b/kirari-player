@@ -4,7 +4,7 @@
 // (kTrialVkAutotune, like --vk-autotune), in a fresh cache. The autotuner cache then goes to standard output,
 // one "RELEVE|" line per layer, from which tools/vk/presets_from_cache.py draws the table. On a card of the
 // family, in linux-release, without other load:
-//   kirari_vk_backend_tests "[.releve_table]" | sed -n 's/^RELEVE|//p' > NvidiaAda-nvidia-rtx4070ti-2.tsv
+//   kirari_vk_backend_tests "[.table_capture]" | sed -n 's/^RELEVE|//p' > NvidiaAda-nvidia-rtx4070ti-2.tsv
 //   mv NvidiaAda-nvidia-rtx4070ti-2.tsv tools/vk/presets/
 //   python3 tools/vk/presets_from_cache.py && clang-format-20 -i src/gpu/vulkan/backend/tune/presets.cpp
 #include <filesystem>
@@ -25,7 +25,7 @@
 
 namespace kirari::gpu::vk::test {
 
-TEST_CASE("Relevé de la table pré-réglée de la carte, aux recettes du lecteur", "[.releve_table]") {
+TEST_CASE("Relevé de la table pré-réglée de la carte, aux recettes du lecteur", "[.table_capture]") {
   TempDir dir("kirari-releve-table");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);

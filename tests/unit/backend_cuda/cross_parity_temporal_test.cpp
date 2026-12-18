@@ -3,7 +3,7 @@
 // (app/play/live/chain_temporal.cpp, chain/run/upscale_temporal.cpp): the encoder on each of the seven work
 // images, then the window over the seven images and their encodings, the middle image stabilized at the
 // output. The network at the work size, then at half size. Hidden test, on the NVIDIA card and the player's
-// models: kirari_backend_cuda_tests "[.parite_croisee]".
+// models: kirari_backend_cuda_tests "[.cross_parity]".
 #include <array>
 #include <cstddef>
 #include <filesystem>
@@ -94,7 +94,7 @@ void tfix_parity(const std::string& file, const std::string& strength) {
 
 // The menu's three strengths (chain/run/temporal_fix.h).
 TEST_CASE("Parité croisée : TemporalFix fusionné, CUDA contre la référence Vulkan",
-          "[.parite_croisee][backend_cuda][cuda][parite]") {
+          "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("Light") {
     tfix_parity("temporalfix_s1_v1.1_op18_fp16.onnx", "light");
   }

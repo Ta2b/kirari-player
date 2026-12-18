@@ -298,7 +298,7 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
 // image. Two complete tunings on the same engines (the second folder takes them over from the first, without
 // the verdicts) give the same bytes. Hidden test, on the NVIDIA card and the player's models.
 TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
-          "[.][backend_cuda][cuda][rife_fused][parite]") {
+          "[.][backend_cuda][cuda][rife_fused][parity]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");

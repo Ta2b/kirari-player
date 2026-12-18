@@ -97,9 +97,9 @@ std::vector<TensorId> coupled(const Graph& graph, const Node& node) {
 
 // Beyond this, the copy costs more than what the Conv gains from it. Since the copy in packets of eight
 // channels (net_unary.comp, flat_copy 2), measured on DistilDRBA at 1080p (RTX 4070 Ti, bench
-// [.drba_fused_banc]): block 2, 109 channels at 480 × 272, copy 0.128 ms for a head going from 0.416 to 0.084
-// ms; block 1, copy 0.022 ms for 0.168 → 0.065 ms (pass 2.68 → 2.41 ms). Before it, an element-by-element
-// copy (0.39 ms at block 2) lost beyond 4 MiB.
+// [.drba_fused_bench]): block 2, 109 channels at 480 × 272, copy 0.128 ms for a head going from 0.416 to
+// 0.084 ms; block 1, copy 0.022 ms for 0.168 → 0.065 ms (pass 2.68 → 2.41 ms). Before it, an
+// element-by-element copy (0.39 ms at block 2) lost beyond 4 MiB.
 constexpr std::uint64_t kNhwcCopyMaxBytes = std::uint64_t{64} << 20U;
 
 // A graph input that only Convs read, and only as an image (kConvX), small enough for its Nhwc16 copy, which

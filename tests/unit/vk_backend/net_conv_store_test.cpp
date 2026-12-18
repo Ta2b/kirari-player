@@ -3,7 +3,7 @@
 // one quad and one pixel per invocation: each channel sums in the same order whatever the quads and pixels,
 // only the width of the writes changes (to the bit under lavapipe; the NVIDIA driver contracts differently).
 // Cout 16 (16 bytes in packed fp16), 12 (an incomplete pair of quads: 8 bytes) and 10 (the last quad
-// incomplete: 2). Hidden bench, "kirari_vk_backend_tests "[.conv_ecritures_banc]"": the autotuner's median
+// incomplete: 2). Hidden bench, "kirari_vk_backend_tests "[.conv_writes_bench]"": the autotuner's median
 // and the output fingerprint of each direct candidate, to compare from one shader version to the next.
 #include <algorithm>
 #include <cmath>
@@ -113,7 +113,7 @@ TEST_CASE("Réseau : écritures larges de la Conv directe, même ordre des somme
 // Each direct candidate of a C → C 3 × 3 after a 1 × 1: the autotuner's median, node alone, and the
 // fingerprint of its output (identical from one version to the next when only the width of the writes
 // changes).
-TEST_CASE("Banc : écritures larges de la Conv directe", "[.conv_ecritures_banc]") {
+TEST_CASE("Banc : écritures larges de la Conv directe", "[.conv_writes_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;

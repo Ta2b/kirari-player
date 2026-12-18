@@ -43,8 +43,7 @@ constexpr double kSecondUs = 1e6;
 
 }  // namespace
 
-TEST_CASE("Génériques : l'opening joué tard dans un épisode se retrouve dans son milieu",
-          "[app][generiques]") {
+TEST_CASE("Génériques : l'opening joué tard dans un épisode se retrouve dans son milieu", "[app][credits]") {
   const std::vector<float> theme = notes(90.0, 7);
   // The first episode: nothing in common at the start, the opening 40 s into its middle (which starts at 6
   // min).
@@ -73,7 +72,7 @@ TEST_CASE("Génériques : l'opening joué tard dans un épisode se retrouve dans
 }
 
 TEST_CASE("Génériques : le voisin d'un dossier mélangé n'est pas un épisode de la même série",
-          "[app][generiques]") {
+          "[app][credits]") {
   CHECK(same_series("/a/[Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p].mkv",
                     "/a/[Erai-raws] Komi-san wa Komyushou Desu - 02 [1080p].mkv"));
   CHECK_FALSE(same_series("/dl/[Erai-raws] Black Clover 2nd Season - 09 [1080p].mkv",

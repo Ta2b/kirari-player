@@ -7,7 +7,7 @@
 // Two settings, like the player: "Check kernels" unchecked (the artifact as the backend builds it without
 // running anything) and checked (the deduced choice then the lowering trial, float16 sums allowed outside the
 // strict gate; the check against the direct kernel is assumed to pass, nothing runs). One "AUDIT|" line per
-// distinct pipeline. "[.isa_audit_candidats]" also compiles each candidate of the layers with at least 2^12
+// distinct pipeline. "[.isa_audit_candidates]" also compiles each candidate of the layers with at least 2^12
 // output pixels (the body of DistilDRBA at 1080p, 120 × 68, included), one "CAND|" line each.
 #include <algorithm>
 #include <cstdint>
@@ -231,7 +231,7 @@ namespace kirari::gpu::vk::test {
 // For each distinct layer with at least 2^12 output pixels, each candidate compiled: what the compiler would
 // make of the other choice, to tune the deduced choice of a family without measuring it. One "CAND|" line per
 // candidate.
-TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidats]") {
+TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidates]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   // The player's candidates: its default recipes (twins with weights by tiles, paired float16 products), like
