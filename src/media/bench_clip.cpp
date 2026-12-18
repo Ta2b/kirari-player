@@ -146,12 +146,12 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
   // MPEG-2: the only FFmpeg-native encoder that hardware decoders read (NVDEC, D3D11VA, VA-API); decoded by
   // the CPU, the clip would not follow the playback path.
   const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_MPEG2VIDEO);
-  if (codec == nullptr) return refuse(RefusalCode::LibraryUnavailable, "encodeur MPEG-2 absent de FFmpeg");
+  if (codec == nullptr) return refuse(RefusalCode::LibraryUnavailable, "MPEG-2 encoder missing from FFmpeg");
   AVFormatContext* raw = nullptr;
   const std::string path = core::to_utf8(file);
   if (const int err = avformat_alloc_output_context2(&raw, nullptr, "matroska", path.c_str());
       err < 0 || raw == nullptr)
-    return refuse_av(RefusalCode::LibraryUnavailable, "conteneur matroska", err);
+    return refuse_av(RefusalCode::LibraryUnavailable, "matroska container", err);
   struct OutputFree {
     void operator()(AVFormatContext* c) const {
       if (c != nullptr && !(c->oformat->flags & AVFMT_NOFILE) && c->pb != nullptr) avio_closep(&c->pb);
@@ -160,7 +160,7 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
   };
   std::unique_ptr<AVFormatContext, OutputFree> out(raw);
   CodecContextPtr encoder(avcodec_alloc_context3(codec));
-  if (!encoder) return refuse(RefusalCode::LibraryUnavailable, "contexte d'encodeur");
+  if (!encoder) return refuse(RefusalCode::LibraryUnavailable, "encoder context");
   encoder->width = spec.width;
   encoder->height = spec.height;
   encoder->time_base = AVRational{1, spec.fps};
@@ -177,21 +177,21 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
   if (const int err = avcodec_open2(encoder.get(), codec, nullptr); err < 0)
     return refuse_av(RefusalCode::LibraryUnavailable, "avcodec_open2", err);
   AVStream* stream = avformat_new_stream(out.get(), nullptr);
-  if (stream == nullptr) return refuse(RefusalCode::LibraryUnavailable, "flux de sortie");
+  if (stream == nullptr) return refuse(RefusalCode::LibraryUnavailable, "output stream");
   stream->time_base = encoder->time_base;
   stream->avg_frame_rate = encoder->framerate;
   if (const int err = avcodec_parameters_from_context(stream->codecpar, encoder.get()); err < 0)
-    return refuse_av(RefusalCode::LibraryUnavailable, "paramètres du flux", err);
+    return refuse_av(RefusalCode::LibraryUnavailable, "stream parameters", err);
   if (!(out->oformat->flags & AVFMT_NOFILE)) {
     if (const int err = avio_open(&out->pb, path.c_str(), AVIO_FLAG_WRITE); err < 0)
       return refuse_av(RefusalCode::FileUnwritable, path, err);
   }
   if (const int err = avformat_write_header(out.get(), nullptr); err < 0)
-    return refuse_av(RefusalCode::FileUnwritable, "en-tête", err);
+    return refuse_av(RefusalCode::FileUnwritable, "header", err);
 
   FramePtr frame(av_frame_alloc());
   PacketPtr packet(av_packet_alloc());
-  if (!frame || !packet) return refuse(RefusalCode::LibraryUnavailable, "mémoire FFmpeg");
+  if (!frame || !packet) return refuse(RefusalCode::LibraryUnavailable, "FFmpeg memory");
   frame->format = AV_PIX_FMT_YUV420P;
   frame->width = spec.width;
   frame->height = spec.height;
@@ -205,7 +205,7 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
       av_packet_rescale_ts(packet.get(), encoder->time_base, stream->time_base);
       packet->stream_index = stream->index;
       if (const int err = av_interleaved_write_frame(out.get(), packet.get()); err < 0)
-        return refuse_av(RefusalCode::FileUnwritable, "écriture", err);
+        return refuse_av(RefusalCode::FileUnwritable, "writing", err);
     }
   };
   const int total = spec.fps * spec.seconds;
@@ -237,17 +237,17 @@ std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file,
   std::error_code error;
   auto written = write_clip_to(partial, spec);
   if (written && std::filesystem::file_size(partial, error) == 0 && !error)
-    written = refuse(RefusalCode::FileUnwritable, "clip de calibration vide");
+    written = refuse(RefusalCode::FileUnwritable, "empty calibration clip");
   // On disk before the rename: a power cut right after does not leave a truncated clip under its final name,
   // followed by all calibrations.
   if (written)
     if (const std::error_code synced = core::sync_file_retrying(partial))
       written = refuse(RefusalCode::FileUnwritable,
-                       std::format("{} : {}", core::to_utf8(partial), synced.message()));
+                       std::format("{}: {}", core::to_utf8(partial), synced.message()));
   if (written) std::filesystem::rename(partial, file, error);
   if (written && error)
     written =
-        refuse(RefusalCode::FileUnwritable, std::format("{} : {}", core::to_utf8(file), error.message()));
+        refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(file), error.message()));
   if (!written) std::filesystem::remove(partial, error);
   return written;
 }

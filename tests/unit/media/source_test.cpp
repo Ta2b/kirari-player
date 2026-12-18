@@ -325,7 +325,7 @@ TEST_CASE("SourceThread : une réserve d'amorçage pleine est un refus PacketBac
   const auto failure = source.listener.wait_failure();
   REQUIRE(failure.has_value());
   CHECK(failure->code == RefusalCode::PacketBacklog);
-  CHECK(failure->detail.find("piste 1") != std::string::npos);
+  CHECK(failure->detail.find("track 1") != std::string::npos);
   CHECK_FALSE(source.sink.pop(source.inbox, 50ms).has_value());
 }
 

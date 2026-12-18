@@ -50,7 +50,7 @@ std::string format_update_state(const UpdateState& state) {
 std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
   toml::parse_result parsed = toml::parse(text);
   if (!parsed)
-    return refuse(RefusalCode::FileUnreadable, std::format("update.toml : {}", parsed.error().description()));
+    return refuse(RefusalCode::FileUnreadable, std::format("update.toml: {}", parsed.error().description()));
   const toml::table& root = parsed.table();
   UpdateState state;
   state.last_check_unix = root["last_check_unix"].value_or(std::int64_t{0});
@@ -123,7 +123,7 @@ std::expected<UpdateState, Refusal> read_update_state(const fs::path& file) {
 UpdateState load_update_state(const fs::path& file) {
   auto state = read_update_state(file);
   if (state) return std::move(*state);
-  log_channel("app")->warn("update.toml ne se lit pas : {}", state.error().detail);  // i18n-ok: log
+  log_channel("app")->warn("update.toml cannot be read: {}", state.error().detail);  // i18n-ok: log
   return {};
 }
 
@@ -169,7 +169,7 @@ std::expected<void, Refusal> save_update_state(const fs::path& file, const Updat
     fs::path backup = file;
     backup += ".bak";
     if (const auto kept = core::write_text_atomically(backup, previous); !kept)
-      log_channel("app")->warn("update.toml.bak : {}", kept.error().detail);
+      log_channel("app")->warn("update.toml.bak: {}", kept.error().detail);
   }
   return core::write_text_atomically(file, merge_update_state(previous, state));
 }
@@ -234,7 +234,7 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
     read = read_update_state(file);
   }
   if (!read) {
-    log_channel("app")->warn("update.toml ne se lit pas, vérification remise : {}",  // i18n-ok: log
+    log_channel("app")->warn("update.toml cannot be read, check postponed: {}",  // i18n-ok: log
                              read.error().detail);
     return;
   }
@@ -243,8 +243,8 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
   UpdateState after = before;
   const auto message = run_update_check(after, stop, get, now_unix);
   if (const auto kept = keep_check(file, before, after); !kept)
-    log_channel("app")->warn("update.toml : {}", kept.error().detail);
-  log_channel("app")->info("mise à jour : {}",  // i18n-ok: log
+    log_channel("app")->warn("update.toml: {}", kept.error().detail);
+  log_channel("app")->info("update: {}",  // i18n-ok: log
                            message ? *message : message.error().detail);
 }
 

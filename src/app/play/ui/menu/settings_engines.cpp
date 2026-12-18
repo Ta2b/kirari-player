@@ -42,7 +42,7 @@ namespace {
 bool writable_folder(const std::filesystem::path& path) {
   std::error_code error;
   const std::filesystem::path where = std::filesystem::is_directory(path, error) ? path : path.parent_path();
-  const std::filesystem::path probe = where / ".kirari-ecriture-essai";
+  const std::filesystem::path probe = where / ".kirari-write-probe";
   {
     std::ofstream out(probe, std::ios::binary | std::ios::trunc);
     if (!out) return false;

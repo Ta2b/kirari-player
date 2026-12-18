@@ -328,7 +328,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
     }
     done += weights[k];
     progress(0.05F + (0.9F * static_cast<float>(done / total)),
-             std::format("noyaux : {} / {}", k + 1, graph->nodes.size()));
+             std::format("kernels: {} / {}", k + 1, graph->nodes.size()));
   }
   auto program = lower(*graph, choices, profile.target);
   if (!program) return std::unexpected(program.error());

@@ -70,7 +70,7 @@ TEST_CASE("parse_srt : une cue à l'horodatage mal formé est écartée, pas le 
   CHECK(broken->at(0).text == "A");
   CHECK(broken->at(1).text == "C");
   REQUIRE(skipped.size() == 1);
-  CHECK(skipped.front().find("ligne 6") != std::string::npos);
+  CHECK(skipped.front().find("line 6") != std::string::npos);
   // An arrow in a dialogue is not a timestamp.
   const auto arrow = parse_srt("00:00:01,000 --> 00:00:02,000\nA --> B\n");
   REQUIRE(arrow);
@@ -81,11 +81,11 @@ TEST_CASE("parse_srt : refuse un horodatage hors plage ou mal formé, avec la li
   const auto minutes = parse_srt("1\n00:61:00,000 --> 00:62:00,000\nA\n");
   REQUIRE_FALSE(minutes);
   CHECK(minutes.error().code == RefusalCode::SubtitleFormat);
-  CHECK(minutes.error().detail.find("ligne 2") != std::string::npos);
+  CHECK(minutes.error().detail.find("line 2") != std::string::npos);
 
   const auto backwards = parse_srt("00:00:05,000 --> 00:00:04,000\nA\n");
   REQUIRE_FALSE(backwards);
-  CHECK(backwards.error().detail.find("fin avant début") != std::string::npos);
+  CHECK(backwards.error().detail.find("end before start") != std::string::npos);
 
   const auto short_millis = parse_srt("00:00:01,5 --> 00:00:02,000\nA\n");  // integer, like FFmpeg
   REQUIRE(short_millis);

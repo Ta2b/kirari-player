@@ -26,7 +26,7 @@ void keep_renewed_mal(const fs::path& file, const ListAccounts& read, const List
     if (now.mal && read.mal && now.mal->refresh == read.mal->refresh) now.mal = sent.mal;
   };
   if (auto saved = update_list_accounts(file, renewed); !saved)
-    log_channel("app")->warn("listes : jeton renouvelé non gardé : {}", saved.error().detail);
+    log_channel("app")->warn("lists: renewed token not kept: {}", saved.error().detail);
 }
 
 }  // namespace
@@ -89,7 +89,7 @@ void ListTracker::answer(const fs::path& folder, const std::optional<AniListSeri
     series.title = chosen->title;
   }
   if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
-    log_channel("app")->warn("listes : série du dossier non retenue : {}", kept.error().detail);
+    log_channel("app")->warn("lists: folder series not kept: {}", kept.error().detail);
   const std::scoped_lock lock(mutex_);
   if (!question_ || question_->folder != folder) return;
   question_.reset();
@@ -170,8 +170,7 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
     ++failures_;
     retry_at_ = Clock::now() + series_retry_delay(failures_);
     folder_due_ = true;
-    log_channel("app")->info("listes : candidates d'AniList pas obtenues ({}), nouvel essai plus tard",
-                             failed->detail);
+    log_channel("app")->info("lists: AniList candidates not obtained ({}), retrying later", failed->detail);
     return;
   }
   failures_ = 0;
@@ -199,7 +198,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
     if (service == ListService::MyAnimeList) {
       auto fresh = fresh_mal(*account, core::unix_now_s(), private_dir_, stop);
       if (!fresh) {
-        log_channel("app")->warn("listes : jeton de MyAnimeList non renouvelé : {}", fresh.error().detail);
+        log_channel("app")->warn("lists: MyAnimeList token not renewed: {}", fresh.error().detail);
         retry = retry || !signed_out(fresh.error());
         if (signed_out(fresh.error())) done.push_back({.service = service, .signed_out = true});
         continue;
@@ -209,13 +208,13 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
     auto sent =
         send_watched(service, *account, id, watch.name->episode, series->episodes, private_dir_, stop);
     if (!sent) {
-      log_channel("app")->warn("listes : {} non mise à jour : {}", service_key(service), sent.error().detail);
+      log_channel("app")->warn("lists: {} not updated: {}", service_key(service), sent.error().detail);
       retry = retry || (!signed_out(sent.error()) && sent.error().code != RefusalCode::Cancelled);
       if (signed_out(sent.error())) done.push_back({.service = service, .signed_out = true});
       continue;
     }
     if (*sent) {
-      log_channel("app")->info("listes : {} à l'épisode {}", service_key(service), (*sent)->progress);
+      log_channel("app")->info("lists: {} at episode {}", service_key(service), (*sent)->progress);
       done.push_back({.service = service, .progress = (*sent)->progress, .completed = (*sent)->completed});
     }
   }

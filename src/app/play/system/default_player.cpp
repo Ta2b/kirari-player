@@ -152,7 +152,7 @@ std::expected<void, Refusal> erase_registry(std::string_view executable) {
         RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(value.key).c_str(), wide(value.name).c_str());
     if (!removed(status))
       return refuse(RefusalCode::FileUnwritable,
-                    i18n::tr_format("registry: HKCU\\{} : {} (error {})", value.key, value.name, status));
+                    i18n::tr_format("registry: HKCU\\{}: {} (error {})", value.key, value.name, status));
   }
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
   return {};
@@ -209,7 +209,7 @@ std::expected<std::string, Refusal> desktop_entry(const std::filesystem::path& e
   });
   if (path.empty() || control || !onnx::is_utf8(path)) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  "lecteur par défaut : le chemin du lecteur ne tient pas dans un fichier .desktop");
+                  "default player: the player's path does not fit in a .desktop file");
   }
   std::string mimes;
   for (const std::string_view mime : kMimeTypes) mimes += std::format("{};", mime);
@@ -564,8 +564,7 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   error.clear();
   if (!std::filesystem::remove(file, error)) {
     if (error) {
-      return refuse(RefusalCode::FileUnwritable,
-                    std::format("{} : {}", core::to_utf8(file), error.message()));
+      return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(file), error.message()));
     }
     return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   }
@@ -612,7 +611,7 @@ std::expected<std::string, Refusal> default_once_registered([[maybe_unused]] con
     if (!run) return std::unexpected(std::move(run.error()));
     if (run->kind != onnx::ExitKind::Exited || run->code != 0) {
       return refuse(RefusalCode::FileUnwritable,
-                    std::format("xdg-mime : {}{}{}", onnx::describe(*run), last.empty() ? "" : " : ", last));
+                    std::format("xdg-mime: {}{}{}", onnx::describe(*run), last.empty() ? "" : ": ", last));
     }
     return std::string(i18n::tr("Kirari is now the video player (mkv, mp4, webm, avi, mov…)."));
   }

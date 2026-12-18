@@ -29,7 +29,7 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   params.host_readable = true;
   pl_tex tex = pl_tex_create(gpu, &params);
   if (tex == nullptr)
-    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_tex_create (instantané)"});
+    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_tex_create (snapshot)"});
   pl_frame sdr = target;
   sdr.num_planes = 1;
   sdr.planes[0] = {};
@@ -57,7 +57,7 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   const bool read = rendered && pl_tex_download(gpu, &download);
   pl_tex_destroy(gpu, &tex);
   if (!rendered) return std::unexpected(std::move(rendered.error()));
-  if (!read) return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_tex_download (instantané)"});
+  if (!read) return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_tex_download (snapshot)"});
   return pixels;
 }
 
@@ -72,8 +72,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* 
   // the same file). Only .pq.ppm is faithful: the log says so.
   if (!pq && target.color.transfer == PL_COLOR_TRC_PQ && grade && channel)
     channel->warn(
-        "instantané {} : sortie HDR10, l'image SDR est sans grade ; un nom en .pq.ppm garde "
-        "l'image gradée telle que l'écran la reçoit",
+        "snapshot {}: HDR10 output, the SDR picture has no grade; a .pq.ppm name keeps "
+        "the graded picture as the screen receives it",
         core::to_utf8(path.filename()));
   auto rendered = render_offscreen(image, target, out, ui_data, pq);
   if (!rendered) return std::unexpected(std::move(rendered.error()));
@@ -92,8 +92,8 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* 
       file.write(sample.data(), 2);
     }
   }
-  if (!file) return std::unexpected(Refusal{RefusalCode::IoFailed, "écriture de l'instantané"});
-  channel->info("instantané écrit : {}", core::to_utf8(path.filename()));
+  if (!file) return std::unexpected(Refusal{RefusalCode::IoFailed, "writing the snapshot"});
+  channel->info("snapshot written: {}", core::to_utf8(path.filename()));
   return {};
 }
 
@@ -111,7 +111,7 @@ void PlaceboScreen::Impl::take_snapshot(const pl_frame* image, const pl_frame& t
   }
   if (++snapshot_index >= snapshot_count) snapshot.reset();
   if (auto saved = save_snapshot(image, target, out, drawn_ui, path); !saved) {
-    channel->warn("instantané {} : {}", core::to_utf8(path.filename()), saved.error().detail);
+    channel->warn("snapshot {}: {}", core::to_utf8(path.filename()), saved.error().detail);
     return;
   }
   note_snapshot_frame(core::to_utf8(path.filename()));
@@ -134,7 +134,7 @@ void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& ta
   // avoid it. Key presses are rare, and ScreenshotSaver bounds what waits in memory.
   auto pixels = render_offscreen(image, shown, out, nullptr, false);
   if (!pixels) {
-    channel->warn("capture d'écran : {}", pixels.error().detail);
+    channel->warn("screenshot: {}", pixels.error().detail);
     return;
   }
   captured = ScreenCapture{.width = out.width, .height = out.height, .rgba = std::move(*pixels)};
@@ -153,8 +153,8 @@ std::string clock_ms(std::int64_t pts_us) {
 
 // The log always identifies the frame's real PTS and type, for visual comparisons.
 void PlaceboScreen::Impl::note_snapshot_frame(const std::string& name) const {
-  channel->info("instantané {} (image {} à {}) : {}", name, shown_source ? "source" : "interpolée",
-                clock_ms(shown_pts), frame_graded ? "grade avant le warp" : "écran");
+  channel->info("snapshot {} (frame {} at {}): {}", name, shown_source ? "source" : "interpolated",
+                clock_ms(shown_pts), frame_graded ? "grade before the warp" : "screen");
 }
 
 }  // namespace kirari::app::play

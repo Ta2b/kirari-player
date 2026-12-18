@@ -20,7 +20,7 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
   const auto log = log_channel("app");
   // Under 720 rows, half size would estimate the motion under 360p (kHalfMotionMinHeight).
   if (c.rife_size.height < kHalfMotionMinHeight) {
-    log->info("échelle par paire écartée : mouvement en {}p, la demi-taille descendrait sous 360p",
+    log->info("per-pair scale set aside: motion at {}p, the half size would go below 360p",
               c.rife_size.height);
     return true;
   }
@@ -36,14 +36,14 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
   if (!fused) {
     if (!engine_may_retry(fused.error()))
       return std::unexpected(StageFailure{.refusal = std::move(fused.error()), .stage = ChainStage::Motion});
-    log->warn("échelle par paire ignorée : {}", fused.error().detail);
+    log->warn("per-pair scale ignored: {}", fused.error().detail);
     inner.failed(ChainStage::Motion, key, fused.error());
     return true;
   }
   if (!*fused) return false;
   c.rife_motion_half = std::move(**fused);
   c.rife_half_size = half;
-  log->info("échelle par paire : mouvement fort estimé en {}x{} (au lieu de {}x{})", half.width, half.height,
+  log->info("per-pair scale: strong motion estimated at {}x{} (instead of {}x{})", half.width, half.height,
             c.rife_size.width, c.rife_size.height);
   return true;
 }

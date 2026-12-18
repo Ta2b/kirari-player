@@ -84,20 +84,20 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
   const std::filesystem::path file = p.paths.engines / kVerdictFile;
   if (const std::optional<KernelVerdictRecord> kept = cached_verdict(file, key)) {
     if (!kept->passed)
-      log->warn("verdict des noyaux : SPAN {}x{} refusé sur cette carte ({:.1f} dB, verdict gardé)",
-                c.work.width, c.work.height, kept->psnr_db);
+      log->warn("kernel verdict: SPAN {}x{} refused on this card ({:.1f} dB, verdict kept)", c.work.width,
+                c.work.height, kept->psnr_db);
     return kept->passed ? KernelCheck::Passed : KernelCheck::Refused;
   }
   auto library = vulkan_library(p.paths);
   if (!library) {
-    log->info("verdict des noyaux : sans référence Vulkan ({})", library.error().detail);
+    log->info("kernel verdict: no Vulkan reference ({})", library.error().detail);
     return KernelCheck::Skipped;
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Checking the CUDA kernels"));
   const kernels::RgbImage input = verdict_image(c.work.width, c.work.height);
   auto reference = reference_output(*library, init, c, c.model->path, input);
   if (!reference) {
-    log->info("verdict des noyaux : référence Vulkan refusée ({}) ; SPAN sans verdict",
+    log->info("kernel verdict: Vulkan reference refused ({}); SPAN without a verdict",
               reference.error().detail);
     return KernelCheck::Skipped;
   }
@@ -105,21 +105,21 @@ KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const Ch
   auto native = run_for_verdict(*c.backend, *c.engine, input, reference->width(), reference->height(),
                                 gpu::TensorType::F16);
   if (!native) {
-    log->warn("verdict des noyaux : le SPAN CUDA n'a pas tourné ({})", native.error().detail);
+    log->warn("kernel verdict: the CUDA SPAN did not run ({})", native.error().detail);
     return KernelCheck::Refused;  // an engine that does not run on one frame will not run in playback
   }
   const double db = verdict_psnr(*reference, *native);
   const double tile_db = verdict_worst_tile_psnr(*reference, *native);
   const bool passed = db >= kKernelVerdictMinDb && tile_db >= kKernelVerdictTileMinDb;
-  const std::string_view said = passed ? "conforme" : "refusé";  // i18n-ok: log
+  const std::string_view said = passed ? "passes" : "refused";  // i18n-ok: log
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
   log->info(
-      "verdict des noyaux : SPAN {} {}x{}, {:.1f} dB contre la référence Vulkan (seuil {:.0f}), pire tuile "
-      "{:.1f} dB (seuil {:.0f}) : {}",
+      "kernel verdict: SPAN {} {}x{}, {:.1f} dB against the Vulkan reference (threshold {:.0f}), worst tile "
+      "{:.1f} dB (threshold {:.0f}): {}",
       core::to_utf8(c.model->path.stem()), c.work.width, c.work.height, shown(db), kKernelVerdictMinDb,
       shown(tile_db), kKernelVerdictTileMinDb, said);
   if (auto kept = keep_verdict(file, key, {.passed = passed, .psnr_db = std::min(db, tile_db)}); !kept)
-    log->warn("verdict des noyaux : non gardé ({})", kept.error().detail);
+    log->warn("kernel verdict: not kept ({})", kept.error().detail);
   return passed ? KernelCheck::Passed : KernelCheck::Refused;
 }
 
@@ -136,7 +136,7 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
   c.backend_name = c.backend->capabilities().name;
   p.library = std::move(*library);
   p.notice = i18n::ui_tr("Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)");
-  log_channel("app")->warn("verdict des noyaux : la chaîne passe sur {}",
+  log_channel("app")->warn("kernel verdict: the chain moves to {}",
                            core::to_utf8(p.library->path().filename()));
   return {};
 }

@@ -320,8 +320,8 @@ std::string luminance_sources(const DisplayFacts& d) {
     return value ? std::format("{:.{}f}", *value, digits) : std::string("rien");
   };
   return std::format(
-      " ; EDID, deux sources : pic CTA {} et DisplayID {}, noir CTA {} et DisplayID {} ; "
-      "retenus pic {} et noir {} ; DisplayID d'abord donnerait pic {} et noir {}",
+      "; EDID, two sources: CTA peak {} and DisplayID {}, CTA black {} and DisplayID {}; "
+      "kept peak {} and black {}; DisplayID first would give peak {} and black {}",
       nits(d.cta_peak_nits, 0), nits(d.displayid_peak_nits, 0), nits(d.cta_min_nits, 5),
       nits(d.displayid_min_nits, 5), nits(d.peak_nits, 0), nits(d.min_nits, 5),
       nits(d.displayid_peak_nits ? d.displayid_peak_nits : d.cta_peak_nits, 0),

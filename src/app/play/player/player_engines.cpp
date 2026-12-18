@@ -69,17 +69,16 @@ bool keep_drop(const SDL_Event& event, std::optional<std::filesystem::path>& dro
   // The video already being prepared (an impatient second double-click): nothing to change, the build in
   // progress, minutes of work, must not be destroyed to start again on the same file.
   if (drop->kind == DropKind::Video && same_video_file(drop->path, current)) {
-    log_channel("app")->info("vidéo glissée déjà en préparation, ignorée : {}",
+    log_channel("app")->info("dropped video already being prepared, ignored: {}",
                              core::to_utf8(drop->path.filename()));
     return false;
   }
   if (drop->kind != DropKind::Video) {
-    log_channel("app")->info("fichier glissé pendant une construction, écarté : {}",
+    log_channel("app")->info("file dropped during a build, set aside: {}",
                              core::to_utf8(drop->path.filename()));
     return false;
   }
-  log_channel("app")->info("vidéo glissée pendant une construction : {}",
-                           core::to_utf8(drop->path.filename()));
+  log_channel("app")->info("video dropped during a build: {}", core::to_utf8(drop->path.filename()));
   dropped_video = drop->path;
   return true;
 }
@@ -126,7 +125,7 @@ std::string prepared_line(const std::vector<PreparedStep>& done) {
 // The build estimate in the log, made for Vulkan's plans: under CUDA, nothing is built.
 std::string planned_build(const EngineLabel& engine) {
   if (engine.backend == "cuda") return {};
-  return std::format(" (construction prévue {:.0f} s)", engine.expected_s);
+  return std::format(" (build planned {:.0f} s)", engine.expected_s);
 }
 
 // Main's waiting rounds during an engine build: the window stays alive and the overlay shows the preparation.
@@ -148,7 +147,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
   while (true) {
     if (std::exchange(open_settings, false)) actions.emplace_back(ToggleSettings{});
     if (watch_now) {
-      log_channel("app")->info("construction de {} annulée : la vidéo part sans ce moteur", engine.name);
+      log_channel("app")->info("build of {} cancelled: the video starts without this engine", engine.name);
       return std::unexpected(Refusal{.code = RefusalCode::Cancelled,
                                      .detail = i18n::tr("engine build cancelled"),
                                      .key = std::string(kWatchNowKey)});
@@ -175,7 +174,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
     if (auto result = build.result()) {
       if (!*result) return std::unexpected(std::move(result->error()));
       const double took = progress.elapsed_seconds(host_now_us());
-      log_channel("app")->info("moteur {} prêt en {:.1f} s{}", engine.name, took, planned_build(engine));
+      log_channel("app")->info("engine {} ready in {:.1f} s{}", engine.name, took, planned_build(engine));
       if (took >= kMeasuredBuildS && !(*result)->reused) built_s = took;  // a reread is not measured
       return std::optional(std::move(**result));
     }
@@ -203,7 +202,7 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
       if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(now, view, &actions)}); !shown) {
         if (shown.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(shown.error()));
         if (!show_failed)
-          log_channel("app")->warn("préparation de {} : image non présentée ({})", engine.name,
+          log_channel("app")->warn("preparing {}: frame not presented ({})", engine.name,
                                    shown.error().detail);
         show_failed = true;
       }
@@ -219,13 +218,13 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
 
 Refusal dropped_video_refusal() {
   return Refusal{.code = RefusalCode::Cancelled,
-                 .detail = "préparation arrêtée : une autre vidéo a été glissée",
+                 .detail = "preparation stopped: another video was dropped",
                  .key = std::string(kDroppedVideoKey)};
 }
 
 Refusal settings_changed_refusal() {
   return Refusal{.code = RefusalCode::Cancelled,
-                 .detail = "préparation arrêtée : un réglage du menu rouvre la vidéo",
+                 .detail = "preparation stopped: a menu setting reopens the video",
                  .key = std::string(kSettingsChangedKey)};
 }
 
@@ -250,8 +249,8 @@ gpu::BackendLog backend_log() {
       case gpu::BackendLogLevel::Info:
         channel->info("{}", message);
         // The start of lanes.cpp's sentence (create_lanes): in the report and on screen.
-        if (message.starts_with("une seule voie de calcul")) {
-          note_report_fact("Voies CUDA", message);
+        if (message.starts_with("a single compute lane")) {
+          note_report_fact("CUDA lanes", message);
           g_single_lane = true;
         }
         break;
@@ -268,7 +267,7 @@ gpu::BackendLog backend_log() {
 void show_loading(PlaceboScreen& screen, PlayerUi& ui, i18n::Translated label) {
   const PrepareView view{.label = std::move(label)};
   if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(host_now_us(), view)}); !shown)
-    log_channel("app")->warn("préparation : {}", shown.error().detail);
+    log_channel("app")->warn("preparation: {}", shown.error().detail);
 }
 
 // --- Building and loading an engine ---
@@ -301,7 +300,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
                     .wake = &LoopWake::push,
                     .wake_context = &ready});
   if (!build) return std::unexpected(std::move(build.error()));
-  note_crash_stage(std::format("construction du moteur {} ({})", label.name, label.backend));
+  note_crash_stage(std::format("building engine {} ({})", label.name, label.backend));
   std::optional<double> built_s;
   auto artifact = wait_engine(**build, p.screen, p.ui, label, p.details, p.snapshot, p.dropped_video,
                               p.options.file, p.loading, built_s, p.prepared);
@@ -319,15 +318,15 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
     if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
       log_channel("app")->info(
-          "moteur {} : précision réduite sur {} couche(s), {:.1f} dB contre le calcul en "
-          "float, sans avis à l'écran",
+          "engine {}: reduced precision on {} layer(s), {:.1f} dB against the computation in "
+          "float, no notice on screen",
           label.name, precision.layers, precision.loss_db);
     else
       p.notice = p.notice.empty() ? reduced : p.notice + i18n::Translated::data(" · ") + reduced;
   }
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading the engines"));
   backend.use_lane(lane);
-  note_crash_stage(std::format("chargement du moteur {} ({})", label.name, label.backend));
+  note_crash_stage(std::format("loading engine {} ({})", label.name, label.backend));
   // backend and artifact belong to the caller: the close button waits for the load to finish (a few seconds)
   // instead of letting the thread read them destroyed.
   auto loaded = run_pumped_borrowing<std::unique_ptr<gpu::Engine>>(
@@ -346,7 +345,7 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
   const bool native =
       even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
   if (!native && caps.name == "cuda")
-    log_channel("app")->info("SPAN natif : pas sur cette carte ou ce modèle, l'étage passe sans lui");
+    log_channel("app")->info("native SPAN: not on this card or this model, the stage runs without it");
   // INT8 under Vulkan only: native CUDA is already faster in FP16 (docs/engines.md).
   const bool int8 = caps.name == "vulkan" && caps.int8;
   return {.native16 = native, .int8 = int8};
@@ -383,10 +382,10 @@ namespace {
 void note_drba_fallback(const std::optional<DrbaModel>& found, int work_height) {
   if (!found || !found->fallback) return;
   const bool half = found->align == kDistilDrbaHalfAlign;
-  log_channel("app")->warn("DistilDRBA à {} lignes : {} manque, {} à la place ({})", work_height,
+  log_channel("app")->warn("DistilDRBA at {} lines: {} missing, {} instead ({})", work_height,
                            half ? kDistilDrbaFile : kDistilDrbaHalfFile,
                            half ? kDistilDrbaHalfFile : kDistilDrbaFile,
-                           half ? "mouvement estimé moins finement" : "plus lent");
+                           half ? "motion estimated less finely" : "slower");
 }
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
@@ -396,7 +395,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
   // fixed (the precision level changes nothing there).
   if (!found)
     return std::unexpected(
-        Refusal{RefusalCode::FormatUnsupported, "DistilDRBA CUDA direct : poids introuvables"});
+        Refusal{RefusalCode::FormatUnsupported, "direct CUDA DistilDRBA: weights not found"});
   align = found->align;
   const auto g = kernels::rife_geometry(work_width, work_height, align);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
@@ -486,7 +485,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     } else {
       if (!engine_may_retry(derived.error())) return std::unexpected(std::move(derived.error()));
       *motion = false;
-      log_channel("app")->warn("DistilDRBA mouvement indisponible ({}) : l'image du graphe",
+      log_channel("app")->warn("DistilDRBA motion unavailable ({}): the graph's frame",
                                derived.error().detail);
       if (image_elsewhere) {
         Refusal elsewhere{RefusalCode::FeatureUnavailable, derived.error().detail};

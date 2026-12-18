@@ -174,7 +174,7 @@ std::int64_t FreeGrid::steady_step(std::int64_t step, std::int64_t vsync) {
 std::expected<void, Refusal> FreeGrid::flush(std::uint32_t epoch) {
   if (epoch < epoch_) {
     return std::unexpected(
-        Refusal{RefusalCode::SequenceOrder, std::format("époque {} antérieure à {}", epoch, epoch_)});
+        Refusal{RefusalCode::SequenceOrder, std::format("epoch {} older than {}", epoch, epoch_)});
   }
   epoch_ = epoch;
   reset();

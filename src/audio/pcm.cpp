@@ -24,13 +24,13 @@ std::int64_t scale_time(std::int64_t value, std::int64_t num, std::int64_t den) 
 std::expected<PcmFormat, Refusal> checked(PcmFormat format) {
   if (format.channels < limits::kMinChannels || format.channels > limits::kMaxChannels) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
-                                   std::format("audio.channels = {}, attendu de {} à {}", format.channels,
+                                   std::format("audio.channels = {}, expected {} to {}", format.channels,
                                                limits::kMinChannels, limits::kMaxChannels)});
   }
   if (format.sample_rate < limits::kMinSampleRate || format.sample_rate > limits::kMaxSampleRate) {
     return std::unexpected(
         Refusal{RefusalCode::FieldOutOfRange,
-                std::format("audio.sample_rate = {}, attendu de {} à {}", format.sample_rate,
+                std::format("audio.sample_rate = {}, expected {} to {}", format.sample_rate,
                             limits::kMinSampleRate, limits::kMaxSampleRate)});
   }
   return format;

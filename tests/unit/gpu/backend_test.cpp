@@ -262,8 +262,8 @@ TEST_CASE("GuardedBackend : une exception du backend devient un refus", "[backen
   const auto has = [&](std::string_view text) {
     return std::ranges::any_of(logged, [&](const std::string& line) { return line.contains(text); });
   };
-  CHECK(has("capabilities : caps"));
-  CHECK(has("match : match"));
+  CHECK(has("capabilities: caps"));
+  CHECK(has("match: match"));
   CHECK(guarded.match(DeviceUuid{}) == DeviceMatch::Unknown);
   CHECK(guarded.kernels() == nullptr);
   guarded.use_lane(Lane{});
@@ -271,9 +271,9 @@ TEST_CASE("GuardedBackend : une exception du backend devient un refus", "[backen
   const auto signalled = guarded.signal();
   REQUIRE_FALSE(signalled);
   CHECK(signalled.error().code == RefusalCode::VendorCallFailed);
-  CHECK(signalled.error().detail == "signal : signal");
+  CHECK(signalled.error().detail == "signal: signal");
   const auto allocated = guarded.alloc_tensor(TensorType::F16, Shape{{1, 3, 8, 8}});
   REQUIRE_FALSE(allocated);
-  CHECK(allocated.error().detail == "alloc_tensor : exception inconnue");
+  CHECK(allocated.error().detail == "alloc_tensor: unknown exception");
   CHECK_FALSE(guarded.load(Artifact{}));
 }

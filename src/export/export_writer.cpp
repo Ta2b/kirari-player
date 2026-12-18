@@ -68,14 +68,13 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
     // with NVENC the first time and reads it in place.
     if (s.encoder->upload() != Upload::Cuda || s.encoder->frames_context() == nullptr) {
       if (picture.release) picture.release();
-      return std::unexpected(
-          Refusal{RefusalCode::EncodeFailed, "image en mémoire CUDA pour un encodeur hôte"});
+      return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame in CUDA memory for a host encoder"});
     }
     frame.format = s.encoder->context().pix_fmt;
     frame.hw_frames_ctx = av_buffer_ref(s.encoder->frames_context());
     if (frame.hw_frames_ctx == nullptr) {
       if (picture.release) picture.release();
-      return std::unexpected(Refusal{RefusalCode::EncodeFailed, "image : mémoire"});
+      return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
     }
   }
   frame.width = s.width;
@@ -85,7 +84,7 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
       av_buffer_create(picture.planes[0], picture.bytes, release_picture, release, AV_BUFFER_FLAG_READONLY);
   if (frame.buf[0] == nullptr) {
     release_picture(release, nullptr);
-    return std::unexpected(Refusal{RefusalCode::EncodeFailed, "image : mémoire"});
+    return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
   }
   for (std::size_t p = 0; p < picture.planes.size(); ++p) {
     frame.data[p] = picture.planes[p];
@@ -99,12 +98,12 @@ std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::in
                                                  spdlog::logger& log) {
   const std::int64_t pts = av_sat_add64(source_pts, s.muxer.start_us());
   if (source_pts == kNoPts || pts == kNoPts)
-    return refuse(RefusalCode::EncodeFailed, "image : horodatage de présentation invalide");
+    return refuse(RefusalCode::EncodeFailed, "frame: invalid presentation timestamp");
   if (!s.any || pts > s.last_pts) return pts;
   if (s.last_pts == std::numeric_limits<std::int64_t>::max())
-    return refuse(RefusalCode::EncodeFailed, "image : plus de pas après le dernier horodatage");
+    return refuse(RefusalCode::EncodeFailed, "frame: no step left after the last timestamp");
   if (s.shifted++ == 0)
-    log.warn("image à {} µs, pas après la précédente ({} µs) : décalée à {} µs", pts, s.last_pts,
+    log.warn("frame at {} µs, not after the previous one ({} µs): moved to {} µs", pts, s.last_pts,
              s.last_pts + 1);
   return s.last_pts + 1;
 }
@@ -254,7 +253,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     return written;
   };
   const auto fail = [&](Refusal refusal) {
-    log->error("export arrêté : {} {}", name(refusal.code), refusal.detail);
+    log->error("export stopped: {} {}", name(refusal.code), refusal.detail);
     const std::scoped_lock lock(mutex_);
     if (!failure_) failure_ = std::move(refusal);
     done_ = true;
@@ -269,7 +268,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     const std::int64_t gap = next_pts - from;
     for (std::int64_t k = 1; k <= repeats && !stop.stop_requested(); ++k) {
       FramePtr copy(av_frame_clone(s.last.get()));  // one more reference on the same memory
-      if (!copy) return std::unexpected(Refusal{RefusalCode::EncodeFailed, "image : mémoire"});
+      if (!copy) return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
       copy->pts = from + av_rescale_rnd(gap, k, repeats + 1, AV_ROUND_DOWN);
       copy->duration = gap / (repeats + 1);
       s.last_pts = copy->pts;
@@ -280,7 +279,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     return {};
   };
   FramePtr frame(av_frame_alloc());
-  if (!frame) return fail(Refusal{RefusalCode::EncodeFailed, "image : mémoire"});
+  if (!frame) return fail(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
   while (true) {
     Picture picture;
     {
@@ -316,7 +315,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     if (s.fps_num > 0) frame->duration = av_rescale(1'000'000, s.fps_den, s.fps_num);
     if (s.constant_rate) {
       s.last.reset(av_frame_clone(frame.get()));
-      if (!s.last) return fail(Refusal{RefusalCode::EncodeFailed, "image : mémoire"});
+      if (!s.last) return fail(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
     }
     auto encoded = s.encoder->encode(frame.get(), sink);
     av_frame_unref(frame.get());
@@ -331,9 +330,9 @@ void ExportWriter::run(const std::stop_token& stop) {
     const std::scoped_lock lock(mutex_);
     warning_ = s.muxer.copy_error();
   }
-  log->info("export écrit : {} images dont {} répétées, {} Mo, {}", frames_.load(), repeated_.load(),
+  log->info("export written: {} frames of which {} repeated, {} MB, {}", frames_.load(), repeated_.load(),
             bytes_.load() / 1'000'000, core::to_utf8(output_));
-  if (s.shifted > 0) log->warn("{} images reçues à un instant déjà passé, décalées", s.shifted);
+  if (s.shifted > 0) log->warn("{} frames received at an instant already past, moved", s.shifted);
   const std::scoped_lock lock(mutex_);
   done_ = true;
   wake_.notify_all();

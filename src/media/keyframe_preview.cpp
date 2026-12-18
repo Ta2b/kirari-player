@@ -66,14 +66,13 @@ std::uint8_t to_byte(double value) {
 }  // namespace
 
 std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width) {
-  if (yuv::is_hdr(frame.color))
-    return refuse(RefusalCode::FormatUnsupported, "vidéo HDR : pas de vignette en sRGB");
+  if (yuv::is_hdr(frame.color)) return refuse(RefusalCode::FormatUnsupported, "HDR video: no sRGB thumbnail");
   const std::optional<yuv::Layout> layout = yuv::layout_of(frame.format);
-  if (!layout) return refuse(RefusalCode::FormatUnsupported, "format de pixel non pris pour une vignette");
+  if (!layout) return refuse(RefusalCode::FormatUnsupported, "pixel format not supported for a thumbnail");
   if (frame.data == nullptr || frame.data->memory() != FrameMemory::Host)
-    return refuse(RefusalCode::FormatUnsupported, "image décodée hors de la mémoire hôte");
+    return refuse(RefusalCode::FormatUnsupported, "decoded frame outside host memory");
   if (frame.width < 2 || frame.height < 2 || width < 2)
-    return refuse(RefusalCode::FormatUnsupported, "image trop petite pour une vignette");
+    return refuse(RefusalCode::FormatUnsupported, "frame too small for a thumbnail");
 
   PreviewImage out;
   out.width = std::min(width, frame.width);
@@ -158,9 +157,9 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
       video = &track;
       break;
     }
-  if (video == nullptr) return refuse(RefusalCode::TrackUnavailable, "aucune piste vidéo dans ce fichier");
+  if (video == nullptr) return refuse(RefusalCode::TrackUnavailable, "no video track in this file");
   if (const auto color = track_color(*video); color && yuv::is_hdr(*color))
-    return refuse(RefusalCode::FormatUnsupported, "vidéo HDR : pas de vignette en sRGB");
+    return refuse(RefusalCode::FormatUnsupported, "HDR video: no sRGB thumbnail");
   const int track = video->index;
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
@@ -183,7 +182,7 @@ std::int64_t KeyframePreview::duration_us() const {
 std::expected<PreviewImage, Refusal> KeyframePreview::at(std::int64_t target_us) {
   const std::optional<DecodedFrame> frame = keyframe_at(state_->demuxer, state_->decoder, state_->track,
                                                         std::max<std::int64_t>(target_us, 0), state_->stop);
-  if (!frame) return refuse(RefusalCode::DecodeFailed, "image clé illisible");
+  if (!frame) return refuse(RefusalCode::DecodeFailed, "unreadable keyframe");
   return preview_of(*frame, state_->width);
 }
 

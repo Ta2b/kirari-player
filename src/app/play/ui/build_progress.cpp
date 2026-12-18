@@ -13,10 +13,10 @@ namespace kirari::app::play {
 // --- Translated steps ---
 
 std::string build_stage_text(std::string_view stage) {
-  // The Vulkan builder's steps (gpu/vulkan/backend/net/build.cpp, tune/gate.cpp) are stated in French for the
-  // log: the screen shows their meaning.
-  if (stage.starts_with("noyaux : ")) return i18n::tr("Measuring kernels");
-  if (stage.starts_with("porte : ")) return i18n::tr("Checking quality");
+  // The Vulkan builder's steps (gpu/vulkan/backend/net/build.cpp, tune/gate.cpp) are worded for the log: the
+  // screen shows their meaning.
+  if (stage.starts_with("kernels: ")) return i18n::tr("Measuring kernels");
+  if (stage.starts_with("gate: ")) return i18n::tr("Checking quality");
   return std::string(stage);
 }
 
@@ -50,7 +50,7 @@ BuildProgress::BuildProgress(double expected_seconds, std::int64_t started_us)
 void BuildProgress::marker(float fraction, std::string_view stage) {
   // The steps that tell the real progress: the kernel measurement and Vulkan's quality gate (weighted by the
   // cost of the measured layers).
-  const bool vulkan = stage.starts_with("noyaux : ") || stage.starts_with("porte : ");
+  const bool vulkan = stage.starts_with("kernels: ") || stage.starts_with("gate: ");
   if (vulkan && fraction > 0.10F) stepped_ = true;
   // Without them, only the start and end markers serve as a floor.
   if (!stepped_ && fraction > 0.10F && fraction < 0.95F) return;

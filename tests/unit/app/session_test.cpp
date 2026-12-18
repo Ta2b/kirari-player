@@ -579,7 +579,7 @@ TEST_CASE("Statistiques masquées par défaut ; les refus ne vont qu'aux statist
   rig.screen.now_us += 300'000;
   rig.tick();
   REQUIRE_FALSE(rig.screen.shown.back().osd.empty());
-  CHECK(rig.screen.shown.back().osd.back() == "audio : AudioDecodeFailed paquet");
+  CHECK(rig.screen.shown.back().osd.back() == "audio: AudioDecodeFailed paquet");
 }
 
 TEST_CASE("Les mesures s'affichent une par une, dans l'ordre de l'OSD", "[app][session]") {

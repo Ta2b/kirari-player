@@ -87,9 +87,9 @@ void finish_after_close(std::string_view name, const std::function<bool()>& fini
     SDL_free(static_cast<void*>(windows));
   }
   if (finished()) return;
-  log_channel("app")->info("{} : fenêtre fermée, fin du travail attendue", name);
+  log_channel("app")->info("{}: window closed, waiting for the work to end", name);
   const CloseWatch stuck(kCloseWaitLimit, [what = std::string(name)] {
-    exit_stuck(std::format("{} : fenêtre fermée, travail bloqué depuis {} s", what, kCloseWaitLimit.count()));
+    exit_stuck(std::format("{}: window closed, work blocked for {} s", what, kCloseWaitLimit.count()));
   });
   while (!finished()) {
     if (video) pump_window_events();

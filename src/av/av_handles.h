@@ -45,7 +45,7 @@ inline constexpr AVRational kMicroseconds{1, 1'000'000};
 
 // Named refusal: "where: FFmpeg text".
 inline std::unexpected<Refusal> refuse_av(RefusalCode code, std::string_view where, int error) {
-  return refuse(code, std::format("{} : {}", where, av_error_text(error)));
+  return refuse(code, std::format("{}: {}", where, av_error_text(error)));
 }
 
 }  // namespace kirari::av

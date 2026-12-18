@@ -21,7 +21,7 @@ template <class Body>
 std::jthread background_thread(std::string_view name, Body body) {
   auto started = start_thread(
       name, ThreadReport([where = std::string(name)](const Refusal& refused) {
-        log_channel("app")->warn("fil {} : {}", where, refused.detail);  // i18n-ok: log
+        log_channel("app")->warn("thread {}: {}", where, refused.detail);  // i18n-ok: log
       }),
       [body = std::move(body)](const std::stop_token& stop, const ThreadReport&) mutable { body(stop); });
   if (started) return std::move(*started);

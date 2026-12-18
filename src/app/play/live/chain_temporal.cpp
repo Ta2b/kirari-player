@@ -52,14 +52,12 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   const int net_height = half ? c.work.height / 2 : c.work.height;
   const int net_width = half ? c.work.width / 2 : c.work.width;
   if (!kernels::tfix_size_valid(net_height, net_width)) {
-    log->info(
-        "stabilisation temporelle : réseau {}x{} hors des noyaux fusionnés, graphe à cache de l'encodeur",
-        net_width, net_height);
+    log->info("temporal stabilization: network {}x{} outside the fused kernels, encoder cache graph",
+              net_width, net_height);
     return FusedLoad::Declined;
   }
   if (inner.refused(ChainStage::Upscale, key) != nullptr) {
-    log->info(
-        "stabilisation temporelle fusionnée refusée plus tôt dans la séance : graphe à cache de l'encodeur");
+    log->info("fused temporal stabilization refused earlier in the session: encoder cache graph");
     return FusedLoad::Declined;
   }
   const gpu::Shape shape{.dims = {1, kernels::kTfixImage, c.work.height, c.work.width}};
@@ -86,8 +84,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
       stopped = std::move(refusal);
       return FusedLoad::Stopped;
     }
-    log->warn("stabilisation temporelle fusionnée refusée ({}) : graphe à cache de l'encodeur",
-              refusal.detail);
+    log->warn("fused temporal stabilization refused ({}): encoder cache graph", refusal.detail);
     inner.failed(ChainStage::Upscale, key, refusal);
     return FusedLoad::Declined;
   };
@@ -101,7 +98,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
   if ((**encoder)->input_names().size() != 1 || (**window)->input_names().size() != frames) {
     return declined(
         Refusal{RefusalCode::ModelMismatch,
-                std::format("{} et {} entrées au lieu de 1 et {}", (**encoder)->input_names().size(),
+                std::format("{} and {} inputs instead of 1 and {}", (**encoder)->input_names().size(),
                             (**window)->input_names().size(), frames)});
   }
   c.temporal_fix = std::move(**window);
@@ -138,9 +135,8 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   if (!*engine) return false;  // window closed during the build
   const int inputs = 2 * kTemporalFixFrames;
   if ((**engine)->input_names().size() != static_cast<std::size_t>(inputs)) {
-    return refused(
-        Refusal{RefusalCode::ModelMismatch,
-                std::format("{} entrées au lieu de {}", (**engine)->input_names().size(), inputs)});
+    return refused(Refusal{RefusalCode::ModelMismatch,
+                           std::format("{} inputs instead of {}", (**engine)->input_names().size(), inputs)});
   }
   auto encoder_graph = temporal_fix_encoder(found, half, paths::derived_models(p.paths));
   if (!encoder_graph) return refused(encoder_graph.error());
@@ -148,14 +144,14 @@ TemporalLoad load_graph(Player& p, const gpu::BackendInit& init, ChainEngines& c
   if (!encoder) return refused(encoder.error());
   if (!*encoder) return false;
   if ((**encoder)->input_names().size() != 1) {
-    return refused(Refusal{RefusalCode::ModelMismatch, std::format("encodeur à {} entrées au lieu d'une",
+    return refused(Refusal{RefusalCode::ModelMismatch, std::format("encoder with {} inputs instead of one",
                                                                    (**encoder)->input_names().size())});
   }
   c.temporal_fix = std::move(**engine);
   c.temporal_encoder = std::move(**encoder);
   c.temporal_features = onnx::feature_channels(temporal_fix_cache(half));
-  log->info("stabilisation temporelle {} : {} en {}x{}{}", name(fix), core::to_utf8(found.filename()),
-            c.work.width, c.work.height, half ? ", réseau à demi-taille" : "");
+  log->info("temporal stabilization {}: {} at {}x{}{}", name(fix), core::to_utf8(found.filename()),
+            c.work.width, c.work.height, half ? ", half-size network" : "");
   return true;
 }
 
@@ -176,36 +172,36 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   const bool on_cuda = c.backend_name == "cuda";
   if (!on_cuda && c.backend_name != "vulkan") {
     log->info(
-        "stabilisation temporelle : le moteur {} ne la fait pas tourner (CUDA ou Vulkan), lecture sans "
-        "elle",
+        "temporal stabilization: engine {} does not run it (CUDA or Vulkan), playing without "
+        "it",
         c.backend_name);
     return true;
   }
   const std::vector<std::filesystem::path> dirs = temporal_fix_dirs(p.paths);
   const std::optional<std::filesystem::path> found = find_temporal_fix(fix, dirs);
   if (!found) {
-    log->warn("stabilisation temporelle : {} introuvable dans les modèles ({}), lecture sans elle",
+    log->warn("temporal stabilization: {} not found in the models ({}), playing without it",
               level_of(fix).model, kTemporalFixDir);
     return true;
   }
   const std::string key = inner_key(settings.temporal_fix_full ? "temporal-fix-full" : "temporal-fix",
                                     library, *found, c.work.width, c.work.height);
   if (inner.refused(ChainStage::Upscale, key) != nullptr) {
-    log->info("stabilisation temporelle refusée plus tôt dans la séance : lecture sans elle");
+    log->info("temporal stabilization refused earlier in the session: playing without it");
     return true;
   }
   const auto refused = [&](const Refusal& refusal) -> TemporalLoad {
     if (!engine_may_retry(refusal))
       return std::unexpected(
           StageFailure{.refusal = refusal, .stage = ChainStage::Upscale, .temporal_fix = true});
-    log->warn("stabilisation temporelle refusée ({}) : lecture sans elle", refusal.detail);
+    log->warn("temporal stabilization refused ({}): playing without it", refusal.detail);
     inner.failed(ChainStage::Upscale, key, refusal);
     return true;
   };
   const bool half = !settings.temporal_fix_full;
   if (!temporal_fix_fits(c.work.width, c.work.height, half)) {
-    log->info("stabilisation temporelle : taille de travail {}x{} impaire{}, lecture sans elle", c.work.width,
-              c.work.height, half ? " à demi-taille" : "");
+    log->info("temporal stabilization: odd work size {}x{}{}, playing without it", c.work.width,
+              c.work.height, half ? " at half size" : "");
     if (p.notice.empty())
       p.notice = i18n::ui_tr("Temporal stabilization unavailable at this work size: playing without it");
     return true;
@@ -217,9 +213,8 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   std::optional<Refusal> stopped;
   switch (load_fused(p, init, c, *found, half, inner, fused_key, stopped)) {
     case FusedLoad::Loaded:
-      log->info("stabilisation temporelle {} fusionnée : {} en {}x{}{}", name(fix),
-                core::to_utf8(found->filename()), c.work.width, c.work.height,
-                half ? ", réseau à demi-taille" : "");
+      log->info("fused temporal stabilization {}: {} at {}x{}{}", name(fix), core::to_utf8(found->filename()),
+                c.work.width, c.work.height, half ? ", half-size network" : "");
       return true;
     case FusedLoad::Stopped:
       return refused(*stopped);
@@ -231,8 +226,8 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   // Native CUDA: no graph as a fallback, playback goes on without stabilization.
   if (on_cuda) {
     log->warn(
-        "stabilisation temporelle fusionnée refusée, sans graphe de secours en CUDA natif : lecture sans "
-        "elle");
+        "fused temporal stabilization refused, without a fallback graph in native CUDA: playing without "
+        "it");
     return true;
   }
   return load_graph(p, init, c, *found, fix, half, refused);

@@ -51,7 +51,7 @@ std::expected<std::string, Refusal> format_accounts(const ListAccounts& accounts
     const auto& account = accounts.of(service);
     if (!account) continue;
     if (!plausible_token(account->token) || (!account->refresh.empty() && !plausible_token(account->refresh)))
-      return refuse(RefusalCode::FieldOutOfRange, "jeton de liste : caractères inattendus");
+      return refuse(RefusalCode::FieldOutOfRange, "list token: unexpected characters");
     text += std::format("{}\t{}\t{}\t{}\t{}\n", service_key(service), account->token, account->refresh,
                         account->expires_s, tsv::one_line(account->user));
   }

@@ -54,9 +54,9 @@ void SeriesLookup::run(const std::stop_token& stop) {
     auto asked = ask_series(search, stop);
     if (asked) {
       if (*asked)
-        log_channel("app")->info("AniList : « {} » est « {} »", search, (*asked)->title);
+        log_channel("app")->info("AniList: \"{}\" is \"{}\"", search, (*asked)->title);
       else
-        log_channel("app")->info("AniList : « {} » inconnu", search);
+        log_channel("app")->info("AniList: \"{}\" unknown", search);
       const std::scoped_lock lock(mutex_);
       series_ = std::move(*asked);
       settled_ = true;
@@ -65,7 +65,7 @@ void SeriesLookup::run(const std::stop_token& stop) {
     }
     if (asked.error().code == RefusalCode::Cancelled) return;
     const std::chrono::seconds delay = series_retry_delay(++failures);
-    log_channel("app")->info("AniList : {} ; nouvel essai dans {} s", asked.error().detail, delay.count());
+    log_channel("app")->info("AniList: {}; retrying in {} s", asked.error().detail, delay.count());
     std::unique_lock lock(mutex_);
     changed_.wait_for(lock, stop, delay, [] { return false; });
   }

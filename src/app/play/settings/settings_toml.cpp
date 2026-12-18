@@ -49,7 +49,7 @@ std::expected<PlaySettings, Refusal> parse_settings(std::string_view toml_text) 
   toml::parse_result parsed = toml::parse(toml_text);
   if (!parsed) {
     return refuse(RefusalCode::ProfileUnreadable,
-                  std::format("play.toml ligne {} : {}", parsed.error().source().begin.line,
+                  std::format("play.toml line {}: {}", parsed.error().source().begin.line,
                               parsed.error().description()));
   }
   return settings_from_table(parsed.table());
@@ -62,7 +62,7 @@ std::expected<PlaySettings, Refusal> parse_settings_lenient(std::string_view tom
   toml::parse_result parsed = toml::parse(toml_text);
   if (!parsed) {
     return refuse(RefusalCode::ProfileUnreadable,
-                  std::format("play.toml ligne {} : {}", parsed.error().source().begin.line,
+                  std::format("play.toml line {}: {}", parsed.error().source().begin.line,
                               parsed.error().description()));
   }
   toml::table root = std::move(parsed).table();
@@ -160,9 +160,8 @@ std::expected<std::optional<std::string>, Refusal> read_file(const std::filesyst
   constexpr std::uintmax_t kMaxBytes = std::uintmax_t{1} << 20;
   std::error_code size_error;
   if (const auto size = std::filesystem::file_size(path, size_error); !size_error && size > kMaxBytes)
-    return refuse(RefusalCode::FileUnreadable,
-                  std::format("{} : {} octets, au-delà de {} (pas un fichier de réglages)",
-                              core::to_utf8(path), size, kMaxBytes));
+    return refuse(RefusalCode::FileUnreadable, std::format("{}: {} bytes, beyond {} (not a settings file)",
+                                                           core::to_utf8(path), size, kMaxBytes));
   constexpr int kAttempts = 4;
   constexpr auto kPause = std::chrono::milliseconds(120);
   auto text = core::read_text_file_if_present(path);
@@ -197,9 +196,9 @@ std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path
   aside += std::format(".invalide-{:%Y%m%d-%H%M%S}", now);
   std::filesystem::copy_file(path, aside, std::filesystem::copy_options::overwrite_existing, error);
   if (error)
-    return refuse(RefusalCode::FileUnwritable, std::format("{} : copie de l'ancien fichier impossible ({})",
-                                                           core::to_utf8(path), error.message()));
-  log_channel("app")->warn("{} invalide : copie gardée dans {}", core::to_utf8(path.filename()),
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("{}: cannot copy the old file ({})", core::to_utf8(path), error.message()));
+  log_channel("app")->warn("{} invalid: copy kept in {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
   prune_invalid_copies(path, kKept);  // the common cap, here that of this file
   return {};
@@ -232,12 +231,12 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
     // would overwrite it; nothing is erased.
     if (moved) {
       if (const auto copied = core::write_text_atomically(kept, text); !copied) {
-        log_channel("app")->warn("{} : ancienne version {}, ni renommée ni copiée ({}) ; réglages par défaut",
+        log_channel("app")->warn("{}: old version {}, neither renamed nor copied ({}); default settings",
                                  core::to_utf8(path.filename()), version, copied.error().detail);
         return PlaySettings{};
       }
     }
-    log_channel("app")->info("{} : ancienne version {}, mise de côté sous {} ; réglages par défaut",
+    log_channel("app")->info("{}: old version {}, set aside as {}; default settings",
                              core::to_utf8(path.filename()), version, core::to_utf8(kept.filename()));
     return PlaySettings{};
   }
@@ -247,16 +246,16 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
     // The version read: a more recent one keeps its keys at rewrite, and is reported in the log.
     if (const auto version = parsed.table()["version"].value<std::int64_t>();
         version && *version > kSettingsVersion)
-      log_channel("app")->warn("{} : version {} plus récente que {}, clés inconnues gardées",
+      log_channel("app")->warn("{}: version {} newer than {}, unknown keys kept",
                                core::to_utf8(path.filename()), *version, kSettingsVersion);
   }
   for (const std::string& why : dropped)
-    log_channel("app")->warn("{} : valeur écartée, défaut gardé ({})", core::to_utf8(path.filename()), why);
+    log_channel("app")->warn("{}: value set aside, default kept ({})", core::to_utf8(path.filename()), why);
   if (ignored != nullptr) *ignored = std::move(dropped);
   if (!settings)
     return std::unexpected(
         Refusal{.code = settings.error().code,
-                .detail = std::format("{} : {}", core::to_utf8(path), settings.error().detail),
+                .detail = std::format("{}: {}", core::to_utf8(path), settings.error().detail),
                 .key = settings.error().key});
   if (toml::parse_result seen_now = toml::parse(format_settings(*settings)); seen_now)
     remember(path, std::move(seen_now).table());
@@ -311,8 +310,7 @@ std::expected<void, Refusal> save_settings(const std::filesystem::path& path, co
   SaveOrder& order = save_order();
   const std::scoped_lock lock(order.mutex);
   if (const auto at = order.written.find(path); at != order.written.end() && at->second > ticket) {
-    log_channel("app")->debug("{} : écriture plus ancienne que la dernière, sautée",
-                              core::to_utf8(path.filename()));
+    log_channel("app")->debug("{}: write older than the last one, skipped", core::to_utf8(path.filename()));
     return {};
   }
   auto written = save_settings_locked(path, settings);
@@ -330,9 +328,9 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
   if (is_unreadable(path)) {
     if (auto again = read_file(path); !again)
       return refuse(RefusalCode::FileUnwritable,
-                    std::format("{} : illisible au lancement, non réécrit", core::to_utf8(path)));
+                    std::format("{}: unreadable at startup, not rewritten", core::to_utf8(path)));
     set_unreadable(path, false);
-    log_channel("app")->info("{} se lit de nouveau : les changements de la séance y sont écrits",
+    log_channel("app")->info("{} reads again: the session's changes are written to it",
                              core::to_utf8(path.filename()));
     // The session started on the defaults: they are the merge base, and only the values changed since replace
     // the file's.

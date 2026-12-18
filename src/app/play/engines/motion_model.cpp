@@ -27,7 +27,7 @@ std::expected<int, Refusal> scan_input_planes(const std::filesystem::path& rife_
   const std::int64_t planes = inputs.size() == 1 && inputs[0].dims.size() == 4 ? inputs[0].dims[1] : 0;
   if (!kernels::is_rife_input_planes(planes)) {
     return std::unexpected(Refusal{RefusalCode::InputMismatch,
-                                   std::format("{} : entrée RIFE de {} plans, 11 (v1) ou 7 (v2) attendus",
+                                   std::format("{}: RIFE input of {} planes, 11 (v1) or 7 (v2) expected",
                                                core::to_utf8(rife_onnx.filename()), planes)});
   }
   return static_cast<int>(planes);

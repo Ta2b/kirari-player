@@ -172,8 +172,8 @@ std::size_t path_end(std::string_view text, std::size_t at) {
     const char c = text[end];
     if (c == '\n' || c == '"') break;
     const std::string_view rest = text.substr(end);
-    if (rest.starts_with(", ") || rest.starts_with(" : ") || rest.starts_with(" · ") ||
-        rest.starts_with("; "))
+    if (rest.starts_with(", ") || rest.starts_with(": ") || rest.starts_with(" : ") ||
+        rest.starts_with(" · ") || rest.starts_with("; "))
       break;
     if ((opener == '(' && c == ')') || (opener == '\'' && c == '\'')) break;
     // "ep.mkv (24000/1001 fps)": the parenthesis opened after a blank comments on the path, unless it closes

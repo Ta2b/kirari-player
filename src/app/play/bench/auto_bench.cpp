@@ -95,7 +95,7 @@ std::expected<BenchResult, Refusal> parse_bench(std::string_view text) {
   toml::parse_result parsed = toml::parse(text);
   if (!parsed)
     return refuse(RefusalCode::ProfileUnreadable,
-                  std::format("bench.toml : {}", parsed.error().description()));
+                  std::format("bench.toml: {}", parsed.error().description()));
   const toml::table& root = parsed.table();
   // A measurement made with other chains (an older version) does not decide the tier or the explored height;
   // the card's estimate replaces it until the next "kirari bench".
@@ -103,19 +103,19 @@ std::expected<BenchResult, Refusal> parse_bench(std::string_view text) {
   if (const std::int64_t version = root["version"].value_or(std::int64_t{0});
       version < (on_cuda ? kCudaBenchVersion : kBenchVersion))
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("bench.toml : version {} d'une chaîne plus ancienne, ignorée", version));
+                  std::format("bench.toml: version {} of an older chain, ignored", version));
   BenchResult result;
   result.gpu = root["gpu"].value_or(std::string());
   result.driver = root["driver"].value_or(std::string());
   result.date = root["date"].value_or(std::string());
   const std::int64_t level = root["level"].value_or(std::int64_t{-1});
-  if (result.gpu.empty()) return refuse(RefusalCode::FieldOutOfRange, "bench.toml : gpu manque");
+  if (result.gpu.empty()) return refuse(RefusalCode::FieldOutOfRange, "bench.toml: gpu missing");
   if (level < 0 || level >= kTierCount)
-    return refuse(RefusalCode::FieldOutOfRange, "bench.toml : level hors de 0 à 4");
+    return refuse(RefusalCode::FieldOutOfRange, "bench.toml: level outside 0 to 4");
   result.level = static_cast<Tier>(level);
   const std::int64_t height = root["work_height"].value_or(std::int64_t{0});
   if (height < 0 || height > 4320)
-    return refuse(RefusalCode::FieldOutOfRange, "bench.toml : work_height hors plage");
+    return refuse(RefusalCode::FieldOutOfRange, "bench.toml: work_height out of range");
   result.work_height = static_cast<int>(height);
   result.rife_model = root["rife_model"].value_or(std::string());
   result.engine = root["engine"].value_or(std::string());
@@ -176,14 +176,14 @@ std::string format_reading(const BenchReading& reading) {
 std::expected<BenchReading, Refusal> parse_reading(std::string_view text) {
   toml::parse_result parsed = toml::parse(text);
   if (!parsed)
-    return refuse(RefusalCode::ProfileUnreadable, std::format("essai : {}", parsed.error().description()));
+    return refuse(RefusalCode::ProfileUnreadable, std::format("trial: {}", parsed.error().description()));
   const toml::table& root = parsed.table();
   BenchReading reading;
   reading.gpu = root["gpu"].value_or(std::string());
   reading.driver = root["driver"].value_or(std::string());
   const std::int64_t level = root["level"].value_or(std::int64_t{-1});
   if (level < 0 || level >= kTierCount)
-    return refuse(RefusalCode::FieldOutOfRange, "essai : level hors de 0 à 4");
+    return refuse(RefusalCode::FieldOutOfRange, "trial: level outside 0 to 4");
   reading.run.level = static_cast<Tier>(level);
   reading.run.presents = root["presents"].value_or(std::int64_t{0});
   reading.run.dropped = root["dropped"].value_or(std::int64_t{0});

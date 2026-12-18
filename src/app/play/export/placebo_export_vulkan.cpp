@@ -64,13 +64,13 @@ FrameParts parts_of(AVBufferRef& frames, const AVFrame& frame) {
 
 std::expected<void, Refusal> FrameExport::open_vulkan(pl_gpu gpu, AVBufferRef* frames) {
   if (setup_.layout == exporter::Layout::Yuv420p10)
-    return refuse(RefusalCode::FeatureUnavailable, "disposition en trois plans");
+    return refuse(RefusalCode::FeatureUnavailable, "three-plane layout");
   AVBufferRef* ref = av_buffer_ref(frames);
-  if (ref == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "référence du contexte d'images");
+  if (ref == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "frames context reference");
   vulkan_ = VulkanFrames{.frames = ref};
   // A trial frame: its planes must wrap and render; it goes back to the pool.
   exporter::OwnedFrame probe(av_frame_alloc());
-  if (!probe) return refuse(RefusalCode::GpuMemoryExhausted, "image d'essai");
+  if (!probe) return refuse(RefusalCode::GpuMemoryExhausted, "test frame");
   if (av_hwframe_get_buffer(ref, probe.get(), 0) < 0)
     return refuse(RefusalCode::VendorCallFailed, "av_hwframe_get_buffer");
   auto planes = wrap_planes(*vulkan_, gpu, *probe);
@@ -99,7 +99,7 @@ std::expected<std::array<pl_tex, 2>, Refusal> FrameExport::wrap_planes(VulkanFra
   const std::optional<PlaneFormats> formats = plane_formats_of(parts.context->format[0]);
   if (!formats || parts.context->format[1] != VK_FORMAT_UNDEFINED) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("image de l'encodeur au format Vulkan {}, deux plans 4:2:0 attendus",
+                  std::format("encoder frame in Vulkan format {}, two 4:2:0 planes expected",
                               static_cast<int>(parts.context->format[0])));
   }
   VulkanFrames::Wrap wrap{.image = image};
@@ -117,8 +117,8 @@ std::expected<std::array<pl_tex, 2>, Refusal> FrameExport::wrap_planes(VulkanFra
       const bool wrapped = wrap.planes[p] != nullptr;
       for (pl_tex& tex : wrap.planes) pl_tex_destroy(gpu, &tex);
       return refuse(RefusalCode::FeatureUnavailable,
-                    wrapped ? std::format("plan {} de l'encodeur non rendable sur ce GPU", p)
-                            : std::format("plan {} de l'encodeur sans texture libplacebo", p));
+                    wrapped ? std::format("encoder plane {} cannot be rendered on this GPU", p)
+                            : std::format("encoder plane {} without a libplacebo texture", p));
     }
   }
   v.wraps.push_back(wrap);
@@ -132,11 +132,11 @@ FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFr
     return Converted{.freed = s.ring.retire(gpu, frame), .failure = std::move(failure)};
   };
   if (v.pending.size() >= buffers_.size())
-    return given_back(Refusal{RefusalCode::SequenceOrder, "export : aucune image libre"});
+    return given_back(Refusal{RefusalCode::SequenceOrder, "export: no free frame"});
   exporter::OwnedFrame out(av_frame_alloc());
-  if (!out) return given_back(Refusal{RefusalCode::GpuMemoryExhausted, "export : image"});
+  if (!out) return given_back(Refusal{RefusalCode::GpuMemoryExhausted, "export: frame"});
   if (av_hwframe_get_buffer(v.frames, out.get(), 0) < 0)
-    return given_back(Refusal{RefusalCode::VendorCallFailed, "export : av_hwframe_get_buffer"});
+    return given_back(Refusal{RefusalCode::VendorCallFailed, "export: av_hwframe_get_buffer"});
   auto planes = wrap_planes(v, gpu, *out);
   if (!planes) return given_back(std::move(planes.error()));
   const FrameParts parts = parts_of(*v.frames, *out);
@@ -179,7 +179,7 @@ FrameExport::Converted FrameExport::convert_vulkan(VulkanFrames& v, const RingFr
   if (parts.context->unlock_frame != nullptr) parts.context->unlock_frame(parts.frames, parts.image);
   pl_gpu_flush(gpu);  // the signal leaves now: the encoder does not wait for the next frame
   if (!converted.failure && !held)
-    converted.failure = Refusal{RefusalCode::VendorCallFailed, "export : pl_vulkan_hold_ex"};
+    converted.failure = Refusal{RefusalCode::VendorCallFailed, "export: pl_vulkan_hold_ex"};
   if (converted.failure) return converted;
   v.pending.push_back({.frame = std::move(out), .pts_us = frame.pts_us});
   return converted;

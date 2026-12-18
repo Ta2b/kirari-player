@@ -106,9 +106,8 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
   std::size_t scanned = 0;
   for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
     if (++scanned > kMaxScannedEntries) {
-      log_channel("subs")->warn(
-          "recherche des dossiers de sous-titres : {} entrées lues, la suite est ignorée",
-          kMaxScannedEntries);
+      log_channel("subs")->warn("subtitle folder search: {} entries read, the rest is ignored",
+                                kMaxScannedEntries);
       break;
     }
     std::error_code entry;  // an unreadable entry does not stop the walk
@@ -122,8 +121,7 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
          it.increment(error)) {
       if (++scanned > kMaxScannedEntries) {
         const auto log = log_channel("subs");
-        log->warn("recherche des sous-titres voisins : {} entrées lues, la suite est ignorée",
-                  kMaxScannedEntries);
+        log->warn("neighbouring subtitle search: {} entries read, the rest is ignored", kMaxScannedEntries);
         break;
       }
       const std::filesystem::path& path = it->path();

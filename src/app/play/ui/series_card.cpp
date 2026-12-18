@@ -71,7 +71,7 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;
-  ImGui::Begin("##serie-du-dossier", nullptr, motion_.wanted() ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
+  ImGui::Begin("##folder-series", nullptr, motion_.wanted() ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
   ImGui::TextColored(kDim, "%s", i18n::tr("Update my lists with this series?"));
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
   ImGui::TextUnformatted(series.title.c_str());

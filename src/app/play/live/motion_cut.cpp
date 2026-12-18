@@ -13,7 +13,7 @@ namespace kirari::app::play {
 
 bool MotionGuard::held(Chain& chain) {
   if (cut_ && *cut_ != interpolation_choice(chain.running)) {
-    log_channel("app")->info("interpolation rendue : son choix a changé dans les réglages");
+    log_channel("app")->info("interpolation rendered: its choice changed in the settings");
     cut_.reset();
     watch_.reset();
     chain.live.set_rife_factor(factor_of(chain.running));
@@ -30,7 +30,7 @@ void MotionGuard::watch_gmfss(Chain& chain, bool counting, std::int64_t now_us) 
   if (gmfss_told_ || chain.running.motion_engine != MotionEngine::Gmfss) return;
   if (!gmfss_watch_.note(now_us, chain.live.motion_tally(), counting)) return;
   gmfss_told_ = true;
-  log_channel("app")->warn("GMFSS ne tient pas la cadence depuis {} s ({})", gmfss_watch_.behind(),
+  log_channel("app")->warn("GMFSS has not kept up with the cadence for {} s ({})", gmfss_watch_.behind(),
                            free_status_text(chain.live.free_info(now_us)));
   chain.ui.controls().warn(
       i18n::ui_tr("GMFSS is too heavy for this graphics card at this frame rate: DistilDRBA keeps up"),
@@ -44,7 +44,7 @@ bool MotionGuard::watch(Chain& chain, double room_hz, double source_fps, std::in
   if (!chain.running.auto_off) watch_gmfss(chain, active, now_us);  // otherwise the cut-off says it
   const bool counting = chain.running.auto_off && active;
   if (!watch_.note(now_us, chain.live.motion_tally(), counting)) return false;
-  log_channel("app")->warn("interpolation coupée : moins d'une image interpolée par paire depuis {} s ({})",
+  log_channel("app")->warn("interpolation off: less than one interpolated frame per pair for {} s ({})",
                            watch_.behind(), free_status_text(chain.live.free_info(now_us)));
   cut_ = interpolation_choice(chain.running);
   chain.live.set_rife_factor(Factor{.num = 1, .den = 1});  // the card returned to SPAN; the engine stays

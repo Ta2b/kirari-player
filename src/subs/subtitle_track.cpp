@@ -46,19 +46,18 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
   const std::uintmax_t size = std::filesystem::file_size(path, error);
   if (error) {
     return refuse(RefusalCode::SubtitleUnreadable,
-                  std::format("{} : {}", core::to_utf8(path.filename()), error.message()));
+                  std::format("{}: {}", core::to_utf8(path.filename()), error.message()));
   }
   if (size > kMaxScriptBytes) {
     return refuse(
         RefusalCode::SubtitleUnreadable,
-        std::format("{} : {} octets, au-delà de {}", core::to_utf8(path.filename()), size, kMaxScriptBytes));
+        std::format("{}: {} bytes, beyond {}", core::to_utf8(path.filename()), size, kMaxScriptBytes));
   }
   std::ifstream file(path, std::ios::binary);
   std::string text(static_cast<std::size_t>(size), '\0');
   file.read(text.data(), static_cast<std::streamsize>(text.size()));
   if (!file.is_open() || file.bad()) {
-    return refuse(RefusalCode::SubtitleUnreadable,
-                  std::format("{} : lecture", core::to_utf8(path.filename())));
+    return refuse(RefusalCode::SubtitleUnreadable, std::format("{}: read", core::to_utf8(path.filename())));
   }
   text.resize(static_cast<std::size_t>(file.gcount()));
   // The encoding hint: the name's suffixes ("ep01.ja" gives "ja", "ep01.zh_TW.forced" gives "zh_TW.forced"),
@@ -83,13 +82,13 @@ SubtitleTrack::SubtitleTrack(std::unique_ptr<ass_track, Free> track, TrackKind k
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::create(const AssLibrary& library, TrackKind kind,
                                                             std::string_view header) {
   if (header.empty() || header.size() > kMaxScriptBytes) {
-    return refuse(RefusalCode::SubtitleFormat, std::format("en-tête ASS de {} octets", header.size()));
+    return refuse(RefusalCode::SubtitleFormat, std::format("ASS header of {} bytes", header.size()));
   }
   std::unique_ptr<ass_track, Free> track(ass_new_track(library.get()));
   if (track == nullptr) return refuse(RefusalCode::LibassFailed, "ass_new_track");
   ass_process_codec_private(track.get(), header.data(), static_cast<int>(header.size()));
   if (track->track_type == ass_track::TRACK_TYPE_UNKNOWN) {
-    return refuse(RefusalCode::SubtitleFormat, "en-tête sans ScriptType ni section de styles reconnus");
+    return refuse(RefusalCode::SubtitleFormat, "header without ScriptType or recognized style sections");
   }
   if (kind == TrackKind::Text) {
     // A text track (SRT, Matroska text) was not written for VSFilter: Unicode line breaking (a CJK line
@@ -115,23 +114,24 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::text(const AssLibrary& libr
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& library,
                                                               std::string_view script) {
   if (script.size() > kMaxScriptBytes) {
-    return refuse(RefusalCode::SubtitleUnreadable, std::format("script ASS de {} octets", script.size()));
+    return refuse(RefusalCode::SubtitleUnreadable, std::format("ASS script of {} bytes", script.size()));
   }
   std::string copy(script);  // ass_read_memory takes a modifiable char*
   std::unique_ptr<ass_track, Free> track(ass_read_memory(library.get(), copy.data(), copy.size(), nullptr));
-  if (track == nullptr) return refuse(RefusalCode::SubtitleFormat, "script ASS sans section [Script Info]");
+  if (track == nullptr)
+    return refuse(RefusalCode::SubtitleFormat, "ASS script without a [Script Info] section");
   return SubtitleTrack(std::move(track), TrackKind::Ass, has_fonts_section(script));
 }
 
 std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& library,
                                                               std::string_view file, TextLook look) {
   if (file.size() > kMaxScriptBytes) {
-    return refuse(RefusalCode::SubtitleUnreadable, std::format("fichier SRT de {} octets", file.size()));
+    return refuse(RefusalCode::SubtitleUnreadable, std::format("SRT file of {} bytes", file.size()));
   }
   std::vector<std::string> skipped;
   auto cues = parse_srt(file, &skipped);
   if (!cues) return std::unexpected(std::move(cues.error()));
-  for (const std::string& what : skipped) make_logger()->warn("{} : cue ignorée", what);
+  for (const std::string& what : skipped) make_logger()->warn("{}: cue ignored", what);
   auto track = text(library, look);
   if (!track) return track;
   for (SrtCue& cue : *cues) {
@@ -140,7 +140,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& 
     // A cue out of bounds (30-hour credits, text over 1 MB) is discarded like malformed cues, without making
     // the file refused.
     if (auto added = track->add_packet(packet); !added)
-      make_logger()->warn("cue de {} µs écartée : {}", cue.start_us, added.error().detail);
+      make_logger()->warn("cue at {} µs set aside: {}", cue.start_us, added.error().detail);
   }
   return track;
 }
@@ -150,7 +150,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& libr
   const std::string extension = lowercase_extension(path);
   if (extension != ".ass" && extension != ".ssa" && extension != ".srt") {
     return refuse(RefusalCode::SubtitleFormat,
-                  std::format("{} : extension inconnue", core::to_utf8(path.filename())));
+                  std::format("{}: unknown extension", core::to_utf8(path.filename())));
   }
   auto script = read_script(path);
   if (!script) return std::unexpected(std::move(script.error()));
@@ -163,14 +163,14 @@ std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& pac
   if (!timestamp_in_range(packet.start_us) || packet.duration_us < 0 ||
       packet.duration_us > kMaxEventDurationUs || packet.data.size() > kMaxPacketBytes) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("paquet de sous-titres : début {} µs, durée {} µs, {} octets", packet.start_us,
+                  std::format("subtitle packet: start {} µs, duration {} µs, {} bytes", packet.start_us,
                               packet.duration_us, packet.data.size()));
   }
   if (bytes_ >= kMaxTrackBytes || track_->n_events >= kMaxTrackEvents) {
     if (full_) return {};
     full_ = true;
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("piste de sous-titres pleine : {} événements, {} octets ; la suite est écartée",
+                  std::format("subtitle track full: {} events, {} bytes; the rest is set aside",
                               track_->n_events, bytes_));
   }
   const std::int64_t start_ms = to_ms(packet.start_us);

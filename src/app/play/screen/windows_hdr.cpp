@@ -121,7 +121,7 @@ bool set_hdr(const std::string&, bool) {
 void write_marker(const std::filesystem::path& marker, const std::string& monitor) {
   const std::string text = monitor + "\n";
   if (auto written = core::write_atomic(marker, std::as_bytes(std::span(text))); !written)
-    log_channel("app")->warn("HDR de Windows : {} non écrit ({})", core::to_utf8(marker.filename()),
+    log_channel("app")->warn("Windows HDR: {} not written ({})", core::to_utf8(marker.filename()),
                              written.error().detail);
 }
 
@@ -170,20 +170,20 @@ void WindowsHdr::apply(const Request& request) {
   // The file first: a crash during the toggle leaves enough to restore the screen at the next launch.
   write_marker(marker_, here->monitor);
   if (!set_hdr(here->monitor, true)) {
-    log_channel("app")->warn("HDR de Windows : l'écran {} refuse la bascule", here->monitor);
+    log_channel("app")->warn("Windows HDR: screen {} refuses the switch", here->monitor);
     remove_marker(marker_);
     return;
   }
-  log_channel("app")->info("HDR de Windows allumé le temps de la lecture ({})", here->monitor);
+  log_channel("app")->info("Windows HDR on for the playback ({})", here->monitor);
   switched_ = here->monitor;
 }
 
 void WindowsHdr::restore() {
   if (!switched_) return;
   if (set_hdr(*switched_, false))
-    log_channel("app")->info("HDR de Windows rendu tel qu'il était ({})", *switched_);
+    log_channel("app")->info("Windows HDR set back as it was ({})", *switched_);
   else
-    log_channel("app")->warn("HDR de Windows : l'écran {} n'a pas pu être rendu en SDR", *switched_);
+    log_channel("app")->warn("Windows HDR: screen {} could not be set back to SDR", *switched_);
   switched_.reset();
   remove_marker(marker_);
 }
@@ -196,7 +196,7 @@ void restore_left_hdr(const std::filesystem::path& settings_dir) {
   std::getline(in, monitor);
   in.close();
   if (!monitor.empty() && set_hdr(monitor, false))
-    log_channel("app")->info("HDR de Windows laissé allumé par la séance d'avant : rendu ({})", monitor);
+    log_channel("app")->info("Windows HDR left on by the previous session: set back ({})", monitor);
   remove_marker(marker);
 }
 

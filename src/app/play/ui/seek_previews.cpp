@@ -59,7 +59,7 @@ void SeekPreviews::run(const std::stop_token& stop) {
       auto made = media::KeyframePreview::open(file, kWidth, stop);
       if (stop.stop_requested()) return;
       if (!made) {
-        log_channel("app")->info("vignettes de la barre : {}", made.error().detail);
+        log_channel("app")->info("seek bar thumbnails: {}", made.error().detail);
         const std::scoped_lock failed(mutex_);
         if (generation_ == generation) failed_ = true;
         continue;

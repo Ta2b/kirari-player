@@ -105,7 +105,7 @@ def read_engines(path):
     return total
 
 
-ANIME4K_LINE = re.compile(r"profil GPU · Anime4K : médiane ([0-9.]+) ms, p95 ([0-9.]+) ms")
+ANIME4K_LINE = re.compile(r"GPU profile · Anime4K: median ([0-9.]+) ms, p95 ([0-9.]+) ms")
 
 
 def read_anime4k(log):
@@ -212,7 +212,7 @@ def table(time_rows, quality_rows):
 
 def selftest():
     assert percentile([1, 2, 3, 4], 50) == 2.5
-    assert ANIME4K_LINE.search("[app] profil GPU · Anime4K : médiane 3.21 ms, p95 4.50 ms (900 images, …)")
+    assert ANIME4K_LINE.search("[app] GPU profile · Anime4K: median 3.21 ms, p95 4.50 ms (900 frames, …)")
     rows = {"econome": [{"images": 100, "perdues": 0, "affichage_ms": 1.0, "affichage_p95_ms": 2.0,
                          "moteurs_ms": 0.0, "anime4k": None}],
             "anime4k-fast": [{"images": 100, "perdues": 3, "affichage_ms": 4.0, "affichage_p95_ms": 6.0,

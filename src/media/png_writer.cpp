@@ -17,9 +17,9 @@ std::expected<void, Refusal> write_png(const std::filesystem::path& file, int wi
                                        std::span<const std::uint8_t> rgba) {
   if (width <= 0 || height <= 0 ||
       rgba.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U)
-    return refuse(RefusalCode::FieldOutOfRange, "image PNG : taille et pixels ne s'accordent pas");
+    return refuse(RefusalCode::FieldOutOfRange, "PNG image: size and pixels do not match");
   const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_PNG);
-  if (codec == nullptr) return refuse(RefusalCode::LibraryUnavailable, "encodeur PNG absent de FFmpeg");
+  if (codec == nullptr) return refuse(RefusalCode::LibraryUnavailable, "PNG encoder missing from FFmpeg");
   const CodecContextPtr context(avcodec_alloc_context3(codec));
   const FramePtr frame(av_frame_alloc());
   const PacketPtr packet(av_packet_alloc());

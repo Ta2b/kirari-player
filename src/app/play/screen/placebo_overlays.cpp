@@ -29,16 +29,15 @@ std::expected<bool, Refusal> Overlays::add(Layer& layer, const subs::SubtitleFra
     params.sampleable = true;
     params.host_writable = true;
     if (!pl_tex_recreate(gpu_, &layer.tex, &params)) {
-      return std::unexpected(
-          Refusal{RefusalCode::VendorCallFailed,
-                  std::format("atlas {}x{} : pl_tex_recreate", atlas.width, atlas.height)});
+      return std::unexpected(Refusal{RefusalCode::VendorCallFailed,
+                                     std::format("atlas {}x{}: pl_tex_recreate", atlas.width, atlas.height)});
     }
     pl_tex_transfer_params upload{};
     upload.tex = layer.tex;
     upload.row_pitch = static_cast<std::size_t>(atlas.width);
     upload.ptr = const_cast<std::uint8_t*>(atlas.pixels.data());  // NOLINT: read only
     if (!pl_tex_upload(gpu_, &upload)) {
-      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "atlas : pl_tex_upload"});
+      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "atlas: pl_tex_upload"});
     }
     layer.atlas = &atlas;
     layer.generation = atlas.generation;
@@ -114,7 +113,7 @@ std::expected<void, Refusal> Overlays::add_tint(const PairTint& tint, OutputSize
     // would stop playback as soon as pair debugging is turned on.
     tint_.tex = pl_tex_create(gpu_, &params);
     if (tint_.tex == nullptr)
-      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "teinte des paires : pl_tex_create"});
+      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pair tint: pl_tex_create"});
   }
   const auto w = static_cast<float>(out.width);
   const auto h = static_cast<float>(out.height);

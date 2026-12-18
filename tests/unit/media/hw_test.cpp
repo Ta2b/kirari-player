@@ -43,7 +43,7 @@ TEST_CASE("hw : CUDA exige l'UUID du rendu", "[media][hw]") {
   CHECK(device.error().code == RefusalCode::HwDecodeUnavailable);
 #if defined(__APPLE__)
   // FFmpeg has no NVDEC under macOS: the API is set aside before the device, as in the next case.
-  CHECK(device.error().detail.find("aucun décodeur") != std::string::npos);
+  CHECK(device.error().detail.find("decoder accepts") != std::string::npos);
 #else
   CHECK(device.error().detail.find("UUID") != std::string::npos);
 #endif
@@ -92,7 +92,7 @@ TEST_CASE("hw : un appareil Vulkan partagé est repris tel quel, d'un autre type
   const SharedDevice wrong(HwApi::Cuda, created->device.get());  // a Vulkan presented as CUDA
   auto refused = open_hw_device(kVulkanCodec, HwApi::Cuda, {.devices = &wrong});
   REQUIRE_FALSE(refused);
-  CHECK(refused.error().detail.find("autre type") != std::string::npos);
+  CHECK(refused.error().detail.find("another type") != std::string::npos);
 }
 
 TEST_CASE("hw : Vulkan Video exige une file de l'appareil qui décode le codec", "[media][hw]") {

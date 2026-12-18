@@ -102,7 +102,7 @@ EngineBuild::Status EngineBuild::status() const {
 
 std::string EngineBuild::progress() const {
   const std::scoped_lock lock(mutex_);
-  return std::format("{} % : {}", std::lround(fraction_ * 100.0F), stage_);
+  return std::format("{} %: {}", std::lround(fraction_ * 100.0F), stage_);
 }
 
 }  // namespace kirari::app::play

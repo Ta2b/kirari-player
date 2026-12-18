@@ -34,15 +34,14 @@ std::expected<LookText, Refusal> split(std::string_view text) {
   constexpr std::string_view kDesc = "//!DESC Kirari HDR - look (3D LUT)\n";
   const std::size_t desc = text.find(kDesc);
   if (desc == std::string_view::npos)
-    return std::unexpected(
-        Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook : en-tête du look absent"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook: look header missing"});
   std::string_view glsl = text.substr(desc + kDesc.size());
   glsl = glsl.substr(0, glsl.find("\n//!TEXTURE"));  // the LUT blocks follow the text
   const std::size_t chain = glsl.find("vec3 ajl_chain(vec3 c)");
   const std::size_t end = glsl.find("//@LOOK_END@");
   if (chain == std::string_view::npos || end == std::string_view::npos || end < chain)
     return std::unexpected(
-        Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook : pile ou marque LOOK_END absente"});
+        Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook: stack or LOOK_END mark missing"});
   return LookText{.common = std::string(glsl.substr(0, chain)),
                   .look = std::string(glsl.substr(chain, end - chain)),
                   .pass = std::string(glsl.substr(end))};
@@ -228,8 +227,8 @@ std::expected<std::unique_ptr<LookTable>, Refusal> LookTable::create(pl_gpu gpu,
   impl->fmt = pl_find_named_fmt(gpu, "rgba32f");
   constexpr auto kCaps = PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR | PL_FMT_CAP_STORABLE;
   if (impl->fmt == nullptr || (impl->fmt->caps & kCaps) != kCaps)
-    return std::unexpected(Refusal{RefusalCode::VendorCallFailed,
-                                   "look en une table : pas de rgba32f filtrable et inscriptible"});
+    return std::unexpected(
+        Refusal{RefusalCode::VendorCallFailed, "single-table look: no filterable and storable rgba32f"});
   pl_tex_params tp{};
   tp.w = kLookTableSize;
   tp.h = kLookTableSize;
@@ -240,7 +239,7 @@ std::expected<std::unique_ptr<LookTable>, Refusal> LookTable::create(pl_gpu gpu,
   tp.debug_tag = PL_DEBUG_TAG;
   impl->table = pl_tex_create(gpu, &tp);
   if (impl->table == nullptr)
-    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "look en une table : pl_tex_create"});
+    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "single-table look: pl_tex_create"});
   for (std::size_t i = 0; i < kLookSlots; ++i) impl->mix_names.push_back(slot_name("look_mix", i));
   impl->hook.stages = stage;
   impl->hook.input = PL_HOOK_SIG_TEX;
@@ -280,7 +279,7 @@ std::expected<void, Refusal> LookTable::set_looks(std::string_view look_hook_tex
     pl_tex tex = pl_tex_create(impl_->gpu, &tp);
     if (tex == nullptr) {
       drop(luts);
-      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "look en une table : texture d'une LUT"});
+      return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "single-table look: LUT texture"});
     }
     luts.push_back(tex);
     names.push_back(slot_name("AJG_LUT", t));

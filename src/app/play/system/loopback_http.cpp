@@ -167,12 +167,12 @@ std::expected<std::string, Refusal> await_loopback_return(std::uint16_t port, st
                                                           const std::stop_token& stop,
                                                           std::chrono::milliseconds patience) {
   const NetworkUse network;
-  if (!network.ready) return refuse(RefusalCode::LibraryUnavailable, "réseau local indisponible");
+  if (!network.ready) return refuse(RefusalCode::LibraryUnavailable, "local network unavailable");
   const Socket server = listen_loopback(port);
-  if (!server) return refuse(RefusalCode::FileUnwritable, std::format("port {} déjà pris", port));
+  if (!server) return refuse(RefusalCode::FileUnwritable, std::format("port {} already taken", port));
   const auto until = Clock::now() + patience;
   while (!stop.stop_requested()) {
-    if (Clock::now() >= until) return refuse(RefusalCode::Cancelled, "connexion abandonnée : délai écoulé");
+    if (Clock::now() >= until) return refuse(RefusalCode::Cancelled, "connection abandoned: timed out");
     if (!wait_readable(server.get(), kStopCheck)) continue;
 #ifdef SOCK_CLOEXEC
     const Socket client(::accept4(server.get(), nullptr, nullptr, SOCK_CLOEXEC));
@@ -188,7 +188,7 @@ std::expected<std::string, Refusal> await_loopback_return(std::uint16_t port, st
     answer(client.get(), "200 OK", page_html);
     return *query;
   }
-  return refuse(RefusalCode::Cancelled, "connexion annulée");
+  return refuse(RefusalCode::Cancelled, "connection cancelled");
 }
 
 }  // namespace kirari::app::play

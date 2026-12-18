@@ -40,7 +40,7 @@ void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySet
   const bool all_kept =
       done && wished_kept(done->chosen, target.wish) == wished_kept(ChainCandidate{}, target.wish);
   if (done && !all_kept && base.temporal_fix != TemporalFix::Off && !stop.stop_requested()) {
-    log_channel("app")->info("assistant, banc : un étage retiré, second passage sans la stabilité");
+    log_channel("app")->info("wizard, bench: a stage removed, second pass without stability");
     PlaySettings steadier_off = base;
     steadier_off.temporal_fix = TemporalFix::Off;
     BenchPlan unsaved = plan;
@@ -49,7 +49,7 @@ void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySet
         calibrate_machine(unsaved, steadier_off, target.height, target.tier, stop, progress, target.wish);
     if (again && wished_kept(again->chosen, target.wish) > wished_kept(done->chosen, target.wish)) {
       if (auto saved = save_calibration(calibration_file(plan.data, again->display_height), *again); !saved)
-        log_channel("app")->warn("calibration.toml : {}", saved.error().detail);
+        log_channel("app")->warn("calibration.toml: {}", saved.error().detail);
       const std::scoped_lock lock(shared.mutex);
       shared.flicker_dropped = true;
       shared.result = std::move(again);
@@ -89,7 +89,7 @@ void WizardBench::start(const PlaySettings& base, const CalibrationWish& wish) {
                                run_bench(*shared, plan, base, BenchTarget{height, tier, wish}, stop);
                              });
   if (!worker) {
-    log_channel("app")->warn("assistant, banc : {}", worker.error().detail);
+    log_channel("app")->warn("wizard, bench: {}", worker.error().detail);
     const std::scoped_lock lock(shared_->mutex);
     shared_->result = std::unexpected(std::move(worker.error()));
     return;

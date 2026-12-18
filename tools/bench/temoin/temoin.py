@@ -29,7 +29,7 @@ import tempfile
 
 def moteur_refuse(journal, moteur):
     """The reason why this log does not prove an export on the wanted engine, or None."""
-    if "verdict des noyaux : la chaîne passe sur" in journal:
+    if "kernel verdict: the chain moves to" in journal:
         return "the kernel verdict sent the chain to Vulkan"
     lignes = [l for l in journal.splitlines() if "export : " in l and " ; " in l]
     if not lignes:

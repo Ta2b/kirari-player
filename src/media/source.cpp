@@ -19,22 +19,22 @@ std::unexpected<Refusal> refuse_link(std::string detail) {
 std::expected<void, Refusal> check_links(const SourceMedia& media, const SourceLinks& links) {
   if (links.frames == nullptr || links.listener == nullptr) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldMissing, "SourceLinks : frames et listener sont exigés"});
+        Refusal{RefusalCode::FieldMissing, "SourceLinks: frames and listener are required"});
   }
   if (links.reserve_bytes < kMinReserveBytes || links.reserve_bytes > kMaxReserveBytes) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
-                                   std::format("SourceLinks.reserve_bytes = {} hors de [{}, {}]",
+                                   std::format("SourceLinks.reserve_bytes = {} outside [{}, {}]",
                                                links.reserve_bytes, kMinReserveBytes, kMaxReserveBytes)});
   }
   for (const PacketRoute& route : links.packets) {
     const TrackInfo* track = media.demuxer.track(route.track);
-    if (track == nullptr) return refuse_link(std::format("piste {} absente", route.track));
+    if (track == nullptr) return refuse_link(std::format("track {} missing", route.track));
     if (track->kind != TrackKind::Audio && track->kind != TrackKind::Subtitle) {
-      return refuse_link(std::format("piste {} : ni audio ni sous-titres", route.track));
+      return refuse_link(std::format("track {}: neither audio nor subtitles", route.track));
     }
-    if (route.sink == nullptr) return refuse_link(std::format("piste {} : puits nul", route.track));
+    if (route.sink == nullptr) return refuse_link(std::format("track {}: null sink", route.track));
     if (std::ranges::count(links.packets, route.track, &PacketRoute::track) > 1) {
-      return refuse_link(std::format("piste {} routée deux fois", route.track));
+      return refuse_link(std::format("track {} routed twice", route.track));
     }
   }
   return {};
@@ -46,7 +46,7 @@ std::expected<SourceMedia, Refusal> open_source(Demuxer demuxer, int video_track
                                                 const DecoderOptions& options) {
   const TrackInfo* track = demuxer.track(video_track);
   if (track == nullptr || track->kind != TrackKind::Video) {
-    return refuse_link(std::format("piste {} : pas une piste vidéo", video_track));
+    return refuse_link(std::format("track {}: not a video track", video_track));
   }
   auto decoder = VideoDecoder::open(*track, options);
   if (!decoder) return std::unexpected(decoder.error());

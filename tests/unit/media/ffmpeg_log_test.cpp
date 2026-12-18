@@ -21,7 +21,7 @@ TEST_CASE("ErrorFolder : les lignes qui ne diffèrent que par leurs nombres sont
               .empty());
   const auto next = folder.push("Error splitting the input into NAL units.", start + std::chrono::seconds(2));
   REQUIRE(next.size() == 2);
-  CHECK(next[0].find("100 fois de plus") != std::string::npos);
+  CHECK(next[0].find("100 more times") != std::string::npos);
 }
 
 TEST_CASE("ErrorFolder : au plus cinq lignes neuves par seconde, le reste est compté", "[media][log]") {
@@ -37,5 +37,5 @@ TEST_CASE("ErrorFolder : au plus cinq lignes neuves par seconde, le reste est co
   CHECK(written == ErrorFolder::kMaxLinesPerSecond);
   const auto after = folder.push("autre", start + std::chrono::seconds(3));
   REQUIRE(after.size() == 2);
-  CHECK(after[0].find("omises") != std::string::npos);
+  CHECK(after[0].find("omitted") != std::string::npos);
 }

@@ -18,7 +18,7 @@ TEST_CASE("DynamicLibrary : chemin relatif refusé, fichier absent refusé, symb
   const auto relative = kirari::DynamicLibrary::open("libabsente.so");
   REQUIRE_FALSE(relative);
   CHECK(relative.error().code == kirari::RefusalCode::LibraryUnavailable);
-  CHECK(relative.error().detail.find("chemin relatif") != std::string::npos);
+  CHECK(relative.error().detail.find("relative path") != std::string::npos);
 
   const auto absent =
       kirari::DynamicLibrary::open(kirari::test::scratch_root() / "kirari-absente" / "libx.so");

@@ -23,11 +23,11 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
   std::vector<audio::CueSpan> cues;
   for (const subs::SubtitleTrack::EventSpan& span : track->event_spans())
     cues.push_back({.start_us = span.start_us, .end_us = span.end_us});
-  if (cues.empty()) return refuse(RefusalCode::TrackUnavailable, "sous-titres sans réplique");
+  if (cues.empty()) return refuse(RefusalCode::TrackUnavailable, "subtitles without a line");
   auto opened = open_audio(video, stop);
   if (!opened) return std::unexpected(std::move(opened.error()));
   const std::int64_t duration = opened->demuxer.duration_us();
-  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de la vidéo inconnue");
+  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "video duration unknown");
   audio::SpeechDetector detector;
   // The whole episode, at the pace that leaves the disk to playback (audio_read.h).
   ReadPace pace(opened->demuxer, nullptr);
@@ -36,10 +36,10 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
       [&](std::span<const float> samples) { detector.feed(samples); }, &pace);
   if (!read) return std::unexpected(std::move(read.error()));
   const auto found = audio::best_offset(detector.finish(), cues, kSyncMaxShiftUs, stop);
-  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "calage arrêté");
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "sync stopped");
   if (!found)
     return refuse(RefusalCode::TrackUnavailable,
-                  "calage incertain : des répliques semées au hasard s'en approchent");
+                  "uncertain sync: lines scattered at random come close to it");
   return *found;
 }
 
@@ -56,10 +56,10 @@ void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path s
                                          subtitles = std::move(subtitles)](const std::stop_token& stop) {
     auto result = sync_to_audio(video, subtitles, stop);
     if (result)
-      log_channel("app")->info("sous-titres calés sur l'audio : {:+.2f} s (net à {:.2f})",
+      log_channel("app")->info("subtitles synced to the audio: {:+.2f} s (sharp at {:.2f})",
                                static_cast<double>(result->offset_us) / 1e6, result->strength);
     else
-      log_channel("app")->warn("calage des sous-titres ({}) : {}", core::to_utf8(subtitles.filename()),
+      log_channel("app")->warn("subtitle sync ({}): {}", core::to_utf8(subtitles.filename()),
                                result.error().detail);
     const std::scoped_lock lock(mutex_);
     if (stop.stop_requested()) return;

@@ -46,8 +46,8 @@ TEST_CASE("Journal : les lignes jetées par la file pleine sont comptées dans l
   const std::scoped_lock lock(mutex);
   bool counted = false;
   for (const std::string& line : lines)
-    if (line.contains("perdue(s)"))
-      counted = line.starts_with("journal : " + std::to_string(kExtra) + " ligne");
+    if (line.contains("lost before this one"))
+      counted = line.starts_with("log: " + std::to_string(kExtra) + " line");
   CHECK(counted);
   CHECK(lines.back() == "dernière");
 }

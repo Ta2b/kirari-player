@@ -128,17 +128,16 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
                                            const std::filesystem::path& source) {
   std::error_code error;
   if (output.empty() || std::filesystem::equivalent(output, source, error))
-    return Refusal{RefusalCode::FileUnwritable, "le fichier exporté remplacerait la source"};
+    return Refusal{RefusalCode::FileUnwritable, "the exported file would replace the source"};
   const auto parent = output.parent_path();
   if (!parent.empty() && !std::filesystem::is_directory(parent, error))
-    return Refusal{RefusalCode::FileUnwritable,
-                   std::format("dossier introuvable : {}", core::to_utf8(parent))};
+    return Refusal{RefusalCode::FileUnwritable, std::format("folder not found: {}", core::to_utf8(parent))};
   const std::filesystem::path dir = parent.empty() ? "." : parent;
   const std::filesystem::path probe = dir / ".kirari-write-probe";
   {
     std::ofstream file(probe, std::ios::binary);
     if (!(file << 'x'))
-      return Refusal{RefusalCode::FileUnwritable, std::format("écriture refusée : {}", core::to_utf8(dir))};
+      return Refusal{RefusalCode::FileUnwritable, std::format("write refused: {}", core::to_utf8(dir))};
   }
   std::filesystem::remove(probe, error);
   // Two error codes: a source without a size (a stream) must not skip the room check.
@@ -149,12 +148,12 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   constexpr std::uintmax_t kMinFree = 512ULL << 20;
   if (!space_error && space.available < kMinFree)
     return Refusal{RefusalCode::FileUnwritable,
-                   std::format("{} Mio libres dans {}", space.available >> 20, core::to_utf8(dir))};
+                   std::format("{} MiB free in {}", space.available >> 20, core::to_utf8(dir))};
   if (!space_error && !size_error && space.available < source_bytes)
-    log_channel("app")->warn("export : {} Mio libres, la source en fait {}", space.available >> 20,
+    log_channel("app")->warn("export: {} MiB free, the source takes {}", space.available >> 20,
                              source_bytes >> 20);
   if (on_fat32(dir))
-    log_channel("app")->warn("export : FAT32, un fichier s'arrête à 4 Gio ({})", core::to_utf8(dir));
+    log_channel("app")->warn("export: FAT32, a file stops at 4 GiB ({})", core::to_utf8(dir));
   return std::nullopt;
 }
 
@@ -193,7 +192,7 @@ ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInf
     out.params->sdr_gamma = 2.4;
   }
   if (!out.params) {
-    log_channel("app")->warn("export : grade refusé, image de la chaîne telle quelle");
+    log_channel("app")->warn("export: grade refused, chain frame as is");
     return ExportGraded{};
   }
   if (out.look == ExportGrade::Hdr10)
@@ -242,13 +241,13 @@ std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool
   if (const auto blocker =
           sink_blocker(yuv_targets, writer.cuda_frames() != nullptr, writer.layout(), writer.color().matrix,
                        size, chain_size, graded.params.has_value(), av1_grain)) {
-    if (yuv_targets) log->info("export : rendu par libplacebo, {}", *blocker);
+    if (yuv_targets) log->info("export: rendered by libplacebo, {}", *blocker);
   } else if (auto made = ExportSink::open(sink_setup(pool_frames(writer.cuda_frames()), size, writer.layout(),
                                                      writer.color(), depth.ring_slots))) {
-    log->info("export : images écrites en YUV dans celles de l'encodeur, sans ring ni libplacebo");
+    log->info("export: frames written in YUV into the encoder's frames, without ring or libplacebo");
     return std::move(*made);
   } else {
-    log->warn("export : puits CUDA refusé ({}), rendu par libplacebo", made.error().detail);
+    log->warn("export: CUDA sink refused ({}), rendered by libplacebo", made.error().detail);
   }
   return {};
 }
@@ -261,7 +260,7 @@ std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool
 ExportOutcome run_export(Player& p, const ExportJob& job) {
   const auto log = log_channel("app");
   const auto stopped = [&](const Refusal& refusal) {
-    log->warn("export : {} {}", name(refusal.code), refusal.detail);
+    log->warn("export: {} {}", name(refusal.code), refusal.detail);
     return ExportOutcome{.end = ExportEnd::Failed,
                          .notice = i18n::ui_tr_format("Export stopped: {}", visible_error(refusal))};
   };
@@ -281,8 +280,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (settings.temporal_fix != TemporalFix::Off &&
       !temporal_fix_fits(work.width, work.height, !settings.temporal_fix_full))
     return stopped(Refusal{.code = RefusalCode::ShapeInvalid,
-                           .detail = std::format("export : stabilisation demandée mais travail {}x{} "
-                                                 "incompatible, pas de repli implicite",
+                           .detail = std::format("export: stabilization requested but work size {}x{} "
+                                                 "incompatible, no implicit fallback",
                                                  work.width, work.height),
                            .key = std::string(kTemporalFixSizeKey)});
   const RingRelease ring_release(p.screen);             // after the export's backend
@@ -305,7 +304,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (out_path == default_export_path(p.options.file, planned_size, planned_rate) &&
       (planned_size.width != size.width || planned_rate.num * rate.den != rate.num * planned_rate.den)) {
     out_path = default_export_path(p.options.file, size, rate);
-    log->info("export : renommé {} (ce que les moteurs font)", core::to_utf8(out_path.filename()));
+    log->info("export: renamed {} (what the engines do)", core::to_utf8(out_path.filename()));
   }
   // The ring's RGB keeps the source's transfer and primaries. libplacebo needs them for rendering and
   // resizing, even when the grade is off (an HDR source, for instance).
@@ -363,7 +362,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
         if (sink) {
           if (output != size) {
             return std::unexpected(Refusal{RefusalCode::ShapeInvalid,
-                                           std::format("export : sortie {}x{} au lieu de {}x{}", output.width,
+                                           std::format("export: output {}x{} instead of {}x{}", output.width,
                                                        output.height, size.width, size.height)});
           }
           slots = sink->slots();
@@ -383,11 +382,11 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const std::int64_t duration_us = (*pipeline)->session_config().duration_us;
   const std::string chain_text =
       std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label());
-  log->info("export : {} → {} ; {}x{} à {} i/s · {} ; {}", core::to_utf8(p.options.file.filename()),
+  log->info("export: {} → {}; {}x{} at {} fps · {}; {}", core::to_utf8(p.options.file.filename()),
             core::to_utf8(out_path.filename()), size.width, size.height, export_rate_text(rate),
             (*writer)->encoder(), chain_text);
-  log->info("export : profil {} : {} slots, {} tampons de conversion, file d'écriture de {}",
-            depth.throughput ? "débit" : "mémoire", depth.ring_slots, depth.buffers, depth.queue);
+  log->info("export: profile {}: {} slots, {} conversion buffers, write queue of {}",
+            depth.throughput ? "throughput" : "memory", depth.ring_slots, depth.buffers, depth.queue);
 
   std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
   std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
@@ -434,7 +433,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                               if (refusal.fatal || refusal.stage == "gpu") {
                                 if (!failure) failure = refusal.refusal;
                               } else {
-                                log->warn("export : {} : {}", refusal.stage, refusal.refusal.detail);
+                                log->warn("export: {}: {}", refusal.stage, refusal.refusal.detail);
                               }
                             }},
                  *message);
@@ -448,7 +447,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
           const std::int64_t now = host_now_us();
           if (head_since == 0) head_since = now;
           if (now - head_since >= kYuvSignalTimeoutUs)
-            failure = Refusal{RefusalCode::EncodeFailed, "export : écriture YUV jamais signalée par le GPU"};
+            failure = Refusal{RefusalCode::EncodeFailed, "export: YUV write never signalled by the GPU"};
           break;
         }
         head_since = 0;
@@ -509,7 +508,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                                   static_cast<double>((*writer)->progress().bytes) / 1e6)},
           .show_details = details};
       if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
-        log->warn("export : {}", shown.error().detail);
+        log->warn("export: {}", shown.error().detail);
     }
     if (!moved) SDL_Delay(1);
   }
@@ -539,11 +538,11 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
 
   if (interrupted == ExportEnd::Quit) return {.end = ExportEnd::Quit};
   if (interrupted == ExportEnd::Cancelled) {
-    log->info("export annulé après {} images", converted);
+    log->info("export cancelled after {} frames", converted);
     return {.end = ExportEnd::Cancelled, .notice = i18n::ui_tr("Export cancelled")};
   }
   if (failure) return stopped(*failure);
-  log->info("export terminé : {} images, {} octets, {:.1f} s", written.frames, written.bytes, elapsed);
+  log->info("export done: {} frames, {} bytes, {:.1f} s", written.frames, written.bytes, elapsed);
   i18n::Translated notice =
       i18n::ui_tr_format("Export done: {} ({} frames, {:.0f} MB, {})", core::to_utf8(out_path.filename()),
                          written.frames, static_cast<double>(written.bytes) / 1e6, seconds_text(elapsed));

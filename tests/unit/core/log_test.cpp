@@ -148,6 +148,8 @@ TEST_CASE("Journal nettoyé : les chemins sont réduits au nom de leur fichier (
   CHECK(kirari::reduce_log_paths("journal : ~/.local/share/kirari/kirari.log · kirari 1.0") ==
         "journal : …/kirari.log · kirari 1.0");
   CHECK(kirari::reduce_log_paths("vidéo /run/media/x/Données SSD/a.mkv, 24 i/s") == "vidéo …/a.mkv, 24 i/s");
+  // English messages put the colon right after the path ("{}: {}").
+  CHECK(kirari::reduce_log_paths("/run/media/x/Data SSD/a.mkv: 24000/1001 fps") == "…/a.mkv: 24000/1001 fps");
   CHECK(kirari::reduce_log_paths("1/2 et /s") == "1/2 et /s");  // not directories
   // A fraction or a parenthesis after the name no longer eats it.
   CHECK(kirari::reduce_log_paths("ouvre /home/jean/Videos/ep01.mkv (24000/1001 fps, 1920x1080)") ==
@@ -245,6 +247,6 @@ TEST_CASE("Journal : une exception sortie du corps est journalisée et vaut 1", 
   const std::vector<std::string> lines = capture.lines();
   REQUIRE(lines.size() == 2);
   CHECK(lines[0] == "app : avant");
-  CHECK(lines[1] == "app : arrêt sur une exception non rattrapée : forcée");
+  CHECK(lines[1] == "app : stopping on an uncaught exception: forcée");
   CHECK(kirari::run_logged([] { return 7; }) == 7);
 }

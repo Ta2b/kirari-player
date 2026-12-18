@@ -48,10 +48,10 @@ kernels::Siting siting_of(ChromaSiting siting) {
 FrameSource pool_frames(AVBufferRef* frames) {
   return [frames]() -> std::expected<exporter::OwnedFrame, Refusal> {
     exporter::OwnedFrame frame(av_frame_alloc());
-    if (!frame) return refuse(RefusalCode::GpuMemoryExhausted, "export : image de l'encodeur");
+    if (!frame) return refuse(RefusalCode::GpuMemoryExhausted, "export: encoder frame");
     // The encoder's pool grows on demand (VideoEncoder allocates it ahead for the export).
     if (const int err = av_hwframe_get_buffer(frames, frame.get(), 0); err < 0) {
-      return refuse(RefusalCode::GpuMemoryExhausted, std::format("export : av_hwframe_get_buffer : {}", err));
+      return refuse(RefusalCode::GpuMemoryExhausted, std::format("export: av_hwframe_get_buffer: {}", err));
     }
     return frame;
   };
@@ -60,15 +60,15 @@ FrameSource pool_frames(AVBufferRef* frames) {
 std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, exporter::Layout layout,
                                         ColorMatrix matrix, ExportSize size, ExportSize chain, bool graded,
                                         bool av1_grain) {
-  if (graded) return "grade HDR anime posé au rendu";
-  if (av1_grain) return "grain AV1 remis au rendu";
-  if (!yuv_targets) return "le backend n'écrit pas en YUV";
-  if (!cuda_frames) return "l'encodeur ne lit pas la mémoire CUDA";
+  if (graded) return "anime HDR grade applied at render";
+  if (av1_grain) return "AV1 grain added back at render";
+  if (!yuv_targets) return "the backend does not write YUV";
+  if (!cuda_frames) return "the encoder does not read CUDA memory";
   if (layout != exporter::Layout::P010 && layout != exporter::Layout::Nv12)
-    return "disposition de l'encodeur autre que P010 ou NV12";
-  if (matrix == ColorMatrix::Rgb) return "flux étiqueté RGB";
+    return "encoder layout other than P010 or NV12";
+  if (matrix == ColorMatrix::Rgb) return "stream tagged RGB";
   if (size != chain) {
-    return std::format("taille encodée {}x{} autre que la sortie de la chaîne {}x{}", size.width, size.height,
+    return std::format("encoded size {}x{} differs from the chain output {}x{}", size.width, size.height,
                        chain.width, chain.height);
   }
   return std::nullopt;
@@ -91,14 +91,14 @@ ExportSink::ExportSink(ExportSinkSetup setup) : setup_(std::move(setup)) {}
 
 std::expected<std::shared_ptr<ExportSink>, Refusal> ExportSink::open(ExportSinkSetup setup) {
   if (setup.slots == 0 || setup.slots > kMaxRingSlots)
-    return refuse(RefusalCode::FieldOutOfRange, std::format("export : 1 à {} slots", kMaxRingSlots));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("export: 1 to {} slots", kMaxRingSlots));
   if (!kernels::valid_frame_dimension(setup.width) || !kernels::valid_frame_dimension(setup.height)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("export : {}x{}, dimensions paires attendues", setup.width, setup.height));
+                  std::format("export: {}x{}, even dimensions expected", setup.width, setup.height));
   }
   if (setup.format != kernels::Format::Nv12 && setup.format != kernels::Format::P010)
-    return refuse(RefusalCode::FormatUnsupported, "export : NV12 ou P010 attendu");
-  if (!setup.frames) return refuse(RefusalCode::FieldOutOfRange, "export : pas de source d'images");
+    return refuse(RefusalCode::FormatUnsupported, "export: NV12 or P010 expected");
+  if (!setup.frames) return refuse(RefusalCode::FieldOutOfRange, "export: no frame source");
   std::shared_ptr<ExportSink> sink(new ExportSink(std::move(setup)));
   const ExportSinkSetup& s = sink->setup_;
   for (std::uint32_t i = 0; i < s.slots; ++i) {
@@ -130,7 +130,7 @@ ExportSink::~ExportSink() {
   }
   if (!drained) {
     // A backend callback can still come: its signals and the frames stay, lost.
-    log_channel("app")->warn("export : écritures YUV jamais signalées, leurs images ne sont pas rendues");
+    log_channel("app")->warn("export: YUV writes never signalled, their frames are not rendered");
     [[maybe_unused]] const Fences* kept = fences_.release();
     for (exporter::OwnedFrame& frame : frames_) [[maybe_unused]]
       const AVFrame* lost = frame.release();
@@ -144,12 +144,12 @@ std::expected<void, Refusal> ExportSink::check(const AVFrame& frame) const {
   for (int p = 0; p < 2; ++p) {
     if (frame.data[p] == nullptr || frame.linesize[p] <= 0 ||
         static_cast<std::size_t>(frame.linesize[p]) < row)
-      return refuse(RefusalCode::ShapeInvalid, std::format("export : plan {} de l'image de l'encodeur", p));
+      return refuse(RefusalCode::ShapeInvalid, std::format("export: plane {} of the encoder frame", p));
   }
   if (frame.width != setup_.width || frame.height != setup_.height) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("export : image de l'encodeur {}x{} au lieu de {}x{}", frame.width,
-                              frame.height, setup_.width, setup_.height));
+                  std::format("export: encoder frame {}x{} instead of {}x{}", frame.width, frame.height,
+                              setup_.width, setup_.height));
   }
   return {};
 }
@@ -181,8 +181,7 @@ bool ExportSink::ready(const RingFrame& frame) const {
 }
 
 std::expected<exporter::OwnedFrame, Refusal> ExportSink::take(std::uint32_t slot) {
-  if (slot >= setup_.slots)
-    return refuse(RefusalCode::FieldOutOfRange, std::format("export : slot {}", slot));
+  if (slot >= setup_.slots) return refuse(RefusalCode::FieldOutOfRange, std::format("export: slot {}", slot));
   auto fresh = setup_.frames();
   if (!fresh) return std::unexpected(std::move(fresh.error()));
   if (auto ok = check(**fresh); !ok) return std::unexpected(std::move(ok.error()));

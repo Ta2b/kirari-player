@@ -289,7 +289,7 @@ TEST_CASE("B39-02 : les faits de la lecture vont en tête du rapport, vidéo, é
                                      .hdr_output = true,
                                      .chain = "SPAN ×2 · RIFE ×2"});
   REQUIRE(facts.size() == 4);
-  CHECK(facts[0].first == "Vidéo");
+  CHECK(facts[0].first == "Video");
   CHECK(facts[0].second.contains("hevc"));
   CHECK(facts[0].second.contains("1920x1080"));
   CHECK(facts[0].second.contains("23.976"));
@@ -298,7 +298,7 @@ TEST_CASE("B39-02 : les faits de la lecture vont en tête du rapport, vidéo, é
   CHECK(facts[2].second == "HDR10");
   CHECK(facts[3].second == "SPAN ×2 · RIFE ×2");
   // Unknown frame rate: stated, not "0 fps".
-  CHECK(playback_facts({.file = "a.mkv"})[0].second.contains("cadence inconnue"));
+  CHECK(playback_facts({.file = "a.mkv"})[0].second.contains("unknown cadence"));
 }
 
 // The wiring of the trial options to the stage. "Off changes nothing", "on does what it says".

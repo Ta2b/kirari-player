@@ -200,7 +200,7 @@ std::expected<ParsedHook, Refusal> parse(pl_gpu gpu, std::string_view text, std:
     if (data == nullptr) {
       pl_mpv_user_shader_destroy(&out.hook);
       return std::unexpected(
-          Refusal{RefusalCode::FieldMissing, std::format("//!PARAM {} absent de {}", binding.name, file)});
+          Refusal{RefusalCode::FieldMissing, std::format("//!PARAM {} missing from {}", binding.name, file)});
     }
     out.params.emplace_back(data, binding);
   }
@@ -214,7 +214,7 @@ std::expected<ParsedHook, Refusal> parse_look(pl_gpu gpu, std::string_view text,
   for (const std::string_view mark : {"//@LOOK_PARAMS@", "//@LOOK_BINDS@", "//@LOOK_CHAIN@"})
     if (text.find(mark) != std::string_view::npos)
       return std::unexpected(
-          Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook : marque LOOK non remplacée"});
+          Refusal{RefusalCode::FieldMissing, "anime-hdr-look.hook: LOOK mark not replaced"});
   return parse(gpu, text, "anime-hdr-look.hook", kLookParams, target);
 }
 

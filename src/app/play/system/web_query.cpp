@@ -51,9 +51,9 @@ std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::
       },
       stop);
   if (!exit) return std::unexpected(exit.error());
-  if (exit->kind == onnx::ExitKind::Cancelled) return refuse(RefusalCode::Cancelled, "requête annulée");
+  if (exit->kind == onnx::ExitKind::Cancelled) return refuse(RefusalCode::Cancelled, "request cancelled");
   if (exit->kind != onnx::ExitKind::Exited)
-    return refuse(RefusalCode::DecodeFailed, std::format("requête : {}", onnx::describe(*exit)));
+    return refuse(RefusalCode::DecodeFailed, std::format("request: {}", onnx::describe(*exit)));
   run.exit_code = static_cast<int>(exit->code);
   return run;
 }
@@ -90,7 +90,7 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
                                                 std::optional<std::string_view> json_body, int max_seconds,
                                                 const std::stop_token& stop, std::size_t max_bytes) {
   const auto curl = system_tool("curl");
-  if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl introuvable");
+  if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl not found");
   std::vector<std::string> args = curl_https_args(url, static_cast<std::int64_t>(max_bytes), max_seconds);
   if (json_body) {
     // --data-raw: a leading "@" does not make it read a file from the machine.
@@ -102,14 +102,14 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
   auto run = run_curl(*curl, std::move(args), max_seconds, stop, max_bytes);
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));
-  if (run->too_long) return refuse(RefusalCode::DecodeFailed, "réponse plus longue que prévu");
+  if (run->too_long) return refuse(RefusalCode::DecodeFailed, "reply longer than expected");
   return std::move(run->body);
 }
 
 std::expected<std::string, Refusal> curl_private_config(const PrivateQuery& query) {
   if (!one_line(query.bearer) || !one_line(query.body) || !one_line(query.content_type) ||
       !one_line(query.method))
-    return refuse(RefusalCode::FieldOutOfRange, "question privée : retour à la ligne refusé");
+    return refuse(RefusalCode::FieldOutOfRange, "private question: line break refused");
   std::string text;
   if (!query.bearer.empty())
     text += std::format("header = {}\n", curl_quoted(std::format("Authorization: Bearer {}", query.bearer)));
@@ -126,7 +126,7 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
                                                           const std::filesystem::path& private_dir,
                                                           int max_seconds, const std::stop_token& stop) {
   const auto curl = system_tool("curl");
-  if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl introuvable");
+  if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl not found");
   auto config = curl_private_config(query);
   if (!config) return std::unexpected(config.error());
   const fs::path file = private_scratch_name(private_dir, ".curl-", ".conf");
@@ -150,7 +150,7 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
   auto run = run_curl(*curl, std::move(args), max_seconds, stop, kMaxAnswerBytes);
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));
-  if (run->too_long) return refuse(RefusalCode::DecodeFailed, "réponse plus longue que prévu");
+  if (run->too_long) return refuse(RefusalCode::DecodeFailed, "reply longer than expected");
   return PrivateAnswer{.status = run->status, .body = std::move(run->body)};
 }
 

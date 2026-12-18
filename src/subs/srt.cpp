@@ -23,7 +23,7 @@ std::unexpected<Refusal> refuse_line(std::size_t line, std::string_view what, st
     text = text.substr(0, cut);
   }
   return std::unexpected(
-      Refusal{RefusalCode::SubtitleFormat, std::format("SRT, ligne {} : {} « {} »", line, what, text)});
+      Refusal{RefusalCode::SubtitleFormat, std::format("SRT, line {}: {} \"{}\"", line, what, text)});
 }
 
 bool is_space(char c) {
@@ -190,8 +190,8 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
     }
     if (is_index(lines[i]) && starts_cue(lines, i)) ++i;  // cue number, optional
     const auto timing = parse_timing(lines[i]);
-    const char* fault = !timing                             ? "horodatage attendu"
-                        : timing->end_us < timing->start_us ? "fin avant début"
+    const char* fault = !timing                             ? "timestamp expected"
+                        : timing->end_us < timing->start_us ? "end before start"
                                                             : nullptr;
     if (fault != nullptr || !timing) {
       // A line that presents itself as a timestamp and is not one loses its cue, not the file. Text without a

@@ -62,7 +62,7 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
     out.rife_factor = settings.rife_factor;
     out.rife_factor_den = settings.rife_factor_den;
   }
-  log_channel("app")->info("écran changé : chaîne refaite pour lui ({} p, ×{})", out.work_height,
+  log_channel("app")->info("screen changed: chain rebuilt for it ({} p, ×{})", out.work_height,
                            out.rife_factor);
   return out;
 }

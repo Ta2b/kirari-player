@@ -28,7 +28,7 @@ std::expected<pl_frame, Refusal> PlaceboScreen::Impl::offscreen_target() {
   params.blit_dst = true;
   if (!pl_tex_recreate(gpu, &tex, &params))
     return std::unexpected(
-        Refusal{RefusalCode::VendorCallFailed, "pl_tex_recreate (hors écran)"});  // i18n-ok: log
+        Refusal{RefusalCode::VendorCallFailed, "pl_tex_recreate (offscreen)"});  // i18n-ok: log
   pl_frame target{};
   target.num_planes = 1;
   target.planes[0].texture = tex;

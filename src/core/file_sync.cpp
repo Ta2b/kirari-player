@@ -176,7 +176,7 @@ std::optional<Refusal> lacking_space(const std::filesystem::path& dir, std::uint
   if (error || space.available >= needed) return std::nullopt;
   constexpr double kMiB = 1024.0 * 1024.0;
   return Refusal{RefusalCode::InsufficientSpace,
-                 std::format("disque plein : {:.0f} Mo libres sur {}, {:.0f} Mo demandés",
+                 std::format("disk full: {:.0f} MB free on {}, {:.0f} MB requested",
                              static_cast<double>(space.available) / kMiB, to_utf8(at),
                              static_cast<double>(needed) / kMiB)};
 }
@@ -206,9 +206,9 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
     std::filesystem::remove(temp, error);
     if (synced == std::errc::no_space_on_device)
       return std::unexpected(Refusal{RefusalCode::InsufficientSpace,
-                                     std::format("disque plein : {} ({})", to_utf8(path), synced.message())});
+                                     std::format("disk full: {} ({})", to_utf8(path), synced.message())});
     return std::unexpected(
-        Refusal{RefusalCode::FileUnwritable, std::format("{} : {}", to_utf8(temp), synced.message())});
+        Refusal{RefusalCode::FileUnwritable, std::format("{}: {}", to_utf8(temp), synced.message())});
   }
   // The permissions of the old file (a play.toml set to 0600) stay its own.
   if (const auto kept = std::filesystem::status(path, error); !error && std::filesystem::exists(kept))
@@ -216,7 +216,7 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
   if (const std::error_code renamed = rename_retrying(temp, path)) {
     std::filesystem::remove(temp, error);
     return std::unexpected(
-        Refusal{RefusalCode::FileUnwritable, std::format("{} : {}", to_utf8(path), renamed.message())});
+        Refusal{RefusalCode::FileUnwritable, std::format("{}: {}", to_utf8(path), renamed.message())});
   }
   sync_directory(path.has_parent_path() ? path.parent_path() : std::filesystem::path("."));
   remove_orphan_temps(path);

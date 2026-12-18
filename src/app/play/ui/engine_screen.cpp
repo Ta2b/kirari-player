@@ -192,7 +192,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
                      shared->result = std::move(done);
                    });
   if (!worker) {
-    log->warn("calibration de la machine : {}", worker.error().detail);
+    log->warn("machine calibration: {}", worker.error().detail);
     return base;
   }
   const AwakeWhile awake;  // up to twenty minutes without touching anything
@@ -214,7 +214,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
     // The abandoned calibration keeps the previous settings (those of the assistant at the first launch).
     if (watch_now) {
       worker->request_stop();
-      log->info("calibration de la machine annulée : réglages inchangés");
+      log->info("machine calibration cancelled: settings unchanged");
       return base;
     }
     PrepareView view;
@@ -236,10 +236,10 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
       // of ten times per second.
       if (shown.error().code == RefusalCode::DeviceLost) {
         worker->request_stop();
-        log->warn("calibration de la machine : GPU perdu ({}) ; réglages inchangés", shown.error().detail);
+        log->warn("machine calibration: GPU lost ({}); settings unchanged", shown.error().detail);
         return base;
       }
-      if (!show_failed) log->warn("calibration de la machine : {}", shown.error().detail);
+      if (!show_failed) log->warn("machine calibration: {}", shown.error().detail);
       show_failed = true;
     } else {
       show_failed = false;
@@ -248,7 +248,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
   }
   const std::scoped_lock lock(shared->mutex);
   if (!*shared->result) {
-    log->warn("calibration de la machine : {} ; réglages inchangés", shared->result->error().detail);
+    log->warn("machine calibration: {}; settings unchanged", shared->result->error().detail);
     ui.controls().defer(i18n::ui_tr("Machine calibration failed: settings unchanged (see log)"));
     return base;
   }
@@ -259,7 +259,7 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
   calibrated.preset = Preset::Auto;
   // The result is reported (chain kept, cadence, what was lowered) instead of staying in the log.
   const std::string notice = calibration_notice(**shared->result);
-  log->info("calibration de la machine : {}", notice);
+  log->info("machine calibration: {}", notice);
   ui.controls().defer(i18n::Translated::data(notice));
   return calibrated;
 }
@@ -298,7 +298,7 @@ void keep_before_wizard(const std::filesystem::path& play_path) {
   if (!std::filesystem::is_regular_file(play_path, error)) return;
   const std::filesystem::path copy = paths::play_before_wizard(play_path.parent_path());
   std::filesystem::copy_file(play_path, copy, std::filesystem::copy_options::overwrite_existing, error);
-  if (error) log_channel("app")->warn("assistant : réglages d'avant non gardés ({})", error.message());
+  if (error) log_channel("app")->warn("wizard: previous settings not kept ({})", error.message());
 }
 
 // "Open with" and the default player, on a thread, the window pumped: under Linux update-desktop-database and
@@ -311,10 +311,10 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
   if (!engines.open_with_registered) {
     if (auto registered = run_pumped<std::string>("open-with", [place] { return register_player(place); })) {
       engines.open_with_registered = true;
-      log->info("Ouvrir avec : {}", *registered);
+      log->info("Open with: {}", *registered);
       just_registered = std::move(*registered);
     } else {
-      log->warn("Ouvrir avec : {}", registered.error().detail);
+      log->warn("Open with: {}", registered.error().detail);
     }
   }
   // Default player requested at the Finishing touches screen.
@@ -324,9 +324,9 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
     return just_registered ? default_once_registered(*just_registered) : choose_as_default(place);
   };
   if (auto made = run_pumped<std::string>("default-player", make_default))
-    log->info("lecteur par défaut : {}", *made);
+    log->info("default player: {}", *made);
   else
-    log->warn("lecteur par défaut : {}", made.error().detail);
+    log->warn("default player: {}", made.error().detail);
 }
 
 // The language changes live on the Welcome screen: the texts already made are remade in the new one. The data
@@ -390,7 +390,7 @@ std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
   auto result = view.bench->result();
   if (!result) return std::nullopt;
   if (!*result) {
-    log_channel("app")->warn("assistant, banc : {} ; l'estimation reste", result->error().detail);
+    log_channel("app")->warn("wizard, bench: {}; the estimate stays", result->error().detail);
     return std::nullopt;
   }
   return std::move(**result);
@@ -408,9 +408,9 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   chosen_play =
       settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier,
                            calibration && view.bench->flicker_dropped(), matrix_units(gpu_facts(s.screen)));
-  if (calibration) log->info("calibration de la machine : {}", calibration_notice(*calibration));
+  if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
   integrate(s.paths, wizard, engines);
-  for (const std::string& line : wizard_summary(wizard)) log->info("assistant : {}", line);
+  for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
   if (auto written = core::save_settings(s.engines_path, engines); !written)
     log->warn("{}", written.error().detail);
@@ -425,7 +425,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
                                                SnapshotPlan& snapshot) {
   const auto log = log_channel("app");
   const GpuFacts gpu = gpu_facts(s.screen);
-  log->info("assistant : {}", gpu_line(gpu));
+  log->info("wizard: {}", gpu_line(gpu));
   // The language from before the assistant: chosen at the Welcome screen, applied live, it comes back if
   // cancelled.
   const i18n::Language language_before = i18n::language();
@@ -467,7 +467,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   }
   engines = settings_after(**chosen_view, engines);
   finish_wizard(s, **chosen_view, engines, play_path, estimate.tier);
-  log->info("moteurs choisis : {}", chosen_line(engines));
+  log->info("engines chosen: {}", chosen_line(engines));
   return true;
 }
 
@@ -503,7 +503,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Playe
   // A preferred engine that refuses the device gives up its place quietly: its reason goes to the log.
   if (library) note_engine_facts(core::to_utf8((*library)->path().filename()), (*library)->passed_over());
   if (library && !(*library)->passed_over().empty())
-    log_channel("app")->warn("moteurs : refus avant {} :{}", core::to_utf8((*library)->path().filename()),
+    log_channel("app")->warn("engines: refusals before {}:{}", core::to_utf8((*library)->path().filename()),
                              (*library)->passed_over());
   return library;
 }
@@ -535,13 +535,13 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   if (!library) {
     if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)
       return std::unexpected(std::move(library.error()));
-    log->warn("moteurs : {} ; {} reste en service", library.error().detail,
+    log->warn("engines: {}; {} stays in service", library.error().detail,
               core::to_utf8(p.library->path().filename()));
     p.notice = i18n::ui_tr("Engine unchanged: no other one opens (see log)");
     return true;
   }
   p.library = std::move(*library);
-  log->info("moteurs : {}", core::to_utf8(p.library->path().filename()));
+  log->info("engines: {}", core::to_utf8(p.library->path().filename()));
   const std::optional<core::EngineId> now = engine_of_library(p.library->path());
   const std::string name =
       now ? std::string(engine_label(*now)) : core::to_utf8(p.library->path().filename());

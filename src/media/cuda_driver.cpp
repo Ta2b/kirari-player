@@ -135,7 +135,7 @@ void close_library(void* library) {
 
 std::unexpected<Refusal> refuse_cuda(std::string_view where, CUresult result) {
   return std::unexpected(
-      Refusal{RefusalCode::HwDecodeUnavailable, std::format("CUDA {} : erreur {}", where, result)});
+      Refusal{RefusalCode::HwDecodeUnavailable, std::format("CUDA {}: error {}", where, result)});
 }
 
 }  // namespace
@@ -235,7 +235,7 @@ std::expected<std::shared_ptr<CudaDriver>, Refusal> CudaDriver::load() {
   if (!bound) {
     close_library(library);
     return std::unexpected(
-        Refusal{RefusalCode::HwDecodeUnavailable, std::format("{} : symbole absent", kLibrary)});
+        Refusal{RefusalCode::HwDecodeUnavailable, std::format("{}: symbol missing", kLibrary)});
   }
   // From this call on, the library stays loaded, even if cuInit fails: it may have started its threads before
   // returning the error.
@@ -272,7 +272,7 @@ std::expected<int, Refusal> CudaDriver::ordinal_of(const CudaUuid& uuid) const {
   if (it != all->end()) return static_cast<int>(it - all->begin());
   return std::unexpected(
       Refusal{RefusalCode::HwDecodeUnavailable,
-              std::format("aucun appareil CUDA n'a l'UUID du rendu ({} appareils)", all->size())});
+              std::format("no CUDA device has the render UUID ({} devices)", all->size())});
 }
 
 std::expected<std::uintptr_t, Refusal> CudaDriver::primary_context(int ordinal) const {
@@ -325,7 +325,8 @@ std::expected<ImportedMemory, Refusal> CudaDriver::import_memory(std::uintptr_t 
   // CUDA takes the imported descriptor; Vulkan keeps its own, closed with the buffer.
   desc.type = kHandleOpaqueFd;
   desc.handle.fd = dup(static_cast<int>(handle));
-  if (desc.handle.fd < 0) return std::unexpected(Refusal{RefusalCode::IoFailed, "dup du descripteur Vulkan"});
+  if (desc.handle.fd < 0)
+    return std::unexpected(Refusal{RefusalCode::IoFailed, "dup of the Vulkan descriptor"});
 #endif
   CUexternalMemory memory = nullptr;
   if (const CUresult result = api_->cuImportExternalMemory(&memory, &desc); result != kCudaSuccess) {

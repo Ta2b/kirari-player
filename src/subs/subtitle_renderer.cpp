@@ -38,24 +38,20 @@ std::expected<void, Refusal> validate(const RenderRequest& request) {
   const bool video_known = t.video_width != 0 || t.video_height != 0;
   if (!side_in_range(t.width) || !side_in_range(t.height) ||
       (video_known && (!side_in_range(t.video_width) || !side_in_range(t.video_height)))) {
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("sous-titres : sortie {}×{}, vidéo {}×{}", t.width, t.height, t.video_width,
-                              t.video_height));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: output {}×{}, video {}×{}", t.width,
+                                                            t.height, t.video_width, t.video_height));
   }
   if (!(t.font_scale >= kMinFontScale && t.font_scale <= kMaxFontScale)) {
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("sous-titres : échelle des polices {}", t.font_scale));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: font scale {}", t.font_scale));
   }
   if (!(t.line_lift >= 0.0F && t.line_lift <= kMaxLineLift)) {
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("sous-titres : montée des dialogues {}", t.line_lift));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: dialogue lift {}", t.line_lift));
   }
   if (!timestamp_in_range(request.pts_us)) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("sous-titres : pts {} µs", request.pts_us));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: pts {} µs", request.pts_us));
   }
   if (!timestamp_in_range(request.delay_us)) {
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("sous-titres : décalage {} µs", request.delay_us));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("subtitles: offset {} µs", request.delay_us));
   }
   return {};
 }
@@ -136,7 +132,7 @@ std::expected<SubtitleRenderer::Handle, Refusal> SubtitleRenderer::make(ass_libr
                                                                         const RendererOptions& options) {
   if (options.render_threads < 0 || options.render_threads > kMaxRenderThreads) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("sous-titres : {} threads de rendu", options.render_threads));
+                  std::format("subtitles: {} render threads", options.render_threads));
   }
   Handle renderer(ass_renderer_init(library));
   if (renderer == nullptr) return refuse(RefusalCode::LibassFailed, "ass_renderer_init");
@@ -348,15 +344,15 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame fram
   forget();  // release the current atlas first: it may be the last free one
   if (pieces_.size() > kMaxRectsPerFrame) {
     return refuse_content({RefusalCode::SubtitleAtlasFull,
-                           std::format("sous-titres à {} µs : {} images", frame.pts_us, pieces_.size())});
+                           std::format("subtitles at {} µs: {} images", frame.pts_us, pieces_.size())});
   }
   std::vector<PackSize> sizes;
   sizes.reserve(pieces_.size());
   for (const ass_image* image : pieces_) sizes.push_back({.width = image->w, .height = image->h});
   auto packing = pack(sizes, kMaxAtlasSide);
   if (!packing) {
-    return refuse_content({packing.error().code,
-                           std::format("sous-titres à {} µs : {}", frame.pts_us, packing.error().detail)});
+    return refuse_content(
+        {packing.error().code, std::format("subtitles at {} µs: {}", frame.pts_us, packing.error().detail)});
   }
 
   std::unique_ptr<SubtitleAtlas> atlas = pool.take();

@@ -43,7 +43,7 @@ std::expected<EpisodeAudio, Refusal> read_episode_head(const std::filesystem::pa
   auto opened = open_audio(file, stop);
   if (!opened) return std::unexpected(std::move(opened.error()));
   const std::int64_t duration = opened->demuxer.duration_us();
-  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "durée de l'épisode inconnue");
+  if (duration <= 0) return refuse(RefusalCode::SeekFailed, "episode duration unknown");
   // A short episode: half each, so that the ending is not searched in the opening.
   EpisodeAudio out{.tail_from_us = std::max(duration / 2, duration - kThemeTailUs), .duration_us = duration};
   ReadPace pace(opened->demuxer, late_frames);

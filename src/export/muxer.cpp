@@ -105,11 +105,11 @@ bool carried(Container container, const AVCodecParameters& par, const AVOutputFo
 std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatContext& out) {
   if (in.nb_chapters == 0) return {};
   out.chapters = static_cast<AVChapter**>(av_calloc(in.nb_chapters, sizeof(AVChapter*)));
-  if (out.chapters == nullptr) return refuse(RefusalCode::EncodeFailed, "mux : chapitres");
+  if (out.chapters == nullptr) return refuse(RefusalCode::EncodeFailed, "mux: chapters");
   for (unsigned i = 0; i < in.nb_chapters; ++i) {
     const AVChapter& from = *in.chapters[i];
     auto* to = static_cast<AVChapter*>(av_mallocz(sizeof(AVChapter)));
-    if (to == nullptr) return refuse(RefusalCode::EncodeFailed, "mux : chapitre");
+    if (to == nullptr) return refuse(RefusalCode::EncodeFailed, "mux: chapter");
     to->id = from.id;
     to->time_base = from.time_base;
     to->start = from.start;
@@ -136,7 +136,7 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
   const std::optional<Container> container = container_of(output);
   if (!container)
     return refuse(RefusalCode::FileUnwritable,
-                  std::format("{} : ni .mkv, ni .mp4, ni .mov", core::to_utf8(output)));
+                  std::format("{}: neither .mkv, .mp4 nor .mov", core::to_utf8(output)));
   m.container_ = *container;
   AVFormatContext* input = nullptr;
   const std::string source_text = core::to_utf8(source);
@@ -149,7 +149,7 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
   if (opened < 0) return refuse_av(RefusalCode::MediaUnreadable, source_text, opened);
   m.input_.reset(input);
   if (const int err = avformat_find_stream_info(input, nullptr); err < 0)
-    return refuse_av(RefusalCode::MediaUnreadable, std::format("{} : flux", source_text), err);
+    return refuse_av(RefusalCode::MediaUnreadable, std::format("{}: stream", source_text), err);
   const bool chosen = video_stream >= 0 && std::cmp_less(video_stream, input->nb_streams) &&
                       input->streams[video_stream]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO;
   m.source_video_ =
@@ -163,7 +163,7 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
       err < 0)
     return refuse_av(RefusalCode::FileUnwritable, output_text, err);
   m.pending_.reset(av_packet_alloc());
-  if (!m.pending_) return refuse(RefusalCode::EncodeFailed, "mux : mémoire");
+  if (!m.pending_) return refuse(RefusalCode::EncodeFailed, "mux: memory");
   return m;
 }
 
@@ -240,16 +240,16 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   AVFormatContext& out = *output_;
   const std::string_view container = label(container_);
   if (avformat_query_codec(out.oformat, encoder.codec_id, FF_COMPLIANCE_NORMAL) != 1) {
-    return refuse(RefusalCode::EncodeFailed, std::format("le {} ne porte pas {} : choisissez .mkv", container,
+    return refuse(RefusalCode::EncodeFailed, std::format("{} cannot carry {}: choose .mkv", container,
                                                          avcodec_get_name(encoder.codec_id)));
   }
   av_dict_copy(&out.metadata, in.metadata, 0);
 
   // The encoded video first: players take the first video track.
   AVStream* video = avformat_new_stream(&out, nullptr);
-  if (video == nullptr) return refuse(RefusalCode::EncodeFailed, "mux : piste vidéo");
+  if (video == nullptr) return refuse(RefusalCode::EncodeFailed, "mux: video track");
   if (const int err = avcodec_parameters_from_context(video->codecpar, &encoder); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux : paramètres vidéo", err);
+    return refuse_av(RefusalCode::EncodeFailed, "mux: video parameters", err);
   video->time_base = encoder.time_base;
   video->avg_frame_rate = encoder.framerate;
   video->sample_aspect_ratio = encoder.sample_aspect_ratio;
@@ -275,14 +275,14 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     if (media) {
       keep = carried(container_, *st.codecpar, *out.oformat);
       if (!keep)
-        log->warn("piste {} ({}) non copiée : le {} ne la porte pas", i,
-                  avcodec_get_name(st.codecpar->codec_id), container);
+        log->warn("track {} ({}) not copied: {} cannot carry it", i, avcodec_get_name(st.codecpar->codec_id),
+                  container);
     } else if (type == AVMEDIA_TYPE_ATTACHMENT) {
       keep = carries_attachments(container_) && attachment_ready(st, &extra);
       if (!keep && carries_attachments(container_))
-        log->warn("pièce jointe {} non copiée : ni nom ni type", i);
+        log->warn("attachment {} not copied: neither name nor type", i);
       if (!keep && !carries_attachments(container_))
-        log->warn("pièce jointe {} non copiée : le {} n'en porte pas", i, container);
+        log->warn("attachment {} not copied: {} carries none", i, container);
     }
     if (!keep) {
       av_dict_free(&extra);
@@ -292,11 +292,11 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     AVStream* copy = avformat_new_stream(&out, nullptr);
     if (copy == nullptr) {
       av_dict_free(&extra);
-      return refuse(RefusalCode::EncodeFailed, "mux : piste copiée");
+      return refuse(RefusalCode::EncodeFailed, "mux: copied track");
     }
     if (const int err = avcodec_parameters_copy(copy->codecpar, st.codecpar); err < 0) {
       av_dict_free(&extra);
-      return refuse_av(RefusalCode::EncodeFailed, "mux : paramètres copiés", err);
+      return refuse_av(RefusalCode::EncodeFailed, "mux: copied parameters", err);
     }
     copy->codecpar->codec_tag = 0;
     copy->time_base = st.time_base;
@@ -339,7 +339,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   if (container_ != Container::Matroska) av_dict_set(&options, "movflags", "+faststart", 0);
   const int header = avformat_write_header(&out, &options);
   av_dict_free(&options);
-  if (header < 0) return refuse_av(RefusalCode::EncodeFailed, "mux : en-tête", header);
+  if (header < 0) return refuse_av(RefusalCode::EncodeFailed, "mux: header", header);
   // No track to copy: read_copy would read the whole source file for nothing.
   if (std::ranges::all_of(map_, [](int index) { return index < 0; })) {
     copies_done_ = true;
@@ -369,7 +369,7 @@ int Muxer::read_source() {
 bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop) {
   if (av::ReadRetry::heals(err) && retry.may_retry(err)) {
     if (retry.attempts(err) == 0)
-      log_channel("export")->warn("lecture des pistes copiées : {}, nouvel essai", av_error_text(err));
+      log_channel("export")->warn("reading the copied tracks: {}, retrying", av_error_text(err));
     if (!retry.wait(err, [&stop] { return stop.stop_requested(); })) return false;
     // An AVIOContext error stays stuck: unless cleared, every retry would return it.
     if (err != AVERROR_INVALIDDATA && input_->pb != nullptr) {
@@ -379,7 +379,7 @@ bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& sto
     return true;
   }
   copy_error_ = av_error_text(err);
-  log_channel("export")->warn("lecture des pistes copiées arrêtée : {}", copy_error_);
+  log_channel("export")->warn("reading the copied tracks stopped: {}", copy_error_);
   return false;
 }
 
@@ -429,7 +429,7 @@ std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const st
     pending_->stream_index = to->index;
     pending_->pos = -1;
     if (const int err = av_interleaved_write_frame(output_, pending_.get()); err < 0)
-      return refuse_av(RefusalCode::EncodeFailed, "mux : paquet copié", err);
+      return refuse_av(RefusalCode::EncodeFailed, "mux: copied packet", err);
     if (auto next = read_copy(stop); !next) return next;
   }
   return {};
@@ -450,8 +450,8 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
     if (packet.dts <= last_dts_) {
       if (container_ != Container::Matroska) {
         if (last_dts_ == std::numeric_limits<std::int64_t>::max())
-          return refuse(RefusalCode::EncodeFailed, "mux : plus de pas après le dernier DTS");
-        log_channel("export")->debug("dts vidéo {} après {} : décalé d'un pas", packet.dts, last_dts_);
+          return refuse(RefusalCode::EncodeFailed, "mux: no step left after the last DTS");
+        log_channel("export")->debug("video dts {} after {}: moved by one step", packet.dts, last_dts_);
         packet.dts = last_dts_ + 1;
         if (packet.pts != AV_NOPTS_VALUE && packet.pts < packet.dts) packet.pts = packet.dts;
       }
@@ -459,7 +459,7 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
     last_dts_ = std::max(last_dts_, packet.dts);
   }
   if (const int err = av_interleaved_write_frame(output_, &packet); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux : paquet vidéo", err);
+    return refuse_av(RefusalCode::EncodeFailed, "mux: video packet", err);
   return {};
 }
 
@@ -468,7 +468,7 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
 std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max(), stop); !copied) return copied;
   if (const int err = av_write_trailer(output_); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux : fin du fichier", err);
+    return refuse_av(RefusalCode::EncodeFailed, "mux: end of file", err);
   written_ = bytes();
   if (const int err = close_output(); err < 0) {  // the last buffer flush failed: truncated file
     abandon();
@@ -480,7 +480,7 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (moved) {
     abandon();
     return refuse(RefusalCode::FileUnwritable,
-                  std::format("{} : {}", core::to_utf8(output_path_), moved.message()));
+                  std::format("{}: {}", core::to_utf8(output_path_), moved.message()));
   }
   finished_ = true;
   opened_ = false;

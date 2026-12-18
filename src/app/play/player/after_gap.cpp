@@ -32,15 +32,15 @@ AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_u
   // A sleep only seen on waking (logind lock refused, missed signal) reopens the chain like an announced
   // sleep: its lost buffers say nothing either.
   AfterGap out{.reopen = sleep, .paused = sleep};
-  log->warn("trou de {:.1f} s ({}) : recalage à {}", static_cast<double>(gap_us) / 1e6,
-            was_announced ? "veille annoncée, pause"
-            : sleep       ? "veille, pause, chaîne rouverte"
-                          : "gel de la boucle, sans pause",
+  log->warn("{:.1f} s gap ({}): resync to {}", static_cast<double>(gap_us) / 1e6,
+            was_announced ? "sleep announced, pause"
+            : sleep       ? "sleep, pause, chain reopened"
+                          : "loop frozen, no pause",
             format_position(at));
   if (health && !*health) {
     // The restart keeps the sleep's pause.
     if (health->error().code == RefusalCode::DeviceLost) return {.lost = health->error(), .paused = sleep};
-    log->warn("GPU au réveil : {} ; la chaîne se rouvre", health->error().detail);
+    log->warn("GPU on wake-up: {}; the chain reopens", health->error().detail);
     out.reopen = true;
   }
   if (sleep) session.command(cmd::Pause{});

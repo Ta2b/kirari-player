@@ -50,8 +50,8 @@ class PlaceboSourceGrader final : public SourceGrader {
     // Also without any graded frame: the measurement then says why the screen graded everything.
     if (graded_ > 0 || left_ > 0) {
       log_channel("app")->info(
-          "grade avant le warp : {} images sources gradées, moyenne GPU {:.3f} ms, entrée attendue {:.2f} ms "
-          "({} trop tard) ; {} laissées à l'écran{}",  // i18n-ok: log
+          "grade before the warp: {} source frames graded, GPU mean {:.3f} ms, expected input {:.2f} ms "
+          "({} too late); {} left to the screen{}",  // i18n-ok: log
           graded_, timed_ > 0 ? static_cast<double>(gpu_ns_) / 1e6 / static_cast<double>(timed_) : 0.0,
           graded_ > 0 ? static_cast<double>(wait_ns_) / 1e6 / static_cast<double>(graded_) : 0.0,
           late_inputs_, left_, left_ > 0 ? std::format(" ({})", left_why_) : std::string());
@@ -71,7 +71,7 @@ class PlaceboSourceGrader final : public SourceGrader {
       left_why_ = state.off;
       return false;
     }
-    if (rgb.shape.dims.size() != 4) return refuse(RefusalCode::ShapeInvalid, "grade avant le warp : tenseur");
+    if (rgb.shape.dims.size() != 4) return refuse(RefusalCode::ShapeInvalid, "grade before the warp: tensor");
     const int width = static_cast<int>(rgb.shape.dims[3]);
     const int height = static_cast<int>(rgb.shape.dims[2]);
     if (auto ok = open(width, height); !ok) return std::unexpected(std::move(ok.error()));
@@ -99,7 +99,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     ring_.retire(gpu_, out);
     const std::uint64_t out_ready = out_free_ + 1;
     out_free_ = out_ready + 1;
-    if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade avant le warp : pl_render_image");
+    if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade before the warp: pl_render_image");
     // Output: libplacebo has written it (odd signal), the backend reads it back into the tensor then releases
     // it.
     if (auto ok = ops.read_ring(slots_[kOut], {.wait_value = out_ready, .signal_value = out_free_}, rgb); !ok)

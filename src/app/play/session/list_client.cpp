@@ -17,7 +17,7 @@ constexpr std::int64_t kRenewBeforeS = std::int64_t{24} * 3600;
 constexpr std::string_view kAniListApi = "https://graphql.anilist.co";
 constexpr std::string_view kMalToken = "https://myanimelist.net/v1/oauth2/token";
 constexpr std::string_view kMalApi = "https://api.myanimelist.net/v2";
-constexpr std::string_view kSignedOut = "compte à reconnecter";
+constexpr std::string_view kSignedOut = "account to reconnect";
 
 constexpr int kHttpOk = 200;
 constexpr int kHttpUnauthorized = 401;
@@ -33,9 +33,9 @@ std::expected<std::string, Refusal> ask(const PrivateQuery& query, const fs::pat
   auto answer = query_https_private(query, private_dir, kAskSeconds, stop);
   if (!answer) return std::unexpected(answer.error());
   if (refused_token(*answer))
-    return refuse(RefusalCode::ReceiptInvalid, std::format("{} : {}", what, kSignedOut));
+    return refuse(RefusalCode::ReceiptInvalid, std::format("{}: {}", what, kSignedOut));
   if (answer->status != kHttpOk)
-    return refuse(RefusalCode::DecodeFailed, std::format("{} : HTTP {}", what, answer->status));
+    return refuse(RefusalCode::DecodeFailed, std::format("{}: HTTP {}", what, answer->status));
   return std::move(answer->body);
 }
 
@@ -55,7 +55,7 @@ std::expected<ListAccount, Refusal> mal_account(std::string body, const fs::path
           private_dir, stop, "MyAnimeList");
   if (!answer) return std::unexpected(answer.error());
   const auto grant = token_grant(*answer);
-  if (!grant) return refuse(RefusalCode::DecodeFailed, "MyAnimeList : réponse sans jeton");
+  if (!grant) return refuse(RefusalCode::DecodeFailed, "MyAnimeList: reply without a token");
   return ListAccount{.token = grant->token,
                      .refresh = grant->refresh,
                      .expires_s = grant->expires_in_s > 0 ? now_s + grant->expires_in_s : 0};
@@ -72,12 +72,12 @@ bool signed_out(const Refusal& refusal) {
 std::expected<ListAccount, Refusal> connect_anilist(std::string_view pasted, const fs::path& private_dir,
                                                     const std::stop_token& stop) {
   const auto token = anilist_pasted_token(pasted);
-  if (!token) return refuse(RefusalCode::FieldOutOfRange, "AniList : ce n'est pas un jeton");
+  if (!token) return refuse(RefusalCode::FieldOutOfRange, "AniList: this is not a token");
   ListAccount account{.token = *token};
   auto answer = ask_anilist(account, anilist_viewer_request(), private_dir, stop);
   if (!answer) return std::unexpected(answer.error());
   auto name = json_text(*answer, "name");
-  if (!name) return refuse(RefusalCode::DecodeFailed, "AniList : réponse sans nom de compte");
+  if (!name) return refuse(RefusalCode::DecodeFailed, "AniList: reply without an account name");
   account.user = std::move(*name);
   return account;
 }
@@ -90,7 +90,7 @@ std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const Mal
   auto answer = ask({.url = me, .bearer = account->token}, private_dir, stop, "MyAnimeList");
   if (!answer) return std::unexpected(answer.error());
   auto name = json_text(*answer, "name");
-  if (!name) return refuse(RefusalCode::DecodeFailed, "MyAnimeList : réponse sans nom de compte");
+  if (!name) return refuse(RefusalCode::DecodeFailed, "MyAnimeList: reply without an account name");
   account->user = std::move(*name);
   return account;
 }

@@ -129,7 +129,7 @@ class FrameData {
   // followed, on the same thread, by an end_vulkan_access right after vkQueueSubmit, without waiting for the
   // submitted work to finish. Refusal: image not in Vulkan memory (FormatUnsupported).
   virtual std::expected<VulkanImageAccess, Refusal> begin_vulkan_access() const {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "image sans accès Vulkan"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame without Vulkan access"});
   }
   // Closes access and releases the lock. submitted: the submission signals signal_value, which becomes the
   // image's value, and leaves it in after. false: nothing was submitted, the image keeps its value and state,

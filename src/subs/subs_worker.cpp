@@ -75,8 +75,8 @@ bool SubsWorker::handle(SubsInbox::Message&& message) {
 bool SubsWorker::on(RenderRequest&& request) {
   if (request.epoch < epoch_) return true;  // past epoch: render drops it too
   if (pending_.size() >= kMaxPendingRequests) {
-    report({RefusalCode::SubtitleBacklog,
-            std::format("demande à {} µs : {} déjà en attente d'un atlas", request.pts_us, pending_.size())});
+    report({RefusalCode::SubtitleBacklog, std::format("request at {} µs: {} already waiting for an atlas",
+                                                      request.pts_us, pending_.size())});
     deliver_empty(request);
     return true;
   }
@@ -103,7 +103,7 @@ bool SubsWorker::on(SelectTrack&& select) {
 
 bool SubsWorker::on(TrackPacket&& packet) {
   if (!track_ || packet.track != track_id_) {
-    log_->debug("paquet de la piste {} ignoré : piste choisie {}", packet.track, track_id_);
+    log_->debug("packet of track {} ignored: chosen track {}", packet.track, track_id_);
     return true;
   }
   if (auto added = track_->add_packet(packet.packet); !added) report(added.error());
@@ -131,7 +131,7 @@ void SubsWorker::substitute_fonts(SubtitleTrack& track) {
     if (attached) continue;
     const int count = track.substitute_font(substitute.family, substitute.replacement, substitute.scale_x);
     if (count > 0)
-      log_->info("{} style(s) en {}, absente du système : {} à la place", count, substitute.family,
+      log_->info("{} style(s) in {}, missing from the system: {} instead", count, substitute.family,
                  substitute.replacement);
   }
 }
@@ -142,7 +142,7 @@ bool SubsWorker::on(Command&& command) {
 
 bool SubsWorker::on(Flush&& flush) {
   if (flush.epoch <= epoch_) {
-    report({RefusalCode::FieldOutOfRange, std::format("Flush d'époque {} après {}", flush.epoch, epoch_)});
+    report({RefusalCode::FieldOutOfRange, std::format("Flush of epoch {} after {}", flush.epoch, epoch_)});
     return true;
   }
   epoch_ = flush.epoch;
@@ -176,7 +176,7 @@ void SubsWorker::serve() {
       } else {
         // A reduced render (atlas too small for the image) makes the text blurry: the log says so.
         if (renderer_.shrink() != shrink_logged_) {
-          log_->info("sous-titres à {} µs : rendu à 1/{} de la taille (il était à 1/{})", request.pts_us,
+          log_->info("subtitles at {} µs: rendered at 1/{} of the size (it was 1/{})", request.pts_us,
                      renderer_.shrink(), shrink_logged_);
           shrink_logged_ = renderer_.shrink();
         }
@@ -196,7 +196,7 @@ void SubsWorker::serve() {
 void SubsWorker::deliver(SubtitleFrame&& frame) {
   const std::int64_t pts_us = frame.pts_us;
   if (!sink_.try_push(std::move(frame))) {
-    log_->error("réponse à {} µs perdue : la boîte de render est pleine", pts_us);
+    log_->error("reply at {} µs lost: the render mailbox is full", pts_us);
   }
 }
 
@@ -209,7 +209,7 @@ void SubsWorker::deliver_empty(const RenderRequest& request) {
 }
 
 void SubsWorker::report(const Refusal& refusal) {
-  log_->warn("{} : {}", name(refusal.code), refusal.detail);
+  log_->warn("{}: {}", name(refusal.code), refusal.detail);
   sink_.refused(refusal);
 }
 

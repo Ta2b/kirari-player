@@ -99,7 +99,7 @@ void PlaceboScreen::set_sdr_output(bool sdr) {
   if (sdr == s.sdr_forced) return;
   s.sdr_forced = sdr;
   s.hdr_wanted = s.hdr_allowed && !sdr;
-  s.channel->info("sortie demandée : {}", sdr || !s.hdr_allowed ? "SDR" : "HDR10");  // i18n-ok: log
+  s.channel->info("output requested: {}", sdr || !s.hdr_allowed ? "SDR" : "HDR10");  // i18n-ok: log
   if (s.swapchain == nullptr) return;
   // The announced metadata start from zero again: on returning to HDR, match_kwin sets them again.
   s.hinted_max_nits = 0.0;
@@ -146,8 +146,8 @@ void PlaceboScreen::Impl::draw_ui(const ImDrawData* data, const pl_frame& target
     ++ui_failures;
     ui_failed = ui_failures >= kMaxUiFailures;
     if (ui_failures == 1 || ui_failed)
-      channel->warn("interface : {} {}{}", name(drawn.error().code), drawn.error().detail,
-                    ui_failed ? " (abandonnée)" : "");
+      channel->warn("interface: {} {}{}", name(drawn.error().code), drawn.error().detail,
+                    ui_failed ? " (abandoned)" : "");
   } else {
     ui_failures = 0;
   }
@@ -169,8 +169,8 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
     if (const pl_hook* grain = film_grain->hook_for(frame_grain.get(), frame_grain_salt); grain != nullptr) {
       add(std::array{grain});
       if (!std::exchange(grain_noted, true))
-        channel->info("grain AV1 : resynthétisé à l'affichage, à la taille de la source ({}x{})",
-                      frame_grain->width, frame_grain->height);
+        channel->info("AV1 grain: resynthesized at display, at the source size ({}x{})", frame_grain->width,
+                      frame_grain->height);
     }
   }
   // Dangerous flashes next, the whole frame, in linear light (render/flash_dim.h): before the grade, which
@@ -185,7 +185,7 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
       add(anime4k->hooks());
     } else if (!anime4k_hdr_noted) {
       anime4k_hdr_noted = true;
-      channel->warn("Anime4K : source HDR, agrandie par l'affichage (Anime4K ne vaut que pour le SDR)");
+      channel->warn("Anime4K: HDR source, upscaled by the display (Anime4K only applies to SDR)");
     }
   }
   if (const pl_hook* sharp = sharpen ? sharpen->hook_for(sdr_source) : nullptr; sharp != nullptr)
@@ -202,10 +202,9 @@ const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image) {
   }
   // Once in the log: the sequence itself is reported by the chain (chain_hdr.cpp), and a black frame in the
   // middle of the flashes has nothing to dim.
-  if (dim != nullptr && !std::exchange(flash_dim_noted, true))
-    channel->info("flashs : atténuation à l'affichage");
+  if (dim != nullptr && !std::exchange(flash_dim_noted, true)) channel->info("flashes: dimming at display");
   if (flash_dim && flash_dim->failed() > 0 && !std::exchange(flash_dim_failed_noted, true))
-    channel->warn("flashs : une passe d'atténuation a échoué, l'image passe sans elle");
+    channel->warn("flashes: a dimming pass failed, the picture goes through without it");
   return dim;
 }
 
@@ -282,7 +281,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   // Without an image, pl_render_image clears the target by itself (border, black): a separate clear would be
   // one full-screen write too many per presentation.
   if (!pl_render_image(renderer, image, &target, &params)) {
-    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image a échoué"});
+    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image failed"});
   }
   if (image != nullptr) keep_pass_times(graded_now);
   return {};
@@ -317,7 +316,7 @@ bool PlaceboScreen::ready(const RingFrame& frame) const {
 std::optional<Refusal> PlaceboScreen::device_lost() const {
   const Impl& s = *impl_;
   if (s.ring.lost() || (s.vk != nullptr && pl_gpu_is_failed(s.vk->gpu)))
-    return Refusal{RefusalCode::DeviceLost, "appareil Vulkan de l'écran perdu (TDR, pilote rechargé)"};
+    return Refusal{RefusalCode::DeviceLost, "screen Vulkan device lost (TDR, driver reloaded)"};
   return std::nullopt;
 }
 
@@ -329,7 +328,7 @@ void PlaceboScreen::watch_writes(void (*waker)(void*), void* context) {
   const auto device_proc =
       reinterpret_cast<PFN_vkGetDeviceProcAddr>(s.vk->get_proc_addr(s.vk->instance, "vkGetDeviceProcAddr"));
   s.watcher = RingWatcher::start(s.vk->device, device_proc, waker, context);
-  if (!s.watcher) s.channel->warn("veilleur d'écriture indisponible : main sonde l'anneau comme avant");
+  if (!s.watcher) s.channel->warn("write watcher unavailable: main polls the ring as before");
   s.ring.set_watcher(s.watcher.get());
 }
 
@@ -434,7 +433,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::draw_overlays(const pl_frame& 
   pl_render_params params = pl_render_default_params;
   params.border = PL_CLEAR_SKIP;
   if (!pl_render_image(renderer, nullptr, &on, &params))
-    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image (OSD) a échoué"});
+    return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image (OSD) failed"});
   return {};
 }
 
@@ -446,8 +445,8 @@ void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& 
   if (!slow_present_logged(slow_presents)) return;
   const auto ms = [](std::int64_t us) { return static_cast<double>(us) / 1000.0; };
   channel->warn(
-      "présentation lente n°{} : {:.1f} ms en {}x{} (redimensionnement {:.1f} ms, acquisition {:.1f} ms, "
-      "swapchain créée {} fois, rendu {:.1f} ms, retour de présentation {:.1f} ms, soumission {:.1f} ms, "
+      "slow presentation #{}: {:.1f} ms at {}x{} (resize {:.1f} ms, acquire {:.1f} ms, "
+      "swapchain created {} times, render {:.1f} ms, presentation feedback {:.1f} ms, submit {:.1f} ms, "
       "swap_buffers {:.1f} ms{})",
       slow_presents, ms(steps.total_us), out.width, out.height, ms(resize_us),
       ms(steps.acquire_us - resize_us), recreated_now, ms(steps.render_us), ms(feedback_us),
@@ -494,7 +493,7 @@ std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present
 // The presentation feedback prepared (placebo_feedback.h), then the image submitted, under the guard
 // (present_watch.h).
 std::expected<void, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t target_us) {
-  const PresentWatch::Scope watched(present_watch.get(), "présentation");
+  const PresentWatch::Scope watched(present_watch.get(), "presentation");
   const std::int64_t asked = host_now_us();
   const pl_vulkan_present* present = feedback ? feedback->prepare(swapchain, asked, target_us) : nullptr;
   feedback_us = host_now_us() - asked;
@@ -502,23 +501,23 @@ std::expected<void, Refusal> PlaceboScreen::Impl::present_frame(std::int64_t tar
 }
 
 void PlaceboScreen::Impl::swap_buffers() const {
-  const PresentWatch::Scope watched(present_watch.get(), "fin de présentation (swap_buffers)");
+  const PresentWatch::Scope watched(present_watch.get(), "end of presentation (swap_buffers)");
   pl_swapchain_swap_buffers(swapchain);
 }
 
 bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
   if (frame_pending) {
     channel->warn(
-        "présentation : l'image acquise au tour précédent n'avait pas été soumise, elle part d'abord, en "
-        "noir");
+        "presentation: the image acquired on the previous loop had not been submitted, it goes first, in "
+        "black");
     // Nothing was rendered into it (show exited on an error): without a clear, it would show an old image.
     if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
       pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
-    if (auto sent = submit(nullptr); !sent) channel->warn("présentation : {}", sent.error().detail);
+    if (auto sent = submit(nullptr); !sent) channel->warn("presentation: {}", sent.error().detail);
     pl_swapchain_swap_buffers(swapchain);
   }
   {
-    const PresentWatch::Scope watched(present_watch.get(), "acquisition d'une image de la swapchain");
+    const PresentWatch::Scope watched(present_watch.get(), "acquiring a swapchain image");
     frame_pending = pl_swapchain_start_frame(swapchain, frame);
   }
   pending_fbo = frame_pending ? frame->fbo : nullptr;
@@ -543,13 +542,12 @@ std::expected<bool, Refusal> PlaceboScreen::acquire(OutputSize& out, pl_frame& t
   const auto not_shown = [&]() -> std::expected<bool, Refusal> {
     if (auto lost = device_lost()) return std::unexpected(std::move(*lost));
     if (s.acquire_streak.failed(host_now_us())) {
-      s.channel->error("présentation : aucune image acquise depuis {} s sur une fenêtre visible",
+      s.channel->error("presentation: no image acquired for {} s on a visible window",
                        kLostSurfaceUs / 1'000'000);
       // The key says the screen, not the card; the path stays that of a loss (relaunch that recreates).
-      return std::unexpected(
-          Refusal{.code = RefusalCode::DeviceLost,
-                  .detail = "surface de la fenêtre perdue (écran débranché ou sortie détruite)",
-                  .key = std::string(kSurfaceLostKey)});
+      return std::unexpected(Refusal{.code = RefusalCode::DeviceLost,
+                                     .detail = "window surface lost (screen unplugged or output destroyed)",
+                                     .key = std::string(kSurfaceLostKey)});
     }
     return false;
   };

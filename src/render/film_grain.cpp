@@ -192,7 +192,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
                            affine(encode, "kirari_rgb") + ", 1.0);\n";
   pl_custom_shader pass{};
   pass.body = down.c_str();
-  pass.description = "grain AV1 : YCbCr de la source";
+  pass.description = "AV1 grain: source YCbCr";
   pass.input = PL_SHADER_SIG_NONE;
   pass.output = PL_SHADER_SIG_COLOR;
   pass.descriptors = shown_desc.data();
@@ -236,7 +236,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
                            affine(decode_grained, "kirari_g") + " - kirari_clean + vec3(0.5), 1.0);\n";
   pl_custom_shader to_delta{};
   to_delta.body = diff.c_str();
-  to_delta.description = "grain AV1 : écart en RVB";
+  to_delta.description = "AV1 grain: RGB offset";
   to_delta.input = PL_SHADER_SIG_COLOR;
   to_delta.output = PL_SHADER_SIG_COLOR;
   to_delta.descriptors = shown_desc.data();
@@ -256,7 +256,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
   pl_custom_shader add_pass{};
   add_pass.header = kCubic;
   add_pass.body = add.c_str();
-  add_pass.description = "grain AV1 : ajout à l'image montrée";
+  add_pass.description = "AV1 grain: added to the shown frame";
   add_pass.input = PL_SHADER_SIG_NONE;
   add_pass.output = PL_SHADER_SIG_COLOR;
   add_pass.descriptors = add_desc.data();

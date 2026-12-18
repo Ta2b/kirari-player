@@ -159,12 +159,12 @@ TEST_CASE("Contrat d'écran : KWin, puis la marge de SDL, puis l'EDID", "[app][d
   CHECK(bare.reference_nits == 203.0);
   CHECK_FALSE(bare.from_compositor);
   CHECK(bare.panel_peak_nits == d.peak_nits.value_or(1000.0));
-  CHECK(describe(dim).find("référence 83 nits (KDE") != std::string::npos);
-  CHECK(describe(dim).find("pic 332 nits (marge de SDL") != std::string::npos);
+  CHECK(describe(dim).find("reference 83 nits (KDE") != std::string::npos);
+  CHECK(describe(dim).find("peak 332 nits (SDL headroom") != std::string::npos);
   // Nothing read (lavapipe under Xvfb, screen without an HDR EDID): the log says default values.
   const std::string defaults = describe(contract_of(DisplayFacts{}, std::nullopt, 1.0));
-  CHECK(defaults.find("référence 203 nits (par défaut") != std::string::npos);
-  CHECK(defaults.find("pic 1000 nits (par défaut") != std::string::npos);
+  CHECK(defaults.find("reference 203 nits (default") != std::string::npos);
+  CHECK(defaults.find("peak 1000 nits (default") != std::string::npos);
   CHECK(describe(bare).find("nits (EDID") != std::string::npos);
 }
 
@@ -476,10 +476,10 @@ TEST_CASE("EDID à deux sources : le journal montre le pic et le noir de chaque 
                           .displayid_peak_nits = 950.0,
                           .displayid_min_nits = 0.0001};
   const std::string line = luminance_sources(both);
-  CHECK(line.contains("pic CTA 1000 et DisplayID 950"));
-  CHECK(line.contains("noir CTA 0.00500 et DisplayID 0.00010"));
-  CHECK(line.contains("retenus pic 1000 et noir 0.00010"));
-  CHECK(line.contains("DisplayID d'abord donnerait pic 950 et noir 0.00010"));
+  CHECK(line.contains("CTA peak 1000 and DisplayID 950"));
+  CHECK(line.contains("CTA black 0.00500 and DisplayID 0.00010"));
+  CHECK(line.contains("kept peak 1000 and black 0.00010"));
+  CHECK(line.contains("DisplayID first would give peak 950 and black 0.00010"));
   CHECK(kirari::app::play::describe_for_log(both).ends_with(line));
 }
 
@@ -581,7 +581,7 @@ TEST_CASE("Contrat d'écran sous Windows : le pic du grade (DXGI) passe devant m
                                    ContentPeak{.nits = 600.0, .source = ContentPeak::Source::Default});
   CHECK(guessed.panel_peak_nits == 600.0);
   CHECK(guessed.peak_source == Source::Default);
-  CHECK(describe(guessed).find("pic 600 nits (par défaut") != std::string::npos);
+  CHECK(describe(guessed).find("peak 600 nits (default") != std::string::npos);
   const auto from_edid = contract_of(DisplayFacts{}, std::nullopt, 1.0, 0.0,
                                      ContentPeak{.nits = 1037.0, .source = ContentPeak::Source::Edid});
   CHECK(from_edid.peak_source == Source::Edid);
@@ -639,7 +639,7 @@ TEST_CASE("Contrat d'écran : la courbe du limiteur suit le plein champ que l'é
   CHECK(windows.abl.front() == Catch::Approx(800.0));
   CHECK(windows.abl_source == Abl::System);
   for (std::size_t i = 1; i < windows.abl.size(); ++i) CHECK(windows.abl[i] <= windows.abl[i - 1]);
-  CHECK(describe(windows).find("plein champ de Windows") != std::string::npos);
+  CHECK(describe(windows).find("Windows full field") != std::string::npos);
   // Then DisplayID, then the EDID's MaxFALL.
   const auto displayid = contract_of(woled, std::nullopt, 1.0);
   CHECK(displayid.abl.back() == Catch::Approx(200.0));
@@ -650,7 +650,7 @@ TEST_CASE("Contrat d'écran : la courbe du limiteur suit le plein champ que l'é
   // Nothing given: the QD-OLED table, and the log says so.
   const DisplayFacts bare{.peak_nits = 800.0, .oled = true};
   CHECK(contract_of(bare, std::nullopt, 1.0).abl_source == Abl::Default);
-  CHECK(describe(contract_of(bare, std::nullopt, 1.0)).find("table QD-OLED par défaut") != std::string::npos);
+  CHECK(describe(contract_of(bare, std::nullopt, 1.0)).find("default QD-OLED table") != std::string::npos);
 }
 
 TEST_CASE("Pic automatique : un téléviseur de 3000 nits est exploité (B37-09)", "[app][edid]") {
@@ -706,7 +706,7 @@ TEST_CASE("Carte de l'écran : le connecteur DRM nomme sa carte, l'écart se dit
   CHECK(drm_card_of("card-DP-2").empty());
   const ScreenCard igpu{.name = "PCI 8086:a7a0", .renders = false};
   CHECK(screen_card_line(igpu, "NVIDIA GeForce RTX 4070 Laptop GPU").contains("PCI 8086:a7a0"));
-  CHECK(screen_card_line(igpu, "NVIDIA GeForce RTX 4070 Laptop GPU").contains("dGPU seul"));
+  CHECK(screen_card_line(igpu, "NVIDIA GeForce RTX 4070 Laptop GPU").contains("dGPU only"));
   // The gap costs at 4K or at 144 Hz and above; the same card says nothing.
   CHECK(screen_card_warns(igpu, 2160, 60.0));
   CHECK(screen_card_warns(igpu, 1440, 165.0));

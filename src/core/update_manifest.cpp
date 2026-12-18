@@ -76,26 +76,24 @@ std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view to
   out.notes_url = (*root)["notes_url"].value_or(std::string());
   const auto expires = parse_day((*root)["expires"].value_or(std::string()));
   if (!expires)
-    return refuse(RefusalCode::FieldMissing, "manifeste : expires (AAAA-MM-JJ) absent ou illisible");
+    return refuse(RefusalCode::FieldMissing, "manifest: expires (YYYY-MM-DD) missing or unreadable");
   out.expires = *expires;
   if (const toml::node* revoked = root->get("revoked_keys")) {
     const toml::array* keys = revoked->as_array();
-    if (keys == nullptr)
-      return refuse(RefusalCode::FieldOutOfRange, "manifeste : revoked_keys doit être une liste");
+    if (keys == nullptr) return refuse(RefusalCode::FieldOutOfRange, "manifest: revoked_keys must be a list");
     for (const toml::node& key : *keys) {
       std::string hex = key.value_or(std::string());
       hex = ascii_lower(hex);
       if (!is_sha256_hex(hex))  // same form: 64 hexadecimal digits
-        return refuse(RefusalCode::FieldOutOfRange,
-                      "manifeste : revoked_keys attend des clés de 64 chiffres");
+        return refuse(RefusalCode::FieldOutOfRange, "manifest: revoked_keys expects keys of 64 digits");
       out.revoked_keys.push_back(std::move(hex));
     }
   }
   if (!parse_version(out.version))
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("manifeste : version « {} » illisible", out.version));
+                  std::format("manifest: version \"{}\" unreadable", out.version));
   if (!out.notes_url.empty() && !out.notes_url.starts_with("https://"))
-    return refuse(RefusalCode::FieldOutOfRange, "manifeste : notes_url doit être en https");
+    return refuse(RefusalCode::FieldOutOfRange, "manifest: notes_url must use https");
   return out;
 }
 

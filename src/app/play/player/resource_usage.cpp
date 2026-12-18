@@ -97,10 +97,10 @@ std::string describe(const ProcessResources& resources) {
   const auto add = [&](const std::string& part) { out += out.empty() ? part : ", " + part; };
   constexpr double kMib = 1024.0 * 1024.0;
   if (resources.resident_bytes)
-    add(std::format("mémoire {:.0f} Mio", static_cast<double>(*resources.resident_bytes) / kMib));  // i18n-ok
+    add(std::format("memory {:.0f} MiB", static_cast<double>(*resources.resident_bytes) / kMib));  // i18n-ok
   if (resources.threads) add(std::format("{} threads", *resources.threads));
-  if (resources.handles) add(std::format("{} descripteurs", *resources.handles));  // i18n-ok: log
-  return out.empty() ? std::string("inconnues") : out;                             // i18n-ok: log
+  if (resources.handles) add(std::format("{} descriptors", *resources.handles));  // i18n-ok: log
+  return out.empty() ? std::string("inconnues") : out;                            // i18n-ok: log
 }
 
 namespace {
@@ -121,7 +121,7 @@ std::string device_memory_text() {
   const auto memory = reader_slot()();
   if (!memory) return {};
   constexpr double kMib = 1024.0 * 1024.0;
-  return std::format(", mémoire vidéo {:.0f} / {:.0f} Mio",  // i18n-ok: log
+  return std::format(", video memory {:.0f} / {:.0f} MiB",  // i18n-ok: log
                      static_cast<double>(memory->first) / kMib, static_cast<double>(memory->second) / kMib);
 }
 
@@ -147,16 +147,16 @@ std::string resource_drift(const ProcessResources& first, const ProcessResources
   std::string out;
   if (first.resident_bytes && now.resident_bytes && *first.resident_bytes > 0 &&
       static_cast<double>(*now.resident_bytes) > kDrift * static_cast<double>(*first.resident_bytes))
-    out += std::format("mémoire résidente {} Mio contre {} au premier relevé",  // i18n-ok: log
+    out += std::format("resident memory {} MiB against {} at the first readout",  // i18n-ok: log
                        *now.resident_bytes >> 20U, *first.resident_bytes >> 20U);
   if (first.handles && now.handles && *first.handles > 0 &&
       static_cast<double>(*now.handles) > kDrift * static_cast<double>(*first.handles))
-    out += std::format("{}{} descripteurs contre {} au premier relevé",  // i18n-ok: log
+    out += std::format("{}{} descriptors against {} at the first readout",  // i18n-ok: log
                        out.empty() ? "" : ", ", *now.handles, *first.handles);
   // The threads: the only signal of an abandoned or forgotten thread.
   if (first.threads && now.threads && *first.threads > 0 &&
       static_cast<double>(*now.threads) > kDrift * static_cast<double>(*first.threads))
-    out += std::format("{}{} threads contre {} au premier relevé",  // i18n-ok: log
+    out += std::format("{}{} threads against {} at the first readout",  // i18n-ok: log
                        out.empty() ? "" : ", ", *now.threads, *first.threads);
   return out;
 }
@@ -172,14 +172,14 @@ void return_free_memory() {
 ResourcesAfterTeardown::~ResourcesAfterTeardown() {
   screen_.release_ring();
   return_free_memory();
-  log_channel("app")->info("ressources après la fermeture de la chaîne : {}",  // i18n-ok: log
+  log_channel("app")->info("resources after closing the chain: {}",  // i18n-ok: log
                            describe(process_resources()));
 }
 
 std::jthread start_resource_log() {
   auto started = start_thread(
       "resources", ThreadReport([](const Refusal& refused) {
-        log_channel("app")->warn("ressources : {}", refused.detail);  // i18n-ok: log
+        log_channel("app")->warn("resources: {}", refused.detail);  // i18n-ok: log
       }),
       [](const std::stop_token& stop, const ThreadReport&) {
         std::mutex mutex;
@@ -197,9 +197,9 @@ std::jthread start_resource_log() {
             first.reset();
           }
           if (!first) first = now;
-          log_channel("app")->info("ressources : {}{}", describe(now), device_memory_text());  // i18n-ok
+          log_channel("app")->info("resources: {}{}", describe(now), device_memory_text());  // i18n-ok
           if (const std::string drift = resource_drift(*first, now); !drift.empty())
-            log_channel("app")->warn("ressources en hausse : {}", drift);  // i18n-ok: log
+            log_channel("app")->warn("resources rising: {}", drift);  // i18n-ok: log
         }
       });
   if (started) return std::move(*started);

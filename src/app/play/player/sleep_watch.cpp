@@ -99,11 +99,11 @@ std::int64_t WindowEvents::last_aware_us() const {
 }
 
 AwakeWhile::AwakeWhile() {
-  if (!SDL_DisableScreenSaver()) log_channel("app")->warn("économiseur d'écran : {}", SDL_GetError());
+  if (!SDL_DisableScreenSaver()) log_channel("app")->warn("screen saver: {}", SDL_GetError());
 }
 
 AwakeWhile::~AwakeWhile() {
-  if (!SDL_EnableScreenSaver()) log_channel("app")->warn("économiseur d'écran : {}", SDL_GetError());
+  if (!SDL_EnableScreenSaver()) log_channel("app")->warn("screen saver: {}", SDL_GetError());
 }
 
 void ScreenSaverHold::want(bool awake) {
@@ -114,7 +114,7 @@ void ScreenSaverHold::want(bool awake) {
     awake_ = awake;
     failed_ = false;
   } else if (!std::exchange(failed_, true)) {
-    log_channel("app")->warn("économiseur d'écran : {} (nouvel essai à chaque tour)", SDL_GetError());
+    log_channel("app")->warn("screen saver: {} (retried on every loop)", SDL_GetError());
   }
 }
 

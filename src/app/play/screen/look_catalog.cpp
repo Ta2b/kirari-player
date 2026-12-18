@@ -33,29 +33,29 @@ std::expected<render::CubeLut, Refusal> load_look(const std::string& key,
   const std::string extension = core::ascii_lower(core::to_utf8(name.extension()));
   if (key.empty() || key.find('/') != std::string::npos || key.find('\\') != std::string::npos ||
       key.find(':') != std::string::npos || name.filename() != name || extension != ".cube")
-    return std::unexpected(Refusal{RefusalCode::FileUnreadable, "look : nom de fichier invalide"});
+    return std::unexpected(Refusal{RefusalCode::FileUnreadable, "look: invalid file name"});
   std::filesystem::path path = luts_dir / name;
   std::ifstream file(path, std::ios::binary);
   if (!file) {  // not in the user's folder: the shipped one
     path = shipped_luts_dir() / name;
     file.open(path, std::ios::binary);
   }
-  if (!file) return std::unexpected(Refusal{RefusalCode::FileUnreadable, "look : " + key + " introuvable"});
+  if (!file) return std::unexpected(Refusal{RefusalCode::FileUnreadable, "look: " + key + " not found"});
   // The size first: a huge file is not read whole only to be refused afterwards.
   std::error_code sized;
   if (const auto bytes = std::filesystem::file_size(path, sized); sized || bytes > render::kLutMaxBytes)
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "look : " + key + " trop grand"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "look: " + key + " too large"});
   const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   auto lut = render::parse_cube(text);
   if (!lut) {
-    lut.error().detail = key + " : " + lut.error().detail;
+    lut.error().detail = key + ": " + lut.error().detail;
     return std::unexpected(std::move(lut.error()));
   }
   // The black entries of an unused input gamut must not darken the edge of the useful area: this holds for
   // the shipped LUTs, which are known; the user's stays as they made it.
   const bool shipped = path.parent_path() == shipped_luts_dir();
   if (const std::size_t filled = shipped ? render::fill_unreachable(*lut) : 0; filled > 0)
-    log_channel("app")->warn("look : {} : {} entrees inutilisees remplacees", key, filled);
+    log_channel("app")->warn("look: {}: {} unused entries replaced", key, filled);
   return lut;
 }
 

@@ -43,13 +43,13 @@ namespace {
 void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const GpuDevice& device) {
   note_report_fact("GPU", gpu_line(gpu));
   note_preset_facts(settings);  // preset and changed settings
-  if (device.vendor() == GpuVendor::Nvidia) note_report_fact("Pilote NVIDIA", device.driver_version);
+  if (device.vendor() == GpuVendor::Nvidia) note_report_fact("NVIDIA driver", device.driver_version);
 }
 
 // The wanted precision level is not held: the log and the report say so.
 void warn_span_fallback(spdlog::logger& log, PrecisionTier tier) {
-  log.warn("SPAN {} : aucune variante utilisable, FP16 à la place", label(tier));
-  note_report_fact("Précision SPAN", std::string("FP16 à la place de ") + std::string(label(tier)));
+  log.warn("SPAN {}: no usable variant, FP16 instead", label(tier));
+  note_report_fact("SPAN precision", std::string("FP16 instead of ") + std::string(label(tier)));
 }
 
 }  // namespace
@@ -214,7 +214,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
   const int width = p.video.width;
   const int height = p.video.height;
   if (p.video.decoded_crop()) {
-    log->warn("source {}x{} : recadrage de décodage à {}x{} (export indisponible)", width, height,
+    log->warn("source {}x{}: decode crop to {}x{} (export unavailable)", width, height,
               p.video.decoded_width(), p.video.decoded_height());
     const auto crop = i18n::ui_tr_format("Source {}x{}: playback crops to {}x{}; export unavailable", width,
                                          height, p.video.decoded_width(), p.video.decoded_height());
@@ -225,7 +225,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
   // the user's choice: the next video, at 23.976, is interpolated again.
   PlaySettings fitted = settings;
   if (motion_off_for_rate(settings, rates.source_fps)) {
-    log->info("interpolation coupée : source à {:.3f} i/s, pas une cadence d'anime", rates.source_fps);
+    log->info("interpolation off: source at {:.3f} fps, not an anime cadence", rates.source_fps);
     fitted.rife_factor = 0;
     fitted.rife_auto = false;
     if (p.notice.empty())
@@ -240,10 +240,10 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
         plan_stages(fitted, refused, width, height, library, p.options.file, memory != nullptr, rates);
     if (!plan) break;  // a refused stage that only playback can leave aside
     for (const StageNote& note : plan->notes)
-      log->warn("{} : {} ({})", note.stage == ChainStage::Upscale ? "SPAN" : "interpolation",
-                note.change == StageChange::Cancelled ? "construction annulée, lecture sans lui"
-                : note.change == StageChange::Dropped ? "refusé, lecture sans lui"
-                                                      : "cran refusé, Équilibre (FP16) à la place",
+      log->warn("{}: {} ({})", note.stage == ChainStage::Upscale ? "SPAN" : "interpolation",
+                note.change == StageChange::Cancelled ? "build cancelled, playing without it"
+                : note.change == StageChange::Dropped ? "refused, playing without it"
+                                                      : "step refused, Balanced (FP16) instead",
                 note.refusal.detail);
     auto chain = prepare_chain_once(p, plan->settings);
     if (chain) {
@@ -268,7 +268,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     // The refusal remembered under the signature of the stage as it was tried: what follows (this round, the
     // next video, a reopening) does not rebuild it.
     const ChainStage stage = *failure.stage;
-    log->warn("{} refusé : {}", stage == ChainStage::Upscale ? "SPAN" : "interpolation",
+    log->warn("{} refused: {}", stage == ChainStage::Upscale ? "SPAN" : "interpolation",
               failure.refusal.detail);
     // The end of the build log goes with "Report a problem". A cancellation is not a failure to report.
     if (!watch_now(failure.refusal)) note_build_failure(name(failure.refusal.code), failure.refusal.detail);
@@ -283,7 +283,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     last = std::move(failure);
   }
   return std::unexpected(last ? std::move(last->refusal)
-                              : Refusal{RefusalCode::BuilderFailed, "chaîne refusée"});
+                              : Refusal{RefusalCode::BuilderFailed, "chain refused"});
 }
 
 // --- Loading helpers ---
@@ -295,9 +295,9 @@ void note_drba_fused(ChainEngines& c, const DrbaFusedUse& fused, bool tried) {
   c.drba_fused = fused.used;
   c.drba_fused_refused = fused.refused;
   if (fused.used)
-    log_channel("app")->info("DistilDRBA fusionné : quatre morceaux et noyaux de colle");
+    log_channel("app")->info("fused DistilDRBA: four pieces and glue kernels");
   else if (tried)
-    log_channel("app")->warn("DistilDRBA fusionné indisponible ({}) : DistilDRBA entier", fused.declined);
+    log_channel("app")->warn("fused DistilDRBA unavailable ({}): whole DistilDRBA", fused.declined);
 }
 
 // GMFSS alone gains from the three lanes (−3.6 % per instant on a 4070 Ti, three series); --one-lane keeps a
@@ -333,7 +333,7 @@ std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoic
                                           const std::filesystem::path& variants) {
   auto native = kind == SpanVariantKind::Int8 ? int8_variant(model.path, variants)
                                               : native_variant(kind, model.path, variants);
-  if (!native) log_channel("app")->info("SPAN {} : {}", variant_text(kind), native.error().detail);
+  if (!native) log_channel("app")->info("SPAN {}: {}", variant_text(kind), native.error().detail);
   return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 
@@ -376,8 +376,7 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     // "Cancel and watch" is not a refusal of the variant: no other is built.
     if (!engine_may_retry(loaded->error()))
       return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
-    log->warn("SPAN {} refusé ({}) : variante suivante ou SPAN FP16", variant_text(kind),
-              loaded->error().detail);
+    log->warn("SPAN {} refused ({}): next variant or FP16 SPAN", variant_text(kind), loaded->error().detail);
     inner.failed(ChainStage::Upscale, key, loaded->error());
     c.span_variant.reset();
     loaded.reset();
@@ -400,7 +399,7 @@ std::expected<bool, StageFailure> load_checked_span(Player& p, const gpu::Backen
   if (!loaded || !*loaded) return loaded;
   if (check_span_kernels(p, init, c, settings) != KernelCheck::Refused) return true;
   if (auto moved = move_chain_to_vulkan(p, init, c); !moved) {
-    log_channel("app")->warn("verdict des noyaux : pas de Vulkan pour reprendre ({}) ; le SPAN CUDA reste",
+    log_channel("app")->warn("kernel verdict: no Vulkan to take over ({}); the CUDA SPAN stays",
                              moved.error().detail);
     return true;
   }
@@ -417,7 +416,7 @@ DrbaFusedUse drba_fused_use(const ChainEngines& c, const PlaySettings& settings,
   DrbaFusedUse fused;
   fused.declined = drba_fused_declined(settings, c.backend->capabilities().drba_fused);
   if (settings.drba_fused && !fused.declined.empty())
-    log_channel("app")->info("DistilDRBA fusionné non utilisé : {}", fused.declined);
+    log_channel("app")->info("fused DistilDRBA not used: {}", fused.declined);
   if (!fused.declined.empty()) return fused;
   if (const Refusal* before = inner.refused(ChainStage::Motion, fused_key)) {
     fused.declined = before->detail;
@@ -459,7 +458,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   c.drba_motion = loaded && *loaded && motion;
   c.drba_size = c.drba_motion ? at : c.work;
   if (c.drba_motion && smaller)
-    log_channel("app")->info("DistilDRBA mouvement : estimé en {}x{}, warp en {}x{}", at.width, at.height,
+    log_channel("app")->info("DistilDRBA motion: estimated at {}x{}, warp at {}x{}", at.width, at.height,
                              c.work.width, c.work.height);
   return loaded;
 }
@@ -473,7 +472,8 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   const bool direct = c.backend_name == "cuda";
   const std::string drba_key = inner_key("drba", library, {}, c.work.width, c.work.height);
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
-    log->info("DistilDRBA refusé plus tôt dans la séance : {}", c.rife_model ? "RIFE" : "sans interpolation");
+    log->info("DistilDRBA refused earlier in the session: {}",
+              c.rife_model ? "RIFE" : "without interpolation");
     return true;
   }
   const std::string fused_key = inner_key("drba-fused", library, {}, c.work.width, c.work.height);
@@ -489,7 +489,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   if (!loaded && (direct || !engine_may_retry(loaded.error())))
     return stage_refused(std::move(loaded.error()), ChainStage::Motion);
   if (!loaded) {
-    log->warn("{} ; {}", loaded.error().detail, c.rife_model ? "RIFE à la place" : "sans interpolation");
+    log->warn("{} ; {}", loaded.error().detail, c.rife_model ? "RIFE instead" : "without interpolation");
     inner.failed(ChainStage::Motion, drba_key, loaded.error());
     p.ui.controls().warn(c.rife_model ? i18n::ui_tr("DistilDRBA unavailable: using RIFE")
                                       : i18n::ui_tr("DistilDRBA unavailable"),
@@ -507,12 +507,11 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
 void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const GpuFacts& facts,
                       const std::filesystem::path& library) {
   const auto& caps = backend.capabilities();
-  log.info("backend {} ({}) depuis {}/{}", caps.name, caps.device_name,
+  log.info("backend {} ({}) from {}/{}", caps.name, caps.device_name,
            core::to_utf8(library.parent_path().filename()), core::to_utf8(library.filename()));
-  note_report_fact("Backend",
-                   std::format("{} sur {} · {}", caps.name, caps.device_name, caps.driver_version));
+  note_report_fact("Backend", std::format("{} on {} · {}", caps.name, caps.device_name, caps.driver_version));
   if (caps.name != "cuda" && rebar_inactive(facts))
-    log.warn("Resizable BAR inactif : activer Above 4G Decoding et Resizable BAR dans le BIOS");
+    log.warn("Resizable BAR inactive: enable Above 4G Decoding and Resizable BAR in the BIOS");
 }
 
 // Where motion RIFE estimates. Beyond 720 work rows (4K without reduction), on a copy reduced to 720p, the
@@ -542,7 +541,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
     if (!span_unshuffle_fits(core::to_utf8(chosen->path.filename()), logical_work))
       return stage_refused(
           Refusal{.code = RefusalCode::ShapeInvalid,
-                  .detail = std::format("SPAN unshuffle : travail {}x{} impair ; pas de réduction implicite",
+                  .detail = std::format("SPAN unshuffle: odd work size {}x{}; no implicit reduction",
                                         logical_work.width, logical_work.height),
                   .key = std::string(kSpanOddSizeKey)},
           ChainStage::Upscale);
@@ -560,11 +559,11 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   if (reduced && settings.downscale == Downscale::Spline36 &&
       static_cast<double>(decoded.width) / c.work.width > kSplineMaxRatio)
     log->warn(
-        "réduction Spline36 de {}x{} vers {}x{} : rapport au-delà de 5,3, filtre tronqué ; Area ou une "
-        "hauteur de travail plus haute l'évite",
+        "Spline36 reduction from {}x{} to {}x{}: ratio beyond 5.3, truncated filter; Area or a "
+        "higher work height avoids it",
         decoded.width, decoded.height, c.work.width, c.work.height);
   const GpuFacts gpu = gpu_facts(p.screen);
-  log->info("GPU : {}", gpu_line(gpu));
+  log->info("GPU: {}", gpu_line(gpu));
   note_gpu_facts(gpu, settings, p.screen.device());
   c.reference_card = reference_card(gpu.name);
   if (auto told = note_render_device(p.screen.window(), p.display ? p.display->connector : std::string(),
@@ -628,7 +627,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   if (!*rife) return std::nullopt;
   if (want_gmfss_only && !c.interpolates())
     return stage_refused(
-        Refusal{RefusalCode::FieldMissing, "GMFSS seul : aucun moteur GMFSS ni RIFE de repli chargé"},
+        Refusal{RefusalCode::FieldMissing, "GMFSS alone: no GMFSS engine and no fallback RIFE loaded"},
         ChainStage::Motion);
   settle_chain(c, p.options);
   return std::optional<ChainEngines>(std::move(c));

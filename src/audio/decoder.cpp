@@ -32,8 +32,8 @@ constexpr std::size_t kMaxBytes = static_cast<std::size_t>(INT_MAX - AV_INPUT_BU
 // Copies the stream's parameters into the decoder context.
 std::expected<void, Refusal> describe_stream(AVCodecContext& context, const AudioCodecInfo& codec) {
   if (codec.sample_rate < 0 || codec.channels < 0 || codec.channels > kMaxCodedChannels) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("flux « {} » : {} canaux à {} Hz", codec.codec,
-                                                            codec.channels, codec.sample_rate));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("stream \"{}\": {} channels at {} Hz",
+                                                            codec.codec, codec.channels, codec.sample_rate));
   }
   context.sample_rate = codec.sample_rate;
   if (codec.channel_mask != 0 && std::popcount(codec.channel_mask) == codec.channels) {
@@ -47,12 +47,12 @@ std::expected<void, Refusal> describe_stream(AVCodecContext& context, const Audi
   context.pkt_timebase = kMicrosecondBase;
   if (codec.extradata.empty()) return {};
   if (codec.extradata.size() > kMaxBytes) {
-    return refuse(RefusalCode::FieldOutOfRange, "extradata audio trop grand");
+    return refuse(RefusalCode::FieldOutOfRange, "audio extradata too large");
   }
   // libavcodec requires zero padding after the data, and frees it itself.
   context.extradata =
       static_cast<std::uint8_t*>(av_mallocz(codec.extradata.size() + AV_INPUT_BUFFER_PADDING_SIZE));
-  if (context.extradata == nullptr) return refuse(RefusalCode::AudioDecodeFailed, "mémoire insuffisante");
+  if (context.extradata == nullptr) return refuse(RefusalCode::AudioDecodeFailed, "out of memory");
   std::memcpy(context.extradata, codec.extradata.data(), codec.extradata.size());
   context.extradata_size = static_cast<int>(codec.extradata.size());
   return {};
@@ -82,7 +82,7 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
   const AVCodec* decoder = descriptor != nullptr ? avcodec_find_decoder(descriptor->id) : nullptr;
   if (decoder == nullptr || descriptor->type != AVMEDIA_TYPE_AUDIO) {
     return refuse(RefusalCode::AudioCodecUnavailable,
-                  std::format("aucun décodeur audio pour « {} »", codec.codec));
+                  std::format("no audio decoder for \"{}\"", codec.codec));
   }
 
   AudioDecoder result(*format);
@@ -90,7 +90,7 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
   result.packet_.reset(av_packet_alloc());
   result.frame_.reset(av_frame_alloc());
   if (!result.context_ || !result.packet_ || !result.frame_) {
-    return refuse(RefusalCode::AudioDecodeFailed, "mémoire insuffisante");
+    return refuse(RefusalCode::AudioDecodeFailed, "out of memory");
   }
   if (auto described = describe_stream(*result.context_, codec); !described) {
     return std::unexpected(described.error());
@@ -106,7 +106,7 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
   av_dict_free(&options);
   if (const int error = open_error; error < 0) {
     return refuse(RefusalCode::AudioDecodeFailed,
-                  std::format("avcodec_open2 « {} » : {}", codec.codec, av_error_text(error)));
+                  std::format("avcodec_open2 \"{}\": {}", codec.codec, av_error_text(error)));
   }
   return result;
 }
@@ -114,11 +114,11 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
 std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::decode(const AudioPacket& packet) {
   if (packet.data.empty()) return std::vector<PcmBlock>{};  // an empty packet would mean "end of stream"
   if (packet.data.size() > kMaxBytes) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("paquet audio de {} octets", packet.data.size()));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("audio packet of {} bytes", packet.data.size()));
   }
   av_packet_unref(packet_.get());
   if (av_new_packet(packet_.get(), static_cast<int>(packet.data.size())) < 0) {
-    return refuse(RefusalCode::AudioDecodeFailed, "mémoire insuffisante");
+    return refuse(RefusalCode::AudioDecodeFailed, "out of memory");
   }
   std::memcpy(packet_->data, packet.data.data(), packet.data.size());
   for (const AudioSideData& side : packet.side_data) {
@@ -134,14 +134,14 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::decode(const AudioPa
   packet_->time_base = kMicrosecondBase;
   if (const int error = avcodec_send_packet(context_.get(), packet_.get()); error < 0) {
     return refuse(RefusalCode::AudioDecodeFailed,
-                  std::format("paquet « {} » refusé : {}", context_->codec->name, av_error_text(error)));
+                  std::format("packet \"{}\" refused: {}", context_->codec->name, av_error_text(error)));
   }
   return receive();
 }
 
 std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::drain() {
   if (const int error = avcodec_send_packet(context_.get(), nullptr); error < 0 && error != AVERROR_EOF) {
-    return refuse(RefusalCode::AudioDecodeFailed, std::format("fin de flux : {}", av_error_text(error)));
+    return refuse(RefusalCode::AudioDecodeFailed, std::format("end of stream: {}", av_error_text(error)));
   }
   auto blocks = receive();
   avcodec_flush_buffers(context_.get());  // the decoder stays usable after a seek
@@ -162,7 +162,7 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::receive() {
     if (error == AVERROR(EAGAIN) || error == AVERROR_EOF) return blocks;
     if (error < 0) {
       return refuse(RefusalCode::AudioDecodeFailed,
-                    std::format("décodage « {} » : {}", context_->codec->name, av_error_text(error)));
+                    std::format("decoding \"{}\": {}", context_->codec->name, av_error_text(error)));
     }
     std::optional<std::int64_t> pts;
     if (frame_->pts != AV_NOPTS_VALUE) pts = frame_->pts;

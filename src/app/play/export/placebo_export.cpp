@@ -135,7 +135,7 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
   const PlaceboScreen::Impl& s = *screen.impl_;
   const pl_gpu gpu = s.vk->gpu;
   out->renderer_ = pl_renderer_create(s.log, gpu);
-  if (out->renderer_ == nullptr) return refuse(RefusalCode::VendorCallFailed, "export : pl_renderer_create");
+  if (out->renderer_ == nullptr) return refuse(RefusalCode::VendorCallFailed, "export: pl_renderer_create");
   if (setup.grade) {
     if (auto opened = out->open_grade(gpu); !opened) return std::unexpected(std::move(opened.error()));
   }
@@ -150,7 +150,7 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
     constexpr auto kNeeded = static_cast<pl_fmt_caps>(PL_FMT_CAP_RENDERABLE | PL_FMT_CAP_HOST_READABLE);
     if (format == nullptr || (format->caps & kNeeded) != kNeeded)
       return refuse(RefusalCode::FeatureUnavailable,
-                    std::format("export : texture {} sans rendu ni relecture sur ce GPU", plane.format));
+                    std::format("export: texture {} without render or readback on this GPU", plane.format));
     pl_tex_params params{};
     params.w = setup.width / plane.divisor;
     params.h = setup.height / plane.divisor;
@@ -159,14 +159,14 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
     params.host_readable = true;
     for (auto& set : out->planes_) {
       set[p] = pl_tex_create(gpu, &params);
-      if (set[p] == nullptr) return refuse(RefusalCode::VendorCallFailed, "export : pl_tex_create");
+      if (set[p] == nullptr) return refuse(RefusalCode::VendorCallFailed, "export: pl_tex_create");
     }
     // The planes one after the other, at the same pitch (interleaved chroma has as many bytes per line as
     // luma): the layout of FFmpeg's CUDA frames, which NVENC reads with a single registration.
     if (end % offset_align != 0)
       return refuse(
           RefusalCode::FeatureUnavailable,
-          std::format("export : plan {} à l'offset {}, multiple de {} attendu", p, end, offset_align));
+          std::format("export: plane {} at offset {}, multiple of {} expected", p, end, offset_align));
     out->offsets_[p] = end;
     out->row_bytes_[p] = static_cast<std::size_t>(params.w) * format->texel_size;
     out->rows_[p] = params.h;
@@ -178,19 +178,19 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
   const auto log = log_channel("export");
   if (setup.vulkan_frames != nullptr) {
     if (auto opened = out->open_vulkan(gpu, setup.vulkan_frames)) {
-      log->info("export : images rendues dans celles de l'encodeur Vulkan Video, sur le GPU");
+      log->info("export: frames rendered into the Vulkan Video encoder's frames, on the GPU");
       return out;
     } else {
-      log->warn("export : tampons hôte, l'encodeur chargera ses images : {}", opened.error().detail);
+      log->warn("export: host buffers, the encoder will upload its frames: {}", opened.error().detail);
       out->close_vulkan(gpu);
     }
   }
   if (setup.cuda_frames != nullptr) {
     if (auto opened = out->open_cuda(gpu, setup.cuda_frames)) {
-      log->info("export : images rendues en mémoire CUDA, copiées sur le GPU dans celles de l'encodeur");
+      log->info("export: frames rendered in CUDA memory, copied on the GPU into the encoder's frames");
       return out;
     } else {
-      log->warn("export : tampons hôte, l'encodeur chargera ses images : {}", opened.error().detail);
+      log->warn("export: host buffers, the encoder will upload its frames: {}", opened.error().detail);
       out->close_cuda(gpu);
     }
   }
@@ -198,7 +198,7 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
     buffer.data =
         static_cast<std::uint8_t*>(::operator new[](out->bytes_, std::align_val_t{kHostAlign}, std::nothrow));
     if (buffer.data == nullptr)
-      return refuse(RefusalCode::GpuMemoryExhausted, "export : mémoire hôte des tampons");
+      return refuse(RefusalCode::GpuMemoryExhausted, "export: host memory of the buffers");
   }
   return out;
 }
@@ -223,14 +223,14 @@ std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
     graded_color_ = pl_color_space_bt709;  // BT.1886: the SDR grade takes the 2.4 exponent there
   }
   grade_.emplace(std::move(*grade));
-  log_channel("export")->info("export : grade HDR anime, sortie {} (pic {:.0f} nits)",
+  log_channel("export")->info("export: anime HDR grade, output {} (peak {:.0f} nits)",
                               setup_.grade_pq ? "HDR10" : "SDR BT.709", params.peak);
   return {};
 }
 
 std::expected<void, Refusal> FrameExport::open_cuda(pl_gpu gpu, AVBufferRef* frames) {
   if ((gpu->export_caps.buf & kCudaHandle) == 0)
-    return refuse(RefusalCode::FeatureUnavailable, "tampons Vulkan non exportables vers CUDA");
+    return refuse(RefusalCode::FeatureUnavailable, "Vulkan buffers not exportable to CUDA");
   auto driver = media::CudaDriver::load();
   if (!driver) return std::unexpected(driver.error());
   auto ordinal = (*driver)->ordinal_of(screen_.device().uuid);
@@ -242,15 +242,14 @@ std::expected<void, Refusal> FrameExport::open_cuda(pl_gpu gpu, AVBufferRef* fra
   if (!stream) return std::unexpected(stream.error());
   cuda_->stream = *stream;
   cuda_->frames = av_buffer_ref(frames);
-  if (cuda_->frames == nullptr)
-    return refuse(RefusalCode::GpuMemoryExhausted, "contexte d'images de l'encodeur");
+  if (cuda_->frames == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "encoder frames context");
   for (Buffer& buffer : buffers_) {
     pl_buf_params params{};
     params.size = bytes_;
     params.memory_type = PL_BUF_MEM_DEVICE;
     params.export_handle = kCudaHandle;
     buffer.buf = pl_buf_create(gpu, &params);
-    if (buffer.buf == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "tampon d'appareil exporté");
+    if (buffer.buf == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "exported device buffer");
     const pl_shared_mem& mem = buffer.buf->shared_mem;
 #if defined(_WIN32)
     const auto handle = std::bit_cast<std::uintptr_t>(mem.handle.handle);
@@ -362,7 +361,7 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
   params.num_hooks = static_cast<int>(count);
   const bool rendered = pl_render_image(renderer_, &image, &target, &params);
   Converted out = given_back(std::nullopt);  // the copy reads the output textures, not the slot
-  if (!rendered) out.failure = Refusal{RefusalCode::VendorCallFailed, "export : pl_render_image"};
+  if (!rendered) out.failure = Refusal{RefusalCode::VendorCallFailed, "export: pl_render_image"};
   return out;
 }
 
@@ -374,7 +373,7 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
       std::ranges::find_if(buffers_, [](const Buffer& b) { return !b.in_flight && !b.held.load(); });
   if (free == buffers_.end()) {
     return Converted{.freed = s.ring.retire(gpu, frame),
-                     .failure = Refusal{RefusalCode::SequenceOrder, "export : aucun tampon libre"}};
+                     .failure = Refusal{RefusalCode::SequenceOrder, "export: no free buffer"}};
   }
   const std::size_t set = next_set_;
   next_set_ = (next_set_ + 1) % kPlaneSets;
@@ -392,7 +391,7 @@ FrameExport::Converted FrameExport::convert(const RingFrame& frame) {
   const auto failed = [&](const char* what) {
     pl_gpu_finish(gpu);  // the copies already started still write into the buffer
     buffer.in_flight = false;
-    out.failure = Refusal{RefusalCode::VendorCallFailed, std::format("export : {}", what)};
+    out.failure = Refusal{RefusalCode::VendorCallFailed, std::format("export: {}", what)};
     return out;
   };
   for (std::size_t p = 0; p < planes.size(); ++p) {
@@ -458,18 +457,17 @@ std::expected<bool, Refusal> FrameExport::deliver(const std::function<bool(expor
 
 std::expected<exporter::OwnedFrame, Refusal> FrameExport::copy_to_pool(const Cuda& c, const Buffer& buffer) {
   exporter::OwnedFrame frame(av_frame_alloc());
-  if (!frame) return refuse(RefusalCode::GpuMemoryExhausted, "export : image de l'encodeur");
+  if (!frame) return refuse(RefusalCode::GpuMemoryExhausted, "export: encoder frame");
   // The encoder's pool is unbounded (VideoEncoder): one frame per call, returned to the pool by the writing
   // after encoding.
   if (const int err = av_hwframe_get_buffer(c.frames, frame.get(), 0); err < 0) {
-    return refuse(RefusalCode::GpuMemoryExhausted, std::format("export : av_hwframe_get_buffer : {}", err));
+    return refuse(RefusalCode::GpuMemoryExhausted, std::format("export: av_hwframe_get_buffer: {}", err));
   }
   for (int p = 0; p < plane_count_; ++p) {
     const auto i = static_cast<std::size_t>(p);
     if (frame->data[p] == nullptr || frame->linesize[p] < 0 ||
         static_cast<std::size_t>(frame->linesize[p]) < row_bytes_[i]) {
-      return refuse(RefusalCode::VendorCallFailed,
-                    std::format("export : plan {} de l'image de l'encodeur", p));
+      return refuse(RefusalCode::VendorCallFailed, std::format("export: plane {} of the encoder frame", p));
     }
     // In CUDA memory, data is the device address: FFmpeg does not dereference it.
     auto copied =

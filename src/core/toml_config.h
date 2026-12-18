@@ -12,7 +12,7 @@
 // A version of toml++ that would read this file before its own definition of TOML_ASSUME would overwrite it
 // without a warning (system header): the error says so.
 #ifndef TOML_ASSUME
-#error "toml++ lit TOML_CONFIG_HEADER avant TOML_ASSUME : revoir src/core/toml_config.h"
+#error "toml++ reads TOML_CONFIG_HEADER before TOML_ASSUME: check src/core/toml_config.h"
 #endif
 // In Release, TOML_ASSERT_ASSUME becomes __assume (MSVC) or __builtin_assume (Clang): a parser precondition
 // that toml++ takes for granted and that a malformed input violates (like the one TomlFixes.cmake fixes)

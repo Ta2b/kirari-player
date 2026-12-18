@@ -28,7 +28,7 @@ void forward_message(int level, const char* format, va_list args, void* data) {
   if (!log->should_log(level_of(level))) return;
   std::array<char, 1024> text{};
   if (std::vsnprintf(text.data(), text.size(), format, args) < 0) return;
-  log->log(level_of(level), "libass : {}", text.data());
+  log->log(level_of(level), "libass: {}", text.data());
 }
 
 }  // namespace
@@ -54,12 +54,12 @@ std::expected<AssLibrary, Refusal> AssLibrary::create() {
 std::expected<void, Refusal> AssLibrary::add_font(std::string_view name, std::span<const std::byte> data) {
   if (name.empty() || data.empty() || data.size() > kMaxFontBytes) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
-                                   std::format("police jointe « {} » : {} octets", name, data.size())});
+                                   std::format("attached font \"{}\": {} bytes", name, data.size())});
   }
   const std::string terminated(name);  // libass expects a zero-terminated string
   ass_add_font(library_.get(), terminated.c_str(), reinterpret_cast<const char*>(data.data()),
                static_cast<int>(data.size()));
-  log_->debug("police jointe « {} », {} octets", name, data.size());
+  log_->debug("attached font \"{}\", {} bytes", name, data.size());
   return {};
 }
 

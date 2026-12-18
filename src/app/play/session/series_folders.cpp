@@ -58,7 +58,7 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
                                                     const std::filesystem::path& folder,
                                                     const FolderSeries& series) {
   const auto key = tsv::path_field(folder);
-  if (!key) return refuse(RefusalCode::FileUnreadable, "dossier introuvable : série non retenue");
+  if (!key) return refuse(RefusalCode::FileUnreadable, "folder not found: series not kept");
   const std::scoped_lock lock(writers());
   // Unreadable: refused, otherwise the rewrite would lose all the other entries.
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);

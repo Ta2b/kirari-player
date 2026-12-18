@@ -81,7 +81,7 @@ TEST_CASE("PacketReserve : au-delà du plafond, refus PacketBacklog et réserve 
   auto over = reserve.route(0, at(1, 3), 0);
   REQUIRE_FALSE(over);
   CHECK(over.error().code == RefusalCode::PacketBacklog);
-  CHECK(over.error().detail.find("piste 1") != std::string::npos);
+  CHECK(over.error().detail.find("track 1") != std::string::npos);
   CHECK(reserve.empty());
   audio.room = 8;
   CHECK(reserve.offer(0));

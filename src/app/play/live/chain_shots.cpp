@@ -35,7 +35,7 @@ constexpr std::int64_t kSeekEveryUs = 1'000'000;
 void note_cache_failure(const std::filesystem::path& dir) {
   static std::atomic<bool> said{false};
   if (said.exchange(true)) return;
-  log_channel("app")->warn("plans : le cache {} ne s'écrit pas, chaque vidéo sera réanalysée",
+  log_channel("app")->warn("shots: the cache {} cannot be written, every video will be analysed again",
                            core::to_utf8(dir.filename()));
 }
 
@@ -73,7 +73,7 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
   try {
     if (media::save_shot_cache(dir, state->key, timeline.shots(), complete, media::kShotCacheKeep,
                                timeline.flashes(), variant, timeline.dims())) {
-      log_channel("app")->info("plans de {} gardés{} : {} plans", name, complete ? "" : " en partie",
+      log_channel("app")->info("shots of {} kept{}: {} shots", name, complete ? "" : " in part",
                                timeline.size());
     } else {
       note_cache_failure(dir);
@@ -105,8 +105,8 @@ void start_probe(const ShotWork& work, ShotJob& job, std::int64_t from_us) {
         timeline.add_dims(cached->dims);
         complete = cached->complete;
         if (complete)
-          log_channel("app")->info("plans de {} lus du cache : {} plans", core::to_utf8(file.filename()),
-                                   cached->shots.size());
+          log_channel("app")->info("shots of {} read from the cache: {} shots",
+                                   core::to_utf8(file.filename()), cached->shots.size());
       }
       state->complete.store(complete, std::memory_order_release);
       state->read.store(true, std::memory_order_release);
@@ -144,7 +144,7 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
                      variant = job.variant]() -> std::expected<void, Refusal> {
     const auto log = log_channel("app");
     if (media::save_shot_cache(dir, key, shots, true, media::kShotCacheKeep, flashes, variant, dims))
-      log->info("plans de {} gardés : {} plans", name, shots.size());
+      log->info("shots of {} kept: {} shots", name, shots.size());
     else
       note_cache_failure(dir);
     return {};

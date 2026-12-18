@@ -70,7 +70,7 @@ void ListLoginJob::launch(ListService service, std::function<void(const std::sto
   }
   thread_ = background_thread("listes", std::move(work));
   if (!thread_.joinable())
-    finish(service, std::unexpected(Refusal{RefusalCode::ThreadUnavailable, "fil refusé"}));
+    finish(service, std::unexpected(Refusal{RefusalCode::ThreadUnavailable, "thread refused"}));
 }
 
 void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusal> found) {
@@ -81,7 +81,7 @@ void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusa
     if (found.error().code == RefusalCode::Cancelled) return;
     state_.failed = service;
     state_.error = login_failure(service, found.error());
-    log_channel("app")->warn("listes : connexion à {} refusée : {}", service_key(service),
+    log_channel("app")->warn("lists: connection to {} refused: {}", service_key(service),
                              found.error().detail);
     return;
   }
@@ -90,12 +90,12 @@ void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusa
   if (!updated) {
     state_.failed = service;
     state_.error = login_failure(service, updated.error());
-    log_channel("app")->warn("listes : compte non gardé : {}", updated.error().detail);
+    log_channel("app")->warn("lists: account not kept: {}", updated.error().detail);
     return;
   }
   accounts_ = std::move(*updated);
   ++state_.serial;
-  log_channel("app")->info("listes : connecté à {}", service_key(service));
+  log_channel("app")->info("lists: connected to {}", service_key(service));
 }
 
 void ListLoginJob::paste_anilist(std::string pasted) {
@@ -126,9 +126,8 @@ std::string ListLoginJob::start_mal() {
         if (!back && !pasted) return finish(ListService::MyAnimeList, std::unexpected(back.error()));
         const auto code = mal_returned_code(returned, login);
         if (!code)
-          return finish(ListService::MyAnimeList,
-                        refuse(RefusalCode::FieldOutOfRange,
-                               "MyAnimeList : pas de code d'autorisation dans le retour"));
+          return finish(ListService::MyAnimeList, refuse(RefusalCode::FieldOutOfRange,
+                                                         "MyAnimeList: no authorization code in the reply"));
         finish(ListService::MyAnimeList, connect_mal(*code, login, settings_dir_, stop));
       },
       wait);
@@ -153,7 +152,7 @@ void ListLoginJob::disconnect(ListService service) {
   if (!updated) {
     state_.failed = service;
     state_.error = login_failure(service, updated.error());
-    log_channel("app")->warn("listes : compte non gardé : {}", updated.error().detail);
+    log_channel("app")->warn("lists: account not kept: {}", updated.error().detail);
     return;
   }
   accounts_ = std::move(*updated);

@@ -26,7 +26,7 @@ struct GraphFree {
 };
 
 std::unexpected<Refusal> refused(std::string_view what, int err) {
-  return std::unexpected(Refusal{RefusalCode::DecodeFailed, std::format("bwdif : {} ({})", what, err)});
+  return std::unexpected(Refusal{RefusalCode::DecodeFailed, std::format("bwdif: {} ({})", what, err)});
 }
 
 struct Step {
@@ -42,12 +42,12 @@ std::vector<Step> steps_of(FieldMode mode) {
   if (mode == FieldMode::InverseTelecine) {
     if (avfilter_get_by_name("fieldmatch") != nullptr && avfilter_get_by_name("decimate") != nullptr)
       return {{"fieldmatch", "order=auto:combmatch=full"}, kBwdif, {"decimate", ""}};
-    make_logger()->warn("fieldmatch ou decimate absent de FFmpeg : télécinéma désentrelacé par bwdif seul");
+    make_logger()->warn("fieldmatch or decimate missing from FFmpeg: telecine deinterlaced by bwdif alone");
   }
   if (mode == FieldMode::MatchFields) {
     if (avfilter_get_by_name("fieldmatch") != nullptr)
       return {{"fieldmatch", "order=auto:combmatch=full"}, kBwdif};
-    make_logger()->warn("fieldmatch absent de FFmpeg : champs du même instant désentrelacés par bwdif seul");
+    make_logger()->warn("fieldmatch missing from FFmpeg: same-instant fields deinterlaced by bwdif alone");
   }
   return {kBwdif};
 }
@@ -133,7 +133,7 @@ std::expected<void, Refusal> Deinterlacer::push(FramePtr frame) {
 std::expected<void, Refusal> Deinterlacer::flush() {
   if (!graph_) return {};
   if (const int err = av_buffersrc_add_frame_flags(graph_->source, nullptr, 0); err < 0 && err != AVERROR_EOF)
-    return refused("fin du flux", err);
+    return refused("end of stream", err);
   return {};
 }
 

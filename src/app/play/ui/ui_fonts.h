@@ -58,9 +58,9 @@ struct WindowsFontGroup {
 // Outside Windows the table only serves the test.
 inline constexpr std::array<WindowsFontGroup, 5> kWindowsFonts{{
     {.role = "latin", .required = true, .files = {L"segoeui.ttf", L"arial.ttf"}},
-    {.role = "japonais", .files = {L"YuGothM.ttc", L"YuGothR.ttc", L"meiryo.ttc", L"msgothic.ttc"}},
-    {.role = "coréen", .files = {L"malgun.ttf", L"gulim.ttc"}},  // i18n-ok: log
-    {.role = "chinois", .files = {L"msyh.ttc", L"msyh.ttf", L"simsun.ttc"}},
+    {.role = "Japanese", .files = {L"YuGothM.ttc", L"YuGothR.ttc", L"meiryo.ttc", L"msgothic.ttc"}},
+    {.role = "Korean", .files = {L"malgun.ttf", L"gulim.ttc"}},  // i18n-ok: log
+    {.role = "Chinese", .files = {L"msyh.ttc", L"msyh.ttf", L"simsun.ttc"}},
     {.role = "symboles", .files = {L"seguisym.ttf"}},
 }};
 

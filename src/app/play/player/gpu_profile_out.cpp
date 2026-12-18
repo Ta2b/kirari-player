@@ -21,7 +21,7 @@ void keep_gpu_profile(std::span<const gpu::GpuStageSummary> stages,
   if (stages.empty()) return;
   const auto log = log_channel("app");
   for (const gpu::GpuStageSummary& s : stages)
-    log->info("profil GPU : {} · {} mesures, total {:.0f} ms, médiane {:.2f} ms, p95 {:.2f} ms", s.name,
+    log->info("GPU profile: {} · {} measurements, total {:.0f} ms, median {:.2f} ms, p95 {:.2f} ms", s.name,
               s.count, s.total_ms, s.median_ms, s.p95_ms);
   if (stats) {
     if (auto written = core::write_text_atomically(gpu_profile_path(*stats), gpu::gpu_profile_tsv(stages));

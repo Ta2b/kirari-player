@@ -87,7 +87,7 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
                                              const std::filesystem::path& file, const EpisodeThemes& themes,
                                              bool finished) {
   auto entry = identify(file);
-  if (!entry) return refuse(RefusalCode::FileUnreadable, "vidéo introuvable : génériques non gardés");
+  if (!entry) return refuse(RefusalCode::FileUnreadable, "video not found: themes not kept");
   entry->themes = themes;
   entry->finished = finished;
   const std::scoped_lock lock(writers());

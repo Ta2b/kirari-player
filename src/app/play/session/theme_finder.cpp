@@ -77,7 +77,7 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   // (publish); the middle of this episode only if it is missing (opening played late); then the ends; the
   // neighbour's middle last. Komi-san 01: the opening in a little over a minute instead of three.
   const auto failed = [&](const Refusal& why, const std::filesystem::path& file) {
-    log_channel("app")->info("génériques : {} ({})", why.detail, core::to_utf8(file.filename()));
+    log_channel("app")->info("themes: {} ({})", why.detail, core::to_utf8(file.filename()));
     return std::nullopt;
   };
   // The two files are read at the same time, each on its background thread: on an SSD, two reads go nearly
@@ -116,11 +116,11 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
       complete_from_middle(pair, *mine, *theirs, *their_middle, false, stop);
   }
   if (stop.stop_requested()) return std::nullopt;
-  log_channel("app")->info("génériques comparés à {} : opening {}, ending {}",
+  log_channel("app")->info("themes compared with {}: opening {}, ending {}",
                            core::to_utf8(neighbour.filename()), span_text(pair.first.opening),
                            span_text(pair.first.ending));
   if (auto kept = remember_neighbour_themes(store_, neighbour, pair.second); !kept)
-    log_channel("app")->warn("génériques : {}", kept.error().detail);
+    log_channel("app")->warn("themes: {}", kept.error().detail);
   return pair.first;
 }
 
@@ -128,10 +128,10 @@ void ThemeFinder::publish(const EpisodeThemes& themes, bool keep, bool finished)
   if (!themes.opening && !themes.ending && !finished) return;
   if (keep) {
     // Kept as soon as it is found: a video closed then reopened does not search a second time.
-    log_channel("app")->info("génériques trouvés : opening {}, ending {}", span_text(themes.opening),
+    log_channel("app")->info("themes found: opening {}, ending {}", span_text(themes.opening),
                              span_text(themes.ending));
     if (auto kept = remember_themes(store_, file_, themes, finished); !kept)
-      log_channel("app")->warn("génériques : {}", kept.error().detail);
+      log_channel("app")->warn("themes: {}", kept.error().detail);
   }
   const std::scoped_lock lock(mutex_);
   found_ = themes;
@@ -143,7 +143,7 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
                                   std::optional<std::chrono::milliseconds> patience) {
   const std::optional<EpisodeName> name = series_ ? series_->name() : std::nullopt;
   if (!name) {
-    log_channel("app")->info("génériques en ligne : pas de titre ni d'épisode lus dans le nom");
+    log_channel("app")->info("online themes: no title or episode read in the name");
     return false;
   }
   // The series can arrive late: the network back during an episode (series_lookup.h).
@@ -153,8 +153,8 @@ bool ThemeFinder::complete_online(const std::stop_token& stop, EpisodeThemes& th
   const std::optional<int> mal = found ? found->mal_id : std::nullopt;
   if (!mal) {
     if (!patience)
-      log_channel("app")->info("génériques en ligne : « {} » {}", series_search(*name),
-                               found ? "sans identifiant MyAnimeList" : "inconnu d'AniList");
+      log_channel("app")->info("online themes: \"{}\" {}", series_search(*name),
+                               found ? "without a MyAnimeList id" : "unknown to AniList");
     return false;
   }
   bool added = sources_.aniskip && !aniskip_asked_ && complete_from_aniskip(stop, *name, *mal, themes);
@@ -168,11 +168,11 @@ bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const Episo
   aniskip_asked_ = true;
   auto asked = ask_aniskip(mal_id, name.episode, duration_us_, stop);
   if (!asked) {
-    log_channel("app")->info("AniSkip : {}", asked.error().detail);
+    log_channel("app")->info("AniSkip: {}", asked.error().detail);
     return false;
   }
-  log_channel("app")->info("AniSkip, {} épisode {} : opening {}, ending {}", series_search(name),
-                           name.episode, span_text(asked->opening), span_text(asked->ending));
+  log_channel("app")->info("AniSkip, {} episode {}: opening {}, ending {}", series_search(name), name.episode,
+                           span_text(asked->opening), span_text(asked->ending));
   return fill(themes, *asked);
 }
 
@@ -181,7 +181,7 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
   if (!mine_) {
     auto mine = read_episode_audio(file_, stop, &late_frames_);
     if (!mine) {
-      log_channel("app")->info("AnimeThemes : {}", mine.error().detail);
+      log_channel("app")->info("AnimeThemes: {}", mine.error().detail);
       return false;
     }
     mine_ = std::move(*mine);
@@ -189,10 +189,10 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
   animethemes_asked_ = true;
   auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
   if (!found) {
-    log_channel("app")->info("AnimeThemes : {}", found.error().detail);
+    log_channel("app")->info("AnimeThemes: {}", found.error().detail);
     return false;
   }
-  log_channel("app")->info("AnimeThemes, épisode {} : opening {}, ending {}", episode,
+  log_channel("app")->info("AnimeThemes, episode {}: opening {}, ending {}", episode,
                            span_text(found->opening), span_text(found->ending));
   return fill(themes, *found);
 }

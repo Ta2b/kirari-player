@@ -47,7 +47,7 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 #else
   if (last.pending && last.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     const std::expected<std::string, Refusal> done = last.pending->get();
-    if (!done) log_channel("app")->warn("inscription : {} {}", name(done.error().code), done.error().detail);
+    if (!done) log_channel("app")->warn("registration: {} {}", name(done.error().code), done.error().detail);
     last =
         done ? SystemNote{.text = *done} : SystemNote{.text = visible_error(done.error()), .refused = true};
   }
@@ -197,7 +197,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   if (result.pending && result.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     const std::expected<std::string, Refusal> done = result.pending->get();
-    if (!done) log_channel("app")->warn("maj : {} {}", name(done.error().code), done.error().detail);
+    if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
     result.pending.reset();
     result.text = done ? *done : visible_error(done.error());
     result.refused = !done;

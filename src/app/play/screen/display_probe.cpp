@@ -24,13 +24,13 @@ DisplayProbe::DisplayProbe(SDL_Window* window, DisplayReaders readers, void (*wa
   // then happen on the main thread (ask).
   auto started =
       start_thread("ecran", ThreadReport([](const Refusal& refused) {
-                     log_channel("app")->warn("relevé de l'écran : {}", refused.detail);  // i18n-ok: log
+                     log_channel("app")->warn("screen readout: {}", refused.detail);  // i18n-ok: log
                    }),
                    [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
   if (started)
     thread_ = std::move(*started);
   else
-    log_channel("app")->warn("relevé de l'écran sans fil, fait sur place : {}",  // i18n-ok: log
+    log_channel("app")->warn("wireless screen readout, done on the spot: {}",  // i18n-ok: log
                              started.error().detail);
 }
 

@@ -248,13 +248,13 @@ std::vector<EncoderCandidate> encoder_candidates(Codec codec, Quality quality, G
 std::string_view label(Codec codec) {
   switch (codec) {
     case Codec::Hevc:
-      return "HEVC 10 bits";
+      return "HEVC 10-bit";
     case Codec::Av1:
-      return "AV1 10 bits";
+      return "AV1 10-bit";
     case Codec::H264:
-      return "H.264 8 bits";
+      return "H.264 8-bit";
     case Codec::Lossless:
-      return "FFV1 4:2:0 10 bits, sans perte du codec";
+      return "FFV1 4:2:0 10-bit, lossless codec";
   }
   return "?";
 }
@@ -262,9 +262,9 @@ std::string_view label(Codec codec) {
 std::string_view label(Quality quality) {
   switch (quality) {
     case Quality::VeryHigh:
-      return "Très haute";
+      return "Very high";
     case Quality::High:
-      return "Haute";
+      return "High";
     case Quality::Standard:
       return "Standard";
   }

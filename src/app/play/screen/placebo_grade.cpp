@@ -194,7 +194,7 @@ void PlaceboScreen::Impl::take_next_grade(const RingFrame* frame) {
 
 std::expected<void, Refusal> PlaceboScreen::set_looks(
     const std::array<const render::CubeLut*, render::kLookSlots>& luts) {
-  if (!impl_->grade) return refuse(RefusalCode::HdrUnavailable, "look : pas de grade sur cette sortie");
+  if (!impl_->grade) return refuse(RefusalCode::HdrUnavailable, "look: no grade on this output");
   if (auto set = impl_->grade->set_looks(luts); !set) return set;
   ++impl_->grade_serial;
   impl_->select_grade(impl_->target_color);  // the look's parameters go back into the new hook
@@ -226,14 +226,14 @@ void PlaceboScreen::Impl::note_look_path(const render::GradeParams& params) {
   const int path = active ? 0 : wanted ? 1 : 2;
   if (std::exchange(look_path_noted, path) == path) return;
   if (active) {
-    channel->info("look : table de 129³ points, une lecture par pixel");
+    channel->info("look: 129³-point table, one read per pixel");
   } else if (wanted) {
     channel->warn(
-        "look : table refusée par le GPU, pile LUT par LUT (passe du look plusieurs fois plus chère)");
+        "look: table refused by the GPU, stack LUT by LUT (look pass several times more expensive)");
   } else {
     channel->info(
-        "look : pile LUT par LUT, réglage « LUT en une seule table » éteint (passe du look plusieurs "
-        "fois plus chère)");
+        "look: stack LUT by LUT, \"LUT in a single table\" setting off (look pass several "
+        "times more expensive)");
   }
 }
 
@@ -306,8 +306,9 @@ void PlaceboScreen::Impl::match_kwin() {
     space.hdr.max_fall = static_cast<float>(max_fall);  // 0 without a grade: unknown, not announced
   }
   pl_swapchain_colorspace_hint(swapchain, &space);
-  channel->info("--hdr-metadata : maximum annoncé {:.0f} nits, MaxFALL {:.0f} (pic {:.0f}, blanc SDR {:.0f})",
-                max_nits, max_fall, peak, reference);
+  channel->info(
+      "--hdr-metadata: announced maximum {:.0f} nits, MaxFALL {:.0f} (peak {:.0f}, SDR white {:.0f})",
+      max_nits, max_fall, peak, reference);
 }
 
 double PlaceboScreen::Impl::announced_fall(double max_nits, double reference) {
@@ -336,7 +337,7 @@ void PlaceboScreen::Impl::ready_grade(const RingFrame* frame) {
 void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   SourceGradeState state;
   if (!grade || !graded(target)) {
-    state.off = "pas de grade sur cette sortie";
+    state.off = "no grade on this output";
   } else if (anime4k) {
     state.off = "Anime4K";
   } else if (frame_grain && film_grain && film_grain->strength() > 0.0) {
@@ -372,7 +373,7 @@ double sdr_code_nits(const render::GradeParams& params, double code) {
 std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<const float> levels) {
   Impl& s = *impl_;
   if (!s.grade || !s.graded(s.target_color))
-    return refuse(RefusalCode::HdrUnavailable, "rampe du vrai noir : pas de grade sur cette sortie");
+    return refuse(RefusalCode::HdrUnavailable, "true black ramp: no grade on this output");
   const pl_gpu gpu = s.vk->gpu;
   if (s.ramp_renderer == nullptr) s.ramp_renderer = pl_renderer_create(s.log, gpu);
   if (!s.ramp_grade) {
@@ -452,7 +453,7 @@ std::expected<std::vector<double>, Refusal> PlaceboScreen::grade_ramp(std::span<
   }
   pl_tex_destroy(gpu, &in);
   pl_tex_destroy(gpu, &out);
-  if (!done) return refuse(RefusalCode::VendorCallFailed, "rampe du vrai noir : rendu ou relecture");
+  if (!done) return refuse(RefusalCode::VendorCallFailed, "true black ramp: render or readback");
   std::vector<double> nits;
   nits.reserve(levels.size());
   const std::size_t middle = static_cast<std::size_t>(kRows / 2) * static_cast<std::size_t>(width);

@@ -84,12 +84,12 @@ void note_crash(unsigned long code, const char* dump_name) {
                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (out == INVALID_HANDLE_VALUE) return;
   std::array<char, 200> line{};
-  const int length = std::snprintf(line.data(), line.size(),
-                                   "[critical] plantage : code 0x%08lX, minidump %s\n", code, dump_name);
+  const int length = std::snprintf(line.data(), line.size(), "[critical] crash: code 0x%08lX, minidump %s\n",
+                                   code, dump_name);
   DWORD written = 0;
   if (length > 0) WriteFile(out, line.data(), static_cast<DWORD>(length), &written, nullptr);
   if (const std::size_t stage = stage_length(); stage > 0) {
-    constexpr std::string_view kStage = "[critical] dernière étape : ";  // i18n-ok: log
+    constexpr std::string_view kStage = "[critical] last step: ";  // i18n-ok: log
     WriteFile(out, kStage.data(), static_cast<DWORD>(kStage.size()), &written, nullptr);
     WriteFile(out, g_stage.data(), static_cast<DWORD>(stage), &written, nullptr);
     WriteFile(out, "\n", 1, &written, nullptr);
@@ -299,13 +299,13 @@ void put_frames(int fd, void* const* frames, int count) {
 void on_fatal_signal(int signo) {
   const int fd = open(g_log_path.data(), O_WRONLY | O_APPEND | O_CLOEXEC);
   if (fd >= 0) {
-    put(fd, "[critical] plantage : signal ");
+    put(fd, "[critical] crash: signal ");
     put_number(fd, signo);
     put(fd, " (");
     put(fd, signal_name(signo));
     put(fd, ")\n");
     if (const std::size_t stage = stage_length(); stage > 0) {
-      put(fd, "[critical] dernière étape : ");  // i18n-ok: log
+      put(fd, "[critical] last step: ");  // i18n-ok: log
       const ssize_t ignored = write(fd, g_stage.data(), stage);
       static_cast<void>(ignored);
       put(fd, "\n");

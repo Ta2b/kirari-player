@@ -75,11 +75,11 @@ TEST_CASE("Puits CUDA : ce qui l'empêche, et le flux qu'il écrit", "[app][expo
   const auto grain =
       sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, false, true);
   REQUIRE(grain);
-  CHECK(*grain == "grain AV1 remis au rendu");
+  CHECK(*grain == "AV1 grain added back at render");
   const auto scaled = sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709,
                                    {.width = 1920, .height = 1080}, size);
   REQUIRE(scaled);
-  CHECK(*scaled == "taille encodée 1920x1080 autre que la sortie de la chaîne 3840x2160");
+  CHECK(*scaled == "encoded size 1920x1080 differs from the chain output 3840x2160");
 
   const ExportSinkSetup s = sink_setup(
       {}, size, exporter::Layout::P010,

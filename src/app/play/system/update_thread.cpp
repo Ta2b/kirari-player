@@ -23,7 +23,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
   const std::filesystem::path update_file = paths::update_state(paths.data);
   auto started = start_thread(
       "updates", ThreadReport([](const Refusal& refused) {
-        log_channel("app")->warn("mise à jour : {}", refused.detail);  // i18n-ok: log
+        log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
       }),
       [=, &playing, &news](const std::stop_token& stop, const ThreadReport&) {
         std::mutex mutex;
@@ -34,7 +34,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           if (!saved) {
             // A play.toml present but unreadable (antivirus, permissions): "Never" may be written in it, the
             // round checks nothing. A missing file, on the other hand, gives the defaults.
-            log_channel("app")->info("mise à jour : réglages illisibles, tour sauté ({})",  // i18n-ok: log
+            log_channel("app")->info("update: settings unreadable, round skipped ({})",  // i18n-ok: log
                                      saved.error().detail);
             std::unique_lock lock(mutex);
             wake.wait_for(lock, stop, std::chrono::minutes(30), [] { return false; });
@@ -53,7 +53,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
         }
       });
   if (started) return std::move(*started);
-  log_channel("app")->warn("mise à jour : {}", started.error().detail);  // i18n-ok: log
+  log_channel("app")->warn("update: {}", started.error().detail);  // i18n-ok: log
   return {};
 }
 

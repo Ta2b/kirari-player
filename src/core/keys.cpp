@@ -122,7 +122,7 @@ std::expected<Chord, Refusal> parse_chord(std::string_view text) {
     if (plus == std::string_view::npos) break;
     rest.remove_prefix(plus + 1);
   }
-  const auto unknown = [&] { return refuse(RefusalCode::KeyUnknown, std::format("« {} »", text)); };
+  const auto unknown = [&] { return refuse(RefusalCode::KeyUnknown, std::format("\"{}\"", text)); };
   if (std::ranges::any_of(tokens, &std::string_view::empty)) return unknown();
 
   Chord chord;
@@ -218,7 +218,7 @@ std::expected<KeyMap, Refusal> KeyMap::rebind(Action action, std::optional<Chord
     const std::optional<Action> owner = action_for(*chord);
     if (owner && *owner != action) {
       return refuse(RefusalCode::KeyConflict,
-                    std::format("{} = « {} » : déjà pris par {}", action_name(action), format_chord(*chord),
+                    std::format("{} = \"{}\": already taken by {}", action_name(action), format_chord(*chord),
                                 action_name(*owner)));
     }
   }
@@ -251,7 +251,7 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
     std::optional<Chord> chord;
     if (!text->empty()) {
       auto parsed_chord = parse_chord(*text);
-      if (!parsed_chord) return refuse(RefusalCode::KeyUnknown, std::format("{} = « {} »", where, *text));
+      if (!parsed_chord) return refuse(RefusalCode::KeyUnknown, std::format("{} = \"{}\"", where, *text));
       chord = *parsed_chord;
     }
     map.chords_[index(*action)] = chord;
@@ -268,7 +268,7 @@ std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
         continue;
       }
       return refuse(RefusalCode::KeyConflict,
-                    std::format("keys.{} = « {} » : déjà pris par {}", action_name(action),
+                    std::format("keys.{} = \"{}\": already taken by {}", action_name(action),
                                 format_chord(*chord), action_name(static_cast<Action>(other))));
     }
   }

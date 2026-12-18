@@ -33,7 +33,7 @@ RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& vie
 
 std::optional<std::filesystem::path> recent_actions(HomeView& view, const RecentStore& store) {
   const auto changed = [&](const std::expected<void, Refusal>& done) {
-    if (!done) log_channel("app")->warn("mémoire de reprise : {}", done.error().detail);
+    if (!done) log_channel("app")->warn("resume memory: {}", done.error().detail);
     store.load(view);
   };
   if (const auto index = std::exchange(view.forget_recent, std::nullopt);

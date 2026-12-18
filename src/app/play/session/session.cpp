@@ -96,14 +96,13 @@ void Session::command(const Command& command) {
                  [this](const cmd::SetVolume& volume) {
                    if (!stages_.audio(volume)) {
                      on_refusal({.stage = "main",
-                                 .refusal = {RefusalCode::PacketBacklog, "volume : boîte audio pleine"}});
+                                 .refusal = {RefusalCode::PacketBacklog, "volume: audio mailbox full"}});
                    }
                  },
                  [this](const cmd::SetAudioDelay& delay) {
                    if (!stages_.audio(delay)) {
-                     on_refusal(
-                         {.stage = "main",
-                          .refusal = {RefusalCode::PacketBacklog, "délai audio : boîte audio pleine"}});
+                     on_refusal({.stage = "main",
+                                 .refusal = {RefusalCode::PacketBacklog, "audio delay: audio mailbox full"}});
                    }
                  },
                  [this](const cmd::SubtitleSeek& line) {
@@ -214,7 +213,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
     if (!retrying) {
       on_refusal({.stage = "main",
                   .refusal = {RefusalCode::SeekFailed,
-                              std::format("seek vers {} : boîte pleine", format_position(target_us))}});
+                              std::format("seek to {}: mailbox full", format_position(target_us))}});
     }
   }
   for (const RingFrame& frame : queue_.take_stale(epoch_)) {
@@ -269,13 +268,13 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
 
 void Session::on_refusal(const StageRefusal& refusal) {
   refusals_.push_back(
-      std::format("{} : {} {}", refusal.stage, name(refusal.refusal.code), refusal.refusal.detail));
+      std::format("{}: {} {}", refusal.stage, name(refusal.refusal.code), refusal.refusal.detail));
   if (refusals_.size() > kMaxRefusals) refusals_.erase(refusals_.begin());
   osd_at_us_.reset();  // the refusal appears at the next round
   if (refusal.refusal.code == RefusalCode::SourceResized) resized_ = true;
   if (refusal.fatal && !resized_ && !failure_)
     failure_ = Refusal{.code = refusal.refusal.code,
-                       .detail = std::format("{} : {}", refusal.stage, refusal.refusal.detail),
+                       .detail = std::format("{}: {}", refusal.stage, refusal.refusal.detail),
                        .key = refusal.refusal.key};  // the key signals a refusal by the GPU stage
   if (refusal.fatal || resized_) finished_ = true;
   if (!refusal.fatal && refusal.refusal.recoverable && refusal.refusal.code != RefusalCode::FieldOutOfRange)
@@ -292,7 +291,7 @@ void Session::on_refusal(const StageRefusal& refusal) {
   // The source returns an end of stream after this refusal (media/source.h): kept for on_stream_ended.
   if (!refusal.fatal && refusal.refusal.recoverable && refusal.stage == "source" &&
       (refusal.refusal.code == RefusalCode::DecodeFailed || refusal.refusal.code == RefusalCode::IoFailed)) {
-    read_lost_ = Refusal{refusal.refusal.code, std::format("{} : {}", refusal.stage, refusal.refusal.detail)};
+    read_lost_ = Refusal{refusal.refusal.code, std::format("{}: {}", refusal.stage, refusal.refusal.detail)};
   }
   // The source did not find a position again after a refused seek: nothing will come before another seek. It
   // is replayed at the round where its delay passes.

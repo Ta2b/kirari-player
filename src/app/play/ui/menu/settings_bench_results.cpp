@@ -140,7 +140,7 @@ void collect_bench(const SettingsChoices& choices, MachineNote& bench) {
     bench.result = std::move(*done);
     bench.fresh = followed_chain(*bench.result, choices.calibration_host);
   } else if (done.error().code != RefusalCode::Cancelled) {
-    log_channel("app")->warn("banc : {} {}", name(done.error().code), done.error().detail);
+    log_channel("app")->warn("bench: {} {}", name(done.error().code), done.error().detail);
     bench.problem = visible_error(done.error());
   }
 }

@@ -37,7 +37,7 @@ std::uint32_t get_u32(std::string_view in) {
 }
 
 Refusal gone(std::string_view why) {
-  return Refusal{RefusalCode::TrackUnavailable, std::format("Discord : {}", why)};
+  return Refusal{RefusalCode::TrackUnavailable, std::format("Discord: {}", why)};
 }
 
 }  // namespace
@@ -169,26 +169,26 @@ std::expected<void, Refusal> DiscordIpc::open(std::string_view client_id,
     channel_ = Channel::join(path);
     if (channel_) break;
   }
-  if (!channel_) return std::unexpected(gone("l'application ne tourne pas"));
+  if (!channel_) return std::unexpected(gone("the application is not running"));
   const std::string hello = std::format(R"({{"v":1,"client_id":{}}})", json_quoted(client_id));
   if (!channel_->write(discord_frame(DiscordOp::Handshake, hello))) {
     channel_.reset();
-    return std::unexpected(gone("présentation refusée"));
+    return std::unexpected(gone("presence refused"));
   }
   auto answer = receive();
   if (!answer) return std::unexpected(std::move(answer.error()));
   if (json_string(answer->second, "evt") != "READY") {
     channel_.reset();
-    return std::unexpected(gone(std::format("présentation refusée : {}", answer->second)));
+    return std::unexpected(gone(std::format("presence refused: {}", answer->second)));
   }
   return {};
 }
 
 std::expected<std::string, Refusal> DiscordIpc::command(std::string_view json) {
-  if (!channel_) return std::unexpected(gone("pas de canal"));
+  if (!channel_) return std::unexpected(gone("no channel"));
   if (!channel_->write(discord_frame(DiscordOp::Frame, json))) {
     channel_.reset();
-    return std::unexpected(gone("canal fermé"));
+    return std::unexpected(gone("channel closed"));
   }
   auto answer = receive();
   if (!answer) return std::unexpected(std::move(answer.error()));
@@ -210,12 +210,12 @@ std::expected<std::pair<std::uint32_t, std::string>, Refusal> DiscordIpc::receiv
     }
     if (header.op == static_cast<std::uint32_t>(DiscordOp::Close)) {
       channel_.reset();
-      return std::unexpected(gone(std::format("canal fermé par Discord : {}", body)));
+      return std::unexpected(gone(std::format("channel closed by Discord: {}", body)));
     }
     return std::pair{header.op, std::move(body)};
   }
   channel_.reset();
-  return std::unexpected(gone("pas de réponse"));
+  return std::unexpected(gone("no answer"));
 }
 
 }  // namespace kirari::app::play

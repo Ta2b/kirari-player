@@ -89,7 +89,7 @@ void DisplayFollow::take() {
   const std::optional<DisplayReading> reading = probe_.take();
   if (!reading) return;
   if (reading->took_us > kSlowReadingUs)
-    log_->debug("relevé de l'écran : {:.1f} ms, hors du thread de présentation",
+    log_->debug("screen readout: {:.1f} ms, off the presentation thread",
                 static_cast<double>(reading->took_us) / 1000.0);
   if (reading->hz > 1.0) {
     state_.known_hz = reading->hz;
@@ -117,8 +117,8 @@ void DisplayFollow::follow_peak(std::optional<double> peak_now) {
     PlaySettings switched = chain_.running;
     switched.hdr_native = !switched.hdr_native;
     chain_.auto_peak = auto_peak_nits(peak_now);
-    log_->info("HDR {} (réglage {}) : sortie {}", switched.hdr_native ? "allumé" : "coupé",
-               name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "SDR gradée");
+    log_->info("HDR {} (setting {}): output {}", switched.hdr_native ? "on" : "off",
+               name(chain_.running.hdr_mode), switched.hdr_native ? "HDR10" : "graded SDR");
     apply(Input{ApplySettings{.settings = switched}}, chain_, host_now_us());
   } else {
     follow_display(chain_, peak_now);
@@ -148,8 +148,8 @@ void DisplayFollow::follow_vrr(std::optional<bool> reading) {
   const bool armed = !p_.options.no_vrr && p_.display->vrr.value_or(false) && *now;
   // The floor read in the EDID: below it, main presents the held frame again (core/vrr_floor.h).
   const int floor_hz = p_.display->vrr_floor_hz();
-  log_->info("VRR : {}{}", *now ? "armé" : "non armé",
-             *now && floor_hz > 0 ? std::format(" · plancher {} Hz (EDID)", floor_hz) : std::string());
+  log_->info("VRR: {}{}", *now ? "armed" : "not armed",
+             *now && floor_hz > 0 ? std::format(" · floor {} Hz (EDID)", floor_hz) : std::string());
   p_.ui.set_display_vrr(p_.display->vrr.value_or(false), *now, fullscreen_of(p_.screen.window()));
   if (armed != state_.vrr_armed) {
     state_.vrr_armed = armed;
@@ -170,7 +170,7 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   const PlaceboScreen& out = p_.screen;
   const bool fullscreen = fullscreen_of(out.window());
   if (fullscreen == vrr_fullscreen_ && !display_changed) return;
-  if (display_changed) log_->info("écran : changement détecté ({} Hz), relecture du VRR", state_.known_hz);
+  if (display_changed) log_->info("screen: change detected ({} Hz), reading VRR again", state_.known_hz);
   if (display_changed && !p_.options.bench_out && !p_.options.file.empty() &&
       display_moves_chain(chain_.running.preset, moved_to(display_height(out.window())))) {
     chain_.reopen = chain_.running;  // the chain, not the player; tracks and subtitles kept
@@ -182,7 +182,7 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
     OpenedChain now = chain_.opened;
     now.display_hz = state_.known_hz;
     if (chain_shape(chain_.running, now).ring > chain_.opened.shape.ring) {
-      log_->info("écran plus rapide : l'anneau du mode Rapide se refait à sa mesure");
+      log_->info("faster screen: the Fast mode ring is rebuilt to fit it");
       chain_.reopen = chain_.running;
     }
   }
@@ -203,7 +203,7 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
   // same sample.
   if (moved) contract_watch_.set_display(p_.display = display);
   if (p_.display && display->vrr.value_or(false)) p_.display->vrr = true;  // capable
-  log_->info("VRR : {}", display->vrr.value_or(false) ? "capable" : "non capable");
+  log_->info("VRR: {}", display->vrr.value_or(false) ? "capable" : "not capable");
   // Arming goes through VrrWatch: an isolated NVAPI or DRM read does not switch the floor and Auto, timed
   // presentation stays the priority.
   p_.ui.set_display_vrr(display->vrr.value_or(false), vrr_watch_.armed(), fullscreen_of(p_.screen.window()));

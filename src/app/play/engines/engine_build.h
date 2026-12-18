@@ -66,7 +66,7 @@ class EngineBuild {
   std::atomic<bool> told_build_{false};  // the bench's "build" event, said once
   std::optional<std::expected<gpu::Artifact, Refusal>> result_;
   float fraction_ = 0.0F;
-  std::string stage_ = "démarrage";
+  std::string stage_ = "starting";
   std::jthread thread_;  // last member
 };
 

@@ -35,9 +35,9 @@ inline Refusal refusal_from_exception(RefusalCode code, std::string_view where) 
     try {
       throw;
     } catch (const std::exception& error) {
-      return Refusal{code, std::format("{} : {}", where, error.what())};
+      return Refusal{code, std::format("{}: {}", where, error.what())};
     } catch (...) {
-      return Refusal{code, std::format("{} : exception inconnue", where)};
+      return Refusal{code, std::format("{}: unknown exception", where)};
     }
   } catch (...) {
     return Refusal{code, {}};
@@ -91,7 +91,7 @@ std::expected<std::jthread, Refusal> start_thread(std::string_view name, ThreadR
   try {
     if (!report) {
       return std::unexpected(
-          Refusal{RefusalCode::FieldMissing, std::format("thread {} : rapporteur absent", name)});
+          Refusal{RefusalCode::FieldMissing, std::format("thread {}: reporter missing", name)});
     }
     return std::jthread([label = std::string(name), where = std::format("thread {}", name),
                          report = std::move(report),
@@ -126,7 +126,7 @@ std::shared_ptr<std::future<std::expected<T, Refusal>>> start_task(std::string_v
   try {
     return std::make_shared<std::future<Result>>(std::async(
         std::launch::async,
-        [label = std::string(name), where = std::format("tâche {}", name), fn = std::move(fn)]() mutable {
+        [label = std::string(name), where = std::format("task {}", name), fn = std::move(fn)]() mutable {
           if (const ThreadStart start = thread_start().load(std::memory_order_acquire)) {
 #if defined(_MSC_VER)
             static_cast<void>(label);

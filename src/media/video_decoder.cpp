@@ -136,7 +136,7 @@ struct VideoDecoder::State {
   // decoder playing a hardware decoder (fail_as_hardware) returns no other kind.
   void note_host_frame(const AVFrame& frame) {
     if (frame.hw_frames_ctx == nullptr && !posing_as_hardware)
-      fall_back("le décodeur a rendu une image logicielle");
+      fall_back("the decoder returned a software frame");
   }
 
   // The failure set by fail_as_hardware, in place of the received image.
@@ -156,17 +156,16 @@ struct VideoDecoder::State {
     ++data_errors_unlogged;
     const auto now = std::chrono::steady_clock::now();
     if (data_errors > 1 && now - last_data_log < std::chrono::seconds(1)) return;
-    log->warn("données invalides ({}) : {} image(s) perdue(s), le décodage continue", where,
-              data_errors_unlogged);
+    log->warn("invalid data ({}): {} frame(s) lost, decoding continues", where, data_errors_unlogged);
     data_errors_unlogged = 0;
     last_data_log = now;
   }
 
   void fall_back(std::string_view why) {
     if (api == HwApi::Software) return;
-    log->warn("{} : {} ; décodage logiciel", name(api), why);
+    log->warn("{}: {}; software decoding", name(api), why);
     rejected.push_back(
-        {api, Refusal{RefusalCode::HwDecodeUnavailable, std::format("{} : {}", name(api), why)}});
+        {api, Refusal{RefusalCode::HwDecodeUnavailable, std::format("{}: {}", name(api), why)}});
     api = HwApi::Software;
   }
 
@@ -193,14 +192,14 @@ struct VideoDecoder::State {
             self.direct = false;
             self.extra_hw_frames = self.safe_extra_hw_frames;
             ctx->hwaccel_flags &= ~AV_HWACCEL_FLAG_UNSAFE_OUTPUT;
-            self.log->info("NVDEC : copie de sécurité reprise, {}x{} au-delà de 1440p", ctx->coded_width,
+            self.log->info("NVDEC: safety copy back, {}x{} beyond 1440p", ctx->coded_width,
                            ctx->coded_height);
           }
           ctx->extra_hw_frames = self.extra_hw_frames;
           return *format;
         }
       }
-      self.fall_back("format matériel non proposé par get_format (profil, taille ou pilote)");
+      self.fall_back("hardware format not offered by get_format (profile, size or driver)");
       if (!self.software_allowed) return AV_PIX_FMT_NONE;
       self.reopen = self.output || self.replayable;
     }
@@ -282,16 +281,15 @@ struct VideoDecoder::State {
     HwDevice old_hw = std::exchange(hw, HwDevice{});  // declared before: destroyed after the codec
     CodecContextPtr old_codec = std::move(codec);
     const AVCodec* decoder = avcodec_find_decoder(opened.parameters->av().codec_id);
-    auto reopened =
-        decoder != nullptr
-            ? open_codec(*decoder, opened, requested_threads)
-            : std::expected<void, Refusal>(std::unexpected(
-                  Refusal{RefusalCode::DecoderUnavailable, std::format("aucun décodeur {}", opened.codec)}));
+    auto reopened = decoder != nullptr
+                        ? open_codec(*decoder, opened, requested_threads)
+                        : std::expected<void, Refusal>(std::unexpected(Refusal{
+                              RefusalCode::DecoderUnavailable, std::format("no {} decoder", opened.codec)}));
     if (!reopened) {
       codec = std::move(old_codec);
       hw = std::move(old_hw);
       sent.clear();
-      log->warn("décodage logiciel sur un thread, réouverture refusée : {}", reopened.error().detail);
+      log->warn("single-threaded software decoding, reopening refused: {}", reopened.error().detail);
       return false;
     }
     direct = false;
@@ -320,7 +318,7 @@ struct VideoDecoder::State {
       pending.reset();
     }
     end_pending = ended;
-    log->info("décodage logiciel rouvert sur {} threads, {} paquets rejoués", codec->thread_count,
+    log->info("software decoding reopened on {} threads, {} packets replayed", codec->thread_count,
               replay.size());
     return true;
   }
@@ -357,7 +355,7 @@ struct VideoDecoder::State {
     if (!decoded) return std::unexpected(std::move(decoded.error()));
     if (fallback_used) {
       if (!color_fallback_logged)
-        log->warn("étiquette de couleur de l'image hors du vocabulaire : la couleur précédente reste");
+        log->warn("frame colour tag outside the vocabulary: the previous colour stays");
       color_fallback_logged = true;
     } else {
       last_color = decoded->color;
@@ -371,16 +369,16 @@ struct VideoDecoder::State {
       const int err = avcodec_send_packet(codec.get(), replay.front().av.get());
       if (err == AVERROR(EAGAIN)) return {};
       if (err == AVERROR_INVALIDDATA) {
-        data_error("paquet rejoué");
+        data_error("replayed packet");
       } else if (err < 0) {
-        return refuse_av(RefusalCode::DecodeFailed, "paquet rejoué", err);
+        return refuse_av(RefusalCode::DecodeFailed, "replayed packet", err);
       }
       replay.pop_front();
     }
     if (end_pending) {
       end_pending = false;
       const int err = avcodec_send_packet(codec.get(), nullptr);
-      if (err < 0 && err != AVERROR_EOF) return refuse_av(RefusalCode::DecodeFailed, "fin du flux", err);
+      if (err < 0 && err != AVERROR_EOF) return refuse_av(RefusalCode::DecodeFailed, "end of stream", err);
     }
     return {};
   }
@@ -390,9 +388,9 @@ struct VideoDecoder::State {
   std::expected<void, Refusal> open_codec(const AVCodec& decoder, const TrackInfo& track, int threads,
                                           const std::string& resize = {}) {
     CodecContextPtr ctx(avcodec_alloc_context3(&decoder));
-    if (!ctx) return refuse(RefusalCode::DecoderUnavailable, "contexte de codec : mémoire insuffisante");
+    if (!ctx) return refuse(RefusalCode::DecoderUnavailable, "codec context: out of memory");
     if (const int err = avcodec_parameters_to_context(ctx.get(), &track.parameters->av()); err < 0) {
-      return refuse_av(RefusalCode::DecoderUnavailable, "paramètres de la piste", err);
+      return refuse_av(RefusalCode::DecoderUnavailable, "track parameters", err);
     }
     ctx->pkt_timebase = kMicroseconds;  // Demuxer returns packets in microseconds
     ctx->opaque = this;
@@ -410,7 +408,7 @@ struct VideoDecoder::State {
     const int err = avcodec_open2(ctx.get(), &decoder, &settings);
     av_dict_free(&settings);
     if (err < 0)
-      return refuse_av(RefusalCode::DecoderUnavailable, std::format("{} : avcodec_open2", name(api)), err);
+      return refuse_av(RefusalCode::DecoderUnavailable, std::format("{}: avcodec_open2", name(api)), err);
     codec = std::move(ctx);
     return {};
   }
@@ -427,20 +425,18 @@ struct VideoDecoder::State {
     if (attempt == HwApi::Software) {
       const AVCodec* decoder = avcodec_find_decoder(id);
       if (decoder == nullptr) {
-        return refuse(RefusalCode::DecoderUnavailable,
-                      std::format("aucun décodeur {}", avcodec_get_name(id)));
+        return refuse(RefusalCode::DecoderUnavailable, std::format("no {} decoder", avcodec_get_name(id)));
       }
       // The image reduced by NVDEC, otherwise the ordinary software decoder.
       if (!options.cuvid_resize.empty()) {
         const std::string cuvid = std::format("{}_cuvid", avcodec_get_name(id));
         if (const AVCodec* reduced = avcodec_find_decoder_by_name(cuvid.c_str()); reduced == nullptr) {
-          log->info("{} absent de FFmpeg : décodage logiciel en pleine taille", cuvid);
+          log->info("{} missing from FFmpeg: full-size software decoding", cuvid);
         } else if (auto opened_reduced = open_codec(*reduced, track, 1, options.cuvid_resize);
                    !opened_reduced) {
-          log->info("{} refusé ({}) : décodage logiciel en pleine taille", cuvid,
-                    opened_reduced.error().detail);
+          log->info("{} refused ({}): full-size software decoding", cuvid, opened_reduced.error().detail);
         } else {
-          log->info("{} : images réduites à {}", cuvid, options.cuvid_resize);
+          log->info("{}: frames reduced to {}", cuvid, options.cuvid_resize);
           return {};
         }
       }
@@ -460,7 +456,7 @@ struct VideoDecoder::State {
         // extra surface would not map and the image would be lost.
         extra_hw_frames = std::max(extra_hw_frames, std::min(options.direct_surfaces + 1, kMaxExtraHwFrames));
       } else {
-        log->info("NVDEC : copie de sécurité gardée, {}x{} au-delà de 1440p", track.width, track.height);
+        log->info("NVDEC: safety copy kept, {}x{} beyond 1440p", track.width, track.height);
       }
     }
     return open_codec(*hw.codec, track, options.threads);
@@ -473,13 +469,13 @@ namespace {
 
 std::expected<void, Refusal> check_options(const TrackInfo& track, const DecoderOptions& options) {
   if (track.kind != TrackKind::Video || !track.parameters) {
-    return refuse(RefusalCode::TrackUnavailable, std::format("piste {} : pas une piste vidéo", track.index));
+    return refuse(RefusalCode::TrackUnavailable, std::format("track {}: not a video track", track.index));
   }
-  if (options.attempts.empty()) return refuse(RefusalCode::FieldOutOfRange, "DecoderOptions.attempts vide");
+  if (options.attempts.empty()) return refuse(RefusalCode::FieldOutOfRange, "DecoderOptions.attempts empty");
   for (auto it = options.attempts.begin(); it != options.attempts.end(); ++it) {
     if (std::find(it + 1, options.attempts.end(), *it) != options.attempts.end()) {
       return refuse(RefusalCode::FieldOutOfRange,
-                    std::format("DecoderOptions.attempts : {} en double", name(*it)));
+                    std::format("DecoderOptions.attempts: {} twice", name(*it)));
     }
   }
   if (options.extra_hw_frames < 0 || options.extra_hw_frames > kMaxExtraHwFrames) {
@@ -539,25 +535,25 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   const bool cuda_hopeless = state->software_allowed && chroma_beyond_420(av);
   for (const HwApi attempt : options.attempts) {
     if ((hardware_hopeless || interlaced) && attempt != HwApi::Software) {
-      state->log->info("piste {} : {} sauté, {}", track.index, name(attempt),
-                       interlaced ? "piste entrelacée" : "aucun décodeur matériel pour ce profil H.264");
+      state->log->info("track {}: {} skipped, {}", track.index, name(attempt),
+                       interlaced ? "interlaced track" : "no hardware decoder for this H.264 profile");
       continue;
     }
     if (cuda_hopeless && attempt == HwApi::Cuda) {
-      state->log->info("piste {} : NVDEC sauté, chroma au-delà du 4:2:0 (décodage logiciel, converti)",
+      state->log->info("track {}: NVDEC skipped, chroma beyond 4:2:0 (software decoding, converted)",
                        track.index);
       continue;
     }
     auto opened = state->try_attempt(attempt, track, options);
     if (opened) {
-      state->log->info("piste {} : {} décodé par {}", track.index, track.codec, name(attempt));
+      state->log->info("track {}: {} decoded by {}", track.index, track.codec, name(attempt));
       if (state->direct) {
-        state->log->info("NVDEC : surfaces rendues sans copie, {} images tenues au plus",
+        state->log->info("NVDEC: surfaces rendered without a copy, {} frames held at most",
                          options.direct_surfaces);
       }
       return VideoDecoder(std::move(state));
     }
-    state->log->info("piste {} : {} écarté : {}", track.index, name(attempt), opened.error().detail);
+    state->log->info("track {}: {} set aside: {}", track.index, name(attempt), opened.error().detail);
     state->rejected.push_back({attempt, opened.error()});
     state->hw = HwDevice{};
   }
@@ -596,8 +592,8 @@ bool VideoDecoder::drained() const {
 // previous image, decoded during the send.
 std::expected<void, Refusal> VideoDecoder::send(const Packet& packet) {
   State& s = *state_;
-  if (s.pending) return refuse(RefusalCode::DecodeFailed, "paquet précédent encore en attente");
-  if (!packet.av) return refuse(RefusalCode::DecodeFailed, "paquet sans données");
+  if (s.pending) return refuse(RefusalCode::DecodeFailed, "previous packet still pending");
+  if (!packet.av) return refuse(RefusalCode::DecodeFailed, "packet without data");
   if (s.wait_key) {  // reopened mid-stream, we start again from a keyframe
     if ((packet.av->flags & AV_PKT_FLAG_KEY) == 0) return {};
     s.wait_key = false;
@@ -615,11 +611,12 @@ std::expected<void, Refusal> VideoDecoder::send(const Packet& packet) {
   if (err == AVERROR(EAGAIN)) {
     s.pending = packet;
   } else if (err == AVERROR_INVALIDDATA) {
-    s.data_error(std::format("envoi du paquet à {} µs", packet.pts_us));
-  } else if (err < 0 && s.recover(err, "envoi d'un paquet")) {
+    s.data_error(std::format("sending the packet at {} µs", packet.pts_us));
+  } else if (err < 0 && s.recover(err, "sending a packet")) {
     return {};
   } else if (err < 0) {
-    return refuse_av(RefusalCode::DecodeFailed, std::format("envoi du paquet à {} µs", packet.pts_us), err);
+    return refuse_av(RefusalCode::DecodeFailed, std::format("sending the packet at {} µs", packet.pts_us),
+                     err);
   }
   return {};
 }
@@ -633,7 +630,7 @@ std::expected<void, Refusal> VideoDecoder::send_end() {
   }
   const int err = avcodec_send_packet(s.codec.get(), nullptr);
   if (s.reopen && s.reopen_software()) return {};
-  if (err < 0 && err != AVERROR_EOF) return refuse_av(RefusalCode::DecodeFailed, "fin du flux", err);
+  if (err < 0 && err != AVERROR_EOF) return refuse_av(RefusalCode::DecodeFailed, "end of stream", err);
   return {};
 }
 
@@ -646,11 +643,11 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
       if (err != AVERROR(EAGAIN)) s.pending.reset();  // received: already in sent
       if (s.reopen_software()) return std::nullopt;
     }
-    if (err == AVERROR_INVALIDDATA) s.data_error("envoi d'un paquet en attente");
+    if (err == AVERROR_INVALIDDATA) s.data_error("sending a pending packet");
     if (err >= 0 || err == AVERROR_INVALIDDATA) s.pending.reset();
     if (err < 0 && err != AVERROR(EAGAIN) && err != AVERROR_INVALIDDATA) {
-      if (s.recover(err, "envoi d'un paquet en attente")) return std::nullopt;
-      return refuse_av(RefusalCode::DecodeFailed, "envoi d'un paquet en attente", err);
+      if (s.recover(err, "sending a pending packet")) return std::nullopt;
+      return refuse_av(RefusalCode::DecodeFailed, "sending a pending packet", err);
     }
   }
   // An image held by bwdif (the end of stream, or an image ahead) comes out before another is decoded.
@@ -660,12 +657,12 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
     return s.finish(std::move(*held));
   }
   FramePtr frame(av_frame_alloc());
-  if (!frame) return refuse(RefusalCode::DecodeFailed, "image : mémoire insuffisante");
+  if (!frame) return refuse(RefusalCode::DecodeFailed, "frame: out of memory");
   // With frame threads, a damaged image's error comes out here, once per image: each new call advances by one
   // image, at most one per thread in flight.
   int err = s.injected(avcodec_receive_frame(s.codec.get(), frame.get()), *frame);
   for (int errors = 0; err == AVERROR_INVALIDDATA && errors < kMaxDecoderThreads; ++errors) {
-    s.data_error("réception d'une image");
+    s.data_error("receiving a frame");
     err = avcodec_receive_frame(s.codec.get(), frame.get());
   }
   // The switched context's possible image will come out again from the replay.
@@ -686,14 +683,14 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
     s.drained = true;
     return std::nullopt;
   }
-  if (err < 0 && s.recover(err, "réception d'une image")) return std::nullopt;
-  if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "réception d'une image", err);
+  if (err < 0 && s.recover(err, "receiving a frame")) return std::nullopt;
+  if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "receiving a frame", err);
   s.note_host_frame(*frame);
   // An interlaced hardware image (field unknown to the container) would come out woven, without bwdif:
   // decoding switches to software, where it is deinterlaced.
   if (frame->hw_frames_ctx != nullptr && (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0 &&
       s.software_allowed && (s.output || s.replayable)) {
-    s.fall_back("image entrelacée, désentrelacée en logiciel");
+    s.fall_back("interlaced frame, deinterlaced in software");
     if (s.reopen_software()) return std::nullopt;
   }
   if (!s.output) {
@@ -764,21 +761,21 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   // The images of a shared device stay on the GPU: their owner reads them in place.
   if (s.download && !s.hw.shared && frame->hw_frames_ctx != nullptr) {
     FramePtr host(av_frame_alloc());
-    if (!host) return refuse(RefusalCode::DecodeFailed, "image : mémoire insuffisante");
+    if (!host) return refuse(RefusalCode::DecodeFailed, "frame: out of memory");
     if (const int copied = av_hwframe_transfer_data(host.get(), frame.get(), 0); copied < 0)
-      return refuse_av(RefusalCode::DecodeFailed, "copie de l'image matérielle en mémoire hôte", copied);
+      return refuse_av(RefusalCode::DecodeFailed, "copying the hardware frame to host memory", copied);
     if (const int props = av_frame_copy_props(host.get(), frame.get()); props < 0)
-      return refuse_av(RefusalCode::DecodeFailed, "propriétés de l'image copiée", props);
+      return refuse_av(RefusalCode::DecodeFailed, "properties of the copied frame", props);
     frame = std::move(host);
   }
   // An interlaced image in host memory goes through bwdif, with one image of delay.
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
     if (!s.deinterlacer.active())
-      s.log->info("images entrelacées : {}",
-                  s.opened.inverse_telecine ? "télécinéma inversé (fieldmatch, decimate)"
-                  : s.opened.field_match    ? "champs du même instant (fieldmatch, bwdif)"
-                                            : "désentrelacement bwdif");
+      s.log->info("interlaced frames: {}", s.opened.inverse_telecine
+                                               ? "inverse telecine (fieldmatch, decimate)"
+                                           : s.opened.field_match ? "same-instant fields (fieldmatch, bwdif)"
+                                                                  : "bwdif deinterlacing");
     if (auto pushed = s.deinterlacer.push(std::move(frame)); !pushed) return std::unexpected(pushed.error());
     auto out = s.deinterlacer.pull();
     if (!out) return std::unexpected(out.error());

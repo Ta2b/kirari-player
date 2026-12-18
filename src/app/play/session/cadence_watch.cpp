@@ -81,23 +81,23 @@ void CadenceWatch::poll(LiveSettings& live, const FrameStats& shown, std::int64_
 
 std::string CadenceWatch::summary() const {
   std::string text = std::format(
-      "cadence haute : présentation {}, marge VRR {:.1f} %, pertes de l'affichage {} ({} la "
-      "contre-pression), "
-      "pertes du GPU {}",
+      "high cadence: presentation {}, VRR margin {:.1f} %, display losses {} ({} the "
+      "back-pressure), "
+      "GPU losses {}",
       name(options_.swap_mode), options_.vrr_margin_pct, display_losses_,
-      options_.display_loss_pressure ? "comptées dans" : "hors de", gpu_losses_);
+      options_.display_loss_pressure ? "counted in" : "outside", gpu_losses_);
   if (moving_us_ > 0) {
-    text += std::format(" ; en mouvement (hors coupes et dessins tenus) {:.1f} i/s",
+    text += std::format("; in motion (outside cuts and held drawings) {:.1f} fps",
                         static_cast<double>(moving_frames_) * 1e6 / static_cast<double>(moving_us_));
   }
-  if (samples_ == 0) return text + " ; mode Rapide inactif";
+  if (samples_ == 0) return text + "; Fast mode inactive";
   const double n = samples_;
   const auto share = [n](int count) { return static_cast<int>(std::lround(100.0 * count / n)); };
   text += std::format(
-      " ; mode Rapide : {:.1f} i/s planifiées en moyenne, écart minimal {:.2f} ms, écart planifié moyen "
+      "; Fast mode: {:.1f} fps scheduled on average, minimum gap {:.2f} ms, mean scheduled gap "
       "{:.2f} ms, "
-      "service moyen {:.2f} ms, contre-pression moyenne {:.2f} (max {:.2f}) ; borné par l'écran {} %, "
-      "par le temps de service {} %, par la contre-pression {} %",
+      "mean service {:.2f} ms, mean back-pressure {:.2f} (max {:.2f}); bounded by the screen {} %, "
+      "by the service time {} %, by the back-pressure {} %",
       fps_sum_ / n, static_cast<double>(min_gap_us_) / 1000.0, step_sum_ / n / 1000.0,
       service_sum_ / n / 1000.0, pressure_sum_ / n, pressure_max_, share(screen_bound_),
       share(service_bound_), share(pressure_bound_));

@@ -145,7 +145,7 @@ std::expected<EpisodeThemes, Refusal> ask_animethemes(int mal_id, int episode, c
     if (theme == nullptr) continue;
     auto print = theme_fingerprint(*theme, work, stop);
     if (!print) {
-      log_channel("app")->info("AnimeThemes : {} ({})", print.error().detail, theme->link);
+      log_channel("app")->info("AnimeThemes: {} ({})", print.error().detail, theme->link);
       continue;
     }
     const EpisodeThemes matched = find_theme(mine, *print, opening, stop);

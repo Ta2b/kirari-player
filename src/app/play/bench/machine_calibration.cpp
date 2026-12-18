@@ -354,7 +354,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   toml::parse_result parsed = toml::parse(text);
   if (!parsed)
     return std::unexpected(Refusal{RefusalCode::ProfileUnreadable,
-                                   std::format("calibration.toml : {}", parsed.error().description())});
+                                   std::format("calibration.toml: {}", parsed.error().description())});
   const toml::table& root = parsed.table();
   const auto chain_of = [](const toml::table& t) {
     const auto height = t["height"].value_or(std::int64_t{0});
@@ -390,7 +390,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
     }
   }
   if (out.tried.empty())
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "calibration.toml : aucun essai"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "calibration.toml: no trial"});
   return out;
 }
 
@@ -494,7 +494,7 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
     // Delay exceeded: an engine that is long to build (a laptop) is not a slow machine; the run is redone
     // once with a build's delay, the finished engine stays in the cache.
     if (!reading && reading.error().key == kTrialTimedOutKey && rebuilt != *chain) {
-      log->info("calibration de la machine : {} a dépassé son délai, rejoué avec celui d'une construction",
+      log->info("machine calibration: {} went past its deadline, replayed with a build's deadline",
                 describe(*chain));
       rebuilt = *chain;
       ++index;
@@ -503,9 +503,9 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
     // A run played on another engine than the first (a verdict that sends CUDA's chain to Vulkan) says
     // nothing about the machine the others measured: it does not hold.
     if (reading && !out.tried.empty() && reading->engine != out.engine) {
-      log->warn("calibration de la machine : {} joué sur {} au lieu de {}, écarté", describe(*chain),
+      log->warn("machine calibration: {} played on {} instead of {}, set aside", describe(*chain),
                 reading->engine, out.engine);
-      reading = std::unexpected(Refusal{RefusalCode::DecodeFailed, "autre moteur"});
+      reading = std::unexpected(Refusal{RefusalCode::DecodeFailed, "another engine"});
     }
     if (!reading && out.tried.empty()) return std::unexpected(std::move(reading.error()));
     CandidateTrial trial{.chain = *chain,
@@ -527,15 +527,15 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
     // Rerun both ways: a run that does not hold (the first of a size builds its engine cold and loses a few
     // frames at startup), and a run that barely holds (a lucky measurement); the second pass decides.
     if (reading && needs_second_run(trial) && retried != *chain) {
-      log->info("calibration de la machine : {} {} ({:.1f} % perdues, {:.1f} i/s pour {:.0f}), rejoué",
-                describe(*chain), trial.holds ? "tient de justesse" : "ne tient pas", trial.lost_percent,
+      log->info("machine calibration: {} {} ({:.1f} % lost, {:.1f} fps for {:.0f}), replayed",
+                describe(*chain), trial.holds ? "barely holds" : "does not hold", trial.lost_percent,
                 trial.fps, trial.target_fps);
       retried = *chain;
       ++index;
       continue;
     }
-    log->info("calibration de la machine : {} {} ({:.1f} i/s pour {:.0f})", describe(*chain),
-              trial.holds ? "tient" : "ne tient pas", trial.fps, trial.target_fps);
+    log->info("machine calibration: {} {} ({:.1f} fps for {:.0f})", describe(*chain),
+              trial.holds ? "holds" : "does not hold", trial.fps, trial.target_fps);
     out.tried.push_back(trial);
     ++index;
   }
@@ -556,8 +556,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   std::error_code error;
   // Never in the current folder; the folder goes on exit, runs finished or refused.
   if (plan.work_dir.empty() || !plan.work_dir.is_absolute())
-    return std::unexpected(
-        Refusal{RefusalCode::FileUnreadable, "calibration : pas de dossier pour les essais"});
+    return std::unexpected(Refusal{RefusalCode::FileUnreadable, "calibration: no folder for the trials"});
   std::filesystem::create_directories(plan.work_dir, error);
   struct Cleanup {
     std::filesystem::path dir;
@@ -571,17 +570,17 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     if (auto written = media::write_bench_clip(plan.video); !written)
       return std::unexpected(std::move(written.error()));
   }
-  log->info("calibration de la machine : SPAN {}, RIFE {}, en FP16",
+  log->info("machine calibration: SPAN {}, RIFE {}, in FP16",
             out.models.span.empty() ? std::string(kDefaultModelFile) : out.models.span, out.models.rife);
   out.on_battery = on_battery();
   if (out.on_battery)
-    log->warn("calibration de la machine : sur batterie, mesure sous-estimée (à refaire sur secteur)");
+    log->warn("machine calibration: on battery, measurement underestimated (redo on mains power)");
   const TrialPlayer play = [&](const ChainCandidate& chain, int index,
                                bool first) -> std::expected<BenchReading, Refusal> {
     // Read again at each run: a laptop unplugged along the way throttles its card.
     if (!out.on_battery && on_battery()) {
       out.on_battery = true;
-      log->warn("calibration de la machine : passée sur batterie, mesure sous-estimée");
+      log->warn("machine calibration: went on battery, measurement underestimated");
     }
     const std::filesystem::path settings = plan.work_dir / std::format("chaine-{}.toml", index);
     const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
@@ -600,10 +599,10 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.version = out.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
   out.chosen = best_wished(out.tried, wish);
   if (out.chosen.finer) out.models = finer_models(plan.matrices);  // the card holds the Quality models
-  log->info("calibration de la machine : recommandé {} (moteur {})", describe(out.chosen), out.engine);
+  log->info("machine calibration: recommended {} (engine {})", describe(out.chosen), out.engine);
   if (!plan.data.empty()) {
     if (auto saved = save_calibration(calibration_file(plan.data, out.display_height), out); !saved)
-      log->warn("calibration.toml : {}", saved.error().detail);
+      log->warn("calibration.toml: {}", saved.error().detail);
   }
   if (fraction) fraction(1.0F);
   return out;

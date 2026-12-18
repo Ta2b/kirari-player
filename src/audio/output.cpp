@@ -80,7 +80,7 @@ void AudioOutput::resume() {
 
 std::expected<void, Refusal> AudioOutput::set_volume(float gain) {
   if (!(gain >= limits::kMinVolume && gain <= limits::kMaxVolume)) {  // refuses NaN too
-    return refuse(RefusalCode::FieldOutOfRange, std::format("audio.volume = {}, attendu de {} à {}", gain,
+    return refuse(RefusalCode::FieldOutOfRange, std::format("audio.volume = {}, expected {} to {}", gain,
                                                             limits::kMinVolume, limits::kMaxVolume));
   }
   sink_->set_gain(gain);
@@ -90,7 +90,7 @@ std::expected<void, Refusal> AudioOutput::set_volume(float gain) {
 std::expected<void, Refusal> AudioOutput::set_delay(std::int64_t delay_us) {
   if (delay_us < -limits::kMaxDelayUs || delay_us > limits::kMaxDelayUs) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("audio.delay = {} µs, attendu à ±{} µs", delay_us, limits::kMaxDelayUs));
+                  std::format("audio.delay = {} µs, expected within ±{} µs", delay_us, limits::kMaxDelayUs));
   }
   delay_us_ = delay_us;
   return {};
@@ -99,7 +99,7 @@ std::expected<void, Refusal> AudioOutput::set_delay(std::int64_t delay_us) {
 std::expected<void, Refusal> AudioOutput::set_ratio(double ratio) {
   if (!(std::abs(ratio - 1.0) <= limits::kMaxDriftCorrection + kRatioTolerance)) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("rapport de fréquence {} hors de 1 ± {}", ratio, limits::kMaxDriftCorrection));
+                  std::format("rate ratio {} outside 1 ± {}", ratio, limits::kMaxDriftCorrection));
   }
   sink_->set_ratio(ratio);
   ratio_ = ratio;

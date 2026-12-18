@@ -115,8 +115,7 @@ void forget_report_fact(std::string_view name) {
 
 void note_system_library_facts() {
 #ifdef KIRARI_SYSTEM_LIBS
-  if (const std::string_view libs = KIRARI_SYSTEM_LIBS; !libs.empty())
-    note_report_fact("Bibliothèques", libs);
+  if (const std::string_view libs = KIRARI_SYSTEM_LIBS; !libs.empty()) note_report_fact("Libraries", libs);
 #endif
 }
 
@@ -126,15 +125,15 @@ void note_engine_facts(std::string_view engine, std::string_view passed_over) {
   // A refusal from a previous engine does not stay displayed when the next engine succeeded without a
   // refusal.
   if (!passed_over.empty())
-    note_report_fact("Moteurs refusés", passed_over);
+    note_report_fact("Refused engines", passed_over);
   else
-    forget_report_fact("Moteurs refusés");
+    forget_report_fact("Refused engines");
 }
 
 void note_build_failure(std::string_view code, std::string_view detail) {
   std::string text(code);
-  if (!detail.empty()) text.append(" : ").append(detail);
-  note_report_fact("Construction", text);
+  if (!detail.empty()) text.append(": ").append(detail);
+  note_report_fact("Engine build", text);
 }
 
 std::vector<std::pair<std::string, std::string>> report_facts() {
@@ -245,7 +244,7 @@ std::string sanitize_report_paths(std::string_view text, std::string_view home) 
 }
 
 // Tells the report's reader that the start of the log is missing.
-constexpr std::string_view kLogCut = "[… début du journal omis]\n";
+constexpr std::string_view kLogCut = "[… start of the log omitted]\n";
 
 std::string read_tail(const fs::path& file, std::size_t max_bytes) {
   std::ifstream in(file, std::ios::binary | std::ios::ate);
@@ -281,24 +280,24 @@ std::string latest_dump_name(const fs::path& dir) {
 std::string compose_report(const ReportParts& parts, std::size_t max_bytes) {
   std::string head;
   for (const auto& [name, value] : parts.facts) {
-    head.append(name).append(" : ").append(value).append("\n");
+    head.append(name).append(": ").append(value).append("\n");
   }
   if (!parts.dump_name.empty())
-    head.append("Minidump : ")
+    head.append("Minidump: ")
         .append(parts.dump_name)
-        .append(" (à joindre en privé si on le demande, il peut contenir des chemins)\n");
+        .append(" (to attach privately if asked, it may contain paths)\n");
   if (parts.system_core)
     head.append(
-        "Vidage du système : « coredumpctl info kirari » (systemd-coredump), à joindre en privé si on le "
-        "demande\n");
+        "System dump: \"coredumpctl info kirari\" (systemd-coredump), to attach privately if "
+        "asked\n");
   head = sanitize_report_paths(head, parts.home);
   head += "\n";
   const std::string previous = sanitize_report_paths(parts.previous_log, parts.home);
   const std::string current = sanitize_report_paths(parts.current_log, parts.home);
   const std::string kPrevious = parts.previous_title.empty()
-                                    ? std::string("--- séance précédente (arrêtée brutalement) ---\n")
-                                    : std::format("--- séance précédente ({}) ---\n", parts.previous_title);
-  constexpr std::string_view kCurrent = "--- séance en cours ---\n";
+                                    ? std::string("--- previous session (stopped abruptly) ---\n")
+                                    : std::format("--- previous session ({}) ---\n", parts.previous_title);
+  constexpr std::string_view kCurrent = "--- current session ---\n";
   const bool both = !previous.empty();
   std::size_t room = max_bytes > head.size() ? max_bytes - head.size() : 0;
   if (both) room = room > kPrevious.size() + kCurrent.size() ? room - kPrevious.size() - kCurrent.size() : 0;
@@ -363,17 +362,17 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes");
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
-  note_report_fact("Système", os_description());
+  note_report_fact("System", os_description());
   if (const std::string build = build_id_description(); !build.empty()) note_report_fact("Build", build);
   // A scripted launch (--keys, --snapshot, benchmark) shares the player's folder without being it: it neither
   // takes nor removes the mark of the player that may be running next to it.
   if (!scripted && !settings_dir.empty() && begin_session(settings_dir))
-    log_channel("app")->warn("la séance précédente s'est arrêtée brutalement : son journal est kirari.log.1");
+    log_channel("app")->warn("the previous session stopped abruptly: its log is kirari.log.1");
   // Windows HDR turned on for a playback and never restored (crash) comes back as it was.
   if (!scripted && !settings_dir.empty()) restore_left_hdr(settings_dir);
   if (relaunched != RelaunchedFor::None) {
     note_previous_session_relaunched(relaunched_name(relaunched));
-    log_channel("app")->info("lecteur relancé ({}) : la séance d'avant est dans kirari.log.1",
+    log_channel("app")->info("player restarted ({}): the session before is in kirari.log.1",
                              relaunched_name(relaunched));
   }
 }
@@ -458,7 +457,7 @@ std::string current_report(std::string_view home) {
       fs::path previous = log;
       previous += ".1";
       parts.previous_log = read_tail(previous, kTail);
-      if (!previous_session_crashed()) parts.previous_title = "relancée : " + relaunched;
+      if (!previous_session_crashed()) parts.previous_title = "restarted: " + relaunched;
     }
     // The minidump is only named if the previous session crashed: an old unrelated .dmp would make one ask
     // for a file for nothing.
@@ -467,7 +466,7 @@ std::string current_report(std::string_view home) {
     parts.system_core = previous_session_crashed();
 #endif
   }
-  if (parts.current_log.empty()) parts.current_log = "(journal introuvable)\n";
+  if (parts.current_log.empty()) parts.current_log = "(log not found)\n";
   return compose_report(parts, kBody);
 }
 

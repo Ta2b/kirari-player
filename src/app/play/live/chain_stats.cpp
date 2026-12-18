@@ -83,7 +83,7 @@ void log_gpu_warning(const std::string& warning, const std::string& line) {
   const std::scoped_lock lock(mutex);
   if (warning == last) return;
   last = warning;
-  if (!warning.empty()) log_channel("app")->warn("GPU : {} ({})", warning, line);
+  if (!warning.empty()) log_channel("app")->warn("GPU: {} ({})", warning, line);
 }
 
 }  // namespace
@@ -106,8 +106,8 @@ bool ChainStats::note_memory(const gpu::KernelOps::DeviceMemory& memory) const {
   const bool full = memory.total > 0 && (memory.used >= memory.total || memory.total - memory.used < kMargin);
   if (full && !memory_full_told_.exchange(true))
     log_channel("app")->warn(
-        "mémoire vidéo pleine ({} / {} Mio) : le pilote peut déborder en "  // i18n-ok
-        "mémoire système, la chaîne ralentit",                              // i18n-ok
+        "video memory full ({} / {} MiB): the driver may spill into "  // i18n-ok
+        "system memory, the chain slows down",                         // i18n-ok
         memory.used >> 20U, memory.total >> 20U);
   return full;
 }
@@ -131,7 +131,7 @@ void ChainStats::start_sampler() {
   std::call_once(sampler_started_, [this] {
     auto started =
         start_thread("stats", ThreadReport([](const Refusal& refusal) {
-                       log_channel("app")->warn("relevé du GPU arrêté : {}", refusal.detail);  // i18n-ok
+                       log_channel("app")->warn("GPU readout stopped: {}", refusal.detail);  // i18n-ok
                      }),
                      [this](const std::stop_token& stop, const ThreadReport& /*report*/) {
                        using std::chrono::milliseconds;
@@ -172,11 +172,11 @@ void ChainStats::stop() {
   std::string line = describe(process_resources());
   if (const auto memory = kernels_.device_memory()) {
     constexpr double kMiB = 1024.0 * 1024.0;
-    constexpr std::string_view kVideo = ", mémoire vidéo";  // i18n-ok: log
-    line += std::format("{} {:.0f} / {:.0f} Mio", kVideo, static_cast<double>(memory->used) / kMiB,
+    constexpr std::string_view kVideo = ", video memory";  // i18n-ok: log
+    line += std::format("{} {:.0f} / {:.0f} MiB", kVideo, static_cast<double>(memory->used) / kMiB,
                         static_cast<double>(memory->total) / kMiB);
   }
-  log_channel("app")->info("ressources à la fermeture de la chaîne : {}", line);  // i18n-ok: log
+  log_channel("app")->info("resources when the chain closes: {}", line);  // i18n-ok: log
 }
 
 std::optional<std::string> ChainStats::memory() {

@@ -52,7 +52,7 @@ ColorMatrix stand_in(AVColorSpace space, ColorMatrix used) {
   static std::atomic<std::uint64_t> warned{0};
   const std::uint64_t bit = std::uint64_t{1} << (static_cast<unsigned>(space) & 63U);
   if ((warned.fetch_or(bit) & bit) == 0) {
-    make_logger()->warn("matrice {} lue comme {} : couleurs approchées",
+    make_logger()->warn("matrix {} read as {}: approximate colours",
                         name_or_number(av_color_space_name(space), static_cast<int>(space)),
                         used == ColorMatrix::Bt2020Ncl ? "BT.2020 NCL"
                         : used == ColorMatrix::Bt709   ? "BT.709"
@@ -67,7 +67,7 @@ void approximated(std::atomic<std::uint64_t>& warned, int value, const char* kin
                   const char* used) {
   const std::uint64_t bit = std::uint64_t{1} << (static_cast<unsigned>(value) & 63U);
   if ((warned.fetch_or(bit) & bit) == 0)
-    make_logger()->warn("{} {} lu comme {} : couleurs approchées", kind, name, used);
+    make_logger()->warn("{} {} read as {}: approximate colours", kind, name, used);
 }
 
 // Without a tagged matrix, the size guesses it (like mpv), except when BT.2020 primaries or a PQ or HLG
@@ -251,9 +251,8 @@ std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format) {
     case AV_PIX_FMT_RGBA:
       return PixelFormat::Rgba8Unorm;
     default:
-      return refuse(
-          RefusalCode::FormatUnsupported,
-          "format de pixel " + name_or_number(av_get_pix_fmt_name(format), static_cast<int>(format)));
+      return refuse(RefusalCode::FormatUnsupported,
+                    "pixel format " + name_or_number(av_get_pix_fmt_name(format), static_cast<int>(format)));
   }
 }
 
@@ -290,7 +289,7 @@ std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat
   auto hdr = hdr_metadata(frame);
   if (!hdr) {  // aberrant indicative metadata: the image stays readable without it
     static std::atomic<bool> warned{false};
-    if (!warned.exchange(true)) make_logger()->warn("métadonnées HDR10 ignorées : {}", hdr.error().detail);
+    if (!warned.exchange(true)) make_logger()->warn("HDR10 metadata ignored: {}", hdr.error().detail);
     return color;
   }
   color.hdr = *hdr;
@@ -327,21 +326,21 @@ std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& f
 
   for (const float xy : hdr.primaries_xy) {
     if (!within(xy, 0.0F, 1.0F))
-      return refuse(RefusalCode::FormatUnsupported, std::format("HDR10 : primaire {}", xy));
+      return refuse(RefusalCode::FormatUnsupported, std::format("HDR10: primary {}", xy));
   }
   for (const float xy : hdr.white_xy) {
     if (!within(xy, 0.0F, 1.0F))
-      return refuse(RefusalCode::FormatUnsupported, std::format("HDR10 : blanc {}", xy));
+      return refuse(RefusalCode::FormatUnsupported, std::format("HDR10: white {}", xy));
   }
   constexpr float kMaxNits = 10000.0F;  // PQ's ceiling
   if (!within(hdr.max_luminance, 0.0F, kMaxNits) || !within(hdr.min_luminance, 0.0F, kMaxNits) ||
       (hdr.max_luminance > 0.0F && hdr.min_luminance >= hdr.max_luminance)) {
-    return refuse(RefusalCode::FormatUnsupported, std::format("HDR10 : luminance de mastering [{}, {}] nits",
+    return refuse(RefusalCode::FormatUnsupported, std::format("HDR10: mastering luminance [{}, {}] nits",
                                                               hdr.min_luminance, hdr.max_luminance));
   }
   if (!within(hdr.max_cll, 0.0F, kMaxNits) || !within(hdr.max_fall, 0.0F, kMaxNits)) {
     return refuse(RefusalCode::FormatUnsupported,
-                  std::format("HDR10 : MaxCLL {} et MaxFALL {} nits", hdr.max_cll, hdr.max_fall));
+                  std::format("HDR10: MaxCLL {} and MaxFALL {} nits", hdr.max_cll, hdr.max_fall));
   }
   return hdr;
 }

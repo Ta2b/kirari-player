@@ -42,7 +42,7 @@ std::string read_present_stall(const std::filesystem::path& file) {
 PresentWatch::PresentWatch(std::filesystem::path file, std::string key, bool tell)
     : file_(std::move(file)), key_(std::move(key)), tell_(tell) {
   // Without a thread (refused by the system): presentation runs without a guard.
-  auto started = start_thread("garde de présentation", ThreadReport([](const Refusal&) {}),
+  auto started = start_thread("presentation guard", ThreadReport([](const Refusal&) {}),
                               [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
   if (started) thread_ = std::move(*started);
 }
@@ -73,20 +73,20 @@ void PresentWatch::run(const std::stop_token& stop) {
 void PresentWatch::stalled(const char* stage, std::int64_t for_us) {
   const auto log = log_channel("app");
   if (auto written = core::write_text_atomically(file_, key_ + "\n"); !written)
-    log->warn("présentation : {} non écrit ({})", core::to_utf8(file_.filename()), written.error().detail);
+    log->warn("presentation: {} not written ({})", core::to_utf8(file_.filename()), written.error().detail);
   log->error(
-      "présentation : le pilote ne rend pas la main depuis {} s ({}, {}) ; le prochain lancement présentera "
-      "sans retour de présentation sur cette carte et ce pilote ({})",
+      "presentation: the driver has not returned for {} s ({}, {}); the next launch will present "
+      "without presentation feedback on this card and driver ({})",
       for_us / 1'000'000, stage != nullptr ? stage : "?", key_, core::to_utf8(file_.filename()));
   log->flush();
   if (tell_) tell_then_wait();
-  exit_stuck("présentation figée dans le pilote");
+  exit_stuck("presentation frozen in the driver");
 }
 
 void PresentWatch::tell_then_wait() {
   auto closed = std::make_shared<std::atomic<bool>>(false);
   auto box =
-      start_thread("boîte de présentation figée", ThreadReport([](const Refusal&) {}),
+      start_thread("presentation mailbox frozen", ThreadReport([](const Refusal&) {}),
                    [closed](const std::stop_token&, const ThreadReport&) {
                      SDL_ShowSimpleMessageBox(
                          SDL_MESSAGEBOX_ERROR, "Kirari Player",

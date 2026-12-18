@@ -288,7 +288,7 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
 std::string describe_hdr(SDL_Window* window) {
   const SDL_PropertiesID props = SDL_GetWindowProperties(window);
   std::string text =
-      std::format("HDR de l'écran selon SDL : activé={} marge={:.2f} blanc SDR={:.2f}",  // i18n-ok: log
+      std::format("screen HDR according to SDL: enabled={} headroom={:.2f} SDR white={:.2f}",  // i18n-ok: log
                   SDL_GetBooleanProperty(props, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false),
                   SDL_GetFloatProperty(props, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F),
                   SDL_GetFloatProperty(props, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0F));
@@ -297,7 +297,7 @@ std::string describe_hdr(SDL_Window* window) {
     for (std::size_t i = 0; i < active->paths.size(); ++i) {
       const auto color = advanced_color(active->paths[i]);
       if (!color) continue;
-      text += std::format(" ; Windows écran {} : HDR pris en charge={} activé={}", i,  // i18n-ok: log
+      text += std::format("; Windows screen {}: HDR supported={} enabled={}", i,  // i18n-ok: log
                           color->advancedColorSupported != 0, color->advancedColorEnabled != 0);
     }
   }

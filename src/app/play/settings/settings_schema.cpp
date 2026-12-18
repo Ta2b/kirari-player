@@ -131,7 +131,7 @@ Entry choice(std::string_view section, std::string_view name, SettingApply apply
         return {};
       }
     }
-    return refuse_key(RefusalCode::FieldOutOfRange, path_of(key), std::format(" : « {} »", *text));
+    return refuse_key(RefusalCode::FieldOutOfRange, path_of(key), std::format(": \"{}\"", *text));
   };
   Write write = [at, name, name_of](const PlaySettings& s, toml::table& out) {
     out.insert(name, std::string(name_of(at_const(at, s))));
@@ -162,7 +162,7 @@ Entry factor_entry() {
       const double halves = *real * 2.0;
       if (halves != std::floor(halves) || halves < 0.0 || halves > 1000.0)
         return refuse_key(RefusalCode::FieldOutOfRange, path_of(key),
-                          std::format(" : {} n'est pas une moitié", *real));
+                          std::format(": {} is not a half", *real));
       const int count = static_cast<int>(halves);
       s.rife_factor = count % 2 == 0 ? count / 2 : count;
       s.rife_factor_den = count % 2 == 0 ? 1 : 2;
@@ -407,7 +407,7 @@ std::expected<PlaySettings, Refusal> settings_from_table(const toml::table& root
   }
   if (!known_interface_language(s.language))
     return refuse_key(RefusalCode::FieldOutOfRange, "general.interface_language",
-                      std::format(" : « {} »", s.language));
+                      std::format(": \"{}\"", s.language));
   finish_languages(s);
   retire_interpolation(s);  // a choice removed from the menu falls back to the closest one
   return validate(s);
@@ -460,7 +460,7 @@ std::string ordered_text(const toml::table& root) {
     keys[e.key.section].push_back(e.key.name);
   }
   std::ostringstream out;
-  out << "# Réglages de « kirari play », écrits par le menu des paramètres.\n";
+  out << "# Settings of \"kirari play\", written by the settings menu.\n";
   // The values outside sections (the version) first, then the sections.
   for (const auto& [name, node] : root) {
     if (node.is_table()) continue;

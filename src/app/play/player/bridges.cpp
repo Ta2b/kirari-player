@@ -21,14 +21,14 @@ namespace kirari::app::play {
 std::expected<audio::AudioCodecInfo, Refusal> audio_codec_info(const media::TrackInfo& track) {
   if (track.kind != media::TrackKind::Audio || !track.parameters) {
     return std::unexpected(
-        Refusal{RefusalCode::TrackUnavailable, std::format("piste {} : pas audio", track.index)});
+        Refusal{RefusalCode::TrackUnavailable, std::format("track {}: not audio", track.index)});
   }
   const AVCodecParameters& par = track.parameters->av();
   const AVCodecDescriptor* descriptor = avcodec_descriptor_get(par.codec_id);
   if (descriptor == nullptr) {
     return std::unexpected(Refusal{
         RefusalCode::AudioCodecUnavailable,
-        std::format("piste {} : codec {} inconnu de FFmpeg", track.index, static_cast<int>(par.codec_id))});
+        std::format("track {}: codec {} unknown to FFmpeg", track.index, static_cast<int>(par.codec_id))});
   }
   audio::AudioCodecInfo info{
       .codec = descriptor->name,
@@ -95,7 +95,7 @@ bool AudioBridge::try_push(media::Packet&& packet) {
 std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo& track, std::uint32_t id) {
   if (track.kind != media::TrackKind::Subtitle || !track.parameters) {
     return std::unexpected(
-        Refusal{RefusalCode::TrackUnavailable, std::format("piste {} : pas de sous-titres", track.index)});
+        Refusal{RefusalCode::TrackUnavailable, std::format("track {}: not subtitles", track.index)});
   }
   if (track.codec == "ass" || track.codec == "ssa") {
     const auto extra = track.parameters->extradata();
@@ -111,7 +111,7 @@ std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo&
   }
   return std::unexpected(
       Refusal{RefusalCode::TrackUnavailable,
-              std::format("piste {} : sous-titres {} non pris en charge", track.index, track.codec)});
+              std::format("track {}: subtitles {} not supported", track.index, track.codec)});
 }
 
 std::span<const std::byte> mov_text_payload(std::span<const std::byte> packet) {

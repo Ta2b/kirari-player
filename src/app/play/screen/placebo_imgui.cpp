@@ -108,9 +108,9 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
     params.host_writable = true;
     params.debug_tag = "kirari interface";
     if (params.format == nullptr)
-      return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "rgba8 ou r8"});
+      return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "rgba8 or r8"});
     tex = pl_tex_create(gpu_, &params);
-    if (tex == nullptr) return std::unexpected(render_failed("pl_tex_create (texture de l'interface)"));
+    if (tex == nullptr) return std::unexpected(render_failed("pl_tex_create (interface texture)"));
     texture.SetTexID(adopt(tex));
   }
   // Upload from the origin to the bottom-right corner of the updated rectangles (the whole texture at
@@ -133,7 +133,7 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
     transfer.row_pitch = static_cast<std::size_t>(texture.GetPitch());
     transfer.ptr = texture.GetPixelsAt(0, 0);
     if (!pl_tex_upload(gpu_, &transfer))
-      return std::unexpected(render_failed("pl_tex_upload (texture de l'interface)"));
+      return std::unexpected(render_failed("pl_tex_upload (interface texture)"));
   }
   texture.SetStatus(ImTextureStatus_OK);
   return {};
@@ -151,11 +151,11 @@ std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_f
   }
   const pl_tex target_tex = target.planes[0].texture;
   if (!has_caps(target_tex->params.format->caps, PL_FMT_CAP_BLENDABLE))
-    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "cible de l'interface non mélangeable"});
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "interface target cannot blend"});
   if (data.DisplayPos.x != 0.0F || data.DisplayPos.y != 0.0F || data.FramebufferScale.x != 1.0F ||
       data.FramebufferScale.y != 1.0F) {
     return std::unexpected(
-        Refusal{RefusalCode::FeatureUnavailable, "interface : DisplayPos (0, 0) et échelle 1 attendus"});
+        Refusal{RefusalCode::FeatureUnavailable, "interface: DisplayPos (0, 0) and scale 1 expected"});
   }
   if (serial == 0) return draw_lists(data, target, target_tex, white_nits, nullptr);
   if (!cache_matches(serial, target, white_nits)) {
@@ -185,7 +185,7 @@ std::expected<void, Refusal> ImGuiLayer::draw(const ImDrawData& data, const pl_f
       params.sampleable = true;
       params.renderable = true;
       params.blit_dst = true;  // pl_tex_clear
-      params.debug_tag = "kirari interface gardée";
+      params.debug_tag = "kirari kept interface";
       if (params.format != nullptr) cache_ = pl_tex_create(gpu_, &params);
       // Without a kept texture, direct drawing.
       if (cache_ == nullptr) return draw_lists(data, target, target_tex, white_nits, nullptr);
@@ -230,7 +230,7 @@ std::expected<void, Refusal> ImGuiLayer::blend_cache(pl_tex target_tex) {
                 static_cast<float>(b.y1)};
     if (!pl_shader_sample_direct(sh, &src)) {
       pl_dispatch_abort(dispatch_, &sh);
-      return std::unexpected(render_failed("pl_shader_sample_direct (interface gardée)"));
+      return std::unexpected(render_failed("pl_shader_sample_direct (kept interface)"));
     }
     static constexpr pl_blend_params kPremultiplied{.src_rgb = PL_BLEND_ONE,
                                                     .dst_rgb = PL_BLEND_ONE_MINUS_SRC_ALPHA,
@@ -242,7 +242,7 @@ std::expected<void, Refusal> ImGuiLayer::blend_cache(pl_tex target_tex) {
     params.rect = b;
     params.blend_params = &kPremultiplied;
     if (!pl_dispatch_finish(dispatch_, &params))
-      return std::unexpected(render_failed("pl_dispatch_finish (interface gardée)"));
+      return std::unexpected(render_failed("pl_dispatch_finish (kept interface)"));
   }
   return {};
 }
@@ -294,7 +294,7 @@ std::expected<void, Refusal> ImGuiLayer::draw_lists(const ImDrawData& data, cons
   const pl_fmt float2 = pl_find_vertex_fmt(gpu_, PL_FMT_FLOAT, 2);
   const pl_fmt rgba8 = pl_find_named_fmt(gpu_, "rgba8");
   if (float2 == nullptr || rgba8 == nullptr || !has_caps(rgba8->caps, PL_FMT_CAP_VERTEX))
-    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "formats de sommet de l'interface"});
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "interface vertex formats"});
   const std::array<pl_vertex_attrib, 3> attribs{{
       {.name = "kirari_pos", .fmt = float2, .offset = offsetof(ImDrawVert, pos)},
       {.name = "kirari_uv", .fmt = float2, .offset = offsetof(ImDrawVert, uv)},

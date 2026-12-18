@@ -70,7 +70,7 @@ std::expected<OpenedAudio, Refusal> open_audio(const std::filesystem::path& file
       track = &candidate;
       break;
     }
-  if (track == nullptr) return refuse(RefusalCode::TrackUnavailable, "aucune piste audio décodable");
+  if (track == nullptr) return refuse(RefusalCode::TrackUnavailable, "no decodable audio track");
   const media::TrackInfo audio_track = *track;
   const std::array<int, 1> keep{audio_track.index};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
@@ -105,7 +105,7 @@ std::expected<void, Refusal> decode_each(media::Demuxer& demuxer, const media::T
   };
   while (given < wanted) {
     if (stop.stop_requested() || (pace != nullptr && !pace->wait(stop)))
-      return refuse(RefusalCode::Cancelled, "lecture de l'audio interrompue");
+      return refuse(RefusalCode::Cancelled, "audio read interrupted");
     auto packet = demuxer.read();
     if (!packet) return std::unexpected(std::move(packet.error()));
     if (!*packet) {  // end of the file

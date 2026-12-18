@@ -124,7 +124,7 @@ class FilePick {
     const std::scoped_lock lock(pick.mutex_);
     pick.open_ = false;
     if (files == nullptr) {
-      log_channel("app")->warn("Ouvrir une vidéo : {}", SDL_GetError());
+      log_channel("app")->warn("Open a video: {}", SDL_GetError());
     } else if (files[0] != nullptr) {
       pick.chosen_ = core::path_from_utf8(files[0]);
     }
@@ -242,7 +242,7 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
                             .engines_path = paths::engine_settings(h.settings_path.parent_path()),
                             .restart_wizard = true};
   auto shown = run_engine_screen(screen, st.engines, true, st.next_key, st.snapshot);
-  if (!shown) log_channel("app")->warn("assistant : {}", shown.error().detail);
+  if (!shown) log_channel("app")->warn("wizard: {}", shown.error().detail);
   if (auto reread = load_settings(h.settings_path)) st.saved = std::move(*reread);
   return !shown || *shown;
 }
@@ -253,7 +253,7 @@ void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
   if (auto written = core::save_settings(paths::engine_settings(h.settings_path.parent_path()), st.engines);
       !written)
     log_channel("app")->warn("{}", written.error().detail);
-  log_channel("app")->info("moteur des réseaux : {}", engine_label(id));
+  log_channel("app")->info("network engine: {}", engine_label(id));
 }
 
 }  // namespace
@@ -290,11 +290,11 @@ bool DeferredDrops::keep(const SDL_Event& event) {
   const std::optional<Dropped> drop = dropped(event);
   if (!drop) return true;
   if (drop->kind != DropKind::Video) {
-    log_channel("app")->info("fichier glissé pendant une attente, écarté : {}",
+    log_channel("app")->info("file dropped while waiting, set aside: {}",
                              core::to_utf8(drop->path.filename()));
     return true;
   }
-  log_channel("app")->info("vidéo reçue pendant une attente, gardée pour la suite : {}",
+  log_channel("app")->info("video received while waiting, kept for later: {}",
                            core::to_utf8(drop->path.filename()));
   files_.push_back(core::to_utf8(drop->path));
   return true;
@@ -342,7 +342,7 @@ std::optional<Dropped> dropped(const SDL_Event& event) {
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
                                                                       const std::string& problem) {
-  log_channel("app")->info("accueil : Ouvrir une vidéo, ou un fichier glissé sur la fenêtre");
+  log_channel("app")->info("home: Open a video, or a file dropped on the window");
   SDL_SetWindowTitle(h.screen.window(), "Kirari Player");
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
@@ -450,7 +450,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   }
   if (dirty) save();
   if (!chosen) return std::nullopt;
-  log_channel("app")->info("accueil : {}", core::to_utf8(chosen->filename()));
+  log_channel("app")->info("home: {}", core::to_utf8(chosen->filename()));
   if (!st.start) h.ui.close_settings();  // PlayFile: the panel stays open
   return chosen;
 }

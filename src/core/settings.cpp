@@ -64,7 +64,7 @@ std::optional<std::vector<std::string>> strings(const toml::table& table, std::s
 
 std::optional<EngineId> engine(const std::string& name, const std::string& where, const Reader& reader) {
   const std::optional<EngineId> id = parse_engine(name);
-  if (!id) reader.skip(std::format("{} = « {} »", where, name));
+  if (!id) reader.skip(std::format("{} = \"{}\"", where, name));
   return id;
 }
 
@@ -106,7 +106,7 @@ void read_engines(const toml::table& root, Settings& settings, const Reader& rea
     if (std::ranges::contains(settings.installed_engines, *id))
       settings.preferred[i] = id;
     else
-      reader.skip(where + " : moteur non installé");
+      reader.skip(where + ": engine not installed");
   }
 }
 
@@ -154,15 +154,15 @@ std::expected<void, Refusal> validate_settings(const Settings& settings) {
                                     std::pair{"engines.installed", &settings.installed_engines}}) {
     if (!std::ranges::contains(*list, EngineId::Vulkan)) {
       return refuse(RefusalCode::FieldOutOfRange,
-                    std::format("{} : vulkan, livré avec le lecteur, y figure", where));
+                    std::format("{}: vulkan, shipped with the player, is listed", where));
     }
   }
   for (std::size_t i = 0; i < kUsageCount; ++i) {
     const std::optional<EngineId>& id = settings.preferred[i];
     if (!id) continue;
-    const std::string where = std::format("engines.preferred.{} = « {} »", kUsageNames[i], engine_name(*id));
+    const std::string where = std::format("engines.preferred.{} = \"{}\"", kUsageNames[i], engine_name(*id));
     if (!std::ranges::contains(settings.installed_engines, *id)) {
-      return refuse(RefusalCode::FieldOutOfRange, where + " : moteur non installé");
+      return refuse(RefusalCode::FieldOutOfRange, where + ": engine not installed");
     }
   }
   return {};
@@ -182,8 +182,8 @@ std::expected<Settings, Refusal> parse_settings(std::string_view toml_text,
     return std::unexpected(
         refuse(RefusalCode::FormatVersion, std::format("settings.toml version = {}", *version)));
   if (*version > kSettingsVersion && skipped != nullptr)
-    skipped->push_back(std::format("version = {} : plus récente que {}, lue avec les clés connues", *version,
-                                   kSettingsVersion));
+    skipped->push_back(
+        std::format("version = {}: newer than {}, read with the known keys", *version, kSettingsVersion));
   Settings settings;
   const Reader reader{.skipped = skipped};
   read_engines(*root, settings, reader);

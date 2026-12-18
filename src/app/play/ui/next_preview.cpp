@@ -23,8 +23,8 @@ void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem
   }
   thread_ = {};
   if (!next) return;
-  thread_ = background_thread("apercu suivant", [this, file = std::move(*next), store = std::move(store)](
-                                                    const std::stop_token& stop) { run(stop, file, store); });
+  thread_ = background_thread("next preview", [this, file = std::move(*next), store = std::move(store)](
+                                                  const std::stop_token& stop) { run(stop, file, store); });
 }
 
 bool NextPreview::take_fresh() {
@@ -47,7 +47,7 @@ void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& 
   auto reader = media::KeyframePreview::open(next, kWidth, stop);
   if (stop.stop_requested()) return;
   if (!reader) {
-    log_channel("app")->info("aperçu de l'épisode suivant : {}", reader.error().detail);
+    log_channel("app")->info("next episode preview: {}", reader.error().detail);
     return;
   }
   std::int64_t target =
@@ -58,7 +58,7 @@ void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& 
   auto image = reader->at(target);
   if (stop.stop_requested()) return;
   if (!image) {
-    log_channel("app")->info("aperçu de l'épisode suivant : {}", image.error().detail);
+    log_channel("app")->info("next episode preview: {}", image.error().detail);
     return;
   }
   const std::scoped_lock lock(mutex_);

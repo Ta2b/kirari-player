@@ -117,7 +117,7 @@ bool set_thread_role(ThreadRole role) noexcept {
       DWORD index = 0;
       if (AvSetMmThreadCharacteristicsW(role == ThreadRole::Audio ? L"Audio" : L"Playback", &index) ==
           nullptr)
-        return refused(role, "MMCSS (AvSetMmThreadCharacteristicsW) refusé");
+        return refused(role, "MMCSS (AvSetMmThreadCharacteristicsW) refused");
       return true;
     }
     case ThreadRole::Background:
@@ -125,25 +125,24 @@ bool set_thread_role(ThreadRole role) noexcept {
       // (refused), the low priority alone.
       if (SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) != 0) return true;
       if (SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) != 0)
-        return refused(role, "mode de fond refusé, priorité basse seule");
-      return refused(role, "mode de fond et priorité basse refusés");
+        return refused(role, "background mode refused, low priority only");
+      return refused(role, "background mode and low priority refused");
   }
   return true;
 #elif defined(__APPLE__)
   const qos_class_t qos = role == ThreadRole::Background ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INTERACTIVE;
-  if (pthread_set_qos_class_self_np(qos, 0) != 0)
-    return refused(role, "classe de qualité de service refusée");
+  if (pthread_set_qos_class_self_np(qos, 0) != 0) return refused(role, "quality-of-service class refused");
   return true;
 #elif defined(__linux__)
   // On Linux, the nice priority is specific to each thread (PRIO_PROCESS with the thread identifier).
   if (role == ThreadRole::Background) {
     if (setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10) != 0)
-      return refused(role, "nice 10 refusé");
+      return refused(role, "nice 10 refused");
     return true;
   }
   // Without a hook (tests, before SDL_Init), nothing is asked: nothing refused either.
   if (g_raiser.load(std::memory_order_acquire) == nullptr) return true;
-  if (!raise_if_set()) return refused(role, "priorité haute refusée (rtkit absent ou limite RLIMIT_RTPRIO)");
+  if (!raise_if_set()) return refused(role, "high priority refused (rtkit missing or RLIMIT_RTPRIO limit)");
   return true;
 #else
   static_cast<void>(role);
