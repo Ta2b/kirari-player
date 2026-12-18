@@ -53,7 +53,7 @@ def read_text(path):
 
 
 def collect(directory):
-    """{(extrait, variante): [passage]}, chaque passage un dict de mesures."""
+    """{(clip, variant): [run]}, each run a dict of measurements."""
     found = {}
     for path in sorted(glob.glob(os.path.join(directory, "extrait*-tour*-*.tsv"))):
         if path.endswith(".gpu.tsv"):
@@ -81,8 +81,8 @@ def mean(values):
 def report(found):
     lines = []
     for extrait in sorted({key[0] for key in found}):
-        lines.append(f"extrait {extrait}")
-        lines.append(f"  {'variante':14} {'tours':>5} {'visibles/s':>10} {'p95 ms':>8} {'pertes':>7} {'GPU ms':>8}  remarque")
+        lines.append(f"clip {extrait}")
+        lines.append(f"  {'variant':14} {'rounds':>5} {'visible/s':>10} {'p95 ms':>8} {'dropped':>7} {'GPU ms':>8}  note")
         for (e, label), runs in sorted(found.items()):
             if e != extrait:
                 continue
@@ -93,15 +93,15 @@ def report(found):
                     stages.setdefault(name, []).append(ms)
             notes = []
             if stages:
-                notes.append("TensorRT : " + ", ".join(f"{n} {mean(v):.2f}" for n, v in sorted(stages.items())))
+                notes.append("TensorRT: " + ", ".join(f"{n} {mean(v):.2f}" for n, v in sorted(stages.items())))
             if label == "span-int8":
-                notes.append("INT8 pris" if all(r["int8"] for r in runs) else "INT8 absent du journal : FP16 ?")
+                notes.append("INT8 taken" if all(r["int8"] for r in runs) else "INT8 not in the log: FP16?")
             visible = [r["visible"] for r in runs]
             rate = f"{mean([r['images_neuves_s'] for r in visible]):.2f}" if all(visible) else "-"
             lines.append(f"  {label:14} {len(runs):5d} {rate:>10} "
                          f"{mean([r['p95_ms'] for r in runs]):8.2f} {mean([r['pertes'] for r in runs]):7.1f} "
                          f"{f'{mean(gpu):.2f}' if gpu else '-':>8}  {' ; '.join(notes)}")
-    return "\n".join(lines) if lines else "aucun passage lisible"
+    return "\n".join(lines) if lines else "no readable run"
 
 
 def selftest():
@@ -135,8 +135,8 @@ def selftest():
                         f.write("etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\nrôle upscale\t10\t50.0\t5.0\t6.0\n")
         text = report(collect(tmp))
         assert "artcnn-c4f16" in text and " 3.50 " in text, text
-        assert "TensorRT : rôle upscale 5.00" in text, text
-        assert "INT8 absent du journal" in text, text
+        assert "TensorRT: rôle upscale 5.00" in text, text
+        assert "INT8 not in the log" in text, text
         assert " 41.67 " in text, text  # 41.667 ms between two new frames
     print("OK")
 

@@ -314,12 +314,12 @@ SceneMotion cut_motion(SceneMotion out, const TileRead& read, int divisor, Scene
 Result<Plane<std::uint8_t>> scene_luma(const RgbImage& rgb, int divisor) {
   if (auto ok = check_rgb(rgb, "scene_luma"); !ok) return std::unexpected(ok.error());
   if (divisor < 1)
-    return fail(ErrorCode::ParameterOutOfRange, std::format("scene_luma : diviseur {}", divisor));
+    return fail(ErrorCode::ParameterOutOfRange, std::format("scene_luma: divisor {}", divisor));
   const int width = rgb.width() / divisor;
   const int height = rgb.height() / divisor;
   if (width < kSceneFlowMinSide || height < kSceneFlowMinSide) {
     return fail(ErrorCode::DimensionOutOfRange,
-                std::format("scene_luma : flux {}x{} trop petit", width, height));
+                std::format("scene_luma: flow {}x{} too small", width, height));
   }
   const Coefficients k = coefficients(Matrix::Bt709);
   const float kg = 1.0F - k.kr - k.kb;
@@ -344,14 +344,14 @@ Result<Plane<std::uint8_t>> scene_luma(const RgbImage& rgb, int divisor) {
 Result<SceneFlowTiles> scene_tile_sums(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
                                        const Plane<FlowVector>& flow, const Plane<std::uint8_t>& cost,
                                        int divisor) {
-  if (auto ok = check_plane(a, "scene_tile_sums : a"); !ok) return std::unexpected(ok.error());
-  if (auto ok = check_same_size(a, b, "scene_tile_sums : a et b"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_plane(a, "scene_tile_sums: a"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_same_size(a, b, "scene_tile_sums: a and b"); !ok) return std::unexpected(ok.error());
   const int cells_x = scene_flow_cells(a.width);
   const int cells_y = scene_flow_cells(a.height);
   if (flow.width != cells_x || flow.height != cells_y || cost.width != cells_x || cost.height != cells_y ||
       flow.data.size() != flow.area() || cost.data.size() != cost.area()) {
     return fail(ErrorCode::SizeMismatch,
-                std::format("scene_tile_sums : flux {}x{} et coût {}x{} pour {}x{} vecteurs", flow.width,
+                std::format("scene_tile_sums: flow {}x{} and cost {}x{} for {}x{} vectors", flow.width,
                             flow.height, cost.width, cost.height, cells_x, cells_y));
   }
   SceneFlowTiles out{.divisor = divisor,

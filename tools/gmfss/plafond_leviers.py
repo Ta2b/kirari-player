@@ -34,7 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 from plafond_gmfss import BANDWIDTH, PEAK, inferred  # noqa: E402
 
-PIECES = ["ligne 0", "ligne 1", "ligne 2", "queue"]
+PIECES = ["row 0", "row 1", "row 2", "tail"]
 # The line of the tensor each block writes (emul_mix_native.BLOCKS and LINE): 0, 1 or 2.
 BLOCK_LINE = {
     "residual_model_head0": 0, "residual_model_head1": 0, "residual_model_01": 0, "residual_model_04": 0,
@@ -92,7 +92,7 @@ def layer_time(row, variant):
         return mma + cuda, moved / BANDWIDTH
     if variant == "fp8":
         return flop / PEAK["fp8"], moved / BANDWIDTH
-    return flop / PEAK["fp8"], (acts / 2 + weights / 2) / BANDWIDTH  # fp8, octets FP8
+    return flop / PEAK["fp8"], (acts / 2 + weights / 2) / BANDWIDTH  # fp8, FP8 bytes
 
 
 def native_cost(row, winograd, sums):
@@ -127,15 +127,15 @@ def report_current(rows, h, w, sums):
     last = [r for r in rows if "/conv_last/" in r[1] or "/upsample/upsample.0/" in r[1]]
     expected = {(64, 3, h, w), (64, 256, h // 2, w // 2)}
     if len(rows) != 45 or len(last) != 2 or {r[-1] for r in last} != expected:
-        raise ValueError("formes inattendues pour la queue GridNet composée")
-    precision = "sommes FP32" if sums == "f32" else "sommes FP16, sortie FP32"
-    print(f"GridNet à {h} × {w}, {len(rows)} convolutions, RTX 4070 Ti, {precision}")
-    print("Calcul et durée calcul/octets couche par couche, pour le GridNet seul")
-    print(f"  {'voie':35s} {'calcul (ms)':>12s} {'borne (ms)':>12s} {'cible 90 % (ms)':>16s}")
+        raise ValueError("unexpected shapes for the composed GridNet tail")
+    precision = "FP32 sums" if sums == "f32" else "FP16 sums, FP32 output"
+    print(f"GridNet at {h} × {w}, {len(rows)} convolutions, RTX 4070 Ti, {precision}")
+    print("Compute and compute/bytes time layer by layer, for the GridNet alone")
+    print(f"  {'path':35s} {'compute (ms)':>12s} {'bound (ms)':>12s} {'target 90 % (ms)':>16s}")
     for label, folded, winograd in (
-            ("direct avec canaux MMA", False, False),
-            ("queue composée", True, False),
-            ("queue composée + Winograd F(2×2)", True, True)):
+            ("direct with MMA channels", False, False),
+            ("composed tail", True, False),
+            ("composed tail + Winograd F(2×2)", True, True)):
         costs = [native_cost(r, winograd, sums) for r in rows if not folded or r not in last]
         if folded:
             costs.append(folded_cost(h, w))
@@ -146,27 +146,27 @@ def report_current(rows, h, w, sums):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("model", help="la fusion d'export_gmfss.py")
+    parser.add_argument("model", help="the fusion from export_gmfss.py")
     parser.add_argument("--height", type=int, default=1152)
     parser.add_argument("--width", type=int, default=1920)
-    parser.add_argument("--modele-actuel", action="store_true", help="avec le calcul de la queue composée Ada")
-    parser.add_argument("--sommes-fp32", action="store_true", help="sommes FP32 dans le modèle natif")
+    parser.add_argument("--modele-actuel", action="store_true", help="with the compute of the composed Ada tail")
+    parser.add_argument("--sommes-fp32", action="store_true", help="FP32 sums in the native model")
     args = parser.parse_args()
     if args.sommes_fp32 and not args.modele_actuel:
         parser.error("--sommes-fp32 demande --modele-actuel")
     if args.modele_actuel:
         if (args.height, args.width) != (1152, 1920):
-            parser.error("la queue composée actuelle est qualifiée uniquement à 1152 × 1920")
+            parser.error("the current composed tail is qualified only at 1152 × 1920")
         model = inferred(args.model, args.height, args.width, symbolic=False)
         report_current(conv_layers(model, (args.height, args.width)), args.height, args.width,
                        "f32" if args.sommes_fp32 else "f16")
         return
     rows = conv_layers(inferred(args.model, args.height, args.width))
-    variants = ["direct", "wino23", "wino43", "fp8", "fp8, octets FP8"]
+    variants = ["direct", "wino23", "wino43", "fp8", "fp8, FP8 bytes"]
     total = collections.defaultdict(lambda: np.zeros(2))
-    print(f"GridNet à {args.height} × {args.width} : {len(rows)} convolutions, "
-          f"{sum(r[2] for r in rows) / 1e9:.0f} Gflop ; ms au plafond / à la suite")
-    print(f"  {'morceau':10s}" + "".join(f"{v:>22s}" for v in variants))
+    print(f"GridNet at {args.height} × {args.width}: {len(rows)} convolutions, "
+          f"{sum(r[2] for r in rows) / 1e9:.0f} Gflop; ms at the ceiling / in sequence")
+    print(f"  {'chunk':10s}" + "".join(f"{v:>22s}" for v in variants))
     for p, piece in enumerate(PIECES):
         cells = []
         for v in variants:

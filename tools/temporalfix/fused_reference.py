@@ -166,4 +166,4 @@ if __name__ == '__main__':
     net = Net(path)
     got = window(net, [pack(net, f) for f in frames])
     mask = np.ones_like(want, bool); mask[:, 0, 0] = False  # the corner term, left out
-    print(f'{path} {H}x{W}: psnr {psnr(got[mask], want[mask]):.1f} dB, max {np.abs(got - want)[mask].max():.4f}, coin {np.abs(got - want)[:, 0, 0]}')
+    print(f'{path} {H}x{W}: psnr {psnr(got[mask], want[mask]):.1f} dB, max {np.abs(got - want)[mask].max():.4f}, corner {np.abs(got - want)[:, 0, 0]}')

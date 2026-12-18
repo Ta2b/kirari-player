@@ -121,7 +121,7 @@ bool parse(int argc, char** argv, Options& o) {
 
 bool ok(cudaError_t e, const char* what) {
   if (e == cudaSuccess) return true;
-  std::fprintf(stderr, "%s : %s\n", what, cudaGetErrorString(e));
+  std::fprintf(stderr, "%s: %s\n", what, cudaGetErrorString(e));
   return false;
 }
 
@@ -218,10 +218,10 @@ bool compare(const Case& c, const std::vector<std::uint16_t>& got, const std::ve
 
 bool check(const GmflowAttention& a, const fs::path& dir) {
   const std::vector<Case> cases = read_cases(dir);
-  std::printf("Contrôle sur la carte (%s, %zu couches)\n", dir.string().c_str(), cases.size());
+  std::printf("Check on the card (%s, %zu layers)\n", dir.string().c_str(), cases.size());
   std::printf(
-      "| entrée | échelle | couche | lot x h x w | PSNR carte / FP32 (dB) | PSNR émulation / FP32 (dB) "
-      "| à plus d'un ulp de l'émulation | plus grand écart à l'émulation | tenu |\n"
+      "| input | scale | layer | batch x h x w | PSNR card / FP32 (dB) | PSNR emulation / FP32 (dB) "
+      "| more than one ulp from the emulation | largest difference to the emulation | holds |\n"
       "|---|---|---|---|---:|---:|---:|---:|---|\n");
   bool all = !cases.empty();
   for (const Case& c : cases) {
@@ -233,20 +233,20 @@ bool check(const GmflowAttention& a, const fs::path& dir) {
     const auto net = make_net(a, c.scale, c.batch, c.grid);
     if (query.empty() || keys.empty() || emulated.empty() || ref.empty() || net == nullptr || c.layer < 0 ||
         c.layer >= kirari::onnx::kGmflowLayers) {
-      std::fprintf(stderr, "%s : fichiers incomplets ou couche hors du plan\n", c.prefix.c_str());
+      std::fprintf(stderr, "%s: incomplete files or layer outside the plan\n", c.prefix.c_str());
       return false;
     }
     const Device q(n * 2), k(n * 2), out(n * 2);
     std::vector<std::uint16_t> got(n);
-    if (!ok(cudaMemcpy(q.p, query.data(), n * 2, cudaMemcpyHostToDevice), "copie") ||
-        !ok(cudaMemcpy(k.p, keys.data(), n * 2, cudaMemcpyHostToDevice), "copie") ||
-        !ok(net->run_layer(nullptr, c.layer, q.p, k.p, out.p), "lancement") ||
-        !ok(cudaMemcpy(got.data(), out.p, n * 2, cudaMemcpyDeviceToHost), "retour"))
+    if (!ok(cudaMemcpy(q.p, query.data(), n * 2, cudaMemcpyHostToDevice), "copy") ||
+        !ok(cudaMemcpy(k.p, keys.data(), n * 2, cudaMemcpyHostToDevice), "copy") ||
+        !ok(net->run_layer(nullptr, c.layer, q.p, k.p, out.p), "launch") ||
+        !ok(cudaMemcpy(got.data(), out.p, n * 2, cudaMemcpyDeviceToHost), "readback"))
       return false;
     all = compare(c, got, emulated, ref) && all;
   }
   std::printf("%s\n",
-              all ? "contrôle tenu" : "contrôle NON tenu : le noyau est faux, ses temps ne valent rien");
+              all ? "check holds" : "check does NOT hold: the kernel is wrong, its times are worthless");
   return all;
 }
 
@@ -269,21 +269,21 @@ bool time_one(const GmflowAttention& a, int scale, int layer, const Grid& g, int
   cudaGraph_t graph = nullptr;
   cudaGraphExec_t exec = nullptr;
   cudaEvent_t start = nullptr, stop = nullptr;
-  bool fine = ok(cudaMemcpy(q.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copie") &&
-              ok(cudaMemcpy(k.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copie") &&
-              ok(cudaStreamCreate(&stream), "flux") && ok(cudaEventCreate(&start), "événement") &&
-              ok(cudaEventCreate(&stop), "événement");
-  for (int i = 0; fine && i < 20; ++i) fine = ok(net->run_layer(stream, layer, q.p, keys, out.p), "chauffe");
+  bool fine = ok(cudaMemcpy(q.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copy") &&
+              ok(cudaMemcpy(k.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copy") &&
+              ok(cudaStreamCreate(&stream), "stream") && ok(cudaEventCreate(&start), "event") &&
+              ok(cudaEventCreate(&stop), "event");
+  for (int i = 0; fine && i < 20; ++i) fine = ok(net->run_layer(stream, layer, q.p, keys, out.p), "warm-up");
   fine = fine && ok(cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal), "capture") &&
          ok(net->run_layer(stream, layer, q.p, keys, out.p), "capture") &&
          ok(cudaStreamEndCapture(stream, &graph), "capture") &&
-         ok(cudaGraphInstantiate(&exec, graph, 0), "graphe");
+         ok(cudaGraphInstantiate(&exec, graph, 0), "graph");
   std::vector<float> ms;
   for (int i = 0; fine && i < iterations; ++i) {
     float t = 0.F;
-    fine = ok(cudaEventRecord(start, stream), "événement") && ok(cudaGraphLaunch(exec, stream), "rejeu") &&
-           ok(cudaEventRecord(stop, stream), "événement") && ok(cudaEventSynchronize(stop), "attente") &&
-           ok(cudaEventElapsedTime(&t, start, stop), "temps");
+    fine = ok(cudaEventRecord(start, stream), "event") && ok(cudaGraphLaunch(exec, stream), "replay") &&
+           ok(cudaEventRecord(stop, stream), "event") && ok(cudaEventSynchronize(stop), "wait") &&
+           ok(cudaEventElapsedTime(&t, start, stop), "time");
     ms.push_back(t);
   }
   if (exec != nullptr) static_cast<void>(cudaGraphExecDestroy(exec));
@@ -301,7 +301,7 @@ bool time_one(const GmflowAttention& a, int scale, int layer, const Grid& g, int
   const double flop = 2.0 * tokens * kD * (3.0 * kD + 2.0 * window + kD);
   std::printf("| %d x %d | %.0f | %.4f | %.4f | %.1f |\n", g.height, g.width, window, median,
               static_cast<double>(ms.front()), flop / (median * 1e-3) / 1e12);
-  std::printf("temps %d %d %.4f %.4f\n", g.height, g.width, median, static_cast<double>(ms.front()));
+  std::printf("time %d %d %.4f %.4f\n", g.height, g.width, median, static_cast<double>(ms.front()));
   return true;
 }
 
@@ -311,8 +311,8 @@ int main(int argc, char** argv) {
   Options o;
   if (!parse(argc, argv, o)) {
     std::fprintf(stderr,
-                 "usage : gmflow_attention_banc PAIRE.onnx [--scale 0|1] [--layer N] [--grid HxW ...] "
-                 "[--iterations N] [--check DOSSIER]\n");
+                 "usage: gmflow_attention_banc PAIR.onnx [--scale 0|1] [--layer N] [--grid HxW ...] "
+                 "[--iterations N] [--check FOLDER]\n");
     return 2;
   }
   std::ifstream in(o.pair, std::ios::binary);
@@ -320,7 +320,7 @@ int main(int argc, char** argv) {
   const auto attention =
       kirari::onnx::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!attention) {
-    std::fprintf(stderr, "refusé : %s\n", attention.error().detail.c_str());
+    std::fprintf(stderr, "refused: %s\n", attention.error().detail.c_str());
     return 1;
   }
   cudaDeviceProp prop{};
@@ -328,11 +328,11 @@ int main(int argc, char** argv) {
   if (!o.check.empty() && !check(*attention, o.check)) return 1;
   if (o.grids.empty()) return 0;
   const auto& layer = attention->layers[static_cast<std::size_t>(o.layer)];
-  std::printf("Attention de GMFlow natif, %s, couche %d (%s%s), échelle 1/%d, lot %d, sommes f32\n",
-              prop.name, o.layer, layer.cross ? "cross" : "self", layer.shifted ? ", décalée" : "",
-              o.scale == 0 ? 8 : 4, batch_of(o.scale));
+  std::printf("Native GMFlow attention, %s, layer %d (%s%s), scale 1/%d, batch %d, f32 sums\n", prop.name,
+              o.layer, layer.cross ? "cross" : "self", layer.shifted ? ", shifted" : "", o.scale == 0 ? 8 : 4,
+              batch_of(o.scale));
   std::printf(
-      "| grille | jetons par fenêtre | médiane (ms) | min (ms) | TFLOPS à la médiane |\n"
+      "| grid | tokens per window | median (ms) | min (ms) | TFLOPS at the median |\n"
       "|---|---:|---:|---:|---:|\n");
   for (const Grid& g : o.grids) {
     if (!time_one(*attention, o.scale, o.layer, g, o.iterations)) return 1;

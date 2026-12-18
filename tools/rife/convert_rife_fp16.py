@@ -92,11 +92,11 @@ def convert_model(model: onnx.ModelProto, shapes: dict[str, tuple[int, ...]] | N
     grid_ops: the operators of the grid's chain, traced back from each GridSample."""
     g = model.graph
     if not any(n.op_type == "GridSample" for n in g.node):
-        raise RuntimeError("aucun GridSample : pas un graphe RIFE")
+        raise RuntimeError("no GridSample: not a RIFE graph")
     if shapes is None:
         planes = g.input[0].type.tensor_type.shape.dim[1].dim_value if len(g.input) == 1 else 0
         if planes not in (7, 11):
-            raise RuntimeError("entrée attendue : [N, 11, H, W] (RIFE v1) ou [N, 7, H, W] (RIFE v2)")
+            raise RuntimeError("expected input: [N, 11, H, W] (RIFE v1) or [N, 7, H, W] (RIFE v2)")
         shapes = {g.input[0].name: (1, planes, 768, 1280)}
     types = tensor_types(model, shapes)
     del g.value_info[:]
@@ -185,7 +185,7 @@ def topo_sort(g):
         if state.get(name) == 2:
             return
         if state.get(name) == 1:
-            raise RuntimeError(f"cycle à {name}")
+            raise RuntimeError(f"cycle at {name}")
         state[name] = 1
         for t in nodes[name].input:
             if t in prod:
@@ -200,9 +200,9 @@ def topo_sort(g):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("source", type=Path, help="dossier des RIFE v1 ou v2 en fp32")
-    parser.add_argument("destination", type=Path, help="dossier des RIFE en FP16")
-    parser.add_argument("models", nargs="*", help="noms des modèles (défaut : tous les .onnx)")
+    parser.add_argument("source", type=Path, help="folder of the RIFE v1 or v2 in fp32")
+    parser.add_argument("destination", type=Path, help="folder of the RIFE in FP16")
+    parser.add_argument("models", nargs="*", help="model names (default: all the .onnx)")
     args = parser.parse_args()
     names = args.models or sorted(p.name for p in args.source.glob("*.onnx"))
     args.destination.mkdir(parents=True, exist_ok=True)
@@ -221,7 +221,7 @@ def main() -> int:
         onnx.checker.check_model(model, full_check=full)
         onnx.save(model, str(args.destination / name))
         before, after = (args.source / name).stat().st_size, (args.destination / name).stat().st_size
-        print(f"{name} : {before / 1e6:.1f} Mo → {after / 1e6:.1f} Mo")
+        print(f"{name}: {before / 1e6:.1f} MB → {after / 1e6:.1f} MB")
     return 0
 
 

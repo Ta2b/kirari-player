@@ -55,8 +55,8 @@ def main():
     images = frames(a.video, size, a.frames)
     picked = held_pairs(images, a.pairs)
     if not picked:
-        raise SystemExit("aucune paire de dessins tenus (écart non nul sous 0,7 niveau)")
-    print(f"{len(picked)} paires tenues sur {len(images)} images, {size[0]}x{size[1]}")
+        raise SystemExit("no pair of held drawings (non-zero difference under 0.7 level)")
+    print(f"{len(picked)} held pairs out of {len(images)} frames, {size[0]}x{size[1]}")
     base = [float(np.abs(bicubic2(images[k + 1]) - bicubic2(images[k])).mean()) for k in picked]
     for model in a.models:
         sess = session(model, a.provider)
@@ -65,8 +65,8 @@ def main():
             d = float(np.abs(upscale(sess, images[k + 1]) - upscale(sess, images[k])).mean())
             ratios.append(d / max(b, 1e-9))
             levels.append(255.0 * d)
-        print(f"{os.path.basename(model):64s} rapport moyen {np.mean(ratios):5.2f}  "
-              f"95e centile {np.percentile(ratios, 95):5.2f}  écart {np.mean(levels):.3f} niveau")
+        print(f"{os.path.basename(model):64s} mean ratio {np.mean(ratios):5.2f}  "
+              f"95th percentile {np.percentile(ratios, 95):5.2f}  difference {np.mean(levels):.3f} level")
     return 0
 
 

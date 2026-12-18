@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flicker measurement: two (or more) player outputs on the same frames, which one shakes the least.
 
-  python3 -I tools/bench/qualite/scintillement.py SANS_TF.mkv AVEC_TF.mkv --source EXCERPT.mkv \\
+  python3 -I tools/bench/qualite/scintillement.py WITHOUT_TF.mkv WITH_TF.mkv --source EXCERPT.mkv \\
       --flux nvof --nvof-dump PATH/nvof_dump [--porte 0.9] [--md r.md] [--json r.json]
   python3 -I tools/bench/qualite/scintillement.py A.mkv B.mkv --source EXCERPT.mkv --flux rife --rife rife_v4.25.onnx
 
@@ -91,11 +91,11 @@ def flux_nvof(tool):
             tasks = "".join(f"{w}\t{h}\t{raws[i]}\t{raws[i + 1]}\t{o}\n" for i, o in enumerate(outs))
             done = subprocess.run([tool], input=tasks, text=True, capture_output=True, check=False)
             if done.returncode != 0:
-                raise SystemExit(f"nvof_dump : {done.stderr.strip()}")
+                raise SystemExit(f"nvof_dump: {done.stderr.strip()}")
             result = []
             for o in outs:
                 if not os.path.exists(o) or os.path.getsize(o) != ch * cw * 8:
-                    raise SystemExit(f"nvof_dump : flux absent ou tronqué pour la paire {len(result)} du lot")
+                    raise SystemExit(f"nvof_dump: flow missing or truncated for pair {len(result)} of the batch")
                 result.append(functools.partial(_nvof_aligned, np.fromfile(o, np.int16), w, h))
             return result
 
@@ -108,7 +108,7 @@ def flux_rife(model, height):
 
     sess, names = rife_taille.motion_session(model)
     if sess.get_inputs()[0].shape[1] != 11:
-        raise SystemExit(f"{model} : un RIFE à 11 plans (v1) est attendu, comme rife_taille.py")
+        raise SystemExit(f"{model}: an 11-plane RIFE (v1) is expected, like rife_taille.py")
 
     def run(refs):
         h, w = refs[0].shape[:2]
@@ -232,8 +232,8 @@ def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
                 if shift:
                     # frames[i + shift] looks like source frame i: output frame max(0, shift) is source frame
                     # max(0, -shift).
-                    raise SystemExit(f"l'image {max(0, shift)} de « {nm} » est l'image {max(0, -shift)} de la source : "
-                                     "même extrait, même début (--source-debut), sans interpolation")
+                    raise SystemExit(f"frame {max(0, shift)} of \"{nm}\" is frame {max(0, -shift)} of the source: "
+                                     "same clip, same start (--source-debut), without interpolation")
             first = False
         rows += measure_pairs(buf[0][:n], {nm: buf[i + 1][:n] for i, nm in enumerate(names)}, flux, seuil, fondu)
         if n < chunk:
@@ -253,11 +253,11 @@ def verdict(plans, first, last):
 
 
 def markdown(plans, names, count, part):
-    lines = [f"Paires : {count['ok']} mesurées, {count['coupe']} coupes, {count['fondu']} fondus ou éclairs. "
-             f"Plans retenus : {len(plans)}." + (" Les vidéos n'ont pas la même longueur : seul le début commun est "
-                                                  "mesuré." if count.get("inegales") else ""), "",
-             f"« {names[-1]} » devant « {names[0]} » sur {part:.0%} des plans.", "",
-             "| Plan | Images | Paires | " + " | ".join(names) + " | Meilleure |",
+    lines = [f"Pairs: {count['ok']} measured, {count['coupe']} cuts, {count['fondu']} fades or flashes. "
+             f"Shots kept: {len(plans)}." + (" The videos do not have the same length: only the common start is "
+                                                  "measured." if count.get("inegales") else ""), "",
+             f"\"{names[-1]}\" ahead of \"{names[0]}\" on {part:.0%} of the shots.", "",
+             "| Shot | Frames | Pairs | " + " | ".join(names) + " | Best |",
              "|---|---|---|" + "---|" * len(names) + "---|"]
     for p in plans:
         cells = " | ".join(f"{p['scores'][n]:.3f}" for n in names)
@@ -289,7 +289,7 @@ def decode(video, size, rgb, start=None, limit=None):
                 yield frame if rgb else luma(frame)
             if proc.wait() != 0:
                 err.seek(0)
-                raise SystemExit(f"ffmpeg, {os.path.basename(video)} : {err.read().decode(errors='replace').strip()}")
+                raise SystemExit(f"ffmpeg, {os.path.basename(video)}: {err.read().decode(errors='replace').strip()}")
         finally:
             proc.kill()
             proc.wait()
@@ -332,30 +332,30 @@ def rate(video):
             continue  # "0/0": ffprobe does not know
         if value > 0:
             return value
-    raise SystemExit(f"ffprobe, {os.path.basename(video)} : {err or 'pas de cadence lisible'}")
+    raise SystemExit(f"ffprobe, {os.path.basename(video)}: {err or 'no readable frame rate'}")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("sorties", nargs="+", help="les exports du lecteur, deux ou plus, sur le même passage")
-    p.add_argument("--source", help="le passage source (le flux en vient ; sinon de la première sortie)")
-    p.add_argument("--source-debut", type=float, help="secondes à sauter dans la source pour s'aligner")
+    p.add_argument("sorties", nargs="+", help="the player's exports, two or more, of the same passage")
+    p.add_argument("--source", help="the source passage (the flow comes from it; otherwise from the first output)")
+    p.add_argument("--source-debut", type=float, help="seconds to skip in the source to line up")
     p.add_argument("--flux", choices=("nvof", "rife"), required=True)
-    p.add_argument("--nvof-dump", help="l'exécutable externe nvof_dump (branche dev/nvof)")
-    p.add_argument("--rife", help="un RIFE livré (11 plans), pour --flux rife")
-    p.add_argument("--hauteur-rife", type=int, default=720, help="hauteur où RIFE estime le flux (720)")
-    p.add_argument("--taille", default="1920x1080", help="taille de la mesure (1920x1080)")
-    p.add_argument("--images", type=int, help="au plus ce nombre d'images")
-    p.add_argument("--seuil", type=float, default=10.0, help="écart de la source recalée au-delà duquel le flux "
-                   "n'est pas sûr, en niveaux (10)")
-    p.add_argument("--fondu", type=float, default=0.75, help="variation de luminance moyenne d'un fondu (0,75)")
-    p.add_argument("--plan-min", type=int, default=8, help="paires mesurées minimales d'un plan retenu (8)")
-    p.add_argument("--porte", type=float, help="part des plans où la dernière sortie doit être devant la première")
+    p.add_argument("--nvof-dump", help="the external nvof_dump executable (dev/nvof branch)")
+    p.add_argument("--rife", help="a shipped RIFE (11 planes), for --flux rife")
+    p.add_argument("--hauteur-rife", type=int, default=720, help="height at which RIFE estimates the flow (720)")
+    p.add_argument("--taille", default="1920x1080", help="size of the measurement (1920x1080)")
+    p.add_argument("--images", type=int, help="at most this number of frames")
+    p.add_argument("--seuil", type=float, default=10.0, help="difference of the realigned source beyond which the flow "
+                   "is not reliable, in levels (10)")
+    p.add_argument("--fondu", type=float, default=0.75, help="mean luminance change of a fade (0.75)")
+    p.add_argument("--plan-min", type=int, default=8, help="minimum measured pairs of a kept shot (8)")
+    p.add_argument("--porte", type=float, help="share of shots where the last output must be ahead of the first")
     p.add_argument("--md")
     p.add_argument("--json")
     a = p.parse_args()
     if len(a.sorties) < 2:
-        p.error("deux sorties au moins")
+        p.error("two outputs at least")
     if a.flux == "nvof" and not a.nvof_dump:
         p.error("--flux nvof demande --nvof-dump")
     if a.flux == "rife" and not a.rife:
@@ -365,18 +365,18 @@ def main():
     except ValueError:
         size = ()
     if len(size) != 2 or min(size) < 64 or size[0] % 2 or size[1] % 2:
-        p.error("--taille : LARGEURxHAUTEUR, paires, 64 au moins (NVOF ne prend pas de taille impaire)")
+        p.error("--taille: WIDTHxHEIGHT, even, 64 at least (NVOF takes no odd size)")
     if a.source:
         source_rate = rate(a.source)
         for s in a.sorties:
             if abs(rate(s) - source_rate) > 0.01:
-                p.error(f"{s} : {rate(s):.3f} i/s contre {source_rate:.3f} pour la source (interpolation ?)")
+                p.error(f"{s}: {rate(s):.3f} fps against {source_rate:.3f} for the source (interpolation?)")
     names = []
     for s in a.sorties:
         base = os.path.splitext(os.path.basename(s))[0]
         names.append(base if base not in names else f"{base}-{len(names) + 1}")
     if a.source is None:
-        print("sans --source : le flux vient de la première sortie, qu'il favorise", file=sys.stderr)
+        print("without --source: the flow comes from the first output, which it favours", file=sys.stderr)
     flux = flux_nvof(a.nvof_dump) if a.flux == "nvof" else flux_rife(a.rife, a.hauteur_rife)
     depth = 40  # a batch and a bit more
     refs = prefetch(decode(a.source or a.sorties[0], size, True, a.source_debut if a.source else None, a.images),
@@ -384,7 +384,7 @@ def main():
     outs = {n: prefetch(decode(s, size, False, None, a.images), depth) for n, s in zip(names, a.sorties)}
     plans, count = run(refs, outs, flux, a.seuil, a.fondu, min_pairs=a.plan_min)
     if count["ok"] == 0:
-        raise SystemExit("aucune paire mesurée : vidéos illisibles, trop courtes, ou que des coupes")
+        raise SystemExit("no pair measured: videos unreadable, too short, or only cuts")
     part = verdict(plans, names[0], names[-1])
     text = markdown(plans, names, count, part)
     print(text)
@@ -396,7 +396,7 @@ def main():
             json.dump({"sorties": names, "flux": a.flux, "taille": a.taille, "paires": count, "plans": plans,
                        "devant": part, "porte": a.porte}, f, indent=1, ensure_ascii=False)
     if a.porte is not None and (not plans or part < a.porte):
-        print(f"porte non passée : {part:.0%} des plans, {a.porte:.0%} demandés", file=sys.stderr)
+        print(f"gate not passed: {part:.0%} of the shots, {a.porte:.0%} required", file=sys.stderr)
         return 1
     return 0
 

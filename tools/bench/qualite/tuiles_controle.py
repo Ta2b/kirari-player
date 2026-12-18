@@ -87,7 +87,7 @@ def control(args, net, keep=None):
             break
         mask = np.fromfile(path, np.uint8)
         if mask.size != cols * rows:
-            raise SystemExit(f"{path} : {mask.size} tuiles, la grille en a {cols} × {rows}")
+            raise SystemExit(f"{path}: {mask.size} tiles, the grid has {cols} × {rows}")
         full = upscale(k)
         sort = "C" if mask.all() else "R" if not mask.any() else "T"
         where = expand(mask, cols, rows, full.shape[1], full.shape[2], scale)
@@ -98,7 +98,7 @@ def control(args, net, keep=None):
         worst, mean = gate(full, composed)
         rows_out.append((k, sort, int(mask.sum()), worst, mean))
         if args.detail:
-            print(f"- image {k} {sort} : {mask.sum()} tuiles, pire bloc {worst:.2f}, écart moyen {mean:.4f}")
+            print(f"- frame {k} {sort}: {mask.sum()} tiles, worst block {worst:.2f}, mean difference {mean:.4f}")
     return rows_out
 
 
@@ -151,20 +151,20 @@ def flicker(args, full, composed):
             big = scale(y[None].astype(np.float32), out_w, out_h)[0]
             yield np.repeat(np.clip(np.rint(big), 0, 255).astype(np.uint8)[..., None], 3, axis=2)
 
-    names = ["entières", "tuiles"]
-    plans, count = scintillement.run(refs(), {"entières": full, "tuiles": composed},
+    names = ["whole", "tiles"]
+    plans, count = scintillement.run(refs(), {"whole": full, "tiles": composed},
                                      pc_flux(args.dossier, (width, height)))
     text = scintillement.markdown(plans, names, count, scintillement.verdict(plans, names[0], names[1]))
-    worse = [p["plan"] for p in plans if p["scores"]["tuiles"] > 1.01 * p["scores"]["entières"]]
-    text += f"\nPorte de stabilité : {'tenue' if not worse else 'manquée sur les plans ' + str(worse)}.\n"
+    worse = [p["plan"] for p in plans if p["scores"]["tiles"] > 1.01 * p["scores"]["whole"]]
+    text += f"\nStability gate: {'held' if not worse else 'missed on shots ' + str(worse)}.\n"
     return text, not worse
 
 
 def report(rows, name):
-    print(f"## Contrôle des tuiles sur processeur ({name}, {len(rows)} images)")
-    print("| sorte | images | pire bloc (max) | pire bloc (médiane) | écart moyen (max) | pire bloc ≥ 1 |")
+    print(f"## Tile check on the CPU ({name}, {len(rows)} frames)")
+    print("| kind | frames | worst block (max) | worst block (median) | mean difference (max) | worst block ≥ 1 |")
     print("|---|---|---|---|---|---|")
-    for sort, label in (("R", "reprise entière"), ("T", "par tuiles")):
+    for sort, label in (("R", "whole recompute"), ("T", "by tiles")):
         sel = [r for r in rows if r[1] == sort]
         if not sel:
             continue
@@ -172,19 +172,19 @@ def report(rows, name):
         mean = np.array([r[4] for r in sel])
         out = int(np.sum(worst >= 1.0))
         print(f"| {label} | {len(sel)} | {worst.max():.2f} | {np.median(worst):.2f} | {mean.max():.4f} | {out} |")
-    print("\nPorte des tuiles : pire bloc sous 1 niveau ; écart moyen des tuiles face aux reprises entières (lot A).")
+    print("\nTile gate: worst block under 1 level; mean difference of the tiles against whole recomputes (batch A).")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--dossier", required=True, help="un extrait de flux-carte (k.y, taches.tsv)")
-    p.add_argument("--masques", required=True, help="les K.coeur de tuiles_rejeu --masques")
-    p.add_argument("--modele", required=True, help="un réseau 2× à trois plans (SPAN, ArtCNN)")
-    p.add_argument("--diviseur", type=int, default=2, help="pixels de travail par pixel des lumas")
+    p.add_argument("--dossier", required=True, help="a flux-carte dump (k.y, taches.tsv)")
+    p.add_argument("--masques", required=True, help="the K.coeur files of tuiles_rejeu --masques")
+    p.add_argument("--modele", required=True, help="a 2× three-plane network (SPAN, ArtCNN)")
+    p.add_argument("--diviseur", type=int, default=2, help="working pixels per luma pixel")
     p.add_argument("--images", type=int, default=159)
     p.add_argument("--fournisseur", default="cpu", choices=("cpu", "cuda"))
-    p.add_argument("--detail", action="store_true", help="une ligne par image")
-    p.add_argument("--scintillement", action="store_true", help="la porte de stabilité, plan par plan")
+    p.add_argument("--detail", action="store_true", help="one line per frame")
+    p.add_argument("--scintillement", action="store_true", help="the stability gate, shot by shot")
     args = p.parse_args()
     import modeles
 

@@ -15,10 +15,10 @@ import numpy as np
 # Per-frame displacement, in pixels (x, y), of the background then of the character. The networks receive one
 # frame in two: between their two inputs, the motion is doubled.
 MOTIONS = (
-    ("lent", (2, 0), (-1, 1)),
-    ("moyen", (6, 2), (-4, 0)),
-    ("rapide", (16, 4), (-12, 6)),
-    ("pose", (8, 0), (0, 0)),
+    ("slow", (2, 0), (-1, 1)),
+    ("medium", (6, 2), (-4, 0)),
+    ("fast", (16, 4), (-12, 6)),
+    ("held", (8, 0), (0, 0)),
 )
 STEPS = 5  # frames k … k+4: inputs k, k+2 (and k+4 for DistilDRBA), truth k+1
 
@@ -51,7 +51,7 @@ def _window(master, size, shift):
     _, mh, mw = master.shape
     x, y = (mw - w) // 2 + shift[0], (mh - h) // 2 + shift[1]
     if x < 0 or y < 0 or x + w > mw or y + h > mh:
-        raise SystemExit(f"scène {w}x{h} : le mouvement sort de l'image {mw}x{mh} ; prendre une taille plus petite")
+        raise SystemExit(f"scene {w}x{h}: the motion leaves the {mw}x{mh} frame; take a smaller size")
     return master[:, y:y + h, x:x + w]
 
 

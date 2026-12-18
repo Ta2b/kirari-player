@@ -153,7 +153,7 @@ def main():
     flow_session = ort.InferenceSession(str(cut), providers=["CPUExecutionProvider"])
     cut_nodes = {n.name for n in onnx.load(str(cut)).graph.node}
     leftovers = [n for n in cut_nodes if n.startswith("/feat_ext") or "/metricnet/metric_" in n]
-    print(f"morceau TensorRT : {len(cut_nodes)} nœuds, FeatureNet ou convolutions du MetricNet restés : {len(leftovers)}")
+    print(f"TensorRT chunk: {len(cut_nodes)} nodes, FeatureNet or MetricNet convolutions left: {len(leftovers)}")
 
     fusion = ort.InferenceSession(str(args.fusion), providers=["CPUExecutionProvider"])
     worst = {}
@@ -164,7 +164,7 @@ def main():
         split_gap = max(float(np.abs(a.astype(np.float32) - ref[n].astype(np.float32)).max())
                         for n, a in zip([metric_input], part[:1]))
         split_gap = max(split_gap, float(np.abs(part[-2].astype(np.float32) - ref["half0"].astype(np.float32)).max()))
-        print(f"images dans [{low}, {high}] : écart de la coupe {split_gap:.2e}")
+        print(f"frames in [{low}, {high}]: split difference {split_gap:.2e}")
 
         native = {}
         for side in (0, 1):
@@ -183,7 +183,7 @@ def main():
             peak = float(r.abs().max())
             p = psnr(value, r, peak)
             gap = float((value - r).abs().max())
-            print(f"  {name:12s} {tuple(r.shape)} crête {peak:7.3f} PSNR {p:6.1f} dB, écart max {gap:.2e}")
+            print(f"  {name:12s} {tuple(r.shape)} peak {peak:7.3f} PSNR {p:6.1f} dB, max difference {gap:.2e}")
             worst[name] = min(worst.get(name, float("inf")), p)
 
         # End to end: splats and fusion (ONNX) on the native pair, against the whole pair.
@@ -196,10 +196,10 @@ def main():
                 feeds = dict(zip(fusion_names("union"), [half0, half1, time, *warped]))
                 images.append(fusion.run(None, {k: v.numpy() for k, v in feeds.items()})[0].astype(np.float32))
             p = psnr(images[1], images[0], 1.0)
-            print(f"  image finale t={t} : PSNR {p:.1f} dB, écart max {np.abs(images[1] - images[0]).max():.2e}")
+            print(f"  final frame t={t}: PSNR {p:.1f} dB, max difference {np.abs(images[1] - images[0]).max():.2e}")
             worst["image"] = min(worst.get("image", float("inf")), p)
     cut.unlink()
-    print("pire PSNR :", {k: round(v, 1) for k, v in worst.items()})
+    print("worst PSNR:", {k: round(v, 1) for k, v in worst.items()})
 
 
 if __name__ == "__main__":

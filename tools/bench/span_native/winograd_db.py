@@ -103,7 +103,7 @@ class Interp:
         for node in self.g.node:
             outs = getattr(self, "op_" + node.op_type, None)
             if outs is None:
-                raise SystemExit(f"opérateur {node.op_type} non pris en charge ({node.name})")
+                raise SystemExit(f"operator {node.op_type} not supported ({node.name})")
             res = outs(node, [self.vals.get(n) if n else None for n in node.input],
                        {a.name: self.np_attr(a) for a in node.attribute})
             res = res if isinstance(res, tuple) else (res,)
@@ -277,9 +277,9 @@ def main(argv):
     p.add_argument("modele")
     p.add_argument("--entree")
     p.add_argument("--taille", type=int, nargs=2, default=[96, 160])
-    p.add_argument("--image", help="une image (PNG, JPEG) au lieu d'un dossier d'EXPORT")
+    p.add_argument("--image", help="an image (PNG, JPEG) instead of an EXPORT folder")
     p.add_argument("--coin", type=int, nargs=2)
-    p.add_argument("--decalage", type=int, nargs=2, default=[0, 0], help="origine du coin (ligne, colonne)")
+    p.add_argument("--decalage", type=int, nargs=2, default=[0, 0], help="origin of the corner (row, column)")
     p.add_argument("--modes", default="f32,direct,wino23,wino43")
     p.add_argument("--sommes", choices=["f16", "f32"], default="f16")
     args = p.parse_args(argv)
@@ -291,14 +291,14 @@ def main(argv):
     x = entree(args)
     session = ort.InferenceSession(data, providers=["CPUExecutionProvider"])
     ref = session.run(None, {session.get_inputs()[0].name: x})[0]
-    print(f"{Path(args.modele).name}, entrée {x.shape[3]}×{x.shape[2]}, sommes {args.sommes}, "
-          "contre ONNX Runtime FP32")
+    print(f"{Path(args.modele).name}, input {x.shape[3]}×{x.shape[2]}, sums {args.sommes}, "
+          "against ONNX Runtime FP32")
     for mode in args.modes.split(","):
         start = time.time()
         it = Interp(model, mode, args.sommes)
         out = it.run(x)
         db, worst, bad = psnr(out, ref)
-        print(f"{mode:7s} : {db:6.2f} dB, plus grand écart {worst:.5f}, non finies {bad}, {it.convs} convolutions, "
+        print(f"{mode:7s}: {db:6.2f} dB, largest difference {worst:.5f}, non-finite {bad}, {it.convs} convolutions, "
               f"{time.time() - start:.0f} s")
 
 

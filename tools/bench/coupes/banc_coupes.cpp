@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
   if (!(argc > 2 && std::strcmp(argv[2], "sans-flux") == 0)) {
     auto opened = media::ProbeFlow::open();
     if (!opened) {
-      std::fprintf(stderr, "flux optique refusé : %s\n", opened.error().c_str());
+      std::fprintf(stderr, "optical flow refused: %s\n", opened.error().c_str());
       return 2;
     }
     flow = std::move(*opened);
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
               std::lround((0.2126F * at(x, y, 0)) + (0.7152F * at(x, y, 1)) + (0.0722F * at(x, y, 2))));
       frame.motion = flow->push(std::move(luma));
       if (auto failure = flow->take_failure()) {
-        std::fprintf(stderr, "flux optique arrêté : %s\n", failure->c_str());
+        std::fprintf(stderr, "optical flow stopped: %s\n", failure->c_str());
         return 2;
       }
       if (frame.motion) {
@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
   for (const media::Shot& shot : cutter.finish(std::llround(static_cast<double>(count) * 1e6 / fps)))
     print(shot);
 #ifdef KIRARI_BANC_FLUX
-  std::fprintf(stderr, "%lld images, %lld jugées par le flux\n", count, judged);
+  std::fprintf(stderr, "%lld frames, %lld judged by the flow\n", count, judged);
 #else
   std::fprintf(stderr, "%lld images\n", count);
 #endif

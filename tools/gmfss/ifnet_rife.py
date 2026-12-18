@@ -111,8 +111,8 @@ def compose(given_path, rife_path, out_path):
 
     given = onnx.load(str(given_path))
     rife = onnx.load(str(rife_path))
-    assert [i.name for i in rife.graph.input] == ["input"] and len(rife.graph.output) == 1, "RIFE v1 attendu"
-    assert rife.graph.input[0].type.tensor_type.shape.dim[1].dim_value == 11, "RIFE à 11 plans attendu"
+    assert [i.name for i in rife.graph.input] == ["input"] and len(rife.graph.output) == 1, "RIFE v1 expected"
+    assert rife.graph.input[0].type.tensor_type.shape.dim[1].dim_value == 11, "11-plane RIFE expected"
     rename = {"input": "ifr/input", rife.graph.output[0].name: "rife"}
 
     def name(x):
@@ -142,7 +142,7 @@ def compose(given_path, rife_path, out_path):
     model.metadata_props.add(key=IFNET_KEY, value=Path(rife_path).name)
     onnx.checker.check_model(model)
     onnx.save(model, str(out_path))
-    assert [i.name for i in model.graph.input] == fusion_names("union"), "les entrées de la fusion d'origine"
+    assert [i.name for i in model.graph.input] == fusion_names("union"), "the inputs of the original fusion"
 
 
 def rife_planes(half0, half1, t):
@@ -170,16 +170,16 @@ def check(reference, rife_path, given_path, merged_path, width, height, t):
     time = torch.tensor([[[[t]]]], dtype=torch.float16)
     merged = run_onnx(merged_path, dict(zip(fusion_names("union"), [half0, half1, time, *warped])))[0]
     gap = float(np.abs(merged.astype(np.float32) - chained).max())
-    print(f"  {width}x{height} t={t} : composé contre enchaîné {gap:.2e} (NaN : RIFE {np.isnan(rife).any()}, "
-          f"enchaîné {np.isnan(chained).any()}, composé {np.isnan(merged).any()})")
+    print(f"  {width}x{height} t={t}: composed against chained {gap:.2e} (NaN: RIFE {np.isnan(rife).any()}, "
+          f"chained {np.isnan(chained).any()}, composed {np.isnan(merged).any()})")
     return gap
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("package", type=Path, help="dossier vsgmfss_fortuna extrait de la roue")
-    parser.add_argument("--rife", type=Path, required=True, help="RIFE du lecteur (rife_v4.25.onnx, 11 plans)")
-    parser.add_argument("--out", type=Path, required=True, help="dossier de gmfss_fortuna_union_fusion.onnx")
+    parser.add_argument("package", type=Path, help="vsgmfss_fortuna folder extracted from the wheel")
+    parser.add_argument("--rife", type=Path, required=True, help="the player's RIFE (rife_v4.25.onnx, 11 planes)")
+    parser.add_argument("--out", type=Path, required=True, help="folder of gmfss_fortuna_union_fusion.onnx")
     args = parser.parse_args()
     network = load_gmfss(args.package.resolve())
     reference = network(str(args.package / "models"), "union", 1.0, False).eval()
@@ -194,7 +194,7 @@ def main():
     # Both paths do the same FP16 operations; only the order of reductions and ONNX Runtime's constant folding
     # differ.
     if not all(np.isfinite(gaps)) or max(gaps) > 2e-3:
-        sys.exit(f"composition : écarts {gaps} (≤ 2e-3) : le RIFE n'est pas branché comme il faut")
+        sys.exit(f"composition: differences {gaps} (≤ 2e-3): the RIFE is not wired as it should be")
     print(merged)
 
 

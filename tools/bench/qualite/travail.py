@@ -86,7 +86,7 @@ def width_of(height):
 def run(args):
     plans = sources.stills(args.calibration, args.plans)
     if not plans:
-        raise SystemExit(f"{args.calibration} : aucun plan lu")
+        raise SystemExit(f"{args.calibration}: no shot read")
     nets = {name: modeles.Network(os.path.join(args.modeles, "onnx", file)) for name, file in SPAN.items()}
     rows = {}
     for plan in plans:
@@ -101,13 +101,12 @@ def run(args):
                     rows.setdefault((screen, work, name), []).append(mesures.compare(truth[screen], shown))
         for screen in SCREENS:  # without SPAN: the source brought to the screen, the baseline
             shown = to_screen(source, (truth[screen].shape[2], truth[screen].shape[1]))
-            rows.setdefault((screen, 1080, "sans SPAN"), []).append(mesures.compare(truth[screen], shown))
-    lines = ["| Écran | Travail | SPAN | PSNR (dB) | Pire plan (dB) | SSIM | ΔE_ITP p99,9 |", "|---|---|---|---:|---:|---:|---:|"]
+            rows.setdefault((screen, 1080, "without SPAN"), []).append(mesures.compare(truth[screen], shown))
+    lines = ["| Screen | Working | SPAN | PSNR (dB) | Worst shot (dB) | SSIM | ΔE_ITP p99.9 |", "|---|---|---|---:|---:|---:|---:|"]
     for (screen, work, name), got in sorted(rows.items(), key=lambda kv: (-kv[0][0], -kv[0][1], kv[0][2])):
         psnr = [g["psnr"] for g in got]
         lines.append(f"| {screen}p | {work}p | {name} | {np.mean(psnr):.2f} | {min(psnr):.2f} | "
-                     f"{np.mean([g['ssim'] for g in got]):.4f} | {np.mean([g['itp_p999'] for g in got]):.2f} |"
-                     .replace(".", ","))
+                     f"{np.mean([g['ssim'] for g in got]):.4f} | {np.mean([g['itp_p999'] for g in got]):.2f} |")
     text = "\n".join(lines) + "\n"
     print(text)
     if args.md:
@@ -117,10 +116,10 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--modeles", required=True, help="dossier des modèles (onnx/)")
+    parser.add_argument("--modeles", required=True, help="models folder (onnx/)")
     parser.add_argument("--calibration", default=os.path.join(ROOT, "data", "calibration", "calibration.mkv"))
     parser.add_argument("--plans", type=int, default=6)
-    parser.add_argument("--md", help="écrire le tableau dans ce fichier")
+    parser.add_argument("--md", help="write the table to this file")
     run(parser.parse_args())
 
 

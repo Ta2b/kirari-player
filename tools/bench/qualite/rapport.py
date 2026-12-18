@@ -19,8 +19,8 @@ def _rows(report):
                r["verite_ssim"], r["ms"])
 
 
-HEAD = ("réseau", "fidélité dB", "pire dB", "pire écart", "écart p99,9", "ΔE_ITP p99,9", "vérité dB",
-        "vérité FP32 dB", "SSIM", "ms (processeur)")
+HEAD = ("network", "fidelity dB", "worst dB", "worst diff", "diff p99.9", "ΔE_ITP p99.9", "truth dB",
+        "truth FP32 dB", "SSIM", "ms (CPU)")
 
 
 def _short(name):
@@ -30,8 +30,8 @@ def _short(name):
 def _config(report):
     c = report["config"]
     return (f"interpolation {c['taille']}, {c['scenes']} "
-            f"{'fenêtres de la vidéo' if c['source'] == 'video' else 'scènes de synthèse'} ; "
-            f"agrandissement 960x540 vers 1920x1080, {c['plans']} plans")
+            f"{'windows of the video' if c['source'] == 'video' else 'synthetic scenes'}; "
+            f"upscaling 960x540 to 1920x1080, {c['plans']} shots")
 
 
 def table(report):
@@ -41,22 +41,22 @@ def table(report):
                      f"{v[6]:16.2f}{v[7]:16.4f}{v[8]:16.1f}")
     b = report.get("bicubique")
     if b:
-        lines.append(f"{'bicubique ×2 (repère)':34s}{'':80s}{b['psnr']:16.2f}{'':16s}{b['ssim']:16.4f}")
+        lines.append(f"{'bicubic ×2 (reference)':34s}{'':80s}{b['psnr']:16.2f}{'':16s}{b['ssim']:16.4f}")
     return "\n".join(lines)
 
 
 def markdown(report):
-    lines = ["# Banc de qualité", "", _config(report) + ".", "",
-             "Fidélité : le graphe livré contre sa référence FP32. Vérité : contre la vraie image. Écarts en codes "
-             "8 bits. Les temps sont ceux d'ONNX Runtime sur processeur : ils ne valent pas ceux du lecteur.", "",
+    lines = ["# Quality bench", "", _config(report) + ".", "",
+             "Fidelity: the shipped graph against its FP32 reference. Truth: against the real frame. Differences in "
+             "8-bit codes. The times are ONNX Runtime's on the CPU: they do not stand for the player's.", "",
              "| " + " | ".join(HEAD) + " |", "|---|" + "---:|" * (len(HEAD) - 1)]
     for name, *v in _rows(report):
         lines.append(f"| {_short(name)} | {v[0]:.2f} | {v[1]:.2f} | {v[2]:.2f} | {v[3]:.2f} | {v[4]:.2f} | "
                      f"{v[5]:.2f} | {v[6]:.2f} | {v[7]:.4f} | {v[8]:.0f} |")
     b = report.get("bicubique")
     if b:
-        lines.append(f"| bicubique ×2 (repère) | | | | | | {b['psnr']:.2f} | | {b['ssim']:.4f} | |")
-    lines += ["", "## Par cas", "", "| réseau | cas | fidélité dB | pire écart | vérité dB | vérité FP32 dB |",
+        lines.append(f"| bicubic ×2 (reference) | | | | | | {b['psnr']:.2f} | | {b['ssim']:.4f} | |")
+    lines += ["", "## By case", "", "| network | case | fidelity dB | worst diff | truth dB | truth FP32 dB |",
               "|---|---|---:|---:|---:|---:|"]
     for r in report["reseaux"]:
         for c in r["cas"]:
@@ -86,22 +86,22 @@ def check_gates(path, report, sans_seuils=False):
         gates = json.load(f)
     if gates["config"] != report["config"]:
         if sans_seuils:
-            print("seuils non appliqués (--sans-seuils) : la configuration n'est pas celle de", path)
+            print("thresholds not applied (--sans-seuils): the configuration is not the one of", path)
             return []
-        return [f"seuils non appliqués : la configuration n'est pas celle de {path} ; --sans-seuils mesure sans "
-                "les appliquer, --ecrire-seuils les refait pour cette configuration"]
+        return [f"thresholds not applied: the configuration is not the one of {path}; --sans-seuils measures without "
+                "applying them, --ecrire-seuils redoes them for this configuration"]
     out = []
     for r in report["reseaux"]:
         g = gates["reseaux"].get(r["modele"])
         if g is None:
             continue
         if r["fidelite_psnr_pire"] < g["fidelite_psnr_pire_min"]:
-            out.append(f"{r['modele']} : fidélité {r['fidelite_psnr_pire']:.2f} dB au pire, sous le seuil "
+            out.append(f"{r['modele']}: fidelity {r['fidelite_psnr_pire']:.2f} dB at worst, under the threshold "
                        f"{g['fidelite_psnr_pire_min']}")
         if r["fidelite_ecart_pire"] > g["fidelite_ecart_pire_max"]:
-            out.append(f"{r['modele']} : pire écart au FP32 {r['fidelite_ecart_pire']:.2f} codes, au-dessus du "
-                       f"seuil {g['fidelite_ecart_pire_max']}")
+            out.append(f"{r['modele']}: worst difference to FP32 {r['fidelite_ecart_pire']:.2f} codes, above the "
+                       f"threshold {g['fidelite_ecart_pire_max']}")
         if r["verite_psnr"] < g["verite_psnr_min"]:
-            out.append(f"{r['modele']} : {r['verite_psnr']:.2f} dB contre la vraie image, sous le seuil "
+            out.append(f"{r['modele']}: {r['verite_psnr']:.2f} dB against the real frame, under the threshold "
                        f"{g['verite_psnr_min']}")
     return out

@@ -2,9 +2,9 @@
 
 The player creates an intermediate frame in two ways, with RIFE's motion variant (flow and mask):
 
-  avant    the warp and the blend at the working size, then SPAN on the created frame (one SPAN pass per
+  before   the warp and the blend at the working size, then SPAN on the created frame (one SPAN pass per
            created frame);
-  après    SPAN on each source (one pass per source), then the warp and the blend of the upscaled frames, the
+  after    SPAN on each source (one pass per source), then the warp and the blend of the upscaled frames, the
            flow and the mask read at the working size and scaled (src/kernels/spec/warp.h).
 
 The bench plays both on the synthetic motion of sources.py, at scale ½ like travail.py: the scene is made at the
@@ -62,7 +62,7 @@ def _final_flow(graph):
                         return flow
                     nxt.extend(node.output)
             front = nxt
-    raise SystemExit("pas de flot final reconnu")
+    raise SystemExit("no final flow recognised")
 
 
 class Motion:
@@ -130,7 +130,7 @@ def sharpness(img):
 def run(args):
     plans = sources.stills(args.calibration, args.plans)
     if not plans:
-        raise SystemExit(f"{args.calibration} : aucun plan lu")
+        raise SystemExit(f"{args.calibration}: no shot read")
     size = (args.largeur, args.largeur * 9 // 16 // 2 * 2)
     span = modeles.Network(os.path.join(args.modeles, "onnx", SPAN))
     rows = {}
@@ -143,32 +143,31 @@ def run(args):
             flow, mask = motion.flow_mask(a, b)
             span_a, span_b, span_mid = span.upscale(a), span.upscale(b), span.upscale(mid)
             made = {
-                "avant": span.upscale(warp_blend(a, b, flow, mask)),
-                "après": warp_blend(span_a, span_b, flow, mask),
+                "before": span.upscale(warp_blend(a, b, flow, mask)),
+                "after": warp_blend(span_a, span_b, flow, mask),
             }
             base = sharpness(span_mid)
             for order, img in made.items():
-                for key in (allure, "toutes"):
+                for key in (allure, "all"):
                     rows.setdefault((rife_file, key, order), []).append({
                         "vrai": mesures.psnr(truth, img),
                         "source": mesures.psnr(span_mid, img),
                         "nettete": sharpness(img) / base,
                         "ssim": mesures.ssim(truth, img),
                     })
-            print(f"{rife_file} {name} : avant {rows[(rife_file, allure, 'avant')][-1]['vrai']:.2f} dB, "
-                  f"après {rows[(rife_file, allure, 'après')][-1]['vrai']:.2f} dB", flush=True)
-    lines = [f"Scènes de synthèse en {size[0]} × {size[1]} (source {size[0] // 2} × {size[1] // 2}), SPAN {SPAN}.",
+            print(f"{rife_file} {name}: before {rows[(rife_file, allure, 'before')][-1]['vrai']:.2f} dB, "
+                  f"after {rows[(rife_file, allure, 'after')][-1]['vrai']:.2f} dB", flush=True)
+    lines = [f"Synthetic scenes at {size[0]} × {size[1]} (source {size[0] // 2} × {size[1] // 2}), SPAN {SPAN}.",
              "",
-             "| RIFE | Allure | Ordre | PSNR vrai (dB) | PSNR face à SPAN de la vraie (dB) | Netteté | SSIM |",
+             "| RIFE | Motion | Order | True PSNR (dB) | PSNR against SPAN of the real frame (dB) | Sharpness | SSIM |",
              "|---|---|---|---:|---:|---:|---:|"]
-    allures = [m[0] for m in sources.MOTIONS] + ["toutes"]
-    keys = sorted(rows, key=lambda k: (RIFE.index(k[0]), allures.index(k[1]), k[2] != "avant"))
+    allures = [m[0] for m in sources.MOTIONS] + ["all"]
+    keys = sorted(rows, key=lambda k: (RIFE.index(k[0]), allures.index(k[1]), k[2] != "before"))
     for rife_file, allure, order in keys:
         got = rows[(rife_file, allure, order)]
         mean = {k: float(np.mean([g[k] for g in got])) for k in got[0]}
         lines.append(f"| {rife_file} | {allure} | {order} | {mean['vrai']:.2f} | {mean['source']:.2f} | "
-                     f"{mean['nettete']:.3f} | {mean['ssim']:.4f} |".replace(".", ",")
-                     .replace(rife_file.replace(".", ","), rife_file))
+                     f"{mean['nettete']:.3f} | {mean['ssim']:.4f} |")
     text = "\n".join(lines) + "\n"
     print(text)
     if args.md:
@@ -178,12 +177,12 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--modeles", required=True, help="dossier des modèles (onnx/, rife/)")
+    parser.add_argument("--modeles", required=True, help="models folder (onnx/, rife/)")
     parser.add_argument("--calibration", default=os.path.join(ROOT, "data", "calibration", "calibration.mkv"))
     parser.add_argument("--plans", type=int, default=6)
     parser.add_argument("--scenes", type=int, default=8)
-    parser.add_argument("--largeur", type=int, default=1280, help="largeur de la sortie (la vérité)")
-    parser.add_argument("--md", help="écrire le tableau dans ce fichier")
+    parser.add_argument("--largeur", type=int, default=1280, help="width of the output (the truth)")
+    parser.add_argument("--md", help="write the table to this file")
     run(parser.parse_args())
 
 

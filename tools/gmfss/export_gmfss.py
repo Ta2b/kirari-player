@@ -173,8 +173,8 @@ def check(reference, gmfss, pair_path, fusion_path, width, height, t):
     onnx_gap = (onnx_out - expected).abs().max().item()
     mean_gap = (onnx_out - expected).abs().mean().item()
     p999_gap = torch.quantile((onnx_out - expected).abs().flatten(), 0.999).item()
-    print(f"  {width}x{height} t={t} : coupe {torch_gap:.2e}, graphe paire {pair_gap:.2e}, "
-          f"ONNX de bout en bout {onnx_gap:.2e} (moyenne {mean_gap:.2e}, p99,9 % {p999_gap:.2e})")
+    print(f"  {width}x{height} t={t}: split {torch_gap:.2e}, pair graph {pair_gap:.2e}, "
+          f"ONNX end to end {onnx_gap:.2e} (mean {mean_gap:.2e}, p99.9 % {p999_gap:.2e})")
     return torch_gap, onnx_gap, mean_gap, p999_gap
 
 
@@ -254,23 +254,23 @@ def export_pair(gmfss, model_type, out, stem, width, height):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("package", type=Path, help="dossier vsgmfss_fortuna extrait de la roue (GMFSS.py, models/)")
-    parser.add_argument("--out", type=Path, required=True, help="dossier des deux graphes")
+    parser.add_argument("package", type=Path, help="vsgmfss_fortuna folder extracted from the wheel (GMFSS.py, models/)")
+    parser.add_argument("--out", type=Path, required=True, help="folder of the two graphs")
     parser.add_argument("--model", choices=("base", "union"), default="base")
-    parser.add_argument("--width", type=int, default=256, help="largeur de l'export, multiple de 64")
-    parser.add_argument("--height", type=int, default=192, help="hauteur de l'export, multiple de 64")
+    parser.add_argument("--width", type=int, default=256, help="export width, a multiple of 64")
+    parser.add_argument("--height", type=int, default=192, help="export height, a multiple of 64")
     parser.add_argument("--scale", type=float, choices=(1.0, 0.5), default=1.0,
-                        help="échelle de GMFlow (scale de GMFSS) : 0,5 calcule le flot à un quart de la "
-                             "taille de travail, dimensions multiples de 128 ; graphes suffixés _s05")
+                        help="GMFlow scale (GMFSS's scale): 0.5 computes the flow at a quarter of the "
+                             "working size, dimensions multiples of 128; graphs suffixed _s05")
     parser.add_argument("--precision", choices=("fp16", "flownet32", "fp32"), default="fp16",
-                        help="fp16 : tout en FP16 ; flownet32 : FP16, GMFlow en FP32 ; fp32 : tout en FP32 ; "
-                             "les entrées et les sorties du graphe restent en FP16")
+                        help="fp16: all in FP16; flownet32: FP16, GMFlow in FP32; fp32: all in FP32; "
+                             "the graph's inputs and outputs stay in FP16")
     args = parser.parse_args()
     if args.precision == "flownet32" and args.scale != 0.5:
-        parser.error("--precision flownet32 : le mode qualité n'existe qu'au flot à demi-échelle (--scale 0.5)")
+        parser.error("--precision flownet32: the quality mode only exists at half-scale flow (--scale 0.5)")
     align = 64 if args.scale == 1.0 else 128
     if args.width % align or args.height % align:
-        parser.error(f"largeur et hauteur multiples de {align}")
+        parser.error(f"width and height multiples of {align}")
 
     GMFSS = load_gmfss(args.package.resolve())
     models = str(args.package / "models")
@@ -291,8 +291,8 @@ def main():
     # the mean decides. A wrong cut or a size frozen at export would raise the mean.
     cut, worst, mean = (max(gap[i] for gap in gaps) for i in range(3))
     if not all(np.isfinite((cut, worst, mean))) or cut > 1e-2 or worst > 1e-2 or mean > 1e-4:
-        sys.exit(f"FP32 : coupe {cut:.2e} (≤ 1e-2), ONNX {worst:.2e} (≤ 1e-2), moyenne {mean:.2e} (≤ 1e-4) : "
-                 "la coupe ou l'export ne tient pas")
+        sys.exit(f"FP32: split {cut:.2e} (≤ 1e-2), ONNX {worst:.2e} (≤ 1e-2), mean {mean:.2e} (≤ 1e-4): "
+                 "the split or the export does not hold")
 
     # Then the FP16 TensorRT builds (sampling grids in FP32), the same traced code.
     half = prepare(GMFSS(models, args.model, args.scale, False).eval(), args.precision)
@@ -308,8 +308,8 @@ def main():
     # pixels). The threshold therefore keeps the worst pixel as a coarse safeguard (0.2) and lets the mean and
     # the p99.9 % decide. Recorded: mean ≤ 2.0e-3, p99.9 % ≤ 3.6e-2.
     if not all(np.isfinite((worst, mean, p999))) or worst > 0.2 or mean > 5e-3 or p999 > 6e-2:
-        sys.exit(f"{args.precision} : pire pixel {worst:.2e} (≤ 0,2), moyenne {mean:.2e} (≤ 5e-3), "
-                 f"p99,9 % {p999:.2e} (≤ 6e-2) : le graphe s'écarte trop de l'original")
+        sys.exit(f"{args.precision}: worst pixel {worst:.2e} (≤ 0.2), mean {mean:.2e} (≤ 5e-3), "
+                 f"p99.9 % {p999:.2e} (≤ 6e-2): the graph strays too far from the original")
     if args.precision == "flownet32":
         fusion_path.unlink()  # identical to _s05's (only GMFlow, in the pair, changes): no duplicate
 

@@ -72,21 +72,21 @@ def bands(image, run=16, dark=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("images", nargs="+")
-    parser.add_argument("--compare", action="store_true", help="deux images : rapport B / A")
+    parser.add_argument("--compare", action="store_true", help="two images: ratio B / A")
     parser.add_argument("--max-ratio", type=float, default=1.10)
-    parser.add_argument("--run", type=int, default=16, help="longueur minimale d'un palier (pixels)")
-    parser.add_argument("--dark", type=float, default=DARK_NITS, help="niveau maximal de la zone sombre, en nits (20)")
-    parser.add_argument("--dark-pq", type=float, default=None, help="le même seuil en code PQ (0 à 1), prioritaire")
+    parser.add_argument("--run", type=int, default=16, help="minimum length of a step (pixels)")
+    parser.add_argument("--dark", type=float, default=DARK_NITS, help="maximum level of the dark area, in nits (20)")
+    parser.add_argument("--dark-pq", type=float, default=None, help="the same threshold as a PQ code (0 to 1), takes precedence")
     args = parser.parse_args()
     dark = args.dark_pq if args.dark_pq is not None else dark_code(args.dark)
     values = [bands(read_ppm16(path), args.run, dark) for path in args.images]
     for path, value in zip(args.images, values):
-        print(f"{path}\t{value:.1f} paliers par mégapixel")
+        print(f"{path}\t{value:.1f} steps per megapixel")
     if args.compare:
         if len(values) != 2:
-            parser.error("--compare demande deux images")
+            parser.error("--compare needs two images")
         ratio = values[1] / values[0] if values[0] > 0 else (1.0 if values[1] == 0 else float("inf"))
-        print(f"rapport B / A : {ratio:.3f} (porte : {args.max_ratio})")
+        print(f"ratio B / A: {ratio:.3f} (gate: {args.max_ratio})")
         return 1 if ratio > args.max_ratio else 0
     return 0
 

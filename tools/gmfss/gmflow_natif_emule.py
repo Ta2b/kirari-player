@@ -38,18 +38,18 @@ VIDEO = DEPOT / "data/calibration/calibration.mkv"
 # (time in calibration.mkv, motion); a motion: (dx, dy, zoom, degrees, object) in pixels of the pair.
 TESTS = [
     (69.0, "translation", (6, -3, 1.0, 0.0, False)),
-    (69.0, "panoramique", (60, 0, 1.0, 0.0, False)),
+    (69.0, "pan", (60, 0, 1.0, 0.0, False)),
     (39.0, "zoom", (24, 10, 1.03, 0.0, False)),
-    (39.0, "objet", (10, 5, 1.0, 0.0, True)),
+    (39.0, "object", (10, 5, 1.0, 0.0, True)),
     (99.0, "rotation", (0, 0, 0.97, 4.0, False)),
-    (99.0, "fort", (40, -25, 1.0, 2.0, True)),
+    (99.0, "strong", (40, -25, 1.0, 2.0, True)),
 ]
 CALIBRATION = [
     (15.0, "c-zoom", (24, 10, 1.03, 0.0, False)),
-    (51.0, "c-objet", (10, 5, 1.0, 0.0, True)),
-    (81.0, "c-fort", (40, -25, 1.0, 2.0, True)),
+    (51.0, "c-object", (10, 5, 1.0, 0.0, True)),
+    (81.0, "c-strong", (40, -25, 1.0, 2.0, True)),
 ]
-ORDRE = ["fp32", "fp16", "fp16-acc16", "fp16-pv16", "fp8-gemm", "fp8-gemm-acc16", "fp8-tout"]
+ORDRE = ["fp32", "fp16", "fp16-acc16", "fp16-pv16", "fp8-gemm", "fp8-gemm-acc16", "fp8-all"]
 
 
 def image(instant: float, w: int, h: int) -> torch.Tensor:
@@ -188,13 +188,13 @@ def ligne(nom: str, e: dict, img: float | None, extra: str = "") -> str:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("package", type=Path, help="dossier vsgmfss_fortuna extrait de la roue")
-    parser.add_argument("--work", type=Path, required=True, help="dossier des graphes exportés")
+    parser.add_argument("package", type=Path, help="vsgmfss_fortuna folder extracted from the wheel")
+    parser.add_argument("--work", type=Path, required=True, help="folder of the exported graphs")
     parser.add_argument("--width", type=int, default=640)
     parser.add_argument("--height", type=int, default=384)
     parser.add_argument("--scale", type=float, choices=(1.0, 0.5), default=1.0)
     parser.add_argument("--recettes", default=",".join(ORDRE))
-    parser.add_argument("--images", action="store_true", help="aussi l'image du milieu (plus long)")
+    parser.add_argument("--images", action="store_true", help="also the middle frame (longer)")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     torch.set_grad_enabled(False)
@@ -206,15 +206,15 @@ def main():
     GMFSS = load_gmfss(paquet)
     gmfss = GMFSS(str(paquet / "models"), "union", args.scale, False).eval() if args.images else None
     cumul: dict[str, list] = {}
-    print(f"GMFlow, paire {args.width}x{args.height}, échelle {args.scale} ; contre ONNX Runtime FP32")
+    print(f"GMFlow, pair {args.width}x{args.height}, scale {args.scale}; against ONNX Runtime FP32")
     for instant, nom, mvt in TESTS:
         frames = paire(instant, mvt, args.width, args.height)
         verite = flots_onnx(p32, frames, torch.float32)
         actuel = flots_onnx(p16, frames, torch.float16)
         ref_img = image_milieu(gmfss, frames, None) if gmfss is not None else None
         amp = float(verite.norm(dim=1).max())
-        print(f"\n{nom} (t = {instant} s, |flot| max {amp:.1f} px à la demi-taille)")
-        print("| recette          | EPE    | p99,9 | pire  | PSNR flot | PSNR image |")
+        print(f"\n{nom} (t = {instant} s, |flow| max {amp:.1f} px at half size)")
+        print("| recipe           | EPE    | p99.9 | worst | PSNR flow | PSNR frame |")
         lignes = [("onnx-fp16", actuel, None)]
         for nom_r in recettes:
             r = R.recette(nom_r, echelles)
@@ -230,11 +230,11 @@ def main():
                 img = psnr_image(image_milieu(gmfss, frames, item[2]), ref_img)
             elif gmfss is not None and args.scale == 1.0:
                 img = psnr_image(image_milieu(gmfss, frames, flot), ref_img)
-            extra = f" débordements f16 {item[3].debordements}" if len(item) > 3 and item[3].debordements else ""
+            extra = f" f16 overflows {item[3].debordements}" if len(item) > 3 and item[3].debordements else ""
             print(ligne(nom_r, e, img, extra), flush=True)
             cumul.setdefault(nom_r, []).append((e, img))
-    print("\nSynthèse (moyenne des EPE, pire des p99,9 et des PSNR) :")
-    print("| recette          | EPE moyen | p99,9 pire | PSNR flot moyen / pire | PSNR image moyen / pire |")
+    print("\nSummary (mean of the EPEs, worst of the p99.9s and of the PSNRs):")
+    print("| recipe           | EPE mean | p99.9 worst | PSNR flow mean / worst | PSNR frame mean / worst |")
     for nom_r, rows in cumul.items():
         epe = sum(e["epe"] for e, _ in rows) / len(rows)
         p999 = max(e["p999"] for e, _ in rows)

@@ -27,7 +27,7 @@ MAX_P999=${MAX_P999:-3}
 WAIT_MAX=${WAIT_MAX:-600}
 mkdir -p "$out/frames"
 summary="$out/resume.tsv"
-printf 'plan\tgenre\tmoyenne\tp95\tp99\tp99.9\tmax\tverdict\n' > "$summary"
+printf 'shot\tkind\tmean\tp95\tp99\tp99.9\tmax\tverdict\n' > "$summary"
 
 # Duration of the shot (s): up to the next shot of the same SHOTS file, otherwise up to the end of the file
 # (ffprobe).
@@ -55,7 +55,7 @@ capture() {  # capture NAME FILE START OPTIONS OUTPUT
   while pgrep -x kirari > /dev/null; do  # one instance at a time
     if ((waited >= WAIT_MAX)); then
       rm -rf "$d"
-      echo "$1 : une autre instance d'kirari tourne encore après ${WAIT_MAX} s, capture abandonnée" >&2
+      echo "$1: another kirari instance is still running after ${WAIT_MAX} s, capture abandoned" >&2
       return 1
     fi
     sleep 10
@@ -79,16 +79,16 @@ while IFS=$'\t' read -r name source start kind; do
     *) file=$source ;;
   esac
   if [[ ! -f "$file" ]]; then
-    echo "$name : $file absent, sauté"
-    printf '%s\t%s\t\t\t\t\t\tsauté\n' "$name" "$kind" >> "$summary"
+    echo "$name: $file missing, skipped"
+    printf '%s\t%s\t\t\t\t\t\tskipped\n' "$name" "$kind" >> "$summary"
     continue
   fi
   fa="$out/frames/$name-A.pq.ppm"
   fb="$out/frames/$name-B.pq.ppm"
-  capture "$name" "$file" "$start" "$a_opts" "$fa" || echo "$name : capture A en échec (voir ${fa%.pq.ppm}.log)"
-  capture "$name" "$file" "$start" "$b_opts" "$fb" || echo "$name : capture B en échec (voir ${fb%.pq.ppm}.log)"
+  capture "$name" "$file" "$start" "$a_opts" "$fa" || echo "$name: capture A failed (see ${fa%.pq.ppm}.log)"
+  capture "$name" "$file" "$start" "$b_opts" "$fb" || echo "$name: capture B failed (see ${fb%.pq.ppm}.log)"
   if [[ ! -f "$fa" || ! -f "$fb" ]]; then
-    printf '%s\t%s\t\t\t\t\t\tpas de capture\n' "$name" "$kind" >> "$summary"
+    printf '%s\t%s\t\t\t\t\t\tno capture\n' "$name" "$kind" >> "$summary"
     failed=1
     continue
   fi
@@ -98,21 +98,21 @@ while IFS=$'\t' read -r name source start kind; do
 import json, sys
 s = json.loads(sys.argv[1])
 ok = s["p95"] <= float(sys.argv[2]) and s["p99.9"] <= float(sys.argv[3])
-print("\t".join(f"{s[k]:.3f}" for k in ("moyenne", "p95", "p99", "p99.9", "max")) + ("\tpasse" if ok else "\tÉCHEC"))
+print("\t".join(f"{s[k]:.3f}" for k in ("moyenne", "p95", "p99", "p99.9", "max")) + ("\tpass" if ok else "\tFAIL"))
 PY
 )
   fi
   if [[ "$verdict" != *passe && "$verdict" != *ÉCHEC ]]; then
     # The measurement returned nothing (truncated PPM, de_itp.py in error): a shot without a verdict is a
     # failure.
-    echo "$name : mesure en échec, pas de verdict"
-    printf '%s\t%s\t\t\t\t\t\tmesure en échec\n' "$name" "$kind" >> "$summary"
+    echo "$name: measurement failed, no verdict"
+    printf '%s\t%s\t\t\t\t\t\tmeasurement failed\n' "$name" "$kind" >> "$summary"
     failed=1
     continue
   fi
   printf '%s\t%s\t%s\n' "$name" "$kind" "$verdict" >> "$summary"
-  echo "$name ($kind) : $verdict"
+  echo "$name ($kind): $verdict"
   [[ "$verdict" == *ÉCHEC ]] && failed=1
 done < "$SHOTS"
-echo "résumé : $summary (p95 ≤ $MAX_P95, p99,9 ≤ $MAX_P999 par plan)"
+echo "summary: $summary (p95 ≤ $MAX_P95, p99.9 ≤ $MAX_P999 per shot)"
 exit $failed

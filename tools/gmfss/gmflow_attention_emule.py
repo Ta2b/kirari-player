@@ -219,11 +219,11 @@ def ecrit(dossier: Path, nom: str, t: torch.Tensor, dtype) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fp32", type=Path, required=True, help="la paire union exportée en FP32 pur")
-    parser.add_argument("--plan32", required=True, help="les couches vidées de la paire FP32 (préfixe)")
-    parser.add_argument("--plan16", required=True, help="les couches vidées de la paire FP16 du lecteur (préfixe)")
-    parser.add_argument("--paires", type=int, default=4, help="paires de calibration.mkv (6 au plus)")
-    parser.add_argument("--dump", type=Path, help="dossier des entrées et sorties pour le banc (première paire)")
+    parser.add_argument("--fp32", type=Path, required=True, help="the union pair exported in pure FP32")
+    parser.add_argument("--plan32", required=True, help="the dumped layers of the FP32 pair (prefix)")
+    parser.add_argument("--plan16", required=True, help="the dumped layers of the player's FP16 pair (prefix)")
+    parser.add_argument("--paires", type=int, default=4, help="pairs of calibration.mkv (6 at most)")
+    parser.add_argument("--dump", type=Path, help="folder of the inputs and outputs for the bench (first pair)")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
     plan32, plan16 = lit_plan(args.plan32), lit_plan(args.plan16)
@@ -232,8 +232,8 @@ def main():
     sorties = sorted({v for d in tenseurs.values() for v in d.values()})
     graphe.graph.output.extend(onnx.helper.make_tensor_value_info(n, onnx.TensorProto.FLOAT, None) for n in sorties)
     sess = ort.InferenceSession(graphe.SerializeToString(), providers=["CPUExecutionProvider"])
-    print(f"Attention de GMFlow, paire {LARGEUR}x{HAUTEUR} (GMFlow sur 640x384) ; écarts à ONNX Runtime FP32")
-    print("| paire | échelle | couche | recette | max | moyen | relatif | PSNR (dB) |")
+    print(f"GMFlow attention, pair {LARGEUR}x{HAUTEUR} (GMFlow on 640x384); differences to ONNX Runtime FP32")
+    print("| pair | scale | layer | recipe | max | mean | relative | PSNR (dB) |")
     cumul: dict[tuple, list] = {}
     banc: list[str] = []
     for numero, instant in enumerate(INSTANTS[: args.paires]):
@@ -245,10 +245,10 @@ def main():
                 i = 2 * b + int(cross)
                 x, src = (torch.from_numpy(valeurs[d[k]]) for k in ("x", "s" if cross else "x"))
                 ref = torch.from_numpy(valeurs[d["m" if cross else "s"]])
-                lignes = [("contrôle f32", couche_native(plan32.couches[i], plan32, src, x, h, w, s, False)),
-                          ("nœud par nœud FP16", couche_noeuds(plan16.couches[i], plan16, f16(src), f16(x), h, w, s)),
-                          ("natif FP16", couche_native(plan16.couches[i], plan16, f16(src), f16(x), h, w, s, True))]
-                genre = f"{i} {'cross' if cross else 'self'}{' décalée' if plan16.couches[i].decale else ''}"
+                lignes = [("f32 check", couche_native(plan32.couches[i], plan32, src, x, h, w, s, False)),
+                          ("node by node FP16", couche_noeuds(plan16.couches[i], plan16, f16(src), f16(x), h, w, s)),
+                          ("native FP16", couche_native(plan16.couches[i], plan16, f16(src), f16(x), h, w, s, True))]
+                genre = f"{i} {'cross' if cross else 'self'}{' shifted' if plan16.couches[i].decale else ''}"
                 for nom, y in lignes:
                     r = ecart(y, ref)
                     cumul.setdefault((e, genre, nom), []).append(r)
@@ -264,8 +264,8 @@ def main():
                     banc.append(f"{e} {i} {src.shape[0]} {h} {w} {stem}")
     if args.dump is not None:
         (args.dump / "banc.txt").write_text("".join(ligne + "\n" for ligne in banc))
-    print("\nSynthèse (pire max, moyenne des écarts moyens et relatifs, PSNR moyen / pire) :")
-    print("| échelle | couche | recette | max | moyen | relatif | PSNR moyen / pire |")
+    print("\nSummary (worst max, mean of the mean and relative differences, PSNR mean / worst):")
+    print("| scale | layer | recipe | max | mean | relative | PSNR mean / worst |")
     for (e, genre, nom), rows in cumul.items():
         ps = [r["psnr"] for r in rows]
         print(f"| 1/{8 if e == 0 else 4} | {genre} | {nom} | {max(r['max'] for r in rows):.3e} | "

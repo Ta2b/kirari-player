@@ -71,7 +71,7 @@ class PresetsFromCache(unittest.TestCase):
         self.assertIn("0x0000000000000004", text)  # strict gate: ranks with float sums, kept
         for absent in (1, 2, 3):
             self.assertNotIn(f"0x{absent:016x}", text)
-        for why in ("sans mesure", "abaissement", "candidats"):
+        for why in ("without measurement", "lowering", "candidate"):
             self.assertIn(why, err)
 
     def test_fusionne_les_portees_et_signale_les_desaccords(self):
@@ -84,7 +84,7 @@ class PresetsFromCache(unittest.TestCase):
         # By mean relative time over the three lines; a variant missing from a line counts there as the last
         # of its ranks: pix 1.3 at 720p, direct 1.05 for RIFE.
         self.assertIn('.ranked = {{{"coopmat", "64,2", 1.017}, {"pix", "2", 1.133}, {"direct", "4,64", 1.150}}}', text)
-        self.assertIn("choix différents", err)
+        self.assertIn("different choices", err)
 
     def test_le_plus_frequent_ne_passe_pas_devant_le_plus_rapide(self):
         # The choice of two lines out of three, 5 times slower on the third, loses against the one barely

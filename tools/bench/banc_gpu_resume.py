@@ -59,10 +59,10 @@ def report(runs):
                 continue
             names = " / ".join(sorted({s for _, s, _ in sides["A"]} | {s for _, s, _ in sides["B"]}))
             ma, mb = statistics.median(a), statistics.median(b)
-            lines.append(f"extrait {clip} · {fam} ({names})")
-            lines.append("  A : " + " ".join(f"{v:.2f}" for v in a) + f"  médiane {ma:.2f} ms")
-            lines.append("  B : " + " ".join(f"{v:.2f}" for v in b) + f"  médiane {mb:.2f} ms")
-            lines.append(f"  B contre A : {(mb / ma - 1) * 100:+.1f} %" if ma > 0 else "  A nul")
+            lines.append(f"clip {clip} · {fam} ({names})")
+            lines.append("  A: " + " ".join(f"{v:.2f}" for v in a) + f"  median {ma:.2f} ms")
+            lines.append("  B: " + " ".join(f"{v:.2f}" for v in b) + f"  median {mb:.2f} ms")
+            lines.append(f"  B against A: {(mb / ma - 1) * 100:+.1f} %" if ma > 0 else "  A is zero")
     return "\n".join(lines)
 
 
@@ -71,7 +71,7 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     text = report(collect(argv[1]))
-    print(text or "aucun .gpu.tsv de passage compté dans ce dossier")
+    print(text or "no counted run .gpu.tsv in this folder")
     return 0 if text else 1
 
 

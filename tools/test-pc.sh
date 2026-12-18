@@ -9,8 +9,8 @@
 # neighbours).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-models="${KIRARI_MODELS_DIR:?KIRARI_MODELS_DIR : le dossier rife/ de tools/release/fetch-models.sh}"
-[ -d "$models" ] || { echo "test-pc : $models n'est pas un dossier" >&2; exit 1; }
+models="${KIRARI_MODELS_DIR:?KIRARI_MODELS_DIR: the rife/ folder of tools/release/fetch-models.sh}"
+[ -d "$models" ] || { echo "test-pc: $models is not a folder" >&2; exit 1; }
 gmfss="$models"
 [ -f "$models/gmfss_fortuna_union_pair.onnx" ] || [ ! -d "$(dirname "$models")/gmfss" ] || gmfss="$(dirname "$models")/gmfss"
 cmake --preset linux-prefix-cuda -DKIRARI_HARDWARE_TESTS_STRICT=ON -DKIRARI_MODELS_DIR="$models" \
@@ -24,9 +24,9 @@ ctest --preset linux-prefix-cuda --output-junit "$PWD/$junit" || status=$?
 ctest --preset linux-prefix-cuda-hardware --output-junit "$PWD/build/linux-prefix-cuda/junit-pc-hardware.xml" || status=$?
 # No skipped hardware test: a missing driver or a wrong models path does not pass for a success.
 skipped="$(grep -c '<skipped' build/linux-prefix-cuda/junit-pc-hardware.xml || true)"
-echo "tests matériels sautés : $skipped"
+echo "hardware tests skipped: $skipped"
 if [ "$skipped" -gt 0 ] || [ "$status" -ne 0 ]; then
-  echo "test-pc : échec (statut ctest $status, $skipped sautés)" >&2
+  echo "test-pc: failed (ctest status $status, $skipped skipped)" >&2
   exit 1
 fi
-echo "test-pc : vert. JUnit : $junit"
+echo "test-pc: green. JUnit: $junit"

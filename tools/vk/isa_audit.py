@@ -83,7 +83,7 @@ def audit_rows(paths: list[Path]) -> list[dict]:
 
 
 def report_audit(rows: list[dict], waves_max: int, limit: int) -> int:
-    print("== Débordements et mémoire scratch ==")
+    print("== Spills and scratch memory ==")
     seen = set()
     bad = 0
     for r in rows:
@@ -97,13 +97,13 @@ def report_audit(rows: list[dict], waves_max: int, limit: int) -> int:
         bad += 1
         print(
             f"{r['file']:10} {r['matrices']:8} {r['mode']:7} {r['net']:24} {r['shader']:28} sg={r['sg']:3} "
-            f"VGPR={number(st, 'VGPRs'):3} débordés={spilled(st):4} scratch={scratch(st):6} "
-            f"vagues={number(st, 'Subgroups per SIMD')} SIMD={number(st, 'Max dispatch width')} n={r['n']} "
+            f"VGPR={number(st, 'VGPRs'):3} spilled={spilled(st):4} scratch={scratch(st):6} "
+            f"waves={number(st, 'Subgroups per SIMD')} SIMD={number(st, 'Max dispatch width')} n={r['n']} "
             f"{r['spec'][:90]}"
         )
     if not bad:
-        print("aucun")
-    print(f"\n== Occupation basse (au plus {waves_max} vagues par SIMD, AMD), par groupes lancés ==")
+        print("none")
+    print(f"\n== Low occupancy (at most {waves_max} waves per SIMD, AMD), by groups launched ==")
     low = [r for r in rows if "Subgroups per SIMD" in r["stats"] and number(r["stats"], "Subgroups per SIMD") <= waves_max]
     low.sort(key=lambda r: -r["groups"])
     seen = set()
@@ -117,7 +117,7 @@ def report_audit(rows: list[dict], waves_max: int, limit: int) -> int:
         print(
             f"{r['file']:10} {r['matrices']:8} {r['mode']:7} {r['net']:24} {r['shader']:28} sg={r['sg']:3} "
             f"VGPR={number(st, 'VGPRs'):3} LDS={number(st, 'LDS size'):6} "
-            f"vagues={number(st, 'Subgroups per SIMD'):2} groupes={r['groups']:8} n={r['n']} {r['spec'][:80]}"
+            f"waves={number(st, 'Subgroups per SIMD'):2} groupes={r['groups']:8} n={r['n']} {r['spec'][:80]}"
         )
         shown += 1
         if shown >= limit:
@@ -142,18 +142,18 @@ def report_candidates(paths: list[Path], pattern: str) -> None:
             st = stats_of(f[8:])
             print(
                 f"{path.stem:10} {variant:14} {precision} {tuning:26} {shader:30} g={st.get('groups', '?'):>7} "
-                f"VGPR={number(st, 'VGPRs'):3} débordés={spilled(st):3} "
+                f"VGPR={number(st, 'VGPRs'):3} spilled={spilled(st):3} "
                 f"scratch={scratch(st):6} LDS={number(st, 'LDS size'):6} SIMD={number(st, 'Max dispatch width'):2} "
-                f"vagues={number(st, 'Subgroups per SIMD'):2} instr={number(st, 'Instructions'):5}"
+                f"waves={number(st, 'Subgroups per SIMD'):2} instr={number(st, 'Instructions'):5}"
             )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("sorties", nargs="+", type=Path, help="sorties du test, une par appareil")
-    parser.add_argument("--vagues", type=int, default=4, help="seuil de l'occupation basse")
-    parser.add_argument("--max", type=int, default=40, help="lignes d'occupation basse au plus")
-    parser.add_argument("--candidats", metavar="MOTIF", help="les candidats d'une couche ([.isa_audit_candidats])")
+    parser.add_argument("sorties", nargs="+", type=Path, help="outputs of the test, one per device")
+    parser.add_argument("--vagues", type=int, default=4, help="low occupancy threshold")
+    parser.add_argument("--max", type=int, default=40, help="low occupancy lines at most")
+    parser.add_argument("--candidats", metavar="PATTERN", help="the candidates of a layer ([.isa_audit_candidats])")
     args = parser.parse_args()
     if args.candidats:
         report_candidates(args.sorties, args.candidats)

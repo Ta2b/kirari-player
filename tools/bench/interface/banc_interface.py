@@ -67,7 +67,7 @@ def read_stats(path):
     with open(path, encoding="utf-8") as handle:
         header = handle.readline().rstrip("\n").split("\t")
         if "input_us" not in header:
-            raise ValueError(f"{path} : pas de colonne input_us (lecteur trop ancien)")
+            raise ValueError(f"{path}: no input_us column (player too old)")
         rows = []
         for line in handle:
             fields = line.rstrip("\n").split("\t")
@@ -114,8 +114,8 @@ def measure(rows, launched_us=None):
 def summary_line(name, values):
     if not values:
         return f"  {name:18} —"
-    return (f"  {name:18} médiane {statistics.median(values):8.1f}   p95 {percentile(values, 95):8.1f}"
-            f"   pire {max(values):8.1f}   (n={len(values)})")
+    return (f"  {name:18} median {statistics.median(values):8.1f}   p95 {percentile(values, 95):8.1f}"
+            f"   worst {max(values):8.1f}   (n={len(values)})")
 
 
 def summarize(folder):
@@ -133,7 +133,7 @@ def summarize(folder):
                 merged.setdefault(key, []).extend(values)
         if not runs:
             continue
-        lines.append(f"{scenario} ({len(runs)} tours)")
+        lines.append(f"{scenario} ({len(runs)} rounds)")
         for key in ("premiere_image_ms", "entree_ms", "seek_ms", "rendu_neuve_ms", "rendu_taille_ms",
                     "trou_max_ms", "perdues"):
             lines.append(summary_line(key, merged.get(key, [])))
@@ -144,8 +144,8 @@ def run(kirari, video, folder, start, rounds, chosen, extra):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "contexte.txt"), "w", encoding="utf-8") as handle:
         version = subprocess.run([kirari, "--version"], capture_output=True, text=True, check=False)
-        handle.write(f"date : {time.strftime('%Y-%m-%dT%H:%M:%S')}\nkirari : {version.stdout.strip()}\n"
-                     f"vidéo : {os.path.basename(video)} à {start} s\noptions : {' '.join(extra)}\n")
+        handle.write(f"date: {time.strftime('%Y-%m-%dT%H:%M:%S')}\nkirari: {version.stdout.strip()}\n"
+                     f"video: {os.path.basename(video)} at {start} s\noptions: {' '.join(extra)}\n")
     data = tempfile.mkdtemp(prefix="banc-interface-")
     try:
         for tour in range(1, rounds + 1):
@@ -162,7 +162,7 @@ def run(kirari, video, folder, start, rounds, chosen, extra):
                                           check=False).returncode
                 with open(base + ".lancement", "w", encoding="utf-8") as mark:
                     mark.write(str(launched_us))
-                print(f"{scenario} tour {tour} : code {code}", flush=True)
+                print(f"{scenario} round {tour}: code {code}", flush=True)
     finally:
         shutil.rmtree(data, ignore_errors=True)
     print(summarize(folder))
@@ -192,8 +192,8 @@ def selftest():
         assert got["perdues"] == [1], got
         with open(os.path.join(folder, "seek-tour1.lancement"), "w", encoding="utf-8") as mark:
             mark.write("500000")
-        assert "seek (1 tours)" in summarize(folder)
-    print("banc_interface : auto-test réussi")
+        assert "seek (1 rounds)" in summarize(folder)
+    print("banc_interface: self-test passed")
 
 
 def main(argv):
@@ -212,7 +212,7 @@ def main(argv):
     chosen = options.get("scenarios", ",".join(SCENARIOS)).split(",")
     unknown = [s for s in chosen if s not in SCENARIOS]
     if unknown:
-        print(f"scénarios inconnus : {', '.join(unknown)}", file=sys.stderr)
+        print(f"unknown scenarios: {', '.join(unknown)}", file=sys.stderr)
         return 2
     run(options["kirari"], options["video"], options["sortie"], options.get("start", "120"),
         int(options.get("tours", "3")), chosen, extra)

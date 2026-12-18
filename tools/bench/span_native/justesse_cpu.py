@@ -20,18 +20,18 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "qualite"))
 import fp32  # noqa: E402  (tools/bench/qualite)
 
-MODES = (("f16", "natif f16, bandes du lecteur"), ("b0", "natif f16, sans bandes"),
-         ("pp", "natif f16, poids partagés"), ("wg", "natif f16, Winograd (autres arrondis, pas les mêmes bits)"),
-         ("f32", "natif f32"))
+MODES = (("f16", "native f16, the player's bands"), ("b0", "native f16, without bands"),
+         ("pp", "native f16, shared weights"), ("wg", "native f16, Winograd (other rounding, not the same bits)"),
+         ("f32", "native f32"))
 # The modes that must give the default's output to the bit.
-MEMES = (("b0", "bandes", "sans bandes"), ("pp", "poids partagés", "des poids partagés"))
+MEMES = (("b0", "bands", "without bands"), ("pp", "shared weights", "of the shared weights"))
 
 
 def lire(dossier):
     h, w = (int(v) for v in (dossier / "dims.txt").read_text().split())
     entree = np.fromfile(dossier / "entree.f16", dtype="<f2")
     if entree.size != 3 * h * w:
-        raise SystemExit(f"{dossier}/entree.f16 : {entree.size} valeurs, {3 * h * w} attendues")
+        raise SystemExit(f"{dossier}/entree.f16: {entree.size} values, {3 * h * w} expected")
     sorties = {}
     for mode, _ in MODES:
         plans = [dossier / f"{mode}.p{c}.f16" for c in range(3)]
@@ -39,7 +39,7 @@ def lire(dossier):
             continue
         valeurs = [np.fromfile(p, dtype="<f2") for p in plans]
         if any(v.size != 4 * h * w for v in valeurs):
-            raise SystemExit(f"{dossier}/{mode} : un plan n'a pas {4 * h * w} valeurs")
+            raise SystemExit(f"{dossier}/{mode}: a plane does not have {4 * h * w} values")
         sorties[mode] = np.stack(valeurs).reshape(1, 3, 2 * h, 2 * w)
     return h, w, entree.reshape(1, 3, h, w), sorties
 
@@ -66,21 +66,21 @@ def ecart(sortie, ref):
 def juger(dossier):
     h, w, entree, sorties = lire(dossier)
     if not sorties:
-        raise SystemExit(f"{dossier} : aucune sortie exportée")
+        raise SystemExit(f"{dossier}: no exported output")
     ref = reference(dossier / "modele.onnx", entree)
     if ref.shape != (1, 3, 2 * h, 2 * w):
-        raise SystemExit(f"{dossier} : la référence sort {ref.shape}, (1, 3, {2 * h}, {2 * w}) attendu")
-    print(f"## {dossier.name} ({w}×{h} → {2 * w}×{2 * h}), contre ONNX Runtime FP32 sur processeur")
+        raise SystemExit(f"{dossier}: the reference outputs {ref.shape}, (1, 3, {2 * h}, {2 * w}) expected")
+    print(f"## {dossier.name} ({w}×{h} → {2 * w}×{2 * h}), against ONNX Runtime FP32 on the CPU")
     for mode, texte in MODES:
         if mode in sorties:
             psnr, pire, non_finies = ecart(sorties[mode], ref)
-            print(f"{texte} : {psnr:.2f} dB, plus grand écart {pire:.5f}, non finies {non_finies}")
+            print(f"{texte}: {psnr:.2f} dB, largest difference {pire:.5f}, non-finite {non_finies}")
     for mode, nom, texte in MEMES:
         if "f16" in sorties and mode in sorties:
             a, b = sorties["f16"].view(np.uint16), sorties[mode].view(np.uint16)
             differentes = int(np.count_nonzero(a != b))
-            print(f"{nom} : sortie du défaut identique au bit près à celle {texte}" if differentes == 0
-                  else f"{nom} : {differentes} valeurs diffèrent entre le défaut et la sortie {texte}")
+            print(f"{nom}: default output bit-identical to the one {texte}" if differentes == 0
+                  else f"{nom}: {differentes} values differ between the default and the output {texte}")
 
 
 def main(argv):

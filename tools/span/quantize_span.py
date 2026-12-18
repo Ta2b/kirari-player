@@ -45,7 +45,7 @@ F32, F16 = TensorProto.FLOAT, TensorProto.FLOAT16
 
 
 def fail(message: str) -> None:
-    sys.exit(f"quantize_span : {message}")
+    sys.exit(f"quantize_span: {message}")
 
 
 def sha256_file(path: Path) -> str:
@@ -67,19 +67,19 @@ def corpus(folder: Path) -> tuple[list[Path], list[Path], str]:
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
         relative = path.relative_to(folder).as_posix()
         if NVIDIA_OUTPUTS.search(relative):
-            fail(f"{relative} : sortie de RTX HDR, TrueHDR ou RTX Video ? Retirez-la du corpus (licence NVIDIA)")
+            fail(f"{relative}: output of RTX HDR, TrueHDR or RTX Video? Remove it from the corpus (NVIDIA licence)")
         suffix = path.suffix.lower()
         if suffix in HDR_SUFFIXES:
-            fail(f"{relative} : format HDR ou à plus de 8 bits refusé, convertissez en PNG 8 bits")
+            fail(f"{relative}: HDR or more than 8-bit format refused, convert to 8-bit PNG")
         if suffix not in IMAGE_SUFFIXES:
             continue
         if suffix == ".png" and png_bit_depth(path) > 8:
-            fail(f"{relative} : PNG de plus de 8 bits par canal refusé (SPAN lit des images SDR)")
+            fail(f"{relative}: PNG with more than 8 bits per channel refused (SPAN reads SDR images)")
         images.append((sha256_file(path), path))
     images.sort()
     if len(images) < MIN_CORPUS:
-        fail(f"{folder} : {len(images)} images, {MIN_CORPUS} au moins ({MIN_CORPUS - MIN_VALIDATION} de calibration, "
-             f"{MIN_VALIDATION} de validation)")
+        fail(f"{folder}: {len(images)} images, {MIN_CORPUS} at least ({MIN_CORPUS - MIN_VALIDATION} for calibration, "
+             f"{MIN_VALIDATION} for validation)")
     calibration = [p for i, (_, p) in enumerate(images) if i % 5 != 4]
     validation = [p for i, (_, p) in enumerate(images) if i % 5 == 4]
     manifest = hashlib.sha256("\n".join(sha for sha, _ in images).encode()).hexdigest()
@@ -102,7 +102,7 @@ def crops(images: list[Path], size: int, count: int, seed: int) -> np.ndarray:
         image = load_rgb(images[i % len(images)])
         _, h, w = image.shape
         if h < size or w < size:
-            fail(f"{images[i % len(images)]} : {w}x{h}, plus petit que la découpe {size}")
+            fail(f"{images[i % len(images)]}: {w}x{h}, smaller than the crop {size}")
         y = int(rng.integers(0, h - size + 1))
         x = int(rng.integers(0, w - size + 1))
         out[i] = image[:, y : y + size, x : x + size]
@@ -132,7 +132,7 @@ def to_float32(model: onnx.ModelProto) -> onnx.ModelProto:
             if attribute.type == onnx.AttributeProto.TENSOR and attribute.t.data_type == F16:
                 attribute.t.CopyFrom(numpy_helper.from_array(numpy_helper.to_array(attribute.t).astype(np.float32), attribute.t.name))
             if attribute.type in (onnx.AttributeProto.GRAPH, onnx.AttributeProto.GRAPHS):
-                fail(f"nœud {node.name} ({node.op_type}) à sous-graphe : pas un SPAN")
+                fail(f"node {node.name} ({node.op_type}) with a subgraph: not a SPAN")
     return model
 
 
@@ -228,11 +228,11 @@ def check_int8(model: onnx.ModelProto) -> int:
     zeros = {t.name: t for t in model.graph.initializer}
     nodes = [n for n in model.graph.node if n.op_type in ("QuantizeLinear", "DequantizeLinear")]
     if not nodes:
-        fail("onnxruntime n'a posé aucun nœud Q/DQ")
+        fail("onnxruntime placed no Q/DQ node")
     for node in nodes:
         zero = zeros.get(node.input[2]) if len(node.input) >= 3 and node.input[2] else None
         if zero is None or zero.data_type != TensorProto.INT8 or np.any(numpy_helper.to_array(zero)):
-            fail(f"{node.name} ({node.op_type}) : pas de l'INT8 symétrique à zéro nul")
+            fail(f"{node.name} ({node.op_type}): not symmetric INT8 with a zero point of zero")
     return len(nodes)
 
 
@@ -258,18 +258,18 @@ def quantize(source32: Path, output: Path, data: np.ndarray, input_name: str, me
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("model", type=Path, help="le SPAN FP16 d'AnimeJaNai")
-    parser.add_argument("--corpus", type=Path, required=True, help="dossier d'images SDR 8 bits d'anime")
-    parser.add_argument("--out", type=Path, required=True, help="le dossier où écrire la variante et son reçu")
+    parser.add_argument("model", type=Path, help="AnimeJaNai's FP16 SPAN")
+    parser.add_argument("--corpus", type=Path, required=True, help="folder of 8-bit SDR anime images")
+    parser.add_argument("--out", type=Path, required=True, help="the folder to write the variant and its receipt to")
     parser.add_argument("--method", choices=("entropy", "percentile"), default="entropy", help="calibration (entropy)")
-    parser.add_argument("--crop", type=int, default=256, help="côté des découpes de calibration (256)")
-    parser.add_argument("--crops", type=int, default=128, help="nombre de découpes de calibration (128)")
-    parser.add_argument("--valid-size", default="960x540", help="taille des images de la mesure du reçu (960x540)")
+    parser.add_argument("--crop", type=int, default=256, help="side of the calibration crops (256)")
+    parser.add_argument("--crops", type=int, default=128, help="number of calibration crops (128)")
+    parser.add_argument("--valid-size", default="960x540", help="size of the receipt measurement images (960x540)")
     args = parser.parse_args()
 
     source = args.model.resolve()
     if not source.is_file():
-        fail(f"{source} introuvable")
+        fail(f"{source} not found")
     calibration, validation, manifest = corpus(args.corpus)
     source_sha = sha256_file(source)
     stem = f"{source.stem}-int8-{source_sha[:16]}"
@@ -279,9 +279,9 @@ def main() -> int:
 
     model = onnx.load(str(source))
     if len(model.graph.input) != 1 or len(model.graph.output) != 1:
-        fail("un SPAN a une entrée et une sortie")
+        fail("a SPAN has one input and one output")
     input_name = model.graph.input[0].name
-    print(f"{source.name} : {len(calibration)} images de calibration, {len(validation)} de mesure")
+    print(f"{source.name}: {len(calibration)} calibration images, {len(validation)} measurement images")
     data = crops(calibration, args.crop, args.crops, seed=int(source_sha[:8], 16))
     with tempfile.TemporaryDirectory(prefix="kirari-int8-") as work:
         source32, quantized = Path(work) / "source32.onnx", Path(work) / "int8.onnx"
@@ -299,7 +299,7 @@ def main() -> int:
             image = centre(load_rgb(path), width, height)
             a, b = run(reference, image), run(candidate, image)
             scores.append((psnr(a, b), ssim(a, b)))
-            print(f"  {path.name} : PSNR {scores[-1][0]:.2f} dB, SSIM {scores[-1][1]:.4f}")
+            print(f"  {path.name}: PSNR {scores[-1][0]:.2f} dB, SSIM {scores[-1][1]:.4f}")
         target.write_bytes(quantized.read_bytes())
 
     psnr_mean = float(np.mean([s[0] for s in scores]))
@@ -324,8 +324,8 @@ def main() -> int:
             "ssim_worst": min(s[1] for s in scores),
         },
     )
-    print(f"PSNR moyen {psnr_mean:.2f} dB, pire SSIM {min(s[1] for s in scores):.4f} (sans seuil : option de vitesse)")
-    print(f"{target}\nreçu {receipt}")
+    print(f"mean PSNR {psnr_mean:.2f} dB, worst SSIM {min(s[1] for s in scores):.4f} (no threshold: a speed option)")
+    print(f"{target}\nreceipt {receipt}")
     return 0
 
 

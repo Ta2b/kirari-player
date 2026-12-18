@@ -37,7 +37,7 @@ def linear_to_pq(linear):
 
 
 def nits_to_pq(nits):
-    """Inverse de l'EOTF PQ : nits vers code [0, 1]."""
+    """Inverse of the PQ EOTF: nits to code [0, 1]."""
     return linear_to_pq(np.asarray(nits, dtype=np.float64) / PQ_PEAK_NITS)
 
 
@@ -57,7 +57,7 @@ def read_ppm16(path, strict16=True):
         while data[i:i + 1].isspace():
             i += 1
         if i >= len(data):  # b"" is not whitespace: without this bound, a truncated header looped forever
-            raise ValueError(f"{path} : en-tête PPM tronqué")
+            raise ValueError(f"{path}: truncated PPM header")
         if data[i:i + 1] == b"#":
             while data[i:i + 1] not in (b"\n", b""):
                 i += 1
@@ -66,15 +66,15 @@ def read_ppm16(path, strict16=True):
         while j < len(data) and not data[j:j + 1].isspace():
             j += 1
         if j >= len(data):  # the last field must be followed by whitespace before the pixels
-            raise ValueError(f"{path} : en-tête PPM tronqué")
+            raise ValueError(f"{path}: truncated PPM header")
         fields.append(data[i:j])
         i = j
     i += 1
     if fields[0] != b"P6":
-        raise ValueError(f"{path} : PPM binaire (P6) attendu")
+        raise ValueError(f"{path}: binary PPM (P6) expected")
     width, height, maxval = int(fields[1]), int(fields[2]), int(fields[3])
     if strict16 and maxval != 65535:
-        raise ValueError(f"{path} : PPM 16 bits (P6, 65535) attendu")
+        raise ValueError(f"{path}: 16-bit PPM (P6, 65535) expected")
     dtype = ">u2" if maxval > 255 else "u1"
     pixels = np.frombuffer(data, dtype=dtype, count=width * height * 3, offset=i)
     return pixels.reshape(height, width, 3).astype(np.float64) / maxval

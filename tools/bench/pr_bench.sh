@@ -88,14 +88,14 @@ diff_frames=$(paste "$OUT/A.framemd5" "$OUT/B.framemd5" | awk '$1 != $2' | wc -l
 a1=$(timing A A1); b1=$(timing B B1); b2=$(timing B B2); a2=$(timing A A2)
 install A  # the tree goes back to the base
 {
-  echo "# Banc GPU : $REF ($(cat "$OUT/B.sha")) contre $BASE ($(cat "$OUT/A.sha"))"
+  echo "# GPU bench: $REF ($(cat "$OUT/B.sha")) against $BASE ($(cat "$OUT/A.sha"))"
   echo
-  echo "Clip : $(basename "$CLIP"). Réglages : $(basename "$DATA")."
+  echo "Clip: $(basename "$CLIP"). Settings: $(basename "$DATA")."
   echo
   echo "| | Base | Branche |"
   echo "|---|---|---|"
-  echo "| Images identiques au bit | $same ($diff_frames images différentes sur $(wc -l < "$OUT/A.framemd5")) | |"
-  echo "| Temps GPU des noyaux, ABBA (ms) | $a1, $a2 | $b1, $b2 |"
+  echo "| Bit-identical frames | $same ($diff_frames different frames of $(wc -l < "$OUT/A.framemd5")) | |"
+  echo "| Kernel GPU time, ABBA (ms) | $a1, $a2 | $b1, $b2 |"
   awk -v a1="$a1" -v a2="$a2" -v b1="$b1" -v b2="$b2" \
-    'BEGIN { a = (a1 + a2) / 2; b = (b1 + b2) / 2; if (a > 0) printf "| Écart moyen | | %+.1f %% |\n", 100 * (b - a) / a }'
+    'BEGIN { a = (a1 + a2) / 2; b = (b1 + b2) / 2; if (a > 0) printf "| Mean difference | | %+.1f %% |\n", 100 * (b - a) / a }'
 } | tee "$OUT/rapport.md"

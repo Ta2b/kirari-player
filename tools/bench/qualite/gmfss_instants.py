@@ -355,8 +355,8 @@ def summary(rows, height):
     METHODS = tuple(m for m in dict.fromkeys(METHODS + ("gmfss_demi", "gmfss_neuf", "gmfss_ifnet_rife")) if f"{m}_1" in rows[0])
     gap = rows[0].get("ecart", 3)
     count = sum(len(instants(r)) for r in rows)
-    lines = [f"Taille de travail {height}p, {len(rows)} paires (k, k + {gap}), instants i/{gap} : {count} instants.",
-             "", "| Mouvement (px à la taille de travail) | Instants | " +
+    lines = [f"Working size {height}p, {len(rows)} pairs (k, k + {gap}), instants i/{gap}: {count} instants.",
+             "", "| Motion (px at the working size) | Instants | " +
              " | ".join(f"{m} (dB)" for m in METHODS) + " | gmfss − rife | milieu − gmfss | milieu_rife − gmfss |",
              "|---|---:|" + "---:|" * (len(METHODS) + 3)]
     edges = (0, 15, 30, 45, 60, 90, 1e9)
@@ -365,41 +365,41 @@ def summary(rows, height):
         if not group:
             continue
         mean = {m: float(np.mean([r[f"{m}_{i}"] for r in group for i in instants(r)])) for m in METHODS}
-        label = "toutes" if (lo, hi) == (0, 1e9) else (f"{lo} à {hi}" if hi < 1e9 else f"{lo} et plus")
+        label = "all" if (lo, hi) == (0, 1e9) else (f"{lo} to {hi}" if hi < 1e9 else f"{lo} and more")
         lines.append(f"| {label} | {sum(len(instants(r)) for r in group)} | " + " | ".join(f"{mean[m]:.2f}" for m in METHODS) +
                      f" | {mean['gmfss'] - mean['rife']:+.2f} | {mean['milieu'] - mean['gmfss']:+.2f} | "
                      f"{mean['milieu_rife'] - mean['gmfss']:+.2f} |")
     if "lpips_gmfss_1" in rows[0]:
-        lines += ["", "LPIPS moyen (plus bas : plus proche à l'œil) : " + ", ".join(
+        lines += ["", "Mean LPIPS (lower: closer to the eye): " + ", ".join(
             f"{m} {np.mean([r[f'lpips_{m}_{i}'] for r in rows for i in instants(r)]):.4f}" for m in METHODS)]
-    lines += ["", "Pire bloc 64 × 64, moyenne (dB) : " + ", ".join(
+    lines += ["", "Worst 64 × 64 block, mean (dB): " + ", ".join(
         f"{m} {np.mean([r[f'pire_bloc_{m}_{i}'] for r in rows for i in instants(r)]):.2f}" for m in METHODS)]
     worse = {m: min(r[f"{m}_{i}"] - r[f"gmfss_{i}"] for r in rows for i in instants(r)) for m in METHODS if m != "gmfss"}
-    lines.append("Pire écart d'un instant à GMFSS (dB) : " + ", ".join(f"{m} {v:+.2f}" for m, v in worse.items()))
-    return "\n".join(lines).replace(".", ",") + "\n"
+    lines.append("Worst difference of an instant to GMFSS (dB): " + ", ".join(f"{m} {v:+.2f}" for m, v in worse.items()))
+    return "\n".join(lines) + "\n"
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--video", required=True, help="un extrait 1080p (24 i/s)")
-    p.add_argument("--gmfss", required=True, help="le dossier vsgmfss_fortuna extrait de la roue")
-    p.add_argument("--reseau", required=True, help="rife_v4.25.onnx (11 plans)")
-    p.add_argument("--device", default="cpu", help="cpu ou cuda (GMFSS)")
+    p.add_argument("--video", required=True, help="a 1080p clip (24 fps)")
+    p.add_argument("--gmfss", required=True, help="the vsgmfss_fortuna folder extracted from the wheel")
+    p.add_argument("--reseau", required=True, help="rife_v4.25.onnx (11 planes)")
+    p.add_argument("--device", default="cpu", help="cpu or cuda (GMFSS)")
     p.add_argument("--echelle", type=float, default=1.0,
-                   help="échelle du flot de GMFlow (1 : celle de GMFSS ; 0,5 : le demi-flot du lecteur d'avant)")
-    p.add_argument("--hauteur", type=int, default=720, help="taille de travail")
+                   help="GMFlow flow scale (1: GMFSS's; 0.5: the half flow of the earlier player)")
+    p.add_argument("--hauteur", type=int, default=720, help="working size")
     p.add_argument("--sortie", action="store_true",
-                   help="mesure aussi à 1080p (taille de travail 540) : GMFSS agrandi, la composition après SPAN "
-                        "d'avant 0.10.0, RIFE après SPAN")
-    p.add_argument("--demi", action="store_true", help="ajoute GMFSS au demi-flot (gmfss_demi), celui du lecteur d'avant")
-    p.add_argument("--union-neuf", help="le train_log/ du « new union model » de 98mxr (gmfss_neuf)")
+                   help="also measures at 1080p (working size 540): GMFSS upscaled, the after-SPAN composition "
+                        "from before 0.10.0, RIFE after SPAN")
+    p.add_argument("--demi", action="store_true", help="adds GMFSS at half flow (gmfss_demi), the earlier player's")
+    p.add_argument("--union-neuf", help="the train_log/ of 98mxr's \"new union model\" (gmfss_neuf)")
     p.add_argument("--lpips", action="store_true", help="ajoute LPIPS (pip install lpips)")
     p.add_argument("--ifnet-rife", action="store_true",
-                   help="ajoute union avec son IFNet remplacé par le RIFE de --reseau, sans réentraîner")
-    p.add_argument("--images-dir", help="écrit chaque instant de chaque méthode en PNG, et la vérité")
-    p.add_argument("--ecart", type=int, default=3, help="images d'écart de la paire (3 : vérités à ⅓ et ⅔)")
+                   help="adds union with its IFNet replaced by the RIFE of --reseau, without retraining")
+    p.add_argument("--images-dir", help="writes each instant of each method as PNG, and the truth")
+    p.add_argument("--ecart", type=int, default=3, help="frames between the pair (3: truths at ⅓ and ⅔)")
     p.add_argument("--suites", type=int, default=40)
-    p.add_argument("--images", type=int, default=740, help="images lues au début de l'extrait")
+    p.add_argument("--images", type=int, default=740, help="frames read at the start of the clip")
     p.add_argument("--json")
     p.add_argument("--md")
     args = p.parse_args()
@@ -431,10 +431,10 @@ def main():
     text = summary(rows, args.hauteur)
     if args.sortie:
         hi = ("haut_gmfss_bilineaire", "haut_compose", "haut_rife")
-        text += "\nÀ la sortie 1080p (vraies images 1080p comme sources agrandies), moyenne (dB) : " + ", ".join(
-            f"{m} {np.mean([r[f'{m}_{i}'] for r in rows for i in instants(r)]):.2f}".replace(".", ",") for m in hi)
-        text += " ; pire bloc : " + ", ".join(
-            f"{m} {np.mean([r[f'pire_bloc_{m}_{i}'] for r in rows for i in instants(r)]):.2f}".replace(".", ",")
+        text += "\nAt the 1080p output (real 1080p frames as upscaled sources), mean (dB): " + ", ".join(
+            f"{m} {np.mean([r[f'{m}_{i}'] for r in rows for i in instants(r)]):.2f}" for m in hi)
+        text += "; worst block: " + ", ".join(
+            f"{m} {np.mean([r[f'pire_bloc_{m}_{i}'] for r in rows for i in instants(r)]):.2f}"
             for m in hi) + "\n"
     print(text)
     if args.json:

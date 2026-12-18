@@ -205,7 +205,7 @@ class Seuils(unittest.TestCase):
             failures = rapport.check_gates(path, other)  # staying silent made the bench green without a
                                                          # verdict
             self.assertEqual(len(failures), 1)
-            self.assertIn("seuils non appliqués", failures[0])
+            self.assertIn("thresholds not applied", failures[0])
             self.assertEqual(rapport.check_gates(path, other, sans_seuils=True), [])
 
 
@@ -388,9 +388,9 @@ class TuilesPanoramique(unittest.TestCase):
         rows = tuiles_panoramique.subpixel(Double(), frame, 128, (0.25, 1.0, 2.0))
         by = {(d, what.split(" (")[0]): worst for d, what, worst, _, _ in rows}
         for d in (1.0, 2.0):
-            self.assertLess(by[(d, "sortie décalée de 2δ")], 1e-6)
-            self.assertGreater(by[(d, "sortie reprise sans décalage")], 1.0)
-        self.assertGreater(by[(0.25, "sortie reprise sans décalage")], 1.0)
+            self.assertLess(by[(d, "output shifted by 2δ")], 1e-6)
+            self.assertGreater(by[(d, "output recomputed without shift")], 1.0)
+        self.assertGreater(by[(0.25, "output recomputed without shift")], 1.0)
         self.assertEqual(tuiles_panoramique.gate(frame, frame, 8), (0.0, 0.0, 0.0))
 
 

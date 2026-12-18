@@ -17,7 +17,7 @@ ref_a=${1:?révision A attendue}
 ref_b=${2:?révision B attendue}
 out=${3:?dossier de sortie attendu}
 shift 3
-(($# > 0)) || { echo "au moins une vidéo attendue" >&2; exit 2; }
+(($# > 0)) || { echo "at least one video expected" >&2; exit 2; }
 mkdir -p "$out/bandes"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -90,6 +90,6 @@ for video in "$@"; do
       strip "$video" "$fps" "$frame" "$out/bandes/$name-$frame-$side.jpg"
     done
   done
-  echo "$name : A $(wc -l < "$out/$name.a") coupes, B $(wc -l < "$out/$name.b") coupes"
+  echo "$name: A $(wc -l < "$out/$name.a") cuts, B $(wc -l < "$out/$name.b") cuts"
 done
-echo "désaccords : $(($(wc -l < "$out/desaccords.tsv") - 1)) (bandes dans $out/bandes)"
+echo "disagreements: $(($(wc -l < "$out/desaccords.tsv") - 1)) (strips in $out/bandes)"
