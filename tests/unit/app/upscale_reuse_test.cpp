@@ -1,5 +1,5 @@
-// La reprise de SPAN sur les dessins tenus (upscale_reuse.h) : la règle seule, puis l'étage en SPAN seul sur
-// le banc sans GPU (une série longue contre l'ancre, une image abîmée).
+// Reusing SPAN on held drawings (upscale_reuse.h): the rule alone, then the stage in SPAN alone on the rig
+// without a GPU (a long series against the anchor, a damaged frame).
 #include "chain/run/upscale_reuse.h"
 
 #include <cstdint>
@@ -26,17 +26,17 @@ TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul"
   };
 
   SpanReuse r;
-  // Première reprise sur la paire seule (la précédente est l'ancre), puis contre l'ancre jusqu'à la limite.
+  // First reuse on the pair alone (the previous one is the anchor), then against the anchor up to the limit.
   CHECK(r.decide(base) == ReuseKind::Whole);
   for (int k = 1; k < SpanReuse::kMaxInRow; ++k) CHECK(r.decide(with(still)) == ReuseKind::Whole);
-  CHECK(r.decide(with(still)) == ReuseKind::Compute);  // la 25e : rafraîchie
+  CHECK(r.decide(with(still)) == ReuseKind::Compute);  // the 25th: refreshed
   CHECK(r.in_row() == 0);
   CHECK(r.decide(with(moved)) == ReuseKind::Compute);
-  // Sans mesure contre l'ancre : deux de suite au plus.
+  // Without a measurement against the anchor: two in a row at most.
   CHECK(r.decide(base) == ReuseKind::Whole);
   CHECK(r.decide(base) == ReuseKind::Whole);
   CHECK(r.decide(base) == ReuseKind::Compute);
-  // Une image abîmée est calculée et ne sert pas d'ancre ; un saut ou une sortie perdue coupe la série.
+  // A damaged frame is computed and does not serve as an anchor; a seek or a lost output cuts the series.
   ReuseFacts corrupt = base;
   corrupt.corrupt = true;
   CHECK(r.decide(corrupt) == ReuseKind::Compute);
@@ -48,10 +48,10 @@ TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul"
   ReuseFacts lost = with(still);
   lost.has_output = false;
   CHECK(r.decide(lost) == ReuseKind::Compute);
-  // L'ancre copiée ne vaut que pour sa série : un arrêt ou une série imposée (Smooth) la périme.
+  // The copied anchor only applies to its series: a stop or an imposed series (Smooth) makes it stale.
   CHECK(r.decide(base) == ReuseKind::Whole);
   r.anchor_kept();
-  CHECK(r.decide(with(moved)) == ReuseKind::Compute);  // arrêt à l'ancre
+  CHECK(r.decide(with(moved)) == ReuseKind::Compute);  // stop at the anchor
   CHECK_FALSE(r.anchor_ready());
   r.anchor_kept();
   r.force();
@@ -62,11 +62,11 @@ TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul"
   CHECK(r.summary().starts_with("SPAN repris : 29 sur 37 images"));
   CHECK(r.summary().contains("à l'ancre 1,"));
   CHECK(r.summary().ends_with("jusqu'à 0.7 1, 1 1, 1.5 0, 2 0, 3 0, 5 1, au-delà 0"));
-  r.enabled = false;  // le banc de rejeu
+  r.enabled = false;  // the replay rig
   CHECK(r.decide(with(still)) == ReuseKind::Compute);
 
-  // L'étage, SPAN seul : 2 à 6 tiennent le dessin de 1 (la paire mesurée en avance, puis l'ancre 1), 7
-  // bouge ; 8 est abîmée et calculée, 9 tient 8 mais ne la reprend pas.
+  // The stage, SPAN alone: 2 to 6 hold 1's drawing (the pair measured ahead, then anchor 1), 7 moves; 8 is
+  // damaged and computed, 9 holds 8 but does not reuse it.
   {
     Rig rig;
     for (std::uint32_t k = 2; k <= 6; ++k) {

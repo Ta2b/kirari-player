@@ -1,8 +1,8 @@
-// Banc de l'étage gpu (upscale_stage.h) sans GPU : un backend factice dont les noyaux et les
-// moteurs enregistrent leurs appels au lieu de calculer, les mesures de chaque paire dictées par
-// le test, des images hôte vides, et une boîte de main qui garde les RingFrame reçus. Ce qui se
-// teste : le nombre de sorties par image, leurs pts et leurs sources, coupes et dessins tenus,
-// le facteur changé en direct, le seek, le protocole des slots et des sémaphores.
+// Rig for the gpu stage (upscale_stage.h) without a GPU: a fake backend whose kernels and engines record
+// their calls instead of computing, each pair's measurements dictated by the test, empty host frames, and a
+// main box that keeps the RingFrames received. What is tested: the number of outputs per frame, their pts and
+// their sources, cuts and held drawings, the factor changed live, the seek, the protocol of slots and
+// semaphores.
 #pragma once
 
 #include <atomic>
@@ -31,13 +31,13 @@
 
 namespace kirari::app::play::test {
 
-// Un moteur nommé par ses entrées et sorties ; l'étage ne fait que l'enfiler.
+// An engine named by its inputs and outputs; the stage only queues it.
 class FakeEngine final : public gpu::Engine {
  public:
   FakeEngine(std::string name, std::vector<std::string> inputs, std::vector<std::string> outputs)
       : name_(std::move(name)), inputs_(std::move(inputs)), outputs_(std::move(outputs)) {}
   const std::string& name() const { return name_; }
-  // Ce que l'étage annonce de l'encodage gardé (RIFE fusionné) : même paire, paire qui suit.
+  // What the stage announces about the kept encoding (fused RIFE): same pair, next pair.
   void next_times_only() override { ++times_only_; }
   void next_pair_follows() override { ++follows_; }
   int times_only() const { return times_only_; }
@@ -46,13 +46,13 @@ class FakeEngine final : public gpu::Engine {
   bool next_gmfss_pair(bool follows) override { return gmfss_reuse_ && follows; }
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
-  // Les tuiles qui bougent : la grille offerte (aucune par défaut) ; chaque demande acceptée garde le tenseur
-  // de sa sortie d'avant (0 : nul), lu par le test une fois l'étage arrêté.
+  // Moving tiles: the grid offered (none by default); each accepted request keeps the tensor of its previous
+  // output (0: null), read by the test once the stage is stopped.
   void offer_tiles(const kernels::SpanTileGrid& grid) { grid_ = grid; }
   kernels::SpanTileGrid span_tile_grid() const override { return grid_; }
   bool next_span_tiles(std::span<const std::uint8_t> core, int /*shift_x*/, int /*shift_y*/,
                        const gpu::Tensor* previous) override {
-    if (!grid_.usable() || core.empty()) return false;  // vide : une demande annulée
+    if (!grid_.usable() || core.empty()) return false;  // empty: a cancelled request
     tiles_from_.push_back(previous != nullptr ? previous->handle : 0U);
     return true;
   }
@@ -69,68 +69,68 @@ class FakeEngine final : public gpu::Engine {
   int follows_ = 0;
 };
 
-// Une écriture du ring, telle que le backend l'a reçue.
+// A ring write, as the backend received it.
 struct RingWritten {
   std::uint32_t slot = 0;
   std::uint64_t wait_value = 0;
   std::uint64_t signal_value = 0;
 };
 
-// Une écriture YUV de l'export (write_yuv), telle que le backend l'a reçue.
+// An export YUV write (write_yuv), as the backend received it.
 struct YuvWritten {
-  std::uintptr_t luma = 0;  // l'image de la cible
+  std::uintptr_t luma = 0;  // the target's frame
   std::uint64_t done_value = 0;
 };
 
-// Le backend et ses noyaux : chaque appel va dans le journal (« ingest 3 », « engine span »,
-// « rife_input »…), les mesures d'une paire viennent du test par l'identité des images ingérées
-// dans les tenseurs mesurés, tout le reste réussit sans rien calculer.
+// The backend and its kernels: each call goes into the log ("ingest 3", "engine span", "rife_input"…), a
+// pair's measurements come from the test through the identity of the frames ingested into the measured
+// tensors, everything else succeeds without computing anything.
 class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
  public:
-  // Mesures de la paire (left, right) ; sans entrée, une paire qui bouge (ni coupe ni dessin tenu).
+  // Measurements of the pair (left, right); without an entry, a moving pair (neither cut nor held drawing).
   void score(SourceId left, SourceId right, double scene_score, std::uint32_t worst_block);
-  // L'écart de chaque bloc (PairScores::blocks), donné à chaque paire mesurée ; vide par défaut.
+  // The difference of each block (PairScores::blocks), given to each measured pair; empty by default.
   void offer_blocks(std::vector<std::uint32_t> blocks, std::uint32_t cols) {
     const std::scoped_lock lock(mutex_);
     blocks_ = std::move(blocks);
     blocks_x_ = cols;
   }
-  // scores_start et scores_take offerts ; faux : refusés comme par un backend qui ne les a pas.
+  // scores_start and scores_take offered; false: refused as by a backend that lacks them.
   void offer_ahead(bool on) { ahead_ = on; }
-  // scores_take refuse chaque relecture (VendorCallFailed), comme une mesure perdue par le backend.
+  // scores_take refuses each read-back (VendorCallFailed), like a measurement lost by the backend.
   void refuse_scores_take(bool on) { refuse_take_ = on; }
-  // Le nombre de voies de calcul que disent les capacités ; 1 par défaut.
+  // The number of compute lanes the capabilities give; 1 by default.
   void offer_lanes(int lanes) { lanes_ = lanes; }
-  // Cette image est refusée à l'ingestion (VendorCallFailed).
+  // This frame is refused at ingestion (VendorCallFailed).
   void refuse_ingest(SourceId id) { refused_ = id; }
-  // Ce moteur (« span », « rife »…) refuse chaque lancement (VendorCallFailed).
+  // This engine ("span", "rife"…) refuses each launch (VendorCallFailed).
   void refuse_engine(std::string name) {
     const std::scoped_lock lock(mutex_);
     refused_engine_ = std::move(name);
   }
-  // rife_pair offert ; faux par défaut : refusé comme par un backend qui ne l'a pas.
+  // rife_pair offered; false by default: refused as by a backend that lacks it.
   void offer_rife_pair(bool on) { rife_pair_ = on; }
-  // BackendCaps::ring_targets : warp_blend_ring et les autres écrivent le slot (written()) au lieu
-  // d'un tenseur ; faux par défaut.
+  // BackendCaps::ring_targets: warp_blend_ring and the others write the slot (written()) instead of a tensor;
+  // false by default.
   void offer_ring_targets(bool on) { ring_targets_ = on; }
-  // BackendCaps::yuv_targets : write_yuv écrit la cible (yuv_written()) et la signale aussitôt ;
-  // faux par défaut.
+  // BackendCaps::yuv_targets: write_yuv writes the target (yuv_written()) and signals it at once; false by
+  // default.
   void offer_yuv_targets(bool on) { yuv_targets_ = on; }
-  // Le débandage à l'ingestion ; faux par défaut.
+  // Debanding at ingestion; false by default.
   void offer_deband_on_ingest(bool on) { grade_ = on; }
   bool debands_on_ingest() const override { return grade_; }
-  // Le mouvement maximal que rendent flow_max_now et flow_max_take, en pixels ; 0 par défaut.
+  // The maximum motion flow_max_now and flow_max_take return, in pixels; 0 by default.
   void motion_max(float pixels) {
     const std::scoped_lock lock(mutex_);
     motion_max_ = pixels;
   }
 
   std::vector<std::string> log() const;
-  std::size_t count(std::string_view entry) const;  // entrées du journal égales à entry
-  // Le même journal, chaque entrée précédée de la voie où elle a été enfilée (« measure ingest 3 »,
-  // « upscale engine span », « interpolate rife_input »).
+  std::size_t count(std::string_view entry) const;  // log entries equal to entry
+  // The same log, each entry preceded by the lane it was queued on ("measure ingest 3", "upscale engine
+  // span", "interpolate rife_input").
   std::vector<std::string> laned() const;
-  // Le tenseur écrit par chaque appel de rife_crop ou rife_input, dans l'ordre.
+  // The tensor written by each call of rife_crop or rife_input, in order.
   std::vector<std::uintptr_t> targets(std::string_view entry) const;
   std::vector<RingWritten> written() const;
   std::vector<YuvWritten> yuv_written() const;
@@ -156,13 +156,13 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     lane_ = lane;
   }
-  gpu::Lane lane() const {  // la voie des appels suivants
+  gpu::Lane lane() const {  // the lane of the following calls
     const std::scoped_lock lock(mutex_);
     return lane_;
   }
   std::expected<void, Refusal> enqueue(gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
                                        std::span<gpu::Tensor> outputs) override;
-  // Note « enqueue_ring » puis le chemin commun (enqueue et write_ring, chacun dans le journal).
+  // Notes "enqueue_ring" then the common path (enqueue and write_ring, each in the log).
   std::expected<void, Refusal> enqueue_ring(gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
                                             std::span<gpu::Tensor> outputs,
                                             const gpu::RingTarget& target) override {
@@ -175,7 +175,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   // gpu::KernelOps
   std::expected<void, Refusal> ingest(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                       const gpu::Tensor& rgb) override;
-  // La sortie porte l'image de l'entrée, comme SPAN (l'ancre de la reprise, upscale_reuse.h).
+  // The output carries the input's frame, like SPAN (the resume anchor, upscale_reuse.h).
   std::expected<void, Refusal> resample(const gpu::Tensor& in, kernels::Filter filter,
                                         const gpu::Tensor& out) override;
   std::expected<void, Refusal> gmfss_frames(const gpu::Tensor& a, const gpu::Tensor& b,
@@ -183,12 +183,12 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     note_pair(a, b, gmfss_pairs_);
     return note("gmfss_frames");
   }
-  // Les deux sources de chaque entrée du graphe « paire » de GMFSS, dans l'ordre.
+  // The two sources of each input of GMFSS's "pair" graph, in order.
   std::vector<std::pair<std::uint32_t, std::uint32_t>> gmfss_pairs() const {
     const std::scoped_lock lock(mutex_);
     return gmfss_pairs_;
   }
-  // L'instant de chaque lot de splats (soft_splat_fill), dans l'ordre.
+  // The instant of each splat batch (soft_splat_fill), in order.
   std::expected<void, Refusal> soft_splat_fill(std::span<const gpu::KernelOps::SplatJob> jobs,
                                                const gpu::Tensor& /*time*/, float t) override {
     if (jobs.size() != 8)
@@ -213,13 +213,13 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     note_t(warp_ts_, t);
     return note("warp_blend");
   }
-  // Les images (left, right) que lit chaque warp, dans l'ordre : celles ingérées dans a et b, ou passées
-  // par SPAN jusqu'à eux ; 0 pour un tenseur sans image.
+  // The frames (left, right) each warp reads, in order: those ingested into a and b, or passed through SPAN
+  // up to them; 0 for a tensor without a frame.
   std::vector<std::pair<std::uint32_t, std::uint32_t>> warp_pairs() const {
     const std::scoped_lock lock(mutex_);
     return warp_pairs_;
   }
-  // L'instant de chaque warp_blend, dans l'ordre.
+  // The instant of each warp_blend, in order.
   std::vector<float> warp_ts() const {
     const std::scoped_lock lock(mutex_);
     return warp_ts_;
@@ -232,7 +232,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     note_pair(a, b);
     return note("rife_input", input.handle);
   }
-  // Les deux sources de chaque rife_input, dans l'ordre (0 : un tenseur qui n'a pas été ingéré).
+  // The two sources of each rife_input, in order (0: a tensor that was not ingested).
   std::vector<std::pair<std::uint32_t, std::uint32_t>> rife_pairs() const {
     const std::scoped_lock lock(mutex_);
     return rife_pairs_;
@@ -241,7 +241,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     note_t(rife_ts_, t);
     return note("rife_time");
   }
-  // L'instant de chaque entrée de RIFE (rife_input, rife_time), dans l'ordre.
+  // The instant of each RIFE input (rife_input, rife_time), in order.
   std::vector<float> rife_ts() const {
     const std::scoped_lock lock(mutex_);
     return rife_ts_;
@@ -251,7 +251,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     if (!rife_pair_) return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_pair : absent"});
     return note("rife_pair", input.handle);
   }
-  // La hauteur des deux images de chaque mesure de paire, dans l'ordre (A09-18).
+  // The height of the two frames of each pair measurement, in order.
   std::vector<int> scored_heights() const {
     const std::scoped_lock lock(mutex_);
     return scored_heights_;
@@ -310,10 +310,9 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
  private:
   using PairKey = std::pair<std::uint32_t, std::uint32_t>;
   std::expected<void, Refusal> note(std::string entry, std::uintptr_t target = 0);
-  // Comme write_ring : entry au journal et l'écriture du slot dans written() ; refusé sans
-  // offer_ring_targets.
+  // Like write_ring: entry in the log and the slot write in written(); refused without offer_ring_targets.
   std::expected<void, Refusal> note_ring(std::string entry, const gpu::RingTarget& ring);
-  void push(std::string entry);  // sous le verrou
+  void push(std::string entry);  // under the lock
   gpu::PairScores scores_of(const gpu::Tensor& a, const gpu::Tensor& b);
 
   void note_t(std::vector<float>& into, float t) {
@@ -349,7 +348,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   gpu::Lane lane_ = gpu::Lane::Upscale;
   std::vector<RingWritten> written_;
   std::vector<YuvWritten> yuv_written_;
-  std::map<std::uintptr_t, SourceId> ingested_;  // tenseur → dernière image ingérée dedans
+  std::map<std::uintptr_t, SourceId> ingested_;  // tensor → last frame ingested into it
   std::map<PairKey, gpu::PairScores> scores_;
   std::vector<std::uint32_t> blocks_;
   std::uint32_t blocks_x_ = 0;
@@ -370,11 +369,11 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::string refused_engine_;
 };
 
-// La boîte de main : les RingFrame dans l'ordre, et l'attente qu'il en arrive n.
+// main's box: the RingFrames in order, and the wait for n of them to arrive.
 class FrameRecord final : public RingSink {
  public:
   bool try_push(const RingFrame& frame) override;
-  // Vrai dès que n images sont arrivées ; faux après le délai.
+  // True as soon as n frames have arrived; false after the timeout.
   bool wait_for(std::size_t n, std::chrono::milliseconds timeout) const;
   std::vector<RingFrame> frames() const;
 
@@ -384,33 +383,33 @@ class FrameRecord final : public RingSink {
   std::vector<RingFrame> frames_;
 };
 
-// Une image hôte vide de la taille donnée : le backend factice n'en lit pas les pixels.
+// An empty host frame of the given size: the fake backend does not read its pixels.
 DecodedFrame host_frame(std::uint32_t id, int width, int height, std::int64_t pts_us,
                         std::uint32_t epoch = 0);
 
-// L'étage et ce qui l'entoure : le backend, la boîte de main, les refus rapportés, les crédits
-// rendus au thread source.
+// The stage and what surrounds it: the backend, main's box, the refusals reported, the credits returned to
+// the source thread.
 struct StageRig {
   FakeBackend backend;
   FrameRecord sink;
-  std::vector<Refusal> refusals;  // sous le verrou de refusals_mutex
+  std::vector<Refusal> refusals;  // under refusals_mutex's lock
   std::mutex refusals_mutex;
   std::atomic<std::uint32_t> credits{0};
   std::unique_ptr<VideoStage> stage;
 
   VideoStageInit init(const MasterClock* clock = nullptr);
   static std::vector<RingSlotDesc> slots(std::uint32_t count, int width, int height);
-  // Pousse l'image, en réessayant tant que l'étage est plein ; faux après le délai.
+  // Pushes the frame, retrying while the stage is full; false after the timeout.
   bool push(DecodedFrame frame, std::chrono::milliseconds timeout = std::chrono::seconds(2));
-  // Attend n images dans la boîte, en rendant chaque slot reçu dès son arrivée si release.
+  // Waits for n frames in the box, returning each slot received as soon as it arrives if release.
   bool collect(std::size_t n, bool release = true,
                std::chrono::milliseconds timeout = std::chrono::seconds(20));
-  // Rend les slots des images reçues et pas encore rendues ; combien.
+  // Returns the slots of frames received and not yet returned; how many.
   std::size_t release_all();
   std::vector<Refusal> reported();
 
  private:
-  std::size_t released_ = 0;  // images de la boîte dont le slot est rendu
+  std::size_t released_ = 0;  // box frames whose slot is returned
 };
 
 }  // namespace kirari::app::play::test

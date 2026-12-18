@@ -1,5 +1,5 @@
-// Le tour de boucle après un trou dans le temps (audit 3, C12-09) : veille annoncée, veille vue, gel de la
-// boucle sans pause, GPU refusé ou perdu au réveil.
+// The loop round after a gap in time: announced sleep, seen sleep, loop freeze without a pause, GPU refused
+// or lost on waking.
 #include "app/play/player/after_gap.h"
 
 #include <cstdint>
@@ -27,7 +27,7 @@ constexpr std::int64_t kSourceUs = 41'708;
 constexpr std::int64_t kGapUs = 30'000'000;
 using Health = std::optional<std::expected<void, Refusal>>;
 
-// Une session qui montre une image, l'horloge à 1 s.
+// A session showing a frame, the clock at 1 s.
 struct Rig {
   FrenchUi french;
   FakeStages stages;
@@ -60,7 +60,7 @@ TEST_CASE("C12-09 : veille annoncée, pause et réouverture de la chaîne, sans 
   CHECK_FALSE(out.lost);
   CHECK_FALSE(announced);
   CHECK(rig.session.paused());
-  CHECK_FALSE(rig.sought_exact());  // la chaîne rouverte repart de la position
+  CHECK_FALSE(rig.sought_exact());  // the reopened chain starts again from the position
   CHECK(rig.toast());
 }
 
@@ -71,7 +71,7 @@ TEST_CASE("C31-08 : veille vue au réveil seulement, pause et réouverture de la
                                       Health{std::expected<void, Refusal>{}}, announced, rig.screen.now_us);
   CHECK(out.reopen);
   CHECK(rig.session.paused());
-  CHECK_FALSE(rig.sought_exact());  // la chaîne rouverte repart de la position
+  CHECK_FALSE(rig.sought_exact());  // the reopened chain starts again from the position
   CHECK(rig.toast());
 }
 
@@ -106,10 +106,10 @@ TEST_CASE("C12-09 : GPU refusé au réveil, la chaîne se rouvre ; perdu, la rel
         after_gap_seen(rig.session, rig.controls, kGapUs, true, lost, announced, rig.screen.now_us);
     REQUIRE(out.lost);
     CHECK(out.lost->code == RefusalCode::DeviceLost);
-    CHECK(out.paused);  // C31-01 : la relance garde la pause de la veille
+    CHECK(out.paused);  // the restart keeps the pause from before the sleep
   }
   {
-    // B31-18 : un refus du GPU après un gel, sans veille, rouvre aussi la chaîne, sans pause ni seek.
+    // A GPU refusal after a freeze, without a sleep, also reopens the chain, without a pause or a seek.
     Rig rig;
     bool announced = false;
     const Health refused{std::unexpected(Refusal{RefusalCode::GpuMemoryExhausted, "tampons perdus"})};

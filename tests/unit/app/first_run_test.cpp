@@ -19,14 +19,14 @@ const GpuFacts kRtx{.name = "NVIDIA GeForce RTX 4070 Ti",
                     .vendor = GpuVendor::Nvidia,
                     .vram_bytes = 12 * kGiB,
                     .tensor_cores = true};
-// Les moteurs proposés dépendent du système : ces cas sont ceux de Linux, sur tout hôte.
+// The offered engines depend on the system: these cases are Linux's, on any host.
 const EnginesHere kHere{.os = core::Os::Linux, .on_cuda = true};
 
 const EngineRow* row_of(const FirstRunView& view, core::EngineId id) {
   const auto found = std::ranges::find(view.engines, id, [](const EngineRow& row) { return row.offer.id; });
   return found == view.engines.end() ? nullptr : &*found;
 }
-// La ligne pointe dans la vue : une vue temporaire meurt avant qu'on la lise (ASan).
+// The line points into the view: a temporary view dies before it is read (ASan).
 const EngineRow* row_of(FirstRunView&& view, core::EngineId id) = delete;
 
 }  // namespace
@@ -34,7 +34,7 @@ const EngineRow* row_of(FirstRunView&& view, core::EngineId id) = delete;
 TEST_CASE("Resizable BAR : actif si le tas visible approche la VRAM, inactif à 256 Mo", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   GpuFacts gpu = kRtx;
-  CHECK(rebar_text(gpu).empty());  // le pilote n'expose aucun tas visible
+  CHECK(rebar_text(gpu).empty());  // the driver exposes no visible heap
   gpu.host_visible_vram_bytes = 12ULL << 30U;
   CHECK(rebar_text(gpu) == "actif, 12 Go");
   CHECK(gpu_line(gpu) == "NVIDIA GeForce RTX 4070 Ti · 12 Go · Resizable BAR actif, 12 Go · cœurs Tensor");
@@ -50,12 +50,12 @@ TEST_CASE("Bienvenue : la ligne du GPU suit la langue de l'interface (A25-12)", 
   CHECK(gpu_line(gpu) == "NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores");
   gpu.host_visible_vram_bytes = 256ULL << 20U;
   CHECK(rebar_text(gpu) == "inactive, 256 MB");
-  // L'état ne dépend pas de la langue : le conseil BIOS du journal sort aussi en anglais.
+  // The state does not depend on the language: the log's BIOS advice also comes out in English.
   CHECK(rebar_inactive(gpu));
   gpu.host_visible_vram_bytes = 12ULL << 30U;
   CHECK_FALSE(rebar_inactive(gpu));
   gpu.host_visible_vram_bytes = 0;
-  CHECK_FALSE(rebar_inactive(gpu));  // inconnu : rien à conseiller
+  CHECK_FALSE(rebar_inactive(gpu));  // unknown: nothing to advise
 }
 
 TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
@@ -69,7 +69,7 @@ TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
   CHECK(vulkan->chosen);
   CHECK(on_cuda->chosen);
   CHECK(std::ranges::contains(on_cuda->offer.badges, core::Badge::Recommended));
-  CHECK(view.engines.size() == 2);  // Vulkan et TensorRT seulement
+  CHECK(view.engines.size() == 2);  // Vulkan and TensorRT only
 }
 
 TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run]") {
@@ -101,7 +101,7 @@ TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 dédiées, et Strix Halo", 
   CHECK(amd_matrix_cores("AMD Radeon RX 7600S"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6800 XT"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6500M (RADV NAVI24)"));
-  // Les APU RDNA3 hors Strix Halo : l'instruction, pas la puissance.
+  // RDNA3 APUs other than Strix Halo: the instruction, not the power.
   CHECK(amd_matrix_cores("AMD Radeon 8060S Graphics (RADV GFX1151)"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon 780M Graphics (RADV GFX1103_R1)"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon 890M Graphics (RADV GFX1150)"));
@@ -118,10 +118,11 @@ TEST_CASE("Unités XMX d'Intel : Arc A et B, Lunar Lake ; pas les iGPU Xe-LP ni 
   CHECK(intel_matrix_cores("Intel(R) Graphics (LNL)"));
   CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(tm) Graphics (MTL)"));
   CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(TM) Graphics"));
-  CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(TM) 140T GPU (16GB)"));  // Arrow Lake H : Xe-LPG
+  CHECK_FALSE(intel_matrix_cores("Intel(R) Arc(TM) 140T GPU (16GB)"));  // Arrow Lake H: Xe-LPG
   CHECK_FALSE(intel_matrix_cores("Intel(R) Iris(R) Xe Graphics (TGL GT2)"));
   CHECK_FALSE(intel_matrix_cores("Intel(R) UHD Graphics 770 (ADL-S GT1)"));
-  // Sans matrices coopératives annoncées, rien : le fait les demande en plus du nom (host_facts.cpp).
+  // Without announced cooperative matrices, nothing: the fact requires them in addition to the name
+  // (host_facts.cpp).
   CHECK_FALSE(matrix_units(GpuFacts{.vendor = GpuVendor::Intel}));
   CHECK(matrix_units(GpuFacts{.vendor = GpuVendor::Intel, .xmx = true}));
   CHECK(matrix_units(GpuFacts{.vendor = GpuVendor::Amd, .wmma = true}));
@@ -138,7 +139,7 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
   CHECK(all.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
   CHECK(chosen_line(all) == "Vulkan, CUDA");
 
-  // Décocher TensorRT : Vulkan seul, toujours valide.
+  // Unticking TensorRT: Vulkan alone, always valid.
   for (EngineRow& row : view.engines) {
     if (row.offer.id != core::EngineId::Vulkan) row.chosen = false;
   }
@@ -146,7 +147,7 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
   CHECK(core::validate_settings(vulkan).has_value());
   CHECK(vulkan.chosen_engines == std::vector{core::EngineId::Vulkan});
 
-  // --first-run ensuite : l'écran repart du choix enregistré, pas de la présélection.
+  // --first-run afterwards: the screen starts again from the recorded choice, not from the preselection.
   const FirstRunView again = first_run_view(kRtx, kHere, vulkan);
   const EngineRow* on_cuda = row_of(again, core::EngineId::Cuda);
   REQUIRE(on_cuda != nullptr);
@@ -170,7 +171,7 @@ TEST_CASE("Sans moteur d'inférence, la chaîne garde l'image source et le dit",
   CHECK(plain.hdr_native);
   CHECK(notes.size() == 1);
 
-  // Vulkan seul (AMD, Intel) : SPAN et RIFE passent par le backend Vulkan.
+  // Vulkan alone (AMD, Intel): SPAN and RIFE go through the Vulkan backend.
   notes.clear();
   core::Settings vulkan_only = vulkan;
   vulkan_only.chosen_engines = {core::EngineId::Vulkan};
@@ -225,15 +226,15 @@ TEST_CASE("Résumé : la ligne Moteurs, et le moteur recommandé qui n'est pas p
   const auto both = engines_summary({vulkan, trt});
   REQUIRE(both.size() == 1);
   CHECK(both[0].find("CUDA") != std::string::npos);
-  // Le moteur recommandé pour la carte laissé décoché : dit, la lecture prendrait l'autre (A25-02).
+  // The engine recommended for the card left unticked: stated, playback would take the other.
   trt.chosen = false;
-  CHECK(engines_summary({vulkan, trt}).size() == 1);  // sans badge Recommandé : rien à dire
+  CHECK(engines_summary({vulkan, trt}).size() == 1);  // without the Recommended badge: nothing to say
   trt.offer.badges = {kirari::core::Badge::Recommended};
   const auto unchecked = engines_summary({vulkan, trt});
   REQUIRE(unchecked.size() == 2);
   CHECK(unchecked[0].find("CUDA") == std::string::npos);
   CHECK(unchecked[1].find("CUDA") != std::string::npos);
-  trt.usable = false;  // pas installable ici : rien à cocher, mais la raison se lit (A25-13)
+  trt.usable = false;  // not installable here: nothing to tick, but the reason can be read
   CHECK(engines_summary({vulkan, trt}).size() == 1);
   trt.status = "NVIDIA driver 580 or newer required, you have 575.02";
   const auto locked = engines_summary({vulkan, trt});
@@ -262,15 +263,15 @@ TEST_CASE("Pilote trop ancien ou NVK : TensorRT dit pourquoi (A37-08, A37-11)", 
   gpu.driver = std::to_string((580U << 22U) | (95U << 14U));
   CHECK(cuda_driver_problem(gpu).empty());
 #ifdef __linux__
-  // CUDA 13 demande 580.65 sous Linux : 580.40 ne suffit pas.
+  // CUDA 13 asks for 580.65 on Linux: 580.40 is not enough.
   gpu.driver = std::to_string((580U << 22U) | (40U << 14U));
   CHECK(cuda_driver_problem(gpu).find("580.65") != std::string::npos);
 #else
-  // Et 580.88 sous Windows (B34-07) : 580.82 ne suffit pas.
+  // And 580.88 on Windows: 580.82 is not enough.
   gpu.driver = std::to_string((580U << 22U) | (82U << 14U));
   CHECK(cuda_driver_problem(gpu).find("580.88") != std::string::npos);
 #endif
-  // NVK : la version est celle de Mesa, elle ne se lit pas comme celle de NVIDIA.
+  // NVK: the version is Mesa's, it does not read like NVIDIA's.
   gpu.mesa_nvk = true;
   gpu.driver = std::to_string((25U << 22U) | (2U << 12U));
   CHECK_FALSE(nvidia_driver(gpu));
@@ -304,7 +305,7 @@ TEST_CASE("Assistant déjà fini : le moteur gardé prime sur la présélection 
   saved.chosen_engines = {core::EngineId::Vulkan, core::EngineId::Cuda};
   const FirstRunView kept = first_run_view(kRtx, kHere, saved);
   CHECK(row_of(kept, core::EngineId::Cuda)->chosen);
-  // Pas encore fini : la présélection pour la carte.
+  // Not finished yet: the preselection for the card.
   saved.first_run_done = false;
   saved.chosen_engines = {core::EngineId::Vulkan};
   const FirstRunView fresh = first_run_view(kRtx, kHere, saved);

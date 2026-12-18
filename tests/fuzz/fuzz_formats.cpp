@@ -1,6 +1,6 @@
-// Deux formats lus sur disque : la section [keys] de user.toml (la seule chose que ce fichier garde) et le
-// paquet de poids .span8 du SPAN FP8. Chacun lit des octets quelconques sans plantage ni lecture hors du
-// tampon, et vérifie une propriété.
+// Two formats read from disk: user.toml's [keys] section (the only thing this file keeps) and the .span8
+// weight package of SPAN FP8. Each reads arbitrary bytes without crashing or reading outside the buffer, and
+// checks a property.
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -16,10 +16,10 @@
 
 int kirari::fuzz::keys(const std::uint8_t* data, std::size_t size) {
   const std::string_view text(reinterpret_cast<const char*>(data), size);
-  // La lecture stricte, puis la tolérante : la seconde ne refuse jamais, quoi que le fichier contienne.
+  // The strict read, then the lenient one: the second never refuses, whatever the file contains.
   (void)kirari::core::parse_keys(text);
   const kirari::core::KeysRead read = kirari::core::read_keys(text);
-  // Un raccourci de la carte retrouve son action : une touche n'ouvre pas deux actions.
+  // A shortcut of the map finds its action again: one key does not open two actions.
   for (std::size_t index = 0; index < kirari::core::kActionCount; ++index) {
     const auto action = static_cast<kirari::core::Action>(index);
     if (const auto& chord = read.map.chord(action)) {
@@ -29,17 +29,16 @@ int kirari::fuzz::keys(const std::uint8_t* data, std::size_t size) {
   return 0;
 }
 
-// Les octets reçus d'abord, tels quels (l'en-tête, les refus) ; puis un vrai petit paquet (synthetic) qu'ils
-// abîment, car un paquet valide pèse bien plus que la borne des entrées du pilote de rejeu : le premier octet
-// dit le nombre de blocs (bits 2 à 4), s'il faut couper le paquet (bit 0) et recalculer le CRC après
-// l'abîmage (bit 1, pour atteindre les contrôles qui suivent le CRC : valeurs finies, échelles positives) ;
-// les deux suivants disent où (le bit 7 du premier : dans l'en-tête), le reste s'y mélange par ou exclusif.
+// The received bytes first, as they are (the header, the refusals); then a real small package (synthetic)
+// that they damage, because a valid package weighs much more than the replay driver's input bound: the first
+// byte gives the number of blocks (bits 2 to 4), whether to cut the package (bit 0) and whether to recompute
+// the CRC after the damage (bit 1, to reach the checks that follow the CRC: finite values, positive scales);
+// the next two give where (bit 7 of the first: in the header), the rest is mixed in by exclusive or.
 int kirari::fuzz::span_package(const std::uint8_t* data, std::size_t size) {
   namespace pkg = kirari::gpu::span_fp8;
   const auto raw = pkg::parse({reinterpret_cast<const std::byte*>(data), size});
   if (raw) {
-    // Un paquet lu se réécrit et se relit à l'identique (la lecture a vérifié tailles, CRC et valeurs
-    // finies).
+    // A package read is rewritten and read back identically (the read checked sizes, CRC and finite values).
     const auto again = pkg::parse(pkg::serialize(*raw));
     kirari::fuzz::require(again.has_value(), "un paquet écrit se relit");
   }

@@ -1,4 +1,4 @@
-// La table des polices de l'interface sous Windows (ui_fonts.h) et la taille de l'interface (ui_scale.h).
+// The interface font table on Windows (ui_fonts.h) and the interface size (ui_scale.h).
 #include "app/play/ui/ui_fonts.h"
 
 #include <algorithm>
@@ -23,36 +23,36 @@ std::size_t group_of(std::wstring_view file) {
 }  // namespace
 
 TEST_CASE("Polices de Windows : le coréen et le chinois ont leur police de repli (A24-23)", "[app][ui]") {
-  // La police du bureau d'abord, et la seule sans laquelle on renonce.
+  // The desktop font first, and the only one without which the search gives up.
   CHECK(group_of(L"segoeui.ttf") == 0);
   CHECK(kWindowsFonts[0].required);
   for (std::size_t i = 1; i < kWindowsFonts.size(); ++i) CHECK_FALSE(kWindowsFonts[i].required);
-  // Les polices que Windows 10 et 11 installent toujours pour chaque écriture.
+  // The fonts Windows 10 and 11 always install for each script.
   const std::size_t japanese = group_of(L"YuGothM.ttc");
   const std::size_t korean = group_of(L"malgun.ttf");
   const std::size_t chinese = group_of(L"msyh.ttc");
   REQUIRE(japanese < kWindowsFonts.size());
   REQUIRE(korean < kWindowsFonts.size());
   REQUIRE(chinese < kWindowsFonts.size());
-  // Fusion dans l'ordre : un idéogramme commun garde son dessin japonais.
+  // Merged in order: a common ideogram keeps its Japanese shape.
   CHECK(japanese < chinese);
   CHECK(korean != japanese);
   CHECK(korean != chinese);
-  // Chaque groupe a au moins une police.
+  // Each group has at least one font.
   for (const WindowsFontGroup& group : kWindowsFonts) CHECK(group.files[0] != nullptr);
 }
 
 TEST_CASE("ui_scale : un grand écran laissé à 100 % hors Windows s'agrandit, un choix l'emporte",
           "[app][ui]") {
-  // L'écran 2560×1440 de Fedora 42 sous GNOME à 100 % : 125 %, comme Windows le propose.
+  // Fedora 42's 2560×1440 screen under GNOME at 100%: 125%, as Windows offers.
   CHECK(ui_scale(0, 1.0F, 1440, false) == 1.25F);
   CHECK(ui_scale(0, 1.0F, 2160, false) == 1.5F);
   CHECK(ui_scale(0, 1.0F, 1080, false) == 1.0F);
-  // Une échelle du bureau déjà choisie, ou celle de Windows et macOS, reste.
+  // A desktop scale already chosen, or Windows' and macOS's, stays.
   CHECK(ui_scale(0, 1.5F, 1440, false) == 1.5F);
   CHECK(ui_scale(0, 1.0F, 1440, true) == 1.0F);
-  CHECK(ui_scale(0, 0.0F, 0, false) == 1.0F);  // échelle inconnue
-  // Le choix de l'utilisateur, borné à 100–200 %.
+  CHECK(ui_scale(0, 0.0F, 0, false) == 1.0F);  // unknown scale
+  // The user's choice, bounded to 100–200%.
   CHECK(ui_scale(100, 1.0F, 1440, false) == 1.0F);
   CHECK(ui_scale(175, 1.0F, 1080, true) == 1.75F);
   CHECK(ui_scale(400, 1.0F, 1080, true) == 2.0F);

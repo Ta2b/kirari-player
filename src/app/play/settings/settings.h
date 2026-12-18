@@ -133,7 +133,7 @@ struct PlaySettings : ChainSettings {
   // Interface size in percent (kUiScalePercent, ui_scale.h); 0: automatic, the desktop's scale, larger on a
   // big screen that Linux leaves at 100 %. Taken live.
   int ui_scale = 0;
-  AccentColor accent = AccentColor::Cyan;  // en direct
+  AccentColor accent = AccentColor::Cyan;  // live
   bool system_hdr = false;     // the system's HDR turned on for the duration of playback (Windows only:
                                // windows_hdr.h)
   bool reduce_motion = false;  // "Reduce animations": instant fades and slides (motion.h)

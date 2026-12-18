@@ -1,4 +1,4 @@
-// A14-03 : une édition ordonnée de Matroska jouée dans son ordre, par sauts d'une partie à la suivante.
+// An ordered Matroska edition played in its order, by jumps from one part to the next.
 #include "app/play/session/edition_plan.h"
 
 #include <string>
@@ -18,7 +18,7 @@ using test::FakeScreen;
 using test::FakeStages;
 using test::ring_frame;
 
-// Un récapitulatif à sauter : l'édition joue 2 à 3 s, puis 0 à 1 s, puis 5 à 6 s et 6 à 8 s qui la prolonge.
+// A recap to skip: the edition plays 2 to 3 s, then 0 to 1 s, then 5 to 6 s and 6 to 8 s which extends it.
 const std::vector<PlayPart> kParts{{.start_us = 2'000'000, .end_us = 3'000'000},
                                    {.start_us = 0, .end_us = 1'000'000},
                                    {.start_us = 5'000'000, .end_us = 6'000'000},
@@ -39,15 +39,15 @@ bool nothing(const EditionPlan::Step& step) {
 TEST_CASE("Édition ordonnée : les parties dans l'ordre de l'édition, puis la fin", "[app][chapters]") {
   EditionPlan plan(kParts);
   REQUIRE(plan.active());
-  CHECK(jump_of(plan.shown(0, 40'000)) == 2'000'000);  // le fichier commence avant la première partie
-  CHECK(nothing(plan.shown(0, 40'000)));               // une fois, en attendant l'image du saut
+  CHECK(jump_of(plan.shown(0, 40'000)) == 2'000'000);  // the file starts before the first part
+  CHECK(nothing(plan.shown(0, 40'000)));               // once, while waiting for the jump's frame
   CHECK(nothing(plan.shown(2'000'000, 40'000)));
   CHECK(nothing(plan.shown(2'920'000, 40'000)));
-  CHECK(jump_of(plan.shown(2'960'000, 40'000)) == 0);  // l'image suivante sortirait de la partie
+  CHECK(jump_of(plan.shown(2'960'000, 40'000)) == 0);  // the next frame would leave the part
   CHECK(nothing(plan.shown(0, 40'000)));
   CHECK(jump_of(plan.shown(960'000, 40'000)) == 5'000'000);
   CHECK(nothing(plan.shown(5'000'000, 40'000)));
-  CHECK(nothing(plan.shown(5'960'000, 40'000)));  // 6 à 8 s prolonge 5 à 6 s : sans seek
+  CHECK(nothing(plan.shown(5'960'000, 40'000)));  // 6 to 8 s extends 5 to 6 s: no seek
   CHECK(nothing(plan.shown(6'000'000, 40'000)));
   CHECK(std::holds_alternative<EditionPlan::End>(plan.shown(7'960'000, 40'000)));
 }
@@ -55,12 +55,12 @@ TEST_CASE("Édition ordonnée : les parties dans l'ordre de l'édition, puis la 
 TEST_CASE("Édition ordonnée : un seek va dans la partie qui contient sa cible, ou à la suivante",
           "[app][chapters]") {
   EditionPlan plan(kParts);
-  CHECK(plan.seek(500'000) == 500'000);  // dans la deuxième partie
+  CHECK(plan.seek(500'000) == 500'000);  // in the second part
   CHECK(nothing(plan.shown(500'000, 40'000)));
   CHECK(jump_of(plan.shown(960'000, 40'000)) == 5'000'000);
-  CHECK(plan.seek(4'000'000) == 5'000'000);       // hors de l'édition : la partie suivante dans le fichier
-  CHECK_FALSE(plan.seek(9'000'000).has_value());  // après la dernière : fin
-  CHECK(EditionPlan().seek(9'000'000) == 9'000'000);  // sans édition ordonnée : le fichier
+  CHECK(plan.seek(4'000'000) == 5'000'000);           // outside the edition: the next part in the file
+  CHECK_FALSE(plan.seek(9'000'000).has_value());      // after the last one: end
+  CHECK(EditionPlan().seek(9'000'000) == 9'000'000);  // without an ordered edition: the file
   CHECK(nothing(EditionPlan().shown(9'000'000, 40'000)));
 }
 
@@ -70,7 +70,7 @@ TEST_CASE("Édition ordonnée : une partie jusqu'à la fin du fichier finit avec
   CHECK(nothing(plan.shown(1'000'000, 0)));
   CHECK(jump_of(plan.shown(2'000'000, 0)) == 0);
   CHECK(nothing(plan.shown(0, 0)));
-  CHECK(nothing(plan.shown(60'000'000, 0)));  // la fin du flux finit la lecture
+  CHECK(nothing(plan.shown(60'000'000, 0)));  // the end of the stream ends playback
 }
 
 TEST_CASE("Édition ordonnée : la session saute au début de l'édition et finit après la dernière partie",
@@ -88,9 +88,9 @@ TEST_CASE("Édition ordonnée : la session saute au début de l'édition et fini
   REQUIRE(session.tick(screen.now_us));
   REQUIRE(screen.shown.back().frame);
   CHECK(screen.shown.back().frame->pts_us == 2'000'000);
-  CHECK(session.epoch() == 1);  // dans la partie : pas de saut
+  CHECK(session.epoch() == 1);  // inside the part: no jump
   CHECK_FALSE(session.finished());
-  session.command(cmd::Seek{.target_us = 9'000'000});  // après la dernière partie
+  session.command(cmd::Seek{.target_us = 9'000'000});  // after the last part
   CHECK(session.finished());
 }
 

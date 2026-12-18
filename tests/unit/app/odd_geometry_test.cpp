@@ -18,7 +18,7 @@ TEST_CASE("Une source de taille impaire qui tient sous la moitié de l'UHD ne se
   CHECK(chain_work_size(false, true, source.width, source.height, 1080) == source);
   CHECK(chain_work_size(false, true, source.width, source.height, 0) == source);
   CHECK(chain_work_size(true, true, 1920, 1079, 1080) == WorkSize{1920, 1079});
-  // Une réduction demandée ou nécessaire à la limite UHD garde son comportement.
+  // A reduction requested or needed at the UHD limit keeps its behaviour.
   CHECK(chain_work_size(true, true, 1919, 1079, 1078) == WorkSize{1918, 1078});
   CHECK(chain_work_size(true, true, 1921, 1081, 1080) == WorkSize{1920, 1080});
 
@@ -29,7 +29,7 @@ TEST_CASE("Une source de taille impaire qui tient sous la moitié de l'UHD ne se
   CHECK(logical == ExportSize{3838, 2158});
   CHECK(export_size(logical, {source.width, source.height}, kExportChainHeight) == logical);
   CHECK_FALSE(export_size_problem(logical));
-  // Les graphes AnimeJaNai 2×2 unshuffle sont refusés sans remplissage, pas l'ArtCNN.
+  // AnimeJaNai 2×2 unshuffle graphs are refused without padding, ArtCNN is not.
   CHECK_FALSE(span_unshuffle_fits(kSpanCatalogue[0], source));
   CHECK(span_unshuffle_fits(kSpanCatalogue[0], {1920, 1080}));
   CHECK(span_unshuffle_fits(kLightSpanModel, source));
@@ -50,7 +50,7 @@ TEST_CASE("Une taille d'export exacte ne la transforme pas implicitement en tail
   CHECK(problem->key == kExportOddSizeKey);
   CHECK_FALSE(export_size_problem({1920, 1080}));
   CHECK(export_size_problem({0, 1080}));
-  // Un fichier de sortie pair ne suffit pas : le décodage recadrerait une source impaire avant export.
+  // An even output file is not enough: decoding would crop an odd source before export.
   const auto source_problem = export_source_problem(odd);
   REQUIRE(source_problem);
   CHECK(source_problem->key == kExportOddSourceKey);

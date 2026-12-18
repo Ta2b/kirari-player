@@ -1,4 +1,4 @@
-// B31-01, B08-10 : la veille annoncée passe au thread main, qui met en pause avant qu'elle n'arrive.
+// The announced sleep goes to the main thread, which pauses before it arrives.
 #include "app/play/player/sleep_notice.h"
 
 #include <atomic>
@@ -23,13 +23,13 @@ TEST_CASE("B31-01 : la veille annoncée réveille la boucle et attend sa pause",
   std::atomic<int> wakes{0};
   SleepGate gate(&count, &wakes);
   CHECK_FALSE(gate.take());
-  // Le fil du système annonce la veille et attend.
+  // The system thread announces the sleep and waits.
   auto announced = std::async(std::launch::async, [&] { return gate.announce(2000ms); });
   while (wakes.load() == 0) std::this_thread::sleep_for(1ms);
-  // La boucle, réveillée, prend l'annonce une fois, se met en pause, puis rend la main.
+  // The loop, woken, takes the announcement once, pauses, then returns.
   CHECK(gate.take());
   CHECK_FALSE(gate.take());
-  CHECK(announced.wait_for(20ms) == std::future_status::timeout);  // pas avant la pause
+  CHECK(announced.wait_for(20ms) == std::future_status::timeout);  // not before the pause
   gate.ready();
   CHECK(announced.get());
 }
@@ -39,7 +39,7 @@ TEST_CASE("B31-01 : une boucle qui ne répond pas ne retient pas la veille", "[s
   const auto start = std::chrono::steady_clock::now();
   CHECK_FALSE(gate.announce(30ms));
   CHECK(std::chrono::steady_clock::now() - start < 1s);
-  CHECK_FALSE(gate.take());  // l'annonce échue ne vaut plus au réveil
+  CHECK_FALSE(gate.take());  // the expired announcement no longer applies on waking
 }
 
 TEST_CASE("C2-10 : une deuxième veille attend sa propre pause, pas celle de la première", "[sleep]") {
@@ -50,7 +50,7 @@ TEST_CASE("C2-10 : une deuxième veille attend sa propre pause, pas celle de la 
   CHECK(gate.take());
   gate.ready();
   CHECK(first.get());
-  // La pause de la première veille ne vaut pas pour la seconde : sans nouvelle pause, l'annonce échoit.
+  // The first sleep's pause does not apply to the second: without a new pause, the announcement expires.
   CHECK_FALSE(gate.announce(30ms));
 }
 
@@ -58,7 +58,7 @@ TEST_CASE("C29-06 : un réveil dit par le système se prend une fois et réveill
   std::atomic<int> wakes{0};
   SleepGate gate(&count, &wakes);
   CHECK_FALSE(gate.take_resumed());
-  gate.resumed();  // la veille annulée : couvercle rouvert, un programme l'a empêchée
+  gate.resumed();  // sleep cancelled: lid reopened, a program prevented it
   CHECK(wakes.load() == 1);
   CHECK(gate.take_resumed());
   CHECK_FALSE(gate.take_resumed());

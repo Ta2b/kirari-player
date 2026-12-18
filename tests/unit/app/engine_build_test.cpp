@@ -1,4 +1,4 @@
-// L'instance de construction d'une ouverture (EngineRequest::builder, engine_build.h).
+// An opening's build instance (EngineRequest::builder, engine_build.h).
 #include "app/play/engines/engine_build.h"
 
 #include <chrono>
@@ -20,7 +20,7 @@ using namespace kirari::app::play;
 namespace {
 
 void destroy_fake(gpu::Backend* backend) noexcept {
-  delete backend;  // NOLINT(cppcoreguidelines-owning-memory) : l'instance du test, créée par new
+  delete backend;  // NOLINT(cppcoreguidelines-owning-memory): the test's instance, created by new
 }
 
 std::expected<gpu::Artifact, Refusal> wait_result(EngineBuild& build) {
@@ -34,15 +34,14 @@ std::expected<gpu::Artifact, Refusal> wait_result(EngineBuild& build) {
 
 }  // namespace
 
-// Le verdict des noyaux refusé fait passer la chaîne de CUDA à Vulkan au milieu d'une ouverture : l'instance
-// gardée, créée par l'autre bibliothèque, ne construit pas les moteurs suivants (ils se chargent sous
-// Vulkan).
+// The refused kernel verdict moves the chain from CUDA to Vulkan in the middle of an opening: the kept
+// instance, created by the other library, does not build the next engines (they load under Vulkan).
 TEST_CASE("EngineBuild : une instance d'une autre bibliothèque ne construit pas", "[app][engines]") {
   const std::filesystem::path path(KIRARI_BACKEND_VULKAN);
   if (path.empty() || !std::filesystem::is_regular_file(path)) SKIP("backend Vulkan non construit");
   auto library = BackendLibrary::open(std::span(&path, 1));
   REQUIRE(library);
-  // L'instance d'une autre bibliothèque : un backend factice, qui refuse chaque construction en le disant.
+  // Another library's instance: a fake backend, which refuses each build and says so.
   auto builder = std::make_shared<BackendLibrary::Instance>(
       new app::play::test::FakeBackend(),
       BackendLibrary::Destroy{.destroy = &destroy_fake, .library = nullptr});
@@ -54,7 +53,7 @@ TEST_CASE("EngineBuild : une instance d'une autre bibliothèque ne construit pas
                     .builder = builder});
   REQUIRE(build);
   const auto result = wait_result(**build);
-  // Le modèle n'existe pas : refusé, mais par le backend de la requête (ou à sa création, sans Vulkan).
+  // The model does not exist: refused, but by the request's backend (or at its creation, without Vulkan).
   REQUIRE_FALSE(result);
   CHECK(result.error().detail.find("backend factice") == std::string::npos);
 }

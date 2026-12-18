@@ -1,6 +1,6 @@
-// Producteur « une image à la fois » (chantier 7.6, UpscaleSetup::late_fate) : chaque instant est comparé à
-// l'horloge prédite juste avant son calcul. Ici, l'horloge saute pendant que la paire attend un emplacement :
-// avec late_fate, ses instants passés ne sont ni calculés ni écrits ; sans, ils sortent en retard.
+// "One frame at a time" producer (UpscaleSetup::late_fate): each instant is compared with the clock predicted
+// just before it is computed. Here, the clock jumps while the pair waits for a slot: with late_fate, its past
+// instants are neither computed nor written; without it, they come out late.
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -20,7 +20,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-// Une horloge que le test déplace pendant que le thread gpu la lit.
+// A clock the test moves while the gpu thread reads it.
 struct MovingClock final : MasterClock {
   mutable std::mutex mutex;
   ClockSnapshot value;
@@ -59,14 +59,13 @@ Played play(bool late_fate, bool drba = false) {
   }
   rig.start(std::move(s), &clock);
   rig.feed(1, 1);
-  if (drba) rig.feed(2, 2);              // DistilDRBA attend l'image d'après pour montrer la source 1
-  REQUIRE(rig.collect(1, false));        // le seul emplacement est tenu
-  rig.feed(drba ? 3 : 2, drba ? 3 : 2);  // la paire (1, 2) est préparée à l'heure, puis attend l'emplacement
-  // La paire (1, 2) préparée (entrée de RIFE écrite, ou mesures de la suivante lancées pour DistilDRBA) :
-  // elle attend l'emplacement. Une condition, pas une attente fixe (B40-08) : sous une machine chargée, 150
-  // ms ne suffisaient pas toujours.
+  if (drba) rig.feed(2, 2);              // DistilDRBA waits for the next frame to show source 1
+  REQUIRE(rig.collect(1, false));        // the only slot is held
+  rig.feed(drba ? 3 : 2, drba ? 3 : 2);  // the pair (1, 2) is prepared on time, then waits for the slot
+  // The pair (1, 2) prepared (RIFE input written, or the next one's measurements started for DistilDRBA): it
+  // waits for the slot. A condition, not a fixed wait: on a loaded machine, 150 ms was not always enough.
   REQUIRE(logged(rig, drba ? "scores_start 2 3" : "rife_input"));
-  clock.jump(10'000'000);  // l'horloge passe la paire pendant l'attente
+  clock.jump(10'000'000);  // the clock passes the pair during the wait
   rig.release_all();
   (void)rig.collect(4, true, 400ms);
   rig.stage.reset();
@@ -96,8 +95,8 @@ TEST_CASE("Étage gpu : Rapide garde le SPAN de B quand tous ses intermédiaires
   REQUIRE(rig.collect(1, false));
   REQUIRE(logged(rig, "rife_input"));
 
-  // Les deux instants 46 060 et 66 060 sont en retard. B (80 000) n'a pas de sortie propre sur la
-  // grille ; elle reste toutefois la source gauche de la paire (B, C).
+  // The two instants 46,060 and 66,060 are late. B (80,000) has no output of its own on the grid; it still
+  // stays the left source of the pair (B, C).
   clock.jump(70'000);
   rig.release_all();
   const auto until = std::chrono::steady_clock::now() + 2s;
@@ -121,7 +120,7 @@ TEST_CASE("Étage gpu : Rapide, un instant passé pendant l'attente n'est ni cal
   const Played late = play(true);
   CHECK(late.shape == std::vector<std::string>{"1"});
   CHECK(late.rife == 0);
-  CHECK(late.span == 1);  // la source 2 en retard : sans warp après SPAN, rien ne lit son SPAN
+  CHECK(late.span == 1);  // source 2 late: without a warp after SPAN, nothing reads its SPAN
 }
 
 TEST_CASE("Étage gpu : Rapide, DistilDRBA ne calcule pas non plus un instant déjà passé (A09-07)",
@@ -141,7 +140,7 @@ TEST_CASE("Étage gpu : Rapide sans late_fate, la paire sort quand même, en ret
   INFO("forme " << old.shape.size() << ", rife " << old.rife << ", span " << old.span);
   REQUIRE(old.shape.size() >= 2);
   CHECK(old.shape.front() == "1");
-  CHECK(old.shape[1] == "1-2");  // calculée et écrite après son instant
+  CHECK(old.shape[1] == "1-2");  // computed and written after its instant
   CHECK(old.rife >= 1);
 }
 
@@ -165,7 +164,7 @@ TEST_CASE("Étage gpu : Rapide, le SPAN de B en avance ne force ni passe RIFE ni
   s.warp_after_span = true;
   rig.start(std::move(s), &clock);
   rig.feed(1, 2);
-  REQUIRE(rig.collect(1, false));  // A garde le seul slot
+  REQUIRE(rig.collect(1, false));  // A keeps the only slot
   REQUIRE(logged(rig, "rife_input"));
   const bool enqueued = ahead && source_on_grid;
   if (enqueued) REQUIRE(logged(rig, "engine span", 2));

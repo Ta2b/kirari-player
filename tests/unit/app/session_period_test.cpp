@@ -1,5 +1,5 @@
-// Période de l'écran mesurée (SDL ne la donne pas) : la présentation est à la demande, les
-// intervalles mesurés suivent donc la cadence des images et non celle de l'écran.
+// Measured screen period (SDL does not give it): presentation is on demand, so the measured intervals follow
+// the frame rate and not the screen's.
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -20,22 +20,22 @@ TEST_CASE("Période mesurée : une image à 25 i/s sur 200 Hz part à son heure,
   test::FakeStages stages;
   test::FakeScreen screen;
   test::FakeClock clock;
-  screen.period_us = 5'000;  // chaque présentation avance l'écran de 5 ms
+  screen.period_us = 5'000;  // each presentation moves the screen forward 5 ms
   Session session(SessionConfig{}, stages, screen, clock);
   session.handle(ring_frame(0, 0));
-  REQUIRE(session.tick(screen.now_us));  // amorce : 0 à l'écran
+  REQUIRE(session.tick(screen.now_us));  // priming: 0 on screen
   const std::int64_t start_us = screen.now_us;
   clock.value = {.media_us = 0, .host_us = start_us, .rate = 1.0, .valid = true};
 
   constexpr std::int64_t kFrameUs = 40'000;
   std::int64_t next_pts = kFrameUs;
   std::int64_t last_pts = 0;
-  std::vector<std::int64_t> early_us;     // avance de chaque image neuve sur l'horloge à l'écran
-  std::vector<std::int64_t> interval_us;  // entre deux images neuves, à l'écran
+  std::vector<std::int64_t> early_us;     // how far ahead of the on-screen clock each new frame is
+  std::vector<std::int64_t> interval_us;  // between two new frames, on screen
   std::int64_t last_shown_us = screen.now_us;
   while (last_pts < 40 * kFrameUs) {
     const std::int64_t media_us = screen.now_us - start_us;
-    // gpu garde trois images d'avance, comme le ring.
+    // gpu keeps three frames ahead, like the ring.
     while (next_pts <= media_us + 3 * kFrameUs) {
       session.handle(ring_frame(static_cast<std::uint32_t>(next_pts / kFrameUs % 8), next_pts));
       next_pts += kFrameUs;
@@ -43,7 +43,7 @@ TEST_CASE("Période mesurée : une image à 25 i/s sur 200 Hz part à son heure,
     const std::size_t before = screen.shown.size();
     REQUIRE(session.tick(screen.now_us));
     if (screen.shown.size() == before) {
-      screen.now_us += 1'000;  // rien de présenté : la boucle repasse une milliseconde plus tard
+      screen.now_us += 1'000;  // nothing presented: the loop comes back a millisecond later
       continue;
     }
     REQUIRE(screen.shown.back().frame);
@@ -55,8 +55,8 @@ TEST_CASE("Période mesurée : une image à 25 i/s sur 200 Hz part à son heure,
     last_pts = pts;
   }
   REQUIRE(early_us.size() >= 39);
-  // La médiane des intervalles de présentation valait 40 ms : l'image suivante devenait due une
-  // image trop tôt et les images partaient par paires, 5 ms puis 75 ms.
+  // The median of presentation intervals was 40 ms: the next frame became due one frame too early and frames
+  // left in pairs, 5 ms then 75 ms.
   for (const std::int64_t early : early_us) CHECK(early < kFrameUs / 2);
   for (std::size_t i = 1; i < interval_us.size(); ++i) {
     CHECK(interval_us[i] >= 35'000);
@@ -88,12 +88,12 @@ TEST_CASE("Cadence fixe : la composition n'est gardée que si l'image peut se re
     REQUIRE(!screen.shown.empty());
     return screen.shown.back().redraws;
   };
-  CHECK_FALSE(redraws(6'000, false, 0));       // ni cadence fixe ni plancher : jamais représentée
-  CHECK_FALSE(redraws(6'000, true, 0));        // interpolation au rythme de l'écran : chaque image est neuve
-  CHECK(redraws(41'708, true, 0));             // 24 i/s sur 165 Hz : représentée à chaque période
-  CHECK(redraws(0, true, 0));                  // cadence inconnue : gardée
-  CHECK_FALSE(redraws(6'000, false, 20'833));  // VRR, sortie au-dessus du plancher de 48 Hz
-  CHECK(redraws(41'708, false, 20'833));       // VRR, 24 i/s sous le plancher
+  CHECK_FALSE(redraws(6'000, false, 0));       // neither fixed frame rate nor floor: never presented again
+  CHECK_FALSE(redraws(6'000, true, 0));        // interpolation at the screen's pace: each frame is new
+  CHECK(redraws(41'708, true, 0));             // 24 fps on 165 Hz: presented again at each period
+  CHECK(redraws(0, true, 0));                  // unknown frame rate: kept
+  CHECK_FALSE(redraws(6'000, false, 20'833));  // VRR, output above the 48 Hz floor
+  CHECK(redraws(41'708, false, 20'833));       // VRR, 24 fps below the floor
 }
 
 TEST_CASE("Cadence fixe : une image représentée garde la composition une seconde", "[app][session]") {
@@ -109,17 +109,17 @@ TEST_CASE("Cadence fixe : une image représentée garde la composition une secon
   REQUIRE(session.tick(screen.now_us));
   CHECK_FALSE(screen.shown.back().redraws);
   screen.now_us += 6'000;
-  REQUIRE(session.tick(screen.now_us));  // rien de neuf, la période passée : représentée
+  REQUIRE(session.tick(screen.now_us));  // nothing new, the period passed: presented again
   REQUIRE(screen.shown.size() == 2);
   screen.now_us += 6'000;
   REQUIRE(session.tick(screen.now_us));
-  CHECK(screen.shown.back().redraws);  // une image manquée : la suivante garde sa composition
+  CHECK(screen.shown.back().redraws);  // a missed frame: the next one keeps its composition
   screen.now_us += 1'100'000;
   REQUIRE(session.tick(screen.now_us));
-  CHECK_FALSE(screen.shown.back().redraws);  // plus d'une seconde sans représentation : oubliée
+  CHECK_FALSE(screen.shown.back().redraws);  // more than a second without presenting again: forgotten
   screen.now_us += 6'000;
   REQUIRE(session.tick(screen.now_us));
-  CHECK(screen.shown.back().redraws);  // la représentation d'avant la fait garder de nouveau
+  CHECK(screen.shown.back().redraws);  // the previous re-presentation makes it kept again
 }
 
 }  // namespace kirari::app::play

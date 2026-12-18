@@ -59,7 +59,7 @@ void sleep_until_precise(std::int64_t until_us) {
   const HANDLE timer = owned.handle;
   const std::int64_t room_us = until_us - host_now_us() - kSpinUs;
   LARGE_INTEGER due{};
-  due.QuadPart = -room_us * 10;  // relatif, en 100 ns
+  due.QuadPart = -room_us * 10;  // relative, in 100 ns
   const bool waited = room_us > 0 && timer != nullptr &&
                       SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0) != 0 &&
                       WaitForSingleObject(timer, INFINITE) == WAIT_OBJECT_0;

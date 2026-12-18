@@ -1,5 +1,5 @@
-// Ce que le lecteur lit d'un modèle RIFE : ses plans d'entrée, sur un graphe écrit à la main, et son
-// multiple de remplissage.
+// What the player reads from a RIFE model: its input planes, on a hand-written graph, and its padding
+// multiple.
 #include "app/play/engines/motion_model.h"
 
 #include <cstddef>
@@ -42,7 +42,7 @@ Bytes node(std::initializer_list<std::string_view> inputs, std::string_view outp
   delimited(n, 4, text(op));
   return n;
 }
-// Entrée « input » FP16 1 × 7 × 64 × 64.
+// "input" input, FP16 1 × 7 × 64 × 64.
 Bytes input_info() {
   Bytes shape;
   for (const std::uint64_t d : {1U, 7U, 64U, 64U}) {
@@ -63,7 +63,7 @@ Bytes input_info() {
   return info;
 }
 
-// Un graphe d'un seul nœud, avec l'entrée d'un RIFE v2.
+// A single-node graph, with a RIFE v2's input.
 std::filesystem::path write_rife(const std::filesystem::path& dir) {
   Bytes graph;
   delimited(graph, 1, node({"input", "input"}, "/Add_5_output_0", "Add"));

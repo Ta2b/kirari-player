@@ -29,7 +29,7 @@ if(NOT WIN32 AND NOT IS_SYMLINK "${module}")
   message(FATAL_ERROR "La ressource locale Linux devrait être un lien")
 endif()
 
-# Remplacer un ancien lien SDK par une vraie copie de l'exécutable scellé, sans toucher au SDK.
+# Replace an old SDK link with a real copy of the sealed executable, without touching the SDK.
 stage("${packaged}" "${module}" ON)
 stage("${packaged}" "${app}" ON)
 if(IS_SYMLINK "${module}" OR IS_SYMLINK "${app}")
@@ -42,7 +42,7 @@ if(NOT original_bytes STREQUAL "constructeur du SDK")
   message(FATAL_ERROR "Le SDK original a été modifié")
 endif()
 
-# Une nouvelle configuration qui change le constructeur ne laisse aucune copie périmée.
+# A new configuration that changes the builder leaves no outdated copy.
 file(WRITE "${packaged}" "nouveau constructeur du paquet")
 stage("${packaged}" "${module}" ON)
 stage("${packaged}" "${app}" ON)

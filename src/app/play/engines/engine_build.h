@@ -67,7 +67,7 @@ class EngineBuild {
   std::optional<std::expected<gpu::Artifact, Refusal>> result_;
   float fraction_ = 0.0F;
   std::string stage_ = "démarrage";
-  std::jthread thread_;  // dernier membre
+  std::jthread thread_;  // last member
 };
 
 }  // namespace kirari::app::play

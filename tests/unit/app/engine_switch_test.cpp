@@ -25,7 +25,7 @@ constexpr std::size_t usage(core::Usage u) {
 TEST_CASE("Le moteur d'une bibliothèque se lit à son nom", "[app][engine_switch]") {
   CHECK(engine_of_library("base/kirari_backend_cuda.so") == core::EngineId::Cuda);
   CHECK(engine_of_library("C:/kirari/kirari_backend_vulkan.dll") == core::EngineId::Vulkan);
-  // MIGraphX et OpenVINO, retirés : une ancienne bibliothèque n'est d'aucun moteur, et reconnue retirée.
+  // MIGraphX and OpenVINO, retired: an old library belongs to no engine, and is recognised as retired.
   CHECK_FALSE(engine_of_library("build/libkirari_backend_migraphx.so").has_value());
   CHECK(retired_library("build/libkirari_backend_migraphx.so"));
   CHECK(retired_library("base/kirari_backend_openvino.dll"));
@@ -56,7 +56,7 @@ TEST_CASE("Changer de moteur le choisit, l'installe et le préfère pour SPAN et
   CHECK(on_cuda.preferred[usage(core::Usage::Interpolate)] == core::EngineId::Cuda);
   CHECK(core::validate_settings(on_cuda).has_value());
 
-  // Revenir à Vulkan ne retire pas CUDA : il reste proposé à l'onglet.
+  // Going back to Vulkan does not remove CUDA: it stays offered in the tab.
   const core::Settings back = using_engine(on_cuda, core::EngineId::Vulkan);
   CHECK(back.preferred[usage(core::Usage::Upscale)] == core::EngineId::Vulkan);
   CHECK(back.chosen_engines.size() == 2);
@@ -89,7 +89,7 @@ TEST_CASE("BackendLibrary : une bibliothèque gardée se rend sans rechargement 
   REQUIRE(again);
   CHECK(again->get() == kept);
   again->reset();
-  CHECK_FALSE(BackendLibrary::choose({}, {}));  // le choix relâche les bibliothèques gardées
+  CHECK_FALSE(BackendLibrary::choose({}, {}));  // the choice releases the kept libraries
 }
 
 TEST_CASE("BackendLibrary : créer sans bibliothèque est refusé", "[app][engines]") {

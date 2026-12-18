@@ -1,4 +1,4 @@
-// L'épisode voisin : ordre naturel des noms, extensions vidéo seules, bouts de liste.
+// The neighbouring episode: natural name order, video extensions only, list ends.
 #include "app/play/session/episodes.h"
 
 #include <filesystem>
@@ -43,11 +43,11 @@ TEST_CASE("Épisode voisin : 12 avant 12.5, bonus à part, une seule version (P3
                            "Show - 14.mkv", "Show - NCOP1.mkv", "Show - NCED1.mkv"})
     std::ofstream(dir / name) << "x";
   CHECK(sibling_episode(dir / "Show - 12.mkv", 1) == dir / "Show - 12.5.mkv");
-  CHECK(sibling_episode(dir / "Show - 12.5.mkv", 1) == dir / "Show - 13v2.mkv");  // la v2, une seule fois
+  CHECK(sibling_episode(dir / "Show - 12.5.mkv", 1) == dir / "Show - 13v2.mkv");  // the v2, only once
   CHECK(sibling_episode(dir / "Show - 13v2.mkv", 1) == dir / "Show - 14.mkv");
   CHECK(sibling_episode(dir / "Show - 13.mkv", 1) == dir / "Show - 14.mkv");
   CHECK(sibling_episode(dir / "Show - 14.mkv", -1) == dir / "Show - 13v2.mkv");
-  CHECK_FALSE(sibling_episode(dir / "Show - 14.mkv", 1));  // pas de NCOP après la fin
+  CHECK_FALSE(sibling_episode(dir / "Show - 14.mkv", 1));  // no NCOP after the end
   CHECK(sibling_episode(dir / "Show - NCED1.mkv", 1) == dir / "Show - NCOP1.mkv");
   std::filesystem::remove_all(dir);
 }
@@ -64,7 +64,7 @@ TEST_CASE("Épisode voisin : un mot de bonus dans un titre d'épisode ne le sort
   CHECK(sibling_episode(dir / "Soma - 04 - Le dessert.mkv", 1) == dir / "Soma - 05 - The Menu.mkv");
   CHECK(sibling_episode(dir / "Soma - 05 - The Menu.mkv", 1) == dir / "Soma - 06 - Le duel.mkv");
   CHECK_FALSE(
-      sibling_episode(dir / "Soma - 06 - Le duel.mkv", 1));  // le PV, l'année et le volume : des bonus
+      sibling_episode(dir / "Soma - 06 - Le duel.mkv", 1));  // the PV, the year and the volume: extras
   std::filesystem::remove_all(dir);
 }
 
@@ -75,12 +75,12 @@ TEST_CASE("Épisode voisin : un bonus collé à son numéro n'est pas un épisod
   for (const char* name : {"Show - 11.mkv", "Show - 12.mkv", "Show - CM01.mkv", "Show - PV01.mkv",
                            "Show - Menu01.mkv", "Show - Trailer2.mkv", "Show - CMYK.mkv"})
     std::ofstream(dir / name) << "x";
-  // Après le dernier épisode, l'enchaînement s'arrête au lieu d'ouvrir les publicités et les menus. Un mot
-  // qui commence comme un bonus sans en être un (« CMYK ») reste un titre.
+  // After the last episode, chaining stops instead of opening the commercials and the menus. A word that
+  // starts like an extra without being one ("CMYK") stays a title.
   CHECK(sibling_episode(dir / "Show - 12.mkv", 1) == dir / "Show - CMYK.mkv");
   std::filesystem::remove(dir / "Show - CMYK.mkv");
   CHECK_FALSE(sibling_episode(dir / "Show - 12.mkv", 1));
-  CHECK(sibling_episode(dir / "Show - CM01.mkv", 1) == dir / "Show - Menu01.mkv");  // de bonus en bonus
+  CHECK(sibling_episode(dir / "Show - CM01.mkv", 1) == dir / "Show - Menu01.mkv");  // from extra to extra
   std::filesystem::remove_all(dir);
 }
 

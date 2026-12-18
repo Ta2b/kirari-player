@@ -24,7 +24,7 @@ struct PlayerPaths {
   // default player starts from its grandparent (place_of).
   std::filesystem::path data;
   std::filesystem::path executable;  // the player itself, which registration as the default player names
-  std::filesystem::path engines;     // moteurs construits (sous cache)
+  std::filesystem::path engines;     // built engines (under cache)
   // The folder for heavy data (packages, downloaded models, LUTs); empty: the parent of engines.
   std::filesystem::path heavy;
   // The caches that rebuild themselves (derived models, shots, shader cache); empty: the data folder. Under

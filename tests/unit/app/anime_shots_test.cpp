@@ -1,5 +1,5 @@
-// Méga plan A2 (--anime-shots) : la méthode « HDR anime » décidée par plan, glissée aux coupes
-// (anime_shots.h), et l'exposition reçue par le grade (GradeParams::an_lift).
+// --anime-shots: the "anime HDR" method decided per shot, eased at cuts (anime_shots.h), and the exposure the
+// grade receives (GradeParams::an_lift).
 #include "chain/plan/anime_shots.h"
 
 #include <cmath>
@@ -40,11 +40,12 @@ TEST_CASE("anime par plan : la série est la médiane des APL connues", "[app][a
 
 TEST_CASE("anime par plan : la série des noirs profonds change à une coupe seulement", "[app][anime]") {
   double shown = 0.0;
-  CHECK_FALSE(series_at_cut(40.0, shown, false));  // la pré-analyse l'affine au milieu d'un plan : rien
+  CHECK_FALSE(series_at_cut(40.0, shown, false));  // the pre-analysis refines it in the middle of a shot:
+                                                   // nothing
   CHECK(shown == 0.0);
   CHECK(series_at_cut(40.0, shown, true));
   CHECK(shown == 40.0);
-  CHECK_FALSE(series_at_cut(40.3, shown, true));  // moins de 1 % : rien à refaire
+  CHECK_FALSE(series_at_cut(40.3, shown, true));  // less than 1%: nothing to redo
   CHECK(shown == 40.0);
   CHECK_FALSE(series_at_cut(60.0, shown, false));
   CHECK(series_at_cut(60.0, shown, true));
@@ -56,14 +57,14 @@ TEST_CASE("anime par plan : une coupe change à l'image de coupe, sans glissé a
   CHECK_FALSE(glide.known());
   const AnimeShotLook dark{.light = {.apl_nits = 10.0, .lit = 0.0}};
   const AnimeShotLook bright{.light = {.apl_nits = 90.0, .lit = 0.4}};
-  glide.aim(dark, 1'000'000, true);  // le premier plan
+  glide.aim(dark, 1'000'000, true);  // the first shot
   CHECK(glide.at(1'000'000) == dark);
   CHECK_FALSE(glide.gliding(1'000'000));
-  glide.aim(bright, 2'000'000, true);  // la coupe : aussitôt
+  glide.aim(bright, 2'000'000, true);  // the cut: at once
   CHECK_FALSE(glide.gliding(2'000'000));
   CHECK(glide.at(2'000'000) == bright);
-  // B42-08 : le même plan mieux connu (ou la jointure de deux analyses) glisse vers sa nouvelle valeur ; le
-  // glissé n'avait jamais lieu.
+  // The same shot better known (or the join of two analyses) eases towards its new value; the easing never
+  // used to happen.
   AnimeShotLook better = bright;
   better.light.apl_nits = 70.0;
   glide.aim(better, 2'100'000, false);
@@ -74,13 +75,12 @@ TEST_CASE("anime par plan : une coupe change à l'image de coupe, sans glissé a
   CHECK(half.light.apl_nits > 70.0);
   CHECK_FALSE(glide.gliding(2'100'000 + kAnimeGlideUs));
   CHECK(glide.at(2'100'000 + kAnimeGlideUs) == better);
-  // La même valeur visée de nouveau ne relance rien.
+  // The same target value again restarts nothing.
   glide.aim(better, 2'500'000, false);
   CHECK_FALSE(glide.gliding(2'500'000));
 }
 
-// C41-01 : l'exposition par plan est retirée ; les surfaces gardent le même relèvement quelle que soit la
-// lumière du plan.
+// Per-shot exposure is removed; surfaces keep the same lift whatever the shot's light.
 TEST_CASE("anime par plan : les surfaces gardent le relèvement fixe, quelle que soit la scène",
           "[app][anime]") {
   render::GradeSettings s;
@@ -94,28 +94,28 @@ TEST_CASE("anime par plan : les surfaces gardent le relèvement fixe, quelle que
 
 TEST_CASE("anime par plan : en HDR, la luminosité ne suit ni le plan ni la scène ; en SDR, la marge seule",
           "[app][anime]") {
-  // Retour d'essai de la rc.4 : l'exposition par plan et la marge des éclats selon la scène, amplifiées par
-  // la pile de LUT, faisaient sauter un même décor d'un plan à l'autre. La dalle limite les scènes claires.
+  // Trial feedback: per-shot exposure and the highlight headroom by scene, amplified by the LUT stack, made
+  // the same set jump from one shot to the next. The slab limits bright scenes.
   PlaySettings s;
   s.hdr_native = true;
   const render::GradeChoice still = grade_of(s, 1000);
   REQUIRE(still.pq.has_value());
   REQUIRE(still.sdr_anime.has_value());
-  s.grade_values.scene_light = render::SceneLight{.apl_nits = 150.0, .lit = 0.6};  // une scène très claire
+  s.grade_values.scene_light = render::SceneLight{.apl_nits = 150.0, .lit = 0.6};  // a very bright scene
   const render::GradeChoice bright = grade_of(s, 1000);
   REQUIRE(bright.pq.has_value());
   REQUIRE(bright.sdr_anime.has_value());
   CHECK(bright.pq->an_lift == Approx(render::kAnimeLift));
-  CHECK(bright.pq->fs_apl < 0.0);  // clé inconnue : la marge des éclats au pic
+  CHECK(bright.pq->fs_apl < 0.0);  // unknown key: the highlight headroom at the peak
   CHECK(*bright.pq == *still.pq);
-  // La sortie SDR garde la marge des éclats par plan ; ses surfaces ne bougent pas (C41-01).
+  // SDR output keeps the per-shot highlight headroom; its surfaces do not move.
   CHECK(bright.sdr_anime->an_lift == still.sdr_anime->an_lift);
   CHECK(bright.sdr_anime->tm_white == still.sdr_anime->tm_white);
   CHECK(bright.sdr_anime->tm_top < still.sdr_anime->tm_top);
 }
 
-// C41-10 : la sortie SDR de l'anime n'a pas la pile de LUT (étalonnée pour des codes PQ), la sortie PQ si ;
-// une source HDR n'est pas gradée.
+// The anime's SDR output does not have the LUT stack (calibrated for PQ codes), PQ output does; an HDR source
+// is not graded.
 TEST_CASE("anime : la sortie SDR coupe la pile de LUT, la sortie PQ la garde", "[app][anime]") {
   PlaySettings s;
   s.hdr_native = true;
@@ -124,7 +124,7 @@ TEST_CASE("anime : la sortie SDR coupe la pile de LUT, la sortie PQ la garde", "
   REQUIRE(choice.sdr_anime.has_value());
   bool any_look = false;
   for (const double mix : choice.pq->look_mixes) any_look = any_look || mix > 0.0;
-  CHECK(any_look);  // la pile par défaut
+  CHECK(any_look);  // the default stack
   for (const double mix : choice.sdr_anime->look_mixes) CHECK(mix == 0.0);
   CHECK(choice.sdr_anime->look_pq == 0.0);
   CHECK(choice.sdr_anime->sdr_tm == 1.0);

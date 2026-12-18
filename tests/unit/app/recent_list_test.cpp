@@ -1,4 +1,4 @@
-// La liste « Reprendre » de l'accueil (recent_list.h) : titres nettoyés et temps restant.
+// The home screen's "Continue watching" list (recent_list.h): cleaned titles and remaining time.
 #include "app/play/ui/recent_list.h"
 
 #include <catch2/catch_test_macros.hpp>

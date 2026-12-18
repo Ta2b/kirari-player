@@ -1,5 +1,5 @@
-// Ce que les cas de bout en bout partagent : lire la capture (--snapshot) et les statistiques (--stats) du
-// vrai lecteur, et le lancer.
+// What the end-to-end cases share: reading the real player's capture (--snapshot) and statistics (--stats),
+// and launching it.
 #pragma once
 
 #include <algorithm>
@@ -26,7 +26,7 @@ struct Picture {
   std::vector<unsigned char> rgb;
 };
 
-// Un PPM binaire (P6, 8 bits) comme l'écrit --snapshot.
+// A binary PPM (P6, 8 bits) as --snapshot writes it.
 inline Picture read_ppm(const fs::path& path) {
   std::ifstream in(path, std::ios::binary);
   std::string magic;
@@ -41,11 +41,11 @@ inline Picture read_ppm(const fs::path& path) {
   return in ? picture : Picture{};
 }
 
-// La luma moyenne (BT.709, pleine plage) d'une bande au milieu de la largeur, entre 30 % et 45 % de la
-// hauteur. La barre de lecture, affichée pendant les premières secondes, assombrit le haut de la fenêtre sur
-// 96 px et le bas sur 185 px environ : dans une fenêtre de 360 lignes cette bande est la seule que rien ne
-// couvre. Le centre d'une fenêtre de 180 lignes était sous les deux dégradés (A40-06 : image jugée 38 % plus
-// sombre que la source, et la fourchette du test gravait cet écart).
+// The average luma (BT.709, full range) of a band in the middle of the width, between 30% and 45% of the
+// height. The playback bar, shown during the first seconds, darkens the top of the window over 96 px and the
+// bottom over about 185 px: in a 360-line window this band is the only one nothing covers. The centre of a
+// 180-line window was under both gradients (image judged 38% darker than the source, and the test's range
+// baked in that gap).
 inline double clear_band_luma(const Picture& p) {
   double sum = 0;
   int count = 0;
@@ -60,8 +60,8 @@ inline double clear_band_luma(const Picture& p) {
   return count > 0 ? sum / count : 0;
 }
 
-// Les colonnes « fresh » et « dropped » de --stats : images neuves présentées, et le total des images sautées
-// (cumulé d'une ligne à l'autre).
+// The "fresh" and "dropped" columns of --stats: new frames presented, and the total of skipped frames
+// (cumulative from one line to the next).
 struct Presented {
   int fresh = 0;
   std::int64_t dropped = 0;
@@ -92,10 +92,10 @@ inline Presented read_stats(const fs::path& path) {
 
 struct Run {
   std::int64_t code = -1;
-  std::string output;  // sortie du lecteur, journal compris
+  std::string output;  // the player's output, log included
 };
 
-// Le vrai lecteur, ces arguments tels quels ; sa sortie (journal compris) gardée pour INFO.
+// The real player, these arguments as they are; its output (log included) kept for INFO.
 inline Run run_player(std::vector<std::string> args) {
   Run run;
   const auto exit = kirari::onnx::run_process(
@@ -116,8 +116,8 @@ inline fs::path fresh_dir(const std::string& name) {
   return dir;
 }
 
-// Le clip seul dans le dossier du cas : write_clip range tous les clips ensemble, et un cas sans --seconds
-// enchaînait les autres comme des épisodes suivants (A40-05).
+// The clip alone in the case's folder: write_clip puts all clips together, and a case without --seconds
+// chained the others as next episodes.
 inline fs::path alone(const fs::path& clip, const fs::path& dir) {
   const fs::path copy = dir / clip.filename();
   fs::copy_file(clip, copy, fs::copy_options::overwrite_existing);

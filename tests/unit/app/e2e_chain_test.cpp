@@ -1,6 +1,6 @@
-// B40-04 : la chaîne livrée de bout en bout, sous Vulkan logiciel : un SPAN ×2 et un RIFE synthétiques
-// (écrits ici, sans fichier binaire), l'agencement des étages et l'image juste ; et la matrice de couleur que
-// le flux annonce, BT.601 contre BT.709. Caché ([.e2e]) comme les autres cas du lecteur.
+// The shipped chain end to end, under software Vulkan: a synthetic SPAN ×2 and RIFE (written here, without a
+// binary file), the stage layout and the correct image; and the colour matrix the stream announces, BT.601
+// against BT.709. Hidden ([.e2e]) like the player's other cases.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -31,9 +31,9 @@ void write_model(const fs::path& path, const ModelBuilder& model) {
   std::ofstream(path, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
 }
 
-// Les graphes en FP16, comme les modèles livrés : la chaîne leur donne des tenseurs F16.
-// Un SPAN ×2 d'identité : chaque pixel recopié sur ses quatre sous-pixels (Conv 1×1 vers 12 plans, puis
-// DepthToSpace en CRD, comme les vrais SPAN).
+// The graphs in FP16, like the shipped models: the chain gives them F16 tensors. An identity SPAN ×2: each
+// pixel copied onto its four sub-pixels (1×1 Conv to 12 planes, then DepthToSpace in CRD, like the real
+// SPAN).
 void write_span(const fs::path& path) {
   ModelBuilder m;
   m.input("input", {1, 3, -1, -1}, onnx::kFloat16);
@@ -49,8 +49,8 @@ void write_span(const fs::path& path) {
   write_model(path, m);
 }
 
-// Un RIFE v2 (7 plans : deux images et l'instant) qui rend la moyenne des deux images : sur un plan fixe,
-// l'image interpolée est la source.
+// A RIFE v2 (7 planes: two frames and the instant) that returns the average of the two frames: on a still
+// shot, the interpolated frame is the source.
 void write_rife(const fs::path& path) {
   ModelBuilder m;
   m.input("input", {1, 7, -1, -1}, onnx::kFloat16);
@@ -66,7 +66,7 @@ void write_rife(const fs::path& path) {
   write_model(path, m);
 }
 
-// La moyenne absolue de l'écart entre deux captures, sur la bande que la barre de lecture ne couvre pas.
+// The mean absolute difference between two captures, over the band the playback bar does not cover.
 double band_difference(const Picture& a, const Picture& b) {
   if (a.width != b.width || a.height != b.height) return 255.0;
   double sum = 0;
@@ -86,7 +86,7 @@ double band_difference(const Picture& a, const Picture& b) {
   return count > 0 ? sum / count : 255.0;
 }
 
-// Le plus grand nombre d'images interpolées des lignes « RIFE ×2 : N paires, M interpolées » du journal.
+// The largest number of interpolated frames in the log's "RIFE ×2 : N paires, M interpolées" lines.
 int most_interpolated(const std::string& output) {
   int most = 0;
   for (std::size_t at = output.find(" interpolées"); at != std::string::npos;
@@ -132,15 +132,15 @@ TEST_CASE("Bout en bout : SPAN ×2 et RIFE ×2 synthétiques sous Vulkan, l'imag
   const fs::path rife = dir / "rife_moyenne.onnx";
   write_span(span);
   write_rife(rife);
-  // La chaîne nue (ni SPAN ni RIFE) : la référence.
+  // The bare chain (neither SPAN nor RIFE): the reference.
   std::vector<std::string> bare = base_args(source, dir, dir / "nue.ppm");
   bare.insert(bare.end(), {"--no-upscale", "--rife=0"});
   const Run reference = run_player(bare);
   INFO(reference.output);
   REQUIRE(reference.code == 0);
-  // La chaîne livrée : SPAN puis RIFE ×2, au facteur fixe (pas l'Auto, qui suit l'écran de Xvfb). Le premier
-  // lancement construit les moteurs (la capture peut tomber sur l'écran de préparation), le second les lit
-  // du cache et capture la lecture.
+  // The shipped chain: SPAN then RIFE ×2, at a fixed factor (not Auto, which follows Xvfb's screen). The
+  // first launch builds the engines (the capture may land on the preparation screen), the second reads them
+  // from the cache and captures playback.
   const std::vector<std::string> engines = {"--model=" + kirari::core::to_utf8(span),
                                             "--rife-model=" + kirari::core::to_utf8(rife), "--rife=2"};
   for (const char* name : {"construction.ppm", "chaine.ppm"}) {
@@ -149,20 +149,19 @@ TEST_CASE("Bout en bout : SPAN ×2 et RIFE ×2 synthétiques sous Vulkan, l'imag
     const Run chain = run_player(full);
     INFO(chain.output);
     REQUIRE(chain.code == 0);
-    // Les deux étages ont tourné, sans repli : SPAN chargé, RIFE compté (un plan fixe : dessins tenus).
+    // Both stages ran, without a fallback: SPAN loaded, RIFE counted (a still shot: held drawings).
     CHECK(chain.output.find("moteur SPAN") != std::string::npos);
     CHECK(chain.output.find("RIFE ×2 :") != std::string::npos);
     CHECK(chain.output.find("refusé après la préparation") == std::string::npos);
   }
-  // Un SPAN d'identité et un RIFE qui moyenne deux images égales : l'image est celle de la chaîne nue, à
-  // l'arrondi du rendu 8 bits près (et au filtre de la mise à l'échelle finale, qui part d'une image deux
-  // fois plus grande).
+  // An identity SPAN and a RIFE that averages two equal frames: the image is the bare chain's, within the
+  // 8-bit render's rounding (and the final scaling filter, which starts from an image twice as large).
   const Picture expected = read_ppm(dir / "nue.ppm");
   const Picture got = read_ppm(dir / "chaine.ppm");
   REQUIRE(expected.width > 0);
   REQUIRE(got.width == expected.width);
   CHECK(band_difference(expected, got) < 3.0);
-  // Une image qui change à chaque image (MPEG-4, luma propre à chacune) : RIFE interpole des paires.
+  // An image that changes at every frame (MPEG-4, its own luma for each): RIFE interpolates pairs.
   kirari::media::test::ClipSpec moving{.name = "e2e-chaine-mouvement.mkv",
                                        .codec = kirari::media::test::VideoCodec::Mpeg4,
                                        .width = 320,
@@ -194,8 +193,8 @@ TEST_CASE("Bout en bout : un flux BT.601 se rend en BT.601, pas en BT.709", "[.e
   const auto clip601 = kirari::media::test::write_clip(bt601);
   REQUIRE(clip709);
   REQUIRE(clip601);
-  // Chaque clip dans son dossier : côte à côte, l'un serait l'épisode suivant de l'autre, et la carte «
-  // Épisode suivant » couvrirait la zone mesurée.
+  // Each clip in its own folder: side by side, one would be the other's next episode, and the "Next episode"
+  // card would cover the measured area.
   fs::create_directories(dir / "709");
   fs::create_directories(dir / "601");
   std::vector<std::string> args709 = base_args(alone(*clip709, dir / "709"), dir, dir / "709.ppm");
@@ -214,9 +213,9 @@ TEST_CASE("Bout en bout : un flux BT.601 se rend en BT.601, pas en BT.709", "[.e
   REQUIRE(a.height >= 16);
   REQUIRE(b.width == a.width);
   REQUIRE(b.height == a.height);
-  // Les mêmes YUV (le vert pâle du plan 0) : en BT.709, RVB 155, 238, 151 environ ; en BT.601, 161, 253,
-  // 154. Le vert s'écarte d'une quinzaine : une matrice ignorée (les deux rendus en 709) le laisse à 0.
-  // Sur l'aplat, la moyenne rend la mesure indépendante de la phase du tramage.
+  // The same YUV (plane 0's pale green): in BT.709, RGB about 155, 238, 151; in BT.601, 161, 253, 154. Green
+  // moves by about fifteen: an ignored matrix (both rendered in 709) leaves it at 0. On the flat area, the
+  // average makes the measurement independent of the dither phase.
   std::array<int, 2> delta{};
   for (int y = a.height * 3 / 8 - 4; y <= a.height * 3 / 8 + 4; ++y) {
     for (int x = a.width / 2 - 4; x <= a.width / 2 + 4; ++x) {

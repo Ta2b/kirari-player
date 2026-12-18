@@ -1,4 +1,4 @@
-// Le relevé qui ne tourne que tant qu'on le lit (sample_demand.h).
+// The reading that only runs as long as it is read (sample_demand.h).
 #include "app/play/player/sample_demand.h"
 
 #include <atomic>
@@ -13,7 +13,7 @@ namespace {
 
 using std::chrono::milliseconds;
 
-// Attend qu'une condition devienne vraie, au plus deux secondes.
+// Waits for a condition to become true, at most two seconds.
 template <typename Condition>
 bool eventually(Condition&& condition) {
   for (int i = 0; i < 400; ++i) {
@@ -36,7 +36,7 @@ TEST_CASE("Relevé à la demande : il tourne tant qu'on le lit, dort ensuite, re
       if (!demand.wait(stop, milliseconds(2), milliseconds(60))) break;
     }
   });
-  // L'OSD affiché : il lit sans cesse, les tours s'enchaînent.
+  // The OSD shown: it reads constantly, the rounds follow one another.
   std::jthread reader([&](const std::stop_token& stop) {
     while (!stop.stop_requested()) {
       if (reading) demand.asked();
@@ -45,14 +45,14 @@ TEST_CASE("Relevé à la demande : il tourne tant qu'on le lit, dort ensuite, re
   });
   REQUIRE(eventually([&] { return rounds >= 5; }));
 
-  // L'OSD caché : plus de lecture, le relevé s'endort (au plus un tour encore en route).
+  // The OSD hidden: no more reading, the reading falls asleep (at most one round still under way).
   reading = false;
   std::this_thread::sleep_for(milliseconds(200));
   const int asleep = rounds;
   std::this_thread::sleep_for(milliseconds(300));
   CHECK(rounds <= asleep + 1);
 
-  // Il reparaît : la première lecture réveille le relevé.
+  // It reappears: the first read wakes the reading.
   const int before = rounds;
   demand.asked();
   CHECK(eventually([&] { return rounds > before; }));
@@ -66,7 +66,7 @@ TEST_CASE("Relevé à la demande : l'arrêt réveille un relevé endormi", "[app
     }
     left = true;
   });
-  std::this_thread::sleep_for(milliseconds(50));  // jamais lu : il dort
+  std::this_thread::sleep_for(milliseconds(50));  // never read: it sleeps
   CHECK_FALSE(left);
   sampler.request_stop();
   CHECK(eventually([&] { return left.load(); }));

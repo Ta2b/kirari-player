@@ -47,7 +47,7 @@ TEST_CASE("les étapes se lisent « Étape n sur 3 » et la barre globale ne rec
   }
   CHECK(overall_fraction(BenchStep::Prepare, 0.0F) == 0.0F);
   CHECK(overall_fraction(BenchStep::Explore, 1.0F) == 1.0F);
-  CHECK(overall_fraction(BenchStep::Levels, 7.0F) == overall_fraction(BenchStep::Levels, 1.0F));  // bornée
+  CHECK(overall_fraction(BenchStep::Levels, 7.0F) == overall_fraction(BenchStep::Levels, 1.0F));  // bounded
 }
 
 TEST_CASE("l'avancement partagé rend l'étape, la phrase et la note posées", "[bench_steps]") {
@@ -78,10 +78,10 @@ TEST_CASE("la dernière ligne d'erreur de l'enfant perd son horodatage et son ca
   tail.add("[t] [app] [info] démarrage");
   tail.add("[t] [app] [error] CUDA : mémoire insuffisante");
   tail.add("[t] [app] [info] fermeture");
-  CHECK(tail.problem() == "CUDA : mémoire insuffisante");  // l'erreur, pas la dernière ligne
+  CHECK(tail.problem() == "CUDA : mémoire insuffisante");  // the error, not the last line
   tail.add("[t] [app] [info] encore");
-  tail.add("[t] [app] [info] et encore");  // l'erreur sort des 3 lignes gardées
-  CHECK(tail.problem() == "et encore");    // sans erreur : la dernière ligne
+  tail.add("[t] [app] [info] et encore");  // the error falls outside the 3 lines kept
+  CHECK(tail.problem() == "et encore");    // without an error: the last line
   CHECK(tail.text().contains("encore"));
   CHECK_FALSE(tail.text().contains("CUDA"));
 }
@@ -103,7 +103,7 @@ TEST_CASE("un essai qui n'a rien rendu est toujours expliqué en une phrase", "[
   const std::string slow =
       explain_trial("de préparation", exit(ExitKind::TimedOut, 0), "", std::chrono::seconds(1210));
   CHECK(slow.contains("1210 s"));
-  CHECK(slow.contains("moteur"));  // dit la cause probable : la construction d'un moteur
+  CHECK(slow.contains("moteur"));  // gives the probable cause: an engine build
   CHECK(explain_trial(what, exit(ExitKind::Cancelled, 0), "x", std::chrono::seconds(1)).empty());
   CHECK(explain_trial(what, exit(ExitKind::Exited, 0), "x", std::chrono::seconds(1)).empty());
   CHECK(explain_no_reading(what, "fin").contains("sans mesures lisibles"));
@@ -113,13 +113,12 @@ TEST_CASE("un essai qui n'a rien rendu est toujours expliqué en une phrase", "[
 
 namespace {
 
-// Un faux « kirari » : un script qui rend la lecture du niveau demandé, ou échoue au-dessus d'un niveau.
+// A fake "kirari": a script that returns the playback of the requested tier, or fails above a tier.
 struct FakePlayer {
   fs::path dir = scratch("fake");
   fs::path exe = dir / "kirari";
 
-  // fail_above : les niveaux plus hauts s'arrêtent avec une erreur ; fail_all : tous échouent ; sleepy :
-  // dort.
+  // fail_above: higher tiers stop with an error; fail_all: all fail; sleepy: sleeps.
   FakePlayer(int fail_above, bool fail_all = false, bool sleepy = false) {
     for (int level = 0; level < kTierCount; ++level) {
       const BenchReading reading{.gpu = "RTX 4050 Laptop",
@@ -130,8 +129,8 @@ struct FakePlayer {
                                          .missing = 0,
                                          .lag_p95_us = 1000,
                                          .period_us = 16'667},
-                                 // RIFE ×2 à 48 i/s sur l'écran à 60 Hz : le verdict de la calibration le
-                                 // dit tenu (C07-06).
+                                 // RIFE ×2 at 48 fps on the 60 Hz screen: the calibration's verdict says it
+                                 // holds.
                                  .interval_mean_us = 20'833,
                                  .new_frames = 1200};
       std::ofstream(dir / std::format("lecture-{}.toml", level)) << format_reading(reading);
@@ -222,7 +221,7 @@ TEST_CASE("Banc : l'enfant dit ses événements en JSON, le parent les relit cha
   CHECK(kirari::app::play::parse_bench_event(line) == refusal);
   CHECK(kirari::app::play::parse_bench_event("kirari-bench {\"event\":\"build\",\"futur\":\"x\"}") ==
         ChildBenchEvent{.event = "build"});
-  // Une ligne du journal qui parle de construction ou d'échec n'est pas un événement.
+  // A log line that talks about a build or a failure is not an event.
   CHECK_FALSE(kirari::app::play::parse_bench_event("[app] [info] construction de x.engine"));
   CHECK_FALSE(kirari::app::play::parse_bench_event("kirari-bench {\"event\":\"build\""));
   CHECK_FALSE(kirari::app::play::parse_bench_event("kirari-bench {}"));

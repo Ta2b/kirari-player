@@ -1,6 +1,6 @@
-// Les variantes d'un SPAN : natives (« -fp16c2- », « -fp32n2- ») et INT8 (« -int8- », sous Vulkan) ; leurs
-// noms, l'ordre des crans, les crans offerts. Les variantes FP8 (« -fp8c- », « -fp8- ») et le FP32 de
-// TensorRT (« -fp32- ») ne se lisent plus.
+// A SPAN's variants: native ("-fp16c2-", "-fp32n2-") and INT8 ("-int8-", under Vulkan); their names, the
+// order of the notches, the notches offered. The FP8 variants ("-fp8c-", "-fp8-") and TensorRT's FP32
+// ("-fp32-") are no longer read.
 #include "app/play/engines/span_variants.h"
 
 #include <filesystem>
@@ -26,11 +26,11 @@ TEST_CASE("SPAN : le nom d'une variante native rend son modèle d'origine", "[ap
   CHECK(kind == SpanVariantKind::Fp16Native);
   CHECK(span_variant_source("modele-fp32n2-0123456789abcdef.span8", &kind) == "modele.onnx");
   CHECK(kind == SpanVariantKind::Fp32Native);
-  CHECK_FALSE(span_variant_source("modele-fp16c2-0123456789ABCDEF.span8"));  // écrit en minuscules
+  CHECK_FALSE(span_variant_source("modele-fp16c2-0123456789ABCDEF.span8"));  // written in lower case
   CHECK_FALSE(span_variant_source("modele-fp16c2-0123456789abcde.span8"));
 }
 
-// Les paquets natifs d'un rangement d'avant (-fp16c-, -fp32n-) ne se relisent pas non plus.
+// Native packages from an earlier layout (-fp16c-, -fp32n-) are not read back either.
 TEST_CASE("SPAN : les variantes quantifiées d'avant ne se lisent plus", "[app][span_variants]") {
   for (const std::string_view old :
        {"modele-fp16c-0123456789abcdef.span8", "modele-fp32n-0123456789abcdef.span8",
@@ -44,14 +44,14 @@ TEST_CASE("SPAN : l'ordre des variantes par cran, et les crans offerts", "[app][
   CHECK(span_variant_order(PrecisionTier::Balanced, {.native16 = true}) == std::vector{Fp16Native});
   CHECK(span_variant_order(PrecisionTier::Quality, {.native16 = true}) ==
         std::vector{Fp32Native, Fp16Native});
-  CHECK(span_variant_order(PrecisionTier::Quality, {}).empty());  // le SPAN livré
-  // L'INT8 au cran Performance seulement, sous Vulkan (int8) ; Équilibre reste le FP16.
+  CHECK(span_variant_order(PrecisionTier::Quality, {}).empty());  // the shipped SPAN
+  // INT8 at the Performance notch only, under Vulkan (int8); Balanced stays FP16.
   CHECK(span_variant_order(PrecisionTier::Performance, {.int8 = true}) == std::vector{Int8});
   CHECK(span_variant_order(PrecisionTier::Balanced, {.int8 = true}).empty());
   CHECK(span_variant_order(PrecisionTier::Performance, {}).empty());
   CHECK(span_tiers("2x_AnimeJaNai_HD_V3.1_Sharp1_Balanced.onnx", {.native = true}).quality);
   CHECK_FALSE(span_tiers("2x_AnimeJaNai_HD_V3.1_Sharp1_Balanced.onnx").quality);
-  CHECK_FALSE(span_tiers("1x_ArtCNN_C4F16.onnx", {.native = true}).quality);  // pas un SPAN d'AnimeJaNai
+  CHECK_FALSE(span_tiers("1x_ArtCNN_C4F16.onnx", {.native = true}).quality);  // not an AnimeJaNai SPAN
 }
 
 TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-256 du modèle",
@@ -68,13 +68,13 @@ TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-2
   CHECK_FALSE(span_tiers(span, vulkan).performance);
   CHECK_FALSE(int8_variant(span, derived));
 
-  // Un fichier d'un autre SPAN (autre SHA-256) : offert au menu, refusé au chargement.
+  // A file from another SPAN (another SHA-256): offered in the menu, refused on loading.
   std::ofstream(derived / "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance-int8-0000000000000000.onnx") << "x";
   CHECK(span_tiers(span, vulkan).performance);
-  CHECK_FALSE(span_tiers(span, {.int8_dir = derived}).performance);  // pas sous Vulkan
+  CHECK_FALSE(span_tiers(span, {.int8_dir = derived}).performance);  // not under Vulkan
   CHECK_FALSE(int8_variant(span, derived));
 
-  // Le bon fichier, livré à côté du SPAN.
+  // The right file, shipped next to the SPAN.
   const auto sha = kirari::onnx::sha256_file_known(span);
   REQUIRE(sha);
   const std::filesystem::path shipped = span_variant_path(SpanVariantKind::Int8, span, models, *sha);
@@ -103,15 +103,15 @@ TEST_CASE("ArtCNN natif : la variante FP16 native est la copie « .artcnn » de 
   const auto native = native_variant(SpanVariantKind::Fp16Native, artcnn, dir);
   REQUIRE(native);
   CHECK(native->kind == SpanVariantKind::Fp16Native);
-  CHECK(native->onnx.extension() == ".artcnn");  // le backend la calcule par ses noyaux, sans trtexec
+  CHECK(native->onnx.extension() == ".artcnn");  // the backend computes it with its kernels, without trtexec
   CHECK(native->onnx.parent_path() == dir);
   {
-    // Le flux se ferme avant remove_all : Windows refuse d'effacer un fichier ouvert.
+    // The stream closes before remove_all: Windows refuses to delete an open file.
     std::ifstream copy(native->onnx, std::ios::binary);
     CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
           "graphe ArtCNN");
   }
-  // Rien que le FP16 : les sommes y sont déjà en f32.
+  // Nothing but FP16: sums are already in f32 there.
   CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, dir));
   std::filesystem::remove_all(root);
 }

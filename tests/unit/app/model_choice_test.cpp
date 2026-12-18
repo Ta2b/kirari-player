@@ -26,8 +26,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Un dossier personnel jetable avec le dossier RIFE de l'installation d'AnimeJaNai ; un nom par
-// test, ctest les lançant en parallèle.
+// A throwaway home folder with the RIFE folder of the AnimeJaNai installation; one name per test, since ctest
+// runs them in parallel.
 struct FakeHome {
   std::filesystem::path home;
   std::filesystem::path rife;
@@ -50,7 +50,7 @@ TEST_CASE("Modèle RIFE : le défaut, le choix du menu, la liste du dossier", "[
   PlaySettings settings;
   auto plain = choose_rife_model(PlayOptions{}, fake.home, settings);
   REQUIRE(plain);
-  // 4.26, retiré, reste un fichier du dossier comme un autre : le défaut est 4.22 lite.
+  // 4.26, removed, stays a file of the folder like any other: the default is 4.22 lite.
   CHECK(plain->path == fake.rife / "rife_v4.22_lite.onnx");
   CHECK(plain->default_name == "rife_v4.22_lite.onnx");
   CHECK(plain->available == std::vector<std::string>{"rife_v4.18.onnx", "rife_v4.22_lite.onnx",
@@ -58,13 +58,13 @@ TEST_CASE("Modèle RIFE : le défaut, le choix du menu, la liste du dossier", "[
   settings.rife_model = "rife_v4.22_lite.onnx";
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
   settings.rife_model =
-      "rife_v4.26_heavy.onnx";  // présent mais hors du catalogue réduit (v0.5.1) : le défaut
+      "rife_v4.26_heavy.onnx";  // present but outside the reduced catalogue (v0.5.1): the default
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
-  settings.rife_model = "rife_v4.18.onnx";  // hors catalogue, bien que présent : le défaut
+  settings.rife_model = "rife_v4.18.onnx";  // outside the catalogue, although present: the default
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
-  settings.rife_model = "rife_v4.25.onnx";  // au catalogue mais absent : le défaut
+  settings.rife_model = "rife_v4.25.onnx";  // in the catalogue but missing: the default
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
-  settings.rife_model = "rife_v9.onnx";  // absent : le défaut
+  settings.rife_model = "rife_v9.onnx";  // missing: the default
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
 }
 
@@ -118,7 +118,7 @@ TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sino
   const FakeHome fake("preference");
   const GpuFacts rtx{.vendor = GpuVendor::Nvidia, .vram_bytes = 12ULL << 30U, .tensor_cores = true};
   const GpuFacts amd{.vendor = GpuVendor::Amd, .vram_bytes = 16ULL << 30U};
-  // Le dossier n'a pas 4.25 : la RTX prend la 4.22 lite, la suivante présente.
+  // The folder lacks 4.25: the RTX takes 4.22 lite, the next one present.
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(rtx))->default_name ==
         "rife_v4.22_lite.onnx");
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(amd))->default_name ==
@@ -126,12 +126,12 @@ TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sino
   std::ofstream(fake.rife / "rife_v4.25.onnx") << "x";
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(rtx))->default_name ==
         "rife_v4.25.onnx");
-  std::ofstream(fake.rife / "rife_v4.26.onnx") << "x";  // retiré du menu : 4.25 reste le défaut
+  std::ofstream(fake.rife / "rife_v4.26.onnx") << "x";  // removed from the menu: 4.25 stays the default
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(rtx))->default_name ==
         "rife_v4.25.onnx");
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(amd))->default_name ==
         "rife_v4.22_lite.onnx");
-  // Sans 4.22 lite, les autres cartes prennent 4.25, le suivant du menu, avant 4.25 lite retirée.
+  // Without 4.22 lite, the other cards take 4.25, the next in the menu, before the removed 4.25 lite.
   std::filesystem::remove(fake.rife / "rife_v4.22_lite.onnx");
   std::ofstream(fake.rife / "rife_v4.25_lite.onnx") << "x";
   CHECK(choose_rife_model(PlayOptions{}, fake.home, PlaySettings{}, rife_preference(amd))->default_name ==
@@ -148,10 +148,10 @@ TEST_CASE("Modèle dérivé : nommé par l'empreinte de la source, fait une seul
     return out;
   };
   const std::filesystem::path source = fake.rife / "rife_v4.18.onnx";
-  // Un dérivé d'une version d'avant (sans version de transformation) : refait, puis retiré (A36-04).
+  // A derivative from an earlier version (without a transformation version): redone, then removed.
   std::filesystem::create_directories(fake.home / "modeles");
   std::ofstream(fake.home / "modeles" / "rife_v4.18-essai-0123456789abcdef.onnx") << "ancien";
-  // Celui d'un suffixe plus long (« essai-half ») reste : la variante demi-taille de TemporalFix.
+  // One with a longer suffix ("essai-half") stays: TemporalFix's half-size variant.
   std::ofstream(fake.home / "modeles" / "rife_v4.18-essai-half-t2-0123456789abcdef.onnx") << "autre";
   const auto made = derived_model(source, "essai", fake.home / "modeles", twice);
   REQUIRE(made);
@@ -182,13 +182,13 @@ TEST_CASE("Dérivés à la taille fixée : source remplacée retirée, les derni
         dir / name, std::filesystem::file_time_type::clock::now() - std::chrono::hours(age_hours));
     return dir / name;
   };
-  // Cinq tailles de la source présente, de la plus ancienne (1) à la plus récente (5).
+  // Five sizes of the present source, from the oldest (1) to the most recent (5).
   for (int i = 1; i <= 5; ++i) file(std::format("drba-{}x{}-t2-{}.onnx", 100 * i, 64 * i, now), 60 - 10 * i);
-  file(std::format("drba-800x448-t2-{}.onnx", old), 1);                // source remplacée
-  file(std::format("drba-mouvement-t2-{}.onnx", now), 500);            // pas une taille : hors de la purge
-  file(std::format("drba-fusion1-448x800-{}-encode.onnx", old), 500);  // autre famille
-  file(std::format("autre-100x64-t2-{}.onnx", old), 500);              // autre modèle
-  // La plus ancienne vient de servir : elle reste, et c'est la deuxième qui sort.
+  file(std::format("drba-800x448-t2-{}.onnx", old), 1);                // source replaced
+  file(std::format("drba-mouvement-t2-{}.onnx", now), 500);            // not a size: outside the purge
+  file(std::format("drba-fusion1-448x800-{}-encode.onnx", old), 500);  // another family
+  file(std::format("autre-100x64-t2-{}.onnx", old), 500);              // another model
+  // The oldest has just been used: it stays, and the second one goes.
   const std::filesystem::path used = dir / std::format("drba-100x64-t2-{}.onnx", now);
   CHECK(purge_sized_derivatives(dir, "drba-", used, 4) == 2);
   CHECK(std::filesystem::exists(used));
@@ -200,7 +200,7 @@ TEST_CASE("Dérivés à la taille fixée : source remplacée retirée, les derni
   CHECK(std::filesystem::exists(dir / std::format("drba-fusion1-448x800-{}-encode.onnx", old)));
   CHECK(std::filesystem::exists(dir / std::format("autre-100x64-t2-{}.onnx", old)));
 
-  // Les morceaux d'une taille du fusionné partent ensemble ; le manifeste servi garde les siens.
+  // The pieces of one size of the fused model go together; the served manifest keeps its own.
   for (const char* size : {"64x100", "128x200"}) {
     file(std::format("drba-fusion1-{}-{}-encode.onnx", size, now), 5);
     file(std::format("drba-fusion1-{}-{}-bloc0.onnx", size, now), 5);
@@ -213,8 +213,8 @@ TEST_CASE("Dérivés à la taille fixée : source remplacée retirée, les derni
   CHECK_FALSE(std::filesystem::exists(dir / std::format("drba-fusion1-448x800-{}-encode.onnx", old)));
 }
 
-// RIFE et TemporalFix fusionnés (A09-11 étendu) : le manifeste de RIFE finit par sa sortie, son empreinte se
-// donne ; les familles de TemporalFix séparent rôle et demi-taille.
+// RIFE and TemporalFix fused: RIFE's manifest ends with its output, its fingerprint is given; TemporalFix's
+// families separate role and half size.
 TEST_CASE("Dérivés fusionnés de RIFE et TemporalFix : les dernières tailles gardées, par famille",
           "[app][model_choice]") {
   const FakeHome fake("sized-fused");
@@ -234,9 +234,10 @@ TEST_CASE("Dérivés fusionnés de RIFE et TemporalFix : les dernières tailles 
     file(std::format("{}{}-{}-bloc0.onnx", rife, size, now), 10);
   }
   const std::filesystem::path used = dir / std::format("{}1088x1920-{}-image.rifefused", rife, now);
-  CHECK(purge_sized_derivatives(dir, rife, used, 2, now) == 3);  // la plus ancienne des deux autres
+  CHECK(purge_sized_derivatives(dir, rife, used, 2, now) == 3);  // the oldest of the other two
   CHECK(std::filesystem::exists(dir / std::format("{}1088x1920-{}-bloc0.onnx", rife, now)));
-  // Sans l'empreinte donnée, celle de la fin du nom (« image ») n'est pas une empreinte : rien ne part.
+  // Without the given fingerprint, the one at the end of the name ("image") is not a fingerprint: nothing
+  // goes.
   CHECK(purge_sized_derivatives(dir, rife, used, 1) == 0);
 
   const std::string window = onnx::tfix_fused_family("tfix.onnx", onnx::TfixRole::Window, false);
@@ -245,7 +246,7 @@ TEST_CASE("Dérivés fusionnés de RIFE et TemporalFix : les dernières tailles 
   file(std::format("{}544x960-{}.tfixfused", window_half, now), 10);
   file(std::format("{}1088x1920-{}.tfixfused", window, now), 20);
   file(std::format("{}736x1280-{}.tfixfused", window, now), 30);
-  // La pleine taille garde une taille : la demi-taille, autre famille, n'est pas comptée ni retirée.
+  // Full size keeps one size: the half size, another family, is neither counted nor removed.
   CHECK(purge_sized_derivatives(dir, window, dir / std::format("{}1088x1920-{}.tfixfused", window, now), 1) ==
         1);
   CHECK(std::filesystem::exists(dir / std::format("{}544x960-{}.tfixfused", window_half, now)));
@@ -256,25 +257,25 @@ TEST_CASE("DistilDRBA : demi-flot préféré en 4K, l'un sert de repli à l'autr
   const std::array dirs{fake.rife};
   CHECK_FALSE(find_distil_drba(dirs));
   std::ofstream(fake.rife / kDistilDrbaFile) << "x";
-  CHECK(find_distil_drba(dirs, true)->align == 64);  // pas de demi-flot : le graphe entier
-  CHECK(find_distil_drba(dirs, true)->fallback);     // et l'appelant le sait (A09-21)
+  CHECK(find_distil_drba(dirs, true)->align == 64);  // no half flow: the whole graph
+  CHECK(find_distil_drba(dirs, true)->fallback);     // and the caller knows it
   CHECK_FALSE(find_distil_drba(dirs, false)->fallback);
   std::ofstream(fake.rife / kDistilDrbaHalfFile) << "x";
   CHECK(find_distil_drba(dirs, true)->path == fake.rife / kDistilDrbaHalfFile);
   CHECK(find_distil_drba(dirs, true)->align == 128);
   CHECK_FALSE(find_distil_drba(dirs, true)->fallback);
   CHECK(find_distil_drba(dirs, false)->path == fake.rife / kDistilDrbaFile);
-  // Dans l'autre sens : il ne reste que le demi-flot, une lecture à 720p le prend et le dit.
+  // The other way round: only the half flow remains, a 720p playback takes it and says so.
   std::filesystem::remove(fake.rife / kDistilDrbaFile);
   CHECK(find_distil_drba(dirs, false)->path == fake.rife / kDistilDrbaHalfFile);
   CHECK(find_distil_drba(dirs, false)->fallback);
   CHECK_FALSE(drba_half_flow(1080));
-  CHECK_FALSE(drba_half_flow(1440));  // A09-24 : plus de demi-flot à 1440 lignes
+  CHECK_FALSE(drba_half_flow(1440));  // no more half flow at 1440 lines
   CHECK(drba_half_flow(2160));
 }
 
-// Essai du PC du 19 novembre : le lecteur de l'arbre de construction (sans models/ à côté de lui) trouvait
-// RIFE chez AnimeJaNai et jamais DistilDRBA, rangé hors du paquet (« introuvable (…/rife ×3) »).
+// PC trial: the build tree's player (without models/ next to it) found RIFE in AnimeJaNai's folder and never
+// DistilDRBA, stored outside the package ("introuvable (…/rife ×3)").
 TEST_CASE("DistilDRBA : cherché aussi hors du paquet, dossier des données puis ~/kirari/models/rife",
           "[app][model_choice]") {
   const FakeHome fake("drba-places");
@@ -287,7 +288,7 @@ TEST_CASE("DistilDRBA : cherché aussi hors du paquet, dossier des données puis
   std::filesystem::create_directories(fake.home / "kirari/models/rife");
   std::ofstream(fake.home / "kirari/models/rife" / kDistilDrbaFile) << "x";
   CHECK(find_distil_drba(dirs)->path == fake.home / "kirari/models/rife" / kDistilDrbaFile);
-  // Le dossier du RIFE choisi passe devant, une seule fois.
+  // The chosen RIFE's folder goes first, only once.
   const ModelChoice rife{.path = fake.rife / "rife_v4.22_lite.onnx"};
   CHECK(motion_model_dirs(paths, rife).front() == fake.rife);
   CHECK(motion_model_dirs(paths, rife).size() == expected.size());
@@ -310,11 +311,11 @@ TEST_CASE(
   CHECK(model_label(std::string(kLightSpanModel)) == "ArtCNN C4F32");
   CHECK(model_label(std::string(kLightestSpanModel)) == "ArtCNN C4F16");
   CHECK(std::ranges::contains(plain->available, std::string(kLightestSpanModel)));
-  settings.model = std::string(kLightestSpanModel);  // choisi au menu : relu de play.toml
+  settings.model = std::string(kLightestSpanModel);  // chosen in the menu: read back from play.toml
   CHECK(choose_model(PlayOptions{}, fake.home, settings)->path.filename().string() == kLightestSpanModel);
   settings.model.clear();
   CHECK(std::ranges::find(plain->available, legacy) == plain->available.end());
-  settings.model = legacy;  // un ancien play.toml : le défaut, sans refus
+  settings.model = legacy;  // an old play.toml: the default, without a refusal
   const auto fallback = choose_model(PlayOptions{}, fake.home, settings);
   REQUIRE(fallback);
   CHECK(fallback->path.filename().string() == fallback->default_name);

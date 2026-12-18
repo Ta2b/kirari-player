@@ -18,11 +18,11 @@ TEST_CASE("une apparition amortie, qui repart d'où elle en était", "[motion]")
   appear.follow(true, 1000);
   CHECK(appear.moving(1050));
   const float half = appear.amount(1050);
-  CHECK(half > 0.5F);  // rapide au départ
+  CHECK(half > 0.5F);  // fast at the start
   CHECK(half < 1.0F);
   CHECK(appear.amount(1100) == 1.0F);
   CHECK_FALSE(appear.moving(1100));
-  // Le souhait change en route : la disparition part de là où l'apparition était.
+  // The wish changes on the way: the disappearance starts from where the appearance was.
   appear.follow(false, 2000);
   appear.follow(true, 2050);
   const float back = appear.amount(2050);
@@ -50,7 +50,7 @@ TEST_CASE("un bouton de la barre : survol sans dépassement, tours qui s'ajouten
   ButtonMotion& entering = buttons.follow(7, true, false, false, 0.0F, 0);
   CHECK(entering.entered);
   CHECK_FALSE(buttons.follow(7, true, false, false, 0.016F, 16'000).entered);
-  // Le survol monte sans jamais dépasser sa cible, ni redescendre en route : pas de retour en arrière.
+  // The hover rises without ever overshooting its target, or going back down on the way: no going back.
   float last = 0.0F;
   for (int i = 2; i < 60; ++i) {
     const float now = buttons.follow(7, true, false, false, 0.016F, i * 16'000).hover.value;
@@ -64,9 +64,9 @@ TEST_CASE("un bouton de la barre : survol sans dépassement, tours qui s'ajouten
   constexpr float kQuarter = std::numbers::pi_v<float> / 2.0F;
   gear.spin(kQuarter, 600'000, 0);
   CHECK(gear.turn(0) == 0.0F);
-  CHECK(gear.turn(100'000) < kQuarter * 0.15F);  // départ lent
+  CHECK(gear.turn(100'000) < kQuarter * 0.15F);  // slow start
   CHECK(gear.turn(600'000) == kQuarter);
-  // Un autre quart lancé à mi-course s'ajoute à ce qui restait, sans saut.
+  // Another quarter started halfway is added to what remained, without a jump.
   const float midway = gear.turn(1'000'000 + 300'000);
   gear.spin(kQuarter, 600'000, 1'000'000);
   const float before = gear.turn(1'300'000);

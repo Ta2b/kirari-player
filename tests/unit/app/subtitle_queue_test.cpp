@@ -1,5 +1,5 @@
-// File des sous-titres rendus : chaque image présentée garde les siens (clignotement du
-// 19 octobre, quand les réponses en avance chassaient celle de l'image à l'écran).
+// Queue of rendered subtitles: each presented frame keeps its own (the flicker when early answers chased away
+// the on-screen frame's).
 #include "app/play/session/subtitle_queue.h"
 
 #include <cstdint>
@@ -13,8 +13,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Une réponse aux sous-titres propres à son pts (un atlas de génération pts) ; same : ceux de la génération
-// donnée.
+// An answer for the subtitles of its own pts (an atlas of generation pts); same: those of the given
+// generation.
 subs::SubtitleFrame response(std::int64_t pts_us, std::int64_t generation = -1) {
   auto atlas = std::make_shared<subs::SubtitleAtlas>();
   atlas->generation = static_cast<std::uint64_t>(generation >= 0 ? generation : pts_us);
@@ -25,8 +25,8 @@ subs::SubtitleFrame response(std::int64_t pts_us, std::int64_t generation = -1) 
 
 TEST_CASE("Sous-titres : l'image à l'écran garde sa réponse quand le ring se remplit en avance",
           "[app][subtitles]") {
-  // Ring de 4 : l'image 0 est à l'écran, les images 41, 83 et 125 ms attendent derrière ; leurs
-  // réponses arrivent pendant que 0 est montrée, une vsync après l'autre.
+  // Ring of 4: frame 0 is on screen, frames 41, 83 and 125 ms wait behind; their answers arrive while 0 is
+  // shown, one vsync after the other.
   SubtitleQueue queue(kMaxKeptSubtitles);
   const std::int64_t shown = 0;
   queue.push(response(0), kNoPts);
@@ -36,12 +36,12 @@ TEST_CASE("Sous-titres : l'image à l'écran garde sa réponse quand le ring se 
     REQUIRE(frame != nullptr);
     CHECK(frame->pts_us == shown);
   }
-  // Une réponse de trop : la plus en avance part, jamais celle de l'image montrée.
+  // One answer too many: the furthest ahead goes, never the shown frame's.
   queue.push(response(166'000), shown);
   CHECK(queue.size() == kMaxKeptSubtitles);
   REQUIRE(queue.for_pts(shown) != nullptr);
   CHECK(queue.for_pts(shown)->pts_us == shown);
-  // L'image 166 ms reprend la réponse précédente : une image tôt, jamais aucune.
+  // Frame 166 ms takes the previous answer: one frame early, never none.
   REQUIRE(queue.for_pts(166'000) != nullptr);
   CHECK(queue.for_pts(166'000)->pts_us == 125'000);
 }
@@ -50,12 +50,12 @@ TEST_CASE("Sous-titres : une image sans réponse à elle prend la dernière d'av
   SubtitleQueue queue(kMaxKeptSubtitles);
   queue.push(response(0), kNoPts);
   queue.push(response(83'000), 0);
-  // 41 ms n'a pas eu de demande (trop de demandes en vol) : elle garde la réponse de 0.
+  // 41 ms had no request (too many requests in flight): it keeps 0's answer.
   REQUIRE(queue.for_pts(41'000) != nullptr);
   CHECK(queue.for_pts(41'000)->pts_us == 0);
   REQUIRE(queue.for_pts(83'000) != nullptr);
   CHECK(queue.for_pts(83'000)->pts_us == 83'000);
-  CHECK(queue.size() == 1);  // 0 ne servira plus
+  CHECK(queue.size() == 1);  // 0 will no longer be used
 }
 
 TEST_CASE("Sous-titres : réponse en retard rangée à sa place, rien avant la première", "[app][subtitles]") {
@@ -63,7 +63,7 @@ TEST_CASE("Sous-titres : réponse en retard rangée à sa place, rien avant la p
   CHECK(queue.for_pts(0) == nullptr);
   queue.push(response(83'000), kNoPts);
   queue.push(response(41'000), kNoPts);
-  CHECK(queue.for_pts(0) == nullptr);  // aucune réponse d'avant 0
+  CHECK(queue.for_pts(0) == nullptr);  // no answer from before 0
   CHECK(queue.for_pts(kNoPts) == nullptr);
   REQUIRE(queue.for_pts(41'000) != nullptr);
   CHECK(queue.for_pts(41'000)->pts_us == 41'000);
@@ -72,8 +72,8 @@ TEST_CASE("Sous-titres : réponse en retard rangée à sa place, rien avant la p
 }
 
 TEST_CASE("Sous-titres : les réponses gardées couvrent le ring et l'image à l'écran", "[app][subtitles]") {
-  // Le ring du lecteur (player.cpp) a 4 slots ; render ne tient jamais plus de
-  // kMaxAtlasesInFlight − 1 atlas avec les demandes en vol.
+  // The player's ring (player.cpp) has 4 slots; render never holds more than kMaxAtlasesInFlight − 1 atlases
+  // with the requests in flight.
   STATIC_CHECK(kMaxKeptSubtitles >= 4);
   STATIC_CHECK(kMaxKeptSubtitles + kMaxSubtitleRequests < subs::kMaxAtlasesInFlight);
 }
@@ -81,7 +81,7 @@ TEST_CASE("Sous-titres : les réponses gardées couvrent le ring et l'image à l
 TEST_CASE("Sous-titres : les réponses identiques se fondent, le ring peut être plus profond",
           "[app][subtitles]") {
   SubtitleQueue queue(kMaxKeptSubtitles);
-  // Huit images du ring sous le même sous-titre, puis un changement : deux réponses gardées.
+  // Eight ring frames under the same subtitle, then a change: two answers kept.
   for (int i = 0; i < 8; ++i) queue.push(response(i * 41'000, 7), 0);
   queue.push(response(8 * 41'000, 9), 0);
   CHECK(queue.size() == 2);
@@ -90,7 +90,7 @@ TEST_CASE("Sous-titres : les réponses identiques se fondent, le ring peut être
     CHECK(queue.for_pts(i * 41'000)->atlas->generation == 7);
   }
   CHECK(queue.for_pts(8 * 41'000)->atlas->generation == 9);
-  // Une réponse en retard, identique à celle d'après, la remplace : elle couvre plus tôt.
+  // A late answer, identical to the next one, replaces it: it covers earlier.
   SubtitleQueue late(kMaxKeptSubtitles);
   late.push(response(83'000, 5), kNoPts);
   late.push(response(41'000, 5), kNoPts);
@@ -99,14 +99,13 @@ TEST_CASE("Sous-titres : les réponses identiques se fondent, le ring peut être
   CHECK(late.for_pts(41'000)->pts_us == 41'000);
 }
 
-// B17-01 : la même image rendue avec la montée des dialogues n'est pas jetée comme un doublon.
+// The same frame rendered with dialogue raised is not discarded as a duplicate.
 TEST_CASE("Sous-titres : une réponse rendue avec la montée n'est pas jetée comme identique",
           "[app][subtitles]") {
   SubtitleQueue queue(kMaxKeptSubtitles);
   auto first = response(0, 1);
   first.line_lift = 0.0F;
-  auto lifted =
-      response(41'000, 1);  // même atlas, mêmes rectangles : un panneau \pos que libass ne monte pas
+  auto lifted = response(41'000, 1);  // same atlas, same rectangles: a \pos sign libass does not raise
   lifted.atlas = first.atlas;
   lifted.line_lift = 0.12F;
   queue.push(std::move(first), kNoPts);

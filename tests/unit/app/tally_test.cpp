@@ -13,7 +13,7 @@ using kirari::app::play::Tally;
 TEST_CASE("Tally : centiles d'une lecture entière, au seau près", "[app][stats]") {
   Tally tally;
   CHECK(tally.percentile(95) == 0);
-  for (int i = 1; i <= 1000; ++i) tally.add(std::int64_t{i} * 100);  // 0,1 ms à 100 ms
+  for (int i = 1; i <= 1000; ++i) tally.add(std::int64_t{i} * 100);  // 0.1 ms to 100 ms
   CHECK(tally.count() == 1000);
   CHECK(tally.percentile(0) == 100);
   CHECK(tally.percentile(100) == 100'000);
@@ -35,8 +35,8 @@ TEST_CASE("Tally : les valeurs hors échelle restent bornées par les extrêmes"
 }
 
 TEST_CASE("FrameStats : le retard p95 du banc voit le début de la lecture", "[app][stats]") {
-  // Une première moitié saccadée (un retard sur quatre à 60 ms), puis 240 images calmes : la fenêtre
-  // glissante l'oublie, pas le total.
+  // A stuttering first half (one delay in four at 60 ms), then 240 calm frames: the sliding window forgets
+  // it, the total does not.
   FrameStats stats;
   constexpr std::int64_t kPeriod = 41'708;
   std::int64_t pts = 0;

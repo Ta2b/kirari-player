@@ -15,7 +15,7 @@ using namespace kirari::app::play;
 
 namespace {
 
-// Joue la recherche contre une machine qui tient ce que holds accepte ; rend les essais faits.
+// Plays the search against a machine that holds what holds accepts; returns the trials made.
 template <typename Holds>
 std::vector<CandidateTrial> search(Holds holds, int start_height = 0) {
   std::vector<CandidateTrial> tried;
@@ -40,7 +40,7 @@ TEST_CASE("les modèles de la calibration sont ceux du niveau, jamais en dessous
     CHECK(calibration_models(tier, true).rife == "rife_v4.25.onnx");
   }
   for (const Tier tier : {Tier::Economy, Tier::Fast, Tier::Normal}) {
-    CHECK(calibration_models(tier, true).span.empty());  // le SPAN par défaut, Performance Sharp
+    CHECK(calibration_models(tier, true).span.empty());  // the default SPAN, Performance Sharp
     CHECK(calibration_models(tier, true).rife == "rife_v4.22_lite.onnx");
   }
 }
@@ -51,11 +51,11 @@ TEST_CASE("sans unités matricielles, la calibration agrandit avec ArtCNN C4F16,
     CHECK(calibration_models(tier, false).span == kLightestSpanModel);
     CHECK(calibration_models(tier, false).rife == calibration_models(tier, true).rife);
   }
-  // Les modèles de Qualité n'y montent que RIFE.
+  // Quality models only raise RIFE there.
   CHECK(finer_models(false) ==
         CalibrationModels{.span = std::string(kLightestSpanModel), .rife = "rife_v4.25.onnx"});
   CHECK(finer_models(false) != calibration_models(Tier::Normal, false));
-  // L'Auto calibré rejoue l'agrandissement mesuré : ArtCNN, pas SPAN.
+  // Calibrated Auto replays the measured upscaling: ArtCNN, not SPAN.
   CalibratedChain measured{.height = 720, .span_model = std::string(kLightestSpanModel)};
   ChainSettings settings;
   settings.preset = Preset::Auto;
@@ -70,14 +70,15 @@ TEST_CASE("sans unités matricielles, la calibration agrandit avec ArtCNN C4F16,
 TEST_CASE("la calibration monte SPAN seul, puis descend SPAN + RIFE depuis son plus haut palier",
           "[calibration-machine]") {
   using C = ChainCandidate;
-  // Tout tient : SPAN seul 360 → 1080, puis SPAN + RIFE à 1080 d'emblée ; la source 1080p est gardée.
+  // Everything holds: SPAN alone 360 → 1080, then SPAN + RIFE at 1080 straight away; the 1080p source is
+  // kept.
   auto tried = search([](const ChainCandidate&) { return true; });
   REQUIRE(tried.size() == 6);
   CHECK(tried[0].chain == C{.span = true, .rife = false, .height = 360});
   CHECK(tried[4].chain == C{.span = true, .rife = false, .height = 1080});
   CHECK(tried[5].chain == C{.span = true, .rife = true, .height = 1080});
   CHECK(best_candidate(tried) == tried[5].chain);
-  // 540p tient au plus : SPAN seul s'arrête au premier échec (720), SPAN + RIFE part de 540.
+  // 540p holds at most: SPAN alone stops at the first failure (720), SPAN + RIFE starts from 540.
   tried = search([](const ChainCandidate& c) { return c.height <= 540; });
   REQUIRE(tried.size() == 5);
   CHECK(tried[3].chain == C{.span = true, .rife = false, .height = 720});
@@ -91,21 +92,21 @@ TEST_CASE("la calibration part du palier du niveau estimé, monte ou descend (B0
   CHECK(calibration_start_height(Tier::Ultra) == 1080);
   CHECK(calibration_start_height(Tier::Quality) == 1080);
   CHECK(calibration_start_height(Tier::Normal) == 720);
-  // Une 4090 qui tient tout : SPAN seul 1080, puis SPAN + RIFE 1080 ; deux essais au lieu de six.
+  // A 4090 that holds everything: SPAN alone 1080, then SPAN + RIFE 1080; two trials instead of six.
   auto tried = search([](const ChainCandidate&) { return true; }, 1080);
   REQUIRE(tried.size() == 2);
   CHECK(tried[0].chain == C{.span = true, .rife = false, .height = 1080});
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 1080});
-  // Estimée Qualité mais 720p au plus : SPAN seul descend de 1080 à 720, SPAN + RIFE part de 720.
+  // Estimated Quality but 720p at most: SPAN alone goes down from 1080 to 720, SPAN + RIFE starts from 720.
   tried = search([](const ChainCandidate& c) { return c.height <= 720; }, 1080);
   REQUIRE(tried.size() == 3);
   CHECK(tried[1].chain == C{.span = true, .rife = false, .height = 720});
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 720});
-  // Estimée Normal (720) et la carte tient 1080 : SPAN seul monte de 720 à 1080.
+  // Estimated Normal (720) and the card holds 1080: SPAN alone goes up from 720 to 1080.
   tried = search([](const ChainCandidate&) { return true; }, 720);
   REQUIRE(tried.size() == 3);
   CHECK(tried[1].chain == C{.span = true, .rife = false, .height = 1080});
-  // SPAN nulle part : la famille descend jusqu'au bout, puis RIFE seul.
+  // SPAN nowhere: the family goes all the way down, then RIFE alone.
   tried = search([](const ChainCandidate& c) { return !c.span; }, 720);
   CHECK(tried.back().chain == C{.span = false, .rife = true, .height = 0});
   CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
@@ -114,23 +115,23 @@ TEST_CASE("la calibration part du palier du niveau estimé, monte ou descend (B0
 TEST_CASE("la calibration préfère RIFE seul à SPAN seul, SPAN seul quand RIFE ne tient pas",
           "[calibration-machine]") {
   using C = ChainCandidate;
-  // RIFE ne tient nulle part : SPAN + RIFE descend jusqu'au bout, RIFE seul est essayé, SPAN seul est gardé.
+  // RIFE holds nowhere: SPAN + RIFE goes all the way down, RIFE alone is tried, SPAN alone is kept.
   auto tried = search([](const ChainCandidate& c) { return c.span && !c.rife && c.height <= 540; });
   CHECK(tried.size() == 4 + 3 + 1);
   CHECK(best_candidate(tried) == C{.span = true, .rife = false, .height = 540});
-  // SPAN + RIFE nulle part mais RIFE seul tient : la fluidité passe avant SPAN seul (P3.11).
+  // SPAN + RIFE nowhere but RIFE alone holds: smoothness comes before SPAN alone.
   tried = search([](const ChainCandidate& c) { return !(c.span && c.rife); });
   CHECK(tried.back().chain == C{.span = false, .rife = true, .height = 0});
   CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
-  // La fluidité d'abord (P3.11) : 480p + RIFE passe avant 1080p seul, qui reste au tableau.
+  // Smoothness first: 480p + RIFE comes before 1080p alone, which stays in the table.
   tried = search([](const ChainCandidate& c) { return !c.rife || c.height <= 480; });
   CHECK(tried.back().chain == C{.span = true, .rife = true, .height = 480});
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 480});
-  // SPAN nulle part : RIFE seul, sans SPAN + RIFE.
+  // SPAN nowhere: RIFE alone, without SPAN + RIFE.
   tried = search([](const ChainCandidate& c) { return !c.span; });
   REQUIRE(tried.size() == 2);
   CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
-  // Rien ne tient : SPAN seul au plus léger, puis RIFE seul ; ni l'un ni l'autre.
+  // Nothing holds: SPAN alone at its lightest, then RIFE alone; neither one nor the other.
   tried = search([](const ChainCandidate&) { return false; });
   CHECK(tried.size() == 2);
   CHECK_FALSE(best_candidate(tried).span);
@@ -149,10 +150,10 @@ TEST_CASE("les réglages d'une chaîne : Personnalisé, Hermite, modèles du niv
   CHECK(s.rife_model == "rife_v4.22_lite.onnx");
   CHECK(s.rife_auto);
   CHECK(s.rife_factor == 2);
-  CHECK(s.true_hdr_peak == 800);                       // le reste des réglages de l'utilisateur
-  CHECK(s.model.empty());                              // SPAN par défaut (Performance Sharp)
-  CHECK(s.span_precision == PrecisionTier::Balanced);  // ce que l'Auto stable joue
-  // Niveau Qualité : le b8f64 et RIFE 4.25, au même cran que l'Auto.
+  CHECK(s.true_hdr_peak == 800);                       // the rest of the user's settings
+  CHECK(s.model.empty());                              // default SPAN (Performance Sharp)
+  CHECK(s.span_precision == PrecisionTier::Balanced);  // what stable Auto plays
+  // Quality tier: b8f64 and RIFE 4.25, at the same notch as Auto.
   const PlaySettings fine = candidate_settings({.span = true, .rife = true, .height = 1080}, base,
                                                calibration_models(Tier::Quality, true));
   CHECK(fine.model == kQualitySpanModel);
@@ -170,7 +171,7 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   PlaySettings base;
   base.span_order = SpanOrder::Before;
   base.keep_poses = false;
-  base.restore_lines = false;  // A07-06 : sans lui un essai SPAN sous 1080p jouerait la source sans SPAN
+  base.restore_lines = false;  // without it a SPAN trial below 1080p would play the source without SPAN
   const ChainCandidate chain{.span = true, .rife = true, .height = 720};
   const CalibrationModels models = calibration_models(Tier::Quality, true);
   const PlaySettings trial = candidate_settings(chain, base, models);
@@ -197,7 +198,7 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   CHECK(trial.motion_engine == played.motion_engine);
   CHECK(trial.rife_model == played.rife_model);
   CHECK(trial.keep_poses == played.keep_poses);
-  CHECK(trial.rife_factor == played.rife_factor);  // 60 Hz sur 24 i/s : ×2, comme l'essai
+  CHECK(trial.rife_factor == played.rife_factor);  // 60 Hz on 24 fps: ×2, like the trial
 }
 
 TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibration-machine]") {
@@ -236,13 +237,13 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   CHECK(read->driver == "581");
   CHECK_FALSE(read->on_battery);
   CHECK_FALSE(parse_calibration("version = 1\n"));
-  // Rejoués dans les deux sens (P3.12) : l'échec, et le succès de justesse ; pas le succès net.
+  // Replayed both ways: the failure, and the close-call success; not the clear success.
   CHECK(needs_second_run(c.tried[0]));
   CHECK_FALSE(needs_second_run(c.tried[1]));
   CandidateTrial close = c.tried[1];
   close.lost_percent = 1.6;
   CHECK(needs_second_run(close));
-  // Sur secteur, à cette version : l'Auto la suit, avec ses modèles.
+  // On mains power, at this version: Auto follows it, with its models.
   const auto dir = kirari::test::scratch_root() / "kirari-calibration-battery";
   std::filesystem::create_directories(dir);
   REQUIRE(save_calibration(calibration_file(dir), c));
@@ -255,12 +256,12 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   CHECK_FALSE(calibrated_chain(dir, {.gpu = "RTX 4090", .display_height = 1440, .on_cuda = true}));
   CHECK(calibration_use(c, {.gpu = "RTX 4070 Ti", .display_height = 2160, .on_cuda = true}) ==
         CalibrationUse::OtherMachine);
-  // Mesurée sous TensorRT, jouée sous Vulkan (TensorRT refusé ou désinstallé) : pas suivie (A07-05).
+  // Measured under TensorRT, played under Vulkan (TensorRT refused or uninstalled): not followed.
   CalibrationHost vulkan = host;
   vulkan.on_cuda = false;
   CHECK(calibration_use(c, vulkan) == CalibrationUse::OtherEngine);
   CHECK_FALSE(calibrated_chain(dir, vulkan));
-  // Un autre pilote : suivie, mais le tableau le dit (A36-02). Un pilote inconnu ne dit rien.
+  // Another driver: followed, but the table says so. An unknown driver says nothing.
   CHECK_FALSE(calibration_driver_changed(c, host));
   CalibrationHost updated = host;
   updated.driver = std::to_string((590U << 22U) | (10U << 14U));
@@ -268,7 +269,7 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   CHECK(calibration_driver_changed(c, updated));
   updated.driver.clear();
   CHECK_FALSE(calibration_driver_changed(c, updated));
-  // Mesurée sur batterie : relue, mais l'Auto ne la suit pas.
+  // Measured on battery: read back, but Auto does not follow it.
   c.on_battery = true;
   REQUIRE(save_calibration(calibration_file(dir), c));
   CHECK(load_calibration(calibration_file(dir))->on_battery);
@@ -294,7 +295,7 @@ TEST_CASE("une calibration faite à une autre fréquence d'écran n'est plus sui
   CalibrationHost at240 = at60;
   at240.display_hz = 240.0;
   CHECK(calibration_use(*read, at240) == CalibrationUse::OtherMachine);
-  // Un fichier d'avant C37-08, sans fréquence, et une fréquence inconnue : pas comparées.
+  // A file from before the refresh rate was recorded, and an unknown refresh rate: not compared.
   c.display_hz = 0.0;
   const auto old = parse_calibration(format_calibration(c));
   REQUIRE(old);
@@ -317,11 +318,11 @@ TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A
                           .engine = "cuda"};
   const CalibrationHost at_desk{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
   const CalibrationHost at_tv{.gpu = "RTX 4070 Ti", .display_height = 2160, .on_cuda = true};
-  // L'ancien calibration.toml (1440p) sert encore au bureau, pas à la télé.
+  // The old calibration.toml (1440p) still serves the desktop, not the TV.
   REQUIRE(save_calibration(calibration_file(dir), desk));
   CHECK(calibrated_chain(dir, at_desk));
   CHECK_FALSE(calibrated_chain(dir, at_tv));
-  // Calibrer la télé écrit son propre fichier : le bureau garde le sien.
+  // Calibrating the TV writes its own file: the desktop keeps its own.
   MachineCalibration tv = desk;
   tv.display_height = 2160;
   tv.chosen.height = 1080;
@@ -338,7 +339,7 @@ TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A
 
 TEST_CASE("un calibration.toml d'avant la version 2 se relit mais l'Auto ne le suit plus",
           "[calibration-machine]") {
-  // Tel qu'écrit par la 0.10 : essais bornés à la moitié de l'écran, SPAN FP8, RIFE 4.22 lite.
+  // As written by 0.10: trials bounded to half the screen, SPAN FP8, RIFE 4.22 lite.
   constexpr std::string_view kOld = R"(version = 1
 gpu = "RTX 4070 Ti"
 date = "2026-11-01"
@@ -368,7 +369,7 @@ target_fps = 48.0
   CHECK(read->models.span.empty());
   const auto dir = kirari::test::scratch_root() / "kirari-calibration-v1";
   std::filesystem::create_directories(dir);
-  REQUIRE(save_calibration(calibration_file(dir), *read));  // garde sa version : toujours ancienne
+  REQUIRE(save_calibration(calibration_file(dir), *read));  // keeps its version: always old
   CHECK(load_calibration(calibration_file(dir))->version == 1);
   const CalibrationHost host{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
   CHECK(calibration_use(*read, host) == CalibrationUse::OldVersion);
@@ -378,14 +379,14 @@ target_fps = 48.0
 
 TEST_CASE("la barre qui avance pendant une construction (P3.13)", "[calibration-machine]") {
   CHECK(creeping_fraction(0.05F, 0.0) == 0.05F);
-  CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // cinq minutes de construction : la barre a bougé
-  CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // sans rattraper l'essai suivant
+  CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // five minutes of building: the bar has moved
+  CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // without catching up with the next trial
   CHECK(creeping_fraction(0.95F, 1e6) <= 0.97F);
 }
 
 namespace {
 
-// Une lecture de dix secondes sur un écran à 60 Hz : sans perte, fps images neuves par seconde.
+// A ten-second playback on a 60 Hz screen: without loss, fps new frames per second.
 BenchReading reading_at(double fps, std::int64_t uninterpolated = 0) {
   BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "cuda"};
   reading.run = {.presents = 600, .lag_p95_us = 4000, .period_us = 16'667};
@@ -402,37 +403,37 @@ TEST_CASE("un essai avec RIFE ne tient que si RIFE double vraiment la cadence (A
           "[calibration-machine]") {
   const ChainCandidate both{.span = true, .rife = true, .height = 540};
   const ChainCandidate alone{.span = true, .rife = false, .height = 540};
-  // Le Rapide a baissé le facteur faute de temps : 26 i/s pour 48, aucune image perdue. Avant, « tient ».
+  // Fast lowered the factor for lack of time: 26 fps for 48, no frame lost. Before, "holds".
   const BenchReading cut = reading_at(26.0);
   CHECK(holds(cut.run));
   CHECK_FALSE(trial_holds(both, cut, 48.0));
   CHECK(trial_holds(both, reading_at(47.5), 48.0));
-  // Les coupes et les dessins tenus de la séquence ne comptent pas contre RIFE : 43 i/s et 4,5 instants
-  // par seconde laissés sans image à dessein valent 47,5.
+  // The sequence's cuts and held drawings do not count against RIFE: 43 fps and 4.5 instants per second left
+  // without a frame on purpose make 47.5.
   CHECK_FALSE(trial_holds(both, reading_at(43.0), 48.0));
   CHECK(trial_holds(both, reading_at(43.0, 45), 48.0));
-  // Sans RIFE, la cadence obtenue n'entre pas dans le verdict ; des pertes, toujours.
+  // Without RIFE, the achieved frame rate does not enter the verdict; losses always do.
   CHECK(trial_holds(alone, reading_at(24.0), 24.0));
   BenchReading lossy = reading_at(47.9);
   lossy.run.dropped = 60;
   CHECK_FALSE(trial_holds(both, lossy, 48.0));
-  // Les pertes se comptent par image visée, pas par présentation (B07-02) : 12 pertes en dix secondes à
-  // 60 Hz font 2 % des présentations, mais 5 % des 240 images d'une séquence à 24 i/s.
+  // Losses are counted per target frame, not per presentation: 12 losses in ten seconds at 60 Hz make 2% of
+  // presentations, but 5% of the 240 frames of a 24 fps sequence.
   BenchReading jerky = reading_at(24.0);
   jerky.run.dropped = 12;
   CHECK(holds(jerky.run));
   CHECK_FALSE(trial_holds(alone, jerky, 24.0));
-  jerky.run.dropped = 1;  // une image sur 240 : tient
+  jerky.run.dropped = 1;  // one frame in 240: holds
   CHECK(trial_holds(alone, jerky, 24.0));
-  jerky.run.dropped = 2;  // deux sur 240 : plus de 0,5 %
+  jerky.run.dropped = 2;  // two in 240: more than 0.5%
   CHECK_FALSE(trial_holds(alone, jerky, 24.0));
-  // Une lecture sans décompte (lecteur plus ancien) : la cadence brute.
+  // A playback without a count (older player): the raw frame rate.
   BenchReading old = reading_at(47.0);
   old.new_frames = 0;
   CHECK(credited_fps(old) > 46.9);
   CHECK(credited_fps(BenchReading{}) == 0.0);
-  // La cadence visée : doublée, sans dépasser l'écran ; un écran inconnu ou plus lent que la source ne
-  // borne rien.
+  // The target frame rate: doubled, without exceeding the screen; an unknown screen or one slower than the
+  // source bounds nothing.
   CHECK(trial_target_fps(alone, 16'667) == 24.0);
   CHECK(trial_target_fps(both, 16'667) == 48.0);
   CHECK(trial_target_fps(both, 0) == 48.0);
@@ -441,8 +442,8 @@ TEST_CASE("un essai avec RIFE ne tient que si RIFE double vraiment la cadence (A
 
 TEST_CASE("la recherche descend SPAN + RIFE jusqu'au palier où RIFE tourne vraiment (A07-02, A07-11)",
           "[calibration-machine]") {
-  // SPAN seul tient jusqu'à 720p ; avec RIFE, 720p et 540p retombent à 26 i/s sans perte, 480p tient.
-  std::map<int, int> played;  // par hauteur, les essais SPAN + RIFE joués
+  // SPAN alone holds up to 720p; with RIFE, 720p and 540p fall back to 26 fps without loss, 480p holds.
+  std::map<int, int> played;  // per height, the SPAN + RIFE trials played
   const TrialPlayer play = [&](const ChainCandidate& chain, int,
                                bool) -> std::expected<BenchReading, kirari::Refusal> {
     if (!chain.rife) {
@@ -459,19 +460,19 @@ TEST_CASE("la recherche descend SPAN + RIFE jusqu'au palier où RIFE tourne vrai
   CHECK(trials->driver == "581");
   CHECK(trials->engine == "cuda");
   CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 480});
-  // Un essai qui ne tient pas se rejoue une fois ; celui qui tient avec marge, non.
+  // A trial that does not hold is replayed once; one that holds with margin is not.
   CHECK(played[720] == 2);
   CHECK(played[540] == 2);
   CHECK(played[480] == 1);
-  CHECK(played.count(1080) == 0);  // au-dessus du plus haut palier de SPAN seul : pas essayé
+  CHECK(played.count(1080) == 0);  // above SPAN alone's highest step: not tried
   for (const CandidateTrial& trial : trials->tried)
     if (trial.chain.rife && trial.chain.height > 480) CHECK_FALSE(trial.holds);
 }
 
 TEST_CASE("la recherche : un essai joué sur un autre moteur que le premier ne tient pas",
           "[calibration-machine]") {
-  // Tout tient, mais SPAN + RIFE tombe sur Vulkan (le verdict refuse CUDA) : ces essais ne comptent pas, et
-  // le moteur noté reste celui du premier.
+  // Everything holds, but SPAN + RIFE falls on Vulkan (the verdict refuses CUDA): these trials do not count,
+  // and the recorded engine stays the first one's.
   const TrialPlayer play = [](const ChainCandidate& chain, int,
                               bool) -> std::expected<BenchReading, kirari::Refusal> {
     BenchReading reading = reading_at(chain.rife ? 47.9 : 24.0);
@@ -506,7 +507,7 @@ TEST_CASE("la recherche : arrêt demandé, premier essai vide, délai dépassé 
   REQUIRE_FALSE(empty);
   CHECK(empty.error().code == kirari::RefusalCode::DecodeFailed);
 
-  // Un délai dépassé (une construction de moteur) : le même essai, une fois, avec le long délai.
+  // A timeout exceeded (an engine build): the same trial, once, with the long timeout.
   int calls = 0;
   bool long_second = false;
   const TrialPlayer slow_build = [&](const ChainCandidate& chain, int,
@@ -601,16 +602,16 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
   MachineCalibration measure{.gpu = "RTX 4070 Ti", .display_height = 1440, .version = 6, .engine = "vulkan"};
   CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .on_cuda = false};
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
-  measure.version = 7;  // RIFE Vulkan encore en image : à refaire
+  measure.version = 7;  // Vulkan RIFE still per image: to redo
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
-  measure.version = 8;  // avant les recettes du natif sous Vulkan, et SPAN mesuré sans matrices
+  measure.version = 8;  // before the native recipes under Vulkan, and SPAN measured without matrices
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
   measure.engine = "cuda";
   measure.version = 6;
   host.on_cuda = true;
-  // Q12 : une calibration CUDA de version 6 date de TensorRT.
+  // A version 6 CUDA calibration dates from TensorRT.
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCudaCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
@@ -624,7 +625,7 @@ TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les
   CHECK(first.parent_path() == data);
   CHECK(first.is_absolute());
   CHECK(calibration_work_dir({}).empty());
-  // Sans dossier, ou avec un chemin relatif au dossier courant : refusé avant tout essai.
+  // Without a folder, or with a path relative to the current folder: refused before any trial.
   for (const std::filesystem::path& bad :
        {std::filesystem::path{}, std::filesystem::path{"kirari-calibration"}}) {
     const BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .work_dir = bad};
@@ -649,13 +650,13 @@ TEST_CASE("la fin de la calibration dit la chaîne retenue et ce qui a été aba
   const ChainCandidate spans{.span = true, .rife = false, .height = 1080};
   const ChainCandidate low{.span = true, .rife = false, .height = 720};
   MachineCalibration c;
-  // La chaîne la plus lourde tient : rien d'abaissé, mais la mesure est dite.
+  // The heaviest chain holds: nothing lowered, but the measurement is stated.
   c.chosen = full;
   c.tried = {trial(full, true, 0.2, 47.5, 48.0)};
   const std::string whole = calibration_notice(c);
   CHECK(whole.contains("full quality kept"));
   CHECK(whole.contains("47.5 of 48"));
-  // Une chaîne abaissée dit de quoi, et la perte d'images du réglage juste au-dessus qui ne tenait pas.
+  // A lowered chain says by how much, and the frame loss of the setting just above that did not hold.
   c.chosen = low;
   c.tried = {trial(full, false, 12.5, 30.0, 48.0), trial(spans, false, 8.0, 20.0, 24.0),
              trial(low, true, 0.0, 24.0, 24.0)};
@@ -663,9 +664,9 @@ TEST_CASE("la fin de la calibration dit la chaîne retenue et ce qui a été aba
   CHECK(lowered.contains("working resolution 720p instead of 1080p"));
   CHECK(lowered.contains("no interpolation"));
   CHECK(lowered.contains("24.0 of 24"));
-  CHECK(lowered.contains("8.0 %"));  // le plus léger des essais plus lourds, pas le plus lourd
+  CHECK(lowered.contains("8.0 %"));  // the lightest of the heavier trials, not the heaviest
   CHECK_FALSE(lowered.contains("12.5 %"));
-  // Rien n'a tenu : le plus léger est gardé, et c'est dit.
+  // Nothing held: the lightest is kept, and that is stated.
   c.tried = {trial(full, false, 12.5, 30.0, 48.0)};
   CHECK(calibration_notice(c).contains("no setting held the target"));
 }

@@ -1,8 +1,7 @@
-// Étape 5.5c : l'anneau de bout en bout, sur la vraie interopérabilité Vulkan → CUDA. Une rampe ingérée et
-// écrite dans un emplacement par le backend TensorRT, relue par libplacebo (pl_tex_download) : au plus un
-// code d'écart avec la valeur attendue en RGB10A2. Test caché : il demande une carte NVIDIA et le backend
-// construit (KIRARI_BACKEND_CUDA de CMake) :
-//   kirari_app_tests "[.ring_interop]"   ou   ctest -L nvidia
+// The ring end to end, on the real Vulkan → CUDA interop. A ramp ingested and written into a slot by the CUDA
+// backend, read back by libplacebo (pl_tex_download): at most one code away from the expected value in
+// RGB10A2. Hidden test: it requires an NVIDIA card and the built backend (CMake's KIRARI_BACKEND_CUDA):
+//   kirari_app_tests "[.ring_interop]"   or   ctest -L nvidia
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -59,7 +58,7 @@ void put16(std::vector<std::byte>& out, std::size_t at, std::uint16_t code) {
   out[2 * at + 1] = static_cast<std::byte>(code >> 8U);
 }
 
-// Une rampe de gris en YUV 4:2:0 10 bits, plage limitée : luma de 64 à 940 sur la largeur, chroma neutre.
+// A grey ramp in YUV 4:2:0 10 bits, limited range: luma from 64 to 940 across the width, neutral chroma.
 DecodedFrame ramp(int w, int h) {
   const auto ww = static_cast<std::size_t>(w), hh = static_cast<std::size_t>(h);
   std::vector<std::byte> y(2 * ww * hh), u(2 * (ww / 2) * (hh / 2)), v(u.size());
@@ -81,8 +80,8 @@ DecodedFrame ramp(int w, int h) {
 
 TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libplacebo à un code près",
           "[.ring_interop][app][ring]") {
-  // Le backend construit avec ce binaire (macro de CMake, vide sans CUDA) : pas de variable d'environnement,
-  // le test ne se saute plus à tort sur un binaire construit avec CUDA (B40-02).
+  // The backend built with this binary (CMake macro, empty without CUDA): no environment variable, the test
+  // is no longer wrongly skipped on a binary built with CUDA.
   const std::string path = KIRARI_BACKEND_CUDA;
   if (path.empty()) SKIP("binaire construit sans CUDA : pas de backend TensorRT");
   const RingFormat wanted = GENERATE(RingFormat::Rgba16Unorm, RingFormat::Rgb10a2Unorm);
@@ -129,9 +128,9 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
     auto tex = ring.acquire(vk->gpu, written);
     REQUIRE(tex);
     const std::size_t texel = ten_bits ? 4 : 8;
-    // L'anneau du lecteur n'est ni host_readable ni blit_src (placebo_ring.cpp) : il ne se relit pas
-    // directement. Une passe d'échantillonnage au plus proche le recopie dans une texture intermédiaire du
-    // même format, rendue puis relue ; la conversion unorm → float → unorm y est exacte.
+    // The player's ring is neither host_readable nor blit_src (placebo_ring.cpp): it cannot be read back
+    // directly. A nearest-sampling pass copies it into an intermediate texture of the same format, rendered
+    // then read back; the unorm → float → unorm conversion is exact there.
     const pl_fmt format = (*tex)->params.format;
     if ((format->caps & PL_FMT_CAP_RENDERABLE) == 0 || (format->caps & PL_FMT_CAP_HOST_READABLE) == 0)
       SKIP("le format de l'anneau ne se rend pas ou ne se relit pas sur cet appareil");
@@ -169,7 +168,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
     int worst = 0;
     for (int j = 0; j < h; ++j) {
       for (int i = 0; i < w; ++i) {
-        // Gris : R = G = B = (Y − 64) / 876, arrondi en FP16 par l'ingestion.
+        // Grey: R = G = B = (Y − 64) / 876, rounded to FP16 by ingestion.
         const float value = kernels::ref::half_to_float(
             kernels::ref::float_to_half(static_cast<float>((876 * i) / (w - 1)) / 876.0F));
         const std::size_t at = (static_cast<std::size_t>(j) * w + static_cast<std::size_t>(i)) * texel;
@@ -190,12 +189,13 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
       }
     }
     WARN((ten_bits ? "RGB10A2" : "RGBA16") << " : écart maximal " << worst << " code(s)");
-    // Un code près en 10 bits ; en 16 bits, l'ingestion (FP32 → FP16) et la conversion de la rampe donnent
-    // au plus quelques codes de 65 535.
+    // Within one code in 10 bits; in 16 bits, ingestion (FP32 → FP16) and the ramp's conversion give at most
+    // a few codes out of 65,535.
     CHECK(worst <= (ten_bits ? 1 : 64));
     if (!ten_bits) {
-      // Le grade avant le warp : le slot relu par CUDA (read_ring) puis réécrit rend les mêmes codes, au
-      // FP16 du tenseur près. libplacebo rend le slot (2), le reprend et le rend prêt à relire (3).
+      // The grade before the warp: the slot read by CUDA (read_ring) then rewritten returns the same codes,
+      // within the tensor's FP16. libplacebo returns the slot (2), takes it back and makes it ready to read
+      // again (3).
       ring.retire(vk->gpu, written);
       const RingFrame rendered{.slot = 0, .generation = slot.generation, .ready_value = 2};
       REQUIRE(ring.acquire(vk->gpu, rendered));
@@ -217,7 +217,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
         drift = std::max(drift, std::abs(static_cast<int>(first) - static_cast<int>(second)));
       }
       WARN("RGBA16 relu puis réécrit : écart maximal " << drift << " code(s)");
-      CHECK(drift <= 16);  // un demi-ulp FP16 près de 1 : 2^-12 × 65 535
+      CHECK(drift <= 16);  // half an FP16 ulp near 1: 2^-12 × 65,535
     }
     ring.clear(vk->gpu);
   }

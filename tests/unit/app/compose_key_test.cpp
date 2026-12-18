@@ -1,4 +1,4 @@
-// La clé de la composition gardée : elle change avec ce que l'image composée montre, pas avec l'OSD.
+// The kept composition's key: it changes with what the composed image shows, not with the OSD.
 #include "app/play/session/compose_key.h"
 
 #include <memory>
@@ -29,13 +29,13 @@ TEST_CASE("Clé de composition : change avec les sous-titres, la taille, le grad
   ComposeState state;
   state.grade_serial = 3;
   const ComposeKey base = compose_key(&frame, nullptr, 1920, 1080, 0, state);
-  // L'OSD n'est pas dans la demande de la clé : même image, mêmes sous-titres, même clé.
+  // The OSD is not in the key's request: same image, same subtitles, same key.
   CHECK(reusable(base, compose_key(&frame, nullptr, 1920, 1080, 0, state)));
-  // Sans sous-titres, la barre de lecture ne déplace rien.
+  // Without subtitles, the playback bar moves nothing.
   CHECK(reusable(base, compose_key(&frame, nullptr, 1920, 1080, 120, state)));
   CHECK_FALSE(reusable(std::nullopt, base));
 
-  // Image neuve : même slot réécrit, autre slot, autre anneau, image noire.
+  // New image: same slot rewritten, another slot, another ring, black image.
   RingFrame next = frame;
   next.ready_value = 12;
   CHECK_FALSE(reusable(base, compose_key(&next, nullptr, 1920, 1080, 0, state)));
@@ -47,7 +47,7 @@ TEST_CASE("Clé de composition : change avec les sous-titres, la taille, le grad
   CHECK_FALSE(reusable(base, compose_key(&next, nullptr, 1920, 1080, 0, state)));
   CHECK_FALSE(reusable(base, compose_key(nullptr, nullptr, 1920, 1080, 0, state)));
 
-  // Sous-titres : apparition, nouveau contenu, déplacement, montée au-dessus de la barre.
+  // Subtitles: appearance, new content, move, rise above the bar.
   const subs::SubtitleFrame a = line(5, 900);
   const ComposeKey with_a = compose_key(&frame, &a, 1920, 1080, 0, state);
   CHECK_FALSE(reusable(base, with_a));
@@ -57,15 +57,15 @@ TEST_CASE("Clé de composition : change avec les sous-titres, la taille, le grad
   const subs::SubtitleFrame moved = line(5, 880);
   CHECK_FALSE(reusable(with_a, compose_key(&frame, &moved, 1920, 1080, 0, state)));
   CHECK_FALSE(reusable(with_a, compose_key(&frame, &a, 1920, 1080, 120, state)));
-  // Un atlas sans rectangle ne dessine rien.
+  // An atlas without a rectangle draws nothing.
   subs::SubtitleFrame empty = a;
   empty.rects.clear();
   CHECK(reusable(base, compose_key(&frame, &empty, 1920, 1080, 0, state)));
 
-  // Taille de la cible.
+  // Target size.
   CHECK_FALSE(reusable(base, compose_key(&frame, nullptr, 2560, 1440, 0, state)));
 
-  // Ce que l'écran tient : grade, finition, forme, sortie.
+  // What the screen holds: grade, finish, shape, output.
   const auto changed = [&](auto edit) {
     ComposeState other = state;
     edit(other);
@@ -79,11 +79,11 @@ TEST_CASE("Clé de composition : change avec les sous-titres, la taille, le grad
   CHECK(changed([](ComposeState& s) { s.transfer = 16; }));
   CHECK(changed([](ComposeState& s) { s.primaries = 7; }));
   CHECK(changed([](ComposeState& s) { s.max_luma = 1000.0F; }));
-  // En pause, la netteté ou Anime4K changés se voient aussitôt (S1-04).
+  // While paused, a change of sharpness or Anime4K shows at once.
   CHECK(changed([](ComposeState& s) { s.sharpness = 3; }));
   CHECK(changed([](ComposeState& s) { s.anime4k = 1; }));
 
-  // Un sous-titre qui ne change que de couleur, ou que de place dans l'atlas, se recompose.
+  // A subtitle that only changes colour, or only its place in the atlas, is recomposed.
   subs::SubtitleFrame recolored = a;
   recolored.rects[0].color = {255, 255, 0, 255};
   CHECK_FALSE(reusable(with_a, compose_key(&frame, &recolored, 1920, 1080, 0, state)));

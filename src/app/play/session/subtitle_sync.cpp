@@ -43,7 +43,7 @@ std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::
   return *found;
 }
 
-// --- En fond ---
+// --- In the background ---
 
 void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path subtitles) {
   cancel();

@@ -137,7 +137,7 @@ struct SleepNotice::Listener {
   SdBus::Bus* bus = nullptr;
   int lock_fd = -1;  // logind's "delay" lock; -1: none
   std::atomic<bool> sleeping{false};
-  std::jthread thread;  // en dernier
+  std::jthread thread;  // last
 
   explicit Listener(SleepGate& g) : gate(g) {
     if (!sd.load()) {

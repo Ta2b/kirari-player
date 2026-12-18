@@ -1,5 +1,5 @@
-// Les options du décodeur par backend : CUDA lit les surfaces NVDEC en place, sans copie de
-// sécurité ni copie en mémoire hôte ; les autres backends gardent la copie de FFmpeg.
+// The decoder options by backend: CUDA reads NVDEC surfaces in place, without a safety copy or a copy into
+// host memory; the other backends keep FFmpeg's copy.
 #include <algorithm>
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,7 +15,7 @@ TEST_CASE("decoder_options : surfaces directes sous CUDA seulement", "[app][deco
   GpuDevice render;
   render.uuid[0] = 7;
   const media::DecoderOptions trt = decoder_options("cuda", render, nullptr);
-  // Le logiciel prend ce que NVDEC refuse : le backend envoie ses images (host_upload.h).
+  // Software decoding takes what NVDEC refuses: the backend uploads its frames (host_upload.h).
   CHECK(trt.attempts == std::vector<media::HwApi>{media::HwApi::Cuda, media::HwApi::Software});
   CHECK(trt.render_device == render.uuid);
   CHECK_FALSE(trt.download);
@@ -24,9 +24,9 @@ TEST_CASE("decoder_options : surfaces directes sous CUDA seulement", "[app][deco
 
   const media::DecoderOptions vulkan = decoder_options("vulkan", render, nullptr);
   CHECK(vulkan.download);
-  // Le 4:4:4 et les 12 bits d'une source logicielle : gardés là où l'ingestion les lit (A15-07, A49-13).
+  // The 4:4:4 and 12 bits of a software source: kept where ingestion reads them.
   CHECK(vulkan.full_host_formats);
-  CHECK(trt.full_host_formats);  // l'ingestion CUDA lit aussi le 4:4:4 et les 12 bits (B01-03)
+  CHECK(trt.full_host_formats);  // CUDA ingestion also reads 4:4:4 and 12 bits
   CHECK(trt.host_422);
   CHECK_FALSE(vulkan.host_422);
   CHECK(vulkan.direct_surfaces == 0);
@@ -57,9 +57,9 @@ TEST_CASE("Facteur le plus haut de la lecture : à la main, ou en Auto ce que l'
   PlaySettings s;
   s.rife_factor = 4;
   s.rife_auto = true;
-  CHECK(top_factor(s, 60.0, 23.976) == 2);   // 60 Hz : ×2 au plus
-  CHECK(top_factor(s, 144.0, 23.976) == 6);  // 144 Hz : l'Auto suit l'écran, pas rife_factor
-  CHECK(top_factor(s, 0.0, 23.976) == 1);    // écran inconnu : ×1 pour le warp et l'anneau
+  CHECK(top_factor(s, 60.0, 23.976) == 2);   // 60 Hz: ×2 at most
+  CHECK(top_factor(s, 144.0, 23.976) == 6);  // 144 Hz: Auto follows the screen, not rife_factor
+  CHECK(top_factor(s, 0.0, 23.976) == 1);    // unknown screen: ×1 for the warp and the ring
   s.rife_auto = false;
   s.rife_factor = 3;
   CHECK(top_factor(s, 60.0, 23.976) == 3);

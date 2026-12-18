@@ -1,5 +1,5 @@
-// Mémoire de lecture : position retenue et rendue, oubliée près du début et de la fin, vidéo
-// remplacée, plusieurs vidéos, fichier abîmé.
+// Playback memory: position remembered and returned, forgotten near the start and the end, video replaced,
+// several videos, damaged file.
 #include "app/play/session/resume.h"
 
 #include <atomic>
@@ -51,7 +51,7 @@ TEST_CASE("reprise : la position retenue est rendue", "[app][resume]") {
   CHECK_FALSE(resume_position(place.store, a));
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
   CHECK(resume_position(place.store, a) == 7 * kMinute);
-  // Une autre façon d'écrire le même chemin désigne la même vidéo.
+  // Another way of writing the same path designates the same video.
   CHECK(resume_position(place.store, place.dir / "." / "a.mkv") == 7 * kMinute);
   REQUIRE(remember_position(place.store, a, 9 * kMinute, kEpisode));
   CHECK(resume_position(place.store, a) == 9 * kMinute);
@@ -61,12 +61,12 @@ TEST_CASE("reprise : oubliée près du début et vers la fin", "[app][resume]") 
   const Place place("ends");
   const auto a = place.video("a.mkv");
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
-  REQUIRE(remember_position(place.store, a, 10'000'000, kEpisode));  // à peine commencée
+  REQUIRE(remember_position(place.store, a, 10'000'000, kEpisode));  // barely started
   CHECK_FALSE(resume_position(place.store, a));
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
-  REQUIRE(remember_position(place.store, a, kEpisode - 2 * kMinute, kEpisode));  // pendant l'ending (P3.83)
+  REQUIRE(remember_position(place.store, a, kEpisode - 2 * kMinute, kEpisode));  // during the ending
   CHECK_FALSE(resume_position(place.store, a));
-  // Durée inconnue : seul le début compte.
+  // Unknown duration: only the start counts.
   REQUIRE(remember_position(place.store, a, 50 * kMinute, 0));
   CHECK(resume_position(place.store, a) == 50 * kMinute);
 }
@@ -133,9 +133,9 @@ TEST_CASE("reprise : deux lecteurs qui écrivent ensemble gardent chacun leur vi
   const Place place("writers");
   std::vector<std::filesystem::path> videos;
   for (int i = 0; i < 8; ++i) videos.push_back(place.video("w" + std::to_string(i) + ".mkv"));
-  // Deux lecteurs, chacun ses quatre vidéos : sans verrou, l'un réécrivait le fichier relu avant l'écriture
-  // de l'autre, et une position se perdait.
-  std::atomic<int> refused = 0;  // les assertions de Catch2 restent sur ce thread
+  // Two players, each with its four videos: without a lock, one rewrote the file it had read before the
+  // other's write, and a position was lost.
+  std::atomic<int> refused = 0;  // Catch2's assertions stay on this thread
   const auto writer = [&](std::size_t first) {
     for (int round = 0; round < 20; ++round)
       for (std::size_t i = first; i < first + 4; ++i)
@@ -158,8 +158,8 @@ TEST_CASE("reprise : un verrou tenu par un autre lecteur fait refuser sans écri
   std::filesystem::path lock_file = place.store;
   lock_file += ".lock";
   {
-    // Un autre lecteur (un autre processus) tient le verrou au-delà du délai : écrire sans lui perdrait ce
-    // qu'il écrit, la position est refusée et le fichier reste tel quel.
+    // Another player (another process) holds the lock past the timeout: writing without it would lose what it
+    // writes, the position is refused and the file stays as is.
     auto held = kirari::onnx::KeyLock::acquire(lock_file);
     REQUIRE(held);
     const auto refused = remember_position(place.store, second, 9 * kMinute, 4 * kEpisode);
@@ -186,7 +186,7 @@ TEST_CASE("reprise : la liste de l'accueil, la plus récente d'abord, avec sa du
   CHECK(same_video_file(recent[1].file, a));
   CHECK(recent[1].duration_us == kEpisode);
   CHECK(recent_videos(place.store, 1).size() == 1);
-  // Retirée de la liste, puis toutes : la reprise est oubliée avec elle.
+  // Removed from the list, then all of them: the resume is forgotten with it.
   REQUIRE(forget_video(place.store, recent[0].file));
   CHECK_FALSE(resume_position(place.store, b));
   CHECK(resume_position(place.store, a) == 5 * kMinute);
@@ -204,7 +204,7 @@ TEST_CASE("reprise : une ligne d'avant la durée se relit", "[app][resume]") {
   const std::vector<RecentVideo> recent = recent_videos(place.store, 5);
   REQUIRE(recent.size() == 1);
   CHECK(recent[0].duration_us == 0);
-  // Réécrite par une nouvelle position, elle gagne sa durée.
+  // Rewritten by a new position, it gains its duration.
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
   CHECK(recent_videos(place.store, 5).front().duration_us == kEpisode);
 }

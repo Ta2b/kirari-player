@@ -1,5 +1,5 @@
-// La mémoire des génériques trouvés (theme_cache.h) : relue telle qu'écrite, une recherche vaine gardée, une
-// vidéo remplacée cherchée de nouveau.
+// The memory of found openings and endings (theme_cache.h): read back as written, a fruitless search kept, a
+// replaced video searched again.
 #include "app/play/session/theme_cache.h"
 
 #include <filesystem>
@@ -24,12 +24,12 @@ TEST_CASE("Les génériques trouvés se gardent par vidéo", "[app][themes]") {
   REQUIRE(remember_themes(store, video, found));
   CHECK(cached_themes(store, video) == found);
 
-  REQUIRE(remember_themes(store, video, EpisodeThemes{}));  // une recherche vaine est gardée aussi
+  REQUIRE(remember_themes(store, video, EpisodeThemes{}));  // a fruitless search is kept too
   const auto none = cached_themes(store, video);
   REQUIRE(none);
   CHECK_FALSE(none->opening);
 
-  std::ofstream(video) << "une autre vidéo, plus longue";  // remplacée : autre taille
+  std::ofstream(video) << "une autre vidéo, plus longue";  // replaced: another size
   CHECK_FALSE(cached_themes(store, video));
   std::filesystem::remove_all(dir);
 }
@@ -42,7 +42,7 @@ TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app]
   const std::filesystem::path episode2 = dir / "Épisode 02.mkv";
   std::ofstream(episode2) << "vidéo";
 
-  // L'épisode 1, sans opening, ne trouve rien en commun avec l'épisode 2 : l'épisode 2 reste à chercher.
+  // Episode 1, without an opening, finds nothing in common with episode 2: episode 2 is still to be searched.
   REQUIRE(remember_neighbour_themes(store, episode2, EpisodeThemes{}));
   CHECK_FALSE(cached_themes(store, episode2));
   const EpisodeThemes partial{.opening = ThemeRange{.start_us = 0, .end_us = 90'000'000}};
@@ -65,7 +65,8 @@ TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques 
   const std::filesystem::path video = dir / "Épisode 01.mkv";
   std::ofstream(video) << "vidéo";
 
-  // L'opening trouvé, la vidéo fermée avant les fins : rouverte, l'opening est dit, l'ending encore cherché.
+  // The opening found, the video closed before the ends: reopened, the opening is given, the ending still
+  // searched.
   const EpisodeThemes opening{.opening = ThemeRange{.start_us = 1'047'000'000, .end_us = 1'124'000'000}};
   REQUIRE(remember_themes(store, video, opening, false));
   const auto pending = cached_search(store, video);
@@ -73,7 +74,7 @@ TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques 
   CHECK(pending->themes == opening);
   CHECK_FALSE(pending->finished);
 
-  // Finie sans ending : plus rien à chercher.
+  // Finished without an ending: nothing more to search.
   REQUIRE(remember_themes(store, video, opening));
   const auto done = cached_search(store, video);
   REQUIRE(done);
@@ -82,8 +83,8 @@ TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques 
   std::filesystem::remove_all(dir);
 }
 
-// Une mémoire présente mais illisible (tenue par un autre programme sous Windows) n'est pas lue comme vide :
-// la réécriture perdrait toutes les autres vidéos. Ici, un dossier à la place du fichier.
+// A memory present but unreadable (held by another program on Windows) is not read as empty: the rewrite
+// would lose all the other videos. Here, a folder in place of the file.
 TEST_CASE("Une mémoire des génériques illisible n'est pas réécrite", "[app][themes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-unreadable-test";
   std::filesystem::remove_all(dir);
@@ -94,7 +95,7 @@ TEST_CASE("Une mémoire des génériques illisible n'est pas réécrite", "[app]
   const auto refused = remember_themes(
       store, video, EpisodeThemes{.opening = ThemeRange{.start_us = 0, .end_us = 90'000'000}});
   REQUIRE_FALSE(refused);
-  CHECK(refused.error().code == kirari::RefusalCode::FileUnreadable);  // à la relecture, avant toute écriture
+  CHECK(refused.error().code == kirari::RefusalCode::FileUnreadable);  // on reading back, before any write
   CHECK_FALSE(cached_themes(store, video));
   std::filesystem::remove_all(dir);
 }

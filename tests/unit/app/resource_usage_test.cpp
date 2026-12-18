@@ -1,4 +1,4 @@
-// B33-05 : la ligne des ressources du journal dit la dérive et la mémoire vidéo de la chaîne ouverte.
+// The log's resources line gives the drift and the video memory of the open chain.
 #include "app/play/player/resource_usage.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,8 +16,8 @@ TEST_CASE("B33-05 : la dérive de la mémoire ou des descripteurs se signale au-
   const std::string handles =
       resource_drift(first, {.resident_bytes = 400ULL << 20U, .threads = 40, .handles = 151});
   CHECK(handles.find("151") != std::string::npos);
-  CHECK(resource_drift(ProcessResources{}, first).empty());  // rien de connu au premier relevé
-  // C33-02 : les fils comptent aussi, le signal d'un fil abandonné.
+  CHECK(resource_drift(ProcessResources{}, first).empty());  // nothing known at the first reading
+  // Threads count too, the sign of an abandoned thread.
   const std::string threads =
       resource_drift(first, {.resident_bytes = 400ULL << 20U, .threads = 61, .handles = 100});
   CHECK(threads.find("61 threads") != std::string::npos);

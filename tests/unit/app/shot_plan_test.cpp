@@ -1,5 +1,5 @@
-// L'Auto plan par plan (chain/plan/shot_plan.h) : le choix de chaque plan sur son rythme, l'héritage
-// des plans trop courts ou sans coupe devant, et le livre que lit l'étage gpu.
+// Shot-by-shot Auto (chain/plan/shot_plan.h): each shot's choice from its rhythm, the inheritance of shots
+// that are too short or have no cut before them, and the book the gpu stage reads.
 #include "chain/plan/shot_plan.h"
 
 #include <memory>
@@ -26,13 +26,13 @@ Shot shot(std::int64_t start_ms, std::int64_t end_ms, ShotRhythm rhythm, bool cu
 }  // namespace
 
 TEST_CASE("plan par plan : choix, héritage et livre", "[app][shots]") {
-  // Animation limitée en deux, sans grain : DistilDRBA, sans TemporalFix.
+  // Limited animation on twos, without grain: DistilDRBA, without TemporalFix.
   const ShotRhythm limited{.pairs = 48, .held = 24, .strong = 1, .grain = 0.4F, .still = 0.8F};
-  // Sakuga en un : RIFE ; grain visible sur un décor immobile : TemporalFix.
+  // Sakuga on ones: RIFE; visible grain on a still background: TemporalFix.
   const ShotRhythm sakuga{.pairs = 48, .held = 2, .strong = 20, .grain = 1.5F, .still = 0.5F};
-  // Un éclair de trois images : trop court pour se juger.
+  // A three-frame flash: too short to judge.
   const ShotRhythm flash{.pairs = 3, .held = 0, .strong = 3};
-  // Un dessin tenu en deux mais rapide reste à RIFE.
+  // A drawing held on twos but fast stays with RIFE.
   const ShotRhythm fast_twos{.pairs = 48, .held = 24, .strong = 12};
 
   CHECK(judge_shot(limited) == ShotChoice{.motion = ShotMotion::Drba, .temporal = false});
@@ -41,15 +41,15 @@ TEST_CASE("plan par plan : choix, héritage et livre", "[app][shots]") {
 
   const auto shots = std::make_shared<const std::vector<Shot>>(
       std::vector<Shot>{shot(0, 2000, limited), shot(2000, 2125, flash), shot(2125, 4000, sakuga),
-                        shot(4000, 6000, limited, false),  // reprise d'analyse : le plan réel continue
-                        shot(8000, 9000, flash)});         // après un trou, trop court : le choix par défaut
+                        shot(4000, 6000, limited, false),  // analysis resumed: the real shot goes on
+                        shot(8000, 9000, flash)});         // after a gap, too short: the default choice
   const std::vector<ShotChoice> plan = plan_shots(*shots);
   REQUIRE(plan.size() == 5);
   CHECK(plan[0].motion == ShotMotion::Drba);
-  CHECK(plan[1].motion == ShotMotion::Drba);  // l'éclair garde le plan d'avant
+  CHECK(plan[1].motion == ShotMotion::Drba);  // the flash keeps the previous shot
   CHECK_FALSE(plan[1].judged);
   CHECK(plan[2].motion == ShotMotion::Rife);
-  CHECK(plan[3].motion == ShotMotion::Rife);  // sans coupe devant : jamais au milieu d'un plan
+  CHECK(plan[3].motion == ShotMotion::Rife);  // without a cut before: never in the middle of a shot
   CHECK_FALSE(plan[3].judged);
   CHECK(plan[4] == ShotChoice{.judged = false});
 
@@ -60,8 +60,8 @@ TEST_CASE("plan par plan : choix, héritage et livre", "[app][shots]") {
   CHECK(book.active());
   CHECK(book.at(1'000'000)->motion == ShotMotion::Drba);
   CHECK(book.at(3'000'000)->motion == ShotMotion::Rife);
-  CHECK_FALSE(book.at(7'000'000));  // le trou
+  CHECK_FALSE(book.at(7'000'000));  // the gap
   CHECK(book.cut_between(1'990'000, 2'010'000) == true);
-  CHECK(book.cut_between(3'990'000, 4'010'000) == std::nullopt);  // plan sans coupe connue
+  CHECK(book.cut_between(3'990'000, 4'010'000) == std::nullopt);  // shot without a known cut
   CHECK_FALSE(book.describe(1'000'000).empty());
 }

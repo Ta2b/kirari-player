@@ -1,4 +1,4 @@
-// La carte « Épisode suivant » : dans l'ending ou les 20 dernières secondes, jamais sans épisode suivant.
+// The "Next episode" card: in the ending or the last 20 seconds, never without a next episode.
 #include "app/play/ui/next_card.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -19,7 +19,7 @@ ControlsView at(std::int64_t position_us, std::span<const ChapterMark> chapters 
 TEST_CASE("Carte suivante : l'ending, puis les dernières secondes", "[app][next_card]") {
   CHECK_FALSE(next_card_due(at(1'000'000'000, kChapters), "Show - 03"));
   CHECK(next_card_due(at(1'310'000'000, kChapters), "Show - 03"));
-  // L'aperçu après l'ending n'est pas un générique : la carte attend les 20 dernières secondes.
+  // The preview after the ending is not an ending: the card waits for the last 20 seconds.
   CHECK_FALSE(next_card_due(at(1'395'000'000, kChapters), "Show - 03"));
   CHECK(next_card_due(at(1'405'000'000, kChapters), "Show - 03"));
   CHECK(next_card_due(at(1'405'000'000), "Show - 03"));

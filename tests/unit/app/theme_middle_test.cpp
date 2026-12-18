@@ -1,5 +1,5 @@
-// Un opening joué tard dans un premier épisode (Komi-san, épisode 1 : à 17 min 30) et tôt dans le suivant :
-// les fenêtres de début ne le trouvent pas, le milieu de l'épisode si (theme_search.h).
+// An opening played late in a first episode (Komi-san, episode 1: at 17 min 30) and early in the next: the
+// start windows do not find it, the middle of the episode does (theme_search.h).
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -46,14 +46,15 @@ constexpr double kSecondUs = 1e6;
 TEST_CASE("Génériques : l'opening joué tard dans un épisode se retrouve dans son milieu",
           "[app][generiques]") {
   const std::vector<float> theme = notes(90.0, 7);
-  // Le premier épisode : rien de commun au début, l'opening à 40 s dans son milieu (qui commence à 6 min).
+  // The first episode: nothing in common at the start, the opening 40 s into its middle (which starts at 6
+  // min).
   EpisodeAudio first{.head = audio::fingerprint(notes(120.0, 1)),
                      .tail = {},
                      .tail_from_us = 0,
                      .duration_us = 1500'000'000};
   first.tail_from_us = 1200'000'000;
   const audio::Fingerprint first_middle = audio::fingerprint(joined({notes(40.0, 2), theme, notes(40.0, 3)}));
-  // Le second : l'opening à 20 s du début.
+  // The second: the opening 20 s from the start.
   EpisodeAudio second{.head = audio::fingerprint(joined({notes(20.0, 4), theme, notes(30.0, 5)})),
                       .tail = {},
                       .tail_from_us = 1200'000'000,
@@ -61,14 +62,14 @@ TEST_CASE("Génériques : l'opening joué tard dans un épisode se retrouve dans
   const audio::Fingerprint second_middle = audio::fingerprint(notes(60.0, 6));
 
   ThemePair pair = compare_episodes(first, second);
-  CHECK_FALSE(pair.first.opening);  // les fenêtres de début seules ne le voient pas
+  CHECK_FALSE(pair.first.opening);  // the start windows alone do not see it
   REQUIRE(complete_from_middle(pair, first, second, first_middle, true));
   CHECK_FALSE(complete_from_middle(pair, first, second, second_middle, false));
   REQUIRE(pair.first.opening);
   REQUIRE(pair.second.opening);
   CHECK(std::abs(static_cast<double>(pair.first.opening->start_us) / kSecondUs - (360.0 + 40.0)) < 2.0);
   CHECK(std::abs(static_cast<double>(pair.second.opening->start_us) / kSecondUs - 20.0) < 2.0);
-  CHECK_FALSE(pair.first.ending);  // pas de fin commune : rien d'inventé
+  CHECK_FALSE(pair.first.ending);  // no common ending: nothing invented
 }
 
 TEST_CASE("Génériques : le voisin d'un dossier mélangé n'est pas un épisode de la même série",

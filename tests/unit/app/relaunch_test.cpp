@@ -1,5 +1,5 @@
-// La relance du lecteur (C18-10) : relaunch.txt écrit puis relu, sa péremption, le processus relancé qui le
-// prend, et les arguments rejoués avec leur citation pour _spawnv.
+// The player's restart: relaunch.txt written then read back, its expiry, the restarted process that takes it,
+// and the arguments replayed with their quoting for _spawnv.
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -58,14 +58,14 @@ TEST_CASE("relaunch.txt : périmé, daté du futur, incomplet ou à clé inconnu
   const std::filesystem::path dir = fresh_dir("kirari-relaunch-stale");
   const std::filesystem::path store = dir / "relaunch.txt";
   REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a.mkv", .start_us = 1, .written_s = 100}));
-  CHECK_FALSE(take_relaunch_target(store, 100 + kRelaunchFreshS + 1));  // d'une autre séance
-  CHECK_FALSE(std::filesystem::exists(store));                          // et retiré quand même
+  CHECK_FALSE(take_relaunch_target(store, 100 + kRelaunchFreshS + 1));  // from another session
+  CHECK_FALSE(std::filesystem::exists(store));                          // and removed anyway
   REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a.mkv", .start_us = 1, .written_s = 500}));
-  CHECK_FALSE(take_relaunch_target(store, 100));  // une horloge qui recule ne le rend pas valable
+  CHECK_FALSE(take_relaunch_target(store, 100));  // a clock going backwards does not make it valid
   std::ofstream(store) << "file=/v/a.mkv\nstart_us=12\n";
-  CHECK_FALSE(take_relaunch_target(store, 100));  // sans date
+  CHECK_FALSE(take_relaunch_target(store, 100));  // without a date
   std::ofstream(store) << "file=/v/a.mkv\nstart_us=12\nfutur=oui\nwritten_s=99\n";
-  const auto read = take_relaunch_target(store, 100);  // une clé d'une version suivante est ignorée
+  const auto read = take_relaunch_target(store, 100);  // a key from a later version is ignored
   REQUIRE(read);
   CHECK(read->start_us == 12);
   CHECK_FALSE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a\nb.mkv", .written_s = 1}));
@@ -106,8 +106,8 @@ TEST_CASE(
   CHECK(relaunched.file == "/v/b.mkv");
 }
 
-// Dans un AppImage, l'exécutable est sous un montage provisoire que close_on_exec_all fait disparaître : la
-// relance part du fichier .AppImage, et le lecteur ne se ferme plus sans se rouvrir.
+// In an AppImage, the executable is under a temporary mount that close_on_exec_all makes disappear: the
+// restart starts from the .AppImage file, and the player no longer closes without reopening.
 TEST_CASE("Relance : le fichier .AppImage dans un AppImage, l'exécutable ailleurs", "[app][relaunch]") {
   const std::filesystem::path mounted = "/tmp/.mount_kirariXy12/usr/lib/kirari/kirari";
   CHECK(relaunch_program(mounted, "/home/t/Applications/kirari-linux-x86_64.AppImage") ==
@@ -129,9 +129,9 @@ TEST_CASE("Relance : la citation de _spawnv suit CommandLineToArgvW", "[app][rel
   CHECK(windows_quoted("simple") == "simple");
   CHECK(windows_quoted("") == "\"\"");
   CHECK(windows_quoted("C:\\Mes vidéos\\a.mkv") == "\"C:\\Mes vidéos\\a.mkv\"");
-  // Antislashs doublés devant le guillemet fermant, pas ailleurs.
+  // Backslashes doubled before the closing quote, not elsewhere.
   CHECK(windows_quoted("C:\\Mes dossiers\\") == "\"C:\\Mes dossiers\\\\\"");
-  // Un guillemet dans l'argument : précédé de ses antislashs doublés et d'un antislash.
+  // A quote in the argument: preceded by its doubled backslashes and a backslash.
   CHECK(windows_quoted("a\\\"b c") == "\"a\\\\\\\"b c\"");
   CHECK(windows_quoted("tab\there") == "\"tab\there\"");
 }

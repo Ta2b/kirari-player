@@ -1,9 +1,9 @@
-// Les tuiles qui bougent (upscale_tiles.h, kernels/spec/span_tiles.h) : la dilatation et les masques du
-// moteur, puis la décision sur l'écart des blocs de la paire (bloc qui change et ce qui le voit, débandage,
-// dérive lente partout, lueur locale qui s'additionne, voisin d'un recalcul qui garde sa somme, sorties
-// exactes de la région écrites aussi, recette de l'entrée, sans mesure, mesure sur la copie réduite, première
-// image, limite d'âge, refus, bilan), puis dans la reprise du lot A (sorte Tiles, reprise entière qui suit la
-// seule règle du lot A, écart à l'ancre qui n'additionne pas le grain, reprise imposée, tuiles coupées).
+// Moving tiles (upscale_tiles.h, kernels/spec/span_tiles.h): the engine's dilation and masks, then the
+// decision on the pair's block differences (a changing block and what sees it, debanding, slow drift
+// everywhere, a local glow that adds up, a recompute's neighbour that keeps its sum, exact outputs of the
+// region written too, input recipe, without a measurement, measurement on the reduced copy, first frame, age
+// limit, refusal, summary), then within reuse (Tiles kind, whole reuse following the single reuse rule,
+// difference to the anchor that does not add up grain, imposed reuse, tiles cut).
 #include "chain/run/upscale_tiles.h"
 
 #include <algorithm>
@@ -20,8 +20,8 @@
 namespace kirari::app::play {
 namespace {
 
-// Une image de travail de 1024 × 512 : tuiles du moteur de 64 × 16 (16 × 32), halo d'une colonne et de quatre
-// lignes (SPAN à huit blocs : portée 26 pixels de demi-résolution) ; mesure en blocs de 16 (64 × 32).
+// A 1024 × 512 working image: engine tiles of 64 × 16 (16 × 32), a halo of one column and four lines
+// (eight-block SPAN: a reach of 26 half-resolution pixels); measurement in blocks of 16 (64 × 32).
 constexpr kernels::SpanTileGrid kGrid{.tile_w = 64,
                                       .tile_h = 16,
                                       .cols = 16,
@@ -31,7 +31,7 @@ constexpr kernels::SpanTileGrid kGrid{.tile_w = 64,
                                       .shift_step = 2,
                                       .scale = 2};
 
-// L'écart de chaque bloc d'une paire, en 1/256 de niveau ; rien ne bouge au départ.
+// The difference of each block of a pair, in 1/256 of a level; nothing moves at first.
 struct Blocks {
   std::vector<std::uint32_t> deviation = std::vector<std::uint32_t>(64 * 32, 0);
   float side_px = 16.0F;
@@ -45,7 +45,7 @@ std::uint8_t core_at(const TilePlan& p, int c, int r) {
   return p.core[static_cast<std::size_t>(r * kGrid.cols + c)];
 }
 
-// Le plan d'une image qui doit passer par tuiles, et son nombre de tuiles recalculées.
+// The plan of a frame that must go through tiles, and its number of recomputed tiles.
 int tiled_core(SpanTiles& t, const TileFacts& facts, TilePlan* out = nullptr) {
   TilePlan p = t.plan(facts);
   REQUIRE(p.tiled);
@@ -59,7 +59,7 @@ int tiled_core(SpanTiles& t, const TileFacts& facts, TilePlan* out = nullptr) {
 }  // namespace
 
 TEST_CASE("Tuiles qui bougent : masques du moteur", "[app][tiles]") {
-  // La portée en tuiles et la dilatation : une tuile au milieu donne 3 × 9 tuiles, une au coin 2 × 5.
+  // The reach in tiles and the dilation: a tile in the middle gives 3 × 9 tiles, one in the corner 2 × 5.
   REQUIRE(kGrid.reach_cols == 1);
   REQUIRE(kGrid.reach_rows == 4);
   std::vector<std::uint8_t> one(8 * 16, 0);
@@ -70,10 +70,10 @@ TEST_CASE("Tuiles qui bougent : masques du moteur", "[app][tiles]") {
   CHECK(kernels::count_span_tiles(kernels::dilate_span_tiles(corner, 8, 16, 1, 4)) == 10);
   std::vector<std::uint32_t> words(kernels::kSpanTileMaskWords, 0xFFFFFFFFU);
   kernels::pack_span_tiles(one, words);
-  CHECK(words[2] == (1U << 4U));  // tuile 68 : mot 2, bit 4
+  CHECK(words[2] == (1U << 4U));  // tile 68: word 2, bit 4
   CHECK(words[0] == 0U);
 
-  // Le bit de poids fort reste dans la même colonne à la ligne suivante.
+  // The most significant bit stays in the same column on the next line.
   std::vector<std::uint8_t> edge(2 * 64, 0);
   edge[63] = 255;
   const auto near = kernels::dilate_span_tiles(edge, 64, 2, 1, 1);
@@ -93,15 +93,15 @@ TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]
   REQUIRE(t.active());
   Blocks blocks;
 
-  // La première image se calcule entière (l'état ne suit encore rien) ; rien ne bouge ensuite : par tuiles,
-  // aucune à recalculer.
+  // The first frame is computed whole (the state does not follow anything yet); nothing moves afterwards: by
+  // tiles, none to recompute.
   CHECK_FALSE(t.plan(blocks.facts()).tiled);
   CHECK(tiled_core(t, blocks.facts()) == 0);
 
-  // Une bouche qui bouge (15 niveaux) dans le bloc (10, 13), pixels 160 à 176 et 208 à 224 : la tuile (2, 13)
-  // du moteur, et toute sortie qui la voit, à une colonne et deux lignes (kCoreReachPx, 32 pixels) : 3 × 5
-  // tuiles. La région calculée garde la portée du réseau (une colonne et quatre lignes de plus) : la colonne
-  // du bord, dont tout le champ y tient, s'écrit aussi. 4 × 5 tuiles.
+  // A moving mouth (15 levels) in block (10, 13), pixels 160 to 176 and 208 to 224: the engine's tile (2,
+  // 13), and every output that sees it, one column and two lines away (kCoreReachPx, 32 pixels): 3 × 5 tiles.
+  // The computed region keeps the network's reach (one more column and four more lines): the edge column,
+  // whose whole field fits in it, is written too. 4 × 5 tiles.
   blocks.at(10, 13) = 15 * 256;
   TilePlan p;
   CHECK(tiled_core(t, blocks.facts(), &p) == 20);
@@ -111,38 +111,39 @@ TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]
   CHECK(core_at(p, 0, 13) == 1);
   CHECK(core_at(p, 4, 13) == 0);
   CHECK(core_at(p, 2, 16) == 0);
-  // Débandée, l'entrée voit la source jusqu'à 16 pixels de plus : une colonne et une ligne de plus.
+  // Debanded, the input sees the source up to 16 more pixels: one more column and one more line.
   TileFacts debanded = blocks.facts();
   debanded.spread_px = 16;
   CHECK(tiled_core(t, debanded) == 5 * 7);
-  // Le bloc s'arrête : ses tuiles et tout ce qui les voit viennent d'être recalculés, il repart de zéro.
+  // The block stops: its tiles and everything that sees them have just been recomputed, it starts again from
+  // zero.
   blocks.at(10, 13) = 0;
   CHECK(tiled_core(t, blocks.facts()) == 0);
 
-  // Une image saine mais pas fraîche (saut, image abîmée derrière) : entière.
+  // A sound but not fresh frame (seek, damaged frame behind): whole.
   TileFacts restart = blocks.facts();
   restart.stale = TileStale::Restart;
   CHECK_FALSE(t.plan(restart).tiled);
 
-  // Dérive lente partout (nuages, fondu très lent) : 0,30 niveau par paire, sous le seuil ; à la troisième,
-  // la somme passe 0,70 niveau partout : la région dépasse kMaxShare, l'image est entière.
+  // Slow drift everywhere (clouds, very slow fade): 0.30 level per pair, below the threshold; at the third,
+  // the sum passes 0.70 level everywhere: the region exceeds kMaxShare, the frame is whole.
   for (std::uint32_t& d : blocks.deviation) d = 77;
   CHECK(tiled_core(t, blocks.facts()) == 0);
   CHECK(tiled_core(t, blocks.facts()) == 0);
   CHECK_FALSE(t.plan(blocks.facts()).tiled);
   for (std::uint32_t& d : blocks.deviation) d = 0;
 
-  // Lueur locale : 0,5 niveau par paire sur un bloc, sous le seuil ; à la deuxième, la somme le passe.
+  // Local glow: 0.5 level per pair on one block, below the threshold; at the second, the sum passes it.
   blocks.at(10, 13) = 128;
   CHECK(tiled_core(t, blocks.facts()) == 0);
   CHECK(tiled_core(t, blocks.facts(), &p) == 20);
   CHECK(core_at(p, 2, 13) == 1);
   blocks.at(10, 13) = 0;
 
-  // Un voisin dans le cœur d'un autre garde sa somme : le bloc (10, 15), sur la tuile (2, 15), reçoit 0,4
-  // niveau par paire. La première fois, la bouche du bloc (10, 13) recalcule sa tuile, mais pas la tuile
-  // (2, 17), qui le voit à deux lignes et garde sa sortie de son entrée d'avant. La deuxième, la somme
-  // passe le seuil : tout ce qui voit le bloc se recalcule, jusqu'à la tuile (2, 17).
+  // A neighbour in another's core keeps its sum: block (10, 15), on tile (2, 15), receives 0.4 level per
+  // pair. The first time, the mouth of block (10, 13) recomputes its tile, but not tile (2, 17), which sees
+  // it two lines away and keeps its output from its previous input. The second time, the sum passes the
+  // threshold: everything that sees the block is recomputed, up to tile (2, 17).
   blocks.at(10, 13) = 15 * 256;
   blocks.at(10, 15) = 102;
   CHECK(tiled_core(t, blocks.facts(), &p) == 20);
@@ -154,8 +155,8 @@ TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]
   CHECK(core_at(p, 2, 12) == 0);
   blocks.at(10, 15) = 0;
 
-  // Deux bouches à six lignes : leurs cœurs laissent une ligne entre eux, que la région calculée couvre déjà
-  // avec tout son champ : elle s'écrit aussi. 4 × 11 tuiles au lieu de 2 × 4 × 5.
+  // Two mouths six lines apart: their cores leave one line between them, which the computed region already
+  // covers with its whole field: it is written too. 4 × 11 tiles instead of 2 × 4 × 5.
   blocks.at(10, 10) = 15 * 256;
   blocks.at(10, 16) = 15 * 256;
   CHECK(tiled_core(t, blocks.facts(), &p) == 44);
@@ -167,24 +168,24 @@ TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]
   blocks.at(10, 16) = 0;
   CHECK(tiled_core(t, blocks.facts()) == 0);
 
-  // Une autre recette de l'entrée (débandage allumé en cours de lecture) : entière, puis par tuiles ; le
-  // retour à la première aussi.
+  // Another input recipe (debanding turned on during playback): whole, then by tiles; going back to the first
+  // too.
   TileFacts other = blocks.facts();
   other.input_key = 7;
   CHECK_FALSE(t.plan(other).tiled);
   CHECK(t.plan(other).tiled);
   CHECK_FALSE(t.plan(blocks.facts()).tiled);
 
-  // Une paire sans mesure : entière ; la suivante, mesurée à la même géométrie, par tuiles, avec un peu de
-  // grain (une somme non nulle).
+  // A pair without a measurement: whole; the next one, measured at the same geometry, by tiles, with a bit of
+  // grain (a non-zero sum).
   CHECK_FALSE(t.plan(TileFacts{.stale = TileStale::None}).tiled);
   blocks.at(0, 0) = 50;
   CHECK(tiled_core(t, blocks.facts()) == 0);
   blocks.at(0, 0) = 0;
 
-  // La mesure sur la copie réduite de RIFE (720p d'un travail 1080p) : un bloc couvre 24 pixels. Une autre
-  // géométrie sous une somme non nulle : entière, puis le même bloc en 240 à 264 et 312 à 336, sur les tuiles
-  // (3, 19) à (4, 20).
+  // The measurement on RIFE's reduced copy (720p of a 1080p working size): a block covers 24 pixels. Another
+  // geometry under a non-zero sum: whole, then the same block at 240 to 264 and 312 to 336, on tiles (3, 19)
+  // to (4, 20).
   Blocks small;
   small.side_px = 24.0F;
   CHECK_FALSE(t.plan(small.facts()).tiled);
@@ -197,14 +198,14 @@ TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]
 
 TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") {
   Blocks blocks;
-  // La première image n'a pas de paire : sans mesure, entière ; la suivante prend la géométrie de la mesure
-  // (toutes les sommes sont nulles) et passe par tuiles.
+  // The first frame has no pair: without a measurement, whole; the next one takes the measurement's geometry
+  // (all sums are zero) and goes through tiles.
   SpanTiles first;
   first.set_grid(kGrid);
   CHECK_FALSE(first.plan(TileFacts{.stale = TileStale::None}).tiled);
   CHECK(first.plan(blocks.facts()).tiled);
 
-  // Limite d'âge : une image fixe se reprend au plus kMaxAge fois par tuile, puis tout se recalcule.
+  // Age limit: a still frame is reused at most kMaxAge times per tile, then everything is recomputed.
   SpanTiles t;
   t.set_grid(kGrid);
   CHECK_FALSE(t.plan(blocks.facts()).tiled);
@@ -214,10 +215,10 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   CHECK(
       t.summary().contains("1 région trop large (100.0 % des tuiles en cause, 100.0 % de région, blocs 0 %, "
                            "âge 100 %)"));
-  // La reprise entière d'une sortie faite par tuiles vieillit aussi chaque tuile, sans s'arrêter pour elles
-  // (la règle du lot A seule) : la prochaine image calculée recalcule ce qui a passé kMaxAge. Après l'image
-  // par tuiles, les tuiles hors du cœur ont une image d'âge : kMaxAge - 2 reprises les laissent au bord, la
-  // suivante (calculée, rien de dû) les y porte, et celle d'après les doit toutes.
+  // Whole reuse of an output made by tiles also ages each tile, without stopping for them (the reuse rule
+  // alone): the next computed frame recomputes what has passed kMaxAge. After the frame by tiles, the tiles
+  // outside the core have one frame of age: kMaxAge - 2 reuses leave them at the edge, the next one
+  // (computed, nothing due) brings them there, and the one after owes them all.
   SpanTiles aged;
   aged.set_grid(kGrid);
   CHECK_FALSE(aged.plan(blocks.facts()).tiled);
@@ -229,8 +230,8 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   CHECK_FALSE(aged.plan(blocks.facts()).tiled);
   CHECK(aged.summary().contains("1 région trop large"));
 
-  // Un refus du moteur : l'image redevient entière, et ne compte plus parmi celles par tuiles. La ligne du
-  // bilan sort quand même, avec la raison de chaque image entière.
+  // An engine refusal: the frame becomes whole again, and no longer counts among those by tiles. The summary
+  // line still comes out, with the reason for each whole frame.
   SpanTiles once;
   once.set_grid(kGrid);
   CHECK_FALSE(once.plan(blocks.facts()).tiled);
@@ -243,11 +244,11 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   CHECK(once.summary() ==
         "SPAN par tuiles : 0 images sur 4 calculées (0.0 %) ; images entières : 1 sans mesure des blocs, 1 "
         "refus du moteur, 1 sortie d'avant gradée ou plaquée sur place, 1 début, saut ou image abîmée");
-  // Rien de calculé : la ligne le dit aussi.
+  // Nothing computed: the line says so too.
   SpanTiles idle;
   idle.set_grid(kGrid);
   CHECK(idle.summary() == "SPAN par tuiles : 0 images sur 0 calculées (0.0 %) ; images entières : aucune");
-  // Un moteur sans tuiles (TensorRT) : jamais actif, et la ligne de fin le dit ; sans SPAN, aucune ligne.
+  // An engine without tiles (TensorRT): never active, and the final line says so; without SPAN, no line.
   SpanTiles none;
   none.set_grid(kernels::SpanTileGrid{});
   CHECK_FALSE(none.active());
@@ -255,9 +256,9 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   CHECK(SpanTiles{}.summary().empty());
 }
 
-// C3-01 : une bande changée qui descend l'image, chaque tuile recalculée avant kMaxAge, et la région jamais
-// trop large : seule la règle des kFullEvery images rend une image entière. --span-tiles-check contrôle la
-// première image par tuiles, puis une sur kCheckEvery.
+// A changed band moving down the frame, each tile recomputed before kMaxAge, and the region never too wide:
+// only the kFullEvery rule makes a frame whole. --span-tiles-check checks the first frame by tiles, then one
+// in kCheckEvery.
 TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le contrôle une sur kCheckEvery",
           "[app][tiles]") {
   Blocks blocks;
@@ -269,7 +270,7 @@ TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le con
       for (int c = 0; c < 64; ++c) blocks.at(c, r) = 15 * 256;
     return blocks.facts();
   };
-  CHECK_FALSE(t.plan(band(0)).tiled);  // la première : entière, l'état part d'elle
+  CHECK_FALSE(t.plan(band(0)).tiled);  // the first: whole, the state starts from it
   int tiled = 0;
   std::vector<int> checks;
   for (int i = 1; i < SpanTiles::kFullEvery; ++i) {
@@ -279,7 +280,7 @@ TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le con
   CHECK(tiled == SpanTiles::kFullEvery - 1);
   CHECK(checks == std::vector<int>{1, 25, 49, 73, 97});
   CHECK_FALSE(t.plan(band(SpanTiles::kFullEvery)).tiled);
-  CHECK(t.plan(band(SpanTiles::kFullEvery + 1)).tiled);  // le compte repart de l'image entière
+  CHECK(t.plan(band(SpanTiles::kFullEvery + 1)).tiled);  // the count starts again from the whole frame
   t.checked(3 * 256, 0.004);
   t.checked(256, 0.002);
   const std::string summary = t.summary();
@@ -298,18 +299,18 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
                    .pair_held = false,
                    .tiles_stale = TileStale::None,
                    .blocks = blocks.pair()};
-  CHECK(r.decide(facts) == ReuseKind::Compute);  // la première suit l'état
-  // Une image non tenue mais lisible par tuiles rend Tiles et le plan.
+  CHECK(r.decide(facts) == ReuseKind::Compute);  // the first follows the state
+  // A frame that is not held but readable by tiles returns Tiles and the plan.
   blocks.at(10, 13) = 15 * 256;
   CHECK(r.decide(facts) == ReuseKind::Tiles);
   CHECK(r.tile_plan.tiled);
   CHECK(r.tile_plan.core[static_cast<std::size_t>(13 * kGrid.cols + 2)] == 1);
   blocks.at(10, 13) = 0;
 
-  // La sortie mêle maintenant des tuiles d'images différentes. La reprise entière suit la seule règle du lot
-  // A : une paire tenue (0,5 niveau sur un bloc) se reprend, puis une ancre tenue (0,6 niveau) aussi, même si
-  // ce bloc en est à 1 niveau depuis le calcul de ses tuiles. L'image calculée qui suit (l'ancre ne tient
-  // plus) recalcule ce bloc, par tuiles.
+  // The output now mixes tiles from different frames. Whole reuse follows the reuse rule alone: a held pair
+  // (0.5 level on one block) is reused, then a held anchor (0.6 level) too, even if that block is at 1 level
+  // since its tiles were computed. The computed frame that follows (the anchor no longer holds) recomputes
+  // that block, by tiles.
   blocks.at(40, 20) = 128;
   facts.pair_held = true;
   CHECK(r.decide(facts) == ReuseKind::Whole);
@@ -320,8 +321,9 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
   CHECK(r.tile_plan.core[static_cast<std::size_t>(20 * kGrid.cols + 10)] == 1);
   CHECK(r.summary().contains(", à l'ancre 1,"));
 
-  // L'écart à l'ancre, bloc par bloc, ne s'additionne pas comme les paires : du grain (0,5 niveau par paire
-  // sur ce bloc, qui vient d'être recalculé) que l'ancre voit au même niveau ne le fait pas recalculer.
+  // The difference to the anchor, block by block, does not add up like pairs: grain (0.5 level per pair on
+  // this block, which has just been recomputed) that the anchor sees at the same level does not make it
+  // recompute.
   facts.anchor.reset();
   CHECK(r.decide(facts) == ReuseKind::Whole);
   AnchorGap grain{.worst_block = 128, .blocks = blocks.deviation, .blocks_x = 64, .side_px = 16.0F};
@@ -334,16 +336,16 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
   blocks.at(40, 20) = 0;
   facts.anchor.reset();
 
-  // Une reprise imposée (copie d'une tenue fondue, Smooth) ne dit pas l'écart des blocs : l'état ne suit
-  // plus, la prochaine image calculée est entière.
+  // An imposed reuse (copy of a blended hold, Smooth) does not give the block differences: the state no
+  // longer follows, the next computed frame is whole.
   r.force();
   facts.pair_held = false;
   blocks.at(10, 13) = 15 * 256;
   CHECK(r.decide(facts) == ReuseKind::Compute);
   CHECK(r.decide(facts) == ReuseKind::Tiles);
 
-  // Une sortie d'avant écrasée : entière. Un saut l'emporte sur la sortie d'avant au bilan ; une chaîne sans
-  // tuiles, sur le saut.
+  // A previous output overwritten: whole. A seek wins over the previous output in the summary; a chain
+  // without tiles, over the seek.
   facts.tiles_stale = TileStale::Overwritten;
   CHECK(r.decide(facts) == ReuseKind::Compute);
   CHECK_FALSE(r.tile_plan.tiled);
@@ -353,13 +355,12 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
   facts.tiles_stale = TileStale::Chain;
   CHECK(r.decide(facts) == ReuseKind::Compute);
   const std::string line = r.tiles.summary();
-  CHECK(line.contains("images entières : 1 sans mesure des blocs, "));  // la reprise imposée
+  CHECK(line.contains("images entières : 1 sans mesure des blocs, "));  // the imposed reuse
   CHECK(
       line.contains("1 sortie d'avant écrasée (image créée, source sautée), 1 chaîne sans tuiles (export, "
                     "YUV, TemporalFix, Smooth), 2 début, saut ou image abîmée"));
 
-  // Les tuiles éteintes (le banc de rejeu) : chaque image se calcule entière, et le journal de fin ne dit
-  // rien des tuiles.
+  // Tiles off (the replay rig): each frame is computed whole, and the final log says nothing about tiles.
   SpanReuse off;
   off.tiles.enabled = false;
   off.tiles.set_grid(kGrid);

@@ -73,8 +73,8 @@ TEST_CASE("Lecteur par défaut : la fiche porte l'identifiant de l'application e
   kirari::app::play::FrenchUi french;
   const auto plain = desktop_entry("/opt/kirari-linux-x64/kirari");
   REQUIRE(plain);
-  CHECK(line_of(*plain, "StartupWMClass") == "io.github.ta2b.kirari");  // l'app_id de la fenêtre
-  CHECK(line_of(*plain, "Icon") == "video-x-generic");  // pas d'icône installée : la générique
+  CHECK(line_of(*plain, "StartupWMClass") == "io.github.ta2b.kirari");  // the window's app_id
+  CHECK(line_of(*plain, "Icon") == "video-x-generic");                  // no installed icon: the generic one
   const auto with_icon = desktop_entry("/opt/kirari-linux-x64/kirari", true);
   REQUIRE(with_icon);
   CHECK(line_of(*with_icon, "Icon") == "io.github.ta2b.kirari");
@@ -82,8 +82,8 @@ TEST_CASE("Lecteur par défaut : la fiche porte l'identifiant de l'application e
 
 TEST_CASE("Lecteur par défaut : Exec échappe le chemin selon la spécification XDG", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
-  // Entre guillemets, « " », « ` », « $ » et « \ » prennent une barre oblique inverse et « % » se
-  // double ; la règle des chaînes double ensuite chaque barre oblique inverse.
+  // Inside quotes, ", `, $ and \ take a backslash and % is doubled; the string rule then doubles each
+  // backslash.
   const auto entry = desktop_entry("/home/t/Mes vidéos/a\"b`c$d\\e%f/kirari");
   REQUIRE(entry);
   CHECK(line_of(*entry, "Exec") == R"("/home/t/Mes vidéos/a\\"b\\`c\\$d\\\\e%%f/kirari" %f)");
@@ -94,8 +94,8 @@ TEST_CASE("Lecteur par défaut : un chemin qu'une ligne ne porte pas est refusé
   kirari::app::play::FrenchUi french;
   std::vector<std::string_view> paths{"/opt/a\nb/kirari", "/opt/a\tb/kirari", ""};
 #ifndef _WIN32
-  // Un chemin POSIX est fait d'octets, pas forcément d'UTF-8 ; sous Windows il est en UTF-16, et
-  // fs::path refuse de lire cet octet seul.
+  // A POSIX path is made of bytes, not necessarily UTF-8; on Windows it is in UTF-16, and fs::path refuses to
+  // read that byte alone.
   paths.emplace_back("/opt/\xC3/kirari");
 #endif
   for (const std::string_view path : paths) {
@@ -139,7 +139,7 @@ TEST_CASE("Lecteur par défaut : le retrait couvre tout ce que l'inscription éc
     });
     const bool shared_value = std::ranges::any_of(
         shared, [&](const RegistryValue& s) { return s.key == value.key && s.name == value.name; });
-    CHECK(in_tree != shared_value);  // l'un ou l'autre, jamais les deux
+    CHECK(in_tree != shared_value);  // one or the other, never both
   }
 }
 
@@ -162,15 +162,15 @@ TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utili
   CHECK(written == desktop_entry(place.executable).value());
   CHECK_FALSE(fs::exists(fs::path(file.string() + ".tmp")));
 
-  CHECK_FALSE(refresh_registration(place));  // à sa place : rien à refaire
+  CHECK_FALSE(refresh_registration(place));  // in its place: nothing to redo
   const PlayerPlace moved{.executable = "/home/moi/Jeux/kirari-linux-x64/kirari", .home = home};
-  CHECK(refresh_registration(moved));  // le dossier a bougé : la fiche suit (A19-06)
+  CHECK(refresh_registration(moved));  // the folder moved: the entry follows
   {
     std::ifstream again_in(file, std::ios::binary);
     const std::string rewritten{std::istreambuf_iterator<char>(again_in), std::istreambuf_iterator<char>()};
     CHECK(rewritten == desktop_entry(moved.executable).value());
   }
-  CHECK(register_player(place));  // une seconde inscription remplace la première
+  CHECK(register_player(place));  // a second registration replaces the first
   const auto removed = unregister_player(place);
   REQUIRE(removed);
   CHECK_FALSE(fs::exists(file));
@@ -179,7 +179,7 @@ TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utili
   CHECK(again->contains("rien à retirer"));
   fs::remove_all(home, error);
 
-  CHECK_FALSE(refresh_registration(place));  // jamais inscrit (ou retiré) : rien n'est écrit
+  CHECK_FALSE(refresh_registration(place));  // never registered (or removed): nothing is written
   CHECK_FALSE(fs::exists(file));
   const auto nowhere = register_player(PlayerPlace{.executable = place.executable});
   REQUIRE_FALSE(nowhere);
@@ -195,13 +195,13 @@ TEST_CASE(
   fs::remove_all(home, error);
   fs::create_directories(home / "archive", error);
   std::ofstream(home / "archive" / "kirari") << "x";
-  std::ofstream(home / "archive" / "kirari.png") << "png";  // l'icône que le paquet livre à côté
+  std::ofstream(home / "archive" / "kirari.png") << "png";  // the icon the package ships next to it
   const PlayerPlace place{.executable = home / "archive" / "kirari", .home = home};
   const fs::path file = window_desktop_file(place);
   CHECK(file == home / ".local/share/applications/io.github.ta2b.kirari.window.desktop");
   const fs::path icon = home / ".local/share/icons/hicolor/256x256/apps/io.github.ta2b.kirari.png";
 
-  CHECK(make_window_known(place));  // jamais inscrit : la fiche cachée et l'icône se posent
+  CHECK(make_window_known(place));  // never registered: the hidden entry and the icon are put in place
   REQUIRE(fs::exists(file));
   CHECK(fs::exists(icon));
   std::string written;
@@ -210,29 +210,29 @@ TEST_CASE(
     written.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
   CHECK(written == window_entry(place.executable, true).value());
-  CHECK(line_of(written, "StartupWMClass") == "io.github.ta2b.kirari");  // l'app_id de la fenêtre
+  CHECK(line_of(written, "StartupWMClass") == "io.github.ta2b.kirari");  // the window's app_id
   CHECK(line_of(written, "Icon") == "io.github.ta2b.kirari");
   CHECK(line_of(written, "Name") == kAppName);
-  CHECK(line_of(written, "NoDisplay") == "true");  // ni menu ni « Ouvrir avec »
+  CHECK(line_of(written, "NoDisplay") == "true");  // neither menu nor "Open with"
   CHECK_FALSE(written.contains("MimeType="));
-  CHECK_FALSE(fs::exists(desktop_file(place)));  // ce n'est pas une inscription
-  CHECK_FALSE(make_window_known(place));         // déjà là : rien à refaire
+  CHECK_FALSE(fs::exists(desktop_file(place)));  // this is not a registration
+  CHECK_FALSE(make_window_known(place));         // already there: nothing to redo
 
-  REQUIRE(register_player(place));  // inscrit : la fiche d'inscription la remplace
+  REQUIRE(register_player(place));  // registered: the registration entry replaces it
   CHECK_FALSE(fs::exists(file));
   CHECK_FALSE(make_window_known(place));
   CHECK_FALSE(fs::exists(file));
   REQUIRE(unregister_player(place));
-  CHECK(make_window_known(place));  // de nouveau non inscrit : elle revient
+  CHECK(make_window_known(place));  // no longer registered: it comes back
   CHECK(fs::exists(file));
   CHECK(fs::exists(icon));
-  // --unregister retire tout, fiche cachée et icône comprises.
+  // --unregister removes everything, hidden entry and icon included.
   const auto removed = unregister_player(place);
   REQUIRE(removed);
   CHECK_FALSE(fs::exists(file));
   CHECK_FALSE(fs::exists(icon));
 
-  // Une autre installation encore présente garde la fiche (B19-07) ; une disparue la cède.
+  // Another installation still present keeps the entry; a vanished one gives it up.
   fs::create_directories(home / "autre", error);
   std::ofstream(home / "autre" / "kirari") << "x";
   const PlayerPlace other{.executable = home / "autre" / "kirari", .home = home};
@@ -240,7 +240,7 @@ TEST_CASE(
   CHECK_FALSE(make_window_known(other));
   fs::remove(home / "archive" / "kirari", error);
   CHECK(make_window_known(other));
-  CHECK_FALSE(make_window_known(PlayerPlace{.executable = other.executable}));  // ni maison ni données
+  CHECK_FALSE(make_window_known(PlayerPlace{.executable = other.executable}));  // neither home nor data
   fs::remove_all(home, error);
 }
 
@@ -265,10 +265,10 @@ TEST_CASE("Lecteur par défaut : deux installations ne se disputent pas la fiche
   const PlayerPlace first{.executable = home / "a" / "kirari", .home = home};
   const PlayerPlace second{.executable = home / "b" / "kirari", .home = home};
   REQUIRE(register_player(first));
-  CHECK_FALSE(refresh_registration(second));  // la première existe encore : la fiche reste à elle
+  CHECK_FALSE(refresh_registration(second));  // the first still exists: the entry stays with it
   CHECK(refresh_registration(first) == false);
   fs::remove(home / "a" / "kirari", error);
-  CHECK(refresh_registration(second));  // la première a disparu : la fiche suit la seconde
+  CHECK(refresh_registration(second));  // the first has vanished: the entry follows the second
   fs::remove_all(home, error);
 }
 
@@ -278,7 +278,7 @@ TEST_CASE("Lecteur par défaut : dans les données de l'utilisateur ($XDG_DATA_H
   const fs::path root = kirari::test::scratch_root() / "kirari-default-player-data-test";
   std::error_code error;
   fs::remove_all(root, error);
-  // SDL_GetPrefPath("", "kirari") : <données>/kirari/, barre finale comprise.
+  // SDL_GetPrefPath("", "kirari"): <data>/kirari/, trailing slash included.
   CHECK(user_data(root / "donnees" / "kirari" / "") == root / "donnees");
   CHECK(user_data(root / "donnees" / "kirari") == root / "donnees");
   CHECK(user_data({}).empty());
@@ -308,17 +308,17 @@ TEST_CASE("xdg-mime query default : reconnaît le .desktop de Kirari", "[default
   CHECK(default_handler_is_kirari("io.github.ta2b.kirari.desktop"));
   CHECK_FALSE(default_handler_is_kirari("mpv.desktop\n"));
   CHECK_FALSE(default_handler_is_kirari(""));
-  // La question ne bloque jamais l'appelant (A19-04) : xdg-mime répond sur un fil à lui.
+  // The question never blocks the caller: xdg-mime answers on its own thread.
   const auto asked = std::chrono::steady_clock::now();
   static_cast<void>(is_default_player(PlayerPlace{}));
-  // Borne large (B40-08) : un appel bloquant attendrait xdg-mime, bien au-delà ; le lancement d'un fil sur
-  // une machine chargée peut, lui, prendre plus de 200 ms.
+  // Wide bound: a blocking call would wait for xdg-mime, well beyond; starting a thread on a loaded machine
+  // can take more than 200 ms.
   CHECK(std::chrono::steady_clock::now() - asked < std::chrono::seconds(1));
   CHECK(user_choice_is_kirari("Kirari.Video"));
-  CHECK(user_choice_is_kirari("Applications\\kirari.exe"));  // « Ouvrir avec > Toujours » (B19-02)
+  CHECK(user_choice_is_kirari("Applications\\kirari.exe"));  // "Open with > Always"
   CHECK(user_choice_is_kirari("applications\\Kirari.EXE"));
   CHECK_FALSE(user_choice_is_kirari("Applications\\vlc.exe"));
-  CHECK(executable_is_kirari(R"(C:\Users\t\AppData\Local\Programs\Kirari\kirari.exe)"));  // B34-09
+  CHECK(executable_is_kirari(R"(C:\Users\t\AppData\Local\Programs\Kirari\kirari.exe)"));
   CHECK_FALSE(executable_is_kirari(R"(C:\Program Files\VideoLAN\vlc.exe)"));
   CHECK_FALSE(executable_is_kirari(""));
   CHECK_FALSE(user_choice_is_kirari("VLC.mkv"));
@@ -327,8 +327,8 @@ TEST_CASE("xdg-mime query default : reconnaît le .desktop de Kirari", "[default
 
 TEST_CASE("Lecteur par défaut : la mise à jour et l'inscription ne lisent pas le même dossier",
           "[app][default_player]") {
-  // Le dossier du lecteur garde update.toml (vérification, préparation et application au lancement) ;
-  // l'inscription part de son parent. Avant, la vérification écrivait dans le parent.
+  // The player's folder keeps update.toml (check, preparation and application at launch); registration starts
+  // from its parent. Before, the check wrote into the parent.
   const kirari::app::play::PlayerPaths paths{
       .home = "/maison", .data = "/donnees/kirari", .executable = "/opt/kirari/kirari"};
   using namespace kirari::app::play;
@@ -350,7 +350,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
   fs::create_directories(roaming / "backends" / "cuda");
   std::ofstream(roaming / "engines" / "span.plan") << "plan";
   std::ofstream(roaming / "play.toml") << "[playlist]";
-  fs::create_directories(local / "backends");  // déjà là : gardé tel quel, l'ancien n'écrase rien
+  fs::create_directories(local / "backends");  // already there: kept as is, the old one overwrites nothing
   std::vector<std::string> said;
   CHECK(move_heavy_data(roaming, local, [&](const std::string& line) { said.push_back(line); }) == 1);
   CHECK(fs::is_regular_file(local / "engines" / "span.plan"));
@@ -360,7 +360,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
   CHECK(said.size() == 1);
   CHECK(move_heavy_data(roaming, roaming) == 0);
 #ifndef _WIN32
-  CHECK(kirari::app::play::local_data(roaming) == roaming);  // hors Windows, le même dossier
+  CHECK(kirari::app::play::local_data(roaming) == roaming);  // outside Windows, the same folder
 #endif
   fs::remove_all(root);
 }
@@ -385,7 +385,7 @@ TEST_CASE("Journaux, minidumps et séquence du banc quittent le profil itinéran
     CHECK_FALSE(fs::exists(roaming / name));
   }
   CHECK(fs::is_regular_file(local / "crashes" / "kirari-1.dmp"));
-  CHECK(fs::is_regular_file(roaming / "play.toml"));  // les réglages restent
+  CHECK(fs::is_regular_file(roaming / "play.toml"));  // the settings stay
   CHECK(fs::is_regular_file(roaming / "resume.tsv"));
   CHECK(kirari::app::play::move_diagnostics(roaming, roaming) == 0);
   fs::remove_all(root);
@@ -401,14 +401,15 @@ TEST_CASE("Une migration coupée ne passe jamais pour finie : la copie recommenc
   fs::create_directories(roaming / "engines");
   std::ofstream(roaming / "engines" / "span.plan") << "plan entier";
   std::ofstream(roaming / "engines" / "rife.plan") << "rife";
-  // La copie d'avant, coupée : un seul fichier, tronqué, sous le nom provisoire.
+  // The previous copy, cut short: a single file, truncated, under the temporary name.
   fs::create_directories(local / "engines.migration");
   std::ofstream(local / "engines.migration" / "span.plan") << "pla";
   CHECK(move_heavy_data(roaming, local) == 1);
   CHECK_FALSE(fs::exists(local / "engines.migration"));
   std::string text;
   {
-    std::ifstream span(local / "engines" / "span.plan");  // refermé avant remove_all : Windows refuse sinon
+    std::ifstream span(local / "engines" / "span.plan");  // closed before remove_all: Windows refuses
+                                                          // otherwise
     std::getline(span, text);
   }
   CHECK(text == "plan entier");
@@ -434,15 +435,15 @@ TEST_CASE("Les fichiers d'une version d'avant partent du dossier partagé, ceux 
   const fs::path shared = kirari::test::scratch_root() / "kirari-purge" / "AppData";
   fs::remove_all(shared.parent_path());
   fs::create_directories(shared / "plans");
-  fs::create_directories(shared / "updates" / "previous");  // ce que l'ancien lecteur y rangeait
+  fs::create_directories(shared / "updates" / "previous");  // what the old player stored there
   std::ofstream(shared / "update.toml") << "last_check_unix = 12\n";
   std::ofstream(shared / "shaders.cache") << "pl_cache....";
   std::ofstream(shared / "plans" / "a.shots") << "x";
   std::ofstream(shared / "engines-relaunched") << "";
   CHECK(kirari::app::play::purge_misplaced(shared) == 6);
   CHECK(fs::is_empty(shared));
-  // Ce que le lecteur ne reconnaît pas reste : un update.toml étranger, un cache d'un autre, un plans/
-  // habité.
+  // What the player does not recognise stays: a foreign update.toml, someone else's cache, an inhabited
+  // plans/.
   fs::create_directories(shared / "plans");
   fs::create_directories(shared / "updates" / "Other");
   std::ofstream(shared / "update.toml") << "channel = 1\n";
@@ -463,7 +464,7 @@ TEST_CASE("un fichier encore en téléchargement n'est pas fini (P3.27)", "[epis
     std::ofstream(file, std::ios::binary) << "1234";
   }
   const kirari::app::play::GrowingFile opened = kirari::app::play::GrowingFile::of(file);
-  CHECK_FALSE(opened.grew(file, std::chrono::milliseconds(200)));  // écrit à l'instant, mais n'a pas grandi
+  CHECK_FALSE(opened.grew(file, std::chrono::milliseconds(200)));  // written just now, but has not grown
   {
     std::ofstream(file, std::ios::binary | std::ios::app) << "5678";
   }
@@ -485,7 +486,7 @@ TEST_CASE("Sous Linux, les caches qui se refont seuls passent dans ~/.cache/kira
   CHECK(cache == heavy);
 #endif
   CHECK(kirari::app::play::cache_data({}, heavy) == heavy);
-  // C34-13 : $XDG_CACHE_HOME, s'il est absolu ; un chemin relatif est ignoré, comme le veut la norme.
+  // $XDG_CACHE_HOME, if it is absolute; a relative path is ignored, as the specification requires.
 #ifdef __linux__
   CHECK(kirari::app::play::cache_data(home, heavy, root / "rapide") == root / "rapide" / "kirari");
   CHECK(kirari::app::play::cache_data(home, heavy, "relatif") == home / ".cache" / "kirari");
@@ -511,8 +512,8 @@ TEST_CASE("Sous Linux, les caches qui se refont seuls passent dans ~/.cache/kira
 #else
   CHECK(moved == 0);
 #endif
-  // Les paquets, modèles téléchargés, LUT et téléchargements restent avec les données.
+  // Packages, downloaded models, LUTs and downloads stay with the data.
   for (const char* name : {"backends", "models", "luts", "downloads"}) CHECK(fs::is_directory(heavy / name));
-  CHECK(kirari::app::play::move_cache_data(heavy, cache) == 0);  // une fois
+  CHECK(kirari::app::play::move_cache_data(heavy, cache) == 0);  // once
   fs::remove_all(root);
 }

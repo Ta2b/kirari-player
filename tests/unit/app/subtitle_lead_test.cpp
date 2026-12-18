@@ -1,5 +1,5 @@
-// A17-05, A17-06 : la piste de sous-titres relue en avance par un second démultiplexeur. Le clip est écrit
-// par le test (MPEG-4, un point clé toutes les 4 s, ASS) : aucun binaire dans le dépôt.
+// The subtitle track read ahead by a second demuxer. The clip is written by the test (MPEG-4, a keyframe
+// every 4 s, ASS): no binary in the repository.
 #include "app/play/session/subtitle_lead.h"
 
 #include <algorithm>
@@ -22,8 +22,8 @@ using namespace std::chrono_literals;
 constexpr int kVideo = 0;
 constexpr int kSubtitles = 1;
 
-// 12 s à 25 im/s, points clés à 0, 4 et 8 s. La réplique « Longue » commence à 1 s et dure jusqu'à 7 s : un
-// seek à 6 s repart du point clé de 4 s, après son début.
+// 12 s at 25 fps, keyframes at 0, 4 and 8 s. The line "Longue" starts at 1 s and lasts until 7 s: a seek to 6
+// s starts again from the 4 s keyframe, after its start.
 std::filesystem::path clip() {
   static const auto path = media::test::write_clip(media::test::ClipSpec{
       .name = "app-subtitle-lead.mkv",
@@ -41,8 +41,8 @@ std::filesystem::path clip() {
   return *path;
 }
 
-// 100 s à 25 im/s, un point clé toutes les 4 s. Un générique défile de 5 s à 95 s ; une réplique courte
-// vient à 20 s et 80 s, et rien entre 25 s et 75 s.
+// 100 s at 25 fps, a keyframe every 4 s. Credits scroll from 5 s to 95 s; a short line comes at 20 s and 80
+// s, and nothing between 25 s and 75 s.
 std::filesystem::path long_clip() {
   static const auto path = media::test::write_clip(media::test::ClipSpec{
       .name = "app-subtitle-lead-long.mkv",
@@ -66,7 +66,7 @@ struct Rig {
   std::shared_ptr<subs::SubsInbox> inbox = std::make_shared<subs::SubsInbox>(subs::kSubsInboxBounds);
   SubtitleLead lead;
 
-  // Le thread a tout lu : les débuts des paquets reçus par subs, dans l'ordre.
+  // The thread has read everything: the starts of the packets subs received, in order.
   std::vector<std::int64_t> starts() {
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     while (!lead.idle() && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(1ms);
@@ -88,7 +88,7 @@ bool has(const std::vector<std::int64_t>& starts, std::int64_t start_us) {
 
 }  // namespace
 
-// Avant : la source repart du point clé de 4 s ; la réplique commencée à 1 s n'arrivait jamais.
+// Before: the source started again from the 4 s keyframe; the line started at 1 s never arrived.
 TEST_CASE("Sous-titres en avance : la source seule perd la réplique commencée avant le point clé",
           "[app][subs]") {
   auto demuxer = media::Demuxer::open(clip());
@@ -108,16 +108,16 @@ TEST_CASE("Sous-titres en avance : un seek relit la réplique commencée avant l
   rig.lead.select(kSubtitles);
   rig.lead.seek(6'000'000);
   const std::vector<std::int64_t> starts = rig.starts();
-  CHECK(has(starts, 1'000'000));  // commencée 5 s avant la cible, elle dure jusqu'à 7 s
+  CHECK(has(starts, 1'000'000));  // started 5 s before the target, it lasts until 7 s
   CHECK(has(starts, 6'500'000));
-  CHECK_FALSE(has(starts, 11'000'000));  // au-delà de la cible + 1 s, la source livre à temps
+  CHECK_FALSE(has(starts, 11'000'000));  // beyond the target + 1 s, the source delivers on time
   CHECK(rig.lead.sent() == starts.size());
 }
 
 TEST_CASE("Sous-titres en avance : un délai négatif lit la piste d'autant en avance", "[app][subs]") {
   Rig rig;
   rig.lead.select(kSubtitles);
-  // À 2 s avec −8 s, libass lit l'instant 10 s : la piste est lue jusqu'à 11 s.
+  // At 2 s with −8 s, libass reads instant 10 s: the track is read up to 11 s.
   rig.lead.follow(2'000'000, -8'000'000);
   const std::vector<std::int64_t> starts = rig.starts();
   CHECK(has(starts, 9'000'000));
@@ -127,16 +127,17 @@ TEST_CASE("Sous-titres en avance : un délai négatif lit la piste d'autant en a
 TEST_CASE("Sous-titres en avance : rien sans délai négatif, sans seek ni sans piste", "[app][subs]") {
   Rig rig;
   rig.lead.select(kSubtitles);
-  rig.lead.follow(2'000'000, 500'000);  // un délai positif : la source livre à temps
+  rig.lead.follow(2'000'000, 500'000);  // a positive delay: the source delivers on time
   CHECK(rig.starts().empty());
-  rig.lead.select(std::nullopt);  // un fichier externe, lu en entier
+  rig.lead.select(std::nullopt);  // an external file, read whole
   rig.lead.seek(6'000'000);
   rig.lead.follow(2'000'000, -8'000'000);
   CHECK(rig.starts().empty());
   CHECK(rig.lead.sent() == 0);
 }
 
-// Un changement de piste attend le seek qui le suit (Pipeline::select_subtitles), puis relit la nouvelle.
+// A track change waits for the seek that follows it (Pipeline::select_subtitles), then reads the new one
+// again.
 TEST_CASE("Sous-titres en avance : la piste choisie après un seek se relit au seek suivant", "[app][subs]") {
   Rig rig;
   rig.lead.seek(6'000'000);
@@ -146,19 +147,18 @@ TEST_CASE("Sous-titres en avance : la piste choisie après un seek se relit au s
   CHECK(has(rig.starts(), 1'000'000));
 }
 
-// B17-07 (a) : un générique commencé 55 s avant la cible, au-delà de la préroulée de 10 s, est relu en
-// second.
+// Credits started 55 s before the target, beyond the 10 s preroll, are read again second.
 TEST_CASE("Sous-titres en avance : un seek relit aussi la réplique commencée bien avant la préroulée",
           "[app][subs]") {
   Rig rig(long_clip());
   rig.lead.select(kSubtitles);
   rig.lead.seek(60'000'000);
   const std::vector<std::int64_t> starts = rig.starts();
-  CHECK(has(starts, 5'000'000));  // 55 s avant la cible, encore à l'écran
+  CHECK(has(starts, 5'000'000));  // 55 s before the target, still on screen
   CHECK(has(starts, 20'000'000));
 }
 
-// Une plage déjà lue n'est pas relue : un second seek tout près ne renvoie rien de plus.
+// A range already read is not read again: a second seek very close sends nothing more.
 TEST_CASE("Sous-titres en avance : une plage déjà relue n'est pas relue au seek voisin", "[app][subs]") {
   Rig rig(long_clip());
   rig.lead.select(kSubtitles);
@@ -168,15 +168,15 @@ TEST_CASE("Sous-titres en avance : une plage déjà relue n'est pas relue au see
   rig.lead.seek(62'000'000);
   const std::vector<std::int64_t> again = rig.starts();
   CHECK(rig.lead.sent() - first == again.size());
-  CHECK_FALSE(has(again, 5'000'000));  // déjà envoyée
+  CHECK_FALSE(has(again, 5'000'000));  // already sent
 }
 
-// B17-07 (b) : sans réplique avant la cible, la lecture s'arrête dans la vidéo au-delà de ce qui est voulu :
-// le démultiplexeur ne remonte plus tout le fichier jusqu'au paquet de sous-titres suivant.
+// Without a line before the target, reading stops in the video beyond what is wanted: the demuxer no longer
+// walks the whole file up to the next subtitle packet.
 TEST_CASE("Sous-titres en avance : la lecture n'attend pas le paquet de sous-titres suivant", "[app][subs]") {
   Rig rig(long_clip());
   rig.lead.select(kSubtitles);
-  rig.lead.seek(40'000'000);  // la réplique suivante est à 80 s
+  rig.lead.seek(40'000'000);  // the next line is at 80 s
   const auto deadline = std::chrono::steady_clock::now() + 10s;
   while (!rig.lead.idle() && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(1ms);
   REQUIRE(rig.lead.idle());
@@ -187,7 +187,7 @@ TEST_CASE("Sous-titres en avance : la lecture n'attend pas le paquet de sous-tit
   }
   CHECK(has(starts, 5'000'000));
   CHECK(has(starts, 20'000'000));
-  CHECK_FALSE(has(starts, 80'000'000));  // lue avant : le fichier mélange les pistes par horodatage
+  CHECK_FALSE(has(starts, 80'000'000));  // read before: the file interleaves the tracks by timestamp
 }
 
 }  // namespace kirari::app::play

@@ -1,5 +1,4 @@
-// B11-05, B11-06, B32-02, B08-09 : les relevés de l'écran se font sur le fil de DisplayProbe ; le thread main
-// demande et prend sans attendre.
+// Screen readings happen on DisplayProbe's thread; the main thread asks and takes without waiting.
 #include "app/play/screen/display_probe.h"
 
 #include <atomic>
@@ -68,7 +67,7 @@ TEST_CASE("B11-05 : un relevé lent de l'écran ne retient pas le thread qui le 
   DisplayProbe probe(nullptr, slow_readers(gate), &wake_count, &gate);
   const auto start = std::chrono::steady_clock::now();
   probe.ask({.hz = 60.0, .name = "x"}, true, false, std::string());
-  CHECK_FALSE(probe.take().has_value());  // le relevé n'est pas fini : rien, sans attendre
+  CHECK_FALSE(probe.take().has_value());  // the reading is not finished: nothing, without waiting
   CHECK(std::chrono::steady_clock::now() - start < 50ms);
   CHECK(probe.busy());
   gate.open = true;
@@ -81,17 +80,17 @@ TEST_CASE("B11-05 : un relevé lent de l'écran ne retient pas le thread qui le 
   CHECK(reading->peak->source == ContentPeak::Source::Compositor);
   CHECK_FALSE(reading->vrr_read);
   CHECK_FALSE(reading->display_read);
-  CHECK(gate.wakes.load() >= 1);          // la boucle est réveillée au relevé fini
-  CHECK_FALSE(probe.take().has_value());  // pris une fois
+  CHECK(gate.wakes.load() >= 1);          // the loop is woken when the reading finishes
+  CHECK_FALSE(probe.take().has_value());  // taken once
 }
 
 TEST_CASE("B11-05 : les demandes faites pendant un relevé se fondent sans perdre le pic", "[display_probe]") {
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
   probe.ask({}, false, false, std::string());
-  std::this_thread::sleep_for(5ms);           // le premier relevé tourne, retenu
-  probe.ask({}, true, false, std::string());  // le pic demandé
-  probe.ask({}, false, true, "DP-1");         // puis le VRR : le pic reste voulu
+  std::this_thread::sleep_for(5ms);           // the first reading runs, held back
+  probe.ask({}, true, false, std::string());  // the requested peak
+  probe.ask({}, false, true, "DP-1");         // then the VRR: the peak stays wanted
   gate.open = true;
   for (int i = 0; i < 2000 && probe.busy(); ++i) std::this_thread::sleep_for(1ms);
   REQUIRE_FALSE(probe.busy());
@@ -100,7 +99,7 @@ TEST_CASE("B11-05 : les demandes faites pendant un relevé se fondent sans perdr
   CHECK(reading->peak_read);
   CHECK(reading->vrr_read);
   CHECK(reading->vrr_armed == true);
-  CHECK(gate.hz_reads.load() == 2);  // deux relevés, pas trois
+  CHECK(gate.hz_reads.load() == 2);  // two readings, not three
   CHECK(gate.peak_reads.load() == 1);
 }
 
@@ -109,9 +108,10 @@ TEST_CASE("C11-06 : l'écran de la fenêtre se relit sur le fil, pas sur le thre
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
   probe.ask({.name = "MAG 272U E16"}, false, false, std::string());
-  std::this_thread::sleep_for(5ms);                                       // le premier relevé tourne, retenu
-  probe.ask({.name = "MAG 272U E16"}, true, false, std::string(), true);  // plein écran : l'écran et le pic
-  probe.ask({.name = "MAG 272U E16"}, false, false, std::string());       // le tour suivant ne les perd pas
+  std::this_thread::sleep_for(5ms);                                       // the first reading runs, held back
+  probe.ask({.name = "MAG 272U E16"}, true, false, std::string(), true);  // full screen: the screen and the
+                                                                          // peak
+  probe.ask({.name = "MAG 272U E16"}, false, false, std::string());       // the next round does not lose them
   gate.open = true;
   for (int i = 0; i < 2000 && probe.busy(); ++i) std::this_thread::sleep_for(1ms);
   REQUIRE_FALSE(probe.busy());

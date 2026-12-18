@@ -1,5 +1,5 @@
-// Anime4K dans la liste des modèles (anime4k_choice.h) : son nom dans play.toml, son libellé, quand il
-// remplace SPAN, ce qu'il demande au changement et sans moteur de réseau.
+// Anime4K in the model list (anime4k_choice.h): its name in play.toml, its label, when it replaces SPAN, what
+// it asks for on a change and without a network engine.
 #include "chain/plan/anime4k_choice.h"
 
 #include <string>
@@ -21,23 +21,23 @@ TEST_CASE("Anime4K : deux entrées de la liste des modèles, à leur nom", "[app
   CHECK(anime4k_size("anime4k-hq") == render::Anime4kSize::Quality);
   CHECK_FALSE(anime4k_size(""));
   CHECK_FALSE(anime4k_size("2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"));
-  CHECK_FALSE(anime4k_size("Anime4K-fast"));  // le nom exact de play.toml, pas un à peu près
+  CHECK_FALSE(anime4k_size("Anime4K-fast"));  // the exact name in play.toml, not an approximation
   CHECK(model_label("anime4k-fast") == "Anime4K Fast");
   CHECK(model_label("anime4k-hq") == "Anime4K HQ");
 }
 
 TEST_CASE("Anime4K : il remplace SPAN quand l'agrandissement tourne, au mode de la source",
           "[app][anime4k]") {
-  // 1080p réduite en 540p (Économe sur un écran 1080p) : C ; gardée en 1080p : A ; 720p : B.
+  // 1080p reduced to 540p (Economy on a 1080p screen): C; kept at 1080p: A; 720p: B.
   const auto reduced = anime4k_choice("anime4k-fast", true, 1080, 540);
   REQUIRE(reduced);
   CHECK(*reduced == render::Anime4kChoice{.size = render::Anime4kSize::Fast, .mode = render::Anime4kMode::C});
   CHECK(anime4k_choice("anime4k-hq", true, 1080, 1080)->mode == render::Anime4kMode::A);
   CHECK(anime4k_choice("anime4k-hq", true, 720, 720)->size == render::Anime4kSize::Quality);
   CHECK(anime4k_choice("anime4k-hq", true, 720, 720)->mode == render::Anime4kMode::B);
-  // Sans agrandissement (case décochée, ou source gardée par « restaurer les traits » coupé) : rien.
+  // Without upscaling (box unticked, or a source kept as is because "Restore line art" is off): nothing.
   CHECK_FALSE(anime4k_choice("anime4k-fast", false, 1080, 540));
-  // Un modèle ONNX : SPAN, pas Anime4K.
+  // An ONNX model: SPAN, not Anime4K.
   CHECK_FALSE(anime4k_choice("", true, 1080, 540));
 }
 
@@ -59,7 +59,7 @@ TEST_CASE("Anime4K : passer de SPAN à lui rouvre la chaîne sans rien construir
   CHECK(change.cost == ChangeCost::Reopen);
   CHECK(change.reason.contains("Anime4K"));
   CHECK_FALSE(change.reason.contains("built the first time"));
-  // Et le retour à SPAN dit qu'il se recharge.
+  // And going back to SPAN says it reloads.
   CHECK(change_between(shaders, span, false).reason.contains("SPAN reloads"));
 }
 
@@ -74,17 +74,17 @@ TEST_CASE("Anime4K : sans moteur de réseau, son agrandissement reste", "[app][a
   none.chosen_engines.clear();
   std::vector<std::string> notes;
   const PlaySettings kept = within_engines(s, none, notes);
-  CHECK(kept.upscale);           // des shaders, pas un réseau
-  CHECK(kept.rife_factor == 0);  // RIFE, lui, demande un moteur
+  CHECK(kept.upscale);           // shaders, not a network
+  CHECK(kept.rife_factor == 0);  // RIFE does ask for an engine
   CHECK(notes.size() == 1);
-  // Un modèle ONNX perd son agrandissement, comme avant.
+  // An ONNX model loses its upscaling, as before.
   s.model.clear();
   CHECK_FALSE(within_engines(s, none, notes).upscale);
 }
 
 TEST_CASE("Anime4K : hors de l'Auto et du préréglage Économe tant que le banc n'a pas parlé",
           "[app][anime4k][auto]") {
-  // kAnime4kInAuto (auto_config.h) : Économe joue la source telle quelle, sans agrandissement.
+  // kAnime4kInAuto (auto_config.h): Economy plays the source as is, without upscaling.
   STATIC_CHECK_FALSE(kAnime4kInAuto);
   PlaySettings s;
   s.preset = Preset::Economy;

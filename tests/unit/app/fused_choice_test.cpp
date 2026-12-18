@@ -1,5 +1,5 @@
-// Les moteurs fusionnés de l'interpolation : quand la lecture les essaie (fused_choice.h), les réglages
-// « rife_fused » et « drba_fused » de play.toml et ce que leur changement en cours de lecture coûte.
+// The fused interpolation engines: when playback tries them (fused_choice.h), play.toml's "rife_fused" and
+// "drba_fused" settings and what changing them during playback costs.
 #include "chain/plan/fused_choice.h"
 
 #include <filesystem>
@@ -17,30 +17,30 @@ namespace kirari::app::play {
 
 TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renoncement", "[app][rife_fused]") {
   const PlaySettings defaults;
-  CHECK(defaults.rife_fused);  // allumé par défaut
+  CHECK(defaults.rife_fused);  // on by default
   CHECK(rife_fused_declined(defaults, true, kernels::kRifeInputChannels).empty());
 
   PlaySettings off;
   off.rife_fused = false;
   CHECK(rife_fused_declined(off, true, kernels::kRifeInputChannels) == "réglage éteint");
-  // Un moteur qui ne le fait pas (Vulkan) : le RIFE entier, sans erreur.
+  // An engine that does not do it (Vulkan): the whole RIFE, without an error.
   CHECK(rife_fused_declined(defaults, false, kernels::kRifeInputChannels) == "ce moteur ne le fait pas");
-  // Les exports v2 (7 plans) et les autres moteurs du mouvement ne sont pas coupés.
+  // The v2 exports (7 planes) and the other motion engines are not cut.
   CHECK(rife_fused_declined(defaults, true, kernels::kRifeV2InputChannels) == "modèle à entrée v2");
   PlaySettings apple;
   apple.motion_engine = MotionEngine::Apple;
   CHECK_FALSE(rife_fused_declined(apple, true, kernels::kRifeInputChannels).empty());
-  // Très élevé : GMFSS au milieu, les autres instants par RIFE, fusionné comme en Élevé.
+  // Very high: GMFSS in the middle, the other instants by RIFE, fused as in High.
   PlaySettings very_high;
   very_high.motion_engine = MotionEngine::Gmfss;
   CHECK(rife_fused_declined(very_high, true, kernels::kRifeInputChannels).empty());
 }
 
 TEST_CASE("RIFE fusionné : le réglage recharge la lecture", "[app][rife_fused][settings]") {
-  // play.toml ne le garde plus (ni écran ni option) : settings_test.cpp relit un ancien fichier qui le porte.
+  // play.toml no longer keeps it (neither screen nor option): settings_test.cpp reads back an old file that
+  // carries it.
 
-  // Le changer demande de rouvrir la lecture (les moteurs ne sont pas les mêmes), à condition d'interpoler
-  // avec RIFE.
+  // Changing it asks to reopen playback (the engines are not the same), provided RIFE interpolates.
   PlaySettings running;
   running.rife_factor = 3;
   PlaySettings wanted = running;
@@ -59,15 +59,15 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
           "[app][drba_fused]") {
   PlaySettings drba;
   drba.motion_engine = MotionEngine::DistilDrba;
-  CHECK(drba.drba_fused);  // allumé par défaut
+  CHECK(drba.drba_fused);  // on by default
   CHECK(drba_fused_declined(drba, true).empty());
 
   PlaySettings off = drba;
   off.drba_fused = false;
   CHECK(drba_fused_declined(off, true) == "réglage éteint");
-  // Un moteur qui ne le fait pas (Vulkan) : le DistilDRBA entier, sans erreur.
+  // An engine that does not do it (Vulkan): the whole DistilDRBA, without an error.
   CHECK(drba_fused_declined(drba, false) == "ce moteur ne le fait pas");
-  // Les autres moteurs du mouvement ne sont pas coupés ici.
+  // The other motion engines are not cut here.
   PlaySettings rife;
   rife.motion_engine = MotionEngine::Rife;
   CHECK(drba_fused_declined(rife, true) == "moteur du mouvement autre que DistilDRBA");
@@ -77,10 +77,10 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
 }
 
 TEST_CASE("DistilDRBA fusionné : le réglage recharge la lecture", "[app][drba_fused][settings]") {
-  // play.toml ne le garde plus (ni écran ni option) : settings_test.cpp relit un ancien fichier qui le porte.
+  // play.toml no longer keeps it (neither screen nor option): settings_test.cpp reads back an old file that
+  // carries it.
 
-  // Le changer demande de rouvrir la lecture (les moteurs ne sont pas les mêmes), à condition d'interpoler
-  // avec DistilDRBA.
+  // Changing it asks to reopen playback (the engines are not the same), provided DistilDRBA interpolates.
   PlaySettings running;
   running.rife_factor = 3;
   running.motion_engine = MotionEngine::DistilDrba;
@@ -89,7 +89,7 @@ TEST_CASE("DistilDRBA fusionné : le réglage recharge la lecture", "[app][drba_
   const Change change = change_between(running, wanted, true);
   CHECK(change.cost == ChangeCost::Reopen);
   CHECK(change.reason.find("whole DistilDRBA") != std::string::npos);
-  // Avec RIFE, le réglage DistilDRBA ne coûte rien.
+  // With RIFE, the DistilDRBA setting costs nothing.
   running.motion_engine = MotionEngine::Rife;
   wanted.motion_engine = MotionEngine::Rife;
   CHECK(change_between(running, wanted, true).cost != ChangeCost::Reopen);

@@ -1,12 +1,12 @@
-// Scripts ASS venus de l'extérieur (un .ass à côté de la vidéo, une piste ASS d'un MKV) : lus par
-// SubtitleTrack::from_ass, puis rendus par le libass corrigé (rendu sur plusieurs fils,
-// ports/libass/rendu-sur-plusieurs-fils.patch) à plusieurs instants et à deux résolutions. Ce code-là n'avait
-// aucune cible : ni OSS-Fuzz (le correctif vient d'un fork), ni TSan (libass n'est pas instrumenté, sauf dans
-// la tâche TSan de ci.yml). Un script forgé (\t, \clip de dessins, \blur et \be extrêmes, des milliers
-// d'événements simultanés) ne doit ni lire ni écrire hors d'un tampon, ni courir.
+// ASS scripts coming from outside (an .ass next to the video, an ASS track of an MKV): read by
+// SubtitleTrack::from_ass, then rendered by the patched libass (multithreaded rendering,
+// ports/libass/rendu-sur-plusieurs-fils.patch) at several instants and at two resolutions. That code had no
+// target: neither OSS-Fuzz (the patch comes from a fork), nor TSan (libass is not instrumented, except in
+// ci.yml's TSan job). A forged script (\t, \clip of drawings, extreme \blur and \be, thousands of
+// simultaneous events) must neither read nor write outside a buffer, nor race.
 //
-// Le moteur de rendu est gardé d'une entrée à l'autre (sa création, avec les polices du système, est lente) ;
-// il oublie son dernier contenu entre deux entrées, et la piste, elle, est neuve à chaque entrée.
+// The renderer is kept from one input to the next (creating it, with the system fonts, is slow); it forgets
+// its last content between two inputs, and the track is new for each input.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -24,8 +24,8 @@
 
 namespace {
 
-// Quatre fils : ce que le lecteur demande (src/app/play/player/pipeline.h), donc le code multi-fils du
-// correctif.
+// Four threads: what the player asks for (src/app/play/player/pipeline.h), hence the patch's multithreaded
+// code.
 constexpr int kRenderThreads = 4;
 
 struct Engine {
@@ -52,8 +52,7 @@ int kirari::fuzz::ass_render(const std::uint8_t* data, std::size_t size) {
   auto track = kirari::subs::SubtitleTrack::from_ass(e.library, script);
   if (!track) return 0;
 
-  // Les atlas relâchés attendent ici, comme dans la boîte du thread subs ; déclarés avant la réserve qui les
-  // rend.
+  // Released atlases wait here, as in the subs thread's box; declared before the pool that returns them.
   std::vector<std::unique_ptr<kirari::subs::SubtitleAtlas>> returned;
   kirari::subs::AtlasPool pool{[&returned](std::unique_ptr<kirari::subs::SubtitleAtlas> atlas) {
     returned.push_back(std::move(atlas));
@@ -66,12 +65,11 @@ int kirari::fuzz::ass_render(const std::uint8_t* data, std::size_t size) {
       returned.clear();
       const kirari::subs::RenderRequest request{
           .pts_us = pts, .epoch = 0, .target = {.width = width, .height = height}};
-      // Un refus (atlas plein, cible hors plage) est une réponse permise ; seul un arrêt du processus est un
-      // défaut.
+      // A refusal (full atlas, target out of range) is an allowed answer; only a process stop is a defect.
       (void)e.renderer.render(*track, request, pool);
     }
   }
-  // L'atlas que le moteur tient encore rentre dans returned avant que la réserve et la piste disparaissent.
+  // The atlas the renderer still holds goes back into returned before the pool and the track disappear.
   e.renderer.forget();
   return 0;
 }

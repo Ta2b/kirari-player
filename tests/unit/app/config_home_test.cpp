@@ -14,7 +14,7 @@ TEST_CASE("Dossier de configuration : XDG_CONFIG_HOME absolu, sinon ~/.config", 
   ::setenv("XDG_CONFIG_HOME", "/tmp/kirari-config", 1);
   REQUIRE(config_home());
   CHECK(*config_home() == "/tmp/kirari-config");
-  // Une valeur relative est invalide selon la norme : le dossier personnel reprend.
+  // A relative value is invalid according to the specification: the home folder takes over.
   ::setenv("XDG_CONFIG_HOME", "relatif", 1);
   REQUIRE(config_home());
   CHECK(config_home()->filename() == ".config");

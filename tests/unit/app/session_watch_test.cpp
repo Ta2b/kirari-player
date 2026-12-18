@@ -1,5 +1,5 @@
-// La session et le retour de l'écran : veilleur d'écriture (Screen::watch, written_at, wakes_on_write ;
-// ring_watcher.h) et fréquence mesurée (Screen::vblank_grid).
+// The session and the screen's feedback: write watcher (Screen::watch, written_at, wakes_on_write;
+// ring_watcher.h) and measured refresh rate (Screen::vblank_grid).
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -55,14 +55,14 @@ TEST_CASE("Veilleur d'écriture : retard à l'heure exacte, plus de sondage de l
   rig.session.handle(first);
   CHECK(rig.screen.watched == std::vector<std::uint32_t>{0});
   rig.tick();
-  // Le veilleur l'a vue écrite à 1,012 s ; main ne la voit qu'à 1,030 s.
+  // The watcher saw it written at 1.012 s; main only sees it at 1.030 s.
   rig.screen.now_us = 1'030'000;
   rig.screen.write(0);
   rig.screen.written_us = {{0, 1'012'000}};
   rig.tick();
   CHECK(latency.us() == 12'000);
   CHECK(rig.screen.written_us.empty());
-  // La tête suivante pas encore écrite : sans veilleur, main sonde chaque milliseconde ; avec, il dort.
+  // The next head not yet written: without a watcher, main polls every millisecond; with one, it sleeps.
   rig.run_clock(40'000);
   rig.screen.unwritten = {1};
   rig.session.handle(ring_frame(1, 81'708));
@@ -71,21 +71,21 @@ TEST_CASE("Veilleur d'écriture : retard à l'heure exacte, plus de sondage de l
   CHECK(rig.session.idle_wait_us(rig.screen.now_us) == 4'000);
 }
 
-// D01-21 (S3) : par seuil de pts, main se réveille une demi-milliseconde (kCadenceSlackUs) avant l'échéance
-// de la tête, pour ne pas manquer le vsync. Délai d'affichage imposé (8 ms) : l'avance du choix vaut 16 ms.
+// By pts threshold, main wakes half a millisecond (kCadenceSlackUs) before the head's deadline, so as not to
+// miss the vsync. Imposed display delay (8 ms): the choice's lead is 16 ms.
 TEST_CASE("Attente : réveil une demi-milliseconde avant l'échéance de l'image suivante", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.display_period_us = 16'000, .video_latency_us = 8'000});
   rig.session.handle(ring_frame(0, 0));
   rig.tick();
   rig.run_clock(0);
-  rig.session.handle(ring_frame(1, 19'000));  // due dans 3 ms : 19 ms moins l'avance de 16 ms
+  rig.session.handle(ring_frame(1, 19'000));  // due in 3 ms: 19 ms minus the 16 ms lead
   CHECK(rig.session.idle_wait_us(rig.screen.now_us) == 3'000 - kCadenceSlackUs);
 }
 
-// D01-21 (S2) : par numéro de vblank (B13-07), l'image devient due quand l'instant de présentation dépasse le
-// vblank qui précède le sien. Réveillé pile sur ce vblank, main la trouverait encore en avance (l'arrondi
-// supérieur de pick() rend le vblank lui-même) : l'attente le dépasse d'une microseconde.
+// By vblank number, the frame becomes due when the presentation instant passes the vblank preceding its own.
+// Woken exactly on that vblank, main would still find it early (pick()'s rounding up returns the vblank
+// itself): the wait goes one microsecond past it.
 TEST_CASE("Attente par numéro de vblank : le réveil tombe juste après le vblank qui rend l'image due",
           "[app][session][present]") {
   kirari::app::play::FrenchUi french;
@@ -94,8 +94,8 @@ TEST_CASE("Attente par numéro de vblank : le réveil tombe juste après le vbla
   rig.session.handle(ring_frame(0, 0));
   rig.tick();
   rig.screen.now_us = 141'000;
-  rig.run_clock(141'000);                      // le pts suit l'heure hôte
-  rig.session.handle(ring_frame(1, 160'000));  // vblank 10 : due après le vblank 9, à 144 ms
+  rig.run_clock(141'000);                      // the pts follows host time
+  rig.session.handle(ring_frame(1, 160'000));  // vblank 10: due after vblank 9, at 144 ms
   const std::int64_t wait = rig.session.idle_wait_us(rig.screen.now_us);
   CHECK(wait == 3'001);
   rig.screen.now_us += wait;
@@ -112,25 +112,25 @@ TEST_CASE("Synchro sur l'écran : la fréquence mesurée remplace l'annoncée", 
   rig.tick();
   REQUIRE(rig.stages.speeds.size() == 1);
   CHECK(rig.stages.speeds[0] == Catch::Approx(165.0 / 164.9).epsilon(1e-9));
-  // Le retour de présentation mesure 164,78 Hz : la vitesse se cale sur l'écran réel.
+  // The presentation feedback measures 164.78 Hz: the speed aligns with the real screen.
   rig.screen.grid = core::VblankGrid{.phase_us = 0.0, .period_us = 1e6 / 164.78};
   rig.session.set_display(6061, 165.0);
   REQUIRE(rig.stages.speeds.size() == 2);
   CHECK(rig.stages.speeds[1] == Catch::Approx(164.78 / 164.9).epsilon(1e-6));
-  // Un relevé à 0,001 Hz près : rien de redemandé.
+  // A reading within 0.001 Hz: nothing asked again.
   rig.screen.grid->period_us = 1e6 / 164.781;
   rig.session.set_display(6061, 165.0);
   CHECK(rig.stages.speeds.size() == 2);
-  // Une grille d'un autre mode (plus de 2 % d'écart) ne compte pas.
+  // A grid from another mode (more than 2% apart) does not count.
   rig.screen.grid->period_us = 1e6 / 120.0;
   rig.session.set_display(6061, 165.0);
   REQUIRE(rig.stages.speeds.size() == 3);
   CHECK(rig.stages.speeds[2] == Catch::Approx(165.0 / 164.9).epsilon(1e-9));
 }
 
-// 24 im/s sur un écran à 60 Hz mesuré : une image sur deux tombe au milieu de deux vblanks ; l'horloge
-// tremble de ±0,6 ms, et le seuil de l'ancien choix tombe à 0,3 ms du milieu. Chaque image tient 3 puis 2
-// vblanks, sans jamais deux durées égales de suite.
+// 24 fps on a measured 60 Hz screen: one frame in two falls between two vblanks; the clock jitters by ±0.6
+// ms, and the old choice's threshold falls 0.3 ms from the middle. Each frame holds 3 then 2 vblanks, never
+// two equal durations in a row.
 std::vector<int> held_vblanks(bool index) {
   Rig rig(SessionConfig{.display_period_us = 16'667, .display_hz = 60.0, .vsync_index = index});
   const double period = 1e6 / 60.0;
@@ -180,7 +180,7 @@ TEST_CASE("Choix par numéro de vblank : 3-2 tenu à 60 Hz malgré la gigue", "[
   }
   CHECK(odd == 0);
   CHECK(repeats == 0);
-  // L'ancien choix, par seuil de pts, rompt le motif dans les mêmes conditions.
+  // The old choice, by pts threshold, breaks the pattern under the same conditions.
   const std::vector<int> plain = held_vblanks(false);
   int plain_repeats = 0;
   for (std::size_t i = 1; i < plain.size(); ++i) plain_repeats += plain[i] == plain[i - 1] ? 1 : 0;

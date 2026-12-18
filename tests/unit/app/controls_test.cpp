@@ -1,5 +1,5 @@
-// État de la barre de lecture, sans ImGui ni fenêtre : visibilité, glissement sur la barre,
-// volume, clics sur l'image, messages brefs et choix de recomposer l'interface.
+// Playback bar state, without ImGui or a window: visibility, dragging on the bar, volume, clicks on the
+// image, short messages and the choice to recompose the interface.
 #include "app/play/ui/controls.h"
 
 #include <array>
@@ -22,58 +22,58 @@ TEST_CASE("Le temps s'affiche comme dans un lecteur", "[app][controls]") {
   CHECK(format_clock(0, 24 * 60 * kS) == "0:00");
   CHECK(format_clock(65 * kS + 900 * kMs, 24 * 60 * kS) == "1:05");
   CHECK(format_clock(23 * 60 * kS + 59 * kS, 24 * 60 * kS) == "23:59");
-  CHECK(format_clock(65 * kS, 2 * 3600 * kS) == "0:01:05");  // même forme que la durée
+  CHECK(format_clock(65 * kS, 2 * 3600 * kS) == "0:01:05");  // same form as the duration
   CHECK(format_clock(3723 * kS, 2 * 3600 * kS) == "1:02:03");
   CHECK(format_clock(kNoPts, 0) == "--:--");
   CHECK(format_clock(-1, 0) == "--:--");
 }
 
-// Un nom de cas ne commence pas par « -- » : CTest le passe à Catch2, qui le lirait comme une option.
+// A case name does not start with "--": CTest passes it to Catch2, which would read it as an option.
 TEST_CASE("Pause à --pause-at : la première image source à l'instant demandé, pas un instant interpolé",
           "[app][controls]") {
   ControlsView view{.position_us = 980 * kS + 20 * kMs, .on_source = false};
-  CHECK_FALSE(pause_reached(view, 980 * kS));  // interpolée : la lecture continue
+  CHECK_FALSE(pause_reached(view, 980 * kS));  // interpolated: playback goes on
   view.on_source = true;
   CHECK(pause_reached(view, 980 * kS));
-  CHECK_FALSE(pause_reached(view, 981 * kS));  // pas encore
+  CHECK_FALSE(pause_reached(view, 981 * kS));  // not yet
   view.paused = true;
-  CHECK_FALSE(pause_reached(view, 980 * kS));                      // déjà en pause
-  CHECK_FALSE(pause_reached(ControlsView{.on_source = true}, 0));  // position inconnue
+  CHECK_FALSE(pause_reached(view, 980 * kS));                      // already paused
+  CHECK_FALSE(pause_reached(ControlsView{.on_source = true}, 0));  // unknown position
 }
 
 TEST_CASE("Les sous-titres du bas montent au-dessus de la barre visible", "[app][controls]") {
   CHECK(subtitle_lift(1400.0F, 1440.0F, 190.0F) == 150.0F);
-  CHECK(subtitle_lift(1200.0F, 1440.0F, 190.0F) == 0.0F);  // déjà au-dessus
-  CHECK(subtitle_lift(1400.0F, 1440.0F, 0.0F) == 0.0F);    // barre cachée
+  CHECK(subtitle_lift(1200.0F, 1440.0F, 190.0F) == 0.0F);  // already above
+  CHECK(subtitle_lift(1400.0F, 1440.0F, 0.0F) == 0.0F);    // bar hidden
 }
 
 TEST_CASE("Fraction de la barre et temps se répondent, bornés", "[app][controls]") {
   CHECK(fraction_of(30 * kS, 120 * kS) == 0.25);
   CHECK(fraction_of(200 * kS, 120 * kS) == 1.0);
   CHECK(fraction_of(kNoPts, 120 * kS) == 0.0);
-  CHECK(fraction_of(10 * kS, 0) == 0.0);  // durée inconnue
+  CHECK(fraction_of(10 * kS, 0) == 0.0);  // unknown duration
   CHECK(time_at(0.5, 120 * kS) == 60 * kS);
   CHECK(time_at(-0.2, 120 * kS) == 0);
   CHECK(time_at(1.7, 120 * kS) == 120 * kS);
   CHECK(time_at(0.5, 0) == 0);
 }
 
-// Lecteur réel sous UBSan : au passage à l'épisode suivant, la carte qui s'efface calculait durée − kNoPts
-// (UBSan : « signed integer overflow: 2652000 - -9223372036854775808 »).
+// Real player under UBSan: on moving to the next episode, the fading card computed duration − kNoPts (UBSan:
+// "signed integer overflow: 2652000 - -9223372036854775808").
 TEST_CASE("Le temps restant est inconnu tant que la position l'est, jamais négatif", "[app][controls]") {
   CHECK(remaining_us(30 * kS, 120 * kS) == 90 * kS);
   CHECK(remaining_us(kNoPts, 120 * kS) == kNoPts);
   CHECK(format_clock(remaining_us(kNoPts, 120 * kS), 120 * kS) == "--:--");
   CHECK(remaining_us(200 * kS, 120 * kS) == 0);
-  CHECK(remaining_us(-5 * kS, 120 * kS) == 120 * kS);  // un pts négatif (décalage du conteneur) : le début
-  CHECK(remaining_us(10 * kS, 0) == 0);                // durée inconnue
+  CHECK(remaining_us(-5 * kS, 120 * kS) == 120 * kS);  // a negative pts (container offset): the start
+  CHECK(remaining_us(10 * kS, 0) == 0);                // unknown duration
 }
 
 TEST_CASE("La barre paraît au mouvement de la souris et s'efface après l'inactivité", "[app][controls]") {
   Controls controls;
-  CHECK(controls.opacity(0, false) == 0.0F);  // jamais montrée
+  CHECK(controls.opacity(0, false) == 0.0F);  // never shown
   controls.activity(10 * kS);
-  CHECK(controls.opacity(10 * kS, false) == 0.0F);  // début du fondu
+  CHECK(controls.opacity(10 * kS, false) == 0.0F);  // start of the fade
   CHECK_THAT(controls.opacity(10 * kS + kFadeUs / 2, false), WithinAbs(0.5, 1e-3));
   CHECK(controls.opacity(10 * kS + kFadeUs, false) == 1.0F);
   CHECK(controls.opacity(10 * kS + kHideAfterUs, false) == 1.0F);
@@ -101,12 +101,12 @@ TEST_CASE("OLED : en pause, la barre s'efface après 20 s sans activité, sauf s
   CHECK_THAT(controls.opacity(kPausedHideUs + kFadeUs / 2, true), WithinAbs(0.5, 1e-3));
   CHECK(controls.opacity(kPausedHideUs + kFadeUs, true) == 0.0F);
   CHECK(controls.cursor_hidden(kPausedHideUs + kFadeUs, true));
-  controls.set_held(true);  // menu ouvert : la barre reste
+  controls.set_held(true);  // menu open: the bar stays
   CHECK(controls.opacity(kPausedHideUs + kFadeUs, true) == 1.0F);
   controls.set_held(false);
-  controls.activity(30 * kS);  // la souris bouge : elle revient
+  controls.activity(30 * kS);  // the mouse moves: it comes back
   CHECK(controls.opacity(30 * kS + kFadeUs, true) == 1.0F);
-  controls.set_oled_care(false);  // hors OLED, la pause la garde
+  controls.set_oled_care(false);  // outside OLED, the pause keeps it
   CHECK(controls.opacity(30 * kS + kPausedHideUs + kFadeUs, true) == 1.0F);
 }
 
@@ -130,8 +130,8 @@ TEST_CASE("La souris qui quitte la fenêtre efface la barre sans attendre", "[ap
   controls.activity(0);
   controls.pointer_left(kS);
   CHECK(controls.opacity(kS + kFadeUs, false) == 0.0F);
-  CHECK_FALSE(controls.cursor_hidden(kS + kFadeUs, false));  // le curseur n'est plus à nous
-  controls.activity(2 * kS);                                 // retour : nouveau fondu
+  CHECK_FALSE(controls.cursor_hidden(kS + kFadeUs, false));  // the cursor is no longer ours
+  controls.activity(2 * kS);                                 // back: new fade
   CHECK(controls.opacity(2 * kS, false) == 0.0F);
   CHECK(controls.opacity(2 * kS + kFadeUs, false) == 1.0F);
 }
@@ -147,9 +147,9 @@ TEST_CASE("Glisser sur la barre fait des seeks rapides espacés, le lâcher un s
   REQUIRE(first);
   CHECK(first->target_us == 30 * kS);
   CHECK_FALSE(first->exact);
-  CHECK_FALSE(controls.drag_to(0.35, duration, kDragSeekUs - 1));  // trop tôt
-  CHECK(controls.drag_fraction() == 0.35);                         // la tête suit quand même
-  CHECK_FALSE(controls.drag_to(0.3, duration, kDragSeekUs));       // même cible que le dernier
+  CHECK_FALSE(controls.drag_to(0.35, duration, kDragSeekUs - 1));  // too early
+  CHECK(controls.drag_fraction() == 0.35);                         // the head follows anyway
+  CHECK_FALSE(controls.drag_to(0.3, duration, kDragSeekUs));       // same target as the last one
   auto second = controls.drag_to(0.4, duration, kDragSeekUs);
   REQUIRE(second);
   CHECK(second->target_us == 40 * kS);
@@ -173,15 +173,15 @@ TEST_CASE("Volume : bornes, pas réguliers, muet", "[app][controls]") {
   CHECK(controls.set_volume(3.0F).gain == kMaxVolume);
   CHECK(controls.set_volume(-1.0F).gain == 0.0F);
   CHECK_THAT(controls.set_volume(0.83F).gain, WithinAbs(0.83, 1e-6));
-  CHECK_THAT(controls.step_volume(kVolumeStep).gain, WithinAbs(0.9, 1e-5));  // retombe sur un pas
+  CHECK_THAT(controls.step_volume(kVolumeStep).gain, WithinAbs(0.9, 1e-5));  // falls back on a step
   CHECK_THAT(controls.step_volume(-kVolumeStep).gain, WithinAbs(0.85, 1e-5));
 
   CHECK(controls.toggle_mute().gain == 0.0F);
   CHECK(controls.muted());
-  CHECK_THAT(controls.volume(), WithinAbs(0.85, 1e-5));  // gardé pendant le muet
+  CHECK_THAT(controls.volume(), WithinAbs(0.85, 1e-5));  // kept while muted
   CHECK_THAT(controls.toggle_mute().gain, WithinAbs(0.85, 1e-5));
   controls.toggle_mute();
-  CHECK_THAT(controls.step_volume(kVolumeStep).gain, WithinAbs(0.9, 1e-5));  // régler quitte le muet
+  CHECK_THAT(controls.step_volume(kVolumeStep).gain, WithinAbs(0.9, 1e-5));  // adjusting leaves mute
   CHECK_FALSE(controls.muted());
 }
 
@@ -207,14 +207,14 @@ TEST_CASE("Avis à lire : mis à la suite, jamais remplacés par le suivant (A24
   Controls controls;
   controls.warn(i18n::Translated::data("DistilDRBA unavailable: using RIFE"), kS);
   controls.warn(i18n::Translated::data("Instant mode: too many frames lost, back to Stable"), kS + 100'000);
-  // Le premier reste lisible bien plus qu'un message bref, le second vient quand il finit.
+  // The first stays readable much longer than a short message, the second comes when it ends.
   REQUIRE(controls.toast(kS + kToastUs + 500'000));
   CHECK(*controls.toast(kS + kToastUs + 500'000) == "DistilDRBA unavailable: using RIFE");
   const std::int64_t first_ends = kS + kNoticeUs;
   REQUIRE(controls.toast(first_ends + 1));
   CHECK(*controls.toast(first_ends + 1) == "Instant mode: too many frames lost, back to Stable");
   CHECK_FALSE(controls.toast(kS + 2 * kNoticeMaxUs));
-  // Le même avis redit coup sur coup ne s'empile pas.
+  // The same notice repeated in quick succession does not stack.
   Controls again;
   again.warn(i18n::Translated::data("Same"), kS);
   again.warn(i18n::Translated::data("Same"), kS + 1);
@@ -234,25 +234,25 @@ TEST_CASE("Un message bref passe devant un avis, qui reprend ensuite", "[app][co
 TEST_CASE("L'interface se recompose seulement quand elle change", "[app][controls]") {
   Controls controls;
   ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS};
-  CHECK_FALSE(controls.needs_frame(0, view, false));  // rien de visible, rien dessiné
+  CHECK_FALSE(controls.needs_frame(0, view, false));  // nothing visible, nothing drawn
 
   controls.activity(kS);
   CHECK(controls.needs_frame(kS, view, true));
   controls.framed(kS, view, true);
-  CHECK_FALSE(controls.needs_frame(kS + kUiFrameUs - 1, view, true));  // au plus ~60 Hz
-  CHECK(controls.needs_frame(kS + kUiFrameUs, view, false));           // fondu en cours
+  CHECK_FALSE(controls.needs_frame(kS + kUiFrameUs - 1, view, true));  // at most ~60 Hz
+  CHECK(controls.needs_frame(kS + kUiFrameUs, view, false));           // fade in progress
 
   const std::int64_t steady = kS + kFadeUs;
   controls.framed(steady, view, true);
-  CHECK_FALSE(controls.needs_frame(steady + kUiFrameUs, view, false));  // rien n'a bougé
+  CHECK_FALSE(controls.needs_frame(steady + kUiFrameUs, view, false));  // nothing moved
   view.position_us += kPositionStepUs;
-  CHECK(controls.needs_frame(steady + kUiFrameUs, view, false));  // la position a avancé d'un pas
+  CHECK(controls.needs_frame(steady + kUiFrameUs, view, false));  // the position moved one step
   controls.framed(steady + kUiFrameUs, view, true);
   view.paused = true;
   CHECK(controls.needs_frame(steady + 2 * kUiFrameUs, view, false));
   controls.framed(steady + 2 * kUiFrameUs, view, true);
-  // En pause, l'icône posée, l'opening trouvé en fond paraît sur la barre sans attendre que la position
-  // bouge.
+  // While paused, once the icon has settled, the opening found in the background appears on the bar without
+  // waiting for the position to move.
   const std::int64_t still = steady + 2 * kUiFrameUs + kMorphUs;
   controls.framed(still, view, true);
   CHECK_FALSE(controls.needs_frame(still + kUiFrameUs, view, false));
@@ -265,7 +265,7 @@ TEST_CASE("L'interface se recompose seulement quand elle change", "[app][control
   controls.framed(still + 2 * kUiFrameUs, view, true);
 
   const std::int64_t gone = kS + kHideAfterUs + kFadeUs;
-  CHECK(controls.needs_frame(gone, view, false));  // une dernière fois pour l'ôter de l'écran
+  CHECK(controls.needs_frame(gone, view, false));  // one last time to take it off the screen
   controls.framed(gone, view, false);
   CHECK_FALSE(controls.needs_frame(gone + kS, view, false));
 }
@@ -273,12 +273,12 @@ TEST_CASE("L'interface se recompose seulement quand elle change", "[app][control
 TEST_CASE("Un menu ouvert au clavier, barre effacée, redessine l'interface", "[app][controls]") {
   Controls controls;
   const ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS};
-  // Une touche seule ne fait pas paraître la barre : sans rien de visible, pas d'image.
+  // A key alone does not make the bar appear: with nothing visible, no frame.
   CHECK_FALSE(controls.needs_frame(kS, view, true));
   controls.set_held(true);  // PlayerUi::toggle_settings
   CHECK(controls.needs_frame(kS, view, true));
   controls.framed(kS, view, true);
-  controls.set_held(false);  // menu refermé : une dernière image pour l'ôter
+  controls.set_held(false);  // menu closed: one last frame to take it off
   CHECK(controls.needs_frame(kS + kUiFrameUs, view, false));
 }
 
@@ -286,10 +286,10 @@ TEST_CASE("Un menu ouvert au clavier, barre effacée, redessine l'interface", "[
 TEST_CASE("C24-03 : un panneau séparé du dialogue ne monte pas avec lui", "[app][controls]") {
   constexpr float kHeight = 1000.0F;
   const std::vector<std::pair<float, float>> spans{
-      {900.0F, 940.0F},  // dernière ligne du dialogue
-      {855.0F, 895.0F},  // première ligne, collée à la précédente
-      {600.0F, 700.0F},  // panneau typographié, bien plus haut
-      {100.0F, 140.0F},  // moitié haute : jamais montée
+      {900.0F, 940.0F},  // last line of the dialogue
+      {855.0F, 895.0F},  // first line, right against the previous one
+      {600.0F, 700.0F},  // typeset sign, much higher
+      {100.0F, 140.0F},  // top half: never raised
   };
   const std::vector<bool> lifted = bottom_cluster(spans, kHeight);
   REQUIRE(lifted.size() == 4);
@@ -328,7 +328,7 @@ TEST_CASE("flèche maintenue : seeks sur point clé, puis exact au relâchement 
   REQUIRE(last != nullptr);
   CHECK(last->delta_us == 0);
   CHECK(last->exact);
-  CHECK_FALSE(input_of(up, keys));  // un relâchement sans répétition ne dit rien
+  CHECK_FALSE(input_of(up, keys));  // a release without a repeat says nothing
 }
 
 TEST_CASE("Lecture ⇄ pause : l'icône part de l'ancienne forme, sans aller-retour", "[app][controls]") {
@@ -338,8 +338,9 @@ TEST_CASE("Lecture ⇄ pause : l'icône part de l'ancienne forme, sans aller-ret
   ControlsView view;
   view.paused = false;
   controls.framed(0, view, true);
-  CHECK(controls.play_pause_shape(1'000'000, false) == 1.0F);  // en lecture : l'icône pause
-  // L'image qui voit la pause montre encore l'icône d'avant ; la transformation part de là ensuite.
+  CHECK(controls.play_pause_shape(1'000'000, false) == 1.0F);  // playing: the pause icon
+  // The frame that sees the pause still shows the previous icon; the transformation starts from there
+  // afterwards.
   CHECK(controls.play_pause_shape(1'000'000, true) == 1.0F);
   view.paused = true;
   controls.framed(1'000'000, view, true);

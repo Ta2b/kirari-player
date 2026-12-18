@@ -1,5 +1,5 @@
-// Les données au lancement (launch_data.h) : un banc à XDG isolé ne déplace rien, la lecture normale range
-// les caches du dossier des données dans celui de XDG.
+// Data at launch (launch_data.h): a bench with an isolated XDG moves nothing, normal playback moves the
+// caches from the data folder into XDG's.
 #include "app/play/player/launch_data.h"
 
 #include <filesystem>

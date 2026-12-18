@@ -51,7 +51,7 @@ TEST_CASE("des cartes connues tombent dans la tranche attendue", "[gpu_tier]") {
   CHECK(of("Intel(R) UHD Graphics 630", GpuVendor::Intel, 1).tier == Tier::Economy);
   CHECK(of("Apple M3 Pro", GpuVendor::Apple, 18).tier == Tier::Quality);
   CHECK(of("Apple M2", GpuVendor::Apple, 8).tier == Tier::Normal);
-  // P3.14 : les portables une tranche sous la carte de bureau ; « RTX A » pris modèle par modèle.
+  // Laptops one tier below the desktop card; "RTX A" taken model by model.
   CHECK(of("NVIDIA GeForce RTX 4090 Laptop GPU", GpuVendor::Nvidia, 16, true).tier == Tier::Quality);
   CHECK(of("NVIDIA GeForce RTX 4070 Laptop GPU", GpuVendor::Nvidia, 8, true).tier == Tier::Normal);
   CHECK(of("NVIDIA RTX A500 Laptop GPU", GpuVendor::Nvidia, 4, true).tier == Tier::Fast);
@@ -73,27 +73,27 @@ TEST_CASE("les RTX portables sans règle à leur nom passent sous la carte de bu
   CHECK(nvidia("NVIDIA GeForce RTX 4050 Laptop GPU") == Tier::Fast);
   CHECK(nvidia("NVIDIA GeForce RTX 3060 Laptop GPU") == Tier::Fast);
   CHECK(nvidia("NVIDIA GeForce RTX 2070 Laptop GPU") == Tier::Fast);
-  CHECK(nvidia("NVIDIA GeForce RTX 4070 Laptop GPU") == Tier::Normal);  // sa règle nommée reste devant
+  CHECK(nvidia("NVIDIA GeForce RTX 4070 Laptop GPU") == Tier::Normal);  // its named rule stays in front
   CHECK(nvidia("NVIDIA GeForce RTX 4090 Laptop GPU") == Tier::Quality);
-  // Les portables RTX 20 disent « Max-Q », pas « Laptop » (A37-04).
+  // RTX 20 laptops say "Max-Q", not "Laptop".
   CHECK(nvidia("NVIDIA GeForce RTX 2080 with Max-Q Design") == Tier::Normal);
   CHECK(nvidia("NVIDIA GeForce RTX 2070 with Max-Q Design") == Tier::Fast);
-  // Turing et Ampere hors 3090 et 3080 Ti : Normal, faute de mesure en Qualité (B07-04).
+  // Turing and Ampere except the 3090 and 3080 Ti: Normal, for lack of a measurement in Quality.
   CHECK(nvidia("NVIDIA GeForce RTX 2080") == Tier::Normal);
   CHECK(nvidia("NVIDIA GeForce RTX 3070") == Tier::Normal);
   CHECK(nvidia("NVIDIA GeForce RTX 3080 Ti") == Tier::Quality);
   CHECK(nvidia("NVIDIA GeForce RTX 3090") == Tier::Quality);
-  // Le README range ces cartes dans la même colonne (C38-01) : le tableau doit suivre ces classements.
+  // The README puts these cards in the same column: the table must follow these rankings.
   CHECK(nvidia("NVIDIA GeForce RTX 3080") == Tier::Normal);
   CHECK(nvidia("NVIDIA GeForce RTX 4070") == Tier::Quality);
   CHECK(nvidia("NVIDIA GeForce RTX 5070") == Tier::Quality);
-  // La Quadro RTX 6000 (Turing) n'est pas la RTX 6000 Ada ; la RTX A400 n'est pas une RTX A4000.
+  // The Quadro RTX 6000 (Turing) is not the RTX 6000 Ada; the RTX A400 is not an RTX A4000.
   CHECK(nvidia("NVIDIA Quadro RTX 6000") == Tier::Normal);
-  // C37-09 : la RTX 3050 de bureau rejoint la portable ; les Quadro RTX 4000 et 5000 prennent leur règle.
+  // The desktop RTX 3050 joins the laptop one; the Quadro RTX 4000 and 5000 take their own rule.
   CHECK(nvidia("NVIDIA GeForce RTX 3050") == Tier::Fast);
   CHECK(nvidia("NVIDIA GeForce RTX 3060") == Tier::Fast);
-  // Classées par puissance pour kirari, pas par date : la 2080 Ti au-dessus de la 3060, la 1080 Ti (sans
-  // cœurs Tensor) sous la 2060, les GTX en Économe (le grade seul).
+  // Ranked by power for kirari, not by date: the 2080 Ti above the 3060, the 1080 Ti (without Tensor cores)
+  // below the 2060, the GTX cards in Economy (the grade alone).
   CHECK(nvidia("NVIDIA GeForce RTX 2080 Ti") == Tier::Normal);
   CHECK(nvidia("NVIDIA GeForce RTX 3060 Ti") == Tier::Normal);
   CHECK(nvidia("NVIDIA GeForce RTX 2070 SUPER") == Tier::Normal);
@@ -112,9 +112,9 @@ TEST_CASE("les RTX portables sans règle à leur nom passent sous la carte de bu
   CHECK(nvidia("NVIDIA RTX A4500") == Tier::Normal);
 }
 
-// A37-12 : une table par famille NVIDIA, la tranche, l'architecture présumée et le FP8 présumé (moteur,
-// et SPAN FP8) ensemble : un nom qui change de règle ou d'architecture se voit ici. RTX 50 (sm120) : pas de
-// FP8 tant qu'aucune mesure ne le justifie (B21-01).
+// One table per NVIDIA family, with the tier, the presumed architecture and the presumed FP8 (engine, and
+// SPAN FP8) together: a name that changes rule or architecture shows here. RTX 50 (sm120): no FP8 as long as
+// no measurement justifies it.
 TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et à l'architecture (A37-12)",
           "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
@@ -189,7 +189,7 @@ TEST_CASE("les noms de tranche", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   CHECK(tier_label(Tier::Economy) == "Économe");
   CHECK(tier_label(Tier::Ultra) == "Ultra");
-  // Les noms du menu : Tier::Quality est le niveau Qualité, Tier::Fast le niveau Rapide.
+  // The menu's names: Tier::Quality is the Quality tier, Tier::Fast the Fast tier.
   CHECK(tier_label(Tier::Quality) == "Qualité");
   CHECK(tier_label(Tier::Fast) == "Rapide");
 }

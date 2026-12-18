@@ -1,4 +1,4 @@
-// L'activité Discord (discord_presence.h) et le canal local (discord_ipc.h), contre un faux Discord.
+// The Discord activity (discord_presence.h) and the local channel (discord_ipc.h), against a fake Discord.
 #include "app/play/session/discord_presence.h"
 
 #include <filesystem>
@@ -67,7 +67,7 @@ TEST_CASE("Discord : un message, son en-tête petit-boutiste", "[app][discord]")
 #ifndef _WIN32
 namespace {
 
-// Un message entier lu par le faux Discord.
+// A whole message read by the fake Discord.
 std::string read_frame(int fd) {
   std::string head(8, '\0');
   if (!local_socket::read_exact(fd, head, std::chrono::milliseconds(2000))) return {};
@@ -86,7 +86,7 @@ TEST_CASE("Discord : présentation et commande contre un faux Discord local", "[
   std::filesystem::remove(path);
   DiscordIpc ipc;
   const std::array<std::filesystem::path, 1> places{path};
-  CHECK_FALSE(ipc.open("123", places));  // personne n'écoute
+  CHECK_FALSE(ipc.open("123", places));  // nobody listens
 
   local_socket::Fd server = local_socket::unix_socket();
   const auto address = local_socket::socket_address(path);
@@ -101,9 +101,9 @@ TEST_CASE("Discord : présentation et commande contre un faux Discord local", "[
     local_socket::write_all(client.get(),
                             discord_frame(DiscordOp::Frame, R"({"cmd":"DISPATCH","evt":"READY"})"));
     asked = read_frame(client.get());
-    local_socket::write_all(client.get(), discord_frame(DiscordOp::Ping, "p"));  // un PING en chemin
+    local_socket::write_all(client.get(), discord_frame(DiscordOp::Ping, "p"));  // a PING on the way
     local_socket::write_all(client.get(), discord_frame(DiscordOp::Frame, R"({"cmd":"SET_ACTIVITY"})"));
-    read_frame(client.get());  // le PONG
+    read_frame(client.get());  // the PONG
   });
   REQUIRE(ipc.open("123", places));
   const auto answer = ipc.command(R"({"cmd":"SET_ACTIVITY"})");

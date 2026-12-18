@@ -1,4 +1,4 @@
-// Une construction refusée sur un disque plein se dit « disque plein » (A31-11).
+// A build refused on a full disk says "disk full".
 #include <filesystem>
 #include <limits>
 #include <system_error>
@@ -21,9 +21,9 @@ TEST_CASE("Construction refusée à l'écriture, disque plein : InsufficientSpac
   const auto judged = with_space_reason(refused, cache, huge);
   REQUIRE_FALSE(judged);
   CHECK(judged.error().code == RefusalCode::InsufficientSpace);
-  CHECK(judged.error().detail.find("trtexec") != std::string::npos);  // la cause d'origine reste au journal
+  CHECK(judged.error().detail.find("trtexec") != std::string::npos);  // the original cause stays in the log
   CHECK(visible_error(judged.error()) == "not enough disk space");
-  // De la place : le refus tel quel. Un autre refus (le modèle, l'appareil) n'est pas une affaire de place.
+  // Room available: the refusal as is. Another refusal (the model, the device) is not a matter of space.
   CHECK(with_space_reason(refused, cache, 0).error().code == RefusalCode::BuilderFailed);
   const std::expected<gpu::Artifact, Refusal> other =
       std::unexpected(Refusal{RefusalCode::DeviceMismatch, "pas de GPU NVIDIA"});

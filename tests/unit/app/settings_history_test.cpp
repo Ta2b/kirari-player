@@ -1,4 +1,4 @@
-// Annuler / rétablir du panneau (settings_history.h) : ce que le lecteur change seul n'y entre pas.
+// The panel's undo / redo (settings_history.h): what the player changes on its own does not enter it.
 #include "app/play/ui/menu/settings_history.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -14,30 +14,31 @@ TEST_CASE("Annuler : un volume changé aux touches n'est ni compté ni rejoué (
   PlaySettings draft = running;
   PlaySettings seen = running;
 
-  draft.sharpness = 40;  // un réglage du panneau : une entrée d'annulation, avec le volume du moment
+  draft.sharpness = 40;  // a panel setting: one undo entry, with the volume of the moment
   history.settle(draft);
   REQUIRE(history.can_undo());
 
-  // Le volume monte à la molette, hors du panneau : le brouillon le suit (follow_running), pas l'historique.
+  // The volume goes up with the wheel, outside the panel: the draft follows it (follow_running), not the
+  // history.
   running.sharpness = 40;
   running.volume = 1.2F;
   const ExternalChange external = external_changes(seen, running, draft);
   CHECK(external.volume);
   draft.volume = running.volume;
   history.adopt(external, running);
-  history.settle(draft);  // rien de nouveau : pas d'entrée de plus
+  history.settle(draft);  // nothing new: no further entry
   PlaySettings restored = history.undo(draft);
-  CHECK(restored.sharpness == PlaySettings{}.sharpness);  // la netteté revient
-  CHECK(restored.volume == 1.2F);                         // le volume reste celui d'aujourd'hui
-  CHECK_FALSE(history.can_undo());                        // un seul « Annuler » suffit
-  // Rétablir reprend la netteté, toujours au volume en cours.
+  CHECK(restored.sharpness == PlaySettings{}.sharpness);  // sharpness comes back
+  CHECK(restored.volume == 1.2F);                         // the volume stays today's
+  CHECK_FALSE(history.can_undo());                        // a single "Undo" is enough
+  // Redo takes sharpness back, still at the current volume.
   PlaySettings again = history.redo(restored);
   CHECK(again.sharpness == 40);
   CHECK(again.volume == 1.2F);
 }
 
-// C23-05 : un réglage discret pris hors du niveau « Personnalisé » passe en Personnalisé avant l'historique :
-// une seule entrée, un seul « Annuler ».
+// A discrete setting taken outside the "Custom" level switches to Custom before the history: a single entry,
+// a single "Undo".
 TEST_CASE("Annuler : un réglage et son passage en Personnalisé ne font qu'une entrée (C23-05)",
           "[app][settings]") {
   PlaySettings s;
@@ -45,9 +46,9 @@ TEST_CASE("Annuler : un réglage et son passage en Personnalisé ne font qu'une 
   SettingsHistory history;
   history.reset(s);
   s.restore_lines = !s.restore_lines;
-  s.preset = Preset::Custom;  // le panneau bascule dans la même image, avant settle
+  s.preset = Preset::Custom;  // the panel switches in the same frame, before settle
   history.settle(s);
-  history.settle(s);  // l'image suivante : rien de nouveau
+  history.settle(s);  // the next frame: nothing new
   REQUIRE(history.can_undo());
   const PlaySettings back = history.undo(s);
   CHECK(back.preset == Preset::Auto);
@@ -60,9 +61,9 @@ TEST_CASE("Annuler : un réglage que le panneau a lui-même fait reste annulable
   SettingsHistory history;
   history.reset(running);
   PlaySettings draft = running;
-  draft.audio_delay_ms = 120;  // le curseur du délai
+  draft.audio_delay_ms = 120;  // the delay slider
   history.settle(draft);
-  // La part directe l'applique : running le rejoint, ce n'est pas un changement venu d'ailleurs.
+  // The direct part applies it: running catches up with it, it is not a change from elsewhere.
   PlaySettings applied = running;
   applied.audio_delay_ms = 120;
   const ExternalChange external = external_changes(running, applied, draft);
@@ -81,8 +82,8 @@ TEST_CASE("Annuler : les états posés d'avant gardent le délai des touches et 
   history.settle(draft);
   PlaySettings later = running;
   later.deband = draft.deband;
-  later.audio_delay_ms = -80;     // touche « - »
-  later.subtitle_delay_ms = 300;  // touche « x »
+  later.audio_delay_ms = -80;     // "-" key
+  later.subtitle_delay_ms = 300;  // "x" key
   later.stats.all = true;         // Tab
   const ExternalChange external = external_changes(draft, later, draft);
   CHECK(external.audio_delay);
@@ -108,7 +109,7 @@ TEST_CASE("Annuler : un glissement compte pour un changement, la pile est borné
   for (int i = 1; i <= 150; ++i) {
     draft.sharpness = i % 100;
     history.settle(draft);
-    history.settle(draft);  // le même état posé deux fois : une seule entrée
+    history.settle(draft);  // the same state set twice: a single entry
   }
   int steps = 0;
   while (history.can_undo()) {

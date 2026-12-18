@@ -1,6 +1,5 @@
-// Ce qu'une cible de fuzz vérifie au-delà de « ni plantage ni comportement indéfini » : une
-// propriété fausse arrête le processus, comme un rapport d'ASan, et le pilote de rejeu dit quelle
-// entrée la casse.
+// What a fuzz target checks beyond "no crash and no undefined behaviour": a false property stops the process,
+// like an ASan report, and the replay driver says which input breaks it.
 #pragma once
 
 #include <cstdio>

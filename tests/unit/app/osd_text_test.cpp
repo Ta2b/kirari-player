@@ -1,5 +1,5 @@
-// Le script ASS de l'OSD (osd_script) : les lignes, même vides, séparées par \N, et ce qu'ASS
-// interpréterait (balises, échappements, fins de ligne) neutralisé dans le texte de dialogue.
+// The OSD's ASS script (osd_script): the lines, even empty ones, separated by \N, and what ASS would
+// interpret (tags, escapes, line ends) neutralised in the dialogue text.
 #include "app/play/session/osd_text.h"
 
 #include <cstddef>
@@ -28,7 +28,7 @@ TEST_CASE("OSD : script ASS", "[app][osd]") {
 
   SECTION("une coupure entre chaque ligne, même vide") {
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"a", "b"}, kSize)) == "a\\Nb");
-    // Trouvé par tests/fuzz : la ligne vide de tête disparaissait.
+    // Found by tests/fuzz: the leading empty line disappeared.
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"", "titre"}, kSize)) == "\\Ntitre");
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"a", "", ""}, kSize)) == "a\\N\\N");
     CHECK(dialogue_text(osd_script(std::vector<std::string>{}, kSize)).empty());
@@ -46,10 +46,10 @@ TEST_CASE("OSD : script ASS", "[app][osd]") {
 }
 
 TEST_CASE("C24-08 : un texte qui change à chaque image ne se re-rend que toutes les 250 ms", "[app][osd]") {
-  CHECK(kirari::app::play::osd_refresh_due(false, true, false, 0));  // premier texte : tout de suite
-  CHECK(kirari::app::play::osd_refresh_due(true, false, false, 0));  // il disparaît : tout de suite
-  CHECK(kirari::app::play::osd_refresh_due(true, true, true, 0));    // autre taille : tout de suite
-  CHECK_FALSE(kirari::app::play::osd_refresh_due(true, true, false, 16'000));  // statistiques à chaque image
+  CHECK(kirari::app::play::osd_refresh_due(false, true, false, 0));            // first text: at once
+  CHECK(kirari::app::play::osd_refresh_due(true, false, false, 0));            // it disappears: at once
+  CHECK(kirari::app::play::osd_refresh_due(true, true, true, 0));              // another size: at once
+  CHECK_FALSE(kirari::app::play::osd_refresh_due(true, true, false, 16'000));  // statistics at every frame
   CHECK(kirari::app::play::osd_refresh_due(true, true, false,
-                                           kirari::app::play::kOsdRefreshUs));  // le rendu suivant
+                                           kirari::app::play::kOsdRefreshUs));  // the next render
 }

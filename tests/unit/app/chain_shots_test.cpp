@@ -36,15 +36,15 @@ TEST_CASE("Pré-analyse : sans grade, elle part quand l'interpolation lit les co
   ShotWork work;
   work.shot_cuts = true;
   open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
-  REQUIRE(work.current.probe != nullptr);  // elle échouera sur ce fichier, sans gêner la lecture
+  REQUIRE(work.current.probe != nullptr);  // it will fail on this file, without disturbing playback
   CHECK(work.current.timeline != nullptr);
-  // Ni grade ni interpolation : elle s'arrête.
+  // Neither grade nor interpolation: it stops.
   settings.rife_factor = 0;
   open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
   CHECK(work.current.probe == nullptr);
 }
 
-// Le limiteur de flashs vaut pour toute source et toute sortie (docs/flash-limiter.md) : l'analyse part.
+// The flash limiter applies to every source and every output (docs/flash-limiter.md): the analysis starts.
 TEST_CASE("Pré-analyse : le limiteur la lance partout", "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
@@ -54,8 +54,8 @@ TEST_CASE("Pré-analyse : le limiteur la lance partout", "[app][shots]") {
   CHECK(hdr_source.current.probe != nullptr);
 }
 
-// B42-02 : en sortie HDR, le grade efface l'exposition par plan et la marge selon la scène ; il ne lit plus
-// des plans que les flashs dangereux. Sans le limiteur, le second décodage de tout le fichier ne part pas.
+// In HDR output, the grade drops per-shot exposure and the headroom by scene; it only reads dangerous flashes
+// from the shots. Without the limiter, the second decode of the whole file does not start.
 TEST_CASE("Pré-analyse : en sortie HDR, seulement avec le limiteur de flashs", "[app][shots]") {
   PlaySettings settings;
   settings.grade = true;
@@ -67,22 +67,20 @@ TEST_CASE("Pré-analyse : en sortie HDR, seulement avec le limiteur de flashs", 
   settings.flash_guard = true;
   open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = true});
   CHECK(work.current.probe != nullptr);
-  // En sortie SDR, la courbe suit le plan : l'analyse part sans le limiteur.
+  // In SDR output, the curve follows the shot: the analysis starts without the limiter.
   settings.flash_guard = false;
   ShotWork sdr;
   open_shots(sdr, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = false});
   CHECK(sdr.current.probe != nullptr);
 }
 
-// B42-01 : au point de reprise d'une analyse (un saut, une reprise), le plan d'après commence sans vraie
-// coupe là où finissait le plan suivi. Avant, chaque numéro de plan nouveau était une coupe : la lumière
-// sautait au milieu d'un plan réel.
+// At an analysis's resume point (a seek, a resume), the next shot starts without a real cut where the
+// followed shot ended. Before, each new shot number was a cut: the light jumped in the middle of a real shot.
 TEST_CASE("Grade : un plan coupé au point de reprise de l'analyse n'est pas une coupe", "[app][shots]") {
   const ShotScene resumed{.start_us = 5'000'000, .end_us = 9'000'000, .cut_before = false, .planned = true};
   CHECK(continues_shot(resumed, 5'000'000));
-  CHECK(continues_shot(resumed, 4'960'000));  // l'image de reprise retombe à 0,1 s près
-  // Une vraie coupe, un plan loin du précédent, rien de suivi avant, une scène vue à l'ingestion : des
-  // coupes.
+  CHECK(continues_shot(resumed, 4'960'000));  // the resume frame lands within 0.1 s
+  // A real cut, a shot far from the previous one, nothing followed before, a scene seen at ingestion: cuts.
   ShotScene cut = resumed;
   cut.cut_before = true;
   CHECK_FALSE(continues_shot(cut, 5'000'000));

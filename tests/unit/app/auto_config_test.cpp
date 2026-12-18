@@ -39,19 +39,19 @@ TEST_CASE("Personnalisé ne touche à rien", "[auto_config]") {
   s.rife_factor = 5;
   s.motion_engine = MotionEngine::Apple;
   CHECK(apply_preset(s, Machine{Tier::Ultra, 2160, 165.0}, k1080p24) == s);
-  // Auto par défaut : un premier double-clic sur une vidéo, sans assistant, ne prend pas la chaîne lourde.
+  // Auto by default: a first double click on a video, without the assistant, does not take the heavy chain.
   CHECK(PlaySettings{}.preset == Preset::Auto);
 }
 
 TEST_CASE("Auto suit la tranche de la machine", "[auto_config]") {
   const PlaySettings ultra = applied(Preset::Auto, Tier::Ultra, 2160, 165.0);
-  CHECK(ultra.motion_engine == MotionEngine::Rife);  // DistilDRBA attend sa porte ; GMFSS Union est manuel
+  CHECK(ultra.motion_engine == MotionEngine::Rife);  // DistilDRBA waits for its gate; GMFSS Union is manual
   CHECK(ultra.upscale);
   CHECK(ultra.rife_auto);
   const PlaySettings fast = applied(Preset::Auto, Tier::Quality, 1440, 144.0);
   CHECK(fast.motion_engine == MotionEngine::Rife);
-  CHECK(fast.rife_model == "rife_v4.25.onnx");  // Qualité et Ultra : RIFE 4.25
-  CHECK(fast.work_height == 1080);              // et la source 1080p gardée (A49-02)
+  CHECK(fast.rife_model == "rife_v4.25.onnx");  // Quality and Ultra: RIFE 4.25
+  CHECK(fast.work_height == 1080);              // and the 1080p source kept
   const PlaySettings normal = applied(Preset::Auto, Tier::Normal, 1440, 144.0);
   CHECK(normal.motion_engine == MotionEngine::Rife);
   CHECK(normal.rife_model == "rife_v4.22_lite.onnx");
@@ -59,9 +59,9 @@ TEST_CASE("Auto suit la tranche de la machine", "[auto_config]") {
   CHECK(light.rife_model == "rife_v4.22_lite.onnx");
 }
 
-// Sans unités matricielles, SPAN ne tient pas la lecture (118,9 ms par image en 720p sur une RX 6500) :
-// l'Auto prend ArtCNN C4F16 à sa place, à la même hauteur, et garde RIFE ; les préréglages nommés et une
-// calibration gardent SPAN.
+// Without matrix units, SPAN does not keep up with playback (118.9 ms per frame at 720p on an RX 6500): Auto
+// takes ArtCNN C4F16 in its place, at the same height, and keeps RIFE; named presets and a calibration keep
+// SPAN.
 TEST_CASE("Auto sans unités matricielles : ArtCNN Light à la place de SPAN, RIFE reste", "[auto_config]") {
   for (const Tier tier : {Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
     CAPTURE(static_cast<int>(tier));
@@ -74,14 +74,14 @@ TEST_CASE("Auto sans unités matricielles : ArtCNN Light à la place de SPAN, RI
     CHECK(out.motion_engine == MotionEngine::Rife);
     CHECK(out.rife_auto);
     CHECK(out.rife_model == std::string(level_rife_model(tier)));
-    CHECK(with_chain(out, apply_preset(out, plain, k1080p24)) == out);  // idempotente
-    // Un préréglage nommé est un choix : il garde SPAN.
+    CHECK(with_chain(out, apply_preset(out, plain, k1080p24)) == out);  // idempotent
+    // A named preset is a choice: it keeps SPAN.
     CHECK(apply_preset(with(Preset::Normal), plain, k1080p24).model != kLightestSpanModel);
   }
-  // Économe reste la source telle quelle.
+  // Economy stays the source as is.
   const Machine economy{.tier = Tier::Economy, .display_height = 1080, .display_hz = 60.0, .matrices = false};
   CHECK(apply_preset(with(Preset::Auto), economy, k1080p24).upscale == (kLightSpanInAuto || kAnime4kInAuto));
-  // Une calibration a mesuré la chaîne sur la carte : elle garde le dernier mot.
+  // A calibration measured the chain on the card: it keeps the last word.
   const Machine calibrated{.tier = Tier::Normal,
                            .display_height = 1080,
                            .display_hz = 60.0,
@@ -89,17 +89,16 @@ TEST_CASE("Auto sans unités matricielles : ArtCNN Light à la place de SPAN, RI
                            .matrices = false};
   const ChainSettings measured = apply_preset(with(Preset::Auto), calibrated, k1080p24);
   CHECK(measured.upscale);
-  CHECK(measured.model.empty());  // le SPAN mesuré
+  CHECK(measured.model.empty());  // the measured SPAN
   CHECK(measured.work_height == 540);
-  // L'infobulle conseille ce que l'Auto règle.
+  // The tooltip advises what Auto sets.
   CHECK(model_advice(CardAdvice{.tier = Tier::Normal, .slow_networks = true}) ==
         model_label(std::string(kLightestSpanModel)));
   CHECK(work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080, .slow_networks = true}) ==
         work_height_advice(CardAdvice{.tier = Tier::Normal, .display_height = 1080}));
 }
 
-// L'infobulle de la résolution de travail conseillait 720p en Normal sur un écran 1080p, où l'Auto règle
-// 540p.
+// The working resolution tooltip advised 720p in Normal on a 1080p screen, where Auto sets 540p.
 TEST_CASE("l'infobulle conseille la résolution que l'Auto règle sur cet écran", "[auto_config][advice]") {
   for (const int display : {0, 1080, 1440, 2160}) {
     for (const Tier tier : {Tier::Fast, Tier::Normal}) {
@@ -113,31 +112,31 @@ TEST_CASE("l'infobulle conseille la résolution que l'Auto règle sur cet écran
 TEST_CASE("la résolution de travail suit l'écran et la tranche", "[auto_config]") {
   CHECK(applied(Preset::Auto, Tier::Normal, 1080, 60.0).work_height == 540);  // 540p -> 1080p
   CHECK(applied(Preset::Auto, Tier::Normal, 1440, 60.0).work_height == 720);  // 720p -> 1440p
-  CHECK(applied(Preset::Auto, Tier::Fast, 2160, 60.0).work_height == 540);    // la carte légère reste à 540p
-  CHECK(applied(Preset::Auto, Tier::Normal, 0, 0.0).work_height == 540);      // écran inconnu : 1080p
-  // Jamais plus que la source.
+  CHECK(applied(Preset::Auto, Tier::Fast, 2160, 60.0).work_height == 540);    // the light card stays at 540p
+  CHECK(applied(Preset::Auto, Tier::Normal, 0, 0.0).work_height == 540);      // unknown screen: 1080p
+  // Never more than the source.
   const core::SourceInfo sd{.width = 640, .height = 480, .fps = 23.976};
   CHECK(applied(Preset::Auto, Tier::Ultra, 2160, 60.0, sd).work_height == 480);
 }
 
 TEST_CASE("la résolution de travail suit l'image dans l'écran, arrondie vers le bas (A37-06)",
           "[auto_config]") {
-  // Écran 16:10 de portable : une vidéo 16:9 n'en occupe que 1080 lignes, 540p suffit.
+  // 16:10 laptop screen: a 16:9 video only fills 1080 of its lines, 540p is enough.
   Machine laptop{Tier::Normal, 1200, 60.0};
   laptop.display_width = 1920;
   CHECK(apply_preset(with(Preset::Auto), laptop, k1080p24).work_height == 540);
-  // Sans la largeur, la hauteur de l'écran : 600 s'arrondit vers le bas, comme la calibration.
+  // Without the width, the screen height: 600 rounds down, like the calibration.
   CHECK(applied(Preset::Auto, Tier::Normal, 1200, 60.0).work_height == 540);
-  // Ultra-large 3440 × 1440 : l'image 16:9 prend toute la hauteur.
+  // Ultra-wide 3440 × 1440: the 16:9 image takes the full height.
   Machine wide{Tier::Normal, 1440, 60.0};
   wide.display_width = 3440;
   CHECK(apply_preset(with(Preset::Auto), wide, k1080p24).work_height == 720);
-  // Une source 4:3 sur un écran 16:9 garde toute la hauteur.
+  // A 4:3 source on a 16:9 screen keeps the full height.
   Machine screen{Tier::Normal, 1440, 60.0};
   screen.display_width = 2560;
   const core::SourceInfo dvd{.width = 1440, .height = 1080, .fps = 23.976};
   CHECK(apply_preset(with(Preset::Auto), screen, dvd).work_height == 720);
-  // Écran 4:3 1920 × 1440 : l'image 16:9 n'en prend que 1080 lignes, donc 540p, et non 1440 / 2 = 720p.
+  // 4:3 screen 1920 × 1440: the 16:9 image only takes 1080 of its lines, hence 540p, not 1440 / 2 = 720p.
   Machine square{Tier::Normal, 1440, 60.0};
   square.display_width = 1920;
   CHECK(apply_preset(with(Preset::Auto), square, k1080p24).work_height == 540);
@@ -149,22 +148,22 @@ TEST_CASE("Qualité et Ultra gardent la source 1080p sur tout écran, avec le SP
     for (const int display : {1080, 1440, 2160, 0}) {
       const PlaySettings s = applied(Preset::Auto, tier, display, 144.0);
       CHECK(s.work_height == 1080);
-      CHECK(chain_work_size(s, 1920, 1080) == WorkSize{1920, 1080});  // rien n'est réduit avant SPAN
+      CHECK(chain_work_size(s, 1920, 1080) == WorkSize{1920, 1080});  // nothing is reduced before SPAN
       CHECK(s.model == kQualitySpanModel);
       CHECK(s.model.find("b8f64") != std::string::npos);
-      CHECK(s.span_precision == PrecisionTier::Balanced);  // le lecteur stable reste en FP16
+      CHECK(s.span_precision == PrecisionTier::Balanced);  // the stable player stays in FP16
     }
   }
-  // Les préréglages nommés suivent la même chaîne que le niveau.
+  // Named presets follow the same chain as the tier.
   CHECK(applied(Preset::Quality, Tier::Fast, 1080, 60.0).work_height == 1080);
   CHECK(applied(Preset::Ultra, Tier::Fast, 1080, 60.0).model == kQualitySpanModel);
-  // Une source 4K est ramenée à 1080p (SPAN rend la 4K) ; une 720p reste en 720p.
+  // A 4K source is brought down to 1080p (SPAN renders the 4K); a 720p one stays at 720p.
   const core::SourceInfo uhd{.width = 3840, .height = 2160, .fps = 23.976};
   CHECK(applied(Preset::Auto, Tier::Ultra, 2160, 60.0, uhd).work_height == 1080);
   const core::SourceInfo hd{.width = 1280, .height = 720, .fps = 23.976};
   CHECK(applied(Preset::Auto, Tier::Quality, 2160, 60.0, hd).work_height == 720);
   CHECK(applied(Preset::Auto, Tier::Quality, 1440, 144.0).work_height == 1080);
-  // Léger et Normal gardent le SPAN par défaut (b5f48) : la calibration, qui mesure, peut monter.
+  // Fast and Normal keep the default SPAN (b5f48): the calibration, which measures, can go up.
   CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0).model.empty());
   CHECK(applied(Preset::Auto, Tier::Fast, 1080, 60.0).model.empty());
 }
@@ -179,19 +178,19 @@ TEST_CASE("l'Auto calibré joue ce que la calibration a mesuré (A49-03, A38-02,
       .tier = Tier::Ultra, .display_height = 1440, .display_hz = 144.0, .calibrated = measured};
   const ChainSettings s = apply_preset(with(Preset::Auto), machine, k1080p24);
   CHECK(s.upscale);
-  CHECK(s.work_height == 1080);  // calibrer ne fait plus baisser la hauteur sous l'Auto estimé
+  CHECK(s.work_height == 1080);  // calibrating no longer lowers the height below the estimated Auto
   CHECK(s.model == kQualitySpanModel);
   CHECK(s.span_precision == PrecisionTier::Balanced);
-  CHECK(s.rife_model == "rife_v4.25.onnx");  // ni RIFE 4.22 lite imposé
+  CHECK(s.rife_model == "rife_v4.25.onnx");  // nor imposes RIFE 4.22 lite
   CHECK(s.rife_auto);
-  CHECK(apply_preset(s, machine, k1080p24) == s);  // idempotente
-  // La mesure borne la hauteur, la source aussi.
+  CHECK(apply_preset(s, machine, k1080p24) == s);  // idempotent
+  // The measurement bounds the height, and so does the source.
   Machine low = machine;
   low.calibrated->height = 540;
   CHECK(apply_preset(with(Preset::Auto), low, k1080p24).work_height == 540);
   const core::SourceInfo sd{.width = 640, .height = 480, .fps = 23.976};
   CHECK(apply_preset(with(Preset::Auto), machine, sd).work_height == 480);
-  // Une calibration sans RIFE coupe l'interpolation ; sans SPAN, l'agrandissement.
+  // A calibration without RIFE cuts interpolation; without SPAN, upscaling.
   Machine no_rife = machine;
   no_rife.calibrated->rife = false;
   const ChainSettings still = apply_preset(with(Preset::Auto), no_rife, k1080p24);
@@ -200,36 +199,36 @@ TEST_CASE("l'Auto calibré joue ce que la calibration a mesuré (A49-03, A38-02,
   Machine no_span = machine;
   no_span.calibrated->span = false;
   CHECK_FALSE(apply_preset(with(Preset::Auto), no_span, k1080p24).upscale);
-  // Sans SPAN, la source n'est pas réduite : la calibration l'a mesurée à sa taille (B07-01).
+  // Without SPAN, the source is not reduced: the calibration measured it at its size.
   const ChainSettings rife_only = apply_preset(with(Preset::Auto), no_span, k1080p24);
   CHECK(chain_work_size(rife_only, 1920, 1080) == WorkSize{1920, 1080});
   Machine weak = no_span;
   weak.tier = Tier::Economy;
   CHECK(chain_work_size(apply_preset(with(Preset::Auto), weak, k1080p24), 1920, 1080) ==
         WorkSize{1920, 1080});
-  weak.calibrated->rife = false;  // rien ne tient
+  weak.calibrated->rife = false;  // nothing holds
   CHECK(chain_work_size(apply_preset(with(Preset::Auto), weak, k1080p24), 1920, 1080) ==
         WorkSize{1920, 1080});
-  // Une carte estimée Économe que la calibration a vue tenir SPAN suit la mesure.
+  // A card estimated as Economy that the calibration saw holding SPAN follows the measurement.
   Machine economy = machine;
   economy.tier = Tier::Economy;
   CHECK(apply_preset(with(Preset::Auto), economy, k1080p24).upscale);
-  // La calibration ne vaut que pour Auto : un préréglage nommé garde sa chaîne.
+  // The calibration only applies to Auto: a named preset keeps its chain.
   CHECK(apply_preset(with(Preset::Normal), low, k1080p24).work_height == 720);
 }
 
 TEST_CASE("le niveau Normal vise la moitié de l'écran", "[auto_config]") {
   CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0).work_height == 720);
-  // Les préréglages ne promeuvent pas les anciens paquets quantifiés.
+  // Presets do not promote the old quantized packages.
   CHECK(applied(Preset::Auto, Tier::Normal, 1440, 144.0).span_precision == PrecisionTier::Balanced);
   CHECK(applied(Preset::Fast, Tier::Normal, 1440, 144.0).span_precision == PrecisionTier::Balanced);
 }
 
 TEST_CASE("Rapide travaille un palier sous Normal, et toute tranche suit l'écran (Q1)", "[auto_config]") {
-  // Écran 1080p : Normal à 540p (la moitié), Rapide un palier dessous (kWorkOffset).
+  // 1080p screen: Normal at 540p (half), Fast one step below (kWorkOffset).
   CHECK(applied(Preset::Auto, Tier::Normal, 1080, 60.0).work_height == 540);
   CHECK(applied(Preset::Auto, Tier::Fast, 1080, 60.0).work_height == 480);
-  // 165 Hz sur 23,976 i/s demande ×6, pour toute tranche qui interpole : le mode Instantané suit l'écran.
+  // 165 Hz on 23.976 fps asks for ×6, for every tier that interpolates: the Instant mode follows the screen.
   CHECK(applied(Preset::Auto, Tier::Fast, 1080, 165.0).rife_factor == 6);
   CHECK(applied(Preset::Auto, Tier::Normal, 1080, 165.0).rife_factor == 6);
   CHECK(applied(Preset::Auto, Tier::Ultra, 1080, 165.0).rife_factor == 6);
@@ -243,19 +242,19 @@ TEST_CASE("le multiplicateur suit l'écran, une source rapide n'est pas interpol
   const PlaySettings rate = applied(Preset::Auto, Tier::Quality, 2160, 60.0, fps60);
   CHECK(rate.rife_factor == 0);
   CHECK_FALSE(rate.rife_auto);
-  // P3.14 : 59,94 Hz sur une source à 30 i/s fait ×2 (59,94 / 30 = 1,998, arrondi avec tolérance).
+  // 59.94 Hz on a 30 fps source gives ×2 (59.94 / 30 = 1.998, rounded with a tolerance).
   const core::SourceInfo fps30{.width = 1920, .height = 1080, .fps = 30.0};
   CHECK(applied(Preset::Auto, Tier::Quality, 2160, 59.94, fps30).rife_factor == 2);
 }
 
-// Lecteur réel sous Xvfb (60 Hz) : une source à 5 i/s demandait ×12, validate()
-// refusait les réglages et le lecteur quittait. Même chose dès 264 Hz (un écran de 280, 360 ou 500 Hz) pour
-// 23,976 i/s, ou à 165 Hz pour une source à 15 i/s et moins.
+// Real player under Xvfb (60 Hz): a 5 fps source asked for ×12, validate() refused the settings and the
+// player quit. Same thing from 264 Hz up (a 280, 360 or 500 Hz screen) for 23.976 fps, or at 165 Hz for a
+// source at 15 fps or less.
 TEST_CASE("le multiplicateur de l'Auto ne dépasse jamais ×10, quels que soient l'écran et la source",
           "[auto_config]") {
   const core::SourceInfo fps5{.width = 640, .height = 360, .fps = 5.0};
   const core::SourceInfo fps15{.width = 1280, .height = 720, .fps = 15.0};
-  const core::SourceInfo odd{.width = 1920, .height = 1080, .fps = 0.5};  // une cadence lue de travers (VFR)
+  const core::SourceInfo odd{.width = 1920, .height = 1080, .fps = 0.5};  // a frame rate read wrong (VFR)
   for (const auto& [hz, source] : {std::pair{60.0, fps5}, std::pair{165.0, fps15}, std::pair{360.0, k1080p24},
                                    std::pair{500.0, k1080p24}, std::pair{165.0, odd}}) {
     INFO(std::format("{} Hz, {} i/s", hz, source.fps));
@@ -269,7 +268,7 @@ TEST_CASE("le multiplicateur de l'Auto ne dépasse jamais ×10, quels que soient
 TEST_CASE("Économe ne réduit ni n'agrandit ni n'interpole", "[auto_config]") {
   const PlaySettings s = applied(Preset::Economy, Tier::Ultra, 2160, 165.0);
   CHECK_FALSE(s.upscale);
-  CHECK(s.work_height == 0);  // P3.20 : une source 4K reste en 4K
+  CHECK(s.work_height == 0);  // a 4K source stays in 4K
   CHECK(work_size(3840, 2160, s.work_height) == WorkSize{3840, 2160});
   CHECK(s.rife_factor == 0);
   CHECK_FALSE(s.rife_auto);
@@ -299,7 +298,7 @@ TEST_CASE("une carte estimée Économe que la calibration a vue tenir SPAN joue 
   const ChainSettings s = apply_preset(with(Preset::Auto), machine, k1080p24);
   CHECK(s.upscale);
   CHECK(s.rife_auto);
-  CHECK(s.rife_factor >= 2);  // Économe n'interpolerait pas
+  CHECK(s.rife_factor >= 2);  // Economy would not interpolate
 }
 
 TEST_CASE("un préréglage fixe la tranche quelle que soit la machine", "[auto_config]") {
@@ -337,8 +336,8 @@ TEST_CASE("play.toml garde le préréglage", "[auto_config][settings]") {
   REQUIRE(read);
   CHECK(read->preset == Preset::Quality);
   CHECK(format_settings(s).find("priority") == std::string::npos);
-  // La priorité (Fluidité, Équilibre, Image), absente du menu, est retirée : un ancien play.toml qui la
-  // porte se relit, sa valeur ignorée, même inconnue.
+  // The priority (Smoothness, Balance, Picture), absent from the menu, is removed: an old play.toml that
+  // carries it reads back, its value ignored, even an unknown one.
   for (const char* old : {"fluidity", "image", "turbo"}) {
     const auto back = parse_settings(
         std::string("version = 2\n[video]\npreset = \"quality\"\n[auto]\npriority = \"") + old + "\"\n");
@@ -347,7 +346,7 @@ TEST_CASE("play.toml garde le préréglage", "[auto_config][settings]") {
     CHECK(with_chain(*back, apply_preset(*back, Machine{Tier::Normal, 1440, 144.0}, k1080p24)) ==
           applied(Preset::Quality, Tier::Normal, 1440, 144.0));
   }
-  // Sans la clé : le défaut, Auto.
+  // Without the key: the default, Auto.
   const auto old = parse_settings("version = 2\n");
   REQUIRE(old);
   CHECK(old->preset == Preset::Auto);
@@ -358,7 +357,7 @@ TEST_CASE("l'interpolation est en Auto par défaut et après le benchmark", "[au
   CHECK(PlaySettings{}.rife_auto);
   const PlaySettings measured = applied(Preset::Auto, Tier::Quality, 1440, 144.0);
   CHECK(measured.rife_auto);
-  CHECK_FALSE(applied(Preset::Auto, Tier::Economy, 1080, 60.0).rife_auto);  // Économe : rien à interpoler
+  CHECK_FALSE(applied(Preset::Auto, Tier::Economy, 1080, 60.0).rife_auto);  // Economy: nothing to interpolate
 }
 
 TEST_CASE("un réglage de chaîne fait à la main se voit, pas un réglage de lecture", "[auto_config]") {
@@ -372,7 +371,7 @@ TEST_CASE("un réglage de chaîne fait à la main se voit, pas un réglage de le
   moved = base;
   moved.keep_poses = !base.keep_poses;
   CHECK(kirari::app::play::preset_chain_differs(base, moved));
-  // Les réglages avancés de la chaîne comptent aussi : l'infobulle promet Personnalisé (C23-06).
+  // The chain's advanced settings count too: the tooltip promises Custom.
   for (const auto change :
        {+[](kirari::app::play::PlaySettings& s) { s.rife_fused = !s.rife_fused; },
         +[](kirari::app::play::PlaySettings& s) { s.drba_fused = !s.drba_fused; },
@@ -422,10 +421,10 @@ TEST_CASE("auto : ce que l'exploration a trouvé relève la chaîne du niveau, s
   CHECK(explored.work_height == 900);
   CHECK(explored.work_height > plain.work_height);
   CHECK(explored.rife_model == "rife_v4.25.onnx");
-  // La source ne monte pas plus haut qu'elle-même.
+  // The source does not go higher than itself.
   const core::SourceInfo small{.width = 1280, .height = 720, .fps = 24.0};
   CHECK(apply_preset(settings, machine, small).work_height <= 720);
-  // Un préréglage choisi à la main n'est pas touché par l'exploration.
+  // A preset chosen by hand is not touched by exploration.
   settings.preset = Preset::Normal;
   CHECK(apply_preset(settings, machine, source).work_height == plain.work_height);
 }
@@ -444,12 +443,12 @@ TEST_CASE("un autre écran rouvre la chaîne d'un préréglage (P3.21)", "[auto_
 }
 
 TEST_CASE("un autre écran ne rouvre que si la hauteur de travail change (C1-03)", "[auto_config]") {
-  // Qualité garde la source jusqu'à 1080p : aucun écran ne change sa chaîne.
+  // Quality keeps the source up to 1080p: no screen changes its chain.
   CHECK_FALSE(display_moves_chain(Preset::Quality, {.opened_height = 1080, .now_height = 2160}));
-  // Une source 720p borne la hauteur de travail : passer de 1440p à 2160p n'y change rien.
+  // A 720p source bounds the working height: going from 1440p to 2160p changes nothing there.
   CHECK_FALSE(
       display_moves_chain(Preset::Ultra, {.opened_height = 1440, .now_height = 2160, .source_height = 720}));
-  // Deux écrans dont la moitié tombe sur le même palier : la même chaîne.
+  // Two screens whose half falls on the same step: the same chain.
   for (const Tier tier : {Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
     const bool differs = level_work_height(tier, 1440) != level_work_height(tier, 1600);
     CHECK(display_moves_chain(Preset::Auto, {.opened_height = 1440, .now_height = 1600, .level = tier}) ==
@@ -459,17 +458,17 @@ TEST_CASE("un autre écran ne rouvre que si la hauteur de travail change (C1-03)
 
 TEST_CASE("un écran d'une autre fréquence rouvre la chaîne quand l'interpolation s'allume (A37-07, Q1)",
           "[auto_config]") {
-  // Deux écrans 1440p, 60 Hz puis 165 Hz, source 24 i/s : ×2 puis ×6, l'Auto suit sans rouvrir (Q1).
+  // Two 1440p screens, 60 Hz then 165 Hz, 24 fps source: ×2 then ×6, Auto follows without reopening.
   CHECK_FALSE(display_moves_chain(
       Preset::Auto,
       {.opened_height = 1440, .opened_hz = 60.0, .source_fps = 23.976, .now_height = 1440, .now_hz = 165.0}));
-  // 144 et 165 Hz demandent tous deux ×6 : rien à rouvrir.
+  // 144 and 165 Hz both ask for ×6: nothing to reopen.
   CHECK_FALSE(display_moves_chain(Preset::Auto, {.opened_height = 1440,
                                                  .opened_hz = 144.0,
                                                  .source_fps = 23.976,
                                                  .now_height = 1440,
                                                  .now_hz = 165.0}));
-  // Source 30 i/s ouverte sur une télé à 50 Hz (×1, pas d'interpolation), puis écran 144 Hz : ×4.
+  // 30 fps source opened on a 50 Hz TV (×1, no interpolation), then a 144 Hz screen: ×4.
   CHECK(display_moves_chain(
       Preset::Normal,
       {.opened_height = 1080, .opened_hz = 50.0, .source_fps = 30.0, .now_height = 1080, .now_hz = 144.0}));
@@ -503,17 +502,17 @@ TEST_CASE("C07-02 : une source à 60 i/s ne garde pas la hauteur mesurée à 24 
                                                    .rife_model = std::string(kQualityRifeModel)}};
   const ChainSettings out = apply_preset(with(Preset::Auto), fast, k1080p60);
   CHECK(out.upscale);
-  CHECK(out.work_height == 720);  // 1080² × 24 × 1,25 : 763 lignes au plus, le palier mesuré en dessous
-  // Même règle sans calibration : Qualité garde la source à 24 i/s, pas à 60.
+  CHECK(out.work_height == 720);  // 1080² × 24 × 1.25: 763 lines at most, the measured step below
+  // Same rule without a calibration: Quality keeps the source at 24 fps, not at 60.
   const ChainSettings quality =
       apply_preset(with(Preset::Quality), Machine{Tier::Quality, 1440, 144.0}, k1080p60);
   CHECK(quality.work_height == 720);
   CHECK(apply_preset(with(Preset::Quality), Machine{Tier::Quality, 1440, 144.0}, k1080p24).work_height ==
         1080);
-  // 30 i/s (29,97) : 25 % de pixels par seconde en plus, la hauteur mesurée reste.
+  // 30 fps (29.97): 25% more pixels per second, the measured height stays.
   const core::SourceInfo k1080p30{.width = 1920, .height = 1080, .fps = 29.97};
   CHECK(apply_preset(with(Preset::Auto), fast, k1080p30).work_height == 1080);
-  // Cadence inconnue : rien ne change.
+  // Unknown frame rate: nothing changes.
   const core::SourceInfo unknown{.width = 1920, .height = 1080, .fps = 0.0};
   CHECK(apply_preset(with(Preset::Auto), fast, unknown).work_height == 1080);
 }
@@ -547,7 +546,7 @@ TEST_CASE("Auto garde le modèle du niveau, en FP16, et le modèle d'une calibra
     CHECK(s.span_precision == PrecisionTier::Balanced);
   }
   CHECK(level_span_model(Tier::Normal).empty());
-  // Une calibration faite avec le modèle par défaut (vide) le garde ; un modèle nommé reste.
+  // A calibration made with the default model (empty) keeps it; a named model stays.
   CalibratedChain measured{.span = true, .rife = false, .height = 720};
   Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0, .calibrated = measured};
   CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model.empty());
@@ -560,12 +559,12 @@ TEST_CASE("le tracé naturel : AnimeJaNai tel qu'entraîné à la place de Sharp
   PlaySettings s = with(Preset::Auto);
   s.natural_lines = true;
   const PlaySettings normal = with_chain(s, apply_preset(s, Machine{Tier::Normal, 2160, 60.0}, k1080p24));
-  CHECK(normal.model == kSpanCatalogue[1]);  // Performance, pas sa variante Sharp1 par défaut
+  CHECK(normal.model == kSpanCatalogue[1]);  // Performance, not its default Sharp1 variant
   const PlaySettings quality = with_chain(s, apply_preset(s, Machine{Tier::Quality, 2160, 60.0}, k1080p24));
   CHECK(quality.model == kSpanCatalogue[0]);  // Balanced
   CHECK(quality.work_height == applied(Preset::Auto, Tier::Quality, 2160, 60.0).work_height);
-  CHECK(applied(Preset::Auto, Tier::Quality, 2160, 60.0).model == kQualitySpanModel);  // Sharp1 par défaut
-  // Auto calibré : la Sharp1 mesurée cède aussi la place à sa variante naturelle, à la même hauteur.
+  CHECK(applied(Preset::Auto, Tier::Quality, 2160, 60.0).model == kQualitySpanModel);  // Sharp1 by default
+  // Calibrated Auto: the measured Sharp1 also gives way to its natural variant, at the same height.
   const Machine calibrated{
       .tier = Tier::Quality,
       .display_height = 2160,

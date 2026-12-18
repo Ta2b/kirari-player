@@ -1,5 +1,5 @@
-// L'arbre des réglages (settings_panel.h : settings_pages) : sa taille, sa cohérence, et les renvois que les
-// autres écrans (assistant de premier démarrage) y font.
+// The settings tree (settings_panel.h: settings_pages): its size, its consistency, and the references the
+// other screens (first-run assistant) make to it.
 #include <algorithm>
 #include <set>
 #include <string>
@@ -26,9 +26,8 @@ TEST_CASE("le menu des réglages tient en cinq catégories, Général d'abord", 
   std::string_view previous;
   for (const SettingsPage& page : pages) {
     CHECK_FALSE(std::string_view(page.name).empty());
-    CHECK(
-        names.insert({page.category, page.name}).second);  // un onglet n'est donné qu'une fois par catégorie
-    // Les onglets d'une catégorie se suivent : le panneau déduit les catégories du changement de `category`.
+    CHECK(names.insert({page.category, page.name}).second);  // a tab is only given once per category
+    // A category's tabs follow one another: the panel deduces the categories from the change of `category`.
     if (page.category != previous) {
       CHECK(std::ranges::find(categories, std::string_view(page.category)) == categories.end());
       categories.emplace_back(page.category);
@@ -36,7 +35,7 @@ TEST_CASE("le menu des réglages tient en cinq catégories, Général d'abord", 
     previous = page.category;
   }
   CHECK(categories == std::vector<std::string_view>{"General", "Video", "Audio", "Languages", "Export"});
-  // Le panneau s'ouvre sur Vidéo > Général (settings_panel.h : page_ = 3).
+  // The panel opens on Video > General (settings_panel.h: page_ = 3).
   CHECK(pages[3].id == Page::VideoGeneral);
 }
 
@@ -48,21 +47,21 @@ TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent
     });
   };
   CHECK(has("General", "Application"));
-  CHECK(has("General", "On screen"));  // FPS et statistiques
-  CHECK(has("Video", "General"));      // le moteur et le préréglage
+  CHECK(has("General", "On screen"));  // FPS and statistics
+  CHECK(has("Video", "General"));      // the engine and the preset
   CHECK(has("Video", "Upscaling"));
   CHECK(has("Video", "Interpolation"));
-  CHECK(has("Video", "Image"));  // couleurs et HDR
+  CHECK(has("Video", "Image"));  // colours and HDR
   CHECK(has("Languages", "Languages"));
-  CHECK(has("Video", "General"));   // les messages des moteurs y renvoient (Paramètres > Vidéo > Général)
-  CHECK(has("General", "Online"));  // tout ce qui passe par Internet, en un onglet
-  CHECK_FALSE(has("Video", "Engines"));  // le moteur et la carte sont un encadré de Vidéo > Général
+  CHECK(has("Video", "General"));        // the engines' messages point to it (Settings > Video > General)
+  CHECK(has("General", "Online"));       // everything that goes through the Internet, in one tab
+  CHECK_FALSE(has("Video", "Engines"));  // the engine and the card are a box of Video > General
   CHECK_FALSE(has("General", "Export"));
 }
 
 TEST_CASE("le résumé de l'assistant renvoie à des pages qui existent", "[settings][pages][wizard]") {
   const auto pages = settings_pages();
-  i18n::set_language(i18n::Language::French);  // le résumé de l'assistant est encore en français
+  i18n::set_language(i18n::Language::French);  // the assistant's summary is still in French
   Wizard wizard = begin_wizard({}, 0);
   const auto lines = wizard_summary(wizard);
   REQUIRE(lines.size() >= 2);
@@ -73,7 +72,7 @@ TEST_CASE("le résumé de l'assistant renvoie à des pages qui existent", "[sett
     REQUIRE(close > open);
     const std::string path = line.substr(open + 1, close - open - 1);
     const std::size_t arrow = path.find(" > ");
-    REQUIRE(arrow != std::string::npos);  // « Catégorie > Page »
+    REQUIRE(arrow != std::string::npos);  // "Category > Page"
     const std::string category = path.substr(0, arrow);
     const std::string name = path.substr(arrow + 3);
     INFO(line);
@@ -104,7 +103,7 @@ TEST_CASE("une infobulle se découpe en description, vitesse, qualité et recomm
   CHECK(parts.quality == "minor gain");
   CHECK(parts.recommended == "on");
   CHECK(parts.after == "RIFE only.");
-  // Les repères français, et un texte sans repère reste entier.
+  // The French markers, and a text without a marker stays whole.
   const auto french = split_tip("Un filtre plus net. Vitesse : environ −3 %. Recommandé : activé.");
   CHECK(french.speed == "environ −3 %");
   CHECK(french.recommended == "activé");
@@ -119,7 +118,7 @@ TEST_CASE("le menu pendant une préparation rouvre avec les réglages qu'il a co
   PlaySettings live = current;
   live.look_contrast = 20;
   change.live = live;
-  CHECK_FALSE(change.stops());  // un réglage en direct attend la lecture, sans arrêter la préparation
+  CHECK_FALSE(change.stops());  // a live setting waits for playback, without stopping the preparation
   CHECK(change.settings_or(current) == live);
   PlaySettings reopen = live;
   reopen.work_height = 540;

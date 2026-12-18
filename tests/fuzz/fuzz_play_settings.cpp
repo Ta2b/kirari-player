@@ -1,6 +1,6 @@
-// play.toml (réglages du lecteur) : texte quelconque, accepté ou refusé sans plantage, par la lecture stricte
-// et par la lecture tolérante, celle du lecteur (load_settings) ; des réglages acceptés sont dans leurs
-// plages, se réécrivent, et la réécriture se relit à l'identique.
+// play.toml (player settings): arbitrary text, accepted or refused without crashing, by the strict read and
+// by the lenient read, the player's (load_settings); accepted settings are within their ranges, are
+// rewritten, and the rewrite reads back identically.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -25,7 +25,7 @@ int kirari::fuzz::play_settings(const std::uint8_t* data, std::size_t size) {
   std::vector<std::string> dropped;
   const auto lenient = play::parse_settings_lenient(text, &dropped);
   if (lenient) round_trip(*lenient);
-  // Ce que la lecture stricte accepte, la tolérante le lit pareil, sans rien écarter.
+  // What the strict read accepts, the lenient one reads the same, without discarding anything.
   if (strict) {
     kirari::fuzz::require(lenient.has_value() && *lenient == *strict, "lecture tolérante = lecture stricte");
     kirari::fuzz::require(dropped.empty(), "rien d'écarté d'un fichier valide");

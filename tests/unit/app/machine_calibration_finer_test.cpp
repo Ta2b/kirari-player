@@ -1,5 +1,5 @@
-// La calibration au-delà des modèles du niveau (C07-03) et le rejeu de justesse
-// (C07-05) : à côté de machine_calibration_test.cpp, qui approche la limite de taille.
+// Calibration beyond the tier's models and the close-call replay: next to machine_calibration_test.cpp, which
+// approaches the size limit.
 #include <filesystem>
 #include <stop_token>
 #include <string>
@@ -29,23 +29,23 @@ TEST_CASE("C07-03 : une carte qui tient le plus haut palier essaie les modèles 
           "[calibration-machine]") {
   using C = ChainCandidate;
   const C finer{.span = true, .rife = true, .height = 1080, .finer = true};
-  // Une RTX 3080 estimée Normal (720p) tient tout : SPAN seul monte à 1080, SPAN + RIFE tient à 1080, puis
-  // les modèles de Qualité y sont essayés, et gardés.
+  // An RTX 3080 estimated as Normal (720p) holds everything: SPAN alone goes up to 1080, SPAN + RIFE holds at
+  // 1080, then the Quality models are tried there, and kept.
   auto tried = search([](const C&) { return true; }, 720, true);
   REQUIRE(tried.size() == 4);
   CHECK(tried.back().chain == finer);
   CHECK(best_candidate(tried) == finer);
-  // Ils ne tiennent pas : la chaîne du niveau reste recommandée.
+  // They do not hold: the tier's chain stays recommended.
   tried = search([](const C& c) { return !c.finer; }, 720, true);
   CHECK(tried.back().chain == finer);
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 1080});
-  // La chaîne ne tient qu'à 720 : rien de plus lourd n'est essayé.
+  // The chain only holds at 720: nothing heavier is tried.
   tried = search([](const C& c) { return c.height <= 720; }, 720, true);
   for (const CandidateTrial& trial : tried) CHECK_FALSE(trial.chain.finer);
-  // Modèles déjà de Qualité (try_finer faux) : aucun essai de plus.
+  // Models already at Quality (try_finer false): no further trial.
   tried = search([](const C&) { return true; }, 1080, false);
   CHECK(tried.size() == 2);
-  // Les modèles de Qualité sont ceux du niveau Qualité.
+  // The Quality models are those of the Quality tier.
   CHECK(finer_models(true) == calibration_models(Tier::Quality, true));
   CHECK(finer_models(true) != calibration_models(Tier::Normal, true));
 }
@@ -74,7 +74,7 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
   CHECK(followed->height == 1080);
   CHECK(followed->span_model == kQualitySpanModel);
   CHECK(followed->rife_model == kQualityRifeModel);
-  // Un fichier d'avant C07-03 (sans « finer ») se relit comme avant.
+  // A file from before "finer" existed reads back as before.
   const auto old = parse_calibration(
       "version = 4\nchosen = { span = true, rife = true, height = 720 }\n"
       "[[trials]]\nspan = true\nrife = true\nheight = 720\nholds = true\n");
@@ -83,7 +83,7 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
 }
 
 TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[calibration-machine]") {
-  // Tient, avec 0,3 % des images visées perdues (plus de la moitié des 0,5 % permis) : rejoué.
+  // Holds, with 0.3% of target frames lost (more than half of the 0.5% allowed): replayed.
   CandidateTrial close{.chain = {.span = true, .rife = true, .height = 720},
                        .holds = true,
                        .lost_percent = 0.25,
@@ -91,10 +91,10 @@ TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[
                        .target_fps = 48.0,
                        .lost_per_image = 0.003};
   CHECK(needs_second_run(close));
-  close.lost_per_image = 0.001;  // une image sur mille : net
+  close.lost_per_image = 0.001;  // one frame in a thousand: clear
   CHECK_FALSE(needs_second_run(close));
-  // La recherche le rejoue : 0,4 % des 480 images visées en dix secondes à 60 Hz (deux pertes) tient de
-  // justesse ; avant, il fallait 1 % des présentations, au-delà de ce que le verdict laisse tenir.
+  // The search replays it: 0.4% of the 480 target frames in ten seconds at 60 Hz (two losses) barely holds;
+  // before, 1% of presentations was needed, beyond what the verdict lets hold.
   int played = 0;
   const TrialPlayer play = [&](const ChainCandidate& chain, int,
                                bool) -> std::expected<BenchReading, kirari::Refusal> {
@@ -124,18 +124,18 @@ TEST_CASE("les goûts de l'assistant bornent la recherche (CalibrationWish)", "[
     }
     return tried;
   };
-  // Sans fluidité : la famille SPAN seul, puis rien ; le meilleur garde SPAN sans RIFE.
+  // Without smoothness: the SPAN-alone family, then nothing; the best keeps SPAN without RIFE.
   auto tried = search_wished({.span = true, .rife = false});
   REQUIRE_FALSE(tried.empty());
   for (const CandidateTrial& trial : tried) CHECK_FALSE(trial.chain.rife);
   CHECK(best_wished(tried, {.span = true, .rife = false}) == C{.span = true, .rife = false, .height = 1080});
-  // Sans netteté : RIFE seul, un essai.
+  // Without sharpness: RIFE alone, one trial.
   tried = search_wished({.span = false, .rife = true});
   REQUIRE(tried.size() == 1);
   CHECK(tried[0].chain == C{.span = false, .rife = true, .height = 0});
-  // Rien de voulu : rien à essayer.
+  // Nothing wanted: nothing to try.
   CHECK(search_wished({.span = false, .rife = false}).empty());
-  // Un essai qui ne garde pas les goûts n'est jamais retenu, même s'il tenait.
+  // A trial that does not keep the tastes is never retained, even if it held.
   const std::vector<CandidateTrial> mixed{
       {.chain = C{.span = true, .rife = true, .height = 720}, .holds = true},
       {.chain = C{.span = true, .rife = false, .height = 540}, .holds = true}};

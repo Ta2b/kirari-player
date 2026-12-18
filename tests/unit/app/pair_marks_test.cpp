@@ -1,5 +1,5 @@
-// Le débogage des paires (pair_marks.h) : les paires notées et retrouvées par l'image montrée, la ligne du
-// journal, et la teinte que la session demande à l'écran seulement quand le menu Statistiques l'allume.
+// Pair debugging (pair_marks.h): pairs noted and found again by the shown frame, the log line, and the tint
+// the session asks the screen for only when the Statistics menu turns it on.
 #include "chain/run/pair_marks.h"
 
 #include <cstdint>
@@ -21,7 +21,7 @@ TEST_CASE("Paires notées : retrouvées par l'époque et l'intervalle (a, b], la
   CHECK_FALSE(marks.at(0, 40'000));
   marks.add({.epoch = 0, .from_us = 40'000, .to_us = 80'000, .verdict = PairVerdict::Held});
   marks.add({.epoch = 0, .from_us = 80'000, .to_us = 120'000, .verdict = PairVerdict::Cut});
-  CHECK_FALSE(marks.at(0, 40'000));  // a n'est pas de la paire : elle finit la précédente
+  CHECK_FALSE(marks.at(0, 40'000));  // a is not part of the pair: it ends the previous one
   CHECK(marks.at(0, 60'000) == PairVerdict::Held);
   CHECK(marks.at(0, 80'000) == PairVerdict::Held);
   CHECK(marks.at(0, 100'000) == PairVerdict::Cut);
@@ -49,7 +49,7 @@ TEST_CASE("Paires notées : la ligne du journal dit le verdict, le minutage et l
       "hors plans");
   const PairMark cut{.epoch = 0, .from_us = 1'000'000, .to_us = 1'042'000, .verdict = PairVerdict::Cut};
   const gpu::PairScores sharp{.scene_score = 0.1, .worst_block = 5000};
-  // Le score rapporté à la zone hors bandes noires, comme la coupe le compare.
+  // The score relative to the area outside black bars, as the cut compares it.
   const std::string line = pair_mark_line(cut, sharp, true, 0.5);
   CHECK(line.starts_with("paire coupée 1.000 s → 1.042 s"));
   CHECK(line.contains("score 0.200"));
@@ -86,11 +86,11 @@ TEST_CASE("Session : la teinte de la paire va à l'écran seulement quand le dé
   session.handle(test::ring_frame(0, 80'000));
   REQUIRE(session.tick(screen.now_us));
   REQUIRE_FALSE(screen.shown.empty());
-  CHECK_FALSE(screen.shown.back().tint);  // éteint : rien
+  CHECK_FALSE(screen.shown.back().tint);  // off: nothing
   session.set_stats(StatsSettings{.pairs = true});
   const std::size_t before = screen.shown.size();
   REQUIRE(session.tick(screen.now_us));
-  REQUIRE(screen.shown.size() == before + 1);  // allumé : l'image tenue se représente avec sa teinte
+  REQUIRE(screen.shown.size() == before + 1);  // on: the held frame is presented again with its tint
   CHECK(screen.shown.back().tint == pair_tint(PairVerdict::Held));
   session.set_stats(StatsSettings{});
   REQUIRE(session.tick(screen.now_us));

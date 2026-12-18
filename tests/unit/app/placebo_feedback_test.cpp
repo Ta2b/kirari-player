@@ -1,5 +1,5 @@
-// Le retour de présentation (app/play/screen/placebo_feedback.h) sans GPU (C10-11) : une source de retours
-// wp_presentation simulée, et present timing sans appareil, qui retombe aussitôt.
+// Presentation feedback (app/play/screen/placebo_feedback.h) without a GPU: a simulated wp_presentation
+// feedback source, and present timing without a device, which falls back at once.
 #include "app/play/screen/placebo_feedback.h"
 
 #include <cstdint>
@@ -20,7 +20,7 @@ namespace {
 constexpr std::uint32_t k144HzNs = 6'944'444;
 constexpr std::int64_t k144HzUs = 6'944;
 
-// Le compositeur simulé : chaque demande de retour est notée ; le test dit ce qui revient.
+// The simulated compositor: each feedback request is noted; the test says what comes back.
 class FakeWayland final : public WaylandPresentation {
  public:
   void request(std::uint64_t id) override { requested.push_back(id); }
@@ -46,7 +46,7 @@ struct WaylandRig {
     feedback.emplace(nullptr, PresentLevel::Wayland, PresentCaps{.wayland_presentation = true}, quiet(),
                      std::move(source));
   }
-  // count présentations à 144 Hz ; chacune revient au tour suivant avec ce que dit le compositeur.
+  // count presentations at 144 Hz; each comes back at the next round with what the compositor says.
   void present(int count, std::uint32_t refresh_ns, std::uint32_t flags) {
     for (int i = 0; i < count; ++i) {
       feedback->prepare_wayland(now_us);
@@ -58,7 +58,7 @@ struct WaylandRig {
                                          .flags = flags});
       now_us += k144HzUs;
     }
-    feedback->prepare_wayland(now_us);  // relit le dernier retour
+    feedback->prepare_wayland(now_us);  // reads the last feedback again
   }
 };
 
@@ -77,21 +77,21 @@ TEST_CASE("Retour wp_presentation : chaque présentation demande son retour", "[
 
 TEST_CASE("Retour wp_presentation : le passage en VRR retire la grille (C10-01)", "[app][present]") {
   WaylandRig rig;
-  // En fenêtre, 144 Hz fixes : la période est dite et l'état change une fois.
+  // Windowed, fixed 144 Hz: the period is reported and the state changes once.
   rig.present(10, k144HzNs, kWaylandKindVsync);
   CHECK(rig.feedback->refresh_state() == RefreshState::Fixed);
   CHECK(rig.feedback->fixed_refresh());
   CHECK(rig.feedback->refresh_duration_ns() == k144HzNs);
   CHECK(rig.feedback->take_refresh_change());
   CHECK_FALSE(rig.feedback->take_refresh_change());
-  // Plein écran, KWin arme le VRR : refresh = 0. Avant, la période de 144 Hz restait et l'état Fixed aussi.
+  // Full screen, KWin arms VRR: refresh = 0. Before, the 144 Hz period stayed, and so did the Fixed state.
   rig.present(10, 0, kWaylandKindVsync);
   CHECK(rig.feedback->refresh_state() == RefreshState::Unknown);
   CHECK_FALSE(rig.feedback->fixed_refresh());
   CHECK(rig.feedback->refresh_duration_ns() == 0);
   CHECK(rig.feedback->take_refresh_change());
   CHECK(rig.feedback->clock().nominal_period_us() == 0.0);
-  // Retour en fenêtre : fixe de nouveau.
+  // Back to windowed: fixed again.
   rig.present(10, k144HzNs, kWaylandKindVsync);
   CHECK(rig.feedback->fixed_refresh());
   CHECK(rig.feedback->take_refresh_change());
@@ -100,7 +100,7 @@ TEST_CASE("Retour wp_presentation : le passage en VRR retire la grille (C10-01)"
 TEST_CASE("Retour wp_presentation : une image hors vblank ne fait pas une fréquence fixe (C10-01)",
           "[app][present]") {
   WaylandRig rig;
-  rig.present(5, k144HzNs, 0x6);  // horloge matérielle et zéro copie, sans vsync
+  rig.present(5, k144HzNs, 0x6);  // hardware clock and zero copy, without vsync
   CHECK(rig.feedback->refresh_state() == RefreshState::Unknown);
   CHECK_FALSE(rig.feedback->take_refresh_change());
 }
@@ -117,7 +117,7 @@ TEST_CASE("Retour wp_presentation : une image écartée par le compositeur n'est
 #if defined(VK_KHR_present_id2) && defined(VK_KHR_present_wait2) && defined(VK_EXT_present_timing)
 TEST_CASE("Retour de présentation : present timing sans fonctions retombe sur un niveau offert (C10-03)",
           "[app][present]") {
-  // Sans appareil, les fonctions de present timing manquent : le niveau retombe dès la construction.
+  // Without a device, the present timing functions are missing: the level falls back right at construction.
   const PresentCaps timing_only{.present_id2 = true, .timing = true};
   const PresentFeedback alone(nullptr, PresentLevel::Timing, timing_only, quiet());
   CHECK(alone.level() == PresentLevel::Open);

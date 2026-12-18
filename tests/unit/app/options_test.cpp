@@ -22,7 +22,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Avec --debug : les options d'essai y sont acceptées (P2.35).
+// With --debug: trial options are accepted there.
 std::expected<PlayOptions, Refusal> parse(std::vector<std::string_view> args) {
   args.insert(args.begin(), "--debug");
   return parse_play_options(args);
@@ -69,20 +69,21 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto sdr = parse({"épisode.mkv", "--sdr"});
   REQUIRE(sdr);
   CHECK(sdr->sdr);
-  CHECK_FALSE(options->ring_rgb10a2);  // RGBA16 tant que la porte de banding n'est pas mesurée (A49-04)
+  CHECK_FALSE(options->ring_rgb10a2);  // RGBA16 as long as the banding gate is not measured
   const auto ten = parse({"épisode.mkv", "--ring-rgb10a2"});
   REQUIRE(ten);
   CHECK(ten->ring_rgb10a2);
   CHECK_FALSE(parse({"épisode.mkv", "--no-ring-rgb10a2"})->ring_rgb10a2);
-  // Rapide à pas constant, retiré (remplacé par la cadence Stable) : l'option reste lue, sans effet.
+  // Constant-step Fast, removed (replaced by the Stable frame pacing): the option is still read, without
+  // effect.
   CHECK(parse({"épisode.mkv", "--fast-steady"})->retired_flags == std::vector<std::string>{"--fast-steady"});
-  // --skip-held, devenu le défaut le 2 décembre 2026 : lu sans effet ; --no-skip-held l'éteint.
+  // --skip-held, now the default: read without effect; --no-skip-held turns it off.
   CHECK(parse({"épisode.mkv", "--skip-held"})->retired_flags == std::vector<std::string>{"--skip-held"});
-  // --grain-split, remplacé par le réglage Grain (le grain AV1 toujours retiré au décodage) : lu sans effet.
+  // --grain-split, replaced by the Grain setting (AV1 grain always removed at decoding): read without effect.
   CHECK(parse({"épisode.mkv", "--grain-split"})->retired_flags == std::vector<std::string>{"--grain-split"});
   CHECK(parse({"épisode.mkv"})->skip_held);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--no-skip-held"})->skip_held);
-  // Le verdict des noyaux CUDA, allumé par défaut (ADR 0018) ; --no-kernel-check le coupe, sans --debug.
+  // The CUDA kernel verdict, on by default; --no-kernel-check cuts it, without --debug.
   CHECK(parse({"épisode.mkv"})->kernel_check);
   CHECK_FALSE(parse({"épisode.mkv", "--no-kernel-check"})->kernel_check);
   CHECK_FALSE(options->smooth_drawings);
@@ -98,8 +99,8 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   REQUIRE(nvdec);
   CHECK(nvdec->probe_nvdec);
   CHECK_FALSE(parse({"épisode.mkv", "--no-probe-nvdec"})->probe_nvdec);
-  CHECK(parse({"épisode.mkv", "--no-probe-flow"}));  // ancienne commande acceptée
-  // Les options retirées (ADR 0017) : lues sans --debug, sans effet, gardées pour le journal.
+  CHECK(parse({"épisode.mkv", "--no-probe-flow"}));  // old command accepted
+  // Removed options: read without --debug, without effect, kept for the log.
   const auto retired = parse_play_options(std::vector<std::string_view>{
       "épisode.mkv", "--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
   REQUIRE(retired);
@@ -107,26 +108,26 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
         std::vector<std::string>{"--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
   CHECK(retired->probe_nvdec);
   CHECK(parse({"épisode.mkv"})->retired_flags.empty());
-  CHECK(options->shot_cuts);  // défaut
+  CHECK(options->shot_cuts);  // default
   const auto cuts = parse({"épisode.mkv", "--no-shot-cuts"});
   REQUIRE(cuts);
   CHECK_FALSE(cuts->shot_cuts);
   CHECK(parse({"épisode.mkv", "--shot-cuts"})->shot_cuts);
-  CHECK(options->anime_shots);  // défaut ; --no-anime-shots le coupe seul (audit F3)
+  CHECK(options->anime_shots);  // default; --no-anime-shots cuts it alone
   CHECK_FALSE(parse({"épisode.mkv", "--no-anime-shots"})->anime_shots);
   CHECK(parse({"épisode.mkv", "--scene-map"}));
   CHECK(parse({"épisode.mkv", "--no-scene-map"}));
   CHECK(parse({"épisode.mkv", "--nvof-roundtrip"}));
   CHECK(parse({"épisode.mkv", "--nvof-layer-guard"}));
   CHECK(parse({"épisode.mkv", "--guided-glows"}));
-  // La détection des émetteurs est retirée (décembre 2026) : ses options se lisent encore, sans effet.
+  // Emitter detection is removed: its options are still read, without effect.
   for (const char* gone : {"--effect-highlights", "--no-effect-highlights", "--effect-mask-view",
                            "--effect-mask-raw", "--effect-halo", "--effect-spark-context", "--effect-cap"}) {
     const auto old = parse({"épisode.mkv", gone});
     REQUIRE(old);
     CHECK(old->retired_flags == std::vector<std::string>{gone});
   }
-  CHECK_FALSE(options->pause_at_us);  // défaut : pas de pause
+  CHECK_FALSE(options->pause_at_us);  // default: no pause
   CHECK(parse({"épisode.mkv", "--pause-at=980.5"})->pause_at_us == 980'500'000);
   CHECK(options->present == PresentWanted::Wait);
   CHECK(parse({"épisode.mkv", "--no-present"})->present == PresentWanted::Open);
@@ -138,9 +139,9 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto metadata = parse({"épisode.mkv", "--hdr-metadata"});
   REQUIRE(metadata);
   CHECK(metadata->kde_sdr_nits == kDefaultKdeSdrNits);
-  CHECK(metadata->kde_sdr_auto);  // sans valeur : la luminosité SDR lue dans KDE
+  CHECK(metadata->kde_sdr_auto);  // without a value: the SDR brightness read from KDE
 #if defined(__linux__) || defined(_WIN32)
-  CHECK(options->kde_sdr_auto);  // défaut sous Linux (KDE) et Windows : métadonnées et compression du grade
+  CHECK(options->kde_sdr_auto);  // default on Linux (KDE) and Windows: metadata and the grade's compression
 #else
   CHECK_FALSE(options->kde_sdr_auto);
 #endif
@@ -162,19 +163,19 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   const auto profiled = parse({"épisode.mkv", "--profile-dispatches"});
   REQUIRE(profiled);
   CHECK(profiled->profile_dispatches);
-  // Les essais du warp par textures et du L2 persistant, retirés : lus sans effet (ADR 0017).
+  // The texture warp and persistent L2 trials, removed: read without effect.
   CHECK(parse({"épisode.mkv", "--filtered-warp", "--l2-keep", "--warp-l2"})->retired_flags.size() == 3);
-  // Le warp compact et les splats directs ne sont plus des options : la RTX 4070 Ti les a, les autres non.
+  // The compact warp and direct splats are no longer options: the RTX 4070 Ti has them, the others do not.
   CHECK(parse({"épisode.mkv", "--packed-warp", "--gmfss-direct-splats"})->retired_flags.size() == 2);
   CHECK_FALSE(parse({"épisode.mkv", "--debug", "--tiled-warp"}));
-  // Les essais contre TensorRT, partis avec lui (ADR 0018) : lus sans --debug, sans effet.
+  // The trials against TensorRT, gone with it: read without --debug, without effect.
   const auto trt = parse_play_options(
       std::vector<std::string_view>{"épisode.mkv", "--no-rife-hwc8", "--no-span-native", "--no-rife-native",
                                     "--no-gmfss-native", "--no-tfix-native", "--trt-cache-only"});
   REQUIRE(trt);
   CHECK(trt->retired_flags.size() == 6);
-  // Les essais de la décision Q8 (docs/decisions.md), devenus le défaut ou retirés : lus sans --debug, sans
-  // effet ; la valeur de --rife-calm-model, sous ses deux formes, n'est pas prise pour la vidéo.
+  // Trials that became the default or were removed: read without --debug, without effect; the value of
+  // --rife-calm-model, in both its forms, is not taken for the video.
   const auto q8 = parse_play_options(std::vector<std::string_view>{
       "épisode.mkv", "--span-early", "--tfix-conf-fused", "--span-b-ahead", "--rife-warm", "--measure-lane",
       "--tfix-tile48", "--span-l2-discard", "--marginal-service", "--rife-calm-model=rife_v4.22_lite.onnx"});
@@ -186,7 +187,7 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   REQUIRE(calm);
   CHECK(calm->retired_flags == std::vector<std::string>{"--rife-calm-model"});
   CHECK(calm->file == std::filesystem::path("épisode.mkv"));
-  // Les voies multiples et les secours de la décision Q8 : lus sans --debug, sans effet.
+  // Multiple paths and fallbacks: read without --debug, without effect.
   const auto fallbacks = parse_play_options(std::vector<std::string_view>{
       "épisode.mkv", "--lanes", "--interpolate-first", "--no-span-reuse", "--no-span-tiles",
       "--rife-encode-all", "--rife-at-slot", "--no-pose-field", "--no-ring-watcher", "--no-precise-wait",
@@ -197,7 +198,7 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
 }
 
 TEST_CASE("kirari play : refus nommés", "[app][options]") {
-  CHECK(parse({})->file.empty());  // l'écran d'accueil
+  CHECK(parse({})->file.empty());  // the home screen
   CHECK(parse({"a.mkv", "--vitesse=2"}).error().code == RefusalCode::OptionUnknown);
   CHECK(parse({"a.mkv", "b.mkv"}).error().code == RefusalCode::OptionUnknown);
   CHECK(parse({"a.mkv", "--window=10x10"}).error().code == RefusalCode::FieldOutOfRange);
@@ -217,27 +218,27 @@ TEST_CASE("kirari play : taille de travail, 720 lignes par défaut comme le prof
   CHECK(parse({"a.mkv", "--work-height=-1"}).error().code == RefusalCode::FieldOutOfRange);
   CHECK(parse({"a.mkv", "--work-height=haut"}).error().code == RefusalCode::FieldOutOfRange);
   CHECK(work_size(1920, 1080, 720) == WorkSize{1280, 720});
-  CHECK(work_size(1280, 720, 720) == WorkSize{1280, 720});  // déjà à la taille : rien
-  CHECK(work_size(854, 480, 720) == WorkSize{854, 480});    // plus petite : jamais agrandie
-  // « Restaurer les traits » coupé (P3.19) : une 1080p au-dessus de 720 n'est ni réduite ni agrandie.
+  CHECK(work_size(1280, 720, 720) == WorkSize{1280, 720});  // already at size: nothing
+  CHECK(work_size(854, 480, 720) == WorkSize{854, 480});    // smaller: never enlarged
+  // "Restore line art" off: a 1080p above 720 is neither reduced nor enlarged.
   CHECK(span_runs(true, true, 1080, 720));
   CHECK_FALSE(span_runs(true, false, 1080, 720));
   CHECK(span_runs(true, false, 480, 720));
   CHECK_FALSE(span_runs(false, true, 480, 720));
-  CHECK(work_size(1920, 1080, 0) == WorkSize{1920, 1080});  // 0 : jamais réduite
+  CHECK(work_size(1920, 1080, 0) == WorkSize{1920, 1080});  // 0: never reduced
   CHECK(work_size(1920, 800, 720) == WorkSize{1728, 720});  // 2,40:1
   CHECK(work_size(1440, 1080, 720) == WorkSize{960, 720});  // 4:3
-  CHECK(work_size(1918, 1080, 720).width % 2 == 0);         // largeur paire
+  CHECK(work_size(1918, 1080, 720).width % 2 == 0);         // even width
 }
 
 TEST_CASE("la taille de travail de la chaîne se calcule une seule fois (A08-15)", "[app][options]") {
-  // « Restaurer les traits » coupé, source 1080p, travail 720 : SPAN ne tourne pas et la source est gardée.
-  // L'anneau et l'étage reprenaient work_size sans cette exception et réduisaient à 720p.
+  // "Restore line art" off, 1080p source, working height 720: SPAN does not run and the source is kept. The
+  // ring and the stage took work_size again without this exception and reduced to 720p.
   CHECK(chain_work_size(true, false, 1920, 1080, 720) == WorkSize{1920, 1080});
-  CHECK(chain_work_size(true, true, 1920, 1080, 720) == WorkSize{1280, 720});  // avec : réduite, puis SPAN
-  CHECK(chain_work_size(true, false, 854, 480, 720) == WorkSize{854, 480});    // SPAN tourne, rien à réduire
+  CHECK(chain_work_size(true, true, 1920, 1080, 720) == WorkSize{1280, 720});  // with it: reduced, then SPAN
+  CHECK(chain_work_size(true, false, 854, 480, 720) == WorkSize{854, 480});    // SPAN runs, nothing to reduce
   CHECK(chain_work_size(false, false, 1920, 1080, 720) ==
-        WorkSize{1280, 720});  // sans SPAN : réduction voulue
+        WorkSize{1280, 720});  // without SPAN: reduction wanted
   CHECK(chain_work_size(true, false, 1920, 1080, 0) == WorkSize{1920, 1080});
   PlaySettings s;
   s.work_height = 720;
@@ -250,21 +251,21 @@ TEST_CASE("la taille de travail de la chaîne se calcule une seule fois (A08-15)
 }
 
 TEST_CASE("SPAN ne double jamais au-delà de la 4K : la source est réduite avant", "[app][options]") {
-  // Une 1440p sans réduction demandée : réduite à 1080p, doublée en 2160p (et pas 2880p).
+  // A 1440p without a requested reduction: reduced to 1080p, doubled to 2160p (and not 2880p).
   CHECK(chain_work_size(true, true, 2560, 1440, 0) == WorkSize{1920, 1080});
   CHECK(chain_work_size(true, false, 2560, 1440, 0) == WorkSize{1920, 1080});
-  // Une 4K : réduite à 1080p, que SPAN rend en 4K.
+  // A 4K: reduced to 1080p, which SPAN renders in 4K.
   CHECK(chain_work_size(true, true, 3840, 2160, 0) == WorkSize{1920, 1080});
-  // Une hauteur de travail choisie plus basse reste la sienne ; plus haute que 1080, elle est ramenée.
+  // A lower chosen working height stays its own; higher than 1080, it is brought down.
   CHECK(chain_work_size(true, true, 2560, 1440, 720) == WorkSize{1280, 720});
   CHECK(chain_work_size(true, true, 2560, 1440, 1440) == WorkSize{1920, 1080});
-  // Rien ne change à 1080p et en dessous, ni sans SPAN (pas de doublement, pas de plafond).
+  // Nothing changes at 1080p and below, nor without SPAN (no doubling, no cap).
   CHECK(chain_work_size(true, true, 1920, 1080, 0) == WorkSize{1920, 1080});
-  CHECK(chain_work_size(true, true, 1440, 1080, 0) == WorkSize{1440, 1080});  // 4:3 : 2880x2160
+  CHECK(chain_work_size(true, true, 1440, 1080, 0) == WorkSize{1440, 1080});  // 4:3: 2880x2160
   CHECK(chain_work_size(false, true, 2560, 1440, 0) == WorkSize{2560, 1440});
-  // « Restaurer les traits » coupé et la source au-dessus de la hauteur de travail : SPAN ne tourne pas.
+  // "Restore line art" off and the source above the working height: SPAN does not run.
   CHECK(chain_work_size(true, false, 2560, 1440, 720) == WorkSize{2560, 1440});
-  // Ultra-large : la largeur aussi tient dans la 4K (3840 au plus après SPAN).
+  // Ultra-wide: the width also fits in 4K (3840 at most after SPAN).
   CHECK(chain_work_size(true, true, 2560, 1080, 0) == WorkSize{1920, 810});
   CHECK(chain_work_size(true, true, 3840, 1600, 0) == WorkSize{1920, 800});
   for (const auto& [w, h] : {std::pair{2560, 1440},
@@ -282,13 +283,13 @@ TEST_CASE("SPAN ne double jamais au-delà de la 4K : la source est réduite avan
   }
 }
 
-// L'essai Vulkan des poids en colonnes : éteint par défaut.
+// The Vulkan column-weights trial: off by default.
 TEST_CASE("kirari play : --vk-weights-columns", "[app][options]") {
   CHECK_FALSE(parse({"a.mkv"})->vk_weights_columns);
   CHECK(parse({"a.mkv", "--vk-weights-columns"})->vk_weights_columns);
 }
 
-// Les recettes de l'abaissement Vulkan, devenues le défaut : les anciens drapeaux se lisent sans effet.
+// The Vulkan lowering recipes, now the default: the old flags read without effect.
 TEST_CASE("kirari play : anciens essais des recettes Vulkan", "[app][options]") {
   CHECK(parse({"a.mkv", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16"}).has_value());
 }
@@ -307,11 +308,11 @@ TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][o
     CHECK(opts->rife_factor_den == 2);
   }
   CHECK(parse({"a.mkv", "--rife=1.25"}).error().code == RefusalCode::FieldOutOfRange);
-  CHECK(factor_text({.num = 3, .den = 2}) == "×1.5");  // en anglais, la langue par défaut
+  CHECK(factor_text({.num = 3, .den = 2}) == "×1.5");  // in English, the default language
   CHECK(factor_text({.num = 3, .den = 1}) == "×3");
-  CHECK(factor_text({.num = 48, .den = 24}) == "×2");          // palier fin de l'Auto
-  CHECK(factor_text({.num = 11011, .den = 3200}) == "×3.44");  // palier calé à 165 Hz (A12-02)
-  // Le journal reste en français, quelle que soit la langue de l'interface.
+  CHECK(factor_text({.num = 48, .den = 24}) == "×2");          // Auto's fine step
+  CHECK(factor_text({.num = 11011, .den = 3200}) == "×3.44");  // step aligned at 165 Hz
+  // The log stays in French, whatever the interface language.
   CHECK(factor_log({.num = 3, .den = 2}) == "×1,5");
   CHECK(factor_log({.num = 48, .den = 24}) == "×2");
   CHECK(factor_log({.num = 11011, .den = 3200}) == "×3,44");
@@ -321,11 +322,11 @@ TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][o
 
 TEST_CASE("kirari play : le pic du grade HDR, refus nommés hors plage", "[app][options]") {
   const auto off = parse({"a.mkv"});
-  CHECK(off->true_hdr_peak == 0);  // la crête de l'écran
+  CHECK(off->true_hdr_peak == 0);  // the screen's peak
   const auto on = parse({"a.mkv", "--truehdr-peak=766"});
   REQUIRE(on);
   CHECK(on->true_hdr_peak == 766);
-  // RTX HDR et l'émulation TrueHDR sont retirés : leurs options ne sont plus connues.
+  // RTX HDR and TrueHDR emulation are removed: their options are no longer known.
   CHECK_FALSE(parse({"a.mkv", "--truehdr-contrast=150"}));
   CHECK_FALSE(parse({"a.mkv", "--truehdr-gray=40"}));
   CHECK_FALSE(parse({"a.mkv", "--truehdr"}));
@@ -333,7 +334,7 @@ TEST_CASE("kirari play : le pic du grade HDR, refus nommés hors plage", "[app][
   CHECK(parse({"a.mkv", "--truehdr-peak=0"})->true_hdr_peak == 0);
   CHECK(parse({"a.mkv", "--truehdr-peak=300"}).error().code == RefusalCode::FieldOutOfRange);
   CHECK(parse({"a.mkv", "--truehdr-peak=4001"}).error().code == RefusalCode::FieldOutOfRange);
-  CHECK(parse({"a.mkv", "--truehdr-peak=3000"})->true_hdr_peak == 3000);  // téléviseur de 3000 nits (B37-09)
+  CHECK(parse({"a.mkv", "--truehdr-peak=3000"})->true_hdr_peak == 3000);  // 3000-nit TV
 }
 
 TEST_CASE("kirari play : le peps de --hdr-anime en %, 100 par défaut, refus hors de 0 à 200",
@@ -346,7 +347,7 @@ TEST_CASE("kirari play : le peps de --hdr-anime en %, 100 par défaut, refus hor
   REQUIRE(peps);
   CHECK(peps->anime_contrast == 140);
   CHECK(peps->anime_saturation == 125);
-  // --anime-highlights est retirée avec les éclats : sa valeur est lue et oubliée.
+  // --anime-highlights is removed with the highlights: its value is read and forgotten.
   for (const auto& args : {std::vector<std::string_view>{"a.mkv", "--anime-highlights=0"},
                            std::vector<std::string_view>{"a.mkv", "--anime-highlights", "150"}}) {
     const auto old = parse(args);
@@ -371,8 +372,8 @@ TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", 
   CHECK(find_model(options, candidates).error().code == RefusalCode::ModelUnreadable);
   CHECK(find_model(PlayOptions{}, std::span(candidates).first(1)).error().code ==
         RefusalCode::ModelUnreadable);
-  // A18-18 : un nom seul (« --rife-model=rife_v4.25.onnx », ce que passe le banc) se trouve dans le dossier
-  // des candidats, d'où que le lecteur soit lancé ; un nom seul absent reste un refus.
+  // A bare name ("--rife-model=rife_v4.25.onnx", what the bench passes) is found in the candidates folder,
+  // wherever the player is launched from; a missing bare name stays a refusal.
   options.rife_model = std::filesystem::path("present.onnx");
   CHECK(find_rife_model(options, candidates) == present);
   options.rife_model = std::filesystem::path("nulle-part.onnx");
@@ -381,15 +382,15 @@ TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", 
   const auto defaults = default_model_candidates("/home/x");
   REQUIRE(defaults.size() == 1);
   CHECK(defaults[0] == std::filesystem::path("/home/x/kirari/models/onnx") / kDefaultModelFile);
-  // B18-06 : les modèles livrés avec le lecteur viennent en premier, SPAN comme RIFE : un fichier de même
-  // nom d'une installation faite à la main ne passe plus devant le modèle vérifié du paquet.
+  // The models shipped with the player come first, SPAN as well as RIFE: a file of the same name from a
+  // hand-made installation no longer goes before the package's checked model.
   const auto bundled = default_model_candidates("/home/x", "/opt/kirari/models");
   REQUIRE(bundled.size() == 2);
   CHECK(bundled.front() == std::filesystem::path("/opt/kirari/models/onnx") / kDefaultModelFile);
   CHECK(default_rife_candidates("/home/x", "/opt/kirari/models").front() ==
         std::filesystem::path("/opt/kirari/models/rife/rife_v4.22_lite.onnx"));
-  // Le contrôle du sélecteur est indépendant du parseur : un paquet SPAN n'est jamais un modèle, même
-  // candidat brut ou donné par --model.
+  // The selector's check is independent of the parser: a SPAN package is never a model, even as a raw
+  // candidate or given by --model.
   const auto package = dir / "paquet.span8";
   std::ofstream(package) << "x";
   const std::array raw_candidates{package};
@@ -416,7 +417,7 @@ TEST_CASE("Mesures : médiane, écart type, format", "[app][stats]") {
   CHECK(stats.frame_interval.median() == 41'700);
   CHECK(stats.frame_interval.stddev() == 0.0);
   CHECK(stats.new_frames == 10);
-  CHECK(format_ms(41'708) == "41.7 ms");  // anglais par défaut (B24-06)
+  CHECK(format_ms(41'708) == "41.7 ms");  // English by default
   {
     const FrenchUi french;
     CHECK(format_ms(41'708) == "41,7 ms");
@@ -431,7 +432,7 @@ TEST_CASE("Mesures : médiane, écart type, format", "[app][stats]") {
 
 namespace kirari::app::play {
 
-// P2.35 : chaque option que l'aide cite, l'analyseur la connaît (seule ou avec une valeur).
+// Every option the help cites, the parser knows (alone or with a value).
 TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", "[app][options]") {
   const std::string usage = play_usage(true);
   std::vector<std::string> unknown;
@@ -453,21 +454,21 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
   INFO(std::accumulate(unknown.begin(), unknown.end(), std::string(),
                        [](std::string a, const std::string& b) { return std::move(a) + " " + b; }));
   CHECK(unknown.empty());
-  // Sans --debug, une option d'essai est refusée, et l'aide simple ne la cite pas.
+  // Without --debug, a trial option is refused, and the simple help does not cite it.
   const auto refused = parse_play_options(std::vector<std::string_view>{"video.mkv", "--one-lane"});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OptionUnknown);
   CHECK(play_usage().find("--one-lane") == std::string::npos);
-  // Une option retirée est lue même sans --debug, et n'est plus dans l'aide.
+  // A removed option is read even without --debug, and is no longer in the help.
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--pair-triage"}));
   CHECK(parse({"video.mkv", "--scene-map", "--pair-triage"}));
   CHECK(usage.find("--pair-triage") == std::string::npos);
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--gmfss-native"}));
-  CHECK(parse({"video.mkv", "--gmflow-fast"}));  // retirée : GMFlow rapide est le défaut
+  CHECK(parse({"video.mkv", "--gmflow-fast"}));  // removed: fast GMFlow is the default
   CHECK(parse_play_options(std::vector<std::string_view>{"video.mkv", "--tfix-native"}));
 }
 
-// Le registre des essais (trial_options.h) : chaque option demande --debug, et l'analyseur la connaît.
+// The trial registry (trial_options.h): each option requires --debug, and the parser knows it.
 TEST_CASE("kirari play : chaque option du registre des essais demande --debug", "[app][options]") {
   const auto known = [](const std::expected<PlayOptions, Refusal>& parsed) {
     return parsed || !parsed.error().detail.starts_with("unknown option");

@@ -1,6 +1,6 @@
-// Mémoire de reprise (resume.tsv) : un fichier quelconque à la place du sien, où « @ » devient le
-// chemin d'une vraie vidéo (le fuzz trouve ainsi des lignes qui la nomment). La lecture et la
-// réécriture ne plantent pas ; une position retenue se relit, quoi que le fichier contînt.
+// Resume memory (resume.tsv): any file in place of its own, where "@" becomes the path of a real video (the
+// fuzzer thus finds lines that name it). Reading and rewriting do not crash; a remembered position reads
+// back, whatever the file contained.
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -28,7 +28,7 @@ const Place& place() {
     Place made;
     made.dir = std::filesystem::temp_directory_path() / ("kirari-fuzz-resume-" + std::to_string(getpid()));
     std::filesystem::create_directories(made.dir);
-    // Le dossier ne reste pas : une campagne longue en laissait un par processus.
+    // The folder does not stay: a long campaign left one per process.
     std::atexit(+[] {
       std::error_code ignored;
       std::filesystem::remove_all(

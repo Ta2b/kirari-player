@@ -1,6 +1,5 @@
-// La session et l'horloge : reprise après la pause, fin de lecture, pas en arrière depuis une image
-// interpolée, vblank d'apparition (audit 3, C13-02, C13-03, C13-04, C13-07). Chaque cas échouait avant sa
-// correction.
+// The session and the clock: resume after pause, end of playback, step back from an interpolated frame,
+// appearance vblank. Each case failed before its fix.
 #include <algorithm>
 #include <cstdint>
 #include <format>
@@ -44,9 +43,9 @@ TEST_CASE("C13-02 : la reprise relance l'horloge où elle s'est figée, pas au p
   clock.value = {.media_us = 400'000, .host_us = screen.now_us, .rate = 1.0, .valid = true};
   REQUIRE(session.tick(screen.now_us));
   const std::int64_t shown = screen.shown.back().frame->pts_us;
-  REQUIRE(shown != 400'000);  // l'image montrée est choisie en avance sur l'horloge
+  REQUIRE(shown != 400'000);  // the shown frame is chosen ahead of the clock
   session.command(cmd::Pause{});
-  clock.value = {.media_us = 400'000, .host_us = screen.now_us, .rate = 0.0, .valid = true};  // figée
+  clock.value = {.media_us = 400'000, .host_us = screen.now_us, .rate = 0.0, .valid = true};  // frozen
   session.command(cmd::Play{});
   CHECK(stages.log.back() == "play 0 400000");
 }
@@ -60,7 +59,7 @@ TEST_CASE("C13-03 : la fin attend que l'horloge passe la durée du fichier (son 
   Session session(SessionConfig{.duration_us = 5'000'000, .display_period_us = 16'667}, stages, screen,
                   clock);
   session.handle(ring_frame(0, 0));
-  session.handle(ring_frame(1, kSourceUs));  // la dernière image, tenue jusqu'à 5 s (fin du son)
+  session.handle(ring_frame(1, kSourceUs));  // the last frame, held until 5 s (end of audio)
   session.handle(StreamEnded{.epoch = 0});
   std::int64_t media = 0;
   while (!session.finished() && media < 6'000'000) {
@@ -84,7 +83,7 @@ TEST_CASE("C13-03 : horloge arrêtée, la fin tombe après la grâce d'une secon
   session.handle(StreamEnded{.epoch = 0});
   clock.value = {.media_us = 0, .host_us = 0, .rate = 1.0, .valid = true};
   (void)session.tick(screen.now_us);
-  clock.value.rate = 0.0;  // l'horloge ne court plus (audio fini, rien ne mène)
+  clock.value.rate = 0.0;  // the clock no longer runs (audio finished, nothing leads)
   while (!session.finished() && screen.now_us < 3'000'000) {
     screen.now_us += 10'000;
     (void)session.tick(screen.now_us);
@@ -109,7 +108,7 @@ TEST_CASE("C13-07 : image précédente depuis une interpolée, la source de gauc
     session.handle(f);
   }
   REQUIRE(session.tick(screen.now_us));
-  // L'horloge court jusqu'à l'interpolée k = 3, entre les sources 1 (k = 2) et 2 (k = 4).
+  // The clock runs up to interpolated k = 3, between sources 1 (k = 2) and 2 (k = 4).
   clock.value = {.media_us = 3 * kSourceUs / 2 - 1'000, .host_us = screen.now_us, .rate = 1.0, .valid = true};
   REQUIRE(session.tick(screen.now_us));
   REQUIRE(screen.shown.back().frame->t_num == 1);
@@ -118,7 +117,7 @@ TEST_CASE("C13-07 : image précédente depuis une interpolée, la source de gauc
   clock.value.rate = 0.0;
   stages.log.clear();
   session.command(cmd::StepFrame{.direction = -1});
-  // Le milieu de la source 1, montrée juste avant, et non celui de la source 0.
+  // The middle of source 1, shown just before, and not that of source 0.
   CHECK(std::ranges::find(stages.log, std::format("seek {}", kSourceUs + kSourceUs / 2)) != stages.log.end());
 }
 
@@ -132,18 +131,18 @@ TEST_CASE("C13-04 : par numéro de vblank, l'image paraît à son vblank, pas un
   Session session(SessionConfig{.display_period_us = kPeriod, .display_hz = 60.0, .vsync_index = true},
                   stages, screen, clock);
   screen.grid = core::VblankGrid{.phase_us = 0.0, .period_us = static_cast<double>(kPeriod)};
-  // Horloge maître = horloge hôte. L'image 1 est due au vblank 10 ; l'image 0 la précède.
+  // Master clock = host clock. Frame 1 is due at vblank 10; frame 0 precedes it.
   session.handle(ring_frame(0, 9 * kPeriod));
   session.handle(ring_frame(1, 10 * kPeriod));
-  REQUIRE(session.tick(screen.now_us));  // amorce : l'image 0
-  // Juste avant le vblank 9 : une présentation faite maintenant paraît au vblank 9. L'image du vblank 10 ne
-  // doit pas encore partir ; l'ancien calcul comptait deux fois l'attente moyenne du vsync et l'envoyait.
+  REQUIRE(session.tick(screen.now_us));  // priming: frame 0
+  // Just before vblank 9: a presentation made now appears at vblank 9. The frame for vblank 10 must not leave
+  // yet; the old computation counted the average vsync wait twice and sent it.
   screen.now_us = 9 * kPeriod - 2'000;
   clock.value = {.media_us = screen.now_us, .host_us = screen.now_us, .rate = 1.0, .valid = true};
   (void)session.tick(screen.now_us);
   REQUIRE(screen.shown.back().frame);
   CHECK(screen.shown.back().frame->slot == 0);
-  // Juste après le vblank 9 : la présentation paraît au vblank 10, l'image 1 part.
+  // Just after vblank 9: the presentation appears at vblank 10, frame 1 leaves.
   screen.now_us = 9 * kPeriod + 2'000;
   clock.value = {.media_us = screen.now_us, .host_us = screen.now_us, .rate = 1.0, .valid = true};
   session.request_present();
