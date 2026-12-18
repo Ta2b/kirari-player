@@ -1,11 +1,11 @@
-Rendu de libass sur plusieurs fils (ass_set_render_thread_count), pris du fork the-database/libass
-(commits 8354eaf 7180665 218cf48 4a32722 3b4f4b9 4e6e7d1 a26dc9a bc2e43e, licence ISC comme libass),
-appliqué sur libass 0.17.5. Les modes de rendu différé pour GPU du fork, inutilisés par le lecteur, n'y sont pas.
-En plus du fork : ass_font_get_index lit n_faces sous le verrou des polices, qu'add_face incrémente pendant que
-d'autres fils rendent (course vue sous TSan, sous-titres à polices de repli).
-Et une borne : un glyphe dont l'image dépasserait quatre fois l'aire de l'image vidéo (4096x4096 au moins)
-n'est pas rendu (ass_outline_to_bitmap) ; un \fs, un \fscx ou un dessin démesuré prenait plusieurs Go par fil.
-Régénérer : voir ports/libass/portfile.cmake.
+libass rendering on several threads (ass_set_render_thread_count), taken from the the-database/libass fork
+(commits 8354eaf 7180665 218cf48 4a32722 3b4f4b9 4e6e7d1 a26dc9a bc2e43e, ISC licence like libass), applied on
+libass 0.17.5. The fork's deferred GPU rendering modes, unused by the player, are not in it.
+On top of the fork: ass_font_get_index reads n_faces under the font lock, which add_face increments while other
+threads render (a race seen under TSan, with fallback-font subtitles).
+And a bound: a glyph whose image would exceed four times the video image's area (4096x4096 at least) is not
+rendered (ass_outline_to_bitmap); an oversized \fs, \fscx or drawing took several GB per thread.
+Regenerating: see ports/libass/portfile.cmake.
 
 diff --git a/configure.ac b/configure.ac
 index 27676b3..fb644ff 100644

@@ -20,7 +20,7 @@ Note: the vs-mlrt conversion tool (AmusementClub) is GPL-3.0 for its code; it is
 |---|---|---|
 | FFmpeg | LGPL-2.1 or later | n9.1, built without `--enable-gpl` or `--enable-nonfree` (`tools/deps/linux-from-source.sh`, `macos-from-source.sh`). https://ffmpeg.org |
 | libplacebo | LGPL-2.1 or later | 7.387.0 (`ports/libplacebo`). https://code.videolan.org/videolan/libplacebo |
-| libass, with the-database/libass multi-threaded rendering | ISC | 0.17.5 and `ports/libass/rendu-sur-plusieurs-fils.patch` |
+| libass, with the-database/libass multi-threaded rendering | ISC | 0.17.5 and `ports/libass/multithreaded-rendering.patch` |
 | dav1d | BSD-2-Clause | via vcpkg |
 | SDL3 | zlib | via vcpkg |
 | Dear ImGui, spdlog, toml++ | MIT | via vcpkg |

@@ -1,6 +1,6 @@
 // ASS scripts coming from outside (an .ass next to the video, an ASS track of an MKV): read by
 // SubtitleTrack::from_ass, then rendered by the patched libass (multithreaded rendering,
-// ports/libass/rendu-sur-plusieurs-fils.patch) at several instants and at two resolutions. That code had no
+// ports/libass/multithreaded-rendering.patch) at several instants and at two resolutions. That code had no
 // target: neither OSS-Fuzz (the patch comes from a fork), nor TSan (libass is not instrumented, except in
 // ci.yml's TSan job). A forged script (\t, \clip of drawings, extreme \blur and \be, thousands of
 // simultaneous events) must neither read nor write outside a buffer, nor race.

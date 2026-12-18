@@ -1,6 +1,6 @@
 {
   "name": "libass",
-  "version-string": "0.17.5-rendu-sur-plusieurs-fils",
+  "version-string": "0.17.5-multithreaded-rendering",
   "description": "Portable subtitle renderer for ASS/SSA, upstream with multithreaded rendering from the-database (overlay kirari).",
   "homepage": "https://github.com/libass/libass",
   "license": "ISC",

@@ -1,4 +1,4 @@
 # Security advisories set aside by tools/ci/deps_vulns.py: "<identifier> <reason>", one per line. Only what
 # the shipped build does not contain: never an advisory there is no time to fix yet.
-CVE-2026-107675 FFmpeg : le protocole sftp demande libssh, que ni linux-from-source.sh ni le port vcpkg n'activent.
-CVE-2026-107677 FFmpeg : le démultiplexeur DASH demande libxml2, absent des deux constructions.
+CVE-2026-107675 FFmpeg: the sftp protocol needs libssh, which neither linux-from-source.sh nor the vcpkg port enables.
+CVE-2026-107677 FFmpeg: the DASH demuxer needs libxml2, missing from both builds.

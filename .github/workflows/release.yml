@@ -110,7 +110,7 @@ jobs:
         env:
           UPDATE_KEY: ${{ secrets.AJP_UPDATE_KEY }}
         run: |
-          [ -n "$UPDATE_KEY" ] || { echo "::error::secret AJP_UPDATE_KEY absent de l'environnement release : pas de manifeste, pas de publication (docs/signature-des-releases.md)"; exit 1; }
+          [ -n "$UPDATE_KEY" ] || { echo "::error::secret AJP_UPDATE_KEY absent de l'environnement release : pas de manifeste, pas de publication"; exit 1; }
           dir="$RUNNER_TEMP/release"
           key="$RUNNER_TEMP/kirari-update-key.pem"
           trap 'rm -f "$key"' EXIT
