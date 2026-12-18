@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""Ce que coûte à l'image RIFE estimé plus petit que l'image qu'il déforme, sans carte graphique (ONNX Runtime).
+"""What RIFE estimated smaller than the image it warps costs the image, without a graphics card (ONNX Runtime).
 
-  python3 -I tools/bench/qualite/rife_taille.py --video EXTRAIT_1080P.mkv --reseau rife_v4.25.onnx [--json r.json]
+  python3 -I tools/bench/qualite/rife_taille.py --video EXCERPT_1080P.mkv --reseau rife_v4.25.onnx [--json r.json]
 
-Le lecteur estime le mouvement à 720p dès que la chaîne travaille plus haut (kRifeMotionHeight), et l'échelle par
-paire (pair_scale) l'estime à la moitié de cette taille sur les paires qui bougent fort. Ce banc mesure ces choix
-sur un vrai épisode. Pour chaque fenêtre k, k+1, k+2 d'une vidéo 1080p où les trois images diffèrent :
+The player estimates the motion at 720p as soon as the chain works higher (kRifeMotionHeight), and the per-pair
+scale (pair_scale) estimates it at half that size on pairs that move a lot. This bench measures these choices on
+a real episode. For each window k, k+1, k+2 of a 1080p video where the three frames differ:
 
-  - k et k+2 sont réduites à la hauteur H (moyenne de surface, comme le filtre Area du lecteur) ;
-  - RIFE en donne le flot et le masque (les sorties internes du graphe livré, avant son propre warp) ;
-  - le flot remonte en bilinéaire à 1080p, ses valeurs mises à l'échelle, le masque aussi ;
-  - k et k+2 en 1080p sont déformées et mélangées comme l'étage de warp (bilinéaire, bords répétés) ;
-  - la sortie se compare à la vraie k+1, et à celle de l'estimation en 720p (le lecteur aujourd'hui).
+  - k and k+2 are reduced to height H (area mean, like the player's Area filter);
+  - RIFE gives their flow and mask (the internal outputs of the shipped graph, before its own warp);
+  - the flow is brought up bilinearly to 1080p, its values scaled, the mask too;
+  - k and k+2 at 1080p are warped and blended like the warp stage (bilinear, edges repeated);
+  - the output is compared with the real k+1, and with that of the 720p estimate (the player today).
 
-Le mouvement de la paire (le 99,9e centile de |flot| en pixels de l'estimation en 720p, comme k_flow_max) dit si
-elle passe le seuil de l'échelle par paire (single_run_motion : 15 px à 720p). « recompose » vérifie le banc : à
-pleine taille, le warp d'ici contre la sortie du graphe entier (attendu au-dessus de 50 dB).
+The pair's motion (the 99.9th percentile of |flow| in pixels of the 720p estimate, like k_flow_max) says whether
+it passes the per-pair scale threshold (single_run_motion: 15 px at 720p). "recompose" checks the bench: at full
+size, the warp here against the whole graph's output (expected above 50 dB).
 
-Il faut python3 avec numpy, onnx, onnxruntime, et ffmpeg. Résultats et lecture : docs/interpolation.md (Échelle par
-paire, Mesure sur processeur).
+Needs python3 with numpy, onnx, onnxruntime, and ffmpeg. Background: docs/interpolation.md.
 """
 import argparse
 import json
@@ -39,7 +38,7 @@ SINGLE_RUN_720 = 15.0  # kSingleRunMotion720
 
 
 def motion_session(path):
-    """Le graphe livré, avec le flot (pixels de l'entrée) et le logit du masque en sorties de plus."""
+    """The shipped graph, with the flow (input pixels) and the mask's logit as extra outputs."""
     import onnx
     import onnxruntime as ort
 
@@ -56,7 +55,7 @@ def motion_session(path):
 
 
 def _area_axis(n_in, n_out):
-    """Poids de la moyenne de surface d'un axe (n_out ≤ n_in) : la part de chaque pixel d'entrée sous chaque sortie."""
+    """Weights of an axis' area mean (n_out ≤ n_in): the share of each input pixel under each output."""
     edges = np.arange(n_out + 1) * (n_in / n_out)
     w = np.zeros((n_out, n_in), np.float32)
     for o in range(n_out):
@@ -67,7 +66,7 @@ def _area_axis(n_in, n_out):
 
 
 def _linear_axis(n_in, n_out):
-    """Poids du bilinéaire d'un axe, centres demi-pixel, bords répétés."""
+    """Weights of an axis' bilinear filter, half-pixel centres, edges repeated."""
     centre = (np.arange(n_out) + 0.5) * (n_in / n_out) - 0.5
     lo = np.floor(centre).astype(int)
     f = (centre - lo).astype(np.float32)
@@ -79,13 +78,13 @@ def _linear_axis(n_in, n_out):
 
 
 def resize(img, width, height, axis):
-    """img (C × H × W) à width × height, par des poids séparables (_area_axis ou _linear_axis)."""
+    """img (C × H × W) to width × height, through separable weights (_area_axis or _linear_axis)."""
     _, h, w = img.shape
     return np.einsum("yh,chw,xw->cyx", axis(h, height), img, axis(w, width), optimize=True).astype(np.float32)
 
 
 def warp(img, fx, fy):
-    """Lecture bilinéaire de img en (x + fx, y + fy), bords répétés : le warp de RIFE (grille align_corners)."""
+    """Bilinear read of img at (x + fx, y + fy), edges repeated: RIFE's warp (align_corners grid)."""
     _, h, w = img.shape
     x = np.clip(np.arange(w, dtype=np.float32)[None, :] + fx, 0, w - 1)
     y = np.clip(np.arange(h, dtype=np.float32)[:, None] + fy, 0, h - 1)
@@ -97,7 +96,7 @@ def warp(img, fx, fy):
 
 
 def estimate(sess, names, a, b, align):
-    """Sortie du graphe, flot (4 plans, pixels de a) et masque (après sigmoïde) de la paire, dans la fenêtre."""
+    """The graph's output, the pair's flow (4 planes, pixels of a) and mask (after the sigmoid), in the window."""
     (pa, (top, left)), (pb, _) = modeles.pad(a, align), modeles.pad(b, align)
     x = modeles.rife_input(pa, pb, 0.5, 11).astype(np.float16)
     out, flow, mask = sess.run(names, {sess.get_inputs()[0].name: x})
@@ -113,7 +112,7 @@ def blend(a, b, flow, mask):
 
 
 def at_height(sess, names, a, b, height, align):
-    """(sortie du graphe entier ou None, image du milieu rendue en 1080p, flot estimé)."""
+    """(whole graph output or None, middle frame rendered at 1080p, estimated flow)."""
     if height >= HEIGHT:
         out, flow, mask = estimate(sess, names, a, b, align)
         return out, blend(a, b, flow, mask), flow
@@ -127,14 +126,14 @@ def at_height(sess, names, a, b, height, align):
 
 
 def worst_block(ref, test, n=64):
-    """PSNR du pire bloc n × n : là où un défaut se verrait."""
+    """PSNR of the worst n × n block: where a defect would show."""
     _, h, w = ref.shape
     return min(mesures.psnr(ref[:, y:y + n, x:x + n], test[:, y:y + n, x:x + n])
                for y in range(0, h - n + 1, n) for x in range(0, w - n + 1, n))
 
 
 def decode(video, count):
-    """Les count premières images de la vidéo, en octets RGB (une image flottante par fenêtre seulement)."""
+    """The count first frames of the video, as RGB bytes (a floating image per window only)."""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"scale={WIDTH}:{HEIGHT}", "-frames:v",
                           str(count), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True)
     frames = np.frombuffer(raw.stdout, np.uint8).reshape(-1, HEIGHT, WIDTH, 3)

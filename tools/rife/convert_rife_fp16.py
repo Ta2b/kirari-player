@@ -41,7 +41,7 @@ F32, F16 = TensorProto.FLOAT, TensorProto.FLOAT16
 
 
 def data_dependent(graph) -> set[str]:
-    """Les tenseurs qui dépendent des valeurs de l'entrée (Shape et Size coupent la chaîne)."""
+    """The tensors that depend on the input's values (Shape and Size cut the chain)."""
     tainted = {i.name for i in graph.input}
     for node in graph.node:  # the exported ONNX is sorted in topological order
         if node.op_type not in SHAPE_ONLY and any(i in tainted for i in node.input):
@@ -50,7 +50,7 @@ def data_dependent(graph) -> set[str]:
 
 
 def fp32_nodes(graph, tainted: set[str], grid_ops: tuple[str, ...] = GRID_OPS) -> set[str]:
-    """Le calcul des coordonnées, GridSample et Resize, et la chaîne qui ajoute le flot à la grille."""
+    """The coordinate computation, GridSample and Resize, and the chain that adds the flow to the grid."""
     prod = {o: n for n in graph.node for o in n.output}
     keep = {n.name for n in graph.node if not any(o in tainted for o in n.output)}
     keep |= {n.name for n in graph.node if n.op_type in FP32_OPS}
@@ -73,8 +73,8 @@ def to_fp16(t: TensorProto) -> TensorProto:
 
 
 def tensor_types(model: onnx.ModelProto, shapes: dict[str, tuple[int, ...]]) -> dict[str, int]:
-    """Les types des tenseurs, inférés sur des entrées de taille fixe : avec des dimensions libres,
-    l'inférence s'arrête avant les blocs du v1."""
+    """The tensor types, inferred on fixed-size inputs: with free dimensions, inference stops before
+    the v1's blocks."""
     fixed = onnx.ModelProto()
     fixed.CopyFrom(model)
     for graph_input in fixed.graph.input:
@@ -87,9 +87,9 @@ def tensor_types(model: onnx.ModelProto, shapes: dict[str, tuple[int, ...]]) -> 
 
 def convert_model(model: onnx.ModelProto, shapes: dict[str, tuple[int, ...]] | None = None,
                   grid_ops: tuple[str, ...] = GRID_OPS) -> onnx.ModelProto:
-    """shapes : la taille fixe de chaque entrée pour l'inférence des types ; par défaut l'entrée
-    unique d'un RIFE, [1, 11 ou 7, 768, 1280]. Les entrées et sorties passent en fp16.
-    grid_ops : les opérateurs de la chaîne de la grille, remontée depuis chaque GridSample."""
+    """shapes: the fixed size of each input for type inference; by default a RIFE's single input,
+    [1, 11 or 7, 768, 1280]. The inputs and outputs switch to fp16.
+    grid_ops: the operators of the grid's chain, traced back from each GridSample."""
     g = model.graph
     if not any(n.op_type == "GridSample" for n in g.node):
         raise RuntimeError("aucun GridSample : pas un graphe RIFE")

@@ -1,41 +1,39 @@
 #!/usr/bin/env python3
-"""Tables pré-réglées du moteur Vulkan depuis le cache de l'autotuner d'un PC de référence.
+"""Preset tables of the Vulkan engine from the autotuner cache of a reference PC.
 
-L'autotuner (src/gpu/vulkan/backend/tune/autotune.cpp) écrit, à chaque construction,
-« <cache>/vulkan/autotune.tsv » : une ligne par couche tranchée, « clé \\t variante \\t réglages
-\\t version du pilote », la clé valant « carte|portée|signature|version des candidats ». Une couche mesurée
-(TuneMode::Full, ou la liste courte) porte deux colonnes de plus : la version de l'abaissement sous laquelle
-elle a été mesurée, et ses rangs, « variante/réglages/temps relatif » séparés par « ; », le choix d'abord
-puis les autres par temps croissant, au plus trois. Une ligne sans ces colonnes (cache plus ancien, choix
-repris d'une table ou revérifié sans mesure) n'est pas une mesure : ignorée.
+The autotuner (src/gpu/vulkan/backend/tune/autotune.cpp) writes, at each build,
+"<cache>/vulkan/autotune.tsv": one line per decided layer, "key \\t variant \\t settings \\t driver version", the key
+being "card|scope|signature|candidates version". A measured layer (TuneMode::Full, or the short list) carries two
+more columns: the lowering version under which it was measured, and its ranks, "variant/settings/relative time"
+separated by ";", the choice first then the others by increasing time, at most three. A line without these columns
+(older cache, choice taken from a table or rechecked without measurement) is not a measurement: ignored.
 
-Ce script relit un ou plusieurs de ces caches, garde les lignes de la version des candidats et de
-l'abaissement en cours (lues dans tune/autotune.cpp et net/lower.h), et écrit
-src/gpu/vulkan/backend/tune/presets.cpp : par famille, pilote et version des candidats, les trois meilleurs
-rangs de chaque signature de couche (tune/presets.h). Une signature tranchée différemment selon le modèle ou
-la résolution prend en tête, parmi les choix de ses lignes, celui du moindre temps relatif moyen sur toutes ses
-lignes, une variante absente d'une ligne y comptant pour le dernier de ses rangs (borne basse de son temps) ;
-une variante à précision réduite n'y passe devant des sommes en float que de plus que kPrecisionTie, comme
-dans l'autotuner. Les autres rangs suivent par ce même temps moyen ; la signature est signalée. Le choix le
-plus fréquent en tête faisait gagner celui de RIFE 4.22 lite à 5,2 fois le temps de celui de RIFE 4.25, sur
-une couche qu'ils partagent (RTX 4070 Ti, bloc 0 de 38 à 106 µs). Les lignes de la porte stricte (« |strict », RIFE entre autres)
-comptent comme les autres : leurs rangs sont aux sommes en float, et la table sert sous la porte réduite à ces
-candidats (ranked_choices, tune/presets.h).
+This script reads one or more of these caches, keeps the lines of the current candidates and lowering versions
+(read in tune/autotune.cpp and net/lower.h), and writes src/gpu/vulkan/backend/tune/presets.cpp: per family, driver
+and candidates version, the three best ranks of each layer signature (tune/presets.h). A signature decided
+differently depending on the model or the resolution takes first, among its lines' choices, the one with the least
+mean relative time over all its lines, a variant missing from a line counting there as the last of its ranks (lower
+bound of its time); a reduced-precision variant only goes ahead of float sums by more than kPrecisionTie, as in the
+autotuner. The other ranks follow by that same mean time; the signature is flagged. Putting the most frequent
+choice first made RIFE 4.22 lite's choice win at 5.2 times the time of RIFE 4.25's, on a layer they share (RTX 4070
+Ti, block 0 from 38 to 106 µs). The lines of the strict gate ("|strict", RIFE among others) count like the others:
+their ranks are at float sums, and the table serves under the gate reduced to these candidates (ranked_choices,
+tune/presets.h).
 
-Sur un appareil de la famille, un choix de la table n'est pas remesuré : sa sortie est vérifiée une
-fois contre le noyau direct. Une table d'une autre version des candidats ou de l'abaissement est ignorée par
-le lecteur : remesurer et régénérer après chaque changement de l'une ou de l'autre.
+On a device of the family, a choice from the table is not measured again: its output is checked once against the
+direct kernel. The player ignores a table of another candidates or lowering version: measure again and regenerate
+after each change of either.
 
-Un cache se relève par « kirari --vk-autotune » (TuneMode::Full : chaque couche mesurée, tables écartées, réseaux
-reconstruits) sur une carte de la famille, une lecture par réseau et taille de travail, avec un XDG_CACHE_HOME
-propre ; le fichier est <XDG_CACHE_HOME>/kirari/engines/vulkan/autotune.tsv. Chaque table garde le pilote et la carte du
-relevé (.driver_build, .cards), que le journal dit au démarrage.
+A cache is collected by "kirari --vk-autotune" (TuneMode::Full: each layer measured, tables set aside, networks
+rebuilt) on a card of the family, one playback per network and work size, with a clean XDG_CACHE_HOME; the file is
+<XDG_CACHE_HOME>/kirari/engines/vulkan/autotune.tsv. Each table keeps the driver and the card of the collection
+(.driver_build, .cards), which the log states at startup.
 
-Les caches relevés se rangent dans tools/vk/presets, nommés « <Famille>-<carte>-<n>.tsv » : sans --family, le script les relit tous, et une
-nouvelle famille s'ajoute sans faire perdre les autres. Sans aucune source, il s'arrête en erreur plutôt que
-d'écrire une table vide par-dessus la table en place (C46-04) ; --allow-empty demande cette table vide.
-Un nom « <Famille>-<pilote>-<carte>-<n>.tsv » (pilote : radv, amd, nvidia) réserve la table à ce
-pilote : RADV et le pilote AMD classent différemment les variantes matricielles.
+The collected caches are filed in tools/vk/presets, named "<Family>-<card>-<n>.tsv": without --family, the script
+reads them all, and a new family is added without losing the others. Without any source, it stops with an error
+rather than write an empty table over the table in place; --allow-empty asks for that empty table. A name
+"<Family>-<driver>-<card>-<n>.tsv" (driver: radv, amd, nvidia) reserves the table for that driver: RADV and the AMD
+driver rank the matrix variants differently.
 
   cp autotune.tsv tools/vk/presets/AmdRdna4-radv-rx9070xt-1.tsv
   python3 tools/vk/presets_from_cache.py
@@ -99,7 +97,7 @@ def families(backend: pathlib.Path = BACKEND) -> set[str]:
 
 
 def parse_ranking(text: str) -> list[tuple[Choice, float]] | None:
-    """Les rangs « variante/réglages/temps relatif ; … » d'une ligne ; rien s'ils sont illisibles."""
+    """The ranks "variant/settings/relative time; …" of a line; nothing if they are unreadable."""
     out = []
     for item in text.split(";"):
         parts = item.split("/")
@@ -114,7 +112,7 @@ def parse_ranking(text: str) -> list[tuple[Choice, float]] | None:
 
 
 class Layer:
-    """Ce que les lignes d'une signature disent : le choix de chacune, et ses rangs."""
+    """What the lines of a signature say: the choice of each, and its ranks."""
 
     def __init__(self) -> None:
         self.first: collections.Counter[Choice] = collections.Counter()
@@ -142,8 +140,8 @@ class Layer:
 
 
 def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict, set[str], set[str], dict[str, int]]:
-    """Les couches par (version des candidats, signature), les cartes et les pilotes vus, et les lignes écartées
-    par raison."""
+    """The layers by (candidates version, signature), the cards and drivers seen, and the lines set aside by
+    reason."""
     layers: dict[tuple[str, int], Layer] = collections.defaultdict(Layer)
     cards: set[str] = set()
     drivers: set[str] = set()
@@ -185,7 +183,7 @@ DRIVERS = {"radv": "Radv", "amd": "AmdProprietary", "nvidia": "NvidiaProprietary
 
 
 def split_name(name: str) -> tuple[str, str | None]:
-    """La famille et le pilote (ou rien) d'un nom « <Famille>[-<pilote>]-<carte>-<n>.tsv »."""
+    """The family and driver (or nothing) of a name "<Family>[-<driver>]-<card>-<n>.tsv"."""
     parts = name.split("-")
     return parts[0], DRIVERS.get(parts[1]) if len(parts) > 1 else None
 

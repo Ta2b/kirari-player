@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Rapport des tests matériels d'un poste NVIDIA (C28-02) : ce que la CI ne peut pas juger sans carte.
+"""Report of the hardware tests of an NVIDIA machine: what the CI cannot judge without a card.
 
-Aucune tâche de la CI n'exécute TensorRT, les noyaux CUDA, NVDEC ni les noyaux FP8 : une régression y passe CI verte.
-Avant une étiquette finale, les tests cachés (`ctest -L nvidia|gpu|models`) se lancent sur le poste de référence, et ce
-script en écrit le rapport que release-guard.yml vérifie (`check` : commit identique, aucun échec, sauts sous le
-plafond de tools/release/hardware-skip-ceiling.txt).
+No CI job runs TensorRT, the CUDA kernels, NVDEC or the FP8 kernels: a regression there passes a green CI. Before a
+final tag, the hidden tests (`ctest -L nvidia|gpu|models`) run on the reference machine, and this script writes
+their report, which release-guard.yml checks (`check`: same commit, no failure, skips under the ceiling of
+tools/release/hardware-skip-ceiling.txt).
 
   Linux    : ctest --preset linux-prefix-cuda-hardware --output-junit hw.xml
-  Windows  : ctest --preset windows-rtx --output-junit hw.xml   (tous les tests : le rendu et le Vulkan de repli aussi)
-  puis     : python3 tools/release/hardware_report.py write --platform linux|windows --junit hw.xml \
-               --out hardware-report-<plateforme>.json
+  Windows  : ctest --preset windows-rtx --output-junit hw.xml   (every test: rendering and the fallback Vulkan too)
+  then     : python3 tools/release/hardware_report.py write --platform linux|windows --junit hw.xml \
+               --out hardware-report-<platform>.json
              gh release upload v<VERSION> hardware-report-linux.json hardware-report-windows.json
-  contrôle : python3 tools/release/hardware_report.py check --sha <commit> --platform linux hardware-report-linux.json
+  check    : python3 tools/release/hardware_report.py check --sha <commit> --platform linux hardware-report-linux.json
 """
 import argparse
 import json
@@ -33,7 +33,7 @@ def run(*command):
 
 
 def read_junit(path):
-    """(total, échecs, sautés, noms des sautés) d'un rapport JUnit de ctest."""
+    """(total, failures, skipped, names of the skipped) of a ctest JUnit report."""
     total = failed = 0
     skipped = []
     for case in ET.parse(path).getroot().iter("testcase"):

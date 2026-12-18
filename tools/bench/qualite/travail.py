@@ -1,24 +1,22 @@
-"""Hauteur de travail et modèle de SPAN : ce que perd une source réduite avant SPAN (audits A49-01 et A49-02).
+"""Working height and SPAN model: what a source reduced before SPAN loses.
 
-La vraie image au-dessus de 1080p n'existe pas pour un anime 1080p. Le banc joue donc tout à l'échelle ½, comme
-la mesure « vérité, agrandissement » de banc.py : un plan 1080p de calibration.mkv est la vérité, sa moitié
-(moyenne 2 × 2) tient lieu de source. À cette échelle :
+The real image above 1080p does not exist for a 1080p anime. The bench therefore plays everything at scale ½,
+like banc.py's "truth, upscaling" measurement: a 1080p shot of calibration.mkv is the truth, its half (2 × 2
+mean) stands for the source. At this scale:
 
-  source « 1080p »   la moitié du plan, 960 × 540 ;
-  écran « 4K »       le plan lui-même, 1920 × 1080 ;
-  écran « 1440p »    le plan réduit à 1280 × 720 ;
-  écran « 1080p »    la source.
+  "1080p" source    half of the shot, 960 × 540;
+  "4K" screen       the shot itself, 1920 × 1080;
+  "1440p" screen    the shot reduced to 1280 × 720;
+  "1080p" screen    the source.
 
-Chaque chaîne réduit la source à une hauteur de travail (Hermite, le filtre que l'Auto pose), l'agrandit ×2 par
-SPAN, puis la ramène à l'écran comme libplacebo par défaut (Lanczos vers le haut, Hermite vers le bas). Le
-résultat se compare à la vérité de l'écran. Les hauteurs de travail sont dites à l'échelle du lecteur : « 720p »
-est ici 360 lignes.
+Each chain reduces the source to a working height (Hermite, the filter Auto sets), upscales it ×2 by SPAN, then
+brings it to the screen like libplacebo by default (Lanczos upwards, Hermite downwards). The result is compared
+with the screen's truth. Working heights are given at the player's scale: "720p" is 360 lines here.
 
   python3 -I tools/bench/qualite/travail.py --modeles ~/.cache/kirari-release-models/modeles --md travail.md
 
-Limite : les traits sont deux fois plus fins que ceux que SPAN a appris, et SPAN renforce les traits au lieu de
-rendre l'original (voir docs/bancs.md). Les chiffres classent des chaînes entre elles, ils ne disent pas
-la qualité absolue d'une chaîne.
+Limit: the strokes are twice as thin as those SPAN learnt, and SPAN strengthens strokes instead of returning the
+original. The figures rank chains among themselves, they do not tell a chain's absolute quality.
 """
 import argparse
 import os
@@ -52,7 +50,7 @@ def lanczos3(x):
 
 
 def _axis(n_in, n_out, kernel, radius):
-    """Poids du rééchantillonnage d'un axe : centres demi-pixel, noyau élargi quand on réduit, bords répétés."""
+    """Weights of an axis' resampling: half-pixel centres, kernel widened when reducing, edges repeated."""
     scale = n_out / n_in
     stretch = max(1.0, 1.0 / scale)
     centre = (np.arange(n_out) + 0.5) / scale - 0.5
@@ -65,7 +63,7 @@ def _axis(n_in, n_out, kernel, radius):
 
 
 def resize(img, size, kernel, radius):
-    """img (3 × H × W) à size (largeur, hauteur) par un filtre séparable ; inchangée si la taille est la même."""
+    """img (3 × H × W) to size (width, height) through a separable filter; unchanged if the size is the same."""
     w_out, h_out = size
     _, h, w = img.shape
     if (w, h) == (w_out, h_out):
@@ -77,7 +75,7 @@ def resize(img, size, kernel, radius):
 
 
 def to_screen(img, size):
-    """La mise à l'échelle finale de libplacebo par défaut : Lanczos vers le haut, Hermite vers le bas."""
+    """libplacebo's default final scaling: Lanczos upwards, Hermite downwards."""
     return resize(img, size, lanczos3, 3) if size[1] > img.shape[1] else resize(img, size, hermite, 1)
 
 

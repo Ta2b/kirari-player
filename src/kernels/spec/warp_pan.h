@@ -2,10 +2,10 @@
 // translation of the pair, finely estimated on the images, replaces RIFE's flow where it is small and close
 // to it; under half a pixel of displacement, the blend slides toward a linear cross-fade.
 //
-// Why (docs/interpolation.md, "Overall motion"): on a slow pan, RIFE sees the sub-pixel poorly (0.2 px for 1
-// real px, nothing at 0.3 px) and its flow varies from one cel to the next: the lines wobble, and the blend
-// law sticks the instants to the nearest source (judder). A translation measured to a hundredth of a pixel
-// gives everything that slides together the same displacement.
+// Why: on a slow pan, RIFE sees the sub-pixel poorly (0.2 px for 1 real px, nothing at 0.3 px) and its flow
+// varies from one cel to the next: the lines wobble, and the blend law sticks the instants to the nearest
+// source (judder). A translation measured to a hundredth of a pixel gives everything that slides together the
+// same displacement.
 //
 // Estimation (pan_estimate in ref, pan_global.comp, pan_global in CUDA (warp.cu)), once per warp call, on the
 // luma (kPanLumaR, kPanLumaG, kPanLumaB) of images a and b at the warp's size (w × h):

@@ -1,19 +1,19 @@
-"""Ce que Winograd coûterait en justesse au SPAN natif en FP16, mesuré sur processeur avant d'écrire un noyau.
+"""What Winograd would cost native FP16 SPAN in correctness, measured on the processor before writing a kernel.
 
-Refait le graphe ONNX d'un SPAN en numpy, couche par couche, avec les arrondis des noyaux natifs : activations en
-f16 entre les couches, poids en f16, chaque pas de 16 produits sommé exactement puis ajouté à un accumulateur f16
-(sommes f16) ou f32. Les convolutions 3×3 des blocs passent au choix par le calcul direct des noyaux d'aujourd'hui
-(dans leur ordre : position du filtre, puis 16 canaux), par Winograd F(2×2, 3×3) ou par F(4×4, 3×3) : poids
-transformés en f32 puis arrondis en f16, entrée transformée en f32 puis arrondie en f16 (ce que lirait le mma),
-sommes sur les canaux par pas de 16, transformée de sortie en f32. Chaque mode est comparé au même graphe en FP32
-par ONNX Runtime (tools/bench/qualite/fp32.py) : PSNR (crête 1), plus grand écart. Le mode « f32 » de ce script
-doit rendre la référence à plus de 100 dB : c'est le contrôle de l'interprète.
+Recomputes a SPAN's ONNX graph in numpy, layer by layer, with the native kernels' roundings: activations in f16
+between layers, weights in f16, each step of 16 products summed exactly then added to an f16 (f16 sums) or f32
+accumulator. The blocks' 3×3 convolutions go, as chosen, through the direct computation of today's kernels (in
+their order: filter position, then 16 channels), through Winograd F(2×2, 3×3) or through F(4×4, 3×3): weights
+transformed in f32 then rounded to f16, input transformed in f32 then rounded to f16 (what the mma would read),
+sums over the channels by steps of 16, output transform in f32. Each mode is compared with the same graph in FP32
+through ONNX Runtime (tools/bench/qualite/fp32.py): PSNR (peak 1), largest difference. This script's "f32" mode
+must give the reference above 100 dB: it is the interpreter's check.
 
-    python3 -I tools/bench/span_native/winograd_db.py MODELE.onnx [--entree DOSSIER_EXPORT | --taille H W]
+    python3 -I tools/bench/span_native/winograd_db.py MODEL.onnx [--entree EXPORT_FOLDER | --taille H W]
         [--image IMAGE] [--modes f32,direct,wino23,wino43] [--sommes f16|f32] [--coin H W [--decalage Y X]]
 
---entree : un dossier de banc.sh EXPORT (entree.f16, dims.txt) ; --coin découpe un coin H × W de l'entrée (le
-calcul numpy est lent : 270 × 480 prend quelques minutes par mode). Sans --entree, une mire.
+--entree: a banc.sh EXPORT folder (entree.f16, dims.txt); --coin cuts an H × W corner of the input (the numpy
+computation is slow: 270 × 480 takes a few minutes per mode). Without --entree, a test pattern.
 """
 import argparse
 import sys
@@ -40,12 +40,12 @@ WINO = {"wino23": (BT23, G23, AT23, 2), "wino43": (BT43, G43, AT43, 4)}
 
 
 def h(x):
-    """Arrondi f16, rendu en f32 pour la suite du calcul."""
+    """f16 rounding, returned in f32 for the rest of the computation."""
     return np.asarray(x, np.float32).astype(F16).astype(np.float32)
 
 
 def chunked_sum(a, b, sums):
-    """Σ_k a[..., k] b[k, n] par pas de 16 (k dans l'ordre), chaque pas exact puis ajouté à l'accumulateur."""
+    """Σ_k a[..., k] b[k, n] by steps of 16 (k in order), each step exact then added to the accumulator."""
     k = a.shape[-1]
     acc = np.zeros(a.shape[:-1] + (b.shape[-1],), np.float32)
     for k0 in range(0, k, 16):
@@ -57,7 +57,7 @@ def chunked_sum(a, b, sums):
 
 
 def conv_direct(x, w, pad, sums):
-    """x (C, H, W) f16, w (O, C, kh, kw) f16 : l'ordre des noyaux, K = position du filtre puis canal."""
+    """x (C, H, W) f16, w (O, C, kh, kw) f16: the kernels' order, K = filter position then channel."""
     c, hh, ww = x.shape
     o, _, kh, kw = w.shape
     xp = np.pad(x, ((0, 0), (pad, pad), (pad, pad)))
@@ -87,7 +87,7 @@ def conv_winograd(x, w, mode, sums):
 
 
 class Interp:
-    """Interprète numpy des opérateurs d'un SPAN ; un opérateur inconnu arrête tout et se nomme."""
+    """numpy interpreter of a SPAN's operators; an unknown operator stops everything and names itself."""
 
     def __init__(self, model, mode, sums):
         from onnx import numpy_helper

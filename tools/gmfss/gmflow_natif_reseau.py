@@ -1,11 +1,11 @@
-"""GMFlow de GMFSS Fortuna découpé comme le ferait le natif (docs/engines.md), en PyTorch CPU.
+"""GMFlow of GMFSS Fortuna split as the native one would be (docs/engines.md), in PyTorch on the CPU.
 
-Chaque étape est celle d'un noyau prévu : les tenseurs entre deux noyaux sont arrondis au format de stockage
-(FP16, ou E4M3 à l'entrée d'une GEMM FP8), les sommes se font en f32 ou, si la recette le dit, en f16 par paquets
-de k (16 en FP16, 32 en FP8, comme un mma.sync m16n8k16 ou m16n8k32 à accumulateur f16). L'attention par
-fenêtres, l'appariement global et la propagation globale passent par tuiles de clés avec un softmax en ligne
-(maximum et somme courants, P arrondi en FP16 avant le produit par V), jamais la matrice entière. Les poids sont
-ceux de flownet.pkl ; la recette « fp32 » rend GMFlow d'origine à l'arrondi près (vérifié par gmflow_natif_emule.py).
+Each step is that of a planned kernel: the tensors between two kernels are rounded to the storage format (FP16, or
+E4M3 at the input of an FP8 GEMM), the sums are done in f32 or, if the recipe says so, in f16 by packets of k (16 in
+FP16, 32 in FP8, like an mma.sync m16n8k16 or m16n8k32 with an f16 accumulator). Window attention, global matching
+and global propagation go through key tiles with an online softmax (running maximum and sum, P rounded to FP16
+before the product with V), never the whole matrix. The weights are those of flownet.pkl; the "fp32" recipe returns
+the original GMFlow up to rounding (checked by gmflow_natif_emule.py).
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ E4M3_MAX = 448.0
 
 @dataclass
 class Recette:
-    """Les formats d'une émulation. stockage : fp32 ou fp16 entre deux noyaux. conv_acc16, gemm_acc16 : sommes en
-    f16 par paquets de k. gemm8 : projections et MLP du transformeur en E4M3 (échelles d'activation par tenseur,
-    de poids par canal de sortie). conv8 : convolutions du squelette et de l'upsampler en E4M3 aussi. p16 : P
-    arrondi en FP16 avant P·V dans l'attention par fenêtres. flot_pv : « f32 » (P exact, flot en f32, cœurs CUDA)
-    ou « f16 » (P et coordonnées en FP16 sur les tensor cores) pour l'appariement global et la propagation.
-    tuile : clés par tuile du softmax en ligne (0 : softmax d'un bloc, comme l'original)."""
+    """The formats of an emulation. storage: fp32 or fp16 between two kernels. conv_acc16, gemm_acc16: sums in
+    f16 by packets of k. gemm8: the transformer's projections and MLP in E4M3 (activation scales per tensor,
+    weight scales per output channel). conv8: the backbone's and the upsampler's convolutions in E4M3 too. p16: P
+    rounded to FP16 before P·V in window attention. flot_pv: "f32" (exact P, flow in f32, CUDA cores) or "f16" (P
+    and coordinates in FP16 on the tensor cores) for global matching and propagation. tuile: keys per tile of the
+    online softmax (0: one-block softmax, like the original)."""
 
     nom: str = "fp32"
     stockage: str = "fp32"
@@ -67,18 +67,18 @@ def recette(nom: str, echelles: dict | None = None) -> Recette:
 
 
 def stocke(x: torch.Tensor, r: Recette) -> torch.Tensor:
-    """Le tenseur tel qu'un noyau l'écrit en mémoire."""
+    """The tensor as a kernel writes it to memory."""
     return x.half().float() if r.stockage == "fp16" else x
 
 
 def e4m3(x: torch.Tensor, echelle: torch.Tensor | float) -> torch.Tensor:
-    """Quantification E4M3 saturée à 448 (les noyaux de SPAN bornent avant de convertir), rendue en valeurs
-    entières de l'échelle : x ≈ e4m3(x) · échelle."""
+    """E4M3 quantisation saturated at 448 (SPAN's kernels clamp before converting), returned as integer values of
+    the scale: x ≈ e4m3(x) · scale."""
     return (x / echelle).clamp(-E4M3_MAX, E4M3_MAX).to(torch.float8_e4m3fn).float()
 
 
 def _somme_par_paquets(a: torch.Tensor, b: torch.Tensor, k: int, r: Recette) -> torch.Tensor:
-    """a [..., K] · b [K, N] avec l'accumulateur en f16, arrondi après chaque paquet de k (un mma)."""
+    """a [..., K] · b [K, N] with the accumulator in f16, rounded after each packet of k (one mma)."""
     acc = torch.zeros(*a.shape[:-1], b.shape[1])
     for k0 in range(0, a.shape[-1], k):
         acc = (acc + a[..., k0 : k0 + k] @ b[k0 : k0 + k]).half().float()
@@ -87,9 +87,9 @@ def _somme_par_paquets(a: torch.Tensor, b: torch.Tensor, k: int, r: Recette) -> 
 
 
 def _gemm8_jeton(x: torch.Tensor, w: torch.Tensor, r: Recette, acc16: bool) -> torch.Tensor:
-    """E4M3 à échelle par jeton : l'épilogue qui écrit x tient la ligne entière (LayerNorm, attention) et en
-    connaît le maximum ; dans le MLP fondu, chaque tranche de 128 de la couche cachée a le sien, appliqué au
-    résultat partiel de la tranche en f32."""
+    """E4M3 with a per-token scale: the epilogue that writes x holds the whole row (LayerNorm, attention) and knows
+    its maximum; in the fused MLP, each slice of 128 of the hidden layer has its own, applied to the slice's
+    partial result in f32."""
     pas = 128 if x.shape[-1] > 256 else x.shape[-1]
     plafond = E4M3_MAX / 16 if acc16 else E4M3_MAX
     sw = (w.abs().amax(1).clamp_min(1e-12) / plafond).view(1, -1)
@@ -105,7 +105,7 @@ def _gemm8_jeton(x: torch.Tensor, w: torch.Tensor, r: Recette, acc16: bool) -> t
 
 
 def gemm(x: torch.Tensor, w: torch.Tensor, r: Recette, nom: str, acc16: bool, fp8: bool) -> torch.Tensor:
-    """x [..., K] · w[N, K]ᵀ comme un noyau GEMM : entrées au format de la recette, somme en f32 ou en f16."""
+    """x [..., K] · w[N, K]ᵀ like a GEMM kernel: inputs in the recipe's format, sum in f32 or in f16."""
     if r.releve is not None:
         r.releve[nom] = max(r.releve.get(nom, 0.0), float(x.abs().max()))
     if fp8 and r.gemm8_noms and not any(nom.endswith(n) for n in r.gemm8_noms):
@@ -128,7 +128,7 @@ def gemm(x: torch.Tensor, w: torch.Tensor, r: Recette, nom: str, acc16: bool, fp
 
 def conv(x: torch.Tensor, w: torch.Tensor, b: torch.Tensor | None, stride: int, pad: int, r: Recette,
          nom: str) -> torch.Tensor:
-    """Convolution NCHW par une GEMM implicite : K pris prise par prise (l'ordre des tranches du natif)."""
+    """NCHW convolution by an implicit GEMM: K taken tap by tap (the order of the native slices)."""
     n, c, h, wd = x.shape
     o, _, kh, kw = w.shape
     oh, ow = (h + 2 * pad - kh) // stride + 1, (wd + 2 * pad - kw) // stride + 1
@@ -147,8 +147,8 @@ def conv(x: torch.Tensor, w: torch.Tensor, b: torch.Tensor | None, stride: int, 
 
 
 def instance_norm(x: torch.Tensor, r: Recette) -> torch.Tensor:
-    """InstanceNorm2d sans paramètres : les sommes Σx et Σx² en f32 (épilogue de la convolution, atomiques par
-    canal), la normalisation au chargement par le noyau suivant."""
+    """InstanceNorm2d without parameters: the sums Σx and Σx² in f32 (the convolution's epilogue, atomics per
+    channel), the normalisation at load by the next kernel."""
     m = x.mean((2, 3), keepdim=True)
     var = (x * x).mean((2, 3), keepdim=True) - m * m
     return (x - m) * torch.rsqrt(var.clamp_min(0) + 1e-5)
@@ -167,7 +167,7 @@ def bloc_residuel(x: torch.Tensor, sd: dict, p: str, stride: int, r: Recette) ->
 
 
 def squelette(img: torch.Tensor, sd: dict, r: Recette) -> list[torch.Tensor]:
-    """CNNEncoder à deux échelles : [1/8, 1/4] (de la plus grossière à la plus fine, comme extract_feature)."""
+    """Two-scale CNNEncoder: [1/8, 1/4] (from the coarsest to the finest, like extract_feature)."""
     p = "backbone."
     x = stocke(conv(img, sd[p + "conv1.weight"], None, 2, 3, r, p + "conv1"), r)
     x = stocke(F.relu(instance_norm(x, r)), r)
@@ -183,7 +183,7 @@ def squelette(img: torch.Tensor, sd: dict, r: Recette) -> list[torch.Tensor]:
 
 
 def position(h: int, w: int, c: int = 128) -> torch.Tensor:
-    """PositionEmbeddingSine normalisée sur une fenêtre h × w : [C, h, w]."""
+    """PositionEmbeddingSine normalised over an h × w window: [C, h, w]."""
     y = torch.arange(1, h + 1, dtype=torch.float32).view(h, 1).expand(h, w) / (h + 1e-6) * 2 * math.pi
     x = torch.arange(1, w + 1, dtype=torch.float32).view(1, w).expand(h, w) / (w + 1e-6) * 2 * math.pi
     d = torch.arange(c // 2, dtype=torch.float32)
@@ -195,14 +195,14 @@ def position(h: int, w: int, c: int = 128) -> torch.Tensor:
 
 
 def ajoute_position(f: torch.Tensor, splits: int, r: Recette) -> torch.Tensor:
-    """La position de la fenêtre ajoutée à chaque fenêtre (épilogue du noyau qui écrit f) ; f [B, C, H, W]."""
+    """The window's position added to each window (epilogue of the kernel that writes f); f [B, C, H, W]."""
     _, c, h, w = f.shape
     pos = stocke(position(h // splits, w // splits, c), r).repeat(1, splits, splits)
     return stocke(f + pos, r)
 
 
 def fenetres(x: torch.Tensor, s: int) -> torch.Tensor:
-    """[B, H, W, C] -> [B·s·s, H/s · W/s, C] : ce que lit un bloc de l'attention."""
+    """[B, H, W, C] -> [B·s·s, H/s · W/s, C]: what an attention block reads."""
     b, h, w, c = x.shape
     return x.view(b, s, h // s, s, w // s, c).permute(0, 1, 3, 2, 4, 5).reshape(b * s * s, -1, c)
 
@@ -213,8 +213,8 @@ def defenetres(x: torch.Tensor, s: int, b: int, h: int, w: int) -> torch.Tensor:
 
 
 def masque_decale(h: int, w: int, s: int) -> torch.Tensor:
-    """Le masque -100 des fenêtres décalées (Swin) : régions comparées, une seule fois par échelle. Le natif le
-    recalcule à la volée depuis les indices de ligne et de colonne, sans le lire."""
+    """The -100 mask of the shifted windows (Swin): regions compared, once per scale. The native one recomputes it
+    on the fly from the row and column indices, without reading it."""
     wh, ww = h // s, w // s
     ry = (torch.arange(h) >= h - wh).long() + (torch.arange(h) >= h - wh // 2).long()
     rx = (torch.arange(w) >= w - ww).long() + (torch.arange(w) >= w - ww // 2).long()
@@ -226,8 +226,8 @@ def masque_decale(h: int, w: int, s: int) -> torch.Tensor:
 
 def attention_tuiles(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, masque: torch.Tensor | None,
                      r: Recette, p16: bool) -> torch.Tensor:
-    """softmax(q kᵀ / √C + masque) v, à la FlashAttention : S d'une tuile de clés en f32 (entrées FP16), maximum
-    et somme courants, P arrondi en FP16 si p16, sortie divisée à la fin. q [B, L, C], k [B, M, C], v [B, M, D]."""
+    """softmax(q kᵀ / √C + mask) v, FlashAttention style: S of a key tile in f32 (FP16 inputs), running maximum and
+    sum, P rounded to FP16 if p16, output divided at the end. q [B, L, C], k [B, M, C], v [B, M, D]."""
     echelle = q.shape[-1] ** -0.5
     if r.tuile <= 0:
         s = q @ k.transpose(1, 2) * echelle
@@ -253,14 +253,14 @@ def attention_tuiles(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, masque: 
 
 
 def couche_layernorm(x: torch.Tensor, g: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
-    """LayerNorm sur les 128 canaux d'un jeton, en f32 dans l'épilogue (la ligne entière est dans le bloc)."""
+    """LayerNorm over a token's 128 channels, in f32 in the epilogue (the whole row is in the block)."""
     return F.layer_norm(x, (x.shape[-1],), g, b, 1e-5)
 
 
 def couche(src: torch.Tensor, tgt: torch.Tensor, sd: dict, p: str, splits: int, decale: bool, h: int, w: int,
            masque: torch.Tensor | None, r: Recette, ffn: bool) -> torch.Tensor:
-    """TransformerLayer : projections (une GEMM QKV), attention par fenêtres fondue, fusion + LayerNorm, puis MLP
-    fondu (256 -> 1024 -> 128, GELU, LayerNorm) ; src, tgt [B, H·W, C]."""
+    """TransformerLayer: projections (one QKV GEMM), fused window attention, merge + LayerNorm, then fused MLP
+    (256 -> 1024 -> 128, GELU, LayerNorm); src, tgt [B, H·W, C]."""
     b, _, c = src.shape
     acc, g8 = r.gemm_acc16, r.gemm8
     q = stocke(gemm(src, sd[p + "q_proj.weight"], r, p + "qkv", acc, g8), r)
@@ -310,16 +310,16 @@ def grille(b: int, h: int, w: int) -> torch.Tensor:
 
 
 def softmax_valeurs(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, r: Recette) -> torch.Tensor:
-    """softmax(q kᵀ/√C) · v quand v est un flot ou des coordonnées (2 canaux) : P exact et v en f32 (cœurs CUDA) ou
-    P et v en FP16 (tensor cores, flot_pv = f16)."""
+    """softmax(q kᵀ/√C) · v when v is a flow or coordinates (2 channels): exact P and v in f32 (CUDA cores) or P and
+    v in FP16 (tensor cores, flot_pv = f16)."""
     if r.flot_pv == "f16":
         return attention_tuiles(q, k, v.half().float(), None, r, True)
     return attention_tuiles(q, k, v, None, r, False)
 
 
 def appariement_global(f0: torch.Tensor, f1: torch.Tensor, r: Recette) -> torch.Tensor:
-    """global_correlation_softmax bidirectionnel : le softmax des lignes de f0·f1ᵀ puis celui de ses colonnes,
-    chacun par un passage fondu (la corrélation recalculée, jamais stockée) ; rend [2B, 2, H, W]."""
+    """Bidirectional global_correlation_softmax: the softmax of the rows of f0·f1ᵀ then that of its columns, each by
+    a fused pass (the correlation recomputed, never stored); returns [2B, 2, H, W]."""
     b, c, h, w = f0.shape
     t0, t1 = f0.flatten(2).transpose(1, 2), f1.flatten(2).transpose(1, 2)
     coords = grille(b, h, w).flatten(2).transpose(1, 2)
@@ -330,7 +330,7 @@ def appariement_global(f0: torch.Tensor, f1: torch.Tensor, r: Recette) -> torch.
 
 
 def appariement_local(f0: torch.Tensor, f1: torch.Tensor, rayon: int) -> torch.Tensor:
-    """local_correlation_softmax : (2r+1)² produits par pixel, hors image masqués ; un noyau à tuile + halo."""
+    """local_correlation_softmax: (2r+1)² products per pixel, masked outside the image; one tile + halo kernel."""
     b, c, h, w = f0.shape
     cote = 2 * rayon + 1
     pad = F.pad(f1, (rayon,) * 4)
@@ -347,7 +347,7 @@ def appariement_local(f0: torch.Tensor, f1: torch.Tensor, rayon: int) -> torch.T
 
 
 def deforme(f: torch.Tensor, flot: torch.Tensor, r: Recette) -> torch.Tensor:
-    """flow_warp : lecture bilinéaire de f en (pixel + flot), zéros hors de l'image ; grille en f32."""
+    """flow_warp: bilinear read of f at (pixel + flow), zeros outside the image; grid in f32."""
     b, c, h, w = f.shape
     g = grille(b, h, w) + flot
     gx = 2 * g[:, 0] / (w - 1) - 1
@@ -357,8 +357,8 @@ def deforme(f: torch.Tensor, flot: torch.Tensor, r: Recette) -> torch.Tensor:
 
 
 def propagation(f: torch.Tensor, flot: torch.Tensor, sd: dict, rayon: int, r: Recette) -> torch.Tensor:
-    """FeatureFlowAttention : globale (rayon < 0 ; k = k_proj(q_proj(f)), les deux matrices fondues en une
-    au chargement) ou fenêtre 3 × 3 (k = k_proj(f), zéros hors de l'image, non masqués)."""
+    """FeatureFlowAttention: global (radius < 0; k = k_proj(q_proj(f)), both matrices fused into one at load) or
+    3 × 3 window (k = k_proj(f), zeros outside the image, unmasked)."""
     b, c, h, w = f.shape
     p = "feature_flow_attn."
     t = f.flatten(2).transpose(1, 2)
@@ -379,8 +379,8 @@ def propagation(f: torch.Tensor, flot: torch.Tensor, sd: dict, rayon: int, r: Re
 
 
 def agrandit(flot: torch.Tensor, f: torch.Tensor, sd: dict, r: Recette, facteur: int = 4) -> torch.Tensor:
-    """Agrandissement convexe ×4 : conv 3 × 3 (130 -> 256, Relu) puis 1 × 1 (256 -> 144), softmax sur 9 voisins par
-    sous-pixel, somme pondérée du flot ×4 (zéros hors de l'image). Le flot reste en f32 hors de la convolution."""
+    """Convex ×4 upsampling: 3 × 3 conv (130 -> 256, Relu) then 1 × 1 (256 -> 144), softmax over 9 neighbours per
+    sub-pixel, weighted sum of the ×4 flow (zeros outside the image). The flow stays in f32 outside the convolution."""
     b, _, h, w = flot.shape
     x = torch.cat([stocke(flot, r), f], 1)
     m = stocke(F.relu(conv(x, sd["upsampler.0.weight"], sd["upsampler.0.bias"], 1, 1, r, "up0")), r)
@@ -397,7 +397,7 @@ ECART = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 
 @torch.inference_mode()
 def gmflow(img0: torch.Tensor, img1: torch.Tensor, sd: dict, r: Recette) -> torch.Tensor:
-    """GMFlow(img0, img1, pred_bidir_flow=True) découpé : rend [2B, 2, H, W] (0 -> 1 puis 1 -> 0), en f32."""
+    """GMFlow(img0, img1, pred_bidir_flow=True) split: returns [2B, 2, H, W] (0 -> 1 then 1 -> 0), in f32."""
     x = stocke((torch.cat([img0, img1], 0) - MOYENNE) / ECART, r)
     grossier, fin = squelette(x, sd, r)
     b = img0.shape[0]

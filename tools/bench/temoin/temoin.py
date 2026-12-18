@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Témoin d'un changement du backend NVIDIA : exports sans perte d'un clip, avant / après, comparés.
+"""Witness of an NVIDIA backend change: lossless exports of a clip, before / after, compared.
 
-Un même binaire du lecteur, deux modules (le backend d'avant et celui d'après, échangés à côté du binaire) :
-seul le backend change, le reste de la chaîne est identique. Chaque interpolation (rife, drba, gmfss) est
-exportée par les deux modules ; RIFE et DistilDRBA se jugent au bit (framemd5), GMFSS, non déterministe
-(atomiques), au PSNR contre son propre bruit (deux lancements du module d'avant).
+The same player binary, two modules (the backend before and the one after, swapped next to the binary): only the
+backend changes, the rest of the chain is identical. Each interpolation (rife, drba, gmfss) is exported by both
+modules; RIFE and DistilDRBA are judged to the bit (framemd5), GMFSS, non-deterministic (atomics), by PSNR against
+its own noise (two runs of the module before).
 
-  temoin.py --lecteur build/…/src/app/kirari --avant avant.so --apres apres.so \\
-            --donnees <dossier de réglages> --clip clip.mkv [--sortie dossier] [--interp rife,drba,gmfss]
+  temoin.py --lecteur build/…/src/app/kirari --avant before.so --apres after.so \\
+            --donnees <settings folder> --clip clip.mkv [--sortie folder] [--interp rife,drba,gmfss]
 
-Chaque export doit avoir tourné sur le moteur attendu (--moteur, cuda par défaut) : sinon, si le verdict des noyaux
-envoie la chaîne sur Vulkan, les deux exports sont Vulkan et « identiques au bit » ne prouve rien. Le journal du
-lancement doit nommer ce moteur dans la ligne « export : » (le SPAN de la chaîne, « · cuda · », ou DistilDRBA
-« Direct CUDA ») et ne pas dire « la chaîne passe sur » : la chaîne des réglages garde donc SPAN, ou DistilDRBA direct.
+Each export must have run on the expected engine (--moteur, cuda by default): otherwise, if the kernel verdict
+sends the chain to Vulkan, both exports are Vulkan and "bit-identical" proves nothing. The run's log must name
+that engine in the "export : " line (the chain's SPAN, " · cuda · ", or DistilDRBA "Direct CUDA") and not say
+"la chaîne passe sur": the settings' chain therefore keeps SPAN, or direct DistilDRBA.
 
-Le dossier de réglages est recopié pour chaque lancement (play.toml, settings.toml : la chaîne voulue). Le
-verdict du RIFE natif est gardé par identité de code (verdict/rife_native_verdict.h) : un changement qui ne
-touche pas le code de RIFE le reprend tel quel. Les lancements se sérialisent sur le verrou du banc GPU
-(--verrou), comme les autres bancs.
+The settings folder is copied for each run (play.toml, settings.toml: the wanted chain). The native RIFE verdict is
+kept by code identity (verdict/rife_native_verdict.h): a change that does not touch RIFE's code reuses it as is.
+The runs are serialised on the GPU bench lock (--verrou), like the other benches.
 """
 import argparse
 import os
@@ -29,7 +28,7 @@ import tempfile
 
 
 def moteur_refuse(journal, moteur):
-    """La raison pour laquelle ce journal ne prouve pas un export sur le moteur voulu, ou None."""
+    """The reason why this log does not prove an export on the wanted engine, or None."""
     if "verdict des noyaux : la chaîne passe sur" in journal:
         return "le verdict des noyaux a envoyé la chaîne sur Vulkan"
     lignes = [l for l in journal.splitlines() if "export : " in l and " ; " in l]

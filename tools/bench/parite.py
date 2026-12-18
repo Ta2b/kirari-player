@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Parité Windows contre Linux (P7.10) : compare deux dossiers de banc.sh, l'un joué sous Linux, l'autre
-sous Windows, sur le même PC (double démarrage), avec les mêmes extraits et les mêmes options.
+"""Windows against Linux parity: compares two banc.sh folders, one played on Linux, the other on Windows, on the
+same PC (dual boot), with the same excerpts and the same options.
 
-  python3 -I tools/bench/parite.py DOSSIER-LINUX DOSSIER-WINDOWS
+  python3 -I tools/bench/parite.py LINUX-FOLDER WINDOWS-FOLDER
   python3 -I tools/bench/parite.py --selftest
 
-Seuils (docs/bancs.md) : par extrait, le 99e centile du temps par image sous Windows ne dépasse
-pas celui de Linux de plus de 5 %, et Windows ne perd pas plus d'images ; le temps médian, le rendu et
-l'acquisition restent à 10 % près. Sortie 1 dès qu'un seuil est franchi, pour bloquer une publication.
+Thresholds: per excerpt, the 99th percentile of the time per frame on Windows does not exceed Linux's by more than
+5 %, and Windows does not lose more frames; the median time, rendering and acquisition stay within 10 %. Exit 1 as
+soon as a threshold is crossed, to block a release.
 """
 import os
 import statistics
@@ -22,7 +22,7 @@ THRESHOLDS = [("p99_ms", 0.05), ("pertes", None), ("p50_ms", 0.10), ("render_ms"
 
 
 def gather(directory):
-    """Moyenne de chaque mesure par extrait, sur tous les tours et les deux variantes."""
+    """Mean of each measurement per excerpt, over all rounds and both variants."""
     runs = read_runs(directory)
     found = {}
     for extrait, _, _, summary in runs:

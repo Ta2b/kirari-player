@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paquets public : aucune dépendance réseau ni construction du lecteur."""
+"""Public package: no network dependency and no build of the player."""
 from pathlib import Path
 import os
 import subprocess

@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Les mires des séances de sonde (chantier 8.1 et 8.12) : deux fichiers à lire en plein écran, une mire par
-chapitre.
+"""Test patterns for probe sessions: two files to play full screen, one pattern per chapter.
 
-  patterns.py DOSSIER [--size 2560x1440] [--seconds 6] [--fps 24]
-      écrit DOSSIER/patterns-hdr10.mkv et DOSSIER/patterns-sdr.mkv (ffmpeg et libx265 requis)
+  patterns.py FOLDER [--size 2560x1440] [--seconds 6] [--fps 24]
+      writes FOLDER/patterns-hdr10.mkv and FOLDER/patterns-sdr.mkv (ffmpeg and libx265 required)
   patterns.py --selftest
 
-patterns-hdr10.mkv : HEVC 10 bits, PQ BT.2020, plage limitée.
-  - fenêtres centrées de 2, 10, 25, 50 et 100 % de l'aire, à 203, 400, 766 et 1 000 nits de contenu, sur noir ;
-  - gris 18 % (26 nits, BT.2408) au centre, dans un cadre clair à 1 000 nits qui couvre 0 à 60 % de l'aire
-    (l'ABL du panneau : le gris doit rester stable à 3 %).
-patterns-sdr.mkv : HEVC 8 bits, BT.709, plage limitée : blanc, gris 25/50/75 %, peau sRGB 255/224/196, en
-plein écran.
+patterns-hdr10.mkv: 10-bit HEVC, PQ BT.2020, limited range.
+  - centred windows of 2, 10, 25, 50 and 100 % of the area, at 203, 400, 766 and 1,000 content nits, on black;
+  - 18 % grey (26 nits, BT.2408) in the centre, in a bright 1,000-nit frame covering 0 to 60 % of the area
+    (the panel's ABL: the grey must stay stable within 3 %).
+patterns-sdr.mkv: 8-bit HEVC, BT.709, limited range: white, grey 25/50/75 %, sRGB skin 255/224/196, full
+screen.
 
-Lecture : kirari play patterns-hdr10.mkv --fullscreen --mute --no-resume --data-dir=/tmp/kirari-probe, pause à
-chaque chapitre, sonde au centre (protocole : docs/decisions.md).
+Playback: kirari play patterns-hdr10.mkv --fullscreen --mute --no-resume --data-dir=/tmp/kirari-probe, pause at
+each chapter, probe in the centre.
 """
 import argparse
 import math
@@ -48,7 +47,7 @@ def limited10(e):
 
 
 def ycbcr709_limited8(r, g, b):
-    """Codes sRGB 8 bits (déjà gamma) vers Y'CbCr BT.709 plage limitée 8 bits."""
+    """8-bit sRGB codes (already gamma) to 8-bit limited-range BT.709 Y'CbCr."""
     rp, gp, bp = r / 255.0, g / 255.0, b / 255.0
     y = 0.2126 * rp + 0.7152 * gp + 0.0722 * bp
     cb = (bp - y) / 1.8556
@@ -57,7 +56,7 @@ def ycbcr709_limited8(r, g, b):
 
 
 def window_rect(width, height, area):
-    """Rectangle centré, aux proportions de l'image, de la fraction d'aire donnée (en pixels pairs)."""
+    """Centred rectangle, with the image's proportions, of the given fraction of the area (in even pixels)."""
     side = math.sqrt(area)
     w = max(2, int(round(width * side / 2)) * 2)
     h = max(2, int(round(height * side / 2)) * 2)

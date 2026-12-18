@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Ce que coûte à l'image un instant déduit du milieu de la paire plutôt qu'estimé par RIFE à cet instant, selon le
-mouvement de la paire (processeur, ONNX Runtime).
+"""What a time point derived from the pair's middle costs the image, rather than estimated by RIFE at that time
+point, depending on the pair's motion (processor, ONNX Runtime).
 
-  python3 -I tools/bench/qualite/rife_instants.py --video EXTRAIT_1080P.mkv --reseau rife_v4.22_lite.onnx
+  python3 -I tools/bench/qualite/rife_instants.py --video EXCERPT_1080P.mkv --reseau rife_v4.22_lite.onnx
 
-Le lecteur estime le milieu de chaque paire ; sous kSingleRunMotion720 (15 px à 720p), les autres instants s'en
-déduisent (warp_blend_at : chaque point en ligne droite, masque déplacé par la loi de mélange), au-dessus RIFE
-repasse à chaque instant. Ce banc mesure, sur un vrai épisode, l'écart entre les deux, paire par paire : dans une
-suite de quatre images 1080p qui diffèrent toutes (k à k+3, l'anime animé « en uns »), k et k+3 forment la paire,
-k+1 et k+2 sont les vérités à t = 1/3 et 2/3. Le mouvement est estimé à 720p (kRifeMotionHeight) puis remonté en
-1080p, comme dans rife_taille.py. Pour chaque instant : PSNR de RIFE à l'instant et de l'instant déduit du milieu
-contre la vraie image, et pire bloc 64 × 64. Le déplacement que la déduction prolonge vaut 2·|t − ½| fois le
-mouvement de la paire (99,9e centile de |flot| au milieu, en pixels de 720p) : la colonne « prolongé ».
+The player estimates the middle of each pair; below kSingleRunMotion720 (15 px at 720p), the other time points are
+derived from it (warp_blend_at: each point in a straight line, mask moved by the blend law), above it RIFE runs
+again at each time point. This bench measures, on a real episode, the difference between the two, pair by pair:
+in a sequence of four all-different 1080p frames (k to k+3, anime animated "on ones"), k and k+3 form the pair,
+k+1 and k+2 are the truths at t = 1/3 and 2/3. The motion is estimated at 720p (kRifeMotionHeight) then brought
+up to 1080p, as in rife_taille.py. For each time point: PSNR of RIFE at the time point and of the time point
+derived from the middle against the real frame, and the worst 64 × 64 block. The displacement the derivation
+extends is 2·|t − ½| times the pair's motion (99.9th percentile of |flow| at the middle, in 720p pixels): the
+"prolongé" column.
 
-Il faut python3 avec numpy, onnx, onnxruntime, et ffmpeg. Résultats et lecture : docs/interpolation.md (Une seule
-passe RIFE par paire calme).
+Needs python3 with numpy, onnx, onnxruntime, and ffmpeg. Background: docs/interpolation.md.
 """
 import argparse
 import json
@@ -34,7 +34,7 @@ CUT = 0.12  # mean difference beyond which two frames belong to different shots 
 
 
 def estimate_at(sess, names, a, b, t, align, motion_height=rt.REFERENCE):
-    """Flot (4 plans) et masque de RIFE à t, remontés à la taille des deux images."""
+    """RIFE's flow (4 planes) and mask at t, brought up to the size of the two frames."""
     _, height, width = a.shape
     sh = min(motion_height, height)
     sw = min(width, max(2, int(round(width * sh / height / 2)) * 2))
@@ -58,7 +58,7 @@ def estimate_at(sess, names, a, b, t, align, motion_height=rt.REFERENCE):
 
 
 def blend_at(a, b, flow, mask, t):
-    """warp_blend_at (kernels/spec/warp.h) : l'instant t depuis le mouvement du milieu."""
+    """warp_blend_at (kernels/spec/warp.h): time point t from the middle's motion."""
     mx = (1 - t) * flow[0] + t * flow[2]
     my = (1 - t) * flow[1] + t * flow[3]
     planes = rt.warp(np.concatenate([flow, mask]), -mx, -my)  # flow and mask read where the point was at the
@@ -71,7 +71,7 @@ def blend_at(a, b, flow, mask, t):
 
 
 def quadruples(frames, count):
-    """count suites k..k+3 d'images toutes différentes, d'un même plan, réparties dans l'extrait."""
+    """count sequences k..k+3 of all-different frames of one shot, spread over the excerpt."""
     from sources import differs
     cand = []
     for k in range(len(frames) - 3):

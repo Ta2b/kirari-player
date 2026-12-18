@@ -1,39 +1,38 @@
 #!/usr/bin/env python3
-"""Les couches d'attention de GMFlow natif rejouées telles que le C++ les lit, contre ONNX Runtime (docs/engines.md,
-PR 2).
+"""The attention layers of native GMFlow replayed as the C++ reads them, against ONNX Runtime (docs/engines.md).
 
-Les couches (poids, fenêtres, décalages, masque, plan) viennent de gmflow_attention_vide (tools/gmfss/gmflow_attention),
-qui appelle la lecture du lecteur (onnx/gmflow_attention_native.h) sur la paire ONNX. Ce script exécute une couche
-avec les arrondis des noyaux de nets/gmflow/attention.cuh :
-  - GEMM QKV : jetons et poids en FP16, sommes en f32, q, k, v écrits en FP16 (bornés à ±65504) ; en cross-attention,
-    k et v pris dans l'autre moitié du lot à l'entrée du bloc ;
-  - attention par fenêtres, jetons rangés comme le noyau les lit (fenêtre (wy, wx), jeton t à ((wy · wh + t / ww + sh)
-    mod H, (wx · ww + t mod ww + sw) mod W)), tuiles de 64 clés dans l'ordre de la fenêtre : S = q kᵀ en f32, facteur
-    et masque en base 2 (s · log2(e)/√d + masque · log2(e) entre deux régions), maximum et somme courants en f32, P
-    arrondi en FP16 avant P · V (sommes f32), O · (1/l) arrondi en FP16 ;
-  - fusion en FP16 à sommes f32, LayerNorm en f32 (moyenne, puis variance des écarts), résiduel en f32, une écriture
-    FP16.
-Le contrôle f32 ne fait aucun arrondi : sur les couches lues dans la paire FP32, il doit rendre ONNX Runtime FP32 à
-l'ordre des sommes près (poids rangés, fenêtres, décalage, masque, cible de la cross, résiduel). La référence « nœud
-par nœud » arrondit en FP16 la sortie de chaque nœud du graphe (q, k, v, scores, scores / √d avec √d en FP16, masque,
-softmax, P · V, fusion, LayerNorm, somme), ce que ferait un moteur FP16 qui ne fond rien.
+The layers (weights, windows, shifts, mask, plan) come from gmflow_attention_vide (tools/gmfss/gmflow_attention),
+which calls the player's reader (onnx/gmflow_attention_native.h) on the ONNX pair. This script runs a layer with
+the roundings of the kernels of nets/gmflow/attention.cuh:
+  - QKV GEMM: tokens and weights in FP16, sums in f32, q, k, v written in FP16 (clamped to ±65504); in
+    cross-attention, k and v taken from the other half of the batch at the block's input;
+  - window attention, tokens ordered as the kernel reads them (window (wy, wx), token t at ((wy · wh + t / ww + sh)
+    mod H, (wx · ww + t mod ww + sw) mod W)), tiles of 64 keys in window order: S = q kᵀ in f32, factor and mask in
+    base 2 (s · log2(e)/√d + mask · log2(e) between two regions), running maximum and sum in f32, P rounded to FP16
+    before P · V (f32 sums), O · (1/l) rounded to FP16;
+  - merge in FP16 with f32 sums, LayerNorm in f32 (mean, then variance of the deviations), residual in f32, one FP16
+    write.
+The f32 control does no rounding: on the layers read from the FP32 pair, it must return ONNX Runtime FP32 up to the
+order of the sums (ordered weights, windows, shift, mask, cross target, residual). The "node by node" reference
+rounds the output of each graph node to FP16 (q, k, v, scores, scores / √d with √d in FP16, mask, softmax, P · V,
+merge, LayerNorm, sum), which is what an FP16 engine that fuses nothing would do.
 
-Entrées et sorties des couches : la paire FP32 exécutée par ONNX Runtime (CPU) sur de vraies paires d'images de
-data/calibration/calibration.mkv (deux images à 2/24 s d'écart, 1280 × 720 complétées à 768 comme la chaîne : GMFlow
-sur 640 × 384, fenêtres de 40 × 24 = 960 jetons au huitième et de 20 × 12 = 240 au quart). Chaque couche part de son
-entrée FP32 arrondie en FP16 (ce que le natif aurait stocké) et se compare à sa sortie FP32 : self, la sortie de la
-couche (source + LN) ; cross, le message LN que lit le MLP.
+Inputs and outputs of the layers: the FP32 pair run by ONNX Runtime (CPU) on real image pairs from
+data/calibration/calibration.mkv (two images 2/24 s apart, 1280 × 720 padded to 768 like the chain: GMFlow on
+640 × 384, windows of 40 × 24 = 960 tokens at the eighth and of 20 × 12 = 240 at the quarter). Each layer starts
+from its FP32 input rounded to FP16 (what the native one would have stored) and is compared with its FP32 output:
+self, the layer's output (source + LN); cross, the LN message the MLP reads.
 
     cmake -S tools/gmfss/gmflow_attention -B build/gmflow_attention && cmake --build build/gmflow_attention
     build/gmflow_attention/gmflow_attention_vide paire_fp32.onnx attn32
     build/gmflow_attention/gmflow_attention_vide gmfss_fortuna_union_pair.onnx attn16
     python -I tools/gmfss/gmflow_attention_emule.py --fp32 paire_fp32.onnx --plan32 attn32 --plan16 attn16 \\
-        [--paires 4] [--dump DOSSIER]
+        [--paires 4] [--dump FOLDER]
 
-paire_fp32.onnx : la paire union exportée en FP32 pur (gmflow_natif_emule.py --work DOSSIER l'écrit). --dump écrit,
-pour le contrôle du banc (gmflow_attention_banc --check DOSSIER), l'entrée FP16, la sortie émulée FP16 et la sortie
-FP32 de chaque couche mesurée sur la première paire, et leur liste dans DOSSIER/banc.txt (« échelle couche lot
-hauteur largeur préfixe »).
+paire_fp32.onnx: the union pair exported in pure FP32 (gmflow_natif_emule.py --work FOLDER writes it). --dump
+writes, for the bench's check (gmflow_attention_banc --check FOLDER), the FP16 input, the emulated FP16 output and
+the FP32 output of each layer measured on the first pair, and their list in FOLDER/banc.txt ("échelle couche lot
+hauteur largeur préfixe").
 """
 
 from __future__ import annotations
@@ -79,7 +78,7 @@ class Plan:
 
 
 def lit_plan(prefixe: str) -> Plan:
-    """Le plan vidé par gmflow_attention_vide : PREFIXE.txt et les poids float32 de PREFIXE.bin."""
+    """The plan dumped by gmflow_attention_vide: PREFIX.txt and the float32 weights of PREFIX.bin."""
     poids = np.fromfile(prefixe + ".bin", dtype="<f4")
     p = Plan()
     for ligne in Path(prefixe + ".txt").read_text().splitlines():
@@ -97,12 +96,12 @@ def lit_plan(prefixe: str) -> Plan:
 
 
 def f16(x: torch.Tensor) -> torch.Tensor:
-    """Une valeur f32 telle qu'un noyau l'écrit en FP16 (bornée au plus grand fini, comme to_half2)."""
+    """An f32 value as a kernel writes it in FP16 (clamped to the largest finite, like to_half2)."""
     return x.clamp(-FP16_MAX, FP16_MAX).half().float()
 
 
 def fenetres(h: int, w: int, s: int, decale: bool) -> tuple[torch.Tensor, torch.Tensor]:
-    """Les jetons de chaque fenêtre dans l'ordre du noyau (token_of) : indices dans l'image [s², L] et régions."""
+    """The tokens of each window in the kernel's order (token_of): indices in the image [s², L] and regions."""
     wh, ww = h // s, w // s
     sh, sw = (wh // 2, ww // 2) if decale else (0, 0)
     fen, t = np.arange(s * s), np.arange(wh * ww)
@@ -116,7 +115,7 @@ def fenetres(h: int, w: int, s: int, decale: bool) -> tuple[torch.Tensor, torch.
 
 
 def attention(q, k, v, regions, plan: Plan, arrondi: bool) -> torch.Tensor:
-    """L'attention fondue sur des fenêtres [N, L, 128] : tuiles de 64 clés, softmax en ligne en base 2."""
+    """Fused attention on windows [N, L, 128]: tiles of 64 keys, online softmax in base 2."""
     r = f16 if arrondi else (lambda x: x)
     echelle, masque = plan.scale * LOG2E, plan.masque * LOG2E
     n, longueur, _ = q.shape
@@ -138,7 +137,7 @@ def attention(q, k, v, regions, plan: Plan, arrondi: bool) -> torch.Tensor:
 
 def couche_native(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, h: int, w: int, s: int,
                   arrondi: bool) -> torch.Tensor:
-    """Une couche comme les noyaux : src, cles [lot, h · w, 128] (déjà au format de stockage) ; rend la sortie."""
+    """A layer like the kernels: src, keys [batch, h · w, 128] (already in the storage format); returns the output."""
     r = f16 if arrondi else (lambda x: x)
     lot = src.shape[0]
     kv = torch.roll(cles, -(lot // 2), 0) if c.cross else cles  # batch b reads (b + batch/2) mod batch
@@ -159,7 +158,7 @@ def couche_native(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, 
 
 def couche_noeuds(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, h: int, w: int,
                   s: int) -> torch.Tensor:
-    """Le graphe FP16 nœud par nœud : chaque sortie de nœud arrondie en FP16 (softmax en f32 sur des scores FP16)."""
+    """The FP16 graph node by node: each node output rounded to FP16 (softmax in f32 on FP16 scores)."""
     lot = src.shape[0]
     kv = torch.roll(cles, -(lot // 2), 0) if c.cross else cles
     poids = f16(c.qkv)
@@ -179,7 +178,7 @@ def couche_noeuds(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, 
 
 
 def noms(graphe: onnx.ModelProto, echelle: int, bloc: int) -> dict:
-    """Les tenseurs du bloc à l'échelle : entrée x, sortie de la self, message de la cross."""
+    """The block's tensors at the scale: input x, output of the self, message of the cross."""
     sfx = "" if echelle == 0 else "_1"
     lecteurs: dict[str, list] = {}
     for n in graphe.graph.node:
@@ -193,7 +192,7 @@ def noms(graphe: onnx.ModelProto, echelle: int, bloc: int) -> dict:
 
 
 def images(instant: float) -> np.ndarray:
-    """frames [1, 6, 768, 1280] : deux images de la vidéo à 2/24 s d'écart, complétées en recopiant le bord."""
+    """frames [1, 6, 768, 1280]: two images of the video 2/24 s apart, padded by copying the edge."""
     hu = LARGEUR * 9 // 16
     out = []
     for t in (instant, instant + 2 / 24):

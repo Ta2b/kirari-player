@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Complexité des fonctions de src/ (P5.15) : sous CCN 25 et 120 lignes, mesurées par lizard.
+"""Complexity of the functions of src/: under CCN 25 and 120 lines, measured by lizard.
 
-Les fonctions qui dépassent déjà sont listées dans complexity-baseline.txt avec leur mesure : elles ne peuvent
-que baisser. Une nouvelle fonction au-delà des bornes, ou une fonction listée qui grossit, est refusée. Une
-fonction découpée sous les bornes se retire de la liste (--update la réécrit).
+The functions that already exceed them are listed in complexity-baseline.txt with their measurement: they can only
+go down. A new function beyond the bounds, or a listed function that grows, is refused. A function split below the
+bounds is removed from the list (--update rewrites it).
 """
 import csv
 import os
@@ -28,8 +28,8 @@ def lizard_rows(root, targets):
 
 
 def cuda_rows():
-    """Les .cu et .cuh de src/ (le backend CUDA), que lizard ne lit pas sous leur extension : copiés en .cpp
-    dans un dossier temporaire qui garde les chemins, mesurés, puis renommés comme à l'origine (B28-06)."""
+    """The .cu and .cuh files of src/ (the CUDA backend), which lizard does not read under their extension: copied
+    as .cpp into a temporary folder that keeps the paths, measured, then renamed as originally."""
     files = subprocess.run(["git", "ls-files", "-z", "--", "src/*.cu", "src/*.cuh"], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split("\0")
     files = [f for f in files if f]

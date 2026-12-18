@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Les failles connues des bibliothèques livrées qui lisent des octets venus du dehors (A35-01) : FFmpeg, libass,
-dav1d, FreeType, HarfBuzz, fribidi, zlib, SDL, libplacebo. Chaque version livrée est ramenée à son commit, puis
-demandée à OSV (https://osv.dev), qui range les avis de sécurité (CVE, OSS-Fuzz) par commits touchés.
+"""Known vulnerabilities of the shipped libraries that read bytes from outside: FFmpeg, libass, dav1d, FreeType,
+HarfBuzz, fribidi, zlib, SDL, libplacebo. Each shipped version is brought back to its commit, then asked of OSV
+(https://osv.dev), which files security advisories (CVE, OSS-Fuzz) by affected commits.
 
   tools/ci/deps_vulns.py
 
-Versions lues : tools/deps/linux-from-source.sh (Linux), les ports de vcpkg.json (l'override avant la baseline : c'est lui que Windows livre) et ports/libass
-(Windows) ; libdav1d et libsvtav1enc du paquet Linux viennent d'Ubuntu 24.04 (APT_PLAYER de versions.env) :
-leur version installée est demandée à dpkg, puis à OSV dans l'écosystème Ubuntu. Les avis écartés exprès, avec leur raison, sont dans
-tools/ci/deps-vulns-ignore.txt. Écrit un tableau Markdown ; code 0 si rien n'est ouvert, 1 sinon.
+Versions read: tools/deps/linux-from-source.sh (Linux), the ports of vcpkg.json (the override before the baseline:
+it is what Windows ships) and ports/libass (Windows); libdav1d and libsvtav1enc of the Linux package come from
+Ubuntu 24.04 (APT_PLAYER of versions.env): their installed version is asked of dpkg, then of OSV in the Ubuntu
+ecosystem. The advisories set aside on purpose, with their reason, are in tools/ci/deps-vulns-ignore.txt. Writes a
+Markdown table; code 0 if nothing is open, 1 otherwise.
 """
 import json
 import re
@@ -70,7 +71,7 @@ def ubuntu_version(package):
 
 
 def shipped():
-    """(composant, version, origine, requête OSV) de chaque bibliothèque livrée ; requête None : introuvable."""
+    """(component, version, origin, OSV query) of each shipped library; query None: not found."""
     out = []
     script = (ROOT / "tools/deps/linux-from-source.sh").read_text()
     for name, url, ref, commit in re.findall(r'^  "(\S+) (https://\S+) (\S+) ([0-9a-f]{40})"$', script, re.M):

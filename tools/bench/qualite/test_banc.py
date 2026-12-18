@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests du banc de qualité, sans modèle livré ni vidéo : python3 -I tools/bench/qualite/test_banc.py"""
+"""Tests of the quality bench, without a shipped model or video: python3 -I tools/bench/qualite/test_banc.py"""
 import json
 import os
 import sys
@@ -39,7 +39,7 @@ def save(nodes, inputs, outputs, initializers, folder, name):
 
 
 def fake_rife(folder, planes=11):
-    """Un « RIFE » FP16 qui rend (a + b) × gain : assez pour suivre l'entrée, la fenêtre et la précision."""
+    """An FP16 "RIFE" that returns (a + b) × gain: enough to follow the input, the window and the precision."""
     def const(name, values):
         return numpy_helper.from_array(np.array(values, np.int64), name)
 
@@ -53,7 +53,7 @@ def fake_rife(folder, planes=11):
 
 
 def fake_drba(folder):
-    """Un « DistilDRBA » FP16 : la somme des images du centre des deux paires (plans 3 à 5 et 0 à 2)."""
+    """An FP16 "DistilDRBA": the sum of the centre frames of the two pairs (planes 3 to 5 and 0 to 2)."""
     def const(name, values):
         return numpy_helper.from_array(np.array(values, np.int64), name)
 
@@ -301,11 +301,11 @@ class RifeInstants(unittest.TestCase):
 
 class Scintillement(unittest.TestCase):
     def test_plans_coupes_fondus_et_porte(self):
-        """Un panoramique de 3 px par image (12 images), une coupe, un dessin tenu qui finit en fondu (12 images).
-        La sortie « calme » tremble moins que la « vive » : elle doit gagner chaque plan, la coupe fermer le premier
-        et le fondu être exclu. Le flux est exact (0 ou 3 px, le meilleur des deux), lu par lots de 10 images. Puis :
-        une sortie décalée d'une image est refusée, une plus courte signalée, et le fichier d'un faux nvof_dump (le
-        format S10.5, aller puis retour) recale le panoramique au point près, la grille de 4 tombant sur ses blocs."""
+        """A pan of 3 px per frame (12 frames), a cut, a held drawing ending in a fade (12 frames). The "calme"
+        output shakes less than the "vive" one: it must win every shot, the cut must close the first and the fade
+        be excluded. The flow is exact (0 or 3 px, the better of the two), read in batches of 10 frames. Then: an
+        output shifted by one frame is refused, a shorter one reported, and the file of a fake nvof_dump (S10.5
+        format, forward then backward) aligns the pan exactly, the grid of 4 falling on its blocks."""
         rng = np.random.default_rng(1)
         tex = [scintillement.box(rng.uniform(0, 255, (60, 160)).astype(np.float32), 2) for _ in range(2)]
         refs = [tex[0][5:45, 3 * n:3 * n + 64] for n in range(12)]
@@ -360,8 +360,9 @@ class Scintillement(unittest.TestCase):
 
 class TuilesPanoramique(unittest.TestCase):
     def test_camera_reelle_ou_fantome(self):
-        """Une texture lisse qui glisse de 0,6 px par image : 0,6 lu à 0,03 près, direction cohérente, translation
-        directe égale à la somme. La même texture tenue sous du bruit : rien ne bouge, direction incohérente."""
+        """A smooth texture sliding by 0.6 px per frame: 0.6 read within 0.03, consistent direction, direct
+        translation equal to the sum. The same texture held under noise: nothing moves, inconsistent
+        direction."""
         rng = np.random.default_rng(2)
         tex = scintillement.box(rng.uniform(0, 255, (96, 128)), 3).astype(np.float64)
         rgb = np.repeat(tex[..., None], 3, 2)
@@ -376,8 +377,8 @@ class TuilesPanoramique(unittest.TestCase):
         self.assertLess(cam["norme_mediane"], 0.05)
 
     def test_decalage_entier_exact_et_porte(self):
-        """Un réseau qui double chaque pixel commute avec un décalage entier : les reprises décalées de 2δ y sont
-        exactes, la reprise sans décalage non."""
+        """A network that doubles each pixel commutes with an integer shift: reuses shifted by 2δ are exact
+        there, the reuse without a shift is not."""
         class Double:
             def upscale(self, img):
                 return np.repeat(np.repeat(img, 2, axis=1), 2, axis=2)
@@ -395,9 +396,9 @@ class TuilesPanoramique(unittest.TestCase):
 
 class TuilesControle(unittest.TestCase):
     def test_sortie_composee(self):
-        """Un réseau qui double chaque pixel, quatre images de 128 × 64 (grille de 2 × 4 tuiles de 64 × 16) : une
-        reprise d'une image identique, puis des tuiles qui couvrent le changement, sont exactes ; des tuiles qui
-        le manquent laissent l'écart du changement, au pire bloc comme en moyenne."""
+        """A network that doubles each pixel, four frames of 128 × 64 (grid of 2 × 4 tiles of 64 × 16): a reuse
+        of an identical frame, then tiles that cover the change, are exact; tiles that miss it leave the
+        change's difference, in the worst block as on average."""
         class Double:
             def upscale(self, img):
                 return np.repeat(np.repeat(img, 2, axis=1), 2, axis=2)
@@ -428,9 +429,9 @@ class TuilesControle(unittest.TestCase):
             self.assertEqual(missed[2][1:], ("C", 8, 0.0, 0.0))
 
     def test_scintillement(self):
-        """Le flux du PC (un vecteur de 1 pixel vers la droite) agrandi à la sortie en vaut 2. Sur dix images d'un
-        décor qui glisse d'un pixel par image, avec un grain qui change à chaque image : une tuile figée ne tient
-        pas la porte, la même suite la tient, une suite qui tremble de plus ne la tient pas."""
+        """The PC's flow (a vector of 1 pixel to the right) upscaled to the output is worth 2. Over ten frames of a
+        background sliding by one pixel per frame, with grain that changes on every frame: a frozen tile does not
+        pass the gate, the same sequence passes it, a sequence that shakes more does not."""
         class Double:
             def upscale(self, img):
                 return np.repeat(np.repeat(img, 2, axis=1), 2, axis=2)

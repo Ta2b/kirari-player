@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Single bench of native FP16 SPAN (docs/engines.md): for each model, TensorRT FP16 (trtexec, CUDA graph)
 # against our native FP16 kernels (kirari_span_fp8_run, CUDA graph), in ABAB, the native ones in f32, and the
-# band sweep (docs/engines.md, "Bands"): the player's default (128 lines, or 64 if the L2 cannot hold them) in
-# ABAB, then without bands and at other heights ($BANDS). Forced shared weights, with and without ("Shared
-# weights", --shared-weights and --no-shared-weights; the default takes them at 48 channels), go in the same
-# rounds as the default, in reverse order every other round; forced Winograd ("Winograd", --winograd: the 3×3
-# of the 64-channel blocks) too. The table of times ends up in $OUT/resume.md.
+# band sweep: the player's default (128 lines, or 64 if the L2 cannot hold them) in ABAB, then without bands and
+# at other heights ($BANDS). Forced shared weights, with and without (--shared-weights and --no-shared-weights;
+# the default takes them at 48 channels), go in the same rounds as the default, in reverse order every other
+# round; forced Winograd (--winograd: the 3×3 of the 64-channel blocks) too. The table of times ends up in $OUT/resume.md.
 #
 # The PC only does the times: correctness is judged on the processor, in the cloud. With EXPORT=FOLDER, the
 # bench writes for each model, in FOLDER/<model>/, the model, the input and one output of each mode (f16 at

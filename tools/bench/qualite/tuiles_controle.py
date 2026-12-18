@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""Le contrôle des tuiles de SPAN (--span-tiles-check) rejoué sur processeur : la sortie que les tuiles composent
-contre un calcul complet, image par image, sur les décisions écrites par tuiles_rejeu --masques.
+"""SPAN's tile check (--span-tiles-check) replayed on the processor: the output the tiles compose against a full
+computation, frame by frame, on the decisions written by tuiles_rejeu --masques.
 
-  build/tuiles_rejeu/tuiles_rejeu --diviseur 2 --masques MASQUES < taches.tsv  # le lecteur (tuiles par défaut)
-  python3 -I tools/bench/qualite/tuiles_controle.py --dossier EXTRAIT --masques MASQUES \\
+  build/tuiles_rejeu/tuiles_rejeu --diviseur 2 --masques MASKS < taches.tsv  # the player (default tiles)
+  python3 -I tools/bench/qualite/tuiles_controle.py --dossier EXCERPT --masques MASKS \\
       --modele tools/upscale/models/2x_ArtCNN_C4F32_rgb_fp16.onnx [--diviseur 2] [--images 80] [--scintillement]
 
-EXTRAIT : un dossier de flux-carte (k.y, lumas 8 bits du flux, et taches.tsv pour la taille). Le réseau 2× (SPAN
-du lecteur ou tout réseau 2× à trois plans) agrandit chaque luma, répétée sur trois plans. La sortie composée
-suit les décisions : une tuile calculée y prend la sortie complète de l'image (une tuile du cœur est exactement
-celle d'un calcul complet, kernels/spec/span_tiles.h) ; une tuile reprise y garde la sortie de l'image où elle a
-été calculée pour la dernière fois. Écarts comme la porte des tuiles : pire bloc 16 × 16 de la sortie (écart
-moyen des trois plans, niveaux 8 bits) et écart moyen, pour chaque image reprise entière (R) ou par tuiles (T) ;
-porte : pire bloc sous 1 niveau, et l'écart moyen des images par tuiles face à celui des reprises entières (la
-tolérance du lot A).
+EXCERPT: a flux-carte folder (k.y, 8-bit flow lumas, and taches.tsv for the size). The 2× network (the player's
+SPAN or any three-plane 2× network) upscales each luma, repeated over three planes. The composed output follows
+the decisions: a computed tile takes the frame's full output there (a core tile is exactly that of a full
+computation, kernels/spec/span_tiles.h); a reused tile keeps the output of the frame where it was last computed.
+Differences like the tiles' gate: worst 16 × 16 block of the output (mean difference of the three planes, 8-bit
+levels) and mean difference, for each frame reused whole (R) or by tiles (T); gate: worst block below 1 level,
+and the mean difference of frames by tiles against that of whole reuses (the whole-frame reuse's tolerance).
 
---scintillement : la porte de stabilité des tuiles (docs/engines.md), que le PC ne peut pas mesurer (l'export,
-seule sortie que lit scintillement.py, ne passe jamais par tuiles). Les deux suites, calculée entière et composée, se
-mesurent comme deux exports par scintillement.run, la source étant la luma agrandie et le flux celui que le PC a
-exporté (k.flux, nvof_dump --one-way : l'aller seulement, sans le contrôle aller-retour ; le masque « sûr » reste
-celui du recalage de la source). Porte : pas plus de scintillement avec les tuiles, plan par plan.
+--scintillement: the tiles' stability gate (docs/engines.md), which the PC cannot measure (the export, the only
+output scintillement.py reads, never goes through tiles). The two sequences, computed whole and composed, are
+measured like two exports by scintillement.run, the source being the upscaled luma and the flow the one the PC
+exported (k.flux, nvof_dump --one-way: forward only, without the round-trip check; the "safe" mask stays that of
+the source's alignment). Gate: no more flicker with the tiles, shot by shot.
 
-Écarts au lecteur : la luma du flux (réduite d'un facteur D) au lieu du RGB de travail, et un autre réseau que
-SPAN s'il est donné. Ce qui compte est l'écart d'une sortie reprise à celle d'un calcul complet, que fait l'écart
-des entrées (glissement, grain, dessin) ; le contrôle final reste celui du PC, sur SPAN et le RGB de travail.
+Differences from the player: the flow luma (reduced by a factor D) instead of the working RGB, and another network
+than SPAN if one is given. What counts is the difference of a reused output to that of a full computation, which
+the difference of the inputs makes (slide, grain, drawing); the final check stays the PC's, on SPAN and the
+working RGB.
 """
 import argparse
 import functools
@@ -45,7 +45,7 @@ def frame_size(folder):
 
 
 def gate(full, composed):
-    """Pire bloc et écart moyen, en niveaux."""
+    """Worst block and mean difference, in levels."""
     err = np.abs(full - composed).mean(axis=0) * 255.0
     h, w = err.shape[0] // BLOCK * BLOCK, err.shape[1] // BLOCK * BLOCK
     blocks = err[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).mean(axis=(1, 3))
@@ -53,20 +53,20 @@ def gate(full, composed):
 
 
 def expand(mask, cols, rows, out_h, out_w, scale):
-    """Le masque des tuiles (rows × cols) en pixels de sortie ; scale : pixels de sortie par pixel de travail."""
+    """The tiles' mask (rows × cols) in output pixels; scale: output pixels per working pixel."""
     tw, th = round(TILE_W * scale), round(TILE_H * scale)
     big = np.repeat(np.repeat(mask.reshape(rows, cols).astype(bool), th, 0), tw, 1)
     return big[:out_h, :out_w]
 
 
 def output_luma(img):
-    """La luminance d'une sortie à trois plans égaux (la luma répétée), en niveaux 8 bits."""
+    """The luminance of an output with three equal planes (the repeated luma), in 8-bit levels."""
     return img.mean(axis=0) * 255.0
 
 
 def control(args, net, keep=None):
-    """Les écarts image par image ; keep : deux listes où ranger la luminance de chaque sortie, entière et
-    composée, image 0 comprise."""
+    """The frame-by-frame differences; keep: two lists to store the luminance of each output, whole and
+    composed, frame 0 included."""
     width, height = frame_size(args.dossier)
     work_w, work_h = width * args.diviseur, height * args.diviseur
     cols, rows = -(-(work_w // 2) // (TILE_W // 2)), -(-(work_h // 2) // (TILE_H // 2))
@@ -103,8 +103,8 @@ def control(args, net, keep=None):
 
 
 def pc_flow(folder, k, size, out_size):
-    """Le flux de la paire (k, k + 1) exporté du PC (l'aller sur la grille de k, int16 S10.5, un vecteur par bloc
-    de 4 × 4), à la taille de sortie et en pixels de sortie."""
+    """The flow of the pair (k, k + 1) exported from the PC (forward on k's grid, int16 S10.5, one vector per 4 × 4
+    block), at the output size and in output pixels."""
     from recalage import scale
 
     (w, h), (out_w, out_h) = size, out_size
@@ -117,7 +117,7 @@ def pc_flow(folder, k, size, out_size):
 
 
 def pc_flux(folder, size):
-    """Le fournisseur de flux de scintillement.run : les lots se suivent et se chevauchent d'une image."""
+    """scintillement.run's flow provider: the batches follow each other and overlap by one frame."""
     from recalage import Aligned
 
     start = [0]
@@ -137,8 +137,8 @@ def pc_flux(folder, size):
 
 
 def flicker(args, full, composed):
-    """Le scintillement des deux suites, plan par plan (scintillement.run) : le rapport, et vrai si les tuiles ne
-    scintillent plus que l'image entière sur aucun plan (à 1 % près)."""
+    """The flicker of both sequences, shot by shot (scintillement.run): the report, and true if the tiles flicker
+    no more than the whole frame on any shot (within 1 %)."""
     import scintillement
     from recalage import scale
 

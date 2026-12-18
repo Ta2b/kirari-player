@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Banc des petites cartes (docs/anime4k.md) : ce qu'Économe peut agrandir sur un iGPU ou une carte sans unités
-matricielles. Il décide kAnime4kInAuto et kLightSpanInAuto (src/chain/plan/auto_config.h).
+"""Small-card bench (docs/anime4k.md): what Economy can upscale on an iGPU or a card without matrix units. It
+decides kAnime4kInAuto and kLightSpanInAuto (src/chain/plan/auto_config.h).
 
-Deux mesures, sur le poste à mesurer (binaire livré, pas linux-prefix en Debug) :
+Two measurements, on the machine to measure (shipped binary, not linux-prefix in Debug):
 
-- Temps : chaque variante joue le même extrait en plein écran, sans interpolation (--rife=0), deux fois en
-  alternance (A, B, A, B…) ; le relevé --stats donne les images perdues et le temps GPU de l'affichage
-  (Anime4K y tourne), le profil GPU (.gpu.tsv) celui des moteurs (SPAN, ArtCNN).
-- Qualité : chaque variante exporte le même plan 1080p réduit à 540 lignes par le lecteur, puis agrandi ×2 ;
-  PSNR et SSIM contre le plan d'origine (ffmpeg). Économe (sans agrandissement) sert de repère : sa sortie
-  540 lignes est agrandie par ffmpeg (Lanczos), comme l'écran le ferait.
+- Time: each variant plays the same excerpt fullscreen, without interpolation (--rife=0), twice in alternation
+  (A, B, A, B…); the --stats record gives the dropped frames and the display's GPU time (Anime4K runs there), the
+  GPU profile (.gpu.tsv) the engines' (SPAN, ArtCNN).
+- Quality: each variant exports the same 1080p shot scaled down to 540 lines by the player, then upscaled ×2;
+  PSNR and SSIM against the original shot (ffmpeg). Economy (without upscaling) serves as the baseline: its
+  540-line output is upscaled by ffmpeg (Lanczos), as the screen would do.
 
-  python3 -I tools/bench/petits_gpu.py --video EPISODE.mkv --sortie DOSSIER \\
+  python3 -I tools/bench/petits_gpu.py --video EPISODE.mkv --sortie FOLDER \\
       [--debut 300] [--secondes 30] [--tours 2] [--kirari kirari] \\
-      [--span FICHIER.onnx] [--artcnn FICHIER.onnx] [--modele NOM=FICHIER.onnx]... [--option=--software-gpu]
+      [--span FILE.onnx] [--artcnn FILE.onnx] [--modele NAME=FILE.onnx]... [--option=--software-gpu]
   python3 -I tools/bench/petits_gpu.py --selftest
 
-Sortie : DOSSIER/resume.md (le tableau à recopier dans la PR ou docs/anime4k.md), DOSSIER/resume.json, et une
-image du milieu du plan par variante (DOSSIER/qualite/*.png) pour juger à l'œil.
+Output: FOLDER/resume.md (the table to copy into the PR or docs/anime4k.md), FOLDER/resume.json, and one frame
+from the middle of the shot per variant (FOLDER/qualite/*.png) to judge by eye.
 """
 import argparse
 import json
@@ -33,7 +33,7 @@ ARTCNN = "2x_ArtCNN_C4F32_rgb_fp16.onnx"
 
 
 def variants(args):
-    """(nom, options du lecteur) : Économe d'abord, le repère ; les autres agrandissent depuis --hauteur."""
+    """(name, player options): Economy first, the baseline; the others upscale from --hauteur."""
     out = [("econome", ["--no-upscale"]),
            ("anime4k-fast", ["--model=anime4k-fast"]),
            ("anime4k-hq", ["--model=anime4k-hq"])]
@@ -67,8 +67,8 @@ def percentile(values, p):
 
 
 def read_stats(path):
-    """Images vidéo montrées, perdues (compteurs cumulés dropped et missing de la dernière ligne, comme
-    banc_resume.py), et le temps GPU de l'affichage (µs) des images neuves."""
+    """Video frames shown, dropped (cumulative dropped and missing counters of the last line, like
+    banc_resume.py), and the display's GPU time (µs) of the new frames."""
     shown = 0
     last = None
     display = []
@@ -92,7 +92,7 @@ def read_stats(path):
 
 
 def read_engines(path):
-    """La somme des médianes des étapes des moteurs (ms par passe), du profil GPU ; 0 sans moteur."""
+    """The sum of the medians of the engines' stages (ms per pass), from the GPU profile; 0 without an engine."""
     if not os.path.exists(path):
         return 0.0
     total = 0.0
@@ -109,7 +109,7 @@ ANIME4K_LINE = re.compile(r"profil GPU · Anime4K : médiane ([0-9.]+) ms, p95 (
 
 
 def read_anime4k(log):
-    """Médiane et p95 du temps GPU des passes d'Anime4K (ms), lus au journal ; None sans elles."""
+    """Median and p95 of the GPU time of Anime4K's passes (ms), read from the log; None without them."""
     if not os.path.exists(log):
         return None
     with open(log, encoding="utf-8", errors="replace") as handle:
@@ -121,8 +121,8 @@ def read_anime4k(log):
 
 
 def schedule(plays, tours):
-    """L'ordre des lectures : un tour joue chaque variante une fois, puis le suivant (A, B, A, B…), pour que la dérive
-    thermique ou d'horloge se répartisse sur toutes les variantes au lieu de se confondre avec l'une d'elles."""
+    """The playback order: a round plays each variant once, then the next one (A, B, A, B…), so that a thermal
+    or clock drift spreads over all variants instead of being confused with one of them."""
     return [(round_, name, options) for round_ in range(1, tours + 1) for name, options in plays]
 
 

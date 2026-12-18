@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Les .cpp de src/ à analyser pour une liste de fichiers changés (clang-tidy-src.sh).
+"""The .cpp files of src/ to analyse for a list of changed files (clang-tidy-src.sh).
 
-Entrée standard : les fichiers suivis de src/ (en-têtes et .cpp), séparés par des octets nuls. Arguments : la
-racine du dépôt et le fichier qui liste, un par ligne, les chemins changés. Sortie : un .cpp par ligne, ceux qui
-ont changé et ceux qui incluent un en-tête changé, directement ou par d'autres en-têtes. Un #include "…" se lit
-relatif à src/ (« core/log.h ») ou au dossier de l'incluant (« kirari_vk_backend_spirv.h »).
+Standard input: the tracked files of src/ (headers and .cpp), separated by null bytes. Arguments: the repository
+root and the file that lists the changed paths, one per line. Output: one .cpp per line, those that changed and
+those that include a changed header, directly or through other headers. An #include "…" is read relative to src/
+("core/log.h") or to the includer's folder ("kirari_vk_backend_spirv.h").
 """
 import os
 import re

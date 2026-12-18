@@ -1,10 +1,10 @@
-"""Recalage d'une paire d'images par un flux, pour la mesure du scintillement (scintillement.py).
+"""Alignment of a pair of frames by a flow, for the flicker measurement (scintillement.py).
 
-  luma      luminance BT.709 en niveaux 8 bits ;
-  Sampler   lecture bilinéaire aux mêmes points de plusieurs images (indices et poids calculés une fois) ;
-  scale     agrandissement bilinéaire d'un champ (un flux, la grille NVOF), axe par axe ;
-  Aligned   une paire recalée vers son milieu, son masque « dans l'image », et la correction sous-pixel d'ensemble
-            (Lucas-Kanade global) qui rattrape un panoramique lent que le flux n'a pas vu.
+  luma      BT.709 luminance in 8-bit levels;
+  Sampler   bilinear read at the same points of several images (indices and weights computed once);
+  scale     bilinear upscaling of a field (a flow, the NVOF grid), axis by axis;
+  Aligned   a pair aligned towards its middle, its "inside the image" mask, and the overall sub-pixel correction
+            (global Lucas-Kanade) that catches a slow pan the flow did not see.
 """
 import functools
 
@@ -12,7 +12,7 @@ import numpy as np
 
 
 def luma(rgb):
-    """Luminance BT.709 en niveaux 8 bits, d'une image H × W × 3 en uint8 ou uint16 ou 3 × H × W dans [0, 1]."""
+    """BT.709 luminance in 8-bit levels, from an H × W × 3 image in uint8 or uint16 or 3 × H × W in [0, 1]."""
     if rgb.ndim == 3 and rgb.shape[-1] == 3:
         y = rgb.astype(np.float32) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
         return y / 257.0 if rgb.dtype == np.uint16 else y
@@ -20,7 +20,7 @@ def luma(rgb):
 
 
 def box(img, r=1):
-    """Moyenne (2r + 1) × (2r + 1), bords répétés."""
+    """(2r + 1) × (2r + 1) mean, edges repeated."""
     p = np.pad(img, r, mode="edge").astype(np.float64)
     c = np.pad(p.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     n = 2 * r + 1
@@ -29,8 +29,8 @@ def box(img, r=1):
 
 
 class Sampler:
-    """Lecture bilinéaire aux points (x, y) d'images H × W, bords répétés. Les indices et les poids se calculent une
-    fois, puis servent à chaque image lue aux mêmes points (la source et toutes les sorties)."""
+    """Bilinear read at points (x, y) of H × W images, edges repeated. Indices and weights are computed once, then
+    serve each image read at the same points (the source and all the outputs)."""
 
     def __init__(self, x, y, h, w):
         x, y = np.clip(x, 0, w - 1).astype(np.float32), np.clip(y, 0, h - 1).astype(np.float32)
@@ -50,13 +50,13 @@ class Sampler:
 
 
 def sample(img, x, y):
-    """Lecture bilinéaire de img (H × W) aux points (x, y), bords répétés."""
+    """Bilinear read of img (H × W) at points (x, y), edges repeated."""
     return Sampler(x, y, *img.shape)(img)
 
 
 @functools.lru_cache(maxsize=4)
 def grid(h, w):
-    """Les coordonnées (x, y) de chaque pixel, en lecture seule (partagées entre les paires)."""
+    """The (x, y) coordinates of each pixel, read-only (shared between pairs)."""
     g = np.mgrid[0:h, 0:w].astype(np.float32)[::-1]
     g.setflags(write=False)
     return g
@@ -70,9 +70,9 @@ def _axis(n_out, n_in, step):
 
 
 def scale(field, w, h, step=None):
-    """Un champ C × h0 × w0 au bilinéaire en C × h × w (centres demi-pixel), axe par axe. Un flux garde ses unités :
-    à multiplier. step : un point du champ pour step × step pixels (la grille NVOF, dont le dernier bloc d'une taille
-    qui n'en est pas un multiple déborde de l'image) ; sinon le champ couvre l'image."""
+    """A C × h0 × w0 field bilinearly to C × h × w (half-pixel centres), axis by axis. A flow keeps its units: to be
+    multiplied. step: one field point per step × step pixels (the NVOF grid, whose last block, for a size that is
+    not a multiple of it, overflows the image); otherwise the field covers the image."""
     _, h0, w0 = field.shape
     x0, x1, fx = _axis(w, w0, step)
     y0, y1, fy = _axis(h, h0, step)
@@ -81,7 +81,7 @@ def scale(field, w, h, step=None):
 
 
 class Aligned:
-    """Une paire recalée : warp(N, fa) face à warp(N + 1, fb) ; fb absent vaut l'identité."""
+    """An aligned pair: warp(N, fa) against warp(N + 1, fb); a missing fb is the identity."""
 
     def __init__(self, fa, fb, coherent=None):
         _, h, w = fa.shape
@@ -107,10 +107,10 @@ class Aligned:
         return sa(ya), (sb(yb) if sb else yb)
 
     def refine(self, ya, yb, steps=4, step=2):
-        """Corrige le flux d'une translation d'ensemble sous-pixel, par Lucas-Kanade global sur la source (un point sur
-        step × step), chaque image prenant la moitié de la correction. RIFE ignore les mouvements de moins d'un pixel
-        par image et NVOF est au quart de pixel : sur un panoramique lent, le reste du décalage compterait sinon comme
-        du scintillement. Rend la translation ajoutée (x, y)."""
+        """Corrects the flow by an overall sub-pixel translation, through global Lucas-Kanade on the source (one
+        point per step × step), each frame taking half of the correction. RIFE ignores motions of less than one
+        pixel per frame and NVOF works at a quarter of a pixel: on a slow pan, the rest of the offset would
+        otherwise count as flicker. Returns the added translation (x, y)."""
         total = np.zeros(2)
         for _ in range(steps):
             sub = (slice(None, None, step), slice(None, None, step))

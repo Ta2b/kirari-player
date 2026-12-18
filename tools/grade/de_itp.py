@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Écart de couleur ΔE_ITP entre deux instantanés 16 bits PQ BT.2020 (étape 2.4 du plan NVIDIA).
+"""ΔE_ITP colour difference between two 16-bit PQ BT.2020 snapshots.
 
-ΔE_ITP = 720 · ‖(ΔI, ΔT, ΔP)‖ (ITU-R BT.2124), avec T = Ct / 2 et P = Cp ; 1 est à peu près le seuil
-visible. Rendu : moyenne, p95, p99, p99,9 et maximum sur tous les pixels.
+ΔE_ITP = 720 · ‖(ΔI, ΔT, ΔP)‖ (ITU-R BT.2124), with T = Ct / 2 and P = Cp; 1 is roughly the visible threshold.
+Output: mean, p95, p99, p99.9 and maximum over all pixels.
 
-  de_itp.py A.ppm B.ppm [--max-p95 0.2] [--max-p999 3] [--heatmap carte.ppm] [--json]
-      code retour 1 si p95 dépasse --max-p95 ou p99,9 --max-p999 ; --heatmap écrit une carte 8 bits (noir 0,
-      blanc >= 2) ; --json écrit le résumé en JSON sur une ligne (tools/grade/compare_shots.sh).
+  de_itp.py A.ppm B.ppm [--max-p95 0.2] [--max-p999 3] [--heatmap map.ppm] [--json]
+      exit code 1 if p95 exceeds --max-p95 or p99.9 --max-p999; --heatmap writes an 8-bit map (black 0,
+      white >= 2); --json writes the summary as JSON on one line (tools/grade/compare_shots.sh).
 
-Les PPM viennent de `kirari play … --snapshot=FICHIER.pq.ppm --snapshot-at=S` sur une sortie HDR10
-(placebo_snapshot.cpp : P6, maximum 65535, poids fort d'abord). A : `--legacy-grade=split`, B : par défaut.
+The PPMs come from `kirari play … --snapshot=FILE.pq.ppm --snapshot-at=S` on an HDR10 output
+(placebo_snapshot.cpp: P6, maximum 65535, most significant byte first). A: `--legacy-grade=split`, B: default.
 """
 import argparse
 import json

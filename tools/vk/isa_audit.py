@@ -1,31 +1,28 @@
 #!/usr/bin/env python3
-"""Résumé de l'audit du code machine Vulkan (tests/unit/vk_backend/net_isa_audit_test.cpp).
+"""Summary of the audit of Vulkan machine code (tests/unit/vk_backend/net_isa_audit_test.cpp).
 
-Le test compile, sans rien exécuter, chaque pipeline que la lecture créerait (« [.isa_audit] », lignes
-« AUDIT| ») ou chaque candidat des grandes couches (« [.isa_audit_candidats] », lignes « CAND| »), et
-imprime les statistiques du compilateur du pilote (VK_KHR_pipeline_executable_properties). Sur RADV, ce
-sont celles d'ACO pour une carte AMD absente, par la cale drm-shim de Mesa (paquet mesa-drm-shim) :
+The test compiles, without running anything, each pipeline playback would create ("[.isa_audit]", "AUDIT|" lines)
+or each candidate of the large layers ("[.isa_audit_candidats]", "CAND|" lines), and prints the statistics of the
+driver's compiler (VK_KHR_pipeline_executable_properties). On RADV, these are ACO's for an absent AMD card, through
+Mesa's drm-shim (package mesa-drm-shim):
 
   LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libamdgpu_noop_drm_shim.so AMDGPU_GPU_ID=navi31 \\
   VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json KIRARI_AB_VK_PIPELINE_STATS=1 \\
   KIRARI_TEST_VULKAN_VALIDATION=off XDG_RUNTIME_DIR=/tmp \\
   kirari_vk_backend_tests "[.isa_audit]" > navi31.txt
 
-AMDGPU_GPU_ID : navi21 et vangogh (RDNA 2), navi31 et navi33 (RDNA 3), gfx1150 (Mesa 25.2) ou strix1
-(Mesa 26.3) pour RDNA 3.5, proche du gfx1152 de la Radeon 860M, gfx1201 (RDNA 4). L'appareil nul de
-RADV_FORCE_FAMILY ne suffit pas : ses sémaphores temporels échouent (VK_ERROR_INVALID_EXTERNAL_HANDLE) et
-VkContext ne se crée pas.
+AMDGPU_GPU_ID: navi21 and vangogh (RDNA 2), navi31 and navi33 (RDNA 3), gfx1150 (Mesa 25.2) or strix1 (Mesa 26.3)
+for RDNA 3.5, close to the Radeon 860M's gfx1152, gfx1201 (RDNA 4). RADV_FORCE_FAMILY's null device is not enough:
+its timeline semaphores fail (VK_ERROR_INVALID_EXTERNAL_HANDLE) and VkContext is not created.
 
-Intel : ANV sous libintel_noop_drm_shim.so (Mesa construit avec -Dtools=drm-shim,intel, absent du paquet
-d'Ubuntu), INTEL_STUB_GPU_PLATFORM=tgl (Xe-LP), mtl (Xe-LPG), dg2 (Arc A), bmg ou lnl (Xe2), et
-VK_ICD_FILENAMES vers son intel_icd. Ses statistiques sont celles de brw : Spills, Fills, Scratch Memory
-Size, Max dispatch width (SIMD8, 16 ou 32).
+Intel: ANV under libintel_noop_drm_shim.so (Mesa built with -Dtools=drm-shim,intel, missing from Ubuntu's package),
+INTEL_STUB_GPU_PLATFORM=tgl (Xe-LP), mtl (Xe-LPG), dg2 (Arc A), bmg or lnl (Xe2), and VK_ICD_FILENAMES pointing to
+its intel_icd. Its statistics are brw's: Spills, Fills, Scratch Memory Size, Max dispatch width (SIMD8, 16 or 32).
 
-Ce script relit ces sorties et liste : les pipelines qui débordent leurs registres ou prennent de la mémoire
-scratch (un tableau indexé par une variable y suffit, voir net_conv_coopmat.glsl), puis ceux à quatre
-vagues par SIMD ou moins, par nombre de groupes lancés. Avec --candidats, une couche (motif sur sa
-signature) et tous ses candidats. Ce sont des chiffres de compilation : aucun ne dit qu'un choix est plus
-rapide, seulement qu'un débordement ou une occupation basse le ralentira.
+This script reads these outputs back and lists: the pipelines that spill their registers or take scratch memory
+(an array indexed by a variable is enough, see net_conv_coopmat.glsl), then those with four waves per SIMD or
+fewer, by number of groups launched. With --candidats, a layer (pattern on its signature) and all its candidates.
+These are compile figures: none says a choice is faster, only that a spill or low occupancy will slow it down.
 """
 
 from __future__ import annotations
@@ -52,7 +49,7 @@ def number(stats: dict[str, str], key: str) -> int:
 
 
 def spilled(stats: dict[str, str]) -> int:
-    """Registres débordés : VGPR et SGPR d'ACO, ou Spills de brw."""
+    """Spilled registers: ACO's VGPRs and SGPRs, or brw's Spills."""
     return number(stats, "Spilled VGPRs") + number(stats, "Spilled SGPRs") + number(stats, "Spills")
 
 

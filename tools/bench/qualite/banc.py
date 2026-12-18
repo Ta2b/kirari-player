@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Banc de qualité des réseaux du lecteur contre leur référence FP32, sans carte graphique (ONNX Runtime).
+"""Quality bench of the player's networks against their FP32 reference, without a graphics card (ONNX Runtime).
 
-  python3 -I tools/bench/qualite/banc.py --modeles DOSSIER [--video EPISODE.mkv] [--md rapport.md] [--json r.json]
+  python3 -I tools/bench/qualite/banc.py --modeles FOLDER [--video EPISODE.mkv] [--md report.md] [--json r.json]
 
-DOSSIER est celui de tools/release/fetch-models.sh (onnx/ et rife/). Pour chaque réseau, deux questions :
+FOLDER is tools/release/fetch-models.sh's (onnx/ and rife/). For each network, two questions:
 
-  fidélité   le graphe livré (FP16) rend-il l'image de sa référence FP32 (fp32.py : mêmes poids, tout le calcul en
-             FP32) ? PSNR, pire écart en codes 8 bits, 99,9e centile, ΔE_ITP ;
-  vérité     l'image rendue vaut-elle la vraie ? Interpolation : l'image du milieu, retirée des entrées (scènes de
-             synthèse de sources.py, ou fenêtres d'un épisode avec --video). Agrandissement : un plan 1080p réduit
-             de moitié puis agrandi, comparé au plan, avec le bicubique pour repère.
+  fidelity   does the shipped graph (FP16) give the image of its FP32 reference (fp32.py: same weights, all the
+             computation in FP32)? PSNR, worst difference in 8-bit codes, 99.9th percentile, ΔE_ITP;
+  truth      is the rendered image worth the real one? Interpolation: the middle frame, removed from the inputs
+             (synthetic scenes of sources.py, or windows of an episode with --video). Upscaling: a 1080p shot
+             halved then upscaled, compared with the shot, with bicubic as the baseline.
 
-Les seuils de seuils.json s'appliquent à la configuration qu'ils nomment (taille, scènes, plans) : le banc sort
-en erreur si un réseau fait moins bien. --ecrire-seuils les refait depuis la mesure, avec une marge ; à ne faire
-que pour une amélioration voulue ou une baisse justifiée par sa mesure. Une autre configuration (--video, --taille…)
-est un échec, sauf avec --sans-seuils (rien n'est alors jugé).
+The thresholds of seuils.json apply to the configuration they name (size, scenes, shots): the bench exits with
+an error if a network does worse. --ecrire-seuils redoes them from the measurement, with a margin; only to be done
+for an intended improvement or a drop justified by its measurement. Another configuration (--video, --taille…) is
+a failure, except with --sans-seuils (nothing is then judged).
 """
 import argparse
 import json
@@ -41,7 +41,7 @@ MOTION = ("rife_v4.25.onnx", "rife_v4.22_lite.onnx", "distil_drba_v2_lite.onnx")
 
 
 def measure(path, cases, origin, provider):
-    """Un réseau sur ses cas (nom, entrée, vérité) : le livré et sa référence, image par image."""
+    """A network on its cases (name, input, truth): the shipped one and its reference, frame by frame."""
     shipped = modeles.Network(path, provider=provider)
     ref = modeles.Network(origin, provider=provider) if origin else modeles.Network(path, True, provider)
     run = (lambda n, x: n.upscale(x)) if shipped.kind == "span" else (lambda n, x: n.middle(x))
@@ -73,7 +73,7 @@ def summary(rows):
 
 
 def baseline(cases):
-    """Le repère de l'agrandissement : le bicubique ×2, mesuré contre la vraie image."""
+    """The upscaling baseline: bicubic ×2, measured against the real image."""
     rows = [mesures.compare(truth, np.clip(sources.bicubic2(given), 0.0, 1.0)) for _, given, truth in cases]
     return {"psnr": float(np.mean([r["psnr"] for r in rows])), "ssim": float(np.mean([r["ssim"] for r in rows])),
             "itp": float(np.mean([r["itp_moyen"] for r in rows]))}
@@ -103,7 +103,7 @@ def parse(argv):
 
 
 def build_cases(a, size):
-    """Les cas de chaque famille : (nom, entrée, vérité)."""
+    """The cases of each family: (name, input, truth)."""
     plans = sources.stills(a.calibration, 18)
     if not plans:
         raise SystemExit(f"{a.calibration} : aucun plan lu")

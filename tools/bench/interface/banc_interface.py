@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
-"""Banc de l'interface : la réactivité du lecteur pendant que la chaîne tourne.
+"""Interface bench: the player's responsiveness while the chain runs.
 
-Chaque scénario est un lancement de 20 s au plus (règle de docs/bancs.md), piloté par --keys, mesuré par
---stats. Le même scénario rejoué sur deux binaires ou deux réglages se compare ligne à ligne.
+Each scenario is a run of 20 s at most, driven by --keys, measured by --stats. The same scenario replayed on two
+binaries or two settings is compared line by line.
 
-  python3 -I tools/bench/interface/banc_interface.py --kirari=CHEMIN --video=EPISODE.mkv --sortie=DOSSIER
-      [--start=SECONDES] [--tours=3] [--scenarios=repos,barre,...] [-- OPTIONS DU LECTEUR]
-  python3 -I tools/bench/interface/banc_interface.py --resume DOSSIER
+  python3 -I tools/bench/interface/banc_interface.py --kirari=PATH --video=EPISODE.mkv --sortie=FOLDER
+      [--start=SECONDS] [--tours=3] [--scenarios=repos,barre,...] [-- PLAYER OPTIONS]
+  python3 -I tools/bench/interface/banc_interface.py --resume FOLDER
   python3 -I tools/bench/interface/banc_interface.py --selftest
 
-Les scénarios :
-  repos       lecture sans toucher à rien : la référence du coût par image ;
-  barre       la souris passe sur la barre toutes les 250 ms : le coût de l'interface visible ;
-  menu        le menu des réglages ouvert, parcouru à la molette, fermé ;
-  seek        cinq sauts en avant (flèche droite) : de la touche à l'image d'arrivée ;
-  taille      la fenêtre redimensionnée toutes les 500 ms ;
-  pleinecran  quatre bascules du plein écran.
+The scenarios:
+  repos       playback without touching anything: the baseline of the cost per frame;
+  barre       the mouse moves over the bar every 250 ms: the cost of the visible interface;
+  menu        the settings menu opened, browsed with the wheel, closed;
+  seek        five forward seeks (right arrow): from the key to the arrival frame;
+  taille      the window resized every 500 ms;
+  pleinecran  four fullscreen toggles.
 
-Ce que le résumé donne, par scénario (médiane, p95 et pire des tours) :
-  premiere_image_ms  du lancement à la première présentation (le démarrage, ouverture du fichier comprise) ;
-  entree_ms          d'une entrée (souris, touche) à la présentation qui la montre (colonne input_us) ;
-  seek_ms            d'une touche de saut à la première image neuve de l'autre côté ;
-  rendu_neuve_ms     temps de composition d'une image neuve (render_us), interface comprise quand elle est là ;
-  rendu_taille_ms    temps d'une présentation à une nouvelle taille (« t » dans why) ;
-  trou_max_ms        le plus long intervalle entre deux présentations : ce que l'œil voit comme un gel ;
-  perdues            images manquées ou sautées pendant le scénario.
+What the summary gives, per scenario (median, p95 and worst of the rounds):
+  premiere_image_ms  from launch to the first presentation (startup, opening the file included);
+  entree_ms          from an input (mouse, key) to the presentation that shows it (input_us column);
+  seek_ms            from a seek key to the first new frame on the other side;
+  rendu_neuve_ms     composition time of a new frame (render_us), interface included when it is there;
+  rendu_taille_ms    time of a presentation at a new size ("t" in why);
+  trou_max_ms        the longest interval between two presentations: what the eye sees as a freeze;
+  perdues            frames missed or skipped during the scenario.
 
-Les horloges : host_us de --stats est l'horloge monotone du système (steady_clock), la même que
-time.monotonic() de Python sous Linux et sous Windows ; le lancement se date donc sur la même échelle.
+The clocks: --stats' host_us is the system's monotonic clock (steady_clock), the same as Python's
+time.monotonic() on Linux and on Windows; the launch is therefore dated on the same scale.
 """
 import math
 import os
@@ -77,7 +77,7 @@ def read_stats(path):
 
 
 def measure(rows, launched_us=None):
-    """Les mesures d'un passage, à partir des lignes de --stats."""
+    """The measurements of a pass, from the --stats lines."""
     num = lambda row, key: int(row[key])  # noqa: E731
     out = {}
     if not rows:

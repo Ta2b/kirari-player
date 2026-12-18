@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""SPAN en INT8 pour le cran Performance sous Vulkan : nœuds Q/DQ INT8 symétriques posés par onnxruntime
-(quantize_static, poids par canal, activations par tenseur), calibrés sur des images d'anime.
+"""INT8 SPAN for the Performance notch under Vulkan: symmetric INT8 Q/DQ nodes placed by onnxruntime
+(quantize_static, weights per channel, activations per tensor), calibrated on anime images.
 
-L'INT8 est une option de vitesse : le reçu note le PSNR et le SSIM contre le modèle d'origine, sans seuil
-(le cran Équilibre garde le FP16). Le lecteur prend la variante sous Vulkan, là où l'INT8 a un noyau rapide
-(produits dot4 ou tuiles INT8, gpu/vulkan/backend/device/family.h), quand le reçu nomme le SHA-256 de ce
-SPAN (app/play/engines/span_variants.h) ; l'abaissement plie les Q/DQ dans les Conv (lower/onnx_fp8.h).
+INT8 is a speed option: the receipt records PSNR and SSIM against the original model, without a threshold (the
+Balanced notch keeps FP16). The player takes the variant under Vulkan, where INT8 has a fast kernel (dot4 products
+or INT8 tiles, gpu/vulkan/backend/device/family.h), when the receipt names this SPAN's SHA-256
+(app/play/engines/span_variants.h); lowering folds the Q/DQ into the Convs (lower/onnx_fp8.h).
 
-Le corpus : des images SDR 8 bits d'anime, tirées de vos vidéos, par exemple
+The corpus: 8-bit SDR anime images, taken from your videos, for example
     ffmpeg -i episode.mkv -vf "select=not(mod(n\\,480))" -fps_mode vfr corpus/ep01_%04d.png
-Il ne doit contenir aucune sortie de RTX HDR, TrueHDR ou RTX Video (licence NVIDIA : pas d'entraînement ni
-de réglage sur leurs sorties). Le script refuse les fichiers dont le chemin le laisse croire et toute image
-de plus de 8 bits par canal. Un cinquième des images (choisies par leur SHA-256) sert à la mesure du reçu,
-jamais à la calibration : il en faut 40 au moins.
+It must contain no output of RTX HDR, TrueHDR or RTX Video (NVIDIA licence: no training or tuning on their
+outputs). The script refuses files whose path suggests it and any image of more than 8 bits per channel. A fifth
+of the images (chosen by their SHA-256) is used for the receipt's measurement, never for calibration: at least 40
+are needed.
 
-Le modèle INT8 est dérivé des poids d'AnimeJaNai (CC BY-NC-SA 4.0) : il se partage aux mêmes conditions,
-sans usage commercial et avec l'attribution (THIRD_PARTY_NOTICES.md).
+The INT8 model is derived from AnimeJaNai's weights (CC BY-NC-SA 4.0): it is shared under the same terms, without
+commercial use and with attribution (THIRD_PARTY_NOTICES.md).
 
     pip install onnx onnxruntime numpy pillow
     python -I tools/span/quantize_span.py 2x_AnimeJaNai_HD_V3_….onnx --corpus images/ --out modeles/
 
-Écrit dans --out « <nom>-int8-<16 premiers chiffres du SHA-256 du modèle>.onnx » et son reçu « .toml ».
+Writes into --out "<name>-int8-<first 16 digits of the model's SHA-256>.onnx" and its ".toml" receipt.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def png_bit_depth(path: Path) -> int:
 
 
 def corpus(folder: Path) -> tuple[list[Path], list[Path], str]:
-    """Images de calibration et de validation, et le condensé du corpus pour le reçu."""
+    """Calibration and validation images, and the corpus digest for the receipt."""
     images = []
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
         relative = path.relative_to(folder).as_posix()
@@ -95,7 +95,7 @@ def load_rgb(path: Path) -> np.ndarray:
 
 
 def crops(images: list[Path], size: int, count: int, seed: int) -> np.ndarray:
-    """count découpes size × size tirées au hasard (graine fixe), réparties sur les images."""
+    """count random size × size crops (fixed seed), spread over the images."""
     rng = np.random.default_rng(seed)
     out = np.empty((count, 3, size, size), dtype=np.float32)
     for i in range(count):
@@ -117,7 +117,7 @@ def centre(image: np.ndarray, width: int, height: int) -> np.ndarray:
 
 
 def to_float32(model: onnx.ModelProto) -> onnx.ModelProto:
-    """Le modèle FP16 en FP32 : onnxruntime calibre et quantifie en FP32."""
+    """The FP16 model in FP32: onnxruntime calibrates and quantises in FP32."""
     graph = model.graph
     for i, tensor in enumerate(graph.initializer):
         if tensor.data_type == F16:
@@ -171,9 +171,10 @@ def blur(x: np.ndarray, w: np.ndarray) -> np.ndarray:
 
 
 def ssim(a: np.ndarray, b: np.ndarray) -> float:
-    """SSIM de la luminance BT.709 (fenêtre gaussienne 11, σ 1,5 ; Wang et al. 2004).
+    """SSIM of the BT.709 luminance (Gaussian window 11, σ 1.5; Wang et al. 2004).
 
-   Définition de référence. Quatre définitions coexistent (B46-09) : blocs 8×8 (mesures.py, interp_fp8.py), gaussien 11 σ 1,5 (quantize_span.py), 7×7 uniforme par canal (commun.py) ; chaque seuil a été fixé avec la sienne, ne pas les comparer d'un outil à l'autre."""
+   Reference definition. Another one exists: 8×8 blocks (tools/bench/qualite/mesures.py); each threshold was set
+   with its own, do not compare them from one tool to the other."""
     luma = np.array([0.2126, 0.7152, 0.0722])[:, None, None]
     x, y = (a * luma).sum(0), (b * luma).sum(0)
     w = gaussian()
@@ -203,8 +204,8 @@ def write_receipt(path: Path, fields: dict) -> None:
 
 
 def to_float16(model: onnx.ModelProto) -> onnx.ModelProto:
-    """Le modèle quantifié en FP16 hors des entiers : entrée, sortie, activations, biais et échelles (le lecteur
-    refuse d'autres E/S ; lower/onnx_fp8 lit les échelles FP16 comme FP32)."""
+    """The model quantised in FP16 outside the integers: input, output, activations, biases and scales (the player
+    refuses other I/O; lower/onnx_fp8 reads FP16 scales as FP32)."""
     graph = model.graph
     for i, tensor in enumerate(graph.initializer):
         if tensor.data_type == F32:
@@ -222,8 +223,8 @@ def to_float16(model: onnx.ModelProto) -> onnx.ModelProto:
 
 
 def check_int8(model: onnx.ModelProto) -> int:
-    """Le nombre de nœuds Q/DQ ; refus s'il n'y en a pas ou si un QuantizeLinear n'est pas en INT8 à zéro nul
-    (la seule forme que l'abaissement plie, lower/int8.h)."""
+    """The number of Q/DQ nodes; refusal if there are none or if a QuantizeLinear is not INT8 with a zero zero
+    point (the only form lowering folds, lower/int8.h)."""
     zeros = {t.name: t for t in model.graph.initializer}
     nodes = [n for n in model.graph.node if n.op_type in ("QuantizeLinear", "DequantizeLinear")]
     if not nodes:

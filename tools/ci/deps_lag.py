@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Le retard des dépendances (P1.27) : la baseline de vcpkg.json face au master de vcpkg, et chaque
-entrée DEPS de tools/deps/linux-from-source.sh face à la dernière étiquette de son dépôt.
+"""Dependency lag: vcpkg.json's baseline against vcpkg's master, and each DEPS entry of
+tools/deps/linux-from-source.sh against the latest tag of its repository.
 
   tools/ci/deps_lag.py [--bump]
 
-Écrit un tableau Markdown sur la sortie ; code 0 si rien ne retarde, 1 sinon. --bump pose aussi la
-baseline de vcpkg.json sur le master de vcpkg (la tâche planifiée en fait une pull request).
+Writes a Markdown table on the output; code 0 if nothing lags, 1 otherwise. --bump also sets vcpkg.json's baseline
+to vcpkg's master (the scheduled job turns it into a pull request).
 """
 import json
 import re
@@ -40,10 +40,10 @@ def port_version(commit, port):
 
 
 def shipped_version(manifest, port, commit):
-    """La version que Windows livre : l'« overrides » de vcpkg.json d'abord, puis le port à la baseline (C28-11).
+    """The version Windows ships: vcpkg.json's "overrides" first, then the port at the baseline.
 
-    La pull request hebdomadaire avance la baseline tandis que les overrides gardent la version fixée : lire la
-    baseline seule comparait le FFmpeg de master et non celui qui part chez l'utilisateur."""
+    The weekly pull request advances the baseline while the overrides keep the pinned version: reading the
+    baseline alone compared master's FFmpeg and not the one that reaches the user."""
     for override in manifest.get("overrides", []):
         if override["name"] == port:
             return override["version"]

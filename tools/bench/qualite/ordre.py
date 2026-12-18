@@ -1,26 +1,26 @@
-"""Ordre du warp et de SPAN : ce que l'image créée perd quand le warp passe après SPAN (audits C09-02, C32-01).
+"""Order of the warp and SPAN: what the created frame loses when the warp comes after SPAN.
 
-Le lecteur crée une image intermédiaire de deux façons, avec la variante mouvement de RIFE (flot et masque) :
+The player creates an intermediate frame in two ways, with RIFE's motion variant (flow and mask):
 
-  avant    le warp et le mélange à la taille de travail, puis SPAN sur l'image créée (une passe de SPAN par
-           image créée) ;
-  après    SPAN sur chaque source (une passe par source), puis le warp et le mélange des images agrandies, le
-           flot et le masque lus à la taille de travail et mis à l'échelle (src/kernels/spec/warp.h).
+  avant    the warp and the blend at the working size, then SPAN on the created frame (one SPAN pass per
+           created frame);
+  après    SPAN on each source (one pass per source), then the warp and the blend of the upscaled frames, the
+           flow and the mask read at the working size and scaled (src/kernels/spec/warp.h).
 
-Le banc joue les deux sur le mouvement de synthèse de sources.py, à l'échelle ½ comme travail.py : la scène est
-faite à la taille de sortie (la vérité), sa moitié (moyenne 2 × 2) est la source donnée à RIFE et à SPAN. Chaque
-image créée se compare :
+The bench plays both on the synthetic motion of sources.py, at scale ½ like travail.py: the scene is made at the
+output size (the truth), its half (2 × 2 mean) is the source given to RIFE and SPAN. Each created frame is
+compared:
 
-  à la vraie image du milieu, à la taille de sortie ;
-  à SPAN de la vraie image du milieu à la taille de travail (« comme une source ») : ce que serait l'image si
-  elle était une source. L'écart dit si l'image créée « pompe » face aux sources qui l'entourent ;
-  par sa netteté : l'énergie du gradient de la luminance, rapportée à celle de SPAN de la vraie image.
+  with the real middle frame, at the output size;
+  with SPAN of the real middle frame at the working size ("like a source"): what the frame would be if it were
+  a source. The difference says whether the created frame "pumps" against the sources around it;
+  by its sharpness: the energy of the luminance gradient, relative to that of SPAN of the real frame.
 
   python3 -I tools/bench/qualite/ordre.py --modeles ~/.cache/kirari-release-models/modeles --md ordre.md
 
-Limites : un mouvement de translation de calques (pas de déformation ni d'animation « sur deux »), à l'échelle ½
-(les traits sont deux fois plus fins que ceux que SPAN a appris) ; ONNX Runtime sur processeur, pas le lecteur ;
-le warp en float64, sans l'arrondi du warp CUDA par texture.
+Limits: a translation motion of layers (no deformation nor animation "on twos"), at scale ½ (the strokes are twice
+as thin as those SPAN learnt); ONNX Runtime on the processor, not the player; the warp in float64, without the
+rounding of CUDA's texture warp.
 """
 import argparse
 import os
@@ -44,7 +44,7 @@ WARP_DEPTH = 8
 
 
 def _final_flow(graph):
-    """Le flot final comme is_final_flow : un seul consommateur, un Reshape qui mène à un GridSample."""
+    """The final flow like is_final_flow: a single consumer, a Reshape that leads to a GridSample."""
     users = {}
     for node in graph.node:
         for name in node.input:
@@ -66,7 +66,7 @@ def _final_flow(graph):
 
 
 class Motion:
-    """RIFE avec le flot final et le masque en sorties, comme la variante mouvement du lecteur."""
+    """RIFE with the final flow and the mask as outputs, like the player's motion variant."""
 
     def __init__(self, path):
         import onnx
@@ -84,7 +84,7 @@ class Motion:
         self.names = [flow, MASK_TENSOR]
 
     def flow_mask(self, a, b):
-        """Flot (4 × h × w, en pixels de la fenêtre) et masque (h × w, poids de a) au milieu de a et b."""
+        """Flow (4 × h × w, in window pixels) and mask (h × w, weight of a) at the middle of a and b."""
         _, h, w = a.shape
         (pa, (top, left)), (pb, _) = modeles.pad(a, self.align), modeles.pad(b, self.align)
         x = modeles.rife_input(pa, pb, 0.5, self.planes).astype(self.dtype)
@@ -95,7 +95,7 @@ class Motion:
 
 
 def bilinear(plane, x, y):
-    """Échantillon bilinéaire d'un plan (… × h × w) en (x, y), centres aux entiers, bords en clamp (warp.h)."""
+    """Bilinear sample of a plane (… × h × w) at (x, y), centres on integers, clamped edges (warp.h)."""
     h, w = plane.shape[-2:]
     x = np.clip(np.nan_to_num(x), 0.0, w - 1)
     y = np.clip(np.nan_to_num(y), 0.0, h - 1)
@@ -108,7 +108,7 @@ def bilinear(plane, x, y):
 
 
 def warp_blend(a, b, flow, mask):
-    """Le warp et le mélange de warp.h à t = 1/2 : a et b (3 × H × W) peuvent être plus grandes que le flot."""
+    """warp.h's warp and blend at t = 1/2: a and b (3 × H × W) can be larger than the flow."""
     _, height, width = a.shape
     fh, fw = mask.shape
     sx, sy = width / fw, height / fh
@@ -122,7 +122,7 @@ def warp_blend(a, b, flow, mask):
 
 
 def sharpness(img):
-    """Énergie moyenne du gradient de la luminance."""
+    """Mean energy of the luminance gradient."""
     y = mesures.luma(img)
     return float(np.mean(np.diff(y, axis=0) ** 2) + np.mean(np.diff(y, axis=1) ** 2))
 
