@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests de presets_from_cache.py sur un petit cache factice, sans GPU : python3 -I tools/vk/test_presets_from_cache.py
+"""Tests of presets_from_cache.py on a small fake cache, without a GPU: python3 -I tools/vk/test_presets_from_cache.py
 
-Le cache imite celui de l'autotuner (tune/autotune_lookup.cpp, Autotuner::save) : couches mesurées à six
-colonnes, lignes sans mesure, d'une autre version des candidats ou de l'abaissement, de la porte stricte (gardées)."""
+The cache imitates the autotuner's (tune/autotune_lookup.cpp, Autotuner::save): measured layers with six columns,
+lines without measurement, of another candidates or lowering version, of the strict gate (kept)."""
 import importlib.util
 import pathlib
 import subprocess

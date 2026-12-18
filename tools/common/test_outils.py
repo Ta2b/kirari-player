@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tests des outils de mesure et de modèles (audit D12), sans GPU ni modèle livré : python3 -I tools/common/test_outils.py
+"""Tests of the measurement and model tools, without a GPU or a shipped model: python3 -I tools/common/test_outils.py
 
-Couvre les correctifs B46 : lecteur PPM et PQ communs, seuil sombre en nits du comptage de paliers, verdict de la
-porte de l'anneau, contrôles de quantize_span.py, bruit de banc_resume.py ; et le
-résumé du profil GPU d'un banc A/B (banc_gpu_resume.py)."""
+Covers the fixes of the measurement tools: shared PPM reader and PQ, dark threshold in nits of the step count,
+verdict of the ring's gate, checks of quantize_span.py, noise of banc_resume.py; and the summary of the GPU
+profile of an A/B bench (banc_gpu_resume.py)."""
 import importlib.util
 import os
 import shutil
@@ -67,7 +67,7 @@ class Hdr(unittest.TestCase):
 
 class Banding(unittest.TestCase):
     def gradient(self, nits, steps=40, plateau=20, height=4):
-        """Des plateaux d'un code 10 bits de pas, autour du niveau `nits`."""
+        """Plateaus one 10-bit code step apart, around the `nits` level."""
         step = 65535.0 / 1023.0
         base = float(hdr.nits_to_pq(nits)) * 65535.0
         row = np.concatenate([np.full(plateau, round(base + k * step)) for k in range(steps)])

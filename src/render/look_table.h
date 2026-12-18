@@ -9,7 +9,7 @@
 // sample_chain).
 //
 // An approximation: at 129 points, a few 10-bit PQ codes at worst on the stack's folds (saturated blue), a
-// fraction of a code on average (docs/anime-hdr.md, "The look in a single table").
+// fraction of a code on average.
 #pragma once
 
 #include <array>

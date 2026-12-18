@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Les portes HDR du contrat v2 sur des instantanés PQ (chantier 8.11).
+"""The HDR gates of the v2 contract on PQ snapshots.
 
-Les instantanés viennent de `kirari play … --snapshot=NOM.pq.ppm --snapshot-at=S` sur une sortie HDR10
-(PPM 16 bits, PQ BT.2020, nits affichés ; compare_shots.sh pour les 30 plans de shots30.tsv). Une suite
-NOM-001.pq.ppm, NOM-002.pq.ppm… (--snapshot-count) est un plan vu image par image. Critères, par plan :
+The snapshots come from `kirari play … --snapshot=NAME.pq.ppm --snapshot-at=S` on an HDR10 output (16-bit PPM,
+PQ BT.2020, displayed nits; compare_shots.sh for the 30 shots of shots30.tsv). A sequence NAME-001.pq.ppm,
+NAME-002.pq.ppm… (--snapshot-count) is a shot seen frame by frame. Criteria, per shot:
 
-  pic        Y max ≤ C_pk + 0,5 %                           (--peak, nits affichés)
-  APL        Y moyen ≤ 0,9 × MaxFALL                       (--max-fall, nits affichés)
-  ΔE_ITP     sous K contre la référence BT.2408 : moyenne ≤ 3, p95 ≤ 6         (--ref DOSSIER, --k)
-  teinte     |Δh| moyen ≤ 2°, ≤ 1° sur la peau (pixels assez colorés)          (avec --ref)
-  peau       |écart de lumière| ≤ 0,5 diaphragme                                (avec --ref)
-  stabilité  σ de l'APL dans un plan fixe ≤ 0,5 %          (suites nommées par --static)
-  coupes     0 image d'erreur : une image qui ne ressemble ni à la précédente ni aux deux suivantes, elles
-             d'accord entre elles (la première image d'un plan montrée avec la courbe d'un autre)
-  CVVDP      ≥ −0,1 JOD contre la référence, si pycvvdp est installé (--cvvdp) ; sinon « non mesuré »
+  peak       Y max ≤ C_pk + 0.5 %                          (--peak, displayed nits)
+  APL        mean Y ≤ 0.9 × MaxFALL                        (--max-fall, displayed nits)
+  ΔE_ITP     under K against the BT.2408 reference: mean ≤ 3, p95 ≤ 6         (--ref FOLDER, --k)
+  hue        mean |Δh| ≤ 2°, ≤ 1° on skin (pixels colourful enough)            (with --ref)
+  skin       |light difference| ≤ 0.5 stop                                     (with --ref)
+  stability  σ of the APL in a static shot ≤ 0.5 %         (sequences named by --static)
+  cuts       0 wrong frame: a frame that resembles neither the previous one nor the next two, which agree
+             with each other (the first frame of a shot shown with another's curve)
+  CVVDP      ≥ −0.1 JOD against the reference, if pycvvdp is installed (--cvvdp); otherwise "non mesuré"
 
-La référence BT.2408 : les mêmes plans rendus sans grade (graphiques à 203 nits), en nits du contenu ; K est
-le facteur du contrat entre contenu et écran (DisplayContract::k), le candidat est divisé par K avant la
-comparaison. Code retour 1 si un critère manque.
+The BT.2408 reference: the same shots rendered without the grade (graphics at 203 nits), in content nits; K is the
+contract's factor between content and display (DisplayContract::k), the candidate is divided by K before the
+comparison. Exit code 1 if a criterion fails.
 
-  check_hdr.py CANDIDATS --peak 766 --max-fall 230 [--ref REF --k 1.0] [--static plan-07,plan-12] [--json]
+  check_hdr.py CANDIDATES --peak 766 --max-fall 230 [--ref REF --k 1.0] [--static plan-07,plan-12] [--json]
   check_hdr.py --self-test
 """
 import argparse
@@ -50,7 +50,7 @@ SNAPSHOT = re.compile(r"^(?P<name>.+?)(?:-(?P<index>\d{3}))?\.pq\.ppm$")
 
 
 def skin_hue():
-    """La teinte ICtCp de la peau sRGB (255, 224, 196) à 100 nits, (la teinte que le grade vise sur la peau)."""
+    """The ICtCp hue of sRGB skin (255, 224, 196) at 100 nits (the hue the grade aims for on skin)."""
     srgb = np.array([255.0, 224.0, 196.0]) / 255.0
     lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
     to2020 = np.array([[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]])
@@ -120,8 +120,8 @@ def frame_checks(cand, ref, args):
 
 
 def cut_errors(apls):
-    """Les images d'erreur aux coupes d'une suite : une image loin de la précédente et de la suivante, les deux
-    suivantes d'accord entre elles (le plan nouveau s'est installé, sauf sur cette image)."""
+    """The wrong frames at the cuts of a sequence: a frame far from the previous and the next one, the next two
+    agreeing with each other (the new shot has settled, except on that frame)."""
     errors = []
     rel = lambda a, b: abs(a - b) / max(a, b, 1e-6)  # noqa: E731
     for i in range(1, len(apls) - 2):
@@ -161,7 +161,7 @@ def worst(key, values):
 
 
 def reference_path(ref_dir, name, path):
-    """L'image de référence d'une image de candidat : le même nom, sinon l'image unique du plan (« NOM.pq.ppm »)."""
+    """The reference image of a candidate image: the same name, otherwise the shot's single image ("NAME.pq.ppm")."""
     ref_path = os.path.join(ref_dir, os.path.basename(path))
     return ref_path if os.path.exists(ref_path) else os.path.join(ref_dir, f"{name}.pq.ppm")
 

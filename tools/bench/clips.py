@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Clips de référence des bancs (tools/bench/clips.toml) : les extraire d'un épisode local et vérifier leur SHA256.
+"""Reference clips of the benches (tools/bench/clips.toml): extract them from a local episode and check their SHA256.
 
-Les vidéos ne vont jamais dans le dépôt (droits) : le manifeste ne garde que l'identifiant et un titre neutre de
-la source, le début, la durée et l'empreinte de chaque extrait. Les clips vivent hors du dépôt, dans le dossier
-passé par --dossier (par exemple ~/kirari/clips). L'empreinte d'une source, qui désignerait le fichier précis
-d'un poste, reste hors du dépôt : dans sources.toml de ce dossier ([sources] id = "sha256"), lu avant
-l'extraction s'il existe.
+The videos never go into the repository (rights): the manifest only keeps the identifier and a neutral title of
+the source, the start, the duration and the fingerprint of each excerpt. The clips live outside the repository,
+in the folder given by --dossier (for example ~/kirari/clips). A source's fingerprint, which would designate a
+machine's exact file, stays outside the repository: in sources.toml of that folder ([sources] id = "sha256"), read
+before extraction if it exists.
 
-  python3 tools/bench/clips.py extraire --source re-zero-s4e18=/chemin/episode.mkv --dossier ~/kirari/clips
+  python3 tools/bench/clips.py extraire --source re-zero-s4e18=/path/episode.mkv --dossier ~/kirari/clips
   python3 tools/bench/clips.py verifier --dossier ~/kirari/clips
-  python3 tools/bench/clips.py empreintes --dossier ~/kirari/clips   # réécrit les SHA256 (nouveau clip)
+  python3 tools/bench/clips.py empreintes --dossier ~/kirari/clips   # rewrites the SHA256 values (new clip)
 
-L'extrait est une copie du flux vidéo sans réencodage, en mode bitexact (sans version de l'outil dans le
-conteneur) : avec la même source et la même version majeure de FFmpeg, l'empreinte est stable.
+The excerpt is a copy of the video stream without re-encoding, in bitexact mode (without the tool's version in the
+container): with the same source and the same major version of FFmpeg, the fingerprint is stable.
 """
 
 import argparse

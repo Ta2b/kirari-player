@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Résumé du banc des petites cartes (tools/bench/banc_leger.sh) : par extrait et par variante, la moyenne des tours.
+"""Summary of the small-card bench (tools/bench/banc_leger.sh): per excerpt and per variant, the mean of the rounds.
 
-  python3 -I tools/bench/banc_leger_resume.py DOSSIER
+  python3 -I tools/bench/banc_leger_resume.py FOLDER
   python3 -I tools/bench/banc_leger_resume.py --selftest
 
-Colonnes : images neuves par seconde d'après Wayland si disponible, intervalle p95 mesuré côté lecteur,
-pertes signalées par le lecteur, temps
-GPU du réseau par passe (Vulkan : « de la première estampille à la dernière » de --profile-dispatches ; CUDA :
-la médiane de chaque étape du .gpu.tsv), et la précision que le journal dit avoir prise pour SPAN (INT8 ou non).
-Le verdict de l'Auto se lit avec les captures (capture-N-variante.ppm) : une variante légère n'entre dans
-l'Auto que si elle rend mieux qu'« econome » sans perdre d'images.
+Columns: new frames per second according to Wayland if available, p95 interval measured on the player's side,
+drops reported by the player, the network's GPU time per pass (Vulkan: "from the first timestamp to the last" of
+--profile-dispatches; CUDA: the median of each stage of the .gpu.tsv), and the precision the log says it took for
+SPAN (INT8 or not). Auto's verdict is read with the captures (capture-N-variant.ppm): a light variant only enters
+Auto if it renders better than "econome" without losing frames.
 """
 import glob
 import os
@@ -28,12 +27,12 @@ INT8 = re.compile(r"SPAN INT8 : \S+-int8-[0-9a-f]{16}\.onnx \(")
 
 
 def vulkan_ms(log_text):
-    """Le temps GPU par passe de chaque réseau déchargé pendant le passage (médianes de --profile-dispatches)."""
+    """The GPU time per pass of each network offloaded during the pass (medians of --profile-dispatches)."""
     return [float(v) for v in VULKAN.findall(log_text)]
 
 
 def tensorrt_ms(path):
-    """{étape: médiane en ms} du .gpu.tsv, vide sans lui."""
+    """{stage: median in ms} of the .gpu.tsv, empty without it."""
     if not os.path.exists(path):
         return {}
     out = {}

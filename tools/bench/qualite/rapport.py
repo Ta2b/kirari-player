@@ -1,7 +1,7 @@
-"""Sorties du banc de qualité : tableau, rapport Markdown, et seuils (seuils.json).
+"""Outputs of the quality bench: table, Markdown report, and thresholds (seuils.json).
 
-Un seuil est une porte : PSNR de fidélité le plus bas admis, pire écart de fidélité le plus haut admis (codes
-8 bits), PSNR de vérité moyen le plus bas admis. Les seuils ne valent que pour la configuration qu'ils nomment.
+A threshold is a gate: lowest allowed fidelity PSNR, highest allowed worst fidelity difference (8-bit codes),
+lowest allowed mean truth PSNR. Thresholds only hold for the configuration they name.
 """
 import json
 import os
@@ -77,9 +77,9 @@ def write_gates(path, report):
 
 
 def check_gates(path, report, sans_seuils=False):
-    """Les seuils non tenus, en clair. Si la configuration n'est pas celle des seuils, c'est un échec (un banc lancé
-    avec --video ou une autre taille ne doit pas paraître vert sans avoir été jugé, C46-09), sauf avec sans_seuils
-    (--sans-seuils), qui demande de mesurer sans les appliquer."""
+    """The thresholds not met, in plain words. If the configuration is not the thresholds', it is a failure (a
+    bench run with --video or another size must not look green without having been judged), except with
+    sans_seuils (--sans-seuils), which asks to measure without applying them."""
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as f:

@@ -282,7 +282,7 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
   REQUIRE(gpu.grade);
   const Report report = measure(gpu, {cel_image(1), cel_image(2), cel_image(3)});
   print(report);
-  // Guards around the measurement on lavapipe (docs/anime-hdr.md, "The grade before the warp"): these
+  // Guards around the measurement on lavapipe (docs/anime-hdr.md, "Place in the video chain"): these
   // saturated flat areas outlined in black are harder than real shots, where correct flow gives 0.8 code on
   // average.
   CHECK(report.pan.mean < 4.0);

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Banding d'instantanés 16 bits (étape 5.5c du plan NVIDIA).
+"""Banding of 16-bit snapshots.
 
-Compte les paliers d'un dégradé sombre : sur chaque ligne, une plage d'au moins --run pixels de même code
-RGB, dans la zone sombre (luminance BT.2020 des codes PQ sous le seuil --dark, en nits), bordée des deux côtés
-d'un pas d'un seul code 10 bits (au plus 64 sur 65 535). Rendu : paliers par mégapixel.
+Counts the plateaus of a dark gradient: on each row, a run of at least --run pixels of the same RGB code, in the
+dark area (BT.2020 luminance of the PQ codes under the --dark threshold, in nits), bordered on both sides by a step
+of a single 10-bit code (at most 64 out of 65,535). Output: plateaus per megapixel.
 
-Le seuil est en nits (B46-04) : les dégradés sombres se voient entre 0,5 et 20 nits, d'où 20 nits par défaut
-(code PQ 0,36 environ). --dark-pq prend un code PQ à la place (l'ancien --dark 0,10 valait 0,33 nit : il
-excluait presque toute la plage utile).
+The threshold is in nits: dark gradients show between 0.5 and 20 nits, hence 20 nits by default (PQ code about
+0.36). --dark-pq takes a PQ code instead (the old --dark 0.10 was 0.33 nit: it excluded almost all the useful
+range).
 
-  banding.py A.ppm [B.ppm …]                 paliers de chaque image
+  banding.py A.ppm [B.ppm …]                 plateaus of each image
   banding.py --compare A.ppm B.ppm [--max-ratio 1.10]
-      rapport B / A (A : anneau RGBA16, B : RGB10A2) ; code retour 1 au-delà de --max-ratio.
+      ratio B / A (A: RGBA16 ring, B: RGB10A2); exit code 1 beyond --max-ratio.
 
-Les PPM viennent de `kirari play … --snapshot=FICHIER --snapshot-at=S`, sur les plans sombres de
-data/calibration/calibration.mkv, une fois avec l'anneau par défaut et une fois avec --ring-rgb10a2.
+The PPMs come from `kirari play … --snapshot=FILE --snapshot-at=S`, on the dark shots of
+data/calibration/calibration.mkv, once with the default ring and once with --ring-rgb10a2.
 """
 import argparse
 import sys
@@ -31,17 +31,17 @@ STEP_10BIT = 65535.0 / 1023.0  # one 10-bit code, in 16-bit codes
 
 
 def read_ppm16(path):
-    """Codes 16 bits (flottants 0 à 65535) d'un PPM binaire de tout maximum."""
+    """16-bit codes (floats 0 to 65535) of a binary PPM of any maximum."""
     return hdr.read_ppm16(path, strict16=False) * 65535.0
 
 
 def dark_code(nits=DARK_NITS):
-    """Le code PQ (0 à 1) d'un niveau en nits : le seuil de bands()."""
+    """The PQ code (0 to 1) of a level in nits: the threshold of bands()."""
     return float(hdr.nits_to_pq(nits))
 
 
 def bands(image, run=16, dark=None):
-    """Paliers par mégapixel ; dark : seuil en code PQ (0 à 1), DARK_NITS par défaut."""
+    """Plateaus per megapixel; dark: threshold as a PQ code (0 to 1), DARK_NITS by default."""
     dark = dark_code() if dark is None else dark
     height, width, _ = image.shape
     # BT.2020 luminance is weighted in linear light (nits), then re-encoded in PQ to be compared with the

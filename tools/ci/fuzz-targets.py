@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Les cibles libFuzzer déclarées dans tests/fuzz/CMakeLists.txt, une par ligne (C28-01).
+"""The libFuzzer targets declared in tests/fuzz/CMakeLists.txt, one per line.
 
-La liste tient sur plusieurs lignes et se compose de plusieurs `set(...)` : un `sed` ligne à ligne en perdait onze.
-veille.yml (tâche fuzz) s'en sert pour construire et lancer la campagne ; check-fuzz-targets.sh vérifie qu'aucune cible
-n'échappe à la campagne.
+The list spans several lines and is made of several `set(...)` calls: a line-by-line `sed` lost eleven of them.
+veille.yml (fuzz job) uses it to build and run the campaign; check-fuzz-targets.sh checks that no target escapes
+the campaign.
 """
 import pathlib
 import re

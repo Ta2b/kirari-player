@@ -1,8 +1,9 @@
-"""La référence FP32 d'un graphe FP16 livré : le même graphe, où tout tenseur float16 devient float32.
+"""The FP32 reference of a shipped FP16 graph: the same graph, where every float16 tensor becomes float32.
 
-Les poids gardent leur valeur (un float16 s'écrit exactement en float32) : la référence a donc les poids du fichier
-livré et tout le calcul en FP32. Elle mesure ce que coûte le calcul en FP16 (activations, sommes, grilles), pas
-l'arrondi des poids fait à la conversion ; pour celui-ci, donner le graphe d'origine au banc (--origine).
+The weights keep their value (a float16 is written exactly in float32): the reference therefore has the shipped
+file's weights and all of the computation in FP32. It measures what computing in FP16 costs (activations, sums,
+grids), not the rounding of the weights done at conversion; for that one, give the original graph to the bench
+(--origine).
 """
 import numpy as np
 import onnx
@@ -45,7 +46,7 @@ def _graph(g):
 
 
 def promote(model):
-    """Une copie du modèle, entièrement en float32."""
+    """A copy of the model, entirely in float32."""
     out = onnx.ModelProto()
     out.CopyFrom(model)
     _graph(out.graph)
@@ -59,5 +60,5 @@ def has_fp16(model):
 
 
 def promoted_bytes(path):
-    """Le graphe FP32 de ce fichier, sérialisé pour ONNX Runtime."""
+    """The FP32 graph of this file, serialised for ONNX Runtime."""
     return promote(onnx.load(path)).SerializeToString()

@@ -1,29 +1,28 @@
 #!/usr/bin/env python3
-"""Ce que Winograd et le FP8 ôteraient au plafond du GridNet de la fusion
-(archive/docs-avant-tri:docs/gmfss-bilan.md, ligne « Winograd et FP8 du GridNet »), au modèle de plafond_gmfss.py.
+"""What Winograd and FP8 would take off the ceiling of the fusion's GridNet, with the model of plafond_gmfss.py.
 
-Compte chaque convolution du GridNet (transposées comprises, que plafond_gmfss.py laisse de côté) aux formes d'une
-lecture en 1080p, la range dans son morceau (lignes 0, 1, 2 et queue, comme emul_gridnet_leviers.py) et donne
-pour chaque morceau et chaque variante deux temps :
-- le plafond : le plus lent du calcul et des octets, couche par couche ;
-- « à la suite » : calcul plus octets, ce que fait à peu près un noyau qui ne recouvre pas son chargement
-  (conv_kernel aujourd'hui, docs/engines.md, partie 3.1).
+Counts each convolution of the GridNet (transposed ones included, which plafond_gmfss.py leaves aside) at the
+shapes of a 1080p playback, files it in its chunk (lines 0, 1, 2 and tail, like emul_gridnet_leviers.py) and gives
+two times for each chunk and each variant:
+- the ceiling: the slower of compute and bytes, layer by layer;
+- "in sequence": compute plus bytes, roughly what a kernel that does not overlap its loading does (conv_kernel
+  today, docs/engines.md).
 
-Variantes, chacune sur les seules couches qu'elle touche :
-- direct f16 : 160 Tflop/s ;
-- wino23, wino43 : sur les 3 × 3 de pas 1 sauf conv_last, les mma ne font plus que (m + 2)² / (9 m²) des
-  multiplications (0,444 et 0,25), en sommes f16 ; les transformées passent sur les cœurs f32 (20 T instructions
-  par seconde : 60 SM × 128 voies × 2,61 GHz), une instruction par coefficient non nul de Bᵀ et Aᵀ, entrée par tuile
-  et par canal d'entrée, sortie par tuile et par canal de sortie. Le calcul vaut mma + transformées (sans
-  recouvrement : le temps le plus prudent) ;
-- fp8 : 321 Tflop/s (E4M3 à sommes f16 ; en sommes f32 la GeForce n'en fait que la moitié, 160 : aucun gain),
-  les octets restent ceux du f16 (l'entrée est quantifiée au chargement) ; « fp8, octets FP8 » : en plus,
-  chaque tenseur écrit et relu en E4M3 (les octets des activations divisés par deux).
+Variants, each on the layers it touches only:
+- direct f16: 160 Tflop/s;
+- wino23, wino43: on the stride-1 3 × 3s except conv_last, the mmas only do (m + 2)² / (9 m²) of the
+  multiplications (0.444 and 0.25), with f16 sums; the transforms run on the f32 cores (20 T instructions per
+  second: 60 SMs × 128 lanes × 2.61 GHz), one instruction per non-zero coefficient of Bᵀ and Aᵀ, input per tile and
+  per input channel, output per tile and per output channel. Compute is mma + transforms (without overlap: the
+  most cautious time);
+- fp8: 321 Tflop/s (E4M3 with f16 sums; with f32 sums the GeForce only does half, 160: no gain), the bytes stay
+  those of f16 (the input is quantised at load); "fp8, FP8 bytes": in addition, each tensor written and re-read in
+  E4M3 (the activations' bytes halved).
 
     python3 -I tools/gmfss/plafond_leviers.py FUSION.onnx --height 1152 --width 1920
 
-    --modele-actuel calcule aussi la borne avec les canaux des MMA, la queue composée sur Ada et F(2×2,3×3).
-    Ajouter --sommes-fp32 pour le GridNet CUDA direct à accumulateurs FP32. Les activations restent en FP16.
+    --modele-actuel also computes the bound with the MMA channels, the tail composed on Ada and F(2×2,3×3).
+    Add --sommes-fp32 for the direct CUDA GridNet with FP32 accumulators. The activations stay in FP16.
 """
 import argparse
 import collections
@@ -51,7 +50,7 @@ WINO = {"wino23": (2, 8, 6), "wino43": (4, 22, 18)}  # m, nnz(Bᵀ 4×4 or 6×6)
 
 
 def conv_layers(model, full_size=None):
-    """(morceau, nom, FLOP, octets d'entrée et de sortie, octets des poids, 3 × 3 de pas 1, tuiles par forme)."""
+    """(chunk, name, FLOP, input and output bytes, weight bytes, stride-1 3 × 3, tiles per shape)."""
     values = list(model.graph.value_info) + list(model.graph.input) + list(model.graph.output)
     shapes = {v.name: [d.dim_value for d in v.type.tensor_type.shape.dim] for v in values}
     shapes.update({i.name: list(i.dims) for i in model.graph.initializer})
@@ -79,7 +78,7 @@ def conv_layers(model, full_size=None):
 
 
 def layer_time(row, variant):
-    """(calcul, octets) d'une couche, en secondes, pour une variante qui la touche."""
+    """(compute, bytes) of a layer, in seconds, for a variant that touches it."""
     _, _, flop, acts, weights, winograd, (cin, cout, h, w) = row
     moved = acts + weights
     if variant == "direct" or (variant.startswith("wino") and not winograd):

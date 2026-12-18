@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Calcule la borne après Winograd et fusion pour un graphe RIFE CUDA direct en 1080p.
+"""Computes the bound after Winograd and fusion for a direct CUDA RIFE graph at 1080p.
 
-Donner le préfixe commun des morceaux ONNX exportés, jusqu'à l'empreinte incluse.
-Le warp RGB et la présentation sont hors de ce graphe. Voir docs/engines.md.
+Give the common prefix of the exported ONNX parts, up to and including the fingerprint.
+The RGB warp and the presentation are outside this graph. See docs/engines.md.
 """
 import argparse
 from dataclasses import dataclass

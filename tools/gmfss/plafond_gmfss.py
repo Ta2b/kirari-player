@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""Plafond théorique de la paire et de la fusion de GMFSS sur la RTX 4070 Ti
-(archive/docs-avant-tri:docs/gmfss-natif.md, « Plafonds théoriques en 1080p »).
+"""Theoretical ceiling of GMFSS's pair and fusion on the RTX 4070 Ti.
 
-Fixe les dimensions nommées d'un graphe exporté par export_gmfss.py (« H », « W », puis « H/2 » à « W/8 »),
-infère les formes, puis compte pour chaque convolution et chaque produit de matrices :
-- ses FLOP (2 par multiplication-addition, sans compléter les canaux) ;
-- ses octets minimaux en f16 (l'entrée lue une fois, la sortie écrite une fois, les poids).
+Fixes the named dimensions of a graph exported by export_gmfss.py ("H", "W", then "H/2" to "W/8"), infers the
+shapes, then counts for each convolution and each matrix product:
+- its FLOP (2 per multiply-add, without padding the channels);
+- its minimal bytes in f16 (the input read once, the output written once, the weights).
 
-Le plafond d'une couche est le plus lent du calcul et des octets ; celui d'un morceau (préfixe du nom des
-nœuds : feat_ext, metricnet, flownet pour la paire ; ifnet, fusionnet pour la fusion) est la somme de ses
-couches.
+A layer's ceiling is the slower of compute and bytes; a part's (prefix of the node names: feat_ext, metricnet,
+flownet for the pair; ifnet, fusionnet for the fusion) is the sum of its layers.
 
     python3 tools/gmfss/plafond_gmfss.py FUSION.onnx --height 1152 --width 1920 --parts ifnet,fusionnet --layers
-    python3 tools/gmfss/plafond_gmfss.py PAIRE.onnx --height 1152 --width 1920 --parts feat_ext,metricnet
-    python3 tools/gmfss/plafond_gmfss.py PAIRE.onnx --height 576 --width 960 --parts flownet
+    python3 tools/gmfss/plafond_gmfss.py PAIR.onnx --height 1152 --width 1920 --parts feat_ext,metricnet
+    python3 tools/gmfss/plafond_gmfss.py PAIR.onnx --height 576 --width 960 --parts flownet
 
-La dernière ligne donne GMFlow au demi-flot pour des plans de 1152 × 1920 : la paire le fait tourner sur la
-moitié de ses images, que le demi-flot réduit encore de moitié. Demande onnx et onnxruntime (son inférence de
-formes symbolique).
+The last line gives GMFlow at half flow for 1152 × 1920 planes: the pair runs it on half its images, which half
+flow halves again. Needs onnx and onnxruntime (its symbolic shape inference).
 """
 import argparse
 import collections
@@ -48,7 +45,7 @@ def inferred(path, height, width, *, symbolic=True):
 
 
 def layers(model, parts):
-    """(morceau, nom, FLOP, octets) de chaque convolution et produit de matrices des morceaux demandés."""
+    """(part, name, FLOP, bytes) of each convolution and matrix product of the requested parts."""
     values = list(model.graph.value_info) + list(model.graph.input) + list(model.graph.output)
     shapes = {v.name: [d.dim_value for d in v.type.tensor_type.shape.dim] for v in values}
     shapes.update({i.name: list(i.dims) for i in model.graph.initializer})

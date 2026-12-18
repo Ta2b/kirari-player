@@ -1,31 +1,30 @@
 #!/usr/bin/env python3
-"""Émulation des sommes du GMFSS natif, morceau par morceau, contre ONNX Runtime
-(archive/docs-avant-tri:docs/gmfss-natif.md, « Essai par morceaux et réglage »).
+"""Emulation of native GMFSS's sums, chunk by chunk, against ONNX Runtime.
 
-Refait en PyTorch le GridNet de la fusion (onnx/gmfss_native.cpp), le FeatureNet et le MetricNet de la paire
-(onnx/gmfss_pair_native.cpp), avec les arrondis FP16 des noyaux de nets/rife/native.cuh : poids en FP16,
-PReLU de l'entrée arrondi au chargement de la tuile, somme et biais arrondis (stage), résiduel puis PReLU de
-sortie arrondis (finish8). Les sommes suivent l'accumulateur des noyaux, dans leur ordre (tranche de Kc canaux,
-prise, pas de 16 canaux) :
-  f16    l'accumulateur en FP16, arrondi après chaque mma (16 produits, sommés en f32) ;
-  mixtes chaque prise sommée en FP16 (Kc produits), les prises entre elles en f32 ;
-  f32    tout en f32.
-La tranche Kc est celle de l'ancien choix (64 si les canaux le permettent hors pas 2, sinon 32 ou 16) : le
-réglage au banc peut en prendre une autre, ce qui ne change que l'ordre des arrondis f16. K découpé n'est pas
-émulé (ses parts se somment en f32 : un peu plus juste).
+Recomputes in PyTorch the fusion's GridNet (onnx/gmfss_native.cpp), the pair's FeatureNet and MetricNet
+(onnx/gmfss_pair_native.cpp), with the FP16 roundings of the kernels of nets/rife/native.cuh: weights in FP16,
+input PReLU rounded when the tile is loaded, sum and bias rounded (stage), residual then output PReLU rounded
+(finish8). The sums follow the kernels' accumulator, in their order (slice of Kc channels, tap, step of 16
+channels):
+  f16    the accumulator in FP16, rounded after each mma (16 products, summed in f32);
+  mixtes each tap summed in FP16 (Kc products), the taps among themselves in f32;
+  f32    everything in f32.
+The Kc slice is the old choice's (64 if the channels allow it outside stride 2, otherwise 32 or 16): tuning on the
+bench can take another, which only changes the order of the f16 roundings. Split K is not emulated (its parts are
+summed in f32: slightly more accurate).
 
-Les morceaux et leurs crans sont ceux de nets/gmfss/mix.h : lignes 0, 1, 2 et queue du GridNet
-(la tête : conv_last), FeatureNet (la tête : les trois convolutions de sortie) et MetricNet (la tête :
-metric_out) ; f16, f16 et tête f32 (morceau à tête seulement), mixtes, f32. Chaque morceau est d'abord jugé
-seul (les autres en f32), puis les mélanges (les 16 de la paire ; pour la fusion, un cran pour tous les
-morceaux, ou ses 108 avec --all, deux heures à 1024 × 576) : la pire des sorties de l'unité contre ONNX
-Runtime, l'écart rapporté à max(1, crête de la référence) comme l'essai au chargement (gmfss_trial.cpp).
+The chunks and their notches are those of nets/gmfss/mix.h: lines 0, 1, 2 and the GridNet's tail (the head:
+conv_last), FeatureNet (the head: the three output convolutions) and MetricNet (the head: metric_out); f16, f16
+with f32 head (chunk with a head only), mixed, f32. Each chunk is first judged alone (the others in f32), then the
+mixes (the pair's 16; for the fusion, one notch for all chunks, or its 108 with --all, two hours at 1024 × 576):
+the worst of the unit's outputs against ONNX Runtime, the difference relative to max(1, the reference's peak) like
+the trial at load (gmfss_trial.cpp).
 
     python -I tools/gmfss/emul_mix_native.py modeles/gmfss/gmfss_fortuna_union_pair.onnx \\
         modeles/gmfss/gmfss_fortuna_union_fusion.onnx --width 1024 --height 576
 
-La taille est celle des images de la paire (la fusion à sa moitié) ; ses côtés sont des multiples de 64, comme
-le veut la découpe de GMFlow dans la paire exportée.
+The size is that of the pair's frames (the fusion at half of it); its sides are multiples of 64, as GMFlow's split
+in the exported pair requires.
 """
 
 from __future__ import annotations
@@ -60,7 +59,7 @@ def default_kc(cin, stride):
 
 
 def accumulate(views, weights, sums, kc):
-    """Les sommes d'une convolution dans l'ordre des noyaux : views[t] [C, P], weights[t] [Cout, C]."""
+    """A convolution's sums in the kernels' order: views[t] [C, P], weights[t] [Cout, C]."""
     channels = views[0].shape[0]
     acc = torch.zeros(weights[0].shape[0], views[0].shape[1])
     for q0 in range(0, (channels + 15) // 16 * 16, kc):
@@ -94,7 +93,7 @@ def finish(y, skip, slope):
 
 
 def conv(x, wb, sums, stride=1, in_slope=None, out_slope=None, skip=None):
-    """Une convolution 3 × 3 de bord 1 des noyaux sur x [C, H, W]."""
+    """A 3 × 3 convolution with border 1 of the kernels on x [C, H, W]."""
     w, b = wb
     if in_slope is not None:
         x = h16(prelu(x, in_slope))
@@ -112,7 +111,7 @@ def conv(x, wb, sums, stride=1, in_slope=None, out_slope=None, skip=None):
 
 
 def conv_transposed(x, wb, sums, in_slope=None):
-    """La transposée 4 × 4 de pas 2 en quatre phases 2 × 2 (poids ONNX [Cin][Cout][4][4])."""
+    """The stride-2 4 × 4 transposed convolution as four 2 × 2 phases (ONNX weights [Cin][Cout][4][4])."""
     w, b = wb
     if in_slope is not None:
         x = h16(prelu(x, in_slope))
@@ -170,7 +169,7 @@ class Fusion:
         return self.W.conv(f"fusionnet.{name}")
 
     def run(self, x, precisions):
-        """Le GridNet sur les entrées x (X0 à X3, [C, H, W]) ; precisions : (corps, tête) par morceau."""
+        """The GridNet on inputs x (X0 to X3, [C, H, W]); precisions: (body, head) per chunk."""
         t = dict(x)
         for module, kind, src, skip, dst in BLOCKS:
             sums = precisions[LINE[dst]][0]
@@ -218,8 +217,7 @@ class Pair:
         return met, h16(F.avg_pool2d(met, 2)), h16(F.avg_pool2d(met[:, :, 1:, 1:], 2, stride=4))
 
     def run(self, frames, metric_in, precisions):
-        """Les sorties natives de la paire : caractéristiques des deux images, puis métriques (3e plan des
-        mouvements)."""
+        """The pair's native outputs: features of both frames, then metrics (3rd plane of the motions)."""
         out = []
         for side in (0, 1):
             out += self.features(frames[0, 3 * side : 3 * side + 3].float(), precisions[0])
@@ -231,7 +229,7 @@ class Pair:
 
 
 def worst_db(got, ref, groups=None):
-    """La pire des sorties (groups : leurs indices, toutes par défaut)."""
+    """The worst of the outputs (groups: their indices, all by default)."""
     worst = float("inf")
     for i, (g, r) in enumerate(zip(got, ref)):
         if groups is not None and i not in groups:
@@ -250,9 +248,9 @@ def heads_of(unit):
 
 
 def report(unit, pieces, run, reference, groups=None, every=False):
-    """Chaque morceau seul (les autres en f32), puis les mélanges, en dB contre ORT et contre le natif f32 :
-    tous s'ils sont au plus 32 (ou every), sinon un cran pour tous les morceaux (« f16 et tête f32 » : f16 sans
-    tête) ; groups : des sorties jugées aussi à part, par nom."""
+    """Each chunk alone (the others in f32), then the mixes, in dB against ORT and against native f32: all of them
+    if there are at most 32 (or every), otherwise one notch for all chunks ("f16 with f32 head": f16 without a
+    head); groups: outputs also judged separately, by name."""
     names = list(LADDER)
     base = run([LADDER["f32"]] * len(pieces))
     print(f"\n{unit} : natif f32 partout contre ORT {worst_db(base, reference):.1f} dB")

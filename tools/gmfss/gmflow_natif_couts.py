@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Coûts de GMFlow (graphe « paire » de GMFSS) opération par opération, et temps estimés du natif sur une
+"""Costs of GMFlow (GMFSS's "pair" graph) operation by operation, and estimated times of the native one on an
 RTX 4070 Ti (docs/engines.md).
 
     python3 tools/gmfss/gmflow_natif_couts.py [--width 1280 --height 768] [--scale 1|0.5] [--plancher] [--reprise] [--winograd]
 
-La taille est celle de la paire (plans remplis : 1280x768 pour 720p de travail) ; GMFlow tourne sur les images
-réduites de moitié (× scale au demi-flot). FLOP : 2 par multiplication-addition, sans le rembourrage des canaux.
-Octets « natif » : ce que lit et écrit le noyau fondu prévu (FP16, 2 octets ; FP8, 1 octet à l'entrée des GEMM
-FP8). Octets « graphe » : ce que lit et écrit le graphe ONNX non fondu (matrice des scores, couche cachée du MLP,
-fenêtrage et décalages en copies), l'ordre de grandeur de ce que TensorRT doit éviter. Le temps estimé d'un
-noyau : max(calcul / (pic × rendement), octets / (bande × 0,75)) + 4 µs de lancement et de queue.
+The size is the pair's (filled planes: 1280x768 for 720p work); GMFlow runs on the half-size images (× scale at
+half flow). FLOP: 2 per multiply-add, without channel padding. "Native" bytes: what the planned fused kernel reads
+and writes (FP16, 2 bytes; FP8, 1 byte at the input of FP8 GEMMs). "Graph" bytes: what the unfused ONNX graph reads
+and writes (score matrix, MLP hidden layer, windowing and shifts as copies), the order of magnitude of what
+TensorRT must avoid. A kernel's estimated time: max(compute / (peak × efficiency), bytes / (bandwidth × 0.75)) +
+4 µs of launch and tail.
 """
 
 from __future__ import annotations
@@ -54,8 +54,8 @@ def conv(bloc, nom, n, cin, cout, oh, ow, k, ih=None, iw=None, fois=1):
 
 
 def squelette(w, h, *, decime=False, reprise=False):
-    """CNNEncoder sur les deux images (lot 2) ; une InstanceNorm ajoute la relecture d'une sortie (statistiques à
-    l'épilogue en natif ; passes séparées dans le graphe)."""
+    """CNNEncoder on both images (batch 2); an InstanceNorm adds a re-read of an output (statistics in the epilogue
+    natively; separate passes in the graph)."""
     n, ops = 1 if reprise else 2, []
     h2, w2, h4, w4, h8, w8 = h // 2, w // 2, h // 4, w // 4, h // 8, w // 8
     ops.append(conv("squelette", "conv1 7x7/2 3->64", n, 3, 64, h2, w2, 7, h, w))
@@ -81,8 +81,8 @@ def squelette(w, h, *, decime=False, reprise=False):
 
 
 def transformeur(bloc, jetons, fenetre, fois=6):
-    """Un TransformerBlock : self (QKV, attention, fusion + LayerNorm + résiduel), cross (même chose + MLP 256 ->
-    1024 -> 128 fondu, LayerNorm, résiduel). jetons : tous les jetons du lot (2 ou 4 cartes)."""
+    """A TransformerBlock: self (QKV, attention, merge + LayerNorm + residual), cross (same + fused 256 -> 1024 ->
+    128 MLP, LayerNorm, residual). tokens: all the tokens of the batch (2 or 4 maps)."""
     t = 2.0 * jetons * 128  # a token tensor in FP16
     ops = []
     for couche in ("self", "cross"):
@@ -101,8 +101,8 @@ def transformeur(bloc, jetons, fenetre, fois=6):
 
 
 def globaux(l, c=128):
-    """Appariement global bidirectionnel et propagation globale à 1/8 : softmax fondus sur des tuiles de clés,
-    S recalculé pour le second sens ; v = coordonnées ou flot (2 canaux) en f32 sur les cœurs CUDA."""
+    """Bidirectional global matching and global propagation at 1/8: softmax fused on key tiles, S recomputed for
+    the second direction; v = coordinates or flow (2 channels) in f32 on the CUDA cores."""
     t = 2.0 * l * c
     corr = 2 * (2.0 * l * l * c)  # two passes (rows, then columns)
     prop = 2 * (2.0 * l * l * c)  # deux cartes, k = k_proj(q_proj(f))
@@ -133,7 +133,7 @@ def fins(w4, h4):
 
 
 def operations(w, h, *, decime=False, reprise=False):
-    """GMFlow sur une image de w × h (la demi-image de la paire, × scale)."""
+    """GMFlow on a w × h image (the pair's half image, × scale)."""
     w8, h8, w4, h4 = w // 8, h // 8, w // 4, h // 4
     ops = squelette(w, h, decime=decime, reprise=reprise)
     ops += transformeur("1/8 transformeur (6 blocs)", 2 * w8 * h8, (w8 // 2) * (h8 // 2))
@@ -144,7 +144,7 @@ def operations(w, h, *, decime=False, reprise=False):
 
 
 def precision(op, recette):
-    """Le pic du tensor core de l'opération selon la recette du natif."""
+    """The operation's tensor core peak according to the native recipe."""
     # The attention stays in FP16 with f32 sums (S and the softmax) in all three recipes.
     if op.sorte == "attn":
         return PIC["fp16-f32"]
@@ -166,7 +166,7 @@ def temps_us(op, recette, *, plancher=False, winograd=False):
 
 
 def temps_us_rapide(op, *, plancher=False, winograd=False):
-    """QKV et cinq MLP du quart en sommes FP16, le reste selon le modèle FP32."""
+    """QKV and five MLPs of the quarter with FP16 sums, the rest following the FP32 model."""
     fp32 = temps_us(op, "fp16", plancher=plancher, winograd=winograd)
     if not op.bloc.startswith("1/4 transformeur") or op.sorte != "gemm":
         return fp32

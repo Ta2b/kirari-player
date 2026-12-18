@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Le graphe des modules (P5.24, P5.26) : relu des appels kirari_add_module de src/, sans configurer CMake.
+"""The module graph: read back from the kirari_add_module calls of src/, without configuring CMake.
 
-Refusé :
-- un cycle entre modules (DEPS et PRIVATE_DEPS) ;
-- une dépendance déclarée dont aucun fichier du module n'inclut un en-tête (render → subs, par exemple) ;
-- une inclusion d'un autre module qui n'est pas déclarée, directement ou par une dépendance publique.
-Les fichiers d'un module : ses SOURCES et les en-têtes du même nom ; un en-tête seul se rattache au module de
-son dossier qui n'a pas de sources (module d'interface), sinon au module qui porte le dossier.
+Refused:
+- a cycle between modules (DEPS and PRIVATE_DEPS);
+- a declared dependency none of whose headers any file of the module includes (render → subs, for example);
+- an include of another module that is not declared, directly or through a public dependency.
+A module's files: its SOURCES and the headers of the same name; a lone header attaches to the module of its folder
+that has no sources (interface module), otherwise to the module that owns the folder.
 
-gpu et onnx (P5.24) : kirari::gpu est l'interface des moteurs (backend.h, kernel_ops.h), sans source ; onnx
-la lit, et les backends chargés à l'exécution (vulkan/backend, cuda) lient onnx. Le dossier gpu/ porte les
-deux côtés, le graphe des modules n'a pas de cycle, et ce script le garde ainsi.
+gpu and onnx: kirari::gpu is the engines' interface (backend.h, kernel_ops.h), without sources; onnx reads it, and
+the backends loaded at run time (vulkan/backend, cuda) link onnx. The gpu/ folder holds both sides, the module
+graph has no cycle, and this script keeps it that way.
 """
 import os
 import re
@@ -54,7 +54,7 @@ def modules():
 
 
 def owner_of(path, mods):
-    """Le module d'un fichier de src/ : celui qui le liste, sinon celui de son dossier le plus proche."""
+    """The module of a file of src/: the one that lists it, otherwise that of its nearest folder."""
     stem = os.path.splitext(path)[0]
     for name, mod in mods.items():
         if any(os.path.splitext(s)[0] == stem for s in mod["sources"]):
@@ -69,7 +69,7 @@ def owner_of(path, mods):
 
 
 def reachable(name, mods):
-    """Ce que le module voit : lui, ses dépendances, et les dépendances publiques de celles-ci."""
+    """What the module sees: itself, its dependencies, and their public dependencies."""
     seen, todo = {name}, list(mods[name]["deps"])
     while todo:
         dep = todo.pop()

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Vidéo côte à côte des dessins tenus lissés (« Lisser les dessins tenus », smooth_hold_u de src/chain/run/rife_plan.h)
-par RIFE et par GMFSS Fortuna Union : l'usage pour lequel GMFSS est recommandé (entre deux dessins distincts d'un
-anime en deux ou en trois), où aucune vraie image intermédiaire n'existe. Seul l'œil juge.
+"""Side-by-side video of held drawings smoothed ("Smooth held drawings", smooth_hold_u of
+src/chain/run/rife_plan.h) by RIFE and by GMFSS Fortuna Union: the use GMFSS is recommended for (between two
+distinct drawings of an anime animated on twos or threes), where no real intermediate frame exists. Only the eye
+judges.
 
-  python3 -I tools/bench/qualite/gmfss_tenus.py --video EXTRAIT_1080P.mkv --gmfss roue/vsgmfss_fortuna \\
+  python3 -I tools/bench/qualite/gmfss_tenus.py --video EXCERPT_1080P.mkv --gmfss roue/vsgmfss_fortuna \\
       --reseau rife_v4.25.onnx --debut 160 --images 140 --sortie tenus.mp4
 
-Un dessin tenu de n images (2 à 6, comme kSmoothMaxHold) suivi d'un autre dessin du même plan : l'image de rang r de
-la tenue devient l'instant r/n entre les deux dessins. Une image qui change à chaque image, une pose plus longue ou une
-coupe reste telle quelle. Tout se fait à la taille de travail (720p) ; la sortie met RIFE à gauche, GMFSS à droite
-(960 × 540 chacun), à vitesse réelle, puis la même chose ralentie de moitié.
+A drawing held for n frames (2 to 6, like kSmoothMaxHold) followed by another drawing of the same shot: the
+frame of rank r of the hold becomes time point r/n between the two drawings. A frame that changes on every frame,
+a longer pose or a cut stays as is. Everything happens at the working size (720p); the output puts RIFE on the
+left, GMFSS on the right (960 × 540 each), at real speed, then the same thing slowed down by half.
 """
 import argparse
 import os
@@ -39,7 +40,7 @@ def decode(video, first, count, height):
 
 
 def plan(frames):
-    """Pour chaque image : None (telle quelle) ou (début du dessin, début du suivant, u)."""
+    """For each frame: None (as is) or (start of the drawing, start of the next one, u)."""
     starts = [0] + [i for i in range(1, len(frames)) if differs(frames[i - 1], frames[i])]
     out = [None] * len(frames)
     for d, nxt in zip(starts, starts[1:]):
@@ -52,9 +53,9 @@ def plan(frames):
 
 
 def slow_plan(frames, factor):
-    """Ralenti ×factor entre dessins distincts (les tenues retirées, comme une déduplication) : chaque dessin, puis
-    factor − 1 instants vers le suivant ; une coupe garde le dessin seul. Liste de (indice d'image, None) ou
-    (dessin, suivant, u)."""
+    """Slow motion ×factor between distinct drawings (holds removed, like a deduplication): each drawing, then
+    factor − 1 time points towards the next one; a cut keeps the drawing alone. List of (frame index, None) or
+    (drawing, next, u)."""
     starts = [0] + [i for i in range(1, len(frames)) if differs(frames[i - 1], frames[i])]
     out = []
     for d, nxt in zip(starts, starts[1:]):

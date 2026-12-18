@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Scintillement de SPAN sur plans fixes (P6.21) : avant d'envisager un modèle fusionné ou spatio-temporel, mesurer
-si l'agrandissement image par image fait vibrer ce qui ne bouge pas.
+"""SPAN flicker on still shots: before considering a fused or spatio-temporal model, measure whether frame-by-frame
+upscaling makes what does not move vibrate.
 
-  span_flicker.py VIDEO MODELE.onnx [MODELE.onnx...] [--pairs 40] [--size 960x540] [--provider cuda]
+  span_flicker.py VIDEO MODEL.onnx [MODEL.onnx...] [--pairs 40] [--size 960x540] [--provider cuda]
 
-Les paires retenues sont des dessins tenus (écart moyen de luminance sous 0,7 niveau 8 bits) qui ne sont pas des
-doublons exacts : seul le bruit de compression les sépare. Pour chaque paire, l'écart moyen entre les deux images
-agrandies par le modèle se compare à celui de l'agrandissement bicubique ×2 des mêmes images (ffmpeg n'y est pour
-rien : numpy, noyau de Keys a = -0,5) : rapport 1, SPAN ne fait pas plus vibrer que le bicubique ; au-dessus, il
-amplifie le bruit d'une image à l'autre. Les modèles sont ceux du lecteur : RGB 1 × 3 × H × W en entrée, ×2 en
-sortie (fp16 ou fp32).
+The pairs kept are held drawings (mean luminance difference below 0.7 of an 8-bit level) that are not exact
+duplicates: only the compression noise separates them. For each pair, the mean difference between the two frames
+upscaled by the model is compared with that of the bicubic ×2 upscaling of the same frames (ffmpeg plays no part:
+numpy, Keys kernel a = -0.5): ratio 1, SPAN makes things vibrate no more than bicubic; above, it amplifies the
+noise from one frame to the next. The models are the player's: RGB 1 × 3 × H × W as input, ×2 as output (fp16 or
+fp32).
 
-Sortie : par modèle, le rapport moyen et le 95e centile, et l'écart moyen agrandi en niveaux 8 bits.
-Ce que P6.21 garde : un rapport moyen au-dessus de 1,5 sur des épisodes réels rouvre la piste d'un SPAN temporel ;
-sinon elle reste écartée."""
+Output: per model, the mean ratio and the 95th percentile, and the upscaled mean difference in 8-bit levels.
+Decision rule: a mean ratio above 1.5 on real episodes reopens the idea of a temporal SPAN; otherwise it stays
+set aside."""
 import argparse
 import os
 import sys

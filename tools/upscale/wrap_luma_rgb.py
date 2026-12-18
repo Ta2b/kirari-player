@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Un modèle ×2 qui n'agrandit que la luma (ArtCNN, P6.7) en un modèle RGB que le lecteur joue comme SPAN.
+"""A ×2 model that only upscales the luma (ArtCNN) into an RGB model the player plays like SPAN.
 
   python3 -I tools/upscale/wrap_luma_rgb.py ArtCNN_C4F32.onnx 2x_ArtCNN_C4F32_rgb_fp16.onnx [--chroma cubic]
   python3 -I tools/upscale/wrap_luma_rgb.py ArtCNN_C4F16.onnx 2x_ArtCNN_C4F16_rgb_fp16.onnx [--chroma cubic]
 
-Les deux modèles livrés viennent d'Artoriuz/ArtCNN au commit 0837e53 (dossier ONNX), enveloppés avec la chroma
-par défaut ; l'enveloppe est déterministe : relancée avec onnx 1.23, elle redonne au bit près les fichiers de
-tools/upscale/models.
+The two shipped models come from Artoriuz/ArtCNN at commit 0837e53 (ONNX folder), wrapped with the default chroma;
+the wrapper is deterministic: run again with onnx 1.23, it gives back the files of tools/upscale/models bit for bit.
 
-Entrée et sortie comme les SPAN d'AnimeJaNai : [1, 3, H, W] en FP16, R'G'B' entre 0 et 1. Dedans, en FP32 :
-la luma Y' (BT.709) passe par le réseau ; la différence R'G'B' − Y' (la couleur, sans détail fin) est agrandie
-en bilinéaire (défaut, celui du modèle livré) ou en bicubique (--chroma cubic, à mesurer contre la remontée
-Spline36 avec tools/bench/qualite/chroma444.py avant de changer le modèle livré : B46-11), puis ajoutée à la
-luma agrandie. Le réseau d'origine est recopié tel quel, nœuds et poids
-préfixés « luma/ ». Demande le paquet onnx.
+Input and output like AnimeJaNai's SPANs: [1, 3, H, W] in FP16, R'G'B' between 0 and 1. Inside, in FP32: the luma
+Y' (BT.709) goes through the network; the difference R'G'B' − Y' (the colour, without fine detail) is upscaled
+bilinearly (default, the shipped model's) or bicubically (--chroma cubic, to measure against the Spline36 upsampling
+with tools/bench/qualite/chroma444.py before changing the shipped model), then added to the upscaled luma. The
+original network is copied as is, nodes and weights prefixed "luma/". Needs the onnx package.
 """
 import sys
 

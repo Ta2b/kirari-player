@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Émulation du GMFlow natif (docs/engines.md) contre ONNX Runtime sur le graphe « paire » de GMFSS union.
+"""Emulation of native GMFlow (docs/engines.md) against ONNX Runtime on the "pair" graph of GMFSS union.
 
-Le graphe paire est exporté (export_gmfss.py) deux fois à la taille du test : en FP32 pur (la vérité) et en FP16
-tel que le lecteur le donne à TensorRT (l'actuel). Les paires de test sont de vraies images d'anime
-(data/calibration/calibration.mkv) déplacées par un mouvement connu (translation, zoom, rotation, objet qui
-traverse le décor). Pour chaque recette de gmflow_natif_reseau.py, le flot de GMFlow (motion{k}_1, les deux sens)
-est comparé à celui du graphe FP32 : EPE moyen, 99,9e centile et pire pixel, et PSNR du flot (crête = plus grand
-|flot| de la vérité). Puis l'image du milieu (t = 0,5, toute la suite de GMFSS en FP32 PyTorch, seul le flot
-change) contre celle du flot FP32 : PSNR de l'image, l'unité des gardes du projet (docs/engines.md).
+The pair graph is exported (export_gmfss.py) twice at the test size: in pure FP32 (the ground truth) and in FP16 as
+the player gives it to TensorRT (the current one). The test pairs are real anime images
+(data/calibration/calibration.mkv) moved by a known motion (translation, zoom, rotation, an object crossing the
+background). For each recipe of gmflow_natif_reseau.py, GMFlow's flow (motion{k}_1, both directions) is compared
+with the FP32 graph's: mean EPE, 99.9th percentile and worst pixel, and flow PSNR (peak = largest |flow| of the
+ground truth). Then the middle image (t = 0.5, all the rest of GMFSS in FP32 PyTorch, only the flow changes)
+against the one from the FP32 flow: image PSNR, the unit of the project's guards (docs/engines.md).
 
-    python -I tools/gmfss/gmflow_natif_emule.py ROUE/vsgmfss_fortuna --work DOSSIER [--width 640 --height 384]
+    python -I tools/gmfss/gmflow_natif_emule.py ROUE/vsgmfss_fortuna --work FOLDER [--width 640 --height 384]
 
-Les échelles FP8 (recettes fp8-*) se calibrent sur trois paires qui ne sont pas des paires de test.
+The FP8 scales (fp8-* recipes) are calibrated on three pairs that are not test pairs.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ ORDRE = ["fp32", "fp16", "fp16-acc16", "fp16-pv16", "fp8-gemm", "fp8-gemm-acc16"
 
 
 def image(instant: float, w: int, h: int) -> torch.Tensor:
-    """Une image de la vidéo à w × (h utile), RGB [0, 1], [1, 3, h, w]."""
+    """An image of the video at w × (useful h), RGB [0, 1], [1, 3, h, w]."""
     out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(instant), "-i", str(VIDEO), "-frames:v", "1", "-vf",
                           f"scale={w}:{h}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          check=True, capture_output=True).stdout
@@ -62,7 +62,7 @@ def image(instant: float, w: int, h: int) -> torch.Tensor:
 
 
 def deplace(img: torch.Tensor, dx: float, dy: float, zoom: float, deg: float) -> torch.Tensor:
-    """img vue après un mouvement de caméra (affine autour du centre), bords recopiés."""
+    """img seen after a camera motion (affine around the centre), edges copied."""
     _, _, h, w = img.shape
     a = math.radians(deg)
     m = torch.tensor([[math.cos(a) / zoom, -math.sin(a) / zoom, -2 * dx / w],
@@ -72,8 +72,8 @@ def deplace(img: torch.Tensor, dx: float, dy: float, zoom: float, deg: float) ->
 
 
 def paire(instant: float, mvt, w: int, h: int) -> torch.Tensor:
-    """frames [1, 6, h, w] : l'image et sa voisine, la hauteur utile (16:9) complétée en recopiant le bord comme
-    gmfss_frames ; un objet (une découpe d'une autre image) traverse le décor si demandé."""
+    """frames [1, 6, h, w]: the image and its neighbour, the useful height (16:9) padded by copying the edge like
+    gmfss_frames; an object (a cut from another image) crosses the background if asked."""
     hu = w * 9 // 16
     img0 = image(instant, w, hu)
     dx, dy, zoom, deg, objet = mvt
@@ -89,7 +89,7 @@ def paire(instant: float, mvt, w: int, h: int) -> torch.Tensor:
 
 
 def graphes(paquet: Path, travail: Path, w: int, h: int, scale: float) -> tuple[Path, Path]:
-    """Le graphe paire FP32 pur et le FP16 du lecteur, exportés une fois dans travail."""
+    """The pure FP32 pair graph and the player's FP16 one, exported once into the work folder."""
     GMFSS = load_gmfss(paquet)
     modeles = str(paquet / "models")
     suffixe = "" if scale == 1.0 else "_s05"
@@ -105,14 +105,14 @@ def graphes(paquet: Path, travail: Path, w: int, h: int, scale: float) -> tuple[
 
 
 def flots_onnx(chemin: Path, frames: torch.Tensor, dtype) -> torch.Tensor:
-    """Les deux flots de la paire (motion0_1, motion1_1 : 0 -> 1 et 1 -> 0 à la demi-taille), en f32."""
+    """The pair's two flows (motion0_1, motion1_1: 0 -> 1 and 1 -> 0 at half size), in f32."""
     sorties = dict(zip(pair_names(), run_onnx(chemin, {"frames": frames.to(dtype)})))
     return torch.cat([torch.from_numpy(sorties[f"motion{k}_1"][:, :2]).float() for k in (0, 1)], 0)
 
 
 def flots_emules(frames: torch.Tensor, sd: dict, r: R.Recette, scale: float) -> torch.Tensor:
-    """Le flot de la paire par la recette : GMFlow sur les demi-images (et leur moitié au demi-flot), ramené à la
-    demi-taille comme Pair (bilinéaire, / scale), arrondi en FP16 comme la sortie du graphe."""
+    """The pair's flow by the recipe: GMFlow on the half images (and their half at half flow), brought back to half
+    size like Pair (bilinear, / scale), rounded to FP16 like the graph's output."""
     demi = F.interpolate(frames, scale_factor=0.5, mode="bilinear")
     if scale != 1.0:
         demi = F.interpolate(demi, scale_factor=scale, mode="bilinear")
@@ -133,7 +133,7 @@ def ecarts(flot: torch.Tensor, verite: torch.Tensor) -> dict:
 
 
 class FlotDonne(torch.nn.Module):
-    """Remplace GMFlow dans GMFSS : rend le flot donné (deux sens en lot, à la taille de GMFlow)."""
+    """Replaces GMFlow in GMFSS: returns the given flow (both directions batched, at GMFlow's size)."""
 
     def __init__(self):
         super().__init__()
@@ -145,7 +145,7 @@ class FlotDonne(torch.nn.Module):
 
 @torch.inference_mode()
 def image_milieu(gmfss, frames: torch.Tensor, flot_gmflow: torch.Tensor | None) -> torch.Tensor:
-    """L'image t = 0,5 de GMFSS en FP32 PyTorch (splats de gmfss_graph), avec ce flot à la place de GMFlow."""
+    """GMFSS's t = 0.5 image in FP32 PyTorch (splats of gmfss_graph), with this flow instead of GMFlow."""
     original = gmfss.flownet
     if flot_gmflow is not None:
         gmfss.flownet = FlotDonne()
@@ -164,7 +164,7 @@ def psnr_image(a: torch.Tensor, b: torch.Tensor) -> float:
 
 
 def flot_gmflow(frames: torch.Tensor, sd: dict, r: R.Recette, scale: float) -> torch.Tensor:
-    """Le flot à la taille de GMFlow (ce que FlotDonne doit rendre), en f32."""
+    """The flow at GMFlow's size (what FlotDonne must return), in f32."""
     demi = F.interpolate(frames, scale_factor=0.5, mode="bilinear")
     if scale != 1.0:
         demi = F.interpolate(demi, scale_factor=scale, mode="bilinear")

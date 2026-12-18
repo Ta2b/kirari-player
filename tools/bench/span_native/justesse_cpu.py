@@ -1,16 +1,16 @@
-"""La justesse du SPAN natif sur processeur, dans le cloud, à partir de ce que le PC a exporté (banc.sh, EXPORT).
+"""The correctness of native SPAN on the processor, in the cloud, from what the PC exported (banc.sh, EXPORT).
 
-Le PC ne fait que les temps et une sortie de chaque mode des noyaux ; ce script refait le modèle d'origine en
-FP32 par ONNX Runtime sur processeur (tools/bench/qualite/fp32.py), sur la même entrée, et dit l'écart de chaque
-sortie : PSNR (crête 1), plus grand écart, valeurs non finies. Il dit aussi si la sortie sans bandes et celle des
-poids partagés sont les mêmes, au bit près, que celle du défaut : ni les bandes (l'ordre des tuiles) ni les poids
-partagés (d'où viennent les poids) ne changent une somme (docs/engines.md).
+The PC only does the times and one output of each kernel mode; this script recomputes the original model in FP32
+through ONNX Runtime on the processor (tools/bench/qualite/fp32.py), on the same input, and gives the difference
+of each output: PSNR (peak 1), largest difference, non-finite values. It also says whether the output without
+bands and the one with shared weights are the same, to the bit, as the default's: neither the bands (the order of
+the tiles) nor the shared weights (where the weights come from) change a sum (docs/engines.md).
 
-    python3 -I tools/bench/span_native/justesse_cpu.py DOSSIER [DOSSIER…]
+    python3 -I tools/bench/span_native/justesse_cpu.py FOLDER [FOLDER…]
 
-DOSSIER, un par modèle (banc.sh l'écrit) : modele.onnx, dims.txt (« H W »), entree.f16 (3×H×W, l'entrée telle
-que les noyaux l'ont lue), et pour chaque mode <mode>.p0.f16, .p1.f16, .p2.f16 (les trois plans de la sortie,
-2H×2W chacun, moins de 20 Mo par fichier). Demi-flottants petit-boutistes, comme les noyaux les écrivent.
+FOLDER, one per model (banc.sh writes it): modele.onnx, dims.txt ("H W"), entree.f16 (3×H×W, the input as the
+kernels read it), and for each mode <mode>.p0.f16, .p1.f16, .p2.f16 (the three planes of the output, 2H×2W each,
+under 20 MB per file). Little-endian half floats, as the kernels write them.
 """
 import sys
 from pathlib import Path

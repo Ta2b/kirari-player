@@ -1,6 +1,6 @@
-"""Le graphe de GMFSS Fortuna coupé pour l'export (export_gmfss.py) : le softmax splatting réécrit en
-PyTorch, le réseau chargé depuis la roue, les modules « paire » et « fusion », leurs noms et leurs axes
-dynamiques, et les versions exportables des fonctions de GMFlow et MetricNet.
+"""The graph of GMFSS Fortuna cut for export (export_gmfss.py): softmax splatting rewritten in
+PyTorch, the network loaded from the wheel, the "pair" and "fusion" modules, their names and
+dynamic axes, and the exportable versions of GMFlow's and MetricNet's functions.
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ EXPORT_KEY = "ajp.gmfss.export"
 
 
 def soft_splat(source, flow, metric, strMode="soft"):  # noqa: N803, softsplat.py's name
-    """softsplat « soft » de softsplat.py, en PyTorch : addition bilinéaire vers l'avant pondérée
-    par e^métrique, puis normalisation + 1e-7 (spec/gmfss.h)."""
+    """The "soft" softsplat of softsplat.py, in PyTorch: forward bilinear addition weighted by
+    e^metric, then normalisation + 1e-7 (spec/gmfss.h)."""
     assert strMode == "soft"
     dtype = source.dtype
     source, flow, metric = source.float(), flow.float(), metric.float()
@@ -63,8 +63,8 @@ def soft_splat(source, flow, metric, strMode="soft"):  # noqa: N803, softsplat.p
 
 
 def load_gmfss(package: Path):
-    """Le module GMFSS du paquet, sans son __init__ ni CuPy : softsplat est remplacé par
-    soft_splat avant l'import de GMFSS.py."""
+    """The package's GMFSS module, without its __init__ or CuPy: softsplat is replaced by
+    soft_splat before GMFSS.py is imported."""
     root = types.ModuleType("vsgmfss_fortuna")
     root.__path__ = [str(package)]
     sys.modules["vsgmfss_fortuna"] = root
@@ -79,10 +79,10 @@ def half_size(image):
 
 
 def bidirectional_reuse(gmfss, img0, img1):
-    """GMFSS.reuse, les deux flots d'un seul passage de GMFlow (pred_bidir_flow) : son
-    transformeur traite déjà les deux ordres en lot, et le flot inverse de l'appariement global
-    vient de la corrélation transposée. L'original appelait GMFlow deux fois (0 → 1 puis 1 → 0),
-    refaisant l'encodeur des deux images et le transformeur du niveau grossier."""
+    """GMFSS.reuse, both flows from a single GMFlow pass (pred_bidir_flow): its transformer already
+    processes both orders as a batch, and global matching's reverse flow comes from the transposed
+    correlation. The original called GMFlow twice (0 → 1 then 1 → 0), redoing the encoder of both
+    images and the coarse level's transformer."""
     feat0 = list(gmfss.feat_ext(img0))
     feat1 = list(gmfss.feat_ext(img1))
     img0 = F.interpolate(img0, scale_factor=0.5, mode="bilinear")
@@ -101,10 +101,10 @@ def bidirectional_reuse(gmfss, img0, img1):
 
 
 class Pair(nn.Module):
-    """Une fois par paire : ce que chaque côté splatte (au niveau 1 les 64 caractéristiques, l'image
-    réduite de moitié étant l'une des deux sorties half{k}), son mouvement aux trois niveaux, et les
-    deux images réduites de moitié. Le flot de chaque niveau est déjà réduit (× 0,5, × 0,25) :
-    l'instant ne fait plus que le multiplier, l'interpolation bilinéaire étant linéaire."""
+    """Once per pair: what each side splats (at level 1 the 64 features, the half-size image being
+    one of the two outputs half{k}), its motion at the three levels, and the two half-size images.
+    Each level's flow is already scaled (× 0.5, × 0.25): the instant only multiplies it, bilinear
+    interpolation being linear."""
 
     def __init__(self, gmfss):
         super().__init__()
@@ -131,8 +131,8 @@ class Pair(nn.Module):
 
 
 def source_name(side, level):
-    """La sortie de la paire que le côté splatte au niveau : feature{k}_1 (64 caractéristiques, l'image
-    est half{k}) au niveau 1, source{k}_{l} aux autres."""
+    """The pair's output that the side splats at the level: feature{k}_1 (64 features, the image is
+    half{k}) at level 1, source{k}_{l} at the others."""
     return f"feature{side}_1" if level == 1 else f"source{side}_{level}"
 
 
@@ -149,8 +149,8 @@ def warped_names():
 
 
 class Fusion(nn.Module):
-    """Une fois par image intermédiaire : GridNet sur les sources splattées (warped{k}_{l}). Le
-    modèle union reçoit aussi l'instant, pour son IFNet."""
+    """Once per intermediate image: GridNet on the splatted sources (warped{k}_{l}). The union model
+    also receives the instant, for its IFNet."""
 
     def __init__(self, gmfss):
         super().__init__()
@@ -163,7 +163,7 @@ class Fusion(nn.Module):
         return self.grid(half0, half1, None, rest)
 
     def grid(self, half0, half1, rife, warped):
-        """GridNet, l'image de l'IFNet (union) donnée."""
+        """GridNet, the IFNet's image (union) given."""
         w = dict(zip(warped_names(), warped))
         image0, image1 = w["warped0_1"][:, :3], w["warped1_1"][:, :3]
         feat0, feat1 = w["warped0_1"][:, 3:], w["warped1_1"][:, 3:]
@@ -181,8 +181,8 @@ class Fusion(nn.Module):
 
 
 class FusionGiven(Fusion):
-    """La fusion d'union dont l'image de l'IFNet entre par le graphe (« rife ») : ifnet_rife.py y branche
-    un autre RIFE."""
+    """The union fusion whose IFNet image comes in through the graph ("rife"): ifnet_rife.py plugs
+    another RIFE into it."""
 
     def forward(self, half0, half1, rife, *warped):
         return self.grid(half0, half1, rife, warped)
@@ -193,7 +193,7 @@ def fusion_names(model_type):
 
 
 def splat_all(pair_outputs, t):
-    """Les six splats à l'instant t, comme le lecteur (gmfss_side_time)."""
+    """The six splats at instant t, like the player (gmfss_side_time)."""
     named = dict(zip(pair_names(), pair_outputs))
     warped = []
     for side in SIDES:
@@ -231,20 +231,20 @@ def fusion_axes():
 
 
 def roll_left(tensor, shift, dim):
-    """torch.roll(tensor, -shift, dim) par deux tranches."""
+    """torch.roll(tensor, -shift, dim) by two slices."""
     n = tensor.shape[dim]
     return torch.cat([tensor.narrow(dim, shift, n - shift), tensor.narrow(dim, 0, shift)], dim)
 
 
 def roll_right(tensor, shift, dim):
-    """torch.roll(tensor, shift, dim) par deux tranches."""
+    """torch.roll(tensor, shift, dim) by two slices."""
     n = tensor.shape[dim]
     return torch.cat([tensor.narrow(dim, n - shift, shift), tensor.narrow(dim, 0, n - shift)], dim)
 
 
 def split_window_attention(q, k, v, num_splits=1, with_shift=False, h=None, w=None, attn_mask=None):
-    """single_head_split_window_attention de gmflow/transformer.py, torch.roll en tranches :
-    l'export ONNX de torch.roll veut des décalages constants, ceux-ci suivent la taille."""
+    """single_head_split_window_attention of gmflow/transformer.py, torch.roll in slices: the ONNX
+    export of torch.roll wants constant shifts, these follow the size."""
     from vsgmfss_fortuna.gmflow.utils import merge_splits, split_feature
 
     b, _, c = q.size()
@@ -272,8 +272,8 @@ def split_window_attention(q, k, v, num_splits=1, with_shift=False, h=None, w=No
 
 def shift_window_attn_mask(input_resolution, window_size_h, window_size_w, shift_size_h, shift_size_w,
                            device=None):
-    """generate_shift_window_attn_mask de gmflow/transformer.py, les régions comptées par
-    comparaisons au lieu d'affectations de tranches, que l'export fige à sa taille."""
+    """generate_shift_window_attn_mask of gmflow/transformer.py, the regions counted by comparisons
+    instead of slice assignments, which the export freezes at its size."""
     from vsgmfss_fortuna.gmflow.utils import split_feature
 
     h, w = input_resolution
@@ -289,21 +289,21 @@ def shift_window_attn_mask(input_resolution, window_size_h, window_size_w, shift
 
 
 def normalize_coords(coords, h, w):
-    """normalize_coords de gmflow/geometry.py sans torch.tensor([...]), qui fige la taille."""
+    """normalize_coords of gmflow/geometry.py without torch.tensor([...]), which freezes the size."""
     cx = (w - 1) / 2.0
     cy = (h - 1) / 2.0
     return torch.stack([(coords[..., 0] - cx) / cx, (coords[..., 1] - cy) / cy], -1)
 
 
 def l1_distance(a, b, reduction="mean"):
-    """F.l1_loss sans réduction (MetricNet), que l'export ONNX ne connaît pas."""
+    """F.l1_loss without reduction (MetricNet), which the ONNX export does not know."""
     assert reduction == "none"
     return (a - b).abs()
 
 
 def flow_warp(feature, flow, mask=False, padding_mode="zeros"):
-    """flow_warp de gmflow/geometry.py, la grille en FP32 : en coordonnées normalisées, le FP16
-    arrondit la position d'échantillonnage à près d'un pixel (convert_rife_fp16.py de RIFE)."""
+    """flow_warp of gmflow/geometry.py, the grid in FP32: in normalised coordinates, FP16 rounds the
+    sampling position to nearly a pixel (RIFE's convert_rife_fp16.py)."""
     from vsgmfss_fortuna.gmflow.geometry import bilinear_sample, coords_grid
 
     b, c, h, w = feature.size()
@@ -313,14 +313,14 @@ def flow_warp(feature, flow, mask=False, padding_mode="zeros"):
 
 
 def local_correlation_softmax(feature0, feature1, local_radius, padding_mode="zeros"):
-    """local_correlation_softmax de gmflow/matching.py, la fenêtre lue par décalages entiers.
+    """local_correlation_softmax of gmflow/matching.py, the window read by integer shifts.
 
-    Les positions de la fenêtre sont des pixels entiers (pixel + décalage de -r à r) : le
-    grid_sample de l'original n'interpole rien, il lit un voisin ou zéro hors de l'image. Ici, la
-    carte est bordée de zéros puis lue par (2r+1)² tranches, et chaque corrélation est un produit
-    sommé sur les canaux : ni le tenseur [B, HW, C, (2r+1)²] de l'original (159 millions de valeurs
-    à 720p, 7,5 ms par appel sous TensorRT), ni grille. L'ordre de la fenêtre est celui de
-    generate_window_grid : k = (dy + r) × (2r + 1) + (dx + r)."""
+    The window's positions are whole pixels (pixel + shift from -r to r): the original's
+    grid_sample interpolates nothing, it reads a neighbour or zero outside the image. Here, the map
+    is padded with zeros then read by (2r+1)² slices, and each correlation is a product summed over
+    the channels: neither the original's [B, HW, C, (2r+1)²] tensor (159 million values at 720p,
+    7.5 ms per call under TensorRT) nor a grid. The window's order is that of
+    generate_window_grid: k = (dy + r) × (2r + 1) + (dx + r)."""
     from vsgmfss_fortuna.gmflow.geometry import coords_grid, generate_window_grid
 
     assert padding_mode == "zeros"
@@ -346,8 +346,8 @@ def local_correlation_softmax(feature0, feature1, local_radius, padding_mode="ze
 
 
 def backwarp(tenIn, tenflow):  # noqa: N803, MetricNet.py's names
-    """backwarp de MetricNet.py, la grille en FP32 et recalculée à chaque appel (le cache par
-    taille entrerait dans le graphe en constante)."""
+    """backwarp of MetricNet.py, the grid in FP32 and recomputed at each call (the per-size cache
+    would enter the graph as a constant)."""
     h, w = tenflow.shape[2], tenflow.shape[3]
     hor = torch.linspace(-1.0, 1.0, steps=w, device=tenflow.device).view(1, 1, 1, -1).repeat(1, 1, h, 1)
     ver = torch.linspace(-1.0, 1.0, steps=h, device=tenflow.device).view(1, 1, -1, 1).repeat(1, 1, 1, w)

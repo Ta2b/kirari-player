@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Résumé du banc A/B (chantier 0.8) : lit les fichiers extraitN-tourT-V-*.tsv écrits par `kirari play --stats`
-(14 colonnes) et compare A et B par extrait.
+"""Summary of the A/B bench: reads the extraitN-tourT-V-*.tsv files written by `kirari play --stats` (14 columns)
+and compares A and B per excerpt.
 
-  python3 -I tools/bench/banc_resume.py DOSSIER [PASSAGE.tsv ...]
-  python3 -I tools/bench/banc_resume.py --visible DEBUT FIN PASSAGE.tsv [...]
+  python3 -I tools/bench/banc_resume.py FOLDER [PASS.tsv ...]
+  python3 -I tools/bench/banc_resume.py --visible START END PASS.tsv [...]
   python3 -I tools/bench/banc_resume.py --selftest
 
-La cadence visible vient des retours horodatés du compositeur Wayland. Les temps du lecteur sont des
-diagnostics distincts. DEBUT et FIN bornent les PTS en secondes, avec FIN exclue.
+The visible cadence comes from the Wayland compositor's timestamped feedback. The player's times are separate
+diagnostics. START and END bound the PTS in seconds, END excluded.
 
-Un écart est acquis si |moy(B) - moy(A)| dépasse deux fois la plus grande étendue (max - min) des deux
-variantes, avec au moins MIN_TOURS passages de chaque côté. Son signe et le sens de la mesure distinguent
-un gain d'une régression. Avec moins de passages, l'écart reste « à confirmer ».
+A difference is established if |mean(B) - mean(A)| exceeds twice the largest range (max - min) of the two
+variants, with at least MIN_TOURS passes on each side. Its sign and the direction of the measurement tell a gain
+from a regression. With fewer passes, the difference stays "to be confirmed".
 """
 import csv
 import glob
@@ -58,7 +58,7 @@ def read_stats(path):
 
 
 def visible_stats(path, rows):
-    """Lie chaque soumission à son propre retour, y compris les retours arrivés hors ordre."""
+    """Links each submission to its own feedback, including feedback that arrived out of order."""
     path = os.fspath(path)
     sidecar = path.removesuffix(".tsv") + ".screen.tsv"
     if not os.path.isfile(sidecar):
@@ -134,7 +134,7 @@ def verdict(a_values, b_values, *, higher_is_better):
 
 
 def read_runs(directory, paths=None):
-    """Lit les passages de lecture ; les relevés .screen.tsv et .gpu.tsv ont d'autres formats."""
+    """Reads the playback passes; the .screen.tsv and .gpu.tsv records have other formats."""
     if paths is None:
         paths = sorted(glob.glob(os.path.join(directory, "extrait*-tour*-*.tsv")))
     runs = []

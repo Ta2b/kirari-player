@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Résumé du profil GPU d'un banc A/B (tools/bench/banc.sh) : lit les extraitN-tourT-V-*.gpu.tsv qu'écrit
-`kirari play --stats` à côté de ses relevés et donne, par étape (« RIFE · rife_v4.25 », SPAN…), la médiane de chaque
-passage, A puis B, et l'écart des médianes de B contre A.
+"""Summary of the GPU profile of an A/B bench (tools/bench/banc.sh): reads the extraitN-tourT-V-*.gpu.tsv files
+`kirari play --stats` writes next to its records and gives, per stage ("RIFE · rife_v4.25", SPAN…), the median of
+each pass, A then B, and the difference of B's medians against A's.
 
-  python3 -I tools/bench/banc_gpu_resume.py DOSSIER
+  python3 -I tools/bench/banc_gpu_resume.py FOLDER
 
-Avec --one-lane, chaque étape a sa file : la médiane d'une étape est alors le coût propre de son moteur
-(docs/engines.md, docs/interpolation.md). Le nom d'une étape porte le modèle chargé, donc A et B n'ont pas
-le même nom pour RIFE : les étapes se rangent par famille, le texte avant « · ».
+With --one-lane, each stage has its own queue: a stage's median is then its engine's own cost
+(docs/engines.md, docs/interpolation.md). A stage's name carries the loaded model, so A and B do not have
+the same name for RIFE: stages are grouped by family, the text before "·".
 """
 import glob
 import os
@@ -19,7 +19,7 @@ NAME = re.compile(r"extrait(\d+)-tour(\d+)-([AB])-\d+\.gpu\.tsv$")
 
 
 def read(path):
-    """Les étapes d'un .gpu.tsv : nom -> médiane en ms."""
+    """The stages of a .gpu.tsv: name -> median in ms."""
     out = {}
     with open(path, encoding="utf-8") as f:
         header = f.readline().rstrip("\n").split("\t")
@@ -36,7 +36,7 @@ def family(name):
 
 
 def collect(folder):
-    """{extrait: {famille: {"A": [(tour, étape, médiane)], "B": [...]}}}"""
+    """{excerpt: {family: {"A": [(round, stage, median)], "B": [...]}}}"""
     runs = {}
     for path in sorted(glob.glob(os.path.join(folder, "*.gpu.tsv"))):
         m = NAME.search(os.path.basename(path))

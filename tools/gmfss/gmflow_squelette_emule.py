@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Le squelette CNN de GMFlow natif rejoué tel que le C++ le lit, contre ONNX Runtime (docs/engines.md, PR 1).
+"""Native GMFlow's CNN backbone replayed as the C++ reads it, against ONNX Runtime (docs/engines.md).
 
-Le plan (tenseurs, opérations, statistiques) et les poids viennent de gmflow_squelette_vide (tools/gmfss/
-gmflow_squelette), qui appelle la lecture du lecteur (onnx/gmflow_native.h) sur la paire ONNX. Ce script
-exécute ce plan à la lettre avec les arrondis des noyaux de nets/gmflow/backbone.cuh :
-  - l'image FP16 telle quelle, sa normalisation rangée par la lecture dans les poids et le biais de la 7 × 7, les
-    pixels hors de l'image à la moyenne de leur plan (pad), puis la 7 × 7 dépliée dans l'ordre
-    k = (dy · 7 + dx) · 3 + plan des poids lus ([cout][49][3]) ;
-  - poids et entrées en FP16, sommes en f32, biais ajouté en f32, sortie arrondie en FP16 (bornée à ±65504) ;
-  - InstanceNorm : Σx et Σx² des valeurs FP16 écrites, moyenne = Σx/N, variance = Σx²/N - moyenne², puis
-    (x - moyenne) · 1/√(variance + ε) en f32 à la lecture, Relu, arrondi FP16 (convolution) ou non (fin de bloc,
-    qui arrondit une seule fois relu(raccourci + bloc)).
-Le contrôle f32 ne fait aucun arrondi : sur le plan lu dans la paire FP32 (avec au bord la moyenne exacte du
-graphe, voir pad_exact), il doit rendre ONNX Runtime FP32 à l'ordre des sommes près (indexation : poids rangés,
-prises, ordre de la 7 × 7, normalisation de l'image rangée dans ses poids, lectures, statistiques, raccourcis,
-trident aux poids partagés).
+The plan (tensors, operations, statistics) and the weights come from gmflow_squelette_vide (tools/gmfss/
+gmflow_squelette), which calls the player's reader (onnx/gmflow_native.h) on the ONNX pair. This script runs that
+plan to the letter with the roundings of the kernels of nets/gmflow/backbone.cuh:
+  - the FP16 image as is, its normalisation folded by the reader into the weights and bias of the 7 × 7, the
+    pixels outside the image at the mean of their plane (pad), then the 7 × 7 unfolded in the order
+    k = (dy · 7 + dx) · 3 + plane of the weights read ([cout][49][3]);
+  - weights and inputs in FP16, sums in f32, bias added in f32, output rounded to FP16 (clamped to ±65504);
+  - InstanceNorm: Σx and Σx² of the FP16 values written, mean = Σx/N, variance = Σx²/N - mean², then
+    (x - mean) · 1/√(variance + ε) in f32 on read, Relu, FP16 rounding (convolution) or not (end of a block,
+    which rounds relu(shortcut + block) once).
+The f32 control does no rounding: on the plan read from the FP32 pair (with the graph's exact mean at the edge,
+see pad_exact), it must return ONNX Runtime FP32 up to the order of the sums (indexing: ordered weights, taps,
+order of the 7 × 7, image normalisation folded into its weights, reads, statistics, shortcuts, trident with shared
+weights).
 
-Les références : le sous-graphe du squelette (de half0, half1 aux deux sorties du trident) de la paire FP32 (la
-vérité) et de la paire FP16 du lecteur exécutée par ONNX Runtime sur le CPU (« actuel » ; ce n'est pas TensorRT :
-faute de noyaux FP16 sur x86, ONNX Runtime calcule en f32 entre des Cast qu'il retire, c'est-à-dire des poids FP16
-et des activations f32, plus juste que TensorRT FP16 qui écrit chaque couche en FP16), sur de vraies paires
-d'images d'anime (data/calibration/calibration.mkv, deux images à 2/24 s d'écart).
+The references: the backbone's subgraph (from half0, half1 to the trident's two outputs) of the FP32 pair (the
+ground truth) and of the player's FP16 pair run by ONNX Runtime on the CPU ("current"; this is not TensorRT:
+lacking FP16 kernels on x86, ONNX Runtime computes in f32 between Casts it removes, that is FP16 weights and f32
+activations, more accurate than TensorRT FP16 which writes each layer in FP16), on real anime image pairs
+(data/calibration/calibration.mkv, two images 2/24 s apart).
 
     cmake -S tools/gmfss/gmflow_squelette -B build/gmflow_squelette && cmake --build build/gmflow_squelette
     build/gmflow_squelette/gmflow_squelette_vide paire_fp32.onnx plan32
@@ -28,7 +28,7 @@ d'images d'anime (data/calibration/calibration.mkv, deux images à 2/24 s d'éca
     python -I tools/gmfss/gmflow_squelette_emule.py --fp32 paire_fp32.onnx --fp16 gmfss_fortuna_union_pair.onnx \\
         --plan32 plan32 --plan16 plan16 [--width 640 --height 384]
 
-paire_fp32.onnx : la paire union exportée en FP32 pur (gmflow_natif_emule.py --work DOSSIER l'écrit).
+paire_fp32.onnx: the union pair exported in pure FP32 (gmflow_natif_emule.py --work FOLDER writes it).
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ class Plan:
 
 
 def lit_plan(prefixe: str) -> Plan:
-    """Le plan vidé par gmflow_squelette_vide : PREFIXE.txt et les poids float32 de PREFIXE.bin."""
+    """The plan dumped by gmflow_squelette_vide: PREFIX.txt and the float32 weights of PREFIX.bin."""
     poids = np.fromfile(prefixe + ".bin", dtype="<f4")
     p = Plan()
     for ligne in Path(prefixe + ".txt").read_text().splitlines():
@@ -91,12 +91,12 @@ def lit_plan(prefixe: str) -> Plan:
 
 
 def f16(x: torch.Tensor) -> torch.Tensor:
-    """Une valeur f32 telle qu'un noyau l'écrit en FP16 (bornée au plus grand fini, comme to_half2)."""
+    """An f32 value as a kernel writes it in FP16 (clamped to the largest finite, like to_half2)."""
     return x.clamp(-FP16_MAX, FP16_MAX).half().float()
 
 
 class Emulation:
-    """Le plan exécuté opération par opération ; arrondi : les arrondis FP16 des noyaux, sinon tout en f32."""
+    """The plan run operation by operation; rounding: the kernels' FP16 roundings, otherwise everything in f32."""
 
     def __init__(self, plan: Plan, arrondi: bool):
         self.p = plan
@@ -105,7 +105,7 @@ class Emulation:
         self.s: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
 
     def norme(self, stats: int, n: int) -> tuple[torch.Tensor, torch.Tensor]:
-        """Moyenne et 1/√(variance + ε) par image et canal, en f32 comme norm_of."""
+        """Mean and 1/√(variance + ε) per image and channel, in f32 like norm_of."""
         somme, carres = self.s[stats]
         inv = torch.tensor(1.0 / n, dtype=torch.float32)
         m = somme * inv
@@ -126,8 +126,8 @@ class Emulation:
             self.s[stats] = (yd.sum((2, 3)).float(), (yd * yd).sum((2, 3)).float())
 
     def tige(self, conv: tuple, img: torch.Tensor) -> torch.Tensor:
-        """La 7 × 7 de pas 2 sur l'image telle quelle (la normalisation est dans ses poids et son biais), les
-        pixels hors de l'image à pad ; dépliage k = (dy · 7 + dx) · 3 + plan, l'ordre des poids lus."""
+        """The stride-2 7 × 7 on the image as is (the normalisation is in its weights and bias), the pixels
+        outside the image at pad; unfolding k = (dy · 7 + dx) · 3 + plane, the order of the weights read."""
         k, _, cout, w, b = conv
         n, _, h, wd = img.shape
         x = torch.stack([F.pad(img[:, c], (k // 2,) * 4, value=self.p.pad[c]) for c in range(3)], 1)
@@ -162,9 +162,9 @@ class Emulation:
 
 
 def pad_exact(plan: Plan, paire: Path) -> Plan:
-    """Le plan avec, au bord, la moyenne exacte du graphe (/flownet/Sub) au lieu de son arrondi FP16, et le biais
-    de la 7 × 7 refait pour elle : ce qui reste d'écart au graphe FP32 n'est plus que l'ordre des sommes. Sur la
-    paire FP16 du lecteur, la moyenne est déjà en FP16 et rien ne change."""
+    """The plan with, at the edge, the graph's exact mean (/flownet/Sub) instead of its FP16 rounding, and the
+    7 × 7's bias redone for it: what remains of the difference from the FP32 graph is only the order of the sums.
+    On the player's FP16 pair, the mean is already in FP16 and nothing changes."""
     graphe = onnx.load(str(paire))
     noeud = next(n for n in graphe.graph.node if n.name == "/flownet/Sub")
     valeurs = {n.output[0]: onnx.numpy_helper.to_array(n.attribute[0].t) for n in graphe.graph.node
@@ -179,7 +179,7 @@ def pad_exact(plan: Plan, paire: Path) -> Plan:
 
 
 def sous_graphe(chemin: Path, dossier: Path) -> Path:
-    """Le squelette seul (de half0, half1 aux deux sorties du trident), extrait de la paire."""
+    """The backbone alone (from half0, half1 to the trident's two outputs), extracted from the pair."""
     sortie = dossier / (chemin.stem + "_squelette.onnx")
     if not sortie.exists():
         onnx.utils.extract_model(str(chemin), str(sortie), ["half0", "half1"], [QUART, HUITIEME])
@@ -187,7 +187,7 @@ def sous_graphe(chemin: Path, dossier: Path) -> Path:
 
 
 def images(instant: float, w: int, h: int) -> torch.Tensor:
-    """Deux images de la vidéo à 2/24 s d'écart, w × (hauteur 16:9) complétée en recopiant le bord, [2, 3, h, w]."""
+    """Two images of the video 2/24 s apart, w × (16:9 height) padded by copying the edge, [2, 3, h, w]."""
     hu = w * 9 // 16
     out = []
     for t in (instant, instant + 2 / 24):

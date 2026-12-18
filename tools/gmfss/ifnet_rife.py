@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""La fusion d'union avec un RIFE du lecteur à la place de son IFNet (essai du 15 novembre 2026).
+"""The union fusion with one of the player's RIFEs in place of its IFNet.
 
-L'IFNet d'union (un RIFE ancien, vers 4.6) coûte environ 3 ms de la fusion à 1280x768 sur une RTX 4070 Ti,
-le double d'une passe RIFE 4.26 à la même taille (640x384, 1,5 ms) : ce script exporte la fusion sans lui,
-l'image de l'IFNet devenant une entrée (FusionGiven), puis branche devant le graphe RIFE livré
-(rife_v4.25.onnx ou 4.22 lite, entrée de 11 plans du format v1 : a, b, l'instant, la grille et ses pas). Le graphe garde
-les entrées et la sortie de la fusion d'origine (half0, half1, time, warped…, out) : le lecteur le charge
-sans changement, sous le même nom de fichier ; la métadonnée « ajp.gmfss.ifnet » nomme le RIFE.
+Union's IFNet (an old RIFE, around 4.6) costs about 3 ms of the fusion at 1280x768 on an RTX 4070 Ti, double a
+RIFE 4.26 pass at the same size (640x384, 1.5 ms): this script exports the fusion without it, the IFNet's image
+becoming an input (FusionGiven), then plugs the shipped RIFE graph in front (rife_v4.25.onnx or 4.22 lite, input of
+11 planes of the v1 format: a, b, the instant, the grid and its steps). The graph keeps the inputs and output of the
+original fusion (half0, half1, time, warped…, out): the player loads it unchanged, under the same file name; the
+metadata "ajp.gmfss.ifnet" names the RIFE.
 
-GridNet n'est pas réentraîné pour cette image. À l'œil (Re:Zero S4E18, ×2 puis ralenti ×4), Tatoub ne voit
-pas de différence ; sur les instants qui diffèrent le plus, une lame rapide pâlit à certains et des mèches
-restent plus nettes à d'autres.
+GridNet is not retrained for this image. By eye (a bench episode, ×2 then ×4 slow motion), no difference shows; on
+the instants that differ most, a fast blade pales at some and strands of hair stay sharper at others.
 
-RIFE travaille au 1/64 : la demi-taille doit être un multiple de 64, donc la taille de la chaîne un multiple
-de 128 (kGmfssAlign).
+RIFE works at 1/64: the half size must be a multiple of 64, so the chain's size a multiple of 128 (kGmfssAlign).
 
     python3 -I tools/gmfss/ifnet_rife.py gmfss/roue/vsgmfss_fortuna --rife modeles/rife/rife_v4.25.onnx \\
         --out modeles/gmfss
@@ -47,7 +45,7 @@ IFNET_KEY = "ajp.gmfss.ifnet"
 
 
 def export_given(gmfss, path, width, height):
-    """La fusion FP16 dont l'image de l'IFNet est l'entrée « rife »."""
+    """The FP16 fusion whose IFNet image is the "rife" input."""
     img0, img1 = frames_for(width, height, seed=1)
     frames = torch.cat([img0, img1], 1).half()
     with torch.inference_mode():
@@ -59,9 +57,9 @@ def export_given(gmfss, path, width, height):
 
 
 def rife_input_nodes(helper, tensor):
-    """Les 11 plans de RIFE à partir de half0, half1 et time : a, b, l'instant étendu, la grille normalisée
-    x puis y (2i / (n − 1) − 1) et ses pas 2 / (w − 1), 2 / (h − 1), calculés en FP32 puis en FP16 comme
-    rife_input du lecteur. Les formes sont fixées par le lecteur (static_gmfss) : TensorRT les replie."""
+    """RIFE's 11 planes from half0, half1 and time: a, b, the extended instant, the normalised grid x then y
+    (2i / (n − 1) − 1) and its steps 2 / (w − 1), 2 / (h − 1), computed in FP32 then in FP16 like the player's
+    rife_input. The shapes are fixed by the player (static_gmfss): TensorRT folds them."""
     f32 = tensor.FLOAT
     c = {
         "i2": helper.make_tensor("ifr/i2", tensor.INT64, [1], [2]),
@@ -107,7 +105,7 @@ def rife_input_nodes(helper, tensor):
 
 
 def compose(given_path, rife_path, out_path):
-    """Le graphe RIFE (noms préfixés « ifr/ ») branché sur l'entrée « rife » de la fusion donnée."""
+    """The RIFE graph (names prefixed "ifr/") plugged into the given fusion's "rife" input."""
     import onnx
     from onnx import TensorProto, helper
 
@@ -148,7 +146,7 @@ def compose(given_path, rife_path, out_path):
 
 
 def rife_planes(half0, half1, t):
-    """rife_input du lecteur, en numpy, pour la vérification."""
+    """The player's rife_input, in numpy, for the check."""
     _, _, h, w = half0.shape
     x = np.empty((1, 11, h, w), np.float32)
     x[0, 0:3], x[0, 3:6], x[0, 6] = half0[0], half1[0], t
@@ -160,8 +158,8 @@ def rife_planes(half0, half1, t):
 
 @torch.inference_mode()
 def check(reference, rife_path, given_path, merged_path, width, height, t):
-    """Le graphe composé contre les deux graphes enchaînés à la main : la composition doit être exacte. Les
-    entrées viennent de la paire en FP32 (en FP16 sur processeur, ses splats débordent à certaines tailles)."""
+    """The composed graph against both graphs chained by hand: the composition must be exact. The inputs come
+    from the pair in FP32 (in FP16 on the processor, its splats overflow at some sizes)."""
     img0, img1 = frames_for(width, height, seed=width + 3 * height)
     pair = [x.half() for x in Pair(reference)(torch.cat([img0, img1], 1))]
     half0, half1, warped = splat_all(pair, t)

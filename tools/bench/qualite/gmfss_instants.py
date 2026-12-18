@@ -1,35 +1,36 @@
 #!/usr/bin/env python3
-"""GMFSS Fortuna Union face à RIFE sur de vrais instants, et ce que coûte à l'image chaque raccourci qui
-ferait tenir GMFSS dans un niveau « High » (PyTorch pour GMFSS, ONNX Runtime pour RIFE).
+"""GMFSS Fortuna Union against RIFE on real time points, and what each shortcut that would fit GMFSS into a "High"
+level costs the image (PyTorch for GMFSS, ONNX Runtime for RIFE).
 
-  python3 -I tools/bench/qualite/gmfss_instants.py --video EXTRAIT_1080P.mkv \\
+  python3 -I tools/bench/qualite/gmfss_instants.py --video EXCERPT_1080P.mkv \\
       --gmfss roue/vsgmfss_fortuna --reseau rife_v4.25.onnx --json r.json --md r.md
 
-La roue vsgmfss_fortuna 1.0.0 (HolyWu, MIT ; réseau et poids de 98mxr/GMFSS_Fortuna, MIT) s'extrait sans
-l'installer, comme pour tools/gmfss/export_gmfss.py :
+The vsgmfss_fortuna 1.0.0 wheel (HolyWu, MIT; network and weights from 98mxr/GMFSS_Fortuna, MIT) is extracted
+without installing it, as for tools/gmfss/export_gmfss.py:
 
   pip download --no-deps vsgmfss_fortuna==1.0.0 -d gmfss
   python -m zipfile -e gmfss/vsgmfss_fortuna-1.0.0-py3-none-any.whl gmfss/roue
 
-Suites de quatre images 1080p toutes différentes d'un même plan (k à k+3, rife_instants.quadruples) : k et k+3
-forment la paire, k+1 et k+2 sont les vérités à t = ⅓ et ⅔ (--ecart N : k et k+N, vérités à i/N, un mouvement de
-source à faible cadence). Tout se fait à la taille de travail (720p par défaut,
-réduction de surface ; remplie au multiple de 128 comme le faisait le lecteur). Pour chaque instant, le PSNR contre
-la vraie image et le pire bloc 64 × 64 de :
+Sequences of four all-different 1080p frames of one shot (k to k+3, rife_instants.quadruples): k and k+3 form the
+pair, k+1 and k+2 are the truths at t = ⅓ and ⅔ (--ecart N: k and k+N, truths at i/N, the motion of a
+low-frame-rate source). Everything happens at the working size (720p by default, area reduction; padded to a
+multiple of 128 as the player did). For each time point, the PSNR against the real frame and the worst 64 × 64
+block of:
 
-  rife       RIFE à l'instant (flot et masque du graphe livré, warp et mélange de l'étage du lecteur) ;
-  gmfss      GMFSS Union (poids de la roue : l'ancien union) à l'instant : paire (une fois), six splats, IFNet et GridNet (une fusion par instant) ;
-  splats     GMFSS sans fusion : les deux images splattées à l'instant, mélangées (ce qu'apporte GridNet) ;
-  milieu     une seule fusion par paire, au milieu M ; l'instant t s'en déduit par le flot de GMFSS : M est splatté
-             de (t − ½) fois le flot porté au milieu (le flot de chaque côté splatté à ½), mêlé à l'image de la
-             paire la plus proche splattée à t, chacune pesant l'inverse de sa distance en temps ;
-  milieu_rife  une seule fusion au milieu M, puis RIFE sur la demi-paire (a, M) ou (M, b) : la moitié du
-             mouvement, une passe de RIFE par instant.
+  rife       RIFE at the time point (flow and mask of the shipped graph, warp and blend of the player's stage);
+  gmfss      GMFSS Union (the wheel's weights: the old union) at the time point: pair (once), six splats, IFNet
+             and GridNet (one fusion per time point);
+  splats     GMFSS without fusion: the two frames splatted at the time point, blended (what GridNet brings);
+  milieu     a single fusion per pair, at the middle M; time t is derived from it by GMFSS's flow: M is splatted
+             by (t − ½) times the flow brought to the middle (each side's flow splatted at ½), blended with the
+             pair's nearest frame splatted at t, each weighing the inverse of its distance in time;
+  milieu_rife  a single fusion at the middle M, then RIFE on the half pair (a, M) or (M, b): half of the
+             motion, one RIFE pass per time point.
 
-Coût par paire à ×N (N − 1 instants), en fusions F (≈ 10,5 ms sur une 4070 Ti à 720p) et passes RIFE R (≈ 2,2 ms) :
-gmfss (N − 1)·F ; milieu F (instants pairs : la fusion du milieu sert) ; milieu_rife F + (N − 2)·R.
+Cost per pair at ×N (N − 1 time points), in fusions F (≈ 10.5 ms on a 4070 Ti at 720p) and RIFE passes R
+(≈ 2.2 ms): gmfss (N − 1)·F; milieu F (even time points: the middle fusion serves); milieu_rife F + (N − 2)·R.
 
-Il faut python3 avec numpy, torch, onnx, onnxruntime, et ffmpeg ; une carte CUDA accélère GMFSS (--device cuda).
+Needs python3 with numpy, torch, onnx, onnxruntime, and ffmpeg; a CUDA card speeds up GMFSS (--device cuda).
 """
 import argparse
 import json
@@ -60,8 +61,8 @@ TRAIN_LOG_NAMES = {"flownet.pkl": "flownet.pkl", "metric.pkl": "metric_union.pkl
 
 
 def weights_dir(path):
-    """Le dossier des poids sous les noms de la roue : models/ de la roue tel quel, ou un train_log/ de 98mxr
-    (le « new union model ») relié sous ces noms dans un dossier temporaire."""
+    """The weights folder under the wheel's names: the wheel's models/ as is, or a 98mxr train_log/ (the "new
+    union model") linked under these names in a temporary folder."""
     import tempfile
 
     if os.path.exists(os.path.join(path, "metric_union.pkl")):
@@ -83,8 +84,8 @@ def load(package, device, scale, weights=None):
 
 
 def rife_ifnet(nets, rife):
-    """Les mêmes réseaux d'union, l'IFNet interne remplacé par le RIFE du banc (--reseau), sans réentraîner : GridNet
-    reçoit l'image de RIFE à l'instant t, à la demi-taille où union fait tourner son IFNet."""
+    """The same union networks, the internal IFNet replaced by the bench's RIFE (--reseau), without retraining:
+    GridNet receives RIFE's frame at time t, at the half size where union runs its IFNet."""
     import torch
 
     class Ifnet(torch.nn.Module):
@@ -98,8 +99,8 @@ def rife_ifnet(nets, rife):
 
 
 def splat_sums(source, flow, metric):
-    """Le softmax splatting de soft_splat, sans la normalisation : (Σ source·e^m·w, Σ e^m·w), pour mêler
-    plusieurs sources avant de diviser."""
+    """soft_splat's softmax splatting, without the normalisation: (Σ source·e^m·w, Σ e^m·w), to blend several
+    sources before dividing."""
     import torch
 
     scale = metric.float().exp()
@@ -121,7 +122,7 @@ def splat_sums(source, flow, metric):
 
 
 class Gmfss:
-    """Une paire de GMFSS Union : ses sorties « paire » une fois, puis des fusions à la demande."""
+    """A GMFSS Union pair: its "pair" outputs once, then fusions on demand."""
 
     def __init__(self, nets, a, b):
         import torch
@@ -156,20 +157,20 @@ class Gmfss:
         return self._middle
 
     def side(self, t):
-        """L'image de la paire la plus proche de t splattée à t (sommes), et sa distance en temps."""
+        """The pair's frame nearest to t splatted at t (sums), and its distance in time."""
         if t <= 0.5:
             return splat_sums(self.a, self.f01 * t, self.z0 * t), t
         return splat_sums(self.b, self.f10 * (1 - t), self.z1 * (1 - t)), 1 - t
 
     def splats(self, t):
-        """GMFSS sans GridNet : les deux images splattées à t, chacune pesant 1 − sa distance."""
+        """GMFSS without GridNet: the two frames splatted at t, each weighing 1 − its distance."""
         (n0, d0), (n1, d1) = splat_sums(self.a, self.f01 * t, self.z0 * t), splat_sums(self.b, self.f10 * (1 - t),
                                                                                        self.z1 * (1 - t))
         w0, w1 = 1 - t, t
         return ((w0 * n0 + w1 * n1) / (w0 * d0 + w1 * d1 + 1e-7))[0]
 
     def from_middle(self, t):
-        """L'instant t déduit de la seule fusion du milieu par le flot de GMFSS (voir l'en-tête)."""
+        """Time t derived from the single middle fusion by GMFSS's flow (see the header)."""
         import torch
 
         if not hasattr(self, "_mid_flow"):
@@ -188,10 +189,10 @@ class Gmfss:
 
 
     def compose(self, t, fused, window, high_a, high_b):
-        """La composition après SPAN du lecteur d'avant 0.10.0 (gmfss_compose, kernels/spec/gmfss.h) :
-        out = H + up(F − L), H le mélange des sources agrandies splattées par le flot du niveau 1, L le même
-        mélange à la taille de travail, F la fusion. Ici les vraies images 1080p jouent les sources agrandies
-        (un SPAN parfait) : l'écart à la vérité ne vient que de la composition."""
+        """The composition after SPAN of the player before 0.10.0 (gmfss_compose, kernels/spec/gmfss.h):
+        out = H + up(F − L), H the blend of the upscaled sources splatted by the level-1 flow, L the same blend
+        at the working size, F the fusion. Here the real 1080p frames play the upscaled sources (a perfect
+        SPAN): the difference to the truth only comes from the composition."""
         import torch
         import torch.nn.functional as F
 
@@ -265,7 +266,7 @@ def save_png(path, img):
 
 
 def perceptual(model, ref, out):
-    """LPIPS (AlexNet) : plus bas, plus proche de la vérité à l'œil ; le PSNR, lui, préfère les images douces."""
+    """LPIPS (AlexNet): lower is closer to the truth to the eye; PSNR, on the other hand, prefers soft images."""
     import torch
 
     th = lambda x: torch.from_numpy(np.ascontiguousarray(x, np.float32))[None] * 2 - 1  # noqa: E731
@@ -274,9 +275,9 @@ def perceptual(model, ref, out):
 
 
 def suites(frames, count, gap):
-    """count suites k..k+gap d'images toutes différentes d'un même plan, réparties dans l'extrait (à gap = 3, les
-    quadruples de rife_instants.py). Un grand écart imite une source à faible cadence : k et k+gap forment la paire,
-    les images du milieu sont les vérités à i/gap."""
+    """count sequences k..k+gap of all-different frames of one shot, spread over the excerpt (at gap = 3, the
+    quadruples of rife_instants.py). A large gap imitates a low-frame-rate source: k and k+gap form the pair, the
+    frames in between are the truths at i/gap."""
     from sources import differs
 
     cand = []

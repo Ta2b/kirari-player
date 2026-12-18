@@ -1,10 +1,10 @@
-"""Mesures du banc de qualité : une image d'essai contre sa référence, toutes deux en RGB 3 × H × W dans [0, 1].
+"""Measurements of the quality bench: a test image against its reference, both RGB 3 × H × W in [0, 1].
 
-  psnr          dB sur les trois plans ; 200 quand les images sont identiques ;
-  ssim          luminance BT.709, fenêtres 8 × 8 disjointes ;
-  ecarts        écart absolu en codes 8 bits (255 × |a − b|) : moyen, 99,9e centile, pire ;
-  delta_itp     ΔE_ITP (BT.2124) d'une image SDR affichée à 203 cd/m² (BT.2408) : moyen et 99,9e centile ;
-                1 est le seuil de l'écart tout juste visible.
+  psnr          dB over the three planes; 200 when the images are identical;
+  ssim          BT.709 luminance, disjoint 8 × 8 windows;
+  ecarts        absolute difference in 8-bit codes (255 × |a − b|): mean, 99.9th percentile, worst;
+  delta_itp     ΔE_ITP (BT.2124) of an SDR image shown at 203 cd/m² (BT.2408): mean and 99.9th percentile;
+                1 is the threshold of a just visible difference.
 """
 import sys
 from pathlib import Path
@@ -28,7 +28,9 @@ def luma(x):
 
 
 def ssim(ref, test):
-    """SSIM par blocs 8×8 disjoints de la luminance BT.709. Quatre définitions coexistent (B46-09) : blocs 8×8 (mesures.py, interp_fp8.py), gaussien 11 σ 1,5 (quantize_span.py), 7×7 uniforme par canal (commun.py) ; chaque seuil a été fixé avec la sienne, ne pas les comparer d'un outil à l'autre."""
+    """SSIM over disjoint 8×8 blocks of the BT.709 luminance. Four definitions coexist: 8×8 blocks (mesures.py,
+    interp_fp8.py), Gaussian 11 σ 1.5 (quantize_span.py), 7×7 uniform per channel (commun.py); each threshold was
+    set with its own, do not compare them from one tool to another."""
     a, b = luma(ref), luma(test)
     h, w = (a.shape[0] // 8) * 8, (a.shape[1] // 8) * 8
 
@@ -48,7 +50,7 @@ def ecarts(ref, test):
 
 
 def ictcp(rgb):
-    """RGB BT.709 gamma 2,4 (3 × H × W) vers ICtCp, le blanc à SDR_WHITE."""
+    """BT.709 RGB gamma 2.4 (3 × H × W) to ICtCp, white at SDR_WHITE."""
     linear = np.clip(rgb.astype(np.float64), 0.0, 1.0) ** 2.4 * SDR_WHITE
     lms = np.einsum("ij,jhw->ihw", BT2020_TO_LMS @ BT709_TO_2020, linear)
     return np.einsum("ij,jhw->ihw", LMS_TO_ICTCP, nits_to_pq(lms))
@@ -61,7 +63,7 @@ def delta_itp(ref, test):
 
 
 def compare(ref, test):
-    """Toutes les mesures d'une image contre sa référence, à plat."""
+    """All the measurements of an image against its reference, flattened."""
     e, d = ecarts(ref, test), delta_itp(ref, test)
     return {"psnr": psnr(ref, test), "ssim": ssim(ref, test), "ecart_moyen": e["moyen"], "ecart_p999": e["p999"],
             "ecart_pire": e["pire"], "itp_moyen": d["moyen"], "itp_p999": d["p999"]}

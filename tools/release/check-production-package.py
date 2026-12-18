@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérifie le contenu distribué, sans lancer le lecteur ni extraire les archives."""
+"""Checks the distributed content, without starting the player or extracting the archives."""
 import argparse
 from pathlib import Path, PurePosixPath
 import stat

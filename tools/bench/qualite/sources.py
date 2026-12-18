@@ -1,12 +1,12 @@
-"""Images du banc de qualité, en RGB float32 3 × H × W dans [0, 1].
+"""Images of the quality bench, as float32 RGB 3 × H × W in [0, 1].
 
-  stills    les plans fixes de data/calibration/calibration.mkv (un par chapitre de 6 s), en 1920 × 1080 ;
-  scenes    du mouvement de synthèse dont l'image du milieu est connue au pixel près : un fond (un plan fixe) qui
-            glisse, et devant lui un personnage (une ellipse aux bords doux découpée dans un autre plan) qui glisse
-            autrement ou tient la pose. Les déplacements sont entiers : aucune image n'est rééchantillonnée, la
-            vérité est exacte, et le personnage découvre et recouvre le fond comme un cellulo ;
-  frames    les images d'une vidéo (un épisode), pour le mouvement réel ;
-  windows   dans cette vidéo, les fenêtres k … k+4 dont les trois premières images diffèrent.
+  stills    the still shots of data/calibration/calibration.mkv (one per 6 s chapter), at 1920 × 1080;
+  scenes    synthetic motion whose middle frame is known to the pixel: a background (a still shot) that slides,
+            and in front of it a character (a soft-edged ellipse cut from another shot) that slides differently
+            or holds the pose. Displacements are integers: no image is resampled, the truth is exact, and the
+            character uncovers and covers the background like a cel;
+  frames    the frames of a video (an episode), for real motion;
+  windows   in that video, the windows k … k+4 whose first three frames differ.
 """
 import subprocess
 
@@ -31,14 +31,14 @@ def _decode(cmd, w, h):
 
 
 def frames(video, size, limit):
-    """Les images de la vidéo à la taille donnée, au plus limit."""
+    """The video's frames at the given size, at most limit."""
     w, h = size
     return _decode(["ffmpeg", "-v", "error", "-i", video, "-vf", f"scale={w}:{h}:flags=bicubic", "-frames:v",
                     str(limit), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], w, h)
 
 
 def stills(video, count, size=(1920, 1080), period=144, first=72):
-    """Une image au milieu de chaque plan de calibration.mkv (plans de 144 images), au plus count."""
+    """One frame in the middle of each shot of calibration.mkv (shots of 144 frames), at most count."""
     w, h = size
     select = f"select='not(mod(n-{first}\\,{period}))',scale={w}:{h}:in_color_matrix=bt709:in_range=tv:out_range=pc"
     return _decode(["ffmpeg", "-v", "error", "-i", video, "-vf", select, "-fps_mode", "passthrough", "-frames:v",
@@ -46,7 +46,7 @@ def stills(video, count, size=(1920, 1080), period=144, first=72):
 
 
 def _window(master, size, shift):
-    """La fenêtre size de master, centrée puis décalée de shift (x, y)."""
+    """The window size of master, centred then shifted by shift (x, y)."""
     w, h = size
     _, mh, mw = master.shape
     x, y = (mw - w) // 2 + shift[0], (mh - h) // 2 + shift[1]
@@ -56,7 +56,7 @@ def _window(master, size, shift):
 
 
 def _mask(size, shift, edge=6.0):
-    """Ellipse aux bords doux (edge pixels), centrée dans l'image puis décalée de shift."""
+    """Soft-edged ellipse (edge pixels), centred in the image then shifted by shift."""
     w, h = size
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
     ry, rx = 0.36 * h, 0.27 * h
@@ -66,7 +66,7 @@ def _mask(size, shift, edge=6.0):
 
 
 def scene(background, figure, size, v_back, v_fig):
-    """Les STEPS images d'une scène : le fond glisse de v_back par image, le personnage de v_fig."""
+    """The STEPS frames of a scene: the background slides by v_back per frame, the character by v_fig."""
     out = []
     for s in range(STEPS):
         k = s - STEPS // 2
@@ -79,7 +79,7 @@ def scene(background, figure, size, v_back, v_fig):
 
 
 def scenes(plans, size, count):
-    """count scènes nommées, tirées des plans fixes : (nom, images)."""
+    """count named scenes, drawn from the still shots: (name, frames)."""
     out = []
     for i in range(count):
         name, v_back, v_fig = MOTIONS[i % len(MOTIONS)]
@@ -89,14 +89,14 @@ def scenes(plans, size, count):
 
 
 def differs(a, b, level=0.7 / 255.0):
-    """Deux images différentes : écart moyen de luminance au-dessus de 0,7 niveau 8 bits (le seuil des tenus)."""
+    """Two different frames: mean luminance difference above 0.7 of an 8-bit level (the threshold for holds)."""
     return float(np.abs(a.mean(0) - b.mean(0)).mean()) > level
 
 
 def windows(images, count, cut=0.12):
-    """Dans une vidéo, count fenêtres de STEPS images (nom, images) où k, k+1 et k+2 diffèrent (l'anime se joue
-    « sur deux » : un dessin tenu au milieu ne teste rien). Si k+4 est d'un autre plan (écart moyen au-dessus de
-    cut), il est remplacé par k+2, comme le lecteur répète le bord devant une coupe."""
+    """In a video, count windows of STEPS frames (name, frames) where k, k+1 and k+2 differ (anime is played "on
+    twos": a drawing held in the middle tests nothing). If k+4 belongs to another shot (mean difference above
+    cut), it is replaced by k+2, as the player repeats the edge before a cut."""
     cand = [k for k in range(len(images) - STEPS + 1)
             if differs(images[k], images[k + 1]) and differs(images[k + 1], images[k + 2])]
     if not cand:
@@ -111,7 +111,7 @@ def windows(images, count, cut=0.12):
 
 
 def halve(img):
-    """Réduction ×0,5 par moyenne 2 × 2 : le filtre fixé du banc d'agrandissement."""
+    """×0.5 reduction by 2 × 2 mean: the fixed filter of the upscaling bench."""
     _, h, w = img.shape
     return img[:, :h // 2 * 2, :w // 2 * 2].reshape(3, h // 2, 2, w // 2, 2).mean((2, 4)).astype(np.float32)
 
@@ -123,7 +123,8 @@ def _cubic(x, a=-0.5):
 
 
 def bicubic2(img):
-    """×2 bicubique séparable (Keys, a = −0,5), centres demi-pixel, bords répétés : le repère sans réseau."""
+    """Separable bicubic ×2 (Keys, a = −0.5), half-pixel centres, edges repeated: the baseline without a
+    network."""
     def axis(n):
         pos = (np.arange(2 * n) + 0.5) / 2 - 0.5
         base = np.floor(pos).astype(int)

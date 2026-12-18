@@ -1,45 +1,44 @@
 #!/usr/bin/env python3
-"""Deux leviers du GridNet de la fusion GMFSS jugés sur processeur avant tout noyau : Winograd et le FP8 (E4M3)
-(archive/docs-avant-tri:docs/gmfss-bilan.md, ligne « Winograd et FP8 du GridNet »).
+"""Two levers of the GMFSS fusion's GridNet judged on the processor before any kernel: Winograd and FP8 (E4M3).
 
-Rejoue le GridNet comme emul_mix_native.py (mêmes arrondis FP16 des noyaux : poids en FP16, PReLU de l'entrée
-arrondi au chargement, somme et biais arrondis, résiduel puis PReLU de sortie arrondis), morceau par morceau
-(lignes 0, 1, 2 et queue), avec pour chaque morceau une recette :
+Replays the GridNet like emul_mix_native.py (the kernels' same FP16 roundings: weights in FP16, input PReLU
+rounded at load, sum and bias rounded, residual then output PReLU rounded), chunk by chunk (lines 0, 1, 2 and
+tail), with one recipe per chunk:
 
-  direct  le calcul des noyaux d'aujourd'hui, sommes f16, mixtes ou f32 dans leur ordre (emul_mix_native) ;
+  direct  today's kernels' computation, f16, mixed or f32 sums in their order (emul_mix_native);
   wino23, wino43
-          Winograd F(2×2, 3×3) ou F(4×4, 3×3) sur les convolutions 3×3 de pas 1 du morceau (méthode de
-          tools/bench/span_native/winograd_db.py, PR #976) : poids transformés en f32 puis arrondis en f16
-          (au chargement), entrée transformée en f32 puis arrondie en f16 (ce que lirait le mma), produits
-          sommés sur les canaux par pas de 16, l'accumulateur en f16 (arrondi après chaque mma) ou en f32,
-          transformée de sortie en f32, puis biais et arrondi comme le direct. Les descentes (pas 2), les
-          transposées et conv_last (3 sorties) restent au direct ;
-  fp8     E4M3 (float8_e4m3fn, saturé à 448) sur toutes les convolutions du morceau, transposées comprises,
-          sauf conv_last : les poids seuls (déquantifiés, puis le calcul f16 des noyaux : un contrôle de
-          l'erreur des poids, sans gain de calcul, aucun mma ne prend f16 × FP8), ou les poids et les
-          activations (l'entrée de chaque convolution quantifiée au chargement, après son PReLU). Échelles des
-          poids par tenseur ou par canal de sortie ; des activations par tenseur ou par canal d'entrée (alors
-          repliée dans les poids : W[o, c] · s_c, puis l'échelle par canal de sortie), calibrées hors test
-          (le maximum × 1,25 / 448 sur trois paires qui ne sont pas des paires de test, comme SPAN et GMFlow).
-          Produits exacts, sommés par mma de 32 (k de m16n8k32) en f32 ou dans un accumulateur f16 en unités
-          quantifiées (un dépassement de 65 504 y donne l'infini, comme le mma).
+          Winograd F(2×2, 3×3) or F(4×4, 3×3) on the chunk's stride-1 3×3 convolutions (method of
+          tools/bench/span_native/winograd_db.py, PR #976): weights transformed in f32 then rounded to f16
+          (at load), input transformed in f32 then rounded to f16 (what the mma would read), products summed
+          over the channels by steps of 16, the accumulator in f16 (rounded after each mma) or in f32, output
+          transform in f32, then bias and rounding like direct. The downsamplings (stride 2), the transposed
+          convolutions and conv_last (3 outputs) stay direct;
+  fp8     E4M3 (float8_e4m3fn, saturated at 448) on all the chunk's convolutions, transposed ones included,
+          except conv_last: the weights only (dequantised, then the kernels' f16 computation: a check of the
+          weights' error, without a compute gain, no mma takes f16 × FP8), or the weights and the activations
+          (each convolution's input quantised at load, after its PReLU). Weight scales per tensor or per output
+          channel; activation scales per tensor or per input channel (then folded into the weights:
+          W[o, c] · s_c, then the per-output-channel scale), calibrated outside the test (the maximum × 1.25 /
+          448 on three pairs that are not test pairs, like SPAN and GMFlow). Exact products, summed per mma of
+          32 (k of m16n8k32) in f32 or in an f16 accumulator in quantised units (an overflow of 65,504 gives
+          infinity there, like the mma).
 
-Les autres morceaux restent au direct en sommes f32 (« seul ») ou suivent le mélange demandé. Chaque variante est
-mesurée sur l'image de la fusion contre ONNX Runtime FP32 (la fusion exportée, tout tenseur FP16 passé en FP32 :
-tools/bench/qualite/fp32.py) et contre le natif f32 émulé, en dB au pire et en moyenne sur les paires de test.
-Les entrées du GridNet sont celles de la fusion FP32 (ses tenseurs relevés par la structure), arrondies en FP16
-comme les écrivent les splats et l'IFNet du lecteur.
+The other chunks stay direct with f32 sums ("seul") or follow the requested mix. Each variant is measured on the
+fusion's image against ONNX Runtime FP32 (the exported fusion, every FP16 tensor turned into FP32:
+tools/bench/qualite/fp32.py) and against the emulated native f32, in dB worst and mean over the test pairs. The
+GridNet's inputs are those of the FP32 fusion (its tensors recorded by the structure), rounded to FP16 as the
+player's splats and IFNet write them.
 
-Les paires de test sont à mouvement fort, puisque le FP8 de GMFSS a été retiré pour une mauvaise image dans les
-gros mouvements (docs/engines.md) : de vraies paires d'images voisines de l'extrait de Re:Zero
-(combat, effets, personnage en course), et deux mouvements de caméra connus sur une image de cet extrait
-(panoramique de 96 pixels ; translation (64, −40), rotation de 2° et un objet qui traverse le décor).
+The test pairs have strong motion, since GMFSS's FP8 was removed for a bad image in large motions
+(docs/engines.md): real pairs of neighbouring frames of a bench episode's excerpt (fight, effects, running
+character), and two known camera motions on a frame of that excerpt (pan of 96 pixels; translation (64, −40),
+rotation of 2° and an object crossing the background).
 
-    python -I tools/gmfss/emul_gridnet_leviers.py PAIRE.onnx FUSION.onnx --video EXTRAIT.mkv --work DOSSIER \\
+    python -I tools/gmfss/emul_gridnet_leviers.py PAIR.onnx FUSION.onnx --video EXCERPT.mkv --work FOLDER \\
         [--levier winograd|fp8|tout] [--width 1024 --height 576] [--paires N]
 
-DOSSIER garde les entrées du GridNet de chaque paire et la calibration (une relance ne refait pas ONNX Runtime)
-et y écrit resultats-<levier>.json, que lit plafond_leviers.py.
+FOLDER keeps the GridNet's inputs of each pair and the calibration (a rerun does not redo ONNX Runtime) and
+writes resultats-<lever>.json into it, which plafond_leviers.py reads.
 """
 
 from __future__ import annotations
@@ -93,8 +92,8 @@ CALIBRATION = [("c-combat", 455, None), ("c-course", 382, None), ("c-fort", 650,
 
 @dataclass(frozen=True)
 class Recipe:
-    """La recette d'un morceau : sommes (f16, mixed, f32), algo (direct, wino23, wino43) ; fp8 : None ou
-    (échelle des poids « tensor » ou « channel », échelle des activations None, « tensor » ou « channel »)."""
+    """A chunk's recipe: sums (f16, mixed, f32), algo (direct, wino23, wino43); fp8: None or (weight scale
+    "tensor" or "channel", activation scale None, "tensor" or "channel")."""
 
     sums: str = "f32"
     algo: str = "direct"
@@ -108,19 +107,19 @@ class Recipe:
 
 
 def q8(t):
-    """E4M3 saturé (cvt.rn.satfinite), rendu en f32."""
+    """Saturated E4M3 (cvt.rn.satfinite), returned in f32."""
     return t.clamp(-E4M3_MAX, E4M3_MAX).to(torch.float8_e4m3fn).float()
 
 
 def weight_scale(w, mode):
-    """Échelle E4M3 de poids [O, C, …] par tenseur ou par canal de sortie, de forme [O]."""
+    """E4M3 scale of [O, C, …] weights per tensor or per output channel, of shape [O]."""
     m = w.abs().amax(dim=tuple(range(1, w.dim()))) if mode == "channel" else w.abs().max().expand(w.shape[0])
     return torch.where(m > 0, m / E4M3_MAX, torch.ones_like(m))
 
 
 def chunked(views, weights, sums, kc, step):
-    """Les sommes dans l'ordre des noyaux (tranche kc, prise, pas de step canaux), comme mix.accumulate ;
-    step = 32 pour un mma FP8 (k de m16n8k32)."""
+    """The sums in the kernels' order (kc slice, tap, step of step channels), like mix.accumulate; step = 32
+    for an FP8 mma (k of m16n8k32)."""
     channels = views[0].shape[0]
     acc = torch.zeros(weights[0].shape[0], views[0].shape[1])
     for q0 in range(0, (channels + 15) // 16 * 16, kc):
@@ -140,7 +139,7 @@ def chunked(views, weights, sums, kc, step):
 
 
 def taps(x, w, stride):
-    """Les prises d'une convolution 3 × 3 de bord 1 : views [C, P], weights [O, C], la taille de sortie."""
+    """The taps of a 3 × 3 convolution with border 1: views [C, P], weights [O, C], the output size."""
     c, height, width = x.shape
     oh, ow = (height - 1) // stride + 1, (width - 1) // stride + 1
     xp = F.pad(x, (1, 1, 1, 1))
@@ -150,7 +149,8 @@ def taps(x, w, stride):
 
 
 def phase_taps(x, w, py, px):
-    """Les quatre prises d'une phase de la transposée 4 × 4 de pas 2 (poids ONNX [Cin][Cout][4][4])."""
+    """The four taps of a phase of the stride-2 4 × 4 transposed convolution (ONNX weights
+    [Cin][Cout][4][4])."""
     c, height, width = x.shape
     xp = F.pad(x, (1, 1, 1, 1))
     views, weights = [], []
@@ -162,7 +162,7 @@ def phase_taps(x, w, py, px):
 
 
 def conv_wino(x, w, b, sums, mode):
-    """Une convolution 3 × 3 de pas 1 par Winograd sur x [C, H, W] (déjà passé par son PReLU)."""
+    """A stride-1 3 × 3 convolution by Winograd on x [C, H, W] (already through its PReLU)."""
     bt, g, at, m = WINO[mode]
     a = m + 2
     c, height, width = x.shape
@@ -183,7 +183,7 @@ def conv_wino(x, w, b, sums, mode):
 
 
 class Gridnet(Fusion):
-    """Le GridNet de emul_mix_native.Fusion, chaque convolution selon la recette de son morceau."""
+    """emul_mix_native.Fusion's GridNet, each convolution following its chunk's recipe."""
 
     def __init__(self, model):
         super().__init__(model)
@@ -191,7 +191,7 @@ class Gridnet(Fusion):
         self.record = False
 
     def note(self, key, t):
-        """Calibration : le plus grand |t| du tenseur et de chaque canal (l'entrée, ou la sortie « key> »)."""
+        """Calibration: the largest |t| of the tensor and of each channel (the input, or the "key>" output)."""
         if self.record:
             old = self.calib.get(key, (torch.tensor(0.0), torch.zeros(t.shape[0])))
             self.calib[key] = (torch.maximum(old[0], t.abs().max()), torch.maximum(old[1], t.abs().amax(dim=(1, 2))))
@@ -203,7 +203,7 @@ class Gridnet(Fusion):
         return torch.where(m > 0, m, torch.ones_like(m)) * 1.25 / E4M3_MAX
 
     def fp8_parts(self, key, x, w, r, kind):
-        """Entrée et poids quantifiés (en unités E4M3) et l'échelle de chaque sortie ; poids seuls : déquantifiés."""
+        """Quantised input and weights (in E4M3 units) and each output's scale; weights only: dequantised."""
         wmode, amode = r.fp8
         wt = w.transpose(0, 1) if kind == "up" else w  # [O, C, …] (transposed: [Cin][Cout][4][4])
         if amode is None:
@@ -268,7 +268,7 @@ class Gridnet(Fusion):
         return mix.conv_transposed(x, wb, r.sums)
 
     def run(self, x, recipes):
-        """Le GridNet sur x (X0 à X3, [C, H, W]) ; recipes : la recette de chaque morceau (PIECES)."""
+        """The GridNet on x (X0 to X3, [C, H, W]); recipes: each chunk's recipe (PIECES)."""
         t = dict(x)
         for module, kind, src, skip, dst in BLOCKS:
             r = recipes[LINE[dst]]
@@ -300,8 +300,8 @@ def frame(video, n, width, height):
 
 
 def frames_of(video, n, motion, width, height):
-    """frames [1, 6, H, W] : deux images voisines de l'extrait, ou une image et sa vue après un mouvement connu
-    (mis à l'échelle de la largeur), avec un objet découpé d'une autre image qui traverse le décor."""
+    """frames [1, 6, H, W]: two neighbouring frames of the excerpt, or a frame and its view after a known motion
+    (scaled to the width), with an object cut from another frame crossing the background."""
     img0 = frame(video, n, width, height)
     if motion is None:
         return torch.cat([img0, frame(video, n + 1, width, height)], 1)
@@ -318,7 +318,7 @@ def frames_of(video, n, motion, width, height):
 
 
 def gridnet_inputs(args, gridnet, pairs):
-    """Pour chaque paire : les entrées du GridNet (arrondies en FP16) et l'image de la fusion FP32 d'ORT."""
+    """For each pair: the GridNet's inputs (rounded to FP16) and ORT's FP32 fusion image."""
     pair_model = fp32.promote(onnx.load(str(args.pair)))
     session = ort.InferenceSession(pair_model.SerializeToString(), providers=["CPUExecutionProvider"])
     names = [o.name for o in session.get_outputs()]
@@ -350,7 +350,7 @@ def psnr(got, ref):
 
 
 def variants(levier):
-    """(nom, recettes des quatre morceaux) : chaque morceau seul (les autres au direct f32), puis les mélanges."""
+    """(name, recipes of the four chunks): each chunk alone (the others direct f32), then the mixes."""
     f32, f16 = Recipe(), Recipe("f16")
     out = [("natif f32", [f32] * 4), ("natif f16 (retenu au PC)", [f16] * 4)]
     alone = [("direct", f16)]

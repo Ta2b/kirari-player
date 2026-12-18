@@ -456,7 +456,7 @@ inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int tap
 // --- Convolution ---
 
 // The convolution of SPAN's native kernels (docs/engines.md): conv_kernel, on the helpers of
-// nets/span/native.cuh, and its shared-weight loop (accumulate_shared, "Shared weights").
+// nets/span/native.cuh, and its shared-weight loop (accumulate_shared).
 
 namespace kirari::gpu::cuda::span_native {
 

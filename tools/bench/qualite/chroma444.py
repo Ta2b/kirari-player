@@ -1,19 +1,19 @@
-"""Chroma d'une source 4:4:4 : ce que perd sa réduction en 4:2:0 avant SPAN (audits A15-07 et A49-13).
+"""Chroma of a 4:4:4 source: what its reduction to 4:2:0 before SPAN loses.
 
-Comme travail.py, tout se joue à l'échelle ½ : un plan 1080p de calibration.mkv est la vérité, sa moitié (moyenne
-2 × 2) tient lieu de source 4:4:4, en Y'CbCr BT.709 10 bits. Trois chemins jusqu'à SPAN :
+As in travail.py, everything happens at scale ½: a 1080p shot of calibration.mkv is the truth, its half (2 × 2
+mean) stands for the 4:4:4 source, in 10-bit BT.709 Y'CbCr. Three paths up to SPAN:
 
-  « 4:2:0 d'avant »   swscale réduit la chroma en bilinéaire et la pose au centre en largeur, l'ingestion la
-                      remonte en Spline36 en la croyant à gauche (le lecteur avant la correction) ;
-  « 4:2:0 spline »    swscale la réduit en spline, arrondi exact, posée à gauche (ce que garde TensorRT) ;
-  « 4:4:4 »           la chroma entière arrive à l'ingestion (Vulkan après la correction).
+  « 4:2:0 d'avant »   swscale reduces the chroma bilinearly and places it at the horizontal centre, the ingestion
+                      brings it back up in Spline36 believing it on the left (the player before the fix);
+  « 4:2:0 spline »    swscale reduces it with spline, exact rounding, placed on the left (what TensorRT keeps);
+  « 4:4:4 »           the whole chroma reaches the ingestion (Vulkan after the fix).
 
-Chaque chemin se compare à la source (ce que l'ingestion rend), puis, agrandi ×2 par SPAN, au plan.
+Each path is compared with the source (what the ingestion returns), then, upscaled ×2 by SPAN, with the shot.
 
   python3 -I tools/bench/qualite/chroma444.py --modeles ~/.cache/kirari-release-models/modeles --md chroma444.md
 
-La réduction est celle de swscale lui-même (ffmpeg en ligne de commande) ; la remontée Spline36 lit la chroma
-à gauche en largeur et au centre en hauteur, comme l'ingestion du lecteur.
+The reduction is swscale's own (ffmpeg on the command line); the Spline36 upsampling reads the chroma on the left
+horizontally and at the centre vertically, like the player's ingestion.
 """
 import argparse
 import os
@@ -36,7 +36,7 @@ SWS = {"4:2:0 d'avant": "flags=bilinear",
 
 
 def to_yuv10(rgb):
-    """R'G'B' [0, 1] (3, h, w) en Y'CbCr BT.709 plage limitée, codes 10 bits entiers."""
+    """R'G'B' [0, 1] (3, h, w) to limited-range BT.709 Y'CbCr, integer 10-bit codes."""
     r, g, b = rgb
     y = KR * r + (1 - KR - KB) * g + KB * b
     cb = (b - y) / (2 * (1 - KB))
@@ -55,7 +55,7 @@ def to_rgb(y, cb, cr):
 
 
 def swscale_420(yuv, scale):
-    """La chroma de yuv (4:4:4 10 bits) réduite par swscale : les plans Cb et Cr en (h/2, w/2)."""
+    """The chroma of yuv (10-bit 4:4:4) reduced by swscale: the Cb and Cr planes at (h/2, w/2)."""
     _, h, w = yuv.shape
     cmd = ["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p10le", "-s", f"{w}x{h}", "-i", "-",
            "-vf", f"scale={scale}", "-pix_fmt", "yuv420p10le", "-f",
@@ -75,8 +75,8 @@ def spline36(x):
 
 
 def up_axis(plane, axis, shift):
-    """plane doublé le long d'axis en Spline36 ; shift : la position, en points de sortie, du premier point
-    de chroma (0 : à gauche, 0,5 : au centre). Bords répétés."""
+    """plane doubled along axis in Spline36; shift: the position, in output points, of the first chroma point
+    (0: on the left, 0.5: at the centre). Edges repeated."""
     n = plane.shape[axis]
     at = (np.arange(2 * n) - shift) / 2.0
     base = np.floor(at).astype(int)
@@ -92,7 +92,8 @@ def up_axis(plane, axis, shift):
 
 
 def ingest_420(y, cb, cr):
-    """L'ingestion du lecteur : chroma 4:2:0 remontée en Spline36, à gauche en largeur, au centre en hauteur."""
+    """The player's ingestion: 4:2:0 chroma brought up in Spline36, on the left horizontally, at the centre
+    vertically."""
     full = [up_axis(up_axis(c, 1, 0.0), 0, 0.5) for c in (cb, cr)]
     return to_rgb(y.astype(np.float32), full[0], full[1])
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Une seule copie par sorte de cache GitHub Actions.
+"""A single copy per kind of GitHub Actions cache.
 
-Chaque lancement sauve ses caches sous une clé qui finit par le commit (40 chiffres hexadécimaux) ou par le numéro
-du lancement : l'ancienne copie reste jusqu'à ce que GitHub chasse les plus anciennes au-delà de 10 Gio, et ce
-sont alors des caches utiles qui partent. Ce script garde, par branche et par sorte (la clé sans ce suffixe), la
-copie la plus récente, et efface les autres. Il lit et efface par `gh` (GITHUB_TOKEN avec actions: write).
+Each run saves its caches under a key that ends with the commit (40 hexadecimal digits) or with the run number:
+the old copy stays until GitHub evicts the oldest beyond 10 GiB, and useful caches are then the ones that go.
+This script keeps, per branch and per kind (the key without that suffix), the most recent copy, and deletes the
+others. It reads and deletes through `gh` (GITHUB_TOKEN with actions: write).
 
   python3 tools/ci/prune-caches.py [--dry-run]
 """
@@ -20,15 +20,15 @@ SUFFIX = re.compile(r"-?(?:[0-9a-f]{40}|\d{8,})$")
 
 
 def kind(key: str) -> str:
-    """La sorte d'un cache : sa clé sans le commit ni le numéro de lancement qui la terminent."""
+    """A cache's kind: its key without the commit or run number that ends it."""
     return SUFFIX.sub("", key)
 
 
 def stale(caches: list[dict]) -> list[dict]:
-    """Les copies à effacer : toutes sauf la plus récente de chaque (branche, sorte), et toutes celles d'une étiquette.
+    """The copies to delete: all but the most recent of each (branch, kind), and all those of a tag.
 
-    Une release poussée par étiquette sauve ses caches sous refs/tags/… : seule cette étiquette pourrait les relire,
-    et elle ne se relance pas ; ils prendraient environ 4 Gio du quota de 10 à chaque release complète.
+    A release pushed by tag saves its caches under refs/tags/…: only that tag could read them back, and it is not
+    run again; they would take about 4 GiB of the 10 GiB quota at each complete release.
     """
     newest: dict[tuple[str, str], dict] = {}
     out = []

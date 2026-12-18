@@ -1,4 +1,4 @@
-"""Estime le coût d'une passe SPAN FP16 entière sur RTX 4070 Ti."""
+"""Estimates the cost of a whole FP16 SPAN pass on an RTX 4070 Ti."""
 import argparse
 from collections import defaultdict
 from dataclasses import dataclass

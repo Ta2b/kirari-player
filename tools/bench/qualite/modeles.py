@@ -1,12 +1,12 @@
-"""Les réseaux du lecteur sous ONNX Runtime, nourris comme le lecteur les nourrit.
+"""The player's networks under ONNX Runtime, fed the way the player feeds them.
 
-  SPAN (agrandissement ×2)   une entrée RGB 1 × 3 × H × W ;
-  RIFE                       une entrée de 11 plans (v1) ou 7 (v2) : src/kernels/spec/rife.h ;
-  DistilDRBA                 deux entrées de 7 plans, pair01 et pair12 : src/kernels/spec/distil_drba.h.
+  SPAN (×2 upscaling)        one RGB input 1 × 3 × H × W;
+  RIFE                       one input of 11 planes (v1) or 7 (v2): src/kernels/spec/rife.h;
+  DistilDRBA                 two inputs of 7 planes, pair01 and pair12: src/kernels/spec/distil_drba.h.
 
-Un réseau s'ouvre tel que livré (FP16) ou en référence FP32 (fp32.py). Sur processeur, ONNX Runtime range les
-tenseurs FP16 en demi-précision mais fait les sommes de chaque couche en FP32 : la mesure « livré contre FP32 » est
-donc un plancher de ce que perd un moteur qui somme aussi en FP16 (CUDA, Vulkan).
+A network is opened as shipped (FP16) or as the FP32 reference (fp32.py). On the processor, ONNX Runtime stores
+FP16 tensors in half precision but does each layer's sums in FP32: the "shipped against FP32" measurement is
+therefore a floor of what an engine that also sums in FP16 (CUDA, Vulkan) loses.
 """
 import os
 import time
@@ -26,13 +26,13 @@ def _session(model, provider):
 
 
 def session(path, provider="cpu"):
-    """Le fichier tel quel (utilisé aussi par span_flicker.py)."""
+    """The file as is (also used by span_flicker.py)."""
     return _session(path, provider)
 
 
 def pad(img, align=ALIGN):
-    """L'image centrée dans un tenseur au multiple de align, bords noirs : rife_window (bord gauche et haut pairs).
-    Rend le tenseur et la fenêtre (haut, gauche)."""
+    """The image centred in a tensor at a multiple of align, black edges: rife_window (left and top edges even).
+    Returns the tensor and the window (top, left)."""
     _, h, w = img.shape
     ph, pw = (h + align - 1) // align * align, (w + align - 1) // align * align
     top, left = ((ph - h) // 2) & ~1, ((pw - w) // 2) & ~1
@@ -42,7 +42,7 @@ def pad(img, align=ALIGN):
 
 
 def rife_input(a, b, t, planes):
-    """rife_input du lecteur sur deux images déjà remplies : 7 plans, ou 11 avec la grille du v1."""
+    """The player's rife_input on two already padded frames: 7 planes, or 11 with v1's grid."""
     _, h, w = a.shape
     x = np.empty((1, planes, h, w), np.float32)
     x[0, 0:3], x[0, 3:6], x[0, 6] = a, b, t
@@ -55,7 +55,7 @@ def rife_input(a, b, t, planes):
 
 
 class Network:
-    """Un réseau ouvert : kind vaut « span », « rife » ou « drba » ; seconds cumule le temps d'ONNX Runtime."""
+    """An open network: kind is "span", "rife" or "drba"; seconds accumulates ONNX Runtime's time."""
 
     def __init__(self, path, reference=False, provider="cpu"):
         self.name = os.path.basename(path)
@@ -92,8 +92,8 @@ class Network:
         return self._run({self.inputs[0].name: img[None]})
 
     def middle(self, win):
-        """L'image du milieu de win[0] et win[2] (la vraie est win[1]). DistilDRBA reçoit aussi win[4], centré sur
-        win[2] comme drba_call(0,5) : u = 0,25."""
+        """The middle frame of win[0] and win[2] (the real one is win[1]). DistilDRBA also receives win[4],
+        centred on win[2] like drba_call(0.5): u = 0.25."""
         _, h, w = win[0].shape
         (a, (top, left)), (b, _), (c, _) = (pad(win[i], self.align) for i in (0, 2, 4))
         if self.kind == "drba":

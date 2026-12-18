@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Émulation du FeatureNet et du MetricNet natifs de GMFSS (étape 4 de docs/engines.md) contre ONNX Runtime.
+"""Emulation of GMFSS's native FeatureNet and MetricNet (docs/engines.md) against ONNX Runtime.
 
-Refait en PyTorch ce que font onnx/gmfss_pair_native.cpp et nets/gmfss/pair_native_net.cu, avec
-les arrondis FP16 aux mêmes endroits que les noyaux de nets/rife/native.cuh : PReLU de l'entrée arrondi au
-chargement de la tuile, somme et biais arrondis (stage), résiduel puis PReLU de sortie arrondis (finish8), et
-pour la queue du MetricNet tanh arrondi puis × 10 arrondi, la moitié (moyenne 2 × 2) et le quart (moyenne des
-quatre pixels du centre de chaque 4 × 4) du Resize linéaire « half_pixel ». Les sommes sont en f32 (acc32).
+Recomputes in PyTorch what onnx/gmfss_pair_native.cpp and nets/gmfss/pair_native_net.cu do, with the FP16
+roundings at the same places as the kernels of nets/rife/native.cuh: input PReLU rounded when the tile is loaded,
+sum and bias rounded (stage), residual then output PReLU rounded (finish8), and for the MetricNet's tail tanh
+rounded then × 10 rounded, the half (2 × 2 mean) and the quarter (mean of the four centre pixels of each 4 × 4)
+of the "half_pixel" linear Resize. The sums are in f32 (acc32).
 
-Vérifie aussi la coupe de la paire : le morceau que garde TensorRT (frames → entrée du MetricNet, flots des trois
-niveaux, half0, half1), extrait par nom comme le fait onnx/gmfss_pair_split.cpp, rend ce que rend la paire.
-Enfin la paire native passe par les splats et la fusion (ONNX) : PSNR de l'image finale contre la paire entière.
+Also checks the pair's split: the chunk TensorRT keeps (frames → MetricNet input, flows of the three levels,
+half0, half1), extracted by name as onnx/gmfss_pair_split.cpp does, returns what the pair returns. Finally the
+native pair goes through the splats and the fusion (ONNX): PSNR of the final image against the whole pair.
 
     python -I tools/gmfss/emul_pair_native.py modeles/gmfss/gmfss_fortuna_union_pair.onnx \
         modeles/gmfss/gmfss_fortuna_union_fusion.onnx
@@ -41,7 +41,7 @@ def prelu(x, a):
 
 
 class Weights:
-    """Poids et pentes lus par leurs noms, comme gmfss_pair_native.cpp."""
+    """Weights and slopes read by their names, like gmfss_pair_native.cpp."""
 
     def __init__(self, model):
         g = model.graph
@@ -65,7 +65,7 @@ class Weights:
 
 
 def conv_step(x, wb, stride=1, in_slope=None, out_slope=None, skip=None):
-    """Une convolution des noyaux : PReLU à la lecture, somme f32 + biais arrondie, résiduel et PReLU arrondis."""
+    """A kernel convolution: PReLU on read, f32 sum + bias rounded, residual and PReLU rounded."""
     if in_slope is not None:
         x = h16(prelu(x, in_slope))
     y = h16(F.conv2d(x, wb[0], wb[1], stride=stride, padding=1))
@@ -109,8 +109,8 @@ def psnr(got, ref, peak):
 
 
 def tensor_names(model):
-    """Les tenseurs de la coupe, relevés comme gmfss_pair_split.cpp : l'entrée de la convolution metric_in et
-    les flots, premières entrées des Concat qui écrivent motion{k}_{l}."""
+    """The split's tensors, recorded like gmfss_pair_split.cpp: the input of the metric_in convolution and the
+    flows, first inputs of the Concats that write motion{k}_{l}."""
     metric_in = next(n for n in model.graph.node if n.op_type == "Conv" and "gmfss.metricnet.metric_in.weight" in n.input)
     flows = {}
     for n in model.graph.node:

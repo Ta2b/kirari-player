@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Exporte GMFSS Fortuna en deux graphes ONNX pour le lecteur (kernels/spec/gmfss.h).
+"""Exports GMFSS Fortuna as two ONNX graphs for the player (kernels/spec/gmfss.h).
 
-Le réseau vient de vsgmfss_fortuna 1.0.0 (HolyWu, MIT) : son code et ses poids sont dans la roue
-PyPI, que l'on extrait sans l'installer (son __init__ importe TensorRT et VapourSynth) :
+The network comes from vsgmfss_fortuna 1.0.0 (HolyWu, MIT): its code and weights are in the PyPI
+wheel, which is extracted without installing it (its __init__ imports TensorRT and VapourSynth):
 
     pip download --no-deps vsgmfss_fortuna==1.0.0 -d gmfss
     python -m zipfile -e gmfss/vsgmfss_fortuna-1.0.0-py3-none-any.whl gmfss/roue
     python -I tools/gmfss/export_gmfss.py gmfss/roue/vsgmfss_fortuna --out ~/kirari/models/gmfss
 
-(le lecteur cherche les deux graphes dans le voisin « gmfss » de ses dossiers RIFE, ou dans --gmfss-dir).
+(the player looks for both graphs in the "gmfss" neighbour of its RIFE folders, or in --gmfss-dir).
 
-Le softmax splatting (softsplat.py, noyau CuPy) n'a pas d'export ONNX : le réseau est coupé
-autour de lui. Le graphe « paire » tourne une fois par paire (FeatureNet, GMFlow dans les deux
-sens, MetricNet) ; le lecteur fait les six splats à chaque instant, puis le graphe « fusion »
-(GridNet). Au niveau 1, la paire sort les 64 caractéristiques (feature{k}_1) et l'image réduite de moitié
-(half{k}) séparées, sans Concat (version 2 du format, métadonnée « ajp.gmfss.export » : un graphe
-d'une version antérieure est jugé périmé par le lecteur). Ici le splat est réécrit en PyTorch pour vérifier la coupe : le réseau coupé doit
-rendre exactement ce que rend GMFSS.forward, à la taille de l'export et à une autre taille.
+Softmax splatting (softsplat.py, a CuPy kernel) has no ONNX export: the network is cut around it.
+The "pair" graph runs once per pair (FeatureNet, GMFlow in both directions, MetricNet); the
+player does the six splats at each instant, then the "fusion" graph (GridNet). At level 1, the
+pair outputs the 64 features (feature{k}_1) and the half-size image (half{k}) separately, without
+a Concat (version 2 of the format, metadata "ajp.gmfss.export": the player judges a graph of an
+earlier version stale). Here the splat is rewritten in PyTorch to check the cut: the cut network
+must return exactly what GMFSS.forward returns, at the export size and at another size.
 """
 
 from __future__ import annotations
@@ -57,8 +57,8 @@ from gmfss_graph import (  # noqa: E402
 
 @contextlib.contextmanager
 def exportable():
-    """Les fonctions du paquet remplacées par leurs versions exportables, le temps de l'export et
-    des passes PyTorch qui le vérifient ; le réseau de référence, lui, tourne sans elles."""
+    """The package's functions replaced by their exportable versions, for the export and the
+    PyTorch passes that check it; the reference network runs without them."""
     transformer = importlib.import_module("vsgmfss_fortuna.gmflow.transformer")
     matching = importlib.import_module("vsgmfss_fortuna.gmflow.matching")
     geometry = importlib.import_module("vsgmfss_fortuna.gmflow.geometry")
@@ -106,8 +106,8 @@ def export(module, args, path, inputs, outputs, axes):
 
 
 def settle_dims(path, model_type):
-    """Les dimensions que l'export laisse nommées alors qu'elles sont fixes (canaux du mouvement,
-    lot de la sortie) prennent leur valeur ; la métadonnée dit ce que le graphe contient."""
+    """The dimensions the export leaves named although they are fixed (motion channels, output
+    batch) take their value; the metadata says what the graph contains."""
     import onnx
 
     model = onnx.load(str(path))
@@ -139,7 +139,7 @@ def run_onnx(path, feeds):
 
 
 def frames_for(width, height, seed):
-    """Deux images lisses décalées : un mouvement réel, pas du bruit que GMFlow ne suit pas."""
+    """Two smooth shifted images: real motion, not noise that GMFlow does not follow."""
     g = torch.Generator().manual_seed(seed)
     base = F.interpolate(torch.rand(1, 3, height // 16 + 2, width // 16 + 2, generator=g), (height + 16, width + 16),
                          mode="bicubic", align_corners=False).clamp(0, 1)
@@ -150,8 +150,9 @@ def frames_for(width, height, seed):
 
 @torch.inference_mode()
 def check(reference, gmfss, pair_path, fusion_path, width, height, t):
-    """Écart à GMFSS.forward (FP32, fonctions d'origine) de la coupe en PyTorch puis des graphes
-    ONNX, splats faits ici ; rend les écarts maximaux de la coupe et de l'ONNX, et l'écart moyen de l'ONNX."""
+    """Difference from GMFSS.forward (FP32, original functions) of the PyTorch cut then of the ONNX
+    graphs, splats done here; returns the maximum differences of the cut and of the ONNX, and the
+    ONNX's mean difference."""
     dtype = io_dtype(gmfss)
     img0, img1 = frames_for(width, height, seed=width * 7 + height)
     expected = reference(img0, img1, torch.tensor([t]))
@@ -178,8 +179,8 @@ def check(reference, gmfss, pair_path, fusion_path, width, height, t):
 
 
 class Fp32Io(torch.nn.Module):
-    """Un module calculé en FP32 dont les entrées et les sorties du graphe restent en FP16 : le
-    lecteur donne et lit des tenseurs FP16, les conversions sont dans le graphe."""
+    """A module computed in FP32 whose graph inputs and outputs stay in FP16: the player gives and
+    reads FP16 tensors, the conversions are in the graph."""
 
     def __init__(self, module):
         super().__init__()
@@ -191,7 +192,7 @@ class Fp32Io(torch.nn.Module):
 
 
 def io_dtype(gmfss):
-    """Le type des entrées et des sorties du graphe : celui des poids, sauf en FP32 converti."""
+    """The type of the graph's inputs and outputs: the weights', except in converted FP32."""
     return getattr(gmfss, "io_dtype", None) or next(gmfss.feat_ext.parameters()).dtype
 
 
@@ -200,8 +201,8 @@ def graph(gmfss, module):
 
 
 def prepare(gmfss, precision):
-    """fp16 : tout en FP16 ; flownet32 : FP16 sauf GMFlow ; fp32 : tout en FP32, entrées et sorties
-    du graphe en FP16."""
+    """fp16: everything in FP16; flownet32: FP16 except GMFlow; fp32: everything in FP32, the graph's
+    inputs and outputs in FP16."""
     if precision == "fp32":
         gmfss.float()
         gmfss.io_dtype, gmfss.cast_io = torch.float16, True
@@ -212,14 +213,14 @@ def prepare(gmfss, precision):
 
 
 def fp32_flownet(gmfss):
-    """GMFlow reste en FP32 dans le modèle FP16 : ses deux images entrent et son flot sort en FP16
-    (conversions du graphe), mais le flot est calculé en FP32. Mesuré (RTX 4070 Ti, TensorRT 11.3,
-    1280x768, GPU au calme, graphe « paire » une fois par paire) : en demi-flot il coûte 14,6 ms au lieu de
-    7,8 pour base (+6,7 ms) et 17,9 au lieu de 8,1 pour union (+9,8 ms), et plus du double en plein flot ;
-    il ramène l'écart de l'image finale à un quart (pire pixel 5,6e-3 au lieu de 2,4e-2, p99,9 % 1,3e-3 au
-    lieu de 5,9e-3 pour base) : c'est le mode « qualité », le demi-flot FP16 restant le mode « performance ».
-    Les mises en correspondance ou la propagation seules en FP32 n'améliorent rien : l'erreur vient du
-    backbone et du transformeur. Ni la métrique ni les sources n'y sont pour rien."""
+    """GMFlow stays in FP32 in the FP16 model: its two images come in and its flow goes out in FP16
+    (graph conversions), but the flow is computed in FP32. Measured (RTX 4070 Ti, TensorRT 11.3,
+    1280x768, idle GPU, "pair" graph once per pair): at half flow it costs 14.6 ms instead of 7.8 for
+    base (+6.7 ms) and 17.9 instead of 8.1 for union (+9.8 ms), and more than double at full flow; it
+    brings the final image's difference down to a quarter (worst pixel 5.6e-3 instead of 2.4e-2,
+    p99.9 % 1.3e-3 instead of 5.9e-3 for base): this is the "quality" mode, FP16 half flow remaining the
+    "performance" mode. The matchings or the propagation alone in FP32 improve nothing: the error comes
+    from the backbone and the transformer. Neither the metric nor the sources play a part."""
     flownet = gmfss.flownet.float()
     inner = flownet.forward
 

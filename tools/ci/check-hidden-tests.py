@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Un test caché de Catch2 (étiquette « [.nom] ») ne tourne que si quelqu'un le demande par son nom.
+"""A hidden Catch2 test (tag "[.name]") only runs if someone asks for it by name.
 
-Pour chaque dossier tests/unit/<module>, chaque étiquette cachée de ses TEST_CASE doit être :
-- enregistrée par son CMakeLists.txt (kirari_add_hardware_tests, ou add_test avec le filtre « [nom] ») ;
-- ou lancée par un workflow de .github/workflows sur le binaire de ce dossier ;
-- ou nommée dans MANUAL, avec la raison pour laquelle elle reste à la main.
-À l'inverse, un groupe enregistré sans aucun TEST_CASE qui le porte est refusé : Catch2 ne lance alors rien et le
-test échoue (ou se compte sauté) sans rien dire de ce qui manque.
-Sans construction : les sources, les CMakeLists.txt et les workflows sont lus tels quels.
+For each tests/unit/<module> folder, each hidden tag of its TEST_CASEs must be:
+- registered by its CMakeLists.txt (kirari_add_hardware_tests, or add_test with the "[name]" filter);
+- or run by a workflow of .github/workflows on this folder's binary;
+- or named in MANUAL, with the reason why it stays manual.
+Conversely, a registered group without any TEST_CASE carrying it is refused: Catch2 then runs nothing and the test
+fails (or counts as skipped) without saying anything of what is missing.
+Without a build: the sources, the CMakeLists.txt files and the workflows are read as they are.
 """
 import glob
 import os
@@ -53,7 +53,7 @@ def strip_cmake_comments(text):
 
 
 def tags_of(module_dir):
-    """Les étiquettes des TEST_CASE du dossier : {nom: caché ?}."""
+    """The tags of the folder's TEST_CASEs: {name: hidden?}."""
     tags = {}
     for path in sorted(glob.glob(os.path.join(module_dir, "**", "*.cpp"), recursive=True)):
         for case in CASE.finditer(read(path)):

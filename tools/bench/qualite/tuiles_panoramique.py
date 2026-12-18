@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Tuiles de SPAN sous un panoramique lent (docs/engines.md) : la caméra est-elle réelle, et décaler la
-sortie d'avant d'une fraction de pixel resterait-il sous la porte des tuiles ?
+"""SPAN tiles under a slow pan (docs/engines.md): is the camera real, and would shifting the previous output by a
+fraction of a pixel stay below the tiles' gate?
 
-  python3 -I tools/bench/qualite/tuiles_panoramique.py --video spy13.mkv --debut 1026 --images 48 \\
+  python3 -I tools/bench/qualite/tuiles_panoramique.py --video excerpt.mkv --debut 1026 --images 48 \\
       [--modele ~/modeles/span.onnx] [--fournisseur cuda]
 
-camera     sans la carte de la scène ni NVOF : la translation de chaque paire d'images voisines par corrélation
-           de phase (affinée au dixième de pixel), sa médiane signée, et la cohérence de sa direction,
-           |Σ d| / Σ |d| : près de 1 sous un panoramique, près de 0 si la carte voit une caméra fantôme. Puis la
-           translation directe de la première image à la dernière, qui doit valoir la somme des paires.
-souspixel  avec --modele (un SPAN 2× du lecteur, ou tout réseau 2× à trois plans) : la première image, une
-           fenêtre au milieu, décalée de δ en Lanczos (le compositeur d'un panoramique) ; son calcul complet
-           contre la sortie de l'image d'avant décalée de 2δ (bicubique, Lanczos) ou reprise telle quelle.
-           Écarts comme la porte des tuiles : pire bloc 16 × 16 (écart moyen des trois plans, niveaux 8 bits),
-           99e centile des blocs, écart moyen ; porte : pire bloc sous 1, écart moyen sous 0,05. Un décalage
-           entier d'entrée sert de témoin : 2 pixels est exact pour SPAN (pas du dégroupage), 1 ne l'est pas.
+camera     without the scene map or NVOF: the translation of each pair of neighbouring frames by phase
+           correlation (refined to a tenth of a pixel), its signed median, and the consistency of its direction,
+           |Σ d| / Σ |d|: close to 1 under a pan, close to 0 if the map sees a phantom camera. Then the direct
+           translation from the first frame to the last, which must equal the sum of the pairs.
+souspixel  with --modele (one of the player's 2× SPANs, or any three-plane 2× network): the first frame, a window
+           in the middle, shifted by δ in Lanczos (a pan's compositor); its full computation against the output
+           of the previous frame shifted by 2δ (bicubic, Lanczos) or reused as is. Differences like the tiles'
+           gate: worst 16 × 16 block (mean difference of the three planes, 8-bit levels), 99th percentile of the
+           blocks, mean difference; gate: worst block below 1, mean difference below 0.05. An integer input
+           shift serves as a witness: 2 pixels is exact for SPAN (no unshuffle), 1 is not.
 
-Il faut numpy, ffmpeg, et onnxruntime pour souspixel. Mesure du 19 novembre, ArtCNN C4F32 sur trois images de
-Spy×Family (4:53, 720p) : un décalage sous-pixel de la sortie s'écarte de 1,3 à 2,9 niveaux au pire bloc quel
-que soit le filtre (0,1 à 0,3 d'écart moyen), et la reprise sans décalage de 1,4 à 1,6 dès δ = 0,05.
+Needs numpy, ffmpeg, and onnxruntime for souspixel. Measured with ArtCNN C4F32 on three frames of a bench episode
+(4:53, 720p): a sub-pixel shift of the output differs by 1.3 to 2.9 levels in the worst block whatever the filter
+(0.1 to 0.3 of mean difference), and reuse without a shift by 1.4 to 1.6 from δ = 0.05.
 """
 import argparse
 import os
@@ -34,7 +34,7 @@ BLOCK = 16
 
 
 def decode(video, start, count, size):
-    """count images RGB (H × W × 3, float64 en niveaux 0 à 255) dès start secondes, à la taille donnée."""
+    """count RGB frames (H × W × 3, float64 in levels 0 to 255) from start seconds, at the given size."""
     w, h = size
     cmd = ["ffmpeg", "-v", "error", "-ss", str(start), "-i", video, "-vf",
            f"scale={w}:{h}:flags=bicubic:in_color_matrix=bt709:in_range=tv:out_range=pc", "-frames:v",
@@ -49,8 +49,8 @@ def luma(rgb):
 
 
 def phase_shift(a, b):
-    """La translation (dx, dy) qui mène a sur b (b(x) ≈ a(x − d)) au pixel près par le pic de la corrélation de
-    phase, puis affinée par Lucas-Kanade (refine), et la hauteur du pic (1 : un pur décalage)."""
+    """The translation (dx, dy) that leads a onto b (b(x) ≈ a(x − d)) to the pixel through the phase correlation
+    peak, then refined by Lucas-Kanade (refine), and the peak's height (1: a pure shift)."""
     win = np.outer(np.hanning(a.shape[0]), np.hanning(a.shape[1]))
     fa, fb = np.fft.fft2((a - a.mean()) * win), np.fft.fft2((b - b.mean()) * win)
     cross = np.conj(fa) * fb
@@ -71,8 +71,8 @@ def phase_shift(a, b):
 
 
 def refine(a, b, dx, dy, steps=4, margin=24):
-    """Lucas-Kanade sur une translation : b ramenée de (dx, dy) doit retomber sur a ; le pic seul est biaisé
-    d'environ un dixième de pixel (essai : 0,89 lu pour 0,8)."""
+    """Lucas-Kanade on a translation: b brought back by (dx, dy) must land on a; the peak alone is biased by about
+    a tenth of a pixel (trial: 0.89 read for 0.8)."""
     for _ in range(steps):
         back = shift(b[:, :, None], -dx, -dy, "bicubique")[:, :, 0]
         mean = 0.5 * (a + back)
@@ -90,7 +90,8 @@ def refine(a, b, dx, dy, steps=4, margin=24):
 
 
 def camera(frames):
-    """Les translations des paires voisines et le bilan : médiane signée, cohérence, directe contre somme."""
+    """The translations of the neighbouring pairs and the summary: signed median, consistency, direct against
+    sum."""
     lum = [luma(f) for f in frames]
     pairs = [phase_shift(lum[i], lum[i + 1]) for i in range(len(lum) - 1)]
     d = np.array([(dx, dy) for dx, dy, _ in pairs])
@@ -115,7 +116,7 @@ def kernel(name, t):
 
 
 def shift_axis(img, d, axis, name):
-    """img décalée de d pixels le long de axis (sortie(x) = img(x − d)), bords répétés."""
+    """img shifted by d pixels along axis (output(x) = img(x − d)), edges repeated."""
     n = int(np.floor(d))
     f = d - n
     taps = np.arange(-3, 5)
@@ -130,7 +131,7 @@ def shift_axis(img, d, axis, name):
 
 
 def shift(img, dx, dy, name):
-    """img (H × W × C) décalée de (dx, dy)."""
+    """img (H × W × C) shifted by (dx, dy)."""
     return shift_axis(shift_axis(img, dx, 1, name), dy, 0, name)
 
 
@@ -139,7 +140,8 @@ def shift_x(img, d, name):
 
 
 def gate(ref, test, margin):
-    """Pire bloc, 99e centile des blocs et écart moyen, en niveaux, hors d'une marge (les bords répétés)."""
+    """Worst block, 99th percentile of the blocks and mean difference, in levels, outside a margin (the repeated
+    edges)."""
     err = np.abs(ref - test).mean(axis=2)[margin:-margin, margin:-margin]
     h, w = err.shape[0] // BLOCK * BLOCK, err.shape[1] // BLOCK * BLOCK
     blocks = err[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK).mean(axis=(1, 3))
@@ -147,7 +149,7 @@ def gate(ref, test, margin):
 
 
 def subpixel(net, frame, window, deltas):
-    """Les écarts à la porte de chaque reprise, pour chaque δ (pixels d'entrée)."""
+    """The differences at the gate of each reuse, for each δ (input pixels)."""
     h, w, _ = frame.shape
     top, left = (h - window) // 2 & ~1, (w - window) // 2 & ~1
     a = frame[top:top + window, left:left + window]

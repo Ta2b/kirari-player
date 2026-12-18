@@ -1,7 +1,7 @@
-"""Constantes et lecteurs que les outils de mesure partagent (B46-18) : une seule copie du PQ (ST 2084), des
-matrices BT.709 → BT.2020 → LMS → ICtCp et du lecteur PPM 16 bits.
+"""Constants and readers the measurement tools share: a single copy of PQ (ST 2084), of the BT.709 → BT.2020 →
+LMS → ICtCp matrices and of the 16-bit PPM reader.
 
-Un outil l'importe en ajoutant ce dossier à son chemin, même sous `python -I` :
+A tool imports it by adding this folder to its path, even under `python -I`:
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
     import hdr
@@ -25,13 +25,13 @@ LUMA_709 = np.array([0.2126, 0.7152, 0.0722])
 
 
 def pq_to_linear(code):
-    """Codes PQ (0 à 1) vers la lumière divisée par 10 000 nits."""
+    """PQ codes (0 to 1) to light divided by 10,000 nits."""
     p = np.power(np.clip(code, 0.0, 1.0), 1.0 / PQ_M2)
     return np.power(np.maximum(p - PQ_C1, 0.0) / (PQ_C2 - PQ_C3 * p), 1.0 / PQ_M1)
 
 
 def linear_to_pq(linear):
-    """Lumière divisée par 10 000 nits vers les codes PQ (0 à 1)."""
+    """Light divided by 10,000 nits to PQ codes (0 to 1)."""
     q = np.power(np.clip(linear, 0.0, 1.0), PQ_M1)
     return np.power((PQ_C1 + PQ_C2 * q) / (1.0 + PQ_C3 * q), PQ_M2)
 
@@ -46,9 +46,9 @@ def pq_to_nits(code):
 
 
 def read_ppm16(path, strict16=True):
-    """Un PPM binaire (P6), poids fort d'abord, en flottants [0, 1] de forme (hauteur, largeur, 3).
+    """A binary PPM (P6), most significant byte first, as floats [0, 1] of shape (height, width, 3).
 
-    strict16 : exige 65535 comme maximum (les instantanés PQ du lecteur) ; sinon tout maximum est mis à l'échelle."""
+    strict16: requires 65535 as the maximum (the player's PQ snapshots); otherwise any maximum is scaled."""
     with open(path, "rb") as f:
         data = f.read()
     fields = []

@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Exporte DistilDRBA (routineLife1/DistilDRBA, MIT) en un graphe ONNX FP16 pour le lecteur
+"""Exports DistilDRBA (routineLife1/DistilDRBA, MIT) as an FP16 ONNX graph for the player
 (kernels/spec/distil_drba.h).
 
-DistilDRBA est un RIFE à trois images entraîné à imiter DRBA : l'image du milieu img1 est le
-centre, et l'instant tau de [0,5 ; 1,5] (1 : img1 elle-même) se lit entre le milieu de la paire
-(img0, img1) et celui de la paire (img1, img2). Le réseau règle lui-même l'instant de chaque pixel
-d'après le mouvement des deux côtés : un personnage animé en deux tient sa pose.
+DistilDRBA is a three-frame RIFE trained to imitate DRBA: the middle frame img1 is the
+centre, and time tau in [0.5, 1.5] (1: img1 itself) is read between the middle of the pair
+(img0, img1) and that of the pair (img1, img2). The network itself sets each pixel's time
+from the motion on both sides: a character animated on twos holds its pose.
 
-Entrées du graphe, chacune la sortie de rife_input du lecteur en 7 plans (RIFE v2) :
-  pair01 : img0 (0-2), img1 (3-5), u (6)
-  pair12 : img1 (0-2), img2 (3-5), u (6)
-avec u = tau / 2, dans ]0, 1[ comme l'instant que rife_input accepte. Sortie : out, 1 × 3 × H × W.
-H et W sont libres, multiples de 64 (128 avec --scale 0.5).
+Graph inputs, each the output of the player's rife_input in 7 planes (RIFE v2):
+  pair01: img0 (0-2), img1 (3-5), u (6)
+  pair12: img1 (0-2), img2 (3-5), u (6)
+with u = tau / 2, in ]0, 1[ like the time rife_input accepts. Output: out, 1 × 3 × H × W.
+H and W are free, multiples of 64 (128 with --scale 0.5).
 
-forward de DistilDRBA choisit le côté (img0 ou img2) par un if Python sur tau : il est réécrit
-ici en sélection sur tenseurs, les blocs et l'encodeur du dépôt restant tels quels. Le graphe se
-limite aux opérateurs du moteur Vulkan (gpu/ir) : ni comparaison (le côté est un Clip), ni
-ConstantOfShape (le plan de tau est pris dans l'entrée), Range sur des entiers. Il est comparé au
-forward d'origine pour tau des deux côtés, puis converti en FP16 avec les règles de
-convert_rife_fp16.py (grille, GridSample et Resize en FP32). Le graphe FP16, celui qui est livré, est
-comparé à son tour à forward, à la taille de lecture (1280 × 768) : c'est là qu'une grille restée en
-FP16 se voit, son pas grandit avec la largeur (A03-18, A46-03).
+DistilDRBA's forward chooses the side (img0 or img2) through a Python if on tau: it is rewritten
+here as a selection on tensors, the repository's blocks and encoder staying as they are. The graph
+is limited to the operators of the Vulkan engine (gpu/ir): no comparison (the side is a Clip), no
+ConstantOfShape (the tau plane is taken from the input), Range on integers. It is compared with the
+original forward for tau on both sides, then converted to FP16 with the rules of
+convert_rife_fp16.py (grid, GridSample and Resize in FP32). The FP16 graph, the shipped one, is in
+turn compared with forward, at the playback size (1280 × 768): that is where a grid left in FP16
+shows, its step grows with the width.
 
     git clone https://github.com/routineLife1/DistilDRBA
     python -I tools/drba/export_distil_drba.py DistilDRBA --weights DistilDRBA/weights/v2_lite.pkl \\
@@ -50,7 +50,7 @@ SCALES = {"v1": (16, 8, 4, 2, 1), "v2_lite": (16, 8, 4)}
 
 
 def load_ifnet(repo: Path, weights: Path):
-    """L'IFNet du dépôt dont les poids correspondent (v1 ou v2 lite), en eval, et son nom."""
+    """The repository's IFNet whose weights match (v1 or v2 lite), in eval mode, and its name."""
     sys.path.insert(0, str(repo))
     if importlib.util.find_spec("tqdm") is None:  # imported by the models for their test bench
         sys.modules["tqdm"] = types.SimpleNamespace(tqdm=None)
@@ -65,7 +65,7 @@ def load_ifnet(repo: Path, weights: Path):
 
 
 def warp(image, flow):
-    """warplayer.warp du dépôt, la grille calculée depuis la forme (dimensions libres)."""
+    """The repository's warplayer.warp, the grid computed from the shape (free dimensions)."""
     _, _, h, w = flow.shape
     gx = torch.arange(w).to(flow.dtype).view(1, 1, 1, w) * (2.0 / (w - 1)) - 1.0
     gy = torch.arange(h).to(flow.dtype).view(1, 1, h, 1) * (2.0 / (h - 1)) - 1.0
@@ -80,7 +80,7 @@ def resize(x, factor):
 
 
 class Exported(nn.Module):
-    """forward de DistilDRBA (v1 ou v2 lite), tau lu dans le plan 6 et le côté choisi sur tenseur."""
+    """DistilDRBA's forward (v1 or v2 lite), tau read from plane 6 and the side chosen on tensors."""
 
     def __init__(self, net, arch: str, scale: float):
         super().__init__()
@@ -142,7 +142,7 @@ class Exported(nn.Module):
 
 
 def frames(h: int, w: int, seed: int):
-    """Trois images lisses qui glissent, dans [0, 1]."""
+    """Three smooth sliding frames, in [0, 1]."""
     rng = np.random.default_rng(seed)
     base = torch.from_numpy(rng.random((1, 3, h // 8, w // 8), dtype=np.float32))
     base = F.interpolate(base, size=(h + 16, w + 16), mode="bicubic", align_corners=False).clamp(0, 1)
@@ -155,7 +155,7 @@ def packed(images, tau: float):
 
 
 def check(net, arch: str, scale: float, onnx_path: Path, h: int, w: int) -> None:
-    """Le graphe contre forward du dépôt, en fp32, des deux côtés de img1."""
+    """The graph against the repository's forward, in fp32, on both sides of img1."""
     import onnxruntime as ort
 
     session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
@@ -179,7 +179,7 @@ HALF_MEAN_CODES = 0.25
 
 
 def check_half(net, arch: str, scale: float, half: onnx.ModelProto, h: int, w: int) -> None:
-    """Le graphe FP16 livré contre forward du dépôt, à la taille de lecture, des deux côtés de img1."""
+    """The shipped FP16 graph against the repository's forward, at the playback size, on both sides of img1."""
     import onnxruntime as ort
 
     session = ort.InferenceSession(half.SerializeToString(), providers=["CPUExecutionProvider"])

@@ -1,37 +1,38 @@
 #!/usr/bin/env python3
-"""Mesure du scintillement : deux sorties du lecteur (ou plus) sur les mêmes images, laquelle tremble le moins.
+"""Flicker measurement: two (or more) player outputs on the same frames, which one shakes the least.
 
-  python3 -I tools/bench/qualite/scintillement.py SANS_TF.mkv AVEC_TF.mkv --source EXTRAIT.mkv \\
-      --flux nvof --nvof-dump CHEMIN/nvof_dump [--porte 0.9] [--md r.md] [--json r.json]
-  python3 -I tools/bench/qualite/scintillement.py A.mkv B.mkv --source EXTRAIT.mkv --flux rife --rife rife_v4.25.onnx
+  python3 -I tools/bench/qualite/scintillement.py SANS_TF.mkv AVEC_TF.mkv --source EXCERPT.mkv \\
+      --flux nvof --nvof-dump PATH/nvof_dump [--porte 0.9] [--md r.md] [--json r.json]
+  python3 -I tools/bench/qualite/scintillement.py A.mkv B.mkv --source EXCERPT.mkv --flux rife --rife rife_v4.25.onnx
 
-Les sorties sont des exports du lecteur (export-lossless, sans interpolation) d'un même extrait, et la source est
-cet extrait (--source-debut s'il commence plus tôt que les exports). L'outil refuse des sorties d'une autre cadence
-que la source ou décalées d'images, et signale des longueurs différentes. Pour chaque paire d'images N, N+1 :
+The outputs are player exports (export-lossless, without interpolation) of the same excerpt, and the source is
+that excerpt (--source-debut if it starts earlier than the exports). The tool refuses outputs at another frame
+rate than the source or shifted by frames, and reports different lengths. For each pair of frames N, N+1:
 
-  - le flux vient de la source, jamais d'une sortie (il serait juge et partie), et sert à toutes les sorties.
-    NVOF (oracle externe nvof_dump, branche dev/nvof ; le flux arrière N+1 → N et l'aller pour la
-    cohérence) ou, sans carte NVIDIA, RIFE sur
-    processeur. Les deux images sont déplacées vers le milieu de la paire, chacune de la moitié du chemin : le
-    flou du rééchantillonnage est alors le même des deux côtés et ne compte pas comme un écart ;
-  - une translation d'ensemble sous-pixel corrige ensuite le flux sur la source (Lucas-Kanade global) : RIFE ne voit
-    pas un mouvement de moins d'un pixel par image, NVOF s'arrête au quart de pixel, et un panoramique lent mal
-    recalé compterait comme du scintillement ;
-  - le flux est « sûr » là où il recale la source elle-même (écart flouté sous --seuil niveaux), où il ne lit pas
-    hors de l'image et, avec NVOF, où l'aller et le retour s'annulent. Le même masque vaut pour toutes les sorties ;
-  - la paire est une coupe si moins de 30 % de l'image est sûre, un fondu ou un éclair si la luminance moyenne
-    recalée de la source change de plus de --fondu niveau : les deux sont exclues, une coupe ouvre un nouveau plan ;
-  - le score d'une sortie est l'écart moyen de luminance (niveaux 8 bits, lus en 16 bits : un export 10 bits garde
-    ses quarts de niveau) entre ses deux images recalées, sur le masque sûr. Le grain et la compression de la source y entrent pour toutes les sorties pareil : seul l'écart
-    entre sorties compte, jamais un score seul contre la source.
+  - the flow comes from the source, never from an output (it would be judge and party), and serves all outputs.
+    NVOF (external nvof_dump oracle; the backward flow N+1 → N and the forward one for consistency) or, without
+    an NVIDIA card, RIFE on the processor. Both frames are moved towards the middle of the pair, each by half of
+    the way: the resampling blur is then the same on both sides and does not count as a difference;
+  - an overall sub-pixel translation then corrects the flow on the source (global Lucas-Kanade): RIFE does not
+    see a motion of less than one pixel per frame, NVOF stops at a quarter of a pixel, and a badly aligned slow
+    pan would count as flicker;
+  - the flow is "safe" where it aligns the source itself (blurred difference below --seuil levels), where it
+    does not read outside the image and, with NVOF, where forward and backward cancel out. The same mask holds
+    for all outputs;
+  - the pair is a cut if less than 30 % of the image is safe, a fade or a flash if the source's aligned mean
+    luminance changes by more than --fondu levels: both are excluded, a cut opens a new shot;
+  - an output's score is the mean luminance difference (8-bit levels, read in 16 bits: a 10-bit export keeps
+    its quarter levels) between its two aligned frames, over the safe mask. The source's grain and compression
+    enter it equally for all outputs: only the difference between outputs counts, never a lone score against
+    the source.
 
-Le rapport est par plan (jamais une moyenne de la vidéo, où un plan raté se noie) : score de chaque sortie et la
-meilleure. --porte F : sortie en erreur si la dernière sortie n'est pas devant la première sur au moins F des plans
-(la porte 0.1 du guide : SPAN sans TemporalFix, puis avec, --porte 0.9).
+The report is per shot (never a mean of the video, where a failed shot drowns): each output's score and the best
+one. --porte F: exit with an error if the last output is not ahead of the first on at least F of the shots (SPAN
+without TemporalFix, then with it, --porte 0.9).
 
-Sans --source, le flux vient de la première sortie : à éviter, il la favorise.
-Il faut python3 avec numpy, ffmpeg et ffprobe ; onnx et onnxruntime pour --flux rife. Le recalage est dans
-recalage.py ; les paires d'un lot se mesurent en parallèle (WORKERS fils), les vidéos se décodent d'avance.
+Without --source, the flow comes from the first output: to be avoided, it favours that output.
+Needs python3 with numpy, ffmpeg and ffprobe; onnx and onnxruntime for --flux rife. The alignment is in
+recalage.py; the pairs of a batch are measured in parallel (WORKERS threads), the videos are decoded ahead.
 """
 import argparse
 import concurrent.futures
@@ -61,7 +62,7 @@ WORKERS = max(1, min(8, os.cpu_count() or 1))
 # measures the pair, and a pair's memory leaves with it.
 
 def _nvof_aligned(v, w, h):
-    """L'Aligned d'une paire depuis le fichier de nvof_dump (int16 S10.5, l'aller puis le retour)."""
+    """The Aligned of a pair from nvof_dump's file (int16 S10.5, forward then backward)."""
     cw, ch = (w + GRID - 1) // GRID, (h + GRID - 1) // GRID
     v = v.astype(np.float32) / 32.0
     # nvof_dump: the forward flow on N's grid, pointing into N+1, then the backward one on N+1's.
@@ -136,8 +137,8 @@ def _pool():
 
 
 def measure_pairs(refs, outs, flux, seuil, fondu):
-    """Les paires d'un lot, mesurées en parallèle : (« coupe » | « fondu » | « ok », {sortie : (moyen, 95e
-    centile)}). flux rend par paire un Aligned, ou une fonction qui le rend."""
+    """The pairs of a batch, measured in parallel: ("coupe" | "fondu" | "ok", {output: (mean, 95th
+    percentile)}). flux returns per pair an Aligned, or a function that returns it."""
     pairs = flux(refs)
     ys = list(_pool().map(luma, refs))
 
@@ -161,7 +162,7 @@ def measure_pairs(refs, outs, flux, seuil, fondu):
 
 
 def shots(rows, names, min_pairs):
-    """Les paires regroupées en plans (une coupe ferme le plan), chacun avec le score moyen de chaque sortie."""
+    """The pairs grouped into shots (a cut closes the shot), each with the mean score of each output."""
     out, cur = [], None
 
     def close():
@@ -188,8 +189,8 @@ def shots(rows, names, min_pairs):
 
 
 def offset(refs, frames, reach=2):
-    """Le décalage d'une sortie sur la source, en images, dans ±reach : celui où les images se ressemblent le plus
-    (corrélation de la luminance, insensible au grade, qu'il soit SDR ou PQ). 0 si rien ne tranche (dessin tenu)."""
+    """An output's offset on the source, in frames, within ±reach: the one where the frames look most alike
+    (luminance correlation, insensitive to the grade, SDR or PQ). 0 if nothing decides (held drawing)."""
     def corr(a, b):
         a, b = a - a.mean(), b - b.mean()
         return float((a * b).mean() / max(1e-6, np.sqrt((a * a).mean() * (b * b).mean())))
@@ -206,10 +207,10 @@ def offset(refs, frames, reach=2):
 
 
 def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
-    """refs : itérable d'images de la source (H × W × 3 uint8) ; outs : {nom : itérable de luminances H × W}.
-    Lit par lots de chunk images (le lot suivant reprend la dernière), rend (plans, décompte des paires). Une sortie
-    décalée sur la source arrête tout (ses paires seraient recalées par le flux d'une autre paire) ; des longueurs
-    différentes se lisent dans le décompte (« inegales »)."""
+    """refs: iterable of source frames (H × W × 3 uint8); outs: {name: iterable of H × W luminances}. Reads in
+    batches of chunk frames (the next batch takes up the last one), returns (shots, pair count). An output
+    shifted on the source stops everything (its pairs would be aligned by another pair's flow); different
+    lengths show in the count ("inegales")."""
     names = list(outs)
     iters = [iter(refs)] + [iter(outs[n]) for n in names]
     buf = [[] for _ in iters]
@@ -245,7 +246,7 @@ def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
 
 
 def verdict(plans, first, last):
-    """Part des plans où last scintille moins que first."""
+    """Share of the shots where last flickers less than first."""
     if not plans:
         return 0.0
     return sum(1 for p in plans if p["scores"][last] < p["scores"][first]) / len(plans)
@@ -265,8 +266,8 @@ def markdown(plans, names, count, part):
 
 
 def decode(video, size, rgb, start=None, limit=None):
-    """Les images de la vidéo, une à une, à la taille donnée (moyenne de surface) : RGB uint8, ou luminance lue en
-    16 bits (un export 10 bits garde ses quarts de niveau)."""
+    """The video's frames, one by one, at the given size (area mean): RGB uint8, or luminance read in 16 bits (a
+    10-bit export keeps its quarter levels)."""
     w, h = size
     cmd = ["ffmpeg", "-v", "error", "-i", video]
     if start:
@@ -295,8 +296,8 @@ def decode(video, size, rgb, start=None, limit=None):
 
 
 def prefetch(frames, depth):
-    """Les images d'un itérable, décodées d'avance dans un fil à part (au plus depth en attente) : ffmpeg et la
-    conversion en luminance travaillent pendant que les paires se mesurent."""
+    """The frames of an iterable, decoded ahead in a separate thread (at most depth waiting): ffmpeg and the
+    luminance conversion work while the pairs are measured."""
     q, end = queue.Queue(depth), object()
 
     def work():
@@ -315,9 +316,9 @@ def prefetch(frames, depth):
 
 
 def rate(video):
-    """La cadence de la vidéo en images par seconde (ffprobe : r_frame_rate, sinon avg_frame_rate), ou une sortie en
-    erreur si elle est illisible. La valeur seule, sans clé : selon la version, la sortie csv de ffprobe finit par une
-    virgule (« 24000/1001, »)."""
+    """The video's frame rate in frames per second (ffprobe: r_frame_rate, otherwise avg_frame_rate), or an exit
+    with an error if it is unreadable. The value alone, without a key: depending on the version, ffprobe's csv
+    output ends with a comma ("24000/1001,")."""
     err = ""
     for key in ("r_frame_rate", "avg_frame_rate"):
         done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", f"stream={key}",

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Banc d'endurance (P2.44) : un seul lecteur joue des épisodes à la suite pendant des heures, et la mémoire,
-la VRAM, les poignées et le journal sont relevés chaque minute. Linux et Windows, Python seul (aucun paquet).
+"""Endurance bench: a single player plays episodes one after the other for hours, and memory, VRAM, handles and
+the log are recorded every minute. Linux and Windows, Python only (no package).
 
-  python3 tools/bench/endurance.py --video=EPISODE.mkv --sortie=DOSSIER [--heures=8] [--kirari=CHEMIN]
-                                   [--intervalle=60] [-- OPTIONS DU LECTEUR]
+  python3 tools/bench/endurance.py --video=EPISODE.mkv --sortie=FOLDER [--heures=8] [--kirari=PATH]
+                                   [--intervalle=60] [-- PLAYER OPTIONS]
 
-Le dossier de sortie reçoit 400 liens vers la même vidéo (ep001.mkv, ep002.mkv...) : la lecture enchaîne
-l'épisode suivant (réglage next_episode dans un play.toml propre au banc), donc la chaîne se rouvre à chaque
-épisode, comme une soirée de série. Le lecteur est arrêté au bout des heures demandées.
+The output folder receives 400 links to the same video (ep001.mkv, ep002.mkv...): playback moves on to the next
+episode (next_episode setting in a play.toml of the bench's own), so the chain reopens at each episode, like an
+evening of a series. The player is stopped after the requested hours.
 
-Sortie : releves.tsv (une ligne par relevé), rapport.md (pentes après la première heure et verdict), et le
-dossier de réglages du banc avec kirari.log. Le verdict échoue quand une pente dépasse son plafond : une fuite
-d'une poignée par épisode ou de quelques Mo par heure se voit sur 8 h, pas sur une minute.
+Output: releves.tsv (one line per record), rapport.md (slopes after the first hour and verdict), and the bench's
+settings folder with kirari.log. The verdict fails when a slope exceeds its ceiling: a leak of one handle per
+episode or of a few MB per hour shows over 8 h, not over a minute.
 """
 import argparse
 import os
@@ -41,7 +41,7 @@ def lier(video: Path, dossier: Path) -> None:
 
 
 def memoire_et_poignees(pid: int):
-    """La mémoire résidente (Mio) et le nombre de poignées (fichiers ouverts sous Linux)."""
+    """Resident memory (MiB) and the number of handles (open files on Linux)."""
     if sys.platform.startswith("linux"):
         rss = 0.0
         with open(f"/proc/{pid}/status", encoding="utf-8") as status:
@@ -60,7 +60,7 @@ def memoire_et_poignees(pid: int):
 
 
 def vram_mio() -> float:
-    """La VRAM occupée sur le GPU (nvidia-smi), le banc tournant seul ; NaN sans pilote NVIDIA."""
+    """The VRAM used on the GPU (nvidia-smi), with the bench running alone; NaN without an NVIDIA driver."""
     if not shutil.which("nvidia-smi"):
         return float("nan")
     sortie = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
@@ -73,7 +73,7 @@ def journal_mio(reglages: Path) -> float:
 
 
 def pente(points):
-    """Moindres carrés : unité par heure ; None à moins de trois points."""
+    """Least squares: unit per hour; None with fewer than three points."""
     points = [(t, v) for t, v in points if v == v and v >= 0]
     if len(points) < 3:
         return None

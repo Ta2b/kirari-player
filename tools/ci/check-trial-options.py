@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Les essais ont une date (GUIDE.md : pas d'essai sans date, mesure et décision).
+"""Trials have a date: no trial without a date, a measurement and a decision.
 
-Lit le registre src/app/play/player/trial_options.h (options d'essai et cases « (test) » du menu) et refuse :
-- un essai ou un secours sans date, ou un outil avec une date ;
-- une date passée : il faut décider (garder par défaut, garder en secours, supprimer) ou repousser la date en
-  le justifiant dans la PR ;
-- un document de référence absent ;
-- un champ de ExperimentalSettings (src/app/play/settings/settings.h) qui n'est pas au registre, sauf les
-  réglages nommés dans NOT_TRIALS ;
-- une variable KIRARI_AB_ lue dans src/ (« env: banc ») absente du registre, ou une variable du registre que
-  plus rien ne lit.
-Une date dans les sept jours est signalée sans échec. --today=AAAA-MM-JJ fixe le jour (essais du script).
+Reads the registry src/app/play/player/trial_options.h (trial options and "(test)" boxes of the menu) and refuses:
+- a trial or a fallback without a date, or a tool with a date;
+- a past date: a decision is needed (keep as default, keep as fallback, delete) or the date is pushed back with a
+  justification in the PR;
+- a missing reference document;
+- a field of ExperimentalSettings (src/app/play/settings/settings.h) that is not in the registry, except the
+  settings named in NOT_TRIALS;
+- a KIRARI_AB_ variable read in src/ ("env: banc") missing from the registry, or a registry variable that nothing
+  reads any more.
+A date within seven days is reported without failing. --today=YYYY-MM-DD sets the day (the script's trials).
 """
 import datetime
 import os

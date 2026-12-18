@@ -1,36 +1,35 @@
 #!/usr/bin/env python3
-"""Le MLP natif de GMFlow rejoué tel que le C++ le lit, contre ONNX Runtime (docs/engines.md, PR 3).
+"""Native GMFlow's MLP replayed as the C++ reads it, against ONNX Runtime (docs/engines.md).
 
-Les couches (poids rangés, ε) et leurs douze emplois (échelle, couche, noms ONNX de x, du message et de la sortie)
-viennent de gmflow_mlp_vide (tools/gmfss/gmflow_mlp), qui appelle la lecture du lecteur (onnx/gmflow_mlp.h) sur
-la paire ONNX. La paire FP32 tourne sous ONNX Runtime sur de vraies paires d'images (data/calibration/
-calibration.mkv, deux images à 2/24 s d'écart) en rendant, pour chaque emploi, x, le message et la sortie de la
-couche (après le résiduel) et la branche (norm2) : la vérité. Sur ces entrées :
-  - contrôle f32 : le plan lu dans la paire FP32 sans aucun arrondi, entrées f32. Doit rendre le graphe à l'ordre
-    des sommes près (indexation : W1 [caché][x puis message], W2 [128][caché], GELU, LayerNorm, résiduel) ;
-  - natif FP16 : les arrondis du noyau (nets/gmflow/mlp.cuh) sur le plan de la paire FP16 : x et message en
-    FP16, poids en FP16, H = X · W1 sommé en f32, GELU exacte en f32 arrondie en FP16 (les fragments A), O = H ·
-    W2 sommé en f32, LayerNorm en f32 (moyenne, puis variance des écarts), résiduel en f32, un arrondi FP16 ;
-  - actuel : le sous-graphe du même MLP dans la paire FP16 du lecteur, sous ONNX Runtime (CPU : poids FP16, calcul
-    f32 ; ce n'est pas TensorRT) ;
-  - stockage FP16 de chaque nœud (façon TensorRT FP16) : chaque sortie du graphe FP16 arrondie en FP16 (MatMul, Div
-    par le √2 FP16, Erf, Add, Mul, Mul, MatMul, LayerNorm, Add), sommes en f32.
-Écarts à la vérité, sur la sortie de la couche (ce que lit la suite) et sur la branche (ce que le MLP ajoute, à sa
-propre échelle) : PSNR sur la crête de la référence et écart relatif √EQM / √(moyenne des carrés), moyens sur les
-paires et les six couches, et le pire.
+The layers (ordered weights, ε) and their twelve uses (scale, layer, ONNX names of x, of the message and of the
+output) come from gmflow_mlp_vide (tools/gmfss/gmflow_mlp), which calls the player's reader (onnx/gmflow_mlp.h) on
+the ONNX pair. The FP32 pair runs under ONNX Runtime on real image pairs (data/calibration/calibration.mkv, two
+images 2/24 s apart), returning, for each use, x, the message and the layer's output (after the residual) and the
+branch (norm2): the ground truth. On these inputs:
+  - f32 control: the plan read from the FP32 pair without any rounding, f32 inputs. Must return the graph up to the
+    order of the sums (indexing: W1 [hidden][x then message], W2 [128][hidden], GELU, LayerNorm, residual);
+  - native FP16: the kernel's roundings (nets/gmflow/mlp.cuh) on the plan of the FP16 pair: x and message in FP16,
+    weights in FP16, H = X · W1 summed in f32, exact GELU in f32 rounded to FP16 (the A fragments), O = H · W2
+    summed in f32, LayerNorm in f32 (mean, then variance of the deviations), residual in f32, one FP16 rounding;
+  - current: the subgraph of the same MLP in the player's FP16 pair, under ONNX Runtime (CPU: FP16 weights, f32
+    compute; this is not TensorRT);
+  - FP16 storage of each node (TensorRT FP16 style): each output of the FP16 graph rounded to FP16 (MatMul, Div by
+    the FP16 √2, Erf, Add, Mul, Mul, MatMul, LayerNorm, Add), sums in f32.
+Differences from the ground truth, on the layer's output (what the next stage reads) and on the branch (what the
+MLP adds, at its own scale): PSNR on the reference's peak and relative difference √MSE / √(mean of squares), mean
+over the pairs and the six layers, and the worst.
 
     cmake -S tools/gmfss/gmflow_mlp -B build/gmflow_mlp && cmake --build build/gmflow_mlp --target gmflow_mlp_vide
     build/gmflow_mlp/gmflow_mlp_vide paire_fp32.onnx mlp32
     build/gmflow_mlp/gmflow_mlp_vide gmfss_fortuna_union_pair.onnx mlp16
     python -I tools/gmfss/gmflow_mlp_emule.py --fp32 paire_fp32.onnx --fp16 gmfss_fortuna_union_pair.onnx \\
-        --plan32 mlp32 --plan16 mlp16 [--width 1280 --height 768] [--work DOSSIER] [--banc DOSSIER]
+        --plan32 mlp32 --plan16 mlp16 [--width 1280 --height 768] [--work FOLDER] [--banc FOLDER]
     python -I tools/gmfss/gmflow_mlp_emule.py --fp16 gmfss_fortuna_union_pair.onnx --plan16 mlp16 \\
         --sous-graphe mlp_couche0.onnx
 
-paire_fp32.onnx : la paire union exportée en FP32 pur (gmflow_natif_emule.py --work DOSSIER l'écrit ; paire_s05 pour
-le demi-flot). --banc DOSSIER : les entrées réelles de la première paire (couches 0 et 5 aux deux échelles) pour
-gmflow_mlp_banc --check. --sous-graphe : le MLP de la couche 0 seul (entrées x et message [lot, jetons, 128] FP16,
-sortie out).
+paire_fp32.onnx: the union pair exported in pure FP32 (gmflow_natif_emule.py --work FOLDER writes it; paire_s05 for
+half flow). --banc FOLDER: the real inputs of the first pair (layers 0 and 5 at both scales) for gmflow_mlp_banc
+--check. --sous-graphe: layer 0's MLP alone (inputs x and message [batch, tokens, 128] FP16, output out).
 """
 
 from __future__ import annotations
@@ -75,7 +74,7 @@ class Plan:
 
 
 def lit_plan(prefixe: str) -> Plan:
-    """Le MLP vidé par gmflow_mlp_vide : PREFIXE.txt et les poids float32 de PREFIXE.bin."""
+    """The MLP dumped by gmflow_mlp_vide: PREFIX.txt and the float32 weights of PREFIX.bin."""
     poids = torch.from_numpy(np.fromfile(prefixe + ".bin", dtype="<f4").copy())
     p = Plan()
     for ligne in Path(prefixe + ".txt").read_text().splitlines():
@@ -93,25 +92,25 @@ def lit_plan(prefixe: str) -> Plan:
 
 
 def f16(x: torch.Tensor) -> torch.Tensor:
-    """Une valeur f32 telle qu'un noyau l'écrit en FP16 (bornée au plus grand fini, comme to_half2)."""
+    """An f32 value as a kernel writes it in FP16 (clamped to the largest finite, like to_half2)."""
     return x.clamp(-FP16_MAX, FP16_MAX).half().float()
 
 
 def layernorm(o: torch.Tensor, c: Couche) -> torch.Tensor:
-    """La LayerNorm du noyau, en f32 : moyenne, puis variance des écarts."""
+    """The kernel's LayerNorm, in f32: mean, then variance of the deviations."""
     moyenne = o.mean(-1, keepdim=True)
     d = o - moyenne
     return d * torch.rsqrt((d * d).mean(-1, keepdim=True) + c.eps) * c.gamma + c.beta
 
 
 def par_morceaux(f, *entrees: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """f sur des morceaux de MORCEAU jetons (la mémoire du poste), les sorties recollées."""
+    """f on chunks of MORCEAU tokens (the machine's memory), the outputs stitched back together."""
     parts = [f(*t) for t in zip(*(e.split(MORCEAU) for e in entrees))]
     return tuple(torch.cat(p) for p in zip(*parts))
 
 
 def natif(c: Couche, x: torch.Tensor, m: torch.Tensor, arrondi: bool) -> tuple[torch.Tensor, torch.Tensor]:
-    """Une couche avec les arrondis du noyau (arrondi), ou sans aucun : (sortie, branche)."""
+    """A layer with the kernel's roundings (rounding), or without any: (output, branch)."""
     if x.shape[0] > MORCEAU:
         return par_morceaux(lambda a, b: natif(c, a, b, arrondi), x, m)
     r = f16 if arrondi else (lambda v: v)
@@ -123,7 +122,7 @@ def natif(c: Couche, x: torch.Tensor, m: torch.Tensor, arrondi: bool) -> tuple[t
 
 
 def facon_trt(c: Couche, x: torch.Tensor, m: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """Une couche du graphe FP16, chaque sortie de nœud arrondie en FP16, sommes et statistiques en f32."""
+    """A layer of the FP16 graph, each node output rounded to FP16, sums and statistics in f32."""
     if x.shape[0] > MORCEAU:
         return par_morceaux(lambda a, b: facon_trt(c, a, b), x, m)
     x16, w1, w2 = f16(x), f16(c.w1), f16(c.w2)
@@ -135,7 +134,7 @@ def facon_trt(c: Couche, x: torch.Tensor, m: torch.Tensor) -> tuple[torch.Tensor
 
 
 def ajoute_sorties(chemin: Path, noms: list[str]) -> bytes:
-    """La paire avec ces tenseurs intermédiaires en sorties (f32)."""
+    """The pair with these intermediate tensors as outputs (f32)."""
     modele = onnx.load(str(chemin))
     connus = {o.name for o in modele.graph.output}
     for nom in noms:
@@ -146,15 +145,15 @@ def ajoute_sorties(chemin: Path, noms: list[str]) -> bytes:
 
 
 def branches(chemin: Path, plan: Plan) -> dict[str, str]:
-    """La sortie de norm2 de chaque emploi : la seconde entrée de l'Add du résiduel."""
+    """The norm2 output of each use: the second input of the residual's Add."""
     sorties = {e[4] for e in plan.emplois}
     graphe = onnx.load(str(chemin), load_external_data=False).graph
     return {n.output[0]: n.input[1] for n in graphe.node if n.op_type == "Add" and n.output[0] in sorties}
 
 
 def sous_graphe(paire16: Path, emploi: tuple, sortie: Path, renomme: bool) -> Path:
-    """Le MLP d'un emploi seul, extrait de la paire FP16 ; renomme : entrées x, message et sortie out de forme
-    [lot, jetons, 128] (pour trtexec)."""
+    """The MLP of a single use, extracted from the FP16 pair; renamed: inputs x, message and output out of shape
+    [batch, tokens, 128] (for trtexec)."""
     if sortie.exists():
         return sortie
     _, _, source, message, out = emploi
@@ -178,8 +177,8 @@ def sous_graphe(paire16: Path, emploi: tuple, sortie: Path, renomme: bool) -> Pa
 
 
 def images(instant: float, w: int, h: int) -> np.ndarray:
-    """frames [1, 6, h, w] : deux images de la vidéo à 2/24 s d'écart, w × (hauteur 16:9) complétée en recopiant
-    le bord comme gmfss_frames, arrondies en FP16 comme les plans que donne le lecteur."""
+    """frames [1, 6, h, w]: two images of the video 2/24 s apart, w × (16:9 height) padded by copying the edge like
+    gmfss_frames, rounded to FP16 like the planes the player gives."""
     hu = w * 9 // 16
     plans = []
     for t in (instant, instant + 2 / 24):
@@ -201,7 +200,7 @@ def ecart(y: torch.Tensor, ref: torch.Tensor) -> dict:
 
 def ecrit_banc(dossier: Path, emploi: tuple, x: torch.Tensor, m: torch.Tensor, ref: torch.Tensor,
                sortie: torch.Tensor, lignes: list[str]):
-    """Les entrées d'un emploi pour gmflow_mlp_banc --check : x, message, sortie émulée (FP16) et vérité (f32)."""
+    """A use's inputs for gmflow_mlp_banc --check: x, message, emulated output (FP16) and ground truth (f32)."""
     echelle, couche = emploi[0], emploi[1]
     prefixe = f"s{echelle}_c{couche}"
     for suffixe, t, dtype in ((".x.f16", x, np.float16), (".message.f16", m, np.float16),
@@ -211,7 +210,7 @@ def ecrit_banc(dossier: Path, emploi: tuple, x: torch.Tensor, m: torch.Tensor, r
 
 
 def options(optimise: bool) -> ort.SessionOptions:
-    """Sans arène : la mémoire rendue au système entre deux passages (le poste la partage)."""
+    """Without an arena: memory returned to the system between two passes (the machine shares it)."""
     so = ort.SessionOptions()
     so.enable_cpu_mem_arena = False
     if not optimise:
@@ -220,7 +219,7 @@ def options(optimise: bool) -> ort.SessionOptions:
 
 
 class Actuel:
-    """Le MLP de chaque couche sous ONNX Runtime, extrait de la paire FP16 du lecteur."""
+    """Each layer's MLP under ONNX Runtime, extracted from the player's FP16 pair."""
 
     def __init__(self, paire16: Path, plan16: Plan, travail: Path):
         self.sessions = {}
@@ -240,7 +239,7 @@ class Actuel:
 
 
 def mesure(args, plan32: Plan, plan16: Plan) -> dict:
-    """Les écarts de chaque recette, par (échelle, sortie, recette) : la liste des écarts (paires × couches)."""
+    """The differences of each recipe, by (scale, output, recipe): the list of differences (pairs × layers)."""
     sorties_b = branches(args.fp32, plan32)
     noms = [n for e in plan32.emplois for n in (e[2], e[3], e[4], sorties_b[e[4]])]
     graphe = ajoute_sorties(args.fp32, noms)
