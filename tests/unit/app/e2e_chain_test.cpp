@@ -123,16 +123,16 @@ std::vector<std::string> base_args(const fs::path& clip, const fs::path& dir, co
 }  // namespace
 
 TEST_CASE("End to end: synthetic SPAN ×2 and RIFE ×2 under Vulkan, the bare chain's frame", "[.e2e][app]") {
-  const auto clip = kirari::media::test::write_clip(plain_clip("e2e-chaine.mkv"));
+  const auto clip = kirari::media::test::write_clip(plain_clip("e2e-chain.mkv"));
   REQUIRE(clip);
-  const fs::path dir = fresh_dir("kirari-e2e-chaine");
+  const fs::path dir = fresh_dir("kirari-e2e-chain");
   const fs::path source = alone(*clip, dir);
   const fs::path span = dir / "span_identite.onnx";
-  const fs::path rife = dir / "rife_moyenne.onnx";
+  const fs::path rife = dir / "rife_mean.onnx";
   write_span(span);
   write_rife(rife);
   // The bare chain (neither SPAN nor RIFE): the reference.
-  std::vector<std::string> bare = base_args(source, dir, dir / "nue.ppm");
+  std::vector<std::string> bare = base_args(source, dir, dir / "bare.ppm");
   bare.insert(bare.end(), {"--no-upscale", "--rife=0"});
   const Run reference = run_player(bare);
   INFO(reference.output);
@@ -142,7 +142,7 @@ TEST_CASE("End to end: synthetic SPAN ×2 and RIFE ×2 under Vulkan, the bare ch
   // from the cache and captures playback.
   const std::vector<std::string> engines = {"--model=" + kirari::core::to_utf8(span),
                                             "--rife-model=" + kirari::core::to_utf8(rife), "--rife=2"};
-  for (const char* name : {"construction.ppm", "chaine.ppm"}) {
+  for (const char* name : {"construction.ppm", "chain.ppm"}) {
     std::vector<std::string> full = base_args(source, dir, dir / name);
     full.insert(full.end(), engines.begin(), engines.end());
     const Run chain = run_player(full);
@@ -155,20 +155,20 @@ TEST_CASE("End to end: synthetic SPAN ×2 and RIFE ×2 under Vulkan, the bare ch
   }
   // An identity SPAN and a RIFE that averages two equal frames: the image is the bare chain's, within the
   // 8-bit render's rounding (and the final scaling filter, which starts from an image twice as large).
-  const Picture expected = read_ppm(dir / "nue.ppm");
-  const Picture got = read_ppm(dir / "chaine.ppm");
+  const Picture expected = read_ppm(dir / "bare.ppm");
+  const Picture got = read_ppm(dir / "chain.ppm");
   REQUIRE(expected.width > 0);
   REQUIRE(got.width == expected.width);
   CHECK(band_difference(expected, got) < 3.0);
   // An image that changes at every frame (MPEG-4, its own luma for each): RIFE interpolates pairs.
-  kirari::media::test::ClipSpec moving{.name = "e2e-chaine-mouvement.mkv",
+  kirari::media::test::ClipSpec moving{.name = "e2e-chain-motion.mkv",
                                        .codec = kirari::media::test::VideoCodec::Mpeg4,
                                        .width = 320,
                                        .height = 180,
                                        .frames = 50};
   const auto moving_clip = kirari::media::test::write_clip(moving);
   REQUIRE(moving_clip);
-  std::vector<std::string> args = base_args(alone(*moving_clip, dir), dir, dir / "mouvement.ppm");
+  std::vector<std::string> args = base_args(alone(*moving_clip, dir), dir, dir / "motion.ppm");
   args.insert(args.end(), engines.begin(), engines.end());
   const Run run = run_player(args);
   INFO(run.output);
@@ -177,7 +177,7 @@ TEST_CASE("End to end: synthetic SPAN ×2 and RIFE ×2 under Vulkan, the bare ch
 }
 
 TEST_CASE("End to end: a BT.601 stream renders in BT.601, not in BT.709", "[.e2e][app]") {
-  const fs::path dir = fresh_dir("kirari-e2e-matrice");
+  const fs::path dir = fresh_dir("kirari-e2e-matrix");
   kirari::media::test::ClipSpec bt709 = plain_clip("e2e-bt709.mkv");
   bt709.color = {.primaries = AVCOL_PRI_BT709,
                  .transfer = AVCOL_TRC_BT709,

@@ -25,7 +25,7 @@ namespace {
 
 using namespace kirari::e2e;  // NOLINT(google-build-using-namespace)
 
-// The real player on a file, under software Vulkan, settings in dir/reglages.
+// The real player on a file, under software Vulkan, settings in dir/settings.
 Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> extra) {
   std::vector<std::string> args = {"play",
                                    kirari::core::to_utf8(file),
@@ -35,7 +35,7 @@ Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> ext
                                    "--rife=0",
                                    "--no-resume",
                                    "--window=320x180",
-                                   "--data-dir=" + kirari::core::to_utf8(dir / "reglages")};
+                                   "--data-dir=" + kirari::core::to_utf8(dir / "settings")};
   args.insert(args.end(), extra.begin(), extra.end());
   return run_player(std::move(args));
 }
@@ -54,7 +54,7 @@ TEST_CASE("End to end: truncated file played to its end, unreadable file refused
                                                                     .shot_frames = 50,
                                                                     .shot_lumas = {200}});
   REQUIRE(clip);
-  const fs::path dir = fresh_dir("kirari-e2e-recette");
+  const fs::path dir = fresh_dir("kirari-e2e-recipe");
   const fs::path truncated = dir / "tronque.mkv";
   {
     std::ifstream in(*clip, std::ios::binary);
@@ -68,7 +68,7 @@ TEST_CASE("End to end: truncated file played to its end, unreadable file refused
   CHECK(cut.code == 0);
   CHECK(read_stats(stats).fresh >= 5);
 
-  const fs::path garbage = dir / "abime.mkv";
+  const fs::path garbage = dir / "damaged.mkv";
   std::ofstream(garbage, std::ios::binary) << std::string(4096, 'x');
   // The home screen waits: q closes it after 1.5 s.
   const Run bad = play(garbage, dir, {"--keys=1.5:q"});
@@ -139,7 +139,7 @@ TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frame
       {.program = player,
        .args = {"play", kirari::core::to_utf8(alone(*clip, dir)), "--software-gpu", "--mute", "--no-upscale",
                 "--rife=0", "--no-resume", "--window=640x360", "--seconds=2",
-                "--data-dir=" + kirari::core::to_utf8(dir / "reglages"),
+                "--data-dir=" + kirari::core::to_utf8(dir / "settings"),
                 "--stats=" + kirari::core::to_utf8(stats), "--snapshot=" + kirari::core::to_utf8(snapshot),
                 "--snapshot-at=1.5"},
        .timeout = std::chrono::seconds(120)},
@@ -183,8 +183,8 @@ namespace {
 // register the trial player on the machine running the tests.
 fs::path first_launch_dir(const std::string& name) {
   const fs::path dir = fresh_dir(name);
-  fs::create_directories(dir / "reglages");
-  std::ofstream(dir / "reglages" / "settings.toml") << "version = 1\nopen_with_registered = true\n";
+  fs::create_directories(dir / "settings");
+  std::ofstream(dir / "settings" / "settings.toml") << "version = 1\nopen_with_registered = true\n";
   return dir;
 }
 
@@ -220,6 +220,6 @@ TEST_CASE("End to end: the wizard is walked through with the keyboard, \"q\" doe
   CHECK(run.output.find("wizard: ") != std::string::npos);
   CHECK(run.output.find("engines chosen: Vulkan") != std::string::npos);
   CHECK(run.output.find("machine calibration") == std::string::npos);
-  CHECK(slurp(dir / "reglages" / "settings.toml").find("first_run_done = true") != std::string::npos);
-  CHECK(slurp(dir / "reglages" / "play.toml").find("preset = 'auto'") != std::string::npos);
+  CHECK(slurp(dir / "settings" / "settings.toml").find("first_run_done = true") != std::string::npos);
+  CHECK(slurp(dir / "settings" / "play.toml").find("preset = 'auto'") != std::string::npos);
 }

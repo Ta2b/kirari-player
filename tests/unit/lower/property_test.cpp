@@ -288,7 +288,7 @@ TEST_CASE("property: random graphs preserved by the passes", "[lower][passes][pr
   std::size_t nodes_after = 0;
   for (int g = 0; g < kGraphs; ++g) {
     const std::uint32_t seed = kSeed + static_cast<std::uint32_t>(g);
-    INFO("graine " << seed);
+    INFO("seed " << seed);
     RandomNet net(seed);
     const RandomModel generated = net.make();
     const Graph before = build(generated.model);

@@ -199,7 +199,7 @@ Bytes fake_drba(const Edit& e) {
       add(node(inputs[1].substr(0, inputs[1].size() - std::string_view("_output_0").size()), e.grid_op, {"w"},
                {inputs[1]}, to));
     }
-    const std::string name = n.name == e.rename_node ? n.name + "_renomme" : n.name;
+    const std::string name = n.name == e.rename_node ? n.name + "_renamed" : n.name;
     add(node(name, n.op, inputs, {std::format("{}_output_0", n.name)}, attrs));
   }
   if (e.extra_resize) {
@@ -213,7 +213,7 @@ Bytes fake_drba(const Edit& e) {
     delimited(graph, 5, tensor("w_twin", 1, 1, floats({0.0})));  // same bytes under another name
     delimited(graph, 5, tensor("w_alt", 1, 1, floats({0.5})));
   }
-  delimited(graph, 11, value_info(e.pair_name_wrong ? "autre" : "pair01", 10, {1, 7, -1, -1}));
+  delimited(graph, 11, value_info(e.pair_name_wrong ? "other" : "pair01", 10, {1, 7, -1, -1}));
   delimited(graph, 11, value_info("pair12", 10, {1, 7, -1, -1}));
   delimited(graph, 12, value_info("out", 10, {1, 3, -1, -1}));
   Bytes out;
@@ -349,7 +349,7 @@ TEST_CASE("The manifest of a fused DistilDRBA is written, read back and refuses 
 
   // A piece outside the folder, a wrong number of pieces, a size or a reduction the kernels refuse.
   DrbaFusedManifest escaping = manifest;
-  escaping.pieces[2] = "../autre.onnx";
+  escaping.pieces[2] = "../other.onnx";
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(escaping)));
   DrbaFusedManifest short_list = manifest;
   short_list.pieces.pop_back();
@@ -370,7 +370,7 @@ TEST_CASE("The manifest of a fused DistilDRBA is written, read back and refuses 
   CHECK(parse_drba_manifest(format_drba_manifest(wide)));
   CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 2\nsize 192 320\ntail 4\n"));
   CHECK_FALSE(parse_drba_manifest(""));
-  CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 1\ninconnu 1\n"));
+  CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 1\nunknown 1\n"));
 }
 
 TEST_CASE("The derivation writes four pieces and their manifest once, then reads them back",
@@ -427,7 +427,7 @@ TEST_CASE("The derivation writes four pieces and their manifest once, then reads
   Edit other;
   other.align_corners = 0;
   const Bytes strange = fake_drba(other);
-  const fs::path strange_file = dir / "etrange.onnx";
+  const fs::path strange_file = dir / "strange.onnx";
   {
     std::ofstream out(strange_file, std::ios::binary);
     out.write(reinterpret_cast<const char*>(strange.data()), static_cast<std::streamsize>(strange.size()));
@@ -491,7 +491,7 @@ TEST_CASE("The DistilDRBA models of the catalog split into four pieces", "[onnx]
 TEST_CASE("The DistilDRBA pieces do not change without their version going up (A04-07)",
           "[onnx][drba_fused]") {
   namespace fs = std::filesystem;
-  const fs::path dir = kirari::test::scratch_root() / "kirari-drba-empreinte";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-drba-fingerprint";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const Bytes model = fake_drba(Edit{});
@@ -568,7 +568,7 @@ TEST_CASE("C04-06: the fingerprints of the pieces are read back from the manifes
   CHECK(parsed->digests == manifest.digests);
   manifest.digests.pop_back();
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(manifest)).has_value());
-  manifest.digests.assign(4, "pas-un-sha");
+  manifest.digests.assign(4, "not-a-sha");
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(manifest)).has_value());
 }
 

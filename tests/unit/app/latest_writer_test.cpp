@@ -53,7 +53,7 @@ TEST_CASE("Writes: the last version of each file, made before the end of flush",
   writer.post("b", [&]() -> std::expected<void, Refusal> {
     const std::scoped_lock lock(mutex);
     written.emplace_back("b");
-    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "refus pour le journal"});
+    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "refusal for the log"});
   });
   release = true;
   writer.flush();
@@ -67,7 +67,7 @@ TEST_CASE("Writes: the last version of each file, made before the end of flush",
 
 TEST_CASE("Writes: a job that throws blocks neither flush nor the following ones", "[app][writer]") {
   LatestWriter writer;
-  writer.post("a", []() -> std::expected<void, Refusal> { throw std::runtime_error("disque"); });
+  writer.post("a", []() -> std::expected<void, Refusal> { throw std::runtime_error("disk"); });
   writer.flush();
   std::atomic<bool> done{false};
   writer.post("b", [&]() -> std::expected<void, Refusal> {
@@ -85,7 +85,7 @@ TEST_CASE("Writes: bounded flush, a slow write does not hold back the display (B
   std::atomic<bool> finished{false};
   {
     LatestWriter writer;
-    writer.post("lente", [&]() -> std::expected<void, Refusal> {
+    writer.post("slow", [&]() -> std::expected<void, Refusal> {
       started = true;
       while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
       finished = true;
@@ -106,7 +106,7 @@ TEST_CASE("Writes: a refusal is reported once, a success clears it (B31-08, B36-
   LatestWriter writer;
   CHECK(writer.take_failures().empty());
   writer.post("play.toml", []() -> std::expected<void, Refusal> {
-    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disque plein"});
+    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disk full"});
   });
   REQUIRE(writer.flush());
   const auto failed = writer.take_failures();
@@ -116,7 +116,7 @@ TEST_CASE("Writes: a refusal is reported once, a success clears it (B31-08, B36-
   CHECK(writer.take_failures().empty());  // only once
   // Refused, then successful before the display saw it: nothing to say.
   writer.post("resume", []() -> std::expected<void, Refusal> {
-    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "verrou"});
+    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "lock"});
   });
   REQUIRE(writer.flush());
   writer.post("resume", []() -> std::expected<void, Refusal> { return {}; });
@@ -128,7 +128,7 @@ TEST_CASE("Writes: a refusal is reported once, a success clears it (B31-08, B36-
 TEST_CASE("Writes: all refusals are collected at once (C22-02)", "[app][writer]") {
   LatestWriter writer;
   const auto fail = []() -> std::expected<void, Refusal> {
-    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disque plein"});
+    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disk full"});
   };
   writer.post("auto_memory", fail);
   writer.post("play.toml", fail);
@@ -148,7 +148,7 @@ TEST_CASE("Writes: a refusal for another key does not hide the play.toml one at 
   std::filesystem::create_directories(dir);
   LatestWriter writer;
   const auto fail = []() -> std::expected<void, Refusal> {
-    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disque plein"});
+    return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disk full"});
   };
   writer.post("auto_memory", fail);
   writer.post("play.toml", fail);
@@ -164,7 +164,7 @@ TEST_CASE("Writes: destroyed during a slow write, the writer returns and finishe
   std::atomic<bool> finished{false};
   {
     LatestWriter writer;
-    writer.post("lente", [&]() -> std::expected<void, Refusal> {
+    writer.post("slow", [&]() -> std::expected<void, Refusal> {
       started = true;
       while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
       finished = true;

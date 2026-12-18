@@ -259,7 +259,7 @@ TEST_CASE("robustness: reading a model from disk", "[lower][robust]") {
   REQUIRE(graph);
   CHECK(graph->nodes.size() == 1);
 
-  auto missing = load_onnx_file(dir / "kirari_gpu_ir_modele_absent.onnx");
+  auto missing = load_onnx_file(dir / "kirari_gpu_ir_model_missing.onnx");
   REQUIRE_FALSE(missing);
   CHECK(missing.error().code == RefusalCode::OnnxMalformed);
   CHECK_FALSE(load_onnx_file(dir).has_value());  // a folder is not a model

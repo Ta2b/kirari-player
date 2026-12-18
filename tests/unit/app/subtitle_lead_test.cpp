@@ -22,7 +22,7 @@ using namespace std::chrono_literals;
 constexpr int kVideo = 0;
 constexpr int kSubtitles = 1;
 
-// 12 s at 25 fps, keyframes at 0, 4 and 8 s. The line "Longue" starts at 1 s and lasts until 7 s: a seek to 6
+// 12 s at 25 fps, keyframes at 0, 4 and 8 s. The line "Long" starts at 1 s and lasts until 7 s: a seek to 6
 // s starts again from the 4 s keyframe, after its start.
 std::filesystem::path clip() {
   static const auto path = media::test::write_clip(media::test::ClipSpec{
@@ -32,10 +32,10 @@ std::filesystem::path clip() {
       .gop = 100,
       .subtitles = {{.language = "fre",
                      .is_default = true,
-                     .events = {{.start_ms = 1000, .duration_ms = 6000, .text = "Longue"},
+                     .events = {{.start_ms = 1000, .duration_ms = 6000, .text = "Long"},
                                 {.start_ms = 6500, .duration_ms = 500, .text = "Six"},
-                                {.start_ms = 9000, .duration_ms = 500, .text = "Neuf"},
-                                {.start_ms = 11000, .duration_ms = 500, .text = "Onze"}}}},
+                                {.start_ms = 9000, .duration_ms = 500, .text = "Nine"},
+                                {.start_ms = 11000, .duration_ms = 500, .text = "Eleven"}}}},
   });
   REQUIRE(path);
   return *path;
@@ -51,9 +51,9 @@ std::filesystem::path long_clip() {
       .gop = 100,
       .subtitles = {{.language = "fre",
                      .is_default = true,
-                     .events = {{.start_ms = 5000, .duration_ms = 90000, .text = "Generique"},
-                                {.start_ms = 20000, .duration_ms = 1000, .text = "Vingt"},
-                                {.start_ms = 80000, .duration_ms = 1000, .text = "Quatre-vingts"}}}},
+                     .events = {{.start_ms = 5000, .duration_ms = 90000, .text = "Credits"},
+                                {.start_ms = 20000, .duration_ms = 1000, .text = "Twenty"},
+                                {.start_ms = 80000, .duration_ms = 1000, .text = "Eighty"}}}},
       .interleave_subtitles = true,
   });
   REQUIRE(path);

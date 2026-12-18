@@ -173,7 +173,7 @@ TEST_CASE("Grade: no more presets, the removed keys are ignored", "[app][setting
   CHECK(old->grade_values.shadows == 0.7);  // the preset no longer rewrites the values
   CHECK(*parse_settings(format_settings(*old)) == *old);
   CHECK(parse_settings("[grade]\npreset = \"criard\"\n"));
-  CHECK_FALSE(parse_settings("[video]\ntrue_black = \"peut-etre\"\n"));
+  CHECK_FALSE(parse_settings("[video]\ntrue_black = \"maybe\"\n"));
   CHECK_FALSE(parse_settings("[video]\ntrue_black_threshold = 20.0\n"));
   CHECK(defaults.oled_black == OledBlack::Auto);
   CHECK(defaults.accent == AccentColor::Cyan);
@@ -184,7 +184,7 @@ TEST_CASE("Grade: no more presets, the removed keys are ignored", "[app][setting
 }
 
 TEST_CASE("A missing key keeps its default, an unknown key is ignored", "[app][settings]") {
-  const auto s = parse_settings("[rtx_hdr]\nenabled = true\nfutur = 3\n[autre]\nx = 1\n");
+  const auto s = parse_settings("[rtx_hdr]\nenabled = true\nfuture = 3\n[other]\nx = 1\n");
   REQUIRE(s);
   CHECK_FALSE(s->hdr_native);
   CHECK(s->true_hdr_peak == 0);
@@ -196,10 +196,10 @@ TEST_CASE("A missing key keeps its default, an unknown key is ignored", "[app][s
   // The keys removed in 0.10 read back without a refusal and are no longer rewritten.
   const auto old = parse_settings("[span_prepare]\nbackground = true\n[default_player]\ndismissed = true\n");
   REQUIRE(old);
-  CHECK(*old == *parse_settings("[autre]\nx = 1\n"));
+  CHECK(*old == *parse_settings("[other]\nx = 1\n"));
   CHECK(format_settings(*old).find("dismissed") == std::string::npos);
   // The downloaded engines folder is removed with the downloads: the key reads back without a refusal.
-  const auto engines = parse_settings("[video]\nengines_dir = \"/srv/moteurs\"\n");
+  const auto engines = parse_settings("[video]\nengines_dir = \"/srv/engines\"\n");
   REQUIRE(engines);
   CHECK(*engines == PlaySettings{});
   CHECK(format_settings(*engines).find("engines_dir") == std::string::npos);
@@ -222,7 +222,7 @@ TEST_CASE("Out of range, wrong type or invalid TOML: named refusal", "[app][sett
   const auto peak = parse_settings("[hdr]\npeak = 300\n");
   REQUIRE_FALSE(peak);
   CHECK(peak.error().detail.find("hdr.peak") != std::string::npos);
-  const auto type = parse_settings("[interpolation]\nfactor = \"trois\"\n");
+  const auto type = parse_settings("[interpolation]\nfactor = \"three\"\n");
   REQUIRE_FALSE(type);
   CHECK(type.error().code == RefusalCode::FieldType);
   CHECK(type.error().detail == "interpolation.factor");
@@ -404,7 +404,7 @@ TEST_CASE("What a change requires: live or reopening, stated before applying", "
 TEST_CASE("Label of a RIFE model", "[app][settings]") {
   CHECK(rife_label("rife_v4.26_heavy.onnx") == "RIFE 4.26 heavy");
   CHECK(rife_label("rife_v4.26.onnx") == "RIFE 4.26");
-  CHECK(rife_label("autre.onnx") == "autre.onnx");
+  CHECK(rife_label("other.onnx") == "other.onnx");
 }
 
 TEST_CASE("The live part of a change leaves what requires a reopening", "[app][settings]") {
@@ -553,10 +553,10 @@ TEST_CASE("list marks and resolution in plain French", "[settings]") {
 TEST_CASE("audio: the device makes the round trip, the old sound keys are ignored", "[settings]") {
   using namespace kirari::app::play;
   PlaySettings s;
-  s.audio_device = "Casque USB";
+  s.audio_device = "USB headset";
   const auto read = parse_settings(format_settings(s));
   REQUIRE(read);
-  CHECK(read->audio_device == "Casque USB");
+  CHECK(read->audio_device == "USB headset");
   // Audio processing was removed: an earlier play.toml reads back without losing the rest.
   const auto old = parse_settings(
       "version = 2\n[audio]\ndevice = \"A\"\nlistening = \"headphones\"\nprofile = \"night\"\n"
@@ -707,7 +707,7 @@ TEST_CASE("play.toml: a more recent version keeps its keys on rewrite (P2.22)", 
   {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out << "version = 2\nfuture_option = 7\n[upscaling]\nenabled = false\n[image]\nfuture_filter = "
-           "\"x\"\n[nouveau]\na = "
+           "\"x\"\n[new]\na = "
            "1\n";
   }
   auto loaded = kirari::app::play::load_settings(path);
@@ -722,7 +722,7 @@ TEST_CASE("play.toml: a more recent version keeps its keys on rewrite (P2.22)", 
   }
   CHECK(text.find("future_option = 7") != std::string::npos);
   CHECK(text.find("future_filter = 'x'") != std::string::npos);
-  CHECK(text.find("[nouveau]") != std::string::npos);
+  CHECK(text.find("[new]") != std::string::npos);
   auto reread = kirari::app::play::load_settings(path);
   REQUIRE(reread);
   CHECK(*reread == *loaded);
@@ -732,12 +732,12 @@ TEST_CASE("play.toml: a more recent version keeps its keys on rewrite (P2.22)", 
 TEST_CASE("Audio delay remembered per device, read back from play.toml (P2.7)", "[app][settings]") {
   kirari::app::play::PlaySettings s;
   s.audio_delay_ms = 20;  // the system's output
-  s.audio_device = "Casque Bluetooth";
+  s.audio_device = "Bluetooth headset";
   kirari::app::play::switch_device_delay(s, "");
   CHECK(s.audio_delay_ms == 0);
   s.audio_delay_ms = 240;  // set for the headphones
   s.audio_device.clear();
-  kirari::app::play::switch_device_delay(s, "Casque Bluetooth");
+  kirari::app::play::switch_device_delay(s, "Bluetooth headset");
   CHECK(s.audio_delay_ms == 20);
   // Following the system and naming the same card is the same device: the delay stays.
   kirari::app::play::PlaySettings tv;
@@ -748,14 +748,14 @@ TEST_CASE("Audio delay remembered per device, read back from play.toml (P2.7)", 
   tv.audio_device.clear();
   kirari::app::play::switch_device_delay(tv, "HDMI", "HDMI");
   CHECK(tv.audio_delay_ms == 120);
-  tv.audio_device = "Casque";  // another card: the TV's delay is kept for it
+  tv.audio_device = "Headset";  // another card: the TV's delay is kept for it
   kirari::app::play::switch_device_delay(tv, "", "HDMI");
   CHECK(tv.audio_delay_ms == 0);
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-delays.toml";
   REQUIRE(kirari::app::play::save_settings(path, s));
   auto reread = kirari::app::play::load_settings(path);
   REQUIRE(reread);
-  CHECK(reread->audio_device_delays_ms.at("Casque Bluetooth") == 240);
+  CHECK(reread->audio_device_delays_ms.at("Bluetooth headset") == 240);
   CHECK(*reread == s);
   std::filesystem::remove(path);
 }

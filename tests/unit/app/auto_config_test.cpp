@@ -548,8 +548,8 @@ TEST_CASE("Auto keeps the level's model, in FP16, and a calibration's model", "[
   CalibratedChain measured{.span = true, .rife = false, .height = 720};
   Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0, .calibrated = measured};
   CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model.empty());
-  machine.calibrated->span_model = "autre.onnx";
-  CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model == "autre.onnx");
+  machine.calibrated->span_model = "other.onnx";
+  CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).model == "other.onnx");
 }
 
 TEST_CASE("the natural line: AnimeJaNai as trained instead of Sharp1, same size", "[auto_config]") {

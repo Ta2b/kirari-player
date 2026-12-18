@@ -51,7 +51,7 @@ class ProbeStage final : public RingStage {
   ProbeStage(VideoStageInit init, std::uint32_t slots, std::uint32_t held, std::uint32_t outputs,
              std::size_t extra_frames = 0)
       : RingStage(std::move(init), slots, 0, extra_frames), held_(held), outputs_(outputs) {
-    REQUIRE(start("ring-sonde"));
+    REQUIRE(start("ring-probe"));
   }
   ~ProbeStage() override {
     release();
@@ -95,7 +95,7 @@ class ProbeStage final : public RingStage {
   void skip(const DecodedFrame& /*frame*/, std::uint32_t /*output*/) override { ++skipped_; }
   std::expected<void, Refusal> health() override {
     ++health_checks_;
-    if (lost_.load()) return std::unexpected(Refusal{RefusalCode::DeviceLost, "contexte perdu (sonde)"});
+    if (lost_.load()) return std::unexpected(Refusal{RefusalCode::DeviceLost, "context lost (probe)"});
     return {};
   }
   std::expected<std::uint32_t, Refusal> outputs(const DecodedFrame& /*frame*/) override {
@@ -317,7 +317,7 @@ TEST_CASE("Ring: a frame waiting for a slot makes the device be checked, a lost 
   // The lost device stays DeviceLost ("restart the player", restart), fatal by its key.
   CHECK(refusals.front().code == RefusalCode::DeviceLost);
   CHECK(refusals.front().key == kFatalStageKey);
-  CHECK(refusals.front().detail.find("contexte perdu (sonde)") != std::string::npos);
+  CHECK(refusals.front().detail.find("context lost (probe)") != std::string::npos);
   CHECK(bench.ring.size() == 1);
 }
 

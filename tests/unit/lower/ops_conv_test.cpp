@@ -198,7 +198,7 @@ TEST_CASE("Conv: inconsistent shapes refused", "[lower][ops][conv]") {
         RefusalCode::ShapeInvalid);
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_ints("strides", {1, 1, 1})})).code ==
         RefusalCode::OnnxUnsupported);
-  CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_string("auto_pad", "PARTOUT")})).code ==
+  CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_string("auto_pad", "EVERYWHERE")})).code ==
         RefusalCode::OnnxUnsupported);
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_float("group", 1.0F)})).code == RefusalCode::GraphInvalid);
 }

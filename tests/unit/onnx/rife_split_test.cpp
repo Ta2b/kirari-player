@@ -289,7 +289,7 @@ TEST_CASE("The manifest of a fused RIFE is written, read back and refuses the un
 
   // A piece outside the folder, a wrong number of pieces, a size or a split the kernels refuse.
   RifeFusedManifest escaping = manifest;
-  escaping.pieces[2] = "../autre.onnx";
+  escaping.pieces[2] = "../other.onnx";
   CHECK_FALSE(parse_manifest(format_manifest(escaping)));
   RifeFusedManifest short_list = manifest;
   short_list.pieces.pop_back();
@@ -302,7 +302,7 @@ TEST_CASE("The manifest of a fused RIFE is written, read back and refuses the un
   CHECK_FALSE(parse_manifest(format_manifest(long_tail)));
   CHECK_FALSE(parse_manifest("kirari-rife-fused 2\noutput image\nsize 192 320\n"));
   CHECK_FALSE(parse_manifest(""));
-  CHECK_FALSE(parse_manifest("kirari-rife-fused 1\ninconnu 1\n"));
+  CHECK_FALSE(parse_manifest("kirari-rife-fused 1\nunknown 1\n"));
 }
 
 TEST_CASE("The derivation writes six pieces and their manifest once, then reads them back",
@@ -382,7 +382,7 @@ TEST_CASE("The derivation writes six pieces and their manifest once, then reads 
   Fake other;
   other.align_corners = 0;
   const Bytes strange = fake_rife(other);
-  const fs::path strange_file = dir / "etrange.onnx";
+  const fs::path strange_file = dir / "strange.onnx";
   {
     std::ofstream out(strange_file, std::ios::binary);
     out.write(reinterpret_cast<const char*>(strange.data()), static_cast<std::streamsize>(strange.size()));
@@ -443,7 +443,7 @@ TEST_CASE("The RIFE models of the catalog split into six pieces", "[onnx][onnx][
 // Without that, an existing installation would keep the old pieces and a new one would have the new ones.
 TEST_CASE("The RIFE pieces do not change without their version going up (A04-07)", "[onnx][rife_fused]") {
   namespace fs = std::filesystem;
-  const fs::path dir = kirari::test::scratch_root() / "kirari-rife-empreinte";
+  const fs::path dir = kirari::test::scratch_root() / "kirari-rife-fingerprint";
   fs::remove_all(dir);
   fs::create_directories(dir);
   const Bytes model = fake_rife(Fake{});

@@ -87,7 +87,7 @@ TEST_CASE("Whole autotuner: trial pipelines given back after each layer", "[vk_b
     const auto options = require_value(net::candidates(graph, node, profile.target));
     if (options.size() < 2) continue;
     INFO(std::format("node {}: {} candidates", node, options.size()));
-    (void)require_value(tuner.choose(graph, node, options, "memoire"));
+    (void)require_value(tuner.choose(graph, node, options, "memory"));
     ++layers;
     probed += options.size();
     // Nothing remains of the timed variants: neither trial pipeline, nor pipeline in the backend's cache,

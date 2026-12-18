@@ -47,7 +47,7 @@ TEST_CASE("onnx: complete ModelProto read back field by field", "[lower][onnx]")
             {test::attr_ints("strides", {1, 1}), test::attr_int("group", 1), test::attr_float("alpha", 0.25F),
              test::attr_string("auto_pad", "NOTSET"), test::attr_floats("scales", {1.5F, 2.0F})})
       .output("y");
-  m.graph().bytes(2, "réseau");
+  m.graph().bytes(2, "network");
   auto model = onnx::read_onnx(m.bytes());
   REQUIRE(model);
   CHECK(model->ir_version == 8);
@@ -57,7 +57,7 @@ TEST_CASE("onnx: complete ModelProto read back field by field", "[lower][onnx]")
   CHECK(model->opsets[0].version == 13);
 
   const onnx::Graph& g = model->graph;
-  CHECK(g.name == "réseau");
+  CHECK(g.name == "network");
   REQUIRE(g.inputs.size() == 1);
   CHECK(g.inputs[0].name == "img");
   CHECK(g.inputs[0].elem_type == onnx::kFloat);
@@ -183,7 +183,7 @@ TEST_CASE("onnx: an oversized list of typed integers is refused before being rea
 
 TEST_CASE("onnx: external weights refused with their own refusal", "[lower][onnx]") {
   ProtoWriter external = test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{1});
-  external.message(13, ProtoWriter{}.bytes(1, "location").bytes(2, "poids.bin")).varint(14, 1);
+  external.message(13, ProtoWriter{}.bytes(1, "location").bytes(2, "weights.bin")).varint(14, 1);
   auto read = read_initializer(external);
   REQUIRE_FALSE(read);
   CHECK(read.error().code == RefusalCode::OnnxExternalData);

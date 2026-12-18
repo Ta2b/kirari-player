@@ -60,7 +60,7 @@ TEST_CASE("play.toml: a refused write is carried over by the next one (A22-02)",
   // A non-empty folder in place of the file: the rename fails, even for root (an antivirus holding the file
   // on Windows).
   std::filesystem::remove(path);
-  std::filesystem::create_directories(path / "plein");
+  std::filesystem::create_directories(path / "full");
   settings->sharpness = 40;
   CHECK_FALSE(save_settings(path, *settings));
   std::filesystem::remove_all(path);
@@ -135,8 +135,8 @@ TEST_CASE("C36-01: play.toml unreadable at launch then released, the session's c
   std::filesystem::remove_all(path);
   PlaySettings before_launch;
   before_launch.oled_care = !PlaySettings{}.oled_care;
-  REQUIRE(save_settings(dir / "autre.toml", before_launch));
-  std::filesystem::rename(dir / "autre.toml", path);
+  REQUIRE(save_settings(dir / "other.toml", before_launch));
+  std::filesystem::rename(dir / "other.toml", path);
   // The session, started from the defaults, changes the volume: written (before: endless "unreadable at
   // launch").
   PlaySettings session;
@@ -306,7 +306,7 @@ TEST_CASE("settings.toml: read by the retry loop, missing = defaults (C22-03)", 
 TEST_CASE("a faulty value only invalidates its key", "[settings][lenient]") {
   const std::string text =
       "version = 2\n[upscaling]\nenabled = false\nwork_height = 99999\n[audio]\nvolume = 0.5\n"
-      "display_latency_ms = \"oups\"\n";
+      "display_latency_ms = \"oops\"\n";
   CHECK_FALSE(parse_settings(text).has_value());  // strict mode refuses the whole file
   std::vector<std::string> dropped;
   const auto lenient = parse_settings_lenient(text, &dropped);
@@ -341,7 +341,7 @@ TEST_CASE("a faulty language only discards the preferences, grade included", "[s
   const std::string text =
       "version = 2\n[colors]\ngrade = true\ndeep_blacks = 0.42\nlut_contrast = 31\n[languages]\n"
       "own = \"fre\"\nversion = \"custom\"\n"
-      "presets = [{ audio = \"pas une langue !\", subtitles = \"eng\" }]\n";
+      "presets = [{ audio = \"not a language!\", subtitles = \"eng\" }]\n";
   std::vector<std::string> dropped;
   const auto lenient = parse_settings_lenient(text, &dropped);
   if (!lenient) UNSCOPED_INFO(lenient.error().detail);

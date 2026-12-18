@@ -39,8 +39,8 @@ TEST_CASE("Discord: the AniList title, otherwise the name's, otherwise the file"
         DiscordLines{"Mushoku Tensei", "Season 2 · Episode 5"});
   CHECK(discord_lines(file, second, AniListSeries{.title = "Mushoku Tensei II: Isekai Ittara Honki Dasu"},
                       false) == DiscordLines{"Mushoku Tensei II: Isekai Ittara Honki Dasu", "Episode 5"});
-  CHECK(discord_lines("Vacances 2024.mp4", std::nullopt, std::nullopt, false) ==
-        DiscordLines{"Vacances 2024", ""});
+  CHECK(discord_lines("Holidays 2024.mp4", std::nullopt, std::nullopt, false) ==
+        DiscordLines{"Holidays 2024", ""});
 }
 
 TEST_CASE("Discord: the SET_ACTIVITY command, shown or cleared", "[app][discord]") {

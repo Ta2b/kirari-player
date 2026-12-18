@@ -19,7 +19,7 @@ std::uint32_t g_fake_api = VK_API_VERSION_1_2;
 VKAPI_ATTR void VKAPI_CALL fake_properties(VkPhysicalDevice, VkPhysicalDeviceProperties* out) {
   *out = {};
   out->apiVersion = g_fake_api;
-  std::strncpy(static_cast<char*>(out->deviceName), "faux appareil", VK_MAX_PHYSICAL_DEVICE_NAME_SIZE - 1);
+  std::strncpy(static_cast<char*>(out->deviceName), "fake device", VK_MAX_PHYSICAL_DEVICE_NAME_SIZE - 1);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL fake_extensions(VkPhysicalDevice, const char*, std::uint32_t* count,
@@ -74,7 +74,7 @@ TEST_CASE("Capabilities: the PCI address is read on a 1.2 API too", "[vk_compute
 TEST_CASE("Capabilities: describe tells present, enabled or not enabled cooperative matrices apart",
           "[vk_compute][caps]") {
   DeviceCaps caps;
-  caps.device_name = "essai";
+  caps.device_name = "trial";
   CHECK(describe(caps).find("matrices") == std::string::npos);
   caps.cooperative_matrix = true;  // the device offers them
   const std::string present = describe(caps);
@@ -105,7 +105,7 @@ TEST_CASE("Capabilities: paired float16 products are read in the enabled chain a
   CHECK_FALSE(features_from_chain(&chain).mixed_float_dot);
   dot.shaderMixedFloatDotProductFloat16AccFloat32 = VK_TRUE;
   DeviceCaps caps;
-  caps.device_name = "essai";
+  caps.device_name = "trial";
   CHECK(describe(caps).find("paired float16") == std::string::npos);
   caps.enabled = features_from_chain(&chain);
   CHECK(caps.enabled.mixed_float_dot);

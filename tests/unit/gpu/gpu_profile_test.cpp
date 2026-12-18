@@ -13,30 +13,30 @@ using kirari::gpu::GpuStageSummary;
 TEST_CASE("GPU profile: median, p95 and total", "[gpu][profile]") {
   std::vector<float> samples;
   for (int i = 100; i >= 1; --i) samples.push_back(static_cast<float>(i));  // out of order
-  const GpuStageSummary s = kirari::gpu::summarize("moteur", samples);
-  CHECK(s.name == "moteur");
+  const GpuStageSummary s = kirari::gpu::summarize("engine", samples);
+  CHECK(s.name == "engine");
   CHECK(s.count == 100);
   CHECK(s.total_ms == Approx(5050.0));
   CHECK(s.median_ms == Approx(50.5));  // the two in the middle, 50 and 51
   CHECK(s.p95_ms == Approx(95.0));     // rank ceil(0.95 × 100) = 95
-  const GpuStageSummary empty = kirari::gpu::summarize("rien", {});
+  const GpuStageSummary empty = kirari::gpu::summarize("nothing", {});
   CHECK(empty.count == 0);
   CHECK(empty.total_ms == 0.0);
   const std::vector<GpuStageSummary> stages{s, empty};
   const std::string tsv = kirari::gpu::gpu_profile_tsv(stages);
   CHECK(tsv.starts_with(kirari::gpu::kGpuProfileHeader));
-  CHECK(tsv.find("moteur\t100\t5050.000\t50.500\t95.000\n") != std::string::npos);
+  CHECK(tsv.find("engine\t100\t5050.000\t50.500\t95.000\n") != std::string::npos);
 }
 
 TEST_CASE("GPU profile: nearest-rank percentile, non-finite measurements set aside (B21-09)",
           "[gpu][profile]") {
   // A small sample: the p95 is not automatically the maximum.
-  const GpuStageSummary five = kirari::gpu::summarize("cinq", {1.0F, 2.0F, 3.0F, 4.0F, 100.0F});
+  const GpuStageSummary five = kirari::gpu::summarize("five", {1.0F, 2.0F, 3.0F, 4.0F, 100.0F});
   CHECK(five.median_ms == Approx(3.0));
   CHECK(five.p95_ms == Approx(100.0));  // ceil(0.95 × 5) = 5: here it really is the fifth
   std::vector<float> forty;
   for (int i = 1; i <= 40; ++i) forty.push_back(static_cast<float>(i));
-  const GpuStageSummary s40 = kirari::gpu::summarize("quarante", forty);
+  const GpuStageSummary s40 = kirari::gpu::summarize("forty", forty);
   CHECK(s40.p95_ms == Approx(38.0));  // ceil(38) = 38, not 39 (40 × 95 / 100 = 38, counted from 0)
   CHECK(s40.median_ms == Approx(20.5));
   const GpuStageSummary odd = kirari::gpu::summarize("nan", {2.0F, std::nanf(""), 1.0F, INFINITY, 3.0F});

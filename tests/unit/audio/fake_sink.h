@@ -49,7 +49,7 @@ class FakeSink final : public AudioSink {
     ++reopens_;
     if (failed_reopens_ > 0) {  // no default output
       --failed_reopens_;
-      return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie par défaut"});
+      return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no default output"});
     }
     dormant_ = false;
     consumed_ = pushed_;

@@ -161,7 +161,7 @@ TEST_CASE("AudioThread: settings refused out of bounds, reported to the OSD", "[
       AudioThread::start(open_dummy(), {.refused = [&refusals](const kirari::Refusal&) { ++refusals; }});
   REQUIRE(thread);
   REQUIRE((*thread)->post(Command{cmd::SetVolume{.gain = 2.5F}}));
-  REQUIRE((*thread)->post(AudioTrack{.codec = {.codec = "inexistant"}}));
+  REQUIRE((*thread)->post(AudioTrack{.codec = {.codec = "nonexistent"}}));
   CHECK(eventually([&] { return refusals.load() == 2; }));
 }
 

@@ -27,10 +27,10 @@ std::string cube_text(int size, const std::string& header = "") {
 }  // namespace
 
 TEST_CASE("an identity .cube is read back as is, R varying fastest", "[render][lut]") {
-  const auto lut = parse_cube(cube_text(17, "# commentaire\nTITLE \"Neutre\"\n\n"));
+  const auto lut = parse_cube(cube_text(17, "# comment\nTITLE \"Neutral\"\n\n"));
   REQUIRE(lut);
   CHECK(lut->size == 17);
-  CHECK(lut->title == "Neutre");
+  CHECK(lut->title == "Neutral");
   CHECK(lut->rgb.size() == 17U * 17U * 17U * 3U);
   CHECK(lut->rgb[3] == Approx(1.0F / 16.0F));           // the second point: R advances one step
   CHECK(lut->rgb[3 * 17 + 1] == Approx(1.0F / 16.0F));  // G after 17 points
@@ -63,7 +63,7 @@ TEST_CASE("named refusals: size, lines, numbers, 1D LUT, file size", "[render][l
   short_text.resize(short_text.size() - 40);
   CHECK_FALSE(parse_cube(short_text));                 // one line too few
   CHECK_FALSE(parse_cube(cube_text(17) + "0 0 0\n"));  // one line too many
-  CHECK_FALSE(parse_cube(cube_text(17, "LUT_BIDON 1\n")));
+  CHECK_FALSE(parse_cube(cube_text(17, "LUT_BOGUS 1\n")));
   std::string bad = cube_text(17);
   bad.replace(bad.rfind('\n', bad.size() - 2), 1, "\nx y z\n");
   CHECK_FALSE(parse_cube(bad));
@@ -105,7 +105,7 @@ TEST_CASE("the texture block keeps each node to the bit (C41-02)", "[render][lut
     return std::bit_cast<float>(bits);
   };
   for (std::size_t c = 0; c < 3; ++c) {
-    INFO("composante " << c);
+    INFO("component " << c);
     CHECK(read(c) == lut.rgb.at(c));
   }
   CHECK(read(3) == 1.0F);
@@ -120,7 +120,7 @@ TEST_CASE("an HDR LUT is recognized by its name or its title", "[render][lut][lo
   CHECK(look_is_pq("look.cube", "PQ Rec2020"));
   CHECK(look_is_pq("rec2020-warm.cube", ""));
   CHECK_FALSE(look_is_pq("teal-orange.cube", "Teal Orange"));
-  CHECK_FALSE(look_is_pq("ete_2020.cube", ""));  // a date, not BT.2020
+  CHECK_FALSE(look_is_pq("summer_2020.cube", ""));  // a date, not BT.2020
   CHECK(look_is_pq("Resolve_ST2084_look.cube", ""));
   CHECK_FALSE(look_is_pq("graphql.cube", ""));  // "pq" in the middle of a word
 }

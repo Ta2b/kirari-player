@@ -34,9 +34,8 @@ TEST_CASE("SubtitleTrack: ASS header then Matroska packets, duplicates discarded
   CHECK(track->event_count() == 0);
 
   const SubtitlePacket first{
-      .start_us = 1'000'000, .duration_us = 2'000'000, .data = "0,0,Default,,0,0,0,,Un"};
-  const SubtitlePacket second{
-      .start_us = 4'000'000, .duration_us = 1'000'000, .data = "1,0,Top,,0,0,0,,Deux"};
+      .start_us = 1'000'000, .duration_us = 2'000'000, .data = "0,0,Default,,0,0,0,,One"};
+  const SubtitlePacket second{.start_us = 4'000'000, .duration_us = 1'000'000, .data = "1,0,Top,,0,0,0,,Two"};
   REQUIRE(track->add_packet(first));
   REQUIRE(track->add_packet(second));
   REQUIRE(track->add_packet(first));  // seen again after a seek: same ReadOrder
@@ -47,8 +46,8 @@ TEST_CASE("SubtitleTrack: refuses an empty header or one without an ASS section"
   auto library = AssLibrary::create();
   REQUIRE(library);
   CHECK(SubtitleTrack::from_header(*library, "").error().code == RefusalCode::SubtitleFormat);
-  CHECK(SubtitleTrack::from_header(*library, "pas un script").error().code == RefusalCode::SubtitleFormat);
-  CHECK(SubtitleTrack::from_ass(*library, "pas un script").error().code == RefusalCode::SubtitleFormat);
+  CHECK(SubtitleTrack::from_header(*library, "not a script").error().code == RefusalCode::SubtitleFormat);
+  CHECK(SubtitleTrack::from_ass(*library, "not a script").error().code == RefusalCode::SubtitleFormat);
 }
 
 TEST_CASE("SubtitleTrack: text packets converted, duplicates discarded", "[track]") {
@@ -57,10 +56,10 @@ TEST_CASE("SubtitleTrack: text packets converted, duplicates discarded", "[track
   auto track = SubtitleTrack::text(*library);
   REQUIRE(track);
   CHECK(track->kind() == TrackKind::Text);
-  const SubtitlePacket line{.start_us = 0, .duration_us = 1'000'000, .data = "<i>Bonjour</i>"};
+  const SubtitlePacket line{.start_us = 0, .duration_us = 1'000'000, .data = "<i>Hello</i>"};
   REQUIRE(track->add_packet(line));
   REQUIRE(track->add_packet(line));
-  REQUIRE(track->add_packet({.start_us = 2'000'000, .duration_us = 1'000'000, .data = "<i>Bonjour</i>"}));
+  REQUIRE(track->add_packet({.start_us = 2'000'000, .duration_us = 1'000'000, .data = "<i>Hello</i>"}));
   CHECK(track->event_count() == 2);
 }
 
@@ -89,14 +88,14 @@ TEST_CASE("SubtitleTrack: refuses a packet outside its bounds", "[track]") {
 TEST_CASE("SubtitleTrack::load: external .ass and .srt files", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  const kirari::subs::test::TempFile ass("piste.ASS", kirari::subs::test::reference_script());
+  const kirari::subs::test::TempFile ass("track.ASS", kirari::subs::test::reference_script());
   auto from_ass = SubtitleTrack::load(*library, ass.path());
   REQUIRE(from_ass);
   CHECK(from_ass->event_count() == 5);
 
-  const kirari::subs::test::TempFile srt("piste.srt",
-                                         "1\n00:00:01,000 --> 00:00:02,000\nUn\n\n"
-                                         "2\n00:00:03,000 --> 00:00:04,000\n<b>Deux</b>\n");
+  const kirari::subs::test::TempFile srt("track.srt",
+                                         "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                         "2\n00:00:03,000 --> 00:00:04,000\n<b>Two</b>\n");
   auto from_srt = SubtitleTrack::load(*library, srt.path());
   REQUIRE(from_srt);
   CHECK(from_srt->kind() == TrackKind::Text);
@@ -106,10 +105,10 @@ TEST_CASE("SubtitleTrack::load: external .ass and .srt files", "[track]") {
 TEST_CASE("SubtitleTrack::load: refuses an unknown extension, a missing file or an invalid SRT", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
-  const kirari::subs::test::TempFile vtt("piste.vtt", "WEBVTT\n");
+  const kirari::subs::test::TempFile vtt("track.vtt", "WEBVTT\n");
   CHECK(SubtitleTrack::load(*library, vtt.path()).error().code == RefusalCode::SubtitleFormat);
-  CHECK(SubtitleTrack::load(*library, "/chemin/absent.ass").error().code == RefusalCode::SubtitleUnreadable);
-  const kirari::subs::test::TempFile broken("casse.srt", "1\n00:00:02,000 --> 00:00:01,000\nA\n");
+  CHECK(SubtitleTrack::load(*library, "/path/missing.ass").error().code == RefusalCode::SubtitleUnreadable);
+  const kirari::subs::test::TempFile broken("broken.srt", "1\n00:00:02,000 --> 00:00:01,000\nA\n");
   CHECK(SubtitleTrack::load(*library, broken.path()).error().code == RefusalCode::SubtitleFormat);
 }
 
@@ -118,7 +117,7 @@ TEST_CASE("AssLibrary::add_font: refuses an empty font or one without a name", "
   REQUIRE(library);
   const std::vector<std::byte> one{std::byte{1}};
   CHECK(library->add_font("", one).error().code == RefusalCode::FieldOutOfRange);
-  CHECK(library->add_font("vide.ttf", {}).error().code == RefusalCode::FieldOutOfRange);
+  CHECK(library->add_font("empty.ttf", {}).error().code == RefusalCode::FieldOutOfRange);
 }
 
 TEST_CASE("to_ms: nearest millisecond, half toward +∞", "[track]") {
@@ -136,9 +135,9 @@ TEST_CASE("SubtitleTrack::from_srt: an out-of-bounds cue is discarded, not the f
   auto library = AssLibrary::create();
   REQUIRE(library);
   const std::string srt =
-      "1\n00:00:01,000 --> 00:00:03,000\nPremière réplique\n\n"
-      "2\n00:00:00,000 --> 30:00:00,000\nsubs by Groupe\n\n"
-      "3\n00:00:05,000 --> 00:00:07,000\nTroisième réplique\n";
+      "1\n00:00:01,000 --> 00:00:03,000\nFirst line of dialogue\n\n"
+      "2\n00:00:00,000 --> 30:00:00,000\nsubs by Group\n\n"
+      "3\n00:00:05,000 --> 00:00:07,000\nThird line of dialogue\n";
   auto track = SubtitleTrack::from_srt(*library, srt);
   REQUIRE(track);
   CHECK(track->event_count() == 2);
@@ -160,11 +159,11 @@ TEST_CASE("SubtitleTrack: cumulative packet ceiling, reported once (A17-14)", "[
   }
   const int kept = track->event_count();
   CHECK(kept == static_cast<int>(fill));
-  const SubtitlePacket more{.start_us = 999'000'000, .duration_us = 500'000, .data = "encore"};
+  const SubtitlePacket more{.start_us = 999'000'000, .duration_us = 500'000, .data = "again"};
   const auto refused = track->add_packet(more);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
-  const SubtitlePacket again{.start_us = 998'000'000, .duration_us = 500'000, .data = "toujours"};
+  const SubtitlePacket again{.start_us = 998'000'000, .duration_us = 500'000, .data = "always"};
   CHECK(track->add_packet(again));  // already reported: discarded without a refusal
   CHECK(track->event_count() == kept);
 }
@@ -190,7 +189,7 @@ TEST_CASE("SubtitleTrack: substitute_font replaces the font of the styles that n
                                        "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
                                        "Format: Name, Fontname, Fontsize, ScaleX\n"
                                        "Style: Default,Trebuchet MS,22,100\n"
-                                       "Style: Italique,trebuchet ms,22,100\n"
+                                       "Style: Italic,trebuchet ms,22,100\n"
                                        "Style: Sign,Arial,18,100\n");
   REQUIRE(track);
   CHECK(track->substitute_font("Trebuchet MS", "Gandhi Sans", 1.05) == 2);
@@ -213,9 +212,9 @@ TEST_CASE("SubtitleTrack: the previous and the next line (Ctrl+← and Ctrl+→)
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_srt(*library,
-                                       "1\n00:00:01,000 --> 00:00:02,000\nUn\n\n"
-                                       "2\n00:00:04,000 --> 00:00:05,000\nDeux\n\n"
-                                       "3\n00:00:08,000 --> 00:00:09,000\nTrois\n");
+                                       "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                       "2\n00:00:04,000 --> 00:00:05,000\nTwo\n\n"
+                                       "3\n00:00:08,000 --> 00:00:09,000\nThree\n");
   REQUIRE(track);
   // Between two lines, at 6.5 s: the previous one starts at 4 s, the next one at 8 s.
   CHECK(track->step_us(6'500'000, -1) == -2'500'000);
@@ -229,12 +228,12 @@ TEST_CASE("SubtitleTrack: the next change, start or end of a line", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_srt(*library,
-                                       "1\n00:00:01,000 --> 00:00:02,000\nUn\n\n"
-                                       "2\n00:00:01,500 --> 00:00:05,000\nDeux\n");
+                                       "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n"
+                                       "2\n00:00:01,500 --> 00:00:05,000\nTwo\n");
   REQUIRE(track);
-  CHECK(track->change_us(250'500) == 749'500);      // the start of "Un", to the µs
-  CHECK(track->change_us(1'200'000) == 300'000);    // the start of "Deux", during "Un"
-  CHECK(track->change_us(1'700'000) == 300'000);    // the end of "Un"
+  CHECK(track->change_us(250'500) == 749'500);      // the start of "One", to the µs
+  CHECK(track->change_us(1'200'000) == 300'000);    // the start of "Two", during "One"
+  CHECK(track->change_us(1'700'000) == 300'000);    // the end of "One"
   CHECK(track->change_us(2'000'000) == 3'000'000);  // at the very instant: the next edge
   CHECK_FALSE(track->change_us(5'000'000));
 }

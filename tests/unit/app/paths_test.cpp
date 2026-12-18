@@ -20,9 +20,9 @@ TEST_CASE("Paths: the data folder and the settings folder", "[app][paths]") {
   CHECK(paths::shot_cache(p) == root / "plans");
   // Without --data-dir, settings live with the data; with it, in the given folder.
   CHECK(paths::settings_dir(p) == root);
-  p.settings = fs::path("ailleurs");
-  CHECK(paths::settings_dir(p) == fs::path("ailleurs"));
-  CHECK(paths::play_settings(paths::settings_dir(p)) == fs::path("ailleurs") / "play.toml");
+  p.settings = fs::path("elsewhere");
+  CHECK(paths::settings_dir(p) == fs::path("elsewhere"));
+  CHECK(paths::play_settings(paths::settings_dir(p)) == fs::path("elsewhere") / "play.toml");
   CHECK(paths::engine_settings(root).filename() == "settings.toml");
   CHECK(paths::user_keys(root).filename() == "user.toml");
   CHECK(paths::bench(root).filename() == "bench.toml");

@@ -95,7 +95,7 @@ RingFrame ring_frame(std::uint32_t slot, std::int64_t pts_us, std::uint32_t epoc
 std::expected<std::unique_ptr<VideoStage>, Refusal> PassthroughStage::start(VideoStageInit init,
                                                                             std::uint32_t slots) {
   std::unique_ptr<PassthroughStage> stage(new PassthroughStage(std::move(init), slots));
-  if (auto started = stage->RingStage::start("gpu-doublure"); !started) {
+  if (auto started = stage->RingStage::start("gpu-double"); !started) {
     return std::unexpected(std::move(started.error()));
   }
   return stage;

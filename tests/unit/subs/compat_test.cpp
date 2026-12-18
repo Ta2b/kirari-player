@@ -169,7 +169,7 @@ TEST_CASE("SubsWorker: the fonts of a script chosen after a first rendering serv
   auto worker = kirari::subs::SubsWorker::create({.fonts = kirari::subs::FontProvider::None}, sink, discard);
   REQUIRE(worker);
   const auto select = [&](std::uint32_t id, std::string_view script) {
-    const kirari::subs::test::TempFile file("piste.ass", script);
+    const kirari::subs::test::TempFile file("track.ass", script);
     (*worker)->handle(kirari::subs::SelectTrack{.id = id, .source = kirari::subs::ExternalFile{file.path()}});
   };
   const kirari::subs::RenderRequest request{
@@ -233,7 +233,7 @@ TEST_CASE("Rendering: the line left after a drawing too heavy comes back at full
       "0,0,0,1\n\n"
       "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
       "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,{\\pos(0,0)\\p1}m 0 0 l 100 0 100 100 0 100\n"
-      "Dialogue: 1,0:00:00.00,0:01:00.00,Default,,0,0,0,,{\\an2\\bord0\\fs6}Dialogue suivant\n";
+      "Dialogue: 1,0:00:00.00,0:01:00.00,Default,,0,0,0,,{\\an2\\bord0\\fs6}Next dialogue\n";
   Scene scene(script);
   const kirari::subs::RenderTarget target{.width = 2050, .height = 2050};
   CHECK(scene.frame(0.5, target).width == 1025);

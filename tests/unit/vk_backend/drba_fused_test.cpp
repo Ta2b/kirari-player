@@ -233,11 +233,11 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
     CHECK(score >= 55.0);
     return got;
   };
-  const std::vector<double> first = instant(0.5, true, "tau 0,5, sommes fixes calculées");
+  const std::vector<double> first = instant(0.5, true, "tau 0.5, fixed sums computed");
   // The same inputs, sums read again: to the bit.
-  CHECK(instant(0.5, false, "tau 0,5, sommes fixes relues") == first);
+  CHECK(instant(0.5, false, "tau 0.5, fixed sums read back") == first);
   // Another instant of the pair, on the other side (image 2): only the fixed sums are taken back.
-  instant(1.25, false, "tau 1,25, sommes fixes relues");
+  instant(1.25, false, "tau 1.25, fixed sums read back");
 }
 
 }  // namespace kirari::gpu::vk::test

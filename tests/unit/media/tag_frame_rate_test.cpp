@@ -29,7 +29,7 @@ TEST_CASE("standard_frame_rate: a distant or invalid frame rate stays as is", "[
 
 // A track title comes from the file.
 TEST_CASE("clean_tag_text: UTF-8 repaired, controls and bidirectional marks removed", "[media][tag]") {
-  CHECK(clean_tag_text("Japonais 5.1") == "Japonais 5.1");
+  CHECK(clean_tag_text("Japanese 5.1") == "Japanese 5.1");
   CHECK(clean_tag_text("Fran\xC3\xA7"
                        "ais") ==
         "Fran\xC3\xA7"
@@ -39,8 +39,8 @@ TEST_CASE("clean_tag_text: UTF-8 repaired, controls and bidirectional marks remo
         "Fran\xEF\xBF\xBD"
         "ais");  // mislabeled Latin-1
   CHECK(clean_tag_text("a\nb\tc") == "a b c");
-  CHECK(clean_tag_text("avant\xE2\x80\xAE"
-                       "apres") == "avantapres");               // U+202E
+  CHECK(clean_tag_text("before\xE2\x80\xAE"
+                       "after") == "beforeafter");              // U+202E
   CHECK(clean_tag_text("x\xE2\x81\xA6y\xE2\x81\xA9") == "xy");  // U+2066, U+2069
   CHECK(clean_tag_text("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E") == "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E");
 }

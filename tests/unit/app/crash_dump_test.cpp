@@ -18,8 +18,8 @@
 #include "../../support/scratch_dir.h"
 
 TEST_CASE("Crash: the current step is kept, bounded (B39-10)", "[app][crash]") {
-  kirari::app::play::note_crash_stage("ouverture de ep.mkv");
-  CHECK(kirari::app::play::crash_stage() == "ouverture de ep.mkv");
+  kirari::app::play::note_crash_stage("opening ep.mkv");
+  CHECK(kirari::app::play::crash_stage() == "opening ep.mkv");
   kirari::app::play::note_crash_stage(std::string(500, 'x'));
   CHECK(kirari::app::play::crash_stage() == std::string(200, 'x'));
   kirari::app::play::note_crash_stage("");
@@ -58,7 +58,7 @@ TEST_CASE("Crash under POSIX: a line in kirari.log, then the signal's normal end
     const rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
     kirari::app::play::install_crash_dumps(root / "crashes");
-    kirari::app::play::note_crash_stage("construction du moteur SPAN (tensorrt)");
+    kirari::app::play::note_crash_stage("building the SPAN engine (tensorrt)");
     std::raise(SIGFPE);
     _exit(0);  // never reached: the signal kills the process
   }
@@ -71,7 +71,7 @@ TEST_CASE("Crash under POSIX: a line in kirari.log, then the signal's normal end
   CHECK(text.starts_with("avant\n"));
   CHECK(text.find("crash: signal 8 (SIGFPE)") != std::string::npos);
   // The current step, which the log queue would have lost.
-  CHECK(text.find("last step: construction du moteur SPAN (tensorrt)") != std::string::npos);
+  CHECK(text.find("last step: building the SPAN engine (tensorrt)") != std::string::npos);
 #ifdef __linux__
   // The stack names modules without their folder.
   const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", error);

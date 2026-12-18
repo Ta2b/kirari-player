@@ -20,7 +20,7 @@ class Capture {
   spdlog::sink_ptr sink() {
     return std::make_shared<spdlog::sinks::callback_sink_mt>([this](const spdlog::details::log_msg& msg) {
       const std::scoped_lock lock(mutex_);
-      lines_.push_back(std::string(msg.logger_name.begin(), msg.logger_name.end()) + " : " +
+      lines_.push_back(std::string(msg.logger_name.begin(), msg.logger_name.end()) + ": " +
                        std::string(msg.payload.begin(), msg.payload.end()));
     });
   }
@@ -57,17 +57,16 @@ TEST_CASE("Log: a backend's channels go to the player's callback without touchin
 
   const std::shared_ptr<spdlog::logger> runtime = kirari::log_channel("onnxruntime");
   CHECK(runtime->level() == spdlog::level::debug);
-  runtime->warn("nœuds laissés au CPU");
-  backend->info("compilé");
+  runtime->warn("nodes left to the CPU");
+  backend->info("compiled");
   CHECK(errors.empty());
-  CHECK(player.lines() == std::vector<std::string>{"backend : nœuds laissés au CPU", "backend : compilé"});
+  CHECK(player.lines() == std::vector<std::string>{"backend: nodes left to the CPU", "backend: compiled"});
 
   // A second backend: the binary's dispatcher changes sinks, its channels follow.
   Capture later;
   kirari::install_module_log_sinks({later.sink()}, spdlog::level::debug);
-  runtime->debug("rappel suivant");
-  kirari::log_channel("vk_compute")->info("nouveau canal");
-  CHECK(later.lines() ==
-        std::vector<std::string>{"onnxruntime : rappel suivant", "vk_compute : nouveau canal"});
+  runtime->debug("next callback");
+  kirari::log_channel("vk_compute")->info("new channel");
+  CHECK(later.lines() == std::vector<std::string>{"onnxruntime: next callback", "vk_compute: new channel"});
   CHECK(player.lines().size() == 2);
 }

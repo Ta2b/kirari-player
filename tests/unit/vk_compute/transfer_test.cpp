@@ -45,8 +45,8 @@ const std::array kOps{
     Op{TransferOp::SrgbInverseEotf, "sRGB inverse", 1.0, -0.1F, 1.1F},
     Op{TransferOp::Bt1886Eotf, "BT.1886 EOTF", kWhite, -0.1F, 1.1F},
     Op{TransferOp::Bt1886InverseEotf, "BT.1886 inverse", 1.0, 0.0F, 110.0F},
-    Op{TransferOp::Bt709ToBt2020, "709 vers 2020", 1.0, -0.1F, 1.1F},
-    Op{TransferOp::Bt2020ToBt709, "2020 vers 709", 1.0, -0.1F, 1.1F},
+    Op{TransferOp::Bt709ToBt2020, "709 to 2020", 1.0, -0.1F, 1.1F},
+    Op{TransferOp::Bt2020ToBt709, "2020 to 709", 1.0, -0.1F, 1.1F},
 };
 
 double clamp(double v, double lo, double hi) {

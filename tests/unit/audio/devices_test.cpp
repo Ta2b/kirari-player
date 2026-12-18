@@ -29,7 +29,7 @@ TEST_CASE("mark_default_device: a single device, the first with that name", "[au
 
 TEST_CASE("mark_default_device: without a device of that name, none is the default", "[audio][devices]") {
   auto list = devices();
-  mark_default_device(list, "Casque");
+  mark_default_device(list, "Headset");
   for (const AudioDevice& device : list) CHECK_FALSE(device.is_default);
   mark_default_device(list, "");
   for (const AudioDevice& device : list) CHECK_FALSE(device.is_default);
@@ -44,11 +44,11 @@ TEST_CASE("resolve_device: by its name, otherwise the system's default", "[audio
   const auto usb = resolve_device(list, "USB DAC");
   REQUIRE(usb);
   CHECK(usb->id == 2);
-  const auto gone = resolve_device(list, "Casque");
+  const auto gone = resolve_device(list, "Headset");
   REQUIRE(gone);
   CHECK(gone->id == 1);
   mark_default_device(list, "");
-  CHECK_FALSE(resolve_device(list, "Casque"));
+  CHECK_FALSE(resolve_device(list, "Headset"));
   REQUIRE(resolve_device(list, "HDMI"));
   CHECK(resolve_device(list, "HDMI")->id == 1);
 }

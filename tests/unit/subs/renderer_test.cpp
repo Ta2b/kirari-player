@@ -284,8 +284,8 @@ TEST_CASE("Rendering: refuses an out-of-range target", "[render]") {
 TEST_CASE("Rendering: a converted SRT file shows at its timestamps, at the bottom, colored",
           "[render][srt]") {
   Bench bench(
-      "1\n00:00:01,000 --> 00:00:02,000\n<font color=\"#00FF00\">Vert</font>\n\n"
-      "2\n00:00:03,000 --> 00:00:04,000\n<i>Penché</i>\nsur deux lignes\n",
+      "1\n00:00:01,000 --> 00:00:02,000\n<font color=\"#00FF00\">Green</font>\n\n"
+      "2\n00:00:03,000 --> 00:00:04,000\n<i>Slanted</i>\non two lines\n",
       Bench::Format::Srt);
   CHECK(bench.render(0.5).atlas == nullptr);
   CHECK(bench.render(2.5).atlas == nullptr);
@@ -353,7 +353,7 @@ TEST_CASE("Rendering: with black bars, ASS stays on the frame, SRT goes down int
   REQUIRE_FALSE(on_image.empty());
   CHECK(on_image.y1 <= 420 - 20 + 4);  // the style's vertical margin above the bottom of the image
 
-  Bench srt("1\n00:00:00,000 --> 00:00:01,000\nBas\n", Bench::Format::Srt);
+  Bench srt("1\n00:00:00,000 --> 00:00:01,000\nBottom\n", Bench::Format::Srt);
   const Box in_band = draw(srt.render_on(0.5, target)).covered();
   REQUIRE_FALSE(in_band.empty());
   CHECK(in_band.y1 > 420);

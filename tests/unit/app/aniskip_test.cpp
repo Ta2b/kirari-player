@@ -105,7 +105,7 @@ TEST_CASE("File name: a movie without a number, counted as episode 1", "[app][an
   CHECK(film->title == "Chainsaw Man The Movie Reze Arc");
   CHECK(film->episode == 1);
   CHECK(film->film);
-  CHECK_FALSE(episode_name("Vacances au ski"));  // neither number nor year: nothing
+  CHECK_FALSE(episode_name("Ski holidays"));  // neither number nor year: nothing
   const auto episode = episode_name("[Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p]");
   REQUIRE(episode);
   CHECK_FALSE(episode->film);

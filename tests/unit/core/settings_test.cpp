@@ -144,7 +144,7 @@ TEST_CASE("Settings: the old engines migrate to the Vulkan and CUDA pair", "[set
 
 TEST_CASE("Settings: a wrong value is set aside alone, the file holds (P2.21)", "[settings]") {
   for (const char* text :
-       {"first_run_done = \"yes\"", "[engines]\nchosen = [\"inconnu\"]", "[engines]\ninstalled = \"vulkan\"",
+       {"first_run_done = \"yes\"", "[engines]\nchosen = [\"unknown\"]", "[engines]\ninstalled = \"vulkan\"",
         "[engines]\npreferred = { upscale = \"tensorrt\" }", "playback = 3"}) {
     INFO(text);
     CHECK(skipped_of(text).size() == 1);
@@ -215,7 +215,7 @@ TEST_CASE("Settings: a refusal leaves the file in place", "[settings]") {
   CHECK(load.error().code == RefusalCode::ProfileUnreadable);
 
   // A directory instead of the file: refused, never read as an empty file nor replaced by the defaults.
-  const fs::path folder = dir / "dossier.toml";
+  const fs::path folder = dir / "folder.toml";
   fs::create_directories(folder);
   auto from_folder = load_settings(folder);
   REQUIRE_FALSE(from_folder);
@@ -226,7 +226,7 @@ TEST_CASE("Settings: a refusal leaves the file in place", "[settings]") {
 
 TEST_CASE("Settings: the data folder is created at the first write", "[settings]") {
   const fs::path dir = scratch("settings-mkdir");
-  const fs::path path = dir / "sous" / "dossier" / "settings.toml";
+  const fs::path path = dir / "sub" / "folder" / "settings.toml";
   REQUIRE(save_settings(path, Settings{}));
   auto reread = load_settings(path);
   REQUIRE(reread);
@@ -284,8 +284,8 @@ TEST_CASE("Settings: an old settings.toml with languages and delay reads back (A
 
 TEST_CASE("Settings: an engine from a more recent version stays on rewrite (B22-07)", "[settings]") {
   const std::string newer =
-      "version = 2\n[engines]\nchosen = [\"vulkan\", \"nouveau\"]\ninstalled = [\"vulkan\", \"nouveau\"]\n"
-      "[engines.preferred]\nupscale = \"nouveau\"\ninterpolate = \"vulkan\"\n";
+      "version = 2\n[engines]\nchosen = [\"vulkan\", \"future\"]\ninstalled = [\"vulkan\", \"future\"]\n"
+      "[engines.preferred]\nupscale = \"future\"\ninterpolate = \"vulkan\"\n";
   std::vector<std::string> skipped;
   auto settings = parse_settings(newer, &skipped);
   REQUIRE(settings);
@@ -293,13 +293,13 @@ TEST_CASE("Settings: an engine from a more recent version stays on rewrite (B22-
   CHECK_FALSE(settings->preferred[0]);
   auto text = format_settings(*settings, newer);
   REQUIRE(text);
-  CHECK(text->find("nouveau") != std::string::npos);
+  CHECK(text->find("future") != std::string::npos);
   // The unknown preference remains; the known one is rewritten as before.
-  CHECK(text->find("upscale = \"nouveau\"") != std::string::npos);
+  CHECK(text->find("upscale = \"future\"") != std::string::npos);
   CHECK(text->find("interpolate = \"vulkan\"") != std::string::npos);
-  // "nouveau" stays in both lists and in the preference: three times.
+  // "future" stays in both lists and in the preference: three times.
   std::size_t kept = 0;
-  for (auto at = text->find("nouveau"); at != std::string::npos; at = text->find("nouveau", at + 1)) ++kept;
+  for (auto at = text->find("future"); at != std::string::npos; at = text->find("future", at + 1)) ++kept;
   CHECK(kept == 3);
   // A preference that the user removes (known engine) is erased.
   Settings cleared = *settings;
@@ -307,5 +307,5 @@ TEST_CASE("Settings: an engine from a more recent version stays on rewrite (B22-
   auto without = format_settings(cleared, *text);
   REQUIRE(without);
   CHECK(without->find("interpolate") == std::string::npos);
-  CHECK(without->find("nouveau") != std::string::npos);
+  CHECK(without->find("future") != std::string::npos);
 }

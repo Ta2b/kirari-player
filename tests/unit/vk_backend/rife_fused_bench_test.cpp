@@ -37,7 +37,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
            onnx::RifeFusedOutput output = onnx::RifeFusedOutput::Image) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / (name + ".onnx");
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
-  TempDir dir("kirari-rife-fused-banc");
+  TempDir dir("kirari-rife-fused-bench");
   std::unique_ptr<VulkanBackend> backend =
       make_backend(dir.path() / "cache", {.autotune = true, .profile_dispatches = profile},
                    matrices ? 0U : kTrialVkNoMatrix);

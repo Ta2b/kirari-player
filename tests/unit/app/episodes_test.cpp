@@ -59,13 +59,13 @@ TEST_CASE(
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   for (const char* name :
-       {"Soma - 04 - Le dessert.mkv", "Soma - 05 - The Menu.mkv", "Soma - 06 - Le duel.mkv",
+       {"Soma - 04 - The Dessert.mkv", "Soma - 05 - The Menu.mkv", "Soma - 06 - The Duel.mkv",
         "Soma - PV 01.mkv", "Soma (2015) - Menu.mkv", "Soma Vol 1 Menu.mkv"})
     std::ofstream(dir / name) << "x";
-  CHECK(sibling_episode(dir / "Soma - 04 - Le dessert.mkv", 1) == dir / "Soma - 05 - The Menu.mkv");
-  CHECK(sibling_episode(dir / "Soma - 05 - The Menu.mkv", 1) == dir / "Soma - 06 - Le duel.mkv");
+  CHECK(sibling_episode(dir / "Soma - 04 - The Dessert.mkv", 1) == dir / "Soma - 05 - The Menu.mkv");
+  CHECK(sibling_episode(dir / "Soma - 05 - The Menu.mkv", 1) == dir / "Soma - 06 - The Duel.mkv");
   CHECK_FALSE(
-      sibling_episode(dir / "Soma - 06 - Le duel.mkv", 1));  // the PV, the year and the volume: extras
+      sibling_episode(dir / "Soma - 06 - The Duel.mkv", 1));  // the PV, the year and the volume: extras
   std::filesystem::remove_all(dir);
 }
 

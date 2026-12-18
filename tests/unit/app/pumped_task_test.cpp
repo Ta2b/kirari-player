@@ -21,7 +21,7 @@ TEST_CASE("run_pumped_for: a read that no longer answers returns at the end of t
   REQUIRE_FALSE(slow);
   CHECK(slow.error().code == RefusalCode::IoFailed);
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
-  const auto quick = run_pumped_for<int>("rapide", std::chrono::seconds(5), false, [] { return 7; });
+  const auto quick = run_pumped_for<int>("quick", std::chrono::seconds(5), false, [] { return 7; });
   REQUIRE(quick);
   CHECK(*quick == 7);
 }
@@ -34,11 +34,11 @@ TEST_CASE("run_pumped_for: abandoned probes are kept, bounded, then awaited (A30
     return 1;
   };
   for (std::size_t i = 0; i < kMaxAbandonedThreads; ++i)
-    CHECK_FALSE(run_pumped_for<int>("muet", std::chrono::milliseconds(20), false, blocked));
+    CHECK_FALSE(run_pumped_for<int>("mute", std::chrono::milliseconds(20), false, blocked));
   CHECK(abandoned_running() == kMaxAbandonedThreads);
   // One more: refused at once, without an extra thread or descriptor.
   const auto start = std::chrono::steady_clock::now();
-  const auto refused = run_pumped_for<int>("muet", std::chrono::seconds(5), false, blocked);
+  const auto refused = run_pumped_for<int>("mute", std::chrono::seconds(5), false, blocked);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::IoFailed);
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));

@@ -79,7 +79,7 @@ TEST_CASE("RIFE model: the list read back ignores a folder of the same name", "[
   CHECK_FALSE(std::ranges::contains(current->available, s.rife_model));
   CHECK(current->path == fake.rife / "rife_v4.22_lite.onnx");
   std::filesystem::remove(file);
-  std::ofstream(file) << "modèle";
+  std::ofstream(file) << "model";
   current = choose_rife_model(PlayOptions{}, fake.home, s);
   REQUIRE(current);
   CHECK(std::ranges::contains(current->available, s.rife_model));
@@ -99,7 +99,7 @@ TEST_CASE("RIFE model not found: refusal that quotes the tried paths", "[app][mo
 TEST_CASE("Retired RIFE: public fallback choice, explicit search only", "[app][model_choice]") {
   const FakeHome fake("rife-retired");
   const auto retired = fake.rife / "rife_v4.26.onnx";
-  std::ofstream(retired) << "recherche";
+  std::ofstream(retired) << "search";
   PlaySettings settings;
   settings.rife_model = "rife_v4.26.onnx";
   REQUIRE(choose_rife_model(PlayOptions{}, fake.home, settings));
@@ -150,21 +150,22 @@ TEST_CASE("Derived model: named by the source's fingerprint, made only once", "[
   const std::filesystem::path source = fake.rife / "rife_v4.18.onnx";
   // A derivative from an earlier version (without a transformation version): redone, then removed.
   std::filesystem::create_directories(fake.home / "modeles");
-  std::ofstream(fake.home / "modeles" / "rife_v4.18-essai-0123456789abcdef.onnx") << "ancien";
-  // One with a longer suffix ("essai-half") stays: TemporalFix's half-size variant.
-  std::ofstream(fake.home / "modeles" / "rife_v4.18-essai-half-t2-0123456789abcdef.onnx") << "autre";
-  const auto made = derived_model(source, "essai", fake.home / "modeles", twice);
+  std::ofstream(fake.home / "modeles" / "rife_v4.18-trial-0123456789abcdef.onnx") << "old";
+  // One with a longer suffix ("trial-half") stays: TemporalFix's half-size variant.
+  std::ofstream(fake.home / "modeles" / "rife_v4.18-trial-half-t2-0123456789abcdef.onnx") << "other";
+  const auto made = derived_model(source, "trial", fake.home / "modeles", twice);
   REQUIRE(made);
-  CHECK(made->filename().string().starts_with(std::format("rife_v4.18-essai-t{}-", kDerivedModelVersion)));
-  CHECK_FALSE(std::filesystem::exists(fake.home / "modeles" / "rife_v4.18-essai-0123456789abcdef.onnx"));
-  CHECK(std::filesystem::exists(fake.home / "modeles" / "rife_v4.18-essai-half-t2-0123456789abcdef.onnx"));
+  CHECK(made->filename().string().starts_with(std::format("rife_v4.18-trial-t{}-", kDerivedModelVersion)));
+  CHECK_FALSE(std::filesystem::exists(fake.home / "modeles" / "rife_v4.18-trial-0123456789abcdef.onnx"));
+  CHECK(std::filesystem::exists(fake.home / "modeles" / "rife_v4.18-trial-half-t2-0123456789abcdef.onnx"));
   CHECK(std::filesystem::file_size(*made) == 2);
-  CHECK(*derived_model(source, "essai", fake.home / "modeles", twice) == *made);
+  CHECK(*derived_model(source, "trial", fake.home / "modeles", twice) == *made);
   CHECK(calls == 1);
-  const auto refused = derived_model(source, "refus", fake.home / "modeles", [](std::span<const std::byte>) {
-    return std::expected<std::vector<std::byte>, Refusal>(
-        std::unexpected(Refusal{RefusalCode::FieldMissing, "graphe inconnu"}));
-  });
+  const auto refused =
+      derived_model(source, "refusal", fake.home / "modeles", [](std::span<const std::byte>) {
+        return std::expected<std::vector<std::byte>, Refusal>(
+            std::unexpected(Refusal{RefusalCode::FieldMissing, "unknown graph"}));
+      });
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::FieldMissing);
 }
@@ -185,9 +186,9 @@ TEST_CASE("Derivatives at the fixed size: replaced source removed, the latest si
   // Five sizes of the present source, from the oldest (1) to the most recent (5).
   for (int i = 1; i <= 5; ++i) file(std::format("drba-{}x{}-t2-{}.onnx", 100 * i, 64 * i, now), 60 - 10 * i);
   file(std::format("drba-800x448-t2-{}.onnx", old), 1);                // source replaced
-  file(std::format("drba-mouvement-t2-{}.onnx", now), 500);            // not a size: outside the purge
+  file(std::format("drba-motion-t2-{}.onnx", now), 500);               // not a size: outside the purge
   file(std::format("drba-fusion1-448x800-{}-encode.onnx", old), 500);  // another family
-  file(std::format("autre-100x64-t2-{}.onnx", old), 500);              // another model
+  file(std::format("other-100x64-t2-{}.onnx", old), 500);              // another model
   // The oldest has just been used: it stays, and the second one goes.
   const std::filesystem::path used = dir / std::format("drba-100x64-t2-{}.onnx", now);
   CHECK(purge_sized_derivatives(dir, "drba-", used, 4) == 2);
@@ -196,9 +197,9 @@ TEST_CASE("Derivatives at the fixed size: replaced source removed, the latest si
   CHECK_FALSE(std::filesystem::exists(dir / std::format("drba-800x448-t2-{}.onnx", old)));
   for (int i = 3; i <= 5; ++i)
     CHECK(std::filesystem::exists(dir / std::format("drba-{}x{}-t2-{}.onnx", 100 * i, 64 * i, now)));
-  CHECK(std::filesystem::exists(dir / std::format("drba-mouvement-t2-{}.onnx", now)));
+  CHECK(std::filesystem::exists(dir / std::format("drba-motion-t2-{}.onnx", now)));
   CHECK(std::filesystem::exists(dir / std::format("drba-fusion1-448x800-{}-encode.onnx", old)));
-  CHECK(std::filesystem::exists(dir / std::format("autre-100x64-t2-{}.onnx", old)));
+  CHECK(std::filesystem::exists(dir / std::format("other-100x64-t2-{}.onnx", old)));
 
   // The pieces of one size of the fused model go together; the served manifest keeps its own.
   for (const char* size : {"64x100", "128x200"}) {

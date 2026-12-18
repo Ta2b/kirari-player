@@ -55,7 +55,7 @@ struct Harness {
   }
 
   void select_script(std::string_view script, std::uint32_t id = 1) {
-    const kirari::subs::test::TempFile file("piste.ass", script);
+    const kirari::subs::test::TempFile file("track.ass", script);
     send(kirari::subs::SelectTrack{.id = id, .source = kirari::subs::ExternalFile{file.path()}});
   }
 };
@@ -156,9 +156,9 @@ TEST_CASE("SubsWorker: packets of the chosen track only", "[worker]") {
   Harness harness;
   harness.send(kirari::subs::SelectTrack{.id = 7, .source = kirari::subs::TextStream{}});
   harness.send(kirari::subs::TrackPacket{.track = 7,
-                                         .packet = {.start_us = 0, .duration_us = 1'000'000, .data = "Oui"}});
+                                         .packet = {.start_us = 0, .duration_us = 1'000'000, .data = "Yes"}});
   harness.send(kirari::subs::TrackPacket{
-      .track = 3, .packet = {.start_us = 2'000'000, .duration_us = 1'000'000, .data = "Non"}});
+      .track = 3, .packet = {.start_us = 2'000'000, .duration_us = 1'000'000, .data = "No"}});
   harness.send(at(0.5));
   harness.send(at(2.5));
   auto frames = harness.sink.take_frames();
@@ -174,7 +174,8 @@ TEST_CASE("SubsWorker: packets of the chosen track only", "[worker]") {
 
 TEST_CASE("SubsWorker: an unreadable track is refused, the next one works", "[worker]") {
   Harness harness;
-  harness.send(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{"/absent/piste.srt"}});
+  harness.send(
+      kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{"/missing/track.srt"}});
   REQUIRE(harness.sink.refusals().size() == 1);
   CHECK(harness.sink.refusals().front().code == RefusalCode::SubtitleUnreadable);
   harness.send(kirari::subs::SelectTrack{
@@ -194,7 +195,7 @@ TEST_CASE("SubsWorker: attached font without a system font", "[worker]") {
   const auto discard = [](std::unique_ptr<kirari::subs::SubtitleAtlas>) {};
   auto worker = SubsWorker::create({.fonts = kirari::subs::FontProvider::None}, sink, discard);
   REQUIRE(worker);
-  const kirari::subs::test::TempFile file("piste.ass", kirari::subs::test::reference_script());
+  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::reference_script());
   (*worker)->handle(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}});
 
   (*worker)->handle(at(0.5));

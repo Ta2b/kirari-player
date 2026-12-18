@@ -26,11 +26,10 @@ TEST_CASE("Log: the lines dropped by the full queue are counted in the log (B20-
     lines.emplace_back(msg.payload.begin(), msg.payload.end());
   });
   kirari::install_log_sinks({slow}, spdlog::level::info, true);
-  kirari::log_channel("app")->info("première");
+  kirari::log_channel("app")->info("first");
   while (!first_seen) std::this_thread::sleep_for(std::chrono::milliseconds(1));
   constexpr std::size_t kExtra = 100;
-  for (std::size_t i = 0; i < kirari::kLogQueue + kExtra; ++i)
-    kirari::log_channel("app")->info("ligne {}", i);
+  for (std::size_t i = 0; i < kirari::kLogQueue + kExtra; ++i) kirari::log_channel("app")->info("line {}", i);
   held = false;
   // The queue drains (the first line, the kLogQueue kept ones and the count line) before the last one, which
   // therefore does not overflow.
@@ -41,7 +40,7 @@ TEST_CASE("Log: the lines dropped by the full queue are counted in the log (B20-
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  kirari::log_channel("app")->info("dernière");
+  kirari::log_channel("app")->info("last");
   kirari::close_log();
   const std::scoped_lock lock(mutex);
   bool counted = false;
@@ -49,5 +48,5 @@ TEST_CASE("Log: the lines dropped by the full queue are counted in the log (B20-
     if (line.contains("lost before this one"))
       counted = line.starts_with("log: " + std::to_string(kExtra) + " line");
   CHECK(counted);
-  CHECK(lines.back() == "dernière");
+  CHECK(lines.back() == "last");
 }

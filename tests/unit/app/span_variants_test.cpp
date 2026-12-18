@@ -98,7 +98,7 @@ TEST_CASE("native ArtCNN: the native FP16 variant is the \".artcnn\" copy of the
   std::filesystem::remove_all(root);
   std::filesystem::create_directories(root);
   const std::filesystem::path artcnn = root / "2x_ArtCNN_C4F16_rgb_fp16.onnx";
-  std::ofstream(artcnn, std::ios::binary) << "graphe ArtCNN";
+  std::ofstream(artcnn, std::ios::binary) << "ArtCNN graph";
   const std::filesystem::path dir = root / "modeles";
   const auto native = native_variant(SpanVariantKind::Fp16Native, artcnn, dir);
   REQUIRE(native);
@@ -109,7 +109,7 @@ TEST_CASE("native ArtCNN: the native FP16 variant is the \".artcnn\" copy of the
     // The stream closes before remove_all: Windows refuses to delete an open file.
     std::ifstream copy(native->onnx, std::ios::binary);
     CHECK(std::string(std::istreambuf_iterator<char>(copy), std::istreambuf_iterator<char>()) ==
-          "graphe ArtCNN");
+          "ArtCNN graph");
   }
   // Nothing but FP16: sums are already in f32 there.
   CHECK_FALSE(native_variant(SpanVariantKind::Fp32Native, artcnn, dir));

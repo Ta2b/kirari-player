@@ -26,37 +26,37 @@ void say(std::string_view line) {
 int hold_lock(const std::vector<std::string>& args) {
   auto lock = kirari::onnx::KeyLock::acquire(args.at(0));
   if (!lock) return 2;
-  say("verrou pris");
+  say("lock taken");
   std::this_thread::sleep_for(milliseconds(std::stoi(args.at(1))));
   return 0;
 }
 
 int direct(std::string_view mode, const std::vector<std::string>& args) {
   if (mode == "lines") {
-    for (int i = 1; i <= std::stoi(args.at(0)); ++i) say("ligne " + std::to_string(i));
+    for (int i = 1; i <= std::stoi(args.at(0)); ++i) say("line " + std::to_string(i));
     return 0;
   }
   if (mode == "exit") {
-    say("sortie " + args.at(0));
+    say("output " + args.at(0));
     return std::stoi(args.at(0));
   }
   if (mode == "crash") {
-    say("avant plantage");
+    say("before crash");
     std::abort();
   }
   if (mode == "hang") {
-    say("en attente");
+    say("waiting");
     std::this_thread::sleep_for(std::chrono::seconds(60));
     return 0;
   }
   if (mode == "streams") {
-    std::fputs("sur stderr\n", stderr);
+    std::fputs("on stderr\n", stderr);
     std::fflush(stderr);
-    say("sur stdout");
+    say("on stdout");
     return 0;
   }
   if (mode == "progress") {
-    std::fputs("10%\r20%\r30%\r\nfin sans retour", stdout);
+    std::fputs("10%\r20%\r30%\r\nend without newline", stdout);
     return 0;
   }
   if (mode == "args") {

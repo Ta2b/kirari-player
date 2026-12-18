@@ -26,7 +26,7 @@ class Capture {
   spdlog::sink_ptr sink() {
     return std::make_shared<spdlog::sinks::callback_sink_mt>([this](const spdlog::details::log_msg& msg) {
       const std::scoped_lock lock(mutex_);
-      lines_.push_back(std::string(msg.logger_name.begin(), msg.logger_name.end()) + " : " +
+      lines_.push_back(std::string(msg.logger_name.begin(), msg.logger_name.end()) + ": " +
                        std::string(msg.payload.begin(), msg.payload.end()));
     });
   }
@@ -47,23 +47,23 @@ TEST_CASE("Log: a sink installed afterwards receives the messages of an already 
   Capture later;
   kirari::install_log_sinks({first.sink()}, spdlog::level::info);
   const std::shared_ptr<spdlog::logger> media = kirari::log_channel("media");
-  media->info("avant");
+  media->info("before");
 
   kirari::install_log_sinks({later.sink()}, spdlog::level::info);
-  media->info("après");
-  kirari::log_channel("audio")->warn("nouveau canal");
+  media->info("after");
+  kirari::log_channel("audio")->warn("new channel");
 
-  CHECK(first.lines() == std::vector<std::string>{"media : avant"});
-  CHECK(later.lines() == std::vector<std::string>{"media : après", "audio : nouveau canal"});
+  CHECK(first.lines() == std::vector<std::string>{"media: before"});
+  CHECK(later.lines() == std::vector<std::string>{"media: after", "audio: new channel"});
 }
 
 TEST_CASE("Log: the installed level filters the channels created afterwards", "[log]") {
   Capture capture;
   kirari::install_log_sinks({capture.sink()}, spdlog::level::warn);
   const std::shared_ptr<spdlog::logger> subs = kirari::log_channel("subs");
-  subs->info("ignoré");
-  subs->error("gardé");
-  CHECK(capture.lines() == std::vector<std::string>{"subs : gardé"});
+  subs->info("ignored");
+  subs->error("kept");
+  CHECK(capture.lines() == std::vector<std::string>{"subs: kept"});
   CHECK(subs->level() == spdlog::level::warn);
 }
 
@@ -80,7 +80,7 @@ TEST_CASE("Log: a single channel per module, remade when the sinks change", "[co
   kirari::install_log_sinks({capture.sink()}, spdlog::level::info);
   const auto first = kirari::log_channel("unique");
   CHECK(kirari::log_channel("unique") == first);  // the same logger, not a new one at each call
-  CHECK(kirari::log_channel("autre") != first);
+  CHECK(kirari::log_channel("other") != first);
   // A reinstalled level: the channel is rebuilt and follows the level.
   kirari::install_log_sinks({capture.sink()}, spdlog::level::warn);
   const auto again = kirari::log_channel("unique");
@@ -92,8 +92,8 @@ TEST_CASE("Log: a single channel per module, remade when the sinks change", "[co
 
 TEST_CASE("Cleaned log: the home folder becomes ~ under both separators", "[log]") {
   kirari::set_log_home("C:\\Users\\tatoub\\");
-  CHECK(kirari::redact_log_text("ouvert C:\\Users\\tatoub\\Videos\\a.mkv et C:/Users/tatoub/x") ==
-        "ouvert ~\\Videos\\a.mkv et ~/x");
+  CHECK(kirari::redact_log_text("opened C:\\Users\\tatoub\\Videos\\a.mkv and C:/Users/tatoub/x") ==
+        "opened ~\\Videos\\a.mkv and ~/x");
   kirari::set_log_home("/");
   CHECK(kirari::redact_log_text("/usr/lib") == "/usr/lib");
   kirari::set_log_home("");
@@ -101,11 +101,11 @@ TEST_CASE("Cleaned log: the home folder becomes ~ under both separators", "[log]
 
 TEST_CASE("Cleaned log: component boundary, mounted disks, case under Windows (A20-03)", "[log]") {
   kirari::set_log_home("/home/al");
-  CHECK(kirari::redact_log_text("cache : /home/alice/.cache/kirari") == "cache : /home/alice/.cache/kirari");
-  CHECK(kirari::redact_log_text("cache : /home/al/.cache, et /home/al") == "cache : ~/.cache, et ~");
-  CHECK(kirari::redact_log_text("vidéo : /run/media/al/Données SSD/a.mkv") ==
-        "vidéo : /run/media/<user>/Données SSD/a.mkv");
-  CHECK(kirari::redact_log_text("/media/al/x et /media/alice/y") == "/media/<user>/x et /media/alice/y");
+  CHECK(kirari::redact_log_text("cache: /home/alice/.cache/kirari") == "cache: /home/alice/.cache/kirari");
+  CHECK(kirari::redact_log_text("cache: /home/al/.cache, and /home/al") == "cache: ~/.cache, and ~");
+  CHECK(kirari::redact_log_text("video: /run/media/al/Données SSD/a.mkv") ==
+        "video: /run/media/<user>/Données SSD/a.mkv");
+  CHECK(kirari::redact_log_text("/media/al/x and /media/alice/y") == "/media/<user>/x and /media/alice/y");
   kirari::set_log_home("C:\\Users\\Jean");
 #ifdef _WIN32
   CHECK(kirari::redact_log_text("c:\\users\\jean\\a.mkv") == "~\\a.mkv");
@@ -117,8 +117,8 @@ TEST_CASE("Cleaned log: component boundary, mounted disks, case under Windows (A
 
 TEST_CASE("Cleaned log: a final dot and doubled backslashes (B20-02)", "[log]") {
   kirari::set_log_home("/home/jean");
-  CHECK(kirari::redact_log_text("dossier /home/jean.") == "dossier ~.");
-  CHECK(kirari::redact_log_text("dossier /home/jean.x") == "dossier /home/jean.x");  // another directory
+  CHECK(kirari::redact_log_text("folder /home/jean.") == "folder ~.");
+  CHECK(kirari::redact_log_text("folder /home/jean.x") == "folder /home/jean.x");  // another directory
   CHECK(kirari::redact_log_text("/home/jean/.cache") == "~/.cache");
   kirari::set_log_home("C:\\Users\\jean");
   CHECK(kirari::redact_log_text("C:\\\\Users\\\\jean\\\\x") == "~\\\\x");
@@ -128,8 +128,8 @@ TEST_CASE("Cleaned log: a final dot and doubled backslashes (B20-02)", "[log]") 
 
 TEST_CASE("Cleaned log: NT prefix and paths without a drive (C39-11)", "[log]") {
   CHECK(kirari::reduce_log_paths("path=\\??\\C:\\Users\\Jean\\a") == "path=…/a");
-  CHECK(kirari::reduce_log_paths("chemin \\Users\\Jean\\Videos\\a.mkv") == "chemin …/a.mkv");
-  CHECK(kirari::reduce_log_paths("chemin Users\\Jean\\Videos\\a.mkv") == "chemin …/a.mkv");
+  CHECK(kirari::reduce_log_paths("path \\Users\\Jean\\Videos\\a.mkv") == "path …/a.mkv");
+  CHECK(kirari::reduce_log_paths("path Users\\Jean\\Videos\\a.mkv") == "path …/a.mkv");
 }
 
 TEST_CASE("Cleaned log: the system folders stay readable (C39-11)", "[log]") {
@@ -143,21 +143,22 @@ TEST_CASE("Cleaned log: the system folders stay readable (C39-11)", "[log]") {
 }
 
 TEST_CASE("Cleaned log: the paths are reduced to their file name (B39-05)", "[log]") {
-  CHECK(kirari::reduce_log_paths("moteur span D:\\AnimeJaNai\\engines\\a.engine") ==
-        "moteur span …/a.engine");
-  CHECK(kirari::reduce_log_paths("journal : ~/.local/share/kirari/kirari.log · kirari 1.0") ==
-        "journal : …/kirari.log · kirari 1.0");
-  CHECK(kirari::reduce_log_paths("vidéo /run/media/x/Données SSD/a.mkv, 24 i/s") == "vidéo …/a.mkv, 24 i/s");
+  CHECK(kirari::reduce_log_paths("span engine D:\\AnimeJaNai\\engines\\a.engine") ==
+        "span engine …/a.engine");
+  CHECK(kirari::reduce_log_paths("log: ~/.local/share/kirari/kirari.log · kirari 1.0") ==
+        "log: …/kirari.log · kirari 1.0");
+  CHECK(kirari::reduce_log_paths("video /run/media/x/Données SSD/a.mkv, 24 fps") == "video …/a.mkv, 24 fps");
   // English messages put the colon right after the path ("{}: {}").
   CHECK(kirari::reduce_log_paths("/run/media/x/Data SSD/a.mkv: 24000/1001 fps") == "…/a.mkv: 24000/1001 fps");
-  CHECK(kirari::reduce_log_paths("1/2 et /s") == "1/2 et /s");  // not directories
+  CHECK(kirari::reduce_log_paths("1/2 and /s") == "1/2 and /s");  // not directories
   // A fraction or a parenthesis after the name no longer eats it.
-  CHECK(kirari::reduce_log_paths("ouvre /home/jean/Videos/ep01.mkv (24000/1001 fps, 1920x1080)") ==
-        "ouvre …/ep01.mkv (24000/1001 fps, 1920x1080)");
-  CHECK(kirari::reduce_log_paths("modèle /srv/kirari/models/span.onnx chargé en 0.8 s (cache 3/4)") ==
-        "modèle …/span.onnx chargé en 0.8 s (cache 3/4)");
-  CHECK(kirari::reduce_log_paths("échec '/home/jean/Videos/ep.mkv' (lu 1/2)") == "échec '…/ep.mkv' (lu 1/2)");
-  CHECK(kirari::reduce_log_paths("vidéo /home/jean/Anime (2020)/ep.mkv") == "vidéo …/ep.mkv");
+  CHECK(kirari::reduce_log_paths("opens /home/jean/Videos/ep01.mkv (24000/1001 fps, 1920x1080)") ==
+        "opens …/ep01.mkv (24000/1001 fps, 1920x1080)");
+  CHECK(kirari::reduce_log_paths("model /srv/kirari/models/span.onnx loaded in 0.8 s (cache 3/4)") ==
+        "model …/span.onnx loaded in 0.8 s (cache 3/4)");
+  CHECK(kirari::reduce_log_paths("failure '/home/jean/Videos/ep.mkv' (read 1/2)") ==
+        "failure '…/ep.mkv' (read 1/2)");
+  CHECK(kirari::reduce_log_paths("video /home/jean/Anime (2020)/ep.mkv") == "video …/ep.mkv");
   // The sink: the home directory, then the paths.
   std::vector<std::string> seen;
   kirari::set_log_home("/home/jean");
@@ -171,9 +172,9 @@ TEST_CASE("Cleaned log: the paths are reduced to their file name (B39-05)", "[lo
   CHECK(seen.front() == "cache …/x.bin");
   // A file name that carries a line break or an ESC sequence does not write a fake line.
   sink->log(
-      spdlog::details::log_msg("app", spdlog::level::info, "ouvre Ep 01\n[app] [info] faux\x1b[31m.mkv"));
+      spdlog::details::log_msg("app", spdlog::level::info, "opens Ep 01\n[app] [info] fake\x1b[31m.mkv"));
   REQUIRE(seen.size() == 2);
-  CHECK(seen.back() == "ouvre Ep 01\n    [app] [info] faux\\x1B[31m.mkv");
+  CHECK(seen.back() == "opens Ep 01\n    [app] [info] fake\\x1B[31m.mkv");
 }
 
 TEST_CASE("Log: the file opens by its path and rotates in parts (B33-06)", "[log]") {
@@ -190,18 +191,18 @@ TEST_CASE("Log: the file opens by its path and rotates in parts (B33-06)", "[log
   const auto write = [&](const char* text) {
     sink->log(spdlog::details::log_msg("app", spdlog::level::info, text));
   };
-  write("premiere ligne de quarante caracteres..");
-  write("deuxieme ligne de quarante caracteres..");  // exceeds 64: the first part moves to .1
-  write("troisieme ligne de quarante caracteres.");
-  write("quatrieme ligne de quarante caracteres.");
+  write("first line of forty characters, exactly");
+  write("second line of forty characters exactly");  // exceeds 64: the first part moves to .1
+  write("third line of forty characters, exactly");
+  write("fourth line of forty characters exactly");
   sink->flush();
   const auto read = [](const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   };
-  CHECK(read(file).contains("quatrieme"));
-  CHECK(read(dir / "kirari.1.log").contains("troisieme"));
-  CHECK(read(dir / "kirari.2.log").contains("deuxieme"));
+  CHECK(read(file).contains("fourth"));
+  CHECK(read(dir / "kirari.1.log").contains("third"));
+  CHECK(read(dir / "kirari.2.log").contains("second"));
   CHECK_FALSE(fs::exists(dir / "kirari.3.log"));  // the first one, beyond the two parts, is gone
   CHECK(kirari::log_file_sink(dir / "absent" / "kirari.log", 64, 2) == nullptr);
   sink.reset();  // kirari.log closed again: Windows refuses to remove an open file
@@ -218,20 +219,20 @@ TEST_CASE("Log: the earlier sessions rotate with their parts (C18-10)", "[log]")
     std::ifstream in(dir / name, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   };
-  put("kirari.log", "séance 3");
-  put("kirari.1.log", "séance 3, part 1");
-  put("kirari.log.1", "séance 2");
+  put("kirari.log", "session 3");
+  put("kirari.1.log", "session 3, part 1");
+  put("kirari.log.1", "session 2");
   put("kirari.1.log.1",
-      "séance 1, part 1");  // older than kirari.log.1: session 2 only had one part
-  put("kirari.log.2", "séance 1");
-  put("kirari.log.3", "séance 0");
+      "session 1, part 1");  // older than kirari.log.1: session 2 only had one part
+  put("kirari.log.2", "session 1");
+  put("kirari.log.3", "session 0");
   kirari::rotate_session_logs(dir / "kirari.log", 3, 2);
   CHECK_FALSE(fs::exists(dir / "kirari.log"));
-  CHECK(read("kirari.log.1") == "séance 3");
-  CHECK(read("kirari.1.log.1") == "séance 3, part 1");
-  CHECK(read("kirari.log.2") == "séance 2");
-  CHECK(read("kirari.1.log.2") == "séance 1, part 1");
-  CHECK(read("kirari.log.3") == "séance 1");  // session 0, beyond the three kept, is gone
+  CHECK(read("kirari.log.1") == "session 3");
+  CHECK(read("kirari.1.log.1") == "session 3, part 1");
+  CHECK(read("kirari.log.2") == "session 2");
+  CHECK(read("kirari.1.log.2") == "session 1, part 1");
+  CHECK(read("kirari.log.3") == "session 1");  // session 0, beyond the three kept, is gone
   CHECK_FALSE(fs::exists(dir / "kirari.log.4"));
   fs::remove_all(dir);
 }
@@ -240,13 +241,13 @@ TEST_CASE("Log: an exception out of the body is logged and returns 1", "[log]") 
   Capture capture;
   kirari::install_log_sinks({capture.sink()}, spdlog::level::info);
   const int code = kirari::run_logged([]() -> int {
-    kirari::log_channel("app")->info("avant");
-    throw std::runtime_error("forcée");
+    kirari::log_channel("app")->info("before");
+    throw std::runtime_error("forced");
   });
   CHECK(code == 1);
   const std::vector<std::string> lines = capture.lines();
   REQUIRE(lines.size() == 2);
-  CHECK(lines[0] == "app : avant");
-  CHECK(lines[1] == "app : stopping on an uncaught exception: forcée");
+  CHECK(lines[0] == "app: before");
+  CHECK(lines[1] == "app: stopping on an uncaught exception: forced");
   CHECK(kirari::run_logged([] { return 7; }) == 7);
 }

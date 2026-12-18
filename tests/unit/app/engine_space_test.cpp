@@ -17,7 +17,7 @@ TEST_CASE("Build refused at write, disk full: InsufficientSpace", "[app][engines
   const std::filesystem::path cache = kirari::test::scratch_root() / "kirari-engines";
   const std::uintmax_t huge = std::numeric_limits<std::uintmax_t>::max() / 2;
   const std::expected<gpu::Artifact, Refusal> refused =
-      std::unexpected(Refusal{RefusalCode::BuilderFailed, "trtexec : écriture du plan refusée"});
+      std::unexpected(Refusal{RefusalCode::BuilderFailed, "trtexec: plan write refused"});
   const auto judged = with_space_reason(refused, cache, huge);
   REQUIRE_FALSE(judged);
   CHECK(judged.error().code == RefusalCode::InsufficientSpace);
@@ -26,7 +26,7 @@ TEST_CASE("Build refused at write, disk full: InsufficientSpace", "[app][engines
   // Room available: the refusal as is. Another refusal (the model, the device) is not a matter of space.
   CHECK(with_space_reason(refused, cache, 0).error().code == RefusalCode::BuilderFailed);
   const std::expected<gpu::Artifact, Refusal> other =
-      std::unexpected(Refusal{RefusalCode::DeviceMismatch, "pas de GPU NVIDIA"});
+      std::unexpected(Refusal{RefusalCode::DeviceMismatch, "no NVIDIA GPU"});
   CHECK(with_space_reason(other, cache, huge).error().code == RefusalCode::DeviceMismatch);
 }
 

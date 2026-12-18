@@ -221,7 +221,7 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
   avcodec_send_frame(encoder.get(), nullptr);
   if (auto ok = drain(); !ok) return ok;
   if (const int err = av_write_trailer(out.get()); err < 0)
-    return refuse_av(RefusalCode::FileUnwritable, "fin", err);
+    return refuse_av(RefusalCode::FileUnwritable, "trailer", err);
   return {};
 }
 

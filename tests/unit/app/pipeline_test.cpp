@@ -43,7 +43,7 @@ std::filesystem::path clip() {
       .audio = {{.language = "jpn", .is_default = true}},
       .subtitles = {{.language = "fre",
                      .is_default = true,
-                     .events = {{.start_ms = 0, .duration_ms = 1500, .text = "Bonjour"}}}},
+                     .events = {{.start_ms = 0, .duration_ms = 1500, .text = "Hello"}}}},
   });
   REQUIRE(path);
   return *path;

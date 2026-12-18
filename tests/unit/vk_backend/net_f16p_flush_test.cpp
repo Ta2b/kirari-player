@@ -69,7 +69,7 @@ vk::net::Target packed_target(std::uint32_t flush) {
 }
 
 std::string describe_choice(std::size_t node, const vk::net::KernelChoice& c) {
-  std::string out = "nœud " + std::to_string(node) + " : " + c.variant;
+  std::string out = "node " + std::to_string(node) + " : " + c.variant;
   for (const std::uint32_t t : c.tuning) out += " " + std::to_string(t);
   return out;
 }

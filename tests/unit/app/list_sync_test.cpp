@@ -56,19 +56,19 @@ TEST_CASE("Tracking: a folder's series kept, \"not this folder\" too", "[app][li
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-folders";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Frieren");
-  std::filesystem::create_directories(dir / "Autre");
+  std::filesystem::create_directories(dir / "Other");
   const std::filesystem::path store = dir / "series.tsv";
   CHECK_FALSE(folder_series(store, dir / "Frieren"));
   const FolderSeries frieren{
       .anilist_id = 154587, .mal_id = 52991, .episodes = 28, .title = "Sousou\tno Frieren"};
   REQUIRE(remember_folder_series(store, dir / "Frieren", frieren));
-  REQUIRE(remember_folder_series(store, dir / "Autre", FolderSeries{.track = false}));
+  REQUIRE(remember_folder_series(store, dir / "Other", FolderSeries{.track = false}));
   auto read = folder_series(store, dir / "Frieren");
   REQUIRE(read);
   CHECK(read->anilist_id == 154587);
   CHECK(read->mal_id == 52991);
   CHECK(read->title == "Sousou no Frieren");  // the tab does not break the line
-  CHECK(folder_series(store, dir / "Autre") == FolderSeries{.track = false});
+  CHECK(folder_series(store, dir / "Other") == FolderSeries{.track = false});
   std::filesystem::remove_all(dir);
 }
 

@@ -35,9 +35,9 @@ endif()
 # fingerprint: removing the licence line of a header must not make the already-built module be refused.
 file(WRITE "${WORK}/bare.h" "#pragma once\nint x;\n")
 file(WRITE "${WORK}/head_comment.h" "// licence\n#pragma once\nint x;\n")
-file(WRITE "${WORK}/tail_comment.h" "#pragma once\nint x;\n// fin\n")
-file(WRITE "${WORK}/block_comment.h" "/* licence */\n#pragma once\nint x;\n/* fin */\n")
-file(WRITE "${WORK}/licensed.h" "// licence\n#pragma once\nint x;\n// fin")  # without a final newline
+file(WRITE "${WORK}/tail_comment.h" "#pragma once\nint x;\n// end\n")
+file(WRITE "${WORK}/block_comment.h" "/* license */\n#pragma once\nint x;\n/* end */\n")
+file(WRITE "${WORK}/licensed.h" "// license\n#pragma once\nint x;\n// end")  # without a final newline
 kirari_boundary_hash(bare "${WORK}/bare.h")
 foreach(variant head_comment tail_comment block_comment licensed)
   kirari_boundary_hash(with_comment "${WORK}/${variant}.h")

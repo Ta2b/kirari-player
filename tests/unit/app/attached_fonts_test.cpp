@@ -64,12 +64,12 @@ TEST_CASE("Attached fonts: in file order up to the total ceiling (A17-09)", "[su
 
 // A font too big for the remaining room is skipped, the next smaller one still goes in.
 TEST_CASE("Attached fonts: an oversized font does not discard the following ones", "[subtitles]") {
-  const std::vector<TrackInfo> tracks{font_track("a.ttf", 4), font_track("grosse.ttf", 8),
-                                      font_track("petite.ttf", 2)};
+  const std::vector<TrackInfo> tracks{font_track("a.ttf", 4), font_track("large.ttf", 8),
+                                      font_track("small.ttf", 2)};
   const auto capped = attached_fonts(tracks, 10);
   REQUIRE(capped.fonts.size() == 2);
   CHECK(capped.fonts[0].name == "a.ttf");
-  CHECK(capped.fonts[1].name == "petite.ttf");
+  CHECK(capped.fonts[1].name == "small.ttf");
   CHECK(capped.fonts[1].data.size() == 2);
   CHECK(capped.dropped == 1);
 }

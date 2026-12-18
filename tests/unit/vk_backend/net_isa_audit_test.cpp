@@ -239,7 +239,7 @@ TEST_CASE("Machine code audit: all the candidates of the large layers", "[.isa_a
   DeviceProfile device = profile_device(*rig.context);
   take_lowering_recipes(device);
   (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
-  TempDir dir("kirari-isa-audit-candidats");
+  TempDir dir("kirari-isa-audit-candidates");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
   if (list.empty()) SKIP("no model under " << KIRARI_RIFE_MODEL_DIR);
   auto created = VulkanBackend::create(

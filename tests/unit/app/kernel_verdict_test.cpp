@@ -106,7 +106,7 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   KernelVerdictKey card = key;
   card.card = "RTX 5070";
   KernelVerdictKey library = key;
-  library.module = dir / "autre_module.so";
+  library.module = dir / "other_module.so";
   std::ofstream(library.module) << "module";
   for (const KernelVerdictKey* changed : {&driver, &card, &library}) {
     CHECK(verdict_key_text(*changed) != verdict_key_text(key));
@@ -130,7 +130,7 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   CHECK_FALSE(cached_verdict(file, key));
   REQUIRE(keep_verdict(file, key, {.passed = true, .psnr_db = 48.0}));
   REQUIRE(cached_verdict(file, key));
-  std::ofstream(model, std::ios::app) << " remplacé";
+  std::ofstream(model, std::ios::app) << " replaced";
   CHECK_FALSE(cached_verdict(file, key));
   std::filesystem::remove_all(dir);
 }

@@ -42,14 +42,14 @@ std::size_t index(int x, int y, int width) {
 
 std::string_view reference_script() {
   static const std::string script = std::string(kHeader) +
-                                    "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Bas de l'écran\n"
-                                    "Dialogue: 0,0:00:01.00,0:00:02.00,Top,,0,0,0,,En haut\n"
+                                    "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Bottom of the screen\n"
+                                    "Dialogue: 0,0:00:01.00,0:00:02.00,Top,,0,0,0,,At the top\n"
                                     "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,"
-                                    "{\\an7\\pos(40,60)\\bord0\\1c&H0000FF&}Rouge\n"
+                                    "{\\an7\\pos(40,60)\\bord0\\1c&H0000FF&}Red\n"
                                     "Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,"
                                     "{\\an7\\pos(40,60)\\bord0\\alpha&H80&}Transparent\n"
                                     "Dialogue: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,"
-                                    "{\\an7\\move(40,60,440,60)\\bord0}Glisse\n";
+                                    "{\\an7\\move(40,60,440,60)\\bord0}Slide\n";
   return script;
 }
 
@@ -70,7 +70,7 @@ std::string shape_script(int left, int top, int side) {
 std::string numbered_script(int lines) {
   std::string script(kHeader);
   for (int i = 0; i < lines; ++i) {
-    script += std::format("Dialogue: 0,0:00:{:02}.00,0:00:{:02}.00,Default,,0,0,0,,Ligne {}\n", i, i + 1, i);
+    script += std::format("Dialogue: 0,0:00:{:02}.00,0:00:{:02}.00,Default,,0,0,0,,Line {}\n", i, i + 1, i);
   }
   return script;
 }

@@ -36,7 +36,7 @@ TEST_CASE("curl: the proxy is requested for the host actually fetched (C06-08)",
   CHECK(url_host("https://github.com/o/r/releases/download/v1/x.tar.gz") == "github.com");
   CHECK(url_host("https://user@objects.example.net:8443/a?b#c") == "objects.example.net");
   CHECK(url_host("file:///tmp/x").empty());
-  CHECK(url_host("sans-schema").empty());
+  CHECK(url_host("no-scheme").empty());
 }
 
 }  // namespace

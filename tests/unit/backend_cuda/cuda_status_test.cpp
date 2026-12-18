@@ -32,13 +32,13 @@ TEST_CASE("CUDA: no pending error in a fresh process", "[backend_cuda][cuda]") {
 
 TEST_CASE("CUDA: the sticky error of the trial is kept without runtime state or stream",
           "[backend_cuda][cuda][no_gpu]") {
-  CHECK(trial_cuda_refusal(cudaErrorIllegalAddress, "essai").code == RefusalCode::DeviceLost);
-  CHECK(trial_cuda_refusal(cudaErrorLaunchTimeout, "essai").code == RefusalCode::DeviceLost);
-  CHECK(drain_trial(nullptr, "aucun flux"));
-  const auto lost = trial_drain_result(cudaErrorIllegalAddress, "fin non prouvée");
+  CHECK(trial_cuda_refusal(cudaErrorIllegalAddress, "trial").code == RefusalCode::DeviceLost);
+  CHECK(trial_cuda_refusal(cudaErrorLaunchTimeout, "trial").code == RefusalCode::DeviceLost);
+  CHECK(drain_trial(nullptr, "no stream"));
+  const auto lost = trial_drain_result(cudaErrorIllegalAddress, "end not proven");
   REQUIRE_FALSE(lost);
   CHECK(lost.error().code == RefusalCode::DeviceLost);
-  const auto unproven = trial_drain_result(cudaErrorInvalidValue, "fin non prouvée");
+  const auto unproven = trial_drain_result(cudaErrorInvalidValue, "end not proven");
   REQUIRE_FALSE(unproven);
   CHECK(unproven.error().code == RefusalCode::DeviceLost);
 }

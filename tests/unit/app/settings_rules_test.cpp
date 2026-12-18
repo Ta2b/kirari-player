@@ -58,10 +58,10 @@ TEST_CASE("Settings: without upscaling, \"SPAN reloads\" is not announced (C22-0
 
 // Explorer's "Copy as path" gives a path in quotes.
 TEST_CASE("Installation folder: quotes and edge blanks removed (C23-08)", "[app][settings]") {
-  CHECK(clean_folder_text("\"D:\\Moteurs\"") == "D:\\Moteurs");
-  CHECK(clean_folder_text("  D:\\Moteurs \t") == "D:\\Moteurs");
-  CHECK(clean_folder_text(" \"D:\\Mes moteurs\" ") == "D:\\Mes moteurs");
-  CHECK(clean_folder_text("/home/a b/moteurs") == "/home/a b/moteurs");
+  CHECK(clean_folder_text("\"D:\\Engines\"") == "D:\\Engines");
+  CHECK(clean_folder_text("  D:\\Engines \t") == "D:\\Engines");
+  CHECK(clean_folder_text(" \"D:\\My engines\" ") == "D:\\My engines");
+  CHECK(clean_folder_text("/home/a b/engines") == "/home/a b/engines");
   CHECK(clean_folder_text("\"").empty() == false);  // a lone quote is not a pair
   CHECK(clean_folder_text("").empty());
 }

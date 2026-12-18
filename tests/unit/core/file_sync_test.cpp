@@ -45,7 +45,7 @@ int entries(const fs::path& dir) {
 TEST_CASE("Atomic write: the new content replaces the old, without a temporary left", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-atomic";
   fs::remove_all(dir);
-  const fs::path file = dir / "sous" / "play.toml";
+  const fs::path file = dir / "sub" / "play.toml";
   REQUIRE(kirari::core::write_text_atomically(file, "a = 1\n"));
   REQUIRE(kirari::core::write_text_atomically(file, "a = 2\n"));
   CHECK(read_all(file) == "a = 2\n");
@@ -57,7 +57,7 @@ TEST_CASE("Atomic write: a refusal is returned and the temporary removed", "[cor
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-refused";
   fs::remove_all(dir);
   // The destination is a non-empty directory: the rename is refused, on every system.
-  fs::create_directories(dir / "play.toml" / "dedans");
+  fs::create_directories(dir / "play.toml" / "inside");
   const auto written = kirari::core::write_text_atomically(dir / "play.toml", "x");
   REQUIRE_FALSE(written);
   CHECK(written.error().code == kirari::RefusalCode::FileUnwritable);
@@ -69,7 +69,7 @@ TEST_CASE("Atomic write: a refusal is returned and the temporary removed", "[cor
 TEST_CASE("Atomic write: a file that cannot be flushed is not an error (B20-01)", "[core]") {
   // fsync on a special file returns EINVAL, as on some FUSE file systems.
   CHECK_FALSE(kirari::core::sync_file("/dev/null"));
-  CHECK(kirari::core::sync_file("/chemin/absent") == std::errc::no_such_file_or_directory);
+  CHECK(kirari::core::sync_file("/path/missing") == std::errc::no_such_file_or_directory);
 }
 #endif
 
@@ -80,7 +80,7 @@ TEST_CASE("Atomic write: a destination held without delete sharing is replaced a
   fs::remove_all(dir);
   fs::create_directories(dir);
   const fs::path file = dir / "update.toml";
-  REQUIRE(kirari::core::write_text_atomically(file, "avant"));
+  REQUIRE(kirari::core::write_text_atomically(file, "before"));
   // Like an antivirus: shared read-only access, neither write nor delete.
   HANDLE held = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                             FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -89,10 +89,10 @@ TEST_CASE("Atomic write: a destination held without delete sharing is replaced a
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     CloseHandle(held);
   });
-  const auto written = kirari::core::write_text_atomically(file, "après");
+  const auto written = kirari::core::write_text_atomically(file, "after");
   release.join();
   REQUIRE(written);
-  CHECK(read_all(file) == "après");
+  CHECK(read_all(file) == "after");
   fs::remove_all(dir);
 }
 #endif
@@ -119,7 +119,7 @@ TEST_CASE("Atomic write: temporaries abandoned for more than an hour are removed
   fs::create_directories(dir);
   const fs::path old_temp = dir / ".play.toml.1-2.tmp";
   const fs::path fresh_temp = dir / ".play.toml.3-4.tmp";
-  const fs::path other = dir / ".autre.toml.5-6.tmp";
+  const fs::path other = dir / ".other.toml.5-6.tmp";
   for (const fs::path& file : {old_temp, fresh_temp, other}) std::ofstream(file) << "x";
   const auto two_hours_ago = fs::file_time_type::clock::now() - std::chrono::hours(2);
   fs::last_write_time(old_temp, two_hours_ago);

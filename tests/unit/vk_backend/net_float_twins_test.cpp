@@ -80,7 +80,7 @@ TEST_CASE("Float twins: offered under a trial only, kept by the strict gate", "[
       if (c.variant == "winograd_f16p" && c.tuning.size() != 4) continue;
       std::string base = c.variant.substr(0, c.variant.size() - 5);
       const vk::net::KernelChoice twin{.variant = base, .tuning = c.tuning};
-      INFO(c.variant << " à " << c.tuning.size() << " settings");
+      INFO(c.variant << " at " << c.tuning.size() << " settings");
       CHECK(std::ranges::contains(after, twin));
       CHECK_FALSE(vk::net::low_precision(twin));
     }

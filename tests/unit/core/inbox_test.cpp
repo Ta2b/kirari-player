@@ -31,7 +31,7 @@ TEST_CASE("Inbox: each type has its own bound", "[Inbox]") {
   CHECK(inbox.pending<Command>() == 1);
   // Full inbox: the reserved slot takes a single extra message (a fatal refusal).
   CHECK(inbox.try_push(Command{"fatal"}, /*reserved=*/true));
-  CHECK_FALSE(inbox.try_push(Command{"encore"}, /*reserved=*/true));
+  CHECK_FALSE(inbox.try_push(Command{"again"}, /*reserved=*/true));
 }
 
 TEST_CASE("Inbox: wait returns the messages in arrival order and frees the bound", "[Inbox]") {

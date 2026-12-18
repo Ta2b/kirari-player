@@ -333,7 +333,7 @@ TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][spa
       DeviceBytes out(in_count * 4 * sizeof(__half));
       REQUIRE(net->launch(nullptr, in.data, out.data, error));
       REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
-      const std::string node = std::string("span.natif.") + (sums == SpanNativeSums::F32 ? "f32" : "f16") +
+      const std::string node = std::string("span.native.") + (sums == SpanNativeSums::F32 ? "f32" : "f16") +
                                (winograd == SpanWinograd::On ? ".winograd" : "");
       test::check_node(node, read(out), want,
                        sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // measured 6.9e-8 and 3.6e-6

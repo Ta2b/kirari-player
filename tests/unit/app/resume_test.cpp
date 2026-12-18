@@ -94,7 +94,7 @@ TEST_CASE("resume: several videos, damaged lines ignored", "[app][resume]") {
   const auto b = place.video("b.mkv");
   REQUIRE(remember_position(place.store, a, 3 * kMinute, kEpisode));
   REQUIRE(remember_position(place.store, b, 5 * kMinute, kEpisode));
-  std::ofstream(place.store, std::ios::app) << "pas un nombre\tnon plus\t/x\n\n12\n";
+  std::ofstream(place.store, std::ios::app) << "not a number\tneither\t/x\n\n12\n";
   CHECK(resume_position(place.store, a) == 3 * kMinute);
   CHECK(resume_position(place.store, b) == 5 * kMinute);
   REQUIRE(remember_position(place.store, a, 4 * kMinute, kEpisode));

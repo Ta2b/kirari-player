@@ -104,32 +104,32 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
                const std::stop_token& stop, std::chrono::seconds allowance, const std::string& what,
                const std::vector<std::string>& extra = {}) {
   Trial trial;
-  const std::filesystem::path dir = plan.work_dir / std::format("essai-{}", index);
+  const std::filesystem::path dir = plan.work_dir / std::format("trial-{}", index);
   std::error_code error;
   std::filesystem::remove_all(dir, error);
   std::filesystem::create_directories(dir, error);
-  const std::filesystem::path out = dir / "mesures.toml";
+  const std::filesystem::path out = dir / "measures.toml";
   // The run's throwaway settings folder: the engines chosen by the user and the wizard already seen
   // (otherwise each run would reopen the welcome screen and not move forward), then the variant's play.toml.
-  std::filesystem::create_directories(dir / "reglages", error);
+  std::filesystem::create_directories(dir / "settings", error);
   if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
     // The engine chosen by the user, the one Auto compares the calibration with (calibration_host): forcing
     // CUDA when they chose Vulkan would return a measurement Auto never follows.
-    std::filesystem::copy_file(plan.data / "settings.toml", dir / "reglages" / "settings.toml", error);
+    std::filesystem::copy_file(plan.data / "settings.toml", dir / "settings" / "settings.toml", error);
     if (error) return unprepared(what, error);
   } else {
-    std::ofstream(dir / "reglages" / "settings.toml")
+    std::ofstream(dir / "settings" / "settings.toml")
         << "version = 1\nfirst_run_done = true\nfirst_run_step = 8\n";
   }
   if (variant != nullptr && !variant->settings.empty()) {
-    std::filesystem::copy_file(variant->settings, dir / "reglages" / "play.toml", error);
+    std::filesystem::copy_file(variant->settings, dir / "settings" / "play.toml", error);
     if (error) return unprepared(what, error);
   }
   const std::chrono::seconds limit = std::chrono::seconds(plan.seconds) + allowance;
   onnx::ProcessSpec spec{.program = plan.executable,
                          .args = variant != nullptr
-                                     ? variant_child_args(plan, *variant, dir / "reglages", out)
-                                     : bench_child_args(plan, level, dir / "reglages", out, extra),
+                                     ? variant_child_args(plan, *variant, dir / "settings", out)
+                                     : bench_child_args(plan, level, dir / "settings", out, extra),
                          .timeout = limit};
   const auto log = log_channel("app");
   ChildTail tail;

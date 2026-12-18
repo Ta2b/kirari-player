@@ -65,7 +65,7 @@ TEST_CASE("relaunch.txt: expired, dated in the future, incomplete or with an unk
   CHECK_FALSE(take_relaunch_target(store, 100));  // a clock going backwards does not make it valid
   std::ofstream(store) << "file=/v/a.mkv\nstart_us=12\n";
   CHECK_FALSE(take_relaunch_target(store, 100));  // without a date
-  std::ofstream(store) << "file=/v/a.mkv\nstart_us=12\nfutur=oui\nwritten_s=99\n";
+  std::ofstream(store) << "file=/v/a.mkv\nstart_us=12\nfuture=yes\nwritten_s=99\n";
   const auto read = take_relaunch_target(store, 100);  // a key from a later version is ignored
   REQUIRE(read);
   CHECK(read->start_us == 12);
@@ -92,9 +92,9 @@ TEST_CASE("take_relaunch: only the relaunched process takes the video, an ordina
       relaunch_target_file(dir),
       RelaunchTarget{.file = "/v/b.mkv", .start_us = 5, .written_s = core::unix_now_s()}));
   PlayOptions plain;
-  plain.file = "/v/mien.mkv";
+  plain.file = "/v/mine.mkv";
   CHECK_FALSE(take_relaunch(plain, paths, core::unix_now_s()));
-  CHECK(plain.file == "/v/mien.mkv");
+  CHECK(plain.file == "/v/mine.mkv");
   CHECK_FALSE(std::filesystem::exists(relaunch_target_file(dir)));
   REQUIRE(write_relaunch_target(
       relaunch_target_file(dir),
@@ -130,7 +130,7 @@ TEST_CASE("Relaunch: _spawnv quoting follows CommandLineToArgvW", "[app][relaunc
   CHECK(windows_quoted("") == "\"\"");
   CHECK(windows_quoted("C:\\Mes vidéos\\a.mkv") == "\"C:\\Mes vidéos\\a.mkv\"");
   // Backslashes doubled before the closing quote, not elsewhere.
-  CHECK(windows_quoted("C:\\Mes dossiers\\") == "\"C:\\Mes dossiers\\\\\"");
+  CHECK(windows_quoted("C:\\My folders\\") == "\"C:\\My folders\\\\\"");
   // A quote in the argument: preceded by its doubled backslashes and a backslash.
   CHECK(windows_quoted("a\\\"b c") == "\"a\\\\\\\"b c\"");
   CHECK(windows_quoted("tab\there") == "\"tab\there\"");

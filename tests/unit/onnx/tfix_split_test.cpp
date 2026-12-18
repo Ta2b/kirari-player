@@ -56,7 +56,7 @@ TEST_CASE("The manifest of the fused TemporalFix is read back", "[onnx][tfix_fus
   odd.height = 541;
   CHECK_FALSE(parse_tfix_manifest(format_tfix_manifest(odd)));
   CHECK_FALSE(parse_tfix_manifest("kirari-tfix-fused 1\nrole window\nsize 540 960\n"));
-  CHECK_FALSE(parse_tfix_manifest(format_tfix_manifest(window) + "inconnu 1\n"));
+  CHECK_FALSE(parse_tfix_manifest(format_tfix_manifest(window) + "unknown 1\n"));
   CHECK(is_tfix_fused_manifest("x/m.tfixfused"));
 }
 

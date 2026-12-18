@@ -26,9 +26,9 @@ PlaySettings chain(PrecisionTier span) {
 
 void refuse(StageMemory& memory, ChainStage stage, const PlaySettings& tried, bool cancelled = false,
             const std::filesystem::path& file = "ep01.mkv") {
-  Refusal why{RefusalCode::BuilderTimeout, "construction au-delà de 20 min"};
+  Refusal why{RefusalCode::BuilderTimeout, "build beyond 20 min"};
   if (cancelled)
-    why = Refusal{.code = RefusalCode::Cancelled, .detail = "annulé", .key = std::string(kWatchNowKey)};
+    why = Refusal{.code = RefusalCode::Cancelled, .detail = "cancelled", .key = std::string(kWatchNowKey)};
   memory.remember({.stage = stage,
                    .signature = stage_signature(stage, tried, kWidth, kHeight, kLibrary),
                    .refusal = why,
@@ -60,7 +60,7 @@ TEST_CASE("Stages: the SPAN refusal of an odd source does not apply to its even 
   memory.remember({.stage = ChainStage::Upscale,
                    .signature = odd,
                    .refusal = {.code = RefusalCode::ShapeInvalid,
-                               .detail = "SPAN : taille logique impaire",
+                               .detail = "SPAN: odd logical size",
                                .key = std::string(kSpanOddSizeKey)},
                    .file = "ep01.mkv"});
   const auto rejected = plan_stages(wanted, memory, 1919, 1079, kLibrary, "ep01.mkv", true);
@@ -73,12 +73,12 @@ TEST_CASE("Stages: the SPAN refusal of an odd source does not apply to its even 
 }
 
 TEST_CASE("Stages: stopping a build allows no other engine", "[app][stages]") {
-  CHECK_FALSE(engine_may_retry({RefusalCode::DeviceLost, "appareil perdu"}));
-  CHECK_FALSE(engine_may_retry({RefusalCode::Cancelled, "arrêt"}));
+  CHECK_FALSE(engine_may_retry({RefusalCode::DeviceLost, "device lost"}));
+  CHECK_FALSE(engine_may_retry({RefusalCode::Cancelled, "stop"}));
   CHECK_FALSE(engine_may_retry(dropped_video_refusal()));
   CHECK_FALSE(engine_may_retry(settings_changed_refusal()));
-  CHECK(engine_may_retry({RefusalCode::FormatUnsupported, "forme"}));
-  CHECK(engine_may_retry({RefusalCode::GpuMemoryExhausted, "mémoire"}));
+  CHECK(engine_may_retry({RefusalCode::FormatUnsupported, "shape"}));
+  CHECK(engine_may_retry({RefusalCode::GpuMemoryExhausted, "memory"}));
 }
 
 TEST_CASE("Stages: cancelling TemporalFix without SPAN restarts neither TemporalFix nor motion",
@@ -89,7 +89,7 @@ TEST_CASE("Stages: cancelling TemporalFix without SPAN restarts neither Temporal
   StageMemory memory;
   memory.remember({.stage = ChainStage::Upscale,
                    .signature = temporal_cancel_signature(kLibrary),
-                   .refusal = {RefusalCode::Cancelled, "annulé"},
+                   .refusal = {RefusalCode::Cancelled, "cancelled"},
                    .cancelled = true,
                    .file = "ep01.mkv"});
   const auto tried = plan(wanted, memory);
@@ -114,7 +114,7 @@ TEST_CASE("Stages: cancelling TemporalFix after a permanent SPAN refusal stays s
   CHECK(without_span->settings.work_height == 0);
   memory.remember({.stage = ChainStage::Upscale,
                    .signature = temporal_cancel_signature(kLibrary),
-                   .refusal = {RefusalCode::Cancelled, "annulé"},
+                   .refusal = {RefusalCode::Cancelled, "cancelled"},
                    .cancelled = true,
                    .file = "ep01.mkv"});
   const auto cancelled = plan(wanted, memory);
@@ -300,7 +300,7 @@ TEST_CASE("B08-02: a refused internal fallback is kept for the session, in the p
           "[stage_fallback]") {
   StageMemory memory;
   const std::string key = inner_key("rife-fused", kLibrary, "rife.onnx", 1920, 1088);
-  const Refusal why{RefusalCode::BuilderFailed, "trtexec : mémoire"};
+  const Refusal why{RefusalCode::BuilderFailed, "trtexec: memory"};
   {
     // The first opening: the fused model is built, fails, the refusal is remembered and new.
     std::vector<StageNote> notes;
@@ -342,8 +342,9 @@ TEST_CASE("B08-02: \"Cancel and watch\" is not kept as a fallback", "[stage_fall
   std::vector<StageNote> notes;
   bool fresh = false;
   InnerFallbacks inner(&memory, notes, fresh);
-  inner.failed(ChainStage::Upscale, "k",
-               Refusal{.code = RefusalCode::Cancelled, .detail = "annulé", .key = std::string(kWatchNowKey)});
+  inner.failed(
+      ChainStage::Upscale, "k",
+      Refusal{.code = RefusalCode::Cancelled, .detail = "cancelled", .key = std::string(kWatchNowKey)});
   CHECK(memory.empty());
   CHECK(notes.empty());
   CHECK_FALSE(fresh);
@@ -354,7 +355,7 @@ TEST_CASE("B31-02: the refused ring removes interpolation, then SPAN, for the re
   StageMemory memory;
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   const Refusal ring{.code = RefusalCode::GpuMemoryExhausted,
-                     .detail = "anneau 3840x2160 x 6",
+                     .detail = "ring 3840x2160 x 6",
                      .key = std::string(kRingRefusalKey)};
   // A refusal after the preparation: interpolation goes first.
   REQUIRE(retreat_stage(&memory, ring, wanted, true, true, kWidth, kHeight, kLibrary, "ep01.mkv") ==
@@ -379,7 +380,7 @@ TEST_CASE("B31-02: the refused ring removes interpolation, then SPAN, for the re
 TEST_CASE("B31-02: a lost device or one without session memory removes nothing", "[stage_fallback]") {
   StageMemory memory;
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
-  CHECK_FALSE(retreat_stage(&memory, Refusal{RefusalCode::DeviceLost, "perdu"}, wanted, true, true, kWidth,
+  CHECK_FALSE(retreat_stage(&memory, Refusal{RefusalCode::DeviceLost, "lost"}, wanted, true, true, kWidth,
                             kHeight, kLibrary, "ep01.mkv"));
   CHECK_FALSE(retreat_stage(
       nullptr,
@@ -395,7 +396,7 @@ TEST_CASE("C09-01: an ingestion refusal for one video removes nothing from the f
   StageMemory memory;
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   const Refusal ingest{.code = RefusalCode::FormatUnsupported,
-                       .detail = "ingestion : format ou matrice non pris en charge",
+                       .detail = "ingestion: format or matrix not supported",
                        .key = fatal_stage_key("")};
   CHECK_FALSE(retreat_stage(&memory, ingest, wanted, true, true, kWidth, kHeight, kLibrary, "bizarre.mkv"));
   CHECK(memory.empty());
@@ -492,7 +493,7 @@ TEST_CASE("C31-09: a full video memory only removes the stage for its video", "[
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   memory.remember({.stage = ChainStage::Upscale,
                    .signature = stage_signature(ChainStage::Upscale, wanted, kWidth, kHeight, kLibrary),
-                   .refusal = Refusal{RefusalCode::GpuMemoryExhausted, "un jeu tient la mémoire"},
+                   .refusal = Refusal{RefusalCode::GpuMemoryExhausted, "one set holds the memory"},
                    .file = "ep01.mkv"});
   // The same video reopened stays without SPAN: no loop on the same refusal.
   auto same = plan(wanted, memory, true, "ep01.mkv");
@@ -518,10 +519,10 @@ TEST_CASE("C31-05: a display refusal without a key removes a stage, not a cancel
   CHECK(display_retreats(Refusal{RefusalCode::GpuMemoryExhausted, "pl_tex_recreate"}));
   CHECK(display_retreats(Refusal{RefusalCode::VendorCallFailed, "pl_render_image"}));
   CHECK(display_retreats(Refusal{RefusalCode::VulkanCallFailed, "vkAllocateMemory"}));
-  CHECK_FALSE(display_retreats(Refusal{RefusalCode::DeviceLost, "perdu"}));
-  CHECK_FALSE(display_retreats(Refusal{RefusalCode::DecodeFailed, "paquet abîmé"}));
+  CHECK_FALSE(display_retreats(Refusal{RefusalCode::DeviceLost, "lost"}));
+  CHECK_FALSE(display_retreats(Refusal{RefusalCode::DecodeFailed, "damaged packet"}));
   CHECK_FALSE(
-      display_retreats(Refusal{.code = RefusalCode::VendorCallFailed, .detail = "x", .key = "autre"}));
+      display_retreats(Refusal{.code = RefusalCode::VendorCallFailed, .detail = "x", .key = "other"}));
   // The fallback itself: interpolation first, as for a stage refusal.
   StageMemory memory;
   const PlaySettings wanted = chain(PrecisionTier::Balanced);

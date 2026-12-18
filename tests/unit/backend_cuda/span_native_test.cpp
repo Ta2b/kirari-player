@@ -85,7 +85,7 @@ TEST_CASE("CUDA backend: an unusable SPAN package is refused by name, without a 
 
   auto package = gpu::span_fp8::testing::synthetic();
   package.fp16 = true;
-  const fs::path good = scratch.root / "modele-fp16-0123456789abcdef.span8";
+  const fs::path good = scratch.root / "model-fp16-0123456789abcdef.span8";
   write_bytes(good, gpu::span_fp8::serialize(package));
   const bool supported = loaded.backend->capabilities().span_fp16_cutlass;
 
@@ -107,7 +107,7 @@ TEST_CASE("CUDA backend: an unusable SPAN package is refused by name, without a 
   CHECK_FALSE(loaded.backend->build(spec_of(good), {.min = low, .opt = low, .max = high}, progress));
 
   // An old FP8 package (without the fp16 flag): refused, no kernel computes it any more.
-  const fs::path fp8 = scratch.root / "ancien-fp8c-0123456789abcdef.span8";
+  const fs::path fp8 = scratch.root / "old-fp8c-0123456789abcdef.span8";
   write_bytes(fp8, gpu::span_fp8::serialize(gpu::span_fp8::testing::synthetic()));
   const auto old = loaded.backend->build(spec_of(fp8), fixed(1088, 1920), progress);
   REQUIRE_FALSE(old);
@@ -164,7 +164,7 @@ TEST_CASE("CUDA backend: SPAN reuses the same mask with a new background",
   REQUIRE(loaded.backend != nullptr);
   if (!loaded.backend->capabilities().span_fp16_cutlass) SKIP("device without native FP16 SPAN");
   const Scratch scratch;
-  const fs::path model = scratch.root / "tuiles.span8";
+  const fs::path model = scratch.root / "tiles.span8";
   auto package = gpu::span_fp8::testing::synthetic(0.F, 2);
   package.fp16 = true;
   std::ranges::fill(package.pixel.bias, 0.125F);

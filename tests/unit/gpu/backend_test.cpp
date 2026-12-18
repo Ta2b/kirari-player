@@ -41,7 +41,7 @@ static_assert(std::is_abstract_v<TensorBuffer> && std::has_virtual_destructor_v<
 namespace {
 
 std::unexpected<Refusal> refuse(RefusalCode code) {
-  return std::unexpected(Refusal{code, "factice"});
+  return std::unexpected(Refusal{code, "fake"});
 }
 
 // Dummy kernels: each operation refuses, like a port that has implemented nothing.
@@ -87,7 +87,7 @@ class StubBackend final : public Backend {
  public:
   explicit StubBackend(const BackendInit& init) : init_(init) {}
 
-  BackendCaps capabilities() const override { return {.name = "factice"}; }
+  BackendCaps capabilities() const override { return {.name = "fake"}; }
   DeviceMatch match(const DeviceUuid& render) const override {
     if (init_.render == nullptr) return DeviceMatch::Unknown;
     return render == init_.render->uuid ? DeviceMatch::Same : DeviceMatch::Different;

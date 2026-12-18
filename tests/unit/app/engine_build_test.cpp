@@ -29,7 +29,7 @@ std::expected<gpu::Artifact, Refusal> wait_result(EngineBuild& build) {
     if (std::optional<std::expected<gpu::Artifact, Refusal>> result = build.result()) return *result;
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
-  return std::unexpected(Refusal{RefusalCode::Cancelled, "délai du test"});
+  return std::unexpected(Refusal{RefusalCode::Cancelled, "test timeout"});
 }
 
 }  // namespace

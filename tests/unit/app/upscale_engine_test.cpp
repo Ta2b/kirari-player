@@ -15,7 +15,7 @@ TEST_CASE("upscaling: each catalog model has its engine and its variant", "[app]
   CHECK(upscale_engine(kLightSpanModel) == UpscaleEngine::ArtCnn);
   for (std::size_t i = 0; i < 4; ++i)
     CHECK(upscale_engine(kSpanCatalogue.at(i)) == UpscaleEngine::AnimeJaNai);
-  CHECK_FALSE(upscale_engine("un_essai.onnx"));
+  CHECK_FALSE(upscale_engine("a_trial.onnx"));
 
   CHECK(upscale_engine_model(UpscaleEngine::Anime4k, 1, false) == kAnime4kQuality);
   CHECK(upscale_engine_model(UpscaleEngine::ArtCnn, 0, true) == kLightestSpanModel);

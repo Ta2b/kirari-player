@@ -199,7 +199,7 @@ TEST_CASE("exact seek: audio and subtitle packets of the new epoch, from the key
   for (std::size_t k = 1; k < audio_packets.size(); ++k) {
     CHECK(audio_packets[k].pts_us == audio_packets[k - 1].pts_us + 20'000);
   }
-  REQUIRE(sub_packets.size() == 1);  // "Trois" at 900 ms; "Deux" (500-800 ms) is over
+  REQUIRE(sub_packets.size() == 1);  // "Three" at 900 ms; "Two" (500-800 ms) is over
   CHECK(sub_packets[0].epoch == 1);
   CHECK(sub_packets[0].pts_us == 900'000);
 }
