@@ -1,7 +1,7 @@
 // Per-node parity, on the model of llama.cpp's test-backend-ops: each native kernel (SPAN, RIFE, warp,
 // TemporalFix, GMFSS) is compared with its reference (CPU in double) by the same measure, the normalized
 // squared error NMSE = Σ (got − want)² / Σ want², under a threshold specific to the node. The cases carry the
-// [parite] tag: `kirari_backend_cuda_tests "[parite]"` runs them all on a CUDA machine, and the CTest test
+// [parity] tag: `kirari_backend_cuda_tests "[parity]"` runs them all on a CUDA machine, and the CTest test
 // "parite: noeuds natifs" does the same. Each measurement is also written to the test's log (INFO) and to the
 // KIRARI_PARITE_REPORT report, one TSV row per node, to track the margins from one version to the next.
 #pragma once

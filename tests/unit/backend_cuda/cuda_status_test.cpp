@@ -5,7 +5,7 @@
 namespace kirari::gpu::cuda {
 
 TEST_CASE("CUDA : une erreur collante est un appareil perdu, les autres un appel refusé",
-          "[backend_cuda][cuda][sans_gpu]") {
+          "[backend_cuda][cuda][no_gpu]") {
   CHECK(sticky(cudaErrorIllegalAddress));
   CHECK(sticky(cudaErrorLaunchFailure));
   CHECK(sticky(cudaErrorLaunchTimeout));
@@ -31,7 +31,7 @@ TEST_CASE("CUDA : aucune erreur en attente dans un processus neuf", "[backend_cu
 }
 
 TEST_CASE("CUDA : l'erreur collante de l'essai est conservée sans état runtime ni flux",
-          "[backend_cuda][cuda][sans_gpu]") {
+          "[backend_cuda][cuda][no_gpu]") {
   CHECK(trial_cuda_refusal(cudaErrorIllegalAddress, "essai").code == RefusalCode::DeviceLost);
   CHECK(trial_cuda_refusal(cudaErrorLaunchTimeout, "essai").code == RefusalCode::DeviceLost);
   CHECK(drain_trial(nullptr, "aucun flux"));

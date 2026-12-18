@@ -76,7 +76,7 @@ Nothing is measured at load time. A layer takes, in order:
 4. the deduced choice of the family (`tune/deduced.h`, deduced, not measured).
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
-startup which table is in use. The hidden test `[.releve_table]` (`table_capture_test.cpp`) captures the table of
+startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
 a card in one command, with each playback network built under the full autotuner. A GPU submission stays under
 2 s, the amdgpu and Windows timeout before a device reset: the gate runs a network in slices
 (`NetEngine::run_stepwise`), the autotuner bounds the passes per submission (`time_passes`), and nothing is
@@ -144,7 +144,7 @@ measured on a Radeon 860M under Windows).
 - `KIRARI_AB_VK_PIPELINE_STATS=1`: each Vulkan pipeline logs its compiler statistics
   (`VK_KHR_pipeline_executable_properties`: registers, local and shared memory) with its specialization
   constants.
-- Off-card machine code audit (`[.isa_audit]`, `[.isa_audit_candidats]`, `tools/vk/isa_audit.py`): the same
+- Off-card machine code audit (`[.isa_audit]`, `[.isa_audit_candidates]`, `tools/vk/isa_audit.py`): the same
   statistics for every playback pipeline and every candidate of the large layers, compiled without a card by
   ACO (Mesa's amdgpu shim: RDNA 2 to 4) and brw (Intel shim: Xe-LP, Arc A, Xe2). These numbers rule out a
   register spill; they do not rank two choices.
@@ -160,7 +160,7 @@ upscaling, interpolation, in that priority order); `--one-lane` brings it back t
 Under Vulkan, the backend adopts libplacebo's device and takes the second queue of its graphics family,
 otherwise of its compute family (`placebo_open.cpp`). On NVIDIA, the second queue of the compute family costs
 29 % (DistilDRBA) to 49 % (RIFE 4.25) more for the same work than the first, or than the second of the graphics
-family (RTX 4070 Ti, driver 620.85.02, `[.files_banc]`). libplacebo's compute passes (`async_compute`), which are
+family (RTX 4070 Ti, driver 620.85.02, `[.queues_bench]`). libplacebo's compute passes (`async_compute`), which are
 the grade's, stay on its graphics queue: on the compute family they slowed the networks next to them, and
 playback with the grade went from about 35 to 104 fps once they moved (RTX 4070 Ti, ABBA). Compute families
 remain in use for the engines when the graphics family has a single queue (AMD, Intel), where the effect is
@@ -170,7 +170,7 @@ still to be measured.
 
 When the level 2 glue and the head are fused, the block 2 flow is stored apart (4 bytes per point) and the head
 input moves to a stride of 24 (the head recomputes time and zeros); otherwise the interleaved path at a stride of
-32 is used. Bit-identical images (test `[tfix_compact]` of `kirari_backend_cuda_tests`, in `ctest -L parite`).
+32 is used. Bit-identical images (test `[tfix_compact]` of `kirari_backend_cuda_tests`, in `ctest -L parity`).
 
 ## Trials
 

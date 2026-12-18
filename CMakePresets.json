@@ -44,7 +44,7 @@
     },
     {
       "name": "core",
-      "displayName": "Cœur seul via vcpkg (sans lecteur)",
+      "displayName": "Core only through vcpkg (no player)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -79,7 +79,7 @@
     },
     {
       "name": "windows-ci",
-      "displayName": "Windows, construction MSVC et tests sans GPU (CI), vcpkg",
+      "displayName": "Windows, MSVC build and tests without a GPU (CI), vcpkg",
       "inherits": "base",
       "condition": {
         "type": "equals",
@@ -111,7 +111,7 @@
     },
     {
       "name": "windows-rtx",
-      "displayName": "Windows, module CUDA (PC de référence) : windows-release plus CUDA, rien d'autre",
+      "displayName": "Windows, CUDA module (reference PC): windows-release plus CUDA, nothing else",
       "inherits": "windows-release",
       "cacheVariables": {
         "KIRARI_WITH_CUDA": "ON",
@@ -121,7 +121,7 @@
     },
     {
       "name": "linux-prefix",
-      "displayName": "Linux, dépendances du préfixe KIRARI_DEPS_PREFIX",
+      "displayName": "Linux, dependencies from the KIRARI_DEPS_PREFIX prefix",
       "inherits": "prefix",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -129,7 +129,7 @@
     },
     {
       "name": "linux-prefix-cuda",
-      "displayName": "Linux préfixe, noyaux CUDA pour la seule RTX locale (sm_89)",
+      "displayName": "Linux prefix, CUDA kernels for the local RTX only (sm_89)",
       "inherits": "linux-prefix",
       "cacheVariables": {
         "KIRARI_WITH_CUDA": "ON",
@@ -139,7 +139,7 @@
     },
     {
       "name": "linux-prefix-cuda-release",
-      "displayName": "Linux préfixe, CUDA sm_89, optimisé avec symboles (le lecteur de tous les jours)",
+      "displayName": "Linux prefix, CUDA sm_89, optimized with symbols (the everyday player)",
       "inherits": "linux-prefix-cuda",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
@@ -147,7 +147,7 @@
     },
     {
       "name": "linux-prefix-cuda-machine",
-      "displayName": "Linux préfixe, CUDA sm_89, -O3, LTO et x86-64-v3 (le lecteur de la machine NVIDIA, sans effet sur les noyaux GPU)",
+      "displayName": "Linux prefix, CUDA sm_89, -O3, LTO and x86-64-v3 (the NVIDIA machine's player, no effect on the GPU kernels)",
       "inherits": "linux-prefix-cuda",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
@@ -159,7 +159,7 @@
     },
     {
       "name": "linux-prefix-core",
-      "displayName": "Linux, cœur seul (sans lecteur)",
+      "displayName": "Linux, core only (no player)",
       "inherits": "prefix",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -168,7 +168,7 @@
     },
     {
       "name": "linux-prefix-asan",
-      "displayName": "Linux préfixe, ASan et UBSan",
+      "displayName": "Linux prefix, ASan and UBSan",
       "inherits": "linux-prefix",
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
@@ -176,7 +176,7 @@
     },
     {
       "name": "linux-prefix-tsan",
-      "displayName": "Linux préfixe, TSan",
+      "displayName": "Linux prefix, TSan",
       "inherits": "linux-prefix-core",
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "-fsanitize=thread"
@@ -184,7 +184,7 @@
     },
     {
       "name": "linux-prefix-tsan-player",
-      "displayName": "Linux préfixe, lecteur complet sous TSan",
+      "displayName": "Linux prefix, full player under TSan",
       "inherits": "linux-prefix",
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "-fsanitize=thread"
@@ -192,7 +192,7 @@
     },
     {
       "name": "linux-prefix-asan-core",
-      "displayName": "Linux préfixe, cœur sous ASan et UBSan",
+      "displayName": "Linux prefix, core under ASan and UBSan",
       "inherits": "linux-prefix-core",
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
@@ -200,7 +200,7 @@
     },
     {
       "name": "linux-release",
-      "displayName": "Linux, version livrée (préfixe)",
+      "displayName": "Linux, shipped build (prefix)",
       "inherits": "prefix",
       "binaryDir": "${sourceDir}/build/linux-release",
       "condition": {
@@ -218,7 +218,7 @@
     },
     {
       "name": "macos-release",
-      "displayName": "macOS (Apple Silicon), Vulkan par MoltenVK, préfixe KIRARI_DEPS_PREFIX et Homebrew",
+      "displayName": "macOS (Apple Silicon), Vulkan through MoltenVK, KIRARI_DEPS_PREFIX prefix and Homebrew",
       "inherits": "prefix",
       "condition": {
         "type": "equals",
@@ -374,7 +374,7 @@
     },
     {
       "name": "linux-prefix-cuda-hardware",
-      "displayName": "Les tests cachés sur la vraie carte NVIDIA et les modèles installés (ctest -L nvidia|gpu|models)",
+      "displayName": "The hidden tests on the real NVIDIA card and the installed models (ctest -L nvidia|gpu|models)",
       "configurePreset": "linux-prefix-cuda",
       "output": {
         "outputOnFailure": true
@@ -404,7 +404,7 @@
     },
     {
       "name": "windows-rtx",
-      "displayName": "Windows RTX : tous les tests, CUDA compris (ce que le filtre de windows-release exclut)",
+      "displayName": "Windows RTX: all the tests, CUDA included (what the windows-release filter excludes)",
       "configurePreset": "windows-rtx",
       "output": {
         "outputOnFailure": true
@@ -412,7 +412,7 @@
     },
     {
       "name": "windows-rtx-hardware",
-      "displayName": "Windows RTX : les tests cachés sur la vraie carte et les modèles installés (ctest -L nvidia|gpu|models)",
+      "displayName": "Windows RTX: the hidden tests on the real card and the installed models (ctest -L nvidia|gpu|models)",
       "configurePreset": "windows-rtx",
       "output": {
         "outputOnFailure": true
@@ -443,7 +443,7 @@
     },
     {
       "name": "linux-prefix-asan-fuzz",
-      "displayName": "Rejeu du corpus de fuzz sous ASan et UBSan, sur chaque pull request (B28-09)",
+      "displayName": "Replay of the fuzz corpus under ASan and UBSan, on each pull request (B28-09)",
       "configurePreset": "linux-prefix-asan",
       "output": {
         "outputOnFailure": true
@@ -488,7 +488,7 @@
     },
     {
       "name": "linux-prefix-tsan-pr",
-      "displayName": "Lecteur sous TSan, sur chaque pull request : séance, pipeline, étages, audio (P2.40)",
+      "displayName": "Player under TSan, on each pull request: session, pipeline, stages, audio (P2.40)",
       "configurePreset": "linux-prefix-tsan-player",
       "output": {
         "outputOnFailure": true
@@ -546,7 +546,7 @@
     },
     {
       "name": "windows-release-nogpu",
-      "displayName": "Windows, tests de la release sur un runner sans GPU ni Vulkan : la liste de windows-ci",
+      "displayName": "Windows, release tests on a runner without a GPU or Vulkan: the windows-ci list",
       "configurePreset": "windows-release",
       "output": {
         "outputOnFailure": true

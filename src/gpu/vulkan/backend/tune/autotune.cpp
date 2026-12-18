@@ -295,7 +295,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   // ranks its float ranks against it: the deduced choice, which splits K, goes first. DistilDRBA at 1080p,
   // RTX 4070 Ti, fresh cache: 3 × 3 192 → 192 at 30 × 17, ranks "coopmat_acc16 1,2" then "coopmat 1,2", the
   // latter at 192 µs alone and 335 in the engine, against 29 and 68 for the first coopmat
-  // ([.coopmat_grilles_banc], [.drba_fused_banc]). On large grids, the same rule doubled SPAN (19.4 → 38.0 ms
+  // ([.coopmat_grids_bench], [.drba_fused_bench]). On large grids, the same rule doubled SPAN (19.4 → 38.0 ms
   // per pass): it stops there.
   const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
   const std::uint64_t pixels =

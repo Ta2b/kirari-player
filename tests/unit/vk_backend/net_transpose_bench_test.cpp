@@ -3,7 +3,7 @@
 // (net_conv_transpose), the rewrite as one Conv per phase (lower/pass_transpose.cpp) and the single 3 × 3
 // Conv with 4 × 52 channels (fused DepthToSpace). Each Conv takes the autotuner's best candidate, the whole
 // program is timed by its timestamps and its output compared with the interpreter. On request only:
-// "kirari_vk_backend_tests "[.transposee_banc]"".
+// "kirari_vk_backend_tests "[.transposed_bench]"".
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -106,7 +106,7 @@ double timed(NetRig& rig, const DeviceProfile& profile, lw::Graph graph, const s
 
 }  // namespace
 
-TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.transposee_banc]") {
+TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.transposed_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -143,7 +143,7 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
 // Each candidate (direct, Winograd, in float and in packed fp16) of a C → C 3 × 3 after a 1 × 1, from the
 // large grids of SPAN and TemporalFix to the small ones of RIFE, then of the single Conv of a transposed conv
 // C → 4 × 52: the autotuner's medians, node alone (the deduced rule without matrices, tune/deduced.cpp).
-TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_tuiles_banc]") {
+TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_tiles_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -217,7 +217,7 @@ namespace kirari::gpu::vk::test {
 // medians, node alone, the player's default recipes (twins with weights by tiles included). "lecteur" marks
 // what the player takes without a table or cache (deduced choice, then the lowering trial) under the checked
 // strict gate (RIFE, DistilDRBA, TemporalFix: float sums, without cN_wino first), "span" outside it.
-TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grilles_banc]") {
+TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grids_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   if (!rig.target.matrix_units) SKIP("pas de matrices coopératives");
@@ -287,7 +287,7 @@ namespace kirari::gpu::vk::test {
 
 // Each candidate of DistilDRBA's block heads at 1080p: a 3 × 3 with stride 2 that reads the graph's input
 // (NCHW, written by the glues): 109 → 48 at 272 × 480 (block 2), 109 → 64 at 136 × 240 (block 1).
-TEST_CASE("Banc : têtes de bloc de DistilDRBA", "[.drba_tetes_banc]") {
+TEST_CASE("Banc : têtes de bloc de DistilDRBA", "[.drba_heads_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = profile_device(*rig.context);

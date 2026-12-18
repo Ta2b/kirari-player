@@ -249,7 +249,7 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
 }
 
 TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempli",
-          "[backend_cuda][cuda][gmfss][parite]") {
+          "[backend_cuda][cuda][gmfss][parity]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

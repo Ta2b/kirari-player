@@ -207,7 +207,7 @@ void check_warp(const WarpCase& wc) {
 }
 
 TEST_CASE("Backend CUDA : warp et mélange par le mouvement, contre la référence",
-          "[backend_cuda][cuda][parite]") {
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   // Widths of 80 and 120 bytes, off the 32-byte pitch of texture objects: the exact read, up to the output's
   // FP16 rounding.
@@ -234,7 +234,7 @@ TEST_CASE("Backend CUDA : warp exact aux largeurs de 128 et 192 octets (C01-01)"
 // then interpolated; the warp without poses does not change, the warp with poses stays close to the exact
 // reference.
 TEST_CASE("Backend CUDA : warp avec l'instant des poses au flot, près de la référence",
-          "[backend_cuda][cuda][pose_field][parite]") {
+          "[backend_cuda][cuda][pose_field][parity]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   check_warp({.pw = 40,
               .ph = 32,

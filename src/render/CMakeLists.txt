@@ -18,7 +18,7 @@ add_custom_command(
   COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/render_shaders.cpp"
           "-DINPUTS=${render_hooks}" -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_shaders.cmake"
   DEPENDS ${render_hooks} "${CMAKE_CURRENT_SOURCE_DIR}/embed_shaders.cmake"
-  COMMENT "Embarque les hooks du grade"
+  COMMENT "Embeds the grade hooks"
   VERBATIM)
 
 # Anime4K's shaders (render/anime4k.h), copied as is from upstream into third_party/anime4k: embedded
@@ -40,5 +40,5 @@ add_custom_command(
           "-DINPUTS=${anime4k_shaders}" "-DHEADER=render/anime4k_shaders.h"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_shaders.cmake"
   DEPENDS ${anime4k_shaders} "${CMAKE_CURRENT_SOURCE_DIR}/embed_shaders.cmake"
-  COMMENT "Embarque les shaders d'Anime4K"
+  COMMENT "Embeds the Anime4K shaders"
   VERBATIM)

@@ -19,7 +19,7 @@
       ]
     },
     "player": {
-      "description": "Le lecteur complet : médias, rendu, interface",
+      "description": "The full player: media, rendering, interface",
       "dependencies": [
         {
           "name": "ffmpeg",
@@ -112,5 +112,5 @@
   "default-features": [
     "tests"
   ],
-  "description": "Lecteur vidéo anime : upscaling, interpolation et HDR en temps réel"
+  "description": "Anime video player: real-time upscaling, interpolation and HDR"
 }

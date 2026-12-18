@@ -268,7 +268,7 @@ TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_nat
 
 // Per-node parity (node_parity.h): the native FP16 SPAN, sums in f16 then in f32, direct then Winograd,
 // against the FP16 reference of the direct convolutions, on fixed random weights and a random image.
-TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_native][parite]") {
+TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_native][parity]") {
   int device_count = 0;
   cudaDeviceProp props{};
   if (cudaGetDeviceCount(&device_count) != cudaSuccess || device_count == 0 ||

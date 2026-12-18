@@ -3,7 +3,7 @@
 // three queues. The player takes rank 1 of one of libplacebo's families, the GMFSS lanes the next two
 // (app/play/screen/placebo_open.cpp): this bench tells whether one queue costs more than another for the same
 // work.
-//   kirari_vk_backend_tests "[.files_banc]"
+//   kirari_vk_backend_tests "[.queues_bench]"
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -111,7 +111,7 @@ Times rife(VulkanBackend& backend, const fs::path& manifest) {
 
 }  // namespace
 
-TEST_CASE("Files de calcul : le même réseau sur chaque file", "[.files_banc]") {
+TEST_CASE("Files de calcul : le même réseau sur chaque file", "[.queues_bench]") {
   const fs::path models = KIRARI_RIFE_MODEL_DIR;
   if (!fs::is_regular_file(models / "distil_drba_v2_lite.onnx") ||
       !fs::is_regular_file(models / "rife_v4.25.onnx"))

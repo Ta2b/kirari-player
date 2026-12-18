@@ -35,7 +35,7 @@ Principles:
 | `src/gpu` | backends loaded at run time: `vulkan`, `nvidia` (CUDA backend, native kernels) |
 | `src/kernels` | CPU references, the ground truth of the parity tests |
 | other `src/*` | see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
-| `tests/unit/<module>` | Catch2, one executable per module; `ctest -L parite` compares each native kernel with its reference |
+| `tests/unit/<module>` | Catch2, one executable per module; `ctest -L parity` compares each native kernel with its reference |
 | `tools/bench` | ABBA bench (`trt_abba.py`), reference clips (`clips.toml`, `clips.py`) |
 
 ## Architecture: take care

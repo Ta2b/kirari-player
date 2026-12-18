@@ -29,11 +29,11 @@ target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMA
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_PLAYER_EXE="$<TARGET_FILE:kirari>")
 add_dependencies(kirari_app_tests kirari)
 # The build's player already has its modules next to it (kirari_local_modules).
-add_test(NAME "app: ressources locales exactes du lecteur et des modules"
+add_test(NAME "app: exact local resources of the player and modules"
   COMMAND "${CMAKE_COMMAND}" "-Dstage_script=${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake"
     "-Dwork=${CMAKE_CURRENT_BINARY_DIR}/stage-local-asset" -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_local_asset_test.cmake")
-add_test(NAME "e2e: lecture de bout en bout et scénarios de recette" COMMAND kirari_app_tests "[e2e]")
-set_tests_properties("e2e: lecture de bout en bout et scénarios de recette" PROPERTIES TIMEOUT 400 RUN_SERIAL TRUE)
+add_test(NAME "e2e: end-to-end playback and acceptance scenarios" COMMAND kirari_app_tests "[e2e]")
+set_tests_properties("e2e: end-to-end playback and acceptance scenarios" PROPERTIES TIMEOUT 400 RUN_SERIAL TRUE)
 
 
 # The CUDA to Vulkan ring on the real card, hidden in its binary: `ctest -L nvidia` (see

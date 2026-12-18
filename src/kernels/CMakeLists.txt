@@ -39,12 +39,12 @@ target_link_libraries(kirari_kernels_glsl PRIVATE kirari::kernels)
 kirari_set_warnings(kirari_kernels_glsl)
 
 set(KIRARI_KERNELS_GLSL_DIR "${CMAKE_CURRENT_BINARY_DIR}/glsl"
-    CACHE INTERNAL "Dossier de l'en-tête GLSL généré depuis kernels/spec.h")
+    CACHE INTERNAL "Folder of the GLSL header generated from kernels/spec.h")
 add_custom_command(
   OUTPUT "${KIRARI_KERNELS_GLSL_DIR}/kirari_kernels_spec.glsl"
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${KIRARI_KERNELS_GLSL_DIR}"
   COMMAND kirari_kernels_glsl "${KIRARI_KERNELS_GLSL_DIR}/kirari_kernels_spec.glsl"
   DEPENDS kirari_kernels_glsl
-  COMMENT "Constantes de kernels/spec.h pour GLSL"
+  COMMENT "Constants of kernels/spec.h for GLSL"
   VERBATIM)
 add_custom_target(kirari_kernels_glsl_header ALL DEPENDS "${KIRARI_KERNELS_GLSL_DIR}/kirari_kernels_spec.glsl")

@@ -1,6 +1,6 @@
 # Hidden test [.span_b5f48]: the structure of AnimeJaNai's b5f48 SPAN, printed; empty or absent, SKIP.
 set(KIRARI_SPAN_B5F48_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
-    CACHE FILEPATH "SPAN b5f48 d'AnimeJaNai (test caché [.span_b5f48])")
+    CACHE FILEPATH "AnimeJaNai SPAN b5f48 (hidden test [.span_b5f48])")
 kirari_add_unit_tests(gpu_span_fp8 SOURCES forward_test.cpp onnx_weights_test.cpp package_test.cpp
   DEPS kirari::gpu_span_fp8_onnx)
 target_compile_definitions(kirari_gpu_span_fp8_tests PRIVATE KIRARI_SPAN_B5F48_MODEL="${KIRARI_SPAN_B5F48_MODEL}")

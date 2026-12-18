@@ -6,10 +6,10 @@ include(Catch)
 # hardware card), models (SPAN installed on the machine). Outside KIRARI_HARDWARE_TESTS they are not
 # registered: the CI under lavapipe, the release guard and the cap on skipped tests do not see them. The
 # linux-prefix-cuda and windows-rtx presets turn it on.
-option(KIRARI_HARDWARE_TESTS "Enregistrer les tests cachés qui demandent une vraie carte ou des modèles (ctest -L nvidia|gpu|models)" OFF)
+option(KIRARI_HARDWARE_TESTS "Register the hidden tests that need a real card or models (ctest -L nvidia|gpu|models)" OFF)
 # On the reference PC (windows-rtx), a hardware test that skips (missing driver, model not found) is a
 # failure, not a green "Skipped": otherwise, everything turns green with the skipped tests.
-option(KIRARI_HARDWARE_TESTS_STRICT "Un test matériel sauté échoue (le PC de référence)" OFF)
+option(KIRARI_HARDWARE_TESTS_STRICT "A skipped hardware test fails (the reference PC)" OFF)
 function(kirari_add_hardware_tests target label timeout)
   if(NOT KIRARI_HARDWARE_TESTS)
     return()
@@ -37,9 +37,9 @@ else()
   set(KIRARI_TEST_HOME "$ENV{HOME}")
 endif()
 set(KIRARI_ANIMEJANAI_ONNX_DEFAULT "${KIRARI_TEST_HOME}/kirari/models/onnx")
-set(KIRARI_MODELS_DIR "${KIRARI_TEST_HOME}/kirari/models/rife" CACHE PATH "Dossier des RIFE et DistilDRBA ONNX pour les tests de moteurs")
+set(KIRARI_MODELS_DIR "${KIRARI_TEST_HOME}/kirari/models/rife" CACHE PATH "Folder of the RIFE and DistilDRBA ONNX for the engine tests")
 set(KIRARI_ANIMEJANAI_ONNX_DIR "${KIRARI_ANIMEJANAI_ONNX_DEFAULT}"
-    CACHE PATH "Dossier des SPAN ONNX d'AnimeJaNai pour les tests de moteurs")
+    CACHE PATH "Folder of the AnimeJaNai SPAN ONNX for the engine tests")
 # Shared by the split tests and the backend's hardware test (registered before prepare). Keep the old default
 # if the models are stored in the same folder, otherwise prefer the player's layout: models/rife and
 # models/temporalfix side by side.
@@ -52,7 +52,7 @@ set(_kirari_tfix_default "${_kirari_tfix_base}/temporalfix")
 if(IS_DIRECTORY "${_kirari_tfix_parent}/temporalfix")
   set(_kirari_tfix_default "${_kirari_tfix_parent}/temporalfix")
 endif()
-set(KIRARI_TFIX_MODEL_DIR "${_kirari_tfix_default}" CACHE PATH "Dossier des TemporalFix ONNX du lecteur")
+set(KIRARI_TFIX_MODEL_DIR "${_kirari_tfix_default}" CACHE PATH "Folder of the player's TemporalFix ONNX")
 
 # Support shared by the tests that create a Vulkan device (validation layer, main).
 add_subdirectory(support)

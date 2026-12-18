@@ -69,7 +69,7 @@ foreach(kirari_lib IN ITEMS dav1d shaderc lcms2 freetype2 harfbuzz fribidi)
   endif()
 endforeach()
 list(JOIN kirari_lib_versions ", " KIRARI_SYSTEM_LIBS_TEXT)
-message(STATUS "Bibliothèques du système : ${KIRARI_SYSTEM_LIBS_TEXT}")
+message(STATUS "System libraries: ${KIRARI_SYSTEM_LIBS_TEXT}")
 
 # FFmpeg 9.1 (libavformat 63.1 at least), shared LGPL.
 pkg_check_modules(KIRARI_FFMPEG REQUIRED IMPORTED_TARGET
@@ -86,9 +86,9 @@ function(kirari_require_patched name include_dirs header symbol)
   endif()
   if(NOT found)
     message(FATAL_ERROR
-      "${name} : ${header} ne déclare pas ${symbol} (${KIRARI_${name}_HEADER}). Ce n'est pas la bibliothèque "
-      "corrigée du dépôt : construire le préfixe avec tools/deps/linux-from-source.sh (ou "
-      "macos-from-source.sh, ou les ports vcpkg de ports/) et le placer devant celui du système "
+      "${name}: ${header} does not declare ${symbol} (${KIRARI_${name}_HEADER}). This is not the repository's "
+      "patched library: build the prefix with tools/deps/linux-from-source.sh (or "
+      "macos-from-source.sh, or the vcpkg ports of ports/) and put it before the system's "
       "(KIRARI_DEPS_PREFIX, PKG_CONFIG_PATH).")
   endif()
 endfunction()
@@ -167,13 +167,13 @@ if(NOT KIRARI_IMGUI_DIR AND TARGET imgui::imgui)
     target_include_directories(kirari_dep_imgui SYSTEM INTERFACE "${KIRARI_IMGUI_FREETYPE_DIR}")
     target_compile_definitions(kirari_dep_imgui INTERFACE KIRARI_WITH_FREETYPE=1)
   else()
-    message(STATUS "ImGui sans FreeType : les polices CFF2 et variables seront refusées")
+    message(STATUS "ImGui without FreeType: CFF2 and variable fonts will be refused")
   endif()
 else()
   find_path(KIRARI_IMGUI_DIR imgui.cpp PATH_SUFFIXES share/imgui REQUIRED)
   file(STRINGS "${KIRARI_IMGUI_DIR}/imgui.h" KIRARI_IMGUI_VERSION_LINE REGEX "^#define IMGUI_VERSION +\"" LIMIT_COUNT 1)
   if(NOT KIRARI_IMGUI_VERSION_LINE MATCHES "\"${KIRARI_IMGUI_VERSION_WANTED}\"")
-    message(WARNING "Dear ImGui : ${KIRARI_IMGUI_DIR} est en ${KIRARI_IMGUI_VERSION_LINE}, le dépôt fixe ${KIRARI_IMGUI_VERSION_WANTED}")
+    message(WARNING "Dear ImGui: ${KIRARI_IMGUI_DIR} is at ${KIRARI_IMGUI_VERSION_LINE}, the repository pins ${KIRARI_IMGUI_VERSION_WANTED}")
   endif()
   message(STATUS "Dear ImGui : sources de ${KIRARI_IMGUI_DIR}")
   add_library(kirari_imgui STATIC

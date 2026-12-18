@@ -128,7 +128,7 @@ void unlock_placebo_queue(void* context, std::uint32_t family, std::uint32_t ind
 // of the computation, which Mesa drivers hold even on the host). libplacebo creates all the queues of its
 // families and only uses the first of each (queue_count = 1, its default): the backend takes the second of
 // its graphics family, otherwise of its compute family, which the GPU schedules next to the display
-// (preemption, time slices). Graphics first: on NVIDIA (RTX 4070 Ti, driver 620.85.02, [.files_banc]), the
+// (preemption, time slices). Graphics first: on NVIDIA (RTX 4070 Ti, driver 620.85.02, [.queues_bench]), the
 // same network on the second queue of the compute family costs 29 % (DistilDRBA, 0.957 → 1.233 ms) to 49 %
 // (RIFE 4.25, 3.252 → 4.846 ms) more than on the first or on the second of the graphics family. Elsewhere
 // (RADV, ANV, AMD and Intel drivers) the graphics family has only one queue: nothing changes. Under MoltenVK,

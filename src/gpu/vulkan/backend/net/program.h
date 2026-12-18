@@ -99,7 +99,7 @@ struct Target {
   bool matrix_f16_sums_wide = false;
   // Intel Gen12 (Xe-LP, Xe-LPG, Alchemist): 128 registers of 32 bytes per thread, in SIMD8 at best for these
   // kernels. The direct kernel in float sums with four pixels per invocation (tune/deduced.h) spills there on
-  // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidats]); with two
+  // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidates]); with two
   // pixels, never. Xe2 does not spill.
   bool direct_two_pixels = false;
   // Trial KIRARI_AB_VK_F16P_FLUSH: input channels summed in float16 before each flush to float in the direct

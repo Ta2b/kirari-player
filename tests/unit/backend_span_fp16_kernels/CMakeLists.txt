@@ -10,8 +10,8 @@ target_link_libraries(kirari_span_native_kernel_tests PRIVATE
 target_compile_definitions(kirari_span_native_kernel_tests PRIVATE KIRARI_PARITE_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
 kirari_set_warnings(kirari_span_native_kernel_tests)
 catch_discover_tests(kirari_span_native_kernel_tests TEST_PREFIX "span_native_kernels: " DISCOVERY_MODE PRE_TEST)
-# The parity of the native FP16 SPAN (node_parity.h), with that of the other nodes: `ctest -L parite`.
+# The parity of the native FP16 SPAN (node_parity.h), with that of the other nodes: `ctest -L parity`.
 if(KIRARI_HARDWARE_TESTS)
-  add_test(NAME "parite: span natif" COMMAND kirari_span_native_kernel_tests "[parite]")
-  set_tests_properties("parite: span natif" PROPERTIES LABELS "nvidia;parite" TIMEOUT 600 RUN_SERIAL TRUE)
+  add_test(NAME "parity: native span" COMMAND kirari_span_native_kernel_tests "[parity]")
+  set_tests_properties("parity: native span" PROPERTIES LABELS "nvidia;parity" TIMEOUT 600 RUN_SERIAL TRUE)
 endif()

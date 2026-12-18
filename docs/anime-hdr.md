@@ -73,7 +73,7 @@ occlusion boundaries, with no gain over the grade before the warp (main playback
 
 ### Cost, limits and diagnostics
 
-- **Measured cost (RTX 4070 Ti, 4K, `kirari_render_tests "[.mesure][emitters]"`)**: about 0.55 ms with the 3D table;
+- **Measured cost (RTX 4070 Ti, 4K, `kirari_render_tests "[.measure][emitters]"`)**: about 0.55 ms with the 3D table;
   the detector adds less than 0.03 ms (budget < 0.3 ms; pyramid capped at 480 × 270).
 - **HDR10 output only**: on an SDR output or with `--no-hdr-metadata` (without `kwin_match`), `emit_on` is 0 and all
   the pyramid passes return `vec4(0)` at once.

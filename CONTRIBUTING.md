@@ -20,7 +20,7 @@ Code formatting (`clang-format-20`), function complexity ratchet (`check-complex
 ## What You Should Verify Locally (and Note in Your PR)
 
 - **Real GPU:** CI runs on software Vulkan (`lavapipe`). Visually verify pipeline changes (upscaling, interpolation, grading) on real hardware in both playback and export.
-- **CUDA parity:** native kernel parity tests (`ctest -L parite`) require an NVIDIA GPU (`linux-prefix-cuda`).
+- **CUDA parity:** native kernel parity tests (`ctest -L parity`) require an NVIDIA GPU (`linux-prefix-cuda`).
 - **HDR output:** verify PQ HDR10 output on a real HDR display (Windows and/or Linux Wayland/KDE).
 - **Performance:** report frame times and dropped frames (`--stats=FILE`) before and after.
 - **Settings compatibility:** older `play.toml` v2 and `user.toml` files must remain readable (add a round-trip test when removing keys).

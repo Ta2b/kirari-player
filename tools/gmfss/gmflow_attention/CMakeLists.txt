@@ -19,7 +19,7 @@ add_executable(gmflow_attention_vide gmflow_attention_vide.cpp ${gmflow_attentio
 set_target_properties(gmflow_attention_vide PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 target_include_directories(gmflow_attention_vide PRIVATE "${KIRARI_SRC}")
 
-option(KIRARI_BANC_CUDA "Construire le banc CUDA d'une couche d'attention" OFF)
+option(KIRARI_BANC_CUDA "Build the CUDA bench of an attention layer" OFF)
 if(KIRARI_BANC_CUDA)
   # The reference PC (RTX 4070 Ti): sm 8.9, unless -DCMAKE_CUDA_ARCHITECTURES=…
   if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)

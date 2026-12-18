@@ -284,7 +284,7 @@ TEST_CASE("émetteurs HDR : la même scène monte pareil en 1080p, 1440p et 4K",
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("mesure : coût GPU 4K du détecteur d'émetteurs", "[.mesure][gpu][emitters]") {
+TEST_CASE("mesure : coût GPU 4K du détecteur d'émetteurs", "[.measure][gpu][emitters]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);

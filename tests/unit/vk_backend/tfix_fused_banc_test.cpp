@@ -2,7 +2,7 @@
 // the window over seven images encoded once, and the encoder of one image, at half size and at full size; the
 // dispatch profile of the networks in the log, to compare with the CUDA graph node by node of the cross
 // bench.
-//   kirari_vk_backend_tests "[.tfix_fused_banc]"
+//   kirari_vk_backend_tests "[.tfix_fused_bench]"
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -63,7 +63,7 @@ double timed(VulkanBackend& backend, Engine& engine, std::span<const Tensor> inp
 
 }  // namespace
 
-TEST_CASE("TemporalFix fusionné : temps de la fenêtre à 1920 × 1080", "[.tfix_fused_banc]") {
+TEST_CASE("TemporalFix fusionné : temps de la fenêtre à 1920 × 1080", "[.tfix_fused_bench]") {
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix absent : " << model.string());
   const bool half = GENERATE(true, false);

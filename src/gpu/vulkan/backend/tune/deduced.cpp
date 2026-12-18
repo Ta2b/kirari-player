@@ -99,7 +99,7 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
                                   std::uint64_t pixels, std::uint32_t channels, std::uint32_t stride) {
   // Cooperative matrices on a small grid (at most detail::kMatrixSplitMaxPixels output pixels, 64 input
   // channels at least): two M tiles, two subgroups, two output tiles per group, rather than the K split
-  // first. DistilDRBA at 1080p, strict gate, RTX 4070 Ti ([.drba_fused_banc], µs per layer): 192 → 192 at 30
+  // first. DistilDRBA at 1080p, strict gate, RTX 4070 Ti ([.drba_fused_bench], µs per layer): 192 → 192 at 30
   // × 17, 68 → 33; 128 → 128 at 60 × 34, 45 → 27; 96 → 96 at 120 × 68, 87 → 31; the network 2.53 → 2.07 ms at
   // a single instant, fused RIFE 4.25 6.57 → 5.83 ms. TemporalFix + SPAN + RIFE chain in playback, fresh
   // cache: unchanged (RIFE 7.05 → 6.91 ms). From 128 channels on a very small image (kHaloSplitMaxElements),
@@ -107,7 +107,7 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
   // the whole window in shared memory, two groups per pixel tile that share the output channels (fuller
   // grid). DistilDRBA at 1080p, RTX 4070 Ti, in playback, fresh cache, ABBA of eight passes: 2.25 → 1.99 ms
   // (body 128 → 128 at 60 × 34 and 192 → 192 at 30 × 17, 0.385 and 0.321 → 0.356 and 0.223 ms for nine);
-  // bench [.drba_fused_banc] 2.13 → 1.56 ms at a single instant.
+  // bench [.drba_fused_bench] 2.13 → 1.56 ms at a single instant.
   if (stride > 1) {
     if (const KernelChoice* c = strided_halo(target, candidates, pixels, channels)) return c;
   } else {
@@ -131,7 +131,7 @@ const KernelChoice* matrix_choice(const Target& target, std::span<const KernelCh
   // accelerate AI applications on RDNA 3 using WMMA") and no separate throughput is advertised for them
   // (deduced, not measured), but ACO spills 181 VGPRs at 64 channels, 41 at 48 and 70 on RIFE's 2 × 2 from 32
   // to 52 channels, against none in float sums (navi31 and gfx1150, Mesa 25.2.8, null device,
-  // [.isa_audit_candidats]). RDNA 4 does not spill: unchanged.
+  // [.isa_audit_candidates]). RDNA 4 does not spill: unchanged.
   if (target.matrix_units && pixels > detail::kMatrixSplitMaxPixels && channels >= kMatrixBigMinChannels) {
     using T = std::array<std::uint32_t, 8>;
     if (target.matrix_f16_sums_wide) {
@@ -147,7 +147,7 @@ const KernelChoice* tiled_choice(std::span<const KernelChoice> candidates, std::
                                  std::uint32_t channels, std::uint32_t outputs) {
   // Conv by tiles in shared memory (net_conv.glsl, KIRARI_CONV_TILED, float sums). Measured without matrices
   // (RTX 4070 Ti with --vk-no-matrix, against the earlier Winograd and direct kernel). Small grids,
-  // DistilDRBA at 1080p ([.drba_fused_banc], strict gate, µs per layer): 192 → 192 at 30 × 17, 107 → 40 with
+  // DistilDRBA at 1080p ([.drba_fused_bench], strict gate, µs per layer): 192 → 192 at 30 × 17, 107 → 40 with
   // four quads and eight K slices; 128 → 128 at 60 × 34, 145 → 62 with eight quads on 128 invocations; 96 →
   // 96 at 120 × 68, 215 → 92; ConvTranspose of the block ends, 103 → 38, 149 → 81, 420 → 190. Large grids,
   // TemporalFix + SPAN + RIFE 4.25 chain in playback (fresh cache, ms per pass): two quads per invocation;
@@ -200,7 +200,7 @@ const KernelChoice* direct_choice(const Target& target, std::span<const KernelCh
       return find(candidates, "direct_f16p", std::array<std::uint32_t, 2>{quads, 64});
     return find(candidates, "direct_f16p", std::array<std::uint32_t, 3>{quads, 64, pixels_per_invocation});
   };
-  // Measured without matrices (RTX 4070 Ti with --vk-no-matrix, bench [.wino_tuiles_banc], µs; direct_f16p at
+  // Measured without matrices (RTX 4070 Ti with --vk-no-matrix, bench [.wino_tiles_bench], µs; direct_f16p at
   // 1, 2 and 4 pixels, winograd_f16p): 3 × 3 64 → 64 at 540 × 960, 3,904, 8,004, 2,670, 4,442; 32 → 32 at 540
   // × 960, 634, 2,156, 654, 1,441; 64 → 64 at 136 × 240, 228, 599, 457, 935; 128 → 128 at 68 × 120, 433,
   // 1,175, 3,226, 212. Two pixels store their sums in local memory on NVIDIA (160 bytes,

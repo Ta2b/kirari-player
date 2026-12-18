@@ -33,5 +33,5 @@ if(CMAKE_CUDA_COMPILER)
   target_compile_options(gmflow_mlp_banc PRIVATE
     $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo --ptxas-options=--warn-on-spills>)
 else()
-  message(STATUS "gmflow_mlp_banc : pas de nvcc, seul gmflow_mlp_vide est construit")
+  message(STATUS "gmflow_mlp_banc: no nvcc, only gmflow_mlp_vide is built")
 endif()

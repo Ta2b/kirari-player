@@ -7,7 +7,7 @@
 
 namespace kirari::core {
 
-TEST_CASE("Réservoir : sous la capacité, tout est gardé", "[core][profil]") {
+TEST_CASE("Réservoir : sous la capacité, tout est gardé", "[core][profile]") {
   SampleReservoir<float> reservoir(8);
   for (int i = 0; i < 5; ++i) reservoir.add(static_cast<float>(i));
   CHECK(reservoir.kept().size() == 5);
@@ -15,7 +15,7 @@ TEST_CASE("Réservoir : sous la capacité, tout est gardé", "[core][profil]") {
   CHECK(reservoir.total() == 10.0);
 }
 
-TEST_CASE("Réservoir : au-delà, la fin de la lecture compte autant que le début", "[core][profil]") {
+TEST_CASE("Réservoir : au-delà, la fin de la lecture compte autant que le début", "[core][profile]") {
   // A first half at 1 ms, a second at 3 ms (the warm-up): the sample sees both.
   SampleReservoir<float> reservoir(1000);
   for (int i = 0; i < 100000; ++i) reservoir.add(i < 50000 ? 1.0F : 3.0F);

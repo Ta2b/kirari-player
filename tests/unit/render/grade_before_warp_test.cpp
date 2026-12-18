@@ -301,7 +301,7 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
 // Real frames: the shots of data/calibration/calibration.mkv, cut into kSide × kSide by
 // tools/grade/warp_stills.sh (raw 8-bit RGB, one after the other), in the temporary folder. Without them,
 // skipped.
-TEST_CASE("mesure : grade avant le warp sur les plans de calibration", "[.mesure]") {
+TEST_CASE("mesure : grade avant le warp sur les plans de calibration", "[.measure]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-warp-stills.rgb";
   std::ifstream in(file, std::ios::binary);
   if (!in) SKIP("pas de " + file.string() + " : lancer tools/grade/warp_stills.sh");

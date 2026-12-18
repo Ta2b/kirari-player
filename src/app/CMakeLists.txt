@@ -117,7 +117,7 @@ foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bol
             -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
     DEPENDS "${PROJECT_SOURCE_DIR}/third_party/gandhi-sans/GandhiSans-${kirari_name}.otf"
             "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
-    COMMENT "Embarque third_party/gandhi-sans/GandhiSans-${kirari_name}.otf"
+    COMMENT "Embeds third_party/gandhi-sans/GandhiSans-${kirari_name}.otf"
     VERBATIM)
 endforeach()
 # The displays' EDID under Windows (display_edid.cpp): SetupAPI. The registry and SHChangeNotify of the
@@ -162,20 +162,20 @@ endif()
 # The version, the releases repository and the updates' public key (updater.h); the key is given at
 # configuration time (-DKIRARI_UPDATE_PUBKEY=<64 hexadecimal digits> for another key). The matching private
 # key lives outside the repository, on the signing machine.
-set(KIRARI_UPDATE_PUBKEY "c09703350d91e8a6ebdb815bf27ec8b662e301c954aed52568da164258d45088" CACHE STRING "Clé publique Ed25519 (hexadécimal) des mises à jour")
+set(KIRARI_UPDATE_PUBKEY "c09703350d91e8a6ebdb815bf27ec8b662e301c954aed52568da164258d45088" CACHE STRING "Ed25519 public key (hexadecimal) of the updates")
 # The backup key: a manifest signed by it is trusted too, and may revoke the active one (revoked_keys). Its
 # private key stays offline, never in the CI.
-set(KIRARI_UPDATE_PUBKEY_BACKUP "5300ff802baa8ad547045edf4a02bf469e5837cc7ae7eee1b39980c876880e2a" CACHE STRING "Clé publique Ed25519 de secours (hexadécimal) des mises à jour")
+set(KIRARI_UPDATE_PUBKEY_BACKUP "5300ff802baa8ad547045edf4a02bf469e5837cc7ae7eee1b39980c876880e2a" CACHE STRING "Backup Ed25519 public key (hexadecimal) of the updates")
 # The keys are 64-digit hexadecimal strings, brought to lower case: the player compares them with those the
 # manifests revoke, written in lower case. The backup key may stay empty.
 foreach(kirari_key_var KIRARI_UPDATE_PUBKEY KIRARI_UPDATE_PUBKEY_BACKUP)
   string(TOLOWER "${${kirari_key_var}}" ${kirari_key_var})
   if(${kirari_key_var} AND NOT ${kirari_key_var} MATCHES "^[0-9a-f]+$")
-    message(FATAL_ERROR "${kirari_key_var} : attendu 64 chiffres hexadécimaux")
+    message(FATAL_ERROR "${kirari_key_var}: 64 hexadecimal digits expected")
   endif()
   string(LENGTH "${${kirari_key_var}}" kirari_key_length)
   if(kirari_key_length AND NOT kirari_key_length EQUAL 64)
-    message(FATAL_ERROR "${kirari_key_var} : attendu 64 chiffres hexadécimaux, ${kirari_key_length} reçus")
+    message(FATAL_ERROR "${kirari_key_var}: 64 hexadecimal digits expected, ${kirari_key_length} received")
   endif()
 endforeach()
 # The default releases repository comes from tools/release/versions.env, the only source for the workflows and
@@ -187,12 +187,12 @@ string(REGEX REPLACE "^KIRARI_RELEASE_REPO=" "" kirari_release_repo_default "${k
 if(NOT kirari_release_repo_default)
   message(FATAL_ERROR "KIRARI_RELEASE_REPO absent de tools/release/versions.env")
 endif()
-set(KIRARI_RELEASE_REPO "${kirari_release_repo_default}" CACHE STRING "Dépôt GitHub des releases")
+set(KIRARI_RELEASE_REPO "${kirari_release_repo_default}" CACHE STRING "GitHub repository of the releases")
 # The tag's pre-release suffix ("-rc.1"), set by the release CI: the binary then reports the same version as
 # the tag. Empty for a final release and outside the CI.
-set(KIRARI_VERSION_SUFFIX "" CACHE STRING "Suffixe de préversion de la version (-rc.N), tiré de l'étiquette")
+set(KIRARI_VERSION_SUFFIX "" CACHE STRING "Pre-release suffix of the version (-rc.N), taken from the tag")
 if(KIRARI_VERSION_SUFFIX AND NOT KIRARI_VERSION_SUFFIX MATCHES "^-[0-9A-Za-z.]+$")
-  message(FATAL_ERROR "KIRARI_VERSION_SUFFIX « ${KIRARI_VERSION_SUFFIX} » : attendu -<lettres, chiffres, points>")
+  message(FATAL_ERROR "KIRARI_VERSION_SUFFIX \"${KIRARI_VERSION_SUFFIX}\": -<letters, digits, dots> expected")
 endif()
 # On the only two sources that read them: set on kirari_app, a version change recompiled its 230 units.
 set_property(SOURCE play/system/updater.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -223,13 +223,13 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
 else()
   set(kirari_dev_backend_paths_default ON)
 endif()
-option(KIRARI_DEV_BACKEND_PATHS "Chercher aussi les backends dans l'arbre de construction"
+option(KIRARI_DEV_BACKEND_PATHS "Also look for the backends in the build tree"
        ${kirari_dev_backend_paths_default})
 set(kirari_local_commands)
 set(kirari_local_targets)
 # An expected module that is missing would let kirari load an old module next to it, or Vulkan: refusal.
 if(KIRARI_WITH_CUDA AND NOT TARGET kirari_backend_cuda)
-  message(FATAL_ERROR "KIRARI_WITH_CUDA : la cible kirari_backend_cuda manque")
+  message(FATAL_ERROR "KIRARI_WITH_CUDA: the kirari_backend_cuda target is missing")
 endif()
 foreach(runtime cuda vulkan)
   if(TARGET kirari_backend_${runtime})
