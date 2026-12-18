@@ -1,7 +1,7 @@
 // The attention layers of GMFlow's transformer (the flow of GMFSS Fortuna union's "pair" graph) as the native
 // kernels do them (docs/engines.md): the weights, read by their names in the pair's ONNX by
 // onnx/gmflow_attention_native.h, and the plan that chains the six blocks, which the backend runs to the
-// letter and which tools/gmfss/gmflow_attention_emule.py replays. Without std::expected, because nvcc reads
+// letter and which tools/gmfss/gmflow_attention_emulate.py replays. Without std::expected, because nvcc reads
 // this header in C++20.
 #pragma once
 

@@ -21,7 +21,7 @@ its intel_icd. Its statistics are brw's: Spills, Fills, Scratch Memory Size, Max
 
 This script reads these outputs back and lists: the pipelines that spill their registers or take scratch memory
 (an array indexed by a variable is enough, see net_conv_coopmat.glsl), then those with four waves per SIMD or
-fewer, by number of groups launched. With --candidats, a layer (pattern on its signature) and all its candidates.
+fewer, by number of groups launched. With --candidates, a layer (pattern on its signature) and all its candidates.
 These are compile figures: none says a choice is faster, only that a spill or low occupancy will slow it down.
 """
 
@@ -151,14 +151,14 @@ def report_candidates(paths: list[Path], pattern: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("sorties", nargs="+", type=Path, help="outputs of the test, one per device")
-    parser.add_argument("--vagues", type=int, default=4, help="low occupancy threshold")
+    parser.add_argument("--waves", type=int, default=4, help="low occupancy threshold")
     parser.add_argument("--max", type=int, default=40, help="low occupancy lines at most")
-    parser.add_argument("--candidats", metavar="PATTERN", help="the candidates of a layer ([.isa_audit_candidates])")
+    parser.add_argument("--candidates", metavar="PATTERN", help="the candidates of a layer ([.isa_audit_candidates])")
     args = parser.parse_args()
-    if args.candidats:
-        report_candidates(args.sorties, args.candidats)
+    if args.candidates:
+        report_candidates(args.sorties, args.candidates)
         return 0
-    return report_audit(audit_rows(args.sorties), args.vagues, args.max)
+    return report_audit(audit_rows(args.sorties), args.waves, args.max)
 
 
 if __name__ == "__main__":

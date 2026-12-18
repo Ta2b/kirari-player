@@ -2,8 +2,8 @@
 """Endurance bench: a single player plays episodes one after the other for hours, and memory, VRAM, handles and
 the log are recorded every minute. Linux and Windows, Python only (no package).
 
-  python3 tools/bench/endurance.py --video=EPISODE.mkv --sortie=FOLDER [--heures=8] [--kirari=PATH]
-                                   [--intervalle=60] [-- PLAYER OPTIONS]
+  python3 tools/bench/endurance.py --video=EPISODE.mkv --output=FOLDER [--hours=8] [--kirari=PATH]
+                                   [--interval=60] [-- PLAYER OPTIONS]
 
 The output folder receives 400 links to the same video (ep001.mkv, ep002.mkv...): playback moves on to the next
 episode (next_episode setting in a play.toml of the bench's own), so the chain reopens at each episode, like an
@@ -88,14 +88,14 @@ def pente(points):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--video", required=True, type=Path)
-    parser.add_argument("--sortie", required=True, type=Path)
-    parser.add_argument("--heures", type=float, default=8.0)
-    parser.add_argument("--intervalle", type=float, default=60.0)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--hours", type=float, default=8.0)
+    parser.add_argument("--interval", type=float, default=60.0)
     parser.add_argument("--kirari", default="kirari")
     parser.add_argument("options", nargs="*")
     args = parser.parse_args()
 
-    sortie = args.sortie.resolve()
+    sortie = args.output.resolve()
     episodes = sortie / "episodes"
     reglages = sortie / "reglages"
     lier(args.video.resolve(), episodes)
@@ -105,14 +105,14 @@ def main() -> int:
     commande = [args.kirari, "play", str(episodes / f"ep001{args.video.suffix}"), "--fullscreen", "--no-resume",
                 f"--data-dir={reglages}", *args.options]
     debut = time.monotonic()
-    fin = debut + args.heures * 3600
+    fin = debut + args.hours * 3600
     releves = []
     with open(sortie / "lecteur.txt", "w", encoding="utf-8") as console, \
             open(sortie / "releves.tsv", "w", encoding="utf-8") as tsv:
         tsv.write("secondes\trss_mio\tvram_mio\tpoignees\tjournal_mio\n")
         lecteur = subprocess.Popen(commande, stdin=subprocess.DEVNULL, stdout=console, stderr=subprocess.STDOUT)
         while time.monotonic() < fin and lecteur.poll() is None:
-            time.sleep(args.intervalle)
+            time.sleep(args.interval)
             if lecteur.poll() is not None:
                 break
             try:
@@ -138,8 +138,8 @@ def main() -> int:
     echec = []
     if code is not None:
         echec.append(f"the player stopped by itself (code {code}) after {duree:.2f} h")
-    if duree < args.heures * 0.98:
-        echec.append(f"short run: {duree:.2f} h of {args.heures} h")
+    if duree < args.hours * 0.98:
+        echec.append(f"short run: {duree:.2f} h of {args.hours} h")
     lignes.append("| reading | start | end | slope per hour (after 1 h) | ceiling |")
     lignes.append("|---|---|---|---|---|")
     for colonne, nom in ((1, "rss_mio"), (2, "vram_mio"), (3, "poignees")):

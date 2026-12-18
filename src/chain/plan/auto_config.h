@@ -22,7 +22,7 @@ namespace kirari::app::play {
 // Choosing DistilDRBA by hand stays open.
 inline constexpr bool kDistilDrbaInAuto = false;
 
-// ArtCNN in the Economy and Light tiers: false until the small-card bench (tools/bench/banc_leger.sh,
+// ArtCNN in the Economy and Light tiers: false until the small-card bench (tools/bench/light_bench.sh,
 // docs/engines.md) has shown a better image than Economy (without upscaling) at the same cost. True, Economy
 // upscales with ArtCNN C4F16 instead of playing the source as is, and Light takes ArtCNN C4F32 instead of
 // SPAN (kEconomySpanModel and kLightTierSpanModel, auto_config.cpp). Choosing it by hand in the model list
@@ -30,7 +30,7 @@ inline constexpr bool kDistilDrbaInAuto = false;
 inline constexpr bool kLightSpanInAuto = false;
 
 // Anime4K Fast (anime4k_choice.h) in the Economy tier, preset and Auto: false until the small-card bench
-// (tools/bench/petits_gpu.py, docs/anime4k.md) has shown, on an iGPU, a better image than Economy without
+// (tools/bench/small_gpus.py, docs/anime4k.md) has shown, on an iGPU, a better image than Economy without
 // upscaling, held without a lost frame. True, Economy upscales with it from half the display; it takes
 // precedence over ArtCNN (no network engine to build). Choosing it by hand in the model list stays open.
 inline constexpr bool kAnime4kInAuto = false;

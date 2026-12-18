@@ -64,7 +64,7 @@ std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view ri
 // most (1080p → 4K: 14.7 ms per pass in FP16 on an RTX 4070 Ti, docs/engines.md, against 0.4 ms for the
 // warp), or as soon as the factor reaches ×3 (two frames created per pair, two more SPAN passes against two
 // warps): chosen by hand, or in Auto the highest that the display allows it (order_factor, chain_shape.h).
-// Quality of both orders measured on the bench (tools/bench/qualite/ordre.py): as close to the true frame as
+// Quality of both orders measured on the bench (tools/bench/quality/order.py): as close to the true frame as
 // each other (0.1 dB), the frame created after SPAN 0.5 to 1.3 % less sharp and less "SPAN" (2 to 3 dB more
 // distance from SPAN of the true frame); gain: one SPAN pass per source instead of one per shown frame.
 enum class SpanOrder : std::uint8_t { Auto, Before, After };

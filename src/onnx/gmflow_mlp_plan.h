@@ -1,7 +1,7 @@
 // The MLP of the cross-attention layers of GMFlow's transformer (the flow of GMFSS Fortuna union's "pair"
 // graph) as the native kernel does it (docs/engines.md): the weights of the six layers, read by
 // onnx/gmflow_mlp.h in the pair's ONNX, and their uses at the transformer's two scales, which the backend
-// runs to the letter and which tools/gmfss/gmflow_mlp_emule.py replays. Without std::expected, because nvcc
+// runs to the letter and which tools/gmfss/gmflow_mlp_emulate.py replays. Without std::expected, because nvcc
 // reads this header in C++20.
 #pragma once
 

@@ -1,7 +1,7 @@
 // GMFlow's CNN backbone (the flow of GMFSS Fortuna union's "pair" graph) as the native kernels do it
 // (docs/engines.md): the weights, read by their names in the pair's ONNX by onnx/gmflow_native.h, and the
 // plan that chains them, tensors and a list of operations, which the backend runs to the letter and which
-// tools/gmfss/gmflow_squelette_emule.py replays. Without std::expected, because nvcc reads this header in
+// tools/gmfss/gmflow_backbone_emulate.py replays. Without std::expected, because nvcc reads this header in
 // C++20.
 #pragma once
 
