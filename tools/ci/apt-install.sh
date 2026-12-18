@@ -18,7 +18,7 @@ if [[ -n "${KIRARI_APT_ARCHIVES:-}" ]]; then
 fi
 start=$SECONDS
 sudo apt-get "${retries[@]}" update -qq
-echo "apt-get update : $((SECONDS - start)) s"
+echo "apt-get update: $((SECONDS - start)) s"
 start=$SECONDS
 sudo apt-get "${retries[@]}" install -y -qq "$@"
-echo "apt-get install : $((SECONDS - start)) s"
+echo "apt-get install: $((SECONDS - start)) s"

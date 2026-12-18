@@ -1,32 +1,32 @@
 # Exports the ONNX graphs of DistilDRBA (full flow and half flow) and GMFSS Fortuna Union, and stores them as
-# an artifact. With "publier", also attaches them to a models-interp-<N> release of the releases repository
+# an artifact. With "publish", also attaches them to a models-interp-<N> release of the releases repository
 # ("release" input), from which tools/release/fetch-models.sh takes them for the packages.
 #
 # The graphs are compared with the original network by the script itself: a difference fails the step. The
 # export is reproducible: torch, onnx, onnxruntime and numpy are pinned, and each graph produced must have the
 # fingerprint pinned in tools/release/fetch-models.sh. Another graph (a new version of a tool, intended) is
-# only published with "nouvelle-empreinte" ticked; then update fetch-models.sh in the same change, otherwise
+# only published with "new_checksum" ticked; then update fetch-models.sh in the same change, otherwise
 # the packages refuse it.
 #
 # A published release no longer changes: the tags already shipped pin its files, and rebuilding one of them
 # would fail the fingerprint check. Publishing adds the missing files, skips identical ones and refuses to
 # replace one that differs: a new graph goes into another release ("release" input, models-interp-<N>), which
 # fetch-models.sh names in the same change.
-name: Exporter les modèles d'interpolation
+name: Export the interpolation models
 
 on:
   workflow_dispatch:
     inputs:
-      publier:
-        description: "Joindre les graphes à la release models-interp-1 (écrit sur le dépôt de releases)"
+      publish:
+        description: "Attach the graphs to the models-interp-1 release (writes to the releases repository)"
         type: boolean
         default: false
-      nouvelle-empreinte:
-        description: "Accepter des graphes dont l'empreinte diffère de celle épinglée dans fetch-models.sh"
+      new_checksum:
+        description: "Accept graphs whose checksum differs from the one pinned in fetch-models.sh"
         type: boolean
         default: false
       release:
-        description: "Release où publier (une autre que models-interp-1 pour des graphes nouveaux)"
+        description: "Release to publish to (another one than models-interp-1 for new graphs)"
         type: string
         default: models-interp-1
 
@@ -50,12 +50,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Outils Python
+      - name: Python tools
         run: |
           # Versions and fingerprints frozen in tools/ci/requirements/export-modeles.txt (pip-compile
           # --generate-hashes from export-modeles.in): a wheel changed on the index is refused.
           pip install --require-hashes -r tools/ci/requirements/export-modeles.txt
-      - name: DistilDRBA v2 lite (flot entier et demi-flot)
+      - name: DistilDRBA v2 lite (full flow and half flow)
         run: |
           git clone https://github.com/routineLife1/DistilDRBA "$RUNNER_TEMP/DistilDRBA"
           git -C "$RUNNER_TEMP/DistilDRBA" checkout "$DISTIL_DRBA_COMMIT"
@@ -65,7 +65,7 @@ jobs:
           python -I tools/drba/export_distil_drba.py "$RUNNER_TEMP/DistilDRBA" \
             --weights "$RUNNER_TEMP/DistilDRBA/weights/v2_lite.pkl" --scale 0.5 \
             --out out/distil_drba_v2_lite_s05.onnx
-      - name: GMFSS Fortuna Union en FP16
+      - name: GMFSS Fortuna Union in FP16
         env:
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
@@ -78,16 +78,16 @@ jobs:
           licences=tools/gmfss/licenses
           {
             cat "$licences/ORIGINES.txt"
-            printf '\nEmpreintes SHA-256 des graphes\n\n'
+            printf '\nSHA-256 checksums of the graphs\n\n'
             (cd out && sha256sum gmfss_fortuna_union*.onnx)
             for licence in GMFSS-Fortuna-MIT.txt vs-gmfss-fortuna-MIT.txt GMFlow-Apache-2.0.txt IFNet-RIFE-MIT.txt; do
               printf '\n%s\n\n' "$licence"
               cat "$licences/$licence"
             done
           } > out/gmfss-fortuna-union-notices.txt
-      - name: Empreintes
+      - name: Checksums
         env:
-          NOUVELLE: ${{ inputs.nouvelle-empreinte }}
+          NOUVELLE: ${{ inputs.new_checksum }}
         run: |
           (cd out && sha256sum *.onnx | tee SHA256SUMS)
           # Each graph against its fingerprint pinned in fetch-models.sh ("<sha256> <name>" line).
@@ -95,12 +95,12 @@ jobs:
           while read -r sha name; do
             pinned="$(sed -n "s/^  \"\([0-9a-f]\{64\}\) $name\"$/\1/p" tools/release/fetch-models.sh)"
             if [ "$pinned" != "$sha" ]; then
-              echo "::warning::$name : $sha produit, ${pinned:-rien} épinglé dans fetch-models.sh"
+              echo "::warning::$name: $sha produced, ${pinned:-nothing} pinned in fetch-models.sh"
               ecart=1
             fi
           done < out/SHA256SUMS
           if [ "$ecart" -eq 1 ] && [ "$NOUVELLE" != true ]; then
-            echo "::error::graphes différents de ceux épinglés : relancer avec « nouvelle-empreinte » si c'est voulu"
+            echo "::error::graphs differ from the pinned ones: run again with \"new_checksum\" if this is intended"
             exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -108,18 +108,18 @@ jobs:
           name: modeles-interpolation
           path: out/
           compression-level: 0
-      - name: Release des modèles
-        if: inputs.publier
+      - name: Models release
+        if: inputs.publish
         env:
           KIRARI_RELEASE_REPO: ${{ vars.AJP_RELEASE_REPO || github.repository }}
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN || github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
-          [[ "$RELEASE" =~ ^models-interp-[0-9]+$ ]] || { echo "::error::release « $RELEASE » : models-interp-<N> attendu"; exit 1; }
+          [[ "$RELEASE" =~ ^models-interp-[0-9]+$ ]] || { echo "::error::release \"$RELEASE\": models-interp-<N> expected"; exit 1; }
           gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" >/dev/null 2>&1 \
             || gh release create "$RELEASE" -R "$KIRARI_RELEASE_REPO" --latest=false \
-                 --title "Modèles d'interpolation (DistilDRBA, GMFSS Fortuna Union)" \
-                 --notes "Graphes ONNX exportés par .github/workflows/export-interpolation-models.yml. DistilDRBA (routineLife1, MIT), GMFSS Fortuna Union (98mxr et HolyWu, MIT ; GMFlow, Apache 2.0)."
+                 --title "Interpolation models (DistilDRBA, GMFSS Fortuna Union)" \
+                 --notes "ONNX graphs exported by .github/workflows/export-interpolation-models.yml. DistilDRBA (routineLife1, MIT), GMFSS Fortuna Union (98mxr and HolyWu, MIT; GMFlow, Apache 2.0)."
           present="$(gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" --json assets --jq '.assets[].name')"
           mkdir -p "$RUNNER_TEMP/publie"
           nouveaux=()
@@ -128,10 +128,10 @@ jobs:
             if grep -Fxq -- "$name" <<<"$present"; then
               gh release download "$RELEASE" -R "$KIRARI_RELEASE_REPO" -p "$name" -D "$RUNNER_TEMP/publie" --clobber
               if cmp -s "$file" "$RUNNER_TEMP/publie/$name"; then
-                echo "$name : déjà publié, identique"
+                echo "$name: already published, identical"
                 continue
               fi
-              echo "::error::$name diffère de celui de $RELEASE, qu'épinglent les étiquettes livrées : publier sous une autre release"
+              echo "::error::$name differs from the one in $RELEASE, which shipped tags pin: publish under another release"
               exit 1
             fi
             nouveaux+=("$file")

@@ -453,7 +453,7 @@ void normalize_packed(const SoftSplatParams& p, cudaStream_t stream) {
 
 bool splat_crop_trial(const SoftSplatBatch& batch, int width, int height) {
   static const bool enabled = [] {
-    const char* value = std::getenv("KIRARI_AB_GMFSS_SPLAT_CROP");  // env: banc
+    const char* value = std::getenv("KIRARI_AB_GMFSS_SPLAT_CROP");  // env: bench
     return value != nullptr && std::string_view(value) == "1";
   }();
   return enabled && batch.count == 1 && batch.jobs[0].channels >= 8 && width >= 128 && height >= 96;

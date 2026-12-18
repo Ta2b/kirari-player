@@ -18,22 +18,22 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 # The cases hidden on purpose: benches that print times, measurements without a threshold.
 MANUAL = {
-    ("backend_cuda", "bench"): "banc du backend CUDA, des temps à lire",
-    ("backend_cuda", "banc_croise"): "banc croisé Vulkan contre CUDA à la même charge, des temps à lire",
-    ("vk_backend", "conv_ecritures_banc"): "banc des écritures de convolution, des temps à lire",
-    ("vk_backend", "transposee_banc"): "banc de la transposée, des temps à lire",
-    ("vk_backend", "wino_tuiles_banc"): "banc des tuiles de Winograd, des temps à lire",
-    ("vk_backend", "coopmat_grilles_banc"): "banc de coopmat sur les petites grilles, des temps à lire",
-    ("vk_backend", "drba_fused_banc"): "banc de DistilDRBA fusionné, des temps à lire",
-    ("vk_backend", "files_banc"): "banc des files de calcul, le même réseau sur chaque file, des temps à lire",
-    ("vk_backend", "tfix_fused_banc"): "banc de TemporalFix fusionné, des temps et le profil à lire",
-    ("vk_backend", "drba_tetes_banc"): "banc des têtes de bloc de DistilDRBA, des temps à lire",
-    ("vk_backend", "rife_fused_banc"): "banc du RIFE fusionné, des temps à lire",
-    ("vk_backend", "rife_fused_banc_tailles"): "banc du RIFE fusionné hors des tailles des tables, des temps à lire",
-    ("vk_backend", "isa_audit"): "audit du code machine sous la cale drm-shim de Mesa, des statistiques à lire",
-    ("vk_backend", "isa_audit_candidats"): "audit du code machine de chaque candidat, des statistiques à lire",
-    ("vk_backend", "releve_table"): "relevé d'une table pré-réglée sur la carte du poste, un cache à relire",
-    ("render", "mesure"): "mesures du grade à lire en nits, sans seuil",
+    ("backend_cuda", "bench"): "CUDA backend bench, times to read",
+    ("backend_cuda", "banc_croise"): "cross bench, Vulkan against CUDA at the same load, times to read",
+    ("vk_backend", "conv_ecritures_banc"): "convolution writes bench, times to read",
+    ("vk_backend", "transposee_banc"): "transposed convolution bench, times to read",
+    ("vk_backend", "wino_tuiles_banc"): "Winograd tiles bench, times to read",
+    ("vk_backend", "coopmat_grilles_banc"): "coopmat on small grids bench, times to read",
+    ("vk_backend", "drba_fused_banc"): "fused DistilDRBA bench, times to read",
+    ("vk_backend", "files_banc"): "compute queues bench, the same network on each queue, times to read",
+    ("vk_backend", "tfix_fused_banc"): "fused TemporalFix bench, times and profile to read",
+    ("vk_backend", "drba_tetes_banc"): "DistilDRBA block heads bench, times to read",
+    ("vk_backend", "rife_fused_banc"): "fused RIFE bench, times to read",
+    ("vk_backend", "rife_fused_banc_tailles"): "fused RIFE bench outside the table sizes, times to read",
+    ("vk_backend", "isa_audit"): "machine code audit under Mesa's drm-shim, statistics to read",
+    ("vk_backend", "isa_audit_candidats"): "machine code audit of each candidate, statistics to read",
+    ("vk_backend", "releve_table"): "collection of a preset table on the machine's card, a cache to read back",
+    ("render", "mesure"): "grade measurements to read in nits, without a threshold",
 }
 
 CASE = re.compile(r"\b(?:TEST_CASE|TEST_CASE_METHOD|TEMPLATE_TEST_CASE|SCENARIO)\s*\((.*?)\)\s*\{", re.S)
@@ -99,19 +99,19 @@ def main():
                 seen_manual.add((module, name))
                 continue
             if name not in launched:
-                errors.append(f"tests/unit/{module} : [.{name}] n'est enregistré nulle part "
-                              f"(kirari_add_hardware_tests, ou MANUAL de {os.path.basename(__file__)})")
+                errors.append(f"tests/unit/{module}: [.{name}] is registered nowhere "
+                              f"(kirari_add_hardware_tests, or MANUAL of {os.path.basename(__file__)})")
         for name in sorted(registered - set(tags)):
-            errors.append(f"tests/unit/{module}/CMakeLists.txt : le groupe « {name} » n'a aucun TEST_CASE")
+            errors.append(f"tests/unit/{module}/CMakeLists.txt: group \"{name}\" has no TEST_CASE")
     for module, name in sorted(set(MANUAL) - seen_manual):
         if not os.path.isdir(os.path.join(ROOT, "tests", "unit", module)):
             continue  # the whole module is gone (or a trial repository of test-ci-scripts.sh)
-        errors.append(f"MANUAL : [.{name}] n'existe plus dans tests/unit/{module}, l'entrée est à retirer")
+        errors.append(f"MANUAL: [.{name}] no longer exists in tests/unit/{module}, remove the entry")
     for error in errors:
         print(f"::error::{error}", file=sys.stderr)
     if errors:
         return 1
-    print("tests cachés : chacun enregistré, lancé par un workflow ou gardé à la main pour sa raison")
+    print("hidden tests: each registered, run by a workflow or kept manual for its reason")
     return 0
 
 

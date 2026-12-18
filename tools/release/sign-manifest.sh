@@ -22,9 +22,9 @@ set -euo pipefail
 
 revoke=()
 while [ $# -gt 0 ] && [ "$1" = --revoke ]; do
-  [ $# -ge 2 ] || { echo "--revoke : clé publique attendue" >&2; exit 2; }
+  [ $# -ge 2 ] || { echo "--revoke: public key expected" >&2; exit 2; }
   hex=$(printf '%s' "$2" | tr 'A-F' 'a-f')
-  [[ "$hex" =~ ^[0-9a-f]{64}$ ]] || { echo "--revoke : $2 n'est pas une clé publique de 64 chiffres hexadécimaux" >&2; exit 2; }
+  [[ "$hex" =~ ^[0-9a-f]{64}$ ]] || { echo "--revoke: $2 is not a public key of 64 hexadecimal digits" >&2; exit 2; }
   revoke+=("$hex")
   shift 2
 done
@@ -59,5 +59,5 @@ out="$dir/manifest.toml"
 } > "$out"
 
 "$(dirname "$0")/sign-file.sh" "$out"
-echo "manifeste : $out"
-echo "signature : $out.sig"
+echo "manifest: $out"
+echo "signature: $out.sig"

@@ -11,8 +11,8 @@ months_fr='janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septe
 months="$months_en|$months_fr"
 pattern="(//|#|/\\*).*(Tatoub|\\b[0-3][0-9]/[01][0-9]/20[0-9]{2}\\b|\\b($months) 20[0-9]{2}\\b)"
 if found="$(git grep -n -I -i -E "$pattern" -- src)"; then
-  echo "commentaire avec un nom ou une date (P5.37) :" >&2
+  echo "comment with a name or a date:" >&2
   echo "$found" >&2
   exit 1
 fi
-echo "commentaires : ni nom ni date"
+echo "comments: no name, no date"

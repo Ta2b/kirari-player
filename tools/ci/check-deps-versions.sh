@@ -14,12 +14,12 @@ while read -r name url ref commit; do
   other="$(deps_of tools/deps/macos-from-source.sh | awk -v n="$name" '$1 == n {print $3, $4}')"
   [[ -z "$other" || "$other" == "$ref $commit" ]] && continue
   # macOS is set aside (no longer built by CI or releases): a drift is reported without blocking.
-  echo "::warning::$name : $ref $commit sous Linux, $other sous macOS (macOS délaissé : non bloquant)" >&2
+  echo "::warning::$name: $ref $commit on Linux, $other on macOS (macOS set aside: not blocking)" >&2
 done < <(deps_of tools/deps/linux-from-source.sh)
 for port in libplacebo libass; do
   commit="$(deps_of tools/deps/linux-from-source.sh | awk -v n="$port" '$1 == n {print $4}')"
   if ! grep -q "REF $commit" "ports/$port/portfile.cmake"; then
-    echo "$port : le port vcpkg (ports/$port/portfile.cmake) n'est pas au commit $commit du préfixe Linux" >&2
+    echo "$port: the vcpkg port (ports/$port/portfile.cmake) is not at commit $commit of the Linux prefix" >&2
     bad=1
   fi
 done
@@ -42,13 +42,13 @@ for vcpkg_name, deps_name in wanted.items():
     got = overrides.get(vcpkg_name, {}).get("version")
     # vcpkg writes the Vulkan headers with four fields (1.4.363.0) where the tag has three.
     if got is None or (got != expected and got != expected + ".0"):
-        print(f"{vcpkg_name} : vcpkg.json overrides = {got}, tools/deps/linux-from-source.sh = {expected}", file=sys.stderr)
+        print(f"{vcpkg_name}: vcpkg.json overrides = {got}, tools/deps/linux-from-source.sh = {expected}", file=sys.stderr)
         bad = True
 # A local port takes precedence over the manifest's override. Keep both spdlog references aligned.
 spdlog = json.load(open("ports/spdlog/vcpkg.json"))
 pin = overrides.get("spdlog", {})
 if (spdlog["version-semver"], spdlog.get("port-version", 0)) != (pin.get("version"), pin.get("port-version", 0)):
-    print("spdlog : ports/spdlog/vcpkg.json et l'override Windows ne fixent pas la même version", file=sys.stderr)
+    print("spdlog: ports/spdlog/vcpkg.json and the Windows override do not pin the same version", file=sys.stderr)
     bad = True
 sys.exit(1 if bad else 0)
 PY
@@ -59,11 +59,11 @@ fi
 tag="$(deps_of tools/deps/linux-from-source.sh | awk '$1 == "libplacebo" {print $3}')"
 version="${tag#v}"
 grep -q "\"version\": \"$version\"" ports/libplacebo/vcpkg.json || {
-  echo "libplacebo : ports/libplacebo/vcpkg.json n'est pas à la version $version" >&2
+  echo "libplacebo: ports/libplacebo/vcpkg.json is not at version $version" >&2
   bad=1
 }
 grep -q "libplacebo>=${version%.*}" cmake/Dependencies.cmake || {
-  echo "libplacebo : cmake/Dependencies.cmake n'exige pas libplacebo>=${version%.*}" >&2
+  echo "libplacebo: cmake/Dependencies.cmake does not require libplacebo>=${version%.*}" >&2
   bad=1
 }
 # cmake/Dependencies.cmake: the find_package minimums and the ImGui version it expects follow DEPS.
@@ -74,20 +74,20 @@ for pair in "tomlplusplus:tomlplusplus" "spdlog:spdlog" "SDL3:sdl3"; do
   want="$(sed -n -E "s/^find_package\($package ([0-9.]+) .*/\1/p" cmake/Dependencies.cmake)"
   # The minimum is a prefix of the pinned version (3.4 for 3.4.0, 3.4.20 for 3.4.20).
   if [[ -z "$want" || "$have" != "$want"* ]]; then
-    echo "$package : cmake/Dependencies.cmake exige '$want', DEPS fixe '$have'" >&2
+    echo "$package: cmake/Dependencies.cmake requires '$want', DEPS pins '$have'" >&2
     bad=1
   fi
 done
 imgui="$(sed -n 's/^set(KIRARI_IMGUI_VERSION_WANTED "\([0-9.]*\)").*/\1/p' cmake/Dependencies.cmake)"
 [[ "$imgui" == "$(dep_version imgui)" ]] || {
-  echo "imgui : cmake/Dependencies.cmake attend '$imgui', DEPS fixe '$(dep_version imgui)'" >&2
+  echo "imgui: cmake/Dependencies.cmake expects '$imgui', DEPS pins '$(dep_version imgui)'" >&2
   bad=1
 }
 # meson: versions.env and the hashed requirements state the same version.
 meson="$(sed -n 's/^MESON_VERSION=//p' tools/release/versions.env)"
 grep -q "^meson==$meson " tools/ci/requirements/meson.txt || {
-  echo "meson : tools/ci/requirements/meson.txt n'est pas à la version $meson de versions.env" >&2
+  echo "meson: tools/ci/requirements/meson.txt is not at version $meson of versions.env" >&2
   bad=1
 }
-((bad == 0)) && echo "dépendances : Linux, macOS et les ports du dépôt aux mêmes références"
+((bad == 0)) && echo "dependencies: Linux, macOS and the repository's ports at the same references"
 exit "$bad"

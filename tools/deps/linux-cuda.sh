@@ -4,7 +4,7 @@
 # from TensorRT. Usage: linux-cuda.sh <folder>.
 set -euo pipefail
 
-dir="${1:?usage : linux-cuda.sh <dossier>}"
+dir="${1:?usage: linux-cuda.sh <folder>}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$root/tools/release/versions.env"
 : "${CUDA_REDIST_SERIES:?}" "${CUDA_REDIST_VERSION:?}" "${CUDA_REDIST_MANIFEST_SHA256:?}"
@@ -16,12 +16,12 @@ downloads="$dir/downloads"
 # --- The CUDA toolkit: the pinned redistrib_<version>.json manifest (versions.env), by its hash. ---
 redist=https://developer.download.nvidia.com/compute/cuda/redist
 cuda="$CUDA_REDIST_VERSION"
-case "$cuda" in "$CUDA_REDIST_SERIES".*) ;; *) echo "CUDA $cuda hors de la série $CUDA_REDIST_SERIES" >&2; exit 1 ;; esac
+case "$cuda" in "$CUDA_REDIST_SERIES".*) ;; *) echo "CUDA $cuda outside the $CUDA_REDIST_SERIES series" >&2; exit 1 ;; esac
 manifest="$downloads/redistrib_$cuda.json"
 curl -fsSL "$redist/redistrib_$cuda.json" -o "$manifest"
 got="$(sha256sum "$manifest" | cut -d' ' -f1)"
 [ "$got" = "$CUDA_REDIST_MANIFEST_SHA256" ] ||
-  { echo "manifeste CUDA $cuda : empreinte $got, attendue $CUDA_REDIST_MANIFEST_SHA256" >&2; exit 1; }
+  { echo "CUDA $cuda manifest: checksum $got, expected $CUDA_REDIST_MANIFEST_SHA256" >&2; exit 1; }
 echo "CUDA $cuda (manifeste redistrib_$cuda.json)"
 
 cuda_root="$dir/cuda"
@@ -40,18 +40,18 @@ for name in sys.argv[2:]:
 EOF
 )"
   if [ -z "$line" ]; then
-    echo "  $names : absent de CUDA $cuda"
+    echo "  $names: not in CUDA $cuda"
     continue
   fi
   read -r component path sha <<<"$line"
   file="$downloads/$(basename "$path")"
   [ -f "$file" ] || curl -fsSL "$redist/$path" -o "$file"
   got="$(sha256sum "$file" | cut -d' ' -f1)"
-  [ "$got" = "$sha" ] || { rm -f "${file:?}"; echo "$component : empreinte $got, attendue $sha" >&2; exit 1; }
+  [ "$got" = "$sha" ] || { rm -f "${file:?}"; echo "$component: checksum $got, expected $sha" >&2; exit 1; }
   tar -xf "$file" -C "$cuda_root" --strip-components=1
   echo "  $component"
 done
-[ -x "$cuda_root/bin/nvcc" ] || { echo "nvcc absent de $cuda_root" >&2; exit 1; }
+[ -x "$cuda_root/bin/nvcc" ] || { echo "nvcc missing from $cuda_root" >&2; exit 1; }
 # CMake (FindCUDAToolkit) looks for lib64; the redist archives provide lib.
 [ -e "$cuda_root/lib64" ] || ln -s lib "$cuda_root/lib64"
 
@@ -61,4 +61,4 @@ if [ -n "${GITHUB_ENV:-}" ]; then
     echo "CUDAToolkit_ROOT=$cuda_root"
   } >>"$GITHUB_ENV"
 fi
-echo "CUDA : $cuda_root"
+echo "CUDA: $cuda_root"

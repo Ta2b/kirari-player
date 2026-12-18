@@ -53,7 +53,7 @@ bool prefetch_global_keys(const Geometry& g) {
   // The 36 × 60 grid (GMFlow at 288 × 480, 540p work) wins on the Ada bench. A 72 × 120 grid loses at
   // matching.
   if (g.h(3) != 36 || g.w(3) != 60) return false;
-  const char* ab = std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH");  // env: banc
+  const char* ab = std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH");  // env: bench
   if (ab != nullptr && std::string_view(ab) == "0") return false;
   int device = 0;
   cudaDeviceProp props{};

@@ -1,13 +1,13 @@
-name: Release rapide (sans tests)
+name: Quick release (no tests)
 
 # The second release path: compile and publish, nothing else. The full path (release.yml on a pushed tag:
 # guard, green ci.yml, rules, tests, smoke test, split) stays the default path and does not change.
 #
-# Actions > Release rapide > Run workflow, on the branch whose last commit is to be published (usually main),
+# Actions > Quick release > Run workflow, on the branch whose last commit is to be published (usually main),
 # with the tag v<VERSION> or v<VERSION>-rc.N (VERSION: project() in CMakeLists.txt). This workflow:
 # 1. sets the tag on this commit, with the workflow token (a tag set this way does not start the full release;
 #      a tag that already exists must name this same commit);
-# 2. starts Release for the tag with "sans_tests", from this branch (its caches stay there): light guard
+# 2. starts Release for the tag with "skip_tests", from this branch (its caches stay there): light guard
 #      (commit
 #      and version of the tag), player packages (CUDA module included) compiled without their tests, then
 #      publication (for a final tag, the signed manifest and "latest").
@@ -17,19 +17,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Étiquette à poser sur ce commit et à publier (v<VERSION> ou v<VERSION>-rc.N)"
+        description: "Tag to set on this commit and publish (v<VERSION> or v<VERSION>-rc.N)"
         required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-rapide-${{ inputs.tag }}
+  group: quick-release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   start:
-    name: Étiquette et lancement de Release
+    name: Tag and start Release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -41,26 +41,26 @@ jobs:
           persist-credentials: false
       # The binary takes its prerelease suffix from the tag: a tag that does not state CMakeLists.txt's
       # version would give a player that gets its version wrong.
-      - name: Version de l'étiquette
+      - name: Tag version
         env:
           TAG: ${{ inputs.tag }}
         run: tools/ci/check-version.sh "$TAG"
-      - name: Étiquette
+      - name: Tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
           if tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" -q .sha 2>/dev/null)"; then
             if [ "$tagged" != "$GITHUB_SHA" ]; then
-              echo "::error::$TAG existe déjà sur $tagged, pas sur ce commit ($GITHUB_SHA) : lancer depuis ce commit-là, ou choisir une autre étiquette"
+              echo "::error::$TAG already exists on $tagged, not on this commit ($GITHUB_SHA): run from that commit, or choose another tag"
               exit 1
             fi
-            echo "$TAG existe déjà sur $GITHUB_SHA"
+            echo "$TAG already exists on $GITHUB_SHA"
           else
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
-            echo "$TAG posée sur $GITHUB_SHA"
+            echo "$TAG set on $GITHUB_SHA"
           fi
-      - name: Release sans tests
+      - name: Release without tests
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -68,5 +68,5 @@ jobs:
           # Run on the branch, not on the tag: a GitHub cache is only visible to the ref that saved it and to
           # main; under the tag, each release started again without vcpkg, sccache or dependencies (57 min for
           # the Windows player, 38 of them vcpkg). The guard still checks that this commit is the tag's.
-          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$TAG" -f sans_tests=true
-          echo "Release lancée sur $TAG sans tests : Actions > Release" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$TAG" -f skip_tests=true
+          echo "Release started on $TAG without tests: Actions > Release" | tee -a "$GITHUB_STEP_SUMMARY"

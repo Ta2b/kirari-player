@@ -18,7 +18,7 @@ set -euo pipefail
 out=$1
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 raw=${UPDATE_KEY:-}
-[ -n "$raw" ] || { echo "::error::secret AJP_UPDATE_KEY absent ou vide"; exit 1; }
+[ -n "$raw" ] || { echo "::error::secret AJP_UPDATE_KEY missing or empty"; exit 1; }
 
 umask 077
 work="$(mktemp -d)"
@@ -40,9 +40,9 @@ found=""
 if printf '%s' "$text" | grep -q -- '-----BEGIN'; then
   header="$(printf '%s' "$text" | grep -o -- '-----BEGIN [A-Z ]*-----' | head -1)"
   case "$header" in
-    *"OPENSSH PRIVATE KEY"*) echo "::error::AJP_UPDATE_KEY est une clé OpenSSH (ssh-keygen) : il faut le fichier de « openssl genpkey -algorithm ed25519 »"; exit 1 ;;
-    *"ENCRYPTED PRIVATE KEY"*) echo "::error::AJP_UPDATE_KEY est chiffrée par un mot de passe : il faut la clé en clair (openssl genpkey sans -aes)"; exit 1 ;;
-    *"PUBLIC KEY"*) echo "::error::AJP_UPDATE_KEY contient la clé PUBLIQUE : il faut la clé privée (BEGIN PRIVATE KEY)"; exit 1 ;;
+    *"OPENSSH PRIVATE KEY"*) echo "::error::AJP_UPDATE_KEY is an OpenSSH key (ssh-keygen): the file from 'openssl genpkey -algorithm ed25519' is needed"; exit 1 ;;
+    *"ENCRYPTED PRIVATE KEY"*) echo "::error::AJP_UPDATE_KEY is encrypted with a password: the plain key is needed (openssl genpkey without -aes)"; exit 1 ;;
+    *"PUBLIC KEY"*) echo "::error::AJP_UPDATE_KEY holds the PUBLIC key: the private key is needed (BEGIN PRIVATE KEY)"; exit 1 ;;
   esac
   printf '%s\n' "$text" > "$work/key.pem"
   if pem_ok "$work/key.pem"; then
@@ -51,37 +51,37 @@ if printf '%s' "$text" | grep -q -- '-----BEGIN'; then
     body="$(printf '%s' "$compact" | sed -e 's/-----BEGIN[A-Z]*-----//' -e 's/-----END[A-Z]*-----//' \
       -e 's/-----BEGINPRIVATEKEY-----//' -e 's/-----ENDPRIVATEKEY-----//')"
     wrap_pem "$body" "$work/key.pem"
-    pem_ok "$work/key.pem" && found="PEM aux sauts de ligne perdus"
+    pem_ok "$work/key.pem" && found="PEM with lost line breaks"
   fi
 # 2. The seed in hexadecimal.
 elif printf '%s' "$compact" | grep -Eq '^[0-9a-fA-F]{64}$'; then
   # PKCS#8 DER prefix of an Ed25519 key, then the seed; without xxd (missing from some images). shellcheck
   # disable=SC2059
   printf "$(printf '302e020100300506032b657004220420%s' "$compact" | sed 's/../\\x&/g')" > "$work/key.der"
-  openssl pkey -inform DER -in "$work/key.der" -out "$work/key.pem" 2>/dev/null && found="graine hexadécimale"
+  openssl pkey -inform DER -in "$work/key.der" -out "$work/key.pem" 2>/dev/null && found="hexadecimal seed"
 # 3. Base64: the whole PEM encoded, or the body alone.
 elif printf '%s' "$compact" | grep -Eq '^[A-Za-z0-9+/=]+$'; then
   if printf '%s' "$compact" | base64 -d > "$work/decoded" 2>/dev/null && grep -q -- '-----BEGIN PRIVATE KEY' "$work/decoded"; then
     tr -d '\r' < "$work/decoded" > "$work/key.pem"
-    pem_ok "$work/key.pem" && found="PEM encodé en base64"
+    pem_ok "$work/key.pem" && found="base64-encoded PEM"
   else
     wrap_pem "$compact" "$work/key.pem"
-    pem_ok "$work/key.pem" && found="corps base64 sans en-têtes"
+    pem_ok "$work/key.pem" && found="base64 body without headers"
   fi
 fi
 
 if [ -z "$found" ]; then
   lines="$(printf '%s\n' "$raw" | wc -l)"
   first="$(printf '%s\n' "$raw" | head -1 | tr -d '\r')"
-  case "$first" in -----*) shown="$first" ;; *) shown="(pas d'en-tête -----BEGIN)" ;; esac
+  case "$first" in -----*) shown="$first" ;; *) shown="(no -----BEGIN header)" ;; esac
   cr=non; printf '%s' "$raw" | grep -q $'\r' && cr=oui
-  echo "::error::AJP_UPDATE_KEY illisible : ${#raw} caractères, $lines ligne(s), CR : $cr, première ligne : $shown. Attendu : le fichier de « openssl genpkey -algorithm ed25519 » (BEGIN PRIVATE KEY), ou sa version « base64 -w0 »."
+  echo "::error::AJP_UPDATE_KEY unreadable: ${#raw} characters, $lines line(s), CR: $cr, first line: $shown. Expected: the file from 'openssl genpkey -algorithm ed25519' (BEGIN PRIVATE KEY), or its 'base64 -w0' form."
   exit 1
 fi
 
 # Only Ed25519 keys fit.
 openssl pkey -in "$work/key.pem" -noout -text 2>/dev/null | grep -qi 'ED25519' \
-  || { echo "::error::AJP_UPDATE_KEY n'est pas une clé Ed25519"; exit 1; }
+  || { echo "::error::AJP_UPDATE_KEY is not an Ed25519 key"; exit 1; }
 
 # The key must be one whose public key the player knows: otherwise it would refuse everything it signs.
 # KIRARI_UPDATE_PUBKEY set: that one only; otherwise the active or backup one of src/app/CMakeLists.txt (the
@@ -95,17 +95,17 @@ else
 fi
 # A public key that cannot be found (CMakeLists.txt rewritten, empty variable) is not "nothing to compare":
 # without it the check says nothing any more, and the signature would go out with any key.
-[ -n "${known[0]}" ] || { echo "::error::la clé publique du lecteur est illisible (KIRARI_UPDATE_PUBKEY, src/app/CMakeLists.txt) : contrôle impossible"; exit 1; }
+[ -n "${known[0]}" ] || { echo "::error::the player's public key is unreadable (KIRARI_UPDATE_PUBKEY, src/app/CMakeLists.txt): cannot check"; exit 1; }
 role=""
 for i in "${!known[@]}"; do
   if [ -n "${known[$i]}" ] && [ "$pub" = "${known[$i]}" ]; then
-    if [ "$i" = 0 ]; then role=active; else role=secours; fi
+    if [ "$i" = 0 ]; then role=active; else role=backup; fi
   fi
 done
 if [ -z "$role" ]; then
-  echo "::error::AJP_UPDATE_KEY ne correspond à aucune clé publique du lecteur : elle donne $pub, le lecteur attend ${known[*]} (KIRARI_UPDATE_PUBKEY, KIRARI_UPDATE_PUBKEY_BACKUP)"
+  echo "::error::AJP_UPDATE_KEY matches no public key of the player: it gives $pub, the player expects ${known[*]} (KIRARI_UPDATE_PUBKEY, KIRARI_UPDATE_PUBKEY_BACKUP)"
   exit 1
 fi
 
 cp "$work/key.pem" "$out"
-echo "clé de signature lue ($found), clé publique $pub ($role)"
+echo "signing key read ($found), public key $pub ($role)"

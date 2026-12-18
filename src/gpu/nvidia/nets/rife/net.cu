@@ -342,7 +342,7 @@ class Net final : public RifeNativeNet {
   // products in another order.
   void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
     if (!ada_ || layer.sums != ConvSums::kF16 || !rn::can_reside(layer, best)) return;
-    const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: banc
+    const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: bench
     if (resident_ab != nullptr && std::strcmp(resident_ab, "0") == 0) return;
     std::string ignored;
     if (!bench.reference(rn::bench_shot(layer, weights), ignored)) return;

@@ -478,7 +478,7 @@ std::expected<void, Refusal> SpanFp8Engine::validate_nets(const span_fp8::Packag
   const int height = static_cast<int>(input_.dims[2]), width = static_cast<int>(input_.dims[3]);
   const bool balanced = weights.channels == span_fp8::kChannels && weights.blocks == span_fp8::kBlocks;
   if (performance_fp16_ == PerformanceFp16::Sharp1) {
-    const char* enable = std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD");  // env: banc
+    const char* enable = std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD");  // env: bench
     if (enable != nullptr && std::string_view(enable) == "0") vertical_winograd = false;
   }
   if (vertical_winograd && weights.sums == SpanNativeSums::F16 &&

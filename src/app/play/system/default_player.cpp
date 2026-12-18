@@ -439,7 +439,7 @@ namespace {
 std::filesystem::path launcher_of(const PlayerPlace& place) {
   std::filesystem::path launcher = place.executable;
   // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  const char* image = std::getenv("APPIMAGE");  // env: lanceur
+  const char* image = std::getenv("APPIMAGE");  // env: launcher
   if (image != nullptr && *image != '\0') launcher = image;
   return launcher;
 }

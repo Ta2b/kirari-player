@@ -19,11 +19,11 @@ check() {
   extra="$(comm -13 <(listed | LC_ALL=C sort) \
     <(cd "$DIR" && find . -type f ! -name PROVENANCE.md ! -name FILES.sha256 | sed 's|^\./||' | LC_ALL=C sort))"
   if [[ -n "$extra" ]]; then
-    echo "third_party/anime4k : fichiers hors de FILES.sha256 :" >&2
+    echo "third_party/anime4k: files outside FILES.sha256:" >&2
     echo "$extra" >&2
     exit 1
   fi
-  echo "third_party/anime4k : $(listed | wc -l) fichiers, sommes exactes"
+  echo "third_party/anime4k: $(listed | wc -l) files, checksums exact"
 }
 
 clone_at() {  # commit dossier
@@ -39,9 +39,9 @@ case "${1:---check}" in
     trap 'rm -rf "$work"' EXIT
     clone_at "$pinned" "$work/anime4k"
     while read -r file; do
-      cmp -s "$DIR/$file" "$work/anime4k/$file" || { echo "$file diffère de l'amont ($pinned)" >&2; exit 1; }
+      cmp -s "$DIR/$file" "$work/anime4k/$file" || { echo "$file differs from upstream ($pinned)" >&2; exit 1; }
     done < <(listed)
-    echo "third_party/anime4k : identique à l'amont au commit $pinned"
+    echo "third_party/anime4k: identical to upstream at commit $pinned"
     ;;
   *)
     work="$(mktemp -d)"
@@ -51,6 +51,6 @@ case "${1:---check}" in
       install -D -m 644 "$work/anime4k/$file" "$DIR/$file"
     done < <(listed)
     (cd "$DIR" && listed | xargs sha256sum > FILES.sha256.new && mv FILES.sha256.new FILES.sha256)
-    echo "third_party/anime4k recopié depuis $1 : mettre à jour PROVENANCE.md et THIRD_PARTY_NOTICES.md"
+    echo "third_party/anime4k copied again from $1: update PROVENANCE.md and THIRD_PARTY_NOTICES.md"
     ;;
 esac

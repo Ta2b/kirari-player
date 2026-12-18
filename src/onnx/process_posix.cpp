@@ -51,9 +51,9 @@ std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int
 // The player's environment, passed on without being read.
 char** inherited_environment() {
 #ifdef __APPLE__
-  return *_NSGetEnviron();  // env: hérité
+  return *_NSGetEnviron();  // env: inherited
 #else
-  return environ;  // env: hérité
+  return environ;  // env: inherited
 #endif
 }
 

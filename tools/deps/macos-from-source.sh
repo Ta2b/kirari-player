@@ -9,7 +9,7 @@ set -euo pipefail
 
 LOCKED=0
 if [[ "${1:-}" == "--locked" ]]; then LOCKED=1; shift; fi
-PREFIX="$(cd "$(dirname "${1:?usage: $0 [--locked] <prefixe> [dossier-de-travail]}")" && pwd)/$(basename "$1")"
+PREFIX="$(cd "$(dirname "${1:?usage: $0 [--locked] <prefix> [work-folder]}")" && pwd)/$(basename "$1")"
 WORK="${2:-$PREFIX/../kirari-deps-src}"
 JOBS="$(sysctl -n hw.ncpu)"
 mkdir -p "$PREFIX" "$WORK"
@@ -43,7 +43,7 @@ for entry in "${BREW_LOCK[@]}"; do
   got="$(brew list --versions "$formula" | tr ' ' '\n' | tail -n +2 | sort -V | tail -1)"
   got="${got%_*}"  # "2.15.0_1": the formula's revision, same source
   if [[ "$got" != "$want" ]]; then
-    echo "Homebrew : $formula $got, relevé $want (BREW_LOCK de $0)" >&2
+    echo "Homebrew: $formula $got, recorded $want (BREW_LOCK of $0)" >&2
     drift=1
   fi
 done
@@ -78,7 +78,7 @@ fetch() {  # nom url ref commit
   git init -q "$dir"
   git -C "$dir" fetch -q --depth 1 "$2" "$4"
   git -C "$dir" checkout -q FETCH_HEAD
-  [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1 : HEAD n'est pas $4" >&2; exit 1; }
+  [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1: HEAD is not $4" >&2; exit 1; }
 }
 
 # A dependency is up to date when its marker carries its signature: its reference, its options and the
@@ -208,4 +208,4 @@ if ! done_marker libass "$signature"; then
   mark libass "$signature"
 fi
 
-echo "Dépendances prêtes dans $PREFIX"
+echo "Dependencies ready in $PREFIX"

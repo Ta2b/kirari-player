@@ -8,7 +8,7 @@ Reads the registry src/app/play/player/trial_options.h (trial options and "(test
 - a missing reference document;
 - a field of ExperimentalSettings (src/app/play/settings/settings.h) that is not in the registry, except the
   settings named in NOT_TRIALS;
-- a KIRARI_AB_ variable read in src/ ("env: banc") missing from the registry, or a registry variable that nothing
+- a KIRARI_AB_ variable read in src/ ("env: bench") missing from the registry, or a registry variable that nothing
   reads any more.
 A date within seven days is reported without failing. --today=YYYY-MM-DD sets the day (the script's trials).
 """
@@ -33,7 +33,7 @@ def read(path):
 def experimental_fields(text):
     block = re.search(r"struct ExperimentalSettings \{(.*?)\n\};", text, re.S)
     if block is None:  # the structure left SETTINGS: the check must not go silent
-        sys.exit(f"::error::{SETTINGS} : struct ExperimentalSettings introuvable")
+        sys.exit(f"::error::{SETTINGS}: struct ExperimentalSettings not found")
     return re.findall(r"^\s*bool (\w+) =", block.group(1), re.M)
 
 
@@ -56,37 +56,37 @@ def main(argv):
     errors, warnings, names = [], [], set()
     for name, kind, until, where in entries:
         if name in names:
-            errors.append(f"{name} : deux fois au registre")
+            errors.append(f"{name}: twice in the registry")
         names.add(name)
         if kind == "Outil":
             if until:
-                errors.append(f"{name} : un outil n'a pas de date")
+                errors.append(f"{name}: a tool has no date")
         elif not until:
-            errors.append(f"{name} : {kind.lower()} sans date de décision")
+            errors.append(f"{name}: {kind.lower()} without a decision date")
         else:
             due = datetime.date.fromisoformat(until)
             if due < today:
-                errors.append(f"{name} : décision attendue le {until} ({where}) : garder par défaut, garder en "
-                              "secours ou supprimer, ou repousser la date en le justifiant")
+                errors.append(f"{name}: decision due on {until} ({where}): make it the default, keep it as a "
+                              "fallback or delete it, or push the date back with a reason")
             elif (due - today).days <= 7:
-                warnings.append(f"{name} : décision attendue le {until} ({where})")
+                warnings.append(f"{name}: decision due on {until} ({where})")
         if not where or (where.startswith("docs/") and not os.path.exists(os.path.join(ROOT, where))):
-            errors.append(f"{name} : référence absente ({where or 'vide'})")
+            errors.append(f"{name}: reference missing ({where or 'empty'})")
     for field in experimental_fields(read(SETTINGS)):
         if field not in NOT_TRIALS and f"experimental.{field}" not in names:
-            errors.append(f"experimental.{field} : case du menu absente du registre ({REGISTRY})")
+            errors.append(f"experimental.{field}: menu box missing from the registry ({REGISTRY})")
     read_envs = bench_envs()
     for env in sorted(read_envs - names):
-        errors.append(f"{env} : variable de banc absente du registre ({REGISTRY}, kTrialEnv)")
+        errors.append(f"{env}: bench variable missing from the registry ({REGISTRY}, kTrialEnv)")
     for env in sorted(n for n in names if n.startswith("KIRARI_AB_") and n not in read_envs):
-        errors.append(f"{env} : au registre mais plus lue dans src/ : retirer la ligne")
+        errors.append(f"{env}: in the registry but no longer read in src/: remove the line")
     for line in warnings:
         print(f"::warning::{line}")
     for line in errors:
         print(f"::error::{line}")
     if errors:
         return 1
-    print(f"essais : {len(entries)} au registre, aucune date passée")
+    print(f"trials: {len(entries)} in the registry, no date passed")
     return 0
 
 

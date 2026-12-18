@@ -38,7 +38,7 @@ for rule in "${rules[@]}"; do
       close ARGV if eof;')
   if [[ -n "$hits" ]]; then
     printf '%s\n' "$hits"
-    echo "::error::copie locale d'un utilitaire partagé : utiliser $instead"
+    echo "::error::local copy of a shared utility: use $instead"
     status=1
   fi
 done

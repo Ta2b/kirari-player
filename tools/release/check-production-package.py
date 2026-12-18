@@ -23,7 +23,7 @@ def kind(path):
 
 def stage_entries(root):
     if not root.is_dir():
-        raise ValueError(f"dossier de paquet absent : {root}")
+        raise ValueError(f"package folder missing: {root}")
     for path in root.rglob("*"):
         yield path.relative_to(root).as_posix(), kind(path)
 
@@ -38,7 +38,7 @@ def archive_entries(archive, platform):
         if name == top:
             return ""
         if not name.startswith(top + "/"):
-            raise ValueError(f"entrée hors du dossier du lecteur : {name}")
+            raise ValueError(f"entry outside the player folder: {name}")
         return name[len(top) + 1:]
 
     if platform == "linux":
@@ -69,15 +69,15 @@ def check(entries, platform, without_models, without_cuda=False):
             continue
         path = PurePosixPath(name)
         if not name or str(path) != name or path.is_absolute() or ".." in path.parts:
-            raise ValueError(f"chemin de paquet inattendu : {name}")
+            raise ValueError(f"unexpected package path: {name}")
         key = name.casefold() if platform == "windows" else name
         if key in seen:
-            raise ValueError(f"entrée de paquet dupliquée : {name}")
+            raise ValueError(f"duplicate package entry: {name}")
         seen.add(key)
 
         if key in shared_dlls:
             if entry_kind != "file":
-                raise ValueError(f"DLL commune non régulière : {name}")
+                raise ValueError(f"shared DLL is not a regular file: {name}")
             actual.add(key)
             continue
 
@@ -85,16 +85,16 @@ def check(entries, platform, without_models, without_cuda=False):
             if entry_kind == "directory" and name in model_dirs:
                 continue
             if entry_kind != "file" or name not in required:
-                raise ValueError(f"modèle ou fichier non autorisé : {name}")
+                raise ValueError(f"model or file not allowed: {name}")
             actual.add(name)
             continue
         basename = path.name.casefold()
         if any(part.casefold() in ("zml", "triton", "slang") for part in path.parts) or basename.startswith(
                 ("libzml_", "zml_", "libtriton", "triton_", "libslang", "slang-", "slang_", "libonnxruntime", "onnxruntime")):
-            raise ValueError(f"runtime de recherche non autorisé : {name}")
+            raise ValueError(f"research runtime not allowed: {name}")
         if basename.startswith(("kirari_backend_", "ajp_backend_")):
             if name not in modules or entry_kind != "file":
-                raise ValueError(f"backend non autorisé : {name}")
+                raise ValueError(f"backend not allowed: {name}")
             actual.add(name)
         elif basename.endswith(MODEL_SUFFIXES) or basename in ("trtexec", "trtexec.exe") or basename.startswith(
                 ("libnvinfer", "nvinfer_", "nvinfer_builder", "nvinfer_plugin", "libnvonnxparser", "nvonnxparser_",
@@ -102,10 +102,10 @@ def check(entries, platform, without_models, without_cuda=False):
                  "libcublas", "cublas", "libnvjitlink", "nvjitlink", "libnvptxcompiler", "nvptxcompiler",
                  "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
                  "libcusparse", "cusparse")):
-            raise ValueError(f"fichier hors du périmètre du lecteur : {name}")
+            raise ValueError(f"file outside the player's scope: {name}")
     missing = (required | wanted_modules | shared_dlls) - actual
     if missing:
-        raise ValueError("fichiers de production manquants : " + ", ".join(sorted(missing)))
+        raise ValueError("missing production files: " + ", ".join(sorted(missing)))
 
 
 def main():
@@ -114,8 +114,8 @@ def main():
     choice.add_argument("--stage", type=Path)
     choice.add_argument("--archive", type=Path)
     parser.add_argument("platform", choices=("linux", "windows"))
-    parser.add_argument("--without-models", action="store_true", help="paquet local/CI sans modèles, jamais public")
-    parser.add_argument("--without-cuda", action="store_true", help="paquet local/CI sans module CUDA, jamais public")
+    parser.add_argument("--without-models", action="store_true", help="local/CI package without models, never public")
+    parser.add_argument("--without-cuda", action="store_true", help="local/CI package without the CUDA module, never public")
     args = parser.parse_args()
     try:
         entries = stage_entries(args.stage) if args.stage else archive_entries(args.archive, args.platform)
@@ -123,7 +123,7 @@ def main():
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)
         return 1
-    print(f"{args.stage or args.archive} : inventaire de production conforme")
+    print(f"{args.stage or args.archive}: production inventory conforms")
     return 0
 
 

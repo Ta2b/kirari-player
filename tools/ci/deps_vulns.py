@@ -85,7 +85,7 @@ def shipped():
         if not version:
             # Offline, 404 or slow GitHub: the library was not checked. It is reported as not found (code 1)
             # rather than silently skipped, otherwise "No known vulnerability" would close the open issue.
-            out.append((f"{port} (Windows)", "?", "port de vcpkg illisible", None))
+            out.append((f"{port} (Windows)", "?", "vcpkg port unreadable", None))
             continue
         version = re.sub(r"#\d+$", "", str(version))
         commit = tag_commit(url, tag_of(version))
@@ -124,14 +124,14 @@ def main():
             if any(i in skip for i in ids):
                 continue
             text = vuln.get("summary") or vuln.get("details") or ""
-            summary = text.splitlines()[0][:120] if text.strip() else "(sans résumé)"
+            summary = text.splitlines()[0][:120] if text.strip() else "(no summary)"
             rows.append(f"| {name} | {version} | [{vuln['id']}](https://osv.dev/vulnerability/{vuln['id']}) | {summary} |")
     if unresolved:
-        print("Versions introuvables (étiquette absente ou port illisible) : " + ", ".join(unresolved) + "\n")
+        print("Versions not found (tag missing or port unreadable): " + ", ".join(unresolved) + "\n")
     if not rows:
-        print("Aucune faille connue dans les bibliothèques livrées.")
+        print("No known vulnerability in the shipped libraries.")
         return 1 if unresolved else 0
-    print("| Bibliothèque | Version | Avis | Résumé |\n|---|---|---|---|")
+    print("| Library | Version | Advisory | Summary |\n|---|---|---|---|")
     print("\n".join(rows))
     return 1
 

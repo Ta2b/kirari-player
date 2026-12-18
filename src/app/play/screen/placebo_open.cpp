@@ -411,7 +411,7 @@ void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const st
 
 void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::logger& log) {
   // A/B bench: fixes the minimum image count to compare only the two depths.
-  if (const char* setting = std::getenv("KIRARI_AB_SWAP_DEPTH"); setting != nullptr) {  // env: banc
+  if (const char* setting = std::getenv("KIRARI_AB_SWAP_DEPTH"); setting != nullptr) {  // env: bench
     if (const std::string_view depth(setting); depth == "2" || depth == "3") {
       sw_params.swapchain_depth = depth == "3" ? 3 : 2;
       sw_params.min_images = std::max(sw_params.min_images, 4);
@@ -498,7 +498,7 @@ std::vector<const char*> optional_extensions(
     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR& statistics) {
   std::vector<const char*> extensions(kOptionalExtensions.begin(), kOptionalExtensions.end());
   for (const char* extension : present_extensions(present)) extensions.push_back(extension);
-  if (std::getenv("KIRARI_AB_VK_PIPELINE_STATS") == nullptr) return extensions;  // env: banc
+  if (std::getenv("KIRARI_AB_VK_PIPELINE_STATS") == nullptr) return extensions;  // env: bench
   statistics = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
                 .pNext = features.pNext,
                 .pipelineExecutableInfo = VK_TRUE};

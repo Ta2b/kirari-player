@@ -88,7 +88,7 @@ std::vector<std::uint32_t> window_indices(ga::Grid g, bool shifted) {
 }
 
 bool strict_quarter_indexed() {
-  const char* choice = std::getenv("KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER");  // env: banc
+  const char* choice = std::getenv("KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER");  // env: bench
   return choice == nullptr || std::strcmp(choice, "0") != 0;
 }
 
@@ -191,7 +191,7 @@ class Net final : public GmflowAttentionNet {
     p.mask_log2 = mask_log2_;
     p.eps = eps_;
     static const bool skip_padding = [] {
-      const char* value = std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING");  // env: banc
+      const char* value = std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING");  // env: bench
       return value == nullptr || std::strcmp(value, "0") != 0;
     }();
     p.skip_padding = skip_padding;

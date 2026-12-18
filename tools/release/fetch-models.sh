@@ -27,12 +27,12 @@ PRODUCTION=0
 if [ "${1:-}" = --production ]; then PRODUCTION=1; shift; fi
 MANIFEST="$(cd "$(dirname "$0")" && pwd)/models-production.txt"
 selected() { [ "$PRODUCTION" = 0 ] || grep -Fxq -- "$1" "$MANIFEST"; }
-[ "$PRODUCTION" = 0 ] || [ -s "$MANIFEST" ] || { echo "manifeste de production absent" >&2; exit 1; }
-DEST="${1:?dossier de destination}"
+[ "$PRODUCTION" = 0 ] || [ -s "$MANIFEST" ] || { echo "production manifest missing" >&2; exit 1; }
+DEST="${1:?destination folder}"
 CACHE="${2:-${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models}"
 # 7z (p7zip) or 7zz (7-Zip, Homebrew on macOS); sha256sum or, on macOS, shasum.
 SEVENZ="$(command -v 7z || command -v 7zz || true)"
-[ -n "$SEVENZ" ] || { echo "7z manquant (apt install p7zip-full, brew install sevenzip)" >&2; exit 1; }
+[ -n "$SEVENZ" ] || { echo "7z missing (apt install p7zip-full, brew install sevenzip)" >&2; exit 1; }
 if command -v sha256sum >/dev/null; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
 mkdir -p "$DEST/onnx" "$DEST/rife" "$DEST/temporalfix" "$CACHE"
 
@@ -65,7 +65,7 @@ INTERP=(
 )
 
 check() {  # sha256 file: a file with a wrong sum is deleted, so that no rerun takes it as good
-  echo "$1  $2" | "${SHA256[@]}" -c --status - || { rm -f -- "$2"; echo "SHA-256 inattendu : $2" >&2; exit 1; }
+  echo "$1  $2" | "${SHA256[@]}" -c --status - || { rm -f -- "$2"; echo "unexpected SHA-256: $2" >&2; exit 1; }
 }
 fetch() {  # url file sha256: downloaded next to it, checked, then put in place; a failure leaves nothing in
            # its place
@@ -205,7 +205,7 @@ if [ "$PRODUCTION" = 1 ]; then
   # Never recycle another folder as a production package, nor delete its files.
   if ! diff -u <(sed '/^#/d; /^$/d' "$MANIFEST" | LC_ALL=C sort) \
                <(cd "$DEST" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort); then
-    echo "contenu des modèles différent du manifeste de production" >&2; exit 1
+    echo "model contents differ from the production manifest" >&2; exit 1
   fi
 fi
-echo "modèles : $DEST"
+echo "models: $DEST"

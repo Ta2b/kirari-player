@@ -8,7 +8,7 @@ param([Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string
 $ErrorActionPreference = "Stop"
 
 if (-not $env:AJP_TS_ENDPOINT) {
-  Write-Host "signature : AJP_TS_ENDPOINT absent, exécutables non signés"
+  Write-Host "signing: AJP_TS_ENDPOINT missing, executables not signed"
   exit 0
 }
 
@@ -19,7 +19,7 @@ $files = @(
     } else { (Resolve-Path $p).Path }
   }
 )
-if (-not $files) { throw "signature : aucun fichier dans $($Paths -join ', ')" }
+if (-not $files) { throw "signing: no file in $($Paths -join ', ')" }
 
 # The Trusted Signing client (the library signtool loads) comes from NuGet, at a pinned version.
 $work = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) "kirari-trusted-signing"
@@ -27,7 +27,7 @@ $dlib = Join-Path $work "Microsoft.Trusted.Signing.Client/bin/x64/Azure.CodeSign
 if (-not (Test-Path $dlib)) {
   New-Item -ItemType Directory -Force $work | Out-Null
   nuget install Microsoft.Trusted.Signing.Client -Version 1.0.86 -ExcludeVersion -OutputDirectory $work | Out-Null
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dlib)) { throw "signature : client Trusted Signing introuvable" }
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dlib)) { throw "signing: Trusted Signing client not found" }
 }
 $metadata = Join-Path $work "metadata.json"
 @{ Endpoint = $env:AJP_TS_ENDPOINT; CodeSigningAccountName = $env:AJP_TS_ACCOUNT; CertificateProfileName = $env:AJP_TS_PROFILE } |
@@ -35,15 +35,15 @@ $metadata = Join-Path $work "metadata.json"
 
 $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
   Sort-Object FullName -Descending | Select-Object -First 1
-if (-not $signtool) { throw "signature : signtool introuvable (Windows SDK)" }
+if (-not $signtool) { throw "signing: signtool not found (Windows SDK)" }
 
 # In batches: a Windows command line is limited to 32,767 characters.
 for ($i = 0; $i -lt $files.Count; $i += 50) {
   $batch = $files[$i..([Math]::Min($i + 49, $files.Count - 1))]
   & $signtool.FullName sign /fd SHA256 /tr "http://timestamp.acs.microsoft.com" /td SHA256 `
     /dlib $dlib /dmdf $metadata @batch
-  if ($LASTEXITCODE -ne 0) { throw "signature : signtool a échoué" }
+  if ($LASTEXITCODE -ne 0) { throw "signing: signtool failed" }
   & $signtool.FullName verify /pa /q @batch
-  if ($LASTEXITCODE -ne 0) { throw "signature : vérification échouée" }
+  if ($LASTEXITCODE -ne 0) { throw "signing: verification failed" }
 }
-Write-Host "signature : $($files.Count) fichiers signés"
+Write-Host "signing: $($files.Count) files signed"

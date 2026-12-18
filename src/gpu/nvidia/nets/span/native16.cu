@@ -265,7 +265,7 @@ class NativeBody final : public SpanFp8Body {
       const bool tuned = used_ == 8 && fw_ == 960 && fh_ == 540 && span_ada_device();
       gate_cache_ = tuned && !shared_ && !wino_ && !vertical_;
       vertical_gate_cat_ = tuned && vertical_ && unrolled_;
-      const char* const l1 = std::getenv("KIRARI_AB_SPAN_L1_INPUT");  // env: banc
+      const char* const l1 = std::getenv("KIRARI_AB_SPAN_L1_INPUT");  // env: bench
       vertical_l1_input_ = vertical_gate_cat_ && (l1 == nullptr || std::string_view(l1) != "0");
     } else if constexpr (C == 48) {
       vertical_gate_cat_ = vertical_ && used_ == 5 && fw_ == 960 && fh_ == 540 && span_ada_device();
@@ -275,7 +275,7 @@ class NativeBody final : public SpanFp8Body {
   }
 
   void configure_gate_cat_override() {
-    const char* fuse = std::getenv("KIRARI_AB_SPAN_GATE_CAT");  // env: banc
+    const char* fuse = std::getenv("KIRARI_AB_SPAN_GATE_CAT");  // env: bench
     if (fuse != nullptr && std::string_view(fuse) == "0") vertical_gate_cat_ = false;
     const bool compatible = C == 48 ? used_ == 5 : used_ == 8 && !shared_;
     gate_cat_ = compatible && !wino_ && !vertical_ && fuse != nullptr && std::string_view(fuse) == "1";

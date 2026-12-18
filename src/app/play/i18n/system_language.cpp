@@ -107,10 +107,10 @@ std::string_view env_or_empty(const char* value) {
 std::vector<std::string> system_locales(const std::filesystem::path& home) {
   std::vector<std::string> out;
 #if !defined(_WIN32) && !defined(__APPLE__)
-  out = gettext_locales(env_or_empty(std::getenv("LANGUAGE")),     // env: système
-                        env_or_empty(std::getenv("LC_ALL")),       // env: système
-                        env_or_empty(std::getenv("LC_MESSAGES")),  // env: système
-                        env_or_empty(std::getenv("LANG")));        // env: système
+  out = gettext_locales(env_or_empty(std::getenv("LANGUAGE")),     // env: system
+                        env_or_empty(std::getenv("LC_ALL")),       // env: system
+                        env_or_empty(std::getenv("LC_MESSAGES")),  // env: system
+                        env_or_empty(std::getenv("LANG")));        // env: system
 #endif
   int count = 0;
   if (SDL_Locale** locales = SDL_GetPreferredLocales(&count); locales != nullptr) {

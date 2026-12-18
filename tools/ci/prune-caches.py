@@ -49,9 +49,9 @@ def main() -> int:
     old = stale(caches)
     total = sum(c["sizeInBytes"] for c in caches) / 2**30
     freed = sum(c["sizeInBytes"] for c in old) / 2**30
-    print(f"{len(caches)} caches, {total:.2f} Gio ; {len(old)} copies anciennes, {freed:.2f} Gio")
+    print(f"{len(caches)} caches, {total:.2f} GiB; {len(old)} old copies, {freed:.2f} GiB")
     for cache in old:
-        print(f"  {'effacerait' if dry else 'efface'} : {cache['ref']} {cache['key']}")
+        print(f"  {'would delete' if dry else 'deleting'}: {cache['ref']} {cache['key']}")
         if not dry:
             subprocess.run(["gh", "cache", "delete", str(cache["id"])], check=True)
     return 0

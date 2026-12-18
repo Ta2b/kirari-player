@@ -62,7 +62,7 @@ def main():
                     "(check-complexity.py)\n")
             for key in sorted(found):
                 f.write(f"{key}\t{found[key][0]}\t{found[key][1]}\n")
-        print(f"complexité : {len(found)} fonctions au-delà des bornes, liste réécrite")
+        print(f"complexity: {len(found)} functions beyond the bounds, list rewritten")
         return 0
     known = {}
     for line in open(BASELINE, encoding="utf-8"):
@@ -74,18 +74,18 @@ def main():
     for key, (ccn, length) in sorted(found.items()):
         path, name = key.split("\t")
         if key not in known:
-            errors.append(f"{path} : {name} : CCN {ccn}, {length} lignes (au plus {MAX_CCN} et {MAX_LENGTH})")
+            errors.append(f"{path}: {name}: CCN {ccn}, {length} lines (at most {MAX_CCN} and {MAX_LENGTH})")
         elif ccn > known[key][0] or length > known[key][1]:
-            errors.append(f"{path} : {name} grossit : CCN {known[key][0]} → {ccn}, {known[key][1]} → {length} lignes")
+            errors.append(f"{path}: {name} grows: CCN {known[key][0]} → {ccn}, {known[key][1]} → {length} lines")
     gone = [k for k in known if k not in found]
     for line in errors:
         print(line)
     if gone:
-        print(f"complexité : {len(gone)} fonctions passées sous les bornes, à retirer de la liste (--update)")
+        print(f"complexity: {len(gone)} functions now under the bounds, to remove from the list (--update)")
     if errors:
-        print("::error::complexité : découper la fonction (tools/ci/check-complexity.py)")
+        print("::error::complexity: split the function (tools/ci/check-complexity.py)")
         return 1
-    print(f"complexité : {len(found)} fonctions au-delà des bornes, aucune nouvelle, aucune qui grossit")
+    print(f"complexity: {len(found)} functions beyond the bounds, none new, none growing")
     return 0
 
 

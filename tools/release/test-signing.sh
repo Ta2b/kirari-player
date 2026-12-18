@@ -9,7 +9,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-fail() { echo "test-signing : $*" >&2; exit 1; }
+fail() { echo "test-signing: $*" >&2; exit 1; }
 pub_of() { openssl pkey -in "$1" -pubout -outform DER | tail -c 32 | od -An -tx1 -v | tr -d ' \n'; }
 
 openssl genpkey -algorithm ed25519 -out "$work/active.pem" 2>/dev/null
@@ -19,9 +19,9 @@ secours="$(pub_of "$work/secours.pem")"
 
 # update-key.sh: the requested key passes, another does not.
 KIRARI_UPDATE_PUBKEY="$secours" UPDATE_KEY="$(cat "$work/secours.pem")" "$here/update-key.sh" "$work/key.pem" >/dev/null \
-  || fail "update-key.sh refuse la clé de secours demandée"
+  || fail "update-key.sh refuses the requested backup key"
 if KIRARI_UPDATE_PUBKEY="$secours" UPDATE_KEY="$(cat "$work/active.pem")" "$here/update-key.sh" "$work/x.pem" >/dev/null 2>&1; then
-  fail "update-key.sh accepte une clé qui n'est pas celle demandée"
+  fail "update-key.sh accepts a key that is not the requested one"
 fi
 
 # The backup manifest: signed by the backup key, it revokes the active one.
@@ -30,27 +30,27 @@ printf 'archive' > "$work/rel/kirari-linux-x64.tar.gz"
 AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke "$(printf '%s' "$active" | tr 'a-f' 'A-F')" \
   9.9.9 stable "$work/rel" https://example.invalid/v9.9.9 >/dev/null
 manifest="$work/rel/manifest.toml"
-grep -qx "revoked_keys = \[\"$active\"\]" "$manifest" || fail "revoked_keys absent ou mal écrit : $(cat "$manifest")"
+grep -qx "revoked_keys = \[\"$active\"\]" "$manifest" || fail "revoked_keys missing or malformed: $(cat "$manifest")"
 # Before the first section, otherwise the player would read it inside [linux-x64].
 [ "$(grep -n '^revoked_keys' "$manifest" | cut -d: -f1)" -lt "$(grep -n '^\[' "$manifest" | head -1 | cut -d: -f1)" ] \
-  || fail "revoked_keys après une section"
+  || fail "revoked_keys after a section"
 KIRARI_UPDATE_PUBKEY="$secours" "$here/verify-download.sh" "$manifest" "$manifest.sig" "$work/rel/kirari-linux-x64.tar.gz" \
-  >/dev/null || fail "la signature de secours ne vérifie pas le manifeste"
+  >/dev/null || fail "the backup signature does not verify the manifest"
 if KIRARI_UPDATE_PUBKEY="$active" "$here/verify-download.sh" "$manifest" "$manifest.sig" \
   "$work/rel/kirari-linux-x64.tar.gz" >/dev/null 2>&1; then
-  fail "le manifeste de secours se vérifie avec l'active"
+  fail "the backup manifest verifies with the active key"
 fi
 # The line added afterwards would invalidate the signature: it is indeed covered.
 sed -i '/^revoked_keys/d' "$manifest"
 if KIRARI_UPDATE_PUBKEY="$secours" "$here/verify-download.sh" "$manifest" "$manifest.sig" \
   "$work/rel/kirari-linux-x64.tar.gz" >/dev/null 2>&1; then
-  fail "la signature ne couvre pas revoked_keys"
+  fail "the signature does not cover revoked_keys"
 fi
 # A malformed key is refused before any signature.
 if AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke abc 9.9.9 stable "$work/rel" x >/dev/null 2>&1; then
-  fail "--revoke accepte une clé mal formée"
+  fail "--revoke accepts a malformed key"
 fi
-echo "test-signing : révocation par la clé de secours vérifiée"
+echo "test-signing: revocation by the backup key verified"
 
 # Re-signing only signs what the old manifest names, with the same bytes.
 resign() {  # dossier
@@ -62,13 +62,13 @@ AJP_UPDATE_KEY="$work/active.pem" "$here/sign-manifest.sh" --revoke "$(printf '1
   https://example.invalid/v9.9.9 >/dev/null
 cp -r "$work/r1" "$work/r2" && cp -r "$work/r1" "$work/r3"
 printf 'macos' > "$work/r1/kirari-macos-arm64.zip"   # leftover of a trial, missing from the old manifest
-resign "$work/r1" >/dev/null || fail "la re-signature d'archives conformes échoue"
-grep -q 'macos' "$work/r1/manifest.toml" && fail "la re-signature a repris une archive que l'ancien manifeste ne nomme pas"
-grep -q "revoked_keys = \[\"$(printf '1%.0s' {1..64})\"\]" "$work/r1/manifest.toml" || fail "revoked_keys perdues à la re-signature"
+resign "$work/r1" >/dev/null || fail "re-signing conforming archives fails"
+grep -q 'macos' "$work/r1/manifest.toml" && fail "re-signing took in an archive the old manifest does not name"
+grep -q "revoked_keys = \[\"$(printf '1%.0s' {1..64})\"\]" "$work/r1/manifest.toml" || fail "revoked_keys lost when re-signing"
 KIRARI_UPDATE_PUBKEY="$active" "$here/verify-download.sh" "$work/r1/manifest.toml" "$work/r1/manifest.toml.sig" \
-  "$work/r1/kirari-linux-x64.tar.gz" >/dev/null || fail "le manifeste re-signé ne se vérifie pas"
+  "$work/r1/kirari-linux-x64.tar.gz" >/dev/null || fail "the re-signed manifest does not verify"
 printf 'remplacee' > "$work/r2/kirari-linux-x64.tar.gz"   # archive changed since the signature
-if resign "$work/r2" >/dev/null 2>&1; then fail "la re-signature blanchit une archive remplacée"; fi
+if resign "$work/r2" >/dev/null 2>&1; then fail "re-signing launders a replaced archive"; fi
 rm "$work/r3/kirari-linux-x64.tar.gz"
-if resign "$work/r3" >/dev/null 2>&1; then fail "la re-signature accepte qu'une archive du manifeste manque"; fi
-echo "test-signing : re-signature vérifiée"
+if resign "$work/r3" >/dev/null 2>&1; then fail "re-signing accepts that an archive of the manifest is missing"; fi
+echo "test-signing: re-signing verified"

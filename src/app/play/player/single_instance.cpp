@@ -459,7 +459,7 @@ namespace {
 // The activation token the launcher (file manager, menu) gives this launch: a window of this process will not
 // have one, it is the open player that uses it.
 std::string launcher_activation_token() {
-  const char* token = std::getenv("XDG_ACTIVATION_TOKEN");  // env: système
+  const char* token = std::getenv("XDG_ACTIVATION_TOKEN");  // env: system
   return token != nullptr ? std::string(token) : std::string();
 }
 

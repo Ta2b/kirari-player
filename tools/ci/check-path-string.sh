@@ -10,8 +10,8 @@ readonly kMax=21
 readonly pattern='\.(generic_)?string\(\)'
 count="$({ git grep -h -o -E "$pattern" -- 'src/*.cpp' 'src/*.h' || true; } | wc -l)"
 if ((count > kMax)); then
-  echo "path::string() : $count appels dans src/, $kMax au plus ; écrire core::to_utf8(chemin) (src/core/utf8_path.h)" >&2
+  echo "path::string(): $count calls in src/, at most $kMax; write core::to_utf8(path) (src/core/utf8_path.h)" >&2
   git grep -n -E "$pattern" -- 'src/*.cpp' 'src/*.h' | tail -n "$((count - kMax))" >&2
   exit 1
 fi
-echo "path::string() : $count appels (au plus $kMax)"
+echo "path::string(): $count calls (at most $kMax)"

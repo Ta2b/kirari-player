@@ -118,7 +118,7 @@ class PlaceboSourceGrader final : public SourceGrader {
   // the A/B bench.
   void wait_input(const RingFrame& in) {
     static const bool in_queue = [] {
-      const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: banc
+      const char* value = std::getenv("KIRARI_AB_GRADE_QUEUE_WAIT");  // env: bench
       return value != nullptr && std::string_view(value) == "1";
     }();
     // Facing Vulkan too: its ring write signals a semaphore from elsewhere, so its batch goes out at once

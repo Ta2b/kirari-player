@@ -11,7 +11,7 @@ Issues, GPU benchmarks, and pull requests in **English** or **French** are welco
 - One focused topic per PR, with a title describing what changes for the user.
 - Include a test that fails without the fix whenever practical; avoid duplicate tests.
 - Run `clang-format-20 -i` on modified C++/CUDA files before pushing.
-- Any PR touching `src/gpu` or `src/kernels` must cite a measurement (ABBA benchmark, `nsys`, parity test, or bit-exact reference witness) in its commit message (`tools/ci/check-pr-mesure.sh`).
+- Any PR touching `src/gpu` or `src/kernels` must cite a measurement (ABBA benchmark, `nsys`, parity test, or bit-exact reference witness) in its commit message (`tools/ci/check-pr-measurement.sh`).
 
 ## What CI Checks Automatically
 

@@ -44,7 +44,7 @@ $Build = Join-Path $Root "build/windows-release"
 cmake --preset windows-release -S $Root -B $Build "-DKIRARI_WITH_CUDA=$Cuda" "-DKIRARI_VERSION_SUFFIX=$Suffix" @Extra
 if ($LASTEXITCODE -ne 0) { throw "configuration" }
 cmake --build $Build -- -k 0  # all of MSVC's errors in one pass
-if ($LASTEXITCODE -ne 0) { throw "construction" }
+if ($LASTEXITCODE -ne 0) { throw "build" }
 if ($BuildOnly) { exit 0 }
 $cache = Get-Content "$Build/CMakeCache.txt" -Raw
 
@@ -73,15 +73,15 @@ Copy-Item "$Root/LICENSE", "$Root/THIRD_PARTY_NOTICES.md" $Stage
 Copy-Item (Join-Path $PSScriptRoot "windows/README.txt") $Stage
 Copy-Item "$Build/src/gpu/vulkan/backend/kirari_backend_vulkan.dll" $Stage
 Copy-Item "$Build/src/gpu/vulkan/backend/*.dll" $Stage -Exclude "kirari_backend_*" -ErrorAction SilentlyContinue
-if (-not (Test-PlayerSpdlog (Join-Path $Stage "spdlog.dll"))) { throw "spdlog.dll du lecteur absent ou différent du port vcpkg" }
+if (-not (Test-PlayerSpdlog (Join-Path $Stage "spdlog.dll"))) { throw "the player's spdlog.dll is missing or differs from the vcpkg port" }
 # Visual Studio's C++ runtime (dynamic CRT, x64-windows-release triplet) is deployed next to kirari.exe. These
 # DLLs also serve the modules loaded in the same process.
-if (-not $env:VCToolsRedistDir) { throw "VCToolsRedistDir absent : lancer depuis une invite x64 Native Tools (runtime C++ à livrer)" }
+if (-not $env:VCToolsRedistDir) { throw "VCToolsRedistDir missing: run from an x64 Native Tools prompt (C++ runtime to ship)" }
 $crt = Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" | Select-Object -First 1
-if (-not $crt) { throw "runtime C++ introuvable dans $env:VCToolsRedistDir\x64" }
+if (-not $crt) { throw "C++ runtime not found in $env:VCToolsRedistDir\x64" }
 Copy-Item "$($crt.FullName)/*.dll" $Stage
 foreach ($name in "vcruntime140.dll", "msvcp140.dll") {
-  if (-not (Test-Path (Join-Path $Stage $name))) { throw "$name absent du runtime C++ copié" }
+  if (-not (Test-Path (Join-Path $Stage $name))) { throw "$name missing from the copied C++ runtime" }
 }
 # The Vulkan loader comes from the driver (vulkan-1.dll in System32): never shipped.
 Remove-Item "$Stage/vulkan-1.dll" -ErrorAction SilentlyContinue
@@ -93,11 +93,11 @@ Copy-Item "$Root/data/luts" (Join-Path $Stage "luts") -Recurse
 $CudaCheck = @("--without-cuda")
 if ($Cuda -eq "ON") {
   $module = "$Build/src/gpu/nvidia/kirari_backend_cuda.dll"
-  if (-not (Test-Path $module)) { throw "module CUDA absent ($module)" }
+  if (-not (Test-Path $module)) { throw "CUDA module missing ($module)" }
   Copy-Item $module $Stage
   $module = Join-Path $Stage "kirari_backend_cuda.dll"
   pwsh (Join-Path $PSScriptRoot "windows/cuda-imports.ps1") $module $Stage
-  if ($LASTEXITCODE -ne 0) { throw "importations du module CUDA refusées" }
+  if ($LASTEXITCODE -ne 0) { throw "CUDA module imports refused" }
   $CudaCheck = @()
 }
 
@@ -108,13 +108,13 @@ if (-not $env:KIRARI_WITHOUT_MODELS) {
   $script = "$Root/tools/release/fetch-models.sh".Replace('\', '/')
   $models = (Join-Path $Stage "models").Replace('\', '/')
   & $bash $script --production $models
-  if ($LASTEXITCODE -ne 0) { throw "modèles" }
+  if ($LASTEXITCODE -ne 0) { throw "models" }
 }
 
 $modelCheck = @()
 if ($env:KIRARI_WITHOUT_MODELS) { $modelCheck += "--without-models" }
 python "$PSScriptRoot/check-production-package.py" --stage $Stage windows @modelCheck @CudaCheck
-if ($LASTEXITCODE -ne 0) { throw "inventaire de production refusé" }
+if ($LASTEXITCODE -ne 0) { throw "production inventory refused" }
 
 # Authenticode signature of the player and its DLLs before the archive (no effect without a certificate).
 pwsh (Join-Path $PSScriptRoot "windows/sign.ps1") $Stage
@@ -123,4 +123,4 @@ Compress-Archive -Path $Stage -DestinationPath (Join-Path $Out "kirari-windows-x
 Get-ChildItem $Out -File | Where-Object { $_.Name -like "kirari-*" -and $_.Extension -ne ".txt" } | ForEach-Object {
   "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
 } | Set-Content -Path (Join-Path $Out "SHA256SUMS-windows.txt") -Encoding utf8NoBOM
-Write-Host "Paquets : $Out"
+Write-Host "Packages: $Out"
