@@ -317,7 +317,7 @@ std::string luminance_sources(const DisplayFacts& d) {
   const bool displayid = d.displayid_peak_nits || d.displayid_min_nits;
   if (!cta || !displayid) return {};
   const auto nits = [](const std::optional<double>& value, int digits) {
-    return value ? std::format("{:.{}f}", *value, digits) : std::string("rien");
+    return value ? std::format("{:.{}f}", *value, digits) : std::string("none");
   };
   return std::format(
       "; EDID, two sources: CTA peak {} and DisplayID {}, CTA black {} and DisplayID {}; "

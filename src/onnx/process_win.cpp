@@ -50,9 +50,9 @@ class Handle {
 
 std::unexpected<Refusal> failure(const std::filesystem::path& program, std::string_view step) {
   const auto error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
-  return std::unexpected(
-      Refusal{RefusalCode::BuilderFailed, "lancement impossible de " + core::to_utf8(program) + " (" +
-                                              std::string(step) + ") : " + error.message()});
+  return std::unexpected(Refusal{
+      RefusalCode::BuilderFailed,
+      "cannot launch " + core::to_utf8(program) + " (" + std::string(step) + "): " + error.message()});
 }
 
 std::wstring widen(std::string_view utf8) {
@@ -88,7 +88,7 @@ PipeState drain(HANDLE pipe, LineSplitter& lines) {
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop) {
   if (spec.timeout <= milliseconds::zero()) {
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "délai du constructeur nul ou négatif"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "builder timeout zero or negative"});
   }
   SECURITY_ATTRIBUTES inherit{
       .nLength = sizeof(SECURITY_ATTRIBUTES), .lpSecurityDescriptor = nullptr, .bInheritHandle = TRUE};

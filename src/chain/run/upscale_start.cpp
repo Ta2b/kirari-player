@@ -22,7 +22,7 @@ namespace kirari::app::play {
 void UpscaleStage::HostWaits::log(std::string_view what) {
   if (us.empty()) return;
   std::ranges::sort(us);
-  log_channel("gpu")->info("profil hôte · attente {} : médiane {:.2f} ms, p95 {:.2f} ms ({})", what,
+  log_channel("gpu")->info("host profile · wait {}: median {:.2f} ms, p95 {:.2f} ms ({})", what,
                            static_cast<double>(us[us.size() / 2]) / 1000.0,
                            static_cast<double>(us[us.size() * 95 / 100]) / 1000.0, us.size());
 }
@@ -55,8 +55,8 @@ bool graded_copies(const UpscaleSetup& s) {
 void note_screen_grade(const UpscaleSetup& s, bool interpolates, bool spanned) {
   if (s.grader == nullptr || !interpolates || spanned) return;
   log_channel("gpu")->info(
-      "grade avant le warp : pas sur cette chaîne (GMFSS, Smooth, RIFE ou DistilDRBA en variante image, "
-      "ou warp avant SPAN), l'écran grade chaque image");
+      "grade before the warp: not on this chain (GMFSS, Smooth, RIFE or DistilDRBA as the frame variant, "
+      "or warp before SPAN), the screen grades each frame");
 }
 
 }  // namespace
@@ -76,11 +76,11 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
   if (setup_.engine != nullptr) {
     const kernels::SpanTileGrid& grid = reuse_.tiles.grid();
     if (reuse_.tiles.active())
-      log_channel("gpu")->info("SPAN par tuiles : grille de {} × {} tuiles de {} × {} pixels de travail",
-                               grid.cols, grid.rows, grid.tile_w, grid.tile_h);
+      log_channel("gpu")->info("tiled SPAN: grid of {} × {} tiles of {} × {} work pixels", grid.cols,
+                               grid.rows, grid.tile_w, grid.tile_h);
     else
       log_channel("gpu")->info(
-          "SPAN par tuiles : ce moteur ne calcule que l'image entière (seul le SPAN natif les calcule)");
+          "tiled SPAN: this engine only computes the whole frame (only the native SPAN computes them)");
   }
 }
 
@@ -97,17 +97,17 @@ UpscaleStage::~UpscaleStage() {
                                                                                : "RIFE";
   if (setup_.late_fate) {
     log_channel("gpu")->info(
-        "Interpolation : {} instants laissés en retard sans calcul, {} calculés après leur instant",
+        "Interpolation: {} instants left late without computation, {} computed after their instant",
         late_dropped_, late_computed_);
   }
   if (late_pairs_ > 0) {
-    log_channel("gpu")->info("{} : {} paires en retard sur l'horloge, {} instants sautés pour la rattraper",
-                             motion, late_pairs_, late_instants_);
+    log_channel("gpu")->info("{}: {} pairs late on the clock, {} instants skipped to catch up", motion,
+                             late_pairs_, late_instants_);
   }
   if (skipped_ > 0) {
     log_channel("gpu")->info(
-        "{} images source sautées avant calcul, déjà passées : la chaîne est plus lente "
-        "que la vidéo",
+        "{} source frames skipped before computation, already past: the chain is slower "
+        "than the video",
         skipped_);
   }
   if (interpolates()) {
@@ -115,42 +115,42 @@ UpscaleStage::~UpscaleStage() {
         setup_.live && setup_.live->free_active()
             ? "Auto"
             : factor_log(setup_.live ? setup_.live->factor_now() : setup_.rife_factor);
-    log_channel("gpu")->info("{} {} : {} paires, {} interpolées, {} coupes de scène, {} dessins tenus",
-                             motion, cadence, pairs_, interpolated_, cuts_, held_);
+    log_channel("gpu")->info("{} {}: {} pairs, {} interpolated, {} scene cuts, {} held drawings", motion,
+                             cadence, pairs_, interpolated_, cuts_, held_);
   }
   if (setup_.live && setup_.live->cuts().active())
     log_channel("gpu")->info(
-        "coupes : {} désaccords entre RIFE et les plans de la pré-analyse, {} coupes de RIFE en rafale "
-        "écartées",
+        "cuts: {} disagreements between RIFE and the pre-analysis shots, {} RIFE cuts in a burst "
+        "set aside",
         cut_disagreements_, burst_cuts_);
-  scores_waits_.log("des mesures de la paire");
-  motion_waits_.log("du mouvement");
+  scores_waits_.log("from the pair's measurements");
+  motion_waits_.log("from motion");
 }
 
 void UpscaleStage::log_interpolation() const {
   if (setup_.rife_motion != nullptr) {
     log_channel("gpu")->info(
-        "RIFE mouvement : {} passes ; {} paires à une passe, {} à plusieurs (dont {} sans passe au milieu)",
+        "RIFE motion: {} passes; {} pairs with one pass, {} with several (of which {} without a middle pass)",
         rife_runs_, single_pairs_, multi_pairs_, direct_pairs_);
   }
   if (strong_derived_ != 0)
-    log_channel("gpu")->info("paires fortes : {} instants déduits du milieu (moins de passes RIFE)",
+    log_channel("gpu")->info("strong pairs: {} instants deduced from the middle (fewer RIFE passes)",
                              strong_derived_);
   if (halves())
-    log_channel("gpu")->info("échelle par paire : {} passes à demi-taille sur {}", half_.runs, rife_runs_);
+    log_channel("gpu")->info("per-pair scale: {} half-size passes out of {}", half_.runs, rife_runs_);
   if (setup_.gmfss.use != GmfssUse::Off) {
     log_channel("gpu")->info(
-        "GMFSS union : {} paires, {} fusions, {} paires en avance dont {} reprises et {} sans fusion",
+        "GMFSS union: {} pairs, {} fusions, {} pairs ahead of which {} reused and {} without fusion",
         gmfss_.pairs + gmfss_.ahead_pairs, gmfss_.fusions, gmfss_.ahead_pairs, gmfss_.ahead_used,
         gmfss_.ahead_wasted);
     log_channel("gpu")->info(
-        "GMFSS seul : {} avances reprises sans instant à temps, {} avances évitées (échéance passée)",
+        "GMFSS alone: {} advances reused without an instant in time, {} advances avoided (deadline passed)",
         gmfss_.ahead_adopted_all_late, gmfss_.ahead_declined_expired);
   }
   if (moving_.pairs > 0) {
     const auto pairs = static_cast<double>(moving_.pairs);
     log_channel("gpu")->info(
-        "Zone qui bouge sur {} paires : blocs changés {:.0f} %, boîte {:.0f} %, boîte sous la moitié {} fois",
+        "Moving area over {} pairs: changed blocks {:.0f} %, box {:.0f} %, box under half {} times",
         moving_.pairs, 100.0 * moving_.block_sum / pairs, 100.0 * moving_.box_sum / pairs,
         moving_.small_boxes);
   }
@@ -159,33 +159,35 @@ void UpscaleStage::log_interpolation() const {
   // A frame's work is only queued with a free slot: these waits are time when the stage was not feeding the
   // GPU because the display had not returned a slot yet.
   if (const SlotWaits& waits = slot_waits(); waits.count > 0)
-    log_channel("gpu")->info(
-        "anneau : {} attentes d'un slot libre, {:.1f} ms en tout, la plus longue {:.1f} ms", waits.count,
-        static_cast<double>(waits.total_us) / 1000.0, static_cast<double>(waits.longest_us) / 1000.0);
+    log_channel("gpu")->info("ring: {} waits for a free slot, {:.1f} ms in all, the longest {:.1f} ms",
+                             waits.count, static_cast<double>(waits.total_us) / 1000.0,
+                             static_cast<double>(waits.longest_us) / 1000.0);
   if (early_.passes > 0)
-    log_channel("gpu")->info("RIFE : {} passes enfilées à l'arrivée de {} paires, sans attendre leur slot",
-                             early_.passes, early_.pairs);
+    log_channel("gpu")->info(
+        "RIFE: {} passes queued on the arrival of {} pairs, without waiting for their slot", early_.passes,
+        early_.pairs);
   if (setup_.span_early)
     log_channel("gpu")->info(
-        "SPAN B : {} lancés à l'arrivée de la paire, {} parvenus à une soumission d'écriture, "
-        "{:.1f} ms d'avance hôte cumulée jusqu'à cette soumission",
+        "SPAN B: {} launched on the pair's arrival, {} reached a write submission, "
+        "{:.1f} ms of host lead accumulated up to that submission",
         span_body_ahead_, span_body_seen_, static_cast<double>(span_body_headroom_us_) / 1000.0);
   if (encodes_kept_ + encodes_followed_ + encodes_after_gap_ + encodes_cold_ > 0)
     log_channel("gpu")->info(
-        "RIFE : encodage repris sur {} passes, B seule sur {}, A et B sur {} après une paire sans passe et "
+        "RIFE: encoding reused on {} passes, B alone on {}, A and B on {} after a pair without a pass and "
         "{} "
-        "à froid",
+        "cold",
         encodes_kept_, encodes_followed_, encodes_after_gap_, encodes_cold_);
   if (setup_.distil_drba != nullptr) {
     log_channel("gpu")->info(
-        "DistilDRBA : {} passes, dont {} sans l'image d'un côté (début, coupe) ; {} instants sans passe "
-        "(côté tenu)",
+        "DistilDRBA: {} passes, of which {} without the frame on one side (start, cut); {} instants without "
+        "a pass "
+        "(held side)",
         drba_.runs, drba_.edges, drba_.held);
   }
   if (setup_.smooth_drawings) {
     const auto& h = smoothed_holds_;
     log_channel("gpu")->info(
-        "Smooth : {} tenues fondues en un mouvement (sur 2 sources : {}, 3 : {}, 4 : {}, 5 : {}, 6 : {})",
+        "Smooth: {} holds blended into one motion (over 2 sources: {}, 3: {}, 4: {}, 5: {}, 6: {})",
         h[2] + h[3] + h[4] + h[5] + h[6], h[2], h[3], h[4], h[5], h[6]);
   }
 }
@@ -195,7 +197,7 @@ void UpscaleStage::log_interpolation() const {
 std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoStageInit init,
                                                                         UpscaleSetup setup) {
   if (setup.backend == nullptr || setup.backend->kernels() == nullptr) {
-    return refuse(RefusalCode::FieldMissing, "étage gpu : backend sans noyaux");
+    return refuse(RefusalCode::FieldMissing, "gpu stage: backend without kernels");
   }
   if (setup.work_width == 0 && setup.work_height == 0) {
     setup.work_width = setup.source_width;
@@ -204,22 +206,22 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
   if (setup.work_width < 1 || setup.work_height < 1 || setup.work_width > setup.source_width ||
       setup.work_height > setup.source_height) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("étage gpu : taille de travail {}x{} hors de la source {}x{}", setup.work_width,
+                  std::format("gpu stage: work size {}x{} outside the source {}x{}", setup.work_width,
                               setup.work_height, setup.source_width, setup.source_height));
   }
   if (auto ok = check_by_shot(setup); !ok) return std::unexpected(std::move(ok.error()));
   const int estimators = estimators_of(setup);  // per shot: DistilDRBA and RIFE count as one
   if (estimators > 1) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  "étage gpu : RIFE image, RIFE mouvement ou DistilDRBA, un seul des trois");
+                  "gpu stage: RIFE frame, RIFE motion or DistilDRBA, only one of the three");
   }
   if ((setup.rife != nullptr || setup.rife_motion != nullptr) &&
       !kernels::is_rife_input_planes(setup.rife_planes))
     return refuse(RefusalCode::InputMismatch,
-                  std::format("étage gpu : RIFE à {} plans d'entrée", setup.rife_planes));
+                  std::format("gpu stage: RIFE with {} input planes", setup.rife_planes));
   if (estimators == 1 && setup.live == nullptr &&
       (setup.rife_factor.num <= setup.rife_factor.den || !valid_factor(setup.rife_factor))) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("étage gpu : RIFE {} hors de ]1, {}]",
+    return refuse(RefusalCode::FieldOutOfRange, std::format("gpu stage: RIFE {} outside ]1, {}]",
                                                             factor_log(setup.rife_factor), kMaxRifeFactor));
   }
   if (setup.rife_width == 0 && setup.rife_height == 0) {
@@ -229,22 +231,22 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
   if (setup.rife_width < 1 || setup.rife_height < 1 || setup.rife_width > setup.work_width ||
       setup.rife_height > setup.work_height) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("étage gpu : RIFE en {}x{} hors du travail {}x{}", setup.rife_width,
+                  std::format("gpu stage: RIFE at {}x{} outside the work size {}x{}", setup.rife_width,
                               setup.rife_height, setup.work_width, setup.work_height));
   }
   if ((setup.rife != nullptr || (setup.distil_drba != nullptr && !setup.drba_motion)) &&
       (setup.rife_width != setup.work_width || setup.rife_height != setup.work_height)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  "étage gpu : RIFE image et DistilDRBA image à la taille de travail seulement");
+                  "gpu stage: RIFE frame and DistilDRBA frame at the work size only");
   }
   if (setup.slots.empty() || setup.slots.size() > kMaxRingSlots) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("étage gpu : 1 à {} slots", kMaxRingSlots));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("gpu stage: 1 to {} slots", kMaxRingSlots));
   }
   const int factor = setup.engine != nullptr ? kSpanFactor : 1;
   for (const RingSlotDesc& slot : setup.slots) {
     if (slot.width != setup.work_width * factor || slot.height != setup.work_height * factor) {
       return refuse(RefusalCode::ShapeInvalid,
-                    std::format("slot {} : {}x{} au lieu de la sortie {}x{}", slot.index, slot.width,
+                    std::format("slot {}: {}x{} instead of the output {}x{}", slot.index, slot.width,
                                 slot.height, setup.work_width * factor, setup.work_height * factor));
     }
   }
@@ -256,10 +258,10 @@ std::expected<std::unique_ptr<VideoStage>, Refusal> UpscaleStage::start(VideoSta
 }
 
 void UpscaleStage::map_yuv_fences() {
-  log_channel("gpu")->info("images écrites en YUV dans celles de l'encodeur");
+  log_channel("gpu")->info("frames written in YUV into the encoder's frames");
   const std::span<std::byte> block = setup_.yuv_slots->fence_block();
   fences_mapped_ = !block.empty() && setup_.backend->kernels()->map_fences(block);
-  if (fences_mapped_) log_channel("gpu")->info("signaux de l'export écrits par le GPU, sans rappel hôte");
+  if (fences_mapped_) log_channel("gpu")->info("export signals written by the GPU, without a host callback");
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -269,12 +271,11 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
   copies_ = caps.lanes > 1 && !setup_.one_lane ? 2U : 1U;
   if (setup_.yuv_slots && !caps.yuv_targets) {
     return refuse(RefusalCode::FormatUnsupported,
-                  std::format("étage gpu : le backend {} n'écrit pas en YUV pour l'encodeur", caps.name));
+                  std::format("gpu stage: backend {} does not write YUV for the encoder", caps.name));
   }
   ring_direct_ = caps.ring_targets && !setup_.yuv_slots &&
                  (warps_spanned() || (by_motion() && setup_.engine == nullptr));
-  if (ring_direct_)
-    log_channel("gpu")->info("images intermédiaires écrites directement dans le slot du ring");
+  if (ring_direct_) log_channel("gpu")->info("intermediate frames written directly into the ring slot");
   if (setup_.yuv_slots) map_yuv_fences();
   const int w = setup_.work_width;
   const int h = setup_.work_height;

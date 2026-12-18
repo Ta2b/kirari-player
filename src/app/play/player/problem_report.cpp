@@ -223,7 +223,7 @@ std::string os_description() {
   }
 #endif
   utsname uts{};
-  if (uname(&uts) != 0) return name.empty() ? "inconnu" : name;
+  if (uname(&uts) != 0) return name.empty() ? "unknown" : name;
   const std::string kernel = std::string(uts.sysname) + " " + uts.release;
   return name.empty() ? kernel : name + " · " + kernel;
 #endif

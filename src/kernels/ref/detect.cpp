@@ -14,9 +14,9 @@ namespace {
 
 // Two lumas of the same size, with valid codes for the format (P010 included: 6 low bits zero).
 Result<void> check_pair(const PlaneU16& a, const PlaneU16& b, Format format) {
-  if (auto ok = check_same_size(a, b, "plans de luma comparés"); !ok) return ok;
+  if (auto ok = check_same_size(a, b, "compared luma planes"); !ok) return ok;
   for (const PlaneU16* p : {&a, &b}) {
-    if (auto ok = check_plane(*p, "plans de luma comparés"); !ok) return ok;
+    if (auto ok = check_plane(*p, "compared luma planes"); !ok) return ok;
     if (auto ok = check_samples(*p, format, "luma"); !ok) return ok;
   }
   return {};
@@ -39,12 +39,12 @@ Result<double> scene_diff_sum(const PlaneU16& a, const PlaneU16& b, Format forma
 Result<double> scene_score(const PlaneU16& a, const PlaneU16& b, Format format,
                            const RifeGeometry& geometry) {
   if (a.width != geometry.width || a.height != geometry.height) {
-    return fail(ErrorCode::SizeMismatch, std::format("luma {}x{} pour une géométrie RIFE {}x{}", a.width,
+    return fail(ErrorCode::SizeMismatch, std::format("luma {}x{} for a RIFE geometry {}x{}", a.width,
                                                      a.height, geometry.width, geometry.height));
   }
   if (!rife_fits(geometry.width, geometry.height, geometry.padded_width, geometry.padded_height)) {
     return fail(ErrorCode::ParameterOutOfRange,
-                "aire remplie hors des multiples de 64 ou plus petite que l'image");
+                "padded area outside multiples of 64 or smaller than the frame");
   }
   const double area = static_cast<double>(a.width) * static_cast<double>(a.height);
   return scene_diff_sum(a, b, format).transform([area](double sum) { return sum / area; });
@@ -80,14 +80,14 @@ Result<PairMeasure> pair_scores(const RgbImage& a, const RgbImage& b, float leve
   if (a.width() != b.width() || a.height() != b.height() || a.width() != geometry.width ||
       a.height() != geometry.height) {
     return fail(ErrorCode::SizeMismatch,
-                std::format("images {}x{} et {}x{} pour une géométrie RIFE {}x{}", a.width(), a.height(),
+                std::format("frames {}x{} and {}x{} for a RIFE geometry {}x{}", a.width(), a.height(),
                             b.width(), b.height(), geometry.width, geometry.height));
   }
   if (!rife_fits(geometry.width, geometry.height, geometry.padded_width, geometry.padded_height)) {
     return fail(ErrorCode::ParameterOutOfRange,
-                "aire remplie hors des multiples de 64 ou plus petite que l'image");
+                "padded area outside multiples of 64 or smaller than the frame");
   }
-  if (!(levels > 0.0F)) return fail(ErrorCode::ParameterOutOfRange, "niveaux de luma nuls ou négatifs");
+  if (!(levels > 0.0F)) return fail(ErrorCode::ParameterOutOfRange, "zero or negative luma levels");
   const float kg = 1.0F - kr - kb;
   const auto luma = [&](const RgbImage& image, int x, int y) {
     return kr * image.planes[0].at(x, y) + kg * image.planes[1].at(x, y) + kb * image.planes[2].at(x, y);

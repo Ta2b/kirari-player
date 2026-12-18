@@ -25,24 +25,25 @@ struct Projection {
 
 std::expected<Projection, Refusal> read(const OnnxView& g, const std::string& name) {
   const auto bad = [&](std::string_view what) {
-    return refuse(RefusalCode::FieldMissing, "GMFlow : " + name + " : " + std::string(what));
+    return refuse(RefusalCode::FieldMissing, "GMFlow: " + name + ": " + std::string(what));
   };
   const ir::Node* mul = g.node(name + "/MatMul", "MatMul");
   const ir::Node* add = g.node(name + "/Add", "Add");
   if (mul == nullptr || add == nullptr || mul->inputs.size() != 2 || add->inputs.size() != 2 ||
       mul->outputs.size() != 1 || add->outputs.size() != 1)
-    return bad("MatMul suivi du biais attendu");
+    return bad("MatMul followed by the bias expected");
   const auto& product = mul->outputs[0];
-  if (add->inputs[0] != product && add->inputs[1] != product) return bad("le biais ne lit pas le produit");
+  if (add->inputs[0] != product && add->inputs[1] != product)
+    return bad("the bias does not read the product");
   const auto* w = g.constant(mul->inputs[1]);
   const auto* b = g.constant(add->inputs[add->inputs[0] == product ? 1U : 0U]);
   const auto fp16 = [](float x) { return std::isfinite(x) && std::abs(x) <= 65504.F; };
   if (w == nullptr || w->dims != std::vector<std::int64_t>{kD, kD} ||
       w->floats.size() != static_cast<std::size_t>(kD) * kD || !std::ranges::all_of(w->floats, fp16))
-    return bad("matrice 128 × 128 dans le FP16 attendue");
+    return bad("128 × 128 matrix in FP16 expected");
   if (b == nullptr || b->dims != std::vector<std::int64_t>{kD} || b->floats.size() != kD ||
       !std::ranges::all_of(b->floats, fp16))
-    return bad("biais à 128 valeurs finies attendu");
+    return bad("bias of 128 finite values expected");
 
   std::vector<float> weights;
   weights.reserve(static_cast<std::size_t>(kD) * kD);
@@ -68,8 +69,7 @@ std::expected<GmflowPropagation, Refusal> gmflow_propagation(std::span<const std
   auto k4 = read(g, std::string(kPrefix) + "k_proj_1");
   if (!k4) return std::unexpected(std::move(k4.error()));
   if (k->input != q->output || k4->input != q4->input || q->data != q4->data || k->data != k4->data)
-    return refuse(RefusalCode::FieldMissing,
-                  "GMFlow : les projections de propagation diffèrent entre échelles");
+    return refuse(RefusalCode::FieldMissing, "GMFlow: the propagation projections differ between scales");
   return GmflowPropagation{std::move(q->data), std::move(k->data)};
 }
 

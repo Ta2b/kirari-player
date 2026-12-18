@@ -57,7 +57,7 @@ class AttrReader {
       return wrong_type(name);
     auto value = tensor_value(attr->tensors[0]);
     if (!value) return std::unexpected(value.error());
-    if (value->f.size() + value->i.size() != 1) return invalid("value n'a pas un seul élément");
+    if (value->f.size() + value->i.size() != 1) return invalid("value does not have a single element");
     return FillAttrs{.type = value->type,
                      .f = value->f.empty() ? 0.0F : value->f[0],
                      .i = value->i.empty() ? 0 : value->i[0]};
@@ -65,12 +65,12 @@ class AttrReader {
 
   std::unexpected<Refusal> unsupported(std::string_view detail) const {
     return std::unexpected(
-        Refusal{RefusalCode::OnnxUnsupported, std::format("{} {} : {}", node_.op_type, node_.name, detail)});
+        Refusal{RefusalCode::OnnxUnsupported, std::format("{} {}: {}", node_.op_type, node_.name, detail)});
   }
 
   std::unexpected<Refusal> invalid(std::string_view detail) const {
     return std::unexpected(
-        Refusal{RefusalCode::GraphInvalid, std::format("{} {} : {}", node_.op_type, node_.name, detail)});
+        Refusal{RefusalCode::GraphInvalid, std::format("{} {}: {}", node_.op_type, node_.name, detail)});
   }
 
  private:
@@ -80,7 +80,7 @@ class AttrReader {
   }
 
   std::unexpected<Refusal> wrong_type(std::string_view name) const {
-    return invalid(std::format("attribut {} du mauvais type", name));
+    return invalid(std::format("attribute {} of the wrong type", name));
   }
 
   const onnx::Node& node_;
@@ -95,7 +95,7 @@ std::expected<E, Refusal> choose(const AttrReader& reader, std::string_view name
   for (const auto& [text, choice] : choices) {
     if (*value == text) return choice;
   }
-  return reader.unsupported(std::format("{} = {} non pris en charge", name, *value));
+  return reader.unsupported(std::format("{} = {} not supported", name, *value));
 }
 
 template <std::size_t N>
@@ -105,7 +105,7 @@ std::expected<std::array<std::int64_t, N>, Refusal> fixed(const AttrReader& read
   if (!values) return std::unexpected(values.error());
   if (values->empty()) return fallback;
   if (values->size() != N)
-    return reader.unsupported(std::format("{} : {} valeurs, convolution 2D seulement", name, values->size()));
+    return reader.unsupported(std::format("{}: {} values, 2D convolution only", name, values->size()));
   std::array<std::int64_t, N> out{};
   std::ranges::copy(*values, out.begin());
   return out;
@@ -171,15 +171,15 @@ std::expected<Attrs, Refusal> conv_attrs(const AttrReader& r, OpKind op) {
 }
 
 std::expected<Attrs, Refusal> pool_attrs(const AttrReader& r) {
-  if (!r.has("kernel_shape")) return r.invalid("kernel_shape obligatoire");
+  if (!r.has("kernel_shape")) return r.invalid("kernel_shape required");
   auto w = window_attrs(r);
   auto ceil_mode = r.integer("ceil_mode", 0);
   auto count_include_pad = r.integer("count_include_pad", 0);
   if (!w) return std::unexpected(w.error());
   if (!ceil_mode) return std::unexpected(ceil_mode.error());
   if (!count_include_pad) return std::unexpected(count_include_pad.error());
-  if (*ceil_mode != 0) return r.unsupported("ceil_mode = 1 non pris en charge");
-  if (w->dilations != Pair{1, 1}) return r.unsupported("dilatation non prise en charge");
+  if (*ceil_mode != 0) return r.unsupported("ceil_mode = 1 not supported");
+  if (w->dilations != Pair{1, 1}) return r.unsupported("dilation not supported");
   return PoolAttrs{.kernel = w->kernel,
                    .strides = w->strides,
                    .pads = w->pads,
@@ -211,17 +211,17 @@ std::expected<Attrs, Refusal> resize_attrs(const AttrReader& r) {
   if (!antialias) return std::unexpected(antialias.error());
   if (!exclude_outside) return std::unexpected(exclude_outside.error());
   if (!axes) return std::unexpected(axes.error());
-  if (*policy != "stretch") return r.unsupported("keep_aspect_ratio_policy autre que stretch");
-  if (*antialias != 0) return r.unsupported("antialias non pris en charge");
+  if (*policy != "stretch") return r.unsupported("keep_aspect_ratio_policy other than stretch");
+  if (*antialias != 0) return r.unsupported("antialias not supported");
   // exclude_outside = 1 weights out-of-frame neighbors differently; the computation does not do that, hence a
   // refusal.
-  if (*exclude_outside != 0) return r.unsupported("exclude_outside non pris en charge");
+  if (*exclude_outside != 0) return r.unsupported("exclude_outside not supported");
   return ResizeAttrs{.mode = *mode, .coord = *coord, .nearest = *nearest, .axes = std::move(*axes)};
 }
 
 std::expected<Attrs, Refusal> grid_sample_attrs(const AttrReader& r, std::int64_t opset) {
   // GridSample only exists in the ONNX domain from opset 16.
-  if (opset < 16) return r.unsupported(std::format("absent de l'opset {}", opset));
+  if (opset < 16) return r.unsupported(std::format("missing from opset {}", opset));
   // Opset 20 renames bilinear to linear; both names are read.
   auto mode = choose<GridMode>(
       r, "mode", opset >= 20 ? "linear" : "bilinear",
@@ -238,7 +238,7 @@ std::expected<Attrs, Refusal> grid_sample_attrs(const AttrReader& r, std::int64_
 std::expected<Attrs, Refusal> block_attrs(const AttrReader& r, OpKind op) {
   auto blocksize = r.integer("blocksize", 0);
   if (!blocksize) return std::unexpected(blocksize.error());
-  if (!r.has("blocksize")) return r.invalid("blocksize obligatoire");
+  if (!r.has("blocksize")) return r.invalid("blocksize required");
   if (op == OpKind::SpaceToDepth) return BlockAttrs{.blocksize = *blocksize, .mode = BlockMode::Dcr};
   auto mode = choose<BlockMode>(r, "mode", "DCR", {{"DCR", BlockMode::Dcr}, {"CRD", BlockMode::Crd}});
   if (!mode) return std::unexpected(mode.error());
@@ -258,7 +258,7 @@ std::expected<std::optional<Value>, Refusal> moved_ints(const AttrReader& r, std
 std::expected<ImportedAttrs, Refusal> with_moved(Attrs attrs, const AttrReader& r, std::string_view name,
                                                  bool moved_form) {
   if (!moved_form) {
-    if (r.has(name)) return r.invalid(std::format("{} est une entrée dans cet opset", name));
+    if (r.has(name)) return r.invalid(std::format("{} is an input in this opset", name));
     return ImportedAttrs{.attrs = std::move(attrs)};
   }
   auto value = moved_ints(r, name);
@@ -343,7 +343,7 @@ std::expected<ImportedAttrs, Refusal> import_attrs(OpKind op, const onnx::Node& 
       return ImportedAttrs{.attrs = LeakyReluAttrs{.alpha = *alpha}};
     }
     case OpKind::Concat:
-      if (!r.has("axis")) return r.invalid("axis obligatoire");
+      if (!r.has("axis")) return r.invalid("axis required");
       [[fallthrough]];
     case OpKind::Gather: {
       auto axis = r.integer("axis", 0);
@@ -378,7 +378,7 @@ std::expected<ImportedAttrs, Refusal> import_attrs(OpKind op, const onnx::Node& 
       return ImportedAttrs{.attrs = ShapeAttrs{.start = *start, .end = *end}};
     }
     case OpKind::Cast: {
-      if (!r.has("to")) return r.invalid("to obligatoire");
+      if (!r.has("to")) return r.invalid("to required");
       auto to = r.integer("to", 0);
       if (!to) return std::unexpected(to.error());
       if (*to < 0 || *to > 64) return r.invalid(std::format("type {}", *to));
@@ -423,7 +423,7 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
     default:
       return std::unexpected(
           Refusal{RefusalCode::OnnxUnsupported,
-                  std::format("{} : type ONNX {} hors de F32, F16, I64", where, onnx_type)});
+                  std::format("{}: ONNX type {} outside F32, F16, I64", where, onnx_type)});
   }
 }
 
@@ -433,7 +433,7 @@ std::expected<Value, Refusal> tensor_value(const onnx::Tensor& tensor) {
   if (tensor.dims.size() > kMaxRank ||
       std::ranges::any_of(tensor.dims, [](std::int64_t d) { return d < 0 || d > kMaxDim; })) {
     return std::unexpected(Refusal{RefusalCode::ShapeInvalid,
-                                   std::format("{} : forme {}", tensor.name, format_dims(tensor.dims))});
+                                   std::format("{}: shape {}", tensor.name, format_dims(tensor.dims))});
   }
   return Value{.type = *type, .dims = tensor.dims, .f = tensor.floats, .i = tensor.ints};
 }
@@ -441,7 +441,7 @@ std::expected<Value, Refusal> tensor_value(const onnx::Tensor& tensor) {
 std::expected<Value, Refusal> constant_value(const onnx::Node& node) {
   if (node.attributes.size() != 1) {
     return std::unexpected(
-        Refusal{RefusalCode::GraphInvalid, std::format("Constant {} : un seul attribut", node.name)});
+        Refusal{RefusalCode::GraphInvalid, std::format("Constant {}: a single attribute", node.name)});
   }
   const onnx::Attribute& attr = node.attributes[0];
   // The declared type must be the one of the name: otherwise the field read would be empty, hence 0 silently.
@@ -456,7 +456,7 @@ std::expected<Value, Refusal> constant_value(const onnx::Node& node) {
   if (expected && attr.type != *expected && attr.type != AttributeType::Undefined) {
     return std::unexpected(
         Refusal{RefusalCode::GraphInvalid,
-                std::format("Constant {} : attribut {} du mauvais type", node.name, attr.name)});
+                std::format("Constant {}: attribute {} of the wrong type", node.name, attr.name)});
   }
   if (attr.name == "value" && attr.tensors.size() == 1) return tensor_value(attr.tensors[0]);
   if (attr.name == "value_float") return Value{.type = DataType::F32, .dims = {}, .f = {attr.f}};
@@ -471,7 +471,7 @@ std::expected<Value, Refusal> constant_value(const onnx::Node& node) {
   }
   return std::unexpected(
       Refusal{RefusalCode::OnnxUnsupported,
-              std::format("Constant {} : attribut {} non pris en charge", node.name, attr.name)});
+              std::format("Constant {}: attribute {} not supported", node.name, attr.name)});
 }
 
 }  // namespace kirari::lower::detail

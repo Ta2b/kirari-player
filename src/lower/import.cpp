@@ -33,10 +33,9 @@ std::expected<std::int64_t, Refusal> default_opset(const onnx::Model& model) {
   for (const onnx::OpsetId& opset : model.opsets) {
     if (is_default_domain(opset.domain)) version = opset.version;
   }
-  if (!version) return unsupported("opset du domaine ONNX par défaut absent");
+  if (!version) return unsupported("opset of the default ONNX domain missing");
   if (*version < kMinOpset || *version > kMaxOpset) {
-    return unsupported(
-        std::format("opset {} : seuls {} à {} sont pris en charge", *version, kMinOpset, kMaxOpset));
+    return unsupported(std::format("opset {}: only {} to {} are supported", *version, kMinOpset, kMaxOpset));
   }
   return *version;
 }
@@ -48,8 +47,8 @@ std::string node_label(const onnx::Node& node, std::size_t index) {
 class Builder {
  public:
   std::expected<TensorId, Refusal> declare(Tensor tensor) {
-    if (tensor.name.empty()) return invalid("tenseur sans nom");
-    if (ids_.contains(tensor.name)) return invalid(std::format("{} déclaré deux fois", tensor.name));
+    if (tensor.name.empty()) return invalid("tensor without a name");
+    if (ids_.contains(tensor.name)) return invalid(std::format("{} declared twice", tensor.name));
     std::string key = tensor.name;
     const TensorId id = add_tensor(graph, std::move(tensor));
     ids_.emplace(std::move(key), id);
@@ -58,7 +57,7 @@ class Builder {
 
   std::expected<TensorId, Refusal> lookup(const std::string& name) const {
     const auto it = ids_.find(name);
-    if (it == ids_.end()) return invalid(std::format("tenseur {} jamais défini", name));
+    if (it == ids_.end()) return invalid(std::format("tensor {} never defined", name));
     return it->second;
   }
 
@@ -85,7 +84,7 @@ std::expected<TensorId, Refusal> declare_constant(Builder& b, std::string name,
 std::expected<void, Refusal> declare_input(Builder& b, const onnx::ValueInfo& info) {
   auto type = detail::data_type_of(info.elem_type, info.name);
   if (!type) return std::unexpected(type.error());
-  if (info.dims.size() > kMaxRank) return invalid(std::format("{} : rang {}", info.name, info.dims.size()));
+  if (info.dims.size() > kMaxRank) return invalid(std::format("{}: rank {}", info.name, info.dims.size()));
   const bool known = info.has_shape && std::ranges::none_of(info.dims, [](std::int64_t d) { return d < 0; });
   Tensor tensor{
       .name = info.name, .kind = TensorKind::Input, .type = *type, .dims = info.dims, .known = known};
@@ -105,7 +104,7 @@ std::expected<Node, Refusal> import_node(Builder& b, const onnx::Node& source, s
   const auto op = op_from_onnx(source.op_type);
   if (!op) return std::unexpected(Refusal{RefusalCode::OperatorUnknown, source.op_type});
   if (source.inputs.size() > op_info(*op).onnx_max_inputs) {
-    return invalid(std::format("{} : {} entrées pour {}", label, source.inputs.size(), source.op_type));
+    return invalid(std::format("{}: {} inputs for {}", label, source.inputs.size(), source.op_type));
   }
 
   auto attrs = detail::import_attrs(*op, source, opset);
@@ -121,9 +120,9 @@ std::expected<Node, Refusal> import_node(Builder& b, const onnx::Node& source, s
     node.inputs.push_back(*id);
   }
   if (attrs->input_from_attr) {
-    if (node.inputs.size() > 1) return invalid(std::format("{} : attribut et entrée à la fois", label));
-    if (node.inputs.empty()) return invalid(std::format("{} : entrée de données absente", label));
-    std::string name = std::format("{}/attribut", label);
+    if (node.inputs.size() > 1) return invalid(std::format("{}: attribute and input at once", label));
+    if (node.inputs.empty()) return invalid(std::format("{}: data input missing", label));
+    std::string name = std::format("{}/attribute", label);
     while (b.contains(name)) name += '_';
     auto id = declare_constant(b, name, std::move(*attrs->input_from_attr));
     if (!id) return std::unexpected(id.error());
@@ -181,7 +180,7 @@ std::expected<std::vector<Node>, Refusal> sort_nodes(const Graph& graph, std::ve
       if (--waiting[user] == 0) open.push_back(user);
     }
   }
-  if (order.size() < nodes.size()) return invalid("le graphe contient un cycle");
+  if (order.size() < nodes.size()) return invalid("the graph contains a cycle");
   std::ranges::sort(
       order, [&](std::size_t a, std::size_t b) { return pass[a] != pass[b] ? pass[a] < pass[b] : a < b; });
   std::vector<Node> sorted;
@@ -232,7 +231,7 @@ std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
   for (std::size_t n = 0; n < source.nodes.size(); ++n) {
     const onnx::Node& node = source.nodes[n];
     if (node.op_type == "Constant" && is_default_domain(node.domain)) {
-      if (node.outputs.size() != 1) return invalid(std::format("{} : une sortie", node_label(node, n)));
+      if (node.outputs.size() != 1) return invalid(std::format("{}: one output", node_label(node, n)));
       if (auto ok = declare_constant(b, node.outputs[0], detail::constant_value(node)); !ok) {
         return std::unexpected(ok.error());
       }
@@ -261,7 +260,7 @@ std::expected<Graph, Refusal> import_model(const onnx::Model& model) {
     if (!id) return std::unexpected(id.error());
     b.graph.outputs.push_back(*id);
   }
-  if (b.graph.outputs.empty()) return invalid("graphe sans sortie");
+  if (b.graph.outputs.empty()) return invalid("graph without an output");
   if (auto ok = validate(b.graph); !ok) return std::unexpected(ok.error());
   return std::move(b.graph);
 }
@@ -274,7 +273,7 @@ std::expected<Graph, Refusal> load_onnx(std::span<const std::byte> bytes) {
     if (!model) return std::unexpected(model.error());
     return import_model(*model);
   } catch (const std::bad_alloc&) {
-    return unsupported("mémoire insuffisante pour lire le modèle");
+    return unsupported("not enough memory to read the model");
   }
 }
 
@@ -282,23 +281,23 @@ std::expected<Graph, Refusal> load_onnx_file(const std::filesystem::path& path) 
   std::ifstream file(path, std::ios::binary | std::ios::ate);
   if (!file)
     return std::unexpected(
-        Refusal{RefusalCode::OnnxMalformed, std::format("{} illisible", core::to_utf8(path))});
+        Refusal{RefusalCode::OnnxMalformed, std::format("{} unreadable", core::to_utf8(path))});
   const std::streamoff size = file.tellg();
   // A protobuf message does not exceed 2 GiB.
   if (size < 0 || size > std::streamoff{0x7FFFFFFF}) {
-    return unsupported(std::format("{} : taille hors de [0, 2 Gio]", core::to_utf8(path)));
+    return unsupported(std::format("{}: size outside [0, 2 GiB]", core::to_utf8(path)));
   }
   std::vector<std::byte> bytes;
   try {
     bytes.resize(static_cast<std::size_t>(size));
   } catch (const std::bad_alloc&) {
-    return unsupported(std::format("{} : mémoire insuffisante pour le lire", core::to_utf8(path)));
+    return unsupported(std::format("{}: not enough memory to read it", core::to_utf8(path)));
   }
   file.seekg(0);
   file.read(reinterpret_cast<char*>(bytes.data()), size);
   if (!file)
     return std::unexpected(
-        Refusal{RefusalCode::OnnxMalformed, std::format("{} : lecture tronquée", core::to_utf8(path))});
+        Refusal{RefusalCode::OnnxMalformed, std::format("{}: truncated read", core::to_utf8(path))});
   return load_onnx(bytes);
 }
 

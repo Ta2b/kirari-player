@@ -153,7 +153,7 @@ inline std::optional<std::string> read_size(std::string_view rest, int& height, 
   const auto w = std::from_chars(ws.data(), ws.data() + ws.size(), width);
   if (h.ec != std::errc{} || w.ec != std::errc{} || h.ptr != hs.data() + hs.size() ||
       w.ptr != ws.data() + ws.size())
-    return "taille illisible";
+    return "unreadable size";
   return std::nullopt;
 }
 
@@ -164,15 +164,15 @@ template <class Manifest>
 std::expected<bool, std::string> read_piece_line(std::string_view key, std::string_view rest,
                                                  Manifest& manifest) {
   if (key == "piece") {
-    if (!is_piece_file_name(rest)) return std::unexpected("morceau « " + std::string(rest) + " »");
+    if (!is_piece_file_name(rest)) return std::unexpected("piece \"" + std::string(rest) + "\"");
     manifest.pieces.emplace_back(rest);
   } else if (key == "sizes") {
     auto sizes = parse_sizes(rest);
-    if (!sizes) return std::unexpected(std::string("tailles illisibles"));
+    if (!sizes) return std::unexpected(std::string("unreadable sizes"));
     manifest.sizes = std::move(*sizes);
   } else if (key == "digests") {
     auto digests = parse_digests(rest);
-    if (!digests) return std::unexpected(std::string("empreintes illisibles"));
+    if (!digests) return std::unexpected(std::string("unreadable fingerprints"));
     manifest.digests = std::move(*digests);
   } else {
     return false;
@@ -184,9 +184,9 @@ std::expected<bool, std::string> read_piece_line(std::string_view key, std::stri
 template <class Manifest>
 std::optional<std::string> piece_count_problem(const Manifest& manifest) {
   if (!manifest.sizes.empty() && manifest.sizes.size() != manifest.pieces.size())
-    return "autant de tailles que de morceaux attendu";
+    return "as many sizes as pieces expected";
   if (!manifest.digests.empty() && manifest.digests.size() != manifest.pieces.size())
-    return "autant d'empreintes que de morceaux attendu";
+    return "as many fingerprints as pieces expected";
   return std::nullopt;
 }
 
@@ -197,7 +197,7 @@ auto load_manifest(const std::filesystem::path& path, std::string_view what, Par
     -> decltype(parse(std::string_view())) {
   auto text = core::read_text_file(path);
   if (!text)
-    return refuse(RefusalCode::FileUnreadable, std::format("{} : {} illisible", what, core::to_utf8(path)));
+    return refuse(RefusalCode::FileUnreadable, std::format("{}: {} unreadable", what, core::to_utf8(path)));
   return parse(*text);
 }
 

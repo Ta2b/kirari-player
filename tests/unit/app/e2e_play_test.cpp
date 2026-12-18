@@ -74,7 +74,7 @@ TEST_CASE("Bout en bout : fichier tronqué lu jusqu'à sa fin, fichier illisible
   const Run bad = play(garbage, dir, {"--keys=1.5:q"});
   INFO(bad.output);
   CHECK(bad.code >= 0);  // exited on its own, neither crashed nor stuck
-  CHECK(bad.output.find("format non reconnu") != std::string::npos);
+  CHECK(bad.output.find("unrecognized format") != std::string::npos);
 }
 
 // Acceptance scenario: a source of odd size (853×480, common anamorphic SD) plays.
@@ -93,7 +93,7 @@ TEST_CASE("Bout en bout : une source 853×480 se lit", "[.e2e][app]") {
   CHECK(run.code == 0);
   CHECK(read_stats(stats).fresh >= 3);
   // --seconds quits: the other clips in the folder do not follow on (they rewrote stats.tsv).
-  CHECK(run.output.find("épisode suivant") == std::string::npos);
+  CHECK(run.output.find("next episode") == std::string::npos);
 }
 
 // One key, one action (in 0.10.0 the action queue was no longer emptied, and every loop round replayed the
@@ -111,8 +111,8 @@ TEST_CASE("Bout en bout : une pause demandée une fois s'applique une fois", "[.
   INFO(run.output);
   CHECK(run.code >= 0);
   std::size_t pauses = 0;
-  for (std::size_t at = run.output.find("action : pause"); at != std::string::npos;
-       at = run.output.find("action : pause", at + 1)) {
+  for (std::size_t at = run.output.find("action: pause"); at != std::string::npos;
+       at = run.output.find("action: pause", at + 1)) {
     ++pauses;
   }
   CHECK(pauses == 1);
@@ -169,7 +169,7 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
   CHECK(std::abs(picture.rgb[probe] - 155) <= 16);
   CHECK(std::abs(picture.rgb[probe + 1] - 238) <= 16);
   CHECK(std::abs(picture.rgb[probe + 2] - 151) <= 16);
-  CHECK(output.find("épisode suivant") == std::string::npos);  // --seconds quits, without following on
+  CHECK(output.find("next episode") == std::string::npos);  // --seconds quits, without following on
   const Presented presented = read_stats(stats);
   // 50 frames in 2 s. On the CI runner, lavapipe takes about 40 ms per frame and skips some of them (25 new,
   // 11 skipped in one run): the frame rate is not judged here, only that playback moves on and that each
@@ -217,9 +217,9 @@ TEST_CASE("Bout en bout : l'assistant se parcourt au clavier, « q » ne le ferm
            {"--first-run", "--keys=0.5:q,1:Tab,1.3:Tab,1.6:Tab,1.9:Tab,2.2:Return,3:Return,6.5:q"});
   INFO(run.output);
   CHECK(run.code == 0);
-  CHECK(run.output.find("assistant : ") != std::string::npos);
+  CHECK(run.output.find("wizard: ") != std::string::npos);
   CHECK(run.output.find("engines chosen: Vulkan") != std::string::npos);
-  CHECK(run.output.find("calibration de la machine") == std::string::npos);
+  CHECK(run.output.find("machine calibration") == std::string::npos);
   CHECK(slurp(dir / "reglages" / "settings.toml").find("first_run_done = true") != std::string::npos);
   CHECK(slurp(dir / "reglages" / "play.toml").find("preset = 'auto'") != std::string::npos);
 }

@@ -45,7 +45,7 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
   } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
     return piece.error();
   } else if (!*piece) {
-    return "champ « " + std::string(key) + " » inconnu";
+    return "field \"" + std::string(key) + "\" unknown";
   }
   return std::nullopt;
 }
@@ -66,25 +66,25 @@ std::string format_gmfss_pair_manifest(const GmfssPairManifest& manifest) {
 std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_view text) {
   const auto bad = [](std::string detail) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, "GMFSS natif : manifeste de la paire : " + std::move(detail)});
+        Refusal{RefusalCode::FieldOutOfRange, "native GMFSS: pair manifest: " + std::move(detail)});
   };
   GmfssPairManifest manifest;
   Seen seen;
   while (const auto line = next_manifest_line(text)) {
     if (auto problem = read_field(line->key, line->rest, manifest, seen)) return bad(std::move(*problem));
   }
-  if (!seen.header || !seen.size) return bad("en-tête ou taille absents");
+  if (!seen.header || !seen.size) return bad("header or size missing");
   if (!gmfss_fusion_size_valid(manifest.height, manifest.width))
-    return bad("taille que les noyaux ne prennent pas");
-  if (!motion_valid(manifest)) return bad("taille du mouvement que GMFlow ne prend pas");
-  if (manifest.pieces.size() != 1) return bad("la paire des poids seule attendue");
+    return bad("size that the kernels do not take");
+  if (!motion_valid(manifest)) return bad("motion size that GMFlow does not take");
+  if (manifest.pieces.size() != 1) return bad("the weights pair alone expected");
   if (manifest.sizes.size() != 1 || manifest.digests.size() != 1)
-    return bad("une taille et une empreinte attendues");
+    return bad("one size and one fingerprint expected");
   return manifest;
 }
 
 std::expected<GmfssPairManifest, Refusal> load_gmfss_pair_manifest(const std::filesystem::path& path) {
-  return load_manifest(path, "GMFSS natif", parse_gmfss_pair_manifest);
+  return load_manifest(path, "native GMFSS", parse_gmfss_pair_manifest);
 }
 
 bool is_gmfss_pair_manifest(const std::filesystem::path& path) {
@@ -96,10 +96,10 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
                                                                 int motion_width) {
   if (!gmfss_fusion_size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("GMFSS natif : fusion de {}x{}, des multiples de 32 attendus", width, height));
+                  std::format("native GMFSS: fusion of {}x{}, multiples of 32 expected", width, height));
   if (!motion_valid(
           {.height = height, .width = width, .motion_height = motion_height, .motion_width = motion_width}))
-    return refuse(RefusalCode::ShapeInvalid, std::format("GMFSS natif : mouvement de {}x{} hors de la fusion",
+    return refuse(RefusalCode::ShapeInvalid, std::format("native GMFSS: motion of {}x{} outside the fusion",
                                                          motion_width, motion_height));
   auto sha = sha256_file_known(pair);
   if (!sha) return std::unexpected(std::move(sha.error()));
@@ -126,7 +126,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
       return manifest_path;
   }
   const auto weights_size = std::filesystem::file_size(pair, error);
-  if (error) return refuse(RefusalCode::ModelUnreadable, "GMFSS natif : taille de " + weights_name);
+  if (error) return refuse(RefusalCode::ModelUnreadable, "native GMFSS: size of " + weights_name);
   const GmfssPairManifest manifest{.height = height,
                                    .width = width,
                                    .motion_height = motion_height,

@@ -273,7 +273,7 @@ TEST_CASE("onnx : dims de tenseur au-delà du plafond refusées d'emblée", "[lo
   m.input("x", {1, 1}).initializer(t).node("Relu", {"x"}, {"y"}).output("y");
   const kirari::Refusal r = refusal(m);
   CHECK(r.code == RefusalCode::OnnxMalformed);
-  CHECK(r.detail.find("trop de valeurs dans dims") != std::string::npos);
+  CHECK(r.detail.find("too many values in dims") != std::string::npos);
 }
 
 TEST_CASE("onnx : dims de tenseur non empaquetées au-delà du rang maximal refusées", "[lower][robust]") {
@@ -284,7 +284,7 @@ TEST_CASE("onnx : dims de tenseur non empaquetées au-delà du rang maximal refu
   m.input("x", {1, 1}).initializer(t).node("Relu", {"x"}, {"y"}).output("y");
   const kirari::Refusal r = refusal(m);
   CHECK(r.code == RefusalCode::OnnxMalformed);
-  CHECK(r.detail.find("trop de valeurs dans dims") != std::string::npos);
+  CHECK(r.detail.find("too many values in dims") != std::string::npos);
 }
 
 // The tensors of an attribute do not accumulate without a cap.

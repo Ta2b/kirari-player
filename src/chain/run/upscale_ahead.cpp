@@ -199,10 +199,10 @@ void UpscaleStage::judge_cuts(const DecodedFrame& frame, PairFacts& facts) {
   if (!*facts.known_cut && facts.cut_burst) ++burst_cuts_;  // "same shot" against a cut in a burst: dropped
   // The first ones in the log: enough to judge frame by frame which one is right.
   if (++cut_disagreements_ <= kDisagreementsLogged)
-    log_channel("gpu")->info("coupes : désaccord {:.3f} s → {:.3f} s, plans : {}, RIFE : {} (score {:.3f})",
+    log_channel("gpu")->info("cuts: disagreement {:.3f} s → {:.3f} s, shots: {}, RIFE: {} (score {:.3f})",
                              static_cast<double>(previous_->pts_us) / 1e6,
-                             static_cast<double>(frame.pts_us) / 1e6, *facts.known_cut ? "coupe" : "plan",
-                             *facts.known_cut ? "plan" : "coupe", facts.scores->scene_score);
+                             static_cast<double>(frame.pts_us) / 1e6, *facts.known_cut ? "cut" : "shot",
+                             *facts.known_cut ? "shot" : "cut", facts.scores->scene_score);
 }
 
 void UpscaleStage::count_measured(const PairFacts& facts) {

@@ -421,7 +421,7 @@ void Demuxer::set_field_match(int index, bool match) {
 
 std::expected<void, Refusal> Demuxer::keep_only(std::span<const int> tracks) {
   for (const int index : tracks) {
-    if (track(index) == nullptr) return refuse(RefusalCode::TrackUnavailable, std::format("piste {}", index));
+    if (track(index) == nullptr) return refuse(RefusalCode::TrackUnavailable, std::format("track {}", index));
   }
   const auto kept = [tracks](int index) { return std::ranges::find(tracks, index) != tracks.end(); };
   const AVFormatContext& ctx = *state_->format;
@@ -649,7 +649,7 @@ std::int64_t Demuxer::State::known_extent_us(int reference) const {
 
 std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference, SeekTarget where) {
   if (track(reference) == nullptr)
-    return refuse(RefusalCode::TrackUnavailable, std::format("piste {}", reference));
+    return refuse(RefusalCode::TrackUnavailable, std::format("track {}", reference));
   // The announced duration is sometimes shorter than the content (MKV remuxed without updating the header).
   // Allowed is everything the file has already shown: the duration, the last packet read, the last point of
   // the container's index (an MKV's Cues).
@@ -687,7 +687,7 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
 
 std::expected<void, Refusal> Demuxer::seek_file(std::int64_t target_us, int reference) {
   if (track(reference) == nullptr)
-    return refuse(RefusalCode::TrackUnavailable, std::format("piste {}", reference));
+    return refuse(RefusalCode::TrackUnavailable, std::format("track {}", reference));
   const std::int64_t aim_us = std::max<std::int64_t>(target_us, 0);
   const AVRational time_base = state_->format->streams[reference]->time_base;
   return state_->seek_stream(reference, from_us(aim_us, time_base, state_->start_us), AVSEEK_FLAG_BACKWARD,

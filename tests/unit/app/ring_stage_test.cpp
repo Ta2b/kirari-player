@@ -257,7 +257,7 @@ TEST_CASE("Ring : plus de sorties qu'une paire n'en tient arrête l'étage en le
   const std::vector<Refusal> refusals = bench.reported();
   CHECK(refusals.front().key == kFatalStageKey);  // fatal, its code kept
   CHECK(refusals.front().code != RefusalCode::ThreadFailed);
-  CHECK(refusals.front().detail.find("11 sorties pour une image, au plus 10") != std::string::npos);
+  CHECK(refusals.front().detail.find("11 outputs for one frame, 10 at most") != std::string::npos);
   CHECK(bench.ring.size() == 0);
 }
 

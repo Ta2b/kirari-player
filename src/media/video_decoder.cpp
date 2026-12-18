@@ -557,7 +557,7 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
     state->rejected.push_back({attempt, opened.error()});
     state->hw = HwDevice{};
   }
-  std::string detail = std::format("piste {} ({})", track.index, track.codec);
+  std::string detail = std::format("track {} ({})", track.index, track.codec);
   for (const Attempt& attempt : state->rejected) detail += std::format(" ; {}", attempt.why.detail);
   return refuse(RefusalCode::DecoderUnavailable, std::move(detail));
 }

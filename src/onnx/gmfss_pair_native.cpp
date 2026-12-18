@@ -21,7 +21,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "GMFSS natif : paire non reconnue : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native GMFSS: pair not recognized: " + std::move(detail)});
 }
 
 // A convolution read: its stored weights, and its nodes in the graph (the FeatureNet runs twice).
@@ -37,22 +37,22 @@ std::expected<Read, Refusal> read_conv(const OnnxView& view, std::string_view na
   const std::string bias_name = std::format("gmfss.{}.bias", name);
   const ir::Tensor* weight = view.constant(weight_name);
   const ir::Tensor* bias = view.constant(bias_name);
-  if (weight == nullptr || bias == nullptr) return missing(std::format("poids ou biais de {}", name));
+  if (weight == nullptr || bias == nullptr) return missing(std::format("weights or bias of {}", name));
   Read read{.nodes = onnx_convs_of(view, weight_name, bias_name, "Conv")};
-  if (read.nodes.empty()) return missing(std::format("{} : Conv attendue", name));
+  if (read.nodes.empty()) return missing(std::format("{}: Conv expected", name));
   for (const ir::Node* node : read.nodes) {
     if (const char* why = onnx_conv_problem(*node, 3, stride, 1); why != nullptr)
-      return missing(std::format("{} : {} hors de la 3×3 de pas {} attendue", name, why, stride));
+      return missing(std::format("{}: {} outside the expected 3×3 of stride {}", name, why, stride));
   }
   const std::vector<std::int64_t>& d = weight->dims;
-  if (d.size() != 4 || d[2] != 3 || d[3] != 3) return missing(std::format("{} : poids 3×3 attendus", name));
+  if (d.size() != 4 || d[2] != 3 || d[3] != 3) return missing(std::format("{}: 3×3 weights expected", name));
   GmfssGridConv& conv = read.conv;
   conv = {.cin = static_cast<int>(d[1]), .cout = static_cast<int>(d[0]), .stride = stride};
   const auto cin = static_cast<std::size_t>(conv.cin);
   const auto cout = static_cast<std::size_t>(conv.cout);
   const std::vector<float>& from = weight->floats;
   if (from.size() != cin * cout * 9 || bias->floats.size() != cout)
-    return missing(std::format("{} : taille des poids ou du biais", name));
+    return missing(std::format("{}: size of the weights or of the bias", name));
   conv.weights.resize(from.size());
   for (std::size_t o = 0; o < cout; ++o)
     for (std::size_t c = 0; c < cin; ++c)
@@ -78,10 +78,10 @@ std::expected<float, Refusal> slope_before(const OnnxView& view, const Read& rea
     const auto prelu = onnx_prelu(view, node->inputs[0]);
     if (!prelu || (slope && *slope != prelu->slope) ||
         (!from.empty() && std::ranges::find(from, prelu->input) == from.end()))
-      return missing(std::format("{} : PReLU attendu devant la convolution, sur le tenseur précédent", name));
+      return missing(std::format("{}: PReLU expected before the convolution, on the previous tensor", name));
     slope = prelu->slope;
   }
-  if (!slope) return missing(std::format("{} : convolution sans nœud", name));
+  if (!slope) return missing(std::format("{}: convolution without a node", name));
   return *slope;
 }
 
@@ -148,9 +148,9 @@ std::expected<GmfssGrid, Refusal> metric(const OnnxView& view) {
     std::vector<std::string_view> sums;
     for (const ir::Node* node : conv->nodes) {
       const auto prelu = onnx_prelu(view, node->inputs[0]);
-      if (!prelu) return missing(name + " : PReLU attendu devant la convolution");
+      if (!prelu) return missing(name + ": PReLU expected before the convolution");
       const ir::Node* sum = onnx_sum_of(view, node->outputs[0], prelu->input);
-      if (sum == nullptr) return missing(name + " : somme avec l'entrée du bloc attendue");
+      if (sum == nullptr) return missing(name + ": sum with the block input expected");
       sums.emplace_back(sum->outputs[0]);
     }
     previous = std::move(sums);
@@ -163,7 +163,7 @@ std::expected<GmfssGrid, Refusal> metric(const OnnxView& view) {
   if (!last) return std::unexpected(std::move(last.error()));
   auto slope = slope_before(view, *last, "metricnet.metric_out.1", previous);
   if (!slope) return std::unexpected(std::move(slope.error()));
-  if (last->conv.cout != 2) return missing("metric_out : deux sorties attendues");
+  if (last->conv.cout != 2) return missing("metric_out: two outputs expected");
   last->conv.in_slope = *slope;
   grid.steps.push_back({.conv = std::move(last->conv), .from = from, .to = out});
   return grid;
@@ -179,19 +179,19 @@ std::expected<void, Refusal> check_step(const GmfssGrid& grid, const GmfssGridSt
   const GmfssGridTensor& out = grid.tensors[static_cast<std::size_t>(step.to)];
   const GmfssGridConv& conv = step.conv;
   if (conv.transposed || step.shuffle || (conv.stride != 1 && conv.stride != 2))
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "3 × 3 de pas 1 ou 2 attendue"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "3 × 3 of stride 1 or 2 expected"});
   if (image && (conv.stride != 2 || conv.cin > 3))
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "l'image : 3 canaux, pas 2"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "the frame: 3 channels, stride 2"});
   if ((conv.cin + 15) / 16 * 16 != in.channels)
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "canaux d'entrée"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "input channels"});
   if (level_after(in.level, conv.stride) != out.level)
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "taille de sortie"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "output size"});
   if (conv.cout > out.channels || out.channels > (conv.cout + 15) / 16 * 16 || out.channels % 8 != 0)
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "canaux de sortie"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "output channels"});
   if (step.skip >= 0) {
     const GmfssGridTensor& skip = grid.tensors[static_cast<std::size_t>(step.skip)];
     if (skip.level != out.level || skip.channels != out.channels)
-      return std::unexpected(Refusal{RefusalCode::FieldMissing, "résiduel"});
+      return std::unexpected(Refusal{RefusalCode::FieldMissing, "residual"});
   }
   if (conv.weights.size() != static_cast<std::size_t>(conv.cout) * static_cast<std::size_t>(conv.cin) * 9U ||
       conv.bias.size() != static_cast<std::size_t>(conv.cout))
@@ -203,28 +203,28 @@ std::expected<void, Refusal> check_step(const GmfssGrid& grid, const GmfssGridSt
 std::expected<void, Refusal> check_net(const GmfssGrid& grid, std::string_view what, int outputs,
                                        bool image) {
   const auto count = static_cast<int>(grid.tensors.size());
-  if (count <= outputs || grid.steps.empty()) return missing(std::format("{} : réseau vide", what));
+  if (count <= outputs || grid.steps.empty()) return missing(std::format("{}: empty network", what));
   std::vector<bool> written(grid.tensors.size(), false);
   written[0] = true;
   for (std::size_t s = 0; s < grid.steps.size(); ++s) {
     const GmfssGridStep& step = grid.steps[s];
     const auto bad = [&](std::string_view why) {
-      return missing(std::format("{}, convolution {} : {}", what, s, why));
+      return missing(std::format("{}, convolution {}: {}", what, s, why));
     };
     if (step.from < 0 || step.from >= count || step.to < 1 || step.to >= count || step.skip >= count ||
         step.to == step.from || step.to == step.skip)
       return bad("tenseurs");
     if (!written[static_cast<std::size_t>(step.from)] ||
         (step.skip >= 0 && !written[static_cast<std::size_t>(step.skip)]))
-      return bad("lit un tenseur pas encore écrit");
-    if (step.skip == 0) return bad("l'entrée n'est pas un résiduel");
+      return bad("reads a tensor not yet written");
+    if (step.skip == 0) return bad("the input is not a residual");
     const bool reads_image = image && step.from == 0;
     if (auto ok = check_step(grid, step, reads_image); !ok) return bad(ok.error().detail);
     written[static_cast<std::size_t>(step.to)] = true;
   }
   for (int i = 1; i <= outputs; ++i) {
     if (!written[static_cast<std::size_t>(i)])
-      return missing(std::format("{} : sortie {} pas écrite", what, i));
+      return missing(std::format("{}: output {} not written", what, i));
   }
   return {};
 }
@@ -246,17 +246,17 @@ std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte>
 
 std::expected<void, Refusal> gmfss_pair_check(const GmfssPairNets& nets) {
   const auto image = nets.features.tensors.empty() ? GmfssGridTensor{} : nets.features.tensors.front();
-  if (image.level != kGmfssFullLevel || image.channels != 16) return missing("FeatureNet : l'image d'entrée");
+  if (image.level != kGmfssFullLevel || image.channels != 16) return missing("FeatureNet: the input frame");
   if (auto ok = check_net(nets.features, "FeatureNet", kGmfssFeatureLevels, true); !ok) return ok;
   for (int level = 0; level < kGmfssFeatureLevels; ++level) {
     if (nets.features.tensors[static_cast<std::size_t>(level) + 1].level != level)
-      return missing(std::format("FeatureNet : sortie {} hors de son niveau", level + 1));
+      return missing(std::format("FeatureNet: output {} outside its level", level + 1));
   }
   const auto input = nets.metric.tensors.empty() ? GmfssGridTensor{} : nets.metric.tensors.front();
-  if (input.level != 0 || input.channels != 16) return missing("MetricNet : l'entrée");
+  if (input.level != 0 || input.channels != 16) return missing("MetricNet: the input");
   if (auto ok = check_net(nets.metric, "MetricNet", kGmfssMetricOutput, false); !ok) return ok;
   const GmfssGridTensor& out = nets.metric.tensors[kGmfssMetricOutput];
-  if (out.level != 0 || out.channels != 8) return missing("MetricNet : la sortie, 8 canaux attendus");
+  if (out.level != 0 || out.channels != 8) return missing("MetricNet: the output, 8 channels expected");
   return {};
 }
 

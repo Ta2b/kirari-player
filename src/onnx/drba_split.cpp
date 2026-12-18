@@ -28,9 +28,8 @@ using split::Index;
 using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
-  return std::unexpected(
-      Refusal{RefusalCode::FieldMissing,
-              "DistilDRBA : structure non reconnue pour la découpe : " + std::move(detail)});
+  return std::unexpected(Refusal{RefusalCode::FieldMissing,
+                                 "DistilDRBA: structure not recognized for the split: " + std::move(detail)});
 }
 
 constexpr double kEnd = static_cast<double>(std::numeric_limits<std::int64_t>::max());
@@ -276,7 +275,7 @@ std::optional<std::string> encoder_weights_problem(std::span<const std::byte> mo
     for (std::size_t i = 1; i < node.inputs.size(); ++i) weights.insert(node.inputs[i]);
   }
   auto digests = initializer_digests(model, weights);
-  if (!digests) return "poids de l'encodeur illisibles";
+  if (!digests) return "encoder weights unreadable";
   const auto same_weight = [&](const std::string& a, const std::string& b) {
     if (a == b) return true;
     const auto da = digests->find(a);
@@ -290,10 +289,10 @@ std::optional<std::string> encoder_weights_problem(std::span<const std::byte> mo
     if (base == node.name) continue;
     const auto reference = first.find(base);
     if (reference == first.end() || reference->second->inputs.size() != node.inputs.size())
-      return node.name + " : pas de nœud de même rang dans la première chaîne";
+      return node.name + ": no node of the same rank in the first chain";
     for (std::size_t i = 1; i < node.inputs.size(); ++i) {
       if (!same_weight(reference->second->inputs[i], node.inputs[i]))
-        return node.name + " : poids différents de ceux de " + base;
+        return node.name + ": weights different from those of " + base;
     }
   }
   return std::nullopt;
@@ -310,21 +309,21 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
       ++resizes;
       if (node.inputs.size() != 3 || !node.inputs[1].empty() || !text_is(node, "mode", "linear") ||
           !text_is(node, "coordinate_transformation_mode", "half_pixel") || !node.resize_without_antialias())
-        return node.name + " : Resize non linéaire/demi-pixel à échelle constante";
+        return node.name + ": Resize not linear/half-pixel at a constant scale";
     } else if (node.op_type == "GridSample") {
       ++grids;
       const OnnxAttribute* align = node.attribute("align_corners");
       if (align == nullptr || !align->integer || *align->integer != 1 ||
           !text_is(node, "padding_mode", "border") || !text_is(node, "mode", "bilinear"))
-        return node.name + " : GridSample hors coins alignés, bords répétés, bilinéaire";
+        return node.name + ": GridSample outside aligned corners, repeated edges, bilinear";
     } else if (node.op_type == "DepthToSpace") {
       ++shuffles;
       const OnnxAttribute* size = node.attribute("blocksize");
       if (size == nullptr || !size->integer || *size->integer != 2 || !text_is(node, "mode", "CRD"))
-        return node.name + " : DepthToSpace hors CRD de bloc 2";
+        return node.name + ": DepthToSpace outside CRD of block 2";
     }
   }
-  if (resizes != 26 || grids != 10 || shuffles != 3) return "décompte des opérateurs";
+  if (resizes != 26 || grids != 10 || shuffles != 3) return "operator count";
   return std::nullopt;
 }
 
@@ -336,44 +335,42 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   if (!summary) return std::unexpected(std::move(summary.error()));
   if (summary->inputs.size() != 2 || summary->inputs[0].name != "pair01" ||
       summary->inputs[1].name != "pair12") {
-    return std::unexpected(
-        Refusal{RefusalCode::InputMismatch,
-                "DistilDRBA : entrées « pair01 » et « pair12 » attendues pour la découpe"});
+    return std::unexpected(Refusal{RefusalCode::InputMismatch,
+                                   "DistilDRBA: inputs \"pair01\" and \"pair12\" expected for the split"});
   }
   for (const OnnxInput& input : summary->inputs) {
     if (input.dims.size() != 4 || input.dims[1] != kernels::kDrbaFusedInputPlanes ||
         input.elem_type != static_cast<std::int32_t>(OnnxType::Float16))
       return std::unexpected(Refusal{RefusalCode::InputMismatch,
-                                     "DistilDRBA : entrées 1 × 7 × H × W en FP16 attendues pour la découpe"});
+                                     "DistilDRBA: inputs 1 × 7 × H × W in FP16 expected for the split"});
   }
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_external_data || graph->has_sparse_initializers || graph->has_subgraphs)
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                   "DistilDRBA : poids externes, initialiseurs creux ou graphes imbriqués"});
+                                   "DistilDRBA: external weights, sparse initializers or nested graphs"});
   const Index index(*graph);
   DrbaSplit split;
   split.elem_type = summary->inputs[0].elem_type;
 
   // The scales: that of the encoder's input Resize gives t.
   const OnnxFullNode* first_resize = index.named("/Resize");
-  if (first_resize == nullptr || first_resize->inputs.size() != 3)
-    return unknown("Resize d'entrée de l'encodeur");
+  if (first_resize == nullptr || first_resize->inputs.size() != 3) return unknown("encoder input Resize");
   const std::vector<double>& first_scale = index.constant(first_resize->inputs[2]);
-  if (first_scale.size() != 4 || first_scale[2] <= 0.0) return unknown("échelle d'entrée de l'encodeur");
+  if (first_scale.size() != 4 || first_scale[2] <= 0.0) return unknown("encoder input scale");
   split.plan.tail = static_cast<int>(std::lround(1.0 / first_scale[2]));
   if (!kernels::drba_fused_plan_valid(split.plan))
-    return unknown(std::format("réduction t = {}", split.plan.tail));
+    return unknown(std::format("reduction t = {}", split.plan.tail));
 
   // All the glue's nodes, with their inputs and their constants.
   const DrbaExpectedWiring wiring = drba_expected_wiring(split.plan.tail);
   for (const DrbaExpectedNode& want : wiring.nodes) {
     const OnnxFullNode* got = index.named(want.name);
     if (got == nullptr || got->op_type != want.op)
-      return unknown(want.name + " : nœud absent ou d'un autre type");
+      return unknown(want.name + ": node missing or of another type");
     for (std::size_t i = 0; i < want.inputs.size(); ++i) {
       if (!want.inputs[i].empty() && !input_matches(index, *got, i, want.inputs[i]))
-        return unknown(std::format("{} : entrée {} différente", want.name, i));
+        return unknown(std::format("{}: input {} different", want.name, i));
     }
   }
   if (const auto problem = encoder_weights_problem(model, *graph)) return unknown(*problem);
@@ -381,7 +378,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
     const OnnxFullNode* got = index.named(want.node);
     if (got == nullptr || want.input >= got->inputs.size() ||
         !same(index.constant(got->inputs[want.input]), want.values))
-      return unknown(std::format("{} : constante d'entrée {} différente", want.node, want.input));
+      return unknown(std::format("{}: input constant {} different", want.node, want.input));
   }
 
   if (const auto problem = operator_problem(*graph)) return unknown(*problem);
@@ -401,16 +398,16 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
     const OnnxFullNode* first = index.named(block_name(b, "conv0/conv0.0/conv0.0.0/Conv"));
     const OnnxFullNode* last = index.named(block_name(b, "lastconv/lastconv.0/ConvTranspose"));
     if (first == nullptr || last == nullptr || first->inputs.empty() || last->outputs.size() != 1)
-      return unknown(std::format("bloc {}", b));
+      return unknown(std::format("block {}", b));
     const OnnxFullNode* concat = index.producer(first->inputs[0]);
     const std::size_t arity = b == 0 ? 7U : 14U;
     if (concat == nullptr || concat->op_type != "Concat" || concat->inputs.size() != arity)
-      return unknown(std::format("bloc {} : Concat d'entrée", b));
+      return unknown(std::format("block {}: input Concat", b));
     split.block_input[i] = first->inputs[0];
     split.block_output[i] = last->outputs[0];
   }
   if (index.named(block_name(3, "conv0/conv0.0/conv0.0.0/Conv")) != nullptr)
-    return unknown("plus de trois blocs");
+    return unknown("more than three blocks");
   return split;
 }
 
@@ -421,9 +418,9 @@ std::string drba_piece_name(int index) {
 std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::byte> model,
                                                           const DrbaSplit& split, int height, int width) {
   if (!kernels::drba_fused_size_valid(split.plan, height, width)) {
-    return std::unexpected(Refusal{
-        RefusalCode::ShapeInvalid,
-        std::format("DistilDRBA fusionné : taille {}x{} que la découpe ne prend pas", width, height)});
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid,
+                std::format("fused DistilDRBA: size {}x{} that the split does not take", width, height)});
   }
   const int t = split.plan.tail;
   std::vector<DrbaPiece> pieces;
@@ -466,11 +463,11 @@ namespace {
 // What a read manifest must still check: complete, accepted by the kernels, its pieces and its sizes in
 // number. Nothing: it is fine.
 std::optional<std::string> manifest_problem(const DrbaFusedManifest& manifest, bool complete) {
-  if (!complete) return "en-tête, taille ou réduction absents";
+  if (!complete) return "header, size or reduction missing";
   if (!kernels::drba_fused_size_valid(manifest.plan, manifest.height, manifest.width))
-    return "découpage ou taille que les noyaux ne prennent pas";
+    return "split or size that the kernels do not take";
   if (manifest.pieces.size() != static_cast<std::size_t>(kernels::kDrbaFusedBlocks) + 1)
-    return "nombre de morceaux différent de 4";
+    return "number of pieces other than 4";
   return piece_count_problem(manifest);
 }
 
@@ -479,7 +476,7 @@ std::optional<std::string> manifest_problem(const DrbaFusedManifest& manifest, b
 std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view text) {
   const auto bad = [](std::string detail) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, "DistilDRBA fusionné : manifeste : " + std::move(detail)});
+        Refusal{RefusalCode::FieldOutOfRange, "fused DistilDRBA: manifest: " + std::move(detail)});
   };
   DrbaFusedManifest manifest;
   bool header = false;
@@ -495,19 +492,19 @@ std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view t
     } else if (key == "size") {
       const auto h = number();
       const auto w = h ? number() : std::nullopt;
-      if (!h || !w) return bad("taille illisible");
+      if (!h || !w) return bad("unreadable size");
       manifest.height = *h;
       manifest.width = *w;
       has_size = true;
     } else if (key == "tail") {
       const auto t = number();
-      if (!t) return bad("réduction illisible");
+      if (!t) return bad("unreadable reduction");
       manifest.plan.tail = *t;
       has_tail = true;
     } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
       return bad(piece.error());
     } else if (!*piece) {
-      return bad("champ « " + std::string(key) + " » inconnu");
+      return bad("field \"" + std::string(key) + "\" unknown");
     }
   }
   if (const auto problem = manifest_problem(manifest, header && has_size && has_tail)) return bad(*problem);
@@ -515,7 +512,7 @@ std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view t
 }
 
 std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesystem::path& path) {
-  return load_manifest(path, "DistilDRBA fusionné", parse_drba_manifest);
+  return load_manifest(path, "fused DistilDRBA", parse_drba_manifest);
 }
 
 bool is_drba_fused_manifest(const std::filesystem::path& path) {

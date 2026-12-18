@@ -15,11 +15,11 @@ namespace {
 
 // The shape Expand targets: an integer vector known before execution.
 std::expected<Dims, Refusal> target_dims(const Node& node, std::span<const Operand> in) {
-  auto shape = const_ints(node, in, 1, "la forme");
+  auto shape = const_ints(node, in, 1, "the shape");
   if (!shape) return std::unexpected(shape.error());
-  if (in[1].dims->size() != 1) return graph_error(node, "la forme est un vecteur");
+  if (in[1].dims->size() != 1) return graph_error(node, "the shape is a vector");
   for (const std::int64_t dim : *shape)
-    if (dim < 0) return shape_error(node, std::format("dimension {} négative", dim));
+    if (dim < 0) return shape_error(node, std::format("dimension {} negative", dim));
   return Dims(shape->begin(), shape->end());
 }
 
@@ -69,7 +69,7 @@ bool compare(OpKind op, double x, double y) {
 
 Inferred infer_equal(const Node& node, std::span<const Operand> in) {
   if (in[0].type != in[1].type) {
-    return graph_error(node, std::format("types {} et {} différents", name(in[0].type), name(in[1].type)));
+    return graph_error(node, std::format("types {} and {} differ", name(in[0].type), name(in[1].type)));
   }
   auto dims = broadcast_dims(node, *in[0].dims, *in[1].dims);
   if (!dims) return std::unexpected(dims.error());
@@ -93,7 +93,7 @@ Evaluated eval_equal(const Node& node, std::span<const Value* const> in, std::sp
 }
 
 Inferred infer_not(const Node& node, std::span<const Operand> in) {
-  if (in[0].type != DataType::I64) return graph_error(node, "Not lit un booléen (I64)");
+  if (in[0].type != DataType::I64) return graph_error(node, "Not reads a boolean (I64)");
   return std::vector<OutputInfo>{{.type = DataType::I64, .dims = *in[0].dims}};
 }
 
@@ -104,9 +104,9 @@ Evaluated eval_not(const Node& /*node*/, std::span<const Value* const> in, std::
 }
 
 Inferred infer_where(const Node& node, std::span<const Operand> in) {
-  if (in[0].type != DataType::I64) return graph_error(node, "la condition est booléenne (I64)");
+  if (in[0].type != DataType::I64) return graph_error(node, "the condition is boolean (I64)");
   if (in[1].type != in[2].type) {
-    return graph_error(node, std::format("types {} et {} différents", name(in[1].type), name(in[2].type)));
+    return graph_error(node, std::format("types {} and {} differ", name(in[1].type), name(in[2].type)));
   }
   auto pair = broadcast_dims(node, *in[1].dims, *in[2].dims);
   if (!pair) return std::unexpected(pair.error());
@@ -156,11 +156,11 @@ Evaluated eval_expand(const Node& /*node*/, std::span<const Value* const> in,
 Inferred infer_constant_of_shape(const Node& node, std::span<const Operand> in) {
   auto attrs = attrs_of<FillAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  auto shape = const_ints(node, in, 0, "la forme");
+  auto shape = const_ints(node, in, 0, "the shape");
   if (!shape) return std::unexpected(shape.error());
-  if (in[0].dims->size() != 1) return graph_error(node, "la forme est un vecteur");
+  if (in[0].dims->size() != 1) return graph_error(node, "the shape is a vector");
   for (const std::int64_t dim : *shape)
-    if (dim < 0) return shape_error(node, std::format("dimension {} négative", dim));
+    if (dim < 0) return shape_error(node, std::format("dimension {} negative", dim));
   return std::vector<OutputInfo>{{.type = (*attrs)->type, .dims = Dims(shape->begin(), shape->end())}};
 }
 
@@ -177,15 +177,15 @@ Evaluated eval_constant_of_shape(const Node& node, std::span<const Value* const>
 // --- Tile ---
 
 Inferred infer_tile(const Node& node, std::span<const Operand> in) {
-  auto repeats = const_ints(node, in, 1, "les répétitions");
+  auto repeats = const_ints(node, in, 1, "the repeats");
   if (!repeats) return std::unexpected(repeats.error());
   const Dims& dims = *in[0].dims;
-  if (repeats->size() != dims.size()) return graph_error(node, "une répétition par axe");
+  if (repeats->size() != dims.size()) return graph_error(node, "one repeat per axis");
   Dims out = dims;
   for (std::size_t a = 0; a < dims.size(); ++a) {
-    if ((*repeats)[a] < 0) return shape_error(node, std::format("répétition {} négative", (*repeats)[a]));
+    if ((*repeats)[a] < 0) return shape_error(node, std::format("repeat {} negative", (*repeats)[a]));
     if (dims[a] > 0 && (*repeats)[a] > std::numeric_limits<std::int64_t>::max() / dims[a])
-      return shape_error(node, std::format("axe {} : {} × {} déborde", a, dims[a], (*repeats)[a]));
+      return shape_error(node, std::format("axis {}: {} × {} overflows", a, dims[a], (*repeats)[a]));
     out[a] = dims[a] * (*repeats)[a];
   }
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};
@@ -219,10 +219,10 @@ Evaluated eval_tile(const Node& /*node*/, std::span<const Value* const> in,
 // --- CumSum ---
 
 Inferred infer_cum_sum(const Node& node, std::span<const Operand> in) {
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   auto axis = const_ints(node, in, 1, "l'axe");
   if (!axis) return std::unexpected(axis.error());
-  if (axis->size() != 1) return graph_error(node, "l'axe est un scalaire");
+  if (axis->size() != 1) return graph_error(node, "the axis is a scalar");
   if (auto a = normalize_axis(node, (*axis)[0], in[0].dims->size()); !a) return std::unexpected(a.error());
   if (auto attrs = attrs_of<CumSumAttrs>(node); !attrs) return std::unexpected(attrs.error());
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = *in[0].dims}};

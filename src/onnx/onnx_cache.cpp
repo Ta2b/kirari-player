@@ -60,7 +60,7 @@ std::expected<Message, Refusal> rewired(Bytes node_bytes, std::string_view from,
       out.raw(part.raw);
     }
   }
-  if (!fields.ok()) return malformed("ONNX : nœud malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed node");
   return out;
 }
 
@@ -85,10 +85,10 @@ std::expected<std::vector<std::byte>, Refusal> spliced(Bytes model, std::span<co
       new_graph.raw(field.raw);
     }
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du graphe malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   if (found == 0)
     return std::unexpected(
-        Refusal{RefusalCode::FieldMissing, std::format("ONNX : aucun nœud ne lit « {} »", from)});
+        Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node reads \"{}\"", from)});
   for (const Message& n : tail) new_graph.message(kGraphNode, n);
   std::vector<std::byte> out;
   out.reserve(model.size() + 1024);
@@ -100,15 +100,15 @@ std::expected<std::vector<std::byte>, Refusal> spliced(Bytes model, std::span<co
       out.insert(out.end(), field.raw.begin(), field.raw.end());
     }
   }
-  if (!model_fields.ok()) return malformed("ONNX : protobuf du modèle malformé");
+  if (!model_fields.ok()) return malformed("ONNX: malformed model protobuf");
   return out;
 }
 
 std::expected<void, Refusal> check_cache(const EncoderCache& cache) {
   if (cache.frames < 1 || cache.channels < 1 || (cache.half && cache.channels % 4 != 0)) {
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
-                                   std::format("ONNX : cache de {} images à {} canaux{}", cache.frames,
-                                               cache.channels, cache.half ? " en demi-taille" : "")});
+                                   std::format("ONNX: cache of {} frames with {} channels{}", cache.frames,
+                                               cache.channels, cache.half ? " at half size" : "")});
   }
   return {};
 }
@@ -116,7 +116,7 @@ std::expected<void, Refusal> check_cache(const EncoderCache& cache) {
 // The type of the model's inputs (that of the first): the kept features have the same.
 std::expected<std::int32_t, Refusal> input_type(const OnnxSummary& summary) {
   if (summary.inputs.empty())
-    return std::unexpected(Refusal{RefusalCode::FieldMissing, "ONNX : sans entrée"});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing, "ONNX: without an input"});
   return summary.inputs.front().elem_type;
 }
 
@@ -173,7 +173,7 @@ std::expected<std::vector<std::byte>, Refusal> with_cached_encoder(std::span<con
     const std::string name = feature_input_name(cache.features, k);
     if (std::ranges::contains(summary->inputs, name, &OnnxInput::name))
       return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                     std::format("ONNX : une entrée s'appelle déjà « {} »", name)});
+                                     std::format("ONNX: an input is already called \"{}\"", name)});
     inputs.push_back(
         SplitTensor{.name = name, .elem_type = *type, .dims = {1, feature_channels(cache), -1, -1}});
     if (cache.half) {

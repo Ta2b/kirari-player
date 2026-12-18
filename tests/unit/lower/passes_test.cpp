@@ -303,7 +303,7 @@ TEST_CASE("passes : Sub, Div, Clip et Tanh fondus, résiduel suivi d'une activat
   CHECK(after.nodes[3].op == OpKind::Sub);
   const std::string text = describe_nodes(after);
   CHECK(text.find("k3x3 s1x1 g1 +biais +Clip") != std::string::npos);
-  CHECK(text.find("+résiduel +Tanh") != std::string::npos);
+  CHECK(text.find("+residual +Tanh") != std::string::npos);
 }
 
 namespace {

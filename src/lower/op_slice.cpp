@@ -29,12 +29,12 @@ std::expected<std::vector<std::int64_t>, Refusal> split_sizes(const Node& node, 
   const auto parts = static_cast<std::int64_t>(count);
   std::vector<std::int64_t> sizes;
   if (present(in, 1)) {
-    if (num_outputs != 0) return graph_error(node, "split et num_outputs à la fois");
-    auto given = const_ints(node, in, 1, "les tailles");
+    if (num_outputs != 0) return graph_error(node, "split and num_outputs at once");
+    auto given = const_ints(node, in, 1, "the sizes");
     if (!given) return std::unexpected(given.error());
     sizes = std::move(*given);
   } else if (num_outputs != 0) {
-    if (num_outputs != parts) return graph_error(node, "num_outputs contredit le nombre de sorties");
+    if (num_outputs != parts) return graph_error(node, "num_outputs contradicts the number of outputs");
     // Opset 18: equal parts rounded up, the last one smaller.
     const std::int64_t chunk = (extent + parts - 1) / parts;
     for (std::int64_t k = 0; k < parts; ++k)
@@ -42,17 +42,17 @@ std::expected<std::vector<std::int64_t>, Refusal> split_sizes(const Node& node, 
   } else {
     // Before opset 18: strictly equal parts.
     if (extent % parts != 0) {
-      return shape_error(node, std::format("{} ne se partage pas en {} parts égales", extent, parts));
+      return shape_error(node, std::format("{} does not split into {} equal parts", extent, parts));
     }
     sizes.assign(count, extent / parts);
   }
-  if (sizes.size() != count) return graph_error(node, "autant de tailles que de sorties");
+  if (sizes.size() != count) return graph_error(node, "as many sizes as outputs");
   std::int64_t total = 0;
   for (const std::int64_t size : sizes) {
-    if (size < 0 || size > extent) return shape_error(node, std::format("taille {}", size));
+    if (size < 0 || size > extent) return shape_error(node, std::format("size {}", size));
     total += size;
   }
-  if (total != extent) return shape_error(node, std::format("tailles de somme {} pour {}", total, extent));
+  if (total != extent) return shape_error(node, std::format("sizes summing to {} for {}", total, extent));
   return sizes;
 }
 
@@ -83,7 +83,7 @@ std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const Node& node, std:
     steps = std::move(*given);
   }
   if (ends->size() != starts->size() || axes.size() != starts->size() || steps.size() != starts->size()) {
-    return graph_error(node, "starts, ends, axes et steps de longueurs différentes");
+    return graph_error(node, "starts, ends, axes and steps of different lengths");
   }
 
   std::vector<SliceAxis> plan(dims.size());
@@ -92,11 +92,11 @@ std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const Node& node, std:
   for (std::size_t k = 0; k < axes.size(); ++k) {
     auto axis = normalize_axis(node, axes[k], dims.size());
     if (!axis) return std::unexpected(axis.error());
-    if (seen[*axis]) return graph_error(node, "axe répété");
+    if (seen[*axis]) return graph_error(node, "repeated axis");
     seen[*axis] = true;
     const std::int64_t dim = dims[*axis];
     const std::int64_t step = steps[k];
-    if (step == 0) return graph_error(node, "pas nul");
+    if (step == 0) return graph_error(node, "zero step");
     if (dim == 0) {  // nothing to slice; the bounds of a negative step do not exist
       plan[*axis] = {.start = 0, .step = step, .length = 0};
       continue;
@@ -107,7 +107,7 @@ std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const Node& node, std:
     // 1, which is an empty slice. Uncertain meaning: refused.
     if (step < 0 && (end == std::numeric_limits<std::int32_t>::max() ||
                      end == std::numeric_limits<std::int64_t>::max())) {
-      return unsupported_error(node, "pas négatif jusqu'à INT_MAX (INT_MIN attendu)");
+      return unsupported_error(node, "negative step up to INT_MAX (INT_MIN expected)");
     }
     if (start < 0) start += dim;
     if (end < 0) end += dim;
@@ -141,18 +141,18 @@ std::expected<std::vector<PadAxis>, Refusal> pad_plan(const Node& node, std::spa
     if (!given) return std::unexpected(given.error());
     axes = std::move(*given);
   }
-  if (pads->size() != 2 * axes.size()) return graph_error(node, "pads porte un début et une fin par axe");
+  if (pads->size() != 2 * axes.size()) return graph_error(node, "pads carries a start and an end per axis");
   std::vector<PadAxis> plan(dims.size());
   std::vector<bool> seen(dims.size(), false);
   for (std::size_t k = 0; k < axes.size(); ++k) {
     auto axis = normalize_axis(node, axes[k], dims.size());
     if (!axis) return std::unexpected(axis.error());
-    if (seen[*axis]) return graph_error(node, "axe répété");
+    if (seen[*axis]) return graph_error(node, "repeated axis");
     seen[*axis] = true;
     const std::int64_t begin = (*pads)[k];
     const std::int64_t end = (*pads)[k + axes.size()];
     if (begin < -kMaxDim || begin > kMaxDim || end < -kMaxDim || end > kMaxDim) {
-      return shape_error(node, "marge hors de [-2^24, 2^24]");
+      return shape_error(node, "pad outside [-2^24, 2^24]");
     }
     plan[*axis] = {.begin = begin, .end = end};
   }
@@ -182,12 +182,12 @@ Inferred infer_concat(const Node& node, std::span<const Operand> in) {
   auto axis = normalize_axis(node, (*attrs)->axis, out.size());
   if (!axis) return std::unexpected(axis.error());
   for (std::size_t k = 1; k < in.size(); ++k) {
-    if (!present(in, k)) return graph_error(node, "entrée absente");
+    if (!present(in, k)) return graph_error(node, "input missing");
     const Dims& dims = *in[k].dims;
     if (in[k].type != in[0].type || dims.size() != out.size())
-      return graph_error(node, "types ou rangs différents");
+      return graph_error(node, "different types or ranks");
     for (std::size_t a = 0; a < out.size(); ++a) {
-      if (a != *axis && dims[a] != out[a]) return shape_error(node, "formes différentes hors de l'axe");
+      if (a != *axis && dims[a] != out[a]) return shape_error(node, "different shapes outside the axis");
     }
     out[*axis] += dims[*axis];
   }
@@ -288,7 +288,7 @@ Evaluated eval_slice(const Node& node, std::span<const Value* const> in, std::sp
 Inferred infer_pad(const Node& node, std::span<const Operand> in) {
   auto attrs = attrs_of<PadAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   auto plan = pad_plan(node, in);
   if (!plan) return std::unexpected(plan.error());
   const Dims& dims = *in[0].dims;
@@ -296,17 +296,17 @@ Inferred infer_pad(const Node& node, std::span<const Operand> in) {
   for (std::size_t k = 0; k < dims.size(); ++k) {
     const PadAxis& p = (*plan)[k];
     out.push_back(dims[k] + p.begin + p.end);
-    if (out.back() < 0) return shape_error(node, "marges négatives plus grandes que l'entrée");
+    if (out.back() < 0) return shape_error(node, "negative pads larger than the input");
     const bool padded = p.begin > 0 || p.end > 0;
     if (padded && (*attrs)->mode == PadMode::Reflect && (p.begin >= dims[k] || p.end >= dims[k])) {
-      return shape_error(node, "reflect exige des marges plus petites que la dimension");
+      return shape_error(node, "reflect requires pads smaller than the dimension");
     }
     if (padded && dims[k] == 0 && (*attrs)->mode != PadMode::Constant) {
-      return shape_error(node, "marge non constante autour d'une dimension vide");
+      return shape_error(node, "non-constant pad around an empty dimension");
     }
   }
   if (present(in, 2) && (in[2].type != in[0].type || element_count(*in[2].dims) != 1)) {
-    return graph_error(node, "constant_value est un scalaire du type de l'entrée");
+    return graph_error(node, "constant_value is a scalar of the input type");
   }
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};
 }

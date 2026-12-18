@@ -39,7 +39,7 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
   } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
     return piece.error();
   } else if (!*piece) {
-    return "champ « " + std::string(key) + " » inconnu";
+    return "field \"" + std::string(key) + "\" unknown";
   }
   return std::nullopt;
 }
@@ -58,7 +58,7 @@ std::string format_gmfss_manifest(const GmfssFusedManifest& manifest) {
 std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view text) {
   const auto bad = [](std::string detail) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, "GMFSS natif : manifeste : " + std::move(detail)});
+        Refusal{RefusalCode::FieldOutOfRange, "native GMFSS: manifest: " + std::move(detail)});
   };
   GmfssFusedManifest manifest;
   bool header = false;
@@ -67,17 +67,17 @@ std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view
     if (auto problem = read_field(line->key, line->rest, manifest, header, size))
       return bad(std::move(*problem));
   }
-  if (!header || !size) return bad("en-tête ou taille absents");
+  if (!header || !size) return bad("header or size missing");
   if (!gmfss_fusion_size_valid(manifest.height, manifest.width))
-    return bad("taille que les noyaux ne prennent pas");
-  if (manifest.pieces.size() != kPieces) return bad("la fusion et l'IFNet attendus");
+    return bad("size that the kernels do not take");
+  if (manifest.pieces.size() != kPieces) return bad("the fusion and the IFNet expected");
   if (manifest.sizes.size() != kPieces || manifest.digests.size() != kPieces)
-    return bad("une taille et une empreinte par morceau attendues");
+    return bad("one size and one fingerprint per piece expected");
   return manifest;
 }
 
 std::expected<GmfssFusedManifest, Refusal> load_gmfss_manifest(const std::filesystem::path& path) {
-  return load_manifest(path, "GMFSS natif", parse_gmfss_manifest);
+  return load_manifest(path, "native GMFSS", parse_gmfss_manifest);
 }
 
 bool is_gmfss_fused_manifest(const std::filesystem::path& path) {
@@ -95,7 +95,7 @@ std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte
   });
   if (head == graph->nodes.end())
     return refuse(RefusalCode::FieldMissing,
-                  "GMFSS natif : pas de GridNet d'union dans la fusion (residual_model_head0 absent)");
+                  "native GMFSS: no union GridNet in the fusion (residual_model_head0 missing)");
   // Going up from the convolution, the first Concat met: that of the three images.
   std::deque<std::string_view> pending{head->inputs[0]};
   std::set<std::string_view, std::less<>> seen;
@@ -115,7 +115,7 @@ std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte
     pending.insert(pending.end(), node.inputs.begin(), node.inputs.end());
   }
   return refuse(RefusalCode::FieldMissing,
-                "GMFSS natif : pas de Concat des trois images [image0, IFNet, image1] devant le GridNet");
+                "native GMFSS: no Concat of the three frames [image0, IFNet, image1] before the GridNet");
 }
 
 std::expected<std::vector<std::byte>, Refusal> gmfss_ifnet(std::span<const std::byte> fusion, int height,
@@ -135,7 +135,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
                                                                  int height, int width) {
   if (!gmfss_fusion_size_valid(height, width))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("GMFSS natif : fusion de {}x{}, des multiples de 32 attendus", width, height));
+                  std::format("native GMFSS: fusion of {}x{}, multiples of 32 expected", width, height));
   auto sha = sha256_file_known(fusion);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path dir = fusion.parent_path();
@@ -173,7 +173,7 @@ std::expected<std::vector<std::byte>, Refusal> read_gmfss_piece(const std::files
   auto sha = sha256_file_known(file);
   if (!sha) return std::unexpected(std::move(sha.error()));
   if (*sha != digest)
-    return refuse(RefusalCode::ModelUnreadable, std::format("GMFSS natif : {} a changé", piece));
+    return refuse(RefusalCode::ModelUnreadable, std::format("native GMFSS: {} changed", piece));
   return read_onnx_bytes(file);
 }
 

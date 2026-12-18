@@ -60,7 +60,7 @@ std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
 std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
   if (setup_.temporal_fix == nullptr) return {};
   if (setup_.temporal_encoder == nullptr || setup_.temporal_features <= 0)
-    return refuse(RefusalCode::ModelMismatch, "stabilisation temporelle : encodeur ou traits absents");
+    return refuse(RefusalCode::ModelMismatch, "temporal stabilization: encoder or features missing");
   // From the head minus the radius to the furthest frame read ahead, plus a spare buffer.
   const std::size_t capacity = kRadius + 1 + frames_ahead() + 1;
   temporal_.window = TemporalWindow(capacity);
@@ -80,7 +80,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
   const std::size_t expected = 2 * kFrames;
   if (names.size() != expected) {
     return refuse(RefusalCode::ModelMismatch,
-                  std::format("stabilisation temporelle : {} entrées au lieu de {}", names.size(), expected));
+                  std::format("temporal stabilization: {} inputs instead of {}", names.size(), expected));
   }
   // Engine input k (in the order of input_names) reads the frame, or the features, at rank r of the window.
   for (std::size_t k = 0; k < names.size(); ++k) {
@@ -92,12 +92,12 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
     }
     if (slot == 2 * kFrames) {
       return refuse(RefusalCode::ModelMismatch,
-                    std::format("stabilisation temporelle : entrée inconnue « {} »", names[k]));
+                    std::format("temporal stabilization: unknown input \"{}\"", names[k]));
     }
     temporal_.inputs[k] = slot;
   }
   log_channel("gpu")->info(
-      "stabilisation temporelle : {} tampons de {}x{} (traits à {} canaux), {} images d'avance", capacity,
+      "temporal stabilization: {} buffers of {}x{} (features with {} channels), {} frames ahead", capacity,
       setup_.work_width, setup_.work_height, setup_.temporal_features, frames_ahead());
   return {};
 }
@@ -206,9 +206,9 @@ std::expected<void, Refusal> UpscaleStage::temporal_settle(const DecodedFrame& f
 void UpscaleStage::log_temporal() const {
   if (setup_.temporal_fix == nullptr) return;
   log_channel("gpu")->info(
-      "stabilisation temporelle : {} passes, {} évitées sur un dessin tenu repris, {} reflétées à un bord, "
+      "temporal stabilization: {} passes, {} avoided on a reused held drawing, {} mirrored at an edge, "
       "{} "
-      "ingestions brutes encodées une fois",
+      "raw ingestions encoded once",
       temporal_.runs, temporal_.held, temporal_.mirrored, temporal_.raws);
 }
 

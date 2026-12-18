@@ -175,7 +175,7 @@ TEST_CASE("onnx : une liste d'entiers typés démesurée est refusée avant d'ê
       test::tensor_i64("w", {static_cast<std::int64_t>(zeros.size())}, std::span<const std::int64_t>(zeros)));
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::OnnxMalformed);
-  CHECK(refused.error().detail.contains("trop de valeurs"));
+  CHECK(refused.error().detail.contains("too many"));
   // Just below the bound, the list is read.
   const std::vector<std::int64_t> fits(1024, 3);
   CHECK(read_initializer(test::tensor_i64("w", {1024}, std::span<const std::int64_t>(fits))));
@@ -312,7 +312,7 @@ TEST_CASE("onnx : nœuds, initialiseurs, entrées et dimensions sont plafonnés"
     auto refused = onnx::read_onnx(model.data());
     REQUIRE_FALSE(refused);
     CHECK(refused.error().code == RefusalCode::OnnxMalformed);
-    CHECK(refused.error().detail.contains("trop de nœuds"));
+    CHECK(refused.error().detail.contains("too many nodes"));
   }
   // A rank of 8 is read, 9 is refused from the dimension that exceeds it, without accumulating empty
   // dimensions.
@@ -325,7 +325,7 @@ TEST_CASE("onnx : nœuds, initialiseurs, entrées et dimensions sont plafonnés"
     auto refused = onnx::read_onnx(deep.bytes());
     REQUIRE_FALSE(refused);
     CHECK(refused.error().code == RefusalCode::OnnxMalformed);
-    CHECK(refused.error().detail.contains("rang"));
+    CHECK(refused.error().detail.contains("rank"));
   }
   // Empty dimensions by the hundreds of thousands: refused, not allocated.
   {

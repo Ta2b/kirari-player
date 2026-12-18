@@ -15,16 +15,15 @@ std::expected<std::vector<std::byte>, Refusal> read_onnx_bytes(const std::filesy
   const core::BinaryReadError why = bytes.error();
   switch (why.kind) {
     case core::BinaryReadError::Kind::NotRegular:
-      return refuse(RefusalCode::ModelUnreadable,
-                    "ONNX absent ou qui n'est pas un fichier : " + core::to_utf8(file));
+      return refuse(RefusalCode::ModelUnreadable, "ONNX missing or not a file: " + core::to_utf8(file));
     case core::BinaryReadError::Kind::BadSize:
-      return refuse(RefusalCode::ModelUnreadable, std::format("ONNX de {} octets, hors de 1 à {} : {}",
+      return refuse(RefusalCode::ModelUnreadable, std::format("ONNX of {} bytes, outside 1 to {}: {}",
                                                               why.size, kMaxOnnxBytes, core::to_utf8(file)));
     case core::BinaryReadError::Kind::Truncated:
       break;
   }
   return refuse(RefusalCode::ModelUnreadable,
-                "ONNX illisible ou tronqué pendant sa lecture : " + core::to_utf8(file));
+                "ONNX unreadable or truncated while being read: " + core::to_utf8(file));
 }
 
 }  // namespace kirari::onnx

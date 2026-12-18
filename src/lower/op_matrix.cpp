@@ -66,14 +66,14 @@ std::pair<float, float> moments(const std::vector<float>& f, std::size_t at, std
 
 Inferred infer_mat_mul(const Node& node, std::span<const Operand> in) {
   for (std::size_t k = 0; k < 2; ++k) {
-    if (auto ok = expect_float(node, in[k], "un facteur"); !ok) return std::unexpected(ok.error());
-    if (in[k].dims->size() < 2) return unsupported_error(node, "facteurs de rang 1");
+    if (auto ok = expect_float(node, in[k], "a factor"); !ok) return std::unexpected(ok.error());
+    if (in[k].dims->size() < 2) return unsupported_error(node, "rank-1 factors");
   }
-  if (in[0].type != in[1].type) return graph_error(node, "facteurs de types différents");
+  if (in[0].type != in[1].type) return graph_error(node, "factors of different types");
   const Dims& a = *in[0].dims;
   const Dims& b = *in[1].dims;
   if (a.back() != b[b.size() - 2])
-    return shape_error(node, std::format("{} × {} incompatibles", format_dims(a), format_dims(b)));
+    return shape_error(node, std::format("{} × {} incompatible", format_dims(a), format_dims(b)));
   auto batch = broadcast_dims(node, batch_of(a), batch_of(b));
   if (!batch) return std::unexpected(batch.error());
   Dims out = std::move(*batch);
@@ -117,15 +117,15 @@ Evaluated eval_mat_mul(const Node& /*node*/, std::span<const Value* const> in,
 // --- Softmax and normalizations ---
 
 Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   auto attrs = attrs_of<NormAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
   const Dims& x = *in[0].dims;
   if (node.op == OpKind::InstanceNormalization) {
-    if (x.size() < 3) return shape_error(node, "rang 3 au moins (N, C, …)");
+    if (x.size() < 3) return shape_error(node, "rank 3 at least (N, C, …)");
     for (std::size_t k = 1; k < 3; ++k) {
       if (in[k].type != in[0].type || *in[k].dims != Dims{x[1]})
-        return shape_error(node, "échelle et biais d'un élément par canal");
+        return shape_error(node, "scale and bias of one element per channel");
     }
   } else {
     auto axis = normalize_axis(node, (*attrs)->axis, x.size());
@@ -134,7 +134,7 @@ Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
     // axis itself (the following ones of size 1) is computed as today.
     if ((*attrs)->flattened && std::any_of(x.begin() + static_cast<std::ptrdiff_t>(*axis) + 1, x.end(),
                                            [](std::int64_t d) { return d != 1; }))
-      return shape_error(node, "Softmax d'avant l'opset 13 sur plusieurs axes : non pris en charge");
+      return shape_error(node, "Softmax before opset 13 over several axes: not supported");
     if (node.op == OpKind::LayerNormalization) {
       // The scale and the bias broadcast over x[axis:]: another rank, size or type would make eval_normalize
       // read outside their values.
@@ -147,7 +147,7 @@ Inferred infer_normalize(const Node& node, std::span<const Operand> in) {
           spread = d[j] == 1 || d[j] == tail[tail.size() - d.size() + j];
         if (in[k].type != in[0].type || !spread)
           return shape_error(node,
-                             "échelle et biais du type de l'entrée, diffusables sur les axes normalisés");
+                             "scale and bias of the input type, broadcastable over the normalized axes");
       }
     }
   }

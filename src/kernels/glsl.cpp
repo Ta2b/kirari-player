@@ -110,38 +110,37 @@ class Table {
 void add_color(Table& t) {
   for (const Matrix m : kMatrices) {
     const Coefficients k = coefficients(m);
-    t.real(std::format("KR_{}", glsl_name(m)), k.kr, std::format("Luma {} : kr et kb", glsl_name(m)));
+    t.real(std::format("KR_{}", glsl_name(m)), k.kr, std::format("Luma {}: kr and kb", glsl_name(m)));
     t.real(std::format("KB_{}", glsl_name(m)), k.kb);
   }
   for (const Format f : kFormats) {
     const std::string_view n = glsl_name(f);
     for (const Range r : {Range::Limited, Range::Full}) {
       const YuvScale s = yuv_scale(f, r);
-      t.vec4(
-          std::format("YUV_SCALE_{}_{}", n, glsl_name(r)), {s.yoff, s.yscale, s.coff, s.cscale},
-          r == Range::Limited ? std::format("{} : yoff, yscale, coff, cscale en codes du conteneur", n) : "");
+      t.vec4(std::format("YUV_SCALE_{}_{}", n, glsl_name(r)), {s.yoff, s.yscale, s.coff, s.cscale},
+             r == Range::Limited ? std::format("{}: yoff, yscale, coff, cscale in container codes", n) : "");
     }
     const Quantizer q = quantizer(f);
     t.vec2(std::format("QUANT_{}", n), q.qdiv, q.qmax, "code = clamp(roundEven(v / qdiv), 0, qmax) * qdiv");
     t.unsigned_integer(std::format("MAX_CODE_{}", n), max_code(f));
-    t.unsigned_integer(std::format("LEVEL_UNIT_{}", n), level_unit(f), "Codes pour un niveau 8 bits");
+    t.unsigned_integer(std::format("LEVEL_UNIT_{}", n), level_unit(f), "Codes for one 8-bit level");
   }
-  t.real("UNORM16_MAX", kUnorm16Max, "RGBA16 : uint(clamp(v, 0, 1) * 65535 + 0.5), NaN donne 0");
+  t.real("UNORM16_MAX", kUnorm16Max, "RGBA16: uint(clamp(v, 0, 1) * 65535 + 0.5), NaN gives 0");
   t.unsigned_integer("OPAQUE_ALPHA16", kOpaqueAlpha16);
-  t.integer("SD_WIDTH_LIMIT", kSdWidthLimit, "Matrice non étiquetée : BT.601 sous cette largeur");
-  t.integer("SD_MAX_HEIGHT", kSdMaxHeight, "et jusqu'à cette hauteur");
+  t.integer("SD_WIDTH_LIMIT", kSdWidthLimit, "Untagged matrix: BT.601 below this width");
+  t.integer("SD_MAX_HEIGHT", kSdMaxHeight, "and up to this height");
 }
 
 void add_resample(Table& t) {
   t.real("SPLINE36_SUPPORT", static_cast<float>(support(Filter::Spline36)),
-         "Supports des noyaux, en pixels source");
+         "Kernel supports, in source pixels");
   t.real("BILINEAR_SUPPORT", static_cast<float>(support(Filter::Bilinear)));
   for (const Siting s : kSitings) {
     const ChromaShift up = chroma_shift_up(s);
     const ChromaShift down = chroma_shift_down(s);
     t.vec2(std::format("CHROMA_SHIFT_UP_{}", glsl_name(s)), static_cast<float>(up.x),
            static_cast<float>(up.y),
-           std::format("Siting {} : décalages de pos(i), 4:2:0 vers luma puis l'inverse", glsl_name(s)));
+           std::format("Siting {}: pos(i) offsets, 4:2:0 to luma then the reverse", glsl_name(s)));
     t.vec2(std::format("CHROMA_SHIFT_DOWN_{}", glsl_name(s)), static_cast<float>(down.x),
            static_cast<float>(down.y));
   }
@@ -149,7 +148,7 @@ void add_resample(Table& t) {
 }
 
 void add_rife_warp(Table& t) {
-  t.integer("RIFE_ALIGN", kRifeAlign, "RIFE : dimensions remplies au multiple de 64, bords centrés pairs");
+  t.integer("RIFE_ALIGN", kRifeAlign, "RIFE: dimensions padded to a multiple of 64, even centred edges");
   t.integer("RIFE_INPUT_CHANNELS", kRifeInputChannels);
   t.integer("RIFE_CHANNEL_A", kRifeChannelA);
   t.integer("RIFE_CHANNEL_B", kRifeChannelB);
@@ -160,21 +159,20 @@ void add_rife_warp(Table& t) {
   t.integer("RIFE_CHANNEL_STEP_Y", kRifeChannelStepY);
   for (const Format f : kFormats) {
     t.unsigned_integer(std::format("RIFE_PAD_LUMA_{}", glsl_name(f)), rife_pad_luma(f),
-                       f == kFormats[0] ? "Bords noir studio, quelle que soit la plage" : "");
+                       f == kFormats[0] ? "Studio black edges, whatever the range" : "");
     t.unsigned_integer(std::format("RIFE_PAD_CHROMA_{}", glsl_name(f)), rife_pad_chroma(f));
   }
-  t.integer("FLOW_BINS", kFlowBins,
-            "Histogramme du mouvement : kFlowBins cases de kFlowBinStep pixels (spec/warp.h)");
+  t.integer("FLOW_BINS", kFlowBins, "Motion histogram: kFlowBins bins of kFlowBinStep pixels (spec/warp.h)");
   t.real("FLOW_BIN_STEP", kFlowBinStep);
   t.real("BLEND_LAW_A", kBlendLawA, "logit(m) = A logit(mm) + B ln((1 - t) / t) + C");
   t.real("BLEND_LAW_B", kBlendLawB);
   t.real("BLEND_LAW_C", kBlendLawC);
-  t.real("MASK_EPSILON", kMaskEpsilon, "mm = clamp(masque, epsilon, 1 - epsilon)");
-  t.real("SINGLE_RUN_MOTION_720", kSingleRunMotion720, "Pixels de mouvement à 720p");
-  t.integer("POSE_ITERATIONS", kPoseIterations, "Garder les poses (spec/poses.h)");
+  t.real("MASK_EPSILON", kMaskEpsilon, "mm = clamp(mask, epsilon, 1 - epsilon)");
+  t.real("SINGLE_RUN_MOTION_720", kSingleRunMotion720, "Motion pixels at 720p");
+  t.integer("POSE_ITERATIONS", kPoseIterations, "Keep poses (spec/poses.h)");
   t.real("POSE_EPSILON", kPoseEpsilon);
   t.real("POSE_TIME_LIMIT", kPoseTimeLimit);
-  t.integer("PAN_GRID", kPanGrid, "Mouvement d'ensemble (spec/warp_pan.h)");
+  t.integer("PAN_GRID", kPanGrid, "Global motion (spec/warp_pan.h)");
   t.integer("PAN_ITERATIONS", kPanIterations);
   t.real("PAN_LUMA_R", kPanLumaR);
   t.real("PAN_LUMA_G", kPanLumaG);
@@ -190,7 +188,7 @@ void add_rife_warp(Table& t) {
 // The BT.709 luma of the image analysis and of the cut measurement: the same coefficients as the reference.
 void add_luma(Table& t) {
   const Coefficients c = coefficients(Matrix::Bt709);
-  t.real("LUMA_709_R", c.kr, "Luma BT.709 : Y = R × kr + G × kg + B × kb (spec/color.h)");
+  t.real("LUMA_709_R", c.kr, "BT.709 luma: Y = R × kr + G × kg + B × kb (spec/color.h)");
   t.real("LUMA_709_G", 1.0F - c.kr - c.kb);
   t.real("LUMA_709_B", c.kb);
 }
@@ -215,15 +213,15 @@ void add_transfer(Table& t) {
   t.real("SRGB_GAMMA", srgb::kGamma);
   t.real("BT1886_GAMMA", bt1886::kGamma, "BT.1886");
   t.mat3("BT709_TO_BT2020", kBt709ToBt2020,
-         "Primaires en lumière linéaire : rgb2020 = KIRARI_BT709_TO_BT2020 * rgb709");
+         "Primaries in linear light: rgb2020 = KIRARI_BT709_TO_BT2020 * rgb709");
   t.mat3("BT2020_TO_BT709", kBt2020ToBt709);
 }
 
 void add_detect(Table& t) {
   t.real("SCENE_CUT_THRESHOLD", static_cast<float>(kSceneCutThreshold),
-         "Coupe si somme / (w * h) > seuil (comparé en double sur l'hôte)");
+         "Cut if sum / (w * h) > threshold (compared in double on the host)");
   for (const Format f : kFormats) t.real(std::format("SCENE_NORM_{}", glsl_name(f)), scene_norm(f));
-  t.integer("HELD_BLOCK", kHeldBlock, "Dessins tenus : tenu si pire * 100 <= seuil * 256");
+  t.integer("HELD_BLOCK", kHeldBlock, "Held drawings: held if worst * 100 <= threshold * 256");
   t.unsigned_integer("HELD_THRESHOLD", kHeldThreshold);
   for (const Format f : kFormats)
     t.unsigned_integer(std::format("HELD_SCALE_{}", glsl_name(f)), held_scale(f));
@@ -231,19 +229,20 @@ void add_detect(Table& t) {
 
 // Source deband (ref/deband.h), outside spec/: it does not cross the engine boundary.
 void add_deband(Table& t) {
-  t.real("DEBAND_RADIUS", ref::kDebandRadius, "Débandage : rayon en pixels et seuil, ceux de libplacebo");
+  t.real("DEBAND_RADIUS", ref::kDebandRadius,
+         "Debanding: radius in pixels and threshold, those of libplacebo");
   t.real("DEBAND_THRESHOLD", ref::kDebandThreshold);
 }
 
 // GMFSS's softmax splatting (spec/gmfss.h), for gmfss_splat.comp and gmfss_normalize.comp.
 void add_gmfss(Table& t) {
-  t.real("GMFSS_METRIC_LIMIT", kGmfssMetricLimit, "GMFSS : métrique bornée, epsilon de la normalisation");
+  t.real("GMFSS_METRIC_LIMIT", kGmfssMetricLimit, "GMFSS: bounded metric, normalization epsilon");
   t.real("GMFSS_NORMALIZE_EPSILON", kGmfssNormalizeEpsilon);
 }
 
 void add_frame_stats(Table& t) {
   namespace fs = frame_stats;
-  t.integer("FS_GRID_W", fs::kGridW, "Analyse d'une image (spec/frame_stats.h)");
+  t.integer("FS_GRID_W", fs::kGridW, "Frame analysis (spec/frame_stats.h)");
   t.integer("FS_GRID_H", fs::kGridH);
   t.integer("FS_LUMA_BINS", fs::kLumaBins);
   t.integer("FS_LINEAR_BINS", fs::kLinearBins);
@@ -321,7 +320,7 @@ std::vector<GlslConstant> glsl_constants() {
 
 Result<std::string> glsl_literal(float value) {
   if (!std::isfinite(value)) {
-    return fail(ErrorCode::InvalidConstant, std::format("littéral {} sans équivalent GLSL", value));
+    return fail(ErrorCode::InvalidConstant, std::format("literal {} without a GLSL equivalent", value));
   }
   std::string text = std::format("{}", value);
   if (text.find_first_of(".e") == std::string::npos) text += ".0";
@@ -330,15 +329,15 @@ Result<std::string> glsl_literal(float value) {
 
 Result<std::string> glsl_declaration(const GlslConstant& c) {
   if (!valid_name(c.name)) {
-    return fail(ErrorCode::InvalidConstant, std::format("nom « {} » hors de KIRARI_[A-Z0-9_]+", c.name));
+    return fail(ErrorCode::InvalidConstant, std::format("name \"{}\" outside KIRARI_[A-Z0-9_]+", c.name));
   }
   if (c.values.size() != glsl_float_count(c.type)) {
     return fail(ErrorCode::InvalidConstant,
-                std::format("{} : {} valeurs pour un {}", c.name, c.values.size(), type_name(c.type)));
+                std::format("{}: {} values for a {}", c.name, c.values.size(), type_name(c.type)));
   }
   if (!integer_fits(c)) {
     return fail(ErrorCode::InvalidConstant,
-                std::format("{} : {} hors d'un {}", c.name, c.integer, type_name(c.type)));
+                std::format("{}: {} outside a {}", c.name, c.integer, type_name(c.type)));
   }
   std::string value;
   if (c.type == GlslType::Int) value = std::format("{}", c.integer);
@@ -346,7 +345,7 @@ Result<std::string> glsl_declaration(const GlslConstant& c) {
   for (std::size_t i = 0; i < c.values.size(); ++i) {
     const auto literal = glsl_literal(c.values[i]);
     if (!literal)
-      return fail(ErrorCode::InvalidConstant, std::format("{} : {}", c.name, literal.error().detail));
+      return fail(ErrorCode::InvalidConstant, std::format("{}: {}", c.name, literal.error().detail));
     value += (i == 0 ? "" : ", ") + *literal;
   }
   if (c.values.size() > 1) value = std::format("{}({})", type_name(c.type), value);

@@ -54,15 +54,14 @@ std::expected<void, Refusal> alloc_f16(gpu::Backend& backend, std::unique_ptr<gp
 // What the mode asks of the stage: both graphs, without other interpolation, at the working size.
 std::expected<void, Refusal> gmfss_fits(const UpscaleSetup& s, bool by_motion, bool drba) {
   if (s.gmfss.pair == nullptr || s.gmfss.fusion == nullptr)
-    return refuse(RefusalCode::FieldMissing, "GMFSS : les graphes « paire » et « fusion » manquent");
+    return refuse(RefusalCode::FieldMissing, "GMFSS: the \"pair\" and \"fusion\" graphs are missing");
   const bool alone = s.rife == nullptr && !by_motion && !drba;
   if (s.gmfss.use == GmfssUse::Only &&
       (!alone || s.rife_width != s.work_width || s.rife_height != s.work_height))
-    return refuse(RefusalCode::FieldOutOfRange,
-                  "GMFSS seul : sans RIFE ni DistilDRBA, à la taille de travail");
+    return refuse(RefusalCode::FieldOutOfRange, "GMFSS alone: without RIFE or DistilDRBA, at the work size");
   if (s.gmfss.pair->input_names().size() != 1 || s.gmfss.fusion->output_names().size() != 1)
     return refuse(RefusalCode::GraphInvalid,
-                  "GMFSS : une entrée à la paire, une sortie à la fusion attendues");
+                  "GMFSS: one input to the pair, one output from the fusion expected");
   return {};
 }
 
@@ -119,7 +118,7 @@ std::expected<void, Refusal> order_tensors(const GmfssBuffers& gmfss, std::uint3
     const gpu::Tensor* found = set_tensor(gmfss, name, set);
     if (found == nullptr)
       return refuse(RefusalCode::GraphInvalid,
-                    std::format("GMFSS : tenseur « {} » inconnu dans le graphe {}", name, graph));
+                    std::format("GMFSS: tensor \"{}\" unknown in graph {}", name, graph));
     into.push_back(*found);
   }
   return {};
@@ -403,7 +402,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
     if (!gmfss_.early[k]) {
       if (auto made = alloc_f16(*setup_.backend, gmfss_.early[k], 3, g.padded_width, g.padded_height);
           !made) {
-        log_channel("gpu")->warn("GMFSS : tampons des fusions à l'arrivée refusés ({}), fusions au slot",
+        log_channel("gpu")->warn("GMFSS: fusion buffers on arrival refused ({}), fusions at the slot",
                                  made.error().detail);
         early_.refused = true;
         break;

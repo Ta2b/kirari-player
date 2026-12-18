@@ -248,32 +248,30 @@ std::expected<void, Refusal> validate(const Graph& graph) {
   std::vector<bool> ready(count, false);
   for (std::size_t i = 0; i < count; ++i) ready[i] = graph.tensors[i].kind != TensorKind::Activation;
   for (const TensorId id : graph.inputs) {
-    if (id >= count || graph.tensors[id].kind != TensorKind::Input)
-      return invalid("entrée de graphe invalide");
+    if (id >= count || graph.tensors[id].kind != TensorKind::Input) return invalid("invalid graph input");
   }
   for (std::size_t i = 0; i < count; ++i) {
     const Tensor& tensor = graph.tensors[i];
     if (tensor.kind == TensorKind::Constant && !coherent_constant(tensor))
-      return invalid(std::format("constante {} incohérente avec sa valeur", tensor.name));
+      return invalid(std::format("constant {} inconsistent with its value", tensor.name));
     if (tensor.kind == TensorKind::Input && !is_graph_input(graph, static_cast<TensorId>(i)))
-      return invalid(std::format("{} : entrée hors de l'interface du graphe", tensor.name));
+      return invalid(std::format("{}: input outside the graph interface", tensor.name));
   }
   for (const Node& node : graph.nodes) {
     for (const TensorId id : node.inputs) {
       if (id == kNoTensor) continue;
-      if (id >= count) return invalid(std::format("{} : entrée hors du graphe", node.name));
+      if (id >= count) return invalid(std::format("{}: input outside the graph", node.name));
       if (!ready[id])
-        return invalid(std::format("{} : {} lu avant d'être écrit", node.name, graph.tensors[id].name));
+        return invalid(std::format("{}: {} read before being written", node.name, graph.tensors[id].name));
     }
     for (const TensorId id : node.outputs) {
-      if (id >= count) return invalid(std::format("{} : sortie hors du graphe", node.name));
-      if (ready[id])
-        return invalid(std::format("{} : {} écrit deux fois", node.name, graph.tensors[id].name));
+      if (id >= count) return invalid(std::format("{}: output outside the graph", node.name));
+      if (ready[id]) return invalid(std::format("{}: {} written twice", node.name, graph.tensors[id].name));
       ready[id] = true;
     }
   }
   for (const TensorId id : graph.outputs) {
-    if (id >= count || !ready[id]) return invalid("sortie de graphe jamais écrite");
+    if (id >= count || !ready[id]) return invalid("graph output never written");
   }
   return {};
 }

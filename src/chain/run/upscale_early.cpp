@@ -30,7 +30,7 @@ std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output, bool
     auto tensor = setup_.backend->alloc_tensor(
         gpu::TensorType::F16, gpu::Shape{.dims = {1, channels, g.padded_height, g.padded_width}});
     if (!tensor) {
-      log_channel("gpu")->warn("RIFE : tampons des passes à l'arrivée refusés ({}), passes au slot",
+      log_channel("gpu")->warn("RIFE: pass buffers on arrival refused ({}), passes at the slot",
                                tensor.error().detail);
       return false;
     }

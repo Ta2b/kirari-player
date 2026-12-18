@@ -46,9 +46,9 @@ std::string rhythm_text(const media::ShotRhythm& rhythm) {
   const float cadence = media::drawing_cadence(rhythm);
   const auto pairs = static_cast<float>(std::max<std::uint32_t>(rhythm.pairs, 1));
   const int drawn = std::clamp(static_cast<int>(std::lround(cadence)), 1, 4);
-  static constexpr const char* kCadence[] = {"en un", "en deux", "en trois", "plus lent"};
+  static constexpr const char* kCadence[] = {"on ones", "on twos", "on threes", "slower"};
   return std::format(
-      "{} ({:.1f} images par dessin), {:.0f} % de paires fortes, grain {:.1f} sur {:.0f} % immobile",
+      "{} ({:.1f} frames per drawing), {:.0f} % strong pairs, grain {:.1f} over {:.0f} % still",
       kCadence[drawn - 1], cadence, 100.0F * static_cast<float>(rhythm.strong) / pairs, rhythm.grain,
       100.0F * rhythm.still);
 }

@@ -17,7 +17,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "RIFE natif : morceau non reconnu : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native RIFE: piece not recognized: " + std::move(detail)});
 }
 
 // The integers of an INTS attribute, or fallback if it is missing.
@@ -127,7 +127,7 @@ std::expected<void, Refusal> fold_pointwise(Walk& walk, const ir::Node& node, co
   const auto mid = static_cast<std::size_t>(last.cout);
   const auto cout = static_cast<std::size_t>(weight.dims[0]);
   if (last.transposed || static_cast<std::size_t>(weight.dims[1]) != mid)
-    return unknown(node.name + " : 1 × 1 qui ne suit pas une convolution 3 × 3");
+    return unknown(node.name + ": 1 × 1 that does not follow a 3 × 3 convolution");
   const std::size_t row = 9U * static_cast<std::size_t>(last.cin);
   std::vector<float> folded(cout * row);
   std::vector<float> folded_bias(cout);
@@ -153,7 +153,7 @@ std::expected<std::vector<float>, Refusal> conv_bias(const Walk& walk, const ir:
                                                      std::size_t cout) {
   if (node.inputs.size() < 3 || node.inputs[2].empty()) return std::vector<float>(cout, 0.0F);
   const ir::Tensor* b = walk.constant(node.inputs[2]);
-  if (b == nullptr || b->floats.size() != cout) return unknown(node.name + " : biais");
+  if (b == nullptr || b->floats.size() != cout) return unknown(node.name + ": bias");
   return b->floats;
 }
 
@@ -162,26 +162,26 @@ std::expected<std::vector<float>, Refusal> conv_bias(const Walk& walk, const ir:
 std::expected<int, Refusal> conv_shape(const ir::Node& node, const ir::Tensor* weight, RifeNativeLayer& layer,
                                        bool& depthwise) {
   if (weight == nullptr || weight->dims.size() != 4)
-    return unknown(node.name + std::format(" : poids constants {0}×{0} attendus", layer.kernel));
+    return unknown(node.name + std::format(": constant {0}×{0} weights expected", layer.kernel));
   const std::vector<std::int64_t>& d = weight->dims;
   const bool pointwise = !layer.transposed && d[2] == 1 && d[3] == 1;
   const int kernel = pointwise ? 1 : layer.kernel;
   if (d[2] != kernel || d[3] != kernel)
-    return unknown(node.name + std::format(" : poids constants {0}×{0} attendus", layer.kernel));
+    return unknown(node.name + std::format(": constant {0}×{0} weights expected", layer.kernel));
   // Per channel: one input per output, and as many groups as outputs (without group, a full one with one
   // input).
   const ir::Attribute* group = node.attribute("group");
   depthwise =
       !layer.transposed && !pointwise && d[1] == 1 && d[0] > 1 && group != nullptr && group->i == d[0];
   layer.stride = conv_stride(node, layer.transposed, kernel, depthwise ? d[0] : 1);
-  if (layer.stride == 0) return unknown(node.name + " : groupes, bords, dilatation ou pas");
+  if (layer.stride == 0) return unknown(node.name + ": groups, edges, dilation or stride");
   layer.cout = static_cast<int>(layer.transposed ? d[1] : d[0]);
   layer.cin = static_cast<int>(depthwise || layer.transposed ? d[0] : d[1]);
   const std::size_t per_out = depthwise ? 1U : static_cast<std::size_t>(layer.transposed ? d[0] : d[1]);
   if (layer.cin < 1 || layer.cout < 1 ||
       weight->floats.size() !=
           per_out * static_cast<std::size_t>(layer.cout) * static_cast<std::size_t>(kernel * kernel))
-    return unknown(node.name + " : taille des poids");
+    return unknown(node.name + ": weight size");
   return kernel;
 }
 
@@ -209,7 +209,7 @@ std::expected<void, Refusal> add_conv(Walk& walk, const ir::Node& node, const st
 std::expected<void, Refusal> add_activation(Walk& walk, const ir::Node& node) {
   RifeNativeLayer& last = walk.layers.back();
   const bool after_add = walk.stage == Stage::Added;
-  if (!(walk.stage == Stage::Conv || after_add)) return unknown(node.name + " : activation mal placée");
+  if (!(walk.stage == Stage::Conv || after_add)) return unknown(node.name + ": misplaced activation");
   if (node.op_type == "LeakyRelu") {
     const ir::Attribute* alpha = node.attribute("alpha");
     last.slope.assign(static_cast<std::size_t>(last.cout), alpha != nullptr ? alpha->f : 0.01F);
@@ -218,7 +218,7 @@ std::expected<void, Refusal> add_activation(Walk& walk, const ir::Node& node) {
   } else {  // PRelu
     const ir::Tensor* slope = node.inputs.size() == 2 ? walk.constant(node.inputs[1]) : nullptr;
     last.slope = slope != nullptr ? per_channel(*slope, last.cout) : std::vector<float>{};
-    if (last.slope.empty()) return unknown(node.name + " : pente de PRelu");
+    if (last.slope.empty()) return unknown(node.name + ": PRelu slope");
   }
   walk.stage = Stage::Activated;
   return {};
@@ -227,19 +227,19 @@ std::expected<void, Refusal> add_activation(Walk& walk, const ir::Node& node) {
 // Mul by a per-channel constant (a ResConv's beta), then Add of the convolution's input.
 std::expected<void, Refusal> add_residual_part(Walk& walk, const ir::Node& node, const std::string& current) {
   RifeNativeLayer& last = walk.layers.back();
-  if (node.inputs.size() != 2) return unknown(node.name + " : deux entrées attendues");
+  if (node.inputs.size() != 2) return unknown(node.name + ": two inputs expected");
   const std::string& other = node.inputs[0] == current ? node.inputs[1] : node.inputs[0];
   if (node.op_type == "Mul") {
     const ir::Tensor* factor = walk.constant(other);
-    if (walk.stage != Stage::Conv || factor == nullptr) return unknown(node.name + " : Mul mal placé");
+    if (walk.stage != Stage::Conv || factor == nullptr) return unknown(node.name + ": misplaced Mul");
     last.scale = per_channel(*factor, last.cout);
-    if (last.scale.empty()) return unknown(node.name + " : facteur du Mul");
+    if (last.scale.empty()) return unknown(node.name + ": Mul factor");
     walk.stage = Stage::Scaled;
     return {};
   }
   if ((walk.stage != Stage::Conv && walk.stage != Stage::Scaled) || other != walk.layer_input.back() ||
       last.cin != last.cout)
-    return unknown(node.name + " : Add qui n'est pas le résiduel de la convolution");
+    return unknown(node.name + ": Add that is not the convolution's residual");
   if (last.scale.empty()) last.scale.assign(static_cast<std::size_t>(last.cout), 1.0F);
   walk.stage = Stage::Added;
   return {};
@@ -278,14 +278,14 @@ std::expected<void, Refusal> step(Walk& walk, const ir::Node& node, const std::s
   const std::string& op = node.op_type;
   if (op == "Conv" || op == "ConvTranspose") {
     if (walk.stage == Stage::Scaled || walk.stage == Stage::Added)
-      return unknown(node.name + " : résiduel sans activation");
+      return unknown(node.name + ": residual without activation");
     return add_conv(walk, node, current);
   }
   if (op == "Cast" || op == "Identity") return {};
-  if (walk.layers.empty()) return unknown(node.name + " : " + op + " avant la première convolution");
+  if (walk.layers.empty()) return unknown(node.name + ": " + op + " before the first convolution");
   if (op == "LeakyRelu" || op == "Relu" || op == "PRelu") return add_activation(walk, node);
   if (op == "Mul" || op == "Add") return add_residual_part(walk, node, current);
-  return unknown(node.name + " : opérateur " + op);
+  return unknown(node.name + ": operator " + op);
 }
 
 }  // namespace
@@ -300,37 +300,36 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::spa
   for (const ir::ValueInfo& info : graph.inputs) {
     if (!walk.constants.contains(info.name)) inputs.push_back(info.name);
   }
-  if (inputs.size() != 1 || graph.outputs.size() != 1) return unknown("une entrée et une sortie attendues");
+  if (inputs.size() != 1 || graph.outputs.size() != 1) return unknown("one input and one output expected");
   std::string current = inputs[0];
   for (std::size_t steps = 0; current != graph.outputs[0].name; ++steps) {
     const ir::Node* node = next_node(walk, current);
     if (node == nullptr || node->outputs.size() != 1 || steps > graph.nodes.size())
-      return unknown("chaîne coupée ou embranchement après " + current);
-    if (!ir::is_default_domain(node->domain)) return unknown(node->name + " : domaine");
+      return unknown("chain cut or branch after " + current);
+    if (!ir::is_default_domain(node->domain)) return unknown(node->name + ": domain");
     if (auto ok = step(walk, *node, current); !ok) return std::unexpected(std::move(ok.error()));
     current = node->outputs[0];
   }
   // A Mul not followed by its Add, or a residual without activation, at the end of the piece.
   if (walk.stage == Stage::Scaled || walk.stage == Stage::Added)
-    return unknown("résiduel inachevé à la fin du morceau");
+    return unknown("residual unfinished at the end of the piece");
   return std::move(walk.layers);
 }
 
 std::expected<void, Refusal> rife_native_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                                int out_channels) {
-  if (layers.size() < 2) return unknown("au moins une convolution et la transposée");
+  if (layers.size() < 2) return unknown("at least one convolution and the transposed one");
   int channels = in_channels;
   for (std::size_t i = 0; i < layers.size(); ++i) {
     const RifeNativeLayer& layer = layers[i];
     const bool last = i + 1 == layers.size();
     if (layer.cin != channels)
-      return unknown(std::format("couche {} : {} canaux d'entrée au lieu de {}", i, layer.cin, channels));
+      return unknown(std::format("layer {}: {} input channels instead of {}", i, layer.cin, channels));
     if (layer.transposed != last)
-      return unknown(std::format("couche {} : la transposée n'est qu'à la fin", i));
+      return unknown(std::format("layer {}: the transposed one is only at the end", i));
     if (last && (layer.cout != out_channels || !layer.slope.empty() || !layer.scale.empty()))
-      return unknown(std::format("transposée à {} canaux sans activation attendue", out_channels));
-    if (!layer.scale.empty() && layer.cin != layer.cout)
-      return unknown(std::format("couche {} : résiduel", i));
+      return unknown(std::format("transposed with {} channels without activation expected", out_channels));
+    if (!layer.scale.empty() && layer.cin != layer.cout) return unknown(std::format("layer {}: residual", i));
     channels = layer.cout;
   }
   return {};
@@ -338,19 +337,18 @@ std::expected<void, Refusal> rife_native_check(std::span<const RifeNativeLayer> 
 
 std::expected<void, Refusal> conv_chain_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                               int out_channels) {
-  if (layers.empty()) return unknown("au moins une convolution");
+  if (layers.empty()) return unknown("at least one convolution");
   int channels = in_channels;
   for (std::size_t i = 0; i < layers.size(); ++i) {
     const RifeNativeLayer& layer = layers[i];
     if (layer.cin != channels)
-      return unknown(std::format("couche {} : {} canaux d'entrée au lieu de {}", i, layer.cin, channels));
-    if (layer.transposed) return unknown(std::format("couche {} : transposée", i));
-    if (!layer.scale.empty() && layer.cin != layer.cout)
-      return unknown(std::format("couche {} : résiduel", i));
+      return unknown(std::format("layer {}: {} input channels instead of {}", i, layer.cin, channels));
+    if (layer.transposed) return unknown(std::format("layer {}: transposed", i));
+    if (!layer.scale.empty() && layer.cin != layer.cout) return unknown(std::format("layer {}: residual", i));
     channels = layer.cout;
   }
   if (channels != out_channels)
-    return unknown(std::format("{} canaux de sortie au lieu de {}", channels, out_channels));
+    return unknown(std::format("{} output channels instead of {}", channels, out_channels));
   return {};
 }
 

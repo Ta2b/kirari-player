@@ -14,7 +14,7 @@ constexpr std::uint64_t kMaxFieldNumber = (1U << 29U) - 1U;
 
 std::expected<void, Refusal> expect_wire(const Field& field, WireType wire, const char* what) {
   if (field.wire != wire) {
-    return malformed(std::format("champ {} : type filaire {} au lieu de {} ({})", field.number,
+    return malformed(std::format("field {}: wire type {} instead of {} ({})", field.number,
                                  static_cast<int>(field.wire), static_cast<int>(wire), what));
   }
   return {};
@@ -24,14 +24,14 @@ std::expected<void, Refusal> expect_wire(const Field& field, WireType wire, cons
 std::expected<std::uint64_t, Refusal> read_varint(Bytes data, std::size_t& pos) {
   std::uint64_t value = 0;
   for (int i = 0; i < kMaxVarintBytes; ++i) {
-    if (pos >= data.size()) return malformed(std::format("varint tronqué à l'octet {}", pos));
+    if (pos >= data.size()) return malformed(std::format("varint truncated at byte {}", pos));
     const auto byte = std::to_integer<std::uint8_t>(data[pos++]);
     // The tenth byte only carries one useful bit.
-    if (i == kMaxVarintBytes - 1 && byte > 1U) return malformed("varint au-delà de 64 bits");
+    if (i == kMaxVarintBytes - 1 && byte > 1U) return malformed("varint beyond 64 bits");
     value |= static_cast<std::uint64_t>(byte & 0x7FU) << static_cast<unsigned>(7 * i);
     if ((byte & 0x80U) == 0U) return value;
   }
-  return malformed("varint de plus de 10 octets");
+  return malformed("varint of more than 10 bytes");
 }
 
 }  // namespace
@@ -65,7 +65,7 @@ std::expected<FieldHeader, Refusal> field_header(Bytes data) {
   auto tag = read_varint(data, pos);
   if (!tag) return std::unexpected(tag.error());
   const std::uint64_t number = *tag >> 3U;
-  if (number == 0 || number > kMaxFieldNumber) return malformed(std::format("numéro de champ {}", number));
+  if (number == 0 || number > kMaxFieldNumber) return malformed(std::format("field number {}", number));
   FieldHeader header{.number = static_cast<std::uint32_t>(number)};
   switch (*tag & 7U) {
     case 0: {
@@ -91,7 +91,7 @@ std::expected<FieldHeader, Refusal> field_header(Bytes data) {
       header.payload = 4;
       break;
     default:
-      return malformed(std::format("champ {} : type filaire {} non pris en charge", number, *tag & 7U));
+      return malformed(std::format("field {}: wire type {} not supported", number, *tag & 7U));
   }
   header.size = pos;
   return header;
@@ -104,8 +104,7 @@ std::expected<std::optional<Field>, Refusal> Reader::next() {
   if (!header) return std::unexpected(header.error());
   pos_ += header->size;
   if (header->payload > data_.size() - pos_) {
-    return malformed(
-        std::format("champ {} : longueur {} au-delà du message", header->number, header->payload));
+    return malformed(std::format("field {}: length {} beyond the message", header->number, header->payload));
   }
   const Bytes payload = data_.subspan(pos_, static_cast<std::size_t>(header->payload));
   pos_ += payload.size();
@@ -118,7 +117,7 @@ std::expected<std::optional<Field>, Refusal> Reader::next() {
 }
 
 std::expected<std::int64_t, Refusal> as_int64(const Field& field) {
-  if (auto ok = expect_wire(field, WireType::Varint, "entier"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_wire(field, WireType::Varint, "integer"); !ok) return std::unexpected(ok.error());
   // protobuf int64: 64-bit two's complement, without zigzag.
   return static_cast<std::int64_t>(field.scalar);
 }
@@ -128,7 +127,7 @@ std::expected<std::int32_t, Refusal> as_int32(const Field& field) {
   if (!value) return std::unexpected(value.error());
   if (*value < std::numeric_limits<std::int32_t>::min() ||
       *value > std::numeric_limits<std::int32_t>::max()) {
-    return malformed(std::format("champ {} : {} hors de int32", field.number, *value));
+    return malformed(std::format("field {}: {} outside int32", field.number, *value));
   }
   return static_cast<std::int32_t>(*value);
 }
@@ -139,7 +138,7 @@ std::expected<float, Refusal> as_float(const Field& field) {
 }
 
 std::expected<std::string, Refusal> as_string(const Field& field) {
-  if (auto ok = expect_wire(field, WireType::Length, "chaîne"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_wire(field, WireType::Length, "string"); !ok) return std::unexpected(ok.error());
   std::string out(field.bytes.size(), '\0');
   for (std::size_t i = 0; i < field.bytes.size(); ++i) {
     out[i] = static_cast<char>(std::to_integer<unsigned char>(field.bytes[i]));
@@ -152,7 +151,7 @@ std::expected<void, Refusal> append_int64s(const Field& field, std::vector<std::
     out.push_back(static_cast<std::int64_t>(field.scalar));
     return {};
   }
-  if (auto ok = expect_wire(field, WireType::Length, "entiers empaquetés"); !ok) {
+  if (auto ok = expect_wire(field, WireType::Length, "packed integers"); !ok) {
     return std::unexpected(ok.error());
   }
   // A packed list is a sequence of varints without tags.
@@ -170,11 +169,10 @@ std::expected<void, Refusal> append_floats(const Field& field, std::vector<float
     out.push_back(std::bit_cast<float>(static_cast<std::uint32_t>(field.scalar)));
     return {};
   }
-  if (auto ok = expect_wire(field, WireType::Length, "floats empaquetés"); !ok) {
+  if (auto ok = expect_wire(field, WireType::Length, "packed floats"); !ok) {
     return std::unexpected(ok.error());
   }
-  if (field.bytes.size() % 4 != 0)
-    return malformed("liste de floats empaquetés d'une taille non multiple de 4");
+  if (field.bytes.size() % 4 != 0) return malformed("packed float list of a size not a multiple of 4");
   out.reserve(out.size() + field.bytes.size() / 4);
   for (std::size_t pos = 0; pos < field.bytes.size(); pos += 4) {
     out.push_back(std::bit_cast<float>(read_le32(field.bytes.subspan(pos, 4))));

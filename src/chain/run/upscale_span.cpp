@@ -46,7 +46,7 @@ std::expected<void, Refusal> check_tiles(SpanReuse& reuse, gpu::Backend& backend
                                          std::span<const gpu::Tensor> inputs, const gpu::Tensor& tiled) {
   if (!reuse.check || !reuse.tiles.check_due()) return {};
   const auto stop = [&reuse](const Refusal& why) {
-    log_channel("gpu")->info("SPAN par tuiles : contrôle arrêté ({})", why.detail);
+    log_channel("gpu")->info("tiled SPAN: check stopped ({})", why.detail);
     reuse.check = false;
   };
   if (!reuse.check_output) {
@@ -148,7 +148,7 @@ std::expected<void, Refusal> keep_ungraded(gpu::Backend& backend, const gpu::Ten
   KIRARI_TRACE("span.ungraded");
   const auto stop = [&reuse](const Refusal& why) {
     log_channel("gpu")->info(
-        "SPAN par tuiles : copie d'avant le grade ou la plaque refusée ({}) ; images entières sous eux",
+        "tiled SPAN: copy from before the grade or the plate refused ({}); whole frames under them",
         why.detail);
     reuse.ungraded_ok = false;
   };
@@ -198,7 +198,7 @@ std::optional<AnchorGap> measure_anchor(gpu::KernelOps& ops, const gpu::Tensor& 
                      .blocks_x = scores->blocks_x,
                      .side_px = block_px};
   }
-  log_channel("gpu")->info("SPAN repris : pas de mesure contre l'ancre ({}) ; deux de suite au plus",
+  log_channel("gpu")->info("SPAN reused: no measurement against the anchor ({}); two in a row at most",
                            scores.error().detail);
   reuse.anchor_measure = false;
   return std::nullopt;
@@ -210,7 +210,7 @@ std::optional<AnchorGap> measure_anchor(gpu::KernelOps& ops, const gpu::Tensor& 
 std::expected<void, Refusal> keep_anchor(gpu::Backend& backend, const gpu::Tensor& previous,
                                          SpanReuse& reuse) {
   const auto stop = [&reuse](const Refusal& why) {
-    log_channel("gpu")->info("SPAN repris : ancre refusée ({}) ; deux de suite au plus", why.detail);
+    log_channel("gpu")->info("SPAN reused: anchor refused ({}); two in a row at most", why.detail);
     reuse.anchor_measure = false;
   };
   if (!reuse.anchor) {
@@ -380,7 +380,7 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
   span_graded_[buf] = false;
   if (reuse_.ungraded_of == buf) reuse_.ungraded_of.reset();
   if (!setup_.grader || setup_.yuv_slots) return {};
-  KIRARI_TRACE("grade avant le warp");
+  KIRARI_TRACE("grade before the warp");
   // The pre-grade copy, if the tiles can be used and the grade wrote the previous frame: a grader that does
   // not grade (setting, display) costs no copy.
   if (span_graded_[buf ^ 1U] && keeps_ungraded(setup_, reuse_)) {
@@ -389,7 +389,7 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
   const GradedSource source{.epoch = at.epoch, .pts_us = at.pts_us};
   auto graded = setup_.grader->grade(*setup_.backend->kernels(), spanned_[buf]->tensor(), debanded, source);
   if (!graded) {
-    log_channel("gpu")->warn("grade avant le warp : {} {} ; l'écran reprend le grade",
+    log_channel("gpu")->warn("grade before the warp: {} {}; the screen takes the grade back",
                              name(graded.error().code), graded.error().detail);
     setup_.grader.reset();
     return {};

@@ -144,26 +144,26 @@ TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B
   bool by_glue_check = true;  // these defects are refused earlier, by the recognition of the mask or the flow
   SECTION("encodage non warpé") {
     fake.unwarped_encodings = true;
-    which = "warpée";
+    which = "warped";
   }
   SECTION("flot non accumulé") {
     fake.flow_not_accumulated = true;
-    which = "flot";
+    which = "flow";
     by_glue_check = false;  // the flow's 1/d Mul is already refused before the glue
   }
   SECTION("mélange sans masque") {
     fake.blend_without_mask = true;
-    which = "masque";
+    which = "mask";
     by_glue_check = false;
   }
   SECTION("grille indépendante du flot") {
     fake.grid_ignores_flow = true;
-    which = "grille";
+    which = "grid";
   }
   const auto split = analyze_rife(fake_rife(fake));
   REQUIRE_FALSE(split.has_value());
   REQUIRE(test::refusal(split) == RefusalCode::FieldMissing);
-  if (by_glue_check) CHECK(split.error().detail.find("colle des noyaux") != std::string::npos);
+  if (by_glue_check) CHECK(split.error().detail.find("kernel glue") != std::string::npos);
   CHECK(split.error().detail.find(which) != std::string::npos);
   // The same graph, without a defect, is recognized (the check does not refuse everything).
   CHECK(analyze_rife(fake_rife(Fake{})).has_value());

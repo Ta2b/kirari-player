@@ -16,10 +16,10 @@ inline Result<void> check_frame(int width, int height, std::string_view what) {
   for (const int n : {width, height}) {
     if (n < 2 || n > kMaxDimension) {
       return fail(ErrorCode::DimensionOutOfRange,
-                  std::format("{} : {}x{} hors de [2, {}]", what, width, height, kMaxDimension));
+                  std::format("{}: {}x{} outside [2, {}]", what, width, height, kMaxDimension));
     }
     if (n % 2 != 0) {
-      return fail(ErrorCode::OddDimension, std::format("{} : {}x{} impair", what, width, height));
+      return fail(ErrorCode::OddDimension, std::format("{}: {}x{} odd", what, width, height));
     }
   }
   return {};
@@ -31,11 +31,11 @@ template <class T>
 Result<void> check_plane(const Plane<T>& p, std::string_view what) {
   if (!valid_plane_dimension(p.width) || !valid_plane_dimension(p.height)) {
     return fail(ErrorCode::DimensionOutOfRange,
-                std::format("{} : {}x{} hors de [1, {}]", what, p.width, p.height, kMaxDimension));
+                std::format("{}: {}x{} outside [1, {}]", what, p.width, p.height, kMaxDimension));
   }
   if (p.data.size() != p.area()) {
     return fail(ErrorCode::SizeMismatch,
-                std::format("{} : {} échantillons pour {}x{}", what, p.data.size(), p.width, p.height));
+                std::format("{}: {} samples for {}x{}", what, p.data.size(), p.width, p.height));
   }
   return {};
 }
@@ -45,7 +45,7 @@ inline Result<void> check_samples(const PlaneU16& p, Format f, std::string_view 
   const std::uint32_t low_bits = (1U << info(f).shift) - 1U;
   for (const std::uint16_t code : p.data) {
     if (code > max_code(f) || (code & low_bits) != 0) {
-      return fail(ErrorCode::SampleOutOfRange, std::format("{} : code {} hors du conteneur", what, code));
+      return fail(ErrorCode::SampleOutOfRange, std::format("{}: code {} outside the container", what, code));
     }
   }
   return {};
@@ -55,7 +55,7 @@ template <class A, class B>
 Result<void> check_same_size(const Plane<A>& a, const Plane<B>& b, std::string_view what) {
   if (a.width != b.width || a.height != b.height) {
     return fail(ErrorCode::SizeMismatch,
-                std::format("{} : {}x{} contre {}x{}", what, a.width, a.height, b.width, b.height));
+                std::format("{}: {}x{} against {}x{}", what, a.width, a.height, b.width, b.height));
   }
   return {};
 }

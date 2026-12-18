@@ -65,9 +65,9 @@ std::expected<std::vector<std::string>, Refusal> onnx_node_outputs(std::span<con
       if (part.number == kNodeOutput && part.delimited)
         names.emplace_back(reinterpret_cast<const char*>(part.payload.data()), part.payload.size());
     }
-    if (!node.ok()) return malformed("ONNX : nœud malformé");
+    if (!node.ok()) return malformed("ONNX: malformed node");
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du graphe malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   return names;
 }
 
@@ -92,9 +92,9 @@ std::expected<std::vector<OnnxNode>, Refusal> onnx_nodes(std::span<const std::by
       else if (part.number == kNodeOpType)
         node.op_type = std::move(text);
     }
-    if (!parts.ok()) return malformed("ONNX : nœud malformé");
+    if (!parts.ok()) return malformed("ONNX: malformed node");
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du graphe malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   return nodes;
 }
 
@@ -104,8 +104,8 @@ std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std:
   if (!produced) return std::unexpected(std::move(produced.error()));
   for (const OnnxOutput& output : outputs) {
     if (std::ranges::find(*produced, output.name) == produced->end())
-      return std::unexpected(Refusal{RefusalCode::FieldMissing,
-                                     std::format("ONNX : aucun nœud ne produit « {} »", output.name)});
+      return std::unexpected(
+          Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node produces \"{}\"", output.name)});
   }
   auto graph = onnx_graph_field(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
@@ -131,7 +131,7 @@ std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std:
       out.insert(out.end(), field.raw.begin(), field.raw.end());
     }
   }
-  if (!model_fields.ok()) return malformed("ONNX : protobuf du modèle malformé");
+  if (!model_fields.ok()) return malformed("ONNX: malformed model protobuf");
   return out;
 }
 

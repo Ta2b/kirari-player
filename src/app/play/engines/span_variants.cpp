@@ -76,7 +76,7 @@ std::expected<SpanVariant, Refusal> artcnn_variant(const std::filesystem::path& 
     const std::vector<char> raw{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (!in.good() && !in.eof())
       return std::unexpected(
-          Refusal{RefusalCode::FileUnreadable, std::format("{} illisible", core::to_utf8(span))});
+          Refusal{RefusalCode::FileUnreadable, std::format("{} unreadable", core::to_utf8(span))});
     std::filesystem::create_directories(path.parent_path(), error);
     const auto* first = reinterpret_cast<const std::byte*>(raw.data());
     if (auto written = core::write_atomic(path, std::span<const std::byte>(first, raw.size())); !written)

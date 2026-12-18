@@ -23,7 +23,7 @@ std::unexpected<Refusal> unsupported_error(const Node& node, std::string_view de
 template <class A>
 std::expected<const A*, Refusal> attrs_of(const Node& node) {
   const A* attrs = std::get_if<A>(&node.attrs);
-  if (attrs == nullptr) return graph_error(node, "attributs d'un autre opérateur");
+  if (attrs == nullptr) return graph_error(node, "attributes of another operator");
   return attrs;
 }
 

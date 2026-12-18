@@ -46,7 +46,7 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
   const std::size_t size = element_size(tensor.data_type);
   if (raw.size() / size != count || raw.size() % size != 0) {
     return proto::malformed(
-        std::format("tenseur {} : {} octets bruts pour {} éléments", tensor.name, raw.size(), count));
+        std::format("tensor {}: {} raw bytes for {} elements", tensor.name, raw.size(), count));
   }
   if (tensor.data_type == kFloat || tensor.data_type == kFloat16 || tensor.data_type == kInt8) {
     tensor.floats.reserve(count);
@@ -83,7 +83,7 @@ std::expected<void, Refusal> decode_raw(Tensor& tensor, Bytes raw, std::size_t c
 std::expected<void, Refusal> decode_int8_words(Tensor& tensor, const std::vector<std::int64_t>& words) {
   for (const std::int64_t word : words) {
     if (word < -128 || word > 127)
-      return proto::malformed(std::format("tenseur {} : valeur INT8 {} hors plage", tensor.name, word));
+      return proto::malformed(std::format("tensor {}: INT8 value {} out of range", tensor.name, word));
     tensor.floats.push_back(static_cast<float>(word));
   }
   return {};
@@ -93,7 +93,7 @@ std::expected<void, Refusal> decode_int8_words(Tensor& tensor, const std::vector
 std::expected<void, Refusal> check_int32_words(const Tensor& tensor, const std::vector<std::int64_t>& words) {
   for (const std::int64_t word : words) {
     if (word < std::numeric_limits<std::int32_t>::min() || word > std::numeric_limits<std::int32_t>::max()) {
-      return proto::malformed(std::format("tenseur {} : valeur INT32 {} hors plage", tensor.name, word));
+      return proto::malformed(std::format("tensor {}: INT32 value {} out of range", tensor.name, word));
     }
   }
   return {};
@@ -103,8 +103,7 @@ std::expected<void, Refusal> check_int32_words(const Tensor& tensor, const std::
 std::expected<void, Refusal> decode_half_words(Tensor& tensor, const std::vector<std::int64_t>& words) {
   for (const std::int64_t word : words) {
     if (word < 0 || word > 0xFFFF) {
-      return proto::malformed(
-          std::format("tenseur {} : motif FLOAT16 {} hors de 16 bits", tensor.name, word));
+      return proto::malformed(std::format("tensor {}: FLOAT16 pattern {} beyond 16 bits", tensor.name, word));
     }
     tensor.floats.push_back(kernels::ref::half_to_float(static_cast<std::uint16_t>(word)));
   }
@@ -125,27 +124,27 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
   Tensor& tensor = raw.tensor;
   if (raw.external) {
     return std::unexpected(Refusal{RefusalCode::OnnxExternalData,
-                                   std::format("tenseur {} : poids hors du fichier ONNX", tensor.name)});
+                                   std::format("tensor {}: weights outside the ONNX file", tensor.name)});
   }
-  if (raw.segmented) return unsupported(std::format("tenseur {} : segments", tensor.name));
+  if (raw.segmented) return unsupported(std::format("tensor {}: segments", tensor.name));
   if (element_size(tensor.data_type) == 0) {
-    return unsupported(std::format("tenseur {} : type ONNX {}", tensor.name, tensor.data_type));
+    return unsupported(std::format("tensor {}: ONNX type {}", tensor.name, tensor.data_type));
   }
 
   // Element count, bounded by the buffer size: never an allocation from a shape alone.
   std::size_t count = 1;
   for (const std::int64_t dim : tensor.dims) {
-    if (dim < 0) return proto::malformed(std::format("tenseur {} : dimension {}", tensor.name, dim));
+    if (dim < 0) return proto::malformed(std::format("tensor {}: dimension {}", tensor.name, dim));
     const auto udim = static_cast<std::uint64_t>(dim);
     if (udim != 0 && count > std::numeric_limits<std::uint32_t>::max() / udim) {
-      return proto::malformed(std::format("tenseur {} : trop d'éléments", tensor.name));
+      return proto::malformed(std::format("tensor {}: too many elements", tensor.name));
     }
     count *= static_cast<std::size_t>(udim);
   }
 
   const bool typed = !tensor.floats.empty() || !tensor.ints.empty() || !raw.int32_data.empty();
   if (raw.raw && typed) {
-    return proto::malformed(std::format("tenseur {} : données brutes et typées à la fois", tensor.name));
+    return proto::malformed(std::format("tensor {}: raw and typed data at once", tensor.name));
   }
   if (raw.raw) {
     if (auto ok = decode_raw(tensor, *raw.raw, count); !ok) return std::unexpected(ok.error());
@@ -169,13 +168,13 @@ std::expected<Tensor, Refusal> finish_tensor(RawTensor raw) {
       break;
   }
   if (!placed)
-    return proto::malformed(std::format("tenseur {} : valeurs dans le champ d'un autre type", tensor.name));
+    return proto::malformed(std::format("tensor {}: values in the field of another type", tensor.name));
 
   if (auto ok = decode_int32_data(tensor, raw.int32_data); !ok) return std::unexpected(ok.error());
   const std::size_t present = tensor.floats.size() + tensor.ints.size();
   if (present != count) {
     return proto::malformed(
-        std::format("tenseur {} : {} valeurs typées pour {} éléments", tensor.name, present, count));
+        std::format("tensor {}: {} typed values for {} elements", tensor.name, present, count));
   }
   return std::move(tensor);
 }
@@ -186,10 +185,10 @@ std::expected<void, Refusal> read_dims(const Field& field, std::vector<std::int6
   constexpr std::size_t kMaxPackedBytes = kMaxRank * 10;
   const bool packed = field.wire == proto::WireType::Length;
   if ((packed && field.bytes.size() > kMaxPackedBytes) || (!packed && dims.size() >= kMaxRank)) {
-    return proto::malformed("tenseur : trop de valeurs dans dims");
+    return proto::malformed("tensor: too many values in dims");
   }
   if (auto ok = proto::append_int64s(field, dims); !ok) return ok;
-  if (dims.size() > kMaxRank) return proto::malformed("tenseur : trop de valeurs dans dims");
+  if (dims.size() > kMaxRank) return proto::malformed("tensor: too many values in dims");
   return {};
 }
 
@@ -217,7 +216,7 @@ std::expected<Tensor, Refusal> read_tensor(Bytes bytes) {
       case 8:
         return read_string(field, raw.tensor.name);
       case 9:
-        if (field.wire != proto::WireType::Length) return proto::malformed("raw_data n'est pas une chaîne");
+        if (field.wire != proto::WireType::Length) return proto::malformed("raw_data is not a string");
         raw.raw = field.bytes;
         return {};
       case 13:
@@ -240,7 +239,7 @@ std::expected<Tensor, Refusal> read_tensor(Bytes bytes) {
 }  // namespace
 
 std::expected<void, Refusal> push_tensor(const Field& field, std::vector<Tensor>& out) {
-  if (field.wire != proto::WireType::Length) return proto::malformed("tenseur : message attendu");
+  if (field.wire != proto::WireType::Length) return proto::malformed("tensor: message expected");
   auto tensor = read_tensor(field.bytes);
   if (!tensor) return std::unexpected(tensor.error());
   out.push_back(std::move(*tensor));
@@ -282,13 +281,13 @@ std::expected<void, Refusal> read_attribute_field(const Field& field, Attribute&
       auto type = proto::as_int64(field);
       if (!type) return std::unexpected(type.error());
       if (*type < 0 || *type > static_cast<std::int64_t>(AttributeType::TypeProtos)) {
-        return proto::malformed(std::format("attribut {} : type {}", attr.name, *type));
+        return proto::malformed(std::format("attribute {}: type {}", attr.name, *type));
       }
       attr.type = static_cast<AttributeType>(*type);
       return {};
     }
     case 21:
-      return unsupported("attribut renvoyant à une fonction (ref_attr_name)");
+      return unsupported("attribute referring to a function (ref_attr_name)");
     default:
       return {};  // graphs, sparse tensors, doc: unused here
   }

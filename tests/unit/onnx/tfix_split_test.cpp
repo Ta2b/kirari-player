@@ -188,14 +188,14 @@ TEST_CASE("TemporalFix en miniature : reconnu, coupé en cinq morceaux, chaque �
     INFO(got.error().detail);
     CHECK(got.error().detail.find(what) != std::string::npos);
   };
-  refused({.blocks = 4}, "plus de trois blocs");
-  refused({.blocks = 2}, "bloc 2");
-  refused({.first_concat = 4}, "bloc 0 : Concat");
-  refused({.conf_concat = 8}, "tête de confiance");
+  refused({.blocks = 4}, "more than three blocks");
+  refused({.blocks = 2}, "block 2");
+  refused({.first_concat = 4}, "block 0: input Concat");
+  refused({.conf_concat = 8}, "confidence head");
   refused({.grids = 4}, "4 GridSample");
   refused({.sub_6 = 0.6F}, "/Sub_6");
   refused({.resize_mode = "nearest"}, "Resize");
-  refused({.align_corners = 1}, "GridSample autre");
+  refused({.align_corners = 1}, "GridSample other");
   CHECK(test::refusal(analyze_tfix(fake_tfix({.fp32 = true}))) == RefusalCode::InputMismatch);
 }
 

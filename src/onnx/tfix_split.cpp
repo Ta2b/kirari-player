@@ -25,7 +25,7 @@ using split::text_is;
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
       Refusal{RefusalCode::FieldMissing,
-              "TemporalFix : structure non reconnue pour la découpe : " + std::move(detail)});
+              "TemporalFix: structure not recognized for the split: " + std::move(detail)});
 }
 
 std::string block_node(int b, std::string_view tail) {
@@ -54,7 +54,7 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
       const OnnxAttribute* mode = node.attribute("coordinate_transformation_mode");
       const bool half_pixel = mode == nullptr || (mode->text && *mode->text == "half_pixel");
       if (!text_is(node, "mode", "linear") || !half_pixel || !node.resize_without_antialias())
-        return std::format("{} : Resize autre que linéaire demi-pixel", node.name);
+        return std::format("{}: Resize other than half-pixel linear", node.name);
     } else if (node.op_type == "GridSample") {
       ++grids;
       const OnnxAttribute* align = node.attribute("align_corners");
@@ -62,10 +62,10 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
       const bool zeros = padding == nullptr || (padding->text && *padding->text == "zeros");
       if (!text_is(node, "mode", "bilinear") || !zeros ||
           (align != nullptr && align->integer.value_or(0) != 0))
-        return std::format("{} : GridSample autre que bilinéaire à zéros", node.name);
+        return std::format("{}: GridSample other than bilinear with zeros", node.name);
     }
   }
-  if (grids != 5) return std::format("{} GridSample au lieu de 5", grids);
+  if (grids != 5) return std::format("{} GridSample instead of 5", grids);
   return std::nullopt;
 }
 
@@ -75,16 +75,16 @@ std::optional<std::string> blocks_problem(const Index& index, TfixSplit& split) 
     const OnnxFullNode* first = index.named(block_node(b, "conv0/conv0.0/conv0.0.0/Conv"), "Conv");
     const OnnxFullNode* last = index.named(block_node(b, "out_conv/Conv"), "Conv");
     if (first == nullptr || last == nullptr || first->inputs.empty() || last->outputs.size() != 1)
-      return std::format("bloc {}", b);
+      return std::format("block {}", b);
     const OnnxFullNode* concat = index.producer(first->inputs[0]);
     // X0: five pieces (images, features, time); X1, X2: the 24 channels then the flow.
     const std::size_t arity = b == 0 ? 5U : 2U;
     if (concat == nullptr || concat->op_type != "Concat" || concat->inputs.size() != arity)
-      return std::format("bloc {} : Concat d'entrée", b);
+      return std::format("block {}: input Concat", b);
     split.block_input.push_back(first->inputs[0]);
     split.block_output.push_back(last->outputs[0]);
   }
-  if (index.named(block_node(3, "conv0/conv0.0/conv0.0.0/Conv")) != nullptr) return "plus de trois blocs";
+  if (index.named(block_node(3, "conv0/conv0.0/conv0.0.0/Conv")) != nullptr) return "more than three blocks";
 
   return std::nullopt;
 }
@@ -99,11 +99,11 @@ std::optional<std::string> head_problem(const Index& index, const TfixSplit& spl
       conf_in->inputs[0] != split.conf_input || conf_out->outputs.size() != 1 ||
       conf_out->outputs[0] != split.conf_output || conf_concat == nullptr ||
       conf_concat->op_type != "Concat" || conf_concat->inputs.size() != 9)
-    return "tête de confiance";
+    return "confidence head";
 
   // The times of the six supports, and the blend's constants that the kernels hard-code.
   const std::vector<double> times(kernels::kTfixTime.begin(), kernels::kTfixTime.end());
-  if (!constant_is(index, "/Expand", 0, times)) return "temps des appuis";
+  if (!constant_is(index, "/Expand", 0, times)) return "support times";
   const struct {
     const char* node;
     double value;
@@ -111,7 +111,7 @@ std::optional<std::string> head_problem(const Index& index, const TfixSplit& spl
       {"/Sub_6", 0.60009765625}, {"/Mul_16", 12.0}, {"/Add_7", 1.0}, {"/Add_8", 0.5}, {"/Mul_19", 4.0}};
   for (const auto& want : mix) {
     if (!constant_is(index, want.node, 1, std::span(&want.value, 1)))
-      return std::format("{} : constante du mélange différente", want.node);
+      return std::format("{}: blend constant different", want.node);
   }
   return std::nullopt;
 }
@@ -134,13 +134,13 @@ std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model)
         return in.elem_type != static_cast<std::int32_t>(OnnxType::Float16);
       })) {
     return std::unexpected(
-        Refusal{RefusalCode::InputMismatch, "TemporalFix : entrées en FP16 attendues pour la découpe"});
+        Refusal{RefusalCode::InputMismatch, "TemporalFix: FP16 inputs expected for the split"});
   }
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_external_data || graph->has_sparse_initializers || graph->has_subgraphs)
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                   "TemporalFix : poids externes, creux ou graphes imbriqués non découpés"});
+                                   "TemporalFix: external, sparse weights or nested graphs not split"});
   const Index index(*graph);
   TfixSplit split;
 
@@ -162,9 +162,9 @@ std::expected<std::vector<TfixPiece>, Refusal> split_tfix(std::span<const std::b
                                                           const TfixSplit& split, TfixRole role, int height,
                                                           int width) {
   if (!kernels::tfix_size_valid(height, width)) {
-    return std::unexpected(Refusal{
-        RefusalCode::ShapeInvalid,
-        std::format("TemporalFix fusionné : taille {}x{} que la découpe ne prend pas", width, height)});
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid,
+                std::format("fused TemporalFix: size {}x{} that the split does not take", width, height)});
   }
   std::vector<TfixPiece> pieces;
   const auto cut = [&](std::string name, const std::string& input, std::vector<std::int64_t> dims,
@@ -227,20 +227,20 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
     if (rest != "1") return "version " + std::string(rest);
     seen.header = true;
   } else if (key == "role") {
-    if (rest != "encoder" && rest != "window") return "rôle « " + std::string(rest) + " »";
+    if (rest != "encoder" && rest != "window") return "role \"" + std::string(rest) + "\"";
     manifest.role = rest == "encoder" ? TfixRole::Encoder : TfixRole::Window;
     seen.role = true;
   } else if (key == "size") {
     if (auto problem = read_size(rest, manifest.height, manifest.width)) return problem;
     seen.size = true;
   } else if (key == "half") {
-    if (rest != "0" && rest != "1") return "demi-taille illisible";
+    if (rest != "0" && rest != "1") return "unreadable half size";
     manifest.half = rest == "1";
     seen.half = true;
   } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
     return piece.error();
   } else if (!*piece) {
-    return "champ « " + std::string(key) + " » inconnu";
+    return "field \"" + std::string(key) + "\" unknown";
   }
   return std::nullopt;
 }
@@ -248,11 +248,10 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
 // The whole manifest, once read; nothing: correct.
 std::optional<std::string> manifest_problem(const TfixFusedManifest& manifest, const ManifestSeen& seen) {
   if (!seen.header || !seen.role || !seen.size || !seen.half)
-    return "en-tête, rôle, taille ou demi-taille absents";
-  if (!kernels::tfix_size_valid(manifest.height, manifest.width))
-    return "taille que les noyaux ne prennent pas";
+    return "header, role, size or half size missing";
+  if (!kernels::tfix_size_valid(manifest.height, manifest.width)) return "size that the kernels do not take";
   if (manifest.pieces.size() != tfix_piece_count(manifest.role))
-    return "nombre de morceaux différent du rôle";
+    return "number of pieces other than the role's";
   return piece_count_problem(manifest);
 }
 
@@ -261,7 +260,7 @@ std::optional<std::string> manifest_problem(const TfixFusedManifest& manifest, c
 std::expected<TfixFusedManifest, Refusal> parse_tfix_manifest(std::string_view text) {
   const auto bad = [](std::string detail) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, "TemporalFix fusionné : manifeste : " + std::move(detail)});
+        Refusal{RefusalCode::FieldOutOfRange, "fused TemporalFix: manifest: " + std::move(detail)});
   };
   TfixFusedManifest manifest;
   ManifestSeen seen;
@@ -273,7 +272,7 @@ std::expected<TfixFusedManifest, Refusal> parse_tfix_manifest(std::string_view t
 }
 
 std::expected<TfixFusedManifest, Refusal> load_tfix_manifest(const std::filesystem::path& path) {
-  return load_manifest(path, "TemporalFix fusionné", parse_tfix_manifest);
+  return load_manifest(path, "fused TemporalFix", parse_tfix_manifest);
 }
 
 bool is_tfix_fused_manifest(const std::filesystem::path& path) {

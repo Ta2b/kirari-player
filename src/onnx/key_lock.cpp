@@ -99,11 +99,11 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
   const auto deadline = std::chrono::steady_clock::now() + max_wait;
   std::error_code error;
   KeyLock lock(open_lock(lock_file, error));
-  if (lock.handle_ == kInvalid) return std::unexpected(io_refusal("ouverture du verrou", lock_file, error));
+  if (lock.handle_ == kInvalid) return std::unexpected(io_refusal("opening the lock", lock_file, error));
   for (;;) {
     if (stop.stop_requested()) {
-      return std::unexpected(
-          Refusal{RefusalCode::Cancelled, "annulé en attendant le verrou " + core::to_utf8(lock_file)});
+      return std::unexpected(Refusal{RefusalCode::Cancelled,
+                                     "cancelled while waiting for the lock " + core::to_utf8(lock_file)});
     }
     switch (try_lock(lock.handle_, error)) {
       case Attempt::Locked:
@@ -111,23 +111,23 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
         // Removed during the wait: the lock of this path is another file, reopened and taken again.
         lock = KeyLock(open_lock(lock_file, error));
         if (lock.handle_ == kInvalid)
-          return std::unexpected(io_refusal("ouverture du verrou", lock_file, error));
+          return std::unexpected(io_refusal("opening the lock", lock_file, error));
         continue;
       case Attempt::Failed:
-        return std::unexpected(io_refusal("prise du verrou", lock_file, error));
+        return std::unexpected(io_refusal("taking the lock", lock_file, error));
       case Attempt::Busy:
         break;
     }
     if (wait == LockWait::TryOnly) {
-      return std::unexpected(Refusal{RefusalCode::CacheBusy, "verrou tenu : " + core::to_utf8(lock_file)});
+      return std::unexpected(Refusal{RefusalCode::CacheBusy, "lock held: " + core::to_utf8(lock_file)});
     }
     if (std::chrono::steady_clock::now() >= deadline) {
-      return std::unexpected(Refusal{
-          RefusalCode::CacheBusy,
-          std::format("verrou tenu depuis plus de {} min par un autre processus : {} ; fermez les autres "
-                      "lecteurs kirari, puis rouvrez la vidéo",
-                      std::chrono::duration_cast<std::chrono::minutes>(max_wait).count(),
-                      core::to_utf8(lock_file))});
+      return std::unexpected(
+          Refusal{RefusalCode::CacheBusy,
+                  std::format("lock held for more than {} min by another process: {}; close the other "
+                              "kirari players, then reopen the video",
+                              std::chrono::duration_cast<std::chrono::minutes>(max_wait).count(),
+                              core::to_utf8(lock_file))});
     }
     std::this_thread::sleep_for(kPollInterval);
   }

@@ -36,19 +36,19 @@ Result<void> check_yuv(const YuvImage& image) {
   const int w = image.width();
   const int h = image.height();
   if (info(image.format).subsampled) {
-    if (auto ok = check_frame(w, h, "image 4:2:0"); !ok) return ok;
+    if (auto ok = check_frame(w, h, "4:2:0 frame"); !ok) return ok;
   }
   const int cw = chroma_size(image.format, w);
   const int ch = chroma_size(image.format, h);
   for (const PlaneU16* c : {&image.u, &image.v}) {
     if (c->width != cw || c->height != ch) {
       return fail(ErrorCode::SizeMismatch,
-                  std::format("plan de chroma {}x{}, {}x{} attendu", c->width, c->height, cw, ch));
+                  std::format("chroma plane {}x{}, {}x{} expected", c->width, c->height, cw, ch));
     }
   }
   for (const PlaneU16* p : {&image.y, &image.u, &image.v}) {
     if (auto ok = check_plane(*p, "plan YUV"); !ok) return ok;
-    if (auto ok = check_samples(*p, image.format, "échantillon YUV"); !ok) return ok;
+    if (auto ok = check_samples(*p, image.format, "YUV sample"); !ok) return ok;
   }
   return {};
 }
@@ -86,11 +86,11 @@ Result<RgbImage> yuv_to_rgb(const YuvImage& in, const ColorSpec& color, Filter c
 
 Result<YuvImage> rgb_to_yuv(const RgbImage& in, Format format, const ColorSpec& color, Filter chroma,
                             Dither dither) {
-  if (auto ok = check_rgb(in, "image RGB à convertir"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_rgb(in, "RGB frame to convert"); !ok) return std::unexpected(ok.error());
   const int w = in.width();
   const int h = in.height();
   if (info(format).subsampled) {
-    if (auto ok = check_frame(w, h, "sortie 4:2:0"); !ok) return std::unexpected(ok.error());
+    if (auto ok = check_frame(w, h, "4:2:0 output"); !ok) return std::unexpected(ok.error());
   }
 
   const YuvScale scale = yuv_scale(format, color.range);

@@ -43,9 +43,9 @@ constexpr milliseconds kPollSlice{20};
 constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, SIGCHLD, SIGXFSZ};
 
 std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int error) {
-  return std::unexpected(Refusal{
-      RefusalCode::BuilderFailed,
-      "lancement impossible de " + core::to_utf8(program) + " : " + std::generic_category().message(error)});
+  return std::unexpected(
+      Refusal{RefusalCode::BuilderFailed,
+              "cannot launch " + core::to_utf8(program) + ": " + std::generic_category().message(error)});
 }
 
 // The player's environment, passed on without being read.
@@ -251,7 +251,7 @@ std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int 
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop) {
   if (spec.timeout <= milliseconds::zero()) {
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "délai du constructeur nul ou négatif"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "builder timeout zero or negative"});
   }
   auto pipe = make_pipe();
   if (!pipe) return spawn_failure(spec.program, pipe.error());

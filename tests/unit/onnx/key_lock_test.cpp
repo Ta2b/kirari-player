@@ -86,8 +86,8 @@ TEST_CASE("KeyLock : tenu par un autre processus", "[onnx][cache]") {
 
 TEST_CASE("io_message : conseil selon l'erreur", "[onnx][cache]") {
   const auto full = io_message("écriture", "/cache/x", std::make_error_code(std::errc::no_space_on_device));
-  CHECK(full.find("Libérez de la place") != std::string::npos);
+  CHECK(full.find("Free some space") != std::string::npos);
   const auto denied = io_message("écriture", "/cache/x", std::make_error_code(std::errc::permission_denied));
-  CHECK(denied.find("droits d'écriture") != std::string::npos);
-  CHECK(io_message("écriture", "/cache/x", {}).starts_with("écriture : /cache/x : "));
+  CHECK(denied.find("write permissions") != std::string::npos);
+  CHECK(io_message("écriture", "/cache/x", {}).starts_with("écriture: /cache/x: "));
 }

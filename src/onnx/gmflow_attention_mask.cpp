@@ -38,30 +38,30 @@ const char* regions_problem(const OnnxView& g, const Node& rows, const std::stri
   const Node* sub = g.made_by(diff, "Sub");
   if (sub == nullptr || sub->inputs.size() != 2 || sub->inputs[0] == sub->inputs[1] ||
       g.base(sub->inputs[0]) != g.base(sub->inputs[1]))
-    return "différence de deux régions de la même carte";
+    return "difference of two regions of the same map";
   std::string_view t = g.base(sub->inputs[0]);
   int windows = 0;
   const Node* map = nullptr;
   for (int hops = 0; hops < 16 && map == nullptr; ++hops) {
     const Node* n = g.producer(t);
-    if (n == nullptr || n->inputs.empty()) return "carte des régions introuvable";
+    if (n == nullptr || n->inputs.empty()) return "region map not found";
     const ir::Attribute* perm = n->op_type == "Transpose" ? n->attribute("perm") : nullptr;
     if (n->op_type == "Add") {
       map = n;
     } else if (perm != nullptr && perm->ints == std::vector<std::int64_t>{0, 1, 3, 2, 4, 5}) {
       ++windows;
     } else if (n->op_type != "Reshape" && n->op_type != "Cast") {
-      return "carte des régions : opération inattendue avant les fenêtres";
+      return "region map: unexpected operation before the windows";
     }
     t = n->inputs[0];
   }
   if (map == nullptr || windows != 1 || map->inputs.size() != 2 || map->inputs[0] != rows.outputs[0] ||
       rows.inputs.size() != 2 || !counted_by(g, rows.inputs[0], *ge[0], *ge[1]) ||
       !counted_by(g, map->inputs[1], *ge[2], *ge[3]))
-    return "carte des régions (ligne · 3 + colonne, découpée en fenêtres)";
+    return "region map (row · 3 + column, split into windows)";
   if (ge[0]->inputs[0] != ge[1]->inputs[0] || ge[2]->inputs[0] != ge[3]->inputs[0] ||
       ge[0]->inputs[0] == ge[2]->inputs[0])
-    return "régions : une coordonnée par axe";
+    return "regions: one coordinate per axis";
   return nullptr;
 }
 
@@ -75,17 +75,17 @@ const char* conditions_problem(const OnnxView& g, const std::string& top, std::s
   if (where == nullptr || where1 == nullptr || equal == nullptr || equal1 == nullptr ||
       where->inputs.size() != 3 || where1->inputs.size() != 3 || where1->inputs[2] != where->outputs[0] ||
       equal->inputs.size() != 2 || equal1->inputs.size() != 2)
-    return "Where du masque";
+    return "mask Where";
   diff = equal->inputs[0];
   const Node* negated = g.made_by(where->inputs[0], "Not");
   if (equal1->inputs[0] != diff || where->inputs[2] != diff || negated == nullptr ||
       negated->inputs.size() != 1 || g.base(negated->inputs[0]) != equal->outputs[0] ||
       g.base(where1->inputs[0]) != equal1->outputs[0])
-    return "conditions du masque (value où les régions diffèrent, 0 où elles sont égales)";
+    return "mask conditions (value where the regions differ, 0 where they are equal)";
   const auto fill = g.scalar(where->inputs[1]);
   if (!fill || !(*fill < 0.F) || !std::isfinite(*fill) || g.scalar(where1->inputs[1]) != 0.F ||
       g.scalar(equal->inputs[1]) != 0.F || g.scalar(equal1->inputs[1]) != 0.F)
-    return "valeurs du masque (négatif entre régions, 0 dans une région)";
+    return "mask values (negative between regions, 0 within a region)";
   value = *fill;
   return nullptr;
 }
@@ -101,13 +101,13 @@ const char* edges_problem(const OnnxView& g, const std::string& top, const std::
     const Node* edge = n != nullptr && n->inputs.size() == 2 ? g.made_by(n->inputs[1], "Sub") : nullptr;
     const std::string& want = (i % 2 == 0) ? window[i / 2] : shift[i / 2];
     if (edge == nullptr || edge->inputs.size() != 2 || g.base(edge->inputs[1]) != want)
-      return "régions du masque (bord moins une fenêtre, bord moins un décalage)";
+      return "mask regions (edge minus a window, edge minus a shift)";
     ge[i] = n;
     edges[i] = edge;
   }
   if (g.base(edges[0]->inputs[0]) != g.base(edges[1]->inputs[0]) ||
       g.base(edges[2]->inputs[0]) != g.base(edges[3]->inputs[0]))
-    return "régions du masque : un même bord par axe";
+    return "mask regions: the same edge per axis";
   return nullptr;
 }
 
@@ -124,7 +124,7 @@ const char* gmflow_mask_problem(const OnnxView& g, const std::string& top,
   if (const char* why = conditions_problem(g, top, diff, fill); why != nullptr) return why;
   const Node* rows = g.node(top + "Mul", "Mul");
   if (rows == nullptr || rows->inputs.size() != 2 || g.integer(rows->inputs[1]) != 3)
-    return "régions du masque : trois par ligne";
+    return "mask regions: three per row";
   std::array<const Node*, 4> ge{};
   if (const char* why = edges_problem(g, top, window, shift, ge); why != nullptr) return why;
   if (const char* why = regions_problem(g, *rows, diff, ge); why != nullptr) return why;

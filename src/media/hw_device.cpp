@@ -199,7 +199,7 @@ std::string_view name(HwApi api) {
     case HwApi::Software:
       return "logiciel";
   }
-  return "inconnue";
+  return "unknown";
 }
 
 // --- Opening a codec's device ---

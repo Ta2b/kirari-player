@@ -78,8 +78,8 @@ Result<void> check_window(const PlaneF& p, const Window& a, std::string_view wha
   if (a.x < 0 || a.y < 0 || a.width < 1 || a.height < 1 || a.width > p.width - a.x ||
       a.height > p.height - a.y) {
     return fail(ErrorCode::ParameterOutOfRange,
-                std::format("{} : fenêtre {}x{} en ({}, {}) hors du plan {}x{}", what, a.width, a.height, a.x,
-                            a.y, p.width, p.height));
+                std::format("{}: window {}x{} at ({}, {}) outside the plane {}x{}", what, a.width, a.height,
+                            a.x, a.y, p.width, p.height));
   }
   return {};
 }
@@ -198,7 +198,7 @@ Displacement keeping_poses(const Motion& m, const Motion* previous, const Pan& /
 
 Result<RgbImage> blend(const RgbImage& a, const RgbImage& b, const Motion& motion, const Motion* previous,
                        float t, DisplacementAt at) {
-  if (auto ok = check_same_size(a, b, "images à mélanger"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_same_size(a, b, "frames to blend"); !ok) return std::unexpected(ok.error());
   if (auto ok = check_motion(motion); !ok) return std::unexpected(ok.error());
   const int w = a.width();
   const int h = a.height();
@@ -233,21 +233,21 @@ Result<RgbImage> blend(const RgbImage& a, const RgbImage& b, const Motion& motio
 }  // namespace
 
 Result<float> sample(const PlaneF& p, float x, float y) {
-  if (auto ok = check_plane(p, "plan échantillonné"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_plane(p, "sampled plane"); !ok) return std::unexpected(ok.error());
   return bilinear_at(p, x, y);
 }
 
 Result<float> sample(const PlaneF& p, const Window& area, float x, float y) {
-  if (auto ok = check_window(p, area, "plan échantillonné"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_window(p, area, "sampled plane"); !ok) return std::unexpected(ok.error());
   return bilinear_at(p, area, x, y);
 }
 
 Result<void> check_motion(const Motion& motion) {
   for (const PlaneF& p : motion.flow) {
-    if (auto ok = check_same_size(p, motion.mask, "plans du mouvement"); !ok) return ok;
-    if (auto ok = check_plane(p, "plans du mouvement"); !ok) return ok;
+    if (auto ok = check_same_size(p, motion.mask, "motion planes"); !ok) return ok;
+    if (auto ok = check_plane(p, "motion planes"); !ok) return ok;
   }
-  return check_window(motion.mask, motion.area, "plans du mouvement");
+  return check_window(motion.mask, motion.area, "motion planes");
 }
 
 Result<RgbImage> warp_blend(const RgbImage& a, const RgbImage& b, const Motion& motion) {
@@ -256,7 +256,7 @@ Result<RgbImage> warp_blend(const RgbImage& a, const RgbImage& b, const Motion& 
 
 Result<RgbImage> warp_blend_at(const RgbImage& a, const RgbImage& b, const Motion& motion, float t) {
   if (!(t > 0.0F && t < 1.0F)) {
-    return fail(ErrorCode::ParameterOutOfRange, std::format("instant {} hors de ]0, 1[", t));
+    return fail(ErrorCode::ParameterOutOfRange, std::format("instant {} outside ]0, 1[", t));
   }
   return blend(a, b, motion, nullptr, t, motion.at_instant || t == 0.5F ? estimated : from_middle);
 }
@@ -264,16 +264,16 @@ Result<RgbImage> warp_blend_at(const RgbImage& a, const RgbImage& b, const Motio
 Result<RgbImage> warp_blend_poses(const RgbImage& a, const RgbImage& b, const Motion& motion,
                                   const Motion* previous, float t) {
   if (!(t > 0.0F && t < 1.0F)) {
-    return fail(ErrorCode::ParameterOutOfRange, std::format("instant {} hors de ]0, 1[", t));
+    return fail(ErrorCode::ParameterOutOfRange, std::format("instant {} outside ]0, 1[", t));
   }
   if (previous != nullptr) {
     if (auto ok = check_motion(*previous); !ok) return std::unexpected(ok.error());
-    if (auto ok = check_same_size(previous->mask, motion.mask, "mouvements de deux paires"); !ok)
+    if (auto ok = check_same_size(previous->mask, motion.mask, "motions of two pairs"); !ok)
       return std::unexpected(ok.error());
     const Window& p = previous->area;
     const Window& m = motion.area;
     if (p.x != m.x || p.y != m.y || p.width != m.width || p.height != m.height)
-      return fail(ErrorCode::SizeMismatch, "mouvements de deux paires : fenêtres différentes");
+      return fail(ErrorCode::SizeMismatch, "motions of two pairs: different windows");
   }
   return blend(a, b, motion, previous, t, keeping_poses);
 }

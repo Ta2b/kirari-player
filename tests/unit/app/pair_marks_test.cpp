@@ -43,18 +43,17 @@ TEST_CASE("Paires notées : les plus anciennes cèdent la place", "[app][pairs]"
 TEST_CASE("Paires notées : la ligne du journal dit le verdict, le minutage et les mesures", "[app][pairs]") {
   const PairMark held{.epoch = 0, .from_us = 12'345'000, .to_us = 12'387'000, .verdict = PairVerdict::Held};
   const gpu::PairScores scores{.scene_score = 0.031, .worst_block = 105};  // 105 / 256 = 0,41 niveau
-  CHECK(
-      pair_mark_line(held, scores, std::nullopt, 1.0) ==
-      "paire tenue 12.345 s → 12.387 s, pire bloc 0.41 (tenue ≤ 0.70), score 0.031 (coupe > 0.119), plans : "
-      "hors plans");
+  CHECK(pair_mark_line(held, scores, std::nullopt, 1.0) ==
+        "pair held 12.345 s → 12.387 s, worst block 0.41 (held ≤ 0.70), score 0.031 (cut > 0.119), shots: "
+        "outside shots");
   const PairMark cut{.epoch = 0, .from_us = 1'000'000, .to_us = 1'042'000, .verdict = PairVerdict::Cut};
   const gpu::PairScores sharp{.scene_score = 0.1, .worst_block = 5000};
   // The score relative to the area outside black bars, as the cut compares it.
   const std::string line = pair_mark_line(cut, sharp, true, 0.5);
-  CHECK(line.starts_with("paire coupée 1.000 s → 1.042 s"));
+  CHECK(line.starts_with("pair cut 1.000 s → 1.042 s"));
   CHECK(line.contains("score 0.200"));
-  CHECK(line.ends_with("plans : coupe"));
-  CHECK(pair_mark_line(cut, sharp, false, 1.0).ends_with("plans : même plan"));
+  CHECK(line.ends_with("shots: cut"));
+  CHECK(pair_mark_line(cut, sharp, false, 1.0).ends_with("shots: same shot"));
 }
 
 TEST_CASE("Paires notées : bleu pour un dessin tenu, rouge pour une coupe, le cadre plus franc que le voile",

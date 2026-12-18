@@ -22,7 +22,7 @@ namespace {
 constexpr std::chrono::milliseconds kSeriesPatience{10'000};
 
 std::string span_text(const std::optional<ThemeRange>& range) {
-  if (!range) return "rien";
+  if (!range) return "nothing";
   return std::format("{:.1f}–{:.1f} s", static_cast<double>(range->start_us) / 1e6,
                      static_cast<double>(range->end_us) / 1e6);
 }

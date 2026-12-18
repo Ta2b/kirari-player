@@ -28,7 +28,7 @@ using split::text_is;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::FieldMissing,
-                                 "RIFE : structure non reconnue pour la découpe : " + std::move(detail)});
+                                 "RIFE: structure not recognized for the split: " + std::move(detail)});
 }
 
 bool same(const std::vector<double>& got, std::initializer_list<double> want) {
@@ -93,40 +93,39 @@ std::string glue_problem(const Index& index, const OnnxGraph& graph, const RifeS
   std::vector<const OnnxFullNode*> warp(static_cast<std::size_t>(blocks), nullptr);
   for (const OnnxFullNode* grid : glue.grids) {
     if (grid->inputs.size() != 2 || grid->outputs.size() != 1)
-      return grid->name + " : GridSample à deux entrées";
+      return grid->name + ": GridSample with two inputs";
     if (!index.ancestors(grid->inputs[0]).contains("input"))
-      return grid->name + " : GridSample qui ne lit pas l'image d'entrée";
+      return grid->name + ": GridSample that does not read the input frame";
     const int reached = accumulated_flows(index, glue, grid->inputs[1]);
     if (reached < 1 || warp[static_cast<std::size_t>(reached - 1)] != nullptr)
-      return grid->name + " : grille qui n'accumule pas le flot des blocs 0 à k";
+      return grid->name + ": grid that does not accumulate the flow of blocks 0 to k";
     warp[static_cast<std::size_t>(reached - 1)] = grid;
   }
   for (int b = 0; b < blocks; ++b) {
-    if (warp[static_cast<std::size_t>(b)] == nullptr)
-      return std::format("pas de GridSample pour le bloc {}", b);
+    if (warp[static_cast<std::size_t>(b)] == nullptr) return std::format("no GridSample for block {}", b);
   }
   const OnnxFullNode& first = *glue.concat[0];
   if (!index.ancestors(first.inputs[1]).contains(split.encode_output))
-    return "Concat du bloc 0 : l'entrée 1 ne vient pas de l'encodeur";
+    return "Concat of block 0: input 1 does not come from the encoder";
   for (int b = 1; b < blocks; ++b) {
     const OnnxFullNode& concat = *glue.concat[static_cast<std::size_t>(b)];
     const std::string& warped = warp[static_cast<std::size_t>(b - 1)]->outputs[0];
     // Images and encodings warped by the previous block's flow.
     for (std::size_t i = 0; i < 2U; ++i) {
       if (!index.ancestors(concat.inputs[i]).contains(warped))
-        return std::format("Concat du bloc {} : l'entrée {} n'est pas warpée par le bloc {}", b, i, b - 1);
+        return std::format("Concat of block {}: input {} is not warped by block {}", b, i, b - 1);
     }
     if (accumulated_flows(index, glue, concat.inputs.back()) != b)
-      return std::format("Concat du bloc {} : le flot n'est pas la somme des flots des blocs 0 à {}", b,
+      return std::format("Concat of block {}: the flow is not the sum of the flows of blocks 0 to {}", b,
                          b - 1);
   }
   // Output: the image blended by the mask, with the images warped by the final flow.
   if (graph.outputs.size() != 1 || index.producer(graph.outputs[0]) == nullptr)
-    return "une seule sortie produite par un nœud attendue";
+    return "a single output produced by one node expected";
   const auto seen = index.ancestors(graph.outputs[0]);
   if (!seen.contains(mask.outputs[0]) ||
       !seen.contains(warp[static_cast<std::size_t>(blocks - 1)]->outputs[0]) || !seen.contains("input"))
-    return "la sortie ne mélange pas, par le masque, les images warpées par le flot final";
+    return "the output does not blend, through the mask, the frames warped by the final flow";
   return {};
 }
 
@@ -145,19 +144,19 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
     if (node.op_type == "Resize") {
       ++counts.resizes;
       if (resize_scale(index, node) == 0.0)
-        return unknown(node.name + " : Resize non linéaire/demi-pixel à échelle constante");
+        return unknown(node.name + ": Resize not linear/half-pixel at a constant scale");
     } else if (node.op_type == "GridSample") {
       ++counts.grids;
       glue.grids.push_back(&node);
       const OnnxAttribute* align = node.attribute("align_corners");
       if (align == nullptr || !align->integer || *align->integer != 1 ||
           !text_is(node, "padding_mode", "border") || !text_is(node, "mode", "bilinear"))
-        return unknown(node.name + " : GridSample hors coins alignés, bords répétés, bilinéaire");
+        return unknown(node.name + ": GridSample outside aligned corners, repeated edges, bilinear");
     } else if (node.op_type == "DepthToSpace") {
       ++counts.shuffles;
       const OnnxAttribute* size = node.attribute("blocksize");
       if (size == nullptr || !size->integer || *size->integer != 2 || !text_is(node, "mode", "CRD"))
-        return unknown(node.name + " : DepthToSpace hors CRD de bloc 2");
+        return unknown(node.name + ": DepthToSpace outside CRD of block 2");
     }
   }
   return counts;
@@ -196,15 +195,14 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
   if (summary->inputs.size() != 1 || summary->inputs[0].name != "input" ||
       summary->inputs[0].dims.size() != 4 || summary->inputs[0].dims[1] != kernels::kFusedInputPlanes ||
       summary->inputs[0].elem_type != static_cast<std::int32_t>(OnnxType::Float16)) {
-    return std::unexpected(
-        Refusal{RefusalCode::InputMismatch,
-                "RIFE : entrée « input » 1 × 11 × H × W en FP16 attendue pour la découpe"});
+    return std::unexpected(Refusal{RefusalCode::InputMismatch,
+                                   "RIFE: input \"input\" 1 × 11 × H × W in FP16 expected for the split"});
   }
   auto graph = read_onnx_graph(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
   if (graph->has_external_data || graph->has_sparse_initializers || graph->has_subgraphs)
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported,
-                                   "RIFE : poids externes, initialiseurs creux ou graphes imbriqués"});
+                                   "RIFE: external weights, sparse initializers or nested graphs"});
   const Index index(*graph);
   RifeSplit split;
   split.elem_type = summary->inputs[0].elem_type;
@@ -224,7 +222,7 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
       !same(index.constant(head_split->inputs[1]), {6, 1, 2, 2}) || head_reshape->inputs.empty() ||
       head_reshape->inputs[0] != "/Split_output_0" || head_reshape->outputs.size() != 1 ||
       encoder->outputs.size() != 1) {
-    return unknown("découpe de l'entrée ou encodeur");
+    return unknown("input split or encoder");
   }
   split.encode_input = head_reshape->outputs[0];
   split.encode_output = encoder->outputs[0];
@@ -249,18 +247,18 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
     if (last == nullptr || first == nullptr || shuffle == nullptr || !known_sizes(index, sizes) ||
         last->outputs.size() != 1 || first->inputs.size() < 2 || shuffle->inputs.empty() ||
         shuffle->inputs[0] != last->outputs[0] || shuffle->outputs.size() != 1)
-      return unknown(std::format("bloc {}", b));
+      return unknown(std::format("block {}", b));
     split.block_input[i] = first->inputs[0];
     split.block_output[i] = last->outputs[0];
 
     // Input reduction: a Resize of scale 1/d just before the first convolution, or nothing (d = 1).
     int d = 1;
     const OnnxFullNode* source = index.source(first->inputs[0]);
-    if (source == nullptr) return unknown(std::format("bloc {} : entrée sans producteur", b));
+    if (source == nullptr) return unknown(std::format("block {}: input without a producer", b));
     if (source->op_type == "Resize") {
       d = power_of_two_factor(1.0 / resize_scale(index, *source));
       if (d == 0 || source->name != block_name(b, "Resize"))
-        return unknown(std::format("bloc {} : Resize d'entrée", b));
+        return unknown(std::format("block {}: input Resize", b));
       source = index.source(source->inputs[0]);
     }
     split.plan.reduce[i] = d;
@@ -270,49 +268,49 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
     glue.flow[i] = block_name(b, "Split_output_0");  // d = 1: the flow comes out of the Split as is
     if (d == 1) {
       if (grown != nullptr || index.uncast(sizes->inputs[0]) != shuffle->outputs[0])
-        return unknown(std::format("bloc {} : sortie", b));
+        return unknown(std::format("block {}: output", b));
     } else {
       if (grown == nullptr || index.uncast(grown->inputs[0]) != shuffle->outputs[0] ||
           grown->outputs.size() != 1 || index.uncast(sizes->inputs[0]) != grown->outputs[0] ||
           power_of_two_factor(resize_scale(index, *grown)) != d || resize_scale(index, *grown) < 1.0)
-        return unknown(std::format("bloc {} : Resize de sortie", b));
+        return unknown(std::format("block {}: output Resize", b));
       // The block's flow is multiplied by d.
       const OnnxFullNode* scale = index.named(block_name(b, "Mul"), "Mul");
       if (scale == nullptr || scale->inputs.size() != 2 ||
           scale->inputs[0] != block_name(b, "Split_output_0") ||
           !same(index.constant(scale->inputs[1]), {static_cast<double>(d)}))
-        return unknown(std::format("bloc {} : Mul du flot", b));
-      if (scale->outputs.size() != 1) return unknown(std::format("bloc {} : Mul du flot", b));
+        return unknown(std::format("block {}: flow Mul", b));
+      if (scale->outputs.size() != 1) return unknown(std::format("block {}: flow Mul", b));
       glue.flow[i] = scale->outputs[0];  // d > 1: the flow multiplied by d
     }
 
     // What precedes the input: the glue's Concat, whose channel order sets the layout of X_k.
     if (source == nullptr || source->op_type != "Concat")
-      return unknown(std::format("bloc {} : Concat d'entrée", b));
+      return unknown(std::format("block {}: input Concat", b));
     glue.concat[i] = source;
     if (b == 0) {
       if (source->inputs.size() != 3 || source->inputs[0] != "/Split_output_0" ||
           source->inputs[2] != "/Split_output_1")
-        return unknown("Concat du bloc 0");
+        return unknown("Concat of block 0");
     } else {
-      if (!known_glue(index, *source, b)) return unknown(std::format("Concat du bloc {}", b));
+      if (!known_glue(index, *source, b)) return unknown(std::format("Concat of block {}", b));
       if (!known_flow(index, index.source(source->inputs.back()), d))
-        return unknown(std::format("bloc {} : flot multiplié par 1/d", b));
+        return unknown(std::format("block {}: flow multiplied by 1/d", b));
     }
   }
-  if (!kernels::rife_fused_plan_valid(split.plan)) return unknown("plan des réductions");
+  if (!kernels::rife_fused_plan_valid(split.plan)) return unknown("reduction plan");
   // One GridSample and one DepthToSpace per block, one Resize at the input and one at the output of each
   // block that reduces.
   const auto n = static_cast<std::size_t>(blocks);
   std::size_t expected = 0;
   for (int b = 0; b < blocks; ++b) expected += split.plan.reduce[static_cast<std::size_t>(b)] > 1 ? 2U : 0U;
-  if (grids != n || shuffles != n || resizes != expected) return unknown("décompte des opérateurs");
+  if (grids != n || shuffles != n || resizes != expected) return unknown("operator count");
   const OnnxFullNode* mask = index.named("/Sigmoid", "Sigmoid");
   if (mask == nullptr || mask->inputs.size() != 1 || mask->outputs.size() != 1 ||
       mask->inputs[0] != block_name(blocks - 1, "Split_output_1"))
-    return unknown("masque sigmoïde du dernier bloc");
+    return unknown("sigmoid mask of the last block");
   if (const std::string problem = glue_problem(index, *graph, split, glue, *mask); !problem.empty())
-    return unknown("colle des noyaux : " + problem);
+    return unknown("kernel glue: " + problem);
   return split;
 }
 
@@ -325,7 +323,7 @@ std::expected<std::vector<RifePiece>, Refusal> split_rife(std::span<const std::b
   if (!kernels::rife_fused_size_valid(split.plan, height, width)) {
     return std::unexpected(
         Refusal{RefusalCode::ShapeInvalid,
-                std::format("RIFE fusionné : taille {}x{} que la découpe ne prend pas", width, height)});
+                std::format("fused RIFE: size {}x{} that the split does not take", width, height)});
   }
   std::vector<RifePiece> pieces;
   {
@@ -389,11 +387,11 @@ std::optional<RifeFusedOutput> output_from_name(std::string_view name) {
 // What a read manifest must still check: complete, accepted by the kernels, its pieces and its sizes in
 // number. Nothing: it is fine.
 std::optional<std::string> manifest_problem(const RifeFusedManifest& manifest, bool complete) {
-  if (!complete) return "en-tête, sortie ou taille absents";
+  if (!complete) return "header, output or size missing";
   if (!kernels::rife_fused_size_valid(manifest.plan, manifest.height, manifest.width))
-    return "découpage ou taille que les noyaux ne prennent pas";
+    return "split or size that the kernels do not take";
   if (manifest.pieces.size() != static_cast<std::size_t>(manifest.plan.blocks) + 1)
-    return "nombre de morceaux différent de 1 + blocs";
+    return "number of pieces other than 1 + blocks";
   return piece_count_problem(manifest);
 }
 
@@ -402,7 +400,7 @@ std::optional<std::string> manifest_problem(const RifeFusedManifest& manifest, b
 std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) {
   const auto bad = [](std::string detail) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, "RIFE fusionné : manifeste : " + std::move(detail)});
+        Refusal{RefusalCode::FieldOutOfRange, "fused RIFE: manifest: " + std::move(detail)});
   };
   RifeFusedManifest manifest;
   bool header = false;
@@ -417,26 +415,26 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
       header = true;
     } else if (key == "output") {
       const auto output = output_from_name(rest);
-      if (!output) return bad("sortie « " + std::string(rest) + " »");
+      if (!output) return bad("output \"" + std::string(rest) + "\"");
       manifest.output = *output;
       has_output = true;
     } else if (key == "size") {
       const auto h = number();
       const auto w = h ? number() : std::nullopt;
-      if (!h || !w) return bad("taille illisible");
+      if (!h || !w) return bad("unreadable size");
       manifest.height = *h;
       manifest.width = *w;
       has_size = true;
     } else if (key == "reduce") {
       while (!rest.empty()) {
         const auto d = number();
-        if (!d || manifest.plan.blocks >= kernels::kFusedMaxBlocks) return bad("réductions illisibles");
+        if (!d || manifest.plan.blocks >= kernels::kFusedMaxBlocks) return bad("unreadable reductions");
         manifest.plan.reduce[static_cast<std::size_t>(manifest.plan.blocks++)] = *d;
       }
     } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {
       return bad(piece.error());
     } else if (!*piece) {
-      return bad("champ « " + std::string(key) + " » inconnu");
+      return bad("field \"" + std::string(key) + "\" unknown");
     }
   }
   if (const auto problem = manifest_problem(manifest, header && has_output && has_size)) return bad(*problem);
@@ -444,7 +442,7 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
 }
 
 std::expected<RifeFusedManifest, Refusal> load_rife_manifest(const std::filesystem::path& path) {
-  return load_manifest(path, "RIFE fusionné", parse_manifest);
+  return load_manifest(path, "fused RIFE", parse_manifest);
 }
 
 bool is_rife_fused_manifest(const std::filesystem::path& path) {

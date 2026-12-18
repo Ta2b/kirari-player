@@ -27,8 +27,8 @@ std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup) {
       setup.smooth_drawings || setup.live == nullptr) {
     return refuse(
         RefusalCode::FieldOutOfRange,
-        "étage gpu : plan par plan sans DistilDRBA et RIFE mouvement avec SPAN, ou avec GMFSS ou les "
-        "dessins lissés");
+        "gpu stage: shot by shot without DistilDRBA and RIFE motion with SPAN, or with GMFSS or the "
+        "smoothed drawings");
   }
   return {};
 }
@@ -64,7 +64,7 @@ std::expected<void, Refusal> UpscaleStage::follow_shot(const DecodedFrame& frame
         if (auto ok = settle_motion(); !ok) return ok;
       }
       forget_motion();
-      log_channel("gpu")->info("plan par plan : {} à {:.1f} s, {}", want ? "DistilDRBA" : "RIFE",
+      log_channel("gpu")->info("shot by shot: {} at {:.1f} s, {}", want ? "DistilDRBA" : "RIFE",
                                static_cast<double>(frame.pts_us) / 1e6, book.describe(frame.pts_us));
       shot_.drba = want;
       ++(want ? shot_.to_drba : shot_.to_rife);
@@ -88,13 +88,13 @@ bool UpscaleStage::temporal_wanted(const DecodedFrame& frame) {
 void UpscaleStage::log_shots() const {
   if (setup_.drba_by_shot) {
     log_channel("gpu")->info(
-        "plan par plan : {} images sous DistilDRBA, {} sous RIFE ({} avant l'analyse de leur plan) ; {} "
-        "bascules vers DistilDRBA, {} vers RIFE, {} gardées faute de coupe connue",
+        "shot by shot: {} frames under DistilDRBA, {} under RIFE ({} before their shot's analysis); {} "
+        "switches to DistilDRBA, {} to RIFE, {} kept for lack of a known cut",
         shot_.drba_frames, shot_.rife_frames, shot_.unknown_frames, shot_.to_drba, shot_.to_rife,
         shot_.held_back);
   }
   if (setup_.temporal_by_shot) {
-    log_channel("gpu")->info("plan par plan : TemporalFix sur {} ingestions, sauté sur {}",
+    log_channel("gpu")->info("shot by shot: TemporalFix on {} ingestions, skipped on {}",
                              shot_.temporal_frames, shot_.temporal_skipped);
   }
 }
