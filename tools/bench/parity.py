@@ -25,11 +25,11 @@ def gather(directory):
     """Mean of each measurement per excerpt, over all rounds and both variants."""
     runs = read_runs(directory)
     found = {}
-    for extrait, _, _, summary in runs:
-        found.setdefault(extrait, []).append(summary)
-    metrics = {extrait: {name: statistics.fmean(s[name] for s in samples) for name, _ in THRESHOLDS}
-               for extrait, samples in found.items()}
-    return metrics, Counter((extrait, tour, label) for extrait, tour, label, _ in runs)
+    for excerpt_, _, _, summary in runs:
+        found.setdefault(excerpt_, []).append(summary)
+    metrics = {excerpt_: {name: statistics.fmean(s[name] for s in samples) for name, _ in THRESHOLDS}
+               for excerpt_, samples in found.items()}
+    return metrics, Counter((excerpt_, round_no, label) for excerpt_, round_no, label, _ in runs)
 
 
 def compare(linux_dir, windows_dir):
@@ -42,14 +42,14 @@ def compare(linux_dir, windows_dir):
     common = sorted(set(linux) & set(windows))
     if not common:
         return "no clip common to both folders", True
-    for extrait, tour, label in sorted(set(linux_runs) | set(windows_runs)):
-        if linux_runs[extrait, tour, label] != windows_runs[extrait, tour, label]:
+    for excerpt_, round_no, label in sorted(set(linux_runs) | set(windows_runs)):
+        if linux_runs[excerpt_, round_no, label] != windows_runs[excerpt_, round_no, label]:
             failed = True
-            lines.append(f"clip {extrait}, round {tour}, variant {label}: runs differ between the systems")
-    for extrait in common:
-        lines.append(f"clip {extrait}")
+            lines.append(f"clip {excerpt_}, round {round_no}, variant {label}: runs differ between the systems")
+    for excerpt_ in common:
+        lines.append(f"clip {excerpt_}")
         for name, margin in THRESHOLDS:
-            lin, win = linux[extrait][name], windows[extrait][name]
+            lin, win = linux[excerpt_][name], windows[excerpt_][name]
             limit = lin if margin is None else lin * (1 + margin)
             ok = win <= limit + 1e-9
             failed |= not ok

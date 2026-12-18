@@ -25,7 +25,7 @@ from collections import Counter
 COLUMNS = ["seq", "host_us", "pts_us", "fresh", "acquire_us", "render_us", "queue_wait_us", "interval_us",
            "dropped", "why", "missing", "lag_us", "uninterpolated", "display_gpu_us"]
 # Columns of the presentation feedback, missing from older records.
-MIN_TOURS = 5  # passes on each side before concluding to a gain
+MIN_ROUNDS = 5  # passes on each side before concluding to a gain
 FEEDBACK = ["present_id", "feedback_id", "target_us", "visible_us", "vsync_k", "level"]
 # Input latency, missing from older records.
 INPUT = ["input_us"]
@@ -127,8 +127,8 @@ def verdict(a_values, b_values, *, higher_is_better):
     noise = max(max(a_values) - min(a_values), max(b_values) - min(b_values))
     if abs(delta) <= 2 * noise:
         return "bruit"
-    if min(len(a_values), len(b_values)) < MIN_TOURS:
-        return f"to confirm (< {MIN_TOURS} runs)"
+    if min(len(a_values), len(b_values)) < MIN_ROUNDS:
+        return f"to confirm (< {MIN_ROUNDS} runs)"
     improved = delta > 0 if higher_is_better else delta < 0
     return "confirmed gain" if improved else "regression"
 
@@ -146,8 +146,8 @@ def read_runs(directory, paths=None):
         summary = summarize(rows, visible=visible_stats(path, rows))
         if summary is None:
             raise ValueError(f"{path}: incomplete run")
-        extrait, tour, label = match.groups()
-        runs.append((int(extrait), int(tour), label, summary))
+        excerpt_, round_no, label = match.groups()
+        runs.append((int(excerpt_), int(round_no), label, summary))
     if not runs:
         raise ValueError(f"{directory}: no readable run")
     return runs
@@ -155,17 +155,17 @@ def read_runs(directory, paths=None):
 
 def compare(directory, paths=None):
     runs = read_runs(directory, paths)
-    counts = Counter((extrait, tour, label) for extrait, tour, label, _ in runs)
-    for extrait, tour in sorted({(extrait, tour) for extrait, tour, _, _ in runs}):
-        if counts[extrait, tour, "A"] != counts[extrait, tour, "B"]:
-            raise ValueError(f"clip {extrait}, round {tour}: A and B runs incomplete")
+    counts = Counter((excerpt_, round_no, label) for excerpt_, round_no, label, _ in runs)
+    for excerpt_, round_no in sorted({(excerpt_, round_no) for excerpt_, round_no, _, _ in runs}):
+        if counts[excerpt_, round_no, "A"] != counts[excerpt_, round_no, "B"]:
+            raise ValueError(f"clip {excerpt_}, round {round_no}: A and B runs incomplete")
     found = {}
-    for extrait, _, label, summary in runs:
-        found.setdefault((extrait, label), []).append(summary)
+    for excerpt_, _, label, summary in runs:
+        found.setdefault((excerpt_, label), []).append(summary)
     lines = []
-    for extrait in sorted({key[0] for key in found}):
-        lines.append(f"clip {extrait}")
-        a_runs, b_runs = found[extrait, "A"], found[extrait, "B"]
+    for excerpt_ in sorted({key[0] for key in found}):
+        lines.append(f"clip {excerpt_}")
+        a_runs, b_runs = found[excerpt_, "A"], found[excerpt_, "B"]
         a_visible, b_visible = ([r["visible"] for r in runs] for runs in (a_runs, b_runs))
         if all(a_visible) and all(b_visible):
             lines.append("  presentation confirmed by Wayland")
@@ -208,9 +208,9 @@ def selftest():
 
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
-        for tour in range(1, MIN_TOURS + 1):
+        for round_no in range(1, MIN_ROUNDS + 1):
             for label, offset in (("A", 0), ("B", 500)):
-                with open(os.path.join(tmp, f"extrait1-tour{tour}-{label}-1.tsv"), "w", encoding="utf-8") as f:
+                with open(os.path.join(tmp, f"extrait1-tour{round_no}-{label}-1.tsv"), "w", encoding="utf-8") as f:
                     f.write(table(offset, 100))
         with open(os.path.join(tmp, "extrait1-tour1-A-1.gpu.tsv"), "w", encoding="utf-8") as f:
             f.write("profile file\n")

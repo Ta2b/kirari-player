@@ -120,10 +120,10 @@ def read_anime4k(log):
     return None
 
 
-def schedule(plays, tours):
+def schedule(plays, rounds):
     """The playback order: a round plays each variant once, then the next one (A, B, A, B…), so that a thermal
     or clock drift spreads over all variants instead of being confused with one of them."""
-    return [(round_, name, options) for round_ in range(1, tours + 1) for name, options in plays]
+    return [(round_, name, options) for round_ in range(1, rounds + 1) for name, options in plays]
 
 
 def timing(args, plays):

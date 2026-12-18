@@ -13,14 +13,14 @@ fail() { echo "test-signing: $*" >&2; exit 1; }
 pub_of() { openssl pkey -in "$1" -pubout -outform DER | tail -c 32 | od -An -tx1 -v | tr -d ' \n'; }
 
 openssl genpkey -algorithm ed25519 -out "$work/active.pem" 2>/dev/null
-openssl genpkey -algorithm ed25519 -out "$work/secours.pem" 2>/dev/null
+openssl genpkey -algorithm ed25519 -out "$work/backup.pem" 2>/dev/null
 active="$(pub_of "$work/active.pem")"
-secours="$(pub_of "$work/secours.pem")"
+backup="$(pub_of "$work/backup.pem")"
 
 # update-key.sh: the requested key passes, another does not.
-KIRARI_UPDATE_PUBKEY="$secours" UPDATE_KEY="$(cat "$work/secours.pem")" "$here/update-key.sh" "$work/key.pem" >/dev/null \
+KIRARI_UPDATE_PUBKEY="$backup" UPDATE_KEY="$(cat "$work/backup.pem")" "$here/update-key.sh" "$work/key.pem" >/dev/null \
   || fail "update-key.sh refuses the requested backup key"
-if KIRARI_UPDATE_PUBKEY="$secours" UPDATE_KEY="$(cat "$work/active.pem")" "$here/update-key.sh" "$work/x.pem" >/dev/null 2>&1; then
+if KIRARI_UPDATE_PUBKEY="$backup" UPDATE_KEY="$(cat "$work/active.pem")" "$here/update-key.sh" "$work/x.pem" >/dev/null 2>&1; then
   fail "update-key.sh accepts a key that is not the requested one"
 fi
 
@@ -34,7 +34,7 @@ grep -qx "revoked_keys = \[\"$active\"\]" "$manifest" || fail "revoked_keys miss
 # Before the first section, otherwise the player would read it inside [linux-x64].
 [ "$(grep -n '^revoked_keys' "$manifest" | cut -d: -f1)" -lt "$(grep -n '^\[' "$manifest" | head -1 | cut -d: -f1)" ] \
   || fail "revoked_keys after a section"
-KIRARI_UPDATE_PUBKEY="$secours" "$here/verify-download.sh" "$manifest" "$manifest.sig" "$work/rel/kirari-linux-x64.tar.gz" \
+KIRARI_UPDATE_PUBKEY="$backup" "$here/verify-download.sh" "$manifest" "$manifest.sig" "$work/rel/kirari-linux-x64.tar.gz" \
   >/dev/null || fail "the backup signature does not verify the manifest"
 if KIRARI_UPDATE_PUBKEY="$active" "$here/verify-download.sh" "$manifest" "$manifest.sig" \
   "$work/rel/kirari-linux-x64.tar.gz" >/dev/null 2>&1; then
@@ -42,7 +42,7 @@ if KIRARI_UPDATE_PUBKEY="$active" "$here/verify-download.sh" "$manifest" "$manif
 fi
 # The line added afterwards would invalidate the signature: it is indeed covered.
 sed -i '/^revoked_keys/d' "$manifest"
-if KIRARI_UPDATE_PUBKEY="$secours" "$here/verify-download.sh" "$manifest" "$manifest.sig" \
+if KIRARI_UPDATE_PUBKEY="$backup" "$here/verify-download.sh" "$manifest" "$manifest.sig" \
   "$work/rel/kirari-linux-x64.tar.gz" >/dev/null 2>&1; then
   fail "the signature does not cover revoked_keys"
 fi

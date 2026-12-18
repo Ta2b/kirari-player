@@ -71,8 +71,8 @@ def picture(seed, h=1080, w=1920):
     return np.random.default_rng(seed).random((3, h, w), dtype=np.float32)
 
 
-class Mesures(unittest.TestCase):
-    def test_images_identiques(self):
+class Measures(unittest.TestCase):
+    def test_identical_images(self):
         a = picture(1, 64, 64)
         m = measures.compare(a, a)
         self.assertEqual(m["psnr"], 200.0)
@@ -80,7 +80,7 @@ class Mesures(unittest.TestCase):
         self.assertEqual(m["ecart_pire"], 0.0)
         self.assertEqual(m["itp_p999"], 0.0)
 
-    def test_un_code_d_ecart(self):
+    def test_one_code_apart(self):
         a = np.full((3, 64, 64), 0.5, np.float32)
         m = measures.compare(a, a + 1 / 255)
         self.assertAlmostEqual(m["psnr"], 20 * np.log10(255), places=3)
@@ -89,7 +89,7 @@ class Mesures(unittest.TestCase):
         self.assertGreater(m["itp_moyen"], 0.3)  # a mean grey code: below the visible threshold, but not zero
         self.assertLess(m["itp_moyen"], 3.0)
 
-    def test_blanc_sdr_en_ictcp(self):
+    def test_sdr_white_in_ictcp(self):
         i, ct, cp = measures.ictcp(np.ones((3, 2, 2), np.float32))[:, 0, 0]
         self.assertAlmostEqual(i, 0.5807, places=3)  # PQ of 203 cd/m²
         self.assertAlmostEqual(ct, 0.0, places=3)
@@ -97,31 +97,31 @@ class Mesures(unittest.TestCase):
 
 
 class Sources(unittest.TestCase):
-    def test_le_fond_glisse_d_un_nombre_entier_de_pixels(self):
+    def test_background_slides_by_a_whole_number_of_pixels(self):
         win = sources.scene(picture(2), picture(3), (640, 384), (6, 2), (0, 0))
         self.assertEqual(len(win), sources.STEPS)
         # Outside the character (top left corner), frame k+1 is frame k shifted by (6, 2).
         np.testing.assert_array_equal(win[1][:, 0:40, 0:40], win[0][:, 2:42, 6:46])
         np.testing.assert_array_equal(win[2][:, 0:40, 0:40], win[1][:, 2:42, 6:46])
 
-    def test_le_personnage_tient_la_pose_ou_glisse(self):
+    def test_character_holds_the_pose_or_slides(self):
         back, fig = picture(4), picture(5)
         held = sources.scene(back, fig, (640, 384), (8, 0), (0, 0))
         np.testing.assert_array_equal(held[0][:, 180:200, 310:330], held[4][:, 180:200, 310:330])
         moved = sources.scene(back, fig, (640, 384), (0, 0), (-4, 0))
         np.testing.assert_array_equal(moved[1][:, 180:200, 300:320], moved[0][:, 180:200, 304:324])
 
-    def test_mouvement_hors_de_l_image_refuse(self):
+    def test_motion_outside_the_frame_refused(self):
         with self.assertRaises(SystemExit):
             sources.scene(picture(6), picture(7), (1920, 1080), (2, 0), (0, 0))
 
-    def test_reduction_et_bicubique(self):
+    def test_reduction_and_bicubic(self):
         flat = np.full((3, 16, 16), 0.25, np.float32)
         np.testing.assert_allclose(sources.halve(flat), 0.25)
         np.testing.assert_allclose(sources.bicubic2(flat), 0.25, atol=1e-6)
         self.assertEqual(sources.bicubic2(flat).shape, (3, 32, 32))
 
-    def test_fenetres_d_une_video(self):
+    def test_windows_of_a_video(self):
         images = [picture(i, 16, 16) for i in range(8)]
         images[3] = images[2]  # a held drawing: windows 1 and 2 do not have three different frames
         names = [n for n, _ in sources.windows(images, 10, cut=2.0)]
@@ -130,8 +130,8 @@ class Sources(unittest.TestCase):
         self.assertIs(cut[4], cut[2])  # cut before k+4: the edge is repeated
 
 
-class Modeles(unittest.TestCase):
-    def test_fenetre_comme_rife_window(self):
+class Models(unittest.TestCase):
+    def test_window_like_rife_window(self):
         out, (top, left) = models.pad(np.ones((3, 720, 1280), np.float32))
         self.assertEqual((out.shape, top, left), ((3, 768, 1280), 24, 0))
         self.assertEqual(float(out[:, :24].max()), 0.0)
@@ -139,13 +139,13 @@ class Modeles(unittest.TestCase):
         self.assertEqual((top, left), (18, 20))  # (128 − 90) / 2 = 19 and (192 − 150) / 2 = 21, rounded to
                                                  # even
 
-    def test_grille_du_v1(self):
+    def test_v1_grid(self):
         x = models.rife_input(np.zeros((3, 64, 128), np.float32), np.zeros((3, 64, 128), np.float32), 0.5, 11)
         self.assertEqual((x[0, 7, 0, 0], x[0, 7, 0, -1], x[0, 8, 0, 0], x[0, 8, -1, 0]), (-1.0, 1.0, -1.0, 1.0))
         self.assertAlmostEqual(float(x[0, 9, 0, 0]), 2 / 127)
         self.assertEqual(float(x[0, 6].min()), 0.5)
 
-    def test_rife_recoit_k_et_k_plus_2(self):
+    def test_rife_gets_k_and_k_plus_2(self):
         with tempfile.TemporaryDirectory() as d:
             net = models.Network(fake_rife(d))
             self.assertEqual((net.kind, net.planes), ("rife", 11))
@@ -154,7 +154,7 @@ class Modeles(unittest.TestCase):
             self.assertEqual(out.shape, (3, 90, 150))
             np.testing.assert_allclose(out, 0.3, atol=2e-3)  # (0,3 + 0,6) / 3
 
-    def test_drba_recoit_k_plus_2_au_centre(self):
+    def test_drba_gets_k_plus_2_in_the_middle(self):
         with tempfile.TemporaryDirectory() as d:
             net = models.Network(fake_drba(d))
             self.assertEqual(net.kind, "drba")
@@ -179,13 +179,13 @@ class Modeles(unittest.TestCase):
             self.assertLess(m["psnr"], 200.0)  # FP16 rounds: the two outputs are not identical
 
 
-class Seuils(unittest.TestCase):
+class Thresholds(unittest.TestCase):
     def report(self, psnr=60.0, codes=4.0, truth=40.0):
         return {"config": {"taille": "1280x720", "scenes": 8, "plans": 6, "source": "synthese"},
                 "reseaux": [{"modele": "r.onnx", "fidelite_psnr_pire": psnr, "fidelite_ecart_pire": codes,
                              "verite_psnr": truth}]}
 
-    def test_une_baisse_passe_le_seuil(self):
+    def test_a_drop_crosses_the_threshold(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "thresholds.json")
             report.write_gates(path, self.report())
@@ -196,7 +196,7 @@ class Seuils(unittest.TestCase):
             self.assertEqual(len(report.check_gates(path, self.report(codes=6.0))), 1)
             self.assertEqual(len(report.check_gates(path, self.report(truth=39.5))), 1)
 
-    def test_autre_configuration_est_un_echec_sauf_demande(self):
+    def test_other_configuration_fails_unless_asked(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "thresholds.json")
             report.write_gates(path, self.report())
@@ -206,11 +206,11 @@ class Seuils(unittest.TestCase):
                                                          # verdict
             self.assertEqual(len(failures), 1)
             self.assertIn("thresholds not applied", failures[0])
-            self.assertEqual(report.check_gates(path, other, sans_seuils=True), [])
+            self.assertEqual(report.check_gates(path, other, no_thresholds=True), [])
 
 
-class Travail(unittest.TestCase):
-    def test_reechantillonnage(self):
+class Work(unittest.TestCase):
+    def test_resampling(self):
         flat = np.full((3, 54, 96), 0.25, np.float32)
         for size in ((64, 36), (96, 54), (144, 81), (192, 108)):
             out = work.resize(flat, size, work.hermite, 1)
@@ -229,19 +229,19 @@ class Travail(unittest.TestCase):
         back = up.reshape(3, 54, 2, 96, 2).mean((2, 4))
         self.assertLess(float(np.abs(back - ramp)[:, :, 4:-4].max()), 2e-3)
 
-    def test_largeur_paire(self):
+    def test_even_width(self):
         self.assertEqual(work.width_of(540), 960)
         self.assertEqual(work.width_of(360), 640)
         self.assertEqual(work.width_of(270), 480)
 
 
 class Chroma444(unittest.TestCase):
-    def test_aller_retour_des_couleurs(self):
+    def test_color_round_trip(self):
         rgb = picture(3, 54, 96)
         back = chroma444.to_rgb(*chroma444.to_yuv10(rgb).astype(np.float32))
         self.assertLess(float(np.abs(back - rgb).max()), 2.0 / 876.0)  # rounding to 10 bits, no more
 
-    def test_remontee_a_sa_place(self):
+    def test_upsampling_in_place(self):
         # A chroma ramp read one column in two (left chroma) gives the ramp back; read at the vertical centre
         # (mean of two lines), it gives it back too.
         ramp = np.broadcast_to(np.arange(96, dtype=np.float64), (54, 96))
@@ -254,14 +254,14 @@ class Chroma444(unittest.TestCase):
         self.assertLess(float(np.abs(chroma444.up_axis(flat, 0, 0.5) - 512.0).max()), 1e-9)  # bords compris
 
 
-class RifeTaille(unittest.TestCase):
-    def test_moyenne_de_surface(self):
+class RifeSize(unittest.TestCase):
+    def test_area_mean(self):
         ramp = np.tile(np.arange(6, dtype=np.float32), (1, 3, 1))  # 1 × 3 × 6
         out = rife_size.resize(ramp, 4, 2, rife_size._area_axis)  # 6 → 4 columns: 1.5 pixels per output
         np.testing.assert_allclose(out[0, 0], [1 / 3, 5 / 3, 10 / 3, 14 / 3], atol=1e-6)
         np.testing.assert_allclose(out.sum(), ramp.mean() * 8, rtol=1e-6)  # the mean is kept
 
-    def test_bilineaire_garde_une_image_unie(self):
+    def test_bilinear_keeps_a_flat_image(self):
         flat = np.full((4, 9, 16), 3.0, np.float32)
         np.testing.assert_allclose(rife_size.resize(flat, 48, 27, rife_size._linear_axis), 3.0, atol=1e-6)
 
@@ -276,20 +276,20 @@ class RifeTaille(unittest.TestCase):
 
 
 class RifeInstants(unittest.TestCase):
-    def test_milieu_rendu_tel_quel(self):
+    def test_middle_given_back_as_is(self):
         a, b = picture(3, 16, 24), picture(3, 16, 24)[:, ::-1, :].copy()
         flow = np.zeros((4, 16, 24), np.float32)
         mask = np.full((1, 16, 24), 0.3, np.float32)
         np.testing.assert_allclose(rife_instants.blend_at(a, b, flow, mask, 0.5), a * 0.3 + b * 0.7, atol=1e-5)
 
-    def test_loi_de_melange_hors_du_milieu(self):
+    def test_blend_law_outside_the_middle(self):
         a, b = np.zeros((3, 8, 8), np.float32), np.ones((3, 8, 8), np.float32)
         flow, mask = np.zeros((4, 8, 8), np.float32), np.full((1, 8, 8), 0.5, np.float32)
         # logit(m) = logit(0.5) + B ln((1 − t) / t): at t = 1/3, m = σ(2.591 ln 2), weight of a.
         m = 1 / (1 + np.exp(-rife_instants.BLEND_LAW_B * np.log(2)))
         np.testing.assert_allclose(rife_instants.blend_at(a, b, flow, mask, 1 / 3), 1 - m, atol=1e-5)
 
-    def test_mouvement_prolonge_en_ligne_droite(self):
+    def test_motion_extended_in_a_straight_line(self):
         # A uniform 6 px motion (a towards b) at the middle: at t = 1/3, a is read 2 px back.
         a = picture(3, 16, 32)
         flow = np.zeros((4, 16, 32), np.float32)
@@ -299,8 +299,8 @@ class RifeInstants(unittest.TestCase):
         np.testing.assert_allclose(out[:, :, 4:], a[:, :, 2:-2], atol=1e-4)
 
 
-class Scintillement(unittest.TestCase):
-    def test_plans_coupes_fondus_et_porte(self):
+class Flicker(unittest.TestCase):
+    def test_shots_cuts_fades_and_gate(self):
         """A pan of 3 px per frame (12 frames), a cut, a held drawing ending in a fade (12 frames). The "calme"
         output shakes less than the "vive" one: it must win every shot, the cut must close the first and the fade
         be excluded. The flow is exact (0 or 3 px, the better of the two), read in batches of 10 frames. Then: an
@@ -358,8 +358,8 @@ class Scintillement(unittest.TestCase):
         self.assertTrue(np.allclose(flicker.scale(f, 10, 1, 4)[0, 0, [1, 2, 5, 6]], [0, 1.25, 8.75, 11.25]))
 
 
-class TuilesPanoramique(unittest.TestCase):
-    def test_camera_reelle_ou_fantome(self):
+class TilesPan(unittest.TestCase):
+    def test_real_or_ghost_camera(self):
         """A smooth texture sliding by 0.6 px per frame: 0.6 read within 0.03, consistent direction, direct
         translation equal to the sum. The same texture held under noise: nothing moves, inconsistent
         direction."""
@@ -376,7 +376,7 @@ class TuilesPanoramique(unittest.TestCase):
         cam = tiles_pan.camera(still)
         self.assertLess(cam["norme_mediane"], 0.05)
 
-    def test_decalage_entier_exact_et_porte(self):
+    def test_exact_whole_offset_and_gate(self):
         """A network that doubles each pixel commutes with an integer shift: reuses shifted by 2δ are exact
         there, the reuse without a shift is not."""
         class Double:
@@ -394,8 +394,8 @@ class TuilesPanoramique(unittest.TestCase):
         self.assertEqual(tiles_pan.gate(frame, frame, 8), (0.0, 0.0, 0.0))
 
 
-class TuilesControle(unittest.TestCase):
-    def test_sortie_composee(self):
+class TilesCheck(unittest.TestCase):
+    def test_composed_output(self):
         """A network that doubles each pixel, four frames of 128 × 64 (grid of 2 × 4 tiles of 64 × 16): a reuse
         of an identical frame, then tiles that cover the change, are exact; tiles that miss it leave the
         change's difference, in the worst block as on average."""
@@ -437,13 +437,13 @@ class TuilesControle(unittest.TestCase):
                 return np.repeat(np.repeat(img, 2, axis=1), 2, axis=2)
 
         rng = np.random.default_rng(7)
-        decor = rng.integers(40, 200, (64, 160)).astype(np.float32)
-        decor = (decor + np.roll(decor, 1, 1) + np.roll(decor, 1, 0) + np.roll(decor, (1, 1), (0, 1))) / 4
+        background = rng.integers(40, 200, (64, 160)).astype(np.float32)
+        background = (background + np.roll(background, 1, 1) + np.roll(background, 1, 0) + np.roll(background, (1, 1), (0, 1))) / 4
         with tempfile.TemporaryDirectory() as folder:
             vectors = np.zeros((16, 32, 2), np.int16)
             vectors[..., 0] = 32  # S10.5: 1 pixel
             for k in range(10):
-                img = decor[:, k:k + 128] + rng.normal(0, 1.0, (64, 128))
+                img = background[:, k:k + 128] + rng.normal(0, 1.0, (64, 128))
                 np.clip(np.rint(img), 0, 255).astype(np.uint8).tofile(os.path.join(folder, f"{k}.y"))
                 np.concatenate([vectors.ravel(), np.zeros(16 * 32, np.int16)]).tofile(
                     os.path.join(folder, f"{k}.flux"))

@@ -76,7 +76,7 @@ def write_gates(path, report):
         f.write("\n")
 
 
-def check_gates(path, report, sans_seuils=False):
+def check_gates(path, report, no_thresholds=False):
     """The thresholds not met, in plain words. If the configuration is not the thresholds', it is a failure (a
     bench run with --video or another size must not look green without having been judged), except with
     sans_seuils (--no-thresholds), which asks to measure without applying them."""
@@ -85,7 +85,7 @@ def check_gates(path, report, sans_seuils=False):
     with open(path, encoding="utf-8") as f:
         gates = json.load(f)
     if gates["config"] != report["config"]:
-        if sans_seuils:
+        if no_thresholds:
             print("thresholds not applied (--no-thresholds): the configuration is not the one of", path)
             return []
         return [f"thresholds not applied: the configuration is not the one of {path}; --no-thresholds measures without "

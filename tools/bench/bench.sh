@@ -10,12 +10,12 @@
 # forced.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-A=""; B=""; EXTRAITS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; Kirari="${Kirari:-kirari}"
+A=""; B=""; EXCERPTS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; Kirari="${Kirari:-kirari}"
 for arg in "$@"; do
   case "$arg" in
     --a=*) A="${arg#--a=}" ;;
     --b=*) B="${arg#--b=}" ;;
-    --excerpts=*) EXTRAITS="${arg#--excerpts=}" ;;
+    --excerpts=*) EXCERPTS="${arg#--excerpts=}" ;;
     --output=*) OUT="${arg#--output=}" ;;
     --rounds=*) ROUNDS="${arg#--rounds=}" ;;
     --seconds=*) SECONDS_PLAYED="${arg#--seconds=}" ;;
@@ -23,7 +23,7 @@ for arg in "$@"; do
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
-[ -n "$EXTRAITS" ] && [ -n "$OUT" ] || { echo "--excerpts and --output are required" >&2; exit 2; }
+[ -n "$EXCERPTS" ] && [ -n "$OUT" ] || { echo "--excerpts and --output are required" >&2; exit 2; }
 mkdir -p "$OUT"
 {
   echo "date: $(date -Is)"
@@ -56,7 +56,7 @@ play() { # variant options file start label
 }
 
 n=0
-passages=()
+runs=()
 while IFS=$'\t' read -r file start; do
   [ -n "$file" ] && [[ "$file" != \#* ]] || continue
   n=$((n + 1))
@@ -73,12 +73,12 @@ while IFS=$'\t' read -r file start; do
     order=(A B A B); ((round % 2)) || order=(B A B A)
     for label in "${order[@]}"; do
       options="$A"; [ "$label" = B ] && options="$B"
-      tag="extrait$n-tour$round-$label-$(date +%s)-${#passages[@]}"
+      tag="extrait$n-tour$round-$label-$(date +%s)-${#runs[@]}"
       play "$label" "$options" "$file" "$start" "$tag"
-      passages+=("$OUT/$tag.tsv")
+      runs+=("$OUT/$tag.tsv")
     done
   done
-done <"$EXTRAITS"
+done <"$EXCERPTS"
 
-(( ${#passages[@]} )) || { echo "no run requested" >&2; exit 2; }
-python3 -I "$HERE/bench_summary.py" "$OUT" "${passages[@]}" | tee "$OUT/resume.txt"
+(( ${#runs[@]} )) || { echo "no run requested" >&2; exit 2; }
+python3 -I "$HERE/bench_summary.py" "$OUT" "${runs[@]}" | tee "$OUT/resume.txt"

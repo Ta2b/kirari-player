@@ -36,13 +36,13 @@ def write_ppm16(path, pixels):
 
 
 class Hdr(unittest.TestCase):
-    def test_pq_aller_retour_et_valeurs_connues(self):
+    def test_pq_round_trip_and_known_values(self):
         nits = np.array([0.1, 1.0, 100.0, 1000.0])
         self.assertTrue(np.allclose(hdr.pq_to_nits(hdr.nits_to_pq(nits)), nits, rtol=1e-6))
         self.assertAlmostEqual(float(hdr.nits_to_pq(203.0)), 0.58069, places=4)
         self.assertAlmostEqual(float(hdr.nits_to_pq(0.325)), 0.10, places=3)  # the old "--dark 0,10"
 
-    def test_lecteur_ppm_refuse_un_fichier_tronque(self):
+    def test_ppm_reader_refuses_a_truncated_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "a.ppm")
             with open(path, "wb") as f:
@@ -73,7 +73,7 @@ class Banding(unittest.TestCase):
         row = np.concatenate([np.full(plateau, round(base + k * step)) for k in range(steps)])
         return np.repeat(row[None, :, None], 3, axis=2).repeat(height, axis=0).astype(np.float64)
 
-    def test_paliers_a_5_nits_comptes_avec_le_seuil_en_nits(self):
+    def test_5_nit_plateaus_counted_with_the_threshold_in_nits(self):
         banding = load("banding", "ring/banding.py")
         image = self.gradient(5.0)
         # The old threshold (PQ code 0.10 = 0.33 nit) saw nothing at 5 nits.
@@ -81,14 +81,14 @@ class Banding(unittest.TestCase):
         self.assertGreater(banding.bands(image), 0.0)
         self.assertGreater(banding.dark_code(20.0), 0.35)
 
-    def test_pas_de_palier_au_dessus_du_seuil(self):
+    def test_no_plateau_above_the_threshold(self):
         banding = load("banding", "ring/banding.py")
         self.assertEqual(banding.bands(self.gradient(100.0)), 0.0)
 
 
 @unittest.skipUnless(shutil.which("bash"), "bash absent")
 class Scripts(unittest.TestCase):
-    def test_porte_de_l_anneau_echoue_sur_un_ppm_tronque(self):
+    def test_ring_gate_fails_on_a_truncated_ppm(self):
         with tempfile.TemporaryDirectory() as tmp:
             stub = Path(tmp) / "stub.sh"
             stub.write_text(
@@ -124,7 +124,7 @@ class QuantizeSpan(unittest.TestCase):
             [numpy_helper.from_array(np.array(1.0, np.float32), "s"), zp])
         return helper.make_model(graph)
 
-    def test_seul_l_int8_symetrique_passe(self):
+    def test_only_symmetric_int8_passes(self):
         from onnx import TensorProto
         self.assertEqual(self.q.check_int8(self.model(TensorProto.INT8)), 2)
         with self.assertRaises(SystemExit):
@@ -132,7 +132,7 @@ class QuantizeSpan(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.q.check_int8(self.model(TensorProto.UINT8))  # UINT8 zero point: asymmetric
 
-    def test_corpus_trop_petit_refuse(self):
+    def test_corpus_too_small_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             for i in range(self.q.MIN_CORPUS - 1):
                 (Path(tmp) / f"i{i:03}.png").write_bytes(bytes([i]))
@@ -145,7 +145,7 @@ class QuantizeSpan(unittest.TestCase):
 
 
 class WrapLumaRgb(unittest.TestCase):
-    def test_les_deux_remontees_de_chroma_donnent_un_modele_valide(self):
+    def test_both_chroma_upsamplings_give_a_valid_model(self):
         try:
             import onnx
             import onnxruntime as ort
@@ -170,8 +170,8 @@ class WrapLumaRgb(unittest.TestCase):
             self.assertTrue(np.isfinite(result.astype(np.float32)).all())
 
 
-class BancResume(unittest.TestCase):
-    def test_cadence_joint_les_confirmations_par_identifiant(self):
+class BenchSummary(unittest.TestCase):
+    def test_cadence_joins_confirmations_by_identifier(self):
         resume = load("bench_summary", "bench/bench_summary.py")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "banc.tsv")
@@ -193,18 +193,18 @@ class BancResume(unittest.TestCase):
             self.assertEqual(stats["sans_retour"], 1)
             self.assertIsNone(resume.visible_stats(Path(tmp, "ancien.tsv"), rows))
 
-    def test_bruit_des_deux_cotes_et_nombre_de_tours(self):
+    def test_noise_on_both_sides_and_round_count(self):
         resume = load("bench_summary", "bench/bench_summary.py")
-        calme = [10.0, 10.1, 10.0, 9.9, 10.0]
-        self.assertEqual(resume.verdict(calme, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False), "bruit")
+        calm = [10.0, 10.1, 10.0, 9.9, 10.0]
+        self.assertEqual(resume.verdict(calm, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False), "bruit")
         self.assertTrue(resume.verdict([10.0, 10.1, 10.0], [12.0, 12.1, 12.0],
                                        higher_is_better=False).startswith("to confirm"))
-        self.assertEqual(resume.verdict(calme, [12.0, 12.1, 12.0, 11.9, 12.0],
+        self.assertEqual(resume.verdict(calm, [12.0, 12.1, 12.0, 11.9, 12.0],
                                         higher_is_better=False), "regression")
 
 
-class BancGpuResume(unittest.TestCase):
-    def test_etapes_rangees_par_famille_et_ecart_des_medianes(self):
+class BenchGpuSummary(unittest.TestCase):
+    def test_steps_sorted_by_family_and_median_gap(self):
         resume = load("bench_gpu_summary", "bench/bench_gpu_summary.py")
         header = "etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\n"
         with tempfile.TemporaryDirectory() as d:
@@ -222,13 +222,13 @@ class BancGpuResume(unittest.TestCase):
 
 
 class AuditE16Grade(unittest.TestCase):
-    def test_pire_mesure_signee_est_le_plus_grand_ecart_absolu(self):  # C46-07
+    def test_worst_signed_measure_is_the_largest_absolute_gap(self):  # C46-07
         check = load("check_hdr", "grade/check_hdr.py")
         self.assertEqual(check.worst("peau_diaph", [-0.8, 0.1]), -0.8)
         self.assertEqual(check.worst("peau_diaph", [0.2, -0.1]), 0.2)
         self.assertEqual(check.worst("pic", [3.0, 5.0, 4.0]), 5.0)
 
-    def test_reference_d_une_suite_retombe_sur_l_image_du_plan(self):  # C46-08
+    def test_sequence_reference_falls_back_on_the_shot_frame(self):  # C46-08
         check = load("check_hdr", "grade/check_hdr.py")
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "plan.pq.ppm").write_bytes(b"x")
@@ -237,11 +237,11 @@ class AuditE16Grade(unittest.TestCase):
             self.assertEqual(check.reference_path(tmp, "plan", "c/plan-002.pq.ppm"),
                              os.path.join(tmp, "plan-002.pq.ppm"))
 
-    def test_banding_choisit_la_zone_sombre_en_nits_et_non_en_codes(self):  # C46-10
+    def test_banding_picks_the_dark_area_in_nits_not_codes(self):  # C46-10
         banding = load("banding", "ring/banding.py")
         step = 65535.0 / 1023.0
 
-        def vert(nits):  # plateaus of one 10-bit code on the green channel only
+        def green(nits):  # plateaus of one 10-bit code on the green channel only
             base = float(hdr.nits_to_pq(nits)) * 65535.0
             row = np.zeros((40 * 20, 3))
             for k in range(40):
@@ -250,15 +250,15 @@ class AuditE16Grade(unittest.TestCase):
 
         # Pure green at 40 nits: 27 nits of BT.2020 luminance, outside the dark zone (20 nits). Weighting the
         # PQ codes gave 0.68 × 0.43 = 0.29 < 0.36: the zone looked dark.
-        self.assertEqual(banding.bands(vert(40.0)), 0.0)
-        self.assertGreater(banding.bands(vert(20.0)), 0.0)  # 13.6 nits of luminance: well inside the zone
+        self.assertEqual(banding.bands(green(40.0)), 0.0)
+        self.assertGreater(banding.bands(green(20.0)), 0.0)  # 13.6 nits of luminance: well inside the zone
 
 
 class AuditE16Scripts(unittest.TestCase):
     def run_script(self, args, env, timeout=120):
         return subprocess.run(["bash", *args], env=env, capture_output=True, text=True, timeout=timeout)
 
-    def test_capture_reste_dans_le_plan_nomme(self):  # C46-01
+    def test_capture_stays_in_the_named_shot(self):  # C46-01
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             stub = t / "stub.sh"
@@ -281,7 +281,7 @@ class AuditE16Scripts(unittest.TestCase):
             self.assertIn("--snapshot-at=5 ", (t / "appels.txt").read_text())
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg absent")
-    def test_extrait_coupe_au_plan_et_non_sur_l_image_cle(self):  # C46-02
+    def test_excerpt_cut_at_the_shot_not_at_the_keyframe(self):  # C46-02
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             source = t / "e.mkv"
@@ -299,7 +299,7 @@ class AuditE16Scripts(unittest.TestCase):
             self.assertNotEqual(self.run_script([str(TOOLS / "grade/make_stills.sh"), str(t / "ep.tsv"),
                                                  str(t / "o")], os.environ).returncode, 0)
 
-    def test_bench_alterne_l_ordre_des_variantes(self):  # C46-05
+    def test_bench_alternates_the_variant_order(self):  # C46-05
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             kirari = t / "kirari"
@@ -323,10 +323,10 @@ for arg in sys.argv[1:]:
                                    f"--output={t / 'out'}", "--rounds=2", "--seconds=1", f"--kirari={kirari}"],
                                   os.environ)
             self.assertEqual(run.returncode, 0, run.stderr)
-            ordre = (t / "ordre.txt").read_text().split()[2:]  # without the two warm-up passes
-            self.assertEqual("".join(ordre), "ABABBABA")
+            order = (t / "ordre.txt").read_text().split()[2:]  # without the two warm-up passes
+            self.assertEqual("".join(order), "ABABBABA")
 
-    def test_presets_vulkan_refuse_de_vider_la_table_sans_source(self):  # C46-04
+    def test_vulkan_presets_refuse_to_empty_the_table_without_source(self):  # C46-04
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp, "net_presets.cpp")
             out.write_text("// table en place\n")
@@ -340,7 +340,7 @@ for arg in sys.argv[1:]:
 
 
 class PruneCaches(unittest.TestCase):
-    def test_garde_la_copie_la_plus_recente_par_sorte(self):
+    def test_keeps_the_newest_copy_of_each_kind(self):
         q = load("prune_caches", "ci/prune-caches.py")
         sha_a, sha_b = "a" * 40, "b" * 40
         caches = [

@@ -178,9 +178,10 @@ Classified classify(const TileView& v, const SceneCamera& camera, const Seen& se
     return unsure;
   const float still =
       std::clamp((scene::kChangeDiff - v.change) / (scene::kChangeDiff - scene::kStillDiff), 0.0F, 1.0F);
-  const Classified decor{.kind = SceneClass::Background, .confidence = flat ? v.matched * still : weight};
+  const Classified background{.kind = SceneClass::Background,
+                              .confidence = flat ? v.matched * still : weight};
   if (v.spread > scene::kSpreadMax) return {.kind = SceneClass::Drawing, .confidence = 0.5F * weight};
-  if (follows_camera(v, camera, f)) return decor;
+  if (follows_camera(v, camera, f)) return background;
   return flat || !camera.fit ? unsure : Classified{.kind = SceneClass::Drawing, .confidence = weight};
 }
 
@@ -431,9 +432,9 @@ SceneCamera scene_camera_of(const SceneFlowTiles& tiles) {
   out.fit = true;
   out.model = fit.model.c;
   out.residual = fit.residual;
-  out.decor = fit.decor;
-  for (std::size_t i = 0; i < out.decor.size(); ++i) {
-    if (out.decor[i]) out.decor_pixels += static_cast<int>(tiles.tiles[i].pixels);
+  out.background = fit.background;
+  for (std::size_t i = 0; i < out.background.size(); ++i) {
+    if (out.background[i]) out.background_pixels += static_cast<int>(tiles.tiles[i].pixels);
   }
   return out;
 }

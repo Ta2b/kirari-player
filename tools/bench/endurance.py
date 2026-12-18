@@ -23,39 +23,39 @@ from pathlib import Path
 
 # Slope ceilings, per hour, measured from the second hour on (warm-up, caches and engines loaded). Healthy
 # playback stays flat within a few MB.
-PLAFONDS = {"rss_mio": 32.0, "vram_mio": 64.0, "poignees": 20.0}
-JOURNAL_MAX_MIO = 3 * 32 + 1  # kirari.log and its two rotated parts
-LIENS = 400
+CEILINGS = {"rss_mio": 32.0, "vram_mio": 64.0, "poignees": 20.0}
+LOG_MAX_MIB = 3 * 32 + 1  # kirari.log and its two rotated parts
+LINKS = 400
 
 
-def lier(video: Path, dossier: Path) -> None:
-    dossier.mkdir(parents=True, exist_ok=True)
-    for i in range(1, LIENS + 1):
-        lien = dossier / f"ep{i:03d}{video.suffix}"
-        if lien.exists():
+def link_(video: Path, folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for i in range(1, LINKS + 1):
+        link = folder / f"ep{i:03d}{video.suffix}"
+        if link.exists():
             continue
         try:
-            os.link(video, lien)  # hard link: no rights needed on Windows, on the same volume
+            os.link(video, link)  # hard link: no rights needed on Windows, on the same volume
         except OSError:
-            os.symlink(video, lien)
+            os.symlink(video, link)
 
 
-def memoire_et_poignees(pid: int):
+def memory_and_handles(pid: int):
     """Resident memory (MiB) and the number of handles (open files on Linux)."""
     if sys.platform.startswith("linux"):
         rss = 0.0
         with open(f"/proc/{pid}/status", encoding="utf-8") as status:
-            for ligne in status:
-                if ligne.startswith("VmRSS:"):
-                    rss = int(ligne.split()[1]) / 1024
+            for line in status:
+                if line.startswith("VmRSS:"):
+                    rss = int(line.split()[1]) / 1024
         return rss, len(os.listdir(f"/proc/{pid}/fd"))
     if sys.platform == "win32":
-        sortie = subprocess.run(
+        output = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
              f"$p = Get-Process -Id {pid}; \"$($p.WorkingSet64) $($p.HandleCount)\""],
             capture_output=True, text=True, check=False).stdout.split()
-        if len(sortie) == 2:
-            return int(sortie[0]) / (1024 * 1024), int(sortie[1])
+        if len(output) == 2:
+            return int(output[0]) / (1024 * 1024), int(output[1])
     return float("nan"), -1
 
 
@@ -63,16 +63,16 @@ def vram_mio() -> float:
     """The VRAM used on the GPU (nvidia-smi), with the bench running alone; NaN without an NVIDIA driver."""
     if not shutil.which("nvidia-smi"):
         return float("nan")
-    sortie = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+    output = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
                             capture_output=True, text=True, check=False).stdout.split()
-    return float(sortie[0]) if sortie else float("nan")
+    return float(output[0]) if output else float("nan")
 
 
-def journal_mio(reglages: Path) -> float:
-    return sum(f.stat().st_size for f in reglages.glob("kirari*.log*")) / (1024 * 1024)
+def log_mib(settings: Path) -> float:
+    return sum(f.stat().st_size for f in settings.glob("kirari*.log*")) / (1024 * 1024)
 
 
-def pente(points):
+def slope(points):
     """Least squares: unit per hour; None with fewer than three points."""
     points = [(t, v) for t, v in points if v == v and v >= 0]
     if len(points) < 3:
@@ -95,78 +95,78 @@ def main() -> int:
     parser.add_argument("options", nargs="*")
     args = parser.parse_args()
 
-    sortie = args.output.resolve()
-    episodes = sortie / "episodes"
-    reglages = sortie / "reglages"
-    lier(args.video.resolve(), episodes)
-    reglages.mkdir(parents=True, exist_ok=True)
-    (reglages / "play.toml").write_text("version = 2\n[general]\nnext_episode = true\n", encoding="utf-8")
+    output = args.output.resolve()
+    episodes = output / "episodes"
+    settings = output / "reglages"
+    link_(args.video.resolve(), episodes)
+    settings.mkdir(parents=True, exist_ok=True)
+    (settings / "play.toml").write_text("version = 2\n[general]\nnext_episode = true\n", encoding="utf-8")
 
-    commande = [args.kirari, "play", str(episodes / f"ep001{args.video.suffix}"), "--fullscreen", "--no-resume",
-                f"--data-dir={reglages}", *args.options]
-    debut = time.monotonic()
-    fin = debut + args.hours * 3600
-    releves = []
-    with open(sortie / "lecteur.txt", "w", encoding="utf-8") as console, \
-            open(sortie / "releves.tsv", "w", encoding="utf-8") as tsv:
+    command = [args.kirari, "play", str(episodes / f"ep001{args.video.suffix}"), "--fullscreen", "--no-resume",
+                f"--data-dir={settings}", *args.options]
+    start_ = time.monotonic()
+    end = start_ + args.hours * 3600
+    readings = []
+    with open(output / "lecteur.txt", "w", encoding="utf-8") as console, \
+            open(output / "releves.tsv", "w", encoding="utf-8") as tsv:
         tsv.write("secondes\trss_mio\tvram_mio\tpoignees\tjournal_mio\n")
-        lecteur = subprocess.Popen(commande, stdin=subprocess.DEVNULL, stdout=console, stderr=subprocess.STDOUT)
-        while time.monotonic() < fin and lecteur.poll() is None:
+        player = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=console, stderr=subprocess.STDOUT)
+        while time.monotonic() < end and player.poll() is None:
             time.sleep(args.interval)
-            if lecteur.poll() is not None:
+            if player.poll() is not None:
                 break
             try:
-                rss, poignees = memoire_et_poignees(lecteur.pid)
+                rss, handles = memory_and_handles(player.pid)
             except OSError:
                 break
-            ligne = (time.monotonic() - debut, rss, vram_mio(), poignees, journal_mio(reglages))
-            releves.append(ligne)
-            tsv.write("\t".join(f"{v:.1f}" if isinstance(v, float) else str(v) for v in ligne) + "\n")
+            line = (time.monotonic() - start_, rss, vram_mio(), handles, log_mib(settings))
+            readings.append(line)
+            tsv.write("\t".join(f"{v:.1f}" if isinstance(v, float) else str(v) for v in line) + "\n")
             tsv.flush()
-        code = lecteur.poll()
+        code = player.poll()
         if code is None:
-            lecteur.terminate()
+            player.terminate()
             try:
-                lecteur.wait(30)
+                player.wait(30)
             except subprocess.TimeoutExpired:
-                lecteur.kill()
+                player.kill()
 
-    duree = (releves[-1][0] if releves else 0) / 3600
-    stables = [r for r in releves if r[0] >= 3600]
-    lignes = [f"# Endurance bench: {duree:.2f} h", "",
-              f"command: `{' '.join(commande)}`", ""]
-    echec = []
+    duration = (readings[-1][0] if readings else 0) / 3600
+    stable_ones = [r for r in readings if r[0] >= 3600]
+    lines = [f"# Endurance bench: {duration:.2f} h", "",
+              f"command: `{' '.join(command)}`", ""]
+    failure = []
     if code is not None:
-        echec.append(f"the player stopped by itself (code {code}) after {duree:.2f} h")
-    if duree < args.hours * 0.98:
-        echec.append(f"short run: {duree:.2f} h of {args.hours} h")
-    lignes.append("| reading | start | end | slope per hour (after 1 h) | ceiling |")
-    lignes.append("|---|---|---|---|---|")
-    for colonne, nom in ((1, "rss_mio"), (2, "vram_mio"), (3, "poignees")):
-        p = pente([(r[0], r[colonne]) for r in stables])
-        valeurs = [r[colonne] for r in releves]
-        texte = "—" if p is None else f"{p:+.1f}"
-        premier, dernier = (f"{valeurs[0]:.1f}", f"{valeurs[-1]:.1f}") if valeurs else ("—", "—")
-        lignes.append(f"| {nom} | {premier} | {dernier} | {texte} | {PLAFONDS[nom]} |")
-        if p is not None and p > PLAFONDS[nom]:
-            echec.append(f"{nom} rises by {p:.1f} per hour (ceiling {PLAFONDS[nom]})")
-    taille = max((r[4] for r in releves), default=0.0)
-    lignes.append(f"| journal_mio | | {taille:.1f} | | {JOURNAL_MAX_MIO} at most |")
-    if taille > JOURNAL_MAX_MIO:
-        echec.append(f"the log weighs {taille:.1f} MiB")
-    episodes_vus = journal_episodes(reglages)
-    lignes += ["", f"episodes chained (log): {episodes_vus}", "",
-               "verdict: " + ("passed" if not echec else "failed"), *[f"- {e}" for e in echec]]
-    (sortie / "rapport.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
-    print("\n".join(lignes))
-    return 0 if not echec else 1
+        failure.append(f"the player stopped by itself (code {code}) after {duration:.2f} h")
+    if duration < args.hours * 0.98:
+        failure.append(f"short run: {duration:.2f} h of {args.hours} h")
+    lines.append("| reading | start | end | slope per hour (after 1 h) | ceiling |")
+    lines.append("|---|---|---|---|---|")
+    for column, name in ((1, "rss_mio"), (2, "vram_mio"), (3, "poignees")):
+        p = slope([(r[0], r[column]) for r in stable_ones])
+        values = [r[column] for r in readings]
+        content = "—" if p is None else f"{p:+.1f}"
+        first, last = (f"{values[0]:.1f}", f"{values[-1]:.1f}") if values else ("—", "—")
+        lines.append(f"| {name} | {first} | {last} | {content} | {CEILINGS[name]} |")
+        if p is not None and p > CEILINGS[name]:
+            failure.append(f"{name} rises by {p:.1f} per hour (ceiling {CEILINGS[name]})")
+    size = max((r[4] for r in readings), default=0.0)
+    lines.append(f"| journal_mio | | {size:.1f} | | {LOG_MAX_MIB} at most |")
+    if size > LOG_MAX_MIB:
+        failure.append(f"the log weighs {size:.1f} MiB")
+    episodes_vus = episodes_log(settings)
+    lines += ["", f"episodes chained (log): {episodes_vus}", "",
+               "verdict: " + ("passed" if not failure else "failed"), *[f"- {e}" for e in failure]]
+    (output / "rapport.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+    return 0 if not failure else 1
 
 
-def journal_episodes(reglages: Path) -> int:
+def episodes_log(settings: Path) -> int:
     total = 0
-    for fichier in reglages.glob("kirari*.log*"):
-        with open(fichier, encoding="utf-8", errors="replace") as journal:
-            total += sum("next episode: " in ligne for ligne in journal)
+    for file in settings.glob("kirari*.log*"):
+        with open(file, encoding="utf-8", errors="replace") as log_text:
+            total += sum("next episode: " in line for line in log_text)
     return total
 
 

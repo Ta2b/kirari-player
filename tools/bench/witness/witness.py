@@ -27,17 +27,17 @@ import sys
 import tempfile
 
 
-def moteur_refuse(journal, moteur):
+def engine_refusal(log_text, engine):
     """The reason why this log does not prove an export on the wanted engine, or None."""
-    if "kernel verdict: the chain moves to" in journal:
+    if "kernel verdict: the chain moves to" in log_text:
         return "the kernel verdict sent the chain to Vulkan"
-    lignes = [l for l in journal.splitlines() if "export: " in l and "; " in l]
-    if not lignes:
+    lines = [l for l in log_text.splitlines() if "export: " in l and "; " in l]
+    if not lines:
         return "no \"export: \" line in the log"
     # "Direct CUDA" goes through i18n::tr: the log carries it in the interface language.
-    nommes = [f" · {moteur} · "] + ([" · Direct CUDA", " · CUDA direct"] if moteur == "cuda" else [])
-    if not any(n in l for l in lignes for n in nommes):
-        return f"the exported chain does not name the {moteur} engine: {lignes[0].split('; ')[-1]}"
+    named = [f" · {engine} · "] + ([" · Direct CUDA", " · CUDA direct"] if engine == "cuda" else [])
+    if not any(n in l for l in lines for n in named):
+        return f"the exported chain does not name the {engine} engine: {lines[0].split('; ')[-1]}"
     return None
 
 
@@ -45,7 +45,7 @@ def export(args, module, interp, out_dir, tag):
     data = os.path.join(out_dir, f"donnees-{tag}")
     shutil.rmtree(data, ignore_errors=True)
     shutil.copytree(args.data, data, ignore=shutil.ignore_patterns("kirari.log*", "resume.tsv*"))
-    shutil.copy(module, args.module_installe)
+    shutil.copy(module, args.installed_module)
     mkv = os.path.join(out_dir, f"{tag}.mkv")
     cmd = ["flock", args.lock, args.player, "--debug", f"--data-dir={data}", "--mute", "--start=0",
            f"--keys=1:export-lossless={mkv}", f"--motion={interp}", args.clip]
@@ -53,13 +53,13 @@ def export(args, module, interp, out_dir, tag):
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False)
     if not os.path.exists(mkv):
         sys.exit(f"{tag}: no export (see {tag}.log)")
-    journal_path = os.path.join(data, "kirari.log")
-    if not os.path.exists(journal_path):
-        journal_path = os.path.join(out_dir, f"{tag}.log")
-    with open(journal_path, encoding="utf-8", errors="replace") as f:
-        refus = moteur_refuse(f.read(), args.engine)
-    if refus:
-        sys.exit(f"{tag}: {refus} (see {journal_path})")
+    log_path = os.path.join(data, "kirari.log")
+    if not os.path.exists(log_path):
+        log_path = os.path.join(out_dir, f"{tag}.log")
+    with open(log_path, encoding="utf-8", errors="replace") as f:
+        refusal = engine_refusal(f.read(), args.engine)
+    if refusal:
+        sys.exit(f"{tag}: {refusal} (see {log_path})")
     return mkv
 
 
@@ -89,35 +89,35 @@ def main():
     p.add_argument("--engine", default="cuda", help="the engine each export must name in the log")
     p.add_argument("--lock", default=os.path.expanduser("~/kirari-reports/gpu-bench.lock"))
     args = p.parse_args()
-    lecteur_dir = os.path.dirname(os.path.realpath(args.player))
-    args.module_installe = os.path.realpath(os.path.join(lecteur_dir, "kirari_backend_cuda.so"))
+    player_dir = os.path.dirname(os.path.realpath(args.player))
+    args.installed_module = os.path.realpath(os.path.join(player_dir, "kirari_backend_cuda.so"))
     out_dir = args.output or tempfile.mkdtemp(prefix="temoin-")
     os.makedirs(out_dir, exist_ok=True)
-    garde = os.path.join(out_dir, "module-installe.so")
-    shutil.copy(args.module_installe, garde)
+    kept = os.path.join(out_dir, "module-installe.so")
+    shutil.copy(args.installed_module, kept)
     ok = True
     try:
         for interp in args.interp.split(","):
             a = export(args, args.before, interp, out_dir, f"{interp}-avant")
             b = export(args, args.after, interp, out_dir, f"{interp}-apres")
             if interp == "gmfss":
-                bruit = export(args, args.before, interp, out_dir, f"{interp}-avant-2")
-                n, d0, m0 = psnr(a, bruit)
+                noise = export(args, args.before, interp, out_dir, f"{interp}-avant-2")
+                n, d0, m0 = psnr(a, noise)
                 n, d, m = psnr(a, b)
-                tenu = m is None or (m0 is not None and m >= m0 - 0.5)
+                held = m is None or (m0 is not None and m >= m0 - 0.5)
                 print(f"{interp}: {d}/{n} different frames, PSNR min {m} dB; own noise {d0} frames, "
-                      f"min {m0} dB: {'at the noise level' if tenu else 'BEYOND THE NOISE'}")
-                ok &= tenu
+                      f"min {m0} dB: {'at the noise level' if held else 'BEYOND THE NOISE'}")
+                ok &= held
             else:
                 fa, fb = framemd5(a), framemd5(b)
                 diff = sum(x != y for x, y in zip(fa, fb)) + abs(len(fa) - len(fb))
                 print(f"{interp}: {'bit-identical' if diff == 0 else f'{diff} different frames'} "
                       f"({len(fa)} frames)")
                 ok &= diff == 0
-            for f in (a, b) + ((bruit,) if interp == "gmfss" else ()):
+            for f in (a, b) + ((noise,) if interp == "gmfss" else ()):
                 os.remove(f)
     finally:
-        shutil.copy(garde, args.module_installe)
+        shutil.copy(kept, args.installed_module)
     print("witness holds" if ok else "witness does NOT hold")
     sys.exit(0 if ok else 1)
 

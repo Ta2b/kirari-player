@@ -42,10 +42,10 @@ def collect(folder):
         m = NAME.search(os.path.basename(path))
         if not m:
             continue  # warm-up
-        clip, tour, label = int(m.group(1)), int(m.group(2)), m.group(3)
+        clip, round_no, label = int(m.group(1)), int(m.group(2)), m.group(3)
         for stage, median in read(path).items():
             runs.setdefault(clip, {}).setdefault(family(stage), {"A": [], "B": []})[label].append(
-                (tour, stage, median))
+                (round_no, stage, median))
     return runs
 
 

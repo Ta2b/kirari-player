@@ -2,10 +2,10 @@
 # - gmflow_attention_empty: the attention as onnx/gmflow_attention_native.h reads it (weights and plan), dumped
 #    for gmflow_attention_emulate.py; without a GPU or dependencies, the reading and the ONNX decoder compiled
 #    from src/;
-# - gmflow_attention_bench (with -DKIRARI_BANC_CUDA=ON, nvcc and the CUDA runtime): a native layer timed in a
+# - gmflow_attention_bench (with -DKIRARI_BENCH_CUDA=ON, nvcc and the CUDA runtime): a native layer timed in a
 #    CUDA graph (QKV, then the fused attention), or its outputs compared with those the emulation writes.
 #
-#   cmake -S tools/gmfss/gmflow_attention -B build/gmflow_attention -DCMAKE_BUILD_TYPE=Release [-DKIRARI_BANC_CUDA=ON]
+#   cmake -S tools/gmfss/gmflow_attention -B build/gmflow_attention -DCMAKE_BUILD_TYPE=Release [-DKIRARI_BENCH_CUDA=ON]
 #   cmake --build build/gmflow_attention
 cmake_minimum_required(VERSION 3.24)
 project(gmflow_attention LANGUAGES CXX)
@@ -19,8 +19,8 @@ add_executable(gmflow_attention_empty gmflow_attention_empty.cpp ${gmflow_attent
 set_target_properties(gmflow_attention_empty PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
 target_include_directories(gmflow_attention_empty PRIVATE "${KIRARI_SRC}")
 
-option(KIRARI_BANC_CUDA "Build the CUDA bench of an attention layer" OFF)
-if(KIRARI_BANC_CUDA)
+option(KIRARI_BENCH_CUDA "Build the CUDA bench of an attention layer" OFF)
+if(KIRARI_BENCH_CUDA)
   # The reference PC (RTX 4070 Ti): sm 8.9, unless -DCMAKE_CUDA_ARCHITECTURES=…
   if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES 89-real)

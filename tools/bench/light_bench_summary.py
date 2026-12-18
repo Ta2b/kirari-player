@@ -80,11 +80,11 @@ def mean(values):
 
 def report(found):
     lines = []
-    for extrait in sorted({key[0] for key in found}):
-        lines.append(f"clip {extrait}")
+    for excerpt_ in sorted({key[0] for key in found}):
+        lines.append(f"clip {excerpt_}")
         lines.append(f"  {'variant':14} {'rounds':>5} {'visible/s':>10} {'p95 ms':>8} {'dropped':>7} {'GPU ms':>8}  note")
         for (e, label), runs in sorted(found.items()):
-            if e != extrait:
+            if e != excerpt_:
                 continue
             gpu = [v for r in runs for v in r["vulkan_ms"]]
             stages = {}
@@ -117,9 +117,9 @@ def selftest():
         return "\n".join(rows) + "\n"
 
     with tempfile.TemporaryDirectory() as tmp:
-        for tour in (1, 2):
+        for round_no in (1, 2):
             for label, ms in (("econome", None), ("artcnn-c4f16", 3.5), ("span-int8", None)):
-                base = os.path.join(tmp, f"extrait1-tour{tour}-{label}")
+                base = os.path.join(tmp, f"extrait1-tour{round_no}-{label}")
                 with open(base + ".tsv", "w", encoding="utf-8") as f:
                     f.write(table(41_667))
                 with open(base + ".kirari.log", "w", encoding="utf-8") as f:
@@ -127,7 +127,7 @@ def selftest():
                         f.write(f"total of the dispatches: 3.0 ms; from the first timestamp to the last: {ms} ms\n")
                 if label == "span-int8":
                     with open(base + ".kirari.log", "w", encoding="utf-8") as f:
-                        if tour == 1:
+                        if round_no == 1:
                             f.write("SPAN INT8: 2x_b5f48-int8-0123456789abcdef.onnx (PSNR 45.1 dB)\n")
                         else:
                             f.write("SPAN INT8: refused, mean PSNR 30.2 dB under 42.0\n")

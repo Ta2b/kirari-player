@@ -98,8 +98,8 @@ inline constexpr float kSharpEdge = 8.0F;
 
 // What the player asks for a pair, and what it reads back.
 struct SceneCameraRequest {
-  std::array<double, 6> model{};    // start: NVOF's affine model, frame of reference above
-  std::vector<std::uint8_t> decor;  // cols × rows, 1: background tile
+  std::array<double, 6> model{};         // start: NVOF's affine model, frame of reference above
+  std::vector<std::uint8_t> background;  // cols × rows, 1: background tile
 };
 
 struct SceneTileCheck {

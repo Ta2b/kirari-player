@@ -52,8 +52,8 @@ struct Lumas {
   int cols = 0;
 };
 
-bool in_decor(const SceneCameraRequest& request, const Lumas& l, int i, int j) {
-  return request.decor[index(i / kSceneTileFlowPixels, j / kSceneTileFlowPixels, l.cols)] != 0U;
+bool in_background(const SceneCameraRequest& request, const Lumas& l, int i, int j) {
+  return request.background[index(i / kSceneTileFlowPixels, j / kSceneTileFlowPixels, l.cols)] != 0U;
 }
 
 // A Gauss-Newton step (spec/scene_camera.h): false if H is ill-conditioned, p unchanged.
@@ -66,7 +66,7 @@ bool refine_step(const Lumas& l, const SceneCameraRequest& request, std::array<d
   const auto each = [&](auto&& use) {
     for (int j = 0; j < l.height; j += scene::kRefineStride) {
       for (int i = 0; i < l.width; i += scene::kRefineStride) {
-        if (!in_decor(request, l, i, j)) continue;
+        if (!in_background(request, l, i, j)) continue;
         const SceneModelAt m = scene_model_at(pf.data(), frame, i, j);
         const SceneWarpTerm t = scene_warp_term(l.a.data(), l.b.data(), l.width, l.height, i, j, m.dx, m.dy);
         if (t.valid) use(t, m);
@@ -134,9 +134,9 @@ Result<SceneCameraRefined> scene_camera_refine(const Plane<std::uint8_t>& a, con
     return std::unexpected(ok.error());
   const int cols = scene_flow_tiles(a.width);
   const int rows = scene_flow_tiles(a.height);
-  if (request.decor.size() != static_cast<std::size_t>(cols) * static_cast<std::size_t>(rows)) {
+  if (request.background.size() != static_cast<std::size_t>(cols) * static_cast<std::size_t>(rows)) {
     return fail(ErrorCode::SizeMismatch, std::format("scene_camera_refine: {} background tiles for {}x{}",
-                                                     request.decor.size(), cols, rows));
+                                                     request.background.size(), cols, rows));
   }
   SceneCameraRefined out{.model = request.model, .steps = 0, .tiles = {}};
   Lumas l{.a = {}, .b = {}, .width = a.width, .height = a.height, .cols = cols};
@@ -149,7 +149,7 @@ Result<SceneCameraRefined> scene_camera_refine(const Plane<std::uint8_t>& a, con
       out.steps += stopped ? 0 : 1;
     }
   }
-  out.tiles.resize(request.decor.size());
+  out.tiles.resize(request.background.size());
   for (int row = 0; row < rows; ++row) {
     for (int col = 0; col < cols; ++col) {
       out.tiles[index(col, row, cols)] = check_tile(l, out.model, col, row);
@@ -159,8 +159,8 @@ Result<SceneCameraRefined> scene_camera_refine(const Plane<std::uint8_t>& a, con
 }
 
 std::optional<SceneCameraRequest> scene_camera_request(const SceneCamera& camera) {
-  if (!camera.fit || camera.decor_pixels < scene::kRefineMinPixels) return std::nullopt;
-  return SceneCameraRequest{.model = camera.model, .decor = camera.decor};
+  if (!camera.fit || camera.background_pixels < scene::kRefineMinPixels) return std::nullopt;
+  return SceneCameraRequest{.model = camera.model, .background = camera.background};
 }
 
 SceneCameraWork scene_camera_work(const SceneCamera& camera, int flow_width, int flow_height, int divisor) {
@@ -212,7 +212,8 @@ void scene_camera_apply(SceneCamera& camera, const SceneCameraRefined& refined) 
   std::vector<double> one;
   for (std::size_t i = 0; i < refined.tiles.size(); ++i) {
     const SceneTileCheck& t = refined.tiles[i];
-    if (i >= camera.decor.size() || camera.decor[i] == 0U || t.pixels < scene::kCheckCover * kArea) continue;
+    if (i >= camera.background.size() || camera.background[i] == 0U || t.pixels < scene::kCheckCover * kArea)
+      continue;
     const float floor = scene::kCheckFloor * std::max(t.pixels, 1.0F);
     const double off = std::hypot(static_cast<double>(t.sx), static_cast<double>(t.sy));
     if (t.l2 >= floor) both.push_back(off);

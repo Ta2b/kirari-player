@@ -109,7 +109,7 @@ def crops(images: list[Path], size: int, count: int, seed: int) -> np.ndarray:
     return out
 
 
-def centre(image: np.ndarray, width: int, height: int) -> np.ndarray:
+def center(image: np.ndarray, width: int, height: int) -> np.ndarray:
     _, h, w = image.shape
     width, height = min(width, w), min(height, h)
     y, x = (h - height) // 2, (w - width) // 2
@@ -296,7 +296,7 @@ def main() -> int:
         reference, candidate = session(source, cpu), session(quantized, cpu)
         scores = []
         for path in validation:
-            image = centre(load_rgb(path), width, height)
+            image = center(load_rgb(path), width, height)
             a, b = run(reference, image), run(candidate, image)
             scores.append((psnr(a, b), ssim(a, b)))
             print(f"  {path.name}: PSNR {scores[-1][0]:.2f} dB, SSIM {scores[-1][1]:.4f}")

@@ -67,9 +67,9 @@ def _area_axis(n_in, n_out):
 
 def _linear_axis(n_in, n_out):
     """Weights of an axis' bilinear filter, half-pixel centres, edges repeated."""
-    centre = (np.arange(n_out) + 0.5) * (n_in / n_out) - 0.5
-    lo = np.floor(centre).astype(int)
-    f = (centre - lo).astype(np.float32)
+    center = (np.arange(n_out) + 0.5) * (n_in / n_out) - 0.5
+    lo = np.floor(center).astype(int)
+    f = (center - lo).astype(np.float32)
     w = np.zeros((n_out, n_in), np.float32)
     rows = np.arange(n_out)
     np.add.at(w, (rows, np.clip(lo, 0, n_in - 1)), 1.0 - f)

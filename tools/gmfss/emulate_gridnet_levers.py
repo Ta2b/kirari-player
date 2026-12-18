@@ -63,7 +63,7 @@ import fp32  # noqa: E402  (tools/bench/quality)
 import emul_mix_native as mix  # noqa: E402
 from emul_mix_native import BLOCKS, LINE, Fusion, finish, h16, prelu, stage  # noqa: E402
 from emul_pair_native import tensor_names  # noqa: E402
-from gmflow_native_emulate import deplace  # noqa: E402
+from gmflow_native_emulate import moved  # noqa: E402
 from gmfss_graph import fusion_names, splat_all  # noqa: E402
 
 E4M3_MAX = 448.0
@@ -306,14 +306,14 @@ def frames_of(video, n, motion, width, height):
     if motion is None:
         return torch.cat([img0, frame(video, n + 1, width, height)], 1)
     k = width / 1024
-    dx, dy, deg, objet = motion
-    img1 = deplace(img0, dx * k, dy * k, 1.0, deg)
-    if objet:
-        autre = frame(video, n + 120, width, height)
+    dx, dy, deg, moving_object = motion
+    img1 = moved(img0, dx * k, dy * k, 1.0, deg)
+    if moving_object:
+        other = frame(video, n + 120, width, height)
         oh, ow, y0, x0 = height // 3, width // 4, height // 3, width // 3
         sy, sx = round(29 * k), round(-48 * k)
-        img0[:, :, y0 : y0 + oh, x0 : x0 + ow] = autre[:, :, :oh, :ow]
-        img1[:, :, y0 + sy : y0 + sy + oh, x0 + sx : x0 + sx + ow] = autre[:, :, :oh, :ow]
+        img0[:, :, y0 : y0 + oh, x0 : x0 + ow] = other[:, :, :oh, :ow]
+        img1[:, :, y0 + sy : y0 + sy + oh, x0 + sx : x0 + sx + ow] = other[:, :, :oh, :ow]
     return torch.cat([img0, img1], 1)
 
 
@@ -349,19 +349,19 @@ def psnr(got, ref):
     return float("-inf") if not np.isfinite(mse) else 200.0 if mse == 0 else 10 * np.log10(1.0 / mse)
 
 
-def variants(levier):
+def variants(lever):
     """(name, recipes of the four chunks): each chunk alone (the others direct f32), then the mixes."""
     f32, f16 = Recipe(), Recipe("f16")
     out = [("native f32", [f32] * 4), ("native f16 (kept on the PC)", [f16] * 4)]
     alone = [("direct", f16)]
     mixes = []
-    if levier in ("winograd", "tout"):
+    if lever in ("winograd", "tout"):
         for mode in ("wino23", "wino43"):
             alone += [(mode, Recipe("f16", mode)), (mode, Recipe("f32", mode))]
             mixes += [(f"{mode} everywhere, sums f16", [Recipe("f16", mode)] * 4),
                       (f"{mode} everywhere, sums f32", [Recipe("f32", mode)] * 4),
                       (f"{mode} rows 1, 2 and tail in f16, row 0 direct f16", [f16] + [Recipe("f16", mode)] * 3)]
-    if levier in ("fp8", "tout"):
+    if lever in ("fp8", "tout"):
         for wa in (("tensor", None), ("channel", None), ("channel", "tensor"), ("channel", "channel")):
             alone.append(("fp8", Recipe("f32", fp8=wa)))
         alone.append(("fp8", Recipe("f16", fp8=("channel", "channel"))))

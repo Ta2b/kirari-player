@@ -112,8 +112,8 @@ def frame_checks(cand, ref, args):
     out["teinte"] = float(hue_gap(hue_c, hue_r)[colored].mean()) if colored.any() else 0.0
     out["teinte_peau"] = float(hue_gap(hue_c, hue_r)[skin].mean()) if skin.any() else 0.0
     y_c, y_r = luminance(under), luminance(ref)
-    lit = skin & (y_r > 1.0) & (y_c > 0.0)
-    out["peau_diaph"] = float(np.log2(y_c[lit] / y_r[lit]).mean()) if lit.any() else 0.0
+    read = skin & (y_r > 1.0) & (y_c > 0.0)
+    out["peau_diaph"] = float(np.log2(y_c[read] / y_r[read]).mean()) if read.any() else 0.0
     out["ok_teinte"] = out["teinte"] <= MAX_HUE and out["teinte_peau"] <= MAX_HUE_SKIN
     out["ok_peau"] = abs(out["peau_diaph"]) <= MAX_SKIN_STOPS
     return out

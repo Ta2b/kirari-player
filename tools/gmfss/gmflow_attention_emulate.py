@@ -48,20 +48,20 @@ import onnx
 import onnxruntime as ort
 import torch
 
-DEPOT = Path(__file__).resolve().parents[2]
-VIDEO = DEPOT / "data/calibration/calibration.mkv"
+REPO = Path(__file__).resolve().parents[2]
+VIDEO = REPO / "data/calibration/calibration.mkv"
 INSTANTS = (15.0, 39.0, 69.0, 99.0, 51.0, 81.0)
-LARGEUR, HAUTEUR = 1280, 768  # the pair: GMFlow on 640 × 384
-BLOCS = (0, 1, 5)  # unshifted, shifted, the last one
+WIDTH, HEIGHT = 1280, 768  # the pair: GMFlow on 640 × 384
+BLOCKS = (0, 1, 5)  # unshifted, shifted, the last one
 FP16_MAX = 65504.0
 LOG2E = 1.4426950408889634
-TUILE = 64
+TILE = 64
 
 
 @dataclass
-class Couche:
+class Layer:
     cross: bool
-    decale: bool
+    shifted: bool
     qkv: torch.Tensor  # [384, 128]
     fusion: torch.Tensor  # [128, 128]
     gamma: torch.Tensor
@@ -71,27 +71,27 @@ class Couche:
 @dataclass
 class Plan:
     scale: float = 0.0
-    masque: float = 0.0
+    mask: float = 0.0
     epsilon: float = 0.0
     splits: tuple = (0, 0)
-    couches: list = field(default_factory=list)
+    layers: list = field(default_factory=list)
 
 
-def lit_plan(prefixe: str) -> Plan:
+def read_plan(prefix: str) -> Plan:
     """The plan dumped by gmflow_attention_empty: PREFIX.txt and the float32 weights of PREFIX.bin."""
-    poids = np.fromfile(prefixe + ".bin", dtype="<f4")
+    weights = np.fromfile(prefix + ".bin", dtype="<f4")
     p = Plan()
-    for ligne in Path(prefixe + ".txt").read_text().splitlines():
-        m = ligne.split()
+    for line in Path(prefix + ".txt").read_text().splitlines():
+        m = line.split()
         if m[0] in ("scale", "mask", "epsilon"):
             setattr(p, {"mask": "masque"}.get(m[0], m[0]), float(m[1]))
         elif m[0] == "splits":
             p.splits = (int(m[1]), int(m[2]))
         elif m[0] == "layer":
             a = int(m[4])
-            t = [torch.from_numpy(poids[a + o : a + o + n].copy()) for o, n in ((0, 49152), (49152, 16384),
+            t = [torch.from_numpy(weights[a + o : a + o + n].copy()) for o, n in ((0, 49152), (49152, 16384),
                                                                                   (65536, 128), (65664, 128))]
-            p.couches.append(Couche(m[2] == "1", m[3] == "1", t[0].view(384, 128), t[1].view(128, 128), t[2], t[3]))
+            p.layers.append(Layer(m[2] == "1", m[3] == "1", t[0].view(384, 128), t[1].view(128, 128), t[2], t[3]))
     return p
 
 
@@ -100,121 +100,121 @@ def f16(x: torch.Tensor) -> torch.Tensor:
     return x.clamp(-FP16_MAX, FP16_MAX).half().float()
 
 
-def fenetres(h: int, w: int, s: int, decale: bool) -> tuple[torch.Tensor, torch.Tensor]:
+def windows(h: int, w: int, s: int, shifted: bool) -> tuple[torch.Tensor, torch.Tensor]:
     """The tokens of each window in the kernel's order (token_of): indices in the image [s², L] and regions."""
     wh, ww = h // s, w // s
-    sh, sw = (wh // 2, ww // 2) if decale else (0, 0)
+    sh, sw = (wh // 2, ww // 2) if shifted else (0, 0)
     fen, t = np.arange(s * s), np.arange(wh * ww)
     yr = (fen // s)[:, None] * wh + (t // ww)[None, :]
     xr = (fen % s)[:, None] * ww + (t % ww)[None, :]
     indices = ((yr + sh) % h) * w + (xr + sw) % w
     regions = np.zeros_like(indices)
-    if decale:
+    if shifted:
         regions = ((yr >= h - wh).astype(int) + (yr >= h - sh)) * 3 + (xr >= w - ww) + (xr >= w - sw)
     return torch.from_numpy(indices), torch.from_numpy(regions)
 
 
-def attention(q, k, v, regions, plan: Plan, arrondi: bool) -> torch.Tensor:
+def attention(q, k, v, regions, plan: Plan, rounded: bool) -> torch.Tensor:
     """Fused attention on windows [N, L, 128]: tiles of 64 keys, online softmax in base 2."""
-    r = f16 if arrondi else (lambda x: x)
-    echelle, masque = plan.scale * LOG2E, plan.masque * LOG2E
-    n, longueur, _ = q.shape
-    m = torch.full((n, longueur, 1), -math.inf)
-    somme = torch.zeros(n, longueur, 1)
-    o = torch.zeros(n, longueur, q.shape[-1])
-    for j in range(0, longueur, TUILE):
-        s = q @ k[:, j : j + TUILE].transpose(1, 2)
-        diff = (regions[:, :, None] != regions[:, None, j : j + TUILE]).float()
-        x = s * echelle + diff * masque
-        haut = torch.maximum(m, x.amax(-1, keepdim=True))
-        alpha = torch.exp2(m - haut)
-        p = torch.exp2(x - haut)
-        somme = somme * alpha + p.sum(-1, keepdim=True)
-        o = o * alpha + r(p) @ v[:, j : j + TUILE]
-        m = haut
-    return r(o * (1.0 / somme))
+    r = f16 if rounded else (lambda x: x)
+    scale_, mask = plan.scale * LOG2E, plan.mask * LOG2E
+    n, length, _ = q.shape
+    m = torch.full((n, length, 1), -math.inf)
+    total_sum = torch.zeros(n, length, 1)
+    o = torch.zeros(n, length, q.shape[-1])
+    for j in range(0, length, TILE):
+        s = q @ k[:, j : j + TILE].transpose(1, 2)
+        diff = (regions[:, :, None] != regions[:, None, j : j + TILE]).float()
+        x = s * scale_ + diff * mask
+        top = torch.maximum(m, x.amax(-1, keepdim=True))
+        alpha = torch.exp2(m - top)
+        p = torch.exp2(x - top)
+        total_sum = total_sum * alpha + p.sum(-1, keepdim=True)
+        o = o * alpha + r(p) @ v[:, j : j + TILE]
+        m = top
+    return r(o * (1.0 / total_sum))
 
 
-def couche_native(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, h: int, w: int, s: int,
-                  arrondi: bool) -> torch.Tensor:
+def native_layer(c: Layer, plan: Plan, src: torch.Tensor, keys: torch.Tensor, h: int, w: int, s: int,
+                  rounded: bool) -> torch.Tensor:
     """A layer like the kernels: src, keys [batch, h · w, 128] (already in the storage format); returns the output."""
-    r = f16 if arrondi else (lambda x: x)
+    r = f16 if rounded else (lambda x: x)
     lot = src.shape[0]
-    kv = torch.roll(cles, -(lot // 2), 0) if c.cross else cles  # batch b reads (b + batch/2) mod batch
-    poids = r(c.qkv)
-    q, k, v = (r(t @ poids[i * 128 : (i + 1) * 128].t()) for i, t in enumerate((src, kv, kv)))
-    indices, regions = fenetres(h, w, s, c.decale)
-    pris = [t[:, indices.reshape(-1)].reshape(lot * s * s, -1, 128) for t in (q, k, v)]
+    kv = torch.roll(keys, -(lot // 2), 0) if c.cross else keys  # batch b reads (b + batch/2) mod batch
+    weights = r(c.qkv)
+    q, k, v = (r(t @ weights[i * 128 : (i + 1) * 128].t()) for i, t in enumerate((src, kv, kv)))
+    indices, regions = windows(h, w, s, c.shifted)
+    taken = [t[:, indices.reshape(-1)].reshape(lot * s * s, -1, 128) for t in (q, k, v)]
     reg = regions.repeat(lot, 1)
-    o = attention(*pris, reg, plan, arrondi)
+    o = attention(*taken, reg, plan, rounded)
     y = o @ r(c.fusion).t()
     moy = y.mean(-1, keepdim=True)
     var = ((y - moy) ** 2).mean(-1, keepdim=True)
     y = (y - moy) * torch.rsqrt(var + plan.epsilon) * c.gamma + c.beta
-    sortie = torch.empty_like(src)
-    sortie[:, indices.reshape(-1)] = y.reshape(lot, -1, 128)
-    return r(sortie if c.cross else sortie + src)
+    output = torch.empty_like(src)
+    output[:, indices.reshape(-1)] = y.reshape(lot, -1, 128)
+    return r(output if c.cross else output + src)
 
 
-def couche_noeuds(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, h: int, w: int,
+def layer_nodes(c: Layer, plan: Plan, src: torch.Tensor, keys: torch.Tensor, h: int, w: int,
                   s: int) -> torch.Tensor:
     """The FP16 graph node by node: each node output rounded to FP16 (softmax in f32 on FP16 scores)."""
     lot = src.shape[0]
-    kv = torch.roll(cles, -(lot // 2), 0) if c.cross else cles
-    poids = f16(c.qkv)
-    q, k, v = (f16(t @ poids[i * 128 : (i + 1) * 128].t()) for i, t in enumerate((src, kv, kv)))
-    indices, regions = fenetres(h, w, s, c.decale)
+    kv = torch.roll(keys, -(lot // 2), 0) if c.cross else keys
+    weights = f16(c.qkv)
+    q, k, v = (f16(t @ weights[i * 128 : (i + 1) * 128].t()) for i, t in enumerate((src, kv, kv)))
+    indices, regions = windows(h, w, s, c.shifted)
     q, k, v = (t[:, indices.reshape(-1)].reshape(lot * s * s, -1, 128) for t in (q, k, v))
     reg = regions.repeat(lot, 1)
     scores = f16(f16(q @ k.transpose(1, 2)) / f16(torch.tensor(128.0**0.5)))
-    if c.decale:
-        scores = f16(scores + (reg[:, :, None] != reg[:, None, :]).float() * f16(torch.tensor(plan.masque)))
+    if c.shifted:
+        scores = f16(scores + (reg[:, :, None] != reg[:, None, :]).float() * f16(torch.tensor(plan.mask)))
     o = f16(f16(torch.softmax(scores, -1)) @ v)
     y = f16(o @ f16(c.fusion).t())
     y = f16(torch.nn.functional.layer_norm(y, (128,), c.gamma, c.beta, plan.epsilon))
-    sortie = torch.empty_like(src)
-    sortie[:, indices.reshape(-1)] = y.reshape(lot, -1, 128)
-    return sortie if c.cross else f16(sortie + src)
+    output = torch.empty_like(src)
+    output[:, indices.reshape(-1)] = y.reshape(lot, -1, 128)
+    return output if c.cross else f16(output + src)
 
 
-def noms(graphe: onnx.ModelProto, echelle: int, bloc: int) -> dict:
+def names(graph: onnx.ModelProto, scale_: int, block: int) -> dict:
     """The block's tensors at the scale: input x, output of the self, message of the cross."""
-    sfx = "" if echelle == 0 else "_1"
-    lecteurs: dict[str, list] = {}
-    for n in graphe.graph.node:
+    sfx = "" if scale_ == 0 else "_1"
+    readers: dict[str, list] = {}
+    for n in graph.graph.node:
         for i in n.input:
-            lecteurs.setdefault(i, []).append(n)
-    base = f"/flownet/transformer/layers.{bloc}/"
+            readers.setdefault(i, []).append(n)
+    base = f"/flownet/transformer/layers.{block}/"
     ln_self = f"{base}self_attn/norm1{sfx}/LayerNormalization_output_0"
     ln_cross = f"{base}cross_attn_ffn/norm1{sfx}/LayerNormalization_output_0"
-    add = next(n for n in lecteurs[ln_self] if n.op_type == "Add")
+    add = next(n for n in readers[ln_self] if n.op_type == "Add")
     return {"x": add.input[0], "s": add.output[0], "m": ln_cross}
 
 
 def images(instant: float) -> np.ndarray:
     """frames [1, 6, 768, 1280]: two images of the video 2/24 s apart, padded by copying the edge."""
-    hu = LARGEUR * 9 // 16
+    hu = WIDTH * 9 // 16
     out = []
     for t in (instant, instant + 2 / 24):
         raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(VIDEO), "-frames:v", "1", "-vf",
-                              f"scale={LARGEUR}:{hu}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                              f"scale={WIDTH}:{hu}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              check=True, capture_output=True).stdout
-        out.append(np.frombuffer(raw, np.uint8).reshape(hu, LARGEUR, 3).astype(np.float32).transpose(2, 0, 1) / 255)
+        out.append(np.frombuffer(raw, np.uint8).reshape(hu, WIDTH, 3).astype(np.float32).transpose(2, 0, 1) / 255)
     x = np.concatenate(out, 0)[None]
-    return np.pad(x, ((0, 0), (0, 0), (0, HAUTEUR - hu), (0, 0)), mode="edge")
+    return np.pad(x, ((0, 0), (0, 0), (0, HEIGHT - hu), (0, 0)), mode="edge")
 
 
-def ecart(y: torch.Tensor, ref: torch.Tensor) -> dict:
+def gap(y: torch.Tensor, ref: torch.Tensor) -> dict:
     d = (y - ref).double()
     eqm = float((d * d).mean())
-    crete = float(ref.abs().max())
+    peak = float(ref.abs().max())
     return {"max": float(d.abs().max()), "moy": float(d.abs().mean()),
             "rel": math.sqrt(eqm) / max(float(ref.double().pow(2).mean().sqrt()), 1e-30),
-            "psnr": 10 * math.log10(crete**2 / eqm) if eqm > 0 else float("inf")}
+            "psnr": 10 * math.log10(peak**2 / eqm) if eqm > 0 else float("inf")}
 
 
-def ecrit(dossier: Path, nom: str, t: torch.Tensor, dtype) -> None:
-    t.numpy().astype(dtype).tofile(dossier / f"{nom}.bin")
+def write(folder: Path, name: str, t: torch.Tensor, dtype) -> None:
+    t.numpy().astype(dtype).tofile(folder / f"{name}.bin")
 
 
 def main():
@@ -226,49 +226,49 @@ def main():
     parser.add_argument("--dump", type=Path, help="folder of the inputs and outputs for the bench (first pair)")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
-    plan32, plan16 = lit_plan(args.plan32), lit_plan(args.plan16)
-    graphe = onnx.load(str(args.fp32))
-    tenseurs = {(e, b): noms(graphe, e, b) for e in (0, 1) for b in BLOCS}
-    sorties = sorted({v for d in tenseurs.values() for v in d.values()})
-    graphe.graph.output.extend(onnx.helper.make_tensor_value_info(n, onnx.TensorProto.FLOAT, None) for n in sorties)
-    sess = ort.InferenceSession(graphe.SerializeToString(), providers=["CPUExecutionProvider"])
-    print(f"GMFlow attention, pair {LARGEUR}x{HAUTEUR} (GMFlow on 640x384); differences to ONNX Runtime FP32")
+    plan32, plan16 = read_plan(args.plan32), read_plan(args.plan16)
+    graph = onnx.load(str(args.fp32))
+    tensors = {(e, b): names(graph, e, b) for e in (0, 1) for b in BLOCKS}
+    outputs = sorted({v for d in tensors.values() for v in d.values()})
+    graph.graph.output.extend(onnx.helper.make_tensor_value_info(n, onnx.TensorProto.FLOAT, None) for n in outputs)
+    sess = ort.InferenceSession(graph.SerializeToString(), providers=["CPUExecutionProvider"])
+    print(f"GMFlow attention, pair {WIDTH}x{HEIGHT} (GMFlow on 640x384); differences to ONNX Runtime FP32")
     print("| pair | scale | layer | recipe | max | mean | relative | PSNR (dB) |")
-    cumul: dict[tuple, list] = {}
-    banc: list[str] = []
-    for numero, instant in enumerate(INSTANTS[: args.pairs]):
-        valeurs = dict(zip(sorties, sess.run(sorties, {"frames": images(instant)})))
-        for (e, b), d in tenseurs.items():
+    cumulative: dict[tuple, list] = {}
+    bench: list[str] = []
+    for number, instant in enumerate(INSTANTS[: args.pairs]):
+        values = dict(zip(outputs, sess.run(outputs, {"frames": images(instant)})))
+        for (e, b), d in tensors.items():
             h, w = (48, 80) if e == 0 else (96, 160)
             s = plan16.splits[e]
             for cross in (False, True):
                 i = 2 * b + int(cross)
-                x, src = (torch.from_numpy(valeurs[d[k]]) for k in ("x", "s" if cross else "x"))
-                ref = torch.from_numpy(valeurs[d["m" if cross else "s"]])
-                lignes = [("f32 check", couche_native(plan32.couches[i], plan32, src, x, h, w, s, False)),
-                          ("node by node FP16", couche_noeuds(plan16.couches[i], plan16, f16(src), f16(x), h, w, s)),
-                          ("native FP16", couche_native(plan16.couches[i], plan16, f16(src), f16(x), h, w, s, True))]
-                genre = f"{i} {'cross' if cross else 'self'}{' shifted' if plan16.couches[i].decale else ''}"
-                for nom, y in lignes:
-                    r = ecart(y, ref)
-                    cumul.setdefault((e, genre, nom), []).append(r)
-                    print(f"| {instant:g} s | 1/{8 if e == 0 else 4} | {genre} | {nom} | {r['max']:.3e} | "
+                x, src = (torch.from_numpy(values[d[k]]) for k in ("x", "s" if cross else "x"))
+                ref = torch.from_numpy(values[d["m" if cross else "s"]])
+                lines = [("f32 check", native_layer(plan32.layers[i], plan32, src, x, h, w, s, False)),
+                          ("node by node FP16", layer_nodes(plan16.layers[i], plan16, f16(src), f16(x), h, w, s)),
+                          ("native FP16", native_layer(plan16.layers[i], plan16, f16(src), f16(x), h, w, s, True))]
+                kind = f"{i} {'cross' if cross else 'self'}{' shifted' if plan16.layers[i].shifted else ''}"
+                for name, y in lines:
+                    r = gap(y, ref)
+                    cumulative.setdefault((e, kind, name), []).append(r)
+                    print(f"| {instant:g} s | 1/{8 if e == 0 else 4} | {kind} | {name} | {r['max']:.3e} | "
                           f"{r['moy']:.3e} | {r['rel']:.3e} | {r['psnr']:.1f} |", flush=True)
-                if args.dump is not None and numero == 0:
+                if args.dump is not None and number == 0:
                     args.dump.mkdir(parents=True, exist_ok=True)
                     stem = f"e{e}_c{i}"
-                    ecrit(args.dump, stem + "_query", f16(src), np.float16)
-                    ecrit(args.dump, stem + "_keys", f16(x), np.float16)
-                    ecrit(args.dump, stem + "_natif", lignes[2][1], np.float16)
-                    ecrit(args.dump, stem + "_ref", ref, np.float32)
-                    banc.append(f"{e} {i} {src.shape[0]} {h} {w} {stem}")
+                    write(args.dump, stem + "_query", f16(src), np.float16)
+                    write(args.dump, stem + "_keys", f16(x), np.float16)
+                    write(args.dump, stem + "_natif", lines[2][1], np.float16)
+                    write(args.dump, stem + "_ref", ref, np.float32)
+                    bench.append(f"{e} {i} {src.shape[0]} {h} {w} {stem}")
     if args.dump is not None:
-        (args.dump / "banc.txt").write_text("".join(ligne + "\n" for ligne in banc))
+        (args.dump / "banc.txt").write_text("".join(line + "\n" for line in bench))
     print("\nSummary (worst max, mean of the mean and relative differences, PSNR mean / worst):")
     print("| scale | layer | recipe | max | mean | relative | PSNR mean / worst |")
-    for (e, genre, nom), rows in cumul.items():
+    for (e, kind, name), rows in cumulative.items():
         ps = [r["psnr"] for r in rows]
-        print(f"| 1/{8 if e == 0 else 4} | {genre} | {nom} | {max(r['max'] for r in rows):.3e} | "
+        print(f"| 1/{8 if e == 0 else 4} | {kind} | {name} | {max(r['max'] for r in rows):.3e} | "
               f"{sum(r['moy'] for r in rows) / len(rows):.3e} | {sum(r['rel'] for r in rows) / len(rows):.3e} | "
               f"{sum(ps) / len(ps):.1f} / {min(ps):.1f} |")
 
