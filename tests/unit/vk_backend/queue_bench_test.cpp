@@ -116,7 +116,7 @@ TEST_CASE("Compute queues: the same network on each queue", "[.queues_bench]") {
   if (!fs::is_regular_file(models / "distil_drba_v2_lite.onnx") ||
       !fs::is_regular_file(models / "rife_v4.25.onnx"))
     SKIP("models missing: " << models.string());
-  TempDir dir("kirari-files-banc");
+  TempDir dir("kirari-queues-bench");
   const auto drba_manifest =
       onnx::derive_drba_fused(models / "distil_drba_v2_lite.onnx", dir.path(), kHeight, kWidth);
   REQUIRE(drba_manifest);
@@ -148,7 +148,7 @@ TEST_CASE("Compute queues: the same network on each queue", "[.queues_bench]") {
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   if (backend->capabilities().lanes < 2) SKIP("a single compute queue");
   backend->use_lane(Lane::Interpolate);
-  report("voie de l'interpolation", drba(*backend, *drba_manifest), rife(*backend, *rife_manifest));
+  report("interpolation lane", drba(*backend, *drba_manifest), rife(*backend, *rife_manifest));
   backend->use_lane(Lane::Upscale);
 }
 

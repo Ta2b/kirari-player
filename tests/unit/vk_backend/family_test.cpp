@@ -213,7 +213,7 @@ TEST_CASE("Autotuner: measurement, per-device cache and read-back", "[vk_backend
   CHECK(require_value(reread.choose(graph, 0, options, "test")) == best);
   CHECK(reread.measured() == 0);
   // Another resolution or another model is measured separately.
-  (void)require_value(reread.choose(graph, 0, options, "autre"));
+  (void)require_value(reread.choose(graph, 0, options, "other"));
   CHECK(reread.measured() == 1);
   // Another version of the same driver: nothing measured again, the choice's output checked again once. A
   // reduced precision choice, however, is measured again: its time gain does not carry over from one driver
@@ -242,7 +242,7 @@ TEST_CASE("Autotuner: measurement, per-device cache and read-back", "[vk_backend
   CHECK(settled.cached() == 1);
   // Another driver (or another card) is measured separately.
   DeviceProfile other = profile;
-  other.stable_key += "-autre";
+  other.stable_key += "-other";
   net::Autotuner elsewhere(*rig.context, *rig.memory, *rig.pipelines, other, file, quick);
   (void)require_value(elsewhere.choose(graph, 0, options, "test"));
   CHECK(elsewhere.measured() == 1);

@@ -43,7 +43,7 @@ TEST_CASE("manifest: the archive sections, the channel and the date do not preve
   CHECK(
       parse_update_manifest(with("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "xyz")));
   CHECK(parse_update_manifest(with("stable", "nightly")));
-  CHECK(parse_update_manifest(with("date = \"2026-10-30\"", "date = \"hier\"")));
+  CHECK(parse_update_manifest(with("date = \"2026-10-30\"", "date = \"yesterday\"")));
   CHECK(parse_update_manifest(std::string(kManifest) + "[macos-arm64]\nurl = 3\n"));
 }
 
@@ -63,7 +63,7 @@ TEST_CASE("manifest: clean refusals", "[update]") {
     return text;
   };
   CHECK_FALSE(parse_update_manifest("version = ["));
-  CHECK_FALSE(parse_update_manifest(with("0.5.0\"\nchannel", "cinq\"\nchannel")));
+  CHECK_FALSE(parse_update_manifest(with("0.5.0\"\nchannel", "five\"\nchannel")));
   CHECK_FALSE(
       parse_update_manifest(with("https://github.com/Ta2b/kirari-player/releases/tag", "http://x/tag")));
   CHECK_FALSE(parse_update_manifest(with("expires = \"2027-02-27\"\n", "")));
@@ -92,7 +92,7 @@ TEST_CASE("versions: order, pre-releases before the final", "[update]") {
   CHECK_FALSE(compare_versions("0.5", "0.5.0"));
   CHECK_FALSE(compare_versions("a.b.c", "0.5.0"));
   // A pre-release over several lines or without end is not a version.
-  CHECK_FALSE(compare_versions("0.5.0-preview\nVisitez http://x", "0.5.0"));
+  CHECK_FALSE(compare_versions("0.5.0-preview\nVisit http://x", "0.5.0"));
   CHECK_FALSE(compare_versions("0.5.0-" + std::string(65, 'a'), "0.5.0"));
   CHECK(compare_versions("0.5.0-rc-1.2", "0.5.0"));
   CHECK_FALSE(parse_update_manifest(std::string(kManifest).replace(11, 5, "0.5.0-a b")));

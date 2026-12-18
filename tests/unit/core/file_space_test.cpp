@@ -22,7 +22,7 @@ TEST_CASE("Free space: enough, nothing; not enough, InsufficientSpace that says 
   CHECK(full->code == RefusalCode::InsufficientSpace);
   CHECK(full->detail.find("disk full") != std::string::npos);
   // A directory that does not exist yet (the engine cache before its first build): its parent.
-  const auto missing = lacking_space(dir / "kirari-pas-encore" / "engines", huge);
+  const auto missing = lacking_space(dir / "kirari-not-yet" / "engines", huge);
   REQUIRE(missing);
   CHECK(missing->code == RefusalCode::InsufficientSpace);
 }
@@ -30,7 +30,7 @@ TEST_CASE("Free space: enough, nothing; not enough, InsufficientSpace that says 
 TEST_CASE("Atomic write: a file written whole on a disk that has room", "[core][files]") {
   std::error_code error;
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-file-sync-test.txt";
-  REQUIRE(write_text_atomically(file, "contenu"));
+  REQUIRE(write_text_atomically(file, "content"));
   CHECK(std::filesystem::file_size(file, error) == 7);
   std::filesystem::remove(file, error);
 }

@@ -87,7 +87,7 @@ TEST_CASE("Menu settings: \"Restore features\", the map and the fused engines ar
 
   // The card is only chosen at launch: "Apply" restarts the player on the video, and says so.
   PlaySettings card = running;
-  card.gpu = "Une autre carte";
+  card.gpu = "Another card";
   CHECK(live_part(running, card, true).gpu == running.gpu);
   const Change restart = change_between(running, card, true);
   CHECK(restart.cost == ChangeCost::Restart);
@@ -182,10 +182,10 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"preset", [](PlaySettings& s) { s.preset = Preset::Custom; }},
       {"upscale", [](PlaySettings& s) { s.upscale = false; }},
       {"restore_lines", [](PlaySettings& s) { s.restore_lines = false; }},
-      {"model", [](PlaySettings& s) { s.model = "autre.onnx"; }},
+      {"model", [](PlaySettings& s) { s.model = "other.onnx"; }},
       {"work_height", [](PlaySettings& s) { s.work_height = 540; }},
       {"downscale", [](PlaySettings& s) { s.downscale = Downscale::Spline36; }},
-      {"rife_model", [](PlaySettings& s) { s.rife_model = "autre.onnx"; }},
+      {"rife_model", [](PlaySettings& s) { s.rife_model = "other.onnx"; }},
       {"motion_engine", [](PlaySettings& s) { s.motion_engine = MotionEngine::DistilDrba; }},
       {"keep_poses", [](PlaySettings& s) { s.keep_poses = !s.keep_poses; }},
       {"smooth_drawings", [](PlaySettings& s) { s.smooth_drawings = !s.smooth_drawings; }},
@@ -199,7 +199,7 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"deband", [](PlaySettings& s) { s.deband = !s.deband; }},
       {"sharpness", [](PlaySettings& s) { s.sharpness = 40; }},
       {"grain", [](PlaySettings& s) { s.grain = 40; }},
-      {"gpu", [](PlaySettings& s) { s.gpu = "Une carte"; }},
+      {"gpu", [](PlaySettings& s) { s.gpu = "A card"; }},
       {"fast_precision", [](PlaySettings& s) { s.fast_precision = !s.fast_precision; }},
       {"language", [](PlaySettings& s) { s.language = "fr"; }},
       {"ui_scale", [](PlaySettings& s) { s.ui_scale = 150; }},
@@ -207,7 +207,7 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"system_hdr", [](PlaySettings& s) { s.system_hdr = !s.system_hdr; }},
       {"reduce_motion", [](PlaySettings& s) { s.reduce_motion = !s.reduce_motion; }},
       {"audio_delay_ms", [](PlaySettings& s) { s.audio_delay_ms = 80; }},
-      {"audio_device", [](PlaySettings& s) { s.audio_device = "casque"; }},
+      {"audio_device", [](PlaySettings& s) { s.audio_device = "headset"; }},
       {"display_sync", [](PlaySettings& s) { s.display_sync = !s.display_sync; }},
       {"video_latency_ms", [](PlaySettings& s) { s.video_latency_ms = 30; }},
       {"volume", [](PlaySettings& s) { s.volume = 0.5F; }},
@@ -356,8 +356,8 @@ TEST_CASE("Refused write: save_settings says so instead of staying silent", "[ap
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   // The file's "folder" is a file: the write cannot succeed.
-  std::ofstream(dir / "pas-un-dossier") << "x";
-  const auto written = save_settings(dir / "pas-un-dossier" / "play.toml", PlaySettings{});
+  std::ofstream(dir / "not-a-folder") << "x";
+  const auto written = save_settings(dir / "not-a-folder" / "play.toml", PlaySettings{});
   CHECK_FALSE(written);
   std::filesystem::remove_all(dir);
 }
@@ -376,7 +376,7 @@ TEST_CASE("An absurd screenshots folder is refused at write (A22-09)", "[app][se
 // written.
 TEST_CASE("play.toml: \"Speed over precision\", absent from the file", "[app][settings]") {
   CHECK(PlaySettings{}.fast_precision);
-  const auto old = parse_settings("version = 2\n[video]\ngpu = \"Une carte\"\n");
+  const auto old = parse_settings("version = 2\n[video]\ngpu = \"A card\"\n");
   REQUIRE(old);
   CHECK(old->fast_precision);
   PlaySettings strict;
@@ -440,7 +440,7 @@ TEST_CASE("Without an open video, upscaling and interpolation pass without reloa
   CHECK(idle == wanted);
   CHECK(change_between(idle, wanted, false).cost == ChangeCost::None);
   // The graphics card only changes at the next launch, video or not.
-  wanted.gpu = "autre carte";
+  wanted.gpu = "other card";
   CHECK(change_between(idle_part(running, wanted), wanted, false).cost == ChangeCost::Restart);
 }
 

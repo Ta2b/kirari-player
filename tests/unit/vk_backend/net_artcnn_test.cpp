@@ -82,14 +82,14 @@ TEST_CASE("Network: the shipped ArtCNNs, from the prepared graph to the ×2 fram
 
     const std::vector<vk::net::KernelChoice> defaults =
         require_value(vk::net::default_choices(graph, rig.target));
-    check_choices(rig, graph, inputs, want[0], defaults, std::string(file) + ", noyaux par défaut");
+    check_choices(rig, graph, inputs, want[0], defaults, std::string(file) + ", default kernels");
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
       const auto options = require_value(vk::net::candidates(graph, k, rig.target));
       for (std::size_t c = 1; c < options.size(); ++c) {
         std::vector<vk::net::KernelChoice> choices = defaults;
         choices[k] = options[c];
         check_choices(rig, graph, inputs, want[0], choices,
-                      std::string(file) + ", nœud " + graph.nodes[k].name + " : " + options[c].variant);
+                      std::string(file) + ", node " + graph.nodes[k].name + " : " + options[c].variant);
       }
     }
   }
@@ -124,5 +124,5 @@ TEST_CASE("Network: ArtCNN C4F16 in float, fused end written in float", "[vk_bac
   const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, defaults);
   REQUIRE(got.size() == 1);
   // The reference ends with the file's float16 Cast: its output is rounded, not that of the float graph.
-  require_close(got[0], want[0], kFp16, "C4F16 en float");
+  require_close(got[0], want[0], kFp16, "C4F16 in float");
 }

@@ -117,7 +117,7 @@ TEST_CASE("native GMFSS: the manifest is read back, a damaged manifest is refuse
   CHECK_FALSE(parse_gmfss_manifest(text + "piece ../fusion.onnx\n"));
   // "." is not a file: refused as in the manifests of RIFE, DistilDRBA and TemporalFix.
   CHECK_FALSE(parse_gmfss_manifest(format_gmfss_manifest(alone) + "piece .\n"));
-  CHECK_FALSE(parse_gmfss_manifest(text + "inconnu 1\n"));
+  CHECK_FALSE(parse_gmfss_manifest(text + "unknown 1\n"));
 }
 
 TEST_CASE("native GMFSS: a network that holds passes, its faults are refused", "[onnx][gmfss]") {
@@ -182,7 +182,7 @@ TEST_CASE("native GMFSS: the IFNet is found and extracted in the fusions of both
     CHECK(graph->nodes.back().op_type == "Add");
   }
   // Without a union GridNet, or in front of a base fusion (four images): refused, no native fusion.
-  const auto headless = gmfss_ifnet_tensor(mini_fusion("rife", "gmfss.fusionnet.autre.weight"));
+  const auto headless = gmfss_ifnet_tensor(mini_fusion("rife", "gmfss.fusionnet.other.weight"));
   REQUIRE_FALSE(headless);
   CHECK(headless.error().code == RefusalCode::FieldMissing);
   const auto base = gmfss_ifnet(mini_fusion("rife", std::string(kHead), 4), 32, 32);

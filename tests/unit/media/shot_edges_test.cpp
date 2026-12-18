@@ -149,7 +149,7 @@ TEST_CASE("shots: the leftovers of an interrupted cache write are removed (B33-0
   std::filesystem::create_directories(dir);
   const auto touch = [&](const std::string& name, std::chrono::hours age) {
     const std::filesystem::path path = dir / name;
-    std::ofstream(path, std::ios::binary) << "reste";
+    std::ofstream(path, std::ios::binary) << "rest";
     std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now() - age);
     return path;
   };
@@ -213,7 +213,7 @@ TEST_CASE("shots: closing does not wait for a suspended analysis (B30-01)", "[me
   };
   options.stop_limit = std::chrono::milliseconds(50);
   auto timeline = std::make_shared<ShotTimeline>();
-  auto probe = ShotProbe::start("inexistant.mkv", timeline, 0, options);
+  auto probe = ShotProbe::start("nonexistent.mkv", timeline, 0, options);
   const auto before = std::chrono::steady_clock::now();
   probe.reset();
   CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(2));

@@ -183,7 +183,7 @@ TEST_CASE("Dispatch profile: RIFE v4.25 at 1x11x768x1280", "[.rife_profile]") {
   std::cout << std::format("\n== RIFE v4.25, input {}, {}: {} nodes, {} dispatches ==\n",
                            kirari::lower::format_dims(request.input_shape), rig.context->caps().device_name,
                            graph.nodes.size(), program.dispatches.size());
-  std::cout << "\n-- décompte statique (net::lower) --\n";
+  std::cout << "\n-- static count (net::lower) --\n";
   std::cout << std::format("{:<40} {:>9} {:>12} {:>12}\n", "shader", "dispatches", "read (MB)",
                            "written (MB)");
   std::uint64_t read = 0;
@@ -197,7 +197,7 @@ TEST_CASE("Dispatch profile: RIFE v4.25 at 1x11x768x1280", "[.rife_profile]") {
   std::cout << std::format("{:<40} {:>9} {:>12} {:>12}\n", "total", program.dispatches.size(),
                            megabytes(read), megabytes(written));
 
-  std::cout << "\n-- copies restantes (net_copy_f16) : nœud, opérateur, tenseurs, producteur, alias --\n";
+  std::cout << "\n-- remaining copies (net_copy_f16): node, operator, tensors, producer, alias --\n";
   std::vector<std::uint32_t> listed;
   for (const net::Dispatch& d : program.dispatches) {
     if (d.shader != "net_copy_f16" || std::ranges::count(listed, d.node) != 0) continue;
@@ -205,7 +205,7 @@ TEST_CASE("Dispatch profile: RIFE v4.25 at 1x11x768x1280", "[.rife_profile]") {
     const kirari::lower::Node& node = graph.nodes[d.node];
     const auto describe = [&](kirari::lower::TensorId t) {
       const kirari::lower::Tensor& tensor = graph.tensors[t];
-      std::string maker = "entrée";
+      std::string maker = "input";
       for (const kirari::lower::Node& other : graph.nodes) {
         if (std::ranges::count(other.outputs, t) != 0) maker = std::string(kirari::lower::name(other.op));
       }
@@ -251,7 +251,7 @@ TEST_CASE("Dispatch profile: RIFE v4.25 at 1x11x768x1280", "[.rife_profile]") {
   const net::ProfileReport report = engine->profile_report();
   REQUIRE(report.runs == kTimedRuns);
   CHECK(report.total_ms > 0.0);
-  std::cout << "\n-- temps GPU par shader (médiane de " << kTimedRuns << " exécutions) --\n"
+  std::cout << "\n-- GPU time per shader (median of " << kTimedRuns << " runs) --\n"
             << net::format_profile(report) << '\n';
 }
 

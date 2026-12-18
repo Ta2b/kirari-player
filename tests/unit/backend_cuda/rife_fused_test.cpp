@@ -205,7 +205,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
     const double score = psnr_of(got, want, worst);
     INFO("X" << k << ": PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
-    check_node("rife.colle.X" + std::to_string(k), got, want, kRifeGlueNmse);
+    check_node("rife.glued.X" + std::to_string(k), got, want, kRifeGlueNmse);
   };
   check_block(0);
   for (int b = 0; b + 1 < plan.blocks; ++b) {

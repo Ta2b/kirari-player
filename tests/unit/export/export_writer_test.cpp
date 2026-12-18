@@ -80,7 +80,7 @@ class HoldingEncoder : public FrameEncoder {
       gate_.wait(lock, [this] { return !gate_closed_; });
     }
     AVFrame* kept = av_frame_clone(frame);
-    if (kept == nullptr) return refuse(RefusalCode::EncodeFailed, "encodeur factice : mémoire");
+    if (kept == nullptr) return refuse(RefusalCode::EncodeFailed, "fake encoder: memory");
     held_.push_back(kept);
     while (held_.size() > hold_) {
       av_frame_free(&held_.front());
@@ -88,7 +88,7 @@ class HoldingEncoder : public FrameEncoder {
     }
     pts_.push_back(frame->pts);
     seen_.fetch_add(1);
-    if (av_new_packet(packet_.get(), 16) < 0) return refuse(RefusalCode::EncodeFailed, "paquet factice");
+    if (av_new_packet(packet_.get(), 16) < 0) return refuse(RefusalCode::EncodeFailed, "fake packet");
     packet_->pts = frame->pts;
     packet_->dts = frame->pts;
     packet_->flags = AV_PKT_FLAG_KEY;
@@ -122,7 +122,7 @@ class HoldingEncoder : public FrameEncoder {
   std::size_t hold_;
   CodecContextPtr ctx_;
   PacketPtr packet_;
-  std::string label_ = "factice";
+  std::string label_ = "fake";
   std::deque<AVFrame*> held_;
   std::vector<std::int64_t> pts_;
   std::atomic<int> seen_{0};
@@ -395,9 +395,9 @@ TEST_CASE("Writer: an MP4 keeps each instant on its step, at 120000/1001 fps (E5
       .height = kHeight,
       .frames = 10,
       .audio = {{.language = "jpn"}},
-      .subtitles = {{.language = "fre", .events = {{.start_ms = 0, .duration_ms = 200, .text = "Bonjour"}}}},
+      .subtitles = {{.language = "fre", .events = {{.start_ms = 0, .duration_ms = 200, .text = "Hello"}}}},
       .attachments = {{.filename = "Police.ttf", .mime_type = "font/ttf", .data = "police"}},
-      .chapters = {{.start_ms = 0, .end_ms = 200, .title = "Début"}}});
+      .chapters = {{.start_ms = 0, .end_ms = 200, .title = "Start"}}});
   REQUIRE(source);
   const std::filesystem::path output = output_path("kirari-export-writer-exact.mp4");
   constexpr AVRational kRate{120'000, 1'001};
@@ -462,7 +462,7 @@ TEST_CASE("Writer: an encoder refusal stops the export and says so", "[export][w
     RefusingEncoder() : HoldingEncoder(1) {}
     std::expected<void, Refusal> encode(AVFrame* frame, const PacketSink& /*sink*/) override {
       if (frame == nullptr) return {};
-      return refuse(RefusalCode::EncodeFailed, "encodeur factice : image refusée");
+      return refuse(RefusalCode::EncodeFailed, "fake encoder: frame refused");
     }
   };
   const std::filesystem::path output = output_path("kirari-export-writer-refused.mkv");
@@ -474,7 +474,7 @@ TEST_CASE("Writer: an encoder refusal stops the export and says so", "[export][w
   const auto failure = (*writer)->failure();
   REQUIRE(failure);
   CHECK(failure->code == RefusalCode::EncodeFailed);
-  CHECK(failure->detail == "encodeur factice : image refusée");
+  CHECK(failure->detail == "fake encoder: frame refused");
   CHECK_FALSE((*writer)->try_push(buffers.in_place(1, kFrameUs)));
   CHECK_FALSE((*writer)->finish());
   writer->reset();  // abandoned: the partial file is deleted
@@ -488,13 +488,13 @@ TEST_CASE("Writer: a refused export leaves the file that already had that name i
     RefusingEncoder() : HoldingEncoder(1) {}
     std::expected<void, Refusal> encode(AVFrame* frame, const PacketSink& /*sink*/) override {
       if (frame == nullptr) return {};
-      return refuse(RefusalCode::EncodeFailed, "encodeur factice : image refusée");
+      return refuse(RefusalCode::EncodeFailed, "fake encoder: frame refused");
     }
   };
   const std::filesystem::path output = output_path("kirari-export-writer-existing.mkv");
   {
     std::ofstream previous(output, std::ios::binary | std::ios::trunc);
-    previous << "ancien export";
+    previous << "old export";
   }
   // The folder's export temporaries: their name (partial_path_for) cannot be guessed, we count them.
   const auto partials = [&] {
@@ -515,7 +515,7 @@ TEST_CASE("Writer: a refused export leaves the file that already had that name i
   }  // abandoned: only the partial file disappears
   std::ifstream kept(output, std::ios::binary);
   std::string content((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
-  CHECK(content == "ancien export");
+  CHECK(content == "old export");
   CHECK(partials() == partials_before);
   std::error_code error;
   std::filesystem::remove(output, error);

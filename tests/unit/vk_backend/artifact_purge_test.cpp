@@ -42,26 +42,26 @@ TEST_CASE("Vulkan cache: purge of stale artifacts", "[vk_backend][backend]") {
   profile.stable_key = "10de:2782:NVIDIA";
   profile.key = profile.stable_key + ":" + profile.driver_build;
   const auto at = [&](const char* name) { return dir.path() / name; };
-  write(at("actuel.ajpvk"), artifact(profile.key, net::kLoweringVersion));
-  write(at("essai.ajpvk"), artifact(profile.key + ":sans-matrices", net::kLoweringVersion));
-  write(at("autre-carte.ajpvk"), artifact("1002:744c:radv:25.2.8:1", net::kLoweringVersion));
-  write(at("ancien-pilote.ajpvk"), artifact("10de:2782:NVIDIA:620.70.06:9b118180", net::kLoweringVersion));
-  write(at("ancien-abaissement.ajpvk"), artifact(profile.key, net::kLoweringVersion - 1));
+  write(at("current.ajpvk"), artifact(profile.key, net::kLoweringVersion));
+  write(at("trial.ajpvk"), artifact(profile.key + ":sans-matrices", net::kLoweringVersion));
+  write(at("other-card.ajpvk"), artifact("1002:744c:radv:25.2.8:1", net::kLoweringVersion));
+  write(at("old-driver.ajpvk"), artifact("10de:2782:NVIDIA:620.70.06:9b118180", net::kLoweringVersion));
+  write(at("old-lowering.ajpvk"), artifact(profile.key, net::kLoweringVersion - 1));
   std::vector<std::byte> old_format = artifact(profile.key, net::kLoweringVersion);
   old_format[8] =
       static_cast<std::byte>(net::kArtifactVersion - 1);  // the version follows the eight magic bytes
-  write(at("ancien-format.ajpvk"), old_format);
+  write(at("old-format.ajpvk"), old_format);
   const std::vector<std::byte> junk(64, std::byte{7});
-  write(at("autre.ajpvk"), junk);
-  write(at("ancien-pilote.bin"), artifact("10de:2782:NVIDIA:620.70.06:9b118180", net::kLoweringVersion));
+  write(at("other.ajpvk"), junk);
+  write(at("old-driver.bin"), artifact("10de:2782:NVIDIA:620.70.06:9b118180", net::kLoweringVersion));
 
   const net::Purged purged = net::purge_stale_artifacts(dir.path(), profile);
   CHECK(purged.files == 3);
   CHECK(purged.bytes > 0);
   for (const char* kept :
-       {"actuel.ajpvk", "essai.ajpvk", "autre-carte.ajpvk", "autre.ajpvk", "ancien-pilote.bin"})
+       {"current.ajpvk", "trial.ajpvk", "other-card.ajpvk", "other.ajpvk", "old-driver.bin"})
     CHECK(std::filesystem::exists(at(kept)));
-  for (const char* gone : {"ancien-pilote.ajpvk", "ancien-abaissement.ajpvk", "ancien-format.ajpvk"})
+  for (const char* gone : {"old-driver.ajpvk", "old-lowering.ajpvk", "old-format.ajpvk"})
     CHECK_FALSE(std::filesystem::exists(at(gone)));
   // The current format is always read back in full after the purge.
   CHECK(net::read_stamp(artifact(profile.key, net::kLoweringVersion))->device_key == profile.key);

@@ -294,7 +294,7 @@ TEST_CASE("shots: closing does not wait for the cache write (C42-06)", "[media][
     abandoned_stopped = std::move(stopped);
   };
   options.stop_limit = std::chrono::milliseconds(5000);
-  auto probe = ShotProbe::start("inexistant.mkv", std::make_shared<ShotTimeline>(), 0, options);
+  auto probe = ShotProbe::start("nonexistent.mkv", std::make_shared<ShotTimeline>(), 0, options);
   for (int i = 0; i < 400 && !writing->load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   REQUIRE(writing->load());
   const auto before = std::chrono::steady_clock::now();

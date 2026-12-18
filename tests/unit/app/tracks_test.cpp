@@ -111,7 +111,7 @@ TEST_CASE("A track chosen by hand is found in the next video by its language", "
   const auto signs = track_like(track(9, TrackKind::Subtitle, "ass", "fre", "Signs"));
   REQUIRE(signs);
   CHECK(matching_track(next, TrackKind::Subtitle, *signs, 3) == 4);  // same title first
-  const TrackLike french{.language = "fre", .title = "Autre"};
+  const TrackLike french{.language = "fre", .title = "Other"};
   CHECK(matching_track(next, TrackKind::Subtitle, french, 4) == 4);  // the presets' choice if it fits
   CHECK(matching_track(next, TrackKind::Subtitle, french, 5) == 3);  // otherwise the first one of the
                                                                      // language

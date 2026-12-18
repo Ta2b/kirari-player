@@ -35,7 +35,7 @@ class CountingGrader final : public SourceGrader {
     grade_pts.push_back(source.pts_us);
     graded.push_back(rgb.handle);  // read by the test once the stage is stopped
     if (answer_ == Answer::Refused)
-      return std::unexpected(Refusal{.code = RefusalCode::FeatureUnavailable, .detail = "essai"});
+      return std::unexpected(Refusal{.code = RefusalCode::FeatureUnavailable, .detail = "trial"});
     return answer_ == Answer::Graded;
   }
   std::atomic<int> calls{0};

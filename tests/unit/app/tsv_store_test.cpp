@@ -43,7 +43,7 @@ TEST_CASE("Tab-separated files: lines without their ending, fields, free text an
   CHECK(tsv::lines("").empty());
 
   CHECK(tsv::fields("1\t2\t/x y") == V{"1", "2", "/x y"});
-  CHECK(tsv::fields("seul") == V{"seul"});
+  CHECK(tsv::fields("alone") == V{"alone"});
   CHECK(tsv::fields("\t") == V{"", ""});
 
   CHECK(tsv::one_line("Kusuriya\tno\nHitorigoto\r") == "Kusuriya no Hitorigoto ");
@@ -64,8 +64,8 @@ TEST_CASE("Tab-separated files: a path fits in a field, absolute and without . o
   REQUIRE(field);
   CHECK(*field == to_utf8(std::filesystem::weakly_canonical(dir.path / "b.mkv")));
 #ifndef _WIN32
-  CHECK_FALSE(tsv::path_field(dir.path / "un\tnom.mkv"));
-  CHECK_FALSE(tsv::path_field(dir.path / "un\nnom.mkv"));
+  CHECK_FALSE(tsv::path_field(dir.path / "a\tname.mkv"));
+  CHECK_FALSE(tsv::path_field(dir.path / "a\nname.mkv"));
 #endif
 }
 
@@ -84,7 +84,7 @@ TEST_CASE("Tab-separated files: missing means empty; unreadable means refused", 
   CHECK_FALSE(tsv::read_text(store, tsv::ReadFor::Rewrite));
   std::filesystem::remove(store);
 
-  std::ofstream(store, std::ios::binary) << "1\tun\n\npas\tun\tnombre\n2\tdeux\r\n3\n";
+  std::ofstream(store, std::ios::binary) << "1\tone\n\nnot\ta\tnumber\n2\ttwo\r\n3\n";
   const auto parse = [](std::string_view line) -> std::optional<std::pair<int, std::string>> {
     const auto fields = tsv::fields(line);
     int n = 0;
@@ -94,8 +94,8 @@ TEST_CASE("Tab-separated files: missing means empty; unreadable means refused", 
   const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse);
   REQUIRE(entries);
   REQUIRE(entries->size() == 2);
-  CHECK((*entries)[0] == std::pair{1, std::string("un")});
-  CHECK((*entries)[1] == std::pair{2, std::string("deux")});
+  CHECK((*entries)[0] == std::pair{1, std::string("one")});
+  CHECK((*entries)[1] == std::pair{2, std::string("two")});
 }
 
 TEST_CASE("Tab-separated files: the most recent entries are kept", "[app][tsv]") {

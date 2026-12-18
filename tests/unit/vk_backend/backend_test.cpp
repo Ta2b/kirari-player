@@ -236,7 +236,7 @@ TEST_CASE("Backend: enqueue of a graph with eleven outputs", "[vk_backend][backe
 // The reduced precision notice is in the artifact and comes back at each launch, built or already there.
 TEST_CASE("Backend: the reduced precision notice follows the artifact up to the player",
           "[vk_backend][backend]") {
-  TempDir dir("avis");
+  TempDir dir("notice");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
   const Artifact first = build(*backend, model, shapes(12, 16));
@@ -257,7 +257,7 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
 // again: the file removed between the two does not prevent it, whereas a load() alone reads it again and
 // refuses it.
 TEST_CASE("Backend: load takes back the artifact checked by build at warm launch", "[vk_backend][backend]") {
-  TempDir dir("chaud");
+  TempDir dir("warm");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
   const Artifact cold = build(*backend, model, shapes(12, 16));
@@ -274,7 +274,7 @@ TEST_CASE("Backend: load takes back the artifact checked by build at warm launch
 // before loading one: the store is the module's, and it keeps several artifacts.
 TEST_CASE("Backend: another instance loads the artifacts checked by build, several at once",
           "[vk_backend][backend]") {
-  TempDir dir("chaud-partage");
+  TempDir dir("warm-shared");
   auto builder = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec fp32 = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
   const ModelSpec fp16 = write_model(dir.path(), "span_fp16", span_model(true), TensorType::F16);
@@ -329,7 +329,7 @@ TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]")
   (void)require_value(backend->load(artifact));
   CHECK(require_value(vk::net::read_file(artifact.path)) == bytes);
   changed = data;
-  changed.choices.front().variant = "disparue";
+  changed.choices.front().variant = "gone";
   require_refusal(vk::net::check_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
   changed = data;
   changed.choices.pop_back();
@@ -344,7 +344,7 @@ TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]")
 
 TEST_CASE("Backend: unknown operator, cancellation and precision refused at build time",
           "[vk_backend][backend]") {
-  TempDir dir("refus");
+  TempDir dir("refusal");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   ModelBuilder m;
   m.input("x", {1, 3, 8, 8}).node("Selu", {"x"}, {"y"}).output("y");
@@ -366,7 +366,7 @@ TEST_CASE("Backend: unknown operator, cancellation and precision refused at buil
 }
 
 TEST_CASE("Backend: render device, capabilities and match", "[vk_backend][backend]") {
-  TempDir dir("appareil");
+  TempDir dir("device");
   auto backend = make_backend(dir.path());
   const BackendCaps caps = backend->capabilities();
   CHECK(caps.name == "vulkan");
@@ -422,13 +422,13 @@ TEST_CASE("Backend: adoption of the render device", "[vk_backend][backend]") {
 
 TEST_CASE("Backend: --profile-dispatches arrives through BackendInit and writes to the log (A45-08)",
           "[vk_backend][backend]") {
-  TempDir dir("profil");
+  TempDir dir("profile");
   Journal journal;
   auto backend = make_logged_backend(journal, {.cache_dir = dir.path() / "cache", .profile_dispatches = true},
                                      {.autotune = false});
   const bool half = backend->profile().target.f16_storage;
   const TensorType type = half ? TensorType::F16 : TensorType::F32;
-  const ModelSpec model = write_model(dir.path(), "span_profil", span_model(half), type);
+  const ModelSpec model = write_model(dir.path(), "span_profile", span_model(half), type);
   const Artifact artifact = build(*backend, model, shapes(20, 28));
   {
     auto engine = require_value(backend->load(artifact));
@@ -449,8 +449,8 @@ TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are pu
   TempDir dir("purge");
   const std::filesystem::path folder = dir.path() / "vulkan";
   const std::vector<std::byte> bytes(64, std::byte{7});
-  require_ok(vk::net::write_file(folder / "reseau.ajpvk", bytes));
-  CHECK(require_value(vk::net::read_file(folder / "reseau.ajpvk")) == bytes);
+  require_ok(vk::net::write_file(folder / "network.ajpvk", bytes));
+  CHECK(require_value(vk::net::read_file(folder / "network.ajpvk")) == bytes);
   std::size_t entries = 0;
   for (const auto& entry : std::filesystem::directory_iterator(folder)) {
     (void)entry;
@@ -464,29 +464,29 @@ TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are pu
     std::ofstream(folder / name) << "x";
     std::filesystem::last_write_time(folder / name, std::filesystem::file_time_type::clock::now() - age);
   };
-  touch("reseau.ajpvk.tmp-123-456", std::chrono::hours(2));
-  touch(".reseau.ajpvk.1234-5.tmp", std::chrono::hours(2));
-  touch(".autre.ajpvk.99-1.tmp", std::chrono::hours(0));
-  std::filesystem::last_write_time(folder / "reseau.ajpvk",
+  touch("network.ajpvk.tmp-123-456", std::chrono::hours(2));
+  touch(".network.ajpvk.1234-5.tmp", std::chrono::hours(2));
+  touch(".other.ajpvk.99-1.tmp", std::chrono::hours(0));
+  std::filesystem::last_write_time(folder / "network.ajpvk",
                                    std::filesystem::file_time_type::clock::now() - std::chrono::hours(48));
   CHECK(vk::net::purge_stale_temporaries(folder) == 2);
-  CHECK_FALSE(std::filesystem::exists(folder / "reseau.ajpvk.tmp-123-456"));
-  CHECK_FALSE(std::filesystem::exists(folder / ".reseau.ajpvk.1234-5.tmp"));
-  CHECK(std::filesystem::exists(folder / ".autre.ajpvk.99-1.tmp"));
-  CHECK(std::filesystem::exists(folder / "reseau.ajpvk"));
+  CHECK_FALSE(std::filesystem::exists(folder / "network.ajpvk.tmp-123-456"));
+  CHECK_FALSE(std::filesystem::exists(folder / ".network.ajpvk.1234-5.tmp"));
+  CHECK(std::filesystem::exists(folder / ".other.ajpvk.99-1.tmp"));
+  CHECK(std::filesystem::exists(folder / "network.ajpvk"));
   // A missing folder is not an error.
   CHECK(vk::net::purge_stale_temporaries(dir.path() / "absent") == 0);
 }
 
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",
           "[vk_backend][backend]") {
-  TempDir dir("porte");
+  TempDir dir("gate");
   Journal journal;
   auto backend = make_logged_backend(journal, {.cache_dir = dir.path() / "cache"},
                                      {.autotune = true, .tuner = {.warmup = 1, .passes = 1, .repeats = 1}});
   const bool half = backend->profile().target.f16_storage;
   const ModelSpec model =
-      write_model(dir.path(), "span_porte", span_model(half), half ? TensorType::F16 : TensorType::F32);
+      write_model(dir.path(), "span_gate", span_model(half), half ? TensorType::F16 : TensorType::F32);
   const Artifact artifact = build(*backend, model, shapes(12, 16));
   // The gate reports in the log when it passes, when it falls back or when it cannot be played.
   const auto gates = [&] {
@@ -565,5 +565,5 @@ TEST_CASE("Backend: reference of the kernel verdict and host copies of the tenso
   const std::vector<kirari::lower::Value> want = run_reference(graph, named);
   kirari::lower::Value got_value{.type = want[0].type, .dims = want[0].dims};
   for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
-  require_close(got_value, want[0], half ? kFp16 : kFp32, "SPAN de référence");
+  require_close(got_value, want[0], half ? kFp16 : kFp32, "reference SPAN");
 }

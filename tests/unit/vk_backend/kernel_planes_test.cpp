@@ -311,7 +311,7 @@ TEST_CASE("KernelOps: the planes of a decoded frame are read in place", "[vk_bac
 }
 
 TEST_CASE("KernelOps: a Vulkan decoded frame without sampling is copied once", "[vk_backend][kernels]") {
-  TempDir dir("copie");
+  TempDir dir("copy");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
   const ColorInfo color{
@@ -381,7 +381,7 @@ TEST_CASE("KernelOps: a host frame is uploaded once for all its reads", "[vk_bac
 }
 
 TEST_CASE("KernelOps: the frames of a batch share the ingestion's work memory", "[vk_backend][kernels]") {
-  TempDir dir("partage");
+  TempDir dir("share");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
   const ColorInfo color{

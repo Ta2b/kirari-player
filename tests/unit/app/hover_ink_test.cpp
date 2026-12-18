@@ -46,9 +46,9 @@ Seen draw(ImVec2 mouse, std::int64_t now_us) {
   ImGui::NewFrame();
   ImGui::SetNextWindowPos(ImVec2(0.0F, 0.0F));
   ImGui::SetNextWindowSize(ImVec2(600.0F, 400.0F));
-  ImGui::Begin("fenêtre", nullptr, ImGuiWindowFlags_NoDecoration);
+  ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration);
   ImGui::SetCursorScreenPos(ImVec2(100.0F, 100.0F));
-  ImGui::Button("bouton", ImVec2(300.0F, 60.0F));
+  ImGui::Button("button", ImVec2(300.0F, 60.0F));
   const ImDrawList* list = ImGui::GetWindowDrawList();
   ImGui::End();
   spread_hover_ink(now_us);

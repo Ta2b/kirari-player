@@ -29,7 +29,7 @@ TEST_CASE("OSD: ASS script", "[app][osd]") {
   SECTION("a break between each line, even empty") {
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"a", "b"}, kSize)) == "a\\Nb");
     // Found by tests/fuzz: the leading empty line disappeared.
-    CHECK(dialogue_text(osd_script(std::vector<std::string>{"", "titre"}, kSize)) == "\\Ntitre");
+    CHECK(dialogue_text(osd_script(std::vector<std::string>{"", "title"}, kSize)) == "\\Ntitle");
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"a", "", ""}, kSize)) == "a\\N\\N");
     CHECK(dialogue_text(osd_script(std::vector<std::string>{}, kSize)).empty());
   }

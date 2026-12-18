@@ -216,7 +216,7 @@ TEST_CASE("Network: coopmat_int8 variant offered on INT8 tiles and lowered with 
     with[conv] = option;
     const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, with);
     REQUIRE(got.size() == reference.size());
-    require_close(got[0], reference[0], kFp16, "coopmat_int8 contre le noyau direct");
+    require_close(got[0], reference[0], kFp16, "coopmat_int8 against the direct kernel");
   }
 }
 
@@ -266,7 +266,7 @@ TEST_CASE("Network: dot4_int8 variant offered on dot4 products and equal to the 
     const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, with);
     REQUIRE(got.size() == reference.size());
     INFO("tuning " << option.tuning[0] << " × " << option.tuning[1]);
-    require_close(got[0], reference[0], kFp16, "dot4_int8 contre le noyau direct");
+    require_close(got[0], reference[0], kFp16, "dot4_int8 against the direct kernel");
     ++tried;
   }
   CHECK(tried > 0);

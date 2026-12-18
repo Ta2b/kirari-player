@@ -34,7 +34,7 @@ constexpr int kPasses = 120;
 TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_bench]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
-  TempDir dir("kirari-drba-fused-banc");
+  TempDir dir("kirari-drba-fused-bench");
   // Like playback: the tables' choice or the deduced choice, without measurement; the dispatch profile in the
   // log. With and without cooperative matrices (--vk-no-matrix); with matrices, the playback recipe or block
   // 2 outside the strict gate (float16 sums allowed, like the tail of the native CUDA kernel); the image, or

@@ -58,8 +58,8 @@ inline std::vector<ReadingModel> reading_models(const std::filesystem::path& der
       for (const onnx::TfixRole role : {onnx::TfixRole::Encoder, onnx::TfixRole::Window}) {
         const int scale = half ? 2 : 1;
         out.push_back(
-            {std::string(role == onnx::TfixRole::Encoder ? "tfix_s2_encodeur" : "tfix_s2_fenetre") +
-                 (half ? "_demi" : ""),
+            {std::string(role == onnx::TfixRole::Encoder ? "tfix_s2_encodeur" : "tfix_s2_window") +
+                 (half ? "_half" : ""),
              require_value(onnx::derive_tfix_fused(p, derived, role, 1080 / scale, 1920 / scale, half)),
              Shape{.dims = {1, kernels::kTfixImage, 1080, 1920}}, true});
       }

@@ -57,22 +57,22 @@ TEST_CASE("Single instance: a second launch passes its video to the first, which
 
 TEST_CASE("Single instance: the activation token follows the files, readable by an older player (C34-15)",
           "[app][instance]") {
-  const std::string message = instance_message({"/a.mkv", "/b.mkv"}, "jeton-42");
+  const std::string message = instance_message({"/a.mkv", "/b.mkv"}, "token-42");
   CHECK(instance_message_files(message) == std::vector<std::string>{"/a.mkv", "/b.mkv"});
-  CHECK(instance_message_token(message) == "jeton-42");
+  CHECK(instance_message_token(message) == "token-42");
   CHECK(message.ends_with("\n\n"));  // an older player takes it as complete
   // Without a file (the icon launched again), the token goes through too.
-  const std::string alone = instance_message({}, "jeton-7");
+  const std::string alone = instance_message({}, "token-7");
   CHECK(instance_message_files(alone).empty());
-  CHECK(instance_message_token(alone) == "jeton-7");
+  CHECK(instance_message_token(alone) == "token-7");
   // Without a token, the previous message, to the byte.
   CHECK(instance_message({"/a.mkv"}) == "/a.mkv\n\n");
   CHECK(instance_message_token("/a.mkv\n\n").empty());
-  CHECK(instance_message_token("/a.mkv\n\nactivation=coupé").empty());
+  CHECK(instance_message_token("/a.mkv\n\nactivation=cut").empty());
   // Received by push_forwarded_files, the token is taken once by the window.
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
-  CHECK(push_forwarded_files({"/a.mkv"}, "jeton-9"));
-  CHECK(take_forwarded_activation() == "jeton-9");
+  CHECK(push_forwarded_files({"/a.mkv"}, "token-9"));
+  CHECK(take_forwarded_activation() == "token-9");
   CHECK(take_forwarded_activation().empty());
   SDL_Quit();
 }
@@ -82,7 +82,7 @@ TEST_CASE("Single instance: a message of more than 64 files keeps all its paths 
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
   std::vector<std::string> files;
-  for (int i = 0; i < 100; ++i) files.push_back(std::format("/saison/episode-{:03}.mkv", i));
+  for (int i = 0; i < 100; ++i) files.push_back(std::format("/season/episode-{:03}.mkv", i));
   REQUIRE(push_forwarded_files(files, {}));
   SDL_Event event{};
   int read = 0;
@@ -103,7 +103,7 @@ TEST_CASE("Single instance: two messages of 40 files received before the queue i
   // Names long enough to leave std::string's small buffer: a freed text would show.
   for (int i = 0; i < 80; ++i)
     files.push_back(
-        std::format("/saison{}/episode-{:03}-avec-un-nom-assez-long-pour-le-tas.mkv", 1 + i / 40, i));
+        std::format("/season{}/episode-{:03}-with-a-name-long-enough-for-the-heap.mkv", 1 + i / 40, i));
   REQUIRE(push_forwarded_files(std::vector(files.begin(), files.begin() + 40), {}));
   REQUIRE(push_forwarded_files(std::vector(files.begin() + 40, files.end()), {}));
   SDL_Event event{};

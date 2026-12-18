@@ -114,7 +114,7 @@ TEST_CASE("Bench: IFBlock ConvTranspose without cooperative matrices", "[.transp
   DeviceProfile profile = profile_device(*rig.context);
   profile.target = rig.target;
   const std::vector<Way> ways{
-      {"collecte", {}},
+      {"gather", {}},
       {"phases", {.transpose_conv_channels = 256, .transpose_phases = true}},
       {"conv unique", {.transpose_conv_channels = 1024}},
   };
@@ -204,7 +204,7 @@ TEST_CASE("Bench: candidates of a 3 × 3 without cooperative matrices", "[.wino_
   lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(128, 34, 60, true).bytes()));
   require_ok(lw::infer_shapes(graph));
   (void)require_value(lw::optimize(graph, {.transpose_conv_channels = 256}));
-  bench(graph, 1, "transposée 128 → 4 × 52 en Conv unique, 34 × 60");
+  bench(graph, 1, "transposed 128 → 4 × 52 as a single Conv, 34 × 60");
 }
 
 }  // namespace kirari::gpu::vk::test

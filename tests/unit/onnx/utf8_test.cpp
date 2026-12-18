@@ -84,7 +84,7 @@ TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short nam
   CHECK(kirari::onnx::ansi_safe_path(existing) == kirari::core::to_utf8(existing));
   CHECK(kirari::onnx::ansi_safe_path(to_write) == kirari::core::to_utf8(to_write));
 #endif
-  CHECK(kirari::onnx::ansi_safe_path(fs::path("C:/ascii/fichier.onnx")) == "C:/ascii/fichier.onnx");
+  CHECK(kirari::onnx::ansi_safe_path(fs::path("C:/ascii/file.onnx")) == "C:/ascii/file.onnx");
   fs::remove_all(dir);
 }
 

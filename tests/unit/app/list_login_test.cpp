@@ -47,7 +47,7 @@ TEST_CASE("Lists: the AniList token pasted alone or in its address", "[app][list
   CHECK(anilist_pasted_token("https://anilist.co/api/v2/oauth/pin#access_token=eyJ.a.b&token_type=Bearer"
                              "&expires_in=31536000") == "eyJ.a.b");
   CHECK_FALSE(anilist_pasted_token(""));
-  CHECK_FALSE(anilist_pasted_token("deux mots"));
+  CHECK_FALSE(anilist_pasted_token("two words"));
   CHECK_FALSE(anilist_pasted_token("a\"b"));
 }
 
@@ -66,7 +66,7 @@ TEST_CASE("Lists: MyAnimeList PKCE, the state recognized on return", "[app][list
   const std::string back = std::format("code=def502&state={}", login.state);
   CHECK(mal_returned_code(back, login) == "def502");
   CHECK(mal_returned_code(std::format("http://localhost:47821/kirari?{}", back), login) == "def502");
-  CHECK_FALSE(mal_returned_code("code=def502&state=autre", login));  // another login
+  CHECK_FALSE(mal_returned_code("code=def502&state=other", login));  // another login
   CHECK_FALSE(mal_returned_code(std::format("error=access_denied&state={}", login.state), login));  // refused
 
   CHECK(mal_token_body("c0de", login) ==
@@ -133,7 +133,7 @@ TEST_CASE("Lists: a change applies to the file's accounts, never to an unreadabl
   CHECK(renewed->mal->token == "m2");
   CHECK(read_list_accounts(file) == *renewed);
   // A folder in place of the file: refused on reading back, nothing is written.
-  const auto folder = dir / "dossier.tsv";
+  const auto folder = dir / "folder.tsv";
   std::filesystem::create_directories(folder);
   const auto refused = update_list_accounts(folder, [](ListAccounts& now) { now.anilist.reset(); });
   REQUIRE_FALSE(refused);
@@ -151,7 +151,7 @@ TEST_CASE("Lists: the secret goes into curl's configuration, escaped", "[app][li
   CHECK(*config ==
         "header = \"Authorization: Bearer tok\"\nheader = \"Content-Type: application/json\"\n"
         "data-raw = \"a=\\\"b\\\\\"\nrequest = \"PATCH\"\n");
-  CHECK_FALSE(curl_private_config({.url = "https://x", .bearer = "a\nurl = \"https://ailleurs\""}));
+  CHECK_FALSE(curl_private_config({.url = "https://x", .bearer = "a\nurl = \"https://elsewhere\""}));
 }
 
 TEST_CASE("Lists: the authorization page's return on 127.0.0.1", "[app][list_login]") {

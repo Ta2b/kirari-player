@@ -242,8 +242,8 @@ TEST_CASE("SourceThread: audio and subtitle packets delivered per track", "[medi
   const auto text = [](const Packet& p) {
     return std::string_view(reinterpret_cast<const char*>(p.data().data()), p.data().size());
   };
-  CHECK(text(sub_packets[0]).ends_with(",Un"));
-  CHECK(text(sub_packets[1]).ends_with(",Deux"));
+  CHECK(text(sub_packets[0]).ends_with(",One"));
+  CHECK(text(sub_packets[1]).ends_with(",Two"));
   CHECK(sub_packets[2].pts_us == 900'000);
   CHECK(sub_packets[2].duration_us == 200'000);
 }

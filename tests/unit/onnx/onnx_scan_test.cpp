@@ -30,20 +30,20 @@ TEST_CASE("scan_onnx: a fully fixed input keeps its dimensions", "[onnx][onnx]")
 }
 
 TEST_CASE("onnx_external_locations: sorted, deduplicated", "[onnx][onnx]") {
-  const std::string model = test::onnx({.external = {"poids/b.bin", "a.bin", "poids/b.bin"}});
+  const std::string model = test::onnx({.external = {"weights/b.bin", "a.bin", "weights/b.bin"}});
   const auto locations = onnx_external_locations(test::as_bytes(model));
   REQUIRE(locations);
-  CHECK(*locations == std::vector<std::string>{"a.bin", "poids/b.bin"});
+  CHECK(*locations == std::vector<std::string>{"a.bin", "weights/b.bin"});
 }
 
 TEST_CASE("onnx_external_locations: weights of an attribute subgraph", "[onnx][onnx]") {
   // NodeProto.attribute (5) → AttributeProto.g (6) → GraphProto.initializer (5).
-  const std::string subgraph = test::field(5, test::initializer("w", "branche.bin"));
+  const std::string subgraph = test::field(5, test::initializer("w", "branch.bin"));
   const std::string node = test::field(4, std::string_view("If")) + test::field(5, test::field(6, subgraph));
   const std::string model = test::field(7, test::field(1, node));
   const auto locations = onnx_external_locations(test::as_bytes(model));
   REQUIRE(locations);
-  CHECK(*locations == std::vector<std::string>{"branche.bin"});
+  CHECK(*locations == std::vector<std::string>{"branch.bin"});
 }
 
 TEST_CASE("scan_onnx: refusal of a malformed ONNX", "[onnx][onnx]") {
@@ -67,18 +67,18 @@ TEST_CASE("onnx_external_locations: a location that is not UTF-8 is refused", "[
 }
 
 TEST_CASE("is_safe_location: a weight stays under the model's folder", "[onnx][onnx]") {
-  CHECK(is_safe_location("poids/a.bin"));
+  CHECK(is_safe_location("weights/a.bin"));
   CHECK(is_safe_location("a.bin"));
   CHECK_FALSE(is_safe_location(""));
   CHECK_FALSE(is_safe_location("/etc/passwd"));
-  CHECK_FALSE(is_safe_location("../voisin.bin"));
-  CHECK_FALSE(is_safe_location("poids/../../voisin.bin"));
-  CHECK_FALSE(is_safe_location("C:poids.bin"));
-  CHECK_FALSE(is_safe_location("poids\\a.bin"));
+  CHECK_FALSE(is_safe_location("../neighbour.bin"));
+  CHECK_FALSE(is_safe_location("weights/../../neighbour.bin"));
+  CHECK_FALSE(is_safe_location("C:weights.bin"));
+  CHECK_FALSE(is_safe_location("weights\\a.bin"));
   CHECK_FALSE(is_safe_location("\xff.bin"));  // not UTF-8: refused, never an exception
   // Names Windows reads differently: refused everywhere, the same model must be refused on all systems.
-  for (const char* hostile : {"CON", "con", "NUL.bin", "poids/aux.txt", "COM1", "lpt9.dat", "poids./a.bin",
-                              "a.bin.", "a.bin ", "poids /a.bin"}) {
+  for (const char* hostile : {"CON", "con", "NUL.bin", "weights/aux.txt", "COM1", "lpt9.dat",
+                              "weights./a.bin", "a.bin.", "a.bin ", "weights /a.bin"}) {
     CAPTURE(hostile);
     CHECK_FALSE(is_safe_location(hostile));
   }
@@ -89,7 +89,7 @@ TEST_CASE("is_safe_location: a weight stays under the model's folder", "[onnx][o
 
 TEST_CASE("C04-03: a location that Windows cannot open is refused everywhere", "[onnx][onnx]") {
   for (const char* hostile :
-       {"poids?.bin", "a|b.bin", "a<b>.bin", "tab\t.bin", "a*.bin", "a\"b.bin", "CON .bin", "CONIN$",
+       {"weights?.bin", "a|b.bin", "a<b>.bin", "tab\t.bin", "a*.bin", "a\"b.bin", "CON .bin", "CONIN$",
         "conout$.bin", "COM\xC2\xB9.bin", "lpt\xC2\xB3", "x/COM\xC2\xB2"}) {
     CAPTURE(hostile);
     CHECK_FALSE(is_safe_location(hostile));
@@ -97,5 +97,5 @@ TEST_CASE("C04-03: a location that Windows cannot open is refused everywhere", "
   CHECK(
       is_safe_location("com\xC2\xB9"
                        "0.bin"));  // COM¹0 is not a device
-  CHECK(is_safe_location("poids-1.bin"));
+  CHECK(is_safe_location("weights-1.bin"));
 }

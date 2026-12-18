@@ -11,20 +11,20 @@ TEST_CASE("parse_srt: numbers, CRLF, BOM and exact timestamps", "[srt]") {
       "\xEF\xBB\xBF"
       "1\r\n"
       "00:00:01,500 --> 00:00:03,250\r\n"
-      "Première ligne\r\n"
-      "<i>seconde</i>\r\n"
+      "First line\r\n"
+      "<i>second</i>\r\n"
       "\r\n"
       "2\r\n"
       "01:02:03.004 --> 01:02:04.000 X1:10 X2:20\r\n"
-      "Fin\r\n");
+      "End\r\n");
   REQUIRE(cues);
   REQUIRE(cues->size() == 2);
   CHECK((*cues)[0].start_us == 1'500'000);
   CHECK((*cues)[0].end_us == 3'250'000);
-  CHECK((*cues)[0].text == "Première ligne\n<i>seconde</i>");
+  CHECK((*cues)[0].text == "First line\n<i>second</i>");
   CHECK((*cues)[1].start_us == ((1 * 60 + 2) * 60 + 3) * 1'000'000LL + 4'000);
   CHECK((*cues)[1].end_us == ((1 * 60 + 2) * 60 + 4) * 1'000'000LL);
-  CHECK((*cues)[1].text == "Fin");
+  CHECK((*cues)[1].text == "End");
 }
 
 TEST_CASE("parse_srt: optional numbers, extra blank lines, empty file", "[srt]") {
@@ -92,7 +92,7 @@ TEST_CASE("parse_srt: refuses an out-of-range or malformed timestamp, with the l
   CHECK(short_millis->front().start_us == 1'005'000);
   CHECK_FALSE(parse_srt("00:00:01,000 -> 00:00:02,000\nA\n"));       // arrow
   CHECK_FALSE(parse_srt("00:00:01,000 --> 00:00:02,000junk\nA\n"));  // sequence stuck together
-  CHECK_FALSE(parse_srt("Bonjour\n"));
+  CHECK_FALSE(parse_srt("Hello\n"));
   CHECK_FALSE(parse_srt("1\n"));
 }
 
@@ -109,36 +109,36 @@ TEST_CASE("srt_text_to_ass: a run of \"<\" without a tag stays linear", "[srt]")
 TEST_CASE("srt_text_to_ass: styles, line breaks and ASS blocks", "[srt]") {
   CHECK(srt_text_to_ass("<i>a</i> <B>b</B> <u>c</u> <s>d</s>") ==
         "{\\i1}a{\\i0} {\\b1}b{\\b0} {\\u1}c{\\u0} {\\s1}d{\\s0}");
-  CHECK(srt_text_to_ass("un\ndeux\r\ntrois") == "un\\Ndeux\\Ntrois");
-  CHECK(srt_text_to_ass("{\\an8}en haut") == "{\\an8}en haut");
-  CHECK(srt_text_to_ass("je <3 les sous-titres") == "je <3 les sous-titres");
+  CHECK(srt_text_to_ass("one\ntwo\r\nthree") == "one\\Ntwo\\Nthree");
+  CHECK(srt_text_to_ass("{\\an8}at the top") == "{\\an8}at the top");
+  CHECK(srt_text_to_ass("I <3 subtitles") == "I <3 subtitles");
   CHECK(srt_text_to_ass("a < b > c") == "a < b > c");
-  CHECK(srt_text_to_ass("<i>pas fermée") == "{\\i1}pas fermée");
+  CHECK(srt_text_to_ass("<i>not closed") == "{\\i1}not closed");
 }
 
 // A {…} block without a tag is a comment for libass, so the text would disappear.
 TEST_CASE("srt_text_to_ass: text braces are escaped, those of ASS tags pass", "[srt]") {
-  CHECK(srt_text_to_ass("{Soupir} Bonjour") == "\\{Soupir} Bonjour");
-  CHECK(srt_text_to_ass("{\\an8}en haut {musique}") == "{\\an8}en haut \\{musique}");
-  CHECK(srt_text_to_ass("fin {") == "fin \\{");
+  CHECK(srt_text_to_ass("{Sigh} Hello") == "\\{Sigh} Hello");
+  CHECK(srt_text_to_ass("{\\an8}at the top {music}") == "{\\an8}at the top \\{music}");
+  CHECK(srt_text_to_ass("end {") == "end \\{");
 }
 
 // An SRT whose lines only end with '\r' reads like the others.
 TEST_CASE("parse_srt: '\\r' line endings alone and mixed", "[srt]") {
   for (const char* text :
-       {"1\r00:00:01,000 --> 00:00:03,000\rBonjour\rtoi\r\r2\r00:00:04,000 --> 00:00:05,000\rFin\r",
-        "1\r\n00:00:01,000 --> 00:00:03,000\nBonjour\rtoi\r\n\n2\n00:00:04,000 --> 00:00:05,000\rFin"}) {
+       {"1\r00:00:01,000 --> 00:00:03,000\rHello\ryou\r\r2\r00:00:04,000 --> 00:00:05,000\rEnd\r",
+        "1\r\n00:00:01,000 --> 00:00:03,000\nHello\ryou\r\n\n2\n00:00:04,000 --> 00:00:05,000\rEnd"}) {
     const auto cues = parse_srt(text);
     REQUIRE(cues);
     REQUIRE(cues->size() == 2);
-    CHECK((*cues)[0].text == "Bonjour\ntoi");
-    CHECK((*cues)[1].text == "Fin");
+    CHECK((*cues)[0].text == "Hello\nyou");
+    CHECK((*cues)[1].text == "End");
   }
 }
 
 TEST_CASE("srt_text_to_ass: colors and fonts, restored at closing", "[srt]") {
   CHECK(srt_text_to_ass("<font color=\"#FF8000\">orange</font>") == "{\\c&H0080FF&}orange{\\c}");
-  CHECK(srt_text_to_ass("<font color=red>rouge</font>") == "{\\c&H0000FF&}rouge{\\c}");
+  CHECK(srt_text_to_ass("<font color=red>red</font>") == "{\\c&H0000FF&}red{\\c}");
   CHECK(srt_text_to_ass("<font face='Noto Sans' size=\"20\">x</font>") == "{\\fnNoto Sans\\fs20}x{\\fn\\fs}");
   // The HTML scale 1 to 7 becomes readable sizes, beyond that bounded points.
   CHECK(srt_text_to_ass("<font size=\"3\">x</font>") == "{\\fs16}x{\\fs}");
@@ -154,7 +154,7 @@ TEST_CASE("srt_text_to_ass: colors and fonts, restored at closing", "[srt]") {
   CHECK(srt_text_to_ass("<font color=\"#0000FF\">b<font color=\"#00FF00\">v</font>b</font>") ==
         "{\\c&HFF0000&}b{\\c&H00FF00&}v{\\c&HFF0000&}b{\\c}");
   // Unreadable color: the tag is recognized, without effect.
-  CHECK(srt_text_to_ass("<font color=\"bleu-roi\">x</font>") == "x");
+  CHECK(srt_text_to_ass("<font color=\"royal-blue\">x</font>") == "x");
 }
 
 TEST_CASE("text_track_header: a Default style and an event format", "[srt]") {

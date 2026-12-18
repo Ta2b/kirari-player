@@ -76,7 +76,7 @@ TEST_CASE("Demuxer: tracks with language, title, codec and flags", "[media][demu
 
   CHECK(tracks[3].kind == TrackKind::Subtitle);
   CHECK(tracks[3].codec == "ass");
-  CHECK(tracks[3].title == "Complets");
+  CHECK(tracks[3].title == "Full");
   CHECK(tracks[3].is_default);
   CHECK_FALSE(tracks[3].forced);
   CHECK(as_text(tracks[3].parameters->extradata()).starts_with("[Script Info]"));
@@ -98,7 +98,7 @@ TEST_CASE("Demuxer: chapters and duration in microseconds", "[media][demuxer]") 
   REQUIRE(chapters.size() == 3);
   CHECK(chapters[0].start_us == 0);
   CHECK(chapters[0].end_us == 400'000);
-  CHECK(chapters[1].title == "Partie A");
+  CHECK(chapters[1].title == "Part A");
   CHECK(chapters[2].start_us == 800'000);
   CHECK(chapters[2].end_us == 1'200'000);
   CHECK(demuxer.duration_us() == 1'200'000);
@@ -107,7 +107,7 @@ TEST_CASE("Demuxer: chapters and duration in microseconds", "[media][demuxer]") 
 }
 
 TEST_CASE("Demuxer: repeated chapters discarded, at most a thousand kept (A35-02)", "[media][demuxer]") {
-  test::ClipSpec spec{.name = "chapitres-nombreux.mkv", .frames = 5};
+  test::ClipSpec spec{.name = "many-chapters.mkv", .frames = 5};
   for (int i = 0; i < 1500; ++i) spec.chapters.push_back({.start_ms = i, .end_ms = i + 1, .title = "c"});
   spec.chapters.push_back({.start_ms = 3, .end_ms = 4, .title = "c"});  // a duplicate
   Demuxer demuxer = open_clip(spec);
@@ -116,7 +116,7 @@ TEST_CASE("Demuxer: repeated chapters discarded, at most a thousand kept (A35-02
 
 TEST_CASE("Demuxer: a video size outside any source is refused at open (A35-06)", "[media][demuxer]") {
   const auto opened =
-      Demuxer::open(test::require_clip({.name = "trop-large.mkv", .width = 8320, .height = 16, .frames = 1}));
+      Demuxer::open(test::require_clip({.name = "too-wide.mkv", .width = 8320, .height = 16, .frames = 1}));
   REQUIRE_FALSE(opened);
   CHECK(opened.error().code == RefusalCode::FormatUnsupported);
 }
@@ -141,7 +141,7 @@ TEST_CASE("Demuxer: packets timestamped in microseconds, track by track", "[medi
   REQUIRE(by_track[3].size() == 2);
   CHECK(by_track[3][0]->pts_us == 100'000);
   CHECK(by_track[3][0]->duration_us == 500'000);
-  CHECK(as_text(by_track[3][1]->data()).ends_with("Au revoir"));
+  CHECK(as_text(by_track[3][1]->data()).ends_with("Goodbye"));
   CHECK(by_track[4].size() == 1);
   CHECK(by_track.count(5) == 0);  // an attachment has no packet
 }
@@ -347,7 +347,7 @@ struct ChangeDirectory {
 // FFmpeg reads "Re:" as a protocol; the path is absolute and prefixed with "file:".
 TEST_CASE("Demuxer: a relative path containing \":\" opens", "[media][demuxer]") {
   const std::filesystem::path clip = test::require_clip(test::seek_clip());
-  const std::filesystem::path dir = clip.parent_path() / "deux-points";
+  const std::filesystem::path dir = clip.parent_path() / "colon";
   std::filesystem::create_directories(dir);
   std::filesystem::copy_file(clip, dir / "Re:Zero - 01.mkv",
                              std::filesystem::copy_options::overwrite_existing);
@@ -356,7 +356,7 @@ TEST_CASE("Demuxer: a relative path containing \":\" opens", "[media][demuxer]")
   INFO((demuxer ? std::string() : demuxer.error().detail));
   REQUIRE(demuxer.has_value());
   CHECK_FALSE(demuxer->tracks().empty());
-  auto url = Demuxer::open("http://exemple.invalide/x.mkv");  // not a URL: a file name not found
+  auto url = Demuxer::open("http://example.invalid/x.mkv");  // not a URL: a file name not found
   CHECK_FALSE(url);
 }
 #endif
@@ -364,7 +364,7 @@ TEST_CASE("Demuxer: a relative path containing \":\" opens", "[media][demuxer]")
 // A side video track outside the bounds is set aside, the file stays readable.
 TEST_CASE("Demuxer: an additional video track outside the bounds is discarded, not the file",
           "[media][demuxer]") {
-  test::ClipSpec spec{.name = "video-annexe.mkv", .frames = 5};
+  test::ClipSpec spec{.name = "side-video.mkv", .frames = 5};
   spec.extra_videos.emplace_back(16384, 64);
   Demuxer demuxer = open_clip(spec);
   int videos = 0;
@@ -378,9 +378,9 @@ TEST_CASE("Demuxer: an additional video track outside the bounds is discarded, n
 TEST_CASE("Demuxer: track titles are bounded and cleaned", "[media][demuxer]") {
   std::string long_title;
   for (int i = 0; i < 400; ++i) long_title += "é";  // 800 bytes
-  test::ClipSpec spec{.name = "titres-hostiles.mkv", .frames = 5};
+  test::ClipSpec spec{.name = "hostile-titles.mkv", .frames = 5};
   spec.audio.push_back({.language = "jpn", .title = long_title});
-  spec.audio.push_back({.language = "eng", .title = "Ligne 1\nLigne 2\t##x"});
+  spec.audio.push_back({.language = "eng", .title = "Line 1\nLine 2\t##x"});
   Demuxer demuxer = open_clip(spec);
   std::vector<std::string> titles;
   for (const TrackInfo& track : demuxer.tracks())
@@ -388,12 +388,12 @@ TEST_CASE("Demuxer: track titles are bounded and cleaned", "[media][demuxer]") {
   REQUIRE(titles.size() == 2);
   CHECK(titles[0].size() <= 256);
   CHECK(titles[0].size() % 2 == 0);  // not in the middle of an "é" (2 bytes)
-  CHECK(titles[1] == "Ligne 1 Ligne 2 ##x");
+  CHECK(titles[1] == "Line 1 Line 2 ##x");
 }
 
 // Only fonts are copied; side reads describe none.
 TEST_CASE("Demuxer: attachments that are not fonts are not copied", "[media][demuxer]") {
-  test::ClipSpec spec{.name = "pieces-jointes.mkv", .frames = 5};
+  test::ClipSpec spec{.name = "attachments.mkv", .frames = 5};
   spec.attachments.push_back({.filename = "Police.ttf", .mime_type = "font/ttf", .data = test::kFontBytes});
   spec.attachments.push_back(
       {.filename = "notes.txt", .mime_type = "text/plain", .data = std::string(4096, 'x')});
@@ -432,7 +432,7 @@ TEST_CASE("Demuxer: a seek beyond the announced duration, but within the file, s
   std::memcpy(&bits, &short_duration, sizeof bits);
   for (int i = 0; i < 8; ++i)
     bytes[at + 3 + static_cast<std::size_t>(i)] = static_cast<char>(bits >> (56 - 8 * i));
-  const std::filesystem::path patched = clip.parent_path() / "duree-courte.mkv";
+  const std::filesystem::path patched = clip.parent_path() / "short-duration.mkv";
   std::ofstream(patched, std::ios::binary | std::ios::trunc)
       .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
   Demuxer demuxer = [&] {

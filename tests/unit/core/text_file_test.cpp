@@ -27,12 +27,12 @@ fs::path scratch(const std::string& name) {
 
 TEST_CASE("Text files: whole read and atomic replacement", "[text_file]") {
   const fs::path dir = scratch("text-files");
-  const fs::path path = dir / "neuf" / "fichier.toml";
-  REQUIRE(write_text_atomically(path, "un"));
-  REQUIRE(write_text_atomically(path, "deux\n"));
+  const fs::path path = dir / "new" / "file.toml";
+  REQUIRE(write_text_atomically(path, "one"));
+  REQUIRE(write_text_atomically(path, "two\n"));
   auto text = read_text_file(path);
   REQUIRE(text);
-  CHECK(*text == "deux\n");
+  CHECK(*text == "two\n");
   CHECK(std::distance(fs::directory_iterator(path.parent_path()), fs::directory_iterator{}) == 1);
 
   auto missing = read_text_file(dir / "absent");
@@ -48,14 +48,14 @@ TEST_CASE("Text files: whole read and atomic replacement", "[text_file]") {
   CHECK_FALSE(*absent);
   auto present = read_text_file_if_present(path);
   REQUIRE(present);
-  CHECK(*present == std::optional<std::string>{"deux\n"});
+  CHECK(*present == std::optional<std::string>{"two\n"});
   CHECK_FALSE(read_text_file_if_present(dir));
-  auto under_file = read_text_file_if_present(path / "sous-fichier");
+  auto under_file = read_text_file_if_present(path / "sub-file");
   REQUIRE(under_file);
   CHECK_FALSE(*under_file);
   // A directory instead of the file: the rename fails, nothing is left behind.
-  fs::create_directories(dir / "dossier");
-  auto blocked = write_text_atomically(dir / "dossier", "x");
+  fs::create_directories(dir / "folder");
+  auto blocked = write_text_atomically(dir / "folder", "x");
   REQUIRE_FALSE(blocked);
   CHECK(blocked.error().code == RefusalCode::FileUnwritable);
   CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator{}) == 2);

@@ -32,7 +32,7 @@ constexpr std::array<std::string_view, 4> kLow{"coopmat_acc16", "direct_f16p", "
 void measure(NetRig& rig, const std::string& name, const std::filesystem::path& onnx,
              const kirari::lower::Dims& shape) {
   if (!std::filesystem::exists(onnx)) {
-    std::cout << name << " : modèle absent\n";
+    std::cout << name << ": model missing\n";
     return;
   }
   const vk::net::BuildRequest request{
@@ -40,7 +40,7 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
   const kirari::lower::Graph graph = require_value(vk::net::prepare_graph(request, rig.target));
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
   std::vector<std::vector<vk::net::KernelChoice>> sets{reference};
-  std::vector<std::string> labels{"noyaux de référence"};
+  std::vector<std::string> labels{"reference kernels"};
   for (const std::string_view variant : kLow) {
     std::vector<vk::net::KernelChoice> low = reference;
     std::size_t layers = 0;

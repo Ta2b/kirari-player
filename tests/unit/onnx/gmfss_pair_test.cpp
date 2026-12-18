@@ -77,8 +77,8 @@ TEST_CASE("native GMFSS: the pair's manifest is read back, a damaged manifest is
     return cut;
   };
   CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));                // the pair is missing
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));             // one piece too many
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));                      // unknown field
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece too-many.onnx\n"));            // one piece too many
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "unknown 1\n"));                      // unknown field
   CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx") + "piece .\n"));  // not a file
   // The first version, which named a flow for TensorRT, is no longer read: the manifest is redone.
   std::string first = text;
@@ -128,9 +128,9 @@ TEST_CASE("native GMFSS: the manifest is derived next to the pair, the old flow 
       kirari::test::scratch_root() / std::format("kirari-gmfss-pair-{}", std::random_device{}());
   std::filesystem::create_directories(dir);
   const std::filesystem::path pair = dir / "pair-640x384-0123456789abcdef.onnx";
-  std::ofstream(pair, std::ios::binary) << "poids";
+  std::ofstream(pair, std::ios::binary) << "bytes";
   const std::filesystem::path old_flow = dir / "pair-640x384-0123456789abcdef-natif1-384x640-aaaa-flow.onnx";
-  std::ofstream(old_flow, std::ios::binary) << "flot";
+  std::ofstream(old_flow, std::ios::binary) << "flow";
   const auto derived = derive_gmfss_pair(pair, 384, 640);
   REQUIRE(derived);
   CHECK(derived->parent_path() == dir);

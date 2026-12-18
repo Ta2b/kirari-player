@@ -225,7 +225,7 @@ TEST_CASE("AudioPlayer: volume applied, or refused outside 0 to 2", "[audio][pla
 TEST_CASE("AudioPlayer: track without a decoder refused, its packets give back their place",
           "[audio][player]") {
   Rig rig;
-  rig.player->handle(AudioTrack{.codec = {.codec = "inexistant"}});
+  rig.player->handle(AudioTrack{.codec = {.codec = "nonexistent"}});
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioCodecUnavailable);
   rig.player->handle(AudioPacket{.data = {1, 2, 3, 4}, .pts_us = 0});
@@ -406,7 +406,7 @@ TEST_CASE("AudioPlayer: the new track opens only with its epoch (A16-06)", "[aud
   const std::int64_t queued = rig.queued_us();
   REQUIRE(queued > 0);
   // Set before the Flush: the old decoder keeps its packets, the new track waits for epoch 1.
-  rig.player->handle(AudioTrack{.codec = {.codec = "inexistant"}, .from_epoch = 1});
+  rig.player->handle(AudioTrack{.codec = {.codec = "nonexistent"}, .from_epoch = 1});
   CHECK(rig.refusals.empty());
   AudioPacket old = clip.packets.back();
   old.epoch = 0;

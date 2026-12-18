@@ -81,7 +81,7 @@ TEST_CASE("Sum of a residual and readers of a weight", "[onnx]") {
   CHECK(onnx_sum_of(view, "c2", "s") == nullptr);  // c2 has two readers
   CHECK(onnx_convs_of(view, "w", "b", "Conv").size() == 1);
   CHECK(onnx_convs_of(view, "w", "b", "ConvTranspose").empty());
-  CHECK(onnx_convs_of(view, "w", "autre", "Conv").empty());  // the bias is not its own
+  CHECK(onnx_convs_of(view, "w", "other", "Conv").empty());  // the bias is not its own
 }
 
 }  // namespace kirari::onnx

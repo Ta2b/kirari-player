@@ -15,12 +15,12 @@ std::string_view text_of(std::span<const std::byte> bytes) {
 }
 
 TEST_CASE("mov_text: the text behind its length, without the style boxes", "[app][subs]") {
-  // "Salut" (5 bytes), then a "styl" style box the module does not read.
-  constexpr std::array kPacket{std::byte{0},   std::byte{5},   std::byte{'S'}, std::byte{'a'},
-                               std::byte{'l'}, std::byte{'u'}, std::byte{'t'}, std::byte{0},
+  // "Hello" (5 bytes), then a "styl" style box the module does not read.
+  constexpr std::array kPacket{std::byte{0},   std::byte{5},   std::byte{'H'}, std::byte{'e'},
+                               std::byte{'l'}, std::byte{'l'}, std::byte{'o'}, std::byte{0},
                                std::byte{0},   std::byte{0},   std::byte{10},  std::byte{'s'},
                                std::byte{'t'}, std::byte{'y'}, std::byte{'l'}};
-  CHECK(text_of(mov_text_payload(kPacket)) == "Salut");
+  CHECK(text_of(mov_text_payload(kPacket)) == "Hello");
   // A length past the packet (cut packet): what remains; too short: nothing.
   constexpr std::array kCut{std::byte{0}, std::byte{9}, std::byte{'O'}, std::byte{'k'}};
   CHECK(text_of(mov_text_payload(kCut)) == "Ok");

@@ -64,9 +64,9 @@ TEST_CASE("Without builder steps, only the start and end marks serve as a floor"
   BuildProgress progress(100.0, 0);
   progress.marker(0.10F, "import");
   CHECK(progress.fraction(kS) == 0.10F);
-  progress.marker(0.85F, "mesure du temps");  // a marker in the middle: ignored
+  progress.marker(0.85F, "timing");  // a marker in the middle: ignored
   CHECK(progress.fraction(kS) == 0.10F);
-  progress.marker(1.0F, "terminé");  // 99% at most before the result
+  progress.marker(1.0F, "done");  // 99% at most before the result
   CHECK(progress.fraction(kS) == 0.99F);
 }
 

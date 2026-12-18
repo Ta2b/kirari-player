@@ -132,7 +132,7 @@ TEST_CASE("CUDA backend: an \".artcnn\" copy that is not ArtCNN is refused at bu
   const fs::path missing = scratch.root / "absent.artcnn";
   CHECK_FALSE(
       loaded.backend->build({.id = "a", .onnx_path = missing, .sha256 = "0"}, fixed(64, 64), progress));
-  const fs::path other = scratch.root / "autre.artcnn";
+  const fs::path other = scratch.root / "other.artcnn";
   fs::copy_file(fs::path(KIRARI_ARTCNN_MODEL_DIR) / "ArtCNN-LICENSE.txt", other);
   const auto refused =
       loaded.backend->build({.id = "b", .onnx_path = other, .sha256 = "0"}, fixed(64, 64), progress);

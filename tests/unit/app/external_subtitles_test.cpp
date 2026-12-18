@@ -28,7 +28,7 @@ TEST_CASE("External subtitles: the video's name, followed by nothing or a dot", 
   touch(dir / "Episode 01.fr.srt");
   touch(dir / "Episode 01.ASS");
   touch(dir / "Episode 010.srt");  // another episode
-  touch(dir / "Autre.srt");
+  touch(dir / "Other.srt");
   touch(dir / "Episode 01.txt");
 
   const auto found = find_external_subtitles(dir / "Episode 01.mkv");

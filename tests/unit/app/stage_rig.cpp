@@ -225,7 +225,7 @@ std::expected<gpu::PairScores, Refusal> FakeBackend::scores_now(const gpu::Tenso
 
 std::expected<std::uint64_t, Refusal> FakeBackend::scores_start(const gpu::Tensor& a, const gpu::Tensor& b) {
   const std::scoped_lock lock(mutex_);
-  if (!ahead_) return refuse(RefusalCode::FormatUnsupported, "scores_start : absent de ce backend");
+  if (!ahead_) return refuse(RefusalCode::FormatUnsupported, "scores_start: missing from this backend");
   const gpu::PairScores scores = scores_of(a, b);
   push(std::format("scores_start {} {}", scores.left.value, scores.right.value));
   tickets_[next_ticket_] = scores;
@@ -236,7 +236,7 @@ std::expected<gpu::PairScores, Refusal> FakeBackend::scores_take(std::uint64_t t
   const std::scoped_lock lock(mutex_);
   if (refuse_take_) return refuse(RefusalCode::VendorCallFailed, "scores_take: refused");
   const auto found = tickets_.find(ticket);
-  if (found == tickets_.end()) return refuse(RefusalCode::SequenceOrder, "scores_take : ticket inconnu");
+  if (found == tickets_.end()) return refuse(RefusalCode::SequenceOrder, "scores_take: unknown ticket");
   const gpu::PairScores scores = found->second;
   tickets_.erase(found);
   push("scores_take");

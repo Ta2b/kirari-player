@@ -17,7 +17,7 @@ TEST_CASE("Found credits are kept per video", "[app][themes]") {
   std::filesystem::create_directories(dir);
   const std::filesystem::path store = dir / "themes.tsv";
   const std::filesystem::path video = dir / "Épisode 01.mkv";
-  std::ofstream(video) << "vidéo";
+  std::ofstream(video) << "video";
 
   CHECK_FALSE(cached_themes(store, video));
   const EpisodeThemes found{.opening = ThemeRange{.start_us = 1'000'000, .end_us = 91'000'000}};
@@ -29,7 +29,7 @@ TEST_CASE("Found credits are kept per video", "[app][themes]") {
   REQUIRE(none);
   CHECK_FALSE(none->opening);
 
-  std::ofstream(video) << "une autre vidéo, plus longue";  // replaced: another size
+  std::ofstream(video) << "another video, longer";  // replaced: another size
   CHECK_FALSE(cached_themes(store, video));
   std::filesystem::remove_all(dir);
 }
@@ -40,7 +40,7 @@ TEST_CASE("A fruitless comparison is not kept for the neighbouring episode", "[a
   std::filesystem::create_directories(dir);
   const std::filesystem::path store = dir / "themes.tsv";
   const std::filesystem::path episode2 = dir / "Épisode 02.mkv";
-  std::ofstream(episode2) << "vidéo";
+  std::ofstream(episode2) << "video";
 
   // Episode 1, without an opening, finds nothing in common with episode 2: episode 2 is still to be searched.
   REQUIRE(remember_neighbour_themes(store, episode2, EpisodeThemes{}));
@@ -62,7 +62,7 @@ TEST_CASE("An interrupted search keeps what it found, and its gaps remain to be 
   std::filesystem::create_directories(dir);
   const std::filesystem::path store = dir / "themes.tsv";
   const std::filesystem::path video = dir / "Épisode 01.mkv";
-  std::ofstream(video) << "vidéo";
+  std::ofstream(video) << "video";
 
   // The opening found, the video closed before the ends: reopened, the opening is given, the ending still
   // searched.
@@ -90,7 +90,7 @@ TEST_CASE("An unreadable credits memory is not rewritten", "[app][themes]") {
   const std::filesystem::path store = dir / "themes.tsv";
   std::filesystem::create_directories(store);
   const std::filesystem::path video = dir / "Épisode 01.mkv";
-  std::ofstream(video) << "vidéo";
+  std::ofstream(video) << "video";
   const auto refused = remember_themes(
       store, video, EpisodeThemes{.opening = ThemeRange{.start_us = 0, .end_us = 90'000'000}});
   REQUIRE_FALSE(refused);

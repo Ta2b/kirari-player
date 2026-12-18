@@ -34,7 +34,7 @@ TEST_CASE("ErrorFolder: at most five new lines per second, the rest is counted",
                                           start + std::chrono::milliseconds(10 * i))
                                     .size());
   CHECK(written == ErrorFolder::kMaxLinesPerSecond);
-  const auto after = folder.push("autre", start + std::chrono::seconds(3));
+  const auto after = folder.push("other", start + std::chrono::seconds(3));
   REQUIRE(after.size() == 2);
   CHECK(after[0].find("omitted") != std::string::npos);
 }

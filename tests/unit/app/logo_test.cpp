@@ -14,7 +14,7 @@ TEST_CASE("the embedded logo decodes as 256 × 256 RGBA", "[logo]") {
 }
 
 TEST_CASE("bytes that are not a PNG give no image", "[logo]") {
-  CHECK_FALSE(decode_png("pas un png").has_value());
+  CHECK_FALSE(decode_png("not a png").has_value());
   CHECK_FALSE(decode_png({}).has_value());
 }
 

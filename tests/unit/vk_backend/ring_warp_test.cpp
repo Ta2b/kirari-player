@@ -135,7 +135,7 @@ TEST_CASE("KernelOps: the warp writes the ring slot to the code of write_ring",
 }
 
 TEST_CASE("KernelOps: named refusals of the warp into the slot", "[vk_backend][kernels][ring]") {
-  TempDir dir("ring-warp-refus");
+  TempDir dir("ring-warp-refusal");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   auto image = vk::StorageImage::create(backend->context(), backend->memory(), kWidth, kHeight);

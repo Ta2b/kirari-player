@@ -12,7 +12,7 @@ TEST_CASE("Pre-analysis: no shots to read for an HDR source without native grade
   settings.hdr_native = false;
   settings.flash_guard = false;
   ShotWork work;
-  open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
+  open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.source_hdr = true});
   CHECK(work.current.probe == nullptr);
   CHECK(work.current.timeline == nullptr);
 }
@@ -22,7 +22,7 @@ TEST_CASE("Pre-analysis: nothing without grade or limiter", "[app][shots]") {
   settings.grade = false;
   settings.flash_guard = false;
   ShotWork work;
-  open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{});
+  open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{});
   CHECK(work.current.probe == nullptr);
   CHECK(work.current.timeline == nullptr);
 }
@@ -35,12 +35,12 @@ TEST_CASE("Pre-analysis: without grade, it starts when interpolation reads the s
   settings.rife_factor = 2;
   ShotWork work;
   work.shot_cuts = true;
-  open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
+  open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.source_hdr = true});
   REQUIRE(work.current.probe != nullptr);  // it will fail on this file, without disturbing playback
   CHECK(work.current.timeline != nullptr);
   // Neither grade nor interpolation: it stops.
   settings.rife_factor = 0;
-  open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true});
+  open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.source_hdr = true});
   CHECK(work.current.probe == nullptr);
 }
 
@@ -50,7 +50,7 @@ TEST_CASE("Pre-analysis: the limiter starts it everywhere", "[app][shots]") {
   settings.grade = false;
   settings.flash_guard = true;
   ShotWork hdr_source;
-  open_shots(hdr_source, "inexistant.mkv", settings, 0, ShotOutput{.source_hdr = true, .hdr_output = true});
+  open_shots(hdr_source, "nonexistent.mkv", settings, 0, ShotOutput{.source_hdr = true, .hdr_output = true});
   CHECK(hdr_source.current.probe != nullptr);
 }
 
@@ -62,15 +62,15 @@ TEST_CASE("Pre-analysis: with HDR output, only with the flash limiter", "[app][s
   settings.hdr_native = true;
   settings.flash_guard = false;
   ShotWork work;
-  open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = true});
+  open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.hdr_output = true});
   CHECK(work.current.probe == nullptr);
   settings.flash_guard = true;
-  open_shots(work, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = true});
+  open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.hdr_output = true});
   CHECK(work.current.probe != nullptr);
   // In SDR output, the curve follows the shot: the analysis starts without the limiter.
   settings.flash_guard = false;
   ShotWork sdr;
-  open_shots(sdr, "inexistant.mkv", settings, 0, ShotOutput{.hdr_output = false});
+  open_shots(sdr, "nonexistent.mkv", settings, 0, ShotOutput{.hdr_output = false});
   CHECK(sdr.current.probe != nullptr);
 }
 

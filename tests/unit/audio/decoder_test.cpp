@@ -97,7 +97,7 @@ TEST_CASE("AudioDecoder: AC-3 opens with dynamic range compression off and decod
 }
 
 TEST_CASE("AudioDecoder: unknown or non-audio codec refused", "[audio][decoder]") {
-  const auto unknown = AudioDecoder::open({.codec = "inexistant"}, {});
+  const auto unknown = AudioDecoder::open({.codec = "nonexistent"}, {});
   REQUIRE_FALSE(unknown);
   CHECK(unknown.error().code == RefusalCode::AudioCodecUnavailable);
   const auto video = AudioDecoder::open({.codec = "h264"}, {});

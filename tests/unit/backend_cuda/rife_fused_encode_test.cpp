@@ -306,11 +306,11 @@ TEST_CASE("Native RIFE: two complete tunings render the same bytes",
   constexpr int w = 640;
   std::array<std::vector<std::uint16_t>, 2> runs;
   for (std::size_t run = 0; run < runs.size(); ++run) {
-    const fs::path dir = kirari::test::scratch_root() / ("kirari-rife-reglage-" + std::to_string(run));
+    const fs::path dir = kirari::test::scratch_root() / ("kirari-rife-tuning-" + std::to_string(run));
     fs::remove_all(dir);
     if (run > 0) {
       // The engines of the first pass, without its native RIFE verdicts: only the tuning is redone.
-      fs::copy(kirari::test::scratch_root() / "kirari-rife-reglage-0", dir, fs::copy_options::recursive);
+      fs::copy(kirari::test::scratch_root() / "kirari-rife-tuning-0", dir, fs::copy_options::recursive);
       for (const auto& entry : fs::directory_iterator(dir))
         if (entry.path().filename().string().starts_with("rife-natif-")) fs::remove(entry.path());
     }
@@ -341,7 +341,7 @@ TEST_CASE("Native RIFE: two complete tunings render the same bytes",
   }
   CHECK(runs[0] == runs[1]);
   for (std::size_t run = 0; run < runs.size(); ++run)
-    fs::remove_all(kirari::test::scratch_root() / ("kirari-rife-reglage-" + std::to_string(run)));
+    fs::remove_all(kirari::test::scratch_root() / ("kirari-rife-tuning-" + std::to_string(run)));
 }
 
 }  // namespace kirari::test

@@ -17,14 +17,14 @@ TEST_CASE("Log: close_log flushes the file, and a log call after it does not cra
   // Like main.cpp: a file sink behind an asynchronous logger.
   kirari::install_log_sinks({std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string(), true)},
                             spdlog::level::info, true);
-  kirari::log_channel("app")->info("ligne avant la fermeture");
+  kirari::log_channel("app")->info("line before closing");
   kirari::close_log();
   std::ifstream in(file);
   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  CHECK(text.contains("ligne avant la fermeture"));
+  CHECK(text.contains("line before closing"));
   // A detached thread that answers after shutdown: nothing is written, nothing crashes.
-  kirari::log_channel("app")->info("ligne après la fermeture");
-  kirari::log_channel("nouveau")->warn("canal créé après la fermeture");
+  kirari::log_channel("app")->info("line after closing");
+  kirari::log_channel("new")->warn("channel created after closing");
   kirari::close_log();  // a second shutdown (std::terminate handler) does not crash either
   in.close();
   std::filesystem::remove(file);

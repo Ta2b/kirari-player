@@ -110,7 +110,7 @@ class Graph {
   // The weights of part part of layer layer, once for both scales (except for the fault).
   std::string matrix(int layer, int part, int scale) {
     const bool differs = f_.quarter_differs && scale == 1 && layer == 4 && part == 1;
-    const std::string name = std::format("w{}_{}{}", layer, part, differs ? "_quart" : "");
+    const std::string name = std::format("w{}_{}{}", layer, part, differs ? "_quarter" : "");
     if (!names_.insert(name).second) return name;
     std::vector<float> values;
     for (int i = 0; i < kD; ++i)

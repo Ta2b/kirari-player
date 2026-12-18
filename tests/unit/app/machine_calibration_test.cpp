@@ -500,7 +500,7 @@ TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-
 
   const TrialPlayer nothing = [](const ChainCandidate&, int,
                                  bool) -> std::expected<BenchReading, kirari::Refusal> {
-    return std::unexpected(kirari::Refusal{kirari::RefusalCode::DecodeFailed, "rien"});
+    return std::unexpected(kirari::Refusal{kirari::RefusalCode::DecodeFailed, "nothing"});
   };
   const auto empty = run_calibration_trials(nothing, std::stop_token{}, {});
   REQUIRE_FALSE(empty);
@@ -513,7 +513,7 @@ TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-
                                      bool first) -> std::expected<BenchReading, kirari::Refusal> {
     ++calls;
     if (calls == 2) {
-      kirari::Refusal refusal{kirari::RefusalCode::DecodeFailed, "délai"};
+      kirari::Refusal refusal{kirari::RefusalCode::DecodeFailed, "timeout"};
       refusal.key = std::string(kTrialTimedOutKey);
       return std::unexpected(std::move(refusal));
     }
@@ -618,7 +618,7 @@ TEST_CASE("the new RIFE lane only expires the Vulkan calibration", "[machine_cal
 
 TEST_CASE("calibration: the trials folder is clean at launch, under the data (A25-11)",
           "[app][calibration]") {
-  const std::filesystem::path data = kirari::test::scratch_root() / "kirari-donnees";
+  const std::filesystem::path data = kirari::test::scratch_root() / "kirari-data";
   const std::filesystem::path first = calibration_work_dir(data);
   CHECK(first.parent_path() == data);
   CHECK(first.is_absolute());

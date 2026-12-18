@@ -9,7 +9,7 @@
 namespace kirari::media::test {
 
 inline constexpr std::int64_t kFrameUs = 40'000;  // 25 im/s
-inline constexpr char kFontBytes[] = "OTTO police factice";
+inline constexpr char kFontBytes[] = "OTTO fake font";
 
 // Lossless FFV1, 30 images 64x48 at 25 fps; jpn and eng audio (default); complete fre subtitles (default) and
 // forced fre; a font; 3 chapters.

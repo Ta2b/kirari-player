@@ -137,8 +137,8 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
 
   // gpu::Backend
   gpu::BackendCaps capabilities() const override {
-    return {.name = "factice",
-            .device_name = "aucun",
+    return {.name = "fake",
+            .device_name = "none",
             .lanes = lanes_,
             .ring_targets = ring_targets_,
             .yuv_targets = yuv_targets_};
@@ -192,7 +192,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   std::expected<void, Refusal> soft_splat_fill(std::span<const gpu::KernelOps::SplatJob> jobs,
                                                const gpu::Tensor& /*time*/, float t) override {
     if (jobs.size() != 8)
-      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "huit splats attendus"});
+      return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "eight splats expected"});
     note_t(splat_ts_, t);
     for (std::size_t i = 0; i < jobs.size(); ++i) {
       if (auto ok = note(std::format("splat GMFSS source {}", i), jobs[i].source.handle); !ok) return ok;
@@ -275,7 +275,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     const auto found = flow_tickets_.find(ticket);
     if (found == flow_tickets_.end())
-      return std::unexpected(Refusal{RefusalCode::SequenceOrder, "flow_max_take : ticket inconnu"});
+      return std::unexpected(Refusal{RefusalCode::SequenceOrder, "flow_max_take: unknown ticket"});
     const float value = found->second;
     flow_tickets_.erase(found);
     push("flow_max_take");

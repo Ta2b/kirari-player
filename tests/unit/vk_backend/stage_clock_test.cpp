@@ -56,7 +56,7 @@ void check_measured(const GpuStageSummary& s, std::size_t count) {
 }  // namespace
 
 TEST_CASE("GPU profile: the chain's kernels, with the CUDA backend's names", "[vk_backend][stage_clock]") {
-  TempDir dir("profil");
+  TempDir dir("profile");
   auto backend = make_backend(dir.path());
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
   if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
@@ -89,7 +89,7 @@ TEST_CASE("GPU profile: the chain's kernels, with the CUDA backend's names", "[v
 
 TEST_CASE("GPU profile: a step that signals a slot leaves with its end timestamp",
           "[vk_backend][stage_clock]") {
-  TempDir dir("profil-ring");
+  TempDir dir("profile-ring");
   auto backend = make_backend(dir.path());
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
   if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
@@ -124,13 +124,13 @@ TEST_CASE("GPU profile: a step that signals a slot leaves with its end timestamp
 }
 
 TEST_CASE("GPU profile: an engine upscales, its role and its shape", "[vk_backend][stage_clock]") {
-  TempDir dir("profil-moteur");
+  TempDir dir("profile-engine");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
   if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
   const bool half = backend->profile().target.f16_storage;
   const TensorType type = half ? TensorType::F16 : TensorType::F32;
-  const ModelSpec model = write_model(dir.path(), "span_profil", span_like(half).bytes(), type);
+  const ModelSpec model = write_model(dir.path(), "span_profile", span_like(half).bytes(), type);
   const Shape shape{{1, 3, 24, 32}};
   Progress progress;
   const Artifact artifact =

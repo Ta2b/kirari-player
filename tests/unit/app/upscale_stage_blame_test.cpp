@@ -56,7 +56,7 @@ TEST_CASE("C09-01: the stage refusal keys", "[app][stage]") {
   CHECK_FALSE(is_fatal_stage_key(kSpanRefusalKey));
   CHECK(blamed_stage_key(kFatalStageKey).empty());
   CHECK(blamed_stage_key(kRingRefusalKey) == kRingRefusalKey);
-  CHECK(blamed_stage_key("autre").empty());
+  CHECK(blamed_stage_key("other").empty());
   // A key already set stays.
   std::expected<void, Refusal> keyed = std::unexpected(Refusal{.code = RefusalCode::Cancelled, .key = "x"});
   CHECK(blame_stage(keyed, kSpanRefusalKey).error().key == "x");

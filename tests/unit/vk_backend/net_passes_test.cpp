@@ -57,7 +57,7 @@ double passes_fidelity(const kirari::lower::test::ModelBuilder& model, bool half
   const kirari::lower::Graph before = kirari::lower::test::build(model);
   kirari::lower::Graph after = before;
   const vk::net::Target target{.f16_storage = true, .matrix_units = matrices};
-  require_ok(vk::net::engine_passes(after, "essai", half, target));
+  require_ok(vk::net::engine_passes(after, "trial", half, target));
   require_ok(kirari::lower::validate(after));
   std::vector<kirari::lower::NamedValue> inputs;
   for (const kirari::lower::TensorId id : before.inputs)
@@ -139,13 +139,13 @@ TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float16
 TEST_CASE("Network: the engine's passes rewrite the ConvTranspose, with or without cooperative matrices",
           "[vk_backend][net][passes]") {
   kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
-  require_ok(vk::net::engine_passes(graph, "essai", false, {.f16_storage = true, .matrix_units = true}));
+  require_ok(vk::net::engine_passes(graph, "trial", false, {.f16_storage = true, .matrix_units = true}));
   CHECK(kirari::lower::test::count_ops(graph, kirari::lower::OpKind::ConvTranspose) == 0);
   // Without matrices: a single Conv, never phases (they cost a Concat and a DepthToSpace).
   kirari::lower::Graph plain = kirari::lower::test::build(rife_like(false));
   const std::size_t convs = kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Conv);
   const std::size_t concats = kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Concat);
-  require_ok(vk::net::engine_passes(plain, "essai", false, {.f16_storage = true, .matrix_units = false}));
+  require_ok(vk::net::engine_passes(plain, "trial", false, {.f16_storage = true, .matrix_units = false}));
   CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::ConvTranspose) == 0);
   CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Conv) == convs + 1);
   CHECK(kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Concat) <= concats);
@@ -172,7 +172,7 @@ TEST_CASE(
   }
   // The same network from another family does not change policy.
   auto other = before;
-  require_ok(vk::net::engine_passes(other, "autre", true, target));
+  require_ok(vk::net::engine_passes(other, "other", true, target));
   CHECK(std::ranges::any_of(other.tensors, [](const kirari::lower::Tensor& t) {
     return t.kind == kirari::lower::TensorKind::Constant && t.type == kirari::lower::DataType::F16;
   }));
@@ -209,7 +209,7 @@ TEST_CASE("Network: an input read by a single Conv goes to Nhwc16", "[vk_backend
       check_graph(rig, copied, inputs, tolerance, choices);
       const std::vector<kirari::lower::Value> got = run_on_device(rig, copied, inputs, choices);
       REQUIRE(got.size() == 1);
-      require_close(got[0], want[0], tolerance, "sans la copie");
+      require_close(got[0], want[0], tolerance, "without the copy");
     }
   }
 }

@@ -164,7 +164,7 @@ void DiscordPresence::run(const std::stop_token& stop) {
     if (same_shown(wanted_, wanted)) asked_ = false;
   }
   if (discord.is_open())
-    std::ignore = discord.command(discord_activity_command(std::nullopt, process_id(), "fin"));
+    std::ignore = discord.command(discord_activity_command(std::nullopt, process_id(), "end"));
 }
 
 }  // namespace kirari::app::play

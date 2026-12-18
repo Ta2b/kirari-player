@@ -32,28 +32,28 @@ void write(const fs::path& file, const std::string& text) {
 
 TEST_CASE("Report: a path outside the home folder keeps only the file name", "[app][report]") {
   const std::string text =
-      "lecture de /run/media/ta2b/Données SSD/Anime/Série/ep01.mkv\n"
-      "épisode suivant : D:\\Torrents\\[Groupe] Série\\ep02.mkv\n"
-      "refus (/mnt/nas/anime/ep03.mkv) code 3\n"
-      "lecture de ~/Vidéos/Série/ep04.mkv\n"
-      "partage \\\\serveur\\anime\\ep05.mkv\n";
+      "reading /run/media/ta2b/Données SSD/Anime/Série/ep01.mkv\n"
+      "next episode: D:\\Torrents\\[Groupe] Série\\ep02.mkv\n"
+      "refusal (/mnt/nas/anime/ep03.mkv) code 3\n"
+      "reading ~/Vidéos/Série/ep04.mkv\n"
+      "share \\\\serveur\\anime\\ep05.mkv\n";
   const std::string out = sanitize_report_paths(text, "/home/ta2b");
   CHECK(out ==
-        "lecture de …/ep01.mkv\n"
-        "épisode suivant : …/ep02.mkv\n"
-        "refus (…/ep03.mkv) code 3\n"
-        "lecture de …/ep04.mkv\n"
-        "partage …/ep05.mkv\n");
+        "reading …/ep01.mkv\n"
+        "next episode: …/ep02.mkv\n"
+        "refusal (…/ep03.mkv) code 3\n"
+        "reading …/ep04.mkv\n"
+        "share …/ep05.mkv\n");
 }
 
 TEST_CASE("Report: what is not a folder stays readable", "[app][report]") {
-  const std::string text = "débit 10 /s, ratio 16/9, https://github.com/Ta2b/x, SPAN/RIFE, a / b\n";
+  const std::string text = "rate 10 /s, ratio 16/9, https://github.com/Ta2b/x, SPAN/RIFE, a / b\n";
   CHECK(sanitize_report_paths(text, "") == text);
 }
 
 TEST_CASE("Report: no user name survives the cleaning", "[app][report]") {
   const std::string out = sanitize_report_paths(
-      "ouverture C:\\Users\\Jean Dupont\\Videos\\a.mkv puis /home/ta2b/.local/share/kirari/b.onnx",
+      "opening C:\\Users\\Jean Dupont\\Videos\\a.mkv then /home/ta2b/.local/share/kirari/b.onnx",
       "/home/ta2b");
   CHECK(out.find("Dupont") == std::string::npos);
   CHECK(out.find("ta2b") == std::string::npos);
@@ -63,37 +63,37 @@ TEST_CASE("Report: no user name survives the cleaning", "[app][report]") {
 TEST_CASE("Report: braces, arrows, file:// and a bare home folder do not leave the name", "[app][report]") {
   CHECK(sanitize_report_paths("x {/home/tatoub/Videos/a.mkv}", "").find("tatoub") == std::string::npos);
   CHECK(sanitize_report_paths("→/home/tatoub/x/y.mkv", "").find("tatoub") == std::string::npos);
-  CHECK(sanitize_report_paths("dossier : /home/tatoub", "").find("tatoub") == std::string::npos);
+  CHECK(sanitize_report_paths("folder: /home/tatoub", "").find("tatoub") == std::string::npos);
   CHECK(sanitize_report_paths("file:///home/tatoub/Videos/a.mkv", "").find("tatoub") == std::string::npos);
   CHECK(sanitize_report_paths("a|/home/tatoub/b.mkv", "").find("tatoub") == std::string::npos);
-  CHECK(sanitize_report_paths("lecture de /home/tatoub/Videos/a.mkv", "").find("a.mkv") != std::string::npos);
+  CHECK(sanitize_report_paths("reading /home/tatoub/Videos/a.mkv", "").find("a.mkv") != std::string::npos);
 }
 
 TEST_CASE("Report: facts are kept in order, a same name replaces its value", "[app][report]") {
   clear_report_facts();
-  note_report_fact("Carte", "RTX 4070");
-  note_report_fact("Pilote", "580.82");
-  note_report_fact("Carte", "RTX 4050");
+  note_report_fact("Card", "RTX 4070");
+  note_report_fact("Driver", "580.82");
+  note_report_fact("Card", "RTX 4050");
   const auto facts = report_facts();
   REQUIRE(facts.size() == 2);
-  CHECK(facts[0] == std::pair<std::string, std::string>{"Carte", "RTX 4050"});
-  CHECK(facts[1].first == "Pilote");
+  CHECK(facts[0] == std::pair<std::string, std::string>{"Card", "RTX 4050"});
+  CHECK(facts[1].first == "Driver");
   clear_report_facts();
 }
 
 TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][report]") {
   ReportParts parts;
-  parts.facts = {{"kirari", "0.10.3"}, {"Système", "Arch Linux"}, {"Préréglage", "Auto"}};
-  parts.previous_log = "démarrage\nPLANTAGE segfault\n";
-  parts.current_log = "nouvelle séance\n";
+  parts.facts = {{"kirari", "0.10.3"}, {"System", "Arch Linux"}, {"Preset", "Auto"}};
+  parts.previous_log = "startup\nCRASH segfault\n";
+  parts.current_log = "new session\n";
   parts.dump_name = "kirari-20261109-120000-42.dmp";
   parts.home = "/home/u";
   const std::string report = compose_report(parts, 10000);
-  CHECK(report.starts_with("kirari: 0.10.3\nSystème: Arch Linux\nPréréglage: Auto\n"));
+  CHECK(report.starts_with("kirari: 0.10.3\nSystem: Arch Linux\nPreset: Auto\n"));
   CHECK(report.find("kirari-20261109-120000-42.dmp") != std::string::npos);
   const auto before = report.find("previous session");
-  const auto crash = report.find("PLANTAGE segfault");
-  const auto now = report.find("nouvelle séance");
+  const auto crash = report.find("CRASH segfault");
+  const auto now = report.find("new session");
   REQUIRE(before != std::string::npos);
   CHECK(before < crash);
   CHECK(crash < report.find("--- current session"));
@@ -105,12 +105,12 @@ TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][
 
   // Bounded: the start of the logs is dropped, the facts stay.
   parts.current_log.assign(50000, 'x');
-  parts.current_log.insert(0, "premiere ligne\n");
+  parts.current_log.insert(0, "first line\n");
   parts.current_log += "\n";
   const std::string small = compose_report(parts, 2000);
   CHECK(small.size() <= 2000);
   CHECK(small.starts_with("kirari: 0.10.3"));
-  CHECK(small.find("premiere ligne") == std::string::npos);
+  CHECK(small.find("first line") == std::string::npos);
   CHECK(small.find("start of the log omitted") != std::string::npos);
 }
 
@@ -160,8 +160,8 @@ TEST_CASE("Report: open session, found at the next launch only if it did not clo
 
 TEST_CASE("Report: the full report attaches the previous session when it crashed", "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-full");
-  write(dir / "kirari.log", "séance neuve\n");
-  write(dir / "kirari.log.1", "lecture de /run/media/u/d/ep.mkv\nsegfault dans nvinfer\n");
+  write(dir / "kirari.log", "fresh session\n");
+  write(dir / "kirari.log.1", "reading /run/media/u/d/ep.mkv\nsegfault in nvinfer\n");
   fs::create_directories(dir / "crashes");
   write(dir / "crashes" / "kirari-1.dmp", "x");
   set_report_log_file(dir / "kirari.log");
@@ -176,7 +176,7 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   CHECK(begin_session(dir));  // the mark stayed: crash
   const std::string report = current_report("");
   CHECK(report.find("kirari-1.dmp") != std::string::npos);
-  CHECK(report.find("segfault dans nvinfer") != std::string::npos);
+  CHECK(report.find("segfault in nvinfer") != std::string::npos);
   CHECK(report.find("/run/media") == std::string::npos);
   CHECK(report.find("…/ep.mkv") != std::string::npos);
   end_session();
@@ -185,11 +185,11 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
 
 TEST_CASE("Report: a build refusal is held on one line", "[app][report]") {
   clear_report_facts();
-  note_build_failure("OutOfMemory", "mémoire vidéo insuffisante");
+  note_build_failure("OutOfMemory", "not enough video memory");
   const auto facts = report_facts();
   REQUIRE(facts.size() == 1);
   CHECK(facts[0].first == "Engine build");
-  CHECK(facts[0].second == "OutOfMemory: mémoire vidéo insuffisante");
+  CHECK(facts[0].second == "OutOfMemory: not enough video memory");
   note_build_failure("Cancelled", "");
   CHECK(report_facts()[0].second == "Cancelled");
   clear_report_facts();
@@ -198,17 +198,17 @@ TEST_CASE("Report: a build refusal is held on one line", "[app][report]") {
 TEST_CASE("Report: after a wanted restart, the session that lost the GPU is attached (B39-01)",
           "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-relaunched");
-  write(dir / "kirari.log", "séance neuve\n");
-  write(dir / "kirari.log.1", "appareil Vulkan de l'écran perdu (TDR, pilote rechargé)\n");
+  write(dir / "kirari.log", "fresh session\n");
+  write(dir / "kirari.log.1", "display's Vulkan device lost (TDR, driver reloaded)\n");
   set_report_log_file(dir / "kirari.log");
   clear_report_facts();
   begin_session(dir);
   end_session();  // the intended restart removes the mark (main.cpp)
   CHECK_FALSE(begin_session(dir));
-  CHECK(current_report("").find("perdu") == std::string::npos);  // before: nothing of the cause
+  CHECK(current_report("").find("lost") == std::string::npos);  // before: nothing of the cause
   note_previous_session_relaunched("gpu-lost");
   const std::string report = current_report("");
-  CHECK(report.find("appareil Vulkan de l'écran perdu") != std::string::npos);
+  CHECK(report.find("display's Vulkan device lost") != std::string::npos);
   CHECK(report.find("previous session (restarted: gpu-lost)") != std::string::npos);
   note_previous_session_relaunched("");
   end_session();
@@ -228,7 +228,7 @@ TEST_CASE("Report: the executable's build-id is read, in hexadecimal", "[app][re
 TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused nothing",
           "[problem_report]") {
   clear_report_facts();
-  note_engine_facts("a", "x : refusé");
+  note_engine_facts("a", "x: refused");
   const auto has_refused = [] {
     const auto facts = report_facts();
     return std::ranges::any_of(facts, [](const auto& fact) { return fact.first == "Refused engines"; });
@@ -242,7 +242,7 @@ TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused 
 // An old minidump unrelated to the previous session is not named.
 TEST_CASE("the report names the minidump only after a crashed session", "[problem_report]") {
   const fs::path dir = fresh_dir("kirari-report-dump-test");
-  write(dir / "kirari.log", "ligne\n");
+  write(dir / "kirari.log", "line\n");
   fs::create_directories(dir / "crashes");
   write(dir / "crashes" / "kirari-20240101-000000-1.dmp", "x");
   set_report_log_file(dir / "kirari.log");

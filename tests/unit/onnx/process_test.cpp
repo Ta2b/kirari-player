@@ -85,7 +85,7 @@ TEST_CASE("run_process: each line, then the exit code", "[onnx][process]") {
   REQUIRE(run.exit);
   CHECK(run.exit->kind == ExitKind::Exited);
   CHECK(run.exit->code == 0);
-  CHECK(run.lines == std::vector<std::string>{"ligne 1", "ligne 2", "ligne 3"});
+  CHECK(run.lines == std::vector<std::string>{"line 1", "line 2", "line 3"});
 
   const Run failed = run_helper({"exit", "7"});
   REQUIRE(failed.exit);
@@ -96,14 +96,14 @@ TEST_CASE("run_process: each line, then the exit code", "[onnx][process]") {
 TEST_CASE("run_process: stdout and stderr mixed, \\r cuts lines", "[onnx][process]") {
   const Run streams = run_helper({"streams"});
   REQUIRE(streams.exit);
-  CHECK(streams.lines == std::vector<std::string>{"sur stderr", "sur stdout"});
+  CHECK(streams.lines == std::vector<std::string>{"on stderr", "on stdout"});
   const Run progress = run_helper({"progress"});
   REQUIRE(progress.exit);
-  CHECK(progress.lines == std::vector<std::string>{"10%", "20%", "30%", "fin sans retour"});
+  CHECK(progress.lines == std::vector<std::string>{"10%", "20%", "30%", "end without newline"});
 }
 
 TEST_CASE("run_process: the arguments arrive intact, without a shell", "[onnx][process]") {
-  const std::vector<std::string> args{"un mot", "guillemet \" dedans", "é ü 日本", "$HOME", "*", ""};
+  const std::vector<std::string> args{"one word", "quote \" inside", "é ü 日本", "$HOME", "*", ""};
   std::vector<std::string> with_mode{"args"};
   with_mode.insert(with_mode.end(), args.begin(), args.end());
   const Run run = run_helper(with_mode);
@@ -119,7 +119,7 @@ TEST_CASE("run_process: a crash of the child becomes a result", "[onnx][process]
 #ifndef _WIN32
   CHECK(run.exit->code == SIGABRT);
 #endif
-  CHECK(run.lines == std::vector<std::string>{"avant plantage"});
+  CHECK(run.lines == std::vector<std::string>{"before crash"});
 }
 
 TEST_CASE("run_process: timeout exceeded", "[onnx][process]") {
@@ -129,7 +129,7 @@ TEST_CASE("run_process: timeout exceeded", "[onnx][process]") {
   CHECK(run.exit->kind == ExitKind::TimedOut);
   CHECK(run.exit->elapsed >= 300ms);
   CHECK(std::chrono::steady_clock::now() - start < 10s);
-  CHECK(run.lines == std::vector<std::string>{"en attente"});
+  CHECK(run.lines == std::vector<std::string>{"waiting"});
 }
 
 TEST_CASE("run_process: cancellation while the child runs", "[onnx][process]") {
@@ -189,8 +189,8 @@ TEST_CASE("run_process: the output arrives even when the player has no stdin, st
     ::close(STDOUT_FILENO);
     ::close(STDERR_FILENO);
     bool seen = false;
-    const auto exit = run_process({.program = "/bin/sh", .args = {"-c", "echo vu"}, .timeout = 10s},
-                                  [&](std::string_view line) { seen = seen || line == "vu"; }, {});
+    const auto exit = run_process({.program = "/bin/sh", .args = {"-c", "echo seen"}, .timeout = 10s},
+                                  [&](std::string_view line) { seen = seen || line == "seen"; }, {});
     ::_exit(exit && exit->code == 0 && seen ? 0 : 1);
   }
   int status = 0;
@@ -249,8 +249,8 @@ TEST_CASE("LineSplitter: chunks, mixed line endings, overlong lines", "[onnx][pr
 
 TEST_CASE("windows_command_line: CommandLineToArgvW gives each argument back", "[onnx][process]") {
   const std::vector<std::string> args{
-      "simple",   "deux mots", "", "a\"b", R"(C:\chemin\)", R"(C:\avec espace\)", R"(\\serveur\partage)",
-      R"(a\\"b)", "tab\tici"};
+      "simple",   "two words", "", "a\"b", R"(C:\chemin\)", R"(C:\avec espace\)", R"(\\serveur\partage)",
+      R"(a\\"b)", "tab\there"};
   std::vector<std::string> argv{"trtexec.exe"};
   argv.insert(argv.end(), args.begin(), args.end());
   const std::string line = windows_command_line(argv);

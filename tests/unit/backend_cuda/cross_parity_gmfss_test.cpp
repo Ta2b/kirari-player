@@ -249,7 +249,7 @@ void gmfss_parity(std::uint32_t cuda_trials, const std::string& path) {
 TEST_CASE("Cross parity: GMFSS union, native CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("splats then fusion") {
-    gmfss_parity(0, "commun");
+    gmfss_parity(0, "common");
   }
   // The reference card's path (chain_backend_init): the splats into the native GridNet's input, which the
   // backend only keeps at sm 8.9 and at its measured sizes; elsewhere, the same path as above.

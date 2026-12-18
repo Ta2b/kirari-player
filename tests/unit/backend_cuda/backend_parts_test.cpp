@@ -255,7 +255,7 @@ TEST_CASE("Host uploads: the same source ingested twice is uploaded only once (C
     };
     const DecodedFrame a = frame(1, 0, std::make_shared<HostNv12>(w, h, std::byte{7}));
     const DecodedFrame b = frame(2, 0, std::make_shared<HostNv12>(w, h, std::byte{9}));
-    GpuTiming timing("envoi", {});
+    GpuTiming timing("send", {});
     HostUploads uploads;
     const auto read_luma = [](const HostUploads::Planes& planes) {
       std::byte got{};
@@ -314,7 +314,7 @@ TEST_CASE("GPU timing: a pair left open or finished on another queue does not co
   REQUIRE(cudaStreamCreateWithFlags(&one, cudaStreamNonBlocking) == cudaSuccess);
   REQUIRE(cudaStreamCreateWithFlags(&other, cudaStreamNonBlocking) == cudaSuccess);
   {
-    GpuTiming timing("essai", {});
+    GpuTiming timing("trial", {});
     timing.begin(one);  // step exited with an error: never closed
     timing.begin(one);
     timing.end(one);

@@ -27,14 +27,14 @@ TEST_CASE("Graphs: three refused captures turn the graphs off", "[gpu][graphs]")
   for (int attempt = 0; attempt < 3; ++attempt) {
     static_cast<void>(book.next(7));
     if (attempt == 0) continue;  // the first launch is warm
-    book.captured(false, "refusée");
+    book.captured(false, "refused");
   }
   CHECK_FALSE(book.off());  // two refusals only
   static_cast<void>(book.next(7));
-  book.captured(false, "refusée");
+  book.captured(false, "refused");
   CHECK(book.off());
   CHECK(book.next(7).step == GraphStep::Direct);
-  CHECK(book.take_notice().find("refusée") != std::string::npos);
+  CHECK(book.take_notice().find("refused") != std::string::npos);
 }
 
 TEST_CASE("Graphs: a refused replay goes back to direct, then is captured again", "[gpu][graphs]") {
@@ -82,7 +82,7 @@ TEST_CASE("Graphs: clear resets the failure streaks and reopens the graphs (A21-
   GraphBook<int> book(4, 3);
   for (int attempt = 0; attempt < 4; ++attempt) {
     static_cast<void>(book.next(7));
-    if (attempt > 0) book.captured(false, "refusée");
+    if (attempt > 0) book.captured(false, "refused");
   }
   REQUIRE(book.off());
   book.clear();  // the addresses changed
@@ -96,7 +96,7 @@ TEST_CASE("Graphs: once off, they are tried again after kRetryAfterDirect direct
   GraphBook<int> book(4, 3);
   for (int attempt = 0; attempt < 4; ++attempt) {
     static_cast<void>(book.next(7));
-    if (attempt > 0) book.captured(false, "mémoire basse");
+    if (attempt > 0) book.captured(false, "low memory");
   }
   REQUIRE(book.off());
   static_cast<void>(book.take_notice());
@@ -114,7 +114,7 @@ TEST_CASE("Graphs: once off, they are tried again after kRetryAfterDirect direct
   CHECK(book.next(8).step == GraphStep::Warm);
   for (int attempt = 0; attempt < 3; ++attempt) {
     CHECK(book.next(8).step == GraphStep::Capture);
-    book.captured(false, "mémoire basse");
+    book.captured(false, "low memory");
   }
   CHECK(book.off());
   CHECK(book.skip());
@@ -140,7 +140,7 @@ TEST_CASE("Graphs: isolated capture refusals, each followed by a success, turn n
   for (int key = 0; key < 3; ++key) {
     static_cast<void>(book.next(key));  // warm
     REQUIRE(book.next(key).step == GraphStep::Capture);
-    book.captured(false, "mémoire juste");
+    book.captured(false, "tight memory");
     REQUIRE(book.next(key).step == GraphStep::Capture);  // tried again
     book.captured(true);
   }

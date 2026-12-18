@@ -109,7 +109,7 @@ std::unique_ptr<OwnDevice> own_device() {
 }  // namespace
 
 TEST_CASE("loader: Vulkan library not found or without vkGetInstanceProcAddr", "[vk_compute][context]") {
-  const std::filesystem::path missing = "/nonexistent/kirari/libvulkan-factice.so.1";
+  const std::filesystem::path missing = "/nonexistent/kirari/libvulkan-fake.so.1";
   require_refusal(VulkanLibrary::open(missing), RefusalCode::LibraryUnavailable);
   require_refusal(VkContext::create({.library = missing}), RefusalCode::LibraryUnavailable);
   // A real shared library, built for the test, that does not export the entry point.
@@ -198,7 +198,7 @@ TEST_CASE("context: the validation layer names an error in the callback", "[vk_c
 
 TEST_CASE("context: missing device extension refused", "[vk_compute][context]") {
   Rig rig = make_rig();
-  require_refusal(VkContext::create({.extensions = {"VK_KIRARI_extension_inexistante"}}),
+  require_refusal(VkContext::create({.extensions = {"VK_KIRARI_extension_nonexistent"}}),
                   RefusalCode::FeatureUnavailable);
 }
 
@@ -292,7 +292,7 @@ TEST_CASE("Pipeline cache: a damaged file or one from another device is not give
 }
 
 TEST_CASE("context: device lost, submissions refused as DeviceLost (P2.8)", "[vk_compute][context]") {
-  CHECK(kirari::gpu::vk::check(VK_ERROR_DEVICE_LOST, "appel").error().code == RefusalCode::DeviceLost);
+  CHECK(kirari::gpu::vk::check(VK_ERROR_DEVICE_LOST, "call").error().code == RefusalCode::DeviceLost);
   Rig rig = make_rig();
   VkContext& ctx = *rig.context;
   REQUIRE(ctx.run_once([](VkCommandBuffer) {}));

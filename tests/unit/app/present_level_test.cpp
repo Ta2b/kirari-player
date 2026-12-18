@@ -136,7 +136,7 @@ TEST_CASE("presentation: --present and the shape of the swapchain", "[app][prese
   CHECK(parse_present("timing") == PresentWanted::Timing);
   CHECK(parse_present("timing-absolute") == PresentWanted::TimingAbsolute);
   CHECK(parse_present("open") == PresentWanted::Open);
-  CHECK_FALSE(parse_present("vite").has_value());
+  CHECK_FALSE(parse_present("fast").has_value());
   CHECK(swapchain_shape(PresentLevel::Open).min_images == 0);
   CHECK(swapchain_shape(PresentLevel::Timing).min_images == 4);
   CHECK(swapchain_shape(PresentLevel::Timing).depth == 2);
@@ -253,12 +253,12 @@ TEST_CASE("Presentation guard: a short call triggers nothing", "[app][present]")
   const std::filesystem::path file =
       kirari::test::scratch_root() / "kirari-present-stall-short" / "present-stall.txt";
   {
-    PresentWatch watch(file, "carte · 00000000", false);
+    PresentWatch watch(file, "card · 00000000", false);
     for (int i = 0; i < 3; ++i) {
-      const PresentWatch::Scope scope(&watch, "présentation");
+      const PresentWatch::Scope scope(&watch, "presentation");
       std::this_thread::sleep_for(std::chrono::milliseconds(300));  // beyond one round of the guard
     }
-    const PresentWatch::Scope none(nullptr, "présentation");  // without a guard: nothing
+    const PresentWatch::Scope none(nullptr, "presentation");  // without a guard: nothing
   }
   CHECK_FALSE(std::filesystem::exists(file));
 }

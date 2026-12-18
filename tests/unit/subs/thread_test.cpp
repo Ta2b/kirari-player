@@ -34,7 +34,7 @@ TEST_CASE("SubsThread: renders on its thread and returns at cmd::Quit", "[thread
   auto thread = SubsThread::start({}, sink, inbox);
   REQUIRE(thread);
 
-  const kirari::subs::test::TempFile file("piste.ass", kirari::subs::test::reference_script());
+  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::reference_script());
   REQUIRE(
       inbox->try_push(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}}));
   REQUIRE(inbox->try_push(at(0.5)));
@@ -54,7 +54,7 @@ TEST_CASE("SubsThread: the 9th rendering waits for the return of an atlas held b
   auto thread = SubsThread::start({}, sink, inbox);
   REQUIRE(thread);
 
-  const kirari::subs::test::TempFile file("piste.ass", kirari::subs::test::numbered_script(10));
+  const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::numbered_script(10));
   REQUIRE(
       inbox->try_push(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}}));
   // At most kMaxPendingRequests requests without an answer: eight, then the 9th.
@@ -89,7 +89,7 @@ TEST_CASE("SubsThread: an atlas released after the thread is simply destroyed", 
     auto inbox = std::make_shared<SubsInbox>(kirari::subs::kSubsInboxBounds);
     auto thread = SubsThread::start({}, sink, inbox);
     REQUIRE(thread);
-    const kirari::subs::test::TempFile file("piste.ass", kirari::subs::test::reference_script());
+    const kirari::subs::test::TempFile file("track.ass", kirari::subs::test::reference_script());
     REQUIRE(inbox->try_push(
         kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}}));
     REQUIRE(inbox->try_push(at(0.5)));

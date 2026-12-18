@@ -22,15 +22,15 @@ std::filesystem::path touch(const std::filesystem::path& path, std::chrono::hour
 }  // namespace
 
 TEST_CASE("Export: the temporary given is the one the cleanup recognizes", "[export]") {
-  const auto first = partial_path_for("dossier/Episode 01 [kirari].mkv");
-  const auto second = partial_path_for("dossier/Episode 01 [kirari].mkv");
-  CHECK(first.parent_path() == "dossier");
+  const auto first = partial_path_for("folder/Episode 01 [kirari].mkv");
+  const auto second = partial_path_for("folder/Episode 01 [kirari].mkv");
+  CHECK(first.parent_path() == "folder");
   CHECK(first != second);
   CHECK(is_partial_file(first));
   // The name of the versions that wrote "<destination>.partial" is still recognized.
-  CHECK(is_partial_file("dossier/Episode 01 [kirari SPAN].mkv.partial"));
-  CHECK_FALSE(is_partial_file("dossier/Episode 01.mkv.partial"));
-  CHECK_FALSE(is_partial_file("dossier/.kirari-export-1-2.mkv"));
+  CHECK(is_partial_file("folder/Episode 01 [kirari SPAN].mkv.partial"));
+  CHECK_FALSE(is_partial_file("folder/Episode 01.mkv.partial"));
+  CHECK_FALSE(is_partial_file("folder/.kirari-export-1-2.mkv"));
 }
 
 TEST_CASE("Export: only export temporaries older than a day are removed", "[export]") {

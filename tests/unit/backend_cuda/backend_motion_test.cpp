@@ -182,7 +182,7 @@ void check_warp(const WarpCase& wc) {
       }
       const bool field = wc.poses_max_nmse > 0.0;
       if (!field) CHECK(worst < wc.tolerance);
-      check_node(std::string("warp.poses") + (field ? ".flot" : "") + (held ? ".tenue" : ""), got, wanted,
+      check_node(std::string("warp.poses") + (field ? ".flow" : "") + (held ? ".held" : ""), got, wanted,
                  field ? wc.poses_max_nmse : wc.max_nmse);
     }
   }

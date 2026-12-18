@@ -74,7 +74,7 @@ TEST_CASE("KeyLock: held by another process", "[onnx][cache]") {
   const auto exit = run_process(
       {.program = test::helper_path(), .args = {"hold-lock", file.string(), "300"}, .timeout = 10s},
       [&](std::string_view line) {
-        if (line != "verrou pris") return;
+        if (line != "lock taken") return;
         busy_seen = test::refusal(KeyLock::acquire(file, {}, LockWait::TryOnly)) == RefusalCode::CacheBusy;
       },
       checked.get_token());
@@ -85,9 +85,9 @@ TEST_CASE("KeyLock: held by another process", "[onnx][cache]") {
 }
 
 TEST_CASE("io_message: advice by error", "[onnx][cache]") {
-  const auto full = io_message("écriture", "/cache/x", std::make_error_code(std::errc::no_space_on_device));
+  const auto full = io_message("writing", "/cache/x", std::make_error_code(std::errc::no_space_on_device));
   CHECK(full.find("Free some space") != std::string::npos);
-  const auto denied = io_message("écriture", "/cache/x", std::make_error_code(std::errc::permission_denied));
+  const auto denied = io_message("writing", "/cache/x", std::make_error_code(std::errc::permission_denied));
   CHECK(denied.find("write permissions") != std::string::npos);
-  CHECK(io_message("écriture", "/cache/x", {}).starts_with("écriture: /cache/x: "));
+  CHECK(io_message("writing", "/cache/x", {}).starts_with("writing: /cache/x: "));
 }

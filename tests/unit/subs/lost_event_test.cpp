@@ -60,19 +60,19 @@ struct H {
 TEST_CASE("Streamed track: a line that arrives after the request shows at the next request",
           "[worker][lost]") {
   H h;
-  h.packet(0, 1000, 2000, "Un");
+  h.packet(0, 1000, 2000, "One");
   CHECK(h.shown(2.0));
   CHECK_FALSE(h.shown(10.0));
   CHECK_FALSE(h.shown(10.04));
-  h.packet(1, 8000, 6000, "Longue");  // delivered late, started 2 s before
+  h.packet(1, 8000, 6000, "Long");  // delivered late, started 2 s before
   CHECK(h.shown(10.08));
   CHECK(h.shown(10.12));
 }
 
 TEST_CASE("Streamed track: seek inside an already known line", "[worker][lost]") {
   H h;
-  h.packet(0, 1000, 2000, "Un");
-  h.packet(1, 8000, 6000, "Longue");
+  h.packet(0, 1000, 2000, "One");
+  h.packet(1, 8000, 6000, "Long");
   CHECK(h.shown(9.0));
   CHECK(h.shown(9.04));
   h.epoch = 1;

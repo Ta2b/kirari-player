@@ -95,7 +95,7 @@ TEST_CASE("KernelOps: ingestion of host frames against kernels/ref", "[vk_backen
 }
 
 TEST_CASE("KernelOps: the copies of host frames go through the upload thread", "[vk_backend][kernels]") {
-  TempDir dir("envoi");
+  TempDir dir("send");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
   const ColorInfo color = color_of(ColorMatrix::Bt709, ColorRange::Limited, ChromaSiting::Left);
@@ -123,7 +123,7 @@ TEST_CASE("KernelOps: the copies of host frames go through the upload thread", "
 }
 
 TEST_CASE("KernelOps: the card's memory is read for the statistics (A45-14)", "[vk_backend][kernels]") {
-  TempDir dir("memoire");
+  TempDir dir("memory");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   const auto before = ops.device_memory();
@@ -139,7 +139,7 @@ TEST_CASE("KernelOps: the card's memory is read for the statistics (A45-14)", "[
 }
 
 TEST_CASE("KernelOps: named refusals of the contract", "[vk_backend][kernels]") {
-  TempDir dir("refus");
+  TempDir dir("refusal");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   auto small = rgb_tensor(*backend, 16, 8, TensorType::F32);
@@ -160,7 +160,7 @@ TEST_CASE("KernelOps: named refusals of the contract", "[vk_backend][kernels]") 
 }
 
 TEST_CASE("KernelOps: resampling, RIFE output, warp", "[vk_backend][kernels]") {
-  TempDir dir("chaine");
+  TempDir dir("chain");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   for (const TensorType type : types_of(*backend)) {
@@ -222,7 +222,7 @@ TEST_CASE("KernelOps: resampling, RIFE output, warp", "[vk_backend][kernels]") {
 TEST_CASE("KernelOps: a destroyed buffer makes its recordings forgotten", "[vk_backend][kernels]") {
   // A handle value is reused after destruction: a recording that bound the old buffer is never replayed
   // again, its descriptors carrying the address of returned memory.
-  TempDir dir("oubli");
+  TempDir dir("forget");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   auto& vulkan = dynamic_cast<vk::VulkanKernelOps&>(ops);
@@ -374,7 +374,7 @@ TEST_CASE("Lanes: the dependencies from one lane to another are deduced from the
   // its waits, which the validation layer checks (its synchronization validation too,
   // VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT). Under lavapipe, a single
   // queue: submission order is enough there, the test only bites on a device with several queues.
-  TempDir dir("voies");
+  TempDir dir("lanes");
   auto backend = make_backend(dir.path(), {.alias_lanes = true});
   REQUIRE(backend->capabilities().lanes == 3);
   KernelOps& ops = *backend->kernels();

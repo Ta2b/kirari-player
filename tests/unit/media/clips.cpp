@@ -8,22 +8,22 @@ ClipSpec full_clip() {
   return ClipSpec{
       .name = "full.mkv",
       .audio = {{.language = "jpn", .title = "Japonais"},
-                {.language = "eng", .title = "Anglais", .is_default = true}},
+                {.language = "eng", .title = "English", .is_default = true}},
       .subtitles = {{.language = "fre",
-                     .title = "Complets",
+                     .title = "Full",
                      .is_default = true,
-                     .events = {{.start_ms = 100, .duration_ms = 500, .text = "Bonjour"},
-                                {.start_ms = 700, .duration_ms = 400, .text = "Au revoir"}}},
+                     .events = {{.start_ms = 100, .duration_ms = 500, .text = "Hello"},
+                                {.start_ms = 700, .duration_ms = 400, .text = "Goodbye"}}},
                     {.language = "fre",
-                     .title = "Panneaux",
+                     .title = "Signs",
                      .forced = true,
-                     .events = {{.start_ms = 200, .duration_ms = 300, .text = "Panneau"}}}},
+                     .events = {{.start_ms = 200, .duration_ms = 300, .text = "Sign"}}}},
       .attachments = {{.filename = "Police.ttf",
                        .mime_type = "application/x-truetype-font",
                        .data = kFontBytes}},
-      .chapters = {{.start_ms = 0, .end_ms = 400, .title = "Ouverture"},
-                   {.start_ms = 400, .end_ms = 800, .title = "Partie A"},
-                   {.start_ms = 800, .end_ms = 1200, .title = "Fin"}},
+      .chapters = {{.start_ms = 0, .end_ms = 400, .title = "Opening"},
+                   {.start_ms = 400, .end_ms = 800, .title = "Part A"},
+                   {.start_ms = 800, .end_ms = 1200, .title = "End"}},
   };
 }
 
@@ -35,9 +35,9 @@ ClipSpec seek_clip() {
       .audio = {{.language = "jpn", .is_default = true}},
       .subtitles = {{.language = "fre",
                      .is_default = true,
-                     .events = {{.start_ms = 0, .duration_ms = 300, .text = "Un"},
-                                {.start_ms = 500, .duration_ms = 300, .text = "Deux"},
-                                {.start_ms = 900, .duration_ms = 200, .text = "Trois"}}}},
+                     .events = {{.start_ms = 0, .duration_ms = 300, .text = "One"},
+                                {.start_ms = 500, .duration_ms = 300, .text = "Two"},
+                                {.start_ms = 900, .duration_ms = 200, .text = "Three"}}}},
   };
 }
 

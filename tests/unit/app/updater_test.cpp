@@ -146,7 +146,7 @@ TEST_CASE("updates: the installed version is no longer announced after installat
   forget_installed_announce(state, "0.9.1");  // still new: kept
   CHECK(state.latest_version == "0.9.2");
   CHECK(state.notes_url == "https://x/y");
-  state = {.latest_version = "pas une version", .notes_url = "https://x/y"};
+  state = {.latest_version = "not a version", .notes_url = "https://x/y"};
   forget_installed_announce(state, "0.9.1");  // unreadable: nothing announced
   CHECK(state.latest_version.empty());
 
@@ -180,7 +180,7 @@ TEST_CASE("updates: the update.toml of a future version reads back without losin
   // An unknown field, type and table: the known keys stay, above all the revoked keys.
   const auto state = parse_update_state(
       "last_check_unix = 1800000000\nrevoked_keys = [\"ef\"]\nchannel_hint = \"stable\"\nretries = [1, 2]\n"
-      "[futur]\nmirror = \"https://m\"\n");
+      "[future]\nmirror = \"https://m\"\n");
   REQUIRE(state);
   CHECK(state->last_check_unix == 1800000000);
   CHECK(state->revoked_keys == std::vector<std::string>{"ef"});
@@ -192,7 +192,7 @@ TEST_CASE("updates: the update.toml of a future version reads back without losin
 TEST_CASE("updates: the rewrite keeps a future version's keys, removes older ones (A36-05)", "[updater]") {
   const std::string previous =
       "last_check_unix = 1\nchannel_hint = \"stable\"\nretries = [1, 2]\nstaged_version = \"0.9.0\"\n"
-      "previous_version = \"0.8.0\"\nunconfirmed_launches = 2\n[futur]\nmirror = \"https://m\"\n";
+      "previous_version = \"0.8.0\"\nunconfirmed_launches = 2\n[future]\nmirror = \"https://m\"\n";
   const std::string merged =
       merge_update_state(previous, UpdateState{.last_check_unix = 7, .latest_version = "1.0.0"});
   CHECK(merged.contains("channel_hint"));
@@ -205,9 +205,8 @@ TEST_CASE("updates: the rewrite keeps a future version's keys, removes older one
   CHECK(reread->last_check_unix == 7);
   CHECK(reread->latest_version == "1.0.0");
   // An old unreadable file does not block the write.
-  CHECK(
-      parse_update_state(merge_update_state("= cassé", UpdateState{.last_check_unix = 3}))->last_check_unix ==
-      3);
+  CHECK(parse_update_state(merge_update_state("= broken", UpdateState{.last_check_unix = 3}))
+            ->last_check_unix == 3);
 }
 
 TEST_CASE("updates: two threads changing update.toml lose nothing of each other's (A26-10)", "[updater]") {
@@ -375,11 +374,11 @@ TEST_CASE("updates: archives prepared before the plain notification are removed"
   const fs::path root = kirari::test::scratch_root() / "kirari-update-leftovers";
   fs::remove_all(root);
   write(root / "updates" / "0.10.3" / "kirari-linux-x64.tar.gz", "archive");
-  write(root / "updates" / "previous" / "kirari", "ancien");
+  write(root / "updates" / "previous" / "kirari", "old");
   CHECK(purge_update_leftovers(root) == 1);
   CHECK_FALSE(fs::exists(root / "updates"));
   // A folder that contains something other than ours stays.
-  write(root / "updates" / "notes.txt", "à moi");
+  write(root / "updates" / "notes.txt", "mine");
   CHECK(purge_update_leftovers(root) == 0);
   CHECK(fs::exists(root / "updates" / "notes.txt"));
   fs::remove_all(root);
@@ -393,7 +392,7 @@ TEST_CASE("data: the TensorRT packages from before the shipped CUDA module are r
   CHECK_FALSE(fs::exists(root / "backends"));
   // Other backend content stays, with its folder.
   write(root / "backends" / "tensorrt" / "x", "x");
-  write(root / "backends" / "notes.txt", "à moi");
+  write(root / "backends" / "notes.txt", "mine");
   CHECK(purge_tensorrt_packages(root) == 1);
   CHECK(fs::exists(root / "backends" / "notes.txt"));
   CHECK(purge_tensorrt_packages(root) == 0);
@@ -404,12 +403,12 @@ TEST_CASE("bench: the leftovers of a killed calibration and of older clips are r
           "[updater]") {
   const fs::path root = kirari::test::scratch_root() / "kirari-bench-leftovers";
   fs::remove_all(root);
-  write(root / "calibration-essais-1a" / "essai.log", "vieux");
-  write(root / "calibration-essais-2b" / "essai.log", "récent");
-  write(root / "bench-clip-v3.mkv", "clip d'avant");
-  write(root / std::string(kBenchClipName), "clip d'aujourd'hui");
-  write(root / "calibration.toml", "à moi");
-  write(root / "bench-clip-notes.txt", "à moi aussi");
+  write(root / "calibration-essais-1a" / "trial.log", "old");
+  write(root / "calibration-essais-2b" / "trial.log", "recent");
+  write(root / "bench-clip-v3.mkv", "previous clip");
+  write(root / std::string(kBenchClipName), "today's clip");
+  write(root / "calibration.toml", "mine");
+  write(root / "bench-clip-notes.txt", "mine too");
   // A calibration killed two days ago; the other one may still be running.
   fs::last_write_time(root / "calibration-essais-1a",
                       fs::file_time_type::clock::now() - std::chrono::hours(48));
@@ -492,7 +491,7 @@ TEST_CASE("updates: cancelled or without signature, the check does not count as 
   // The manifest arrives, the signature is cut off (player closing): only the attempt is noted.
   const UpdateFetch cancelled = [](std::string_view url, const fs::path& file, int,
                                    const std::stop_token&) -> std::expected<void, kirari::Refusal> {
-    if (url.ends_with(".sig")) return kirari::refuse(kirari::RefusalCode::Cancelled, "annulé");
+    if (url.ends_with(".sig")) return kirari::refuse(kirari::RefusalCode::Cancelled, "cancelled");
     write(file, std::string(kSignedManifest));
     return {};
   };
@@ -589,7 +588,7 @@ TEST_CASE("updates: the download page stays in the releases repository (C26-04)"
   CHECK(download_page_url(inside, "o/r") == inside);
   const std::string page = releases_page("o/r");
   CHECK(download_page_url("https://example.org/install-me", "o/r") == page);
-  CHECK(download_page_url("https://github.com/autre/depot/releases", "o/r") == page);
+  CHECK(download_page_url("https://github.com/other/repo/releases", "o/r") == page);
   CHECK(download_page_url("https://github.com/o/r/../../x/y", "o/r") == page);
   CHECK(download_page_url("https://github.com/o/r/", "o/r") == page);
   CHECK(download_page_url("http://github.com/o/r/releases", "o/r") == page);

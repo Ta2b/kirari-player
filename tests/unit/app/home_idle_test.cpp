@@ -58,12 +58,12 @@ TEST_CASE("Home: an event restores the full pace at once", "[app][home]") {
 
 TEST_CASE("Home: a dropped file is sorted by its extension, without reading the disk (A24-15)",
           "[app][home]") {
-  CHECK(drop_kind("/nulle/part/Épisode 01.MKV") == DropKind::Video);
+  CHECK(drop_kind("/nowhere/Épisode 01.MKV") == DropKind::Video);
   CHECK(drop_kind("episode.mp4") == DropKind::Video);
   CHECK(drop_kind("episode.fr.ASS") == DropKind::Subtitles);
   CHECK(drop_kind("episode.srt") == DropKind::Subtitles);
-  CHECK(drop_kind("affiche.png") == DropKind::Other);
-  CHECK(drop_kind("dossier") == DropKind::Other);
+  CHECK(drop_kind("poster.png") == DropKind::Other);
+  CHECK(drop_kind("folder") == DropKind::Other);
   // An event other than a dropped file: nothing, and the window is not touched.
   SDL_Event other{};
   other.type = SDL_EVENT_KEY_DOWN;

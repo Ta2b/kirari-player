@@ -54,7 +54,8 @@ class Reports {
 struct ThrowsOnMove {
   ThrowsOnMove() = default;
   ThrowsOnMove(ThrowsOnMove&& /*other*/) {  // NOLINT(performance-noexcept-move-constructor)
-    throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again), "thread refusé");
+    throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again),
+                            "thread refused");
   }
   ThrowsOnMove(const ThrowsOnMove&) = delete;
   ThrowsOnMove& operator=(const ThrowsOnMove&) = delete;
@@ -70,7 +71,7 @@ TEST_CASE("start_thread: the body runs until the stop request", "[thread]") {
   std::atomic<bool> stopped = false;
   std::promise<void> started;
   {
-    auto thread = start_thread("essai", reports.report(),
+    auto thread = start_thread("trial", reports.report(),
                                [&](const std::stop_token& stop, const ThreadReport& /*report*/) {
                                  started.set_value();
                                  while (!stop.stop_requested()) std::this_thread::sleep_for(1ms);
@@ -90,7 +91,7 @@ TEST_CASE("start_thread: each module thread has its alternate stack", "[thread]"
   Reports reports;
   std::promise<bool> armed;
   {
-    auto thread = start_thread("essai", reports.report(), [&](const std::stop_token&, const ThreadReport&) {
+    auto thread = start_thread("trial", reports.report(), [&](const std::stop_token&, const ThreadReport&) {
       stack_t stack{};
 #if defined(__SANITIZE_ADDRESS__)
       // Under ASan, its own alternate stack stands in for ours (thread_role.cpp), at its size.
@@ -112,14 +113,14 @@ TEST_CASE("start_thread: an exception from the body becomes a ThreadFailed refus
   Reports reports;
   SECTION("std::exception: its text goes into the detail") {
     auto thread = start_thread("source", reports.report(), [](const std::stop_token&, const ThreadReport&) {
-      throw std::runtime_error("panne simulée");
+      throw std::runtime_error("simulated failure");
     });
     REQUIRE(thread);
     thread->join();
     const std::vector<Refusal> received = reports.received();
     REQUIRE(received.size() == 1);
     CHECK(received[0].code == RefusalCode::ThreadFailed);
-    CHECK(received[0].detail == "thread source: panne simulée");
+    CHECK(received[0].detail == "thread source: simulated failure");
   }
   SECTION("an exception that does not derive from std::exception") {
     auto thread =
@@ -137,7 +138,7 @@ TEST_CASE("start_thread: the body reports its own refusals through the same repo
   Reports reports;
   auto thread =
       start_thread("audio", reports.report(), [](const std::stop_token&, const ThreadReport& report) {
-        report(Refusal{RefusalCode::AudioDecodeFailed, "paquet 3"});
+        report(Refusal{RefusalCode::AudioDecodeFailed, "packet 3"});
       });
   REQUIRE(thread);
   thread->join();
@@ -150,10 +151,10 @@ TEST_CASE("start_thread: a reporter that throws does not let the exception out",
   std::atomic<int> calls = 0;
   const ThreadReport throwing([&](const Refusal&) {
     ++calls;
-    throw std::runtime_error("rapporteur en panne");
+    throw std::runtime_error("reporter down");
   });
-  auto thread = start_thread("essai", throwing, [](const std::stop_token&, const ThreadReport&) {
-    throw std::logic_error("corps en panne");
+  auto thread = start_thread("trial", throwing, [](const std::stop_token&, const ThreadReport&) {
+    throw std::logic_error("body down");
   });
   REQUIRE(thread);
   thread->join();  // no std::terminate
@@ -163,7 +164,7 @@ TEST_CASE("start_thread: a reporter that throws does not let the exception out",
 TEST_CASE("start_thread: start refusal, without calling the body", "[thread]") {
   bool called = false;
   SECTION("reporter missing") {
-    auto thread = start_thread("essai", ThreadReport{},
+    auto thread = start_thread("trial", ThreadReport{},
                                [&](const std::stop_token&, const ThreadReport&) { called = true; });
     REQUIRE_FALSE(thread);
     CHECK(thread.error().code == RefusalCode::FieldMissing);
@@ -173,7 +174,7 @@ TEST_CASE("start_thread: start refusal, without calling the body", "[thread]") {
     auto thread = start_thread("preparer", reports.report(), ThrowsOnMove{});
     REQUIRE_FALSE(thread);
     CHECK(thread.error().code == RefusalCode::ThreadUnavailable);
-    CHECK(thread.error().detail.starts_with("thread preparer: thread refusé"));
+    CHECK(thread.error().detail.starts_with("thread preparer: thread refused"));
     CHECK(reports.received().empty());
   }
   CHECK_FALSE(called);
@@ -182,12 +183,12 @@ TEST_CASE("start_thread: start refusal, without calling the body", "[thread]") {
 TEST_CASE("refusal_from_exception: the requested code and the exception's text", "[thread]") {
   Refusal refusal{RefusalCode::FieldMissing, {}};
   try {
-    throw std::out_of_range("indice 9");
+    throw std::out_of_range("hint 9");
   } catch (...) {
     refusal = kirari::refusal_from_exception(RefusalCode::DecodeFailed, "thread source");
   }
   CHECK(refusal.code == RefusalCode::DecodeFailed);
-  CHECK(refusal.detail == "thread source: indice 9");
+  CHECK(refusal.detail == "thread source: hint 9");
 }
 
 #if defined(__linux__)
@@ -206,7 +207,7 @@ TEST_CASE("start_thread: the system sees the thread name, cut at 15 bytes (A20-1
     return future.get();
   };
   CHECK(seen("source") == "source");
-  CHECK(seen("pre-analyse-des-plans") == "pre-analyse-des");
+  CHECK(seen("pre-analysis-of-shots") == "pre-analysis-of");
   kirari::thread_start().store(nullptr);
 }
 
@@ -251,19 +252,19 @@ TEST_CASE("Linux: the main thread's raise does not pass to the threads created a
   std::promise<int> seen;
   auto future = seen.get_future();
   auto thread =
-      start_thread("essai", ThreadReport([](const Refusal&) {}),
+      start_thread("trial", ThreadReport([](const Refusal&) {}),
                    [&seen](const std::stop_token&, const ThreadReport&) { seen.set_value(own_nice()); });
   REQUIRE(thread);
   CHECK(future.get() == 15);
   thread->join();
-  CHECK(kirari::start_task<int>("essai", [] { return own_nice(); })->get() == 15);
+  CHECK(kirari::start_task<int>("trial", [] { return own_nice(); })->get() == 15);
   // A background thread, lower than the base, stays so: only the raise is given back.
   std::thread([] {
     REQUIRE(setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 19) == 0);
     std::promise<int> below;
     auto got = below.get_future();
     auto inner =
-        start_thread("fond", ThreadReport([](const Refusal&) {}),
+        start_thread("background", ThreadReport([](const Refusal&) {}),
                      [&below](const std::stop_token&, const ThreadReport&) { below.set_value(own_nice()); });
     REQUIRE(inner);
     CHECK(got.get() == 19);
@@ -275,12 +276,12 @@ TEST_CASE("Linux: the main thread's raise does not pass to the threads created a
 #endif
 
 TEST_CASE("start_task: the body's exception becomes ThreadFailed", "[thread]") {
-  auto task = kirari::start_task<int>("essai", []() -> int { throw std::runtime_error("levée"); });
+  auto task = kirari::start_task<int>("trial", []() -> int { throw std::runtime_error("thrown"); });
   REQUIRE(task != nullptr);
   const auto result = task->get();
   REQUIRE_FALSE(result.has_value());
   CHECK(result.error().code == kirari::RefusalCode::ThreadFailed);
-  CHECK(kirari::start_task<int>("essai", [] { return 3; })->get() == 3);
+  CHECK(kirari::start_task<int>("trial", [] { return 3; })->get() == 3);
 }
 
 #ifdef __linux__

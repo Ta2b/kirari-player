@@ -83,7 +83,7 @@ TEST_CASE("Network: output ConvTranspose reduced to its first channels", "[vk_ba
         got[0].f);
   const std::vector<kirari::lower::Value> device = run_on_device(rig, trimmed, inputs);
   REQUIRE(device.size() == 1);
-  require_close(device[0], got[0], kFp32, "y réduite");
+  require_close(device[0], got[0], kFp32, "reduced y");
 }
 
 TEST_CASE("Network: reduced output, refusal", "[vk_backend][net][output_trim]") {
@@ -162,6 +162,6 @@ TEST_CASE("Network: output stored by phases", "[vk_backend][net][output_trim]") 
         planes.f[static_cast<std::size_t>(ch * h * w + i)] =
             device[0].f[static_cast<std::size_t>(i * channels + ch)];
     }
-    require_close(planes, got[0], kFp32, "y rangée par phases");
+    require_close(planes, got[0], kFp32, "y stored by phases");
   }
 }
