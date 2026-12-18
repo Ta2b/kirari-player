@@ -132,7 +132,7 @@ class NoEngine final : public Engine {
 
 }  // namespace
 
-TEST_CASE("Backend : BackendInit et IngestSpec ne supposent rien", "[backend]") {
+TEST_CASE("Backend: BackendInit and IngestSpec assume nothing", "[backend]") {
   const BackendInit init;
   CHECK(init.render == nullptr);
   CHECK(init.cache_dir.empty());
@@ -145,7 +145,7 @@ TEST_CASE("Backend : BackendInit et IngestSpec ne supposent rien", "[backend]") 
   CHECK_FALSE(PairScores{}.identical);
 }
 
-TEST_CASE("Backend : un backend complet s'écrit contre l'interface", "[backend]") {
+TEST_CASE("Backend: a complete backend is written against the interface", "[backend]") {
   kirari::GpuDevice render{.api = kirari::GpuApi::Vulkan, .pci_vendor = kirari::pci::kNvidia};
   render.uuid[0] = 0x42;
   StubBackend backend(BackendInit{.render = &render, .cache_dir = "cache"});
@@ -172,7 +172,7 @@ TEST_CASE("Backend : un backend complet s'écrit contre l'interface", "[backend]
   backend.use_lane(Lane::Interpolate);
 }
 
-TEST_CASE("Backend : la file rend ses erreurs en refus nommés", "[backend]") {
+TEST_CASE("Backend: the queue returns its errors as named refusals", "[backend]") {
   StubBackend backend(BackendInit{});
   NoEngine engine;
   auto enqueued = backend.enqueue(engine, {}, {});
@@ -187,7 +187,7 @@ TEST_CASE("Backend : la file rend ses erreurs en refus nommés", "[backend]") {
   CHECK(never.error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Backend : le chargeur refuse une autre version ou une autre empreinte", "[backend]") {
+TEST_CASE("Backend: the loader refuses another version or another fingerprint", "[backend]") {
   CHECK(check_backend_abi(kBackendAbi, kBackendLayout));
 
   const int previous = kBackendAbi - 1;
@@ -204,7 +204,8 @@ TEST_CASE("Backend : le chargeur refuse une autre version ou une autre empreinte
   CHECK(reshaped.error().detail.find("fingerprint") != std::string::npos);
 }
 
-TEST_CASE("Backend : l'empreinte suit la taille, l'alignement et l'ordre des types", "[backend]") {
+TEST_CASE("Backend: the fingerprint follows the size, the alignment and the order of the types",
+          "[backend]") {
   struct Small {
     std::uint32_t a;
   };
@@ -231,7 +232,7 @@ static_assert(kirari::gpu::dense_tensor_bytes(kirari::gpu::TensorType::U8, {{1, 
 static_assert(kirari::gpu::dense_tensor_bytes(kirari::gpu::TensorType::I8, {{1 << 16, 1 << 16, 2, 1}}) == 0);
 
 // An exception thrown in a backend becomes a refusal before leaving the library.
-TEST_CASE("GuardedBackend : une exception du backend devient un refus", "[backend]") {
+TEST_CASE("GuardedBackend: an exception from the backend becomes a refusal", "[backend]") {
   class Thrower final : public Backend {
    public:
     BackendCaps capabilities() const override { throw std::runtime_error("caps"); }

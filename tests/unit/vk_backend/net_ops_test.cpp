@@ -89,7 +89,7 @@ void check_op(const OpCase& c, kirari::lower::DataType type = kirari::lower::Dat
 
 }  // namespace
 
-TEST_CASE("Réseau : opérations élément par élément et diffusion", "[vk_backend][net]") {
+TEST_CASE("Network: element-wise operations and broadcast", "[vk_backend][net]") {
   check_op({.op = "Relu", .x = {1, 3, 7, 9}});
   check_op({.op = "Sigmoid", .x = {1, 4, 5, 6}});
   check_op({.op = "Tanh", .x = {2, 3, 4, 5}});
@@ -123,7 +123,7 @@ TEST_CASE("Réseau : opérations élément par élément et diffusion", "[vk_bac
             }});
 }
 
-TEST_CASE("Réseau : deux entrées de même forme", "[vk_backend][net]") {
+TEST_CASE("Network: two inputs of the same shape", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 4, 6, 5}).input("z", {1, 4, 6, 5});
@@ -135,7 +135,7 @@ TEST_CASE("Réseau : deux entrées de même forme", "[vk_backend][net]") {
   check_graph(rig, graph, inputs, kFp32);
 }
 
-TEST_CASE("Réseau : copies à pas (Concat, Split, Slice, Transpose, Reshape)", "[vk_backend][net]") {
+TEST_CASE("Network: strided copies (Concat, Split, Slice, Transpose, Reshape)", "[vk_backend][net]") {
   check_op({.op = "Concat",
             .x = {1, 3, 5, 6},
             .extra_inputs = {"c"},
@@ -173,10 +173,10 @@ TEST_CASE("Réseau : copies à pas (Concat, Split, Slice, Transpose, Reshape)", 
 // A TemporalFix Concat in small, in float16: the output of a Conv (in place in its slice), then slices of 3,
 // 4 and 1 channels from other operations, read by a Conv (Nhwc16): a single pass (net_concat.comp), which
 // leaves the in-place slice intact.
-TEST_CASE("Réseau : Concat en une passe, entrée en place comprise", "[vk_backend][net]") {
+TEST_CASE("Network: Concat in one pass, in-place input included", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   if (!rig.target.f16_storage) {
-    WARN("pas de stockage 16 bits : le Concat float16 n'est pas exécuté ici");
+    WARN("no 16-bit storage: the float16 Concat is not run here");
     return;
   }
   ModelBuilder m;
@@ -207,7 +207,7 @@ TEST_CASE("Réseau : Concat en une passe, entrée en place comprise", "[vk_backe
 
 // Eleven inputs of one channel (like TemporalFix's 25-channel Concat): two passes, packs of 8 and 3 inputs,
 // each only writing its slices.
-TEST_CASE("Réseau : Concat de plus de 8 entrées en paquets", "[vk_backend][net]") {
+TEST_CASE("Network: Concat of more than 8 inputs in packets", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {2, 11, 5, 7}).ints("ones", std::vector<std::int64_t>(11, 1));
@@ -230,7 +230,7 @@ TEST_CASE("Réseau : Concat de plus de 8 entrées en paquets", "[vk_backend][net
               kFp32, choices);
 }
 
-TEST_CASE("Réseau : pixels (DepthToSpace, SpaceToDepth, Pad)", "[vk_backend][net]") {
+TEST_CASE("Network: pixels (DepthToSpace, SpaceToDepth, Pad)", "[vk_backend][net]") {
   check_op({.op = "DepthToSpace",
             .x = {1, 8, 3, 4},
             .attrs = {attr_int("blocksize", 2), attr_string("mode", "DCR")}});
@@ -250,7 +250,7 @@ TEST_CASE("Réseau : pixels (DepthToSpace, SpaceToDepth, Pad)", "[vk_backend][ne
   }
 }
 
-TEST_CASE("Réseau : SpaceToDepth CRD (pixel_unshuffle)", "[vk_backend][net]") {
+TEST_CASE("Network: SpaceToDepth CRD (pixel_unshuffle)", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 3, 6, 8}).node("SpaceToDepth", {"x"}, {"y"}, {attr_int("blocksize", 2)}).output("y");
@@ -261,7 +261,7 @@ TEST_CASE("Réseau : SpaceToDepth CRD (pixel_unshuffle)", "[vk_backend][net]") {
   check_graph(rig, graph, inputs, kFp32);
 }
 
-TEST_CASE("Réseau : échantillonnage (Resize, GridSample)", "[vk_backend][net]") {
+TEST_CASE("Network: sampling (Resize, GridSample)", "[vk_backend][net]") {
   const auto resize = [](const char* mode, const char* coord, const char* nearest,
                          std::vector<float> scales) {
     return OpCase{.op = "Resize",
@@ -298,7 +298,7 @@ TEST_CASE("Réseau : échantillonnage (Resize, GridSample)", "[vk_backend][net]"
   }
 }
 
-TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]") {
+TEST_CASE("Network: reductions (ReduceMean, AveragePool)", "[vk_backend][net]") {
   check_op(
       {.op = "ReduceMean", .x = {1, 3, 6, 5}, .attrs = {attr_ints("axes", {2, 3}), attr_int("keepdims", 1)}});
   check_op(
@@ -324,7 +324,7 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
 }
 
 // The TemporalFix operations (docs/temporalfix.md): its per-support weightings and its grids.
-TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][net]") {
+TEST_CASE("Network: ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][net]") {
   check_op({.op = "Abs", .x = {1, 3, 5, 6}});
   check_op({.op = "Neg", .x = {1, 3, 5, 6}});
   // GMFSS's time extended to a plane: a Tile of 1 axes, rewritten as Expand (tiles_as_expands).
@@ -362,7 +362,7 @@ TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][ne
 
 // TemporalFix stores its images as 1 × 7 × C × H × W and takes supports from them through Gather: the graph
 // brought down to rank 4 (lower/pass_rank.cpp) runs on the device as in the interpreter.
-TEST_CASE("Réseau : Gather d'appuis sur un tenseur de rang 5 ramené au rang 4", "[vk_backend][net]") {
+TEST_CASE("Network: Gather of taps on a rank-5 tensor brought back to rank 4", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 12, 4, 5});
@@ -386,7 +386,7 @@ TEST_CASE("Réseau : Gather d'appuis sur un tenseur de rang 5 ramené au rang 4"
   check_graph(rig, graph, inputs, kFp32);
 }
 
-TEST_CASE("Réseau : Cast vers float16 et calcul en float16", "[vk_backend][net]") {
+TEST_CASE("Network: Cast to float16 and computation in float16", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   ModelBuilder m;
@@ -401,7 +401,7 @@ TEST_CASE("Réseau : Cast vers float16 et calcul en float16", "[vk_backend][net]
   check_graph(rig, graph, inputs, kFp16);
 }
 
-TEST_CASE("Réseau : un tenseur float16 qui déborde se plafonne au lieu de devenir infini",
+TEST_CASE("Network: a float16 tensor that overflows saturates instead of becoming infinite",
           "[vk_backend][net]") {
   // float16_t(80000.0) is +Inf, which the following layers propagate as NaN; the storage clamps to ±65,504,
   // the largest finite float16.
@@ -421,13 +421,13 @@ TEST_CASE("Réseau : un tenseur float16 qui déborde se plafonne au lieu de deve
   REQUIRE(got.size() == 1);
   REQUIRE(got[0].f.size() == x.f.size());
   for (std::size_t i = 0; i < x.f.size(); ++i) {
-    INFO("élément " << i << " : " << got[0].f[i]);
+    INFO("element " << i << " : " << got[0].f[i]);
     CHECK(std::isfinite(got[0].f[i]));
     CHECK(got[0].f[i] == std::clamp(2.0F * x.f[i], -65504.0F, 65504.0F));
   }
 }
 
-TEST_CASE("Réseau : opérateur sans noyau refusé à l'abaissement", "[vk_backend][net]") {
+TEST_CASE("Network: operator without a kernel refused at lowering", "[vk_backend][net]") {
   ModelBuilder m;
   m.input("x", {1, 3, 4, 4}).node("Shape", {"x"}, {"y"}).output("y", kirari::lower::onnx::kInt64);
   const kirari::lower::Graph graph = build(m, false);
@@ -435,7 +435,7 @@ TEST_CASE("Réseau : opérateur sans noyau refusé à l'abaissement", "[vk_backe
   require_refusal(refused, kirari::RefusalCode::OperatorUnknown);
 }
 
-TEST_CASE("Réseau : un tampon détruit fait oublier son jeu", "[vk_backend][net]") {
+TEST_CASE("Network: a destroyed buffer makes its set forgotten", "[vk_backend][net]") {
   // A handle value is reused after destruction: a set that bound the old buffer is no longer replayed, its
   // descriptors carrying the address of returned memory; the new one is recorded again on the buffer of the
   // same shape.

@@ -160,9 +160,9 @@ struct Window {
 
 // --- The head's compact input ---
 
-TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, tête et mélange au bit près",
+TEST_CASE("Native TemporalFix, compact head input: level 2 glue, head and blend to the bit",
           "[backend_cuda][cuda][parity][tfix_compact]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   std::mt19937 rng(24);
   const auto pieces = window_pieces(rng);
   // Odd levels (135 × 240, 68 × 120, 34 × 60): the tile borders matter.
@@ -220,9 +220,9 @@ TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, 
 
 // --- The guard against non-finite confidences ---
 
-TEST_CASE("TemporalFix natif : une confiance NaN rend l'image d'entrée",
+TEST_CASE("Native TemporalFix: a NaN confidence renders the input frame",
           "[backend_cuda][cuda][tfix_compact]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   std::mt19937 rng(7);
   constexpr int kH = 64, kW = 96;
   Window win(kH, kW, rng);
@@ -232,12 +232,12 @@ TEST_CASE("TemporalFix natif : une confiance NaN rend l'image d'entrée",
   constexpr std::uint16_t kNan = 0x7E00U;
   constexpr std::uint16_t kInf = 0x7C00U;
 
-  SECTION("tous les appuis : la sortie est l'image du milieu, au bit près") {
+  SECTION("all the taps: the output is the middle frame, to the bit") {
     win.zones[0]->put(Halves(points * 8U, kNan), win.layout.conf_out);
     REQUIRE(gpu::cuda::launch_tfix_blend(win.shape(0), nullptr) == cudaSuccess);
     CHECK(win.outs[0]->take(0, out_count) == center);
   }
-  SECTION("un appui NaN, un autre infini : la sortie reste finie") {
+  SECTION("one NaN tap, another infinite: the output stays finite") {
     const std::size_t plane = points / kernels::kTfixSupports;
     Halves conf = random_halves(points * 8U, rng, -2.F, 2.F);
     for (std::size_t p = 0; p < plane; ++p) {

@@ -76,9 +76,9 @@ std::vector<float> reference(const fs::path& onnx, const std::vector<float>& rgb
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : ArtCNN natif rend l'image du graphe livré, sans trtexec",
+TEST_CASE("CUDA backend: native ArtCNN renders the shipped graph's frame, without trtexec",
           "[backend_cuda][cuda][artcnn]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   const Scratch scratch;
@@ -115,16 +115,16 @@ TEST_CASE("Backend CUDA : ArtCNN natif rend l'image du graphe livré, sans trtex
         sum += static_cast<double>(d) * d;
       }
       const double psnr = 10.0 * std::log10(static_cast<double>(got.size()) / std::max(sum, 1e-20));
-      WARN("écart maximal " << worst << ", PSNR " << psnr << " dB");
+      WARN("largest gap " << worst << ", PSNR " << psnr << " dB");
       CHECK(psnr > 50.0);
       CHECK(worst < 0.05F);
     }
   }
 }
 
-TEST_CASE("Backend CUDA : une copie « .artcnn » qui n'est pas ArtCNN est refusée à la construction",
+TEST_CASE("CUDA backend: an \".artcnn\" copy that is not ArtCNN is refused at build time",
           "[backend_cuda][cuda][artcnn]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   const Scratch scratch;

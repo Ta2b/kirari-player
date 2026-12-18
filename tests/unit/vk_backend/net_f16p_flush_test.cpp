@@ -78,7 +78,7 @@ std::string describe_choice(std::size_t node, const vk::net::KernelChoice& c) {
 
 // FLUSH as constant 38, after SPLIT, for direct_f16p only; the sum of the K slices and the other variants
 // keep their constants; without the trial, nothing changes.
-TEST_CASE("Réseau : vidage du fp16 empaqueté abaissé seulement sur essai", "[vk_backend][conv][f16p_flush]") {
+TEST_CASE("Network: packed fp16 flush lowered only under a trial", "[vk_backend][conv][f16p_flush]") {
   const kirari::lower::Graph graph = build(chain_model(16, 64));
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
     if (graph.nodes[node].op != kirari::lower::OpKind::Conv) continue;
@@ -109,11 +109,11 @@ TEST_CASE("Réseau : vidage du fp16 empaqueté abaissé seulement sur essai", "[
 
 // Eight input channels: a single flush, at any FLUSH; the output is the one from before the trial, to the
 // bit.
-TEST_CASE("Réseau : vidage du fp16 empaqueté, huit canaux identiques au bit près sur l'appareil",
+TEST_CASE("Network: packed fp16 flush, eight channels identical to the bit on the device",
           "[vk_backend][net][conv][f16p_flush]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  if (!rig.target.f16_math) SKIP("pas de fp16 de calcul sur " << rig.context->caps().device_name);
+  if (!rig.target.f16_math) SKIP("no compute fp16 on " << rig.context->caps().device_name);
   const kirari::lower::Graph graph = build(chain_model(8, 8));
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F16, {1, 8, 9, 21}, 43)}};
@@ -142,11 +142,11 @@ TEST_CASE("Réseau : vidage du fp16 empaqueté, huit canaux identiques au bit pr
 
 // 16 to 64 input channels: each setting of direct_f16p (pixels, subgroup, K split) at each FLUSH against the
 // interpreter.
-TEST_CASE("Réseau : vidage du fp16 empaqueté contre l'interpréteur sur l'appareil",
+TEST_CASE("Network: packed fp16 flush against the interpreter on the device",
           "[vk_backend][net][conv][f16p_flush]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  if (!rig.target.f16_math) SKIP("pas de fp16 de calcul sur " << rig.context->caps().device_name);
+  if (!rig.target.f16_math) SKIP("no compute fp16 on " << rig.context->caps().device_name);
   const vk::net::Target base = rig.target;
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 24}, {16, 64}}) {
     const kirari::lower::Graph graph = build(chain_model(cin, mid));

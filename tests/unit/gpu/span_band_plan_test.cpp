@@ -121,7 +121,7 @@ class Rig {
 
 }  // namespace
 
-TEST_CASE("Bandes du SPAN : chaque ligne lue vient de la couche attendue", "[gpu][span]") {
+TEST_CASE("SPAN bands: each line read comes from the expected layer", "[gpu][span]") {
   const int fh = GENERATE(48, 50, 135, 270, 540);
   const int band = GENERATE(0, 5, 8, 32, 116, 120, 128);
   const int blocks = GENERATE(2, 3, 5, 8);
@@ -138,7 +138,7 @@ TEST_CASE("Bandes du SPAN : chaque ligne lue vient de la couche attendue", "[gpu
 
 // A layer already further than the wave allows does not go back: its rows stay done, and the next one starts
 // from there.
-TEST_CASE("Bandes du SPAN : le front ne recule jamais", "[gpu][span]") {
+TEST_CASE("SPAN bands: the front never goes back", "[gpu][span]") {
   std::array<int, 2> done{10, 0};
   Front front{.fh = 64, .end = 9, .done = done.data()};
   const Rows rows = front.next(1);

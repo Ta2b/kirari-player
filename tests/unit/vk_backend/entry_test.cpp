@@ -58,7 +58,7 @@ class Library {
 
 }  // namespace
 
-TEST_CASE("Entrée : kirari_backend_vulkan se charge et vérifie son ABI", "[vk_backend][entry]") {
+TEST_CASE("Entry: kirari_backend_vulkan loads and checks its ABI", "[vk_backend][entry]") {
   const Library library(KIRARI_TEST_BACKEND);
   REQUIRE(library.open());
   const auto abi = library.symbol<BackendAbiFn>("kirari_backend_abi");
@@ -100,7 +100,7 @@ TEST_CASE("Entrée : kirari_backend_vulkan se charge et vérifie son ABI", "[vk_
   destroy(backend);
 }
 
-TEST_CASE("Entrée : une bibliothèque d'une autre ABI est refusée", "[vk_backend][entry]") {
+TEST_CASE("Entry: a library of another ABI is refused", "[vk_backend][entry]") {
   const Library library(KIRARI_TEST_FAKE_BACKEND);
   REQUIRE(library.open());
   const auto abi = library.symbol<BackendAbiFn>("kirari_backend_abi");

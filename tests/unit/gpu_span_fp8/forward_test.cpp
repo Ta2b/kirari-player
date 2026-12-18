@@ -66,7 +66,7 @@ std::vector<float> pattern(int height, int width) {
 
 }  // namespace
 
-TEST_CASE("le SPAN du processeur rend l'agrandissement au plus proche d'un paquet fait pour", "[span_fp8]") {
+TEST_CASE("the CPU SPAN renders the upscale closest to a package made for it", "[span_fp8]") {
   for (const auto& [channels, blocks] : {std::pair{48, 5}, std::pair{64, 8}}) {
     const Package p = nearest_package(channels, blocks);
     constexpr int kH = 6, kW = 8;
@@ -85,21 +85,20 @@ TEST_CASE("le SPAN du processeur rend l'agrandissement au plus proche d'un paque
   }
 }
 
-TEST_CASE("le SPAN du processeur refuse une taille impaire ou une entrée de la mauvaise longueur",
-          "[span_fp8]") {
+TEST_CASE("the CPU SPAN refuses an odd size or an input of the wrong length", "[span_fp8]") {
   const Package p = nearest_package(48, 5);
   CHECK(forward(p, pattern(5, 8), 5, 8).empty());
   CHECK(forward(p, pattern(6, 8), 6, 6).empty());
   CHECK(forward(p, {}, 0, 0).empty());
 }
 
-TEST_CASE("pixels de sortie qu'une découpe calcule comme l'image entière", "[span_fp8]") {
+TEST_CASE("output pixels a crop computes like the whole frame", "[span_fp8]") {
   CHECK(exact_side(64, 5) == 60);  // 32 at the half plane, minus 2 + 15 rows eaten, times 4
   CHECK(exact_side(64, 8) == 24);
   CHECK(exact_side(32, 8) == 0);
 }
 
-TEST_CASE("une découpe rend le coin de l'image entière sur exact_side pixels", "[span_fp8]") {
+TEST_CASE("a crop renders the corner of the whole frame over exact_side pixels", "[span_fp8]") {
   // Pseudo-random weights at every filter position: each convolution really spreads.
   Package p = nearest_package(48, 2);
   std::uint32_t seed = 12345U;
@@ -140,11 +139,11 @@ TEST_CASE("une découpe rend le coin de l'image entière sur exact_side pixels",
   CHECK(beyond > 0.0F);  // beyond that, the crop's edge shows
 }
 
-TEST_CASE("le SPAN du processeur rend ce que l'interpréteur de l'IR rend du vrai b5f48",
+TEST_CASE("the CPU SPAN renders what the IR interpreter renders from the real b5f48",
           "[.span_b5f48][span_fp8]") {
   const std::string path = KIRARI_SPAN_B5F48_MODEL;
   if (path.empty() || !std::filesystem::exists(path))
-    SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (SPAN b5f48 d'AnimeJaNai)");
+    SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (AnimeJaNai SPAN b5f48)");
   const auto package = package_from_onnx_file(path);
   REQUIRE(package);
   const auto graph = kirari::lower::load_onnx_file(path);
@@ -160,7 +159,7 @@ TEST_CASE("le SPAN du processeur rend ce que l'interpréteur de l'IR rend du vra
   REQUIRE(mine.size() == theirs.size());
   float worst = 0.0F;
   for (std::size_t i = 0; i < mine.size(); ++i) worst = std::max(worst, std::abs(mine[i] - theirs[i]));
-  WARN("écart maximal au b5f48 : " << worst);
+  WARN("largest gap to the b5f48: " << worst);
   CHECK(worst < 1e-5F);  // 4.1e-6 measured on the CPU (Debug, GCC)
 }
 

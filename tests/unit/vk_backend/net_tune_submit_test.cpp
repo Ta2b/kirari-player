@@ -56,7 +56,7 @@ std::uint64_t submits_of(NetRig& rig, const kirari::lower::Graph& graph, const n
 
 }  // namespace
 
-TEST_CASE("Autotuner : une mesure part en soumissions bornées par la première passe",
+TEST_CASE("Autotuner: a measurement leaves in submissions bounded by the first pass",
           "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = one_conv();

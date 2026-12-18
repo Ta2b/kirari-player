@@ -57,7 +57,7 @@ std::size_t square_node(const lw::Graph& graph) {
     const lw::Node& n = graph.nodes[k];
     if (n.op == lw::OpKind::Conv && graph.tensors[n.inputs[1]].dims[2] == 3) return k;
   }
-  FAIL("pas de Conv 3 × 3");
+  FAIL("no 3 × 3 Conv");
   return 0;
 }
 
@@ -67,7 +67,7 @@ bool direct(const net::KernelChoice& c) {
 
 }  // namespace
 
-TEST_CASE("Réseau : écritures larges de la Conv directe, même ordre des sommes", "[vk_backend][net][conv]") {
+TEST_CASE("Network: wide writes of the direct Conv, same order of the sums", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -113,7 +113,7 @@ TEST_CASE("Réseau : écritures larges de la Conv directe, même ordre des somme
 // Each direct candidate of a C → C 3 × 3 after a 1 × 1: the autotuner's median, node alone, and the
 // fingerprint of its output (identical from one version to the next when only the width of the writes
 // changes).
-TEST_CASE("Banc : écritures larges de la Conv directe", "[.conv_writes_bench]") {
+TEST_CASE("Bench: wide writes of the direct Conv", "[.conv_writes_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;

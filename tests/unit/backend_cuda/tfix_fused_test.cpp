@@ -162,7 +162,7 @@ void run_windows(const fs::path& model, bool half) {
   // direct launch, the capture or the replay; the outputs are observable.
   std::array<Halves, 4> seen;
   for (std::size_t pass = 0; pass < 18U; ++pass) {
-    INFO("fenêtre " << pass);
+    INFO("window " << pass);
     if (pass == 6U) backend.use_lane(gpu::Lane::Interpolate);
     if (pass == 12U) {
       backend.use_lane(gpu::Lane::Upscale);
@@ -201,13 +201,11 @@ void run_windows(const fs::path& model, bool half) {
 
 }  // namespace
 
-TEST_CASE(
-    "TemporalFix Strong fusionné : graphe entier, fenêtres et adresses "
-    "rotatives",
-    "[.tfix_fused][backend_cuda][cuda][parity]") {
+TEST_CASE("Fused TemporalFix Strong: whole graph, rotating windows and addresses",
+          "[.tfix_fused][backend_cuda][cuda][parity]") {
   const auto model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s3_v1_op18_fp16.onnx";
-  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix Strong absent : " << core::to_utf8(model));
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!fs::is_regular_file(model)) SKIP("TemporalFix Strong model missing: " << core::to_utf8(model));
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   for (const bool half : {true, false}) {
     INFO("demi-taille : " << half);
     run_windows(model, half);

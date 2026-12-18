@@ -84,7 +84,7 @@ double timed(NetRig& rig, const DeviceProfile& profile, lw::Graph graph, const s
   net::Program program = require_value(net::lower(graph, choices, rig.target));
   auto engine = require_value(net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, graph,
                                                      std::move(program), {.profile_dispatches = true}));
-  if (!engine->profiling()) SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
+  if (!engine->profiling()) SKIP("no timestamps on " << rig.context->caps().device_name);
   Buffer input =
       require_value(Buffer::create(*rig.context, *rig.memory, engine->input_bytes(0), MemoryUse::Device));
   Buffer output =
@@ -106,7 +106,7 @@ double timed(NetRig& rig, const DeviceProfile& profile, lw::Graph graph, const s
 
 }  // namespace
 
-TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.transposed_bench]") {
+TEST_CASE("Bench: IFBlock ConvTranspose without cooperative matrices", "[.transposed_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -143,7 +143,7 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
 // Each candidate (direct, Winograd, in float and in packed fp16) of a C → C 3 × 3 after a 1 × 1, from the
 // large grids of SPAN and TemporalFix to the small ones of RIFE, then of the single Conv of a transposed conv
 // C → 4 × 52: the autotuner's medians, node alone (the deduced rule without matrices, tune/deduced.cpp).
-TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_tiles_bench]") {
+TEST_CASE("Bench: candidates of a 3 × 3 without cooperative matrices", "[.wino_tiles_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -217,10 +217,10 @@ namespace kirari::gpu::vk::test {
 // medians, node alone, the player's default recipes (twins with weights by tiles included). "lecteur" marks
 // what the player takes without a table or cache (deduced choice, then the lowering trial) under the checked
 // strict gate (RIFE, DistilDRBA, TemporalFix: float sums, without cN_wino first), "span" outside it.
-TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grids_bench]") {
+TEST_CASE("Bench: candidates of a 3 × 3 on cooperative matrices", "[.coopmat_grids_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  if (!rig.target.matrix_units) SKIP("pas de matrices coopératives");
+  if (!rig.target.matrix_units) SKIP("no cooperative matrices");
   DeviceProfile profile = profile_device(*rig.context);
   take_lowering_recipes(profile);
   (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
@@ -287,7 +287,7 @@ namespace kirari::gpu::vk::test {
 
 // Each candidate of DistilDRBA's block heads at 1080p: a 3 × 3 with stride 2 that reads the graph's input
 // (NCHW, written by the glues): 109 → 48 at 272 × 480 (block 2), 109 → 64 at 136 × 240 (block 1).
-TEST_CASE("Banc : têtes de bloc de DistilDRBA", "[.drba_heads_bench]") {
+TEST_CASE("Bench: DistilDRBA block heads", "[.drba_heads_bench]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = profile_device(*rig.context);

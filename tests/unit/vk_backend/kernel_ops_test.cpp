@@ -58,7 +58,7 @@ k::ref::ColorSpec ref_color(const ColorInfo& c) {
 
 }  // namespace
 
-TEST_CASE("KernelOps : ingestion d'images hôte contre kernels/ref", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: ingestion of host frames against kernels/ref", "[vk_backend][kernels]") {
   TempDir dir("kernels");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -94,7 +94,7 @@ TEST_CASE("KernelOps : ingestion d'images hôte contre kernels/ref", "[vk_backen
   CHECK(dynamic_cast<vk::VulkanKernelOps&>(ops).recordings() == before);
 }
 
-TEST_CASE("KernelOps : les copies d'images hôte passent par le fil d'envoi", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: the copies of host frames go through the upload thread", "[vk_backend][kernels]") {
   TempDir dir("envoi");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
@@ -122,8 +122,7 @@ TEST_CASE("KernelOps : les copies d'images hôte passent par le fil d'envoi", "[
   CHECK(held.expired());
 }
 
-TEST_CASE("KernelOps : la mémoire de la carte se lit pour les statistiques (A45-14)",
-          "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: the card's memory is read for the statistics (A45-14)", "[vk_backend][kernels]") {
   TempDir dir("memoire");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -139,7 +138,7 @@ TEST_CASE("KernelOps : la mémoire de la carte se lit pour les statistiques (A45
   CHECK(after->used <= after->total);
 }
 
-TEST_CASE("KernelOps : refus nommés du contrat", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: named refusals of the contract", "[vk_backend][kernels]") {
   TempDir dir("refus");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -160,7 +159,7 @@ TEST_CASE("KernelOps : refus nommés du contrat", "[vk_backend][kernels]") {
   require_refusal(ops.ingest(frame, {}, big->tensor()), RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("KernelOps : rééchantillonnage, sortie de RIFE, warp", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: resampling, RIFE output, warp", "[vk_backend][kernels]") {
   TempDir dir("chaine");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -220,7 +219,7 @@ TEST_CASE("KernelOps : rééchantillonnage, sortie de RIFE, warp", "[vk_backend]
   }
 }
 
-TEST_CASE("KernelOps : un tampon détruit fait oublier ses enregistrements", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: a destroyed buffer makes its recordings forgotten", "[vk_backend][kernels]") {
   // A handle value is reused after destruction: a recording that bound the old buffer is never replayed
   // again, its descriptors carrying the address of returned memory.
   TempDir dir("oubli");
@@ -248,7 +247,7 @@ TEST_CASE("KernelOps : un tampon détruit fait oublier ses enregistrements", "[v
         k::tolerance::kRgbF16);
 }
 
-TEST_CASE("KernelOps : écriture d'un slot du ring", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: write of a ring slot", "[vk_backend][kernels]") {
   TempDir dir("ring");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -292,7 +291,7 @@ TEST_CASE("KernelOps : écriture d'un slot du ring", "[vk_backend][kernels]") {
 
 // The grade before the warp (chain/run/source_grade.h): the written slot is read back into a tensor, to the
 // code.
-TEST_CASE("KernelOps : relecture d'un slot du ring", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: readback of a ring slot", "[vk_backend][kernels]") {
   TempDir dir("ring_read");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -335,7 +334,7 @@ TEST_CASE("KernelOps : relecture d'un slot du ring", "[vk_backend][kernels]") {
 // The recordings of a ring are keyed on the handle of its view. A view of a past generation, destroyed, goes
 // into the destruction log: its recording is forgotten, and is not replayed if the driver gives the same
 // handle to a following view.
-TEST_CASE("KernelOps : les enregistrements d'un ring changé de génération s'oublient",
+TEST_CASE("KernelOps: the recordings of a ring that changed generation are forgotten",
           "[vk_backend][kernels]") {
   TempDir dir("ring-generations");
   auto backend = make_backend(dir.path());
@@ -369,7 +368,8 @@ TEST_CASE("KernelOps : les enregistrements d'un ring changé de génération s'o
   CHECK(vulkan.recordings() - before < kGenerations);
 }
 
-TEST_CASE("Voies : les dépendances d'une voie à l'autre se déduisent des tampons", "[vk_backend][kernels]") {
+TEST_CASE("Lanes: the dependencies from one lane to another are deduced from the buffers",
+          "[vk_backend][kernels]") {
   // The extra lanes take the main queue again if the device lacks physical queues. Each has its timeline and
   // its waits, which the validation layer checks (its synchronization validation too,
   // VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT). Under lavapipe, a single

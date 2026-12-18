@@ -111,11 +111,11 @@ Times rife(VulkanBackend& backend, const fs::path& manifest) {
 
 }  // namespace
 
-TEST_CASE("Files de calcul : le même réseau sur chaque file", "[.queues_bench]") {
+TEST_CASE("Compute queues: the same network on each queue", "[.queues_bench]") {
   const fs::path models = KIRARI_RIFE_MODEL_DIR;
   if (!fs::is_regular_file(models / "distil_drba_v2_lite.onnx") ||
       !fs::is_regular_file(models / "rife_v4.25.onnx"))
-    SKIP("modèles absents : " << models.string());
+    SKIP("models missing: " << models.string());
   TempDir dir("kirari-files-banc");
   const auto drba_manifest =
       onnx::derive_drba_fused(models / "distil_drba_v2_lite.onnx", dir.path(), kHeight, kWidth);
@@ -146,7 +146,7 @@ TEST_CASE("Files de calcul : le même réseau sur chaque file", "[.queues_bench]
   auto created = VulkanBackend::create(init, {});
   REQUIRE(created);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
-  if (backend->capabilities().lanes < 2) SKIP("une seule file de calcul");
+  if (backend->capabilities().lanes < 2) SKIP("a single compute queue");
   backend->use_lane(Lane::Interpolate);
   report("voie de l'interpolation", drba(*backend, *drba_manifest), rife(*backend, *rife_manifest));
   backend->use_lane(Lane::Upscale);

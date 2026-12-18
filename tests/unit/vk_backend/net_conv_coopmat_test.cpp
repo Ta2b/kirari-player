@@ -81,7 +81,7 @@ std::size_t nth_conv(const kirari::lower::Graph& graph, std::size_t nth) {
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
     if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == nth) return k;
   }
-  FAIL("pas de Conv numéro " << nth);
+  FAIL("no Conv number " << nth);
   return 0;
 }
 
@@ -135,7 +135,7 @@ std::uint16_t half_at(const std::vector<std::byte>& blob, std::size_t index) {
 // (net_conv_coopmat.glsl); in shared memory, copied as a block from k0 × NP, at bs_at at stride BS_STRIDE
 // (uvec4). In both layouts, the same value at each element (r, c) of each tile, and the tiled layout
 // contiguous.
-TEST_CASE("Réseau : poids coopmat par tuiles, mêmes valeurs aux indices que lit le noyau",
+TEST_CASE("Network: coopmat tiled weights, same values at the indices the kernel reads",
           "[vk_backend][conv][coopmat_tb]") {
   for (const auto& [cout, cin, k] : {std::tuple<std::int64_t, std::int64_t, std::int64_t>{64, 64, 3},
                                      {40, 20, 3},
@@ -172,7 +172,7 @@ TEST_CASE("Réseau : poids coopmat par tuiles, mêmes valeurs aux indices que li
   }
 }
 
-TEST_CASE("Réseau : coopmat par tuiles et découpe de K proposées, derrière les autres",
+TEST_CASE("Network: coopmat by tiles and K split offered, behind the others",
           "[vk_backend][conv][coopmat_tb]") {
   const vk::net::Target target = rtx_target();
   const kirari::lower::Graph graph = build(chain_model(16, 64));
@@ -218,7 +218,7 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K proposées, derrière l
 
 // The twin with weights by tiles: same constants and same grid, its "_tb" module, its weights stored by
 // tiles; the seventh binding empty without K split.
-TEST_CASE("Réseau : coopmat par tuiles abaissée, mêmes constantes, son module et ses poids",
+TEST_CASE("Network: coopmat by tiles lowered, same constants, its module and its weights",
           "[vk_backend][conv][coopmat_tb]") {
   const vk::net::Target target = rtx_target();
   const kirari::lower::Graph graph = build(chain_model(16, 48));
@@ -263,8 +263,7 @@ TEST_CASE("Réseau : coopmat par tuiles abaissée, mêmes constantes, son module
 // K split: the coopmat Conv writes its raw sums into the work buffer (seventh binding, SPLIT as constant 40,
 // the grid in z multiplied), then net_conv_reduce sums them with the epilogue; its constants are those that
 // the split direct Conv of the same node would have (shapes, epilogue, DepthToSpace, slices).
-TEST_CASE("Réseau : découpe de K de coopmat abaissée, puis la somme des tranches",
-          "[vk_backend][conv][coopmat_tb]") {
+TEST_CASE("Network: coopmat K split lowered, then the sum of the slices", "[vk_backend][conv][coopmat_tb]") {
   const vk::net::Target target = rtx_target();
   const kirari::lower::Graph graph = build(chain_model(16, 64));
   const std::size_t conv = nth_conv(graph, 2);
@@ -318,7 +317,7 @@ TEST_CASE("Réseau : découpe de K de coopmat abaissée, puis la somme des tranc
 // The host's count (matrix_shared_bytes, matrix_halo_shared_bytes) against the declaration of the "_tb"
 // modules and their neighbours, K split included (SpecId 40), as the driver evaluates it: SpecId 13 COUT, 30
 // TM, 31 WG, 32 SGS, 33 KC, 36 SHARED_B, 38 HALO.
-TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au compte de l'hôte",
+TEST_CASE("Network: shared memory of the coopmat tile modules equal to the host's count",
           "[vk_backend][conv][coopmat_tb]") {
   for (const char* name : {"net_conv_coopmat_tb_f16", "net_conv_coopmat_tb_acc16", "net_conv_coopmat_f16",
                            "net_conv_coopmat_acc16"}) {
@@ -364,12 +363,12 @@ TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au
 
 // On a device with cooperative matrices: each candidate with weights by tiles and each K split against the
 // interpreter. Elsewhere (lavapipe), nothing runs.
-TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur sur l'appareil",
+TEST_CASE("Network: coopmat by tiles and K split against the interpreter on the device",
           "[vk_backend][net][conv][coopmat_tb]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    SKIP("pas de matrices coopératives sur " << rig.context->caps().device_name
-                                             << " : poids par tuiles et découpe de K non exécutés ici");
+    SKIP("no cooperative matrices on " << rig.context->caps().device_name
+                                       << " : poids par tuiles et découpe de K non exécutés ici");
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 64}}) {
@@ -386,7 +385,7 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur 
         choices[k] = option;
         std::string tuning;
         for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-        INFO("nœud " << k << " : " << option.variant << tuning);
+        INFO("node " << k << " : " << option.variant << tuning);
         check_graph(rig, graph, inputs, option.variant == "coopmat_acc16" ? kSums16 : kFp16, choices);
       }
     }
@@ -396,19 +395,19 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur 
 // On a device with cooperative matrices: each halo tile of a stride-2 3 × 3 against the interpreter, on
 // borders that no tile covers entirely (odd output columns and rows, odd input width), and a number of input
 // channels that is not a multiple of 16. Elsewhere, nothing runs.
-TEST_CASE("Réseau : tuiles à halo de pas 2 contre l'interpréteur sur l'appareil",
+TEST_CASE("Network: stride-2 halo tiles against the interpreter on the device",
           "[vk_backend][net][conv][coopmat_halo2]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    SKIP("pas de matrices coopératives sur " << rig.context->caps().device_name
-                                             << " : tuiles à halo de pas 2 non exécutées ici");
+    SKIP("no cooperative matrices on " << rig.context->caps().device_name
+                                       << " : tuiles à halo de pas 2 non exécutées ici");
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   struct Shape {
     std::int64_t cin, cout, h, w;
   };
   for (const Shape s : {Shape{40, 64, 27, 71}, Shape{64, 128, 68, 120}, Shape{28, 48, 34, 61}}) {
-    INFO("pas 2, " << s.cin << " → " << s.cout << ", entrée " << s.h << " × " << s.w);
+    INFO("stride 2, " << s.cin << " → " << s.cout << ", entrée " << s.h << " × " << s.w);
     // A 1 × 1 first: the 3 × 3 reads Nhwc16, like the block heads.
     ModelBuilder m;
     m.input("x", {1, 3, s.h, s.w}, kirari::lower::onnx::kFloat16);
@@ -444,7 +443,7 @@ TEST_CASE("Réseau : tuiles à halo de pas 2 contre l'interpréteur sur l'appare
 // The deduced choice on a small grid (matrix_fill_first): the first setting that launches
 // kMatrixFillSubgroups subgroups goes first, without K split if it can, otherwise with the shortest; a large
 // grid keeps the first. Pure: no device.
-TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille",
+TEST_CASE("Network: deduced coopmat that fills the card on a small grid",
           "[vk_backend][conv][coopmat_fill]") {
   namespace d = vk::net::detail;
   const vk::net::Target target = rtx_target();
@@ -460,7 +459,7 @@ TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille"
     return out;
   };
 
-  SECTION("bloc 0 de RIFE 4.25 en 1080p : 192 canaux à 34 × 60") {
+  SECTION("block 0 of RIFE 4.25 at 1080p: 192 channels at 34 × 60") {
     const d::MatrixShape s = shape(192, 34, 60);
     const std::vector<vk::net::KernelChoice> out = first_of(s);
     const d::MatrixTuning t = d::matrix_tuning(out.front());
@@ -471,17 +470,17 @@ TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille"
     // The earlier setting only launched 128: it stays among the candidates, just behind.
     CHECK(d::matrix_subgroups_launched(s, d::matrix_tuning(out[1])) == 128U);
   }
-  SECTION("une grande grille garde son premier réglage") {
+  SECTION("a large grid keeps its first tuning") {
     const d::MatrixShape s = shape(64, 1080, 1920);
     CHECK(first_of(s).front().tuning == std::vector<std::uint32_t>{2, 4});
   }
-  SECTION("bloc 3 de RIFE 4.25 : 64 canaux à 136 × 240, 1 020 sous-groupes, inchangé") {
+  SECTION("block 3 of RIFE 4.25: 64 channels at 136 × 240, 1,020 subgroups, unchanged") {
     const d::MatrixShape s = shape(64, 136, 240);
     const std::vector<vk::net::KernelChoice> out = first_of(s);
     CHECK(out.front().tuning == std::vector<std::uint32_t>{2, 4});
     CHECK(d::matrix_subgroups_launched(s, d::matrix_tuning(out.front())) == 1020U);
   }
-  SECTION("le décompte suit la grille du noyau") {
+  SECTION("the count follows the kernel's grid") {
     const d::MatrixShape s = shape(192, 34, 60);
     // 2,040 pixels in blocks of 64, 12 channel tiles in one group, 4 K slices, 4 subgroups.
     CHECK(d::matrix_subgroups_launched(s, {.tm = 1, .subgroups = 4, .split = 4}) == 32U * 4U * 4U);

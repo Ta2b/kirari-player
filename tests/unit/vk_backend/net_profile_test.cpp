@@ -56,8 +56,7 @@ Buffer filled_input(NetRig& rig, std::uint64_t bytes) {
 
 }  // namespace
 
-TEST_CASE("Profil des dispatchs : les parts utilisent les médianes du même tableau",
-          "[vk_backend][net_profile]") {
+TEST_CASE("Dispatch profile: the shares use the medians of the same table", "[vk_backend][net_profile]") {
   const std::array dispatches{net::Dispatch{.node = 0, .shader = "a"},
                               net::Dispatch{.node = 1, .shader = "b"}};
   const std::array runs{net::ProfileRun{.dispatch_ms = {100.0, 0.0}, .span_ms = 120.0},
@@ -79,7 +78,7 @@ TEST_CASE("Profil des dispatchs : les parts utilisent les médianes du même tab
   }
 }
 
-TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][net_profile]") {
+TEST_CASE("Dispatch profile: a graph measured per shader", "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
@@ -99,7 +98,7 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
       {.profile_dispatches = true, .log = [&](std::string_view text) { logged += text; }}));
   if (!engine->profiling()) {
     CHECK(logged.find("horodatage") != std::string::npos);  // says why nothing is measured
-    SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
+    SKIP("no timestamps on " << rig.context->caps().device_name);
   }
   Buffer input = filled_input(rig, engine->input_bytes(0));
   Buffer output =
@@ -144,7 +143,7 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
   CHECK(logged.find("profile per node") != std::string::npos);
 }
 
-TEST_CASE("Profil des dispatchs : désactivé, rien n'est mesuré", "[vk_backend][net_profile]") {
+TEST_CASE("Dispatch profile: off, nothing is measured", "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
@@ -167,8 +166,8 @@ TEST_CASE("Profil des dispatchs : désactivé, rien n'est mesuré", "[vk_backend
   CHECK(engine->profile_report().runs == 0);
 }
 
-TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profile]") {
-  if (!std::filesystem::exists(kRifeModel)) SKIP("modèle absent : " << kRifeModel);
+TEST_CASE("Dispatch profile: RIFE v4.25 at 1x11x768x1280", "[.rife_profile]") {
+  if (!std::filesystem::exists(kRifeModel)) SKIP("model missing: " << kRifeModel);
   NetRig rig = make_net_rig();
   require_f16(rig);
 
@@ -227,7 +226,7 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profile]
   auto engine = require_value(net::NetEngine::create(
       *rig.context, *rig.memory, *rig.pipelines, std::move(graph), std::move(program),
       {.profile_dispatches = true, .log = [](std::string_view text) { std::cout << text << '\n'; }}));
-  if (!engine->profiling()) SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
+  if (!engine->profiling()) SKIP("no timestamps on " << rig.context->caps().device_name);
 
   Buffer input = filled_input(rig, engine->input_bytes(0));
   std::vector<Buffer> outputs;
@@ -262,7 +261,7 @@ namespace {
 // each tensor ("*": Nhwc16), the kernel and the time of each node, medians of kTimedRuns chained runs.
 void profile_model(const std::filesystem::path& onnx, const std::string& model_id,
                    const kirari::lower::Dims& shape, bool matrices) {
-  if (!std::filesystem::exists(onnx)) SKIP("modèle absent : " << onnx);
+  if (!std::filesystem::exists(onnx)) SKIP("model missing: " << onnx);
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = profile_device(*rig.context);
@@ -309,7 +308,7 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
   auto engine =
       require_value(net::NetEngine::create(*rig.context, *rig.memory, *rig.pipelines, std::move(graph),
                                            std::move(program), {.profile_dispatches = true}));
-  if (!engine->profiling()) SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
+  if (!engine->profiling()) SKIP("no timestamps on " << rig.context->caps().device_name);
   Buffer input = filled_input(rig, engine->input_bytes(0));
   Buffer output =
       require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(0), MemoryUse::Device));
@@ -334,19 +333,19 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
 
 // ArtCNN C4F16 (ArtCNN Light) at 540 × 960 on a target without cooperative matrices. On request only:
 // "kirari_vk_backend_tests "[.artcnn_profile]"".
-TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profile]") {
+TEST_CASE("Dispatch profile: ArtCNN C4F16 at 1x3x540x960 without matrices", "[.artcnn_profile]") {
   profile_model(std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx",
                 "2x_ArtCNN_C4F16_rgb_fp16", {1, 3, 540, 960}, false);
 }
 
 // AnimeJaNai's SPAN b5f48 at 1080p, with cooperative matrices (target: its native CUDA time,
 // docs/engines.md). On request only: "kirari_vk_backend_tests "[.span_profile]"".
-TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[.span_profile]") {
+TEST_CASE("Dispatch profile: SPAN b5f48 at 1x3x1080x1920 with matrices", "[.span_profile]") {
   profile_model(KIRARI_SPAN_MODEL, "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16",
                 {1, 3, 1080, 1920}, true);
 }
 
-TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en mémoire hôte",
+TEST_CASE("Network engine: the original weights do not stay twice in host memory",
           "[vk_backend][net_profile]") {
   // The blobs go to the device, and the graph's constants (float32 on the host) are freed; the graph keeps
   // its shapes, its types and its names.
@@ -374,7 +373,7 @@ TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en m
 }
 
 // Beyond the bound of tensor sets, the eviction is reported once in the log.
-TEST_CASE("Moteur de réseau : l'éviction d'un jeu de tenseurs enregistré se dit une fois",
+TEST_CASE("Network engine: the eviction of a recorded tensor set is reported once",
           "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -404,7 +403,7 @@ TEST_CASE("Moteur de réseau : l'éviction d'un jeu de tenseurs enregistré se d
   CHECK(said == 1);
 }
 
-TEST_CASE("Moteur de réseau : un passage par tranches rend la sortie d'un enregistrement au bit près",
+TEST_CASE("Network engine: a pass by slices renders the output of a recording to the bit",
           "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
   require_f16(rig);

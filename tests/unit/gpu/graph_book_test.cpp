@@ -7,7 +7,7 @@
 
 namespace kirari::gpu {
 
-TEST_CASE("Graphes : chaud, capture, rejeu, puis dépassement compté et signalé", "[gpu][graphs]") {
+TEST_CASE("Graphs: warm, capture, replay, then overflow counted and reported", "[gpu][graphs]") {
   GraphBook<int> book(16, 3);
   CHECK(book.next(0).step == GraphStep::Warm);
   CHECK(book.next(0).step == GraphStep::Capture);
@@ -22,7 +22,7 @@ TEST_CASE("Graphes : chaud, capture, rejeu, puis dépassement compté et signal�
   CHECK(book.counters().captures == 1);
 }
 
-TEST_CASE("Graphes : trois captures refusées coupent les graphes", "[gpu][graphs]") {
+TEST_CASE("Graphs: three refused captures turn the graphs off", "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
   for (int attempt = 0; attempt < 3; ++attempt) {
     static_cast<void>(book.next(7));
@@ -37,7 +37,7 @@ TEST_CASE("Graphes : trois captures refusées coupent les graphes", "[gpu][graph
   CHECK(book.take_notice().find("refusée") != std::string::npos);
 }
 
-TEST_CASE("Graphes : un rejeu refusé repasse en direct, puis se recapture", "[gpu][graphs]") {
+TEST_CASE("Graphs: a refused replay goes back to direct, then is captured again", "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
   static_cast<void>(book.next(1));  // chaud
   const auto capture = book.next(1);
@@ -58,7 +58,7 @@ TEST_CASE("Graphes : un rejeu refusé repasse en direct, puis se recapture", "[g
   CHECK(book.take_notice().find("replay refused") != std::string::npos);
 }
 
-TEST_CASE("Graphes : des refus espacés par assez de rejeux ne coupent plus les graphes (A21-08)",
+TEST_CASE("Graphs: refusals spaced by enough replays no longer turn the graphs off (A21-08)",
           "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
   static_cast<void>(book.next(1));  // chaud
@@ -78,8 +78,7 @@ TEST_CASE("Graphes : des refus espacés par assez de rejeux ne coupent plus les 
   CHECK(book.counters().launch_failures == 5);  // the total stays in the log
 }
 
-TEST_CASE("Graphes : clear remet à zéro les séries d'échecs et rouvre les graphes (A21-08)",
-          "[gpu][graphs]") {
+TEST_CASE("Graphs: clear resets the failure streaks and reopens the graphs (A21-08)", "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
   for (int attempt = 0; attempt < 4; ++attempt) {
     static_cast<void>(book.next(7));
@@ -92,7 +91,7 @@ TEST_CASE("Graphes : clear remet à zéro les séries d'échecs et rouvre les gr
   CHECK(book.counters().capture_failures == 3);
 }
 
-TEST_CASE("Graphes : coupés, ils se réessaient après kRetryAfterDirect lancements directs (C21-07)",
+TEST_CASE("Graphs: once off, they are tried again after kRetryAfterDirect direct launches (C21-07)",
           "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
   for (int attempt = 0; attempt < 4; ++attempt) {
@@ -121,7 +120,7 @@ TEST_CASE("Graphes : coupés, ils se réessaient après kRetryAfterDirect lancem
   CHECK(book.skip());
 }
 
-TEST_CASE("Graphes : registre plein, une entrée qui ne sert plus laisse sa place (A21-08)", "[gpu][graphs]") {
+TEST_CASE("Graphs: full registry, an entry no longer used gives up its place (A21-08)", "[gpu][graphs]") {
   GraphBook<int> book(2, 3);
   static_cast<void>(book.next(1));
   static_cast<void>(book.next(2));
@@ -135,7 +134,7 @@ TEST_CASE("Graphes : registre plein, une entrée qui ne sert plus laisse sa plac
   CHECK(book.next(1).step != GraphStep::Overflow);  // the live key was not evicted
 }
 
-TEST_CASE("Graphes : des refus de capture isolés, chacun suivi d'une réussite, ne coupent rien (B21-02)",
+TEST_CASE("Graphs: isolated capture refusals, each followed by a success, turn nothing off (B21-02)",
           "[gpu][graphs]") {
   GraphBook<int> book(8, 3);
   for (int key = 0; key < 3; ++key) {
@@ -151,7 +150,7 @@ TEST_CASE("Graphes : des refus de capture isolés, chacun suivi d'une réussite,
   CHECK(book.counters().captures == 3);
 }
 
-TEST_CASE("Graphes : un registre de capacité nulle garde une place (B21-03)", "[gpu][graphs]") {
+TEST_CASE("Graphs: a registry of zero capacity keeps one place (B21-03)", "[gpu][graphs]") {
   GraphBook<int> book(0, 3);
   CHECK(book.next(1).step == GraphStep::Warm);
   CHECK(book.next(2).step == GraphStep::Overflow);  // the only place still serves key 1

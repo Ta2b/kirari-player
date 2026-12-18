@@ -75,9 +75,9 @@ std::vector<float> drawing(int h, int w) {
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : un paquet SPAN inutilisable est refusé par son nom, sans noyau lancé",
+TEST_CASE("CUDA backend: an unusable SPAN package is refused by name, without a kernel launched",
           "[backend_cuda][cuda][span_native]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   const Scratch scratch;
@@ -122,13 +122,13 @@ TEST_CASE("Backend CUDA : un paquet SPAN inutilisable est refusé par son nom, s
   }
 }
 
-TEST_CASE("Backend CUDA : le SPAN natif rejoué par graphe rend la même image que le lancement direct",
+TEST_CASE("CUDA backend: the native SPAN replayed by graph renders the same frame as the direct launch",
           "[backend_cuda][cuda][span_native]") {
   // First launch direct, second captured then replayed, third replayed; byte for byte.
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
-  if (!loaded.backend->capabilities().span_fp16_cutlass) SKIP("appareil sans SPAN FP16 natif");
+  if (!loaded.backend->capabilities().span_fp16_cutlass) SKIP("device without native FP16 SPAN");
   Scratch scratch;
   const fs::path package = scratch.root / "synthetique.span8";
   auto weights = gpu::span_fp8::testing::synthetic();
@@ -157,12 +157,12 @@ TEST_CASE("Backend CUDA : le SPAN natif rejoué par graphe rend la même image q
   CHECK(std::memcmp(outputs[0].data(), outputs[2].data(), outputs[0].size() * sizeof(float)) == 0);
 }
 
-TEST_CASE("Backend CUDA : le SPAN reprend un même masque avec un nouveau fond",
+TEST_CASE("CUDA backend: SPAN reuses the same mask with a new background",
           "[backend_cuda][cuda][span_native]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
-  if (!loaded.backend->capabilities().span_fp16_cutlass) SKIP("appareil sans SPAN FP16 natif");
+  if (!loaded.backend->capabilities().span_fp16_cutlass) SKIP("device without native FP16 SPAN");
   const Scratch scratch;
   const fs::path model = scratch.root / "tuiles.span8";
   auto package = gpu::span_fp8::testing::synthetic(0.F, 2);

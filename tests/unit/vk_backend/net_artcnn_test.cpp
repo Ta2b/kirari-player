@@ -40,7 +40,8 @@ void check_choices(NetRig& rig, const kirari::lower::Graph& graph,
 
 }  // namespace
 
-TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×2", "[vk_backend][net][graph]") {
+TEST_CASE("Network: the shipped ArtCNNs, from the prepared graph to the ×2 frame",
+          "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   // Neither the height nor the width are multiples of 8: the tile borders of each Conv count.
@@ -94,7 +95,7 @@ TEST_CASE("Réseau : les ArtCNN livrés, du graphe préparé jusqu'à l'image ×
   }
 }
 
-TEST_CASE("Réseau : ArtCNN C4F16 en float, fin fondue écrite en float", "[vk_backend][net][graph]") {
+TEST_CASE("Network: ArtCNN C4F16 in float, fused end written in float", "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Dims shape{1, 3, 7, 11};
   const std::filesystem::path onnx = std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / kArtCnn[1];

@@ -87,8 +87,8 @@ double snr_db(const std::vector<double>& expected, const std::vector<double>& go
 // The native FP16 SPAN follows the FP16 reference (nets/span/ref.h), which computes the same network in 64
 // channels, f32 sums. At 48 real channels, the native body computes in 48. Only the order of the sums and
 // their f16, or f32, remain (SpanNativeSums).
-TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_native]") {
-  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
+TEST_CASE("Native FP16 SPAN: follows the FP16 reference", "[cuda][span_native]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
   INFO(real << " canaux, sommes " << static_cast<int>(sums));
@@ -121,14 +121,14 @@ TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_native]") {
   DeviceBytes workspace(static_cast<std::size_t>(net->workspace_bytes()));
   net->bind(workspace.data);
   const double snr = snr_db(want, launch_once(*net, in));
-  INFO("SNR du FP16 en noyaux contre la référence : " << snr << " dB");
+  INFO("SNR of the FP16 in kernels against the reference: " << snr << " dB");
   CHECK(snr >= 30.0);
 }
 
 // The shared weights (SpanFp8Weights::shared_weights) only change where the weights of each step come from:
 // the same products, the same order of the sums. The output must be that of the ordinary path, to the bit.
-TEST_CASE("SPAN FP16 natif : les poids partagés rendent la même sortie au bit près", "[cuda][span_native]") {
-  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
+TEST_CASE("Native FP16 SPAN: the shared weights render the same output to the bit", "[cuda][span_native]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
   INFO(real << " canaux, sommes " << static_cast<int>(sums));
@@ -208,9 +208,9 @@ void check_layered_tiles(SpanFp8Net& net, const DeviceBytes& in, const DeviceByt
 
 // Winograd rounds differently from the direct convolution. For each, a band of odd height must keep the same
 // phase and the same bits as the computation without bands.
-TEST_CASE("SPAN FP16 natif : Winograd suit le chemin direct, et les bandes ne le changent pas",
+TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do not change it",
           "[cuda][span_native]") {
-  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [channels, mode] =
       GENERATE(std::pair(64, SpanWinograd::On), std::pair(64, SpanWinograd::Vertical),
                std::pair(48, SpanWinograd::Vertical), std::pair(48, SpanWinograd::VerticalSecondDirect));
@@ -244,7 +244,7 @@ TEST_CASE("SPAN FP16 natif : Winograd suit le chemin direct, et les bandes ne le
   };
   const std::vector<double> direct = run(SpanWinograd::Off, 0), wino = run(mode, 0);
   const double snr = snr_db(direct, wino);
-  INFO("SNR de Winograd contre le chemin direct : " << snr << " dB");
+  INFO("SNR of Winograd against the direct path: " << snr << " dB");
   CHECK(snr >= 50.0);
   CHECK(run(mode, 5) == wino);
   if (channels == 64 && mode == SpanWinograd::Vertical) CHECK(run(SpanWinograd::VerticalUnrolled, 5) == wino);

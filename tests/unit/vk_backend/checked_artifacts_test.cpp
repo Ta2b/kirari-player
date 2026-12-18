@@ -22,7 +22,7 @@ ArtifactData named(std::string id) {
 
 }  // namespace
 
-TEST_CASE("Artefacts vérifiés : rendus une fois, au même chemin et pour le même appareil",
+TEST_CASE("Checked artifacts: given once, at the same path and for the same device",
           "[vk_backend][artifact]") {
   CheckedArtifacts store({.bytes = 100, .age = 10min});
   const CheckedArtifacts::Clock::time_point t0{};
@@ -45,7 +45,7 @@ TEST_CASE("Artefacts vérifiés : rendus une fois, au même chemin et pour le m�
   CHECK(store.bytes() == 0);
 }
 
-TEST_CASE("Artefacts vérifiés : bornés en octets et dans le temps", "[vk_backend][artifact]") {
+TEST_CASE("Checked artifacts: bounded in bytes and in time", "[vk_backend][artifact]") {
   CheckedArtifacts store({.bytes = 100, .age = 10min});
   const CheckedArtifacts::Clock::time_point t0{};
   store.keep("a.ajpvk", "k", named("a"), 40, t0);

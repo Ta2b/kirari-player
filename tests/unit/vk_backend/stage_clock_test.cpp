@@ -55,11 +55,11 @@ void check_measured(const GpuStageSummary& s, std::size_t count) {
 
 }  // namespace
 
-TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms du backend CUDA", "[vk_backend][stage_clock]") {
+TEST_CASE("GPU profile: the chain's kernels, with the CUDA backend's names", "[vk_backend][stage_clock]") {
   TempDir dir("profil");
   auto backend = make_backend(dir.path());
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
-  if (ops.clock() == nullptr) SKIP("pas d'horodatage sur la file de calcul : profil vide");
+  if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
   CHECK(ops.gpu_profile().empty());  // nothing measured before the first stage
 
   const k::RgbImage image = synthetic_rgb(40, 24, 5);
@@ -87,12 +87,12 @@ TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms du backend CUDA", "[v
   CHECK(max_abs_diff(got, *want) <= k::tolerance::kRgbF16);
 }
 
-TEST_CASE("Profil GPU : une étape qui signale un slot part avec son estampille de fin",
+TEST_CASE("GPU profile: a step that signals a slot leaves with its end timestamp",
           "[vk_backend][stage_clock]") {
   TempDir dir("profil-ring");
   auto backend = make_backend(dir.path());
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
-  if (ops.clock() == nullptr) SKIP("pas d'horodatage sur la file de calcul : profil vide");
+  if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
   auto image = vk::StorageImage::create(backend->context(), backend->memory(), 20, 12);
   if (!image && image.error().code == RefusalCode::FeatureUnavailable) SKIP(describe(image.error()));
   REQUIRE(image);
@@ -123,11 +123,11 @@ TEST_CASE("Profil GPU : une étape qui signale un slot part avec son estampille 
   CHECK(codes == *want);
 }
 
-TEST_CASE("Profil GPU : un moteur agrandit, son rôle et sa forme", "[vk_backend][stage_clock]") {
+TEST_CASE("GPU profile: an engine upscales, its role and its shape", "[vk_backend][stage_clock]") {
   TempDir dir("profil-moteur");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
-  if (ops.clock() == nullptr) SKIP("pas d'horodatage sur la file de calcul : profil vide");
+  if (ops.clock() == nullptr) SKIP("no timestamps on the compute queue: empty profile");
   const bool half = backend->profile().target.f16_storage;
   const TensorType type = half ? TensorType::F16 : TensorType::F32;
   const ModelSpec model = write_model(dir.path(), "span_profil", span_like(half).bytes(), type);

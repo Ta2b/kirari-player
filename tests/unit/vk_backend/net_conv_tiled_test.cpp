@@ -117,7 +117,7 @@ std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower
       choices[k] = c;
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += " " + std::to_string(t);
-      INFO("nœud " << k << " : tiled" << tuning);
+      INFO("node " << k << " : tiled" << tuning);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }
@@ -139,7 +139,7 @@ bool declares_capability(std::span<const std::uint32_t> words, std::uint32_t cap
 
 }  // namespace
 
-TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_backend][net][conv][tiled]") {
+TEST_CASE("Tiled Conv: each tuning gives back the interpreter", "[vk_backend][net][conv][tiled]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const auto [nodes, checked] = check_tiled(rig, tiled_graph());
@@ -147,7 +147,7 @@ TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_back
   CHECK(checked >= 3 * 13);
 }
 
-TEST_CASE("Conv par tuiles : les 1 × 1 sur Nhwc16, chaque réglage redonne l'interpréteur",
+TEST_CASE("Tiled Conv: the 1 × 1 on Nhwc16, each tuning gives back the interpreter",
           "[vk_backend][net][conv][tiled]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -162,7 +162,7 @@ TEST_CASE("Conv par tuiles : les 1 × 1 sur Nhwc16, chaque réglage redonne l'in
   CHECK(dot2_checked == checked);
 }
 
-TEST_CASE("Conv par tuiles : Target::f16_dot2 prend le module en produits float16 par paires",
+TEST_CASE("Tiled Conv: Target::f16_dot2 takes the paired float16 products module",
           "[vk_backend][net][conv][tiled]") {
   const kirari::lower::Graph graph = tiled_graph();
   vk::net::Target target{
@@ -197,9 +197,8 @@ TEST_CASE("Conv par tuiles : Target::f16_dot2 prend le module en produits float1
 
 // The paired layout (x, weights in float16, padding) wherever fp16 exists: the ordinary GLSL module only
 // differs from the extension's by the instruction.
-TEST_CASE(
-    "Conv par tuiles en produits float16 par paires écrits en GLSL : chaque réglage redonne l'interpréteur",
-    "[vk_backend][net][conv][tiled]") {
+TEST_CASE("Tiled Conv with paired float16 products written in GLSL: each tuning gives back the interpreter",
+          "[vk_backend][net][conv][tiled]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.f16_dot2 = true;
@@ -209,19 +208,19 @@ TEST_CASE(
   CHECK(checked >= 3 * 13);
 }
 
-TEST_CASE("Conv par tuiles en produits float16 par paires : chaque réglage redonne l'interpréteur",
+TEST_CASE("Tiled Conv with paired float16 products: each tuning gives back the interpreter",
           "[vk_backend][net][conv][tiled]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   if (!rig.context->caps().enabled.mixed_float_dot)
-    SKIP("VK_VALVE_shader_mixed_float_dot_product absente (RADV sur RDNA 2 et suivantes)");
+    SKIP("VK_VALVE_shader_mixed_float_dot_product missing (RADV on RDNA 2 and later)");
   rig.target.f16_dot2 = true;
   const auto [nodes, checked] = check_tiled(rig, tiled_graph());
   CHECK(nodes == 3);
   CHECK(checked >= 3 * 13);
 }
 
-TEST_CASE("Conv par tuiles : blocs de 12 quads sans matrices, pour 48 et 96 canaux seulement",
+TEST_CASE("Tiled Conv: blocks of 12 quads without matrices, for 48 and 96 channels only",
           "[vk_backend][net][conv][tiled]") {
   const kirari::lower::Graph graph = quads12_graph();
   vk::net::Target target{
@@ -245,9 +244,8 @@ TEST_CASE("Conv par tuiles : blocs de 12 quads sans matrices, pour 48 et 96 cana
   CHECK_FALSE(vk::net::candidate_set(target).ends_with("q12"));
 }
 
-TEST_CASE(
-    "Conv par tuiles de 12 quads : chaque réglage redonne l'interpréteur, en sommes float et par paires",
-    "[vk_backend][net][conv][tiled]") {
+TEST_CASE("Tiled Conv of 12 quads: each tuning gives back the interpreter, with float and paired sums",
+          "[vk_backend][net][conv][tiled]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;

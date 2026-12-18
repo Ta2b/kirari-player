@@ -29,7 +29,7 @@ std::unique_ptr<Recording> round_trip(Rig& rig, const TensorView& src, const Ten
 
 }  // namespace
 
-TEST_CASE("exécution : un enregistrement rejoué donne le même résultat", "[vk_compute][execution]") {
+TEST_CASE("execution: a replayed recording gives the same result", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(33, 17, 5, 0.0F, 1000.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -56,8 +56,7 @@ TEST_CASE("exécution : un enregistrement rejoué donne le même résultat", "[v
   CHECK(max_abs_diff(second, first) > 1.0F);
 }
 
-TEST_CASE("exécution : un enregistrement plus grand que son premier pool de descripteurs",
-          "[vk_compute][execution]") {
+TEST_CASE("execution: a recording larger than its first descriptor pool", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(33, 17, 5, 0.0F, 1000.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -76,8 +75,7 @@ TEST_CASE("exécution : un enregistrement plus grand que son premier pool de des
   }
 }
 
-TEST_CASE("exécution : un enregistrement retiré vit jusqu'à la fin de sa dernière exécution",
-          "[vk_compute][execution]") {
+TEST_CASE("execution: a retired recording lives until the end of its last run", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(33, 17, 5, 0.0F, 1000.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -102,7 +100,7 @@ TEST_CASE("exécution : un enregistrement retiré vit jusqu'à la fin de sa dern
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
 }
 
-TEST_CASE("exécution : une barrière entre commandes dépendantes seulement", "[vk_compute][execution]") {
+TEST_CASE("execution: a barrier between dependent commands only", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(24, 20, 3, 0.0F, 1000.0F);
   const kernels::RgbImage other = synthetic_rgb(24, 20, 4, 0.0F, 1000.0F);
@@ -142,7 +140,7 @@ TEST_CASE("exécution : une barrière entre commandes dépendantes seulement", "
   CHECK(max_abs_diff(download_rgb(rig, middle), download_rgb(rig, aside)) == 0.0F);
 }
 
-TEST_CASE("exécution : les bindings readonly lus dans le SPIR-V", "[vk_compute][execution]") {
+TEST_CASE("execution: the readonly bindings read in the SPIR-V", "[vk_compute][execution]") {
   // transfer: readonly source (0), writeonly destination (1).
   CHECK(spirv_readonly_bindings(spirv::words("transfer")) == 0b01U);
   // rife_fused_glue: input, encoding and Y_0 to Y_3 read (0, 1, 3 to 6), X written (2).
@@ -150,7 +148,7 @@ TEST_CASE("exécution : les bindings readonly lus dans le SPIR-V", "[vk_compute]
   CHECK(spirv_readonly_bindings({}) == 0U);
 }
 
-TEST_CASE("exécution : les enregistrements d'un lot partagent un VkSubmitInfo", "[vk_compute][execution]") {
+TEST_CASE("execution: the recordings of a batch share a VkSubmitInfo", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(16, 16, 7, 0.0F, 1.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -195,7 +193,7 @@ TEST_CASE("exécution : les enregistrements d'un lot partagent un VkSubmitInfo",
   CHECK(require_value(b->runs().value()) == 2);
 }
 
-TEST_CASE("exécution : soumissions enchaînées côté GPU, une seule attente hôte", "[vk_compute][execution]") {
+TEST_CASE("execution: submissions chained on the GPU side, a single host wait", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(64, 64, 9, 0.0F, 1.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -212,7 +210,7 @@ TEST_CASE("exécution : soumissions enchaînées côté GPU, une seule attente h
   CHECK(require_value(recording->runs().value()) == 5);
 }
 
-TEST_CASE("exécution : l'attente hôte interroge d'abord la valeur, puis bloque", "[vk_compute][execution]") {
+TEST_CASE("execution: the host wait polls the value first, then blocks", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(32, 32, 4, 0.0F, 1.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -233,7 +231,7 @@ TEST_CASE("exécution : l'attente hôte interroge d'abord la valeur, puis bloque
   CHECK(late.error().detail.find("vkWaitSemaphores") != std::string::npos);
 }
 
-TEST_CASE("exécution : attente et signal de sémaphores timeline externes", "[vk_compute][execution]") {
+TEST_CASE("execution: wait and signal of external timeline semaphores", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(16, 16, 2, 0.0F, 1.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -260,7 +258,8 @@ TEST_CASE("exécution : attente et signal de sémaphores timeline externes", "[v
   CHECK(late.error().detail.find("VK_TIMEOUT") != std::string::npos);
 }
 
-TEST_CASE("exécution : un vkQueueSubmit refusé ne fige pas la suite (A45-05)", "[vk_compute][execution]") {
+TEST_CASE("execution: a refused vkQueueSubmit does not freeze what follows (A45-05)",
+          "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(16, 16, 4, 0.0F, 1.0F);
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
@@ -289,7 +288,7 @@ TEST_CASE("exécution : un vkQueueSubmit refusé ne fige pas la suite (A45-05)",
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1e-3F);
 }
 
-TEST_CASE("exécution : sans signaux de rattrapage, le contexte est tenu pour perdu (A45-05)",
+TEST_CASE("execution: without catch-up signals, the context is held as lost (A45-05)",
           "[vk_compute][execution]") {
   Rig rig = make_rig();
   const kernels::RgbImage image = synthetic_rgb(16, 16, 5, 0.0F, 1.0F);
@@ -308,7 +307,7 @@ TEST_CASE("exécution : sans signaux de rattrapage, le contexte est tenu pour pe
   require_refusal(rig.context->submit(*recording), RefusalCode::DeviceLost);
 }
 
-TEST_CASE("exécution : refus du Recorder et des soumissions", "[vk_compute][execution]") {
+TEST_CASE("execution: refusals of the Recorder and of the submissions", "[vk_compute][execution]") {
   Rig rig = make_rig();
   TensorBuffer a = tensor_target(rig, 16, 16, 3, Precision::F32);
   TensorBuffer b = tensor_target(rig, 16, 16, 3, Precision::F32);
@@ -351,7 +350,7 @@ TEST_CASE("exécution : refus du Recorder et des soumissions", "[vk_compute][exe
   require_refusal(Recorder::begin(*rig.context, *rig.memory, {.sets = 0}), RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("exécution : une vue mal alignée est refusée", "[vk_compute][execution]") {
+TEST_CASE("execution: a misaligned view is refused", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const VkDeviceSize alignment = rig.context->caps().min_storage_buffer_alignment;
   if (alignment <= 4)
@@ -365,7 +364,7 @@ TEST_CASE("exécution : une vue mal alignée est refusée", "[vk_compute][execut
   require_refusal(recorder.dispatch(pipeline, buffers, {}, push, {1, 1, 1}), RefusalCode::InputMismatch);
 }
 
-TEST_CASE("pipelines : cache en mémoire par shader et constantes", "[vk_compute][execution]") {
+TEST_CASE("pipelines: in-memory cache by shader and constants", "[vk_compute][execution]") {
   Rig rig = make_rig();
   PipelineCache& cache = *rig.pipelines;
   const std::array pq{0U};

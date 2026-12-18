@@ -72,7 +72,7 @@ template <typename A, typename B>
 void check_node(const std::string& node, const std::vector<A>& got, const std::vector<B>& want,
                 double max_nmse) {
   const NodeParity p = node_parity(std::span<const A>(got), std::span<const B>(want));
-  INFO("parité " << node << " : NMSE " << p.nmse << " (seuil " << max_nmse << "), écart maximal " << p.worst
+  INFO("parity " << node << " : NMSE " << p.nmse << " (seuil " << max_nmse << "), écart maximal " << p.worst
                  << ", NMSE locale " << p.local_nmse);
 #ifdef KIRARI_PARITE_REPORT
   std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)

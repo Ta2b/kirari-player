@@ -108,8 +108,7 @@ std::unique_ptr<OwnDevice> own_device() {
 
 }  // namespace
 
-TEST_CASE("chargeur : bibliothèque Vulkan introuvable ou sans vkGetInstanceProcAddr",
-          "[vk_compute][context]") {
+TEST_CASE("loader: Vulkan library not found or without vkGetInstanceProcAddr", "[vk_compute][context]") {
   const std::filesystem::path missing = "/nonexistent/kirari/libvulkan-factice.so.1";
   require_refusal(VulkanLibrary::open(missing), RefusalCode::LibraryUnavailable);
   require_refusal(VkContext::create({.library = missing}), RefusalCode::LibraryUnavailable);
@@ -121,7 +120,7 @@ TEST_CASE("chargeur : bibliothèque Vulkan introuvable ou sans vkGetInstanceProc
   require_refusal(load_global(nullptr), RefusalCode::LibraryUnavailable);
 }
 
-TEST_CASE("contexte : appareil créé, file compute, capacités rapportées", "[vk_compute][context]") {
+TEST_CASE("context: device created, compute queue, capabilities reported", "[vk_compute][context]") {
   Rig rig = make_rig();
   const VkContext& ctx = *rig.context;
   const DeviceCaps& caps = ctx.caps();
@@ -141,7 +140,7 @@ TEST_CASE("contexte : appareil créé, file compute, capacités rapportées", "[
   CHECK(ctx.host_waits() == 0);
 }
 
-TEST_CASE("contexte : appareil choisi par UUID, UUID inconnu refusé", "[vk_compute][context]") {
+TEST_CASE("context: device chosen by UUID, unknown UUID refused", "[vk_compute][context]") {
   Rig rig = make_rig();
   const DeviceUuid uuid = rig.context->uuid();
   auto same = require_value(VkContext::create({.device = uuid}));
@@ -155,7 +154,7 @@ TEST_CASE("contexte : appareil choisi par UUID, UUID inconnu refusé", "[vk_comp
   CHECK(refused.error().detail.find(uuid_text(uuid)) != std::string::npos);
 }
 
-TEST_CASE("contexte : couche de validation demandée", "[vk_compute][context]") {
+TEST_CASE("context: validation layer requested", "[vk_compute][context]") {
   Rig rig = make_rig();
   auto validated = VkContext::create({.validation = true});
   if (!validated) {
@@ -169,7 +168,7 @@ TEST_CASE("contexte : couche de validation demandée", "[vk_compute][context]") 
 
 // A VkBufferCreateInfo without usage violates VUID-VkBufferCreateInfo-usage-requiredbitmask: the layer tells
 // the callback, with error, and the call continues (the callback returns VK_FALSE).
-TEST_CASE("contexte : la couche de validation nomme une erreur au rappel", "[vk_compute][context]") {
+TEST_CASE("context: the validation layer names an error in the callback", "[vk_compute][context]") {
   Rig rig = make_rig();
   std::mutex mutex;
   std::vector<std::pair<bool, std::string>> received;
@@ -197,13 +196,13 @@ TEST_CASE("contexte : la couche de validation nomme une erreur au rappel", "[vk_
   CHECK(error->second.find("usage") != std::string::npos);
 }
 
-TEST_CASE("contexte : extension d'appareil absente refusée", "[vk_compute][context]") {
+TEST_CASE("context: missing device extension refused", "[vk_compute][context]") {
   Rig rig = make_rig();
   require_refusal(VkContext::create({.extensions = {"VK_KIRARI_extension_inexistante"}}),
                   RefusalCode::FeatureUnavailable);
 }
 
-TEST_CASE("adoption : appareil du test utilisé puis laissé intact", "[vk_compute][context]") {
+TEST_CASE("adoption: the test's device used then left intact", "[vk_compute][context]") {
   const std::unique_ptr<OwnDevice> own = own_device();
   int locks = 0;
   int unlocks = 0;
@@ -248,7 +247,7 @@ TEST_CASE("adoption : appareil du test utilisé puis laissé intact", "[vk_compu
   own->device_fn.vkDestroySemaphore(own->device, *semaphore, nullptr);
 }
 
-TEST_CASE("adoption : appareil incomplet, version, timeline ou file refusés", "[vk_compute][context]") {
+TEST_CASE("adoption: incomplete device, version, timeline or queue refused", "[vk_compute][context]") {
   const std::unique_ptr<OwnDevice> own = own_device();
   AdoptedDevice no_device = own->adopted();
   no_device.device = VK_NULL_HANDLE;
@@ -271,7 +270,7 @@ TEST_CASE("adoption : appareil incomplet, version, timeline ou file refusés", "
   require_refusal(VkContext::adopt(bad_queue), RefusalCode::DeviceUnavailable);
 }
 
-TEST_CASE("Cache de pipelines : un fichier abîmé ou d'un autre appareil n'est pas rendu au pilote", "[vk]") {
+TEST_CASE("Pipeline cache: a damaged file or one from another device is not given to the driver", "[vk]") {
   // A 32-byte VkPipelineCacheHeaderVersionOne header (device 0x10de:0x2782, cache UUID 7…7), then data.
   std::vector<std::byte> driver(48, std::byte{7});
   const std::array<std::uint32_t, 4> head{32, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, 0x10de, 0x2782};
@@ -292,7 +291,7 @@ TEST_CASE("Cache de pipelines : un fichier abîmé ou d'un autre appareil n'est 
   CHECK(kirari::gpu::vk::open_pipeline_cache(file, 0x10de, 0x2782, other).empty());
 }
 
-TEST_CASE("contexte : appareil perdu, soumissions refusées en DeviceLost (P2.8)", "[vk_compute][context]") {
+TEST_CASE("context: device lost, submissions refused as DeviceLost (P2.8)", "[vk_compute][context]") {
   CHECK(kirari::gpu::vk::check(VK_ERROR_DEVICE_LOST, "appel").error().code == RefusalCode::DeviceLost);
   Rig rig = make_rig();
   VkContext& ctx = *rig.context;
@@ -303,8 +302,7 @@ TEST_CASE("contexte : appareil perdu, soumissions refusées en DeviceLost (P2.8)
   require_refusal(ctx.run_once([](VkCommandBuffer) {}), RefusalCode::DeviceLost);
 }
 
-TEST_CASE("contexte : GPU tenu pour bloqué, puis réarmé quand il a rattrapé (P2.16)",
-          "[vk_compute][context]") {
+TEST_CASE("context: GPU held as stalled, then re-armed when it caught up (P2.16)", "[vk_compute][context]") {
   auto ctx = require_value(VkContext::create({.settle_floor = std::chrono::milliseconds(50)}));
   CHECK(ctx->settle_timeout() >= std::chrono::milliseconds(50));
   auto timeline = require_value(TimelineSemaphore::create(*ctx));
@@ -320,7 +318,7 @@ TEST_CASE("contexte : GPU tenu pour bloqué, puis réarmé quand il a rattrapé 
 // guard is that of the buffers (buffer.cpp), placed here in both destructors. What the stuck GPU did not let
 // be destroyed is handed to the context (retire) and freed at its end once the GPU has caught up: the test
 // leaks nothing.
-TEST_CASE("contexte : un GPU bloqué laisse les pipelines à leur place, la destruction ne touche à rien",
+TEST_CASE("context: a stalled GPU leaves the pipelines in place, destruction touches nothing",
           "[vk_compute][context]") {
   auto ctx = require_value(VkContext::create({.settle_floor = std::chrono::milliseconds(50)}));
   auto timeline = require_value(TimelineSemaphore::create(*ctx));

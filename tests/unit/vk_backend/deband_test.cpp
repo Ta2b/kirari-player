@@ -16,7 +16,7 @@ using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
 namespace k = kirari::kernels;
 
-TEST_CASE("KernelOps : débandage de la source, contre kernels/ref", "[vk_backend][kernels][deband]") {
+TEST_CASE("KernelOps: deband of the source, against kernels/ref", "[vk_backend][kernels][deband]") {
   TempDir dir("deband");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -61,7 +61,7 @@ TEST_CASE("KernelOps : débandage de la source, contre kernels/ref", "[vk_backen
   }
 }
 
-TEST_CASE("KernelOps : l'ingestion qui débande rend l'image de l'ingestion puis du débandage",
+TEST_CASE("KernelOps: the debanding ingestion renders the frame of the ingestion then the deband",
           "[vk_backend][kernels][deband]") {
   TempDir dir("deband-ingest");
   auto backend = make_backend(dir.path());

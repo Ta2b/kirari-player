@@ -97,7 +97,7 @@ void check_poses(Rig& rig, const Pair& pair, const k::ref::Motion* previous, flo
 
 }  // namespace
 
-TEST_CASE("warp : garder les poses, avec et sans paire précédente, contre la référence",
+TEST_CASE("warp: keeping the poses, with and without a previous pair, against the reference",
           "[vk_compute][warp][poses]") {
   Rig rig = make_rig();
   const Pair pair =
@@ -110,7 +110,7 @@ TEST_CASE("warp : garder les poses, avec et sans paire précédente, contre la r
   }
 }
 
-TEST_CASE("warp : garder les poses en float16", "[vk_compute][warp][poses]") {
+TEST_CASE("warp: keeping the poses in float16", "[vk_compute][warp][poses]") {
   Rig rig = make_rig();
   require_f16(rig);
   const Pair pair =
@@ -121,7 +121,7 @@ TEST_CASE("warp : garder les poses en float16", "[vk_compute][warp][poses]") {
   check_poses(rig, pair, nullptr, 0.75F, Precision::F16);
 }
 
-TEST_CASE("warp : mouvement estimé à t = 1/2 et autres instants, en float", "[vk_compute][warp]") {
+TEST_CASE("warp: motion estimated at t = 1/2 and other instants, in float", "[vk_compute][warp]") {
   Rig rig = make_rig();
   // 80 × 60 frame, motion in the 40 × 30 window of 64 × 64 planes: sx = sy = 2.
   const Pair pair =
@@ -134,7 +134,7 @@ TEST_CASE("warp : mouvement estimé à t = 1/2 et autres instants, en float", "[
   check_warp(rig, same, 0.1F, Precision::F32);
 }
 
-TEST_CASE("warp : images lues en Catmull-Rom (warp_blend, CUBIC), en float et en float16",
+TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float and in float16",
           "[vk_compute][warp]") {
   Rig rig = make_rig();
   Pair pair = synthetic_pair(80, 60, 64, 64, {.x = 4, .y = 6, .width = 40, .height = 30}, Precision::F32);
@@ -163,7 +163,7 @@ TEST_CASE("warp : tenseurs float16", "[vk_compute][warp]") {
   check_warp(rig, pair, 0.3F, Precision::F16);
 }
 
-TEST_CASE("warp : instants, fenêtres et tenseurs hors contrat refusés", "[vk_compute][warp]") {
+TEST_CASE("warp: instants, windows and tensors outside the contract refused", "[vk_compute][warp]") {
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
   TensorBuffer a = tensor_target(rig, 32, 16, 3, Precision::F32);

@@ -25,8 +25,8 @@ namespace k = kirari::kernels;
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : analyse d'une image pour le grade, contre la référence", "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: analysis of a frame for the grade, against the reference", "[backend_cuda][cuda]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   gpu::KernelOps& ops = *loaded.backend->kernels();

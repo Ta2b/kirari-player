@@ -25,10 +25,10 @@
 
 namespace kirari::gpu::vk::test {
 
-TEST_CASE("Relevé de la table pré-réglée de la carte, aux recettes du lecteur", "[.table_capture]") {
+TEST_CASE("Capture of the card's preset table, with the player's recipes", "[.table_capture]") {
   TempDir dir("kirari-releve-table");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
-  if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
+  if (list.empty()) SKIP("no model under " << KIRARI_RIFE_MODEL_DIR);
   auto created = VulkanBackend::create(BackendInit{.cache_dir = dir.path() / "cache",
                                                    .log =
                                                        [](BackendLogLevel level, std::string_view line) {
@@ -38,7 +38,7 @@ TEST_CASE("Relevé de la table pré-réglée de la carte, aux recettes du lecteu
                                                    .trials = kTrialVkAutotune,
                                                    .kernel_check = true},
                                        {.autotune = true});
-  if (!created) SKIP("pas de backend : " << created.error().detail);
+  if (!created) SKIP("no backend: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   for (const ReadingModel& m : list) {
     std::cerr << "relevé : " << m.label << '\n';

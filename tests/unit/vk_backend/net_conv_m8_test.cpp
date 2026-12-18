@@ -86,7 +86,7 @@ std::size_t nth_conv(const kirari::lower::Graph& graph, std::size_t nth) {
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
     if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == nth) return k;
   }
-  FAIL("pas de Conv numéro " << nth);
+  FAIL("no Conv number " << nth);
   return 0;
 }
 
@@ -188,7 +188,7 @@ VkCooperativeMatrixPropertiesKHR tile(std::uint32_t m, std::uint32_t n, std::uin
 }  // namespace
 
 // Mesa's lists (src/intel/dev/intel_device_info.c): Xe2 in 8 × 16 × 16, DG2 (Arc A) in 8 × 8 × 16.
-TEST_CASE("Profil : tuiles 8 × 16 × 16 lues dans les propriétés du pilote", "[vk_backend][conv][m8]") {
+TEST_CASE("Profile: 8 × 16 × 16 tiles read in the driver's properties", "[vk_backend][conv][m8]") {
   constexpr auto kF16 = VK_COMPONENT_TYPE_FLOAT16_KHR;
   constexpr auto kF32 = VK_COMPONENT_TYPE_FLOAT32_KHR;
   constexpr auto kS8 = VK_COMPONENT_TYPE_SINT8_KHR;
@@ -218,7 +218,7 @@ TEST_CASE("Profil : tuiles 8 × 16 × 16 lues dans les propriétés du pilote", 
   CHECK_FALSE(r.m8_f32_sums);
 }
 
-TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des sous-groupes de 16",
+TEST_CASE("Network: coopmat_m8 variant never offered without its tiles or subgroups of 16",
           "[vk_backend][conv][m8]") {
   const kirari::lower::Graph graph = build(chain_model(16, 16));
   vk::net::Target target = xe2_target();
@@ -228,7 +228,7 @@ TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des
   CHECK(std::ranges::any_of(options_of(graph, conv, target), is_m8));
   const auto none = [&](const vk::net::Target& t) {
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
-      INFO("nœud " << k);
+      INFO("node " << k);
       CHECK_FALSE(std::ranges::any_of(options_of(graph, k, t), is_m8));
     }
   };
@@ -252,7 +252,7 @@ TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des
   CHECK_FALSE(std::ranges::any_of(options_of(graph, nth_conv(graph, 1), xe2_target()), is_m8));
 }
 
-TEST_CASE("Réseau : variante coopmat_m8 derrière le noyau direct, abaissée en sous-groupes de 16",
+TEST_CASE("Network: coopmat_m8 variant behind the direct kernel, lowered in subgroups of 16",
           "[vk_backend][conv][m8]") {
   const kirari::lower::Graph graph = build(chain_model(16, 16));
   vk::net::Target target = xe2_target();
@@ -280,7 +280,7 @@ TEST_CASE("Réseau : variante coopmat_m8 derrière le noyau direct, abaissée en
   CHECK(dispatch_of(require_value(vk::net::lower(graph, choices, target)), conv).subgroup == 16U);
 }
 
-TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que son noyau n'a pas",
+TEST_CASE("Network: coopmat_m8 stores its weights like coopmat and refuses what its kernel lacks",
           "[vk_backend][conv][m8]") {
   const kirari::lower::Graph graph = build(chain_model(16, 32));
   const vk::net::Target target = xe2_target();
@@ -329,8 +329,7 @@ TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que s
 
 // SPAN in small, in float16: fused PRelu (per-channel slope) and DepthToSpace go through the epilogue of the
 // _m8 kernel.
-TEST_CASE("Réseau : coopmat_m8 sur un SPAN en petit, PRelu et DepthToSpace fondus",
-          "[vk_backend][conv][m8]") {
+TEST_CASE("Network: coopmat_m8 on a small SPAN, PRelu and DepthToSpace fused", "[vk_backend][conv][m8]") {
   const kirari::lower::Graph graph = build(span_like(true));
   const vk::net::Target target = xe2_target();
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
@@ -360,7 +359,7 @@ TEST_CASE("Réseau : coopmat_m8 sur un SPAN en petit, PRelu et DepthToSpace fond
 // The host's count against the module's declaration, evaluated as the driver does: coopmat_m8, and also the
 // coopmat variant in 16 × 16 × 16 (B shared or not, halo tiles), of which a 32-byte difference has already
 // lost the device.
-TEST_CASE("Réseau : mémoire partagée des variantes coopmat égale à celle de leur module SPIR-V",
+TEST_CASE("Network: shared memory of the coopmat variants equal to that of their SPIR-V module",
           "[vk_backend][conv][m8]") {
   for (const std::uint32_t subgroups : {1U, 2U, 4U, 8U}) {
     for (const std::uint32_t tm : {1U, 2U, 4U}) {
@@ -375,7 +374,7 @@ TEST_CASE("Réseau : mémoire partagée des variantes coopmat égale à celle de
         vk::net::detail::matrix_shared_bytes(4, 2, 32, 0));
 }
 
-TEST_CASE("Autotuner et artefacts : un appareil à tuiles 8 × 16 × 16 remesure, les autres non",
+TEST_CASE("Autotuner and artifacts: a device with 8 × 16 × 16 tiles measures again, the others do not",
           "[vk_backend][conv][m8]") {
   vk::net::Target plain;
   plain.matrix_units = true;
@@ -397,11 +396,11 @@ TEST_CASE("Autotuner et artefacts : un appareil à tuiles 8 × 16 × 16 remesure
 // On a device that advertises 8 × 16 × 16 tiles (Intel Xe2): each setting of the variant against the
 // interpreter. Elsewhere, nothing runs: the kernel has never run under lavapipe, which has no cooperative
 // matrices.
-TEST_CASE("Réseau : coopmat_m8 contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][m8]") {
+TEST_CASE("Network: coopmat_m8 against the interpreter on the device", "[vk_backend][net][conv][m8]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_m8) {
-    SKIP("pas de tuiles 8 × 16 × 16 sur " << rig.context->caps().device_name
-                                          << " : la variante coopmat_m8 n'est pas exécutée ici");
+    SKIP("no 8 × 16 × 16 tiles on " << rig.context->caps().device_name
+                                    << " : la variante coopmat_m8 n'est pas exécutée ici");
   }
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 20}}) {
     INFO("cin " << cin << ", mid " << mid);
@@ -415,7 +414,7 @@ TEST_CASE("Réseau : coopmat_m8 contre l'interpréteur sur l'appareil", "[vk_bac
         if (!is_m8(option)) continue;
         std::vector<vk::net::KernelChoice> choices = defaults;
         choices[k] = option;
-        INFO("nœud " << k << " : tm " << option.tuning[0] << ", sous-groupes " << option.tuning[1]);
+        INFO("node " << k << " : tm " << option.tuning[0] << ", sous-groupes " << option.tuning[1]);
         check_graph(rig, graph, inputs, kFp16, choices);
       }
     }

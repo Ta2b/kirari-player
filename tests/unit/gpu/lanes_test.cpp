@@ -24,7 +24,7 @@ LaneHazards::Op op(LaneHazards& hazards, Lane lane, std::initializer_list<std::u
                         std::span(writes.begin(), writes.size()));
 }
 
-TEST_CASE("Voies : la mesure d'abord, puis l'agrandissement, puis l'interpolation", "[gpu][lanes]") {
+TEST_CASE("Lanes: the measurement first, then the upscale, then the interpolation", "[gpu][lanes]") {
   // Ada's range under CUDA: 0 the lowest, -5 the highest.
   CHECK(lane_priority(Lane::Measure, 0, -5) == -5);
   CHECK(lane_priority(Lane::Upscale, 0, -5) == -4);
@@ -43,7 +43,7 @@ TEST_CASE("Voies : la mesure d'abord, puis l'agrandissement, puis l'interpolatio
 
 }  // namespace
 
-TEST_CASE("Voies : sur une même voie, l'ordre de la file suffit", "[gpu][lanes]") {
+TEST_CASE("Lanes: on the same lane, the queue order is enough", "[gpu][lanes]") {
   LaneHazards hazards;
   CHECK(op(hazards, Lane::Upscale, {}, {kFrame}).waits.empty());
   const LaneHazards::Op span = op(hazards, Lane::Upscale, {kFrame}, {kSpan});
@@ -54,7 +54,7 @@ TEST_CASE("Voies : sur une même voie, l'ordre de la file suffit", "[gpu][lanes]
   CHECK(hazards.last(Lane::Measure) == 0);
 }
 
-TEST_CASE("Voies : lire ce qu'une autre voie a écrit attend cette écriture, une seule fois", "[gpu][lanes]") {
+TEST_CASE("Lanes: reading what another lane wrote waits for that write, once", "[gpu][lanes]") {
   LaneHazards hazards;
   CHECK(op(hazards, Lane::Measure, {}, {kFrame}).mark == 1);
   const LaneHazards::Op span = op(hazards, Lane::Upscale, {kFrame}, {kSpan});
@@ -65,7 +65,7 @@ TEST_CASE("Voies : lire ce qu'une autre voie a écrit attend cette écriture, un
   CHECK(op(hazards, Lane::Interpolate, {kFrame}, {kFlow}).waits == Waits{{.lane = Lane::Measure, .mark = 1}});
 }
 
-TEST_CASE("Voies : écrire ce qu'une autre voie lit encore attend sa lecture", "[gpu][lanes]") {
+TEST_CASE("Lanes: writing what another lane still reads waits for its read", "[gpu][lanes]") {
   LaneHazards hazards;
   op(hazards, Lane::Measure, {}, {kFrame});                               // Measure 1
   op(hazards, Lane::Upscale, {kFrame}, {kSpan});                          // Upscale 1 reads the frame
@@ -75,7 +75,7 @@ TEST_CASE("Voies : écrire ce qu'une autre voie lit encore attend sa lecture", "
   CHECK(op(hazards, Lane::Interpolate, {}, {kSpan}).waits == Waits{{.lane = Lane::Upscale, .mark = 1}});
 }
 
-TEST_CASE("Voies : une attente par autre voie, la plus récente", "[gpu][lanes]") {
+TEST_CASE("Lanes: one wait per other lane, the most recent", "[gpu][lanes]") {
   LaneHazards hazards;
   op(hazards, Lane::Measure, {}, {kFrame});  // Measure 1
   op(hazards, Lane::Measure, {}, {kNext});   // Measure 2
@@ -87,7 +87,7 @@ TEST_CASE("Voies : une attente par autre voie, la plus récente", "[gpu][lanes]"
   CHECK(in_place.waits == Waits{{.lane = Lane::Interpolate, .mark = 1}});
 }
 
-TEST_CASE("Voies : la jointure suit le dernier travail de chaque autre voie", "[gpu][lanes]") {
+TEST_CASE("Lanes: the join follows the last work of each other lane", "[gpu][lanes]") {
   LaneHazards hazards;
   CHECK(hazards.join(Lane::Upscale).waits.empty());  // nothing elsewhere
   op(hazards, Lane::Measure, {}, {kFrame});
@@ -100,7 +100,7 @@ TEST_CASE("Voies : la jointure suit le dernier travail de chaque autre voie", "[
   CHECK(op(hazards, Lane::Upscale, {kFrame, kFlow}, {kSpan}).waits.empty());
 }
 
-TEST_CASE("Voies : une adresse que toutes les voies ont déjà attendue est oubliée (A21-09)", "[gpu][lanes]") {
+TEST_CASE("Lanes: an address every lane has already waited for is forgotten (A21-09)", "[gpu][lanes]") {
   LaneHazards hazards;
   op(hazards, Lane::Measure, {}, {kFrame});
   op(hazards, Lane::Interpolate, {}, {kFlow});
@@ -114,8 +114,9 @@ TEST_CASE("Voies : une adresse que toutes les voies ont déjà attendue est oubl
   CHECK(op(hazards, Lane::Upscale, {kFrame, kFlow}, {kSpan}).waits.empty());
 }
 
-TEST_CASE("Voies : la voie de la paire, vide, n'empêche pas l'oubli ; sa première opération suit tout",
-          "[gpu][lanes]") {
+TEST_CASE(
+    "Lanes: the pair's lane, empty, does not prevent forgetting; its first operation follows everything",
+    "[gpu][lanes]") {
   LaneHazards hazards;
   op(hazards, Lane::Measure, {}, {kFrame});
   op(hazards, Lane::Interpolate, {}, {kFlow});
@@ -129,7 +130,7 @@ TEST_CASE("Voies : la voie de la paire, vide, n'empêche pas l'oubli ; sa premi�
   CHECK(op(hazards, Lane::Pair, {kFrame}, {kSpan}).waits.empty());
 }
 
-TEST_CASE("Voies : une mémoire rendue sort de la table (A21-09)", "[gpu][lanes]") {
+TEST_CASE("Lanes: a memory given back leaves the table (A21-09)", "[gpu][lanes]") {
   LaneHazards hazards;
   for (std::uintptr_t i = 0; i < 10000; ++i) {
     const std::uintptr_t frame = 0x10000 + i * 0x100;

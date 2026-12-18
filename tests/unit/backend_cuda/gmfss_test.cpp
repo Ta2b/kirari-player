@@ -67,9 +67,9 @@ float worst_of(const std::vector<float>& got, const std::vector<float>& expected
 
 }  // namespace
 
-TEST_CASE("GMFSS : normalisation des splats directement dans les canaux par pixel",
+TEST_CASE("GMFSS: normalization of the splats directly in the per-pixel channels",
           "[backend_cuda][cuda][gmfss]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   namespace cuda = gpu::cuda;
@@ -144,8 +144,8 @@ TEST_CASE("GMFSS : normalisation des splats directement dans les canaux par pixe
   }
 }
 
-TEST_CASE("Backend CUDA : un grand splat conserve ses plans", "[backend_cuda][cuda][gmfss]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: a large splat keeps its planes", "[backend_cuda][cuda][gmfss]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   constexpr int kWidth = 1024;
@@ -191,9 +191,9 @@ TEST_CASE("Backend CUDA : un grand splat conserve ses plans", "[backend_cuda][cu
   }
 }
 
-TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger les sources",
+TEST_CASE("GMFSS: a dense indexed splat reuses the weights without mixing the sources",
           "[backend_cuda][cuda][gmfss]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   namespace cuda = gpu::cuda;
@@ -248,9 +248,9 @@ TEST_CASE("GMFSS : un splat indexé dense réutilise les poids sans mélanger le
   CHECK(download(time->tensor()) == std::vector<float>(4, 0.25F));
 }
 
-TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempli",
+TEST_CASE("CUDA backend: the splats of an instant in one pass, the instant filled",
           "[backend_cuda][cuda][gmfss][parity]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().gmfss);
@@ -334,9 +334,9 @@ TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempl
   }
 }
 
-TEST_CASE("Backend CUDA : l'entrée de la paire de GMFSS, a puis b dans leur fenêtre, bords recopiés",
+TEST_CASE("CUDA backend: the input of the GMFSS pair, a then b in their window, edges copied",
           "[backend_cuda][cuda][gmfss]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   gpu::KernelOps& ops = *loaded.backend->kernels();

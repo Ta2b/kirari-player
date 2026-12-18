@@ -36,7 +36,7 @@ namespace {
 using namespace kirari;
 using namespace kirari::test;
 
-TEST_CASE("Backend CUDA : ABI et refus nommés", "[backend_cuda][cuda]") {
+TEST_CASE("CUDA backend: ABI and named refusals", "[backend_cuda][cuda]") {
   Library library;
   REQUIRE(library.handle != nullptr);
   const int abi = library.symbol<std::remove_pointer_t<gpu::BackendAbiFn>>("kirari_backend_abi")();
@@ -48,7 +48,7 @@ TEST_CASE("Backend CUDA : ABI et refus nommés", "[backend_cuda][cuda]") {
   CHECK(library.symbol<decltype(kirari_backend_create)>("kirari_backend_create")(gpu::kBackendAbi + 1,
                                                                                  &init) == nullptr);
   CHECK(refusal.code == RefusalCode::AbiMismatch);
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA : le reste demande CUDA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU: the rest needs CUDA");
 
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -73,8 +73,8 @@ TEST_CASE("Backend CUDA : ABI et refus nommés", "[backend_cuda][cuda]") {
         RefusalCode::SequenceOrder);
 }
 
-TEST_CASE("Backend CUDA : ingestion NV12 BT.709 contre la référence", "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: NV12 BT.709 ingestion against the reference", "[backend_cuda][cuda]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 32;
   kernels::YuvImage image(kernels::Format::Nv12, w, h, 16, 128, 128);
@@ -115,9 +115,8 @@ TEST_CASE("Backend CUDA : ingestion NV12 BT.709 contre la référence", "[backen
   CHECK(worst < 2e-3);  // FP16 over [0, 1]: half a step at 1 is 2^-11 ≈ 4.9e-4
 }
 
-TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis en cours de route",
-          "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the way", "[backend_cuda][cuda]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   gpu::KernelOps& ops = *loaded.backend->kernels();
@@ -173,10 +172,10 @@ TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis 
   }
 }
 
-TEST_CASE("Backend CUDA : l'écriture de l'anneau en RGB10A2 suit kernels/spec/ring_pack.h au bit près",
+TEST_CASE("CUDA backend: the RGB10A2 ring write follows kernels/spec/ring_pack.h to the bit",
           "[backend_cuda][cuda][ring]") {
   // store_ring, the ring's only write function, on a surface of 32 bits per pixel.
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 1031;  // all the 10-bit codes, and a few values outside [0, 1]
   constexpr int h = 3;
   const std::size_t plane = static_cast<std::size_t>(w) * h;
@@ -230,11 +229,11 @@ TEST_CASE("Backend CUDA : l'écriture de l'anneau en RGB10A2 suit kernels/spec/r
   cudaFree(device);
 }
 
-TEST_CASE("Backend CUDA : la copie vers l'anneau hors des tuiles calculées laisse celles-ci intactes",
+TEST_CASE("CUDA backend: the copy to the ring outside the computed tiles leaves them intact",
           "[backend_cuda][cuda][ring]") {
   // SPAN by tiles to a slot: the tail writes its tiles, launch_write_rgba16_untiled the rest, with
   // write_rgba16's code.
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 96, h = 40, tile_w = 32, tile_h = 16, cols = 3, rows = 3;  // the last row overflows
   const std::size_t plane = static_cast<std::size_t>(w) * h;
   std::vector<std::uint16_t> rgb(3 * plane);
@@ -284,9 +283,9 @@ TEST_CASE("Backend CUDA : la copie vers l'anneau hors des tuiles calculées lais
   cudaFree(device);
 }
 
-TEST_CASE("Backend CUDA : ingestion des images du décodage logiciel, comme celles de NVDEC",
+TEST_CASE("CUDA backend: ingestion of software-decoded frames, like those of NVDEC",
           "[backend_cuda][cuda][host]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   // 10-bit H.264 (Hi10P) comes out as 10-bit planar YUV 4:2:0; the other software formats.
   const kernels::Format format = GENERATE(kernels::Format::Yuv420p10, kernels::Format::Yuv420p,
                                           kernels::Format::Nv12, kernels::Format::P010);
@@ -341,9 +340,9 @@ TEST_CASE("Backend CUDA : ingestion des images du décodage logiciel, comme cell
         RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("Backend CUDA : réduction Area fusionnée à l'ingestion, rapport 1,5 (1080p vers 720p)",
+TEST_CASE("CUDA backend: Area reduction fused into ingestion, ratio 1.5 (1080p to 720p)",
           "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 96;
   constexpr int h = 54;
   constexpr int ow = 64;
@@ -422,9 +421,9 @@ double reduce_weight(const gpu::Reduction& r, double d) {
   return 0.0;
 }
 
-TEST_CASE("Backend CUDA : réductions triangle et cubiques fusionnées, contre la référence",
+TEST_CASE("CUDA backend: fused triangle and cubic reductions, against the reference",
           "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 96;
   constexpr int h = 54;
   constexpr int ow = 64;
@@ -491,8 +490,8 @@ TEST_CASE("Backend CUDA : réductions triangle et cubiques fusionnées, contre l
 
 // Measurement, outside the suite ("[.bench]"): cost of each filter of the 1080p → 720p reduction fused into
 // the ingestion, mean over 300 frames after 30 of warm-up.
-TEST_CASE("Backend CUDA : coût des réductions 1080p vers 720p", "[.bench][backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: cost of the 1080p to 720p reductions", "[.bench][backend_cuda][cuda]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 1920;
   constexpr int h = 1080;
   kernels::YuvImage image(kernels::Format::Nv12, w, h, 16, 128, 128);
@@ -543,11 +542,11 @@ void hold_stream(void* opaque) {
 }
 }  // namespace
 
-TEST_CASE("Backend CUDA : détruire un tenseur pendant 50 ms de travail en vol rend la main en moins de 2 ms",
+TEST_CASE("CUDA backend: destroying a tensor during 50 ms of work in flight returns in less than 2 ms",
           "[backend_cuda][cuda]") {
   // The free goes behind the backend's lanes (events, cudaFreeAsync) instead of a cudaFree that waits for the
   // whole device, here a third-party queue held for 50 ms.
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   auto tensor = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 256, 256}});

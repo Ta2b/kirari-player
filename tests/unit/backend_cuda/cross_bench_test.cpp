@@ -201,7 +201,7 @@ void print(const std::string& network, Side side, const Times& t, const char* se
 
 }  // namespace
 
-TEST_CASE("Banc croisé : RIFE, DistilDRBA et TemporalFix, Vulkan contre CUDA à la même charge",
+TEST_CASE("Cross bench: RIFE, DistilDRBA and TemporalFix, Vulkan against CUDA at the same load",
           "[.cross_bench][backend_cuda][cuda]") {
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const fs::path models(KIRARI_RIFE_MODEL_DIR);

@@ -10,7 +10,7 @@
 using Catch::Approx;
 using kirari::gpu::GpuStageSummary;
 
-TEST_CASE("profil GPU : médiane, p95 et total", "[gpu][profile]") {
+TEST_CASE("GPU profile: median, p95 and total", "[gpu][profile]") {
   std::vector<float> samples;
   for (int i = 100; i >= 1; --i) samples.push_back(static_cast<float>(i));  // out of order
   const GpuStageSummary s = kirari::gpu::summarize("moteur", samples);
@@ -28,7 +28,7 @@ TEST_CASE("profil GPU : médiane, p95 et total", "[gpu][profile]") {
   CHECK(tsv.find("moteur\t100\t5050.000\t50.500\t95.000\n") != std::string::npos);
 }
 
-TEST_CASE("profil GPU : centile au rang le plus proche, mesures non finies écartées (B21-09)",
+TEST_CASE("GPU profile: nearest-rank percentile, non-finite measurements set aside (B21-09)",
           "[gpu][profile]") {
   // A small sample: the p95 is not automatically the maximum.
   const GpuStageSummary five = kirari::gpu::summarize("cinq", {1.0F, 2.0F, 3.0F, 4.0F, 100.0F});

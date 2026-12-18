@@ -90,7 +90,7 @@ struct Named {
 
   gpu::Tensor at(const std::string& name) const {
     const auto found = std::ranges::find(tensors, name, [](const auto& entry) { return entry.first; });
-    INFO("tenseur « " << name << " »");
+    INFO("tensor \"" << name << " »");
     REQUIRE(found != tensors.end());
     return found->second->tensor();
   }
@@ -246,9 +246,9 @@ void gmfss_parity(std::uint32_t cuda_trials, const std::string& path) {
 
 }  // namespace
 
-TEST_CASE("Parité croisée : GMFSS union, CUDA natif contre la référence Vulkan",
+TEST_CASE("Cross parity: GMFSS union, native CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
-  SECTION("splats puis fusion") {
+  SECTION("splats then fusion") {
     gmfss_parity(0, "commun");
   }
   // The reference card's path (chain_backend_init): the splats into the native GridNet's input, which the

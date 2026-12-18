@@ -63,7 +63,7 @@ void check_model(const ModelBuilder& m, const std::vector<std::pair<std::string,
 // disappear.
 kirari::lower::Graph pair_graph(const NetRig& rig, bool fp16) {
   const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
-  if (!fs::exists(model)) SKIP("pas de paire GMFSS : " << model.string());
+  if (!fs::exists(model)) SKIP("no GMFSS pair: " << model.string());
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx_file(model));
   const std::vector<kirari::lower::InputShape> shapes{{.name = "frames", .dims = {1, 6, 192, 256}}};
   require_ok(kirari::lower::infer_shapes(graph, shapes));
@@ -80,7 +80,7 @@ kirari::lower::Graph pair_graph(const NetRig& rig, bool fp16) {
 
 }  // namespace
 
-TEST_CASE("GMFSS : MatMul aux lots diffusés", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: MatMul with broadcast batches", "[vk_backend][net][gmfss]") {
   {
     ModelBuilder m;
     m.input("x", {2, 3, 5, 7}).weight("w", {3, 7, 4}, weights(84, 31));
@@ -147,7 +147,7 @@ TEST_CASE("GMFSS : Erf", "[vk_backend][net][gmfss]") {
 // GMFlow's windows beyond rank 4 (net_strided.comp): partition by rank-6 Reshape and Transpose, unfolding of
 // the 3 × 3 neighbourhoods by two Gathers of affine indices, broadcast product and rank-7 sum, Softmax on an
 // inner axis of rank 7.
-TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: ranks 5 to 7 and Gather of affine indices", "[vk_backend][net][gmfss]") {
   {
     ModelBuilder m;
     m.input("x", {1, 8, 6, 8}).ints("six", {1, 8, 2, 3, 2, 4}).ints("four", {4, 8, 3, 4});
@@ -183,8 +183,7 @@ TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net]
 }
 
 // metricnet's threshold (Greater then Cast to a float) and the constant mask of the attention (Where).
-TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante",
-          "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: comparison followed by a Cast, Where of a constant condition", "[vk_backend][net][gmfss]") {
   {
     ModelBuilder m;
     m.input("x", {1, 6, 10}).input("z", {1, 1, 10});
@@ -210,7 +209,7 @@ TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante
 }
 
 // The computed attention masks at 1080p: booleans stored as 0 and 1, read by Not, And, Where and Tile.
-TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: computed booleans read by Not, And, Where and Tile", "[vk_backend][net][gmfss]") {
   namespace onnx = kirari::lower::onnx;
   {
     // The mask of the shifted windows: Equal, Not, Cast to boolean, Where of a scalar.
@@ -246,7 +245,7 @@ TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_ba
   }
 }
 
-TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: the pair lowers without a refusal", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
   // In float, then in float16 (the Casts between floats stay).
   const bool fp16 = GENERATE(false, true);
@@ -268,7 +267,7 @@ TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
 }
 
 // GMFlow's position encodings: Sin and Cos, the argument outside [-π, π] included.
-TEST_CASE("GMFSS : Sin et Cos des encodages de position", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: Sin and Cos of the position encodings", "[vk_backend][net][gmfss]") {
   ModelBuilder m;
   m.input("x", {2, 8, 12});
   m.initializer(tensor_f32("k", {}, std::vector<float>{20.0F}));
@@ -281,12 +280,12 @@ TEST_CASE("GMFSS : Sin et Cos des encodages de position", "[vk_backend][net][gmf
 // The two production graphs at the played size (1080p: pair at 1088 × 1920, fusion at half size): the
 // attention masks of GMFlow (shifted windows, borders of the correlation), folded at 256 × 192, exceed the
 // folding bound at 1080p and must be lowered as booleans stored as 0 and 1.
-TEST_CASE("GMFSS : paire et fusion s'abaissent sans refus en 1080p", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: pair and fusion lower without a refusal at 1080p", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
   const bool fusion = GENERATE(false, true);
   const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) /
                          (fusion ? "gmfss_fortuna_union_fusion.onnx" : "gmfss_fortuna_union_pair.onnx");
-  if (!fs::exists(model)) SKIP("pas de graphe GMFSS : " << model.string());
+  if (!fs::exists(model)) SKIP("no GMFSS graph: " << model.string());
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx_file(model));
   std::vector<kirari::lower::InputShape> shapes;
   if (fusion) {
@@ -320,7 +319,7 @@ TEST_CASE("GMFSS : paire et fusion s'abaissent sans refus en 1080p", "[vk_backen
   CHECK(refused.empty());
 }
 
-TEST_CASE("GMFSS : la paire sur l'appareil contre l'interpréteur", "[vk_backend][net][.gmfss_pair]") {
+TEST_CASE("GMFSS: the pair on the device against the interpreter", "[vk_backend][net][.gmfss_pair]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = pair_graph(rig, false);
   // Two smooth images, the second shifted by 3 pixels to the right: a motion that GMFlow follows.

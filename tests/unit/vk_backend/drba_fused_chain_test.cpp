@@ -73,9 +73,9 @@ ModelSpec spec_of(const fs::path& file) {
 
 }  // namespace
 
-TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier", "[vk_backend][.drba_fused]") {
+TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[vk_backend][.drba_fused]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   // Without matrices too: X_1 and X_2 are written in Nhwc16 there by their glue, as with them. Block 2 summed
   // in float16 (default with matrices, like the tail of the native CUDA kernel) or under the strict gate;
   // without matrices, the strict gate alone: the combination is not generated rather than skipped, because
@@ -89,7 +89,7 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
   TempDir dir("kirari-drba-fused-vk");
   std::unique_ptr<VulkanBackend> backend =
       make_backend(dir.path() / "cache", {.drba_tail_strict = !sums16}, trials);
-  if (!backend->capabilities().drba_fused) SKIP("appareil sans stockage 16 bits");
+  if (!backend->capabilities().drba_fused) SKIP("device without 16-bit storage");
   constexpr int h = 64;
   constexpr int w = 128;
   const Shape input_shape{.dims = {1, 7, h, w}};

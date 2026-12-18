@@ -268,7 +268,7 @@ void same_as_host(VulkanBackend& backend, vk::VulkanKernelOps& ops, const k::Yuv
 
 }  // namespace
 
-TEST_CASE("KernelOps : les plans d'une image décodée se lisent en place", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: the planes of a decoded frame are read in place", "[vk_backend][kernels]") {
   TempDir dir("plans");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
@@ -307,11 +307,10 @@ TEST_CASE("KernelOps : les plans d'une image décodée se lisent en place", "[vk
                             rgb_tensor(*backend, 8, 8, TensorType::F32)->tensor()));
     require_ok(backend->context().wait_on_host(backend->queue().last()));
   }
-  if (tested == 0) SKIP("aucun format multiplan échantillonnable sur cet appareil");
+  if (tested == 0) SKIP("no samplable multi-planar format on this device");
 }
 
-TEST_CASE("KernelOps : une image décodée Vulkan sans échantillonnage se copie une fois",
-          "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: a Vulkan decoded frame without sampling is copied once", "[vk_backend][kernels]") {
   TempDir dir("copie");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
@@ -322,7 +321,7 @@ TEST_CASE("KernelOps : une image décodée Vulkan sans échantillonnage se copie
   const k::YuvImage b = synthetic_yuv(k::Format::Nv12, 70, 38, 52);
   auto image_a = PlanarImage::create(*backend, a, kCopiedOnly);
   auto image_b = PlanarImage::create(*backend, b, kCopiedOnly);
-  if (!image_a || !image_b) SKIP("NV12 multiplan hors de l'appareil");
+  if (!image_a || !image_b) SKIP("NV12 multi-planar outside the device");
   auto data_a = vulkan_data(*backend, *image_a, pool);
   auto data_b = vulkan_data(*backend, *image_b, pool);
   const DecodedFrame frame_a = vulkan_frame(a, data_a, color, 1);
@@ -336,7 +335,7 @@ TEST_CASE("KernelOps : une image décodée Vulkan sans échantillonnage se copie
   CHECK(data_a->opened() == 1);
 }
 
-TEST_CASE("KernelOps : une image hôte s'envoie une fois pour toutes ses lectures", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: a host frame is uploaded once for all its reads", "[vk_backend][kernels]") {
   TempDir dir("memo");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
@@ -381,8 +380,7 @@ TEST_CASE("KernelOps : une image hôte s'envoie une fois pour toutes ses lecture
   CHECK(max_abs_diff(download(*backend, *rgb, 48, 32), *want_d) <= k::tolerance::kRgbF16);
 }
 
-TEST_CASE("KernelOps : les images d'un lot partagent la mémoire de travail de l'ingestion",
-          "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: the frames of a batch share the ingestion's work memory", "[vk_backend][kernels]") {
   TempDir dir("partage");
   auto backend = make_backend(dir.path());
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
@@ -398,7 +396,7 @@ TEST_CASE("KernelOps : les images d'un lot partagent la mémoire de travail de l
   for (std::uint32_t seed = 61; seed < 65; ++seed) {
     images.push_back(synthetic_yuv(k::Format::Nv12, kW, kH, seed));
     auto made = PlanarImage::create(*backend, images.back(), kSampled);
-    if (!made) SKIP("NV12 multiplan hors de l'appareil");
+    if (!made) SKIP("NV12 multi-planar outside the device");
     planar.push_back(std::move(*made));
     data.push_back(vulkan_data(*backend, planar.back(), pool));
   }

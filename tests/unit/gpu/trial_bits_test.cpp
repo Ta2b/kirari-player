@@ -11,7 +11,7 @@
 #include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 
-TEST_CASE("Bits des essais du backend : un bit chacun, tous différents", "[gpu][trials]") {
+TEST_CASE("Backend trial bits: one bit each, all different", "[gpu][trials]") {
   using namespace kirari::gpu;
   constexpr std::array<std::uint32_t, 12> kBits{
       kStrictPrecision,  kTrialGmfssFeatureReuse, kDisableSharp1Winograd, kTrialGmfssDirectSplats,

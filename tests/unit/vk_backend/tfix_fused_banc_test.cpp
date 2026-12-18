@@ -63,9 +63,9 @@ double timed(VulkanBackend& backend, Engine& engine, std::span<const Tensor> inp
 
 }  // namespace
 
-TEST_CASE("TemporalFix fusionné : temps de la fenêtre à 1920 × 1080", "[.tfix_fused_bench]") {
+TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused_bench]") {
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
-  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix absent : " << model.string());
+  if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
   const bool half = GENERATE(true, false);
   TempDir dir("kirari-tfix-fused-banc");
   // Like playback: the tables' choice or the deduced choice, without measurement; the backend's log on the
@@ -74,7 +74,7 @@ TEST_CASE("TemporalFix fusionné : temps de la fenêtre à 1920 × 1080", "[.tfi
       BackendInit{.cache_dir = dir.path() / "cache",
                   .log = [](BackendLogLevel, std::string_view line) { std::cout << line << '\n'; }},
       {.autotune = true, .profile_dispatches = true});
-  if (!created) SKIP("pas de Vulkan : " << created.error().detail);
+  if (!created) SKIP("no Vulkan: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   const int net_height = half ? kHeight / 2 : kHeight;
   const int net_width = half ? kWidth / 2 : kWidth;

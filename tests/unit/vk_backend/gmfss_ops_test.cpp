@@ -64,7 +64,7 @@ SplatCase splat_case(vk::VulkanBackend& backend, TensorType type, int w, int h, 
 
 }  // namespace
 
-TEST_CASE("KernelOps : entrée de la paire de GMFSS, bord recopié", "[vk_backend][kernels][gmfss]") {
+TEST_CASE("KernelOps: input of the GMFSS pair, edge copied", "[vk_backend][kernels][gmfss]") {
   TempDir dir("gmfss_frames");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -100,7 +100,7 @@ TEST_CASE("KernelOps : entrée de la paire de GMFSS, bord recopié", "[vk_backen
   }
 }
 
-TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_backend][kernels][gmfss]") {
+TEST_CASE("KernelOps: GMFSS splats of an instant against kernels/ref", "[vk_backend][kernels][gmfss]") {
   TempDir dir("gmfss_splats");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -153,7 +153,7 @@ TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_ba
 
 // The eight splats of one instant, the most the chain asks for, go in one recording; nine are refused, as
 // under CUDA.
-TEST_CASE("KernelOps : huit splats de GMFSS en un passage, neuf refusés", "[vk_backend][kernels][gmfss]") {
+TEST_CASE("KernelOps: eight GMFSS splats in one pass, nine refused", "[vk_backend][kernels][gmfss]") {
   TempDir dir("gmfss_eight");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -190,8 +190,7 @@ TEST_CASE("KernelOps : huit splats de GMFSS en un passage, neuf refusés", "[vk_
   CHECK(nine.error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("KernelOps : un splat de GMFSS qui écrit dans sa source est refusé",
-          "[vk_backend][kernels][gmfss]") {
+TEST_CASE("KernelOps: a GMFSS splat that writes into its source is refused", "[vk_backend][kernels][gmfss]") {
   TempDir dir("gmfss_refused");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();

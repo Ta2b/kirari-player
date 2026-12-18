@@ -160,7 +160,7 @@ ModelBuilder producers_concat(bool half) {
 
 }  // namespace
 
-TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux", "[vk_backend][net][alias]") {
+TEST_CASE("Network: Concat of Nhwc16 Convs written into their channel slice", "[vk_backend][net][alias]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(conv_concat(false));
   const auto id = [&](std::string_view name) {
@@ -204,7 +204,7 @@ TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux
     for (std::size_t c = 1; c < options.size(); ++c) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = options[c];
-      INFO("nœud " << k << " : " << options[c].variant);
+      INFO("node " << k << " : " << options[c].variant);
       check_graph(rig, graph, inputs, kFp32, choices);
     }
   }
@@ -215,14 +215,14 @@ TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux
   check_graph(rig, half, half_inputs, kFp16);
 }
 
-TEST_CASE("Réseau : Concat, Split et Reshape sans copie", "[vk_backend][net][alias]") {
+TEST_CASE("Network: Concat, Split and Reshape without a copy", "[vk_backend][net][alias]") {
   NetRig rig = make_net_rig();
   for (const bool concat_out : {false, true}) check_copies(rig, kirari::lower::DataType::F32, concat_out);
   require_f16(rig);
   for (const bool concat_out : {false, true}) check_copies(rig, kirari::lower::DataType::F16, concat_out);
 }
 
-TEST_CASE("Réseau : plan des alias", "[vk_backend][net][alias]") {
+TEST_CASE("Network: alias plan", "[vk_backend][net][alias]") {
   const kirari::lower::Graph graph = build(copies(kirari::lower::onnx::kFloat, false));
   const auto id = [&](std::string_view name) {
     return static_cast<kirari::lower::TensorId>(
@@ -247,7 +247,7 @@ TEST_CASE("Réseau : plan des alias", "[vk_backend][net][alias]") {
   CHECK(plan.allocations[0].last == graph.nodes.size() - 1);
 }
 
-TEST_CASE("Réseau : Cast autour d'un Resize retirés", "[vk_backend][net][alias]") {
+TEST_CASE("Network: Casts around a Resize removed", "[vk_backend][net][alias]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   ModelBuilder m;
@@ -295,7 +295,7 @@ void check_in_place(NetRig& rig, const kirari::lower::Graph& graph,
     for (std::size_t c = 1; c < options.size(); ++c) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = options[c];
-      INFO("nœud " << k << " : " << options[c].variant);
+      INFO("node " << k << " : " << options[c].variant);
       check_graph(rig, graph, inputs, kFp32, choices);
     }
   }
@@ -305,7 +305,7 @@ void check_in_place(NetRig& rig, const kirari::lower::Graph& graph,
 
 }  // namespace
 
-TEST_CASE("Réseau : Split Nhwc16 lu dans son entrée, sans copie", "[vk_backend][net][alias]") {
+TEST_CASE("Network: Nhwc16 Split read in its input, without a copy", "[vk_backend][net][alias]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(split_views(false));
   const auto id = [&](std::string_view name) {
@@ -333,7 +333,7 @@ TEST_CASE("Réseau : Split Nhwc16 lu dans son entrée, sans copie", "[vk_backend
   check_graph(rig, half, half_inputs, kFp16);
 }
 
-TEST_CASE("Réseau : Concat de sorties Sigmoid, Add, Tanh et Conv écrites dans leur tranche",
+TEST_CASE("Network: Concat of Sigmoid, Add, Tanh and Conv outputs written into their slice",
           "[vk_backend][net][alias]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(producers_concat(false));
@@ -393,8 +393,7 @@ ModelBuilder span_concat(bool half, bool shared) {
 
 }  // namespace
 
-TEST_CASE("Réseau : Concat dont les entrées ont d'autres lecteurs, rangé en place",
-          "[vk_backend][net][alias]") {
+TEST_CASE("Network: Concat whose inputs have other readers, stored in place", "[vk_backend][net][alias]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(span_concat(false, false));
   const auto id = [&](const kirari::lower::Graph& g, std::string_view name) {

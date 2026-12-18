@@ -64,7 +64,7 @@ TEST_CASE("Familles : identifiants PCI connus", "[vk_backend][family]") {
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
 }
 
-TEST_CASE("Familles : un AMD hors des plages se range d'après ses tuiles", "[vk_backend][family]") {
+TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_backend][family]") {
   // AMD's Windows driver, identifier unknown to the tables: FP8 tiles only exist from RDNA 4 on.
   const GpuFamily unlisted = detect_family(pci::kAmd, 0x7600, false, "AMD Radeon RX 9050");
   REQUIRE(unlisted == GpuFamily::AmdBeforeRdna3);
@@ -93,7 +93,7 @@ TEST_CASE("Familles : un AMD hors des plages se range d'après ses tuiles", "[vk
         GpuFamily::IntelXeLp);
 }
 
-TEST_CASE("Familles : liste d'autorisation des unités matricielles", "[vk_backend][family]") {
+TEST_CASE("Families: allow list of the matrix units", "[vk_backend][family]") {
   CHECK(driver_kind("NVIDIA") == DriverKind::NvidiaProprietary);
   CHECK(driver_kind("radv") == DriverKind::Radv);
   CHECK(driver_kind("llvmpipe") == DriverKind::Other);
@@ -134,7 +134,7 @@ TEST_CASE("Familles : liste d'autorisation des unités matricielles", "[vk_backe
   }
 }
 
-TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil", "[vk_backend][family]") {
+TEST_CASE("Families: matrix variant chosen or set aside by device", "[vk_backend][family]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const DeviceProfile profile = profile_device(*rig.context);
@@ -179,7 +179,7 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
   }
 }
 
-TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: measurement, per-device cache and read-back", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
   kirari::lower::test::ModelBuilder m;
@@ -262,7 +262,7 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   CHECK(narrow.pruned() + narrow.rejected() < options.size());
 }
 
-TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: pseudo-random and periodic input pattern", "[vk_backend][autotune]") {
   for (const auto& [type, period] : {std::pair{kirari::lower::DataType::F16, net::kPatternPeriodF16},
                                      std::pair{kirari::lower::DataType::F32, net::kPatternPeriodF32}}) {
     std::set<float> distinct;
@@ -296,7 +296,7 @@ TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_b
 // Each candidate of a 3 × 3 Conv on the tuning_input inputs, against the same computation on the host: the
 // pattern covers each element, period after period (the inputs exceed the type's period), and a kernel that
 // got its neighbour wrong would be visible there.
-TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoires", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: each candidate against the host, pseudo-random inputs", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const bool f16 = GENERATE(false, true);
   if (f16) require_f16(rig);
@@ -366,7 +366,7 @@ TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoir
 }
 
 // Equal timestamps (small node, coarse clock) do not incriminate the clock; reversed, they do.
-TEST_CASE("Autotuner : les estampilles égales allongent la passe, celles à l'envers accusent l'horloge",
+TEST_CASE("Autotuner: equal timestamps lengthen the pass, reversed ones blame the clock",
           "[vk_backend][autotune]") {
   using vk::net::check_stamps;
   using vk::net::StampCheck;

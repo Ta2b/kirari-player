@@ -52,7 +52,7 @@ void check_all_variants(NetRig& rig, const kirari::lower::Graph& graph,
       choices[k] = options[c];
       std::string tuning;
       for (const std::uint32_t t : options[c].tuning) tuning += " " + std::to_string(t);
-      INFO("nœud " << k << " (" << graph.nodes[k].name << ") : " << options[c].variant << tuning);
+      INFO("node " << k << " (" << graph.nodes[k].name << ") : " << options[c].variant << tuning);
       check_graph(rig, graph, inputs, tolerance, choices);
     }
     if (options.size() > 1) release_pipelines(rig);
@@ -111,7 +111,7 @@ ModelBuilder chain_model(bool half, std::int64_t cin, std::int64_t mid) {
 
 }  // namespace
 
-TEST_CASE("Réseau : Conv directe, toutes géométries, toutes variantes", "[vk_backend][net][conv]") {
+TEST_CASE("Network: direct Conv, all geometries, all variants", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   const std::vector<ConvCase> cases{
       {.attrs = {attr_ints("pads", {1, 1, 1, 1})}},
@@ -145,11 +145,11 @@ TEST_CASE("Réseau : Conv directe, toutes géométries, toutes variantes", "[vk_
   }
 }
 
-TEST_CASE("Réseau : Conv découpée sur K, en float16 aussi", "[vk_backend][net][conv][split]") {
+TEST_CASE("Network: Conv split over K, in float16 too", "[vk_backend][net][conv][split]") {
   NetRig rig = make_net_rig();
   const ConvCase c{.cin = 48, .cout = 16, .h = 6, .w = 10, .attrs = {attr_ints("pads", {1, 1, 1, 1})}};
   for (const bool half : {false, true}) {
-    if (half && !rig.target.f16_storage) SKIP("pas de stockage 16 bits");
+    if (half && !rig.target.f16_storage) SKIP("no 16-bit storage");
     const kirari::lower::Graph graph = build(conv_model(c, half));
     std::size_t splits = 0;
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
@@ -163,7 +163,7 @@ TEST_CASE("Réseau : Conv découpée sur K, en float16 aussi", "[vk_backend][net
   }
 }
 
-TEST_CASE("Réseau : chaîne de Conv en Nhwc16 avec épilogues fondus", "[vk_backend][net][conv]") {
+TEST_CASE("Network: chain of Nhwc16 Convs with fused epilogues", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(chain_model(false, 5, 16));
   CHECK(std::ranges::count(graph.tensors, kirari::lower::Layout::Nhwc16, &kirari::lower::Tensor::layout) >=
@@ -174,7 +174,7 @@ TEST_CASE("Réseau : chaîne de Conv en Nhwc16 avec épilogues fondus", "[vk_bac
 }
 
 // odd mid (13): Winograd's last channel, read alone.
-TEST_CASE("Réseau : Conv en float16, variantes fp16, Winograd et matrices coopératives",
+TEST_CASE("Network: Conv in float16, fp16 variants, Winograd and cooperative matrices",
           "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -186,16 +186,15 @@ TEST_CASE("Réseau : Conv en float16, variantes fp16, Winograd et matrices coop�
     check_all_variants(rig, graph, inputs, kFp16);
   }
   if (!rig.target.matrix_units) {
-    WARN("matrices coopératives non autorisées sur " << rig.context->caps().device_name
-                                                     << " : seule leur non-sélection est vérifiée");
+    WARN("cooperative matrices not allowed on " << rig.context->caps().device_name
+                                                << " : seule leur non-sélection est vérifiée");
   }
 }
 
 // Paired float16 products (Target::f16_dot2) in ordinary GLSL, wherever fp16 exists: the direct kernel and
 // the tiles give back the interpreter, odd channels, K split, scalar tail (cin not a multiple of 8), x in
 // Nchw and groups (pairs read plane by plane) included.
-TEST_CASE("Réseau : Conv en float16 en produits float16 par paires, toutes variantes",
-          "[vk_backend][net][conv]") {
+TEST_CASE("Network: Conv in float16 with paired float16 products, all variants", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.f16_dot2 = true;
@@ -231,7 +230,7 @@ TEST_CASE("Réseau : Conv en float16 en produits float16 par paires, toutes vari
   }
 }
 
-TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
+TEST_CASE("Network: ConvTranspose", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   struct Case {
     std::int64_t cin;
@@ -270,7 +269,7 @@ TEST_CASE("Réseau : ConvTranspose", "[vk_backend][net][conv]") {
 
 // ArtCNN (0.10.2): a Conv in auto_pad SAME_UPPER followed by a fused DepthToSpace derived its padding from
 // the rearranged output, twice as large, and produced a wrong image except for a quarter.
-TEST_CASE("Réseau : Conv en auto_pad SAME suivie d'un DepthToSpace fondu", "[vk_backend][net][conv]") {
+TEST_CASE("Network: auto_pad SAME Conv followed by a fused DepthToSpace", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 8, 10, 14}, kirari::lower::onnx::kFloat);
@@ -285,7 +284,7 @@ TEST_CASE("Réseau : Conv en auto_pad SAME suivie d'un DepthToSpace fondu", "[vk
   check_all_variants(rig, graph, inputs, kFp32);
 }
 
-TEST_CASE("Réseau : graphe façon SPAN de bout en bout", "[vk_backend][net][graph]") {
+TEST_CASE("Network: SPAN-like graph end to end", "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
   {
     const kirari::lower::Graph graph = build(span_like(false));
@@ -293,7 +292,7 @@ TEST_CASE("Réseau : graphe façon SPAN de bout en bout", "[vk_backend][net][gra
         {"x", test_values(kirari::lower::DataType::F32, {1, 3, 24, 32}, 81)}};
     check_graph(rig, graph, inputs, kFp32);
   }
-  if (!rig.target.f16_storage) SKIP("pas de stockage 16 bits : SPAN en float16 non vérifié");
+  if (!rig.target.f16_storage) SKIP("no 16-bit storage: SPAN in float16 not checked");
   const kirari::lower::Graph graph = build(span_like(true));
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F16, {1, 3, 24, 32}, 82)}};
@@ -302,7 +301,7 @@ TEST_CASE("Réseau : graphe façon SPAN de bout en bout", "[vk_backend][net][gra
 
 // INT8 Q/DQ pairs fused into the Convs (in_quant, out_quant): the direct float kernel rounds like the
 // interpreter, with residual and activation fused after the output rounding.
-TEST_CASE("Réseau : Conv à entrée et sortie arrondies en INT8", "[vk_backend][net][conv][int8]") {
+TEST_CASE("Network: Conv with input and output rounded to INT8", "[vk_backend][net][conv][int8]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 6, 10, 12});
@@ -330,7 +329,7 @@ TEST_CASE("Réseau : Conv à entrée et sortie arrondies en INT8", "[vk_backend]
   check_all_variants(rig, graph, inputs, kFp32);
 }
 
-TEST_CASE("Réseau : graphe façon RIFE de bout en bout", "[vk_backend][net][graph]") {
+TEST_CASE("Network: RIFE-like graph end to end", "[vk_backend][net][graph]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(rife_like());
   const std::vector<kirari::lower::NamedValue> inputs{
@@ -341,7 +340,7 @@ TEST_CASE("Réseau : graphe façon RIFE de bout en bout", "[vk_backend][net][gra
 // The shared memory counted by the host equals the one net_conv_coopmat.glsl declares, B shared or not: 8
 // subgroups, TM = 2 and KC = 32 make exactly 48 KiB without B, and the tile_b uvec4 that the kernel declares
 // anyway made them exceed it by 32 bytes (device lost, Xid 13).
-TEST_CASE("Réseau : mémoire partagée de la variante coopmat comme le noyau la déclare",
+TEST_CASE("Network: shared memory of the coopmat variant as the kernel declares it",
           "[vk_backend][net][conv]") {
   for (const std::uint32_t subgroups : {1U, 2U, 4U, 8U}) {
     for (const std::uint32_t tm : {1U, 2U, 4U}) {
@@ -365,7 +364,7 @@ TEST_CASE("Réseau : mémoire partagée de la variante coopmat comme le noyau la
 // Register epilogue: offered to the autotuner (fourth setting at 1) for a Conv with float16 output in Nhwc16,
 // never first; lowered, it stores the bias in 16 rows followed by the identity. Its correctness on a real GPU
 // with cooperative matrices: check_all_variants above.
-TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et rangé",
+TEST_CASE("Network: register epilogue of the coopmat variant, offered and stored",
           "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(chain_model(true, 16, 16));
@@ -420,8 +419,7 @@ TEST_CASE("Réseau : épilogue en registres de la variante coopmat, proposé et 
 
 // 2D tiles with halo: offered for a 3 × 3 Conv with stride 1, B never shared; lowered, a grid (columns of 16,
 // rows of the group, images) and the shared memory of two windows.
-TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaissées",
-          "[vk_backend][net][conv]") {
+TEST_CASE("Network: halo tiles of the coopmat variant, offered and lowered", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(chain_model(true, 16, 16));
   vk::net::Target target = rig.target;
@@ -474,7 +472,7 @@ TEST_CASE("Réseau : tuiles à halo de la variante coopmat, proposées et abaiss
 
 // Stride-2 halo tiles (block heads of RIFE and DistilDRBA): offered for a 3 × 3 with stride 2; lowered, the
 // grid counts the output columns and rows. Stride 3: none.
-TEST_CASE("Réseau : tuiles à halo de pas 2 de la variante coopmat, proposées et abaissées",
+TEST_CASE("Network: stride-2 halo tiles of the coopmat variant, offered and lowered",
           "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   vk::net::Target target = rig.target;
@@ -499,7 +497,7 @@ TEST_CASE("Réseau : tuiles à halo de pas 2 de la variante coopmat, proposées 
     std::size_t seen = 0;
     for (std::size_t k = 0; k < g.nodes.size(); ++k)
       if (g.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == 2) return k;
-    FAIL("pas de seconde Conv");
+    FAIL("no second Conv");
     return std::size_t{0};
   };
   const auto is_halo = [](const vk::net::KernelChoice& c) {
@@ -532,7 +530,7 @@ TEST_CASE("Réseau : tuiles à halo de pas 2 de la variante coopmat, proposées 
 
 // Channels split on the grid: a Conv with 64 channels (4 tiles) is offered with 2 tiles per group, with
 // taller pixel tiles; lowered, the grid in z doubles.
-TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[vk_backend][net][conv]") {
+TEST_CASE("Network: channels split over the grid of the coopmat variant", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(chain_model(true, 16, 64));
   vk::net::Target target = rig.target;
@@ -577,7 +575,7 @@ TEST_CASE("Réseau : canaux découpés sur la grille de la variante coopmat", "[
 // phase would leave its tile almost empty: a single 3 × 3 Conv, fused DepthToSpace. The Concat of the phases
 // and the DepthToSpace go in one dispatch (net_phase_space.comp), on a row shorter than its tile of 32 pixels
 // and on two tiles of which the second is partial.
-TEST_CASE("Réseau : ConvTranspose en une Conv sans zéros par phase", "[vk_backend][net][conv]") {
+TEST_CASE("Network: ConvTranspose as one Conv without zeros per phase", "[vk_backend][net][conv]") {
   NetRig rig = make_net_rig();
   // In float16, the phases in Nhwc16 read eight channels at a time (VEC); 24 channels like the last
   // ConvTranspose of RIFE's blocks, 48 with the shared memory of 64 channels. Output width a multiple of 8

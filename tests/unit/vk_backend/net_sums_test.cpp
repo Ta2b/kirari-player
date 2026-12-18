@@ -66,7 +66,7 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
 
 }  // namespace
 
-TEST_CASE("Mesure : précision réduite contre le calcul en float sur les vrais réseaux", "[.sums]") {
+TEST_CASE("Measurement: reduced precision against the float computation on the real networks", "[.sums]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const std::filesystem::path rife(KIRARI_RIFE_MODEL_DIR);

@@ -151,8 +151,8 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
   }
   // Equal outputs give an infinite PSNR: written as a large number, read back without an error.
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
-  INFO("parité croisée " << network << " : " << shown(db) << " dB (seuil " << kMinDb << "), pire tuile "
-                         << shown(tile_db) << " dB (seuil " << kTileMinDb << "), écart maximal " << worst);
+  INFO("cross parity " << network << " : " << shown(db) << " dB (seuil " << kMinDb << "), pire tuile "
+                       << shown(tile_db) << " dB (seuil " << kTileMinDb << "), écart maximal " << worst);
 #ifdef KIRARI_PARITE_REPORT
   std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
       << "croisee." << network << '\t' << shown(db) << '\t' << kMinDb << '\t' << worst << '\t'

@@ -51,13 +51,13 @@ std::size_t winograd_node(const lw::Graph& graph) {
     const lw::Node& n = graph.nodes[k];
     if (n.op == lw::OpKind::Conv && graph.tensors[n.inputs[1]].dims[2] == 3) return k;
   }
-  FAIL("pas de Conv 3 × 3");
+  FAIL("no 3 × 3 Conv");
   return 0;
 }
 
 }  // namespace
 
-TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend][net][conv][winograd]") {
+TEST_CASE("Network: Winograd with several tiles per invocation", "[vk_backend][net][conv][winograd]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;
@@ -103,8 +103,7 @@ TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend]
   }
 }
 
-TEST_CASE("Réseau : winograd_tiles refuse un réglage hors de ses bornes",
-          "[vk_backend][net][conv][winograd]") {
+TEST_CASE("Network: winograd_tiles refuses a tuning out of bounds", "[vk_backend][net][conv][winograd]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   rig.target.matrix_units = false;

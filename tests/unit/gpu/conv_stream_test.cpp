@@ -35,7 +35,7 @@ bool disjoint(const std::set<int>& a, const std::set<int>& b) {
   return std::ranges::none_of(a, [&](int s) { return b.contains(s); });
 }
 
-TEST_CASE("Flux : l'anneau ne se recouvre jamais là où on le lit", "[gpu][conv_stream]") {
+TEST_CASE("Stream: the ring never overlaps where it is read", "[gpu][conv_stream]") {
   for (const int rows : {1, 2}) {
     const int th = band_rows(rows);
     for (int band = 0; band < 4 * ring_rows(th); ++band) {
@@ -57,7 +57,7 @@ TEST_CASE("Flux : l'anneau ne se recouvre jamais là où on le lit", "[gpu][conv
   }
 }
 
-TEST_CASE("Flux : mémoire partagée et sortie d'une ligne", "[gpu][conv_stream]") {
+TEST_CASE("Stream: shared memory and one-row output", "[gpu][conv_stream]") {
   REQUIRE(smem_bytes(64, 1) == 48960);
   REQUIRE(smem_bytes(64, 1) <= 48 * 1024);  // without setting the dynamic shared memory
   REQUIRE(stages_in_slot(64, 64));
@@ -65,7 +65,7 @@ TEST_CASE("Flux : mémoire partagée et sortie d'une ligne", "[gpu][conv_stream]
   REQUIRE_FALSE(stages_in_slot(16, 64));
 }
 
-TEST_CASE("Flux : les colonnes de bandes couvrent chaque bande une fois", "[gpu][conv_stream]") {
+TEST_CASE("Stream: the band columns cover each band once", "[gpu][conv_stream]") {
   // Each band once, whatever the number of columns (on the bench: that of the whole layer, over one band of
   // its rows); a surplus column has nothing to do.
   const auto covers = [](int tiles, int strips, int most) {
@@ -87,7 +87,7 @@ TEST_CASE("Flux : les colonnes de bandes couvrent chaque bande une fois", "[gpu]
   REQUIRE(strip_of(136, strips_for(144, 36), 3).count == 34);
 }
 
-TEST_CASE("Flux : les bandes à essayer", "[gpu][conv_stream]") {
+TEST_CASE("Stream: the bands to try", "[gpu][conv_stream]") {
   // Row 0 of the GridNet at 1080p: 960 × 576, tile of 64 outputs, 60 multiprocessors.
   REQUIRE(band_counts(30, 144, 1, 60) == std::vector<int>{36, 18, 9});
   REQUIRE(band_counts(30, 144, 2, 60) == std::vector<int>{72, 36, 18});
@@ -284,7 +284,7 @@ bool bitwise_equal(const std::vector<float>& a, const std::vector<float>& b) {
          std::ranges::equal(a, b, [](float x, float y) { return x == y && !std::isnan(x); });
 }
 
-TEST_CASE("Flux : le noyau rejoué rend la tuile d'une seule tranche au bit près", "[gpu][conv_stream]") {
+TEST_CASE("Stream: the replayed kernel renders the tile of a single slice to the bit", "[gpu][conv_stream]") {
   std::mt19937 rng(7919U);
   struct Case {
     Sums sums;

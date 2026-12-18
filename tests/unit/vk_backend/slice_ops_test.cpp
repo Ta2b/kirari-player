@@ -122,7 +122,7 @@ MotionPair motion_of(vk::VulkanBackend& backend, TensorType type, std::uint32_t 
 
 }  // namespace
 
-TEST_CASE("Réduction fusionnée : tables normalisées, fenêtre dans la source", "[vk_backend][kernels]") {
+TEST_CASE("Fused reduction: normalized tables, window inside the source", "[vk_backend][kernels]") {
   for (const Reduction r : {Reduction{.kind = ReduceKind::Triangle}, Reduction{.kind = ReduceKind::Spline36},
                             Reduction{.kind = ReduceKind::Cubic, .b = 0.0F, .c = 0.5F}}) {
     for (const auto [src, dst] :
@@ -154,7 +154,7 @@ TEST_CASE("Réduction fusionnée : tables normalisées, fenêtre dans la source"
   CHECK_FALSE(vk::reduction_weights(96, 64, {.kind = ReduceKind::Cubic, .b = NAN}));
 }
 
-TEST_CASE("KernelOps : réductions fusionnées à l'ingestion, contre la définition", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: reductions fused into ingestion, against the definition", "[vk_backend][kernels]") {
   TempDir dir("reduction");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -189,7 +189,7 @@ TEST_CASE("KernelOps : réductions fusionnées à l'ingestion, contre la défini
   CHECK(refused.error().code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("KernelOps : entrée de RIFE depuis deux images RGB, puis la paire suivante, contre kernels/ref",
+TEST_CASE("KernelOps: RIFE input from two RGB frames, then the next pair, against kernels/ref",
           "[vk_backend][kernels]") {
   TempDir dir("rife_input");
   auto backend = make_backend(dir.path());
@@ -267,7 +267,7 @@ TEST_CASE("KernelOps : entrée de RIFE depuis deux images RGB, puis la paire sui
 
 // A factor of 11011/3200 at 165 Hz gives a new instant at each frame: the instant is a parameter word of the
 // recording, not a word of its key, and kParameterSlots recordings are enough.
-TEST_CASE("KernelOps : mille instants, une poignée d'enregistrements", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: a thousand instants, a handful of recordings", "[vk_backend][kernels]") {
   TempDir dir("rife_times");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -326,7 +326,7 @@ TEST_CASE("KernelOps : mille instants, une poignée d'enregistrements", "[vk_bac
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: measurements of an RGB pair returned right away", "[vk_backend][kernels]") {
   TempDir dir("scores_now");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -416,8 +416,7 @@ TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_back
   }
 }
 
-TEST_CASE("KernelOps : plus grand déplacement rendu tout de suite, contre kernels/ref",
-          "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: largest motion returned right away, against kernels/ref", "[vk_backend][kernels]") {
   TempDir dir("flow_max");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -432,7 +431,7 @@ TEST_CASE("KernelOps : plus grand déplacement rendu tout de suite, contre kerne
   }
 }
 
-TEST_CASE("KernelOps : warp à poses gardées, contre kernels/ref", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: warp with kept poses, against kernels/ref", "[vk_backend][kernels]") {
   TempDir dir("poses");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -468,7 +467,7 @@ TEST_CASE("KernelOps : warp à poses gardées, contre kernels/ref", "[vk_backend
   }
 }
 
-TEST_CASE("KernelOps : analyse d'une image pour le grade, contre kernels/ref", "[vk_backend][kernels]") {
+TEST_CASE("KernelOps: analysis of a frame for the grade, against kernels/ref", "[vk_backend][kernels]") {
   TempDir dir("frame_stats");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();

@@ -44,9 +44,9 @@ kernels::Siting siting_of(ChromaSiting siting) {
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : l'ingestion suit le filtre de chroma et le siting (B03-02)",
+TEST_CASE("CUDA backend: ingestion follows the chroma filter and the siting (B03-02)",
           "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   const kernels::Filter filter = GENERATE(kernels::Filter::Spline36, kernels::Filter::Bilinear);
   const ChromaSiting siting = GENERATE(ChromaSiting::Left, ChromaSiting::Center, ChromaSiting::TopLeft);
   CAPTURE(static_cast<int>(filter), static_cast<int>(siting));
@@ -84,9 +84,9 @@ TEST_CASE("Backend CUDA : l'ingestion suit le filtre de chroma et le siting (B03
             .code == RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("Backend CUDA : le 4:4:4 du décodage logiciel garde sa chroma entière (B01-03)",
+TEST_CASE("CUDA backend: the 4:4:4 of software decoding keeps its whole chroma (B01-03)",
           "[backend_cuda][cuda][host]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 70;
   constexpr int h = 38;
   const auto unit = static_cast<std::uint16_t>(kernels::level_unit(kernels::Format::Yuv444p16));
@@ -114,9 +114,9 @@ TEST_CASE("Backend CUDA : le 4:4:4 du décodage logiciel garde sa chroma entièr
   CHECK(worst_gap(download((*rgb)->tensor()), *expected, w, h) < 2e-3);
 }
 
-TEST_CASE("Backend CUDA : le 4:2:2 du décodage logiciel n'est suréchantillonné qu'en largeur (B01-03)",
+TEST_CASE("CUDA backend: the 4:2:2 of software decoding is upsampled in width only (B01-03)",
           "[backend_cuda][cuda][host]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   const ChromaSiting siting = GENERATE(ChromaSiting::Left, ChromaSiting::Center);
   CAPTURE(static_cast<int>(siting));
   constexpr int w = 70;
