@@ -38,12 +38,12 @@ std::string pair_mark_line(const PairMark& mark, const gpu::PairScores& scores, 
   const double held_at = static_cast<double>(kernels::kHeldThreshold) / 100.0;
   // The score the cut compares (rife_plan.cpp, useful_score): relative to the area outside black bars.
   const double score = scores.scene_score / std::clamp(useful_area, 0.25, 1.0);
-  const char* plans = "hors plans";
-  if (known_cut) plans = *known_cut ? "coupe" : "même plan";
+  const char* plans = "outside shots";
+  if (known_cut) plans = *known_cut ? "cut" : "same shot";
   return std::format(
-      "paire {} {:.3f} s → {:.3f} s, pire bloc {:.2f} (tenue ≤ {:.2f}), score {:.3f} (coupe > "
-      "{:.3f}), plans : {}",
-      mark.verdict == PairVerdict::Held ? "tenue" : "coupée", static_cast<double>(mark.from_us) / 1e6,
+      "pair {} {:.3f} s → {:.3f} s, worst block {:.2f} (held ≤ {:.2f}), score {:.3f} (cut > "
+      "{:.3f}), shots: {}",
+      mark.verdict == PairVerdict::Held ? "held" : "cut", static_cast<double>(mark.from_us) / 1e6,
       static_cast<double>(mark.to_us) / 1e6, worst, held_at, score, kernels::kSceneCutThreshold, plans);
 }
 

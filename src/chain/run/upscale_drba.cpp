@@ -53,7 +53,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_drba() {
   }
   const std::span<const std::string> names = setup_.distil_drba->input_names();
   if (names.size() != 2 || names[0] != "pair01" || names[1] != "pair12") {
-    return refuse(RefusalCode::InputMismatch, "DistilDRBA : entrées « pair01 » et « pair12 » attendues");
+    return refuse(RefusalCode::InputMismatch, "DistilDRBA: inputs \"pair01\" and \"pair12\" expected");
   }
   if (setup_.drba_motion) {
     if (auto ok = alloc(drba_.flow, 4, g.padded_width, g.padded_height); !ok) return ok;

@@ -61,7 +61,7 @@ RingWatcher::RingWatcher(VkDevice device, Api api, VkSemaphore wake, Waker waker
   if (started) {
     thread_ = std::move(*started);
   } else {
-    log_channel("app")->warn("{} : sans veilleur d'écriture", started.error().detail);
+    log_channel("app")->warn("{}: without a write watcher", started.error().detail);
   }
 }
 
@@ -76,7 +76,7 @@ RingWatcher::~RingWatcher() {
     thread_.request_stop();
     thread_.join();
   }
-  log_channel("app")->info("veilleur d'écriture : {} réveils de main", wakes_);
+  log_channel("app")->info("write watcher: {} wake-ups of main", wakes_);
   api_.destroy(device_, wake_, nullptr);
 }
 
@@ -129,9 +129,8 @@ void RingWatcher::die(VkResult result) {
     dead_ = true;
   }
   settled_.notify_all();
-  log_channel("app")->warn(
-      "veilleur d'écriture : vkWaitSemaphores a échoué ({}), l'anneau est de nouveau sondé",
-      static_cast<int>(result));
+  log_channel("app")->warn("write watcher: vkWaitSemaphores failed ({}), the ring is polled again",
+                           static_cast<int>(result));
 }
 
 std::uint64_t RingWatcher::wakes() const {

@@ -44,7 +44,7 @@ float hlg_inverse_oetf(float signal) {
 Result<HlgDisplay> hlg_display(float peak_nits) {
   if (!(peak_nits >= hlg::kMinPeak && peak_nits <= hlg::kMaxPeak)) {
     return fail(ErrorCode::ParameterOutOfRange,
-                std::format("pic HLG {} cd/m² hors de [{}, {}]", peak_nits, hlg::kMinPeak, hlg::kMaxPeak));
+                std::format("HLG peak {} cd/m² outside [{}, {}]", peak_nits, hlg::kMinPeak, hlg::kMaxPeak));
   }
   return HlgDisplay{.peak = peak_nits,
                     .gamma = hlg::kGammaAt1000 + hlg::kGammaSlope * std::log10(peak_nits / 1000.0F)};
@@ -73,7 +73,7 @@ float srgb_inverse_eotf(float light) {
 Result<Bt1886Display> bt1886_display(float white, float black) {
   if (!(black >= 0.0F && white > black && std::isfinite(white))) {
     return fail(ErrorCode::ParameterOutOfRange,
-                std::format("BT.1886 : blanc {} et noir {} invalides", white, black));
+                std::format("BT.1886: white {} and black {} invalid", white, black));
   }
   const float wg = std::pow(white, 1.0F / bt1886::kGamma);
   const float bg = std::pow(black, 1.0F / bt1886::kGamma);

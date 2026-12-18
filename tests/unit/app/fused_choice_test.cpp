@@ -22,11 +22,11 @@ TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renonc
 
   PlaySettings off;
   off.rife_fused = false;
-  CHECK(rife_fused_declined(off, true, kernels::kRifeInputChannels) == "réglage éteint");
+  CHECK(rife_fused_declined(off, true, kernels::kRifeInputChannels) == "setting off");
   // An engine that does not do it (Vulkan): the whole RIFE, without an error.
-  CHECK(rife_fused_declined(defaults, false, kernels::kRifeInputChannels) == "ce moteur ne le fait pas");
+  CHECK(rife_fused_declined(defaults, false, kernels::kRifeInputChannels) == "this engine does not do it");
   // The v2 exports (7 planes) and the other motion engines are not cut.
-  CHECK(rife_fused_declined(defaults, true, kernels::kRifeV2InputChannels) == "modèle à entrée v2");
+  CHECK(rife_fused_declined(defaults, true, kernels::kRifeV2InputChannels) == "model with a v2 input");
   PlaySettings apple;
   apple.motion_engine = MotionEngine::Apple;
   CHECK_FALSE(rife_fused_declined(apple, true, kernels::kRifeInputChannels).empty());
@@ -64,13 +64,13 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
 
   PlaySettings off = drba;
   off.drba_fused = false;
-  CHECK(drba_fused_declined(off, true) == "réglage éteint");
+  CHECK(drba_fused_declined(off, true) == "setting off");
   // An engine that does not do it (Vulkan): the whole DistilDRBA, without an error.
-  CHECK(drba_fused_declined(drba, false) == "ce moteur ne le fait pas");
+  CHECK(drba_fused_declined(drba, false) == "this engine does not do it");
   // The other motion engines are not cut here.
   PlaySettings rife;
   rife.motion_engine = MotionEngine::Rife;
-  CHECK(drba_fused_declined(rife, true) == "moteur du mouvement autre que DistilDRBA");
+  CHECK(drba_fused_declined(rife, true) == "motion engine other than DistilDRBA");
   PlaySettings apple;
   apple.motion_engine = MotionEngine::Apple;
   CHECK_FALSE(drba_fused_declined(apple, true).empty());

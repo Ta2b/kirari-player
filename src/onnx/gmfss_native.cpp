@@ -22,7 +22,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "GMFSS natif : fusion non reconnue : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native GMFSS: fusion not recognized: " + std::move(detail)});
 }
 
 // The GridNet's named tensors: the inputs, then the sums of each row (64 channels at the fusion's size, 128
@@ -146,18 +146,18 @@ std::expected<Read, Refusal> read_conv(const Model& model, std::string_view name
   const std::string bias_name = std::format("{}{}.bias", kWeights, name);
   const ir::Tensor* weight = model.view.constant(weight_name);
   const ir::Tensor* bias = model.view.constant(bias_name);
-  if (weight == nullptr || bias == nullptr) return missing(std::format("poids ou biais de {}", name));
+  if (weight == nullptr || bias == nullptr) return missing(std::format("weights or bias of {}", name));
   const std::string_view op = transposed ? "ConvTranspose" : "Conv";
   const auto nodes = onnx_convs_of(model.view, weight_name, bias_name, op);
-  if (nodes.size() != 1) return missing(std::format("{} : une seule {} attendue", name, op));
+  if (nodes.size() != 1) return missing(std::format("{}: a single {} expected", name, op));
   const int kernel = transposed ? 4 : 3;
   if (transposed) stride = 2;
   if (const char* why = onnx_conv_problem(*nodes[0], kernel, stride, 1); why != nullptr)
     return missing(
-        std::format("{} : {} hors de la {}×{} de pas {} attendue", name, why, kernel, kernel, stride));
+        std::format("{}: {} outside the expected {}×{} of stride {}", name, why, kernel, kernel, stride));
   const std::vector<std::int64_t>& d = weight->dims;
   if (d.size() != 4 || d[2] != kernel || d[3] != kernel)
-    return missing(std::format("{0} : poids {1}×{1} attendus", name, kernel));
+    return missing(std::format("{0}: {1}×{1} weights expected", name, kernel));
   GmfssGridConv conv{.transposed = transposed,
                      .cin = static_cast<int>(transposed ? d[0] : d[1]),
                      .cout = static_cast<int>(transposed ? d[1] : d[0]),
@@ -165,7 +165,7 @@ std::expected<Read, Refusal> read_conv(const Model& model, std::string_view name
   const auto count = static_cast<std::size_t>(conv.cin) * static_cast<std::size_t>(conv.cout) *
                      static_cast<std::size_t>(kernel * kernel);
   if (weight->floats.size() != count || bias->floats.size() != static_cast<std::size_t>(conv.cout))
-    return missing(std::format("{} : taille des poids ou du biais", name));
+    return missing(std::format("{}: size of the weights or of the bias", name));
   conv.weights = reorder(weight->floats, conv, kernel);
   conv.bias = bias->floats;
   return Read{.conv = std::move(conv), .node = nodes[0]};
@@ -182,15 +182,15 @@ std::expected<void, Refusal> add_block(Model& model, const Block& block, GmfssGr
   const auto s1 = onnx_prelu(model.view, first->node->inputs[0]);
   const auto s2 = onnx_prelu(model.view, second->node->inputs[0]);
   if (!s1 || !s2 || s2->input != first->node->outputs[0])
-    return missing(m + " : PReLU, convolution, PReLU, convolution attendus");
-  if (!bind(model, block.from, s1->input)) return missing(m + " : ne lit pas le tenseur de la table");
+    return missing(m + ": PReLU, convolution, PReLU, convolution expected");
+  if (!bind(model, block.from, s1->input)) return missing(m + ": does not read the table's tensor");
   std::string_view out = second->node->outputs[0];
   if (block.skip >= 0) {
     const ir::Node* sum = onnx_sum_of(model.view, out, model.names[static_cast<std::size_t>(block.skip)]);
-    if (sum == nullptr) return missing(m + " : somme avec le résiduel de la table attendue");
+    if (sum == nullptr) return missing(m + ": sum with the table's residual expected");
     out = sum->outputs[0];
   }
-  if (!bind(model, block.to, out)) return missing(m + " : n'écrit pas le tenseur de la table");
+  if (!bind(model, block.to, out)) return missing(m + ": does not write the table's tensor");
   GmfssGridConv& c1 = first->conv;
   GmfssGridConv& c3 = second->conv;
   // The output of the first convolution, stored at the size of the block's output.
@@ -230,13 +230,12 @@ std::expected<void, Refusal> add_tail(const Model& model, GmfssGrid& grid) {
   if (!up) return std::unexpected(std::move(up.error()));
   auto last = read_conv(model, std::format("{}.conv_last", kTail), false, 1);
   if (!last) return std::unexpected(std::move(last.error()));
-  if (before->node->inputs[0] != model.names[kL2]) return missing("queue : ne lit pas la dernière somme");
+  if (before->node->inputs[0] != model.names[kL2]) return missing("tail: does not read the last sum");
   const auto slope = onnx_prelu(model.view, up->node->inputs[0]);
-  if (!slope || slope->input != before->node->outputs[0])
-    return missing("queue : PReLU avant l'agrandissement");
+  if (!slope || slope->input != before->node->outputs[0]) return missing("tail: PReLU before the upscale");
   if (!pixel_shuffle(model.view, up->node->outputs[0], last->node->inputs[0]))
-    return missing("queue : PixelShuffle(2) attendu avant la dernière convolution");
-  if (up->conv.cout % 4 != 0) return missing("PixelShuffle : canaux de la convolution");
+    return missing("tail: PixelShuffle(2) expected before the last convolution");
+  if (up->conv.cout % 4 != 0) return missing("PixelShuffle: convolution channels");
   before->conv.out_slope = slope->slope;
   const int t = static_cast<int>(grid.tensors.size());
   grid.tensors.push_back({.level = 0, .channels = (before->conv.cout + 15) / 16 * 16});
@@ -268,7 +267,7 @@ const char* read_problem(const GmfssGrid& grid, const std::vector<bool>& written
     return "tenseurs";
   if (!written[static_cast<std::size_t>(step.from)] ||
       (step.skip >= 0 && !written[static_cast<std::size_t>(step.skip)]))
-    return "lit un tenseur pas encore écrit";
+    return "reads a tensor not yet written";
   return nullptr;
 }
 
@@ -280,14 +279,14 @@ const char* shape_problem(const GmfssGrid& grid, const GmfssGridStep& step) {
   const bool phases = step.shuffle || conv.transposed;
   if ((conv.cin + 15) / 16 * 16 != in_channels ||
       (in_level == kGmfssFullLevel && (conv.stride != 1 || phases)))
-    return "canaux d'entrée";
-  if (written_level(step, in_level) != out_level) return "taille de sortie";
+    return "input channels";
+  if (written_level(step, in_level) != out_level) return "output size";
   const int cout = step.shuffle ? conv.cout / 4 : conv.cout;
   if ((step.shuffle && conv.cout % 4 != 0) || cout > out_channels || out_channels > (cout + 15) / 16 * 16)
-    return "canaux de sortie";
-  if (step.skip >= 0 && level_of(grid, step.skip) != level_of(grid, step.to)) return "résiduel";
+    return "output channels";
+  if (step.skip >= 0 && level_of(grid, step.skip) != level_of(grid, step.to)) return "residual";
   if (phases && (step.skip >= 0 || conv.out_slope != 1.0F))
-    return "une sortie par phases n'a ni résiduel ni activation";
+    return "a phased output has neither residual nor activation";
   const std::size_t taps = conv.transposed ? 16U : 9U;
   if (conv.weights.size() !=
           static_cast<std::size_t>(conv.cout) * static_cast<std::size_t>(conv.cin) * taps ||
@@ -320,12 +319,12 @@ std::expected<void, Refusal> gmfss_grid_check(const GmfssGrid& grid) {
     const GmfssGridStep& step = grid.steps[s];
     const char* why = read_problem(grid, written, step);
     if (why == nullptr) why = shape_problem(grid, step);
-    if (why != nullptr) return missing(std::format("convolution {} : {}", s, why));
+    if (why != nullptr) return missing(std::format("convolution {}: {}", s, why));
     written[static_cast<std::size_t>(step.to)] = true;
   }
   if (grid.steps.empty() || grid.tensors.back().level != kGmfssFullLevel ||
       grid.steps.back().to != static_cast<int>(grid.tensors.size()) - 1)
-    return missing("la dernière convolution n'écrit pas la sortie");
+    return missing("the last convolution does not write the output");
   return {};
 }
 

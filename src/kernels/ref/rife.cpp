@@ -37,10 +37,10 @@ Result<void> check_geometry(int width, int height, const RifeGeometry& g) {
       !rife_fits(g.width, g.height, g.padded_width, g.padded_height) || g.left != canonical.left ||
       g.top != canonical.top) {
     return fail(ErrorCode::ParameterOutOfRange,
-                std::format("géométrie RIFE {}x{} incohérente", g.width, g.height));
+                std::format("RIFE geometry {}x{} inconsistent", g.width, g.height));
   }
   if (width != g.padded_width || height != g.padded_height) {
-    return fail(ErrorCode::SizeMismatch, std::format("sortie RIFE {}x{}, {}x{} attendu", width, height,
+    return fail(ErrorCode::SizeMismatch, std::format("RIFE output {}x{}, {}x{} expected", width, height,
                                                      g.padded_width, g.padded_height));
   }
   return {};
@@ -74,7 +74,7 @@ Result<YuvImage> rife_pad(const YuvImage& frame) {
 }
 
 Result<RgbImage> rife_crop(const RgbImage& padded, const RifeGeometry& geometry) {
-  if (auto ok = check_rgb(padded, "sortie RIFE"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_rgb(padded, "RIFE output"); !ok) return std::unexpected(ok.error());
   if (auto ok = check_geometry(padded.width(), padded.height(), geometry); !ok)
     return std::unexpected(ok.error());
   RgbImage out;
@@ -90,7 +90,7 @@ Result<YuvImage> rife_crop(const YuvImage& padded, const RifeGeometry& geometry)
     return std::unexpected(ok.error());
   const bool sub = info(padded.format).subsampled;
   if (sub) {
-    if (auto ok = check_frame(geometry.width, geometry.height, "fenêtre 4:2:0"); !ok) {
+    if (auto ok = check_frame(geometry.width, geometry.height, "4:2:0 window"); !ok) {
       return std::unexpected(ok.error());
     }
   }
@@ -110,7 +110,7 @@ Result<RgbImage> rife_prepare(const YuvImage& frame, Range range) {
 
 Result<YuvImage> rife_finish(const RgbImage& padded, Format format, Range range,
                              const RifeGeometry& geometry) {
-  if (auto ok = check_rgb(padded, "sortie RIFE"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_rgb(padded, "RIFE output"); !ok) return std::unexpected(ok.error());
   if (auto ok = check_geometry(padded.width(), padded.height(), geometry); !ok)
     return std::unexpected(ok.error());
   return rgb_to_yuv(padded, format, rife_color(range), kRifeChromaFilter)
@@ -120,7 +120,7 @@ Result<YuvImage> rife_finish(const RgbImage& padded, Format format, Range range,
 Result<std::array<PlaneF, 4>> rife_constant_planes(int padded_width, int padded_height) {
   for (const int n : {padded_width, padded_height}) {
     if (n < kRifeAlign || n > kMaxDimension || n % kRifeAlign != 0) {
-      return fail(ErrorCode::DimensionOutOfRange, std::format("entrée RIFE {}x{} : multiples de {} attendus",
+      return fail(ErrorCode::DimensionOutOfRange, std::format("RIFE input {}x{}: multiples of {} expected",
                                                               padded_width, padded_height, kRifeAlign));
     }
   }
@@ -137,9 +137,9 @@ Result<std::array<PlaneF, 4>> rife_constant_planes(int padded_width, int padded_
 }
 
 Result<std::vector<PlaneF>> rife_input(const RgbImage& a, const RgbImage& b, float t) {
-  if (auto ok = check_same_size(a, b, "images de la paire RIFE"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_same_size(a, b, "RIFE pair frames"); !ok) return std::unexpected(ok.error());
   if (!(t >= 0.0F && t <= 1.0F)) {
-    return fail(ErrorCode::ParameterOutOfRange, std::format("instant RIFE {} hors de [0, 1]", t));
+    return fail(ErrorCode::ParameterOutOfRange, std::format("RIFE instant {} outside [0, 1]", t));
   }
   auto constants = rife_constant_planes(a.width(), a.height());
   if (!constants) return std::unexpected(constants.error());

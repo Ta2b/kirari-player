@@ -353,9 +353,9 @@ TEST_CASE("GMFlow natif : les fautes du faux transformeur sont refusées", "[onn
     const auto read = gmflow_attention(fake_transformer(f));
     return !read && read.error().detail.find(why) != std::string::npos;
   };
-  CHECK(refused_for({.mask_not_negated = true}, "conditions du masque"));
-  CHECK(refused_for({.regions_swapped = true}, "carte des régions"));
-  CHECK(refused_for({.mask_unwindowed = true}, "carte des régions"));
+  CHECK(refused_for({.mask_not_negated = true}, "mask conditions"));
+  CHECK(refused_for({.regions_swapped = true}, "region map"));
+  CHECK(refused_for({.mask_unwindowed = true}, "region map"));
   CHECK(refused_for({.norm1_stash = 0}, "norm1"));
   const FakeTransformer none;
   const auto empty = gmflow_attention(Graph(none).model());  // no transformer

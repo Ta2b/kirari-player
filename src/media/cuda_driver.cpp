@@ -207,8 +207,7 @@ CudaDriver::~CudaDriver() = default;
 std::expected<std::shared_ptr<CudaDriver>, Refusal> CudaDriver::load() {
   void* library = open_library();
   if (library == nullptr) {
-    return std::unexpected(
-        Refusal{RefusalCode::HwDecodeUnavailable, std::format("{} introuvable", kLibrary)});
+    return std::unexpected(Refusal{RefusalCode::HwDecodeUnavailable, std::format("{} not found", kLibrary)});
   }
   auto api = std::make_unique<Api>();
   const bool bound = bind(library, "cuInit", api->cuInit) &&

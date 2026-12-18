@@ -19,39 +19,39 @@ const Value* constant_input(std::span<const Operand> in, std::size_t index) {
 }  // namespace
 
 std::unexpected<Refusal> shape_error(const Node& node, std::string_view detail) {
-  return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{} : {}", where(node), detail)});
+  return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{}: {}", where(node), detail)});
 }
 
 std::unexpected<Refusal> graph_error(const Node& node, std::string_view detail) {
-  return std::unexpected(Refusal{RefusalCode::GraphInvalid, std::format("{} : {}", where(node), detail)});
+  return std::unexpected(Refusal{RefusalCode::GraphInvalid, std::format("{}: {}", where(node), detail)});
 }
 
 std::unexpected<Refusal> unsupported_error(const Node& node, std::string_view detail) {
-  return std::unexpected(Refusal{RefusalCode::OnnxUnsupported, std::format("{} : {}", where(node), detail)});
+  return std::unexpected(Refusal{RefusalCode::OnnxUnsupported, std::format("{}: {}", where(node), detail)});
 }
 
 std::expected<std::vector<std::int64_t>, Refusal> const_ints(const Node& node, std::span<const Operand> in,
                                                              std::size_t index, std::string_view what) {
   const Value* value = constant_input(in, index);
-  if (value == nullptr) return shape_error(node, std::format("{} doit être connu avant l'exécution", what));
+  if (value == nullptr) return shape_error(node, std::format("{} must be known before run time", what));
   if (value->type != DataType::I64)
-    return graph_error(node, std::format("{} doit être un tenseur d'entiers", what));
+    return graph_error(node, std::format("{} must be an integer tensor", what));
   return value->i;
 }
 
 std::expected<std::vector<float>, Refusal> const_floats(const Node& node, std::span<const Operand> in,
                                                         std::size_t index, std::string_view what) {
   const Value* value = constant_input(in, index);
-  if (value == nullptr) return shape_error(node, std::format("{} doit être connu avant l'exécution", what));
+  if (value == nullptr) return shape_error(node, std::format("{} must be known before run time", what));
   if (value->type == DataType::I64)
-    return graph_error(node, std::format("{} doit être un tenseur flottant", what));
+    return graph_error(node, std::format("{} must be a floating tensor", what));
   return value->f;
 }
 
 std::expected<std::size_t, Refusal> normalize_axis(const Node& node, std::int64_t axis, std::size_t rank) {
   const auto signed_rank = static_cast<std::int64_t>(rank);
   if (axis < -signed_rank || axis >= signed_rank) {
-    return graph_error(node, std::format("axe {} hors du rang {}", axis, rank));
+    return graph_error(node, std::format("axis {} outside rank {}", axis, rank));
   }
   return static_cast<std::size_t>(axis < 0 ? axis + signed_rank : axis);
 }
@@ -63,7 +63,7 @@ std::expected<Dims, Refusal> broadcast_dims(const Node& node, const Dims& a, con
     const std::int64_t da = k < rank - a.size() ? 1 : a[k - (rank - a.size())];
     const std::int64_t db = k < rank - b.size() ? 1 : b[k - (rank - b.size())];
     if (da != db && da != 1 && db != 1) {
-      return shape_error(node, std::format("{} et {} ne se diffusent pas", format_dims(a), format_dims(b)));
+      return shape_error(node, std::format("{} and {} do not broadcast", format_dims(a), format_dims(b)));
     }
     out[k] = da == 1 ? db : da;
   }
@@ -71,7 +71,7 @@ std::expected<Dims, Refusal> broadcast_dims(const Node& node, const Dims& a, con
 }
 
 std::expected<void, Refusal> expect_float(const Node& node, const Operand& operand, std::string_view what) {
-  if (operand.type == DataType::I64) return graph_error(node, std::format("{} doit être flottant", what));
+  if (operand.type == DataType::I64) return graph_error(node, std::format("{} must be floating", what));
   return {};
 }
 
@@ -79,13 +79,13 @@ std::expected<void, Refusal> expect_type_if_present(const Node& node, std::span<
                                                     std::size_t index, DataType type, std::string_view what) {
   if (!present(in, index) || in[index].type == type) return {};
   return graph_error(node,
-                     std::format("{} de type {} au lieu de {}", what, name(in[index].type), name(type)));
+                     std::format("{} of type {} instead of {}", what, name(in[index].type), name(type)));
 }
 
 std::expected<void, Refusal> expect_rank(const Node& node, const Dims& dims, std::size_t rank,
                                          std::string_view what) {
   if (dims.size() != rank) {
-    return shape_error(node, std::format("{} de rang {} au lieu de {}", what, dims.size(), rank));
+    return shape_error(node, std::format("{} of rank {} instead of {}", what, dims.size(), rank));
   }
   return {};
 }

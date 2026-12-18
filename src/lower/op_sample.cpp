@@ -24,16 +24,16 @@ struct ResizePlan {
 std::expected<ResizePlan, Refusal> resize_plan(const Node& node, std::span<const Operand> in) {
   auto attrs = attrs_of<ResizeAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   const Dims& x = *in[0].dims;
   const std::size_t rank = x.size();
-  if (rank < 2) return shape_error(node, "rang 2 au moins");
+  if (rank < 2) return shape_error(node, "rank 2 at least");
 
   std::vector<std::size_t> axes;
   for (const std::int64_t axis : (*attrs)->axes) {
     auto a = normalize_axis(node, axis, rank);
     if (!a) return std::unexpected(a.error());
-    if (std::ranges::find(axes, *a) != axes.end()) return graph_error(node, "axe répété");
+    if (std::ranges::find(axes, *a) != axes.end()) return graph_error(node, "repeated axis");
     axes.push_back(*a);
   }
   if (axes.empty()) {
@@ -43,18 +43,18 @@ std::expected<ResizePlan, Refusal> resize_plan(const Node& node, std::span<const
   // An empty scale (0 elements) counts as absent, as in opset 11 exports.
   const bool has_scales = present(in, 2) && element_count(*in[2].dims) != 0;
   const bool has_sizes = present(in, 3) && element_count(*in[3].dims) != 0;
-  if (has_scales == has_sizes) return graph_error(node, "scales ou sizes, exactement l'un des deux");
+  if (has_scales == has_sizes) return graph_error(node, "scales or sizes, exactly one of the two");
 
   std::vector<float> scales(rank, 1.0F);
   ResizePlan plan{.out = x};
   if (has_scales) {
     auto given = const_floats(node, in, 2, "scales");
     if (!given) return std::unexpected(given.error());
-    if (given->size() != axes.size()) return graph_error(node, "une échelle par axe");
+    if (given->size() != axes.size()) return graph_error(node, "one scale per axis");
     for (std::size_t k = 0; k < axes.size(); ++k) {
       const float scale = (*given)[k];
       if (!std::isfinite(scale) || scale <= 0.0F || scale > 1024.0F) {
-        return shape_error(node, std::format("échelle {} hors de ]0, 1024]", scale));
+        return shape_error(node, std::format("scale {} outside ]0, 1024]", scale));
       }
       scales[axes[k]] = scale;
       plan.out[axes[k]] = static_cast<std::int64_t>(std::floor(static_cast<float>(x[axes[k]]) * scale));
@@ -62,20 +62,19 @@ std::expected<ResizePlan, Refusal> resize_plan(const Node& node, std::span<const
   } else {
     auto given = const_ints(node, in, 3, "sizes");
     if (!given) return std::unexpected(given.error());
-    if (given->size() != axes.size()) return graph_error(node, "une taille par axe");
+    if (given->size() != axes.size()) return graph_error(node, "one size per axis");
     for (std::size_t k = 0; k < axes.size(); ++k) {
       const std::int64_t size = (*given)[k];
       if (size < 1 || size > kMaxDim || x[axes[k]] < 1)
-        return shape_error(node, std::format("taille {}", size));
+        return shape_error(node, std::format("size {}", size));
       plan.out[axes[k]] = size;
       scales[axes[k]] = static_cast<float>(size) / static_cast<float>(x[axes[k]]);
     }
   }
   for (std::size_t k = 0; k + 2 < rank; ++k) {
-    if (plan.out[k] != x[k] || scales[k] != 1.0F)
-      return shape_error(node, "seules H et W changent de taille");
+    if (plan.out[k] != x[k] || scales[k] != 1.0F) return shape_error(node, "only H and W change size");
   }
-  if (plan.out[rank - 2] < 1 || plan.out[rank - 1] < 1) return shape_error(node, "sortie vide");
+  if (plan.out[rank - 2] < 1 || plan.out[rank - 1] < 1) return shape_error(node, "empty output");
   plan.scale_h = scales[rank - 2];
   plan.scale_w = scales[rank - 1];
   return plan;
@@ -185,15 +184,15 @@ Inferred infer_grid_sample(const Node& node, std::span<const Operand> in) {
   const bool nchw = (*attrs)->grid_nchw;
   const Dims& x = *in[0].dims;
   const Dims& grid = *in[1].dims;
-  if (auto ok = expect_rank(node, x, 4, "l'entrée"); !ok) return std::unexpected(ok.error());
-  if (auto ok = expect_rank(node, grid, 4, "la grille"); !ok) return std::unexpected(ok.error());
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_rank(node, x, 4, "the input"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_rank(node, grid, 4, "the grid"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   // ONNX gives the grid its own type (T2): float or float16 for a float image. promote_grid_chains moves the
   // grid to float and leaves the image in float16.
-  if (auto ok = expect_float(node, in[1], "la grille"); !ok) return std::unexpected(ok.error());
-  if (nchw && (grid[0] != x[0] || grid[1] != 2)) return shape_error(node, "grille [N, 2, H, W] attendue");
-  if (!nchw && (grid[0] != x[0] || grid[3] != 2)) return shape_error(node, "grille [N, H, W, 2] attendue");
-  if (x[2] < 1 || x[3] < 1) return shape_error(node, "image d'entrée vide");
+  if (auto ok = expect_float(node, in[1], "the grid"); !ok) return std::unexpected(ok.error());
+  if (nchw && (grid[0] != x[0] || grid[1] != 2)) return shape_error(node, "grid [N, 2, H, W] expected");
+  if (!nchw && (grid[0] != x[0] || grid[3] != 2)) return shape_error(node, "grid [N, H, W, 2] expected");
+  if (x[2] < 1 || x[3] < 1) return shape_error(node, "empty input frame");
   const Dims out = nchw ? Dims{x[0], x[1], grid[2], grid[3]} : Dims{x[0], x[1], grid[1], grid[2]};
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = out}};
 }
@@ -261,12 +260,12 @@ Inferred infer_luma_chroma(const Node& node, std::span<const Operand> in) {
   if (auto attrs = attrs_of<LumaChromaAttrs>(node); !attrs) return std::unexpected(attrs.error());
   const Dims& x = *in[0].dims;
   const Dims& luma = *in[1].dims;
-  if (auto ok = expect_rank(node, x, 4, "l'entrée R'G'B'"); !ok) return std::unexpected(ok.error());
-  if (auto ok = expect_rank(node, luma, 4, "la luma"); !ok) return std::unexpected(ok.error());
-  if (auto ok = expect_float(node, in[0], "l'entrée R'G'B'"); !ok) return std::unexpected(ok.error());
-  if (auto ok = expect_float(node, in[1], "la luma"); !ok) return std::unexpected(ok.error());
-  if (x[1] != 3 || x[2] < 1 || x[3] < 1) return shape_error(node, "R'G'B' [N, 3, H, W] attendue");
-  if (luma != Dims{x[0], 1, 2 * x[2], 2 * x[3]}) return shape_error(node, "luma [N, 1, 2H, 2W] attendue");
+  if (auto ok = expect_rank(node, x, 4, "the R'G'B' input"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_rank(node, luma, 4, "the luma"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the R'G'B' input"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[1], "the luma"); !ok) return std::unexpected(ok.error());
+  if (x[1] != 3 || x[2] < 1 || x[3] < 1) return shape_error(node, "R'G'B' [N, 3, H, W] expected");
+  if (luma != Dims{x[0], 1, 2 * x[2], 2 * x[3]}) return shape_error(node, "luma [N, 1, 2H, 2W] expected");
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = Dims{x[0], 3, 2 * x[2], 2 * x[3]}}};
 }
 

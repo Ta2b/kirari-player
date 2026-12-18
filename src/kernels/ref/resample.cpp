@@ -76,11 +76,11 @@ Result<void> check_weights(const Weights& w, int src, std::string_view what) {
   if (!valid_plane_dimension(w.dst) || w.taps < 1 || w.start.size() != at(w.dst) ||
       w.w.size() != at(w.dst) * at(w.taps)) {
     return fail(ErrorCode::SizeMismatch,
-                std::format("{} : table de {} sorties × {} prises incohérente", what, w.dst, w.taps));
+                std::format("{}: table of {} outputs × {} taps inconsistent", what, w.dst, w.taps));
   }
   if (w.src != src) {
     return fail(ErrorCode::SizeMismatch,
-                std::format("{} : table pour {} échantillons, plan de {}", what, w.src, src));
+                std::format("{}: table for {} samples, plane of {}", what, w.src, src));
   }
   return {};
 }
@@ -94,24 +94,24 @@ std::span<const float> Weights::row(int i) const {
 Result<Weights> compute_weights(int src, int dst, double shift, Filter filter) {
   if (!valid_plane_dimension(src) || !valid_plane_dimension(dst)) {
     return fail(ErrorCode::DimensionOutOfRange,
-                std::format("poids : {} vers {} hors de [1, {}]", src, dst, kMaxDimension));
+                std::format("weights: {} to {} outside [1, {}]", src, dst, kMaxDimension));
   }
   if (!std::isfinite(shift) || std::abs(shift) > 1.0) {
-    return fail(ErrorCode::ParameterOutOfRange, std::format("poids : décalage {} hors de [-1, 1]", shift));
+    return fail(ErrorCode::ParameterOutOfRange, std::format("weights: offset {} outside [-1, 1]", shift));
   }
   if (filter != Filter::Area) return kernel_weights(src, dst, shift, filter);
   if (dst > src) {
-    return fail(ErrorCode::FilterDirection, std::format("Area : {} vers {} agrandirait", src, dst));
+    return fail(ErrorCode::FilterDirection, std::format("Area: {} to {} would upscale", src, dst));
   }
   if (shift != 0.0) {
-    return fail(ErrorCode::ParameterOutOfRange, std::format("Area : décalage {} non nul", shift));
+    return fail(ErrorCode::ParameterOutOfRange, std::format("Area: offset {} not zero", shift));
   }
   return area_weights(src, dst);
 }
 
 Result<PlaneF> resample_rows(const PlaneF& in, const Weights& wx) {
-  if (auto ok = check_plane(in, "passe horizontale"); !ok) return std::unexpected(ok.error());
-  if (auto ok = check_weights(wx, in.width, "passe horizontale"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_plane(in, "horizontal pass"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_weights(wx, in.width, "horizontal pass"); !ok) return std::unexpected(ok.error());
   PlaneF out(wx.dst, in.height);
   for (int y = 0; y < in.height; ++y) {
     for (int x = 0; x < wx.dst; ++x) {
@@ -125,8 +125,8 @@ Result<PlaneF> resample_rows(const PlaneF& in, const Weights& wx) {
 }
 
 Result<PlaneF> resample_columns(const PlaneF& in, const Weights& wy) {
-  if (auto ok = check_plane(in, "passe verticale"); !ok) return std::unexpected(ok.error());
-  if (auto ok = check_weights(wy, in.height, "passe verticale"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_plane(in, "vertical pass"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_weights(wy, in.height, "vertical pass"); !ok) return std::unexpected(ok.error());
   PlaneF out(in.width, wy.dst);
   for (int y = 0; y < wy.dst; ++y) {
     const std::span<const float> w = wy.row(y);
@@ -140,11 +140,10 @@ Result<PlaneF> resample_columns(const PlaneF& in, const Weights& wy) {
 }
 
 Result<PlaneF> resize(const PlaneF& in, int width, int height, Filter filter) {
-  if (auto ok = check_frame(in.width, in.height, "source du rééchantillonnage"); !ok) {
+  if (auto ok = check_frame(in.width, in.height, "resampling source"); !ok) {
     return std::unexpected(ok.error());
   }
-  if (auto ok = check_frame(width, height, "cible du rééchantillonnage"); !ok)
-    return std::unexpected(ok.error());
+  if (auto ok = check_frame(width, height, "resampling target"); !ok) return std::unexpected(ok.error());
   const auto wx = compute_weights(in.width, width, 0.0, filter);
   if (!wx) return std::unexpected(wx.error());
   const auto wy = compute_weights(in.height, height, 0.0, filter);
@@ -153,7 +152,7 @@ Result<PlaneF> resize(const PlaneF& in, int width, int height, Filter filter) {
 }
 
 Result<RgbImage> resize(const RgbImage& in, int width, int height, Filter filter) {
-  if (auto ok = check_rgb(in, "image à rééchantillonner"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_rgb(in, "frame to resample"); !ok) return std::unexpected(ok.error());
   RgbImage out;
   for (std::size_t c = 0; c < out.planes.size(); ++c) {
     auto plane = resize(in.planes[c], width, height, filter);

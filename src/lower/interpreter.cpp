@@ -16,22 +16,22 @@ std::unexpected<Refusal> invalid(std::string detail) {
 
 std::expected<void, Refusal> check_input(const Tensor& tensor, const Value& value) {
   if (value.type != tensor.type) {
-    return invalid(std::format("{} : {} donné pour {}", tensor.name, name(value.type), name(tensor.type)));
+    return invalid(std::format("{}: {} given for {}", tensor.name, name(value.type), name(tensor.type)));
   }
   if (!bounded_dims(value.dims))
-    return invalid(std::format("{} : forme {} hors des bornes", tensor.name, format_dims(value.dims)));
+    return invalid(std::format("{}: shape {} out of bounds", tensor.name, format_dims(value.dims)));
   // Unknown rank (no dimension declared), or the same rank and the same declared dimensions.
   bool shape_ok = tensor.dims.empty() || tensor.dims.size() == value.dims.size();
   for (std::size_t k = 0; shape_ok && !tensor.dims.empty() && k < value.dims.size(); ++k)
     shape_ok = tensor.dims[k] < 0 || tensor.dims[k] == value.dims[k];
   if ((tensor.known && value.dims != tensor.dims) || !shape_ok) {
-    return std::unexpected(
-        Refusal{RefusalCode::ShapeInvalid, std::format("{} : {} donné pour {}", tensor.name,
-                                                       format_dims(value.dims), format_dims(tensor.dims))});
+    return std::unexpected(Refusal{
+        RefusalCode::ShapeInvalid,
+        std::format("{}: {} given for {}", tensor.name, format_dims(value.dims), format_dims(tensor.dims))});
   }
   if (value_size(value) != element_count(value.dims) ||
       (value.type == DataType::I64 ? !value.f.empty() : !value.i.empty())) {
-    return invalid(std::format("{} : données d'une autre taille que la forme", tensor.name));
+    return invalid(std::format("{}: data of a size other than the shape", tensor.name));
   }
   return {};
 }
@@ -49,13 +49,13 @@ std::expected<std::vector<NamedValue>, Refusal> run(const Graph& graph, std::spa
   for (const NamedValue& given : inputs) {
     const auto id = find_tensor(graph, given.name);
     if (!id || !is_graph_input(graph, *id))
-      return invalid(std::format("{} n'est pas une entrée du graphe", given.name));
-    if (values[*id] != nullptr) return invalid(std::format("{} donné deux fois", given.name));
+      return invalid(std::format("{} is not a graph input", given.name));
+    if (values[*id] != nullptr) return invalid(std::format("{} given twice", given.name));
     if (auto ok = check_input(graph.tensors[*id], given.value); !ok) return std::unexpected(ok.error());
     values[*id] = &given.value;
   }
   for (const TensorId id : graph.inputs) {
-    if (values[id] == nullptr) return invalid(std::format("entrée {} absente", graph.tensors[id].name));
+    if (values[id] == nullptr) return invalid(std::format("input {} missing", graph.tensors[id].name));
   }
 
   // Last read of each activation; graph outputs stay until the end.
@@ -73,7 +73,7 @@ std::expected<std::vector<NamedValue>, Refusal> run(const Graph& graph, std::spa
     std::vector<const Value*> args;
     for (const TensorId id : node.inputs) {
       if (id != kNoTensor && values[id] == nullptr) {
-        return invalid(std::format("{} : {} pas encore calculé", node.name, graph.tensors[id].name));
+        return invalid(std::format("{}: {} not computed yet", node.name, graph.tensors[id].name));
       }
       args.push_back(id == kNoTensor ? nullptr : values[id]);
     }
@@ -94,7 +94,7 @@ std::expected<std::vector<NamedValue>, Refusal> run(const Graph& graph, std::spa
   std::vector<NamedValue> outputs;
   for (const TensorId id : graph.outputs) {
     if (values[id] == nullptr)
-      return invalid(std::format("sortie {} jamais calculée", graph.tensors[id].name));
+      return invalid(std::format("output {} never computed", graph.tensors[id].name));
     outputs.push_back({.name = graph.tensors[id].name, .value = *values[id]});
   }
   return outputs;

@@ -48,7 +48,7 @@ enum class NegativeSame : std::uint8_t { Zero, Refuse };
 std::expected<Window, Refusal> window(const Node& node, const Dims& x, Pair kernel, Pair strides,
                                       Pair dilations, Quad pads, AutoPad auto_pad, NegativeSame negative) {
   if (!in_bounds(kernel, strides, dilations, pads)) {
-    return shape_error(node, "noyau, pas, dilatation ou marges hors de leurs bornes");
+    return shape_error(node, "kernel, stride, dilation or pads out of their bounds");
   }
   Window w{.kernel = kernel, .strides = strides, .dilations = dilations, .pads = pads, .out = {0, 0}};
   for (std::size_t a = 0; a < 2; ++a) {
@@ -58,7 +58,7 @@ std::expected<Window, Refusal> window(const Node& node, const Dims& x, Pair kern
       const std::int64_t out = (in + strides[a] - 1) / strides[a];
       const std::int64_t needed = ((out - 1) * strides[a]) + span - in;
       if (needed < 0 && negative == NegativeSame::Refuse) {
-        return unsupported_error(node, "auto_pad SAME avec un pas plus grand que le noyau");
+        return unsupported_error(node, "auto_pad SAME with a stride larger than the kernel");
       }
       std::tie(w.pads[a], w.pads[a + 2]) = same_pads(std::max<std::int64_t>(0, needed), auto_pad);
     } else if (auto_pad == AutoPad::Valid) {
@@ -66,7 +66,7 @@ std::expected<Window, Refusal> window(const Node& node, const Dims& x, Pair kern
       w.pads[a + 2] = 0;
     }
     const std::int64_t room = in + w.pads[a] + w.pads[a + 2] - span;
-    if (room < 0) return shape_error(node, "la fenêtre dépasse l'entrée et ses marges");
+    if (room < 0) return shape_error(node, "the window goes beyond the input and its pads");
     w.out[a] = (room / strides[a]) + 1;
   }
   return w;
@@ -75,13 +75,13 @@ std::expected<Window, Refusal> window(const Node& node, const Dims& x, Pair kern
 std::expected<void, Refusal> check_optional(const Node& node, std::span<const Operand> in, std::size_t index,
                                             bool wanted, const Dims& dims, std::string_view what) {
   if (!wanted) {
-    if (present(in, index)) return graph_error(node, std::format("{} inattendu", what));
+    if (present(in, index)) return graph_error(node, std::format("{} unexpected", what));
     return {};
   }
-  if (!present(in, index)) return graph_error(node, std::format("{} absent", what));
+  if (!present(in, index)) return graph_error(node, std::format("{} missing", what));
   if (*in[index].dims != dims) {
     return shape_error(
-        node, std::format("{} {} au lieu de {}", what, format_dims(*in[index].dims), format_dims(dims)));
+        node, std::format("{} {} instead of {}", what, format_dims(*in[index].dims), format_dims(dims)));
   }
   return {};
 }
@@ -89,13 +89,13 @@ std::expected<void, Refusal> check_optional(const Node& node, std::span<const Op
 // Input and weights of rank 4, float; bias, residual and slope, if any, of the same type.
 std::expected<void, Refusal> check_weights(const Node& node, std::span<const Operand> in) {
   for (std::size_t k = 0; k < 2; ++k) {
-    if (auto ok = expect_rank(node, *in[k].dims, 4, k == 0 ? "l'entrée" : "les poids"); !ok) return ok;
+    if (auto ok = expect_rank(node, *in[k].dims, 4, k == 0 ? "the input" : "the weights"); !ok) return ok;
   }
   if (in[0].type == DataType::I64 || in[1].type != in[0].type) {
-    return graph_error(node, "entrée et poids flottants du même type");
+    return graph_error(node, "floating input and weights of the same type");
   }
   for (std::size_t k = 2; k < in.size(); ++k) {
-    if (auto ok = expect_type_if_present(node, in, k, in[0].type, std::format("l'entrée {}", k)); !ok)
+    if (auto ok = expect_type_if_present(node, in, k, in[0].type, std::format("the input {}", k)); !ok)
       return ok;
   }
   return {};
@@ -105,7 +105,7 @@ std::expected<Window, Refusal> conv_window(const Node& node, const ConvAttrs& at
                                            const Dims& w) {
   const Pair kernel{w[2], w[3]};
   if ((attrs.kernel[0] != 0 || attrs.kernel[1] != 0) && attrs.kernel != kernel) {
-    return shape_error(node, "kernel_shape contredit la forme des poids");
+    return shape_error(node, "kernel_shape contradicts the shape of the weights");
   }
   return window(node, x, kernel, attrs.strides, attrs.dilations, attrs.pads, attrs.auto_pad,
                 NegativeSame::Zero);
@@ -116,14 +116,14 @@ std::expected<Window, Refusal> transpose_window(const Node& node, const ConvTran
                                                 const Dims& x, const Dims& w) {
   const Pair kernel{w[2], w[3]};
   if ((attrs.kernel[0] != 0 || attrs.kernel[1] != 0) && attrs.kernel != kernel) {
-    return shape_error(node, "kernel_shape contredit la forme des poids");
+    return shape_error(node, "kernel_shape contradicts the shape of the weights");
   }
   if (!attrs.output_shape.empty() && attrs.output_shape.size() != 2) {
-    return shape_error(node, "output_shape porte les deux dimensions spatiales");
+    return shape_error(node, "output_shape carries both spatial dimensions");
   }
   if (!in_bounds(kernel, attrs.strides, attrs.dilations, attrs.pads) ||
       std::ranges::any_of(attrs.output_padding, [](std::int64_t v) { return v < 0 || v > kMaxDim; })) {
-    return shape_error(node, "noyau, pas, dilatation ou marges hors de leurs bornes");
+    return shape_error(node, "kernel, stride, dilation or pads out of their bounds");
   }
   Window g{.kernel = kernel,
            .strides = attrs.strides,
@@ -139,7 +139,7 @@ std::expected<Window, Refusal> transpose_window(const Node& node, const ConvTran
       const std::int64_t out = explicit_out ? attrs.output_shape[a] : x[a + 2] * g.strides[a];
       const std::int64_t total = full - out;
       if (total < 0 || out > kMaxDim)
-        return shape_error(node, "output_shape plus grand que la sortie possible");
+        return shape_error(node, "output_shape larger than the possible output");
       // ONNX: SAME_UPPER puts the excess at the end, all other cases at the start.
       std::tie(g.pads[a], g.pads[a + 2]) =
           same_pads(total, attrs.auto_pad == AutoPad::SameUpper ? AutoPad::SameUpper : AutoPad::SameLower);
@@ -148,7 +148,7 @@ std::expected<Window, Refusal> transpose_window(const Node& node, const ConvTran
       g.pads[a + 2] = 0;
     }
     g.out[a] = full - g.pads[a] - g.pads[a + 2];
-    if (g.out[a] < 1) return shape_error(node, "sortie vide");
+    if (g.out[a] < 1) return shape_error(node, "empty output");
   }
   return g;
 }
@@ -191,7 +191,7 @@ Inferred infer_conv(const Node& node, std::span<const Operand> in) {
   const std::int64_t group = (*attrs)->group;
   const std::int64_t m = w[0];
   if (group < 1 || x[1] % group != 0 || m % group != 0 || w[1] * group != x[1]) {
-    return shape_error(node, std::format("groupes {} : entrée {} et poids {} incompatibles", group,
+    return shape_error(node, std::format("groups {}: input {} and weights {} incompatible", group,
                                          format_dims(x), format_dims(w)));
   }
   auto win = conv_window(node, **attrs, x, w);
@@ -200,24 +200,24 @@ Inferred infer_conv(const Node& node, std::span<const Operand> in) {
 
   const Epilogue& e = (*attrs)->epilogue;
   if (present(in, kConvB) && *in[kConvB].dims != Dims{m}) {
-    return shape_error(node, "biais d'une autre taille que les canaux de sortie");
+    return shape_error(node, "bias of a size other than the output channels");
   }
-  if (auto ok = check_optional(node, in, kConvResidual, e.residual || e.gate, out, "résiduel"); !ok) {
+  if (auto ok = check_optional(node, in, kConvResidual, e.residual || e.gate, out, "residual"); !ok) {
     return std::unexpected(ok.error());
   }
-  if (e.residual && e.gate) return graph_error(node, "porte et résiduel à la fois");
+  if (e.residual && e.gate) return graph_error(node, "gate and residual at once");
   if (e.gate && x != out) {
-    return shape_error(node, std::format("porte : entrée {} et sortie {} de formes différentes",
-                                         format_dims(x), format_dims(out)));
+    return shape_error(node, std::format("gate: input {} and output {} of different shapes", format_dims(x),
+                                         format_dims(out)));
   }
-  if (auto ok = check_optional(node, in, kConvSlope, e.act == Activation::PRelu, Dims{m}, "pente PRelu");
+  if (auto ok = check_optional(node, in, kConvSlope, e.act == Activation::PRelu, Dims{m}, "PRelu slope");
       !ok) {
     return std::unexpected(ok.error());
   }
   if (e.space != 0) {
     const std::int64_t b = e.space;
     if (b < 2 || b > 64 || m % (b * b) != 0)
-      return shape_error(node, std::format("DepthToSpace fondu : blocs de {} sur {} canaux", b, m));
+      return shape_error(node, std::format("fused DepthToSpace: blocks of {} over {} channels", b, m));
     out = {out[0], m / (b * b), out[2] * b, out[3] * b};
   }
   return std::vector<OutputInfo>{{.type = in[kConvX].type, .dims = std::move(out)}};
@@ -295,14 +295,14 @@ Inferred infer_conv_transpose(const Node& node, std::span<const Operand> in) {
   const Dims& w = *in[1].dims;
   const std::int64_t group = (*attrs)->group;
   if (group < 1 || x[1] % group != 0 || w[0] != x[1]) {
-    return shape_error(node, std::format("groupes {} : entrée {} et poids {} incompatibles", group,
+    return shape_error(node, std::format("groups {}: input {} and weights {} incompatible", group,
                                          format_dims(x), format_dims(w)));
   }
   auto win = transpose_window(node, **attrs, x, w);
   if (!win) return std::unexpected(win.error());
   const std::int64_t m = w[1] * group;
   if (present(in, 2) && *in[2].dims != Dims{m})
-    return shape_error(node, "biais d'une autre taille que les canaux");
+    return shape_error(node, "bias of a size other than the channels");
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = Dims{x[0], m, win->out[0], win->out[1]}}};
 }
 
@@ -343,8 +343,8 @@ Inferred infer_average_pool(const Node& node, std::span<const Operand> in) {
   auto attrs = attrs_of<PoolAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
   const Dims& x = *in[0].dims;
-  if (auto ok = expect_rank(node, x, 4, "l'entrée"); !ok) return std::unexpected(ok.error());
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_rank(node, x, 4, "the input"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   const PoolAttrs& a = **attrs;
   auto win = window(node, x, a.kernel, a.strides, Pair{1, 1}, a.pads, a.auto_pad, NegativeSame::Refuse);
   if (!win) return std::unexpected(win.error());

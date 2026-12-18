@@ -292,7 +292,7 @@ std::expected<VideoEncoder, Refusal> VideoEncoder::open(const EncoderSetup& setu
        encoder_candidates(setup.codec, setup.quality, setup.vendor, setup.vulkan_device != nullptr)) {
     const AVCodec* codec = avcodec_find_encoder_by_name(candidate.name.c_str());
     if (codec == nullptr) {
-      tried.push_back(std::format("{} absent", candidate.name));
+      tried.push_back(std::format("{} missing", candidate.name));
       continue;
     }
     std::expected<Opened, std::string> opened = std::unexpected(std::string());

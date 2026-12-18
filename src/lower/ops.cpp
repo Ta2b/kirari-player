@@ -83,44 +83,44 @@ constexpr bool table_in_order() {
   }
   return true;
 }
-static_assert(table_in_order(), "kOps suit l'ordre de OpKind");
+static_assert(table_in_order(), "kOps follows the order of OpKind");
 
 // An OpKind outside the table (corrupted enumeration, badly written future pass) is no longer taken for an
 // Identity: its line accepts no arity (min > max) and its rules refuse the node.
 Inferred infer_unknown(const Node& node, std::span<const Operand> /*inputs*/) {
-  return graph_error(node, "opérateur hors de la table");
+  return graph_error(node, "operator outside the table");
 }
 Evaluated eval_unknown(const Node& node, std::span<const Value* const> /*inputs*/,
                        std::span<const OutputInfo> /*outputs*/) {
-  return graph_error(node, "opérateur hors de la table");
+  return graph_error(node, "operator outside the table");
 }
-constexpr OpInfo kUnknownOp{OpKind::Identity, "inconnu", 1, 0, 0, 1, 0, infer_unknown, eval_unknown};
+constexpr OpInfo kUnknownOp{OpKind::Identity, "unknown", 1, 0, 0, 1, 0, infer_unknown, eval_unknown};
 
 std::expected<void, Refusal> check_arity(const Node& node, std::span<const Operand> in) {
   const OpInfo& info = op_info(node.op);
   if (in.size() < info.min_inputs || in.size() > info.max_inputs) {
     return graph_error(
-        node, std::format("{} entrées, {} à {} attendues", in.size(), info.min_inputs, info.max_inputs));
+        node, std::format("{} inputs, {} to {} expected", in.size(), info.min_inputs, info.max_inputs));
   }
   for (std::size_t k = 0; k < info.min_inputs; ++k) {
-    if (!present(in, k)) return graph_error(node, std::format("entrée {} obligatoire absente", k));
+    if (!present(in, k)) return graph_error(node, std::format("required input {} missing", k));
   }
   if (node.outputs.size() < info.min_outputs || node.outputs.size() > info.max_outputs) {
-    return graph_error(node, std::format("{} sorties", node.outputs.size()));
+    return graph_error(node, std::format("{} outputs", node.outputs.size()));
   }
   return {};
 }
 
 std::expected<void, Refusal> check_output(const Node& node, const OutputInfo& out) {
   if (out.dims.size() > kMaxRank)
-    return shape_error(node, std::format("rang {} au-delà de {}", out.dims.size(), kMaxRank));
+    return shape_error(node, std::format("rank {} beyond {}", out.dims.size(), kMaxRank));
   std::uint64_t count = 1;
   for (const std::int64_t dim : out.dims) {
     if (dim < 0 || dim > kMaxDim)
-      return shape_error(node, std::format("dimension {} hors de [0, 2^24]", dim));
+      return shape_error(node, std::format("dimension {} outside [0, 2^24]", dim));
     count *= static_cast<std::uint64_t>(dim);
     if (count > kMaxElements)
-      return shape_error(node, std::format("sortie {} trop grande", format_dims(out.dims)));
+      return shape_error(node, std::format("output {} too large", format_dims(out.dims)));
   }
   return {};
 }
@@ -147,7 +147,7 @@ Inferred infer_node(const Node& node, std::span<const Operand> inputs) {
   if (auto ok = check_arity(node, inputs); !ok) return std::unexpected(ok.error());
   auto outs = op_info(node.op).infer(node, inputs);
   if (!outs) return outs;
-  if (outs->size() != node.outputs.size()) return graph_error(node, "nombre de sorties incohérent");
+  if (outs->size() != node.outputs.size()) return graph_error(node, "inconsistent number of outputs");
   for (const OutputInfo& out : *outs) {
     if (auto ok = check_output(node, out); !ok) return std::unexpected(ok.error());
   }

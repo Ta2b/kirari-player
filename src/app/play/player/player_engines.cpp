@@ -310,7 +310,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   }
   if (!artifact) return std::unexpected(std::move(artifact.error()));
   if (!*artifact) return std::nullopt;  // window closed during the build
-  log_channel("app")->info("moteur {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
+  log_channel("app")->info("engine {} {}", label.name, core::to_utf8((*artifact)->path.filename()));
   // A precision loss accepted for speed (Vulkan fallback) is said on screen, not only in the log, except when
   // it is measured below what the eye can see (60 dB and more, under the step of an 8-bit code): the log is
   // then enough, the screen keeps its notices for what can be seen.

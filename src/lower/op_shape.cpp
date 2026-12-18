@@ -30,24 +30,24 @@ std::expected<Dims, Refusal> reshape_dims(const Node& node, const Dims& in, cons
   std::size_t known = 1;
   for (std::size_t k = 0; k < out.size(); ++k) {
     if (out[k] == 0 && !allowzero) {
-      if (k >= in.size()) return shape_error(node, "0 recopie une dimension absente de l'entrée");
+      if (k >= in.size()) return shape_error(node, "0 copies a dimension missing from the input");
       out[k] = in[k];
     }
     if (out[k] == -1) {
-      if (inferred != out.size()) return shape_error(node, "plusieurs dimensions à déduire (-1)");
+      if (inferred != out.size()) return shape_error(node, "several dimensions to deduce (-1)");
       inferred = k;
       continue;
     }
     if (out[k] < 0 || out[k] > kMaxDim) return shape_error(node, std::format("dimension {}", out[k]));
     known *= static_cast<std::size_t>(out[k]);
-    if (known > kMaxElements) return shape_error(node, "forme trop grande");
+    if (known > kMaxElements) return shape_error(node, "shape too large");
   }
   const std::size_t total = element_count(in);
   if (inferred != out.size()) {
-    if (known == 0 || total % known != 0) return shape_error(node, "dimension -1 impossible à déduire");
+    if (known == 0 || total % known != 0) return shape_error(node, "dimension -1 cannot be deduced");
     out[inferred] = static_cast<std::int64_t>(total / known);
   } else if (known != total) {
-    return shape_error(node, std::format("{} éléments vers {}", total, format_dims(out)));
+    return shape_error(node, std::format("{} elements to {}", total, format_dims(out)));
   }
   return out;
 }
@@ -58,7 +58,7 @@ std::expected<Dims, Refusal> unsqueeze_dims(const Node& node, const Dims& in, co
   for (const std::int64_t axis : axes) {
     auto a = normalize_axis(node, axis, rank);
     if (!a) return std::unexpected(a.error());
-    if (inserted[*a]) return graph_error(node, "axe répété");
+    if (inserted[*a]) return graph_error(node, "repeated axis");
     inserted[*a] = true;
   }
   Dims out;
@@ -74,7 +74,7 @@ std::expected<Dims, Refusal> squeeze_dims(const Node& node, const Dims& in, cons
     for (const std::int64_t axis : *axes) {
       auto a = normalize_axis(node, axis, in.size());
       if (!a) return std::unexpected(a.error());
-      if (in[*a] != 1) return shape_error(node, std::format("l'axe {} ne vaut pas 1", axis));
+      if (in[*a] != 1) return shape_error(node, std::format("axis {} is not 1", axis));
       removed[*a] = true;
     }
   }
@@ -97,7 +97,7 @@ std::expected<Dims, Refusal> permutation(const Node& node, std::size_t rank) {
   std::ranges::sort(sorted);
   Dims expected(rank);
   std::iota(expected.begin(), expected.end(), 0);
-  if (sorted != expected) return graph_error(node, std::format("perm {} invalide", format_dims(perm)));
+  if (sorted != expected) return graph_error(node, std::format("perm {} invalid", format_dims(perm)));
   return perm;
 }
 
@@ -126,7 +126,7 @@ Inferred infer_gather(const Node& node, std::span<const Operand> in) {
   auto attrs = attrs_of<AxisAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
   const Dims& data = *in[0].dims;
-  if (in[1].type != DataType::I64) return graph_error(node, "indices entiers attendus");
+  if (in[1].type != DataType::I64) return graph_error(node, "integer indices expected");
   auto axis = normalize_axis(node, (*attrs)->axis, data.size());
   if (!axis) return std::unexpected(axis.error());
   // Indices known in advance are checked at inference.
@@ -134,7 +134,7 @@ Inferred infer_gather(const Node& node, std::span<const Operand> in) {
     const std::int64_t extent = data[*axis];
     for (const std::int64_t raw : in[1].value->i) {
       if (raw < -extent || raw >= extent) {
-        return graph_error(node, std::format("indice {} hors de [-{}, {})", raw, extent, extent));
+        return graph_error(node, std::format("index {} outside [-{}, {})", raw, extent, extent));
       }
     }
   }
@@ -163,7 +163,7 @@ Evaluated eval_gather(const Node& node, std::span<const Value* const> in, std::s
   for (std::size_t o = 0; o < outer; ++o) {
     for (const std::int64_t raw : indices.i) {
       if (raw < -extent || raw >= extent)
-        return graph_error(node, std::format("indice {} hors de [-{}, {})", raw, extent, extent));
+        return graph_error(node, std::format("index {} outside [-{}, {})", raw, extent, extent));
       const auto index = static_cast<std::size_t>(raw < 0 ? raw + extent : raw);
       const std::size_t base = ((o * static_cast<std::size_t>(extent)) + index) * inner;
       for (std::size_t i = 0; i < inner; ++i) source.push_back(base + i);
@@ -178,16 +178,16 @@ Inferred infer_reshape(const Node& node, std::span<const Operand> in) {
   if (node.op == OpKind::Reshape) {
     auto attrs = attrs_of<ReshapeAttrs>(node);
     if (!attrs) return std::unexpected(attrs.error());
-    auto shape = const_ints(node, in, 1, "la forme");
+    auto shape = const_ints(node, in, 1, "the shape");
     if (!shape) return std::unexpected(shape.error());
     out = reshape_dims(node, data, *shape, (*attrs)->allowzero);
   } else if (node.op == OpKind::Unsqueeze) {
-    auto axes = const_ints(node, in, 1, "les axes");
+    auto axes = const_ints(node, in, 1, "the axes");
     if (!axes) return std::unexpected(axes.error());
     out = unsqueeze_dims(node, data, *axes);
   } else {
     std::expected<Dims, Refusal> axes = Dims{};
-    if (present(in, 1)) axes = const_ints(node, in, 1, "les axes");
+    if (present(in, 1)) axes = const_ints(node, in, 1, "the axes");
     if (!axes) return std::unexpected(axes.error());
     out = squeeze_dims(node, data, present(in, 1) ? &*axes : nullptr);
   }
@@ -234,30 +234,30 @@ namespace {
 
 std::expected<std::int64_t, Refusal> range_length(const Node& node, std::span<const Operand> in) {
   for (std::size_t k = 0; k < 3; ++k) {
-    if (in[k].type != in[0].type) return graph_error(node, "bornes de types différents");
-    if (element_count(*in[k].dims) != 1) return graph_error(node, "bornes scalaires attendues");
-    if (in[k].value == nullptr) return unsupported_error(node, "bornes calculées pendant l'exécution");
+    if (in[k].type != in[0].type) return graph_error(node, "bounds of different types");
+    if (element_count(*in[k].dims) != 1) return graph_error(node, "scalar bounds expected");
+    if (in[k].value == nullptr) return unsupported_error(node, "bounds computed at run time");
   }
   double count = 0;
   if (in[0].type == DataType::I64) {
     const std::int64_t delta = in[2].value->i[0];
-    if (delta == 0) return graph_error(node, "pas nul");
+    if (delta == 0) return graph_error(node, "zero step");
     // Beyond 2^53, double no longer counts exactly, and the difference would overflow int64.
     constexpr std::int64_t kExactBound = std::int64_t{1} << 53;
     for (std::size_t k = 0; k < 2; ++k) {
       if (in[k].value->i[0] > kExactBound || in[k].value->i[0] < -kExactBound)
-        return shape_error(node, "bornes de Range trop grandes");
+        return shape_error(node, "Range bounds too large");
     }
-    if (delta > kExactBound || delta < -kExactBound) return shape_error(node, "pas de Range trop grand");
+    if (delta > kExactBound || delta < -kExactBound) return shape_error(node, "Range step too large");
     count = std::ceil((static_cast<double>(in[1].value->i[0]) - static_cast<double>(in[0].value->i[0])) /
                       static_cast<double>(delta));
   } else {
     const float delta = in[2].value->f[0];
-    if (delta == 0.0F || !std::isfinite(delta)) return graph_error(node, "pas nul ou non fini");
+    if (delta == 0.0F || !std::isfinite(delta)) return graph_error(node, "zero or non-finite step");
     count = std::ceil((static_cast<double>(in[1].value->f[0]) - in[0].value->f[0]) / delta);
   }
   if (!std::isfinite(count) || count > static_cast<double>(kMaxDim))
-    return shape_error(node, "trop d'éléments");
+    return shape_error(node, "too many elements");
   return std::max<std::int64_t>(0, static_cast<std::int64_t>(count));
 }
 

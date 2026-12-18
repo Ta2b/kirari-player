@@ -42,8 +42,8 @@ void UpscaleStage::analyze_source(const DecodedFrame& frame) {
     setup_.live->scenes().missed(stats_pending_.front().pts_us);
     if (stats_dropped_++ == 0)
       log_channel("gpu")->info(
-          "analyse des images : une relecture en retard abandonnée (les suivantes ne "
-          "sont plus journalisées)");
+          "frame analysis: a late readback abandoned (the next ones are "
+          "no longer logged)");
     stats_pending_.erase(stats_pending_.begin());
   }
   const kernels::FrameTransfer transfer = frame.color.transfer == Transfer::Pq ? kernels::FrameTransfer::Pq
@@ -286,7 +286,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   KIRARI_TRACE("upscale.outputs");
   if (frame.width != setup_.source_width || frame.height != setup_.source_height) {
     return refuse(RefusalCode::SourceResized,
-                  std::format("{}x{} (la chaîne était en {}x{})", frame.width, frame.height,
+                  std::format("{}x{} (the chain was at {}x{})", frame.width, frame.height,
                               setup_.source_width, setup_.source_height));
   }
   const gpu::IngestSpec spec{.reduce = setup_.live ? setup_.live->reduction() : gpu::Reduction{}};
@@ -470,7 +470,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
   // Intermediate frame, between the previous one and this one (rife_runs asks for the previous one).
-  if (!previous_) return refuse(RefusalCode::SequenceOrder, "RIFE : pas d'image précédente");
+  if (!previous_) return refuse(RefusalCode::SequenceOrder, "RIFE: no previous frame");
   middle_rank_ = middles_done_++;
   Output made{.pts_us = instant.pts_us,
               .left = previous_->id,

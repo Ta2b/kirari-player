@@ -211,7 +211,7 @@ void RingStage::emit(const ThreadReport& report) {
       if (count && *count > kMaxOutputs) {
         count = std::unexpected(
             Refusal{RefusalCode::FieldOutOfRange,
-                    std::format("{} sorties pour une image, au plus {}", *count, kMaxOutputs)});
+                    std::format("{} outputs for one frame, {} at most", *count, kMaxOutputs)});
       }
       if (!count) {
         fail(report, count.error());
@@ -261,7 +261,7 @@ void RingStage::emit(const ThreadReport& report) {
       if (!init_.ring->try_push(ring)) {
         // Main's inbox full: against the contract (bound = slots). The slot would never come back; the stage
         // stops and says so rather than freezing after a few losses.
-        fail(report, Refusal{RefusalCode::SequenceOrder, "boîte de main pleine : RingFrame perdu"});
+        fail(report, Refusal{RefusalCode::SequenceOrder, "main mailbox full: RingFrame lost"});
         break;
       }
     }

@@ -23,19 +23,19 @@ std::expected<MemoryPlan, Refusal> plan_memory(const Graph& graph, std::uint64_t
   if (alignment == 0 || alignment > kMaxBufferAlignment) {
     return std::unexpected(
         Refusal{RefusalCode::FieldOutOfRange,
-                std::format("alignement {} hors de [1, {}]", alignment, kMaxBufferAlignment)});
+                std::format("alignment {} outside [1, {}]", alignment, kMaxBufferAlignment)});
   }
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   if (!aliases.empty() && aliases.size() != graph.tensors.size()) {
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch,
-                std::format("{} alias pour {} tenseurs", aliases.size(), graph.tensors.size())});
+                std::format("{} aliases for {} tensors", aliases.size(), graph.tensors.size())});
   }
   for (const Tensor& tensor : graph.tensors) {
     if (!tensor.known) {
       return std::unexpected(
           Refusal{RefusalCode::ShapeInvalid,
-                  std::format("{} : forme {} inconnue", tensor.name, format_dims(tensor.dims))});
+                  std::format("{}: shape {} unknown", tensor.name, format_dims(tensor.dims))});
     }
   }
   MemoryPlan plan;

@@ -86,11 +86,11 @@ double band_difference(const Picture& a, const Picture& b) {
   return count > 0 ? sum / count : 255.0;
 }
 
-// The largest number of interpolated frames in the log's "RIFE ×2 : N paires, M interpolées" lines.
+// The largest number of interpolated frames in the log's "RIFE ×2: N pairs, M interpolated" lines.
 int most_interpolated(const std::string& output) {
   int most = 0;
-  for (std::size_t at = output.find(" interpolées"); at != std::string::npos;
-       at = output.find(" interpolées", at + 1)) {
+  for (std::size_t at = output.find(" interpolated"); at != std::string::npos;
+       at = output.find(" interpolated", at + 1)) {
     std::size_t from = at;
     while (from > 0 && output[from - 1] >= '0' && output[from - 1] <= '9') --from;
     if (from < at) most = std::max(most, std::stoi(output.substr(from, at - from)));
@@ -150,9 +150,9 @@ TEST_CASE("Bout en bout : SPAN ×2 et RIFE ×2 synthétiques sous Vulkan, l'imag
     INFO(chain.output);
     REQUIRE(chain.code == 0);
     // Both stages ran, without a fallback: SPAN loaded, RIFE counted (a still shot: held drawings).
-    CHECK(chain.output.find("moteur SPAN") != std::string::npos);
-    CHECK(chain.output.find("RIFE ×2 :") != std::string::npos);
-    CHECK(chain.output.find("refusé après la préparation") == std::string::npos);
+    CHECK(chain.output.find("engine SPAN") != std::string::npos);
+    CHECK(chain.output.find("RIFE ×2:") != std::string::npos);
+    CHECK(chain.output.find("refused after preparation") == std::string::npos);
   }
   // An identity SPAN and a RIFE that averages two equal frames: the image is the bare chain's, within the
   // 8-bit render's rounding (and the final scaling filter, which starts from an image twice as large).

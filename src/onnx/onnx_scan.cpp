@@ -73,7 +73,7 @@ std::optional<Kind> child_kind(Kind kind, std::uint32_t number) {
 class LocationWalker {
  public:
   std::expected<void, Refusal> walk(Bytes data, Kind kind, unsigned depth) {
-    if (depth > 64) return malformed("métadonnées ONNX imbriquées au-delà de 64 niveaux");
+    if (depth > 64) return malformed("ONNX metadata nested beyond 64 levels");
     Reader reader(data);
     Field field;
     bool external = false;
@@ -89,7 +89,7 @@ class LocationWalker {
         if (!entry) return std::unexpected(entry.error());
         if (entry->first == "location") {
           if (!location.empty() && location != entry->second)
-            return malformed("emplacements de poids contradictoires");
+            return malformed("contradictory weight locations");
           location = entry->second;
         }
         continue;
@@ -99,12 +99,12 @@ class LocationWalker {
       if (kind == Kind::Model && *child == Kind::Graph) graph = true;
       if (auto ok = walk(field.payload, *child, depth + 1); !ok) return ok;
     }
-    if (!reader.ok()) return malformed("métadonnées de poids ONNX malformées");
-    if (kind == Kind::Model && !graph) return malformed("graphe ONNX absent");
+    if (!reader.ok()) return malformed("malformed ONNX weight metadata");
+    if (kind == Kind::Model && !graph) return malformed("ONNX graph missing");
     if (kind == Kind::Tensor && (external || metadata)) {
       // A location that is not UTF-8 would make path_from_utf8 throw under Windows.
       if (location.empty() || location.find('\0') != std::string::npos || !is_utf8(location)) {
-        return malformed("emplacement de poids absent ou invalide");
+        return malformed("weight location missing or invalid");
       }
       found_.insert(location);
     }
@@ -123,7 +123,7 @@ class LocationWalker {
       if (field.delimited && field.number == 1) entry.first = as_text(field.payload);
       if (field.delimited && field.number == 2) entry.second = as_text(field.payload);
     }
-    if (!reader.ok()) return malformed("external_data ONNX malformé");
+    if (!reader.ok()) return malformed("malformed ONNX external_data");
     return entry;
   }
 
@@ -188,14 +188,14 @@ std::expected<void, Refusal> read_graph(Bytes data, OnnxSummary& summary) {
         if (!item.delimited || item.number != wanted) continue;
         if (field.number == 5) initializers.insert(as_text(item.payload));
       }
-      if (!inner.ok()) return malformed("nœud ou initialiseur ONNX malformé");
+      if (!inner.ok()) return malformed("malformed ONNX node or initializer");
     } else if (field.number == 11) {
       OnnxInput input;
-      if (!read_input(field.payload, input)) return malformed("entrée ONNX malformée");
+      if (!read_input(field.payload, input)) return malformed("malformed ONNX input");
       inputs.push_back(std::move(input));
     }
   }
-  if (!graph.ok()) return malformed("graphe ONNX malformé");
+  if (!graph.ok()) return malformed("malformed ONNX graph");
   for (OnnxInput& input : inputs) {
     if (!initializers.contains(input.name)) summary.inputs.push_back(std::move(input));
   }
@@ -205,7 +205,7 @@ std::expected<void, Refusal> read_graph(Bytes data, OnnxSummary& summary) {
 }  // namespace
 
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes model) {
-  if (model.empty()) return malformed("ONNX vide");
+  if (model.empty()) return malformed("empty ONNX");
   LocationWalker walker;
   if (auto ok = walker.walk(model, Kind::Model, 0); !ok) return std::unexpected(ok.error());
   return walker.locations();
@@ -221,7 +221,7 @@ std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
     if (!field.delimited || field.number != 7) continue;
     if (auto ok = read_graph(field.payload, summary); !ok) return std::unexpected(ok.error());
   }
-  if (!top.ok()) return malformed("ONNX malformé");
+  if (!top.ok()) return malformed("malformed ONNX");
   return summary;
 }
 
@@ -255,12 +255,12 @@ std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initiali
         }
         content += ';';
       }
-      if (!tensor.ok()) return malformed("initialiseur ONNX malformé");
+      if (!tensor.ok()) return malformed("malformed ONNX initializer");
       if (names.contains(name)) digests.insert_or_assign(std::move(name), sha256_hex(content));
     }
-    if (!graph.ok()) return malformed("graphe ONNX malformé");
+    if (!graph.ok()) return malformed("malformed ONNX graph");
   }
-  if (!top.ok()) return malformed("ONNX malformé");
+  if (!top.ok()) return malformed("malformed ONNX");
   return digests;
 }
 

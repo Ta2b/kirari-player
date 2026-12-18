@@ -18,7 +18,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> unknown(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "ArtCNN natif : graphe non reconnu : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native ArtCNN: graph not recognized: " + std::move(detail)});
 }
 
 // An INTS attribute that is absent or whose every value is want.
@@ -53,17 +53,17 @@ struct Reader {
   }
   // The next node: operator op, one output, and inputs[0] == from.
   std::expected<const ir::Node*, Refusal> take(std::string_view op, std::string_view from) {
-    if (next >= graph.nodes.size()) return unknown(std::format("{} manquant après {}", op, from));
+    if (next >= graph.nodes.size()) return unknown(std::format("{} missing after {}", op, from));
     const ir::Node& node = graph.nodes[next++];
     if (node.op_type != op || !ir::is_default_domain(node.domain) || node.outputs.size() != 1 ||
         node.inputs.empty() || node.inputs[0] != from)
-      return unknown(std::format("{} attendu sur {}, {} « {} » trouvé", op, from, node.op_type, node.name));
+      return unknown(std::format("{} expected on {}, {} \"{}\" found", op, from, node.op_type, node.name));
     return &node;
   }
   // A constant with a single value (Clip).
   std::expected<float, Refusal> scalar(const ir::Node& node, std::size_t input) const {
     const ir::Tensor* t = input < node.inputs.size() ? constant(node.inputs[input]) : nullptr;
-    if (t == nullptr || t->floats.size() != 1) return unknown(node.name + " : borne constante attendue");
+    if (t == nullptr || t->floats.size() != 1) return unknown(node.name + ": constant bound expected");
     return t->floats[0];
   }
 };
@@ -83,14 +83,14 @@ bool same_3x3(const ir::Node& node) {
 std::expected<RifeNativeLayer, Refusal> conv3(const Reader& r, const ir::Node& node) {
   const ir::Tensor* w = node.inputs.size() >= 2 ? r.constant(node.inputs[1]) : nullptr;
   if (w == nullptr || w->dims.size() != 4 || w->dims[2] != 3 || w->dims[3] != 3)
-    return unknown(node.name + " : poids constants 3×3 attendus");
-  if (!same_3x3(node)) return unknown(node.name + " : bords, pas, groupes ou dilatation");
+    return unknown(node.name + ": constant 3×3 weights expected");
+  if (!same_3x3(node)) return unknown(node.name + ": edges, stride, groups or dilation");
   RifeNativeLayer layer;
   layer.cout = static_cast<int>(w->dims[0]);
   layer.cin = static_cast<int>(w->dims[1]);
   const auto cout = static_cast<std::size_t>(layer.cout), cin = static_cast<std::size_t>(layer.cin);
   if (layer.cout < 1 || layer.cin < 1 || w->floats.size() != cout * cin * 9)
-    return unknown(node.name + " : taille des poids");
+    return unknown(node.name + ": weight size");
   layer.weights.resize(w->floats.size());
   for (std::size_t o = 0; o < cout; ++o)
     for (std::size_t c = 0; c < cin; ++c)
@@ -99,7 +99,7 @@ std::expected<RifeNativeLayer, Refusal> conv3(const Reader& r, const ir::Node& n
   layer.bias.assign(cout, 0.F);
   if (node.inputs.size() >= 3 && !node.inputs[2].empty()) {
     const ir::Tensor* b = r.constant(node.inputs[2]);
-    if (b == nullptr || b->floats.size() != cout) return unknown(node.name + " : biais");
+    if (b == nullptr || b->floats.size() != cout) return unknown(node.name + ": bias");
     layer.bias = b->floats;
   }
   return layer;
@@ -111,7 +111,7 @@ std::expected<std::string, Refusal> triple(Reader& r, const std::string& from) {
   if (!node) return std::unexpected(std::move(node.error()));
   const auto& in = (*node)->inputs;
   if (in.size() != 3 || in[1] != from || in[2] != from || !int_is(**node, "axis", 1, false))
-    return unknown((*node)->name + " : trois fois la même composante attendues");
+    return unknown((*node)->name + ": three times the same component expected");
   return (*node)->outputs[0];
 }
 
@@ -124,7 +124,7 @@ std::expected<std::string, Refusal> luma(Reader& r, ArtcnnNative& net, const std
   const bool biased = in.size() >= 3 && !in[2].empty();
   if (w == nullptr || w->floats.size() != 3 || w->dims != std::vector<std::int64_t>{1, 3, 1, 1} || biased ||
       !int_is(**node, "group", 1, true) || !ints_are(**node, "pads", 0) || !ints_are(**node, "strides", 1))
-    return unknown((*node)->name + " : luma 1×1 de trois composantes attendue");
+    return unknown((*node)->name + ": 1×1 luma of three components expected");
   std::ranges::copy(w->floats, net.luma.begin());
   return (*node)->outputs[0];
 }
@@ -139,7 +139,7 @@ std::expected<std::string, Refusal> resized(Reader& r, const std::string& from) 
       !string_is(**node, "mode", "linear", false) ||
       !string_is(**node, "coordinate_transformation_mode", "half_pixel", false) ||
       !int_is(**node, "antialias", 0, true) || !int_is(**node, "exclude_outside", 0, true))
-    return unknown((*node)->name + " : couleur agrandie ×2 en bilinéaire demi-pixel attendue");
+    return unknown((*node)->name + ": colour upscaled ×2 in half-pixel bilinear expected");
   return (*node)->outputs[0];
 }
 
@@ -148,7 +148,7 @@ std::expected<std::string, Refusal> resized(Reader& r, const std::string& from) 
 std::expected<std::pair<std::string, std::string>, Refusal> wrapper_in(Reader& r, ArtcnnNative& net) {
   auto cast = r.take("Cast", net.input);
   if (!cast) return std::unexpected(std::move(cast.error()));
-  if (!int_is(**cast, "to", ir::kFloat, false)) return unknown((*cast)->name + " : Cast vers FLOAT attendu");
+  if (!int_is(**cast, "to", ir::kFloat, false)) return unknown((*cast)->name + ": Cast to FLOAT expected");
   const std::string rgb = (*cast)->outputs[0];
   auto y = luma(r, net, rgb);
   if (!y) return std::unexpected(std::move(y.error()));
@@ -156,7 +156,7 @@ std::expected<std::pair<std::string, std::string>, Refusal> wrapper_in(Reader& r
   if (!y3) return std::unexpected(std::move(y3.error()));
   auto sub = r.take("Sub", rgb);
   if (!sub) return std::unexpected(std::move(sub.error()));
-  if ((*sub)->inputs.size() != 2 || (*sub)->inputs[1] != *y3) return unknown((*sub)->name + " : rgb − luma");
+  if ((*sub)->inputs.size() != 2 || (*sub)->inputs[1] != *y3) return unknown((*sub)->name + ": rgb − luma");
   auto chroma = resized(r, (*sub)->outputs[0]);
   if (!chroma) return std::unexpected(std::move(chroma.error()));
   return std::pair{*y, *chroma};
@@ -170,7 +170,7 @@ std::expected<void, Refusal> check_channels(ArtcnnNative& net) {
     const int cin = i == 0 ? 1 : net.channels, cout = i + 1 == ArtcnnNative::kLayers ? 4 : net.channels;
     if (l.cin != cin || l.cout != cout)
       return unknown(
-          std::format("convolution {} : {} → {} canaux au lieu de {} → {}", i, l.cin, l.cout, cin, cout));
+          std::format("convolution {}: {} → {} channels instead of {} → {}", i, l.cin, l.cout, cin, cout));
   }
   return {};
 }
@@ -180,11 +180,11 @@ std::expected<std::string, Refusal> upscaled_luma(Reader& r, ArtcnnNative& net, 
   auto d2s = r.take("DepthToSpace", from);
   if (!d2s) return std::unexpected(std::move(d2s.error()));
   if (!int_is(**d2s, "blocksize", 2, false) || !string_is(**d2s, "mode", "DCR", true))
-    return unknown((*d2s)->name + " : DepthToSpace DCR ×2 attendu");
+    return unknown((*d2s)->name + ": DepthToSpace DCR ×2 expected");
   auto clip = r.take("Clip", (*d2s)->outputs[0]);
   if (!clip) return std::unexpected(std::move(clip.error()));
   auto low = r.scalar(**clip, 1), high = r.scalar(**clip, 2);
-  if (!low || !high || !(*low < *high)) return unknown((*clip)->name + " : bornes de la luma");
+  if (!low || !high || !(*low < *high)) return unknown((*clip)->name + ": luma bounds");
   net.low = *low;
   net.high = *high;
   return (*clip)->outputs[0];
@@ -210,7 +210,7 @@ std::expected<std::string, Refusal> body(Reader& r, ArtcnnNative& net, const std
       auto add = r.take("Add", current);
       if (!add) return std::unexpected(std::move(add.error()));
       if ((*add)->inputs.size() != 2 || (*add)->inputs[1] != first)
-        return unknown((*add)->name + " : résiduel de la première convolution attendu");
+        return unknown((*add)->name + ": residual of the first convolution expected");
       current = (*add)->outputs[0];
     }
     net.layers.push_back(std::move(*layer));
@@ -224,21 +224,21 @@ std::expected<void, Refusal> wrapper_out(Reader& r, const ArtcnnNative& net, con
                                          const std::string& chroma_up) {
   auto y3 = triple(r, y_up);
   if (!y3) return std::unexpected(std::move(y3.error()));
-  if (r.next >= r.graph.nodes.size()) return unknown("Add manquant");
+  if (r.next >= r.graph.nodes.size()) return unknown("Add missing");
   const ir::Node& add = r.graph.nodes[r.next];
   const bool pair = add.inputs.size() == 2 && ((add.inputs[0] == chroma_up && add.inputs[1] == *y3) ||
                                                (add.inputs[1] == chroma_up && add.inputs[0] == *y3));
   auto taken = r.take("Add", add.inputs.empty() ? std::string_view{} : std::string_view(add.inputs[0]));
-  if (!taken || !pair) return unknown(add.name + " : couleur + luma agrandies attendues");
+  if (!taken || !pair) return unknown(add.name + ": upscaled colour + luma expected");
   auto clip = r.take("Clip", add.outputs[0]);
   if (!clip) return std::unexpected(std::move(clip.error()));
   const auto low = r.scalar(**clip, 1), high = r.scalar(**clip, 2);
-  if (!low || !high || *low != 0.F || *high != 1.F) return unknown((*clip)->name + " : Clip [0, 1] attendu");
+  if (!low || !high || *low != 0.F || *high != 1.F) return unknown((*clip)->name + ": Clip [0, 1] expected");
   auto cast = r.take("Cast", (*clip)->outputs[0]);
   if (!cast) return std::unexpected(std::move(cast.error()));
   if (!int_is(**cast, "to", ir::kFloat16, false) || (*cast)->outputs[0] != net.output ||
       r.next != r.graph.nodes.size())
-    return unknown((*cast)->name + " : Cast FLOAT16 vers la sortie, en dernier, attendu");
+    return unknown((*cast)->name + ": Cast FLOAT16 to the output, last, expected");
   return {};
 }
 
@@ -255,7 +255,7 @@ std::expected<ArtcnnNative, Refusal> artcnn_native(std::span<const std::byte> on
     if (r.constant(info.name) == nullptr) inputs.push_back(&info);
   if (inputs.size() != 1 || graph.outputs.size() != 1 || inputs[0]->elem_type != ir::kFloat16 ||
       graph.outputs[0].elem_type != ir::kFloat16)
-    return unknown("une entrée et une sortie FLOAT16 attendues");
+    return unknown("one FLOAT16 input and one FLOAT16 output expected");
   net.input = inputs[0]->name;
   net.output = graph.outputs[0].name;
   auto in = wrapper_in(r, net);

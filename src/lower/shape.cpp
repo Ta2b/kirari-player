@@ -19,13 +19,12 @@ std::unexpected<Refusal> shape_invalid(std::string detail) {
 }
 
 std::expected<void, Refusal> check_dims(const std::string& name, const Dims& dims) {
-  if (dims.size() > kMaxRank) return shape_invalid(std::format("{} : rang {}", name, dims.size()));
+  if (dims.size() > kMaxRank) return shape_invalid(std::format("{}: rank {}", name, dims.size()));
   std::uint64_t count = 1;
   for (const std::int64_t dim : dims) {
-    if (dim < 0 || dim > kMaxDim) return shape_invalid(std::format("{} : dimension {}", name, dim));
+    if (dim < 0 || dim > kMaxDim) return shape_invalid(std::format("{}: dimension {}", name, dim));
     count *= static_cast<std::uint64_t>(dim);
-    if (count > kMaxElements)
-      return shape_invalid(std::format("{} : {} trop grand", name, format_dims(dims)));
+    if (count > kMaxElements) return shape_invalid(std::format("{}: {} too large", name, format_dims(dims)));
   }
   return {};
 }
@@ -46,13 +45,13 @@ std::expected<void, Refusal> fix_inputs(Graph& graph, std::span<const InputShape
     const auto id = find_tensor(graph, given.name);
     if (!id || !is_graph_input(graph, *id)) {
       return std::unexpected(
-          Refusal{RefusalCode::GraphInvalid, std::format("{} n'est pas une entrée", given.name)});
+          Refusal{RefusalCode::GraphInvalid, std::format("{} is not an input", given.name)});
     }
     Tensor& tensor = graph.tensors[*id];
     if (auto ok = check_dims(given.name, given.dims); !ok) return ok;
     if (!compatible(tensor, given.dims)) {
-      return shape_invalid(
-          std::format("{} : {} contredit {}", given.name, format_dims(given.dims), format_dims(tensor.dims)));
+      return shape_invalid(std::format("{}: {} contradicts {}", given.name, format_dims(given.dims),
+                                       format_dims(tensor.dims)));
     }
     tensor.dims = given.dims;
     tensor.known = true;
@@ -60,8 +59,7 @@ std::expected<void, Refusal> fix_inputs(Graph& graph, std::span<const InputShape
   for (const TensorId id : graph.inputs) {
     const Tensor& tensor = graph.tensors[id];
     if (!tensor.known) {
-      return shape_invalid(
-          std::format("entrée {} {} : forme à donner", tensor.name, format_dims(tensor.dims)));
+      return shape_invalid(std::format("input {} {}: shape to give", tensor.name, format_dims(tensor.dims)));
     }
     if (auto ok = check_dims(tensor.name, tensor.dims); !ok) return ok;
   }

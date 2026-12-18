@@ -64,7 +64,7 @@ std::expected<std::vector<std::byte>, Refusal> map_field(Bytes message, std::uin
       out.insert(out.end(), field.raw.begin(), field.raw.end());
     }
   }
-  if (!fields.ok()) return malformed(std::format("ONNX : {} malformé", what));
+  if (!fields.ok()) return malformed(std::format("ONNX: {} malformed", what));
   return out;
 }
 
@@ -75,7 +75,7 @@ std::expected<std::vector<std::byte>, Refusal> dimension(Bytes message, Rewrite&
   while (fields.next(field)) {
     if (field.number == kDimParam && field.delimited) param = text(field.payload);
   }
-  if (!fields.ok()) return malformed("ONNX : dimension malformée");
+  if (!fields.ok()) return malformed("ONNX: malformed dimension");
   if (!param) return std::vector<std::byte>(message.begin(), message.end());
   const auto known = std::ranges::find(rewrite.dims, *param, &NamedDim::name);
   if (known == rewrite.dims.end()) {
@@ -93,7 +93,7 @@ std::expected<std::vector<std::byte>, Refusal> shape(Bytes message, Rewrite& rew
 }
 
 std::expected<std::vector<std::byte>, Refusal> tensor_type(Bytes message, Rewrite& rewrite) {
-  return map_field(message, kTensorShape, shape, rewrite, "type de tenseur");
+  return map_field(message, kTensorShape, shape, rewrite, "tensor type");
 }
 
 std::expected<std::vector<std::byte>, Refusal> type(Bytes message, Rewrite& rewrite) {
@@ -122,7 +122,7 @@ std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const s
     if (d.value <= 0) {
       return std::unexpected(
           Refusal{RefusalCode::FieldOutOfRange,
-                  std::format("ONNX : dimension « {} » = {}, positive attendue", d.name, d.value)});
+                  std::format("ONNX: dimension \"{}\" = {}, positive expected", d.name, d.value)});
     }
   }
   std::optional<Bytes> graph;
@@ -132,9 +132,9 @@ std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const s
     while (fields.next(field)) {
       if (field.number == kModelGraph && field.delimited) graph = field.payload;
     }
-    if (!fields.ok()) return malformed("ONNX : protobuf du modèle malformé");
+    if (!fields.ok()) return malformed("ONNX: malformed model protobuf");
   }
-  if (!graph) return malformed("ONNX : pas de graphe principal");
+  if (!graph) return malformed("ONNX: no main graph");
 
   std::vector<std::byte> new_graph;
   new_graph.reserve(graph->size());
@@ -152,12 +152,12 @@ std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const s
     if (io && rewrite.unfixed) {
       return std::unexpected(
           Refusal{RefusalCode::FieldMissing,
-                  std::format("ONNX : « {} » garde la dimension « {} », sans valeur donnée",
+                  std::format("ONNX: \"{}\" keeps the dimension \"{}\", without a given value",
                               value_name(field.payload), *rewrite.unfixed)});
     }
     put_delimited(new_graph, field.number, *rebuilt);
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du graphe malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
 
   std::vector<std::byte> out;
   out.reserve(model.size());

@@ -211,7 +211,7 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   for (const Tensor& tensor : graph.tensors) {
     if (!tensor.known) {
       return std::unexpected(Refusal{RefusalCode::ShapeInvalid,
-                                     std::format("{} : forme inconnue, infer_shapes d'abord", tensor.name)});
+                                     std::format("{}: unknown shape, infer_shapes first", tensor.name)});
     }
   }
   PassStats stats;
@@ -246,11 +246,11 @@ std::expected<PassStats, Refusal> optimize(Graph& graph, const OptimizeOptions& 
   if (options.output_nhwc_external) stats.nhwc += outputs_as_nhwc_external(graph);
   if (auto ok = validate(graph); !ok) return std::unexpected(ok.error());
   make_logger()->debug(
-      "passes : {} pliés, {} morts, {} sans effet, {} réarrangements, {} biais, {} arrondis INT8, {} "
-      "résiduels, "
-      "{} activations, {} portes, {} DepthToSpace fondus, {} fins luma et couleur, {} grilles repliées, {} "
-      "ConvTranspose en Conv, {} paires DepthToSpace et SpaceToDepth annulées, {} entrées copiées en NHWC16, "
-      "{} tenseurs NHWC16 ; {} nœuds restants",
+      "passes: {} folded, {} dead, {} no-op, {} rearrangements, {} biases, {} INT8 roundings, {} "
+      "residuals, "
+      "{} activations, {} gates, {} DepthToSpace fused, {} luma and colour ends, {} grids folded, {} "
+      "ConvTranspose as Conv, {} DepthToSpace and SpaceToDepth pairs cancelled, {} inputs copied to NHWC16, "
+      "{} NHWC16 tensors; {} nodes left",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
       stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
       stats.transposes, stats.space_pairs, stats.input_copies, stats.nhwc, graph.nodes.size());

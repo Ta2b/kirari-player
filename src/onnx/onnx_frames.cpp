@@ -122,7 +122,7 @@ std::expected<Message, Refusal> renamed_output(Bytes node_bytes, std::string_vie
       out.raw(part.raw);
     }
   }
-  if (!node_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX : nœud malformé");
+  if (!node_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX: malformed node");
   return out;
 }
 
@@ -147,30 +147,30 @@ std::expected<void, Refusal> copy_graph(Bytes graph, const FrameSplit& split, Me
     }
     new_graph.raw(field.raw);
   }
-  if (!graph_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX : protobuf du graphe malformé");
+  if (!graph_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX: malformed graph protobuf");
   return {};
 }
 
 std::expected<void, Refusal> check_split(const OnnxSummary& summary, const FrameSplit& split,
                                          const OnnxInput*& found) {
   if (split.frames < 2)
-    return refuse(RefusalCode::FieldOutOfRange, std::format("ONNX : {} image(s) à couper", split.frames));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("ONNX: {} frame(s) to cut", split.frames));
   if (split.half && (split.center < 0 || split.center >= split.frames))
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("ONNX : image du milieu {} hors des {} images", split.center, split.frames));
+                  std::format("ONNX: middle frame {} outside the {} frames", split.center, split.frames));
   const auto it = std::ranges::find(summary.inputs, split.input, &OnnxInput::name);
   if (it == summary.inputs.end())
-    return refuse(RefusalCode::FieldMissing, std::format("ONNX : pas d'entrée « {} »", split.input));
+    return refuse(RefusalCode::FieldMissing, std::format("ONNX: no input \"{}\"", split.input));
   found = &*it;
   if (found->dims.size() != 4 || found->dims[1] <= 0 || found->dims[1] % split.frames != 0) {
     return refuse(
         RefusalCode::FormatUnsupported,
-        std::format("ONNX : l'entrée « {} » n'est pas une pile N × {}·C × H × W", split.input, split.frames));
+        std::format("ONNX: input \"{}\" is not an N × {}·C × H × W stack", split.input, split.frames));
   }
   for (int k = 0; k < split.frames; ++k) {
     if (std::ranges::contains(summary.inputs, frame_input_name(split.input, k), &OnnxInput::name))
       return refuse(RefusalCode::FormatUnsupported,
-                    std::format("ONNX : une entrée s'appelle déjà « {} »", frame_input_name(split.input, k)));
+                    std::format("ONNX: an input is already called \"{}\"", frame_input_name(split.input, k)));
   }
   return {};
 }
@@ -201,7 +201,7 @@ std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const
   if (auto ok = copy_graph(*graph, split, new_graph, output_found, renamed); !ok)
     return std::unexpected(std::move(ok.error()));
   if (split.half && (!output_found || !renamed))
-    return refuse(RefusalCode::FieldMissing, std::format("ONNX : pas de sortie « {} »", split.output));
+    return refuse(RefusalCode::FieldMissing, std::format("ONNX: no output \"{}\"", split.output));
   if (split.half) tail_nodes(new_graph, split);
   for (int k = 0; k < split.frames; ++k)
     new_graph.message(kGraphInput, value_info(frame_input_name(split.input, k), elem_type, dims));
@@ -217,7 +217,7 @@ std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const
       out.insert(out.end(), field.raw.begin(), field.raw.end());
     }
   }
-  if (!model_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX : protobuf du modèle malformé");
+  if (!model_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX: malformed model protobuf");
   return out;
 }
 

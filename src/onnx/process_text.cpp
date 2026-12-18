@@ -64,19 +64,19 @@ std::string describe(const ProcessExit& exit) {
   const auto seconds = std::chrono::duration<double>(exit.elapsed).count();
   switch (exit.kind) {
     case ExitKind::Exited:
-      return std::format("code {} après {:.1f} s", exit.code, seconds);
+      return std::format("code {} after {:.1f} s", exit.code, seconds);
     case ExitKind::Crashed:
 #ifdef _WIN32
-      return std::format("plantage (exception {:#x}) après {:.1f} s", exit.code, seconds);
+      return std::format("crash (exception {:#x}) after {:.1f} s", exit.code, seconds);
 #else
-      return std::format("plantage (signal {}) après {:.1f} s", exit.code, seconds);
+      return std::format("crash (signal {}) after {:.1f} s", exit.code, seconds);
 #endif
     case ExitKind::TimedOut:
-      return std::format("délai dépassé après {:.1f} s", seconds);
+      return std::format("timed out after {:.1f} s", seconds);
     case ExitKind::Cancelled:
-      return std::format("annulé après {:.1f} s", seconds);
+      return std::format("cancelled after {:.1f} s", seconds);
   }
-  return "fin inconnue";
+  return "unknown end";
 }
 
 }  // namespace kirari::onnx

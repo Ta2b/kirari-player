@@ -64,22 +64,22 @@ std::expected<std::int64_t, Refusal> apply_int(const Node& node, std::int64_t a,
   switch (node.op) {
     case OpKind::Add:
       if ((b > 0 && a > kMax - b) || (b < 0 && a < kMin - b))
-        return graph_error(node, "addition entière qui déborde");
+        return graph_error(node, "integer addition that overflows");
       return a + b;
     case OpKind::Sub:
       if ((b < 0 && a > kMax + b) || (b > 0 && a < kMin + b)) {
-        return graph_error(node, "soustraction entière qui déborde");
+        return graph_error(node, "integer subtraction that overflows");
       }
       return a - b;
     case OpKind::Mul:
-      if (product_overflows(a, b)) return graph_error(node, "produit entier qui déborde");
+      if (product_overflows(a, b)) return graph_error(node, "integer product that overflows");
       return a * b;
     default:
       break;
   }
-  if (b == 0) return graph_error(node, "division entière par zéro");
+  if (b == 0) return graph_error(node, "integer division by zero");
   if (a == std::numeric_limits<std::int64_t>::min() && b == -1) {
-    if (node.op == OpKind::Div) return graph_error(node, "division entière qui déborde");
+    if (node.op == OpKind::Div) return graph_error(node, "integer division that overflows");
     return 0;
   }
   if (node.op == OpKind::Div) return a / b;
@@ -132,7 +132,7 @@ float activate(const Node& node, float x, float lo, float hi) {
 std::expected<float, Refusal> clip_bound(const Node& node, std::span<const Value* const> in,
                                          std::size_t index, float absent) {
   if (index >= in.size() || in[index] == nullptr) return absent;
-  if (in[index]->f.size() != 1) return graph_error(node, "les bornes de Clip sont des scalaires");
+  if (in[index]->f.size() != 1) return graph_error(node, "the bounds of Clip are scalars");
   return in[index]->f[0];
 }
 
@@ -156,7 +156,7 @@ std::expected<Value, Refusal> cast(const Node& node, const Value& in, DataType t
   for (std::size_t k = 0; k < in.f.size(); ++k) {
     const float value = in.f[k];
     if (!std::isfinite(value) || std::fabs(value) > kLimit) {
-      return graph_error(node, std::format("{} ne tient pas dans un entier", value));
+      return graph_error(node, std::format("{} does not fit in an integer", value));
     }
     out.i[k] = static_cast<std::int64_t>(value);
   }
@@ -168,18 +168,18 @@ std::expected<Value, Refusal> cast(const Node& node, const Value& in, DataType t
 Inferred infer_binary(const Node& node, std::span<const Operand> in) {
   const Operand& a = in[0];
   const Operand& b = in[1];
-  if (!present(in, 0) || !present(in, 1)) return graph_error(node, "deux opérandes attendus");
+  if (!present(in, 0) || !present(in, 1)) return graph_error(node, "two operands expected");
   if (a.type != b.type) {
-    return graph_error(node, std::format("types {} et {} différents", name(a.type), name(b.type)));
+    return graph_error(node, std::format("types {} and {} differ", name(a.type), name(b.type)));
   }
   if (a.type == DataType::I64 && (node.op == OpKind::PRelu || node.op == OpKind::Pow))
-    return graph_error(node, std::format("{} sur des entiers", name(node.op)));
+    return graph_error(node, std::format("{} on integers", name(node.op)));
   if (a.type != DataType::I64 && node.op == OpKind::Mod && !fmod_of(node)) {
-    return graph_error(node, "Mod flottant exige fmod = 1");
+    return graph_error(node, "floating Mod requires fmod = 1");
   }
   auto dims = broadcast_dims(node, *a.dims, *b.dims);
   if (!dims) return std::unexpected(dims.error());
-  if (node.op == OpKind::PRelu && *dims != *a.dims) return shape_error(node, "la pente déborde de l'entrée");
+  if (node.op == OpKind::PRelu && *dims != *a.dims) return shape_error(node, "the slope overflows the input");
   return std::vector<OutputInfo>{{.type = a.type, .dims = std::move(*dims)}};
 }
 
@@ -217,13 +217,13 @@ Inferred infer_unary(const Node& node, std::span<const Operand> in) {
   }
   // Neg also applies to shape integers.
   if (node.op != OpKind::Identity && !(node.op == OpKind::Neg && x.type == DataType::I64)) {
-    if (auto ok = expect_float(node, x, "l'entrée"); !ok) return std::unexpected(ok.error());
+    if (auto ok = expect_float(node, x, "the input"); !ok) return std::unexpected(ok.error());
   }
   if (node.op == OpKind::Clip) {
     for (std::size_t k = 1; k < in.size(); ++k) {
       if (!present(in, k)) continue;
       if (in[k].type != x.type || element_count(*in[k].dims) != 1) {
-        return graph_error(node, "les bornes de Clip sont des scalaires du type de l'entrée");
+        return graph_error(node, "the bounds of Clip are scalars of the input type");
       }
     }
   }
@@ -255,10 +255,10 @@ Evaluated eval_unary(const Node& node, std::span<const Value* const> in, std::sp
 
 Inferred infer_fake_quant(const Node& node, std::span<const Operand> in) {
   const Operand& x = in[0];
-  if (auto ok = expect_float(node, x, "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, x, "the input"); !ok) return std::unexpected(ok.error());
   const Operand& scale = in[1];
   if (scale.dims == nullptr || element_count(*scale.dims) != 1 || scale.type == DataType::I64) {
-    return graph_error(node, "l'échelle est un scalaire flottant");
+    return graph_error(node, "the scale is a floating scalar");
   }
   return std::vector<OutputInfo>{{.type = x.type, .dims = *x.dims}};
 }
@@ -267,7 +267,7 @@ Evaluated eval_fake_quant(const Node& node, std::span<const Value* const> in,
                           std::span<const OutputInfo> outs) {
   const Value& x = *in[0];
   const float scale = in[1]->f[0];
-  if (!(scale > 0.0F) || !std::isfinite(scale)) return graph_error(node, "l'échelle est positive et finie");
+  if (!(scale > 0.0F) || !std::isfinite(scale)) return graph_error(node, "the scale is positive and finite");
   Value out = make_output(outs[0]);
   for (std::size_t k = 0; k < x.f.size(); ++k) out.f[k] = quant_round(x.f[k], scale);
   return std::vector<Value>{std::move(out)};

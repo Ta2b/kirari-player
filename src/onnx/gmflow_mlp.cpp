@@ -26,7 +26,7 @@ constexpr float kFp16Rounding = 1.0F / 2048.0F;  // the relative deviation of an
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "GMFlow natif : MLP non reconnu : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native GMFlow: MLP not recognized: " + std::move(detail)});
 }
 
 // Node name if it exists, does op and has only one output; otherwise null.
@@ -106,19 +106,19 @@ const char* gelu_problem(const OnnxView& g, const Nodes& n) {
   const float sqrt2 = std::sqrt(2.0F);
   if (n.div->inputs.size() != 2 || n.div->inputs[0] != h ||
       !scalar_is(g, n.div->inputs[1], sqrt2, sqrt2 * kFp16Rounding))
-    return "Div par √2 de la GELU exacte";
+    return "Div by √2 of the exact GELU";
   if (n.erf->inputs != std::vector{n.div->outputs[0]}) return "Erf";
   if (n.add->inputs.size() != 2 || n.add->inputs[0] != n.erf->outputs[0] ||
       !scalar_is(g, n.add->inputs[1], 1.0F, 0.0F))
-    return "Add de 1 après Erf";
-  if (n.mul->inputs != std::vector{h, n.add->outputs[0]}) return "Mul de la GELU";
+    return "Add of 1 after Erf";
+  if (n.mul->inputs != std::vector{h, n.add->outputs[0]}) return "Mul of the GELU";
   if (n.mul1->inputs.size() != 2 || n.mul1->inputs[0] != n.mul->outputs[0] ||
       !scalar_is(g, n.mul1->inputs[1], 0.5F, 0.0F))
-    return "Mul par 0,5 de la GELU";
+    return "Mul by 0.5 of the GELU";
   if (n.mm2->inputs.size() != 2 || n.mm2->inputs[0] != n.mul1->outputs[0])
-    return "le second MatMul ne lit pas la GELU";
+    return "the second MatMul does not read the GELU";
   if (n.norm2->inputs.empty() || n.norm2->inputs[0] != n.mm2->outputs[0])
-    return "norm2 ne lit pas le second MatMul (un biais ?)";
+    return "norm2 does not read the second MatMul (a bias?)";
   return nullptr;
 }
 
@@ -171,14 +171,14 @@ std::expected<float, Refusal> read_norm(const OnnxView& g, const ir::Node& norm,
                                         GmflowMlpLayer* out) {
   const std::string module = std::format("gmfss.flownet.transformer.layers.{}.cross_attn_ffn.norm2.", layer);
   if (norm.inputs.size() != 3 || norm.inputs[1] != module + "weight" || norm.inputs[2] != module + "bias")
-    return missing(norm.name + " : échelle et décalage " + module + "weight, bias attendus");
+    return missing(norm.name + ": scale and shift " + module + "weight, bias expected");
   if (int_attribute(norm, "axis", -1) != -1 || int_attribute(norm, "stash_type", 1) != 1)
-    return missing(norm.name + " : axe ou type des statistiques");
+    return missing(norm.name + ": axis or type of the statistics");
   const ir::Tensor* gamma = g.constant(norm.inputs[1]);
   const ir::Tensor* beta = g.constant(norm.inputs[2]);
   const auto n = static_cast<std::size_t>(channels);
   if (gamma == nullptr || beta == nullptr || gamma->floats.size() != n || beta->floats.size() != n)
-    return missing(norm.name + std::format(" : {} canaux attendus", channels));
+    return missing(norm.name + std::format(": {} channels expected", channels));
   if (out != nullptr) {
     out->gamma = gamma->floats;
     out->beta = beta->floats;
@@ -205,18 +205,18 @@ struct Weights {
 
 std::expected<Weights, Refusal> read_weights(const OnnxView& g, const Nodes& n, int channels, int& hidden) {
   Weights w{.w1 = g.constant(n.mm1->inputs[1]), .w2 = g.constant(n.mm2->inputs[1])};
-  if (w.w1 == nullptr || w.w2 == nullptr) return missing(n.mm1->name + " : poids constants attendus");
+  if (w.w1 == nullptr || w.w2 == nullptr) return missing(n.mm1->name + ": constant weights expected");
   const std::vector<std::int64_t>& d1 = w.w1->dims;
   const std::vector<std::int64_t>& d2 = w.w2->dims;
   if (d1.size() != 2 || d1[0] != 2 * std::int64_t{channels} || d1[1] < 1 || d2.size() != 2 ||
       d2[0] != d1[1] || d2[1] != channels)
     return missing(n.mm1->name +
-                   std::format(" : poids [{}][caché] puis [caché][{}] attendus", 2 * channels, channels));
-  if (hidden != 0 && d1[1] != hidden) return missing(n.mm1->name + " : couche cachée d'une autre largeur");
+                   std::format(": weights [{}][hidden] then [hidden][{}] expected", 2 * channels, channels));
+  if (hidden != 0 && d1[1] != hidden) return missing(n.mm1->name + ": hidden layer of another width");
   hidden = static_cast<int>(d1[1]);
   const auto h = static_cast<std::size_t>(hidden), c = static_cast<std::size_t>(channels);
   if (w.w1->floats.size() != 2 * c * h || w.w2->floats.size() != h * c)
-    return missing(n.mm1->name + " : taille");
+    return missing(n.mm1->name + ": size");
   return w;
 }
 
@@ -239,13 +239,13 @@ std::expected<void, Refusal> read_use(Reading& r, int scale, int layer) {
   const Nodes& n = *nodes;
   const std::string where = n.mm1->name;
   if (const char* why = gelu_problem(r.g, n); why != nullptr)
-    return missing(std::format("{} : {}", where, why));
+    return missing(std::format("{}: {}", where, why));
   if (const std::string read = hidden_problem(r.g, n); !read.empty())
-    return missing(std::format("{} : lu hors du MLP", read));
+    return missing(std::format("{}: read outside the MLP", read));
   const std::string source = source_of(r.g, n);
-  if (source.empty()) return missing(where + " : Concat [x, message de norm1] sur le dernier axe attendu");
+  if (source.empty()) return missing(where + ": Concat [x, norm1 message] on the last axis expected");
   const std::string output = residual_of(r.g, n, source);
-  if (output.empty()) return missing(n.norm2->name + " : Add(x, norm2) du résiduel attendu");
+  if (output.empty()) return missing(n.norm2->name + ": residual Add(x, norm2) expected");
   auto weights = read_weights(r.g, n, r.mlp.channels, r.mlp.hidden);
   if (!weights) return std::unexpected(std::move(weights.error()));
   const auto at = static_cast<std::size_t>(layer);
@@ -261,7 +261,7 @@ std::expected<void, Refusal> read_use(Reading& r, int scale, int layer) {
     r.weights[at] = {weights->w1, weights->w2};
   } else if (!same_tensor(weights->w1, r.weights[at][0]) || !same_tensor(weights->w2, r.weights[at][1]) ||
              *eps != r.mlp.layers[at].epsilon) {
-    return missing(where + " : pas les poids ni l'ε du huitième");
+    return missing(where + ": not the weights or the ε of the eighth");
   }
   r.mlp.uses.push_back(
       {.scale = scale, .layer = layer, .source = source, .message = n.norm1->outputs[0], .output = output});
@@ -275,10 +275,10 @@ const char* layer_problem(const GmflowMlp& mlp, const GmflowMlpLayer& l) {
   if (l.gamma.size() != c || l.beta.size() != c) return "LayerNorm";
   if (!std::isfinite(l.epsilon) || !(l.epsilon > 0.0F)) return "ε";
   const auto fp16 = [](float v) { return std::isfinite(v) && std::abs(v) <= kFp16Max; };
-  if (!std::ranges::all_of(l.w1, fp16) || !std::ranges::all_of(l.w2, fp16)) return "poids hors du FP16";
+  if (!std::ranges::all_of(l.w1, fp16) || !std::ranges::all_of(l.w2, fp16)) return "weights outside FP16";
   const auto finite = [](float v) { return std::isfinite(v); };
   if (!std::ranges::all_of(l.gamma, finite) || !std::ranges::all_of(l.beta, finite))
-    return "LayerNorm non finie";
+    return "LayerNorm not finite";
   return nullptr;
 }
 
@@ -300,22 +300,22 @@ std::expected<GmflowMlp, Refusal> gmflow_mlp(std::span<const std::byte> pair) {
 
 std::expected<void, Refusal> gmflow_mlp_check(const GmflowMlp& mlp) {
   if (mlp.channels != kGmflowMlpChannels)
-    return missing(std::format("{} canaux attendus", kGmflowMlpChannels));
+    return missing(std::format("{} channels expected", kGmflowMlpChannels));
   if (mlp.hidden < kGmflowMlpHiddenTile || mlp.hidden % kGmflowMlpHiddenTile != 0 ||
       mlp.hidden > kGmflowMlpMaxHidden)
-    return missing(std::format("couche cachée de {} : par {}, {} au plus", mlp.hidden, kGmflowMlpHiddenTile,
+    return missing(std::format("hidden layer of {}: by {}, {} at most", mlp.hidden, kGmflowMlpHiddenTile,
                                kGmflowMlpMaxHidden));
-  if (mlp.layers.empty() || mlp.uses.empty()) return missing("aucune couche");
+  if (mlp.layers.empty() || mlp.uses.empty()) return missing("no layer");
   for (std::size_t i = 0; i < mlp.layers.size(); ++i) {
     if (const char* why = layer_problem(mlp, mlp.layers[i]); why != nullptr)
-      return missing(std::format("couche {} : {}", i, why));
+      return missing(std::format("layer {}: {}", i, why));
   }
   std::set<std::pair<int, int>> seen;
   for (const GmflowMlpUse& use : mlp.uses) {
     if (use.layer < 0 || use.layer >= static_cast<int>(mlp.layers.size()) || use.scale < 0 ||
         use.scale >= kScales || !seen.emplace(use.scale, use.layer).second)
       return missing(
-          std::format("emploi (échelle {}, couche {}) hors des couches, ou en double", use.scale, use.layer));
+          std::format("use (scale {}, layer {}) outside the layers, or twice", use.scale, use.layer));
   }
   return {};
 }

@@ -22,9 +22,9 @@ struct Block {
 std::expected<Block, Refusal> block_of(const Node& node, const Dims& x) {
   auto attrs = attrs_of<BlockAttrs>(node);
   if (!attrs) return std::unexpected(attrs.error());
-  if (auto ok = expect_rank(node, x, 4, "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_rank(node, x, 4, "the input"); !ok) return std::unexpected(ok.error());
   const std::int64_t b = (*attrs)->blocksize;
-  if (b < 1 || b > 64) return graph_error(node, std::format("blocksize {} hors de [1, 64]", b));
+  if (b < 1 || b > 64) return graph_error(node, std::format("blocksize {} outside [1, 64]", b));
   return Block{.size = b, .mode = (*attrs)->mode};
 }
 
@@ -36,7 +36,7 @@ std::expected<std::optional<std::vector<bool>>, Refusal> reduced_axes(const Node
   const std::size_t rank = in[0].dims->size();
   std::vector<std::int64_t> axes;
   if (present(in, 1)) {
-    auto given = const_ints(node, in, 1, "les axes");
+    auto given = const_ints(node, in, 1, "the axes");
     if (!given) return std::unexpected(given.error());
     axes = std::move(*given);
   }
@@ -71,7 +71,7 @@ Inferred infer_depth_to_space(const Node& node, std::span<const Operand> in) {
   auto block = block_of(node, x);
   if (!block) return std::unexpected(block.error());
   const std::int64_t b = block->size;
-  if (x[1] % (b * b) != 0) return shape_error(node, "canaux non multiples de blocksize²");
+  if (x[1] % (b * b) != 0) return shape_error(node, "channels not a multiple of blocksize²");
   Dims out{x[0], x[1] / (b * b), x[2] * b, x[3] * b};
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};
 }
@@ -90,8 +90,7 @@ Inferred infer_space_to_depth(const Node& node, std::span<const Operand> in) {
   auto block = block_of(node, x);
   if (!block) return std::unexpected(block.error());
   const std::int64_t b = block->size;
-  if (x[2] % b != 0 || x[3] % b != 0)
-    return shape_error(node, "hauteur ou largeur non multiple de blocksize");
+  if (x[2] % b != 0 || x[3] % b != 0) return shape_error(node, "height or width not a multiple of blocksize");
   Dims out{x[0], x[1] * b * b, x[2] / b, x[3] / b};
   return std::vector<OutputInfo>{{.type = in[0].type, .dims = std::move(out)}};
 }
@@ -114,7 +113,7 @@ Evaluated eval_space_to_depth(const Node& node, std::span<const Value* const> in
 }
 
 Inferred infer_reduce(const Node& node, std::span<const Operand> in) {
-  if (auto ok = expect_float(node, in[0], "l'entrée"); !ok) return std::unexpected(ok.error());
+  if (auto ok = expect_float(node, in[0], "the input"); !ok) return std::unexpected(ok.error());
   auto reduced = reduced_axes(node, in);
   if (!reduced) return std::unexpected(reduced.error());
   const Dims& x = *in[0].dims;

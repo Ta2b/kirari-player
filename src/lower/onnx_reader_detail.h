@@ -43,7 +43,7 @@ inline constexpr std::size_t kMaxAttributes = std::size_t{1} << 12U;
 inline constexpr std::size_t kMaxOpsets = std::size_t{1} << 10U;
 
 inline std::expected<void, Refusal> push_string(const Field& field, std::vector<std::string>& out) {
-  if (out.size() >= kMaxStrings) return proto::malformed("trop de chaînes dans une liste");
+  if (out.size() >= kMaxStrings) return proto::malformed("too many strings in a list");
   auto value = proto::as_string(field);
   if (!value) return std::unexpected(value.error());
   out.push_back(std::move(*value));
@@ -53,7 +53,7 @@ inline std::expected<void, Refusal> push_string(const Field& field, std::vector<
 // A packed field holds at most one integer per byte: the bound is checked before reading it.
 inline std::expected<void, Refusal> append_ints(const Field& field, std::vector<std::int64_t>& out) {
   const std::size_t more = field.wire == proto::WireType::Length ? field.bytes.size() : 1;
-  if (out.size() + more > kMaxTypedInts) return proto::malformed("trop de valeurs entières typées");
+  if (out.size() + more > kMaxTypedInts) return proto::malformed("too many typed integer values");
   return proto::append_int64s(field, out);
 }
 

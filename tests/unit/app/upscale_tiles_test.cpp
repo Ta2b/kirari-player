@@ -213,8 +213,8 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   for (int i = 0; i < SpanTiles::kMaxAge + 1; ++i) tiled += t.plan(blocks.facts()).tiled ? 1 : 0;
   CHECK(tiled == SpanTiles::kMaxAge);
   CHECK(
-      t.summary().contains("1 région trop large (100.0 % des tuiles en cause, 100.0 % de région, blocs 0 %, "
-                           "âge 100 %)"));
+      t.summary().contains("1 region too wide (100.0 % of the tiles involved, 100.0 % region, blocks 0 %, "
+                           "age 100 %)"));
   // Whole reuse of an output made by tiles also ages each tile, without stopping for them (the reuse rule
   // alone): the next computed frame recomputes what has passed kMaxAge. After the frame by tiles, the tiles
   // outside the core have one frame of age: kMaxAge - 2 reuses leave them at the edge, the next one
@@ -228,7 +228,7 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   for (int i = 0; i < SpanTiles::kMaxAge - 2; ++i) aged.held(blocks.pair(), PairBlocks{});
   CHECK(tiled_core(aged, blocks.facts()) == 0);
   CHECK_FALSE(aged.plan(blocks.facts()).tiled);
-  CHECK(aged.summary().contains("1 région trop large"));
+  CHECK(aged.summary().contains("1 region too wide"));
 
   // An engine refusal: the frame becomes whole again, and no longer counts among those by tiles. The summary
   // line still comes out, with the reason for each whole frame.
@@ -242,17 +242,17 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
   CHECK_FALSE(once.plan(graded).tiled);
   CHECK_FALSE(once.plan(TileFacts{.stale = TileStale::None}).tiled);
   CHECK(once.summary() ==
-        "SPAN par tuiles : 0 images sur 4 calculées (0.0 %) ; images entières : 1 sans mesure des blocs, 1 "
-        "refus du moteur, 1 sortie d'avant gradée ou plaquée sur place, 1 début, saut ou image abîmée");
+        "tiled SPAN: 0 of 4 frames computed (0.0 %); whole frames: 1 without block measurement, 1 "
+        "engine refusal, 1 previous output graded or plated in place, 1 start, jump or damaged frame");
   // Nothing computed: the line says so too.
   SpanTiles idle;
   idle.set_grid(kGrid);
-  CHECK(idle.summary() == "SPAN par tuiles : 0 images sur 0 calculées (0.0 %) ; images entières : aucune");
+  CHECK(idle.summary() == "tiled SPAN: 0 of 0 frames computed (0.0 %); whole frames: none");
   // An engine without tiles (TensorRT): never active, and the final line says so; without SPAN, no line.
   SpanTiles none;
   none.set_grid(kernels::SpanTileGrid{});
   CHECK_FALSE(none.active());
-  CHECK(none.summary() == "SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière");
+  CHECK(none.summary() == "tiled SPAN: none, this engine only computes the whole frame");
   CHECK(SpanTiles{}.summary().empty());
 }
 
@@ -284,10 +284,10 @@ TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le con
   t.checked(3 * 256, 0.004);
   t.checked(256, 0.002);
   const std::string summary = t.summary();
-  CHECK(summary.contains("images entières : 1 début, saut ou image abîmée, 1 rafraîchissement ;"));
+  CHECK(summary.contains("whole frames: 1 start, jump or damaged frame, 1 refresh;"));
   CHECK(
-      summary.contains("contrôle sur 2 images contre un calcul complet : pire bloc 3.00 niveau, écart moyen "
-                       "0.004 niveau au plus"));
+      summary.contains("check on 2 frames against a full computation: worst block 3.00 level, mean gap "
+                       "0.004 level at most"));
 }
 
 TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
@@ -319,7 +319,7 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
   facts.anchor = AnchorGap{.worst_block = 300};
   CHECK(r.decide(facts) == ReuseKind::Tiles);
   CHECK(r.tile_plan.core[static_cast<std::size_t>(20 * kGrid.cols + 10)] == 1);
-  CHECK(r.summary().contains(", à l'ancre 1,"));
+  CHECK(r.summary().contains(", at the anchor 1,"));
 
   // The difference to the anchor, block by block, does not add up like pairs: grain (0.5 level per pair on
   // this block, which has just been recomputed) that the anchor sees at the same level does not make it
@@ -355,10 +355,10 @@ TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
   facts.tiles_stale = TileStale::Chain;
   CHECK(r.decide(facts) == ReuseKind::Compute);
   const std::string line = r.tiles.summary();
-  CHECK(line.contains("images entières : 1 sans mesure des blocs, "));  // the imposed reuse
-  CHECK(
-      line.contains("1 sortie d'avant écrasée (image créée, source sautée), 1 chaîne sans tuiles (export, "
-                    "YUV, TemporalFix, Smooth), 2 début, saut ou image abîmée"));
+  CHECK(line.contains("whole frames: 1 without block measurement, "));  // the imposed reuse
+  CHECK(line.contains(
+      "1 previous output overwritten (frame created, source skipped), 1 chain without tiles (export, "
+      "YUV, TemporalFix, Smooth), 2 start, jump or damaged frame"));
 
   // Tiles off (the replay rig): each frame is computed whole, and the final log says nothing about tiles.
   SpanReuse off;

@@ -198,8 +198,7 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
     } else if (field.number == kTensorInt32 || field.number == kTensorInt64) {
       std::vector<std::uint64_t>& target = field.number == kTensorInt32 ? data.int32s : data.int64s;
       if (field.delimited) {
-        if (!packed_varints(field.payload, target, kCap))
-          return malformed("ONNX : tenseur empaqueté tronqué");
+        if (!packed_varints(field.payload, target, kCap)) return malformed("ONNX: packed tensor truncated");
       } else if (target.size() < kCap) {
         target.push_back(field.scalar);
       }
@@ -210,14 +209,14 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
       if (field.delimited) {  // packed dims
         std::vector<std::uint64_t> dims;
         if (!packed_varints(field.payload, dims, field.payload.size()))
-          return malformed("ONNX : dimensions du tenseur tronquées");
+          return malformed("ONNX: tensor dimensions truncated");
         for (const std::uint64_t value : dims) elements = times_capped(elements, value);
       } else {
         elements = times_capped(elements, field.scalar);
       }
     }
   }
-  if (!fields.ok()) return malformed("ONNX : tenseur malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed tensor");
   if (!has_dims) elements = 1;  // scalaire
   out.numeric = type == kFloat32 || type == kFloat16 || type == kInt64;
   if (!out.numeric || elements == 0 || elements > static_cast<std::uint64_t>(kMaxConstantElements))
@@ -268,7 +267,7 @@ std::expected<std::vector<std::byte>, Refusal> with_graph(Bytes model,
       out.insert(out.end(), field.raw.begin(), field.raw.end());
     }
   }
-  if (!model_fields.ok()) return malformed("ONNX : protobuf du modèle malformé");
+  if (!model_fields.ok()) return malformed("ONNX: malformed model protobuf");
   return out;
 }
 
@@ -281,8 +280,8 @@ std::expected<std::span<const std::byte>, Refusal> onnx_graph_field(std::span<co
   while (fields.next(field)) {
     if (field.number == kModelGraph && field.delimited) graph = field.payload;
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du modèle malformé");
-  if (!graph) return malformed("ONNX : pas de graphe principal");
+  if (!fields.ok()) return malformed("ONNX: malformed model protobuf");
+  if (!graph) return malformed("ONNX: no main graph");
   return *graph;
 }
 
@@ -344,11 +343,11 @@ std::expected<OnnxFullNode, Refusal> read_node(std::span<const std::byte> payloa
           out.has_subgraphs = true;
         }
       }
-      if (!inner.ok()) return malformed("ONNX : attribut malformé");
+      if (!inner.ok()) return malformed("ONNX: malformed attribute");
       node.attributes.push_back(std::move(attribute));
     }
   }
-  if (!parts.ok()) return malformed("ONNX : nœud malformé");
+  if (!parts.ok()) return malformed("ONNX: malformed node");
   return node;
 }
 
@@ -381,7 +380,7 @@ std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> mod
       out.nodes.push_back(std::move(*node));
     }
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du graphe malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
   return out;
 }
 
@@ -410,7 +409,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
     if (!field.delimited) continue;
     if (field.number == kGraphSparse)
       return std::unexpected(
-          Refusal{RefusalCode::FormatUnsupported, "ONNX : initialiseurs creux non repris"});
+          Refusal{RefusalCode::FormatUnsupported, "ONNX: sparse initializers not taken over"});
     if (field.number == kGraphNode) {
       Node& node = nodes.emplace_back(Node{.raw = field.raw});
       Fields parts(field.payload);
@@ -422,23 +421,24 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
           while (inner.next(item)) {
             if (item.number == kAttrGraph || item.number == kAttrGraphs)
               return std::unexpected(
-                  Refusal{RefusalCode::FormatUnsupported, "ONNX : graphes imbriqués non repris"});
+                  Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs not taken over"});
           }
         }
         if (!part.delimited) continue;
         if (part.number == kNodeInput) node.inputs.push_back(text_of(part.payload));
         if (part.number == kNodeOutput) node.outputs.push_back(text_of(part.payload));
       }
-      if (!parts.ok()) return malformed("ONNX : nœud malformé");
+      if (!parts.ok()) return malformed("ONNX: malformed node");
     } else if (field.number == kGraphInitializer) {
       auto tensor = read_tensor(field.payload);
       if (!tensor) return std::unexpected(std::move(tensor.error()));
       if (tensor->external)
-        return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX : poids externes non repris"});
+        return std::unexpected(
+            Refusal{RefusalCode::FormatUnsupported, "ONNX: external weights not taken over"});
       initializers.push_back({.raw = field.raw, .name = std::move(tensor->name)});
     }
   }
-  if (!fields.ok()) return malformed("ONNX : protobuf du graphe malformé");
+  if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
 
   std::unordered_map<std::string, std::size_t> producer;
   for (std::size_t i = 0; i < nodes.size(); ++i) {
@@ -468,13 +468,13 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
     } else {
       return std::unexpected(Refusal{
           RefusalCode::FieldMissing,
-          std::format("ONNX : « {} » n'est ni une entrée du morceau, ni une constante, ni produit", name)});
+          std::format("ONNX: \"{}\" is neither an input of the piece, nor a constant, nor produced", name)});
     }
   }
   for (const SplitTensor& tensor : outputs) {
     if (stops.contains(tensor.name) || !producer.contains(tensor.name))
-      return std::unexpected(Refusal{RefusalCode::FieldMissing,
-                                     std::format("ONNX : aucun nœud ne produit « {} »", tensor.name)});
+      return std::unexpected(
+          Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node produces \"{}\"", tensor.name)});
   }
 
   std::vector<std::byte> new_graph;

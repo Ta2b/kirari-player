@@ -108,7 +108,7 @@ std::optional<SeriesAnswer> SeriesCard::draw(std::int64_t now_us, float left, fl
     for (std::size_t i = 0; i < question_->candidates.size(); ++i) {
       const AniListSeries& one = question_->candidates[i];
       const ImVec2 at = ImGui::GetCursorScreenPos();
-      if (ImGui::Selectable(std::format("##saison{}", i).c_str(), i == picked_, 0, {inner, row})) {
+      if (ImGui::Selectable(std::format("##season{}", i).c_str(), i == picked_, 0, {inner, row})) {
         picked_ = i;
         choosing_ = false;
       }

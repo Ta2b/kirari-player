@@ -26,7 +26,7 @@ std::expected<void, Refusal> no_duplicate(const std::vector<T>& values, std::str
   for (std::size_t i = 0; i < values.size(); ++i) {
     for (std::size_t j = 0; j < i; ++j) {
       if (values[j] == values[i])
-        return refuse(RefusalCode::FieldOutOfRange, std::format("{}[{}] (doublon)", where, i));
+        return refuse(RefusalCode::FieldOutOfRange, std::format("{}[{}] (duplicate)", where, i));
     }
   }
   return {};

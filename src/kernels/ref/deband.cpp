@@ -25,7 +25,7 @@ float deband_rule(float value, float a, float b, float d, float e) {
 }
 
 Result<RgbImage> deband(const RgbImage& image) {
-  if (auto ok = check_rgb(image, "débandage"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_rgb(image, "debanding"); !ok) return std::unexpected(ok.error());
   const int w = image.width();
   const int h = image.height();
   RgbImage out(w, h);

@@ -79,14 +79,14 @@ std::string SpanReuse::summary() const {
   if (seen_ == 0 && reused_ == 0) return {};
   const double share = seen_ > 0 ? 100.0 * static_cast<double>(reused_) / static_cast<double>(seen_) : 0.0;
   std::string line = std::format(
-      "SPAN repris : {} sur {} images ({:.1f} %), série la plus longue {}, arrêts à la limite {}, à l'ancre "
-      "{}, images abîmées {}{}",
+      "SPAN reused: {} of {} frames ({:.1f} %), longest run {}, stops at the limit {}, at the anchor "
+      "{}, damaged frames {}{}",
       reused_, seen_, share, longest_, stopped_limit_, stopped_anchor_, corrupt_,
-      anchor_measure ? "" : " (sans mesure contre l'ancre : deux de suite au plus)");
+      anchor_measure ? "" : " (no measurement against the anchor: two in a row at most)");
   if (std::ranges::any_of(pairs_, [](std::uint64_t n) { return n > 0; }))
     line += std::format(
-        " ; paires par pire bloc (niveaux) : jusqu'à 0.7 {}, 1 {}, 1.5 {}, 2 {}, 3 {}, 5 {}, au-delà {}",
-        pairs_[0], pairs_[1], pairs_[2], pairs_[3], pairs_[4], pairs_[5], pairs_[6]);
+        "; pairs by worst block (levels): up to 0.7 {}, 1 {}, 1.5 {}, 2 {}, 3 {}, 5 {}, beyond {}", pairs_[0],
+        pairs_[1], pairs_[2], pairs_[3], pairs_[4], pairs_[5], pairs_[6]);
   return line;
 }
 

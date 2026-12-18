@@ -31,8 +31,9 @@ std::expected<Node, Refusal> read_node(Bytes bytes) {
       case 4:
         return read_string(field, node.op_type);
       case 5: {
-        if (field.wire != proto::WireType::Length) return proto::malformed("attribut : message attendu");
-        if (node.attributes.size() >= kMaxAttributes) return proto::malformed("trop d'attributs sur un nœud");
+        if (field.wire != proto::WireType::Length) return proto::malformed("attribute: message expected");
+        if (node.attributes.size() >= kMaxAttributes)
+          return proto::malformed("too many attributes on a node");
         auto attr = read_attribute(field.bytes);
         if (!attr) return std::unexpected(attr.error());
         node.attributes.push_back(std::move(*attr));
@@ -57,7 +58,7 @@ std::expected<void, Refusal> read_dimension(Bytes bytes, ValueInfo& info) {
       if (!dim) return std::unexpected(dim.error());
       // Some exports (RIFE 4.26) write -1 for a dynamic dimension: it stays unknown, like a dimension without
       // a value. Any other negative value is refused.
-      if (*dim < -1) return proto::malformed(std::format("{} : dimension {}", info.name, *dim));
+      if (*dim < -1) return proto::malformed(std::format("{}: dimension {}", info.name, *dim));
       value = *dim;
     } else if (field.number == 2) {
       return read_string(field, symbol);
@@ -68,7 +69,7 @@ std::expected<void, Refusal> read_dimension(Bytes bytes, ValueInfo& info) {
   // A rank beyond kMaxRank is refused at import: the decoder says so from the dimension that exceeds it,
   // without accumulating millions of empty dimensions.
   if (info.dims.size() >= kMaxRank)
-    return proto::malformed(std::format("{} : rang au-delà de {}", info.name, kMaxRank));
+    return proto::malformed(std::format("{}: rank beyond {}", info.name, kMaxRank));
   info.dims.push_back(value);
   info.symbols.push_back(value >= 0 ? std::string{} : (symbol.empty() ? std::string{"?"} : symbol));
   return {};
@@ -81,11 +82,11 @@ std::expected<void, Refusal> read_tensor_type(Bytes bytes, ValueInfo& info) {
       if (!type) return std::unexpected(type.error());
       info.elem_type = *type;
     } else if (field.number == 2) {
-      if (field.wire != proto::WireType::Length) return proto::malformed("forme : message attendu");
+      if (field.wire != proto::WireType::Length) return proto::malformed("shape: message expected");
       info.has_shape = true;
       return for_each_field(field.bytes, [&](const Field& dim) -> std::expected<void, Refusal> {
         if (dim.number != 1) return {};
-        if (dim.wire != proto::WireType::Length) return proto::malformed("dimension : message attendu");
+        if (dim.wire != proto::WireType::Length) return proto::malformed("dimension: message expected");
         return read_dimension(dim.bytes, info);
       });
     }
@@ -99,22 +100,22 @@ std::expected<ValueInfo, Refusal> read_value_info(Bytes bytes) {
   auto ok = for_each_field(bytes, [&](const Field& field) -> std::expected<void, Refusal> {
     if (field.number == 1) return read_string(field, info.name);
     if (field.number != 2) return {};
-    if (field.wire != proto::WireType::Length) return proto::malformed("type : message attendu");
+    if (field.wire != proto::WireType::Length) return proto::malformed("type: message expected");
     return for_each_field(field.bytes, [&](const Field& type) -> std::expected<void, Refusal> {
       if (type.number != 1) return {};
-      if (type.wire != proto::WireType::Length) return proto::malformed("type tenseur : message attendu");
+      if (type.wire != proto::WireType::Length) return proto::malformed("tensor type: message expected");
       tensor_type = true;
       return read_tensor_type(type.bytes, info);
     });
   });
   if (!ok) return std::unexpected(ok.error());
-  if (!tensor_type) return unsupported(std::format("{} : seules les entrées et sorties tenseurs", info.name));
+  if (!tensor_type) return unsupported(std::format("{}: only tensor inputs and outputs", info.name));
   return info;
 }
 
 std::expected<void, Refusal> push_value_info(const Field& field, std::vector<ValueInfo>& out) {
-  if (field.wire != proto::WireType::Length) return proto::malformed("ValueInfoProto : message attendu");
-  if (out.size() >= kMaxValueInfos) return proto::malformed("trop d'entrées ou de sorties");
+  if (field.wire != proto::WireType::Length) return proto::malformed("ValueInfoProto: message expected");
+  if (out.size() >= kMaxValueInfos) return proto::malformed("too many inputs or outputs");
   auto info = read_value_info(field.bytes);
   if (!info) return std::unexpected(info.error());
   out.push_back(std::move(*info));
@@ -126,8 +127,8 @@ std::expected<Graph, Refusal> read_graph(Bytes bytes) {
   auto ok = for_each_field(bytes, [&](const Field& field) -> std::expected<void, Refusal> {
     switch (field.number) {
       case 1: {
-        if (field.wire != proto::WireType::Length) return proto::malformed("nœud : message attendu");
-        if (graph.nodes.size() >= kMaxNodes) return proto::malformed("trop de nœuds");
+        if (field.wire != proto::WireType::Length) return proto::malformed("node: message expected");
+        if (graph.nodes.size() >= kMaxNodes) return proto::malformed("too many nodes");
         auto node = read_node(field.bytes);
         if (!node) return std::unexpected(node.error());
         graph.nodes.push_back(std::move(*node));
@@ -136,14 +137,14 @@ std::expected<Graph, Refusal> read_graph(Bytes bytes) {
       case 2:
         return read_string(field, graph.name);
       case 5:
-        if (graph.initializers.size() >= kMaxInitializers) return proto::malformed("trop d'initialiseurs");
+        if (graph.initializers.size() >= kMaxInitializers) return proto::malformed("too many initializers");
         return push_tensor(field, graph.initializers);
       case 11:
         return push_value_info(field, graph.inputs);
       case 12:
         return push_value_info(field, graph.outputs);
       case 15:
-        return unsupported("initialiseurs creux");
+        return unsupported("sparse initializers");
       default:
         return {};
     }
@@ -184,8 +185,8 @@ std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes) {
       case 3:
         return read_string(field, model.producer_version);
       case 7: {
-        if (field.wire != proto::WireType::Length) return proto::malformed("graphe : message attendu");
-        if (has_graph) return proto::malformed("plusieurs graphes");
+        if (field.wire != proto::WireType::Length) return proto::malformed("graph: message expected");
+        if (has_graph) return proto::malformed("several graphs");
         auto graph = read_graph(field.bytes);
         if (!graph) return std::unexpected(graph.error());
         model.graph = std::move(*graph);
@@ -193,8 +194,8 @@ std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes) {
         return {};
       }
       case 8: {
-        if (field.wire != proto::WireType::Length) return proto::malformed("opset : message attendu");
-        if (model.opsets.size() >= kMaxOpsets) return proto::malformed("trop de domaines d'opérateurs");
+        if (field.wire != proto::WireType::Length) return proto::malformed("opset: message expected");
+        if (model.opsets.size() >= kMaxOpsets) return proto::malformed("too many operator domains");
         auto opset = read_opset(field.bytes);
         if (!opset) return std::unexpected(opset.error());
         model.opsets.push_back(std::move(*opset));
@@ -205,7 +206,7 @@ std::expected<Model, Refusal> read_onnx(std::span<const std::byte> bytes) {
     }
   });
   if (!ok) return std::unexpected(ok.error());
-  if (!has_graph) return proto::malformed("ModelProto sans graphe");
+  if (!has_graph) return proto::malformed("ModelProto without a graph");
   return model;
 }
 

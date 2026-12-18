@@ -45,26 +45,26 @@ std::optional<GpuVendor> vendor_of(std::string_view key) {
 std::expected<TierTable, Refusal> parse_tier_table(std::string_view text) {
   toml::parse_result parsed = toml::parse(text);
   if (!parsed)
-    return refuse(std::string("gpu_tiers.toml mal formé : ") + std::string(parsed.error().description()));
+    return refuse(std::string("gpu_tiers.toml malformed: ") + std::string(parsed.error().description()));
   const toml::array* rules = parsed.table()["rules"].as_array();
-  if (rules == nullptr) return refuse("gpu_tiers.toml : `rules` manque");
+  if (rules == nullptr) return refuse("gpu_tiers.toml: `rules` missing");
   TierTable table;
   for (const toml::node& node : *rules) {
     const toml::table* row = node.as_table();
-    if (row == nullptr) return refuse("gpu_tiers.toml : une règle n'est pas une table");
+    if (row == nullptr) return refuse("gpu_tiers.toml: a rule is not a table");
     const auto vendor =
         vendor_of(row->get("vendor") != nullptr ? row->get("vendor")->value_or(std::string_view())
                                                 : std::string_view());
-    if (!vendor) return refuse("gpu_tiers.toml : fabricant inconnu (nvidia, amd, intel, apple)");
+    if (!vendor) return refuse("gpu_tiers.toml: unknown vendor (nvidia, amd, intel, apple)");
     const std::int64_t tier = row->get("tier") != nullptr ? row->get("tier")->value_or(std::int64_t{-1}) : -1;
-    if (tier < 0 || tier >= kTierCount) return refuse("gpu_tiers.toml : tranche hors de 0 à 4");
+    if (tier < 0 || tier >= kTierCount) return refuse("gpu_tiers.toml: tier outside 0 to 4");
     const toml::array* contains = row->get_as<toml::array>("contains");
-    if (contains == nullptr || contains->empty()) return refuse("gpu_tiers.toml : `contains` manque");
+    if (contains == nullptr || contains->empty()) return refuse("gpu_tiers.toml: `contains` missing");
     TierRule rule{.vendor = *vendor, .tier = static_cast<Tier>(tier)};
     for (const toml::node& part : *contains) {
       const auto text_part = part.value<std::string>();
       if (!text_part || text_part->empty())
-        return refuse("gpu_tiers.toml : `contains` n'accepte que du texte non vide");
+        return refuse("gpu_tiers.toml: `contains` only accepts non-empty text");
       rule.contains.push_back(normalized(*text_part));
     }
     rule.integrated = row->get("integrated") != nullptr && row->get("integrated")->value_or(false);

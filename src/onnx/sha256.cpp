@@ -68,8 +68,7 @@ std::string sha256_hex(std::string_view bytes) {
 
 std::expected<std::string, Refusal> sha256_file(const std::filesystem::path& file) {
   std::ifstream stream(file, std::ios::binary);
-  if (!stream)
-    return std::unexpected(Refusal{RefusalCode::CacheIo, "lecture impossible : " + core::to_utf8(file)});
+  if (!stream) return std::unexpected(Refusal{RefusalCode::CacheIo, "cannot read: " + core::to_utf8(file)});
   Sha256 hash;
   std::vector<char> buffer(1 << 16);
   while (stream) {
@@ -77,7 +76,7 @@ std::expected<std::string, Refusal> sha256_file(const std::filesystem::path& fil
     hash.update(std::string_view(buffer.data(), static_cast<std::size_t>(stream.gcount())));
   }
   if (stream.bad())
-    return std::unexpected(Refusal{RefusalCode::CacheIo, "lecture interrompue : " + core::to_utf8(file)});
+    return std::unexpected(Refusal{RefusalCode::CacheIo, "read interrupted: " + core::to_utf8(file)});
   return hash.hex();
 }
 

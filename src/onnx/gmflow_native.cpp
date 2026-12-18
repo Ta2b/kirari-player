@@ -23,7 +23,7 @@ namespace ir = lower::onnx;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "GMFlow natif : squelette non reconnu : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native GMFlow: backbone not recognized: " + std::move(detail)});
 }
 
 constexpr std::string_view kNodes = "/flownet/backbone/";
@@ -62,18 +62,18 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
   const std::vector<std::string> inputs =
       bias ? std::vector{input, weight_name, bias_name} : std::vector{input, weight_name};
   if (node->inputs != inputs || node->outputs.size() != 1)
-    return missing(std::format("{} : entrées ou sorties inattendues", node_name));
+    return missing(std::format("{}: unexpected inputs or outputs", node_name));
   if (const char* why = onnx_conv_problem(*node, kernel, stride, kernel / 2); why != nullptr)
-    return missing(
-        std::format("{} : {} hors de la {}×{} de pas {} attendue", node_name, why, kernel, kernel, stride));
+    return missing(std::format("{}: {} outside the expected {}×{} of stride {}", node_name, why, kernel,
+                               kernel, stride));
   const auto weight = model.constants.find(weight_name);
   if (weight == model.constants.end()) return missing("poids " + weight_name);
   const std::vector<std::int64_t>& d = weight->second->dims;
   if (d.size() != 4 || d[2] != kernel || d[3] != kernel || d[0] < 1 || d[1] < 1)
-    return missing(std::format("{} : poids {}×{} attendus", weight_name, kernel, kernel));
+    return missing(std::format("{}: {}×{} weights expected", weight_name, kernel, kernel));
   GmflowConv conv{.kernel = kernel, .cin = static_cast<int>(d[1]), .cout = static_cast<int>(d[0])};
   const auto count = static_cast<std::size_t>(d[0] * d[1] * kernel * kernel);
-  if (weight->second->floats.size() != count) return missing(weight_name + " : taille");
+  if (weight->second->floats.size() != count) return missing(weight_name + ": size");
   conv.weights = reorder(weight->second->floats, conv.cout, conv.cin, kernel);
   conv.bias.assign(static_cast<std::size_t>(conv.cout), 0.0F);
   if (bias) {
@@ -82,7 +82,7 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
       return missing("biais " + bias_name);
     conv.bias = b->second->floats;
   } else if (model.constants.contains(bias_name)) {
-    return missing(bias_name + " : biais inattendu");
+    return missing(bias_name + ": unexpected bias");
   }
   return conv;
 }
@@ -100,11 +100,11 @@ std::expected<float, Refusal> read_norm(const Model& model, const std::string& n
   const ir::Node* node = node_of(model, node_name, "InstanceNormalization");
   if (node == nullptr) return missing("InstanceNormalization " + node_name);
   if (node->inputs.size() != 3 || node->inputs[0] != input || node->outputs.size() != 1)
-    return missing(node_name + " : ne lit pas la convolution qui la précède");
+    return missing(node_name + ": does not read the convolution before it");
   constexpr float kOne = 1.0F, kZero = 0.0F;
   const auto n = static_cast<std::size_t>(channels);
   if (!constant_is(model, node->inputs[1], n, &kOne) || !constant_is(model, node->inputs[2], n, &kZero))
-    return missing(node_name + " : échelle ou décalage appris");
+    return missing(node_name + ": learned scale or shift");
   const ir::Attribute* eps = node->attribute("epsilon");
   return eps != nullptr ? eps->f : 1e-5F;
 }
@@ -245,7 +245,7 @@ std::expected<std::string, Refusal> conv_norm(Reader& r, const std::string& pref
   const std::string norm_name = prefix + std::string(norm_node);
   auto eps = read_norm(r.model, norm_name, conv_out, cout);
   if (!eps) return std::unexpected(std::move(eps.error()));
-  if (r.epsilon != 0.0F && *eps != r.epsilon) return missing(norm_name + " : ε différent des autres");
+  if (r.epsilon != 0.0F && *eps != r.epsilon) return missing(norm_name + ": ε different from the others");
   r.epsilon = *eps;
   out = r.plan.conv(r.plan.add_conv(std::move(*conv)), stride, read, true);
   return r.model.nodes.find(norm_name)->second->outputs[0];
@@ -275,11 +275,11 @@ std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
     skip_name = *n3;
     skip.relu = false;  // the shortcut has no Relu
   } else if (r.model.constants.contains(std::format("{}{}.weight", kWeights, ds_module))) {
-    return missing(module + " : raccourci inattendu");
+    return missing(module + ": unexpected shortcut");
   }
   const ir::Node* add = node_of(r.model, prefix + "Add", "Add");
   if (add == nullptr || add->inputs != std::vector{skip_name, h2} || add->outputs.size() != 1)
-    return missing(prefix + "Add : raccourci + bloc attendu");
+    return missing(prefix + "Add: shortcut + block expected");
   r.x_name = output_of(r.model, prefix + "relu_2/Relu", "Relu", add->outputs[0]);
   if (r.x_name.empty()) return missing(prefix + "relu_2/Relu");
   r.x = r.plan.end(y, skip);
@@ -289,7 +289,7 @@ std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
 std::expected<void, Refusal> read_all(Reader& r, GmflowBackbone& b) {
   ImageNorm norm;
   const std::string image = read_image(r.model, norm);
-  if (image.empty()) return missing("normalisation de l'image (/flownet/Sub, /flownet/Div, /flownet/Concat)");
+  if (image.empty()) return missing("frame normalization (/flownet/Sub, /flownet/Div, /flownet/Concat)");
   b.image = r.plan.tensor(0, 3);
   auto n = conv_norm(r, std::string(kNodes), "conv1/Conv", "norm1/InstanceNormalization", "conv1", false, 7,
                      2, image, {.tensor = b.image}, r.x);
@@ -330,11 +330,11 @@ struct Progress {
 };
 
 const char* read_problem(const GmflowBackbone& b, const Progress& p, const GmflowRead& r) {
-  if (r.tensor < 0 || r.tensor >= static_cast<int>(b.tensors.size())) return "tenseur lu";
-  if (!p.written[static_cast<std::size_t>(r.tensor)]) return "lit un tenseur pas encore écrit";
+  if (r.tensor < 0 || r.tensor >= static_cast<int>(b.tensors.size())) return "tensor read";
+  if (!p.written[static_cast<std::size_t>(r.tensor)]) return "reads a tensor not yet written";
   if (r.stats >= b.stats || (r.stats >= 0 && p.stats_of[static_cast<std::size_t>(r.stats)] != r.tensor))
-    return "statistiques pas encore faites, ou d'un autre tenseur";
-  if (r.stats < 0 && r.relu) return "Relu sans InstanceNorm";
+    return "statistics not done yet, or of another tensor";
+  if (r.stats < 0 && r.relu) return "Relu without InstanceNorm";
   return nullptr;
 }
 
@@ -348,7 +348,7 @@ bool weights_fit(const GmflowConv& c) {
 
 const char* stem_problem(const GmflowBackbone& b, const GmflowOp& op, const GmflowConv& c) {
   if (op.in.tensor != b.image || op.stride != 2 || c.cin != 3 || op.in.stats >= 0 || c.cout % 32 != 0)
-    return "la 7 × 7 ne lit que l'image, au pas 2, vers des canaux par 32";
+    return "the 7 × 7 only reads the frame, at stride 2, to channels by 32";
   return nullptr;
 }
 
@@ -360,14 +360,14 @@ const char* conv_op_problem(const GmflowBackbone& b, const GmflowOp& op) {
   if (!weights_fit(c)) return "poids";
   if (op.stride != 1 && op.stride != 2) return "pas";
   if (out.level != in.level + (op.stride == 2 ? 1 : 0) || out.channels != c.cout)
-    return "taille ou canaux de sortie";
-  if (c.cout % 16 != 0 || c.cout > kGmflowMaxChannels) return "canaux de sortie (par 16, 128 au plus)";
+    return "output size or channels";
+  if (c.cout % 16 != 0 || c.cout > kGmflowMaxChannels) return "output channels (by 16, 128 at most)";
   if (c.kernel == 7) return stem_problem(b, op, c);
-  if (op.in.tensor == b.image) return "l'image ne se lit qu'en 7 × 7";
-  if (c.kernel != 3 && c.kernel != 1) return "noyau (7 × 7, 3 × 3 ou 1 × 1)";
-  if (c.cin != in.channels || c.cin % 32 != 0) return "canaux d'entrée (par 32)";
+  if (op.in.tensor == b.image) return "the frame is only read in 7 × 7";
+  if (c.kernel != 3 && c.kernel != 1) return "kernel (7 × 7, 3 × 3 or 1 × 1)";
+  if (c.cin != in.channels || c.cin % 32 != 0) return "input channels (by 32)";
   if (op.in.stats >= 0 && (c.kernel != 3 || op.stride != 1))
-    return "normalisation à la lecture hors d'une 3 × 3 de pas 1";
+    return "normalization on read outside a 3 × 3 of stride 1";
   return nullptr;
 }
 
@@ -377,7 +377,7 @@ const char* end_op_problem(const GmflowBackbone& b, const GmflowOp& op) {
   const GmflowTensor& out = b.tensors[static_cast<std::size_t>(op.out)];
   if (out.level < 1 || in.level != out.level || skip.level != out.level || in.channels != out.channels ||
       skip.channels != out.channels || op.stats >= 0)
-    return "formes de la fin de bloc";
+    return "block end shapes";
   return nullptr;
 }
 
@@ -389,9 +389,9 @@ const char* op_problem(const GmflowBackbone& b, Progress& p, const GmflowOp& op)
   if (why != nullptr) return why;
   if (op.out < 0 || op.out >= static_cast<int>(b.tensors.size()) || op.out == b.image ||
       p.written[static_cast<std::size_t>(op.out)])
-    return "écrit un tenseur déjà écrit";
+    return "writes a tensor already written";
   if (op.stats >= b.stats || (op.stats >= 0 && p.stats_of[static_cast<std::size_t>(op.stats)] >= 0))
-    return "statistiques déjà faites";
+    return "statistics already done";
   why = end ? end_op_problem(b, op) : conv_op_problem(b, op);
   if (why != nullptr) return why;
   p.written[static_cast<std::size_t>(op.out)] = true;
@@ -445,24 +445,24 @@ std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(std::span<const std::by
   const ir::Node* features = node_of(model, "/flownet/transformer_1/Transpose_3", "Transpose");
   if (first_node == nullptr || first_node->inputs.empty() || flow == nullptr || flow->outputs.size() != 1 ||
       features == nullptr || features->outputs.size() != 1)
-    return missing("upsampler : flot ou caractéristiques au quart");
+    return missing("upsampler: flow or features at a quarter");
   const std::string& in = first_node->inputs.front();
   const auto producer = std::ranges::find_if(
       parsed->graph.nodes, [&](const ir::Node& node) { return node.outputs == std::vector{in}; });
   if (producer == parsed->graph.nodes.end() || producer->op_type != "Concat" ||
       producer->inputs != std::vector{flow->outputs.front(), features->outputs.front()})
-    return missing("upsampler : concaténation flot xy puis caractéristiques");
+    return missing("upsampler: concatenation flow xy then features");
   const ir::Attribute* axis = producer->attribute("axis");
-  if (axis == nullptr || axis->i != 1) return missing("upsampler : concaténation par canal");
+  if (axis == nullptr || axis->i != 1) return missing("upsampler: concatenation per channel");
   auto first = read_conv(model, first_name, "0", true, 3, 1, in, kPrefix);
   if (!first) return std::unexpected(std::move(first.error()));
-  if (first->cin != 130 || first->cout != 256) return missing("upsampler.0 : 130 → 256 canaux");
+  if (first->cin != 130 || first->cout != 256) return missing("upsampler.0: 130 → 256 channels");
   const std::string relu =
       output_of(model, "/flownet/upsampler/upsampler.1/Relu", "Relu", first_node->outputs.front());
-  if (relu.empty()) return missing("upsampler.1 : Relu attendue");
+  if (relu.empty()) return missing("upsampler.1: Relu expected");
   auto mask = read_conv(model, "/flownet/upsampler/upsampler.2/Conv", "2", true, 1, 1, relu, kPrefix);
   if (!mask) return std::unexpected(std::move(mask.error()));
-  if (mask->cin != 256 || mask->cout != 144) return missing("upsampler.2 : 256 → 144 canaux");
+  if (mask->cin != 256 || mask->cout != 144) return missing("upsampler.2: 256 → 144 channels");
   return GmflowUpsampler{.first = std::move(*first), .mask = std::move(*mask)};
 }
 
@@ -470,11 +470,11 @@ std::expected<void, Refusal> gmflow_backbone_check(const GmflowBackbone& b) {
   if (b.image < 0 || b.image >= static_cast<int>(b.tensors.size()) ||
       b.tensors[static_cast<std::size_t>(b.image)].level != 0 ||
       b.tensors[static_cast<std::size_t>(b.image)].channels != 3)
-    return missing("l'entrée n'est pas une image de trois plans");
+    return missing("the input is not a three-plane frame");
   if (b.stem_input != GmflowStemInput::kFolded) {
     for (std::size_t c = 0; c < b.pad.size(); ++c) {
       if (!std::isfinite(b.pad[c]) || !std::isfinite(b.deviation[c]) || !(b.deviation[c] > 0.F))
-        return missing("normalisation FP16 de l'image : moyenne ou écart");
+        return missing("FP16 frame normalization: mean or deviation");
     }
   }
   if (b.stats < 0 || !(b.epsilon > 0.0F)) return missing("InstanceNorm");
@@ -483,12 +483,11 @@ std::expected<void, Refusal> gmflow_backbone_check(const GmflowBackbone& b) {
   p.written[static_cast<std::size_t>(b.image)] = true;
   for (std::size_t i = 0; i < b.ops.size(); ++i) {
     if (const char* why = op_problem(b, p, b.ops[i]); why != nullptr)
-      return missing(std::format("opération {} : {}", i, why));
+      return missing(std::format("operation {}: {}", i, why));
   }
-  if (std::ranges::find(p.stats_of, -1) != p.stats_of.end())
-    return missing("une InstanceNorm n'est jamais faite");
+  if (std::ranges::find(p.stats_of, -1) != p.stats_of.end()) return missing("an InstanceNorm is never done");
   if (!output_is(b, p, b.quarter, 2) || !output_is(b, p, b.eighth, 3))
-    return missing("les sorties ne sont pas 128 caractéristiques au quart et au huitième");
+    return missing("the outputs are not 128 features at a quarter and an eighth");
   return {};
 }
 

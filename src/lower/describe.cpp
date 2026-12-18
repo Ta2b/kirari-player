@@ -36,7 +36,7 @@ std::string_view activation_name(Activation act) {
 std::string tensor_line(const Tensor& tensor) {
   // An activation's type and shape only exist after infer_shapes.
   if (tensor.kind == TensorKind::Activation && !tensor.known)
-    return std::format("{} (à inférer)", tensor.name);
+    return std::format("{} (to infer)", tensor.name);
   return std::format("{} {} {}{}", tensor.name, name(tensor.type), format_dims(tensor.dims),
                      tensor.layout == Layout::Nhwc16 ? " NHWC16" : "");
 }
@@ -48,9 +48,9 @@ std::string node_params(const Graph& graph, const Node& node) {
     std::string out = w.size() == 4 ? std::format("k{}x{} ", w[2], w[3]) : std::string{};
     out += std::format("s{}x{} g{}", conv->strides[0], conv->strides[1], conv->group);
     if (node.inputs.size() > kConvB && node.inputs[kConvB] != kNoTensor) out += " +biais";
-    if (conv->in_quant > 0.0F) out += std::format(" +entrée INT8 {}", conv->in_quant);
-    if (conv->out_quant > 0.0F) out += std::format(" +sortie INT8 {}", conv->out_quant);
-    if (conv->epilogue.residual) out += " +résiduel";
+    if (conv->in_quant > 0.0F) out += std::format(" +INT8 input {}", conv->in_quant);
+    if (conv->out_quant > 0.0F) out += std::format(" +INT8 output {}", conv->out_quant);
+    if (conv->epilogue.residual) out += " +residual";
     if (conv->epilogue.act != Activation::None)
       out += std::format(" +{}", activation_name(conv->epilogue.act));
     if (conv->epilogue.gate) out += " +porte";
@@ -64,12 +64,12 @@ std::string node_params(const Graph& graph, const Node& node) {
     return std::format("{} b{}", block->mode == BlockMode::Crd ? "CRD" : "DCR", block->blocksize);
   }
   if (const auto* grid = std::get_if<GridSampleAttrs>(&node.attrs)) {
-    return std::format("{} {}{}{}", grid->mode == GridMode::Bilinear ? "bilinéaire" : "proche",
+    return std::format("{} {}{}{}", grid->mode == GridMode::Bilinear ? "bilinear" : "proche",
                        grid->padding == GridPadding::Border ? "border" : "zeros",
-                       grid->align_corners ? " align_corners" : "", grid->grid_nchw ? " grille NCHW" : "");
+                       grid->align_corners ? " align_corners" : "", grid->grid_nchw ? " NCHW grid" : "");
   }
   if (const auto* resize = std::get_if<ResizeAttrs>(&node.attrs)) {
-    return resize->mode == ResizeMode::Linear ? "linéaire" : "proche";
+    return resize->mode == ResizeMode::Linear ? "linear" : "proche";
   }
   return "";
 }
@@ -79,8 +79,8 @@ std::string node_params(const Graph& graph, const Node& node) {
 std::string format_bytes(std::uint64_t bytes) {
   constexpr double kMib = 1024.0 * 1024.0;
   if (bytes < std::uint64_t{1024} * 1024)
-    return std::format("{:.1f} Kio", static_cast<double>(bytes) / 1024.0);
-  return std::format("{:.1f} Mio", static_cast<double>(bytes) / kMib);
+    return std::format("{:.1f} KiB", static_cast<double>(bytes) / 1024.0);
+  return std::format("{:.1f} MiB", static_cast<double>(bytes) / kMib);
 }
 
 std::string describe_ops(const Graph& graph) {
@@ -90,14 +90,13 @@ std::string describe_ops(const Graph& graph) {
   std::ranges::stable_sort(sorted, [](const auto& a, const auto& b) { return a.second > b.second; });
   std::string out;
   for (const auto& [op, count] : sorted) out += std::format("{}{} {}", out.empty() ? "" : ", ", op, count);
-  return out.empty() ? "aucun" : out;
+  return out.empty() ? "none" : out;
 }
 
 std::string describe_interface(const Graph& graph) {
   std::string out;
-  for (const TensorId id : graph.inputs) out += std::format("  entrée  {}\n", tensor_line(graph.tensors[id]));
-  for (const TensorId id : graph.outputs)
-    out += std::format("  sortie  {}\n", tensor_line(graph.tensors[id]));
+  for (const TensorId id : graph.inputs) out += std::format("  input  {}\n", tensor_line(graph.tensors[id]));
+  for (const TensorId id : graph.outputs) out += std::format("  output {}\n", tensor_line(graph.tensors[id]));
   return out;
 }
 
@@ -116,9 +115,9 @@ std::string describe_nodes(const Graph& graph) {
 
 std::string describe_stats(const PassStats& stats) {
   return std::format(
-      "  pliés {}, morts {}, sans effet {}, réarrangements {}, biais {}, INT8 repliés {}, résiduels {}, "
-      "activations {}, portes {}, DepthToSpace fondus {}, grilles repliées {}, ConvTranspose en Conv {}, "
-      "tenseurs NHWC16 {}\n",
+      "  folded {}, dead {}, no-op {}, rearrangements {}, biases {}, INT8 folded {}, residuals {}, "
+      "activations {}, gates {}, DepthToSpace fused {}, grids folded {}, ConvTranspose as Conv {}, "
+      "NHWC16 tensors {}\n",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
       stats.residuals, stats.activations, stats.gates, stats.spaces, stats.grid_transposes, stats.transposes,
       stats.nhwc);
@@ -126,7 +125,7 @@ std::string describe_stats(const PassStats& stats) {
 
 std::string describe_memory(const MemoryPlan& plan) {
   return std::format(
-      "  arène {} pour {} tampons (sans réutilisation : {})\n  constantes {}\n  entrées et sorties {}\n",
+      "  arena {} for {} buffers (without reuse: {})\n  constants {}\n  inputs and outputs {}\n",
       format_bytes(plan.arena_bytes), plan.allocations.size(), format_bytes(plan.unshared_bytes),
       format_bytes(plan.constant_bytes), format_bytes(plan.io_bytes));
 }

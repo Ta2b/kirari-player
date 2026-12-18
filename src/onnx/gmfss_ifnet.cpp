@@ -29,7 +29,7 @@ constexpr int kTailChannels = 24;  // ×2 PixelShuffle: four flow channels and t
 constexpr std::size_t kLayers = 11;
 
 std::unexpected<Refusal> unsupported(std::string detail) {
-  return refuse(RefusalCode::FormatUnsupported, "IFNet natif : " + std::move(detail));
+  return refuse(RefusalCode::FormatUnsupported, "native IFNet: " + std::move(detail));
 }
 
 bool inputs_match(const ir::Graph& graph, int height, int width) {
@@ -187,14 +187,14 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> read_block(std::span<const 
   const auto* tail = view.node(prefix + "lastconv/lastconv.0/ConvTranspose", "ConvTranspose");
   if (!ordinary(first, 3) || !ordinary(tail, 3) || !entry_matches(view, *first, prefix, shape) ||
       !tail_matches(view, *tail, prefix, shape))
-    return unsupported(std::format("frontières du bloc {}", block));
+    return unsupported(std::format("boundaries of block {}", block));
   const std::string conv = prefix + "conv";
   const std::string transpose = prefix + "lastconv/lastconv.0/";
   auto body = graph.nodes | std::views::filter([&](const ir::Node& node) {
                 return node.name.starts_with(conv) || node.name.starts_with(transpose);
               });
   if (!std::ranges::all_of(body, [&](const ir::Node& node) { return fp16_params(view, node); }))
-    return unsupported(std::format("opérateur ou poids non FP16 dans le bloc {}", block));
+    return unsupported(std::format("non-FP16 operator or weights in block {}", block));
 
   const int h = height / shape.reduce, w = width / shape.reduce;
   const SplitTensor input{.name = first->inputs[0], .dims = {1, shape.input, h, w}};
@@ -203,7 +203,7 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> read_block(std::span<const 
   if (!piece) return std::unexpected(std::move(piece.error()));
   auto layers = rife_native_layers(*piece);
   if (!layers) return std::unexpected(std::move(layers.error()));
-  if (!layers_match(*layers, shape)) return unsupported(std::format("couches du bloc {}", block));
+  if (!layers_match(*layers, shape)) return unsupported(std::format("layers of block {}", block));
   return layers;
 }
 
@@ -213,10 +213,10 @@ std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std:
                                                             int width) {
   // Two stride-2 convolutions after a reduction by 8: a grid that is a multiple of 32 is needed.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0)
-    return refuse(RefusalCode::ShapeInvalid, "IFNet natif : dimensions multiples de 32 attendues");
+    return refuse(RefusalCode::ShapeInvalid, "native IFNet: dimensions multiple of 32 expected");
   auto model = ir::read_onnx(ifnet);
   if (!model) return std::unexpected(std::move(model.error()));
-  if (!inputs_match(model->graph, height, width)) return unsupported("entrées/sortie de l'IFNet dérivé");
+  if (!inputs_match(model->graph, height, width)) return unsupported("inputs/output of the derived IFNet");
   const OnnxView view(*model);
   GmfssIfnetBlocks blocks;
   for (std::size_t b = 0; b < blocks.size(); ++b) {

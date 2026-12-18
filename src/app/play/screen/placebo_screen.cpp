@@ -451,7 +451,7 @@ void PlaceboScreen::Impl::note_slow_present(OutputSize out, const PresentSteps& 
       slow_presents, ms(steps.total_us), out.width, out.height, ms(resize_us),
       ms(steps.acquire_us - resize_us), recreated_now, ms(steps.render_us), ms(feedback_us),
       ms(steps.submit_us - feedback_us), ms(steps.swap_us),
-      pl_vulkan_swapchain_suboptimal(swapchain) ? ", suboptimale" : "");
+      pl_vulkan_swapchain_suboptimal(swapchain) ? ", suboptimal" : "");
 }
 
 namespace {

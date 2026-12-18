@@ -59,9 +59,9 @@ TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul"
   r.note_pair(10);
   r.note_pair(200);
   r.note_pair(1000);
-  CHECK(r.summary().starts_with("SPAN repris : 29 sur 37 images"));
-  CHECK(r.summary().contains("à l'ancre 1,"));
-  CHECK(r.summary().ends_with("jusqu'à 0.7 1, 1 1, 1.5 0, 2 0, 3 0, 5 1, au-delà 0"));
+  CHECK(r.summary().starts_with("SPAN reused: 29 of 37 frames"));
+  CHECK(r.summary().contains("at the anchor 1,"));
+  CHECK(r.summary().ends_with("up to 0.7 1, 1 1, 1.5 0, 2 0, 3 0, 5 1, beyond 0"));
   r.enabled = false;  // the replay rig
   CHECK(r.decide(with(still)) == ReuseKind::Compute);
 

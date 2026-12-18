@@ -257,43 +257,43 @@ double share(std::uint64_t part, std::uint64_t whole) {
 
 std::string SpanTiles::summary() const {
   if (!span_ || !enabled) return {};
-  if (!grid_.usable()) return "SPAN par tuiles : aucune, ce moteur ne calcule que l'image entière";
-  std::string line = std::format("SPAN par tuiles : {} images sur {} calculées ({:.1f} %)", tiled_, planned_,
+  if (!grid_.usable()) return "tiled SPAN: none, this engine only computes the whole frame";
+  std::string line = std::format("tiled SPAN: {} of {} frames computed ({:.1f} %)", tiled_, planned_,
                                  share(tiled_, planned_));
   if (tiled_ > 0)
-    line += std::format(", {:.1f} % des tuiles recalculées ({:.1f} % avec le halo)",
+    line += std::format(", {:.1f} % of the tiles recomputed ({:.1f} % with the halo)",
                         share(tiles_done_, tiles_seen_), share(tiles_wide_, tiles_seen_));
   std::string wide;
   if (too_wide_ > 0) {
     const std::uint64_t raw = wide_causes_[1] + wide_causes_[2];
     wide = std::format(
-        "région trop large ({:.1f} % des tuiles en cause, {:.1f} % de région, blocs {:.0f} %, "
-        "âge {:.0f} %)",
+        "region too wide ({:.1f} % of the tiles involved, {:.1f} % region, blocks {:.0f} %, "
+        "age {:.0f} %)",
         share(raw, wide_seen_), share(wide_region_, wide_seen_), share(wide_causes_[1], raw),
         share(wide_causes_[2], raw));
   }
   const auto stale = [this](TileStale why) { return stale_[static_cast<std::size_t>(why)]; };
   const std::array<std::pair<std::uint64_t, const char*>, 9> reasons{{
-      {no_measure_, "sans mesure des blocs"},
+      {no_measure_, "without block measurement"},
       {too_wide_, wide.c_str()},
-      {refused_, "refus du moteur"},
-      {stale(TileStale::Graded), "sortie d'avant gradée ou plaquée sur place"},
-      {stale(TileStale::Overwritten), "sortie d'avant écrasée (image créée, source sautée)"},
-      {stale(TileStale::Chain), "chaîne sans tuiles (export, YUV, TemporalFix, Smooth)"},
-      {stale(TileStale::Restart), "début, saut ou image abîmée"},
-      {recipe_, "entrée de SPAN changée"},
-      {refresh_, "rafraîchissement"},
+      {refused_, "engine refusal"},
+      {stale(TileStale::Graded), "previous output graded or plated in place"},
+      {stale(TileStale::Overwritten), "previous output overwritten (frame created, source skipped)"},
+      {stale(TileStale::Chain), "chain without tiles (export, YUV, TemporalFix, Smooth)"},
+      {stale(TileStale::Restart), "start, jump or damaged frame"},
+      {recipe_, "SPAN input changed"},
+      {refresh_, "refresh"},
   }};
   std::string whole;
   for (const auto& [count, why] : reasons) {
     if (count == 0) continue;
     whole += std::format("{}{} {}", whole.empty() ? "" : ", ", count, why);
   }
-  line += " ; images entières : " + (whole.empty() ? std::string("aucune") : whole);
+  line += "; whole frames: " + (whole.empty() ? std::string("none") : whole);
   if (checks_ > 0)
     line += std::format(
-        " ; contrôle sur {} images contre un calcul complet : pire bloc {:.2f} niveau, écart moyen {:.3f} "
-        "niveau au plus",
+        "; check on {} frames against a full computation: worst block {:.2f} level, mean gap {:.3f} "
+        "level at most",
         checks_, static_cast<double>(check_worst_) / 256.0, check_mean_);
   return line;
 }

@@ -83,7 +83,7 @@ Result<void> check_analysis_input(const RgbImage& rgb) {
   if (auto ok = check_rgb(rgb, "analyse"); !ok) return ok;
   const int w = rgb.width(), h = rgb.height();
   if (w < 2 || h < 2 || w > kMaxDimension || h > kMaxDimension)
-    return fail(ErrorCode::DimensionOutOfRange, std::format("analyse : image {}x{}", w, h));
+    return fail(ErrorCode::DimensionOutOfRange, std::format("analysis: frame {}x{}", w, h));
   return {};
 }
 

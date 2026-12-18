@@ -22,7 +22,7 @@ using Node = ir::Node;
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "GMFlow natif : attention non reconnue : " + std::move(detail)});
+      Refusal{RefusalCode::FieldMissing, "native GMFlow: attention not recognized: " + std::move(detail)});
 }
 
 constexpr std::string_view kLayers = "/flownet/transformer/layers.";
@@ -58,19 +58,19 @@ std::expected<Scale, Refusal> read_scale(const OnnxView& g, int index, float& ma
   const Node* split_w = g.node(s.top + "Div_1", "Div");
   const auto sh = operand(g, split_h), sw = operand(g, split_w);
   if (!sh || !sw || *sh != *sw || *sh < 1 || *sh > 64)
-    return missing(s.top + "Div : autant de fenêtres par côté en hauteur et en largeur");
+    return missing(s.top + "Div: as many windows per side in height and width");
   s.splits = static_cast<int>(*sh);
   const std::array<std::string, 2> window{split_h->outputs[0], split_w->outputs[0]};
   for (std::size_t axis = 0; axis < 2; ++axis) {
     const Node* half = g.node(s.top + (axis == 0 ? "Div_2" : "Div_3"), "Div");
     if (operand(g, half) != 2 || g.base(half->inputs[0]) != window[axis])
-      return missing(s.top + "Div_2, Div_3 : décalage d'une demi-fenêtre");
+      return missing(s.top + "Div_2, Div_3: half-window shift");
     s.shift[axis] = half->outputs[0];
   }
   float value = 0.F;
   if (const char* why = gmflow_mask_problem(g, s.top, window, s.shift, value); why != nullptr)
     return missing(s.top + why);
-  if (index == 1 && value != mask) return missing(s.top + " : masque différent du huitième");
+  if (index == 1 && value != mask) return missing(s.top + ": mask different from the eighth's");
   mask = value;
   s.mask = g.node(s.top + "Where_1", "Where")->outputs[0];
   return s;
@@ -105,19 +105,18 @@ bool sum_of(const OnnxView& g, std::string_view tensor, std::string_view what, b
 const char* roll_problem(const OnnxView& g, const Scale& s, const Node& concat, bool right, std::string& data,
                          int& axis) {
   std::int64_t ax = -1;
-  if (!concat_on(&concat, ax)) return "Concat du décalage";
+  if (!concat_on(&concat, ax)) return "shift Concat";
   const Node* a = g.producer(concat.inputs[0]);
   const Node* b = g.producer(concat.inputs[1]);
   if (a == nullptr || !two_slices(g, a, b, a->inputs.empty() ? "" : a->inputs[0], ax))
-    return "décalage : deux Slice de la même donnée sur l'axe du Concat";
+    return "shift: two Slices of the same data on the Concat axis";
   const std::string& shift = s.shift[static_cast<std::size_t>(ax - 1)];
   const std::string_view start = g.base(a->inputs[1]);
   const Node* sub = g.made_by(a->inputs[1], "Sub");
   const bool start_ok =
       right ? sub != nullptr && sub->inputs.size() == 2 && g.base(sub->inputs[1]) == shift : start == shift;
   if (!start_ok || !sum_of(g, a->inputs[2], start, false) || !sum_of(g, b->inputs[2], start, true))
-    return right ? "décalage de retour (taille moins le décalage de l'échelle)"
-                 : "décalage (celui de l'échelle)";
+    return right ? "return shift (size minus the scale's shift)" : "shift (the scale's)";
   data = a->inputs[0];
   axis = static_cast<int>(ax);
   return nullptr;
@@ -146,13 +145,13 @@ struct Path {
 
 const char* transpose_step(const OnnxView& g, const Scale& s, const Node& n, bool merge, Path& path) {
   const ir::Attribute* perm = n.attribute("perm");
-  if (perm == nullptr) return "Transpose sans perm";
+  if (perm == nullptr) return "Transpose without perm";
   if (perm->ints == std::vector<std::int64_t>{0, 2, 1}) {
     ++path.transposed;
     return nullptr;
   }
   if (perm->ints != std::vector<std::int64_t>{0, 1, 3, 2, 4, 5} || !windows_are(g, s, n, merge))
-    return "fenêtres (Transpose et Reshape de split_feature ou merge_splits, fenêtres de l'échelle)";
+    return "windows (Transpose and Reshape of split_feature or merge_splits, the scale's windows)";
   ++path.windows;
   return nullptr;
 }
@@ -162,22 +161,22 @@ const char* trace(const OnnxView& g, const Scale& s, std::string tensor, std::st
   for (int hops = 0; hops < 32; ++hops) {
     if (tensor == from) return nullptr;
     const Node* n = g.producer(tensor);
-    if (n == nullptr || n->inputs.empty()) return "chemin interrompu";
+    if (n == nullptr || n->inputs.empty()) return "path interrupted";
     if (n->op_type == "Concat") {
       int axis = 0;
       if (const char* why = roll_problem(g, s, *n, merge, tensor, axis); why != nullptr) return why;
-      if ((path.rolls & (1 << axis)) != 0) return "décalé deux fois sur le même axe";
+      if ((path.rolls & (1 << axis)) != 0) return "shifted twice on the same axis";
       path.rolls |= 1 << axis;
       continue;
     }
     if (n->op_type == "Transpose") {
       if (const char* why = transpose_step(g, s, *n, merge, path); why != nullptr) return why;
     } else if (n->op_type != "Reshape") {
-      return "opération inattendue entre la projection et l'attention";
+      return "unexpected operation between the projection and the attention";
     }
     tensor = n->inputs[0];
   }
-  return "chemin trop long";
+  return "path too long";
 }
 
 // A 128 → 128 projection without bias: MatMul name that reads input (empty: anything, returned in input),
@@ -185,12 +184,12 @@ const char* trace(const OnnxView& g, const Scale& s, std::string tensor, std::st
 const char* projection(const OnnxView& g, const std::string& name, std::string& input, std::string& output,
                        std::vector<float>& rows) {
   const Node* n = g.node(name, "MatMul");
-  if (n == nullptr || n->inputs.size() != 2 || n->outputs.size() != 1) return "MatMul absent";
-  if (!input.empty() && n->inputs[0] != input) return "ne lit pas le tenseur attendu";
+  if (n == nullptr || n->inputs.size() != 2 || n->outputs.size() != 1) return "MatMul missing";
+  if (!input.empty() && n->inputs[0] != input) return "does not read the expected tensor";
   const ir::Tensor* w = g.constant(n->inputs[1]);
   if (w == nullptr || w->dims != std::vector<std::int64_t>{kD, kD} ||
       w->floats.size() != static_cast<std::size_t>(kD) * kD)
-    return "poids 128 × 128 constants attendus";
+    return "constant 128 × 128 weights expected";
   for (std::size_t o = 0; o < kD; ++o)
     for (std::size_t i = 0; i < kD; ++i) rows.push_back(w->floats[i * kD + o]);
   input = n->inputs[0];
@@ -204,18 +203,18 @@ const char* scores_problem(const OnnxView& g, const Scale& s, const Node& softma
                            const std::string& q, bool& shifted) {
   const ir::Attribute* axis = softmax.attribute("axis");
   if (softmax.inputs.size() != 1 || (axis != nullptr && axis->i != -1 && axis->i != 2))
-    return "Softmax hors du dernier axe";
+    return "Softmax outside the last axis";
   const Node* div = g.producer(softmax.inputs[0]);
   shifted = div != nullptr && div->op_type == "Add";
   if (shifted) {
     const Node* tile = div->inputs.size() == 2 ? g.made_by(div->inputs[1], "Tile") : nullptr;
     const Node* expand = tile != nullptr ? g.made_by(tile->inputs[0], "Expand") : nullptr;
-    if (expand == nullptr || expand->inputs[0] != s.mask) return "masque des fenêtres décalées";
+    if (expand == nullptr || expand->inputs[0] != s.mask) return "mask of the shifted windows";
     div = g.producer(div->inputs[0]);
   }
   if (div == nullptr || div->op_type != "Div" || div->inputs.size() != 2 ||
       div->inputs[0] != scores.outputs[0])
-    return "scores divisés par √d";
+    return "scores divided by √d";
   const Node* pow = g.made_by(div->inputs[1], "Pow");
   const Node* gather =
       pow != nullptr && pow->inputs.size() == 2 ? g.made_by(pow->inputs[0], "Gather") : nullptr;
@@ -223,7 +222,7 @@ const char* scores_problem(const OnnxView& g, const Scale& s, const Node& softma
       gather != nullptr && gather->inputs.size() == 2 ? g.made_by(gather->inputs[0], "Shape") : nullptr;
   if (shape == nullptr || g.scalar(pow->inputs[1]) != 0.5F || g.integer(gather->inputs[1]) != 2 ||
       shape->inputs[0] != q)
-    return "facteur √d (Pow 0.5 des canaux de q)";
+    return "√d factor (Pow 0.5 of the channels of q)";
   return nullptr;
 }
 
@@ -233,7 +232,7 @@ const char* norm_problem(const OnnxView& g, const Node* ln, const std::string& m
                          const std::string& weights, GmflowAttentionLayer& layer, float& epsilon) {
   if (ln == nullptr || ln->inputs.size() != 3 || ln->outputs.empty() || ln->inputs[0] != merged ||
       ln->inputs[1] != weights + "norm1.weight" || ln->inputs[2] != weights + "norm1.bias")
-    return "norm1 : LayerNormalization de la fusion, poids par leurs noms";
+    return "norm1: LayerNormalization of the fusion, weights by their names";
   const ir::Attribute* axis = ln->attribute("axis");
   const ir::Attribute* stash = ln->attribute("stash_type");
   const ir::Attribute* eps = ln->attribute("epsilon");
@@ -241,9 +240,9 @@ const char* norm_problem(const OnnxView& g, const Node* ln, const std::string& m
   const ir::Tensor* beta = g.constant(ln->inputs[2]);
   if ((axis != nullptr && axis->i != -1) || (stash != nullptr && stash->i != 1) || gamma == nullptr ||
       beta == nullptr || gamma->floats.size() != kD || beta->floats.size() != kD)
-    return "norm1 : axe -1, statistiques en f32, 128 canaux";
+    return "norm1: axis -1, statistics in f32, 128 channels";
   const float e = eps != nullptr ? eps->f : 1e-5F;
-  if (!(e > 0.F) || (epsilon != 0.F && e != epsilon)) return "norm1 : ε différent des autres couches";
+  if (!(e > 0.F) || (epsilon != 0.F && e != epsilon)) return "norm1: ε different from the other layers";
   epsilon = e;
   layer.gamma = gamma->floats;
   layer.beta = beta->floats;
@@ -281,7 +280,7 @@ const char* core_problem(Reading& r, const Scale& s, const Names& n, const std::
   const Node* mix = r.g.node(n.core + "MatMul_1", "MatMul");
   if (scores == nullptr || softmax == nullptr || mix == nullptr || scores->inputs.size() != 2 ||
       mix->inputs.size() != 2 || mix->inputs[0] != softmax->outputs[0])
-    return "MatMul, Softmax, MatMul_1 de l'attention";
+    return "MatMul, Softmax, MatMul_1 of the attention";
   if (const char* why = scores_problem(r.g, s, *softmax, *scores, qkv[0], layer.shifted); why != nullptr)
     return why;
   const int rolls = layer.shifted ? 0b110 : 0;
@@ -292,12 +291,12 @@ const char* core_problem(Reading& r, const Scale& s, const Names& n, const std::
     if (const char* why = trace(r.g, s, paths[i].first, paths[i].second, false, path); why != nullptr)
       return why;
     if (path.windows != 1 || path.rolls != rolls || path.transposed != (i == 1 ? 1 : 0))
-      return "q, k, v : une découpe en fenêtres, kᵀ, décalés si la couche l'est";
+      return "q, k, v: one split into windows, kᵀ, shifted if the layer is";
   }
   Path back;
   if (const char* why = trace(r.g, s, merged_input, mix->outputs[0], true, back); why != nullptr) return why;
   if (back.windows != 1 || back.rolls != rolls || back.transposed != 0)
-    return "sortie de l'attention : fenêtres rassemblées, décalage rendu";
+    return "attention output: windows gathered, shift undone";
   return nullptr;
 }
 
@@ -314,14 +313,14 @@ std::expected<std::string, Refusal> read_layer(Reading& r, const Scale& s, int b
     const std::string name = std::format("{}{}{}/MatMul", n.module, kProj[i], n.suffix);
     std::string input = i == 0 ? src : target;
     if (const char* why = projection(r.g, name, input, out[i], layer.qkv); why != nullptr)
-      return missing(name + " : " + why);
+      return missing(name + ": " + why);
   }
   const std::string merge = n.module + "merge" + n.suffix + "/MatMul";
   std::string merge_in, merged;
   if (const char* why = projection(r.g, merge, merge_in, merged, layer.merge); why != nullptr)
-    return missing(merge + " : " + why);
+    return missing(merge + ": " + why);
   if (const char* why = core_problem(r, s, n, out, merge_in, layer); why != nullptr)
-    return missing(n.core + " : " + why);
+    return missing(n.core + ": " + why);
   const Node* ln = r.g.node(n.module + "norm1" + n.suffix + "/LayerNormalization", "LayerNormalization");
   if (const char* why = norm_problem(r.g, ln, merged, n.weights, layer, r.epsilon); why != nullptr)
     return missing(n.module + why);
@@ -333,10 +332,10 @@ std::expected<std::string, Refusal> read_layer(Reading& r, const Scale& s, int b
   const ir::Attribute* axis = next != nullptr ? next->attribute("axis") : nullptr;
   const std::vector<std::string> pair{src, ln->outputs[0]};
   if (!cross && (next == nullptr || next->op_type != "Add" || next->inputs != pair))
-    return missing(n.module + " : résiduel Add(source, norm1) attendu");
+    return missing(n.module + ": residual Add(source, norm1) expected");
   if (cross && (next == nullptr || next->op_type != "Concat" || next->inputs != pair || axis == nullptr ||
                 (axis->i != -1 && axis->i != 2)))
-    return missing(n.module + " : Concat(source, message) du MLP attendu");
+    return missing(n.module + ": MLP Concat(source, message) expected");
   return cross ? ln->outputs[0] : next->outputs[0];
 }
 
@@ -393,7 +392,7 @@ bool same_layer(const GmflowAttentionLayer& a, const GmflowAttentionLayer& b) {
 std::expected<void, Refusal> read_blocks(Reading& r, const Scale& s,
                                          std::vector<GmflowAttentionLayer>& layers) {
   const Node* input = r.g.node(s.top + "Concat_8", "Concat");
-  if (input == nullptr) return missing(s.top + "Concat_8 : l'entrée du transformeur");
+  if (input == nullptr) return missing(s.top + "Concat_8: the transformer input");
   std::string x = input->outputs[0];
   for (int b = 0; b < kGmflowBlocks; ++b) {
     std::array<GmflowAttentionLayer, 2> read;
@@ -403,20 +402,20 @@ std::expected<void, Refusal> read_blocks(Reading& r, const Scale& s,
         r.g.node(std::format("{}{}/cross_attn_ffn/k_proj{}/MatMul", kLayers, b, s.suffix), "MatMul");
     if (k == nullptr || k->inputs.empty() || !swapped(r.g, k->inputs[0], x, b))
       return missing(
-          std::format("bloc {} : la cross ne lit pas l'autre moitié du lot à l'entrée du bloc", b));
+          std::format("block {}: the cross does not read the other half of the batch at the block input", b));
     auto cross = read_layer(r, s, b, true, *self, k->inputs[0], read[1]);
     if (!cross) return std::unexpected(std::move(cross.error()));
-    if (read[0].shifted != read[1].shifted) return missing(std::format("bloc {} : décalages différents", b));
+    if (read[0].shifted != read[1].shifted) return missing(std::format("block {}: different shifts", b));
     for (std::size_t i = 0; i < 2; ++i) {
       const std::size_t at = 2 * static_cast<std::size_t>(b) + i;
       if (s.suffix.empty()) {
         layers.push_back(std::move(read[i]));
       } else if (!same_layer(layers[at], read[i])) {
-        return missing(std::format("couche {} : poids ou décalage différents d'une échelle à l'autre", at));
+        return missing(std::format("layer {}: weights or shift different from one scale to the other", at));
       }
     }
     x = block_output(r.g, s, b, *self);
-    if (x.empty()) return missing(std::format("bloc {} : sortie Add(source, norm2) attendue", b));
+    if (x.empty()) return missing(std::format("block {}: output Add(source, norm2) expected", b));
   }
   return {};
 }
