@@ -1,4 +1,4 @@
-// Codes d'erreur CUDA en refus nommés qui citent l'appel.
+// CUDA error codes as named refusals that cite the call.
 #pragma once
 
 #include <cstddef>
@@ -11,11 +11,10 @@
 
 namespace kirari::gpu::cuda {
 
-// Les erreurs que la documentation de CUDA décrit comme laissant le processus dans un état incohérent :
-// le contexte est perdu, toute suite d'appels CUDA échoue jusqu'à la fin du processus. A01-01 : un TDR de
-// Windows ou un Xid 79 (carte tombée du bus) rendent aussi cudaErrorUnknown (999),
-// cudaErrorDevicesUnavailable (46) ou cudaErrorExternalDevice (911) ; clear_error reconnaît en plus toute
-// erreur qui survit à sa lecture.
+// The errors that the CUDA documentation describes as leaving the process in an inconsistent state: the
+// context is lost, every following CUDA call fails until the process ends. A Windows TDR or an Xid 79 (card
+// fallen off the bus) also return cudaErrorUnknown (999), cudaErrorDevicesUnavailable (46) or
+// cudaErrorExternalDevice (911); clear_error also recognizes any error that survives being read.
 constexpr bool sticky(cudaError_t error) {
   switch (error) {
     case cudaErrorUnknown:
@@ -42,8 +41,8 @@ inline Refusal cuda_refusal(cudaError_t error, std::string_view call) {
   if (sticky(error))
     return Refusal{RefusalCode::DeviceLost, std::format("contexte CUDA perdu : relancer le lecteur ({} : {})",
                                                         call, cudaGetErrorName(error))};
-  // C31-04 : un pilote trop ancien pour le runtime CUDA du paquet ne se répare pas en réinstallant le moteur
-  // : SdkRejected, que l'écran dit « mettre à jour le pilote graphique ».
+  // A driver too old for the package's CUDA runtime is not fixed by reinstalling the engine: SdkRejected,
+  // which the screen shows as "update the graphics driver".
   if (error == cudaErrorInsufficientDriver)
     return Refusal{RefusalCode::SdkRejected,
                    std::format("{} : pilote NVIDIA trop ancien pour le CUDA du paquet ({})", call,
@@ -51,7 +50,7 @@ inline Refusal cuda_refusal(cudaError_t error, std::string_view call) {
   if (error == cudaErrorNoDevice)
     return Refusal{RefusalCode::DeviceUnavailable,
                    std::format("{} : aucune carte CUDA ({})", call, cudaGetErrorName(error))};
-  // A31-08 : la mémoire vidéo pleine (un jeu, un autre lecteur) se dit telle quelle à l'écran.
+  // Full video memory (a game, another player) is shown as such on screen.
   if (error == cudaErrorMemoryAllocation)
     return Refusal{RefusalCode::GpuMemoryExhausted,
                    std::format("{} : mémoire vidéo pleine ({})", call, cudaGetErrorName(error))};
@@ -59,9 +58,9 @@ inline Refusal cuda_refusal(cudaError_t error, std::string_view call) {
                  std::format("{} : {} ({})", call, cudaGetErrorName(error), cudaGetErrorString(error))};
 }
 
-// Lit et efface l'erreur en attente, sauf une erreur collante, qui ne s'efface pas : elle est rendue
-// (cudaSuccess sinon). Une erreur que la lecture n'efface pas (rendue de nouveau aussitôt) est collante quel
-// que soit son code (A01-01) : elle est rendue elle aussi.
+// Reads and clears the pending error, except a sticky error, which does not clear: it is returned
+// (cudaSuccess otherwise). An error that reading does not clear (returned again at once) is sticky whatever
+// its code: it is returned too.
 inline cudaError_t clear_error() {
   const cudaError_t error = cudaGetLastError();
   if (error == cudaSuccess || sticky(error)) return error;
@@ -69,8 +68,8 @@ inline cudaError_t clear_error() {
   return again == error ? error : cudaSuccess;
 }
 
-// Le refus d'une erreur lue par clear_error : un appareil perdu pour un code de la liste comme pour une
-// erreur qui a survécu à sa lecture.
+// The refusal of an error read by clear_error: a lost device for a code of the list as for an error that
+// survived being read.
 inline Refusal lost_refusal(cudaError_t error, std::string_view call) {
   if (sticky(error)) return cuda_refusal(error, call);
   return Refusal{RefusalCode::DeviceLost, std::format("contexte CUDA perdu : relancer le lecteur ({} : {}, "
@@ -83,15 +82,15 @@ inline std::expected<void, Refusal> cuda_check(cudaError_t error, std::string_vi
   return std::unexpected(cuda_refusal(error, call));
 }
 
-// À l'échec d'un essai, conserver le code collant initial avant de lire l'état du runtime.
+// When a trial fails, keep the initial sticky code before reading the runtime state.
 inline Refusal trial_cuda_refusal(cudaError_t error, std::string_view call) {
   if (sticky(error)) return cuda_refusal(error, call);
   if (const auto lost = clear_error(); lost != cudaSuccess) return lost_refusal(lost, call);
   return cuda_refusal(error, call);
 }
 
-// Fin obligatoire d'un essai temporaire avant libération des poids, tampons et graphes. Un flux qui
-// n'a pas prouvé sa fin interdit la réutilisation du backend partagé, même avec un code non collant.
+// Mandatory end of a temporary trial before releasing weights, buffers and graphs. A stream that has not
+// proven its end forbids reusing the shared backend, even with a non-sticky code.
 inline std::expected<void, Refusal> trial_drain_result(cudaError_t drained, std::string_view call) {
   if (sticky(drained)) return std::unexpected(cuda_refusal(drained, call));
   if (const auto lost = clear_error(); lost != cudaSuccess) return std::unexpected(lost_refusal(lost, call));
@@ -106,14 +105,14 @@ inline std::expected<void, Refusal> drain_trial(cudaStream_t stream, std::string
                            : trial_drain_result(cudaStreamSynchronize(stream), call);
 }
 
-// L'essai partage la zone des autres voies ; avant de l'écrire, leur fin doit aussi être prouvée.
+// The trial shares the area of the other lanes; before writing it, their end must be proven too.
 inline std::expected<void, Refusal> drain_trial_device(std::string_view call) {
   return trial_drain_result(cudaDeviceSynchronize(), call);
 }
 
-// Emplacement de relecture (device, host, done) : prend chaque morceau qui manque encore. Un échec
-// partiel (mémoire épinglée refusée une fois) laisse les morceaux pris et reprend les autres au ticket
-// suivant, au lieu de garder un emplacement à moitié prêt pour toute la séance (A01-04).
+// Read-back slot (device, host, done): takes each piece still missing. A partial failure (pinned memory
+// refused once) keeps the pieces taken and retries the others at the next ticket, instead of keeping a
+// half-ready slot for the whole session.
 template <typename Slot>
 std::expected<void, Refusal> reserve_readback(Slot& slot, std::size_t bytes) {
   if (slot.device == nullptr) {

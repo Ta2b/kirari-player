@@ -1,9 +1,9 @@
-// Sections : Attention ; Backbone ; Agrandissement convexe ; MLP ; Propagation ; Transformer.
+// Sections: Attention; Backbone; Convex upsampling; MLP; Propagation; Transformer.
 //
-// Les couches d'attention du transformeur de GMFlow natif (docs/engines.md, PR 2) : une couche du plan
-// de onnx/gmflow_attention.h exécutée par les noyaux de nets/gmflow/attention.cuh (la GEMM QKV, puis
-// l'attention fondue avec la fusion, la LayerNorm et le résiduel). GmflowTransformerNet l'enchaîne avec le
-// MLP pour le flot de la paire (pair_flow_net.h). Sans std::expected, car nvcc lit cet en-tête en C++20.
+// The attention layers of native GMFlow's transformer (docs/engines.md): a layer of the plan of
+// onnx/gmflow_attention.h run by the kernels of nets/gmflow/attention.cuh (the QKV GEMM, then the attention
+// fused with the merge, the LayerNorm and the residual). GmflowTransformerNet chains it with the MLP for the
+// pair's flow (pair_flow_net.h). Without std::expected, because nvcc reads this header in C++20.
 
 #pragma once
 
@@ -26,19 +26,19 @@ namespace kirari::gpu::cuda {
 class GmflowAttentionNet {
  public:
   virtual ~GmflowAttentionNet() = default;
-  // Une échelle du transformeur : scale 0 (le huitième) ou 1 (le quart), batch images de height × width
-  // jetons (le lot de GMFlow : 2 au huitième, 4 au quart), coupées en fenêtres de splits[scale] par côté.
-  // Sommes des GEMM (QKV, fusion) et de l'attention en f32. Rien et error rempli si la grille ne se coupe pas
-  // en fenêtres égales, si le lot est impair ou si la mémoire manque.
+  // One scale of the transformer: scale 0 (the eighth) or 1 (the quarter), batch frames of height × width
+  // tokens (GMFlow's batch: 2 at the eighth, 4 at the quarter), cut into windows of splits[scale] per side.
+  // Sums of the GEMMs (QKV, merge) and of the attention in f32. Nothing, and error filled, if the grid does
+  // not cut into equal windows, if the batch is odd or if memory runs out.
   static std::unique_ptr<GmflowAttentionNet> create(const onnx::GmflowAttention& attention, int scale,
                                                     int batch, int height, int width, std::string& error,
                                                     bool fast = false);
-  // Le tampon de q, k, v : [batch][height · width][384] FP16.
+  // The buffer of q, k, v: [batch][height · width][384] FP16.
   virtual std::int64_t workspace_bytes() const = 0;
-  // La couche layer (0 à 11) : query et keys [batch][height · width][128] FP16, out de même (distinct des
-  // deux), alignés sur 16 octets (sinon cudaErrorInvalidValue). Self : keys = query, out = query + LN. Cross
-  // : keys est l'entrée du bloc (k et v lus dans l'autre moitié du lot), out = LN, le message du MLP.
-  // Capturable dans un graphe CUDA.
+  // The layer layer (0 to 11): query and keys [batch][height · width][128] FP16, out likewise (distinct from
+  // both), aligned on 16 bytes (otherwise cudaErrorInvalidValue). Self: keys = query, out = query + LN.
+  // Cross: keys is the block's input (k and v read from the other half of the batch), out = LN, the MLP's
+  // message. Capturable in a CUDA graph.
   virtual cudaError_t run_layer(cudaStream_t stream, int layer, const void* query, const void* keys,
                                 void* out) const = 0;
 };
@@ -47,42 +47,41 @@ class GmflowAttentionNet {
 
 // --- Backbone ---
 
-// Le squelette CNN de GMFlow natif (docs/engines.md) : le plan de onnx/gmflow_backbone.h exécuté à la
-// lettre par les noyaux de nets/gmflow/backbone.cuh, sur les deux images de GMFlow en lot. Le trident
-// réutilise la convolution au quart lorsque les deux branches partagent exactement les mêmes poids.
-// Sans std::expected, car nvcc lit cet en-tête en C++20.
+// The CNN backbone of native GMFlow (docs/engines.md): the plan of onnx/gmflow_backbone.h run to the letter
+// by the kernels of nets/gmflow/backbone.cuh, on GMFlow's two frames as a batch. The trident reuses the
+// quarter convolution when both branches share exactly the same weights. Without std::expected, because nvcc
+// reads this header in C++20.
 
 namespace kirari::gpu::cuda {
 
-// Les deux sorties, 128 caractéristiques NHWC FP16 par pixel : le trident de pas 1 au quart
-// (2 × height/4 × width/4 × 128) et de pas 2 au huitième (2 × height/8 × width/8 × 128), sans la position.
+// The two outputs, 128 NHWC FP16 features per pixel: the stride-1 trident at the quarter (2 × height/4 ×
+// width/4 × 128) and the stride-2 one at the eighth (2 × height/8 × width/8 × 128), without the position.
 struct GmflowFeatures {
   void* quarter = nullptr;
   void* eighth = nullptr;
-  bool quarter_swapped = false;      // au quart seulement, ordre physique B, A si vrai
-  bool eighth_from_quarter = false;  // le consommateur lira directement les centres pairs du quart
+  bool quarter_swapped = false;      // quarter only, physical order B, A if true
+  bool eighth_from_quarter = false;  // the consumer will read the even centres of the quarter directly
 };
 
 class GmflowBackboneNet {
  public:
   virtual ~GmflowBackboneNet() = default;
-  // height × width : la taille des images de GMFlow (la moitié de la paire au flot entier, son quart au
-  // demi-flot), multiples de 32. Sommes des convolutions et des statistiques en f32. Les tenseurs sont placés
-  // une fois dans une zone allouée ici (deux qui vivent ensemble ne se recouvrent pas). Rien et error rempli
-  // si le plan sort de ce que les noyaux font, ou si la mémoire manque.
+  // height × width: the size of GMFlow's frames (half the pair for the full flow, its quarter for the half
+  // flow), multiples of 32. Sums of the convolutions and of the statistics in f32. The tensors are placed
+  // once in an area allocated here (two that live together do not overlap). Nothing, and error filled, if the
+  // plan goes beyond what the kernels do, or if memory runs out.
   static std::unique_ptr<GmflowBackboneNet> create(const onnx::GmflowBackbone& backbone, int height,
                                                    int width, std::string& error);
   virtual std::int64_t workspace_bytes() const = 0;
-  // images : les deux images, trois plans FP16 de height × width chacune dans [0, 1], l'image 0 puis l'image
-  // 1 (la normalisation se fait à la lecture). Les statistiques sont reconstruites dans un ordre fixe à
-  // chaque convolution normalisée. Les opérations sont capturables dans un graphe CUDA.
-  // Avec reuse_left, l'ancien côté droit doit être intact dans out.quarter, à l'adresse indiquée
-  // par quarter_swapped. Le noyau échange alors les rôles des deux emplacements sans copier.
-  // La sortie indique dans eighth_from_quarter si le trident au huitième se lit depuis quarter.
-  // Sinon le huitième est calculé en ordre logique A, B dans sa propre zone.
+  // images: the two frames, three FP16 planes of height × width each in [0, 1], frame 0 then frame 1
+  // (normalization is done when reading). The statistics are rebuilt in a fixed order at each normalized
+  // convolution. The operations can be captured in a CUDA graph. With reuse_left, the old right side must be
+  // intact in out.quarter, at the address given by quarter_swapped. The kernel then swaps the roles of the
+  // two slots without copying. The output says in eighth_from_quarter whether the eighth trident is read from
+  // quarter. Otherwise the eighth is computed in logical order A, B in its own area.
   virtual cudaError_t run(cudaStream_t stream, const void* images, GmflowFeatures& out,
                           bool reuse_left = false) const = 0;
-  // Vrai si le huitième se tire du quart : seul ce cas reprend le côté gauche (reuse_left).
+  // True if the eighth is drawn from the quarter: only this case reuses the left side (reuse_left).
   virtual bool decimates() const = 0;
 };
 
@@ -90,7 +89,7 @@ class GmflowBackboneNet {
 
 // --- Agrandissement convexe ---
 
-// Masque appris (3 × 3, Relu, 1 × 1) et agrandissement convexe ×4 de GMFlow natif.
+// Learned mask (3 × 3, Relu, 1 × 1) and ×4 convex upsampling of native GMFlow.
 
 namespace kirari::gpu::cuda {
 
@@ -100,9 +99,9 @@ class GmflowConvexNet {
   static std::unique_ptr<GmflowConvexNet> create(const onnx::GmflowUpsampler& weights, int height, int width,
                                                  std::string& error);
   virtual std::int64_t workspace_bytes() const = 0;
-  // Au quart : features [2][H*W][128] FP16, flow [2][H*W][2] FP32 (xy). Résultat [2][2][4H][4W] FP32
-  // planaire. Les quatre tampons sont distincts, workspace et features alignés à 16 octets.
-  // Capture de graphe CUDA possible.
+  // At the quarter: features [2][H*W][128] FP16, flow [2][H*W][2] FP32 (xy). Result [2][2][4H][4W] planar
+  // FP32. The four buffers are distinct, workspace and features aligned on 16 bytes. CUDA graph capture
+  // possible.
   virtual cudaError_t run(cudaStream_t stream, const void* features, const float* flow, void* workspace,
                           float* output) const = 0;
 };
@@ -111,32 +110,30 @@ class GmflowConvexNet {
 
 // --- MLP ---
 
-// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif
-// (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : les couches de
-// onnx/gmflow_mlp_plan.h
-// exécutées par le noyau de nets/gmflow/mlp.cuh, enchaîné par GmflowTransformerNet ;
-// tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp le chronomètre. Sans std::expected, car nvcc lit cet en-tête en
-// C++20.
+// The fused MLP of the cross-attention layers of native GMFlow's transformer (docs/engines.md): the layers of
+// onnx/gmflow_mlp_plan.h run by the kernel of nets/gmflow/mlp.cuh, chained by GmflowTransformerNet;
+// tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp times it. Without std::expected, because nvcc reads this header
+// in C++20.
 
 namespace kirari::gpu::cuda {
 
-// Le bloc du noyau : 64 jetons (4 warps, deux blocs par SM, 45 Ko de mémoire partagée, toute carte) ou 128 (8
-// warps, un bloc par SM, 78 Ko : pas sur Turing). Le quart rapide du demi-flot sur Ada peut utiliser
-// 96 jetons. Ses dernières sommes FP32 et ses tailles partielles utilisent le bloc de 64 jetons.
+// The kernel's block: 64 tokens (4 warps, two blocks per SM, 45 KB of shared memory, any card) or 128 (8
+// warps, one block per SM, 78 KB: not on Turing). The fast quarter of the half flow on Ada can use 96 tokens.
+// Its last FP32 sums and its partial sizes use the 64-token block.
 enum class GmflowMlpBlock : int { k64 = 4, k96Fast = 6, k128 = 8 };
 
 class GmflowMlpNet {
  public:
   virtual ~GmflowMlpNet() = default;
-  // max_tokens : le plus de jetons d'un lancement (lot × hauteur × largeur de l'échelle). Sommes en f32. Rien
-  // et error rempli si le MLP sort de ce que le noyau fait, si la carte n'a pas la mémoire partagée du bloc,
-  // ou si la mémoire manque.
+  // max_tokens: the most tokens of a launch (batch × height × width of the scale). Sums in f32. Nothing, and
+  // error filled, if the MLP goes beyond what the kernel does, if the card lacks the block's shared memory,
+  // or if memory runs out.
   static std::unique_ptr<GmflowMlpNet> create(const onnx::GmflowMlp& mlp, long max_tokens,
                                               GmflowMlpBlock block, std::string& error, bool fast = false);
   virtual std::int64_t workspace_bytes() const = 0;
-  // La couche layer sur tokens jetons, x, message et out en [tokens][128] FP16 alignés sur 16 octets (sinon
-  // cudaErrorInvalidValue) :
-  // out = x + LayerNorm(W2 · GELU(W1 · [x, message])). out peut être x. Capturable dans un graphe CUDA.
+  // The layer layer over tokens tokens, x, message and out as [tokens][128] FP16 aligned on 16 bytes
+  // (otherwise cudaErrorInvalidValue): out = x + LayerNorm(W2 · GELU(W1 · [x, message])). out can be x.
+  // Capturable in a CUDA graph.
   virtual cudaError_t run(cudaStream_t stream, int layer, const void* x, const void* message, void* out,
                           long tokens) const = 0;
 };
@@ -145,7 +142,7 @@ class GmflowMlpNet {
 
 // --- Propagation ---
 
-// Les projections de la propagation de GMFlow, exécutées par la GEMM du transformeur.
+// The projections of GMFlow's propagation, run by the transformer's GEMM.
 
 namespace kirari::gpu::cuda {
 
@@ -155,8 +152,8 @@ class GmflowPropagationNet {
   static std::unique_ptr<GmflowPropagationNet> create(const onnx::GmflowPropagation& weights,
                                                       std::string& error);
 
-  // [2][pixels][128] FP16, régions distinctes et alignées sur 16 octets. Sommes et biais en FP32.
-  // En global les clés lisent les requêtes projetées. En local elles lisent les mêmes caractéristiques.
+  // [2][pixels][128] FP16, distinct regions aligned on 16 bytes. Sums and biases in FP32. In global mode the
+  // keys read the projected queries. In local mode they read the same features.
   virtual cudaError_t project(cudaStream_t stream, const void* features, long pixels, bool global,
                               void* query, void* keys) const = 0;
 };
@@ -165,27 +162,24 @@ class GmflowPropagationNet {
 
 // --- Transformer ---
 
-// Les six blocs du transformeur de GMFlow à une échelle (docs/engines.md).
+// The six blocks of GMFlow's transformer at one scale (docs/engines.md).
 
 namespace kirari::gpu::cuda {
 
 class GmflowTransformerNet {
  public:
-  // 0 : huitième (lot 2), 1 : quart (lot 4). Les deux plans proviennent de la
-  // même paire ONNX.
+  // 0: eighth (batch 2), 1: quarter (batch 4). Both plans come from the same ONNX pair.
   static std::unique_ptr<GmflowTransformerNet> create(const onnx::GmflowAttention& attention,
                                                       const onnx::GmflowMlp& mlp, int scale, int height,
                                                       int width, GmflowMlpBlock block, std::string& error,
                                                       bool fast = false);
 
-  // Deux tenseurs de jetons FP16, en plus des allocations propres à l'attention
-  // et au MLP.
+  // Two FP16 token tensors, in addition to the allocations specific to the attention and the MLP.
   std::size_t scratch_bytes() const { return 2 * token_bytes_; }
 
-  // in et out : [lot][hauteur][largeur][128] FP16. L'entrée contient déjà les
-  // positions et, au quart, les caractéristiques déformées. in, out et scratch
-  // sont distincts, alignés sur 16 octets. Une instance par voie. Les
-  // lancements sont capturables dans un graphe CUDA.
+  // in and out: [batch][height][width][128] FP16. The input already holds the positions and, at the quarter,
+  // the warped features. in, out and scratch are distinct, aligned on 16 bytes. One instance per lane. The
+  // launches can be captured in a CUDA graph.
   cudaError_t run(cudaStream_t stream, const void* in, void* out, void* scratch) const;
 
  private:

@@ -1,12 +1,12 @@
-// Sections : Façade ; Corps par largeur.
+// Sections: Facade; Body by width.
 //
-// Le SPAN entier par nos noyaux, vu de l'extérieur : le FP16 natif (nets/span/native16.cu). Dégroupage,
-// conv_1, les blocs SPAB, conv_cat, to_pixel (DepthToSpace fondu à son épilogue), lancés l'un après l'autre
-// sur le flux donné.
-// Entrée 1×3×H×W et sortie 1×3×2H×2W en FP16 NCHW, comme le SPAN en ONNX.
+// The integer SPAN through our kernels, seen from outside: the native FP16 (nets/span/native16.cu).
+// Unshuffle, conv_1, the SPAB blocks, conv_cat, to_pixel (DepthToSpace fused into its epilogue), launched one
+// after the other on the given stream. Input 1×3×H×W and output 1×3×2H×2W in FP16 NCHW, like the SPAN in
+// ONNX.
 //
-// Cette interface n'emploie ni std::expected ni <format> : nvcc (EDG) ne les lit pas, et le .cu qui
-// l'implémente est compilé par lui. nets/span/engine.cpp la convertit en Refusal.
+// This interface uses neither std::expected nor <format>: nvcc (EDG) does not read them, and the .cu that
+// implements it is compiled by it. nets/span/engine.cpp converts it into a Refusal.
 
 #pragma once
 
@@ -18,25 +18,24 @@
 #include "gpu/nvidia/io/ring_surface.h"
 #include "kernels/spec/span_tiles.h"
 
-// --- Façade ---
+// --- Facade ---
 
 namespace kirari::gpu::cuda {
 
-// Une convolution vue sans copie : poids FP16 (motifs binaires) rangés [sortie][ligne][colonne][entrée],
-// biais f32.
+// A convolution seen without a copy: FP16 weights (bit patterns) stored [output][row][column][input], f32
+// biases.
 struct SpanFp8ConvView {
   const std::uint16_t* weights = nullptr;
   const float* bias = nullptr;
 };
 
-// Les sommes du SPAN FP16 natif (nets/span/native.cuh, Acc) : en f16 ; en f32, au débit moitié des
-// tensor cores des GeForce. Les sommes promues (16 produits en f16 par mma, total en f32) ont perdu au banc
-// (docs/decisions.md).
+// The sums of the native FP16 SPAN (nets/span/native.cuh, Acc): in f16; in f32, at half the tensor core
+// throughput of GeForce cards. Promoted sums (16 products in f16 per mma, total in f32) lost on the bench.
 enum class SpanNativeSums : std::uint8_t { F16, F32 };
-// Poids partagés du FP16 natif (SpanFp8Weights::shared_weights) : Auto les prend à 48 canaux seulement.
+// Shared weights of the native FP16 (SpanFp8Weights::shared_weights): Auto only takes them at 48 channels.
 enum class SpanSharedWeights : std::uint8_t { Auto, On, Off };
-// Winograd du FP16 natif : On force F(2×2, 3×3) et Vertical la transformée par paires de lignes.
-// Auto laisse le choix au chargement de SpanFp8Engine.
+// Winograd of the native FP16: On forces F(2×2, 3×3) and Vertical the transform by pairs of rows. Auto leaves
+// the choice to SpanFp8Engine at load time.
 enum class SpanWinograd : std::uint8_t {
   Auto,
   On,
@@ -57,48 +56,45 @@ inline bool span_ada_device() {
   return props.major == 8 && props.minor == 9;
 }
 
-// Le contenu d'un gpu/span_fp8/package.h, sans ses vecteurs. Les pointeurs ne servent que pendant create().
+// The content of a gpu/span_fp8/package.h, without its vectors. The pointers only serve during create().
 struct SpanFp8Weights {
   static constexpr int kBlocks = 8;
-  int blocks = kBlocks;  // 2 à kBlocks (étape 3.2c : le b5f48 en a 5)
+  int blocks = kBlocks;  // 2 to kBlocks (the b5f48 has 5)
   SpanFp8ConvView first;
   SpanFp8ConvView conv[kBlocks][3];
   SpanFp8ConvView attention[kBlocks];
   SpanFp8ConvView concat;
   SpanFp8ConvView pixel;
-  // Canaux réels du modèle (span_fp8::Package::real_channels) : 64, ou 48 pour un b5f48, dont le paquet
-  // range les poids en 64 avec des zéros. Les poids ci-dessus sont toujours ceux du paquet, rangés en 64.
+  // Real channels of the model (span_fp8::Package::real_channels): 64, or 48 for a b5f48, whose package
+  // stores the weights in 64 with zeros. The weights above are always those of the package, stored in 64.
   int channels = 64;
-  // Les sommes. F32 au cran Qualité du lecteur (drapeau acc32 du paquet) et avec
-  // kirari_span_fp8_run --acc32 ; sinon en f16, comme AnimeJaNai.
+  // The sums. F32 at the player's Quality level (acc32 flag of the package) and with kirari_span_fp8_run
+  // --acc32; otherwise in f16.
   SpanNativeSums sums = SpanNativeSums::F16;
-  // Le corps en bandes de band lignes de demi-résolution
-  // (archive/docs-avant-tri:docs/span-native16.md, « Bandes ») ; ce qu'une couche lit tient encore en L2. 0 :
-  // chaque couche sur l'image entière ; kBandAuto : le plus de lignes que le L2 de la carte tient (auto_band,
-  // nets/span/native16.cu) ; kirari_span_fp8_run --band N au banc. Les bandes ne changent aucune somme,
-  // seulement l'ordre des tuiles.
+  // The body in bands of band half-resolution rows; what a layer reads still fits in L2. 0: each layer on the
+  // whole frame; kBandAuto: the most rows the card's L2 holds (auto_band, nets/span/native16.cu);
+  // kirari_span_fp8_run --band N on the bench. The bands change no sum, only the order of the tiles.
   static constexpr int kBandAuto = -1;
   int band = kBandAuto;
-  // Les poids de chaque pas k en mémoire partagée, une fois par bloc de noyau au lieu
-  // d'une fois par warp depuis le L2 (archive/docs-avant-tri:docs/span-native16.md, « Poids partagés »). Même
-  // sortie au bit près. Auto : à 48 canaux (b5f48, −3,7 % au banc), pas à 64 (b8f64, +4,1 %) ;
-  // kirari_span_fp8_run --shared-weights ou --no-shared-weights pour forcer.
+  // The weights of each step k in shared memory, once per kernel block instead of once per warp from L2. Same
+  // output, bit for bit. Auto: at 48 channels (b5f48, −3.7 % on the bench), not at 64 (b8f64, +4.1 %);
+  // kirari_span_fp8_run --shared-weights or --no-shared-weights to force.
   SpanSharedWeights shared_weights = SpanSharedWeights::Auto;
-  // Sommes f16 : les 3×3 par Winograd, F(2×2) en C64 ou vertical en C48 et C64.
-  // Sans essai du moteur, Auto lance les convolutions directes.
+  // f16 sums: the 3×3 through Winograd, F(2×2) in C64 or vertical in C48 and C64. Without an engine trial,
+  // Auto launches the direct convolutions.
   SpanWinograd winograd = SpanWinograd::Auto;
-  // Zone de travail compacte du SPAN FP16 C64, demandée après un refus de mémoire au chargement.
+  // Compact work area of the C64 FP16 SPAN, requested after a memory refusal at load time.
   bool compact_workspace = false;
 };
 
-// Un masque par couche du corps, dans l'ordre de lancement, puis le cœur de la queue.
+// One mask per layer of the body, in launch order, then the core of the tail.
 inline constexpr std::size_t kSpanBodyLayers = 2 + 3 * SpanFp8Weights::kBlocks;
 inline constexpr std::size_t kSpanBodyMaskWords = kSpanBodyLayers * kernels::kSpanTileMaskWords;
 
-// Un emplacement RGBA16 UNORM de l'anneau où to_pixel écrit aussi (étape 3.4a) : surface 0, pas d'anneau.
-// Seuls les pixels de 0 à width-1 et de 0 à height-1 sont écrits.
+// An RGBA16 UNORM ring slot that to_pixel also writes: surface 0, no ring. Only the pixels from 0 to width-1
+// and from 0 to height-1 are written.
 struct SpanFp8Ring {
-  RingSurface surface{};  // emplacement de l'anneau (ring_surface.h) ; object 0 : aucun
+  RingSurface surface{};  // ring slot (ring_surface.h); object 0: none
   int width = 0;
   int height = 0;
 };
@@ -107,38 +103,38 @@ enum class SpanFp8Status : std::uint8_t { Ok, OutOfMemory, Failed };
 
 class SpanFp8Net {
  public:
-  // Le SPAN FP16 natif (SpanFp8Weights::fp16) : sm 7.5, 8.6, 8.7, 8.9 et 12.0, les architectures de la
-  // bibliothèque des noyaux. Le chargement les juge sur la carte contre le calcul du processeur
-  // (span_fp8_check.h) : hors 8.9, personne ne les a vus tourner.
+  // The native FP16 SPAN (SpanFp8Weights::fp16): sm 7.5, 8.6, 8.7, 8.9 and 12.0, the architectures of the
+  // kernel library. Loading judges them on the card against the CPU computation (span_fp8_check.h): outside
+  // 8.9, nobody has seen them run.
   static bool supported_fp16_device(int major, int minor);
-  // Envoie les poids sur l'appareil courant et prépare les lancements. height et width
-  // sont déjà jugés par span_fp8::size_refusal. Nul si l'envoi échoue ; status et error disent pourquoi.
+  // Uploads the weights to the current device and prepares the launches. height and width are already judged
+  // by span_fp8::size_refusal. Null if the upload fails; status and error say why.
   static std::unique_ptr<SpanFp8Net> create(const SpanFp8Weights& weights, int height, int width,
                                             SpanFp8Status& status, std::string& error);
   ~SpanFp8Net();
   SpanFp8Net(const SpanFp8Net&) = delete;
   SpanFp8Net& operator=(const SpanFp8Net&) = delete;
 
-  // Octets de travail que launch() demande (tampons intermédiaires), à fournir 256 octets alignés.
+  // Work bytes that launch() asks for (intermediate buffers), to be provided aligned on 256 bytes.
   std::int64_t workspace_bytes() const;
 
-  // Pose la zone de travail : les paramètres des lancements portent ses adresses. À refaire quand la zone
-  // change ; sans appel aux fonctions CUDA de flux, donc sans effet sur une capture de graphe en cours.
+  // Sets the work area: the launch parameters carry its addresses. To redo when the area changes; without
+  // calling the CUDA stream functions, so without effect on a graph capture in progress.
   void bind(void* workspace);
 
-  // Lance les noyaux sur stream. input : 3×H×W FP16, output : 3×2H×2W FP16 (adresses d'appareil). Faux si un
-  // lancement échoue (cudaGetLastError), avec le motif dans error.
+  // Launches the kernels on stream. input: 3×H×W FP16, output: 3×2H×2W FP16 (device addresses). False if a
+  // launch fails (cudaGetLastError), with the reason in error.
   bool launch(cudaStream_t stream, const void* input, void* output, std::string& error);
-  // launch en deux parts (étape 3.3) : le corps (dégroupage, conv_1, blocs, conv_cat ; 3·blocs + 3
-  // lancements) ne dépend que de l'entrée et de la zone, une capture de graphe le prend par adresse d'entrée
-  // ; la queue (to_pixel, DepthToSpace fondu : 1 lancement) écrit la sortie, lancée en direct avec son
-  // adresse. output peut être nul si ring porte une surface : l'image ne va alors qu'à l'anneau, au bit près
-  // de ce que write_rgba16 écrirait de la sortie FP16.
+  // launch in two parts: the body (unshuffle, conv_1, blocks, conv_cat; 3·blocks + 3 launches) depends only
+  // on the input and the area, a graph capture takes it per input address; the tail (to_pixel, fused
+  // DepthToSpace: 1 launch) writes the output, launched directly with its address. output can be null if ring
+  // carries a surface: the frame then only goes to the ring, bit for bit what write_rgba16 would write from
+  // the FP16 output.
   bool launch_body(cudaStream_t stream, const void* input, std::string& error);
   bool launch_tail(cudaStream_t stream, void* output, const SpanFp8Ring& ring, std::string& error);
 
-  // Tuiles qui bougent (kernels/spec/span_tiles.h, SpanFp8Body) : la grille du corps, les masques d'appareil
-  // des lancements suivants (nuls : l'image entière) et le décalage de la sortie d'avant.
+  // Moving tiles (kernels/spec/span_tiles.h, SpanFp8Body): the body's grid, the device masks of the following
+  // launches (null: the whole frame) and the shift of the previous output.
   kernels::SpanTileGrid tile_grid() const;
   void pack_tile_layers(std::span<const std::uint8_t> core, std::uint32_t* body) const;
   void set_tile_masks(const std::uint32_t* region, const std::uint32_t* core, bool layered = false);
@@ -152,10 +148,10 @@ class SpanFp8Net {
 
 }  // namespace kirari::gpu::cuda
 
-// --- Corps par largeur ---
+// --- Body by width ---
 
-// Le corps du réseau derrière SpanFp8Net : le SPAN FP16 natif, à 64 ou 48 canaux. Comme nets/span/net.h,
-// sans std::expected ni <format> (nvcc).
+// The body of the network behind SpanFp8Net: the native FP16 SPAN, with 64 or 48 channels. Like
+// nets/span/net.h, without std::expected or <format> (nvcc).
 
 namespace kirari::gpu::cuda {
 
@@ -166,23 +162,24 @@ class SpanFp8Body {
   SpanFp8Body(const SpanFp8Body&) = delete;
   SpanFp8Body& operator=(const SpanFp8Body&) = delete;
 
-  // Envoie les poids (déjà réduits à la largeur du corps) ; faux avec status et error si un envoi échoue.
+  // Uploads the weights (already reduced to the body's width); false with status and error if an upload
+  // fails.
   virtual bool upload(const SpanFp8Weights& weights, SpanFp8Status& status, std::string& error) = 0;
   virtual std::int64_t workspace_bytes() const = 0;
   virtual void bind(void* workspace) = 0;
   virtual bool launch_body(cudaStream_t stream, const void* input, std::string& error) = 0;
   virtual bool launch_tail(cudaStream_t stream, void* output, const SpanFp8Ring& ring,
                            std::string& error) = 0;
-  // Tuiles qui bougent (kernels/spec/span_tiles.h). Un corps qui ne sait calculer que l'image entière
-  // garde ces défauts.
+  // Moving tiles (kernels/spec/span_tiles.h). A body that can only compute the whole frame keeps these
+  // defaults.
   virtual kernels::SpanTileGrid tile_grid() const { return {}; }
-  // Masques d'appareil (kSpanTileMaskWords mots chacun) des lancements suivants : region pour le corps, core
-  // pour la queue ; nuls : l'image entière. Sans appel CUDA.
+  // Device masks (kSpanTileMaskWords words each) of the following launches: region for the body, core for the
+  // tail; null: the whole frame. No CUDA call.
   virtual void pack_tile_layers(std::span<const std::uint8_t> /*core*/, std::uint32_t* /*body*/) const {}
   virtual void set_tile_masks(const std::uint32_t* /*region*/, const std::uint32_t* /*core*/,
                               bool /*layered*/) {}
-  // La sortie FP16 NCHW (3 × 4fh × 4fw) from copiée dans to, décalée de (dx, dy) pixels de sortie : to(x, y)
-  // = from(x − dx, y − dy) là où ce point est dans l'image, rien ailleurs. from et to distincts.
+  // The FP16 NCHW output (3 × 4fh × 4fw) from copied into to, shifted by (dx, dy) output pixels: to(x, y) =
+  // from(x − dx, y − dy) where that point is in the frame, nothing elsewhere. from and to distinct.
   virtual bool shift_output(cudaStream_t /*stream*/, const void* /*from*/, void* /*to*/, int /*dx*/,
                             int /*dy*/, std::string& error) {
     error = "ce corps ne décale pas sa sortie";
@@ -190,8 +187,8 @@ class SpanFp8Body {
   }
 };
 
-// height, width : l'image d'entrée, déjà jugée par span_fp8::size_refusal. Le SPAN FP16 natif
-// (nets/span/native16.cu, noyaux écrits sans CUTLASS) : 64 ou 48 canaux ; sommes en f16, ou en f32
+// height, width: the input frame, already judged by span_fp8::size_refusal. The native FP16 SPAN
+// (nets/span/native16.cu, kernels written without CUTLASS): 64 or 48 channels; sums in f16, or in f32
 // (SpanNativeSums).
 std::unique_ptr<SpanFp8Body> make_span_fp8_body16(int height, int width, int channels, SpanNativeSums sums);
 

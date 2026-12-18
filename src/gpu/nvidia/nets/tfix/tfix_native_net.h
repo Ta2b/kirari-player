@@ -1,14 +1,13 @@
-// TemporalFix natif (docs/temporalfix.md) : les cinq morceaux de convolutions de TemporalFix fusionné
-// (onnx/tfix_split.h : l'encodeur, les blocs 0 à 2, la tête de confiance) par les noyaux de
-// kernels/conv/conv.cuh. La colle, les warps et le mélange sont ceux de tfix_fused_kernels.h, qui écrivent et
-// lisent alors X, Y et la tête par pixel (TfixShape::native).
+// Native TemporalFix (docs/temporalfix.md): the five convolution pieces of fused TemporalFix
+// (onnx/tfix_split.h: the encoder, blocks 0 to 2, the confidence head) through the kernels of
+// kernels/conv/conv.cuh. The glue, the warps and the blend are those of tfix_fused_kernels.h, which then
+// write and read X, Y and the head per pixel (TfixShape::native).
 //
-// - L'encodeur lit les trois plans d'une image du réseau, et écrit ses quatre plans de traits à la même
-//   taille (sa dernière convolution, à demi-résolution, agrandie ×2 en bilinéaire demi-pixel : le Resize du
-//   graphe) ;
-// - un bloc ou la tête lit les six appuis en un lot (blockIdx.z), au pas kernels::tfix_in_ld, et écrit au pas
-//   kernels::tfix_out_ld.
-// En-tête sans std::expected : il est lu par nvcc en C++20.
+// - The encoder reads the three planes of a network frame, and writes its four feature planes at the same
+//   size (its last convolution, at half resolution, upscaled ×2 in half-pixel bilinear: the graph's Resize);
+// - a block or the head reads the six supports as one batch (blockIdx.z), with pitch kernels::tfix_in_ld, and
+//   writes with pitch kernels::tfix_out_ld.
+// Header without std::expected: it is read by nvcc in C++20.
 #pragma once
 
 #include <cstdint>
@@ -25,30 +24,30 @@ namespace kirari::gpu::cuda {
 class TfixNativeNet {
  public:
   virtual ~TfixNativeNet() = default;
-  // pieces : l'encodeur, les blocs 0 à 2 et la tête (couches de onnx::rife_native_layers, sans
-  // transposée) ; height × width : le réseau (pair, kernels::tfix_size_valid). sums : f16, mixtes ou f32.
-  // compact_head : l'entrée de la tête au pas de 24 quand la tête est fondue en sommes f16 (head_in_ld) ;
-  // faux, le pas de 32 des convolutions, la référence des tests de parité.
-  // Rien et error rempli si une couche sort de ce que les noyaux font, ou si les poids ne s'envoient pas.
+  // pieces: the encoder, blocks 0 to 2 and the head (layers of onnx::rife_native_layers, without transposed);
+  // height × width: the network (even, kernels::tfix_size_valid). sums: f16, mixed or f32. compact_head: the
+  // head's input with pitch 24 when the head is fused with f16 sums (head_in_ld); false, the convolutions'
+  // pitch of 32, the reference of the parity tests. Nothing, and error filled, if a layer goes beyond what
+  // the kernels do, or if the weights do not upload.
   static std::unique_ptr<TfixNativeNet> create(const std::vector<RifeNativePiece>& pieces, int height,
                                                int width, ConvSums sums, std::string& error,
                                                bool compact_head = true);
-  // La zone de travail (activations entre les couches, sommes partielles) : octets, de l'encodeur seul, et de
-  // tous les morceaux (le plus grand).
+  // The work area (activations between the layers, partial sums): bytes, of the encoder alone, and of all the
+  // pieces (the largest).
   virtual std::int64_t encoder_workspace_bytes() const = 0;
   virtual std::int64_t workspace_bytes() const = 0;
-  // L'encodeur sur une image (3 plans height × width) vers traits (4 plans height × width).
+  // The encoder on a frame (3 planes height × width) to features (4 planes height × width).
   virtual cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const = 0;
-  // Le morceau k de la fenêtre (0 à 2 : les blocs ; 3 : la tête), sur les six appuis : x vers y.
+  // Piece k of the window (0 to 2: the blocks; 3: the head), on the six supports: x to y.
   virtual cudaError_t window(cudaStream_t stream, int k, const void* x, void* y, void* workspace) const = 0;
-  // Le bloc k (1 ou 2) colle comprise (tfix_glue_conv.h), si sa première couche en a la forme : X_k n'est
-  // plus écrit par la colle, sauf son flot.
+  // Block k (1 or 2) glue included (tfix_glue_conv.h), if its first layer has that shape: X_k is no longer
+  // written by the glue, except its flow.
   virtual bool glues(int k) const = 0;
   virtual cudaError_t window_glued(cudaStream_t stream, int k, const TfixShape& shape, void* y,
                                    void* workspace) const = 0;
   virtual ConvSums sums() const = 0;
-  // Le pas de l'entrée de la tête que la tête lit : 24 quand la tête est fondue en sommes f16 (le canal du
-  // temps et les zéros refaits par elle), sinon 32 (kernels::tfix_in_ld).
+  // The pitch of the head input that the head reads: 24 when the head is fused with f16 sums (the time
+  // channel and the zeros redone by it), 32 otherwise (kernels::tfix_in_ld).
   virtual int head_in_ld() const = 0;
 };
 

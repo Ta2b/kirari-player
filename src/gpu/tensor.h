@@ -1,5 +1,4 @@
-// Tenseurs résidents sur l'appareil d'un backend : ce que moteurs (backend.h) et noyaux
-// (kernel_ops.h) lisent et écrivent.
+// Tensors resident on a backend's device: what engines (backend.h) and kernels (kernel_ops.h) read and write.
 #pragma once
 
 #include <array>
@@ -15,8 +14,8 @@ struct Shape {
   friend bool operator==(const Shape&, const Shape&) = default;
 };
 
-// La taille dense d'un tenseur, la même borne pour tous les backends (P2.28) : chaque dimension dans
-// [1, 2^24], au plus 2^32 éléments. 0 : forme refusée ou type inconnu.
+// The dense size of a tensor, the same bound for all backends: each dimension in [1, 2^24], at most 2^32
+// elements. 0: shape refused or unknown type.
 inline constexpr std::int64_t kMaxTensorDim = std::int64_t{1} << 24;
 inline constexpr std::uint64_t kMaxTensorElements = std::uint64_t{1} << 32;
 constexpr std::uint64_t tensor_element_bytes(TensorType type) {
@@ -41,7 +40,7 @@ constexpr std::uint64_t dense_tensor_bytes(TensorType type, const Shape& shape) 
   return count * tensor_element_bytes(type);
 }
 
-// Tenseur résident sur l'appareil du backend. Ne possède pas forcément sa mémoire.
+// Tensor resident on the backend's device. Does not necessarily own its memory.
 struct Tensor {
   TensorType type = TensorType::F16;
   Shape shape;
@@ -49,8 +48,8 @@ struct Tensor {
   std::uint64_t offset = 0;
 };
 
-// Mémoire d'un tenseur allouée par Backend::alloc_tensor, libérée à sa destruction ; elle
-// doit être détruite avant le Backend qui l'a allouée.
+// Memory of a tensor allocated by Backend::alloc_tensor, freed at its destruction; it must be destroyed
+// before the Backend that allocated it.
 class TensorBuffer {
  public:
   virtual ~TensorBuffer() = default;

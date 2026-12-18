@@ -1,10 +1,10 @@
-// Le RIFE natif (docs/engines.md) : l'encodeur et les convolutions des blocs de RIFE fusionné par les noyaux
-// de kernels/conv/conv.cuh. Les entrées et sorties sont rangées par pixel (HWC8) : l'encodeur lit les trois
-// plans d'une image et écrit ses quatre plans d'encodage, un bloc lit X_k rangé par pixel (pas 16 ou 32) et
-// écrit Y_k par pixel au pas 56. La colle, les warps et la fin sont ceux de nets/rife/kernels.h, que
-// RifeFusedEngine enchaîne avec ce réseau. La colle du dernier bloc (pleine résolution) et de l'avant-dernier
-// (moitié) fait exception quand la première couche du bloc sait la refaire à la volée (nets/rife/glue.cu) et
-// que l'essai garde cette variante (use_glue). En-tête sans std::expected : il est lu par nvcc en C++20.
+// Native RIFE (docs/engines.md): the encoder and the block convolutions of fused RIFE through the kernels of
+// kernels/conv/conv.cuh. The inputs and outputs are stored per pixel (HWC8): the encoder reads the three
+// planes of a frame and writes its four encoding planes, a block reads X_k stored per pixel (pitch 16 or 32)
+// and writes Y_k per pixel with pitch 56. The glue, the warps and the end are those of nets/rife/kernels.h,
+// which RifeFusedEngine chains with this network. The glue of the last block (full resolution) and of the one
+// before it (half) is an exception when the block's first layer can redo it on the fly (nets/rife/glue.cu)
+// and the trial keeps that variant (use_glue). Header without std::expected: it is read by nvcc in C++20.
 #pragma once
 
 #include <array>
@@ -29,59 +29,59 @@ class RifeNativeNet {
   static constexpr std::array<int, 4> kIfnetScales{8, 4, 2, 1};
 
   virtual ~RifeNativeNet() = default;
-  // pieces : l'encodeur puis les blocs ; reduce : d_k de chaque bloc ; height × width : la taille remplie.
-  // Chaque couche prend la forme (tranche, tuile, lignes par warp, parts de K, poids à l'avance ou flux) la
-  // plus rapide sur cette carte, chronométrée ici sur la voie stream (comme AnimeJaNai), ou celle que tuned
-  // garde déjà ; tuned reçoit les nouvelles. Rien et error rempli si une couche sort de ce que les noyaux
-  // font, si les poids ne s'envoient pas, ou sur une erreur CUDA du réglage.
+  // pieces: the encoder then the blocks; reduce: d_k of each block; height × width: the padded size. Each
+  // layer takes the shape (slice, tile, rows per warp, parts of K, weights ahead or streaming) that is
+  // fastest on this card, timed here on the stream lane, or the one tuned already keeps; tuned receives the
+  // new ones. Nothing, and error filled, if a layer goes beyond what the kernels do, if the weights do not
+  // upload, or on a CUDA error during tuning.
   static std::unique_ptr<RifeNativeNet> create(const std::vector<RifeNativePiece>& pieces,
                                                const std::vector<int>& reduce, int height, int width,
                                                RifeNativePrecision precision, cudaStream_t stream,
                                                std::vector<RifeNativeTuned>& tuned, std::string& error,
                                                bool autotune = true);
-  // L'IFNet de GMFSS utilise les mêmes convolutions, sans encodeur ni colle RIFE.
+  // GMFSS's IFNet uses the same convolutions, without RIFE's encoder or glue.
   static std::unique_ptr<RifeNativeNet> create_ifnet(const std::array<RifeNativePiece, 4>& pieces, int height,
                                                      int width, cudaStream_t stream, std::string& error,
                                                      bool autotune = true);
-  // DistilDRBA hors de ses noyaux dédiés au 1920×1088 (« Toujours utiliser CUDA natif ») : son encodeur
-  // (trois plans d'une image enc_height × enc_width → 16 canaux par pixel au pas 16, par encode) et ses trois
-  // blocs (X_k par pixel au pas pad16 des canaux, x_sizes[k] = hauteur et largeur ; Y_k par pixel au pas 56,
-  // à la moitié de X_k, par block sans colle ni fin). Sommes f16, f32 pour la dernière couche de chaque
-  // morceau.
+  // DistilDRBA outside its kernels dedicated to 1920×1088 ("Always use native CUDA"): its encoder (three
+  // planes of an enc_height × enc_width frame → 16 channels per pixel with pitch 16, through encode) and its
+  // three blocks (X_k per pixel with the pad16 pitch of the channels, x_sizes[k] = height and width; Y_k per
+  // pixel with pitch 56, at half of X_k, through block without glue or end). f16 sums, f32 for the last layer
+  // of each piece.
   static std::unique_ptr<RifeNativeNet> create_drba(const std::array<RifeNativePiece, 4>& pieces,
                                                     int enc_height, int enc_width,
                                                     const std::array<std::array<int, 2>, 3>& x_sizes,
                                                     cudaStream_t stream, std::string& error);
-  // La zone de travail (activations entre les couches) : octets, et son adresse pour les appels suivants.
+  // The work area (activations between the layers): bytes, and its address for the following calls.
   virtual std::int64_t workspace_bytes() const = 0;
-  // L'encodeur sur trois plans vers quatre canaux, en plans ou groupés par pixel.
+  // The encoder on three planes to four channels, in planes or grouped per pixel.
   virtual cudaError_t encode(cudaStream_t stream, const void* image, void* encoded, void* workspace,
                              bool hwc4 = false) const = 0;
-  // Le bloc k : x (X_k par pixel), y (Y_k par pixel, pas 56). glue, pour un bloc dont ce réseau calcule
-  // l'entrée à la volée (glues) : sa première couche lit la colle au lieu de x et n'écrit dans glue->x (X_k)
-  // que le flot accumulé, que lit la fin ; nul sinon.
-  // finish, pour le dernier bloc d'un réseau qui sait faire cette fin (can_finish) : sa dernière couche fait
-  // fused_finish dans son épilogue, au bit près, et n'écrit pas y ; nul sinon.
+  // Block k: x (X_k per pixel), y (Y_k per pixel, pitch 56). glue, for a block whose input this network
+  // computes on the fly (glues): its first layer reads the glue instead of x and only writes the accumulated
+  // flow, which the end reads, into glue->x (X_k); null otherwise. finish, for the last block of a network
+  // that can do this end (can_finish): its last layer does fused_finish in its epilogue, bit for bit, and
+  // does not write y; null otherwise.
   virtual cudaError_t block(cudaStream_t stream, int k, const void* x, void* y, void* workspace,
                             const FusedGlueParams* glue, const FusedFinishParams* finish) const = 0;
   virtual bool can_finish(int k, const FusedFinishParams& finish) const = 0;
-  // Ce réseau calcule-t-il l'entrée du bloc k à la volée (le dernier bloc en pleine résolution,
-  // l'avant-dernier à moitié) ? can_glue : il en a le noyau ; glues : il s'en sert (use_glue, vrai au départ
-  // pour chaque bloc). Sans lui, le bloc lit le X_k que la colle à part a écrit, par la forme réglée de sa
-  // première couche ; l'essai garde la plus rapide, bloc par bloc.
+  // Does this network compute the input of block k on the fly (the last block at full resolution, the one
+  // before at half)? can_glue: it has the kernel for it; glues: it uses it (use_glue, true at first for each
+  // block). Without it, the block reads the X_k that the separate glue wrote, through the tuned shape of its
+  // first layer; the trial keeps the fastest, block by block.
   virtual bool can_glue(int k) const = 0;
   virtual bool glues(int k) const = 0;
   virtual void use_glue(int k, bool on) = 0;
-  // Choisit la forme étroite de la colle D1, si le réseau la propose.
+  // Chooses the narrow shape of the D1 glue, if the network offers it.
   virtual bool use_staged_glue(int k, bool on) = 0;
   virtual bool staged_glue(int k) const = 0;
-  // Le profil d'un morceau (0 : l'encodeur, 1 + k : le bloc k) : ses couches comme encode ou block (glue
-  // comme pour block), marks[0] enregistré avant la première et marks[i + 1] après la couche i
-  // (cudaEventRecordExternal : la capture d'un graphe les garde). marks.size() doit valoir layers(piece) + 1.
+  // The profile of a piece (0: the encoder, 1 + k: block k): its layers like encode or block (glue as for
+  // block), marks[0] recorded before the first and marks[i + 1] after layer i (cudaEventRecordExternal: a
+  // graph capture keeps them). marks.size() must be layers(piece) + 1.
   virtual int layers(int piece) const = 0;
   virtual cudaError_t profile(cudaStream_t stream, int piece, const void* in, void* out, void* workspace,
                               std::span<const cudaEvent_t> marks, const FusedGlueParams* glue) const = 0;
-  // La couche i du morceau pour le journal : sa sorte, ses canaux, la forme retenue au réglage.
+  // Layer i of the piece for the log: its kind, its channels, the shape kept by the tuning.
   virtual std::string layer_label(int piece, int i) const = 0;
 };
 

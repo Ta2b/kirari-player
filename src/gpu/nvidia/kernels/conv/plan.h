@@ -1,8 +1,8 @@
-// Le plan des convolutions natives, commun à RIFE, DistilDRBA, TemporalFix et GMFSS : les façons de lancer
-// une couche (Kind), la forme qu'un réglage choisit pour chacune (Config), le noyau de chaque forme
-// (kernels/conv/pick.cu) et le rangement des poids en FP16 (kernels/conv/weights.cu). Les prologues et
-// épilogues propres à un réseau (la colle et la fin de RIFE) restent dans leur réseau (nets/rife/plan.h).
-// Lu par nvcc seulement (C++20).
+// The plan of the native convolutions, shared by RIFE, DistilDRBA, TemporalFix and GMFSS: the ways to launch
+// a layer (Kind), the shape a tuning chooses for each (Config), the kernel of each shape
+// (kernels/conv/pick.cu) and the layout of the weights in FP16 (kernels/conv/weights.cu). The prologues and
+// epilogues specific to a network (RIFE's glue and end) stay in their network (nets/rife/plan.h). Read by
+// nvcc only (C++20).
 #pragma once
 
 #include <cstddef>
@@ -19,20 +19,20 @@
 
 namespace kirari::gpu::cuda::conv_native {
 
-// Les façons de lancer une couche.
+// The ways to launch a layer.
 enum class Kind : std::uint8_t {
-  kSame,     // 3 × 3, pas 1
-  kHalf,     // 3 × 3, pas 2
-  kImage,    // 3 × 3, pas 2, depuis les trois plans d'une image (première couche de l'encodeur)
-  kPhase,    // transposée 4 × 4 de pas 2, une phase par blockIdx.z, sortie par pixel
-  kPlanes4,  // transposée de l'encodeur, 3 × 3 aux 16 sorties phase · 4 + c, sortie en quatre plans
-  kShuffle,  // GMFSS natif (nets/gmfss/plan.cuh) : 3 × 3 de pas 1 suivie du PixelShuffle(2), par phases
+  kSame,     // 3 × 3, stride 1
+  kHalf,     // 3 × 3, stride 2
+  kImage,    // 3 × 3, stride 2, from the three planes of a frame (first layer of the encoder)
+  kPhase,    // 4 × 4 transposed with stride 2, one phase per blockIdx.z, output per pixel
+  kPlanes4,  // encoder transposed, 3 × 3 at the 16 outputs phase · 4 + c, output in four planes
+  kShuffle,  // native GMFSS (nets/gmfss/plan.cuh): 3 × 3 with stride 1 followed by PixelShuffle(2), by phases
 };
 
-// La forme d'une couche : tranche des canaux d'entrée (kc), tuile des canaux de sortie (ct), lignes par
-// warp (rows : la tuile de pixels fait 4 · rows lignes sur 32 colonnes), parts de K (ksplit), poids de toute
-// la prise suivante chargés pendant la prise courante (ahead), au prix d'un second jeu de registres. bands :
-// la forme en flux (kernels/conv/stream.cuh), bands bandes au plus par bloc ; 0, la tuile de conv_kernel.
+// The shape of a layer: slice of the input channels (kc), tile of the output channels (ct), rows per warp
+// (rows: the pixel tile is 4 · rows rows by 32 columns), parts of K (ksplit), weights of the whole next tap
+// loaded during the current tap (ahead), at the cost of a second set of registers. bands: the streaming shape
+// (kernels/conv/stream.cuh), at most bands bands per block; 0, the tile of conv_kernel.
 struct Config {
   int kc = 16;
   int ct = 16;
@@ -53,8 +53,8 @@ constexpr int stride_of(Kind kind) {
 
 using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p);
 
-// Ce qui borne les formes d'une couche : canaux d'entrée et de sortie (complétés à 16), grille de sortie,
-// phases (4 pour une transposée de bloc).
+// What bounds the shapes of a layer: input and output channels (padded to 16), output grid, phases (4 for a
+// block transposed).
 struct Extent {
   int cin = 16;
   int cout = 16;
@@ -63,37 +63,35 @@ struct Extent {
   int phases = 1;
 };
 
-// Le noyau de cette forme, ou nul s'il n'existe pas : tuile de 64 colonnes hors sommes f16 (ses 128
-// registres d'accumulateurs f32 débordent), une ligne par warp en f32 ou en pas 2 (non construits), poids à
-// l'avance seulement en pas 1 (kSame), tranche de 32 ou 64, hors f32 : les ResConv des blocs, où les poids
-// d'une couche large viennent du L2.
+// The kernel of this shape, or null if it does not exist: 64-column tile except with f16 sums (its 128 f32
+// accumulator registers spill), one row per warp in f32 or with stride 2 (not built), weights ahead only with
+// stride 1 (kSame), slice of 32 or 64, except f32: the ResConv of the blocks, where the weights of a wide
+// layer come from L2.
 Launch pick_for(ConvSums sums, Kind kind, int kc, int ct, int rows, bool ahead = false);
-// ResConv K32 et C32 : une ligne par warp en sommes FP16, deux en sommes FP32.
-// Voir can_reside pour l'interface.
+// ResConv K32 and C32: one row per warp with FP16 sums, two with FP32 sums. See can_reside for the interface.
 Launch pick_resident_residual(ConvSums sums);
-// Formes exactes de l'encodeur : RGB sans rembourrage en mémoire partagée, transposée sans prises nulles.
+// Exact encoder shapes: RGB without padding in shared memory, transposed without zero taps.
 Launch pick_compact_encoder(ConvSums sums, Kind kind, const Config& cfg);
-// Les trois premières convolutions du GridNet peuvent lire les plans de groupes de huit canaux.
+// The first three convolutions of the GridNet can read the planes of groups of eight channels.
 Launch pick_blocked8(ConvSums sums, const Config& cfg);
-// Les formes à essayer au réglage : toute tranche, tuile, hauteur et avance qu'un noyau fait, chacune sans
-// découpe de K, et découpée assez pour deux vagues sur sms multiprocesseurs quand sa grille en fait moins
-// (les blocs grossiers, 30 × 17 pixels au 1/32 de 1080p), au plus une part par prise et tranche. Ni
-// l'encodeur ni une couche lue dans l'image ne découpent K : pleine taille, leur grille remplit déjà la
-// carte.
+// The shapes to try when tuning: every slice, tile, height and ahead that a kernel does, each without
+// splitting K, and split enough for two waves on sms multiprocessors when its grid makes fewer (the coarse
+// blocks, 30 × 17 pixels at 1/32 of 1080p), at most one part per tap and slice. Neither the encoder nor a
+// layer read from the frame splits K: at full size, their grid already fills the card.
 std::vector<Config> configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
-// La forme en flux (Config::bands > 0) : son noyau, ou nul s'il n'existe pas (3 × 3 de pas 1, tranche de 64
-// et une ligne par warp ; tuile de 64 en sommes f16, de 32 en f16 ou mixtes) ; ses formes à essayer, quand
-// toute l'entrée tient en une tranche (bandes par bloc : conv_stream::band_counts). Le GMFSS natif et les
-// ResConv 64 du RIFE natif les ajoutent à celles de configs.
+// The streaming shape (Config::bands > 0): its kernel, or null if it does not exist (3 × 3 with stride 1,
+// slice of 64 and one row per warp; tile of 64 with f16 sums, of 32 with f16 or mixed sums); its shapes to
+// try, when the whole input fits in one slice (bands per block: conv_stream::band_counts). Native GMFSS and
+// the ResConv 64 of native RIFE add them to those of configs.
 Launch pick_stream(ConvSums sums, Kind kind, const Config& cfg);
 std::vector<Config> stream_configs(ConvSums sums, Kind kind, const Extent& extent, int sms);
 const char* sums_name(ConvSums sums);
-// La fin d'une couche à K découpé (reduce_kernel), width : canaux de la grille z.
+// The end of a layer with K split (reduce_kernel), width: channels of the z grid.
 void launch_reduce(bool phase, int width, cudaStream_t stream, const Params& p);
 
-// Les poids d'une couche en FP16, [phase][cout][prise][cin] (cout et cin complétés à 16 par des zéros), le
-// bêta d'un résiduel replié (w · s, b · s), et ses biais [phase][cout]. Une seule phase hors transposée de
-// bloc ; la transposée de l'encodeur en 16 sorties phase · 4 + c sur 9 prises.
+// The weights of a layer in FP16, [phase][cout][tap][cin] (cout and cin padded to 16 with zeros), the beta of
+// a folded residual (w · s, b · s), and its biases [phase][cout]. A single phase except for a block
+// transposed; the encoder's transposed as 16 outputs phase · 4 + c over 9 taps.
 struct Dense {
   int phases = 1;
   int cout = 0;
@@ -103,8 +101,8 @@ struct Dense {
   std::vector<float> bias;
 };
 Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin);
-// Les poids rangés dans l'ordre des fragments B du mma pour une tuile de ct sorties : un paquet par phase et
-// par tuile.
+// The weights stored in the order of the mma B fragments for a tile of ct outputs: one package per phase and
+// per tile.
 std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct);
 
 }  // namespace kirari::gpu::cuda::conv_native

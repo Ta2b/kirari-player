@@ -1,4 +1,4 @@
-// Le paquet de poids du SPAN FP8 : aller-retour, refus d'un fichier abîmé, tailles prises (sans GPU).
+// The FP8 SPAN weight package: round trip, refusal of a damaged file, sizes taken (without a GPU).
 #include "gpu/span_fp8/package.h"
 
 #include <cstring>
@@ -63,7 +63,7 @@ TEST_CASE("le drapeau d'accumulateur f16 se relit, un drapeau inconnu est refus�
   REQUIRE(back);
   CHECK(back->acc16);
   CHECK_FALSE(back->fp16);
-  bytes[36] = std::byte{0x08};  // drapeaux : magie 8 + 28 octets ; hors de la charge, le CRC tient
+  bytes[36] = std::byte{0x08};  // flags: magic 8 + 28 bytes; outside the payload, the CRC holds
   const auto unknown = parse(bytes);
   REQUIRE_FALSE(unknown);
   CHECK(unknown.error().code == RefusalCode::FormatUnsupported);
@@ -78,11 +78,11 @@ TEST_CASE("les sommes f32 du SPAN natif se relisent, jamais sans le FP16", "[spa
   REQUIRE(back);
   CHECK(back->fp16);
   CHECK(back->acc32);
-  bytes[36] = std::byte{0x04};  // les sommes f32 seules, sur un paquet FP8
+  bytes[36] = std::byte{0x04};  // the f32 sums alone, on an FP8 package
   const auto alone = parse(bytes);
   REQUIRE_FALSE(alone);
   CHECK(alone.error().code == RefusalCode::FormatUnsupported);
-  original.fp16 = false;  // un FP8 ne l'écrit pas
+  original.fp16 = false;  // an FP8 package does not write it
   CHECK_FALSE(parse(serialize(original))->acc32);
 }
 
@@ -95,7 +95,7 @@ TEST_CASE("un paquet tronqué, abîmé ou d'une autre version est refusé", "[sp
   CHECK_FALSE(parse(std::span(good).first(kHeaderBytes)));
 
   std::vector<std::byte> flipped = good;
-  flipped[good.size() / 2] ^= std::byte{0x10};  // un bit change : la somme de contrôle le voit
+  flipped[good.size() / 2] ^= std::byte{0x10};  // a bit changes: the checksum sees it
   const auto crc = parse(flipped);
   REQUIRE_FALSE(crc);
   CHECK(crc.error().code == RefusalCode::FileUnreadable);
@@ -109,10 +109,10 @@ TEST_CASE("un paquet tronqué, abîmé ou d'une autre version est refusé", "[sp
   CHECK(parse(version).error().code == RefusalCode::FormatUnsupported);
 
   std::vector<std::byte> blocks = good;
-  blocks[12] = std::byte{9};  // 9 blocs : au-delà de ce que les noyaux portent
+  blocks[12] = std::byte{9};  // 9 blocks: beyond what the kernels carry
   CHECK(parse(blocks).error().code == RefusalCode::FormatUnsupported);
   std::vector<std::byte> fewer = good;
-  fewer[12] = std::byte{5};  // l'en-tête dit 5 blocs, la charge en porte 8
+  fewer[12] = std::byte{5};  // the header says 5 blocks, the payload carries 8
   CHECK(parse(fewer).error().code == RefusalCode::FormatUnsupported);
 }
 
@@ -132,18 +132,19 @@ TEST_CASE("une échelle nulle ou un poids infini rend le paquet inutilisable", "
 
 TEST_CASE("un paquet v1 b8f64 se relit toujours, un v2 à 5 blocs aussi (3.2b)", "[span_fp8]") {
   std::vector<std::byte> v1 = valid_bytes();
-  // L'en-tête d'une version 1 : version 1, 8 blocs, 64 canaux, réservé 0 (la charge, et son CRC, identiques).
+  // The header of a version 1: version 1, 8 blocks, 64 channels, reserved 0 (the payload, and its CRC,
+  // identical).
   v1[8] = std::byte{1};
   for (std::size_t i = 20; i < 24; ++i) v1[i] = std::byte{0};
   const auto old = parse(v1);
   REQUIRE(old);
   CHECK(old->blocks.size() == 8U);
   CHECK(old->real_channels == 64);
-  // Une version 1 à 5 blocs n'existe pas.
+  // A version 1 with 5 blocks does not exist.
   std::vector<std::byte> v1_five = v1;
   v1_five[12] = std::byte{5};
   CHECK_FALSE(parse(v1_five));
-  // Ni une version 1 qui porte un drapeau : l'accumulateur f16 est de la version 2 (B02-07).
+  // Nor a version 1 that carries a flag: the f16 accumulator belongs to version 2.
   std::vector<std::byte> v1_acc16 = v1;
   v1_acc16[36] = std::byte{0x01};
   const auto acc16 = parse(v1_acc16);
@@ -158,11 +159,11 @@ TEST_CASE("un paquet v1 b8f64 se relit toujours, un v2 à 5 blocs aussi (3.2b)",
   CHECK(back->blocks.size() == 5U);
   CHECK(back->real_channels == 48);
   CHECK(back->scales[15] == 0.05F);
-  CHECK(back->scales[16] == 1.0F);  // au-delà des 1 + 3·5 échelles servies
+  CHECK(back->scales[16] == 1.0F);  // beyond the 1 + 3·5 scales used
   Package none = synthetic(0.01F, 5);
   none.blocks.clear();
   CHECK_FALSE(parse(serialize(none)));
-  // Un seul bloc : les noyaux le refusent, la lecture aussi, dès le départ (A02-10).
+  // A single block: the kernels refuse it, and so does reading, from the start.
   CHECK_FALSE(parse(serialize(synthetic(0.01F, 1))));
   CHECK(parse(serialize(synthetic(0.01F, 2))));
 }
@@ -171,17 +172,17 @@ TEST_CASE("le CRC-32 est celui de zlib", "[span_fp8]") {
   constexpr char kText[] = "123456789";
   std::vector<std::byte> bytes(9);
   std::memcpy(bytes.data(), kText, 9);
-  CHECK(crc32(bytes) == 0xCBF43926U);  // valeur de contrôle classique du CRC-32 IEEE
+  CHECK(crc32(bytes) == 0xCBF43926U);  // classic check value of the IEEE CRC-32
   CHECK(crc32({}) == 0U);
 }
 
 TEST_CASE("les tailles que les noyaux prennent", "[span_fp8]") {
-  CHECK(supported(1088, 1920));  // la taille de travail de 1080p
+  CHECK(supported(1088, 1920));  // the 1080p working size
   CHECK(supported(1080, 1920));
   CHECK(supported(720, 1280));
   CHECK(supported(2160, 3840));
   CHECK(size_refusal(1088, 1920).empty());
-  // Étape 3.1 : plus de multiple de 128 pixels de caractéristiques (129 600 en 960×540).
+  // No more multiple of 128 feature pixels (129,600 at 960×540).
   CHECK(supported(540, 960));
   CHECK(supported(900, 1600));
   CHECK(supported(480, 854));
@@ -192,7 +193,7 @@ TEST_CASE("les tailles que les noyaux prennent", "[span_fp8]") {
   CHECK_FALSE(supported(-2, 1920));
   CHECK_FALSE(supported(1088, 40000));
   CHECK(size_refusal(541, 960).find("paires") != std::string::npos);
-  // Un seul plafond : 8K UHD en tout, au-delà les pas des noyaux débordent l'int (B02-04).
+  // A single ceiling: 8K UHD in all, beyond which the kernels' strides overflow int.
   CHECK(supported(4320, 7680));
   CHECK_FALSE(supported(4608, 8192));
   CHECK_FALSE(supported(16384, 16384));

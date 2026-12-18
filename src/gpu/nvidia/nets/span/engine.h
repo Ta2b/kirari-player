@@ -1,9 +1,9 @@
-// Le SPAN natif (nets/span/net.h) vu comme gpu::Engine : le backend CUDA le charge depuis un paquet
-// « .span8 » tiré de l'ONNX, en FP16 (docs/engines.md). Les noyaux tournent sur le flux du backend ; leurs
-// tampons intermédiaires vivent dans la zone d'activation de la voie (SharedActivations), partagée avec les
-// autres réseaux. Le corps du réseau est capturé en graphe CUDA par adresse d'entrée (kMaxGraphs au plus par
-// mode entier ou masqué), la queue (to_pixel, DepthToSpace fondu) lancée en direct avec l'adresse de sortie :
-// un cudaGraphLaunch et un lancement par image.
+// The native SPAN (nets/span/net.h) seen as a gpu::Engine: the CUDA backend loads it from a ".span8" package
+// drawn from the ONNX, in FP16 (docs/engines.md). The kernels run on the backend's stream; their intermediate
+// buffers live in the lane's activation area (SharedActivations), shared with the other networks. The body of
+// the network is captured as a CUDA graph per input address (at most kMaxGraphs per whole or masked mode),
+// the tail (to_pixel, fused DepthToSpace) launched directly with the output address: one cudaGraphLaunch and
+// one launch per frame.
 #pragma once
 
 #include <array>
@@ -28,21 +28,20 @@
 
 namespace kirari::gpu::cuda {
 
-// La clé d'un Artifact de ce moteur : image_key.h, préfixe kSpanKeyPrefix.
-// Le fichier d'un paquet, entier. Refus FileUnreadable.
+// The key of an Artifact of this engine: image_key.h, prefix kSpanKeyPrefix. The file of a package, whole.
+// Refusal FileUnreadable.
 std::expected<std::vector<std::byte>, Refusal> read_span_fp8_package(const std::filesystem::path& path);
-// L'extension d'un paquet : « .span8 ».
+// The extension of a package: ".span8".
 bool is_span_fp8_package(const std::filesystem::path& path);
 
 class SpanFp8Engine final : public Engine {
  public:
-  // Lit le paquet, vérifie qu'il est celui de la clé (crc, B02-06), envoie les poids, fait passer une image
-  // de zéros par les noyaux (un noyau qui ne tourne pas sur cet appareil se voit ici, au chargement, pas en
-  // pleine lecture), puis prend sa zone de travail dans shared. Refus : fichier ou paquet illisible, paquet
-  // FP8 (sans le drapeau fp16), paquet réécrit depuis la construction (GraphInvalid), taille ou appareil que
-  // les noyaux ne prennent pas, mémoire. vertical_winograd : essaie sur Ada les paires de lignes en 1080p du
-  // SPAN FP16 C64 à huit blocs et des paquets officiels Performance C48, dont Sharp1 avec sa deuxième 3×3
-  // directe.
+  // Reads the package, checks that it is the one of the key (crc), uploads the weights, passes a frame of
+  // zeros through the kernels (a kernel that does not run on this device shows up here, at load time, not in
+  // the middle of playback), then takes its work area in shared. Refusal: unreadable file or package, FP8
+  // package (without the fp16 flag), package rewritten since the build (GraphInvalid), size or device the
+  // kernels do not take, memory. vertical_winograd: tries on Ada the row pairs at 1080p of the eight-block
+  // C64 FP16 SPAN and of the official Performance C48 packages, including Sharp1 with its second direct 3×3.
   static std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> load(
       const std::filesystem::path& package, std::uint32_t crc, int height, int width,
       const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd = false,
@@ -56,29 +55,29 @@ class SpanFp8Engine final : public Engine {
   Shape input_shape() const { return input_; }
   Shape output_shape() const { return output_; }
 
-  // Pose les adresses et lance les noyaux sur stream. arena : la zone de la voie de stream.
+  // Sets the addresses and launches the kernels on stream. arena: the area of stream's lane.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
-  // enqueue en deux temps (étape 3.4b) : enqueue_body vérifie les tenseurs, pose la zone et lance le corps ;
-  // enqueue_tail lance to_pixel, qui écrit outputs[0] et, si ring porte une surface, l'emplacement de
-  // l'anneau. Entre les deux, l'appelant peut attendre l'emplacement sur stream. ring : la queue écrira
-  // l'anneau, les tuiles demandées (next_span_tiles) sont abandonnées et l'image se calcule entière.
+  // enqueue in two steps: enqueue_body checks the tensors, sets the area and launches the body; enqueue_tail
+  // launches to_pixel, which writes outputs[0] and, if ring carries a surface, the ring slot. In between, the
+  // caller can wait for the slot on stream. ring: the tail will write the ring, the requested tiles
+  // (next_span_tiles) are dropped and the frame is computed whole.
   std::expected<void, Refusal> enqueue_body(cudaStream_t stream,
                                             const std::shared_ptr<SharedActivations>& arena,
                                             std::span<const Tensor> inputs, std::span<const Tensor> outputs,
                                             bool ring = false);
 
-  // Tuiles qui bougent (gpu::Engine, nets/span/engine.cpp).
+  // Moving tiles (gpu::Engine, nets/span/engine.cpp).
   kernels::SpanTileGrid span_tile_grid() const override;
   bool next_span_tiles(std::span<const std::uint8_t> core, int shift_x, int shift_y,
                        const Tensor* previous) override;
-  // La sortie d'avant que l'appel suivant lira pour la décaler ou la copier : une lecture de plus à déclarer
-  // aux voies (LaneHazards), comme son entrée ; nul sans demande de tuiles ou sur place.
+  // The previous output that the next call will read to shift or copy it: one more read to declare to the
+  // lanes (LaneHazards), like its input; null without a tile request or in place.
   const Tensor* tile_read() const { return tile_job_ && tile_job_->reads ? &tile_job_->source : nullptr; }
   std::expected<void, Refusal> enqueue_tail(cudaStream_t stream, std::span<const Tensor> outputs,
                                             const SpanFp8Ring& ring);
 
-  // Le mot du moteur pour le journal (graphes ou zone compacte), une fois ; vide sinon.
+  // The engine's word for the log (graphs or compact area), once; empty otherwise.
   std::string take_notice() {
     if (!runtime_notice_.empty()) return std::exchange(runtime_notice_, {});
     auto notice = full_graphs_.book.take_notice();
@@ -87,10 +86,10 @@ class SpanFp8Engine final : public Engine {
   const GraphCounters& graph_counters(bool tiled = false) const {
     return (tiled ? tiled_graphs_ : full_graphs_).book.counters();
   }
-  // Le PSNR de la carte contre le calcul du processeur au chargement (span_fp8_check.h) ; vide pour une
-  // image trop petite pour en juger.
+  // The PSNR of the card against the CPU computation at load time (span_fp8_check.h); empty for a frame too
+  // small to judge.
   std::optional<double> native_check_db() const { return native_check_db_; }
-  // Les sommes du paquet chargé : f32 avec acc32 (cran Qualité). Pour le journal.
+  // The sums of the loaded package: f32 with acc32 (Quality level). For the log.
   SpanNativeSums sums() const { return sums_; }
   std::string_view winograd_notice() const { return winograd_notice_; }
 
@@ -106,11 +105,11 @@ class SpanFp8Engine final : public Engine {
                                               const std::shared_ptr<SharedActivations>& shared,
                                               bool vertical_winograd, bool& allocation_refused);
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
-  // Le corps sur stream : rejoué, capturé ou lancé en direct selon le registre.
+  // The body on stream: replayed, captured or launched directly depending on the registry.
   std::expected<void, Refusal> body(cudaStream_t stream, const void* source, bool tiled);
   void drop_graphs();
-  // Tuiles qui bougent : la demande prise pour cet appel, décalage de la sortie d'avant et masques envoyés.
-  // Vrai : le corps se lance masqué. Les masques gardent leur adresse pendant la vie du moteur.
+  // Moving tiles: the request taken for this call, shift of the previous output and masks uploaded. True: the
+  // body is launched masked. The masks keep their address for the life of the engine.
   std::expected<bool, Refusal> start_tiles(cudaStream_t stream, std::uintptr_t output);
   bool allocate_tiles();
   void end_tiles();
@@ -118,18 +117,18 @@ class SpanFp8Engine final : public Engine {
 
   struct TileJob {
     std::vector<std::uint8_t> core;
-    int shift_x = 0;  // pixels d'entrée
+    int shift_x = 0;  // input pixels
     int shift_y = 0;
-    std::uintptr_t previous = 0;  // adresse de la sortie d'avant ; 0 : déjà dans la sortie
-    Tensor source;                // le tenseur de la sortie d'avant, si reads
+    std::uintptr_t previous = 0;  // address of the previous output; 0: already in the output
+    Tensor source;                // the tensor of the previous output, if reads
     bool reads = false;
   };
-  static constexpr int kTileStages = 4;  // envois des masques en vol au plus
+  static constexpr int kTileStages = 4;  // mask uploads in flight at most
   std::optional<TileJob> tile_job_;
-  bool tiles_on_ = false;                // l'appel en cours calcule par tuiles (enqueue_body → enqueue_tail)
-  std::uint32_t* tile_masks_ = nullptr;  // appareil : un masque par couche du corps, puis le cœur
-  std::vector<std::uint8_t> uploaded_core_;  // cœur dont les masques sont déjà enfilés sur l'appareil
-  std::array<std::uint32_t*, kTileStages> tile_staging_{};  // hôte, épinglée
+  bool tiles_on_ = false;                // the current call computes by tiles (enqueue_body → enqueue_tail)
+  std::uint32_t* tile_masks_ = nullptr;  // device: one mask per layer of the body, then the core
+  std::vector<std::uint8_t> uploaded_core_;  // core whose masks are already queued on the device
+  std::array<std::uint32_t*, kTileStages> tile_staging_{};  // host, pinned
   std::array<cudaEvent_t, kTileStages> tile_sent_{};
   int tile_stage_ = 0;
 
@@ -137,9 +136,9 @@ class SpanFp8Engine final : public Engine {
   static constexpr int kCaptureAttempts = 3;
   struct BodyGraphs {
     GraphBook<std::uintptr_t> book{kMaxGraphs, kCaptureAttempts};
-    std::vector<cudaGraphExec_t> execs;  // rangés par l'indice du registre
+    std::vector<cudaGraphExec_t> execs;  // stored by the registry index
   };
-  // Un refus ou une autre adresse dans le chemin masqué ne perturbe pas les graphes de l'image entière.
+  // A refusal or another address in the masked path does not disturb the graphs of the whole frame.
   BodyGraphs full_graphs_, tiled_graphs_;
   std::optional<double> native_check_db_;
   enum class PerformanceFp16 : std::uint8_t { None, Standard, Sharp1 };
@@ -153,7 +152,7 @@ class SpanFp8Engine final : public Engine {
   std::vector<std::string> outputs_{"output"};
   Shape input_;
   Shape output_;
-  std::shared_ptr<SharedActivations> zone_;  // la zone où les noyaux sont posés
+  std::shared_ptr<SharedActivations> zone_;  // the area where the kernels are placed
   std::uint64_t generation_ = 0;
 };
 

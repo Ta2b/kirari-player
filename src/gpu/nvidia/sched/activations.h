@@ -1,5 +1,5 @@
-// La zone d'activation commune aux moteurs d'une voie. Se teste
-// avec un pool simulé (set_pool), sans carte.
+// The activation area shared by the engines of a lane. Tested with a simulated pool (set_pool), without a
+// card.
 #pragma once
 
 #include <algorithm>
@@ -14,11 +14,10 @@
 
 namespace kirari::gpu::cuda {
 
-// Mémoire d'activation partagée par les moteurs d'une voie du backend (gpu/lanes.h) : ils
-// s'exécutent l'un après l'autre sur sa file, une zone de la taille du plus gros suffit. Sans
-// elle, RIFE, SPAN et DistilDRBA gardent chacun la leur : plusieurs centaines de Mo de
-// plus sur les 6 Go d'une RTX 4050 mobile. Deux voies de calcul, deux zones : SPAN tourne
-// pendant RIFE ou DistilDRBA sans écrire leur mémoire.
+// Activation memory shared by the engines of a backend lane (gpu/lanes.h): they run one after the other on
+// its queue, so an area the size of the largest is enough. Without it, RIFE, SPAN and DistilDRBA each keep
+// their own: several hundred MB more out of the 6 GB of a mobile RTX 4050. Two compute lanes, two areas: SPAN
+// runs during RIFE or DistilDRBA without writing their memory.
 class SharedActivations {
  public:
   SharedActivations() = default;
@@ -28,21 +27,20 @@ class SharedActivations {
   SharedActivations& operator=(SharedActivations&&) = delete;
   ~SharedActivations();
 
-  // Au moins bytes octets ; une zone plus grande remplace l'ancienne après la fin du travail en
-  // cours sur l'appareil (generation() change). Refus GpuMemoryExhausted : la zone garde au moins sa
-  // taille d'avant (refaite à cette taille si l'ancienne a dû partir pour l'essai), pour les moteurs
-  // déjà posés.
+  // At least bytes bytes; a larger area replaces the old one after the end of the work in progress on the
+  // device (generation() changes). Refusal GpuMemoryExhausted: the area keeps at least its previous size
+  // (remade at that size if the old one had to go for the attempt), for the engines already placed.
   std::expected<void, Refusal> reserve(std::int64_t bytes);
   void* data() const { return data_; }
   std::int64_t bytes() const { return bytes_; }
   std::uint64_t generation() const { return generation_; }
-  // Ce qui s'écrit dans la zone (C03-01). Chaque moteur déclare à son enqueue les octets qu'il y écrit : used
-  // pour un moteur entier (SPAN, ArtCNN, TFix), [0, end), qui fait aussi monter activation_peak ; wrote pour
-  // les tampons d'un moteur fusionné, [from, end). Un moteur fusionné qui garde ses tampons d'un appel au
-  // suivant (RIFE et DistilDRBA : l'encodage gardé, D6) s'en déclare le gardien (keep) ; ils restent valables
-  // (kept_by) tant qu'aucun autre moteur n'a écrit sur eux. Un SPAN qui passe entre deux appels de RIFE sur
-  // la même zone (une seule voie) ne les efface donc pas, ni un autre moteur fusionné qui a sa propre région
-  // (region_offset) : RIFE plein et RIFE demi-taille de l'échelle par paire gardent chacun leur encodage.
+  // What is written into the area. Each engine declares at its enqueue the bytes it writes there: used for an
+  // integer engine (SPAN, ArtCNN, TFix), [0, end), which also raises activation_peak; wrote for the buffers
+  // of a fused engine, [from, end). A fused engine that keeps its buffers from one call to the next (RIFE and
+  // DistilDRBA: the kept encoding) declares itself their keeper (keep); they stay valid (kept_by) as long as
+  // no other engine has written over them. A SPAN that passes between two RIFE calls on the same area (a
+  // single lane) therefore does not erase them, nor does another fused engine that has its own region
+  // (region_offset): full RIFE and half-size RIFE of the pair scale each keep their encoding.
   void used(const void* user, std::int64_t end) {
     activation_peak_ = std::max(activation_peak_, end);
     wrote(user, 0, end);
@@ -59,12 +57,12 @@ class SharedActivations {
     return keeper != nullptr &&
            std::ranges::any_of(keepers_, [keeper](const Keeper& k) { return k.user == keeper; });
   }
-  // Les plus grandes activations qu'un moteur entier ait déclarées sur cette zone.
+  // The largest activations an integer engine has declared on this area.
   std::int64_t activation_peak() const { return activation_peak_; }
-  // La région des tampons d'un moteur fusionné : au-dessus des activations (activation_peak, et floor, ses
-  // propres activations) et des régions des moteurs fusionnés posés avant lui, alignée sur 256 octets. La
-  // région est notée (ou mise à jour) à l'appel ; une région d'avant qui change de taille déplace celles
-  // d'après, qui le voient à leur prochain appel (leur décalage change). drop_region au départ du moteur.
+  // The region of a fused engine's buffers: above the activations (activation_peak, and floor, its own
+  // activations) and the regions of the fused engines placed before it, aligned on 256 bytes. The region is
+  // recorded (or updated) at the call; an earlier region that changes size moves the later ones, which see it
+  // at their next call (their offset changes). drop_region when the engine leaves.
   std::int64_t region_offset(const void* user, std::int64_t floor, std::int64_t bytes) {
     const auto found = std::ranges::find(regions_, user, &Region::user);
     if (found == regions_.end()) {
@@ -86,10 +84,10 @@ class SharedActivations {
     std::erase_if(regions_, [user](const Region& r) { return r.user == user; });
     std::erase_if(keepers_, [user](const Keeper& k) { return k.user == user; });
   }
-  // Allocation et libération par le backend (étape 11.4) : dans le pool, et l'ancienne zone rendue derrière
-  // toutes les voies au lieu d'un cudaDeviceSynchronize, la dernière aussi à la destruction. Sans elles :
-  // cudaMalloc, et cudaFree après synchronisation de l'appareil. Le backend les retire avant de lâcher la
-  // zone à sa propre destruction : une zone qui lui survivrait se libère par cudaFree.
+  // Allocation and release by the backend: in the pool, and the old area given back behind all lanes instead
+  // of a cudaDeviceSynchronize, the last one too at destruction. Without them: cudaMalloc, and cudaFree after
+  // synchronizing the device. The backend removes them before letting go of the area at its own destruction:
+  // an area that outlived it is freed through cudaFree.
   void set_pool(std::function<void*(std::size_t)> alloc, std::function<void(void*)> release) {
     alloc_ = std::move(alloc);
     release_ = std::move(release);
@@ -111,7 +109,7 @@ class SharedActivations {
     std::int64_t from = 0;
     std::int64_t end = kNoEnd;
   };
-  std::vector<Keeper> keepers_;  // au plus un par moteur fusionné de la zone
+  std::vector<Keeper> keepers_;  // at most one per fused engine of the area
   struct Region {
     const void* user = nullptr;
     std::int64_t floor = 0;

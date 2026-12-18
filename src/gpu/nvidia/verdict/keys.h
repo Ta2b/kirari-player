@@ -1,6 +1,6 @@
-// Les clés d'Artifact des moteurs fusionnés du backend CUDA (DistilDRBA, TemporalFix, GMFSS) et ce que le
-// RIFE natif lit de son manifeste : ce que load() doit savoir, écrit et relu sans CUDA
-// (kirari::cuda_fused_keys, testé sur toutes les plateformes, B03-09).
+// The Artifact keys of the CUDA backend's fused engines (DistilDRBA, TemporalFix, GMFSS) and what native RIFE
+// reads from its manifest: what load() must know, written and read back without CUDA
+// (kirari::cuda_fused_keys, tested on every platform).
 #pragma once
 
 #include <optional>
@@ -14,19 +14,19 @@
 
 namespace kirari::gpu::cuda {
 
-// Ce que le RIFE natif doit savoir de son manifeste (nets/rife/backend.cpp, rife_key) : la taille, la sortie,
-// le warp de l'image et le découpage des blocs. L'Artifact ne porte que « rife-cuda:<sha> » et le manifeste.
+// What native RIFE must know from its manifest (nets/rife/backend.cpp, rife_key): the size, the output, the
+// frame's warp and the split of the blocks. The Artifact only carries "rife-cuda:<sha>" and the manifest.
 struct RifeFusedKey {
   int height = 0;
   int width = 0;
   bool motion = false;
-  kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;  // le warp de l'image (sortie « image-cubic »)
+  kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;  // the frame's warp ("image-cubic" output)
   kernels::RifeFusedPlan plan;
 };
 
-// La clé d'un Artifact de ce moteur : « drba-fused:<h>x<w>:<t>:<moteur0>,<moteur1>,<moteur2>,<moteur3> », les
-// moteurs étant les fichiers du cache, dans l'ordre encodeur, blocs 0 à 2. Artifact ne porte que la clé et un
-// chemin : la clé dit tout ce que load() doit savoir.
+// The key of an Artifact of this engine: "drba-fused:<h>x<w>:<t>:<engine0>,<engine1>,<engine2>,<engine3>",
+// the engines being the cache files, in the order encoder, blocks 0 to 2. Artifact only carries the key and a
+// path: the key says everything load() must know.
 struct DrbaFusedKey {
   int height = 0;
   int width = 0;
@@ -34,15 +34,14 @@ struct DrbaFusedKey {
   std::vector<std::string> engines;
 };
 std::string drba_fused_artifact_key(const DrbaFusedKey& key);
-// Rien si la clé est celle d'un autre moteur ou illisible.
+// Nothing if the key is that of another engine or unreadable.
 std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text);
 
-// La clé d'un Artifact de TemporalFix fusionné (kernels/spec/tfix_fused.h) : « tfix-fused:<encoder|window>:
-// <h>x<w>:<half 0|1>:<moteur0>,…[:hwc8] », la taille étant celle du réseau, les moteurs les fichiers du cache
-// dans l'ordre du manifeste (encodeur ; ou blocs 0 à 2 et tête de confiance). « hwc8 » : les moteurs de la
-// fenêtre ont leurs E/S par pixel ; une clé d'avant, sans lui, reste lisible (moteurs en plans). Un seul
-// moteur kTfixCudaTag : aucun moteur TensorRT, les poids lus du manifeste dans les noyaux natifs (« Toujours
-// utiliser CUDA natif »).
+// The key of a fused TemporalFix Artifact (kernels/spec/tfix_fused.h): "tfix-fused:<encoder|window>:
+// <h>x<w>:<half 0|1>:<engine0>,…[:hwc8]", the size being that of the network, the engines the cache files in
+// manifest order (encoder; or blocks 0 to 2 and the confidence head). "hwc8": the window's engines have
+// per-pixel I/O; an older key, without it, stays readable (engines in planes). A single engine kTfixCudaTag:
+// no engine file, the weights read from the manifest into the native kernels ("Always use native CUDA").
 inline constexpr std::string_view kTfixCudaTag = "cuda-direct-v1";
 struct TfixFusedKey {
   bool window = true;
@@ -55,10 +54,10 @@ struct TfixFusedKey {
 std::string tfix_fused_artifact_key(const TfixFusedKey& key);
 std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text);
 
-// La clé d'un Artifact de la fusion native de GMFSS (onnx/gmfss_fused.h) : « gmfss-fused:<h>x<w>:<fusion>,
-// <ifnet> », la taille étant celle de la fusion (la moitié des plans remplis, multiples de 32), les moteurs
-// les fichiers du cache de la fusion entière puis de son IFNet. Les poids du GridNet sont relus dans l'ONNX
-// que nomme le manifeste, chemin de l'Artifact.
+// The key of an Artifact of GMFSS's native fusion (onnx/gmfss_fused.h): "gmfss-fused:<h>x<w>:<fusion>,
+// <ifnet>", the size being that of the fusion (half the padded planes, multiples of 32), the engines the
+// cache files of the whole fusion then of its IFNet. The GridNet's weights are read back from the ONNX that
+// the manifest names, the Artifact's path.
 struct GmfssFusedKey {
   int height = 0;
   int width = 0;
@@ -67,10 +66,9 @@ struct GmfssFusedKey {
 std::string gmfss_fused_artifact_key(const GmfssFusedKey& key);
 std::optional<GmfssFusedKey> gmfss_fused_artifact_key_parse(std::string_view text);
 
-// La clé d'un Artifact de la paire native de GMFSS (onnx/gmfss_pair_split.h) : «
-// gmfss-pair:<h>x<w>:<paire>, <flot> », mêmes champs que la fusion (la taille est celle de la fusion, les
-// images au double). La coupe et les poids du FeatureNet et du MetricNet se relisent dans le manifeste,
-// chemin de l'Artifact.
+// The key of an Artifact of GMFSS's native pair (onnx/gmfss_pair_split.h): "gmfss-pair:<h>x<w>:<pair>,
+// <flow>", same fields as the fusion (the size is that of the fusion, the frames at twice that). The split
+// and the weights of the FeatureNet and the MetricNet are read back from the manifest, the Artifact's path.
 std::string gmfss_pair_artifact_key(const GmfssFusedKey& key);
 std::optional<GmfssFusedKey> gmfss_pair_artifact_key_parse(std::string_view text);
 

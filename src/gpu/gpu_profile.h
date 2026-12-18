@@ -1,6 +1,6 @@
-// Le profil GPU d'une lecture (chantier 0.2) : chaque étape mesurée par le backend (paires d'événements de
-// son flux), résumée en nombre de mesures, total, médiane et 95e centile. Pur, sans CUDA : le backend le
-// remplit (KernelOps::gpu_profile), le lecteur l'écrit dans <stats>.gpu.tsv et dans la mesure du banc.
+// The GPU profile of a playback: each stage measured by the backend (event pairs on its stream), summed up as
+// a number of measurements, total, median and 95th percentile. Pure, without CUDA: the backend fills it
+// (KernelOps::gpu_profile), the player writes it into <stats>.gpu.tsv and into the bench measurement.
 #pragma once
 
 #include <algorithm>
@@ -24,7 +24,7 @@ struct GpuStageSummary {
   friend bool operator==(const GpuStageSummary&, const GpuStageSummary&) = default;
 };
 
-// Médiane de mesures triées : la moyenne des deux du milieu pour un nombre pair ; 0 sans mesure.
+// Median of sorted measurements: the mean of the two middle ones for an even count; 0 without a measurement.
 inline double sorted_median(std::span<const float> sorted) {
   const std::size_t n = sorted.size();
   if (n == 0) return 0.0;
@@ -32,17 +32,17 @@ inline double sorted_median(std::span<const float> sorted) {
   return (static_cast<double>(sorted[(n / 2) - 1]) + static_cast<double>(sorted[n / 2])) / 2.0;
 }
 
-// Le 95e centile de mesures triées, au rang le plus proche (ceil(0,95 n), compté depuis 1) : 95 pour 1..100,
-// et pas le maximum de tout échantillon de moins de 20 ; 0 sans mesure.
+// The 95th percentile of sorted measurements, at the nearest rank (ceil(0.95 n), counted from 1): 95 for
+// 1..100, and not the maximum of every sample of fewer than 20; 0 without a measurement.
 inline double sorted_p95(std::span<const float> sorted) {
   const std::size_t n = sorted.size();
   if (n == 0) return 0.0;
-  const std::size_t rank = ((n * 95) + 99) / 100;  // ceil(0,95 n), au moins 1
+  const std::size_t rank = ((n * 95) + 99) / 100;  // ceil(0.95 n), at least 1
   return sorted[rank - 1];
 }
 
-// Le résumé de mesures en millisecondes (dans n'importe quel ordre) ; vide : count 0. Une mesure qui n'est
-// pas finie (événement mal relu) est écartée : elle rendrait le tri indéfini.
+// The summary of measurements in milliseconds (in any order); empty: count 0. A measurement that is not
+// finite (event read back wrongly) is discarded: it would make the sort undefined.
 inline GpuStageSummary summarize(std::string name, std::vector<float> samples_ms) {
   std::erase_if(samples_ms, [](float ms) { return !std::isfinite(ms); });
   GpuStageSummary out{.name = std::move(name), .count = samples_ms.size()};
@@ -56,7 +56,7 @@ inline GpuStageSummary summarize(std::string name, std::vector<float> samples_ms
 
 inline constexpr std::string_view kGpuProfileHeader = "etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\n";
 
-// <stats>.gpu.tsv : une ligne par étape, après l'en-tête.
+// <stats>.gpu.tsv: one line per stage, after the header.
 inline std::string gpu_profile_tsv(std::span<const GpuStageSummary> stages) {
   std::string out(kGpuProfileHeader);
   for (const GpuStageSummary& s : stages)

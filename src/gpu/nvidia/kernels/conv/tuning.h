@@ -4,7 +4,7 @@
 
 namespace kirari::gpu::cuda {
 
-// Forme exacte retenue pour une couche : contrat commun au réseau et au verdict sur disque.
+// Exact shape kept for a layer: contract shared by the network and the verdict on disk.
 struct RifeNativeTuned {
   int piece = 0;
   int layer = 0;

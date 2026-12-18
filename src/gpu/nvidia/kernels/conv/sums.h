@@ -1,5 +1,5 @@
-// Les sommes des convolutions natives (RIFE natif, docs/engines.md ; GMFSS natif, docs/engines.md) et
-// ce que le banc du réglage tolère de l'une à l'autre. En-tête sans CUDA : les tests sur hôte le lisent.
+// The sums of the native convolutions (native RIFE, native GMFSS, docs/engines.md) and what the tuning bench
+// tolerates from one to another. Header without CUDA: the host tests read it.
 #pragma once
 
 #include <algorithm>
@@ -7,20 +7,20 @@
 
 namespace kirari::gpu::cuda {
 
-// Les sommes des convolutions : f16 (le débit plein des tensor cores des GeForce), mixtes (chaque prise en
-// f16, les prises entre elles en f32, au débit du f16), f32 (moitié du débit sur GeForce).
+// The sums of the convolutions: f16 (the full tensor core throughput of GeForce cards), mixed (each tap in
+// f16, the taps between them in f32, at f16 throughput), f32 (half the throughput on GeForce).
 enum class ConvSums : std::uint8_t { kF16, kMixed, kF32 };
-// Les sommes des couches d'un morceau : la tête (la dernière couche d'un bloc de RIFE, l'encodage de son
-// encodeur ; une couche qui écrit une sortie d'un réseau de GMFSS) peut sommer plus finement que les autres.
+// The sums of the layers of a piece: the head (the last layer of a RIFE block, the encoding of its encoder; a
+// layer that writes an output of a GMFSS network) can sum more finely than the others.
 struct RifeNativePrecision {
   ConvSums body = ConvSums::kF16;
   ConvSums head = ConvSums::kF16;
 };
 
-// Le banc du réglage compare chaque forme d'une couche à la forme de référence ; l'ordre des sommes change de
-// l'une à l'autre. Il tolère, en fraction du pic de la sortie de référence, ce que cet ordre explique : un
-// arrondi f16 par terme au plus en f16 (1/16), un par prise en mixte (1/32), le seul arrondi de la sortie en
-// f32 (1/128). Un défaut de rangement ou de lecture s'écarte de l'ordre du pic.
+// The tuning bench compares each shape of a layer with the reference shape; the order of the sums changes
+// from one to the other. It tolerates, as a fraction of the peak of the reference output, what this order
+// explains: one f16 rounding per term at most in f16 (1/16), one per tap in mixed (1/32), only the output
+// rounding in f32 (1/128). A layout or read defect differs by the order of the peak.
 constexpr float bench_tolerance(ConvSums sums) {
   switch (sums) {
     case ConvSums::kF16:
@@ -33,8 +33,8 @@ constexpr float bench_tolerance(ConvSums sums) {
   return 0.F;
 }
 
-// Une forme dont le plus grand écart à la référence est diff, pour un pic peak (au moins 1e-3), s'en
-// écarte-t-elle trop ? Un écart non fini (NaN d'une sortie non écrite, infini) aussi.
+// Does a shape whose largest difference from the reference is diff, for a peak peak (at least 1e-3), differ
+// too much? A non-finite difference (NaN from an unwritten output, infinity) too.
 constexpr bool bench_differs(float peak, float diff, ConvSums sums) {
   return !(diff <= std::max(peak, 1e-3F) * bench_tolerance(sums));
 }

@@ -1,9 +1,9 @@
-# gpu_span_fp8 : le paquet de poids « .span8 » du SPAN FP16 natif (docs/engines.md), ses garde-fous de taille,
-# et le SPAN f32 du processeur qui juge les noyaux au chargement (forward.h). C++ pur, sans CUDA : le paquet se
-# lit et se vérifie partout, les noyaux qui le consomment vivent dans le backend CUDA (nets/span/native16.cu).
+# gpu_span_fp8: the ".span8" weight package of the native FP16 SPAN (docs/engines.md), its size guards, and
+# the CPU f32 SPAN that judges the kernels at load time (forward.h). Pure C++, without CUDA: the package is
+# read and checked everywhere, the kernels that consume it live in the CUDA backend (nets/span/native16.cu).
 kirari_add_module(gpu_span_fp8 SOURCES forward.cpp package.cpp
   DEPS kirari::core_types PRIVATE_DEPS kirari::kernels)
 
-# Les poids du SPAN lus dans son ONNX (onnx_weights.h), pour le lecteur : pas le backend CUDA, qui n'emporte
-# pas lower.
+# The SPAN weights read from its ONNX (onnx_weights.h), for the player: not the CUDA backend, which does not
+# carry lower.
 kirari_add_module(gpu_span_fp8_onnx SOURCES onnx_weights.cpp DEPS kirari::gpu_span_fp8 kirari::lower kirari::kernels)

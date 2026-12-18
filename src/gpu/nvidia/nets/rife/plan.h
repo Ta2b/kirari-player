@@ -1,8 +1,8 @@
-// Sections : Colle et fin de RIFE ; Couches.
+// Sections: RIFE glue and end; Layers.
 //
-// Ce qui est propre au RIFE natif autour du plan commun des convolutions (kernels/conv/plan.h) : la première
-// couche d'un bloc qui refait la colle à la volée, la dernière qui porte la fin, et les couches telles que le
-// réseau (nets/rife/net.cu) les lance. Lu par nvcc seulement (C++20).
+// What is specific to native RIFE around the common plan of the convolutions (kernels/conv/plan.h): the first
+// layer of a block that redoes the glue on the fly, the last one that carries the end, and the layers as the
+// network (nets/rife/net.cu) launches them. Read by nvcc only (C++20).
 #pragma once
 
 #include <algorithm>
@@ -25,20 +25,20 @@
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/nets/rife/net.h"
 
-// --- Colle et fin de RIFE ---
+// --- RIFE glue and end ---
 
 namespace kirari::gpu::cuda::rife_native {
 
-// Le moteur commun des convolutions (kernels/conv), que le RIFE natif complète.
+// The common convolution engine (kernels/conv), which native RIFE completes.
 using namespace conv_native;
 
-// La première couche du dernier bloc en pleine résolution (d = 1), ou de l'avant-dernier à moitié (d = 2) :
-// une convolution 3 × 3 de pas 2 sur les 28 canaux de X (32 rangés), que nets/rife/glue.cu calcule à la
-// volée au lieu de les lire (la colle, nets/rife/fused.cuh). La tuile d'entrée d'une ligne par warp fait 65 ×
-// 9 pixels de X, 65d × 9d points pleine résolution ; le relèvement de chaque source (le Y d'un bloc
-// précédent, d'échelle scale) y prend au plus glue_capacity(scale, d) pixels de Y. Sur len + 1 points pleine
-// résolution, le Z agrandi couvre au plus ⌈len / scale⌉ + 2 points (coarse_span), le Y la moitié arrondie
-// au-dessus, plus un.
+// The first layer of the last block at full resolution (d = 1), or of the one before at half (d = 2): a 3 × 3
+// convolution with stride 2 on the 28 channels of X (32 stored), which nets/rife/glue.cu computes on the fly
+// instead of reading them (the glue, nets/rife/fused.cuh). The input tile of one row per warp is 65 × 9
+// pixels of X, 65d × 9d full-resolution points; the gathering of each source (the Y of an earlier block, of
+// scale scale) takes at most glue_capacity(scale, d) pixels of Y there. Over len + 1 full-resolution points,
+// the upscaled Z covers at most ⌈len / scale⌉ + 2 points (coarse_span), the Y half of that rounded up, plus
+// one.
 __host__ __device__ constexpr int glue_span(int len, int scale) {
   const int z = (len + scale - 1) / scale + 1;
   return (z + 1) / 2 + 1;
@@ -48,40 +48,40 @@ __host__ __device__ constexpr int glue_capacity(int scale, int reduce) {
 }
 using GlueLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
                             const FusedGlueParams& g);
-// Le noyau de cette première couche : flows blocs d'avant, réduction reduce (le dernier bloc de 4.25 ou du
-// lite après 4 ou 3 flots, d = 1 ; l'avant-dernier après 3 ou 2, d = 2), une tuile de ct sorties (16 ou 32,
-// la couche entière) ; nul sinon. Sa grille : (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
+// The kernel of this first layer: flows earlier blocks, reduction reduce (the last block of 4.25 or of the
+// lite after 4 or 3 flows, d = 1; the one before after 3 or 2, d = 2), a tile of ct outputs (16 or 32, the
+// whole layer); null otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / 4⌉, 1).
 GlueLaunch pick_glue(ConvSums sums, int flows, int reduce, int ct);
-// D2 en FP16 sur Ada : les sources multiples de 4 partagent des texels par carré 2×2.
+// D2 in FP16 on Ada: sources that are multiples of 4 share texels per 2×2 square.
 GlueLaunch pick_d2_taps(std::span<const int> scales);
-// D2 en CUDA direct FP32 : plans fixes du Lite (8, 4) et du 4.25 (8, 8, 4).
+// D2 in direct FP32 CUDA: fixed plans of the Lite (8, 4) and of 4.25 (8, 8, 4).
 GlueLaunch pick_d2_direct32(std::span<const int> scales);
-// Ces deux découpages D1 en 1080p gardent les sommes FP32, avec les échelles et les pas connus.
+// These two D1 splits at 1080p keep FP32 sums, with known scales and steps.
 GlueLaunch pick_d1_direct32(std::span<const int> scales);
-// Ses octets de mémoire partagée, pour des sources d'échelles scales (la dernière porte 52 canaux).
+// Its shared memory bytes, for sources of scales scales (the last carries 52 channels).
 int glue_smem(std::span<const int> scales, int reduce);
-// D1 en FP16 sur Ada : la tuile étroite sépare le flot et le warp dans le même bloc CUDA.
+// D1 in FP16 on Ada: the narrow tile separates the flow and the warp in the same CUDA block.
 inline constexpr int kStagedGlueWidth = 16;
-// Les échelles fixes ne sont retenues que pour les plans mesurés et l'encodage rangé par pixel.
+// The fixed scales are only kept for the measured plans and the per-pixel stored encoding.
 GlueLaunch pick_staged_glue(std::span<const int> scales);
 int staged_glue_smem(std::span<const int> scales);
 
-// La dernière couche du dernier bloc (la transposée), fin comprise (nets/rife/finish.cu) : sa première
-// tuile de 32 canaux seulement (le flot du bloc et le masque y sont), puis fused_finish dans son épilogue au
-// lieu d'écrire Y. Le noyau de la tranche kc et de rows lignes par warp, pour des sommes de tête (f16 ou f32,
-// une ligne par warp en f16 seulement) ; nul sinon. Sa grille : (⌈ow / 32⌉, ⌈oh / (4 · rows)⌉, 4) ; ses
-// paramètres ceux de la couche, poids rangés pour une tuile de 32, sans découpe de K.
+// The last layer of the last block (the transposed), end included (nets/rife/finish.cu): only its first tile
+// of 32 channels (the block's flow and the mask are there), then fused_finish in its epilogue instead of
+// writing Y. The kernel of slice kc and of rows rows per warp, for head sums (f16 or f32, one row per warp in
+// f16 only); null otherwise. Its grid: (⌈ow / 32⌉, ⌈oh / (4 · rows)⌉, 4); its parameters those of the layer,
+// weights stored for a tile of 32, without splitting K.
 using FinishLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
                               const FusedFinishParams& f);
-// shared_phases : les quatre phases dans un CTA, réservé à la tête Lite K32 mesurée en 1080p.
+// shared_phases: the four phases in one CTA, reserved to the Lite K32 head measured at 1080p.
 FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases = false);
 
 }  // namespace kirari::gpu::cuda::rife_native
 
 // --- Couches ---
 
-// Une couche du RIFE natif telle que le réseau (nets/rife/net.cu) la lance, et son lancement pour le banc
-// qui règle sa forme au chargement (kernels/conv/bench.h). Lu par nvcc seulement (C++20).
+// A native RIFE layer as the network (nets/rife/net.cu) launches it, and its launch for the bench that tunes
+// its shape at load time (kernels/conv/bench.h). Read by nvcc only (C++20).
 
 namespace kirari::gpu::cuda::rife_native {
 
@@ -90,19 +90,18 @@ struct Layer {
   ConvSums sums = ConvSums::kF16;
   Config cfg;
   Launch launch = nullptr;
-  int phases = 1, cout = 16, tiles = 1;  // cout : complété à 16, tiles = cout / cfg.ct
+  int phases = 1, cout = 16, tiles = 1;  // cout: padded to 16, tiles = cout / cfg.ct
   int ih = 0, iw = 0, oh = 0, ow = 0;
   int in_ld = 0, out_ld = 0, out_ch = 0, cin = 0;
   bool residual = false;
   bool activation = false;
-  int rejected = 0;  // formes écartées au réglage : sortie différente de la référence
+  int rejected = 0;  // shapes discarded when tuning: output different from the reference
   DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
-  // La première couche du dernier bloc en pleine résolution ou de l'avant-dernier à moitié, entrée calculée
-  // à la volée (pick_glue) : son noyau (nul sinon), ses poids rangés pour une tuile de toute la couche, sa
-  // grille, sa mémoire partagée, les échelles des sources de la colle qui la dimensionnent et la réduction
-  // de son X.
+  // The first layer of the last block at full resolution or of the one before at half, input computed on the
+  // fly (pick_glue): its kernel (null otherwise), its weights stored for a tile of the whole layer, its grid,
+  // its shared memory, the scales of the glue sources that size it and the reduction of its X.
   GlueLaunch glue = nullptr;
   DeviceBuffer glue_w;
   dim3 glue_grid;
@@ -113,8 +112,8 @@ struct Layer {
   dim3 staged_glue_grid;
   int staged_glue_smem = 0;
   bool stage_motion = false;
-  // La dernière couche du dernier bloc, fin comprise (pick_finish) : son noyau (nul sinon), ses poids rangés
-  // pour une tuile de 32, ses tuiles de 32 par phase, sa grille et sa mémoire partagée.
+  // The last layer of the last block, end included (pick_finish): its kernel (null otherwise), its weights
+  // stored for a tile of 32, its tiles of 32 per phase, its grid and its shared memory.
   FinishLaunch finish = nullptr;
   DeviceBuffer finish_w;
   int finish_tiles = 0;
@@ -132,7 +131,8 @@ struct Layer {
   }
 };
 
-// Le flux ne change le calendrier que des ResConv 3 × 3 sur 64 canaux, hors phases et bordures transposées.
+// Streaming only changes the schedule of the 3 × 3 ResConv on 64 channels, outside phases and transposed
+// borders.
 inline bool can_stream(const Layer& layer) {
   return layer.kind == Kind::kSame && layer.residual && layer.cin == 64 && layer.cout == 64 &&
          layer.phases == 1 && layer.ih == layer.oh && layer.iw == layer.ow;
@@ -149,7 +149,7 @@ inline bool can_reside(const Layer& layer, const Config& cfg) {
          !cfg.compact_encoder;
 }
 
-// La forme cfg pour cette couche : lancement, grille, mémoire partagée ; faux si aucun noyau ne la fait.
+// The shape cfg for this layer: launch, grid, shared memory; false if no kernel does it.
 inline bool shape(Layer& layer, const Config& cfg) {
   const bool stream = cfg.bands > 0;
   if (stream && !can_stream(layer)) return false;
@@ -179,7 +179,7 @@ inline bool shape(Layer& layer, const Config& cfg) {
   return true;
 }
 
-// Les paramètres d'un lancement : de from vers to, poids w (rangés pour la tuile de la forme posée).
+// The parameters of a launch: from from to to, weights w (stored for the tile of the set shape).
 inline Params params(const Layer& layer, const __half* from, __half* to, float* partial, const void* w) {
   Params p;
   p.in = from;
@@ -210,9 +210,9 @@ inline void enqueue(const Layer& layer, cudaStream_t stream, const Params& p) {
   if (layer.cfg.ksplit > 1) launch_reduce(layer.kind == Kind::kPhase, layer.phases * layer.cout, stream, p);
 }
 
-// La colle g convient-elle au noyau à entrée calculée de layer : même réduction, X à la taille de l'entrée
-// de la couche et l'image d fois plus grande, X au pas 32 ou flot compact en pleine résolution,
-// sources aux échelles prévues, rangées au pas 56 ?
+// Does glue g suit the computed-input kernel of layer: same reduction, X at the size of the layer's input and
+// the frame d times larger, X with pitch 32 or compact flow at full resolution, sources at the expected
+// scales, stored with pitch 56?
 inline bool glue_fits(const Layer& layer, const FusedGlueParams& g) {
   const int d = layer.glue_reduce;
   const bool valid_pitch = g.x_pitch == 32 || (d == 1 && g.x_pitch == kRifeCompactFlowPitch);
@@ -226,17 +226,16 @@ inline bool glue_fits(const Layer& layer, const FusedGlueParams& g) {
   return true;
 }
 
-// La fin f convient-elle au noyau de layer : la pleine résolution de sa sortie (Z, le double de Y, lui-même
-// le double de la grille de chaque phase) ?
+// Does end f suit the kernel of layer: the full resolution of its output (Z, twice Y, itself twice the grid
+// of each phase)?
 inline bool finish_fits(const Layer& layer, const FusedFinishParams& f) {
   return layer.finish != nullptr && f.height == 4 * layer.oh && f.width == 4 * layer.ow &&
          (f.x_pitch == 0 || f.x_pitch == 32 || f.x_pitch == kRifeCompactFlowPitch);
 }
 
-// Le lancement d'une couche pour le banc (kernels/conv/bench.h), de la forme posée (shape), poids w. Toute
-// forme retenue rend les mêmes bits que la référence : le réglage choisit la vitesse, jamais l'image (une
-// modification des noyaux ne change pas l'export par un autre réglage). layer doit vivre autant que le
-// lancement.
+// The launch of a layer for the bench (kernels/conv/bench.h), of the set shape (shape), weights w. Every kept
+// shape returns the same bits as the reference: the tuning chooses the speed, never the image (a change to
+// the kernels does not change the export through another tuning). layer must live as long as the launch.
 inline Bench::Shot bench_shot(const Layer& layer, const void* w) {
   return Bench::Shot{
       .in_bytes = layer.in_bytes(),

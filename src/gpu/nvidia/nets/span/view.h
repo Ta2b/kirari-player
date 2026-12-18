@@ -1,5 +1,5 @@
-// Les pointeurs d'un paquet « .span8 » pour SpanFp8Net::create : un seul endroit pour le lecteur, la
-// référence FP16 et l'outil kirari_span_fp8_run (A02-11).
+// The pointers of a ".span8" package for SpanFp8Net::create: a single place for the player, the FP16
+// reference and the kirari_span_fp8_run tool.
 #pragma once
 
 #include <cstddef>
@@ -9,7 +9,7 @@
 
 namespace kirari::gpu::cuda {
 
-// Les pointeurs du paquet, pour SpanFp8Net::create et SpanFp8Reference::create : valables autant que lui.
+// The package's pointers, for SpanFp8Net::create and SpanFp8Reference::create: valid as long as it is.
 inline SpanFp8Weights span_fp8_view(const span_fp8::Package& package) {
   const auto view = [](const span_fp8::Conv& conv) {
     return SpanFp8ConvView{.weights = conv.weights.data(), .bias = conv.bias.data()};

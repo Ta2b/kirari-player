@@ -1,17 +1,15 @@
-// Noyaux de la chaîne exécutés par un backend sur ses propres tenseurs : le contrat de
-// kernels/spec.h, que la référence CPU de kernels/ref/ fixe pour chaque port.
+// Chain kernels run by a backend on its own tensors: the contract of kernels/spec.h, which the CPU reference
+// of kernels/ref/ fixes for each port.
 //
-// Chaque opération s'ajoute à la file du backend, dans l'ordre des appels et des enqueue() de
-// moteur ; aucune n'attend côté hôte. Les tenseurs d'image sont en NCHW, lot 1 : RGB planaire
-// 1 × 3 × h × w, en F16 ou F32 ; un tenseur de sortie décrit la mémoire écrite. Un format ou une taille hors
-// contrat rend un refus nommé (FormatUnsupported, ShapeInvalid, FieldOutOfRange) avant toute soumission,
-// jamais une conversion silencieuse.
+// Each operation is added to the backend queue, in the order of the calls and of the engines' enqueue(); none
+// waits on the host. Image tensors are NCHW, batch 1: planar RGB 1 × 3 × h × w, in F16 or F32; an output
+// tensor describes the memory written. A format or a size outside the contract returns a named refusal
+// (FormatUnsupported, ShapeInvalid, FieldOutOfRange) before any submission, never a silent conversion.
 //
-// Une opération qui lit une DecodedFrame (ingest) en garde une copie de
-// frame.data jusqu'à ce que sa lecture soit achevée côté GPU, constaté sans attente hôte à un
-// appel suivant, et toutes à la destruction du backend : l'appelant peut relâcher la sienne
-// au retour, l'image ne revient au pool du décodeur qu'après la lecture. Une image Vulkan se
-// lit entre begin_vulkan_access et end_vulkan_access (core/frame.h).
+// An operation that reads a DecodedFrame (ingest) keeps a copy of frame.data until its read is complete on
+// the GPU, observed without a host wait at a later call, and all of them at the destruction of the backend:
+// the caller can release its own on return, the frame only goes back to the decoder's pool after the read. A
+// Vulkan image is read between begin_vulkan_access and end_vulkan_access (core/frame.h).
 #pragma once
 
 #include <array>
@@ -35,10 +33,9 @@ namespace kirari::gpu {
 
 class Engine;
 
-// Ingestion d'une image décodée : quelle conversion, selon l'étage qui la lit.
-// Filtre de la réduction fusionnée à l'ingestion : boîte
-// (Area), triangle (bilinéaire étiré), cubique de Mitchell-Netravali (B, C) ou Spline36 (rayon 3),
-// étirés à l'échelle de la réduction, en codes de la source.
+// Ingestion of a decoded frame: which conversion, depending on the stage that reads it. Filter of the
+// downscale fused into ingestion: box (Area), triangle (stretched bilinear), Mitchell-Netravali cubic (B, C)
+// or Spline36 (radius 3), stretched to the scale of the downscale, in source codes.
 enum class ReduceKind : std::uint8_t { Area, Triangle, Cubic, Spline36 };
 struct Reduction {
   ReduceKind kind = ReduceKind::Area;
@@ -48,45 +45,45 @@ struct Reduction {
 };
 
 struct IngestSpec {
-  // Matrice, plage et siting de la source, chroma par ce filtre. L'entrée de RIFE ne passe pas par ici :
-  // rife_input et rife_pair la font depuis les tenseurs RGB de la chaîne.
+  // Matrix, range and siting of the source, chroma through this filter. RIFE's input does not go through
+  // here: rife_input and rife_pair build it from the chain's RGB tensors.
   kernels::Filter chroma = kernels::kChainChromaFilter;
-  Reduction reduce;  // tenseur plus petit que l'image
-  // Débande à l'ingestion, sans copie : seulement si debands_on_ingest(), sinon ignoré.
+  Reduction reduce;  // tensor smaller than the frame
+  // Debands at ingestion, without a copy: only if debands_on_ingest(), ignored otherwise.
   bool deband = false;
 };
 
-// Mouvement estimé au milieu d'une paire, sorti du moteur RIFE (kernels/spec/warp.h).
+// Motion estimated in the middle of a pair, out of the RIFE engine (kernels/spec/warp.h).
 struct Motion {
-  Tensor flow;           // 1 × 4 × fh × fw : f0x, f0y, f1x, f1y, en pixels de la fenêtre
-  Tensor mask;           // 1 × 1 × fh × fw : poids de a, dans [0, 1]
-  kernels::Window area;  // la fenêtre de l'image dans les plans remplis
-  // Le filtre qui lit a et b au warp (kernels/spec/warp.h) ; le flot et le masque restent bilinéaires.
+  Tensor flow;           // 1 × 4 × fh × fw: f0x, f0y, f1x, f1y, in window pixels
+  Tensor mask;           // 1 × 1 × fh × fw: weight of a, in [0, 1]
+  kernels::Window area;  // the frame's window within the filled planes
+  // The filter that reads a and b in the warp (kernels/spec/warp.h); the flow and the mask stay bilinear.
   kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
-  // Mouvement d'ensemble (kernels/spec/warp_pan.h) : translation de la paire estimée par le warp, hors garder
-  // les poses ; réglage pan_lock de [interpolation].
+  // Global motion (kernels/spec/warp_pan.h): translation of the pair estimated by the warp, except when
+  // keeping poses; pan_lock setting of [interpolation].
   bool pan_lock = false;
-  // Flot et masque estimés à l'instant de la sortie (DistilDRBA, RIFE direct), lus tels quels à tout instant
-  // : l'instant du warp ne sert alors qu'au mouvement d'ensemble (kernels/spec/warp_pan.h).
+  // Flow and mask estimated at the output instant (DistilDRBA, direct RIFE), read as they are at any instant:
+  // the warp instant then only serves the global motion (kernels/spec/warp_pan.h).
   bool at_instant = false;
 };
 
-// Synchronisation d'une écriture dans le ring (protocole de core/ring.h).
+// Synchronization of a write into the ring (protocol of core/ring.h).
 struct RingWrite {
-  std::uint64_t wait_value = 0;    // SlotFree::semaphore_value ; 0 au premier tour
+  std::uint64_t wait_value = 0;    // SlotFree::semaphore_value; 0 on the first round
   std::uint64_t signal_value = 0;  // RingFrame::ready_value, impaire, > wait_value
 };
 
-// Une image intermédiaire écrite directement dans un slot du ring, au protocole de write_ring :
-// ses noyaux attendent wait_value, le slot est signalé à signal_value après eux.
+// An intermediate frame written directly into a ring slot, with the write_ring protocol: its kernels wait on
+// wait_value, the slot is signalled at signal_value after them.
 struct RingTarget {
   const RingSlotDesc* slot = nullptr;
   RingWrite sync;
 };
 
-// Une image YUV 4:2:0 à chroma entrelacée en mémoire d'appareil du backend : une image du pool de
-// l'encodeur que write_yuv remplit (export par puits CUDA). La luma fait width × height
-// échantillons, la chroma (width / 2) × (height / 2) paires CbCr ; adresses et pas en octets.
+// A YUV 4:2:0 frame with interleaved chroma in the backend's device memory: a frame of the encoder's pool
+// that write_yuv fills (export through a CUDA sink). The luma has width × height samples, the chroma (width /
+// 2) × (height / 2) CbCr pairs; addresses and pitches in bytes.
 struct YuvTarget {
   std::uintptr_t luma = 0;
   std::uintptr_t chroma = 0;
@@ -94,140 +91,139 @@ struct YuvTarget {
   std::size_t chroma_pitch = 0;
   int width = 0;  // paires
   int height = 0;
-  kernels::Format format = kernels::Format::P010;  // Nv12 ou P010
+  kernels::Format format = kernels::Format::P010;  // Nv12 or P010
   kernels::Matrix matrix = kernels::Matrix::Bt709;
   kernels::Range range = kernels::Range::Limited;
-  kernels::Siting siting = kernels::kOutputSiting;  // celui que le flux encodé déclare
+  kernels::Siting siting = kernels::kOutputSiting;  // the one the encoded stream declares
   kernels::Dither dither = kernels::Dither::Bayer8;
-  // L'image finie côté GPU : le backend range done_value dans *done (release) depuis un rappel
-  // hôte du flux, après les noyaux ; l'appelant le lit sans bloquer avant de confier l'image.
-  // Les valeurs d'un même done croissent ; *done doit vivre jusqu'au rappel.
+  // The frame finished on the GPU: the backend stores done_value into *done (release) from a host callback of
+  // the stream, after the kernels; the caller reads it without blocking before handing over the frame. The
+  // values of the same done increase; *done must live until the callback.
   std::atomic<std::uint64_t>* done = nullptr;
   std::uint64_t done_value = 0;
 };
 
-// Mesures d'une paire de sources (kernels/spec/detect.h), lues sur la luma non remplie.
+// Measurements of a pair of sources (kernels/spec/detect.h), read on the unfilled luma.
 struct PairScores {
   SourceId left;
   SourceId right;
   double scene_score = 0.0;       // kernels::is_scene_cut(scene_score)
-  std::uint32_t worst_block = 0;  // pire bloc 16 × 16, en 1/256 de niveau 8 bits
-  bool identical = false;         // luma égale au bit : somme des écarts nulle
-  // Les blocs 16 × 16 qui changent et leur boîte (P6.6, P6.18) ; vide si le backend ne la relit pas.
+  std::uint32_t worst_block = 0;  // worst 16 × 16 block, in 1/256 of an 8-bit level
+  bool identical = false;         // bit-identical luma: zero sum of differences
+  // The 16 × 16 blocks that change and their box; empty if the backend does not read it back.
   core::MovingArea moving;
-  // L'écart de chaque bloc 16 × 16, ligne par ligne, blocks_x par ligne, dans l'unité de worst_block : les
-  // tuiles de SPAN y voient ce que la carte de la scène laisse passer (chain/run/upscale_tiles.h).
-  // Vide si le backend ne le relit pas.
+  // The difference of each 16 × 16 block, row by row, blocks_x per row, in the unit of worst_block: the SPAN
+  // tiles see there what the scene map lets through (chain/run/upscale_tiles.h). Empty if the backend does
+  // not read it back.
   std::vector<std::uint32_t> blocks;
   std::uint32_t blocks_x = 0;
 };
 
-// Mesures lancées sans attente (scores_start, flow_max_start) et pas encore relues, par sorte.
+// Measurements launched without waiting (scores_start, flow_max_start) and not yet read back, per kind.
 inline constexpr std::size_t kPendingReadbacks = 2;
 
-// Images décodées qu'un backend garde au plus après ingest, le temps que le GPU finisse de les lire
-// en place (TensorRT avec NVDEC) : le décodeur leur réserve autant de surfaces.
+// Decoded frames that a backend keeps at most after ingest, while the GPU finishes reading them in place
+// (CUDA with NVDEC): the decoder reserves as many surfaces for them.
 inline constexpr int kMaxIngestHeldFrames = 12;
 
 class KernelOps {
  public:
   virtual ~KernelOps() = default;
 
-  // YUV décodé (formats et ColorInfo de core/frame.h) → RGB planaire de même taille, attendu
-  // derrière l'événement ready_event / ready_value de l'image (kernels::ref::yuv_to_rgb).
+  // Decoded YUV (formats and ColorInfo of core/frame.h) → planar RGB of the same size, waited behind the
+  // frame's ready_event / ready_value (kernels::ref::yuv_to_rgb).
   virtual std::expected<void, Refusal> ingest(const DecodedFrame& frame, const IngestSpec& spec,
                                               const Tensor& rgb) = 0;
 
-  // Rééchantillonnage séparable à la taille de out (kernels::ref::resize). Area réduit
-  // seulement : un agrandissement par Area est refusé.
+  // Separable resampling to the size of out (kernels::ref::resize). Area only downscales: an upscale by Area
+  // is refused.
   virtual std::expected<void, Refusal> resample(const Tensor& in, kernels::Filter filter,
                                                 const Tensor& out) = 0;
 
-  // Sortie de RIFE : la fenêtre de rife_geometry(w, h), w × h étant la taille de out
-  // (ref::rife_crop sur RGB).
+  // RIFE output: the window of rife_geometry(w, h), w × h being the size of out (ref::rife_crop on RGB).
   virtual std::expected<void, Refusal> rife_crop(const Tensor& padded, const Tensor& out) = 0;
 
-  // Warp arrière et mélange de a et b à l'instant t, 0 < t < 1 (ref::warp_blend_at) ;
-  // a, b et out ont la taille de sortie, le mouvement celle de la fenêtre de RIFE.
+  // Backward warp and blend of a and b at instant t, 0 < t < 1 (ref::warp_blend_at); a, b and out have the
+  // output size, the motion that of the RIFE window.
   virtual std::expected<void, Refusal> warp_blend(const Tensor& a, const Tensor& b, const Motion& motion,
                                                   float t, const Tensor& out) = 0;
 
-  // RGB → RGBA16 UNORM du slot (ref::to_rgba16), rgb ayant la taille du slot. Le slot est
-  // importé au premier appel de sa génération ; une autre taille ou un autre format est refusé.
-  // Le premier appel d'une génération plus récente relâche les imports des précédentes, une
-  // fois leurs écritures achevées côté GPU : un import gardé retiendrait la mémoire du ring.
+  // RGB → RGBA16 UNORM of the slot (ref::to_rgba16), rgb having the size of the slot. The slot is imported at
+  // the first call of its generation; another size or another format is refused. The first call of a newer
+  // generation releases the imports of the previous ones, once their writes are complete on the GPU: a kept
+  // import would hold on to the ring's memory.
   virtual std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
                                                   const RingWrite& sync) = 0;
 
-  // L'inverse de write_ring : l'image RGBA16 UNORM d'un slot (ou d'une image au même protocole) vers rgb, de
-  // sa taille, chaque code c rendu c / 65535 et alpha ignoré. Attend wait_value (impaire : l'image écrite),
-  // signale signal_value (wait_value + 1 : l'image relue, libre). Le grade avant le warp
-  // (chain/run/source_grade.h) y relit l'image source gradée hors écran.
+  // The inverse of write_ring: the RGBA16 UNORM image of a slot (or of an image with the same protocol) into
+  // rgb, of its size, each code c returned as c / 65535 and alpha ignored. Waits on wait_value (odd: the
+  // image written), signals signal_value (wait_value + 1: the image read back, free). The grade before the
+  // warp (chain/run/source_grade.h) reads back the source image graded off screen there.
   virtual std::expected<void, Refusal> read_ring(const RingSlotDesc& /*slot*/, const RingWrite& /*sync*/,
                                                  const Tensor& /*rgb*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "read_ring : absent de ce backend"});
   }
 
-  // Les opérations qui suivent ont un défaut qui refuse par son nom : un backend qui ne les a pas les
-  // laisse.
+  // The operations that follow have a default that refuses by name: a backend that does not have them leaves
+  // them.
   //
-  // Entrée de RIFE depuis deux images RGB déjà ingérées, de même taille w × h : les 11 plans de
-  // kernels/spec/rife.h (7 pour un modèle v2, selon input) dans rife_geometry(w, h), noir de studio
-  // autour, instant t (0 < t < 1).
+  // RIFE input from two RGB frames already ingested, of the same size w × h: the 11 planes of
+  // kernels/spec/rife.h (7 for a v2 model, depending on input) in rife_geometry(w, h), studio black around,
+  // instant t (0 < t < 1).
   virtual std::expected<void, Refusal> rife_input(const Tensor& /*a*/, const Tensor& /*b*/, float /*t*/,
                                                   const Tensor& /*input*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_input : absent de ce backend"});
   }
-  // L'instant seul de l'entrée de RIFE déjà remplie par rife_input pour la même paire (images et
-  // grilles inchangées) : les autres instants d'une paire sans réécrire ses images.
+  // Only the instant of the RIFE input already filled by rife_input for the same pair (frames and grids
+  // unchanged): the other instants of a pair without rewriting its frames.
   virtual std::expected<void, Refusal> rife_time(const Tensor& /*input*/, float /*t*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_time : absent de ce backend"});
   }
-  // rife_input d'une nouvelle paire dans une entrée déjà remplie une fois par rife_input : les
-  // images et l'instant seuls, le maillage (plans 7 à 10, constants à taille donnée) reste.
+  // rife_input of a new pair into an input already filled once by rife_input: only the frames and the
+  // instant, the grid (planes 7 to 10, constant for a given size) stays.
   virtual std::expected<void, Refusal> rife_pair(const Tensor& /*a*/, const Tensor& /*b*/, float /*t*/,
                                                  const Tensor& /*input*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_pair : absent de ce backend"});
   }
-  // Mesures de la paire a, b (RGB de même taille, luma BT.709 tirée du RGB), rendues tout de suite
-  // au prix d'une attente hôte, pour décider de RIFE avant de le lancer. left et right sont nuls. Hors des
-  // tickets de scores_start : elle n'en périme aucun.
+  // Measurements of the pair a, b (RGB of the same size, BT.709 luma taken from the RGB), returned at once at
+  // the cost of a host wait, to decide on RIFE before launching it. left and right are zero. Outside the
+  // tickets of scores_start: it makes none of them stale.
   virtual std::expected<PairScores, Refusal> scores_now(const Tensor& /*a*/, const Tensor& /*b*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_now : absent de ce backend"});
   }
-  // scores_now en deux temps : scores_start enfile la mesure sans attendre et rend un ticket ;
-  // scores_take attend la fin de cette mesure seulement, pas le travail enfilé derrière elle. Un
-  // ticket vaut jusqu'à kPendingReadbacks scores_start plus loin ; périmé, il est refusé.
+  // scores_now in two steps: scores_start queues the measurement without waiting and returns a ticket;
+  // scores_take waits for the end of this measurement only, not for the work queued behind it. A ticket is
+  // valid until kPendingReadbacks scores_start further on; once stale, it is refused.
   virtual std::expected<std::uint64_t, Refusal> scores_start(const Tensor& /*a*/, const Tensor& /*b*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_start : absent de ce backend"});
   }
   virtual std::expected<PairScores, Refusal> scores_take(std::uint64_t /*ticket*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_take : absent de ce backend"});
   }
-  // Plus grand |déplacement| du mouvement dans sa fenêtre, en pixels de la fenêtre, rendu tout de
-  // suite au prix d'une attente hôte (ref::flow_max) : décide si une passe RIFE sert toute la paire.
+  // Largest |displacement| of the motion in its window, in window pixels, returned at once at the cost of a
+  // host wait (ref::flow_max): decides whether one RIFE pass serves the whole pair.
   virtual std::expected<float, Refusal> flow_max_now(const Motion& /*motion*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "flow_max_now : absent de ce backend"});
   }
-  // flow_max_now en deux temps, comme scores_start et scores_take.
+  // flow_max_now in two steps, like scores_start and scores_take.
   virtual std::expected<std::uint64_t, Refusal> flow_max_start(const Motion& /*motion*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "flow_max_start : absent de ce backend"});
   }
   virtual std::expected<float, Refusal> flow_max_take(std::uint64_t /*ticket*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "flow_max_take : absent de ce backend"});
   }
-  // Garder les poses (kernels/spec/poses.h) : warp_blend à l'instant réglé de chaque pixel, d'après
-  // le mouvement au milieu de la paire précédente (mêmes plans, même fenêtre) ; previous nul : la
-  // paire précédente était tenue. motion est celui du milieu de la paire (ref::warp_blend_poses).
+  // Keep poses (kernels/spec/poses.h): warp_blend at the set instant of each pixel, from the motion in the
+  // middle of the previous pair (same planes, same window); previous null: the previous pair was held. motion
+  // is that of the middle of the pair (ref::warp_blend_poses).
   virtual std::expected<void, Refusal> warp_blend_poses(const Tensor& /*a*/, const Tensor& /*b*/,
                                                         const Motion& /*motion*/, const Motion* /*previous*/,
                                                         float /*t*/, const Tensor& /*out*/) {
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported, "warp_blend_poses : absent de ce backend"});
   }
-  // Les mêmes, l'image écrite directement dans le slot (étude 1, P4) : le code RGBA16 que write_ring
-  // écrirait de out, au bit près, sans le tenseur ni sa relecture. a, b et high_a ont la taille du
-  // slot. BackendCaps::ring_targets dit que le backend les a ; sinon, refusés.
+  // The same, with the frame written directly into the slot: the RGBA16 code that write_ring would write from
+  // out, bit for bit, without the tensor or its read-back. a, b and high_a have the size of the slot.
+  // BackendCaps::ring_targets says the backend has them; otherwise, refused.
   virtual std::expected<void, Refusal> warp_blend_ring(const Tensor& /*a*/, const Tensor& /*b*/,
                                                        const Motion& /*motion*/, float /*t*/,
                                                        const RingTarget& /*target*/) {
@@ -240,34 +236,33 @@ class KernelOps {
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported, "warp_blend_poses_ring : absent de ce backend"});
   }
-  // Le tenseur RGB, de la taille de la cible, en YUV dans la cible (ref rgb_to_yuv avec le tramage
-  // et le siting de target) ; les codes à kernels::tolerance::kCode de la référence. Puis *done
-  // reçoit done_value. BackendCaps::yuv_targets dit que le backend l'a ; sinon, refusé.
+  // The RGB tensor, of the target's size, as YUV into the target (ref rgb_to_yuv with the target's dithering
+  // and siting); the codes within kernels::tolerance::kCode of the reference. Then *done receives done_value.
+  // BackendCaps::yuv_targets says the backend has it; otherwise, refused.
   virtual std::expected<void, Refusal> write_yuv(const Tensor& /*rgb*/, const YuvTarget& /*target*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "write_yuv : absent de ce backend"});
   }
-  // Débande sur place l'image RGB FP16 1 × 3 × h × w d'une source, à sa taille, avant SPAN : le débandage
-  // sans grain que l'écran posait sinon avant le grade, sur l'image agrandie. FormatUnsupported : l'écran
-  // garde le sien.
+  // Debands in place the FP16 RGB image 1 × 3 × h × w of a source, at its size, before SPAN: the grain-free
+  // debanding that the screen otherwise applied before the grade, on the upscaled image. FormatUnsupported:
+  // the screen keeps its own.
   virtual std::expected<void, Refusal> deband(const Tensor& /*rgb*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "deband : absent de ce backend"});
   }
-  // Vrai si ingest() débande elle-même quand IngestSpec::deband est posé (même résultat que deband()).
+  // True if ingest() debands itself when IngestSpec::deband is set (same result as deband()).
   virtual bool debands_on_ingest() const { return false; }
-  // GMFSS Fortuna Union (kernels/spec/gmfss.h). Entrée du graphe « paire » depuis deux images RGB ingérées
-  // de même taille w × h : a puis b (kGmfssFramePlanes plans) dans rife_geometry(w, h) de la taille de
-  // frames, le bord recopiant le pixel le plus proche de l'image. BackendCaps::gmfss dit que le backend a les
-  // deux opérations.
+  // GMFSS Fortuna Union (kernels/spec/gmfss.h). Input of the "pair" graph from two ingested RGB frames of the
+  // same size w × h: a then b (kGmfssFramePlanes planes) in rife_geometry(w, h) of the size of frames, the
+  // edge copying the nearest pixel of the frame. BackendCaps::gmfss says the backend has both operations.
   virtual std::expected<void, Refusal> gmfss_frames(const Tensor& /*a*/, const Tensor& /*b*/,
                                                     const Tensor& /*frames*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "gmfss_frames : absent de ce backend"});
   }
-  // Les splats d'un instant (les huit de GMFSS : l'image et les caractéristiques du niveau 1, les niveaux 2
-  // et 3, deux côtés) en un seul passage, puis chaque élément de time (FP16, l'entrée « time » de la fusion)
-  // mis à t. Chaque travail suit ref::soft_splat : source, C plans h × w, poussée à l'instant s de [0, 1] par
-  // motion (kGmfssMotionChannels plans fx, fy, z de même taille, donnés pour t = 1), dans out (C plans, une
-  // tranche d'un tenseur plus grand possible). Au premier refus, les sorties sont indéfinies. time sans
-  // mémoire (handle 0) : rien n'est rempli.
+  // The splats of one instant (GMFSS's eight: the frame and the level-1 features, levels 2 and 3, two sides)
+  // in a single pass, then each element of time (FP16, the "time" input of the fusion) set to t. Each job
+  // follows ref::soft_splat: source, C planes h × w, pushed to instant s of [0, 1] by motion
+  // (kGmfssMotionChannels planes fx, fy, z of the same size, given for t = 1), into out (C planes, possibly a
+  // slice of a larger tensor). At the first refusal, the outputs are undefined. time without memory (handle
+  // 0): nothing is filled.
   struct SplatJob {
     Tensor source;
     Tensor motion;
@@ -278,16 +273,16 @@ class KernelOps {
                                                        const Tensor& /*time*/, float /*t*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "soft_splat : absent de ce backend"});
   }
-  // Mémoire de l'appareil, utilisée et totale, en octets, pour les statistiques ; appelable depuis
-  // n'importe quel thread. Rien si le backend ne sait pas la lire.
+  // Device memory, used and total, in bytes, for the statistics; callable from any thread. Nothing if the
+  // backend cannot read it.
   struct DeviceMemory {
     std::uint64_t used = 0;
     std::uint64_t total = 0;
   };
   virtual std::optional<DeviceMemory> device_memory() { return std::nullopt; }
-  // L'analyse d'une image RGB pour le grade (kernels/spec/frame_stats.h), lancée sans attente sur la voie
-  // courante ; frame_stats_take la relit quand le GPU l'a finie, sans jamais l'attendre (nullopt : pas
-  // encore). kPendingReadbacks analyses en vol au plus : un ticket dépassé est périmé (SequenceOrder).
+  // The analysis of an RGB frame for the grade (kernels/spec/frame_stats.h), launched without waiting on the
+  // current lane; frame_stats_take reads it back when the GPU has finished it, never waiting for it (nullopt:
+  // not yet). At most kPendingReadbacks analyses in flight: an overtaken ticket is stale (SequenceOrder).
   virtual std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& /*rgb*/,
                                                                   kernels::FrameTransfer /*transfer*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats : absent de ce backend"});
@@ -296,20 +291,20 @@ class KernelOps {
       std::uint64_t /*ticket*/) {
     return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats : absent de ce backend"});
   }
-  // L'appareil répond-il encore (étape 11.5) ? Chaque file interrogée sans l'attendre ; DeviceLost quand le
-  // contexte est perdu. RingStage le demande quand une image attend un slot depuis plus de 200 ms.
+  // Does the device still respond? Each queue is polled without waiting for it; DeviceLost when the context
+  // is lost. RingStage asks for it when a frame has been waiting for a slot for more than 200 ms.
   virtual std::expected<void, Refusal> health() { return {}; }
-  // Le profil GPU de la lecture (0.2, gpu_profile.h) : chaque étape mesurée depuis l'ouverture, relu sans
-  // attendre. À demander une fois le pipeline vidé. Vide : le backend ne mesure rien.
+  // The GPU profile of the playback (gpu_profile.h): each stage measured since the opening, read back without
+  // waiting. To ask for once the pipeline is drained. Empty: the backend measures nothing.
   virtual std::vector<GpuStageSummary> gpu_profile() { return {}; }
-  // Les signaux YuvTarget::done logés dans block (alignée sur une page, en multiple de pages), écrits par le
-  // GPU lui-même au lieu d'un rappel hôte (étape 11.5). Faux : le backend garde le rappel. unmap_fences
-  // attend les écritures en vol et rend le bloc ; à appeler avant de le libérer.
+  // The YuvTarget::done signals placed in block (page-aligned, a multiple of pages), written by the GPU
+  // itself instead of a host callback. False: the backend keeps the callback. unmap_fences waits for the
+  // writes in flight and returns the block; to call before freeing it.
   virtual bool map_fences(std::span<std::byte> /*block*/) { return false; }
   virtual void unmap_fences(std::span<std::byte> /*block*/) {}
-  // Le verdict des noyaux natifs (app/play/verdict) : les octets d'un tenseur dense envoyés depuis l'hôte, ou
-  // relus vers lui, sa taille exacte (dense_tensor_bytes) ; l'appel attend la fin de la copie et de tout ce
-  // que la voie courante avait en vol. Hors de la lecture : rien ne se mesure ici.
+  // The verdict of the native kernels (app/play/verdict): the bytes of a dense tensor sent from the host, or
+  // read back to it, at its exact size (dense_tensor_bytes); the call waits for the end of the copy and of
+  // everything the current lane had in flight. Outside playback: nothing is measured here.
   virtual std::expected<void, Refusal> write_tensor(const Tensor& /*tensor*/,
                                                     std::span<const std::byte> /*bytes*/) {
     return refuse(RefusalCode::FormatUnsupported, "write_tensor : absent de ce backend");
@@ -317,8 +312,8 @@ class KernelOps {
   virtual std::expected<void, Refusal> read_tensor(const Tensor& /*tensor*/, std::span<std::byte> /*bytes*/) {
     return refuse(RefusalCode::FormatUnsupported, "read_tensor : absent de ce backend");
   }
-  // Enfile les splats et la fusion native sur la même voie. Les caractéristiques peuvent rester dans
-  // la zone du GridNet. FormatUnsupported signifie que l'appelant peut encore enchaîner les deux appels.
+  // Queues the splats and the native fusion on the same lane. The features can stay in the GridNet's area.
+  // FormatUnsupported means the caller can still chain the two calls.
   virtual std::expected<void, Refusal> gmfss_fuse_splats(Engine& /*fusion*/,
                                                          std::span<const SplatJob> /*jobs*/,
                                                          const Tensor& /*time*/, float /*t*/,

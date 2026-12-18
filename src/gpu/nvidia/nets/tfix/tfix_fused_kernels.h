@@ -1,7 +1,7 @@
-// Les noyaux de TemporalFix fusionné (kernels/spec/tfix_fused.h), côté hôte. Tous lisent et écrivent du FP16
-// rangé en plans, calculent en FP32. Les images de la fenêtre passent par une table d'adresses en mémoire de
-// l'appareil (TfixTable), posée par le moteur avant chaque fenêtre : le graphe CUDA capturé ne dépend ainsi
-// pas des tampons que la fenêtre choisit, qui tournent d'une image à l'autre.
+// The fused TemporalFix kernels (kernels/spec/tfix_fused.h), host side. All read and write FP16 stored in
+// planes, and compute in FP32. The window's frames go through an address table in device memory (TfixTable),
+// set by the engine before each window: the captured CUDA graph thus does not depend on the buffers the
+// window chooses, which rotate from one frame to the next.
 #pragma once
 
 #include <cstddef>
@@ -11,9 +11,9 @@
 
 namespace kirari::gpu::cuda {
 
-// Les adresses d'une fenêtre : les sept images à la taille de travail (rgb) et leurs tampons gardés
-// (packed, kernels::TfixPacked), dans l'ordre de la fenêtre ; la sortie à la taille de travail.
-// Tableaux C : lus tels quels par les noyaux.
+// The addresses of a window: the seven frames at the working size (rgb) and their kept buffers (packed,
+// kernels::TfixPacked), in window order; the output at the working size. C arrays: read as they are by the
+// kernels.
 struct TfixTable {
   const void* rgb[kernels::kTfixFrames] = {};     // NOLINT(modernize-avoid-c-arrays)
   const void* packed[kernels::kTfixFrames] = {};  // NOLINT(modernize-avoid-c-arrays)
@@ -21,15 +21,14 @@ struct TfixTable {
 };
 static_assert(sizeof(TfixTable) <= 256);
 
-// Ce que tous les noyaux de la fenêtre savent : la taille du réseau, la demi-taille, la disposition des
-// tampons gardés et de la zone.
-// Les décalages de kernels::TfixPacked et kernels::TfixLayout recopiés en tableaux C (le code de l'appareil
-// n'appelle pas les fonctions constexpr de l'hôte) : tfix_shape les remplit.
+// What all the window's kernels know: the network's size, the half size, the layout of the kept buffers and
+// of the area. The offsets of kernels::TfixPacked and kernels::TfixLayout copied into C arrays (device code
+// does not call the host's constexpr functions): tfix_shape fills them.
 struct TfixShape {
-  int height = 0;  // le réseau (la moitié de la taille de travail en demi-taille)
+  int height = 0;  // the network (half the working size at half size)
   int width = 0;
   bool half = false;
-  int lh[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays) les niveaux (tfix_level)
+  int lh[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays) the levels (tfix_level)
   int lw[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
   int yh[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays) Y_b (tfix_block_y)
   int yw[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
@@ -42,40 +41,41 @@ struct TfixShape {
   std::size_t mask_half = 0;
   std::size_t conf_out = 0;
   std::size_t net_out = 0;
-  // Le rangement de X_b, Y_b, de l'entrée et de la sortie de la tête : en plans (l'ancien), ou par pixel au
-  // pas *_ld (noyaux natifs, kernels::tfix_in_ld et tfix_out_ld). En plans, le pas est le nombre de canaux.
+  // The layout of X_b, Y_b, and of the input and output of the head: in planes (the old one), or per pixel
+  // with pitch *_ld (native kernels, kernels::tfix_in_ld and tfix_out_ld). In planes, the pitch is the number
+  // of channels.
   bool native = false;
   int xld[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
   int yld = 0;
-  int conf_ld = 0;  // 24 avec flow_compact : la tête fondue refait le canal du temps et le rembourrage
+  int conf_ld = 0;  // 24 with flow_compact: the fused head redoes the time channel and the padding
   int conf_out_ld = 0;
-  // Colle du niveau 2 et tête fondues (par pixel), le défaut : le flot de X2 rangé seul au début de sa
-  // place, deux canaux par point (tfix::level2_flow), et conf_ld de 24.
+  // Fused level-2 glue and head (per pixel), the default: X2's flow stored alone at the start of its place,
+  // two channels per point (tfix::level2_flow), and conf_ld of 24.
   bool flow_compact = false;
-  void* zone = nullptr;              // le début des tampons de la fenêtre (TfixLayout)
-  const TfixTable* table = nullptr;  // dans la zone (TfixLayout::table)
+  void* zone = nullptr;              // the start of the window's buffers (TfixLayout)
+  const TfixTable* table = nullptr;  // in the area (TfixLayout::table)
 };
 
 TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native);
 
-// L'encodeur fusionné, avant le moteur de l'encodeur (demi-taille) : l'image de travail (3 plans,
-// 2H × 2W) moyennée 2 × 2 dans packed (TfixPacked::image).
+// The fused encoder, before the encoder engine (half size): the working frame (3 planes, 2H × 2W) averaged 2
+// × 2 into packed (TfixPacked::image).
 cudaError_t launch_tfix_pool(const void* rgb, void* packed, int height, int width, cudaStream_t stream);
 
-// L'encodeur fusionné, après le moteur de l'encodeur : les trois niveaux de pyramide de l'image (image, ou
-// TfixPacked::image en demi-taille) et de ses traits (TfixPacked::traits), dans packed.
+// The fused encoder, after the encoder engine: the three pyramid levels of the frame (image, or
+// TfixPacked::image at half size) and of its features (TfixPacked::traits), into packed.
 cudaError_t launch_tfix_pyramid(const void* image, void* packed, int height, int width, bool half,
                                 cudaStream_t stream);
 
-// X0, l'entrée du bloc 0.
+// X0, the input of block 0.
 cudaError_t launch_tfix_first(const TfixShape& shape, cudaStream_t stream);
-// X_level (1 ou 2) depuis Y_{level-1} et X_{level-1} : flot agrandi, appuis déplacés, Concat.
+// X_level (1 or 2) from Y_{level-1} and X_{level-1}: upscaled flow, displaced supports, Concat.
 cudaError_t launch_tfix_glue(const TfixShape& shape, int level, cudaStream_t stream);
-// L'entrée de la tête de confiance et le masque moyenné, depuis Y2 et X2 : flot à pleine taille, appuis
-// déplacés, leur flou réduit à demi-résolution.
+// The input of the confidence head and the averaged mask, from Y2 and X2: full-size flow, displaced supports,
+// their blur reduced to half resolution.
 cudaError_t launch_tfix_conf(const TfixShape& shape, cudaStream_t stream);
-// Le mélange final depuis la sortie de la tête : la sortie (table->out), ou en demi-taille la sortie du
-// réseau puis son report sur l'image entière.
+// The final blend from the head's output: the output (table->out), or at half size the network's output then
+// its transfer onto the whole frame.
 cudaError_t launch_tfix_blend(const TfixShape& shape, cudaStream_t stream);
 
 }  // namespace kirari::gpu::cuda

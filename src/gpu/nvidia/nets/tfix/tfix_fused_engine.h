@@ -1,16 +1,16 @@
-// TemporalFix fusionné vu comme deux gpu::Engine (kernels/spec/tfix_fused.h), avec l'interface des deux
-// moteurs du cache de l'encodeur (onnx/onnx_cache.h) qu'ils remplacent : l'étage (upscale_temporal.cpp)
-// ne voit pas la différence, sauf le nombre de plans de ses tampons gardés (kernels::tfix_packed_planes).
+// Fused TemporalFix seen as two gpu::Engine (kernels/spec/tfix_fused.h), with the interface of the two
+// engines of the encoder cache (onnx/onnx_cache.h) they replace: the stage (upscale_temporal.cpp) does not
+// see the difference, except for the number of planes of its kept buffers (kernels::tfix_packed_planes).
 //
-// - L'encodeur : une image de travail (1 × 3) → son tampon gardé (1 × P) : en demi-taille l'image moyennée
-//   2 × 2, puis les traits (noyaux natifs de l'encodeur), puis les trois niveaux de pyramide. Lancé une
-//   fois par image ingérée.
-// - La fenêtre : sept images de travail (« input_0 » à « input_6 ») et leurs sept tampons gardés
-//   (« features_0 » à « features_6 ») → l'image du milieu stabilisée. Les six appuis passent en un lot de six
-//   par les trois blocs et la tête (noyaux natifs, tfix_native_net.h), reliés par les noyaux de
-//   tfix_fused_kernels.h ; toute la fenêtre est capturée dans un seul graphe CUDA, qui ne dépend pas des
-//   tampons choisis (table d'adresses posée avant chaque lancement). Les tampons intermédiaires vivent dans
-//   la zone partagée de la voie, dans la région du moteur (comme DistilDRBA fusionné).
+// - The encoder: a working frame (1 × 3) → its kept buffer (1 × P): at half size the 2 × 2 averaged frame,
+//   then the features (native encoder kernels), then the three pyramid levels. Launched once per ingested
+//   frame.
+// - The window: seven working frames ("input_0" to "input_6") and their seven kept buffers ("features_0" to
+//   "features_6") → the stabilized middle frame. The six supports go as one batch of six through the three
+//   blocks and the head (native kernels, tfix_native_net.h), joined by the kernels of tfix_fused_kernels.h;
+//   the whole window is captured in a single CUDA graph, which does not depend on the chosen buffers (address
+//   table set before each launch). The intermediate buffers live in the lane's shared area, in the engine's
+//   region (like fused DistilDRBA).
 #pragma once
 
 #include <array>
@@ -33,14 +33,14 @@ namespace kirari::gpu::cuda {
 
 class TfixEncoderEngine final : public Engine {
  public:
-  // Les noyaux natifs, sommes f16 (1 × 3 × H × W → 1 × 4 × H × W).
+  // The native kernels, f16 sums (1 × 3 × H × W → 1 × 4 × H × W).
   static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared);
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
-  // L'image de travail et le tampon gardé.
+  // The working frame and the kept buffer.
   Shape input_shape() const;
   Shape output_shape() const;
 
@@ -50,7 +50,7 @@ class TfixEncoderEngine final : public Engine {
  private:
   TfixEncoderEngine() = default;
   std::unique_ptr<TfixNativeNet> native_;
-  int height_ = 0;  // le réseau
+  int height_ = 0;  // the network
   int width_ = 0;
   bool half_ = false;
   std::vector<std::string> inputs_{"input"};
@@ -59,9 +59,9 @@ class TfixEncoderEngine final : public Engine {
 
 class TfixWindowEngine final : public Engine {
  public:
-  // Les noyaux natifs, sommes f16 ; prend la place des tampons dans shared et fait passer trois fois une
-  // fenêtre de zéros par toute la chaîne (exécution à froid, capture, rejeu) : un noyau qui ne tourne pas sur
-  // cet appareil se voit au chargement.
+  // The native kernels, f16 sums; takes the place of the buffers in shared and passes a window of zeros three
+  // times through the whole chain (cold run, capture, replay): a kernel that does not run on this device
+  // shows up at load time.
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared);
@@ -71,30 +71,30 @@ class TfixWindowEngine final : public Engine {
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
-  Shape image_shape() const;   // une image de travail, et la sortie
-  Shape packed_shape() const;  // un tampon gardé
+  Shape image_shape() const;   // a working frame, and the output
+  Shape packed_shape() const;  // a kept buffer
 
-  // Entrées dans l'ordre de input_names : les sept images puis les sept tampons gardés.
+  // Inputs in the order of input_names: the seven frames then the seven kept buffers.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
   std::string take_notice() { return graphs_.take_notice(); }
-  // Pour le journal du chargement : vide quand le flot du bloc 2 est rangé à part (compact).
+  // For the load log: empty when the block-2 flow is stored apart (compact).
   std::string layout_note() const;
 
  private:
   TfixWindowEngine() = default;
   std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
-  // Le flot du bloc 2 rangé à part et l'entrée de la tête au pas de 24 : la colle du niveau 2 et la tête
-  // fondues le permettent.
+  // The block-2 flow stored apart and the head's input with pitch 24: the fused level-2 glue and head allow
+  // it.
   bool compact() const;
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
-  // Trois passes d'une fenêtre de zéros à la fin du chargement (exécution à froid, capture, rejeu).
+  // Three passes of a window of zeros at the end of loading (cold run, capture, replay).
   std::expected<void, Refusal> warm_up(const std::shared_ptr<SharedActivations>& shared);
   std::expected<void, Refusal> follow_zone(const std::shared_ptr<SharedActivations>& arena);
   std::size_t scratch_offset_for(SharedActivations& zone);
 
-  int height_ = 0;  // le réseau
+  int height_ = 0;  // the network
   int width_ = 0;
   bool half_ = false;
   kernels::TfixLayout layout_;
@@ -105,7 +105,7 @@ class TfixWindowEngine final : public Engine {
   std::vector<std::string> outputs_{"output"};
   std::shared_ptr<SharedActivations> zone_;
   std::uint64_t zone_generation_ = 0;
-  // Un graphe par zone : les adresses de la fenêtre passent par la table.
+  // One graph per area: the window's addresses go through the table.
   static constexpr std::size_t kMaxGraphs = 4;
   FusedGraphs graphs_{kMaxGraphs, "TemporalFix fusionné"};
 };

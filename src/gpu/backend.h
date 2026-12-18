@@ -1,11 +1,9 @@
-// Interface d'un backend d'inférence. Chaque backend est une bibliothèque
-// chargée à l'exécution (kirari_backend_<nom>.so / .dll), installée seulement si
-// l'utilisateur l'a choisie : le lecteur démarre sans CUDA ni TensorRT.
+// Interface of an inference backend. Each backend is a library loaded at run time (kirari_backend_<name>.so /
+// .dll), installed only if the user chose it: the player starts without CUDA.
 //
-// La frontière passe des types C++ (std::string, std::function, std::expected…) : un
-// backend se construit avec la même bibliothèque standard que le lecteur, ce que
-// l'empreinte kBackendLayout vérifie au chargement. Aucune exception ne la traverse : chaque
-// erreur revient en Refusal, et les points d'entrée extern "C" sont noexcept.
+// The boundary passes C++ types (std::string, std::function, std::expected…): a backend is built with the
+// same standard library as the player, which the kBackendLayout fingerprint checks at load time. No exception
+// crosses it: every error comes back as a Refusal, and the extern "C" entry points are noexcept.
 #pragma once
 
 #include <array>
@@ -36,315 +34,281 @@
 
 namespace kirari::gpu {
 
-// Version de cette interface. Un backend d'une autre version est refusé au chargement.
-// 2 : BackendInit à la création, noyaux de la chaîne (kernels()), alloc_tensor().
-// 3 : enqueue(), signal() et wait() rendent leur refus ; kirari_backend_layout().
-// 4 : KernelOps sans le flux optique matériel (open_optical_flow, optical_flow).
-// 5 : KernelOps::soft_splat_all (les splats d'un instant en un passage).
-// 6 : voies de calcul (gpu/lanes.h) : Backend::use_lane, BackendCaps::lanes.
-// 7 : KernelOps::rife_pair (une paire sans réécrire le maillage de RIFE).
-// 8 : KernelOps::soft_splat_fill (les splats d'un instant et le remplissage de l'instant ensemble).
-// 9 : KernelOps::warp_blend_ring, warp_blend_poses_ring, gmfss_compose_ring ; BackendCaps::ring_targets.
-// 10 : KernelOps::write_yuv (export par puits CUDA) ; BackendCaps::yuv_targets.
-// 11 : BackendCaps::span_fp8_cutlass (le SPAN entier en FP8 par noyaux CUTLASS, docs/engines.md).
-// 12 : BackendCaps::rife_fused (RIFE fusionné : six moteurs TensorRT et noyaux de colle CUDA, manifeste «
-// .rifefused »).
-// 13 : BackendCaps::drba_fused (DistilDRBA fusionné : quatre moteurs TensorRT et noyaux CUDA, manifeste «
-// .drbafused »).
-// 14 : Backend::derive_span_fp8 (dérivation native du paquet « .span8 », docs/engines.md).
-// 15 : BackendCaps::gmfss_fused (GMFSS fusionné : la paire en deux moteurs, les caractéristiques d'une image
-// et le flot, avec des tenseurs d'entrée et de sortie décalés dans un tampon ; docs/engines.md).
-// 16 : KernelOps::scene_stats et ses voisines, ajoutées au milieu de la table virtuelle par le grade
-// adaptatif (rc.6) sans changer de version : un module TensorRT d'avant appelait write_ring_true_hdr à leur
-// place et plantait au lancement d'une vidéo en RTX HDR. Toute virtuelle ajoutée ou déplacée dans KernelOps
-// ou Backend demande une nouvelle version.
-// 17 : KernelOps::deband (débandage dans la chaîne CUDA) ; RTX HDR retiré (open_true_hdr, set_true_hdr,
-// scene_stats, write_ring_true_hdr, true_hdr_ramp).
-// 18 : DistilDRBA fusionné à deux sorties (flot et masque, variante mouvement du warp après SPAN).
-// 19 : KernelOps::frame_stats_start et frame_stats_take (analyse v2 pour le grade,
-// kernels/spec/frame_stats.h).
-// 20 : KernelOps::health, map_fences et unmap_fences (étape 11.5 : signal d'export écrit par le GPU,
-// contexte perdu vu sans attendre le délai).
-// 21 : Backend::enqueue_ring (étape 3.4b : le SPAN FP8 écrit l'emplacement de l'anneau depuis son épilogue).
-// 22 : SpanFp8Derivation::scores_acc16 et kernels_ms_acc16 (étape 3.5a).
-// 23 : SpanFp8Request::hard, SpanFp8ImageScore au 99,9e centile, SpanFp8Derivation::hard_scores (étape 3.7a).
-// 24 : BackendCaps::gpu_arch et span_fp8_kernels, SpanFp8Request::validate_only, SpanFp8Derivation::gpu_arch
-// et kernels_version (étape 3.7b).
-// 25 : SpanFp8Request::min_free_ratio (étape 3.6).
-// 26 : BackendCaps::ring_rgb10a2, RingFormat::Rgb10a2Unorm importé (étape 5.5a).
-// 27 : RingWrite::grade, KernelOps::grades_ring et set_grade (grade exact dans l'anneau, chantier 2.9).
-// 28 : KernelOps::gpu_profile (chantier 0.2) ; GradeOrder et GradeVersion gagnent la LUT de la courbe par
-// plan (8.6b).
-// 29 : le grade de l'anneau retiré (RingWrite::grade, GradeSlot, GradeOrder, grades_ring, set_grade).
-// 30 : GMFSS retiré (gmfss_frames, soft_splat, soft_splat_all, soft_splat_fill, gmfss_compose,
-// gmfss_compose_ring, fill ; BackendCaps::gmfss_fused).
-// 31 : Engine::next_warm (RIFE à chaud, P6.15) ; PairScores::moving (la zone qui bouge, P6.6 et P6.18).
-// 32 : Backend::drain (les files attendues avant la destruction des moteurs, A30-01).
-// 33 : BackendInit::profile_dispatches (--profile-dispatches atteint le backend, A45-08).
-// 34 : retirés, sans usage dans le lecteur (A21-10, A21-11) : Backend::import, ExternalImage,
-// BackendCaps::import_formats, KernelOps::rife_pad, measure, previous_scores, IngestSpec::rife_conversion ;
-// KernelOps::SceneStats passe au lecteur (chain_shots.h).
-// 35 : huit RefusalCode jamais produits retirés (B20-04) : les codes suivants changent de numéro, un refus
-// d'un backend d'avant se lirait sous un autre nom.
-// 36 : Engine::next_pair_follows (RIFE fusionné : l'encodage de B repris comme celui de A à la paire
-// suivante).
-// 37 : Motion::warp (le warp final en Catmull-Rom, en option).
-// 38 : Artifact::reduced (l'avis de précision réduite du repli Vulkan, montré à l'écran : C45-01).
-// 39 : Artifact::reused (le moteur vient du cache : un refus au chargement le met de côté, C05-01).
-// 40 : BackendInit::filtered_warp (le warp par texture, à l'essai) ; SpanFp8Request::fp16, timing_width et
-// timing_height ; SpanFp8Derivation::trt_fp16_ms, timed_size et validation_peaks (E01).
-// 41 : BackendInit::trials (les options d'essai des chantiers, un bit chacune).
-// 42 : BackendCaps::span_fp16_cutlass (le SPAN FP16 natif par noyaux CUTLASS, RTX 40 et RTX 50).
-// 43 : GMFSS Fortuna Union revient (KernelOps::gmfss_frames, SplatJob, soft_splat_fill ; BackendCaps::gmfss).
-// 44 : ModelSpec::tuned (les graphes de GMFSS se construisent sans pavage L2 ni niveau 5) ;
-//      SplatJob::grid et coverage, KernelOps::gmfss_compose (la composition du mélange à la taille de
-//      travail).
-// 45 : KernelOps::gmfss_still (le décor fixe des clés repris des sources).
-// 46 : SplatJob::pull (le splat tiré).
-// 47 : KernelOps::scene_flow_start et scene_flow_take (la carte de la scène par le flux optique de NVIDIA,
-// kernels/spec/scene_flow.h ; ticket 0 : NVOF encore occupé, rien de lancé).
-// 48 : TemporalFix fusionné (manifestes « .tfixfused » : encodeur et fenêtre, tampon gardé à pyramides).
-// 49 : KernelOps::motion_doubt (le fondu local du mouvement de RIFE, kernels/spec/motion_doubt.h).
-// 50 : Engine::span_tile_grid et next_span_tiles (les tuiles qui bougent : SPAN sur les seules tuiles
-// changées, la sortie d'avant reprise ou décalée ; kernels/spec/span_tiles.h).
-// 51 : KernelOps::compose_layers (l'interpolation par calques et la plaque de décor, kernels/spec/layers.h).
-// 52 : kTrialRifeNative (le RIFE fusionné par nos noyaux, docs/engines.md) : un module d'avant ignorerait
-// le bit sans le dire.
-// 53 : KernelOps::motion_camera (le mouvement d'une caméra affine : le tri des paires de GMFSS,
-// kernels/spec/motion_camera.h).
-// 54 : kTrialGmfssNative (le GridNet de la fusion de GMFSS par nos noyaux, manifestes « .gmfssfused »,
-// docs/engines.md) : un module d'avant ne saurait pas construire le manifeste.
-// 55 : manifestes « .gmfsspair » sous kTrialGmfssNative (le FeatureNet et le MetricNet de la paire de GMFSS
-// par nos noyaux) : un module 54 ne saurait pas les construire.
-// 56 : KernelOps::scene_camera_start et scene_camera_take (l'affinage de la caméra de la carte par
-// Lucas-Kanade, kernels/spec/scene_camera.h).
-// 57 : PairScores::blocks et blocks_x (l'écart de chaque bloc de la mesure de la paire, relu pour les tuiles
-// de SPAN).
-// 58 : kTrialTfixNative (TemporalFix fusionné par nos noyaux, docs/temporalfix.md) : un module d'avant
-// ignorerait le bit sans le dire.
-// 59 : SceneTileCheck gagne error, moving, brighter, sharp et settled (l'écart après la caméra), vérification
-// sur toutes les tuiles.
-// 60 : KernelOps::scene_roundtrip_take, la grille de désaccord de la paire, sans attente.
-// 61 : warp et calques fusionnés, reprise du côté gauche de GMFSS et splats pour le GridNet.
-// 62 : SpanTileGrid porte le pas vertical du Winograd par paires de lignes.
-// 63 : le module TensorRT applique les trois replis des réglages expérimentaux.
-// 64 : le flux accepte une demande de guidage HDR et rend sa carte par ticket.
-// 65 : retrait du contrat de la carte de scène NVOF de KernelOps.
-// 66 : retrait de la composition par calques et du tri par caméra/doute NVOF.
-// 67 : KernelOps::write_tensor et read_tensor (le verdict des noyaux natifs, app/play/verdict).
-// 68 : le module NVIDIA devient kirari_backend_cuda, capabilities().name « cuda ».
-// 69 : retrait de Backend::derive_span_fp8 et de ses types (le SPAN FP8 est retiré du lecteur).
-// 70 : retrait de KernelOps::gmfss_compose, gmfss_still et de la grille, de la couverture et du splat tiré de
-// SplatJob (le mélange RIFE/GMFSS abandonné).
-// 71 : retrait de BackendCaps::fp8, span_fp8_cutlass, gpu_arch et span_fp8_kernels (le SPAN FP8 de CUTLASS).
-// 72 : retrait de ModelSpec::tuned (réglages de construction de TensorRT).
-// 73 : BackendInit::kernel_check (« Vérifier les noyaux » gouverne aussi les vérifications de Vulkan).
-// 74 : kTrialVkCoopmatM8 (la variante coopmat_m8 de Vulkan passe en essai).
-// 75 : retrait de kDisableGmfssFoldedTail (la queue composée de GMFSS, que plus rien ne posait).
-// 76 : retrait de BackendCaps::needs_host_sync (faux dans les deux modules, lu par personne).
-// 77 : retrait de kTrialTfixTile48, kTrialSpanL2Discard et kTrialTfixConfFused (le flot du bloc 2 à part
-// devient le seul chemin de TemporalFix natif quand sa colle et sa tête sont fondues).
-// 78 : retrait de kTrialInterpolateFirst (l'agrandissement garde sa file devant l'interpolation).
-// 79 : retrait de kTrialVkTileWeights, kTrialVkWinoCn et kTrialVkStore16 (devenus le défaut de Vulkan).
-// 80 : retrait de BackendInit::filtered_warp et Engine::next_warm (reliquats sans appelant).
+// Version of this interface. A backend of another version is refused at load time. 2: BackendInit at
+// creation, chain kernels (kernels()), alloc_tensor(). 3: enqueue(), signal() and wait() return their
+// refusal; kirari_backend_layout(). 4: KernelOps without the hardware optical flow (open_optical_flow,
+// optical_flow). 5: KernelOps::soft_splat_all (the splats of one instant in one pass). 6: compute lanes
+// (gpu/lanes.h): Backend::use_lane, BackendCaps::lanes. 7: KernelOps::rife_pair (a pair without rewriting the
+// RIFE grid). 8: KernelOps::soft_splat_fill (the splats of one instant and the fill of the instant together).
+// 9: KernelOps::warp_blend_ring, warp_blend_poses_ring, gmfss_compose_ring; BackendCaps::ring_targets. 10:
+// KernelOps::write_yuv (export through a CUDA sink); BackendCaps::yuv_targets. 11:
+// BackendCaps::span_fp8_cutlass (the integer SPAN in FP8 through CUTLASS kernels). 12:
+// BackendCaps::rife_fused (fused RIFE: six TensorRT engines and CUDA glue kernels, ".rifefused" manifest).
+// 13: BackendCaps::drba_fused (fused DistilDRBA: four TensorRT engines and CUDA kernels, ".drbafused"
+// manifest). 14: Backend::derive_span_fp8 (native derivation of the ".span8" package). 15:
+// BackendCaps::gmfss_fused (fused GMFSS: the pair in two engines, the features of one frame and the flow,
+// with input and output tensors at offsets in one buffer). 16: KernelOps::scene_stats and its neighbours,
+// added in the middle of the virtual table by the adaptive grade without a version change: an older TensorRT
+// module called write_ring_true_hdr in their place and crashed when a video started in RTX HDR. Any virtual
+// added to or moved in KernelOps or Backend needs a new version. 17: KernelOps::deband (debanding in the CUDA
+// chain); RTX HDR removed (open_true_hdr, set_true_hdr, scene_stats, write_ring_true_hdr, true_hdr_ramp). 18:
+// fused DistilDRBA with two outputs (flow and mask, motion variant of the warp after SPAN). 19:
+// KernelOps::frame_stats_start and frame_stats_take (v2 analysis for the grade, kernels/spec/frame_stats.h).
+// 20: KernelOps::health, map_fences and unmap_fences (export signal written by the GPU, lost context seen
+// without waiting for the timeout). 21: Backend::enqueue_ring (the FP8 SPAN writes the ring slot from its
+// epilogue). 22: SpanFp8Derivation::scores_acc16 and kernels_ms_acc16. 23: SpanFp8Request::hard,
+// SpanFp8ImageScore at the 99.9th percentile, SpanFp8Derivation::hard_scores. 24: BackendCaps::gpu_arch and
+// span_fp8_kernels, SpanFp8Request::validate_only, SpanFp8Derivation::gpu_arch and kernels_version. 25:
+// SpanFp8Request::min_free_ratio. 26: BackendCaps::ring_rgb10a2, RingFormat::Rgb10a2Unorm imported. 27:
+// RingWrite::grade, KernelOps::grades_ring and set_grade (exact grade in the ring). 28:
+// KernelOps::gpu_profile; GradeOrder and GradeVersion gain the LUT of the per-shot curve. 29: the ring grade
+// removed (RingWrite::grade, GradeSlot, GradeOrder, grades_ring, set_grade). 30: GMFSS removed (gmfss_frames,
+// soft_splat, soft_splat_all, soft_splat_fill, gmfss_compose, gmfss_compose_ring, fill;
+// BackendCaps::gmfss_fused). 31: Engine::next_warm (warm RIFE); PairScores::moving (the moving area). 32:
+// Backend::drain (the queues waited on before the engines are destroyed). 33: BackendInit::profile_dispatches
+// (--profile-dispatches reaches the backend). 34: removed, unused in the player: Backend::import,
+// ExternalImage, BackendCaps::import_formats, KernelOps::rife_pad, measure, previous_scores,
+// IngestSpec::rife_conversion; KernelOps::SceneStats moves to the player (chain_shots.h). 35: eight
+// RefusalCode values never produced removed: the following codes change number, a refusal from an older
+// backend would read under another name. 36: Engine::next_pair_follows (fused RIFE: B's encoding reused as
+// A's at the next pair). 37: Motion::warp (the final warp in Catmull-Rom, optional). 38: Artifact::reduced
+// (the reduced-precision notice of the Vulkan fallback, shown on screen). 39: Artifact::reused (the engine
+// comes from the cache: a refusal at load time sets it aside). 40: BackendInit::filtered_warp (the texture
+// warp, on trial); SpanFp8Request::fp16, timing_width and timing_height; SpanFp8Derivation::trt_fp16_ms,
+// timed_size and validation_peaks. 41: BackendInit::trials (the trial options, one bit each). 42:
+// BackendCaps::span_fp16_cutlass (the native FP16 SPAN through CUTLASS kernels, RTX 40 and RTX 50). 43: GMFSS
+// Fortuna Union returns (KernelOps::gmfss_frames, SplatJob, soft_splat_fill; BackendCaps::gmfss). 44:
+// ModelSpec::tuned (the GMFSS graphs are built without L2 tiling or level 5); SplatJob::grid and coverage,
+// KernelOps::gmfss_compose (the composition of the blend at the working size). 45: KernelOps::gmfss_still
+// (the still background of the keys taken from the sources). 46: SplatJob::pull (the pulled splat). 47:
+// KernelOps::scene_flow_start and scene_flow_take (the scene map by NVIDIA's optical flow,
+// kernels/spec/scene_flow.h; ticket 0: NVOF still busy, nothing launched). 48: fused TemporalFix
+// (".tfixfused" manifests: encoder and window, buffer kept with pyramids). 49: KernelOps::motion_doubt (the
+// local fade of RIFE's motion, kernels/spec/motion_doubt.h). 50: Engine::span_tile_grid and next_span_tiles
+// (moving tiles: SPAN on the changed tiles only, the previous output reused or shifted;
+// kernels/spec/span_tiles.h). 51: KernelOps::compose_layers (interpolation by layers and the background
+// plate, kernels/spec/layers.h). 52: kTrialRifeNative (the fused RIFE through our kernels): an older module
+// would ignore the bit without saying so. 53: KernelOps::motion_camera (the motion of an affine camera: the
+// sorting of GMFSS pairs, kernels/spec/motion_camera.h). 54: kTrialGmfssNative (the GridNet of the GMFSS
+// fusion through our kernels, ".gmfssfused" manifests): an older module would not know how to build the
+// manifest. 55: ".gmfsspair" manifests under kTrialGmfssNative (the FeatureNet and MetricNet of the GMFSS
+// pair through our kernels): a module 54 would not know how to build them. 56: KernelOps::scene_camera_start
+// and scene_camera_take (the refinement of the map's camera by Lucas-Kanade, kernels/spec/scene_camera.h).
+// 57: PairScores::blocks and blocks_x (the difference of each block of the pair measurement, read back for
+// the SPAN tiles). 58: kTrialTfixNative (fused TemporalFix through our kernels, docs/temporalfix.md): an
+// older module would ignore the bit without saying so. 59: SceneTileCheck gains error, moving, brighter,
+// sharp and settled (the difference after the camera), checked on all tiles. 60:
+// KernelOps::scene_roundtrip_take, the disagreement grid of the pair, without waiting. 61: fused warp and
+// layers, reuse of GMFSS's left side and splats for the GridNet. 62: SpanTileGrid carries the vertical step
+// of the Winograd by pairs of rows. 63: the TensorRT module applies the three fallbacks of the experimental
+// settings. 64: the stream accepts an HDR guidance request and returns its map by ticket. 65: the NVOF scene
+// map contract removed from KernelOps. 66: composition by layers and the NVOF camera/doubt sorting removed.
+// 67: KernelOps::write_tensor and read_tensor (the verdict of the native kernels, app/play/verdict). 68: the
+// NVIDIA module becomes kirari_backend_cuda, capabilities().name "cuda". 69: Backend::derive_span_fp8 and its
+// types removed (the FP8 SPAN is removed from the player). 70: KernelOps::gmfss_compose, gmfss_still and the
+// grid, coverage and pulled splat of SplatJob removed (the RIFE/GMFSS blend abandoned). 71: BackendCaps::fp8,
+// span_fp8_cutlass, gpu_arch and span_fp8_kernels removed (the CUTLASS FP8 SPAN). 72: ModelSpec::tuned
+// removed (TensorRT build settings). 73: BackendInit::kernel_check ("Check kernels" also governs the Vulkan
+// checks). 74: kTrialVkCoopmatM8 (the Vulkan coopmat_m8 variant becomes a trial). 75: kDisableGmfssFoldedTail
+// removed (the GMFSS composed tail, which nothing set any more). 76: BackendCaps::needs_host_sync removed
+// (false in both modules, read by nobody). 77: kTrialTfixTile48, kTrialSpanL2Discard and kTrialTfixConfFused
+// removed (the separate block-2 flow becomes the only path of native TemporalFix when its glue and head are
+// fused). 78: kTrialInterpolateFirst removed (upscaling keeps its queue ahead of interpolation). 79:
+// kTrialVkTileWeights, kTrialVkWinoCn and kTrialVkStore16 removed (now the Vulkan default). 80:
+// BackendInit::filtered_warp and Engine::next_warm removed (leftovers without callers).
 inline constexpr int kBackendAbi = 80;
 
 using DeviceUuid = kirari::DeviceUuid;
 
 enum class DeviceMatch : std::uint8_t { Same, Different, Unknown };
 
-// Un backend journalise par BackendInit::log, que app relie à log_channel("backend")
-// (core/log.h) ; ses canaux y vont par install_module_log_sinks. Le rappel ne lève jamais.
+// A backend logs through BackendInit::log, which app links to log_channel("backend") (core/log.h); its
+// channels go there through install_module_log_sinks. The callback never throws.
 enum class BackendLogLevel : std::uint8_t { Debug, Info, Warn, Error };
 using BackendLog = std::function<void(BackendLogLevel level, std::string_view message)>;
 
-// Les bits de BackendInit::trials. Un bit retiré n'est pas repris par un autre essai.
-// 1U << 0U : l'ancien --l2-keep (encodage gardé de RIFE en L2 persistant), retiré sans mesure de gain
-// (ADR 0017) ; un bit libre, que plus rien ne lit.
-// « Vitesse avant précision » décochée (Général > Moteurs, PlaySettings::fast_precision) : la porte du
-// moteur Vulkan ne garde une précision réduite qu'à 0,5 dB des noyaux de référence, même quand la perte ne se
-// voit pas (net_gate.h). Un réglage plutôt qu'un essai, porté par ces bits pour ne pas monter kBackendAbi (un
-// paquet TensorRT déjà installé reste valable). Lu par le backend Vulkan ; sans effet ailleurs.
+// The bits of BackendInit::trials. A removed bit is not reused by another trial. 1U << 0U: the former
+// --l2-keep (RIFE encoding kept in persistent L2), removed without a measured gain; a free bit that nothing
+// reads any more. "Speed over precision" unchecked (General > Engines, PlaySettings::fast_precision): the
+// Vulkan engine gate keeps a reduced precision only within 0.5 dB of the reference kernels, even when the
+// loss does not show (net_gate.h). A setting rather than a trial, carried by these bits so as not to raise
+// kBackendAbi (an installed backend module stays valid). Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
-// 1U << 2U : l'ancien --tiled-warp (mouvement du milieu par point du flot de la tuile), retiré faute de gain
-// (docs/interpolation.md) ; un bit libre, que plus rien ne lit.
-// 1U << 3U : l'ancien --warp-l2 (flot du warp en L2 persistant), retiré avec --l2-keep ; un bit libre.
-// Bits 4 à 8 et 10 : les anciens essais TensorRT et SPAN FP8 (--rife-hwc8, --span-native-edges,
-// --rife-native, --gmfss-native, --tfix-native, --span-fp8-native-blocks), retirés (ADR 0018) ; les bits 4,
-// 6, 7 et 8 sont repris par les essais de Vulkan (plus bas), les bits 5 et 10 restent réservés.
-// Bit 9 : ancien essai NVOF, réservé.
-// --gmfss-feature-reuse : reprend les trois sorties de FeatureNet de B lorsqu'elle devient A.
+// 1U << 2U: the former --tiled-warp (middle motion per flow point of the tile), removed for lack of gain
+// (docs/interpolation.md); a free bit that nothing reads any more. 1U << 3U: the former --warp-l2 (warp flow
+// in persistent L2), removed with --l2-keep; a free bit. Bits 4 to 8 and 10: the former TensorRT and FP8 SPAN
+// trials (--rife-hwc8, --span-native-edges, --rife-native, --gmfss-native, --tfix-native,
+// --span-fp8-native-blocks), removed; bits 4, 6, 7 and 8 are reused by the Vulkan trials (below), bits 5 and
+// 10 stay reserved. Bit 9: former NVOF trial, reserved. --gmfss-feature-reuse: reuses B's three FeatureNet
+// outputs when it becomes A.
 inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
-// Bit 12 : ancien essai GMFlow rapide, réservé.
+// Bit 12: former fast GMFlow trial, reserved.
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
-// Bit 14 : l'ancienne coupure de la queue native de DistilDRBA, que rien ne lisait ; réservé.
-// Bit 15 : ancienne queue composée de GMFSS, réservé.
-// Bits 16, 18 et 21 : gmfss_trials.h et rife_trials.h. Bit 19 : l'ancien RIFE CUDA direct, toujours posé
-// et jamais lu ; bit 20 : l'ancien cache TensorRT seul (--trt-cache-only) ; réservés.
-// --vk-no-matrix (outil) : le backend Vulkan fait comme si la carte n'avait pas de matrices coopératives,
-// comme une RX 6500 ou une Intel UHD, pour vérifier les noyaux et l'autotuner de ces cartes sur une machine
-// qui en a. Ses artefacts et ses mesures vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
+// Bit 14: the former cut of DistilDRBA's native tail, which nothing read; reserved. Bit 15: former GMFSS
+// composed tail, reserved. Bits 16, 18 and 21: gmfss_trials.h and rife_trials.h. Bit 19: the former direct
+// CUDA RIFE, always set and never read; bit 20: the former TensorRT cache-only mode (--trt-cache-only);
+// reserved. --vk-no-matrix (tool): the Vulkan backend acts as if the card had no cooperative matrices, like
+// an RX 6500 or an Intel UHD, to check the kernels and the autotuner of those cards on a machine that has
+// them. Its artifacts and measurements live apart. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kTrialVkNoMatrix = 1U << 22U;
-// --vk-autotune (outil) : le backend Vulkan mesure chaque couche (TuneMode::Full) au lieu de prendre les
-// tables pré-réglées de sa famille, et reconstruit ses réseaux ; son cache (autotune.tsv) est ce dont
-// tools/vk/presets_from_cache.py tire les tables. Lu par le backend Vulkan ; sans effet ailleurs.
+// --vk-autotune (tool): the Vulkan backend measures each layer (TuneMode::Full) instead of taking the preset
+// tables of its family, and rebuilds its networks; its cache (autotune.tsv) is what
+// tools/vk/presets_from_cache.py draws the tables from. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kTrialVkAutotune = 1U << 23U;
-// La référence du verdict des noyaux natifs (app/play/live/chain_verdict.h) : le backend Vulkan construit
-// chaque réseau aux noyaux de référence (le direct de chaque couche, sommes en float), sans autotuner ni
-// porte ; ses artefacts vivent à part. Lu par le backend Vulkan ; sans effet ailleurs.
+// The reference of the native kernel verdict (app/play/live/chain_verdict.h): the Vulkan backend builds each
+// network with the reference kernels (the direct kernel of each layer, float sums), without the autotuner or
+// the gate; its artifacts live apart. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
-// --vk-int8-dot4 (essai) : ouvre le SPAN INT8 par produits dot4 aux cartes sans matrices coopératives
-// (device/family.h, int8_dot4_graphs_allowed). Fermé par défaut tant qu'aucune de ces cartes n'est mesurée.
-// Lu par le backend Vulkan ; sans effet ailleurs.
+// --vk-int8-dot4 (trial): opens the INT8 SPAN through dot4 products to cards without cooperative matrices
+// (device/family.h, int8_dot4_graphs_allowed). Closed by default as long as none of those cards has been
+// measured. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
-// Bit 26 : l'ancien --interpolate-first, retiré avec les voies multiples hors GMFSS (docs/decisions.md) ;
-// réservé.
-// Bit 27 : l'ancien --vk-float-twins, promu par défaut (net/conv_float_twins.h) ; réservé.
-// Bits 28 et 30 : les anciens --tfix-tile48 et --span-l2-discard, retirés sans gain (docs/decisions.md) ;
-// bit 29 : l'ancien --tfix-conf-fused, devenu le défaut. Réservés.
-// --vk-weights-columns (essai) : sur RDNA 3 et 4 (device/family.h, matrix_b_columns_suited), le backend
-// Vulkan range les poids des variantes coopmat et cN_wino en colonnes dans chaque tuile, et les lit ainsi.
-// Même calcul, autre rangement ; artefacts et mesures à part. Lu par le backend Vulkan ; sans effet ailleurs.
+// Bit 26: the former --interpolate-first, removed with the multiple lanes outside GMFSS; reserved. Bit 27:
+// the former --vk-float-twins, promoted to default (net/conv_float_twins.h); reserved. Bits 28 and 30: the
+// former --tfix-tile48 and --span-l2-discard, removed without gain; bit 29: the former --tfix-conf-fused, now
+// the default. Reserved. --vk-weights-columns (trial): on RDNA 3 and 4 (device/family.h,
+// matrix_b_columns_suited), the Vulkan backend stores the weights of the coopmat and cN_wino variants in
+// columns in each tile, and reads them that way. Same computation, other layout; artifacts and measurements
+// apart. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kTrialVkWeightsColumns = 1U << 31U;
-// --vk-coopmat-m8 (essai) : ouvre la variante coopmat_m8 (tuiles 8 × 16 × 16, Intel Xe2 sous ANV) au
-// lecteur. Fermée par défaut tant qu'aucune B580 ni Lunar Lake ne l'a fait tourner : un écart de mémoire
-// partagée avait perdu l'appareil sur un noyau voisin (Q11). Lu par le backend Vulkan ; sans effet ailleurs.
+// --vk-coopmat-m8 (trial): opens the coopmat_m8 variant (8 × 16 × 16 tiles, Intel Xe2 under ANV) to the
+// player. Closed by default as long as no B580 or Lunar Lake has run it: a shared-memory mismatch had lost
+// the device on a neighbouring kernel. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kTrialVkCoopmatM8 = 1U << 4U;
-// Bits 6, 7 et 8 : les anciens --vk-tile-weights, --vk-wino-cn et --vk-store16, recettes de l'abaissement
-// Vulkan devenues le défaut (le backend les pose seul). Réservés.
-// Bit 17 : ancien guide NVOF, réservé.
+// Bits 6, 7 and 8: the former --vk-tile-weights, --vk-wino-cn and --vk-store16, Vulkan lowering recipes that
+// became the default (the backend sets them itself). Reserved. Bit 17: former NVOF guide, reserved.
 
-// Ce que le lecteur passe à kirari_backend_create. Le backend garde ce qu'il lui faut de render,
-// cache_dir et log ; render reste valide jusqu'à kirari_backend_destroy. refusal ne vaut que le
-// temps de l'appel : le backend n'en garde pas l'adresse.
+// What the player passes to kirari_backend_create. The backend keeps what it needs from render, cache_dir and
+// log; render stays valid until kirari_backend_destroy. refusal is only valid during the call: the backend
+// does not keep its address.
 struct BackendInit {
-  const GpuDevice* render = nullptr;  // appareil de rendu : le backend s'y lie ou refuse
-  std::filesystem::path cache_dir;    // artefacts construits (moteurs, SPIR-V réglé)
-  BackendLog log;  // appelé depuis n'importe quel thread du backend ; vide : rien n'est écrit
-  // --profile-dispatches (option d'essai) : temps GPU et nombre de dispatchs par shader des réseaux, au
-  // journal quand un réseau se décharge. Lu par le backend Vulkan ; sans effet ailleurs.
+  const GpuDevice* render = nullptr;  // render device: the backend binds to it or refuses
+  std::filesystem::path cache_dir;    // built artifacts (engines, tuned SPIR-V)
+  BackendLog log;                     // called from any backend thread; empty: nothing is written
+  // --profile-dispatches (trial option): GPU time and number of dispatches per shader of the networks, logged
+  // when a network is unloaded. Read by the Vulkan backend; no effect elsewhere.
   bool profile_dispatches = false;
-  // Les options d'essai des chantiers, éteintes par défaut, pour la mesure : un bit par essai (kTrial…). Un
-  // essai de plus prend un bit, sans monter kBackendAbi.
+  // The trial options, off by default, for measurement: one bit per trial (kTrial…). One more trial takes a
+  // bit, without raising kBackendAbi.
   std::uint32_t trials = 0;
-  // « Vérifier les noyaux » (Vidéo > Général > Avancé, --no-kernel-check). Le backend Vulkan compare chaque
-  // couche choisie à son noyau direct et joue la porte de bout en bout à la construction ; décoché, il ne le
-  // fait pas et ne garde que des sommes en float (tune/autotune.h, TunerOptions::verify).
+  // "Check kernels" (Video > General > Advanced, --no-kernel-check). The Vulkan backend compares each chosen
+  // layer with its direct kernel and runs the end-to-end gate at build time; unchecked, it does not, and
+  // keeps float sums only (tune/autotune.h, TunerOptions::verify).
   bool kernel_check = true;
-  // Rempli quand kirari_backend_create rend nullptr : AbiMismatch, DeviceMismatch,
-  // LibraryUnavailable… ; nullptr si l'appelant n'en veut pas.
+  // Filled when kirari_backend_create returns nullptr: AbiMismatch, DeviceMismatch, LibraryUnavailable…;
+  // nullptr if the caller does not want it.
   Refusal* refusal = nullptr;
 };
 
-// Ce que sait faire le backend sur l'appareil choisi.
+// What the backend can do on the chosen device.
 struct BackendCaps {
   std::string name;  // "cuda", "vulkan"
   std::string device_name;
   std::string driver_version;
   bool fp16 = false;
   bool int8 = false;
-  // Le SPAN FP16 natif par nos noyaux (paquet « .span8 » au drapeau fp16 ; sommes f32 au cran Qualité) :
-  // sm 7.5 à 12.0 (SpanFp8Net::supported_fp16_device), jugé sur la carte au chargement.
+  // The native FP16 SPAN through our kernels (".span8" package with the fp16 flag; f32 sums at the Quality
+  // level): sm 7.5 to 12.0 (SpanFp8Net::supported_fp16_device), judged on the card at load time.
   bool span_fp16_cutlass = false;
-  // RIFE coupé en petits réseaux reliés par des noyaux de colle (kernels/spec/rife_fused.h).
+  // RIFE cut into small networks joined by glue kernels (kernels/spec/rife_fused.h).
   bool rife_fused = false;
-  // DistilDRBA coupé en quatre petits réseaux reliés par des noyaux de colle (kernels/spec/drba_fused.h).
+  // DistilDRBA cut into four small networks joined by glue kernels (kernels/spec/drba_fused.h).
   bool drba_fused = false;
-  // GMFSS Fortuna Union : KernelOps::gmfss_frames et soft_splat_fill, et un moteur qui construit ses deux
-  // graphes (GMFlow et ses transformeurs).
+  // GMFSS Fortuna Union: KernelOps::gmfss_frames and soft_splat_fill, and an engine that builds its two
+  // graphs (GMFlow and its transformers).
   bool gmfss = false;
-  bool matrix_units = false;  // unités matricielles utilisées
-  // Voies qui se recouvrent vraiment sur l'appareil (gpu/lanes.h) ; 1 : use_lane ne change rien.
+  bool matrix_units = false;  // matrix units in use
+  // Lanes that really overlap on the device (gpu/lanes.h); 1: use_lane changes nothing.
   int lanes = 1;
-  // Images intermédiaires écrites directement dans le slot (KernelOps::warp_blend_ring…).
+  // Intermediate frames written directly into the slot (KernelOps::warp_blend_ring…).
   bool ring_targets = false;
-  // Emplacements RGB10A2 UNORM importés et écrits (store_ring, étape 5.5) ; sinon RGBA16 seul.
+  // RGB10A2 UNORM slots imported and written (store_ring); otherwise RGBA16 only.
   bool ring_rgb10a2 = false;
-  // KernelOps::write_yuv : une image écrite en YUV dans la mémoire CUDA de l'encodeur, sur le
-  // contexte primaire de l'appareil de rendu (celui de NVENC).
+  // KernelOps::write_yuv: a frame written in YUV into the encoder's CUDA memory, on the primary context of
+  // the render device (the one NVENC uses).
   bool yuv_targets = false;
 };
 
-// Un modèle ONNX tel que livré, identifié par son hachage.
+// An ONNX model as shipped, identified by its hash.
 struct ModelSpec {
   std::string id;  // "2x_AnimeJaNai_HD_V3_Compact", "rife-4.25"…
   std::filesystem::path onnx_path;
-  std::string sha256;  // du fichier ONNX
+  std::string sha256;  // of the ONNX file
   TensorType precision = TensorType::F16;
 };
 
-// Formes d'entrée pour lesquelles construire le moteur (min, opt, max), NCHW.
+// Input shapes to build the engine for (min, opt, max), NCHW.
 struct ShapeSet {
   Shape min;
   Shape opt;
   Shape max;
 };
 
-// Rapport de progression d'une construction, appelé depuis le thread preparer.
-// stop demande l'abandon : build() rend alors Refusal Cancelled au plus tôt.
+// Progress report of a build, called from the preparer thread. stop asks for an abort: build() then returns
+// Refusal Cancelled as soon as it can.
 struct Progress {
   std::function<void(float fraction, const std::string& stage)> report;
   std::stop_token stop;
 };
 
-// Une perte de précision consentie à la vitesse (repli Vulkan : sommes en float16 gardées par l'autotuner,
-// dans la limite de la porte de fidélité). Le lecteur la montre à l'écran ; le journal ne suffit pas
-// (C45-01). layers = 0 : rien à dire. Les valeurs non mesurées le sont dites : une perte non jugée contre le
-// calcul en float, un gain repris du cache de l'autotuner.
+// A precision loss accepted for speed (Vulkan fallback: float16 sums kept by the autotuner, within the limit
+// of the fidelity gate). The player shows it on screen; the log is not enough. layers = 0: nothing to say.
+// Values that were not measured are said to be so: a loss not judged against the float computation, a gain
+// taken from the autotuner's cache.
 struct PrecisionNotice {
   std::uint32_t layers = 0;
   bool loss_measured = false;
-  float loss_db = 0.0F;  // PSNR des choix gardés contre le calcul en float
+  float loss_db = 0.0F;  // PSNR of the kept choices against the float computation
   bool gain_measured = false;
-  float gain_percent = 0.0F;  // vitesse gagnée sur les couches mesurées, face aux sommes en float
+  float gain_percent = 0.0F;  // speed gained on the measured layers, against float sums
   friend bool operator==(const PrecisionNotice&, const PrecisionNotice&) = default;
 };
 
-// Résultat sérialisé d'une construction (moteur TensorRT, SPIR-V réglé…), mis en cache.
+// Serialized result of a build (engine, tuned SPIR-V…), cached.
 struct Artifact {
   std::string cache_key;
   std::filesystem::path path;
-  // Vrai quand le moteur vient du cache, pas de cette construction : sa durée n'est pas celle d'une
-  // construction (build_history.h).
+  // True when the engine comes from the cache, not from this build: its duration is not that of a build
+  // (build_history.h).
   bool reused = false;
-  PrecisionNotice reduced;  // vide hors du repli Vulkan
+  PrecisionNotice reduced;  // empty outside the Vulkan fallback
 };
 
-// Moteur chargé et prêt à recevoir enqueue(). Possédé par un Program. Son code vit dans la
-// bibliothèque du backend : il est détruit avant le Backend qui l'a chargé, donc avant
-// kirari_backend_destroy et le déchargement de la bibliothèque.
+// Engine loaded and ready to receive enqueue(). Owned by a Program. Its code lives in the backend library: it
+// is destroyed before the Backend that loaded it, so before kirari_backend_destroy and the unloading of the
+// library.
 class Engine {
  public:
   virtual ~Engine() = default;
   virtual std::span<const std::string> input_names() const = 0;
   virtual std::span<const std::string> output_names() const = 0;
-  // L'appel suivant reprend les mêmes tenseurs d'entrée que le précédent, dont seuls les plans du temps ont
-  // changé (rife_time) : un moteur qui garde le travail des images de l'appel précédent le saute (D6, une
-  // fenêtre préparée une fois, un appel par instant). Sans effet sur les autres.
+  // The next call takes the same input tensors as the previous one, of which only the time planes changed
+  // (rife_time): an engine that keeps the work on the frames of the previous call skips it (a window prepared
+  // once, one call per instant). No effect on the others.
   virtual void next_times_only() {}
-  // L'appel suivant prend pour images A celles qui étaient les images B de l'appel précédent sur ce moteur,
-  // inchangées (la paire suivante d'un même plan) : un moteur qui garde l'encodage de B le reprend pour A et
-  // n'encode que la nouvelle B. Sans effet sur les autres.
+  // The next call takes as frames A those that were frames B of the previous call on this engine, unchanged
+  // (the next pair of the same shot): an engine that keeps B's encoding reuses it for A and encodes only the
+  // new B. No effect on the others.
   virtual void next_pair_follows() {}
-  // A est la B de la dernière passe GMFSS et le lecteur garde encore ses tenseurs de sortie.
-  // Vrai : le moteur réemploie les caractéristiques, que le lecteur peut lier aux mêmes tenseurs.
+  // A is the B of the last GMFSS pass and the player still holds its output tensors. True: the engine reuses
+  // the features, which the player can bind to the same tensors.
   virtual bool next_gmfss_pair(bool /*follows*/) { return false; }
-  // Tuiles qui bougent (kernels/spec/span_tiles.h) : la grille de tuiles du moteur à sa taille ; tile_w nul
-  // pour un moteur qui ne sait calculer que l'image entière.
+  // Moving tiles (kernels/spec/span_tiles.h): the engine's tile grid at its size; tile_w zero for an engine
+  // that can only compute the whole frame.
   virtual kernels::SpanTileGrid span_tile_grid() const { return {}; }
-  // L'appel suivant (enqueue seulement, jamais enqueue_ring) ne calcule que les tuiles non nulles de core
-  // (span_tile_grid().count() octets) et n'écrit outputs[0] que là. Avant, si previous n'est pas nul et
-  // n'est pas outputs[0], outputs[0] reçoit previous décalé de (shift_x, shift_y) pixels d'entrée (multiples
-  // des pas de la grille) ; previous nul : outputs[0] tient déjà la sortie d'avant, sans décalage. Faux : le
-  // moteur ne le fera pas, l'appel suivant calcule l'image entière. Une seule fois : l'appel d'après est
-  // entier. Un core vide annule une demande qu'aucun appel n'a prise (appel refusé avant le moteur).
+  // The next call (enqueue only, never enqueue_ring) computes only the non-zero tiles of core
+  // (span_tile_grid().count() bytes) and writes outputs[0] only there. Before that, if previous is not null
+  // and is not outputs[0], outputs[0] receives previous shifted by (shift_x, shift_y) input pixels (multiples
+  // of the grid steps); previous null: outputs[0] already holds the previous output, without a shift. False:
+  // the engine will not do it, the next call computes the whole frame. Only once: the call after that is
+  // whole. An empty core cancels a request that no call took (call refused before the engine).
   virtual bool next_span_tiles(std::span<const std::uint8_t> /*core*/, int /*shift_x*/, int /*shift_y*/,
                                const Tensor* /*previous*/) {
     return false;
   }
 };
 
-// Point de synchronisation sur la file du backend.
+// Synchronization point on the backend queue.
 struct Fence {
   std::uintptr_t handle = 0;  // CUevent, VkSemaphore timeline…
   std::uint64_t value = 0;
@@ -354,34 +318,33 @@ class Backend {
  public:
   virtual ~Backend() = default;
   virtual BackendCaps capabilities() const = 0;
-  virtual DeviceMatch match(const DeviceUuid& render_device) const = 0;  // UUID du rendu
+  virtual DeviceMatch match(const DeviceUuid& render_device) const = 0;  // render UUID
   virtual std::expected<Artifact, Refusal> build(const ModelSpec& model, const ShapeSet& shapes,
                                                  Progress& progress) = 0;
   virtual std::expected<std::unique_ptr<Engine>, Refusal> load(const Artifact& artifact) = 0;
-  // Tenseur neuf sur l'appareil ; une dimension nulle, négative ou un total qui déborde est
-  // refusé (ShapeInvalid), un type que le backend ne sait pas tenir aussi (FormatUnsupported).
+  // New tensor on the device; a zero or negative dimension or a total that overflows is refused
+  // (ShapeInvalid), and so is a type the backend cannot hold (FormatUnsupported).
   virtual std::expected<std::unique_ptr<TensorBuffer>, Refusal> alloc_tensor(TensorType type,
                                                                              const Shape& shape) = 0;
-  // Noyaux de la chaîne sur les tenseurs de ce backend, vivants autant que lui ; nullptr pour
-  // un backend qui ne fait que construire et exécuter des moteurs (prepare).
+  // Chain kernels on this backend's tensors, alive as long as it is; nullptr for a backend that only builds
+  // and runs engines (prepare).
   virtual KernelOps* kernels() = 0;
-  // Les trois appels de la file rendent l'erreur de l'API (enqueueV3, cuEventRecord,
-  // vkQueueSubmit, perte de l'appareil…) en refus nommé qui cite l'appel, jamais en silence.
+  // The three queue calls return the API error (a kernel launch, cuEventRecord, vkQueueSubmit, device loss…)
+  // as a named refusal that cites the call, never silently.
   virtual std::expected<void, Refusal> enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                std::span<Tensor> outputs) = 0;
   virtual std::expected<Fence, Refusal> signal() = 0;
-  virtual std::expected<void, Refusal> wait(const Fence& fence) = 0;  // côté GPU
-  // La voie des appels suivants de ce thread (gpu/lanes.h) : load() y pose les activations d'un
-  // moteur, enqueue() et les noyaux s'enfilent sur sa file. Les dépendances entre voies sont
-  // l'affaire du backend ; signal() suit le travail de toutes. Un backend à une voie l'ignore.
+  virtual std::expected<void, Refusal> wait(const Fence& fence) = 0;  // GPU side
+  // The lane of the next calls of this thread (gpu/lanes.h): load() places an engine's activations there,
+  // enqueue() and the kernels are queued on its queue. Dependencies between lanes are the backend's business;
+  // signal() follows the work of all of them. A single-lane backend ignores it.
   virtual void use_lane(Lane /*lane*/) {}
-  // Attend côté hôte la fin de tout le travail enfilé sur chaque voie : à appeler avant de détruire les
-  // moteurs et les tampons qu'il lit encore (A30-01). Un backend dont les destructions attendent déjà
-  // leur file l'ignore.
+  // Waits on the host for the end of all the work queued on each lane: to call before destroying the engines
+  // and the buffers it still reads. A backend whose destructions already wait for their queue ignores it.
   virtual void drain() {}
-  // enqueue, puis l'image de outputs[0] dans l'emplacement de target, au protocole de write_ring (attente de
-  // wait_value, signal de signal_value). Un backend qui sait écrire l'emplacement depuis le moteur même (le
-  // SPAN natif du backend CUDA) le fait sans écriture à part ; outputs[0] est écrit aussi.
+  // enqueue, then the frame of outputs[0] into the slot of target, with the write_ring protocol (wait on
+  // wait_value, signal signal_value). A backend that can write the slot from the engine itself (the native
+  // SPAN of the CUDA backend) does so without a separate write; outputs[0] is written too.
   virtual std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs, const RingTarget& target) {
     if (outputs.empty() || target.slot == nullptr)
@@ -395,7 +358,7 @@ class Backend {
   }
 };
 
-// Empreinte binaire de la frontière : FNV-1a 64 bits sur une suite de nombres.
+// Binary fingerprint of the boundary: 64-bit FNV-1a over a sequence of numbers.
 constexpr std::uint64_t layout_fingerprint(std::initializer_list<std::uint64_t> values) {
   std::uint64_t hash = 0xCBF2'9CE4'8422'2325ULL;
   for (const std::uint64_t value : values) {
@@ -407,15 +370,14 @@ constexpr std::uint64_t layout_fingerprint(std::initializer_list<std::uint64_t> 
   return hash;
 }
 
-// Taille et alignement de chaque type, dans l'ordre : ce qui fixe leur disposition en mémoire.
+// Size and alignment of each type, in order: what fixes their memory layout.
 template <class... T>
 constexpr std::uint64_t shape_fingerprint() {
   return layout_fingerprint({((std::uint64_t{sizeof(T)} << 16U) | std::uint64_t{alignof(T)})...});
 }
 
-// La bibliothèque standard et ce qui change sa disposition : libstdc++ et son ABI de
-// std::string, libc++ et son numéro d'ABI, la STL de MSVC, ses itérateurs de débogage et son
-// CRT (/MD ou /MT : deux tas différents).
+// The standard library and what changes its layout: libstdc++ and its std::string ABI, libc++ and its ABI
+// number, the MSVC STL, its debug iterators and its CRT (/MD or /MT: two different heaps).
 #if defined(_LIBCPP_VERSION)
 inline constexpr std::uint64_t kStdLibrary = 0x200'0000 + _LIBCPP_ABI_VERSION;
 #elif defined(__GLIBCXX__)
@@ -430,12 +392,11 @@ inline constexpr std::uint64_t kStdLibrary = 0x300'0000 + _ITERATOR_DEBUG_LEVEL;
 inline constexpr std::uint64_t kStdLibrary = 0;
 #endif
 
-// Empreinte de tout ce qui traverse la frontière. kBackendAbi date le contrat ; l'empreinte
-// trahit ce que kBackendAbi laisse passer : une bibliothèque construite contre d'autres
-// en-têtes sans changement de version, ou avec une autre bibliothèque standard.
-// KIRARI_BOUNDARY_HASH : le texte des en-têtes de la frontière (cmake/BoundaryHash.cmake), dans l'en-tête que
-// la configuration écrit pour kirari::gpu. Il voit ce que les tailles ne voient pas : l'ordre des virtuelles,
-// une signature changée. Un outil hors du lecteur peut le poser lui-même.
+// Fingerprint of everything that crosses the boundary. kBackendAbi dates the contract; the fingerprint
+// betrays what kBackendAbi lets through: a library built against other headers without a version change, or
+// with another standard library. KIRARI_BOUNDARY_HASH: the text of the boundary headers
+// (cmake/BoundaryHash.cmake), in the header the configuration writes for kirari::gpu. It sees what the sizes
+// do not: the order of the virtuals, a changed signature. A tool outside the player can set it itself.
 #if !defined(KIRARI_BOUNDARY_HASH) && __has_include("gpu/boundary_hash.h")
 #include "gpu/boundary_hash.h"
 #endif
@@ -461,14 +422,14 @@ inline constexpr std::uint64_t kBackendLayout = layout_fingerprint({
     shape_fingerprint<IngestSpec, Motion, RingWrite, PairScores, RingSlotDesc, ExportedHandle, RingTarget,
                       YuvTarget>(),
     shape_fingerprint<kernels::SpanTileGrid>(),
-    // Ce que KernelOps rend au lecteur (A21-01) : les statistiques du grade et la mémoire de l'appareil.
+    // What KernelOps returns to the player: the grade statistics and the device memory.
     shape_fingerprint<kernels::FrameStats, std::optional<kernels::FrameStats>,
                       std::expected<std::optional<kernels::FrameStats>, Refusal>, KernelOps::DeviceMemory,
                       GpuStageSummary, std::vector<GpuStageSummary>>(),
 });
 
-// Ce que le chargeur vérifie avant kirari_backend_create, avec kirari_backend_abi() et
-// kirari_backend_layout() lus dans la bibliothèque. Refus : AbiMismatch, qui cite les valeurs.
+// What the loader checks before kirari_backend_create, with kirari_backend_abi() and kirari_backend_layout()
+// read from the library. Refusal: AbiMismatch, which cites the values.
 inline std::expected<void, Refusal> check_backend_abi(int abi, std::uint64_t layout) {
   if (abi != kBackendAbi) {
     return std::unexpected(
@@ -487,18 +448,17 @@ inline std::expected<void, Refusal> check_backend_abi(int abi, std::uint64_t lay
 
 }  // namespace kirari::gpu
 
-// Points d'entrée exportés par chaque bibliothèque de backend, tous noexcept : sous MSVC, une
-// exception sortie d'une fonction extern "C" est un comportement indéfini chez l'appelant.
-// Le chargeur lit d'abord kirari_backend_abi() et kirari_backend_layout() (check_backend_abi) :
-// une autre version ou une autre empreinte est refusée (AbiMismatch) avant de passer un
-// BackendInit dont la forme pourrait différer. kirari_backend_create rend nullptr si abi
-// diffère de kBackendAbi, si init est nul ou si l'appareil ne convient pas, et dit pourquoi
-// dans init->refusal. kirari_backend_destroy vient après la destruction de chaque Engine et
-// TensorBuffer du backend.
+// Entry points exported by each backend library, all noexcept: under MSVC, an exception leaving an extern "C"
+// function is undefined behaviour for the caller. The loader first reads kirari_backend_abi() and
+// kirari_backend_layout() (check_backend_abi): another version or another fingerprint is refused
+// (AbiMismatch) before passing a BackendInit whose shape could differ. kirari_backend_create returns nullptr
+// if abi differs from kBackendAbi, if init is null or if the device does not fit, and says why in
+// init->refusal. kirari_backend_destroy comes after the destruction of every Engine and TensorBuffer of the
+// backend.
 //
-// Les déclarations portent l'export de leurs définitions : MSVC refuse une définition
-// __declspec(dllexport) d'une fonction déclarée sans (C2375). Dans le lecteur, qui ne les définit
-// ni ne les appelle (dlsym), elles ne produisent rien.
+// The declarations carry the export of their definitions: MSVC refuses a __declspec(dllexport) definition of
+// a function declared without it (C2375). In the player, which neither defines nor calls them (dlsym), they
+// produce nothing.
 #if defined(_WIN32)
 #define KIRARI_BACKEND_EXPORT __declspec(dllexport)
 #else
@@ -512,7 +472,7 @@ extern "C" KIRARI_BACKEND_EXPORT void kirari_backend_destroy(kirari::gpu::Backen
 
 namespace kirari::gpu {
 
-// Types des points d'entrée, pour les adresses lues par dlsym ou GetProcAddress.
+// Types of the entry points, for the addresses read by dlsym or GetProcAddress.
 using BackendAbiFn = decltype(&kirari_backend_abi);
 using BackendLayoutFn = decltype(&kirari_backend_layout);
 using BackendCreateFn = decltype(&kirari_backend_create);

@@ -1,10 +1,10 @@
-// La forme en flux des convolutions natives (kernels/conv/stream.h), sans CUDA. Le calendrier de
-// l'anneau : la bande suivante se charge hors de la fenêtre lue, la sortie se range hors de ce qui reste à
-// lire, chaque ligne d'entrée n'est chargée qu'une fois par colonne de bandes. Puis le noyau rejoué sur
-// l'hôte, ses adresses en éléments comme en mémoire partagée (un anneau rempli de NaN au départ), ses sommes
-// arrondies en FP16 dans l'ordre des noyaux : sa sortie est celle de la tuile d'une seule tranche
-// (conv_kernel), au bit près, en sommes f16 et mixtes (les noyaux en flux construits), avec ou sans PReLU de
-// l'entrée, résiduel et activation, sur des bords d'image, des bandes et des colonnes de bandes incomplètes.
+// The streaming shape of the native convolutions (kernels/conv/stream.h), without CUDA. The ring's schedule:
+// the next band loads outside the window being read, the output is stored outside what remains to be read,
+// each input row is loaded only once per band column. Then the kernel replayed on the host, its addresses in
+// elements as in shared memory (a ring filled with NaN at the start), its sums rounded to FP16 in the
+// kernels' order: its output is that of the single-slice tile (conv_kernel), bit for bit, with f16 and mixed
+// sums (the streaming kernels built), with or without input PReLU, residual and activation, on frame edges,
+// bands and incomplete band columns.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -41,15 +41,15 @@ TEST_CASE("Flux : l'anneau ne se recouvre jamais là où on le lit", "[gpu][conv
     for (int band = 0; band < 4 * ring_rows(th); ++band) {
       const std::set<int> window = slots(band, 0, th + 2, th);
       REQUIRE(window.size() == u(th + 2));
-      // Les nouvelles lignes de la bande suivante, en vol pendant les mma de celle-ci.
+      // The new rows of the next band, in flight during this one's mma.
       const std::set<int> next = slots(band + 1, 2, th, th);
       REQUIRE(next.size() == u(th));
       REQUIRE(disjoint(window, next));
-      // Les deux lignes du bord sont celles du bas de la fenêtre courante.
+      // The two edge rows are those at the bottom of the current window.
       REQUIRE(window_slot(band + 1, 0, th) == window_slot(band, th, th));
       REQUIRE(window_slot(band + 1, 1, th) == window_slot(band, th + 1, th));
-      // La sortie se range dans les th premières lignes de la fenêtre : ni le bord de la bande suivante ni
-      // ses lignes en vol ; le chargement d'après les reprend, après la barrière qui suit son écriture.
+      // The output is stored in the first th rows of the window: neither the edge of the next band nor its
+      // rows in flight; the following load takes them back, after the barrier that follows its write.
       const std::set<int> staged = slots(band, 0, th, th);
       REQUIRE(disjoint(staged, slots(band + 1, 0, th + 2, th)));
       REQUIRE(staged == slots(band + 2, 2, th, th));
@@ -59,15 +59,15 @@ TEST_CASE("Flux : l'anneau ne se recouvre jamais là où on le lit", "[gpu][conv
 
 TEST_CASE("Flux : mémoire partagée et sortie d'une ligne", "[gpu][conv_stream]") {
   REQUIRE(smem_bytes(64, 1) == 48960);
-  REQUIRE(smem_bytes(64, 1) <= 48 * 1024);  // sans réglage de la mémoire partagée dynamique
+  REQUIRE(smem_bytes(64, 1) <= 48 * 1024);  // without setting the dynamic shared memory
   REQUIRE(stages_in_slot(64, 64));
   REQUIRE(stages_in_slot(64, 32));
   REQUIRE_FALSE(stages_in_slot(16, 64));
 }
 
 TEST_CASE("Flux : les colonnes de bandes couvrent chaque bande une fois", "[gpu][conv_stream]") {
-  // Chaque bande une fois, quel que soit le nombre de colonnes (au banc : celui de la couche entière, sur
-  // une bande de ses lignes) ; une colonne de trop n'a rien à faire.
+  // Each band once, whatever the number of columns (on the bench: that of the whole layer, over one band of
+  // its rows); a surplus column has nothing to do.
   const auto covers = [](int tiles, int strips, int most) {
     std::vector<int> seen(u(tiles), 0);
     for (int by = 0; by < strips; ++by) {
@@ -83,21 +83,21 @@ TEST_CASE("Flux : les colonnes de bandes couvrent chaque bande une fois", "[gpu]
     for (int strips = 1; strips <= tiles; ++strips)
       REQUIRE(covers(tiles, strips, (tiles + strips - 1) / strips));
   }
-  // La ligne 0 en 1080p au banc : 136 bandes des 144, quatre colonnes de 34 au lieu de 36.
+  // Row 0 at 1080p on the bench: 136 bands of the 144, four columns of 34 instead of 36.
   REQUIRE(strip_of(136, strips_for(144, 36), 3).count == 34);
 }
 
 TEST_CASE("Flux : les bandes à essayer", "[gpu][conv_stream]") {
-  // La ligne 0 du GridNet en 1080p : 960 × 576, tuile de 64 sorties, 60 multiprocesseurs.
+  // Row 0 of the GridNet at 1080p: 960 × 576, tile of 64 outputs, 60 multiprocessors.
   REQUIRE(band_counts(30, 144, 1, 60) == std::vector<int>{36, 18, 9});
   REQUIRE(band_counts(30, 144, 2, 60) == std::vector<int>{72, 36, 18});
-  // Une petite couche : deux bandes au moins, jamais plus que la couche n'en a.
+  // A small layer: at least two bands, never more than the layer has.
   REQUIRE(band_counts(4, 3, 1, 60) == std::vector<int>{2});
   REQUIRE(band_counts(4, 1, 1, 60).empty());
 }
 
-// Le noyau rejoué : sommes comme les noyaux du RIFE natif (kernels/conv/conv.cuh), un mma de 16 produits
-// sommés en f32 puis ajoutés à l'accumulateur.
+// The replayed kernel: sums like the native RIFE kernels (kernels/conv/conv.cuh), an mma of 16 products
+// summed in f32 then added to the accumulator.
 enum class Sums { kF16, kMixed };
 
 float h16(float v) {
@@ -109,13 +109,12 @@ float prelu(float v, float a) {
   return v < 0.F ? v * a : v;
 }
 
-// L'élément (y, x, c) d'un tableau de lignes de w pixels à ch canaux.
+// The element (y, x, c) of an array of rows of w pixels with ch channels.
 std::size_t nhwc(int y, int x, int c, int w, int ch) {
   return (u(y) * u(w) + u(x)) * u(ch) + u(c);
 }
 
-// Une image de 21 × 36 : six bandes de 4 lignes, la dernière d'une ligne ; deux colonnes de 32 pixels, la
-// seconde de 4.
+// A 21 × 36 frame: six bands of 4 rows, the last one of one row; two columns of 32 pixels, the second of 4.
 struct Problem {
   int cin = 64, cout = 64, ct = 64, th = 4;
   int ih = 21, iw = 36;
@@ -140,7 +139,7 @@ Problem make(std::mt19937& rng, Problem p) {
   return p;
 }
 
-// La somme d'un pixel et d'une sortie, prise après prise, par pas de 16 canaux : read(tap, c) l'entrée.
+// The sum of a pixel and an output, tap after tap, in steps of 16 channels: read(tap, c) the input.
 template <class Read>
 float sum_of(const Problem& p, int n, Read read) {
   float acc = 0.F;
@@ -159,7 +158,7 @@ float sum_of(const Problem& p, int n, Read read) {
   return acc;
 }
 
-// stage puis finish8 : biais et arrondi, puis résiduel et activation, arrondis.
+// stage then finish8: bias and rounding, then residual and activation, rounded.
 float finish(const Problem& p, float acc, int y, int x, int n) {
   float v = h16(acc + p.bias[u(n)]);
   if (!p.skip && !p.activation) return v;
@@ -173,7 +172,7 @@ float input_at(const Problem& p, int y, int x, int c) {
   return h16(prelu(p.in[nhwc(y, x, c, p.iw, p.cin)], p.in_slope));
 }
 
-// La tuile d'une seule tranche : l'entrée lue autour de chaque pixel.
+// The single-slice tile: the input read around each pixel.
 std::vector<float> tile_conv(const Problem& p) {
   std::vector<float> out(u(p.ih) * u(p.iw) * u(p.cout));
   for (int y = 0; y < p.ih; ++y)
@@ -186,9 +185,9 @@ std::vector<float> tile_conv(const Problem& p) {
   return out;
 }
 
-// Un bloc (bx, by, z) du noyau en flux sur strips colonnes de bandes, ses étapes dans l'ordre du noyau ; les
-// lignes en vol s'écrivent dès leur envoi, le pire moment pour la bande en cours. loads compte les lignes
-// d'entrée chargées par la colonne.
+// A block (bx, by, z) of the streaming kernel over strips band columns, its steps in the kernel's order; the
+// rows in flight are written as soon as they are sent, the worst moment for the current band. loads counts
+// the input rows loaded by the column.
 struct StreamBlock {
   const Problem& p;
   std::vector<float> ring;
@@ -200,7 +199,7 @@ struct StreamBlock {
         ld(problem.cin + 8),
         ldo(problem.ct + 8) {}
 
-  // L'élément c du pixel col de la ligne row de la fenêtre ; la sortie (stage) au pas ct + 8.
+  // Element c of pixel col of row row of the window; the output (stage) with pitch ct + 8.
   std::size_t at(int band, int row, int col, int c = 0) const {
     return nhwc(window_slot(band, row, p.th), col, c, kCols, ld);
   }
@@ -235,14 +234,14 @@ struct StreamBlock {
     for (int band = 0; band < strip.count; ++band) {
       if (band + 1 < strip.count) load(band + 1, 2, p.th, y_top, tx0 - 1, loads);
       if (p.in_slope != 1.F) prelu_rows(band, band == 0 ? 0 : 2, band == 0 ? p.th + 2 : p.th);
-      // Les sommes des pixels de l'image seulement : les autres ne s'écrivent pas.
+      // The sums of the frame's pixels only: the others are not written.
       std::vector<float> acc(u(p.th) * u(kTW) * u(p.ct));
       for (int r = 0; r < p.th && y_top + band * p.th + r < p.ih; ++r)
         for (int col = 0; col < kTW && tx0 + col < p.iw; ++col)
           for (int n = 0; n < p.ct; ++n)
             acc[nhwc(r, col, n, kTW, p.ct)] = sum_of(
                 p, n0 + n, [&](int tap, int c) { return ring[at(band, r + tap / 3, col + tap % 3, c)]; });
-      // stage : la ligne r de la sortie dans la ligne r de la fenêtre, au pas ct + 8.
+      // stage: row r of the output in row r of the window, with pitch ct + 8.
       for (int r = 0; r < p.th; ++r)
         for (int col = 0; col < kTW; ++col)
           for (int n = 0; n < p.ct; ++n)
@@ -293,7 +292,7 @@ TEST_CASE("Flux : le noyau rejoué rend la tuile d'une seule tranche au bit prè
     float in_slope;
     bool skip, activation;
   };
-  // Les trois noyaux construits : tuile de 64 en f16, de 32 en f16 (deux tuiles) et en mixtes.
+  // The three kernels built: tile of 64 in f16, of 32 in f16 (two tiles) and in mixed.
   const std::vector<Case> cases{{Sums::kF16, 64, 64, 0.25F, true, false},
                                 {Sums::kF16, 64, 32, 1.F, false, true},
                                 {Sums::kMixed, 32, 32, 0.25F, true, true}};
@@ -305,7 +304,7 @@ TEST_CASE("Flux : le noyau rejoué rend la tuile d'une seule tranche au bit prè
                                         .activation = c.activation,
                                         .sums = c.sums});
     const std::vector<float> want = tile_conv(p);
-    // Six bandes : une par colonne, trois colonnes de deux (et une de trop), deux de trois, une de six.
+    // Six bands: one per column, three columns of two (and one surplus), two of three, one of six.
     for (const int strips : {6, 4, 2, 1}) {
       std::vector<int> loads;
       const std::vector<float> got = stream_conv(p, strips, loads);

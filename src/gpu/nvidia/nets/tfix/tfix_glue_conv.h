@@ -1,5 +1,5 @@
-// La première convolution d'un bloc de TemporalFix natif (niveaux 1 et 2), colle comprise
-// (tfix_glue_conv.cu). Lu par nvcc seulement (C++20).
+// The first convolution of a native TemporalFix block (levels 1 and 2), glue included (tfix_glue_conv.cu).
+// Read by nvcc only (C++20).
 #pragma once
 
 #include <cuda_runtime_api.h>
@@ -10,13 +10,13 @@
 
 namespace kirari::gpu::cuda {
 
-// Une convolution 3 × 3 de pas 2, 32 canaux d'entrée en une tranche, sans K découpé ni résiduel : celle
-// de conv_native::conv_kernel (lot, sortie NHWC), mais sa tuile d'entrée est X_level calculé par
-// tfix::glue_point au lieu d'être lu ; p.in n'est pas lu. Le flot (canaux 24 et 25 de X_level), que lisent
-// la colle du niveau suivant et la tête, est écrit dans X_level, ou à part au niveau 2 (tfix::level2_flow).
+// A 3 × 3 convolution with stride 2, 32 input channels in one slice, without K split or residual: that of
+// conv_native::conv_kernel (batch, NHWC output), but its input tile is X_level computed by tfix::glue_point
+// instead of being read; p.in is not read. The flow (channels 24 and 25 of X_level), which the next level's
+// glue and the head read, is written into X_level, or apart at level 2 (tfix::level2_flow).
 using TfixGlueConvLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream,
                                     const conv_native::BatchParams& p, const TfixShape& shape, int level);
-// Le noyau de ces sommes et de cette tuile de sorties (16, 32, ou 64 en f16) ; nul sinon.
+// The kernel of these sums and of this output tile (16, 32, or 64 in f16); null otherwise.
 TfixGlueConvLaunch pick_tfix_glue_conv(ConvSums sums, int ct);
 
 }  // namespace kirari::gpu::cuda

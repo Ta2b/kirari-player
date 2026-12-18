@@ -1,9 +1,9 @@
-// Backend CUDA (gpu/backend.h) : les noyaux natifs des réseaux (nets/), exécutés sur les flux CUDA non
-// bloquants du contexte primaire de la RTX du rendu, un par voie de calcul
-// (gpu/lanes.h), et les noyaux de la chaîne : ingestion des images NVDEC ou du décodage logiciel
-// (slice_kernels.h), mouvement, mesures, et écriture du ring importé de Vulkan.
+// CUDA backend (gpu/backend.h): the native kernels of the networks (nets/), run on the non-blocking CUDA
+// streams of the primary context of the render RTX, one per compute lane (gpu/lanes.h), and the chain
+// kernels: ingestion of NVDEC or software-decoded frames (slice_kernels.h), motion, measurements, and the
+// write of the ring imported from Vulkan.
 //
-// Chargé à l'exécution : le lecteur démarre sans CUDA, et le module sans TensorRT (ADR 0018).
+// Loaded at run time: the player starts without CUDA.
 #pragma once
 
 #include <algorithm>
@@ -37,8 +37,7 @@ namespace kirari::gpu::cuda {
 
 class SharedActivations;
 
-// « 1×11×1088×1920 », ou « min …, opt …, max … » quand les trois diffèrent : la forme demandée, dans les
-// refus de construction (C03-08).
+// "1×11×1088×1920", or "min …, opt …, max …" when the three differ: the requested shape, in build refusals.
 std::string shape_text(const ShapeSet& shapes);
 class SpanFp8Engine;
 class ArtcnnEngine;
@@ -71,12 +70,12 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> wait(const Fence& fence) override;
   void use_lane(Lane lane) override;  // lanes.cpp
   void drain() override;              // lanes.cpp
-  // Un SpanFp8Engine écrit l'emplacement depuis l'épilogue de to_pixel (nets/span/backend.cpp) ; tout autre
-  // moteur prend le chemin commun (enqueue puis write_ring).
+  // A SpanFp8Engine writes the slot from the epilogue of to_pixel (nets/span/backend.cpp); any other engine
+  // takes the common path (enqueue then write_ring).
   std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                             std::span<Tensor> outputs, const RingTarget& target) override;
 
-  // KernelOps : ingest et write_ring ; les autres noyaux de la chaîne sont refusés ici.
+  // KernelOps: ingest and write_ring; the other chain kernels are refused here.
   std::expected<void, Refusal> ingest(const DecodedFrame& frame, const IngestSpec& spec,
                                       const Tensor& rgb) override;
   std::expected<void, Refusal> resample(const Tensor& in, kernels::Filter filter, const Tensor& out) override;
@@ -85,13 +84,13 @@ class CudaBackend final : public Backend, public KernelOps {
                                           const Tensor& out) override;
   std::expected<void, Refusal> write_ring(const Tensor& rgb, const RingSlotDesc& slot,
                                           const RingWrite& sync) override;
-  // Le verdict des noyaux (io/kernel_ops.cpp) : copies hôte d'un tenseur dense, sur la voie courante.
+  // The kernel verdict (io/kernel_ops.cpp): host copies of a dense tensor, on the current lane.
   std::expected<void, Refusal> write_tensor(const Tensor& tensor, std::span<const std::byte> bytes) override;
   std::expected<void, Refusal> read_tensor(const Tensor& tensor, std::span<std::byte> bytes) override;
-  // Le grade avant le warp : un emplacement RGBA16 relu dans un tenseur RGB FP16.
+  // The grade before the warp: an RGBA16 slot read back into an FP16 RGB tensor.
   std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                          const Tensor& rgb) override;
-  // Entrée de RIFE et mesures d'une paire (nets/rife/backend.cpp).
+  // RIFE input and measurements of a pair (nets/rife/backend.cpp).
   std::expected<void, Refusal> rife_input(const Tensor& a, const Tensor& b, float t,
                                           const Tensor& input) override;
   std::expected<void, Refusal> rife_time(const Tensor& input, float t) override;
@@ -105,137 +104,134 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<float, Refusal> flow_max_now(const Motion& motion) override;
   std::expected<std::uint64_t, Refusal> flow_max_start(const Motion& motion) override;
   std::expected<float, Refusal> flow_max_take(std::uint64_t ticket) override;
-  // GMFSS Fortuna Union (nets/gmfss/backend.cpp) : entrée du graphe « paire » et softmax splatting.
+  // GMFSS Fortuna Union (nets/gmfss/backend.cpp): input of the "pair" graph and softmax splatting.
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
   std::expected<void, Refusal> soft_splat_fill(std::span<const KernelOps::SplatJob> jobs, const Tensor& time,
                                                float t) override;
   std::expected<void, Refusal> gmfss_fuse_splats(Engine& fusion, std::span<const SplatJob> jobs,
                                                  const Tensor& time, float t, std::span<const Tensor> inputs,
                                                  std::span<Tensor> outputs) override;
-  // L'analyse d'une image pour le grade (io/stats.cpp), relue sans attente.
+  // The analysis of a frame for the grade (io/stats.cpp), read back without waiting.
   std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& rgb,
                                                           kernels::FrameTransfer transfer) override;
   std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(std::uint64_t ticket) override;
   std::expected<void, Refusal> warp_blend_poses(const Tensor& a, const Tensor& b, const Motion& motion,
                                                 const Motion* previous, float t, const Tensor& out) override;
-  // Les mêmes, directement dans le slot (BackendCaps::ring_targets).
+  // The same, directly into the slot (BackendCaps::ring_targets).
   std::expected<void, Refusal> warp_blend_ring(const Tensor& a, const Tensor& b, const Motion& motion,
                                                float t, const RingTarget& ring) override;
   std::expected<void, Refusal> warp_blend_poses_ring(const Tensor& a, const Tensor& b, const Motion& motion,
                                                      const Motion* previous, float t,
                                                      const RingTarget& ring) override;
-  // Export par puits CUDA (io/export.cpp) : RGB → NV12 ou P010 dans l'image de l'encodeur.
+  // Export through a CUDA sink (io/export.cpp): RGB → NV12 or P010 into the encoder's frame.
   std::expected<void, Refusal> write_yuv(const Tensor& rgb, const YuvTarget& target) override;
-  // Étape 11.5 (io/export.cpp) : chaque voie interrogée par cudaStreamQuery ; les signaux de l'export
-  // dans une page enregistrée (cudaHostRegister), écrits par cuStreamWriteValue64 derrière les noyaux.
+  // io/export.cpp: each lane polled with cudaStreamQuery; the export signals in a registered page
+  // (cudaHostRegister), written by cuStreamWriteValue64 behind the kernels.
   std::expected<void, Refusal> health() override;
   std::vector<GpuStageSummary> gpu_profile() override;
   bool map_fences(std::span<std::byte> block) override;
   void unmap_fences(std::span<std::byte> block) override;
 
  private:
-  // Une image décodée tenue jusqu'à la fin de son ingestion côté GPU : FFmpeg la réécrit dès
-  // qu'elle revient à son pool.
+  // A decoded frame held until the end of its ingestion on the GPU: FFmpeg rewrites it as soon as it returns
+  // to its pool.
   struct Held {
     std::shared_ptr<const FrameData> data;
     cudaEvent_t done = nullptr;
-    std::uint64_t sequence = 0;  // l'ordre de prise : la plus petite est la plus ancienne
+    std::uint64_t sequence = 0;  // the order of taking: the smallest is the oldest
   };
-  // Deux paires en vol sur les voies, plus l'image lue en avance.
+  // Two pairs in flight on the lanes, plus the frame read ahead.
   static constexpr auto kHeldFrames = static_cast<std::size_t>(kMaxIngestHeldFrames);
   static constexpr std::size_t kFences = 16;
-  // Événements par voie, posés à tour de rôle après chaque opération (lanes.cpp).
+  // Events per lane, placed in turn after each operation (lanes.cpp).
   static constexpr std::size_t kLaneMarks = 64;
-  // Sous cette mémoire, une seule voie et une seule zone d'activation : la RTX 4050 mobile à 6 Go
-  // ne paie pas la zone de plus (une carte de 8 Go, qui en annonce un peu moins, garde les voies).
+  // Below this memory, a single lane and a single activation area: the 6 GB mobile RTX 4050 does not pay for
+  // the extra area (an 8 GB card, which reports a little less, keeps the lanes).
   static constexpr std::size_t kLaneMemory = std::size_t{15} << 29;  // 7,5 Gio
  public:
-  // Et sous cette mémoire libre à l'ouverture du backend : une 8 Go sous Windows avec le bureau et un
-  // navigateur en a 6 à 7 ; en dessous (un jeu, un autre lecteur), la seconde zone ferait déborder. Mesure
-  // (RTX 4070 Ti, Linux, TFix + SPAN + RIFE 4.25 vers 3840×2160) : la chaîne prend 3,7 Gio après l'ouverture
-  // sur une voie, la seconde zone 312 Mio avec RIFE, 60 avec DistilDRBA ; 4,4 Gio laissent 400 Mio de marge.
+  // And below this free memory when the backend opens: an 8 GB card under Windows with the desktop and a
+  // browser has 6 to 7; below that (a game, another player), the second area would overflow. Measurement (RTX
+  // 4070 Ti, Linux, TFix + SPAN + RIFE 4.25 to 3840×2160): the chain takes 3.7 GiB after opening on one lane,
+  // the second area 312 MiB with RIFE, 60 with DistilDRBA; 4.4 GiB leave a 400 MiB margin.
   static constexpr std::size_t kLaneFreeMemory = std::size_t{4506} << 20;
-  // Les voies de calcul pour cette mémoire totale et libre (create_lanes) ; pur, pour les tests.
+  // The compute lanes for this total and free memory (create_lanes); pure, for the tests.
   static constexpr int lane_count(std::size_t total, std::size_t free) {
     return total >= kLaneMemory && free >= kLaneFreeMemory ? static_cast<int>(kLanes) : 1;
   }
 
  private:
   CudaBackend() = default;
-  std::expected<void, Refusal> bind() const;  // le device courant est propre à chaque thread
-  // rife_input, et rife_pair sans le maillage (nets/rife/backend.cpp).
+  std::expected<void, Refusal> bind() const;  // the current device is per thread
+  // rife_input, and rife_pair without the grid (nets/rife/backend.cpp).
   std::expected<void, Refusal> fill_rife(const Tensor& a, const Tensor& b, float t, const Tensor& input,
                                          bool mesh, const char* op);
-  // Voies (lanes.cpp). Avant une opération de la voie courante qui lit reads et écrit
-  // writes (des adresses : tenseurs, zone d'activation, moteur, sommes) : l'événement de
-  // l'opération précédente de la voie posé, les attentes sur les autres voies enfilées. Rien
-  // sous une seule voie : l'ordre de la file suffit.
+  // Lanes (lanes.cpp). Before an operation of the current lane that reads reads and writes writes (addresses:
+  // tensors, activation area, engine, sums): the event of the lane's previous operation placed, the waits on
+  // the other lanes queued. Nothing with a single lane: the queue order is enough.
   std::expected<void, Refusal> order(std::initializer_list<std::uintptr_t> reads,
                                      std::initializer_list<std::uintptr_t> writes);
   std::expected<void, Refusal> order(std::span<const std::uintptr_t> reads,
                                      std::span<const std::uintptr_t> writes);
-  // order pour un moteur (entier, fusionné, FP8) : il lit ses entrées, écrit ses sorties, la zone
-  // d'activation de la voie et son propre contexte. restores : il passera par restore_rife_times, qui écrit
-  // le plan de l'instant de ses entrées compactes (C01-02). Sans allocation par image : order_reads_ et
-  // order_writes_ gardent leur capacité (C01-06).
+  // order for an engine (integer, fused, FP8): it reads its inputs, writes its outputs, the lane's activation
+  // area and its own context. restores: it will go through restore_rife_times, which writes the instant plane
+  // of its compact inputs. No allocation per frame: order_reads_ and order_writes_ keep their capacity.
   std::expected<void, Refusal> order_engine(const void* engine, std::span<const Tensor> inputs,
                                             std::span<const Tensor> outputs, bool restores);
   std::vector<std::uintptr_t> order_reads_;
   std::vector<std::uintptr_t> order_writes_;
-  // La voie courante suit tout le travail déjà enfilé sur les autres.
+  // The current lane follows all the work already queued on the others.
   std::expected<void, Refusal> join();
   std::expected<void, Refusal> apply(const LaneHazards::Op& op);
-  std::expected<void, Refusal> record(std::size_t lane);  // l'événement en attente de lane
+  std::expected<void, Refusal> record(std::size_t lane);  // the pending event of lane
   std::expected<void, Refusal> create_lanes();
   std::expected<void, Refusal> create_events();
-  void destroy_lanes();         // et rend au pilote ce que la réserve CUDA ne prête plus (A33-01)
-  bool any_lane() const;        // une file au moins créée, même par une création interrompue (B01-04)
-  void log_profile() noexcept;  // le profil GPU de la séance au journal
-  void release_arenas();        // les zones d'activation rendues au pool avant sa purge (B33-01)
-  // Attente hôte d'un événement : interrogé quelques centaines de µs d'abord, puis attendu (le
-  // contexte en attente bloquante réveille le thread 50 à 200 µs après l'événement, T14).
+  void destroy_lanes();         // and gives back to the driver what the CUDA pool no longer lends
+  bool any_lane() const;        // at least one queue created, even by an interrupted creation
+  void log_profile() noexcept;  // the session's GPU profile to the log
+  void release_arenas();        // the activation areas given back to the pool before it is trimmed
+  // Host wait on an event: polled for a few hundred µs first, then waited on (a context in blocking wait
+  // wakes the thread 50 to 200 µs after the event).
   static std::expected<void, Refusal> wait_event(cudaEvent_t event);
-  // La zone d'activation de la voie courante : l'agrandissement a la sienne, l'interpolation et
-  // la mesure l'autre ; une seule sous une voie.
+  // The activation area of the current lane: upscaling has its own, interpolation and measurement the other;
+  // only one with a single lane.
   const std::shared_ptr<SharedActivations>& arena();
-  // Le SPAN natif (nets/span/backend.cpp) : un paquet « .span8 » à la place de l'ONNX, en FP16 dans le
-  // lecteur.
+  // The native SPAN (nets/span/backend.cpp): a ".span8" package instead of the ONNX, in FP16 in the player.
   std::expected<Artifact, Refusal> build_span_fp8(const ModelSpec& model, const ShapeSet& shapes);
   std::expected<std::unique_ptr<Engine>, Refusal> load_span_fp8(const Artifact& artifact);
-  // ring non nul (étape 3.4b) : corps du réseau, attente de l'emplacement, queue qui écrit aussi sa surface,
-  // signal.
+  // ring not null: network body, wait for the slot, tail that also writes its surface, signal.
   std::expected<void, Refusal> enqueue_span_fp8(SpanFp8Engine& engine, std::span<const Tensor> inputs,
                                                 std::span<Tensor> outputs, const RingTarget* ring = nullptr);
-  // Paquets natifs et manifestes des réseaux coupés ; rien pour un ONNX ordinaire.
+  // Native packages and manifests of the cut networks; nothing for an ordinary ONNX.
   std::optional<std::expected<Artifact, Refusal>> build_special(const ModelSpec& model,
                                                                 const ShapeSet& shapes, Progress& progress);
-  // ArtCNN natif (nets/artcnn/backend.cpp) : la copie « .artcnn » de l'ONNX.
+  // Native ArtCNN (nets/artcnn/backend.cpp): the ".artcnn" copy of the ONNX.
   std::expected<Artifact, Refusal> build_artcnn(const ModelSpec& model, const ShapeSet& shapes);
   std::expected<std::unique_ptr<Engine>, Refusal> load_artcnn(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_artcnn(ArtcnnEngine& engine, std::span<const Tensor> inputs,
                                               std::span<Tensor> outputs);
-  // RIFE fusionné (nets/rife/backend.cpp) : un manifeste « .rifefused » à la place de l'ONNX, par les noyaux
-  // natifs.
+  // Fused RIFE (nets/rife/backend.cpp): a ".rifefused" manifest instead of the ONNX, through the native
+  // kernels.
   std::expected<Artifact, Refusal> build_rife_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_rife_cuda(const Artifact& artifact);
   static constexpr std::string_view kRifeCudaArtifact = "rife-cuda:";
   std::expected<void, Refusal> enqueue_rife_fused(RifeFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // DistilDRBA fusionné (nets/drba/backend.cpp) : un manifeste « .drbafused » à la place de l'ONNX, par les
-  // noyaux natifs.
+  // Fused DistilDRBA (nets/drba/backend.cpp): a ".drbafused" manifest instead of the ONNX, through the native
+  // kernels.
   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_drba_fused(DrbaFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // TemporalFix coupé en morceaux (nets/tfix/backend.cpp) : l'encodeur ou la fenêtre, selon le manifeste.
+  // TemporalFix cut into pieces (nets/tfix/backend.cpp): the encoder or the window, depending on the
+  // manifest.
   std::expected<Artifact, Refusal> build_tfix_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_tfix_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_tfix_fused(Engine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // La fusion de GMFSS (nets/gmfss/backend_fused.cpp) : un manifeste « .gmfssfused », par les noyaux natifs.
+  // The GMFSS fusion (nets/gmfss/backend_fused.cpp): a ".gmfssfused" manifest, through the native kernels.
   std::expected<Artifact, Refusal> build_gmfss_fused(const ModelSpec& model, const ShapeSet& shapes,
                                                      Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_fused(const Artifact& artifact);
@@ -248,13 +244,13 @@ class CudaBackend final : public Backend, public KernelOps {
   std::expected<void, Refusal> soft_splat(std::span<const SplatJob> jobs, const Tensor& time, float t,
                                           std::span<const SplatDestination> direct,
                                           const GmfssFusedEngine* fusion);
-  // La paire de GMFSS (nets/gmfss/backend_pair.cpp) : un manifeste « .gmfsspair », par les noyaux natifs.
+  // The GMFSS pair (nets/gmfss/backend_pair.cpp): a ".gmfsspair" manifest, through the native kernels.
   std::expected<Artifact, Refusal> build_gmfss_pair(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress);
   std::expected<std::unique_ptr<Engine>, Refusal> load_gmfss_pair(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_gmfss_pair(GmfssPairEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);
-  // La voie lane le temps d'une portée.
+  // The lane lane for the duration of a scope.
   class LaneScope {
    public:
     LaneScope(CudaBackend& backend, Lane lane) : backend_(backend), previous_(backend.lane_) {
@@ -270,52 +266,52 @@ class CudaBackend final : public Backend, public KernelOps {
   };
   void log(BackendLogLevel level, std::string_view message) const;
   std::expected<void, Refusal> hold(const DecodedFrame& frame);
-  // Après l'ingestion enfilée : l'image hôte rendue à son tampon, l'image GPU tenue (hold).
+  // After the queued ingestion: the host frame given back to its buffer, the GPU frame held (hold).
   std::expected<void, Refusal> release_source(bool host, const DecodedFrame& frame);
   std::expected<ImportedSlot*, Refusal> slot(const RingSlotDesc& desc);
-  // Écriture d'un slot : protocole vérifié, voies ordonnées (rgb lu, scratch écrit s'il n'est pas
-  // nul), slot importé, attente de wait_value enfilée.
+  // Write of a slot: protocol checked, lanes ordered (rgb read, scratch written if not null), slot imported,
+  // wait on wait_value queued.
   std::expected<ImportedSlot*, Refusal> begin_write(const Tensor& rgb, const RingSlotDesc& desc,
                                                     const RingWrite& sync, std::uintptr_t scratch = 0);
-  // bind(), puis la jointure des voies quand desc ouvre une nouvelle génération du ring : avant order()
-  // de toute opération qui finit par begin_slot (A01-02). desc nul : bind() seul.
+  // bind(), then the join of the lanes when desc opens a new ring generation: before order() of any operation
+  // that ends with begin_slot. desc null: bind() alone.
   std::expected<void, Refusal> bind_joined(const RingSlotDesc* desc);
   std::expected<void, Refusal> bind_joined(const RingTarget* ring) {
     return bind_joined(ring != nullptr ? ring->slot : nullptr);
   }
-  // La partie de begin_write propre au slot : protocole, import, attente de wait_value. Les voies
-  // sont ordonnées par l'appelant.
+  // The part of begin_write specific to the slot: protocol, import, wait on wait_value. The lanes are ordered
+  // by the caller.
   std::expected<ImportedSlot*, Refusal> begin_slot(const RingSlotDesc& desc, const RingWrite& sync);
-  // La fin de l'écriture d'un slot : le signal de signal_value.
+  // The end of a slot write: the signal of signal_value.
   std::expected<void, Refusal> finish_slot(const ImportedSlot& slot, const RingWrite& sync);
-  // resample à une autre taille : plus petite en Area, plus grande en Spline36 (io/kernel_ops.cpp).
+  // resample to another size: smaller with Area, larger with Spline36 (io/kernel_ops.cpp).
   std::expected<void, Refusal> rescale(const Tensor& in, kernels::Filter filter, const Tensor& out);
-  // Où écrit un warp ou une composition : le tenseur out, ou directement le slot de ring.
+  // Where a warp or a composition writes: the out tensor, or directly the ring slot.
   struct Target {
     const Tensor* out = nullptr;
     const RingTarget* ring = nullptr;
   };
-  void push_launches();  // WDDM : envoie le lot de lancements (Windows seulement)
+  void push_launches();  // WDDM: sends the batch of launches (Windows only)
   std::expected<void, Refusal> reserve_deband(std::size_t bytes);
-  // warp_blend et warp_blend_poses : le même noyau, l'instant réglé ou non.
+  // warp_blend and warp_blend_poses: the same kernel, with the set instant or not.
   struct Poses {
     bool keep = false;
     const Motion* previous = nullptr;
   };
   std::expected<void, Refusal> warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                     const Poses& poses, float t, const Target& target);
-  // Le mouvement d'ensemble de la paire (kernels/spec/warp_pan.h), a et b de params en plans FP16, donc avant
-  // pack_warp_sources : params.pan y pointe ensuite.
+  // The global motion of the pair (kernels/spec/warp_pan.h), a and b from params in FP16 planes, so before
+  // pack_warp_sources: params.pan then points there.
   std::expected<void, Refusal> estimate_pan(const Tensor& a, const Tensor& b, WarpBlendParams& params);
-  // Le noyau du warp, plans FP16 ou rangement RVB intercalé (packed).
+  // The warp kernel, FP16 planes or interleaved RGB layout (packed).
   std::expected<void, Refusal> launch_warp(const WarpBlendParams& params, bool packed);
   std::expected<bool, Refusal> pack_warp_sources(const Tensor& a, const Tensor& b, const Tensor* out,
                                                  WarpBlendParams& params);
   bool can_pack_warp(const WarpBlendParams& params) const;
   std::expected<bool, Refusal> alloc_warp_pack();
   void invalidate_warp_pack(std::span<const std::uintptr_t> writes);
-  // launch(surface) chronométré sous name : surface nulle (object 0) vers un tenseur ; vers un slot,
-  // l'attente de wait_value avant et le signal après, comme write_ring.
+  // launch(surface) timed under name: null surface (object 0) to a tensor; to a slot, the wait on wait_value
+  // before and the signal after, like write_ring.
   template <typename Launch>
   std::expected<void, Refusal> launch_into(const Target& target, std::string_view name, Launch&& launch) {
     const ImportedSlot* imported = nullptr;
@@ -338,92 +334,92 @@ class CudaBackend final : public Backend, public KernelOps {
   int runtime_version_ = 0;
   int driver_version_ = 0;
   std::filesystem::path cache_dir_;
-  bool packed_warp_ = false;  // RTX 4070 Ti seulement : le lecteur ne l'allume que là (reference_card.h)
+  bool packed_warp_ = false;  // RTX 4070 Ti only: the player only turns it on there (reference_card.h)
   struct PackedWarpSource {
     std::uintptr_t handle = 0;
     std::uint64_t offset = 0;
     Shape shape{};
     bool operator==(const PackedWarpSource&) const = default;
   };
-  // Une allocation double et une seule file, invalidée par toute écriture ou libération de la source.
+  // A double allocation and a single queue, invalidated by any write or release of the source.
   void* warp_rgb_memory_ = nullptr;
   cudaStream_t warp_rgb_stream_ = nullptr;
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   bool ordered_reductions_ =
-      false;  // sommes de pair_diff et frame_stats à ordre fixe (KIRARI_AB_ORDERED_REDUCTIONS)
-  bool warp_pan_once_ = false;  // pan_global une fois par paire (KIRARI_AB_WARP_PAN_ONCE)
+      false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
+  bool warp_pan_once_ = false;  // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
   bool gmfss_feature_reuse_ = false;
-  bool gmflow_fast_ = true;           // GMFlow rapide, toujours (−10 % sur la paire, 69,6 dB, RTX 4070 Ti)
-  bool gmfss_direct_splats_ = false;  // RTX 4070 Ti seulement, comme packed_warp_
+  bool gmflow_fast_ = true;           // fast GMFlow, always (−10 % on the pair, 69.6 dB, RTX 4070 Ti)
+  bool gmfss_direct_splats_ = false;  // RTX 4070 Ti only, like packed_warp_
   bool sharp1_winograd_ = true;
   BackendLog log_;
-  cudaStream_t stream_ = nullptr;  // la file de la voie courante, l'une de streams_
+  cudaStream_t stream_ = nullptr;  // the queue of the current lane, one of streams_
  public:
-  // Ce que garde un tenseur alloué ici pour se libérer sans synchroniser l'appareil (étape 11.4) : tant que
-  // le backend vit, la libération passe par free_after_lanes ; après, par cudaFree.
+  // What a tensor allocated here keeps so it can be freed without synchronizing the device: while the backend
+  // lives, the release goes through free_after_lanes; afterwards, through cudaFree.
   struct TensorReleaser {
     CudaBackend* backend = nullptr;
   };
-  // cudaFreeAsync sur la file courante, après un événement de chaque autre voie : la mémoire revient au
-  // pool quand toutes les voies ont dépassé ce point, sans cudaFree (qui synchronise l'appareil).
+  // cudaFreeAsync on the current queue, after an event of each other lane: the memory returns to the pool
+  // when all lanes have passed this point, without cudaFree (which synchronizes the device).
   void free_after_lanes(void* memory);
 
  private:
-  // Un événement par voie pour free_after_lanes, gardé d'une libération à l'autre (C01-06) : une attente
-  // posée garde l'état de l'événement au moment où elle l'est.
+  // One event per lane for free_after_lanes, kept from one release to the next: a placed wait keeps the state
+  // of the event at the moment it is placed.
   std::array<cudaEvent_t, kLanes> free_marks_{};
   std::shared_ptr<TensorReleaser> releaser_ = std::make_shared<TensorReleaser>(TensorReleaser{this});
-  // Pool par défaut réglé une fois : rien n'est rendu au système entre deux images, et pas de
-  // réutilisation par dépendances internes (le flux d'une voie ne dépend jamais d'une autre par le pool).
+  // Default pool set once: nothing is given back to the system between two frames, and no reuse through
+  // internal dependencies (a lane's stream never depends on another through the pool).
   void tune_pool() const;
   std::array<cudaStream_t, kLanes> streams_{};
   std::array<std::array<cudaEvent_t, kLaneMarks>, kLanes> lane_events_{};
-  std::array<std::uint64_t, kLanes> unrecorded_{};  // rang dont l'événement reste à poser ; 0 : aucun
+  std::array<std::uint64_t, kLanes> unrecorded_{};  // rank whose event is still to be placed; 0: none
   Lane lane_ = Lane::Upscale;
   int lanes_ = 1;
-  // Voies qui ont reçu du travail, un bit par voie : à plusieurs, le profil de fin dit que ses
-  // temps incluent le recouvrement.
+  // Lanes that received work, one bit per lane: with several, the final profile says that its times include
+  // the overlap.
   std::uint32_t used_lanes_ = 0;
   LaneHazards hazards_;
-  std::array<std::shared_ptr<SharedActivations>, 3> arenas_;  // zones d'activation (sched/activations.h)
+  std::array<std::shared_ptr<SharedActivations>, 3> arenas_;  // activation areas (sched/activations.h)
   std::array<Held, kHeldFrames> held_{};
   std::uint64_t held_sequence_ = 0;
   std::array<cudaEvent_t, kFences> fences_{};
   std::uint64_t fence_count_ = 0;
-  // Le temps des moteurs par rôle (0.2) : agrandissement, interpolation, mesure ; gardés à part, même sur une
-  // seule voie (--one-lane), pour que le profil ne mêle pas SPAN et RIFE.
+  // The time of the engines by role: upscaling, interpolation, measurement; kept apart, even on a single lane
+  // (--one-lane), so that the profile does not mix SPAN and RIFE.
   enum class Role : unsigned char { Upscale, Interpolation, Measure };
   static constexpr std::size_t kRoles = 3;
   std::array<std::unique_ptr<GpuTiming>, kRoles> role_timing_;
   GpuTiming& role(Role which) { return *role_timing_.at(static_cast<std::size_t>(which)); }
-  // Le SPAN natif ou FP8 en trois parts (enqueue_span_fp8) : corps, attente de l'emplacement de l'anneau,
-  // queue. Au profil de fin de séance seulement (log_profile) : gpu_profile les laisse, ses lecteurs somment
-  // les étapes et le SPAN y est déjà, entier.
+  // The native or FP8 SPAN in three parts (enqueue_span_fp8): body, wait for the ring slot, tail. In the
+  // end-of-session profile only (log_profile): gpu_profile leaves them out, its readers sum the stages and
+  // SPAN is already there, whole.
   enum class SpanPart : unsigned char { Body, SlotWait, Tail };
   static constexpr std::size_t kSpanParts = 3;
   std::array<std::unique_ptr<GpuTiming>, kSpanParts> span_parts_;
   GpuTiming& span_part(SpanPart which) { return *span_parts_.at(static_cast<std::size_t>(which)); }
-  // Profil GPU par étape (ingestion, mesures, RIFE, chaque moteur, écriture), résumé au
-  // journal à la destruction du backend.
+  // GPU profile per stage (ingestion, measurements, RIFE, each engine, write), summed up in the log when the
+  // backend is destroyed.
   std::map<std::string, std::unique_ptr<GpuTiming>, std::less<>> stages_;
-  // Étape 5.2 : entrées de RIFE (adresse du tenseur) que le dernier moteur à les lire était RIFE fusionné.
-  // Ses noyaux calculent le maillage et lisent l'instant à l'élément 0 du plan 6 : rife_time n'y écrit qu'un
-  // demi-flottant. Un DistilDRBA fusionné qui lit la même adresse la retire.
+  // RIFE inputs (tensor address) whose last reader engine was fused RIFE. Its kernels compute the grid and
+  // read the instant at element 0 of plane 6: rife_time only writes one half-float there. A fused DistilDRBA
+  // that reads the same address removes it.
   std::vector<std::uintptr_t> compact_rife_inputs_;
   void note_rife_reader(const Tensor& input, bool compact);
-  // Les plans de l'instant que rife_time n'a écrits qu'à l'élément 0 (B03-04) : un moteur entier qui lit
-  // ensuite la même entrée a besoin du plan entier, reposé juste avant lui (restore_rife_times). Oubliés
-  // quand rife_input ou rife_pair réécrivent le plan, et quand le tampon est libéré.
+  // The instant planes that rife_time only wrote at element 0: an integer engine that then reads the same
+  // input needs the whole plane, set again just before it (restore_rife_times). Forgotten when rife_input or
+  // rife_pair rewrite the plane, and when the buffer is freed.
   static constexpr std::size_t kStaleTimes = 8;
   struct StaleTime {
-    std::uintptr_t key = 0;     // adresse du tenseur d'entrée
-    std::uintptr_t handle = 0;  // son tampon, pour order
-    std::uint64_t plane = 0;    // son plan de l'instant (CUdeviceptr)
-    std::size_t count = 0;      // demi-flottants du plan
-    std::uint16_t half = 0;     // l'instant, en demi-flottant
+    std::uintptr_t key = 0;     // address of the input tensor
+    std::uintptr_t handle = 0;  // its buffer, for order
+    std::uint64_t plane = 0;    // its instant plane (CUdeviceptr)
+    std::size_t count = 0;      // half-floats of the plane
+    std::uint16_t half = 0;     // the instant, as a half-float
   };
   std::vector<StaleTime> stale_times_;
-  // La fenêtre de l'image dans chaque entrée de RIFE remplie par rife_input ou rife_pair (C03-03).
+  // The frame's window in each RIFE input filled by rife_input or rife_pair.
   struct RifeWindow {
     std::uintptr_t key = 0;
     kernels::Window window;
@@ -432,8 +428,8 @@ class CudaBackend final : public Backend, public KernelOps {
   void forget_rife_input(std::uintptr_t key);
   std::expected<void, Refusal> restore_rife_times(std::span<const Tensor> inputs);
   GpuTiming& stage(std::string_view name);
-  // L'étape d'un nom mis en forme sur la pile (« moteur 3×1088×1920 ») : rien d'alloué une fois l'étape créée
-  // (C01-06, C02-07, C03-07).
+  // The stage of a name formatted on the stack ("engine 3×1088×1920"): nothing allocated once the stage is
+  // created.
   template <typename... Args>
   GpuTiming& stage_named(std::format_string<Args...> format, Args&&... args) {
     std::array<char, 128> text{};
@@ -441,15 +437,15 @@ class CudaBackend final : public Backend, public KernelOps {
     const auto length = static_cast<std::size_t>(std::min<std::ptrdiff_t>(written.size, text.size()));
     return stage(std::string_view(text.data(), length));
   }
-  std::unique_ptr<GpuSpan> chain_span_;               // de l'ingestion d'une source à la fin de son SPAN
-  std::vector<std::unique_ptr<ImportedSlot>> slots_;  // génération courante, par indice
+  std::unique_ptr<GpuSpan> chain_span_;               // from the ingestion of a source to the end of its SPAN
+  std::vector<std::unique_ptr<ImportedSlot>> slots_;  // current generation, by index
   std::uint32_t generation_ = 0;
-  // Posé à un changement de génération sur la voie qui écrit l'anneau : l'hôte l'attend avant de relâcher les
-  // imports de l'ancienne (C01-03).
+  // Placed at a generation change on the lane that writes the ring: the host waits for it before releasing
+  // the imports of the old one.
   cudaEvent_t retired_done_ = nullptr;
-  // Mesures relues par l'hôte (scores_start, flow_max_start) : côté GPU, puis copiées dans une
-  // mémoire hôte épinglée ; kPendingReadbacks emplacements à tour de rôle, chacun avec l'événement
-  // qui suit sa copie, seul attendu par la relecture.
+  // Measurements read back by the host (scores_start, flow_max_start): on the GPU, then copied into pinned
+  // host memory; kPendingReadbacks slots in turn, each with the event that follows its copy, the only one the
+  // read-back waits for.
   struct PairSums {
     double total = 0.0;
     unsigned int worst = 0;
@@ -459,26 +455,26 @@ class CudaBackend final : public Backend, public KernelOps {
     PairSums* host = nullptr;
     cudaEvent_t done = nullptr;
     std::uint64_t ticket = 0;
-    double area = 0.0;      // aire remplie de RIFE
-    float levels = 219.0F;  // pas de luma de la source lors de la mesure
-    // L'écart de chaque bloc (PairScores::blocks) : room blocs pris ; count et blocks_x ceux de la dernière
-    // mesure, count nul si la place a été refusée (la mesure se fait sans).
+    double area = 0.0;      // RIFE filled area
+    float levels = 219.0F;  // luma pitch of the source at measurement time
+    // The difference of each block (PairScores::blocks): room blocks taken; count and blocks_x those of the
+    // last measurement, count zero if the space was refused (the measurement is done without it).
     unsigned int* blocks_device = nullptr;
     unsigned int* blocks_host = nullptr;
     std::size_t blocks_room = 0;
     std::size_t blocks_count = 0;
     std::uint32_t blocks_x = 0;
-    // La somme de chaque bloc (KIRARI_AB_ORDERED_REDUCTIONS) : partials_room blocs pris, nul si refusé (la
-    // mesure revient alors aux atomiques).
+    // The sum of each block (KIRARI_AB_ORDERED_REDUCTIONS): partials_room blocks taken, zero if refused (the
+    // measurement then falls back to atomics).
     float* partials_device = nullptr;
     std::size_t partials_room = 0;
   };
   struct FlowRead {
-    unsigned int* device = nullptr;  // histogramme des déplacements (kernels::kFlowBins cases)
+    unsigned int* device = nullptr;  // histogram of displacements (kernels::kFlowBins bins)
     unsigned int* host = nullptr;
     cudaEvent_t done = nullptr;
     std::uint64_t ticket = 0;
-    std::uint64_t points = 0;  // points comptés
+    std::uint64_t points = 0;  // points counted
   };
   struct StatsRead {
     void* device = nullptr;  // kernels::FrameCounts
@@ -486,49 +482,49 @@ class CudaBackend final : public Backend, public KernelOps {
     cudaEvent_t done = nullptr;
     std::uint64_t ticket = 0;
   };
-  // Un emplacement de plus, le dernier, à scores_now seul : il ne prend la place d'aucun ticket.
+  // One more slot, the last, for scores_now alone: it takes the place of no ticket.
   std::array<PairRead, kPendingReadbacks + 1> pair_reads_{};
   std::array<FlowRead, kPendingReadbacks> flow_reads_{};
   std::array<StatsRead, kPendingReadbacks> stats_reads_{};
-  std::uint64_t pair_tickets_ = 0;  // derniers tickets lancés, par sorte
+  std::uint64_t pair_tickets_ = 0;  // last tickets launched, per kind
   std::uint64_t flow_tickets_ = 0;
   std::uint64_t stats_tickets_ = 0;
-  // La mesure de la paire lancée dans slot, puis relue (attente hôte de cette mesure seule).
+  // The pair measurement launched in slot, then read back (host wait on this measurement only).
   std::expected<void, Refusal> pair_launch(PairRead& slot, const Tensor& a, const Tensor& b);
   static void reserve_blocks(PairRead& slot, std::size_t count);
   static float* reserve_partials(PairRead& slot, std::size_t count);
   std::expected<PairScores, Refusal> pair_read(const PairRead& slot);
-  // Lignes filtrées de l'ingestion à filtre étiré (slice_kernels.h, IngestParams::rows).
+  // Filtered rows of the ingestion with a stretched filter (slice_kernels.h, IngestParams::rows).
   float* ingest_rows_ = nullptr;
-  // Sommes FP32 ou index du softmax splatting, ordonnés entre les voies par la même clé.
+  // FP32 sums or softmax splatting indices, ordered between lanes by the same key.
   float* splat_sums_ = nullptr;
   bool splat_index_oom_ = false;
   std::size_t splat_bytes_ = 0;
   cudaError_t reserve_splat_sums(std::size_t bytes);
   std::expected<bool, Refusal> choose_splat_sums(std::size_t sums_bytes, std::size_t indexed_bytes);
-  float* pan_estimate_ = nullptr;  // mouvement d'ensemble de la paire du warp en cours (4 flottants)
-  // Les images dont pan_estimate_ tient l'estimation (KIRARI_AB_WARP_PAN_ONCE) : pan_global ne lit qu'elles.
-  // Oubliée dès que l'une est écrite ou libérée (invalidate_warp_pack), comme le rangement RVB du warp ; la
-  // file en fait partie, l'estimation n'étant ordonnée que sur la sienne.
+  float* pan_estimate_ = nullptr;  // global motion of the pair of the current warp (4 floats)
+  // The frames whose estimate pan_estimate_ holds (KIRARI_AB_WARP_PAN_ONCE): pan_global only reads them.
+  // Forgotten as soon as one of them is written or freed (invalidate_warp_pack), like the RGB layout of the
+  // warp; the queue is part of it, since the estimate is only ordered on its own.
   struct PanSource {
     PackedWarpSource a, b;
     cudaStream_t stream = nullptr;
     bool operator==(const PanSource&) const = default;
   };
   PanSource pan_source_{};
-  // Instant des poses au flot (kTrialPoseField) : le champ d'un warp, pose_field_points_ flottants.
+  // Instant of the poses from the flow (kTrialPoseField): the field of a warp, pose_field_points_ floats.
   bool pose_field_on_ = false;
   float* pose_field_ = nullptr;
   std::size_t pose_field_points_ = 0;
   std::size_t ingest_rows_size_ = 0;
-  // Image ingérée avant son débandage (ingest avec IngestSpec::deband), à la taille de la plus grande vue.
+  // Frame ingested before its debanding (ingest with IngestSpec::deband), at the size of the largest view.
   void* deband_out_ = nullptr;
   std::size_t deband_out_size_ = 0;
-  // Envois des images du décodage logiciel (host_upload.h), créés à la première.
+  // Uploads of the software-decoded frames (host_upload.h), created at the first one.
   std::unique_ptr<HostUploads> uploads_;
-  // Ingestion : les tables du suréchantillonnage de la chroma pour une taille, une disposition, un siting et
-  // un filtre, en mémoire d'appareil, et les lignes de la passe horizontale en 4:2:0 (slice_kernels.h,
-  // IngestParams) ; refaites au changement (ingest_chroma.cpp, B03-02).
+  // Ingestion: the chroma upsampling tables for a size, a layout, a siting and a filter, in device memory,
+  // and the rows of the horizontal pass in 4:2:0 (slice_kernels.h, IngestParams); redone on a change
+  // (ingest_chroma.cpp).
   struct ChromaTables {
     int width = 0;
     int height = 0;
@@ -542,16 +538,16 @@ class CudaBackend final : public Backend, public KernelOps {
     float* y_weights = nullptr;
     int y_taps = 0;
     float* rows = nullptr;
-    float* full = nullptr;  // la verticale d'avance du débandage (chroma_full)
+    float* full = nullptr;  // the vertical pass ahead of the debanding (chroma_full)
   };
   ChromaTables chroma_;
-  // Pose dans params la disposition de la chroma (layout, slice_kernels.h) et ses tables, params.width et
-  // params.height déjà posés ; refuse un filtre qui ne suréchantillonne pas (Area ne fait que réduire).
+  // Sets in params the chroma layout (layout, slice_kernels.h) and its tables, params.width and params.height
+  // already set; refuses a filter that does not upsample (Area only downscales).
   std::expected<void, Refusal> chroma_tables(IngestParams& params, int layout, kernels::Siting siting,
                                              kernels::Filter filter);
-  void release_chroma_tables(bool behind_lanes = false);  // true en lecture : derrière les voies
-  // write_yuv : les tables de la réduction de chroma pour une taille et un siting, en mémoire
-  // d'appareil, et les lignes réduites en largeur (export_kernels.h) ; refaites au changement.
+  void release_chroma_tables(bool behind_lanes = false);  // true when reading: behind the lanes
+  // write_yuv: the chroma downscale tables for a size and a siting, in device memory, and the rows reduced in
+  // width (export_kernels.h); redone on a change.
   struct YuvTables {
     int width = 0;
     int height = 0;
@@ -565,19 +561,19 @@ class CudaBackend final : public Backend, public KernelOps {
     void* rows = nullptr;
   };
   YuvTables yuv_;
-  // Blocs de signaux enregistrés (map_fences) : adresse hôte, taille, adresse vue de l'appareil.
+  // Registered signal blocks (map_fences): host address, size, address as seen from the device.
   struct MappedFences {
     std::byte* host = nullptr;
     std::size_t bytes = 0;
     std::uintptr_t device = 0;
   };
   std::vector<MappedFences> mapped_fences_;
-  // L'adresse d'appareil de done dans un bloc enregistré ; 0 : hors de tout bloc (rappel hôte).
+  // The device address of done in a registered block; 0: outside any block (host callback).
   std::uintptr_t mapped_fence(const void* done) const;
   std::expected<void, Refusal> yuv_tables(int width, int height, kernels::Siting siting);
-  void release_yuv_tables(bool behind_lanes = false);  // true en lecture : derrière les voies (11.4)
-  float pair_levels_ = 219.0F;  // pas de luma 8 bits de la source ingérée : 219 limitée, 255 pleine
-  kernels::Coefficients pair_k_ = kernels::coefficients(kernels::Matrix::Bt709);  // sa matrice (B03-06)
+  void release_yuv_tables(bool behind_lanes = false);  // true when reading: behind the lanes
+  float pair_levels_ = 219.0F;  // 8-bit luma step of the ingested source: 219 limited, 255 full
+  kernels::Coefficients pair_k_ = kernels::coefficients(kernels::Matrix::Bt709);  // its matrix
 };
 
 }  // namespace kirari::gpu::cuda

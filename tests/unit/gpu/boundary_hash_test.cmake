@@ -1,5 +1,5 @@
-# L'empreinte de la frontière (cmake/BoundaryHash.cmake) : une virtuelle ajoutée la change, un commentaire ou des
-# blancs non. Lancé par CTest : cmake -DSOURCE=<dépôt> -DWORK=<dossier> -P boundary_hash_test.cmake
+# The boundary fingerprint (cmake/BoundaryHash.cmake): an added virtual changes it, a comment or whitespace
+# does not. Run by CTest: cmake -DSOURCE=<repository> -DWORK=<folder> -P boundary_hash_test.cmake
 include("${SOURCE}/cmake/BoundaryHash.cmake")
 set(header "${SOURCE}/src/gpu/backend.h")
 file(READ "${header}" text)
@@ -24,20 +24,20 @@ if(added STREQUAL base)
 endif()
 message(STATUS "empreinte ${base} ; virtuelle ajoutée : ${added}")
 
-# Les en-têtes de kernels/spec sont de la frontière (A21-01) : un champ de FrameStats la change.
+# The kernels/spec headers are part of the boundary: a field of FrameStats changes it.
 list(FIND KIRARI_BOUNDARY_HEADERS "src/kernels/spec/frame_stats.h" spec_found)
 list(FIND KIRARI_BOUNDARY_HEADERS "src/core/moving_area.h" moving_found)
 if(spec_found EQUAL -1 OR moving_found EQUAL -1)
   message(FATAL_ERROR "kernels/spec/frame_stats.h ou core/moving_area.h hors de l'empreinte : ${KIRARI_BOUNDARY_HEADERS}")
 endif()
 
-# Un commentaire en première ou en dernière position (blanc de tête ou de queue laissé par sa suppression) ne change
-# pas l'empreinte : retirer la ligne de licence d'un en-tête ne doit pas faire refuser le module déjà construit.
+# A comment in first or last position (leading or trailing whitespace left by its removal) does not change the
+# fingerprint: removing the licence line of a header must not make the already-built module be refused.
 file(WRITE "${WORK}/bare.h" "#pragma once\nint x;\n")
 file(WRITE "${WORK}/head_comment.h" "// licence\n#pragma once\nint x;\n")
 file(WRITE "${WORK}/tail_comment.h" "#pragma once\nint x;\n// fin\n")
 file(WRITE "${WORK}/block_comment.h" "/* licence */\n#pragma once\nint x;\n/* fin */\n")
-file(WRITE "${WORK}/licensed.h" "// licence\n#pragma once\nint x;\n// fin")  # sans retour à la ligne final
+file(WRITE "${WORK}/licensed.h" "// licence\n#pragma once\nint x;\n// fin")  # without a final newline
 kirari_boundary_hash(bare "${WORK}/bare.h")
 foreach(variant head_comment tail_comment block_comment licensed)
   kirari_boundary_hash(with_comment "${WORK}/${variant}.h")
@@ -46,8 +46,7 @@ foreach(variant head_comment tail_comment block_comment licensed)
   endif()
 endforeach()
 
-# C21-01 : un commentaire de ligne qui contient « /* » n'ouvre pas de bloc ; le code qui le suit reste dans
-# l'empreinte.
+# A line comment that contains "/*" does not open a block; the code that follows it stays in the fingerprint.
 file(WRITE "${WORK}/glob_comment.h" "int a; // voir src/*.h\nint b;\nint c; /* x */\n")
 file(WRITE "${WORK}/glob_comment_changed.h" "int a; // voir src/*.h\nint b2;\nint c; /* x */\n")
 kirari_boundary_hash(glob_before "${WORK}/glob_comment.h")
@@ -56,8 +55,8 @@ if(glob_before STREQUAL glob_after)
   message(FATAL_ERROR "un champ après « // …/*… » ne change pas l'empreinte (${glob_before})")
 endif()
 
-# C21-08 : la liste couvre la fermeture des inclusions du projet, de proche en proche, depuis ses en-têtes : un
-# « #include "core/…" » ajouté à l'un d'eux sans l'ajouter à la liste ferait sortir ses types de l'empreinte.
+# The list covers the closure of the project's includes, step by step, from its headers: an "#include
+# "core/…"" added to one of them without adding it to the list would take its types out of the fingerprint.
 set(pending ${KIRARI_BOUNDARY_HEADERS})
 set(seen "")
 while(pending)
@@ -71,7 +70,7 @@ while(pending)
   foreach(line IN LISTS includes)
     string(REGEX REPLACE "^[ \t]*#[ \t]*include[ \t]*\"([^\"]+)\".*$" "\\1" included "${line}")
     if(NOT EXISTS "${SOURCE}/src/${included}")
-      continue()  # un en-tête de tiers ou relatif : hors du projet
+      continue()  # a third-party or relative header: outside the project
     endif()
     list(FIND KIRARI_BOUNDARY_HEADERS "src/${included}" listed)
     if(listed EQUAL -1)

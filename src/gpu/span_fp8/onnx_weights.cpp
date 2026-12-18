@@ -22,7 +22,7 @@ namespace {
 
 using lower::onnx::Tensor;
 
-// Les SPAN du lecteur pèsent quelques mégaoctets en FP32 ; au-delà, ce n'en est pas un.
+// The player's SPAN models weigh a few megabytes in FP32; beyond that, it is not one.
 constexpr std::uintmax_t kMaxOnnxBytes = std::uintmax_t{256} << 20U;
 
 std::unexpected<Refusal> refuse(std::string detail) {
@@ -35,8 +35,8 @@ std::string shape_text(const std::vector<std::int64_t>& dims) {
   return out + ")";
 }
 
-// La forme attendue, et des valeurs flottantes en nombre : un initialiseur entier de bonne forme a ses
-// valeurs dans ints, krsc_padded et flat_padded liraient floats hors bornes (A02-06).
+// The expected shape, and floating values in number: an integer initializer of the right shape has its values
+// in ints, so krsc_padded and flat_padded would read floats out of bounds.
 std::expected<void, Refusal> check_weight(const Tensor& w, const std::string& weight,
                                           const std::vector<std::int64_t>& shape) {
   if (w.dims != shape)
@@ -49,9 +49,8 @@ std::expected<void, Refusal> check_weight(const Tensor& w, const std::string& we
   return {};
 }
 
-// (sortie, entrée, ligne, colonne) -> (sortie, ligne, colonne, entrée) en FP16, sorties complétées de zéros
-// jusqu'à out_to et entrées jusqu'à in_to (0 : pas de complément). Étape 3.2b : un modèle à 48 canaux rangé
-// en 64.
+// (output, input, row, column) -> (output, row, column, input) in FP16, outputs padded with zeros up to
+// out_to and inputs up to in_to (0: no padding). A 48-channel model stored in 64.
 std::vector<std::uint16_t> krsc_padded(const Tensor& w, std::int64_t out_to, std::int64_t in_to) {
   const auto o = static_cast<std::size_t>(w.dims[0]), i = static_cast<std::size_t>(w.dims[1]);
   const auto r = static_cast<std::size_t>(w.dims[2]), s = static_cast<std::size_t>(w.dims[3]);
@@ -67,9 +66,9 @@ std::vector<std::uint16_t> krsc_padded(const Tensor& w, std::int64_t out_to, std
   return out;
 }
 
-// Une convolution 1×1 : (sortie, entrée, 1, 1) -> (sortie, entrée), complétée de zéros à out_to × in_to.
-// group : les entrées viennent par groupes de dims[1] / groups canaux réels (le Concat de conv_cat : quatre
-// tenseurs de C canaux), chaque groupe rangé sur in_to / groups places (la colonne s·C + j va en s·64 + j).
+// A 1×1 convolution: (output, input, 1, 1) -> (output, input), padded with zeros to out_to × in_to. group:
+// the inputs come in groups of dims[1] / groups real channels (the Concat of conv_cat: four tensors of C
+// channels), each group stored over in_to / groups places (column s·C + j goes to s·64 + j).
 std::vector<std::uint16_t> flat_padded(const Tensor& w, std::size_t out_to, std::size_t in_to,
                                        std::size_t groups = 1) {
   const auto o = static_cast<std::size_t>(w.dims[0]), i = static_cast<std::size_t>(w.dims[1]);
@@ -89,7 +88,7 @@ std::vector<float> bias_padded(const std::vector<float>& bias, std::size_t to) {
   return out;
 }
 
-// Les noyaux calculent au pas 1, sans groupe ni dilatation, avec un halo symétrique.
+// The kernels compute with stride 1, without groups or dilation, with a symmetric halo.
 bool compatible_conv(const lower::onnx::Node& node, int side) {
   if (node.op_type != "Conv" || !lower::onnx::is_default_domain(node.domain) || node.inputs.size() != 3)
     return false;
@@ -143,8 +142,8 @@ bool matches_commutative(const Producers& nodes, const std::string& output, std:
   return (left == a && right == b) || (left == b && right == a);
 }
 
-// Les noms restent nécessaires pour identifier le SPAN. On vérifie aussi le calcul de chaque bloc :
-// une convolution dilatée peut garder exactement les mêmes poids, noms et formes.
+// The names are still needed to identify the SPAN. The computation of each block is checked too: a dilated
+// convolution can keep exactly the same weights, names and shapes.
 std::expected<void, Refusal> check_body(const Producers& nodes, int blocks) {
   const auto unary = [&](const std::string& output, std::string_view operation, const std::string& input) {
     const auto* node = producer_of(nodes, output);
@@ -211,8 +210,8 @@ bool integer_attr(const lower::onnx::Node& node, std::string_view name, std::int
   return attr == nullptr || (attr->type == lower::onnx::AttributeType::Int && attr->i == expected);
 }
 
-// Pour des entrées paires, la sortie native fait déjà 2H×2W. Les deux Slice de l'export pour les tailles
-// impaires ne retirent rien ici : [0:2*dim:1] sur les axes spatiaux, dans n'importe quel ordre.
+// For even inputs, the native output is already 2H×2W. The export's two Slice nodes for odd sizes remove
+// nothing here: [0:2*dim:1] on the spatial axes, in any order.
 bool exact_output(const Producers& nodes, const Initializers& initializers, const std::string& input,
                   const std::string& output, const std::string& depth) {
   const auto integer = [&](const std::string& name, bool scalar) {
@@ -269,9 +268,9 @@ std::expected<void, Refusal> check_graph_body(const Producers& producer, int blo
 
 std::expected<const lower::onnx::Node*, Refusal> check_concat(const lower::onnx::Graph& graph,
                                                               const Producers& producer, int block_count) {
-  // L'ordre des quatre entrées du Concat de conv_cat (étape 3.2a) : les noyaux écrivent la tranche 0 depuis
-  // conv_1, la 1 depuis la sortie du dernier bloc, la 2 depuis celle du bloc 1 et la 3 depuis le premier Relu
-  // du dernier bloc. Une entrée lue à travers des Identity.
+  // The order of the four inputs of conv_cat's Concat: the kernels write slice 0 from conv_1, slice 1 from
+  // the output of the last block, slice 2 from that of block 1 and slice 3 from the first Relu of the last
+  // block. An input read through Identity nodes.
   const auto cat_conv = std::ranges::find_if(graph.nodes, [](const lower::onnx::Node& node) {
     return node.op_type == "Conv" && std::ranges::find(node.inputs, "conv_cat.weight") != node.inputs.end();
   });
@@ -302,8 +301,8 @@ std::expected<const lower::onnx::Node*, Refusal> check_concat(const lower::onnx:
 
 std::expected<void, Refusal> check_graph(const lower::onnx::Graph& graph, const Initializers& init,
                                          int block_count) {
-  // Le graphe : les tenseurs que les noyaux quantifient existent, et le dégroupage et DepthToSpace sont ceux
-  // que les noyaux supposent (canal = c·4 + a·2 + b ; DepthToSpace(4) en mode CRD).
+  // The graph: the tensors the kernels quantize exist, and the unshuffle and DepthToSpace are those the
+  // kernels assume (channel = c·4 + a·2 + b; DepthToSpace(4) in CRD mode).
   Producers producer;
   for (const lower::onnx::Node& node : graph.nodes)
     for (const std::string& out : node.outputs) producer[out] = &node;
@@ -362,7 +361,7 @@ std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& mode
   const Tensor* first = find("conv_1.1.eval_conv.weight");
   if (first == nullptr)
     return refuse("pas un SPAN AnimeJaNai « unshuffle » (conv_1.1.eval_conv.weight absent)");
-  // 64 canaux (b8f64) ou 48 (b5f48, rangé en 64 avec des zéros : étape 3.2b).
+  // 64 channels (b8f64) or 48 (b5f48, stored in 64 with zeros).
   const std::int64_t channels = first->dims.size() == 4 ? first->dims[0] : 0;
   if ((channels != kChannels && channels != 48) ||
       first->dims != std::vector<std::int64_t>{channels, kUnshuffled, 3, 3})
@@ -372,7 +371,7 @@ std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& mode
   if (!count) return std::unexpected(std::move(count.error()));
   const int block_count = *count;
 
-  // shape : la forme du modèle ; out_to, in_to : celle du paquet (64 canaux) ; groups : voir flat_padded.
+  // shape: the model's shape; out_to, in_to: that of the package (64 channels); groups: see flat_padded.
   const auto conv = [&](const std::string& weight, const std::string& bias,
                         const std::vector<std::int64_t>& shape, Conv& out, bool three_by_three,
                         std::int64_t out_to, std::int64_t in_to,

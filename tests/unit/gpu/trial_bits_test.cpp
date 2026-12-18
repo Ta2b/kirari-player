@@ -1,5 +1,5 @@
-// Les bits de BackendInit::trials (backend.h, rife_trials.h, gmfss_trials.h) : un bit chacun, jamais le même.
-// kTrialPoseField a déjà partagé un bit avec un autre essai : le warp par défaut en allumait un second.
+// The bits of BackendInit::trials (backend.h, rife_trials.h, gmfss_trials.h): one bit each, never the same.
+// kTrialPoseField once shared a bit with another trial: the default warp turned on a second one.
 #include <array>
 #include <bit>
 #include <cstddef>
@@ -24,8 +24,8 @@ TEST_CASE("Bits des essais du backend : un bit chacun, tous différents", "[gpu]
     CHECK((seen & bit) == 0);
     seen |= bit;
   }
-  // Les bits des essais retirés ne sont pas repris (backend.h), sauf ceux que les essais de Vulkan ont repris
-  // (4 ; 6, 7 et 8 de nouveau réservés).
+  // The bits of removed trials are not reused (backend.h), except those the Vulkan trials took over (4; 6, 7
+  // and 8 reserved again).
   constexpr std::uint32_t kRetired = (1U << 0U) | (1U << 2U) | (1U << 3U) | (1U << 5U) | (1U << 6U) |
                                      (1U << 7U) | (1U << 8U) | (1U << 9U) | (1U << 10U) | (1U << 12U) |
                                      (1U << 14U) | (1U << 15U) | (1U << 17U) | (1U << 19U) | (1U << 20U) |
