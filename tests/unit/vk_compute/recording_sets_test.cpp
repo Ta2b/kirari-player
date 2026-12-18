@@ -1,7 +1,6 @@
-// Les jeux d'enregistrements des moteurs fusionnés (compute/recording_sets.h) : retrouvés par leurs vues, le
-// moins récemment servi évincé le premier, et oubliés quand un de leurs tampons est détruit, même si sa
-// poignée revient ensuite pour un autre tampon. Sans appareil : des poignées factices et des jeux sans
-// enregistrement.
+// The recording sets of the fused engines (compute/recording_sets.h): found by their views, the least
+// recently served evicted first, and forgotten when one of their buffers is destroyed, even if its handle
+// then comes back for another buffer. Without a device: dummy handles and sets without recordings.
 #include "gpu/vulkan/compute/recording_sets.h"
 
 #include <array>
@@ -17,7 +16,7 @@ using namespace kirari::gpu::vk;
 
 namespace {
 
-// Une poignée non dispatchable : un pointeur en 64 bits, un entier ailleurs (destroyed_log.h, handle_word).
+// A non-dispatchable handle: a pointer on 64 bits, an integer elsewhere (destroyed_log.h, handle_word).
 template <class Handle = VkBuffer>
 Handle fake_buffer(std::uint64_t word) {
   if constexpr (std::is_pointer_v<Handle>) {
@@ -66,10 +65,10 @@ TEST_CASE("jeux d'enregistrements : retrouvés par leurs vues, le moins récemme
   CHECK(s.find(1, 2) == a);
   CHECK(s.find(3, 4) == b);
   CHECK(s.find(2, 1) == nullptr);
-  // Même tampon, autre décalage : une autre vue.
+  // Same buffer, other offset: another view.
   const std::array shifted{view(1, 64), view(2)};
   CHECK(s.sets.find(shifted) == nullptr);
-  // a servi après b : à pleine capacité, b part.
+  // a served after b: at full capacity, b goes.
   CHECK(s.find(1, 2) == a);
   s.keep(5, 6);
   CHECK(s.retired_log == std::vector<std::uint64_t>{3});
@@ -91,8 +90,8 @@ TEST_CASE("jeux d'enregistrements : un tampon détruit fait oublier ses jeux, un
   CHECK_FALSE(s.sets.gone(view(3)));
   CHECK(s.find(1, 2) == nullptr);
   CHECK(s.find(3, 4) == other);
-  // La poignée 2 revient pour un autre tampon : sans nouvelle destruction, elle n'est plus dite détruite et
-  // son nouveau jeu reste.
+  // Handle 2 comes back for another buffer: without a new destruction, it is no longer reported destroyed and
+  // its new set stays.
   FakeSet* again = s.keep(1, 2);
   s.sets.forget_destroyed(s.retired);
   CHECK_FALSE(s.sets.gone(view(2)));

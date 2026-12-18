@@ -1,6 +1,6 @@
-// Données que l'hôte prépare pour les noyaux : tables de poids du rééchantillonnage séparable et
-// paramètres d'écran des fonctions de transfert, rendus par la référence (kernels/ref) : les noyaux ne les
-// recalculent pas, et ils sont au bit près ceux des tests de parité.
+// Data the host prepares for the kernels: weight tables of the separable resampling and display parameters of
+// the transfer functions, returned by the reference (kernels/ref): the kernels do not recompute them, and
+// they are bit for bit those of the parity tests.
 #pragma once
 
 #include <cstdint>
@@ -13,8 +13,8 @@
 
 namespace kirari::gpu::vk {
 
-// Table de dst sorties sur src entrées : start[i] premier indice source (avant le miroir),
-// w[i × taps + j] poids normalisés. Même contenu, au bit près, que kernels/ref compute_weights.
+// Table of dst outputs over src inputs: start[i] first source index (before mirroring), w[i × taps + j]
+// normalized weights. Same content, bit for bit, as kernels/ref compute_weights.
 struct WeightTable {
   std::uint32_t taps = 0;
   std::uint32_t src = 0;
@@ -23,11 +23,11 @@ struct WeightTable {
   std::vector<float> w;
 };
 
-// Refus : InputMismatch (dimensions hors de [1, kMaxDimension], Area qui agrandirait),
-// FieldOutOfRange (décalage non fini ou hors de [−1, 1], Area décalé).
+// Refusal: InputMismatch (dimensions outside [1, kMaxDimension], Area that would upscale), FieldOutOfRange
+// (offset not finite or outside [−1, 1], shifted Area).
 std::expected<WeightTable, Refusal> compute_weights(int src, int dst, double shift, kernels::Filter filter);
 
-// Écrans HLG (pic Lw dans [400, 2000] cd/m²) et BT.1886 (blanc Lw > noir Lb ≥ 0) : ceux de la référence.
+// HLG (peak Lw in [400, 2000] cd/m²) and BT.1886 (white Lw > black Lb ≥ 0) displays: those of the reference.
 using HlgDisplay = kernels::ref::HlgDisplay;
 using Bt1886Display = kernels::ref::Bt1886Display;
 std::expected<HlgDisplay, Refusal> hlg_display(float peak_nits);                 // refus FieldOutOfRange

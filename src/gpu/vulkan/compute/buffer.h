@@ -1,6 +1,6 @@
-// Tampons de stockage : lus et écrits par les noyaux, source et cible de transferts. Envoi et
-// lecture hôte : directs par la projection pour les usages Upload et Readback, par un tampon de
-// transit et une soumission attendue (VkContext::run_once) pour l'usage Device.
+// Storage buffers: read and written by the kernels, source and target of transfers. Host upload and
+// read-back: direct through the mapping for the Upload and Readback usages, through a staging buffer and an
+// awaited submission (VkContext::run_once) for the Device usage.
 #pragma once
 
 #include <cstddef>
@@ -16,8 +16,7 @@
 
 namespace kirari::gpu::vk {
 
-// Une plage d'un tampon, telle qu'un noyau la lie. Le tampon doit vivre plus longtemps que
-// tout enregistrement qui la lie.
+// A range of a buffer, as a kernel binds it. The buffer must outlive any recording that binds it.
 struct BufferView {
   VkBuffer buffer = VK_NULL_HANDLE;
   VkDeviceSize offset = 0;
@@ -28,7 +27,7 @@ struct BufferView {
 
 class Buffer {
  public:
-  // Refus : FieldOutOfRange (taille nulle), ceux de MemoryAllocator::allocate, VulkanCallFailed.
+  // Refusal: FieldOutOfRange (zero size), those of MemoryAllocator::allocate, VulkanCallFailed.
   static std::expected<Buffer, Refusal> create(const VkContext& context, MemoryAllocator& memory,
                                                VkDeviceSize size, MemoryUse use);
 
@@ -41,11 +40,11 @@ class Buffer {
   VkBuffer handle() const { return buffer_; }
   VkDeviceSize size() const { return size_; }
   MemoryUse use() const { return use_; }
-  // Projection hôte des usages Upload et Readback ; nullptr pour Device.
+  // Host mapping of the Upload and Readback usages; nullptr for Device.
   std::byte* mapped() const { return use_ == MemoryUse::Device ? nullptr : allocation_.mapped(); }
 
   BufferView view() const { return {.buffer = buffer_, .offset = 0, .size = size_}; }
-  // Refus InputMismatch : plage vide ou hors du tampon.
+  // Refusal InputMismatch: empty range or outside the buffer.
   std::expected<BufferView, Refusal> view(VkDeviceSize offset, VkDeviceSize size) const;
 
  private:
@@ -60,13 +59,13 @@ class Buffer {
   MemoryUse use_ = MemoryUse::Device;
 };
 
-// Écrit bytes à offset dans le tampon. Le GPU ne doit pas lire ni écrire cette plage pendant
-// l'envoi. Usage Device : une soumission attendue sur l'hôte. Refus InputMismatch hors du tampon.
+// Writes bytes at offset into the buffer. The GPU must neither read nor write this range during the upload.
+// Device usage: a submission awaited on the host. Refusal InputMismatch outside the buffer.
 Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, VkDeviceSize offset,
             std::span<const std::byte> bytes);
 
-// Lit out.size() octets depuis offset. Les écritures du GPU doivent être achevées (attente
-// hôte de leur soumission). Usage Device : une soumission attendue sur l'hôte.
+// Reads out.size() bytes from offset. The GPU's writes must be complete (host wait on their submission).
+// Device usage: a submission awaited on the host.
 Done download(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, VkDeviceSize offset,
               std::span<std::byte> out);
 

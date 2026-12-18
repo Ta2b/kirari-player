@@ -1,6 +1,6 @@
-// Tables des fonctions Vulkan du socle, remplies depuis un vkGetInstanceProcAddr : globales
-// (sans instance), d'instance, puis d'appareil par vkGetDeviceProcAddr. Une liste par niveau
-// déclare chaque fonction une seule fois ; une fonction absente est refusée au chargement.
+// Tables of the base's Vulkan functions, filled from a vkGetInstanceProcAddr: global (without an instance),
+// instance, then device through vkGetDeviceProcAddr. One list per level declares each function only once; a
+// missing function is refused at load time.
 #pragma once
 
 #include <expected>
@@ -105,7 +105,7 @@ struct DeviceFunctions {
   KIRARI_VK_DEVICE_FUNCTIONS(KIRARI_VK_DECLARE)
 };
 
-// Refus LibraryUnavailable qui nomme la première fonction absente.
+// Refusal LibraryUnavailable that names the first missing function.
 std::expected<GlobalFunctions, Refusal> load_global(PFN_vkGetInstanceProcAddr get_instance_proc_addr);
 std::expected<InstanceFunctions, Refusal> load_instance(PFN_vkGetInstanceProcAddr get_instance_proc_addr,
                                                         VkInstance instance);

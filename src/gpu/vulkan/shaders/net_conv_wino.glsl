@@ -1,17 +1,17 @@
-// Conv 3 × 3 de pas 1 par Winograd F(2×2, 3×3) (Lavin et Gray, 2015), pour les GPU sans unités
-// matricielles (Arc intégré des Core Ultra, Radeon RDNA2, UHD) : 16 produits par tuile de 2 × 2
-// pixels et par paire (cin, cout) au lieu de 36, soit 2,25 fois moins. Chaque invocation calcule
-// une tuile de sortie pour QUADS × 4 canaux : la tuile d'entrée 4 × 4 de deux canaux à la fois
-// (un uint, deux float16 ; huit canaux par uvec4 à un quad et cin multiple de 8), V = Bᵀ d B, puis
-// M += U ⊙ V avec U = G g Gᵀ calculé par l'hôte (net/weights.cpp, winograd_weights, rangé [bloc][cin][position][quad] en vec4, lu à l'identique
-// par tout le groupe de travail), enfin Y = Aᵀ M A et l'épilogue de net_conv.glsl (biais,
-// résiduel ou porte de SPAN, activation, DepthToSpace fondu). Entrée float16 en Nhwc16, groupe
-// unique ; les canaux de bourrage ne sont pas lus. L'autotuner compare sa sortie au noyau direct.
-// Variante KIRARI_CONV_PACKED (fp16 de calcul, comme net_conv_f16p) : U en float16, V et les produits
-// en f16vec, sommés par paquets de 16 canaux puis ajoutés à M en float.
-// WT > 1 (variante winograd_tiles) : WT tuiles voisines sur la ligne par invocation, comme le blocage en
-// registres des noyaux CUDA (Rows lignes par warp) : chaque poids lu sert WT fois au lieu d'une, et les
-// colonnes communes à deux tuiles ne se lisent qu'une fois. Chaque tuile somme dans le même ordre qu'à WT 1.
+// 3 × 3 Conv with stride 1 through Winograd F(2×2, 3×3) (Lavin and Gray, 2015), for GPUs without matrix units
+// (integrated Arc of Core Ultra, Radeon RDNA2, UHD): 16 products per 2 × 2 pixel tile and per (cin, cout)
+// pair instead of 36, i.e. 2.25 times fewer. Each invocation computes an output tile for QUADS × 4 channels:
+// the 4 × 4 input tile two channels at a time (one uint, two float16; eight channels per uvec4 with one quad
+// and cin a multiple of 8), V = Bᵀ d B, then M += U ⊙ V with U = G g Gᵀ computed by the host
+// (net/weights.cpp, winograd_weights, stored [block][cin][position][quad] as vec4, read identically by the
+// whole workgroup), finally Y = Aᵀ M A and the epilogue of net_conv.glsl (bias, residual or SPAN gate,
+// activation, fused DepthToSpace). float16 input in Nhwc16, a single group; the padding channels are not
+// read. The autotuner compares its output with the direct kernel. KIRARI_CONV_PACKED variant (fp16 compute,
+// like net_conv_f16p): U in float16, V and the products in f16vec, summed in packages of 16 channels then
+// added to M in float. WT > 1 (winograd_tiles variant): WT neighbouring tiles on the row per invocation, like
+// the register blocking of the CUDA kernels (Rows rows per warp): each weight read serves WT times instead of
+// once, and the columns shared by two tiles are only read once. Each tile sums in the same order as with WT
+// 1.
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #extension GL_EXT_control_flow_attributes : require
@@ -44,7 +44,7 @@ layout(constant_id = 12) const uint WIN = 1;
 layout(constant_id = 13) const uint COUT = 1;
 layout(constant_id = 14) const uint HOUT = 1;
 layout(constant_id = 15) const uint WOUT = 1;
-// 16 à 21 (noyau, pas, dilatation) : 3 × 3, pas 1, sans dilatation, vérifiés par l'hôte.
+// 16 to 21 (kernel, stride, dilation): 3 × 3, stride 1, no dilation, checked by the host.
 layout(constant_id = 22) const uint PT = 1;
 layout(constant_id = 23) const uint PL = 1;
 layout(constant_id = 25) const uint ACT = 0;
@@ -53,19 +53,19 @@ layout(constant_id = 27) const float LO = 0.0;
 layout(constant_id = 28) const float HI = 0.0;
 layout(constant_id = 29) const uint RESIDUAL = 0;
 layout(constant_id = 30) const uint QUADS = 1;
-// 31 : la taille du groupe de travail ; 32 (PIX de net_conv.glsl) : 1.
-layout(constant_id = 33) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
-layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
-// 35 et 36 (IN_Q, OUT_Q de net_conv.glsl) : 0, Winograd ne quantifie pas.
-layout(constant_id = 37) const uint WT = 1;  // tuiles de 2 × 2 par invocation, côte à côte sur la ligne
+// 31: the workgroup size; 32 (PIX of net_conv.glsl): 1.
+layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
+layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
+// 35 and 36 (IN_Q, OUT_Q of net_conv.glsl): 0, Winograd does not quantize.
+layout(constant_id = 37) const uint WT = 1;  // 2 × 2 tiles per invocation, side by side on the row
 
 const uint BLOCKS = (COUT + 4u * QUADS - 1u) / (4u * QUADS);
-const uint TILES_W = (WOUT + 2u * WT - 1u) / (2u * WT);  // groupes de WT tuiles
+const uint TILES_W = (WOUT + 2u * WT - 1u) / (2u * WT);  // groups of WT tiles
 const uint TILES_H = (HOUT + 1u) / 2u;
-const uint COLS = 2u * WT + 2u;                          // colonnes d'entrée lues
+const uint COLS = 2u * WT + 2u;                          // input columns read
 
 KIRARI_NET_BUFFER(0, src, readonly)
-layout(std430, binding = 0) readonly buffer SourceU { uint v[]; } src_u;  // deux float16 par uint
+layout(std430, binding = 0) readonly buffer SourceU { uint v[]; } src_u;  // two float16 per uint
 layout(std430, binding = 0) readonly buffer SourceQ { uvec4 v[]; } src_q;  // huit float16
 #ifdef KIRARI_CONV_PACKED
 layout(std430, binding = 1) readonly buffer Weights { f16vec4 w[]; } weights;
@@ -83,8 +83,8 @@ void main() {
   const uint sb = SPACE > 1u ? SPACE : 1u;
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
-  // Les groupes de tuiles de toutes les lignes à la suite : une ligne étroite (RIFE, 60 pixels, 30 tuiles) ne
-  // laisse plus la moitié d'un groupe de 64 invocations sans travail.
+  // The tile groups of all rows one after the other: a narrow row (RIFE, 60 pixels, 30 tiles) no longer
+  // leaves half of a 64-invocation group without work.
   const uint g = gl_GlobalInvocationID.x;
   if (g >= TILES_W * TILES_H) return;
   const uint tx = g % TILES_W;
@@ -93,8 +93,8 @@ void main() {
   const uint blk = gl_WorkGroupID.z % BLOCKS;
   const uint ox0 = tx * 2u * WT;
 
-  // Les 4 lignes et COLS colonnes d'entrée des WT tuiles : premier uint de chaque ligne et de chaque
-  // colonne (CXP / 2 uint par pixel), et lesquelles tombent dans l'image ; hors d'elle, des zéros.
+  // The 4 rows and COLS input columns of the WT tiles: first uint of each row and each column (CXP / 2 uint
+  // per pixel), and which ones fall within the frame; outside it, zeros.
   uint row_at[4];
   uint col_at[COLS];
   bool row_in[4];
@@ -118,10 +118,10 @@ void main() {
   [[unroll]] for (uint a = 0u; a < 16u * QUADS * WT; ++a) part[a] = f16vec4(0.0);
 #endif
   const uint pairs = CIN / 2u;
-  // cin multiple de 8, un quad et une tuile : les huit canaux d'un pixel en une lecture uvec4 (16 octets, comme
-  // les noyaux CUDA), puis leurs quatre paires dans le même ordre qu'une lecture par paire. Au-delà d'un quad
-  // ou d'une tuile, les 4 × COLS uvec4 gardés s'ajoutent à des sommes déjà nombreuses : lavapipe y perd de 30
-  // à 60 % (gagne de 7 à 23 % à un quad) ; une lecture par paire, comme avant.
+  // cin a multiple of 8, one quad and one tile: the eight channels of a pixel in one uvec4 read (16 bytes,
+  // like the CUDA kernels), then their four pairs in the same order as a read by pairs. Beyond one quad or
+  // one tile, the 4 × COLS kept uvec4 add up to already numerous sums: lavapipe loses 30 to 60 % there (gains
+  // 7 to 23 % with one quad); one read per pair, as before.
   const uint STEP = CIN % 8u == 0u && QUADS == 1u && WT == 1u ? 4u : 1u;
   for (uint cb = 0u; cb < (STEP == 4u ? pairs : pairs + 1u); cb += STEP) {
     uvec4 e8[4 * COLS];
@@ -129,14 +129,15 @@ void main() {
       [[unroll]] for (uint r = 0u; r < 4u; ++r) {
         [[unroll]] for (uint c = 0u; c < COLS; ++c)
         {
-          // Lecture non gardée (row_at, col_at à 0 hors de l'image), écartée ensuite : comme net_conv.glsl.
+          // Unguarded read (row_at, col_at at 0 outside the frame), discarded afterwards: as in
+          // net_conv.glsl.
           const uvec4 x = src_q.v[(row_at[r] + col_at[c] + cb) / 4u];
           e8[r * COLS + c] = row_in[r] && col_in[c] ? x : uvec4(0u);
         }
       }
     }
     [[unroll]] for (uint h = 0u; h < STEP; ++h) {
-      // Deux canaux par uint ; le dernier, seul, quand cin est impair.
+      // Two channels per uint; the last one alone when cin is odd.
       const uint cp = cb + h;
       const bool single = cp == pairs;
       if (single && CIN % 2u == 0u) break;
@@ -160,7 +161,7 @@ void main() {
       }
       WINO_D d[16 * WT];
       [[unroll]] for (uint t = 0u; t < WT; ++t) {
-        // V = Bᵀ d B : les lignes, puis les colonnes ; Bᵀ = [1 0 -1 0 ; 0 1 1 0 ; 0 -1 1 0 ; 0 1 0 -1].
+        // V = Bᵀ d B: the rows, then the columns; Bᵀ = [1 0 -1 0 ; 0 1 1 0 ; 0 -1 1 0 ; 0 1 0 -1].
         [[unroll]] for (uint c = 0u; c < 4u; ++c) {
           const WINO_D d0 = e[c + 2u * t];
           const WINO_D d1 = e[COLS + c + 2u * t];
@@ -195,10 +196,10 @@ void main() {
           }
         }
       }
-      // Tous les 16 canaux, et au dernier : les sommes float16 passent en float.
+      // Every 16 channels, and at the last one: the float16 sums go to float.
       if (cp % 8u == 7u || cp + 1u >= pairs + (CIN % 2u)) {
         [[unroll]] for (uint a = 0u; a < 16u * QUADS * WT; ++a) {
-          m[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));  // somme float16 plafonnée (B49-01)
+          m[a] += clamp(vec4(part[a]), vec4(-60000.0), vec4(60000.0));  // clamped float16 sum
           part[a] = f16vec4(0.0);
         }
       }
@@ -219,7 +220,7 @@ void main() {
 
   [[unroll]] for (uint t = 0u; t < WT; ++t) {
     [[unroll]] for (uint q = 0u; q < QUADS; ++q) {
-      // Y = Aᵀ M A, Aᵀ = [1 1 1 0 ; 0 1 -1 -1] : les lignes, puis les colonnes.
+      // Y = Aᵀ M A, Aᵀ = [1 1 1 0 ; 0 1 -1 -1]: the rows, then the columns.
       vec4 s[8];
       [[unroll]] for (uint c = 0u; c < 4u; ++c) {
         const vec4 m0 = m[(t * 16u + c) * QUADS + q];
@@ -240,8 +241,8 @@ void main() {
         [[unroll]] for (uint w = 0u; w < 2u; ++w) {
           const uint ox = ox0 + 2u * t + w;
           if (ox >= WOUT) break;
-          // Quatre canaux float16 contigus en Nhwc16 : une écriture de 8 octets au lieu de quatre de 2 (les
-          // lignes de 16 octets des épilogues CUDA), mêmes arrondis que to_half.
+          // Four contiguous float16 channels in Nhwc16: one 8-byte write instead of four of 2 (the 16-byte
+          // rows of the CUDA epilogues), same roundings as to_half.
           const uint c4 = blk * 4u * QUADS + 4u * q;
           const bool packed_store = TY == 1u && LY == 1u && SPACE <= 1u && c4 + 3u < COUT;
           vec4 o4 = vec4(0.0);
@@ -251,7 +252,7 @@ void main() {
             float v = y[u * 2u + w][k] + bias.v[co];
             if (RESIDUAL == 1u) v += KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
             v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
-            // Porte de SPAN : sortie de la forme de x, lue au même élément.
+            // SPAN gate: output of the shape of x, read at the same element.
             if (RESIDUAL == 2u) v *= KIRARI_LOAD(src, TX, t_index(xd, n, co, oy, ox)) + KIRARI_LOAD(res, TR, t_index(rd, n, co, oy, ox));
             if (packed_store) {
               o4[k] = v;

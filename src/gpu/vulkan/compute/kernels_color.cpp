@@ -1,6 +1,6 @@
-// Ingestion YUV → RGB, sortie RGB → YUV et RGBA16, rééchantillonnage séparable. L'ordre des
-// passes est celui de kernels/spec/resample.h et de kernels/ref/color.cpp : la chroma d'entrée se
-// rééchantillonne en codes bruts avant la matrice ; celle de sortie, normalisée, après.
+// YUV → RGB ingestion, RGB → YUV and RGBA16 output, separable resampling. The order of the passes is that of
+// kernels/spec/resample.h and kernels/ref/color.cpp: the input chroma is resampled in raw codes before the
+// matrix; the output one, normalized, after.
 #include <array>
 #include <format>
 
@@ -27,7 +27,7 @@ Done KernelRunner::ingest(Recorder& recorder, const YuvView& src, const ColorSpe
                                   l.cr.offset,   l.cr.pitch,   w,           h};
   const std::array<std::uint32_t, 3> groups{groups_for(w), groups_for(h), 1};
   if (!kernels::info(src.format).subsampled) {
-    // 4:4:4 : la chroma se lit telle quelle ; le binding 1 est lié sans être lu.
+    // 4:4:4: the chroma is read as is; binding 1 is bound without being read.
     const std::array buffers{src.buffer, src.buffer, dst.buffer};
     return detail::run(*pipelines_, recorder, "ingest_combine", dst.precision, constants, buffers, {},
                        bytes_of(planes), groups);
@@ -83,7 +83,7 @@ Done KernelRunner::output_yuv(Recorder& recorder, const TensorView& src, const C
   const YuvLayout& l = dst.layout;
   const detail::PlanesPush planes{l.luma.offset, l.luma.pitch, l.cb.offset, l.cb.pitch,
                                   l.cr.offset,   l.cr.pitch,   w,           h};
-  // Une invocation par mot de 32 bits d'une ligne de luma.
+  // One invocation per 32-bit word of a luma row.
   const std::array<std::uint32_t, 3> groups{groups_for((w * bytes + 3U) / 4U), groups_for(h), 1};
   if (!info.subsampled) {
     const std::array buffers{src.buffer, dst.buffer, dst.buffer};

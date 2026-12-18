@@ -1,9 +1,9 @@
 #version 450
-// Le Concat sur les canaux des quatre phases d'une ConvTranspose de pas 2 (lower::optimize) suivi de son
-// DepthToSpace DCR de blocs 2 × 2, en un passage, sans le tenseur concaténé (Lowerer::phase_space). La
-// phase p = 2 r + s donne les pixels (2 y + r, 2 x + s). Une rangée de 32 pixels des quatre phases passe par
-// la mémoire partagée : lectures et écritures contiguës d'une disposition à l'autre (phases en Nhwc16, sortie
-// en Nchw : le DepthToSpace seul y lisait au pas des canaux). Référence : lower/op_pixel.cpp.
+// The Concat on the channels of the four phases of a stride-2 ConvTranspose (lower::optimize) followed by its
+// DCR DepthToSpace with 2 × 2 blocks, in one pass, without the concatenated tensor (Lowerer::phase_space).
+// Phase p = 2 r + s gives pixels (2 y + r, 2 x + s). A row of 32 pixels of the four phases goes through
+// shared memory: contiguous reads and writes from one layout to the other (phases in Nhwc16, output in Nchw:
+// the DepthToSpace alone read there with the channels' stride). Reference: lower/op_pixel.cpp.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -14,15 +14,15 @@ layout(constant_id = 1) const uint T1 = 0;
 layout(constant_id = 2) const uint T2 = 0;
 layout(constant_id = 3) const uint T3 = 0;
 layout(constant_id = 4) const uint TY = 0;
-// Canaux d'un pixel dans la mémoire partagée : 32 ou 64, puissance de deux au moins égale à 32 pour que la
-// permutation c ^ px reste dans la rangée ; 32 jusqu'à 32 canaux (16 Kio au lieu de 32 : deux fois plus de
-// groupes par SM là où la mémoire partagée borne l'occupation).
+// Channels of a pixel in shared memory: 32 or 64, a power of two at least 32 so that the permutation c ^ px
+// stays within the row; 32 up to 32 channels (16 KiB instead of 32: twice as many groups per SM where shared
+// memory bounds occupancy).
 layout(constant_id = 5) const uint CH = 64;
-// 1 : phases float16 en Nhwc16, lues huit canaux par invocation (uvec4 de 16 octets, alignés comme ceux que
-// lit coopmat) au lieu d'un demi par invocation ; les quatre phases d'un pixel lues ensemble.
+// 1: float16 phases in Nhwc16, read eight channels per invocation (16-byte uvec4, aligned like those coopmat
+// reads) instead of one half per invocation; the four phases of a pixel read together.
 layout(constant_id = 6) const uint VEC = 0;
-// 1 : phases et sortie float16, sortie en Nchw de largeur multiple de 8 : huit pixels d'une rangée par
-// invocation, une écriture de 16 octets au lieu de huit de 2, et une rangée de groupe en un tour au lieu de huit.
+// 1: float16 phases and output, output in Nchw with a width that is a multiple of 8: eight pixels of a row
+// per invocation, one 16-byte write instead of eight of 2, and a group row in one round instead of eight.
 layout(constant_id = 7) const uint STORE8 = 0;
 
 KIRARI_NET_BUFFER(0, p0, readonly)
@@ -39,13 +39,13 @@ layout(std430, binding = 4) writeonly buffer DstQ { uvec4 v[]; } dst_q;
 #endif
 
 layout(push_constant) uniform Push {
-  TDesc x;  // une phase (les quatre ont la même vue)
+  TDesc x;  // one phase (all four have the same view)
   TDesc y;
 } pc;
 
 const uint kPixels = 32u;
-// Au plus 32 Kio (kPhaseSpaceShared, lower_copy.cpp) : le canal est permuté par le pixel (c ^ px) au lieu d'un
-// rembourrage, pour que des pixels voisins d'un même canal tombent sur des banques distinctes.
+// At most 32 KiB (kPhaseSpaceShared, lower_copy.cpp): the channel is permuted by the pixel (c ^ px) instead
+// of padding, so that neighbouring pixels of the same channel fall on distinct banks.
 shared float tile[4u * kPixels * CH];
 
 uint slot(uint p, uint px, uint c) {
@@ -62,8 +62,8 @@ float phase(uint p, uint i) {
 }
 
 #ifdef KIRARI_NET_F16
-// Huit canaux c0… c0 + 7 de la phase p rangés dans la tuile, ceux d'au-delà de channels écartés. La valeur
-// passe par float, comme KIRARI_LOAD : mêmes bits au bout (to_half de la sortie).
+// Eight channels c0… c0 + 7 of phase p stored in the tile, those beyond channels discarded. The value goes
+// through float, like KIRARI_LOAD: same bits in the end (to_half of the output).
 void put8(uint p, uint px, uint c0, uint channels, uvec4 q) {
   const uint w[4] = uint[4](q.x, q.y, q.z, q.w);
   for (uint k = 0u; k < 4u; ++k) {
@@ -101,7 +101,7 @@ void main() {
 #endif
   for (uint p = 0u; p < (VEC == 1u ? 0u : 4u); ++p) {
     for (uint j = gl_LocalInvocationIndex; j < count; j += 256u) {
-      // Dans l'ordre de la mémoire de la phase : canaux d'abord en Nhwc16, pixels d'abord en Nchw.
+      // In the memory order of the phase: channels first in Nhwc16, pixels first in Nchw.
       const uint px = pc.x.order == 1u ? j / channels : j % pixels;
       const uint c = pc.x.order == 1u ? j % channels : j / pixels;
       tile[slot(p, px, c)] = phase(p, t_index(pc.x, n, c, row, x0 + px));
@@ -111,9 +111,9 @@ void main() {
   const uint wide = 2u * pixels;
 #ifdef KIRARI_NET_F16
   if (STORE8 == 1u) {
-    // Huit pixels xo… xo + 7 (xo pair) de la ligne 2 row + r : les pairs viennent de la phase 2 r, les impairs de
-    // 2 r + 1, aux pixels de phase xo / 2… xo / 2 + 3. Valeurs lues en float16 : la conversion est exacte, les
-    // mêmes bits que KIRARI_STORE (sans plafond à appliquer).
+    // Eight pixels xo… xo + 7 (xo even) of row 2 row + r: the even ones come from phase 2 r, the odd ones
+    // from 2 r + 1, at phase pixels xo / 2… xo / 2 + 3. Values read in float16: the conversion is exact, the
+    // same bits as KIRARI_STORE (no clamp to apply).
     const uint eighths = wide / 8u;
     for (uint k = gl_LocalInvocationIndex; k < 2u * eighths * channels; k += 256u) {
       const uint xo = (k % eighths) * 8u;
@@ -130,7 +130,7 @@ void main() {
 #endif
   const uint total = 2u * wide * channels;
   for (uint k = gl_LocalInvocationIndex; k < total; k += 256u) {
-    // Dans l'ordre de la mémoire de la sortie.
+    // In the memory order of the output.
     uint xo;
     uint r;
     uint c;

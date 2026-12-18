@@ -1,7 +1,7 @@
-# vk_compute : socle de calcul Vulkan. Chargement sans liaison (VK_NO_PROTOTYPES, tables remplies
-# depuis un vkGetInstanceProcAddr), contexte adopté ou créé, sous-allocateur borné, pipelines
-# depuis le SPIR-V embarqué, enregistrements rejouables sur sémaphore timeline, et les noyaux
-# GLSL de src/kernels/glsl/ (KernelRunner). Bibliothèque statique : le moteur Vulkan la liera.
+# vk_compute: Vulkan compute base. Loading without linking (VK_NO_PROTOTYPES, tables filled from a
+# vkGetInstanceProcAddr), adopted or created context, bounded sub-allocator, pipelines from embedded SPIR-V,
+# replayable recordings on a timeline semaphore, and the GLSL kernels of src/kernels/glsl/ (KernelRunner).
+# Static library: the Vulkan engine links it.
 include(KirariSpirv)
 
 kirari_add_module(vk_compute
@@ -34,11 +34,11 @@ kirari_add_module(vk_compute
   DEPS kirari::core_types kirari::core_os kirari::kernels kirari::dep::vulkan
   PRIVATE_DEPS kirari::core_log kirari::dep::spdlog ${CMAKE_DL_LIBS})
 
-# Aucun prototype Vulkan, ici comme chez ceux qui incluent nos en-têtes.
+# No Vulkan prototypes, here as in those who include our headers.
 target_compile_definitions(kirari_vk_compute PUBLIC VK_NO_PROTOTYPES)
 
 set(glsl "${PROJECT_SOURCE_DIR}/src/kernels/glsl")
-# Les tenseurs des réseaux en float16 : variante « _f16 » des shaders qui en lisent ou écrivent.
+# The networks' tensors in float16: "_f16" variant of the shaders that read or write them.
 set(tensor_shaders
   "${glsl}/deband.comp"
   "${glsl}/drba_fused_finish.comp"
@@ -90,7 +90,7 @@ kirari_add_spirv(kirari_vk_compute
     "${glsl}/output_chroma_v.comp"
     "${glsl}/scene_diff.comp"
     "${glsl}/yuv_window.comp"
-  # Lecture directe des plans d'une image décodée (planes.glsl) : même source que la lecture d'un tampon.
+  # Direct read of the planes of a decoded frame (planes.glsl): same source as the read of a buffer.
   NAMED
     "block_diff_planes|${glsl}/block_diff.comp|KIRARI_FROM_PLANES"
     "ingest_chroma_h_planes|${glsl}/ingest_chroma_h.comp|KIRARI_FROM_PLANES"

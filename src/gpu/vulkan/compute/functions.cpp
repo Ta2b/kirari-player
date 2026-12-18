@@ -8,8 +8,8 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// Pointeur générique rendu par vk*ProcAddr vers le type exact de la fonction : les deux sont
-// des pointeurs de fonction, et la spécification garantit la conversion.
+// Generic pointer returned by vk*ProcAddr to the exact type of the function: both are function pointers, and
+// the specification guarantees the conversion.
 template <class Pfn>
 bool assign(Pfn& slot, PFN_vkVoidFunction address) {
   slot = reinterpret_cast<Pfn>(address);

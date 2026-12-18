@@ -12,7 +12,7 @@
 namespace kirari::gpu::vk::test {
 namespace {
 
-// SplitMix64 : la même suite sur toutes les plateformes, contrairement aux distributions de <random>.
+// SplitMix64: the same sequence on every platform, unlike the distributions of <random>.
 std::uint64_t mix(std::uint64_t x) {
   x += 0x9E3779B97F4A7C15ULL;
   x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
@@ -38,7 +38,7 @@ std::uint16_t get_sample(std::span<const std::byte> in, std::size_t byte, int by
   return static_cast<std::uint16_t>(low | (std::to_integer<std::uint16_t>(in[byte + 1]) << 8U));
 }
 
-// Un plan de codes vers les octets : stride échantillons entre deux pixels, first le premier.
+// A plane of codes to bytes: stride samples between two pixels, first the first one.
 void pack_plane(std::vector<std::byte>& out, const kernels::PlaneU16& plane, const PlaneLayout& layout,
                 int bytes, int stride, int first) {
   for (int y = 0; y < plane.height; ++y) {
@@ -254,7 +254,7 @@ kernels::YuvImage synthetic_yuv(kernels::Format format, int width, int height, s
   for (kernels::PlaneU16* plane : {&image.y, &image.u, &image.v}) {
     for (int y = 0; y < plane->height; ++y) {
       for (int x = 0; x < plane->width; ++x) {
-        // Bruit, une rampe sur la première ligne et les deux codes extrêmes aux coins.
+        // Noise, a ramp on the first row and the two extreme codes in the corners.
         std::uint32_t code = noise(seed, x, y, channel) % (top + 1U);
         if (y == 0)
           code =
@@ -297,7 +297,7 @@ float max_abs_diff(const kernels::PlaneF& a, const kernels::PlaneF& b) {
   float worst = 0.0F;
   for (std::size_t i = 0; i < a.data.size(); ++i) {
     const float d = std::fabs(a.data[i] - b.data[i]);
-    // NaN compte comme l'écart le plus grand.
+    // NaN counts as the largest difference.
     worst = std::isnan(d) ? std::numeric_limits<float>::infinity() : std::max(worst, d);
   }
   return worst;

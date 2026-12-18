@@ -98,7 +98,7 @@ Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, V
   if (!staging) return std::unexpected(staging.error());
   std::memcpy(staging->mapped(), bytes.data(), bytes.size());
   const DeviceFunctions& fn = context.fn();
-  return context.run_once([&](VkCommandBuffer cb) {  // run_once pose les barrières
+  return context.run_once([&](VkCommandBuffer cb) {  // run_once places the barriers
     const VkBufferCopy region{.srcOffset = 0, .dstOffset = offset, .size = bytes.size()};
     fn.vkCmdCopyBuffer(cb, staging->handle(), buffer.handle(), 1, &region);
   });
@@ -114,7 +114,7 @@ Done download(VkContext& context, MemoryAllocator& memory, const Buffer& buffer,
   auto staging = Buffer::create(context, memory, out.size(), MemoryUse::Readback);
   if (!staging) return std::unexpected(staging.error());
   const DeviceFunctions& fn = context.fn();
-  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once pose les barrières
+  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once places the barriers
     const VkBufferCopy region{.srcOffset = offset, .dstOffset = 0, .size = out.size()};
     fn.vkCmdCopyBuffer(cb, buffer.handle(), staging->handle(), 1, &region);
   });

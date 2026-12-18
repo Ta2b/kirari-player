@@ -11,7 +11,7 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// Écritures des noyaux et des transferts, avant les lectures et écritures de la commande suivante.
+// Writes of the kernels and transfers, before the reads and writes of the next command.
 constexpr VkPipelineStageFlags kWorkStages =
     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
 constexpr VkAccessFlags kWrites = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -23,8 +23,8 @@ constexpr VkAccessFlags kReadsAndWrites = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_
 // --- Enregistrements ---
 
 Recording::~Recording() {
-  // Fin de vie : ce n'est pas une attente du flux (host_waits ne la compte pas). Un GPU bloqué
-  // garde le pool, dont le command buffer est peut-être encore en exécution.
+  // End of life: this is not a wait of the stream (host_waits does not count it). A stuck GPU keeps the pool,
+  // whose command buffer may still be executing.
   if (!context_.settle(last_run())) return;
   if (pool_ != VK_NULL_HANDLE) context_.fn().vkDestroyCommandPool(context_.device(), pool_, nullptr);
 }
@@ -50,7 +50,7 @@ Done Recording::set_parameters(std::span<const std::uint32_t> values) {
 }
 
 void RetiredRecordings::retire(std::unique_ptr<Recording> recording) {
-  if (recording == nullptr || recording->idle()) return;  // libéré ici, sans attente
+  if (recording == nullptr || recording->idle()) return;  // freed here, without waiting
   collect();
   if (recordings_.size() >= kMaxRetired) recordings_.erase(recordings_.begin());
   recordings_.push_back(std::move(recording));
@@ -60,7 +60,7 @@ void RetiredRecordings::collect() {
   std::erase_if(recordings_, [](const std::unique_ptr<Recording>& r) { return r->idle(); });
 }
 
-// --- Ouverture et dépendances ---
+// --- Opening and dependencies ---
 
 std::expected<Recorder, Refusal> Recorder::begin(VkContext& context, MemoryAllocator& memory,
                                                  DescriptorLimits limits) {
@@ -87,8 +87,8 @@ std::expected<Recorder, Refusal> Recorder::begin(VkContext& context, MemoryAlloc
       !ok) {
     return std::unexpected(ok.error());
   }
-  // Rejouable sans réenregistrement, et soumissible alors que l'exécution précédente est en
-  // attente : la suivante attend la précédente sur le sémaphore runs.
+  // Replayable without re-recording, and submittable while the previous execution is pending: the next one
+  // waits for the previous one on the runs semaphore.
   const VkCommandBufferBeginInfo info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                       .flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT};
   if (auto ok = check(fn.vkBeginCommandBuffer(recording->command_buffer_, &info), "vkBeginCommandBuffer");
@@ -172,7 +172,7 @@ Done Recorder::check_view(const BufferView& view, std::string_view what) const {
   return {};
 }
 
-// --- Tampons de travail et constantes ---
+// --- Work buffers and constants ---
 
 std::expected<std::shared_ptr<const Buffer>, Refusal> ScratchShare::take(const VkContext& context,
                                                                          MemoryAllocator& memory,
@@ -310,8 +310,8 @@ Done Recorder::commands(const std::function<void(VkCommandBuffer)>& record,
 
 std::expected<std::unique_ptr<Recording>, Refusal> Recorder::finish() {
   if (auto ok = open(); !ok) return std::unexpected(ok.error());
-  // Tout ce que l'enregistrement écrit devient visible de l'hôte (après l'attente de son
-  // exécution) et des transferts qui suivent sur la file.
+  // Everything the recording writes becomes visible to the host (after waiting for its execution) and to the
+  // transfers that follow on the queue.
   const VkMemoryBarrier memory{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                .srcAccessMask = kWrites,
                                .dstAccessMask = kReadsAndWrites | VK_ACCESS_HOST_READ_BIT};

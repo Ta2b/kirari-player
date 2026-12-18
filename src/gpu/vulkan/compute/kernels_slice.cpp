@@ -1,6 +1,6 @@
-// Noyaux des extensions de la tranche verticale (gpu/kernel_ops.h) : entrée de RIFE depuis le
-// RGB, mesures d'une paire RGB, plus grand déplacement d'un mouvement. Mêmes calculs que les noyaux
-// du backend CUDA (gpu/nvidia : nets/rife/v1_kernels.cu, kernels/warp/warp.cu).
+// Kernels of the vertical slice extensions (gpu/kernel_ops.h): RIFE input from RGB, measurements of an RGB
+// pair, largest displacement of a motion. Same computations as the CUDA backend's kernels (gpu/nvidia:
+// nets/rife/v1_kernels.cu, kernels/warp/warp.cu).
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -42,7 +42,7 @@ Done KernelRunner::rife_frames(Recorder& recorder, const TensorView& a, const Te
                   std::format("entrée RIFE {}x{} : multiples de {} d'au moins {}x{} attendus", input.width,
                               input.height, kernels::kRifeAlign, a.width, a.height));
   }
-  // La fenêtre se lit sur le tenseur : le multiple de remplissage dépend du modèle (spec/rife.h).
+  // The window is read on the tensor: the padding multiple depends on the model (spec/rife.h).
   const kernels::RifeGeometry g =
       kernels::rife_window(static_cast<int>(a.width), static_cast<int>(a.height),
                            static_cast<int>(input.width), static_cast<int>(input.height));
@@ -133,8 +133,8 @@ Done KernelRunner::frame_stats(Recorder& recorder, const TensorView& rgb, kernel
 
 Done KernelRunner::deband(Recorder& recorder, const TensorView& rgb) {
   if (auto ok = check_tensor(rgb, 3, context_->caps().enabled, "débandage : image"); !ok) return ok;
-  // Le tampon de travail de l'enregistrement reçoit l'image débandée, puis la rend : chaque pixel lit des
-  // points jusqu'à kDebandRadius autour de lui, l'image ne peut pas changer pendant la passe.
+  // The recording's work buffer receives the debanded frame, then gives it back: each pixel reads points up
+  // to kDebandRadius around it, the frame cannot change during the pass.
   auto work = recorder.scratch(tensor_bytes(rgb.width, rgb.height, 3, rgb.precision));
   if (!work) return std::unexpected(work.error());
   TensorView debanded = rgb;

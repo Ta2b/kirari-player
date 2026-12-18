@@ -1,4 +1,4 @@
-// Refus nommés du socle Vulkan : chaque VkResult en échec devient un Refusal qui cite l'appel.
+// Named refusals of the Vulkan base: each failing VkResult becomes a Refusal that cites the call.
 #pragma once
 
 #include <expected>
@@ -11,15 +11,14 @@
 
 namespace kirari::gpu::vk {
 
-// Résultat d'une opération qui ne rend rien d'autre qu'un succès ou un refus.
+// Result of an operation that returns nothing other than a success or a refusal.
 using Done = std::expected<void, Refusal>;
 
-// Nom de l'énumérateur, « VK_ERROR_DEVICE_LOST » ; « VkResult(n) » s'il est inconnu.
+// Name of the enumerator, "VK_ERROR_DEVICE_LOST"; "VkResult(n)" if it is unknown.
 std::string result_name(VkResult result);
 
-// VK_SUCCESS passe. Une mémoire épuisée (hôte ou appareil, pool de descripteurs) devient
-// GpuMemoryExhausted ; l'appareil perdu, DeviceLost ; tout autre résultat, VulkanCallFailed. Le détail : «
-// appel : résultat ».
+// VK_SUCCESS passes. Exhausted memory (host or device, descriptor pool) becomes GpuMemoryExhausted; a lost
+// device, DeviceLost; any other result, VulkanCallFailed. The detail: "call: result".
 Done check(VkResult result, std::string_view call);
 
 }  // namespace kirari::gpu::vk

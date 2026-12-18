@@ -1,6 +1,6 @@
-// Sémaphores timeline : chaque soumission attend et signale des valeurs, côté GPU. L'hôte ne
-// lit la valeur courante que pour constater un état ; il n'attend que dans les tests et les
-// envois ou lectures hôte (VkContext::wait_on_host).
+// Timeline semaphores: each submission waits for and signals values, on the GPU. The host only reads the
+// current value to observe a state; it only waits in the tests and in host uploads or read-backs
+// (VkContext::wait_on_host).
 #pragma once
 
 #include <cstdint>
@@ -14,8 +14,8 @@
 
 namespace kirari::gpu::vk {
 
-// Un VkSemaphore de type timeline, de valeur initiale initial, exportable vers ces types de
-// descripteurs (aucun par défaut). Le propriétaire le détruit.
+// A timeline VkSemaphore, with initial value initial, exportable to these descriptor types (none by default).
+// The owner destroys it.
 std::expected<VkSemaphore, Refusal> create_timeline(const DeviceFunctions& fn, VkDevice device,
                                                     std::uint64_t initial,
                                                     VkExternalSemaphoreHandleTypeFlags exports = 0);
@@ -34,10 +34,10 @@ class TimelineSemaphore {
   VkSemaphore handle() const { return semaphore_; }
   TimelinePoint at(std::uint64_t value) const { return {.semaphore = semaphore_, .value = value}; }
 
-  // Valeur atteinte à cet instant (vkGetSemaphoreCounterValue) : un constat, pas une attente.
+  // Value reached at this moment (vkGetSemaphoreCounterValue): a check, not a wait.
   std::expected<std::uint64_t, Refusal> value() const;
 
-  // Signal depuis l'hôte (vkSignalSemaphore) : value doit dépasser la valeur courante.
+  // Signal from the host (vkSignalSemaphore): value must exceed the current value.
   Done signal(std::uint64_t value);
 
  private:
@@ -45,7 +45,7 @@ class TimelineSemaphore {
       : context_(context), fn_(&context->fn()), device_(context->device()), semaphore_(semaphore) {}
   void destroy();
 
-  const VkContext* context_ = nullptr;  // sous un GPU bloqué, le sémaphore reste en place
+  const VkContext* context_ = nullptr;  // under a stuck GPU, the semaphore stays in place
   const DeviceFunctions* fn_ = nullptr;
   VkDevice device_ = VK_NULL_HANDLE;
   VkSemaphore semaphore_ = VK_NULL_HANDLE;

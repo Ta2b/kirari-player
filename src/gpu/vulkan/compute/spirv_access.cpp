@@ -17,7 +17,7 @@ constexpr std::uint32_t kOpMemberDecorate = 72;
 constexpr std::uint32_t kNonWritable = 24;
 constexpr std::uint32_t kBinding = 33;
 constexpr std::uint32_t kDescriptorSet = 34;
-constexpr std::uint32_t kUniform = 2;  // bloc BufferBlock des anciens SPIR-V
+constexpr std::uint32_t kUniform = 2;  // BufferBlock block of old SPIR-V
 constexpr std::uint32_t kStorageBuffer = 12;
 
 }  // namespace
@@ -28,7 +28,7 @@ std::uint64_t spirv_readonly_bindings(std::span<const std::uint32_t> words) {
   std::map<std::uint32_t, std::uint32_t> set;
   std::set<std::uint32_t> non_writable;                            // variables
   std::map<std::uint32_t, std::set<std::uint32_t>> ro;             // struct → membres NonWritable
-  std::map<std::uint32_t, std::size_t> members;                    // struct → nombre de membres
+  std::map<std::uint32_t, std::size_t> members;                    // struct → number of members
   std::map<std::uint32_t, std::uint32_t> pointee;                  // pointeur → type
   std::vector<std::pair<std::uint32_t, std::uint32_t>> variables;  // (type pointeur, variable)
   for (std::size_t at = 5; at < words.size();) {

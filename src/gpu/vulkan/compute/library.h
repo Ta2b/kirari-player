@@ -1,6 +1,6 @@
-// Chargeur Vulkan ouvert à l'exécution : libvulkan.so.1, vulkan-1.dll ou libvulkan.1.dylib.
-// Le lecteur ne se lie jamais à Vulkan ; le cas normal reçoit le vkGetInstanceProcAddr de
-// libplacebo, et cette bibliothèque ne sert qu'aux tests, aux outils et au banc.
+// Vulkan loader opened at run time: libvulkan.so.1, vulkan-1.dll or libvulkan.1.dylib. The player never links
+// to Vulkan; the normal case receives libplacebo's vkGetInstanceProcAddr, and this library only serves the
+// tests, the tools and the bench.
 #pragma once
 
 #include <expected>
@@ -15,13 +15,13 @@ namespace kirari::gpu::vk {
 
 class VulkanLibrary {
  public:
-  // Le chargeur du système, cherché par le chargeur dynamique sous son nom habituel.
+  // The system loader, looked up by the dynamic loader under its usual name.
   static std::expected<VulkanLibrary, Refusal> open_system();
-  // Un chargeur précis : tests (chemin factice), outils. Refus LibraryUnavailable si la
-  // bibliothèque ne s'ouvre pas ou n'exporte pas vkGetInstanceProcAddr.
+  // A specific loader: tests (dummy path), tools. Refusal LibraryUnavailable if the library does not open or
+  // does not export vkGetInstanceProcAddr.
   static std::expected<VulkanLibrary, Refusal> open(const std::filesystem::path& path);
 
-  // Valide tant que la bibliothèque vit.
+  // Valid as long as the library lives.
   PFN_vkGetInstanceProcAddr get_instance_proc_addr() const { return get_instance_proc_addr_; }
 
  private:
@@ -29,8 +29,8 @@ class VulkanLibrary {
       : library_(std::move(library)), get_instance_proc_addr_(entry) {}
   static std::expected<VulkanLibrary, Refusal> wrap(DynamicLibrary library);
 
-  // L'ouverture, le déplacement et la fermeture sont ceux de core (A45-09) : une correction de l'un
-  // (texte de l'erreur, dossiers de recherche) vaut pour l'autre.
+  // Opening, moving and closing are those of core: a fix to one (error text, search folders) holds for the
+  // other.
   DynamicLibrary library_;
   PFN_vkGetInstanceProcAddr get_instance_proc_addr_ = nullptr;
 };

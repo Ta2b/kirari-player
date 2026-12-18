@@ -1,22 +1,22 @@
 #version 450
-// Conv 3 × 3 de C canaux vers C (pas 1, bord 1) par Winograd F(2,3) vertical et matrices coopératives, sommes en
-// float16 : le noyau des corps de SPAN. C, multiple de 16 jusqu'à 64, vient de la compilation (-DKIRARI_WINO_CHANNELS,
-// un module par largeur nommé net_conv_c<C>_wino_f16, backend/CMakeLists.txt) : 64 pour SPAN C64, 48 pour AnimeJaNai
-// Performance (b5f48), 32 et 16 pour ArtCNN. Un groupe couvre TW colonnes (32, 16 pour la queue de DistilDRBA) et 2 ×
-// PAIRS lignes de sortie ; la fenêtre de ces lignes (avec une ligne et une colonne de bord de chaque côté) et de ses C
-// canaux est copiée une fois en mémoire partagée (lignes de C + 8 demis, un nombre impair de 16 octets, contre les
-// conflits de bancs). Pour chaque paire de lignes, les quatre lignes d'entrée d0…d3 d'une colonne de prise dx donnent
-// v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3, multipliées par les poids transformés de l'hôte (g0, (g0 + g1
-// + g2) / 2, (g0 − g1 + g2) / 2, g2 de la colonne dx, net/conv_cn_wino.cpp) : 12 produits par paire de lignes au lieu
-// de 18. La sortie se reconstruit en y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, puis passe par l'épilogue de
-// net_conv_coopmat.glsl (biais, résiduel ou porte de SPAN, activation, DepthToSpace fondu). Un sous-groupe de 32
-// calcule une paire de lignes et C / CG canaux de sortie (trois parts à 48 canaux, comme les trois warps de
-// nets/span/wino.cuh, backend CUDA). Repris d'un noyau Slang d'essai, retiré du dépôt.
-// Avec B_COLS, les tuiles de poids (et celles de la porte) sont rangées en colonnes et lues ainsi : sur RDNA 3,
-// chaque voie d'un WMMA lit alors sa colonne de B en deux fois 16 octets au lieu de 16 lectures de 2 octets.
-// Avec -DKIRARI_WINO_F32 (modules net_conv_c<C>_wino_f32, Target::wino_cn) : mêmes produits float16, sommes
-// et plans de sommes en float, sans porte fondue ; C jusqu'à 96 (la queue de DistilDRBA), que la porte stricte
-// garde. Sans lui, le module à sommes float16.
+// 3 × 3 Conv from C channels to C (stride 1, border 1) through vertical Winograd F(2,3) and cooperative
+// matrices, sums in float16: the kernel of SPAN bodies. C, a multiple of 16 up to 64, comes from compilation
+// (-DKIRARI_WINO_CHANNELS, one module per width named net_conv_c<C>_wino_f16, backend/CMakeLists.txt): 64 for
+// SPAN C64, 48 for AnimeJaNai Performance (b5f48), 32 and 16 for ArtCNN. A group covers TW columns (32, 16
+// for DistilDRBA's tail) and 2 × PAIRS output rows; the window of these rows (with one border row and column
+// on each side) and of its C channels is copied once into shared memory (rows of C + 8 halves, an odd number
+// of 16 bytes, against bank conflicts). For each pair of rows, the four input rows d0…d3 of a tap column dx
+// give v0 = d0 − d2, v1 = d1 + d2, v2 = d2 − d1, v3 = d1 − d3, multiplied by the host's transformed weights
+// (g0, (g0 + g1 + g2) / 2, (g0 − g1 + g2) / 2, g2 of column dx, net/conv_cn_wino.cpp): 12 products per pair
+// of rows instead of 18. The output is rebuilt as y0 = m0 + m1 + m2, y1 = m1 − m2 − m3, then goes through the
+// epilogue of net_conv_coopmat.glsl (bias, residual or SPAN gate, activation, fused DepthToSpace). A subgroup
+// of 32 computes one pair of rows and C / CG output channels (three parts at 48 channels, like the three
+// warps of nets/span/wino.cuh, CUDA backend). Taken from a trial Slang kernel, removed from the repository.
+// With B_COLS, the weight tiles (and those of the gate) are stored in columns and read that way: on RDNA 3,
+// each lane of a WMMA then reads its column of B in two 16-byte reads instead of 16 reads of 2 bytes. With
+// -DKIRARI_WINO_F32 (modules net_conv_c<C>_wino_f32, Target::wino_cn): same float16 products, sums and sum
+// planes in float, without a fused gate; C up to 96 (DistilDRBA's tail), which the strict gate keeps. Without
+// it, the module with float16 sums.
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #extension GL_KHR_cooperative_matrix : require
@@ -34,38 +34,38 @@
 layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
-layout(constant_id = 30) const uint PAIRS = 2;      // paires de lignes de sortie d'un groupe
-layout(constant_id = 32) const uint CG = 2;         // parts des C canaux de sortie (sous-groupes par paire)
-layout(constant_id = 33) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
-layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
-// 1 : la porte de fin de bloc de SPAN fondue (net/conv_cn_wino.cpp, cn_wino_gate) ; res est alors r, ni
-// résiduel ni porte de la 3 × 3 (RESIDUAL = 0), ni DepthToSpace.
+layout(constant_id = 30) const uint PAIRS = 2;      // pairs of output rows of a group
+layout(constant_id = 32) const uint CG = 2;         // parts of the C output channels (subgroups per pair)
+layout(constant_id = 33) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
+layout(constant_id = 34) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
+// 1: SPAN's end-of-block gate fused (net/conv_cn_wino.cpp, cn_wino_gate); res is then r, neither residual nor
+// gate of the 3 × 3 (RESIDUAL = 0), nor DepthToSpace.
 layout(constant_id = 35) const uint GATE = 0;
 layout(constant_id = 36) const uint G_ACT = 0;
 layout(constant_id = 37) const float G_ALPHA = 0.0;
 layout(constant_id = 38) const float G_LO = 0.0;
 layout(constant_id = 39) const float G_HI = 0.0;
-// 1 : tuiles de poids rangées en colonnes (net/conv_cn_wino.cpp, cn_wino_weights ; la porte en
-// matrix_weights_columns), essai --vk-weights-columns.
+// 1: weight tiles stored in columns (net/conv_cn_wino.cpp, cn_wino_weights; the gate in
+// matrix_weights_columns), trial --vk-weights-columns.
 layout(constant_id = 40) const uint B_COLS = 0;
-// Colonnes de sortie d'un groupe, 32 ou 16 (net/conv_cn_wino.h, cn_wino_tile_width) : à 16, deux fois plus
-// de groupes sur une petite grille.
+// Output columns of a group, 32 or 16 (net/conv_cn_wino.h, cn_wino_tile_width): at 16, twice as many groups
+// on a small grid.
 layout(constant_id = 41) const uint TW = 32;
 
-const uint C = KIRARI_WINO_CHANNELS;               // canaux d'entrée et de sortie
-const uint NT = C / 16u;             // tuiles de 16 canaux
-const uint CQ = C / 8u;              // uvec4 des canaux d'un pixel
-const uint HW = TW + 2u;             // colonnes de la fenêtre
-const uint HROWS = 2u * PAIRS + 2u;  // lignes de la fenêtre
-const uint PITCH = CQ + 1u;          // uvec4 d'un pixel de la fenêtre : C demis + 8 de décalage
-const uint FM = TW / 16u;            // tuiles de 16 pixels d'une ligne
-const uint FN = NT / CG;             // tuiles de 16 canaux de sortie d'un sous-groupe
-const uint PLANE = PAIRS * TW * C;   // demis d'un plan de sommes
+const uint C = KIRARI_WINO_CHANNELS;               // input and output channels
+const uint NT = C / 16u;             // tiles of 16 channels
+const uint CQ = C / 8u;              // uvec4 of a pixel's channels
+const uint HW = TW + 2u;             // columns of the window
+const uint HROWS = 2u * PAIRS + 2u;  // rows of the window
+const uint PITCH = CQ + 1u;          // uvec4 of a window pixel: C halves + 8 of offset
+const uint FM = TW / 16u;            // tiles of 16 pixels of a row
+const uint FN = NT / CG;             // tiles of 16 output channels of a subgroup
+const uint PLANE = PAIRS * TW * C;   // halves of a sum plane
 const uint HALO_Q = HROWS * HW * PITCH;
 #ifdef KIRARI_WINO_F32
-const uint SUMS_Q = PLANE;           // quatre plans de sommes en float, en uvec4
+const uint SUMS_Q = PLANE;           // four sum planes in float, as uvec4
 #else
-const uint SUMS_Q = PLANE / 2u;      // quatre plans de sommes, en uvec4
+const uint SUMS_Q = PLANE / 2u;      // four sum planes, as uvec4
 #endif
 const uint SCRATCH = HALO_Q > SUMS_Q ? HALO_Q : SUMS_Q;
 
@@ -77,10 +77,10 @@ KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;
 layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;
-layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE : [cin][cout], C × C
+layout(std430, binding = 6) readonly buffer GateW { float16_t w[]; } gate_w;  // GATE: [cin][cout], C × C
 layout(std430, binding = 7) readonly buffer GateB { float v[]; } gate_b;
 
-// La fenêtre, puis les quatre plans de sommes : la même mémoire, l'une après l'autre.
+// The window, then the four sum planes: the same memory, one after the other.
 shared uvec4 scratch[SCRATCH];
 
 #define WINO_A coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
@@ -90,7 +90,7 @@ shared uvec4 scratch[SCRATCH];
 #else
 #define WINO_C coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
 #endif
-// Une tuile de B, dans le sens de son rangement (le sens d'un coopMatLoad est une constante du module).
+// A tile of B, in the direction of its storage (the direction of a coopMatLoad is a module constant).
 #define KIRARI_LOAD_B(b, buf, at, stride)                                       \
   if (B_COLS == 1u) {                                                          \
     coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutColumnMajor);    \
@@ -98,14 +98,14 @@ shared uvec4 scratch[SCRATCH];
     coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutRowMajor);       \
   }
 
-// x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x).
+// x at pixel (y, x) and channel c, for the SPAN gate (output of the shape of x).
 float source_at(uint n, uint c, uint y, uint x) {
   uint e = ((n * HIN + y) * WIN + x) * CXP + c;
   vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
   return (e & 1u) == 0u ? h.x : h.y;
 }
 
-// Huit demis consécutifs (un uvec4), en float.
+// Eight consecutive halves (one uvec4), in float.
 void unpack8(uvec4 q, out float v[8]) {
   [[unroll]] for (uint k = 0u; k < 4u; ++k) {
     const vec2 h = unpackHalf2x16(q[k]);
@@ -114,7 +114,7 @@ void unpack8(uvec4 q, out float v[8]) {
   }
 }
 
-// Huit valeurs en float16 saturé (to_half de net_tensor.glsl), un uvec4.
+// Eight values in saturated float16 (to_half of net_tensor.glsl), one uvec4.
 uvec4 pack8(float v[8]) {
   uvec4 q;
   [[unroll]] for (uint k = 0u; k < 4u; ++k) {
@@ -125,10 +125,10 @@ uvec4 pack8(float v[8]) {
   return q;
 }
 
-// Les sommes du plan p dès l'indice e (multiple de 8) : huit canaux d'un pixel.
+// The sums of plane p from index e (a multiple of 8): eight channels of a pixel.
 void sums8(uint p, uint e, out float v[8]) {
 #ifdef KIRARI_WINO_F32
-  // Deux uvec4 de quatre floats ; e multiple de 8, donc q pair.
+  // Two uvec4 of four floats; e a multiple of 8, so q even.
   const uint q = (p * PLANE + e) / 4u;
   [[unroll]] for (uint k = 0u; k < 4u; ++k) {
     v[k] = uintBitsToFloat(scratch[q][k]);
@@ -139,8 +139,8 @@ void sums8(uint p, uint e, out float v[8]) {
 #endif
 }
 
-// Sortie et résiduel en float16 et en Nhwc16, ni DepthToSpace ni porte à source : l'épilogue lit et écrit
-// huit canaux d'un uvec4 (les lignes entières de store_output, nets/span/wino.cuh).
+// Output and residual in float16 and in Nhwc16, neither DepthToSpace nor gate with a source: the epilogue
+// reads and writes eight channels of a uvec4 (the whole rows of store_output, nets/span/wino.cuh).
 const bool WIDE_OUT = TY == 1u && LY == 1u && SPACE <= 1u;
 const bool WIDE_RES = TR == 1u && LR == 1u;
 
@@ -184,7 +184,8 @@ void main() {
       }
       [[unroll]] for (uint p = 0u; p < 4u; ++p) {
         [[unroll]] for (uint j = 0u; j < FN; ++j) {
-          // Tuile 16 × 16 des poids : [dx × 4 + p][k / 16][canaux de sortie / 16], en lignes (ou colonnes) de 16.
+          // 16 × 16 tile of the weights: [dx × 4 + p][k / 16][output channels / 16], in rows (or columns) of
+          // 16.
           const uint tile = ((dx * 4u + p) * NT + k / 16u) * NT + nc + j;
           WINO_B b;
           KIRARI_LOAD_B(b, weights.w, tile * 256u, 16u)
@@ -200,11 +201,11 @@ void main() {
       [[unroll]] for (uint j = 0u; j < FN; ++j) {
         WINO_C s = acc[(p * FM + m) * FN + j];
 #ifdef KIRARI_WINO_F32
-        // Plans de floats : quatre par uvec4, C / 4 uvec4 par pixel.
+        // Float planes: four per uvec4, C / 4 uvec4 per pixel.
         coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * C + (nc + j) * 16u) / 4u, C / 4u,
                      gl_CooperativeMatrixLayoutRowMajor);
 #else
-        // Une somme float16 qui a débordé est ±Inf : plafonnée comme dans net_conv_coopmat.glsl (B49-01).
+        // A float16 sum that overflowed is ±Inf: clamped as in net_conv_coopmat.glsl.
         for (int e = 0; e < s.length(); ++e) s[e] = clamp(s[e], float16_t(-60000.0), float16_t(60000.0));
         coopMatStore(s, scratch, (p * PLANE + (pair * TW + m * 16u) * C + (nc + j) * 16u) / 8u, CQ,
                      gl_CooperativeMatrixLayoutRowMajor);
@@ -240,8 +241,8 @@ void main() {
           v[c] *= source_at(n, co, y, ox) + (WIDE_RES ? r[c] : KIRARI_LOAD(res, TR, t_index(rd, n, co, y, ox)));
       }
       if (GATE == 1u) {
-        // La sortie de la 3 × 3, arrondie en float16 comme le tenseur qu'elle remplace, au plan de sa ligne
-        // (les plans 0 et 1, que ce fil vient de lire au même indice).
+        // The output of the 3 × 3, rounded to float16 like the tensor it replaces, at the plane of its row
+        // (planes 0 and 1, which this thread has just read at the same index).
         scratch[(line * PLANE + e) / 8u] = pack8(v);
       } else if (WIDE_OUT) {
         dst4.v[t_index(yd, n, c0, y, ox) / 8u] = pack8(v);
@@ -252,18 +253,18 @@ void main() {
     }
   }
 #ifndef KIRARI_WINO_F32
-  // Sommes en float : jamais de porte fondue (net/conv_cn_wino.cpp), les plans ne sont pas en float16.
+  // Sums in float: never a fused gate (net/conv_cn_wino.cpp), the planes are not in float16.
   if (GATE == 0u) return;
 
-  // Porte de fin de bloc de SPAN (le mode kGate des noyaux CUDA, nets/span/native.cuh) : la Conv 1 × 1
-  // suivante lit v dans la mémoire partagée, puis sortie = activation(W1·v + b1) × (v + r).
+  // SPAN's end-of-block gate (the kGate mode of the CUDA kernels, nets/span/native.cuh): the following 1 × 1
+  // Conv reads v in shared memory, then output = activation(W1·v + b1) × (v + r).
   barrier();
   WINO_C point[2u * FM * FN];
   [[unroll]] for (uint i = 0u; i < 2u * FM * FN; ++i) point[i] = WINO_C(0.0);
   [[unroll]] for (uint k = 0u; k < C; k += 16u) {
     [[unroll]] for (uint j = 0u; j < FN; ++j) {
       WINO_B b;
-      // En colonnes, la matrice de la porte est rangée par tuiles de 16 × 16 (matrix_weights_columns).
+      // In columns, the gate's matrix is stored by 16 × 16 tiles (matrix_weights_columns).
       if (B_COLS == 1u) {
         coopMatLoad(b, gate_w.w, (k / 16u * NT + nc + j) * 256u, 16u, gl_CooperativeMatrixLayoutColumnMajor);
       } else {
@@ -279,7 +280,7 @@ void main() {
       }
     }
   }
-  // Les plans 2 et 3 (sommes s2 et s3) ont été lus par tous avant la barrière.
+  // Planes 2 and 3 (sums s2 and s3) have been read by all before the barrier.
   [[unroll]] for (uint line = 0u; line < 2u; ++line) {
     [[unroll]] for (uint m = 0u; m < FM; ++m) {
       [[unroll]] for (uint j = 0u; j < FN; ++j) {

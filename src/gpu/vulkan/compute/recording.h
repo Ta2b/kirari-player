@@ -1,9 +1,8 @@
-// Enregistrement d'un command buffer réutilisable : écrit une fois par un Recorder (dispatchs,
-// remplissages, barrières entre eux), puis rejoué à chaque soumission (VkContext::submit).
-// Chaque exécution signale la valeur suivante du sémaphore timeline de l'enregistrement, et
-// la suivante l'attend côté GPU : deux exécutions ne se chevauchent jamais, sans attente hôte.
-// L'enregistrement possède ses tampons de travail et de constantes (ou les partage, ScratchShare) ; les
-// tampons et images liés par l'appelant doivent vivre aussi longtemps que lui.
+// Recording of a reusable command buffer: written once by a Recorder (dispatches, fills, barriers between
+// them), then replayed at each submission (VkContext::submit). Each execution signals the next value of the
+// recording's timeline semaphore, and the next one waits for it on the GPU: two executions never overlap,
+// without a host wait. The recording owns its work and constant buffers (or shares them, ScratchShare); the
+// buffers and images bound by the caller must live as long as it does.
 #pragma once
 
 #include <array>
@@ -35,33 +34,33 @@ class Recording {
   Recording& operator=(const Recording&) = delete;
   Recording(Recording&&) = delete;
   Recording& operator=(Recording&&) = delete;
-  // Attend la fin de la dernière exécution soumise avant de libérer quoi que ce soit.
+  // Waits for the end of the last submitted execution before freeing anything.
   ~Recording();
 
   const VkContext& context() const { return context_; }
   bool finished() const { return finished_; }
   std::uint32_t dispatches() const { return dispatches_; }
-  std::uint32_t barriers() const { return barriers_; }    // entre commandes dépendantes (hors la finale)
-  std::uint64_t submitted() const { return submitted_; }  // exécutions soumises
-  // Atteint quand la dernière exécution soumise s'achève ; valeur 0 avant la première.
+  std::uint32_t barriers() const { return barriers_; }    // between dependent commands (except the final one)
+  std::uint64_t submitted() const { return submitted_; }  // submitted executions
+  // Reached when the last submitted execution completes; value 0 before the first.
   TimelinePoint last_run() const { return runs_.at(submitted_); }
   const TimelineSemaphore& runs() const { return runs_; }
-  // Ce que l'enregistrement lit et écrit, pour l'ordre entre voies (gpu/lanes.h) : les VkBuffer
-  // liés (un binding readonly ne compte que comme lu), kImageAccess pour toute image. Un accès
-  // inconnu (Recorder::commands sans liste) : unknown_access, tout est à attendre.
+  // What the recording reads and writes, for the ordering between lanes (gpu/lanes.h): the bound VkBuffers (a
+  // readonly binding only counts as read), kImageAccess for any image. An unknown access (Recorder::commands
+  // without a list): unknown_access, everything must be waited for.
   static constexpr std::uintptr_t kImageAccess = 1;
   std::span<const std::uintptr_t> reads() const { return reads_; }
   std::span<const std::uintptr_t> writes() const { return writes_; }
   bool unknown_access() const { return unknown_access_; }
-  // La dernière exécution soumise est finie, ou aucune ne l'a été : constat, sans attente. Une
-  // exécution encore dans le lot du contexte (VkContext::enqueue) n'est pas finie.
+  // The last submitted execution is finished, or none was submitted: a check, without waiting. An execution
+  // still in the context's batch (VkContext::enqueue) is not finished.
   bool idle() const;
 
-  // Les mots de paramètre (l'instant d'un warp, d'un splat), dans l'ordre de Recorder::parameter :
-  // les noyaux les lisent à chaque exécution, et ils changent entre deux sans réenregistrement.
+  // The parameter words (the instant of a warp, of a splat), in the order of Recorder::parameter: the kernels
+  // read them at each execution, and they change between two without re-recording.
   std::span<const std::uint32_t> parameters() const { return parameters_; }
-  // Réécrit les mots ; seulement à l'arrêt (idle), sinon le GPU les lirait pendant qu'ils
-  // changent. Refus InputMismatch : autre nombre de mots, ou exécution en cours.
+  // Rewrites the words; only when stopped (idle), otherwise the GPU would read them while they change.
+  // Refusal InputMismatch: another number of words, or an execution in progress.
   Done set_parameters(std::span<const std::uint32_t> values);
 
  private:
@@ -76,9 +75,9 @@ class Recording {
   VkCommandPool pool_ = VK_NULL_HANDLE;
   VkCommandBuffer command_buffer_ = VK_NULL_HANDLE;
   std::vector<Buffer> owned_;
-  std::vector<std::shared_ptr<const Buffer>> shared_;  // tampons de travail d'un ScratchShare
+  std::vector<std::shared_ptr<const Buffer>> shared_;  // work buffers of a ScratchShare
   std::vector<std::uint32_t> parameters_;
-  std::vector<std::byte*> parameter_words_;  // la projection de chaque mot, dans owned_
+  std::vector<std::byte*> parameter_words_;  // the mapping of each word, in owned_
   std::uint32_t dispatches_ = 0;
   std::uint32_t barriers_ = 0;
   std::uint64_t submitted_ = 0;
@@ -88,10 +87,10 @@ class Recording {
   bool unknown_access_ = false;
 };
 
-// Enregistrements sortis d'un cache (éviction, tampon détruit) alors que le GPU exécute peut-être
-// encore le dernier : gardés jusqu'à leur arrêt (Recording::idle) au lieu d'une attente hôte à
-// l'éviction, puis libérés par collect(). Au-delà de kMaxRetired, le plus ancien est libéré tout de
-// suite (~Recording attend sa fin). Les tampons qu'ils lient doivent leur survivre, comme au cache.
+// Recordings out of a cache (eviction, destroyed buffer) while the GPU may still be running the last one:
+// kept until they stop (Recording::idle) instead of a host wait at eviction, then freed by collect(). Beyond
+// kMaxRetired, the oldest is freed at once (~Recording waits for its end). The buffers they bind must outlive
+// them, as with the cache.
 class RetiredRecordings {
  public:
   static constexpr std::size_t kMaxRetired = 32;
@@ -104,7 +103,7 @@ class RetiredRecordings {
   ~RetiredRecordings() = default;
 
   void retire(std::unique_ptr<Recording> recording);
-  // Libère ceux qui sont à l'arrêt : constat sur leur sémaphore, sans attente.
+  // Frees those that have stopped: a check on their semaphore, without waiting.
   void collect();
   std::size_t size() const { return recordings_.size(); }
 
@@ -112,21 +111,21 @@ class RetiredRecordings {
   std::vector<std::unique_ptr<Recording>> recordings_;
 };
 
-// Tampons de travail que des enregistrements d'une même opération se partagent (Recorder::share_scratch),
-// un par taille et par rang dans l'enregistrement, au lieu d'un jeu par enregistrement : l'ingestion d'une
-// image décodée lue en place s'enregistre une fois par image du lot du décodeur, et chacune gardait le sien
-// (en 4K réduite, environ 170 Mo). Sûr pour un travail qui ne survit pas à l'exécution (rien n'est relu
-// d'une exécution à l'autre ni par l'hôte) : sur une même file, la barrière finale d'un enregistrement
-// précède tout ce qui suit ; entre deux voies, l'ordre suit ce que chacun écrit (Recording::writes), le
-// tampon partagé compris. Un tampon vit tant qu'un enregistrement le lie.
+// Work buffers that recordings of the same operation share (Recorder::share_scratch), one per size and per
+// rank in the recording, instead of one set per recording: the ingestion of a decoded frame read in place is
+// recorded once per frame of the decoder's batch, and each kept its own (in downscaled 4K, about 170 MB).
+// Safe for work that does not outlive the execution (nothing is read back from one execution to the next or
+// by the host): on the same queue, the final barrier of a recording precedes everything that follows; between
+// two lanes, the order follows what each writes (Recording::writes), the shared buffer included. A buffer
+// lives as long as a recording binds it.
 class ScratchShare {
  public:
-  // Le tampon Device de bytes octets du rang rank, celui d'un autre enregistrement s'il vit encore.
-  // Refus : ceux de Buffer::create.
+  // The Device buffer of bytes bytes of rank rank, that of another recording if it is still alive. Refusal:
+  // those of Buffer::create.
   std::expected<std::shared_ptr<const Buffer>, Refusal> take(const VkContext& context,
                                                              MemoryAllocator& memory, VkDeviceSize bytes,
                                                              std::size_t rank);
-  // Tampons encore liés par un enregistrement.
+  // Buffers still bound by a recording.
   std::size_t buffers() const;
 
  private:
@@ -138,63 +137,59 @@ class ScratchShare {
   std::vector<Entry> entries_;
 };
 
-// Ce qu'un dispatch attend : ce qui le précède et touche l'un de ses tampons ou une image (une
-// barrière avant lui, seulement alors), ou rien (aucune barrière, même sur un tampon commun : il
-// n'écrit rien que le précédent lit ni ne lit ce qu'il écrit, comme les additions atomiques de
-// splats sur des sommes distinctes).
+// What a dispatch waits for: what precedes it and touches one of its buffers or an image (a barrier before
+// it, only then), or nothing (no barrier, even on a common buffer: it writes nothing the previous one reads
+// and does not read what it writes, like the atomic additions of splats onto distinct sums).
 enum class DispatchOrder : std::uint8_t { AfterPrevious, BesidePrevious };
 
 class Recorder {
  public:
-  // Refus : ceux de DescriptorArena::create, VulkanCallFailed.
+  // Refusal: those of DescriptorArena::create, VulkanCallFailed.
   static std::expected<Recorder, Refusal> begin(VkContext& context, MemoryAllocator& memory,
                                                 DescriptorLimits limits = {});
 
   VkContext& context() const { return *context_; }
   MemoryAllocator& memory() const { return *memory_; }
 
-  // Tampon de travail possédé par l'enregistrement, ou pris au ScratchShare donné (share_scratch) pour un
-  // tampon Device.
+  // Work buffer owned by the recording, or taken from the given ScratchShare (share_scratch) for a Device
+  // buffer.
   std::expected<BufferView, Refusal> scratch(VkDeviceSize bytes, MemoryUse use = MemoryUse::Device);
-  // Les tampons de travail Device suivants viennent de share, qui doit survivre à l'enregistrement ; nul :
-  // possédés par l'enregistrement seul.
+  // The following Device work buffers come from share, which must outlive the recording; null: owned by the
+  // recording alone.
   void share_scratch(ScratchShare* share) { share_ = share; }
-  // Données de l'hôte figées dans l'enregistrement (tables de poids) : un tampon Upload rempli
-  // maintenant, lu à chaque exécution.
+  // Host data frozen into the recording (weight tables): an Upload buffer filled now, read at each execution.
   std::expected<BufferView, Refusal> constants(std::span<const std::byte> bytes);
-  // Un mot de paramètre, value d'abord : un tampon Upload de 4 octets que les noyaux lisent à
-  // chaque exécution et que Recording::set_parameters réécrit entre deux. Ce qui ne change que
-  // lui (l'instant t) ne demande ainsi pas d'enregistrement neuf.
+  // A parameter word, value first: a 4-byte Upload buffer that the kernels read at each execution and that
+  // Recording::set_parameters rewrites between two. What only changes it (the instant t) thus does not need a
+  // new recording.
   std::expected<BufferView, Refusal> parameter(std::uint32_t value);
 
-  // Un dispatch, après une barrière sur tout ce qui le précède dans l'enregistrement si une
-  // commande depuis la dernière barrière a touché l'un de ses tampons (une plage qui recouvre
-  // l'une des siennes, l'une des deux écrite : un binding readonly du shader ne compte que comme lu) ou
-  // une image (order
-  // AfterPrevious) ; sans barrière, à côté du précédent (BesidePrevious). images : les vues de
-  // stockage du pipeline, puis ses vues échantillonnées. Refus :
-  // InputMismatch (nombre de tampons, d'images ou d'octets de push différent du pipeline ; vue
-  // vide, mal alignée ou trop grande), FeatureUnavailable (groupes au-delà des limites),
-  // GpuMemoryExhausted (pools de descripteurs pleins, DescriptorArena::kMaxPools).
+  // A dispatch, after a barrier on everything before it in the recording if a command since the last barrier
+  // has touched one of its buffers (a range that overlaps one of its own, one of the two written: a readonly
+  // binding of the shader only counts as read) or an image (order AfterPrevious); without a barrier, beside
+  // the previous one (BesidePrevious). images: the pipeline's storage views, then its sampled views. Refusal:
+  // InputMismatch (number of buffers, images or push bytes different from the pipeline; empty, misaligned or
+  // too large view), FeatureUnavailable (groups beyond the limits), GpuMemoryExhausted (descriptor pools
+  // full, DescriptorArena::kMaxPools).
   Done dispatch(const Pipeline& pipeline, std::span<const BufferView> buffers,
                 std::span<const VkImageView> images, std::span<const std::byte> push,
                 std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious);
 
-  // Remplit la vue de value à chaque exécution (offset et taille multiples de 4), après une
-  // barrière si une commande depuis la dernière a touché la plage.
+  // Fills the view with value at each execution (offset and size multiples of 4), after a barrier if a
+  // command since the last one has touched the range.
   Done fill(const BufferView& view, std::uint32_t value);
 
-  // Commandes écrites par l'appelant avec ses propres fonctions (copies, horodatages), après
-  // une barrière sur tout ce qui précède ; ce qui suit les attend aussi (leurs accès sont
-  // inconnus : la commande suivante a sa barrière). Refus InputMismatch : déjà terminé.
+  // Commands written by the caller with its own functions (copies, timestamps), after a barrier on everything
+  // before; what follows waits for them too (their accesses are unknown: the next command has its barrier).
+  // Refusal InputMismatch: already ended.
   Done commands(const std::function<void(VkCommandBuffer)>& record);
-  // Le même, quand l'appelant sait ce que ses commandes écrivent (writes, et les images si
-  // images) : l'ordre entre voies n'attend alors que ce qui les touche.
+  // The same, when the caller knows what its commands write (writes, and the images if images): the ordering
+  // between lanes then only waits for what touches them.
   Done commands(const std::function<void(VkCommandBuffer)>& record, std::span<const BufferView> writes,
                 bool images);
 
-  // Barrière finale vers l'hôte et les transferts, puis vkEndCommandBuffer. Le Recorder est
-  // ensuite vide. Refus InputMismatch : déjà terminé.
+  // Final barrier towards the host and the transfers, then vkEndCommandBuffer. The Recorder is then empty.
+  // Refusal InputMismatch: already ended.
   std::expected<std::unique_ptr<Recording>, Refusal> finish();
 
  private:
@@ -207,25 +202,24 @@ class Recorder {
     bool write = true;
   };
   Done open() const;
-  // Une commande depuis la dernière barrière a écrit l'une de ces vues, ou l'a touchée si celle-ci est
-  // écrite (writes : bit i pour la vue i ; tout écrit par défaut), ou une image si images.
+  // A command since the last barrier has written one of these views, or touched it if it is written (writes:
+  // bit i for view i; all written by default), or an image if images.
   bool depends(std::span<const BufferView> buffers, bool images,
                std::uint64_t writes = ~std::uint64_t{0}) const;
   void touch(std::span<const BufferView> buffers, bool images, std::uint64_t writes = ~std::uint64_t{0});
-  // Barrière mémoire sur tout ce qui précède, s'il reste quelque chose de touché.
+  // Memory barrier on everything before, if something touched remains.
   void barrier();
   Done check_view(const BufferView& view, std::string_view what) const;
 
   VkContext* context_;
   MemoryAllocator* memory_;
   std::unique_ptr<Recording> recording_;
-  // Ce que les commandes ont touché depuis la dernière barrière : la suivante n'en pose une que
-  // si elle en dépend.
+  // What the commands have touched since the last barrier: the next one only places one if it depends on it.
   std::vector<Touched> touched_;
   bool touched_images_ = false;
-  bool touched_all_ = false;  // commands() : accès inconnus
+  bool touched_all_ = false;  // commands(): unknown accesses
   ScratchShare* share_ = nullptr;
-  std::size_t shared_rank_ = 0;  // rang du prochain tampon partagé
+  std::size_t shared_rank_ = 0;  // rank of the next shared buffer
 };
 
 }  // namespace kirari::gpu::vk

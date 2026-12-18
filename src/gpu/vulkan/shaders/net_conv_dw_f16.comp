@@ -1,5 +1,5 @@
 #version 450
-// Conv par canal (net_conv.glsl, KIRARI_CONV_DW), sommes en float.
+// Per-channel Conv (net_conv.glsl, KIRARI_CONV_DW), sums in float.
 #extension GL_GOOGLE_include_directive : require
 #define KIRARI_NET_F16
 #define KIRARI_CONV_DW

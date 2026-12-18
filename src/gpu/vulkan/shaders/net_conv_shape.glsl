@@ -1,5 +1,5 @@
-// Forme d'une Conv en constantes de spécialisation 0 à 29 (lower_detail.h, conv_constants) : commune à toutes
-// les variantes de Conv ; chacune déclare ses propres constantes à partir de 30 (31 : taille du groupe).
+// Shape of a Conv as specialization constants 0 to 29 (lower_detail.h, conv_constants): shared by all Conv
+// variants; each declares its own constants from 30 on (31: the group size).
 layout(constant_id = 0) const uint TX = 0;
 layout(constant_id = 1) const uint TY = 0;
 layout(constant_id = 2) const uint TR = 0;

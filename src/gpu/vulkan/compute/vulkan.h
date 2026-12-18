@@ -1,6 +1,6 @@
-// En-têtes Vulkan sans prototypes : aucune fonction n'est liée, chaque appel passe par les
-// tables de functions.h, remplies depuis un vkGetInstanceProcAddr. La cible kirari::vk_compute
-// définit VK_NO_PROTOTYPES pour tous ceux qui l'incluent.
+// Vulkan headers without prototypes: no function is linked, each call goes through the tables of functions.h,
+// filled from a vkGetInstanceProcAddr. The kirari::vk_compute target defines VK_NO_PROTOTYPES for everyone
+// who includes it.
 #pragma once
 
 #ifndef VK_NO_PROTOTYPES
@@ -13,14 +13,13 @@
 
 namespace kirari::gpu::vk {
 
-// UUID d'un appareil (VkPhysicalDeviceIDProperties::deviceUUID), le même type que
-// gpu::DeviceUuid : le backend le compare à pl_gpu.uuid pour rendre son DeviceMatch.
+// UUID of a device (VkPhysicalDeviceIDProperties::deviceUUID), the same type as gpu::DeviceUuid: the backend
+// compares it with pl_gpu.uuid to return its DeviceMatch.
 using DeviceUuid = std::array<std::uint8_t, VK_UUID_SIZE>;
 
-// Version minimale de l'instance et de l'appareil : timeline semaphores et stockage 16 bits
-// sont du cœur en 1.2, comme pour libplacebo (PL_VK_MIN_VERSION). cmake/KirariSpirv.cmake et
-// tools/ci/check-shaders.sh lisent cette ligne pour la cible des shaders (vulkan1.N) : en garder
-// la forme « kMinApiVersion = VK_API_VERSION_1_N; ».
+// Minimum version of the instance and the device: timeline semaphores and 16-bit storage are core in 1.2, as
+// for libplacebo (PL_VK_MIN_VERSION). cmake/KirariSpirv.cmake and tools/ci/check-shaders.sh read this line
+// for the shaders' target (vulkan1.N): keep its form "kMinApiVersion = VK_API_VERSION_1_N;".
 inline constexpr std::uint32_t kMinApiVersion = VK_API_VERSION_1_2;
 
 }  // namespace kirari::gpu::vk

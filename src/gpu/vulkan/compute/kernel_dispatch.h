@@ -1,6 +1,6 @@
-// Interne aux noyaux de KernelRunner : blocs push_constant de chaque shader (même ordre, mêmes
-// types que leur bloc GLSL), constantes de spécialisation des formats YUV, tables de poids
-// figées dans l'enregistrement, et lancement d'un shader nommé. Inclus par les .cpp seulement.
+// Internal to the KernelRunner kernels: push_constant blocks of each shader (same order, same types as their
+// GLSL block), specialization constants of the YUV formats, weight tables frozen into the recording, and the
+// launch of a named shader. Included by the .cpp files only.
 #pragma once
 
 #include <array>
@@ -19,7 +19,7 @@
 
 namespace kirari::gpu::vk::detail {
 
-// Groupes 16 × 16 de tous les shaders, sauf block_diff (un groupe par bloc).
+// 16 × 16 groups for all shaders, except block_diff (one group per block).
 inline constexpr std::uint32_t kGroup = 16;
 
 constexpr std::uint32_t groups_for(std::uint32_t n, std::uint32_t group = kGroup) {
@@ -39,7 +39,7 @@ struct ChromaPush {
   std::uint32_t cr_pitch;
   std::uint32_t width;
   std::uint32_t rows;
-  std::uint32_t out;  // ingest : colonnes de sortie ; sortie : lignes de chroma
+  std::uint32_t out;  // ingest: output columns; output: chroma rows
   std::uint32_t taps;
 };
 
@@ -55,7 +55,7 @@ struct PlanesPush {
   std::uint32_t height;
 };
 
-// resample_h (src_width, dst_width, rows, taps) et resample_v (width, src_rows, dst_rows, taps).
+// resample_h (src_width, dst_width, rows, taps) and resample_v (width, src_rows, dst_rows, taps).
 struct ResamplePush {
   std::uint32_t a;
   std::uint32_t b;
@@ -92,12 +92,12 @@ struct RgbWindowPush {
   float fill;
 };
 
-// L'instant de rife_constants et warp_blend n'est pas dans leur push :
-// c'est un mot de paramètre (Recorder::parameter), lié après leurs tampons.
+// The instant of rife_constants and warp_blend is not in their push: it is a parameter word
+// (Recorder::parameter), bound after their buffers.
 struct RifeConstantsPush {
   std::uint32_t width;
   std::uint32_t height;
-  std::uint32_t planes;  // 11, ou 7 : l'instant seul (v2, ou rife_time)
+  std::uint32_t planes;  // 11, or 7: the instant alone (v2, or rife_time)
 };
 
 struct WarpPush {
@@ -142,8 +142,8 @@ struct RifeFramesPush {
   std::uint32_t replicate;
 };
 
-// gmfss_splat (planes : ceux de la source) et gmfss_normalize (ceux de la sortie). L'instant de gmfss_splat
-// et de gmfss_time est un mot de paramètre.
+// gmfss_splat (planes: those of the source) and gmfss_normalize (those of the output). The instant of
+// gmfss_splat and gmfss_time is a parameter word.
 struct GmfssSplatPush {
   std::uint32_t width;
   std::uint32_t height;
@@ -191,16 +191,16 @@ static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 12 && sizeo
 static_assert(sizeof(WarpPush) == 48 && sizeof(TransferPush) == 32 && sizeof(PairPush) == 24);
 static_assert(sizeof(PanPush) == 8 && sizeof(GmfssSplatPush) == 12 && sizeof(GmfssTimePush) == 4);
 
-// Constantes 0 à 5 de yuv.glsl : format, matrice, plage, octets par échantillon, chroma
-// entrelacée, chroma 4:2:0, tirées de kernels::info.
+// Constants 0 to 5 of yuv.glsl: format, matrix, range, bytes per sample, interleaved chroma, 4:2:0 chroma,
+// taken from kernels::info.
 std::array<std::uint32_t, 6> yuv_constants(kernels::Format format, kernels::Matrix matrix,
                                            kernels::Range range);
 
-// Énumérations connues : InputMismatch sinon.
+// Known enumerations: InputMismatch otherwise.
 Done check_color(const ColorSpec& color);
 Done check_filter(kernels::Filter filter);
 
-// Une table de poids figée dans l'enregistrement.
+// A weight table frozen into the recording.
 struct WeightViews {
   BufferView start;
   BufferView weights;
@@ -208,15 +208,15 @@ struct WeightViews {
 };
 std::expected<WeightViews, Refusal> record_weights(Recorder& recorder, const WeightTable& table);
 
-// Lance le shader nommé, dans sa variante « _f16 » si variant vaut F16. subgroup_size : la taille de
-// sous-groupe exigée (PipelineDesc), 0 pour celle du pilote.
+// Launches the named shader, in its "_f16" variant if variant is F16. subgroup_size: the required subgroup
+// size (PipelineDesc), 0 for the driver's.
 Done run(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
          std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
          std::span<const VkImageView> images, std::span<const std::byte> push,
          std::array<std::uint32_t, 3> groups, DispatchOrder order = DispatchOrder::AfterPrevious,
          std::uint32_t subgroup_size = 0);
-// Comme run, pour un shader qui lit des images échantillonnées (les plans d'une image décodée) :
-// aucune image de stockage, sampled aux bindings qui suivent les tampons.
+// Like run, for a shader that reads sampled images (the planes of a decoded frame): no storage image, sampled
+// at the bindings that follow the buffers.
 Done run_planes(PipelineCache& pipelines, Recorder& recorder, std::string_view shader, Precision variant,
                 std::span<const std::uint32_t> constants, std::span<const BufferView> buffers,
                 std::span<const VkImageView> sampled, std::span<const std::byte> push,

@@ -1,5 +1,5 @@
-// Rééchantillonnage séparable : tables de poids de l'hôte identiques à la référence, passes GPU
-// contre ref::resize en float et en float16, bords en miroir et refus.
+// Separable resampling: host weight tables identical to the reference, GPU passes against ref::resize in
+// float and in float16, mirrored edges and refusals.
 #include "kernels/ref/resample.h"
 
 #include <array>
@@ -88,7 +88,7 @@ TEST_CASE("rééchantillonnage : Spline36, bilinéaire et Area contre la référ
 
 TEST_CASE("rééchantillonnage : bords en miroir sur de petites images", "[vk_compute][resample]") {
   Rig rig = make_rig();
-  // 2 × 2 vers 8 × 8 : chaque prise de Spline36 sort de l'image et revient par le miroir.
+  // 2 × 2 to 8 × 8: each Spline36 tap goes out of the frame and comes back through the mirror.
   check_resize(rig, 2, 2, 8, 8, k::Filter::Spline36, Precision::F32, Precision::F32);
   check_resize(rig, 2, 2, 6, 4, k::Filter::Bilinear, Precision::F32, Precision::F32);
   check_resize(rig, 8, 8, 2, 2, k::Filter::Spline36, Precision::F32, Precision::F32);
@@ -121,7 +121,7 @@ TEST_CASE("rééchantillonnage : tailles impaires et plans hors contrat refusés
   require_refusal(rig.kernels().resize(r, even.view, big.view, static_cast<k::Filter>(5)),
                   RefusalCode::InputMismatch);
   CHECK(require_value(r.finish())->dispatches() == 0);
-  // Un seul plan se rééchantillonne aussi.
+  // A single plane is resampled too.
   const std::array plane{synthetic_plane(22, 14, 3, 0.0F, 1.0F)};
   TensorBuffer src = upload_planes(rig, plane, Precision::F32);
   TensorBuffer dst = tensor_target(rig, 44, 28, 1, Precision::F32);

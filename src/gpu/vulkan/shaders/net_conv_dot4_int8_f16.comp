@@ -1,12 +1,12 @@
 #version 450
-// Conv 2D INT8 par produits scalaires de quatre octets (VK_KHR_shader_integer_dot_product, Vulkan 1.3), pour
-// les cartes sans matrices coopératives qui les accélèrent : RDNA 1 et 2 (sauf Navi 10), GTX 16, Pascal. Même
-// Conv que net_conv_coopmat_int8.glsl (entrée float16 en Nhwc16 divisée par IN_Q et arrondie à l'entier
-// saturé, poids entiers et échelle par canal, sommes entières exactes, même épilogue), sans tuiles : chaque
-// invocation calcule PIX pixels voisins d'une ligne pour un bloc de 16 canaux de sortie. Les poids sont
-// rangés par l'hôte en [prise][16 canaux d'entrée][canal de sortie][16 octets] (net/conv_dot4.cpp,
-// dot4_weights), un uvec4 par canal de sortie et par paquet de 16 canaux d'entrée, identique pour tout le
-// groupe de travail. Référence : lower/op_window.cpp (eval_conv).
+// INT8 2D Conv through dot products of four bytes (VK_KHR_shader_integer_dot_product, Vulkan 1.3), for the
+// cards without cooperative matrices that accelerate them: RDNA 1 and 2 (except Navi 10), GTX 16, Pascal.
+// Same Conv as net_conv_coopmat_int8.glsl (float16 input in Nhwc16 divided by IN_Q and rounded to the
+// saturated integer, integer weights and per-channel scale, exact integer sums, same epilogue), without
+// tiles: each invocation computes PIX neighbouring pixels of a row for a block of 16 output channels. The
+// weights are stored by the host as [tap][16 input channels][output channel][16 bytes] (net/conv_dot4.cpp,
+// dot4_weights), one uvec4 per output channel and per package of 16 input channels, identical for the whole
+// workgroup. Reference: lower/op_window.cpp (eval_conv).
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_spirv_intrinsics : require
 #define KIRARI_NET_F16
@@ -17,14 +17,14 @@ layout(local_size_x_id = 31) in;
 
 #include "net_conv_shape.glsl"
 layout(constant_id = 30) const uint PIX = 1;
-layout(constant_id = 32) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
-layout(constant_id = 33) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
-layout(constant_id = 34) const float IN_Q = 1.0;    // échelle de l'entrée (> 0, toujours)
-layout(constant_id = 35) const float OUT_Q = 0.0;   // > 0 : résultat arrondi à la grille INT8
+layout(constant_id = 32) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
+layout(constant_id = 33) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
+layout(constant_id = 34) const float IN_Q = 1.0;    // scale of the input (> 0, always)
+layout(constant_id = 35) const float OUT_Q = 0.0;   // > 0: result rounded to the INT8 grid
 
 const uint NT = (COUT + 15u) / 16u;
 const uint NP = NT * 16u;
-const uint CSTEPS = (CIN + 15u) / 16u;  // paquets de 16 canaux d'entrée par prise
+const uint CSTEPS = (CIN + 15u) / 16u;  // packages of 16 input channels per tap
 
 layout(std430, binding = 0) readonly buffer Source {
   uvec4 v[];
@@ -49,14 +49,14 @@ layout(std430, binding = 5) writeonly buffer DestinationQ {
 }
 dst_q;  // quatre float16
 
-// OpSDot (SPV_KHR_integer_dot_product) sur quatre octets signés rangés dans un mot : format
-// PackedVectorFormat 4x8Bit (0), capacités DotProduct et DotProductInput4x8BitPacked. Par les intrinsèques
-// SPIR-V, que tout glslang connaît, plutôt que GL_EXT_integer_dot_product, absent des glslc d'Ubuntu.
+// OpSDot (SPV_KHR_integer_dot_product) on four signed bytes packed in a word: PackedVectorFormat 4x8Bit (0),
+// capabilities DotProduct and DotProductInput4x8BitPacked. Through the SPIR-V intrinsics, which every glslang
+// knows, rather than GL_EXT_integer_dot_product, missing from Ubuntu's glslc.
 spirv_instruction(extensions = ["SPV_KHR_integer_dot_product"], capabilities = [ 6019, 6018 ],
                   id = 4450) int sdot4(int a, int b, spirv_literal int packed_format);
 
-// Les demi-flottants d'un uvec4 (huit canaux) divisés par IN_Q, ceux d'indice ≥ valid nuls, en octets INT8
-// (complément à deux) : deux mots de quatre octets.
+// The half-floats of a uvec4 (eight channels) divided by IN_Q, those of index ≥ valid zero, as INT8 bytes
+// (two's complement): two words of four bytes.
 uvec2 quantize8(uvec4 v, uint valid) {
   uvec2 bytes = uvec2(0u);
   for (uint k = 0u; k < 4u; ++k) {
@@ -68,7 +68,7 @@ uvec2 quantize8(uvec4 v, uint valid) {
   return bytes;
 }
 
-// x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x), non arrondi.
+// x at pixel (y, x) and channel c, for the SPAN gate (output of the shape of x), not rounded.
 float source_at(uint n, uint c, uint y, uint x) {
   uint e = ((n * HIN + y) * WIN + x) * CXP + c;
   vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
@@ -104,7 +104,7 @@ void main() {
       uint tap = ky * KW + kx;
       for (uint cs = 0u; cs < CSTEPS; ++cs) {
         uint c = cs * 16u;
-        // Les 16 canaux de chaque pixel en quatre mots de quatre octets.
+        // The 16 channels of each pixel in four words of four bytes.
         uvec4 a[PIX];
         for (uint p = 0u; p < PIX; ++p) {
           a[p] = uvec4(0u);
@@ -126,7 +126,7 @@ void main() {
     }
   }
 
-  // Sortie float16 en Nhwc16 sans DepthToSpace fondu : chaque quad entier en une écriture de 8 octets.
+  // float16 output in Nhwc16 without fused DepthToSpace: each whole quad in one 8-byte write.
   const bool wide = TY == 1u && LY == 1u && SPACE <= 1u;
   for (uint p = 0u; p < PIX; ++p) {
     uint ox = ox0 + p;

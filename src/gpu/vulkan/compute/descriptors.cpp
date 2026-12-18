@@ -80,8 +80,8 @@ DescriptorArena::~DescriptorArena() {
 }
 
 void DescriptorArena::destroy() {
-  // Les ensembles disparaissent avec leurs pools, sauf sous un GPU bloqué, qui les lit peut-être
-  // encore (VkContext::settle).
+  // The sets disappear with their pools, except under a stuck GPU, which may still be reading them
+  // (VkContext::settle).
   if (context_ != nullptr && !context_->stalled()) {
     for (const VkDescriptorPool pool : pools_)
       context_->fn().vkDestroyDescriptorPool(context_->device(), pool, nullptr);

@@ -1,30 +1,26 @@
-// Conv 2D par matrices coopératives (VK_KHR_cooperative_matrix), en produit implicite : M = les
-// pixels de sortie, N = les canaux de sortie arrondis à 16, K = kh × kw × cinp (cinp : canaux
-// d'entrée rangés en Nhwc16). Chaque sous-groupe calcule TM tuiles de 16 pixels pour toutes les
-// tuiles de 16 canaux ; un groupe de travail de WG invocations en compte WG / SGS. Le produit
-// avance par étapes : une prise (ky, kx) et un paquet de KC canaux (KC divise cinp). La matrice A
-// de l'étape (KC canaux de BM pixels, nuls hors de l'image et au-delà de cin) est copiée en
-// mémoire partagée, en double tampon : la copie de l'étape suivante part avant les produits de
-// l'étape courante, une seule barrière par étape. Les lignes de A sont espacées de KC / 8 + 1
-// uvec4 dès KC = 32, contre les conflits de bancs. B (KC × Np, poids rangés par net/weights.cpp,
-// matrix_weights) est lue dans le tampon, ou copiée elle aussi en mémoire partagée et en double
-// tampon (SHARED_B, au choix de l'autotuner). Avec KIRARI_COOPMAT_TILED_B (modules « _tb »), B est
-// rangée par tuiles de 16 × 16 contiguës (matrix_weights_tiled) : chaque coopMatLoad de B lit 512
-// octets d'un bloc au lieu de 16 lignes de 32 octets au pas Np. Avec B_COLS, chaque tuile est en plus rangée
-// en colonnes (matrix_weights_columns) et lue ainsi : sur RDNA 3, où chaque voie d'un WMMA tient une colonne de
-// B, ses 16 demis sont contigus et se lisent en deux fois 16 octets au lieu de 16 lectures de 2 octets
-// (RADV, ACO). Produits en float16, sommes en float. L'épilogue
-// (biais, résiduel, activation, porte de SPAN quand RESIDUAL = 2) passe tuile par tuile par la
-// mémoire partagée, puis écrit la sortie dans sa disposition et son type, à sa place après le
-// DepthToSpace fondu quand SPACE > 1. Avec DIRECT_EPI (sommes en float seulement), une tuile
-// pleine reste en registres : les sommes partent du biais, le résiduel s'y ajoute par un produit
-// avec l'identité (rangée après le biais), l'activation se fait élément par élément et la tuile
-// float16 s'écrit d'un coopMatStore ; la dernière tuile, incomplète, reprend le chemin par la
-// mémoire partagée. Entrée float16 en Nhwc16 exigée (l'hôte ne propose cette variante qu'alors).
-// Avec SPLIT > 1 (découpe de K, pour les petites images où la grille ne remplit pas l'appareil), chaque
-// groupe ne parcourt qu'une tranche des étapes et écrit ses sommes brutes dans le tampon de travail ;
-// net_conv_reduce les ajoute et applique l'épilogue, comme pour la Conv directe découpée.
-// Référence : lower/op_window.cpp (eval_conv).
+// 2D Conv through cooperative matrices (VK_KHR_cooperative_matrix), as an implicit product: M = the output
+// pixels, N = the output channels rounded to 16, K = kh × kw × cinp (cinp: input channels stored in Nhwc16).
+// Each subgroup computes TM tiles of 16 pixels for all the tiles of 16 channels; a workgroup of WG
+// invocations holds WG / SGS of them. The product advances in steps: one tap (ky, kx) and one package of KC
+// channels (KC divides cinp). The step's matrix A (KC channels of BM pixels, zero outside the frame and
+// beyond cin) is copied into shared memory, double-buffered: the copy for the next step starts before the
+// products of the current step, a single barrier per step. The rows of A are spaced by KC / 8 + 1 uvec4 from
+// KC = 32, against bank conflicts. B (KC × Np, weights stored by net/weights.cpp, matrix_weights) is read
+// from the buffer, or also copied into shared memory and double-buffered (SHARED_B, at the autotuner's
+// choice). With KIRARI_COOPMAT_TILED_B ("_tb" modules), B is stored as contiguous 16 × 16 tiles
+// (matrix_weights_tiled): each coopMatLoad of B reads 512 bytes in one block instead of 16 rows of 32 bytes
+// with pitch Np. With B_COLS, each tile is also stored in columns (matrix_weights_columns) and read that way:
+// on RDNA 3, where each lane of a WMMA holds a column of B, its 16 halves are contiguous and read in two
+// 16-byte reads instead of 16 reads of 2 bytes (RADV, ACO). Products in float16, sums in float. The epilogue
+// (bias, residual, activation, SPAN gate when RESIDUAL = 2) goes tile by tile through shared memory, then
+// writes the output in its layout and type, in its place after the fused DepthToSpace when SPACE > 1. With
+// DIRECT_EPI (float sums only), a full tile stays in registers: the sums start from the bias, the residual is
+// added to them by a product with the identity (stored after the bias), the activation is done element by
+// element and the float16 tile is written with one coopMatStore; the last, incomplete tile takes the path
+// through shared memory again. float16 input in Nhwc16 required (the host only offers this variant then).
+// With SPLIT > 1 (split of K, for small frames where the grid does not fill the device), each group only goes
+// through one slice of the steps and writes its raw sums into the work buffer; net_conv_reduce adds them and
+// applies the epilogue, as for the split direct Conv. Reference: lower/op_window.cpp (eval_conv).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -33,17 +29,17 @@
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 
-// Variante « _acc16 » (KIRARI_COOPMAT_ACC16) : sommes en float16, quand le pilote annonce ces
-// tuiles ; les GeForce les calculent deux fois plus vite que les sommes en float.
+// "_acc16" variant (KIRARI_COOPMAT_ACC16): sums in float16, when the driver advertises these tiles; GeForce
+// cards compute them twice as fast as float sums.
 #ifdef KIRARI_COOPMAT_ACC16
 #define ACC_T float16_t
 #else
 #define ACC_T float
 #endif
 
-// Variante « _m8 » (KIRARI_COOPMAT_M8) : tuiles de 8 pixels, celles des XMX d'Intel Xe2 (8 × 16 × 16, f16 → f32) :
-// A de 8 × 16, sommes de 8 × 16, B de 16 × 16 rangée comme ailleurs. Sommes en float, ni HALO ni DIRECT_EPI : le
-// module ne déclare que les types de cette tuile. L'hôte exige des sous-groupes de 16 (net/conv_m8.cpp).
+// "_m8" variant (KIRARI_COOPMAT_M8): tiles of 8 pixels, those of Intel Xe2's XMX (8 × 16 × 16, f16 → f32): A
+// of 8 × 16, sums of 8 × 16, B of 16 × 16 stored as elsewhere. Sums in float, neither HALO nor DIRECT_EPI:
+// the module only declares the types of this tile. The host requires subgroups of 16 (net/conv_m8.cpp).
 #ifdef KIRARI_COOPMAT_M8
 #ifdef KIRARI_COOPMAT_ACC16
 #error "KIRARI_COOPMAT_M8 : sommes en float seulement"
@@ -53,10 +49,10 @@
 #define KIRARI_TILE_M 16
 #endif
 
-// Modules « _tb » (KIRARI_COOPMAT_TILED_B) : poids rangés par tuiles de 16 × 16 (net/weights.h,
-// matrix_weights_tiled). La tuile (k / 16, j) commence à k × NP + j × 256 demis, au même endroit que
-// les 16 lignes de K qui la portent dans le rangement en matrice : la copie de SHARED_B ne change pas,
-// seuls l'indice et le pas des lectures de B changent.
+// "_tb" modules (KIRARI_COOPMAT_TILED_B): weights stored by 16 × 16 tiles (net/weights.h,
+// matrix_weights_tiled). Tile (k / 16, j) starts at k × NP + j × 256 halves, at the same place as the 16 rows
+// of K that carry it in the matrix layout: the SHARED_B copy does not change, only the index and the pitch of
+// the reads of B change.
 #ifdef KIRARI_COOPMAT_TILED_B
 #ifdef KIRARI_COOPMAT_M8
 #error "KIRARI_COOPMAT_TILED_B : tuiles 16 × 16 × 16 seulement"
@@ -72,70 +68,69 @@ layout(local_size_x_id = 31) in;
 layout(constant_id = 30) const uint TM = 2;
 layout(constant_id = 32) const uint SGS = 32;
 layout(constant_id = 33) const uint KC = 16;
-layout(constant_id = 34) const uint SPACE = 0;      // DepthToSpace fondu : blocs de SPACE × SPACE
-layout(constant_id = 35) const uint SPACE_CRD = 0;  // 1 : ordre CRD, 0 : DCR
-layout(constant_id = 36) const uint SHARED_B = 0;   // 1 : B de l'étape en mémoire partagée, comme A
-// 1 : épilogue en registres (au choix de l'autotuner) ; l'hôte ne le propose que pour une sortie
-// float16 en Nhwc16 sans DepthToSpace ni porte, un résiduel float16 en Nhwc16, pas de PRelu, et
-// COUT multiple de 16. Le biais est alors rangé en 16 lignes identiques de NP floats, suivies
-// de l'identité 16 × 16 en float16.
+layout(constant_id = 34) const uint SPACE = 0;      // fused DepthToSpace: blocks of SPACE × SPACE
+layout(constant_id = 35) const uint SPACE_CRD = 0;  // 1: CRD order, 0: DCR
+layout(constant_id = 36) const uint SHARED_B = 0;   // 1: the step's B in shared memory, like A
+// 1: epilogue in registers (at the autotuner's choice); the host only offers it for a float16 output in
+// Nhwc16 without DepthToSpace or gate, a float16 residual in Nhwc16, no PRelu, and COUT a multiple of 16. The
+// bias is then stored as 16 identical rows of NP floats, followed by the 16 × 16 identity in float16.
 layout(constant_id = 37) const uint DIRECT_EPI = 0;
-// 1 : tuiles 2D avec halo (V5, au choix de l'autotuner, pas 1 ou 2 et SHARED_B = 0 exigés). Un groupe
-// couvre SUBGROUPS × TM lignes de 16 pixels ; pour chaque paquet de KC canaux, la fenêtre de ces
-// lignes et de leur halo ((KH − 1) × DH lignes, (KW − 1) × DW colonnes, au pas de la Conv) est copiée une
-// fois en mémoire partagée, puis les KH × KW prises y lisent leurs tuiles A décalées, au lieu d'une
-// copie par prise. En pas 2, chaque ligne de la fenêtre est rangée colonnes paires puis impaires, comme la
-// tuile d'entrée des noyaux CUDA (gpu/nvidia/kernels/conv/conv.cuh) : les 16 pixels d'une tuile A restent
-// voisins, lus au pas d'un pixel.
+// 1: 2D tiles with a halo (at the autotuner's choice, stride 1 or 2 and SHARED_B = 0 required). A group
+// covers SUBGROUPS × TM rows of 16 pixels; for each package of KC channels, the window of these rows and of
+// their halo ((KH − 1) × DH rows, (KW − 1) × DW columns, at the Conv's stride) is copied once into shared
+// memory, then the KH × KW taps read their shifted A tiles there, instead of one copy per tap. With stride 2,
+// each row of the window is stored even columns then odd ones, like the input tile of the CUDA kernels
+// (gpu/nvidia/kernels/conv/conv.cuh): the 16 pixels of an A tile stay neighbours, read with a stride of one
+// pixel.
 layout(constant_id = 38) const uint HALO = 0;
-// Tuiles de 16 canaux de sortie par groupe (V1, découpage des canaux) : 0, toutes ; sinon NTG,
-// diviseur de NT, et la grille en z compte N × NT / NTG groupes (l'image, puis la part des canaux).
+// Tiles of 16 output channels per group (channel split): 0, all of them; otherwise NTG, a divisor of NT, and
+// the grid in z counts N × NT / NTG groups (the frame, then the share of the channels).
 layout(constant_id = 39) const uint NTG = 0;
-// Tranches de K (découpe de K) : 1, aucune ; sinon la grille en z compte SPLIT fois N × NT / NTW groupes, la
-// tranche en premier rang, et chaque groupe parcourt les étapes [s × STEPS / SPLIT, (s + 1) × STEPS / SPLIT).
-// L'hôte ne la propose qu'avec HALO = 0 et DIRECT_EPI = 0, jamais dans la variante _m8.
+// Slices of K (split of K): 1, none; otherwise the grid in z counts SPLIT times N × NT / NTW groups, the
+// slice first, and each group goes through the steps [s × STEPS / SPLIT, (s + 1) × STEPS / SPLIT). The host
+// only offers it with HALO = 0 and DIRECT_EPI = 0, never in the _m8 variant.
 layout(constant_id = 40) const uint SPLIT = 1;
-// 1 : poids rangés par tuiles de 16 × 16 et en colonnes dans chaque tuile (net/weights.h,
-// matrix_weights_columns ; essai --vk-weights-columns, Target::weights_columns). Même ordre des tuiles que
-// TILED_B, donc même copie de SHARED_B ; seul le sens de lecture de chaque tuile change.
+// 1: weights stored by 16 × 16 tiles and in columns within each tile (net/weights.h, matrix_weights_columns;
+// trial --vk-weights-columns, Target::weights_columns). Same order of tiles as TILED_B, so the same SHARED_B
+// copy; only the reading direction of each tile changes.
 layout(constant_id = 41) const uint B_COLS = 0;
-// 1 : l'épilogue par la mémoire partagée écrit huit canaux float16 d'un pixel d'un coup (16 octets, les lignes
-// de store_output des noyaux CUDA) quand la sortie est en float16 et en Nhwc16 sans DepthToSpace, au lieu d'un
-// demi par invocation ; mêmes valeurs, même arrondi (to_half4), donc la même sortie. Recette
-// Target::store16, posée sur matrices coopératives (backend.cpp) ; la constante 41 l'est aussi, à 0 sans
-// poids en colonnes.
+// 1: the epilogue through shared memory writes eight float16 channels of a pixel at once (16 bytes, the rows
+// of store_output of the CUDA kernels) when the output is in float16 and in Nhwc16 without DepthToSpace,
+// instead of one half per invocation; same values, same rounding (to_half4), so the same output. Recipe
+// Target::store16, set on cooperative matrices (backend.cpp); constant 41 is too, at 0 without weights in
+// columns.
 layout(constant_id = 42) const uint STORE16 = 0;
 
 const uint NT = (COUT + 15u) / 16u;
 const uint NP = NT * 16u;
-const uint NTW = NTG == 0u ? NT : NTG;  // tuiles de canaux du groupe
+const uint NTW = NTG == 0u ? NT : NTG;  // channel tiles of the group
 const uint SUBGROUPS = gl_WorkGroupSize.x / SGS;
-const uint TPIX = KIRARI_TILE_M;                   // pixels d'une tuile : lignes de A et des sommes
-const uint TC = TPIX * 16u;                     // valeurs d'une tuile de sommes
+const uint TPIX = KIRARI_TILE_M;                   // pixels of a tile: rows of A and of the sums
+const uint TC = TPIX * 16u;                     // values of a sum tile
 const uint BM = SUBGROUPS * TM * TPIX;
-const uint QA = KC / 8u;                        // uvec4 de canaux par pixel et par étape
-const uint AS = QA + (QA / 4u + 1u) / 2u;      // pas d'une ligne de A, en uvec4 (+1 dès KC = 32)
-const uint ROWS = SUBGROUPS * TM;               // HALO : lignes de 16 pixels d'un groupe
-const uint HWID = 15u * SW + (KW - 1u) * DW + 1u;  // HALO : largeur de la fenêtre
-const uint HEVEN = SW == 2u ? (HWID + 1u) / 2u : HWID;  // HALO, pas 2 : colonnes paires, rangées d'abord
-const uint HPIX = ((ROWS - 1u) * SH + (KH - 1u) * DH + 1u) * HWID;  // HALO : pixels de la fenêtre
-const uint ABUF = (HALO == 1u ? HPIX : BM) * AS;  // un tampon de A
-// Canaux de K par prise : ceux de x complétés à 16. CXP n'est que le pas de pixel de x, plus large quand x
-// est une tranche de canaux de son parent (sortie de Split, entrée d'un Concat rangée en place).
+const uint QA = KC / 8u;                        // uvec4 of channels per pixel and per step
+const uint AS = QA + (QA / 4u + 1u) / 2u;      // pitch of a row of A, in uvec4 (+1 from KC = 32)
+const uint ROWS = SUBGROUPS * TM;               // HALO: rows of 16 pixels of a group
+const uint HWID = 15u * SW + (KW - 1u) * DW + 1u;  // HALO: width of the window
+const uint HEVEN = SW == 2u ? (HWID + 1u) / 2u : HWID;  // HALO, stride 2: even columns, stored first
+const uint HPIX = ((ROWS - 1u) * SH + (KH - 1u) * DH + 1u) * HWID;  // HALO: pixels of the window
+const uint ABUF = (HALO == 1u ? HPIX : BM) * AS;  // one buffer of A
+// Channels of K per tap: those of x padded to 16. CXP is only the pixel pitch of x, wider when x is a slice
+// of channels of its parent (Split output, Concat input stored in place).
 const uint CKP = (CIN + 15u) / 16u * 16u;
 const uint CSTEPS = CKP / KC;
 const uint TAPS = KH * KW;
 const uint STEPS = TAPS * CSTEPS;
-const uint QB = KC * NP / 8u;                   // uvec4 de B par étape
-const uint BBUF = SHARED_B == 1u ? QB : 1u;     // un tampon de B
-// Lecture de B dans le tampon des poids, en demis : début de la tuile (k, j) (k multiple de 16) et pas.
+const uint QB = KC * NP / 8u;                   // uvec4 of B per step
+const uint BBUF = SHARED_B == 1u ? QB : 1u;     // one buffer of B
+// Read of B from the weight buffer, in halves: start of tile (k, j) (k a multiple of 16) and pitch.
 const uint B_TILES = (TILED_B == 1u || B_COLS == 1u) ? 1u : 0u;
 const uint B_STRIDE = B_TILES == 1u ? 16u : NP;
 uint b_at(uint k, uint j) { return k * NP + j * (B_TILES == 1u ? 256u : 16u); }
-// La même en mémoire partagée (SHARED_B), en uvec4, la ligne c16 de l'étape.
+// The same in shared memory (SHARED_B), in uvec4, row c16 of the step.
 const uint BS_STRIDE = B_TILES == 1u ? 2u : NP / 8u;
 uint bs_at(uint buf, uint c16, uint j) { return buf * BBUF + c16 * (NP / 8u) + j * (B_TILES == 1u ? 32u : 2u); }
-// Une tuile de B, dans le sens de son rangement (le sens d'un coopMatLoad est une constante du module).
+// A tile of B, in the direction of its storage (the direction of a coopMatLoad is a module constant).
 #define KIRARI_LOAD_B(b, buf, at, stride)                                       \
   if (B_COLS == 1u) {                                                          \
     coopMatLoad(b, buf, at, stride, gl_CooperativeMatrixLayoutColumnMajor);    \
@@ -147,25 +142,25 @@ layout(std430, binding = 0) readonly buffer Source { uvec4 v[]; } src4;
 layout(std430, binding = 1) readonly buffer Weights { float16_t w[]; } weights;
 layout(std430, binding = 1) readonly buffer WeightsV { uvec4 v[]; } weights4;
 layout(std430, binding = 2) readonly buffer Bias { float v[]; } bias;
-layout(std430, binding = 2) readonly buffer BiasH { float16_t v[]; } bias_h;  // identité de DIRECT_EPI
+layout(std430, binding = 2) readonly buffer BiasH { float16_t v[]; } bias_h;  // identity of DIRECT_EPI
 layout(std430, binding = 3) readonly buffer Slope { float v[]; } slope;
 KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
-layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;    // STORE16 : huit float16
-layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;  // STORE16 : huit float16
+layout(std430, binding = 4) readonly buffer ResQ { uvec4 v[]; } res4;    // STORE16: eight float16
+layout(std430, binding = 5) writeonly buffer DstQ { uvec4 v[]; } dst4;  // STORE16: eight float16
 #ifndef KIRARI_COOPMAT_M8
-// Sommes partielles de la découpe de K, rangées comme net_conv_reduce les lit.
+// Partial sums of the split of K, stored as net_conv_reduce reads them.
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
 #endif
 
-// Un seul tampon de A pour les tuiles à halo d'un seul paquet de canaux : le second n'y serait jamais écrit, et
-// sa mémoire partagée retiendrait des groupes hors du SM.
+// A single A buffer for the halo tiles of a single package of channels: the second would never be written,
+// and its shared memory would keep groups off the SM.
 const uint ABUFS = HALO == 1u && CSTEPS == 1u ? 1u : 2u;
 shared uvec4 tile_a[ABUFS * ABUF];
 shared uvec4 tile_b[2u * BBUF];
 shared float tile_c[SUBGROUPS * TC];
 
-// Les demi-flottants d'indice ≥ valid d'un paquet de 8 (un uvec4) mis à zéro.
+// The half-floats of index ≥ valid of a package of 8 (one uvec4) set to zero.
 uvec4 keep_halves(uvec4 v, uint valid) {
   for (uint k = 0u; k < 4u; ++k) {
     if (2u * k >= valid) {
@@ -177,22 +172,22 @@ uvec4 keep_halves(uvec4 v, uint valid) {
   return v;
 }
 
-// x au pixel (y, x) et au canal c, pour la porte de SPAN (sortie de la forme de x).
+// x at pixel (y, x) and channel c, for the SPAN gate (output of the shape of x).
 float source_at(uint n, uint c, uint y, uint x) {
   uint e = ((n * HIN + y) * WIN + x) * CXP + c;
   vec2 h = unpackHalf2x16(src4.v[e / 8u][(e % 8u) / 2u]);
   return (e & 1u) == 0u ? h.x : h.y;
 }
 
-// L'épilogue d'une somme du canal co (biais s'il n'est pas déjà sommé, résiduel, activation, porte de SPAN),
-// lu en r pour le résiduel quand l'appelant l'a déjà.
+// The epilogue of a sum of channel co (bias if not already summed, residual, activation, SPAN gate), read
+// into r for the residual when the caller already has it.
 float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
 #if defined(KIRARI_COOPMAT_ACC16) || defined(KIRARI_COOPMAT_M8)
-  // Les sommes float16, comme celles de la variante _m8, ne partent jamais du biais (initialisation sous #if
-  // plus bas) : il s'ajoute toujours ici, quel que soit DIRECT_EPI (C49-03).
+  // The float16 sums, like those of the _m8 variant, never start from the bias (initialization under #if
+  // below): it is always added here, whatever DIRECT_EPI.
   float v = sum + bias.v[co];
 #else
-  float v = sum + (DIRECT_EPI == 1u ? 0.0 : bias.v[co]);  // biais déjà sommé
+  float v = sum + (DIRECT_EPI == 1u ? 0.0 : bias.v[co]);  // bias already summed
 #endif
   if (RESIDUAL == 1u) v += r;
   v = net_activate(ACT, v, ALPHA, LO, HI, ACT == kActPrelu ? slope.v[co] : 0.0);
@@ -200,17 +195,17 @@ float finish(float sum, uint n, uint co, uint oy, uint ox, TDesc rd, float r) {
   return v;
 }
 
-// Sortie float16 en Nhwc16 sans DepthToSpace (STORE16) : huit canaux d'un pixel contigus, alignés sur 16
-// octets (CYP multiple de 16, vues de canaux à des décalages multiples de 16) ; résiduel lu de même s'il est
-// rangé ainsi.
+// float16 output in Nhwc16 without DepthToSpace (STORE16): eight contiguous channels of a pixel, aligned on
+// 16 bytes (CYP a multiple of 16, channel views at offsets that are multiples of 16); residual read likewise
+// if it is stored that way.
 const bool WIDE_OUT = STORE16 == 1u && TY == 1u && LY == 1u && SPACE <= 1u && SPLIT == 1u;
-// Sommes partielles de la découpe de K rangées en colonnes dans tile_c (voir l'épilogue) ; le module M8 n'écrit
-// jamais de partielles.
+// Partial sums of the split of K stored in columns in tile_c (see the epilogue); the M8 module never writes
+// partials.
 #ifndef KIRARI_COOPMAT_M8
 const bool PARTIAL_COLS = SPLIT > 1u;
-// Sortie en Nchw (celle d'un réseau, rangée en plans) : la tuile rangée en colonnes elle aussi, pour que des
-// invocations voisines écrivent des pixels voisins d'un même plan ; rangée en lignes, chacune écrivait dans un
-// autre plan (avec un DepthToSpace fondu en ordre DCR aussi). Mêmes valeurs, même sortie.
+// Output in Nchw (that of a network, stored in planes): the tile stored in columns too, so that neighbouring
+// invocations write neighbouring pixels of the same plane; stored in rows, each wrote into another plane
+// (with a DepthToSpace fused in DCR order too). Same values, same output.
 const bool COLS_OUT = LY == 0u && SPLIT == 1u;
 #else
 const bool PARTIAL_COLS = false;
@@ -218,8 +213,8 @@ const bool COLS_OUT = false;
 #endif
 const bool WIDE_RES = TR == 1u && LR == 1u && RESIDUAL != 0u;
 
-// STORE16 : les huit canaux c0… du pixel p de la tuile (sommes en tile_c dès e0), une écriture de 16 octets ;
-// la fin d'une tuile au-delà de COUT, canal par canal.
+// STORE16: the eight channels c0… of pixel p of the tile (sums in tile_c from e0), one 16-byte write; the end
+// of a tile beyond COUT, channel by channel.
 void store8(uint n, uint p, uint c0, uint e0, TDesc yd, TDesc rd) {
   const uint oy = p / WOUT;
   const uint ox = p % WOUT;
@@ -248,10 +243,9 @@ void store8(uint n, uint p, uint c0, uint e0, TDesc yd, TDesc rd) {
   for (uint c = 0u; c < 8u && c0 + c < COUT; ++c) KIRARI_STORE(dst, TY, t_index(yd, n, c0 + c, oy, ox), v[c])
 }
 
-// A de l'étape s dans le tampon buf : invocations consécutives sur des uvec4 consécutifs d'un
-// pixel, puis du pixel suivant (lectures contiguës quand KC = cinp).
-// Le paquet i (pixel i / QA, huit canaux) de A à l'étape s : son indice dans src4, ou kNoA hors de l'image et
-// au-delà de CIN (zéro).
+// A of step s in buffer buf: consecutive invocations on consecutive uvec4 of a pixel, then of the next pixel
+// (contiguous reads when KC = cinp). Package i (pixel i / QA, eight channels) of A at step s: its index in
+// src4, or kNoA outside the frame and beyond CIN (zero).
 const uint kNoA = 0xFFFFFFFFu;
 uint a_index(uint i, uint n, uint first_pixel, uint s) {
   uint c0 = (s % CSTEPS) * KC;
@@ -266,8 +260,8 @@ uint a_index(uint i, uint n, uint first_pixel, uint s) {
   return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
 }
 
-// Le paquet lu (raw, lu à l'indice 0 pour kNoA) tel que la tuile le prend : zéro hors de l'image, demis
-// au-delà de CIN mis à zéro.
+// The package read (raw, read at index 0 for kNoA) as the tile takes it: zero outside the frame, halves
+// beyond CIN set to zero.
 uvec4 a_value(uvec4 raw, uint at, uint i, uint s) {
   const uint c = (s % CSTEPS) * KC + (i % QA) * 8u;
   if (at == kNoA) return uvec4(0u);
@@ -281,22 +275,21 @@ void stage_a(uint buf, uint n, uint first_pixel, uint s) {
   }
 }
 
-// Paquets de A par invocation et par étape : ceux de l'étape suivante lus en registres avant les produits de
-// l'étape, sans condition (indice 0 pour un paquet nul, choisi après), et rangés en mémoire partagée après
-// eux. Rangé aussitôt lu (stage_a), chaque paquet faisait attendre sa lecture avant les produits, que le
-// compilateur ne peut avancer devant le rangement (même tableau partagé) ; une lecture sous condition la
-// faisait attendre aussi à la sortie de sa branche (ISA RADV). La latence de la mémoire n'était cachée que
-// par les autres groupes, rares sur les petites grilles.
+// Packages of A per invocation and per step: those of the next step read into registers before the step's
+// products, unconditionally (index 0 for a zero package, chosen afterwards), and stored into shared memory
+// after them. Stored as soon as read (stage_a), each package made its read wait before the products, which
+// the compiler cannot move ahead of the store (same shared array); a conditional read also made it wait at
+// the exit of its branch (RADV ISA). The memory latency was only hidden by the other groups, rare on small
+// grids.
 const uint A_PER = (BM * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x;
 
-// HALO : la colonne de la fenêtre rangée à la place h de sa ligne, et la place de la colonne w (pas 2 : les
-// paires d'abord).
+// HALO: the column of the window stored at place h of its row, and the place of column w (stride 2: the pairs
+// first).
 uint halo_column(uint h) { return SW == 2u ? (h < HEVEN ? 2u * h : 2u * (h - HEVEN) + 1u) : h; }
 uint halo_place(uint w) { return SW == 2u ? (w & 1u) * HEVEN + (w >> 1u) : w; }
 
-// HALO : le paquet i (point i / QA de la fenêtre, huit canaux) du paquet de canaux chunk, pour les lignes de
-// sortie row0… du groupe et ses colonnes x0… : son indice dans src4, ou kNoA hors de l'image et au-delà de
-// CIN (zéro).
+// HALO: package i (point i / QA of the window, eight channels) of channel package chunk, for the group's
+// output rows row0… and its columns x0…: its index in src4, or kNoA outside the frame and beyond CIN (zero).
 uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
   uint hp = i / QA;
   uint c = chunk * KC + (i % QA) * 8u;
@@ -306,14 +299,14 @@ uint halo_index(uint i, uint n, uint row0, uint x0, uint chunk) {
   return inside ? (((n * HIN + uint(iy)) * WIN + uint(ix)) * CXP + c) / 8u : kNoA;
 }
 
-// Le paquet lu (raw, lu à l'indice 0 pour kNoA) tel que la fenêtre le prend.
+// The package read (raw, read at index 0 for kNoA) as the window takes it.
 uvec4 halo_value(uvec4 raw, uint at, uint i, uint chunk) {
   const uint c = chunk * KC + (i % QA) * 8u;
   if (at == kNoA) return uvec4(0u);
   return CIN % 8u != 0u && c + 8u > CIN ? keep_halves(raw, CIN - c) : raw;
 }
 
-// HALO : la fenêtre du paquet de canaux chunk dans le tampon buf, d'un coup (la première).
+// HALO: the window of channel package chunk in buffer buf, in one go (the first one).
 void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
   for (uint i = gl_LocalInvocationIndex; i < HPIX * QA; i += gl_WorkGroupSize.x) {
     const uint at = halo_index(i, n, row0, x0, chunk);
@@ -321,18 +314,17 @@ void stage_halo(uint buf, uint n, uint row0, uint x0, uint chunk) {
   }
 }
 
-// HALO, quatre sous-groupes au plus d'une tuile de lignes chacun (TM = 1) et plusieurs paquets de canaux : la
-// fenêtre suivante lue en registres avant les produits du paquet courant et rangée après eux, comme A_PER, et
-// les prises déroulées. Rangée aussitôt lue (stage_halo), elle faisait attendre ses lectures avant les produits.
-// RIFE 4.25 et DistilDRBA en 1080p, RTX 4070 Ti, profil par dispatch : 128 → 128 en 34 × 60, 24,6 → 18,4 µs ;
-// 192 → 192 en 17 × 30, 20 → 13 µs. Ailleurs, elles coûtaient plus qu'elles ne cachaient : avec TM = 2, 64 → 64
-// en 136 × 240, 45,1 → 46,1 µs, et 32 → 32 en 272 × 480 (un seul paquet), 41,5 → 50,7 µs ; à huit
-// sous-groupes (192 → 192 en 34 × 60, 60 Kio partagés, un groupe par SM), 35,3 → 41,0 µs. Le chemin d'avant y
-// reste.
+// HALO, at most four subgroups of one row tile each (TM = 1) and several channel packages: the next window
+// read into registers before the products of the current package and stored after them, like A_PER, and the
+// taps unrolled. Stored as soon as read (stage_halo), it made its reads wait before the products. RIFE 4.25
+// and DistilDRBA at 1080p, RTX 4070 Ti, per-dispatch profile: 128 → 128 at 34 × 60, 24.6 → 18.4 µs; 192 → 192
+// at 17 × 30, 20 → 13 µs. Elsewhere, they cost more than they hid: with TM = 2, 64 → 64 at 136 × 240, 45.1 →
+// 46.1 µs, and 32 → 32 at 272 × 480 (a single package), 41.5 → 50.7 µs; with eight subgroups (192 → 192 at 34
+// × 60, 60 KiB shared, one group per SM), 35.3 → 41.0 µs. The earlier path stays there.
 const bool AHEAD = HALO == 1u && TM == 1u && SUBGROUPS <= 4u && CSTEPS > 1u;
 const uint H_PER = AHEAD ? (HPIX * QA + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
-// B de l'étape s dans le tampon buf : ses KC lignes de NP poids se suivent dans le tampon des
-// poids (ses KC / 16 rangées de tuiles avec TILED_B), copiées d'un bloc.
+// B of step s in buffer buf: its KC rows of NP weights follow each other in the weight buffer (its KC / 16
+// rows of tiles with TILED_B), copied in one block.
 uint b_index(uint s, uint i) {
   return ((s / CSTEPS) * CKP + (s % CSTEPS) * KC) * (NP / 8u) + i;
 }
@@ -341,23 +333,23 @@ void stage_b(uint buf, uint s) {
   for (uint i = gl_LocalInvocationIndex; i < QB; i += gl_WorkGroupSize.x) tile_b[buf * BBUF + i] = weights4.v[b_index(s, i)];
 }
 
-// B de l'étape suivante (SHARED_B) en registres pendant les produits, comme A (A_PER).
+// B of the next step (SHARED_B) in registers during the products, like A (A_PER).
 const uint B_PER = SHARED_B == 1u ? (QB + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x : 1u;
 
 void main() {
-  // La sortie stockée : celle du DepthToSpace fondu quand SPACE > 1.
+  // The stored output: that of the fused DepthToSpace when SPACE > 1.
   const uint sb = SPACE > 1u ? SPACE : 1u;
   const TDesc yd = TDesc(N, COUT / (sb * sb), HOUT * sb, WOUT * sb, LY, CYP);
   const TDesc rd = TDesc(N, COUT, HOUT, WOUT, LR, CRP);
-  const uint zs = N * (NT / NTW);            // groupes en z d'une tranche de K
-  const uint split = gl_WorkGroupID.z / zs;  // tranche de K du groupe
+  const uint zs = N * (NT / NTW);            // groups in z of a slice of K
+  const uint split = gl_WorkGroupID.z / zs;  // slice of K of the group
   const uint s_begin = split * STEPS / SPLIT;
   const uint s_end = (split + 1u) * STEPS / SPLIT;
   uint n = (gl_WorkGroupID.z % zs) % N;
-  uint j0 = ((gl_WorkGroupID.z % zs) / N) * NTW;  // première tuile de canaux du groupe
+  uint j0 = ((gl_WorkGroupID.z % zs) / N) * NTW;  // first channel tile of the group
   uint first_pixel = gl_WorkGroupID.x * BM;
   uint sg = gl_SubgroupID;
-  // HALO : le groupe (x, y) couvre les colonnes x0… x0 + 15 des lignes row0… row0 + ROWS − 1.
+  // HALO: group (x, y) covers columns x0… x0 + 15 of rows row0… row0 + ROWS − 1.
   uint x0 = gl_WorkGroupID.x * 16u;
   uint row0 = gl_WorkGroupID.y * ROWS;
 
@@ -367,7 +359,7 @@ void main() {
   }
 #if !defined(KIRARI_COOPMAT_ACC16) && !defined(KIRARI_COOPMAT_M8)
   if (DIRECT_EPI == 1u) {
-    // Les sommes partent du biais (16 lignes identiques), ajouté ainsi sans addition de matrices.
+    // The sums start from the bias (16 identical rows), added this way without a matrix addition.
     [[unroll]] for (uint i = 0u; i < TM * NTW; ++i)
       coopMatLoad(acc[i], bias.v, (j0 + i % NTW) * 16u, NP, gl_CooperativeMatrixLayoutRowMajor);
   }
@@ -383,8 +375,8 @@ void main() {
       uint next_at[H_PER];
       if (AHEAD) {
         [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
-          // Au-delà du dernier paquet, le dernier, et après le dernier paquet de canaux, l'indice 0 : lectures et
-          // rangements sans condition, qu'une branche ferait descendre après les produits.
+          // Beyond the last package, the last one, and after the last channel package, index 0: reads and
+          // stores without conditions, which a branch would push down after the products.
           const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
           next_at[q] = more ? halo_index(i, n, row0, x0, chunk + 1u) : kNoA;
           next_h[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
@@ -392,9 +384,9 @@ void main() {
       } else if (more) {
         stage_halo(buf ^ 1u, n, row0, x0, chunk + 1u);
       }
-      // Les produits d'une prise sur la fenêtre de buf. Déroulées (AHEAD), comme les noyaux « resident » de
-      // DistilDRBA en CUDA (gpu/nvidia/nets/drba/coarse.cu, TapUnroll), le compilateur avance les lectures de B
-      // d'une prise devant les produits de la précédente, autant que ses registres le permettent.
+      // The products of one tap on the window of buf. Unrolled (AHEAD), like DistilDRBA's "resident" kernels
+      // in CUDA (gpu/nvidia/nets/drba/coarse.cu, TapUnroll), the compiler moves the reads of B of one tap
+      // ahead of the products of the previous one, as far as its registers allow.
 #define KIRARI_HALO_TAP(tap)                                                                                    \
   {                                                                                                             \
     uint ky = (tap) / KW;                                                                                       \
@@ -418,7 +410,8 @@ void main() {
         [[unroll]] for (uint tap = 0u; tap < TAPS; ++tap) KIRARI_HALO_TAP(tap)
         [[unroll]] for (uint q = 0u; q < H_PER; ++q) {
           const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, HPIX * QA - 1u);
-          // L'autre tampon, clos par la barrière du paquet précédent, n'est plus lu après le dernier paquet.
+          // The other buffer, closed by the previous package's barrier, is no longer read after the last
+          // package.
           tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = halo_value(next_h[q], next_at[q], i, chunk + 1u);
         }
       } else {
@@ -434,20 +427,20 @@ void main() {
   if (HALO == 0u) barrier();
   for (uint s = s_begin; s < (HALO == 1u ? 0u : s_end); ++s) {
     uint buf = (s - s_begin) & 1u;
-    // L'autre tampon a été lu à l'étape s − 1, avant la barrière qui l'a close.
+    // The other buffer was read at step s − 1, before the barrier that closed it.
     const bool more = s + 1u < s_end;
     uvec4 next_a[A_PER];
     uint next_at[A_PER];
     [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
-      // Au-delà du dernier paquet, le dernier (même valeur, même place) : lectures et rangements sans condition,
-      // qu'une branche ferait descendre après les produits.
+      // Beyond the last package, the last one (same value, same place): reads and stores without conditions,
+      // which a branch would push down after the products.
       const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, BM * QA - 1u);
       next_at[q] = more ? a_index(i, n, first_pixel, s + 1u) : kNoA;
       next_a[q] = src4.v[next_at[q] == kNoA ? 0u : next_at[q]];
     }
     uvec4 next_b[B_PER];
     if (SHARED_B == 1u) {
-      // À la dernière étape, l'étape courante relue (indice valide), rangée dans un tampon que rien ne relit.
+      // At the last step, the current step read again (valid index), stored into a buffer that nothing reads.
       const uint sb = more ? s + 1u : s;
       [[unroll]] for (uint q = 0u; q < B_PER; ++q)
         next_b[q] = weights4.v[b_index(sb, min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, QB - 1u))];
@@ -473,8 +466,8 @@ void main() {
     }
     [[unroll]] for (uint q = 0u; q < A_PER; ++q) {
       const uint i = min(gl_LocalInvocationIndex + q * gl_WorkGroupSize.x, BM * QA - 1u);
-      // Sans condition sur more : l'autre tampon, clos par la barrière de l'étape précédente, n'est plus lu après
-      // la dernière étape.
+      // Without a condition on more: the other buffer, closed by the previous step's barrier, is no longer
+      // read after the last step.
       tile_a[(buf ^ 1u) * ABUF + (i / QA) * AS + i % QA] = a_value(next_a[q], next_at[q], i, s + 1u);
     }
     if (SHARED_B == 1u) {
@@ -485,7 +478,7 @@ void main() {
     barrier();
   }
   [[unroll]] for (uint t = 0u; t < TM; ++t) {
-    // Les pixels de la tuile : count pixels consécutifs dès p0 (une ligne de 16 avec HALO).
+    // The pixels of the tile: count consecutive pixels from p0 (a row of 16 with HALO).
     const uint oy_h = row0 + sg * TM + t;
     const uint p0 = HALO == 1u ? oy_h * WOUT + x0 : first_pixel + (sg * TM + t) * TPIX;
     const uint count = HALO == 1u ? (oy_h < HOUT && x0 < WOUT ? min(16u, WOUT - x0) : 0u)
@@ -494,16 +487,16 @@ void main() {
     if (DIRECT_EPI == 1u && count == 16u) {
       [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
         uint j = j0 + jl;
-        // Par sélections, comme plus bas : acc[t * NTW + jl] indexé par t (boucle non déroulée) range tout
-        // acc en mémoire scratch dès plus de 8 tuiles, 16 384 octets par sous-groupe à TM = 4 et 64 canaux
-        // (ACO, RADV de RDNA 3, Mesa 25.2.8, appareil nul).
+        // Through selections, as below: acc[t * NTW + jl] indexed by t (loop not unrolled) stores all of acc
+        // in scratch memory as soon as there are more than 8 tiles, 16,384 bytes per subgroup at TM = 4 and
+        // 64 channels (ACO, RADV on RDNA 3, Mesa 25.2.8, null device).
         coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> v = acc[0];
         [[unroll]] for (uint i = 1u; i < TM * NTW; ++i) {
           if (i == t * NTW + jl) v = acc[i];
         }
         if (RESIDUAL == 1u) {
-          // v + r sans l'addition de matrices (que le spirv-opt de 2023 ne sait pas optimiser) :
-          // la tuile du résiduel, en A, multipliée par l'identité.
+          // v + r without the matrix addition (which the 2023 spirv-opt cannot optimize): the residual tile,
+          // as A, multiplied by the identity.
           coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> r;
           coopMatLoad(r, res_h.v, (n * HOUT * WOUT + p0) * CRP + j * 16u, CRP,
                       gl_CooperativeMatrixLayoutRowMajor);
@@ -514,8 +507,8 @@ void main() {
         if (ACT != kActNone) {
           for (int e = 0; e < v.length(); ++e) v[e] = net_activate(ACT, v[e], ALPHA, LO, HI, 0.0);
         }
-        // Plafonné comme to_half des autres sorties (C49-01) : coopmat<float16_t>(v) donnerait ±Inf au-delà de
-        // ±65 504 sur les tuiles pleines, alors que la tuile incomplète de la même couche écrit ±65 504.
+        // Clamped like to_half of the other outputs: coopmat<float16_t>(v) would give ±Inf beyond ±65,504 on
+        // full tiles, while the incomplete tile of the same layer writes ±65,504.
         for (int e = 0; e < v.length(); ++e) v[e] = isnan(v[e]) ? v[e] : clamp(v[e], -65504.0, 65504.0);
         coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> vh =
             coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(v);
@@ -527,22 +520,23 @@ void main() {
 #endif
     [[unroll]] for (uint jl = 0u; jl < NTW; ++jl) {
       uint j = j0 + jl;
-      // La tuile prise par indices constants : cette boucle et celle des t ne se déroulent pas (leurs boucles
-      // d'écriture ont une longueur inconnue à la compilation), et un seul accès indexé par une variable suffit
-      // pour que NIR range tout acc en mémoire scratch au-delà de 256 octets (plus de 8 tuiles de sommes float),
-      // chargé puis rangé à chaque étape de K (ISA RADV de RDNA 3 et 4). Ces sélections, elles, se déroulent.
+      // The tile taken by constant indices: this loop and the one over t do not unroll (their write loops
+      // have a length unknown at compile time), and a single access indexed by a variable is enough for NIR
+      // to store all of acc in scratch memory beyond 256 bytes (more than 8 float sum tiles), loaded then
+      // stored at each step of K (RADV ISA on RDNA 3 and 4). These selections, on the other hand, unroll.
       coopmat<ACC_T, gl_ScopeSubgroup, KIRARI_TILE_M, 16, gl_MatrixUseAccumulator> cur = acc[0];
       [[unroll]] for (uint i = 1u; i < TM * NTW; ++i) {
         if (i == t * NTW + jl) cur = acc[i];
       }
-      // Découpe de K : la tuile rangée en colonnes (canal par canal, 16 pixels contigus), pour que des invocations
-      // voisines écrivent des pixels voisins du tampon partiel, rangé en Nchw ; rangée en lignes, chacune
-      // écrivait au pas d'un plan entier (HOUT × WOUT floats). Le sens d'un coopMatStore se fixe à la
-      // compilation, d'où les deux appels.
+      // Split of K: the tile stored in columns (channel by channel, 16 contiguous pixels), so that
+      // neighbouring invocations write neighbouring pixels of the partial buffer, stored in Nchw; stored in
+      // rows, each wrote with the stride of a whole plane (HOUT × WOUT floats). The direction of a
+      // coopMatStore is fixed at compile time, hence the two calls.
 #ifdef KIRARI_COOPMAT_ACC16
       coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> sum =
           coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(cur);
-      // Une somme float16 qui a débordé est ±Inf (puis NaN au calcul suivant) : plafonnée avant l'épilogue (B49-01).
+      // A float16 sum that overflowed is ±Inf (then NaN at the next computation): clamped before the
+      // epilogue.
       for (int e = 0; e < sum.length(); ++e) sum[e] = clamp(sum[e], -60000.0, 60000.0);
       if (PARTIAL_COLS || COLS_OUT) {
         coopMatStore(sum, tile_c, sg * TC, 16u, gl_CooperativeMatrixLayoutColumnMajor);
@@ -560,7 +554,7 @@ void main() {
       subgroupBarrier();
 #ifndef KIRARI_COOPMAT_M8
       if (PARTIAL_COLS) {
-        // e = canal × 16 + pixel (rangement en colonnes de tile_c).
+        // e = channel × 16 + pixel (column layout of tile_c).
         for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
           const uint pl = e % 16u;
           const uint co = j * 16u + e / 16u;
@@ -574,7 +568,7 @@ void main() {
       }
 #endif
       if (WIDE_OUT) {
-        // Deux paquets de huit canaux par pixel de la tuile, un par invocation.
+        // Two packages of eight channels per pixel of the tile, one per invocation.
         for (uint q = gl_SubgroupInvocationID; q < TC / 8u; q += gl_SubgroupSize) {
           const uint c0 = j * 16u + (q % 2u) * 8u;
           if (q / 2u < count && c0 < COUT) store8(n, p0 + q / 2u, c0, sg * TC + q * 8u, yd, rd);
@@ -583,7 +577,7 @@ void main() {
         continue;
       }
       for (uint e = gl_SubgroupInvocationID; e < TC; e += gl_SubgroupSize) {
-        // e = pixel × 16 + canal, ou canal × 16 + pixel en colonnes (COLS_OUT).
+        // e = pixel × 16 + channel, or channel × 16 + pixel in columns (COLS_OUT).
         const uint pl = COLS_OUT ? e % 16u : e / 16u;
         uint p = p0 + pl;
         uint co = j * 16u + (COLS_OUT ? e / 16u : e % 16u);

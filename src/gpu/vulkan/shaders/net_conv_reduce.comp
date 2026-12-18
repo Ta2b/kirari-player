@@ -1,8 +1,8 @@
 #version 450
-// Découpe de K de la Conv directe (V1, net_conv.glsl avec SPLIT > 1) : la somme des SPLIT tranches
-// partielles d'une sortie, puis l'épilogue de la Conv (biais, arrondi INT8, résiduel, activation, porte de
-// SPAN, DepthToSpace fondu), comme net_conv.glsl l'applique sans découpe. Une invocation par valeur de
-// sortie (n, co, oy, ox) de la forme calculée. « _f16 » : tenseurs float16 permis.
+// Split of K of the direct Conv (net_conv.glsl with SPLIT > 1): the sum of the SPLIT partial slices of an
+// output, then the Conv's epilogue (bias, INT8 rounding, residual, activation, SPAN gate, fused
+// DepthToSpace), as net_conv.glsl applies it without a split. One invocation per output value (n, co, oy, ox)
+// of the computed shape. "_f16": float16 tensors allowed.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 #include "net_activation.glsl"

@@ -13,7 +13,7 @@ namespace {
 
 constexpr VkMemoryPropertyFlags kHostAccess =
     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-// Types que le socle n'utilise jamais : mémoire paresseuse (pièces jointes de rendu) et protégée.
+// Types the base never uses: lazily allocated memory (render attachments) and protected memory.
 constexpr VkMemoryPropertyFlags kExcluded =
     VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT;
 
@@ -44,7 +44,7 @@ VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment) {
 
 }  // namespace
 
-// --- Types et budget de mémoire ---
+// --- Memory types and budget ---
 
 std::vector<std::uint32_t> memory_candidates(const VkPhysicalDeviceMemoryProperties& properties,
                                              std::uint32_t allowed, MemoryUse use) {
@@ -54,13 +54,13 @@ std::vector<std::uint32_t> memory_candidates(const VkPhysicalDeviceMemoryPropert
   for (std::uint32_t i = 0; i < properties.memoryTypeCount; ++i) {
     const VkMemoryPropertyFlags flags = properties.memoryTypes[i].propertyFlags;
     if ((allowed & (1U << i)) == 0 || (flags & required) != required || (flags & kExcluded) != 0) continue;
-    // Le type préféré d'abord ; pour l'appareil seul, un type invisible de l'hôte ensuite.
+    // The preferred type first; for the device only, a type invisible to the host next.
     int score = (flags & preferred) == preferred ? 2 : 0;
     if (use == MemoryUse::Device && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 0) score += 1;
     scored.emplace_back(score, i);
   }
   std::ranges::stable_sort(scored, std::greater{}, &std::pair<int, std::uint32_t>::first);
-  // Pour l'appareil seul, pas de repli hors de DEVICE_LOCAL quand un tel type est permis.
+  // For the device only, no fallback outside DEVICE_LOCAL when such a type is allowed.
   if (use == MemoryUse::Device && !scored.empty() && scored.front().first >= 2) {
     std::erase_if(scored, [](const auto& entry) { return entry.first < 2; });
   }
@@ -100,7 +100,7 @@ MemoryLimits device_limits(const VkContext& context) {
                                                .pNext = budget_known ? &budget : nullptr};
   context.instance_functions().vkGetPhysicalDeviceMemoryProperties2(context.physical_device(), &properties);
   VkDeviceSize largest = 0;
-  VkDeviceSize available = 0;  // sur le plus grand tas, ce que le pilote dit libre pour le processus
+  VkDeviceSize available = 0;  // on the largest heap, what the driver says is free for the process
   for (std::uint32_t i = 0; i < properties.memoryProperties.memoryHeapCount; ++i) {
     const VkMemoryHeap& heap = properties.memoryProperties.memoryHeaps[i];
     if ((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) == 0 || heap.size <= largest) continue;
@@ -152,7 +152,7 @@ void Allocation::release() {
   owner_ = nullptr;
 }
 
-// --- Blocs de l'allocateur ---
+// --- Allocator blocks ---
 
 MemoryAllocator::MemoryAllocator(const VkContext& context, MemoryLimits limits)
     : context_(context), limits_(limits) {
@@ -170,8 +170,8 @@ std::expected<std::unique_ptr<MemoryAllocator>, Refusal> MemoryAllocator::create
 }
 
 MemoryAllocator::~MemoryAllocator() {
-  // Les portions encore vivantes ne doivent plus être utilisées : leurs blocs disparaissent ici,
-  // sauf sous un GPU bloqué (VkContext::settle), qui les lit peut-être encore.
+  // The portions still alive must no longer be used: their blocks disappear here, except under a stuck GPU
+  // (VkContext::settle), which may still be reading them.
   if (context_.stalled()) return;
   for (const auto& block : blocks_) context_.fn().vkFreeMemory(context_.device(), block->memory, nullptr);
 }
@@ -191,7 +191,7 @@ std::vector<std::unique_ptr<MemoryAllocator::Block>>::iterator MemoryAllocator::
 void MemoryAllocator::evict_spares(VkDeviceSize needed) {
   for (auto it = blocks_.begin(); it != blocks_.end() && needed > limits_.budget - reserved_;) {
     if ((*it)->live == 0) {
-      it = free_block(it);  // le suivant : un seul passage, pas de reprise depuis le début (B49-07)
+      it = free_block(it);  // the next one: a single pass, no restart from the beginning
     } else {
       ++it;
     }
@@ -202,7 +202,7 @@ std::expected<MemoryAllocator::Block*, Refusal> MemoryAllocator::new_block(std::
                                                                            VkDeviceSize size,
                                                                            bool& heap_full) {
   heap_full = false;
-  // La réserve d'abord : un bloc vide d'un autre type ou tiling ne sert pas cette demande.
+  // The reserve first: an empty block of another type or tiling does not serve this request.
   if (size > limits_.budget - reserved_ && !context_.stalled()) evict_spares(size);
   if (size > limits_.budget - reserved_) {
     return refuse(RefusalCode::GpuMemoryExhausted,
@@ -239,7 +239,7 @@ std::expected<MemoryAllocator::Block*, Refusal> MemoryAllocator::new_block(std::
   return blocks_.back().get();
 }
 
-// Premier emplacement libre qui tient, une fois aligné ; ce qui reste de part et d'autre reste libre.
+// First free slot that fits, once aligned; what remains on either side stays free.
 bool MemoryAllocator::carve(Block& block, VkDeviceSize size, VkDeviceSize alignment, VkDeviceSize& offset) {
   for (std::size_t i = 0; i < block.free.size(); ++i) {
     const Range range = block.free[i];
@@ -257,7 +257,7 @@ bool MemoryAllocator::carve(Block& block, VkDeviceSize size, VkDeviceSize alignm
   return false;
 }
 
-// --- Allocation et libération ---
+// --- Allocation and release ---
 
 std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequirements& requirements,
                                                              MemoryUse use, Tiling tiling) {
@@ -271,7 +271,7 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
 
   Block* chosen = nullptr;
   VkDeviceSize offset = 0;
-  Refusal full{.code = RefusalCode::GpuMemoryExhausted, .detail = {}};  // le dernier tas à court
+  Refusal full{.code = RefusalCode::GpuMemoryExhausted, .detail = {}};  // the last heap that ran short
   for (const std::uint32_t type : types) {
     for (const auto& block : blocks_) {
       if (block->type == type && block->tiling == tiling &&
@@ -281,7 +281,7 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
       }
     }
     if (chosen != nullptr) break;
-    // Une demande plus grande qu'un bloc a son bloc propre, à sa taille exacte.
+    // A request larger than a block has its own block, at its exact size.
     bool heap_full = false;
     auto block = new_block(type, tiling, std::max(requirements.size, limits_.block_size), heap_full);
     if (block) {
@@ -290,7 +290,7 @@ std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequi
       break;
     }
     if (!heap_full) return std::unexpected(std::move(block.error()));
-    full = std::move(block.error());  // ce tas est plein : le type suivant
+    full = std::move(block.error());  // this heap is full: the next type
   }
   if (chosen == nullptr) return std::unexpected(std::move(full));
   ++chosen->live;
@@ -311,15 +311,14 @@ void MemoryAllocator::release(std::uint64_t id, VkDeviceSize offset, VkDeviceSiz
   Block& block = **found;
   used_ -= size;
   const bool emptied = --block.live == 0;
-  // Sous un GPU bloqué, la portion reste prise : la rendre à la liste libre la ferait réutiliser
-  // pendant que le GPU la lit peut-être encore.
+  // Under a stuck GPU, the portion stays taken: giving it back to the free list would get it reused while the
+  // GPU may still be reading it.
   if (context_.stalled()) return;
   if (emptied) {
-    // Un bloc vide de la taille courante reste en réserve, un par type et tiling : une chaîne
-    // qui change (nouveau moteur, seek) relâche et redemande les mêmes tailles, et chaque
-    // vkAllocateMemory coûte des millisecondes. Un bloc propre aussi, tant que les blocs propres
-    // vides tiennent dans large_spares (les plus anciens partent d'abord). Les autres blocs vides
-    // retournent à l'appareil : la mémoire réservée suit l'usage.
+    // An empty block of the current size stays in reserve, one per type and tiling: a chain that changes (new
+    // engine, seek) releases and asks again for the same sizes, and each vkAllocateMemory costs milliseconds.
+    // An own block too, as long as the empty own blocks fit in large_spares (the oldest go first). The other
+    // empty blocks go back to the device: the reserved memory follows usage.
     block.free = {Range{.offset = 0, .size = block.size}};
     if (block.size != limits_.block_size) {
       if (block.size > limits_.large_spares) {
@@ -349,7 +348,7 @@ void MemoryAllocator::release(std::uint64_t id, VkDeviceSize offset, VkDeviceSiz
   }
   const auto at = std::ranges::lower_bound(block.free, offset, {}, &Range::offset);
   const auto inserted = block.free.insert(at, Range{.offset = offset, .size = size});
-  // Recoud avec les voisines contiguës : la suivante, puis la précédente.
+  // Stitches back with the contiguous neighbours: the next one, then the previous one.
   auto next = inserted + 1;
   if (next != block.free.end() && inserted->offset + inserted->size == next->offset) {
     inserted->size += next->size;

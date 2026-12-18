@@ -1,7 +1,7 @@
 #version 450
-// MatMul aux lots diffusés (rang 4 au plus, vu en n, c, h, w) : y[n, c, m, j] = Σ_k a[n, c, m, k] × b[n, c, k, j],
-// un axe de lot de taille 1 diffusé. Une invocation par élément de sortie, somme en float dans l'ordre de k,
-// comme l'interpréteur (lower/op_matrix.cpp, eval_mat_mul).
+// MatMul with broadcast batches (rank 4 at most, seen as n, c, h, w): y[n, c, m, j] = Σ_k a[n, c, m, k] ×
+// b[n, c, k, j], a batch axis of size 1 broadcast. One invocation per output element, float sum in the order
+// of k, like the interpreter (lower/op_matrix.cpp, eval_mat_mul).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

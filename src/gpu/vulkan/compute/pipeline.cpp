@@ -17,8 +17,8 @@
 namespace kirari::gpu::vk {
 
 Pipeline::~Pipeline() {
-  // Un GPU tenu pour bloqué garde ses objets, comme les tampons, images et sémaphores : un enregistrement
-  // dont la fin de vie a attendu en vain peut encore s'en servir (C49-04).
+  // A GPU taken as stuck keeps its objects, like buffers, images and semaphores: a recording whose end of
+  // life waited in vain may still use them.
   const DeviceFunctions& fn = context_.fn();
   const VkDevice device = context_.device();
   const auto destroy = [&fn, device, pipeline = pipeline_, layout = layout_, set_layout = set_layout_] {
@@ -27,13 +27,13 @@ Pipeline::~Pipeline() {
     if (set_layout != VK_NULL_HANDLE) fn.vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
   };
   if (context_.stalled()) {
-    context_.retire(destroy);  // remise à la fin du contexte
+    context_.retire(destroy);  // deferred to the end of the context
     return;
   }
   destroy();
 }
 
-// --- Cache des pipelines sur disque ---
+// --- Pipeline cache on disk ---
 
 namespace {
 
@@ -46,8 +46,8 @@ std::uint32_t word_at(std::span<const std::byte> bytes, std::size_t at) {
   return word;
 }
 
-// Les statistiques du compilateur d'un pipeline (KIRARI_AB_VK_PIPELINE_STATS, context_create.cpp), une ligne
-// au journal : registres, mémoire locale (spill), partagée. Les noms sont ceux du pilote.
+// The compiler statistics of a pipeline (KIRARI_AB_VK_PIPELINE_STATS, context_create.cpp), one line in the
+// log: registers, local memory (spill), shared memory. The names are the driver's.
 void log_statistics(const VkContext& context, VkPipeline pipeline, std::string_view shader,
                     std::span<const std::uint32_t> constants) {
   const VkDevice device = context.device();
@@ -146,14 +146,14 @@ PipelineCache::~PipelineCache() {
     if (sampler != VK_NULL_HANDLE) fn.vkDestroySampler(device, sampler, nullptr);
     if (cache != VK_NULL_HANDLE) fn.vkDestroyPipelineCache(device, cache, nullptr);
   };
-  if (context_.stalled()) {  // C49-04 : modules, échantillonneur et cache restent, comme les pipelines
+  if (context_.stalled()) {  // modules, sampler and cache stay, like the pipelines
     context_.retire(destroy);
     return;
   }
   destroy();
 }
 
-// --- Échantillonneur et modules ---
+// --- Sampler and modules ---
 
 std::expected<VkSampler, Refusal> PipelineCache::sampler() {
   if (sampler_ != VK_NULL_HANDLE) return sampler_;
@@ -195,7 +195,7 @@ std::expected<VkShaderModule, Refusal> PipelineCache::module(std::string_view sh
   return module;
 }
 
-// --- Construction des pipelines ---
+// --- Pipeline construction ---
 
 std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const PipelineDesc& desc,
                                                                        VkShaderModule module) {
@@ -266,8 +266,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> PipelineCache::build(const Pip
       .stage =
           {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
            .pNext = desc.subgroup_size != 0 ? &required : nullptr,
-           // Les shaders à sous-groupe exigé supposent des sous-groupes pleins (groupe multiple de
-           // la taille, vérifié par le choix des noyaux) : on l'exige du pilote au lieu de l'espérer.
+           // The shaders with a required subgroup size assume full subgroups (group a multiple of the size,
+           // checked by the choice of kernels): we require it from the driver instead of hoping for it.
            .flags =
                desc.subgroup_size != 0
                    ? VkPipelineShaderStageCreateFlags{VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT}

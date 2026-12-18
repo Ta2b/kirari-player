@@ -1,9 +1,9 @@
 #version 450
-// Concat sur les canaux d'au plus 8 entrées, en une passe (net/lower_copy.cpp, concat) : une invocation par
-// élément de la sortie, dans l'ordre de sa mémoire, lit l'entrée dont la tranche de canaux le contient. La sortie
-// s'écrit une fois, d'un bout à l'autre, au lieu d'une copie par entrée qui la réécrit à pas (en Nhwc16, une
-// entrée de trois canaux touche chaque pixel de la sortie) ; chaque entrée se lit une fois. Une entrée déjà
-// écrite en place par son producteur garde sa tranche (SKIP). Référence : lower/op_shape.cpp (eval_concat).
+// Concat on the channels of at most 8 inputs, in one pass (net/lower_copy.cpp, concat): one invocation per
+// output element, in its memory order, reads the input whose channel slice contains it. The output is written
+// once, from end to end, instead of one copy per input that rewrites it with a stride (in Nhwc16, a
+// three-channel input touches every pixel of the output); each input is read once. An input already written
+// in place by its producer keeps its slice (SKIP). Reference: lower/op_shape.cpp (eval_concat).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 
@@ -11,7 +11,7 @@ layout(local_size_x = 256) in;
 
 layout(constant_id = 0) const uint TY = 0;
 layout(constant_id = 1) const uint INPUTS = 2;
-layout(constant_id = 2) const uint T0 = 0;  // types des entrées : 0 float, 1 float16
+layout(constant_id = 2) const uint T0 = 0;  // types of the inputs: 0 float, 1 float16
 layout(constant_id = 3) const uint T1 = 0;
 layout(constant_id = 4) const uint T2 = 0;
 layout(constant_id = 5) const uint T3 = 0;
@@ -19,10 +19,10 @@ layout(constant_id = 6) const uint T4 = 0;
 layout(constant_id = 7) const uint T5 = 0;
 layout(constant_id = 8) const uint T6 = 0;
 layout(constant_id = 9) const uint T7 = 0;
-layout(constant_id = 10) const uint SKIP = 0;  // bit k : l'entrée k est déjà en place
-// 1 : une invocation par pixel (sortie float16 en Nhwc16 d'au plus 64 canaux rangés) : elle lit les canaux de
-// ses entrées à ce pixel et écrit sa ligne par uvec4 (8 canaux) là où le paquet les couvre tous, élément par
-// élément ailleurs. Moins de calcul d'indices, et des écritures de 16 octets.
+layout(constant_id = 10) const uint SKIP = 0;  // bit k: input k is already in place
+// 1: one invocation per pixel (float16 output in Nhwc16 with at most 64 stored channels): it reads its
+// inputs' channels at this pixel and writes its row by uvec4 (8 channels) where the package covers them all,
+// element by element elsewhere. Less index computation, and 16-byte writes.
 layout(constant_id = 11) const uint PIXELS = 0;
 
 KIRARI_NET_BUFFER(0, s0, readonly)
@@ -34,8 +34,8 @@ KIRARI_NET_BUFFER(5, s5, readonly)
 KIRARI_NET_BUFFER(6, s6, readonly)
 KIRARI_NET_BUFFER(7, s7, readonly)
 KIRARI_NET_BUFFER(8, dst, writeonly)
-// Par entrée, 8 mots : sa vue (TDesc, 6 mots), son premier canal dans la sortie, son nombre de canaux. Au-delà
-// de 8 entrées, un dispatch par paquet de 8 : chacun n'écrit que les tranches des siennes.
+// Per input, 8 words: its view (TDesc, 6 words), its first channel in the output, its number of channels.
+// Beyond 8 inputs, one dispatch per package of 8: each only writes the slices of its own.
 layout(std430, binding = 9) readonly buffer Views { uint v[]; } views;
 
 layout(push_constant) uniform Push {

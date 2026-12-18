@@ -1,5 +1,5 @@
-// Contrat d'entrée de RIFE : remplissage mod-64 centré et recadrage (exacts), plans constants,
-// préparation et fin complètes contre kernels/ref/rife.
+// RIFE input contract: centred mod-64 padding and crop (exact), constant planes, full preparation and end
+// against kernels/ref/rife.
 #include "kernels/ref/rife.h"
 
 #include <algorithm>
@@ -24,7 +24,7 @@ namespace {
 constexpr std::array kFormats{k::Format::Nv12,    k::Format::P010,      k::Format::P016,
                               k::Format::Yuv420p, k::Format::Yuv420p10, k::Format::Yuv444p16};
 
-// Des tailles paires en 4:2:0 ; impaires en 4:4:4, que le contrat accepte.
+// Even sizes in 4:2:0; odd ones in 4:4:4, which the contract accepts.
 std::array<int, 2> frame_size(k::Format f, int w, int h) {
   return k::info(f).subsampled ? std::array{w, h} : std::array{w + 1, h + 1};
 }
@@ -63,12 +63,12 @@ void check_constants(Rig& rig, Precision p) {
     const std::size_t channel = static_cast<std::size_t>(k::kRifeChannelMeshX) + i;
     CHECK(max_abs_diff(planes[channel], stored((*constants)[i], p)) <= k::tolerance::kRgbF16);
   }
-  // Les plans des images a et b restent à l'ingestion : le noyau ne les touche pas.
+  // The planes of frames a and b stay with the ingestion: the kernel does not touch them.
   const std::vector<std::byte> head = read_bytes(rig, input.buffer, 64);
   CHECK(std::ranges::all_of(head, [](std::byte b) { return b == std::byte{0x7F}; }));
 }
 
-// L'instant suivant d'une entrée remplie : le plan 6 seul change, au même arrondi que le noyau.
+// The next instant of a filled input: only plane 6 changes, with the same rounding as the kernel.
 void check_time(Rig& rig, Precision p) {
   TensorBuffer input = tensor_target(rig, 128, 64, k::kRifeInputChannels, p);
   record_and_run(rig, [&](Recorder& r) { return rig.kernels().rife_constants(r, input.view, 0.3F); });
@@ -81,7 +81,7 @@ void check_time(Rig& rig, Precision p) {
       const bool time = i == static_cast<std::size_t>(k::kRifeChannelTime);
       CHECK(max_abs_diff(planes[i], time ? stored(k::PlaneF(128, 64, t), p) : before[i]) == 0.0F);
     }
-    // Les plans des images gardent les octets de tensor_target, que rien n'a écrits.
+    // The planes of the frames keep the bytes of tensor_target, which nothing wrote.
     const std::vector<std::byte> head = read_bytes(rig, input.buffer, 64);
     CHECK(std::ranges::all_of(head, [](std::byte b) { return b == std::byte{0x7F}; }));
   }
@@ -156,7 +156,7 @@ TEST_CASE("RIFE : préparation et fin complètes contre la référence", "[vk_co
       const k::RifeGeometry g = k::rife_geometry(w, h);
       const ColorSpec color{.matrix = k::kRifeMatrix, .range = range, .siting = k::kRifeSiting};
       const k::YuvImage frame = synthetic_yuv(f, w, h, 5);
-      // Entrée : remplissage puis conversion BT.709, chroma bilinéaire.
+      // Input: padding then BT.709 conversion, bilinear chroma.
       YuvBuffer src = upload_yuv(rig, frame);
       YuvBuffer padded = yuv_target(rig, f, u32(g.padded_width), u32(g.padded_height));
       TensorBuffer rgb = tensor_target(rig, u32(g.padded_width), u32(g.padded_height), 3, Precision::F32);
@@ -167,7 +167,7 @@ TEST_CASE("RIFE : préparation et fin complètes contre la référence", "[vk_co
       const auto prepared = k::ref::rife_prepare(frame, range);
       REQUIRE(prepared);
       CHECK(max_abs_diff(download_rgb(rig, rgb), *prepared) <= k::tolerance::kRgbF16);
-      // Fin : RGB rempli vers YUV rempli, puis recadrage.
+      // End: padded RGB to padded YUV, then crop.
       const k::RgbImage out_rgb = synthetic_rgb(g.padded_width, g.padded_height, 8);
       TensorBuffer out_src = upload_rgb(rig, out_rgb, Precision::F32);
       YuvBuffer out_padded = yuv_target(rig, f, u32(g.padded_width), u32(g.padded_height));
@@ -194,7 +194,7 @@ TEST_CASE("RIFE : tailles, formats et instants hors contrat refusés", "[vk_comp
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
   YuvBuffer frame = upload_yuv(rig, synthetic_yuv(k::Format::Nv12, 100, 50, 1));
-  YuvBuffer wrong_size = yuv_target(rig, k::Format::Nv12, 64, 64);  // plus étroite que l'image
+  YuvBuffer wrong_size = yuv_target(rig, k::Format::Nv12, 64, 64);  // narrower than the frame
   YuvBuffer wrong_format = yuv_target(rig, k::Format::P010, 128, 64);
   YuvBuffer padded = yuv_target(rig, k::Format::Nv12, 128, 64);
   TensorBuffer input = tensor_target(rig, 128, 64, k::kRifeInputChannels, Precision::F32);
@@ -222,6 +222,6 @@ TEST_CASE("RIFE : tailles, formats et instants hors contrat refusés", "[vk_comp
   require_refusal(kr.rife_time(r, input.view, 0.0F), RefusalCode::FieldOutOfRange);
   require_refusal(kr.rife_time(r, input.view, 1.0F), RefusalCode::FieldOutOfRange);
   CHECK(require_value(r.finish())->dispatches() == 0);
-  // Le bon remplissage, lui, passe.
+  // The right padding, on the other hand, passes.
   record_and_run(rig, [&](Recorder& rec) { return kr.rife_pad(rec, frame.view, padded.view); });
 }

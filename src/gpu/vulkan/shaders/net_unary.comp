@@ -1,8 +1,8 @@
 #version 450
-// Opération élément par élément d'une entrée : copie (Identity, Cast, Reshape), Relu,
-// LeakyRelu, Sigmoid, Tanh, Clip, Reciprocal, Abs, Neg, Erf, Sin, Cos. Mêmes dimensions logiques en entrée et en sortie, sauf en
-// mode plat (deux tenseurs Nchw de même nombre d'éléments : Reshape), où l'indice linéaire est
-// celui des deux. Référence : lower/op_elementwise.cpp (eval_unary).
+// Element-wise operation on one input: copy (Identity, Cast, Reshape), Relu, LeakyRelu, Sigmoid, Tanh, Clip,
+// Reciprocal, Abs, Neg, Erf, Sin, Cos. Same logical dimensions for input and output, except in flat mode (two
+// Nchw tensors with the same number of elements: Reshape), where the linear index is that of both. Reference:
+// lower/op_elementwise.cpp (eval_unary).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
@@ -15,7 +15,7 @@ layout(constant_id = 2) const uint ACT = 0;
 
 KIRARI_NET_BUFFER(0, src, readonly)
 KIRARI_NET_BUFFER(1, dst, writeonly)
-layout(std430, binding = 1) writeonly buffer DstQ { uvec4 v[]; } dst4;  // flat_copy 2 : huit float16
+layout(std430, binding = 1) writeonly buffer DstQ { uvec4 v[]; } dst4;  // flat_copy 2: eight float16
 
 layout(push_constant) uniform Push {
   TDesc x;
@@ -27,10 +27,10 @@ layout(push_constant) uniform Push {
 } pc;
 
 #ifdef KIRARI_NET_F16
-// flat_copy 2 (float16 Nchw vers Nhwc16, l'hôte garantit y.cp multiple de 8) : une invocation par pixel et
-// paquet de huit canaux, le pixel le plus rapide : chaque lecture suit celle de l'invocation voisine, une
-// écriture de 16 octets ; les canaux de bourrage reçoivent 0.
-// Deux valeurs en float16 rangées bit à bit, saturées comme to_half (un NaN reste un NaN).
+// flat_copy 2 (float16 Nchw to Nhwc16, the host guarantees y.cp a multiple of 8): one invocation per pixel
+// and package of eight channels, the pixel fastest: each read follows that of the neighbouring invocation,
+// one 16-byte write; the padding channels receive 0. Two values in float16 stored bit for bit, saturated like
+// to_half (a NaN stays a NaN).
 uint half2_bits(float a, float b) {
   vec2 v = vec2(a, b);
   return packHalf2x16(mix(clamp(v, vec2(-65504.0), vec2(65504.0)), v, isnan(v)));

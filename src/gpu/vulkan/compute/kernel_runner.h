@@ -1,9 +1,8 @@
-// Noyaux GLSL de kernels/spec.h enregistrés dans un Recorder : chaque appel vérifie ses vues,
-// prépare ses tables, puis ajoute ses dispatchs (barrières comprises). Rien ne s'exécute avant
-// la soumission de l'enregistrement, qui peut ensuite être rejoué sans rien recalculer.
-// Refus communs : InputMismatch (taille, format ou disposition hors contrat), FieldOutOfRange
-// (instant, pic ou noir hors de leur plage), FeatureUnavailable (float16 sans stockage 16 bits),
-// ceux du Recorder et du cache de pipelines.
+// GLSL kernels of kernels/spec.h recorded in a Recorder: each call checks its views, prepares its tables,
+// then adds its dispatches (barriers included). Nothing runs before the recording is submitted, which can
+// then be replayed without recomputing anything. Common refusals: InputMismatch (size, format or layout
+// outside the contract), FieldOutOfRange (instant, peak or black outside their range), FeatureUnavailable
+// (float16 without 16-bit storage), those of the Recorder and of the pipeline cache.
 #pragma once
 
 #include <cstdint>
@@ -29,102 +28,102 @@ class KernelRunner {
   KernelRunner(const VkContext& context, PipelineCache& pipelines)
       : context_(&context), pipelines_(&pipelines) {}
 
-  // YUV → tenseur RGB 3 plans de mêmes dimensions (ref yuv_to_rgb) : chroma 4:2:0 rééchantillonnée
-  // par chroma, depuis le siting de color.
+  // YUV → 3-plane RGB tensor of the same dimensions (ref yuv_to_rgb): 4:2:0 chroma resampled by chroma, from
+  // the siting of color.
   Done ingest(Recorder& recorder, const YuvView& src, const ColorSpec& color, const TensorView& dst,
               kernels::Filter chroma = kernels::kChainChromaFilter);
-  // Même ingestion depuis les plans d'une image décodée lus en place (kernels_planes.cpp) : mêmes
-  // résultats que depuis sa copie serrée. Les plans sont lus en VK_IMAGE_LAYOUT_GENERAL.
+  // The same ingestion from the planes of a decoded frame read in place (kernels_planes.cpp): same results as
+  // from its packed copy. The planes are read in VK_IMAGE_LAYOUT_GENERAL.
   Done ingest(Recorder& recorder, const YuvPlanes& src, const ColorSpec& color, const TensorView& dst,
               kernels::Filter chroma = kernels::kChainChromaFilter);
 
-  // Tenseur RGB → YUV quantifié du format de dst (ref rgb_to_yuv), chroma réduite vers le siting
-  // de color (kOutputSiting pour la chaîne, kRifeSiting pour RIFE).
+  // RGB tensor → quantized YUV in dst's format (ref rgb_to_yuv), chroma reduced to the siting of color
+  // (kOutputSiting for the chain, kRifeSiting for RIFE).
   Done output_yuv(Recorder& recorder, const TensorView& src, const ColorSpec& color, const YuvView& dst,
                   kernels::Filter chroma = kernels::kChainChromaFilter);
 
-  // Tenseur RGB → image RGBA16 UNORM de mêmes dimensions, alpha opaque (ref to_rgba16).
+  // RGB tensor → RGBA16 UNORM image of the same dimensions, opaque alpha (ref to_rgba16).
   Done output_rgba16(Recorder& recorder, const TensorView& src, const StorageImage& dst);
 
-  // Rééchantillonnage séparable d'un tenseur (ref resize) : dimensions paires dans [2, 16384].
+  // Separable resampling of a tensor (ref resize): even dimensions in [2, 16384].
   Done resize(Recorder& recorder, const TensorView& src, const TensorView& dst, kernels::Filter filter);
-  // Même passe avec les tables de l'appelant (wx : largeurs, wy : hauteurs), par exemple celles de
-  // la réduction fusionnée à l'ingestion ; des tables d'autres dimensions sont refusées.
+  // The same pass with the caller's tables (wx: widths, wy: heights), for example those of the downscale
+  // fused into ingestion; tables of other dimensions are refused.
   Done resize(Recorder& recorder, const TensorView& src, const TensorView& dst, const WeightTable& wx,
               const WeightTable& wy);
 
-  // Remplissage mod-64 centré, bords noir studio (ref rife_pad) : padded a la taille remplie
-  // de rife_geometry(src) et le format de src.
+  // Centred mod-64 padding, studio-black edges (ref rife_pad): padded has the padded size of
+  // rife_geometry(src) and the format of src.
   Done rife_pad(Recorder& recorder, const YuvView& src, const YuvView& padded);
   Done rife_pad(Recorder& recorder, const YuvPlanes& src, const YuvView& padded);
-  // Recadrage de la fenêtre de rife_geometry(dst) dans une sortie remplie (ref rife_crop).
+  // Crop of the window of rife_geometry(dst) from a padded output (ref rife_crop).
   Done rife_crop(Recorder& recorder, const YuvView& padded, const YuvView& dst);
   Done rife_crop(Recorder& recorder, const TensorView& padded, const TensorView& dst);
-  // Plans constants 6 à 10 du tenseur d'entrée de RIFE (11 plans pw × ph), t dans [0, 1].
+  // Constant planes 6 to 10 of RIFE's input tensor (11 planes pw × ph), t in [0, 1].
   Done rife_constants(Recorder& recorder, const TensorView& input, float t);
-  // Le plan 6 seul, à l'instant t de ]0, 1[ : l'instant suivant d'une entrée déjà remplie, les
-  // images et le maillage laissés tels quels.
+  // Plane 6 alone, at instant t in ]0, 1[: the next instant of an input already filled, the frames and the
+  // grid left as they are.
   //
-  // L'instant de ces noyaux et de warp_blend est un mot de
-  // paramètre de l'enregistrement (Recorder::parameter), dans l'ordre de leurs appels : le
-  // backend le réécrit pour rejouer l'enregistrement à un autre instant.
+  // The instant of these kernels and of warp_blend is a parameter word of the recording
+  // (Recorder::parameter), in the order of their calls: the backend rewrites it to replay the recording at
+  // another instant.
   Done rife_time(Recorder& recorder, const TensorView& input, float t);
 
-  // a et b déformés par le mouvement et mélangés à l'instant t de ]0, 1[ (ref warp_blend_at ;
-  // t = 1/2 : warp_blend). Tous les tenseurs de même précision.
-  // poses.keep : l'instant de chaque pixel réglé d'après poses.previous (ref warp_blend_poses).
+  // a and b warped by the motion and blended at instant t in ]0, 1[ (ref warp_blend_at; t = 1/2: warp_blend).
+  // All tensors of the same precision. poses.keep: the instant of each pixel set from poses.previous (ref
+  // warp_blend_poses).
   Done warp_blend(Recorder& recorder, const TensorView& a, const TensorView& b, const MotionView& motion,
                   float t, const TensorView& dst, const PoseView& poses = {});
-  // Le même, écrit dans le slot du ring par sa vue de stockage R16G16B16A16_UNORM (VK_IMAGE_LAYOUT_GENERAL,
-  // de la taille de a) : les codes que ring_store écrirait du tenseur de warp_blend, au bit près.
+  // The same, written into the ring slot through its R16G16B16A16_UNORM storage view
+  // (VK_IMAGE_LAYOUT_GENERAL, of a's size): the codes that ring_store would write from warp_blend's tensor,
+  // bit for bit.
   Done warp_blend_ring(Recorder& recorder, const TensorView& a, const TensorView& b, const MotionView& motion,
                        float t, VkImageView slot, const PoseView& poses = {});
 
-  // Extensions de la tranche verticale (gpu/kernel_ops.h), sur des tenseurs RGB déjà ingérés.
+  // Extensions of the vertical slice (gpu/kernel_ops.h), on RGB tensors already ingested.
   //
-  // Plans 0 à 5 de l'entrée de RIFE : a et b (w × h) dans la fenêtre de rife_geometry(w, h) de
-  // input (planes plans : 11 pour RIFE, dont les plans 6 à 10 restent à rife_constants), black autour, ou
-  // le pixel le plus proche de l'image si replicate (l'entrée de la paire de GMFSS).
+  // Planes 0 to 5 of RIFE's input: a and b (w × h) in the window of rife_geometry(w, h) of input (planes
+  // planes: 11 for RIFE, of which planes 6 to 10 stay with rife_constants), black around, or the nearest
+  // pixel of the frame if replicate (the input of the GMFSS pair).
   Done rife_frames(Recorder& recorder, const TensorView& a, const TensorView& b, const TensorView& input,
                    float black, std::uint32_t planes = kernels::kRifeInputChannels, bool replicate = false);
-  // GMFSS Fortuna Union (kernels_gmfss.cpp, kernels/spec/gmfss.h). Le softmax splatting de source par motion
-  // (3 plans fx, fy, z de même taille, pour t = 1) à l'instant s de [0, 1], dans out (les plans de source,
-  // une tranche d'un tenseur plus grand possible) : sums (au moins splat_sums_bytes) remis à zéro, les sommes
-  // atomiques, puis la normalisation. s est un mot de paramètre.
+  // GMFSS Fortuna Union (kernels_gmfss.cpp, kernels/spec/gmfss.h). The softmax splatting of source by motion
+  // (3 planes fx, fy, z of the same size, for t = 1) at instant s in [0, 1], into out (the planes of source,
+  // possibly a slice of a larger tensor): sums (at least splat_sums_bytes) reset, the atomic sums, then the
+  // normalization. s is a parameter word.
   Done soft_splat(Recorder& recorder, const TensorView& source, const TensorView& motion, float s,
                   const TensorView& out, const BufferView& sums);
-  // L'entrée « time » de la fusion : chaque élément de time à t de [0, 1], mot de paramètre.
+  // The "time" input of the fusion: each element of time at t in [0, 1], a parameter word.
   Done gmfss_time(Recorder& recorder, const TensorView& time, float t);
-  // Octets des sommes de soft_splat pour une source de planes plans w × h : ses plans et les poids, en float.
+  // Bytes of the soft_splat sums for a source of planes planes w × h: its planes and the weights, in float.
   static VkDeviceSize splat_sums_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t planes);
-  // Écarts de luma BT.709 tirée du RGB par bloc 32 × 32 : sums reçoit la somme de chaque bloc
-  // (block_count float), worst[0] le pire bloc en 1/256 de niveau (levels pas entre noir et
-  // blanc), remis à zéro à chaque exécution.
+  // Differences of the BT.709 luma taken from the RGB per 32 × 32 block: sums receives the sum of each block
+  // (block_count floats), worst[0] the worst block in 1/256 of a level (levels steps between black and
+  // white), reset at each execution.
   Done rgb_pair_diff(Recorder& recorder, const TensorView& a, const TensorView& b, const BufferView& sums,
                      const BufferView& worst, float levels);
-  // Plus grand |déplacement| du mouvement dans sa fenêtre, en bits de float dans result[0].
+  // Largest |displacement| of the motion within its window, as float bits in result[0].
   Done flow_max(Recorder& recorder, const MotionView& motion, const BufferView& result);
-  // L'analyse d'une image RGB pour le grade (kernels/spec/frame_stats.h) : counts reçoit FrameCounts.
+  // The analysis of an RGB frame for the grade (kernels/spec/frame_stats.h): counts receives FrameCounts.
   Done frame_stats(Recorder& recorder, const TensorView& rgb, kernels::FrameTransfer transfer,
                    const BufferView& counts);
-  // Le débandage de la source avant SPAN, sur place (ref::deband, au décalage près de ref/deband.h) : deux
-  // passes par un tampon de travail de l'enregistrement.
+  // The debanding of the source before SPAN, in place (ref::deband, up to the offset of ref/deband.h): two
+  // passes through a work buffer of the recording.
   Done deband(Recorder& recorder, const TensorView& rgb);
-  // Le même débandage de in dans out, de même forme et même précision, en une passe (l'ingestion qui
-  // débande, KernelOps::debands_on_ingest).
+  // The same debanding of in into out, of the same shape and precision, in one pass (the ingestion that
+  // debands, KernelOps::debands_on_ingest).
   Done deband_into(Recorder& recorder, const TensorView& in, const TensorView& out);
 
-  // Fonction de transfert ou conversion de primaires, pixel par pixel (ref transfer).
+  // Transfer function or primaries conversion, pixel by pixel (ref transfer).
   Done transfer(Recorder& recorder, TransferOp op, const TensorView& src, const TensorView& dst,
                 const DisplayParams& display = {});
 
-  // Coupe de scène sur les lumas de a et b : une somme partielle float par groupe 16 × 16 dans
-  // partials (scene_partial_count valeurs), à additionner par scene_sum après l'exécution.
+  // Scene cut on the lumas of a and b: one float partial sum per 16 × 16 group into partials
+  // (scene_partial_count values), to be added up by scene_sum after the execution.
   Done scene_diff(Recorder& recorder, const YuvView& a, const YuvView& b, const BufferView& partials);
   Done scene_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b, const BufferView& partials);
-  // Dessins tenus : result[0] reçoit le pire écart, result[1 + by × blocs_x + bx] celui de
-  // chaque bloc 32 × 32 (1 + block_count valeurs uint32) ; result[0] est remis à 0 à chaque
-  // exécution.
+  // Held drawings: result[0] receives the worst difference, result[1 + by × blocks_x + bx] that of each 32 ×
+  // 32 block (1 + block_count uint32 values); result[0] is reset to 0 at each execution.
   Done block_diff(Recorder& recorder, const YuvView& a, const YuvView& b, const BufferView& result);
   Done block_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b, const BufferView& result);
 
@@ -132,9 +131,9 @@ class KernelRunner {
   static std::uint32_t block_count(std::uint32_t width, std::uint32_t height);
 
  private:
-  // rife_constants sur ses planes premiers plans : 11, ou 7 pour l'instant seul.
+  // rife_constants on its first planes planes: 11, or 7 for the instant alone.
   Done rife_constant_planes(Recorder& recorder, const TensorView& input, float t, std::uint32_t planes);
-  // warp_blend vers dst, ou vers le slot quand dst est nul.
+  // warp_blend to dst, or to the slot when dst is null.
   Done warp(Recorder& recorder, const TensorView& a, const TensorView& b, const MotionView& motion, float t,
             const TensorView* dst, VkImageView slot, const PoseView& poses);
 
@@ -142,8 +141,8 @@ class KernelRunner {
   PipelineCache* pipelines_;
 };
 
-// Somme en double des sommes partielles de scene_diff. Le score de RIFE la divise par l'aire
-// remplie pw × ph (kernels::rife_geometry), puis se compare avec kernels::is_scene_cut.
+// Double-precision sum of scene_diff's partial sums. RIFE's score divides it by the padded area pw × ph
+// (kernels::rife_geometry), then compares with kernels::is_scene_cut.
 double scene_sum(std::span<const float> partials);
 
 }  // namespace kirari::gpu::vk

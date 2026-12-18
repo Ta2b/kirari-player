@@ -1,5 +1,4 @@
-// Exécution : enregistrement rejoué, sémaphores timeline, barrières, refus du Recorder et
-// cache de pipelines.
+// Execution: replayed recording, timeline semaphores, barriers, Recorder refusals and pipeline cache.
 #include <array>
 #include <cstddef>
 #include <cstring>
@@ -19,7 +18,7 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-// Deux dispatchs dépendants : PQ inverse vers un tenseur intermédiaire, puis PQ EOTF.
+// Two dependent dispatches: inverse PQ into an intermediate tensor, then PQ EOTF.
 std::unique_ptr<Recording> round_trip(Rig& rig, const TensorView& src, const TensorView& middle,
                                       const TensorView& dst) {
   return record(rig, [&](Recorder& r) -> Done {
@@ -40,14 +39,14 @@ TEST_CASE("exécution : un enregistrement rejoué donne le même résultat", "[v
   CHECK(recording->dispatches() == 2);
   run(rig, *recording);
   const kernels::RgbImage first = download_rgb(rig, dst);
-  // La seconde passe lit ce que la première écrit : sans barrière, l'aller-retour échouerait.
+  // The second pass reads what the first writes: without a barrier, the round trip would fail.
   CHECK(max_abs_diff(first, image) <= 1000.0F * 1e-3F);
   for (int replay = 0; replay < 3; ++replay) {
     run(rig, *recording);
     CHECK(download_rgb(rig, dst) == first);
   }
   CHECK(recording->submitted() == 4);
-  // Le rejeu relit ses entrées : une nouvelle image donne un nouveau résultat.
+  // The replay reads its inputs again: a new frame gives a new result.
   const kernels::RgbImage other = synthetic_rgb(33, 17, 6, 0.0F, 1000.0F);
   TensorBuffer replacement = upload_rgb(rig, other, Precision::F32);
   write_bytes(rig, src.buffer, read_bytes(rig, replacement.buffer, src.view.buffer.size));
@@ -64,7 +63,7 @@ TEST_CASE("exécution : un enregistrement plus grand que son premier pool de des
   TensorBuffer src = upload_rgb(rig, image, Precision::F32);
   TensorBuffer middle = tensor_target(rig, 33, 17, 3, Precision::F32);
   TensorBuffer dst = tensor_target(rig, 33, 17, 3, Precision::F32);
-  // Un ensemble et deux tampons par pool : le second dispatch ouvre le second pool.
+  // One set and two buffers per pool: the second dispatch opens the second pool.
   Recorder recorder =
       require_value(Recorder::begin(*rig.context, *rig.memory, {.sets = 1, .buffers = 2, .images = 1}));
   require_ok(rig.kernels().transfer(recorder, TransferOp::PqInverseEotf, src.view, middle.view));
@@ -85,10 +84,10 @@ TEST_CASE("exécution : un enregistrement retiré vit jusqu'à la fin de sa dern
   TensorBuffer middle = tensor_target(rig, 33, 17, 3, Precision::F32);
   TensorBuffer dst = tensor_target(rig, 33, 17, 3, Precision::F32);
   RetiredRecordings retired;
-  // Jamais soumis : à l'arrêt, libéré tout de suite.
+  // Never submitted: stopped, freed at once.
   retired.retire(round_trip(rig, src.view, middle.view, dst.view));
   CHECK(retired.size() == 0);
-  // Encore dans le lot : gardé sans attente, puis libéré une fois exécuté.
+  // Still in the batch: kept without waiting, then freed once executed.
   std::unique_ptr<Recording> recording = round_trip(rig, src.view, middle.view, dst.view);
   require_ok(rig.context->enqueue(*recording));
   const TimelinePoint last = recording->last_run();
@@ -112,8 +111,8 @@ TEST_CASE("exécution : une barrière entre commandes dépendantes seulement", "
   TensorBuffer middle = tensor_target(rig, 24, 20, 3, Precision::F32);
   TensorBuffer aside = tensor_target(rig, 24, 20, 3, Precision::F32);
   TensorBuffer dst = tensor_target(rig, 24, 20, 3, Precision::F32);
-  // Trois dispatchs : le second ne touche rien du premier (aucune barrière), le troisième lit ce
-  // que le premier a écrit (une barrière).
+  // Three dispatches: the second touches nothing of the first (no barrier), the third reads what the first
+  // wrote (one barrier).
   const std::unique_ptr<Recording> recording = record(rig, [&](Recorder& r) -> Done {
     if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
     if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src2.view, aside.view); !ok) return ok;
@@ -123,15 +122,15 @@ TEST_CASE("exécution : une barrière entre commandes dépendantes seulement", "
   CHECK(recording->barriers() == 1);
   run(rig, *recording);
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1000.0F * 1e-3F);
-  // Un remplissage d'une plage touchée pose sa barrière ; d'une autre plage, aucune.
+  // A fill of a touched range places its barrier; of another range, none.
   const std::unique_ptr<Recording> fills = record(rig, [&](Recorder& r) -> Done {
     if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
     if (auto ok = r.fill(aside.view.buffer, 0); !ok) return ok;
     return r.fill(middle.view.buffer, 0);
   });
   CHECK(fills->barriers() == 1);
-  // Deux lectures du même tampon (binding readonly du shader) ne se gênent pas ; écrire ce qu'un dispatch
-  // précédent a seulement lu demande la barrière.
+  // Two reads of the same buffer (readonly binding of the shader) do not get in each other's way; writing
+  // what an earlier dispatch only read needs the barrier.
   const std::unique_ptr<Recording> reads = record(rig, [&](Recorder& r) -> Done {
     if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, middle.view); !ok) return ok;
     if (auto ok = rig.kernels().transfer(r, TransferOp::PqInverseEotf, src.view, aside.view); !ok) return ok;
@@ -144,9 +143,9 @@ TEST_CASE("exécution : une barrière entre commandes dépendantes seulement", "
 }
 
 TEST_CASE("exécution : les bindings readonly lus dans le SPIR-V", "[vk_compute][execution]") {
-  // transfer : source readonly (0), destination writeonly (1).
+  // transfer: readonly source (0), writeonly destination (1).
   CHECK(spirv_readonly_bindings(spirv::words("transfer")) == 0b01U);
-  // rife_fused_glue : entrée, encodage et Y_0 à Y_3 lus (0, 1, 3 à 6), X écrit (2).
+  // rife_fused_glue: input, encoding and Y_0 to Y_3 read (0, 1, 3 to 6), X written (2).
   CHECK(spirv_readonly_bindings(spirv::words("rife_fused_glue_f16")) == 0b1111011U);
   CHECK(spirv_readonly_bindings({}) == 0U);
 }
@@ -161,8 +160,8 @@ TEST_CASE("exécution : les enregistrements d'un lot partagent un VkSubmitInfo",
   TensorBuffer dst2 = tensor_target(rig, 16, 16, 3, Precision::F32);
   const std::unique_ptr<Recording> a = round_trip(rig, src.view, middle.view, dst.view);
   const std::unique_ptr<Recording> b = round_trip(rig, src.view, middle2.view, dst2.view);
-  // a, b, puis a rejoué : son attente sur sa première exécution est signalée par le groupe, qui
-  // l'ordonne déjà ; un seul VkSubmitInfo.
+  // a, b, then a replayed: its wait on its first execution is signalled by the group, which already orders
+  // it; a single VkSubmitInfo.
   const std::uint64_t submits = rig.context->queue_submits();
   const std::uint64_t infos = rig.context->submit_infos();
   require_ok(rig.context->enqueue(*a));
@@ -171,16 +170,16 @@ TEST_CASE("exécution : les enregistrements d'un lot partagent un VkSubmitInfo",
   require_ok(rig.context->flush());
   CHECK(rig.context->queue_submits() == submits + 1);
   CHECK(rig.context->submit_infos() == infos + 1);
-  // Les signaux d'un même VkSubmitInfo ne sont pas vus d'un coup par l'hôte : lavapipe les pose
-  // l'un après l'autre, et sous charge b peut encore valoir 0 quand a vaut 2.
+  // The signals of the same VkSubmitInfo are not seen at once by the host: lavapipe sets them one after the
+  // other, and under load b can still be 0 when a is 2.
   require_ok(rig.context->wait_on_host(a->last_run()));
   require_ok(rig.context->wait_on_host(b->last_run()));
   CHECK(require_value(a->runs().value()) == 2);
   CHECK(require_value(b->runs().value()) == 1);
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1e-3F);
   CHECK(max_abs_diff(download_rgb(rig, dst2), image) <= 1e-3F);
-  // Une attente d'ailleurs ouvre un groupe : a part sans attendre la porte de b. Les deux lectures
-  // hôte ci-dessus ont chacune soumis leur copie : le compte repart d'ici.
+  // A wait from elsewhere opens a group: a goes out without waiting for b's gate. The two host read-backs
+  // above each submitted their copy: the count restarts from here.
   TimelineSemaphore gate = require_value(TimelineSemaphore::create(*rig.context, 0));
   const std::array waits{gate.at(1)};
   const std::uint64_t before_gate = rig.context->submit_infos();
@@ -205,7 +204,7 @@ TEST_CASE("exécution : soumissions enchaînées côté GPU, une seule attente h
   const std::unique_ptr<Recording> recording = round_trip(rig, src.view, middle.view, dst.view);
   const std::uint64_t waits = rig.context->host_waits();
   for (int i = 0; i < 5; ++i) require_ok(rig.context->submit(*recording));
-  // Aucune soumission n'a attendu l'hôte : chacune attend la précédente sur le sémaphore runs.
+  // No submission waited for the host: each one waits for the previous one on the runs semaphore.
   CHECK(rig.context->host_waits() == waits);
   CHECK(recording->last_run().value == 5);
   require_ok(rig.context->wait_on_host(recording->last_run()));
@@ -222,12 +221,12 @@ TEST_CASE("exécution : l'attente hôte interroge d'abord la valeur, puis bloque
   const std::unique_ptr<Recording> recording = round_trip(rig, src.view, middle.view, dst.view);
   const std::uint64_t waits = rig.context->host_waits();
   require_ok(rig.context->submit(*recording));
-  // Une exécution courte : l'interrogation la voit finie, ou l'attente bloquante prend le relais.
+  // A short execution: polling sees it finished, or the blocking wait takes over.
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(10), kQueryBeforeWait));
   CHECK(rig.context->host_waits() == waits + 1);
   CHECK(require_value(recording->runs().value()) == 1);
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1e-3F);
-  // Un point jamais signalé : l'interrogation s'épuise, l'attente bloquante expire et cite son appel.
+  // A point never signalled: polling runs out, the blocking wait expires and cites its call.
   TimelineSemaphore never = require_value(TimelineSemaphore::create(*rig.context, 0));
   const Done late = rig.context->wait_on_host(never.at(1), std::chrono::milliseconds(1), kQueryBeforeWait);
   require_refusal(late, RefusalCode::VulkanCallFailed);
@@ -246,7 +245,7 @@ TEST_CASE("exécution : attente et signal de sémaphores timeline externes", "[v
   const std::array waits{gate.at(1)};
   const std::array signals{done.at(5)};
   require_ok(rig.context->submit(*recording, waits, signals));
-  // Le GPU attend la porte : rien n'est signalé tant que l'hôte ne l'ouvre pas.
+  // The GPU waits for the gate: nothing is signalled as long as the host does not open it.
   CHECK(require_value(done.value()) == 0);
   CHECK(require_value(recording->runs().value()) == 0);
   require_ok(gate.signal(1));
@@ -254,7 +253,7 @@ TEST_CASE("exécution : attente et signal de sémaphores timeline externes", "[v
   CHECK(require_value(done.value()) == 5);
   CHECK(require_value(recording->runs().value()) == 1);
   CHECK(max_abs_diff(download_rgb(rig, dst), image) <= 1e-3F);
-  // Une attente hôte qui expire est un refus qui cite l'appel.
+  // A host wait that expires is a refusal that cites the call.
   const Done late = rig.context->wait_on_host(done.at(6), std::chrono::milliseconds(1));
   require_refusal(late, RefusalCode::VulkanCallFailed);
   CHECK(late.error().detail.find("vkWaitSemaphores") != std::string::npos);
@@ -271,19 +270,19 @@ TEST_CASE("exécution : un vkQueueSubmit refusé ne fige pas la suite (A45-05)",
   TimelineSemaphore done = require_value(TimelineSemaphore::create(*rig.context, 0));
   require_ok(rig.context->submit(*recording));
 
-  // La carte à court de mémoire un instant : la soumission est refusée, et le dit.
+  // The card briefly out of memory: the submission is refused, and says so.
   rig.context->fail_next_submits(1);
   const std::array signals{done.at(3)};
   const Done refused = rig.context->submit(*recording, {}, signals);
   require_refusal(refused, RefusalCode::GpuMemoryExhausted);
   CHECK(refused.error().detail.find("vkQueueSubmit") != std::string::npos);
   CHECK_FALSE(rig.context->lost());
-  // Ses signaux sont partis sans elle : ni l'exécution promise ni le sémaphore d'ailleurs ne restent en
-  // suspens, ce qui figeait toute soumission suivante.
+  // Its signals went out without it: neither the promised execution nor the semaphore from elsewhere stays
+  // pending, which used to freeze every following submission.
   CHECK(recording->last_run().value == 2);
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(10)));
   require_ok(rig.context->wait_on_host(done.at(3), std::chrono::seconds(10)));
-  // La suite tourne comme avant.
+  // What follows runs as before.
   require_ok(rig.context->submit(*recording));
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(10)));
   CHECK(require_value(recording->runs().value()) == 3);
@@ -300,12 +299,12 @@ TEST_CASE("exécution : sans signaux de rattrapage, le contexte est tenu pour pe
   const std::unique_ptr<Recording> recording = round_trip(rig, src.view, middle.view, dst.view);
   require_ok(rig.context->submit(*recording));
   require_ok(rig.context->wait_on_host(recording->last_run()));
-  // La soumission puis ses signaux seuls sont refusés : plus rien ne les enverra.
+  // The submission then its signals alone are refused: nothing will send them any more.
   rig.context->fail_next_submits(2);
   require_refusal(rig.context->submit(*recording), RefusalCode::GpuMemoryExhausted);
   CHECK(rig.context->lost());
-  CHECK(recording->last_run().value == 1);  // l'exécution refusée n'est plus attendue
-  // Chaque soumission suivante est refusée tout de suite, sans attendre.
+  CHECK(recording->last_run().value == 1);  // the refused execution is no longer waited for
+  // Each following submission is refused at once, without waiting.
   require_refusal(rig.context->submit(*recording), RefusalCode::DeviceLost);
 }
 
@@ -332,8 +331,8 @@ TEST_CASE("exécution : refus du Recorder et des soumissions", "[vk_compute][exe
   require_refusal(recorder.dispatch(pipeline, empty, {}, push, {1, 1, 1}), RefusalCode::InputMismatch);
   require_refusal(recorder.fill({.buffer = a.view.buffer.buffer, .offset = 2, .size = 8}, 0),
                   RefusalCode::InputMismatch);
-  // Le pool ne tient qu'un ensemble : chaque dispatch en ouvre un autre, jusqu'à kMaxPools ; le
-  // suivant est refusé avant le pilote.
+  // The pool only holds one set: each dispatch opens another, up to kMaxPools; the next one is refused before
+  // the driver.
   for (std::size_t n = 0; n < DescriptorArena::kMaxPools; ++n) {
     require_ok(recorder.dispatch(pipeline, buffers, {}, push, {1, 1, 1}));
   }
@@ -342,13 +341,13 @@ TEST_CASE("exécution : refus du Recorder et des soumissions", "[vk_compute][exe
   require_refusal(recorder.finish(), RefusalCode::InputMismatch);
   require_refusal(recorder.dispatch(pipeline, buffers, {}, push, {1, 1, 1}), RefusalCode::InputMismatch);
 
-  // Un enregistrement ne se soumet que sur son contexte.
+  // A recording is only submitted on its own context.
   Rig other = make_rig();
   require_refusal(other.context->submit(*recording), RefusalCode::InputMismatch);
   const std::array null_wait{TimelinePoint{}};
   require_refusal(rig.context->submit(*recording, null_wait), RefusalCode::InputMismatch);
   require_refusal(rig.context->wait_on_host({}), RefusalCode::InputMismatch);
-  // Le noyau ne touche qu'aux limites de ses arguments.
+  // The kernel only touches the limits of its arguments.
   require_refusal(Recorder::begin(*rig.context, *rig.memory, {.sets = 0}), RefusalCode::FieldOutOfRange);
 }
 

@@ -1,7 +1,7 @@
-// Les noyaux qui lisent une image décodée en place, plan par plan (planes.glsl), au lieu de sa
-// copie serrée : ingestion, remplissage RIFE, coupe de scène, dessins tenus. Mêmes contrats et
-// mêmes résultats que leurs homologues sur YuvView ; les blocs push gardent la disposition des
-// shaders d'origine, dont les offsets et pas ne servent pas ici.
+// The kernels that read a decoded frame in place, plane by plane (planes.glsl), instead of its packed copy:
+// ingestion, RIFE padding, scene cut, held drawings. Same contracts and same results as their YuvView
+// counterparts; the push blocks keep the layout of the original shaders, whose offsets and pitches are not
+// used here.
 #include <array>
 #include <format>
 #include <string_view>
@@ -20,7 +20,7 @@ constexpr std::uint32_t kEdgeLuma = 0;
 constexpr std::uint32_t kEdgeChroma = 1;
 constexpr auto kHeldBlock = static_cast<std::uint32_t>(kernels::kHeldBlock);
 
-// Deux images comparables : plans conformes, même format, mêmes dimensions.
+// Two comparable frames: conforming planes, same format, same dimensions.
 Done check_pair(const YuvPlanes& a, const YuvPlanes& b, std::string_view what) {
   if (auto ok = check_planes(a, what); !ok) return ok;
   if (auto ok = check_planes(b, what); !ok) return ok;
@@ -104,7 +104,7 @@ Done KernelRunner::rife_pad(Recorder& recorder, const YuvPlanes& src, const YuvV
   const std::uint32_t dst_ch = chroma_height(padded.format, padded.height);
   const auto constants = detail::yuv_constants(src.format, kernels::kRifeMatrix, kernels::Range::Limited);
   const std::array buffers{padded.buffer};
-  // Luma depuis le plan 0, puis les deux échantillons par pixel de la chroma depuis le plan 1.
+  // Luma from plane 0, then the two chroma samples per pixel from plane 1.
   const std::array<detail::YuvWindowPush, 2> pushes{
       detail::YuvWindowPush{0, 0, src.width, src.height, padded.layout.luma.offset, padded.layout.luma.pitch,
                             padded.width, padded.height, g.left, g.top, kEdgeLuma},

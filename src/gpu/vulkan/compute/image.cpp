@@ -72,8 +72,8 @@ std::expected<StorageImage, Refusal> StorageImage::create(VkContext& context, Me
   result.width_ = width;
   result.height_ = height;
 
-  // Le stockage n'est demandé qu'au format UINT : EXTENDED_USAGE permet un usage que le format
-  // de création (UNORM) n'a pas, tant qu'une vue compatible l'a.
+  // Storage is only requested in the UINT format: EXTENDED_USAGE allows a usage that the creation format
+  // (UNORM) does not have, as long as a compatible view has it.
   const std::array formats{kFormat, kStorageFormat};
   const VkImageFormatListCreateInfo list{.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
                                          .viewFormatCount = static_cast<std::uint32_t>(formats.size()),
@@ -114,7 +114,7 @@ std::expected<StorageImage, Refusal> StorageImage::create(VkContext& context, Me
   if (!sampled) return std::unexpected(sampled.error());
   result.sampled_view_ = *sampled;
 
-  // Passage en GENERAL une fois pour toutes ; le contenu initial est indéfini.
+  // Transition to GENERAL once and for all; the initial content is undefined.
   const VkImage image = result.image_;
   auto ready = context.run_once([&fn, image](VkCommandBuffer cb) {
     const VkImageMemoryBarrier barrier{
@@ -164,8 +164,8 @@ StorageImage::~StorageImage() {
 void StorageImage::destroy() {
   if (context_ == nullptr) return;
   const DeviceFunctions& fn = context_->fn();
-  // Ce que la file a reçu finit avant ; un GPU bloqué garde l'image et ses vues.
-  // (le contexte n'est jamais const : l'image n'en garde qu'un pointeur const)
+  // What the queue has received finishes before; a stuck GPU keeps the image and its views. (the context is
+  // never const: the image only keeps a const pointer to it)
   if (image_ != VK_NULL_HANDLE && const_cast<VkContext*>(context_)->settle()) {
     if (storage_view_ != VK_NULL_HANDLE) fn.vkDestroyImageView(context_->device(), storage_view_, nullptr);
     if (sampled_view_ != VK_NULL_HANDLE) fn.vkDestroyImageView(context_->device(), sampled_view_, nullptr);
@@ -184,7 +184,7 @@ std::expected<std::vector<std::uint16_t>, Refusal> read_rgba16(VkContext& contex
   auto staging = Buffer::create(context, memory, samples * sizeof(std::uint16_t), MemoryUse::Readback);
   if (!staging) return std::unexpected(staging.error());
   const DeviceFunctions& fn = context.fn();
-  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once pose les barrières
+  auto copied = context.run_once([&](VkCommandBuffer cb) {  // run_once places the barriers
     const VkBufferImageCopy region{
         .bufferOffset = 0,
         .bufferRowLength = 0,

@@ -1,9 +1,8 @@
 #version 450
-// Écriture d'un slot du ring : le tenseur RGB planaire vers l'image RGBA16 UNORM du slot, alpha
-// opaque. Les codes sont ceux de kernels/ref/color.cpp (to_rgba16) : tronque(v × 65535 + 0,5)
-// sur v borné à [0, 1], NaN donnant 0. L'image se lie par sa vue UNORM (render ne la crée pas à
-// format mutable) : chaque code s'écrit code / 65535, que la conversion vers unorm16 du matériel,
-// au plus proche, rend exactement.
+// Write of a ring slot: the planar RGB tensor to the slot's RGBA16 UNORM image, opaque alpha. The codes are
+// those of kernels/ref/color.cpp (to_rgba16): truncate(v × 65535 + 0.5) on v clamped to [0, 1], NaN giving 0.
+// The image is bound through its UNORM view (render does not create it with a mutable format): each code is
+// written as code / 65535, which the hardware's round-to-nearest conversion to unorm16 returns exactly.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

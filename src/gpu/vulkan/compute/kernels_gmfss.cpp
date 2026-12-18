@@ -1,5 +1,5 @@
-// GMFSS Fortuna Union entre ses deux graphes (kernels/spec/gmfss.h) : le softmax splatting et l'instant de
-// la fusion. Mêmes calculs que les noyaux du backend CUDA (gpu/nvidia/nets/gmfss/kernels.cu), référence
+// GMFSS Fortuna Union between its two graphs (kernels/spec/gmfss.h): the softmax splatting and the instant of
+// the fusion. Same computations as the CUDA backend's kernels (gpu/nvidia/nets/gmfss/kernels.cu), reference
 // kernels/ref/gmfss.cpp.
 #include <array>
 #include <bit>
@@ -16,7 +16,7 @@ namespace {
 using detail::bytes_of;
 using detail::groups_for;
 
-constexpr std::uint32_t kTimeGroup = 64;  // local_size_x de gmfss_time.comp
+constexpr std::uint32_t kTimeGroup = 64;  // local_size_x of gmfss_time.comp
 
 }  // namespace
 

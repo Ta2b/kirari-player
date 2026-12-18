@@ -1,12 +1,12 @@
 #version 450
-// Tenseurs Nchw de rang 1 à 8 (au-delà de la vue de rang 4 de net_tensor.glsl) : la sortie y, contiguë, de
-// dimensions dims ; chaque entrée lue à base + Σ coordonnée × pas, un pas par axe de y (0 : diffusé ; deux axes
-// de même pas : le dépliage d'un Gather d'indices affines ; pas permutés : Transpose). OP 0 copie a ; 1 Add,
-// 2 Sub, 3 Mul, 4 Div de a et b ; 5 et 6 Where d'une condition b constante (0 ou 1) entre a et la valeur
-// scalaire (5 : la valeur où b vaut 1, 6 : a où b vaut 1) ; 7 Greater, 8 Less, 9 GreaterOrEqual, 10 Equal de a et
-// b, rendus en 0 ou 1 (le Cast qui suit la comparaison) ; 11 Not de a, 12 And de a et b, sur des booléens rangés
-// en 0 ou 1. Une invocation par élément. Références :
-// lower/op_elementwise.cpp, op_shape.cpp (Transpose, Gather), op_logic.cpp (comparaisons, Where).
+// Nchw tensors of rank 1 to 8 (beyond the rank-4 view of net_tensor.glsl): the output y, contiguous, of
+// dimensions dims; each input read at base + Σ coordinate × stride, one stride per axis of y (0: broadcast;
+// two axes with the same stride: the unfolding of a Gather with affine indices; permuted strides: Transpose).
+// OP 0 copies a; 1 Add, 2 Sub, 3 Mul, 4 Div of a and b; 5 and 6 Where of a constant condition b (0 or 1)
+// between a and the scalar value (5: the value where b is 1, 6: a where b is 1); 7 Greater, 8 Less, 9
+// GreaterOrEqual, 10 Equal of a and b, returned as 0 or 1 (the Cast that follows the comparison); 11 Not of
+// a, 12 And of a and b, on booleans stored as 0 or 1. One invocation per element. References:
+// lower/op_elementwise.cpp, op_shape.cpp (Transpose, Gather), op_logic.cpp (comparisons, Where).
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

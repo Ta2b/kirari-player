@@ -1,7 +1,7 @@
 #version 450
-// Opération élément par élément de deux entrées diffusées à la numpy : Add, Sub, Mul, Div, Mod
-// (fmod = 1, seul permis sur des flottants : reste tronqué), PRelu (pente b). Les entrées de dimension 1 sur
-// un axe où la sortie est plus grande sont diffusées. Référence : lower/op_elementwise.cpp.
+// Element-wise operation on two inputs broadcast numpy-style: Add, Sub, Mul, Div, Mod (fmod = 1, the only one
+// allowed on floats: truncated remainder), PRelu (slope b). Inputs of dimension 1 on an axis where the output
+// is larger are broadcast. Reference: lower/op_elementwise.cpp.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 

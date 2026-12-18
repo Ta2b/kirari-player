@@ -1,8 +1,8 @@
-// Les jeux d'enregistrements que les moteurs fusionnés (RIFE, DistilDRBA, TemporalFix) gardent par vues de
-// tampons : retrouvés par leurs vues, le moins récemment servi retiré le premier (C45-08), et oubliés dès
-// qu'un de leurs tampons est détruit, car sa poignée peut déjà désigner un autre tampon (destroyed_log.h).
-// Les copies de chaque moteur avaient divergé : seul NetEngine faisait cette purge. NetEngine garde ses jeux
-// à part (estampilles du profil, compteur d'emplois).
+// The sets of recordings that the fused engines (RIFE, DistilDRBA, TemporalFix) keep per buffer views: found
+// by their views, the least recently served removed first, and forgotten as soon as one of their buffers is
+// destroyed, because its handle may already designate another buffer (destroyed_log.h). Each engine's copies
+// had diverged: only NetEngine did this purge. NetEngine keeps its sets apart (profile timestamps, use
+// counter).
 #pragma once
 
 #include <algorithm>
@@ -18,16 +18,16 @@
 
 namespace kirari::gpu::vk {
 
-// Set : un membre io (tableau de BufferView, les vues nulles comprises) et retire(RetiredRecordings&), qui y
-// passe ses enregistrements.
+// Set: an io member (array of BufferView, null views included) and retire(RetiredRecordings&), which passes
+// its recordings there.
 template <class Set>
 class RecordingSets {
  public:
   RecordingSets(const DestroyedLog& log, std::size_t capacity) : watch_(log), capacity_(capacity) {}
 
-  // Libère les enregistrements retirés à l'arrêt, puis retire les jeux dont un tampon a été détruit depuis
-  // l'appel précédent. Ensuite, gone() dit si une vue que le moteur garde ailleurs (l'entrée de l'appel
-  // précédent) est touchée.
+  // Frees the retired recordings that have stopped, then removes the sets one of whose buffers was destroyed
+  // since the previous call. Afterwards, gone() says whether a view the engine keeps elsewhere (the input of
+  // the previous call) is affected.
   void forget_destroyed(RetiredRecordings& retired) {
     retired.collect();
     if (!watch_.advance()) return;
@@ -41,7 +41,7 @@ class RecordingSets {
 
   bool gone(const BufferView& view) const { return watch_.gone(view.buffer); }
 
-  // Le jeu de ces vues, passé en fin de liste ; nullptr sinon.
+  // The set of these views, moved to the end of the list; nullptr otherwise.
   Set* find(std::span<const BufferView> io) {
     const auto found = std::ranges::find_if(
         sets_, [&](const std::unique_ptr<Set>& set) { return std::ranges::equal(set->io, io); });
@@ -50,7 +50,7 @@ class RecordingSets {
     return sets_.back().get();
   }
 
-  // Garde set en fin de liste ; à pleine capacité, le moins récemment servi est d'abord retiré.
+  // Keeps set at the end of the list; at full capacity, the least recently served is removed first.
   Set* keep(std::unique_ptr<Set> set, RetiredRecordings& retired) {
     if (sets_.size() >= capacity_) {
       sets_.front()->retire(retired);

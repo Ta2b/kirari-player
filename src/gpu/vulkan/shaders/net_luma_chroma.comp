@@ -1,11 +1,11 @@
 #version 450
-// Fin fondue des modèles de luma enveloppés en RGB (lower/ir.h, LumaChromaAttrs ; référence
-// lower/op_sample.cpp, eval_luma_chroma), la recette du moteur CUDA (gpu/nvidia/nets/artcnn/net.cu). Une
-// invocation par pixel (y, x) de R'G'B' : la couleur R'G'B' − Y' de ses 3 × 3 voisins, bornés au bord comme
-// la coordonnée du Resize demi-pixel, agrandie en bilinéaire ×2 ; la sortie (2y + i, 2x + j) prend 3/4 de
-// (y, x) et 1/4 du voisin du côté de i et de j, par axe, dans l'ordre des poids de l'interpréteur. S'y ajoute
-// la luma agrandie bornée, puis la somme est bornée. En float16, les deux pixels d'une ligne s'écrivent d'un
-// coup.
+// Fused end of the luma models wrapped in RGB (lower/ir.h, LumaChromaAttrs; reference lower/op_sample.cpp,
+// eval_luma_chroma), the recipe of the CUDA engine (gpu/nvidia/nets/artcnn/net.cu). One invocation per pixel
+// (y, x) of R'G'B': the colour R'G'B' − Y' of its 3 × 3 neighbours, clamped at the edge like the coordinate
+// of the half-pixel Resize, upscaled bilinearly ×2; output (2y + i, 2x + j) takes 3/4 of (y, x) and 1/4 of
+// the neighbour on the side of i and j, per axis, in the order of the interpreter's weights. The clamped
+// upscaled luma is added to it, then the sum is clamped. In float16, the two pixels of a row are written at
+// once.
 #extension GL_GOOGLE_include_directive : require
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
@@ -24,13 +24,13 @@ layout(std430, binding = 2) writeonly buffer dstP { f16vec2 v[]; } dst_p;
 #endif
 
 layout(push_constant) uniform Push {
-  TDesc x;  // R'G'B' [n, 3, h, w] ; la luma [n, 1, 2h, 2w] et la sortie [n, 3, 2h, 2w]
+  TDesc x;  // R'G'B' [n, 3, h, w]; the luma [n, 1, 2h, 2w] and the output [n, 3, 2h, 2w]
   float w0;
   float w1;
   float w2;
-  float lo;  // Clip de la luma agrandie
+  float lo;  // Clip of the upscaled luma
   float hi;
-  float out_lo;  // Clip de la somme
+  float out_lo;  // Clip of the sum
   float out_hi;
 } pc;
 
@@ -44,7 +44,7 @@ void main() {
   uint rows[3] = uint[3](py > 0u ? py - 1u : 0u, py, min(py + 1u, pc.x.h - 1u));
   uint cols[3] = uint[3](px > 0u ? px - 1u : 0u, px, min(px + 1u, pc.x.w - 1u));
 
-  // Par ligne voisine r, la couleur agrandie sur les colonnes 2x et 2x + 1 de chaque composante.
+  // Per neighbouring row r, the upscaled colour on columns 2x and 2x + 1 of each component.
   vec2 across[3][3];
   for (uint r = 0u; r < 3u; ++r) {
     vec3 color[3];

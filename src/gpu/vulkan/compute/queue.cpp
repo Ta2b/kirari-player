@@ -1,4 +1,4 @@
-// Soumission sur la file compute (par lots), attentes hôte et command buffers jetables.
+// Submission on the compute queue (in batches), host waits and disposable command buffers.
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -16,10 +16,10 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// Au-delà, le lot part sans attendre le prochain flush : borne la latence et la mémoire.
+// Beyond this, the batch goes out without waiting for the next flush: bounds the latency and the memory.
 constexpr std::size_t kMaxBatch = 64;
 
-// Rend le command buffer jetable à son pool quand la soumission est finie ou n'a pas eu lieu.
+// Gives the disposable command buffer back to its pool when the submission is finished or did not happen.
 class OnceBuffer {
  public:
   OnceBuffer(const DeviceFunctions& fn, VkDevice device, VkCommandPool pool)
@@ -33,7 +33,7 @@ class OnceBuffer {
   }
 
   VkCommandBuffer buffer = VK_NULL_HANDLE;
-  bool pending = false;  // soumis et pas encore attendu : le libérer serait invalide
+  bool pending = false;  // submitted and not yet waited for: freeing it would be invalid
 
  private:
   const DeviceFunctions& fn_;
@@ -46,12 +46,12 @@ class OnceBuffer {
 // --- Soumission ---
 
 Done VkContext::queue_submit(std::span<const VkSubmitInfo> infos, std::size_t lane) {
-  // Les files des voies en plus ne sont qu'à nous : seule la principale passe par le verrou.
+  // The queues of the extra lanes are ours alone: only the main one goes through the lock.
   const bool main = lane == 0;
   if (lost()) return refuse(RefusalCode::DeviceLost, "vkQueueSubmit : appareil perdu plus tôt, à relancer");
   VkResult result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
   if (failing_submits_ > 0) {
-    --failing_submits_;  // tests : fail_next_submits
+    --failing_submits_;  // tests: fail_next_submits
   } else {
     if (main && lock_queue_) lock_queue_();
     result = device_fn_.vkQueueSubmit(main ? queue_ : lane_queues_[lane - 1],
@@ -69,10 +69,10 @@ Done VkContext::queue_submit(std::span<const VkSubmitInfo> infos, std::size_t la
   return observe(result, "vkQueueSubmit");
 }
 
-// --- Attente des points de la timeline ---
+// --- Waiting for timeline points ---
 
 bool VkContext::settle(std::optional<TimelinePoint> point) {
-  // Sans point : la dernière soumission de chaque voie.
+  // Without a point: the last submission of each lane.
   return point ? settle(std::span(&*point, 1)) : settle(std::span<const TimelinePoint>(last_submitted_));
 }
 
@@ -91,8 +91,8 @@ void VkContext::note_wait(std::chrono::steady_clock::time_point since) {
 }
 
 bool VkContext::settle(std::span<const TimelinePoint> points) {
-  // Le lot part d'abord, même sous un GPU bloqué : il ne garde pas un enregistrement détruit, et un
-  // travail encore en attente lirait la ressource après sa fin de vie.
+  // The batch goes out first, even under a stuck GPU: it does not keep a destroyed recording, and work still
+  // pending would read the resource after its end of life.
   if (auto flushed = flush(); !flushed) log().error("fin de vie : {}", flushed.error().detail);
   const bool was_stalled = stalled();
   std::vector<VkSemaphore> semaphores;
@@ -107,8 +107,8 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
                                  .semaphoreCount = static_cast<std::uint32_t>(semaphores.size()),
                                  .pSemaphores = semaphores.data(),
                                  .pValues = values.data()};
-  // Un GPU déjà tenu pour bloqué n'est plus attendu : un simple constat, qui le réarme si ces points sont
-  // atteints (P2.16). Un appareil perdu ne se réarme pas.
+  // A GPU already taken as stuck is no longer waited for: a simple check, which rearms it if these points are
+  // reached. A lost device is not rearmed.
   const std::chrono::nanoseconds timeout = was_stalled ? std::chrono::nanoseconds::zero() : settle_timeout();
   if (was_stalled && lost()) return false;
   const auto since = std::chrono::steady_clock::now();
@@ -133,7 +133,7 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
   return false;
 }
 
-// --- Mise en file et regroupement ---
+// --- Queuing and grouping ---
 
 Done VkContext::submit(Recording& recording, std::span<const TimelinePoint> waits,
                        std::span<const TimelinePoint> signals) {
@@ -203,8 +203,8 @@ Done VkContext::enqueue(Recording& recording, std::span<const TimelinePoint> wai
   entry.lane = lane;
   entry.wait_semaphores.clear();
   entry.wait_values.clear();
-  // L'exécution précédente du même enregistrement, attendue côté GPU (dans le même lot au
-  // besoin : un sémaphore timeline peut attendre une valeur signalée plus tôt dans l'appel).
+  // The previous execution of the same recording, waited for on the GPU (within the same batch if needed: a
+  // timeline semaphore can wait for a value signalled earlier in the call).
   entry.own_waits = 0;
   if (recording.submitted_ > 0) {
     entry.wait_semaphores.push_back(recording.runs_.handle());
@@ -228,7 +228,7 @@ Done VkContext::enqueue(Recording& recording, std::span<const TimelinePoint> wai
 
 namespace {
 
-// La valeur signalée pour ce sémaphore par le groupe, s'il le signale.
+// The value signalled for this semaphore by the group, if it signals it.
 std::optional<std::uint64_t> signalled(std::span<const VkSemaphore> semaphores,
                                        std::span<const std::uint64_t> values, VkSemaphore semaphore) {
   for (std::size_t i = 0; i < semaphores.size(); ++i) {
@@ -237,8 +237,8 @@ std::optional<std::uint64_t> signalled(std::span<const VkSemaphore> semaphores,
   return std::nullopt;
 }
 
-// Ajoute (sémaphore, valeur) à une liste, ou relève la valeur déjà présente : une attente comme un
-// signal sur un timeline valent pour leur plus grande valeur.
+// Adds (semaphore, value) to a list, or raises the value already there: a wait as well as a signal on a
+// timeline count for their largest value.
 void add_point(std::vector<VkSemaphore>& semaphores, std::vector<std::uint64_t>& values,
                VkSemaphore semaphore, std::uint64_t value) {
   for (std::size_t i = 0; i < semaphores.size(); ++i) {
@@ -254,11 +254,11 @@ void add_point(std::vector<VkSemaphore>& semaphores, std::vector<std::uint64_t>&
 }  // namespace
 
 bool VkContext::joins(const Group& group, const Batched& entry) {
-  // Une autre voie, une jointure (sans commande), ou un groupe de jointure : un groupe à part.
+  // Another lane, a join (without commands), or a join group: a group of its own.
   if (group.lane != entry.lane || entry.recording == nullptr || group.count == 0) return false;
-  // Une attente que le groupe ne satisfait pas lui-même (sémaphore d'ailleurs, ou valeur au-delà
-  // de ce qu'il signale) ouvrirait un groupe où les enregistrements d'avant l'attendraient aussi.
-  // L'exécution précédente du même enregistrement, signalée par une soumission passée, se fond.
+  // A wait the group does not satisfy itself (a semaphore from elsewhere, or a value beyond what it signals)
+  // would open a group where the earlier recordings would wait for it too. The previous execution of the same
+  // recording, signalled by a past submission, is merged.
   for (std::size_t i = entry.own_waits; i < entry.wait_semaphores.size(); ++i) {
     const auto value = signalled(group.signal_semaphores, group.signal_values, entry.wait_semaphores[i]);
     if (!value || *value < entry.wait_values[i]) return false;
@@ -267,11 +267,11 @@ bool VkContext::joins(const Group& group, const Batched& entry) {
 }
 
 void VkContext::merge(Group& group, const Batched& entry) {
-  // Le compte des command buffers : une jointure n'en a pas.
+  // The count of command buffers: a join has none.
   const std::size_t buffers = entry.recording != nullptr ? 1 : 0;
   for (std::size_t i = 0; i < entry.wait_semaphores.size(); ++i) {
-    // Signalée par le groupe : l'ordre de soumission et la barrière finale de chaque
-    // enregistrement ordonnent déjà celui-ci après ; attendre bloquerait, le signal venant à la fin.
+    // Signalled by the group: the submission order and the final barrier of each recording already order this
+    // one after; waiting would block, the signal coming at the end.
     const auto value = signalled(group.signal_semaphores, group.signal_values, entry.wait_semaphores[i]);
     if (value && *value >= entry.wait_values[i]) continue;
     add_point(group.wait_semaphores, group.wait_values, entry.wait_semaphores[i], entry.wait_values[i]);
@@ -282,7 +282,7 @@ void VkContext::merge(Group& group, const Batched& entry) {
   group.count += buffers;
 }
 
-// --- Vidage des groupes ---
+// --- Flushing the groups ---
 
 Done VkContext::flush() {
   if (batched_ == 0) return {};
@@ -333,8 +333,8 @@ Done VkContext::flush() {
   }
   const std::size_t count = batched_;
   batched_ = 0;
-  // Un vkQueueSubmit par suite de groupes de la même voie, dans l'ordre du lot : un signal part
-  // toujours avant l'attente d'une autre voie sur lui.
+  // One vkQueueSubmit per run of groups of the same lane, in batch order: a signal always goes out before
+  // another lane's wait on it.
   Done ok;
   for (std::size_t g = 0; g < groups && ok;) {
     std::size_t end = g + 1;
@@ -347,11 +347,11 @@ Done VkContext::flush() {
 }
 
 void VkContext::recover_signals(std::size_t first, std::size_t groups, std::size_t count) {
-  // Un vkQueueSubmit refusé ne signale rien (hors appareil perdu), mais les valeurs de ce groupe et des
-  // suivants sont déjà promises : voies du backend, exécutions des enregistrements, sémaphores des
-  // images décodées. Sans elles, toute soumission suivante attendrait pour de bon (A45-05). Les mêmes
-  // attentes et les mêmes signaux repartent donc sans command buffer : le travail de ce lot est perdu,
-  // ce que le refus dit à l'appelant, mais l'ordre des timelines tient et la suite n'est pas figée.
+  // A refused vkQueueSubmit signals nothing (except on device loss), but the values of this group and the
+  // following ones are already promised: backend lanes, executions of recordings, semaphores of decoded
+  // frames. Without them, every following submission would wait for good. The same waits and signals are
+  // therefore sent again without command buffers: the work of this batch is lost, which the refusal tells the
+  // caller, but the order of the timelines holds and what follows is not frozen.
   if (!lost()) {
     for (std::size_t g = first; g < groups; ++g) {
       batch_infos_[g].commandBufferCount = 0;
@@ -369,19 +369,19 @@ void VkContext::recover_signals(std::size_t first, std::size_t groups, std::size
                   count - batch_groups_[first].entry);
       return;
     }
-    // Même les signaux seuls ne partent pas : plus rien ne les enverra. Le contexte est tenu pour perdu,
-    // chaque soumission suivante est refusée tout de suite au lieu d'attendre une valeur jamais signalée.
+    // Even the signals alone do not go out: nothing will send them any more. The context is taken as lost,
+    // each following submission is refused at once instead of waiting for a value that is never signalled.
     mark_lost();
     log().error("soumission refusée, signaux de rattrapage refusés aussi : contexte Vulkan tenu pour perdu");
   }
-  // Rien n'est parti depuis ce groupe : ses enregistrements et les suivants n'attendront pas des
-  // exécutions jamais soumises.
+  // Nothing has gone out since this group: its recordings and the following ones will not wait for executions
+  // never submitted.
   for (std::size_t k = batch_groups_[first].entry; k < count; ++k) {
     if (batch_[k].recording != nullptr) --batch_[k].recording->submitted_;
   }
 }
 
-// --- Attente côté hôte et exécution unique ---
+// --- Host-side wait and single execution ---
 
 Done VkContext::wait_on_host(const TimelinePoint& point, std::chrono::nanoseconds timeout,
                              std::chrono::microseconds query_first) {
@@ -420,7 +420,7 @@ Done VkContext::wait_on_host(const TimelinePoint& point, std::chrono::nanosecond
 }
 
 Done VkContext::run_once(const std::function<void(VkCommandBuffer)>& record) {
-  if (auto ok = flush(); !ok) return ok;  // les copies voient tout ce qui a été soumis avant
+  if (auto ok = flush(); !ok) return ok;  // the copies see everything submitted before
   OnceBuffer once(device_fn_, device_, once_pool_);
   const VkCommandBufferAllocateInfo allocate{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
                                              .commandPool = once_pool_,
@@ -435,10 +435,10 @@ Done VkContext::run_once(const std::function<void(VkCommandBuffer)>& record) {
                                        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
   if (auto ok = check(device_fn_.vkBeginCommandBuffer(once.buffer, &begin), "vkBeginCommandBuffer"); !ok)
     return ok;
-  // Les barrières sont ici et pas chez les appelants : à l'entrée, tout ce que le GPU a écrit avant (et une
-  // plage de l'allocateur réutilisée) est vu par la copie ; à la sortie, ce qu'elle écrit est vu par l'hôte
-  // (l'attente du sémaphore ne rend pas visible à l'hôte, spécification Vulkan, « Fences ») et par le travail
-  // suivant. Hors lecture, une barrière globale ne coûte rien.
+  // The barriers are here and not with the callers: on entry, everything the GPU wrote before (and a reused
+  // allocator range) is seen by the copy; on exit, what it writes is seen by the host (waiting for the
+  // semaphore does not make it visible to the host, Vulkan specification, "Fences") and by the following
+  // work. Outside read-back, a global barrier costs nothing.
   const VkMemoryBarrier enter{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                               .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
                               .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
@@ -455,7 +455,7 @@ Done VkContext::run_once(const std::function<void(VkCommandBuffer)>& record) {
   if (auto ok = check(device_fn_.vkEndCommandBuffer(once.buffer), "vkEndCommandBuffer"); !ok) return ok;
 
   const std::uint64_t value = ++once_count_;
-  // Après tout ce que les autres voies ont soumis, comme sur une file unique.
+  // After everything the other lanes have submitted, as on a single queue.
   std::vector<VkSemaphore> waits;
   std::vector<std::uint64_t> wait_values;
   for (std::size_t lane = 1; lane < last_submitted_.size(); ++lane) {
