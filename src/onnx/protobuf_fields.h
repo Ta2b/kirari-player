@@ -1,6 +1,6 @@
-// Lecture et écriture du format protobuf, champ par champ, pour modifier un modèle ONNX sans
-// dépendance onnx : on ne descend que dans les messages connus, le reste est recopié octet pour
-// octet. Interne à onnx/ ; la lecture est celle de lower/protobuf.h.
+// Reading and writing the protobuf format, field by field, to modify an ONNX model without an onnx
+// dependency: only known messages are descended into, the rest is copied byte for byte. Internal to onnx/;
+// the reading is that of lower/protobuf.h.
 #pragma once
 
 #include <cstddef>
@@ -14,17 +14,17 @@ namespace kirari::onnx::protobuf {
 
 using Bytes = std::span<const std::byte>;
 
-// Un champ protobuf : son numéro, son contenu (délimité) et ses octets bruts, étiquette comprise.
+// A protobuf field: its number, its (delimited) content and its raw bytes, tag included.
 struct RawField {
   std::uint32_t number = 0;
   bool delimited = false;
-  std::uint64_t scalar = 0;  // valeur d'un champ varint
+  std::uint64_t scalar = 0;  // value of a varint field
   Bytes payload;
   Bytes raw;
 };
 
-// Le lecteur de lower/protobuf.h (le seul du dépôt, P1.31) sous la forme qu'attend onnx/ :
-// next() faux à la fin du message comme sur une erreur, que ok() distingue.
+// The reader of lower/protobuf.h (the only one in the repository) in the form onnx/ expects: next() false at
+// the end of the message as on an error, which ok() tells apart.
 class Fields {
  public:
   explicit Fields(Bytes data) : reader_(data) {}

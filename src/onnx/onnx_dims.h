@@ -1,7 +1,6 @@
-// Fixer les dimensions variables d'un graphe ONNX, au niveau du format protobuf, sans dépendance
-// onnx : un graphe exporté pour toute taille (« H », « W/8 »…) devient le graphe statique d'une
-// taille, que TensorRT construit sans profil, entrée par entrée. Les nœuds et les poids sont
-// recopiés octet pour octet.
+// Setting the variable dimensions of an ONNX graph, at the protobuf format level, without an onnx dependency:
+// a graph exported for any size ("H", "W/8"…) becomes the static graph of one size, which TensorRT builds
+// without a profile, input by input. The nodes and the weights are copied byte for byte.
 #pragma once
 
 #include <cstddef>
@@ -16,14 +15,13 @@
 namespace kirari::onnx {
 
 struct NamedDim {
-  std::string name;  // dim_param du graphe
+  std::string name;  // the graph's dim_param
   std::int64_t value = 0;
 };
 
-// Le modèle dont chaque dimension nommée de dims prend sa valeur, dans les entrées, les sorties et
-// les value_info du graphe principal. Refus : ModelUnreadable (protobuf malformé, pas de graphe),
-// FieldMissing (une entrée ou une sortie garde une dimension nommée absente de dims),
-// FieldOutOfRange (une valeur nulle ou négative).
+// The model where each named dimension of dims takes its value, in the inputs, the outputs and the value_info
+// of the main graph. Refused: ModelUnreadable (malformed protobuf, no graph), FieldMissing (an input or an
+// output keeps a named dimension absent from dims), FieldOutOfRange (a zero or negative value).
 std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const std::byte> model,
                                                                std::span<const NamedDim> dims);
 

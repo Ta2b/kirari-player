@@ -11,7 +11,7 @@
 namespace kirari::onnx {
 namespace {
 
-// Numéros des champs d'onnx.proto.
+// Field numbers of onnx.proto.
 constexpr std::uint32_t kModelIrVersion = 1;
 constexpr std::uint32_t kModelProducerName = 2;
 constexpr std::uint32_t kModelProducerVersion = 3;
@@ -45,7 +45,7 @@ constexpr std::uint32_t kDimValue = 1;
 constexpr std::uint32_t kDimParam = 2;
 constexpr std::uint64_t kInt64 = 7;
 constexpr std::uint64_t kFloat16 = 10;
-// Split prend ses tailles en entrée depuis l'opset 13 ; IR 7 est celle de cet opset.
+// Split takes its sizes as an input since opset 13; IR 7 is that opset's.
 constexpr std::uint64_t kIrVersion = 7;
 constexpr std::uint64_t kOpset = 13;
 
@@ -70,7 +70,7 @@ class Message {
   std::vector<std::byte> out_;
 };
 
-// 1 × planes × height × width en fp16, height et width nommés.
+// 1 × planes × height × width in fp16, height and width named.
 Message planes_value(std::string_view name, std::uint64_t planes) {
   Message shape;
   shape.message(kShapeDim, Message().varint(kDimValue, 1))
@@ -96,7 +96,7 @@ Message node(std::string_view op, std::span<const std::string_view> inputs,
 }  // namespace
 
 std::vector<std::byte> blend_model(std::string_view producer_name, std::string_view producer_version) {
-  // Les tailles du découpage : 3 plans de a, 3 de b, 1 de t, en int64 petit-boutiste.
+  // The sizes of the split: 3 planes of a, 3 of b, 1 of t, in little-endian int64.
   std::array<std::byte, 24> sizes{};
   for (std::size_t i = 0; i < 3; ++i) sizes[i * 8] = static_cast<std::byte>(i < 2 ? 3 : 1);
   Message split_sizes;

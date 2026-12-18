@@ -1,6 +1,6 @@
-// Les formes relues par les lecteurs natifs avant de prendre des poids (onnx/onnx_conv_node.h) : attributs
-// d'une convolution et d'une transposée, PReLU décomposé, somme d'un résiduel, lecteurs d'un poids ; chacune
-// refusée dès qu'un lien ou un attribut s'écarte.
+// The shapes the native readers check before taking weights (onnx/onnx_conv_node.h): attributes of a
+// convolution and of a transposed one, decomposed PReLU, sum of a residual, readers of a weight; each refused
+// as soon as a link or an attribute deviates.
 #include "onnx/onnx_conv_node.h"
 
 #include <string>
@@ -22,7 +22,7 @@ ir::Attribute ints(std::string name, std::vector<std::int64_t> v) {
   return {.name = std::move(name), .type = ir::AttributeType::Ints, .ints = std::move(v)};
 }
 
-// Le PReLU exporté de x vers y, de pente 0,25 ; neg_of : ce que lit le Neg.
+// The exported PReLU from x to y, with slope 0.25; neg_of: what the Neg reads.
 ir::Model prelu(const std::string& neg_of = "x") {
   ir::Model m;
   m.graph.initializers.push_back({.name = "slope", .dims = {1}, .floats = {0.25F}});
@@ -57,12 +57,12 @@ TEST_CASE("PReLU relu : Sub(Relu(x), Mul(pente, Relu(Neg(x)))), et rien d'autre"
   REQUIRE(found);
   CHECK(found->slope == 0.25F);
   CHECK(found->input == "x");
-  CHECK_FALSE(onnx_prelu(view, "pos"));  // un Relu seul
+  CHECK_FALSE(onnx_prelu(view, "pos"));  // a Relu alone
 
-  // Le Neg lit un autre tenseur : ce n'est plus un PReLU de x.
+  // The Neg reads another tensor: it is no longer a PReLU of x.
   const ir::Model other = prelu("z");
   CHECK_FALSE(onnx_prelu(OnnxView(other), "y"));
-  // La pente n'est pas une constante d'une valeur.
+  // The slope is not a constant with one value.
   ir::Model wide = prelu();
   wide.graph.initializers[0].floats = {0.25F, 0.5F};
   CHECK_FALSE(onnx_prelu(OnnxView(wide), "y"));
@@ -77,11 +77,11 @@ TEST_CASE("Somme d'un résiduel et lecteurs d'un poids", "[onnx]") {
   const ir::Node* sum = onnx_sum_of(view, "c", "x");
   REQUIRE(sum != nullptr);
   CHECK(sum->outputs[0] == "s");
-  CHECK(onnx_sum_of(view, "c", "z") == nullptr);   // un autre résiduel
+  CHECK(onnx_sum_of(view, "c", "z") == nullptr);   // another residual
   CHECK(onnx_sum_of(view, "c2", "s") == nullptr);  // c2 a deux lecteurs
   CHECK(onnx_convs_of(view, "w", "b", "Conv").size() == 1);
   CHECK(onnx_convs_of(view, "w", "b", "ConvTranspose").empty());
-  CHECK(onnx_convs_of(view, "w", "autre", "Conv").empty());  // le biais n'est pas le sien
+  CHECK(onnx_convs_of(view, "w", "autre", "Conv").empty());  // the bias is not its own
 }
 
 }  // namespace kirari::onnx

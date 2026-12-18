@@ -1,6 +1,6 @@
-# onnx : découpes et réécritures ONNX, lecture des poids pour les noyaux natifs, utilitaires (processus,
-# SHA-256, chemins). C'est l'ancien prepare, sans la construction TensorRT (ADR 0018).
-# Le lanceur de processus a une implémentation par système ; le reste est portable.
+# onnx: ONNX splits and rewrites, weight reading for the native kernels, utilities (processes, SHA-256,
+# paths). It is the former prepare, without the TensorRT build. The process launcher has one implementation
+# per system; the rest is portable.
 if(WIN32)
   set(kirari_onnx_process process_win.cpp)
 else()
@@ -16,5 +16,5 @@ kirari_add_module(onnx
   DEPS kirari::core kirari::kernels
   PRIVATE_DEPS kirari::core_log kirari::dep::toml kirari::lower)
 
-# Lié aussi dans les bibliothèques chargées à l'exécution (kirari_backend_vulkan : RIFE fusionné).
+# Also linked into the libraries loaded at run time (kirari_backend_vulkan: fused RIFE).
 set_target_properties(kirari_onnx PROPERTIES POSITION_INDEPENDENT_CODE ON)

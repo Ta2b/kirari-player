@@ -1,4 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/cache_io.h:9-45.
+// Error messages for the cache's inputs and outputs (cache_io.h).
 #include "onnx/cache_io.h"
 
 #include <cerrno>

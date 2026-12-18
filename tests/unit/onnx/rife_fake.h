@@ -1,5 +1,5 @@
-// Le RIFE écrit à la main des tests de découpe : les fabriques de protobuf ONNX et `fake_rife`, qui copie les
-// noms, les opérateurs et les constantes du graphe de RIFE. Partagé par rife_split_test.cpp et
+// The hand-written RIFE of the split tests: the ONNX protobuf builders and `fake_rife`, which copies the
+// names, operators and constants of RIFE's graph. Shared by rife_split_test.cpp and
 // rife_split_guards_test.cpp.
 #pragma once
 
@@ -47,7 +47,7 @@ struct Attr {
   std::string str;
   std::int64_t num = 0;
   bool is_text = false;
-  Bytes tensor;  // TensorProto d'un attribut « value » (Constant)
+  Bytes tensor;  // TensorProto of a "value" attribute (Constant)
 };
 
 Bytes attribute(const Attr& a) {
@@ -83,7 +83,7 @@ Bytes tensor(std::string_view name, std::int32_t type, std::int64_t n, const Byt
   delimited(t, 9, raw);
   return t;
 }
-// TensorProto à plusieurs axes, FP32 en raw_data.
+// Multi-axis TensorProto, FP32 in raw_data.
 [[maybe_unused]] Bytes tensor_dims(std::string_view name, const std::vector<std::int64_t>& dims,
                                    const Bytes& raw) {
   Bytes t;
@@ -127,7 +127,7 @@ Bytes value_info(std::string_view name, std::int32_t type, std::vector<std::int6
   return info;
 }
 
-// Les puissances de deux de 1/64 à 64 en binary16, deux octets little-endian.
+// The powers of two from 1/64 to 64 in binary16, two little-endian bytes.
 Bytes half(double v) {
   struct Entry {
     double value;
@@ -143,26 +143,26 @@ Bytes half(double v) {
   return {std::byte{0}, std::byte{0}};
 }
 
-// Un RIFE en miniature : les noms, opérateurs, constantes et attributs de la vraie structure, sans ses poids.
-// reduce : la réduction d'entrée de chaque bloc.
+// A miniature RIFE: the names, operators, constants and attributes of the real structure, without its
+// weights. reduce: the input reduction of each block.
 struct Fake {
   std::vector<int> reduce{8, 4, 2, 1};
-  double resize_in_scale_override = 0.0;  // remplace l'échelle du Resize d'entrée du bloc 1
-  double flow_scale_override = 0.0;       // remplace le 1/d du flot devant le bloc 1
+  double resize_in_scale_override = 0.0;  // replaces the scale of block 1's input Resize
+  double flow_scale_override = 0.0;       // replaces the 1/d of the flow in front of block 1
   std::int64_t align_corners = 1;
   bool wrong_split_sizes = false;
-  // Colles que les noyaux refont et que l'analyse doit contrôler (B04-01) : chacune casse un maillon.
+  // Glues the kernels redo and the analysis must check: each one breaks a link.
   bool unwarped_encodings =
-      false;  // le Concat d'un bloc lit l'encodage tel quel, au lieu de l'encodage warpé
-  bool flow_not_accumulated = false;  // le flot d'un bloc ignore celui des blocs précédents
-  bool blend_without_mask = false;    // la sortie ne passe pas par le masque
-  bool antialias = false;             // les Resize filtrent avant d'échantillonner (opset 18, C04-02)
-  bool grid_ignores_flow = false;     // la grille d'un GridSample ne dépend d'aucun flot
-  bool casts = false;                 // Cast FP16 ↔ FP32 autour des Resize
+      false;  // a block's Concat reads the encoding as is, instead of the warped encoding
+  bool flow_not_accumulated = false;  // a block's flow ignores that of the previous blocks
+  bool blend_without_mask = false;    // the output does not go through the mask
+  bool antialias = false;             // the Resizes filter before sampling (opset 18)
+  bool grid_ignores_flow = false;     // a GridSample's grid depends on no flow
+  bool casts = false;                 // FP16 ↔ FP32 Casts around the Resizes
 };
 
-// [[maybe_unused]] : rife_native_test.cpp n'en prend que les aides protobuf (GCC refuse sinon une fonction
-// d'espace anonyme jamais appelée).
+// [[maybe_unused]]: rife_native_test.cpp only takes its protobuf helpers (GCC otherwise refuses an
+// anonymous-namespace function that is never called).
 [[maybe_unused]] Bytes fake_rife(const Fake& f) {
   Bytes graph;
   std::vector<Bytes> inits;
@@ -192,15 +192,15 @@ struct Fake {
        int64s(f.wrong_split_sizes ? std::initializer_list<std::int64_t>{4, 2, 7}
                                   : std::initializer_list<std::int64_t>{4, 1, 8}),
        3);
-  // Le tenseur passé par un Cast quand f.casts : son nom après le Cast.
+  // The tensor passed through a Cast when f.casts: its name after the Cast.
   const auto cast = [&](const std::string& in, std::string_view tail) {
     if (!f.casts) return in;
     add(node(in + "/" + std::string(tail), "Cast", {in}, {in + "/" + std::string(tail)}));
     return in + "/" + std::string(tail);
   };
-  // Ce que les GridSample warpent : l'image et l'encodage, tous deux issus de l'entrée.
+  // What the GridSamples warp: the image and the encoding, both coming from the input.
   add(node("/Concat_src", "Concat", {"/Split_output_0", "/Reshape_1_output_0"}, {"/src"}));
-  std::string accumulated;  // le flot accumulé après le bloc précédent
+  std::string accumulated;  // the accumulated flow after the previous block
   for (int b = 0; b < blocks; ++b) {
     const int d = f.reduce[static_cast<std::size_t>(b)];
     const std::string p = std::format("/block{}/", b);
@@ -209,7 +209,7 @@ struct Fake {
       entry = "/Concat_1_output_0";
     } else {
       const std::string previous = std::format("/block{}/", b - 1);
-      // Le flot accumulé arrive multiplié par 1/d (ou tel quel pour d = 1).
+      // The accumulated flow arrives multiplied by 1/d (or as is for d = 1).
       std::string flow = accumulated;
       if (d > 1) {
         const std::string scale = std::format("/Constant_flow{}_output_0", b);
@@ -218,7 +218,7 @@ struct Fake {
         flow = std::format("/Mul_{}_output_0", b);
         add(node(std::format("/Mul_{}", b), "Mul", {accumulated, scale}, {flow}));
       }
-      // Les images et les encodages warpés par le GridSample du bloc précédent.
+      // The images and the encodings warped by the previous block's GridSample.
       const std::string warped = cast(std::format("/GridSample_{}_output_0", b - 1), "cast16");
       add(node(std::format("/Reshape_a_{}", b), "Reshape", {warped, "w"},
                {std::format("/Reshape_a_{}_output_0", b)}));
@@ -262,13 +262,13 @@ struct Fake {
     }
     add(node(p + "Split", "Split", {split_in, "onnx::Split_b"},
              {p + "Split_output_0", p + "Split_output_1", p + "Split_output_2"}));
-    std::string delta = p + "Split_output_0";  // le flot que ce bloc ajoute (fd_b)
+    std::string delta = p + "Split_output_0";  // the flow this block adds (fd_b)
     if (d > 1) {
       constant(p + "Constant_2_output_0", 10, half(d), 1);
       add(node(p + "Mul", "Mul", {p + "Split_output_0", p + "Constant_2_output_0"}, {p + "Mul_output_0"}));
       delta = p + "Mul_output_0";
     }
-    // Le flot accumulé jusqu'à ce bloc, et la grille que le GridSample en tire.
+    // The accumulated flow up to this block, and the grid the GridSample draws from it.
     if (b == 0 || f.flow_not_accumulated) {
       accumulated = delta;
     } else {
@@ -286,7 +286,7 @@ struct Fake {
   }
   add(node("/Sigmoid", "Sigmoid", {std::format("/block{}/Split_output_1", blocks - 1)},
            {"/Sigmoid_output_0"}));
-  // Le mélange final : l'image warpée par le flot final, pondérée par le masque.
+  // The final blend: the image warped by the final flow, weighted by the mask.
   const std::string last_warp = std::format("/GridSample_{}_output_0", blocks - 1);
   add(node("/Blend", "Mul", {last_warp, f.blend_without_mask ? "w" : "/Sigmoid_output_0"},
            {"/Blend_output_0"}));

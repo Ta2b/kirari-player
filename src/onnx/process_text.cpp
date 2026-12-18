@@ -1,4 +1,4 @@
-// Parties portables du lanceur : découpe en lignes, citation Windows, descriptions.
+// Portable parts of the launcher: line splitting, Windows quoting, descriptions.
 #include <format>
 #include <utility>
 
@@ -30,8 +30,8 @@ void LineSplitter::emit() {
 }
 
 std::string windows_command_line(const std::vector<std::string>& argv) {
-  // Règles de CommandLineToArgvW : 2n barres obliques suivies d'un guillemet
-  // donnent n barres et ouvrent ou ferment ; 2n+1 donnent n barres et un guillemet.
+  // CommandLineToArgvW's rules: 2n backslashes followed by a quote give n backslashes and open or close; 2n+1
+  // give n backslashes and a quote.
   std::string line;
   for (const std::string& arg : argv) {
     if (!line.empty()) line += ' ';

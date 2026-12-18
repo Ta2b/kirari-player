@@ -1,11 +1,9 @@
-// Verrou exclusif par clé de cache, entre threads et entre processus.
+// Exclusive lock per cache key, between threads and between processes.
 //
-// Repris de animejanai-inference-rtx@118c272 src/cache_key_lock.h:21-76.
-// Le fichier verrou n'est retiré que par la purge du cache, pour un moteur disparu
-// (cache_purge.cpp). Remplacer son inode pourrait laisser un troisième processus
-// verrouiller un autre fichier pendant qu'un premier tient l'ancien : sous POSIX,
-// acquire revérifie après la prise que le verrou porte encore son chemin, et sinon
-// le rouvre (C34-08). Le noyau rend le verrou à la fermeture ou à la mort du processus.
+// The lock file is only removed by the cache purge, for an engine that is gone (cache_purge.cpp). Replacing
+// its inode could let a third process lock another file while a first one holds the old one: under POSIX,
+// acquire checks again after taking it that the lock still bears its path, and otherwise reopens it. The
+// kernel releases the lock when the process closes it or dies.
 #pragma once
 
 #include <chrono>
@@ -19,13 +17,13 @@
 namespace kirari::onnx {
 
 enum class LockWait : std::uint8_t {
-  Block,    // attend, par tranches de 20 ms, jusqu'au verrou, à l'arrêt ou au délai maximum
-  TryOnly,  // rend CacheBusy tout de suite si le verrou est tenu
+  Block,    // waits, in slices of 20 ms, for the lock, the stop or the maximum delay
+  TryOnly,  // returns CacheBusy at once if the lock is held
 };
 
-// Au-delà, une attente Block rend CacheBusy (P2.31) : un autre processus figé ne bloque pas pour toujours.
-// Plus long que la plus longue construction mesurée, celle d'un moteur TensorRT (une vingtaine de minutes),
-// sorti depuis ; non remesuré pour les constructions Vulkan.
+// Beyond this, a Block wait returns CacheBusy: another frozen process does not block forever. Longer than the
+// longest build measured, that of a TensorRT engine (about twenty minutes), since removed; not measured again
+// for Vulkan builds.
 inline constexpr std::chrono::minutes kMaxLockWait{45};
 
 class KeyLock {
@@ -45,7 +43,7 @@ class KeyLock {
   explicit KeyLock(std::intptr_t handle) : handle_(handle) {}
   void close() noexcept;
 
-  std::intptr_t handle_;  // descripteur POSIX, ou HANDLE Windows
+  std::intptr_t handle_;  // POSIX descriptor, or Windows HANDLE
 };
 
 }  // namespace kirari::onnx

@@ -1,11 +1,10 @@
-// Les couches d'attention du transformeur de GMFlow lues pour les noyaux natifs (docs/engines.md, PR 2)
-// : les projections q, k, v et la fusion par les noms de leurs MatMul («
-// /flownet/transformer/layers.<b>/<couche>/ q_proj/MatMul », poids sans nom propre dans l'export), les
-// LayerNorm par leurs initialiseurs (« gmfss.flownet.transformer.layers.<b>.<couche>.norm1.* »), et tout ce
-// qui les relie dans le graphe : le facteur 1/√d, le Softmax, les fenêtres (Reshape et Transpose de
-// split_feature), le décalage de Swin (Concat de deux Slice) et son masque, la cible de la cross-attention
-// (l'autre moitié du lot à l'entrée du bloc), le résiduel. Le graphe est lu aux deux échelles (nœuds suffixés
-// « _1 » au quart) : mêmes poids, fenêtres lues.
+// The attention layers of GMFlow's transformer read for the native kernels (docs/engines.md): the q, k, v
+// projections and the merge by the names of their MatMuls ("/flownet/transformer/layers.<b>/<layer>/
+// q_proj/MatMul", weights without a name of their own in the export), the LayerNorms by their initializers
+// ("gmfss.flownet.transformer.layers.<b>.<layer>.norm1.*"), and everything that links them in the graph: the
+// 1/√d factor, the Softmax, the windows (Reshape and Transpose of split_feature), Swin's shift (Concat of two
+// Slices) and its mask, the cross-attention's target (the other half of the batch at the block's input), the
+// residual. The graph is read at both scales (nodes suffixed "_1" at a quarter): same weights, windows read.
 #pragma once
 
 #include <cstddef>
@@ -17,16 +16,16 @@
 
 namespace kirari::onnx {
 
-// Les douze couches et le plan des six blocs. La paire peut être en FP16 ou en FP32. Refus : ModelUnreadable
-// (ONNX illisible), FieldMissing (un nom, une forme, un attribut ou un lien que les noyaux ne font pas, avec
-// son nom).
+// The twelve layers and the plan of the six blocks. The pair can be in FP16 or in FP32. Refused:
+// ModelUnreadable (unreadable ONNX), FieldMissing (a name, a shape, an attribute or a link the kernels do not
+// do, with its name).
 std::expected<GmflowAttention, Refusal> gmflow_attention(std::span<const std::byte> pair);
 
-// Le plan se tient-il pour les noyaux ? Des poids de 128 canaux, finis et représentables en FP16 (les
-// noyaux les rangent en FP16), une LayerNorm finie, une self puis une cross par bloc, chaque
-// opération lit des tenseurs déjà écrits et écrit un tenseur neuf, la self garde le résiduel et lit q, k, v
-// dans le même tenseur, la cross lit k et v à l'entrée du bloc dans l'autre moitié du lot, le MLP ferme le
-// bloc. Refus FieldMissing.
+// Does the plan hold for the kernels? Weights of 128 channels, finite and representable in FP16 (the kernels
+// store them in FP16), a finite LayerNorm, a self then a cross per block, each operation reads tensors
+// already written and writes a new tensor, the self keeps the residual and reads q, k, v in the same tensor,
+// the cross reads k and v at the block's input in the other half of the batch, the MLP closes the block.
+// FieldMissing refusal.
 std::expected<void, Refusal> gmflow_attention_check(const GmflowAttention& attention);
 
 }  // namespace kirari::onnx

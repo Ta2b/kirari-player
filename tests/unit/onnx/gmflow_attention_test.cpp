@@ -1,7 +1,7 @@
-// L'attention du transformeur de GMFlow lue pour les noyaux natifs (onnx/gmflow_attention_native.h) : un
-// faux transformeur aux noms, opérateurs, attributs et liens de la paire exportée (fenêtres, décalages de
-// Swin et leur masque, facteur √d, cible de la cross-attention, résiduel), lu et rangé, ses fautes refusées,
-// puis le plan et ses fautes. La vraie paire se lit dans gmflow_native_test.cpp, avec le squelette.
+// The attention of GMFlow's transformer read for the native kernels (onnx/gmflow_attention_native.h): a fake
+// transformer with the names, operators, attributes and links of the exported pair (windows, Swin shifts and
+// their mask, √d factor, cross-attention target, residual), read and stored, its faults refused, then the
+// plan and its faults. The real pair is read in gmflow_native_test.cpp, with the backbone.
 #include <array>
 #include <bit>
 #include <cmath>
@@ -26,29 +26,29 @@ namespace {
 
 constexpr int kD = kGmflowModel;
 
-// Le faux transformeur ; chaque faute casse un maillon que la lecture doit voir.
+// The fake transformer; each fault breaks a link the reading must see.
 struct FakeTransformer {
-  std::int64_t splits_w = 2;  // fenêtres par côté en largeur au huitième (2 en hauteur)
-  std::int64_t half = 2;      // diviseur du décalage en hauteur
+  std::int64_t splits_w = 2;  // windows per side in width at the eighth (2 in height)
+  std::int64_t half = 2;      // divisor of the shift in height
   float fill = -100.F;
-  bool edge_swapped = false;      // une région comptée au bord moins une fenêtre au lieu du décalage
-  bool roll_by_window = false;    // décalé d'une fenêtre au lieu d'une demi-fenêtre
+  bool edge_swapped = false;      // a region counted at the edge minus a window instead of the shift
+  bool roll_by_window = false;    // shifted by a window instead of half a window
   bool residual_swapped = false;  // Add(norm1, source)
-  bool cross_same_half = false;   // la cross lit k et v dans sa propre moitié du lot
-  bool q_bias = false;            // un biais après q_proj
-  float root = 0.5F;              // l'exposant de √d
-  bool quarter_differs = false;   // une couche aux poids différents au quart
+  bool cross_same_half = false;   // the cross reads k and v in its own half of the batch
+  bool q_bias = false;            // a bias after q_proj
+  float root = 0.5F;              // the exponent of √d
+  bool quarter_differs = false;   // a layer with different weights at the quarter
   float last_epsilon = 1e-5F;
   std::int64_t softmax_axis = -1;
-  bool unmasked = false;            // fenêtres décalées sans masque
-  std::int64_t reshape_splits = 0;  // fenêtres du Reshape de split_feature (0 : celles de l'échelle)
-  bool mask_not_negated = false;    // -100 là où les régions sont égales (Where sans Not)
-  bool regions_swapped = false;     // la ligne de la région comptée par les comparaisons des colonnes
-  bool mask_unwindowed = false;     // la carte des régions comparée sans être découpée en fenêtres
-  std::int64_t norm1_stash = 1;     // statistiques de norm1 (1 : f32)
+  bool unmasked = false;            // shifted windows without a mask
+  std::int64_t reshape_splits = 0;  // windows of split_feature's Reshape (0: those of the scale)
+  bool mask_not_negated = false;    // -100 where the regions are equal (Where without Not)
+  bool regions_swapped = false;     // the region's row counted by the column comparisons
+  bool mask_unwindowed = false;     // the map of regions compared without being cut into windows
+  std::int64_t norm1_stash = 1;     // statistics of norm1 (1: f32)
 };
 
-// Le poids ONNX [entrée][sortie] de la partie part (q, k, v, fusion) de la couche layer : exact en FP32.
+// The ONNX weight [input][output] of part part (q, k, v, merge) of layer layer: exact in FP32.
 float weight(int layer, int part, int in, int out) {
   return static_cast<float>((in * 5 + out * 3 + layer * 7 + part * 11) % 23 - 11) * 0.0625F;
 }
@@ -88,7 +88,7 @@ class Graph {
 
   const FakeTransformer& fake() const { return f_; }
 
-  // Un nœud à une sortie ; sans nom, un nom neuf.
+  // A node with one output; without a name, a new name.
   std::string op(std::string name, std::string_view type, std::vector<std::string> in,
                  const std::vector<Bytes>& attrs = {}) {
     if (name.empty()) name = std::format("/flownet/n{}", count_++);
@@ -107,7 +107,7 @@ class Graph {
     delimited(graph_, 5, tensor(name, 1, 1, floats({value})));
     return name;
   }
-  // Les poids de la partie part de la couche layer, une fois pour les deux échelles (sauf la faute).
+  // The weights of part part of layer layer, once for both scales (except for the fault).
   std::string matrix(int layer, int part, int scale) {
     const bool differs = f_.quarter_differs && scale == 1 && layer == 4 && part == 1;
     const std::string name = std::format("w{}_{}{}", layer, part, differs ? "_quart" : "");
@@ -118,7 +118,7 @@ class Graph {
     delimited(graph_, 5, tensor_dims(name, {kD, kD}, raw(values)));
     return name;
   }
-  // norm1 de la couche : weights + « norm1.weight » et « norm1.bias », une fois.
+  // norm1 of the layer: weights + "norm1.weight" and "norm1.bias", once.
   void norm(const std::string& weights) {
     if (!names_.insert(weights).second) return;
     std::vector<float> g, b;
@@ -150,9 +150,9 @@ struct Scale {
   std::string wh, ww, sh, sw, mask;
 };
 
-// Fenêtres, décalages d'une demi-fenêtre et masque, comme l'export : régions de chaque ligne et de chaque
-// colonne comptées au bord moins une fenêtre et au bord moins un décalage, carte ligne · 3 + colonne découpée
-// en fenêtres, différence de deux régions, -100 où elle n'est pas nulle, 0 où elle l'est.
+// Windows, shifts of half a window and mask, like the export: regions of each row and each column counted at
+// the edge minus a window and at the edge minus a shift, map row · 3 + column cut into windows, difference of
+// two regions, -100 where it is not zero, 0 where it is.
 void geometry(Graph& g, Scale& s) {
   const FakeTransformer& f = g.fake();
   const std::string h = s.top + "height", w = s.top + "width";
@@ -188,8 +188,8 @@ void geometry(Graph& g, Scale& s) {
   s.mask = g.op(s.top + "Where_1", "Where", {g.op("", "Cast", {equal1}), g.scalar(0.F), where});
 }
 
-// torch.roll sur l'axe 1 ou 2 : Concat(Slice(x, a, a + reste), Slice(x, 0, 0 + a)), a = le décalage (aller)
-// ou la taille moins le décalage (retour).
+// torch.roll on axis 1 or 2: Concat(Slice(x, a, a + rest), Slice(x, 0, 0 + a)), a = the shift (forward) or
+// the size minus the shift (back).
 std::string roll(Graph& g, const Scale& s, const std::string& x, int axis, bool back) {
   const std::string& shift = axis == 1 ? s.sh : s.sw;
   const std::string& window = axis == 1 ? s.wh : s.ww;
@@ -201,7 +201,7 @@ std::string roll(Graph& g, const Scale& s, const std::string& x, int axis, bool 
   return g.op("", "Concat", {a, b}, {int_attribute("axis", axis)});
 }
 
-// split_feature (merge : merge_splits) : Reshape à six axes, Transpose (0, 1, 3, 2, 4, 5), Reshape.
+// split_feature (merge: merge_splits): six-axis Reshape, Transpose (0, 1, 3, 2, 4, 5), Reshape.
 std::string windows(Graph& g, const Scale& s, std::string x, bool shifted, bool merge) {
   if (shifted && !merge) x = roll(g, s, roll(g, s, x, 1, false), 2, false);
   const std::int64_t wrong = g.fake().reshape_splits;
@@ -217,7 +217,7 @@ std::string windows(Graph& g, const Scale& s, std::string x, bool shifted, bool 
   return x;
 }
 
-// Une couche : q lit src, k et v lisent target. Rend la sortie de la self (src + LN) ou l'entrée du MLP.
+// A layer: q reads src, k and v read target. Returns the self's output (src + LN) or the MLP's input.
 std::string layer(Graph& g, const Scale& s, int block, bool cross, const std::string& src,
                   const std::string& target) {
   const FakeTransformer& f = g.fake();
@@ -256,8 +256,8 @@ std::string layer(Graph& g, const Scale& s, int block, bool cross, const std::st
   return g.op("", "Add", f.residual_swapped ? std::vector{ln, src} : std::vector{src, ln});
 }
 
-// La cible de la cross : les moitiés du lot à l'entrée du bloc échangées (Slice par la moitié du lot lue dans
-// la forme de x, ou Concat(f1, f0) au premier bloc).
+// The cross's target: the halves of the batch at the block's input swapped (Slice by half of the batch read
+// in the shape of x, or Concat(f1, f0) in the first block).
 std::string swapped(Graph& g, const Scale& s, int block, const std::string& x) {
   if (g.fake().cross_same_half) return x;
   if (block == 0) return g.op("", "Concat", {s.top + "f1", s.top + "f0"}, {int_attribute("axis", 0)});
@@ -310,13 +310,14 @@ TEST_CASE("GMFlow natif : le faux transformeur se lit, rangé pour les noyaux", 
     CHECK(a.layers[i].cross == (i % 2 == 1));
     CHECK(a.layers[i].shifted == (i / 2 % 2 == 1));  // blocs impairs
   }
-  // [sortie][entrée] depuis les MatMul [entrée][sortie] : k de la couche 5 (lignes 128 à 255), sortie 7,
-  // entrée 3 ; la fusion de la couche 2, sortie 9, entrée 4 ; v de la couche 0, sortie 127, entrée 126.
+  // [output][input] from the MatMuls [input][output]: k of layer 5 (rows 128 to 255), output 7, input 3; the
+  // merge of layer 2, output 9, input 4; v of layer 0, output 127, input 126.
   CHECK(a.layers[5].qkv[(kD + 7) * kD + 3] == weight(5, 1, 3, 7));
   CHECK(a.layers[2].merge[9 * kD + 4] == weight(2, 3, 4, 9));
   CHECK(a.layers[0].qkv[(2 * kD + 127) * kD + 126] == weight(0, 2, 126, 127));
   CHECK(a.layers[7].gamma[100] == gamma(100));
-  // Le plan : self, cross, MLP par bloc ; la cross lit k et v à l'entrée du bloc, dans l'autre moitié du lot.
+  // The plan: self, cross, MLP per block; the cross reads k and v at the block's input, in the other half of
+  // the batch.
   REQUIRE(a.ops.size() == 18);
   CHECK(a.tensors == 19);
   CHECK(a.output == 18);
@@ -333,8 +334,8 @@ TEST_CASE("GMFlow natif : les fautes du faux transformeur sont refusées", "[onn
     const auto read = gmflow_attention(fake_transformer(f));
     return !read && read.error().code == RefusalCode::FieldMissing;
   };
-  CHECK(refused({.splits_w = 3}));  // fenêtres différentes en hauteur et en largeur
-  CHECK(refused({.half = 3}));      // un décalage d'un tiers de fenêtre
+  CHECK(refused({.splits_w = 3}));  // different windows in height and in width
+  CHECK(refused({.half = 3}));      // a shift of a third of a window
   CHECK(refused({.fill = 100.F}));
   CHECK(refused({.edge_swapped = true}));
   CHECK(refused({.roll_by_window = true}));
@@ -347,7 +348,7 @@ TEST_CASE("GMFlow natif : les fautes du faux transformeur sont refusées", "[onn
   CHECK(refused({.softmax_axis = 1}));
   CHECK(refused({.unmasked = true}));
   CHECK(refused({.reshape_splits = 3}));
-  // Refusées pour ce qu'elles faussent, pas par un contrôle plus tôt.
+  // Refused for what they distort, not by an earlier check.
   const auto refused_for = [](const FakeTransformer& f, std::string_view why) {
     const auto read = gmflow_attention(fake_transformer(f));
     return !read && read.error().detail.find(why) != std::string::npos;
@@ -357,7 +358,7 @@ TEST_CASE("GMFlow natif : les fautes du faux transformeur sont refusées", "[onn
   CHECK(refused_for({.mask_unwindowed = true}, "carte des régions"));
   CHECK(refused_for({.norm1_stash = 0}, "norm1"));
   const FakeTransformer none;
-  const auto empty = gmflow_attention(Graph(none).model());  // aucun transformeur
+  const auto empty = gmflow_attention(Graph(none).model());  // no transformer
   REQUIRE_FALSE(empty);
   CHECK(empty.error().code == RefusalCode::FieldMissing);
   const auto garbage = gmflow_attention(std::vector<std::byte>(16, std::byte{0x7f}));
@@ -376,17 +377,18 @@ TEST_CASE("GMFlow natif : le plan de l'attention se tient, ses fautes sont refus
   };
   CHECK(broken([](GmflowAttention& a) { a.ops[1].other_half = false; }));
   CHECK(broken([](GmflowAttention& a) { a.ops[0].residual = false; }));
-  CHECK(broken([](GmflowAttention& a) { a.ops[1].keys = a.ops[0].out; }));  // k, v de la cross après la self
+  CHECK(broken([](GmflowAttention& a) { a.ops[1].keys = a.ops[0].out; }));  // k, v of the cross after the
+                                                                            // self
   CHECK(broken([](GmflowAttention& a) { a.ops[2].message = a.ops[0].out; }));
-  CHECK(broken([](GmflowAttention& a) { a.ops[3].query = a.ops[5].out; }));  // pas encore écrit
-  CHECK(broken([](GmflowAttention& a) { a.ops[4].layer = 2; }));             // la cross sur une self
-  CHECK(broken([](GmflowAttention& a) { a.ops[5].out = a.ops[2].out; }));    // écrit deux fois
+  CHECK(broken([](GmflowAttention& a) { a.ops[3].query = a.ops[5].out; }));  // not written yet
+  CHECK(broken([](GmflowAttention& a) { a.ops[4].layer = 2; }));             // the cross on a self
+  CHECK(broken([](GmflowAttention& a) { a.ops[5].out = a.ops[2].out; }));    // written twice
   CHECK(broken([](GmflowAttention& a) { a.ops.pop_back(); }));
   CHECK(broken([](GmflowAttention& a) { a.layers[3].merge.pop_back(); }));
   CHECK(broken([](GmflowAttention& a) { a.output = 5; }));
   CHECK(broken([](GmflowAttention& a) { a.splits[1] = 0; }));
   CHECK(broken([](GmflowAttention& a) { a.mask = 0.F; }));
-  CHECK(broken([](GmflowAttention& a) { a.layers[2].qkv[7] = 1e5F; }));  // hors du FP16 des noyaux
+  CHECK(broken([](GmflowAttention& a) { a.layers[2].qkv[7] = 1e5F; }));  // outside the kernels' FP16
   CHECK(broken([](GmflowAttention& a) { a.layers[9].merge[3] = std::numeric_limits<float>::infinity(); }));
   CHECK(broken([](GmflowAttention& a) { a.layers[4].gamma[0] = std::numeric_limits<float>::quiet_NaN(); }));
 }

@@ -8,14 +8,14 @@ namespace {
 
 namespace ir = lower::onnx;
 
-// Un attribut INTS : celui du nœud, ou absent (implicit : la valeur par défaut d'ONNX qu'il prendrait).
+// An INTS attribute: the node's, or absent (implicit: the ONNX default it would take).
 bool ints_are(const ir::Node& node, std::string_view name, const std::vector<std::int64_t>& want,
               const std::vector<std::int64_t>& implicit) {
   const ir::Attribute* a = node.attribute(name);
   return a != nullptr ? a->ints == want : implicit == want;
 }
 
-// Le nœud qui écrit tensor s'il fait op et ne lit que inputs entrées, sinon nul.
+// The node that writes tensor if it does op and reads only inputs inputs, otherwise null.
 const ir::Node* made(const OnnxView& view, std::string_view tensor, std::string_view op, std::size_t inputs) {
   const ir::Node* n = view.producer(tensor);
   return n != nullptr && n->op_type == op && n->inputs.size() == inputs && n->outputs.size() == 1 ? n
@@ -70,7 +70,7 @@ std::optional<OnnxPrelu> onnx_prelu(const OnnxView& view, std::string_view tenso
   const ir::Node* positive = made(view, sub->inputs[0], "Relu", 1);
   const ir::Node* mul = made(view, sub->inputs[1], "Mul", 2);
   if (positive == nullptr || mul == nullptr) return std::nullopt;
-  // La pente d'un côté du Mul, Relu(Neg(x)) de l'autre, dans un ordre ou l'autre.
+  // The slope on one side of the Mul, Relu(Neg(x)) on the other, in either order.
   for (int side = 0; side < 2; ++side) {
     const std::optional<float> slope = view.scalar(mul->inputs[static_cast<std::size_t>(side)]);
     const ir::Node* negative = made(view, mul->inputs[static_cast<std::size_t>(1 - side)], "Relu", 1);

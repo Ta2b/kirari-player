@@ -1,6 +1,6 @@
-// Lire le graphe d'un ONNX de plus près (attributs, constantes) et en extraire un morceau, au niveau du
-// format protobuf, sans dépendance onnx : de quoi couper RIFE en six petits modèles (rife_split.h). Les
-// nœuds et les poids du morceau sont recopiés octet pour octet.
+// Reading an ONNX graph more closely (attributes, constants) and extracting a piece of it, at the protobuf
+// format level, without an onnx dependency: enough to cut RIFE into six small models (rife_split.h). The
+// piece's nodes and weights are copied byte for byte.
 #pragma once
 
 #include <cstddef>
@@ -16,8 +16,7 @@
 
 namespace kirari::onnx {
 
-// Un attribut de nœud, ses valeurs entières ou textuelles seulement (les flottants et les tenseurs ne servent
-// pas aux vérifications).
+// A node attribute, its integer or text values only (floats and tensors are not used for the checks).
 struct OnnxAttribute {
   std::string name;
   std::optional<std::int64_t> integer;
@@ -30,47 +29,47 @@ struct OnnxFullNode {
   std::vector<std::string> inputs;
   std::vector<std::string> outputs;
   std::vector<OnnxAttribute> attributes;
-  // Le nœud Constant : les valeurs de son tenseur, en double (flottants 32 ou 16 bits) ; vide sinon.
+  // The Constant node: the values of its tensor, in double (32- or 16-bit floats); empty otherwise.
   std::vector<double> constant;
 
   const OnnxAttribute* attribute(std::string_view attribute_name) const;
-  // Vrai si ce Resize n'a pas de filtre avant l'échantillonnage : l'attribut « antialias » (opset 18) filtre
-  // une réduction, ce que les noyaux ne refont pas (C04-02). Absent ou à 0.
+  // True if this Resize has no filter before sampling: the "antialias" attribute (opset 18) filters a
+  // downscale, which the kernels do not redo. Absent or 0.
   bool resize_without_antialias() const;
 };
 
 struct OnnxGraph {
   std::vector<OnnxFullNode> nodes;
-  // Valeurs flottantes des tenseurs constants du graphe (nœuds Constant et initialiseurs de moins de
-  // kMaxConstantElements valeurs), par nom de tenseur.
+  // Floating values of the graph's constant tensors (Constant nodes and initializers of fewer than
+  // kMaxConstantElements values), by tensor name.
   std::map<std::string, std::vector<double>, std::less<>> constants;
-  std::vector<std::string> outputs;  // noms des sorties du graphe principal, dans l'ordre
-  bool has_external_data = false;    // un initialiseur garde ses poids dans un autre fichier
+  std::vector<std::string> outputs;  // names of the main graph's outputs, in order
+  bool has_external_data = false;    // an initializer keeps its weights in another file
   bool has_sparse_initializers = false;
-  bool has_subgraphs = false;  // un attribut de nœud porte un graphe (If, Loop…)
+  bool has_subgraphs = false;  // a node attribute carries a graph (If, Loop…)
 };
 
 inline constexpr std::size_t kMaxConstantElements = 16;
 
-// Le champ « graph » du modèle, tel quel (octets du GraphProto). Refus : ModelUnreadable (protobuf malformé,
-// pas de graphe). Partagé avec onnx_outputs (C04-09).
+// The model's "graph" field, as is (bytes of the GraphProto). Refused: ModelUnreadable (malformed protobuf,
+// no graph). Shared with onnx_outputs.
 std::expected<std::span<const std::byte>, Refusal> onnx_graph_field(std::span<const std::byte> model);
 
-// Le graphe principal. Refus : ModelUnreadable (protobuf malformé, pas de graphe).
+// The main graph. Refused: ModelUnreadable (malformed protobuf, no graph).
 std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> model);
 
-// Un tenseur à la frontière d'un morceau : nom, type ONNX (10 : FLOAT16) et forme.
+// A tensor at the boundary of a piece: name, ONNX type (10: FLOAT16) and shape.
 struct SplitTensor {
   std::string name;
   std::int32_t elem_type = 10;
-  std::vector<std::int64_t> dims;  // vide : forme laissée à TensorRT (sorties) ; -1 : dimension libre
+  std::vector<std::int64_t> dims;  // empty: shape left to TensorRT (outputs); -1: free dimension
 };
 
-// Le modèle réduit aux nœuds qui mènent des inputs aux outputs : entrées du graphe = inputs (formes données),
-// sorties = outputs, nœuds Constant et initialiseurs repris tant qu'ils servent. Les autres champs du modèle
-// (version, jeux d'opérateurs) restent. Refus : ModelUnreadable, FieldMissing (un output n'est produit par
-// aucun nœud, ou un nœud du morceau lit un tenseur qui n'est ni input, ni constante, ni produit),
-// FormatUnsupported (poids externes, initialiseurs creux, graphes imbriqués : non repris).
+// The model reduced to the nodes that lead from inputs to outputs: graph inputs = inputs (given shapes),
+// outputs = outputs, Constant nodes and initializers kept as long as they serve. The model's other fields
+// (version, operator sets) remain. Refused: ModelUnreadable, FieldMissing (an output is produced by no node,
+// or a node of the piece reads a tensor that is neither an input, nor a constant, nor produced),
+// FormatUnsupported (external weights, sparse initializers, nested graphs: not carried over).
 std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const std::byte> model,
                                                                 std::span<const SplitTensor> inputs,
                                                                 std::span<const SplitTensor> outputs,

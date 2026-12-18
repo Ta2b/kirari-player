@@ -1,8 +1,5 @@
-// Repris de animejanai-inference-rtx@118c272 src/onnx_flow.cpp:14-58 et 104-176,
-// et src/model_identity.cpp:52-60 pour is_safe_location (sans le refus de
-// « model.onnx », propre à l'instantané du fork que kirari ne fait pas). Les numéros de champ
-// sont ceux d'onnx.proto (ONNX 1.19.1) ; on ne descend que dans les messages
-// déclarés : les octets bruts d'un tenseur ne sont jamais lus comme du protobuf.
+// The field numbers are those of onnx.proto (ONNX 1.19.1); only declared messages are descended into: the raw
+// bytes of a tensor are never read as protobuf.
 #include "onnx/onnx_scan.h"
 
 #include <algorithm>
@@ -28,9 +25,8 @@ std::unexpected<Refusal> malformed(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
 }
 
-// Le lecteur du format filaire est celui de gpu/ir (protobuf_fields.h, P1.31) : un second décodeur,
-// ici, tronquait le numéro de champ en 32 bits et acceptait un dixième octet de varint quelconque, et
-// deux lectures du même fichier ne s'accordaient pas (A04-10).
+// The wire-format reader is that of lower (protobuf_fields.h): a second decoder, here, truncated the field
+// number to 32 bits and accepted any tenth varint byte, and two reads of the same file did not agree.
 using Field = protobuf::RawField;
 using Reader = protobuf::Fields;
 
@@ -40,7 +36,7 @@ std::string as_text(Bytes bytes) {
 
 enum class Kind : std::uint8_t { Model, Graph, Node, Attribute, Tensor, Sparse, Function, Training };
 
-// Le type du message contenu dans le champ number d'un message kind, s'il en contient un.
+// The type of the message contained in field number of a message of kind kind, if it contains one.
 std::optional<Kind> child_kind(Kind kind, std::uint32_t number) {
   switch (kind) {
     case Kind::Model:
@@ -106,7 +102,7 @@ class LocationWalker {
     if (!reader.ok()) return malformed("métadonnées de poids ONNX malformées");
     if (kind == Kind::Model && !graph) return malformed("graphe ONNX absent");
     if (kind == Kind::Tensor && (external || metadata)) {
-      // Un emplacement qui n'est pas de l'UTF-8 ferait lever path_from_utf8 sous Windows (A04-01).
+      // A location that is not UTF-8 would make path_from_utf8 throw under Windows.
       if (location.empty() || location.find('\0') != std::string::npos || !is_utf8(location)) {
         return malformed("emplacement de poids absent ou invalide");
       }
@@ -118,7 +114,7 @@ class LocationWalker {
   std::vector<std::string> locations() const { return {found_.begin(), found_.end()}; }
 
  private:
-  // StringStringEntryProto : key = 1, value = 2.
+  // StringStringEntryProto: key = 1, value = 2.
   static std::expected<std::pair<std::string, std::string>, Refusal> read_entry(Bytes data) {
     Reader reader(data);
     Field field;
@@ -134,7 +130,7 @@ class LocationWalker {
   std::set<std::string> found_;
 };
 
-// TensorShapeProto.Dimension : dim_value = 1, dim_param = 2.
+// TensorShapeProto.Dimension: dim_value = 1, dim_param = 2.
 std::int64_t read_dimension(Bytes data) {
   Reader reader(data);
   Field field;
@@ -145,8 +141,8 @@ std::int64_t read_dimension(Bytes data) {
   return reader.ok() && value > 0 ? value : -1;
 }
 
-// ValueInfoProto : name = 1, type = 2 ; TypeProto.tensor_type = 1 ;
-// TypeProto.Tensor : elem_type = 1, shape = 2 ; TensorShapeProto.dim = 1.
+// ValueInfoProto: name = 1, type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor: elem_type = 1, shape = 2;
+// TensorShapeProto.dim = 1.
 bool read_input(Bytes data, OnnxInput& input) {
   Reader info(data);
   Field field;
@@ -176,7 +172,7 @@ bool read_input(Bytes data, OnnxInput& input) {
   return info.ok();
 }
 
-// GraphProto : node = 1 (NodeProto.op_type = 4), initializer = 5 (TensorProto.name = 8), input = 11.
+// GraphProto: node = 1 (NodeProto.op_type = 4), initializer = 5 (TensorProto.name = 8), input = 11.
 std::expected<void, Refusal> read_graph(Bytes data, OnnxSummary& summary) {
   Reader graph(data);
   Field field;
@@ -216,7 +212,7 @@ std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes m
 }
 
 std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
-  // Les emplacements ne servent pas ici : leur lecture refuse des métadonnées de poids malformées.
+  // The locations are not used here: reading them refuses malformed weight metadata.
   if (auto locations = onnx_external_locations(model); !locations) return std::unexpected(locations.error());
   OnnxSummary summary;
   Reader top(model);
@@ -240,7 +236,7 @@ std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initiali
     Field item;
     while (graph.next(item)) {
       if (!item.delimited || item.number != 5) continue;
-      // TensorProto : tout sauf le nom (champ 8), mis bout à bout avec le numéro de chaque champ.
+      // TensorProto: everything but the name (field 8), put end to end with each field's number.
       std::string name;
       std::string content;
       Reader tensor(item.payload);
@@ -270,8 +266,8 @@ std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initiali
 
 namespace {
 
-// Un nom que Windows réserve à un périphérique (CON, NUL, COM1, COM¹, CONIN$…), avec ou sans extension,
-// quelle que soit la casse. Les espaces qui suivent la base s'en vont (« CON .bin » ouvre CON).
+// A name Windows reserves for a device (CON, NUL, COM1, COM¹, CONIN$…), with or without an extension,
+// whatever the case. The spaces that follow the base go away ("CON .bin" opens CON).
 bool reserved_device_name(std::string_view component) {
   const std::size_t dot = component.find('.');
   std::string base(component.substr(0, dot));
@@ -283,19 +279,20 @@ bool reserved_device_name(std::string_view component) {
   }
   if (!base.starts_with("COM") && !base.starts_with("LPT")) return false;
   const std::string_view digit = std::string_view(base).substr(3);
-  // Un chiffre de 1 à 9, ou l'exposant ¹ ² ³ (U+00B9, U+00B2, U+00B3), que Windows traite de même.
+  // A digit from 1 to 9, or the superscript ¹ ² ³ (U+00B9, U+00B2, U+00B3), which Windows treats the same
+  // way.
   if (digit.size() == 1) return digit[0] >= '1' && digit[0] <= '9';
   return digit == "\xC2\xB9" || digit == "\xC2\xB2" || digit == "\xC2\xB3";
 }
 
-// Un caractère que Windows refuse dans un nom de fichier.
+// A character Windows refuses in a file name.
 bool windows_forbidden_char(char c) {
   return static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"|?*").contains(c);
 }
 
-// Un composant que Windows lirait autrement qu'écrit (un point ou une espace finale s'en va), qui contient un
-// caractère interdit ou que Windows réserve à un périphérique. Refusé sur tous les systèmes : le même modèle
-// doit être refusé partout (B04-05, C04-03).
+// A component Windows would read differently from how it is written (a trailing dot or space goes away), that
+// contains a forbidden character or that Windows reserves for a device. Refused on all systems: the same
+// model must be refused everywhere.
 bool windows_hostile_component(std::string_view component) {
   if (component.empty() || component == "." || component == "..") return false;
   return component.back() == '.' || component.back() == ' ' ||
@@ -305,10 +302,10 @@ bool windows_hostile_component(std::string_view component) {
 }  // namespace
 
 bool is_safe_location(const std::string& location) {
-  if (!is_utf8(location)) return false;  // path_from_utf8 lèverait sous Windows (A04-01)
+  if (!is_utf8(location)) return false;  // path_from_utf8 would throw under Windows
   const std::filesystem::path relative = core::path_from_utf8(location);
-  // has_root_path : sous Windows, « /etc/passwd » n'est pas absolu (pas de lecteur) mais part de
-  // la racine du lecteur courant ; « C:poids.bin » a un lecteur sans racine.
+  // has_root_path: under Windows, "/etc/passwd" is not absolute (no drive) but starts from the current
+  // drive's root; "C:poids.bin" has a drive without a root.
   if (location.empty() || relative.has_root_path() || location.find('\\') != std::string::npos ||
       location.find(':') != std::string::npos) {
     return false;

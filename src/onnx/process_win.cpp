@@ -1,10 +1,8 @@
-// Lanceur Windows : CreateProcessW dans un job qui tue l'enfant avec le lecteur.
+// Windows launcher: CreateProcessW in a job that kills the child with the player.
 //
-// Seuls le tube de sortie et le périphérique nul sont hérités
-// (PROC_THREAD_ATTRIBUTE_HANDLE_LIST). La ligne de commande passe en UTF-16 :
-// CreateProcessA relirait les chemins UTF-8 dans la page de code ANSI, comme le
-// corrige aji_trt.cpp:709-714 du fork. Non compilé hors de Windows : la garde
-// _WIN32 en fait une unité vide pour clang-tidy, qui parcourt tout src/.
+// Only the output pipe and the null device are inherited (PROC_THREAD_ATTRIBUTE_HANDLE_LIST). The command
+// line goes as UTF-16: CreateProcessA would read the UTF-8 paths back in the ANSI code page. Not compiled
+// outside Windows: the _WIN32 guard makes it an empty unit for clang-tidy, which goes through all of src/.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -68,8 +66,8 @@ std::wstring widen(std::string_view utf8) {
 
 enum class PipeState { Idle, Drained, Closed };
 
-// Lit les octets déjà en attente. Laisser les écritures suivantes au prochain tour fait repasser par
-// le délai et l'annulation même si un processus écrit plus vite que nous.
+// Reads the bytes already pending. Leaving the following writes to the next round goes through the timeout
+// and cancellation again even if a process writes faster than us.
 PipeState drain(HANDLE pipe, LineSplitter& lines) {
   DWORD pending = 0;
   if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &pending, nullptr)) return PipeState::Closed;
@@ -103,7 +101,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
   if (!nul.valid()) return failure(spec.program, "NUL");
 
-  // Le job tue l'enfant si le lecteur meurt : sa dernière poignée se ferme avec lui.
+  // The job kills the child if the player dies: its last handle closes with it.
   const Handle job(CreateJobObjectW(nullptr, nullptr));
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
   limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -135,7 +133,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
 
   std::vector<std::string> argv{core::to_utf8(spec.program)};
   argv.insert(argv.end(), spec.args.begin(), spec.args.end());
-  std::wstring command = widen(windows_command_line(argv));  // CreateProcessW peut la modifier
+  std::wstring command = widen(windows_command_line(argv));  // CreateProcessW may modify it
   const std::wstring application = spec.program.wstring();
   const std::wstring working_dir = spec.working_dir.wstring();
   PROCESS_INFORMATION started{};
@@ -158,7 +156,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
     return error;
   }
   if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) return failure(spec.program, "ResumeThread");
-  write.reset();  // seul l'enfant écrit : sa fin ferme le tube
+  write.reset();  // only the child writes: its end closes the pipe
 
   LineSplitter lines(on_line);
   std::optional<ExitKind> killed;
@@ -188,7 +186,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   if (killed) {
     exit.kind = *killed;
   } else if ((code & 0xD0000000U) == 0xC0000000U) {
-    exit.kind = ExitKind::Crashed;  // NTSTATUS « erreur », bit client compris (C++ : 0xE06D7363)
+    exit.kind = ExitKind::Crashed;  // NTSTATUS "error", customer bit included (C++: 0xE06D7363)
   }
   return exit;
 }

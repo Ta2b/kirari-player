@@ -1,4 +1,4 @@
-// Chemins et textes UTF-8 : ce que Windows lirait autrement dans sa page ANSI.
+// UTF-8 paths and texts: what Windows would read differently in its ANSI page.
 #include "onnx/utf8.h"
 
 #include <algorithm>
@@ -25,16 +25,16 @@ using namespace kirari::onnx;
 TEST_CASE("is_utf8 : formes valides et mal formées", "[onnx][utf8]") {
   CHECK(is_utf8(""));
   CHECK(is_utf8("ASCII"));
-  CHECK(is_utf8("é ü 日本 \xf0\x9f\x8e\x9e"));  // 2, 3 et 4 octets
-  CHECK(is_utf8("\xf4\x8f\xbf\xbf"));           // U+10FFFF, le dernier point de code
+  CHECK(is_utf8("é ü 日本 \xf0\x9f\x8e\x9e"));  // 2, 3 and 4 bytes
+  CHECK(is_utf8("\xf4\x8f\xbf\xbf"));           // U+10FFFF, the last code point
   CHECK_FALSE(is_utf8("\xff"));                 // octet jamais valide
-  CHECK_FALSE(is_utf8("\x80"));                 // octet de suite isolé
-  CHECK_FALSE(is_utf8("\xc3"));                 // séquence coupée
-  CHECK_FALSE(is_utf8("\xc0\xaf"));             // forme trop longue de « / »
-  CHECK_FALSE(is_utf8("\xe0\x80\xaf"));         // idem sur trois octets
-  CHECK_FALSE(is_utf8("\xed\xa0\x80"));         // moitié de paire UTF-16
-  CHECK_FALSE(is_utf8("\xf4\x90\x80\x80"));     // au-delà de U+10FFFF
-  CHECK_FALSE(is_utf8("\xf5\x80\x80\x80"));     // octet de tête hors plage
+  CHECK_FALSE(is_utf8("\x80"));                 // isolated continuation byte
+  CHECK_FALSE(is_utf8("\xc3"));                 // cut sequence
+  CHECK_FALSE(is_utf8("\xc0\xaf"));             // overlong form of "/"
+  CHECK_FALSE(is_utf8("\xe0\x80\xaf"));         // same over three bytes
+  CHECK_FALSE(is_utf8("\xed\xa0\x80"));         // half of a UTF-16 pair
+  CHECK_FALSE(is_utf8("\xf4\x90\x80\x80"));     // beyond U+10FFFF
+  CHECK_FALSE(is_utf8("\xf5\x80\x80\x80"));     // lead byte out of range
 }
 
 TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (A05-11, A06-02)",
@@ -47,10 +47,10 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
   {
     std::ofstream(existing) << "x";
   }
-  const fs::path to_write = dir / "aji-v3-abc.engine";  // pas encore là : le nom reste, le dossier raccourcit
+  const fs::path to_write = dir / "aji-v3-abc.engine";  // not there yet: the name stays, the folder shortens
 #ifdef _WIN32
-  // La page ANSI du SYSTÈME (celle de trtexec), pas celle du processus : le manifeste UTF-8 d'kirari met
-  // CP_ACP à 65001 quoi que dise le système (B34-01).
+  // The SYSTEM's ANSI page (that of trtexec), not the process's: kirari's UTF-8 manifest sets CP_ACP to 65001
+  // whatever the system says.
   DWORD system_page = 0;
   GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
                   reinterpret_cast<LPWSTR>(&system_page),
@@ -58,13 +58,13 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
   for (const fs::path& path : {existing, to_write}) {
     const auto safe = kirari::onnx::ansi_command_path(path);
     if (system_page == CP_UTF8) {
-      // « Utiliser Unicode UTF-8 » : tout s'écrit, le chemin reste entier.
+      // "Use Unicode UTF-8": everything can be written, the path stays whole.
       REQUIRE(safe.has_value());
       CHECK(*safe == kirari::core::to_utf8(path));
       continue;
     }
-    // Sans nom court sur ce volume (fsutil 8dot3name), aucune forme sûre : le refus se dit avant le
-    // lancement.
+    // Without a short name on this volume (fsutil 8dot3name), no safe form: the refusal is said before
+    // launching.
     if (!safe) {
       WARN("pas de nom court 8.3 sur ce volume : forme sûre introuvable, dit par nullopt");
       CHECK(kirari::onnx::ansi_safe_path(path) == kirari::core::to_utf8(path));
@@ -74,7 +74,7 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
     CHECK(fs::equivalent(kirari::core::path_from_utf8(*safe).parent_path(), dir));
     if (path == existing) {
       CHECK(fs::equivalent(kirari::core::path_from_utf8(*safe),
-                           existing));  // le fichier prend son nom court
+                           existing));  // the file takes its short name
     } else {
       CHECK(kirari::core::path_from_utf8(*safe).filename() == path.filename());
     }
@@ -91,12 +91,12 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
 TEST_CASE("C04-07 : la page système illisible ne rend pas un chemin ASCII non représentable",
           "[onnx][utf8]") {
   using kirari::onnx::ansi_page_decides;
-  // Page 0 : la lecture de la page système a échoué. L'ASCII passe, le reste n'est pas prouvé.
+  // Page 0: reading the system page failed. ASCII passes, the rest is not proven.
   CHECK(ansi_page_decides(0, u"C:/models/rife.onnx") == std::optional<bool>(true));
   CHECK(ansi_page_decides(0, u"C:/mod\u00e8les/rife.onnx") == std::optional<bool>(false));
   CHECK(ansi_page_decides(0, u"") == std::optional<bool>(true));
-  // UTF-8 système : tout s'écrit.
+  // System UTF-8: everything can be written.
   CHECK(ansi_page_decides(65001, u"C:/\u65e5\u672c/rife.onnx") == std::optional<bool>(true));
-  // Une vraie page (1252) : seul Windows peut dire si le texte y tient.
+  // A real page (1252): only Windows can tell whether the text fits.
   CHECK_FALSE(ansi_page_decides(1252, u"C:/mod\u00e8les").has_value());
 }

@@ -1,5 +1,5 @@
-// Numéros de champ d'onnx.proto (ONNX 1.19.1) : ModelProto.graph = 7 ; GraphProto.node = 1 ; NodeProto.input
-// = 1 (les autres : onnx/onnx_build.h).
+// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.node = 1; NodeProto.input = 1
+// (the others: onnx/onnx_build.h).
 #include "onnx/onnx_cache.h"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ using protobuf::RawField;
 constexpr std::uint32_t kModelGraph = 7;
 constexpr std::uint32_t kGraphNode = 1;
 
-// Les noms que la découpe ajoute au graphe.
+// The names the split adds to the graph.
 constexpr std::string_view kPooled = "kirari_cache_pooled";
 constexpr std::string_view kStacked = "kirari_cache_stacked";
 constexpr std::string_view kEncodedOut = "kirari_cache_features";
@@ -38,7 +38,7 @@ std::unexpected<Refusal> malformed(std::string detail) {
   return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
 }
 
-// DepthToSpace ou SpaceToDepth de bloc 2 (ordre DCR, l'un défait l'autre).
+// DepthToSpace or SpaceToDepth with block 2 (DCR order, one undoes the other).
 Message block_node(std::string_view op, std::string_view name, std::string_view input,
                    std::string_view output) {
   Message n = node(op, name, std::array{input}, output);
@@ -46,7 +46,7 @@ Message block_node(std::string_view op, std::string_view name, std::string_view 
   return n;
 }
 
-// Le nœud recopié, ses entrées nommées from lues sur to ; found compte les remplacements.
+// The copied node, its inputs named from read on to; found counts the replacements.
 std::expected<Message, Refusal> rewired(Bytes node_bytes, std::string_view from, std::string_view to,
                                         int& found) {
   Message out;
@@ -64,8 +64,8 @@ std::expected<Message, Refusal> rewired(Bytes node_bytes, std::string_view from,
   return out;
 }
 
-// Le modèle où head précède les nœuds du graphe, dont les entrées from lisent to, et où tail les suit. Le
-// reste est recopié ; les nœuds devenus inutiles restent, extract_subgraph les retire.
+// The model where head precedes the graph's nodes, whose inputs from read to, and where tail follows them.
+// The rest is copied; nodes that became useless remain, extract_subgraph removes them.
 std::expected<std::vector<std::byte>, Refusal> spliced(Bytes model, std::span<const Message> head,
                                                        std::string_view from, std::string_view to,
                                                        std::span<const Message> tail) {
@@ -113,7 +113,7 @@ std::expected<void, Refusal> check_cache(const EncoderCache& cache) {
   return {};
 }
 
-// Le type des entrées du modèle (celui de la première) : les traits gardés ont le même.
+// The type of the model's inputs (that of the first): the kept features have the same.
 std::expected<std::int32_t, Refusal> input_type(const OnnxSummary& summary) {
   if (summary.inputs.empty())
     return std::unexpected(Refusal{RefusalCode::FieldMissing, "ONNX : sans entrée"});
@@ -143,8 +143,8 @@ std::expected<std::vector<std::byte>, Refusal> cached_encoder(std::span<const st
     head.push_back(pool_node("kirari_cache_pool", cache.input, kPooled));
     tail.push_back(block_node("DepthToSpace", "kirari_cache_depth", cache.encoded, kEncodedOut));
   }
-  // L'entrée du modèle prend le nom cache.input, déjà celui de l'entrée empilée d'origine : les nœuds qui la
-  // lisaient ne mènent pas aux traits et partent avec le reste du réseau.
+  // The model's input takes the name cache.input, already that of the original stacked input: the nodes that
+  // read it do not lead to the features and leave with the rest of the network.
   auto joined = spliced(model, head, cache.source, cache.half ? kPooled : cache.input, tail);
   if (!joined) return std::unexpected(std::move(joined.error()));
   const std::vector<SplitTensor> inputs{

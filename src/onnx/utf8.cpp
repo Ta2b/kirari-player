@@ -22,8 +22,7 @@ namespace kirari::onnx {
 std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view text) {
   if (text.empty() || page == 65001) return true;
   if (page == 0) {
-    return std::ranges::all_of(text,
-                               [](char16_t c) { return c < 0x80; });  // illisible : seul l'ASCII est sûr
+    return std::ranges::all_of(text, [](char16_t c) { return c < 0x80; });  // unreadable: only ASCII is safe
   }
   return std::nullopt;
 }
@@ -31,9 +30,9 @@ std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view te
 #ifdef _WIN32
 namespace {
 
-// La page de code ANSI du SYSTÈME, celle que relisent les programmes sans manifeste UTF-8 (trtexec, curl,
-// tar). Les exécutables d'kirari portent activeCodePage=UTF-8 : pour eux CP_ACP vaut 65001, quelle que soit
-// la page du système (B34-01). 0 quand elle ne se lit pas.
+// The SYSTEM's ANSI code page, the one programs without a UTF-8 manifest read back (trtexec, curl, tar).
+// kirari's executables carry activeCodePage=UTF-8: for them CP_ACP is 65001, whatever the system's page. 0
+// when it cannot be read.
 UINT system_ansi_code_page() {
   DWORD page = 0;
   const int written =
@@ -42,7 +41,7 @@ UINT system_ansi_code_page() {
   return written > 0 ? static_cast<UINT>(page) : 0;
 }
 
-// Le texte s'écrit-il dans la page ANSI du système sans caractère de remplacement ?
+// Can the text be written in the system's ANSI page without a replacement character?
 bool ansi_representable(const std::wstring& text) {
   const UINT page = system_ansi_code_page();
   const std::u16string wide(text.begin(), text.end());
@@ -68,7 +67,7 @@ std::wstring short_name(const std::wstring& existing) {
 std::optional<std::string> ansi_command_path(const std::filesystem::path& path) {
 #ifdef _WIN32
   if (ansi_representable(path.native())) return core::to_utf8(path);
-  // La plus longue partie qui existe prend son nom court ; ce qui reste (le fichier à écrire) est ajouté.
+  // The longest part that exists takes its short name; what remains (the file to write) is appended.
   std::filesystem::path existing = path;
   std::filesystem::path rest;
   std::error_code error;

@@ -34,13 +34,13 @@ struct Model {
   std::map<std::string, const ir::Node*, std::less<>> nodes;
 };
 
-// Le nœud name s'il existe et fait op, sinon nul.
+// Node name if it exists and does op, otherwise null.
 const ir::Node* node_of(const Model& model, const std::string& name, std::string_view op) {
   const auto found = model.nodes.find(name);
   return found != model.nodes.end() && found->second->op_type == op ? found->second : nullptr;
 }
 
-// Les poids ONNX [cout][cin][k][k] rangés [cout][k²][cin].
+// The ONNX weights [cout][cin][k][k] stored [cout][k²][cin].
 std::vector<float> reorder(const std::vector<float>& from, int cout, int cin, int kernel) {
   const auto taps = static_cast<std::size_t>(kernel) * static_cast<std::size_t>(kernel);
   const auto in = static_cast<std::size_t>(cin);
@@ -51,7 +51,7 @@ std::vector<float> reorder(const std::vector<float>& from, int cout, int cin, in
   return out;
 }
 
-// La Conv node, de poids « <prefix><module>.weight » (et .bias si bias), qui lit input.
+// Conv node, with weights "<prefix><module>.weight" (and .bias if bias), which reads input.
 std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_view node_name,
                                              std::string_view module, bool bias, int kernel, int stride,
                                              const std::string& input, std::string_view prefix = kWeights) {
@@ -87,14 +87,14 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
   return conv;
 }
 
-// Une constante de n valeurs, toutes égales à value si value est donné.
+// A constant of n values, all equal to value if value is given.
 bool constant_is(const Model& model, const std::string& name, std::size_t n, const float* value) {
   const auto found = model.constants.find(name);
   if (found == model.constants.end() || found->second->floats.size() != n) return false;
   return value == nullptr || std::ranges::all_of(found->second->floats, [&](float v) { return v == *value; });
 }
 
-// L'InstanceNormalization node, sans paramètres (échelle 1, décalage 0), qui lit input : son ε.
+// InstanceNormalization node, without parameters (scale 1, offset 0), which reads input: its ε.
 std::expected<float, Refusal> read_norm(const Model& model, const std::string& node_name,
                                         const std::string& input, int channels) {
   const ir::Node* node = node_of(model, node_name, "InstanceNormalization");
@@ -109,7 +109,7 @@ std::expected<float, Refusal> read_norm(const Model& model, const std::string& n
   return eps != nullptr ? eps->f : 1e-5F;
 }
 
-// Le nœud name, op, qui lit input en première entrée : sa sortie, ou vide.
+// Node name, op, which reads input as its first input: its output, or empty.
 std::string output_of(const Model& model, const std::string& name, std::string_view op,
                       const std::string& input) {
   const ir::Node* node = node_of(model, name, op);
@@ -118,8 +118,8 @@ std::string output_of(const Model& model, const std::string& name, std::string_v
   return node->outputs[0];
 }
 
-// La normalisation de l'image (/flownet/Sub et /flownet/Div, puis _1 pour la seconde image, mêmes
-// constantes), et le Concat des deux qui entre dans le squelette : sa sortie, ou vide.
+// The image's normalization (/flownet/Sub and /flownet/Div, then _1 for the second image, same constants),
+// and the Concat of both that enters the backbone: its output, or empty.
 struct ImageNorm {
   std::array<float, 3> mean{};
   std::array<float, 3> deviation{};
@@ -152,10 +152,10 @@ std::string read_image(const Model& model, ImageNorm& b) {
   return concat->outputs[0];
 }
 
-// La normalisation de l'image rangée dans la 7 × 7 (poids [cout][49][3]) : poids × 1/écart de leur plan,
-// biais -Σ poids · pad, pad la moyenne arrondie en FP16 (la valeur exacte que les noyaux donnent aux pixels
-// hors de l'image). Un pixel x donne alors poids · (x - pad) / écart ; l'écart de pad à la moyenne, constant
-// par canal à l'intérieur, l'InstanceNorm qui suit l'efface.
+// The image's normalization folded into the 7 × 7 (weights [cout][49][3]): weights × 1/deviation of their
+// plane, bias -Σ weights · pad, pad the mean rounded to FP16 (the exact value the kernels give to pixels
+// outside the image). A pixel x then gives weights · (x - pad) / deviation; the deviation of pad from the
+// mean, constant per channel inside, is erased by the InstanceNorm that follows.
 void fold_image(const ImageNorm& norm, GmflowConv& stem, GmflowBackbone& b) {
   std::array<float, 3> inverse;
   for (std::size_t c = 0; c < inverse.size(); ++c) inverse[c] = 1.0F / norm.deviation[c];
@@ -171,7 +171,7 @@ void fold_image(const ImageNorm& norm, GmflowConv& stem, GmflowBackbone& b) {
   }
 }
 
-// Le plan en construction : les tenseurs, les convolutions et les opérations dans l'ordre du graphe.
+// The plan being built: the tensors, the convolutions and the operations in graph order.
 class Planner {
  public:
   explicit Planner(GmflowBackbone& b) : b_(b) {}
@@ -181,8 +181,8 @@ class Planner {
     return static_cast<int>(b_.convs.size()) - 1;
   }
 
-  // La convolution conv au pas stride sur in ; normed : suivie d'une InstanceNorm (et d'une Relu, qui se
-  // fait à la lecture suivante). Rend la lecture de ce qu'elle écrit.
+  // Convolution conv with stride stride on in; normed: followed by an InstanceNorm (and a Relu, done at the
+  // next read). Returns the read of what it writes.
   GmflowRead conv(int conv, int stride, GmflowRead in, bool normed) {
     const GmflowTensor from = b_.tensors[static_cast<std::size_t>(in.tensor)];
     const int out = tensor(from.level + (stride == 2 ? 1 : 0), b_.convs[static_cast<std::size_t>(conv)].cout);
@@ -192,7 +192,7 @@ class Planner {
     return {.tensor = out, .stats = stats, .relu = normed};
   }
 
-  // out = relu(skip + in), écrit à neuf.
+  // out = relu(skip + in), written anew.
   GmflowRead end(GmflowRead in, GmflowRead skip) {
     const GmflowTensor t = b_.tensors[static_cast<std::size_t>(in.tensor)];
     const int out = tensor(t.level, t.channels);
@@ -209,7 +209,8 @@ class Planner {
   GmflowBackbone& b_;
 };
 
-// Un bloc résiduel de CNNEncoder : layer<layer>.<index>, son pas, et s'il a un raccourci 1 × 1 (downsample).
+// A residual block of CNNEncoder: layer<layer>.<index>, its stride, and whether it has a 1 × 1 shortcut
+// (downsample).
 struct BlockSpec {
   int layer = 1;
   int index = 0;
@@ -223,7 +224,7 @@ constexpr std::array<BlockSpec, 6> kBlocks{{{1, 0, 1, false},
                                             {3, 0, 1, true},
                                             {3, 1, 1, false}}};
 
-// Lecture en cours : le plan, et le nom ONNX de la sortie courante (x) avec sa lecture dans le plan.
+// Reading in progress: the plan, and the ONNX name of the current output (x) with its read in the plan.
 struct Reader {
   const Model& model;
   Planner plan;
@@ -232,7 +233,7 @@ struct Reader {
   GmflowRead x;
 };
 
-// Une convolution suivie de son InstanceNorm : la sortie ONNX de la norme, ou un refus.
+// A convolution followed by its InstanceNorm: the norm's ONNX output, or a refusal.
 std::expected<std::string, Refusal> conv_norm(Reader& r, const std::string& prefix,
                                               std::string_view conv_node, std::string_view norm_node,
                                               std::string_view module, bool bias, int kernel, int stride,
@@ -272,7 +273,7 @@ std::expected<void, Refusal> add_block(Reader& r, const BlockSpec& spec) {
                         ds_module, true, 1, spec.stride, r.x_name, r.x, skip);
     if (!n3) return std::unexpected(std::move(n3.error()));
     skip_name = *n3;
-    skip.relu = false;  // le raccourci n'a pas de Relu
+    skip.relu = false;  // the shortcut has no Relu
   } else if (r.model.constants.contains(std::format("{}{}.weight", kWeights, ds_module))) {
     return missing(module + " : raccourci inattendu");
   }
@@ -315,17 +316,17 @@ std::expected<void, Refusal> read_all(Reader& r, GmflowBackbone& b) {
   auto eighth =
       read_conv(r.model, std::string(kNodes) + "trident_conv/Conv_1", "trident_conv", false, 3, 2, e_name);
   if (!eighth) return std::unexpected(std::move(eighth.error()));
-  const int trident = r.plan.add_conv(std::move(*quarter));  // les mêmes poids aux deux pas
+  const int trident = r.plan.add_conv(std::move(*quarter));  // the same weights at both strides
   b.quarter = r.plan.conv(trident, 1, e, false).tensor;
   b.eighth = r.plan.conv(trident, 2, e, false).tensor;
   b.epsilon = r.epsilon;
   return {};
 }
 
-// Les tenseurs écrits et les statistiques faites, au fil des opérations.
+// The tensors written and the statistics done, as the operations go.
 struct Progress {
   std::vector<bool> written;
-  std::vector<int> stats_of;  // le tenseur dont chaque statistique est faite ; -1 : pas encore
+  std::vector<int> stats_of;  // the tensor each statistic is made on; -1: not yet
 };
 
 const char* read_problem(const GmflowBackbone& b, const Progress& p, const GmflowRead& r) {
@@ -337,7 +338,7 @@ const char* read_problem(const GmflowBackbone& b, const Progress& p, const Gmflo
   return nullptr;
 }
 
-// Les poids et le biais de c ont-ils la taille de ses formes ?
+// Do c's weights and bias have the size of its shapes?
 bool weights_fit(const GmflowConv& c) {
   const auto taps = static_cast<std::size_t>(c.kernel) * static_cast<std::size_t>(c.kernel);
   return c.cin >= 1 &&
@@ -380,7 +381,7 @@ const char* end_op_problem(const GmflowBackbone& b, const GmflowOp& op) {
   return nullptr;
 }
 
-// Une opération : ses lectures, son écriture (un tenseur neuf), ses statistiques ; rien : bonne.
+// An operation: its reads, its write (a new tensor), its statistics; nothing: correct.
 const char* op_problem(const GmflowBackbone& b, Progress& p, const GmflowOp& op) {
   const bool end = op.kind == GmflowOpKind::kBlockEnd;
   const char* why = read_problem(b, p, op.in);

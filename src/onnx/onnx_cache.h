@@ -1,18 +1,17 @@
-// Garder la sortie d'un encodeur d'une passe à l'autre (TemporalFix, chain/run/temporal_fix.h) : le
-// graphe encode chacune de ses sept images (un lot de sept, convolutions image par image) avant de les
-// aligner. Une image lue par sept passes de suite était encodée sept fois. La découpe en fait deux modèles :
+// Keeping an encoder's output from one pass to the next (TemporalFix, chain/run/temporal_fix.h): the graph
+// encodes each of its seven images (a batch of seven, convolutions image by image) before aligning them. An
+// image read by seven passes in a row was encoded seven times. The split makes two models of it:
 //
-// - l'encodeur, une image 1 × 3 × H × W → ses traits 1 × C × H × W, lancé une fois par image ingérée ;
-// - la fenêtre, le graphe d'origine où la sortie de l'encodeur est remplacée par la concaténation (axe 0) de
-//   frames entrées de traits gardés, une par image.
+// - the encoder, one image 1 × 3 × H × W → its features 1 × C × H × W, run once per ingested image;
+// - the window, the original graph where the encoder's output is replaced by the concatenation (axis 0) of
+//   frames inputs of kept features, one per image.
 //
-// Idée reprise de libaji (the-database/animejanai-inference, src/native/tfix.cpp, commit 1fea490 : « chaque
-// image est encodée une fois »), écrite ici sur nos propres découpes ONNX ; aucune ligne reprise.
+// Idea taken from libaji (the-database/animejanai-inference, src/native/tfix.cpp, commit 1fea490: "each image
+// is encoded once"), written here on our own ONNX splits; no line taken.
 //
-// Demi-taille (app/play/engines/temporal_fix_model.h) : l'encodeur moyenne d'abord son image 2 × 2, et ses
-// traits à demi-taille sont rangés en DepthToSpace (C / 4 canaux à pleine taille) ; la fenêtre les remet en
-// place par SpaceToDepth. Toutes les entrées gardent ainsi les dimensions H et W des images : le profil de
-// construction les donne à toutes.
+// Half size (app/play/engines/temporal_fix_model.h): the encoder first averages its image 2 × 2, and its
+// half-size features are stored in DepthToSpace (C / 4 channels at full size); the window puts them back with
+// SpaceToDepth. All inputs thus keep the images' H and W dimensions: the build profile gives them to all.
 #pragma once
 
 #include <cstddef>
@@ -27,28 +26,28 @@
 namespace kirari::onnx {
 
 struct EncoderCache {
-  std::string_view source = "/Reshape_1_output_0";       // l'entrée de l'encodeur : N·frames × 3 × H × W
-  std::string_view encoded = "/encode/Resize_output_0";  // sa sortie : N·frames × channels × H × W
-  std::string_view input = "input";                      // l'entrée du modèle de l'encodeur
-  std::string_view features = "features";                // les entrées de traits de la fenêtre
+  std::string_view source = "/Reshape_1_output_0";       // the encoder's input: N·frames × 3 × H × W
+  std::string_view encoded = "/encode/Resize_output_0";  // its output: N·frames × channels × H × W
+  std::string_view input = "input";                      // the input of the encoder's model
+  std::string_view features = "features";                // the window's feature inputs
   int frames = 7;
   int channels = 4;
   bool half = false;
 };
 
-// Le nom de l'entrée de traits k de la fenêtre : « <features>_<k> ».
+// The name of the window's feature input k: "<features>_<k>".
 std::string feature_input_name(std::string_view features, int k);
-// Les canaux d'une entrée de traits : channels, ou channels / 4 en demi-taille (DepthToSpace).
+// The channels of a feature input: channels, or channels / 4 at half size (DepthToSpace).
 int feature_channels(const EncoderCache& cache);
 
-// L'encodeur seul : entrée cache.input (1 × 3 × H × W, H et W libres), sortie les traits (rangés en
-// DepthToSpace en demi-taille). Refus : ModelUnreadable, FieldMissing (source ou encoded absents du graphe),
-// FieldOutOfRange (channels pas multiple de 4 en demi-taille), ceux d'extract_subgraph.
+// The encoder alone: input cache.input (1 × 3 × H × W, H and W free), output the features (stored in
+// DepthToSpace at half size). Refused: ModelUnreadable, FieldMissing (source or encoded absent from the
+// graph), FieldOutOfRange (channels not a multiple of 4 at half size), those of extract_subgraph.
 std::expected<std::vector<std::byte>, Refusal> cached_encoder(std::span<const std::byte> model,
                                                               const EncoderCache& cache);
 
-// La fenêtre : model (déjà coupé en images, onnx_frames.h) dont les entrées restent, suivies de frames
-// entrées de traits (1 × feature_channels × H × W) ; l'encodeur n'y est plus. Mêmes refus.
+// The window: model (already split into images, onnx_frames.h) whose inputs remain, followed by frames
+// feature inputs (1 × feature_channels × H × W); the encoder is no longer there. Same refusals.
 std::expected<std::vector<std::byte>, Refusal> with_cached_encoder(std::span<const std::byte> model,
                                                                    const EncoderCache& cache);
 

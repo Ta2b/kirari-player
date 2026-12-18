@@ -1,6 +1,6 @@
-// Exécutable d'aide des tests de onnx.
+// Helper executable for the onnx tests.
 //
-// Son premier argument choisit un comportement pour les tests du lanceur de processus et du verrou de clé.
+// Its first argument chooses a behavior for the tests of the process launcher and of the key lock.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>

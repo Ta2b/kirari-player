@@ -1,5 +1,5 @@
-// Outils des tests de onnx : dossier temporaire, fichiers, ONNX synthétiques
-// écrits au format protobuf, et chemin de l'exécutable d'aide.
+// Tools for the onnx tests: temporary folder, files, synthetic ONNX written in the protobuf format, and the
+// helper executable's path.
 #pragma once
 
 #include <atomic>
@@ -24,7 +24,7 @@ namespace kirari::onnx::test {
 
 namespace fs = std::filesystem;
 
-// Dossier neuf, supprimé avec son contenu à la fin du test.
+// A new folder, deleted with its content at the end of the test.
 using TempDir = kirari::test::ScratchDir;
 
 inline void write_file(const fs::path& file, std::string_view bytes) {
@@ -51,15 +51,14 @@ inline std::span<const std::byte> as_bytes(std::string_view text) {
   return std::as_bytes(std::span(text.data(), text.size()));
 }
 
-// Code du refus, ou nullopt si result porte une valeur : error() n'est jamais
-// appelé sur une valeur.
+// Code of the refusal, or nullopt if result carries a value: error() is never called on a value.
 template <class T>
 std::optional<kirari::RefusalCode> refusal(const std::expected<T, kirari::Refusal>& result) {
   if (result) return std::nullopt;
   return result.error().code;
 }
 
-// Dossiers « .aji-build-* » restants sous parent.
+// Leftover ".aji-build-*" folders under parent.
 inline int stage_count(const fs::path& parent) {
   int count = 0;
   for (const auto& entry : fs::directory_iterator(parent)) {
@@ -68,12 +67,12 @@ inline int stage_count(const fs::path& parent) {
   return count;
 }
 
-// Exécutable d'aide (helper.cpp), chemin fixé par CMake.
+// Helper executable (helper.cpp), path set by CMake.
 inline fs::path helper_path() {
   return fs::path(KIRARI_ONNX_HELPER);
 }
 
-// --- Écriture protobuf minimale, pour fabriquer des ONNX de test ---
+// --- Minimal protobuf writing, to build test ONNX files ---
 
 inline std::string varint(std::uint64_t value) {
   std::string out;
@@ -96,7 +95,7 @@ inline std::string field(std::uint32_t number, std::string_view bytes) {
 struct FakeInput {
   std::string name = "input";
   int elem_type = 10;                            // FLOAT16
-  std::vector<std::int64_t> dims{1, 3, -1, -1};  // -1 : dim_param
+  std::vector<std::int64_t> dims{1, 3, -1, -1};  // -1: dim_param
 };
 
 inline std::string value_info(const FakeInput& input) {
@@ -108,14 +107,14 @@ inline std::string value_info(const FakeInput& input) {
   return field(1, input.name) + field(2, field(1, tensor));
 }
 
-// Initialiseur ; avec location, ses poids sont externes.
+// Initializer; with location, its weights are external.
 inline std::string initializer(std::string_view name, std::string_view location = {}) {
   std::string tensor = field(1, std::uint64_t{4}) + field(2, std::uint64_t{1}) + field(8, name);
   if (!location.empty()) {
     tensor += field(13, field(1, std::string_view("location")) + field(2, location));
     tensor += field(14, std::uint64_t{1});
   } else {
-    tensor += field(9, std::string_view("\x01\x02\x03\x04"));  // raw_data jamais relu comme protobuf
+    tensor += field(9, std::string_view("\x01\x02\x03\x04"));  // raw_data never read back as protobuf
   }
   return tensor;
 }
@@ -123,8 +122,8 @@ inline std::string initializer(std::string_view name, std::string_view location 
 struct FakeModel {
   std::vector<FakeInput> inputs{FakeInput{}};
   std::vector<std::string> ops{"Conv", "Relu"};
-  std::vector<std::string> initializers;  // noms, aussi déclarés en entrée (ancien ONNX)
-  std::vector<std::string> external;      // emplacements de poids externes
+  std::vector<std::string> initializers;  // names, also declared as inputs (older ONNX)
+  std::vector<std::string> external;      // external weight locations
 };
 
 inline std::string onnx(const FakeModel& model) {

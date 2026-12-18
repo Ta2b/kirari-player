@@ -1,10 +1,8 @@
-// Lancement d'un processus enfant (le constructeur trtexec) : sortie lue ligne
-// par ligne, annulation, délai. Un plantage de l'enfant devient un résultat,
-// jamais un plantage du lecteur.
+// Launching a child process (the trtexec builder): output read line by line, cancellation, timeout. A crash
+// of the child becomes a result, never a crash of the player.
 //
-// posix_spawn sous Linux et macOS (process_posix.cpp), CreateProcessW sous
-// Windows (process_win.cpp). Aucune recherche dans PATH et aucun shell :
-// l'environnement hérité passe tel quel, sans être lu.
+// posix_spawn under Linux and macOS (process_posix.cpp), CreateProcessW under Windows (process_win.cpp). No
+// PATH search and no shell: the inherited environment passes as is, without being read.
 #pragma once
 
 #include <chrono>
@@ -24,17 +22,17 @@
 namespace kirari::onnx {
 
 struct ProcessSpec {
-  std::filesystem::path program;        // chemin complet de l'exécutable
-  std::vector<std::string> args;        // en UTF-8, sans argv[0]
+  std::filesystem::path program;        // full path of the executable
+  std::vector<std::string> args;        // in UTF-8, without argv[0]
   std::chrono::milliseconds timeout{};  // strictement positif
-  std::filesystem::path working_dir;    // vide : celui du lecteur
+  std::filesystem::path working_dir;    // empty: the player's
 };
 
 enum class ExitKind : std::uint8_t {
-  Exited,     // fin normale, code de sortie dans code
-  Crashed,    // tué par un signal (POSIX) ou une exception NTSTATUS (Windows), dans code
-  TimedOut,   // tué par nous après le délai
-  Cancelled,  // tué par nous sur demande d'arrêt
+  Exited,     // normal end, exit code in code
+  Crashed,    // killed by a signal (POSIX) or an NTSTATUS exception (Windows), in code
+  TimedOut,   // killed by us after the timeout
+  Cancelled,  // killed by us on a stop request
 };
 
 struct ProcessExit {
@@ -45,22 +43,22 @@ struct ProcessExit {
 
 using LineSink = std::function<void(std::string_view line)>;
 
-// Lance program, transmet chaque ligne non vide de stdout et stderr mêlés, et
-// rend la fin de l'enfant. stdin vient du périphérique nul. Refus BuilderFailed
-// si l'exécutable ne se lance pas, FieldOutOfRange si le délai n'est pas positif.
+// Launches program, passes on each non-empty line of the merged stdout and stderr, and returns the child's
+// end. stdin comes from the null device. BuilderFailed refusal if the executable does not launch,
+// FieldOutOfRange if the timeout is not positive.
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop);
 
-// « code 3 », « signal 6 », « délai dépassé »… pour les journaux et les refus.
+// "code 3", "signal 6", "timeout exceeded"… for the logs and the refusals.
 std::string describe(const ProcessExit& exit);
 
-// Découpe un flux d'octets en lignes, sur \n comme sur \r (barres de progression).
-// Une ligne trop longue est coupée en morceaux de max_line octets.
+// Cuts a byte stream into lines, on \n as on \r (progress bars). A line that is too long is cut into pieces
+// of max_line bytes.
 class LineSplitter {
  public:
   explicit LineSplitter(LineSink sink, std::size_t max_line = std::size_t{64} * 1024);
   void feed(std::string_view bytes);
-  void finish();  // rend la dernière ligne sans fin de ligne
+  void finish();  // returns the last line without a line end
 
  private:
   void emit();
@@ -70,7 +68,7 @@ class LineSplitter {
   std::string pending_;
 };
 
-// Ligne de commande Windows qui redonne exactement argv par CommandLineToArgvW.
+// Windows command line that gives back exactly argv through CommandLineToArgvW.
 std::string windows_command_line(const std::vector<std::string>& argv);
 
 }  // namespace kirari::onnx

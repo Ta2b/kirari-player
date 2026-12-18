@@ -1,6 +1,6 @@
-// Numéros de champ d'onnx.proto (ONNX 1.19.1) : ModelProto.graph = 7 ; GraphProto.input = 11,
-// .output = 12, .value_info = 13 ; ValueInfoProto.name = 1, .type = 2 ; TypeProto.tensor_type = 1 ;
-// TypeProto.Tensor.shape = 2 ; TensorShapeProto.dim = 1 ; Dimension.dim_value = 1, .dim_param = 2.
+// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.input = 11, .output = 12,
+// .value_info = 13; ValueInfoProto.name = 1, .type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor.shape =
+// 2; TensorShapeProto.dim = 1; Dimension.dim_value = 1, .dim_param = 2.
 #include "onnx/onnx_dims.h"
 
 #include <algorithm>
@@ -40,7 +40,7 @@ std::string_view text(Bytes bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
-// Ce que la réécriture d'un message a rencontré : une dimension nommée restée sans valeur.
+// What rewriting a message met: a named dimension left without a value.
 struct Rewrite {
   std::span<const NamedDim> dims;
   std::optional<std::string> unfixed;
@@ -48,7 +48,7 @@ struct Rewrite {
 
 using Rebuild = std::expected<std::vector<std::byte>, Refusal> (*)(Bytes, Rewrite&);
 
-// Le message avec chaque champ number réécrit par rebuild, les autres recopiés tels quels.
+// The message with each field number rewritten by rebuild, the others copied as they are.
 std::expected<std::vector<std::byte>, Refusal> map_field(Bytes message, std::uint32_t number, Rebuild rebuild,
                                                          Rewrite& rewrite, std::string_view what) {
   std::vector<std::byte> out;
@@ -104,7 +104,7 @@ std::expected<std::vector<std::byte>, Refusal> value_info(Bytes message, Rewrite
   return map_field(message, kValueInfoType, type, rewrite, "value_info");
 }
 
-// Le nom d'un ValueInfoProto, pour le refus.
+// The name of a ValueInfoProto, for the refusal.
 std::string value_name(Bytes message) {
   Fields fields(message);
   RawField field;

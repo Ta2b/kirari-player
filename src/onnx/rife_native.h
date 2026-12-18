@@ -1,13 +1,13 @@
-// Les poids d'un morceau de RIFE fusionné (rife_split.h : l'encodeur ou un bloc) lus pour les noyaux natifs
-// du backend CUDA (--rife-native, docs/engines.md). Un morceau est une chaîne de convolutions : depuis
-// son entrée unique jusqu'à sa sortie unique, des Conv 3 × 3 (pas 1 ou 2, bord 1) suivies ou non d'une
-// activation (LeakyRelu, PRelu, Relu), d'une échelle par canal (Mul) et d'une addition résiduelle de l'entrée
-// de la convolution (Add), puis une ConvTranspose 4 × 4 de pas 2 à la fin. C'est l'encodeur de RIFE 4.2x
-// (cnn0 à cnn3) et son IFBlock (conv0, convblock de ResConv à bêta, lastconv). Pour TemporalFix
-// (--tfix-native, docs/temporalfix.md), sans transposée : une Conv par canal (groupes = canaux) se range en
-// 3 × 3 diagonale, et une Conv 1 × 1 qui suit directement une convolution s'y replie (la convolution
-// séparable devient une seule 3 × 3, exacte en réels) ; seule, elle se range en 3 × 3 à sa prise du centre.
-// Tout le reste est refusé : le morceau reste alors aux moteurs TensorRT.
+// The weights of a piece of fused RIFE (rife_split.h: the encoder or a block) read for the native kernels of
+// the CUDA backend (--rife-native, docs/engines.md). A piece is a chain of convolutions: from its single
+// input to its single output, 3 × 3 Convs (stride 1 or 2, edge 1) followed or not by an activation
+// (LeakyRelu, PRelu, Relu), a per-channel scale (Mul) and a residual addition of the convolution's input
+// (Add), then a stride-2 4 × 4 ConvTranspose at the end. This is RIFE 4.2x's encoder (cnn0 to cnn3) and its
+// IFBlock (conv0, convblock of ResConv with beta, lastconv). For TemporalFix (--tfix-native,
+// docs/temporalfix.md), without a transposed one: a per-channel Conv (groups = channels) is stored as a
+// diagonal 3 × 3, and a 1 × 1 Conv that directly follows a convolution is folded into it (the separable
+// convolution becomes a single 3 × 3, exact in reals); alone, it is stored as a 3 × 3 at its center tap.
+// Everything else is refused.
 #pragma once
 
 #include <cstddef>
@@ -20,33 +20,33 @@
 namespace kirari::onnx {
 
 struct RifeNativeLayer {
-  bool transposed = false;  // ConvTranspose 4 × 4 de pas 2, bord 1 ; sinon Conv 3 × 3, bord 1 (ou repliée)
+  bool transposed = false;  // stride-2 4 × 4 ConvTranspose, edge 1; otherwise 3 × 3 Conv, edge 1 (or folded)
   int cin = 0;
   int cout = 0;
-  int kernel = 3;  // 3, ou 4 pour la transposée
-  int stride = 1;  // 1 ou 2 (2 pour la transposée)
-  // [cout][kernel × kernel][cin], en flottants (les FP16 du modèle, exacts). Transposée : le poids ONNX
-  // [cin][cout][ky][kx] rangé de même, [cout][ky × 4 + kx][cin].
+  int kernel = 3;  // 3, or 4 for the transposed one
+  int stride = 1;  // 1 or 2 (2 for the transposed one)
+  // [cout][kernel × kernel][cin], in floats (the model's FP16 values, exact). Transposed: the ONNX weight
+  // [cin][cout][ky][kx] stored the same way, [cout][ky × 4 + kx][cin].
   std::vector<float> weights;
-  std::vector<float> bias;   // cout valeurs (zéros si la convolution n'en a pas)
-  std::vector<float> slope;  // pente négative de l'activation par canal ; vide : pas d'activation
-  // Résiduel : sortie = act(scale · (conv + biais) + entrée de la convolution) ; vide : pas de résiduel.
+  std::vector<float> bias;   // cout values (zeros if the convolution has none)
+  std::vector<float> slope;  // negative slope of the activation per channel; empty: no activation
+  // Residual: output = act(scale · (conv + bias) + the convolution's input); empty: no residual.
   std::vector<float> scale;
 };
 
-// Les couches du morceau, dans l'ordre. Refus : ModelUnreadable (ONNX illisible), FieldMissing (structure
-// autre qu'une chaîne de convolutions reconnue, avec le nœud qui l'arrête).
+// The piece's layers, in order. Refused: ModelUnreadable (unreadable ONNX), FieldMissing (structure other
+// than a recognized chain of convolutions, with the node that stops it).
 std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::span<const std::byte> piece);
 
-// Les couches forment-elles ce que les noyaux savent faire ? Une ou plusieurs convolutions 3 × 3 (la
-// première à in_channels canaux), puis une seule transposée à out_channels canaux, sans activation ni
-// résiduel ; chaque couche lit les canaux de la précédente, un résiduel garde ses canaux. Refus FieldMissing.
+// Do the layers form what the kernels can do? One or more 3 × 3 convolutions (the first with in_channels
+// channels), then a single transposed one with out_channels channels, without activation or residual; each
+// layer reads the previous one's channels, a residual keeps its channels. FieldMissing refusal.
 std::expected<void, Refusal> rife_native_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                                int out_channels);
 
-// La même vérification pour un morceau de TemporalFix (tfix_split.h) : des convolutions 3 × 3 seulement, la
-// première à in_channels canaux, la dernière à out_channels ; chaque couche lit les canaux de la précédente,
-// un résiduel garde ses canaux. Refus FieldMissing.
+// The same check for a TemporalFix piece (tfix_split.h): 3 × 3 convolutions only, the first with in_channels
+// channels, the last with out_channels; each layer reads the previous one's channels, a residual keeps its
+// channels. FieldMissing refusal.
 std::expected<void, Refusal> conv_chain_check(std::span<const RifeNativeLayer> layers, int in_channels,
                                               int out_channels);
 

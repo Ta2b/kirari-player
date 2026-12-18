@@ -1,7 +1,7 @@
-// La découpe de l'encodeur de TemporalFix (onnx/onnx_cache.h) : sur un graphe en miniature, l'encodeur seul
-// et la fenêtre qui lit les traits gardés, à pleine et à demi-taille, et leurs refus ; quand le vrai s2 est
-// sur la machine (KIRARI_TFIX_MODEL_DIR), les deux modèles que le lecteur en dérive. Sans ce test, la découpe
-// que TemporalFix sous Vulkan refait à chaque chargement n'était couverte que par les tests du backend CUDA.
+// The split of TemporalFix's encoder (onnx/onnx_cache.h): on a miniature graph, the encoder alone and the
+// window that reads the kept features, at full and half size, and their refusals; when the real s2 is on the
+// machine (KIRARI_TFIX_MODEL_DIR), the two models the player derives from it. Without this test, the split
+// that TemporalFix under Vulkan redoes at each load was only covered by the CUDA backend's tests.
 #include "onnx/onnx_cache.h"
 
 #include <algorithm>
@@ -35,8 +35,8 @@ using Dims = std::vector<std::int64_t>;
 constexpr std::string_view kSource = "/Reshape_1_output_0";
 constexpr std::string_view kEncoded = "/encode/Resize_output_0";
 
-// TemporalFix réduit à ce que la découpe touche : les sept images empilées (Reshape), l'encodeur (Conv puis
-// Resize), un alignement qui lit leurs traits et une sortie qui relit aussi les images.
+// TemporalFix reduced to what the split touches: the seven stacked images (Reshape), the encoder (Conv then
+// Resize), an alignment that reads their features and an output that also reads the images back.
 Bytes mini_temporal() {
   const std::string source(kSource);
   const std::string encoded(kEncoded);
@@ -101,7 +101,7 @@ TEST_CASE("Cache de l'encodeur : l'encodeur seul lit une image et rend ses trait
     const auto graph = read_onnx_graph(*encoder);
     REQUIRE(graph);
     CHECK(graph->outputs == Names{std::string(kEncoded)});
-    // Le Reshape des sept images et tout ce qui suit l'encodeur sont partis.
+    // The Reshape of the seven images and everything that follows the encoder are gone.
     CHECK(op_types(*graph) == Names{"Conv", "Resize"});
     CHECK(graph->nodes[0].inputs[0] == "input");
   }
@@ -156,7 +156,7 @@ TEST_CASE("Cache de l'encodeur : la fenêtre lit les traits gardés et n'encode 
     const auto* align = named(*graph, "/align/Conv");
     REQUIRE(align != nullptr);
     CHECK(align->inputs[0] == concat->outputs[0]);
-    // La sortie relit toujours les images d'origine.
+    // The output still reads the original images back.
     CHECK(named(*graph, "/Reshape_1") != nullptr);
   }
 
@@ -189,15 +189,15 @@ TEST_CASE("Cache de l'encodeur : la fenêtre lit les traits gardés et n'encode 
 
 TEST_CASE("Cache de l'encodeur : refus", "[onnx][tfix_cache]") {
   const Bytes model = mini_temporal();
-  // Demi-taille : les traits se rangent par quatre canaux.
+  // Half size: the features are stored by four channels.
   CHECK(test::refusal(cached_encoder(model, EncoderCache{.channels = 6, .half = true})) ==
         RefusalCode::FieldOutOfRange);
   CHECK(test::refusal(with_cached_encoder(model, EncoderCache{.frames = 0})) == RefusalCode::FieldOutOfRange);
-  // Un graphe où rien ne lit l'entrée ou la sortie attendue de l'encodeur : un autre export.
+  // A graph where nothing reads the encoder's expected input or output: another export.
   CHECK(test::refusal(cached_encoder(model, EncoderCache{.source = "/absent"})) == RefusalCode::FieldMissing);
   CHECK(test::refusal(with_cached_encoder(model, EncoderCache{.encoded = "/absent"})) ==
         RefusalCode::FieldMissing);
-  // Une fenêtre déjà découpée a ses entrées de traits : la redécouper les doublerait.
+  // An already split window has its feature inputs: splitting it again would double them.
   const auto window = with_cached_encoder(model, EncoderCache{});
   REQUIRE(window);
   CHECK(test::refusal(with_cached_encoder(*window, EncoderCache{})) == RefusalCode::FormatUnsupported);
@@ -235,7 +235,7 @@ TEST_CASE("Cache de l'encodeur : les deux modèles du lecteur se dérivent du vr
     CHECK(window_inputs->inputs.size() ==
           frame_inputs->inputs.size() + static_cast<std::size_t>(cache.frames));
     CHECK(window_inputs->inputs.back().dims == Dims{1, feature_channels(cache), -1, -1});
-    // Chaque image n'est encodée qu'une fois : aucun nœud de l'encodeur ne reste dans la fenêtre.
+    // Each image is encoded only once: no node of the encoder remains in the window.
     const auto graph = read_onnx_graph(*window);
     REQUIRE(graph);
     CHECK(std::ranges::none_of(graph->nodes,

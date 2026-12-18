@@ -1,9 +1,9 @@
-// Numéros de champ d'onnx.proto (ONNX 1.19.1) : ModelProto.graph = 7 ; GraphProto.node = 1, .name = 2,
-// .initializer = 5, .input = 11, .output = 12, .sparse_initializer = 15 ; NodeProto.input = 1, .output = 2,
-// .name = 3, .op_type = 4, .attribute = 5 ; AttributeProto.name = 1, .i = 3, .s = 4, .t = 5, .g = 6, .graphs
-// = 11 ; TensorProto.dims = 1, .data_type = 2, .float_data = 4, .int32_data = 5, .int64_data = 7, .name = 8,
-// .raw_data = 9, .external_data = 13, .data_location = 14 ; ValueInfoProto.name = 1, .type = 2 ;
-// TypeProto.tensor_type = 1 ; TypeProto.Tensor.elem_type = 1, .shape = 2 ; TensorShapeProto.dim = 1 ;
+// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.node = 1, .name = 2,
+// .initializer = 5, .input = 11, .output = 12, .sparse_initializer = 15; NodeProto.input = 1, .output = 2,
+// .name = 3, .op_type = 4, .attribute = 5; AttributeProto.name = 1, .i = 3, .s = 4, .t = 5, .g = 6, .graphs =
+// 11; TensorProto.dims = 1, .data_type = 2, .float_data = 4, .int32_data = 5, .int64_data = 7, .name = 8,
+// .raw_data = 9, .external_data = 13, .data_location = 14; ValueInfoProto.name = 1, .type = 2;
+// TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1, .shape = 2; TensorShapeProto.dim = 1;
 // Dimension.dim_value = 1, .dim_param = 2.
 #include "onnx/onnx_split.h"
 
@@ -59,11 +59,11 @@ constexpr std::uint32_t kTensorLocation = 14;
 constexpr std::int32_t kFloat32 = 1;
 constexpr std::int32_t kFloat16 = 10;
 constexpr std::int32_t kInt64 =
-    7;  // DataType INT64 (à ne pas confondre avec le champ int64_data, kTensorInt64)
-constexpr std::uint64_t kElementCap = 1099511627776;  // 2^40 : le produit des dimensions ne déborde pas
+    7;  // DataType INT64 (not to be confused with the int64_data field, kTensorInt64)
+constexpr std::uint64_t kElementCap = 1099511627776;  // 2^40: the product of the dimensions does not overflow
 
-// elements × dim, saturé à kElementCap avant de multiplier : le produit ne déborde jamais (A04-02, un
-// débordement signé était un comportement indéfini). Une dimension négative, lue en non signé, sature.
+// elements × dim, saturated at kElementCap before multiplying: the product never overflows (a signed overflow
+// was undefined behavior). A negative dimension, read as unsigned, saturates.
 std::uint64_t times_capped(std::uint64_t elements, std::uint64_t dim) {
   if (elements == 0 || dim == 0) return 0;
   return dim > kElementCap / elements ? kElementCap : std::min(elements * dim, kElementCap);
@@ -91,17 +91,17 @@ double half_to_double(std::uint16_t bits) {
   return sign * std::ldexp(1.0 + mantissa / 1024.0, exponent - 15);
 }
 
-// Les valeurs d'un TensorProto flottant (32 ou 16 bits) ou entier 64 bits de moins de kMaxConstantElements
-// éléments.
+// The values of a floating (32 or 16 bits) or 64-bit integer TensorProto of fewer than kMaxConstantElements
+// elements.
 struct TensorValues {
   std::string name;
   std::vector<double> values;
   bool external = false;
-  bool numeric = false;  // flottant 32 ou 16 bits, ou entier 64 bits : les types dont on lit les valeurs
+  bool numeric = false;  // 32- or 16-bit float, or 64-bit integer: the types whose values are read
 };
 
-// Les varints d'un champ empaqueté, au plus `cap` (le reste est compté sans être gardé). Faux si le dernier
-// est tronqué (octet de suite sans fin) : un champ empaqueté tronqué est refusé, non lu à moitié (B04-03).
+// The varints of a packed field, at most `cap` (the rest is counted without being kept). False if the last
+// one is truncated (continuation byte without end): a truncated packed field is refused, not half read.
 bool packed_varints(Bytes payload, std::vector<std::uint64_t>& out, std::size_t cap) {
   std::size_t pos = 0;
   while (pos < payload.size()) {
@@ -123,13 +123,13 @@ bool packed_varints(Bytes payload, std::vector<std::uint64_t>& out, std::size_t 
   return true;
 }
 
-// Les valeurs de out.values d'après ce que le tenseur porte : raw_data, ou le champ typé (float_data,
-// int32_data pour les bits d'un FP16, int64_data), empaqueté ou non. Vide si rien ne correspond.
+// The values of out.values from what the tensor carries: raw_data, or the typed field (float_data, int32_data
+// for the bits of an FP16, int64_data), packed or not. Empty if nothing matches.
 struct TensorPayload {
   Bytes raw;
-  Bytes floats;                           // float_data empaqueté
-  std::vector<std::uint32_t> float_bits;  // float_data non empaqueté, un fixed32 par champ
-  std::vector<std::uint64_t> int32s;      // int32_data (bits d'un FP16 dans les 16 bas)
+  Bytes floats;                           // packed float_data
+  std::vector<std::uint32_t> float_bits;  // unpacked float_data, one fixed32 per field
+  std::vector<std::uint64_t> int32s;      // int32_data (bits of an FP16 in the low 16)
   std::vector<std::uint64_t> int64s;      // int64_data
 };
 
@@ -176,7 +176,7 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
   std::uint64_t elements = 1;
   bool has_dims = false;
   TensorPayload data;
-  constexpr auto kCap = static_cast<std::size_t>(kMaxConstantElements) + 1;  // un de plus : trop long se voit
+  constexpr auto kCap = static_cast<std::size_t>(kMaxConstantElements) + 1;  // one more: too long shows
   Fields fields(message);
   RawField field;
   while (fields.next(field)) {
@@ -190,7 +190,7 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
       if (field.delimited) {
         data.floats = field.payload;
       } else if (field.raw.size() == 5 && (std::to_integer<unsigned>(field.raw[0]) & 7U) == 5U &&
-                 data.float_bits.size() < kCap) {  // fixed32 (étiquette d'un octet, puis 4 octets)
+                 data.float_bits.size() < kCap) {  // fixed32 (one-byte tag, then 4 bytes)
         std::uint32_t bits = 0;
         std::memcpy(&bits, field.raw.data() + field.raw.size() - 4, 4);
         data.float_bits.push_back(bits);
@@ -207,7 +207,7 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
       out.external = true;
     } else if (field.number == kTensorDims) {
       has_dims = true;
-      if (field.delimited) {  // dims empaquetées
+      if (field.delimited) {  // packed dims
         std::vector<std::uint64_t> dims;
         if (!packed_varints(field.payload, dims, field.payload.size()))
           return malformed("ONNX : dimensions du tenseur tronquées");
@@ -236,7 +236,7 @@ std::vector<std::byte> value_info(const SplitTensor& tensor) {
     constexpr std::array<std::string_view, 4> kFree = {"batch", "channels", "height", "width"};
     for (std::size_t i = 0; i < tensor.dims.size(); ++i) {
       std::vector<std::byte> one;
-      if (tensor.dims[i] < 0) {  // libre : nommée selon son rang, comme onnx_build::value_info
+      if (tensor.dims[i] < 0) {  // free: named by its rank, like onnx_build::value_info
         put_delimited(one, 2, as_bytes(i < kFree.size() ? kFree[i] : std::string_view("dim")));
       } else {
         put_varint(one, (1U << 3U) | 0U);
@@ -254,7 +254,7 @@ std::vector<std::byte> value_info(const SplitTensor& tensor) {
   return info;
 }
 
-// Le modèle où le champ graph est remplacé par new_graph, le reste recopié.
+// The model where the graph field is replaced by new_graph, the rest copied.
 std::expected<std::vector<std::byte>, Refusal> with_graph(Bytes model,
                                                           const std::vector<std::byte>& new_graph) {
   std::vector<std::byte> out;
@@ -298,7 +298,7 @@ bool OnnxFullNode::resize_without_antialias() const {
 
 namespace {
 
-// Le nom d'une sortie du graphe (ValueInfoProto.name = 1) ; vide s'il manque.
+// The name of a graph output (ValueInfoProto.name = 1); empty if it is missing.
 std::string value_info_name(std::span<const std::byte> info) {
   Fields fields(info);
   RawField item;
@@ -308,8 +308,8 @@ std::string value_info_name(std::span<const std::byte> info) {
   return {};
 }
 
-// Un NodeProto : ses entrées, sorties, nom, opérateur et attributs, avec la constante d'un attribut tenseur ;
-// `out` apprend les données externes et les sous-graphes qu'il rencontre.
+// A NodeProto: its inputs, outputs, name, operator and attributes, with the constant of a tensor attribute;
+// `out` learns of the external data and the subgraphs it meets.
 std::expected<OnnxFullNode, Refusal> read_node(std::span<const std::byte> payload, OnnxGraph& out) {
   OnnxFullNode node;
   Fields parts(payload);
@@ -394,7 +394,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
   if (!graph) return std::unexpected(std::move(graph.error()));
 
   struct Node {
-    Bytes raw;  // le champ entier, étiquette comprise
+    Bytes raw;  // the whole field, tag included
     std::vector<std::string> inputs;
     std::vector<std::string> outputs;
   };
@@ -449,7 +449,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
   std::set<std::string, std::less<>> stops;
   for (const SplitTensor& tensor : inputs) stops.insert(tensor.name);
 
-  // Les tenseurs utiles, depuis les sorties en remontant jusqu'aux entrées du morceau.
+  // The useful tensors, from the outputs going up to the piece's inputs.
   std::vector<bool> keep_node(nodes.size(), false);
   std::vector<bool> keep_initializer(initializers.size(), false);
   std::set<std::string, std::less<>> seen;

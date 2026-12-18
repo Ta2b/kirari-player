@@ -32,7 +32,7 @@ std::string block_node(int b, std::string_view tail) {
   return std::format("/aligner/blocks.{}/{}", b, tail);
 }
 
-// La constante d'entrée input du nœud name vaut-elle values ?
+// Is the constant input input of node name equal to values?
 bool constant_is(const Index& index, const std::string& name, std::size_t input,
                  std::span<const double> values) {
   const OnnxFullNode* node = index.named(name);
@@ -45,8 +45,8 @@ bool constant_is(const Index& index, const std::string& name, std::size_t input,
   return true;
 }
 
-// Ce que les noyaux refont et qui doit être tel qu'ils le refont : Resize linéaire demi-pixel sans
-// anticrénelage, GridSample bilinéaire à zéros dehors, sans align_corners ; rien : bon.
+// What the kernels redo and must be as they redo it: half-pixel linear Resize without antialiasing, bilinear
+// GridSample with zeros outside, without align_corners; nothing: correct.
 std::optional<std::string> operator_problem(const OnnxGraph& graph) {
   int grids = 0;
   for (const OnnxFullNode& node : graph.nodes) {
@@ -69,8 +69,7 @@ std::optional<std::string> operator_problem(const OnnxGraph& graph) {
   return std::nullopt;
 }
 
-// Les trois blocs du flot : leur Concat d'entrée et leur dernière convolution, notées dans split ; rien :
-// bon.
+// The three flow blocks: their input Concat and their last convolution, noted in split; nothing: correct.
 std::optional<std::string> blocks_problem(const Index& index, TfixSplit& split) {
   for (int b = 0; b < kernels::kTfixLevels; ++b) {
     const OnnxFullNode* first = index.named(block_node(b, "conv0/conv0.0/conv0.0.0/Conv"), "Conv");
@@ -78,7 +77,7 @@ std::optional<std::string> blocks_problem(const Index& index, TfixSplit& split) 
     if (first == nullptr || last == nullptr || first->inputs.empty() || last->outputs.size() != 1)
       return std::format("bloc {}", b);
     const OnnxFullNode* concat = index.producer(first->inputs[0]);
-    // X0 : cinq morceaux (images, traits, temps) ; X1, X2 : les 24 canaux puis le flot.
+    // X0: five pieces (images, features, time); X1, X2: the 24 channels then the flow.
     const std::size_t arity = b == 0 ? 5U : 2U;
     if (concat == nullptr || concat->op_type != "Concat" || concat->inputs.size() != arity)
       return std::format("bloc {} : Concat d'entrée", b);
@@ -90,8 +89,8 @@ std::optional<std::string> blocks_problem(const Index& index, TfixSplit& split) 
   return std::nullopt;
 }
 
-// La tête de confiance, les temps des six appuis et les constantes du mélange que les noyaux écrivent en dur
-// ; rien : bon.
+// The confidence head, the times of the six supports and the blend's constants that the kernels hard-code;
+// nothing: correct.
 std::optional<std::string> head_problem(const Index& index, const TfixSplit& split) {
   const OnnxFullNode* conf_in = index.named("/conf_head/net/net.0/net.0.0/Conv", "Conv");
   const OnnxFullNode* conf_out = index.named("/conf_head/net/net.2/Conv", "Conv");
@@ -102,7 +101,7 @@ std::optional<std::string> head_problem(const Index& index, const TfixSplit& spl
       conf_concat->op_type != "Concat" || conf_concat->inputs.size() != 9)
     return "tête de confiance";
 
-  // Les temps des six appuis, et les constantes du mélange que les noyaux écrivent en dur.
+  // The times of the six supports, and the blend's constants that the kernels hard-code.
   const std::vector<double> times(kernels::kTfixTime.begin(), kernels::kTfixTime.end());
   if (!constant_is(index, "/Expand", 0, times)) return "temps des appuis";
   const struct {
@@ -128,8 +127,7 @@ std::size_t tfix_piece_count(TfixRole role) {
 }
 
 std::expected<TfixSplit, Refusal> analyze_tfix(std::span<const std::byte> model) {
-  // Les morceaux sont découpés en FP16 (split_tfix) : un export en FP32 donnerait des entrées du mauvais
-  // type.
+  // The pieces are cut in FP16 (split_tfix): an FP32 export would give inputs of the wrong type.
   auto summary = scan_onnx(model);
   if (!summary) return std::unexpected(std::move(summary.error()));
   if (summary->inputs.empty() || std::ranges::any_of(summary->inputs, [](const OnnxInput& in) {
@@ -222,7 +220,7 @@ struct ManifestSeen {
   bool half = false;
 };
 
-// Une ligne « clé reste » du manifeste ; rien : lue.
+// A "key rest" line of the manifest; nothing: read.
 std::optional<std::string> read_field(std::string_view key, std::string_view rest,
                                       TfixFusedManifest& manifest, ManifestSeen& seen) {
   if (key == "kirari-tfix-fused") {
@@ -247,7 +245,7 @@ std::optional<std::string> read_field(std::string_view key, std::string_view res
   return std::nullopt;
 }
 
-// Le manifeste entier, une fois lu ; rien : bon.
+// The whole manifest, once read; nothing: correct.
 std::optional<std::string> manifest_problem(const TfixFusedManifest& manifest, const ManifestSeen& seen) {
   if (!seen.header || !seen.role || !seen.size || !seen.half)
     return "en-tête, rôle, taille ou demi-taille absents";
@@ -297,7 +295,7 @@ std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::files
       std::format("{}{}x{}-{}", tfix_fused_family(onnx, role, half), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kTfixFusedExtension));
-  // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.
+  // Already derived: the manifest is written last, its presence says the pieces are there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_tfix_manifest(*text);
         parsed && parsed->role == role && parsed->height == height && parsed->width == width &&

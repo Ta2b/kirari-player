@@ -1,14 +1,15 @@
-// Le GridNet de la fusion de GMFSS Fortuna Union, tel que les noyaux natifs le font (docs/engines.md) : des
-// tenseurs à quatre tailles et une liste de convolutions qui les lient, lue dans l'ONNX de la fusion par
-// onnx/gmfss_native.h. En-tête sans std::expected : nvcc le lit en C++20.
+// The GridNet of GMFSS Fortuna Union's fusion, as the native kernels do it (docs/engines.md): tensors at four
+// sizes and a list of convolutions linking them, read in the fusion's ONNX by onnx/gmfss_native.h. Header
+// without std::expected: nvcc reads it in C++20.
 #pragma once
 
 #include <vector>
 
 namespace kirari::onnx {
 
-// Une convolution 3 × 3 de bord 1 (pas 1 ou 2), ou une transposée 4 × 4 de pas 2. Poids [cout][k²][cin]
-// (k = 3, ou 4 pour la transposée, dont le poids ONNX [cin][cout][ky][kx] est rangé de même).
+// A 3 × 3 convolution with edge 1 (stride 1 or 2), or a stride-2 4 × 4 transposed one. Weights
+// [cout][k²][cin] (k = 3, or 4 for the transposed one, whose ONNX weight [cin][cout][ky][kx] is stored the
+// same way).
 struct GmfssGridConv {
   bool transposed = false;
   int cin = 0;
@@ -16,21 +17,21 @@ struct GmfssGridConv {
   int stride = 1;
   std::vector<float> weights;
   std::vector<float> bias;
-  float in_slope = 1.0F;   // PReLU de l'entrée, appliqué à la lecture (1 : aucun)
-  float out_slope = 1.0F;  // PReLU de la sortie, après l'addition résiduelle (1 : aucun)
+  float in_slope = 1.0F;   // PReLU of the input, applied at read time (1: none)
+  float out_slope = 1.0F;  // PReLU of the output, after the residual addition (1: none)
 };
 
-// Un tenseur du réseau, rangé par pixel (NHWC FP16) : level 0 à la taille de la fusion h × w (la moitié des
-// plans remplis), 1 et 2 à la moitié et au quart, kGmfssFullLevel au double (la sortie).
+// A tensor of the network, stored per pixel (NHWC FP16): level 0 at the fusion's size h × w (half of the
+// padded planes), 1 and 2 at half and a quarter, kGmfssFullLevel at double (the output).
 inline constexpr int kGmfssFullLevel = -1;
 struct GmfssGridTensor {
   int level = 0;
-  int channels = 0;  // canaux par pixel, multiple de 8
+  int channels = 0;  // channels per pixel, a multiple of 8
 };
 
-// Une convolution du réseau : elle lit from, ajoute skip (-1 : rien) et écrit to. shuffle : la convolution
-// 64 → 256 suivie du PixelShuffle(2) de la queue, écrite par phases au double de la taille (le canal
-// c · 4 + phase de la convolution est le canal c de la phase).
+// A convolution of the network: it reads from, adds skip (-1: nothing) and writes to. shuffle: the 64 → 256
+// convolution followed by the tail's PixelShuffle(2), written by phases at double the size (channel c · 4 +
+// phase of the convolution is channel c of the phase).
 struct GmfssGridStep {
   GmfssGridConv conv;
   int from = 0;
@@ -39,24 +40,24 @@ struct GmfssGridStep {
   bool shuffle = false;
 };
 
-// Les entrées : x0 (16 canaux : les trois plans de warped0_1, ceux de l'image de RIFE, ceux de warped1_1,
-// puis sept nuls), x1 (les 64 caractéristiques de warped0_1 puis de warped1_1), x2 (warped0_2 puis
-// warped1_2), x3 (warped0_3 puis warped1_3) ; la sortie : le dernier tenseur, 8 canaux au double de la taille
-// dont les trois premiers sont l'image, à borner à [0, 1].
+// The inputs: x0 (16 channels: the three planes of warped0_1, those of RIFE's image, those of warped1_1, then
+// seven zeros), x1 (the 64 features of warped0_1 then of warped1_1), x2 (warped0_2 then warped1_2), x3
+// (warped0_3 then warped1_3); the output: the last tensor, 8 channels at double the size whose first three
+// are the image, to be clamped to [0, 1].
 inline constexpr int kGmfssGridInputs = 4;
-inline constexpr int kGmfssFeatureChannels = 64;  // les caractéristiques de warped*_1, après ses 3 plans
+inline constexpr int kGmfssFeatureChannels = 64;  // the features of warped*_1, after its 3 planes
 struct GmfssGrid {
   std::vector<GmfssGridTensor> tensors;
   std::vector<GmfssGridStep> steps;
 };
 
-// Les morceaux du GridNet, dont l'essai au chargement choisit les sommes à part (docs/engines.md) : les
-// lignes 0, 1 et 2 (le niveau du tenseur qu'écrit la convolution), puis la queue, de la convolution qui
-// nourrit le PixelShuffle jusqu'à la fin. La coupe ne lit que la structure du plan, aucun nom de l'export.
+// The pieces of the GridNet, whose sums the load-time check chooses separately (docs/engines.md): rows 0, 1
+// and 2 (the level of the tensor the convolution writes), then the tail, from the convolution that feeds the
+// PixelShuffle to the end. The cut only reads the plan's structure, no name from the export.
 inline constexpr int kGmfssQueuePiece = 3;
 inline constexpr int kGmfssGridPieces = 4;
-// Le morceau de chaque convolution ; vide si le réseau n'a pas cette forme (pas de PixelShuffle, rien avant
-// lui, ou une convolution hors des trois lignes avant la queue).
+// The piece of each convolution; empty if the network does not have this shape (no PixelShuffle, nothing
+// before it, or a convolution outside the three rows before the tail).
 std::vector<int> gmfss_grid_pieces(const GmfssGrid& grid);
 
 }  // namespace kirari::onnx

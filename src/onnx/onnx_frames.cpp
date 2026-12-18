@@ -1,9 +1,9 @@
-// Numéros de champ d'onnx.proto (ONNX 1.19.1) : ModelProto.graph = 7 ; GraphProto.node = 1, .initializer = 5,
-// .input = 11, .output = 12, .value_info = 13 ; NodeProto.input = 1, .output = 2, .name = 3, .op_type = 4,
-// .attribute = 5 ; AttributeProto.name = 1, .i = 3, .s = 4, .ints = 8, .type = 20 (INT = 2, STRING = 3,
-// INTS = 7) ; TensorProto.dims = 1, .data_type = 2 (FLOAT = 1), .name = 8, .raw_data = 9 ;
-// ValueInfoProto.name = 1, .type = 2 ; TypeProto.tensor_type = 1 ; TypeProto.Tensor.elem_type = 1, .shape = 2
-// ; TensorShapeProto.dim = 1 ; Dimension.dim_value = 1, .dim_param = 2.
+// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.node = 1, .initializer = 5,
+// .input = 11, .output = 12, .value_info = 13; NodeProto.input = 1, .output = 2, .name = 3, .op_type = 4,
+// .attribute = 5; AttributeProto.name = 1, .i = 3, .s = 4, .ints = 8, .type = 20 (INT = 2, STRING = 3, INTS =
+// 7); TensorProto.dims = 1, .data_type = 2 (FLOAT = 1), .name = 8, .raw_data = 9; ValueInfoProto.name = 1,
+// .type = 2; TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1, .shape = 2; TensorShapeProto.dim = 1;
+// Dimension.dim_value = 1, .dim_param = 2.
 #include "onnx/onnx_frames.h"
 
 #include <algorithm>
@@ -44,7 +44,7 @@ constexpr std::uint32_t kGraphInput = 11;
 constexpr std::uint32_t kGraphOutput = 12;
 constexpr std::uint32_t kGraphValueInfo = 13;
 
-// Les noms que la demi-taille ajoute au graphe.
+// The names half size adds to the graph.
 constexpr std::string_view kFull = "kirari_frames_full";
 constexpr std::string_view kNetOut = "kirari_frames_net_out";
 constexpr std::string_view kCenterHalf = "kirari_frames_center_half";
@@ -52,7 +52,7 @@ constexpr std::string_view kDeltaHalf = "kirari_frames_delta_half";
 constexpr std::string_view kDelta = "kirari_frames_delta";
 constexpr std::string_view kScales = "kirari_frames_scales";
 
-// Les échelles du Resize, [1, 1, 2, 2] en float32 petit-boutiste.
+// The Resize's scales, [1, 1, 2, 2] in little-endian float32.
 Message scales_initializer() {
   constexpr std::array<float, 4> kScaleValues = {1.0F, 1.0F, 2.0F, 2.0F};
   std::array<std::byte, sizeof(kScaleValues)> raw{};
@@ -65,8 +65,8 @@ Message scales_initializer() {
   return t;
 }
 
-// Les nœuds ajoutés en tête : le Concat des images vers input ; en demi-taille, vers kFull, moyenné vers
-// input, et l'image du milieu moyennée.
+// The nodes added at the head: the Concat of the images into input; at half size, into kFull, averaged into
+// input, and the averaged middle image.
 void head_nodes(Message& graph, const FrameSplit& split) {
   std::vector<std::string> names;
   names.reserve(static_cast<std::size_t>(split.frames));
@@ -84,7 +84,7 @@ void head_nodes(Message& graph, const FrameSplit& split) {
                                       names[static_cast<std::size_t>(split.center)], kCenterHalf));
 }
 
-// Les nœuds ajoutés en queue (demi-taille) : output = milieu + agrandi(réseau − milieu moyenné).
+// The nodes added at the tail (half size): output = middle + upscaled(network − averaged middle).
 void tail_nodes(Message& graph, const FrameSplit& split) {
   const std::string center = frame_input_name(split.input, split.center);
   graph.message(kGraphNode,
@@ -98,7 +98,7 @@ void tail_nodes(Message& graph, const FrameSplit& split) {
   graph.message(kGraphInitializer, scales_initializer());
 }
 
-// Le nom d'un ValueInfoProto, vide s'il n'en a pas.
+// The name of a ValueInfoProto, empty if it has none.
 std::string_view info_name(Bytes info) {
   Fields fields(info);
   RawField part;
@@ -108,7 +108,7 @@ std::string_view info_name(Bytes info) {
   return {};
 }
 
-// Le nœud, ses entrées et sorties nommées output renommées kNetOut.
+// The node, its inputs and outputs named output renamed kNetOut.
 std::expected<Message, Refusal> renamed_output(Bytes node_bytes, std::string_view output, bool& renamed) {
   Message out;
   Fields node_fields(node_bytes);
@@ -126,16 +126,16 @@ std::expected<Message, Refusal> renamed_output(Bytes node_bytes, std::string_vie
   return out;
 }
 
-// Le graphe recopié derrière les nœuds de tête : sans l'entrée coupée ; en demi-taille, sans ses value_info
-// et la sortie du réseau renommée kNetOut (output_found : la sortie du graphe est là ; renamed : un nœud la
-// produisait).
+// The graph copied behind the head nodes: without the split input; at half size, without its value_info and
+// with the network's output renamed kNetOut (output_found: the graph's output is there; renamed: a node
+// produced it).
 std::expected<void, Refusal> copy_graph(Bytes graph, const FrameSplit& split, Message& new_graph,
                                         bool& output_found, bool& renamed) {
   Fields graph_fields(graph);
   RawField field;
   while (graph_fields.next(field)) {
     if (field.number == kGraphInput && field.delimited && info_name(field.payload) == split.input) continue;
-    if (split.half && field.number == kGraphValueInfo) continue;  // formes d'avant la demi-taille
+    if (split.half && field.number == kGraphValueInfo) continue;  // shapes from before half size
     if (split.half && field.number == kGraphOutput && field.delimited &&
         info_name(field.payload) == split.output)
       output_found = true;
@@ -193,7 +193,7 @@ std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const
 
   auto graph = onnx_graph_field(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
-  // Les nœuds ajoutés d'abord : les nœuds restent dans l'ordre d'un tri topologique.
+  // The nodes added first: the nodes stay in a topological order.
   Message new_graph;
   head_nodes(new_graph, split);
   bool output_found = false;

@@ -1,7 +1,6 @@
-// Découpe de RIFE en six morceaux (onnx/rife_split.h) : l'extraction d'un morceau de graphe sur un modèle
-// écrit à la main, la reconnaissance de la structure de RIFE sur un graphe qui en copie les noms, les
-// opérateurs et les constantes, ses refus, et, quand les modèles du lecteur sont sur la machine, la découpe
-// de RIFE 4.25 et 4.22 lite.
+// Split of RIFE into six pieces (onnx/rife_split.h): the extraction of a piece of graph on a hand-written
+// model, the recognition of RIFE's structure on a graph that copies its names, operators and constants, its
+// refusals, and, when the player's models are on the machine, the split of RIFE 4.25 and 4.22 lite.
 #include "onnx/rife_split.h"
 
 #include <algorithm>
@@ -59,11 +58,11 @@ TEST_CASE("Un morceau de graphe est extrait avec ses constantes et ses poids", "
   REQUIRE(cut);
   const auto parsed = read_onnx_graph(*cut);
   REQUIRE(parsed);
-  REQUIRE(parsed->nodes.size() == 2);  // n2 et n3 : tout ce qui précède l'entrée b est coupé
+  REQUIRE(parsed->nodes.size() == 2);  // n2 and n3: everything that precedes input b is cut
   CHECK(parsed->nodes[0].name == "n2");
   CHECK(parsed->nodes[1].name == "n3");
-  CHECK(parsed->constants.contains(
-      "w2"));  // l'initialiseur qui sert est repris, celui qui ne sert pas est coupé
+  CHECK(
+      parsed->constants.contains("w2"));  // the initializer that serves is kept, the one that does not is cut
   CHECK_FALSE(parsed->constants.contains("w_unused"));
   const auto summary = scan_onnx(*cut);
   REQUIRE(summary);
@@ -71,7 +70,7 @@ TEST_CASE("Un morceau de graphe est extrait avec ses constantes et ses poids", "
   CHECK(summary->inputs[0].name == "b");
   CHECK(summary->inputs[0].dims == std::vector<std::int64_t>{1, 4, 8, 8});
 
-  // Une sortie que personne ne produit, un tenseur qu'aucune entrée ni constante ne fournit.
+  // An output nobody produces, a tensor no input or constant provides.
   const SplitTensor nothing{.name = "nothing", .elem_type = 10};
   CHECK(test::refusal(extract_subgraph(model, std::span(&in, 1), std::span(&nothing, 1), "p")) ==
         RefusalCode::FieldMissing);
@@ -95,7 +94,7 @@ TEST_CASE("Un graphe à la structure de RIFE se reconnaît et se coupe", "[onnx]
   CHECK(split->encode_input == "/Reshape_output_0");
   CHECK(split->encode_output == "/encode/cnn3/ConvTranspose_output_0");
   CHECK(split->block_input[0] == "/block0/Resize_output_0");
-  CHECK(split->block_input[3] == "/Concat_4_output_0");  // d = 1 : pas de Resize d'entrée
+  CHECK(split->block_input[3] == "/Concat_4_output_0");  // d = 1: no input Resize
   CHECK(split->block_output[2] == "/block2/lastconv/lastconv.0/ConvTranspose_output_0");
 
   const auto pieces = split_rife(model, *split, 128, 256);
@@ -103,7 +102,7 @@ TEST_CASE("Un graphe à la structure de RIFE se reconnaît et se coupe", "[onnx]
   REQUIRE(pieces->size() == 5);
   CHECK((*pieces)[0].name == "encode");
   CHECK((*pieces)[4].name == "bloc3");
-  const auto summary = scan_onnx((*pieces)[2].model);  // le bloc 1 : 28 canaux à 1/4
+  const auto summary = scan_onnx((*pieces)[2].model);  // block 1: 28 channels at 1/4
   REQUIRE(summary);
   REQUIRE(summary->inputs.size() == 1);
   CHECK(summary->inputs[0].name == "/block1/Resize_output_0");
@@ -111,7 +110,7 @@ TEST_CASE("Un graphe à la structure de RIFE se reconnaît et se coupe", "[onnx]
   const auto encode = scan_onnx((*pieces)[0].model);
   REQUIRE(encode);
   CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{1, 3, 128, 256});
-  // Une taille que les noyaux ne prennent pas : refusée avant toute coupe.
+  // A size the kernels do not accept: refused before any split.
   CHECK(test::refusal(split_rife(model, *split, 100, 256)) == RefusalCode::ShapeInvalid);
 }
 
@@ -126,9 +125,9 @@ TEST_CASE("Un graphe qui s'écarte de RIFE n'est pas coupé", "[onnx][onnx][rife
   wrong_sizes.wrong_split_sizes = true;
   CHECK(test::refusal(analyze_rife(fake_rife(wrong_sizes))) == RefusalCode::FieldMissing);
   Fake last_reduces;
-  last_reduces.reduce = {8, 4, 2};  // le dernier bloc doit retrouver la pleine résolution
+  last_reduces.reduce = {8, 4, 2};  // the last block must get back to full resolution
   CHECK_FALSE(analyze_rife(fake_rife(last_reduces)).has_value());
-  // Une constante FP16 fausse sur le flot (1/8 au lieu de 1/4 devant le bloc 1) est vue.
+  // A wrong FP16 constant on the flow (1/8 instead of 1/4 in front of block 1) is seen.
   Fake wrong_flow;
   wrong_flow.flow_scale_override = 0.125;
   CHECK(test::refusal(analyze_rife(fake_rife(wrong_flow))) == RefusalCode::FieldMissing);
@@ -138,12 +137,11 @@ TEST_CASE("Un graphe qui s'écarte de RIFE n'est pas coupé", "[onnx][onnx][rife
 
 TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B04-01)",
           "[onnx][onnx][rife_fused]") {
-  // Les noms de modules et les constantes sont ceux de RIFE ; ce sont les maillons que les noyaux refont qui
-  // changent. Chacun doit être vu : sinon la découpe donnerait, sans erreur, des images intermédiaires
-  // fausses.
+  // The module names and the constants are RIFE's; it is the links the kernels redo that change. Each must be
+  // seen: otherwise the split would give, without any error, wrong intermediate images.
   Fake fake;
   std::string_view which;
-  bool by_glue_check = true;  // ces défauts sont refusés plus tôt, par la reconnaissance du masque ou du flot
+  bool by_glue_check = true;  // these defects are refused earlier, by the recognition of the mask or the flow
   SECTION("encodage non warpé") {
     fake.unwarped_encodings = true;
     which = "warpée";
@@ -151,7 +149,7 @@ TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B
   SECTION("flot non accumulé") {
     fake.flow_not_accumulated = true;
     which = "flot";
-    by_glue_check = false;  // le Mul 1/d du flot est déjà refusé avant la colle
+    by_glue_check = false;  // the flow's 1/d Mul is already refused before the glue
   }
   SECTION("mélange sans masque") {
     fake.blend_without_mask = true;
@@ -167,13 +165,13 @@ TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B
   REQUIRE(test::refusal(split) == RefusalCode::FieldMissing);
   if (by_glue_check) CHECK(split.error().detail.find("colle des noyaux") != std::string::npos);
   CHECK(split.error().detail.find(which) != std::string::npos);
-  // Le même graphe, sans défaut, se reconnaît (le contrôle ne refuse pas tout).
+  // The same graph, without a defect, is recognized (the check does not refuse everything).
   CHECK(analyze_rife(fake_rife(Fake{})).has_value());
 }
 
 TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_data et float_data (B04-03)",
           "[onnx][onnx]") {
-  // Un outil qui ré-enregistre un ONNX range parfois ses constantes ailleurs que dans raw_data.
+  // A tool that re-saves an ONNX sometimes stores its constants elsewhere than in raw_data.
   const auto model_with = [](const Bytes& init) {
     Bytes graph;
     delimited(graph, 1, node("n", "Mul", {"x", "c"}, {"y"}));
@@ -189,7 +187,7 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
     const auto found = graph->constants.find(name);
     return found == graph->constants.end() ? std::vector<double>{} : found->second;
   };
-  // int64_data empaqueté : dims {4}, type INT64, valeurs 6 1 2 2.
+  // Packed int64_data: dims {4}, type INT64, values 6 1 2 2.
   Bytes packed64;
   integer(packed64, 1, 4);
   integer(packed64, 2, 7);
@@ -198,7 +196,7 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   delimited(packed64, 7, values);
   delimited(packed64, 8, text("c"));
   CHECK(constant_of(packed64, "c") == std::vector<double>{6, 1, 2, 2});
-  // int64_data non empaqueté : un champ par valeur.
+  // Unpacked int64_data: one field per value.
   Bytes loose64;
   integer(loose64, 1, 2);
   integer(loose64, 2, 7);
@@ -206,7 +204,7 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   integer(loose64, 7, 1);
   delimited(loose64, 8, text("c"));
   CHECK(constant_of(loose64, "c") == std::vector<double>{4, 1});
-  // int32_data : les bits d'un FP16 (0x3C00 = 1,0 ; 0x4000 = 2,0).
+  // int32_data: the bits of an FP16 (0x3C00 = 1.0; 0x4000 = 2.0).
   Bytes halves;
   integer(halves, 1, 2);
   integer(halves, 2, 10);
@@ -216,7 +214,7 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   delimited(halves, 5, bits);
   delimited(halves, 8, text("c"));
   CHECK(constant_of(halves, "c") == std::vector<double>{1.0, 2.0});
-  // float_data non empaqueté : un fixed32 par valeur (étiquette 0x25, puis 4 octets).
+  // Unpacked float_data: one fixed32 per value (tag 0x25, then 4 bytes).
   Bytes loose_floats;
   integer(loose_floats, 1, 2);
   integer(loose_floats, 2, 1);
@@ -227,10 +225,10 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   }
   delimited(loose_floats, 8, text("c"));
   CHECK(constant_of(loose_floats, "c") == std::vector<double>{0.5, 3.0});
-  // Une dimension empaquetée tronquée (dernier octet avec bit de suite) est refusée, pas lue à moitié.
+  // A truncated packed dimension (last byte with the continuation bit) is refused, not half read.
   Bytes truncated;
   Bytes dims;
-  dims.push_back(static_cast<std::byte>(0x84));  // « 4 » avec bit de suite, sans la suite
+  dims.push_back(static_cast<std::byte>(0x84));  // "4" with the continuation bit, without the continuation
   delimited(truncated, 1, dims);
   integer(truncated, 2, 7);
   delimited(truncated, 8, text("c"));
@@ -239,8 +237,8 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
   REQUIRE(test::refusal(refused) == RefusalCode::ModelUnreadable);
 }
 
-// Les Cast FP16 ↔ FP32 autour des Resize ne comptent pas : les noyaux refont ces opérations. Un premier bloc
-// plus fin que le 1/8 n'est plus pris.
+// The FP16 ↔ FP32 Casts around the Resizes do not count: the kernels redo these operations. A first block
+// finer than 1/8 is no longer taken.
 TEST_CASE("Les Cast autour des Resize ne comptent pas, un bloc au-delà du 1/8 est refusé",
           "[onnx][onnx][rife_fused]") {
   Fake cast;
@@ -272,7 +270,7 @@ TEST_CASE("Le manifeste d'un RIFE fusionné s'écrit, se relit et refuse l'inatt
   CHECK(parsed->width == 320);
   CHECK(parsed->plan == manifest.plan);
   CHECK(parsed->pieces == manifest.pieces);
-  CHECK(parsed->sizes.empty());  // un manifeste d'avant les tailles se lit encore
+  CHECK(parsed->sizes.empty());  // a manifest from before the sizes is still read
   for (const RifeFusedOutput out : {RifeFusedOutput::Image, RifeFusedOutput::ImageCubic}) {
     RifeFusedManifest other = manifest;
     other.output = out;
@@ -283,14 +281,13 @@ TEST_CASE("Le manifeste d'un RIFE fusionné s'écrit, se relit et refuse l'inatt
   REQUIRE(sized);
   CHECK(sized->sizes == manifest.sizes);
   RifeFusedManifest uneven = manifest;
-  uneven.sizes.pop_back();  // autant de tailles que de morceaux, ou aucune
+  uneven.sizes.pop_back();  // as many sizes as pieces, or none
   CHECK_FALSE(parse_manifest(format_manifest(uneven)));
   manifest.sizes.clear();
   CHECK(is_rife_fused_manifest("x/y-image.rifefused"));
   CHECK_FALSE(is_rife_fused_manifest("x/y.onnx"));
 
-  // Un morceau hors du dossier, un nombre de morceaux faux, une taille ou un découpage que les noyaux
-  // refusent.
+  // A piece outside the folder, a wrong number of pieces, a size or a split the kernels refuse.
   RifeFusedManifest escaping = manifest;
   escaping.pieces[2] = "../autre.onnx";
   CHECK_FALSE(parse_manifest(format_manifest(escaping)));
@@ -325,8 +322,8 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   REQUIRE(manifest);
   CHECK(manifest->extension() == ".rifefused");
   CHECK(manifest->filename().string().find("fusion3-128x256") != std::string::npos);
-  // Lu puis refermé : sous Windows, un fichier resté ouvert ne se remplace pas (la dérivation réécrit le
-  // manifeste).
+  // Read then closed: under Windows, a file left open cannot be replaced (the derivation rewrites the
+  // manifest).
   std::string content;
   {
     std::ifstream text(*manifest);
@@ -336,7 +333,7 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   REQUIRE(parsed);
   REQUIRE(parsed->pieces.size() == 5);
   for (const std::string& piece : parsed->pieces) CHECK(fs::file_size(folder / piece) > 0);
-  // Les morceaux portent la taille : une autre taille ou l'autre sortie ne réécrit pas les morceaux d'avant.
+  // The pieces carry the size: another size or the other output does not rewrite the previous pieces.
   const auto motion = derive_rife_fused(source, folder, 128, 256, RifeFusedOutput::Motion);
   REQUIRE(motion);
   CHECK(*motion != *manifest);
@@ -344,22 +341,22 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   const auto again = derive_rife_fused(source, folder, 128, 256, RifeFusedOutput::Image);
   REQUIRE(again);
   CHECK(*again == *manifest);
-  // Entre parenthèses : Catch ne cherche pas à écrire les durées (libc++ : __int128, ambigu).
+  // In parentheses: Catch does not try to print the durations (libc++: __int128, ambiguous).
   CHECK((fs::last_write_time(folder / parsed->pieces[1]) == stamp));
-  // Un morceau perdu : la dérivation le refait au lieu de rendre un manifeste qui ment.
+  // A lost piece: the derivation redoes it instead of returning a manifest that lies.
   fs::remove(folder / parsed->pieces[2]);
   REQUIRE(derive_rife_fused(source, folder, 128, 256, RifeFusedOutput::Image));
   CHECK(fs::file_size(folder / parsed->pieces[2]) > 0);
-  // Le manifeste porte la taille de chaque morceau ; un morceau tronqué depuis (disque, antivirus) est
-  // réécrit à la dérivation suivante, au lieu d'être gardé « parce qu'il existe » (B04-02).
+  // The manifest carries the size of each piece; a piece truncated since then (disk, antivirus) is rewritten
+  // at the next derivation, instead of being kept "because it exists".
   REQUIRE(parsed->sizes.size() == parsed->pieces.size());
   const auto whole = fs::file_size(folder / parsed->pieces[3]);
   CHECK(whole == parsed->sizes[3]);
   fs::resize_file(folder / parsed->pieces[3], whole / 2);
   REQUIRE(derive_rife_fused(source, folder, 128, 256, RifeFusedOutput::Image));
   CHECK(fs::file_size(folder / parsed->pieces[3]) == whole);
-  // Un manifeste d'avant les tailles ne se croit pas : les morceaux sont refaits et le manifeste réécrit
-  // avec.
+  // A manifest from before the sizes is not trusted: the pieces are redone and the manifest rewritten with
+  // them.
   {
     std::ofstream old(*manifest, std::ios::trunc);
     old << format_manifest(RifeFusedManifest{.output = RifeFusedOutput::Image,
@@ -377,11 +374,11 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   }
   CHECK(parse_manifest(rewritten)->sizes.size() == 5);
   CHECK(fs::file_size(folder / parsed->pieces[1]) == parsed->sizes[1]);
-  // Une taille que les noyaux ne prennent pas : refusée, rien d'écrit pour elle.
+  // A size the kernels do not accept: refused, nothing written for it.
   const auto odd = derive_rife_fused(source, folder, 100, 256, RifeFusedOutput::Image);
   REQUIRE_FALSE(odd);
   REQUIRE(test::refusal(odd) == RefusalCode::ShapeInvalid);
-  // Un modèle qui n'est pas un RIFE reconnu : refusé, pour que la lecture garde le moteur entier.
+  // A model that is not a recognized RIFE: refused, so that playback keeps the whole engine.
   Fake other;
   other.align_corners = 0;
   const Bytes strange = fake_rife(other);
@@ -398,8 +395,8 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
   fs::remove_all(dir, ignored);
 }
 
-// Les vrais modèles du lecteur, quand ils sont sur la machine (KIRARI_RIFE_MODEL_DIR) : RIFE 4.25 coupé en 5
-// blocs réduits 8, 8, 4, 2, 1, 4.22 lite en 4 blocs réduits 8, 4, 2, 1.
+// The player's real models, when they are on the machine (KIRARI_RIFE_MODEL_DIR): RIFE 4.25 cut into 5 blocks
+// reduced 8, 8, 4, 2, 1, 4.22 lite into 4 blocks reduced 8, 4, 2, 1.
 TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife_fused]") {
   const std::filesystem::path dir = KIRARI_RIFE_MODEL_DIR;
   struct Known {
@@ -429,7 +426,7 @@ TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife
       REQUIRE(graph);
       nodes += graph->nodes.size();
       for (const OnnxFullNode& n : graph->nodes) {
-        // Aucune opération pleine résolution dans les morceaux : tout cela est refait par les noyaux.
+        // No full-resolution operation in the pieces: all of that is redone by the kernels.
         CHECK(n.op_type != "GridSample");
         CHECK(n.op_type != "Resize");
         CHECK(n.op_type != "DepthToSpace");
@@ -440,10 +437,10 @@ TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife
   if (!any) SKIP("modèles RIFE du lecteur absents (KIRARI_RIFE_MODEL_DIR)");
 }
 
-// A04-07 : un morceau dérivé déjà présent n'est jamais réécrit tant que kRifeFusedDerivation ne change pas.
-// Ce test hache les morceaux d'un graphe fabriqué : si la découpe produit autre chose (extract_subgraph,
-// l'analyse, value_info), il échoue jusqu'à ce que kRifeFusedDerivation monte, et l'empreinte attendue avec.
-// Sans cela, une installation existante garderait les anciens morceaux et une neuve aurait les nouveaux.
+// A derived piece already present is never rewritten as long as kRifeFusedDerivation does not change. This
+// test hashes the pieces of a built graph: if the split produces something else (extract_subgraph, the
+// analysis, value_info), it fails until kRifeFusedDerivation goes up, and the expected fingerprint with it.
+// Without that, an existing installation would keep the old pieces and a new one would have the new ones.
 TEST_CASE("Les morceaux RIFE ne changent pas sans que leur version monte (A04-07)", "[onnx][rife_fused]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-rife-empreinte";

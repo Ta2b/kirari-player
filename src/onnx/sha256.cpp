@@ -1,4 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/content_identity.h:16-80.
+// SHA-256 (FIPS 180-4) (sha256.h).
 #include "onnx/sha256.h"
 
 #include <algorithm>
@@ -21,7 +21,7 @@ void Sha256::blocks(const std::uint8_t* data, std::size_t count) {
 
 void Sha256::update(std::span<const std::byte> bytes) {
   bytes_ += bytes.size();
-  if (used_ > 0) {  // le bloc entamé d'abord
+  if (used_ > 0) {  // the started block first
     const std::size_t n = std::min(bytes.size(), buffer_.size() - used_);
     std::memcpy(buffer_.data() + used_, bytes.data(), n);
     used_ += n;
@@ -30,7 +30,7 @@ void Sha256::update(std::span<const std::byte> bytes) {
     blocks(buffer_.data(), 1);
     used_ = 0;
   }
-  // Les blocs complets se lisent en place, sans passer par le tampon (P4.10).
+  // Whole blocks are read in place, without going through the buffer.
   const std::size_t whole = bytes.size() / buffer_.size();
   if (whole > 0) blocks(reinterpret_cast<const std::uint8_t*>(bytes.data()), whole);
   bytes = bytes.subspan(whole * buffer_.size());
@@ -93,7 +93,7 @@ std::expected<std::string, Refusal> sha256_file_known(const std::filesystem::pat
   const std::uintmax_t size = std::filesystem::file_size(file, error);
   const std::filesystem::file_time_type modified =
       error ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(file, error);
-  if (error) return sha256_file(file);  // son refus, avec le chemin
+  if (error) return sha256_file(file);  // its refusal, with the path
   {
     const std::scoped_lock lock(mutex);
     if (const auto found = known.find(file);

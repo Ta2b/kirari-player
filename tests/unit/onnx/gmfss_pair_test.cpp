@@ -1,6 +1,6 @@
-// La paire de GMFSS pour le FeatureNet et le MetricNet natifs (onnx/gmfss_pair_split.h,
-// onnx/gmfss_pair_native.h) : le manifeste relu et ses refus, sa dérivation, la vérification de deux réseaux
-// écrits à la main, et sur la paire exportée quand elle est là (KIRARI_RIFE_MODEL_DIR) : les réseaux lus.
+// GMFSS's pair for the native FeatureNet and MetricNet (onnx/gmfss_pair_split.h, onnx/gmfss_pair_native.h):
+// the manifest read back and its refusals, its derivation, the check of two hand-written networks, and on the
+// exported pair when it is there (KIRARI_RIFE_MODEL_DIR): the networks read.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -40,8 +40,8 @@ GmfssPairManifest manifest() {
   return {.height = 384, .width = 640, .pieces = {"pair.onnx"}, .sizes = {10}, .digests = {kDigest}};
 }
 
-// Le FeatureNet (l'image, ses trois sorties, puis les tenseurs des blocs) et le MetricNet (l'entrée, la
-// sortie, une somme), au plus court.
+// The FeatureNet (the image, its three outputs, then the blocks' tensors) and the MetricNet (the input, the
+// output, one sum), as short as possible.
 GmfssPairNets small_nets() {
   GmfssPairNets nets;
   nets.features.tensors = {{kGmfssFullLevel, 16}, {0, 64}, {1, 128}, {2, 192}};
@@ -76,20 +76,20 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
     cut.erase(at, cut.find('\n', at) + 1 - at);
     return cut;
   };
-  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));                // la paire manque
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));             // un morceau de trop
+  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));                // the pair is missing
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));             // one piece too many
   CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));                      // champ inconnu
-  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx") + "piece .\n"));  // pas un fichier
-  // La première version, qui nommait un flot pour TensorRT, n'est plus lue : le manifeste se refait.
+  CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx") + "piece .\n"));  // not a file
+  // The first version, which named a flow for TensorRT, is no longer read: the manifest is redone.
   std::string first = text;
   first.replace(first.find(" 2\n"), 3, " 1\n");
   CHECK_FALSE(parse_gmfss_pair_manifest(first));
   GmfssPairManifest odd = m;
   odd.width = 630;
-  CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(odd)));  // pas un multiple de 32
-  CHECK(parsed->motion_height == 0);                                        // sans mouvement réduit
+  CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(odd)));  // not a multiple of 32
+  CHECK(parsed->motion_height == 0);                                        // without reduced motion
 
-  // Le mouvement réduit (en 720p) se relit ; plus grand que la fusion ou hors des multiples de 32, refusé.
+  // The reduced motion (at 720p) is read back; larger than the fusion or not a multiple of 32, refused.
   GmfssPairManifest reduced = m;
   reduced.motion_height = 256;
   reduced.motion_width = 448;
@@ -107,19 +107,19 @@ TEST_CASE("GMFSS natif : les réseaux de la paire se vérifient, leurs fautes so
   CHECK(gmfss_pair_check(small_nets()));
 
   GmfssPairNets same_size = small_nets();
-  same_size.features.steps[0].conv.stride = 1;  // l'image ne se lit qu'en pas 2
+  same_size.features.steps[0].conv.stride = 1;  // the image is only read at stride 2
   CHECK_FALSE(gmfss_pair_check(same_size));
 
   GmfssPairNets unwritten = small_nets();
-  unwritten.features.steps.pop_back();  // source_3 jamais écrite
+  unwritten.features.steps.pop_back();  // source_3 never written
   CHECK_FALSE(gmfss_pair_check(unwritten));
 
   GmfssPairNets skip = small_nets();
-  skip.metric.tensors[2].channels = 48;  // plus étroit que la convolution qui l'écrit
+  skip.metric.tensors[2].channels = 48;  // narrower than the convolution that writes it
   CHECK_FALSE(gmfss_pair_check(skip));
 
   GmfssPairNets wide = small_nets();
-  wide.metric.tensors[1].channels = 16;  // la sortie du MetricNet : 8 canaux
+  wide.metric.tensors[1].channels = 16;  // the MetricNet's output: 8 channels
   CHECK_FALSE(gmfss_pair_check(wide));
 }
 
@@ -136,7 +136,7 @@ TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien
   REQUIRE(derived);
   CHECK(derived->parent_path() == dir);
   CHECK_FALSE(std::filesystem::exists(old_flow));
-  // Lu dans sa portée : un fichier encore ouvert empêche remove_all sous Windows.
+  // Read within its scope: a file still open prevents remove_all under Windows.
   const std::string text = [&] {
     std::ifstream in(*derived);
     return std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
@@ -145,11 +145,11 @@ TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien
   REQUIRE(parsed);
   CHECK(parsed->pieces == std::vector<std::string>{"pair-640x384-0123456789abcdef.onnx"});
   CHECK(parsed->sizes == std::vector<std::uint64_t>{5});
-  // Déjà là et intact : gardé tel quel.
+  // Already there and intact: kept as is.
   const auto again = derive_gmfss_pair(pair, 384, 640);
   REQUIRE(again);
   CHECK(*again == *derived);
-  CHECK_FALSE(derive_gmfss_pair(pair, 380, 640));  // pas un multiple de 32
+  CHECK_FALSE(derive_gmfss_pair(pair, 380, 640));  // not a multiple of 32
   std::filesystem::remove_all(dir);
 }
 
@@ -163,8 +163,8 @@ TEST_CASE("GMFSS natif : la paire exportée se lit", "[onnx][gmfss]") {
   REQUIRE(bytes);
   const auto nets = gmfss_pair_nets(*bytes);
   REQUIRE(nets);
-  CHECK(nets->features.steps.size() == 6);  // trois blocs de deux convolutions
-  CHECK(nets->metric.steps.size() == 5);    // metric_in, trois résiduels, metric_out
+  CHECK(nets->features.steps.size() == 6);  // three blocks of two convolutions
+  CHECK(nets->metric.steps.size() == 5);    // metric_in, three residuals, metric_out
   CHECK(nets->features.steps[0].conv.stride == 2);
 }
 

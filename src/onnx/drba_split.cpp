@@ -35,7 +35,7 @@ std::unexpected<Refusal> unknown(std::string detail) {
 
 constexpr double kEnd = static_cast<double>(std::numeric_limits<std::int64_t>::max());
 
-// Les tenseurs sortis des encodeurs (f0, f1, f2) et les noms que la colle leur donne.
+// The tensors output by the encoders (f0, f1, f2) and the names the glue gives them.
 const std::array<std::string, 3> kEncodeOut{"/encode/cnn3/ConvTranspose_output_0",
                                             "/encode/cnn3_1/ConvTranspose_output_0",
                                             "/encode/cnn3_2/ConvTranspose_output_0"};
@@ -83,7 +83,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
     constant(name, 2, {1.0, 1.0, scale, scale});
   };
 
-  // Les plans de pair01 et pair12, le temps au coin et le côté choisi.
+  // The planes of pair01 and pair12, the time at the corner and the chosen side.
   slice("/Slice", "pair01", 0, 3);
   slice("/Slice_1", "pair01", 3, 6);
   slice("/Slice_2", "pair12", 3, 6);
@@ -108,7 +108,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
   node("/Mul_5", "Mul", {out0("/Sub_1"), kEncodeOut[2]});
   node("/Add_1", "Add", {out0("/Mul_4"), out0("/Mul_5")});
 
-  // L'encodeur : trois copies sur les images réduites de t.
+  // The encoder: three copies on the images reduced by t.
   const std::array<std::string, 3> images{out0("/Slice"), out0("/Slice_1"), out0("/Slice_2")};
   const std::array<std::string, 3> suffix{"", "_1", "_2"};
   for (std::size_t i = 0; i < 3; ++i) {
@@ -117,7 +117,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
     node(std::format("/encode/cnn3{}/ConvTranspose", suffix[i]), "ConvTranspose", {});
   }
 
-  // Bloc 0 : les images au 1/(4 t), les encodages au quart, le temps au 1/(4 t).
+  // Block 0: the images at 1/(4 t), the encodings at a quarter, the time at 1/(4 t).
   resize(3, cast32(kEncodeOut[0]), 0.25);
   resize(4, cast32(kEncodeOut[1]), 0.25);
   resize(5, cast32(kEncodeOut[2]), 0.25);
@@ -134,7 +134,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
        {cast16("/Resize_6"), cast16("/Resize_7"), cast16("/Resize_8"), cast16("/Resize_3"),
         cast16("/Resize_4"), cast16("/Resize_5"), out0("/Mul_6")});
 
-  // Les trois blocs : coupes de la sortie en flot, masque et attributs.
+  // The three blocks: slices of the output into flow, mask and attributes.
   for (int b = 0; b < 3; ++b) {
     const std::string p = block_name(b, "");
     const std::string shuffle = p + "lastconv/lastconv.1/DepthToSpace";
@@ -143,9 +143,9 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
     node(shuffle, "DepthToSpace", {out0(p + "lastconv/lastconv.0/ConvTranspose")});
     slice(p + "Slice", out0(shuffle), 0, 4);
     slice(p + "Slice_1", out0(shuffle), 4, 5);
-    if (b < 2) slice(p + "Slice_2", out0(shuffle), 5, kEnd);  // le dernier bloc n'a pas d'attributs à passer
+    if (b < 2) slice(p + "Slice_2", out0(shuffle), 5, kEnd);  // the last block has no attributes to pass on
   }
-  // Flot, masque et attributs du bloc 0 doublés vers le bloc 1, ceux du bloc 1 vers le bloc 2.
+  // Flow, mask and attributes of block 0 doubled toward block 1, those of block 1 toward block 2.
   resize(9, cast32(out0("/block0/Slice")), 2.0);
   resize(10, cast32(out0("/block0/Slice_1")), 2.0);
   resize(11, cast32(out0("/block0/Slice_2")), 2.0);
@@ -157,7 +157,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
   node("/Mul_33", "Mul", {cast16("/Resize_20"), ""});
   constant("/Mul_33", 1, {2.0});
 
-  // Bloc 1 : images au 1/(2 t), encodages au demi, temps au 1/(2 t), warps au 1/(2 t).
+  // Block 1: images at 1/(2 t), encodings at half, time at 1/(2 t), warps at 1/(2 t).
   resize(12, cast32(kEncodeOut[1]), 0.5);
   resize(13, cast32(out0("/Add_1")), 0.5);
   resize(14, cast32(images[1]), 1.0 / (2 * t));
@@ -184,7 +184,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
         cast16("/GridSample"), cast16("/GridSample_2"), out0("/Mul_8"), cast16("/Resize_10"),
         cast16("/Resize_11"), out0("/Mul_7")});
 
-  // Bloc 2 : images au 1/t (celles de l'encodeur), encodages entiers, temps au 1/t.
+  // Block 2: images at 1/t (the encoder's), whole encodings, time at 1/t.
   resize(23, cast32(out0("/Add")), 1.0 / t);
   slice("/Slice_16", out0("/Slice_3"), 0, kEnd);
   constant("/Slice_16", 4, {t});
@@ -203,7 +203,7 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
         cast16("/GridSample_5"), cast16("/GridSample_7"), cast16("/GridSample_4"), cast16("/GridSample_6"),
         out0("/Mul_34"), cast16("/Resize_21"), cast16("/Resize_22"), out0("/Mul_33")});
 
-  // Fin : la sortie du bloc 2 agrandie ×t, le masque, deux warps pleine résolution et le mélange.
+  // End: block 2's output upscaled ×t, the mask, two full-resolution warps and the blend.
   resize(24, cast32(out0("/block2/Slice")), t);
   resize(25, cast32(out0("/block2/Slice_1")), t);
   node("/Mul_59", "Mul", {cast16("/Resize_24"), ""});
@@ -222,12 +222,12 @@ DrbaExpectedWiring drba_expected_wiring(int tail) {
 }
 
 std::expected<std::vector<std::byte>, Refusal> with_drba_motion_outputs(std::span<const std::byte> model) {
-  // Les deux tenseurs sont pris par leur nom : le câblage de la fin du graphe doit être celui que le chemin
-  // fusionné exige, sinon le « flot » n'en serait pas un (C04-04).
+  // Both tensors are taken by their name: the wiring of the end of the graph must be the one the fused path
+  // requires, otherwise the "flow" would not be one.
   if (auto wired = analyze_drba(model); !wired) return std::unexpected(std::move(wired.error()));
   auto summary = scan_onnx(model);
   if (!summary) return std::unexpected(std::move(summary.error()));
-  // Les sorties ont le type des calculs du graphe, celui de ses entrées : FP16 pour l'export converti.
+  // The outputs have the type of the graph's computations, that of its inputs: FP16 for the converted export.
   const std::int32_t type =
       summary->inputs.empty() ? static_cast<std::int32_t>(OnnxType::Float16) : summary->inputs[0].elem_type;
   const std::vector<OnnxOutput> outputs{{.name = std::string(kDrbaFlowTensor), .elem_type = type},
@@ -237,9 +237,9 @@ std::expected<std::vector<std::byte>, Refusal> with_drba_motion_outputs(std::spa
 
 namespace {
 
-// L'entrée i de got répond-elle à want ? Égale, ou bien, là où le graphe converti en FP16 remontait en FP32
-// par « <tenseur>/cast32 », le tenseur lui-même quand un Cast vers FP32 le produit déjà : c'est le DistilDRBA
-// republié avec ses grilles calculées en FP32 (A03-18, #660), que le noyau fusionné suit déjà.
+// Does input i of got match want? Equal, or else, where the graph converted to FP16 went back up to FP32
+// through "<tensor>/cast32", the tensor itself when a Cast to FP32 already produces it: this is DistilDRBA
+// republished with its grids computed in FP32, which the fused kernel already follows.
 bool input_matches(const Index& index, const OnnxFullNode& node, std::size_t i, const std::string& want) {
   if (i >= node.inputs.size()) return false;
   const std::string& got = node.inputs[i];
@@ -255,12 +255,12 @@ bool input_matches(const Index& index, const OnnxFullNode& node, std::size_t i, 
 
 constexpr std::string_view kPrefix = "/encode/cnn";
 
-// Les trois chaînes de l'encodeur (« /encode/cnn<k>/… », « /encode/cnn<k>_1/… », « /encode/cnn<k>_2/… ») sont
-// coupées sur la première et construites en lot de 3 : leurs poids doivent être les mêmes, nom ou contenu
-// (C04-05). Le nœud de la première copie sert de référence à chaque nœud de même rang des deux autres.
+// The encoder's three chains ("/encode/cnn<k>/…", "/encode/cnn<k>_1/…", "/encode/cnn<k>_2/…") are cut on the
+// first one and built in a batch of 3: their weights must be the same, by name or by content. The first
+// copy's node serves as the reference for each node of the same rank in the other two.
 std::optional<std::string> encoder_weights_problem(std::span<const std::byte> model, const OnnxGraph& graph) {
-  // Le nom sans le « _1 » ou « _2 » qui suit le chiffre de la couche : « /encode/cnn0_1/Conv » → «
-  // /encode/cnn0/Conv ».
+  // The name without the "_1" or "_2" that follows the layer's digit: "/encode/cnn0_1/Conv" →
+  // "/encode/cnn0/Conv".
   const auto base_name = [](const std::string& name) -> std::string {
     const std::size_t digit = kPrefix.size() + 1;
     if (name.size() > digit + 1 && (name.compare(digit, 2, "_1") == 0 || name.compare(digit, 2, "_2") == 0))
@@ -299,8 +299,8 @@ std::optional<std::string> encoder_weights_problem(std::span<const std::byte> mo
   return std::nullopt;
 }
 
-// Les attributs et le nombre des opérateurs que les noyaux refont : rien de plus que ce que le câblage a vu.
-// Rien quand ils sont conformes ; sinon ce qui ne l'est pas.
+// The attributes and the number of the operators the kernels redo: nothing more than what the wiring saw.
+// Nothing when they conform; otherwise what does not.
 std::optional<std::string> operator_problem(const OnnxGraph& graph) {
   std::size_t resizes = 0;
   std::size_t grids = 0;
@@ -355,7 +355,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   DrbaSplit split;
   split.elem_type = summary->inputs[0].elem_type;
 
-  // Les échelles : celle du Resize d'entrée de l'encodeur donne t.
+  // The scales: that of the encoder's input Resize gives t.
   const OnnxFullNode* first_resize = index.named("/Resize");
   if (first_resize == nullptr || first_resize->inputs.size() != 3)
     return unknown("Resize d'entrée de l'encodeur");
@@ -365,7 +365,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   if (!kernels::drba_fused_plan_valid(split.plan))
     return unknown(std::format("réduction t = {}", split.plan.tail));
 
-  // Tous les nœuds de la colle, avec leurs entrées et leurs constantes.
+  // All the glue's nodes, with their inputs and their constants.
   const DrbaExpectedWiring wiring = drba_expected_wiring(split.plan.tail);
   for (const DrbaExpectedNode& want : wiring.nodes) {
     const OnnxFullNode* got = index.named(want.name);
@@ -386,7 +386,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
 
   if (const auto problem = operator_problem(*graph)) return unknown(*problem);
 
-  // L'encodeur : l'image réduite en entrée de la première convolution, l'encodage en sortie du ConvTranspose.
+  // The encoder: the reduced image into the first convolution, the encoding out of the ConvTranspose.
   const OnnxFullNode* encoder_in = index.named("/encode/cnn0/Conv");
   const OnnxFullNode* encoder_out = index.named("/encode/cnn3/ConvTranspose");
   if (encoder_in == nullptr || encoder_out == nullptr || encoder_in->inputs.empty() ||
@@ -395,7 +395,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   split.encode_input = encoder_in->inputs[0];
   split.encode_output = encoder_out->outputs[0];
 
-  // Les blocs.
+  // The blocks.
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     const auto i = static_cast<std::size_t>(b);
     const OnnxFullNode* first = index.named(block_name(b, "conv0/conv0.0/conv0.0.0/Conv"));
@@ -428,7 +428,8 @@ std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::b
   const int t = split.plan.tail;
   std::vector<DrbaPiece> pieces;
   {
-    // Le lot de trois images : les poids de l'encodeur sont partagés, la convolution ne dépend pas du lot.
+    // The batch of three images: the encoder's weights are shared, the convolution does not depend on the
+    // batch.
     const SplitTensor in{
         .name = split.encode_input, .elem_type = split.elem_type, .dims = {3, 3, height / t, width / t}};
     const SplitTensor out{.name = split.encode_output, .elem_type = split.elem_type};
@@ -462,8 +463,8 @@ std::string format_drba_manifest(const DrbaFusedManifest& manifest) {
 
 namespace {
 
-// Ce qu'un manifeste lu doit encore vérifier : complet, accepté par les noyaux, ses morceaux et ses tailles
-// en nombre. Rien : il est bon.
+// What a read manifest must still check: complete, accepted by the kernels, its pieces and its sizes in
+// number. Nothing: it is fine.
 std::optional<std::string> manifest_problem(const DrbaFusedManifest& manifest, bool complete) {
   if (!complete) return "en-tête, taille ou réduction absents";
   if (!kernels::drba_fused_size_valid(manifest.plan, manifest.height, manifest.width))
@@ -534,7 +535,7 @@ std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::files
       std::format("{}{}x{}-{}", drba_fused_family(drba_onnx), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kDrbaFusedExtension));
-  // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.
+  // Already derived: the manifest is written last, its presence says the pieces are there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_drba_manifest(*text); parsed && parsed->height == height &&
                                                         parsed->width == width && !parsed->sizes.empty() &&

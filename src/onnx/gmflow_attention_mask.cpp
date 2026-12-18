@@ -1,4 +1,4 @@
-// Le masque des fenêtres décalées de GMFlow lu dans l'ONNX exporté (onnx/gmflow_attention_mask.h).
+// The mask of GMFlow's shifted windows read in the exported ONNX (onnx/gmflow_attention_mask.h).
 #include "onnx/gmflow_attention_mask.h"
 
 #include <array>
@@ -18,8 +18,8 @@ namespace {
 namespace ir = lower::onnx;
 using Node = ir::Node;
 
-// tensor = Reshape(Add(a, b)), a et b les sorties (au Cast près) de deux comparaisons : la région d'une ligne
-// ou d'une colonne, comptée de 0 à 2.
+// tensor = Reshape(Add(a, b)), a and b the outputs (up to a Cast) of two comparisons: the region of a row or
+// a column, counted from 0 to 2.
 bool counted_by(const OnnxView& g, std::string_view tensor, const Node& a, const Node& b) {
   const Node* reshape = g.producer(tensor);
   const Node* add = reshape != nullptr && reshape->op_type == "Reshape" && !reshape->inputs.empty()
@@ -29,10 +29,10 @@ bool counted_by(const OnnxView& g, std::string_view tensor, const Node& a, const
          g.base(add->inputs[1]) == b.outputs[0];
 }
 
-// Les régions comparées par le masque : diff = Sub(Unsqueeze(R), Unsqueeze(R)), R la carte des régions
-// découpée en fenêtres (Reshape, Cast et un seul Transpose (0, 1, 3, 2, 4, 5)), la carte = Add(ligne · 3,
-// colonne), la ligne comptée par les deux premières comparaisons, la colonne par les deux autres, chaque
-// paire sur son axe (une même coordonnée lue).
+// The regions the mask compares: diff = Sub(Unsqueeze(R), Unsqueeze(R)), R the map of regions cut into
+// windows (Reshape, Cast and a single Transpose (0, 1, 3, 2, 4, 5)), the map = Add(row · 3, column), the row
+// counted by the first two comparisons, the column by the other two, each pair on its axis (the same
+// coordinate read).
 const char* regions_problem(const OnnxView& g, const Node& rows, const std::string& diff,
                             const std::array<const Node*, 4>& ge) {
   const Node* sub = g.made_by(diff, "Sub");
@@ -65,8 +65,8 @@ const char* regions_problem(const OnnxView& g, const Node& rows, const std::stri
   return nullptr;
 }
 
-// Les deux Where : value où diff (rendu) n'est pas nul, Where(Not(Equal(diff, 0)), value, diff), puis 0 où il
-// l'est, Where(Equal_1(diff, 0), 0, …).
+// The two Wheres: value where diff (returned) is not zero, Where(Not(Equal(diff, 0)), value, diff), then 0
+// where it is, Where(Equal_1(diff, 0), 0, …).
 const char* conditions_problem(const OnnxView& g, const std::string& top, std::string& diff, float& value) {
   const Node* where = g.node(top + "Where", "Where");
   const Node* where1 = g.node(top + "Where_1", "Where");
@@ -90,8 +90,8 @@ const char* conditions_problem(const OnnxView& g, const std::string& top, std::s
   return nullptr;
 }
 
-// Les quatre comparaisons des régions : la ligne au bord moins une fenêtre (GreaterOrEqual) et au bord moins
-// un décalage (_1), la colonne de même (_2, _3), chaque paire contre le même bord.
+// The four comparisons of the regions: the row at the edge minus a window (GreaterOrEqual) and at the edge
+// minus a shift (_1), the column likewise (_2, _3), each pair against the same edge.
 const char* edges_problem(const OnnxView& g, const std::string& top, const std::array<std::string, 2>& window,
                           const std::array<std::string, 2>& shift, std::array<const Node*, 4>& ge) {
   std::array<const Node*, 4> edges{};
@@ -113,9 +113,9 @@ const char* edges_problem(const OnnxView& g, const std::string& top, const std::
 
 }  // namespace
 
-// Le masque : régions de l'image décalée (ligne · 3 + colonne, chacune comptée par deux comparaisons au bord
-// moins une fenêtre et au bord moins un décalage), différence de deux régions, value où elle n'est pas nulle,
-// 0 où elle l'est.
+// The mask: regions of the shifted image (row · 3 + column, each counted by two comparisons at the edge minus
+// a window and at the edge minus a shift), difference of two regions, value where it is not zero, 0 where it
+// is.
 const char* gmflow_mask_problem(const OnnxView& g, const std::string& top,
                                 const std::array<std::string, 2>& window,
                                 const std::array<std::string, 2>& shift, float& value) {

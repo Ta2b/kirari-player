@@ -1,4 +1,5 @@
-// Le plan de l'attention de GMFlow natif revérifié contre ce que font les noyaux (gmflow_attention_native.h).
+// The plan of native GMFlow's attention checked again against what the kernels do
+// (gmflow_attention_native.h).
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -20,7 +21,8 @@ std::unexpected<Refusal> missing(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "GMFlow natif : plan de l'attention : " + std::move(detail)});
 }
 
-// Des poids à leur taille, que les noyaux rangent en FP16 sans les rendre infinis, et une LayerNorm finie.
+// Weights at their size, which the kernels store in FP16 without making them infinite, and a finite
+// LayerNorm.
 bool layer_fits(const GmflowAttentionLayer& l) {
   const auto fp16 = [](float v) { return std::isfinite(v) && std::abs(v) <= kFp16Max; };
   const auto finite = [](float v) { return std::isfinite(v); };
@@ -30,8 +32,8 @@ bool layer_fits(const GmflowAttentionLayer& l) {
          std::ranges::all_of(l.gamma, finite) && std::ranges::all_of(l.beta, finite);
 }
 
-// Une couche d'attention : la self lit q, k et v dans son entrée et garde le résiduel ; la cross lit q à la
-// sortie de la self de son bloc, k et v à l'entrée du bloc dans l'autre moitié du lot.
+// An attention layer: the self reads q, k and v in its input and keeps the residual; the cross reads q at the
+// output of its block's self, k and v at the block's input in the other half of the batch.
 const char* attention_problem(const GmflowAttention& a, std::size_t index) {
   const GmflowAttnOp& op = a.ops[index];
   const std::size_t step = index % 3;
@@ -48,8 +50,8 @@ const char* attention_problem(const GmflowAttention& a, std::size_t index) {
   return nullptr;
 }
 
-// Une opération : ce qu'elle lit est écrit, ce qu'elle écrit est neuf ; le MLP ferme le bloc de la self et de
-// la cross qui le précèdent.
+// An operation: what it reads is written, what it writes is new; the MLP closes the block of the self and the
+// cross that precede it.
 const char* op_problem(const GmflowAttention& a, std::size_t index, std::vector<bool>& written) {
   const GmflowAttnOp& op = a.ops[index];
   const auto readable = [&](int t) {

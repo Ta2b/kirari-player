@@ -1,6 +1,6 @@
-// Découpe de TemporalFix en cinq morceaux (onnx/tfix_split.h) : le manifeste et ses refus, un TemporalFix en
-// miniature reconnu et coupé, et, quand les modèles du lecteur sont sur la machine (KIRARI_TFIX_MODEL_DIR),
-// la reconnaissance et la découpe des vrais s1, s2 et s3, et leurs morceaux lus pour les noyaux natifs
+// Split of TemporalFix into five pieces (onnx/tfix_split.h): the manifest and its refusals, a miniature
+// TemporalFix recognized and split, and, when the player's models are on the machine (KIRARI_TFIX_MODEL_DIR),
+// the recognition and split of the real s1, s2 and s3, and their pieces read for the native kernels
 // (--tfix-native).
 #include "onnx/tfix_split.h"
 
@@ -48,7 +48,7 @@ TEST_CASE("Le manifeste de TemporalFix fusionné se relit", "[onnx][tfix_fused]"
 
   TfixFusedManifest encoder = window;
   encoder.role = TfixRole::Encoder;
-  CHECK_FALSE(parse_tfix_manifest(format_tfix_manifest(encoder)));  // un morceau attendu, quatre donnés
+  CHECK_FALSE(parse_tfix_manifest(format_tfix_manifest(encoder)));  // one piece expected, four given
   encoder.pieces = {"a-encode.onnx"};
   encoder.sizes = {9};
   CHECK(parse_tfix_manifest(format_tfix_manifest(encoder)));
@@ -61,25 +61,25 @@ TEST_CASE("Le manifeste de TemporalFix fusionné se relit", "[onnx][tfix_fused]"
 }
 
 TEST_CASE("TemporalFix : un export qui n'est pas en FP16 est refusé avant la découpe", "[onnx][tfix_fused]") {
-  // Les morceaux sont découpés en FP16 : un export FP32 donnerait des entrées du mauvais type.
+  // The pieces are cut in FP16: an FP32 export would give inputs of the wrong type.
   const std::string fp32 = test::onnx({.inputs = {{.elem_type = 1}}});
   CHECK(test::refusal(analyze_tfix(test::as_bytes(fp32))) == RefusalCode::InputMismatch);
-  // En FP16, le refus vient du graphe, qui n'est pas celui de TemporalFix.
+  // In FP16, the refusal comes from the graph, which is not TemporalFix's.
   const std::string fp16 = test::onnx({});
   const auto other = analyze_tfix(test::as_bytes(fp16));
   REQUIRE_FALSE(other);
   CHECK(other.error().code != RefusalCode::InputMismatch);
 }
 
-// Un TemporalFix en miniature : les noms, opérateurs, constantes et attributs que l'analyse reconnaît, sans
-// ses poids ; chaque morceau est une chaîne de convolutions de la frontière d'entrée à celle de sortie. Sans
-// lui, la découpe n'était couverte que sur une machine qui a les vrais modèles (A08-S2 n° 10).
+// A miniature TemporalFix: the names, operators, constants and attributes the analysis recognizes, without
+// its weights; each piece is a chain of convolutions from the input boundary to the output one. Without it,
+// the split was only covered on a machine that has the real models.
 struct FakeTfix {
   int blocks = kernels::kTfixLevels;
-  std::size_t first_concat = 5;  // entrées du Concat du bloc 0
-  std::size_t conf_concat = 9;   // entrées du Concat de la tête
+  std::size_t first_concat = 5;  // inputs of block 0's Concat
+  std::size_t conf_concat = 9;   // inputs of the head's Concat
   int grids = 5;                 // GridSample
-  float sub_6 = 0.60009765625F;  // constante du mélange
+  float sub_6 = 0.60009765625F;  // constant of the blend
   std::string resize_mode = "linear";
   std::int64_t align_corners = 0;
   bool fp32 = false;
@@ -107,20 +107,20 @@ Bytes fake_tfix(const FakeTfix& f) {
              {{.name = "axis", .num = 1}}));
     return name + "_output_0";
   };
-  // L'encodeur : Reshape, convolutions, Resize ×2.
+  // The encoder: Reshape, convolutions, ×2 Resize.
   add(node("/Reshape_1", "Reshape", {"x", "w"}, {"/Reshape_1_output_0"}));
   const std::string proj = conv("/encode/proj/Conv", conv("/encode/cnn0/Conv", "/Reshape_1_output_0"));
   add(node("/encode/Resize", "Resize", {proj, "", "scales"}, {"/encode/Resize_output_0"}, linear));
-  // Les blocs du flot : Concat d'entrée, puis conv0 … out_conv.
+  // The flow blocks: input Concat, then conv0 … out_conv.
   for (int b = 0; b < f.blocks; ++b) {
     const std::string prefix = std::format("/aligner/blocks.{}/", b);
     const std::string in = concat(prefix + "Concat", b == 0 ? f.first_concat : 2);
     conv(prefix + "out_conv/Conv", conv(prefix + "conv0/conv0.0/conv0.0.0/Conv", in));
   }
-  // La tête de confiance.
+  // The confidence head.
   const std::string head = concat("/conf_head/Concat", f.conf_concat);
   conv("/conf_head/net/net.2/Conv", conv("/conf_head/net/net.0/net.0.0/Conv", head));
-  // Les temps des appuis et les constantes du mélange.
+  // The times of the supports and the constants of the blend.
   delimited(graph, 5, tensor("times", 1, kernels::kTfixSupports, f32(kernels::kTfixTime)));
   add(node("/Expand", "Expand", {"times", "w"}, {"/Expand_output_0"}));
   const std::pair<const char*, float> mix[] = {
@@ -166,7 +166,7 @@ TEST_CASE("TemporalFix en miniature : reconnu, coupé en cinq morceaux, chaque �
     CHECK((*window)[i].name == names[i]);
     const auto piece = read_onnx_graph((*window)[i].model);
     REQUIRE(piece);
-    CHECK(piece->nodes.size() == 2);  // les deux convolutions, ni le Concat ni ce qui suit
+    CHECK(piece->nodes.size() == 2);  // the two convolutions, neither the Concat nor what follows
     const auto inputs = scan_onnx((*window)[i].model);
     REQUIRE(inputs);
     REQUIRE(inputs->inputs.size() == 1);
@@ -181,7 +181,7 @@ TEST_CASE("TemporalFix en miniature : reconnu, coupé en cinq morceaux, chaque �
   CHECK(read_onnx_graph((*encoder)[0].model)->outputs == std::vector<std::string>{"/encode/Resize_output_0"});
   CHECK(test::refusal(split_tfix(model, *split, TfixRole::Window, 67, 120)) == RefusalCode::ShapeInvalid);
 
-  // Chaque maillon que les noyaux refont en dur : un écart, un refus qui le nomme.
+  // Each link the kernels hard-code: a deviation, a refusal that names it.
   const auto refused = [](const FakeTfix& f, std::string_view what) {
     const auto got = analyze_tfix(fake_tfix(f));
     REQUIRE_FALSE(got);
@@ -220,8 +220,8 @@ TEST_CASE("Les TemporalFix du catalogue se coupent en morceaux", "[onnx][onnx][t
     REQUIRE(encoder);
     CHECK(encoder->size() == 1);
     CHECK_FALSE(split_tfix(*bytes, *split, TfixRole::Window, 67, 120));
-    // Les noyaux natifs : l'encodeur coupé avant son Resize, puis des chaînes de convolutions 3 × 3 (les
-    // séparables repliées).
+    // The native kernels: the encoder cut before its Resize, then chains of 3 × 3 convolutions (the separable
+    // ones folded).
     const SplitTensor from{.name = split->encode_input, .dims = {1, 3, 68, 120}};
     const SplitTensor to{.name = split->encode_last};
     const auto cut = extract_subgraph((*encoder)[0].model, std::span(&from, 1), std::span(&to, 1), "e");

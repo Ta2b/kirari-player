@@ -29,9 +29,9 @@ constexpr std::string_view kLayers = "/flownet/transformer/layers.";
 constexpr std::string_view kWeights = "gmfss.flownet.transformer.layers.";
 constexpr int kD = kGmflowModel;
 
-// Une échelle du transformeur : le suffixe de ses nœuds (vide au huitième, « _1 » au quart), ses fenêtres par
-// côté, ses décalages (la base des tenseurs du décalage en hauteur, axe 1, puis en largeur, axe 2) et son
-// masque.
+// One scale of the transformer: the suffix of its nodes (empty at an eighth, "_1" at a quarter), its windows
+// per side, its shifts (the base of the tensors of the shift in height, axis 1, then in width, axis 2) and
+// its mask.
 struct Scale {
   std::string suffix;
   std::string top;
@@ -40,7 +40,7 @@ struct Scale {
   std::string mask;
 };
 
-// L'entier constant de la seconde entrée d'un nœud à deux entrées.
+// The constant integer of the second input of a two-input node.
 std::optional<std::int64_t> operand(const OnnxView& g, const Node* n) {
   if (n == nullptr || n->inputs.size() != 2) return std::nullopt;
   return g.integer(n->inputs[1]);
@@ -76,7 +76,7 @@ std::expected<Scale, Refusal> read_scale(const OnnxView& g, int index, float& ma
   return s;
 }
 
-// Un Concat à deux entrées sur l'axe axis (-1 : 1 ou 2, rendu dans axis).
+// A two-input Concat on axis axis (-1: 1 or 2, returned in axis).
 bool concat_on(const Node* n, std::int64_t& axis) {
   const ir::Attribute* a = n != nullptr && n->op_type == "Concat" ? n->attribute("axis") : nullptr;
   if (a == nullptr || n->inputs.size() != 2) return false;
@@ -84,7 +84,7 @@ bool concat_on(const Node* n, std::int64_t& axis) {
   return a->i == axis;
 }
 
-// Deux Slice de la même donnée data sur l'axe axis, le second depuis 0 : ceux d'un torch.roll ou de chunk(2).
+// Two Slices of the same data on axis axis, the second from 0: those of a torch.roll or of chunk(2).
 bool two_slices(const OnnxView& g, const Node* a, const Node* b, std::string_view data, std::int64_t axis) {
   return a != nullptr && b != nullptr && a->op_type == "Slice" && b->op_type == "Slice" &&
          a->inputs.size() == 4 && b->inputs.size() == 4 && a->inputs[0] == data && b->inputs[0] == data &&
@@ -92,7 +92,7 @@ bool two_slices(const OnnxView& g, const Node* a, const Node* b, std::string_vie
          ints_are(g, b->inputs[1], {0});
 }
 
-// tensor = Add(…) dont une entrée est what (et l'autre 0 si zero).
+// tensor = Add(…) one of whose inputs is what (and the other 0 if zero).
 bool sum_of(const OnnxView& g, std::string_view tensor, std::string_view what, bool zero) {
   const Node* add = g.made_by(tensor, "Add");
   if (add == nullptr || add->inputs.size() != 2) return false;
@@ -100,8 +100,8 @@ bool sum_of(const OnnxView& g, std::string_view tensor, std::string_view what, b
   return holds && (!zero || g.integer(add->inputs[0]) == 0 || g.integer(add->inputs[1]) == 0);
 }
 
-// Un décalage de Swin : Concat sur l'axe 1 ou 2 de Slice(x, a, a + reste) et Slice(x, 0, 0 + a), a = le
-// décalage (à gauche, avant l'attention) ou la taille moins le décalage (à droite, après). Rend x et l'axe.
+// A Swin shift: Concat on axis 1 or 2 of Slice(x, a, a + rest) and Slice(x, 0, 0 + a), a = the shift (to the
+// left, before the attention) or the size minus the shift (to the right, after). Returns x and the axis.
 const char* roll_problem(const OnnxView& g, const Scale& s, const Node& concat, bool right, std::string& data,
                          int& axis) {
   std::int64_t ax = -1;
@@ -123,9 +123,9 @@ const char* roll_problem(const OnnxView& g, const Scale& s, const Node& concat, 
   return nullptr;
 }
 
-// Le Reshape qui découpe en fenêtres (split_feature : [b, s, h/s, s, w/s, c], splits en 1 et 3) ou qui les
-// rassemble (merge_splits : [b, s, s, h/s, w/s, c], splits en 1 et 2), juste avant le Transpose (0, 1, 3, 2,
-// 4, 5).
+// The Reshape that cuts into windows (split_feature: [b, s, h/s, s, w/s, c], splits at 1 and 3) or that
+// gathers them (merge_splits: [b, s, s, h/s, w/s, c], splits at 1 and 2), just before the Transpose (0, 1, 3,
+// 2, 4, 5).
 bool windows_are(const OnnxView& g, const Scale& s, const Node& transpose, bool merge) {
   const Node* reshape = g.producer(transpose.inputs[0]);
   if (reshape == nullptr || reshape->op_type != "Reshape" || reshape->inputs.size() != 2) return false;
@@ -135,10 +135,9 @@ bool windows_are(const OnnxView& g, const Scale& s, const Node& transpose, bool 
   return g.integer(shape->inputs[1]) == s.splits && g.integer(shape->inputs[second]) == s.splits;
 }
 
-// Le chemin des données de tensor jusqu'à from, en remontant les Reshape, les Transpose des fenêtres (et
-// celui de kᵀ) et les décalages. Rien d'autre : ni biais, ni autre calcul. windows : les découpes en fenêtres
-// croisées (merge : ce sont des rassemblements) ; rolls : les axes décalés (bit 1, bit 2) ; transposed : kᵀ
-// croisé.
+// The data path from tensor to from, going up through the Reshapes, the windows' Transposes (and that of kᵀ)
+// and the shifts. Nothing else: neither bias nor other computation. windows: the window cuts crossed (merge:
+// they are gatherings); rolls: the shifted axes (bit 1, bit 2); transposed: kᵀ crossed.
 struct Path {
   int windows = 0;
   int rolls = 0;
@@ -181,8 +180,8 @@ const char* trace(const OnnxView& g, const Scale& s, std::string tensor, std::st
   return "chemin trop long";
 }
 
-// Une projection 128 → 128 sans biais : le MatMul name qui lit input (vide : n'importe quoi, rendu dans
-// input), poids [128][128] [entrée][sortie] ajoutés à rows en [sortie][entrée].
+// A 128 → 128 projection without bias: MatMul name that reads input (empty: anything, returned in input),
+// weights [128][128] [input][output] added to rows as [output][input].
 const char* projection(const OnnxView& g, const std::string& name, std::string& input, std::string& output,
                        std::vector<float>& rows) {
   const Node* n = g.node(name, "MatMul");
@@ -199,8 +198,8 @@ const char* projection(const OnnxView& g, const std::string& name, std::string& 
   return nullptr;
 }
 
-// Le facteur des scores : Div(q kᵀ, Pow(d, 0.5)), d lu dans la forme de q (axe 2). Puis l'éventuel masque :
-// Add(scores, masque de l'échelle répété par Expand et Tile). Rend shifted.
+// The factor of the scores: Div(q kᵀ, Pow(d, 0.5)), d read in the shape of q (axis 2). Then the mask, if any:
+// Add(scores, mask of the scale repeated by Expand and Tile). Returns shifted.
 const char* scores_problem(const OnnxView& g, const Scale& s, const Node& softmax, const Node& scores,
                            const std::string& q, bool& shifted) {
   const ir::Attribute* axis = softmax.attribute("axis");
@@ -228,8 +227,8 @@ const char* scores_problem(const OnnxView& g, const Scale& s, const Node& softma
   return nullptr;
 }
 
-// La LayerNorm norm1 qui lit la fusion : axe -1, statistiques en f32 (stash_type 1, comme le noyau), ε,
-// échelle et décalage de 128 par leurs noms.
+// The norm1 LayerNorm that reads the merge: axis -1, statistics in f32 (stash_type 1, like the kernel), ε,
+// scale and offset of 128 by their names.
 const char* norm_problem(const OnnxView& g, const Node* ln, const std::string& merged,
                          const std::string& weights, GmflowAttentionLayer& layer, float& epsilon) {
   if (ln == nullptr || ln->inputs.size() != 3 || ln->outputs.empty() || ln->inputs[0] != merged ||
@@ -257,7 +256,8 @@ struct Reading {
   float epsilon = 0.F;
 };
 
-// Les noms d'une couche : module (les Linear et LayerNorm, suffixés à l'échelle), cœur (l'attention), poids.
+// The names of a layer: module (the Linears and LayerNorms, suffixed per scale), core (the attention),
+// weights.
 struct Names {
   std::string module;
   std::string core;
@@ -273,7 +273,7 @@ Names names_of(const Scale& s, int block, bool cross) {
           .suffix = s.suffix};
 }
 
-// Le cœur d'une couche : scores, Softmax, mélange, chemins depuis q, k, v et vers la fusion.
+// The core of a layer: scores, Softmax, mix, paths from q, k, v and toward the merge.
 const char* core_problem(Reading& r, const Scale& s, const Names& n, const std::array<std::string, 3>& qkv,
                          std::string& merged_input, GmflowAttentionLayer& layer) {
   const Node* scores = r.g.node(n.core + "MatMul", "MatMul");
@@ -301,8 +301,8 @@ const char* core_problem(Reading& r, const Scale& s, const Names& n, const std::
   return nullptr;
 }
 
-// Une couche : q lit src, k et v lisent target. Rend la sortie (self : src + LN ; cross : LN, que le MLP
-// lit).
+// A layer: q reads src, k and v read target. Returns the output (self: src + LN; cross: LN, which the MLP
+// reads).
 std::expected<std::string, Refusal> read_layer(Reading& r, const Scale& s, int block, bool cross,
                                                const std::string& src, const std::string& target,
                                                GmflowAttentionLayer& layer) {
@@ -340,7 +340,7 @@ std::expected<std::string, Refusal> read_layer(Reading& r, const Scale& s, int b
   return cross ? ln->outputs[0] : next->outputs[0];
 }
 
-// La sortie du bloc : Add(source, norm2) du MLP de la cross (norm2 lit le MLP, que la PR 3 lit).
+// The block's output: Add(source, norm2) of the cross's MLP (norm2 reads the MLP).
 std::string block_output(const OnnxView& g, const Scale& s, int block, const std::string& source) {
   const Names n = names_of(s, block, true);
   const Node* ln = g.node(n.module + "norm2" + n.suffix + "/LayerNormalization", "LayerNormalization");
@@ -352,7 +352,7 @@ std::string block_output(const OnnxView& g, const Scale& s, int block, const std
   return {};
 }
 
-// La moitié du lot de chunk(2) : (lot + 1) / 2, le lot lu dans la forme de x (axe 0) ; times : 1 ou 2.
+// Half of the batch of chunk(2): (batch + 1) / 2, the batch read in the shape of x (axis 0); times: 1 or 2.
 bool half_batch(const OnnxView& g, std::string_view tensor, const std::string& x, std::int64_t times) {
   const Node* mul = g.made_by(tensor, "Mul");
   const Node* div = mul != nullptr && mul->inputs.size() == 2 ? g.made_by(mul->inputs[0], "Div") : nullptr;
@@ -366,9 +366,9 @@ bool half_batch(const OnnxView& g, std::string_view tensor, const std::string& x
          g.integer(mul->inputs[1]) == times;
 }
 
-// La cible de la cross-attention du bloc : les deux moitiés du lot de x échangées. Au premier bloc,
-// Concat(f1, f0) quand x = Concat(f0, f1) ; ensuite Concat(Slice(x, m, 2m), Slice(x, 0, m)), m = moitié du
-// lot.
+// The target of the block's cross-attention: the two halves of x's batch swapped. In the first block,
+// Concat(f1, f0) when x = Concat(f0, f1); then Concat(Slice(x, m, 2m), Slice(x, 0, m)), m = half of the
+// batch.
 bool swapped(const OnnxView& g, const std::string& target, const std::string& x, int block) {
   const Node* concat = g.producer(target);
   std::int64_t axis = 0;
@@ -389,7 +389,7 @@ bool same_layer(const GmflowAttentionLayer& a, const GmflowAttentionLayer& b) {
          a.gamma == b.gamma && a.beta == b.beta;
 }
 
-// Les six blocs d'une échelle ; au quart, mêmes couches qu'au huitième.
+// The six blocks of a scale; at a quarter, the same layers as at an eighth.
 std::expected<void, Refusal> read_blocks(Reading& r, const Scale& s,
                                          std::vector<GmflowAttentionLayer>& layers) {
   const Node* input = r.g.node(s.top + "Concat_8", "Concat");
@@ -421,7 +421,7 @@ std::expected<void, Refusal> read_blocks(Reading& r, const Scale& s,
   return {};
 }
 
-// Le plan : l'entrée 0 ; puis par bloc la sortie de la self, le message de la cross, la sortie du bloc.
+// The plan: input 0; then per block the self's output, the cross's message, the block's output.
 void build_plan(GmflowAttention& a) {
   int x = a.input;
   a.tensors = 1;

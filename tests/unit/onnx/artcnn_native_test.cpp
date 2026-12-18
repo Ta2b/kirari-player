@@ -1,6 +1,6 @@
-// Les deux ArtCNN livrés (tools/upscale/models) lus pour les noyaux natifs du backend CUDA
-// (onnx/artcnn_native.h) : les couches, leurs canaux et l'enveloppe RGB, puis le calcul du processeur,
-// référence de l'essai au chargement, contre l'interpréteur de l'IR sur le graphe tel quel.
+// The two shipped ArtCNNs (tools/upscale/models) read for the native kernels of the CUDA backend
+// (onnx/artcnn_native.h): the layers, their channels and the RGB wrapper, then the CPU computation, the
+// reference for the load-time check, against the IR interpreter on the graph as is.
 #include "onnx/artcnn_native.h"
 
 #include <algorithm>
@@ -61,7 +61,7 @@ TEST_CASE("ArtCNN natif : les deux modèles livrés se lisent couche par couche"
       CHECK(l.cout == (i + 1 == net->layers.size() ? 4 : model.channels));
       CHECK(l.weights.size() == static_cast<std::size_t>(l.cout) * 9 * static_cast<std::size_t>(l.cin));
       CHECK(l.bias.size() == static_cast<std::size_t>(l.cout));
-      CHECK(l.slope.empty() == (i == 0 || i >= 5));  // Relu des quatre couches du milieu
+      CHECK(l.slope.empty() == (i == 0 || i >= 5));  // Relu of the four middle layers
       CHECK(l.scale.empty());
     }
   }
@@ -77,7 +77,7 @@ TEST_CASE("ArtCNN natif : un autre graphe ou des octets abîmés sont refusés",
 
 TEST_CASE("ArtCNN natif : le calcul du processeur rend ce que l'interpréteur rend du graphe livré",
           "[onnx][artcnn]") {
-  // Ni la hauteur ni la largeur ne sont multiples de 8 : les bords comptent.
+  // Neither the height nor the width is a multiple of 8: the edges count.
   constexpr int kH = 18, kW = 26;
   for (const char* file : {"2x_ArtCNN_C4F32_rgb_fp16.onnx", "2x_ArtCNN_C4F16_rgb_fp16.onnx"}) {
     INFO(file);
@@ -101,7 +101,7 @@ TEST_CASE("ArtCNN natif : le calcul du processeur rend ce que l'interpréteur re
     REQUIRE(mine.size() == theirs.size());
     float worst = 0.F;
     for (std::size_t i = 0; i < mine.size(); ++i) worst = std::max(worst, std::abs(mine[i] - theirs[i]));
-    // La sortie de l'interpréteur est arrondie en FP16 (le Cast final), pas celle du calcul du processeur.
+    // The interpreter's output is rounded to FP16 (the final Cast), not that of the CPU computation.
     CHECK(worst < 2e-3F);
   }
 }

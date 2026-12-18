@@ -1,9 +1,9 @@
-// Le squelette CNN de GMFlow lu pour les noyaux natifs du backend CUDA (docs/engines.md) : les poids
-// pris par leurs noms dans la paire ONNX qu'exporte tools/gmfss/export_gmfss.py (initialiseurs
-// « gmfss.flownet.backbone.* »), les attributs de ses Conv et de ses InstanceNormalization (nœuds
-// « /flownet/backbone/… ») et la normalisation de l'image (/flownet/Sub, /flownet/Div). La structure (blocs,
-// raccourcis, trident) est celle du graphe exporté, tenue ici en table : un autre graphe se trahit par un
-// nom, une forme ou un attribut qui manque ou diffère.
+// GMFlow's CNN backbone read for the native kernels of the CUDA backend (docs/engines.md): the weights taken
+// by their names in the ONNX pair that tools/gmfss/export_gmfss.py exports (initializers
+// "gmfss.flownet.backbone.*"), the attributes of its Convs and InstanceNormalizations (nodes
+// "/flownet/backbone/…") and the image's normalization (/flownet/Sub, /flownet/Div). The structure (blocks,
+// shortcuts, trident) is that of the exported graph, held here as a table: another graph gives itself away by
+// a name, a shape or an attribute that is missing or differs.
 #pragma once
 
 #include <cstddef>
@@ -16,20 +16,20 @@
 
 namespace kirari::onnx {
 
-// Le squelette et son plan : la 7 × 7 de pas 2, les six blocs résiduels (64, 96, 128 canaux), la 1 × 1 et le
-// trident aux poids partagés (pas 1 vers le quart, pas 2 vers le huitième). La paire peut être en FP16 ou en
-// FP32. Refus : ModelUnreadable (ONNX illisible), FieldMissing (un nom, une forme ou un attribut que les
-// noyaux ne font pas, avec son nom).
+// The backbone and its plan: the stride-2 7 × 7, the six residual blocks (64, 96, 128 channels), the 1 × 1
+// and the trident with shared weights (stride 1 toward the quarter, stride 2 toward the eighth). The pair can
+// be in FP16 or in FP32. Refused: ModelUnreadable (unreadable ONNX), FieldMissing (a name, a shape or an
+// attribute the kernels do not do, with its name).
 std::expected<GmflowBackbone, Refusal> gmflow_backbone(std::span<const std::byte> pair,
                                                        GmflowStemInput input = GmflowStemInput::kFolded);
 
-// La 3 × 3 (flot xy puis 128 caractéristiques, Relu) et la 1 × 1 (9 masques de 4 × 4) de la paire.
+// The pair's 3 × 3 (xy flow then 128 features, Relu) and 1 × 1 (9 masks of 4 × 4).
 std::expected<GmflowUpsampler, Refusal> gmflow_upsampler(std::span<const std::byte> pair);
 
-// Le plan se tient-il pour les noyaux ? Chaque opération lit des tenseurs déjà écrits et des statistiques
-// déjà faites sur ce tenseur, écrit un tenseur neuf de la taille que son pas demande, et ne demande que ce
-// que les noyaux font : la 7 × 7 sur l'image seule, des canaux d'entrée par 32, de sortie par 16 (128 au
-// plus), la normalisation à la lecture des seules 3 × 3 de pas 1. Refus FieldMissing.
+// Does the plan hold for the kernels? Each operation reads tensors already written and statistics already
+// made on that tensor, writes a new tensor of the size its stride requires, and only asks for what the
+// kernels do: the 7 × 7 on the image alone, input channels by 32, output by 16 (128 at most), normalization
+// at read time for stride-1 3 × 3s only. FieldMissing refusal.
 std::expected<void, Refusal> gmflow_backbone_check(const GmflowBackbone& backbone);
 
 }  // namespace kirari::onnx

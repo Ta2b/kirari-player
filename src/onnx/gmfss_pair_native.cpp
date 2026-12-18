@@ -24,14 +24,14 @@ std::unexpected<Refusal> missing(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "GMFSS natif : paire non reconnue : " + std::move(detail)});
 }
 
-// Une convolution lue : ses poids rangés, et ses nœuds dans le graphe (le FeatureNet passe deux fois).
+// A convolution read: its stored weights, and its nodes in the graph (the FeatureNet runs twice).
 struct Read {
   GmfssGridConv conv;
   std::vector<const ir::Node*> nodes;
 };
 
-// La convolution 3 × 3 « gmfss.<name> » de pas stride, bord 1 : ses nœuds, chacun aux attributs attendus ;
-// poids ONNX [cout][cin][3][3] rangés [cout][9][cin], et biais.
+// The 3 × 3 convolution "gmfss.<name>" of stride stride, edge 1: its nodes, each with the expected
+// attributes; ONNX weights [cout][cin][3][3] stored [cout][9][cin], and bias.
 std::expected<Read, Refusal> read_conv(const OnnxView& view, std::string_view name, int stride) {
   const std::string weight_name = std::format("gmfss.{}.weight", name);
   const std::string bias_name = std::format("gmfss.{}.bias", name);
@@ -61,7 +61,7 @@ std::expected<Read, Refusal> read_conv(const OnnxView& view, std::string_view na
   return read;
 }
 
-// Les tenseurs qu'écrivent les nœuds d'une convolution.
+// The tensors the nodes of a convolution write.
 std::vector<std::string_view> outputs(const Read& read) {
   std::vector<std::string_view> out;
   out.reserve(read.nodes.size());
@@ -69,8 +69,8 @@ std::vector<std::string_view> outputs(const Read& read) {
   return out;
 }
 
-// La pente du PReLU devant chaque nœud de la convolution, la même partout ; chaque PReLU lit un tenseur de
-// from (vide : n'importe lequel).
+// The PReLU slope in front of each node of the convolution, the same everywhere; each PReLU reads a tensor of
+// from (empty: any).
 std::expected<float, Refusal> slope_before(const OnnxView& view, const Read& read, std::string_view name,
                                            const std::vector<std::string_view>& from) {
   std::optional<float> slope;
@@ -85,7 +85,7 @@ std::expected<float, Refusal> slope_before(const OnnxView& view, const Read& rea
   return *slope;
 }
 
-// Le tenseur nouveau de level, aux canaux de la convolution (rembourrés à 16, ou à 8 pour une petite sortie).
+// The new tensor of level, with the convolution's channels (padded to 16, or to 8 for a small output).
 int add_tensor(GmfssGrid& grid, int level, int channels) {
   grid.tensors.push_back({.level = level, .channels = channels});
   return static_cast<int>(grid.tensors.size()) - 1;
@@ -95,8 +95,8 @@ int padded(int channels) {
   return channels <= 8 ? 8 : (channels + 15) / 16 * 16;
 }
 
-// FeatureNet : trois blocs PReLU, convolution de pas 2, PReLU, convolution. Le second PReLU passe en sortie
-// de la première convolution, le premier à la lecture.
+// FeatureNet: three blocks PReLU, stride-2 convolution, PReLU, convolution. The second PReLU moves to the
+// output of the first convolution, the first to the read.
 std::expected<GmfssGrid, Refusal> features(const OnnxView& view) {
   GmfssGrid grid;
   add_tensor(grid, kGmfssFullLevel, 16);
@@ -104,7 +104,7 @@ std::expected<GmfssGrid, Refusal> features(const OnnxView& view) {
   for (int level = 0; level < kGmfssFeatureLevels; ++level)
     add_tensor(grid, level, kChannels[static_cast<std::size_t>(level)]);
   int from = kGmfssFeatureImage;
-  std::vector<std::string_view> previous;  // l'image : n'importe quel tenseur
+  std::vector<std::string_view> previous;  // the image: any tensor
   for (int b = 1; b <= kGmfssFeatureLevels; ++b) {
     const std::string name1 = std::format("feat_ext.block{}.1", b);
     const std::string name3 = std::format("feat_ext.block{}.3", b);
@@ -127,8 +127,8 @@ std::expected<GmfssGrid, Refusal> features(const OnnxView& view) {
   return grid;
 }
 
-// MetricNet : metric_in, trois résiduels (PReLU, convolution, plus l'entrée du bloc), PReLU et metric_out. La
-// queue tanh × 10 est celle du noyau qui écrit la métrique dans les mouvements.
+// MetricNet: metric_in, three residuals (PReLU, convolution, plus the block's input), PReLU and metric_out.
+// The tanh × 10 tail is that of the kernel that writes the metric into the motions.
 std::expected<GmfssGrid, Refusal> metric(const OnnxView& view) {
   GmfssGrid grid;
   add_tensor(grid, 0, 16);
@@ -144,7 +144,7 @@ std::expected<GmfssGrid, Refusal> metric(const OnnxView& view) {
     if (!conv) return std::unexpected(std::move(conv.error()));
     auto slope = slope_before(view, *conv, name, previous);
     if (!slope) return std::unexpected(std::move(slope.error()));
-    // Le résiduel : chaque sortie de la convolution s'ajoute au tenseur que son PReLU lisait.
+    // The residual: each output of the convolution is added to the tensor its PReLU read.
     std::vector<std::string_view> sums;
     for (const ir::Node* node : conv->nodes) {
       const auto prelu = onnx_prelu(view, node->inputs[0]);
@@ -199,7 +199,7 @@ std::expected<void, Refusal> check_step(const GmfssGrid& grid, const GmfssGridSt
   return {};
 }
 
-// Un réseau dont le tenseur 0 est l'entrée (image : trois plans) et les tenseurs 1 à outputs les sorties.
+// A network whose tensor 0 is the input (image: three planes) and tensors 1 to outputs the outputs.
 std::expected<void, Refusal> check_net(const GmfssGrid& grid, std::string_view what, int outputs,
                                        bool image) {
   const auto count = static_cast<int>(grid.tensors.size());

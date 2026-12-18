@@ -1,8 +1,6 @@
-// Lecture minimale d'un ONNX au niveau du format protobuf, sans dépendance onnx.
-//
-// Repris de animejanai-inference-rtx@118c272 src/onnx_flow.cpp:14-58 (lecteur
-// protobuf) et 104-176 (aji_onnx_external_locations). Le résumé du graphe
-// (ses entrées) est propre à kirari : les découpes et les dérivés y lisent leurs noms, types et dimensions.
+// Minimal reading of an ONNX at the protobuf format level, without an onnx dependency: the protobuf reader
+// and the external weight locations. The graph summary (its inputs) is where the splits and the derived files
+// read their names, types and dimensions.
 #pragma once
 
 #include <cstddef>
@@ -18,7 +16,7 @@
 
 namespace kirari::onnx {
 
-// TensorProto.DataType d'ONNX, pour les types qui nous concernent.
+// ONNX's TensorProto.DataType, for the types that concern us.
 enum class OnnxType : std::int32_t {
   Undefined = 0,
   Float = 1,
@@ -29,30 +27,29 @@ enum class OnnxType : std::int32_t {
 
 struct OnnxInput {
   std::string name;
-  std::int32_t elem_type = 0;      // OnnxType, ou un autre code ONNX
-  std::vector<std::int64_t> dims;  // -1 : dimension symbolique ou absente
+  std::int32_t elem_type = 0;      // OnnxType, or another ONNX code
+  std::vector<std::int64_t> dims;  // -1: symbolic or absent dimension
 };
 
 struct OnnxSummary {
-  std::vector<OnnxInput> inputs;  // entrées du graphe, initialiseurs exclus
+  std::vector<OnnxInput> inputs;  // graph inputs, initializers excluded
 };
 
-// Emplacements de tous les poids externes (graphes imbriqués, tenseurs creux et
-// fonctions compris), dédoublonnés. Des métadonnées malformées sont refusées.
+// Locations of all the external weights (nested graphs, sparse tensors and functions included), deduplicated.
+// Malformed metadata is refused.
 std::expected<std::vector<std::string>, Refusal> onnx_external_locations(std::span<const std::byte> model);
 
 std::expected<OnnxSummary, Refusal> scan_onnx(std::span<const std::byte> model);
 
-// L'empreinte (SHA-256 du type, des dimensions et des octets) de chaque initialiseur de ce nom du graphe
-// principal. Un nom absent n'y figure pas. Sert à savoir si deux noms portent les mêmes poids (C04-05).
+// The fingerprint (SHA-256 of the type, the dimensions and the bytes) of each initializer of this name in the
+// main graph. An absent name is not there. Used to know whether two names carry the same weights.
 std::expected<std::map<std::string, std::string, std::less<>>, Refusal> initializer_digests(
     std::span<const std::byte> model, const std::set<std::string, std::less<>>& names);
 
-// Un emplacement de poids reste sous le dossier du modèle : relatif, sans « .. »,
-// sans « \ » ni « : » (repris de model_identity.cpp:52-60).
+// A weight location stays under the model's folder: relative, without "..", without "\" or ":".
 bool is_safe_location(const std::string& location);
-// Un nom de morceau lu dans un manifeste : un nom de fichier seul qu'aucun système ne lit autrement (ni
-// dossier, ni « : » d'un lecteur ou d'un flux NTFS, ni nom réservé de Windows) (C04-08).
+// A piece name read in a manifest: a bare file name that no system reads differently (neither folder, nor ":"
+// of a drive or of an NTFS stream, nor a Windows reserved name).
 bool is_piece_file_name(std::string_view name);
 
 }  // namespace kirari::onnx

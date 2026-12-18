@@ -1,5 +1,5 @@
-// Les garde-fous de la découpe de RIFE contre un graphe qui lui ressemble sans être le même : Resize avec
-// antialias (C04-02).
+// The guards of RIFE's split against a graph that looks like it without being the same: Resize with
+// antialias.
 #include <catch2/catch_test_macros.hpp>
 
 #include "onnx/rife_split.h"

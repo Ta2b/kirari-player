@@ -1,4 +1,4 @@
-// Lecture d'ONNX synthétiques écrits au format protobuf par support.h.
+// Reading synthetic ONNX files written in the protobuf format by support.h.
 #include "onnx/onnx_scan.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,7 +15,7 @@ TEST_CASE("scan_onnx : entrées, types et dimensions, initialiseurs exclus", "[o
                   .initializers = {"weight"}});
   const auto summary = scan_onnx(test::as_bytes(model));
   REQUIRE(summary);
-  REQUIRE(summary->inputs.size() == 1);  // l'initialiseur déclaré en entrée n'est pas une entrée
+  REQUIRE(summary->inputs.size() == 1);  // the initializer declared as an input is not an input
   CHECK(summary->inputs[0].name == "input");
   CHECK(summary->inputs[0].elem_type == static_cast<int>(OnnxType::Float16));
   CHECK(summary->inputs[0].dims == std::vector<std::int64_t>{1, 11, -1, -1});
@@ -53,13 +53,13 @@ TEST_CASE("scan_onnx : refus d'un ONNX malformé", "[onnx][onnx]") {
   CHECK(test::refusal(scan_onnx(test::as_bytes(""))) == RefusalCode::ModelUnreadable);
   CHECK(test::refusal(scan_onnx(test::as_bytes(test::field(1, std::uint64_t{8})))) ==
         RefusalCode::ModelUnreadable);
-  // data_location = EXTERNAL sans emplacement.
+  // data_location = EXTERNAL without a location.
   const std::string no_location = test::field(
       7, test::field(5, test::field(8, std::string_view("w")) + test::field(14, std::uint64_t{1})));
   CHECK(test::refusal(scan_onnx(test::as_bytes(no_location))) == RefusalCode::ModelUnreadable);
 }
 
-// A04-01 : sous Windows, un emplacement qui n'est pas de l'UTF-8 levait une exception non rattrapée.
+// Under Windows, a location that is not UTF-8 threw an uncaught exception.
 TEST_CASE("onnx_external_locations : un emplacement qui n'est pas de l'UTF-8 est refusé", "[onnx][onnx]") {
   const std::string model = test::onnx({.external = {"\xff"}});
   CHECK(test::refusal(onnx_external_locations(test::as_bytes(model))) == RefusalCode::ModelUnreadable);
@@ -75,15 +75,14 @@ TEST_CASE("is_safe_location : un poids reste sous le dossier du modèle", "[onnx
   CHECK_FALSE(is_safe_location("poids/../../voisin.bin"));
   CHECK_FALSE(is_safe_location("C:poids.bin"));
   CHECK_FALSE(is_safe_location("poids\\a.bin"));
-  CHECK_FALSE(is_safe_location("\xff.bin"));  // pas de l'UTF-8 : refusé, jamais une exception (A04-01)
-  // Noms que Windows lit autrement : refusés partout, le même modèle doit l'être sur tous les systèmes
-  // (B04-05).
+  CHECK_FALSE(is_safe_location("\xff.bin"));  // not UTF-8: refused, never an exception
+  // Names Windows reads differently: refused everywhere, the same model must be refused on all systems.
   for (const char* hostile : {"CON", "con", "NUL.bin", "poids/aux.txt", "COM1", "lpt9.dat", "poids./a.bin",
                               "a.bin.", "a.bin ", "poids /a.bin"}) {
     CAPTURE(hostile);
     CHECK_FALSE(is_safe_location(hostile));
   }
-  CHECK(is_safe_location("console.bin"));  // ni CON ni COM<chiffre> : le nom entier compte
+  CHECK(is_safe_location("console.bin"));  // neither CON nor COM<digit>: the whole name counts
   CHECK(is_safe_location("com10.bin"));
   CHECK(is_safe_location("com0.bin"));
 }
@@ -97,6 +96,6 @@ TEST_CASE("C04-03 : un emplacement que Windows ne sait pas ouvrir est refusé pa
   }
   CHECK(
       is_safe_location("com\xC2\xB9"
-                       "0.bin"));  // COM¹0 n'est pas un périphérique
+                       "0.bin"));  // COM¹0 is not a device
   CHECK(is_safe_location("poids-1.bin"));
 }

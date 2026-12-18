@@ -1,9 +1,9 @@
-// La plomberie commune des dérivations (RIFE, DistilDRBA, TemporalFix, les deux GMFSS) : les lignes
-// « piece », « sizes » et « digests » de leurs manifestes, le manifeste déjà écrit, et les morceaux, gardés
-// seulement s'ils ont la taille et le SHA-256 rangés au manifeste (C04-06). Un morceau tronqué (disque,
-// antivirus, copie partielle d'un dossier de données) n'est plus gardé « parce qu'il existe » : il est
-// réécrit, au lieu de faire échouer la construction du moteur à chaque lancement (B04-02). Chaque dérivation
-// garde ses propres champs ; un correctif d'ici vaut pour les cinq. Interne à onnx/.
+// The plumbing shared by the derivations (RIFE, DistilDRBA, TemporalFix, both GMFSS): the "piece", "sizes"
+// and "digests" lines of their manifests, the manifest already written, and the pieces, kept only if they
+// have the size and SHA-256 stored in the manifest. A truncated piece (disk, antivirus, partial copy of a
+// data folder) is no longer kept "because it exists": it is rewritten, instead of making the engine build
+// fail at every launch. Each derivation keeps its own fields; a fix here applies to all five. Internal to
+// onnx/.
 #pragma once
 
 #include <algorithm>
@@ -33,14 +33,14 @@
 
 namespace kirari::onnx {
 
-// Le fichier existe-t-il avec exactement cette taille ?
+// Does the file exist with exactly this size?
 inline bool file_has_size(const std::filesystem::path& file, std::uintmax_t size) {
   std::error_code error;
   const auto actual = std::filesystem::file_size(file, error);
   return !error && size > 0 && actual == size;
 }
 
-// « 123 456 789 » : les tailles d'une ligne « sizes » du manifeste ; nullopt si un mot n'est pas un entier.
+// "123 456 789": the sizes of a manifest's "sizes" line; nullopt if a word is not an integer.
 inline std::optional<std::vector<std::uint64_t>> parse_sizes(std::string_view rest) {
   std::vector<std::uint64_t> sizes;
   while (!rest.empty()) {
@@ -55,7 +55,7 @@ inline std::optional<std::vector<std::uint64_t>> parse_sizes(std::string_view re
   return sizes;
 }
 
-// « <hex> <hex> … » : les SHA-256 d'une ligne « digests » du manifeste ; nullopt si un mot n'en est pas un.
+// "<hex> <hex> …": the SHA-256 digests of a manifest's "digests" line; nullopt if a word is not one.
 inline std::optional<std::vector<std::string>> parse_digests(std::string_view rest) {
   std::vector<std::string> digests;
   while (!rest.empty()) {
@@ -68,22 +68,21 @@ inline std::optional<std::vector<std::string>> parse_digests(std::string_view re
   return digests;
 }
 
-// Les octets d'un morceau, lus comme du texte pour le SHA-256.
+// The bytes of a piece, read as text for the SHA-256.
 inline std::string_view byte_text(const std::vector<std::byte>& bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
-// Le morceau écrit est-il celui dont on a la taille et l'empreinte ? La taille ne suffit pas : une corruption
-// à taille constante (secteur défectueux, restauration partielle d'un dossier de données) n'a pas à rester
-// (C04-06).
+// Is the written piece the one whose size and fingerprint we have? The size is not enough: a corruption at
+// constant size (bad sector, partial restore of a data folder) must not stay.
 inline bool file_matches(const std::filesystem::path& file, std::uintmax_t size, const std::string& digest) {
   if (!file_has_size(file, size)) return false;
   const auto actual = sha256_file_known(file);
   return actual && *actual == digest;
 }
 
-// Tous les morceaux d'un manifeste sont-ils là avec la taille et le SHA-256 qu'il a rangés ? Un manifeste
-// sans tailles ni empreintes (d'avant) ne se croit pas : il est refait, et les morceaux justes sont gardés.
+// Are all the pieces of a manifest there with the size and SHA-256 it stored? A manifest without sizes or
+// fingerprints (an older one) is not trusted: it is redone, and the correct pieces are kept.
 template <class Manifest>
 bool pieces_intact(const std::filesystem::path& dir, const Manifest& manifest) {
   if (manifest.sizes.empty() || manifest.sizes.size() != manifest.pieces.size()) return false;
@@ -95,7 +94,7 @@ bool pieces_intact(const std::filesystem::path& dir, const Manifest& manifest) {
   return true;
 }
 
-// La ligne « digests … » d'un manifeste, ou rien quand il n'y en a pas.
+// The "digests …" line of a manifest, or nothing when there is none.
 inline std::string format_digests(const std::vector<std::string>& digests) {
   if (digests.empty()) return {};
   std::string text = "digests";
@@ -103,7 +102,7 @@ inline std::string format_digests(const std::vector<std::string>& digests) {
   return text + '\n';
 }
 
-// La ligne « sizes … » d'un manifeste, ou rien quand il n'y en a pas.
+// The "sizes …" line of a manifest, or nothing when there is none.
 inline std::string format_sizes(const std::vector<std::uint64_t>& sizes) {
   if (sizes.empty()) return {};
   std::string text = "sizes";
@@ -111,15 +110,15 @@ inline std::string format_sizes(const std::vector<std::uint64_t>& sizes) {
   return text + '\n';
 }
 
-// --- Lignes communes des manifestes ---
+// --- Lines shared by the manifests ---
 
-// Une ligne « clé reste » d'un manifeste.
+// A "key rest" line of a manifest.
 struct ManifestLine {
   std::string_view key;
   std::string_view rest;
 };
 
-// La ligne non vide suivante de text, retirée de text ; rien à la fin.
+// The next non-empty line of text, removed from text; nothing at the end.
 inline std::optional<ManifestLine> next_manifest_line(std::string_view& text) {
   while (!text.empty()) {
     const std::size_t end = text.find('\n');
@@ -134,7 +133,7 @@ inline std::optional<ManifestLine> next_manifest_line(std::string_view& text) {
   return std::nullopt;
 }
 
-// Le nombre en tête de rest, retiré avec les espaces qui le suivent ; rien s'il ne se lit pas.
+// The number at the head of rest, removed with the spaces that follow it; nothing if it does not parse.
 inline std::optional<int> next_number(std::string_view& rest) {
   int value = 0;
   const char* first = rest.data();
@@ -145,7 +144,7 @@ inline std::optional<int> next_number(std::string_view& rest) {
   return value;
 }
 
-// « hauteur largeur », rien d'autre ; rien : lue.
+// "height width", nothing else; nothing: read.
 inline std::optional<std::string> read_size(std::string_view rest, int& height, int& width) {
   const std::size_t gap = rest.find(' ');
   const std::string_view hs = rest.substr(0, gap);
@@ -158,9 +157,9 @@ inline std::optional<std::string> read_size(std::string_view rest, int& height, 
   return std::nullopt;
 }
 
-// Une ligne « piece », « sizes » ou « digests » : vrai si elle est lue, faux si la clé en est une autre, le
-// problème si elle est refusée. Un morceau est un nom de fichier seul : jamais de dossier, de « . », de « ..
-// », de « : » ni de nom que Windows lit autrement (is_piece_file_name).
+// A "piece", "sizes" or "digests" line: true if it is read, false if the key is another one, the problem if
+// it is refused. A piece is a bare file name: never a folder, ".", "..", ":" or a name that Windows reads
+// differently (is_piece_file_name).
 template <class Manifest>
 std::expected<bool, std::string> read_piece_line(std::string_view key, std::string_view rest,
                                                  Manifest& manifest) {
@@ -181,7 +180,7 @@ std::expected<bool, std::string> read_piece_line(std::string_view key, std::stri
   return true;
 }
 
-// Autant de tailles et d'empreintes que de morceaux, quand il y en a (un manifeste d'avant n'en a pas).
+// As many sizes and fingerprints as pieces, when there are any (an older manifest has none).
 template <class Manifest>
 std::optional<std::string> piece_count_problem(const Manifest& manifest) {
   if (!manifest.sizes.empty() && manifest.sizes.size() != manifest.pieces.size())
@@ -191,8 +190,8 @@ std::optional<std::string> piece_count_problem(const Manifest& manifest) {
   return std::nullopt;
 }
 
-// Un manifeste lu sous path puis analysé par parse ; refus FileUnreadable, nommé par what, s'il ne se lit
-// pas.
+// A manifest read from path then parsed by parse; FileUnreadable refusal, named by what, if it cannot be
+// read.
 template <class Parse>
 auto load_manifest(const std::filesystem::path& path, std::string_view what, Parse parse)
     -> decltype(parse(std::string_view())) {
@@ -202,18 +201,18 @@ auto load_manifest(const std::filesystem::path& path, std::string_view what, Par
   return parse(*text);
 }
 
-// --- Écriture d'une dérivation ---
+// --- Writing a derivation ---
 
-// Le texte d'un manifeste déjà écrit ; rien s'il n'y en a pas, et la dérivation le refait.
+// The text of a manifest already written; nothing if there is none, and the derivation redoes it.
 inline std::optional<std::string> read_manifest(const std::filesystem::path& path) {
   std::ifstream known(path);
   if (!known) return std::nullopt;
   return std::string{std::istreambuf_iterator<char>(known), std::istreambuf_iterator<char>()};
 }
 
-// Un morceau sous dir/file : réécrit sauf s'il y est déjà avec sa taille et son empreinte ; son nom, sa
-// taille et son empreinte vont au manifeste. write_atomic crée le dossier, et son refus dit pourquoi il
-// manque.
+// A piece under dir/file: rewritten unless it is already there with its size and fingerprint; its name, size
+// and fingerprint go into the manifest. write_atomic creates the folder, and its refusal says why it is
+// missing.
 template <class Manifest>
 std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::string file,
                                         const std::vector<std::byte>& model, Manifest& manifest) {
@@ -229,7 +228,7 @@ std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::s
   return {};
 }
 
-// Le manifeste, écrit en dernier : sa présence dit que les morceaux y sont.
+// The manifest, written last: its presence says the pieces are there.
 inline std::expected<void, Refusal> write_manifest(const std::filesystem::path& path, std::string_view text) {
   const auto* raw = reinterpret_cast<const std::byte*>(text.data());
   return core::write_atomic(path, std::span(raw, text.size()));

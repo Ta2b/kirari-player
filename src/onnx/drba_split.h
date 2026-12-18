@@ -1,11 +1,11 @@
-// Couper un DistilDRBA ONNX (v2 lite, export de tools/drba/export_distil_drba.py converti en FP16) en quatre
-// petits modèles (DistilDRBA fusionné, kernels/spec/drba_fused.h) : l'encodeur, en lot de trois images, et un
-// modèle par bloc, des convolutions à basse résolution que TensorRT construit en quatre moteurs ; tout le
-// reste du graphe (réductions d'images, choix du côté de la paire, Resize, DepthToSpace, flot, grille,
-// GridSample, Concat, mélange) est refait par des noyaux CUDA. La découpe ne s'applique qu'à un graphe dont
-// toute la structure est reconnue : nœuds et câblage de la colle, échelles des Resize, constantes des Mul et
-// des Slice, attributs de Resize, de GridSample et de DepthToSpace. Sinon un refus dit ce qui manque et la
-// lecture garde le DistilDRBA entier.
+// Cutting an ONNX DistilDRBA (v2 lite, export from tools/drba/export_distil_drba.py converted to FP16) into
+// four small models (fused DistilDRBA, kernels/spec/drba_fused.h): the encoder, in a batch of three images,
+// and one model per block, low-resolution convolutions that the backend builds into four engines; all the
+// rest of the graph (image reductions, choice of the pair's side, Resize, DepthToSpace, flow, grid,
+// GridSample, Concat, blend) is redone by our kernels. The split only applies to a graph whose whole
+// structure is recognized: nodes and wiring of the glue, scales of the Resizes, constants of the Muls and
+// Slices, attributes of Resize, GridSample and DepthToSpace. Otherwise a refusal says what is missing and
+// playback keeps the whole DistilDRBA.
 #pragma once
 
 #include <array>
@@ -25,20 +25,20 @@ namespace kirari::onnx {
 
 struct DrbaSplit {
   kernels::DrbaFusedPlan plan;
-  std::string encode_input;   // une image réduite de t : 1 × 3 × H/t × W/t (le lot de 3 en prend trois)
-  std::string encode_output;  // son encodage : 1 × 16 × H/t × W/t
+  std::string encode_input;   // an image reduced by t: 1 × 3 × H/t × W/t (the batch of 3 takes three)
+  std::string encode_output;  // its encoding: 1 × 16 × H/t × W/t
   std::array<std::string, kernels::kDrbaFusedBlocks> block_input;   // X_k
   std::array<std::string, kernels::kDrbaFusedBlocks> block_output;  // Y_k
-  std::int32_t elem_type = 10;                                      // type ONNX des frontières : FLOAT16
+  std::int32_t elem_type = 10;                                      // ONNX type of the boundaries: FLOAT16
 };
 
-// Un nœud de la colle que la reconnaissance exige, avec ses entrées exactes (« » : tenseur sans contrôle).
+// A glue node the recognition requires, with its exact inputs ("": tensor not checked).
 struct DrbaExpectedNode {
   std::string name;
   std::string op;
   std::vector<std::string> inputs;
 };
-// Une constante exigée : l'entrée `input` du nœud `node` vaut `values`.
+// A required constant: input `input` of node `node` is `values`.
 struct DrbaExpectedConstant {
   std::string node;
   std::size_t input = 0;
@@ -48,77 +48,72 @@ struct DrbaExpectedWiring {
   std::vector<DrbaExpectedNode> nodes;
   std::vector<DrbaExpectedConstant> constants;
 };
-// Le câblage de la colle du graphe de référence pour les réductions t = 4 ou 8 (les tests en fabriquent un
-// graphe).
+// The glue wiring of the reference graph for reductions t = 4 or 8 (the tests build a graph from it).
 DrbaExpectedWiring drba_expected_wiring(int tail);
 
-// Reconnaît le graphe. Refus : ModelUnreadable, InputMismatch (entrées qui ne sont pas « pair01 » et « pair12
-// » en 1 × 7 × H × W FP16), FormatUnsupported (poids externes, graphes imbriqués), FieldMissing (structure
-// inconnue).
+// Recognizes the graph. Refused: ModelUnreadable, InputMismatch (inputs that are not "pair01" and "pair12" in
+// 1 × 7 × H × W FP16), FormatUnsupported (external weights, nested graphs), FieldMissing (unknown structure).
 std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model);
 
-// DistilDRBA « mouvement » : le même graphe, qui sort le flot pleine résolution (1 × 4, « /Mul_59 ») et le
-// masque après sigmoïde (1 × 1, « /Sigmoid ») au lieu de l'image mélangée. Le warp final du graphe lit
-// l'image du centre (flot 0-1, poids du masque) et celle du côté choisi (flot 2-3), qui sont toujours a et b
-// de la paire : le warp et le mélange de kernels/spec/warp.h les refont, sur les images agrandies. Refus :
-// ModelUnreadable, FieldMissing (tenseurs absents : un autre export).
+// "Motion" DistilDRBA: the same graph, which outputs the full-resolution flow (1 × 4, "/Mul_59") and the mask
+// after sigmoid (1 × 1, "/Sigmoid") instead of the blended image. The graph's final warp reads the center
+// image (flow 0-1, mask weight) and that of the chosen side (flow 2-3), which are always a and b of the pair:
+// the warp and blend of kernels/spec/warp.h redo them, on the upscaled images. Refused: ModelUnreadable,
+// FieldMissing (absent tensors: another export).
 inline constexpr std::string_view kDrbaFlowTensor = "/Mul_59_output_0";
 inline constexpr std::string_view kDrbaMaskTensor = "/Sigmoid_output_0";
 std::expected<std::vector<std::byte>, Refusal> with_drba_motion_outputs(std::span<const std::byte> model);
 
-// Un des morceaux, un modèle ONNX à forme d'entrée fixe.
+// One of the pieces, an ONNX model with a fixed input shape.
 struct DrbaPiece {
-  std::string name;  // « encode », « bloc0 »…
+  std::string name;  // "encode", "bloc0"…
   std::vector<std::byte> model;
 };
 
-// « encode » pour 0, « bloc<k-1> » pour k ≥ 1.
+// "encode" for 0, "bloc<k-1>" for k ≥ 1.
 std::string drba_piece_name(int index);
 
-// Les quatre morceaux pour une taille remplie (drba_fused_size_valid). Refus : ShapeInvalid pour une autre
-// taille, et ceux de l'extraction.
+// The four pieces for a padded size (drba_fused_size_valid). Refused: ShapeInvalid for another size, and
+// those of the extraction.
 std::expected<std::vector<DrbaPiece>, Refusal> split_drba(std::span<const std::byte> model,
                                                           const DrbaSplit& split, int height, int width);
 
-// Ce que le backend lit pour construire et charger DistilDRBA fusionné : un petit fichier texte (« .drbafused
-// ») à côté des quatre modèles qu'il nomme, dans l'ordre : encodeur, blocs 0 à 2.
+// What the backend reads to build and load fused DistilDRBA: a small text file (".drbafused") next to the
+// four models it names, in order: encoder, blocks 0 to 2.
 inline constexpr std::string_view kDrbaFusedExtension = ".drbafused";
 
 struct DrbaFusedManifest {
   int height = 0;
   int width = 0;
   kernels::DrbaFusedPlan plan;
-  std::vector<std::string> pieces;  // 4 noms de fichier, sans dossier
-  // La taille de chaque morceau à l'écriture (voir RifeFusedManifest::sizes) ; vide pour un manifeste
-  // d'avant.
+  std::vector<std::string> pieces;  // 4 file names, without folder
+  // The size of each piece at writing time (see RifeFusedManifest::sizes); empty for an older manifest.
   std::vector<std::uint64_t> sizes;
-  // Le SHA-256 de chaque morceau à l'écriture, vérifié avant de le croire (C04-06) ; vide pour un manifeste
-  // d'avant, qui est alors refait.
+  // The SHA-256 of each piece at writing time, checked before trusting it; empty for an older manifest, which
+  // is then redone.
   std::vector<std::string> digests;
 };
 
 std::string format_drba_manifest(const DrbaFusedManifest& manifest);
-// Refus : FieldMissing, FieldOutOfRange (champ absent, inconnu, ou découpage/taille que les noyaux ne
-// prennent pas).
+// Refused: FieldMissing, FieldOutOfRange (absent or unknown field, or split/size the kernels do not accept).
 std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view text);
-// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_drba_manifest.
+// The manifest of file path, read then parsed. Refused: FileUnreadable, those of parse_drba_manifest.
 std::expected<DrbaFusedManifest, Refusal> load_drba_manifest(const std::filesystem::path& path);
 
-// Le fichier d'un chemin : « .drbafused » ?
+// The file of a path: ".drbafused"?
 bool is_drba_fused_manifest(const std::filesystem::path& path);
 
-// Version de la dérivation : elle entre dans le nom des fichiers, une règle de coupe changée en refait
-// d'autres.
+// Version of the derivation: it goes into the file names, so a changed cutting rule produces other files.
 inline constexpr std::string_view kDrbaFusedDerivation = "fusion2";
 
-// Le début du nom de chaque fichier dérivé de drba_onnx (« <modèle>-fusion2- »), que suivent la taille,
-// l'empreinte du modèle et le morceau : la famille que le lecteur purge (purge_sized_derivatives).
+// The start of the name of each file derived from drba_onnx ("<model>-fusion2-"), followed by the size, the
+// model's fingerprint and the piece: the family the player purges (purge_sized_derivatives).
 std::string drba_fused_family(const std::filesystem::path& drba_onnx);
 
-// Les quatre morceaux de drba_onnx pour une taille remplie et leur manifeste, écrits dans dir (créé s'il
-// manque) sous des noms qui portent la version de la dérivation, la taille et l'empreinte du modèle ; ce qui
-// s'y trouve déjà est gardé (écriture à côté puis renommage : jamais un fichier à moitié écrit). Rend le
-// chemin du manifeste. Refus : ModelUnreadable, ceux d'analyze_drba et split_drba, FileUnwritable.
+// The four pieces of drba_onnx for a padded size and their manifest, written into dir (created if missing)
+// under names that carry the derivation's version, the size and the model's fingerprint; what is already
+// there is kept (written alongside then renamed: never a half-written file). Returns the manifest's path.
+// Refused: ModelUnreadable, those of analyze_drba and split_drba, FileUnwritable.
 std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::filesystem::path& drba_onnx,
                                                                 const std::filesystem::path& dir, int height,
                                                                 int width);

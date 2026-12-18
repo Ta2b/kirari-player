@@ -1,7 +1,7 @@
-// La fusion de GMFSS coupée pour le GridNet natif (onnx/gmfss_fused.h, onnx/gmfss_native.h) : le
-// manifeste relu et ses refus, la vérification d'un réseau écrit à la main et sa coupe en morceaux, l'IFNet
-// trouvé dans une fusion en miniature des deux exports, et sur la fusion exportée quand elle est là
-// (KIRARI_RIFE_MODEL_DIR) : le GridNet lu, ses morceaux et l'IFNet extrait.
+// GMFSS's fusion cut for the native GridNet (onnx/gmfss_fused.h, onnx/gmfss_native.h): the manifest read back
+// and its refusals, the check of a hand-written network and its cut into pieces, the IFNet found in a
+// miniature fusion of both exports, and on the exported fusion when it is there (KIRARI_RIFE_MODEL_DIR): the
+// GridNet read, its pieces and the extracted IFNet.
 #include "onnx/gmfss_native.h"
 
 #include <algorithm>
@@ -37,7 +37,7 @@ GmfssGridConv conv(int cin, int cout, int stride = 1, bool transposed = false) {
           .bias = std::vector<float>(static_cast<std::size_t>(cout), 0.0F)};
 }
 
-// Les quatre entrées, une descente, une montée par transposée, puis la queue jusqu'à l'image.
+// The four inputs, a descent, an ascent through a transposed convolution, then the tail up to the image.
 GmfssGrid small_grid() {
   GmfssGrid grid;
   grid.tensors = {
@@ -49,9 +49,9 @@ GmfssGrid small_grid() {
   return grid;
 }
 
-// Une fusion en miniature, aux noms et opérateurs des exports : l'IFNet (half0, half1, time) rend image, le
-// Concat des images [image0, image, image1] passe par le PReLU décomposé jusqu'à la première convolution du
-// GridNet (head : le nom de son poids). images : les entrées du Concat (3, ou 4 comme la fusion de base).
+// A miniature fusion, with the exports' names and operators: the IFNet (half0, half1, time) returns image,
+// the Concat of the images [image0, image, image1] goes through the decomposed PReLU to the GridNet's first
+// convolution (head: the name of its weight). images: the Concat's inputs (3, or 4 like the base fusion).
 Bytes mini_fusion(const std::string& image, const std::string& head, int images = 3) {
   Bytes graph;
   const auto add = [&](const Bytes& n) { delimited(graph, 1, n); };
@@ -109,13 +109,13 @@ TEST_CASE("GMFSS natif : le manifeste se relit, un manifeste abîmé est refusé
   CHECK(is_gmfss_fused_manifest("a/b.gmfssfused"));
   CHECK_FALSE(is_gmfss_fused_manifest("a/b.onnx"));
   GmfssFusedManifest odd = manifest;
-  odd.height = 380;  // pas un multiple de 32
+  odd.height = 380;  // not a multiple of 32
   CHECK_FALSE(parse_gmfss_manifest(format_gmfss_manifest(odd)));
   GmfssFusedManifest alone = manifest;
-  alone.pieces.pop_back();  // l'IFNet manque
+  alone.pieces.pop_back();  // the IFNet is missing
   CHECK_FALSE(parse_gmfss_manifest(format_gmfss_manifest(alone)));
   CHECK_FALSE(parse_gmfss_manifest(text + "piece ../fusion.onnx\n"));
-  // « . » n'est pas un fichier : refusé comme dans les manifestes de RIFE, DistilDRBA et TemporalFix.
+  // "." is not a file: refused as in the manifests of RIFE, DistilDRBA and TemporalFix.
   CHECK_FALSE(parse_gmfss_manifest(format_gmfss_manifest(alone) + "piece .\n"));
   CHECK_FALSE(parse_gmfss_manifest(text + "inconnu 1\n"));
 }
@@ -125,46 +125,46 @@ TEST_CASE("GMFSS natif : un réseau qui se tient passe, ses fautes sont refusée
   INFO((ok ? std::string() : ok.error().detail));
   CHECK(ok);
   GmfssGrid unread = small_grid();
-  unread.steps[1].from = 5;  // lit sa propre sortie
+  unread.steps[1].from = 5;  // reads its own output
   CHECK_FALSE(gmfss_grid_check(unread));
   GmfssGrid early = small_grid();
-  early.steps[0].from = 5;  // lit un tenseur pas encore écrit
+  early.steps[0].from = 5;  // reads a tensor not written yet
   CHECK_FALSE(gmfss_grid_check(early));
   GmfssGrid size = small_grid();
-  size.steps[0].conv.stride = 1;  // la sortie n'est pas à la moitié
+  size.steps[0].conv.stride = 1;  // the output is not at half
   CHECK_FALSE(gmfss_grid_check(size));
   GmfssGrid phase_skip = small_grid();
   phase_skip.steps[1].skip = 5;
   CHECK_FALSE(gmfss_grid_check(phase_skip));
   GmfssGrid channels = small_grid();
-  channels.steps[3].conv = conv(32, 3);  // 32 canaux pour un tenseur de 64
+  channels.steps[3].conv = conv(32, 3);  // 32 channels for a tensor of 64
   CHECK_FALSE(gmfss_grid_check(channels));
   CHECK_FALSE(gmfss_grid(std::vector<std::byte>(16, std::byte{0x7f})));
 }
 
 TEST_CASE("GMFSS natif : les morceaux du GridNet suivent la structure, une autre forme n'est pas coupée",
           "[onnx][gmfss]") {
-  // La descente écrit la ligne 1 ; la queue part de la montée, qui nourrit le PixelShuffle.
+  // The descent writes row 1; the tail starts from the ascent, which feeds the PixelShuffle.
   CHECK(gmfss_grid_pieces(small_grid()) ==
         std::vector<int>{1, kGmfssQueuePiece, kGmfssQueuePiece, kGmfssQueuePiece});
   GmfssGrid flat = small_grid();
-  flat.steps[2].shuffle = false;  // pas de PixelShuffle
+  flat.steps[2].shuffle = false;  // no PixelShuffle
   CHECK(gmfss_grid_pieces(flat).empty());
   GmfssGrid first = small_grid();
-  first.steps.erase(first.steps.begin(), first.steps.begin() + 2);  // le PixelShuffle en premier
+  first.steps.erase(first.steps.begin(), first.steps.begin() + 2);  // the PixelShuffle first
   CHECK(gmfss_grid_pieces(first).empty());
   GmfssGrid full = small_grid();
-  full.tensors[4].level = kGmfssFullLevel;  // une convolution avant la queue écrit au double
+  full.tensors[4].level = kGmfssFullLevel;  // a convolution before the tail writes at double
   CHECK(gmfss_grid_pieces(full).empty());
   GmfssGrid deep = small_grid();
-  deep.tensors[4].level = 3;  // une quatrième ligne
+  deep.tensors[4].level = 3;  // a fourth row
   CHECK(gmfss_grid_pieces(deep).empty());
 }
 
 TEST_CASE("GMFSS natif : l'IFNet se trouve et s'extrait dans les fusions des deux exports", "[onnx][gmfss]") {
   constexpr std::string_view kHead = "gmfss.fusionnet.residual_model_head0.1.weight";
-  // ifnet_rife.py nomme l'image « rife » ; export_gmfss.py (l'IFNet d'union dans la fusion) lui laisse le nom
-  // de son dernier nœud.
+  // ifnet_rife.py names the image "rife"; export_gmfss.py (union's IFNet in the fusion) leaves it the name of
+  // its last node.
   for (const std::string image : {"rife", "/ifnet/Add_16_output_0"}) {
     INFO(image);
     const Bytes fusion = mini_fusion(image, std::string(kHead));
@@ -178,10 +178,10 @@ TEST_CASE("GMFSS natif : l'IFNet se trouve et s'extrait dans les fusions des deu
     const auto graph = read_onnx_graph(*ifnet);
     REQUIRE(graph);
     CHECK(graph->outputs == std::vector<std::string>{image});
-    REQUIRE(graph->nodes.size() == 3);  // Sub, Mul, Add : rien du GridNet
+    REQUIRE(graph->nodes.size() == 3);  // Sub, Mul, Add: nothing of the GridNet
     CHECK(graph->nodes.back().op_type == "Add");
   }
-  // Sans GridNet d'union, ou devant une fusion de base (quatre images) : refusée, pas de fusion native.
+  // Without a union GridNet, or in front of a base fusion (four images): refused, no native fusion.
   const auto headless = gmfss_ifnet_tensor(mini_fusion("rife", "gmfss.fusionnet.autre.weight"));
   REQUIRE_FALSE(headless);
   CHECK(headless.error().code == RefusalCode::FieldMissing);
@@ -204,9 +204,9 @@ TEST_CASE("GMFSS natif : le GridNet et les quatre blocs de l'IFNet se lisent dan
     REQUIRE(grid);
     CHECK(grid->steps.size() == 2 * 21 + 3);
     CHECK(grid->tensors.back().level == kGmfssFullLevel);
-    CHECK(grid->steps[2].conv.in_slope == 0.25F);  // residual_model_head0.0 (après les deux de head1)
-    // 14 convolutions à la ligne 0, 16 à la ligne 1, 12 à la ligne 2. La queue contient le PixelShuffle et
-    // les convolutions qui l'encadrent.
+    CHECK(grid->steps[2].conv.in_slope == 0.25F);  // residual_model_head0.0 (after the two of head1)
+    // 14 convolutions in row 0, 16 in row 1, 12 in row 2. The tail contains the PixelShuffle and the
+    // convolutions around it.
     const std::vector<int> pieces = gmfss_grid_pieces(*grid);
     REQUIRE(pieces.size() == grid->steps.size());
     std::vector<int> count(kGmfssGridPieces, 0);

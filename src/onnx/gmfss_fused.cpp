@@ -22,12 +22,12 @@ namespace {
 constexpr std::string_view kHeader = "kirari-gmfss-fused";
 constexpr std::size_t kPieces = 2;
 
-// La première convolution du GridNet d'union, et le plus de nœuds entre elle et le Concat des images : le
-// PReLU que l'export décompose (Relu, Neg, Mul, Sub), un Cast au plus.
+// The first convolution of union's GridNet, and at most the nodes between it and the Concat of the images:
+// the PReLU the export decomposes (Relu, Neg, Mul, Sub), one Cast at most.
 constexpr std::string_view kHeadWeight = "gmfss.fusionnet.residual_model_head0.1.weight";
 constexpr std::size_t kHeadReach = 8;
 
-// Une ligne « clé reste » du manifeste ; rien : lue.
+// A "key rest" line of the manifest; nothing: read.
 std::optional<std::string> read_field(std::string_view key, std::string_view rest,
                                       GmfssFusedManifest& manifest, bool& header, bool& size) {
   if (key == kHeader) {
@@ -96,7 +96,7 @@ std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte
   if (head == graph->nodes.end())
     return refuse(RefusalCode::FieldMissing,
                   "GMFSS natif : pas de GridNet d'union dans la fusion (residual_model_head0 absent)");
-  // En remontant de la convolution, le premier Concat rencontré : celui des trois images.
+  // Going up from the convolution, the first Concat met: that of the three images.
   std::deque<std::string_view> pending{head->inputs[0]};
   std::set<std::string_view, std::less<>> seen;
   std::size_t reached = 0;
@@ -105,7 +105,7 @@ std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte
     pending.pop_front();
     if (!seen.insert(tensor).second) continue;
     const auto found = producer.find(tensor);
-    if (found == producer.end()) continue;  // entrée du graphe ou constante
+    if (found == producer.end()) continue;  // graph input or constant
     const OnnxFullNode& node = *found->second;
     ++reached;
     if (node.op_type == "Concat") {
@@ -143,7 +143,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
                                        height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kGmfssFusedExtension));
-  // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que l'IFNet y est.
+  // Already derived: the manifest is written last, its presence says the IFNet is there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_gmfss_manifest(*text);
         parsed && parsed->height == height && parsed->width == width && pieces_intact(dir, *parsed))
@@ -153,7 +153,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   auto ifnet = gmfss_ifnet(*bytes, height, width);
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
-  // La fusion d'abord, telle qu'elle est ; puis l'IFNet dérivé.
+  // The fusion first, as it is; then the derived IFNet.
   GmfssFusedManifest manifest{.height = height,
                               .width = width,
                               .pieces = {core::to_utf8(fusion.filename())},

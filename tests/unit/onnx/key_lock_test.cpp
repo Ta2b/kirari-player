@@ -1,5 +1,5 @@
-// Verrou de clé et messages du cache (key_lock.h, cache_io.h) : la reprise de lecture s'en sert ; le verrou
-// est essayé entre threads et entre processus.
+// Key lock and cache messages (key_lock.h, cache_io.h): the playback resume uses them; the lock is tried
+// between threads and between processes.
 #include "onnx/key_lock.h"
 
 #include <chrono>
@@ -27,7 +27,7 @@ TEST_CASE("KeyLock : exclusif entre deux ouvertures, rendu à la destruction", "
     CHECK(test::refusal(KeyLock::acquire(file, stop.get_token())) == RefusalCode::Cancelled);
   }
   CHECK(KeyLock::acquire(file, {}, LockWait::TryOnly));
-  CHECK(test::fs::exists(file));  // jamais supprimé
+  CHECK(test::fs::exists(file));  // never deleted
 }
 
 TEST_CASE("KeyLock : l'attente s'arrête au délai maximum (P2.31)", "[onnx][cache]") {
@@ -39,9 +39,9 @@ TEST_CASE("KeyLock : l'attente s'arrête au délai maximum (P2.31)", "[onnx][cac
 }
 
 #ifndef _WIN32
-// C34-08 : la purge retire un verrou orphelin pendant qu'elle le tient. Un lancement qui attendait sur
-// l'ancien fichier l'obtient ensuite ; il doit voir que ce n'est plus le verrou du chemin et prendre le
-// nouveau, sinon un troisième lancement prend le nouveau fichier et deux constructions se croient seules.
+// The purge removes an orphan lock while it holds it. A launch that was waiting on the old file gets it
+// afterwards; it must see that it is no longer the path's lock and take the new one, otherwise a third launch
+// takes the new file and two builds believe they are alone.
 TEST_CASE("KeyLock : un verrou retiré pendant l'attente est rouvert (C34-08)", "[onnx][cache]") {
   const test::TempDir dir;
   const auto file = dir / "aji-v3-x.engine.key-lock";
@@ -54,14 +54,14 @@ TEST_CASE("KeyLock : un verrou retiré pendant l'attente est rouvert (C34-08)", 
     if (got) waiter.emplace(std::move(*got));
     waiting_got = true;
   });
-  std::this_thread::sleep_for(100ms);  // le second attend, ouvert sur l'ancien fichier
-  test::fs::remove(file);              // ce que fait remove_orphan_lock, verrou tenu
+  std::this_thread::sleep_for(100ms);  // the second one waits, open on the old file
+  test::fs::remove(file);              // what remove_orphan_lock does, lock held
   purge = std::unexpected(kirari::Refusal{});
   second.join();
   REQUIRE(waiting_got);
   REQUIRE(waiter);
-  CHECK(test::fs::exists(file));  // le chemin porte le verrou du second
-  // Un troisième lancement trouve le verrou tenu : avant, il en créait un nouveau et le prenait.
+  CHECK(test::fs::exists(file));  // the path bears the second one's lock
+  // A third launch finds the lock held: before, it created a new one and took it.
   CHECK(test::refusal(KeyLock::acquire(file, {}, LockWait::TryOnly)) == RefusalCode::CacheBusy);
 }
 #endif
@@ -81,7 +81,7 @@ TEST_CASE("KeyLock : tenu par un autre processus", "[onnx][cache]") {
   REQUIRE(exit);
   CHECK(exit->code == 0);
   CHECK(busy_seen);
-  CHECK(KeyLock::acquire(file, {}, LockWait::TryOnly));  // rendu à la mort du processus
+  CHECK(KeyLock::acquire(file, {}, LockWait::TryOnly));  // released when the process dies
 }
 
 TEST_CASE("io_message : conseil selon l'erreur", "[onnx][cache]") {

@@ -1,5 +1,5 @@
-// Le masque des fenêtres décalées d'une échelle du transformeur de GMFlow, lu dans l'ONNX exporté pour
-// l'attention native (onnx/gmflow_attention_native.h, docs/engines.md).
+// The shifted-window mask of one scale of GMFlow's transformer, read in the ONNX exported for native
+// attention (onnx/gmflow_attention_native.h, docs/engines.md).
 #pragma once
 
 #include <array>
@@ -9,12 +9,12 @@
 
 namespace kirari::onnx {
 
-// Le masque de l'échelle dont les nœuds commencent par top (« /flownet/transformer/ » au huitième,
-// « /flownet/transformer_1/ » au quart) : window, les tenseurs de la fenêtre en hauteur puis en largeur ;
-// shift, ceux des décalages. Nul et value rempli (le masque entre deux régions, négatif) s'il est celui de
-// Swin : régions de l'image décalée (ligne · 3 + colonne, comptées au bord moins une fenêtre et au bord moins
-// un décalage), découpées en fenêtres, value où deux régions diffèrent, 0 où elles sont égales. Sinon ce qui
-// manque.
+// The mask of the scale whose nodes start with top ("/flownet/transformer/" at an eighth,
+// "/flownet/transformer_1/" at a quarter): window, the tensors of the window in height then in width; shift,
+// those of the shifts. Empty, with value filled in (the mask between two regions, negative), if it is Swin's:
+// regions of the shifted image (row · 3 + column, counted at the edge minus a window and at the edge minus a
+// shift), cut into windows, value where two regions differ, 0 where they are equal. Otherwise what is
+// missing.
 const char* gmflow_mask_problem(const OnnxView& g, const std::string& top,
                                 const std::array<std::string, 2>& window,
                                 const std::array<std::string, 2>& shift, float& value);
