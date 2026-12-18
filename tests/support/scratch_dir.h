@@ -1,7 +1,6 @@
-// Dossiers temporaires des tests : chacun sous un nom tiré au hasard, pour que deux tests lancés ensemble
-// (ctest -j, deux constructions sur la même machine, deux comptes qui partagent /tmp) ne se marchent pas
-// dessus, et effacé avec son contenu. Un nom fixe sous /tmp se partageait entre processus et restait
-// après le test (C1-06, C2-18, C3-07, A06-S4 S4-13).
+// Temporary folders of the tests: each under a randomly drawn name, so that two tests launched together
+// (ctest -j, two builds on the same machine, two accounts sharing /tmp) do not step on each other, and erased
+// with their content. A fixed name under /tmp was shared between processes and stayed after the test.
 #pragma once
 
 #include <cstdint>
@@ -37,8 +36,8 @@ class ScratchDir {
   std::filesystem::path path_;
 };
 
-// Le dossier temporaire du processus de test, à la place de temp_directory_path() : un par processus
-// (ctest lance chaque cas dans le sien), effacé à la sortie.
+// The test process's temporary folder, instead of temp_directory_path(): one per process (ctest launches each
+// case in its own), erased on exit.
 inline const std::filesystem::path& scratch_root() {
   static const ScratchDir root("tests");
   return root.path();

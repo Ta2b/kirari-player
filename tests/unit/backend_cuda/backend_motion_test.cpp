@@ -1,6 +1,6 @@
-// Backend CUDA chargé comme le lecteur le charge (par son chemin), sur la RTX : warp et mélange par le
-// mouvement, entrée de RIFE, mesures d'une paire, RTX HDR, et le vrai modèle SPAN d'AnimeJaNai
-// s'il est installé (lu en place, jamais copié). Sans GPU NVIDIA, chaque test se SKIP.
+// CUDA backend loaded as the player loads it (by its path), on the RTX: warp and blend by the motion, RIFE's
+// input, measurements of a pair, RTX HDR, and AnimeJaNai's real SPAN model if it is installed (read in place,
+// never copied). Without an NVIDIA GPU, each test SKIPs.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -40,9 +40,8 @@ namespace {
 using namespace kirari;
 using namespace kirari::test;
 
-// Mouvement dans des plans pw × ph, image dans la fenêtre area ; images 1,5 fois plus grandes
-// (mouvement estimé à 720p, warp à 1080p). tolerance : l'écart admis à la référence, pour warp_blend
-// et warp_blend_poses.
+// Motion in pw × ph planes, image in the area window; images 1.5 times larger (motion estimated at 720p, warp
+// at 1080p). tolerance: the accepted difference from the reference, for warp_blend and warp_blend_poses.
 struct WarpCase {
   int pw = 0;
   int ph = 0;
@@ -50,9 +49,10 @@ struct WarpCase {
   int h = 0;
   kernels::Window area;
   double tolerance = 0.0;
-  double max_nmse = 1e-5;  // parité du nœud (node_parity.h)
-  // Non nul : le warp avec poses (instant des poses au flot, interpolé entre les points du mouvement) se juge
-  // à ce seuil de NMSE plutôt qu'au plus grand écart, qui se concentre sur les bords de mouvement du dessin.
+  double max_nmse = 1e-5;  // the node's parity (node_parity.h)
+  // Non-zero: the warp with poses (pose instant from the flow, interpolated between the motion's points) is
+  // judged at this NMSE threshold rather than at the largest difference, which concentrates on the drawing's
+  // motion edges.
   double poses_max_nmse = 0.0;
   std::uint32_t trials = 0;  // BackendInit::trials
 };
@@ -118,7 +118,7 @@ void check_warp(const WarpCase& wc) {
   upload(tflow->tensor(), flow);
   upload(tmask->tensor(), mask);
   const gpu::Motion gm{.flow = tflow->tensor(), .mask = tmask->tensor(), .area = area};
-  // Les images lues en bilinéaire, puis en Catmull-Rom (Motion::warp), contre la même référence.
+  // The images read bilinearly, then by Catmull-Rom (Motion::warp), against the same reference.
   for (const kernels::RifeWarp warp : {kernels::RifeWarp::Bilinear, kernels::RifeWarp::CatmullRom}) {
     for (const float t : {0.5F, 0.25F, 0.75F}) {
       CAPTURE(t, static_cast<int>(warp));
@@ -147,7 +147,7 @@ void check_warp(const WarpCase& wc) {
           wanted, wc.max_nmse);
     }
   }
-  // Garder les poses : la paire précédente bougeait à 30 % (valeurs FP16 exactes), puis était tenue.
+  // Keep the poses: the previous pair moved at 30 % (exact FP16 values), then was held.
   kernels::ref::Motion before = motion;
   std::vector<float> before_flow(flow.size());
   for (std::size_t i = 0; i < flow.size(); ++i) before_flow[i] = q(0.3F * flow[i]);
@@ -191,7 +191,7 @@ void check_warp(const WarpCase& wc) {
   const auto want_max = kernels::ref::flow_max(motion);
   REQUIRE(want_max);
   CHECK(*max == *want_max);
-  // Un instant hors de ]0, 1[ et un mouvement mal formé sont refusés par leur nom.
+  // An instant outside ]0, 1[ and a malformed motion are refused by name.
   CHECK(loaded.backend->kernels()
             ->warp_blend(ta->tensor(), tb->tensor(), gm, 1.0F, out->tensor())
             .error()
@@ -209,8 +209,8 @@ void check_warp(const WarpCase& wc) {
 TEST_CASE("Backend CUDA : warp et mélange par le mouvement, contre la référence",
           "[backend_cuda][cuda][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // Largeurs de 80 et 120 octets, hors du pas de 32 des objets texture : la lecture exacte, à
-  // l'arrondi FP16 de la sortie près.
+  // Widths of 80 and 120 bytes, off the 32-byte pitch of texture objects: the exact read, up to the output's
+  // FP16 rounding.
   check_warp({.pw = 40,
               .ph = 32,
               .w = 60,
@@ -221,7 +221,7 @@ TEST_CASE("Backend CUDA : warp et mélange par le mouvement, contre la référen
 
 TEST_CASE("Backend CUDA : warp exact aux largeurs de 128 et 192 octets (C01-01)", "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // Largeurs de 128 et 192 octets : la lecture reste exacte, à l'arrondi FP16 de la sortie près.
+  // Widths of 128 and 192 bytes: the read stays exact, up to the output's FP16 rounding.
   check_warp({.pw = 64,
               .ph = 48,
               .w = 96,
@@ -230,8 +230,9 @@ TEST_CASE("Backend CUDA : warp exact aux largeurs de 128 et 192 octets (C01-01)"
               .tolerance = 2e-3});
 }
 
-// L'instant des poses au flot (kTrialPoseField, le défaut du lecteur) : calculé aux points du mouvement puis
-// interpolé ; le warp sans poses ne change pas, le warp avec poses reste près de la référence exacte.
+// The pose instant from the flow (kTrialPoseField, the player's default): computed at the motion's points
+// then interpolated; the warp without poses does not change, the warp with poses stays close to the exact
+// reference.
 TEST_CASE("Backend CUDA : warp avec l'instant des poses au flot, près de la référence",
           "[backend_cuda][cuda][pose_field][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
@@ -241,7 +242,8 @@ TEST_CASE("Backend CUDA : warp avec l'instant des poses au flot, près de la ré
               .h = 48,
               .area = {.x = 0, .y = 4, .width = 40, .height = 24},
               .tolerance = 2e-3,
-              .poses_max_nmse = 1e-2,  // mesuré 3,8e-3 au pire sur ce dessin (65,5 dB au pire sur les clips)
+              .poses_max_nmse = 1e-2,  // measured 3.8e-3 at worst on this drawing (65.5 dB at worst on the
+                                       // clips)
               .trials = gpu::kTrialPoseField});
 }
 
@@ -249,7 +251,7 @@ TEST_CASE("Backend CUDA : entrée de RIFE, 11 plans remplis, puis recadrage de l
           "[backend_cuda][cuda][rife]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 64;
-  constexpr int h = 36;  // rempli à 64 : 14 lignes au-dessus (nombre pair), 14 en dessous
+  constexpr int h = 36;  // padded to 64: 14 rows above (even number), 14 below
   const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
   REQUIRE(g.padded_height == 64);
   REQUIRE(g.top == 14);
@@ -279,15 +281,15 @@ TEST_CASE("Backend CUDA : entrée de RIFE, 11 plans remplis, puis recadrage de l
   const float tol = 1e-3F;
   CHECK(std::fabs(plane(0, 5, g.top + 3) - va[static_cast<std::size_t>(3 * w + 5)]) < tol);
   CHECK(std::fabs(plane(5, 7, g.top) - vb[static_cast<std::size_t>(2 * h * w + 7)]) < tol);
-  CHECK(plane(1, 5, 0) == 0.0F);       // noir de studio au-dessus
-  CHECK(plane(4, 5, ph - 1) == 0.0F);  // et en dessous
+  CHECK(plane(1, 5, 0) == 0.0F);       // studio black above
+  CHECK(plane(4, 5, ph - 1) == 0.0F);  // and below
   CHECK(std::fabs(plane(6, 9, 9) - 0.25F) < tol);
   CHECK(std::fabs(plane(7, 0, 0) - kernels::rife_mesh(0, pw)) < tol);
   CHECK(std::fabs(plane(8, 0, ph - 1) - kernels::rife_mesh(ph - 1, ph)) < tol);
   CHECK(std::fabs(plane(9, 3, 3) - kernels::rife_mesh_step(pw)) < 1e-4F);
   CHECK(std::fabs(plane(10, 3, 3) - kernels::rife_mesh_step(ph)) < 1e-4F);
 
-  // Recadrage : les plans 0 à 2 de l'entrée redonnent a, au bit près.
+  // Cropping: planes 0 to 2 of the input give back a, to the bit.
   auto rgb = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, ph, pw}});
   REQUIRE(rgb);
   REQUIRE(cudaMemcpy(reinterpret_cast<void*>((*rgb)->tensor().handle),
@@ -301,7 +303,7 @@ TEST_CASE("Backend CUDA : entrée de RIFE, 11 plans remplis, puis recadrage de l
   }
   CHECK(worst == 0.0);
 
-  // Refus nommés : instant hors de ]0, 1[, tailles qui ne vont pas ensemble.
+  // Named refusals: instant outside ]0, 1[, sizes that do not go together.
   CHECK(loaded.backend->kernels()
             ->rife_input((*a)->tensor(), (*b)->tensor(), 1.0F, (*input)->tensor())
             .error()
@@ -341,7 +343,7 @@ TEST_CASE("Backend CUDA : réduction Area de moitié, celle de l'échelle par pa
     }
   }
   CHECK(worst < 1e-3);
-  // Agrandir n'est pas une réduction Area : refusé ; réduire en Spline36 non plus.
+  // Enlarging is not an Area reduction: refused; reducing in Spline36 neither.
   CHECK_FALSE(
       loaded.backend->kernels()->resample((*half)->tensor(), kernels::Filter::Area, (*full)->tensor()));
   CHECK_FALSE(
@@ -351,7 +353,7 @@ TEST_CASE("Backend CUDA : réduction Area de moitié, celle de l'échelle par pa
 TEST_CASE("Backend CUDA : agrandissement Spline36, celui de l'image du milieu de GMFSS",
           "[backend_cuda][cuda][gmfss]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  constexpr int w = 40;  // 40x24 vers 60x36 : le rapport 1,5 de 720p à 1080p
+  constexpr int w = 40;  // 40x24 to 60x36: the 1.5 ratio from 720p to 1080p
   constexpr int h = 24;
   constexpr int ow = 60;
   constexpr int oh = 36;
@@ -383,7 +385,7 @@ TEST_CASE("Backend CUDA : agrandissement Spline36, celui de l'image du milieu de
       worst = std::max(worst, static_cast<double>(std::fabs(out - expected)));
     }
   }
-  CHECK(worst < 2e-3);  // FP16 en sortie, poids float d'un seul passage au lieu de deux
+  CHECK(worst < 2e-3);  // FP16 output, float weights in a single pass instead of two
 }
 
 TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[backend_cuda][cuda][rife]") {
@@ -405,7 +407,7 @@ TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[
   CHECK(same->worst_block == 0);
   CHECK_FALSE(kernels::is_scene_cut(same->scene_score));
 
-  // Le bloc 32 × 32 en haut à gauche plus clair de 0,25 en R, G et B : luma +0,25.
+  // The top-left 32 × 32 block brighter by 0.25 in R, G and B: luma +0.25.
   std::vector<float> lit = gray;
   for (int c = 0; c < 3; ++c) {
     for (int y = 0; y < 32; ++y) {
@@ -417,13 +419,13 @@ TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[
   REQUIRE(moved);
   CHECK_FALSE(moved->identical);
   CHECK(moved->worst_block == static_cast<std::uint32_t>(0.25F * 219.0F * 256.0F));
-  // Le score de coupe divise par l'aire de la source, w × h (Q6), plus par l'aire remplie de RIFE.
+  // The cut score divides by the source's area, w × h, no longer by RIFE's filled area.
   const double area = static_cast<double>(w) * static_cast<double>(h);
   const double expected = 32.0 * 32.0 * 0.25 * (219.0 / 255.0) / area;
   CHECK(std::fabs(moved->scene_score - expected) < 1e-4);
 
-  // C03-02 : une source en plage pleine, où ΔY = 1 couvre les 255 codes : le score de coupe suit la plage,
-  // comme le pire bloc, au lieu de rester au pas 219/255.
+  // A full-range source, where ΔY = 1 covers the 255 codes: the cut score follows the range, like the worst
+  // block, instead of staying at the 219/255 step.
   kernels::YuvImage image(kernels::Format::Nv12, w, h, 128, 128, 128);
   auto ingested = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
   REQUIRE(ingested);
@@ -438,9 +440,9 @@ TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[
   CHECK(std::fabs(full->scene_score - expected_full) < 1e-4);
 }
 
-// Un dessin d'anime : dégradés lents, aplats clairs proches du blanc, traits noirs d'un point et un
-// motif différent par canal. Une permutation des canaux, un dépliage ×2 décalé d'un point ou un
-// débordement FP16 sur les aplats clairs ne passent plus (B40-03).
+// An anime drawing: slow gradients, bright flat areas close to white, one-point black lines and a different
+// pattern per channel. A permutation of the channels, a ×2 unshuffle shifted by one point or an FP16 overflow
+// on the bright flat areas no longer pass.
 float drawn(int c, int x, int y, int w, int h) {
   const bool line = x % 23 == 7 || y % 19 == 5 || (x + 2 * y) % 41 == 0;
   if (line) return 0.04F;
@@ -462,7 +464,7 @@ TEST_CASE("Backend CUDA : le vrai SPAN d'AnimeJaNai en FP16 natif face à l'inte
   gpu::Progress progress;
   const auto sha256 = onnx::sha256_file(model);
   REQUIRE(sha256);
-  // Le paquet que le lecteur tire du modèle (span_variants.cpp) : les poids tels quels, en FP16.
+  // The package the player draws from the model (span_variants.cpp): the weights as they are, in FP16.
   auto package = gpu::span_fp8::package_from_onnx_file(model);
   REQUIRE(package);
   package->fp16 = true;
@@ -484,7 +486,7 @@ TEST_CASE("Backend CUDA : le vrai SPAN d'AnimeJaNai en FP16 natif face à l'inte
   REQUIRE(input);
   REQUIRE(output);
 
-  // L'entrée arrondie en FP16 une fois : les noyaux et l'interpréteur lisent les mêmes valeurs.
+  // The input rounded to FP16 once: the kernels and the interpreter read the same values.
   std::vector<std::uint16_t> halves(static_cast<std::size_t>(3 * w * h));
   kirari::lower::Value value{.type = kirari::lower::DataType::F16, .dims = {1, 3, h, w}};
   value.f.resize(halves.size());
@@ -504,7 +506,7 @@ TEST_CASE("Backend CUDA : le vrai SPAN d'AnimeJaNai en FP16 natif face à l'inte
   REQUIRE(loaded.backend->enqueue(**engine, inputs, outputs));
   const auto got = download((*output)->tensor());
 
-  // Référence : le même ONNX dans l'interpréteur CPU de l'IR, en FP32.
+  // Reference: the same ONNX in the IR's CPU interpreter, in FP32.
   auto graph = kirari::lower::load_onnx_file(model);
   REQUIRE(graph);
   REQUIRE(graph->inputs.size() == 1);
@@ -517,7 +519,7 @@ TEST_CASE("Backend CUDA : le vrai SPAN d'AnimeJaNai en FP16 natif face à l'inte
   REQUIRE(want.dims == kirari::lower::Dims{1, 3, 2 * h, 2 * w});
   REQUIRE(got.size() == want.f.size());
 
-  // Par canal : PSNR sur [0, 1] et écart le plus grand.
+  // Per channel: PSNR over [0, 1] and largest difference.
   const std::size_t plane = static_cast<std::size_t>(4 * w * h);
   for (std::size_t c = 0; c < 3; ++c) {
     double squares = 0.0;

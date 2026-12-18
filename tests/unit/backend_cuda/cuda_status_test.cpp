@@ -9,13 +9,13 @@ TEST_CASE("CUDA : une erreur collante est un appareil perdu, les autres un appel
   CHECK(sticky(cudaErrorIllegalAddress));
   CHECK(sticky(cudaErrorLaunchFailure));
   CHECK(sticky(cudaErrorLaunchTimeout));
-  // A01-01 : TDR de Windows, Xid 79.
+  // Windows TDR, Xid 79.
   CHECK(sticky(cudaErrorUnknown));
   CHECK(sticky(cudaErrorDevicesUnavailable));
   CHECK(sticky(cudaErrorExternalDevice));
   CHECK(cuda_refusal(cudaErrorUnknown, "cudaStreamQuery").code == RefusalCode::DeviceLost);
   CHECK(lost_refusal(cudaErrorInvalidValue, "cudaStreamQuery").code == RefusalCode::DeviceLost);
-  // A31-08 : la mémoire vidéo pleine a sa phrase.
+  // Full video memory has its own sentence.
   CHECK(cuda_refusal(cudaErrorMemoryAllocation, "cudaMalloc").code == RefusalCode::GpuMemoryExhausted);
   CHECK_FALSE(sticky(cudaSuccess));
   CHECK_FALSE(sticky(cudaErrorMemoryAllocation));
@@ -24,8 +24,8 @@ TEST_CASE("CUDA : une erreur collante est un appareil perdu, les autres un appel
   CHECK(cuda_refusal(cudaErrorInvalidValue, "cudaGraphLaunch").code == RefusalCode::VendorCallFailed);
 }
 
-// Sans pilote, cudaGetLastError peut rendre l'échec d'initialisation du runtime : ce cas reste aux postes
-// CUDA.
+// Without a driver, cudaGetLastError may return the runtime's initialization failure: this case stays on CUDA
+// machines.
 TEST_CASE("CUDA : aucune erreur en attente dans un processus neuf", "[backend_cuda][cuda]") {
   CHECK(clear_error() == cudaSuccess);
 }

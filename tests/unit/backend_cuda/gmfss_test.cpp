@@ -1,6 +1,6 @@
-// GMFSS Fortuna Union par le backend CUDA (gpu/kernel_ops.h) contre kernels/ref : l'entrée de la paire et
-// le softmax splatting par additions atomiques CUDA, sur sa grille avec couverture, et la composition à la
-// taille de travail. Sans GPU NVIDIA, le test se SKIP.
+// GMFSS Fortuna Union through the CUDA backend (gpu/kernel_ops.h) against kernels/ref: the pair's input and
+// softmax splatting by CUDA atomic additions, on its grid with coverage, and composition at the work size.
+// Without an NVIDIA GPU, the test SKIPs.
 #include "kernels/ref/gmfss.h"
 
 #include <algorithm>
@@ -32,7 +32,7 @@ namespace k = kirari::kernels;
 constexpr int kW = 40;
 constexpr int kH = 24;
 
-// Des plans dans [lo, hi], déjà arrondis en FP16 comme le tenseur les garde.
+// Planes in [lo, hi], already rounded to FP16 as the tensor keeps them.
 std::vector<k::PlaneF> planes(int count, int seed, float lo, float hi, int w = kW, int h = kH) {
   std::vector<k::PlaneF> out;
   for (int c = 0; c < count; ++c) {
@@ -55,8 +55,8 @@ std::vector<float> flat(const std::vector<k::PlaneF>& planes) {
   return out;
 }
 
-// Seuil de parité des noyaux GMFSS contre la référence CPU (node_parity.h).
-constexpr double kGmfssNmse = 5e-7;  // mesuré au plus 3,4e-8 (RTX 4070 Ti)
+// Parity threshold of the GMFSS kernels against the CPU reference (node_parity.h).
+constexpr double kGmfssNmse = 5e-7;  // measured at most 3.4e-8 (RTX 4070 Ti)
 
 float worst_of(const std::vector<float>& got, const std::vector<float>& expected) {
   REQUIRE(got.size() == expected.size());
@@ -96,7 +96,7 @@ TEST_CASE("GMFSS : normalisation des splats directement dans les canaux par pixe
   };
   auto* scratch = reinterpret_cast<float*>(sums->tensor().handle + sums->tensor().offset);
   const auto run = [&](const gpu::Tensor& output, int pixel_stride) {
-    const int stage = 4;  // la deuxième étape commence dans un groupe de huit canaux
+    const int stage = 4;  // the second step starts within a group of eight channels
     for (int first = 0; first < channels; first += stage) {
       const std::size_t from = static_cast<std::size_t>(first) * plane;
       const std::size_t to = pixel_stride < 0    ? dst_channel * plane
@@ -172,7 +172,7 @@ TEST_CASE("Backend CUDA : un grand splat conserve ses plans", "[backend_cuda][cu
   }
   {
     std::vector<float> flow(kPlane * k::kGmfssMotionChannels, 0.0F);
-    std::fill_n(flow.begin(), kPlane, 1.0F);  // une seule contribution par destination, décalée à droite
+    std::fill_n(flow.begin(), kPlane, 1.0F);  // a single contribution per destination, shifted right
     upload(motion->tensor(), flow);
   }
   const std::array jobs{gpu::KernelOps::SplatJob{
@@ -260,14 +260,14 @@ TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempl
     REQUIRE(t);
     return std::move(*t);
   };
-  // ±6 px : les contributions restent dans la fenêtre partagée de leur tuile. De −14 à 22 px : la fenêtre
-  // suit le déplacement moyen de la tuile, les écarts au-delà de sa marge vont directement aux sommes
-  // globales, et une partie sort de l'image.
+  // ±6 px: the contributions stay in their tile's shared window. From −14 to 22 px: the window follows the
+  // tile's mean displacement, the deviations beyond its margin go directly to the global sums, and part of
+  // them leaves the image.
   for (const auto& [lo, hi] : {std::pair{-6.0F, 6.0F}, std::pair{-14.0F, 22.0F}}) {
     CAPTURE(lo, hi);
     constexpr float t = 0.3F;
-    // Deux côtés, trois sources de plans différents (19 : deux groupes, le second incomplet), la dernière
-    // écrite dans une tranche d'un tenseur plus grand (l'image du niveau 1 dans warped{k}_1).
+    // Two sides, three sources with different plane counts (19: two groups, the second incomplete), the last
+    // written into a slice of a larger tensor (the level-1 image in warped{k}_1).
     constexpr std::array channels{19, 7, 3};
     std::vector<std::vector<k::PlaneF>> sources;
     std::vector<k::ref::SplatMotion> motions;
@@ -287,7 +287,7 @@ TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempl
         upload(tensors[n - 3]->tensor(), flat(sources.back()));
         upload(tensors[n - 2]->tensor(),
                flat(std::vector<k::PlaneF>(motions.back().planes.begin(), motions.back().planes.end())));
-        gpu::Tensor out = tensors[n - 1]->tensor();  // plans 2 à c + 1
+        gpu::Tensor out = tensors[n - 1]->tensor();  // planes 2 to c + 1
         out.shape.dims[1] = c;
         out.offset += 2U * kW * kH * sizeof(std::uint16_t);
         jobs.push_back({.source = tensors[n - 3]->tensor(),
@@ -308,14 +308,14 @@ TEST_CASE("Backend CUDA : les splats d'un instant en un passage, l'instant rempl
       const std::vector<float> whole = download(tensors[3 * j + 2]->tensor());
       const std::size_t plane = static_cast<std::size_t>(kW) * kH;
       const std::vector<float> got(whole.begin() + static_cast<std::ptrdiff_t>(2 * plane), whole.end());
-      // Seul l'ordre des additions change les arrondis (atomiques, fenêtre partagée puis globale), puis le
-      // FP16 de la sortie.
+      // Only the order of the additions changes the roundings (atomics, shared then global window), then the
+      // output's FP16.
       CHECK(worst_of(got, flat(*want)) <= k::tolerance::kRgbF16);
       check_node("gmfss.splat", got, flat(*want), kGmfssNmse);
     }
     if (lo < 0.0F && hi > 10.0F) {
-      // L'instant dans la mémoire d'un splat, trop de splats, une sortie qui est une entrée, un instant hors
-      // de [0, 1] : le lot entier est refusé.
+      // The instant inside a splat's memory, too many splats, an output that is an input, an instant outside
+      // [0, 1]: the whole batch is refused.
       const auto shared = ops.soft_splat_fill(jobs, jobs[1].source, t);
       REQUIRE_FALSE(shared);
       CHECK(shared.error().code == RefusalCode::ShapeInvalid);
@@ -360,7 +360,7 @@ TEST_CASE("Backend CUDA : l'entrée de la paire de GMFSS, a puis b dans leur fen
     const k::PlaneF& source = c < 3 ? pa[static_cast<std::size_t>(c)] : pb[static_cast<std::size_t>(c - 3)];
     for (int y = 0; y < g.padded_height; ++y) {
       for (int x = 0; x < g.padded_width; ++x) {
-        // Le bord recopie le pixel le plus proche de l'image.
+        // The border copies the image's nearest pixel.
         const float want = source.at(std::clamp(x - g.left, 0, w - 1), std::clamp(y - g.top, 0, h - 1));
         const float value = got[static_cast<std::size_t>(c) * plane +
                                 static_cast<std::size_t>(y) * static_cast<std::size_t>(g.padded_width) +

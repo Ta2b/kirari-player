@@ -1,5 +1,5 @@
-// Le backend CUDA chargé par son chemin (dlopen, LoadLibrary), comme le lecteur le charge, et
-// l'aller-retour des tenseurs FP16 avec l'hôte : partagés par les tests du backend.
+// The CUDA backend loaded by its path (dlopen, LoadLibrary), as the player loads it, and the round trip of
+// FP16 tensors with the host: shared by the backend tests.
 #pragma once
 
 #include <cstdint>
@@ -16,7 +16,8 @@
 
 namespace kirari::test {
 
-// Une variable de banc KIRARI_AB_ posée le temps d'un test (le backend la lit à sa création), puis retirée.
+// A KIRARI_AB_ bench variable set for the duration of a test (the backend reads it at its creation), then
+// removed.
 struct BenchVariable {
   const char* name;
   BenchVariable(const char* variable, const char* value) : name(variable) {
@@ -37,8 +38,8 @@ struct BenchVariable {
   }
 };
 
-// Dans backend_fixture.cpp : <windows.h> y reste, ses macros (small, near, far…) hors des tests. path : la
-// bibliothèque à charger, le module CUDA par défaut (le module Vulkan pour la parité croisée).
+// In backend_fixture.cpp: <windows.h> stays there, its macros (small, near, far…) out of the tests. path: the
+// library to load, the CUDA module by default (the Vulkan module for the cross parity).
 void* open_backend_library(const char* path = KIRARI_BACKEND_CUDA);
 void close_backend_library(void* handle);
 void* backend_symbol(void* handle, const char* name);
@@ -60,7 +61,7 @@ struct Library {
 inline bool has_cuda() {
   int count = 0;
   if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) return false;
-  // Un test de noyau direct peut initialiser le contexte avant le premier moteur.
+  // A direct kernel test may initialize the context before the first engine.
   REQUIRE(cudaSetDeviceFlags(cudaDeviceScheduleBlockingSync) == cudaSuccess);
   return true;
 }
@@ -71,8 +72,8 @@ struct Loaded {
   Refusal refusal{};
   std::filesystem::path cache;
 
-  // trials : BackendInit::trials ; dir : le dossier des moteurs et des verdicts (un dossier neuf refait le
-  // réglage des noyaux natifs) ; module : la bibliothèque du backend.
+  // trials: BackendInit::trials; dir: the folder of the engines and verdicts (a new folder redoes the native
+  // kernels' tuning); module: the backend's library.
   explicit Loaded(std::uint32_t trials = 0,
                   std::filesystem::path dir = std::filesystem::path(KIRARI_TEST_CACHE_DIR),
                   const char* module = KIRARI_BACKEND_CUDA)
@@ -90,7 +91,7 @@ struct Loaded {
   }
 };
 
-// Plans RGB FP16 du tenseur, relus sur l'hôte.
+// RGB FP16 planes of the tensor, read back on the host.
 inline std::vector<float> download(const gpu::Tensor& tensor) {
   std::size_t count = 1;
   for (const auto d : tensor.shape.dims) count *= static_cast<std::size_t>(d);
@@ -103,10 +104,10 @@ inline std::vector<float> download(const gpu::Tensor& tensor) {
   return out;
 }
 
-// Un tenseur FP16 rempli depuis l'hôte, plan après plan. Depuis une mémoire paginable, cudaMemcpy rend la
-// main dès la copie vers le tampon de transfert, avant la fin du DMA ; le flux du backend, non bloquant, ne
-// l'attend pas : sans la synchronisation, son noyau suivant peut lire l'ancien contenu (cause probable de
-// l'écart de 0,06 du warp avec --warp-l2, au premier instant après l'envoi du flot de la paire précédente).
+// An FP16 tensor filled from the host, plane after plane. From pageable memory, cudaMemcpy returns as soon as
+// the copy to the staging buffer is done, before the DMA ends; the backend's non-blocking stream does not
+// wait for it: without the synchronization, its next kernel may read the old content (probable cause of the
+// warp's 0.06 difference with --warp-l2, at the first instant after uploading the previous pair's flow).
 inline void upload(const gpu::Tensor& tensor, const std::vector<float>& values) {
   std::vector<std::uint16_t> half(values.size());
   for (std::size_t i = 0; i < values.size(); ++i) half[i] = kernels::ref::float_to_half(values[i]);

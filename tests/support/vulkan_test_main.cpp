@@ -1,7 +1,6 @@
-// main des exécutables de tests qui créent un appareil Vulkan : Catch2, puis les erreurs de la
-// couche de validation notées pendant les tests (vulkan_validation.h), qui font échouer
-// l'exécutable même quand chaque test a passé. CTest lance un test par exécution : l'échec porte
-// le nom du test.
+// main of the test executables that create a Vulkan device: Catch2, then the validation layer errors recorded
+// during the tests (vulkan_validation.h), which make the executable fail even when each test passed. CTest
+// launches one test per run: the failure carries the test's name.
 #include <cstdio>
 #include <string>
 #include <vector>

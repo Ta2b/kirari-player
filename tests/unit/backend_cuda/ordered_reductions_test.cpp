@@ -1,8 +1,8 @@
-// L'essai KIRARI_AB_ORDERED_REDUCTIONS=1 (variable de banc, trial_options.h) : la mesure de la paire
-// (pair_diff) et l'analyse du grade (frame_stats) rejouées sur la même entrée rendent les mêmes bits d'une
-// fois à l'autre, et ne s'écartent des sommes par atomiques que d'un arrondi : en double pour la paire
-// (relatif 1e-12 au plus, attendu vers 1e-16), en float pour l'analyse (relatif 1e-5 au plus, attendu vers
-// 1e-7). Sans GPU NVIDIA : SKIP.
+// The KIRARI_AB_ORDERED_REDUCTIONS=1 trial (bench variable, trial_options.h): the pair measurement
+// (pair_diff) and the grade analysis (frame_stats) replayed on the same input give the same bits from one run
+// to the next, and only differ from the sums by atomics by a rounding: in double for the pair (relative 1e-12
+// at most, expected around 1e-16), in float for the analysis (relative 1e-5 at most, expected around 1e-7).
+// Without an NVIDIA GPU: SKIP.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -27,7 +27,7 @@ namespace k = kirari::kernels;
 
 constexpr int kW = 1920, kH = 1080;
 
-// Un dégradé coloré, avec un grain qui donne à chaque bloc une somme différente.
+// A coloured gradient, with a grain that gives each block a different sum.
 std::vector<float> picture(float phase) {
   std::vector<float> planes(static_cast<std::size_t>(3 * kW * kH));
   for (int c = 0; c < 3; ++c)

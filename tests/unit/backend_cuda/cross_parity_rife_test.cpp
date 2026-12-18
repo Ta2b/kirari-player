@@ -1,9 +1,9 @@
-// La parité croisée de RIFE (4.25, 4.22 lite) et de DistilDRBA (cross_parity.h) : le même ONNX coupé en
-// moteur fusionné (manifestes « .rifefused », « .drbafused »), que les deux backends construisent et
-// chargent, puis mené comme l'étage gpu le mène (chain/run/upscale_motion.cpp, upscale_drba.cpp) : rife_input
-// depuis les images de travail, une passe du moteur, puis l'image recadrée (rife_crop) ou, en variante
-// mouvement, le warp et le mélange des deux images à l'instant (warp_blend). Test caché, sur la carte NVIDIA
-// et les modèles du lecteur : kirari_backend_cuda_tests "[.parite_croisee]".
+// The cross parity of RIFE (4.25, 4.22 lite) and DistilDRBA (cross_parity.h): the same ONNX split into a
+// fused engine (".rifefused", ".drbafused" manifests), which both backends build and load, then run as the
+// gpu stage runs it (chain/run/upscale_motion.cpp, upscale_drba.cpp): rife_input from the work images, one
+// pass of the engine, then the cropped image (rife_crop) or, in the motion variant, the warp and blend of the
+// two images at the instant (warp_blend). Hidden test, on the NVIDIA card and the player's models:
+// kirari_backend_cuda_tests "[.parite_croisee]".
 #include <array>
 #include <filesystem>
 #include <format>
@@ -24,10 +24,10 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Les instants mesurés : un de chaque côté du milieu (DistilDRBA change d'image centrale à ½).
+// The measured instants: one on each side of the middle (DistilDRBA changes its central image at ½).
 constexpr std::array<float, 2> kInstants{0.25F, 0.75F};
 
-// Les images de travail de la scène, dans des tenseurs du backend.
+// The scene's work images, in backend tensors.
 std::vector<std::unique_ptr<gpu::TensorBuffer>> scene(gpu::Backend& backend, int count) {
   std::vector<std::unique_ptr<gpu::TensorBuffer>> frames;
   for (int i = 0; i < count; ++i) {
@@ -37,10 +37,10 @@ std::vector<std::unique_ptr<gpu::TensorBuffer>> scene(gpu::Backend& backend, int
   return frames;
 }
 
-// La sortie d'une passe, prise comme l'étage la prend : l'image remplie recadrée, ou le mouvement appliqué
-// aux images a et b à l'instant t (lu tel quel : estimé à l'instant de la sortie).
+// The output of a pass, taken as the stage takes it: the padded image cropped, or the motion applied to
+// images a and b at instant t (read as is: estimated at the output's instant).
 struct Outputs {
-  std::unique_ptr<gpu::TensorBuffer> image;  // remplie, 1 × 3 × ph × pw ; nulle en variante mouvement
+  std::unique_ptr<gpu::TensorBuffer> image;  // padded, 1 × 3 × ph × pw; null in the motion variant
   std::unique_ptr<gpu::TensorBuffer> flow;   // 1 × 4 × ph × pw
   std::unique_ptr<gpu::TensorBuffer> mask;   // 1 × 1 × ph × pw
   std::vector<gpu::Tensor> tensors;
@@ -80,7 +80,7 @@ kernels::RgbImage finish(gpu::Backend& backend, const Outputs& out, const kernel
 
 // --- RIFE ---
 
-// RIFE fusionné d'un côté : une passe par instant de kInstants sur la paire (0, 1).
+// Fused RIFE on one side: one pass per instant of kInstants on the pair (0, 1).
 std::vector<kernels::RgbImage> rife_side(Side side, const fs::path& onnx, bool motion) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
@@ -130,8 +130,8 @@ void rife_parity(const std::string& file, const std::string& network, bool motio
 
 // --- DistilDRBA ---
 
-// DistilDRBA fusionné d'un côté sur les images 0 à 3, a = 1 et b = 2 : avant ½, centré sur a (img0 = l'image
-// d'avant) ; à partir de ½, centré sur b (img2 = l'image d'après).
+// Fused DistilDRBA on one side over images 0 to 3, a = 1 and b = 2: before ½, centred on a (img0 = the image
+// before); from ½ on, centred on b (img2 = the image after).
 std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool motion) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
@@ -167,7 +167,7 @@ std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool m
     const auto ran = backend.enqueue(*engine, inputs, outputs);
     INFO((ran ? "" : ran.error().detail));
     REQUIRE(ran);
-    // Le warp lit l'image du centre puis celle du côté choisi : b puis a à partir de ½ (upscale_drba.cpp).
+    // The warp reads the centre image then that of the chosen side: b then a from ½ on (upscale_drba.cpp).
     results.push_back(call.on_b ? finish(backend, out, g, b, a, 1.0F - t) : finish(backend, out, g, a, b, t));
   }
   backend.use_lane(gpu::Lane::Upscale);

@@ -1,6 +1,5 @@
-// Un paquet « .span8 » de la forme du vrai, rempli de valeurs régulières : pour les tests sans modèle (C02-09
-// : il vivait dans le module du produit, gpu/span_fp8/package.h). En-tête seul, inclus par chemin relatif
-// depuis tests/unit/<module>/ et tests/fuzz/.
+// A ".span8" package with the shape of the real one, filled with regular values: for the tests without a
+// model. Header only, included by relative path from tests/unit/<module>/ and tests/fuzz/.
 #pragma once
 
 #include <cstddef>
@@ -10,8 +9,8 @@
 
 namespace kirari::gpu::span_fp8::testing {
 
-// Poids en FP16 tous égaux (0x211E : 0,01 en demi-précision ; la valeur exacte n'importe pas aux tests,
-// seulement qu'elle soit finie) quand fill est positif, nuls sinon ; biais à fill.
+// FP16 weights all equal (0x211E: 0.01 in half precision; the exact value does not matter to the tests, only
+// that it is finite) when fill is positive, zero otherwise; biases at fill.
 inline Conv filled(std::size_t weights, std::size_t bias, float fill) {
   Conv conv;
   conv.weights.assign(weights, fill > 0.0F ? std::uint16_t{0x211E} : std::uint16_t{0});

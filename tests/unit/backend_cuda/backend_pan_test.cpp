@@ -1,7 +1,7 @@
-// Mouvement d'ensemble du warp par le backend CUDA (pan_global et warp_pixel de warp.cu) contre
-// kernels/ref ; puis l'essai KIRARI_AB_WARP_PAN_ONCE=1 (variable de banc), qui garde l'estimation de la paire
-// d'un warp à l'autre : mêmes images au bit près, y compris après une image b réécrite. Sans GPU NVIDIA, le
-// test se SKIP.
+// Global motion of the warp by the CUDA backend (pan_global and warp_pixel of warp.cu) against kernels/ref;
+// then the KIRARI_AB_WARP_PAN_ONCE=1 trial (bench variable), which keeps the pair's estimate from one warp to
+// the next: the same images to the bit, including after an image b is rewritten. Without an NVIDIA GPU, the
+// test SKIPs.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -35,8 +35,8 @@ std::vector<float> planes_of(const kernels::RgbImage& image) {
   return v;
 }
 
-// Trois warps sur la paire (a, b), puis b réécrite par le backend (write_tensor) et trois autres : les six
-// sorties bout à bout.
+// Three warps on the pair (a, b), then b rewritten by the backend (write_tensor) and three more: the six
+// outputs end to end.
 std::vector<float> pan_sequence(bool once) {
   const BenchVariable variable("KIRARI_AB_WARP_PAN_ONCE", once ? "1" : "0");
   Loaded loaded;
@@ -67,7 +67,7 @@ std::vector<float> pan_sequence(bool once) {
     }
   };
   warps();
-  // Un autre décalage : une estimation gardée de la première paire se verrait.
+  // Another shift: an estimate kept from the first pair would show.
   const std::vector<float> moved = planes_of(pan_image(kW, kH, -2.0F * kPanDx, 3.0F * kPanDy));
   std::vector<std::uint16_t> half(moved.size());
   for (std::size_t i = 0; i < moved.size(); ++i) half[i] = kernels::ref::float_to_half(moved[i]);
@@ -116,7 +116,7 @@ TEST_CASE("Backend CUDA : warp avec le mouvement d'ensemble, contre la référen
   upload(tb->tensor(), planar(b));
   for (const bool blind : {true, false}) {
     INFO("flot " << (blind ? "nul" : "exact"));
-    // Flot nul (RIFE aveugle) ou égal au mouvement d'ensemble au milieu ; valeurs exactes en FP16.
+    // Zero flow (blind RIFE) or equal to the global motion in the middle; exact values in FP16.
     const float hx = blind ? 0.0F : q(kPanDx / 2);
     const float hy = blind ? 0.0F : q(kPanDy / 2);
     kernels::ref::Motion motion = pan_motion(w, h, -hx, -hy, hx, hy);
@@ -127,7 +127,7 @@ TEST_CASE("Backend CUDA : warp avec le mouvement d'ensemble, contre la référen
                           motion.flow[static_cast<std::size_t>(c)].at(0, 0));
     upload(tflow->tensor(), flow);
     upload(tmask->tensor(), std::vector<float>(static_cast<std::size_t>(w * h), 0.5F));
-    // at_instant : le flot est celui de t (DistilDRBA, RIFE direct), le mouvement d'ensemble suit t.
+    // at_instant: the flow is t's (DistilDRBA, direct RIFE), the global motion follows t.
     for (const bool at : {false, true}) {
       motion.at_instant = at;
       const gpu::Motion gm{.flow = tflow->tensor(),
@@ -165,7 +165,7 @@ TEST_CASE(
   const std::vector<float> each = pan_sequence(false);
   const std::vector<float> once = pan_sequence(true);
   REQUIRE(each.size() == once.size());
-  // La seconde paire bouge autrement que la première : la comparaison voit une estimation périmée.
+  // The second pair moves differently from the first: the comparison sees an expired estimate.
   const std::size_t half = each.size() / 2;
   CHECK_FALSE(std::equal(each.begin(), each.begin() + static_cast<std::ptrdiff_t>(half),
                          each.begin() + static_cast<std::ptrdiff_t>(half)));

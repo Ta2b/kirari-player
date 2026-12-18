@@ -1,9 +1,9 @@
-// La parité croisée de TemporalFix (cross_parity.h) : le même ONNX coupé en encodeur et fenêtre fusionnés
-// (manifestes « .tfixfused »), que les deux backends construisent et chargent, puis mené comme la chaîne le
-// mène (app/play/live/chain_temporal.cpp, chain/run/upscale_temporal.cpp) : l'encodeur sur chacune des sept
-// images de travail, puis la fenêtre sur les sept images et leurs encodages, l'image du milieu stabilisée en
-// sortie. Le réseau à la taille de travail, puis à la demi-taille. Test caché, sur la carte NVIDIA et les
-// modèles du lecteur : kirari_backend_cuda_tests "[.parite_croisee]".
+// The cross parity of TemporalFix (cross_parity.h): the same ONNX split into a fused encoder and window
+// (".tfixfused" manifests), which both backends build and load, then run as the chain runs it
+// (app/play/live/chain_temporal.cpp, chain/run/upscale_temporal.cpp): the encoder on each of the seven work
+// images, then the window over the seven images and their encodings, the middle image stabilized at the
+// output. The network at the work size, then at half size. Hidden test, on the NVIDIA card and the player's
+// models: kirari_backend_cuda_tests "[.parite_croisee]".
 #include <array>
 #include <cstddef>
 #include <filesystem>
@@ -51,7 +51,7 @@ kernels::RgbImage tfix_side(Side side, const fs::path& onnx, bool half) {
     CHECK(window->input_names()[k] == onnx::frame_input_name("input", static_cast<int>(k)));
     CHECK(window->input_names()[kFrames + k] == onnx::feature_input_name("features", static_cast<int>(k)));
   }
-  // Les images de la fenêtre et leurs encodages, rangés comme la chaîne les garde (tfix_packed_planes).
+  // The window's images and their encodings, stored as the chain keeps them (tfix_packed_planes).
   const int packed_planes = kernels::tfix_packed_planes(net_height, net_width, half);
   std::vector<std::unique_ptr<gpu::TensorBuffer>> frames;
   std::vector<std::unique_ptr<gpu::TensorBuffer>> packed;
@@ -92,7 +92,7 @@ void tfix_parity(const std::string& file, const std::string& strength) {
 
 }  // namespace
 
-// Les trois forces du menu (chain/run/temporal_fix.h).
+// The menu's three strengths (chain/run/temporal_fix.h).
 TEST_CASE("Parité croisée : TemporalFix fusionné, CUDA contre la référence Vulkan",
           "[.parite_croisee][backend_cuda][cuda][parite]") {
   SECTION("Light") {

@@ -1,6 +1,5 @@
-// Les images des tests du backend CUDA : une image NV12 dans la mémoire CUDA, comme NVDEC la
-// livre, une rampe RGB, et la DecodedFrame qui les porte. Partagées par backend_test.cpp et
-// backend_motion_test.cpp.
+// The images of the CUDA backend tests: an NV12 image in CUDA memory, as NVDEC delivers it, an RGB ramp, and
+// the DecodedFrame that carries them. Shared by backend_test.cpp and backend_motion_test.cpp.
 #pragma once
 
 #include <cstddef>
@@ -18,7 +17,7 @@
 
 namespace kirari::test {
 
-// Image NV12 dans la mémoire CUDA, comme NVDEC la livre (plans à pas de ligne).
+// NV12 image in CUDA memory, as NVDEC delivers it (planes with a row pitch).
 class CudaNv12 final : public FrameData {
  public:
   CudaNv12(const kernels::YuvImage& image) {
@@ -59,8 +58,8 @@ class CudaNv12 final : public FrameData {
   std::size_t chroma_pitch_ = 0;
 };
 
-// Image YUV en mémoire hôte, comme le décodage logiciel la rend : trois plans (YUV planaire 4:2:0, 4:2:2
-// ou 4:4:4) ou deux (NV12, P010, P016), échantillons de 8 ou 16 bits, lignes à marge.
+// YUV image in host memory, as software decoding returns it: three planes (planar YUV 4:2:0, 4:2:2 or 4:4:4)
+// or two (NV12, P010, P016), 8- or 16-bit samples, rows with a margin.
 class HostYuv final : public FrameData {
  public:
   explicit HostYuv(const kernels::YuvImage& image) {
@@ -73,7 +72,7 @@ class HostYuv final : public FrameData {
       add(image.v);
       return;
     }
-    // Entrelacée : Cb et Cr alternent sur une ligne de chroma.
+    // Interleaved: Cb and Cr alternate on a chroma row.
     const auto cw = static_cast<std::size_t>(image.u.width);
     const auto ch = static_cast<std::size_t>(image.u.height);
     strides_.push_back(2 * cw * sample_ + 32);
@@ -86,7 +85,7 @@ class HostYuv final : public FrameData {
       }
     }
   }
-  // Trois plans de 16 bits donnés tels quels : le 4:2:2 (chroma à demi-largeur), que YuvImage ne porte pas.
+  // Three 16-bit planes given as they are: 4:2:2 (chroma at half width), which YuvImage does not carry.
   HostYuv(const kernels::PlaneU16& y, const kernels::PlaneU16& u, const kernels::PlaneU16& v) {
     sample_ = 2;
     planes_ = 3;
@@ -127,7 +126,7 @@ class HostYuv final : public FrameData {
   std::vector<std::size_t> strides_;
 };
 
-// Image RGB w × h : plan c, pixel (x, y) à 0,1 × (c + 1) + 0,001 × (x + y).
+// RGB image w × h: plane c, pixel (x, y) at 0.1 × (c + 1) + 0.001 × (x + y).
 inline std::vector<float> ramp(int w, int h) {
   std::vector<float> v(static_cast<std::size_t>(3 * w * h));
   for (int c = 0; c < 3; ++c) {

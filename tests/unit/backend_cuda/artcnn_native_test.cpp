@@ -1,7 +1,7 @@
-// ArtCNN natif (nets/artcnn) dans le backend CUDA : les deux ArtCNN livrés (tools/upscale/models), passés
-// en copie « .artcnn » comme le lecteur les passe, se construisent sans trtexec, se chargent (l'essai contre
-// le processeur compris) et rendent l'image de l'interpréteur de l'IR sur le graphe tel quel ; un fichier qui
-// n'est pas ArtCNN est refusé à la construction. Sans GPU NVIDIA, SKIP.
+// Native ArtCNN (nets/artcnn) in the CUDA backend: the two shipped ArtCNNs (tools/upscale/models), passed as
+// an ".artcnn" copy as the player passes them, build without an external builder, load (the check against the
+// processor included) and return the image of the IR interpreter on the graph as is; a file that is not
+// ArtCNN is refused at build time. Without an NVIDIA GPU, SKIP.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -47,7 +47,7 @@ gpu::ShapeSet fixed(int h, int w) {
   return {.min = shape, .opt = shape, .max = shape};
 }
 
-// Aplats, dégradé et traits, arrondis en FP16 comme l'entrée du réseau.
+// Flat areas, gradient and lines, rounded to FP16 like the network's input.
 std::vector<float> drawing(int h, int w) {
   std::vector<float> rgb(static_cast<std::size_t>(3 * h * w));
   for (int c = 0; c < 3; ++c)
@@ -83,7 +83,7 @@ TEST_CASE("Backend CUDA : ArtCNN natif rend l'image du graphe livré, sans trtex
   REQUIRE(loaded.backend != nullptr);
   const Scratch scratch;
   gpu::Progress progress;
-  // 18 × 26 : moins qu'une découpe d'essai ; 72 × 120 : au-delà, et la largeur n'est pas un multiple de 32.
+  // 18 × 26: less than a check crop; 72 × 120: beyond it, and the width is not a multiple of 32.
   for (const char* file : {"2x_ArtCNN_C4F32_rgb_fp16.onnx", "2x_ArtCNN_C4F16_rgb_fp16.onnx"}) {
     const fs::path onnx = fs::path(KIRARI_ARTCNN_MODEL_DIR) / file;
     const fs::path copy = scratch.root / fs::path(file).replace_extension(".artcnn");

@@ -1,7 +1,6 @@
-// TemporalFix Strong natif : les mêmes fenêtres à des adresses rotatives, après
-// un changement de voie et à contenu modifié à la même adresse, rendent chaque
-// fois la même image. Interface publique uniquement, sans forcer la capture ou
-// le rejeu.
+// Native TemporalFix Strong: the same windows at rotating addresses, after a lane change and with modified
+// content at the same address, give the same image each time. Public interface only, without forcing the
+// capture or the replay.
 #include "kernels/spec/tfix_fused.h"
 
 #include <algorithm>
@@ -27,7 +26,7 @@ namespace {
 namespace fs = std::filesystem;
 using Halves = std::vector<std::uint16_t>;
 constexpr int kH = 48,
-              kW = 64;  // taille du réseau, pas celle de l'image en demi-taille
+              kW = 64;  // size of the network, not that of the image at half size
 constexpr std::size_t kFrames = kernels::kTfixFrames;
 constexpr std::size_t kPool = kFrames + 2;
 constexpr std::uint16_t kPoison = 0xFFFFU;
@@ -63,8 +62,7 @@ void finite_packed(const Halves& values, bool half) {
     REQUIRE(offset + n <= values.size());
     finite(std::span(values).subspan(offset, n));
   };
-  // Ne pas lire de valeur dans le padding entre les régions : il n'est pas
-  // spécifié.
+  // Do not read any value in the padding between the regions: it is not specified.
   if (half) check(layout.image, kernels::TfixDims{kernels::kTfixImage, kH, kW}.elements());
   check(layout.traits, kernels::TfixDims{kernels::kTfixTraits, kH, kW}.elements());
   for (int l = 0; l < kernels::kTfixLevels; ++l)
@@ -160,9 +158,8 @@ void run_windows(const fs::path& model, bool half) {
   };
   for (std::size_t i = 0; i < kPool; ++i) encode_frame(i);
 
-  // Répéter chaque état plusieurs fois avec des sorties rotatives et deux
-  // voies. Le backend choisit lui-même le lancement direct, la capture ou le
-  // rejeu ; les sorties sont observables.
+  // Repeat each state several times with rotating outputs and two lanes. The backend chooses by itself the
+  // direct launch, the capture or the replay; the outputs are observable.
   std::array<Halves, 4> seen;
   for (std::size_t pass = 0; pass < 18U; ++pass) {
     INFO("fenêtre " << pass);
