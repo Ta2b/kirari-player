@@ -228,28 +228,28 @@ std::string describe(const DeviceCaps& caps) {
   // without another line saying so.
   std::string matrices;
   if (f.cooperative_matrix) {
-    matrices = ", matrices coopératives activées";
+    matrices = ", cooperative matrices enabled";
   } else if (caps.cooperative_matrix) {
-    matrices = ", matrices coopératives présentes mais NON activées sur ce VkDevice";
+    matrices = ", cooperative matrices present but NOT enabled on this VkDevice";
   }
-  if (f.vulkan_memory_model) matrices += ", modèle mémoire Vulkan";
+  if (f.vulkan_memory_model) matrices += ", Vulkan memory model";
   // shaderIntegerDotProduct enabled: the condition of the dot4_int8 variant (--vk-int8-dot4) that the log
   // lets one check on the card.
   if (f.integer_dot_product)
-    matrices += caps.int_dot4_accelerated ? ", produits dot4 INT8 accélérés" : ", produits dot4 INT8 lents";
-  if (f.mixed_float_dot) matrices += ", produits float16 par paires (VALVE)";
+    matrices += caps.int_dot4_accelerated ? ", accelerated INT8 dot4 products" : ", slow INT8 dot4 products";
+  if (f.mixed_float_dot) matrices += ", paired float16 products (VALVE)";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
-      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, sous-groupes de {}, push {} o, groupe {} "
+      "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "
       "invocations, "
-      "partagée {} o, tampon {} o{}",
+      "shared {} B, buffer {} B{}",
       caps.device_name, caps.driver_name, caps.driver_info, version_text(caps.api_version),
       uuid_text(caps.uuid), caps.pci ? std::format(", PCI {}", pci_text(*caps.pci)) : std::string{},
-      flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "stockage 16 bits"),
+      flag(f.timeline_semaphore, "timeline"), flag(f.storage_buffer_16bit, "16-bit storage"),
       flag(f.shader_float16, "fp16"), flag(f.shader_int16, "int16"), flag(f.shader_int8, "int8"),
-      flag(f.subgroup_size_control, "contrôle des sous-groupes"),
-      flag(f.compute_full_subgroups, "sous-groupes pleins"), caps.subgroup_size, caps.max_push_constants,
-      caps.max_workgroup_invocations, caps.max_shared_memory, caps.max_storage_buffer_range, matrices);
+      flag(f.subgroup_size_control, "subgroup control"), flag(f.compute_full_subgroups, "full subgroups"),
+      caps.subgroup_size, caps.max_push_constants, caps.max_workgroup_invocations, caps.max_shared_memory,
+      caps.max_storage_buffer_range, matrices);
 }
 
 }  // namespace kirari::gpu::vk

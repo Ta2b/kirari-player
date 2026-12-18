@@ -116,7 +116,7 @@ class Net final : public GmflowMlpNet {
 
   bool build(const GmflowMlp& mlp, std::string& error, bool fast) {
     if (!fits(mlp)) {
-      error = "MLP de GMFlow : 128 canaux, couche cachée par 64 et poids à leur taille attendus";
+      error = "GMFlow MLP: 128 channels, hidden layer by 64 and weights at their size expected";
       return false;
     }
     hidden_ = mlp.hidden;
@@ -194,7 +194,7 @@ class Net final : public GmflowMlpNet {
     const int smem = paired_ ? gm::Block<4>::kWideSmemBytes
                              : (warps_ == 8 ? gm::Block<8>::kSmemBytes : gm::Block<4>::kSmemBytes);
     if (smem > std::max(optin, kDefaultSmem)) {
-      error = "MLP de GMFlow : la carte n'a pas la mémoire partagée de ce bloc";
+      error = "GMFlow MLP: the card lacks the shared memory of this block";
       return false;
     }
     // Fast where its shape exists (Ada, slices grouped by two); elsewhere the ordinary shape, without
@@ -270,7 +270,7 @@ class Net final : public GmflowMlpNet {
   static bool sent(cudaError_t result, std::string& error) {
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
-    error = std::string("MLP de GMFlow : ") + cudaGetErrorString(result);
+    error = std::string("GMFlow MLP: ") + cudaGetErrorString(result);
     return false;
   }
 
@@ -313,7 +313,7 @@ class Net final : public GmflowMlpNet {
 std::unique_ptr<GmflowMlpNet> GmflowMlpNet::create(const onnx::GmflowMlp& mlp, long max_tokens,
                                                    GmflowMlpBlock block, std::string& error, bool fast) {
   if (max_tokens < 1) {
-    error = "MLP de GMFlow : au moins un jeton";
+    error = "GMFlow MLP: at least one token";
     return nullptr;
   }
   auto net = std::make_unique<Net>(block, max_tokens);

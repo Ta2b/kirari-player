@@ -72,13 +72,13 @@ class Net final : public RifeNativeNet {
     layer.cin = pad16(conv.cin);
     layer.in_ld = image ? 0 : at.in_ld;
     if (!image && layer.cin != at.in_ld) {
-      error = "couche " + std::to_string(i) + " : " + std::to_string(conv.cin) + " canaux pour un pas de " +
+      error = "layer " + std::to_string(i) + ": " + std::to_string(conv.cin) + " channels for a stride of " +
               std::to_string(at.in_ld);
       return false;
     }
     // The image kernel samples at stride 2: a first layer with another stride would come out wrong.
     if (image && (conv.cin != 3 || conv.stride != 2 || conv.transposed)) {
-      error = "première couche de l'encodeur : convolution de pas 2 sur 3 canaux attendue";
+      error = "first encoder layer: stride-2 convolution over 3 channels expected";
       return false;
     }
     layer.ih = at.ih;
@@ -110,11 +110,11 @@ class Net final : public RifeNativeNet {
       const Tuning tuning{.piece = index, .layer = static_cast<int>(i), .bench = bench, .tuned = tuned};
       if (!build(conv, layer, last, dense, error) || !tune(tuning, conv, dense, layer, error) ||
           !ends(layer, dense, at, i == 0, last, error)) {
-        error = "couche " + std::to_string(i) + " : " + error;
+        error = "layer " + std::to_string(i) + ": " + error;
         return false;
       }
       if (last && (2 * layer.oh != at.out_h || 2 * layer.ow != at.out_w)) {
-        error = "taille de sortie de la transposée";
+        error = "output size of the transposed one";
         return false;
       }
       at.ih = layer.oh;
@@ -182,25 +182,24 @@ class Net final : public RifeNativeNet {
     if (i < 0 || i >= layers(piece)) return "?";
     const Layer& l = pieces_[static_cast<std::size_t>(piece)][static_cast<std::size_t>(i)];
     if (l.glue != nullptr && glues(piece - first_block_))
-      return "3×3 pas 2 " + std::to_string(l.cin) + "→" + std::to_string(l.cout) + " sur " +
+      return "3×3 stride 2 " + std::to_string(l.cin) + "→" + std::to_string(l.cout) + " at " +
              std::to_string(l.ow) + "×" + std::to_string(l.oh) +
-             ", entrée calculée à la volée (colle), tranche 16, tuile " + std::to_string(l.cout) +
-             (l.stage_motion ? ", 16 colonnes, flot et warp séparés dans la tuile" : ", 1 ligne par warp") +
-             ", sommes " + rn::sums_name(l.sums);
-    const std::string end =
-        l.finish != nullptr ? ", fin fondue possible (première tuile de 32 seulement)" : "";
-    static constexpr const char* kKinds[] = {"3×3", "3×3 pas 2", "image 3×3 pas 2", "transposée",
-                                             "transposée en plans"};
+             ", input computed on the fly (glue), slice 16, tile " + std::to_string(l.cout) +
+             (l.stage_motion ? ", 16 columns, flow and warp separate in the tile" : ", 1 row per warp") +
+             ", sums " + rn::sums_name(l.sums);
+    const std::string end = l.finish != nullptr ? ", fused end possible (first tile of 32 only)" : "";
+    static constexpr const char* kKinds[] = {"3×3", "3×3 stride 2", "frame 3×3 stride 2", "transposed",
+                                             "transposed in planes"};
     return std::string(kKinds[static_cast<int>(l.kind)]) + " " + std::to_string(l.cin) + "→" +
-           std::to_string(l.cout) + " sur " + std::to_string(l.ow) + "×" + std::to_string(l.oh) +
-           ", tranche " + std::to_string(l.cfg.kc) + ", tuile " + std::to_string(l.cfg.ct) + ", " +
-           std::to_string(l.cfg.rows) + (l.cfg.rows > 1 ? " lignes" : " ligne") + " par warp, K en " +
-           std::to_string(l.cfg.ksplit) + (l.cfg.ahead ? ", poids à l'avance" : "") +
-           (l.cfg.bands > 0 ? ", flux jusqu'à " + std::to_string(l.cfg.bands) + " bandes par bloc" : "") +
-           (l.cfg.compact_encoder ? ", encodeur compact" : "") +
-           (l.cfg.resident_residual ? ", résiduel en mémoire partagée" : "") + ", sommes " +
+           std::to_string(l.cout) + " at " + std::to_string(l.ow) + "×" + std::to_string(l.oh) + ", slice " +
+           std::to_string(l.cfg.kc) + ", tile " + std::to_string(l.cfg.ct) + ", " +
+           std::to_string(l.cfg.rows) + (l.cfg.rows > 1 ? " rows" : " row") + " per warp, K in " +
+           std::to_string(l.cfg.ksplit) + (l.cfg.ahead ? ", weights ahead" : "") +
+           (l.cfg.bands > 0 ? ", stream up to " + std::to_string(l.cfg.bands) + " bands per block" : "") +
+           (l.cfg.compact_encoder ? ", compact encoder" : "") +
+           (l.cfg.resident_residual ? ", residual in shared memory" : "") + ", sums " +
            rn::sums_name(l.sums) +
-           (l.rejected > 0 ? ", " + std::to_string(l.rejected) + " formes écartées (sortie différente)"
+           (l.rejected > 0 ? ", " + std::to_string(l.rejected) + " shapes set aside (different output)"
                            : "") +
            end;
   }
@@ -209,7 +208,7 @@ class Net final : public RifeNativeNet {
   // Bias and slope uploaded, weights in FP16; the output's dimensions.
   bool build(const RifeNativeConv& conv, Layer& layer, bool last, rn::Dense& dense, std::string& error) {
     if (layer.kind == Kind::kPlanes4 && conv.cout != 4) {
-      error = "transposée de l'encodeur : 4 canaux attendus";
+      error = "encoder's transposed one: 4 channels expected";
       return false;
     }
     layer.residual = !conv.scale.empty();
@@ -236,7 +235,7 @@ class Net final : public RifeNativeNet {
   static bool sent(cudaError_t result, std::string& error) {
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
-    error = std::string("poids du RIFE natif : ") + cudaGetErrorString(result);
+    error = std::string("native RIFE weights: ") + cudaGetErrorString(result);
     return false;
   }
 
@@ -397,7 +396,7 @@ class Net final : public RifeNativeNet {
     if (const auto restored = restore_tuned(at, dense, layer, extent, error)) return *restored;
     if (!autotune_) {
       if (!shape(layer, reference)) {
-        error = "pas de forme de référence";
+        error = "no reference shape";
         return false;
       }
       return upload_weights(layer.w, dense, reference.ct, error);
@@ -409,7 +408,7 @@ class Net final : public RifeNativeNet {
       return pack.as<void>();
     };
     if (!shape(layer, reference)) {
-      error = "pas de forme de référence";
+      error = "no reference shape";
       return false;
     }
     const void* w = packed(16);
@@ -439,7 +438,7 @@ class Net final : public RifeNativeNet {
       }
     }
     if (fastest == std::numeric_limits<float>::infinity() || !shape(layer, best)) {
-      error = "aucun noyau ne fait la couche " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
+      error = "no kernel does the layer " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
       return false;
     }
     try_resident(*at.bench, layer, packed(best.ct), fastest, best);
@@ -528,14 +527,14 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
                                                            std::string& error, bool autotune) {
   // Two stride-2 convolutions per block, then a stride-2 ConvTranspose.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0) {
-    error = "taille IFNet attendue : multiples de 32";
+    error = "expected IFNet size: multiples of 32";
     return nullptr;
   }
   std::optional<rn::Bench> bench;
   if (autotune) {
     bench.emplace(stream);
     if (!bench->ready()) {
-      error = "événements CUDA du réglage IFNet";
+      error = "CUDA events of the IFNet tuning";
       return nullptr;
     }
   }
@@ -545,7 +544,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
   for (std::size_t k = 0; k < pieces.size(); ++k) {
     const int d = kIfnetScales[k];
     if (pieces[k].empty()) {
-      error = "bloc IFNet vide";
+      error = "empty IFNet block";
       return nullptr;
     }
     const Entry at{.ih = height / d,
@@ -555,7 +554,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
                    .out_w = width / (2 * d),
                    .glue_scales = {}};
     if (!net->plan(pieces[k], at, bench ? &*bench : nullptr, tuned, error)) {
-      error = "bloc IFNet " + std::to_string(k) + " : " + error;
+      error = "IFNet block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
   }
@@ -568,7 +567,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
                                                           cudaStream_t stream, std::string& error) {
   rn::Bench bench(stream);
   if (!bench.ready()) {
-    error = "événements CUDA du réglage";
+    error = "CUDA events of the tuning";
     return nullptr;
   }
   // FP32 sums everywhere, like the kernels dedicated to 1920×1088: the model is fast, its precision is not
@@ -585,13 +584,13 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
                       .glue_scales = {},
                       .phase_output = true};
   if (!net->plan(pieces[0], encoder, &bench, tuned, error)) {
-    error = "encodeur DistilDRBA : " + error;
+    error = "DistilDRBA encoder: " + error;
     return nullptr;
   }
   for (std::size_t k = 0; k < x_sizes.size(); ++k) {
     const RifeNativePiece& piece = pieces[k + 1];
     if (piece.empty()) {
-      error = "bloc DistilDRBA vide";
+      error = "empty DistilDRBA block";
       return nullptr;
     }
     const Entry at{.ih = x_sizes[k][0],
@@ -602,7 +601,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
                    .encoder = false,
                    .glue_scales = {}};
     if (!net->plan(piece, at, &bench, tuned, error)) {
-      error = "bloc DistilDRBA " + std::to_string(k) + " : " + error;
+      error = "DistilDRBA block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
   }
@@ -620,12 +619,12 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
                                                      std::vector<RifeNativeTuned>& tuned, std::string& error,
                                                      bool autotune) {
   if (pieces.size() != reduce.size() + 1 || pieces.empty()) {
-    error = "un encodeur et un morceau par bloc attendus";
+    error = "one encoder and one piece per block expected";
     return nullptr;
   }
   rn::Bench bench(stream);
   if (!bench.ready()) {
-    error = "événements CUDA du réglage";
+    error = "CUDA events of the tuning";
     return nullptr;
   }
   const bool direct_lite_1080 =
@@ -639,7 +638,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
                     .encoder = true,
                     .glue_scales = {}};
   if (!net->plan(pieces[0], image, &bench, tuned, error)) {
-    error = "encodeur : " + error;
+    error = "encoder: " + error;
     return nullptr;
   }
   for (std::size_t k = 0; k < reduce.size(); ++k) {
@@ -660,14 +659,14 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
       at.glue_reduce = d;
     }
     if (!net->plan(pieces[k + 1], at, &bench, tuned, error)) {
-      error = "bloc " + std::to_string(k) + " : " + error;
+      error = "block " + std::to_string(k) + ": " + error;
       return nullptr;
     }
   }
   // The uploads on stream finished before another lane (playback) launches the network.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("chargement : ") + cudaGetErrorString(result);
+    error = std::string("loading: ") + cudaGetErrorString(result);
     return nullptr;
   }
   return net;

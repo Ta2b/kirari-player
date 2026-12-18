@@ -40,15 +40,15 @@ std::expected<void, Refusal> check_warp_target(const Tensor& a, const Tensor& b,
   if (!fp16_planes(a, 3) || a.shape.dims != b.shape.dims || b.type != TensorType::F16 || b.handle == 0 ||
       (out != nullptr &&
        (a.shape.dims != out->shape.dims || out->type != TensorType::F16 || out->handle == 0))) {
-    return refuse(RefusalCode::ShapeInvalid, "warp_blend : trois images RGB FP16 de même taille attendues");
+    return refuse(RefusalCode::ShapeInvalid, "warp_blend: three RGB FP16 frames of the same size expected");
   }
   if (out == nullptr && !ring_fits(ring, a)) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  std::format("warp_blend_ring : slot de la taille des images {}x{} attendu", width_of(a),
-                              height_of(a)));
+    return refuse(
+        RefusalCode::ShapeInvalid,
+        std::format("warp_blend_ring: slot of the frames' size {}x{} expected", width_of(a), height_of(a)));
   }
   if (!(t > 0.0F && t < 1.0F))
-    return refuse(RefusalCode::FieldOutOfRange, std::format("warp_blend : instant {}", t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("warp_blend: instant {}", t));
   return {};
 }
 
@@ -56,14 +56,13 @@ std::expected<void, Refusal> check_motion(const Motion& motion) {
   if (!fp16_planes(motion.flow, 4) || !fp16_planes(motion.mask, 1) ||
       motion.flow.shape.dims[2] != motion.mask.shape.dims[2] ||
       motion.flow.shape.dims[3] != motion.mask.shape.dims[3]) {
-    return refuse(RefusalCode::ShapeInvalid,
-                  "mouvement : flot FP16 1×4 et masque 1×1 de même taille attendus");
+    return refuse(RefusalCode::ShapeInvalid, "motion: FP16 1×4 flow and 1×1 mask of the same size expected");
   }
   const kernels::Window& w = motion.area;
   if (w.x < 0 || w.y < 0 || w.width < 1 || w.height < 1 || w.width > width_of(motion.flow) - w.x ||
       w.height > height_of(motion.flow) - w.y) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("mouvement : fenêtre {}x{} en ({}, {}) hors des plans {}x{}", w.width, w.height,
+                  std::format("motion: window {}x{} at ({}, {}) outside the planes {}x{}", w.width, w.height,
                               w.x, w.y, width_of(motion.flow), height_of(motion.flow)));
   }
   return {};
@@ -76,7 +75,7 @@ std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* 
   if (previous->flow.shape.dims != motion.flow.shape.dims || previous->area.x != motion.area.x ||
       previous->area.y != motion.area.y || previous->area.width != motion.area.width ||
       previous->area.height != motion.area.height) {
-    return refuse(RefusalCode::ShapeInvalid, "warp_blend_poses : mouvements de deux paires différents");
+    return refuse(RefusalCode::ShapeInvalid, "warp_blend_poses: motions of two different pairs");
   }
   return {};
 }
@@ -129,11 +128,11 @@ std::expected<bool, Refusal> CudaBackend::alloc_warp_pack() {
   const auto result = cudaMallocAsync(&warp_rgb_memory_, 2 * kPackedPixels * sizeof(uint2), stream_);
   if (result == cudaErrorMemoryAllocation) {
     const auto pending = clear_error();
-    if (pending != cudaSuccess) return std::unexpected(lost_refusal(pending, "warp RGBA : allocation"));
+    if (pending != cudaSuccess) return std::unexpected(lost_refusal(pending, "RGBA warp: allocation"));
     packed_warp_ = false;
     return false;
   }
-  if (auto ok = cuda_check(result, "warp RGBA : allocation"); !ok) return std::unexpected(ok.error());
+  if (auto ok = cuda_check(result, "RGBA warp: allocation"); !ok) return std::unexpected(ok.error());
   warp_rgb_stream_ = stream_;
   return true;
 }
@@ -164,7 +163,7 @@ std::expected<bool, Refusal> CudaBackend::pack_warp_sources(const Tensor& a, con
     return static_cast<uint2*>(warp_rgb_memory_) + slot * kPackedPixels;
   };
   if (warp_rgb_sources_[slots[0]] != sources[0] || warp_rgb_sources_[slots[1]] != sources[1]) {
-    GpuTiming& timing = stage("Rangement RVB du warp");
+    GpuTiming& timing = stage("RGB layout of the warp");
     timing.begin(stream_);
     cudaError_t result = cudaSuccess;
     for (std::size_t i = 0; i < slots.size(); ++i) {
@@ -176,7 +175,7 @@ std::expected<bool, Refusal> CudaBackend::pack_warp_sources(const Tensor& a, con
       kept = sources[i];
     }
     timing.end(stream_);
-    if (auto ok = cuda_check(result, "warp RGBA : rangement"); !ok) return std::unexpected(ok.error());
+    if (auto ok = cuda_check(result, "RGBA warp: layout"); !ok) return std::unexpected(ok.error());
   }
   p.a = address(slots[0]);
   p.b = address(slots[1]);
@@ -222,7 +221,7 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   }
   const auto packed = pack_warp_sources(a, b, out, params);
   if (!packed) return std::unexpected(packed.error());
-  return launch_into(target, "warp et mélange", [&](RingSurface surface) {
+  return launch_into(target, "warp and blend", [&](RingSurface surface) {
     WarpBlendParams into = params;
     into.surface = surface;
     return launch_warp(into, *packed);
@@ -321,7 +320,7 @@ std::expected<std::uint64_t, Refusal> CudaBackend::flow_max_start(const Motion& 
 std::expected<float, Refusal> CudaBackend::flow_max_take(std::uint64_t ticket) {
   FlowRead& slot = flow_reads_[ticket % flow_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket)
-    return refuse(RefusalCode::SequenceOrder, std::format("flow_max_take : ticket {} périmé", ticket));
+    return refuse(RefusalCode::SequenceOrder, std::format("flow_max_take: ticket {} stale", ticket));
   // Intended host wait: relaunching RIFE at the other instants depends on this maximum.
   if (auto ok = wait_event(slot.done); !ok) return std::unexpected(std::move(ok.error()));
   slot.ticket = 0;

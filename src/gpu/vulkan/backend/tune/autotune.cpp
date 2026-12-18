@@ -276,7 +276,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   const std::span<const KernelChoice> all = candidates;
   const std::vector<KernelChoice> kept = gated(options_, candidates);
   if (!kept.empty()) candidates = kept;
-  if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "aucun candidat"});
+  if (candidates.empty()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "no candidate"});
   if (candidates.size() == 1) return candidates.front();
   const std::uint64_t signature = layer_signature(graph, node);
   // The card and the driver's name, not its version: a driver update re-measures nothing. The version of the
@@ -318,8 +318,8 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     }
     if (std::ranges::contains(tables_.own->entries, signature, &PresetEntry::signature))
       decisions_.push_back(
-          std::format("couche {} ({:016x}) : aucun rang de la table ne sert ici (variante "
-                      "retirée, inéligible, discordante ou hors de la porte stricte), repli",
+          std::format("layer {} ({:016x}): no row of the table serves here (variant "
+                      "retired, ineligible, mismatching or outside the strict gate), fallback",
                       node, signature));
   }
   // The neighbouring table, deduced from another family: its reduced precision ranks are not taken again
@@ -390,7 +390,7 @@ std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
   bool direct_reference = false;  // the reference comes from the direct kernel, not from a single variant
   const TunerOptions probe{.warmup = options_.warmup, .passes = 1, .repeats = 1};
   for (const KernelChoice& c : order) {
-    if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
+    if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner stopped"});
     auto m = timed(graph, node, c, probe);
     if (!m) {
       last_error = m.error();
@@ -403,7 +403,7 @@ std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
       ++rejected_;
       last_error =
           Refusal{RefusalCode::InputMismatch,
-                  std::format("{} {} : sortie discordante du noyau direct", c.variant, tuning_text(c))};
+                  std::format("{} {}: mismatching output from the direct kernel", c.variant, tuning_text(c))};
       continue;
     }
     // Returned, not emptied: clear(), like "= {}" (assignment of an empty initializer_list), keeps the
@@ -413,14 +413,14 @@ std::expected<std::vector<Measured>, Refusal> Autotuner::probe_candidates(
     probes.push_back(std::move(*m));
   }
   if (probes.empty()) {
-    return std::unexpected(last_error.value_or(Refusal{RefusalCode::InputMismatch, "aucun candidat mesuré"}));
+    return std::unexpected(last_error.value_or(Refusal{RefusalCode::InputMismatch, "no candidate measured"}));
   }
   // Direct kernel failing: a single variant is checked by nothing. Two that agree are needed.
   if (!direct_reference && probes.size() < 2) {
     ++rejected_;
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch,
-                std::format("noyau direct en échec ({}), aucune seconde variante pour vérifier {} {}",
+                std::format("direct kernel failed ({}), no second variant to check {} {}",
                             last_error ? last_error->detail : std::string("?"), probes.front().choice.variant,
                             tuning_text(probes.front().choice))});
   }
@@ -440,8 +440,8 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
   if (probes.size() == 1) {  // a single agreeing candidate: nothing to decide
     const KernelChoice& only = probes.front().choice;
     ++measured_;
-    decisions_.push_back(std::format("nœud {} ({}) : {} {}, seul concordant", node, graph.nodes[node].name,
-                                     only.variant, tuning_text(only)));
+    decisions_.push_back(std::format("node {} ({}): {} {}, the only matching one", node,
+                                     graph.nodes[node].name, only.variant, tuning_text(only)));
     cache_[key] = {.choice = only,
                    .driver = profile_.driver_build,
                    .lowering = kLoweringVersion,
@@ -456,7 +456,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
       ++pruned_;
       continue;
     }
-    if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
+    if (stop.stop_requested()) return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner stopped"});
     auto m = timed(graph, node, p.choice, options_);
     if (!m) {
       last_error = m.error();
@@ -466,7 +466,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
     measured.push_back(std::move(*m));
   }
   if (!remeasure_noisy(graph, node, measured, stop))
-    return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner arrêté"});
+    return std::unexpected(Refusal{RefusalCode::Cancelled, "autotuner stopped"});
   std::vector<std::pair<KernelChoice, double>> times;
   times.reserve(measured.size());
   for (const Measured& m : measured) times.emplace_back(m.choice, m.median_us);
@@ -476,10 +476,10 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
   std::optional<double> full_precision_us;  // the best variant with float sums, to quantify the gain
   std::optional<Measured> best = pick_best(measured, full_precision_us);
   if (!best) {
-    return std::unexpected(last_error.value_or(Refusal{RefusalCode::InputMismatch, "aucun candidat mesuré"}));
+    return std::unexpected(last_error.value_or(Refusal{RefusalCode::InputMismatch, "no candidate measured"}));
   }
   ++measured_;
-  decisions_.push_back(std::format("nœud {} ({}) : {} {}, {:.1f} ± {:.1f} µs parmi {} mesurés", node,
+  decisions_.push_back(std::format("node {} ({}): {} {}, {:.1f} ± {:.1f} µs among {} measured", node,
                                    graph.nodes[node].name, best->choice.variant, tuning_text(best->choice),
                                    best->median_us, best->spread_us, measured.size()));
   if (low_precision(best->choice)) {

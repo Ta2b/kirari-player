@@ -83,7 +83,7 @@ bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, s
   }
   best = shape_for(layer, sums, cfg);
   if (layer.cin % cfg.kc == 0 && layer.cout % cfg.ct == 0 && best.launch != nullptr) return true;
-  error = std::string("aucune forme fixe en sommes ") + cn::sums_name(sums);
+  error = std::string("no fixed shape in sums ") + cn::sums_name(sums);
   return false;
 }
 

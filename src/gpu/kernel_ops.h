@@ -161,7 +161,7 @@ class KernelOps {
   // warp (chain/run/source_grade.h) reads back the source image graded off screen there.
   virtual std::expected<void, Refusal> read_ring(const RingSlotDesc& /*slot*/, const RingWrite& /*sync*/,
                                                  const Tensor& /*rgb*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "read_ring : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "read_ring: missing from this backend"});
   }
 
   // The operations that follow have a default that refuses by name: a backend that does not have them leaves
@@ -172,45 +172,49 @@ class KernelOps {
   // instant t (0 < t < 1).
   virtual std::expected<void, Refusal> rife_input(const Tensor& /*a*/, const Tensor& /*b*/, float /*t*/,
                                                   const Tensor& /*input*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_input : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_input: missing from this backend"});
   }
   // Only the instant of the RIFE input already filled by rife_input for the same pair (frames and grids
   // unchanged): the other instants of a pair without rewriting its frames.
   virtual std::expected<void, Refusal> rife_time(const Tensor& /*input*/, float /*t*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_time : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_time: missing from this backend"});
   }
   // rife_input of a new pair into an input already filled once by rife_input: only the frames and the
   // instant, the grid (planes 7 to 10, constant for a given size) stays.
   virtual std::expected<void, Refusal> rife_pair(const Tensor& /*a*/, const Tensor& /*b*/, float /*t*/,
                                                  const Tensor& /*input*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_pair : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "rife_pair: missing from this backend"});
   }
   // Measurements of the pair a, b (RGB of the same size, BT.709 luma taken from the RGB), returned at once at
   // the cost of a host wait, to decide on RIFE before launching it. left and right are zero. Outside the
   // tickets of scores_start: it makes none of them stale.
   virtual std::expected<PairScores, Refusal> scores_now(const Tensor& /*a*/, const Tensor& /*b*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_now : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_now: missing from this backend"});
   }
   // scores_now in two steps: scores_start queues the measurement without waiting and returns a ticket;
   // scores_take waits for the end of this measurement only, not for the work queued behind it. A ticket is
   // valid until kPendingReadbacks scores_start further on; once stale, it is refused.
   virtual std::expected<std::uint64_t, Refusal> scores_start(const Tensor& /*a*/, const Tensor& /*b*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_start : absent de ce backend"});
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "scores_start: missing from this backend"});
   }
   virtual std::expected<PairScores, Refusal> scores_take(std::uint64_t /*ticket*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_take : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "scores_take: missing from this backend"});
   }
   // Largest |displacement| of the motion in its window, in window pixels, returned at once at the cost of a
   // host wait (ref::flow_max): decides whether one RIFE pass serves the whole pair.
   virtual std::expected<float, Refusal> flow_max_now(const Motion& /*motion*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "flow_max_now : absent de ce backend"});
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "flow_max_now: missing from this backend"});
   }
   // flow_max_now in two steps, like scores_start and scores_take.
   virtual std::expected<std::uint64_t, Refusal> flow_max_start(const Motion& /*motion*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "flow_max_start : absent de ce backend"});
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "flow_max_start: missing from this backend"});
   }
   virtual std::expected<float, Refusal> flow_max_take(std::uint64_t /*ticket*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "flow_max_take : absent de ce backend"});
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "flow_max_take: missing from this backend"});
   }
   // Keep poses (kernels/spec/poses.h): warp_blend at the set instant of each pixel, from the motion in the
   // middle of the previous pair (same planes, same window); previous null: the previous pair was held. motion
@@ -219,7 +223,7 @@ class KernelOps {
                                                         const Motion& /*motion*/, const Motion* /*previous*/,
                                                         float /*t*/, const Tensor& /*out*/) {
     return std::unexpected(
-        Refusal{RefusalCode::FormatUnsupported, "warp_blend_poses : absent de ce backend"});
+        Refusal{RefusalCode::FormatUnsupported, "warp_blend_poses: missing from this backend"});
   }
   // The same, with the frame written directly into the slot: the RGBA16 code that write_ring would write from
   // out, bit for bit, without the tensor or its read-back. a, b and high_a have the size of the slot.
@@ -227,26 +231,27 @@ class KernelOps {
   virtual std::expected<void, Refusal> warp_blend_ring(const Tensor& /*a*/, const Tensor& /*b*/,
                                                        const Motion& /*motion*/, float /*t*/,
                                                        const RingTarget& /*target*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "warp_blend_ring : absent de ce backend"});
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "warp_blend_ring: missing from this backend"});
   }
   virtual std::expected<void, Refusal> warp_blend_poses_ring(const Tensor& /*a*/, const Tensor& /*b*/,
                                                              const Motion& /*motion*/,
                                                              const Motion* /*previous*/, float /*t*/,
                                                              const RingTarget& /*target*/) {
     return std::unexpected(
-        Refusal{RefusalCode::FormatUnsupported, "warp_blend_poses_ring : absent de ce backend"});
+        Refusal{RefusalCode::FormatUnsupported, "warp_blend_poses_ring: missing from this backend"});
   }
   // The RGB tensor, of the target's size, as YUV into the target (ref rgb_to_yuv with the target's dithering
   // and siting); the codes within kernels::tolerance::kCode of the reference. Then *done receives done_value.
   // BackendCaps::yuv_targets says the backend has it; otherwise, refused.
   virtual std::expected<void, Refusal> write_yuv(const Tensor& /*rgb*/, const YuvTarget& /*target*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "write_yuv : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "write_yuv: missing from this backend"});
   }
   // Debands in place the FP16 RGB image 1 × 3 × h × w of a source, at its size, before SPAN: the grain-free
   // debanding that the screen otherwise applied before the grade, on the upscaled image. FormatUnsupported:
   // the screen keeps its own.
   virtual std::expected<void, Refusal> deband(const Tensor& /*rgb*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "deband : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "deband: missing from this backend"});
   }
   // True if ingest() debands itself when IngestSpec::deband is set (same result as deband()).
   virtual bool debands_on_ingest() const { return false; }
@@ -255,7 +260,8 @@ class KernelOps {
   // edge copying the nearest pixel of the frame. BackendCaps::gmfss says the backend has both operations.
   virtual std::expected<void, Refusal> gmfss_frames(const Tensor& /*a*/, const Tensor& /*b*/,
                                                     const Tensor& /*frames*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "gmfss_frames : absent de ce backend"});
+    return std::unexpected(
+        Refusal{RefusalCode::FormatUnsupported, "gmfss_frames: missing from this backend"});
   }
   // The splats of one instant (GMFSS's eight: the frame and the level-1 features, levels 2 and 3, two sides)
   // in a single pass, then each element of time (FP16, the "time" input of the fusion) set to t. Each job
@@ -271,7 +277,7 @@ class KernelOps {
   };
   virtual std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> /*jobs*/,
                                                        const Tensor& /*time*/, float /*t*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "soft_splat : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "soft_splat: missing from this backend"});
   }
   // Device memory, used and total, in bytes, for the statistics; callable from any thread. Nothing if the
   // backend cannot read it.
@@ -285,11 +291,11 @@ class KernelOps {
   // not yet). At most kPendingReadbacks analyses in flight: an overtaken ticket is stale (SequenceOrder).
   virtual std::expected<std::uint64_t, Refusal> frame_stats_start(const Tensor& /*rgb*/,
                                                                   kernels::FrameTransfer /*transfer*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats: missing from this backend"});
   }
   virtual std::expected<std::optional<kernels::FrameStats>, Refusal> frame_stats_take(
       std::uint64_t /*ticket*/) {
-    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats : absent de ce backend"});
+    return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "frame_stats: missing from this backend"});
   }
   // Does the device still respond? Each queue is polled without waiting for it; DeviceLost when the context
   // is lost. RingStage asks for it when a frame has been waiting for a slot for more than 200 ms.
@@ -307,10 +313,10 @@ class KernelOps {
   // everything the current lane had in flight. Outside playback: nothing is measured here.
   virtual std::expected<void, Refusal> write_tensor(const Tensor& /*tensor*/,
                                                     std::span<const std::byte> /*bytes*/) {
-    return refuse(RefusalCode::FormatUnsupported, "write_tensor : absent de ce backend");
+    return refuse(RefusalCode::FormatUnsupported, "write_tensor: missing from this backend");
   }
   virtual std::expected<void, Refusal> read_tensor(const Tensor& /*tensor*/, std::span<std::byte> /*bytes*/) {
-    return refuse(RefusalCode::FormatUnsupported, "read_tensor : absent de ce backend");
+    return refuse(RefusalCode::FormatUnsupported, "read_tensor: missing from this backend");
   }
   // Queues the splats and the native fusion on the same lane. The features can stay in the GridNet's area.
   // FormatUnsupported means the caller can still chain the two calls.
@@ -319,7 +325,7 @@ class KernelOps {
                                                          const Tensor& /*time*/, float /*t*/,
                                                          std::span<const Tensor> /*inputs*/,
                                                          std::span<Tensor> /*outputs*/) {
-    return refuse(RefusalCode::FormatUnsupported, "gmfss_fuse_splats : absent de ce backend");
+    return refuse(RefusalCode::FormatUnsupported, "gmfss_fuse_splats: missing from this backend");
   }
 };
 

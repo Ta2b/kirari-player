@@ -150,7 +150,7 @@ TEST_CASE("un paquet v1 b8f64 se relit toujours, un v2 à 5 blocs aussi (3.2b)",
   const auto acc16 = parse(v1_acc16);
   REQUIRE_FALSE(acc16);
   CHECK(acc16.error().code == RefusalCode::FormatUnsupported);
-  CHECK(parse(v1_five).error().detail.find("2 à 8 blocs") != std::string::npos);
+  CHECK(parse(v1_five).error().detail.find("2 to 8 blocks") != std::string::npos);
 
   Package five = synthetic(0.01F, 5);
   five.real_channels = 48;
@@ -192,7 +192,7 @@ TEST_CASE("les tailles que les noyaux prennent", "[span_fp8]") {
   CHECK_FALSE(supported(0, 1920));
   CHECK_FALSE(supported(-2, 1920));
   CHECK_FALSE(supported(1088, 40000));
-  CHECK(size_refusal(541, 960).find("paires") != std::string::npos);
+  CHECK(size_refusal(541, 960).find("even") != std::string::npos);
   // A single ceiling: 8K UHD in all, beyond which the kernels' strides overflow int.
   CHECK(supported(4320, 7680));
   CHECK_FALSE(supported(4608, 8192));

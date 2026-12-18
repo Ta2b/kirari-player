@@ -38,7 +38,7 @@ constexpr int wino_smem_bytes() {
   const int out = kTH * kTW * (kWinoC + 8) * 2 + kWinoC * kWinoC * 2;
   return in > out ? in : out;
 }
-static_assert(wino_smem_bytes() <= 48 * 1024, "deux blocs par SM sans réglage de la mémoire partagée");
+static_assert(wino_smem_bytes() <= 48 * 1024, "two blocks per SM without tuning the shared memory");
 
 // The first row of wino_kernel's grid for a band that starts at y0.
 __host__ __device__ constexpr int wino_first_row(int y0) {
@@ -250,9 +250,9 @@ __device__ __forceinline__ void wino_gather(Frag<Acc::kF16> (&acc)[kMF][kWinoC /
 // grid and same output as conv_kernel<64, 64, 9, 1, kNhwc, M, Relu, kF16>.
 template <Mode M, bool Relu>
 __global__ void __launch_bounds__(kThreads) wino_kernel(Params p) {
-  static_assert(M != Mode::kPixel, "to_pixel n'est pas carrée");
+  static_assert(M != Mode::kPixel, "to_pixel is not square");
   constexpr int C = kWinoC, kNP = C / 16, kLdv = C + 8;
-  static_assert(kNP == kWarps, "un warp par tranche de 16 sorties");
+  static_assert(kNP == kWarps, "one warp per slice of 16 outputs");
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   auto* v = reinterpret_cast<__half*>(smem_raw + kWinoTile);

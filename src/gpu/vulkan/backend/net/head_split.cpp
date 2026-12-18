@@ -19,18 +19,17 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
   using lower::kConvB;
   using lower::kConvW;
   using lower::kConvX;
-  if (graph.inputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "tête coupée : une entrée attendue");
+  if (graph.inputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "cut head: one input expected");
   const lower::TensorId x = graph.inputs[0];
   const lower::Dims in = graph.tensors[x].dims;
   if (!graph.tensors[x].known || in.size() != 4)
-    return refuse(RefusalCode::GraphInvalid, "tête coupée : entrée NCHW de forme connue attendue");
+    return refuse(RefusalCode::GraphInvalid, "cut head: NCHW input of known shape expected");
   const std::int64_t total = in[1];
   if (channels <= 0 || channels >= total)
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("tête coupée : {} canaux fixes pour une entrée de {}", channels, total));
+                  std::format("cut head: {} fixed channels for an input of {}", channels, total));
   const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph);
-  if (readers[x].size() != 1)
-    return refuse(RefusalCode::GraphInvalid, "tête coupée : un seul lecteur attendu");
+  if (readers[x].size() != 1) return refuse(RefusalCode::GraphInvalid, "cut head: a single reader expected");
   const std::size_t n = readers[x].front();
   lower::Node& conv = graph.nodes[n];
   const auto* attrs = std::get_if<lower::ConvAttrs>(&conv.attrs);
@@ -38,7 +37,7 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
   if (conv.op != lower::OpKind::Conv || attrs == nullptr || attrs->group != 1 || conv.inputs[kConvX] != x ||
       w == nullptr || w->dims.size() != 4 || w->dims[1] != total ||
       w->f.size() != lower::element_count(w->dims))
-    return refuse(RefusalCode::GraphInvalid, "tête coupée : Conv sans groupes aux poids constants attendue");
+    return refuse(RefusalCode::GraphInvalid, "cut head: Conv without groups with constant weights expected");
 
   // The weights of the kept channels, in the order [output][input][kh][kw].
   const std::int64_t begin = fixed ? 0 : channels;
@@ -118,8 +117,7 @@ bool head_conv(const lower::Graph& graph, const lower::Node& conv, lower::Tensor
 // The ConvTranspose that writes the graph's only output, as read_tail takes it: 4 × 4, stride 2, padding 1,
 // without groups or dilation, constant weights and bias.
 std::expected<std::size_t, Refusal> find_tail(const lower::Graph& graph) {
-  if (graph.outputs.size() != 1)
-    return refuse(RefusalCode::GraphInvalid, "queue de RIFE : une sortie attendue");
+  if (graph.outputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "RIFE tail: one output expected");
   const lower::TensorId y = graph.outputs[0];
   const auto writer =
       std::ranges::find_if(graph.nodes, [y](const lower::Node& n) { return n.outputs[0] == y; });
@@ -128,7 +126,7 @@ std::expected<std::size_t, Refusal> find_tail(const lower::Graph& graph) {
   if (attrs == nullptr || writer->op != lower::OpKind::ConvTranspose || attrs->group != 1 ||
       attrs->strides != lower::Pair{2, 2} || attrs->dilations != lower::Pair{1, 1} ||
       attrs->pads != lower::Quad{1, 1, 1, 1} || !attrs->output_shape.empty())
-    return refuse(RefusalCode::GraphInvalid, "queue de RIFE : ConvTranspose 4 × 4 de pas 2 attendue");
+    return refuse(RefusalCode::GraphInvalid, "RIFE tail: 4 × 4 ConvTranspose of stride 2 expected");
   const lower::Value* w = lower::constant_operand(graph, *writer, lower::kConvW);
   const lower::Value* b = writer->inputs.size() > lower::kConvB
                               ? lower::constant_operand(graph, *writer, lower::kConvB)
@@ -136,24 +134,23 @@ std::expected<std::size_t, Refusal> find_tail(const lower::Graph& graph) {
   if (w == nullptr || w->dims.size() != 4 || w->dims[2] != 4 || w->dims[3] != 4 ||
       w->f.size() != lower::element_count(w->dims) || b == nullptr ||
       b->f.size() != static_cast<std::size_t>(w->dims[1]))
-    return refuse(RefusalCode::GraphInvalid, "queue de RIFE : poids 4 × 4 et biais constants attendus");
+    return refuse(RefusalCode::GraphInvalid, "RIFE tail: constant 4 × 4 weights and bias expected");
   return static_cast<std::size_t>(writer - graph.nodes.begin());
 }
 
 std::expected<HeadNodes, Refusal> find_head(const lower::Graph& graph) {
-  if (graph.inputs.size() != 1)
-    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : une entrée attendue");
+  if (graph.inputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "RIFE head: one input expected");
   const lower::TensorId x = graph.inputs[0];
   const lower::Dims& in = graph.tensors[x].dims;
   const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph);
   if (in.size() != 4 || in[1] <= 0 || readers[x].size() != 1)
-    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : entrée NCHW lue par la seule tête attendue");
+    return refuse(RefusalCode::GraphInvalid, "RIFE head: NCHW input read by the head alone expected");
   const std::size_t n = readers[x].front();
   if (!head_conv(graph, graph.nodes[n], x, in[1]))
-    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : Conv 3 × 3 de pas 2 avec biais attendue");
+    return refuse(RefusalCode::GraphInvalid, "RIFE head: 3 × 3 Conv of stride 2 with bias expected");
   const lower::TensorId y = graph.nodes[n].outputs[0];
   if (readers[y].size() != 1 || graph.nodes[readers[y].front()].op != lower::OpKind::LeakyRelu)
-    return refuse(RefusalCode::GraphInvalid, "tête de RIFE : LeakyRelu après la Conv attendue");
+    return refuse(RefusalCode::GraphInvalid, "RIFE head: LeakyRelu after the Conv expected");
   return HeadNodes{.conv = n, .act = readers[y].front()};
 }
 
@@ -174,13 +171,12 @@ std::expected<ConvHead, Refusal> read_head(const lower::Graph& graph) {
 }
 
 std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int channels) {
-  if (graph.outputs.size() != 1)
-    return refuse(RefusalCode::GraphInvalid, "sortie coupée : une sortie attendue");
+  if (graph.outputs.size() != 1) return refuse(RefusalCode::GraphInvalid, "cut output: one output expected");
   const lower::TensorId y = graph.outputs[0];
   const auto writer =
       std::ranges::find_if(graph.nodes, [y](const lower::Node& n) { return n.outputs[0] == y; });
   if (writer == graph.nodes.end() || writer->op != lower::OpKind::ConvTranspose)
-    return refuse(RefusalCode::GraphInvalid, "sortie coupée : ConvTranspose attendue");
+    return refuse(RefusalCode::GraphInvalid, "cut output: ConvTranspose expected");
   const auto* attrs = std::get_if<lower::ConvTransposeAttrs>(&writer->attrs);
   const lower::Value* w = lower::constant_operand(graph, *writer, lower::kConvW);
   const lower::Value* b = writer->inputs.size() > lower::kConvB
@@ -190,11 +186,11 @@ std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int chann
       w->dims.size() != 4 || w->f.size() != lower::element_count(w->dims) ||
       (b != nullptr && b->f.size() != static_cast<std::size_t>(w->dims[1])))
     return refuse(RefusalCode::GraphInvalid,
-                  "sortie coupée : ConvTranspose sans groupes aux poids constants attendue");
+                  "cut output: ConvTranspose without groups with constant weights expected");
   const std::int64_t total = w->dims[1];
   if (channels <= 0 || channels >= total)
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("sortie coupée : {} canaux sur {}", channels, total));
+                  std::format("cut output: {} channels out of {}", channels, total));
   // Weights [input][output][kh][kw]: the first channels outputs of each input.
   const auto taps = static_cast<std::size_t>(w->dims[2] * w->dims[3]);
   lower::Tensor weights = graph.tensors[writer->inputs[lower::kConvW]];
@@ -233,7 +229,7 @@ std::expected<ConvTail, Refusal> read_tail(const lower::Graph& graph, int channe
   const std::int64_t total = w->dims[1];
   if (channels <= 0 || channels > total)
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("queue de RIFE : {} canaux sur {}", channels, total));
+                  std::format("RIFE tail: {} channels out of {}", channels, total));
   ConvTail tail{.in_channels = static_cast<int>(w->dims[0]), .out_channels = channels};
   constexpr std::ptrdiff_t kTaps = 16;
   for (std::int64_t i = 0; i < w->dims[0]; ++i) {
@@ -265,7 +261,7 @@ std::expected<void, Refusal> output_by_phase(lower::Graph& graph, int group) {
   const std::int64_t total = graph.tensors[w_id].value.dims[1];
   if (total % 4 != 0 || group <= 0 || total / 4 > group)
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("sortie par phases : {} canaux en groupes de {}", total, group));
+                  std::format("output by phases: {} channels in groups of {}", total, group));
   const std::int64_t wide = std::int64_t{4} * group;
   constexpr std::int64_t kTaps = 16;
   // Copies: add_tensor grows graph.tensors, references would not hold.

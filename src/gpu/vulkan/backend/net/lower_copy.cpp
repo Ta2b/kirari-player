@@ -143,7 +143,7 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const auto* attrs = std::get_if<lower::AxisAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   auto axis = axis4(n, attrs->axis, y->tensor->dims.size());
   if (!axis) return std::unexpected(axis.error());
   const auto rank = static_cast<std::int64_t>(y->tensor->dims.size());
@@ -235,7 +235,7 @@ std::expected<void, Refusal> Lowerer::split(std::size_t index) {
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   const auto* attrs = std::get_if<lower::SplitAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   auto axis = axis4(n, attrs->axis, x->tensor->dims.size());
   if (!axis) return std::unexpected(axis.error());
   std::int32_t offset = 0;
@@ -289,7 +289,7 @@ std::expected<void, Refusal> Lowerer::expand(std::size_t index) {
   CopyPush c{.iter = dims_of(y->desc)};
   for (std::size_t k = 0; k < 4; ++k) {
     if (from[k] == c.iter[k]) continue;
-    if (from[k] != 1) return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion hors des quatre axes");
+    if (from[k] != 1) return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast outside the four axes");
     c.step[k] = 0;
   }
   const std::array tensors{*x, *y};
@@ -312,7 +312,7 @@ std::expected<void, Refusal> Lowerer::transpose(std::size_t index) {
   if (perm.empty()) {
     for (std::size_t k = rank; k-- > 0;) perm.push_back(static_cast<std::int64_t>(k));
   }
-  if (perm.size() != rank) return refuse_node(RefusalCode::ShapeInvalid, n, "permutation d'un autre rang");
+  if (perm.size() != rank) return refuse_node(RefusalCode::ShapeInvalid, n, "permutation of another rank");
   const std::size_t skip = 4 - rank;
   CopyPush c{.iter = dims_of(y->desc), .perm = 0};
   for (std::size_t k = 0; k < 4; ++k) {
@@ -337,7 +337,7 @@ std::expected<void, Refusal> Lowerer::depth_space(std::size_t index) {
   if (!y) return std::unexpected(y.error());
   const auto* attrs = std::get_if<lower::BlockAttrs>(&n.attrs);
   if (attrs == nullptr || attrs->blocksize < 1)
-    return refuse_node(RefusalCode::GraphInvalid, n, "blocksize absent");
+    return refuse_node(RefusalCode::GraphInvalid, n, "blocksize missing");
   const std::uint32_t crd = attrs->mode == lower::BlockMode::Crd ? 1 : 0;
   const std::uint32_t mode = (n.op == lower::OpKind::SpaceToDepth ? 2U : 0U) + crd;
   const std::array tensors{*x, *y};

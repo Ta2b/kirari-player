@@ -424,15 +424,14 @@ std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> byte
   constexpr std::size_t kHeader = kMagic.size() + 4;
   if (bytes.size() < kHeader + 8) {
     return std::unexpected(
-        Refusal{RefusalCode::CacheIo, std::format("artefact de {} o, tronqué", bytes.size())});
+        Refusal{RefusalCode::CacheIo, std::format("artifact of {} B, truncated", bytes.size())});
   }
   Reader header(bytes.first(kHeader));
   for (const char c : kMagic) {
     std::uint8_t got = 0;
     header(got);
     if (got != static_cast<std::uint8_t>(c)) {
-      return std::unexpected(
-          Refusal{RefusalCode::FormatVersion, "ce n'est pas un artefact du moteur Vulkan"});
+      return std::unexpected(Refusal{RefusalCode::FormatVersion, "not a Vulkan engine artifact"});
     }
   }
   std::uint32_t version = 0;
@@ -440,20 +439,20 @@ std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> byte
   if (version != kArtifactVersion) {
     return std::unexpected(
         Refusal{RefusalCode::FormatVersion,
-                std::format("artefact au format {}, {} attendu", version, kArtifactVersion)});
+                std::format("artifact in format {}, {} expected", version, kArtifactVersion)});
   }
   const std::span<const std::byte> body = bytes.first(bytes.size() - 8);
   Reader tail(bytes.last(8));
   std::uint64_t sum = 0;
   tail(sum);
   if (sum != core::xxh64(body))
-    return std::unexpected(Refusal{RefusalCode::HashMismatch, "somme de l'artefact fausse"});
+    return std::unexpected(Refusal{RefusalCode::HashMismatch, "wrong artifact checksum"});
   Reader reader(body.subspan(kHeader));
   ArtifactData data;
   reader(data);
   if (reader.failed() || !reader.done() || !enums_valid(data)) {
     return std::unexpected(
-        Refusal{RefusalCode::CacheIo, "artefact illisible : champ tronqué ou hors de sa borne"});
+        Refusal{RefusalCode::CacheIo, "artifact unreadable: field truncated or out of bounds"});
   }
   return data;
 }

@@ -26,7 +26,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
   constexpr std::array output{16, 52, 52, 52};
   const auto manifest = onnx::load_drba_manifest(artifact);
   if (!manifest || manifest->pieces.size() != input.size())
-    return refuse(RefusalCode::ShapeInvalid, "DistilDRBA CUDA direct : manifeste invalide");
+    return refuse(RefusalCode::ShapeInvalid, "direct CUDA DistilDRBA: invalid manifest");
   std::array<RifeNativePiece, 4> result;
   for (std::size_t i = 0; i < result.size(); ++i) {
     const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces[i]);
@@ -37,7 +37,7 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
     auto layers = onnx::rife_native_layers(*bytes);
     if (!layers || !onnx::rife_native_check(*layers, input[i], output[i]))
       return refuse(RefusalCode::GraphInvalid,
-                    std::format("DistilDRBA CUDA direct : couches du morceau {} incompatibles", i));
+                    std::format("direct CUDA DistilDRBA: layers of piece {} incompatible", i));
     for (auto& layer : *layers) {
       result[i].push_back({.transposed = layer.transposed,
                            .cin = layer.cin,
@@ -55,7 +55,8 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
 std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
                                                  const onnx::DrbaFusedManifest& manifest,
                                                  const Progress& progress) {
-  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "DistilDRBA CUDA direct annulé");
+  if (progress.stop.stop_requested())
+    return refuse(RefusalCode::Cancelled, "direct CUDA DistilDRBA cancelled");
   const DrbaFusedKey key{.height = manifest.height,
                          .width = manifest.width,
                          .plan = manifest.plan,
@@ -74,8 +75,8 @@ std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& 
   const Shape expected{.dims = {1, kernels::kDrbaFusedInputPlanes, h, w}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("DistilDRBA fusionné : forme fixe 1×7×{}×{} (celle du manifeste) attendue, "
-                              "demandée {}",
+                  std::format("fused DistilDRBA: fixed shape 1×7×{}×{} (the manifest's) expected, "
+                              "requested {}",
                               h, w, shape_text(shapes)));
   }
   return direct_artifact(model, *manifest, progress);
@@ -83,17 +84,17 @@ std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& 
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(const Artifact& artifact) {
   const std::optional<DrbaFusedKey> key = drba_fused_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "fused DistilDRBA: unreadable artifact key");
   if (!std::ranges::all_of(key->engines, [](const auto& e) { return e == kCudaDirect; }))
-    return refuse(RefusalCode::FormatUnsupported, "DistilDRBA : artefact d'un moteur retiré");
+    return refuse(RefusalCode::FormatUnsupported, "DistilDRBA: artifact of a retired engine");
   auto recipe = direct_recipe(artifact.path);
   if (!recipe) return std::unexpected(std::move(recipe.error()));
   auto engine =
       DrbaFusedEngine::load_cuda(*key, arena(), *recipe, properties_.major == 8 && properties_.minor == 9);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
-      std::format("DistilDRBA CUDA direct chargé : {}×{}, {}", key->width, key->height,
-                  (*engine)->generic() ? "moteur de convolution commun" : "noyaux dédiés au 1920×1088"));
+      std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,
+                  (*engine)->generic() ? "shared convolution engine" : "kernels dedicated to 1920×1088"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
@@ -113,7 +114,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& en
     return ok;
   }
   const Shape shape = engine.input_shape();
-  GpuTiming& timing = stage_named("moteur DistilDRBA fusionné {}×{}", shape.dims[3], shape.dims[2]);
+  GpuTiming& timing = stage_named("fused DistilDRBA engine {}×{}", shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
   // On pair01, all the consumers of the time can read the scalar set by rife_time. An ordinary input keeps
@@ -131,7 +132,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& en
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
     log(BackendLogLevel::Warn,
-        std::format("DistilDRBA fusionné {}×{} : {}", shape.dims[3], shape.dims[2], notice));
+        std::format("fused DistilDRBA {}×{}: {}", shape.dims[3], shape.dims[2], notice));
   return queued;
 }
 

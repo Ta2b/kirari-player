@@ -35,10 +35,10 @@ void CudaBackend::release_arenas() {
   // lane costs, the measurement behind the kLaneFreeMemory threshold.
   std::string sizes;
   for (const std::shared_ptr<SharedActivations>& zone : arenas_) {
-    if (zone) sizes += std::format("{}{} Mio", sizes.empty() ? "" : ", ", zone->bytes() >> 20);
+    if (zone) sizes += std::format("{}{} MiB", sizes.empty() ? "" : ", ", zone->bytes() >> 20);
   }
   if (!sizes.empty())
-    log(BackendLogLevel::Info, std::format("zones d'activation ({} voie(s)) : {}", lanes_, sizes));
+    log(BackendLogLevel::Info, std::format("activation areas ({} lane(s)): {}", lanes_, sizes));
   for (std::shared_ptr<SharedActivations>& zone : arenas_) {
     if (!zone) continue;
     zone->set_pool({}, {});
@@ -106,7 +106,7 @@ void CudaBackend::destroy_lanes() {
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     if (streams_[lane] != nullptr) cudaStreamSynchronize(streams_[lane]);
   }
-  if (warp_rgb_memory_ != nullptr) cuda_warn(cudaFree(warp_rgb_memory_), "libération des sources du warp");
+  if (warp_rgb_memory_ != nullptr) cuda_warn(cudaFree(warp_rgb_memory_), "release of the warp sources");
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     for (cudaEvent_t event : lane_events_[lane]) {
       if (event != nullptr) cudaEventDestroy(event);

@@ -34,30 +34,30 @@ std::expected<Artifact, Refusal> CudaBackend::build_gmfss_pair(const ModelSpec& 
   const Shape expected{.dims = {1, 6, 2 * std::int64_t{h}, 2 * std::int64_t{w}}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("GMFSS natif : forme fixe 1×6×{}×{} attendue, demandée {}", 2 * h, 2 * w,
+                  std::format("native GMFSS: fixed shape 1×6×{}×{} expected, requested {}", 2 * h, 2 * w,
                               shape_text(shapes)));
-  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS annulé");
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS cancelled");
   const GmfssFusedKey key{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
   return Artifact{.cache_key = gmfss_pair_artifact_key(key), .path = model.onnx_path};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(const Artifact& artifact) {
   const std::optional<GmfssFusedKey> key = gmfss_pair_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "GMFSS natif : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "native GMFSS: unreadable artifact key");
   if (key->engines[0] != kGmfssCudaTag)
-    return refuse(RefusalCode::FormatUnsupported, "GMFSS : artefact d'un moteur retiré");
+    return refuse(RefusalCode::FormatUnsupported, "GMFSS: artifact of a retired engine");
   auto manifest = onnx::load_gmfss_pair_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const auto started = std::chrono::steady_clock::now();
   if (key->height != manifest->height || key->width != manifest->width)
-    return refuse(RefusalCode::ShapeInvalid, "Paire GMFSS CUDA : taille de l'artefact incohérente");
+    return refuse(RefusalCode::ShapeInvalid, "CUDA GMFSS pair: artifact size inconsistent");
   auto bytes = onnx::read_gmfss_piece(artifact.path.parent_path(), manifest->pieces[0], manifest->digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   auto nets = onnx::gmfss_pair_nets(*bytes);
   if (!nets) return std::unexpected(std::move(nets.error()));
   FusedScratch loading;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
-                           "Paire GMFSS CUDA : voie de chargement");
+                           "CUDA GMFSS pair: loading lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
   auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream,
@@ -67,9 +67,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
   log(BackendLogLevel::Info, manifest->motion_height > 0
-                                 ? std::format("GMFSS CUDA direct : paire, mouvement en {}x{}, {:.3f} ms",
+                                 ? std::format("direct CUDA GMFSS: pair, motion at {}x{}, {:.3f} ms",
                                                manifest->motion_width, manifest->motion_height, ms)
-                                 : std::format("GMFSS CUDA direct : paire, {:.3f} ms", ms));
+                                 : std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
   return std::unique_ptr<Engine>(std::move(*direct));
 }
 
@@ -98,16 +98,16 @@ std::expected<void, Refusal> CudaBackend::enqueue_gmfss_pair(GmfssPairEngine& en
   }
   if (auto ok = order_engine(&engine, ordered, written, false); !ok) return ok;
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
-  const char* mode = reuse.empty() ? "CUDA direct" : "CUDA direct, A reprise";
-  const char* access = aliased ? " sans copie" : "";
-  GpuTiming& timing = stage_named("GMFSS paire {}{} {}×{}", mode, access, shape.dims[3], shape.dims[2]);
+  const char* mode = reuse.empty() ? "CUDA direct" : "CUDA direct, A reused";
+  const char* access = aliased ? " without a copy" : "";
+  GpuTiming& timing = stage_named("GMFSS pair {}{} {}×{}", mode, access, shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
   auto queued = engine.enqueue(stream_, inputs, outputs, reuse);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
-    log(BackendLogLevel::Warn, "GMFSS paire : " + notice);
+    log(BackendLogLevel::Warn, "GMFSS pair: " + notice);
   return queued;
 }
 

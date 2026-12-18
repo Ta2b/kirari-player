@@ -59,7 +59,7 @@ void CudaBackend::release_chroma_tables(bool behind_lanes) {
 std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, int layout,
                                                         kernels::Siting siting, kernels::Filter filter) {
   if (filter != kernels::Filter::Spline36 && filter != kernels::Filter::Bilinear)
-    return refuse(RefusalCode::FormatUnsupported, "ingestion : chroma en Spline36 ou bilinéaire attendue");
+    return refuse(RefusalCode::FormatUnsupported, "ingestion: Spline36 or bilinear chroma expected");
   params.chroma_layout = layout;
   params.chroma_width = layout == kChroma444 ? params.width : (params.width + 1) / 2;
   params.chroma_height = layout == kChroma420 ? (params.height + 1) / 2 : params.height;
@@ -73,8 +73,7 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
     const bool vertical = params.chroma_layout == kChroma420;
     const auto wx = kernels::ref::compute_weights(params.chroma_width, params.width, shift.x, filter);
     if (!wx)
-      return refuse(RefusalCode::ShapeInvalid,
-                    std::format("ingestion : table de chroma {}", wx.error().detail));
+      return refuse(RefusalCode::ShapeInvalid, std::format("ingestion: chroma table {}", wx.error().detail));
     if (auto ok = upload_table(*wx, chroma_.x_start, chroma_.x_weights, stream_); !ok) {
       release_chroma_tables(true);
       return ok;
@@ -85,7 +84,7 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
       if (!wy) {
         release_chroma_tables(true);
         return refuse(RefusalCode::ShapeInvalid,
-                      std::format("ingestion : table de chroma {}", wy.error().detail));
+                      std::format("ingestion: chroma table {}", wy.error().detail));
       }
       if (auto ok = upload_table(*wy, chroma_.y_start, chroma_.y_weights, stream_); !ok) {
         release_chroma_tables(true);

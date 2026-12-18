@@ -128,7 +128,7 @@ constexpr int kSingleCin = 32;
 constexpr int kSingleLanes = kSingleCin / 8;
 constexpr int kSingleRow = 128;  // threads per block row: 32 points
 constexpr int kSingleRows = 2;
-static_assert(kernels::tfix_out_ld(1, true) == 8, "single_kernel écrit 8 canaux par point");
+static_assert(kernels::tfix_out_ld(1, true) == 8, "single_kernel writes 8 channels per point");
 
 __global__ void __launch_bounds__(kSingleRow* kSingleRows)
     single_kernel(const __half* in, __half* out, const float* w, float bias, int h, int width) {
@@ -223,7 +223,7 @@ struct Folded {
 bool uploaded(cudaError_t result, std::string& error) {
   if (result == cudaSuccess) return true;
   static_cast<void>(cudaGetLastError());
-  error = std::string("poids de TemporalFix natif : ") + cudaGetErrorString(result);
+  error = std::string("native TemporalFix weights: ") + cudaGetErrorString(result);
   return false;
 }
 
@@ -264,7 +264,7 @@ class Net final : public TfixNativeNet {
     Piece planned;
     planned.batch = batch;
     if (piece.empty()) {
-      error = "morceau vide";
+      error = "empty piece";
       return false;
     }
     planned.layers = std::vector<Layer>(piece.size());
@@ -274,14 +274,14 @@ class Net final : public TfixNativeNet {
       const bool last = i + 1 == piece.size();
       const bool image = in_ld == 0 && i == 0;
       if (conv.transposed || (conv.stride != 1 && conv.stride != 2)) {
-        error = "couche " + std::to_string(i) + " : ni 3 × 3 de pas 1 ni de pas 2";
+        error = "layer " + std::to_string(i) + ": neither 3 × 3 of stride 1 nor of stride 2";
         return false;
       }
       layer.cin = pad16(conv.cin);
       layer.in_ld = image ? 0 : in_ld;
       if (image ? conv.cin != 3 || conv.stride != 2 : layer.cin != in_ld) {
-        error = "couche " + std::to_string(i) + " : " + std::to_string(conv.cin) + " canaux pour un pas de " +
-                std::to_string(in_ld);
+        error = "layer " + std::to_string(i) + ": " + std::to_string(conv.cin) +
+                " channels for a stride of " + std::to_string(in_ld);
         return false;
       }
       layer.kind = image ? Kind::kImage : conv.stride == 2 ? Kind::kHalf : Kind::kSame;
@@ -296,7 +296,7 @@ class Net final : public TfixNativeNet {
       const std::int64_t bytes = std::int64_t{batch} * layer.oh * layer.ow * layer.out_ld * 2;
       if (!last) planned.peak = std::max(planned.peak, align256(bytes));
       if (last && (layer.oh != out_h || layer.ow != out_w || conv.cout != out_channels)) {
-        error = "taille ou canaux de la sortie";
+        error = "output size or channels";
         return false;
       }
     }
@@ -399,7 +399,7 @@ class Net final : public TfixNativeNet {
     // The piece's output at the stride the glue reads, that of an inner layer at stride 16.
     layer.out_ld = last ? kernels::tfix_out_ld(conv.cout, true) : cout;
     if (layer.residual && layer.out_ld != layer.in_ld) {
-      error = "résiduel entre deux pas différents";
+      error = "residual between two different strides";
       return false;
     }
     cn::Dense dense;
@@ -426,7 +426,7 @@ class Net final : public TfixNativeNet {
                    : sums_ == ConvSums::kMixed ? pick<cn::Acc::kMixed>(layer.kind, layer.kc, layer.ct)
                                                : pick<cn::Acc::kF32>(layer.kind, layer.kc, layer.ct);
     if (layer.launch == nullptr) {
-      error = "aucun noyau pour cette couche";
+      error = "no kernel for this layer";
       return false;
     }
     const int rows = rows_of(layer.kind);
@@ -538,7 +538,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
                                                      int width, ConvSums sums, std::string& error,
                                                      bool compact_head) {
   if (pieces.size() != 2 + kernels::kTfixLevels || !kernels::tfix_size_valid(height, width)) {
-    error = "l'encodeur, trois blocs et la tête attendus, à une taille paire";
+    error = "the encoder, three blocks and the head expected, at an even size";
     return nullptr;
   }
   // One role at a time: the encoder alone, or the blocks and the head alone (the other pieces empty).
@@ -546,7 +546,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
   for (std::size_t i = 0; i < filled.size(); ++i) filled[i] = !pieces[i].empty();
   const std::optional<bool> role = kernels::tfix_native_encoder(filled);
   if (!role) {
-    error = "l'encodeur seul, ou les trois blocs et la tête seuls, attendus";
+    error = "the encoder alone, or the three blocks and the head alone, expected";
     return nullptr;
   }
   const bool encoder = *role;
@@ -554,7 +554,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
   if (!encoder) net->skip();
   if (encoder &&
       !net->plan(pieces[0], height, width, 0, 1, height / 2, width / 2, kernels::kTfixTraits, error)) {
-    error = "encodeur : " + error;
+    error = "encoder: " + error;
     return nullptr;
   }
   for (int b = 0; b < kernels::kTfixLevels; ++b) {
@@ -563,7 +563,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
     if (!encoder && !net->plan(pieces[static_cast<std::size_t>(b) + 1], x.height, x.width,
                                kernels::tfix_in_ld(x.channels, true), kernels::kTfixSupports, y.height,
                                y.width, kernels::kTfixY, error)) {
-      error = "bloc " + std::to_string(b) + " : " + error;
+      error = "block " + std::to_string(b) + ": " + error;
       return nullptr;
     }
   }
@@ -571,7 +571,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
   if (!encoder &&
       !net->plan(pieces.back(), half.height, half.width, kernels::tfix_in_ld(kernels::kTfixConf, true),
                  kernels::kTfixSupports, half.height, half.width, 1, error)) {
-    error = "tête : " + error;
+    error = "head: " + error;
     return nullptr;
   }
   if (!encoder) {
@@ -582,7 +582,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
   }
   // The weights go out by cudaMemcpy, which the lanes' non-blocking streams do not wait for.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
-    error = std::string("envoi des poids : ") + cudaGetErrorString(e);
+    error = std::string("weight upload: ") + cudaGetErrorString(e);
     return nullptr;
   }
   return net;

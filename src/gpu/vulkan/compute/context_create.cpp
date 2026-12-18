@@ -62,7 +62,7 @@ std::expected<VkPhysicalDevice, Refusal> choose_device(const InstanceFunctions& 
       !ok) {
     return std::unexpected(ok.error());
   }
-  if (devices.empty()) return refuse(RefusalCode::DeviceUnavailable, "aucun appareil Vulkan");
+  if (devices.empty()) return refuse(RefusalCode::DeviceUnavailable, "no Vulkan device");
   if (!wanted) return devices.front();
   std::string seen;
   for (VkPhysicalDevice device : devices) {
@@ -71,7 +71,7 @@ std::expected<VkPhysicalDevice, Refusal> choose_device(const InstanceFunctions& 
     seen += std::format(" {} ({})", uuid_text(caps.uuid), caps.device_name);
   }
   return refuse(RefusalCode::DeviceUnavailable,
-                std::format("aucun appareil d'UUID {} ; présents :{}", uuid_text(*wanted), seen));
+                std::format("no device with UUID {}; present:{}", uuid_text(*wanted), seen));
 }
 
 // A compute family: without graphics preferably (asynchronous queue), otherwise the first one.
@@ -88,7 +88,7 @@ std::expected<std::uint32_t, Refusal> compute_family(const InstanceFunctions& fn
     if (!any) any = i;
   }
   if (any) return *any;
-  return refuse(RefusalCode::DeviceUnavailable, "aucune file compute sur l'appareil");
+  return refuse(RefusalCode::DeviceUnavailable, "no compute queue on the device");
 }
 
 // The queues to create: the main one, at index 0 of the compute family, and those of the lanes (gpu/lanes.h),
@@ -111,7 +111,7 @@ std::expected<QueuePlan, Refusal> queue_plan(const InstanceFunctions& fn, VkPhys
     if (family >= count || (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) == 0 ||
         index >= families[family].queueCount) {
       return refuse(RefusalCode::DeviceUnavailable,
-                    std::format("file imposée {}.{} : pas de file de calcul à ce rang", family, index));
+                    std::format("forced queue {}.{}: no compute queue at this index", family, index));
     }
     return QueuePlan{.family = family, .index = index, .count = index + 1, .lanes = {}};
   }
@@ -136,7 +136,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_validation(VkDebugUtilsMessageSeverityFlagBits
   if (relay == nullptr || data == nullptr || data->pMessage == nullptr) return VK_FALSE;
   const bool error = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
   const std::string message = std::format(
-      "validation {} : {}", data->pMessageIdName != nullptr ? data->pMessageIdName : "", data->pMessage);
+      "validation {}: {}", data->pMessageIdName != nullptr ? data->pMessageIdName : "", data->pMessage);
   if (relay->log) {
     if (error) {
       relay->log->error("{}", message);
@@ -164,7 +164,7 @@ std::expected<std::unique_ptr<VkContext>, Refusal> VkContext::create(const Creat
   if (auto ok = ctx->create_instance(options); !ok) return std::unexpected(ok.error());
   if (auto ok = ctx->create_device(options); !ok) return std::unexpected(ok.error());
   if (auto ok = ctx->finish_setup(); !ok) return std::unexpected(ok.error());
-  ctx->log().info("appareil créé : {}", describe(ctx->caps_));
+  ctx->log().info("device created: {}", describe(ctx->caps_));
   return ctx;
 }
 
@@ -177,14 +177,14 @@ Done VkContext::create_instance(const CreateOptions& options) {
   if (loader < kMinApiVersion) {
     return refuse(
         RefusalCode::FeatureUnavailable,
-        std::format("chargeur Vulkan {}, {} au moins", version_text(loader), version_text(kMinApiVersion)));
+        std::format("Vulkan loader {}, {} at least", version_text(loader), version_text(kMinApiVersion)));
   }
   std::vector<const char*> layers;
   std::vector<const char*> extensions;
   bool debug_utils = false;
   if (options.validation) {
     if (!has_layer(*global, kValidationLayer)) {
-      return refuse(RefusalCode::FeatureUnavailable, std::format("couche {} absente", kValidationLayer));
+      return refuse(RefusalCode::FeatureUnavailable, std::format("layer {} missing", kValidationLayer));
     }
     layers.push_back(kValidationLayer);
     validation_ = std::make_unique<ValidationRelay>(
@@ -195,7 +195,7 @@ Done VkContext::create_instance(const CreateOptions& options) {
     if (debug_utils) {
       extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     } else {
-      validation_->log->warn("VK_EXT_debug_utils absent : la couche de validation écrit sur sa sortie");
+      validation_->log->warn("VK_EXT_debug_utils missing: the validation layer writes to its output");
     }
   }
   // For the instance, then for everything that follows: the messages of vkCreateInstance go through the
@@ -243,7 +243,8 @@ Done VkContext::create_instance(const CreateOptions& options) {
     destroy_messenger_ = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
         get_instance_proc_addr_(instance_, "vkDestroyDebugUtilsMessengerEXT"));
     if (create_messenger == nullptr || destroy_messenger_ == nullptr) {
-      return refuse(RefusalCode::LibraryUnavailable, "vkCreateDebugUtilsMessengerEXT absent du chargeur");
+      return refuse(RefusalCode::LibraryUnavailable,
+                    "vkCreateDebugUtilsMessengerEXT missing from the loader");
     }
     if (auto ok = check(create_messenger(instance_, &messenger, nullptr, &messenger_),
                         "vkCreateDebugUtilsMessengerEXT");
@@ -257,7 +258,7 @@ Done VkContext::create_instance(const CreateOptions& options) {
   caps_ = probe_device(instance_fn_, physical_device_, api);
   if (caps_.api_version < kMinApiVersion) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : Vulkan {}, {} au moins", caps_.device_name,
+                  std::format("{}: Vulkan {}, {} at least", caps_.device_name,
                               version_text(caps_.api_version), version_text(kMinApiVersion)));
   }
   return {};
@@ -285,14 +286,14 @@ Done VkContext::create_device(const CreateOptions& options) {
   const Features available = available_features(instance_fn_, physical_device_, caps_.api_version);
   if (!available.timeline_semaphore) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : pas de timeline semaphores", caps_.device_name));
+                  std::format("{}: no timeline semaphores", caps_.device_name));
   }
   const std::vector<VkExtensionProperties> present = device_extensions(instance_fn_, physical_device_);
   std::vector<const char*> extensions;
   for (const std::string& name : options.extensions) {
     if (!has_extension(present, name.c_str())) {
       return refuse(RefusalCode::FeatureUnavailable,
-                    std::format("{} : extension {} absente", caps_.device_name, name));
+                    std::format("{}: extension {} missing", caps_.device_name, name));
     }
     extensions.push_back(name.c_str());
   }

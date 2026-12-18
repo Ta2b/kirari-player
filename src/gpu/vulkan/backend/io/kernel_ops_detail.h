@@ -106,8 +106,7 @@ class AccessGuard {
 
 template <class Body>
 std::expected<Recording*, Refusal> VulkanKernelOps::recording(const OpKey& key, Body&& body) {
-  if (!key.valid())
-    return std::unexpected(Refusal{RefusalCode::InputMismatch, "clé d'enregistrement trop longue"});
+  if (!key.valid()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "recording key too long"});
   ++uses_;
   forget_destroyed();
   if (Cached* found = cached(key); found != nullptr) {
@@ -136,8 +135,7 @@ std::expected<Recording*, Refusal> VulkanKernelOps::recording_with(OpKey key,
                                                                    std::span<const std::uint32_t> parameters,
                                                                    Body&& body) {
   key.add(0);  // the number of the recording among kParameterSlots, as the last word
-  if (!key.valid())
-    return std::unexpected(Refusal{RefusalCode::InputMismatch, "clé d'enregistrement trop longue"});
+  if (!key.valid()) return std::unexpected(Refusal{RefusalCode::InputMismatch, "recording key too long"});
   forget_destroyed();
   Cached* same = nullptr;
   Cached* idle = nullptr;
@@ -164,7 +162,7 @@ std::expected<Recording*, Refusal> VulkanKernelOps::recording_with(OpKey key,
     if (!made) return made;
     if (!std::ranges::equal((*made)->parameters(), parameters)) {
       return std::unexpected(
-          Refusal{RefusalCode::InputMismatch, std::format("{} mots de paramètre enregistrés, {} donnés",
+          Refusal{RefusalCode::InputMismatch, std::format("{} parameter words recorded, {} given",
                                                           (*made)->parameters().size(), parameters.size())});
     }
     return made;

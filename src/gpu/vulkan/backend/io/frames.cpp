@@ -40,7 +40,7 @@ std::expected<kernels::Format, Refusal> kernel_format(PixelFormat format) {
       return kernels::Format::Yuv444p16;
     default:
       return std::unexpected(
-          Refusal{RefusalCode::FormatUnsupported, "image décodée : format RGB, YUV attendu"});
+          Refusal{RefusalCode::FormatUnsupported, "decoded frame: RGB format, YUV expected"});
   }
 }
 
@@ -57,8 +57,7 @@ std::expected<ColorSpec, Refusal> color_spec(const ColorInfo& color) {
       spec.matrix = kernels::Matrix::Bt2020Ncl;
       break;
     case ColorMatrix::Rgb:
-      return std::unexpected(
-          Refusal{RefusalCode::FormatUnsupported, "image décodée : matrice RGB sur du YUV"});
+      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "decoded frame: RGB matrix on YUV"});
   }
   spec.range = color.range == ColorRange::Full ? kernels::Range::Full : kernels::Range::Limited;
   spec.siting = color.siting == ChromaSiting::Center    ? kernels::Siting::Center
@@ -195,25 +194,25 @@ std::optional<std::size_t> VulkanKernelOps::memo_for(const DecodedFrame& frame, 
 
 std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const DecodedFrame& frame,
                                                                         std::size_t avoid, bool direct) {
-  if (frame.data == nullptr) return refuse_frame(RefusalCode::ShapeInvalid, "image décodée sans données");
+  if (frame.data == nullptr) return refuse_frame(RefusalCode::ShapeInvalid, "decoded frame without data");
   auto format = detail::kernel_format(frame.format);
   if (!format) return std::unexpected(format.error());
   if (!kernels::valid_frame_dimension(frame.width) || !kernels::valid_frame_dimension(frame.height)) {
     return refuse_frame(RefusalCode::ShapeInvalid,
-                        std::format("image décodée {}x{} : dimensions paires dans [2, {}] attendues",
-                                    frame.width, frame.height, kernels::kMaxDimension));
+                        std::format("decoded frame {}x{}: even dimensions in [2, {}] expected", frame.width,
+                                    frame.height, kernels::kMaxDimension));
   }
   const auto w = static_cast<std::uint32_t>(frame.width);
   const auto h = static_cast<std::uint32_t>(frame.height);
   const FrameMemory memory = frame.data->memory();
   if (memory != FrameMemory::Host && memory != FrameMemory::Vulkan) {
-    return refuse_frame(RefusalCode::FormatUnsupported, "image décodée hors de la mémoire hôte ou Vulkan");
+    return refuse_frame(RefusalCode::FormatUnsupported, "decoded frame outside host or Vulkan memory");
   }
   Source src;
   if (memory == FrameMemory::Vulkan) {
     src.image = detail::to_image(frame.data->native_plane(0));
     if (src.image == VK_NULL_HANDLE)
-      return refuse_frame(RefusalCode::ShapeInvalid, "image Vulkan sans VkImage");
+      return refuse_frame(RefusalCode::ShapeInvalid, "Vulkan frame without a VkImage");
     if (const std::uintptr_t pool = frame.data->native_pool_id(); pool != pool_id_) {
       // New file, stream that changes size: the old pool is returned, its images can disappear and their
       // handles come back in the new one; its views go before it.
@@ -264,7 +263,7 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
   std::array<PlaneCopy, 3> planes{};
   const std::uint32_t count = plane_copies(src.view, planes);
   if (frame.data->plane_count() != static_cast<int>(count)) {
-    return refuse_frame(RefusalCode::ShapeInvalid, "image hôte : nombre de plans inattendu");
+    return refuse_frame(RefusalCode::ShapeInvalid, "host frame: unexpected number of planes");
   }
   std::array<UploadPlane, 3> copies{};
   for (std::uint32_t p = 0; p < count; ++p) {
@@ -273,7 +272,7 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
     const std::size_t stride = frame.data->host_stride(static_cast<int>(p));
     const std::size_t row = std::size_t{pc.width} * pc.texel;
     if (stride < row || in.size() < (stride * (pc.height - 1)) + row) {
-      return refuse_frame(RefusalCode::ShapeInvalid, std::format("image hôte : plan {} trop court", p));
+      return refuse_frame(RefusalCode::ShapeInvalid, std::format("host frame: plane {} too short", p));
     }
     copies[p] = {.in = in.data(),
                  .stride = stride,
@@ -292,7 +291,7 @@ std::expected<void, Refusal> VulkanKernelOps::upload(const DecodedFrame& frame, 
                                                      std::span<const UploadPlane> planes) {
   if (!upload_thread_.joinable()) {
     auto thread = start_thread(
-        "envoi", ThreadReport([this](const Refusal& refusal) {
+        "upload", ThreadReport([this](const Refusal& refusal) {
           const std::scoped_lock lock(uploads_mutex_);
           if (!upload_failure_) upload_failure_ = refusal;
           uploads_finished_.notify_all();
@@ -310,7 +309,7 @@ std::expected<void, Refusal> VulkanKernelOps::upload(const DecodedFrame& frame, 
     // Full box: the queued uploads are waited for (the GPU thread is ahead), then ours goes in.
     if (auto ok = uploads_wait(); !ok) return ok;
     if (!uploads_.try_push(job()))
-      return refuse_frame(RefusalCode::ThreadUnavailable, "fil d'envoi : boîte pleine après l'attente");
+      return refuse_frame(RefusalCode::ThreadUnavailable, "upload thread: box full after the wait");
   }
   const std::scoped_lock lock(uploads_mutex_);
   if (upload_failure_) return std::unexpected(*upload_failure_);
@@ -408,7 +407,7 @@ void VulkanKernelOps::add_source(OpKey& key, const Source& src) {
 
 std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, const IngestSpec& spec,
                                                      const Tensor& rgb) {
-  auto dst = tensor_view(rgb, 3, "ingestion : tenseur RGB");
+  auto dst = tensor_view(rgb, 3, "ingestion: RGB tensor");
   if (!dst) return std::unexpected(dst.error());
   auto color = detail::color_spec(frame.color);
   if (!color) return std::unexpected(color.error());
@@ -420,8 +419,8 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
       std::cmp_not_equal(dst->width, frame.width) || std::cmp_not_equal(dst->height, frame.height);
   if (std::cmp_greater(dst->width, frame.width) || std::cmp_greater(dst->height, frame.height)) {
     return refuse_frame(RefusalCode::ShapeInvalid,
-                        std::format("ingestion : image {}x{}, tenseur {}x{} plus grand", frame.width,
-                                    frame.height, dst->width, dst->height));
+                        std::format("ingestion: frame {}x{}, tensor {}x{} larger", frame.width, frame.height,
+                                    dst->width, dst->height));
   }
   auto src = source(frame);
   if (!src) return std::unexpected(src.error());

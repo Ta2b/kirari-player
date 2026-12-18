@@ -124,7 +124,7 @@ __device__ __forceinline__ void load_point(const View& v, long long at, float (&
 // whose channel 24 the head redoes).
 template <int N, int Ld = (N + 15) / 16 * 16>  // kernels::tfix_in_ld(N, true), host only
 __device__ __forceinline__ void store_point(const View& v, long long at, const __half (&src)[N]) {
-  static_assert(Ld % 8 == 0, "points écrits en 16 octets");
+  static_assert(Ld % 8 == 0, "points written in 16 bytes");
   constexpr int kLd = Ld;
   if (!v.pixel()) {
 #pragma unroll

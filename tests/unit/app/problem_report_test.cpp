@@ -122,7 +122,7 @@ TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app]
   const std::string cut = read_tail(dir / "kirari.log", 8);
   CHECK(cut.ends_with("\ncccc\n"));
   CHECK(cut.find("start of the log omitted") != std::string::npos);  // the report says so
-  CHECK(read_tail(dir / "kirari.log", 100).find("omis") == std::string::npos);
+  CHECK(read_tail(dir / "kirari.log", 100).find("omitted") == std::string::npos);
   CHECK(read_tail(dir / "absent.log", 8).empty());
 }
 

@@ -40,7 +40,7 @@ void DrbaFusedEngine::set_layout() {
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_cuda(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
     const std::array<RifeNativePiece, 4>& recipe, bool ada) {
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "DistilDRBA CUDA direct : zone d'activation absente");
+  if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA DistilDRBA: activation area missing");
   if (key.width != 1920 || key.height != 1088 || key.plan.tail != 4) return load_generic(key, shared, recipe);
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
@@ -54,21 +54,21 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_c
 
   FusedScratch upload;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&upload.stream, cudaStreamNonBlocking),
-                           "DistilDRBA CUDA direct : voie des poids");
+                           "direct CUDA DistilDRBA: weights lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
   cudaError_t error = cudaSuccess;
   engine->cuda_encode_ = DrbaBatchEncoder::create(recipe[0], error);
-  if (auto ok = cuda_check(error, "DistilDRBA CUDA direct : encodeur"); !ok)
+  if (auto ok = cuda_check(error, "direct CUDA DistilDRBA: encoder"); !ok)
     return std::unexpected(std::move(ok.error()));
   for (int block = 0; block < 2; ++block) {
     engine->coarse_[static_cast<std::size_t>(block)] =
         DrbaCoarseNative::create(block, recipe[static_cast<std::size_t>(block) + 1], upload.stream, error);
-    if (auto ok = cuda_check(error, std::format("DistilDRBA CUDA direct : bloc {}", block)); !ok)
+    if (auto ok = cuda_check(error, std::format("direct CUDA DistilDRBA: block {}", block)); !ok)
       return std::unexpected(std::move(ok.error()));
   }
   engine->tail_ = DrbaTailNative::create(recipe[3], upload.stream, error);
-  if (auto ok = cuda_check(error, "DistilDRBA CUDA direct : bloc 2"); !ok)
+  if (auto ok = cuda_check(error, "direct CUDA DistilDRBA: block 2"); !ok)
     return std::unexpected(std::move(ok.error()));
   engine->set_layout();
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
@@ -91,7 +91,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_g
   const int h = key.height, w = key.width, t = key.plan.tail;
   if (!kernels::drba_fused_size_valid(key.plan, h, w))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("DistilDRBA CUDA direct : taille {}×{} hors du plan", w, h));
+                  std::format("direct CUDA DistilDRBA: size {}×{} outside the plan", w, h));
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
   engine->height_ = h;
@@ -111,22 +111,22 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_g
   }
   FusedScratch upload;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&upload.stream, cudaStreamNonBlocking),
-                           "DistilDRBA CUDA direct : voie des poids");
+                           "direct CUDA DistilDRBA: weights lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
   std::string error;
   engine->generic_ = RifeNativeNet::create_drba(recipe, h / t, w / t, sizes, upload.stream, error);
   if (!engine->generic_) {
     if (const auto lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "DistilDRBA CUDA direct : réglage"));
-    return refuse(RefusalCode::FormatUnsupported, "DistilDRBA CUDA direct : " + error);
+      return std::unexpected(lost_refusal(lost, "direct CUDA DistilDRBA: tuning"));
+    return refuse(RefusalCode::FormatUnsupported, "direct CUDA DistilDRBA: " + error);
   }
   const auto workspace =
       static_cast<std::size_t>(std::max<std::int64_t>(engine->generic_->workspace_bytes(), 256));
   for (auto [buffer, bytes] :
        {std::pair{&engine->generic_workspace_, workspace}, std::pair{&engine->generic_in_, in_bytes},
         std::pair{&engine->generic_out_, out_bytes}})
-    if (auto ok = cuda_check(buffer->allocate(bytes), "DistilDRBA CUDA direct : tampons"); !ok)
+    if (auto ok = cuda_check(buffer->allocate(bytes), "direct CUDA DistilDRBA: buffers"); !ok)
       return std::unexpected(std::move(ok.error()));
   engine->set_layout();
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
@@ -144,7 +144,7 @@ std::expected<void, Refusal> DrbaFusedEngine::encode_generic(cudaStream_t stream
   for (std::size_t i = 0; i < 3; ++i) {
     if (auto ok = cuda_check(generic_->encode(stream, images + i * 3U * plane, generic_in_.as<void>(),
                                               generic_workspace_.as<void>()),
-                             "DistilDRBA CUDA direct : encodeur");
+                             "direct CUDA DistilDRBA: encoder");
         !ok)
       return ok;
     if (auto ok = cuda_check(
@@ -177,7 +177,7 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
     return ok;
   if (auto ok = cuda_check(generic_->block(stream, block, generic_in_.as<void>(), generic_out_.as<void>(),
                                            generic_workspace_.as<void>(), nullptr, nullptr),
-                           "DistilDRBA CUDA direct : bloc");
+                           "direct CUDA DistilDRBA: block");
       !ok)
     return ok;
   return cuda_check(launch_drba_pixels_to_planes(generic_out_.as<void>(), base + layout_.y[i], y.channels,
@@ -254,7 +254,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
               cuda_encode_->enqueue(stream, at_ptr(layout_.x[2]), at_ptr(layout_.x[2] + offset),
                                     at_ptr(layout_.x[1] + offset / 4U), at_ptr(layout_.x[0] + offset / 16U),
                                     at_ptr(cuda_encode_offset_)),
-              "DistilDRBA CUDA direct : encodeur");
+              "direct CUDA DistilDRBA: encoder");
           !ok)
         return ok;
     }
@@ -293,7 +293,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
       if (auto ok = cuda_check(
               tail_->enqueue(stream, at_ptr(packed_x_), at_ptr(layout_.y[i]), times_only,
                              fused.y == nullptr ? nullptr : &fused, hot_xor_, at_ptr(layout_.x[i])),
-              "DistilDRBA : bloc 2 natif");
+              "DistilDRBA: native block 2");
           !ok)
         return ok;
       break;
@@ -303,7 +303,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
     } else {
       if (auto ok =
               cuda_check(coarse_[i]->enqueue(stream, at_ptr(layout_.x[i]), at_ptr(layout_.y[i]), times_only),
-                         "DistilDRBA CUDA direct : bloc intermédiaire");
+                         "direct CUDA DistilDRBA: intermediate block");
           !ok)
         return ok;
     }
@@ -341,7 +341,7 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
   const bool announced = std::exchange(times_only_next_, false);
   if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
     return refuse(RefusalCode::ShapeInvalid,
-                  "DistilDRBA fusionné : nombre d'entrées ou de sorties différent du moteur");
+                  "fused DistilDRBA: number of inputs or outputs different from the engine");
   const int h = height_;
   const int w = width_;
   const auto matches = [](const Tensor& t, const Shape& shape) {
@@ -349,15 +349,15 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
   };
   if (!matches(inputs[0], input_shape()) || !matches(inputs[1], input_shape()))
     return refuse(RefusalCode::ShapeInvalid,
-                  "DistilDRBA fusionné : entrée de forme ou de type différents du moteur");
+                  "fused DistilDRBA: input of a shape or type different from the engine");
   const bool motion = outputs.size() == 2;
   if (!motion && !matches(outputs[0], Shape{.dims = {1, 3, h, w}}))
     return refuse(RefusalCode::ShapeInvalid,
-                  "DistilDRBA fusionné : sortie de forme ou de type différents du moteur");
+                  "fused DistilDRBA: output of a shape or type different from the engine");
   if (motion && (!matches(outputs[0], Shape{.dims = {1, 4, h, w}}) ||
                  !matches(outputs[1], Shape{.dims = {1, 1, h, w}})))
     return refuse(RefusalCode::ShapeInvalid,
-                  "DistilDRBA fusionné : flot 1×4 et masque 1×1 à la taille du moteur attendus");
+                  "fused DistilDRBA: 1×4 flow and 1×1 mask at the engine size expected");
   // Launched on a lane other than the loading one, the zone has grown, or a whole engine of the zone has
   // activations higher than the buffers (a SPAN loaded afterwards): buffers taken again above, graphs
   // dropped.

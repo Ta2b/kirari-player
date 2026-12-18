@@ -288,7 +288,7 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
     CHECK(tuner.from_table() == 0);
     CHECK(tuner.defaulted() == 1);
     REQUIRE(tuner.decisions().size() == 1);
-    CHECK(tuner.decisions()[0].find("ignorée") != std::string::npos);
+    CHECK(tuner.decisions()[0].find("ignored") != std::string::npos);
   }
 
   // An Ampere without a table takes Ada's, without measurement; a neighbour's reduced precision ranks are

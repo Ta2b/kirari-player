@@ -84,7 +84,7 @@ void log_statistics(const VkContext& context, VkPipeline pipeline, std::string_v
   }
   std::string spec;
   for (const std::uint32_t c : constants) spec += std::format("{},", c);
-  context.log().info("statistiques du pipeline {} [{}]{}", shader, spec, line);
+  context.log().info("pipeline statistics {} [{}]{}", shader, spec, line);
 }
 
 }  // namespace
@@ -179,7 +179,7 @@ std::expected<VkShaderModule, Refusal> PipelineCache::module(std::string_view sh
   const std::span<const std::uint32_t> words = spirv.empty() ? spirv::words(shader) : spirv;
   if (words.empty()) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("shader {} absent du SPIR-V embarqué", shader));
+                  std::format("shader {} missing from the embedded SPIR-V", shader));
   }
   const VkShaderModuleCreateInfo info{.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
                                       .codeSize = words.size_bytes(),
@@ -298,8 +298,8 @@ std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& d
     if (p.buffers() != desc.buffers || p.images() != desc.images || p.sampled() != desc.sampled ||
         p.push_bytes() != desc.push_bytes) {
       return refuse(RefusalCode::InputMismatch,
-                    std::format("{} : {} tampons, {} images, {} échantillonnées et {} o de push demandés, "
-                                "{}, {}, {} et {} déjà créés",
+                    std::format("{}: {} buffers, {} images, {} sampled and {} B of push requested, "
+                                "{}, {}, {} and {} already created",
                                 desc.shader, desc.buffers, desc.images, desc.sampled, desc.push_bytes,
                                 p.buffers(), p.images(), p.sampled(), p.push_bytes()));
     }
@@ -307,11 +307,11 @@ std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& d
   }
   if (desc.push_bytes % 4 != 0) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : push de {} o, multiple de 4 attendu", desc.shader, desc.push_bytes));
+                  std::format("{}: push of {} B, multiple of 4 expected", desc.shader, desc.push_bytes));
   }
   if (desc.push_bytes > context_.caps().max_push_constants) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : push de {} o, l'appareil en permet {}", desc.shader, desc.push_bytes,
+                  std::format("{}: push of {} B, the device allows {}", desc.shader, desc.push_bytes,
                               context_.caps().max_push_constants));
   }
   if (const DeviceCaps& caps = context_.caps();
@@ -320,7 +320,7 @@ std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& d
        desc.subgroup_size < caps.min_subgroup_size || desc.subgroup_size > caps.max_subgroup_size ||
        !std::has_single_bit(desc.subgroup_size))) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : sous-groupes de {} exigés, l'appareil en permet {} à {}", desc.shader,
+                  std::format("{}: subgroups of {} required, the device allows {} to {}", desc.shader,
                               desc.subgroup_size, caps.min_subgroup_size, caps.max_subgroup_size));
   }
   auto shader = module(desc.shader, desc.spirv);
@@ -329,7 +329,7 @@ std::expected<const Pipeline*, Refusal> PipelineCache::get(const PipelineDesc& d
   if (!pipeline) return std::unexpected(pipeline.error());
   const Pipeline* created = pipeline->get();
   pipelines_.emplace(std::move(key), std::move(*pipeline));
-  context_.log().debug("pipeline {} créé ({} constantes)", desc.shader, desc.constants.size());
+  context_.log().debug("pipeline {} created ({} constants)", desc.shader, desc.constants.size());
   return created;
 }
 

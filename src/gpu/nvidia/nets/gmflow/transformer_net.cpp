@@ -25,7 +25,7 @@ bool overlaps(const void* a, std::size_t na, const void* b, std::size_t nb) {
 bool check_plans(const onnx::GmflowAttention& attention, const onnx::GmflowMlp& mlp, std::string& error) {
   if (attention.tensors != 1 + 3 * onnx::kGmflowBlocks || mlp.layers.size() != kBlocks ||
       mlp.uses.size() != 2 * kBlocks) {
-    error = "transformeur de GMFlow : six blocs attendus aux deux échelles";
+    error = "GMFlow transformer: six blocks expected at both scales";
     return false;
   }
   if (auto checked = onnx::gmflow_attention_check(attention); !checked) {
@@ -39,7 +39,7 @@ bool check_plans(const onnx::GmflowAttention& attention, const onnx::GmflowMlp& 
   int in = attention.input;
   for (std::size_t block = 0; block < kBlocks; ++block) {
     if (attention.ops[3 * block].query != in) {
-      error = "transformeur de GMFlow : un bloc ne lit pas la sortie du précédent";
+      error = "GMFlow transformer: a block does not read the previous one's output";
       return false;
     }
     in = attention.ops[3 * block + 2].out;
@@ -66,7 +66,7 @@ std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::G
       std::numeric_limits<long>::max() - 128, std::numeric_limits<std::size_t>::max() / (3 * kBytesPerToken));
   if (scale < 0 || scale > 1 || height < 1 || width < 1 || area > std::numeric_limits<int>::max() ||
       area > max_tokens / batch) {
-    error = "transformeur de GMFlow : échelle ou grille de jetons invalide";
+    error = "GMFlow transformer: invalid scale or token grid";
     return nullptr;
   }
   if (!check_plans(attention, mlp, error)) return nullptr;

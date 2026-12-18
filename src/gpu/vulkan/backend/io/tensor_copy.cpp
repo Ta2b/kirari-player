@@ -13,7 +13,7 @@ namespace {
 
 std::expected<void, Refusal> dense(const Tensor& tensor, std::size_t bytes) {
   if (tensor.handle == 0 || dense_tensor_bytes(tensor.type, tensor.shape) != bytes)
-    return refuse(RefusalCode::ShapeInvalid, "copie hôte : taille du tenseur différente");
+    return refuse(RefusalCode::ShapeInvalid, "host copy: different tensor size");
   return {};
 }
 

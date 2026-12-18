@@ -30,11 +30,11 @@ namespace {
 using namespace kirari::lower;
 
 constexpr std::string_view kUsage =
-    "usage : kirari_onnx_info <modèle.onnx> [--input nom=1x3x720x1280]... [--nodes] [--no-passes]\n"
-    "                      [--vulkan] [--matrices] [--fp32] [--run] [--dump sortie.f32]\n"
-    "  --vulkan   : le graphe du moteur Vulkan (prepare_graph), en float16 là où le modèle l'est\n"
-    "  --matrices : avec --vulkan, comme un appareil à matrices coopératives (ConvTranspose réécrites)\n"
-    "  --fp32     : avec --vulkan, tous les tenseurs en float\n";
+    "usage: kirari_onnx_info <model.onnx> [--input name=1x3x720x1280]... [--nodes] [--no-passes]\n"
+    "                      [--vulkan] [--matrices] [--fp32] [--run] [--dump output.f32]\n"
+    "  --vulkan   : the Vulkan engine's graph (prepare_graph), in float16 where the model is\n"
+    "  --matrices : with --vulkan, as a device with cooperative matrices (ConvTranspose rewritten)\n"
+    "  --fp32     : with --vulkan, every tensor in float\n";
 
 struct Options {
   std::string model;
@@ -109,7 +109,7 @@ Value deterministic_input(const Tensor& tensor) {
 }
 
 int refused(const kirari::Refusal& refusal) {
-  std::cerr << std::format("refus {} : {}\n", kirari::name(refusal.code), refusal.detail);
+  std::cerr << std::format("refusal {}: {}\n", kirari::name(refusal.code), refusal.detail);
   return 1;
 }
 
@@ -118,14 +118,14 @@ int run_graph(const Graph& graph, const Options& options) {
   for (const TensorId id : graph.inputs) {
     const Tensor& tensor = graph.tensors[id];
     if (tensor.type == DataType::I64) {
-      std::cerr << std::format("--run : entrée entière {} non prise en charge\n", tensor.name);
+      std::cerr << std::format("--run: integer input {} not supported\n", tensor.name);
       return 1;
     }
     inputs.push_back({.name = tensor.name, .value = deterministic_input(tensor)});
   }
   auto outputs = run(graph, inputs);
   if (!outputs) return refused(outputs.error());
-  std::cout << "Exécution (interpréteur FP32)\n";
+  std::cout << "Run (FP32 interpreter)\n";
   for (const NamedValue& out : *outputs) {
     const std::vector<float>& f = out.value.f;
     double sum = 0.0;
@@ -136,14 +136,14 @@ int run_graph(const Graph& graph, const Options& options) {
       lo = std::min(lo, v);
       hi = std::max(hi, v);
     }
-    std::cout << std::format("  {} {} : min {:.6f}, max {:.6f}, moyenne {:.6f}\n", out.name,
+    std::cout << std::format("  {} {}: min {:.6f}, max {:.6f}, mean {:.6f}\n", out.name,
                              format_dims(out.value.dims), lo, hi,
                              f.empty() ? 0.0 : sum / static_cast<double>(f.size()));
   }
   if (!options.dump.empty() && !outputs->empty()) {
     const Value& first = outputs->front().value;
     if (first.type == DataType::I64) {
-      std::cerr << std::format("--dump : sortie entière {} non prise en charge\n", outputs->front().name);
+      std::cerr << std::format("--dump: integer output {} not supported\n", outputs->front().name);
       return 1;
     }
     std::ofstream file(options.dump, std::ios::binary);
@@ -151,7 +151,7 @@ int run_graph(const Graph& graph, const Options& options) {
     file.write(reinterpret_cast<const char*>(f.data()),
                static_cast<std::streamsize>(f.size() * sizeof(float)));
     if (!file) {
-      std::cerr << std::format("écriture impossible : {}\n", options.dump);
+      std::cerr << std::format("cannot write: {}\n", options.dump);
       return 1;
     }
   }
@@ -162,11 +162,11 @@ int run_graph(const Graph& graph, const Options& options) {
 std::expected<void, kirari::Refusal> generic_passes(Graph& graph) {
   // Like the Vulkan engine (net/build.cpp): the grid of the GridSamples in float before the passes.
   if (const int grid = promote_grid_chains(graph); grid > 0)
-    std::cout << std::format("Grille des GridSample : {} tenseurs passés en float\n", grid);
+    std::cout << std::format("GridSample grids: {} tensors moved to float\n", grid);
   auto stats = optimize(graph);
   if (!stats) return std::unexpected(stats.error());
   std::cout << "Passes\n" << describe_stats(*stats);
-  std::cout << std::format("Après les passes : {} nœuds\n  {}\n", graph.nodes.size(), describe_ops(graph));
+  std::cout << std::format("After the passes: {} nodes\n  {}\n", graph.nodes.size(), describe_ops(graph));
   return {};
 }
 
@@ -181,10 +181,10 @@ std::expected<void, kirari::Refusal> vulkan_passes(Graph& graph, const Options& 
   if (auto done = net::engine_passes(graph, options.model, !options.fp32, target, fold_casts); !done)
     return done;
   if (!fold_casts)
-    std::cout << "Cast entre flottants gardés (--run : l'interpréteur ne lit pas le graphe replié)\n";
-  std::cout << std::format("Après la préparation Vulkan ({}, {}) : {} nœuds\n  {}\n",
-                           options.matrices ? "matrices coopératives" : "sans matrices",
-                           options.fp32 ? "float" : "float16 du modèle", graph.nodes.size(),
+    std::cout << "Casts between floats kept (--run: the interpreter does not read the folded graph)\n";
+  std::cout << std::format("After the Vulkan preparation ({}, {}): {} nodes\n  {}\n",
+                           options.matrices ? "cooperative matrices" : "without matrices",
+                           options.fp32 ? "float" : "the model's float16", graph.nodes.size(),
                            describe_ops(graph));
   return {};
 }
@@ -192,23 +192,23 @@ std::expected<void, kirari::Refusal> vulkan_passes(Graph& graph, const Options& 
 int report(const Options& options) {
   auto graph = load_onnx_file(options.model);
   if (!graph) return refused(graph.error());
-  std::cout << std::format("Modèle {} — opset {}, {} tenseurs\n", options.model, graph->opset,
+  std::cout << std::format("Model {} — opset {}, {} tensors\n", options.model, graph->opset,
                            graph->tensors.size());
   std::cout << describe_interface(*graph);
-  std::cout << std::format("Avant les passes : {} nœuds\n  {}\n", graph->nodes.size(), describe_ops(*graph));
+  std::cout << std::format("Before the passes: {} nodes\n  {}\n", graph->nodes.size(), describe_ops(*graph));
   // The shapes come after the interface: a dynamic input is read there before the refusal.
   if (auto shapes = infer_shapes(*graph, options.shapes); !shapes) return refused(shapes.error());
-  std::cout << "Après l'inférence des formes\n" << describe_interface(*graph);
+  std::cout << "After shape inference\n" << describe_interface(*graph);
 
   if (options.vulkan) {
     if (auto done = vulkan_passes(*graph, options); !done) return refused(done.error());
   } else if (options.passes) {
     if (auto done = generic_passes(*graph); !done) return refused(done.error());
   }
-  if (options.nodes) std::cout << "Nœuds\n" << describe_nodes(*graph);
+  if (options.nodes) std::cout << "Nodes\n" << describe_nodes(*graph);
   auto plan = plan_memory(*graph);
   if (!plan) return refused(plan.error());
-  std::cout << "Mémoire\n" << describe_memory(*plan);
+  std::cout << "Memory\n" << describe_memory(*plan);
   return options.run ? run_graph(*graph, options) : 0;
 }
 
@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
   try {
     return report(options);
   } catch (const std::exception& error) {
-    std::cerr << std::format("erreur : {}\n", error.what());
+    std::cerr << std::format("error: {}\n", error.what());
     return 1;
   }
 }

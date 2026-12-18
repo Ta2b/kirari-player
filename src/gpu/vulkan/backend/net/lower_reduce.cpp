@@ -36,11 +36,11 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
-  if (y->desc.order != 0) return refuse_node(RefusalCode::ShapeInvalid, n, "sortie Nhwc16");
+  if (y->desc.order != 0) return refuse_node(RefusalCode::ShapeInvalid, n, "Nhwc16 output");
   // Beyond rank 4 (GMFlow's window merge): neighbouring axes reduced together are merged.
   if (x->tensor->dims.size() > 4) {
     auto view = collapse_axes(x->tensor->dims, *reduced);
-    if (!view) return refuse_node(RefusalCode::ShapeInvalid, n, "plus de quatre groupes d'axes");
+    if (!view) return refuse_node(RefusalCode::ShapeInvalid, n, "more than four axis groups");
     x->desc = view->desc;
     *reduced = view->flags;
   }
@@ -92,9 +92,9 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
 std::expected<void, Refusal> Lowerer::cum_sum(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const auto* attrs = std::get_if<lower::CumSumAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   auto given = const_ints(graph_, n, 1);
-  if (!given || given->size() != 1) return refuse_node(RefusalCode::ShapeInvalid, n, "axe non constant");
+  if (!given || given->size() != 1) return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant axis");
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
@@ -102,7 +102,7 @@ std::expected<void, Refusal> Lowerer::cum_sum(std::size_t index) {
   auto axis = axis4(n, (*given)[0], x->tensor->dims.size());
   if (!axis) return std::unexpected(axis.error());
   if (dims_of(x->desc) != dims_of(y->desc))
-    return refuse_node(RefusalCode::ShapeInvalid, n, "formes d'entrée et de sortie différentes");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "different input and output shapes");
   const std::array tensors{*x, *y};
   auto name = shader("net_cum_sum", tensors);
   if (!name) return std::unexpected(name.error());

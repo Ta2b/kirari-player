@@ -58,7 +58,7 @@ unsigned blocks_for(long n) {
 
 bool Bench::failed(const char* what, cudaError_t result, std::string& error) {
   static_cast<void>(cudaGetLastError());  // a sticky error remains, for the caller
-  error = std::string("banc du réglage natif (") + what + ") : " + cudaGetErrorString(result);
+  error = std::string("bench of the native tuning (") + what + "): " + cudaGetErrorString(result);
   return false;
 }
 
@@ -83,7 +83,7 @@ bool Bench::reserve(const Shot& shot, std::string& error) {
   if (result == cudaSuccess)
     result = grow(partial_, partial_bytes_, std::max<std::int64_t>(shot.partial_bytes, 256));
   if (result == cudaSuccess && stats_.as<void>() == nullptr) result = stats_.allocate(2 * sizeof(unsigned));
-  return result == cudaSuccess || failed("mémoire", result, error);
+  return result == cudaSuccess || failed("memory", result, error);
 }
 
 // The outputs start from NaN (0xFFFF in FP16): a value a shape does not write fails the comparison.
@@ -98,7 +98,7 @@ bool Bench::reference(const Shot& shot, std::string& error) {
     shot.enqueue(stream_, in_.as<const __half>(), ref_.as<__half>(), partial_.as<float>());
     result = cudaGetLastError();
   }
-  return result == cudaSuccess || failed("forme de référence", result, error);
+  return result == cudaSuccess || failed("reference shape", result, error);
 }
 
 std::optional<bool> Bench::differs(const Shot& shot, std::string& error) {
@@ -118,7 +118,7 @@ std::optional<bool> Bench::differs(const Shot& shot, std::string& error) {
     result = cudaMemcpyAsync(stats, stats_.as<void>(), sizeof(stats), cudaMemcpyDeviceToHost, stream_);
   if (result == cudaSuccess) result = cudaStreamSynchronize(stream_);
   if (result != cudaSuccess) {
-    failed("comparaison", result, error);
+    failed("comparison", result, error);
     return std::nullopt;
   }
   // A layout or read defect strays from the order of the peak, the order of the sums much less
@@ -134,13 +134,13 @@ std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
     shot.enqueue(stream_, in_.as<const __half>(), out_.as<__half>(), partial_.as<float>());
   };
   if (const cudaError_t result = poison(out_, shot); result != cudaSuccess) {
-    failed("sortie", result, error);
+    failed("output", result, error);
     return std::nullopt;
   }
   run();
   if (cudaGetLastError() != cudaSuccess) {
     if (cudaPeekAtLastError() == cudaSuccess) return Timing{};  // resources: the shape does not launch
-    failed("lancement", cudaPeekAtLastError(), error);
+    failed("launch", cudaPeekAtLastError(), error);
     return std::nullopt;
   }
   Timing timing;

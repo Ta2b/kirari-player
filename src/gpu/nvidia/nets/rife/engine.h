@@ -153,7 +153,7 @@ class RifeFusedEngine final : public Engine {
   // window: up to five per address set when cold (Both, then Second and None on each slot), as many when
   // warm.
   static constexpr std::size_t kMaxGraphs = 64;
-  FusedGraphs graphs_{kMaxGraphs, "RIFE fusionné"};
+  FusedGraphs graphs_{kMaxGraphs, "fused RIFE"};
   // The encoding that the last call carried through to the end left in the area, and the input it read.
   // Reused only if the area is the same and no other engine has written there since.
   struct Kept {

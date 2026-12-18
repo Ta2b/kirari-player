@@ -23,7 +23,7 @@ namespace kirari::gpu::cuda::conv_stream {
 namespace cn = conv_native;
 
 static_assert(kWarps == cn::kWarps && kTW == cn::kTW && kCols == cn::Geometry<3, 1, 1>::kIC,
-              "le calendrier suit la géométrie des noyaux de conv.cuh");
+              "the schedule follows the geometry of the conv.cuh kernels");
 
 using ptx::cp_async_commit;
 using ptx::cp_async_wait;
@@ -169,8 +169,8 @@ __device__ __forceinline__ void store(const __half* ring, int band, const cn::Pa
 // bands (strip_of over gridDim.y), blockIdx.z the tile of CT outputs. Neither split K nor phases.
 template <int Kc, int CT, int Rows, cn::Acc A>
 __global__ void __launch_bounds__(cn::kThreads, 2) stream_kernel(cn::Params p) {
-  static_assert(Kc % 16 == 0 && CT % 16 == 0, "canaux par 16");
-  static_assert(stages_in_slot(Kc, CT), "la sortie d'une ligne tient dans un emplacement de l'anneau");
+  static_assert(Kc % 16 == 0 && CT % 16 == 0, "channels by 16");
+  static_assert(stages_in_slot(Kc, CT), "a line's output fits in a ring slot");
   constexpr int kTH = kWarps * Rows;
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* ring = reinterpret_cast<__half*>(smem_raw);

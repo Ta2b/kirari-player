@@ -116,7 +116,7 @@ class DrbaFusedEngine final : public Engine {
   // Graphs per address set (pair01, pair12, output or flow, mask), area and variant: two per address set,
   // full and time only.
   static constexpr std::size_t kMaxGraphs = 16;
-  FusedGraphs graphs_{kMaxGraphs, "DistilDRBA fusionné"};
+  FusedGraphs graphs_{kMaxGraphs, "fused DistilDRBA"};
   // What the last call carried through to the end left in the area: downscaled frames and encodings of these
   // pairs. Reused only if the area is the same and no other engine has written to these buffers.
   struct Kept {

@@ -25,7 +25,7 @@ Done check_pair(const YuvPlanes& a, const YuvPlanes& b, std::string_view what) {
   if (auto ok = check_planes(a, what); !ok) return ok;
   if (auto ok = check_planes(b, what); !ok) return ok;
   if (a.format != b.format)
-    return refuse(RefusalCode::InputMismatch, std::format("{} : formats différents", what));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: different formats", what));
   return check_same_size(a.width, a.height, b.width, b.height, what);
 }
 
@@ -33,8 +33,8 @@ Done check_pair(const YuvPlanes& a, const YuvPlanes& b, std::string_view what) {
 
 Done KernelRunner::ingest(Recorder& recorder, const YuvPlanes& src, const ColorSpec& color,
                           const TensorView& dst, kernels::Filter chroma) {
-  if (auto ok = check_planes(src, "ingestion : plans de l'image"); !ok) return ok;
-  if (auto ok = check_tensor(dst, 3, context_->caps().enabled, "ingestion : tenseur RGB"); !ok) return ok;
+  if (auto ok = check_planes(src, "ingestion: frame planes"); !ok) return ok;
+  if (auto ok = check_tensor(dst, 3, context_->caps().enabled, "ingestion: RGB tensor"); !ok) return ok;
   if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "ingestion"); !ok) return ok;
   if (auto ok = detail::check_color(color); !ok) return ok;
   if (auto ok = detail::check_filter(chroma); !ok) return ok;
@@ -80,17 +80,17 @@ Done KernelRunner::ingest(Recorder& recorder, const YuvPlanes& src, const ColorS
 }
 
 Done KernelRunner::rife_pad(Recorder& recorder, const YuvPlanes& src, const YuvView& padded) {
-  if (auto ok = check_planes(src, "remplissage RIFE : plans de l'image"); !ok) return ok;
-  if (auto ok = check_yuv(padded, "remplissage RIFE : image remplie"); !ok) return ok;
+  if (auto ok = check_planes(src, "RIFE padding: frame planes"); !ok) return ok;
+  if (auto ok = check_yuv(padded, "RIFE padding: padded frame"); !ok) return ok;
   if (padded.format != src.format) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("remplissage RIFE : formats {} et {} différents",
-                              static_cast<int>(padded.format), static_cast<int>(src.format)));
+                  std::format("RIFE padding: formats {} and {} differ", static_cast<int>(padded.format),
+                              static_cast<int>(src.format)));
   }
   if (!kernels::rife_fits(static_cast<int>(src.width), static_cast<int>(src.height),
                           static_cast<int>(padded.width), static_cast<int>(padded.height))) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("remplissage RIFE : {}x{} rempli, multiples de {} d'au moins {}x{} attendus",
+                  std::format("RIFE padding: {}x{} padded, multiples of {} at least {}x{} expected",
                               padded.width, padded.height, kernels::kRifeAlign, src.width, src.height));
   }
   const kernels::RifeGeometry g =
@@ -125,11 +125,11 @@ Done KernelRunner::rife_pad(Recorder& recorder, const YuvPlanes& src, const YuvV
 
 Done KernelRunner::scene_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b,
                               const BufferView& partials) {
-  if (auto ok = check_pair(a, b, "coupe de scène"); !ok) return ok;
+  if (auto ok = check_pair(a, b, "scene cut"); !ok) return ok;
   const std::uint32_t count = scene_partial_count(a.width, a.height);
   if (partials.size < VkDeviceSize{count} * sizeof(float)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("coupe de scène : {} o pour {} sommes partielles", partials.size, count));
+                  std::format("scene cut: {} B for {} partial sums", partials.size, count));
   }
   const auto constants = detail::yuv_constants(a.format, kernels::Matrix::Bt709, kernels::Range::Limited);
   const detail::PairPush push{0, 0, 0, 0, a.width, a.height};
@@ -145,7 +145,7 @@ Done KernelRunner::block_diff(Recorder& recorder, const YuvPlanes& a, const YuvP
   const std::uint32_t count = block_count(a.width, a.height);
   if (result.size < (VkDeviceSize{count} + 1U) * sizeof(std::uint32_t)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("dessins tenus : {} o pour {} blocs et le pire", result.size, count));
+                  std::format("held drawings: {} B for {} blocks and the worst", result.size, count));
   }
   if (auto ok =
           recorder.fill({.buffer = result.buffer, .offset = result.offset, .size = sizeof(std::uint32_t)}, 0);

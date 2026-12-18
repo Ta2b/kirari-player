@@ -62,7 +62,7 @@ void GpuTiming::collect() {
   std::erase_if(samples_, [](float ms) { return !std::isfinite(ms); });
   std::ranges::sort(samples_);
   if (!samples_.empty()) {
-    report_(std::format("{} : médiane {:.2f} ms, p95 {:.2f} ms, max {:.2f} ms sur {} images", label_,
+    report_(std::format("{}: median {:.2f} ms, p95 {:.2f} ms, max {:.2f} ms over {} frames", label_,
                         sorted_median(samples_), sorted_p95(samples_), samples_.back(), samples_.size()));
   }
   samples_.clear();
@@ -77,10 +77,10 @@ std::string summary_of(const std::string& label, const core::SampleReservoir<flo
   if (sorted.empty()) return {};
   std::ranges::sort(sorted);
   const std::string kept =
-      sorted.size() < all.seen() ? std::format(", centiles sur {} gardées", sorted.size()) : std::string();
-  return std::format("{} : médiane {:.2f} ms, p95 {:.2f} ms, min {:.2f} ms, total {:.0f} ms ({} mesures{})",
-                     label, sorted_median(sorted), sorted_p95(sorted), sorted.front(), all.total(),
-                     all.seen(), kept);
+      sorted.size() < all.seen() ? std::format(", percentiles over {} kept", sorted.size()) : std::string();
+  return std::format(
+      "{}: median {:.2f} ms, p95 {:.2f} ms, min {:.2f} ms, total {:.0f} ms ({} measurements{})", label,
+      sorted_median(sorted), sorted_p95(sorted), sorted.front(), all.total(), all.seen(), kept);
 }
 
 // The summary for the .gpu.tsv: percentiles of the sample, count and total of all measurements.

@@ -190,8 +190,8 @@ TEST_CASE("la lecture d'un essai : le profil GPU fait l'aller-retour en TOML", "
   BenchReading reading{.gpu = "g", .driver = "7", .run = run(Tier::Quality, 10)};
   reading.gpu_stages = {
       kirari::gpu::GpuStageSummary{
-          .name = "rôle agrandissement", .count = 1200, .total_ms = 5400.5, .median_ms = 4.5, .p95_ms = 5.25},
-      kirari::gpu::GpuStageSummary{.name = "source jusqu'à son SPAN",
+          .name = "role upscale", .count = 1200, .total_ms = 5400.5, .median_ms = 4.5, .p95_ms = 5.25},
+      kirari::gpu::GpuStageSummary{.name = "source up to its SPAN",
                                    .count = 1199,
                                    .total_ms = 7000.0,
                                    .median_ms = 5.75,

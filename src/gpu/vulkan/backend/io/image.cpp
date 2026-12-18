@@ -84,7 +84,7 @@ std::expected<YuvPlanes, Refusal> VulkanKernelOps::plane_views_for(VkImage image
   }
   const detail::PlaneFormats* formats = detail::plane_formats(format);
   if (formats == nullptr)
-    return refuse_image(RefusalCode::FormatUnsupported, "image décodée : plans sans format");
+    return refuse_image(RefusalCode::FormatUnsupported, "decoded frame: planes without a format");
   PlaneViews made{.image = bits, .pool = pool_generation_};
   const std::array<VkImageAspectFlags, 2> aspects{VK_IMAGE_ASPECT_PLANE_0_BIT, VK_IMAGE_ASPECT_PLANE_1_BIT};
   const std::array<VkFormat, 2> plane_formats{formats->luma, formats->chroma};
@@ -99,7 +99,7 @@ std::expected<YuvPlanes, Refusal> VulkanKernelOps::plane_views_for(VkImage image
         .format = plane_formats[p],
         .subresourceRange = {.aspectMask = aspects[p], .levelCount = 1, .layerCount = 1}};
     if (auto ok = check(context_.fn().vkCreateImageView(context_.device(), &info, nullptr, &made.views[p]),
-                        "vkCreateImageView(plan d'une image décodée)");
+                        "vkCreateImageView(plane of a decoded frame)");
         !ok) {
       if (p == 1) destroy_view(made.views[0]);
       return std::unexpected(ok.error());

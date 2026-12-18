@@ -73,8 +73,8 @@ TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms du backend CUDA", "[v
   }
   settle_stamps(*backend);
   const std::vector<GpuStageSummary> stages = ops.gpu_profile();
-  const GpuStageSummary* up = find_stage(stages, "agrandissement Spline36");
-  const GpuStageSummary* down = find_stage(stages, "réduction Area");
+  const GpuStageSummary* up = find_stage(stages, "Spline36 upscale");
+  const GpuStageSummary* down = find_stage(stages, "Area reduction");
   REQUIRE(up != nullptr);
   REQUIRE(down != nullptr);
   check_measured(*up, 3);
@@ -114,7 +114,7 @@ TEST_CASE("Profil GPU : une étape qui signale un slot part avec son estampille 
   require_ok(backend->context().wait_on_host(semaphore.at(1)));
   settle_stamps(*backend);
   const std::vector<GpuStageSummary> stages = ops.gpu_profile();
-  const GpuStageSummary* ring = find_stage(stages, "écriture du ring");
+  const GpuStageSummary* ring = find_stage(stages, "ring write");
   REQUIRE(ring != nullptr);
   check_measured(*ring, 1);
   const auto codes = require_value(vk::read_rgba16(backend->context(), backend->memory(), *image));
@@ -148,11 +148,11 @@ TEST_CASE("Profil GPU : un moteur agrandit, son rôle et sa forme", "[vk_backend
   require_ok(backend->wait(fence));
   settle_stamps(*backend);
   const std::vector<GpuStageSummary> stages = ops.gpu_profile();
-  const GpuStageSummary* net = find_stage(stages, "moteur 3×24×32");
-  const GpuStageSummary* role = find_stage(stages, "rôle agrandissement");
+  const GpuStageSummary* net = find_stage(stages, "engine 3×24×32");
+  const GpuStageSummary* role = find_stage(stages, "role upscale");
   REQUIRE(net != nullptr);
   REQUIRE(role != nullptr);
   check_measured(*net, 2);
   check_measured(*role, 2);
-  CHECK(find_stage(stages, "rôle interpolation") == nullptr);
+  CHECK(find_stage(stages, "role interpolation") == nullptr);
 }

@@ -74,9 +74,9 @@ GpuFamily radv_family(std::string_view device_name) {
 std::string_view name(GpuFamily family) {
   switch (family) {
     case GpuFamily::Unknown:
-      return "inconnue";
+      return "unknown";
     case GpuFamily::Software:
-      return "logicielle";
+      return "software";
     case GpuFamily::NvidiaPascal:
       return "NVIDIA Pascal";
     case GpuFamily::NvidiaTuring:
@@ -88,7 +88,7 @@ std::string_view name(GpuFamily family) {
     case GpuFamily::NvidiaBlackwell:
       return "NVIDIA Blackwell";
     case GpuFamily::AmdBeforeRdna3:
-      return "AMD avant RDNA3";
+      return "AMD before RDNA3";
     case GpuFamily::AmdRdna3:
       return "AMD RDNA3";
     case GpuFamily::AmdRdna4:
@@ -104,7 +104,7 @@ std::string_view name(GpuFamily family) {
     case GpuFamily::Apple:
       return "Apple";
   }
-  return "inconnue";
+  return "unknown";
 }
 
 GpuFamily detect_family(std::uint32_t vendor_id, std::uint32_t device_id, bool cpu,
@@ -160,21 +160,20 @@ struct MatrixExclusion {
   std::string_view why;
 };
 constexpr std::array kMatrixExclusions{
-    MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Software; },
-                    "processeur : tuiles émulées"},
+    MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Software; }, "CPU: emulated tiles"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::AmdBeforeRdna3; },
-                    "AMD avant RDNA3 : le pilote annonce l'extension sans unité matricielle"},
+                    "AMD before RDNA3: the driver announces the extension without a matrix unit"},
     MatrixExclusion{
         [](GpuFamily f, DriverKind) { return f == GpuFamily::IntelXeLp || f == GpuFamily::IntelXeLpg; },
-        "Intel Xe-LP et Xe-LPG : pas d'unités XMX"},
+        "Intel Xe-LP and Xe-LPG: no XMX units"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::NvidiaPascal; },
-                    "NVIDIA Pascal : pas de cœurs tensoriels"},
+                    "NVIDIA Pascal: no tensor cores"},
     MatrixExclusion{[](GpuFamily f, DriverKind) { return f == GpuFamily::Apple; },
-                    "MoltenVK : matrices coopératives non qualifiées"},
+                    "MoltenVK: cooperative matrices not qualified"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return nvidia(f) && d != DriverKind::NvidiaProprietary; },
-                    "NVIDIA hors pilote propriétaire (nouveau, NVK) : à qualifier"},
+                    "NVIDIA outside the proprietary driver (nouveau, NVK): to qualify"},
     MatrixExclusion{[](GpuFamily f, DriverKind d) { return amd(f) && d == DriverKind::Other; },
-                    "AMD sous un pilote inconnu : à qualifier"},
+                    "AMD under an unknown driver: to qualify"},
 };
 
 }  // namespace

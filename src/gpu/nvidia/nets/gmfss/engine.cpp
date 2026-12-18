@@ -50,9 +50,9 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
     cudaStream_t stream, bool direct_splats) {
   std::string error;
   auto native_ifnet = GmfssIfnetNative::create(ifnet, h, w, stream, error);
-  if (!native_ifnet) return refuse(RefusalCode::FormatUnsupported, "IFNet GMFSS CUDA : " + error);
+  if (!native_ifnet) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS IFNet: " + error);
   auto native = GmfssNativeNet::create(grid, h, w, stream, error, direct_splats);
-  if (!native) return refuse(RefusalCode::FormatUnsupported, "GridNet GMFSS CUDA : " + error);
+  if (!native) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS GridNet: " + error);
   auto engine = std::unique_ptr<GmfssFusedEngine>(new GmfssFusedEngine());
   engine->height_ = h;
   engine->width_ = w;
@@ -67,7 +67,7 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> GmfssFusedEngine::load
   engine->contract_.output_shapes = {Shape{.dims = {1, 3, 2 * std::int64_t{h}, 2 * std::int64_t{w}}}};
   const auto bytes =
       std::size_t{3} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * sizeof(std::uint16_t);
-  if (auto ok = cuda_check(cudaMalloc(&engine->rife_, bytes), "GMFSS CUDA : image IFNet"); !ok)
+  if (auto ok = cuda_check(cudaMalloc(&engine->rife_, bytes), "CUDA GMFSS: IFNet frame"); !ok)
     return std::unexpected(std::move(ok.error()));
   engine->native_->trim();
   return engine;
@@ -85,7 +85,7 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue(cudaStream_t stream, std:
                                                        std::span<const Tensor> outputs,
                                                        bool packed_features) {
   if (inputs.size() != kInputs || outputs.size() != 1)
-    return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : neuf entrées et une sortie attendues");
+    return refuse(RefusalCode::ShapeInvalid, "native GMFSS: nine inputs and one output expected");
   const Tensor& out = outputs[0];
   const FusedGraphs::Key key{fused_key(inputs), fused_key(std::span(&out, 1)),
                              static_cast<std::uintptr_t>(packed_features)};
@@ -132,13 +132,13 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue_native(cudaStream_t strea
   bool good = matches(out, contract_.output_shapes[0]);
   for (std::size_t i = 0; i < inputs.size(); ++i)
     good = good && matches(inputs[i], contract_.input_shapes[i]);
-  if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
+  if (!good) return refuse(RefusalCode::ShapeInvalid, "native GMFSS: input or output shape");
   {
     KIRARI_TRACE("gmfss.fusion.ifnet.cuda");
     if (auto ok = cuda_check(
             native_ifnet_->run(stream, tensor_address(inputs[kHalf0]), tensor_address(inputs[kHalf1]),
                                tensor_address(inputs[kTime]), rife_),
-            "GMFSS natif : IFNet");
+            "native GMFSS: IFNet");
         !ok)
       return ok;
   }
@@ -150,7 +150,7 @@ std::expected<void, Refusal> GmfssFusedEngine::enqueue_native(cudaStream_t strea
   in.rife = rife_;
   in.packed_features = packed_features;
   KIRARI_TRACE("gmfss.fusion.gridnet");
-  return cuda_check(native_->run(stream, in, tensor_address(out)), "GMFSS natif : GridNet");
+  return cuda_check(native_->run(stream, in, tensor_address(out)), "native GMFSS: GridNet");
 }
 
 }  // namespace kirari::gpu::cuda

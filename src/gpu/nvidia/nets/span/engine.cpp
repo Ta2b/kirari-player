@@ -52,7 +52,7 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
   const auto failed = [](cudaError_t error, const char* step) {
     static_cast<void>(cudaGetLastError());
     return refuse(RefusalCode::VendorCallFailed,
-                  std::format("SPAN : essai au chargement ({}) : {}", step, cudaGetErrorString(error)));
+                  std::format("SPAN: trial at load ({}): {}", step, cudaGetErrorString(error)));
   };
   if (cudaError_t e = cudaMalloc(&scratch.input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch.output, out_bytes); e != cudaSuccess)
@@ -64,8 +64,8 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
   if (std::string why; !net.launch(scratch.stream, scratch.input, scratch.output, why))
-    return refuse(RefusalCode::VendorCallFailed, "SPAN : essai au chargement : " + why);
-  if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess) return failed(e, "exécution");
+    return refuse(RefusalCode::VendorCallFailed, "SPAN: trial at load: " + why);
+  if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess) return failed(e, "run");
   // The last row of the output: 0xFFFF (NaN) as long as nothing wrote there, finite halves afterwards.
   // Bounded to half the output: a small image (fewer than 342 pixels) has fewer than 8,192 bytes of it.
   const std::size_t probe_count = std::min<std::size_t>(4096, out_bytes / 4);
@@ -77,7 +77,7 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
     return failed(e, "cudaMemcpy");
   for (const std::uint16_t bits : probe)
     if ((bits & 0x7C00U) == 0x7C00U)
-      return refuse(RefusalCode::VendorCallFailed, "SPAN : essai au chargement : sortie non finie");
+      return refuse(RefusalCode::VendorCallFailed, "SPAN: trial at load: non-finite output");
   return {};
 }
 
@@ -137,7 +137,7 @@ std::expected<std::vector<std::uint16_t>, Refusal> trial_bands(const void* outpu
       const auto* src =
           static_cast<const std::uint16_t*>(output) + c * stride + row * static_cast<std::size_t>(y);
       if (auto ok = cuda_check(cudaMemcpy(dst, src, band * sizeof(*dst), cudaMemcpyDeviceToHost),
-                               std::format("SPAN : lecture de l'essai {}", label));
+                               std::format("SPAN: reading trial {}", label));
           !ok)
         return std::unexpected(std::move(ok.error()));
       dst += band;
@@ -193,7 +193,7 @@ std::optional<double> precision_gain(std::span<const std::uint16_t> fp32,
 }
 
 std::expected<void, Refusal> trial_step(cudaError_t error, const char* step, std::string_view label) {
-  return cuda_check(error, std::format("SPAN : essai {} ({})", label, step));
+  return cuda_check(error, std::format("SPAN: trial {} ({})", label, step));
 }
 
 std::expected<void, Refusal> launch_trial(const Scratch& scratch, SpanFp8Net& net, std::string_view label) {
@@ -201,23 +201,23 @@ std::expected<void, Refusal> launch_trial(const Scratch& scratch, SpanFp8Net& ne
   if (net.launch_body(scratch.stream, scratch.input, why) &&
       net.launch_tail(scratch.stream, scratch.output, {}, why))
     return {};
-  if (auto ok = trial_step(cudaStreamSynchronize(scratch.stream), "lancement", label); !ok) return ok;
-  return refuse(RefusalCode::VendorCallFailed, std::format("essai {} : {}", label, why));
+  if (auto ok = trial_step(cudaStreamSynchronize(scratch.stream), "launch", label); !ok) return ok;
+  return refuse(RefusalCode::VendorCallFailed, std::format("trial {}: {}", label, why));
 }
 
 std::expected<float, Refusal> measure_trial(const Scratch& scratch, SpanFp8Net& net, std::string_view label) {
-  if (auto ok = trial_step(cudaEventRecord(scratch.start, scratch.stream), "début", label); !ok)
+  if (auto ok = trial_step(cudaEventRecord(scratch.start, scratch.stream), "start", label); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok = launch_trial(scratch, net, label); !ok) return std::unexpected(std::move(ok.error()));
-  if (auto ok = trial_step(cudaEventRecord(scratch.stop, scratch.stream), "fin", label); !ok)
+  if (auto ok = trial_step(cudaEventRecord(scratch.stop, scratch.stream), "end", label); !ok)
     return std::unexpected(std::move(ok.error()));
-  if (auto ok = trial_step(cudaEventSynchronize(scratch.stop), "chronométrage", label); !ok)
+  if (auto ok = trial_step(cudaEventSynchronize(scratch.stop), "timing", label); !ok)
     return std::unexpected(std::move(ok.error()));
   float ms = 0.F;
   if (auto ok = trial_step(cudaEventElapsedTime(&ms, scratch.start, scratch.stop), "temps", label); !ok)
     return std::unexpected(std::move(ok.error()));
   if (!(ms > 0.F) || !std::isfinite(ms))
-    return refuse(RefusalCode::VendorCallFailed, std::format("essai {} : temps CUDA invalide", label));
+    return refuse(RefusalCode::VendorCallFailed, std::format("trial {}: invalid CUDA time", label));
   return ms;
 }
 
@@ -228,23 +228,23 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
   const auto image = trial_image(height, width);
   const std::size_t in_bytes = image.size() * sizeof(image[0]), out_bytes = 4 * in_bytes;
   const auto step = [label](cudaError_t e, const char* what) { return trial_step(e, what, label); };
-  if (auto ok = step(cudaMalloc(&scratch.input, in_bytes), "entrée"); !ok)
+  if (auto ok = step(cudaMalloc(&scratch.input, in_bytes), "input"); !ok)
     return std::unexpected(std::move(ok.error()));
-  if (auto ok = step(cudaMalloc(&scratch.output, out_bytes), "sortie"); !ok)
+  if (auto ok = step(cudaMalloc(&scratch.output, out_bytes), "output"); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok = step(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking), "flux"); !ok)
     return std::unexpected(std::move(ok.error()));
   if (auto ok =
           step(cudaMemcpyAsync(scratch.input, image.data(), in_bytes, cudaMemcpyHostToDevice, scratch.stream),
-               "motif");
+               "pattern");
       !ok)
     return std::unexpected(std::move(ok.error()));
   const auto fetch = [&](SpanFp8Net& net) -> std::expected<std::vector<std::uint16_t>, Refusal> {
-    if (auto ok = step(cudaMemsetAsync(scratch.output, 0xff, out_bytes, scratch.stream), "initialisation");
+    if (auto ok = step(cudaMemsetAsync(scratch.output, 0xff, out_bytes, scratch.stream), "initialization");
         !ok)
       return std::unexpected(std::move(ok.error()));
     if (auto ok = launch_trial(scratch, net, label); !ok) return std::unexpected(std::move(ok.error()));
-    if (auto ok = step(cudaStreamSynchronize(scratch.stream), "chauffe"); !ok)
+    if (auto ok = step(cudaStreamSynchronize(scratch.stream), "warm-up"); !ok)
       return std::unexpected(std::move(ok.error()));
     return trial_bands(scratch.output, 2 * height, 2 * width, label);
   };
@@ -263,7 +263,7 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
       std::string why;
       auto judge = SpanFp8Net::create(weights, height, width, status, why);
       if (!judge || judge->workspace_bytes() != reference.workspace_bytes())
-        return refuse(RefusalCode::VendorCallFailed, "essai Winograd : référence FP32 indisponible");
+        return refuse(RefusalCode::VendorCallFailed, "Winograd trial: FP32 reference unavailable");
       judge->bind(precise->workspace);
       const auto fp32 = fetch(*judge);
       if (!fp32) return std::unexpected(fp32.error());
@@ -271,13 +271,12 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
     }
     if (!fp32_gain)
       return refuse(RefusalCode::VendorCallFailed,
-                    std::format("essai {} à {:.1f} dB contre la voie actuelle, seuil {:.0f}", label, db,
+                    std::format("trial {} at {:.1f} dB against the current path, threshold {:.0f}", label, db,
                                 kKernelTrialDb));
   }
 
   for (auto* event : {&scratch.start, &scratch.stop})
-    if (auto ok = step(cudaEventCreate(event), "événement"); !ok)
-      return std::unexpected(std::move(ok.error()));
+    if (auto ok = step(cudaEventCreate(event), "event"); !ok) return std::unexpected(std::move(ok.error()));
   std::array<std::array<float, 3>, 2> times{};
   SpanFp8Net* const nets[]{&reference, &candidate};
   for (std::size_t round = 0; round < times[0].size(); ++round)
@@ -310,8 +309,8 @@ std::expected<std::vector<std::byte>, Refusal> read_span_fp8_package(const std::
   if (bytes) return std::move(*bytes);
   const bool truncated = bytes.error().kind == core::BinaryReadError::Kind::Truncated;
   return refuse(RefusalCode::FileUnreadable,
-                std::format("paquet SPAN {} {}", core::to_utf8(path),
-                            truncated ? "tronqué pendant sa lecture" : "illisible"));
+                std::format("SPAN package {} {}", core::to_utf8(path),
+                            truncated ? "truncated while being read" : "unreadable"));
 }
 
 bool is_span_fp8_package(const std::filesystem::path& path) {
@@ -341,14 +340,14 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   // A background preparation may have rewritten the package since the build: weights that no receipt covers
   // at this size do not load under the old key, the chain redoes the search.
   if (span_fp8::crc32(*bytes) != crc)
-    return refuse(RefusalCode::GraphInvalid, "SPAN : paquet réécrit depuis sa construction");
+    return refuse(RefusalCode::GraphInvalid, "SPAN: package rewritten since its build");
   auto parsed = span_fp8::parse(*bytes);
   if (!parsed) return std::unexpected(std::move(parsed.error()));
   if (!parsed->fp16)
-    return refuse(RefusalCode::FormatUnsupported, "SPAN : paquet FP8, plus calculé (FP16 natif seulement)");
+    return refuse(RefusalCode::FormatUnsupported, "SPAN: FP8 package, no longer computed (native FP16 only)");
   bytes->clear();
   if (const std::string why = span_fp8::size_refusal(height, width); !why.empty())
-    return refuse(RefusalCode::FormatUnsupported, "SPAN : " + why);
+    return refuse(RefusalCode::FormatUnsupported, "SPAN: " + why);
   SpanFp8Status status = SpanFp8Status::Ok;
   std::string why;
   SpanFp8Weights weights = span_fp8_view(*parsed);
@@ -356,7 +355,7 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   if (!net)
     return refuse(status == SpanFp8Status::OutOfMemory ? RefusalCode::GpuMemoryExhausted
                                                        : RefusalCode::VendorCallFailed,
-                  "SPAN : envoi des poids : " + why);
+                  "SPAN: weight upload: " + why);
   std::unique_ptr<SpanFp8Engine> engine(new SpanFp8Engine());
   engine->net_ = std::move(net);
   if (weights.channels == 48 && weights.blocks == 5) {
@@ -367,7 +366,7 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   engine->sums_ = weights.sums;
   engine->input_ = Shape{.dims = {1, 3, height, width}};
   engine->output_ = Shape{.dims = {1, 3, 2 * std::int64_t{height}, 2 * std::int64_t{width}}};
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "SPAN : zone d'activation absente");
+  if (!shared) return refuse(RefusalCode::GraphInvalid, "SPAN: activation area missing");
   bool allocation_refused = false;
   auto placed = engine->place_for_load(*parsed, weights, shared, vertical_winograd, allocation_refused);
   if (placed) return engine;
@@ -384,13 +383,13 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   if (!engine->net_)
     return refuse(status == SpanFp8Status::OutOfMemory ? RefusalCode::GpuMemoryExhausted
                                                        : RefusalCode::VendorCallFailed,
-                  "SPAN FP16 : préparation de la zone compacte : " + why);
+                  "FP16 SPAN: preparing the compact area: " + why);
   if (engine->net_->workspace_bytes() >= full_bytes) return std::unexpected(std::move(placed.error()));
   if (auto compact = engine->place_for_load(*parsed, weights, shared, vertical_winograd, allocation_refused);
       !compact)
     return std::unexpected(std::move(compact.error()));
   engine->runtime_notice_ =
-      std::format("SPAN FP16 : zone compacte après refus de mémoire ({} Mio contre {} Mio)",
+      std::format("FP16 SPAN: compact area after a memory refusal ({} MiB against {} MiB)",
                   engine->net_->workspace_bytes() >> 20, full_bytes >> 20);
   return engine;
 }
@@ -399,8 +398,8 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
                                                              SpanFp8Weights weights, void* workspace) {
   const auto reject = [&](const std::string& detail) -> std::expected<bool, Refusal> {
     if (const auto lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "SPAN FP16 : essai Winograd vertical"));
-    winograd_notice_ = "SPAN FP16 : Winograd vertical écarté, " + detail;
+      return std::unexpected(lost_refusal(lost, "FP16 SPAN: vertical Winograd trial"));
+    winograd_notice_ = "FP16 SPAN: vertical Winograd set aside, " + detail;
     return false;
   };
   const int height = static_cast<int>(input_.dims[2]), width = static_cast<int>(input_.dims[3]);
@@ -409,8 +408,8 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
   const bool sharp1 = performance_fp16_ == PerformanceFp16::Sharp1;
   weights.winograd = sharp1 ? SpanWinograd::VerticalSecondDirect : SpanWinograd::VerticalUnrolled;
   auto candidate = SpanFp8Net::create(weights, height, width, status, why);
-  if (!candidate) return reject("poids : " + why);
-  if (candidate->workspace_bytes() != net_->workspace_bytes()) return reject("taille de la zone différente");
+  if (!candidate) return reject("weights: " + why);
+  if (candidate->workspace_bytes() != net_->workspace_bytes()) return reject("different area size");
   candidate->bind(workspace);
   const PreciseTrial precise{weights, workspace};
   auto compared = compare_kernels(*net_, *candidate, height, width, "Winograd vertical",
@@ -421,18 +420,18 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
   }
   // The choice does not depend on the timer: on Ada at 1080p, vertical Winograd is kept as soon as it passes
   // parity, so that the image does not change from one launch to the next. The time stays in the log.
-  auto result = std::format("{:.2f} ms contre {:.2f} ms, parité {:.1f} dB", compared->native_ms,
+  auto result = std::format("{:.2f} ms against {:.2f} ms, parity {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
   if (compared->fp32_gain_db)
-    result += std::format(", gain de {:.2f} dB ou plus face aux sommes FP32", *compared->fp32_gain_db);
+    result += std::format(", gain of {:.2f} dB or more over the FP32 sums", *compared->fp32_gain_db);
 
   auto checked = try_kernels(*candidate, package, height, width);
   if (!checked) {
     if (checked.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(checked.error()));
     return reject(checked.error().detail);
   }
-  if (sharp1) result += ", deuxième convolution de chaque bloc directe";
-  winograd_notice_ = "SPAN FP16 : Winograd vertical retenu, " + result;
+  if (sharp1) result += ", second convolution of each block direct";
+  winograd_notice_ = "FP16 SPAN: vertical Winograd kept, " + result;
   native_check_db_ = *checked;
   net_ = std::move(candidate);
   if (performance_fp16_ == PerformanceFp16::Standard && height == 1080 && width == 1920 &&
@@ -445,29 +444,29 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
 
 std::expected<void, Refusal> SpanFp8Engine::try_direct_relu(SpanFp8Weights weights, void* workspace,
                                                             int height, int width) {
-  constexpr std::string_view label = "magasins ReLU C48";
+  constexpr std::string_view label = "ReLU C48 stores";
   const auto retain = [&](const std::string& detail) -> std::expected<void, Refusal> {
     if (const auto lost = clear_error(); lost != cudaSuccess)
       return std::unexpected(lost_refusal(lost, label));
-    winograd_notice_ += std::format(" ; {} écartés, {}", label, detail);
+    winograd_notice_ += std::format("; {} set aside, {}", label, detail);
     return {};
   };
   weights.winograd = SpanWinograd::VerticalDirectRelu;
   SpanFp8Status status = SpanFp8Status::Ok;
   std::string why;
   auto candidate = SpanFp8Net::create(weights, height, width, status, why);
-  if (!candidate) return retain("poids : " + why);
-  if (candidate->workspace_bytes() != net_->workspace_bytes()) return retain("taille de la zone différente");
+  if (!candidate) return retain("weights: " + why);
+  if (candidate->workspace_bytes() != net_->workspace_bytes()) return retain("different area size");
   candidate->bind(workspace);
   auto compared = compare_kernels(*net_, *candidate, height, width, label);
   if (!compared) {
     if (compared.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(compared.error()));
     return retain(compared.error().detail);
   }
-  if (!compared->same_bits) return retain("les codes FP16 diffèrent dans les bandes d'essai");
-  const auto times = std::format("{:.2f} ms contre {:.2f} ms", compared->native_ms, compared->reference_ms);
+  if (!compared->same_bits) return retain("the FP16 codes differ in the trial bands");
+  const auto times = std::format("{:.2f} ms against {:.2f} ms", compared->native_ms, compared->reference_ms);
   if (compared->native_ms >= 0.98F * compared->reference_ms) return retain(times);
-  winograd_notice_ += std::format(" ; {} retenus, {}", label, times);
+  winograd_notice_ += std::format("; {} kept, {}", label, times);
   net_ = std::move(candidate);
   return {};
 }
@@ -511,7 +510,7 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
       static_cast<void>(cudaGetLastError());
       allocation_refused = e == cudaErrorMemoryAllocation;
       return refuse(allocation_refused ? RefusalCode::GpuMemoryExhausted : RefusalCode::VendorCallFailed,
-                    std::format("SPAN : zone d'essai de {} Mo : {}", need >> 20, cudaGetErrorString(e)));
+                    std::format("SPAN: trial area of {} MB: {}", need >> 20, cudaGetErrorString(e)));
     }
     net_->bind(own);
     std::unique_ptr<void, void (*)(void*)> temporary(own,
@@ -526,9 +525,8 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
   // keep data there between two frames, including DistilDRBA.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    return refuse(
-        RefusalCode::VendorCallFailed,
-        std::format("SPAN : essai au chargement (cudaDeviceSynchronize) : {}", cudaGetErrorString(e)));
+    return refuse(RefusalCode::VendorCallFailed,
+                  std::format("SPAN: trial at load (cudaDeviceSynchronize): {}", cudaGetErrorString(e)));
   }
   shared->used(this, need);
   return validate_nets(package, weights, shared->data(), vertical_winograd);
@@ -566,13 +564,13 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
   // the tensor and the slot, the tail writes its tiles into both, enqueue_tail copies the rest.
   if (surface_only) tile_job_.reset();
   if (inputs.size() != 1 || (!surface_only && outputs.size() != 1))
-    return refuse(RefusalCode::ShapeInvalid, "SPAN : une entrée et une sortie attendues");
+    return refuse(RefusalCode::ShapeInvalid, "SPAN: one input and one output expected");
   const Tensor& in = inputs[0];
   if (in.type != TensorType::F16 || !(in.shape == input_))
-    return refuse(RefusalCode::ShapeInvalid, "SPAN : entrée de forme ou de type différents du moteur");
+    return refuse(RefusalCode::ShapeInvalid, "SPAN: input of a shape or type different from the engine");
   if (!surface_only && (outputs[0].type != TensorType::F16 || !(outputs[0].shape == output_)))
-    return refuse(RefusalCode::ShapeInvalid, "SPAN : sortie de forme ou de type différents du moteur");
-  if (!arena) return refuse(RefusalCode::GraphInvalid, "SPAN : zone d'activation absente");
+    return refuse(RefusalCode::ShapeInvalid, "SPAN: output of a shape or type different from the engine");
+  if (!arena) return refuse(RefusalCode::GraphInvalid, "SPAN: activation area missing");
   if (auto ok = use_zone(arena); !ok) return ok;
   arena->used(this, net_->workspace_bytes());  // the bottom of the zone, like a whole engine
   // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
@@ -592,7 +590,7 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
 std::expected<void, Refusal> SpanFp8Engine::enqueue_tail(cudaStream_t stream, std::span<const Tensor> outputs,
                                                          const SpanFp8Ring& ring) {
   if (outputs.size() != 1 && !(outputs.empty() && ring.surface.object != 0))
-    return refuse(RefusalCode::ShapeInvalid, "SPAN : une sortie attendue");
+    return refuse(RefusalCode::ShapeInvalid, "SPAN: one output expected");
   // NOLINTNEXTLINE(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   void* target = outputs.empty() ? nullptr : reinterpret_cast<void*>(outputs[0].handle + outputs[0].offset);
   std::string why;
@@ -612,16 +610,15 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_tail(cudaStream_t stream, st
   }
   tiles_on_ = false;
   end_tiles();
-  if (!launched) return refuse(RefusalCode::VendorCallFailed, "SPAN : " + why);
-  if (copied != cudaSuccess)
-    return std::unexpected(cuda_refusal(copied, "SPAN tuiles : copie vers l'emplacement"));
+  if (!launched) return refuse(RefusalCode::VendorCallFailed, "SPAN: " + why);
+  if (copied != cudaSuccess) return std::unexpected(cuda_refusal(copied, "SPAN tiles: copy to the slot"));
   return {};
 }
 
 std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void* source, bool tiled) {
   const auto direct = [&]() -> std::expected<void, Refusal> {
     if (std::string why; !net_->launch_body(stream, source, why))
-      return refuse(RefusalCode::VendorCallFailed, "SPAN : " + why);
+      return refuse(RefusalCode::VendorCallFailed, "SPAN: " + why);
     return {};
   };
   BodyGraphs& graphs = tiled ? tiled_graphs_ : full_graphs_;
@@ -649,13 +646,13 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
     if (captured != nullptr) cudaGraphDestroy(captured);
     const bool ok = error == cudaSuccess && queued && captured != nullptr;
     graphs.book.captured(
-        ok, !queued ? why : std::string(error != cudaSuccess ? cudaGetErrorString(error) : "graphe vide"));
+        ok, !queued ? why : std::string(error != cudaSuccess ? cudaGetErrorString(error) : "empty graph"));
     if (!ok) {
       // Capture refused: nothing ran (the capture records without executing), the direct launch does the
       // work.
       exec = nullptr;
       if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-        return std::unexpected(lost_refusal(lost, "SPAN : capture du graphe"));
+        return std::unexpected(lost_refusal(lost, "SPAN: graph capture"));
       return direct();
     }
   }
@@ -663,12 +660,12 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
   // GraphBook::kMaxLaunchFailures refusals, graphs turned off); a sticky error: lost context.
   const cudaError_t launched = cudaGraphLaunch(exec, stream);
   if (launched == cudaSuccess) return {};
-  if (sticky(launched)) return std::unexpected(cuda_refusal(launched, "SPAN : cudaGraphLaunch"));
+  if (sticky(launched)) return std::unexpected(cuda_refusal(launched, "SPAN: cudaGraphLaunch"));
   cudaGraphExecDestroy(exec);
   exec = nullptr;
   graphs.book.launch_failed(pick.index);
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-    return std::unexpected(lost_refusal(lost, "SPAN : cudaGraphLaunch"));
+    return std::unexpected(lost_refusal(lost, "SPAN: cudaGraphLaunch"));
   return direct();
 }
 
@@ -720,7 +717,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
   const bool in_place = job->previous == 0 || job->previous == output;
   if (in_place && (job->shift_x != 0 || job->shift_y != 0)) return false;
   const auto failed = [](cudaError_t error, const char* step) {
-    return std::unexpected(cuda_refusal(error, std::format("SPAN tuiles : {}", step)));
+    return std::unexpected(cuda_refusal(error, std::format("SPAN tiles: {}", step)));
   };
   if (tile_masks_ == nullptr && !allocate_tiles()) return false;
   if (!in_place) {
@@ -733,17 +730,17 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
           static_cast<std::size_t>(output_.dims[1] * output_.dims[2] * output_.dims[3]) * 2U;
       if (cudaError_t e = cudaMemcpyAsync(to, from, bytes, cudaMemcpyDeviceToDevice, stream);
           e != cudaSuccess)
-        return failed(e, "copie de la sortie d'avant");
+        return failed(e, "copy of the previous output");
     } else if (std::string why; !net_->shift_output(stream, from, to, job->shift_x * grid.scale,
                                                     job->shift_y * grid.scale, why)) {
-      return refuse(RefusalCode::VendorCallFailed, "SPAN tuiles : " + why);
+      return refuse(RefusalCode::VendorCallFailed, "SPAN tiles: " + why);
     }
   }
   if (job->core != uploaded_core_) {
     // The calls of the same engine are ordered between lanes, including the upload and the read of the masks.
     const std::size_t slot = static_cast<std::size_t>(tile_stage_);
     if (cudaError_t e = cudaEventSynchronize(tile_sent_[slot]); e != cudaSuccess)
-      return failed(e, "attente d'un envoi de masques");
+      return failed(e, "waiting for a mask upload");
     std::uint32_t* host = tile_staging_[slot];
     net_->pack_tile_layers(job->core, host);
     constexpr std::size_t kMaskWords = kSpanBodyMaskWords + kernels::kSpanTileMaskWords;
@@ -752,7 +749,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
     uploaded_core_.clear();
     if (cudaError_t e = cudaMemcpyAsync(tile_masks_, host, bytes, cudaMemcpyHostToDevice, stream);
         e != cudaSuccess)
-      return failed(e, "envoi des masques");
+      return failed(e, "mask upload");
     if (cudaError_t e = cudaEventRecord(tile_sent_[slot], stream); e != cudaSuccess) {
       // The copy may have started without an event: wait before reusing the pinned buffer.
       static_cast<void>(cudaStreamSynchronize(stream));

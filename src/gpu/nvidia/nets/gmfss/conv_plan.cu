@@ -194,7 +194,7 @@ Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tune
 bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
                    std::string& error) {
   if (grid.steps.empty() || (!pieces.empty() && pieces.size() != grid.steps.size())) {
-    error = "réseau vide, ou morceaux pour une autre liste de convolutions";
+    error = "empty network, or pieces for another list of convolutions";
     return false;
   }
   tail_on_ = false;
@@ -206,7 +206,7 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
     layer.piece = pieces.empty() ? 0 : pieces[i];
     layer.head = std::ranges::find(io.kept, grid.steps[i].to) != io.kept.end();
     if (!layout(grid.steps[i], io, layer, error) || !build(grid.steps[i], plan, layer, error)) {
-      error = "convolution " + std::to_string(i) + " : " + error;
+      error = "convolution " + std::to_string(i) + ": " + error;
       return false;
     }
     // The other layers still read their output in NHWC format.
@@ -393,15 +393,15 @@ bool ConvNet::layout(const onnx::GmfssGridStep& step, const Io& io, Layer& layer
   layer.kind = kind_of(step, image);
   layer.blocked8 = io.features_c8 && step.from > 0 && step.from < onnx::kGmfssGridInputs;
   if (layer.blocked8 && (layer.kind != Kind::kSame || conv.cin < 128 || conv.cin % 8 != 0)) {
-    error = "entrée des caractéristiques GridNet par groupes de huit";
+    error = "GridNet feature input by groups of eight";
     return false;
   }
   if (image && (conv.stride != 2 || conv.cin > 3 || conv.transposed || step.shuffle)) {
-    error = "l'image ne se lit qu'en 3 × 3 de pas 2";
+    error = "the frame is only read in 3 × 3 of stride 2";
     return false;
   }
   if (to.external >= 0) {
-    error = "une convolution n'écrit pas un tenseur externe";
+    error = "a convolution does not write an external tensor";
     return false;
   }
   const bool phases = phased(layer.kind);
@@ -431,18 +431,18 @@ bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
   const int scale = phases ? 2 : 1;
   if (layer.cin != layer.in_ld || to.height != scale * layer.oh || to.width != scale * layer.ow ||
       (cn::stride_of(layer.kind) == 2 && (from.height != 2 * to.height || from.width != 2 * to.width))) {
-    error = "canaux d'entrée ou taille de sortie";
+    error = "input channels or output size";
     return false;
   }
   if (phases && layer.activation) {
-    error = "une sortie par phases n'a pas d'activation";
+    error = "a phased output has no activation";
     return false;
   }
   if (layer.skip >= 0) {
     const Placed& skip = tensor(layer.skip);
     layer.skip_ld = skip.channels;
     if (phases || skip.channels != to.channels || skip.height != to.height) {
-      error = "résiduel";
+      error = "residual";
       return false;
     }
   }
@@ -455,7 +455,7 @@ bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& 
   const auto sent = [&](cudaError_t result) {
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
-    error = std::string("poids : ") + cudaGetErrorString(result);
+    error = std::string("weights: ") + cudaGetErrorString(result);
     return false;
   };
   const cn::Dense dense = dense_of(step, layer);

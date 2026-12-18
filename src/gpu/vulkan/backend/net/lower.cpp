@@ -105,7 +105,7 @@ namespace detail {
 
 std::unexpected<Refusal> refuse_node(RefusalCode code, const lower::Node& node, std::string_view detail) {
   return std::unexpected(
-      Refusal{.code = code, .detail = std::format("{} {} : {}", lower::name(node.op), node.name, detail)});
+      Refusal{.code = code, .detail = std::format("{} {}: {}", lower::name(node.op), node.name, detail)});
 }
 
 std::uint32_t count_of(const Desc4& d) {
@@ -142,7 +142,7 @@ void put_f(std::vector<std::uint32_t>& push, float value) {
 
 std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id, bool any_rank) {
   if (id == lower::kNoTensor || id >= graph_.tensors.size()) {
-    return std::unexpected(Refusal{RefusalCode::GraphInvalid, "tenseur absent"});
+    return std::unexpected(Refusal{RefusalCode::GraphInvalid, "tensor missing"});
   }
   auto desc = any_rank && graph_.tensors[id].dims.size() > 4 ? flat_desc(graph_, id) : desc_of(graph_, id);
   if (!desc) return std::unexpected(desc.error());
@@ -173,7 +173,7 @@ std::expected<std::string, Refusal> Lowerer::shader(std::string_view base,
   if (!half) return std::string(base);
   if (!target_.f16_storage) {
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable,
-                                   std::format("{} : tenseur float16 sans stockage 16 bits", base)});
+                                   std::format("{}: float16 tensor without 16-bit storage", base)});
   }
   return std::format("{}_f16", base);
 }
@@ -223,7 +223,7 @@ std::expected<void, Refusal> Lowerer::node(std::size_t index, const KernelChoice
       break;
   }
   if (!plain)
-    return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
+    return refuse_node(RefusalCode::InputMismatch, n, std::format("unknown variant {}", choice.variant));
   return plain_node(index);
 }
 
@@ -302,14 +302,14 @@ std::expected<UnaryParams, Refusal> unary_params(const lower::Graph& graph, cons
       if (!has_input(n, k)) continue;
       auto bound = const_floats(graph, n, k);
       if (!bound || bound->size() != 1)
-        return refuse_node(RefusalCode::ShapeInvalid, n, "bornes non constantes");
+        return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant bounds");
       (k == 1 ? p.lo : p.hi) = (*bound)[0];
     }
   }
   if (n.op == lower::OpKind::FakeQuantInt8) {
     auto scale = const_floats(graph, n, 1);
     if (!scale || scale->size() != 1 || !((*scale)[0] > 0.0F))
-      return refuse_node(RefusalCode::ShapeInvalid, n, "échelle non constante");
+      return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant scale");
     p.alpha = (*scale)[0];
   }
   return p;
@@ -328,7 +328,7 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
   if (count_of(x->desc) != count_of(y->desc) ||
       (!flat && (x->desc.n != y->desc.n || x->desc.c != y->desc.c || x->desc.h != y->desc.h ||
                  x->desc.w != y->desc.w))) {
-    return refuse_node(RefusalCode::ShapeInvalid, n, "formes d'entrée et de sortie incompatibles");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "incompatible input and output shapes");
   }
   const auto params = unary_params(graph_, n);
   if (!params) return std::unexpected(params.error());
@@ -363,7 +363,7 @@ std::expected<void, Refusal> Lowerer::binary(std::size_t index) {
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   if (!broadcastable(a->desc, y->desc) || !broadcastable(b->desc, y->desc)) {
-    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion hors des quatre axes");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast outside the four axes");
   }
   std::uint32_t op = 0;
   switch (n.op) {
@@ -379,7 +379,7 @@ std::expected<void, Refusal> Lowerer::binary(std::size_t index) {
     case lower::OpKind::Mod: {
       const auto* attrs = std::get_if<lower::ModAttrs>(&n.attrs);
       if (attrs == nullptr || !attrs->fmod)
-        return refuse_node(RefusalCode::ShapeInvalid, n, "Mod flottant sans fmod");
+        return refuse_node(RefusalCode::ShapeInvalid, n, "float Mod without fmod");
       op = 4;
       break;
     }
@@ -410,7 +410,7 @@ std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const auto* attrs = std::get_if<lower::ResizeAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   auto scales = resize_scales(graph_, n);
   if (!scales) return std::unexpected(scales.error());
   const std::array tensors{*x, *y};
@@ -435,7 +435,7 @@ std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
 std::expected<void, Refusal> Lowerer::luma_chroma(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const auto* attrs = std::get_if<lower::LumaChromaAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto luma = bind(n.inputs[1]);
@@ -446,7 +446,7 @@ std::expected<void, Refusal> Lowerer::luma_chroma(std::size_t index) {
   if (d.order != 0 || luma->desc.order != 0 || y->desc.order != 0 || d.c != 3 || luma->desc.c != 1 ||
       y->desc.c != 3 || luma->desc.h != 2 * d.h || luma->desc.w != 2 * d.w || y->desc.h != 2 * d.h ||
       y->desc.w != 2 * d.w || luma->desc.n != d.n || y->desc.n != d.n) {
-    return refuse_node(RefusalCode::ShapeInvalid, n, "R'G'B', luma et sortie en plans, ×2 attendus");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "R'G'B', luma and output in planes, ×2 expected");
   }
   const std::array tensors{*x, *luma, *y};
   auto name = shader("net_luma_chroma", tensors);
@@ -469,7 +469,7 @@ std::expected<void, Refusal> Lowerer::grid_sample(std::size_t index) {
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const auto* attrs = std::get_if<lower::GridSampleAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   const std::array tensors{*x, *g, *y};
   auto name = shader("net_grid_sample", tensors);
   if (!name) return std::unexpected(name.error());
@@ -513,7 +513,7 @@ std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const
   if (choices.size() != graph.nodes.size()) {
     return std::unexpected(
         Refusal{RefusalCode::InputMismatch,
-                std::format("{} choix pour {} nœuds", choices.size(), graph.nodes.size())});
+                std::format("{} choices for {} nodes", choices.size(), graph.nodes.size())});
   }
   Lowerer lowerer(graph, target,
                   plan_aliases(graph, target.storage_alignment, target.concat_in_place, target.split_views));

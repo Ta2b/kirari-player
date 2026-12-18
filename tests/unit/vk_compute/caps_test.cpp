@@ -78,19 +78,19 @@ TEST_CASE("Capacités : describe distingue les matrices coopératives présentes
   CHECK(describe(caps).find("matrices") == std::string::npos);
   caps.cooperative_matrix = true;  // the device offers them
   const std::string present = describe(caps);
-  CHECK(present.find("NON activées") != std::string::npos);
+  CHECK(present.find("NOT enabled") != std::string::npos);
   caps.enabled.cooperative_matrix = true;
   caps.enabled.vulkan_memory_model = true;
   const std::string active = describe(caps);
-  CHECK(active.find("NON activées") == std::string::npos);
-  CHECK(active.find("matrices coopératives activées") != std::string::npos);
-  CHECK(active.find("modèle mémoire") != std::string::npos);
+  CHECK(active.find("NOT enabled") == std::string::npos);
+  CHECK(active.find("cooperative matrices enabled") != std::string::npos);
+  CHECK(active.find("memory model") != std::string::npos);
   // INT8 dot4 products: reported only when the VkDevice has enabled them.
   CHECK(active.find("dot4") == std::string::npos);
   caps.int_dot4_accelerated = true;
   CHECK(describe(caps).find("dot4") == std::string::npos);
   caps.enabled.integer_dot_product = true;
-  CHECK(describe(caps).find("produits dot4 INT8 accélérés") != std::string::npos);
+  CHECK(describe(caps).find("accelerated INT8 dot4 products") != std::string::npos);
 }
 
 TEST_CASE("Capacités : les produits float16 par paires se lisent dans la chaîne activée et au journal",
@@ -106,8 +106,8 @@ TEST_CASE("Capacités : les produits float16 par paires se lisent dans la chaîn
   dot.shaderMixedFloatDotProductFloat16AccFloat32 = VK_TRUE;
   DeviceCaps caps;
   caps.device_name = "essai";
-  CHECK(describe(caps).find("par paires") == std::string::npos);
+  CHECK(describe(caps).find("paired float16") == std::string::npos);
   caps.enabled = features_from_chain(&chain);
   CHECK(caps.enabled.mixed_float_dot);
-  CHECK(describe(caps).find("produits float16 par paires") != std::string::npos);
+  CHECK(describe(caps).find("paired float16 products") != std::string::npos);
 }

@@ -33,7 +33,7 @@ __device__ __forceinline__ void store_x(__half* x, int pitch, std::size_t plane,
     for (int c = 0; c < C; ++c) x[static_cast<std::size_t>(c) * plane + pixel] = __float2half_rn(v[c]);
     return;
   }
-  static_assert(P % 8 == 0 && P >= C, "P : multiple de 8, au moins C");
+  static_assert(P % 8 == 0 && P >= C, "P: multiple of 8, at least C");
   std::uint32_t word[P / 2];
 #pragma unroll
   for (int i = 0; i < P / 2; ++i) {

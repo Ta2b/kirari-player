@@ -30,7 +30,7 @@ kirari::gpu::Backend* create_backend(int abi, const kirari::gpu::BackendInit* in
   if (init == nullptr) return nullptr;
   if (abi != kirari::gpu::kBackendAbi) {
     tell(init, {kirari::RefusalCode::AbiMismatch,
-                std::format("backend cuda : ABI {} demandée, {} fournie", abi, kirari::gpu::kBackendAbi)});
+                std::format("cuda backend: ABI {} requested, {} provided", abi, kirari::gpu::kBackendAbi)});
     return nullptr;
   }
   try {

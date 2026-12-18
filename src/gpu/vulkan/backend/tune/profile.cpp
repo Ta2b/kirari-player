@@ -56,12 +56,12 @@ ProfileReport summarize_profile(std::span<const Dispatch> dispatches, std::span<
 }
 
 std::string format_profile(const ProfileReport& report) {
-  std::string text = std::format("profil des dispatchs ({} exécutions, médianes)\n", report.runs);
-  text += std::format("{:<40} {:>9} {:>10} {:>7}\n", "shader", "dispatchs", "ms", "part");
+  std::string text = std::format("dispatch profile ({} runs, medians)\n", report.runs);
+  text += std::format("{:<40} {:>9} {:>10} {:>7}\n", "shader", "dispatches", "ms", "share");
   for (const ShaderTime& s : report.shaders) {
     text += std::format("{:<40} {:>9} {:>10.3f} {:>6.1f}%\n", s.shader, s.dispatches, s.ms, 100.0 * s.share);
   }
-  text += std::format("total des dispatchs : {:.3f} ms ; de la première estampille à la dernière : {:.3f} ms",
+  text += std::format("total of the dispatches: {:.3f} ms; from the first timestamp to the last: {:.3f} ms",
                       report.total_ms, report.span_ms);
   return text;
 }
@@ -107,8 +107,8 @@ std::vector<NodeTime> summarize_nodes(const lower::Graph& graph, std::span<const
 }
 
 std::string format_node_profile(std::span<const NodeTime> nodes) {
-  std::string text = "profil par nœud (ordre du programme, médianes)\n";
-  text += std::format("{:>5} {:<13} {:<20} {:<44} {:>10} {:>7}\n", "nœud", "opérateur", "sortie", "shaders",
+  std::string text = "profile per node (program order, medians)\n";
+  text += std::format("{:>5} {:<13} {:<20} {:<44} {:>10} {:>7}\n", "node", "operator", "output", "shaders",
                       "ms", "part");
   for (const NodeTime& n : nodes) {
     text += std::format("{:>5} {:<13} {:<20} {:<44} {:>10.3f} {:>6.1f}%  {}\n", n.node, n.op,

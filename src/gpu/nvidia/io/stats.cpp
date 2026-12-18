@@ -24,7 +24,7 @@ std::expected<std::uint64_t, Refusal> CudaBackend::frame_stats_start(const Tenso
   if ((rgb.type != TensorType::F16 && rgb.type != TensorType::F32) || rgb.handle == 0 ||
       rgb.shape.dims[0] != 1 || rgb.shape.dims[1] != 3 || rgb.shape.dims[2] <= 0 || rgb.shape.dims[3] <= 0) {
     return refuse(RefusalCode::ShapeInvalid,
-                  "frame_stats_start : image RGB 1 × 3 × H × W FP16 ou FP32 attendue");
+                  "frame_stats_start: RGB frame 1 × 3 × H × W FP16 or FP32 expected");
   }
   const std::uint64_t ticket = stats_tickets_ + 1;
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
@@ -60,7 +60,7 @@ std::expected<std::optional<kernels::FrameStats>, Refusal> CudaBackend::frame_st
     std::uint64_t ticket) {
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket || slot.host == nullptr)
-    return refuse(RefusalCode::SequenceOrder, std::format("frame_stats_take : ticket {} périmé", ticket));
+    return refuse(RefusalCode::SequenceOrder, std::format("frame_stats_take: ticket {} stale", ticket));
   // Never a wait: the grade takes a frame's analysis as soon as it is finished.
   const cudaError_t state = cudaEventQuery(slot.done);
   if (state == cudaErrorNotReady) return std::optional<kernels::FrameStats>{};

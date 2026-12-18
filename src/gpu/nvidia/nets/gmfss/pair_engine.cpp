@@ -53,7 +53,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
   auto net = GmfssPairNativeNet::create(nets, h, w, stream, error);
-  if (!net) return refuse(RefusalCode::FormatUnsupported, "Paire GMFSS CUDA : " + error);
+  if (!net) return refuse(RefusalCode::FormatUnsupported, "CUDA GMFSS pair: " + error);
   auto engine = std::unique_ptr<GmfssPairEngine>(new GmfssPairEngine());
   engine->height_ = h;
   engine->width_ = w;
@@ -68,7 +68,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
     engine->contract_.output_shapes.push_back(output_shape_of(o, h, w));
   const auto bytes = static_cast<std::size_t>(onnx::kGmfssMetricPlanes) * static_cast<std::size_t>(h) *
                      static_cast<std::size_t>(w) * sizeof(std::uint16_t);
-  if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "GMFSS CUDA : entrée du MetricNet"); !ok)
+  if (auto ok = cuda_check(cudaMalloc(&engine->metric_in_, bytes), "CUDA GMFSS: MetricNet input"); !ok)
     return std::unexpected(std::move(ok.error()));
   engine->native_->trim();
   return engine;
@@ -102,7 +102,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue(cudaStream_t stream, std::
                                                       std::span<const Tensor> outputs,
                                                       std::span<const Tensor> reuse) {
   if (inputs.size() != 1 || outputs.size() != kOutputs)
-    return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : une entrée et quatorze sorties attendues");
+    return refuse(RefusalCode::ShapeInvalid, "native GMFSS: one input and fourteen outputs expected");
   auto result = enqueue_native(stream, inputs[0], outputs, reuse);
   if (feature_reuse_) {
     right_features_ = {};
@@ -125,16 +125,16 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_native(cudaStream_t stream
   bool good = matches(frames, contract_.input_shapes[0]);
   for (std::size_t i = 0; i < outputs.size(); ++i)
     good = good && matches(outputs[i], contract_.output_shapes[i]);
-  if (!good) return refuse(RefusalCode::ShapeInvalid, "GMFSS natif : forme d'entrée ou de sortie");
+  if (!good) return refuse(RefusalCode::ShapeInvalid, "native GMFSS: input or output shape");
   const bool follows = !reuse.empty();
   const auto chain = [&](const GmflowPairFlowNet::State& state) -> std::expected<void, Refusal> {
     if (auto ok = enqueue_flow(stream, frames, outputs, state); !ok) return ok;
     {
-      KIRARI_TRACE("gmfss.paire.featurenet");
+      KIRARI_TRACE("gmfss.pair.featurenet");
       if (auto ok = enqueue_piece(stream, GmfssPairNativeNet::kFeatureNet, frames, outputs, reuse); !ok)
         return ok;
     }
-    KIRARI_TRACE("gmfss.paire.metricnet");
+    KIRARI_TRACE("gmfss.pair.metricnet");
     return enqueue_piece(stream, GmfssPairNativeNet::kMetricNet, frames, outputs);
   };
   // GMFlow's state (A resumed, and where) enters the key; it moves forward as if the job had been queued.
@@ -151,12 +151,12 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_native(cudaStream_t stream
 std::expected<void, Refusal> GmfssPairEngine::enqueue_flow(cudaStream_t stream, const Tensor& frames,
                                                            std::span<const Tensor> outputs,
                                                            const GmflowPairFlowNet::State& state) const {
-  KIRARI_TRACE("gmfss.paire.gmflow");
+  KIRARI_TRACE("gmfss.pair.gmflow");
   GmflowPairOutput views{.half = {tensor_address(outputs[kHalf0]), tensor_address(outputs[kHalf1])},
                          .flow = {},
                          .metric = metric_in_};
   for (std::size_t i = 0; i < views.flow.size(); ++i) views.flow[i] = tensor_address(outputs[kMotion + i]);
-  return cuda_check(gmflow_->record(stream, tensor_address(frames), views, state), "GMFlow natif");
+  return cuda_check(gmflow_->record(stream, tensor_address(frames), views, state), "native GMFlow");
 }
 
 std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream, int piece,
@@ -169,14 +169,14 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
     GmfssPairMotion motion;
     for (std::size_t i = 0; i < motion.motion.size(); ++i)
       motion.motion[i] = tensor_address(out(kMotion + i));
-    return cuda_check(native_->metric(stream, metric_in_, motion), "GMFSS natif : MetricNet");
+    return cuda_check(native_->metric(stream, metric_in_, motion), "native GMFSS: MetricNet");
   }
   // The FeatureNet of each image (the first three planes of frames, then the next three).
   const auto* images = static_cast<const std::uint8_t*>(tensor_address(frames));
   const auto image_bytes = static_cast<std::size_t>(kImagePlanes) * 4U * static_cast<std::size_t>(height_) *
                            static_cast<std::size_t>(width_) * 2U;
   if (!reuse.empty()) {
-    KIRARI_TRACE("gmfss.paire.featurenet.reprise");
+    KIRARI_TRACE("gmfss.pair.featurenet.reuse");
     for (std::size_t level = 0; level < reuse.size(); ++level) {
       if (feature_already_bound(kFeature0 + level, out(kFeature0 + level), reuse)) continue;
       const auto channels = static_cast<std::size_t>(kFeaturePlanes[level]);
@@ -185,7 +185,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
       if (auto ok =
               cuda_check(cudaMemcpyAsync(tensor_address(out(kFeature0 + level)), tensor_address(reuse[level]),
                                          size, cudaMemcpyDeviceToDevice, stream),
-                         "GMFSS natif : caractéristiques de la paire précédente");
+                         "native GMFSS: features of the previous pair");
           !ok)
         return ok;
     }
@@ -195,7 +195,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
     for (std::size_t j = 0; j < levels.levels.size(); ++j)
       levels.levels[j] = tensor_address(out(kFeature0 + 3 * side + j));
     if (auto ok = cuda_check(native_->features(stream, images + side * image_bytes, levels),
-                             "GMFSS natif : FeatureNet");
+                             "native GMFSS: FeatureNet");
         !ok)
       return ok;
   }

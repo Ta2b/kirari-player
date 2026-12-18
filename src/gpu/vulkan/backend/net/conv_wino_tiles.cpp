@@ -36,9 +36,9 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   const auto base = detail::wino_tiles_base(choice.variant);
   if (!base || choice.tuning.size() != 3 || choice.tuning[2] < 2 ||
       choice.tuning[2] * choice.tuning[0] > detail::kWinogradTilesMax) {
-    return std::unexpected(Refusal{.code = RefusalCode::InputMismatch,
-                                   .detail = std::format("{} {} : réglage {} hors de ses bornes",
-                                                         lower::name(n.op), n.name, choice.variant)});
+    return std::unexpected(Refusal{
+        .code = RefusalCode::InputMismatch,
+        .detail = std::format("{} {}: tuning {} out of bounds", lower::name(n.op), n.name, choice.variant)});
   }
   const std::size_t before = program_.dispatches.size();
   if (auto ok = conv(index, {.variant = std::string(*base), .tuning = {choice.tuning[0], choice.tuning[1]}});
@@ -47,9 +47,9 @@ std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const K
   // Constants of net_conv_wino.glsl: 14 HOUT, 15 WOUT, 31 the group size, 37 WT (after IN_Q and OUT_Q).
   Dispatch& d = program_.dispatches.back();
   if (program_.dispatches.size() != before + 1 || d.constants.size() != 37) {
-    return std::unexpected(Refusal{
-        .code = RefusalCode::InputMismatch,
-        .detail = std::format("{} {} : constantes de winograd inattendues", lower::name(n.op), n.name)});
+    return std::unexpected(
+        Refusal{.code = RefusalCode::InputMismatch,
+                .detail = std::format("{} {}: unexpected Winograd constants", lower::name(n.op), n.name)});
   }
   const std::uint32_t tiles = choice.tuning[2];
   const std::uint32_t across = (d.constants[15] + (2 * tiles) - 1) / (2 * tiles);

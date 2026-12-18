@@ -38,10 +38,10 @@ bool Recording::idle() const {
 Done Recording::set_parameters(std::span<const std::uint32_t> values) {
   if (values.size() != parameters_.size()) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} mots de paramètre, {} attendus", values.size(), parameters_.size()));
+                  std::format("{} parameter words, {} expected", values.size(), parameters_.size()));
   }
   if (std::ranges::equal(values, parameters_)) return {};
-  if (!idle()) return refuse(RefusalCode::InputMismatch, "paramètres réécrits pendant une exécution");
+  if (!idle()) return refuse(RefusalCode::InputMismatch, "parameters rewritten during a run");
   for (std::size_t i = 0; i < values.size(); ++i) {
     std::memcpy(parameter_words_[i], &values[i], sizeof(std::uint32_t));
     parameters_[i] = values[i];
@@ -99,7 +99,7 @@ std::expected<Recorder, Refusal> Recorder::begin(VkContext& context, MemoryAlloc
 }
 
 Done Recorder::open() const {
-  if (recording_ == nullptr) return refuse(RefusalCode::InputMismatch, "enregistrement déjà terminé");
+  if (recording_ == nullptr) return refuse(RefusalCode::InputMismatch, "recording already finished");
   return {};
 }
 
@@ -159,14 +159,14 @@ void Recorder::barrier() {
 Done Recorder::check_view(const BufferView& view, std::string_view what) const {
   const DeviceCaps& caps = context_->caps();
   if (view.buffer == VK_NULL_HANDLE || view.size == 0) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : vue de tampon vide", what));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: empty buffer view", what));
   }
   if (caps.min_storage_buffer_alignment > 1 && view.offset % caps.min_storage_buffer_alignment != 0) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : offset {} non multiple de {}", what,
+    return refuse(RefusalCode::InputMismatch, std::format("{}: offset {} not a multiple of {}", what,
                                                           view.offset, caps.min_storage_buffer_alignment));
   }
   if (view.size > caps.max_storage_buffer_range) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : vue de {} o, l'appareil en lie {} au plus",
+    return refuse(RefusalCode::InputMismatch, std::format("{}: view of {} B, the device binds {} at most",
                                                           what, view.size, caps.max_storage_buffer_range));
   }
   return {};
@@ -237,7 +237,7 @@ Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> bu
   if (buffers.size() != pipeline.buffers() || images.size() != pipeline.images() + pipeline.sampled() ||
       push.size() != pipeline.push_bytes()) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : {} tampons, {} images et {} o de push, {}, {} et {} attendus",
+                  std::format("{}: {} buffers, {} images and {} B of push, {}, {} and {} expected",
                               pipeline.name(), buffers.size(), images.size(), push.size(), pipeline.buffers(),
                               pipeline.images() + pipeline.sampled(), pipeline.push_bytes()));
   }
@@ -248,7 +248,7 @@ Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> bu
   for (std::size_t axis = 0; axis < groups.size(); ++axis) {
     if (groups[axis] == 0 || groups[axis] > caps.max_workgroup_count[axis]) {
       return refuse(RefusalCode::FeatureUnavailable,
-                    std::format("{} : {} groupes sur l'axe {}, de 1 à {} permis", pipeline.name(),
+                    std::format("{}: {} groups on axis {}, from 1 to {} allowed", pipeline.name(),
                                 groups[axis], axis, caps.max_workgroup_count[axis]));
     }
   }
@@ -277,9 +277,8 @@ Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> bu
 Done Recorder::fill(const BufferView& view, std::uint32_t value) {
   if (auto ok = open(); !ok) return ok;
   if (view.buffer == VK_NULL_HANDLE || view.size == 0 || view.offset % 4 != 0 || view.size % 4 != 0) {
-    return refuse(
-        RefusalCode::InputMismatch,
-        std::format("remplissage de {} o à l'offset {} : multiples de 4 attendus", view.size, view.offset));
+    return refuse(RefusalCode::InputMismatch,
+                  std::format("fill of {} B at offset {}: multiples of 4 expected", view.size, view.offset));
   }
   const std::span<const BufferView> views(&view, 1);
   if (depends(views, false)) barrier();

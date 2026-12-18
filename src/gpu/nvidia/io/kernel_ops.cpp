@@ -20,7 +20,7 @@ namespace kirari::gpu::cuda {
 namespace {
 
 std::unexpected<Refusal> not_here(std::string_view kernel) {
-  return refuse(RefusalCode::FormatUnsupported, std::format("{} : pas dans le backend CUDA", kernel));
+  return refuse(RefusalCode::FormatUnsupported, std::format("{}: not in the CUDA backend", kernel));
 }
 
 // The formats the ingestion reads: NVDEC's (interleaved 4:2:0), and the planar YUV of software decoding in
@@ -57,8 +57,8 @@ std::optional<IngestFormat> ingest_format(PixelFormat format, bool host) {
 }
 
 const char* format_refusal(bool host) {
-  return host ? "ingestion hôte : NV12, P010, P016, YUV 4:2:0 8 ou 10 bits, 4:2:2 ou 4:4:4 16 bits"
-              : "ingestion : NV12, P010 ou P016 en YUV, chaîne d'agrandissement";
+  return host ? "host ingestion: NV12, P010, P016, YUV 4:2:0 8 or 10 bits, 4:2:2 or 4:4:4 16 bits"
+              : "ingestion: NV12, P010 or P016 in YUV, upscaling chain";
 }
 
 kernels::Siting siting_of(ChromaSiting siting) {
@@ -116,7 +116,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   const bool host = frame.data && frame.data->memory() == FrameMemory::Host;
   if (!frame.data || (!host && frame.data->memory() != FrameMemory::Cuda)) {
     return refuse(RefusalCode::FormatUnsupported,
-                  "ingestion : image CUDA (NVDEC) ou hôte (décodage logiciel) attendue");
+                  "ingestion: CUDA (NVDEC) or host (software decoding) frame expected");
   }
   const auto format = ingest_format(frame.format, host);
   const auto matrix = matrix_of(frame.color.matrix);
@@ -126,10 +126,9 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   const int out_height = static_cast<int>(rgb.shape.dims[2]);
   if (out_width < 1 || out_height < 1 || out_width > frame.width || out_height > frame.height ||
       !rgb_tensor(rgb, out_width, out_height)) {
-    return refuse(
-        RefusalCode::ShapeInvalid,
-        std::format("ingestion : tenseur FP16 1×3×h×w attendu, au plus {}×{} (Area ne fait que réduire)",
-                    frame.height, frame.width));
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("ingestion: FP16 tensor 1×3×h×w expected, at most {}×{} (Area only reduces)",
+                              frame.height, frame.width));
   }
   pair_levels_ = kernels::pair_levels(range_of(frame.color.range));  // luma steps of the source
   const kernels::YuvScale scale = kernels::yuv_scale(format->scale, range_of(frame.color.range));
@@ -163,12 +162,12 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   };
   if (!host && (params.luma == nullptr || params.chroma == nullptr || params.luma_pitch == 0 ||
                 params.chroma_pitch == 0)) {
-    return refuse(RefusalCode::FormatUnsupported, "ingestion : plans ou pas de ligne CUDA absents");
+    return refuse(RefusalCode::FormatUnsupported, "ingestion: CUDA planes or line pitches missing");
   }
   std::optional<HostUploads::Layout> layout;
   if (host) {
     layout = HostUploads::layout(frame.format, frame.width, frame.height);
-    if (!layout) return refuse(RefusalCode::FormatUnsupported, "ingestion hôte : format sans disposition");
+    if (!layout) return refuse(RefusalCode::FormatUnsupported, "host ingestion: format without a layout");
   }
   if (auto ok = bind(); !ok) return ok;
   // The chroma with the requested filter, like the Vulkan ingestion.
@@ -211,7 +210,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   if (host) {
     // Pinned copy then upload on the transfer stream, waited for by the current lane.
     if (!uploads_) uploads_ = std::make_unique<HostUploads>();
-    auto planes = uploads_->upload(frame, *layout, stream_, stage("envoi de l'image décodée"));
+    auto planes = uploads_->upload(frame, *layout, stream_, stage("upload of the decoded frame"));
     if (!planes) return std::unexpected(std::move(planes.error()));
     params.luma = planes->luma;
     params.chroma = planes->chroma;
@@ -280,10 +279,10 @@ std::optional<KernelOps::DeviceMemory> CudaBackend::device_memory() {
 
 std::expected<ImportedSlot*, Refusal> CudaBackend::slot(const RingSlotDesc& desc) {
   if (desc.index >= 64)
-    return refuse(RefusalCode::FieldOutOfRange, std::format("slot {} : 64 au plus", desc.index));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("slot {}: 64 at most", desc.index));
   if (desc.generation < generation_) {
-    return refuse(RefusalCode::SequenceOrder, std::format("slot {} : génération {} remplacée par {}",
-                                                          desc.index, desc.generation, generation_));
+    return refuse(RefusalCode::SequenceOrder, std::format("slot {}: generation {} replaced by {}", desc.index,
+                                                          desc.generation, generation_));
   }
   if (desc.generation > generation_) {
     // Ring recreated (kernel_ops.h): the imports of the old generation are released as soon as their already
@@ -304,15 +303,14 @@ std::expected<ImportedSlot*, Refusal> CudaBackend::slot(const RingSlotDesc& desc
     if (!fresh) return std::unexpected(std::move(fresh.error()));
     imported = std::move(*fresh);
     log(BackendLogLevel::Info,
-        std::format(
-            "anneau : slot {} {}x{} importé dans CUDA, mémoire {} (décalage {}, {} octets)",  // i18n-ok
-            desc.index, desc.width, desc.height, desc.dedicated ? "dédiée" : "partagée", desc.memory_offset,
-            desc.memory_size));
+        std::format("ring: slot {} {}x{} imported into CUDA, {} memory (offset {}, {} bytes)",  // i18n-ok
+                    desc.index, desc.width, desc.height, desc.dedicated ? "dedicated" : "shared",
+                    desc.memory_offset, desc.memory_size));
   }
   const RingSlotDesc& known = imported->desc();
   if (known.width != desc.width || known.height != desc.height || known.format != desc.format) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("slot {} : taille ou format changés sans nouvelle génération", desc.index));
+                  std::format("slot {}: size or format changed without a new generation", desc.index));
   }
   return imported.get();
 }
@@ -321,7 +319,7 @@ std::expected<ImportedSlot*, Refusal> CudaBackend::begin_write(const Tensor& rgb
                                                                const RingWrite& sync,
                                                                std::uintptr_t scratch) {
   if (!rgb_tensor(rgb, desc.width, desc.height)) {
-    return refuse(RefusalCode::ShapeInvalid, std::format("slot {} : tenseur FP16 1×3×{}×{} attendu",
+    return refuse(RefusalCode::ShapeInvalid, std::format("slot {}: FP16 tensor 1×3×{}×{} expected",
                                                          desc.index, desc.height, desc.width));
   }
   if (auto ok = bind_joined(&desc); !ok) return std::unexpected(std::move(ok.error()));
@@ -344,9 +342,8 @@ std::expected<void, Refusal> CudaBackend::bind_joined(const RingSlotDesc* desc) 
 std::expected<ImportedSlot*, Refusal> CudaBackend::begin_slot(const RingSlotDesc& desc,
                                                               const RingWrite& sync) {
   if (sync.signal_value <= sync.wait_value || sync.signal_value % 2 == 0) {
-    return refuse(RefusalCode::SequenceOrder,
-                  std::format("slot {} : valeur à signaler {} impaire et > {} attendue", desc.index,
-                              sync.signal_value, sync.wait_value));
+    return refuse(RefusalCode::SequenceOrder, std::format("slot {}: odd value to signal {} > {} expected",
+                                                          desc.index, sync.signal_value, sync.wait_value));
   }
   // The join of a recreated ring is already done (bind_joined, before the operation's order).
   auto imported = slot(desc);
@@ -366,7 +363,7 @@ std::expected<void, Refusal> CudaBackend::write_ring(const Tensor& rgb, const Ri
                            .width = desc.width,
                            .height = desc.height,
                            .surface = (*imported)->surface()};
-  GpuTiming& timing = stage("écriture du ring");
+  GpuTiming& timing = stage("ring write");
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_write_rgba16(params, stream_), "write_rgba16<<<>>>"); !ok) return ok;
   timing.end(stream_);
@@ -379,14 +376,14 @@ std::expected<void, Refusal> CudaBackend::write_ring(const Tensor& rgb, const Ri
 std::expected<void, Refusal> CudaBackend::read_ring(const RingSlotDesc& desc, const RingWrite& sync,
                                                     const Tensor& rgb) {
   if (desc.format != RingFormat::Rgba16Unorm)
-    return refuse(RefusalCode::FormatUnsupported, "ring : seul un slot Rgba16Unorm se relit");
+    return refuse(RefusalCode::FormatUnsupported, "ring: only an Rgba16Unorm slot is read back");
   if (!rgb_tensor(rgb, desc.width, desc.height)) {
-    return refuse(RefusalCode::ShapeInvalid, std::format("slot {} relu : tenseur FP16 1×3×{}×{} attendu",
+    return refuse(RefusalCode::ShapeInvalid, std::format("slot {} read back: FP16 tensor 1×3×{}×{} expected",
                                                          desc.index, desc.height, desc.width));
   }
   if (sync.wait_value % 2 != 1 || sync.signal_value != sync.wait_value + 1) {
     return refuse(RefusalCode::SequenceOrder,
-                  std::format("slot {} relu : attente {} impaire puis signal {} suivant attendus", desc.index,
+                  std::format("slot {} read back: odd wait {} then next signal {} expected", desc.index,
                               sync.wait_value, sync.signal_value));
   }
   if (auto ok = bind_joined(&desc); !ok) return ok;
@@ -398,7 +395,7 @@ std::expected<void, Refusal> CudaBackend::read_ring(const RingSlotDesc& desc, co
                           .width = desc.width,
                           .height = desc.height,
                           .surface = (*imported)->surface().object};
-  GpuTiming& timing = stage("relecture du ring");
+  GpuTiming& timing = stage("ring readback");
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_read_rgba16(params, stream_), "read_rgba16<<<>>>"); !ok) return ok;
   timing.end(stream_);
@@ -428,7 +425,7 @@ std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Fi
                                             static_cast<CUdeviceptr>(in.handle) + in.offset, bytes, stream_);
   if (copied != CUDA_SUCCESS)
     return refuse(RefusalCode::VendorCallFailed,
-                  std::format("cuMemcpyDtoDAsync : erreur {}", static_cast<int>(copied)));
+                  std::format("cuMemcpyDtoDAsync: error {}", static_cast<int>(copied)));
   return {};
 }
 
@@ -451,13 +448,13 @@ std::expected<void, Refusal> CudaBackend::rescale(const Tensor& in, kernels::Fil
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order({in.handle}, {out.handle}); !ok) return ok;
   if (!smaller) {
-    GpuTiming& timing = stage("agrandissement Spline36");
+    GpuTiming& timing = stage("Spline36 upscale");
     timing.begin(stream_);
     auto launched = cuda_check(launch_spline36_enlarge(params, stream_), "spline36_enlarge<<<>>>");
     timing.end(stream_);
     return launched;
   }
-  GpuTiming& timing = stage("réduction Area");
+  GpuTiming& timing = stage("Area reduction");
   timing.begin(stream_);
   auto launched = cuda_check(launch_area_reduce(params, stream_), "area_reduce<<<>>>");
   timing.end(stream_);
@@ -470,7 +467,7 @@ namespace {
 
 std::expected<void*, Refusal> dense_address(const Tensor& tensor, std::size_t bytes) {
   if (tensor.handle == 0 || dense_tensor_bytes(tensor.type, tensor.shape) != bytes)
-    return refuse(RefusalCode::ShapeInvalid, "copie hôte : taille du tenseur différente");
+    return refuse(RefusalCode::ShapeInvalid, "host copy: different tensor size");
   return tensor_address(tensor);
 }
 

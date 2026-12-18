@@ -15,7 +15,7 @@ std::expected<DescriptorArena, Refusal> DescriptorArena::create(const VkContext&
                                                                 DescriptorLimits limits) {
   if (limits.sets == 0 || limits.buffers == 0 || limits.images == 0) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("pool de descripteurs de {} ensembles, {} tampons et {} images", limits.sets,
+                  std::format("descriptor pool of {} sets, {} buffers and {} images", limits.sets,
                               limits.buffers, limits.images));
   }
   DescriptorArena arena(&context, limits);
@@ -97,9 +97,9 @@ std::expected<VkDescriptorSet, Refusal> DescriptorArena::bind(const Pipeline& pi
   if (pools_.empty() || sets_ + 1 > current_.sets || buffers_ + buffer_count > current_.buffers ||
       images_ + image_count > current_.images) {
     if (pools_.size() >= kMaxPools) {
-      return refuse(RefusalCode::GpuMemoryExhausted,
-                    std::format("{} : {} pools de descripteurs pleins ({} ensembles)", pipeline.name(),
-                                pools_.size(), total_sets_));
+      return refuse(
+          RefusalCode::GpuMemoryExhausted,
+          std::format("{}: {} descriptor pools full ({} sets)", pipeline.name(), pools_.size(), total_sets_));
     }
     if (auto ok = open_pool(buffer_count, image_count); !ok) return std::unexpected(ok.error());
   }

@@ -50,16 +50,16 @@ std::expected<NormBlock, Refusal> norm_block(const lower::Node& n, const lower::
   if (n.op == lower::OpKind::Softmax) {
     const auto r = static_cast<std::int64_t>(rank);
     const std::int64_t axis = attrs.axis < 0 ? attrs.axis + r : attrs.axis;
-    if (axis < 0 || axis >= r) return refuse_node(RefusalCode::ShapeInvalid, n, "axe hors du rang");
+    if (axis < 0 || axis >= r) return refuse_node(RefusalCode::ShapeInvalid, n, "axis outside the rank");
     block.view = softmax_view(dims, static_cast<std::size_t>(axis));
     block.mask = 1U << 2;
     return block;
   }
-  if (rank > 4) return refuse_node(RefusalCode::ShapeInvalid, n, "rang 4 au plus");
+  if (rank > 4) return refuse_node(RefusalCode::ShapeInvalid, n, "rank 4 at most");
   std::uint32_t from = 0;
   if (n.op == lower::OpKind::InstanceNormalization) {
     auto c = axis4(n, 1, rank);
-    if (!c || rank < 3) return refuse_node(RefusalCode::ShapeInvalid, n, "rang 3 au moins (N, C, …)");
+    if (!c || rank < 3) return refuse_node(RefusalCode::ShapeInvalid, n, "rank 3 at least (N, C, …)");
     block.mode = 2;
     block.channel = *c;
     from = *c + 1;
@@ -103,7 +103,7 @@ std::expected<void, Refusal> Lowerer::transformer(std::size_t index) {
     case lower::OpKind::InstanceNormalization:
       return normalize(index);
     default:
-      return refuse_node(RefusalCode::OperatorUnknown, n, "aucun noyau Vulkan pour cet opérateur");
+      return refuse_node(RefusalCode::OperatorUnknown, n, "no Vulkan kernel for this operator");
   }
 }
 
@@ -120,7 +120,7 @@ std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
   if (a->desc.w != b->desc.h || a->desc.h != y->desc.h || b->desc.w != y->desc.w ||
       !lot(a->desc.n, y->desc.n) || !lot(a->desc.c, y->desc.c) || !lot(b->desc.n, y->desc.n) ||
       !lot(b->desc.c, y->desc.c)) {
-    return refuse_node(RefusalCode::ShapeInvalid, n, "facteurs et produit incompatibles");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "factors and product incompatible");
   }
   const std::array tensors{*a, *b, *y};
   auto name = shader("net_mat_mul", tensors);
@@ -137,13 +137,13 @@ std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
 std::expected<void, Refusal> Lowerer::normalize(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const auto* attrs = std::get_if<lower::NormAttrs>(&n.attrs);
-  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributs absents");
+  if (attrs == nullptr) return refuse_node(RefusalCode::GraphInvalid, n, "attributes missing");
   auto x = bind(n.inputs[0], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
   if (x->desc.order != 0 || y->desc.order != 0 || x->tensor->dims != y->tensor->dims)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "formes différentes ou tenseur Nhwc16");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "different shapes or Nhwc16 tensor");
   auto block = norm_block(n, *attrs, x->tensor->dims);
   if (!block) return std::unexpected(block.error());
   if (block->view) {

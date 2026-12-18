@@ -48,7 +48,7 @@ class OnceBuffer {
 Done VkContext::queue_submit(std::span<const VkSubmitInfo> infos, std::size_t lane) {
   // The queues of the extra lanes are ours alone: only the main one goes through the lock.
   const bool main = lane == 0;
-  if (lost()) return refuse(RefusalCode::DeviceLost, "vkQueueSubmit : appareil perdu plus tôt, à relancer");
+  if (lost()) return refuse(RefusalCode::DeviceLost, "vkQueueSubmit: device lost earlier, restart");
   VkResult result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
   if (failing_submits_ > 0) {
     --failing_submits_;  // tests: fail_next_submits
@@ -93,7 +93,7 @@ void VkContext::note_wait(std::chrono::steady_clock::time_point since) {
 bool VkContext::settle(std::span<const TimelinePoint> points) {
   // The batch goes out first, even under a stuck GPU: it does not keep a destroyed recording, and work still
   // pending would read the resource after its end of life.
-  if (auto flushed = flush(); !flushed) log().error("fin de vie : {}", flushed.error().detail);
+  if (auto flushed = flush(); !flushed) log().error("end of life: {}", flushed.error().detail);
   const bool was_stalled = stalled();
   std::vector<VkSemaphore> semaphores;
   std::vector<std::uint64_t> values;
@@ -117,7 +117,7 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
   if (result == VK_SUCCESS) {
     if (was_stalled) {
       stalled_.store(false, std::memory_order_release);
-      log().info("fin de vie : le GPU a rattrapé la valeur {}, les attentes reprennent", values.back());
+      log().info("end of life: the GPU caught up with value {}, the waits resume", values.back());
     } else {
       note_wait(since);
     }
@@ -126,10 +126,9 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
   if (result == VK_ERROR_DEVICE_LOST) mark_lost();
   if (was_stalled) return false;
   stalled_.store(true, std::memory_order_release);
-  log().error(
-      "fin de vie : le GPU n'a pas atteint la valeur {} en {} ms ({}) ; ses ressources restent en place",
-      values.back(), std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count(),
-      result == VK_TIMEOUT ? "délai dépassé" : "appareil perdu");
+  log().error("end of life: the GPU did not reach value {} in {} ms ({}); its resources stay in place",
+              values.back(), std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count(),
+              result == VK_TIMEOUT ? "timeout" : "device lost");
   return false;
 }
 
@@ -148,13 +147,13 @@ Done VkContext::enqueue(Recording& recording, std::span<const TimelinePoint> wai
 
 Done VkContext::enqueue_join(std::span<const TimelinePoint> waits, std::span<const TimelinePoint> signals,
                              std::size_t lane) {
-  if (lane >= queue_lanes()) return refuse(RefusalCode::InputMismatch, "voie sans file");
+  if (lane >= queue_lanes()) return refuse(RefusalCode::InputMismatch, "lane without a queue");
   for (const TimelinePoint& point : waits) {
     if (point.semaphore == VK_NULL_HANDLE)
-      return refuse(RefusalCode::InputMismatch, "attente sur un sémaphore nul");
+      return refuse(RefusalCode::InputMismatch, "wait on a null semaphore");
   }
   if (signals.empty() || signals.front().semaphore == VK_NULL_HANDLE)
-    return refuse(RefusalCode::InputMismatch, "jointure sans signal");
+    return refuse(RefusalCode::InputMismatch, "join without a signal");
   if (batched_ == kMaxBatch) {
     if (auto ok = flush(); !ok) return ok;
   }
@@ -181,18 +180,18 @@ Done VkContext::enqueue_join(std::span<const TimelinePoint> waits, std::span<con
 
 Done VkContext::enqueue(Recording& recording, std::span<const TimelinePoint> waits,
                         std::span<const TimelinePoint> signals, std::size_t lane) {
-  if (lane >= queue_lanes()) return refuse(RefusalCode::InputMismatch, "voie sans file");
+  if (lane >= queue_lanes()) return refuse(RefusalCode::InputMismatch, "lane without a queue");
   if (&recording.context_ != this) {
-    return refuse(RefusalCode::InputMismatch, "enregistrement d'un autre contexte Vulkan");
+    return refuse(RefusalCode::InputMismatch, "recording from another Vulkan context");
   }
-  if (!recording.finished_) return refuse(RefusalCode::InputMismatch, "enregistrement non terminé");
+  if (!recording.finished_) return refuse(RefusalCode::InputMismatch, "recording not finished");
   for (const TimelinePoint& point : waits) {
     if (point.semaphore == VK_NULL_HANDLE)
-      return refuse(RefusalCode::InputMismatch, "attente sur un sémaphore nul");
+      return refuse(RefusalCode::InputMismatch, "wait on a null semaphore");
   }
   for (const TimelinePoint& point : signals) {
     if (point.semaphore == VK_NULL_HANDLE)
-      return refuse(RefusalCode::InputMismatch, "signal d'un sémaphore nul");
+      return refuse(RefusalCode::InputMismatch, "signal of a null semaphore");
   }
   if (batched_ == kMaxBatch) {
     if (auto ok = flush(); !ok) return ok;
@@ -365,14 +364,14 @@ void VkContext::recover_signals(std::size_t first, std::size_t groups, std::size
       g = end;
     }
     if (sent) {
-      log().error("soumission refusée : {} enregistrements perdus, leurs signaux envoyés sans eux",
+      log().error("submission refused: {} recordings lost, their signals sent without them",
                   count - batch_groups_[first].entry);
       return;
     }
     // Even the signals alone do not go out: nothing will send them any more. The context is taken as lost,
     // each following submission is refused at once instead of waiting for a value that is never signalled.
     mark_lost();
-    log().error("soumission refusée, signaux de rattrapage refusés aussi : contexte Vulkan tenu pour perdu");
+    log().error("submission refused, catch-up signals refused too: Vulkan context held as lost");
   }
   // Nothing has gone out since this group: its recordings and the following ones will not wait for executions
   // never submitted.
@@ -386,7 +385,7 @@ void VkContext::recover_signals(std::size_t first, std::size_t groups, std::size
 Done VkContext::wait_on_host(const TimelinePoint& point, std::chrono::nanoseconds timeout,
                              std::chrono::microseconds query_first) {
   if (point.semaphore == VK_NULL_HANDLE)
-    return refuse(RefusalCode::InputMismatch, "attente d'un sémaphore nul");
+    return refuse(RefusalCode::InputMismatch, "wait for a null semaphore");
   if (auto ok = flush(); !ok) return ok;
   ++host_waits_;
   if (query_first.count() > 0) {
@@ -414,7 +413,7 @@ Done VkContext::wait_on_host(const TimelinePoint& point, std::chrono::nanosecond
   const auto nanoseconds = static_cast<std::uint64_t>(timeout.count() < 0 ? 0 : timeout.count());
   const auto since = std::chrono::steady_clock::now();
   auto done = observe(device_fn_.vkWaitSemaphores(device_, &wait, nanoseconds),
-                      std::format("vkWaitSemaphores(valeur {})", point.value));
+                      std::format("vkWaitSemaphores(value {})", point.value));
   if (done) note_wait(since);
   return done;
 }

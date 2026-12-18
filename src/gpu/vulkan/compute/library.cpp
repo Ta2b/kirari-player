@@ -39,7 +39,7 @@ std::expected<VulkanLibrary, Refusal> VulkanLibrary::wrap(DynamicLibrary library
   auto entry = library.symbol<std::remove_pointer_t<PFN_vkGetInstanceProcAddr>>("vkGetInstanceProcAddr");
   if (!entry) {
     return refuse(RefusalCode::LibraryUnavailable,
-                  std::format("{} n'exporte pas vkGetInstanceProcAddr", library_path_text(library.path())));
+                  std::format("{} does not export vkGetInstanceProcAddr", library_path_text(library.path())));
   }
   return VulkanLibrary(std::move(library), *entry);
 }

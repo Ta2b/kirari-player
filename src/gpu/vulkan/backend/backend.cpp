@@ -47,13 +47,13 @@ std::unexpected<Refusal> refuse_backend(RefusalCode code, std::string text) {
 // than 2^32 elements).
 std::expected<std::uint64_t, Refusal> dense_bytes(TensorType type, const Shape& shape) {
   if (tensor_element_bytes(type) == 0)
-    return refuse_backend(RefusalCode::FormatUnsupported, "type de tenseur inconnu");
+    return refuse_backend(RefusalCode::FormatUnsupported, "unknown tensor type");
   const std::uint64_t bytes = dense_tensor_bytes(type, shape);  // the common bound (gpu/tensor.h)
   if (bytes == 0)
     return refuse_backend(
         RefusalCode::ShapeInvalid,
-        std::format("forme {}×{}×{}×{} : dimension hors de [1, 2^24] ou plus de 2^32 éléments", shape.dims[0],
-                    shape.dims[1], shape.dims[2], shape.dims[3]));
+        std::format("shape {}×{}×{}×{}: dimension outside [1, 2^24] or more than 2^32 elements",
+                    shape.dims[0], shape.dims[1], shape.dims[2], shape.dims[3]));
   return bytes;
 }
 
@@ -100,7 +100,7 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                                                      bool strict, bool unchecked) {
   if (model.precision != TensorType::F16 && model.precision != TensorType::F32) {
     return refuse_backend(RefusalCode::FormatUnsupported,
-                          std::format("{} : précision entière non prise en charge", model.id));
+                          std::format("{}: integer precision not supported", model.id));
   }
   return net::BuildRequest{.onnx = model.onnx_path,
                            .model_id = model.id,
@@ -116,19 +116,19 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
 std::string_view engine_role(std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
   const bool upscales =
       !inputs.empty() && !outputs.empty() && outputs[0].shape.dims[2] > inputs[0].shape.dims[2];
-  return upscales ? "rôle agrandissement" : "rôle interpolation";
+  return upscales ? "role upscale" : "role interpolation";
 }
 
 std::string engine_stage(std::span<const Tensor> inputs) {
-  if (inputs.empty()) return "moteur";
+  if (inputs.empty()) return "engine";
   const auto& d = inputs[0].shape.dims;
-  return std::format("moteur {}×{}×{}", d[1], d[2], d[3]);
+  return std::format("engine {}×{}×{}", d[1], d[2], d[3]);
 }
 
 std::string fused_stage(std::string_view model, std::span<const Tensor> inputs) {
-  if (inputs.empty()) return std::format("moteur {} fusionné", model);
+  if (inputs.empty()) return std::format("fused {} engine", model);
   const auto& d = inputs[0].shape.dims;
-  return std::format("moteur {} fusionné {}×{}", model, d[3], d[2]);
+  return std::format("fused {} engine {}×{}", model, d[3], d[2]);
 }
 
 // The fused engines (RIFE, TemporalFix, DistilDRBA), each under its name in the GPU profile; nothing if
@@ -142,20 +142,20 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   if (rife == nullptr && tfix == nullptr && drba == nullptr) return std::nullopt;
   if (queue == nullptr) {
     if (rife != nullptr) rife->drop_hint();
-    return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+    return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   }
   if (rife != nullptr) {
-    const StageClock::Scope role(clock, "rôle interpolation");
+    const StageClock::Scope role(clock, "role interpolation");
     const StageClock::Scope timed(clock, fused_stage("RIFE", inputs));
     return rife->enqueue(*queue, inputs, outputs);
   }
   if (tfix != nullptr) {
-    const StageClock::Scope role(clock, "rôle agrandissement");
+    const StageClock::Scope role(clock, "role upscale");
     const StageClock::Scope timed(
-        clock, tfix->window() ? "TemporalFix fusionné, fenêtre" : "TemporalFix fusionné, encodeur");
+        clock, tfix->window() ? "fused TemporalFix, window" : "fused TemporalFix, encoder");
     return tfix->enqueue(*queue, inputs, outputs);
   }
-  const StageClock::Scope role(clock, "rôle interpolation");
+  const StageClock::Scope role(clock, "role interpolation");
   const StageClock::Scope timed(clock, fused_stage("DistilDRBA", inputs));
   return drba->enqueue(*queue, inputs, outputs);
 }
@@ -194,7 +194,7 @@ std::optional<bool> f16_dot2_from_bench() {
 
 std::expected<AdoptedDevice, Refusal> adopted_device(const GpuDevice& render) {
   if (render.api != GpuApi::Vulkan || !render.vulkan) {
-    return refuse_backend(RefusalCode::DeviceMismatch, "appareil de rendu sans description Vulkan");
+    return refuse_backend(RefusalCode::DeviceMismatch, "render device without a Vulkan description");
   }
   const VulkanDevice& v = *render.vulkan;
   AdoptedDevice adopted{
@@ -238,7 +238,7 @@ VulkanBackend::VulkanBackend(const BackendInit& init, BackendOptions options)
   // The temporaries of an interrupted write (player killed during a build) do not pile up.
   if (cache_dir_.empty()) return;
   if (const int purged = net::purge_stale_temporaries(cache_dir_ / "vulkan"); purged > 0)
-    log(BackendLogLevel::Info, std::format("cache Vulkan : {} fichiers temporaires anciens retirés", purged));
+    log(BackendLogLevel::Info, std::format("Vulkan cache: {} old temporary files removed", purged));
 }
 
 VulkanBackend::~VulkanBackend() {
@@ -257,7 +257,7 @@ void VulkanBackend::save_pipelines() {
   if (net::write_file(pipeline_cache_file_, bytes))
     pipelines_saved_ = bytes.size();
   else
-    log(BackendLogLevel::Warn, "cache de pipelines non écrit");  // a lost cache is rebuilt
+    log(BackendLogLevel::Warn, "pipeline cache not written");  // a lost cache is rebuilt
 }
 
 std::expected<std::unique_ptr<VulkanBackend>, Refusal> VulkanBackend::create(const BackendInit& init,
@@ -302,7 +302,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
       const std::span<const std::byte> driver =
           open_pipeline_cache(*bytes, caps.vendor_id, caps.device_id, caps.pipeline_cache_uuid);
       if (driver.empty()) {
-        log(BackendLogLevel::Warn, "cache de pipelines illisible : effacé");
+        log(BackendLogLevel::Warn, "pipeline cache unreadable: cleared");
         std::error_code removed;
         std::filesystem::remove(pipeline_cache_file_, removed);
       } else {
@@ -324,25 +324,24 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   if (!cache_dir_.empty()) {
     if (const net::Purged purged = net::purge_stale_artifacts(cache_dir_ / "vulkan", profile_);
         purged.files > 0)
-      log(BackendLogLevel::Info, std::format("cache Vulkan : {} artefacts périmés retirés ({:.1f} Mo)",
+      log(BackendLogLevel::Info, std::format("Vulkan cache: {} stale artifacts removed ({:.1f} MB)",
                                              purged.files, static_cast<double>(purged.bytes) / 1e6));
   }
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   log(BackendLogLevel::Info,
       std::format(
-          "backend Vulkan : {}, famille {}, unités matricielles {}{}{}", context_->caps().device_name,
+          "Vulkan backend: {}, family {}, matrix units {}{}{}", context_->caps().device_name,
           name(profile_.family),
-          profile_.target.matrix_units ? "utilisées"
-          : profile_.target.matrix_m8  ? "en tuiles 8×16×16 (coopmat_m8, retenue par l'autotuner seul)"
-                                       : "non utilisées",
+          profile_.target.matrix_units ? "used"
+          : profile_.target.matrix_m8  ? "in 8×16×16 tiles (coopmat_m8, chosen by the autotuner only)"
+                                       : "not used",
           !profile_.matrix_hardware ? ""
           : !profile_.matrix_allowed
-              ? std::format(" (présentes, exclues : {})",
+              ? std::format(" (present, excluded: {})",
                             matrix_units_excluded(profile_.family, profile_.driver).value_or("?"))
-          : profile_.matrix_unlisted ? " (famille inconnue : vérifiées par l'autotuner, jamais par défaut)"
+          : profile_.matrix_unlisted ? " (unknown family: checked by the autotuner, never by default)"
                                      : "",
-          profile_.matrix_shapes.empty() ? ""
-                                         : std::format(" ; tuiles du pilote : {}", profile_.matrix_shapes)));
+          profile_.matrix_shapes.empty() ? "" : std::format("; driver tiles: {}", profile_.matrix_shapes)));
   if (options_.autotune) settle_tables();
   return {};
 }
@@ -354,22 +353,22 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
-    log(BackendLogLevel::Info, "coopmat_m8 fermée sans --vk-coopmat-m8 (jamais mesurée sur Xe2)");
+    log(BackendLogLevel::Info, "coopmat_m8 closed without --vk-coopmat-m8 (never measured on Xe2)");
   if ((trials & kTrialVkWeightsColumns) != 0) {
     log(BackendLogLevel::Info,
         allow_weights_columns(profile_)
-            ? "--vk-weights-columns : poids des matrices rangés en colonnes"
-            : std::format("--vk-weights-columns : sans effet sur la famille {}", name(profile_.family)));
+            ? "--vk-weights-columns: matrix weights stored in columns"
+            : std::format("--vk-weights-columns: no effect on the {} family", name(profile_.family)));
   }
   take_lowering_recipes(profile_);  // device/profile.h
   if (const BenchFlush flush = f16p_flush_from_bench(); flush.channels != 0) {
     set_f16p_flush(profile_, flush.channels);
     log(BackendLogLevel::Info,
-        std::format("KIRARI_AB_VK_F16P_FLUSH : sommes float16 du direct empaqueté vidées tous les {} canaux",
+        std::format("KIRARI_AB_VK_F16P_FLUSH: float16 sums of the packed direct flushed every {} channels",
                     flush.channels));
   } else if (!flush.refused.empty()) {
     log(BackendLogLevel::Warn,
-        std::format("KIRARI_AB_VK_F16P_FLUSH={} écartée : 16, 32 ou 64", flush.refused));
+        std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
   take_f16_dot2(f16_dot2_from_bench());
   int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
@@ -387,7 +386,7 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
 // tile settings.
 void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
   if (bench == false) {
-    log(BackendLogLevel::Info, "KIRARI_AB_VK_F16_DOT2=0 : produits float16 par paires éteints");
+    log(BackendLogLevel::Info, "KIRARI_AB_VK_F16_DOT2=0: paired float16 products off");
     return;
   }
   const bool extension = context_->caps().enabled.mixed_float_dot;
@@ -395,14 +394,14 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
   if (!vk::take_f16_dot2(profile_, extension, glsl)) {
     if (bench == true)
       log(BackendLogLevel::Warn,
-          "KIRARI_AB_VK_F16_DOT2=1 : sans effet, ni VK_VALVE_shader_mixed_float_dot_product ni "
-          "pilote AMD, ou fp16 absent");
+          "KIRARI_AB_VK_F16_DOT2=1: no effect, neither VK_VALVE_shader_mixed_float_dot_product nor "
+          "an AMD driver, or fp16 missing");
     return;
   }
   log(BackendLogLevel::Info,
-      glsl ? "Conv en produits float16 par paires en GLSL, fusion laissée au compilateur "
+      glsl ? "Conv in paired float16 products in GLSL, fusion left to the compiler "
              "AMD (KIRARI_AB_VK_F16_DOT2=1)"
-           : "Conv en produits float16 par paires (VK_VALVE_shader_mixed_float_dot_product)");
+           : "Conv in paired float16 products (VK_VALVE_shader_mixed_float_dot_product)");
 }
 
 // The family's table in the log. Nothing is measured without --vk-autotune, table or not: a family without a
@@ -413,10 +412,10 @@ void VulkanBackend::settle_tables() {
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
                           net::candidate_set(profile_.target), net::kLoweringVersion);
   for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
-  log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune : chaque couche se mesure, tables écartées"
+  log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune: each layer is measured, tables set aside"
                                         : net::describe(tables, profile_.family));
   if (!options_.tuner.verify)
-    log(BackendLogLevel::Info, "noyaux non vérifiés (case décochée) : sommes en float seulement, sans porte");
+    log(BackendLogLevel::Info, "kernels not checked (box unticked): sums in float only, without a gate");
 }
 
 // --- Capabilities ---
@@ -462,9 +461,8 @@ std::expected<net::BuildRequest, Refusal> VulkanBackend::request_for(const Model
 
 std::expected<Artifact, Refusal> VulkanBackend::build(const ModelSpec& model, const ShapeSet& shapes,
                                                       Progress& progress) {
-  if (cache_dir_.empty())
-    return refuse_backend(RefusalCode::CacheIo, "aucun dossier de cache pour les artefacts");
-  if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "construction annulée");
+  if (cache_dir_.empty()) return refuse_backend(RefusalCode::CacheIo, "no cache folder for the artifacts");
+  if (progress.stop.stop_requested()) return refuse_backend(RefusalCode::Cancelled, "build cancelled");
   if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
@@ -506,7 +504,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     if (auto ok = to_reference_kernels(*data); !ok) return std::unexpected(ok.error());
   }
   if (tuner) {
-    for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
+    for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + ": " + line);
   }
   // "Check kernels" unchecked: no gate, the autotuner only kept float sums.
   if (tuner && options_.tuner.verify) {
@@ -523,25 +521,26 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   // After a device loss, the layer checks failed and each went back to its direct kernel: such an engine is
   // not written, the build is redone at the next launch.
   if (context_->lost())
-    return std::unexpected(Refusal{RefusalCode::DeviceLost,
-                                   std::format("{} : appareil perdu pendant la construction", model.id)});
+    return std::unexpected(
+        Refusal{RefusalCode::DeviceLost, std::format("{}: device lost during the build", model.id)});
   if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
     return std::unexpected(ok.error());
   save_pipelines();  // the pipelines of the autotune and of the gate
   artifact.reduced = data->notice;
-  if (progress.report) progress.report(1.0F, "terminé");
+  if (progress.report) progress.report(1.0F, "done");
   log(BackendLogLevel::Info,
-      std::format("{} construit en {:.1f} s : {} nœuds, {} dispatchs{}", model.id,
-                  std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
-                  data->graph.nodes.size(), data->dispatches.size(),
-                  tuner
-                      ? std::format(", {} couches mesurées, {} de la table, {} de la voisine, {} par défaut, "
-                                    "{} variantes écartées (sortie discordante), "
-                                    "{} dès leur sondage, {} choix revérifiés sous ce pilote ({}, {})",
-                                    tuner->measured(), tuner->from_table(), tuner->from_neighbour(),
-                                    tuner->defaulted(), tuner->rejected(), tuner->pruned(),
-                                    tuner->reverified(), name(profile_.family), profile_.driver_build)
-                      : ""));
+      std::format(
+          "{} built in {:.1f} s: {} nodes, {} dispatches{}", model.id,
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
+          data->graph.nodes.size(), data->dispatches.size(),
+          tuner
+              ? std::format(", {} layers measured, {} from the table, {} from the neighbour, {} by default, "
+                            "{} variants set aside (mismatching output), "
+                            "{} from their probe, {} choices rechecked under this driver ({}, {})",
+                            tuner->measured(), tuner->from_table(), tuner->from_neighbour(),
+                            tuner->defaulted(), tuner->rejected(), tuner->pruned(), tuner->reverified(),
+                            name(profile_.family), profile_.driver_build)
+              : ""));
   return artifact;
 }
 
@@ -564,7 +563,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
   data.notice = {};
   // The reference kernels everywhere, when the autotuner's choices cannot be checked.
   const auto to_reference = [&](std::string_view why) -> std::expected<net::GateVerdict, Refusal> {
-    log(BackendLogLevel::Warn, std::format("{} : {}, noyaux de référence partout", model.id, why));
+    log(BackendLogLevel::Warn, std::format("{}: {}, reference kernels everywhere", model.id, why));
     if (auto ok = to_reference_kernels(data); !ok) return std::unexpected(ok.error());
     return net::GateVerdict::Reference;
   };
@@ -581,21 +580,20 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
       (gated.error().code == RefusalCode::Cancelled || gated.error().code == RefusalCode::GraphInvalid ||
        gated.error().code == RefusalCode::DeviceLost))
     return std::unexpected(gated.error());
-  if (!gated) return to_reference(std::format("porte de bout en bout non jouée ({})", gated.error().detail));
+  if (!gated) return to_reference(std::format("end-to-end gate not played ({})", gated.error().detail));
   if (!gated->unjudged.empty()) {
-    log(BackendLogLevel::Warn,
-        std::format("{} : porte jugée sans le calcul en float ({}), contre les noyaux de "
-                    "référence",
-                    model.id, gated->unjudged));
+    log(BackendLogLevel::Warn, std::format("{}: gate judged without the float computation ({}), against the "
+                                           "reference kernels",
+                                           model.id, gated->unjudged));
   }
   if (gated->fallback.empty()) {
     log(BackendLogLevel::Info,
         gated->against_float
             ? std::format(
-                  "{} : porte de bout en bout passée ({:.1f} dB contre le calcul en float, {:.1f} dB aux "
-                  "noyaux de référence)",
+                  "{}: end-to-end gate passed ({:.1f} dB against the float computation, {:.1f} dB for the "
+                  "reference kernels)",
                   model.id, gated->db, gated->floor_db)
-            : std::format("{} : porte de bout en bout passée (écart {:.4f})", model.id, gated->drift));
+            : std::format("{}: end-to-end gate passed (gap {:.4f})", model.id, gated->drift));
     // A quality loss accepted for speed is reported, quantified with its gain.
     const auto measured = tuner ? std::span(tuner->reduced()) : std::span<const net::ReducedChoice>();
     if (const std::string notice = net::reduced_precision_notice(model.id, data.choices, *gated, measured);
@@ -606,9 +604,9 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
     return gated->verdict;
   }
   auto program = net::lower(data.graph, gated->choices, profile_.target);
-  if (!program) return to_reference(std::format("repli de la porte refusé ({})", program.error().detail));
+  if (!program) return to_reference(std::format("gate fallback refused ({})", program.error().detail));
   log(BackendLogLevel::Warn,
-      std::format("{} : sortie du réseau trop loin de la référence, {}", model.id, gated->fallback));
+      std::format("{}: network output too far from the reference, {}", model.id, gated->fallback));
   data.choices = std::move(gated->choices);
   data.dispatches = std::move(program->dispatches);
   data.shaders = net::shader_hashes(data.dispatches);
@@ -633,18 +631,18 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
     const RefusalCode code = other_verdict.error().code;
     if (code == RefusalCode::Cancelled || code == RefusalCode::DeviceLost)
       return std::unexpected(other_verdict.error());
-    log(BackendLogLevel::Warn, std::format("{} : choix déduits non construits ({}), ceux de la table gardés",
-                                           model.id, other_verdict.error().detail));
+    log(BackendLogLevel::Warn, std::format("{}: deduced choices not built ({}), the table's kept", model.id,
+                                           other_verdict.error().detail));
     return {};
   }
   // On a tie, the table: its ranks are measured, the deduced choices are not.
   if (*other_verdict >= verdict) {
     log(BackendLogLevel::Info,
-        std::format("{} : choix déduits pas mieux reçus par la porte, ceux de la table gardés", model.id));
+        std::format("{}: deduced choices not received better by the gate, the table's kept", model.id));
     return {};
   }
   log(BackendLogLevel::Info,
-      std::format("{} : choix de la table refusés ensemble par la porte, choix déduits gardés", model.id));
+      std::format("{}: the table's choices refused together by the gate, deduced choices kept", model.id));
   data = std::move(*other);
   return {};
 }
@@ -675,8 +673,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   // program serves, and the artifact is rewritten for it.
   if (std::vector<net::ShaderHash> shaders = net::shader_hashes(program->dispatches);
       program->dispatches != data->dispatches || shaders != data->shaders) {
-    log(BackendLogLevel::Warn, std::format("{} : programme refait autrement qu'à sa construction, artefact "
-                                           "réécrit",
+    log(BackendLogLevel::Warn, std::format("{}: program rebuilt differently from its build, artifact "
+                                           "rewritten",
                                            core::to_utf8(artifact.path.filename())));
     data->dispatches = program->dispatches;
     data->shaders = std::move(shaders);
@@ -724,12 +722,12 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   StageClock* clock = kernels_ ? kernels_->clock() : nullptr;
   if (auto fused = enqueue_fused(engine, queue_ ? &*queue_ : nullptr, clock, inputs, outputs)) return *fused;
   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
-  if (vulkan == nullptr) return refuse_backend(RefusalCode::InputMismatch, "moteur d'un autre backend");
+  if (vulkan == nullptr) return refuse_backend(RefusalCode::InputMismatch, "engine from another backend");
   net::NetEngine& net = vulkan->net();
   const lower::Graph& graph = net.graph();
   if (inputs.size() != graph.inputs.size() || outputs.size() != graph.outputs.size()) {
     return refuse_backend(RefusalCode::InputMismatch,
-                          std::format("{} entrées et {} sorties, {} et {} attendues", inputs.size(),
+                          std::format("{} inputs and {} outputs, {} and {} expected", inputs.size(),
                                       outputs.size(), graph.inputs.size(), graph.outputs.size()));
   }
   // Each tensor has the type and NCHW shape of its input or output in the graph.
@@ -742,7 +740,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
     if (t.type != type || !shape_ok || t.handle == 0) {
       return refuse_backend(
           RefusalCode::InputMismatch,
-          std::format("{} : tenseur {} {}, {} {} attendu", want.name,
+          std::format("{}: tensor {} {}, {} {} expected", want.name,
                       t.type == TensorType::F16 ? "F16" : "F32",
                       lower::format_dims(lower::Dims(t.shape.dims.begin(), t.shape.dims.end())),
                       type == TensorType::F16 ? "F16" : "F32", lower::format_dims(want.dims)));
@@ -759,14 +757,14 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
   }
   auto recording = net.recording(views.first(inputs.size()), views.subspan(inputs.size(), outputs.size()));
   if (!recording) return std::unexpected(recording.error());
-  if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+  if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   const StageClock::Scope role(clock, engine_role(inputs, outputs));
   const StageClock::Scope timed(clock, engine_stage(inputs));
   return queue_->submit(**recording);
 }
 
 std::expected<Fence, Refusal> VulkanBackend::signal() {
-  if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+  if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   // All lanes joined: the barrier follows everything that was submitted.
   auto last = queue_->joined();
   if (!last) return std::unexpected(last.error());
@@ -776,7 +774,7 @@ std::expected<Fence, Refusal> VulkanBackend::signal() {
 
 std::expected<void, Refusal> VulkanBackend::wait(const Fence& fence) {
   if (fence.handle == 0) return {};
-  if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
+  if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   queue_->wait({.semaphore = detail::to_semaphore(fence.handle), .value = fence.value});
   return {};
 }

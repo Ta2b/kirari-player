@@ -211,7 +211,7 @@ std::expected<double, Refusal> fidelity_db(const lower::Graph& graph, const Outp
     const std::uint64_t count = lower::storage_bytes(t) / (t.type == lower::DataType::F16 ? 2 : 4);
     const std::byte* pa = got.buffers[k].mapped();
     const std::byte* pb = truth.buffers[k].mapped();
-    if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "sortie non lisible");
+    if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "output not readable");
     for (std::uint64_t i = 0; i < count; ++i) {
       const double va = value_at(pa, t.type, i);
       const double vb = value_at(pb, u.type, i);
@@ -245,14 +245,14 @@ std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAlloca
     auto again = network_drift(context, memory, pipelines, graph, wider, reference, target);
     if (again && *again <= kNetworkDrift) {
       gated.choices = std::move(wider);
-      gated.fallback = std::format(
-          "précision pleine à la place de la précision réduite (écart {:.4f} puis {:.4f})", *drift, *again);
+      gated.fallback =
+          std::format("full precision instead of reduced precision (gap {:.4f} then {:.4f})", *drift, *again);
       gated.verdict = GateVerdict::FullPrecision;
       return gated;
     }
   }
   gated.choices = std::move(reference);
-  gated.fallback = std::format("noyaux de référence partout (écart {:.4f})", *drift);
+  gated.fallback = std::format("reference kernels everywhere (gap {:.4f})", *drift);
   gated.verdict = GateVerdict::Reference;
   return gated;
 }
@@ -315,7 +315,7 @@ std::expected<double, Refusal> network_drift(VkContext& context, MemoryAllocator
     const std::uint64_t count = lower::storage_bytes(t) / (t.type == lower::DataType::F16 ? 2 : 4);
     const std::byte* pa = a->buffers[k].mapped();
     const std::byte* pb = b->buffers[k].mapped();
-    if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "sortie non lisible");
+    if (pa == nullptr || pb == nullptr) return refuse(RefusalCode::InputMismatch, "output not readable");
     for (std::uint64_t i = 0; i < count; ++i) {
       const double va = value_at(pa, t.type, i);
       const double vb = value_at(pb, t.type, i);
@@ -334,8 +334,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
                                                   const Target& target, const GateWatch& watch) {
   // A requested stop is seen before each replay: the float twin, then one set of choices after the other.
   const auto cancelled = [&]() -> std::optional<Refusal> {
-    if (watch.stop.stop_requested())
-      return Refusal{RefusalCode::Cancelled, "construction arrêtée pendant la porte"};
+    if (watch.stop.stop_requested()) return Refusal{RefusalCode::Cancelled, "build stopped during the gate"};
     return std::nullopt;
   };
   const auto report = [&](std::size_t done, const std::string& stage) {
@@ -403,7 +402,7 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   // network that diverges) judge nothing: -∞ for all sets passed for "no loss". Refusal.
   if (!std::isfinite(gated.floor_db)) {
     return refuse(RefusalCode::GraphInvalid,
-                  "le calcul de référence sort une valeur non finie : le réseau ne peut pas être jugé");
+                  "the reference computation outputs a non-finite value: the network cannot be judged");
   }
   gated.db = fidelity->db[1];
   const std::optional<double> wider = sets.size() == 3 ? std::optional(fidelity->db[2]) : std::nullopt;
@@ -412,16 +411,16 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   if (verdict == GateVerdict::FullPrecision) {
     gated.choices = std::move(sets[2]);
     gated.fallback = std::format(
-        "précision pleine à la place de la précision réduite ({:.1f} dB puis {:.1f} dB "
-        "contre le calcul en float, {:.1f} dB aux noyaux de référence)",
+        "full precision instead of reduced precision ({:.1f} dB then {:.1f} dB "
+        "against the float computation, {:.1f} dB for the reference kernels)",
         gated.db, *wider, gated.floor_db);
     gated.verdict = verdict;
     return gated;
   }
   gated.choices = std::move(*reference);
   gated.fallback = std::format(
-      "noyaux de référence partout ({:.1f} dB contre le calcul en float, {:.1f} dB "
-      "aux noyaux de référence)",
+      "reference kernels everywhere ({:.1f} dB against the float computation, {:.1f} dB "
+      "for the reference kernels)",
       gated.db, gated.floor_db);
   gated.verdict = verdict;
   return gated;
@@ -475,21 +474,21 @@ std::string reduced_precision_notice(std::string_view model, std::span<const Ker
                                      const Gated& gated, std::span<const ReducedChoice> measured) {
   const ReducedSummary sum = summarize_reduced(choices, measured);
   if (sum.layers == 0) return {};
-  std::string gain = "gain de vitesse non mesuré (choix repris du cache)";
+  std::string gain = "speed gain not measured (choices taken from the cache)";
   if (sum.gain_measured()) {
     gain = std::format(
-        "gain mesuré {:+.0f} % de vitesse sur {} couche(s) sur {} ({:.0f} µs contre {:.0f} µs en "
-        "sommes float)",
+        "measured gain {:+.0f} % in speed on {} layer(s) of {} ({:.0f} µs against {:.0f} µs in "
+        "float sums)",
         sum.gain_percent(), sum.timed, sum.layers, sum.chosen_us, sum.full_us);
   }
-  const std::string loss =
-      gated.against_float
-          ? std::format(
-                "{:.1f} dB contre le calcul en float, {:+.2f} dB face aux noyaux de référence ({:.1f} dB)",
-                gated.db, gated.db - gated.floor_db, gated.floor_db)
-          : std::string("perte non mesurée (le calcul en float n'a pas pu être joué)");
-  return std::format("{} : précision réduite sur {} couche(s) pour gagner en vitesse : {} ; {}", model,
-                     sum.layers, loss, gain);
+  const std::string loss = gated.against_float
+                               ? std::format(
+                                     "{:.1f} dB against the float computation, {:+.2f} dB versus the "
+                                     "reference kernels ({:.1f} dB)",
+                                     gated.db, gated.db - gated.floor_db, gated.floor_db)
+                               : std::string("loss not measured (the float computation could not be played)");
+  return std::format("{}: reduced precision on {} layer(s) to gain speed: {}; {}", model, sum.layers, loss,
+                     gain);
 }
 
 }  // namespace kirari::gpu::vk::net

@@ -42,7 +42,7 @@ std::expected<void, Refusal> SharedActivations::reserve(std::int64_t bytes) {
   if (bytes <= bytes_) return {};
   const auto refused = [bytes] {
     return refuse(RefusalCode::GpuMemoryExhausted,
-                  std::format("activations partagées : {} Mo refusés par cudaMalloc", bytes >> 20));
+                  std::format("shared activations: {} MB refused by cudaMalloc", bytes >> 20));
   };
   // The new zone first, the old one intact: a refusal does not leave a freed pointer to the engines already
   // placed.

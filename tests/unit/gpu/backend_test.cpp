@@ -201,7 +201,7 @@ TEST_CASE("Backend : le chargeur refuse une autre version ou une autre empreinte
   auto reshaped = check_backend_abi(kBackendAbi, kBackendLayout ^ 1U);
   REQUIRE_FALSE(reshaped);
   CHECK(reshaped.error().code == RefusalCode::AbiMismatch);
-  CHECK(reshaped.error().detail.find("empreinte") != std::string::npos);
+  CHECK(reshaped.error().detail.find("fingerprint") != std::string::npos);
 }
 
 TEST_CASE("Backend : l'empreinte suit la taille, l'alignement et l'ordre des types", "[backend]") {

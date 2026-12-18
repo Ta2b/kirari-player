@@ -44,18 +44,18 @@ bool same_memory(const TensorView& a, const TensorView& b) {
 }
 
 std::expected<SplatViews, Refusal> splat_views(const KernelOps::SplatJob& job) {
-  auto source = tensor_view(job.source, 0, "soft_splat : source");
+  auto source = tensor_view(job.source, 0, "soft_splat: source");
   if (!source) return std::unexpected(source.error());
-  auto motion = tensor_view(job.motion, kernels::kGmfssMotionChannels, "soft_splat : mouvement");
+  auto motion = tensor_view(job.motion, kernels::kGmfssMotionChannels, "soft_splat: motion");
   if (!motion) return std::unexpected(motion.error());
-  auto out = tensor_view(job.out, source->planes, "soft_splat : sortie");
+  auto out = tensor_view(job.out, source->planes, "soft_splat: output");
   if (!out) return std::unexpected(out.error());
   // The output is never an input: the normalization writes it while other splats are still reading.
   if (same_memory(*out, *source) || same_memory(*out, *motion))
-    return refuse_gmfss(RefusalCode::ShapeInvalid, "soft_splat : la sortie est l'une des entrées");
+    return refuse_gmfss(RefusalCode::ShapeInvalid, "soft_splat: the output is one of the inputs");
   if (!(job.s >= 0.0F && job.s <= 1.0F))
     return refuse_gmfss(RefusalCode::FieldOutOfRange,
-                        std::format("soft_splat : instant {} hors de [0, 1]", job.s));
+                        std::format("soft_splat: instant {} outside [0, 1]", job.s));
   return SplatViews{.source = *source, .motion = *motion, .out = *out, .s = job.s};
 }
 
@@ -65,19 +65,19 @@ std::expected<SplatViews, Refusal> splat_views(const KernelOps::SplatJob& job) {
 
 std::expected<void, Refusal> VulkanKernelOps::gmfss_frames(const Tensor& a, const Tensor& b,
                                                            const Tensor& frames) {
-  auto va = tensor_view(a, 3, "gmfss_frames : image a");
+  auto va = tensor_view(a, 3, "gmfss_frames: frame a");
   if (!va) return std::unexpected(va.error());
-  auto vb = tensor_view(b, 3, "gmfss_frames : image b");
+  auto vb = tensor_view(b, 3, "gmfss_frames: frame b");
   if (!vb) return std::unexpected(vb.error());
-  auto vf = tensor_view(frames, kernels::kGmfssFramePlanes, "gmfss_frames : entrée");
+  auto vf = tensor_view(frames, kernels::kGmfssFramePlanes, "gmfss_frames: input");
   if (!vf) return std::unexpected(vf.error());
   if (va->width != vb->width || va->height != vb->height ||
       !kernels::rife_fits(static_cast<int>(va->width), static_cast<int>(va->height),
                           static_cast<int>(vf->width), static_cast<int>(vf->height))) {
     return refuse_gmfss(
         RefusalCode::ShapeInvalid,
-        std::format("gmfss_frames : deux images de même taille et un tenseur 1×{}×h×w, multiples "
-                    "de {} d'au moins {}x{}, attendus",
+        std::format("gmfss_frames: two frames of the same size and a 1×{}×h×w tensor, multiples "
+                    "of {} at least {}x{}, expected",
                     kernels::kGmfssFramePlanes, kernels::kRifeAlign, va->width, va->height));
   }
   OpKey key;
@@ -88,7 +88,7 @@ std::expected<void, Refusal> VulkanKernelOps::gmfss_frames(const Tensor& a, cons
     return runner_.rife_frames(r, *va, *vb, *vf, 0.0F, kernels::kGmfssFramePlanes, true);
   });
   if (!rec) return std::unexpected(rec.error());
-  return submit("entrée de GMFSS", **rec);
+  return submit("GMFSS input", **rec);
 }
 
 // --- Splats of one instant ---
@@ -112,10 +112,10 @@ std::expected<void, Refusal> VulkanKernelOps::soft_splat_fill(std::span<const Sp
   if (jobs.empty() || jobs.size() > kMaxSplatJobs)
     return refuse_gmfss(
         RefusalCode::FieldOutOfRange,
-        std::format("soft_splat : {} splats en un passage, de 1 à {}", jobs.size(), kMaxSplatJobs));
+        std::format("soft_splat: {} splats in one pass, from 1 to {}", jobs.size(), kMaxSplatJobs));
   if (!(t >= 0.0F && t <= 1.0F))
     return refuse_gmfss(RefusalCode::FieldOutOfRange,
-                        std::format("soft_splat_fill : instant {} hors de [0, 1]", t));
+                        std::format("soft_splat_fill: instant {} outside [0, 1]", t));
   std::vector<SplatViews> views;
   views.reserve(jobs.size());
   VkDeviceSize bytes = 0;
@@ -128,14 +128,13 @@ std::expected<void, Refusal> VulkanKernelOps::soft_splat_fill(std::span<const Sp
   }
   std::optional<TensorView> instant;
   if (time.handle != 0) {
-    auto vt = tensor_view(time, 0, "soft_splat_fill : instant");
+    auto vt = tensor_view(time, 0, "soft_splat_fill: instant");
     if (!vt) return std::unexpected(vt.error());
     if (std::ranges::any_of(views, [&](const SplatViews& v) {
           return v.source.buffer.buffer == vt->buffer.buffer || v.motion.buffer.buffer == vt->buffer.buffer ||
                  v.out.buffer.buffer == vt->buffer.buffer;
         }))
-      return refuse_gmfss(RefusalCode::ShapeInvalid,
-                          "soft_splat_fill : l'instant partage la mémoire d'un splat");
+      return refuse_gmfss(RefusalCode::ShapeInvalid, "soft_splat_fill: the instant shares a splat's memory");
     instant = *vt;
   }
   auto sums = splat_sums(bytes);
@@ -161,7 +160,7 @@ std::expected<void, Refusal> VulkanKernelOps::soft_splat_fill(std::span<const Sp
     return {};
   });
   if (!rec) return std::unexpected(rec.error());
-  if (auto ok = submit("splatting de GMFSS", **rec); !ok) return ok;
+  if (auto ok = submit("GMFSS splatting", **rec); !ok) return ok;
   splat_busy_ = queue_.ticket();
   return {};
 }

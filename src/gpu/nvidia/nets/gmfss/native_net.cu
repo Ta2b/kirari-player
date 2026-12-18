@@ -101,12 +101,12 @@ class Net final : public GmfssNativeNet {
 
   bool plan(const GmfssGrid& grid, const gmfss_plan::Tuner& tuner, std::string& error) {
     if (grid.tensors.size() <= static_cast<std::size_t>(onnx::kGmfssGridInputs) || grid.steps.empty()) {
-      error = "réseau vide";
+      error = "empty network";
       return false;
     }
     const std::vector<int> pieces = onnx::gmfss_grid_pieces(grid);
     if (pieces.empty()) {
-      error = "pas de queue au PixelShuffle, ou une convolution hors des trois lignes";
+      error = "no tail at the PixelShuffle, or a convolution outside the three rows";
       return false;
     }
     out_ = static_cast<int>(grid.tensors.size()) - 1;
@@ -121,7 +121,7 @@ class Net final : public GmfssNativeNet {
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
-      error = std::string("zone du GMFSS natif : ") + cudaGetErrorString(result);
+      error = std::string("native GMFSS area: ") + cudaGetErrorString(result);
       return false;
     };
     return sent(zone_.allocate(static_cast<std::size_t>(std::max<std::int64_t>(net_.zone_bytes(), 256)))) &&
@@ -183,14 +183,14 @@ class Net final : public GmfssNativeNet {
   bool check(std::string& error) {
     const gmfss_plan::Placed& out = net_.tensor(out_);
     if (out.channels != 8 || out.height != 2 * height_ || out.width != 2 * width_) {
-      error = "la sortie n'est pas l'image au double de la taille";
+      error = "the output is not the frame at twice the size";
       return false;
     }
     for (std::size_t i = 0; i < kInputForms.size(); ++i) {
       const gmfss_plan::Placed& t = net_.tensor(static_cast<int>(i));
       if (t.channels != kInputForms[i].channels || t.height != height_ >> kInputForms[i].level ||
           t.width != width_ >> kInputForms[i].level) {
-        error = "entrée x" + std::to_string(i) + " de forme inattendue";
+        error = "input x" + std::to_string(i) + " of an unexpected shape";
         return false;
       }
     }
@@ -212,7 +212,7 @@ std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const onnx::GmfssGrid& gr
                                                        cudaStream_t stream, std::string& error,
                                                        bool features_c8) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
-    error = "taille de la fusion : des multiples de 32 attendus";
+    error = "fusion size: multiples of 32 expected";
     return nullptr;
   }
   auto net = std::make_unique<Net>(height, width, features_c8);
@@ -220,7 +220,7 @@ std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const onnx::GmfssGrid& gr
   // The uploads on stream finished before another lane (playback) launches the network.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("chargement : ") + cudaGetErrorString(result);
+    error = std::string("loading: ") + cudaGetErrorString(result);
     return nullptr;
   }
   return net;

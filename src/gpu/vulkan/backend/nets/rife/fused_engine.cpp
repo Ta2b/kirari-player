@@ -80,12 +80,12 @@ Done expect_piece(VulkanEngine& piece, std::string_view what, const lower::Dims&
   const lower::Graph& g = piece.net().graph();
   if (g.inputs.size() != 1 || g.outputs.size() != 1)
     return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE fusionné : {} sans une entrée et une sortie", what));
+                  std::format("fused RIFE: {} without one input and one output", what));
   const lower::Tensor& x = g.tensors[g.inputs[0]];
   const lower::Tensor& y = g.tensors[g.outputs[0]];
   if (x.type != lower::DataType::F16 || y.type != lower::DataType::F16 || x.dims != in || y.dims != out) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE fusionné : {} {} → {}, {} → {} attendu", what, lower::format_dims(x.dims),
+                  std::format("fused RIFE: {} {} → {}, {} → {} expected", what, lower::format_dims(x.dims),
                               lower::format_dims(y.dims), lower::format_dims(in), lower::format_dims(out)));
   }
   return {};
@@ -158,16 +158,16 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
     std::span<const net::ConvTail> block_tails) {
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : {}×{} hors du découpage", key.width, key.height));
+                  std::format("fused RIFE: {}×{} outside the split", key.width, key.height));
   if (pieces.size() != static_cast<std::size_t>(key.plan.blocks) + 1)
-    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : nombre de morceaux faux");
+    return refuse(RefusalCode::InputMismatch, "fused RIFE: wrong number of pieces");
   if (!block_tails.empty() &&
       (block_tails.size() != static_cast<std::size_t>(key.plan.blocks) - 1 || matrix_subgroup == 0))
-    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : queues des blocs sans la fin par matrices");
+    return refuse(RefusalCode::InputMismatch, "fused RIFE: block tails without the end by matrices");
   const int h = key.height;
   const int w = key.width;
   // One image at a time (fusion3): an encoder of the old split, in a batch of 2, is refused.
-  if (auto ok = expect_piece(*pieces[0], "encodeur", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w}); !ok)
+  if (auto ok = expect_piece(*pieces[0], "encoder", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w}); !ok)
     return std::unexpected(ok.error());
   std::unique_ptr<RifeFusedEngine> engine(new RifeFusedEngine(context, memory, pipelines));
   engine->matrix_subgroup_ = matrix_subgroup;  // before the heads and the tail, which depend on it
@@ -211,7 +211,7 @@ Done RifeFusedEngine::expect_blocks(const RifeFusedKey& key,
     const kernels::FusedDims y = kernels::rife_fused_y(key.plan, k, key.height, key.width);
     lower::Dims in{1, x.channels, x.height, x.width};
     if (rife_glue_conv_block(key.plan, k, key.matrix_blocks)) {
-      if (head >= heads.size()) return refuse(RefusalCode::InputMismatch, "RIFE fusionné : tête manquante");
+      if (head >= heads.size()) return refuse(RefusalCode::InputMismatch, "fused RIFE: head missing");
       if (auto ok = take_head(k, heads[head++]); !ok) return std::unexpected(ok.error());
       in = {1, head_channels_[i], x.height / 2, x.width / 2};
     }
@@ -224,10 +224,10 @@ Done RifeFusedEngine::expect_blocks(const RifeFusedKey& key,
                  : lower::Dims{1, kRifeLastYChannels, y.height, y.width};
     else if (!block_tails.empty())
       out[1] = block_tails[i].in_channels;
-    if (auto ok = expect_piece(*pieces[i + 1], std::format("bloc {}", k), in, out); !ok)
+    if (auto ok = expect_piece(*pieces[i + 1], std::format("block {}", k), in, out); !ok)
       return std::unexpected(ok.error());
   }
-  if (head != heads.size()) return refuse(RefusalCode::InputMismatch, "RIFE fusionné : têtes en trop");
+  if (head != heads.size()) return refuse(RefusalCode::InputMismatch, "fused RIFE: too many heads");
   return {};
 }
 
@@ -239,12 +239,11 @@ Done RifeFusedEngine::read_layouts(bool tail, bool block_tails) {
     if (k == plan_.blocks - 1) feature_hwc_ = tail && hwc_out;
     // The tail of a block through matrices reads F in Nhwc16 (net/build.h, nhwc_output).
     if (k < plan_.blocks - 1 && block_tails && !hwc_out)
-      return refuse(RefusalCode::InputMismatch,
-                    std::format("RIFE fusionné : F du bloc {} hors de Nhwc16", k));
+      return refuse(RefusalCode::InputMismatch, std::format("fused RIFE: F of block {} outside Nhwc16", k));
   }
   // Only the matrix end reads F in Nhwc16 (net/build.h, nhwc_output).
   if (feature_hwc_ && matrix_subgroup_ == 0)
-    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : F en Nhwc16 sans la fin par matrices");
+    return refuse(RefusalCode::InputMismatch, "fused RIFE: F in Nhwc16 without the end by matrices");
   return {};
 }
 
@@ -255,7 +254,7 @@ Done RifeFusedEngine::allocate_packed() {
   if (rife_glue_conv_block(plan_, last) &&
       flow_offset() + std::size_t{kFusedFlowChannels} * static_cast<std::size_t>(h * w) * kHalf >
           layout_.y[static_cast<std::size_t>(last)])
-    return refuse(RefusalCode::ShapeInvalid, "RIFE fusionné : flot du dernier bloc hors de sa zone");
+    return refuse(RefusalCode::ShapeInvalid, "fused RIFE: flow of the last block outside its area");
   const std::size_t packed = std::size_t{2} * static_cast<std::size_t>(h * w) * 16U;
   auto packed_buffer = Buffer::create(context_, memory_, packed, MemoryUse::Device);
   if (!packed_buffer) return std::unexpected(std::move(packed_buffer.error()));
@@ -419,7 +418,7 @@ Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const 
                             const BufferView& xk, std::span<const BufferView> y, bool hwc) {
   if (k < 1 || k >= plan.blocks || y.size() < static_cast<std::size_t>(k))
     return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE fusionné : colle du bloc {} sans ses sorties", k));
+                  std::format("fused RIFE: glue of block {} without its outputs", k));
   const kernels::FusedDims x = kernels::rife_fused_x(plan, k, height, width);
   const GluePush push = glue_push(plan, height, width, k);
   std::array<BufferView, 7> buffers{input, sources, xk};
@@ -451,9 +450,8 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
   const auto co = static_cast<std::size_t>(head.out_channels);
   if (head.in_channels != kernels::rife_fused_block_channels(1) || (co != 16 && co != 32) ||
       head.weights.size() != co * ci * kTaps || head.bias.size() != co)
-    return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : tête {} → {} hors de la colle fondue", head.in_channels,
-                              head.out_channels));
+    return refuse(RefusalCode::ShapeInvalid, std::format("fused RIFE: head {} → {} outside the fused glue",
+                                                         head.in_channels, head.out_channels));
   // [tap][input channel][output], then the bias, then the slope (one vec4).
   std::vector<float> out;
   out.reserve(kTaps * ci * co + co + 4);
@@ -472,7 +470,7 @@ std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::Con
   if (co != kRifeLastYChannels || ci <= 0 || ci % 2 != 0 ||
       tail.weights.size() != as_size(ci) * as_size(co) * kTaps || tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : queue {} → {} hors de la fin fondue", ci, co));
+                  std::format("fused RIFE: tail {} → {} outside the fused end", ci, co));
   // Class (ry, rx) of the full-resolution point: phase (py, px) = (ry >> 1, rx >> 1) of Y, sub-point (a, b) =
   // (ry & 1, rx & 1) of the DepthToSpace, channels 4c + 2a + b of Y (c from 0 to 4); tap (ty, tx): the point
   // of F shifted by py - ty, at weight ky = 2·ty + 1 - py (yy = 2·iy - 1 + ky). Per (class, tap, pair of
@@ -517,7 +515,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::Conv
   if (co != kRifeLastYChannels || ci <= 0 || tail.weights.size() != as_size(ci) * as_size(co) * 16 ||
       tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : queue {} → {} hors de la fin par matrices", ci, co));
+                  std::format("fused RIFE: tail {} → {} outside the end by matrices", ci, co));
   const std::size_t cip = (as_size(ci) + 15) / 16 * 16;
   RifeMatrixWeights out;
   out.weights.assign(16 * cip * kN, 0);
@@ -551,7 +549,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net
   if (co != kernels::kFusedOutChannels || ci <= 0 || tail.weights.size() != as_size(ci) * as_size(co) * 16 ||
       tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : queue de bloc {} → {} hors des phases par matrices", ci, co));
+                  std::format("fused RIFE: block tail {} → {} outside the phases by matrices", ci, co));
   const std::size_t cip = (as_size(ci) + 15) / 16 * 16;
   // Channel o = 4c + p of Y at column p · 16 + c.
   const auto column = [](int o) { return as_size(((o & 3) * kRifeYPhaseGroup) + (o >> 2)); };
@@ -603,7 +601,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvH
   if (ci != kernels::rife_fused_block_channels(1) || ci > kK || (co != 16 && co != 32) ||
       head.weights.size() != as_size(co) * as_size(ci) * 9 || head.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : tête {} → {} hors de la colle par matrices", ci, co));
+                  std::format("fused RIFE: head {} → {} outside the glue by matrices", ci, co));
   return glue_conv_matrix(head, kK);
 }
 
@@ -659,8 +657,7 @@ Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
                                  std::span<const BufferView> y, const BufferView& params, int out_channels,
                                  const BufferView& head, const BufferView& flow) {
   if (!rife_glue_conv_block(plan, k) || y.size() < static_cast<std::size_t>(k))
-    return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE fusionné : colle fondue du bloc {} refusée", k));
+    return refuse(RefusalCode::InputMismatch, std::format("fused RIFE: fused glue of block {} refused", k));
   const kernels::FusedDims x = kernels::rife_fused_x(plan, k, height, width);
   const GluePush push = glue_push(plan, height, width, k);
   std::array<BufferView, 9> buffers{input, sources, head};
@@ -689,8 +686,7 @@ Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
                                         const BufferView& bias, int out_channels, const BufferView& head,
                                         const BufferView& flow, std::uint32_t subgroup_size) {
   if (!rife_glue_conv_block(plan, k, true) || y.size() < static_cast<std::size_t>(k))
-    return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE fusionné : colle fondue du bloc {} refusée", k));
+    return refuse(RefusalCode::InputMismatch, std::format("fused RIFE: fused glue of block {} refused", k));
   const kernels::FusedDims x = kernels::rife_fused_x(plan, k, height, width);
   const GluePush push = glue_push(plan, height, width, k);
   std::array<BufferView, 10> buffers{input, sources, head};
@@ -942,26 +938,26 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
   const Hint hint = std::exchange(hint_, Hint::None);  // for this call only, even if refused
   if (inputs.size() != 1 || outputs.size() != outputs_.size())
     return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE fusionné : 1 entrée et {} sorties attendues", outputs_.size()));
+                  std::format("fused RIFE: 1 input and {} outputs expected", outputs_.size()));
   const std::int64_t plane = std::int64_t{height_} * width_;
   const auto view_of = [&](const Tensor& t, int planes,
                            std::string_view what) -> std::expected<BufferView, Refusal> {
     const Shape want{.dims = {1, planes, height_, width_}};
     if (t.type != TensorType::F16 || !(t.shape == want) || t.handle == 0)
       return refuse(RefusalCode::InputMismatch,
-                    std::format("RIFE fusionné : {} FP16 1×{}×{}×{} attendu", what, planes, height_, width_));
+                    std::format("fused RIFE: {} FP16 1×{}×{}×{} expected", what, planes, height_, width_));
     return BufferView{.buffer = detail::to_buffer(t.handle),
                       .offset = t.offset,
                       .size = static_cast<VkDeviceSize>(planes * plane) * kHalf};
   };
-  auto input = view_of(inputs[0], kFusedInputPlanes, "entrée");
+  auto input = view_of(inputs[0], kFusedInputPlanes, "input");
   if (!input) return std::unexpected(input.error());
   std::array<BufferView, 2> outs{};
-  auto first = view_of(outputs[0], motion_ ? kFusedFlowChannels : 3, motion_ ? "flot" : "sortie");
+  auto first = view_of(outputs[0], motion_ ? kFusedFlowChannels : 3, motion_ ? "flow" : "output");
   if (!first) return std::unexpected(first.error());
   outs[0] = *first;
   if (motion_) {
-    auto mask = view_of(outputs[1], 1, "masque");
+    auto mask = view_of(outputs[1], 1, "mask");
     if (!mask) return std::unexpected(mask.error());
     outs[1] = *mask;
   }

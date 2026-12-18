@@ -75,12 +75,12 @@ std::unique_ptr<SpanFp8Net> SpanFp8Net::create(const SpanFp8Weights& weights, in
   // At least two blocks: the first and the last each write their slice of the concatenation.
   if (weights.blocks < 2 || weights.blocks > SpanFp8Weights::kBlocks) {
     status = SpanFp8Status::Failed;
-    error = "nombre de blocs hors de 2 à 8";
+    error = "number of blocks outside 2 to 8";
     return nullptr;
   }
   if (weights.channels != 48 && weights.channels != kStored) {
     status = SpanFp8Status::Failed;
-    error = "canaux réels hors de 48 et 64";
+    error = "real channels outside 48 and 64";
     return nullptr;
   }
   const bool narrow48 = weights.channels == 48;

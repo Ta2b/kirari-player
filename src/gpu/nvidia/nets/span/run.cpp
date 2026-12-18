@@ -45,7 +45,7 @@ using kirari::gpu::cuda::SpanFp8Net;
 using kirari::gpu::span_fp8::size_refusal;
 
 int fail(const std::string& what) {
-  std::fprintf(stderr, "kirari_span_fp8_run : %s\n", what.c_str());
+  std::fprintf(stderr, "kirari_span_fp8_run: %s\n", what.c_str());
   return 2;
 }
 
@@ -131,11 +131,11 @@ std::expected<kirari::gpu::span_fp8::Package, kirari::Refusal> load_package(cons
   }
   std::vector<std::byte> bytes;
   if (!read_all(path, bytes))
-    return std::unexpected(kirari::Refusal{kirari::RefusalCode::FileUnreadable, "paquet illisible"});
+    return std::unexpected(kirari::Refusal{kirari::RefusalCode::FileUnreadable, "unreadable package"});
   auto package = kirari::gpu::span_fp8::parse(bytes);
   if (package && !package->fp16)
-    return std::unexpected(kirari::Refusal{kirari::RefusalCode::FormatUnsupported,
-                                           "paquet FP8 : seul le FP16 natif se calcule"});
+    return std::unexpected(
+        kirari::Refusal{kirari::RefusalCode::FormatUnsupported, "FP8 package: only native FP16 is computed"});
   return package;
 }
 
@@ -150,17 +150,17 @@ kirari::gpu::cuda::SpanFp8Weights weights_for(const kirari::gpu::span_fp8::Packa
   return weights;
 }
 
-#define CU(call)                                                                                     \
-  do {                                                                                               \
-    const cudaError_t error_ = (call);                                                               \
-    if (error_ != cudaSuccess) return fail(std::string(#call) + " : " + cudaGetErrorString(error_)); \
+#define CU(call)                                                                                    \
+  do {                                                                                              \
+    const cudaError_t error_ = (call);                                                              \
+    if (error_ != cudaSuccess) return fail(std::string(#call) + ": " + cudaGetErrorString(error_)); \
   } while (false)
 
 // Why the device does not take these kernels; null if it does.
 const char* device_refusal(const cudaDeviceProp& props) {
   return SpanFp8Net::supported_fp16_device(props.major, props.minor)
              ? nullptr
-             : "appareil sans noyaux SPAN FP16 natifs";
+             : "device without native FP16 SPAN kernels";
 }
 
 // --compare: the output out (FP16 as float) against the FP16 reference with f32 sums, on standard output.
@@ -191,8 +191,8 @@ int compare_to_reference(const kirari::gpu::cuda::SpanFp8Weights& weights, int h
   }
   const double mse = squared / static_cast<double>(out.size());
   const double psnr = mse > 0.0 ? 10.0 * std::log10(1.0 / mse) : 999.0;
-  std::printf("écart à la référence FP16 (sommes f32) : %.2f dB, plus grand écart %.5f, non finies %zu\n",
-              psnr, worst, nonfinite);
+  std::printf("gap to the FP16 reference (f32 sums): %.2f dB, largest gap %.5f, non-finite %zu\n", psnr,
+              worst, nonfinite);
   return 0;
 }
 
@@ -222,8 +222,8 @@ int bench_graph(SpanFp8Net& net, const kirari::gpu::cuda::SpanFp8Weights& weight
     CU(cudaEventElapsedTime(&ms[i], events[2 * i], events[2 * i + 1]));
   std::ranges::sort(ms);
   const bool f32 = weights.sums == kirari::gpu::cuda::SpanNativeSums::F32;
-  const char* mode = f32 ? "FP16 natif (sommes f32)" : "FP16 natif";
-  std::printf("SPAN %s %dx%d : médiane %.3f ms, min %.3f ms sur %d lancements (graphe CUDA)\n", mode, width,
+  const char* mode = f32 ? "native FP16 (f32 sums)" : "native FP16";
+  std::printf("SPAN %s %dx%d: median %.3f ms, min %.3f ms over %d launches (CUDA graph)\n", mode, width,
               height, static_cast<double>(ms[ms.size() / 2]), static_cast<double>(ms.front()), bench);
   return 0;
 }
@@ -233,12 +233,12 @@ int bench_graph(SpanFp8Net& net, const kirari::gpu::cuda::SpanFp8Weights& weight
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 int main(int argc, char* const* argv) {
   if (argc < 6)
-    return fail("usage : kirari_span_fp8_run PAQUET HAUTEUR LARGEUR ENTREE.f32 SORTIE.f32 [--bench N]");
+    return fail("usage: kirari_span_fp8_run PACKAGE HEIGHT WIDTH INPUT.f32 OUTPUT.f32 [--bench N]");
   int height = 0, width = 0;
-  if (!number(argv[2], height) || !number(argv[3], width)) return fail("hauteur ou largeur illisible");
+  if (!number(argv[2], height) || !number(argv[3], width)) return fail("unreadable height or width");
   Options options;
   if (const std::string bad = read_options(argc, argv, options); !bad.empty())
-    return fail("option inconnue ou illisible : " + bad);
+    return fail("unknown or unreadable option: " + bad);
   const int bench = options.bench;
   const bool reference_mode = options.reference;
   if (const std::string why = size_refusal(height, width); !why.empty()) return fail(why);
@@ -266,7 +266,7 @@ int main(int argc, char* const* argv) {
   const std::size_t pixels =
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width);
   std::vector<__half> in_half;
-  if (!read_input(argv[4], pixels, in_half)) return fail("entrée illisible ou de mauvaise taille");
+  if (!read_input(argv[4], pixels, in_half)) return fail("input unreadable or of the wrong size");
 
   void *workspace = nullptr, *input = nullptr, *output = nullptr;
   CU(cudaMalloc(&workspace, net ? static_cast<std::size_t>(net->workspace_bytes()) : 1U));
@@ -290,7 +290,7 @@ int main(int argc, char* const* argv) {
   std::ofstream file(argv[5], std::ios::binary);
   file.write(reinterpret_cast<const char*>(out.data()),
              static_cast<std::streamsize>(out.size() * sizeof(float)));
-  if (!file) return fail("sortie non écrite");
+  if (!file) return fail("output not written");
 
   if (options.compare && net)
     if (const int failed = compare_to_reference(weights, height, width, input, stream, pixels, out);

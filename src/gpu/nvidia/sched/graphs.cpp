@@ -21,9 +21,9 @@ FusedGraphs::~FusedGraphs() {
   if (c.replays + c.overflow + c.capture_failures + c.launch_failures == 0) return;
   try {
     log_channel("cuda")->info(
-        "{} : graphes CUDA, {} rejeux, {} captures, {} refusées, {} rejeux refusés, {} lancements "
-        "directs "
-        "faute de place",
+        "{}: CUDA graphs, {} replays, {} captures, {} refused, {} replays refused, {} direct "
+        "launches "
+        "for lack of room",
         who_, c.replays, c.captures, c.capture_failures, c.launch_failures, c.overflow);
   } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor does not throw, the log itself failed
   }
@@ -52,13 +52,13 @@ std::expected<bool, Refusal> FusedGraphs::instantiate(std::size_t index, cudaErr
     return true;
   }
   execs_[index] = nullptr;
-  if (sticky(error)) return std::unexpected(cuda_refusal(error, std::format("{} : capture du graphe", who_)));
+  if (sticky(error)) return std::unexpected(cuda_refusal(error, std::format("{}: graph capture", who_)));
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-    return std::unexpected(lost_refusal(lost, std::format("{} : capture du graphe", who_)));
+    return std::unexpected(lost_refusal(lost, std::format("{}: graph capture", who_)));
   if (!queued && fused_trial::fatal(queued.error().code)) return std::unexpected(queued.error());
   book_.captured(false, !queued                ? std::string_view(queued.error().detail)
                         : error != cudaSuccess ? std::string_view(cudaGetErrorString(error))
-                                               : std::string_view("graphe vide"));
+                                               : std::string_view("empty graph"));
   return false;
 }
 
@@ -66,11 +66,11 @@ std::expected<bool, Refusal> FusedGraphs::replay(cudaStream_t stream, std::size_
   const cudaError_t launched = cudaGraphLaunch(execs_[index], stream);
   if (launched == cudaSuccess) return true;
   if (sticky(launched))
-    return std::unexpected(cuda_refusal(launched, std::format("{} : cudaGraphLaunch", who_)));
+    return std::unexpected(cuda_refusal(launched, std::format("{}: cudaGraphLaunch", who_)));
   destroy(index);
   book_.launch_failed(index);
   if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
-    return std::unexpected(lost_refusal(lost, std::format("{} : cudaGraphLaunch", who_)));
+    return std::unexpected(lost_refusal(lost, std::format("{}: cudaGraphLaunch", who_)));
   return false;
 }
 

@@ -281,7 +281,7 @@ class Net final : public GmflowBackboneNet {
       const bool ok = b.ops[i].kind == GmflowOpKind::kConv ? build_conv(b, b.ops[i], layers_[i], error)
                                                            : build_end(b.ops[i], layers_[i], error);
       if (!ok) {
-        error = "opération " + std::to_string(i) + " : " + error;
+        error = "operation " + std::to_string(i) + ": " + error;
         return false;
       }
     }
@@ -337,7 +337,7 @@ class Net final : public GmflowBackboneNet {
   static bool sent(cudaError_t result, std::string& error) {
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
-    error = std::string("mémoire du squelette de GMFlow : ") + cudaGetErrorString(result);
+    error = std::string("GMFlow backbone memory: ") + cudaGetErrorString(result);
     return false;
   }
 
@@ -382,7 +382,7 @@ class Net final : public GmflowBackboneNet {
     for (std::size_t s = 0; s < b.ops.size(); ++s) {
       const GmflowOp& op = b.ops[s];
       if (!valid(b, op)) {
-        error = "plan : opération " + std::to_string(s) + " hors des tenseurs";
+        error = "plan: operation " + std::to_string(s) + " outside the tensors";
         return false;
       }
       const auto now = static_cast<int>(s);
@@ -469,7 +469,7 @@ class Net final : public GmflowBackboneNet {
     if (layer.launch == nullptr || layer.smem > kSmemLimit ||
         (stem ? op.in.tensor != image_ : c.cin != in.channels) || out.height * op.stride != in.height ||
         out.width * op.stride != in.width) {
-      error = "aucun noyau pour cette convolution";
+      error = "no kernel for this convolution";
       return false;
     }
     std::vector<std::uint32_t> packed;
@@ -518,7 +518,7 @@ class Net final : public GmflowBackboneNet {
     const Placed& out = tensors_[static_cast<std::size_t>(op.out)];
     if (in.channels != out.channels || skip.channels != out.channels || in.height != out.height ||
         skip.height != out.height || out.channels % 8 != 0 || out.channels > gb::kMaxChannels) {
-      error = "fin de bloc : formes";
+      error = "block end: shapes";
       return false;
     }
     layer.end = true;
@@ -556,7 +556,7 @@ class Net final : public GmflowBackboneNet {
 std::unique_ptr<GmflowBackboneNet> GmflowBackboneNet::create(const onnx::GmflowBackbone& backbone, int height,
                                                              int width, std::string& error) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
-    error = "taille des images de GMFlow : des multiples de 32 attendus";
+    error = "GMFlow frame size: multiples of 32 expected";
     return nullptr;
   }
   auto net = std::make_unique<Net>(height, width);

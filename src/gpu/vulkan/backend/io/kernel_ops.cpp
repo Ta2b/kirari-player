@@ -36,7 +36,7 @@ constexpr std::int64_t kMaxTensorPlanes = 256;
 std::expected<TensorView, Refusal> tensor_view(const Tensor& t, std::uint32_t planes, std::string_view what) {
   if (t.type != TensorType::F16 && t.type != TensorType::F32) {
     return std::unexpected(
-        Refusal{RefusalCode::FormatUnsupported, std::format("{} : tenseur ni F16 ni F32", what)});
+        Refusal{RefusalCode::FormatUnsupported, std::format("{}: tensor neither F16 nor F32", what)});
   }
   const auto& d = t.shape.dims;
   const auto fits = [](std::int64_t v) { return v >= 1 && v <= kernels::kMaxDimension; };
@@ -44,10 +44,10 @@ std::expected<TensorView, Refusal> tensor_view(const Tensor& t, std::uint32_t pl
       !fits(d[3])) {
     return std::unexpected(Refusal{
         RefusalCode::ShapeInvalid,
-        std::format("{} : forme {}x{}x{}x{}, 1 x {} x h x w attendu", what, d[0], d[1], d[2], d[3], planes)});
+        std::format("{}: shape {}x{}x{}x{}, 1 x {} x h x w expected", what, d[0], d[1], d[2], d[3], planes)});
   }
   if (t.handle == 0)
-    return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{} : sans tampon", what)});
+    return std::unexpected(Refusal{RefusalCode::ShapeInvalid, std::format("{}: without a buffer", what)});
   const Precision precision = t.type == TensorType::F16 ? Precision::F16 : Precision::F32;
   const auto w = static_cast<std::uint32_t>(d[3]);
   const auto h = static_cast<std::uint32_t>(d[2]);
@@ -76,13 +76,13 @@ namespace {
 std::string_view resample_stage(kernels::Filter filter) {
   switch (filter) {
     case kernels::Filter::Spline36:
-      return "agrandissement Spline36";
+      return "Spline36 upscale";
     case kernels::Filter::Area:
-      return "réduction Area";
+      return "Area reduction";
     case kernels::Filter::Bilinear:
-      return "rééchantillonnage bilinéaire";
+      return "bilinear resampling";
   }
-  return "rééchantillonnage";
+  return "resampling";
 }
 
 }  // namespace
@@ -171,12 +171,12 @@ void VulkanKernelOps::reclaim() {
 
 std::expected<void, Refusal> VulkanKernelOps::resample(const Tensor& in, kernels::Filter filter,
                                                        const Tensor& out) {
-  auto src = tensor_view(in, 3, "rééchantillonnage : source");
+  auto src = tensor_view(in, 3, "resampling: source");
   if (!src) return std::unexpected(src.error());
-  auto dst = tensor_view(out, 3, "rééchantillonnage : cible");
+  auto dst = tensor_view(out, 3, "resampling: target");
   if (!dst) return std::unexpected(dst.error());
   if (filter == kernels::Filter::Area && (dst->width > src->width || dst->height > src->height)) {
-    return std::unexpected(Refusal{RefusalCode::ShapeInvalid, "rééchantillonnage : Area n'agrandit pas"});
+    return std::unexpected(Refusal{RefusalCode::ShapeInvalid, "resampling: Area does not enlarge"});
   }
   OpKey key;
   key.add(OpCode::Resample);
@@ -189,16 +189,16 @@ std::expected<void, Refusal> VulkanKernelOps::resample(const Tensor& in, kernels
 }
 
 std::expected<void, Refusal> VulkanKernelOps::rife_crop(const Tensor& padded, const Tensor& out) {
-  auto src = tensor_view(padded, 3, "recadrage RIFE : tenseur rempli");
+  auto src = tensor_view(padded, 3, "RIFE crop: padded tensor");
   if (!src) return std::unexpected(src.error());
-  auto dst = tensor_view(out, 3, "recadrage RIFE : sortie");
+  auto dst = tensor_view(out, 3, "RIFE crop: output");
   if (!dst) return std::unexpected(dst.error());
   if (!kernels::rife_fits(static_cast<int>(dst->width), static_cast<int>(dst->height),
                           static_cast<int>(src->width), static_cast<int>(src->height))) {
     return std::unexpected(
         Refusal{RefusalCode::ShapeInvalid,
-                std::format("recadrage RIFE : {}x{} rempli, multiples de {} d'au moins {}x{} attendus",
-                            src->width, src->height, kernels::kRifeAlign, dst->width, dst->height)});
+                std::format("RIFE crop: {}x{} padded, multiples of {} at least {}x{} expected", src->width,
+                            src->height, kernels::kRifeAlign, dst->width, dst->height)});
   }
   OpKey key;
   key.add(OpCode::RifeCrop);
@@ -206,7 +206,7 @@ std::expected<void, Refusal> VulkanKernelOps::rife_crop(const Tensor& padded, co
   add_view(key, *dst);
   auto rec = recording(key, [&](Recorder& r) { return runner_.rife_crop(r, *src, *dst); });
   if (!rec) return std::unexpected(rec.error());
-  return submit("recadrage de RIFE", **rec);
+  return submit("RIFE crop", **rec);
 }
 
 // --- Warp and blend ---
@@ -244,8 +244,8 @@ std::expected<void, Refusal> VulkanKernelOps::check_previous(const Motion& motio
   };
   if (previous != nullptr &&
       (previous->flow.shape.dims != motion.flow.shape.dims || !same_area(previous->area))) {
-    return std::unexpected(Refusal{RefusalCode::ShapeInvalid,
-                                   "poses : mouvement précédent d'autres plans ou d'une autre fenêtre"});
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid, "poses: previous motion of other planes or of another window"});
   }
   return {};
 }
@@ -255,32 +255,32 @@ std::expected<void, Refusal> VulkanKernelOps::warp(const Tensor& a, const Tensor
                                                    const RingTarget* ring) {
   if (!(t > 0.0F && t < 1.0F)) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, std::format("warp : instant {} hors de ]0, 1[", t)});
+        Refusal{RefusalCode::FieldOutOfRange, std::format("warp: instant {} outside ]0, 1[", t)});
   }
-  auto va = tensor_view(a, 3, "warp : image a");
+  auto va = tensor_view(a, 3, "warp: frame a");
   if (!va) return std::unexpected(va.error());
-  auto vb = tensor_view(b, 3, "warp : image b");
+  auto vb = tensor_view(b, 3, "warp: frame b");
   if (!vb) return std::unexpected(vb.error());
   std::optional<TensorView> vo;
   VkImageView slot = VK_NULL_HANDLE;
   if (out != nullptr) {
-    auto v = tensor_view(*out, 3, "warp : sortie");
+    auto v = tensor_view(*out, 3, "warp: output");
     if (!v) return std::unexpected(v.error());
     vo = *v;
   } else {
     if (ring == nullptr || ring->slot == nullptr)
-      return std::unexpected(Refusal{RefusalCode::InputMismatch, "warp : ni sortie ni slot du ring"});
+      return std::unexpected(Refusal{RefusalCode::InputMismatch, "warp: neither output nor ring slot"});
     auto view = ring_slot(*ring->slot, ring->sync, va->width, va->height);
     if (!view) return std::unexpected(view.error());
     slot = *view;
   }
-  auto flow = tensor_view(motion.flow, 4, "warp : flot");
+  auto flow = tensor_view(motion.flow, 4, "warp: flow");
   if (!flow) return std::unexpected(flow.error());
-  auto mask = tensor_view(motion.mask, 1, "warp : masque");
+  auto mask = tensor_view(motion.mask, 1, "warp: mask");
   if (!mask) return std::unexpected(mask.error());
   std::optional<TensorView> before;
   if (poses.previous != nullptr) {
-    auto v = tensor_view(poses.previous->flow, 4, "poses : flot précédent");
+    auto v = tensor_view(poses.previous->flow, 4, "poses: previous flow");
     if (!v) return std::unexpected(v.error());
     before = *v;
   }
@@ -309,8 +309,8 @@ std::expected<void, Refusal> VulkanKernelOps::warp(const Tensor& a, const Tensor
               : runner_.warp_blend_ring(r, *va, *vb, mv, t, slot, pv);
   });
   if (!rec) return std::unexpected(rec.error());
-  if (vo) return submit("warp et mélange", **rec);
-  return submit_ring("warp et mélange", **rec, slot, *ring->slot, ring->sync);
+  if (vo) return submit("warp and blend", **rec);
+  return submit_ring("warp and blend", **rec, slot, *ring->slot, ring->sync);
 }
 
 // --- Profile ---

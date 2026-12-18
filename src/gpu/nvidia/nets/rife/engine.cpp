@@ -114,12 +114,12 @@ std::expected<void, Refusal> RifeFusedEngine::finish_loading(
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
     const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
     const std::shared_ptr<SharedActivations>& shared) {
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "RIFE CUDA : zone d'activation absente");
+  if (!shared) return refuse(RefusalCode::GraphInvalid, "CUDA RIFE: activation area missing");
   if (!kernels::rife_fused_size_valid(key.plan, key.height, key.width))
-    return refuse(RefusalCode::ShapeInvalid, "RIFE CUDA : découpage ou taille hors des noyaux");
+    return refuse(RefusalCode::ShapeInvalid, "CUDA RIFE: split or size outside the kernels");
   FusedScratch scratch;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking),
-                           "RIFE CUDA : flux de chargement");
+                           "CUDA RIFE: loading stream");
       !ok)
     return std::unexpected(std::move(ok.error()));
 
@@ -129,7 +129,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
   std::string error;
   auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, precision, scratch.stream, tuned,
                                    error, false);
-  if (!net) return refuse(RefusalCode::FormatUnsupported, "RIFE CUDA : " + error);
+  if (!net) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + error);
   auto engine = for_key(key);
   engine->net_ = std::move(net);
   if (auto ok = engine->finish_loading(shared); !ok) return std::unexpected(std::move(ok.error()));
@@ -148,8 +148,7 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   void*& scratch_input = scratch.buffers[0];
   void*& scratch_output = scratch.buffers[1];
   const auto failed = [](cudaError_t error, const char* step) {
-    return std::unexpected(
-        trial_cuda_refusal(error, std::format("RIFE fusionné : essai au chargement ({})", step)));
+    return std::unexpected(trial_cuda_refusal(error, std::format("fused RIFE: trial at load ({})", step)));
   };
   if (cudaError_t e = cudaMalloc(&scratch_input, in_bytes); e != cudaSuccess) return failed(e, "cudaMalloc");
   if (cudaError_t e = cudaMalloc(&scratch_output, out_bytes); e != cudaSuccess)
@@ -163,7 +162,7 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
   // The check writes into the lane's shared activation zone, on a stream of its own: the work still in flight
   // on the lanes (SPAN, another engine) finishes first. enqueue declares what it writes there: another engine
   // that kept its buffers there redoes them.
-  if (auto ok = drain_trial_device("RIFE fusionné : fin des voies avant essai"); !ok) return ok;
+  if (auto ok = drain_trial_device("fused RIFE: end of the lanes before the trial"); !ok) return ok;
   const auto in = reinterpret_cast<std::uintptr_t>(scratch_input);
   const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
   const Tensor input = fused_tensor(in, 0, kernels::kFusedInputPlanes, h, w);
@@ -179,7 +178,7 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
     const Tensor inputs[]{input};
     auto queued = enqueue(scratch.stream, shared, inputs, outputs);
     auto checked = fused_trial::finish_outcome(std::move(queued),
-                                               drain_trial(scratch.stream, "RIFE fusionné : fin de l'essai"));
+                                               drain_trial(scratch.stream, "fused RIFE: end of the trial"));
     if (!checked) return checked;
   }
   // A capture refused during the check leaves the chain running without a graph: it is not a refusal. The
@@ -262,7 +261,7 @@ std::expected<void, Refusal> RifeFusedEngine::run_block(cudaStream_t stream,
   if (net_->glues(b)) glue = glue_params(in, b, base, encode_a, encode_b, true);
   return cuda_check(net_->block(stream, b, base + layout_.x[i], base + layout_.y[i], arena->data(),
                                 glue ? &*glue : nullptr, finish),
-                    "RIFE natif : bloc");
+                    "native RIFE: block");
 }
 
 std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
@@ -288,7 +287,7 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
                                 std::size_t encode_offset) -> std::expected<void, Refusal> {
     return cuda_check(net_->encode(stream, static_cast<const std::byte*>(in) + image_offset,
                                    at_ptr(encode_offset), arena->data(), true),
-                      "RIFE natif : encodeur");
+                      "native RIFE: encoder");
   };
   const std::size_t encode_a = layout_.encode + a_slot * encode_bytes;
   const std::size_t encode_b = layout_.encode + (a_slot ^ 1U) * encode_bytes;
@@ -368,10 +367,10 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
                                                       std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   const Hint hint = std::exchange(hint_, Hint::None);
-  if (!arena) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : zone d'activation absente");
+  if (!arena) return refuse(RefusalCode::GraphInvalid, "fused RIFE: activation area missing");
   if (inputs.size() != 1 || outputs.size() != outputs_.size())
     return refuse(RefusalCode::ShapeInvalid,
-                  "RIFE fusionné : nombre d'entrées ou de sorties différent du moteur");
+                  "fused RIFE: number of inputs or outputs different from the engine");
   const int h = height_;
   const int w = width_;
   const auto matches = [](const Tensor& t, const Shape& shape) {
@@ -379,12 +378,12 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
   };
   if (!matches(inputs[0], Shape{.dims = {1, kernels::kFusedInputPlanes, h, w}}))
     return refuse(RefusalCode::ShapeInvalid,
-                  "RIFE fusionné : entrée de forme ou de type différents du moteur");
+                  "fused RIFE: input of a shape or type different from the engine");
   if (motion_ ? !(matches(outputs[0], Shape{.dims = {1, 4, h, w}}) &&
                   matches(outputs[1], Shape{.dims = {1, 1, h, w}}))
               : !matches(outputs[0], Shape{.dims = {1, 3, h, w}}))
     return refuse(RefusalCode::ShapeInvalid,
-                  "RIFE fusionné : sortie de forme ou de type différents du moteur");
+                  "fused RIFE: output of a shape or type different from the engine");
   // Launched on a lane other than the loading one, the zone has grown, or a whole engine of the zone has
   // activations higher than the buffers (a SPAN loaded afterwards): buffers taken again above, graphs
   // dropped.

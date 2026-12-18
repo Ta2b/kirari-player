@@ -131,12 +131,12 @@ std::unique_ptr<GmflowConvexNet> GmflowConvexNet::create(const onnx::GmflowUpsam
   if (const auto pixels = std::int64_t{height} * width;
       height < 1 || width < 1 || height > 65535 * kHeight ||
       pixels > (std::numeric_limits<int>::max() - 128) / (kDirections * (kInput / 2))) {
-    error = "agrandissement convexe : taille au quart";
+    error = "convex upsampling: quarter size";
     return nullptr;
   }
   if (!weights_match(weights.first, 3, kFeatures + 2, kHidden) ||
       !weights_match(weights.mask, 1, kHidden, kChannels)) {
-    error = "agrandissement convexe : formes des convolutions";
+    error = "convex upsampling: convolution shapes";
     return nullptr;
   }
   auto net = std::make_unique<Net>(height, width);

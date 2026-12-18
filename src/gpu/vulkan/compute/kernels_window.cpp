@@ -33,14 +33,14 @@ struct PlaneWindow {
 Done check_padded(const YuvView& padded, const YuvView& frame, std::string_view what) {
   if (padded.format != frame.format) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : formats {} et {} différents", what, static_cast<int>(padded.format),
+                  std::format("{}: formats {} and {} differ", what, static_cast<int>(padded.format),
                               static_cast<int>(frame.format)));
   }
   if (!kernels::rife_fits(static_cast<int>(frame.width), static_cast<int>(frame.height),
                           static_cast<int>(padded.width), static_cast<int>(padded.height))) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : {}x{} rempli, multiples de {} d'au moins {}x{} attendus", what,
-                              padded.width, padded.height, kernels::kRifeAlign, frame.width, frame.height));
+                  std::format("{}: {}x{} padded, multiples of {} at least {}x{} expected", what, padded.width,
+                              padded.height, kernels::kRifeAlign, frame.width, frame.height));
   }
   return {};
 }
@@ -94,7 +94,7 @@ Done check_pair(const YuvView& a, const YuvView& b, std::string_view what) {
   if (auto ok = check_yuv(a, what); !ok) return ok;
   if (auto ok = check_yuv(b, what); !ok) return ok;
   if (a.format != b.format)
-    return refuse(RefusalCode::InputMismatch, std::format("{} : formats différents", what));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: different formats", what));
   return check_same_size(a.width, a.height, b.width, b.height, what);
 }
 
@@ -120,35 +120,34 @@ std::uint32_t KernelRunner::block_count(std::uint32_t width, std::uint32_t heigh
 }
 
 Done KernelRunner::rife_pad(Recorder& recorder, const YuvView& src, const YuvView& padded) {
-  if (auto ok = check_yuv(src, "remplissage RIFE : image"); !ok) return ok;
-  if (auto ok = check_yuv(padded, "remplissage RIFE : image remplie"); !ok) return ok;
-  if (auto ok = check_padded(padded, src, "remplissage RIFE"); !ok) return ok;
+  if (auto ok = check_yuv(src, "RIFE padding: frame"); !ok) return ok;
+  if (auto ok = check_yuv(padded, "RIFE padding: padded frame"); !ok) return ok;
+  if (auto ok = check_padded(padded, src, "RIFE padding"); !ok) return ok;
   const kernels::RifeGeometry g = window_of(src.width, src.height, padded.width, padded.height);
   return windows(*pipelines_, recorder, src, padded, g, 1);
 }
 
 Done KernelRunner::rife_crop(Recorder& recorder, const YuvView& padded, const YuvView& dst) {
-  if (auto ok = check_yuv(padded, "recadrage RIFE : image remplie"); !ok) return ok;
-  if (auto ok = check_yuv(dst, "recadrage RIFE : fenêtre"); !ok) return ok;
-  if (auto ok = check_padded(padded, dst, "recadrage RIFE"); !ok) return ok;
+  if (auto ok = check_yuv(padded, "RIFE crop: padded frame"); !ok) return ok;
+  if (auto ok = check_yuv(dst, "RIFE crop: window"); !ok) return ok;
+  if (auto ok = check_padded(padded, dst, "RIFE crop"); !ok) return ok;
   const kernels::RifeGeometry g = window_of(dst.width, dst.height, padded.width, padded.height);
   return windows(*pipelines_, recorder, padded, dst, g, -1);
 }
 
 Done KernelRunner::rife_crop(Recorder& recorder, const TensorView& padded, const TensorView& dst) {
   const Features& enabled = context_->caps().enabled;
-  if (auto ok = check_tensor(dst, dst.planes == 0 ? 1 : dst.planes, enabled, "recadrage RIFE : fenêtre");
-      !ok) {
+  if (auto ok = check_tensor(dst, dst.planes == 0 ? 1 : dst.planes, enabled, "RIFE crop: window"); !ok) {
     return ok;
   }
-  if (auto ok = check_tensor(padded, dst.planes, enabled, "recadrage RIFE : sortie remplie"); !ok) return ok;
+  if (auto ok = check_tensor(padded, dst.planes, enabled, "RIFE crop: padded output"); !ok) return ok;
   if (padded.precision != dst.precision) {
-    return refuse(RefusalCode::InputMismatch, "recadrage RIFE : précisions différentes");
+    return refuse(RefusalCode::InputMismatch, "RIFE crop: different precisions");
   }
   if (!kernels::rife_fits(static_cast<int>(dst.width), static_cast<int>(dst.height),
                           static_cast<int>(padded.width), static_cast<int>(padded.height))) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("recadrage RIFE : {}x{} rempli, multiples de {} d'au moins {}x{} attendus",
+                  std::format("RIFE crop: {}x{} padded, multiples of {} at least {}x{} expected",
                               padded.width, padded.height, kernels::kRifeAlign, dst.width, dst.height));
   }
   const kernels::RifeGeometry g = window_of(dst.width, dst.height, padded.width, padded.height);
@@ -160,11 +159,11 @@ Done KernelRunner::rife_crop(Recorder& recorder, const TensorView& padded, const
 
 Done KernelRunner::scene_diff(Recorder& recorder, const YuvView& a, const YuvView& b,
                               const BufferView& partials) {
-  if (auto ok = check_pair(a, b, "coupe de scène"); !ok) return ok;
+  if (auto ok = check_pair(a, b, "scene cut"); !ok) return ok;
   const std::uint32_t count = scene_partial_count(a.width, a.height);
   if (partials.size < VkDeviceSize{count} * sizeof(float)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("coupe de scène : {} o pour {} sommes partielles", partials.size, count));
+                  std::format("scene cut: {} B for {} partial sums", partials.size, count));
   }
   const auto constants = detail::yuv_constants(a.format, kernels::Matrix::Bt709, kernels::Range::Limited);
   const detail::PairPush push = pair_push(a, b);
@@ -179,7 +178,7 @@ Done KernelRunner::block_diff(Recorder& recorder, const YuvView& a, const YuvVie
   const std::uint32_t count = block_count(a.width, a.height);
   if (result.size < (VkDeviceSize{count} + 1U) * sizeof(std::uint32_t)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("dessins tenus : {} o pour {} blocs et le pire", result.size, count));
+                  std::format("held drawings: {} B for {} blocks and the worst", result.size, count));
   }
   // The worst difference restarts from 0 at each execution: atomicMax keeps nothing from a previous one.
   if (auto ok =

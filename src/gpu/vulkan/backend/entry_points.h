@@ -29,7 +29,7 @@ Backend* create(int abi, const BackendInit* init, std::string_view label, MakeOp
   if (init == nullptr) return nullptr;
   if (abi != kBackendAbi) {
     tell(init, {RefusalCode::AbiMismatch,
-                std::format("backend {} d'interface {}, appel en version {}", label, kBackendAbi, abi)});
+                std::format("backend {} of interface {}, call in version {}", label, kBackendAbi, abi)});
     return nullptr;
   }
   try {
@@ -41,9 +41,9 @@ Backend* create(int abi, const BackendInit* init, std::string_view label, MakeOp
     }
     return new GuardedBackend(std::move(*backend));  // NOLINT(cppcoreguidelines-owning-memory)
   } catch (const std::exception& e) {
-    tell(init, {RefusalCode::LibraryUnavailable, std::format("backend {} : exception {}", label, e.what())});
+    tell(init, {RefusalCode::LibraryUnavailable, std::format("backend {}: exception {}", label, e.what())});
   } catch (...) {
-    tell(init, {RefusalCode::LibraryUnavailable, std::format("backend {} : exception inconnue", label)});
+    tell(init, {RefusalCode::LibraryUnavailable, std::format("backend {}: unknown exception", label)});
   }
   return nullptr;
 }

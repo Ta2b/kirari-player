@@ -471,7 +471,7 @@ __device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8],
   using T = Tile<Cin, true>;
   constexpr int kHalo = Taps == 9 ? 1 : 0, kSW = kTW + 2 * kHalo;
   constexpr int kKC = Cin / 16, kNP = Cout / 16, kKS = Taps * kKC, kStage = kNP * 32;  // uint4 per step
-  static_assert(kStage <= kThreads, "un uint4 des poids d'un pas par fil au plus");
+  static_assert(kStage <= kThreads, "one uint4 of a step's weights per thread at most");
   const std::uint32_t tile = smem_u32(s);
   // Step ks of the weights to its place (ks % 2): one uint4 per thread.
   const bool stager = static_cast<int>(threadIdx.x) < kStage;
@@ -558,8 +558,8 @@ inline constexpr bool kCompactDirect = Cin == 48 && Cout == 48 && Taps == 9 && S
 template <int Cin, int Cout, int Taps, int Sources, Src From, Mode M, bool Relu, Acc A, bool Shared = false,
           bool CacheV = false, bool Rolling = false, bool Compact = false, bool PackedNoStatus = false>
 __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
-  static_assert(Cin % 16 == 0 && Cout % 16 == 0, "canaux par 16");
-  static_assert(M != Mode::kGate || Cin == Cout, "la porte suit une conv carrée");
+  static_assert(Cin % 16 == 0 && Cout % 16 == 0, "channels by 16");
+  static_assert(M != Mode::kGate || Cin == Cout, "the gate follows a square conv");
   static_assert(!Compact || kCompactDirect<Cin, Cout, Taps, Sources, From, M, Shared>);
   constexpr int kHalo = Taps == 9 ? 1 : 0;
   extern __shared__ __align__(16) unsigned char smem_raw[];

@@ -74,7 +74,7 @@ static_assert(
           if (kOpCodes[i] == kOpCodes[j]) return false;
       return true;
     }(),
-    "deux opérations Vulkan partagent un code");
+    "two Vulkan operations share a code");
 
 // Key of a recording: a few words that fix all of its parameters, without allocation.
 struct OpKey {

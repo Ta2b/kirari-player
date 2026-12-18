@@ -284,12 +284,12 @@ std::expected<WinoForm, Refusal> checked_form(const lower::Graph& graph, const l
                                               const KernelChoice& choice, const Target& target) {
   const std::optional<WinoForm> wanted = cn_wino_form(choice.variant);
   if (!wanted || choice.tuning.size() != 2)
-    return refuse_node(RefusalCode::InputMismatch, n, "réglage cN_wino incomplet");
+    return refuse_node(RefusalCode::InputMismatch, n, "incomplete cN_wino tuning");
   if (cn_wino_eligible(graph, n, target, wanted->float_sums) != wanted->channels)
     return refuse_node(RefusalCode::FeatureUnavailable, n,
-                       std::format("Winograd {} canaux indisponible pour ce nœud", wanted->channels));
+                       std::format("Winograd {} channels unavailable for this node", wanted->channels));
   if (!tuning_fits(target, wanted->channels, choice.tuning[0], choice.tuning[1], wanted->float_sums))
-    return refuse_node(RefusalCode::InputMismatch, n, "réglage cN_wino hors de ses bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "cN_wino tuning out of bounds");
   return *wanted;
 }
 
@@ -320,7 +320,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   if (!win) return std::unexpected(win.error());
   if (x->desc.n > detail::kMaxGroups || detail::div_up(yc.h, 2 * pairs) > detail::kMaxGroups ||
       detail::div_up(yc.w, detail::kTileWidth) > target_.max_workgroup_count_x)
-    return detail::refuse_node(RefusalCode::ShapeInvalid, n, "image trop grande pour cN_wino");
+    return detail::refuse_node(RefusalCode::ShapeInvalid, n, "frame too large for cN_wino");
 
   detail::ConvConstants e;
   auto bound_residual = conv_residual(n, attrs.epilogue, e);
