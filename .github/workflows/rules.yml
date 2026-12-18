@@ -72,7 +72,7 @@ jobs:
       - name: Fuzz campaign targets
         run: tools/ci/check-fuzz-targets.sh
       - name: Small-card bench
-        run: python3 -I tools/bench/petits_gpu.py --selftest
+        run: python3 -I tools/bench/small_gpus.py --selftest
       - name: Reference clips manifest
         run: python3 -I tools/bench/clips.py --selftest
       - name: Module graph

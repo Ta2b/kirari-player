@@ -1,8 +1,8 @@
 # The attention layers of native GMFlow outside the player:
-# - gmflow_attention_vide: the attention as onnx/gmflow_attention_native.h reads it (weights and plan), dumped
-#    for gmflow_attention_emule.py; without a GPU or dependencies, the reading and the ONNX decoder compiled
+# - gmflow_attention_empty: the attention as onnx/gmflow_attention_native.h reads it (weights and plan), dumped
+#    for gmflow_attention_emulate.py; without a GPU or dependencies, the reading and the ONNX decoder compiled
 #    from src/;
-# - gmflow_attention_banc (with -DKIRARI_BANC_CUDA=ON, nvcc and the CUDA runtime): a native layer timed in a
+# - gmflow_attention_bench (with -DKIRARI_BANC_CUDA=ON, nvcc and the CUDA runtime): a native layer timed in a
 #    CUDA graph (QKV, then the fused attention), or its outputs compared with those the emulation writes.
 #
 #   cmake -S tools/gmfss/gmflow_attention -B build/gmflow_attention -DCMAKE_BUILD_TYPE=Release [-DKIRARI_BANC_CUDA=ON]
@@ -15,9 +15,9 @@ set(gmflow_attention_lecture "${KIRARI_SRC}/onnx/gmflow_attention_native.cpp"
     "${KIRARI_SRC}/onnx/gmflow_onnx_view.cpp"
     "${KIRARI_SRC}/lower/onnx_reader.cpp" "${KIRARI_SRC}/lower/onnx_tensor.cpp" "${KIRARI_SRC}/lower/protobuf.cpp"
     "${KIRARI_SRC}/kernels/ref/half.cpp")
-add_executable(gmflow_attention_vide gmflow_attention_vide.cpp ${gmflow_attention_lecture})
-set_target_properties(gmflow_attention_vide PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
-target_include_directories(gmflow_attention_vide PRIVATE "${KIRARI_SRC}")
+add_executable(gmflow_attention_empty gmflow_attention_empty.cpp ${gmflow_attention_lecture})
+set_target_properties(gmflow_attention_empty PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+target_include_directories(gmflow_attention_empty PRIVATE "${KIRARI_SRC}")
 
 option(KIRARI_BANC_CUDA "Build the CUDA bench of an attention layer" OFF)
 if(KIRARI_BANC_CUDA)
@@ -28,14 +28,14 @@ if(KIRARI_BANC_CUDA)
   enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
   # The bench reads the pair in C++23; nvcc only compiles the network, in C++20 (nets/gmflow/net.h).
-  add_executable(gmflow_attention_banc gmflow_attention_banc.cpp
+  add_executable(gmflow_attention_bench gmflow_attention_bench.cpp
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu" ${gmflow_attention_lecture})
-  set_target_properties(gmflow_attention_banc PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20
+  set_target_properties(gmflow_attention_bench PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20
                                                          CUDA_STANDARD_REQUIRED ON)
-  target_include_directories(gmflow_attention_banc PRIVATE "${KIRARI_SRC}")
-  target_compile_options(gmflow_attention_banc PRIVATE
+  target_include_directories(gmflow_attention_bench PRIVATE "${KIRARI_SRC}")
+  target_compile_options(gmflow_attention_bench PRIVATE
                          $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo --ptxas-options=--verbose,--warn-on-spills>)
-  target_link_libraries(gmflow_attention_banc PRIVATE CUDA::cudart)
+  target_link_libraries(gmflow_attention_bench PRIVATE CUDA::cudart)
 
   add_executable(gmflow_transformer_check gmflow_transformer_check.cpp
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/transformer_net.cpp"

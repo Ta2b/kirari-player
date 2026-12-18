@@ -6,14 +6,14 @@ accumulator. The blocks' 3×3 convolutions go, as chosen, through the direct com
 their order: filter position, then 16 channels), through Winograd F(2×2, 3×3) or through F(4×4, 3×3): weights
 transformed in f32 then rounded to f16, input transformed in f32 then rounded to f16 (what the mma would read),
 sums over the channels by steps of 16, output transform in f32. Each mode is compared with the same graph in FP32
-through ONNX Runtime (tools/bench/qualite/fp32.py): PSNR (peak 1), largest difference. This script's "f32" mode
+through ONNX Runtime (tools/bench/quality/fp32.py): PSNR (peak 1), largest difference. This script's "f32" mode
 must give the reference above 100 dB: it is the interpreter's check.
 
-    python3 -I tools/bench/span_native/winograd_db.py MODEL.onnx [--entree EXPORT_FOLDER | --taille H W]
-        [--image IMAGE] [--modes f32,direct,wino23,wino43] [--sommes f16|f32] [--coin H W [--decalage Y X]]
+    python3 -I tools/bench/span_native/winograd_db.py MODEL.onnx [--input EXPORT_FOLDER | --size H W]
+        [--image IMAGE] [--modes f32,direct,wino23,wino43] [--sums f16|f32] [--corner H W [--offset Y X]]
 
---entree: a banc.sh EXPORT folder (entree.f16, dims.txt); --coin cuts an H × W corner of the input (the numpy
-computation is slow: 270 × 480 takes a few minutes per mode). Without --entree, a test pattern.
+--input: a bench.sh EXPORT folder (entree.f16, dims.txt); --corner cuts an H × W corner of the input (the numpy
+computation is slow: 270 × 480 takes a few minutes per mode). Without --input, a test pattern.
 """
 import argparse
 import sys
@@ -22,8 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "qualite"))
-import fp32  # noqa: E402  (tools/bench/qualite)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "quality"))
+import fp32  # noqa: E402  (tools/bench/quality)
 
 F16 = np.float16
 
@@ -257,31 +257,31 @@ def entree(args):
     if args.image:
         from PIL import Image
         x = np.asarray(Image.open(args.image).convert("RGB"), np.float32).transpose(2, 0, 1)[None] / 255
-    elif args.entree:
-        d = Path(args.entree)
+    elif args.input:
+        d = Path(args.input)
         hh, ww = (int(v) for v in (d / "dims.txt").read_text().split())
         x = np.fromfile(d / "entree.f16", dtype="<f2").astype(np.float32).reshape(1, 3, hh, ww)
     else:
-        hh, ww = args.taille
+        hh, ww = args.size
         yy, xx = np.mgrid[0:hh, 0:ww].astype(np.float32)
         x = np.stack([0.5 + 0.45 * np.sin(0.05 * xx * (c + 1) + 0.03 * yy) * np.where((xx // 24 + yy // 24) % 2, 1, 0.5)
                       for c in range(3)])[None]
-    if args.coin:
-        y0, x0 = args.decalage
-        x = x[:, :, y0:y0 + args.coin[0], x0:x0 + args.coin[1]]
+    if args.corner:
+        y0, x0 = args.offset
+        x = x[:, :, y0:y0 + args.corner[0], x0:x0 + args.corner[1]]
     return np.ascontiguousarray(x, dtype=np.float32)
 
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("modele")
-    p.add_argument("--entree")
-    p.add_argument("--taille", type=int, nargs=2, default=[96, 160])
+    p.add_argument("--input")
+    p.add_argument("--size", type=int, nargs=2, default=[96, 160])
     p.add_argument("--image", help="an image (PNG, JPEG) instead of an EXPORT folder")
-    p.add_argument("--coin", type=int, nargs=2)
-    p.add_argument("--decalage", type=int, nargs=2, default=[0, 0], help="origin of the corner (row, column)")
+    p.add_argument("--corner", type=int, nargs=2)
+    p.add_argument("--offset", type=int, nargs=2, default=[0, 0], help="origin of the corner (row, column)")
     p.add_argument("--modes", default="f32,direct,wino23,wino43")
-    p.add_argument("--sommes", choices=["f16", "f32"], default="f16")
+    p.add_argument("--sums", choices=["f16", "f32"], default="f16")
     args = p.parse_args(argv)
     import onnx
     import onnxruntime as ort
@@ -291,11 +291,11 @@ def main(argv):
     x = entree(args)
     session = ort.InferenceSession(data, providers=["CPUExecutionProvider"])
     ref = session.run(None, {session.get_inputs()[0].name: x})[0]
-    print(f"{Path(args.modele).name}, input {x.shape[3]}×{x.shape[2]}, sums {args.sommes}, "
+    print(f"{Path(args.modele).name}, input {x.shape[3]}×{x.shape[2]}, sums {args.sums}, "
           "against ONNX Runtime FP32")
     for mode in args.modes.split(","):
         start = time.time()
-        it = Interp(model, mode, args.sommes)
+        it = Interp(model, mode, args.sums)
         out = it.run(x)
         db, worst, bad = psnr(out, ref)
         print(f"{mode:7s}: {db:6.2f} dB, largest difference {worst:.5f}, non-finite {bad}, {it.convs} convolutions, "

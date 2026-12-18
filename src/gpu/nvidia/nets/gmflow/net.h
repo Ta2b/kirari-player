@@ -112,7 +112,7 @@ class GmflowConvexNet {
 
 // The fused MLP of the cross-attention layers of native GMFlow's transformer (docs/engines.md): the layers of
 // onnx/gmflow_mlp_plan.h run by the kernel of nets/gmflow/mlp.cuh, chained by GmflowTransformerNet;
-// tools/gmfss/gmflow_mlp/gmflow_mlp_banc.cpp times it. Without std::expected, because nvcc reads this header
+// tools/gmfss/gmflow_mlp/gmflow_mlp_bench.cpp times it. Without std::expected, because nvcc reads this header
 // in C++20.
 
 namespace kirari::gpu::cuda {

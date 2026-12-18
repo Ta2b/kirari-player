@@ -1,8 +1,8 @@
 name: Quality
 
-# The quality bench of the shipped networks (tools/bench/qualite), without a graphics card: each FP16 graph
+# The quality bench of the shipped networks (tools/bench/quality), without a graphics card: each FP16 graph
 # against its FP32 reference and against the real image, under ONNX Runtime. It fails when a network goes
-# below a threshold of tools/bench/qualite/seuils.json. By hand only, like ci.yml (its header says why): to
+# below a threshold of tools/bench/quality/thresholds.json. By hand only, like ci.yml (its header says why): to
 # run when the bench, a model script or the list of shipped models changes, and before a release (a model
 # published under the same name would show).
 on:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: qualite-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: quality-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -25,21 +25,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --require-hashes -r tools/ci/requirements/qualite.txt
+      - run: python -m pip install --require-hashes -r tools/ci/requirements/quality.txt
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg p7zip-full
       - name: Bench tests
-        run: python -I tools/bench/qualite/test_banc.py
+        run: python -I tools/bench/quality/test_bench.py
       - name: Tool tests (gates, thresholds, models)
-        run: python -I tools/common/test_outils.py
+        run: python -I tools/common/test_tools.py
       - name: Vulkan preset table tests
         run: python -I tools/vk/test_presets_from_cache.py
       - name: Tool self-tests (benches, grade, HDR gates)
-        # Only petits_gpu ran (rules.yml); the other self-tests ran nowhere.
+        # Only small_gpus ran (rules.yml); the other self-tests ran nowhere.
         run: |
-          python -I tools/bench/banc_resume.py --selftest
-          python -I tools/bench/banc_leger_resume.py --selftest
-          python -I tools/bench/interface/banc_interface.py --selftest
-          python -I tools/bench/parite.py --selftest
+          python -I tools/bench/bench_summary.py --selftest
+          python -I tools/bench/light_bench_summary.py --selftest
+          python -I tools/bench/interface/interface_bench.py --selftest
+          python -I tools/bench/parity.py --selftest
           python -I tools/grade/patterns.py --selftest
           python -I tools/grade/check_hdr.py --self-test
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -47,7 +47,7 @@ jobs:
           path: ~/.cache/kirari-release-models
           key: modeles-${{ hashFiles('tools/release/fetch-models.sh') }}
       - name: Bench
-        run: tools/bench/qualite.sh --md "$RUNNER_TEMP/quality-bench.md" --json "$RUNNER_TEMP/quality-bench.json"
+        run: tools/bench/quality.sh --md "$RUNNER_TEMP/quality-bench.md" --json "$RUNNER_TEMP/quality-bench.json"
       - name: Summary
         if: always()
         run: cat "$RUNNER_TEMP/quality-bench.md" >> "$GITHUB_STEP_SUMMARY" || true

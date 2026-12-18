@@ -12,10 +12,10 @@
 // block: gap to the anchor plus the block's bound at the anchor. Right after a whole frame, this is batch A's
 // rule; in a series of reuses, the grain the anchor sees at the same level does not add up.
 //
-// Why not the scene map (NVOF): on the PC clips replayed on the CPU (tools/bench/qualite/tuiles_rejeu,
+// Why not the scene map (NVOF): on the PC clips replayed on the CPU (tools/bench/quality/tiles_replay,
 // docs/engines.md), the mean of a tile's vectors is 0.12 working pixel at the median on a held-camera shot,
 // five times the slide a taken-over output tolerates (about 34 levels per pixel at the worst block,
-// tools/bench/qualite/tuiles_panoramique.py): no frame went through tiles there. A sub-pixel pan is not taken
+// tools/bench/quality/tiles_pan.py): no frame went through tiles there. A sub-pixel pan is not taken
 // over (the network does not commute with resampling), and a pan by a whole number of steps was seen on no
 // clip: the previous output is not shifted (TilePlan::shift_x and shift_y stay zero).
 //
@@ -110,7 +110,7 @@ class SpanTiles {
   // the engine dilates itself.
   static constexpr int kCoreReachPx = 32;
 
-  // False: never any tiles. The player leaves it true; the replay bench (tools/bench/qualite/tuiles_rejeu)
+  // False: never any tiles. The player leaves it true; the replay bench (tools/bench/quality/tiles_replay)
   // turns it off to measure whole reuse alone.
   bool enabled = true;
 

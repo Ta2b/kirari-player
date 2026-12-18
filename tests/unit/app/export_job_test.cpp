@@ -224,7 +224,7 @@ TEST_CASE("Export: \"export\" from --keys starts the export of the current chain
   REQUIRE(named);
   CHECK(named->output == std::filesystem::path("/tmp/sortie.mkv"));
   CHECK(named->codec == exporter::Codec::Hevc);
-  // Lossless, for the quality benches (tools/bench/petits_gpu.py).
+  // Lossless, for the quality benches (tools/bench/small_gpus.py).
   const auto lossless = scripted_export("export-lossless=/tmp/sortie.mkv", running, video, source);
   REQUIRE(lossless);
   CHECK(lossless->codec == exporter::Codec::Lossless);

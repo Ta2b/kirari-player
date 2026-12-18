@@ -6,7 +6,7 @@
 # through STILLS=FOLDER.
 #   make_stills.sh episodes.tsv FOLDER
 set -euo pipefail
-episodes=${1:?episodes.tsv attendu (voir episodes.exemple.tsv)}
+episodes=${1:?episodes.tsv attendu (voir episodes.example.tsv)}
 out=${2:?dossier de sortie attendu}
 mkdir -p "$out"
 count=0

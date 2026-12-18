@@ -23,7 +23,7 @@ int top_factor(const ChainSettings& settings, double display_hz, double source_f
 // The factor that decides the order of the warp and SPAN: the one chosen by hand, or in Auto the highest it
 // can take on this display (top_factor, without the chosen cap, which changes during playback without
 // reopening the chain). The order therefore does not move with the load. Against the true frame, both orders
-// are within 0.1 dB of each other (tools/bench/qualite/ordre.py); a factor of 0 in Auto would send every
+// are within 0.1 dB of each other (tools/bench/quality/order.py); a factor of 0 in Auto would send every
 // created frame through SPAN, six more times per source on a 1080p display at 144 or 165 Hz. Unknown display
 // or frame rate in Auto: 1, only the height decides.
 int order_factor(const ChainSettings& settings, double display_hz, double source_fps);

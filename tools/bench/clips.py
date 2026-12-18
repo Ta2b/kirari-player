@@ -3,13 +3,13 @@
 
 The videos never go into the repository (rights): the manifest only keeps the identifier and a neutral title of
 the source, the start, the duration and the fingerprint of each excerpt. The clips live outside the repository,
-in the folder given by --dossier (for example ~/kirari/clips). A source's fingerprint, which would designate a
+in the folder given by --folder (for example ~/kirari/clips). A source's fingerprint, which would designate a
 machine's exact file, stays outside the repository: in sources.toml of that folder ([sources] id = "sha256"), read
 before extraction if it exists.
 
-  python3 tools/bench/clips.py extraire --source re-zero-s4e18=/path/episode.mkv --dossier ~/kirari/clips
-  python3 tools/bench/clips.py verifier --dossier ~/kirari/clips
-  python3 tools/bench/clips.py empreintes --dossier ~/kirari/clips   # rewrites the SHA256 values (new clip)
+  python3 tools/bench/clips.py extraire --source re-zero-s4e18=/path/episode.mkv --folder ~/kirari/clips
+  python3 tools/bench/clips.py verifier --folder ~/kirari/clips
+  python3 tools/bench/clips.py empreintes --folder ~/kirari/clips   # rewrites the SHA256 values (new clip)
 
 The excerpt is a copy of the video stream without re-encoding, in bitexact mode (without the tool's version in the
 container): with the same source and the same major version of FFmpeg, the fingerprint is stable.
@@ -46,7 +46,7 @@ def nom_fichier(clip):
 def extraire(args):
     m = lire_manifeste()
     sources = dict(s.split("=", 1) for s in args.source)
-    dossier = Path(args.dossier).expanduser()
+    dossier = Path(args.folder).expanduser()
     dossier.mkdir(parents=True, exist_ok=True)
     connues = {s["id"] for s in m["sources"]}
     locales = {}
@@ -58,7 +58,7 @@ def extraire(args):
         if ident not in connues:
             sys.exit(f"source unknown to the manifest: {ident}")
         attendue = locales.get(ident)
-        if attendue and not args.sans_controle_source and sha256(chemin) != attendue:
+        if attendue and not args.no_source_check and sha256(chemin) != attendue:
             sys.exit(f"{ident}: the given file is not the one of {fichier_local} (different SHA256)")
     for clip in m["clips"]:
         if clip["source"] not in sources:
@@ -75,7 +75,7 @@ def extraire(args):
 
 def verifier(args):
     m = lire_manifeste()
-    dossier = Path(args.dossier).expanduser()
+    dossier = Path(args.folder).expanduser()
     mauvais = 0
     for clip in m["clips"]:
         f = dossier / nom_fichier(clip)
@@ -90,7 +90,7 @@ def verifier(args):
 
 
 def empreintes(args):
-    dossier = Path(args.dossier).expanduser()
+    dossier = Path(args.folder).expanduser()
     lignes = MANIFESTE.read_text(encoding="utf-8").splitlines(keepends=True)
     nom = None
     for i, ligne in enumerate(lignes):
@@ -131,12 +131,12 @@ def main():
     sub = p.add_subparsers(dest="action")
     e = sub.add_parser("extraire")
     e.add_argument("--source", action="append", default=[], help="id=path of the local episode")
-    e.add_argument("--dossier", required=True)
-    e.add_argument("--sans-controle-source", action="store_true", help="do not check the local SHA256 of the source")
+    e.add_argument("--folder", required=True)
+    e.add_argument("--no-source-check", action="store_true", help="do not check the local SHA256 of the source")
     v = sub.add_parser("verifier")
-    v.add_argument("--dossier", required=True)
+    v.add_argument("--folder", required=True)
     h = sub.add_parser("empreintes")
-    h.add_argument("--dossier", required=True)
+    h.add_argument("--folder", required=True)
     a = p.parse_args()
     if a.selftest:
         return selftest()

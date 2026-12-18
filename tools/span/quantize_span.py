@@ -173,7 +173,7 @@ def blur(x: np.ndarray, w: np.ndarray) -> np.ndarray:
 def ssim(a: np.ndarray, b: np.ndarray) -> float:
     """SSIM of the BT.709 luminance (Gaussian window 11, σ 1.5; Wang et al. 2004).
 
-   Reference definition. Another one exists: 8×8 blocks (tools/bench/qualite/mesures.py); each threshold was set
+   Reference definition. Another one exists: 8×8 blocks (tools/bench/quality/measures.py); each threshold was set
    with its own, do not compare them from one tool to the other."""
     luma = np.array([0.2126, 0.7152, 0.0722])[:, None, None]
     x, y = (a * luma).sum(0), (b * luma).sum(0)

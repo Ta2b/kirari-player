@@ -10,7 +10,7 @@ the wrapper is deterministic: run again with onnx 1.23, it gives back the files 
 Input and output like AnimeJaNai's SPANs: [1, 3, H, W] in FP16, R'G'B' between 0 and 1. Inside, in FP32: the luma
 Y' (BT.709) goes through the network; the difference R'G'B' − Y' (the colour, without fine detail) is upscaled
 bilinearly (default, the shipped model's) or bicubically (--chroma cubic, to measure against the Spline36 upsampling
-with tools/bench/qualite/chroma444.py before changing the shipped model), then added to the upscaled luma. The
+with tools/bench/quality/chroma444.py before changing the shipped model), then added to the upscaled luma. The
 original network is copied as is, nodes and weights prefixed "luma/". Needs the onnx package.
 """
 import sys

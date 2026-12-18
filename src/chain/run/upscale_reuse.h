@@ -83,7 +83,7 @@ class SpanReuse {
   static constexpr int kPairOnlyInRow = 2;  // without a measurement against the anchor
 
   // False: SPAN on every frame. The player leaves it true; the replay bench
-  // (tools/bench/qualite/tuiles_rejeu) turns it off to compare.
+  // (tools/bench/quality/tiles_replay) turns it off to compare.
   bool enabled = true;
   bool alone = false;  // SPAN without interpolation: the stage measures the pair for reuse, ahead
   // Does the stage measure each pair, at ×1 included? With SPAN alone, and for the tiles (the block gaps).

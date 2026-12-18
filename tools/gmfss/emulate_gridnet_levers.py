@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""Two levers of the GMFSS fusion's GridNet judged on the processor before any kernel: Winograd and FP8 (E4M3).
+
+Replays the GridNet like emul_mix_native.py (the kernels' same FP16 roundings: weights in FP16, input PReLU
+rounded at load, sum and bias rounded, residual then output PReLU rounded), chunk by chunk (lines 0, 1, 2 and
+tail), with one recipe per chunk:
+
+  direct  today's kernels' computation, f16, mixed or f32 sums in their order (emul_mix_native);
+  wino23, wino43
+          Winograd F(2×2, 3×3) or F(4×4, 3×3) on the chunk's stride-1 3×3 convolutions (method of
+          tools/bench/span_native/winograd_db.py, PR #976): weights transformed in f32 then rounded to f16
+          (at load), input transformed in f32 then rounded to f16 (what the mma would read), products summed
+          over the channels by steps of 16, the accumulator in f16 (rounded after each mma) or in f32, output
+          transform in f32, then bias and rounding like direct. The downsamplings (stride 2), the transposed
+          convolutions and conv_last (3 outputs) stay direct;
+  fp8     E4M3 (float8_e4m3fn, saturated at 448) on all the chunk's convolutions, transposed ones included,
+          except conv_last: the weights only (dequantised, then the kernels' f16 computation: a check of the
+          weights' error, without a compute gain, no mma takes f16 × FP8), or the weights and the activations
+          (each convolution's input quantised at load, after its PReLU). Weight scales per tensor or per output
+          channel; activation scales per tensor or per input channel (then folded into the weights:
+          W[o, c] · s_c, then the per-output-channel scale), calibrated outside the test (the maximum × 1.25 /
+          448 on three pairs that are not test pairs, like SPAN and GMFlow). Exact products, summed per mma of
+          32 (k of m16n8k32) in f32 or in an f16 accumulator in quantised units (an overflow of 65,504 gives
+          infinity there, like the mma).
+
+The other chunks stay direct with f32 sums ("seul") or follow the requested mix. Each variant is measured on the
+fusion's image against ONNX Runtime FP32 (the exported fusion, every FP16 tensor turned into FP32:
+tools/bench/quality/fp32.py) and against the emulated native f32, in dB worst and mean over the test pairs. The
+GridNet's inputs are those of the FP32 fusion (its tensors recorded by the structure), rounded to FP16 as the
+player's splats and IFNet write them.
+
+The test pairs have strong motion, since GMFSS's FP8 was removed for a bad image in large motions
+(docs/engines.md): real pairs of neighbouring frames of a bench episode's excerpt (fight, effects, running
+character), and two known camera motions on a frame of that excerpt (pan of 96 pixels; translation (64, −40),
+rotation of 2° and an object crossing the background).
+
+    python -I tools/gmfss/emulate_gridnet_levers.py PAIR.onnx FUSION.onnx --video EXCERPT.mkv --work FOLDER \\
+        [--lever winograd|fp8|tout] [--width 1024 --height 576] [--pairs N]
+
+FOLDER keeps the GridNet's inputs of each pair and the calibration (a rerun does not redo ONNX Runtime) and
+writes resultats-<lever>.json into it, which levers_ceiling.py reads.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time as clock
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import onnx
+import onnxruntime as ort
+import torch
+import torch.nn.functional as F
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench" / "quality"))
+import fp32  # noqa: E402  (tools/bench/quality)
+import emul_mix_native as mix  # noqa: E402
+from emul_mix_native import BLOCKS, LINE, Fusion, finish, h16, prelu, stage  # noqa: E402
+from emul_pair_native import tensor_names  # noqa: E402
+from gmflow_native_emulate import deplace  # noqa: E402
+from gmfss_graph import fusion_names, splat_all  # noqa: E402
+
+E4M3_MAX = 448.0
+PIECES = ["row 0", "row 1", "row 2", "tail"]
+
+# Winograd (Lavin and Gray): Y = Aᵀ [(G g Gᵀ) ⊙ (Bᵀ d B)] A, the matrices of winograd_db.py.
+BT23 = [[1, 0, -1, 0], [0, 1, 1, 0], [0, -1, 1, 0], [0, 1, 0, -1]]
+G23 = [[1, 0, 0], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [0, 0, 1]]
+AT23 = [[1, 1, 1, 0], [0, 1, -1, -1]]
+BT43 = [[4, 0, -5, 0, 1, 0], [0, -4, -4, 1, 1, 0], [0, 4, -4, -1, 1, 0], [0, -2, -1, 2, 1, 0], [0, 2, -1, -2, 1, 0],
+        [0, 4, 0, -5, 0, 1]]
+G43 = [[1 / 4, 0, 0], [-1 / 6, -1 / 6, -1 / 6], [-1 / 6, 1 / 6, -1 / 6], [1 / 24, 1 / 12, 1 / 6],
+       [1 / 24, -1 / 12, 1 / 6], [0, 0, 1]]
+AT43 = [[1, 1, 1, 1, 1, 0], [0, 1, -1, 2, -2, 0], [0, 1, 1, 4, 4, 0], [0, 1, -1, 8, -8, 1]]
+WINO = {name: tuple(torch.tensor(m, dtype=torch.float64) for m in mats) + (step,)
+        for name, mats, step in (("wino23", (BT23, G23, AT23), 2), ("wino43", (BT43, G43, AT43), 4))}
+
+# The test pairs: (name, frame n of the excerpt, frame n + 1 or known motion (dx, dy, degrees, object) in
+# pixels of a 1024-wide pair). The FP8 calibration pairs are other frames.
+TESTS = [
+    ("fight", 453, None), ("run", 383, None), ("effects", 160, None), ("flash", 178, None),
+    ("pan", 600, (96, 0, 0.0, False)), ("strong", 300, (64, -40, 2.0, True)),
+]
+CALIBRATION = [("c-fight", 455, None), ("c-run", 382, None), ("c-strong", 650, (64, -40, 2.0, True))]
+
+
+@dataclass(frozen=True)
+class Recipe:
+    """A chunk's recipe: sums (f16, mixed, f32), algo (direct, wino23, wino43); fp8: None or (weight scale
+    "tensor" or "channel", activation scale None, "tensor" or "channel")."""
+
+    sums: str = "f32"
+    algo: str = "direct"
+    fp8: tuple | None = None
+
+    def label(self):
+        if self.fp8:
+            w, a = self.fp8
+            return f"fp8 weights/{w}" + (f" act/{a}" if a else " (weights only)") + f", sums {self.sums}"
+        return f"{self.algo}, sums {self.sums}"
+
+
+def q8(t):
+    """Saturated E4M3 (cvt.rn.satfinite), returned in f32."""
+    return t.clamp(-E4M3_MAX, E4M3_MAX).to(torch.float8_e4m3fn).float()
+
+
+def weight_scale(w, mode):
+    """E4M3 scale of [O, C, …] weights per tensor or per output channel, of shape [O]."""
+    m = w.abs().amax(dim=tuple(range(1, w.dim()))) if mode == "channel" else w.abs().max().expand(w.shape[0])
+    return torch.where(m > 0, m / E4M3_MAX, torch.ones_like(m))
+
+
+def chunked(views, weights, sums, kc, step):
+    """The sums in the kernels' order (kc slice, tap, step of step channels), like mix.accumulate; step = 32
+    for an FP8 mma (k of m16n8k32)."""
+    channels = views[0].shape[0]
+    acc = torch.zeros(weights[0].shape[0], views[0].shape[1])
+    for q0 in range(0, (channels + 15) // 16 * 16, kc):
+        for view, weight in zip(views, weights):
+            part = torch.zeros_like(acc) if sums == "mixed" else None
+            for s0 in range(q0, min(q0 + kc, channels), step):
+                d = weight[:, s0 : s0 + step] @ view[s0 : s0 + step]
+                if sums == "f16":
+                    acc = h16(acc + d)
+                elif sums == "mixed":
+                    part = h16(part + d)
+                else:
+                    acc = acc + d
+            if part is not None:
+                acc = acc + part
+    return acc
+
+
+def taps(x, w, stride):
+    """The taps of a 3 × 3 convolution with border 1: views [C, P], weights [O, C], the output size."""
+    c, height, width = x.shape
+    oh, ow = (height - 1) // stride + 1, (width - 1) // stride + 1
+    xp = F.pad(x, (1, 1, 1, 1))
+    views = [xp[:, dy : dy + stride * (oh - 1) + 1 : stride, dx : dx + stride * (ow - 1) + 1 : stride].reshape(c, -1)
+             for dy in range(3) for dx in range(3)]
+    return views, [w[:, :, dy, dx] for dy in range(3) for dx in range(3)], (oh, ow)
+
+
+def phase_taps(x, w, py, px):
+    """The four taps of a phase of the stride-2 4 × 4 transposed convolution (ONNX weights
+    [Cin][Cout][4][4])."""
+    c, height, width = x.shape
+    xp = F.pad(x, (1, 1, 1, 1))
+    views, weights = [], []
+    for ty in range(2):
+        for tx in range(2):
+            views.append(xp[:, py + ty : py + ty + height, px + tx : px + tx + width].reshape(c, -1))
+            weights.append(w[:, :, 3 - py - 2 * ty, 3 - px - 2 * tx].t())
+    return views, weights
+
+
+def conv_wino(x, w, b, sums, mode):
+    """A stride-1 3 × 3 convolution by Winograd on x [C, H, W] (already through its PReLU)."""
+    bt, g, at, m = WINO[mode]
+    a = m + 2
+    c, height, width = x.shape
+    th, tw = -(-height // m), -(-width // m)
+    xp = F.pad(x, (1, tw * m - width + 1, 1, th * m - height + 1))
+    tiles = xp.unfold(1, a, m).unfold(2, a, m).double()  # [C, th, tw, a, a]
+    v = h16(torch.einsum("pi,ctwij,qj->pqtwc", bt, tiles, bt).float()).reshape(a * a, th * tw, c)
+    u = h16(torch.einsum("pi,ocij,qj->pqco", g, h16(w).double(), g).float()).reshape(a * a, c, -1)
+    if sums == "f32":
+        mm = v @ u
+    else:
+        mm = torch.zeros(a * a, th * tw, u.shape[-1])
+        for c0 in range(0, c, 16):
+            mm = h16(mm + v[:, :, c0 : c0 + 16] @ u[:, c0 : c0 + 16])
+    y = torch.einsum("ip,pqtwo,jq->otiwj", at, mm.double().reshape(a, a, th, tw, -1), at)
+    y = y.reshape(-1, th * m, tw * m)[:, :height, :width].float()
+    return stage(y.reshape(y.shape[0], -1), b).reshape(-1, height, width)
+
+
+class Gridnet(Fusion):
+    """emul_mix_native.Fusion's GridNet, each convolution following its chunk's recipe."""
+
+    def __init__(self, model):
+        super().__init__(model)
+        self.calib = {}  # key → (per-tensor max, per-channel max) of the input, on the calibration pairs
+        self.record = False
+
+    def note(self, key, t):
+        """Calibration: the largest |t| of the tensor and of each channel (the input, or the "key>" output)."""
+        if self.record:
+            old = self.calib.get(key, (torch.tensor(0.0), torch.zeros(t.shape[0])))
+            self.calib[key] = (torch.maximum(old[0], t.abs().max()), torch.maximum(old[1], t.abs().amax(dim=(1, 2))))
+
+    def act_scale(self, key, x, mode):
+        if mode == "tensor":
+            return torch.full((x.shape[0],), max(float(self.calib[key][0]), 1e-6) * 1.25 / E4M3_MAX)
+        m = self.calib[key][1]
+        return torch.where(m > 0, m, torch.ones_like(m)) * 1.25 / E4M3_MAX
+
+    def fp8_parts(self, key, x, w, r, kind):
+        """Quantised input and weights (in E4M3 units) and each output's scale; weights only: dequantised."""
+        wmode, amode = r.fp8
+        wt = w.transpose(0, 1) if kind == "up" else w  # [O, C, …] (transposed: [Cin][Cout][4][4])
+        if amode is None:
+            s = weight_scale(wt, wmode)
+            wq = h16(q8(wt / s.view(-1, *[1] * (wt.dim() - 1))) * s.view(-1, *[1] * (wt.dim() - 1)))
+            return x, (wq.transpose(0, 1) if kind == "up" else wq), None
+        sa = self.act_scale(key, x, amode)  # [C]
+        wt = wt * sa.view(1, -1, *[1] * (wt.dim() - 2))
+        s = weight_scale(wt, wmode)
+        if r.sums == "f16":
+            # The f16 accumulator holds Σ (x/sa)(W·sa/s) = y/s: each output's scale is raised until the
+            # calibration's largest |y| (× 1.25) stays below 16,384 there, a quarter of f16's peak (partial
+            # sums exceed the final sum); the weights then lose the top of E4M3.
+            s = torch.maximum(s, self.calib[key + ">"][1] * 1.25 / 16384)
+        wq = q8(wt / s.view(-1, *[1] * (wt.dim() - 1)))
+        xq = q8(x / sa.view(-1, 1, 1))
+        return xq, (wq.transpose(0, 1) if kind == "up" else wq), s
+
+    def conv(self, key, x, wb, r, stride=1, in_slope=None, out_slope=None, skip=None, lever=True):
+        w, b = wb
+        if in_slope is not None:
+            x = h16(prelu(x, in_slope))
+        self.note(key, x)
+        if lever and r.fp8:
+            xq, wq, s = self.fp8_parts(key, x, w, r, "same")
+            if s is None:  # weights only: the kernels' f16 computation on the dequantised weights
+                return mix.conv(xq, (wq, b), r.sums, stride=stride, out_slope=out_slope, skip=skip)
+            views, weights, (oh, ow) = taps(xq, wq, stride)
+            acc = chunked(views, weights, r.sums, 64 if r.sums == "mixed" else 1 << 30, 32 if x.shape[0] >= 32 else 16)
+            y = stage(acc * s[:, None], b).reshape(-1, oh, ow)
+        elif lever and r.algo != "direct" and stride == 1:
+            y = conv_wino(x, w, b, r.sums, r.algo)
+        elif r.sums == "f32":
+            y = F.conv2d(x[None], h16(w), None, stride, 1)[0]
+            self.note(key + ">", y)
+            y = stage(y.flatten(1), b).reshape(y.shape)
+        else:
+            return mix.conv(x, wb, r.sums, stride=stride, out_slope=out_slope, skip=skip)
+        return finish(y, skip, out_slope)
+
+    def conv_t(self, key, x, wb, r, in_slope=None):
+        w, b = wb
+        if in_slope is not None:
+            x = h16(prelu(x, in_slope))
+        self.note(key, x)
+        if r.fp8:
+            xq, wq, s = self.fp8_parts(key, x, w, r, "up")
+            if s is None:
+                return mix.conv_transposed(xq, (wq, b), r.sums)
+            c, height, width = x.shape
+            out = torch.zeros(w.shape[1], 2 * height, 2 * width)
+            for py in range(2):
+                for px in range(2):
+                    views, weights = phase_taps(xq, wq, py, px)
+                    acc = chunked(views, weights, r.sums, 1 << 30, 32 if c >= 32 else 16)
+                    out[:, py::2, px::2] = stage(acc * s[:, None], b).reshape(-1, height, width)
+            return out
+        if r.sums == "f32":
+            y = F.conv_transpose2d(x[None], h16(w), None, stride=2, padding=1)[0]
+            self.note(key + ">", y)
+            return stage(y.flatten(1), b).reshape(y.shape)
+        return mix.conv_transposed(x, wb, r.sums)
+
+    def run(self, x, recipes):
+        """The GridNet on x (X0 to X3, [C, H, W]); recipes: each chunk's recipe (PIECES)."""
+        t = dict(x)
+        for module, kind, src, skip, dst in BLOCKS:
+            r = recipes[LINE[dst]]
+            s1, s2 = self.slope(module, 0), self.slope(module, 2)
+            first, second = self.wb(f"{module}.1"), self.wb(f"{module}.3")
+            if kind == "up":
+                mid = self.conv_t(f"{module}.1", t[src], first, r, in_slope=s1)
+                t[dst] = self.conv(f"{module}.3", mid, second, r, in_slope=s2, skip=t.get(skip))
+            else:
+                stride = 2 if kind == "down" else 1
+                mid = self.conv(f"{module}.1", t[src], first, r, stride=stride, in_slope=s1, out_slope=s2)
+                t[dst] = self.conv(f"{module}.3", mid, second, r, skip=t.get(skip))
+        r = recipes[3]
+        tail = "residual_model_tail"
+        slope = self.W.slope(f"/fusionnet/{tail}/conv_before_upsample/conv_before_upsample.1/Mul")
+        y = self.conv("before", t["L2"], self.wb(f"{tail}.conv_before_upsample.0"), r, out_slope=slope)
+        y = F.pixel_shuffle(self.conv("shuffle", y, self.wb(f"{tail}.upsample.0"), r)[None], 2)[0]
+        y = self.conv("last", y, self.wb(f"{tail}.conv_last"), r, lever=False)
+        return y[:3].clamp(0, 1)
+
+
+def frame(video, n, width, height):
+    """Frame n of the clip, RGB [0, 1], [1, 3, height, width]."""
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf",
+                          f"select=eq(n\\,{n}),scale={width}:{height}:flags=area", "-frames:v", "1", "-f", "rawvideo",
+                          "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+    a = np.frombuffer(out, np.uint8).reshape(height, width, 3).astype(np.float32) / 255
+    return torch.from_numpy(a).permute(2, 0, 1).unsqueeze(0).contiguous()
+
+
+def frames_of(video, n, motion, width, height):
+    """frames [1, 6, H, W]: two neighbouring frames of the excerpt, or a frame and its view after a known motion
+    (scaled to the width), with an object cut from another frame crossing the background."""
+    img0 = frame(video, n, width, height)
+    if motion is None:
+        return torch.cat([img0, frame(video, n + 1, width, height)], 1)
+    k = width / 1024
+    dx, dy, deg, objet = motion
+    img1 = deplace(img0, dx * k, dy * k, 1.0, deg)
+    if objet:
+        autre = frame(video, n + 120, width, height)
+        oh, ow, y0, x0 = height // 3, width // 4, height // 3, width // 3
+        sy, sx = round(29 * k), round(-48 * k)
+        img0[:, :, y0 : y0 + oh, x0 : x0 + ow] = autre[:, :, :oh, :ow]
+        img1[:, :, y0 + sy : y0 + sy + oh, x0 + sx : x0 + sx + ow] = autre[:, :, :oh, :ow]
+    return torch.cat([img0, img1], 1)
+
+
+def gridnet_inputs(args, gridnet, pairs):
+    """For each pair: the GridNet's inputs (rounded to FP16) and ORT's FP32 fusion image."""
+    pair_model = fp32.promote(onnx.load(str(args.pair)))
+    session = ort.InferenceSession(pair_model.SerializeToString(), providers=["CPUExecutionProvider"])
+    names = [o.name for o in session.get_outputs()]
+    fusion_model = fp32.promote(onnx.load(str(args.fusion)))
+    for x in gridnet.inputs.values():
+        fusion_model.graph.output.append(onnx.helper.make_tensor_value_info(x, onnx.TensorProto.FLOAT, None))
+    fusion = ort.InferenceSession(fusion_model.SerializeToString(), providers=["CPUExecutionProvider"])
+    outs = [o.name for o in fusion.get_outputs()]
+    data = []
+    for name, n, motion in pairs:
+        cache = args.work / f"entrees-{name}-{args.width}x{args.height}.pt"
+        if not cache.exists():
+            frames = frames_of(args.video, n, motion, args.width, args.height)
+            pair_out = [torch.from_numpy(v) for v in session.run(None, {"frames": frames.numpy()})]
+            flow = float(pair_out[names.index("motion0_1")][:, :2].norm(dim=1).amax()) * 2
+            half0, half1, warped = splat_all(pair_out, args.time)
+            time = torch.tensor([[[[args.time]]]], dtype=torch.float32)
+            feeds = dict(zip(fusion_names("union"), [half0, half1, time, *warped]))
+            got = dict(zip(outs, fusion.run(None, {k: v.numpy() for k, v in feeds.items()})))
+            x = {k: h16(torch.from_numpy(got[v])[0]) for k, v in gridnet.inputs.items()}
+            torch.save({"x": x, "ref": torch.from_numpy(got["out"])[0], "flow": flow}, cache)
+        data.append((name, torch.load(cache)))
+    return data
+
+
+def psnr(got, ref):
+    mse = float(((got.double() - ref.double()) ** 2).mean())
+    return float("-inf") if not np.isfinite(mse) else 200.0 if mse == 0 else 10 * np.log10(1.0 / mse)
+
+
+def variants(levier):
+    """(name, recipes of the four chunks): each chunk alone (the others direct f32), then the mixes."""
+    f32, f16 = Recipe(), Recipe("f16")
+    out = [("native f32", [f32] * 4), ("native f16 (kept on the PC)", [f16] * 4)]
+    alone = [("direct", f16)]
+    mixes = []
+    if levier in ("winograd", "tout"):
+        for mode in ("wino23", "wino43"):
+            alone += [(mode, Recipe("f16", mode)), (mode, Recipe("f32", mode))]
+            mixes += [(f"{mode} everywhere, sums f16", [Recipe("f16", mode)] * 4),
+                      (f"{mode} everywhere, sums f32", [Recipe("f32", mode)] * 4),
+                      (f"{mode} rows 1, 2 and tail in f16, row 0 direct f16", [f16] + [Recipe("f16", mode)] * 3)]
+    if levier in ("fp8", "tout"):
+        for wa in (("tensor", None), ("channel", None), ("channel", "tensor"), ("channel", "channel")):
+            alone.append(("fp8", Recipe("f32", fp8=wa)))
+        alone.append(("fp8", Recipe("f16", fp8=("channel", "channel"))))
+        for sums in ("f32", "f16"):
+            r = Recipe(sums, fp8=("channel", "channel"))
+            mixes += [(f"FP8 act/channel rows 1 and 2, sums {sums}, the rest direct f16", [f16, r, r, f16]),
+                      (f"FP8 act/channel rows 0, 1, 2, sums {sums}, tail direct f16", [r, r, r, f16]),
+                      (f"FP8 act/channel everywhere, sums {sums}", [r] * 4)]
+    for p, piece in enumerate(PIECES):
+        for _, r in alone:
+            recipes = [f32] * 4
+            recipes[p] = r
+            out.append((f"{piece} alone: {r.label()}", recipes))
+    return out + mixes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("pair", type=Path)
+    parser.add_argument("fusion", type=Path)
+    parser.add_argument("--video", type=Path, required=True, help="the Re:Zero clip (rezero-s4e18-1710.mkv)")
+    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--lever", choices=("winograd", "fp8", "tout"), default="tout")
+    parser.add_argument("--width", type=int, default=1024)
+    parser.add_argument("--height", type=int, default=576)
+    parser.add_argument("--time", type=float, default=0.5)
+    parser.add_argument("--pairs", type=int, default=len(TESTS), help="the first N test pairs")
+    parser.add_argument("--only", help="only run the variants whose name contains this text")
+    args = parser.parse_args()
+    torch.set_grad_enabled(False)
+    args.work.mkdir(parents=True, exist_ok=True)
+
+    gridnet = Gridnet(onnx.load(str(args.fusion)))
+    data = gridnet_inputs(args, gridnet, TESTS[: args.pairs])
+    print(f"pairs {args.width}×{args.height} (GridNet at half), instant {args.time}; longest flow: "
+          + ", ".join(f"{n} {d['flow']:.0f} px" for n, d in data))
+    rows = variants(args.lever)
+    if args.lever in ("fp8", "tout"):
+        calib = args.work / f"calibration-{args.width}x{args.height}.pt"
+        if not calib.exists():
+            gridnet.record = True
+            for _, d in gridnet_inputs(args, gridnet, CALIBRATION):
+                gridnet.run(d["x"], [Recipe()] * 4)
+            gridnet.record = False
+            torch.save(gridnet.calib, calib)
+        gridnet.calib = torch.load(calib)
+    if args.only:
+        rows = [r for r in rows if args.only in r[0] or r[0].startswith("native")]
+
+    base, results = {}, []
+    for name, recipes in rows:
+        start = clock.time()
+        ort_db, f32_db = [], []
+        for pair, d in data:
+            y = gridnet.run(d["x"], recipes)
+            if name == "native f32":
+                base[pair] = y
+            ort_db.append(psnr(y, d["ref"]))
+            f32_db.append(psnr(y, base[pair]))
+        row = {"variante": name, "recettes": [r.label() for r in recipes], "ort": ort_db, "f32": f32_db}
+        results.append(row)
+        print(f"{name:72s} ORT worst {min(ort_db):6.1f} mean {np.mean(ort_db):6.1f} | native f32 worst {min(f32_db):6.1f} "
+              f"mean {np.mean(f32_db):6.1f} | " + " ".join(f"{v:.1f}" for v in ort_db)
+              + f"  ({clock.time() - start:.0f} s)", flush=True)
+    out = args.work / f"resultats-{args.lever}{'-' + args.only if args.only else ''}.json"
+    out.write_text(json.dumps({"paires": [n for n, _ in data], "lignes": results}, ensure_ascii=False, indent=1))
+    print(f"written {out}")
+
+
+if __name__ == "__main__":
+    main()
