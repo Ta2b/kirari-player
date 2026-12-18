@@ -18,7 +18,7 @@ TEST_CASE("GPU profile: median, p95 and total", "[gpu][profile]") {
   CHECK(s.count == 100);
   CHECK(s.total_ms == Approx(5050.0));
   CHECK(s.median_ms == Approx(50.5));  // the two in the middle, 50 and 51
-  CHECK(s.p95_ms == Approx(95.0));     // rang ceil(0,95 × 100) = 95
+  CHECK(s.p95_ms == Approx(95.0));     // rank ceil(0.95 × 100) = 95
   const GpuStageSummary empty = kirari::gpu::summarize("rien", {});
   CHECK(empty.count == 0);
   CHECK(empty.total_ms == 0.0);

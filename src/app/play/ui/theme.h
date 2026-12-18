@@ -35,7 +35,7 @@ const ImVec4& accent_deep();
 inline constexpr ImVec4 kWindow{0.039F, 0.059F, 0.125F, 1.0F};   // #0A0F20
 inline constexpr ImVec4 kPopup{0.055F, 0.078F, 0.165F, 1.0F};    // #0E142A
 inline constexpr ImVec4 kSurface{0.071F, 0.102F, 0.200F, 1.0F};  // boxes, category column
-inline constexpr ImVec4 kRaised{0.110F, 0.153F, 0.278F, 1.0F};   // champs, boutons, onglets
+inline constexpr ImVec4 kRaised{0.110F, 0.153F, 0.278F, 1.0F};   // fields, buttons, tabs
 inline constexpr ImVec4 kRaisedHover{0.153F, 0.208F, 0.376F, 1.0F};
 inline constexpr ImVec4 kRaisedActive{0.192F, 0.263F, 0.478F, 1.0F};
 inline constexpr ImVec4 kLine{0.173F, 0.227F, 0.388F, 1.0F};  // borders, rules, separators

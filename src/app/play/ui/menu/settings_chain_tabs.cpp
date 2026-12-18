@@ -182,7 +182,7 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
   return changed;
 }
 
-// --- Onglet Agrandissement ---
+// --- Upscaling tab ---
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   // The boxes in chain order: the reduction to the working height, stabilisation (before SPAN), upscaling,

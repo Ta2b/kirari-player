@@ -14,7 +14,7 @@
 namespace kirari::gpu::cuda {
 
 struct GmflowPairOutput {
-  std::array<void*, 2> half;                      // deux images [3][h][w] FP16
+  std::array<void*, 2> half;                      // two [3][h][w] FP16 frames
   std::array<void*, onnx::kGmfssPairFlows> flow;  // level 1/2/3, then reverse direction, two FP16 planes
   void* metric = nullptr;                         // 14 FP16 planes at the size of the fusion
 };

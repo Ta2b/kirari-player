@@ -37,7 +37,7 @@ class SubtitleQueue {
   void forget_before(std::int64_t pts);
 
   std::size_t capacity_;
-  std::deque<subs::SubtitleFrame> frames_;  // pts croissants
+  std::deque<subs::SubtitleFrame> frames_;  // increasing pts
 };
 
 }  // namespace kirari::app::play

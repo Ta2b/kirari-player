@@ -1,5 +1,5 @@
 // LookLoader's lifetime. Its thread is joined on destruction, never detached: a detached thread logged after
-// close_log and called SDL after SDL_Quit. Under TSan ("Cœur (tsan)" job), a race between the thread and
+// close_log and called SDL after SDL_Quit. Under TSan ("Core (tsan)" job), a race between the thread and
 // destruction shows here.
 #include <chrono>
 #include <filesystem>

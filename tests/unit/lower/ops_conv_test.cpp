@@ -15,7 +15,7 @@ namespace {
 
 struct Geometry {
   Pair strides{1, 1};
-  Quad pads{0, 0, 0, 0};  // haut, gauche, bas, droite
+  Quad pads{0, 0, 0, 0};  // top, left, bottom, right
   Pair dilations{1, 1};
   std::int64_t group = 1;
 };
@@ -63,7 +63,7 @@ std::vector<float> naive_conv(const Value& x, const Value& w, const std::vector<
 std::vector<float> naive_conv_transpose(const Value& x, const Value& w, const std::vector<float>& bias,
                                         const Geometry& g, Pair output_padding, Dims& out_dims) {
   const Dims& xd = x.dims;
-  const Dims& wd = w.dims;  // [C, M / groupe, kH, kW]
+  const Dims& wd = w.dims;  // [C, M / group, kH, kW]
   const std::int64_t m_per_group = wd[1];
   const std::int64_t c_per_group = xd[1] / g.group;
   Pair size{};

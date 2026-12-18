@@ -45,7 +45,7 @@ inline constexpr std::string_view kRife425File = "rife_v4.25.onnx";
 struct InterpChoice {
   InterpLevel level;
   MotionEngine engine;
-  std::string_view rife_model;  // vide hors RIFE
+  std::string_view rife_model;  // empty outside RIFE
 };
 inline constexpr std::array<InterpChoice, 4> kInterpLevels{{
     {.level = InterpLevel::DistilDrba, .engine = MotionEngine::DistilDrba, .rife_model = {}},

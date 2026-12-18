@@ -42,7 +42,7 @@ double expected_build_seconds(std::int64_t pixels, double first_s) {
   return scaled(first_s, kReferencePixels, pixels);
 }
 
-// --- Barre ---
+// --- Bar ---
 
 BuildProgress::BuildProgress(double expected_seconds, std::int64_t started_us)
     : expected_s_(expected_seconds > 1.0 ? expected_seconds : 1.0), started_us_(started_us) {}

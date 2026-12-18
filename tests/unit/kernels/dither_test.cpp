@@ -47,7 +47,7 @@ TEST_CASE("dither: order-8 Bayer matrix and its thresholds", "[color][dither]") 
       sum += t;
     }
   }
-  CHECK(sum == 32.0F);  // moyenne 1/2
+  CHECK(sum == 32.0F);  // mean 1/2
 }
 
 TEST_CASE("dither: quantization at the threshold, bounds and NaN", "[color][dither]") {

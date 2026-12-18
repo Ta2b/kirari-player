@@ -391,7 +391,7 @@ void PresentFeedback::poll_wait(VkSwapchainKHR swapchain, std::int64_t now_us) {
 #endif
 }
 
-// --- Niveau Wayland ---
+// --- Wayland level ---
 
 void PresentFeedback::record_stamps(const std::filesystem::path& file) {
   if (!wayland_ || file.empty()) return;

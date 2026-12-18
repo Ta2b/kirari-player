@@ -197,7 +197,7 @@ std::string_view name(HwApi api) {
     case HwApi::VideoToolbox:
       return "videotoolbox";
     case HwApi::Software:
-      return "logiciel";
+      return "software";
   }
   return "unknown";
 }

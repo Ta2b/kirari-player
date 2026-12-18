@@ -39,7 +39,7 @@ TEST_CASE("Graphs: three refused captures turn the graphs off", "[gpu][graphs]")
 
 TEST_CASE("Graphs: a refused replay goes back to direct, then is captured again", "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
-  static_cast<void>(book.next(1));  // chaud
+  static_cast<void>(book.next(1));  // warm
   const auto capture = book.next(1);
   REQUIRE(capture.step == GraphStep::Capture);
   book.captured(true);
@@ -61,7 +61,7 @@ TEST_CASE("Graphs: a refused replay goes back to direct, then is captured again"
 TEST_CASE("Graphs: refusals spaced by enough replays no longer turn the graphs off (A21-08)",
           "[gpu][graphs]") {
   GraphBook<int> book(4, 3);
-  static_cast<void>(book.next(1));  // chaud
+  static_cast<void>(book.next(1));  // warm
   REQUIRE(book.next(1).step == GraphStep::Capture);
   book.captured(true);
   for (int failure = 0; failure < 5; ++failure) {
@@ -138,7 +138,7 @@ TEST_CASE("Graphs: isolated capture refusals, each followed by a success, turn n
           "[gpu][graphs]") {
   GraphBook<int> book(8, 3);
   for (int key = 0; key < 3; ++key) {
-    static_cast<void>(book.next(key));  // chaud
+    static_cast<void>(book.next(key));  // warm
     REQUIRE(book.next(key).step == GraphStep::Capture);
     book.captured(false, "mémoire juste");
     REQUIRE(book.next(key).step == GraphStep::Capture);  // tried again

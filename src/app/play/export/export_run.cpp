@@ -504,8 +504,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
                       i18n::tr_format("{}x{} at {} fps · {}", size.width, size.height, export_rate_text(rate),
                                       (*writer)->encoder()),
                       chain_text,
-                      std::format("{} · {:.0f} Mo", core::to_utf8(out_path),
-                                  static_cast<double>((*writer)->progress().bytes) / 1e6)},
+                      i18n::tr_format("{} · {:.0f} MB", core::to_utf8(out_path),
+                                      static_cast<double>((*writer)->progress().bytes) / 1e6)},
           .show_details = details};
       if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
         log->warn("export: {}", shown.error().detail);

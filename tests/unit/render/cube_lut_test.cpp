@@ -84,7 +84,7 @@ TEST_CASE("the texture block announces its size and carries 16 bytes per point",
   const std::size_t data = block.find("CLAMP\n") + 6;
   for (std::size_t i = data; i < block.size(); ++i)
     if (block[i] != '\n') ++hex;
-  CHECK(hex == 17U * 17U * 17U * 32U);  // 4 composantes × 4 octets × 2 chiffres
+  CHECK(hex == 17U * 17U * 17U * 32U);  // 4 components × 4 bytes × 2 digits
 }
 
 // The texture carries the nodes as they are. In half floats, a PQ LUT node rounded by up to 0.25 10-bit code
@@ -215,7 +215,7 @@ TEST_CASE("compose_luts: two LUTs chain in order, a zero intensity is skipped", 
 TEST_CASE("write_cube: the written LUT is read back within 1e-6, title and size included", "[render][lut]") {
   CubeLut lut;
   lut.size = 17;
-  lut.title = "kirari anime HDR (pile composee)";
+  lut.title = "kirari anime HDR (composed stack)";
   lut.rgb.resize(17 * 17 * 17 * 3);
   for (std::size_t i = 0; i < lut.rgb.size(); ++i) lut.rgb[i] = static_cast<float>((i * 37) % 1000) / 999.0F;
   const auto back = parse_cube(write_cube(lut));

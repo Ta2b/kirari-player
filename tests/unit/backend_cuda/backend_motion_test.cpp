@@ -445,7 +445,7 @@ TEST_CASE("CUDA backend: measurements of a pair, scene cut and worst block", "[b
 float drawn(int c, int x, int y, int w, int h) {
   const bool line = x % 23 == 7 || y % 19 == 5 || (x + 2 * y) % 41 == 0;
   if (line) return 0.04F;
-  if (x > w / 2 && y < h / 3) return c == 1 ? 0.97F : 0.99F;  // aplat clair
+  if (x > w / 2 && y < h / 3) return c == 1 ? 0.97F : 0.99F;  // light flat area
   const float fx = static_cast<float>(x) / static_cast<float>(w - 1);
   const float fy = static_cast<float>(y) / static_cast<float>(h - 1);
   return c == 0 ? 0.15F + 0.7F * fx : c == 1 ? 0.2F + 0.6F * fy : 0.3F + 0.5F * fx * fy;

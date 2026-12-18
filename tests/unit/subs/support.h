@@ -43,7 +43,7 @@ inline constexpr int kScriptHeight = 360;
 struct Box {
   int x0 = 0;
   int y0 = 0;
-  int x1 = 0;  // exclus
+  int x1 = 0;  // excluded
   int y1 = 0;
   bool empty() const { return x1 <= x0 || y1 <= y0; }
 };

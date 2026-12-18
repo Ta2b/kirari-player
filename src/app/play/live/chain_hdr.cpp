@@ -162,8 +162,8 @@ std::vector<std::string> apply_looks(PlaceboScreen& screen, const PlaySettings& 
 struct LookLoader::State {
   std::mutex mutex;
   std::condition_variable_any wake;
-  std::optional<std::pair<PlaySettings, std::filesystem::path>> pending;  // sous mutex
-  std::optional<LoadedLooks> done;                                        // sous mutex
+  std::optional<std::pair<PlaySettings, std::filesystem::path>> pending;  // under mutex
+  std::optional<LoadedLooks> done;                                        // under mutex
   std::uint64_t asked = 0;                                                // under mutex: requests received
   std::uint64_t finished = 0;  // under mutex: the request whose result is done
 };

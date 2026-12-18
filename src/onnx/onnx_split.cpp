@@ -217,7 +217,7 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
     }
   }
   if (!fields.ok()) return malformed("ONNX: malformed tensor");
-  if (!has_dims) elements = 1;  // scalaire
+  if (!has_dims) elements = 1;  // scalar
   out.numeric = type == kFloat32 || type == kFloat16 || type == kInt64;
   if (!out.numeric || elements == 0 || elements > static_cast<std::uint64_t>(kMaxConstantElements))
     return out;

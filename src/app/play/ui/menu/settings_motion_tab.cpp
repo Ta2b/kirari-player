@@ -327,7 +327,7 @@ void interpolation_combo(PlaySettings& d, const SettingsChoices& choices, bool e
   panel::tip(i18n::tr("Interpolation"), body, panel::Apply::Reload, {}, lines);
 }
 
-// --- Dessins tenus ---
+// --- Held drawings ---
 
 // Held drawings (two, three frames per drawing) with RIFE: one list for two checkboxes that excluded each
 // other, "Keep poses" (keep_poses) and "Smooth held drawings" (smooth_drawings, which wins).

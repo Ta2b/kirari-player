@@ -221,7 +221,7 @@ std::unique_ptr<ShotProbe> ShotProbe::start(std::filesystem::path file,
   // A refusal (an exception from the body included) stops the analysis, never the player: playback then keeps
   // the live measurement. The thread only holds the shared state: abandoned, it no longer touches the
   // ShotProbe.
-  auto thread = start_thread("plans", ThreadReport([state](const Refusal& refusal) { state->fail(refusal); }),
+  auto thread = start_thread("shots", ThreadReport([state](const Refusal& refusal) { state->fail(refusal); }),
                              [state, start_us](const std::stop_token& stop, const ThreadReport& /*report*/) {
                                // Control handed back, even on an exception: destruction no longer waits for
                                // it.

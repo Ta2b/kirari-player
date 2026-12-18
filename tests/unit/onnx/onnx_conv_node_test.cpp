@@ -78,7 +78,7 @@ TEST_CASE("Sum of a residual and readers of a weight", "[onnx]") {
   REQUIRE(sum != nullptr);
   CHECK(sum->outputs[0] == "s");
   CHECK(onnx_sum_of(view, "c", "z") == nullptr);   // another residual
-  CHECK(onnx_sum_of(view, "c2", "s") == nullptr);  // c2 a deux lecteurs
+  CHECK(onnx_sum_of(view, "c2", "s") == nullptr);  // c2 has two readers
   CHECK(onnx_convs_of(view, "w", "b", "Conv").size() == 1);
   CHECK(onnx_convs_of(view, "w", "b", "ConvTranspose").empty());
   CHECK(onnx_convs_of(view, "w", "autre", "Conv").empty());  // the bias is not its own

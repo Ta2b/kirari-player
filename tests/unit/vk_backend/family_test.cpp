@@ -60,7 +60,7 @@ TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
   CHECK(detect_family(pci::kAmd, 0x1114, false, "AMD Radeon 860M") == GpuFamily::AmdRdna3);   // Krackan
   CHECK(detect_family(pci::kAmd, 0x1586, false, "AMD Radeon 8060S") == GpuFamily::AmdRdna3);  // Strix Halo
   CHECK(detect_family(pci::kNvidia, 0x2782, true) == GpuFamily::Software);
-  CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro sous MoltenVK
+  CHECK(detect_family(pci::kApple, 0x1B0002, false) == GpuFamily::Apple);  // M4 Pro under MoltenVK
   CHECK(detect_family(0x10005, 0, false) == GpuFamily::Unknown);
 }
 

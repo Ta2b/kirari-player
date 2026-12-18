@@ -230,7 +230,7 @@ std::expected<KeyMap, Refusal> KeyMap::rebind(Action action, std::optional<Chord
 // --- Strict reading of [keys] ---
 
 std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
-  auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profil");
+  auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profile");
   if (!root) return std::unexpected(root.error());
   KeyMap map = KeyMap::defaults();
   const toml::node* keys_node = root->get("keys");
@@ -338,7 +338,7 @@ std::optional<Action> other_owner(const KeyMap& map, Action action, const Chord&
 
 KeysRead read_keys(std::string_view profile_toml) {
   KeysRead out{.map = KeyMap::defaults(), .ignored = {}};
-  auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profil");
+  auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profile");
   if (!root) {
     out.ignored.push_back(root.error().detail);
     return out;

@@ -26,7 +26,7 @@ constexpr bool valid_plane_dimension(int n) {
   return n >= 1 && n <= kMaxDimension;
 }
 
-// Noyau Spline36, support 3.
+// Spline36 kernel, support 3.
 constexpr double spline36(double x) {
   x = x < 0.0 ? -x : x;
   if (x < 1.0) return ((13.0 / 11.0 * x - 453.0 / 209.0) * x - 3.0 / 209.0) * x + 1.0;
@@ -41,7 +41,7 @@ constexpr double spline36(double x) {
   return 0.0;
 }
 
-// Noyau triangle, support 1.
+// Triangle kernel, support 1.
 constexpr double bilinear(double x) {
   x = x < 0.0 ? -x : x;
   return x < 1.0 ? 1.0 - x : 0.0;

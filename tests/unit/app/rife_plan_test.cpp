@@ -112,7 +112,7 @@ TEST_CASE("RIFE: the shots floor compares with the relative score and does not u
 TEST_CASE(
     "RIFE: within a continuous shot according to the shots, a burst of measured cuts keeps only the first",
     "[app][rife]") {
-  // A session's log: "plans : plan, RIFE : coupe" from 0.12 to 0.23 on nearly every pair.
+  // A session's log: "shots: shot, RIFE: cut" from 0.12 to 0.23 on nearly every pair.
   CutBurst burst;
   std::int64_t at_us = 1'000'000;
   constexpr std::int64_t kPair = 41'708;

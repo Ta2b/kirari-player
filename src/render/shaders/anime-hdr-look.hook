@@ -116,10 +116,10 @@ vec3 ajl_look_sdr(vec3 nits) {
 // * look_toe. Same computation: render/output_tune.h. `lin`: the pixel in nits, `m` its RGB maximum (below
 // RGB 48), `graded`: the stack in nits. Returns nits.
 vec3 ajl_toe(vec3 lin, float m, vec3 graded) {
-    float join = 1.8167e-2 * look_toe;  // RVB 48
+    float join = 1.8167e-2 * look_toe;  // RGB 48
     float toe = join * pow(max(m, 1e-9) / join, 1.3) *
                 smoothstep(4.6693e-5 * look_toe, 2.4644e-4 * look_toe, m);  // RGB 4 and RGB 8
-    float pile = smoothstep(log(6.8654e-3 * look_toe), log(join), log(max(m, 1e-9)));  // RVB 32
+    float pile = smoothstep(log(6.8654e-3 * look_toe), log(join), log(max(m, 1e-9)));  // RGB 32
     return mix(lin * (toe / max(m, 1e-9)), graded, pile);
 }
 

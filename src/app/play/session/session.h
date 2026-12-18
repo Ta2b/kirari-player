@@ -103,7 +103,7 @@ struct SessionConfig {
   int video_width = 0;                   // storage size of the video, for libass
   int video_height = 0;
   double video_sar = 1.0;                         // pixel aspect of the video (width / height), 1: square
-  std::optional<subs::VideoMatrix> video_matrix;  // couleurs VSFilter
+  std::optional<subs::VideoMatrix> video_matrix;  // VSFilter colors
   float subtitle_scale = 1.0F;                    // subtitle size (subs::RenderTarget::font_scale)
   std::int64_t subtitle_delay_us = 0;             // > 0: subtitles later
   std::vector<std::string> header;                // the chain: models, sizes, engine

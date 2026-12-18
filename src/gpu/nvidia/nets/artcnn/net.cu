@@ -129,9 +129,9 @@ namespace kirari::gpu::cuda {
 namespace {
 
 struct Tail {
-  const __half* rgb = nullptr;     // trois plans H × W
+  const __half* rgb = nullptr;     // three H × W planes
   const __half* phases = nullptr;  // H × W pixels of kPhaseLd channels, the first four useful
-  __half* out = nullptr;           // trois plans 2H × 2W
+  __half* out = nullptr;           // three 2H × 2W planes
   int h = 0, w = 0;
   float luma[3] = {};
   float low = 0.F, high = 1.F;

@@ -46,7 +46,7 @@ shared uint tallies[4];
 shared float reduce[256];
 
 float unit(float v) {
-  return v > 0.0 ? min(v, 1.0) : 0.0;  // NaN compris
+  return v > 0.0 ? min(v, 1.0) : 0.0;  // NaN included
 }
 
 vec3 encoded(uint gx, uint gy) {

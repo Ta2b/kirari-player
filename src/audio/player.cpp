@@ -318,7 +318,7 @@ void AudioPlayer::decode_next() {
     if (auto blocks = decoder_->decode(packet)) {
       queue(std::move(*blocks));
     } else {
-      note_lost_packet(blocks.error());  // paquet perdu, on continue
+      note_lost_packet(blocks.error());  // packet lost, playback goes on
     }
   }
   release(1);

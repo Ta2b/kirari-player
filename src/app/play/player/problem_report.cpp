@@ -121,7 +121,7 @@ void note_system_library_facts() {
 
 void note_engine_facts(std::string_view engine, std::string_view passed_over) {
   note_system_library_facts();
-  note_report_fact("Moteur", engine);
+  note_report_fact("Engine", engine);
   // A refusal from a previous engine does not stay displayed when the next engine succeeded without a
   // refusal.
   if (!passed_over.empty())

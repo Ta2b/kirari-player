@@ -657,7 +657,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   // back nor deserialized. The check is redone, for this instance's profile.
   std::optional<net::ArtifactData> taken = net::CheckedArtifacts::shared().take(artifact.path, profile_.key);
   if (taken && !net::check_artifact(*taken, profile_)) taken.reset();
-  std::expected<net::ArtifactData, Refusal> data = std::unexpected(Refusal{RefusalCode::CacheIo, "artefact"});
+  std::expected<net::ArtifactData, Refusal> data = std::unexpected(Refusal{RefusalCode::CacheIo, "artifact"});
   if (taken) {
     data = std::move(*taken);
   } else {
@@ -768,7 +768,7 @@ std::expected<Fence, Refusal> VulkanBackend::signal() {
   // All lanes joined: the barrier follows everything that was submitted.
   auto last = queue_->joined();
   if (!last) return std::unexpected(last.error());
-  if (auto ok = queue_->flush(); !ok) return std::unexpected(ok.error());  // attendu ailleurs
+  if (auto ok = queue_->flush(); !ok) return std::unexpected(ok.error());  // waited for elsewhere
   return Fence{.handle = handle_value(last->semaphore), .value = last->value};
 }
 

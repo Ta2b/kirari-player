@@ -21,7 +21,7 @@ ImVec2 at(ImVec2 c, float x, float y) {
   return {c.x + x, c.y + y};
 }
 
-// --- Formes arrondies ---
+// --- Rounded shapes ---
 // All icons have rounded corners and round line ends, like the common icon sets (Material Rounded, Lucide):
 // sharp points clashed with the rest of the interface, all in curves.
 

@@ -15,7 +15,7 @@ namespace {
 namespace fs = frame_stats;
 
 float clamp01(float v) {
-  if (!(v > 0.0F)) return 0.0F;  // NaN compris
+  if (!(v > 0.0F)) return 0.0F;  // NaN included
   return v < 1.0F ? v : 1.0F;
 }
 
@@ -80,7 +80,7 @@ float ictcp_i(const Rgb& n) {
 
 // The three planes, their size and their sample count, like any other reference input.
 Result<void> check_analysis_input(const RgbImage& rgb) {
-  if (auto ok = check_rgb(rgb, "analyse"); !ok) return ok;
+  if (auto ok = check_rgb(rgb, "analysis"); !ok) return ok;
   const int w = rgb.width(), h = rgb.height();
   if (w < 2 || h < 2 || w > kMaxDimension || h > kMaxDimension)
     return fail(ErrorCode::DimensionOutOfRange, std::format("analysis: frame {}x{}", w, h));

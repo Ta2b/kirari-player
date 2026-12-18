@@ -26,7 +26,7 @@ layout(constant_id = 5) const bool KIRARI_SUBSAMPLED = true;
 
 const uint KIRARI_SAMPLES_PER_WORD = 4u / KIRARI_SAMPLE_BYTES;
 
-// yuv_scale(format, plage) : (yoff, yscale, coff, cscale).
+// yuv_scale(format, range): (yoff, yscale, coff, cscale).
 vec4 yuv_scale() {
   bool full = KIRARI_RANGE == 1u;
   if (KIRARI_FORMAT == KIRARI_FORMAT_NV12) return full ? KIRARI_YUV_SCALE_NV12_FULL : KIRARI_YUV_SCALE_NV12_LIMITED;
@@ -51,7 +51,7 @@ vec2 quantizer() {
   return KIRARI_QUANT_YUV444P16;
 }
 
-// coefficients(matrice) : (kr, kb).
+// coefficients(matrix): (kr, kb).
 vec2 coefficients() {
   if (KIRARI_MATRIX == KIRARI_MATRIX_BT601) return vec2(KIRARI_KR_BT601, KIRARI_KB_BT601);
   if (KIRARI_MATRIX == KIRARI_MATRIX_BT709) return vec2(KIRARI_KR_BT709, KIRARI_KB_BT709);

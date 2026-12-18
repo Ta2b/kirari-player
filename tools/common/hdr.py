@@ -8,7 +8,7 @@ A tool imports it by adding this folder to its path, even under `python -I`:
 """
 import numpy as np
 
-# SMPTE ST 2084 (PQ), en fractions exactes.
+# SMPTE ST 2084 (PQ), as exact fractions.
 PQ_M1 = 2610 / 16384
 PQ_M2 = 2523 / 4096 * 128
 PQ_C1 = 3424 / 4096

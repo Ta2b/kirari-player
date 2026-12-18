@@ -44,7 +44,7 @@ std::optional<std::string> ass_color(std::string_view value) {
   if (hex.size() != 6) return std::nullopt;
   if (!std::ranges::all_of(hex, is_hex)) return std::nullopt;
   std::string out = "&H";
-  for (const std::size_t pair : {4U, 2U, 0U}) {  // RRGGBB devient BBGGRR
+  for (const std::size_t pair : {4U, 2U, 0U}) {  // RRGGBB becomes BBGGRR
     out += core::ascii_upper(hex[pair]);
     out += core::ascii_upper(hex[pair + 1]);
   }

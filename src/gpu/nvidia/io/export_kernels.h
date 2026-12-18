@@ -19,11 +19,11 @@ inline constexpr int kMaxYuvTaps = 16;
 
 struct YuvWriteParams {
   const void* rgb = nullptr;  // 1 × 3 × height × width, FP16
-  int width = 0;              // paires
+  int width = 0;              // even
   int height = 0;
   void* luma = nullptr;        // Y plane: width × height samples
   void* chroma = nullptr;      // interleaved CbCr plane: (width / 2) × (height / 2) pairs
-  std::size_t luma_pitch = 0;  // octets
+  std::size_t luma_pitch = 0;  // bytes
   std::size_t chroma_pitch = 0;
   bool ten_bit = false;  // P010 (10-bit codes << 6 on 16 bits); NV12 otherwise
   bool dither = false;   // 8 × 8 Bayer threshold (quantize_dithered); round to even otherwise

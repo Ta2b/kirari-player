@@ -71,7 +71,7 @@ struct Motion {
 // Synchronization of a write into the ring (protocol of core/ring.h).
 struct RingWrite {
   std::uint64_t wait_value = 0;    // SlotFree::semaphore_value; 0 on the first round
-  std::uint64_t signal_value = 0;  // RingFrame::ready_value, impaire, > wait_value
+  std::uint64_t signal_value = 0;  // RingFrame::ready_value, odd, > wait_value
 };
 
 // An intermediate frame written directly into a ring slot, with the write_ring protocol: its kernels wait on
@@ -89,7 +89,7 @@ struct YuvTarget {
   std::uintptr_t chroma = 0;
   std::size_t luma_pitch = 0;
   std::size_t chroma_pitch = 0;
-  int width = 0;  // paires
+  int width = 0;  // even
   int height = 0;
   kernels::Format format = kernels::Format::P010;  // Nv12 or P010
   kernels::Matrix matrix = kernels::Matrix::Bt709;

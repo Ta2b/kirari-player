@@ -68,7 +68,7 @@ TEST_CASE("free 165 Hz: the heavy step is worth two vsyncs when the calm step is
 TEST_CASE("free 165 Hz: without a real loss, the heavy scene keeps the pressure at 1", "[free][vsync]") {
   const std::int64_t t0 = 10'000'000;
   FreeRate rate = measured_rate(t0);
-  const std::vector<std::int64_t> pts = heavy_scene(rate, t0, 24 * 10);  // dix secondes
+  const std::vector<std::int64_t> pts = heavy_scene(rate, t0, 24 * 10);  // ten seconds
   // ~82 frames per second produced, all shown: no loss to report.
   const auto per_bucket = static_cast<int>(pts.size() / 40);
   for (int i = 0; i < 40; ++i) {

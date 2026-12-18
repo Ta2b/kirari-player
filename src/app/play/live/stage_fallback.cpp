@@ -262,7 +262,7 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
   return plan;
 }
 
-// --- Avis ---
+// --- Notices ---
 
 namespace {
 

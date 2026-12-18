@@ -70,7 +70,7 @@ std::unique_ptr<gpu::Engine> build_engine(gpu::Backend& backend, const fs::path&
   return std::move(*engine);
 }
 
-// --- Tenseurs ---
+// --- Tensors ---
 
 std::unique_ptr<gpu::TensorBuffer> alloc(gpu::Backend& backend, int channels, int width, int height) {
   auto made = backend.alloc_tensor(gpu::TensorType::F16, gpu::Shape{.dims = {1, channels, height, width}});

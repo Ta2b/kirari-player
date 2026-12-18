@@ -269,7 +269,7 @@ TEST_CASE("color: missing tags, the vf_animejanai.c rules", "[color]") {
 
 TEST_CASE("color: a frame outside the contract is refused", "[color]") {
   YuvImage p010(Format::P010, 4, 4, 4096, 32768, 32768);
-  p010.y.at(0, 0) = 4097;  // bits bas non nuls
+  p010.y.at(0, 0) = 4097;  // non-zero low bits
   CHECK(ref::check_yuv(p010).error().code == ErrorCode::SampleOutOfRange);
   YuvImage nv12(Format::Nv12, 4, 4, 16, 128, 128);
   nv12.u.at(0, 0) = 256;
@@ -278,7 +278,7 @@ TEST_CASE("color: a frame outside the contract is refused", "[color]") {
   YuvImage wrong(Format::Nv12, 4, 4, 16, 128, 128);
   wrong.v = PlaneU16(4, 4, 128);
   CHECK(ref::check_yuv(wrong).error().code == ErrorCode::SizeMismatch);
-  CHECK(ref::check_yuv(YuvImage(Format::Yuv444p16, 3, 5, 0, 0, 0)).has_value());  // 4:4:4 impair admis
+  CHECK(ref::check_yuv(YuvImage(Format::Yuv444p16, 3, 5, 0, 0, 0)).has_value());  // odd 4:4:4 allowed
   CHECK(ref::rgb_to_yuv(RgbImage(6, 3), Format::Nv12, {}).error().code == ErrorCode::OddDimension);
 }
 

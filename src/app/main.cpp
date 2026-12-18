@@ -141,7 +141,8 @@ bool& log_open() {
 
 int fail(const kirari::Refusal& refusal) {
   if (log_open()) {
-    kirari::log_channel("app")->error("{} {}", kirari::name(refusal.code), refusal.detail);  // stderr compris
+    kirari::log_channel("app")->error("{} {}", kirari::name(refusal.code),
+                                      refusal.detail);  // stderr included
   } else {
     std::fprintf(stderr, "kirari: %s %s\n", std::string(kirari::name(refusal.code)).c_str(),
                  refusal.detail.c_str());
@@ -229,7 +230,7 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
              bool fresh = false) {
   const std::vector<std::string_view> launched(argv + 1, argv + argc);
   const std::vector<std::string> kept = kirari::app::play::relaunch_arguments(launched, reason);
-  kirari::log_channel("app")->info("relance ({})", kirari::app::play::relaunched_name(reason));
+  kirari::log_channel("app")->info("relaunch ({})", kirari::app::play::relaunched_name(reason));
   kirari::app::play::end_session();  // an intended relaunch is not a crash
   kirari::close_log();               // execv replaces the process: the log queue is written before
 #ifdef _WIN32

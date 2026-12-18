@@ -221,7 +221,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
   if (auto ok = allocate_named(backend, gmfss_, g); !ok) return ok;
   gmfss_.time = *named_tensor(gmfss_, "time");
   for (std::uint32_t set = 0; set < 2; ++set) {
-    if (auto ok = order_tensors(gmfss_, set, setup.pair->output_names(), gmfss_.pair_outputs[set], "paire");
+    if (auto ok = order_tensors(gmfss_, set, setup.pair->output_names(), gmfss_.pair_outputs[set], "pair");
         !ok)
       return ok;
     if (auto ok =

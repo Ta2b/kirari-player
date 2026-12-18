@@ -13,7 +13,7 @@
 namespace kirari::media {
 namespace {
 
-// --- Seuils ---
+// --- Thresholds ---
 
 // Thresholds measured on the calibration video and anime episodes: a hard cut exceeds 0.35, a fast pan stays
 // under 0.2 from one image to the next. The threshold rises with recent motion (2.5 times the median of the

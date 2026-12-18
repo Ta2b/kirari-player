@@ -52,20 +52,21 @@ void SubtitleSyncJob::start(std::filesystem::path video, std::filesystem::path s
     done_.reset();
     running_ = true;
   }
-  worker_ = background_thread("calage", [this, video = std::move(video),
-                                         subtitles = std::move(subtitles)](const std::stop_token& stop) {
-    auto result = sync_to_audio(video, subtitles, stop);
-    if (result)
-      log_channel("app")->info("subtitles synced to the audio: {:+.2f} s (sharp at {:.2f})",
-                               static_cast<double>(result->offset_us) / 1e6, result->strength);
-    else
-      log_channel("app")->warn("subtitle sync ({}): {}", core::to_utf8(subtitles.filename()),
-                               result.error().detail);
-    const std::scoped_lock lock(mutex_);
-    if (stop.stop_requested()) return;
-    done_ = std::move(result);
-    running_ = false;
-  });
+  worker_ = background_thread(
+      "subtitle-sync",
+      [this, video = std::move(video), subtitles = std::move(subtitles)](const std::stop_token& stop) {
+        auto result = sync_to_audio(video, subtitles, stop);
+        if (result)
+          log_channel("app")->info("subtitles synced to the audio: {:+.2f} s (sharp at {:.2f})",
+                                   static_cast<double>(result->offset_us) / 1e6, result->strength);
+        else
+          log_channel("app")->warn("subtitle sync ({}): {}", core::to_utf8(subtitles.filename()),
+                                   result.error().detail);
+        const std::scoped_lock lock(mutex_);
+        if (stop.stop_requested()) return;
+        done_ = std::move(result);
+        running_ = false;
+      });
   if (!worker_.joinable()) {
     const std::scoped_lock lock(mutex_);
     running_ = false;

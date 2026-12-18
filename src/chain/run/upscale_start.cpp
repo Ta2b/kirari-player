@@ -18,7 +18,7 @@ namespace kirari::app::play {
 
 // --- Host waits ---
 
-// "profil hôte · attente …: median, p95 (count)" in the final log, if the wait was timed.
+// "host profile · wait …: median, p95 (count)" in the final log, if the wait was timed.
 void UpscaleStage::HostWaits::log(std::string_view what) {
   if (us.empty()) return;
   std::ranges::sort(us);

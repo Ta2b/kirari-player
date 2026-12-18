@@ -61,7 +61,7 @@ TEST_CASE("GLSL: each constant reads back identically", "[glsl]") {
   std::set<std::string> names;
   for (const GlslConstant& c : constants) {
     CAPTURE(c.name);
-    CHECK(names.insert(c.name).second);  // noms uniques
+    CHECK(names.insert(c.name).second);  // unique names
     CHECK(c.name.starts_with("KIRARI_"));
     CHECK(c.name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos);
     for (const float v : c.values) check_reads_back(v);

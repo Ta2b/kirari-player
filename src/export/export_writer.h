@@ -170,11 +170,11 @@ class ExportWriter {
   std::filesystem::path output_;
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;
-  std::deque<Picture> queue_;       // sous mutex_
+  std::deque<Picture> queue_;       // under mutex_
   bool finishing_ = false;          // under mutex_: no more images, flush and close
   bool done_ = false;               // under mutex_: the thread has finished (closed, or refused)
-  std::optional<Refusal> failure_;  // sous mutex_
-  std::string warning_;             // sous mutex_
+  std::optional<Refusal> failure_;  // under mutex_
+  std::string warning_;             // under mutex_
   std::atomic<std::int64_t> frames_{0};
   std::atomic<std::int64_t> repeated_{0};
   std::atomic<std::int64_t> bytes_{0};

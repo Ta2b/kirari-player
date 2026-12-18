@@ -64,7 +64,7 @@ vec4 emq_sample(vec2 pos, float white) {
                     * max(smoothstep(0.70, 0.83, sat),
                           smoothstep(0.54, 0.68, sat) * smoothstep(0.83, 0.93, lum));
     float core_seed = max(core_white, max(core_neon, core_fire));
-    // Vraie couronne coloree + aura magique indigo/bleu-violet (hi >= 0,27, hue 0,59..0,71).
+    // True colored corona + magic aura, indigo/blue-violet (hi >= 0.27, hue 0.59..0.71).
     float magic_blue = smoothstep(0.27, 0.43, hi) * smoothstep(0.51, 0.66, sat)
                      * smoothstep(0.59, 0.625, hue) * (1.0 - smoothstep(0.67, 0.71, hue));
     float vivid = smoothstep(0.64, 0.90, hi) * smoothstep(0.30, 0.58, sat)

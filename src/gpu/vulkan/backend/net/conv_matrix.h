@@ -17,7 +17,7 @@
 namespace kirari::gpu::vk::net::detail {
 
 inline constexpr std::string_view kMatrix = "coopmat";
-inline constexpr std::string_view kMatrixAcc16 = "coopmat_acc16";  // sommes en float16
+inline constexpr std::string_view kMatrixAcc16 = "coopmat_acc16";  // sums in float16
 inline constexpr std::uint32_t kMatrixMaxSplit = 8;                // K slices at most
 // K split offered up to here: beyond that, the grid fills the device without it.
 inline constexpr std::uint64_t kMatrixSplitMaxPixels = 256ULL * 256ULL;

@@ -29,7 +29,7 @@ extern "C" {
 namespace kirari::media {
 namespace {
 
-// --- Matrice, primaires, transfert, siting ---
+// --- Matrix, primaries, transfer, siting ---
 
 std::string name_or_number(const char* name, int value) {
   return name != nullptr ? std::string(name) : std::to_string(value);
@@ -105,7 +105,7 @@ std::expected<ColorMatrix, Refusal> map_matrix(AVColorSpace space, AVColorPrimar
                                                             : guessed);
     default:
       return refuse(RefusalCode::FormatUnsupported,
-                    "matrice " + name_or_number(av_color_space_name(space), static_cast<int>(space)));
+                    "matrix " + name_or_number(av_color_space_name(space), static_cast<int>(space)));
   }
 }
 
@@ -138,7 +138,7 @@ std::expected<Primaries, Refusal> map_primaries(AVColorPrimaries primaries, Colo
                              : primaries == AVCOL_PRI_EBU3213 ? Primaries::Bt601_625
                              : primaries == AVCOL_PRI_BT470M  ? Primaries::Bt601_525
                                                               : Primaries::Bt709;
-      approximated(warned, static_cast<int>(primaries), "primaires",
+      approximated(warned, static_cast<int>(primaries), "primaries",
                    name_or_number(av_color_primaries_name(primaries), static_cast<int>(primaries)),
                    p3                             ? "DCI-P3"
                    : used == Primaries::Bt601_625 ? "BT.601 625"
@@ -162,13 +162,13 @@ std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc,
     // BT.1886, a little brighter than it. Both are logged.
     case AVCOL_TRC_GAMMA22: {
       static std::atomic<std::uint64_t> warned{0};
-      approximated(warned, static_cast<int>(trc), "transfert",
+      approximated(warned, static_cast<int>(trc), "transfer",
                    name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)), "sRGB");
       return Transfer::Srgb;
     }
     case AVCOL_TRC_GAMMA28: {
       static std::atomic<std::uint64_t> warned{0};
-      approximated(warned, static_cast<int>(trc), "transfert",
+      approximated(warned, static_cast<int>(trc), "transfer",
                    name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)), "BT.1886");
       return Transfer::Bt1886;
     }
@@ -186,13 +186,13 @@ std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc,
     case AVCOL_TRC_IEC61966_2_4:
     case AVCOL_TRC_BT1361_ECG: {
       static std::atomic<std::uint64_t> warned{0};
-      approximated(warned, static_cast<int>(trc), "transfert",
+      approximated(warned, static_cast<int>(trc), "transfer",
                    name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)), "BT.1886");
       return Transfer::Bt1886;
     }
     default:  // LOG, LOG_SQRT, SMPTE428: a wrong curve would change the whole image
       return refuse(RefusalCode::FormatUnsupported,
-                    "transfert " + name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)));
+                    "transfer " + name_or_number(av_color_transfer_name(trc), static_cast<int>(trc)));
   }
 }
 
@@ -211,7 +211,7 @@ std::expected<ChromaSiting, Refusal> map_siting(AVChromaLocation location, Color
       const bool left = location == AVCHROMA_LOC_BOTTOMLEFT;
       approximated(warned, static_cast<int>(location), "siting",
                    name_or_number(av_chroma_location_name(location), static_cast<int>(location)),
-                   left ? "gauche" : "centre");
+                   left ? "left" : "center");
       return left ? ChromaSiting::Left : ChromaSiting::Center;
     }
   }

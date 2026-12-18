@@ -66,7 +66,7 @@ std::shared_ptr<LogHub> hub_of(const spdlog::logger& logger) {
 struct ModuleHub {
   std::mutex mutex;
   std::shared_ptr<LogHub> hub;                            // under mutex; null outside a backend
-  spdlog::level::level_enum level = spdlog::level::info;  // sous mutex
+  spdlog::level::level_enum level = spdlog::level::info;  // under mutex
 };
 
 ModuleHub& module_hub() {
@@ -79,13 +79,13 @@ ModuleHub& module_hub() {
 // from; if either changes, it is rebuilt.
 struct ChannelCache {
   std::mutex mutex;
-  std::uint64_t generation = 0;  // sous mutex
+  std::uint64_t generation = 0;  // under mutex
   struct Entry {
     std::shared_ptr<spdlog::logger> logger;
     std::uint64_t generation = 0;
     const spdlog::logger* source = nullptr;
   };
-  std::map<std::string, Entry, std::less<>> channels;  // sous mutex
+  std::map<std::string, Entry, std::less<>> channels;  // under mutex
 };
 
 ChannelCache& channel_cache() {

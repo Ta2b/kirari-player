@@ -35,7 +35,7 @@ struct IngestParams {
   const void* luma = nullptr;      // plan Y
   const void* chroma = nullptr;    // interleaved CbCr plane, or Cb alone in planar 4:2:0
   const void* chroma_v = nullptr;  // Cr plane in planar 4:2:0 (software decoding); null: interleaved
-  std::size_t luma_pitch = 0;      // octets
+  std::size_t luma_pitch = 0;      // bytes
   std::size_t chroma_pitch = 0;    // that of Cb and Cr in planar
   int width = 0;                   // decoded frame
   int height = 0;

@@ -33,8 +33,8 @@ TEST_CASE("fp16: overflow, NaN and subnormals", "[half]") {
   CHECK(ref::float_to_half(1e9F) == 0x7C00);
   CHECK(ref::float_to_half(-std::numeric_limits<float>::infinity()) == 0xFC00);
   CHECK(std::isnan(ref::round_to_half(std::numeric_limits<float>::quiet_NaN())));
-  CHECK(ref::round_to_half(0x1p-14F) == 0x1p-14F);  // plus petit normal
-  CHECK(ref::float_to_half(0x1p-24F) == 0x0001);    // plus petit sous-normal
+  CHECK(ref::round_to_half(0x1p-14F) == 0x1p-14F);  // smallest normal
+  CHECK(ref::float_to_half(0x1p-24F) == 0x0001);    // smallest subnormal
   CHECK(ref::float_to_half(0x1p-25F) == 0x0000);    // tie with 0: to even
   CHECK(ref::float_to_half(1.5F * 0x1p-25F) == 0x0001);
   CHECK(ref::float_to_half(3.0F * 0x1p-25F) == 0x0002);  // 1.5 units: to even, 2
@@ -62,8 +62,8 @@ TEST_CASE("fp16: a frame rounded plane by plane", "[half]") {
 
 // Taken from the tests of lower's former copy, which now uses this one.
 TEST_CASE("fp16: decoding of subnormals, signed zero and NaN", "[half]") {
-  CHECK(ref::half_to_float(0x0400) == 0x1p-14F);  // plus petit normal
-  CHECK(ref::half_to_float(0x0001) == 0x1p-24F);  // plus petit sous-normal
+  CHECK(ref::half_to_float(0x0400) == 0x1p-14F);  // smallest normal
+  CHECK(ref::half_to_float(0x0001) == 0x1p-24F);  // smallest subnormal
   CHECK(ref::half_to_float(0x03FF) == 1023.0F * 0x1p-24F);
   CHECK(std::signbit(ref::half_to_float(0x8000)));
   CHECK(std::isnan(ref::half_to_float(0x7E00)));

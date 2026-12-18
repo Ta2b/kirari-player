@@ -287,7 +287,7 @@ void CudaBackend::log_profile() noexcept try {
   }
   for (auto& [name, timing] : stages_) {
     if (const std::string line = timing->summary(); !line.empty())
-      log(BackendLogLevel::Info, "profil GPU · " + line);
+      log(BackendLogLevel::Info, "GPU profile · " + line);
   }
   for (const auto& timing : role_timing_) {
     if (const std::string line = timing ? timing->summary() : std::string(); !line.empty())
@@ -295,11 +295,11 @@ void CudaBackend::log_profile() noexcept try {
   }
   for (const auto& timing : span_parts_) {
     if (const std::string line = timing ? timing->summary() : std::string(); !line.empty())
-      log(BackendLogLevel::Info, "profil GPU · " + line);
+      log(BackendLogLevel::Info, "GPU profile · " + line);
   }
   if (chain_span_) {
     if (const std::string line = chain_span_->summary(); !line.empty())
-      log(BackendLogLevel::Info, "profil GPU · " + line);
+      log(BackendLogLevel::Info, "GPU profile · " + line);
   }
 } catch (...) {  // NOLINT(bugprone-empty-catch): the profile log is optional at closing
 }

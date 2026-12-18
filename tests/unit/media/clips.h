@@ -17,7 +17,7 @@ ClipSpec full_clip();
 // MPEG-4, one keyframe every 10 images, uniform luma per image; one audio and one subtitle, for the exact
 // seek and the source thread.
 ClipSpec seek_clip();
-// FFV1 10 bits, BT.2020, PQ, siting haut-gauche, HDR10.
+// FFV1 10 bits, BT.2020, PQ, top-left siting, HDR10.
 ClipSpec hdr_clip();
 // MP4, MPEG-4 with B-frames, 24000/1001 fps.
 ClipSpec bframes_clip();

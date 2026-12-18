@@ -388,7 +388,7 @@ std::expected<DrbaSplit, Refusal> analyze_drba(std::span<const std::byte> model)
   const OnnxFullNode* encoder_out = index.named("/encode/cnn3/ConvTranspose");
   if (encoder_in == nullptr || encoder_out == nullptr || encoder_in->inputs.empty() ||
       encoder_out->outputs.size() != 1)
-    return unknown("encodeur");
+    return unknown("encoder");
   split.encode_input = encoder_in->inputs[0];
   split.encode_output = encoder_out->outputs[0];
 

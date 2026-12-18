@@ -47,9 +47,9 @@ struct SubtitleLead::Core {
   explicit Core(SubtitleLeadConfig c) : config(std::move(c)) {}
 
   void run(const std::stop_token& stop);
-  bool wanted() const;                                        // sous mutex
-  bool is_covered(std::int64_t from, std::int64_t to) const;  // sous mutex
-  void note_covered(std::int64_t to);                         // sous mutex
+  bool wanted() const;                                        // under mutex
+  bool is_covered(std::int64_t from, std::int64_t to) const;  // under mutex
+  void note_covered(std::int64_t to);                         // under mutex
   bool prepare(const Job& job, const std::stop_token& stop);
   void read_one(const Job& job, const std::stop_token& stop);
   void note_video(std::int64_t pts_us, std::uint64_t at_generation);
@@ -330,7 +330,7 @@ void SubtitleLead::Core::note_video(std::int64_t pts_us, std::uint64_t at_genera
 // useless.
 bool SubtitleLead::Core::push(subs::TrackPacket packet, std::uint64_t at_generation,
                               const std::stop_token& stop) {
-  while (!config.inbox->try_push(std::move(packet))) {  // NOLINT(bugprone-use-after-move) : rendu intact
+  while (!config.inbox->try_push(std::move(packet))) {  // NOLINT(bugprone-use-after-move) : given back intact
     std::unique_lock lock(mutex);
     wake.wait_for(lock, stop, kRetry, [this, at_generation] { return generation != at_generation; });
     if (stop.stop_requested() || generation != at_generation) return false;

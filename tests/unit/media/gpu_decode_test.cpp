@@ -304,7 +304,7 @@ TEST_CASE("Vulkan Video: H.264, HEVC and AV1 decoded on the GPU's video queue", 
     CHECK(frame.height == 144);
     REQUIRE(frame.data->plane_count() == 1);  // a multiplane VkImage
     CHECK(frame.data->native_plane(0) != 0);
-    CHECK(frame.data->native_pitch(0) == 0);  // disposition opaque
+    CHECK(frame.data->native_pitch(0) == 0);  // opaque layout
     CHECK(frame.data->ready_event() != 0);    // the AVVkFrame's timeline semaphore
     CHECK(frame.data->ready_value() > 0);
     // Read protocol of the AVVkFrame: same semaphore, value at least that of the delivery. Without a

@@ -95,7 +95,7 @@ TEST_CASE("OSD line in English: unit, decimal point and heat translated (A11-10,
                     .gpu_percent = 50,
                     .vram_used_mib = 7373,
                     .vram_total_mib = 16384,
-                    .throttle = 0x20};  // ralentissement thermique logiciel
+                    .throttle = 0x20};  // software thermal slowdown
   CHECK(telemetry_line(s) == "GPU 2900 / 2900 MHz · 50 % · VRAM 7.2 / 16.0 GB · heat");
   kirari::app::play::FrenchUi french;
   CHECK(telemetry_line(s) == "GPU 2900 / 2900 MHz · 50 % · VRAM 7,2 / 16,0 Go · chaleur");

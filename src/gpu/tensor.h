@@ -8,7 +8,7 @@ namespace kirari::gpu {
 
 enum class TensorType : std::uint8_t { F32, F16, U8, I8 };
 
-// Forme NCHW.
+// NCHW shape.
 struct Shape {
   std::array<std::int64_t, 4> dims{};
   friend bool operator==(const Shape&, const Shape&) = default;

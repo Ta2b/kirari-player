@@ -167,7 +167,7 @@ TEST_CASE("resume: a lock held by another player makes it refuse without writing
   }
   CHECK(resume_position(place.store, first) == 7 * kMinute);
   CHECK_FALSE(resume_position(place.store, second));
-  REQUIRE(remember_position(place.store, second, 9 * kMinute, 4 * kEpisode));  // verrou rendu
+  REQUIRE(remember_position(place.store, second, 9 * kMinute, 4 * kEpisode));  // lock given back
   CHECK(resume_position(place.store, second) == 9 * kMinute);
 }
 

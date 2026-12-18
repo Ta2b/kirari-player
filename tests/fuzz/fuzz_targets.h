@@ -21,7 +21,7 @@ int span_package(const std::uint8_t* data, std::size_t size);  // .span8 weight 
 int mkv_chapters(const std::uint8_t* data, std::size_t size);  // an MKV's chapters
 // fuzz_parsers.cpp
 int onnx(const std::uint8_t* data, std::size_t size);          // ONNX model (protobuf)
-int srt(const std::uint8_t* data, std::size_t size);           // SRT, encodage compris
+int srt(const std::uint8_t* data, std::size_t size);           // SRT, encoding included
 int cube(const std::uint8_t* data, std::size_t size);          // LUT .cube
 int manifest(const std::uint8_t* data, std::size_t size);      // update manifest
 int options(const std::uint8_t* data, std::size_t size);       // command line

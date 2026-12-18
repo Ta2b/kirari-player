@@ -67,7 +67,7 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
     return missing(std::format("{}: {} outside the expected {}×{} of stride {}", node_name, why, kernel,
                                kernel, stride));
   const auto weight = model.constants.find(weight_name);
-  if (weight == model.constants.end()) return missing("poids " + weight_name);
+  if (weight == model.constants.end()) return missing("weights " + weight_name);
   const std::vector<std::int64_t>& d = weight->second->dims;
   if (d.size() != 4 || d[2] != kernel || d[3] != kernel || d[0] < 1 || d[1] < 1)
     return missing(std::format("{}: {}×{} weights expected", weight_name, kernel, kernel));
@@ -79,7 +79,7 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
   if (bias) {
     const auto b = model.constants.find(bias_name);
     if (b == model.constants.end() || b->second->floats.size() != static_cast<std::size_t>(conv.cout))
-      return missing("biais " + bias_name);
+      return missing("bias " + bias_name);
     conv.bias = b->second->floats;
   } else if (model.constants.contains(bias_name)) {
     return missing(bias_name + ": unexpected bias");
@@ -357,8 +357,8 @@ const char* conv_op_problem(const GmflowBackbone& b, const GmflowOp& op) {
   const GmflowConv& c = b.convs[static_cast<std::size_t>(op.conv)];
   const GmflowTensor& in = b.tensors[static_cast<std::size_t>(op.in.tensor)];
   const GmflowTensor& out = b.tensors[static_cast<std::size_t>(op.out)];
-  if (!weights_fit(c)) return "poids";
-  if (op.stride != 1 && op.stride != 2) return "pas";
+  if (!weights_fit(c)) return "weights";
+  if (op.stride != 1 && op.stride != 2) return "stride";
   if (out.level != in.level + (op.stride == 2 ? 1 : 0) || out.channels != c.cout)
     return "output size or channels";
   if (c.cout % 16 != 0 || c.cout > kGmflowMaxChannels) return "output channels (by 16, 128 at most)";
