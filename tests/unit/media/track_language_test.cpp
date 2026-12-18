@@ -1,4 +1,4 @@
-// La langue lue dans le titre d'une piste sans balise, et son effet sur le choix des pistes.
+// The language read in the title of an untagged track, and its effect on track choice.
 #include "media/track_language.h"
 
 #include <vector>
@@ -38,7 +38,7 @@ TEST_CASE("titre : les sigles et les noms de langue", "[media][language]") {
 
 TEST_CASE("titre : la première langue nommée, pas les mots ambigus", "[media][language]") {
   CHECK(language_from_title("Japanese [English subs]") == "jpn");
-  CHECK(language_from_title("Sous-titres en français") == "fre");  // « en » ne compte pas
+  CHECK(language_from_title("Sous-titres en français") == "fre");  // "en" does not count
   CHECK(language_from_title("Commentaires") == "");
   CHECK(language_from_title("Signs").empty());
   CHECK(language_from_title("").empty());
@@ -71,8 +71,8 @@ TEST_CASE("choix : les pistes sans balise suivent leur titre", "[media][language
   CHECK(english.subtitle == 5);
 }
 
-// A14-05 : sur une piste audio, « VOSTFR » et « VOSTA » disent la version originale, pas le français ni
-// l'anglais ; sur une piste de sous-titres, ils gardent leur sens.
+// On an audio track, "VOSTFR" and "VOSTA" mean the original version, not French or English; on a subtitle
+// track, they keep their meaning.
 TEST_CASE("langue : « VOSTFR » sur une piste audio ne la dit pas française", "[media][language]") {
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTFR")).empty());
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTA")).empty());

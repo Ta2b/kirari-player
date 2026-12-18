@@ -1,5 +1,5 @@
-// Le rythme d'un plan (shot_rhythm.h) : par blocs de la grille, la part qui change d'une image à l'autre et
-// le grain de ce qui ne bouge pas, puis les moyennes du plan.
+// A shot's rhythm (shot_rhythm.h): by blocks of the grid, the share that changes from one image to the next
+// and the grain of what does not move, then the shot's averages.
 #include "media/shot_rhythm.h"
 
 #include <algorithm>
@@ -10,8 +10,8 @@ namespace kirari::media {
 
 namespace {
 
-// Un bloc de la paire : son écart moyen |b − a| et sa luma moyenne la plus haute des deux images, en codes
-// 8 bits.
+// A block of the pair: its average difference |b − a| and its higher average luma of the two images, in 8-bit
+// codes.
 struct BlockCodes {
   double change = 0.0;
   double light = 0.0;
@@ -51,7 +51,7 @@ std::optional<RhythmPair> rhythm_pair_of(std::span<const float> previous, std::s
   for (int by = 0; by < rows; ++by) {
     for (int bx = 0; bx < cols; ++bx) {
       const BlockCodes block = block_codes(previous, luma, width, height, bx, by);
-      if (block.light < rhythm::kBlackCodes) continue;  // noir des deux côtés : bandes, fondu
+      if (block.light < rhythm::kBlackCodes) continue;  // black on both sides: bars, fade
       ++blocks;
       if (block.change >= rhythm::kMoveCodes) {
         ++moving;
@@ -61,7 +61,7 @@ std::optional<RhythmPair> rhythm_pair_of(std::span<const float> previous, std::s
     }
   }
   RhythmPair pair;
-  if (blocks == 0) return pair;  // une paire toute noire : rien ne bouge, aucun grain
+  if (blocks == 0) return pair;  // an all-black pair: nothing moves, no grain
   pair.changed = static_cast<float>(moving) / static_cast<float>(blocks);
   const int still = blocks - moving;
   pair.grain = still > 0 ? static_cast<float>(grain / still) : 0.0F;
@@ -79,7 +79,7 @@ bool strong_pair(const RhythmPair& pair) {
 float drawing_cadence(const ShotRhythm& rhythm) {
   if (rhythm.pairs == 0) return 0.0F;
   const std::uint32_t drawn = rhythm.pairs - std::min(rhythm.held, rhythm.pairs);
-  // Aucun dessin nouveau sur tout le plan (un plan fixe) : autant d'images que de paires pour un dessin.
+  // No new drawing over the whole shot (a still shot): as many images as pairs per drawing.
   return static_cast<float>(rhythm.pairs) / static_cast<float>(std::max<std::uint32_t>(drawn, 1));
 }
 

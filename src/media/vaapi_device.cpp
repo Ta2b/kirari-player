@@ -1,5 +1,5 @@
-// VA-API sous Linux (hw_device.h, open_vaapi_device) : le premier nœud de rendu dont le pilote décode le
-// codec, l'iGPU Intel en tête quand il est préféré.
+// VA-API under Linux (hw_device.h, open_vaapi_device): the first render node whose driver decodes the codec,
+// the Intel iGPU first when it is preferred.
 #include <algorithm>
 #include <filesystem>
 #include <format>
@@ -35,7 +35,7 @@ std::string read_line(const std::filesystem::path& file) {
   return line;
 }
 
-// Les nœuds de rendu dans l'ordre du noyau ; l'iGPU Intel est toujours 0000:00:02.0.
+// Render nodes in kernel order; the Intel iGPU is always 0000:00:02.0.
 std::vector<RenderNode> render_nodes() {
   std::vector<RenderNode> nodes;
   std::error_code ec;
@@ -68,8 +68,8 @@ std::vector<VAProfile> profiles_of(AVCodecID codec) {
   }
 }
 
-// Le pilote du nœud a-t-il un point d'entrée de décodage (VLD) pour un profil du codec ? Un
-// codec hors de la table est laissé à FFmpeg, qui retombe en logiciel au besoin.
+// Does the node's driver have a decode entry point (VLD) for a profile of the codec? A codec outside the
+// table is left to FFmpeg, which falls back to software if needed.
 bool decodes(VADisplay display, AVCodecID codec) {
   const std::vector<VAProfile> wanted = profiles_of(codec);
   if (wanted.empty()) return true;

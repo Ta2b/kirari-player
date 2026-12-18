@@ -13,7 +13,7 @@ using kirari::media::PacketQueueLimits;
 
 namespace {
 
-// 20 ms sans données : footprint kPacketOverhead.
+// 20 ms without data: footprint kPacketOverhead.
 Packet audio(std::int64_t pts_us) {
   return Packet{.track = 1, .pts_us = pts_us, .duration_us = 20'000};
 }
@@ -42,18 +42,18 @@ TEST_CASE("PacketQueue : bornée en durée, réveille le producteur une fois", "
   PacketQueue& q = **queue;
   CHECK(q.try_push(audio(0)));
   CHECK(q.try_pop().has_value());
-  CHECK(wakeups == 0);  // aucun refus : personne n'attend
+  CHECK(wakeups == 0);  // no refusal: nobody waits
 
   CHECK(q.try_push(audio(20'000)));
   CHECK(q.try_push(audio(40'000)));
-  CHECK(q.try_push(audio(60'000)));  // 60 ms tout juste
+  CHECK(q.try_push(audio(60'000)));  // exactly 60 ms
   CHECK(q.duration_us() == 60'000);
   CHECK_FALSE(q.try_push(audio(80'000)));
   CHECK_FALSE(q.try_push(audio(80'000)));
   CHECK(q.size() == 3);
   auto first = q.try_pop();
   REQUIRE(first);
-  CHECK(first->pts_us == 20'000);  // ordre d'arrivée
+  CHECK(first->pts_us == 20'000);  // arrival order
   CHECK(wakeups == 1);
   CHECK(q.duration_us() == 40'000);
   CHECK(q.try_pop()->pts_us == 40'000);
@@ -65,7 +65,7 @@ TEST_CASE("PacketQueue : bornée en durée, réveille le producteur une fois", "
 }
 
 TEST_CASE("PacketQueue : bornée en octets, une durée inconnue ne compte pas", "[media][packet]") {
-  // Sous-titres : sans borne de durée, des centaines d'évènements au même instant.
+  // Subtitles: no duration bound, hundreds of events at the same instant.
   auto queue =
       PacketQueue::create({.max_duration_us = std::nullopt, .max_bytes = 4 * kPacketOverhead}, [] {});
   REQUIRE(queue);
@@ -88,7 +88,7 @@ TEST_CASE("PacketQueue : une file vide accepte toujours un paquet", "[media][pac
   auto queue = PacketQueue::create({.max_duration_us = 20'000, .max_bytes = kMinQueueBytes}, [] {});
   REQUIRE(queue);
   PacketQueue& q = **queue;
-  CHECK(q.try_push(Packet{.duration_us = 5'000'000}));  // plus long que la borne
+  CHECK(q.try_push(Packet{.duration_us = 5'000'000}));  // longer than the bound
   CHECK_FALSE(q.try_push(audio(0)));
   CHECK(q.try_pop().has_value());
   CHECK(q.try_push(audio(0)));
@@ -99,7 +99,7 @@ TEST_CASE("Packet : un paquet vide ne pèse que son surcoût", "[media][packet]"
   CHECK(Packet{}.footprint() == kPacketOverhead);
 }
 
-// C14-01 : après un seek exact, l'audio qui finit bien avant la cible n'est pas livré.
+// After an exact seek, audio that ends well before the target is not delivered.
 TEST_CASE("audio_before_preroll : seul l'audio qui finit plus d'une seconde avant la cible est écarté",
           "[media][packet]") {
   using kirari::media::audio_before_preroll;
@@ -111,10 +111,10 @@ TEST_CASE("audio_before_preroll : seul l'audio qui finit plus d'une seconde avan
     return p;
   };
   constexpr std::int64_t kTarget = 25'000'000;
-  CHECK_FALSE(audio_before_preroll(packet(0, 1000), std::nullopt));  // pas de seek exact
+  CHECK_FALSE(audio_before_preroll(packet(0, 1000), std::nullopt));  // no exact seek
   CHECK(audio_before_preroll(packet(0, 1000), kTarget));
   CHECK(audio_before_preroll(packet(kTarget - kAudioPrerollUs - 20'000, 10'000), kTarget));
-  CHECK_FALSE(audio_before_preroll(packet(kTarget - kAudioPrerollUs, 10'000), kTarget));  // pré-roulement
+  CHECK_FALSE(audio_before_preroll(packet(kTarget - kAudioPrerollUs, 10'000), kTarget));  // pre-roll
   CHECK_FALSE(audio_before_preroll(packet(kTarget - 500'000, 10'000), kTarget));
-  CHECK_FALSE(audio_before_preroll(packet(kirari::kNoPts, 10'000), kTarget));  // sans horodatage : livré
+  CHECK_FALSE(audio_before_preroll(packet(kirari::kNoPts, 10'000), kTarget));  // untimed: delivered
 }

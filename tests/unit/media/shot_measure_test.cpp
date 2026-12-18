@@ -1,6 +1,6 @@
-// La pré-analyse des plans au-delà de la découpe (audit 42) : la mesure d'une image décodée (formats,
-// matrices, plages, transferts), les décisions de saut et de rythme de l'analyse, la chronologie qui garde la
-// part non recouverte d'un voisin, le limiteur de flashs sur une source PQ, et le cache par variante.
+// The shot pre-analysis beyond cutting: the measurement of a decoded image (formats, matrices, ranges,
+// transfers), the analysis's jump and pace decisions, the timeline that keeps a neighbor's uncovered part,
+// the flash limiter on a PQ source, and the per-variant cache.
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -37,7 +37,7 @@ using Catch::Approx;
 
 namespace {
 
-// Les codes Y'CbCr d'une couleur R'G'B' (0 à 1) dans une matrice et une plage, à `bits` bits.
+// The Y'CbCr codes of an R'G'B' color (0 to 1) in a matrix and a range, at `bits` bits.
 struct Codes {
   int y = 0, cb = 0, cr = 0;
 };
@@ -54,7 +54,7 @@ Codes codes_of(std::array<double, 3> rgb, double kr, double kb, bool full, int b
           .cr = static_cast<int>(std::lround((128.0 + (cr * c_range)) * scale))};
 }
 
-// Une image hôte uniforme de 256 × 144 au format planaire `format` (8 à 16 bits), ou NV12.
+// A uniform 256 × 144 host image in planar format `format` (8 to 16 bits), or NV12.
 FramePtr uniform(AVPixelFormat format, int bits, Codes c) {
   FramePtr f(av_frame_alloc());
   f->width = 256;
@@ -94,8 +94,8 @@ ShotFrame measured(AVPixelFormat format, int bits, Codes c, kirari::ColorInfo co
 
 }  // namespace
 
-// C42-11 : la mesure de l'hôte et le noyau GPU partagent un contrat ; chaque format que l'analyse lit (NV12,
-// 4:2:0 8 et 10 bits, P016 d'un 12 bits, 4:4:4 16 bits) rend le même gris.
+// The host measurement and the GPU kernel share a contract; each format the analysis reads (NV12, 4:2:0 8 and
+// 10 bits, P016 from a 12-bit source, 4:4:4 16 bits) returns the same gray.
 TEST_CASE("plans : chaque format décodé mesure le même gris", "[media][shots]") {
   struct Case {
     AVPixelFormat format;
@@ -118,11 +118,11 @@ TEST_CASE("plans : chaque format décodé mesure le même gris", "[media][shots]
       measured(c.format, c.bits, codes_of({0.5, 0.5, 0.5}, 0.2126, 0.0722, false, c.bits), {}, c.full_host);
   CHECK(f.mean == Approx(0.5).margin(0.01));
   CHECK(f.chroma < 0.01F);
-  // 0,5 en gamma 2,4 au blanc de 203 cd/m².
+  // 0.5 in gamma 2.4 at a white of 203 cd/m².
   CHECK(f.light.apl_nits == Approx(203.0 * std::pow(0.5, 2.4)).epsilon(0.03));
 }
 
-// C42-11 : la matrice et la plage de la source sont suivies : un rouge pur reste un rouge pur.
+// The source's matrix and range are followed: a pure red stays a pure red.
 TEST_CASE("plans : la mesure suit la matrice et la plage de la source", "[media][shots]") {
   struct Case {
     kirari::ColorMatrix matrix;
@@ -138,14 +138,14 @@ TEST_CASE("plans : la mesure suit la matrice et la plage de la source", "[media]
                                 .range = c.full ? kirari::ColorRange::Full : kirari::ColorRange::Limited};
   const ShotFrame red =
       measured(AV_PIX_FMT_YUV420P10LE, 10, codes_of({1.0, 0.0, 0.0}, c.kr, c.kb, c.full, 10), color);
-  CHECK(red.chroma == Approx(1.0).margin(0.02));  // max − min des canaux : 1 pour un rouge pur
+  CHECK(red.chroma == Approx(1.0).margin(0.02));  // max − min of the channels: 1 for a pure red
   CHECK(red.blue < 0.02F);
   const ShotFrame gray =
       measured(AV_PIX_FMT_YUV420P10LE, 10, codes_of({0.5, 0.5, 0.5}, c.kr, c.kb, c.full, 10), color);
   CHECK(gray.mean == Approx(0.5).margin(0.01));
 }
 
-// C42-11 : une source PQ se mesure en ST 2084, pas en gamma.
+// A PQ source is measured in ST 2084, not in gamma.
 TEST_CASE("plans : une source PQ se mesure en ST 2084", "[media][shots]") {
   const kirari::ColorInfo pq{.matrix = kirari::ColorMatrix::Bt2020Ncl, .transfer = kirari::Transfer::Pq};
   const ShotFrame f =
@@ -154,26 +154,26 @@ TEST_CASE("plans : une source PQ se mesure en ST 2084", "[media][shots]") {
   CHECK(f.light.apl_nits == Approx(kirari::kernels::ref::pq_eotf(0.5F)).epsilon(0.03));
 }
 
-// C42-04 : le limiteur de flashs lit les zones d'une source PQ par ST 2084. En gamma 2,4, une zone claire de
-// PQ 0,58 contre un reste à 0,38 (201,7 et 26,0 cd/m² vrais) donnait 134 et 48,6.
+// The flash limiter reads the zones of a PQ source through ST 2084. In gamma 2.4, a bright zone of PQ 0.58
+// against the rest at 0.38 (201.7 and 26.0 true cd/m²) gave 134 and 48.6.
 TEST_CASE("plans : les zones d'une source PQ gardent leur écart réel (C42-04)", "[media][shots]") {
   ShotFrame frame;
   frame.transfer = kirari::kernels::FrameTransfer::Pq;
   frame.grid.fill(0.38F);
-  frame.grid.at(0) = frame.grid.at(1) = frame.grid.at(4) = frame.grid.at(5) = 0.58F;  // un quart clair
+  frame.grid.at(0) = frame.grid.at(1) = frame.grid.at(4) = frame.grid.at(5) = 0.58F;  // a bright quarter
   const float bright = kirari::kernels::ref::pq_eotf(0.58F);
   const float dark = kirari::kernels::ref::pq_eotf(0.38F);
   frame.light.apl_nits = (bright + (3.0F * dark)) / 4.0F;
   const auto zones = zone_nits_of(frame);
   CHECK(zones.at(0) == Approx(bright).epsilon(0.01));
   CHECK(zones.at(15) == Approx(dark).epsilon(0.01));
-  // Une source SDR garde le gamma 2,4.
+  // An SDR source keeps gamma 2.4.
   frame.transfer = kirari::kernels::FrameTransfer::Sdr;
   const auto sdr = zone_nits_of(frame);
   CHECK(sdr.at(0) / sdr.at(15) == Approx(std::pow(0.58 / 0.38, 2.4)).epsilon(0.01));
 }
 
-// C42-03 : un plan entier qui ne recouvre qu'une part d'un voisin connu lui laisse le reste.
+// A whole shot that only covers part of a known neighbor leaves it the rest.
 TEST_CASE("plans : un plan entier ne fait pas de trou chez son voisin (C42-03)", "[media][shots]") {
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 0, .end_us = 90'000'000});
@@ -184,7 +184,7 @@ TEST_CASE("plans : un plan entier ne fait pas de trou chez son voisin (C42-03)",
   CHECK_FALSE(timeline.at(170'000'000)->cut_before);
   CHECK(timeline.end_us() == 200'000'000);
   CHECK(timeline.first_gap_us() == 200'000'000);
-  // Un plan entier au milieu d'un voisin plus long : les deux bouts restent.
+  // A whole shot in the middle of a longer neighbor: both ends remain.
   ShotTimeline middle;
   middle.add(Shot{.start_us = 0, .end_us = 100'000'000});
   middle.add(Shot{.start_us = 40'000'000, .end_us = 60'000'000});
@@ -195,8 +195,8 @@ TEST_CASE("plans : un plan entier ne fait pas de trou chez son voisin (C42-03)",
   CHECK(middle.first_gap_us() == 100'000'000);
 }
 
-// C42-09 : une séquence de flashs qui s'allonge ne change pas la version des plans, et les plans sont
-// partagés tant qu'ils ne changent pas.
+// A flash sequence that grows longer does not change the shots' version, and the shots are shared as long as
+// they do not change.
 TEST_CASE("plans : les flashs ne font pas recopier les plans (C42-09)", "[media][shots]") {
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 0, .end_us = 1'000'000});
@@ -211,55 +211,55 @@ TEST_CASE("plans : les flashs ne font pas recopier les plans (C42-09)", "[media]
   timeline.add(Shot{.start_us = 1'000'000, .end_us = 2'000'000});
   CHECK(timeline.shots_version() != shots);
   REQUIRE(timeline.shots_snapshot()->size() == 2);
-  CHECK(snapshot->size() == 1);  // l'ancien instantané ne bouge pas sous son lecteur
+  CHECK(snapshot->size() == 1);  // the old snapshot does not move under its reader
 }
 
-// C42-11 : où l'analyse repart après un saut de la lecture.
+// Where the analysis starts again after a playback jump.
 TEST_CASE("plans : le départ d'une analyse après un saut", "[media][shots]") {
   constexpr std::int64_t kSkip = 5'000'000;
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 0, .end_us = 60'000'000});
   timeline.add(Shot{.start_us = 60'000'000, .end_us = 120'000'000});
-  // Une cible inconnue : l'analyse part d'elle.
+  // An unknown target: the analysis starts from it.
   CHECK(restart_for_seek(timeline, 200'000'000, 120'000'000, 600'000'000, kSkip) == 200'000'000);
-  // Une cible connue devant l'analyse : elle part du bout de la zone connue.
+  // A known target ahead of the analysis: it starts from the end of the known zone.
   CHECK(restart_for_seek(timeline, 30'000'000, 10'000'000, 600'000'000, kSkip) == 120'000'000);
-  // Une cible connue derrière l'analyse : elle continue.
+  // A known target behind the analysis: it continues.
   CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 125'000'000, 600'000'000, kSkip));
-  // Connue jusqu'à la fin du fichier : rien.
+  // Known up to the end of the file: nothing.
   CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 10'000'000, 120'200'000, kSkip));
-  // À moins de skip_known_us du bout connu : l'analyse part de la cible.
+  // Within skip_known_us of the known end: the analysis starts from the target.
   CHECK(restart_for_seek(timeline, 117'000'000, 10'000'000, 600'000'000, kSkip) == 117'000'000);
-  // Une seconde zone connue, plus loin, où l'analyse se trouve : un saut dans la première la fait revenir
-  // combler le trou entre les deux, que la lecture traversera.
+  // A second known zone, further on, where the analysis is: a jump into the first one makes it come back to
+  // fill the gap between the two, which playback will cross.
   timeline.add(Shot{.start_us = 200'000'000, .end_us = 260'000'000});
   CHECK(restart_for_seek(timeline, 30'000'000, 260'000'000, 600'000'000, kSkip) == 120'000'000);
 }
 
-// C42-01 : à pleine vitesse jusqu'à l'avance libre, puis au rythme demandé ; de même derrière la lecture.
+// At full speed up to the free lead, then at the requested pace; likewise behind playback.
 TEST_CASE("plans : le rythme de l'analyse au-delà de son avance libre (C42-01)", "[media][shots]") {
   ProbePace pace(4.0, 20'000'000);
-  // Avance courte : jamais d'attente, même 100 s de vidéo décodées en une seconde.
+  // Short lead: never a wait, even 100 s of video decoded in one second.
   CHECK(pace.delay_us(0, 0, 0) == 0);
   CHECK(pace.delay_us(10'000'000, 10'000'000, 100'000) == 0);
-  // La dernière image sous 20 s d'avance pose l'ancre ; au-delà, quatre fois le temps réel.
+  // The last image under 20 s of lead sets the anchor; beyond, four times real time.
   CHECK(pace.delay_us(25'000'000, 19'999'999, 1'000'000) == 0);
-  CHECK(pace.delay_us(29'000'000, 29'000'000, 1'000'000) == 1'000'000);  // 4 s de vidéo : 1 s
+  CHECK(pace.delay_us(29'000'000, 29'000'000, 1'000'000) == 1'000'000);  // 4 s of video: 1 s
   CHECK(pace.delay_us(29'000'000, 29'000'000, 1'600'000) == 400'000);
-  CHECK(pace.delay_us(29'000'000, 29'000'000, 2'500'000) == 0);  // en retard sur le rythme : continuer
-  // Un saut en arrière : le rythme repart de la nouvelle image.
+  CHECK(pace.delay_us(29'000'000, 29'000'000, 2'500'000) == 0);  // behind the pace: continue
+  // A backward jump: the pace starts again from the new image.
   CHECK(pace.delay_us(5'000'000, 25'000'000, 3'000'000) == 0);
-  // Un trou comblé loin derrière la lecture : au rythme aussi.
+  // A gap filled far behind playback: at the pace too.
   ProbePace behind(4.0, 20'000'000);
   CHECK(behind.delay_us(0, -600'000'000, 0) == 0);
   CHECK(behind.delay_us(8'000'000, -592'000'000, 0) == 2'000'000);
-  // Sans rythme (0) : jamais d'attente.
+  // Without a pace (0): never a wait.
   ProbePace free(0.0, 20'000'000);
   CHECK(free.delay_us(0, 100'000'000, 0) == 0);
   CHECK(free.delay_us(100'000'000, 100'000'000, 0) == 0);
 }
 
-// C42-05 : chaque variante (écran d'un autre pic, visages) a son fichier : l'une n'efface pas l'autre.
+// Each variant (screen with another peak, faces) has its own file: one does not erase the other.
 TEST_CASE("plans : le cache garde une variante par fichier (C42-05)", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-variant-test";
   std::filesystem::remove_all(dir);
@@ -278,8 +278,8 @@ TEST_CASE("plans : le cache garde une variante par fichier (C42-05)", "[media][s
   std::filesystem::remove_all(dir);
 }
 
-// C42-06 : la destruction n'attend que la fin de l'analyse ; l'écriture du cache (on_stop) finit sur son
-// thread, confié à abandon, sans retenir la fenêtre.
+// Destruction only waits for the end of the analysis; writing the cache (on_stop) finishes on its thread,
+// handed to abandon, without holding up the window.
 TEST_CASE("plans : la fermeture n'attend pas l'écriture du cache (C42-06)", "[media][shots]") {
   auto writing = std::make_shared<std::atomic<bool>>(false);
   std::jthread abandoned;
@@ -305,9 +305,8 @@ TEST_CASE("plans : la fermeture n'attend pas l'écriture du cache (C42-06)", "[m
   CHECK(abandoned_stopped());
 }
 
-// C42-02 : une zone connue sautée une première fois l'est encore quand l'analyse y revient en comblant un
-// trou plus bas. Avant, le garde du premier saut la faisait décoder en entier (ses plans prenaient de
-// nouveaux numéros).
+// A known zone skipped a first time is still skipped when the analysis comes back to it while filling a gap
+// lower down. Before, the guard of the first jump made it decode whole (its shots took new numbers).
 TEST_CASE("plans : une zone connue reste sautée au second passage (C42-02)", "[media][shots]") {
   const std::filesystem::path clip = kirari::media::test::require_clip(kirari::media::test::shots_clip());
   const auto whole = std::make_shared<ShotTimeline>();
@@ -318,8 +317,8 @@ TEST_CASE("plans : une zone connue reste sautée au second passage (C42-02)", "[
     REQUIRE(probe->finished());
     REQUIRE_FALSE(probe->failure());
   }
-  // Connue : [0 ; 6 s) et [18 s ; fin). L'analyse part de 18 s (une reprise), saute à la fin, puis comble le
-  // trou de 6 à 18 s et retrouve la zone connue.
+  // Known: [0; 6 s) and [18 s; end). The analysis starts from 18 s (a resume), jumps to the end, then fills
+  // the gap from 6 to 18 s and finds the known zone again.
   const auto known = std::make_shared<ShotTimeline>();
   for (const Shot& shot : whole->shots())
     if (shot.start_us < 5'000'000 || shot.start_us > 17'000'000) known->add(shot);

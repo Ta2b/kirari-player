@@ -1,5 +1,5 @@
-// La découpe en plans (shot_cutter.h) : la distance entre deux images, un seuil qui suit le mouvement récent,
-// les éclairs et les plans trop courts fondus dans un voisin, les fondus suivis image par image.
+// Shot cutting (shot_cutter.h): the distance between two images, a threshold that follows recent motion,
+// flashes and too-short shots merged into a neighbor, fades followed image by image.
 #include "media/shot_cutter.h"
 
 #include <algorithm>
@@ -15,58 +15,57 @@ namespace {
 
 // --- Seuils ---
 
-// Seuils mesurés sur la vidéo de calibration et des épisodes d'anime : une coupe franche dépasse 0,35,
-// un panoramique rapide reste sous 0,2 d'une image à l'autre. Le seuil monte avec le mouvement récent
-// (2,5 fois la médiane des dernières distances), sans dépasser 0,6.
+// Thresholds measured on the calibration video and anime episodes: a hard cut exceeds 0.35, a fast pan stays
+// under 0.2 from one image to the next. The threshold rises with recent motion (2.5 times the median of the
+// last distances), without exceeding 0.6.
 //
-// La médiane ne compte que les distances entre dessins distincts (A42-01) : en animation tenue sur deux ou
-// trois images, deux distances sur trois sont presque nulles : la médiane de toutes vaudrait 0 et chaque
-// dessin d'un panoramique ouvrirait un plan (24 plans sur 96 images). Elle oublie aussi un mouvement vieux de
-// plus d'une seconde et demie : un plan fixe ne garde pas le seuil du panoramique d'avant.
+// The median only counts the distances between distinct drawings: in animation held on twos or threes, two
+// distances out of three are almost zero: the median of all would be 0 and each drawing of a pan would open a
+// shot (24 shots out of 96 images). It also forgets a motion older than a second and a half: a still shot
+// does not keep the threshold of the pan before it.
 constexpr float kCutBase = 0.28F;
 constexpr float kCutCap = 0.6F;
 constexpr float kCutMotion = 2.5F;
 constexpr std::size_t kRecent = 24;
 constexpr std::int64_t kRecentUs = 1'500'000;
-// La tendance du mouvement (l'idée de TransitionDetection de SVFI, reprise sans son code) : une droite sur
-// les kTrendPairs dernières distances entre dessins distincts, prolongée d'un pas. La médiane de vingt-quatre
-// distances suit mal une scène qui s'emballe : elle ne monte qu'après douze dessins rapides, et chaque
-// dessin plus vif d'un combat ouvrirait un plan en attendant (Re:Zero S4E18, 17:10). Le seuil prend la plus
-// haute des deux ; les sauts des coupes n'entrent pas dans la droite, qui sinon monterait juste après chaque
-// coupe et cacherait la suivante. La tendance ne compte que pour kTrendMotion fois : à 2,5, comme la médiane,
-// elle cache dix coupes nettes sur vingt-six extraits (saut 0,330 sous un seuil de 0,446, Chainsaw Man).
+// The motion trend (the idea of SVFI's TransitionDetection, taken without its code): a line through the last
+// kTrendPairs distances between distinct drawings, extended one step. The median of twenty-four distances
+// follows a scene that speeds up badly: it only rises after twelve fast drawings, and each livelier drawing
+// of a fight would open a shot in the meantime (Re:Zero S4E18, 17:10). The threshold takes the higher of the
+// two; the jumps of cuts do not enter the line, which would otherwise rise right after each cut and hide the
+// next one. The trend only counts for kTrendMotion times: at 2.5, like the median, it hides ten clean cuts
+// out of twenty-six clips (jump 0.330 under a threshold of 0.446, Chainsaw Man).
 constexpr std::size_t kTrendPairs = 8;
 constexpr float kTrendMotion = 2.0F;
 constexpr std::size_t kTrendMin = 4;
-constexpr float kHeldDrawing = 0.02F;  // sous cette distance, le même dessin tenu
-// Une image noire et unie : ses seize zones à moins de kBlankZones l'une de l'autre, et 99 % de ses points
-// sous kBlankDark. Après elle, la première image qui ne l'est plus ouvre un plan dès qu'elle s'en écarte d'un
-// dessin (l'idée de SVFI, reprise sans son code) : sinon un fondu au noir suivi d'un fondu d'ouverture
-// resterait un seul plan, que le grade étirerait d'une scène à l'autre. Le blanc uni n'en est pas : c'est
-// l'éclair d'un impact, et l'image d'après, encore dans l'éclair, ouvrirait un faux plan (Re:Zero, 717).
+constexpr float kHeldDrawing = 0.02F;  // under this distance, the same drawing held
+// A black, uniform image: its sixteen zones within kBlankZones of each other, and 99% of its points under
+// kBlankDark. After it, the first image that is no longer one opens a shot as soon as it moves away from it
+// by one drawing (SVFI's idea, taken without its code): otherwise a fade to black followed by a fade in would
+// stay a single shot, which the grade would stretch from one scene to the other. Uniform white is not one: it
+// is the flash of an impact, and the image after, still in the flash, would open a false shot (Re:Zero, 717).
 constexpr float kBlankZones = 0.03F;
 constexpr float kBlankDark = 0.1F;
-// Un éclair dure au plus trois images (A42-02) : tenu deux images en animation sur deux, il ouvrirait sinon
-// un plan à l'entrée et un autre à la sortie.
+// A flash lasts three images at most: held two images in animation on twos, it would otherwise open a shot on
+// entry and another on exit.
 constexpr std::size_t kFlashFrames = 3;
-// Un plan dure au moins kMinShotUs (quatre images à 24 i/s) : une rafale d'effets (un éclair qui s'ouvre en
-// blanc, une explosion découpée en trois dessins) ouvrirait un plan à chaque dessin, à une ou deux images
-// d'écart (Re:Zero : 170 et 172 avant la vraie coupe de 173, 718, 720, 722 avant celle de 723). D'un plan
-// plus court, seule la plus forte de ses deux coupes reste ; à égalité, la seconde, qui suit la fin de
-// l'effet.
+// A shot lasts at least kMinShotUs (four images at 24 fps): a burst of effects (a flash that opens in white,
+// an explosion cut into three drawings) would open a shot at each drawing, one or two images apart (Re:Zero:
+// 170 and 172 before the real cut at 173, 718, 720, 722 before the one at 723). Of a shorter shot, only the
+// stronger of its two cuts remains; on a tie, the second, which follows the end of the effect.
 constexpr std::int64_t kMinShotUs = 160'000;
 
-// Les bords d'un plan gardés pour juger un fondu : le sixième du plan, au plus deux secondes à 24 i/s.
+// The edges of a shot kept to judge a fade: a sixth of the shot, at most two seconds at 24 fps.
 constexpr std::size_t kEdgeKept = 48;
-// Un plan dont la luminance moyenne change de plus de 0,08 entre son début et sa fin (sur au moins une
-// seconde à 24 images par seconde) est suivi image par image.
+// A shot whose average luminance changes by more than 0.08 between its start and its end (over at least one
+// second at 24 frames per second) is followed image by image.
 constexpr float kFadeDelta = 0.08F;
 constexpr std::size_t kFadeFrames = 12;
 
-// 70 % du blanc en lumière, en luma gamma 2,4 : le seuil des grands aplats clairs du grade.
+// 70% of white in light, in gamma 2.4 luma: the threshold of the grade's large bright flat areas.
 const float kLitLuma = std::pow(0.7F, 1.0F / 2.4F);
 
-// --- Centiles, médiane, tendance ---
+// --- Percentiles, median, trend ---
 
 float percentile(const std::array<float, kShotBins>& histogram, float share) {
   float seen = 0.0F;
@@ -81,7 +80,7 @@ float percentile(const std::array<float, kShotBins>& histogram, float share) {
   return 1.0F;
 }
 
-// La part de l'histogramme sous (below) ou au-dessus de (!below) la luminance at, cases coupées comprises.
+// The share of the histogram below (below) or above (!below) luminance at, split bins included.
 float share_beyond(const std::array<float, kShotBins>& histogram, float at, bool below) {
   float sum = 0.0F;
   for (int i = 0; i < kShotBins; ++i) {
@@ -100,10 +99,10 @@ float median(std::vector<float> values) {
   return *mid;
 }
 
-// La distance que la tendance des distances values (dans l'ordre) prévoit au pas suivant, au moins 0. La
-// droite est celle de Theil-Sen (pente médiane des paires, niveau médian) et non celle des moindres carrés :
-// un seul dessin vif au bout de sept calmes fait monter la droite des moindres carrés à 0,15 et cache la
-// coupe qui le suit (Re:Zero, 649 et 652).
+// The distance the trend of the distances values (in order) predicts at the next step, at least 0. The line
+// is Theil-Sen's (median slope of the pairs, median level) and not least squares: a single lively drawing
+// after seven calm ones raises the least-squares line to 0.15 and hides the cut that follows it (Re:Zero, 649
+// and 652).
 float trend(const std::vector<float>& values) {
   std::vector<float> slopes;
   slopes.reserve(values.size() * values.size() / 2);
@@ -120,7 +119,7 @@ float trend(const std::vector<float>& values) {
 
 }  // namespace
 
-// --- Mesures d'une image ---
+// --- Measurements of an image ---
 
 ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, float blue, float chroma) {
   return ShotStats{.mean = mean,
@@ -151,7 +150,7 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
                         .bright = stats.bright,
                         .highlights = stats.highlights,
                         .skin = stats.skin};
-  // I d'ICtCp en kLinearBins cases ramenées à kShotLumBins.
+  // ICtCp's I in kLinearBins bins brought back to kShotLumBins.
   static_assert(kernels::frame_stats::kLinearBins % kShotLumBins == 0);
   constexpr std::size_t kGroup = kernels::frame_stats::kLinearBins / kShotLumBins;
   for (std::size_t i = 0; i < stats.i_hist.size(); ++i)
@@ -161,14 +160,14 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
 
 namespace {
 
-// La lumière relative d'une luma encodée : seule la forme compte, zone_nits_of ramène la moyenne à l'APL
-// mesurée.
+// The relative light of an encoded luma: only the shape counts, zone_nits_of brings the average back to the
+// measured APL.
 float zone_light(float luma, kernels::FrameTransfer transfer) {
   switch (transfer) {
     case kernels::FrameTransfer::Pq:
       return kernels::ref::pq_eotf(luma);
     case kernels::FrameTransfer::Hlg:
-      return std::pow(kernels::ref::hlg_inverse_oetf(luma), 1.2F);  // OOTF à 1 000 cd/m², gamma 1,2
+      return std::pow(kernels::ref::hlg_inverse_oetf(luma), 1.2F);  // OOTF at 1,000 cd/m², gamma 1.2
     case kernels::FrameTransfer::Sdr:
       break;
   }
@@ -189,11 +188,11 @@ auto zone_nits_of(const ShotFrame& frame) -> decltype(frame.grid) {
   return light;
 }
 
-// --- Distance entre deux images ---
+// --- Distance between two images ---
 
 namespace {
 
-// Ce qui change entre deux images : la lumière (histogramme), sa place (grille), la couleur. De 0 à 1.
+// What changes between two images: the light (histogram), its place (grid), the color. From 0 to 1.
 struct Change {
   float light = 0.0F;
   float place = 0.0F;
@@ -208,8 +207,8 @@ Change change_between(const ShotFrame& a, const ShotFrame& b) {
   float grid = 0.0F;
   for (std::size_t i = 0; i < a.grid.size(); ++i) grid += std::abs(a.grid.at(i) - b.grid.at(i));
   grid /= static_cast<float>(a.grid.size());
-  // L'histogramme dit que la lumière a changé ; la grille, qu'elle a changé de place (deux plans de même
-  // luminosité, cadrés autrement) ; la couleur (P3.31), un champ-contrechamp de même luminosité.
+  // The histogram says the light changed; the grid, that it changed place (two shots of the same brightness,
+  // framed differently); the color, a shot-reverse-shot of the same brightness.
   const float colour = std::abs(a.blue - b.blue) + std::abs(a.chroma - b.chroma);
   return Change{.light = std::min(0.5F * histogram, 1.0F),
                 .place = std::min(2.5F * grid, 1.0F),
@@ -228,7 +227,7 @@ bool blank_frame(const ShotFrame& frame) {
   return percentile(frame.histogram, 0.995F) < kBlankDark;
 }
 
-// --- Sommes d'un plan ---
+// --- Sums of a shot ---
 
 void ShotCutter::Totals::add(const ShotFrame& f) {
   const ShotLight& l = f.light;
@@ -287,13 +286,13 @@ void ShotCutter::keep(const ShotFrame& frame) {
   if (tail_.size() > kEdgeKept) tail_.pop_front();
 }
 
-// --- Seuil de coupe ---
+// --- Cut threshold ---
 
 float ShotCutter::limit(std::int64_t pts_us) {
   while (!recent_.empty() && (recent_.size() > kRecent || recent_.front().pts_us < pts_us - kRecentUs))
     recent_.pop_front();
-  // Sans les sauts des coupes, les plus récentes à la fin : dans des plans fixes, le saut d'une coupe serait
-  // la seule distance et porterait le seuil au plafond, cachant la coupe suivante.
+  // Without the jumps of cuts, the most recent at the end: in still shots, a cut's jump would be the only
+  // distance and would bring the threshold to the ceiling, hiding the next cut.
   std::vector<float> drawn;
   drawn.reserve(recent_.size());
   for (const Motion& m : recent_)
@@ -305,16 +304,16 @@ float ShotCutter::limit(std::int64_t pts_us) {
   return std::min(std::max(kCutBase, moving), kCutCap);
 }
 
-// --- Découpe ---
+// --- Cutting ---
 
 std::optional<Shot> ShotCutter::push(const ShotFrame& frame) {
-  // Le plan d'avant sort dès que celui-ci dure assez pour ne plus s'y fondre.
-  // Un saut en attente peut encore finir ce plan à sa première image : la durée se compte jusque-là.
+  // The previous shot comes out as soon as this one lasts long enough not to merge into it. A pending jump
+  // can still end this shot at its first image: the duration counts up to there.
   const std::int64_t until = jumped_.empty() ? frame.pts_us : jumped_.front().pts_us;
   std::optional<Shot> out;
   if (held_ && totals_.count > 0 && until - start_us_ >= kMinShotUs) {
     out = std::exchange(held_, std::nullopt);
-    (void)advance(frame);  // held_ vide : une coupe de cette image y attendrait, sans rien rendre
+    (void)advance(frame);  // held_ empty: a cut at this image would wait there, without returning anything
   } else {
     out = advance(frame);
   }
@@ -327,18 +326,18 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
     anchor_ = frame;
     return std::nullopt;
   }
-  const ShotFrame anchor = *anchor_;  // copie : l'ancre change en route
+  const ShotFrame anchor = *anchor_;  // copy: the anchor changes along the way
   if (jumped_.empty()) return judge(anchor, frame);
-  // Un saut attend : l'image qui revient près de l'ancre en fait un éclair, gardé dans le plan sans servir
-  // de référence ; après kFlashFrames images sans retour, c'était une coupe, à la première image du saut.
+  // A jump waits: the image that comes back near the anchor makes it a flash, kept in the shot without
+  // serving as reference; after kFlashFrames images without return, it was a cut, at the jump's first image.
   if (frame_distance(anchor, frame) < std::min(0.5F * jump_, jump_limit_)) {
     for (const ShotFrame& f : jumped_) keep(f);
     jumped_.clear();
     return judge(anchor, frame);
   }
-  // Le départ d'un mouvement rapide (A42-01) : la lumière et la couleur n'ont pas changé, seule leur place,
-  // et le dessin suivant s'éloigne encore d'autant. Le saut suit alors la règle du mouvement récent, jugée
-  // sur le mouvement qui vient : sans cela, le premier dessin d'un panoramique en trois ouvrirait un plan.
+  // The start of a fast motion: the light and the color have not changed, only their place, and the next
+  // drawing moves away by as much again. The jump then follows the recent-motion rule, judged on the upcoming
+  // motion: without this, the first drawing of a pan on threes would open a shot.
   const float step = frame_distance(jumped_.back(), frame);
   jumped_.push_back(frame);
   if (jump_moves_ && step >= kHeldDrawing && jump_ <= kCutMotion * step) {
@@ -349,12 +348,12 @@ std::optional<Shot> ShotCutter::advance(const ShotFrame& frame) {
     anchor_ = frame;
     return std::nullopt;
   }
-  if (step >= kHeldDrawing) jump_moves_ = false;  // un autre dessin, trop proche : pas ce mouvement-là
+  if (step >= kHeldDrawing) jump_moves_ = false;  // another drawing, too close: not that motion
   if (jumped_.size() <= kFlashFrames) return std::nullopt;
   return confirm_jump();
 }
 
-// Le saut en attente est une coupe, à sa première image.
+// The pending jump is a cut, at its first image.
 std::optional<Shot> ShotCutter::confirm_jump() {
   const std::vector<ShotFrame> after = std::move(jumped_);
   jumped_.clear();
@@ -362,15 +361,15 @@ std::optional<Shot> ShotCutter::confirm_jump() {
   recent_.push_back({.pts_us = after.front().pts_us, .distance = jump_, .cut = true});
   keep(after.front());
   anchor_ = after.front();
-  // Les images d'après la coupe repassent une à une : aucune n'a pu ouvrir un autre plan en si peu d'images
-  // sans que la première coupe soit elle-même un éclair.
+  // The images after the cut go through again one by one: none could have opened another shot in so few
+  // images without the first cut being a flash itself.
   for (std::size_t i = 1; i < after.size(); ++i) {
     if (auto again = advance(after.at(i)); again && !closed) closed = again;
   }
   return closed;
 }
 
-// L'image face à l'ancre : dans le plan, ou mise en attente si elle saute plus loin que le seuil.
+// The image facing the anchor: in the shot, or put on hold if it jumps further than the threshold.
 std::optional<Shot> ShotCutter::judge(const ShotFrame& anchor, const ShotFrame& frame) {
   const Change change = change_between(anchor, frame);
   const float jump = change.distance();
@@ -390,11 +389,11 @@ std::optional<Shot> ShotCutter::judge(const ShotFrame& anchor, const ShotFrame& 
 }
 
 std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
-  // Un saut encore en attente à la fin (trois images au plus) reste dans le dernier plan.
+  // A jump still pending at the end (three images at most) stays in the last shot.
   for (const ShotFrame& f : jumped_) keep(f);
   jumped_.clear();
   std::vector<Shot> out;
-  // Un dernier plan trop court se fond dans celui d'avant.
+  // A last shot too short merges into the previous one.
   if (held_ && totals_.count > 0 && end_us - start_us_ < kMinShotUs) {
     held_->end_us = std::max(end_us, held_->start_us + 1);
     discard_shot();
@@ -409,13 +408,13 @@ std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
   return out;
 }
 
-// Une coupe confirmée à end_us, de saut jump. Le plan qui finit là attend la suite (held_) ; s'il est trop
-// court, il se fond dans le plan qui commence (sa coupe d'ouverture était la plus forte) ou dans celui
-// d'avant.
+// A cut confirmed at end_us, with jump jump. The shot that ends there waits for what follows (held_); if it
+// is too short, it merges into the shot that starts (its opening cut was the stronger) or into the previous
+// one.
 std::optional<Shot> ShotCutter::cut_at(std::int64_t end_us, float jump) {
   if (totals_.count > 0 && end_us - start_us_ < kMinShotUs) {
-    if (!held_ || jump < start_jump_) return std::nullopt;  // le plan continue : cette coupe s'efface
-    held_->end_us = end_us;  // la coupe d'ouverture s'efface : le plan court rejoint celui d'avant
+    if (!held_ || jump < start_jump_) return std::nullopt;  // the shot continues: this cut is erased
+    held_->end_us = end_us;  // the opening cut is erased: the short shot joins the previous one
     discard_shot();
     start_jump_ = jump;
     return std::nullopt;
@@ -428,17 +427,17 @@ std::optional<Shot> ShotCutter::cut_at(std::int64_t end_us, float jump) {
 
 void ShotCutter::discard_shot() {
   totals_ = {};
-  rhythm_ = {};  // un plan court fondu dans un voisin ne laisse pas ses paires au plan suivant
+  rhythm_ = {};  // a short shot merged into a neighbor does not leave its pairs to the next shot
   head_.clear();
   tail_.clear();
 }
 
-// --- Fermeture d'un plan ---
+// --- Closing a shot ---
 
-// B42-03 : la part du plan où la lumière change vraiment. Interpolé sur toute sa durée, un plan long fini par
-// un fondu au noir dériverait vers le noir dès son début. Le fondu commence après la dernière image de la fin
-// du plan (tail_) encore au niveau du début, et finit à la première image du début du plan (head_) déjà au
-// niveau de la fin. Non vu dans ces images gardées (un fondu plus long qu'elles) : tout le plan.
+// The part of the shot where the light really changes. Interpolated over its whole duration, a long shot
+// ending in a fade to black would drift toward black from its start. The fade starts after the last image of
+// the shot's end (tail_) still at the start's level, and ends at the first image of the shot's start (head_)
+// already at the end's level. Not seen in these kept images (a fade longer than them): the whole shot.
 void ShotCutter::ramp_of(Shot& shot, float begin, float end) const {
   const float near = 0.5F * kFadeDelta;
   std::int64_t from = shot.start_us;
@@ -455,7 +454,7 @@ void ShotCutter::ramp_of(Shot& shot, float begin, float end) const {
       break;
     }
   }
-  if (from >= to) return;  // un aller-retour dans le plan : tout le plan
+  if (from >= to) return;  // a round trip within the shot: the whole shot
   if (from == shot.start_us && to == shot.end_us) return;
   shot.ramp_from_us = from;
   shot.ramp_to_us = to;

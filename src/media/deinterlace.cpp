@@ -1,5 +1,5 @@
-// Désentrelacement (deinterlace.h) : le graphe libavfilter du mode, refait à chaque changement de taille ou
-// de format, et ses images ramenées en microsecondes.
+// Deinterlacing (deinterlace.h): the mode's libavfilter graph, rebuilt at each change of size or format, and
+// its images brought back to microseconds.
 #include "media/deinterlace.h"
 
 #include <format>
@@ -36,8 +36,8 @@ struct Step {
 
 constexpr Step kBwdif{"bwdif", "mode=send_frame:parity=auto:deint=interlaced"};
 
-// Les filtres du mode, entre la source et la sortie. Sans fieldmatch ou decimate (un FFmpeg construit sans
-// eux), le télécinéma retombe sur bwdif seul.
+// The mode's filters, between the source and the output. Without fieldmatch or decimate (an FFmpeg built
+// without them), telecine falls back to bwdif alone.
 std::vector<Step> steps_of(FieldMode mode) {
   if (mode == FieldMode::InverseTelecine) {
     if (avfilter_get_by_name("fieldmatch") != nullptr && avfilter_get_by_name("decimate") != nullptr)
@@ -75,7 +75,7 @@ std::expected<void, Refusal> Deinterlacer::rebuild(const AVFrame& frame) {
   fresh->width = frame.width;
   fresh->height = frame.height;
   fresh->format = frame.format;
-  // decimate demande une fréquence constante : celle du télécinéma, 29,97.
+  // decimate asks for a constant rate: that of telecine, 29.97.
   const std::string args = std::format("video_size={}x{}:pix_fmt={}:time_base=1/1000000:pixel_aspect={}/{}{}",
                                        frame.width, frame.height, frame.format,
                                        frame.sample_aspect_ratio.num > 0 ? frame.sample_aspect_ratio.num : 1,
@@ -108,12 +108,12 @@ std::expected<void, Refusal> Deinterlacer::rebuild(const AVFrame& frame) {
 
 std::expected<void, Refusal> Deinterlacer::push(FramePtr frame) {
   if ((frame->flags & AV_FRAME_FLAG_INTERLACED) != 0) active_ = true;
-  // A15-05 : l'horodatage que FFmpeg a deviné (pts absent d'un AVI ou d'un MPEG-PS) passe par le graphe.
+  // The timestamp FFmpeg guessed (pts absent from an AVI or an MPEG-PS) goes through the graph.
   if (frame->best_effort_timestamp != AV_NOPTS_VALUE) frame->pts = frame->best_effort_timestamp;
   if (!graph_ || graph_->width != frame->width || graph_->height != frame->height ||
       graph_->format != frame->format) {
     if (graph_) {
-      // Taille ou format changés : les images retenues sortent d'abord, puis le graphe est refait (A15-04).
+      // Size or format changed: the retained images come out first, then the graph is rebuilt.
       if (auto flushed = flush(); !flushed) return flushed;
       while (true) {
         auto held = take();
@@ -144,12 +144,11 @@ std::expected<FramePtr, Refusal> Deinterlacer::take() {
   const int err = av_buffersink_get_frame(graph_->sink, out.get());
   if (err == AVERROR(EAGAIN) || err == AVERROR_EOF) return FramePtr();
   if (err < 0) return refused("sortie", err);
-  // bwdif double la base de temps (une image par champ possible), decimate la change : retour aux
-  // microsecondes.
+  // bwdif doubles the time base (one image per field possible), decimate changes it: back to microseconds.
   const AVRational base = av_buffersink_get_time_base(graph_->sink);
   if (out->pts != AV_NOPTS_VALUE) out->pts = av_rescale_q(out->pts, base, kMicroseconds);
   if (mode_ == FieldMode::InverseTelecine) {
-    // decimate garde la durée d'une image à 29,97 : celle de la sortie vient de sa fréquence.
+    // decimate keeps the duration of an image at 29.97: the output's comes from its rate.
     const AVRational rate = av_buffersink_get_frame_rate(graph_->sink);
     out->duration = rate.num > 0 ? av_rescale(1'000'000, rate.den, rate.num) : 0;
   } else if (out->duration > 0) {

@@ -1,5 +1,5 @@
-// Les chapitres ordonnés et liés de Matroska, reconnus dans des fichiers écrits octet par octet (A14-03) : le
-// muxeur de FFmpeg ne sait pas écrire EditionFlagOrdered ni ChapterSegmentUID.
+// Matroska's ordered and linked chapters, recognized in files written byte by byte: FFmpeg's muxer cannot
+// write EditionFlagOrdered or ChapterSegmentUID.
 #include "media/mkv_chapters.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@ namespace {
 
 using Bytes = std::vector<std::uint8_t>;
 
-// Un élément : son identifiant (marque comprise), sa taille sur huit octets, ses données.
+// An element: its ID (marker included), its size on eight bytes, its data.
 Bytes element(std::initializer_list<std::uint8_t> id, const Bytes& payload) {
   Bytes out(id);
   out.push_back(0x01);
@@ -69,7 +69,7 @@ TEST_CASE("Chapitres Matroska : édition simple, ordonnée, liée (A14-03)", "[m
 }
 
 TEST_CASE("Chapitres Matroska : trouvés par le SeekHead après un premier Cluster", "[media][chapters]") {
-  // SeekHead (taille fixe), Cluster, puis Chapters : la position du SeekHead est relative au segment.
+  // SeekHead (fixed size), Cluster, then Chapters: the SeekHead's position is relative to the segment.
   const Bytes cluster = element({0x1F, 0x43, 0xB6, 0x75}, Bytes(64, 0));
   const auto seek_head = [&](std::uint64_t position) {
     Bytes pos(8);
@@ -105,8 +105,7 @@ Bytes ns(std::uint64_t value) {
   return out;
 }
 
-// Un chapitre de start_s à end_s secondes ; disabled : ChapterFlagEnabled = 0 ; linked : dans un autre
-// segment.
+// A chapter from start_s to end_s seconds; disabled: ChapterFlagEnabled = 0; linked: in another segment.
 Bytes atom(std::uint64_t start_s, std::uint64_t end_s, bool disabled = false, bool linked = false) {
   return element({0xB6}, join({element({0x73, 0xC4}, {0x01}), element({0x91}, ns(start_s * 1'000'000'000)),
                                element({0x92}, ns(end_s * 1'000'000'000)),
@@ -114,7 +113,7 @@ Bytes atom(std::uint64_t start_s, std::uint64_t end_s, bool disabled = false, bo
                                linked ? element({0x6E, 0x67}, Bytes(16, 0xAB)) : Bytes{}}));
 }
 
-// Un chapitre parent qui commence à start_s, sans fin (RFC 9559, 20.2.4), et ses chapitres imbriqués.
+// A parent chapter that starts at start_s, without an end (RFC 9559, 20.2.4), and its nested chapters.
 Bytes parent(std::uint64_t start_s, std::initializer_list<Bytes> nested, bool disabled = false) {
   Bytes body = join({element({0x73, 0xC4}, {0x02}), element({0x91}, ns(start_s * 1'000'000'000)),
                      disabled ? element({0x45, 0x98}, {0x00}) : Bytes{}});
@@ -133,8 +132,8 @@ Bytes edition(bool ordered, bool by_default, std::initializer_list<Bytes> atoms)
 
 TEST_CASE("Chapitres Matroska : les parties de l'édition ordonnée jouée, dans son ordre",
           "[media][chapters]") {
-  // La première édition, simple, n'est pas celle par défaut ; la seconde, ordonnée, l'est. Son chapitre
-  // désactivé et son générique lié ne sont pas des parties de ce fichier.
+  // The first edition, simple, is not the default one; the second, ordered, is. Its disabled chapter and its
+  // linked credits are not parts of this file.
   const Bytes both = element(
       {0x10, 0x43, 0xA7, 0x70},
       join({edition(false, false, {atom(0, 10)}),
@@ -149,7 +148,7 @@ TEST_CASE("Chapitres Matroska : les parties de l'édition ordonnée jouée, dans
   CHECK(layout.parts[1].start_us == 0);
   CHECK(layout.parts[2].end_us == 10'000'000);
 
-  // Sans édition par défaut, la première est jouée : simple, elle ne donne aucune partie.
+  // Without a default edition, the first is played: simple, it gives no part.
   const Bytes first_plain =
       element({0x10, 0x43, 0xA7, 0x70},
               join({edition(false, false, {atom(0, 10)}), edition(true, false, {atom(4, 6)})}));
@@ -160,7 +159,7 @@ TEST_CASE("Chapitres Matroska : les parties de l'édition ordonnée jouée, dans
 
 namespace {
 
-// Un fichier en mémoire : c'est ce que le démultiplexeur branche sur son AVIOContext (C14-09).
+// A file in memory: this is what the demuxer plugs into its AVIOContext.
 class MemorySource final : public kirari::media::ByteSource {
  public:
   explicit MemorySource(Bytes bytes) : bytes_(std::move(bytes)) {}
@@ -190,8 +189,8 @@ TEST_CASE("Chapitres Matroska : lus par une source d'octets (C14-09)", "[media][
 
 TEST_CASE("Chapitres Matroska : une édition ordonnée joue les chapitres imbriqués d'un parent",
           "[media][chapters]") {
-  // RFC 9559, 20.2.4 : la fin d'un parent ne compte pas, ses chapitres imbriqués sont les parties jouées,
-  // dans leur ordre ; un parent désactivé retire les siens.
+  // RFC 9559, 20.2.4: a parent's end does not count, its nested chapters are the parts played, in their
+  // order; a disabled parent takes its own out.
   const Bytes nested =
       element({0x10, 0x43, 0xA7, 0x70}, edition(true, true,
                                                 {atom(0, 2), parent(4, {atom(8, 9), parent(4, {atom(4, 5)})}),

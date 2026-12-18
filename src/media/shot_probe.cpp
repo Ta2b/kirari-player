@@ -1,6 +1,6 @@
-// La pré-analyse des plans (shot_probe.h) : un thread de fond décode la vidéo seule, mesure chaque image et
-// écrit plans et flashs dans la chronologie ; il suit les sauts de la lecture, et s'arrête sans retenir la
-// fenêtre.
+// The shot pre-analysis (shot_probe.h): a background thread decodes the video alone, measures each image and
+// writes shots and flashes into the timeline; it follows playback's jumps, and stops without holding up the
+// window.
 #include "media/shot_probe.h"
 
 #include <algorithm>
@@ -32,15 +32,15 @@ namespace kirari::media {
 
 namespace {
 
-// --- Découpe et flashs d'une analyse ---
+// --- Cutting and flashes of an analysis ---
 
-// La découpe et le limiteur de flashs d'une analyse, qui écrivent dans la chronologie. Les flashs dangereux
-// vus d'avance (A42-17) : l'atténuation les prend dès leur première transition, et même un peu avant, au lieu
-// d'attendre que la lecture en ait montré une seconde.
+// The cutting and the flash limiter of an analysis, which write into the timeline. Dangerous flashes seen
+// ahead: the dimming takes them from their first transition, and even a little before, instead of waiting for
+// playback to have shown a second one.
 class Analysis {
  public:
   Analysis(ShotTimeline& timeline, bool starts_at_cut) : timeline_(timeline), cutter_(starts_at_cut) {}
-  // La luma de la grille de l'image décodée est gardée pour son rythme (push, media/shot_rhythm.h).
+  // The grid luma of the decoded image is kept for its rhythm (push, media/shot_rhythm.h).
   std::expected<ShotFrame, Refusal> measure(const DecodedFrame& frame) {
     return measure_frame(frame, &luma_);
   }
@@ -60,13 +60,13 @@ class Analysis {
       dimmer_.cut(shot->end_us);
     }
   }
-  // Le plan en cours est clos à end_us.
+  // The current shot is closed at end_us.
   void finish(std::int64_t end_us) {
     for (const Shot& shot : cutter_.finish(end_us)) timeline_.add(shot);
     dimmer_.finish();
     timeline_.add_dims(dimmer_.take());
   }
-  // Un nouveau découpage : son premier plan n'a de vraie coupe devant lui qu'au début de la vidéo.
+  // A new cutting: its first shot only has a real cut before it at the start of the video.
   void restart(bool starts_at_cut) {
     cutter_ = ShotCutter(starts_at_cut);
     flashes_.reset();
@@ -82,16 +82,16 @@ class Analysis {
   FlashGuard flashes_;
   FlashDimmer dimmer_;
   RhythmProbe rhythm_;
-  std::vector<float> luma_;  // la grille de la dernière image mesurée
+  std::vector<float> luma_;  // the grid of the last measured image
 };
 
 }  // namespace
 
-// --- Ouverture du fichier ---
+// --- Opening the file ---
 
 namespace {
 
-// Le fichier ouvert pour l'analyse : sa piste vidéo seule, et son décodeur logiciel.
+// The file opened for the analysis: its video track alone, and its software decoder.
 struct Opened {
   Demuxer demuxer;
   int track = 0;
@@ -100,7 +100,7 @@ struct Opened {
 
 std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, const std::stop_token& stop,
                                           const ShotProbeOptions& options) {
-  // B30-01 : l'arrêt atteint aussi l'ouverture du fichier, sur un partage lent.
+  // The stop also reaches the opening of the file, on a slow share.
   auto demuxer = Demuxer::open(file, {.attachments = false}, stop);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
   const auto video = std::ranges::find_if(demuxer->tracks(), [](const TrackInfo& track) {
@@ -121,10 +121,9 @@ std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, con
 
 }  // namespace
 
-// --- État partagé avec le thread ---
+// --- State shared with the thread ---
 
-// L'état que l'analyse partage avec son thread : il survit à la ShotProbe quand le thread est abandonné
-// (B30-01).
+// The state the analysis shares with its thread: it outlives the ShotProbe when the thread is abandoned.
 struct ShotProbe::State {
   State(std::filesystem::path f, std::shared_ptr<ShotTimeline> t, ShotProbeOptions o)
       : file(std::move(f)), timeline(std::move(t)), options(std::move(o)) {}
@@ -136,14 +135,14 @@ struct ShotProbe::State {
   std::atomic<std::int64_t> seek_to{-1};
   std::atomic<std::int64_t> frontier{0};
   std::atomic<bool> finished{false};
-  // P2.37 : l'attente de la pré-analyse (fin atteinte, assez d'avance) se réveille au saut ou quand la
-  // lecture avance, au lieu de dormir par tours fixes.
+  // The pre-analysis's wait (end reached, enough lead) wakes up on a jump or when playback advances, instead
+  // of sleeping in fixed rounds.
   std::mutex wake_mutex;
   std::condition_variable_any wake;
   mutable std::mutex failure_mutex;
   std::optional<Refusal> failure;
-  // Sous stop_mutex : l'analyse est finie (on_stop peut encore écrire le cache), puis le thread a rendu la
-  // main. La destruction attend la première au plus stop_limit (C42-06).
+  // Under stop_mutex: the analysis is finished (on_stop can still write the cache), then the thread has
+  // handed back control. Destruction waits for the first one at most stop_limit.
   std::mutex stop_mutex;
   std::condition_variable stop_cv;
   bool analysis_done = false;
@@ -173,8 +172,8 @@ void ShotProbe::State::fail(Refusal refusal) {
   finished.store(true, std::memory_order_release);
 }
 
-// La part déjà connue de la vidéo (le cache), lue ici plutôt que sur le thread de la fenêtre. Vrai : connue
-// entière, rien à analyser.
+// The part of the video already known (the cache), read here rather than on the window thread. True: known
+// whole, nothing to analyze.
 bool ShotProbe::State::preloaded() {
   if (!options.preload || !options.preload(*timeline)) return false;
   finished.store(true, std::memory_order_release);
@@ -208,7 +207,7 @@ bool ShotProbe::State::is_stopped() {
   return stopped;
 }
 
-// --- Démarrage, arrêt et commandes ---
+// --- Start, stop and commands ---
 
 ShotProbe::ShotProbe(std::shared_ptr<State> state) : state_(std::move(state)) {}
 
@@ -219,11 +218,13 @@ std::unique_ptr<ShotProbe> ShotProbe::start(std::filesystem::path file,
   state->playhead = start_us;
   state->frontier = start_us;
   std::unique_ptr<ShotProbe> probe(new ShotProbe(state));
-  // Un refus (une exception du corps comprise) arrête l'analyse, jamais le lecteur : la lecture garde alors
-  // la mesure en direct. Le thread ne tient que l'état partagé : abandonné, il ne touche plus à la ShotProbe.
+  // A refusal (an exception from the body included) stops the analysis, never the player: playback then keeps
+  // the live measurement. The thread only holds the shared state: abandoned, it no longer touches the
+  // ShotProbe.
   auto thread = start_thread("plans", ThreadReport([state](const Refusal& refusal) { state->fail(refusal); }),
                              [state, start_us](const std::stop_token& stop, const ThreadReport& /*report*/) {
-                               // Rendu la main, même sur une exception : la destruction ne l'attend plus.
+                               // Control handed back, even on an exception: destruction no longer waits for
+                               // it.
                                struct Stopped {
                                  explicit Stopped(State& s) : state(s) {}
                                  State& state;
@@ -233,13 +234,13 @@ std::unique_ptr<ShotProbe> ShotProbe::start(std::filesystem::path file,
                                  Stopped& operator=(Stopped&&) = delete;
                                  ~Stopped() { state.mark_stopped(); }
                                } const stopped(*state);
-                               // Travail de fond : il ne doit jamais retarder le rendu, le calcul ni l'audio.
-                               // Sous Linux, les threads de FFmpeg créés ensuite héritent de cette priorité.
+                               // Background work: it must never delay rendering, compute or audio. Under
+                               // Linux, FFmpeg's threads created afterwards inherit this priority.
                                set_thread_role(ThreadRole::Background);
                                if (state->preloaded()) return;
                                state->run(stop, start_us);
-                               // La part faite, au cache (B42-05) : ici plutôt que sur le thread de la
-                               // fenêtre, qui n'attend que la fin de l'analyse (C42-06).
+                               // The part done, to the cache: here rather than on the window thread, which
+                               // only waits for the end of the analysis.
                                state->mark_analysis_done();
                                if (state->options.on_stop) {
                                  const ShotTimeline& done = *state->timeline;
@@ -262,12 +263,12 @@ ShotProbe::~ShotProbe() {
   if (!thread_.joinable()) return;
   thread_.request_stop();
   state_->wake.notify_all();
-  // B30-01 : une lecture suspendue dans le noyau (partage réseau muet) ne rend pas la main au drapeau
-  // d'interruption ; passé stop_limit, le thread est confié à abandon au lieu de figer la fenêtre.
+  // A read stuck in the kernel (silent network share) does not hand control back to the interrupt flag; past
+  // stop_limit, the thread is handed to abandon instead of freezing the window.
   if (!state_->options.abandon) return;  // join
   const bool done = state_->wait_analysis_done(state_->options.stop_limit);
-  if (state_->is_stopped()) return;  // join : fini
-  // C42-06 : l'analyse est finie, son thread écrit le cache (on_stop) ; la fenêtre ne l'attend pas.
+  if (state_->is_stopped()) return;  // join: finished
+  // The analysis is finished, its thread writes the cache (on_stop); the window does not wait for it.
   if (!done)
     make_logger()->warn("pré-analyse des plans : pas d'arrêt en {} ms, laissée à son sort",
                         state_->options.stop_limit.count());
@@ -276,7 +277,7 @@ ShotProbe::~ShotProbe() {
 
 void ShotProbe::set_playhead(std::int64_t us) {
   state_->playhead.store(us, std::memory_order_relaxed);
-  state_->wake.notify_one();  // sans verrou : un réveil manqué attend au plus le délai de l'attente
+  state_->wake.notify_one();  // without a lock: a missed wakeup waits at most the wait's delay
 }
 
 void ShotProbe::seek(std::int64_t at_us) {
@@ -301,12 +302,12 @@ std::int64_t ShotProbe::frontier_us() const {
   return state_->frontier_us();
 }
 
-// --- Boucle de l'analyse ---
+// --- Analysis loop ---
 
 namespace {
 
-// Le fichier ouvert pour l'analyse, et l'interruption de ses lectures à l'arrêt (une lecture bloquée du
-// démuxeur, sur un partage lent). Détruite avant lui, l'interruption ne vise jamais un démuxeur fermé.
+// The file opened for the analysis, and the interruption of its reads at stop (a blocked demuxer read, on a
+// slow share). Destroyed before it, the interruption never targets a closed demuxer.
 struct OpenedFile {
   explicit OpenedFile(Opened o) : opened(std::move(o)) {}
   Opened opened;
@@ -326,24 +327,24 @@ std::expected<std::unique_ptr<OpenedFile>, Refusal> open_file(const std::filesys
 
 }  // namespace
 
-// L'attente d'un tour. Vrai : le tour a attendu, la boucle reprend au début (un saut a pu arriver).
+// One round's wait. True: the round waited, the loop starts over (a jump may have arrived).
 bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbePace& pace) {
   const auto seek_asked = [this] { return seek_to.load(std::memory_order_relaxed) >= 0; };
   const auto lead = [this] { return frontier_us() - playhead.load(std::memory_order_relaxed); };
-  // Fin atteinte : attendre un saut, sans tour de garde (seek pose seek_to sous wake_mutex).
+  // End reached: wait for a jump, without a guard round (seek sets seek_to under wake_mutex).
   if (ended) {
     std::unique_lock lock(wake_mutex);
     wake.wait(lock, stop, seek_asked);
     return true;
   }
-  // Assez d'avance : attendre un saut, ou que la lecture approche.
+  // Enough lead: wait for a jump, or for playback to get closer.
   if (lead() > options.lead_us) {
     std::unique_lock lock(wake_mutex);
     wake.wait_for(lock, stop, std::chrono::milliseconds(500),
                   [&] { return seek_asked() || lead() <= options.lead_us; });
     return true;
   }
-  // L'avance prise : au rythme de options.pace (C42-01).
+  // The lead taken: at the pace of options.pace.
   const std::int64_t delay = pace.delay_us(frontier_us(), lead(), host_now_us());
   if (delay <= 0) return false;
   std::unique_lock lock(wake_mutex);
@@ -351,32 +352,32 @@ bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbeP
   return true;
 }
 
-// Le journal donne les threads du décodeur ouvert, pas ceux demandés : un seul sous NVDEC réduit (A42-06).
+// The log gives the threads of the opened decoder, not those requested: only one under reduced NVDEC.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   auto log = make_logger();
   auto first = open_file(file, stop, options);
   if (!first) return fail(std::move(first.error()));
-  // C42-07 : fermé à la fin de l'analyse, rouvert au prochain saut qui en demande une.
+  // Closed at the end of the analysis, reopened at the next jump that asks for one.
   std::unique_ptr<OpenedFile> open = std::move(*first);
   const int track = open->opened.track;
 
-  // Repart de at_us : le plan en cours est clos là, un nouveau découpage commence (son premier plan n'a pas
-  // de vraie coupe devant lui).
+  // Starts again from at_us: the current shot is closed there, a new cutting starts (its first shot has no
+  // real cut before it).
   Analysis analysis(*timeline, start_us <= 0);
   std::int64_t last_pts = start_us;
   std::int64_t last_duration = 0;
-  // B42-04 : l'instant de la première image d'un découpage parti du début va à la chronologie.
+  // The instant of the first image of a cutting started from the beginning goes to the timeline.
   bool from_origin = start_us <= 0;
-  // La fin du fichier (B42-09) : la durée du conteneur, puis la fin atteinte.
+  // The end of the file: the container's duration, then the end reached.
   std::int64_t file_end_us = open->opened.demuxer.duration_us();
-  // Le bout d'une zone connue sautée (le saut retombe sur l'image clé d'avant : ce garde l'empêche de se
-  // répéter) ; C42-02 : remis à zéro à tout autre départ, sinon un second passage la décoderait en entier.
+  // The end of a skipped known zone (the jump falls back on the previous keyframe: this guard keeps it from
+  // repeating); reset to zero at any other start, otherwise a second pass would decode it whole.
   std::int64_t skipped_to = -1;
   const auto restart = [&](std::int64_t at_us) -> bool {
     analysis.finish(last_pts + last_duration);
     Demuxer& demuxer = open->opened.demuxer;
-    // La fin d'un plan peut dépasser d'une image la durée du conteneur, que le démuxeur refuse.
+    // The end of a shot can exceed the container's duration by one image, which the demuxer refuses.
     const std::int64_t duration = demuxer.duration_us();
     const std::int64_t target = duration > 0 ? std::min(at_us, duration) : at_us;
     if (!demuxer.seek(std::max<std::int64_t>(target, 0), track, SeekTarget::PreviousKeyframe)) return false;
@@ -413,7 +414,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       }
     }
     if (wait_turn(stop, ended, pace)) continue;
-    // Une zone déjà analysée devant (après un retour en arrière) : sautée.
+    // A zone already analyzed ahead (after going back): skipped.
     if (const std::int64_t known = timeline->analyzed_until(last_pts + 1);
         frames > 0 && known - last_pts > options.skip_known_us && known > skipped_to) {
       if (!restart(known)) return fail(Refusal{RefusalCode::SeekFailed, "saut de la pré-analyse"});
@@ -443,8 +444,8 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     if (decoder.drained()) {
       analysis.finish(last_pts + last_duration);
       file_end_us = std::max(file_end_us, last_pts + last_duration);
-      // Un départ en cours de vidéo (une reprise, un saut) : le début reste à analyser, pour que la vidéo
-      // soit connue entière (le cache, media/shot_cache.h). Chaque trou n'est repris qu'une fois.
+      // A start mid-video (a resume, a jump): the beginning remains to be analyzed, so that the video is
+      // known whole (the cache, media/shot_cache.h). Each gap is only taken up once.
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {
         filled_from = gap;
         if (!restart(gap)) return fail(Refusal{RefusalCode::SeekFailed, "saut de la pré-analyse"});

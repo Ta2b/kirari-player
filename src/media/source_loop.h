@@ -1,4 +1,4 @@
-// Boucle du thread source. Interne au module : SourceThread la lance.
+// Source thread loop. Internal to the module: SourceThread starts it.
 #pragma once
 
 #include <cstdint>
@@ -14,21 +14,21 @@ class SourceLoop {
  public:
   SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox);
 
-  // Tourne jusqu'à l'arrêt ou cmd::Quit. N'attend que la boîte.
+  // Runs until the stop or cmd::Quit. Only waits on the mailbox.
   void run(const std::stop_token& stop);
 
  private:
   enum class Progress : std::uint8_t {
-    Moved,    // un pas de fait : on continue sans attendre
-    Blocked,  // un puits est plein : on attend un Credit
-    Idle,     // fin de flux, échec ou Flush : on attend un Seek
+    Moved,    // a step done: continue without waiting
+    Blocked,  // a sink is full: wait for a Credit
+    Idle,     // end of stream, failure or Flush: wait for a Seek
   };
 
   void handle(SourceInbox::Message message);
   void on_flush(const Flush& flush);
   void on_seek(const cmd::Seek& seek);
   void forget_position();
-  void recover_position();  // un seek refusé après avoir déplacé le fichier : retour à la dernière image
+  void recover_position();  // a seek refused after moving the file: back to the last image
   Progress advance();
   Progress decode();
   Progress route(Packet packet);
@@ -38,22 +38,22 @@ class SourceLoop {
   SourceMedia media_;
   SourceLinks links_;
   SourceInbox& inbox_;
-  PacketReserve reserve_;  // paquets annexes refusés, voir media/source.h
+  PacketReserve reserve_;  // refused side packets, see media/source.h
 
-  std::optional<DecodedFrame> held_frame_;   // décodée, pas encore acceptée
-  std::optional<std::int64_t> drop_before_;  // seek exact en cours : cible en µs
-  // Les paquets annexes de l'époque portent l'instant où la lecture reprend vraiment, la cible d'un seek
-  // exact ou la position retrouvée après un échec : l'audio jette ce qui le précède (A16-14).
+  std::optional<DecodedFrame> held_frame_;   // decoded, not yet accepted
+  std::optional<std::int64_t> drop_before_;  // exact seek in progress: target in µs
+  // The epoch's side packets carry the instant where playback really resumes, an exact seek's target or the
+  // position found again after a failure: audio drops what precedes it.
   std::optional<std::int64_t> trim_before_;
-  std::optional<std::int64_t> last_pts_us_;   // pts de la dernière image tenue : où revenir si un seek échoue
-  std::optional<DecodedFrame> last_dropped_;  // seek exact : livrée si la fin vient avant la cible
-  int untimed_drops_ = 0;  // images sans horodatage jetées de suite par le seek exact (A14-10)
+  std::optional<std::int64_t> last_pts_us_;   // pts of the last held image: where to go back if a seek fails
+  std::optional<DecodedFrame> last_dropped_;  // exact seek: delivered if the end comes before the target
+  int untimed_drops_ = 0;                     // untimed images dropped in a row by the exact seek
   std::uint32_t epoch_ = 0;
-  std::uint32_t next_id_ = 1;   // 0 reste « aucune source »
-  bool primed_ = false;         // gpu a accepté une image de l'époque à cette position
-  bool idle_ = false;           // fin de flux ou échec
-  bool input_ended_ = false;    // fin du fichier, ou suite illisible, transmise au décodeur
-  bool awaiting_seek_ = false;  // Flush reçu : rien ne part avant le Seek
+  std::uint32_t next_id_ = 1;   // 0 stays "no source"
+  bool primed_ = false;         // gpu accepted an image of the epoch at this position
+  bool idle_ = false;           // end of stream or failure
+  bool input_ended_ = false;    // end of the file, or unreadable remainder, passed to the decoder
+  bool awaiting_seek_ = false;  // Flush received: nothing leaves before the Seek
   bool quit_ = false;
 };
 

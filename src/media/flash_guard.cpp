@@ -1,5 +1,5 @@
-// Détection des flashs dangereux (flash_guard.h) : la transition d'IRIS (Flash::CheckTransition et
-// IsFlashTransition), sur la moyenne des cases de l'image.
+// Detection of dangerous flashes (flash_guard.h): the IRIS transition (Flash::CheckTransition and
+// IsFlashTransition), on the average of the image's cells.
 #include "media/flash_guard.h"
 
 #include <algorithm>
@@ -46,8 +46,8 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
     kind.last_mean = mean;
     return;
   }
-  // Un écart de la moyenne ne compte que si un quart de l'écran a changé (IRIS : CheckSafeArea).
-  constexpr double kMoved = 0.5;  // cd/m², ou rouge : sous ce pas, une case n'a pas changé
+  // A difference of the average only counts if a quarter of the screen changed (IRIS: CheckSafeArea).
+  constexpr double kMoved = 0.5;  // cd/m², or red: under this step, a cell has not changed
   std::size_t moved = 0;
   for (std::size_t i = 0; i < values.size(); ++i)
     moved += std::abs(values[i] - kind.last[i]) > kMoved ? 1U : 0U;
@@ -56,7 +56,8 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
   const double darker = std::min(mean, kind.last_mean);
   kind.last.assign(values.begin(), values.end());
   kind.last_mean = mean;
-  // Les écarts d'un même sens s'additionnent sur une seconde au plus ; un écart de l'autre sens recommence.
+  // Differences in the same direction add up over a second at most; a difference in the other direction
+  // starts over.
   const auto same_sign = [](double a, double b) { return (a <= 0.0 && b <= 0.0) || (a >= 0.0 && b >= 0.0); };
   const double before = kind.run_sum;
   if (same_sign(before, diff)) {
@@ -70,8 +71,8 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
   }
   kind.run.emplace_back(pts_us, diff);
   kind.run_sum += diff;
-  // Une transition quand la somme passe le seuil, une fois par variation : une montée qui continue n'en
-  // refait pas une (IRIS : IsFlashTransition).
+  // A transition when the sum passes the threshold, once per variation: a rise that continues does not make
+  // another (IRIS: IsFlashTransition).
   const double threshold = luminance ? kFlashStepNits : kFlashRedStep;
   if (same_sign(before, kind.run_sum) && std::abs(before) >= threshold) return;
   if (std::abs(kind.run_sum) >= threshold && (!luminance || darker < kFlashDarkNits))
@@ -100,16 +101,16 @@ bool FlashGuard::dangerous(Kind& kind, std::int64_t pts_us, std::int64_t& from) 
                        .busy = in_second >= kFlashLongTransitions,
                        .first_turn_us = kind.turns.empty() ? pts_us : kind.turns.front()});
   while (!kind.busy.empty() && kind.busy.front().pts_us <= pts_us - kFlashLongWindowUs) kind.busy.pop_front();
-  // Deux transitions font un flash : plus de trois flashs, au moins sept transitions dans la seconde.
+  // Two transitions make a flash: more than three flashes, at least seven transitions in the second.
   if (in_second > std::ptrdiff_t{2} * kFlashesPerSecond) {
     from = kind.turns.front();
     return true;
   }
-  // La séquence longue : le temps passé à kFlashLongTransitions ou plus, sur les cinq dernières secondes.
+  // The long sequence: the time spent at kFlashLongTransitions or more, over the last five seconds.
   if (in_second < kFlashLongTransitions || kind.busy.size() < 2) return false;
   std::int64_t busy_us = 0;
   std::optional<std::int64_t> first;
-  // Elle commence à la première transition de sa première seconde chargée, pas à la fin de cette seconde.
+  // It starts at the first transition of its first loaded second, not at the end of that second.
   for (auto it = kind.busy.begin(); std::next(it) != kind.busy.end(); ++it) {
     if (!it->busy) continue;
     busy_us += std::next(it)->pts_us - it->pts_us;

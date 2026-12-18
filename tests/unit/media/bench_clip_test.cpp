@@ -17,9 +17,9 @@ TEST_CASE("la séquence de l'évaluation s'écrit et se rouvre", "[media][bench_
   INFO((written ? std::string() : written.error().detail));
   REQUIRE(written.has_value());
   CHECK(std::filesystem::file_size(file) > 10'000);
-  CHECK_FALSE(std::filesystem::exists(std::filesystem::path(file) += ".partial"));  // écrit puis renommé
+  CHECK_FALSE(std::filesystem::exists(std::filesystem::path(file) += ".partial"));  // written then renamed
   {
-    // Le demuxeur se referme avant la suppression : sous Windows, un fichier ouvert ne se supprime pas.
+    // The demuxer closes before the deletion: under Windows, an open file cannot be deleted.
     auto demuxer = Demuxer::open(file);
     REQUIRE(demuxer.has_value());
     bool video = false;

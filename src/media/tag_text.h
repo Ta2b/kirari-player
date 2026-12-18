@@ -1,4 +1,4 @@
-// Le texte d'une balise du conteneur (titre de piste, de chapitre) rendu sûr à afficher.
+// The text of a container tag (track title, chapter title) made safe to display.
 #pragma once
 
 #include <cstddef>
@@ -7,13 +7,12 @@
 
 namespace kirari::media {
 
-// Octets UTF-8 gardés au plus.
+// UTF-8 bytes kept at most.
 inline constexpr std::size_t kMaxTagBytes = 256;
 
-// Les séquences UTF-8 invalides deviennent U+FFFD, les caractères de contrôle (sauts de ligne, tabulation)
-// des espaces, les marques bidirectionnelles (U+200E, U+200F, U+061C, U+202A à U+202E, U+2066 à U+2069) sont
-// retirées : un U+202E retournerait le libellé qui suit (C14-08). Coupé à kMaxTagBytes octets, jamais au
-// milieu d'un caractère.
+// Invalid UTF-8 sequences become U+FFFD, control characters (line breaks, tab) spaces, bidirectional marks
+// (U+200E, U+200F, U+061C, U+202A to U+202E, U+2066 to U+2069) are removed: a U+202E would reverse the label
+// that follows. Cut at kMaxTagBytes bytes, never in the middle of a character.
 std::string clean_tag_text(std::string_view raw);
 
 }  // namespace kirari::media

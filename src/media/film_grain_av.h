@@ -1,5 +1,5 @@
-// Le grain AV1 qu'un décodeur exporte (AV_FRAME_DATA_FILM_GRAIN_PARAMS) au lieu de l'appliquer, recopié dans
-// le type de core (core/film_grain.h) : rien de FFmpeg ne sort de media (docs/av1-grain.md).
+// The AV1 grain a decoder exports (AV_FRAME_DATA_FILM_GRAIN_PARAMS) instead of applying it, copied into
+// core's type (core/film_grain.h): nothing from FFmpeg leaves media (docs/av1-grain.md).
 #pragma once
 
 #include <memory>
@@ -15,10 +15,10 @@ struct AVFrame;
 
 namespace kirari::media {
 
-// Les paramètres AV1, rien pour un autre type de grain (H.274).
+// The AV1 parameters, nothing for another kind of grain (H.274).
 std::optional<Av1Grain> av1_grain_of(const AVFilmGrainParams& params);
 
-// Ce que le grain suppose de l'image décodée (Av1Grain::width…).
+// What the grain assumes about the decoded image (Av1Grain::width…).
 struct ExportedGrainFrame {
   int width = 0;
   int height = 0;
@@ -27,7 +27,8 @@ struct ExportedGrainFrame {
   ColorRange range = ColorRange::Limited;
 };
 
-// Le grain exporté avec l'image, s'il change l'image (grain_visible) : rien sinon, ni sans grain exporté.
+// The grain exported with the image, if it changes the image (grain_visible): nothing otherwise, nor without
+// exported grain.
 std::shared_ptr<const Av1Grain> exported_grain(const AVFrame& frame, const ExportedGrainFrame& decoded = {});
 
 }  // namespace kirari::media

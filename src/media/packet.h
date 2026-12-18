@@ -1,5 +1,5 @@
-// Paquets compressés des pistes audio et sous-titres, livrés par le thread
-// source aux modules qui les décodent. Aucun en-tête FFmpeg ici.
+// Compressed packets of the audio and subtitle tracks, delivered by the source thread to the modules that
+// decode them. No FFmpeg header here.
 #pragma once
 
 #include <cstddef>
@@ -19,60 +19,58 @@ struct AVPacket;
 
 namespace kirari::media {
 
-// Paquet d'une piste, partagé sans copie avec le module qui le décode.
+// A track's packet, shared without copy with the module that decodes it.
 struct Packet {
-  int track = -1;                // index du flux
-  std::int64_t pts_us = kNoPts;  // depuis le début du fichier
+  int track = -1;                // stream index
+  std::int64_t pts_us = kNoPts;  // from the start of the file
   std::int64_t dts_us = kNoPts;
   std::int64_t duration_us = 0;
   bool keyframe = false;
-  std::uint32_t epoch = 0;  // posé à la livraison, comme DecodedFrame::epoch
-  // Paquet annexe après un seek : ce qui précède cet instant, où la lecture reprend, est jeté après décodage.
+  std::uint32_t epoch = 0;  // set at delivery, like DecodedFrame::epoch
+  // Side packet after a seek: what precedes this instant, where playback resumes, is dropped after decoding.
   std::optional<std::int64_t> discard_before_us;
-  std::shared_ptr<const AVPacket> av;  // pour avcodec_send_packet
+  std::shared_ptr<const AVPacket> av;  // for avcodec_send_packet
 
   std::span<const std::byte> data() const;
-  // Octets tenus en mémoire : les données plus kPacketOverhead.
+  // Bytes held in memory: the data plus kPacketOverhead.
   std::size_t footprint() const;
 };
 
-// Pré-roulement gardé avant un seek exact pour les codecs audio à état (TrueHD, DTS-HD, Opus, MP3) : ce qui
-// finit plus de kAudioPrerollUs avant la cible n'a plus rien à lui apporter.
+// Pre-roll kept before an exact seek for stateful audio codecs (TrueHD, DTS-HD, Opus, MP3): what ends more
+// than kAudioPrerollUs before the target has nothing more to bring to it.
 inline constexpr std::int64_t kAudioPrerollUs = 1'000'000;
 
-// Vrai pour un paquet audio que la source n'a pas à livrer : un seek exact reprend à `trim_before`, et ce
-// paquet finit au moins kAudioPrerollUs avant. Le livrer ferait décoder des secondes d'audio haut débit pour
-// les jeter, et remplirait la réserve jusqu'au refus PacketBacklog (C14-01). Sans horodatage, il est livré.
+// True for an audio packet the source does not have to deliver: an exact seek resumes at `trim_before`, and
+// this packet ends at least kAudioPrerollUs before. Delivering it would decode seconds of high-bitrate audio
+// only to drop them, and would fill the reserve up to the PacketBacklog refusal. Without a timestamp, it is
+// delivered.
 inline bool audio_before_preroll(const Packet& packet, std::optional<std::int64_t> trim_before) {
   if (!trim_before || packet.pts_us == kNoPts) return false;
   return packet.pts_us + packet.duration_us < *trim_before - kAudioPrerollUs;
 }
 
-// Estimation de ce que coûte un paquet hors de ses données (AVPacket, tampon
-// partagé, blocs de contrôle) : un paquet vide pèse quand même.
+// Estimate of what a packet costs beyond its data (AVPacket, shared buffer, control blocks): an empty packet
+// still weighs something.
 inline constexpr std::size_t kPacketOverhead = 256;
 
-// Ce que le thread source appelle pour livrer un paquet, comme FrameSink pour
-// les images. false : la borne est atteinte, le producteur attend un Credit.
+// What the source thread calls to deliver a packet, like FrameSink for images. false: the bound is reached,
+// the producer waits for a Credit.
 //
-// Contrat du consommateur (audio, subs, ou app qui fait le pont) : il retire
-// ses paquets à son propre rythme, horloge audio ou rendu des sous-titres,
-// jamais selon la vidéo. Il ne fait pas dépendre ses retraits de la première
-// image d'une époque, ni de l'avance de gpu : la source décode la vidéo dans
-// la même boucle que la lecture du fichier, et ne la reprend qu'après le
-// Credit d'une file pleine (voir media/source.h).
+// Consumer contract (audio, subs, or app acting as a bridge): it removes its packets at its own pace, audio
+// clock or subtitle rendering, never according to the video. It does not make its removals depend on the
+// first image of an epoch, nor on gpu's progress: the source decodes the video in the same loop as the file
+// reading, and only resumes it after the Credit of a full queue (see media/source.h).
 class PacketSink {
  public:
   virtual ~PacketSink() = default;
   virtual bool try_push(Packet&& packet) = 0;
 };
 
-// Bornes d'une PacketQueue : la durée en file (somme des duration_us) et les
-// octets en file (footprint). Un paquet qui ferait dépasser l'une des deux est
-// refusé, sauf dans une file vide : un paquet passe toujours.
+// Bounds of a PacketQueue: the queued duration (sum of duration_us) and the queued bytes (footprint). A
+// packet that would exceed either is refused, except in an empty queue: a packet always passes.
 struct PacketQueueLimits {
-  // Audio : quelques secondes. std::nullopt : sans borne de durée, pour les
-  // sous-titres, dont les durées se chevauchent (karaoké, panneaux).
+  // Audio: a few seconds. std::nullopt: no duration bound, for subtitles, whose durations overlap (karaoke,
+  // signs).
   std::optional<std::int64_t> max_duration_us = 2'000'000;
   std::size_t max_bytes = std::size_t{8} << 20U;
 };
@@ -81,17 +79,15 @@ inline constexpr std::int64_t kMaxQueueDurationUs = 60'000'000;
 inline constexpr std::size_t kMinQueueBytes = 1024;
 inline constexpr std::size_t kMaxQueueBytes = std::size_t{1} << 30U;
 
-// File bornée d'une piste, pour brancher un module qui ne connaît pas media :
-// le thread source pousse, le consommateur retire depuis son propre thread.
-// Bornée en durée et en octets plutôt qu'en paquets : 2 s d'audio font 100
-// paquets AAC ou 2400 paquets TrueHD, et une rafale de sous-titres ASS en
-// compte des centaines au même instant.
+// Bounded queue of a track, to plug in a module that does not know media: the source thread pushes, the
+// consumer removes from its own thread. Bounded in duration and bytes rather than in packets: 2 s of audio
+// are 100 AAC packets or 2,400 TrueHD packets, and a burst of ASS subtitles counts hundreds at the same
+// instant.
 class PacketQueue final : public PacketSink {
  public:
-  // on_space est appelé par try_pop, hors du verrou, quand une place se libère
-  // après un refus : le producteur y pousse un Credit dans sa boîte.
-  // Refus FieldOutOfRange : durée hors de ]0, kMaxQueueDurationUs], octets
-  // hors de [kMinQueueBytes, kMaxQueueBytes].
+  // on_space is called by try_pop, outside the lock, when room frees up after a refusal: the producer pushes
+  // a Credit into its mailbox there. FieldOutOfRange refusal: duration outside ]0, kMaxQueueDurationUs],
+  // bytes outside [kMinQueueBytes, kMaxQueueBytes].
   static std::expected<std::unique_ptr<PacketQueue>, Refusal> create(const PacketQueueLimits& limits,
                                                                      std::function<void()> on_space);
 
@@ -103,14 +99,14 @@ class PacketQueue final : public PacketSink {
 
  private:
   PacketQueue(const PacketQueueLimits& limits, std::function<void()> on_space);
-  void forget(const Packet& packet);  // sous le verrou
+  void forget(const Packet& packet);  // under the lock
 
   mutable std::mutex mutex_;
   std::deque<Packet> queue_;
   PacketQueueLimits limits_;
   std::int64_t duration_us_ = 0;
   std::size_t bytes_ = 0;
-  bool refused_ = false;  // un try_push a échoué depuis le dernier try_pop
+  bool refused_ = false;  // a try_push failed since the last try_pop
   std::function<void()> on_space_;
 };
 

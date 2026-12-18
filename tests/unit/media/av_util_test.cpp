@@ -1,4 +1,4 @@
-// Les horodatages de av_util.h aux bornes (P2.29) : ni soustraction indéfinie ni faux « sans horodatage ».
+// av_util.h's timestamps at the bounds: neither undefined subtraction nor false "without timestamp".
 #include "media/av_util.h"
 
 #include <cstdint>
@@ -10,7 +10,7 @@
 
 TEST_CASE("av_util : un horodatage qui déborde reste sans horodatage, le décalage sature", "[media]") {
   constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
-  // 1 s par tic : av_rescale_q déborde et rend INT64_MIN.
+  // 1 s per tick: av_rescale_q overflows and returns INT64_MIN.
   CHECK(kirari::media::to_us(kMax / 2, AVRational{1, 1}, 0) == kirari::kNoPts);
   CHECK(kirari::media::to_us(-kMax / 2, AVRational{1, 1}, 0) == kirari::kNoPts);
   CHECK(kirari::media::to_us(-1'000, AVRational{1, 1'000'000}, kMax) == kirari::kNoPts + 1);
@@ -27,7 +27,7 @@ TEST_CASE("av_util : le seek compare les distances même entre les extrêmes", "
   CHECK(kirari::media::duration_to_us(kMax / 2, AVRational{1, 1}) == 0);
 }
 
-// A15-01 : NVDEC n'est pas essayé pour une chroma au-delà du 4:2:0, que l'ingestion CUDA ne prend pas.
+// NVDEC is not tried for a chroma beyond 4:2:0, which CUDA ingestion does not take.
 TEST_CASE("av_util : chroma au-delà du 4:2:0, par le format ou, inconnu, par le profil", "[media]") {
   using kirari::media::chroma_beyond_420;
   AVCodecParameters av{};
@@ -36,9 +36,9 @@ TEST_CASE("av_util : chroma au-delà du 4:2:0, par le format ou, inconnu, par le
   CHECK_FALSE(chroma_beyond_420(av));
   av.format = AV_PIX_FMT_YUV444P10LE;
   CHECK(chroma_beyond_420(av));
-  av.format = AV_PIX_FMT_YUV422P10LE;  // HEVC 4:2:2, que NVDEC décode sur RTX 50
+  av.format = AV_PIX_FMT_YUV422P10LE;  // 4:2:2 HEVC, which NVDEC decodes on RTX 50
   CHECK(chroma_beyond_420(av));
-  av.format = AV_PIX_FMT_GRAY8;  // un seul plan : rien à sous-échantillonner
+  av.format = AV_PIX_FMT_GRAY8;  // a single plane: nothing to subsample
   CHECK_FALSE(chroma_beyond_420(av));
   av.format = AV_PIX_FMT_NONE;
   av.profile = AV_PROFILE_HEVC_REXT;

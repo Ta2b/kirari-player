@@ -1,5 +1,5 @@
-// Le cache des plans analysés (shot_cache.h) : un fichier binaire par vidéo et par variante, écrit de façon
-// atomique, relu d'un bloc et vérifié champ par champ.
+// The cache of analyzed shots (shot_cache.h): one binary file per video and per variant, written atomically,
+// read back in one block and checked field by field.
 #include "media/shot_cache.h"
 
 #include <algorithm>
@@ -22,26 +22,26 @@
 namespace kirari::media {
 namespace {
 
-// --- Format et empreinte ---
+// --- Format and fingerprint ---
 
-// La marque porte le numéro de la disposition des octets : un cache d'une autre disposition se refait.
+// The magic carries the byte layout number: a cache with another layout is redone.
 constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '8'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
-// Les gains d'atténuation (media/flash_dimmer.h) : un instant, la grille, un octet par case (gain × 255).
+// The dimming gains (media/flash_dimmer.h): an instant, the grid, one byte per cell (gain × 255).
 constexpr std::uint32_t kMaxDims = 200'000;
 constexpr std::size_t kDimBytes = sizeof(std::int64_t) + 2 + kFlashCellsMax;
 constexpr std::size_t kHeadBytes = 1 << 20;
 constexpr std::uint32_t kMaxShots = 200'000;
 constexpr const char* kExtension = ".shots";
-// Les octets d'un plan dans le fichier, au moins : quatre instants, deux ShotStats, un ShotMeta, les
-// drapeaux, le compte de ses teintes de peau et son rythme. Un compte de plans que le reste du fichier ne
-// peut pas tenir est refusé avant d'allouer (B42-06).
+// The bytes of a shot in the file, at least: four instants, two ShotStats, a ShotMeta, the flags, the count
+// of its skin tones and its rhythm. A shot count the rest of the file cannot hold is refused before
+// allocating.
 constexpr std::size_t kShotBytes =
     (4 * sizeof(std::int64_t)) +
     (sizeof(float) * (22 + 4 + kernels::frame_stats::kPercentiles.size() + 5 + kShotLumBins)) + 2 +
     (4 * sizeof(std::uint32_t)) + (6 * sizeof(float));
-// Les restes d'une écriture coupée (B33-07, B36-04) : l'ancien « <clé>.shots.part » et les temporaires de
-// core::write_atomic. Retirés passé ce délai, qu'aucune écriture en cours n'atteint.
+// The leftovers of an interrupted write: the old "<key>.shots.part" and core::write_atomic's temporaries.
+// Removed past this delay, which no ongoing write reaches.
 constexpr auto kOrphanAge = std::chrono::hours(1);
 
 std::uint64_t fnv(std::uint64_t hash, const void* data, std::size_t size) {
@@ -53,7 +53,7 @@ std::uint64_t fnv(std::uint64_t hash, const void* data, std::size_t size) {
   return hash;
 }
 
-// --- Champs d'un plan ---
+// --- Fields of a shot ---
 
 template <class T>
 void put(std::string& out, const T& value) {
@@ -65,7 +65,7 @@ bool take(const std::string& in, std::size_t& at, T& value) {
   if (in.size() - at < sizeof(T)) return false;
   std::memcpy(&value, in.data() + at, sizeof(T));
   at += sizeof(T);
-  // Une mesure NaN ou infinie (fichier abîmé) refuse tout le cache (P2.30) : elle irait au grade sinon.
+  // A NaN or infinite measurement (damaged file) refuses the whole cache: it would otherwise go to the grade.
   if constexpr (std::is_floating_point_v<T>) return std::isfinite(value);
   return true;
 }
@@ -89,7 +89,7 @@ void put_meta(std::string& out, const ShotMeta& m) {
        {m.mean.apl_nits, m.mean.maxrgb_mean_nits, m.mean.bright, m.mean.highlights, m.mean.skin})
     put(out, v);
   for (const float v : m.mean.lum_hist) put(out, v);
-  // Le compte des teintes de peau des visages, retirées : toujours 0, le format reste.
+  // The count of face skin tones, removed: always 0, the format stays.
   put(out, std::uint8_t{0});
 }
 
@@ -100,8 +100,7 @@ bool take_meta(const std::string& in, std::size_t& at, ShotMeta& m) {
   ok = ok && take(in, at, m.mean.apl_nits) && take(in, at, m.mean.maxrgb_mean_nits) &&
        take(in, at, m.mean.bright) && take(in, at, m.mean.highlights) && take(in, at, m.mean.skin);
   for (float& v : m.mean.lum_hist) ok = ok && take(in, at, v);
-  // Un cache d'avant le retrait peut porter jusqu'à trois teintes de peau (teinte, saturation) : lues et
-  // oubliées.
+  // A cache from before the removal can carry up to three skin tones (hue, saturation): read and forgotten.
   std::uint8_t skins = 0;
   ok = ok && take(in, at, skins) && skins <= 3;
   for (std::uint8_t i = 0; ok && i < skins; ++i) {
@@ -113,7 +112,7 @@ bool take_meta(const std::string& in, std::size_t& at, ShotMeta& m) {
 }
 
 void put_rhythm(std::string& out, const ShotRhythm& r) {
-  // Garde la disposition binaire des anciens caches sans NVOF (quatre champs réservés à zéro).
+  // Keeps the binary layout of the old caches without NVOF (four reserved fields at zero).
   for (const std::uint32_t v : {r.pairs, r.held, r.strong, 0U}) put(out, v);
   for (const float v : {r.changed, r.grain, r.still, 0.0F, 0.0F, 0.0F}) put(out, v);
 }
@@ -187,18 +186,18 @@ std::optional<std::vector<FlashDim>> take_dims(const std::string& in, std::size_
   return dims;
 }
 
-// --- Fichiers du dossier ---
+// --- Files of the folder ---
 
-// Un fichier par variante (C42-05) : un portable qui passe d'un écran à l'autre garde les plans des deux, au
-// lieu de réanalyser la vidéo à chaque bascule et d'écraser l'autre variante. La variante 0 garde le nom
-// sans suffixe des caches déjà écrits.
+// One file per variant: a laptop that moves from one screen to another keeps the shots of both, instead of
+// reanalyzing the video at each switch and overwriting the other variant. Variant 0 keeps the unsuffixed name
+// of the caches already written.
 std::filesystem::path file_of(const std::filesystem::path& dir, const std::string& key,
                               std::uint32_t variant) {
   if (variant == 0) return dir / (key + kExtension);
   return dir / std::format("{}-{:08x}{}", key, variant, kExtension);
 }
 
-// Un reste d'écriture du cache : « <clé>.shots.part » (avant B36-04), ou « .<clé>.shots.<…>.tmp »
+// A cache write leftover: "<key>.shots.part" (older versions), or ".<key>.shots.<…>.tmp"
 // (core::write_atomic).
 bool is_orphan(const std::filesystem::path& path) {
   const std::string name = core::to_utf8(path.filename());
@@ -207,8 +206,8 @@ bool is_orphan(const std::filesystem::path& path) {
   return name.starts_with('.') && name.ends_with(".tmp") && name.find(shots + ".") != std::string::npos;
 }
 
-// Les fichiers du cache au-delà de keep, les plus anciens d'abord ; celui qui vient d'être écrit reste
-// toujours (deux fichiers écrits dans le même tic d'horloge, sous Windows, auraient sinon la même date).
+// The cache files beyond keep, oldest first; the one just written always stays (two files written in the same
+// clock tick, under Windows, would otherwise have the same date).
 void trim(const std::filesystem::path& dir, std::size_t keep, const std::filesystem::path& written) {
   std::error_code ec;
   std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
@@ -221,7 +220,7 @@ void trim(const std::filesystem::path& dir, std::size_t keep, const std::filesys
     }
     files.emplace_back(entry.last_write_time(ec), path);
   }
-  if (keep > 0) --keep;  // la place du fichier écrit
+  if (keep > 0) --keep;  // the position of the written file
   if (files.size() <= keep) return;
   std::ranges::sort(files);
   for (std::size_t i = 0; i + keep < files.size(); ++i) std::filesystem::remove(files.at(i).second, ec);
@@ -229,7 +228,7 @@ void trim(const std::filesystem::path& dir, std::size_t keep, const std::filesys
 
 }  // namespace
 
-// --- Empreinte, écriture et lecture ---
+// --- Fingerprint, writing and reading ---
 
 std::string shot_cache_key(const std::filesystem::path& video) {
   std::error_code ec;
@@ -278,9 +277,9 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
   }
   put(out, static_cast<std::uint32_t>(dims.size()));
   for (const FlashDim& dim : dims) put_dim(out, dim);
-  // B36-04, B33-07 : l'écriture atomique du projet (temporaire au nom unique, écrit sur le disque, retiré sur
-  // un échec) : deux lecteurs qui gardent la même vidéo n'écrivent pas le même fichier, et une coupure ne
-  // laisse ni fichier vide ni reste.
+  // The project's atomic write (uniquely named temporary, written to disk, removed on failure): two players
+  // that keep the same video do not write the same file, and a power cut leaves neither an empty file nor a
+  // leftover.
   const std::filesystem::path file = file_of(dir, key, variant);
   if (!core::write_atomic(file, std::as_bytes(std::span(out)))) return false;
   trim(dir, keep, file);
@@ -293,7 +292,7 @@ std::optional<CachedShots> load_shot_cache(const std::filesystem::path& dir, con
   const std::filesystem::path file = file_of(dir, key, variant);
   std::ifstream stream(file, std::ios::binary);
   if (!stream) return std::nullopt;
-  // Lu d'un bloc à sa taille (B42-06), au plus ce que kMaxShots et kMaxFlashes permettent.
+  // Read in one block at its size, at most what kMaxShots and kMaxFlashes allow.
   std::error_code ec;
   const std::uintmax_t size = std::filesystem::file_size(file, ec);
   constexpr std::uintmax_t kMaxBytes = kMagic.size() + 64 + (std::uintmax_t{kMaxShots} * kShotBytes) +
@@ -310,7 +309,9 @@ std::optional<CachedShots> load_shot_cache(const std::filesystem::path& dir, con
   std::uint32_t count = 0;
   std::uint8_t complete = 0;
   if (!take(in, at, count) || count == 0 || count > kMaxShots || !take(in, at, complete)) return std::nullopt;
-  if (std::size_t{count} > (in.size() - at) / kShotBytes) return std::nullopt;  // tronqué : rien n'est alloué
+  if (std::size_t{count} > (in.size() - at) / kShotBytes)
+    return std::nullopt;  // truncated: nothing is
+                          // allocated
   std::vector<Shot> shots(count);
   std::int64_t previous_end = 0;
   for (Shot& shot : shots)

@@ -1,4 +1,4 @@
-// L'atténuation des flashs dangereux (flash_dimmer.h).
+// Dimming of dangerous flashes (flash_dimmer.h).
 #include "media/flash_dimmer.h"
 
 #include <algorithm>
@@ -30,8 +30,8 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
   }
   if (cells.empty()) return;
   if (danger_from && danger_until > *danger_from) {
-    // Fusionnée à la dernière séquence qu'elle touche ou presque (kDimJoinUs) : le limiteur la prolonge à
-    // chaque image dangereuse.
+    // Merged with the last sequence it touches or nearly (kDimJoinUs): the limiter extends it at each
+    // dangerous image.
     if (!spans_.empty() && *danger_from <= spans_.back().until_us + kDimJoinUs) {
       spans_.back().from_us = std::min(spans_.back().from_us, *danger_from);
       spans_.back().until_us = std::max(spans_.back().until_us, danger_until);
@@ -63,13 +63,13 @@ void FlashDimmer::reset() {
   scene_.reset();
 }
 
-// --- Bords des séquences ---
+// --- Sequence edges ---
 
 double FlashDimmer::strength(std::int64_t pts_us) const {
   double s = 0.0;
   for (const Span& span : spans_) {
-    // La coupe qui précède la séquence de peu, et celle qui la suit : l'image y change d'elle-même, le gain
-    // aussi, sans rampe.
+    // The cut shortly before the sequence, and the one after: the image changes by itself there, the gain
+    // too, without a ramp.
     const auto before = std::ranges::find_if(cuts_ | std::views::reverse, [&](std::int64_t c) {
       return c <= span.from_us && span.from_us - c <= kDimCutLeadUs;
     });
@@ -95,7 +95,7 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
     render(frame);
     frame.done = true;
   }
-  // Gardées : celles qui attendent, et le passé dont la fenêtre d'une image à rendre a besoin.
+  // Kept: those waiting, and the past that the window of an image to return needs.
   const std::int64_t keep_from = newest_us - delay_us_ - kDimWindowUs;
   while (!frames_.empty() && frames_.front().done && frames_.front().pts_us < keep_from) frames_.pop_front();
   std::erase_if(spans_,
@@ -113,7 +113,8 @@ double mean_of(const std::vector<float>& values) {
   return values.empty() ? 0.0 : sum / static_cast<double>(values.size());
 }
 
-// Le gain qui ramène l'écart de lo à hi sous step ; 1 quand l'image ne descend pas assez bas pour flasher.
+// The gain that brings the difference from lo to hi under step; 1 when the image does not go low enough to
+// flash.
 double needed(double lo, double hi, double step, double power) {
   if (hi - lo <= step || lo >= kFlashDarkNits) return 1.0;
   return std::max(kDimSceneFloor, std::pow(step / (hi - lo), power));
@@ -128,7 +129,7 @@ void FlashDimmer::render(const Frame& frame) {
     return;
   }
   Scene& scene = scene_ ? *scene_ : scene_.emplace(Scene{.last_us = frame.pts_us - kDimFallUs});
-  // Le bas et le haut des images de la séquence : autour de celle-ci, et sur toute l'avance gardée.
+  // The low and high of the sequence's images: around this one, and over all the kept lookahead.
   const bool red = frame.cells.has_red();
   double low = 1e30, high = 0.0, ahead_low = 1e30, ahead_high = 0.0;
   double red_low = 1e30, red_high = 0.0, ahead_red_low = 1e30, ahead_red_high = 0.0;
@@ -147,8 +148,8 @@ void FlashDimmer::render(const Frame& frame) {
   }
   scene.low = std::min(scene.low, low);
   if (red && red_low < 1e29) scene.red_low = std::min(scene.red_low, red_low);
-  // Le gain de la séquence : tout de suite ce que demandent les images proches, en kDimFallUs ce que
-  // demandent celles de l'avance.
+  // The sequence's gain: right away what the nearby images ask for, in kDimFallUs what the lookahead's ask
+  // for.
   constexpr double kRedPower = 2.4;
   const double now = std::min(needed(scene.low, high, kDimStepNits, 1.0),
                               needed(scene.red_low, red_high, kDimRedStep, kRedPower));
@@ -158,7 +159,7 @@ void FlashDimmer::render(const Frame& frame) {
   const double fall = (1.0 - kDimSceneFloor) * static_cast<double>(frame.pts_us - scene.last_us) / kDimFallUs;
   scene.gain = std::min({scene.gain, now, std::max(ahead, scene.gain - fall)});
   scene.last_us = frame.pts_us;
-  // Un flash trop fort pour kDimSceneFloor : le plafond de l'image, au-dessus du bas de la séquence.
+  // A flash too strong for kDimSceneFloor: the image's ceiling, above the sequence's low.
   double g = scene.gain;
   const double l = mean_of(frame.cells.nits);
   if (scene.low < kFlashDarkNits) {

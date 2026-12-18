@@ -1,4 +1,4 @@
-// Fixe le comportement repris de mp_match_lang (the-database-mpv misc/language.c:252-299).
+// Pins the behavior taken from mp_match_lang (the-database-mpv misc/language.c:252-299).
 #include "media/language.h"
 
 #include <climits>
@@ -18,7 +18,7 @@ TEST_CASE("language : ISO 639-1, 639-2/B et 639-2/T ont une même forme canoniqu
   CHECK(canonical_language("FR") == "fre");
   CHECK(canonical_language("deu") == "ger");
   CHECK(canonical_language("zho") == "chi");
-  CHECK(canonical_language("xx") == "xx");  // inconnue : telle quelle
+  CHECK(canonical_language("xx") == "xx");  // unknown: as is
 }
 
 TEST_CASE("language : une langue plus haut dans la liste l'emporte", "[media][language]") {
@@ -34,15 +34,15 @@ TEST_CASE("language : une langue plus haut dans la liste l'emporte", "[media][la
 TEST_CASE("language : chaque sous-balise différente ou non demandée coûte 1000", "[media][language]") {
   const std::vector<std::string> us{"en-US"};
   CHECK(language_score(us, "en-US") == INT_MAX);
-  CHECK(language_score(us, "en-us") == INT_MAX);  // casse ignorée
+  CHECK(language_score(us, "en-us") == INT_MAX);  // case ignored
   CHECK(language_score(us, "en-GB") == INT_MAX - 1000);
-  CHECK(language_score(us, "en") == INT_MAX);  // sous-balise voulue absente : sans coût
+  CHECK(language_score(us, "en") == INT_MAX);  // wanted subtag absent: no cost
 
   const std::vector<std::string> plain{"en"};
   CHECK(language_score(plain, "en-US") == INT_MAX - 1000);
   CHECK(language_score(plain, "en-US-x-a") == INT_MAX - 3000);
 
-  // Une sous-balise différente coûte plus qu'un rang dans la liste.
+  // A different subtag costs more than one rank in the list.
   const std::vector<std::string> both{"en", "fr-CA"};
   CHECK(language_score(both, "fr-CA") == INT_MAX - 1);
   CHECK(language_score(both, "en-GB") < language_score(both, "fr-CA"));

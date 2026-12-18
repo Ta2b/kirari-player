@@ -1,5 +1,5 @@
-// Vignettes de la barre de lecture (keyframe_preview.h) : une image clé décodée en logiciel, réduite par
-// moyenne de 4 × 4 points par pixel, convertie en sRGB par la matrice de la source (BT.601 ou BT.709).
+// Seek bar thumbnails (keyframe_preview.h): a keyframe decoded in software, reduced by averaging 4 × 4 points
+// per pixel, converted to sRGB by the source's matrix (BT.601 or BT.709).
 #include "media/keyframe_preview.h"
 
 #include <algorithm>
@@ -14,7 +14,7 @@
 
 namespace kirari::media {
 
-// --- Décodage d'une image clé ---
+// --- Decoding a keyframe ---
 
 std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video) {
   set_thread_role(ThreadRole::Background);
@@ -26,7 +26,7 @@ std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder,
                                         std::int64_t target_us, const std::stop_token& stop) {
   if (!demuxer.seek(target_us, track, SeekTarget::NearestKeyframe)) return std::nullopt;
   decoder.flush();
-  bool ended = false;  // fin du flux envoyée : plus de paquet, le décodeur rend ce qu'il tient
+  bool ended = false;  // end of stream sent: no more packets, the decoder returns what it holds
   for (int packets = 0; packets < 400; ++packets) {
     if (stop.stop_requested()) return std::nullopt;
     auto received = decoder.receive();
@@ -41,9 +41,9 @@ std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder,
       ended = true;
     } else if ((*packet)->track == track) {
       if (!decoder.send(**packet)) return std::nullopt;
-      // L'image clé envoyée, la fin du flux la fait rendre tout de suite : le décodeur la tiendrait sinon
-      // jusqu'à l'image suivante, et le réordonnancement des images B ajoute des paquets (3,5 à 4 fois plus
-      // long, sept paquets décodés au lieu d'un). Le flush() de l'appel suivant reprend après cette fin.
+      // Once the keyframe is sent, the end of stream makes it come out right away: otherwise the decoder
+      // would hold it until the next image, and B-frame reordering adds packets (3.5 to 4 times longer, seven
+      // packets decoded instead of one). The next call's flush() resumes after this end.
       if ((*packet)->keyframe) {
         if (!decoder.send_end()) return std::nullopt;
         ended = true;
@@ -53,11 +53,11 @@ std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder,
   return std::nullopt;
 }
 
-// --- Réduction et couleur ---
+// --- Reduction and color ---
 
 namespace {
 
-constexpr int kTaps = 4;  // points moyennés par pixel, sur chaque axe
+constexpr int kTaps = 4;  // points averaged per pixel, on each axis
 
 std::uint8_t to_byte(double value) {
   return static_cast<std::uint8_t>(std::lround(std::clamp(value, 0.0, 255.0)));
@@ -133,7 +133,7 @@ std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int w
   return out;
 }
 
-// --- Lecteur de vignettes ---
+// --- Thumbnail reader ---
 
 struct KeyframePreview::State {
   Demuxer demuxer;
@@ -164,8 +164,8 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
   const int track = video->index;
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
-  // Un seul thread, en fond : une vignette ne prend jamais plus d'un cœur, même pendant un survol rapide, et
-  // passe après la lecture (core/thread_role.h). Une image clé en 1080p reste sous la dizaine de ms.
+  // A single thread, in the background: a thumbnail never takes more than one core, even during a fast hover,
+  // and comes after playback (core/thread_role.h). A 1080p keyframe stays under ten or so ms.
   set_thread_role(ThreadRole::Background);
   auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software}, .threads = 1});
   if (!decoder) return std::unexpected(std::move(decoder.error()));

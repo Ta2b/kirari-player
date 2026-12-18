@@ -1,4 +1,4 @@
-// Correspondance entre la balise de langue d'une piste et une liste de priorités.
+// Match between a track's language tag and a priority list.
 #pragma once
 
 #include <span>
@@ -7,15 +7,14 @@
 
 namespace kirari::media {
 
-// Score de la balise `tag` (« jpn », « ja », « en-US ») contre les priorités,
-// de la plus voulue à la moins voulue. 0 : aucune correspondance. Plus le score
-// est grand, meilleure est la correspondance : chaque rang dans la liste coûte
-// 1, chaque sous-balise de la piste différente ou non demandée coûte 1000.
-// ISO 639-1, 639-2/B et 639-2/T se valent (« fr », « fre », « fra »).
+// Score of the tag `tag` ("jpn", "ja", "en-US") against the priorities, from most to least wanted. 0: no
+// match. The higher the score, the better the match: each rank in the list costs 1, each subtag of the track
+// that differs or was not requested costs 1000. ISO 639-1, 639-2/B and 639-2/T are equivalent ("fr", "fre",
+// "fra").
 int language_score(std::span<const std::string> priorities, std::string_view tag);
 
-// Forme canonique ISO 639-2/B d'une langue primaire (« ja » → « jpn »,
-// « fra » → « fre ») ; une balise inconnue revient telle quelle.
+// Canonical ISO 639-2/B form of a primary language ("ja" → "jpn", "fra" → "fre"); an unknown tag comes back
+// as is.
 std::string_view canonical_language(std::string_view primary);
 
 }  // namespace kirari::media

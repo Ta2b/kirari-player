@@ -1,5 +1,5 @@
-// Les décisions de la pré-analyse des plans (media/shot_probe.h), sans fichier ni thread : où repartir après
-// un saut de la lecture, et à quel rythme décoder quand l'avance est prise. Exposées pour les tests (C42-11).
+// The decisions of the shot pre-analysis (media/shot_probe.h), without file or thread: where to start again
+// after a playback jump, and at what pace to decode once the lead is taken. Exposed for the tests.
 #pragma once
 
 #include <algorithm>
@@ -10,11 +10,11 @@
 
 namespace kirari::media {
 
-// Un saut de la lecture vers `to` : l'instant d'où l'analyse doit repartir, rien si elle continue où elle en
-// est. Déjà analysé assez loin : rien. B42-09 : connu jusqu'à la fin du fichier (les dernières secondes),
-// rien ; une cible connue devant l'analyse la fait partir du bout de la zone connue, sans redécoder la zone.
-// De même quand l'analyse est plus loin, au bout d'une autre zone connue : le trou entre les deux, que la
-// lecture traversera, ne serait jamais analysé.
+// A playback jump toward `to`: the instant the analysis must start again from, nothing if it continues where
+// it is. Already analyzed far enough: nothing. Known up to the end of the file (the last seconds): nothing; a
+// known target ahead of the analysis makes it start from the end of the known zone, without redecoding the
+// zone. Likewise when the analysis is further, at the end of another known zone: the gap between the two,
+// which playback will cross, would never be analyzed.
 inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline, std::int64_t to,
                                                     std::int64_t frontier, std::int64_t file_end_us,
                                                     std::int64_t skip_known_us) {
@@ -30,23 +30,22 @@ inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline
   return std::nullopt;
 }
 
-// Le rythme de l'analyse (C42-01) : à pleine vitesse tant que son avance sur la lecture est courte, puis à
-// `factor` fois le temps réel ; au même rythme quand elle comble un trou derrière la lecture (le début laissé
-// par une reprise, pour le cache), qui ne sert pas l'image en cours. Le décodage logiciel d'un Hi10P, que
-// NVDEC ne prend pas, occuperait sinon deux à quatre cœurs jusqu'à 180 s d'avance, à priorité normale sous
-// Windows (les threads de FFmpeg n'héritent pas du mode de fond), pendant que la lecture du même Hi10P décode
-// elle aussi en logiciel.
+// The analysis's pace: at full speed as long as its lead over playback is short, then at `factor` times real
+// time; at the same pace when it fills a gap behind playback (the beginning left by a resume, for the cache),
+// which does not serve the current image. Software decoding of a Hi10P, which NVDEC does not take, would
+// otherwise occupy two to four cores up to 180 s ahead, at normal priority under Windows (FFmpeg's threads do
+// not inherit the background mode), while playback of the same Hi10P also decodes in software.
 class ProbePace {
  public:
   ProbePace(double factor, std::int64_t free_lead_us) : factor_(factor), free_lead_us_(free_lead_us) {}
-  // L'attente, en µs, avant de décoder plus loin que media_us (la dernière image mesurée), avance `lead_us`
-  // sur la lecture (négative : derrière elle), à l'instant wall_us d'une horloge monotone. 0 : continuer.
+  // The wait, in µs, before decoding further than media_us (the last measured image), lead `lead_us` over
+  // playback (negative: behind it), at instant wall_us of a monotonic clock. 0: continue.
   std::int64_t delay_us(std::int64_t media_us, std::int64_t lead_us, std::int64_t wall_us) {
-    constexpr std::int64_t kBehindUs = 2'000'000;  // la lecture a pris un peu d'avance : encore utile
+    constexpr std::int64_t kBehindUs = 2'000'000;  // playback got a little ahead: still useful
     const bool urgent = lead_us >= -kBehindUs && lead_us < free_lead_us_;
     if (!(factor_ > 0.0) || urgent || !anchored_ || media_us < anchor_media_) {
       anchored_ = true;
-      anchor_media_ = media_us;  // pleine vitesse, ou un saut : le rythme repart de cette image
+      anchor_media_ = media_us;  // full speed, or a jump: the pace starts again from this image
       anchor_wall_ = wall_us;
       return 0;
     }

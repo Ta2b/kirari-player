@@ -1,5 +1,5 @@
-// L'image décodée de FFmpeg vue par la chaîne (frame_data.h) : un FrameData sur une AVFrame, ses plans selon
-// l'appareil, l'accès Vulkan sous verrou, et la conversion swscale des images hôtes que la chaîne ne lit pas.
+// FFmpeg's decoded image as seen by the chain (frame_data.h): a FrameData over an AVFrame, its planes by
+// device, Vulkan access under lock, and the swscale conversion of host images the chain does not read.
 #include "media/frame_data.h"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ extern "C" {
 namespace kirari::media {
 namespace {
 
-// --- Appareil et format d'une image ---
+// --- Device and format of an image ---
 
 std::optional<FrameMemory> memory_of(const AVFrame& frame) {
   if (frame.hw_frames_ctx == nullptr) return FrameMemory::Host;
@@ -64,7 +64,7 @@ std::uintptr_t handle_value(Handle handle) {
   }
 }
 
-// Ce qu'une image Vulkan apporte : son contexte d'images, qui porte le verrou, et l'AVVkFrame.
+// What a Vulkan image brings: its frames context, which carries the lock, and the AVVkFrame.
 struct VulkanParts {
   AVHWFramesContext* frames = nullptr;
   AVVulkanFramesContext* context = nullptr;
@@ -85,14 +85,12 @@ VulkanParts vulkan_parts(const AVFrame& frame) {
           .image = reinterpret_cast<AVVkFrame*>(frame.data[0])};
 }
 
-// --- L'image tenue par une AVFrame ---
+// --- The image held by an AVFrame ---
 
-// Plans d'une image matérielle, selon l'API :
-// Cuda : un CUdeviceptr par plan, pas en octets par native_pitch ;
-// Vulkan : plan 0 = la VkImage multiplan de l'AVVkFrame (une seule, sinon refusée), lue
-// entre begin_vulkan_access et end_vulkan_access ;
-// D3D11 : plan 0 = ID3D11Texture2D*, plan 1 = index de tranche ;
-// VA-API : plan 0 = VASurfaceID ; VideoToolbox : plan 0 = CVPixelBufferRef.
+// Planes of a hardware image, by API: Cuda: one CUdeviceptr per plane, pitch in bytes in native_pitch;
+// Vulkan: plane 0 = the AVVkFrame's multiplane VkImage (only one, otherwise refused), read between
+// begin_vulkan_access and end_vulkan_access; D3D11: plane 0 = ID3D11Texture2D*, plane 1 = slice index;
+// VA-API: plane 0 = VASurfaceID; VideoToolbox: plane 0 = CVPixelBufferRef.
 class AvFrameData final : public FrameData {
  public:
   AvFrameData(FramePtr frame, FrameMemory memory, AVPixelFormat sw_format, ReadyEvent ready)
@@ -158,8 +156,7 @@ class AvFrameData final : public FrameData {
   std::uintptr_t ready_event() const override { return ready_.handle; }
   std::uint64_t ready_value() const override { return ready_.value; }
 
-  // Le verrou reste pris jusqu'à end_vulkan_access, comme hwcontext_vulkan.h le demande
-  // autour d'une soumission.
+  // The lock stays held until end_vulkan_access, as hwcontext_vulkan.h requires around a submission.
   std::expected<VulkanImageAccess, Refusal> begin_vulkan_access() const override {
     if (memory_ != FrameMemory::Vulkan) return FrameData::begin_vulkan_access();
     const VulkanParts vk = vulkan_parts(*frame_);
@@ -185,7 +182,7 @@ class AvFrameData final : public FrameData {
       image.sem_value[0] += 1;
       image.layout[0] = static_cast<VkImageLayout>(after.layout);
       image.queue_family[0] = after.queue_family;
-      image.access[0] = VK_ACCESS_2_NONE;  // la soumission signalée rend tout visible
+      image.access[0] = VK_ACCESS_2_NONE;  // the signaled submission makes everything visible
     }
     vk.unlock();
   }
@@ -195,8 +192,7 @@ class AvFrameData final : public FrameData {
     return reinterpret_cast<std::uintptr_t>(frame_->hw_frames_ctx->data);
   }
 
-  // Une référence au contexte d'images de FFmpeg, qui porte le pool : le pointeur rendu est
-  // native_pool_id.
+  // A reference to FFmpeg's frames context, which carries the pool: the returned pointer is native_pool_id.
   std::shared_ptr<const void> native_pool() const override {
     if (frame_->hw_frames_ctx == nullptr) return nullptr;
     AVBufferRef* ref = av_buffer_ref(frame_->hw_frames_ctx);
@@ -220,8 +216,8 @@ class AvFrameData final : public FrameData {
   ReadyEvent ready_;
 };
 
-// Sémaphore timeline de l'image et sa valeur de fin de décodage, lus sous le verrou de
-// l'AVVkFrame comme hwcontext_vulkan.h le demande. Une seule VkImage : une seule attente.
+// The image's timeline semaphore and its end-of-decoding value, read under the AVVkFrame's lock as
+// hwcontext_vulkan.h requires. A single VkImage: a single wait.
 std::expected<ReadyEvent, Refusal> vulkan_ready(const AVFrame& frame) {
   const VulkanParts vk = vulkan_parts(frame);
   if (vk.image == nullptr) return refuse(RefusalCode::FormatUnsupported, "image Vulkan sans AVVkFrame");
@@ -243,7 +239,7 @@ const AVFrame* av_frame_of(const FrameData& data) {
   return own == nullptr ? nullptr : &own->av();
 }
 
-// --- Conversion vers un format que la chaîne lit ---
+// --- Conversion to a format the chain reads ---
 
 namespace {
 
@@ -255,14 +251,13 @@ struct PoolFree {
   void operator()(AVBufferPool* pool) const { av_buffer_pool_uninit(&pool); }
 };
 
-// Threads de swscale pour une image : la conversion tient sur le thread source, qui décode aussi (A15-06).
+// swscale threads for one image: the conversion runs on the source thread, which also decodes.
 constexpr int kConvertThreads = 4;
 constexpr int kConvertAlign = 64;
 
-// Où swscale pose la chroma qu'il réduit : à gauche en largeur, au centre en hauteur, ce que l'image
-// convertie annonce (AVCHROMA_LOC_LEFT). Laissé à lui-même, il la pose au centre en largeur : un quart de
-// point de chroma d'écart avec ce que l'ingestion lit (A15-07). Une source déjà en 4:2:0 n'est pas
-// rééchantillonnée, rien n'est posé.
+// Where swscale sites the chroma it downsamples: left in width, center in height, which the converted image
+// announces (AVCHROMA_LOC_LEFT). Left to itself, it sites it at the center in width: a quarter chroma pixel
+// off from what ingestion reads. A source already in 4:2:0 is not resampled, nothing is set.
 bool place_chroma(SwsContext* ctx, AVPixelFormat from, AVPixelFormat to) {
   const AVPixFmtDescriptor* src = av_pix_fmt_desc_get(from);
   const AVPixFmtDescriptor* dst = av_pix_fmt_desc_get(to);
@@ -270,15 +265,15 @@ bool place_chroma(SwsContext* ctx, AVPixelFormat from, AVPixelFormat to) {
   const bool reduced = dst->log2_chroma_w > src->log2_chroma_w || dst->log2_chroma_h > src->log2_chroma_h;
   if (!reduced) return true;
   constexpr int kLeft = 0;
-  constexpr int kCenter = 128;  // en 256es de point de luma
+  constexpr int kCenter = 128;  // in 256ths of a luma pixel
   return (src->log2_chroma_w == 0 || av_opt_set_int(ctx, "src_h_chr_pos", kLeft, 0) >= 0) &&
          av_opt_set_int(ctx, "dst_h_chr_pos", kLeft, 0) >= 0 &&
          av_opt_set_int(ctx, "dst_v_chr_pos", kCenter, 0) >= 0;
 }
 
-// Le contexte de conversion et le pool des images converties, gardés d'une image à l'autre tant que la
-// taille et les formats ne changent pas : une image 4K 4:4:4 n'alloue pas 25 Mo neufs à chaque fois
-// (A15-06). Un seul thread source convertit.
+// The conversion context and the pool of converted images, kept from one image to the next as long as the
+// size and formats do not change: a 4K 4:4:4 image does not allocate a fresh 25 MB each time. A single source
+// thread converts.
 struct Converter {
   std::unique_ptr<SwsContext, SwsFree> context;
   std::unique_ptr<AVBufferPool, PoolFree> pool;
@@ -305,8 +300,8 @@ struct Converter {
                      av_opt_set_int(ctx, "dstw", frame.width, 0) >= 0 &&
                      av_opt_set_int(ctx, "dsth", frame.height, 0) >= 0 &&
                      av_opt_set_int(ctx, "dst_format", target, 0) >= 0 &&
-                     // Spline et arrondi exact (A49-13) : quand la chroma est réduite (4:2:2, ou 4:4:4 sans
-                     // full_host_formats), le bilinéaire est le moins bon filtre de swscale.
+                     // Spline and exact rounding: when chroma is downsampled (4:2:2, or 4:4:4 without
+                     // full_host_formats), bilinear is swscale's worst filter.
                      av_opt_set_int(ctx, "sws_flags", SWS_SPLINE | SWS_ACCURATE_RND, 0) >= 0 &&
                      av_opt_set_int(ctx, "threads", std::min(av_cpu_count(), kConvertThreads), 0) >= 0;
     if (!set || !place_chroma(ctx, format, target) || sws_init_context(ctx, nullptr, nullptr) < 0) {
@@ -325,11 +320,11 @@ struct Converter {
   }
 };
 
-// Le format que la chaîne lit pour une image hôte YUV qu'elle ne lit pas telle quelle. Sans full : du 4:2:0
-// de même profondeur ou moins, 8 bits en yuv420p, au-delà en yuv420p10. Avec full (la chaîne lit Yuv444p16
-// et P016 en mémoire hôte, A15-07 et A49-13) : le 4:4:4 garde sa chroma entière en 16 bits, et le 4:2:0 de
-// plus de 10 bits garde sa profondeur en P016. Le 4:2:2 garde sa chroma en 16 bits si la chaîne lit
-// Yuv422p16 (keep_422, TensorRT, B01-03), sinon il est réduit en 4:2:0.
+// The format the chain reads for a YUV host image it does not read as is. Without full: 4:2:0 of the same
+// depth or less, 8 bits in yuv420p, beyond in yuv420p10. With full (the chain reads Yuv444p16 and P016 in
+// host memory): 4:4:4 keeps its whole chroma in 16 bits, and 4:2:0 over 10 bits keeps its depth in P016.
+// 4:2:2 keeps its chroma in 16 bits if the chain reads Yuv422p16 (keep_422), otherwise it is reduced to
+// 4:2:0.
 AVPixelFormat chain_target(const AVPixFmtDescriptor& desc, bool full, bool keep_422) {
   const bool whole_chroma = desc.log2_chroma_w == 0 && desc.log2_chroma_h == 0;
   const bool half_chroma = desc.log2_chroma_w == 1 && desc.log2_chroma_h == 0;
@@ -340,8 +335,8 @@ AVPixelFormat chain_target(const AVPixFmtDescriptor& desc, bool full, bool keep_
   return desc.comp[0].depth > 8 ? AV_PIX_FMT_YUV420P10LE : AV_PIX_FMT_YUV420P;
 }
 
-// Ce que la chaîne lit telle quelle en mémoire hôte : les formats de map_pixel_format, sauf ceux que full et
-// keep_422 n'ouvrent pas (une source déjà en yuv444p16le sans full, par exemple, est convertie).
+// What the chain reads as is in host memory: map_pixel_format's formats, except those full and keep_422 do
+// not open (a source already in yuv444p16le without full, for example, is converted).
 bool chain_reads(PixelFormat format, bool full, bool keep_422) {
   switch (format) {
     case PixelFormat::Yuv444p16:
@@ -354,9 +349,9 @@ bool chain_reads(PixelFormat format, bool full, bool keep_422) {
   }
 }
 
-// Une image hôte YUV que la chaîne ne lit pas (4:2:2, 4:4:4, 12 bits : H.264 High 4:4:4, VP9 profils 1
-// et 3, ProRes) devient un format qu'elle lit (chain_target). Même matrice et même plage. Rend nullptr si
-// l'image n'est pas de ce cas.
+// A YUV host image the chain does not read (4:2:2, 4:4:4, 12 bits: H.264 High 4:4:4, VP9 profiles 1 and 3,
+// ProRes) becomes a format it reads (chain_target). Same matrix and same range. Returns nullptr if the image
+// is not such a case.
 std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelFormat format, bool full,
                                               bool keep_422) {
   const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
@@ -382,22 +377,21 @@ std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelForma
   out->extended_data = out->data;
   if (const int err = av_frame_copy_props(out.get(), &frame); err < 0)
     return refuse_av(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : propriétés", err);
-  // Même sous-échantillonnage (4:2:0 en 10 bits ou en P016, 4:2:2 gardé en 16 bits) : la chroma n'est pas
-  // rééchantillonnée, elle garde sa position. Sinon, celle que swscale produit (A15-07) ; en 4:4:4 elle ne
-  // sert pas.
+  // Same subsampling (4:2:0 in 10 bits or in P016, 4:2:2 kept in 16 bits): the chroma is not resampled, it
+  // keeps its siting. Otherwise, the one swscale produces; in 4:4:4 it is not used.
   const AVPixFmtDescriptor* to = av_pix_fmt_desc_get(target);
   const bool kept = to != nullptr && to->log2_chroma_w == desc->log2_chroma_w &&
                     to->log2_chroma_h == desc->log2_chroma_h && desc->log2_chroma_w == 1;
   if (!kept) out->chroma_location = AVCHROMA_LOC_LEFT;
-  // Les formats yuvj (plage pleine) sortent en plage limitée : swscale la convertit.
+  // The yuvj formats (full range) come out in limited range: swscale converts it.
   if (std::string_view(desc->name).starts_with("yuvj")) out->color_range = AVCOL_RANGE_MPEG;
-  // L'interface par images : la seule où swscale découpe la conversion entre ses threads.
+  // The frame-based interface: the only one where swscale splits the conversion among its threads.
   if (const int err = sws_scale_frame(converter.context.get(), out.get(), &frame); err < 0)
     return refuse_av(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : sws_scale_frame", err);
   return out;
 }
 
-// La profondeur de la luma (8, 10, 12…) ; 8 si le format est inconnu.
+// Luma depth (8, 10, 12…); 8 if the format is unknown.
 int luma_depth(AVPixelFormat format) {
   const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
   return desc != nullptr ? desc->comp[0].depth : 8;
@@ -405,7 +399,7 @@ int luma_depth(AVPixelFormat format) {
 
 }  // namespace
 
-// --- Image décodée ---
+// --- Decoded image ---
 
 std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64_t pts_us,
                                                       std::int64_t duration_us, ReadyEvent ready,

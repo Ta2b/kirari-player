@@ -1,8 +1,8 @@
-// Les vignettes de la barre de lecture : l'image clé la plus proche d'un instant, lue par un démultiplexeur
-// et un décodeur logiciel à part de la lecture, réduite à quelques centaines de pixels en RGBA 8 bits. Comme
-// YouTube ou mpv (thumbfast) : une image clé et non l'image exacte, pour ne décoder qu'une image par vignette
-// ; l'écart va de 0 à l'intervalle entre images clés (souvent 2 à 10 s dans un épisode encodé). Le décodage
-// d'une image clé est aussi ce que tirent les images fixes de la calibration (stills.cpp).
+// The seek bar thumbnails: the keyframe closest to an instant, read by a demuxer and a software decoder
+// separate from playback, reduced to a few hundred pixels in 8-bit RGBA. Like YouTube or mpv (thumbfast): a
+// keyframe and not the exact image, to decode only one image per thumbnail; the offset goes from 0 to the
+// interval between keyframes (often 2 to 10 s in an encoded episode). Decoding a keyframe is also what the
+// calibration's still images use (stills.cpp).
 #pragma once
 
 #include <cstdint>
@@ -22,16 +22,16 @@ class Demuxer;
 class VideoDecoder;
 struct TrackInfo;
 
-// Un décodeur logiciel de fond : threads de background_decoder_threads, thread appelant passé en fond
-// (core/thread_role.h). Rien du GPU que la lecture occupe.
+// A background software decoder: background_decoder_threads threads, calling thread moved to the background
+// (core/thread_role.h). Nothing from the GPU that playback occupies.
 std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video);
 
-// La première image décodée après un seek à l'image clé qui précède target_us ; rien si le seek ou le
-// décodage échouent (au plus 400 paquets lus) ou si stop est demandé.
+// The first image decoded after a seek to the keyframe before target_us; nothing if the seek or decoding
+// fails (at most 400 packets read) or if stop is requested.
 std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,
                                         std::int64_t target_us, const std::stop_token& stop = {});
 
-// Une vignette : RGBA 8 bits, alpha plein, ligne par ligne sans marge.
+// A thumbnail: 8-bit RGBA, full alpha, row by row without padding.
 struct PreviewImage {
   int width = 0;
   int height = 0;
@@ -39,24 +39,24 @@ struct PreviewImage {
   std::vector<std::uint8_t> rgba;
 };
 
-// frame réduite à width pixels de large (hauteur au rapport de l'image, paire), chaque pixel moyenne de
-// 4 × 4 points de l'image. Refus FormatUnsupported : image HDR ou à large gamut (ses couleurs ne se
-// lisent pas en sRGB sans la chaîne), format ou mémoire non pris.
+// frame reduced to width pixels wide (height at the image's aspect ratio, even), each pixel the average of 4
+// × 4 points of the image. FormatUnsupported refusal: HDR or wide-gamut image (its colors cannot be read in
+// sRGB without the chain), format or memory not handled.
 std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width);
 
 class KeyframePreview {
  public:
-  // Refus : fichier illisible, pas de piste vidéo, vidéo HDR, décodeur absent. stop interrompt l'ouverture
-  // comme les lectures de at().
+  // Refused: unreadable file, no video track, HDR video, decoder missing. stop interrupts opening like the
+  // reads of at().
   static std::expected<KeyframePreview, Refusal> open(const std::filesystem::path& file, int width,
                                                       std::stop_token stop = {});
   KeyframePreview(KeyframePreview&&) noexcept;
   KeyframePreview& operator=(KeyframePreview&&) noexcept;
   ~KeyframePreview();
 
-  // La vignette de l'image clé qui précède target_us ; refus DecodeFailed si stop est demandé en chemin.
+  // The thumbnail of the keyframe before target_us; DecodeFailed refusal if stop is requested along the way.
   std::expected<PreviewImage, Refusal> at(std::int64_t target_us);
-  // La durée du fichier ; 0 : inconnue.
+  // The file's duration; 0: unknown.
   std::int64_t duration_us() const;
 
  private:

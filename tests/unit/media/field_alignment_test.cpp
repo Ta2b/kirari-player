@@ -1,4 +1,4 @@
-// C15-01 : des champs du même instant (2:2) se distinguent de champs de deux instants (vrai entrelacé).
+// Fields from the same instant (2:2) are distinguished from fields from two instants (real interlaced).
 #include "media/field_alignment.h"
 
 #include <cstdint>
@@ -13,8 +13,8 @@ namespace {
 constexpr int kWidth = 128;
 constexpr int kHeight = 96;
 
-// Des bandes obliques douces qui avancent de 3 pixels par instant, avec un relief lent en ligne : un dessin
-// d'anime, sans bruit d'une ligne à l'autre.
+// Soft oblique stripes that advance 3 pixels per instant, with a slow relief along the line: an anime
+// drawing, without noise from one line to the next.
 int scene(int x, int y, int t) {
   const int u = (x + y + 3 * t) % 32;
   return 30 + (u < 16 ? u * 12 : (32 - u) * 12) + (y / 8) % 4 * 5;
@@ -44,7 +44,7 @@ void push(FieldAlignmentMeter& meter, const std::vector<std::uint8_t>& image, in
 TEST_CASE("FieldAlignmentMeter : deux champs du même instant sont alignés", "[media][interlace]") {
   for (const int bits : {8, 10}) {
     FieldAlignmentMeter meter;
-    for (int n = 0; n < 60; ++n) push(meter, picture(n, n, bits), bits);  // 2:2 : (haut n, bas n)
+    for (int n = 0; n < 60; ++n) push(meter, picture(n, n, bits), bits);  // 2:2: (top n, bottom n)
     CAPTURE(bits, meter.moving(), meter.combed());
     CHECK(meter.verdict() == FieldAlignmentMeter::Verdict::Aligned);
   }
@@ -52,7 +52,7 @@ TEST_CASE("FieldAlignmentMeter : deux champs du même instant sont alignés", "[
 
 TEST_CASE("FieldAlignmentMeter : du vrai entrelacé est peigné", "[media][interlace]") {
   FieldAlignmentMeter meter;
-  for (int n = 0; n < 60; ++n) push(meter, picture(2 * n, 2 * n + 1, 8), 8);  // haut à t, bas à t + 1
+  for (int n = 0; n < 60; ++n) push(meter, picture(2 * n, 2 * n + 1, 8), 8);  // top at t, bottom at t + 1
   CAPTURE(meter.moving(), meter.combed());
   CHECK(meter.verdict() == FieldAlignmentMeter::Verdict::Combed);
 }

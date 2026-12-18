@@ -1,12 +1,11 @@
-// B15-01 : un flux entrelacé à 29,97 i/s est du télécinéma 3:2 (un anime en 23,976 i/s, deux champs d'une
-// image du film mêlés à ceux des voisines) ou du vrai 30i (images de synthèse, génériques, direct). L'inverse
-// du télécinéma (fieldmatch, bwdif, decimate) jette une image sur cinq par construction : juste pour le
-// premier, des saccades pour le second. Le choix se fait donc sur une mesure, pas sur la cadence.
+// An interlaced 29.97 fps stream is either 3:2 telecine (an anime at 23.976 fps, two fields of a film image
+// mixed with those of its neighbors) or real 30i (CGI, credits, live). Inverse telecine (fieldmatch, bwdif,
+// decimate) drops one image out of five by construction: right for the former, judder for the latter. The
+// choice is therefore made on a measurement, not on the rate.
 //
-// Dans un 2:3 les images (T1 B1) (T2 B2) (T2 B3) (T3 D…) répètent exactement un champ d'une image à l'autre
-// (deux fois par cycle de cinq) pendant que l'autre champ, lui, bouge : un champ identique et son voisin de
-// même parité différent. Un vrai 30i n'a pas cet événement : ses deux champs bougent ensemble ou restent
-// ensemble.
+// In a 2:3, the images (T1 B1) (T2 B2) (T2 B3) (T3 D…) repeat exactly one field from one image to the next
+// (twice per five-image cycle) while the other field moves: an identical field and its same-parity neighbor
+// different. A real 30i does not have this event: its two fields move together or stay together.
 #pragma once
 
 #include <cstddef>
@@ -23,13 +22,13 @@ namespace kirari::media {
 class TelecineMeter {
  public:
   enum class Verdict : std::uint8_t {
-    Unknown,   // trop peu d'images, trop peu de mouvement, ou un rapport entre les deux : le choix d'avant
-    Telecine,  // des champs répétés pendant que l'autre bouge
-    Native,    // aucun champ répété : de vrais 30i
+    Unknown,   // too few images, too little motion, or a ratio in between: the earlier choice
+    Telecine,  // fields repeated while the other one moves
+    Native,    // no repeated field: real 30i
   };
 
-  // Le plan de luma d'une image entrelacée : `sample_bytes` octets (1 ou 2, petit-boutiste) par échantillon,
-  // `bits` bits utiles (8, 10, 12, 16).
+  // The luma plane of an interlaced image: `sample_bytes` bytes (1 or 2, little-endian) per sample, `bits`
+  // useful bits (8, 10, 12, 16).
   void push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height, int sample_bytes,
             int bits);
   Verdict verdict() const;
@@ -38,21 +37,20 @@ class TelecineMeter {
   int repeats() const { return repeats_; }
 
  private:
-  std::vector<std::uint16_t> top_;  // échantillons des lignes paires de l'image d'avant
+  std::vector<std::uint16_t> top_;  // samples of the even lines of the previous image
   std::vector<std::uint16_t> bottom_;
-  int compared_ = 0;  // images comparées à leur précédente
-  int moving_ = 0;    // dont un champ au moins a bougé
-  int repeats_ = 0;   // dont un champ est répété et l'autre a bougé
+  int compared_ = 0;  // images compared with their previous one
+  int moving_ = 0;    // where at least one field moved
+  int repeats_ = 0;   // where one field is repeated and the other moved
 };
 
-// Mesure la piste vidéo de `demuxer` : quelques secondes décodées en logiciel autour du premier quart du
-// fichier. Le demuxer est ensuite remis au début. std::nullopt : pas concluant (fichier trop court, décodeur
-// qui échoue, image sans mouvement), la lecture garde alors son choix d'avant.
+// Measures `demuxer`'s video track: a few seconds decoded in software around the first quarter of the file.
+// The demuxer is then put back at the start. std::nullopt: inconclusive (file too short, decoder failing,
+// image without motion), playback then keeps its earlier choice.
 std::optional<bool> measure_telecine(Demuxer& demuxer, const TrackInfo& track);
 
-// La même lecture, avec les deux verdicts d'une piste entrelacée : du télécinéma ou non (comme
-// measure_telecine), et des champs du même instant ou non (FieldAlignmentMeter, C15-01). std::nullopt : pas
-// concluant.
+// The same read, with the two verdicts of an interlaced track: telecine or not (like measure_telecine), and
+// fields from the same instant or not (FieldAlignmentMeter). std::nullopt: inconclusive.
 struct InterlaceMeasure {
   std::optional<bool> telecine;
   std::optional<bool> aligned;

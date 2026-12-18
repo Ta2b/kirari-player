@@ -1,5 +1,5 @@
-// P3.25 : une image entrelacée (deux champs décalés, des peignes une ligne sur deux) sort de bwdif sans
-// peigne, en 1080i comme en 480i, avec son horodatage.
+// An interlaced image (two offset fields, combs every other line) comes out of bwdif without combs, in 1080i
+// as in 480i, with its timestamp.
 #include "media/deinterlace.h"
 
 #include <cstdint>
@@ -19,7 +19,7 @@ using namespace kirari::media;
 
 namespace {
 
-// Un carré clair qui avance de 16 pixels par image : le champ du bas le montre 8 pixels plus loin.
+// A bright square that advances 16 pixels per image: the bottom field shows it 8 pixels further.
 FramePtr combed(int width, int height, int index) {
   FramePtr f(av_frame_alloc());
   f->width = width;
@@ -39,14 +39,14 @@ FramePtr combed(int width, int height, int index) {
   return f;
 }
 
-// La pire différence entre deux lignes voisines, rapportée au carré : les peignes la portent au-delà de 20.
+// The worst difference between two neighboring lines, relative to the square: combs bring it beyond 20.
 double comb(const AVFrame& f) {
   double worst = 0.0;
   for (int y = 1; y + 1 < f.height; y += 2) {
     long sum = 0;
     for (int x = 0; x < f.width; ++x)
       sum += std::abs(f.data[0][y * f.linesize[0] + x] - f.data[0][(y - 1) * f.linesize[0] + x]);
-    worst = std::max(worst, static_cast<double>(sum) / 64.0);  // rapporté à la largeur du carré
+    worst = std::max(worst, static_cast<double>(sum) / 64.0);  // relative to the square's width
   }
   return worst;
 }
@@ -82,7 +82,7 @@ TEST_CASE("bwdif retire les peignes d'une image entrelacée, 1080i et 480i", "[m
 
 namespace {
 
-// Une image progressive : le carré à la position de l'image `index`, sur toutes ses lignes.
+// A progressive image: the square at the position of image `index`, on all its lines.
 void paint(AVFrame& f, int top_index, int bottom_index) {
   for (int y = 0; y < f.height; ++y) {
     const int index = y % 2 == 0 ? top_index : bottom_index;
@@ -108,9 +108,9 @@ FramePtr woven(int top_index, int bottom_index, int n) {
   return f;
 }
 
-// Le télécinéma 3:2 de `sources` images : champs A A, B B B, C C, D D D… cousus deux à deux (haut, bas).
+// The 3:2 telecine of `sources` images: fields A A, B B B, C C, D D D… sewn two by two (top, bottom).
 std::vector<FramePtr> telecined(int sources) {
-  std::vector<int> fields;  // l'image source de chaque champ, en alternance haut, bas
+  std::vector<int> fields;  // the source image of each field, alternating top, bottom
   for (int i = 0; i < sources; ++i) fields.insert(fields.end(), i % 2 == 0 ? 2 : 3, i);
   std::vector<FramePtr> frames;
   for (std::size_t f = 0; f + 1 < fields.size(); f += 2)
@@ -149,19 +149,19 @@ std::vector<FramePtr> run(Deinterlacer& deinterlacer, std::vector<FramePtr> fram
 
 TEST_CASE("Télécinéma 3:2 à 29,97 : les images d'origine, entières et dans l'ordre (A15-02)",
           "[media][deinterlace]") {
-  const std::vector<FramePtr> input = telecined(20);  // 50 champs, 25 images entrelacées
+  const std::vector<FramePtr> input = telecined(20);  // 50 fields, 25 interlaced images
   REQUIRE(input.size() == 25);
   Deinterlacer deinterlacer(FieldMode::InverseTelecine);
   std::vector<FramePtr> frames;
   for (const FramePtr& f : input) frames.emplace_back(av_frame_clone(f.get()));
   const std::vector<FramePtr> out = run(deinterlacer, std::move(frames));
-  // decimate garde 4 images sur 5 : 20 images, chacune une image source entière, aucune en double.
+  // decimate keeps 4 images out of 5: 20 images, each a whole source image, none duplicated.
   REQUIRE(out.size() == 20);
   int previous = -1;
   for (std::size_t i = 0; i < out.size(); ++i) {
     CAPTURE(i);
     const int top = square_index(*out[i], 100);
-    CHECK(top == square_index(*out[i], 101));  // les deux champs viennent de la même image
+    CHECK(top == square_index(*out[i], 101));  // both fields come from the same image
     CHECK(comb(*out[i]) < 20.0);
     CHECK(top > previous);
     previous = top;
@@ -201,8 +201,8 @@ TEST_CASE("bwdif garde l'horodatage deviné d'une image sans pts (A15-05)", "[me
 
 namespace {
 
-// Des bandes obliques qui avancent de 4 pixels par image, progressives, posées dans une image marquée
-// entrelacée : les deux champs sont du même instant (2:2 d'un DVD PAL, MBAFF progressif).
+// Oblique stripes that advance 4 pixels per image, progressive, placed in an image marked interlaced: both
+// fields are from the same instant (2:2 from a PAL DVD, progressive MBAFF).
 FramePtr progressive_in_two_fields(int n) {
   FramePtr f(av_frame_alloc());
   f->width = 352;
@@ -240,7 +240,7 @@ double error_against_source(Deinterlacer& deinterlacer) {
   const std::vector<FramePtr> out = run(deinterlacer, std::move(frames));
   REQUIRE(out.size() == 25);
   double total = 0.0;
-  for (std::size_t i = 2; i < out.size(); ++i) {  // le démarrage du graphe mis à part
+  for (std::size_t i = 2; i < out.size(); ++i) {  // the graph's startup set aside
     const FramePtr source = progressive_in_two_fields(static_cast<int>(out[i]->pts / 40'000));
     total += squared_error(*out[i], *source);
   }
@@ -249,8 +249,8 @@ double error_against_source(Deinterlacer& deinterlacer) {
 
 }  // namespace
 
-// C15-01 : des champs du même instant ne perdent pas la moitié de leur résolution verticale. Mesuré hors du
-// dépôt sur ce motif : bwdif seul 39,9 dB, fieldmatch puis bwdif sans écart.
+// Fields from the same instant do not lose half their vertical resolution. Measured outside the repository on
+// this pattern: bwdif alone 39.9 dB, fieldmatch then bwdif without loss.
 TEST_CASE("Champs du même instant : fieldmatch les recoud, bwdif seul les interpole (C15-01)",
           "[media][deinterlace]") {
   Deinterlacer plain(FieldMode::Deinterlace);

@@ -1,10 +1,9 @@
-// Réserve des paquets audio et sous-titres que leur puits a refusés pendant
-// l'amorçage d'une époque. Interne au module : SourceLoop la possède.
+// Reserve of the audio and subtitle packets their sink refused while an epoch is priming. Internal to the
+// module: SourceLoop owns it.
 //
-// Une file par piste, dans l'ordre du fichier : un paquet ne part qu'après
-// ceux de sa piste déjà tenus. Le plafond porte sur la somme des footprint de
-// toutes les pistes ; le dépasser est un refus PacketBacklog, jamais une
-// attente. Les paquets portent l'époque de leur livraison, pas de leur lecture.
+// One queue per track, in file order: a packet only leaves after those of its track already held. The ceiling
+// covers the sum of the footprints of all tracks; exceeding it is a PacketBacklog refusal, never a wait.
+// Packets carry the epoch of their delivery, not of their reading.
 #pragma once
 
 #include <cstddef>
@@ -21,19 +20,18 @@ namespace kirari::media {
 
 class PacketReserve {
  public:
-  // sinks[i] reçoit les paquets de la piste routée i ; max_bytes borne la réserve.
+  // sinks[i] receives the packets of routed track i; max_bytes bounds the reserve.
   PacketReserve(std::span<PacketSink* const> sinks, std::size_t max_bytes);
 
-  // Livre ce qui peut l'être, piste par piste et dans l'ordre, sous `epoch`.
-  // true : la réserve est vide.
+  // Delivers what it can, track by track and in order, under `epoch`. true: the reserve is empty.
   bool offer(std::uint32_t epoch);
 
-  // Livre `packet` à la piste `route` sous `epoch`, ou le garde derrière ceux
-  // qu'elle tient déjà. PacketBacklog si le plafond est dépassé : la réserve
-  // est alors vidée, et la source s'arrête jusqu'au Seek suivant.
+  // Delivers `packet` to track `route` under `epoch`, or keeps it behind those it already holds.
+  // PacketBacklog if the ceiling is exceeded: the reserve is then emptied, and the source stops until the
+  // next Seek.
   std::expected<void, Refusal> route(std::size_t route, Packet packet, std::uint32_t epoch);
 
-  // Au Flush et au Seek : ce qui est tenu appartient à l'ancienne position.
+  // On Flush and on Seek: what is held belongs to the old position.
   void clear();
 
   bool empty() const { return bytes_ == 0; }

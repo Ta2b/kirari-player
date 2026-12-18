@@ -1,5 +1,4 @@
-# Les clips de test sont générés à l'exécution dans le dossier de build :
-# aucun fichier binaire n'entre dans le dépôt.
+# The test clips are generated at run time in the build folder: no binary file enters the repository.
 kirari_add_unit_tests(media
   SOURCES
     av_util_test.cpp bench_clip_test.cpp clip_writer.cpp clips.cpp color_test.cpp decoder_test.cpp deinterlace_test.cpp demuxer_test.cpp field_alignment_test.cpp flash_dimmer_test.cpp flash_guard_test.cpp frame_data_test.cpp
@@ -9,5 +8,5 @@ kirari_add_unit_tests(media
 target_compile_definitions(kirari_media_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips"
                                            KIRARI_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 
-# NVDEC réduit contre le décodage logiciel (B40-02) : test caché, sur une machine NVIDIA (`ctest -L nvidia`).
+# Reduced NVDEC against software decoding: hidden test, on an NVIDIA machine (`ctest -L nvidia`).
 kirari_add_hardware_tests(kirari_media_tests nvidia 1800 shot_nvdec)

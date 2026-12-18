@@ -1,5 +1,5 @@
-// Boucle du thread source (source_loop.h) : le courrier (Flush, Seek, Credit), le décodage jusqu'à la cible
-// d'un seek exact, la livraison des images et des paquets annexes.
+// Source thread loop (source_loop.h): the mail (Flush, Seek, Credit), decoding up to an exact seek's target,
+// delivery of images and side packets.
 #include "media/source_loop.h"
 
 #include <algorithm>
@@ -17,11 +17,10 @@ namespace {
 
 using core::Overloaded;
 
-// L'image visible à la cible est la dernière dont pts ≤ cible : on jette celles
-// qui finissent avant. Sans durée connue, on jette celles qui commencent avant.
-// Une image sans horodatage ne peut pas être visible à la cible : jetée aussi.
-// Si la fin du flux arrive avant la cible, la dernière image jetée est livrée.
-// Au plus tant d'images sans horodatage jetées de suite (environ 5 s à 24 i/s), A14-10.
+// The image visible at the target is the last one with pts ≤ target: those that end before are dropped.
+// Without a known duration, those that start before are dropped. An image without a timestamp cannot be
+// visible at the target: dropped too. If the end of stream arrives before the target, the last dropped image
+// is delivered. At most this many untimed images dropped in a row (about 5 s at 24 fps).
 constexpr int kMaxUntimedDrops = 120;
 bool ends_before(const DecodedFrame& frame, std::int64_t target_us) {
   if (frame.pts_us == kNoPts) return true;
@@ -38,7 +37,7 @@ std::vector<PacketSink*> sinks_of(const SourceLinks& links) {
 
 }  // namespace
 
-// --- Boucle et courrier ---
+// --- Loop and mail ---
 
 SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
     : media_(std::move(media)),
@@ -47,18 +46,18 @@ SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
       reserve_(sinks_of(links_), links_.reserve_bytes) {}
 
 void SourceLoop::run(const std::stop_token& stop) {
-  // L'arrêt du thread coupe aussi une lecture suspendue sur le fichier (partage réseau muet).
+  // Stopping the thread also cuts a read stuck on the file (silent network share).
   const std::stop_callback interrupt(stop, [this] { media_.demuxer.interrupt(); });
   while (!stop.stop_requested() && !quit_) {
-    // Le courrier d'abord, sans bloquer : ce thread est le seul à vider la boîte.
-    // P4.13 : un verrou par message (try_pop), et non trois par paquet pour compter.
+    // Mail first, without blocking: this thread is the only one that empties the mailbox. One lock per
+    // message (try_pop), and not three per packet to count.
     while (!quit_) {
       auto message = inbox_.try_pop();
       if (!message) break;
       handle(*message);
     }
     if (quit_ || advance() == Progress::Moved) continue;
-    auto message = inbox_.wait(stop);  // bloqué ou au repos : seul point d'attente
+    auto message = inbox_.wait(stop);  // blocked or idle: the only waiting point
     if (!message) return;
     handle(*message);
   }
@@ -66,13 +65,13 @@ void SourceLoop::run(const std::stop_token& stop) {
 
 void SourceLoop::handle(SourceInbox::Message message) {
   std::visit(Overloaded{
-                 [](const Credit&) {},  // réveil : advance() retente la livraison
+                 [](const Credit&) {},  // wakeup: advance() retries the delivery
                  [this](const Flush& flush) { on_flush(flush); },
                  [this](const Command& command) {
                    std::visit(Overloaded{
                                   [this](const cmd::Seek& seek) { on_seek(seek); },
                                   [this](const cmd::Quit&) { quit_ = true; },
-                                  [](const auto&) {},  // pas l'affaire de la source
+                                  [](const auto&) {},  // not the source's business
                               },
                               command);
                  },
@@ -80,17 +79,17 @@ void SourceLoop::handle(SourceInbox::Message message) {
              message);
 }
 
-// --- Flush et Seek ---
+// --- Flush and Seek ---
 
 void SourceLoop::on_flush(const Flush& flush) {
-  if (flush.epoch <= epoch_) {  // refusé et ignoré : la lecture continue
+  if (flush.epoch <= epoch_) {  // refused and ignored: playback continues
     links_.listener->failed(
         Refusal{.code = RefusalCode::FieldOutOfRange,
                 .detail = std::format("Flush : époque {} après {}, elle doit croître", flush.epoch, epoch_),
                 .recoverable = true});
     return;
   }
-  // Ce qui est tenu appartient à l'époque passée : rien d'ancien ne part après.
+  // What is held belongs to the past epoch: nothing old leaves afterwards.
   epoch_ = flush.epoch;
   forget_position();
   trim_before_.reset();
@@ -98,26 +97,26 @@ void SourceLoop::on_flush(const Flush& flush) {
 }
 
 void SourceLoop::on_seek(const cmd::Seek& seek) {
-  const bool flushed = std::exchange(awaiting_seek_, false);  // le Flush a jeté l'image et les paquets tenus
+  const bool flushed = std::exchange(awaiting_seek_, false);  // the Flush dropped the held image and packets
   const SeekTarget where = seek.exact ? SeekTarget::PreviousKeyframe : SeekTarget::NearestKeyframe;
   const std::uint32_t file_seeks = media_.demuxer.file_seeks();
   if (auto moved = media_.demuxer.seek(seek.target_us, media_.video_track, where); !moved) {
     Refusal refused = moved.error();
-    refused.recoverable = true;  // la lecture reprend où elle était
+    refused.recoverable = true;  // playback resumes where it was
     links_.listener->failed(refused);
-    // Le fichier a bougé (une lecture a échoué après le repositionnement) : le décodeur ne tient plus sa
-    // position, on revient à la dernière image tenue plutôt que de livrer des images corrompues. Refusé sans
-    // toucher au fichier (cible hors bornes) : le Flush a déjà jeté l'image tenue et la réserve, la lecture
-    // reprend donc elle aussi à la dernière image tenue, sans trou (A14-04). Sans Flush, ou sans image tenue
-    // encore, le décodeur repart où il était.
-    // B14-06 : le Flush a vidé la réserve et l'image tenue ; sans image tenue encore, la lecture reprend au
-    // début plutôt que de laisser le décodeur sans recalage (des paquets audio du début seraient perdus).
+    // The file moved (a read failed after repositioning): the decoder no longer holds its position, so we go
+    // back to the last held image rather than deliver corrupted images. Refused without touching the file
+    // (target out of bounds): the Flush has already dropped the held image and the reserve, so playback also
+    // resumes at the last held image, without a gap. Without a Flush, or without a held image yet, the
+    // decoder starts again where it was. The Flush emptied the reserve and the held image; without a held
+    // image yet, playback resumes at the start rather than leave the decoder unaligned (audio packets from
+    // the start would be lost).
     if (flushed && !last_pts_us_) last_pts_us_ = 0;
     if (media_.demuxer.file_seeks() != file_seeks || (flushed && last_pts_us_)) recover_position();
     return;
   }
-  // B14-06 : la position sûre est dès maintenant la cible aboutie, pas l'image d'avant : un second seek
-  // refusé avant la première image tenue y revient, et non à l'ancienne position.
+  // The safe position is from now on the reached target, not the image before: a second seek refused before
+  // the first held image goes back there, and not to the old position.
   last_pts_us_ = seek.target_us;
   media_.decoder.flush();
   forget_position();
@@ -130,12 +129,12 @@ void SourceLoop::on_seek(const cmd::Seek& seek) {
 void SourceLoop::recover_position() {
   media_.decoder.flush();
   forget_position();
-  idle_ = true;  // sans position sûre, rien ne part avant le prochain seek abouti
+  idle_ = true;  // without a safe position, nothing leaves before the next successful seek
   trim_before_.reset();
   if (!last_pts_us_) return;
   const std::int64_t back_to = *last_pts_us_;
   if (auto back = media_.demuxer.seek(back_to, media_.video_track, SeekTarget::PreviousKeyframe); !back) {
-    // Plus de position sûre : rien ne part avant un autre seek, que la session rejoue (A13-08).
+    // No safe position anymore: nothing leaves before another seek, which the session replays.
     Refusal lost = back.error();
     lost.detail = std::format("position perdue : {}", lost.detail);
     lost.recoverable = true;
@@ -150,8 +149,8 @@ void SourceLoop::recover_position() {
   idle_ = false;
 }
 
-// L'image et les paquets tenus viennent de l'ancienne position ou de l'ancienne
-// époque : la réserve se vide avec eux, et l'amorçage recommence.
+// The held image and packets come from the old position or the old epoch: the reserve empties with them, and
+// priming starts over.
 void SourceLoop::forget_position() {
   held_frame_.reset();
   last_dropped_.reset();
@@ -160,24 +159,23 @@ void SourceLoop::forget_position() {
   input_ended_ = false;
 }
 
-// --- Livraison et décodage ---
+// --- Delivery and decoding ---
 
 SourceLoop::Progress SourceLoop::advance() {
   if (awaiting_seek_) return Progress::Idle;
-  // Les paquets tenus partent d'abord, sans jamais attendre ici.
+  // The held packets leave first, without ever waiting here.
   const bool side_clear = reserve_.offer(epoch_);
   if (held_frame_) {
-    DecodedFrame copy = *held_frame_;  // une copie : un refus ne consomme rien
+    DecodedFrame copy = *held_frame_;  // a copy: a refusal consumes nothing
     copy.epoch = epoch_;
     if (!links_.frames->try_push(std::move(copy))) return Progress::Blocked;
     held_frame_.reset();
     primed_ = true;
     return Progress::Moved;
   }
-  // Amorcée, l'époque reprend la contre-pression des files annexes, mais pas aussitôt : une file annexe
-  // pleine laisse la vidéo avancer jusqu'à ce que gpu refuse une image (held_frame_ ci-dessus) ou que la
-  // réserve atteigne la moitié de son plafond. Un fichier mal entrelacé (l'audio des secondes en avance) ne
-  // prive pas la vidéo de paquets (A14-06).
+  // Once primed, the epoch takes back the back-pressure of the side queues, but not right away: a full side
+  // queue lets the video advance until gpu refuses an image (held_frame_ above) or the reserve reaches half
+  // its cap. A badly interleaved file (audio seconds ahead) does not starve the video of packets.
   if (!side_clear && primed_ && reserve_.bytes() >= links_.reserve_bytes / 2) return Progress::Blocked;
   if (idle_) return Progress::Idle;
   return decode();
@@ -190,8 +188,8 @@ SourceLoop::Progress SourceLoop::decode() {
     return Progress::Idle;
   }
   if (*frame) {
-    // A14-10 : une image sans horodatage ne peut être jugée ; passé kMaxUntimedDrops de suite, la cible ne
-    // serait jamais atteinte (le reste du fichier jeté) : la lecture reprend sur elle.
+    // An image without a timestamp cannot be judged; past kMaxUntimedDrops in a row, the target would never
+    // be reached (the rest of the file dropped): playback resumes on it.
     const bool untimed = (*frame)->pts_us == kNoPts;
     untimed_drops_ = untimed ? untimed_drops_ + 1 : 0;
     if (drop_before_ && ends_before(**frame, *drop_before_) && untimed_drops_ <= kMaxUntimedDrops) {
@@ -206,11 +204,11 @@ SourceLoop::Progress SourceLoop::decode() {
     return Progress::Moved;
   }
   if (media_.decoder.drained()) {
-    if (drop_before_ && last_dropped_) {  // cible dans la dernière image : c'est elle qui s'affiche
+    if (drop_before_ && last_dropped_) {  // target in the last image: that is the one displayed
       keep(std::move(*last_dropped_));
       return Progress::Moved;
     }
-    // La fin du flux ne se signale qu'une fois tous les paquets livrés.
+    // The end of stream is only reported once all packets are delivered.
     if (!reserve_.empty()) return Progress::Blocked;
     idle_ = true;
     links_.listener->end_of_stream(epoch_);
@@ -223,13 +221,13 @@ SourceLoop::Progress SourceLoop::decode() {
       return Progress::Idle;
     }
     if (packet && *packet) return route(std::move(**packet));
-    // Fin du fichier, ou suite illisible : le décodeur rend ses dernières images, puis fin de flux.
+    // End of the file, or unreadable remainder: the decoder returns its last images, then end of stream.
     if (!packet) links_.listener->failed(packet.error());
     input_ended_ = true;
     if (auto ended = media_.decoder.send_end(); !ended) fail(ended.error());
     return idle_ ? Progress::Idle : Progress::Moved;
   }
-  // Déjà signalée au décodeur : il finit de rendre ses images (receive() mène à drained()).
+  // Already reported to the decoder: it finishes returning its images (receive() leads to drained()).
   return Progress::Moved;
 }
 
@@ -242,10 +240,10 @@ SourceLoop::Progress SourceLoop::route(Packet packet) {
     return Progress::Moved;
   }
   const auto it = std::ranges::find(links_.packets, packet.track, &PacketRoute::track);
-  if (it == links_.packets.end()) return Progress::Moved;  // keep_only l'exclut déjà
+  if (it == links_.packets.end()) return Progress::Moved;  // keep_only already excludes it
   const auto index = static_cast<std::size_t>(it - links_.packets.begin());
-  // C14-01 : l'audio qui finit bien avant la cible d'un seek exact ne sert à rien ; les sous-titres restent
-  // livrés, le rendu a besoin des événements encore en cours.
+  // Audio that ends well before an exact seek's target is useless; subtitles are still delivered, rendering
+  // needs the events still running.
   const TrackInfo* info = media_.demuxer.track(packet.track);
   if (info != nullptr && info->kind == TrackKind::Audio && audio_before_preroll(packet, trim_before_))
     return Progress::Moved;

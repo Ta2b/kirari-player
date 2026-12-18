@@ -1,15 +1,13 @@
-// Décodage vidéo avec libavcodec : matériel par une liste d'essais ordonnée,
-// repli logiciel si la liste le permet, refus nommé si rien ne marche.
+// Video decoding with libavcodec: hardware through an ordered list of attempts, software fallback if the list
+// allows it, a named refusal if nothing works.
 //
-// NVDEC copie par défaut chaque image dans le pool CUDA (nvdec.c:568,
-// av_frame_make_writable). Avec DecoderOptions::direct_surfaces, il pose
-// AV_HWACCEL_FLAG_UNSAFE_OUTPUT : l'image est la surface de sortie mappée par
-// cuvidMapVideoFrame, rendue au démappage quand sa dernière référence tombe
-// (frame->buf[1]). La surface de décodage, elle, n'est plus tenue par l'image
-// rendue (decode.c:724), seulement par le DPB du décodeur : il ne s'en trouve
-// pas à court, et une image tenue n'est jamais réécrite. Seules les surfaces de sortie sont en
-// nombre fixe (le pool, 64 au plus) : l'aval en tient au plus direct_surfaces,
-// et extra_hw_frames monte à ce nombre.
+// By default NVDEC copies each image into the CUDA pool (nvdec.c:568, av_frame_make_writable). With
+// DecoderOptions::direct_surfaces, it sets AV_HWACCEL_FLAG_UNSAFE_OUTPUT: the image is the output surface
+// mapped by cuvidMapVideoFrame, returned at unmapping when its last reference drops (frame->buf[1]). The
+// decode surface, for its part, is no longer held by the returned image (decode.c:724), only by the decoder's
+// DPB: it does not run short of them, and a held image is never rewritten. Only the output surfaces are fixed
+// in number (the pool, 64 at most): the downstream holds at most direct_surfaces of them, and extra_hw_frames
+// rises to that number.
 #pragma once
 
 #include <expected>
@@ -25,54 +23,53 @@
 
 namespace kirari::media {
 
-// Threads d'un décodage de fond (pré-analyse des plans, images de calibration) : la moitié des cœurs, de 2
-// à 4, pour ne pas disputer les cœurs au rendu, sous Windows comme ailleurs (B15-07).
+// Threads of a background decode (shot pre-analysis, calibration images): half the cores, from 2 to 4, so as
+// not to compete with rendering for cores, under Windows as elsewhere.
 int background_decoder_threads();
 
 class VideoDecoder {
  public:
-  // Essaie options.attempts dans l'ordre ; les essais écartés restent dans rejected().
+  // Tries options.attempts in order; the discarded attempts stay in rejected().
   static std::expected<VideoDecoder, Refusal> open(const TrackInfo& track, const DecoderOptions& options);
 
   VideoDecoder(VideoDecoder&&) noexcept;
   VideoDecoder& operator=(VideoDecoder&&) noexcept;
   ~VideoDecoder();
 
-  // API qui décode vraiment : Software après un repli dans get_format. Un repli avant la première
-  // image rouvre le décodeur en logiciel sur ses threads (le contexte matériel n'en a qu'un) et
-  // rejoue les paquets déjà envoyés : H.264 10 bits sous NVDEC, par exemple.
+  // API that really decodes: Software after a fallback in get_format. A fallback before the first image
+  // reopens the decoder in software on its threads (the hardware context only has one) and replays the
+  // packets already sent: 10-bit H.264 under NVDEC, for example.
   HwApi api() const;
-  // Threads du décodeur en cours : 1 sous une API matérielle.
+  // Threads of the current decoder: 1 under a hardware API.
   int threads() const;
   std::span<const Attempt> rejected() const;
-  // Erreurs de données (AVERROR_INVALIDDATA) passées depuis l'ouverture, journalisées.
-  // Un flux abîmé perd des images mais continue, avec ou sans threads d'images :
-  // ces erreurs sortent à l'envoi d'un paquet ou à la réception d'une image.
+  // Data errors (AVERROR_INVALIDDATA) passed since opening, logged. A damaged stream loses images but
+  // continues, with or without frame threads: these errors come out when sending a packet or receiving an
+  // image.
   int data_errors() const;
-  // Surfaces réservées par l'hwaccel (taille initiale du pool de son
-  // AVHWFramesContext), extra_hw_frames compris ; 0 en logiciel ou avant la
-  // première image. Sous NVDEC, c'est ulNumDecodeSurfaces avant sa limite de 32. Tests seulement.
+  // Surfaces reserved by the hwaccel (initial pool size of its AVHWFramesContext), extra_hw_frames included;
+  // 0 in software or before the first image. Under NVDEC, it is ulNumDecodeSurfaces before its limit of 32.
+  // Tests only.
   int hw_surfaces() const;
-  // Vrai si NVDEC rend ses surfaces sans copie (DecoderOptions::direct_surfaces).
+  // True if NVDEC returns its surfaces without copy (DecoderOptions::direct_surfaces).
   bool direct_surfaces() const;
 
-  // Envoie un paquet de la piste ; à appeler quand receive() a rendu std::nullopt.
+  // Sends a packet of the track; to call when receive() returned std::nullopt.
   std::expected<void, Refusal> send(const Packet& packet);
-  // Fin du flux : receive() rend les images restantes, puis drained() devient vrai.
+  // End of stream: receive() returns the remaining images, then drained() becomes true.
   std::expected<void, Refusal> send_end();
-  // Image suivante, sans identité ni époque ; std::nullopt s'il faut un paquet.
+  // Next image, without identity or epoch; std::nullopt if a packet is needed.
   std::expected<std::optional<DecodedFrame>, Refusal> receive();
   bool drained() const;
-  // Seek exact (A14-09) : une image qui finit avant cette cible est écartée dès sa sortie du décodeur, avant
-  // la copie en mémoire hôte et la conversion, qu'elle ne paierait que pour être jetée. La dernière écartée
-  // ressort à la fin du flux (la cible est alors après la dernière image). Les images entrelacées passent
-  // toutes (bwdif a besoin de l'image d'avant). std::nullopt : plus rien d'écarté ici.
+  // Exact seek: an image that ends before this target is dropped as soon as it leaves the decoder, before the
+  // copy into host memory and the conversion, which it would only pay for to be dropped. The last dropped one
+  // comes out again at the end of stream (the target is then after the last image). Interlaced images all
+  // pass (bwdif needs the image before). std::nullopt: nothing dropped here anymore.
   void skip_before(std::optional<std::int64_t> target_us);
-  // Au seek : vide le décodeur sans le rouvrir.
+  // On seek: empties the decoder without reopening it.
   void flush();
-  // Pour les tests : le décodeur logiciel ouvert se conduit comme un décodeur matériel api (GOP gardé,
-  // reprise en logiciel), et la réception de l'image after_frames (à partir de 0) rend error, une fois, comme
-  // un pilote qui lâche en pleine lecture.
+  // For the tests: the open software decoder behaves like hardware decoder api (GOP kept, software resume),
+  // and receiving image after_frames (from 0) returns error, once, like a driver that gives up mid-playback.
   void fail_as_hardware(HwApi api, int after_frames, int error);
 
  private:

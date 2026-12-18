@@ -1,14 +1,14 @@
-// Les cases du limiteur de flashs (media/flash_guard.h, media/flash_dimmer.h) : l'image en une grille de
-// cases, chacune avec sa luminance en cd/m² à l'écran et sa part de rouge saturé.
+// The flash limiter's cells (media/flash_guard.h, media/flash_dimmer.h): the image as a grid of cells, each
+// with its on-screen luminance in cd/m² and its share of saturated red.
 //
-// La pré-analyse (media/shot_measure.cpp) en tire kFlashCellsW × kFlashCellsH des points de la grille de
-// l'analyse (kernels/spec/frame_stats.h : 128 × 72, soit 8 × 8 points par case), la lumière moyennée en
-// lumière et non en code (un code moyen sous-estime une case à moitié blanche). L'analyse à l'ingestion n'a
-// que ses seize zones (shot_cutter.h, zone_nits_of) : 4 × 4 cases, sans rouge.
+// The pre-analysis (media/shot_measure.cpp) derives kFlashCellsW × kFlashCellsH of them from the points of
+// the analysis grid (kernels/spec/frame_stats.h: 128 × 72, that is 8 × 8 points per cell), light averaged as
+// light and not as code (an average code underestimates a half-white cell). The analysis at ingestion only
+// has its sixteen zones (shot_cutter.h, zone_nits_of): 4 × 4 cells, without red.
 //
-// Rouge saturé : la règle de travail du WCAG 2.2 (critère 2.3.1) et d'EA IRIS (BSD-3), sur les canaux
-// encodés : un point dont R / (R + V + B) ≥ 0,8 vaut (R − V − B) × 320, les autres 0 ; une variation de 20
-// compte. La case garde la moyenne de ses points.
+// Saturated red: the working rule of WCAG 2.2 (criterion 2.3.1) and of EA IRIS (BSD-3), on the encoded
+// channels: a point with R / (R + G + B) ≥ 0.8 is worth (R − G − B) × 320, the others 0; a variation of 20
+// counts. The cell keeps the average of its points.
 #pragma once
 
 #include <cstddef>
@@ -23,21 +23,21 @@ namespace kirari::media {
 inline constexpr int kFlashCellsW = 16;
 inline constexpr int kFlashCellsH = 9;
 inline constexpr std::size_t kFlashCellsMax = static_cast<std::size_t>(kFlashCellsW) * kFlashCellsH;
-inline constexpr float kRedRatio = 0.8F;    // R / (R + V + B) d'un rouge saturé
-inline constexpr float kRedScale = 320.0F;  // (R − V − B) × 320, l'échelle d'IRIS
+inline constexpr float kRedRatio = 0.8F;    // R / (R + G + B) of a saturated red
+inline constexpr float kRedScale = 320.0F;  // (R − G − B) × 320, IRIS's scale
 
 struct FlashCells {
   int w = 0;
   int h = 0;
-  std::vector<float> nits;  // w × h, ligne par ligne : luminance de la source, en cd/m²
-  std::vector<float> red;   // w × h, ou vide : pas de mesure du rouge
+  std::vector<float> nits;  // w × h, row by row: source luminance, in cd/m²
+  std::vector<float> red;   // w × h, or empty: no red measurement
   bool empty() const {
     return w <= 0 || h <= 0 || nits.size() != static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
   }
   bool has_red() const { return !empty() && red.size() == nits.size(); }
 };
 
-// La part de rouge saturé d'un point encodé (R'V'B' de 0 à 1).
+// The share of saturated red of an encoded point (R'G'B' from 0 to 1).
 constexpr float red_saturation(float r, float g, float b) {
   const float sum = r + g + b;
   if (sum <= 0.0F || r < kRedRatio * sum) return 0.0F;
@@ -45,14 +45,14 @@ constexpr float red_saturation(float r, float g, float b) {
   return red > 0.0F ? red : 0.0F;
 }
 
-// Les cases de la pré-analyse, des points de la grille de l'analyse en R'V'B' (trois plans de
-// frame_stats::kGridW × kGridH), transfer comme ceux de la source. SDR : la luminance relative d'IRIS fois le
-// blanc SDR. PQ et HLG : apl_nits, la luminance moyenne mesurée de l'image, à laquelle la forme des cases est
-// ramenée, comme pour les zones (zone_nits_of).
+// The pre-analysis cells, from the points of the analysis grid in R'G'B' (three planes of frame_stats::kGridW
+// × kGridH), transfer as the source's. SDR: IRIS's relative luminance times SDR white. PQ and HLG: apl_nits,
+// the image's measured average luminance, to which the shape of the cells is brought back, as for the zones
+// (zone_nits_of).
 FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, std::span<const float> b,
                           kernels::FrameTransfer transfer, float apl_nits);
 
-// Des cases de n'importe quelle grille, toutes à la même luminance, sans rouge (les essais).
+// Cells of any grid, all at the same luminance, without red (the tests).
 FlashCells flat_cells(int w, int h, float nits);
 
 }  // namespace kirari::media

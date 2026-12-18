@@ -8,7 +8,7 @@
 using kirari::media::ErrorFolder;
 using Clock = std::chrono::steady_clock;
 
-// B15-08 : un flux abîmé change un nombre à chaque image ; ce n'est pas une ligne neuve à chaque fois.
+// A damaged stream changes a number at each image; that is not a new line each time.
 TEST_CASE("ErrorFolder : les lignes qui ne diffèrent que par leurs nombres sont une seule ligne",
           "[media][log]") {
   ErrorFolder folder;

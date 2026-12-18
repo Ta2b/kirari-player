@@ -1,5 +1,5 @@
-// Le texte d'une balise rendu sûr à afficher (tag_text.h) : UTF-8 validé (RFC 3629), contrôles changés en
-// espaces, marques bidirectionnelles retirées.
+// A tag's text made safe to display (tag_text.h): UTF-8 validated (RFC 3629), control characters changed to
+// spaces, bidirectional marks removed.
 #include "media/tag_text.h"
 
 #include <algorithm>

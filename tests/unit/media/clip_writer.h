@@ -1,5 +1,5 @@
-// Petits clips de test, générés dans le dossier de build par libavformat et les
-// encodeurs natifs de FFmpeg : aucun fichier binaire n'entre dans le dépôt.
+// Small test clips, generated in the build folder by libavformat and FFmpeg's native encoders: no binary file
+// enters the repository.
 #pragma once
 
 #include <cstdint>
@@ -62,8 +62,8 @@ struct ColorSpec {
 };
 
 struct ClipSpec {
-  std::string name;                    // nom du fichier dans le dossier des clips
-  std::string container = "matroska";  // ou « mp4 »
+  std::string name;                    // file name in the clips folder
+  std::string container = "matroska";  // or "mp4"
   VideoCodec codec = VideoCodec::Ffv1;
   AVPixelFormat pixel_format = AV_PIX_FMT_YUV420P;
   int width = 64;
@@ -71,46 +71,44 @@ struct ClipSpec {
   int frames = 30;
   AVRational frame_rate{25, 1};
   int gop = 10;
-  AVFieldOrder field_order = AV_FIELD_UNKNOWN;  // ce que le conteneur dit des champs (FieldOrder Matroska)
+  AVFieldOrder field_order = AV_FIELD_UNKNOWN;  // what the container says of the fields (Matroska FieldOrder)
   int b_frames = 0;
-  // pts de chaque image en pas de 1/frame_rate (vidéo à cadence variable) ; vide : 0, 1, 2… Un clip en
-  // milliers d'images par seconde fait des pas d'une milliseconde.
+  // pts of each image in steps of 1/frame_rate (variable-rate video); empty: 0, 1, 2… A clip at thousands of
+  // images per second takes one-millisecond steps.
   std::vector<std::int64_t> frame_ticks;
-  int video_delay = 0;  // pts de la première image vidéo, en images ; l'audio part de 0
+  int video_delay = 0;  // pts of the first video image, in images; audio starts at 0
   ColorSpec color;
-  // Pistes vidéo annexes sans paquet (MPEG-4) : largeur et hauteur annoncées, à côté de la vidéo principale.
+  // Side video tracks without packets (MPEG-4): announced width and height, beside the main video.
   std::vector<std::pair<int, int>> extra_videos;
-  std::vector<AudioSpec> audio;  // PCM 16 bits stéréo 48 kHz, paquets de 20 ms
+  std::vector<AudioSpec> audio;  // 16-bit stereo PCM 48 kHz, 20 ms packets
   std::vector<SubtitleSpec> subtitles;
-  // Vrai : les répliques sont mêlées aux images par horodatage, comme dans un vrai fichier ; faux : elles
-  // suivent toutes les images, à la fin du fichier.
+  // True: the subtitle lines are interleaved with the images by timestamp, as in a real file; false: they all
+  // follow the images, at the end of the file.
   bool interleave_subtitles = false;
   std::vector<AttachmentSpec> attachments;
   std::vector<ChapterSpec> chapters;
-  // Encodeur FFmpeg nommé (h264_nvenc, hevc_nvenc, av1_nvenc…) à la place de
-  // celui de `codec` : luma uniforme par image comme Mpeg4, qp constant. Vide :
-  // l'encodeur natif de `codec`.
+  // Named FFmpeg encoder (h264_nvenc, hevc_nvenc, av1_nvenc…) instead of `codec`'s: uniform luma per image
+  // like Mpeg4, constant qp. Empty: `codec`'s native encoder.
   std::string encoder;
-  // Plans fixes (FFV1) : shot_frames > 0, le plan n / shot_frames, un dégradé doux autour de sa luma
-  // shot_lumas[plan] et d'une chroma propre ; coupe franche d'un plan au suivant.
+  // Still shots (FFV1): shot_frames > 0, shot n / shot_frames, a soft gradient around its luma
+  // shot_lumas[shot] and a specific chroma; hard cut from one shot to the next.
   int shot_frames = 0;
   std::vector<int> shot_lumas;
 };
 
-// Écrit le clip (fichier temporaire puis renommage) et rend son chemin.
+// Writes the clip (temporary file then rename) and returns its path.
 std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spec);
 
-// Pourquoi l'encodeur vidéo du clip ne s'ouvre pas sur cette machine (absent de
-// cette construction de FFmpeg, pas de GPU, pilote), std::nullopt s'il s'ouvre.
+// Why the clip's video encoder does not open on this machine (absent from this FFmpeg build, no GPU, driver),
+// std::nullopt if it opens.
 std::optional<std::string> encoder_unavailable(const ClipSpec& spec);
 
-// Motif sans perte (FFV1) : valeur du plan (0 Y, 1 U, 2 V) au point (x, y) de
-// l'image n, sur 8 ou 10 bits.
+// Lossless pattern (FFV1): value of plane (0 Y, 1 U, 2 V) at point (x, y) of image n, on 8 or 10 bits.
 int pattern(int plane, int x, int y, int n, int bits);
 
-// Motif avec perte (MPEG-4) : luma uniforme propre à chaque image, chroma 128.
+// Lossy pattern (MPEG-4): uniform luma specific to each image, chroma 128.
 int flat_luma(int n);
-// Image dont la luma uniforme décodée vaut `value` (à ±3 près), ou -1.
+// Image whose decoded uniform luma equals `value` (within ±3), or -1.
 int frame_of_flat_luma(int value);
 
 inline constexpr char kAssHeader[] =

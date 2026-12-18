@@ -1,6 +1,5 @@
-// La chronologie des plans d'une vidéo : ce que la pré-analyse a trouvé (media/shot_probe.h), lu par le
-// grade à l'horodatage de l'image. Écrite par le thread d'analyse, lue par le thread principal :
-// toutes les méthodes sont sûres entre threads.
+// A video's shot timeline: what the pre-analysis found (media/shot_probe.h), read by the grade at the image's
+// timestamp. Written by the analysis thread, read by the main thread: all methods are thread-safe.
 #pragma once
 
 #include <cstddef>
@@ -17,12 +16,12 @@
 
 namespace kirari::media {
 
-// Le plan d'une image : son rang dans la chronologie (il change à chaque coupe) et ses valeurs à cet
-// instant (celles d'un fondu, interpolées entre son début et sa fin).
+// An image's shot: its rank in the timeline (it changes at each cut) and its values at that instant (those of
+// a fade, interpolated between its start and its end).
 struct ShotAt {
   std::int64_t start_us = 0;
   std::int64_t end_us = 0;
-  std::uint64_t serial = 0;  // propre au plan : deux images du même plan ont le même
+  std::uint64_t serial = 0;  // specific to the shot: two images of the same shot have the same
   ShotStats stats;
   bool fade = false;
   bool cut_before = true;
@@ -31,49 +30,50 @@ struct ShotAt {
 class ShotTimeline {
  public:
   void add(const Shot& found);
-  // Une séquence de flashs dangereux (media/flash_guard.h), fusionnée à celles qu'elle touche.
+  // A sequence of dangerous flashes (media/flash_guard.h), merged with those it touches.
   void add_flash(FlashSpan span);
-  // pts_us est dans une séquence de flashs dangereux connue.
+  // pts_us is in a known sequence of dangerous flashes.
   bool flashing(std::int64_t pts_us) const;
   std::vector<FlashSpan> flashes() const;
-  // Les gains d'atténuation des images de ces séquences (media/flash_dimmer.h) ; une image déjà connue est
-  // remplacée.
+  // The dimming gains of the images of these sequences (media/flash_dimmer.h); an already known image is
+  // replaced.
   void add_dims(std::span<const FlashDim> dims);
-  // Les gains de l'image montrée à pts_us (dim_in, media/flash_dimmer.h).
+  // The gains of the image shown at pts_us (dim_in, media/flash_dimmer.h).
   std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
   std::vector<FlashDim> dims() const;
-  // Change à chaque ajout qui modifie la chronologie : un plan remplacé à nombre égal se voit (A42-11).
+  // Changes at each addition that modifies the timeline: a shot replaced at an equal count shows.
   std::uint64_t version() const;
-  // Change seulement quand les plans changent, pas les flashs : une séquence de flashs dont la fin glisse à
-  // chaque image ne fait pas recopier la chronologie à ceux qui ne lisent que les plans (C42-09).
+  // Changes only when the shots change, not the flashes: a flash sequence whose end slides at each image does
+  // not make those who only read the shots copy the timeline.
   std::uint64_t shots_version() const;
-  // Les plans, partagés tant qu'ils ne changent pas : une copie par version, pas une par lecteur (C42-09).
+  // The shots, shared as long as they do not change: one copy per version, not one per reader.
   std::shared_ptr<const std::vector<Shot>> shots_snapshot() const;
-  // Le plan qui contient pts_us, s'il est déjà analysé.
+  // The shot that contains pts_us, if it is already analyzed.
   std::optional<ShotAt> at(std::int64_t pts_us) const;
-  // L'instant jusqu'où l'analyse va sans trou depuis pts_us (pts_us lui-même si rien n'y est).
+  // The instant up to which the analysis goes without a gap from pts_us (pts_us itself if nothing is there).
   std::int64_t analyzed_until(std::int64_t pts_us) const;
-  // Le premier trou depuis le début de la vidéo (les plans se suivent à 0,1 s près) ; la fin du dernier plan
-  // s'il n'y en a pas, 0 sans plan. Le début est l'origine (set_origin_us), 0 tant qu'elle n'est pas connue.
+  // The first gap from the start of the video (shots follow each other within 0.1 s); the end of the last
+  // shot if there is none, 0 without a shot. The start is the origin (set_origin_us), 0 as long as it is not
+  // known.
   std::int64_t first_gap_us() const;
-  // L'instant de la première image de la vidéo, vu par une analyse partie du début (B42-04) : un flux vidéo
-  // qui commence après le conteneur (TS, MKV dont l'audio commence avant) ne laisse pas un trou en tête qui
-  // ne se comble jamais.
+  // The instant of the video's first image, as seen by an analysis started from the beginning: a video stream
+  // that starts after the container (TS, MKV whose audio starts earlier) does not leave a gap at the head
+  // that never fills.
   void set_origin_us(std::int64_t pts_us);
-  // La fin du dernier plan, 0 sans plan.
+  // The end of the last shot, 0 without a shot.
   std::int64_t end_us() const;
   std::size_t size() const;
-  // Tous les plans, dans l'ordre (le cache, media/shot_cache.h).
+  // All shots, in order (the cache, media/shot_cache.h).
   std::vector<Shot> shots() const;
 
  private:
   std::pair<std::size_t, std::size_t> window(std::int64_t from_us, std::int64_t to_us) const;
 
   mutable std::mutex mutex_;
-  std::vector<Shot> shots_;  // triés par début, sans chevauchement
+  std::vector<Shot> shots_;  // sorted by start, without overlap
   std::vector<std::uint64_t> serials_;
-  std::vector<FlashSpan> flashes_;  // triées, sans chevauchement
-  std::vector<FlashDim> dims_;      // triés par pts
+  std::vector<FlashSpan> flashes_;  // sorted, without overlap
+  std::vector<FlashDim> dims_;      // sorted by pts
   std::int64_t origin_us_ = 0;
   std::uint64_t next_serial_ = 1;
   std::uint64_t version_ = 0;

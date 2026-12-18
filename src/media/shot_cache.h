@@ -1,6 +1,6 @@
-// Le cache des plans analysés (media/shot_probe.h) : une vidéo déjà analysée, rouverte ou revue, ne se
-// réanalyse pas. Un fichier par vidéo dans un dossier du lecteur, nommé par une empreinte de la vidéo
-// (taille, date de modification, premier mégaoctet) : une vidéo remplacée ou réencodée change d'empreinte.
+// The cache of analyzed shots (media/shot_probe.h): a video already analyzed, reopened or watched again, is
+// not reanalyzed. One file per video in a player folder, named by a fingerprint of the video (size,
+// modification date, first megabyte): a replaced or re-encoded video changes fingerprint.
 #pragma once
 
 #include <cstddef>
@@ -16,37 +16,36 @@
 
 namespace kirari::media {
 
-// L'empreinte de la vidéo, en hexadécimal ; vide si elle ne se lit pas.
+// The video's fingerprint, in hexadecimal; empty if it cannot be read.
 std::string shot_cache_key(const std::filesystem::path& video);
 
-// Les plans gardés d'une vidéo : toute la vidéo (complete), ou ce que l'analyse avait fait avant d'être
-// arrêtée (une vidéo quittée, des parties sautées), qu'elle reprendra à la prochaine ouverture.
+// The kept shots of a video: the whole video (complete), or what the analysis had done before being stopped
+// (a video left, skipped parts), which it will resume at the next opening.
 struct CachedShots {
   std::vector<Shot> shots;
-  std::vector<FlashSpan> flashes;  // les séquences de flashs dangereux de la part analysée
-  std::vector<FlashDim> dims;      // les gains d'atténuation de leurs images (media/flash_dimmer.h)
+  std::vector<FlashSpan> flashes;  // the dangerous flash sequences of the analyzed part
+  std::vector<FlashDim> dims;      // the dimming gains of their images (media/flash_dimmer.h)
   bool complete = false;
 };
 
-// La version de l'analyse (A42-10) : les seuils de la découpe, la grille et le limiteur de flashs. Elle monte
-// à chaque changement qui donnerait d'autres plans ; un fichier d'une autre version se refait, comme celui
-// d'un autre chemin de décodage (`variant` : 0 logiciel, 1 NVDEC réduit, qui ne mesurent pas la même image ;
-// app/play/live/chain_shots.cpp y ajoute le gain des flashs et la recherche des visages).
-// 12 : seuil des flashs 30 % sous IRIS, un gain par scène, tenu d'une coupe à l'autre. Sans cette montée, un
-// cache écrit avant gardait ses anciennes séquences, et le changement ne se voyait pas sur une vidéo déjà
-// vue.
+// The analysis version: the cutting thresholds, the grid and the flash limiter. It goes up at each change
+// that would give other shots; a file of another version is redone, like one from another decoding path
+// (`variant`: 0 software, 1 reduced NVDEC, which do not measure the same image; app/play/live/chain_shots.cpp
+// adds the flash gain and the face search to it). 12: flash threshold 30% below IRIS, one gain per scene,
+// held from one cut to the next. Without this bump, a cache written before kept its old sequences, and the
+// change did not show on an already watched video.
 inline constexpr std::uint32_t kShotAnalysis = 12;
-inline constexpr std::size_t kShotCacheKeep = 400;  // fichiers gardés
+inline constexpr std::size_t kShotCacheKeep = 400;  // files kept
 
-// Écrit les plans sous dir (créé au besoin), par un fichier temporaire renommé ; faux si l'écriture
-// échoue. Au-delà de keep fichiers, les plus anciens partent. Chaque variante a son fichier (C42-05).
+// Writes the shots under dir (created if needed), through a renamed temporary file; false if writing fails.
+// Beyond keep files, the oldest go. Each variant has its own file.
 bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, std::span<const Shot> shots,
                      bool complete, std::size_t keep = kShotCacheKeep,
                      std::span<const FlashSpan> flashes = {}, std::uint32_t variant = 0,
                      std::span<const FlashDim> dims = {});
-// Les plans gardés pour cette empreinte ; rien si le fichier manque, ne se lit pas entier, ou vient d'une
-// autre version de l'analyse ou d'un autre chemin de décodage. Un fichier lu reprend la date du jour : le
-// tri du cache garde ce qui se regarde, pas seulement ce qui s'est écrit en dernier.
+// The shots kept for this fingerprint; nothing if the file is missing, cannot be read whole, or comes from
+// another analysis version or another decoding path. A file read takes today's date: the cache's sorting
+// keeps what gets watched, not only what was written last.
 std::optional<CachedShots> load_shot_cache(const std::filesystem::path& dir, const std::string& key,
                                            std::uint32_t variant = 0);
 

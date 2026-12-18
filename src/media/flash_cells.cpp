@@ -1,6 +1,6 @@
-// Les cases du limiteur de flashs (flash_cells.h) : la lumière des points moyennée par case. En SDR, la
-// luminance relative d'IRIS et de WCAG (courbe sRGB) fois le blanc SDR ; en PQ et HLG, ramenée à la luminance
-// moyenne mesurée de l'image.
+// The flash limiter's cells (flash_cells.h): the light of the points averaged per cell. In SDR, the relative
+// luminance of IRIS and WCAG (sRGB curve) times SDR white; in PQ and HLG, brought back to the image's
+// measured average luminance.
 #include "media/flash_cells.h"
 
 #include <algorithm>
@@ -11,17 +11,17 @@
 namespace kirari::media {
 namespace {
 
-// La lumière d'un canal encodé. SDR : la courbe sRGB d'IRIS (sa table sRGBValues), en part du blanc ; sous
-// γ 2,4, les gris sombres d'un flash d'anime perdaient un quart de leur écart et passaient sous le seuil
-// (Re:Zero S4E18, 3:38 : IRIS échoue, kirari ne voyait rien). PQ et HLG : seule la forme compte, la moyenne
-// est ramenée à l'APL.
+// The light of an encoded channel. SDR: IRIS's sRGB curve (its sRGBValues table), as a share of white; under
+// gamma 2.4, the dark grays of an anime flash lost a quarter of their difference and fell under the threshold
+// (Re:Zero S4E18, 3:38: IRIS fails, kirari saw nothing). PQ and HLG: only the shape counts, the average is
+// brought back to the APL.
 float channel_light(float code, kernels::FrameTransfer transfer) {
   const float c = std::clamp(code, 0.0F, 1.0F);
   switch (transfer) {
     case kernels::FrameTransfer::Pq:
       return kernels::ref::pq_eotf(c);
     case kernels::FrameTransfer::Hlg:
-      return std::pow(kernels::ref::hlg_inverse_oetf(c), 1.2F);  // OOTF à 1 000 cd/m², gamma 1,2
+      return std::pow(kernels::ref::hlg_inverse_oetf(c), 1.2F);  // OOTF at 1,000 cd/m², gamma 1.2
     case kernels::FrameTransfer::Sdr:
       break;
   }
@@ -41,7 +41,7 @@ FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, st
   cells.nits.assign(kFlashCellsMax, 0.0F);
   cells.red.assign(kFlashCellsMax, 0.0F);
   std::vector<int> count(kFlashCellsMax, 0);
-  // Les coefficients de la luminance selon les primaires : BT.709 en SDR, BT.2020 en PQ et HLG.
+  // The luminance coefficients by primaries: BT.709 in SDR, BT.2020 in PQ and HLG.
   const bool wide = transfer != kernels::FrameTransfer::Sdr;
   const float kr = wide ? 0.2627F : 0.2126F;
   const float kg = wide ? 0.6780F : 0.7152F;

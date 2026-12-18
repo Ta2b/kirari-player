@@ -1,4 +1,4 @@
-// Une image RGBA 8 bits en PNG (png_writer.h).
+// An 8-bit RGBA image as PNG (png_writer.h).
 #include "media/png_writer.h"
 
 #include <cstring>
@@ -33,12 +33,12 @@ std::expected<void, Refusal> write_png(const std::filesystem::path& file, int wi
   frame->width = width;
   frame->height = height;
   frame->format = AV_PIX_FMT_RGB24;
-  // La capture est en sRGB (ScreenCapture) : le dire au fichier, que l'encodeur marque d'un bloc sRGB.
+  // The capture is in sRGB (ScreenCapture): tell the file, which the encoder marks with an sRGB chunk.
   frame->color_primaries = AVCOL_PRI_BT709;
   frame->color_trc = AVCOL_TRC_IEC61966_2_1;
   if (const int error = av_frame_get_buffer(frame.get(), 0); error < 0)
     return refuse_av(RefusalCode::DecodeFailed, "av_frame_get_buffer (PNG)", error);
-  // L'alpha de l'écran est plein : un PNG RGB est un quart plus léger.
+  // The screen's alpha is full: an RGB PNG is a quarter lighter.
   const std::uint8_t* from = rgba.data();
   for (int y = 0; y < height; ++y) {
     std::uint8_t* to = frame->data[0] + static_cast<std::ptrdiff_t>(y) * frame->linesize[0];

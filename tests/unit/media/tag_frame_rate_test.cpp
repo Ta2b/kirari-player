@@ -9,7 +9,7 @@ using kirari::media::clean_tag_text;
 using kirari::media::Rational;
 using kirari::media::standard_frame_rate;
 
-// C14-07 : une moyenne estimée par le conteneur retombe sur la cadence de diffusion.
+// An average estimated by the container falls back on the broadcast rate.
 TEST_CASE("standard_frame_rate : les moyennes estimées retrouvent leur cadence", "[media][frame_rate]") {
   CHECK(standard_frame_rate({2997, 100}) == Rational{30000, 1001});
   CHECK(standard_frame_rate({29970, 1000}) == Rational{30000, 1001});
@@ -22,13 +22,13 @@ TEST_CASE("standard_frame_rate : les moyennes estimées retrouvent leur cadence"
 
 TEST_CASE("standard_frame_rate : une cadence éloignée ou invalide reste telle quelle",
           "[media][frame_rate]") {
-  CHECK(standard_frame_rate({2350, 100}) == Rational{2350, 100});  // VFR à 23,5 i/s
+  CHECK(standard_frame_rate({2350, 100}) == Rational{2350, 100});  // VFR at 23.5 fps
   CHECK(standard_frame_rate({15, 1}) == Rational{15, 1});
   CHECK(standard_frame_rate({}) == Rational{});
   CHECK(standard_frame_rate({0, 1}) == Rational{0, 1});
 }
 
-// C14-08 : un titre de piste vient du fichier.
+// A track title comes from the file.
 TEST_CASE("clean_tag_text : UTF-8 réparé, contrôles et marques bidirectionnelles retirés", "[media][tag]") {
   CHECK(clean_tag_text("Japonais 5.1") == "Japonais 5.1");
   CHECK(clean_tag_text("Fran\xC3\xA7"
@@ -38,7 +38,7 @@ TEST_CASE("clean_tag_text : UTF-8 réparé, contrôles et marques bidirectionnel
   CHECK(clean_tag_text("Fran\xE7"
                        "ais") ==
         "Fran\xEF\xBF\xBD"
-        "ais");  // Latin-1 mal étiqueté
+        "ais");  // mislabeled Latin-1
   CHECK(clean_tag_text("a\nb\tc") == "a b c");
   CHECK(clean_tag_text("avant\xE2\x80\xAE"
                        "apres") == "avantapres");               // U+202E
@@ -50,6 +50,6 @@ TEST_CASE("clean_tag_text : coupé à 256 octets, jamais au milieu d'un caractè
   std::string text;
   for (int i = 0; i < 200; ++i) text += "\xE6\x97\xA5";  // 600 octets
   const std::string cut = clean_tag_text(text);
-  CHECK(cut.size() == 255);  // 85 caractères de 3 octets
+  CHECK(cut.size() == 255);  // 85 three-byte characters
   CHECK(clean_tag_text(std::string(1000, 'a')).size() == kirari::media::kMaxTagBytes);
 }

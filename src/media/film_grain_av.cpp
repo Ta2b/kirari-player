@@ -1,4 +1,4 @@
-// Le grain AV1 exporté par le décodeur ; le contrat est dans film_grain_av.h.
+// The AV1 grain exported by the decoder; the contract is in film_grain_av.h.
 #include "media/film_grain_av.h"
 
 #include <algorithm>

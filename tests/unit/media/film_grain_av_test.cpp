@@ -1,5 +1,5 @@
-// Le grain AV1 exporté par le décodeur (media/film_grain_av.h) : recopié tel quel, ignoré s'il ne change rien
-// ou s'il n'est pas AV1.
+// The AV1 grain exported by the decoder (media/film_grain_av.h): copied as is, ignored if it changes nothing
+// or if it is not AV1.
 #include "media/film_grain_av.h"
 
 #include <memory>
@@ -20,7 +20,7 @@ struct FrameFree {
 };
 using OwnedFrame = std::unique_ptr<AVFrame, FrameFree>;
 
-// Une image portant un grain AV1 : deux points d'échelle de luma, chroma tirée de la luma, gabarit d'ordre 1.
+// An image carrying an AV1 grain: two luma scaling points, chroma derived from luma, order-1 template.
 OwnedFrame grained_frame(int y_points) {
   OwnedFrame frame(av_frame_alloc());
   AVFilmGrainParams* params = av_film_grain_params_create_side_data(frame.get());
@@ -73,7 +73,7 @@ TEST_CASE("Grain AV1 : les paramètres exportés sont recopiés tels quels", "[m
 
 TEST_CASE("Grain AV1 : rien sans grain visible, sans grain exporté ou pour un grain H.274",
           "[media][grain]") {
-  CHECK_FALSE(exported_grain(*grained_frame(0)));  // aucun point d'échelle : la synthèse n'ajoute rien
+  CHECK_FALSE(exported_grain(*grained_frame(0)));  // no scaling point: synthesis adds nothing
   const OwnedFrame bare(av_frame_alloc());
   CHECK_FALSE(exported_grain(*bare));
   OwnedFrame h274 = grained_frame(2);

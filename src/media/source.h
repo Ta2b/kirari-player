@@ -1,44 +1,37 @@
-// Thread source : lit le fichier, décode la piste vidéo, livre les images à
-// gpu par un FrameSink et les paquets audio et sous-titres par des PacketSink.
+// Source thread: reads the file, decodes the video track, delivers images to gpu through a FrameSink and
+// audio and subtitle packets through PacketSinks.
 //
-// Protocole avec app :
-// - Flush{e} : l'image et le paquet tenus sont jetés ; ceux livrés ensuite
-//   portent l'époque e, qui doit croître. app l'envoie aussi à gpu, audio et subs.
-//   Rien ne part plus jusqu'au cmd::Seek qui suit : sans cette attente, une
-//   image de l'ancienne position partirait sous la nouvelle époque entre les
-//   deux messages. app envoie donc toujours Flush puis Seek, même vers la
-//   position affichée (changement de Plan) ; l'Inbox garde cet ordre.
-// - cmd::Seek : repositionne. Exact : point clé qui s'affiche à ou avant la
-//   cible, puis décodage et rejet jusqu'à l'image visible à la cible. Rapide :
-//   point clé le plus proche. Un Seek refusé est signalé (refus `recoverable`) et
-//   la lecture reprend où elle était.
-// - Erreur de lecture du fichier : retentée par le Demuxer ; si elle dure, refus
-//   `recoverable`, puis le décodeur rend ses dernières images et la fin du flux
-//   est signalée, comme à la fin du fichier. Tout autre refus arrête la source.
-// - cmd::Quit, ou l'arrêt du std::jthread : la boucle se termine.
-// - Credit : un consommateur a libéré une place ; le thread retente sa livraison.
-// Les autres commandes (pause, pas image, seek relatif) se traduisent dans app,
-// qui connaît la position affichée, en un cmd::Seek absolu.
+// Protocol with app:
+// - Flush{e}: the held image and packet are dropped; those delivered afterwards carry epoch e, which must
+//   increase. app also sends it to gpu, audio and subs. Nothing leaves until the following cmd::Seek: without
+//   this wait, an image from the old position would leave under the new epoch between the two messages. app
+//   therefore always sends Flush then Seek, even toward the displayed position (Plan change); the Inbox keeps
+//   this order.
+// - cmd::Seek: repositions. Exact: keyframe displayed at or before the target, then decoding and dropping
+//   until the image visible at the target. Fast: closest keyframe. A refused Seek is reported (`recoverable`
+//   refusal) and playback resumes where it was.
+// - File read error: retried by the Demuxer; if it lasts, `recoverable` refusal, then the decoder returns its
+//   last images and the end of stream is reported, as at the end of the file. Any other refusal stops the
+//   source.
+// - cmd::Quit, or the std::jthread's stop: the loop ends.
+// - Credit: a consumer freed a slot; the thread retries its delivery.
+// The other commands (pause, frame step, relative seek) are translated in app, which knows the displayed
+// position, into an absolute cmd::Seek.
 //
-// Pistes annexes (audio, sous-titres) : la vidéo se décode dans la même boucle
-// que la lecture du fichier, donc une file annexe pleine arrêterait aussi la
-// vidéo. Deux règles l'empêchent de bloquer la lecture :
-// - Amorçage : du démarrage, ou d'un Seek, jusqu'à ce que gpu accepte la
-//   première image de l'époque, la source n'attend jamais une file annexe.
-//   Un paquet refusé va dans une réserve FIFO par piste, offerte à nouveau à
-//   chaque tour, plafonnée en octets (SourceLinks::reserve_bytes) et vidée au
-//   Flush et au Seek. Le décodeur retient pourtant ses premières images (threads
-//   d'images, images B) et un seek exact décode et jette jusqu'à la cible : des
-//   centaines de paquets audio peuvent précéder la première image. Au-delà du
-//   plafond : refus PacketBacklog, qui arrête la source et la lecture (refus non `recoverable`).
-// - Ensuite, une file pleine fait attendre son Credit dès que gpu refuse une
-//   image, ou que la réserve atteint la moitié de son plafond : c'est ce qui
-//   cale la lecture du fichier sur l'horloge audio, sans priver la vidéo de
-//   paquets sur un fichier mal entrelacé (A14-06).
-// En retour, chaque consommateur retire ses paquets à son propre rythme, jamais
-// selon la vidéo (contrat de PacketSink dans media/packet.h) : un module audio
-// qui attendrait la première image pour vider sa file bloquerait la source dès
-// la fin de l'amorçage.
+// Side tracks (audio, subtitles): the video is decoded in the same loop as the file reading, so a full side
+// queue would also stop the video. Two rules keep it from blocking playback:
+// - Priming: from the start, or from a Seek, until gpu accepts the epoch's first image, the source never
+//   waits for a side queue. A refused packet goes into a FIFO reserve per track, offered again at each round,
+//   capped in bytes (SourceLinks::reserve_bytes) and emptied at Flush and Seek. The decoder still holds back
+//   its first images (frame threads, B-frames) and an exact seek decodes and drops up to the target: hundreds
+//   of audio packets can precede the first image. Beyond the cap: PacketBacklog refusal, which stops the
+//   source and playback (not a `recoverable` refusal).
+// - Afterwards, a full queue makes the source wait for its Credit as soon as gpu refuses an image, or the
+//   reserve reaches half its cap: this is what aligns file reading on the audio clock, without starving the
+//   video of packets on a badly interleaved file.
+// In return, each consumer removes its packets at its own pace, never according to the video (PacketSink's
+// contract in media/packet.h): an audio module that waited for the first image to empty its queue would block
+// the source as soon as priming ends.
 #pragma once
 
 #include <cstddef>
@@ -60,12 +53,11 @@ namespace kirari::media {
 
 using SourceInbox = Inbox<Credit, Command, Flush>;
 
-// Bornes de la boîte : Credit, Command, Flush. Un Credit refusé sur borne
-// pleine est sans perte : un autre attend déjà dans la boîte.
+// Mailbox bounds: Credit, Command, Flush. A Credit refused on a full bound is lossless: another one is
+// already waiting in the mailbox.
 inline constexpr SourceInbox::Bounds kSourceInboxBounds{8, 16, 4};
 
-// Ce que le thread source signale, depuis son thread : l'implémentation
-// pousse dans la boîte de app.
+// What the source thread reports, from its thread: the implementation pushes into app's mailbox.
 class SourceListener {
  public:
   virtual ~SourceListener() = default;
@@ -78,47 +70,46 @@ struct PacketRoute {
   PacketSink* sink = nullptr;
 };
 
-// Images décodées que le thread source tient au plus : celle que gpu a refusée, et la dernière
-// écartée par un seek exact (livrée si la fin du flux vient avant la cible).
+// Decoded images the source thread holds at most: the one gpu refused, and the last one dropped by an exact
+// seek (delivered if the end of stream comes before the target).
 inline constexpr int kSourceHeldFrames = 2;
 
 inline constexpr std::size_t kDefaultReserveBytes = std::size_t{64} << 20U;
 inline constexpr std::size_t kMinReserveBytes = std::size_t{64} << 10U;
 inline constexpr std::size_t kMaxReserveBytes = std::size_t{1} << 30U;
 
-// Consommateurs du thread : ils doivent vivre plus longtemps que lui.
+// The thread's consumers: they must live longer than it.
 struct SourceLinks {
   FrameSink* frames = nullptr;
   SourceListener* listener = nullptr;
-  std::vector<PacketRoute> packets;  // pistes audio et sous-titres à livrer
-  // Plafond de la réserve d'amorçage, toutes pistes annexes comprises (footprint
-  // des paquets) : 10 s de TrueHD tiennent dans 64 Mio. [64 Kio, 1 Gio].
+  std::vector<PacketRoute> packets;  // audio and subtitle tracks to deliver
+  // Cap of the priming reserve, all side tracks included (packet footprint): 10 s of TrueHD fit in 64 MiB.
+  // [64 KiB, 1 GiB].
   std::size_t reserve_bytes = kDefaultReserveBytes;
 };
 
-// Ce que le thread possède : le fichier ouvert et le décodeur de sa piste vidéo.
+// What the thread owns: the open file and the decoder of its video track.
 struct SourceMedia {
   Demuxer demuxer;
   VideoDecoder decoder;
   int video_track = -1;
 };
 
-// Ouvre le décodeur de la piste vidéo choisie.
+// Opens the decoder of the chosen video track.
 std::expected<SourceMedia, Refusal> open_source(Demuxer demuxer, int video_track,
                                                 const DecoderOptions& options);
 
 class SourceThread {
  public:
-  // Vérifie les liens (pistes routées audio ou sous-titres, puits non nuls),
-  // limite la lecture aux pistes utiles, puis lance le thread. La boîte existe
-  // avant lui, pour que les consommateurs sachent où rendre leurs Credit, et
-  // doit lui survivre.
+  // Checks the links (routed audio or subtitle tracks, non-null sinks), limits reading to the useful tracks,
+  // then starts the thread. The mailbox exists before it, so that consumers know where to return their
+  // Credits, and must outlive it.
   static std::expected<std::unique_ptr<SourceThread>, Refusal> start(SourceMedia media, SourceLinks links,
                                                                      SourceInbox& inbox);
 
   SourceThread(const SourceThread&) = delete;
   SourceThread& operator=(const SourceThread&) = delete;
-  ~SourceThread() = default;  // le std::jthread demande l'arrêt et attend
+  ~SourceThread() = default;  // the std::jthread requests the stop and waits
 
  private:
   SourceThread() = default;

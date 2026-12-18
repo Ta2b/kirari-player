@@ -1,9 +1,9 @@
-// La découpe d'une vidéo en plans, à partir des mesures de chaque image : la pré-analyse du grade
-// (media/shot_probe.h). Pur calcul, sans FFmpeg ni thread : les mesures entrent dans l'ordre de présentation,
-// les plans finis sortent avec leurs valeurs fixes.
+// Cutting a video into shots, from the measurements of each image: the grade's pre-analysis
+// (media/shot_probe.h). Pure computation, without FFmpeg or threads: measurements enter in presentation
+// order, finished shots come out with their fixed values.
 //
-// Mesures sur l'échelle gamma de kernels/spec/frame_stats.h : luminance BT.709 des canaux R, V, B encodés
-// (0 à 1), hors bandes noires, histogramme de 64 cases.
+// Measurements on the gamma scale of kernels/spec/frame_stats.h: BT.709 luminance of the encoded R, G, B
+// channels (0 to 1), outside black bars, 64-bin histogram.
 #pragma once
 
 #include <array>
@@ -20,41 +20,41 @@
 namespace kirari::media {
 
 inline constexpr int kShotBins = 64;
-inline constexpr int kShotGrid = 4;              // grille kShotGrid × kShotGrid de luminances moyennes
-inline constexpr std::size_t kShotLumBins = 32;  // histogramme de I (ICtCp) par code PQ, pour la courbe (8.6)
+inline constexpr int kShotGrid = 4;              // kShotGrid × kShotGrid grid of average luminances
+inline constexpr std::size_t kShotLumBins = 32;  // histogram of I (ICtCp) per PQ code, for the curve
 
-// La lumière d'une image en cd/m² (kernels/spec/frame_stats.h, échelle linéaire).
+// The light of an image in cd/m² (kernels/spec/frame_stats.h, linear scale).
 struct ShotLight {
-  std::array<float, kernels::frame_stats::kPercentiles.size()> maxrgb_nits{};  // centiles de maxRGB
+  std::array<float, kernels::frame_stats::kPercentiles.size()> maxrgb_nits{};  // percentiles of maxRGB
   float apl_nits = 0.0F;
   float maxrgb_mean_nits = 0.0F;
-  float bright = 0.0F;                         // part de surface claire
-  float highlights = 0.0F;                     // part de hautes lumières isolées
-  float skin = 0.0F;                           // part de peau
-  std::array<float, kShotLumBins> lum_hist{};  // parts de l'image par code PQ de I (somme 1)
+  float bright = 0.0F;                         // share of bright area
+  float highlights = 0.0F;                     // share of isolated highlights
+  float skin = 0.0F;                           // share of skin
+  std::array<float, kShotLumBins> lum_hist{};  // shares of the image per PQ code of I (sum 1)
   friend bool operator==(const ShotLight&, const ShotLight&) = default;
 };
 
-// Les mesures d'une image.
+// The measurements of an image.
 struct ShotFrame {
   std::int64_t pts_us = 0;
-  std::array<float, kShotBins> histogram{};  // parts de l'image (somme 1)
+  std::array<float, kShotBins> histogram{};  // shares of the image (sum 1)
   std::array<float, kShotGrid * kShotGrid> grid{};
   float mean = 0.0F;
-  float blue = 0.0F;    // moyenne de max(0, B - max(R, V))
-  float chroma = 0.0F;  // moyenne de max(R, V, B) - min(R, V, B)
+  float blue = 0.0F;    // average of max(0, B - max(R, G))
+  float chroma = 0.0F;  // average of max(R, G, B) - min(R, G, B)
   ShotLight light;
-  // Le transfert de la source : la grille est la luma de son signal encodé (zone_nits_of, C42-04).
+  // The source's transfer: the grid is the luma of its encoded signal (zone_nits_of).
   kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr;
-  // La paire (image précédente de l'analyse, celle-ci) pour le rythme du plan (media/shot_rhythm.h) ; rien
-  // pour la première image d'une analyse ou d'un saut.
-  std::optional<RhythmPair> rhythm;  // Les cases du limiteur de flashs (media/flash_cells.h), mesurées par la
-                                     // pré-analyse ; vides à l'ingestion,
-  // qui n'a que ses seize zones (zone_nits_of).
+  // The pair (previous image of the analysis, this one) for the shot's rhythm (media/shot_rhythm.h); nothing
+  // for the first image of an analysis or a jump.
+  std::optional<RhythmPair> rhythm;
+  // The flash limiter's cells (media/flash_cells.h), measured by the pre-analysis; empty at ingestion, which
+  // only has its sixteen zones (zone_nits_of).
   FlashCells flash;
 };
 
-// Les valeurs d'un plan, sur l'échelle de SceneStats.
+// The values of a shot, on SceneStats's scale.
 struct ShotStats {
   float mean = 0.0F;
   float p05 = 0.0F;
@@ -62,18 +62,18 @@ struct ShotStats {
   float p95 = 0.0F;
   float p995 = 0.0F;
   float dark = 0.0F;    // part sous 10 %
-  float bright = 0.0F;  // part au-dessus de 80 %
+  float bright = 0.0F;  // share above 80%
   float blue = 0.0F;
   float chroma = 0.0F;
-  float lit = 0.0F;       // part au-dessus de 70 % du blanc en lumière (gamma 2,4) : les grands aplats clairs
-  float apl_nits = 0.0F;  // luminance moyenne, en cd/m² au blanc SDR de 203 (kernels/spec/frame_stats.h)
+  float lit = 0.0F;       // share above 70% of white in light (gamma 2.4): the large bright flat areas
+  float apl_nits = 0.0F;  // average luminance, in cd/m² at an SDR white of 203 (kernels/spec/frame_stats.h)
 };
 
-// Les centiles et les parts d'un histogramme de kShotBins cases (apl_nits laissé à 0).
+// The percentiles and shares of a histogram of kShotBins bins (apl_nits left at 0).
 ShotStats stats_of(const std::array<float, kShotBins>& histogram, float mean, float blue, float chroma);
 
-// La lumière d'un plan (ShotMeta de l'audit) : APL minimale, moyenne et maximale, maxSCL (le plus grand
-// centile 99,9 de maxRGB de ses images), et les moyennes des mesures de ses images.
+// The light of a shot (ShotMeta): minimum, average and maximum APL, maxSCL (the largest 99.9th
+// percentile of maxRGB of its images), and the averages of its images' measurements.
 struct ShotMeta {
   float apl_min_nits = 0.0F;
   float apl_mean_nits = 0.0F;
@@ -83,66 +83,65 @@ struct ShotMeta {
   friend bool operator==(const ShotMeta&, const ShotMeta&) = default;
 };
 
-// Un plan : de start_us (première image) à end_us (première image du plan suivant, ou fin de la vidéo).
-// Un plan qui change vraiment de lumière (un fondu) garde ses valeurs du début et de la fin : le grade les
-// suit image par image ; les autres, une seule valeur (first == last).
+// A shot: from start_us (first image) to end_us (first image of the next shot, or end of the video). A shot
+// whose light really changes (a fade) keeps its start and end values: the grade follows them image by image;
+// the others, a single value (first == last).
 struct Shot {
   std::int64_t start_us = 0;
   std::int64_t end_us = 0;
   ShotStats first;
   ShotStats last;
   bool fade = false;
-  // Un fondu : la part du plan où la lumière change (B42-03). Avant ramp_from_us, first ; après ramp_to_us,
-  // last ; linéaire entre les deux. 0 et 0 : tout le plan (un fondu qui le couvre, ou dont le début ou la fin
-  // n'a pas été vu).
+  // A fade: the part of the shot where the light changes. Before ramp_from_us, first; after ramp_to_us, last;
+  // linear in between. 0 and 0: the whole shot (a fade that covers it, or whose start or end was not seen).
   std::int64_t ramp_from_us = 0;
   std::int64_t ramp_to_us = 0;
-  // Vrai si le plan commence à une vraie coupe ; faux pour le premier plan analysé après un départ en
-  // cours de vidéo (le début du fichier, ou un saut).
+  // True if the shot starts at a real cut; false for the first shot analyzed after a start mid-video (the
+  // start of the file, or a jump).
   bool cut_before = true;
   ShotMeta meta;
-  ShotRhythm rhythm;  // le rythme du plan, pour l'Auto plan par plan (chain/plan/shot_plan.h)
+  ShotRhythm rhythm;  // the shot's rhythm, for shot-by-shot Auto (chain/plan/shot_plan.h)
 };
 
-// Les mesures d'une image à pts_us, tirées de l'analyse (kernels/spec/frame_stats.h).
+// The measurements of an image at pts_us, taken from the analysis (kernels/spec/frame_stats.h).
 ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
                         kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr);
 
-// Les seize zones d'une image en cd/m², pour le limiteur de flashs (media/flash_guard.h) : la luma moyenne de
-// chaque zone passée en lumière par le transfert de la source (gamma 2,4 en SDR, ST 2084 en PQ, OETF inverse
-// et OOTF en HLG : C42-04, sans quoi une source HDR verrait ses écarts entre zones écrasés), le tout ramené à
-// la luminance moyenne mesurée de l'image.
+// The sixteen zones of an image in cd/m², for the flash limiter (media/flash_guard.h): the average luma of
+// each zone turned into light by the source's transfer (gamma 2.4 in SDR, ST 2084 in PQ, inverse OETF and
+// OOTF in HLG, without which an HDR source would see the differences between zones crushed), all brought back
+// to the image's measured average luminance.
 std::array<float, kShotGrid * kShotGrid> zone_nits_of(const ShotFrame& frame);
 
-// Une séquence de flashs dangereux trouvée par la pré-analyse : le plafond tient de from_us à until_us.
+// A sequence of dangerous flashes found by the pre-analysis: the ceiling holds from from_us to until_us.
 struct FlashSpan {
   std::int64_t from_us = 0;
   std::int64_t until_us = 0;
   friend bool operator==(const FlashSpan&, const FlashSpan&) = default;
 };
 
-// Différence entre deux images, de 0 (identiques) à 1 : histogramme et grille.
+// Difference between two images, from 0 (identical) to 1: histogram and grid.
 float frame_distance(const ShotFrame& a, const ShotFrame& b);
-// Vrai pour une image noire et unie (le noir d'un fondu) : la première image qui la suit sans l'être ouvre un
-// plan.
+// True for a black, uniform image (the black of a fade): the first image that follows it without being one
+// opens a shot.
 bool blank_frame(const ShotFrame& frame);
 
 class ShotCutter {
  public:
-  // cut_before du premier plan : faux pour une analyse qui part au milieu de la vidéo.
+  // cut_before of the first shot: false for an analysis that starts in the middle of the video.
   explicit ShotCutter(bool starts_at_cut = true) : starts_at_cut_(starts_at_cut) {}
 
-  // Une image de plus, dans l'ordre de présentation. Rend le plan qui vient de finir, s'il y en a un. Un plan
-  // fini attend que le suivant dure un quart de seconde : plus court, ce dernier se fond dans l'un des deux.
-  // Un saut attend jusqu'à trois images pour être jugé : un éclair de une à trois images (tenu deux images
-  // en animation sur deux) n'est pas une coupe.
+  // One more image, in presentation order. Returns the shot that just ended, if any. A finished shot waits
+  // for the next one to last a quarter of a second: shorter, the latter merges into one of the two. A jump
+  // waits up to three images to be judged: a flash of one to three images (held two images in animation on
+  // twos) is not a cut.
   std::optional<Shot> push(const ShotFrame& frame);
-  // Fin de la vidéo (ou de l'analyse) à end_us : rend les plans encore gardés, dans l'ordre (deux au plus).
+  // End of the video (or of the analysis) at end_us: returns the shots still kept, in order (two at most).
   std::vector<Shot> finish(std::int64_t end_us);
 
  private:
-  // Les sommes d'un plan (ou d'un de ses bords) : le plan en cours ne garde pas ses images, un flux sans
-  // coupe de deux heures en tiendrait 88 Mo.
+  // The sums of a shot (or of one of its edges): the current shot does not keep its images, a two-hour stream
+  // without a cut would hold 88 MB of them.
   struct Totals {
     std::size_t count = 0;
     std::array<double, kShotBins> histogram{};
@@ -158,7 +157,7 @@ class ShotCutter {
   struct Motion {
     std::int64_t pts_us = 0;
     float distance = 0.0F;
-    bool cut = false;  // le saut d'une coupe : compté par la médiane, pas par la tendance
+    bool cut = false;  // a cut's jump: counted by the median, not by the trend
   };
 
   std::optional<Shot> advance(const ShotFrame& frame);
@@ -173,22 +172,21 @@ class ShotCutter {
 
   bool starts_at_cut_ = true;
   bool first_shot_ = true;
-  // Le plan en cours : ses sommes, son début, et ses premières et dernières images (les bords d'un fondu).
+  // The current shot: its sums, its start, and its first and last images (the edges of a fade).
   Totals totals_;
-  RhythmTotals rhythm_;  // les paires du plan en cours, sa première image exclue (elle enjambe la coupe)
+  RhythmTotals rhythm_;  // the pairs of the current shot, its first image excluded (it straddles the cut)
   std::int64_t start_us_ = 0;
   std::vector<ShotFrame> head_;
   std::deque<ShotFrame> tail_;
-  std::optional<ShotFrame> anchor_;  // la dernière image du plan qui n'est pas un éclair
-  // Les images qui ont sauté loin de l'ancre et attendent d'être jugées : coupe ou éclair.
+  std::optional<ShotFrame> anchor_;  // the last image of the shot that is not a flash
+  // The images that jumped far from the anchor and wait to be judged: cut or flash.
   std::vector<ShotFrame> jumped_;
-  float jump_ = 0.0F;  // le saut de la première, et le seuil qu'il a dépassé
+  float jump_ = 0.0F;  // the jump of the first one, and the threshold it exceeded
   float jump_limit_ = 0.0F;
-  bool jump_moves_ =
-      false;  // le saut ne change que la place de la lumière : peut-être un départ de mouvement
-  std::deque<Motion> recent_;  // les dernières distances entre dessins distincts, pour le seuil
-  std::optional<Shot> held_;   // le plan fini qui attend de savoir si le suivant s'y fond
-  float start_jump_ = 0.0F;    // le saut de la coupe qui a ouvert le plan en cours
+  bool jump_moves_ = false;    // the jump only changes the place of the light: maybe the start of a motion
+  std::deque<Motion> recent_;  // the last distances between distinct drawings, for the threshold
+  std::optional<Shot> held_;   // the finished shot waiting to know whether the next one merges into it
+  float start_jump_ = 0.0F;    // the jump of the cut that opened the current shot
 };
 
 }  // namespace kirari::media

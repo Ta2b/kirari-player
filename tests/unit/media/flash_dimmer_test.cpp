@@ -24,10 +24,10 @@ using kirari::media::FlashGuard;
 
 constexpr std::int64_t kFrameUs = 41'708;  // 23,976 i/s
 
-// Une vidéo de `frames` images : la moitié gauche de l'écran (cases 0 à 7) alterne entre 0 et 400 cd/m² à
-// `transitions` transitions par seconde (6 flashs pour 12) de flash_from à flash_to (en images), le reste est
-// un décor fixe à 300 cd/m². Le limiteur et l'atténuation de la pré-analyse la lisent comme la chronologie le
-// ferait ; rend les gains par image.
+// A video of `frames` images: the left half of the screen (cells 0 to 7) alternates between 0 and 400 cd/m²
+// at `transitions` transitions per second (6 flashes for 12) from flash_from to flash_to (in images), the
+// rest is a fixed background at 300 cd/m². The limiter and the pre-analysis dimming read it as the timeline
+// would; returns the gains per image.
 std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, std::int64_t delay_us,
                                      double transitions = 12.0, const std::vector<int>& cuts = {}) {
   FlashGuard guard;
@@ -64,12 +64,12 @@ float gain_at(const FlashDim& dim, int x, int y) {
 
 TEST_CASE("atténuation : toute l'image baisse du même gain, plafonnée au-dessus du bas de la séquence",
           "[flash_dimmer]") {
-  // 3 s de flashs au milieu de 8 s.
+  // 3 s of flashes in the middle of 8 s.
   const auto dims = run(192, 72, 144, kirari::media::kDimDelayUs);
   REQUIRE_FALSE(dims.empty());
-  // Au milieu de la séquence, une image claire : sa moyenne de 350 cd/m² (la moitié à 400, le décor à 300).
-  // L'écart de 200 cd/m² demande plus que le gain de scène le plus bas : le plafond, le bas de la séquence
-  // (150) fois ce gain, plus 10. Une seule case : tout l'écran.
+  // In the middle of the sequence, a bright image: its average of 350 cd/m² (half at 400, the background at
+  // 300). The 200 cd/m² difference asks for more than the lowest scene gain: the ceiling, the sequence's low
+  // (150) times this gain, plus 10. A single cell: the whole screen.
   const std::int64_t middle = 100 * kFrameUs;
   const auto found = std::ranges::find_if(
       dims, [&](const auto& kv) { return kv.first >= middle && gain_at(kv.second, 0, 0) < 0.9F; });
@@ -78,17 +78,17 @@ TEST_CASE("atténuation : toute l'image baisse du même gain, plafonnée au-dess
   CHECK(found->second.h == 1);
   CHECK(gain_at(found->second, 0, 0) ==
         Catch::Approx(((kirari::media::kDimSceneFloor * 150.0) + 10.0) / 350.0).margin(0.01));
-  // Avant et après : rien (rampes comprises).
+  // Before and after: nothing (ramps included).
   CHECK(dims.begin()->first >= 72 * kFrameUs - kirari::media::kDimLeadUs - kFrameUs);
   CHECK(dims.rbegin()->first <= 144 * kFrameUs + kirari::media::kFlashHoldUs + kirari::media::kDimReleaseUs);
 }
 
 TEST_CASE("atténuation : la pré-analyse part avant le premier flash, l'ingestion après", "[flash_dimmer]") {
-  // Avec l'avance de la pré-analyse, la première image claire de la séquence est déjà atténuée.
+  // With the pre-analysis lookahead, the sequence's first bright image is already dimmed.
   const auto ahead = run(192, 72, 144, kirari::media::kDimDelayUs);
   REQUIRE(ahead.contains(72 * kFrameUs));
   CHECK(gain_at(ahead.at(72 * kFrameUs), 0, 0) < 0.6F);
-  // Sans avance, l'atténuation attend la détection (sept transitions) : la première image passe.
+  // Without lookahead, the dimming waits for detection (seven transitions): the first image passes.
   const auto live = run(192, 72, 144, 0);
   CHECK_FALSE(live.contains(72 * kFrameUs));
   REQUIRE_FALSE(live.empty());
@@ -96,17 +96,17 @@ TEST_CASE("atténuation : la pré-analyse part avant le premier flash, l'ingesti
 }
 
 TEST_CASE("atténuation : une séquence longue est atténuée dès son début (BT.1702, IRIS)", "[flash_dimmer]") {
-  // 2,5 flashs par seconde (5 transitions) pendant 7 s : sous la règle des trois flashs, dangereuse par sa
-  // durée. Elle n'est reconnue qu'après quatre secondes ; la pré-analyse attend jusque-là avant de rendre ses
-  // images, et la première image claire est déjà atténuée.
+  // 2.5 flashes per second (5 transitions) for 7 s: under the three-flash rule, dangerous by its duration. It
+  // is only recognized after four seconds; the pre-analysis waits until then before returning its images, and
+  // the first bright image is already dimmed.
   const auto dims = run(240, 24, 192, kirari::media::kDimDelayUs, 5.0);
   REQUIRE(dims.contains(24 * kFrameUs));
   CHECK(gain_at(dims.at(24 * kFrameUs), 0, 0) < 0.6F);
 }
 
 TEST_CASE("atténuation : deux rafales proches, un seul gain, sans remontée au milieu", "[flash_dimmer]") {
-  // Deux rafales de 2 s à 6 flashs par seconde, séparées de 1,5 s de décor clair : une seule séquence. Le
-  // décor de la pause reste sous le plafond posé par la première rafale, et le gain ne remonte jamais.
+  // Two 2 s bursts at 6 flashes per second, separated by 1.5 s of bright background: a single sequence. The
+  // background of the pause stays under the ceiling set by the first burst, and the gain never comes back up.
   FlashGuard guard;
   FlashDimmer dimmer(kirari::media::kDimDelayUs);
   std::map<std::int64_t, FlashDim> out;
@@ -122,15 +122,14 @@ TEST_CASE("atténuation : deux rafales proches, un seul gain, sans remontée au 
   }
   dimmer.finish();
   for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
-  // Le décor clair de la pause est atténué comme les flashs : 200 cd/m² ramenés au plafond, le bas (5) fois
-  // le gain de scène, plus 10.
+  // The bright background of the pause is dimmed like the flashes: 200 cd/m² brought down to the ceiling, the
+  // low (5) times the scene gain, plus 10.
   const double ceiling = (kirari::media::kDimSceneFloor * 5.0) + 10.0;
   for (int i = 80; i < 100; ++i) {
     REQUIRE(out.contains(i * kFrameUs));
     CHECK(gain_at(out.at(i * kFrameUs), 0, 0) == Catch::Approx(ceiling / 200.0).margin(0.01));
   }
-  // Toutes les images des deux rafales et de la pause, sombres comprises : sous le gain de scène, aucune
-  // remontée.
+  // All images of both bursts and the pause, dark ones included: under the scene gain, no rise.
   for (int i = 40; i < 150; ++i) {
     REQUIRE(out.contains(i * kFrameUs));
     CHECK(gain_at(out.at(i * kFrameUs), 0, 0) <= kirari::media::kDimSceneFloor + 0.001);
@@ -138,8 +137,8 @@ TEST_CASE("atténuation : deux rafales proches, un seul gain, sans remontée au 
 }
 
 TEST_CASE("atténuation : la scène entière, de la coupe d'avant à celle d'après", "[flash_dimmer]") {
-  // Flashs de l'image 72 à 144 ; coupes aux images 60 (0,5 s avant) et 200 (2,3 s après la fin de la
-  // séquence) : tout le plan est atténué, sans rampe, et rien autour.
+  // Flashes from image 72 to 144; cuts at images 60 (0.5 s before) and 200 (2.3 s after the end of the
+  // sequence): the whole shot is dimmed, without a ramp, and nothing around it.
   const auto dims = run(260, 72, 144, kirari::media::kDimDelayUs, 12.0, {60, 200});
   CHECK_FALSE(dims.contains(59 * kFrameUs));
   CHECK_FALSE(dims.contains(200 * kFrameUs));
@@ -150,7 +149,7 @@ TEST_CASE("atténuation : la scène entière, de la coupe d'avant à celle d'apr
 }
 
 TEST_CASE("atténuation : rien sans séquence dangereuse", "[flash_dimmer]") {
-  // Un seul flash (une explosion) : la séquence n'est pas dangereuse, l'image ne change pas.
+  // A single flash (an explosion): the sequence is not dangerous, the image does not change.
   CHECK(run(192, 72, 76, kirari::media::kDimDelayUs).empty());
 }
 
@@ -164,7 +163,7 @@ TEST_CASE("atténuation : une image intermédiaire prend le plus bas de ses deux
   CHECK(mid->gains == std::vector<float>{0.5F, 0.2F});
   REQUIRE(dim_in(dims, 41'708));
   CHECK(dim_in(dims, 41'708)->gains == std::vector<float>{0.8F, 0.2F});
-  // Entre deux sources éloignées (une source non atténuée entre elles), ou hors de la liste : rien.
+  // Between two distant sources (an undimmed source between them), or outside the list: nothing.
   CHECK_FALSE(dim_in(dims, 200'000));
   CHECK_FALSE(dim_in(dims, -1));
   CHECK_FALSE(dim_in(dims, 600'000));
@@ -173,7 +172,7 @@ TEST_CASE("atténuation : une image intermédiaire prend le plus bas de ses deux
 TEST_CASE("atténuation : les cases se mesurent en lumière, pas en code", "[flash_dimmer]") {
   namespace fs = kirari::kernels::frame_stats;
   constexpr std::size_t kPoints = static_cast<std::size_t>(fs::kGridW) * fs::kGridH;
-  // La case (0, 0) à moitié blanche, à moitié noire ; le reste gris à mi-code.
+  // Cell (0, 0) half white, half black; the rest gray at mid-code.
   std::vector<float> r(kPoints, 0.5F);
   for (int gy = 0; gy < 8; ++gy) {
     for (int gx = 0; gx < 8; ++gx)
@@ -185,8 +184,8 @@ TEST_CASE("atténuation : les cases se mesurent en lumière, pas en code", "[fla
       kirari::media::flash_cells_of(r, g, b, kirari::kernels::FrameTransfer::Sdr, 100.0F);
   REQUIRE(cells.w == kirari::media::kFlashCellsW);
   REQUIRE(cells.has_red());
-  // La lumière de la case à moitié blanche est la moitié du blanc, bien plus que celle du code moyen 0,5 sous
-  // la courbe sRGB d'IRIS (0,214), le gris des autres cases ; en cd/m², le blanc SDR à 203.
+  // The light of the half-white cell is half of white, much more than that of the average code 0.5 under
+  // IRIS's sRGB curve (0.214), the gray of the other cells; in cd/m², SDR white at 203.
   const double grey = std::pow((0.5 + 0.055) / 1.055, 2.4);
   CHECK(cells.nits.at(0) / cells.nits.at(1) == Catch::Approx(0.5 / grey).epsilon(0.01));
   CHECK(cells.nits.at(0) == Catch::Approx(0.5 * 203.0).epsilon(0.01));

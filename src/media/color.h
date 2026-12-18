@@ -1,6 +1,5 @@
-// Traduction des descriptions FFmpeg (format de pixel, couleur, HDR10) vers le
-// vocabulaire de core/frame.h. Interne au module. Une valeur que ce vocabulaire
-// ne sait pas dire est refusée, jamais rapprochée en silence.
+// Translation of FFmpeg's descriptions (pixel format, color, HDR10) into core/frame.h's vocabulary. Internal
+// to the module. A value this vocabulary cannot express is refused, never silently approximated.
 #pragma once
 
 #include <expected>
@@ -18,14 +17,13 @@ namespace kirari::media {
 
 std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format);
 
-// Couleur d'une image décodée, sw_format étant le format des pixels (celui du
-// pool pour une image matérielle). Les champs non renseignés sont devinés comme
-// mpv le fait ; les métadonnées HDR10 viennent des side data de l'image, et
-// seulement pour un transfert PQ ou HLG : en SDR, elles sont ignorées.
+// Color of a decoded image, sw_format being the pixel format (the pool's for a hardware image). Unset fields
+// are guessed as mpv does; the HDR10 metadata comes from the image's side data, and only for a PQ or HLG
+// transfer: in SDR, it is ignored.
 std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat sw_format);
 
-// Affichage de mastering (SMPTE ST 2086) et niveaux de lumière ; std::nullopt
-// si l'image n'en porte aucun. Une valeur hors des bornes physiques est refusée.
+// Mastering display (SMPTE ST 2086) and light levels; std::nullopt if the image carries none. A value outside
+// physical bounds is refused.
 std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& frame);
 
 }  // namespace kirari::media

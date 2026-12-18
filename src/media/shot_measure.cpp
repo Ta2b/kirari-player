@@ -1,5 +1,5 @@
-// La mesure d'une image décodée par la pré-analyse des plans (measure_frame, media/shot_probe.h) : la grille
-// de l'analyse lue en R'G'B', puis ses comptes (kernels/ref/frame_stats.h) et les cases du limiteur de flashs
+// The measurement of an image decoded by the shot pre-analysis (measure_frame, media/shot_probe.h): the
+// analysis grid read in R'G'B', then its counts (kernels/ref/frame_stats.h) and the flash limiter's cells
 // (media/flash_cells.h).
 #include <algorithm>
 #include <cmath>
@@ -15,9 +15,9 @@
 namespace kirari::media {
 namespace {
 
-// Les formats que la pré-analyse lit : ceux de yuv::layout_of (4:2:0), plus P016 (NVDEC en 12 bits) et
-// Yuv444p16 (B42-10). Le décodeur logiciel de l'analyse ramène déjà le 4:2:2, le 4:4:4 et le 12 bits au 4:2:0
-// (frame_data.cpp, to_chain_yuv). chroma_step : 2 en 4:2:0, 1 en 4:4:4.
+// The formats the pre-analysis reads: those of yuv::layout_of (4:2:0), plus P016 (NVDEC in 12 bits) and
+// Yuv444p16. The analysis's software decoder already brings 4:2:2, 4:4:4 and 12 bits down to 4:2:0
+// (frame_data.cpp, to_chain_yuv). chroma_step: 2 in 4:2:0, 1 in 4:4:4.
 struct ProbeLayout {
   yuv::Layout layout;
   int chroma_step = 2;
@@ -64,10 +64,10 @@ std::expected<ShotFrame, Refusal> measure_frame(const DecodedFrame& frame, std::
     v_plane = frame.data->host_plane(2);
     v_stride = frame.data->host_stride(2);
   }
-  // Les points de la grille de l'analyse (kernels/spec/frame_stats.h), convertis en R'G'B' : la
-  // référence lit alors chaque point de cette image à sa place. Un point par case, pas une moyenne de bloc
-  // (B42-11) : c'est le contrat de frame_stats.h, que suit aussi le noyau GPU de l'analyse à l'ingestion ;
-  // les deux mesures restent comparables plan par plan.
+  // The points of the analysis grid (kernels/spec/frame_stats.h), converted to R'G'B': the reference then
+  // reads each point of this image in its place. One point per cell, not a block average: that is the
+  // contract of frame_stats.h, which the GPU kernel of the analysis at ingestion also follows; the two
+  // measurements stay comparable shot by shot.
   kernels::RgbImage rgb(fs::kGridW, fs::kGridH);
   for (int gy = 0; gy < fs::kGridH; ++gy) {
     const int sy = std::min((2 * gy + 1) * frame.height / (2 * fs::kGridH), frame.height - 1);
@@ -84,7 +84,7 @@ std::expected<ShotFrame, Refusal> measure_frame(const DecodedFrame& frame, std::
       }
       cb = (cb - c_mid) / c_range;
       cr = (cr - c_mid) / c_range;
-      // V se calcule avant de borner R et B (A42-07) : un canal hors plage le fausserait.
+      // G is computed before clamping R and B: a channel out of range would skew it.
       const double r = yy + 2.0 * (1.0 - kr) * cr;
       const double b = yy + 2.0 * (1.0 - kb) * cb;
       const double g = (yy - kr * r - kb * b) / kg;

@@ -1,6 +1,6 @@
-// Accès Vulkan à une image décodée : chaque soumission suit l'état noté dans l'AVVkFrame
-// (valeur du sémaphore, disposition, file), sous son verrou, comme hwcontext_vulkan.h le
-// demande. Une image FFmpeg sur lavapipe, sans décodage : le protocole ne dépend pas du codec.
+// Vulkan access to a decoded image: each submission follows the state recorded in the AVVkFrame (semaphore
+// value, layout, queue), under its lock, as hwcontext_vulkan.h requires. An FFmpeg image on lavapipe, without
+// decoding: the protocol does not depend on the codec.
 #include <chrono>
 #include <cstdint>
 #include <future>
@@ -27,7 +27,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-// Une image du pool Vulkan de FFmpeg, d'une seule VkImage, ou rien si l'appareil la refuse.
+// An image from FFmpeg's Vulkan pool, with a single VkImage, or nothing if the device refuses it.
 struct VulkanFrame {
   BufferPtr frames;
   FramePtr frame;
@@ -48,8 +48,8 @@ std::optional<VulkanFrame> vulkan_frame(AVBufferRef& device, AVPixelFormat sw_fo
   return VulkanFrame{std::move(frames), std::move(frame)};
 }
 
-// Ce que ferait la soumission de la lecture : signaler la valeur promise, ici depuis l'hôte.
-// Sans ce signal, FFmpeg attendrait la valeur pour toujours en libérant son pool.
+// What playback's submission would do: signal the promised value, here from the host. Without this signal,
+// FFmpeg would wait for the value forever when freeing its pool.
 bool signal_from_host(const AVHWFramesContext& frames, VkSemaphore semaphore, std::uint64_t value) {
   const auto& device = *static_cast<const AVVulkanDeviceContext*>(frames.device_ctx->hwctx);
   const auto device_proc =
@@ -78,7 +78,7 @@ TEST_CASE("frame_data : une image hôte n'ouvre aucun accès Vulkan", "[media][f
   auto access = decoded->data->begin_vulkan_access();
   REQUIRE_FALSE(access);
   CHECK(access.error().code == RefusalCode::FormatUnsupported);
-  decoded->data->end_vulkan_access({}, true);  // sans accès ouvert : rien à rendre
+  decoded->data->end_vulkan_access({}, true);  // without open access: nothing to return
 }
 
 TEST_CASE("frame_data : l'accès Vulkan suit l'état de l'AVVkFrame sous son verrou",
@@ -93,7 +93,7 @@ TEST_CASE("frame_data : l'accès Vulkan suit l'état de l'AVVkFrame sous son ver
   auto* context = static_cast<AVVulkanFramesContext*>(frames->hwctx);
   AVVkFrame* image = reinterpret_cast<AVVkFrame*>(pooled->frame->data[0]);
   const std::uint64_t before = image->sem_value[0];
-  // Ce que le décodeur aurait laissé : une disposition de décodage, notée dans l'image.
+  // What the decoder would have left: a decode layout, recorded in the image.
   image->layout[0] = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 
   auto decoded = to_decoded_frame(std::move(pooled->frame), 0, 40'000);
@@ -109,7 +109,7 @@ TEST_CASE("frame_data : l'accès Vulkan suit l'état de l'AVVkFrame sous son ver
   CHECK(access->state.layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
   CHECK(access->state.queue_family == image->queue_family[0]);
 
-  // Le verrou de l'image reste pris jusqu'à end_vulkan_access : le décodeur attend.
+  // The image's lock stays held until end_vulkan_access: the decoder waits.
   auto decoder = std::async(std::launch::async, [&] {
     context->lock_frame(frames, image);
     const std::uint64_t seen = image->sem_value[0];
@@ -121,12 +121,12 @@ TEST_CASE("frame_data : l'accès Vulkan suit l'état de l'AVVkFrame sous son ver
   data.end_vulkan_access({.layout = VK_IMAGE_LAYOUT_GENERAL, .queue_family = access->state.queue_family},
                          true);
   const bool signalled = signal_from_host(*frames, image->sem[0], access->signal_value);
-  if (!signalled) image->sem_value[0] = before;  // sinon la libération du pool attendrait sans fin
+  if (!signalled) image->sem_value[0] = before;  // otherwise freeing the pool would wait forever
   REQUIRE(signalled);
-  CHECK(decoder.get() == before + 1);  // le décodeur voit la valeur que la lecture signale
+  CHECK(decoder.get() == before + 1);  // the decoder sees the value playback signals
   CHECK(image->layout[0] == VK_IMAGE_LAYOUT_GENERAL);
 
-  // Une soumission abandonnée ne change rien : aucune valeur promise jamais signalée.
+  // An abandoned submission changes nothing: no promised value ever signaled.
   auto abandoned = data.begin_vulkan_access();
   REQUIRE(abandoned);
   CHECK(abandoned->wait_value == before + 1);
@@ -138,7 +138,7 @@ TEST_CASE("frame_data : l'accès Vulkan suit l'état de l'AVVkFrame sous son ver
 
 namespace {
 
-// Une image hôte de 64x32 : luma en dégradé, Cb en bandes de deux colonnes (0 puis plein), Cr constant.
+// A 64x32 host image: luma as a gradient, Cb in two-column stripes (0 then full), Cr constant.
 FramePtr host_frame(AVPixelFormat format, int bits) {
   FramePtr f(av_frame_alloc());
   f->width = 64;
@@ -178,7 +178,7 @@ TEST_CASE("frame_data : 4:4:4, 4:2:2 et 12 bits deviennent du 4:2:0 que la chaî
                           Case{AV_PIX_FMT_YUV422P10LE, 10, kirari::PixelFormat::Yuv420p10},
                           Case{AV_PIX_FMT_YUV420P12LE, 12, kirari::PixelFormat::Yuv420p10});
   CAPTURE(av_get_pix_fmt_name(c.from));
-  for (int round = 0; round < 3; ++round) {  // le pool resert d'une image à l'autre
+  for (int round = 0; round < 3; ++round) {  // the pool serves again from one image to the next
     FramePtr frame = host_frame(c.from, c.bits);
     frame->chroma_location = AVCHROMA_LOC_TOPLEFT;
     auto decoded = to_decoded_frame(std::move(frame), 1000, 40'000, {});
@@ -189,7 +189,7 @@ TEST_CASE("frame_data : 4:4:4, 4:2:2 et 12 bits deviennent du 4:2:0 que la chaî
     REQUIRE(out != nullptr);
     CHECK(out->width == 64);
     CHECK(out->height == 32);
-    // 12 bits en 4:2:0 : la chroma n'est pas rééchantillonnée, sa position reste (A15-07).
+    // 12 bits in 4:2:0: the chroma is not resampled, its siting stays.
     CHECK(out->chroma_location ==
           (c.from == AV_PIX_FMT_YUV420P12LE ? AVCHROMA_LOC_TOPLEFT : AVCHROMA_LOC_LEFT));
     const int out_bits = c.to == kirari::PixelFormat::Yuv420p ? 8 : 10;
@@ -224,17 +224,17 @@ TEST_CASE("frame_data : la chaîne qui les lit garde le 4:4:4 entier et les 12 b
   REQUIRE(out != nullptr);
   CHECK(out->width == 64);
   CHECK(out->height == 32);
-  // 12 bits en 4:2:0 : la chroma n'est pas rééchantillonnée, sa position reste.
+  // 12 bits in 4:2:0: the chroma is not resampled, its siting stays.
   if (c.to == kirari::PixelFormat::P016) CHECK(out->chroma_location == AVCHROMA_LOC_TOPLEFT);
   if (c.to == kirari::PixelFormat::Yuv420p10) return;
-  // Le noir et le blanc du code source se retrouvent aux deux bouts des 16 bits, à un code source près.
+  // The source code's black and white end up at both ends of the 16 bits, within one source code.
   const auto luma = [&](int x) {
     return reinterpret_cast<const std::uint16_t*>(out->data[0] + 5 * out->linesize[0])[x];
   };
   const int step = 1 << (16 - c.bits);
   CHECK(luma(0) == 0);
   CHECK(luma(63) >= 65536 - step);
-  // 4:4:4 : le plan de chroma a la taille de l'image.
+  // 4:4:4: the chroma plane has the image's size.
   if (c.to == kirari::PixelFormat::Yuv444p16) CHECK(out->linesize[1] >= 2 * 64);
 }
 
@@ -252,8 +252,8 @@ TEST_CASE("frame_data : sous TensorRT, le 4:2:2 garde sa chroma et sa position e
   CHECK(decoded->format == kirari::PixelFormat::Yuv422p16);
   const AVFrame* out = av_frame_of(*decoded->data);
   REQUIRE(out != nullptr);
-  CHECK(out->chroma_location == AVCHROMA_LOC_TOPLEFT);  // rien n'est rééchantillonné
-  // Chroma à demi-largeur, pleine hauteur : les bandes de Cb restent, ligne après ligne.
+  CHECK(out->chroma_location == AVCHROMA_LOC_TOPLEFT);  // nothing is resampled
+  // Chroma at half width, full height: the Cb stripes remain, line after line.
   const int step = 1 << (16 - bits);
   for (const int y : {0, 31}) {
     const auto* cb = reinterpret_cast<const std::uint16_t*>(out->data[1] + y * out->linesize[1]);
@@ -262,7 +262,7 @@ TEST_CASE("frame_data : sous TensorRT, le 4:2:2 garde sa chroma et sa position e
     CHECK(cb[3] >= 65536 - step);
     CHECK(cb[4] == 0);
   }
-  // Sans host_422 (Vulkan), la même source est réduite en 4:2:0 comme avant.
+  // Without host_422 (Vulkan), the same source is reduced to 4:2:0 as before.
   auto reduced = to_decoded_frame(host_frame(from, bits), 0, 40'000, {}, true, false);
   REQUIRE(reduced);
   CHECK(reduced->format == (bits > 8 ? kirari::PixelFormat::Yuv420p10 : kirari::PixelFormat::Yuv420p));
@@ -270,7 +270,7 @@ TEST_CASE("frame_data : sous TensorRT, le 4:2:2 garde sa chroma et sa position e
 
 TEST_CASE("frame_data : un format que la chaîne ne lit pas sans full est converti (B01-03)",
           "[media][frame_data]") {
-  // Du yuv444p16le natif sans full_host_formats : ramené au 4:2:0 10 bits, plus jamais rendu tel quel.
+  // Native yuv444p16le without full_host_formats: brought back to 10-bit 4:2:0, never returned as is anymore.
   auto decoded = to_decoded_frame(host_frame(AV_PIX_FMT_YUV444P16LE, 16), 0, 40'000, {}, false);
   REQUIRE(decoded);
   CHECK(decoded->format == kirari::PixelFormat::Yuv420p10);
@@ -279,16 +279,16 @@ TEST_CASE("frame_data : un format que la chaîne ne lit pas sans full est conver
   CHECK(kept->format == kirari::PixelFormat::Yuv444p16);
 }
 
-// Une rampe de chroma en largeur : tout filtre normalisé la rend telle quelle, à la position où il pose ses
-// points. À gauche, le point j de la chroma réduite vaut celui de la colonne 2j ; au centre, il vaudrait la
-// moyenne des colonnes 2j et 2j+1, une demi-marche plus haut.
+// A chroma ramp in width: any normalized filter returns it as is, at the position where it sets its points.
+// On the left, point j of the reduced chroma equals that of column 2j; at the center, it would equal the
+// average of columns 2j and 2j+1, half a step higher.
 TEST_CASE("frame_data : la chroma réduite se pose à gauche, comme l'image le dit (A15-07)",
           "[media][frame_data]") {
   const AVPixelFormat from = GENERATE(AV_PIX_FMT_YUV444P10LE, AV_PIX_FMT_YUV422P10LE);
   CAPTURE(av_get_pix_fmt_name(from));
   FramePtr frame = host_frame(from, 10);
   const bool wide = from == AV_PIX_FMT_YUV444P10LE;
-  constexpr int kStep = 8;  // codes par colonne de luma
+  constexpr int kStep = 8;  // codes per luma column
   for (int y = 0; y < 32; ++y) {
     auto* row = reinterpret_cast<std::uint16_t*>(frame->data[1] + y * frame->linesize[1]);
     for (int x = 0; x < (wide ? 64 : 32); ++x)
@@ -317,14 +317,14 @@ TEST_CASE("frame_data : yuvj444p (plage pleine) sort en plage limitée", "[media
   CHECK(out->data[0][5 * out->linesize[0] + 63] == 235);
 }
 
-// C15-05 : une étiquette de couleur hors vocabulaire sur une seule image reprend la dernière couleur valide
-// au lieu de refuser l'image, ce qui arrêterait la lecture.
+// An out-of-vocabulary color tag on a single image takes the last valid color instead of refusing the image,
+// which would stop playback.
 TEST_CASE("frame_data : une étiquette de transfert refusée reprend la dernière couleur valide (C15-05)",
           "[media][frame_data]") {
   auto good = to_decoded_frame(host_frame(AV_PIX_FMT_YUV420P, 8), 0, 40'000, {});
   REQUIRE(good);
   FramePtr odd = host_frame(AV_PIX_FMT_YUV420P, 8);
-  odd->color_trc = AVCOL_TRC_SMPTE428;  // courbe de cinéma numérique : hors vocabulaire
+  odd->color_trc = AVCOL_TRC_SMPTE428;  // digital cinema curve: outside the vocabulary
   FramePtr again = host_frame(AV_PIX_FMT_YUV420P, 8);
   again->color_trc = AVCOL_TRC_SMPTE428;
   CHECK_FALSE(to_decoded_frame(std::move(odd), 0, 40'000, {}));
