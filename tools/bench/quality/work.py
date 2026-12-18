@@ -53,11 +53,11 @@ def _axis(n_in, n_out, kernel, radius):
     """Weights of an axis' resampling: half-pixel centres, kernel widened when reducing, edges repeated."""
     scale = n_out / n_in
     stretch = max(1.0, 1.0 / scale)
-    centre = (np.arange(n_out) + 0.5) / scale - 0.5
+    center = (np.arange(n_out) + 0.5) / scale - 0.5
     taps = int(np.ceil(radius * stretch)) * 2 + 1
-    base = np.floor(centre).astype(int) - taps // 2
+    base = np.floor(center).astype(int) - taps // 2
     idx = base[:, None] + np.arange(taps)[None, :]
-    w = kernel((idx - centre[:, None]) / stretch)
+    w = kernel((idx - center[:, None]) / stretch)
     w /= w.sum(1, keepdims=True)
     return np.clip(idx, 0, n_in - 1), w.astype(np.float32)
 

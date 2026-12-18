@@ -137,7 +137,7 @@ def run(args):
     for rife_file in RIFE:
         motion = Motion(os.path.join(args.models, "rife", rife_file))
         for name, images in sources.scenes(plans, size, args.scenes):
-            allure = name.split("-")[0]
+            pace = name.split("-")[0]
             truth = images[2]  # the real middle frame, at the output size
             a, mid, b = (sources.halve(images[i]) for i in (1, 2, 3))  # inputs k, k+2; truth k+1
             flow, mask = motion.flow_mask(a, b)
@@ -148,25 +148,25 @@ def run(args):
             }
             base = sharpness(span_mid)
             for order, img in made.items():
-                for key in (allure, "all"):
+                for key in (pace, "all"):
                     rows.setdefault((rife_file, key, order), []).append({
                         "vrai": measures.psnr(truth, img),
                         "source": measures.psnr(span_mid, img),
                         "nettete": sharpness(img) / base,
                         "ssim": measures.ssim(truth, img),
                     })
-            print(f"{rife_file} {name}: before {rows[(rife_file, allure, 'before')][-1]['vrai']:.2f} dB, "
-                  f"after {rows[(rife_file, allure, 'after')][-1]['vrai']:.2f} dB", flush=True)
+            print(f"{rife_file} {name}: before {rows[(rife_file, pace, 'before')][-1]['vrai']:.2f} dB, "
+                  f"after {rows[(rife_file, pace, 'after')][-1]['vrai']:.2f} dB", flush=True)
     lines = [f"Synthetic scenes at {size[0]} × {size[1]} (source {size[0] // 2} × {size[1] // 2}), SPAN {SPAN}.",
              "",
              "| RIFE | Motion | Order | True PSNR (dB) | PSNR against SPAN of the real frame (dB) | Sharpness | SSIM |",
              "|---|---|---|---:|---:|---:|---:|"]
-    allures = [m[0] for m in sources.MOTIONS] + ["all"]
-    keys = sorted(rows, key=lambda k: (RIFE.index(k[0]), allures.index(k[1]), k[2] != "before"))
-    for rife_file, allure, order in keys:
-        got = rows[(rife_file, allure, order)]
+    paces = [m[0] for m in sources.MOTIONS] + ["all"]
+    keys = sorted(rows, key=lambda k: (RIFE.index(k[0]), paces.index(k[1]), k[2] != "before"))
+    for rife_file, pace, order in keys:
+        got = rows[(rife_file, pace, order)]
         mean = {k: float(np.mean([g[k] for g in got])) for k in got[0]}
-        lines.append(f"| {rife_file} | {allure} | {order} | {mean['vrai']:.2f} | {mean['source']:.2f} | "
+        lines.append(f"| {rife_file} | {pace} | {order} | {mean['vrai']:.2f} | {mean['source']:.2f} | "
                      f"{mean['nettete']:.3f} | {mean['ssim']:.4f} |")
     text = "\n".join(lines) + "\n"
     print(text)

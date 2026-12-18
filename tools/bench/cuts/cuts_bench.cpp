@@ -2,10 +2,10 @@
 // (ffmpeg), measured like the pre-analysis (the grid of kernels/spec/frame_stats.h, 128 × 72, by 2 × 2
 // averaging), pushed into ShotCutter. Writes the number of the first frame of each shot, one per line, except
 // the first.
-//   cuts_bench [frames per second, 24000/1001 by default] [sans-flux]
-// Built with KIRARI_BANC_FLUX (a version of shot_cutter.h that reads ShotFrame::motion), each frame also goes
-// through NVIDIA's optical flow on its luma (media/probe_flow.h), as in the pre-analysis; "sans-flux" turns
-// it off, to check that nothing changes without it. cuts_bench.sh builds it for two versions of
+//   cuts_bench [frames per second, 24000/1001 by default] [no-flow]
+// Built with KIRARI_BENCH_FLOW (a version of shot_cutter.h that reads ShotFrame::motion), each frame also
+// goes through NVIDIA's optical flow on its luma (media/probe_flow.h), as in the pre-analysis; "no-flow"
+// turns it off, to check that nothing changes without it. cuts_bench.sh builds it for two versions of
 // shot_cutter.cpp and compares their cuts.
 #include <cmath>
 #include <cstdint>
@@ -23,7 +23,7 @@
 
 #include "kernels/ref/frame_stats.h"
 #include "media/shot_cutter.h"
-#ifdef KIRARI_BANC_FLUX
+#ifdef KIRARI_BENCH_FLOW
 #include "media/probe_flow.h"
 #endif
 
@@ -40,9 +40,9 @@ int main(int argc, char** argv) {
   static_assert(kInW == 256 && kInH == 144);
   std::vector<unsigned char> pixels(static_cast<std::size_t>(kInW * kInH * 3));
   media::ShotCutter cutter;
-#ifdef KIRARI_BANC_FLUX
+#ifdef KIRARI_BENCH_FLOW
   std::unique_ptr<media::ProbeFlow> flow;
-  if (!(argc > 2 && std::strcmp(argv[2], "sans-flux") == 0)) {
+  if (!(argc > 2 && std::strcmp(argv[2], "no-flow") == 0)) {
     auto opened = media::ProbeFlow::open();
     if (!opened) {
       std::fprintf(stderr, "optical flow refused: %s\n", opened.error().c_str());
@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
     if (!counts) return 1;
     const auto pts = std::llround(static_cast<double>(count) * 1e6 / fps);
     media::ShotFrame frame = media::shot_frame_of(pts, kernels::ref::frame_stats_of(*counts));
-#ifdef KIRARI_BANC_FLUX
+#ifdef KIRARI_BENCH_FLOW
     if (flow) {
       media::ProbeLuma luma(static_cast<std::size_t>(kInW * kInH));
       for (int y = 0; y < kInH; ++y)
@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
       if (frame.motion) {
         ++judged;
         // The per-frame detail, to tune the thresholds: frame, unmatched share, textured share.
-        std::fprintf(stderr, "flux %lld %.3f %.3f\n", count, frame.motion->unmatched, frame.motion->textured);
+        std::fprintf(stderr, "flow %lld %.3f %.3f\n", count, frame.motion->unmatched, frame.motion->textured);
       }
     }
 #endif
@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
   }
   for (const media::Shot& shot : cutter.finish(std::llround(static_cast<double>(count) * 1e6 / fps)))
     print(shot);
-#ifdef KIRARI_BANC_FLUX
+#ifdef KIRARI_BENCH_FLOW
   std::fprintf(stderr, "%lld frames, %lld judged by the flow\n", count, judged);
 #else
   std::fprintf(stderr, "%lld images\n", count);

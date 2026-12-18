@@ -150,15 +150,15 @@ def report_candidates(paths: list[Path], pattern: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("sorties", nargs="+", type=Path, help="outputs of the test, one per device")
+    parser.add_argument("outputs", nargs="+", type=Path, help="outputs of the test, one per device")
     parser.add_argument("--waves", type=int, default=4, help="low occupancy threshold")
     parser.add_argument("--max", type=int, default=40, help="low occupancy lines at most")
     parser.add_argument("--candidates", metavar="PATTERN", help="the candidates of a layer ([.isa_audit_candidates])")
     args = parser.parse_args()
     if args.candidates:
-        report_candidates(args.sorties, args.candidates)
+        report_candidates(args.outputs, args.candidates)
         return 0
-    return report_audit(audit_rows(args.sorties), args.waves, args.max)
+    return report_audit(audit_rows(args.outputs), args.waves, args.max)
 
 
 if __name__ == "__main__":

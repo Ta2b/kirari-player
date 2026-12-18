@@ -24,70 +24,70 @@ MODES = (("f16", "native f16, the player's bands"), ("b0", "native f16, without 
          ("pp", "native f16, shared weights"), ("wg", "native f16, Winograd (other rounding, not the same bits)"),
          ("f32", "native f32"))
 # The modes that must give the default's output to the bit.
-MEMES = (("b0", "bands", "without bands"), ("pp", "shared weights", "of the shared weights"))
+SAME = (("b0", "bands", "without bands"), ("pp", "shared weights", "of the shared weights"))
 
 
-def lire(dossier):
-    h, w = (int(v) for v in (dossier / "dims.txt").read_text().split())
-    entree = np.fromfile(dossier / "entree.f16", dtype="<f2")
-    if entree.size != 3 * h * w:
-        raise SystemExit(f"{dossier}/entree.f16: {entree.size} values, {3 * h * w} expected")
-    sorties = {}
+def read_(folder):
+    h, w = (int(v) for v in (folder / "dims.txt").read_text().split())
+    input_ = np.fromfile(folder / "entree.f16", dtype="<f2")
+    if input_.size != 3 * h * w:
+        raise SystemExit(f"{folder}/entree.f16: {input_.size} values, {3 * h * w} expected")
+    outputs = {}
     for mode, _ in MODES:
-        plans = [dossier / f"{mode}.p{c}.f16" for c in range(3)]
+        plans = [folder / f"{mode}.p{c}.f16" for c in range(3)]
         if not all(p.exists() for p in plans):
             continue
-        valeurs = [np.fromfile(p, dtype="<f2") for p in plans]
-        if any(v.size != 4 * h * w for v in valeurs):
-            raise SystemExit(f"{dossier}/{mode}: a plane does not have {4 * h * w} values")
-        sorties[mode] = np.stack(valeurs).reshape(1, 3, 2 * h, 2 * w)
-    return h, w, entree.reshape(1, 3, h, w), sorties
+        values = [np.fromfile(p, dtype="<f2") for p in plans]
+        if any(v.size != 4 * h * w for v in values):
+            raise SystemExit(f"{folder}/{mode}: a plane does not have {4 * h * w} values")
+        outputs[mode] = np.stack(values).reshape(1, 3, 2 * h, 2 * w)
+    return h, w, input_.reshape(1, 3, h, w), outputs
 
 
-def reference(modele, entree):
+def reference(model, input_):
     import onnxruntime as ort
 
     options = ort.SessionOptions()
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    session = ort.InferenceSession(fp32.promoted_bytes(str(modele)), options, providers=["CPUExecutionProvider"])
-    nom = session.get_inputs()[0].name
-    return session.run(None, {nom: entree.astype(np.float32)})[0].astype(np.float64)
+    session = ort.InferenceSession(fp32.promoted_bytes(str(model)), options, providers=["CPUExecutionProvider"])
+    name = session.get_inputs()[0].name
+    return session.run(None, {name: input_.astype(np.float32)})[0].astype(np.float64)
 
 
-def ecart(sortie, ref):
-    d = sortie.astype(np.float64) - ref
-    finies = np.isfinite(d)
-    mse = float(np.mean(d[finies] ** 2)) if finies.any() else float("inf")
+def gap(output, ref):
+    d = output.astype(np.float64) - ref
+    finite = np.isfinite(d)
+    mse = float(np.mean(d[finite] ** 2)) if finite.any() else float("inf")
     psnr = 10.0 * np.log10(1.0 / mse) if mse > 0.0 else float("inf")
-    pire = float(np.max(np.abs(d[finies]))) if finies.any() else float("nan")
-    return psnr, pire, int(d.size - finies.sum())
+    worst = float(np.max(np.abs(d[finite]))) if finite.any() else float("nan")
+    return psnr, worst, int(d.size - finite.sum())
 
 
-def juger(dossier):
-    h, w, entree, sorties = lire(dossier)
-    if not sorties:
-        raise SystemExit(f"{dossier}: no exported output")
-    ref = reference(dossier / "modele.onnx", entree)
+def judge(folder):
+    h, w, input_, outputs = read_(folder)
+    if not outputs:
+        raise SystemExit(f"{folder}: no exported output")
+    ref = reference(folder / "modele.onnx", input_)
     if ref.shape != (1, 3, 2 * h, 2 * w):
-        raise SystemExit(f"{dossier}: the reference outputs {ref.shape}, (1, 3, {2 * h}, {2 * w}) expected")
-    print(f"## {dossier.name} ({w}×{h} → {2 * w}×{2 * h}), against ONNX Runtime FP32 on the CPU")
-    for mode, texte in MODES:
-        if mode in sorties:
-            psnr, pire, non_finies = ecart(sorties[mode], ref)
-            print(f"{texte}: {psnr:.2f} dB, largest difference {pire:.5f}, non-finite {non_finies}")
-    for mode, nom, texte in MEMES:
-        if "f16" in sorties and mode in sorties:
-            a, b = sorties["f16"].view(np.uint16), sorties[mode].view(np.uint16)
-            differentes = int(np.count_nonzero(a != b))
-            print(f"{nom}: default output bit-identical to the one {texte}" if differentes == 0
-                  else f"{nom}: {differentes} values differ between the default and the output {texte}")
+        raise SystemExit(f"{folder}: the reference outputs {ref.shape}, (1, 3, {2 * h}, {2 * w}) expected")
+    print(f"## {folder.name} ({w}×{h} → {2 * w}×{2 * h}), against ONNX Runtime FP32 on the CPU")
+    for mode, content in MODES:
+        if mode in outputs:
+            psnr, worst, non_finite = gap(outputs[mode], ref)
+            print(f"{content}: {psnr:.2f} dB, largest difference {worst:.5f}, non-finite {non_finite}")
+    for mode, name, content in SAME:
+        if "f16" in outputs and mode in outputs:
+            a, b = outputs["f16"].view(np.uint16), outputs[mode].view(np.uint16)
+            different = int(np.count_nonzero(a != b))
+            print(f"{name}: default output bit-identical to the one {content}" if different == 0
+                  else f"{name}: {different} values differ between the default and the output {content}")
 
 
 def main(argv):
     if not argv:
         raise SystemExit(__doc__)
-    for chemin in argv:
-        juger(Path(chemin))
+    for file_path in argv:
+        judge(Path(file_path))
 
 
 if __name__ == "__main__":

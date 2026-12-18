@@ -19,11 +19,11 @@
 # summary: tools/bench/light_bench_summary.py DIR.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXTRAITS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; HEIGHT=540; SETTINGS=""; Kirari="${Kirari:-kirari}"
+EXCERPTS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; HEIGHT=540; SETTINGS=""; Kirari="${Kirari:-kirari}"
 VARIANTS="econome,span-fp16,artcnn-c4f32,artcnn-c4f16"
 for arg in "$@"; do
   case "$arg" in
-    --excerpts=*) EXTRAITS="${arg#--excerpts=}" ;;
+    --excerpts=*) EXCERPTS="${arg#--excerpts=}" ;;
     --output=*) OUT="${arg#--output=}" ;;
     --rounds=*) ROUNDS="${arg#--rounds=}" ;;
     --seconds=*) SECONDS_PLAYED="${arg#--seconds=}" ;;
@@ -34,7 +34,7 @@ for arg in "$@"; do
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
-[ -n "$EXTRAITS" ] && [ -n "$OUT" ] || { echo "--excerpts and --output are required" >&2; exit 2; }
+[ -n "$EXCERPTS" ] && [ -n "$OUT" ] || { echo "--excerpts and --output are required" >&2; exit 2; }
 IFS=, read -r -a LABELS <<<"$VARIANTS"
 SPAN=2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx
 
@@ -109,6 +109,6 @@ while IFS=$'\t' read -r file start; do
       play "$label" "$file" "$start" "extrait$n-tour$round-$label" "$SECONDS_PLAYED"
     done
   done
-done <"$EXTRAITS"
+done <"$EXCERPTS"
 
 python3 -I "$HERE/light_bench_summary.py" "$OUT" | tee "$OUT/resume.txt"

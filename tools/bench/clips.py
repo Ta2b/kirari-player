@@ -23,93 +23,93 @@ import sys
 import tomllib
 from pathlib import Path
 
-MANIFESTE = Path(__file__).with_name("clips.toml")
+MANIFEST = Path(__file__).with_name("clips.toml")
 
 
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
-        for bloc in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloc)
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
     return h.hexdigest()
 
 
-def lire_manifeste():
-    with open(MANIFESTE, "rb") as f:
+def read_manifest():
+    with open(MANIFEST, "rb") as f:
         return tomllib.load(f)
 
 
-def nom_fichier(clip):
+def file_name(clip):
     return f"{clip['nom']}.mkv"
 
 
-def extraire(args):
-    m = lire_manifeste()
+def extract(args):
+    m = read_manifest()
     sources = dict(s.split("=", 1) for s in args.source)
-    dossier = Path(args.folder).expanduser()
-    dossier.mkdir(parents=True, exist_ok=True)
-    connues = {s["id"] for s in m["sources"]}
+    folder = Path(args.folder).expanduser()
+    folder.mkdir(parents=True, exist_ok=True)
+    known_values = {s["id"] for s in m["sources"]}
     locales = {}
-    fichier_local = dossier / "sources.toml"
-    if fichier_local.exists():
-        with open(fichier_local, "rb") as f:
+    local_file = folder / "sources.toml"
+    if local_file.exists():
+        with open(local_file, "rb") as f:
             locales = tomllib.load(f).get("sources", {})
-    for ident, chemin in sources.items():
-        if ident not in connues:
+    for ident, file_path in sources.items():
+        if ident not in known_values:
             sys.exit(f"source unknown to the manifest: {ident}")
-        attendue = locales.get(ident)
-        if attendue and not args.no_source_check and sha256(chemin) != attendue:
-            sys.exit(f"{ident}: the given file is not the one of {fichier_local} (different SHA256)")
+        expected = locales.get(ident)
+        if expected and not args.no_source_check and sha256(file_path) != expected:
+            sys.exit(f"{ident}: the given file is not the one of {local_file} (different SHA256)")
     for clip in m["clips"]:
         if clip["source"] not in sources:
             print(f"{clip['nom']}: source {clip['source']} not given, skipped")
             continue
-        sortie = dossier / nom_fichier(clip)
-        commande = ["ffmpeg", "-v", "error", "-y", "-ss", str(clip["debut"]), "-t", str(clip["duree"]),
+        output = folder / file_name(clip)
+        command = ["ffmpeg", "-v", "error", "-y", "-ss", str(clip["debut"]), "-t", str(clip["duree"]),
                     "-i", sources[clip["source"]], "-map", "0:v:0", "-c", "copy", "-map_metadata", "-1",
-                    "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", str(sortie)]
-        subprocess.run(commande, check=True)
-        print(f"{clip['nom']}: {sortie}")
+                    "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", str(output)]
+        subprocess.run(command, check=True)
+        print(f"{clip['nom']}: {output}")
     return verifier(args)
 
 
 def verifier(args):
-    m = lire_manifeste()
-    dossier = Path(args.folder).expanduser()
-    mauvais = 0
+    m = read_manifest()
+    folder = Path(args.folder).expanduser()
+    bad = 0
     for clip in m["clips"]:
-        f = dossier / nom_fichier(clip)
+        f = folder / file_name(clip)
         if not f.exists():
             print(f"{clip['nom']}: missing")
-            mauvais += 1
+            bad += 1
             continue
         ok = sha256(f) == clip["sha256"]
         print(f"{clip['nom']}: {'conforms' if ok else 'CHECKSUM DIFFERS'}")
-        mauvais += not ok
-    return 1 if mauvais else 0
+        bad += not ok
+    return 1 if bad else 0
 
 
-def empreintes(args):
-    dossier = Path(args.folder).expanduser()
-    lignes = MANIFESTE.read_text(encoding="utf-8").splitlines(keepends=True)
-    nom = None
-    for i, ligne in enumerate(lignes):
-        if ligne.startswith("[["):
-            nom = None
-        elif ligne.startswith("nom = "):
-            nom = ligne.split('"')[1]
-        elif ligne.startswith("sha256 = ") and nom is not None:
-            f = dossier / nom_fichier({"nom": nom})
+def fingerprints(args):
+    folder = Path(args.folder).expanduser()
+    lines = MANIFEST.read_text(encoding="utf-8").splitlines(keepends=True)
+    name = None
+    for i, line in enumerate(lines):
+        if line.startswith("[["):
+            name = None
+        elif line.startswith("nom = "):
+            name = line.split('"')[1]
+        elif line.startswith("sha256 = ") and name is not None:
+            f = folder / file_name({"nom": name})
             if f.exists():
-                lignes[i] = f'sha256 = "{sha256(f)}"\n'
-    MANIFESTE.write_text("".join(lignes), encoding="utf-8")
+                lines[i] = f'sha256 = "{sha256(f)}"\n'
+    MANIFEST.write_text("".join(lines), encoding="utf-8")
     return 0
 
 
 def selftest():
-    m = lire_manifeste()
-    noms = [c["nom"] for c in m["clips"]]
-    assert len(noms) == len(set(noms)), "duplicate clip names"
+    m = read_manifest()
+    names = [c["nom"] for c in m["clips"]]
+    assert len(names) == len(set(names)), "duplicate clip names"
     ids = {s["id"] for s in m["sources"]}
     for s in m["sources"]:
         assert "sha256" not in s, f"{s['id']}: a source's checksum stays out of the repository (local sources.toml)"
@@ -119,9 +119,9 @@ def selftest():
         assert re.fullmatch(r"[0-9a-f]{64}", c["sha256"]), c["nom"]
         assert c["eprouve"], c["nom"]
     # No personal path in the manifest (rights and privacy).
-    texte = MANIFESTE.read_text(encoding="utf-8")
-    assert not re.search(r"/home/|/Users/|[A-Za-z]:\\\\|~/", texte), "personal path in clips.toml"
-    print(f"clips.toml: {len(noms)} clips, {len(ids)} source(s), conforms")
+    content = MANIFEST.read_text(encoding="utf-8")
+    assert not re.search(r"/home/|/Users/|[A-Za-z]:\\\\|~/", content), "personal path in clips.toml"
+    print(f"clips.toml: {len(names)} clips, {len(ids)} source(s), conforms")
     return 0
 
 
@@ -140,7 +140,7 @@ def main():
     a = p.parse_args()
     if a.selftest:
         return selftest()
-    actions = {"extraire": extraire, "verifier": verifier, "empreintes": empreintes}
+    actions = {"extraire": extract, "verifier": verifier, "empreintes": fingerprints}
     if a.action not in actions:
         p.print_help()
         return 2

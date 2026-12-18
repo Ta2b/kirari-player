@@ -274,7 +274,7 @@ def perceptual(model, ref, out):
         return float(model(th(ref), th(out)).item())
 
 
-def suites(frames, count, gap):
+def sequences(frames, count, gap):
     """count sequences k..k+gap of all-different frames of one shot, spread over the excerpt (at gap = 3, the
     quadruples of rife_instants.py). A large gap imitates a low-frame-rate source: k and k+gap form the pair, the
     frames in between are the truths at i/gap."""
@@ -406,7 +406,7 @@ def main():
     import torch
 
     torch.set_grad_enabled(False)
-    wins = suites(rt.decode(args.video, args.images), args.sequences, args.gap)
+    wins = sequences(rt.decode(args.video, args.images), args.sequences, args.gap)
     nets = load(args.gmfss, args.device, args.scale)
     variants = []
     if args.half:

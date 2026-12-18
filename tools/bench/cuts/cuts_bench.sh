@@ -5,9 +5,9 @@
 # REF_A and REF_B: git revisions of the repository. Needs g++ (C++23), ffmpeg and ffprobe. A version whose
 # shot_cutter.h reads the optical flow (media/probe_motion.h) is built with the pre-analysis NVOF session
 # (media/probe_flow.h): it then needs FFmpeg's headers (pkg-config libavutil) and an NVIDIA card. The SDK
-# headers come from the compared revision, otherwise from the stable player. BANC_SANS_FLUX=1 turns it off at
+# headers come from the compared revision, otherwise from the stable player. BENCH_NO_FLOW=1 turns it off at
 # run time (the cuts must then be the earlier ones). Output: OUTPUT/<video>.a and .b (the cuts),
-# OUTPUT/<video>.a.flux and .b.flux (the share of unmatched blocks of each frame, if the version reads the
+# OUTPUT/<video>.a.flow and .b.flow (the share of unmatched blocks of each frame, if the version reads the
 # flow), OUTPUT/desaccords.tsv (video, frame, version that alone cuts),
 # OUTPUT/bandes/<video>-<frame>-<a|b>.jpg.
 set -euo pipefail
@@ -26,19 +26,19 @@ build() {  # build REF NAME
   mkdir -p "$work/$2/media"
   git -C "$root" show "$1:src/media/shot_cutter.h" > "$work/$2/media/shot_cutter.h"
   git -C "$root" show "$1:src/media/shot_cutter.cpp" > "$work/$2/shot_cutter.cpp"
-  local flux=() rythme=() visages=()
+  local flow=() rhythm=() faces=()
   # The shot rhythm (RhythmTotals) lives outside shot_cutter.cpp since it got its own file: taken from the
   # same revision, otherwise linking fails.
   if git -C "$root" cat-file -e "$1:src/media/shot_rhythm.cpp" 2>/dev/null; then
     git -C "$root" show "$1:src/media/shot_rhythm.h" > "$work/$2/media/shot_rhythm.h"
     git -C "$root" show "$1:src/media/shot_rhythm.cpp" > "$work/$2/shot_rhythm.cpp"
-    rythme=("$work/$2/shot_rhythm.cpp")
+    rhythm=("$work/$2/shot_rhythm.cpp")
   fi
   # Faces (since removed): taken from the revision that still has them.
   if git -C "$root" cat-file -e "$1:src/media/faces.cpp" 2>/dev/null; then
     git -C "$root" show "$1:src/media/faces.h" > "$work/$2/media/faces.h"
     git -C "$root" show "$1:src/media/faces.cpp" > "$work/$2/faces.cpp"
-    visages=("$work/$2/faces.cpp")
+    faces=("$work/$2/faces.cpp")
   fi
   if grep -q 'probe_motion.h' "$work/$2/media/shot_cutter.h"; then
     git -C "$root" show "$1:src/media/probe_motion.h" > "$work/$2/media/probe_motion.h"
@@ -54,15 +54,15 @@ build() {  # build REF NAME
     done
     for f in probe_flow.cpp probe_flow_nvof.cpp; do git -C "$root" show "$1:src/media/$f" > "$work/$2/$f"; done
     # shellcheck disable=SC2207 # pkg-config's options, word by word
-    flux=(-DKIRARI_BANC_FLUX -I"$work/$2/nvof_cuda"
+    flow=(-DKIRARI_BENCH_FLOW -I"$work/$2/nvof_cuda"
       $(pkg-config --cflags libavutil libavcodec) "$work/$2/probe_flow.cpp" "$work/$2/probe_flow_nvof.cpp"
       "$work/$2/cuda_driver.cpp" -ldl)
   fi
-  g++ -std=c++23 -O2 -I"$work/$2" -I"$root/src" -o "$work/$2/banc" "$here/cuts_bench.cpp" \
+  g++ -std=c++23 -O2 -I"$work/$2" -I"$root/src" -o "$work/$2/bench" "$here/cuts_bench.cpp" \
     "$work/$2/shot_cutter.cpp" "$root/src/kernels/ref/frame_stats.cpp" "$root/src/kernels/ref/transfer.cpp" \
-    "${visages[@]}" "${rythme[@]}" "${flux[@]}"
+    "${faces[@]}" "${rhythm[@]}" "${flow[@]}"
 }
-mode=$([[ ${BANC_SANS_FLUX:-0} == 1 ]] && echo sans-flux || echo avec-flux)
+mode=$([[ ${BENCH_NO_FLOW:-0} == 1 ]] && echo no-flow || echo with-flow)
 build "$ref_a" a
 build "$ref_b" b
 
@@ -80,8 +80,8 @@ for video in "$@"; do
   fps=$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=p=0 "$video" |
     awk -F/ '{ printf "%.6f", $2 ? $1 / $2 : $1 }')
   ffmpeg -v error -i "$video" -map 0:v:0 -vf scale=256:144:flags=area -pix_fmt rgb24 -f rawvideo - |
-    tee >("$work/a/banc" "$fps" "$mode" > "$out/$name.a" 2> "$out/$name.a.flux") |
-    "$work/b/banc" "$fps" "$mode" > "$out/$name.b" 2> "$out/$name.b.flux"
+    tee >("$work/a/bench" "$fps" "$mode" > "$out/$name.a" 2> "$out/$name.a.flow") |
+    "$work/b/bench" "$fps" "$mode" > "$out/$name.b" 2> "$out/$name.b.flow"
   sleep 1  # A's substitution finishes writing
   for side in a b; do
     other=$([[ $side == a ]] && echo b || echo a)

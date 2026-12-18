@@ -56,14 +56,14 @@ struct SceneHistory {
 // Lucas-Kanade on the lumas (spec/scene_camera.h, ref::scene_camera_apply).
 struct SceneCamera {
   bool fit = false;
-  std::array<double, 6> model{};    // displacement in reduced coordinates (spec/scene_camera.h), flow pixels
-  double residual = 0.0;            // weighted mean difference of the vectors of the tiles kept to the model,
-                                    // in flow units
-  std::vector<std::uint8_t> decor;  // cols × rows, 1: tile kept by the fit
-  int decor_pixels = 0;             // their flow pixels
-  bool refined = false;             // refined by Lucas-Kanade (at least one step)
-  double check = -1.0;              // difference measured on the image, flow pixels; negative: not measured
-  int check_tiles = 0;              // tiles of this measurement
+  std::array<double, 6> model{};  // displacement in reduced coordinates (spec/scene_camera.h), flow pixels
+  double residual = 0.0;          // weighted mean difference of the vectors of the tiles kept to the model,
+                                  // in flow units
+  std::vector<std::uint8_t> background;  // cols × rows, 1: tile kept by the fit
+  int background_pixels = 0;             // their flow pixels
+  bool refined = false;                  // refined by Lucas-Kanade (at least one step)
+  double check = -1.0;  // difference measured on the image, flow pixels; negative: not measured
+  int check_tiles = 0;  // tiles of this measurement
   // Per tile, cols × rows: the difference after the camera measured on the image (spec/scene_camera.h), from
   // which scene_motion_of separates the drawing from the background. Empty without a refinement read back.
   std::vector<SceneTileCheck> checks;

@@ -142,8 +142,8 @@ CameraFit fit_camera(const std::vector<TileView>& views, double cx, double cy, d
     weight += points[i].w;
   }
   result.residual = weight > 0.0 ? sum / weight : 0.0;
-  result.decor.assign(views.size(), 0U);
-  for (std::size_t i = 0; i < points.size(); ++i) result.decor[tile_of[i]] = keep[i];
+  result.background.assign(views.size(), 0U);
+  for (std::size_t i = 0; i < points.size(); ++i) result.background[tile_of[i]] = keep[i];
   result.fit = true;
   return result;
 }

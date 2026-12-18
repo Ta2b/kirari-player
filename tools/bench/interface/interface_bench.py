@@ -148,9 +148,9 @@ def run(kirari, video, folder, start, rounds, chosen, extra):
                      f"video: {os.path.basename(video)} at {start} s\noptions: {' '.join(extra)}\n")
     data = tempfile.mkdtemp(prefix="banc-interface-")
     try:
-        for tour in range(1, rounds + 1):
+        for round_no in range(1, rounds + 1):
             for scenario in chosen:
-                base = os.path.join(folder, f"{scenario}-tour{tour}")
+                base = os.path.join(folder, f"{scenario}-tour{round_no}")
                 command = [kirari, "play", video, f"--start={start}", f"--seconds={SECONDS}", "--mute",
                            "--no-resume", "--window=1280x720", f"--data-dir={data}", f"--stats={base}.tsv"]
                 if SCENARIOS[scenario]:
@@ -162,7 +162,7 @@ def run(kirari, video, folder, start, rounds, chosen, extra):
                                           check=False).returncode
                 with open(base + ".lancement", "w", encoding="utf-8") as mark:
                     mark.write(str(launched_us))
-                print(f"{scenario} round {tour}: code {code}", flush=True)
+                print(f"{scenario} round {round_no}: code {code}", flush=True)
     finally:
         shutil.rmtree(data, ignore_errors=True)
     print(summarize(folder))

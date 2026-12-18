@@ -44,7 +44,7 @@ def ssim(ref, test):
     return float(np.mean(((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma**2 + mb**2 + c1) * (va + vb + c2))))
 
 
-def ecarts(ref, test):
+def gaps(ref, test):
     d = 255.0 * np.abs(ref.astype(np.float64) - test.astype(np.float64))
     return {"moyen": float(d.mean()), "p999": float(np.percentile(d, 99.9)), "pire": float(d.max())}
 
@@ -64,6 +64,6 @@ def delta_itp(ref, test):
 
 def compare(ref, test):
     """All the measurements of an image against its reference, flattened."""
-    e, d = ecarts(ref, test), delta_itp(ref, test)
+    e, d = gaps(ref, test), delta_itp(ref, test)
     return {"psnr": psnr(ref, test), "ssim": ssim(ref, test), "ecart_moyen": e["moyen"], "ecart_p999": e["p999"],
             "ecart_pire": e["pire"], "itp_moyen": d["moyen"], "itp_p999": d["p999"]}

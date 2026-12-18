@@ -253,7 +253,7 @@ def psnr(a, ref):
     return (10 * np.log10(1 / mse) if mse > 0 else float("inf")), worst, int(d.size - finite.sum())
 
 
-def entree(args):
+def input_(args):
     if args.image:
         from PIL import Image
         x = np.asarray(Image.open(args.image).convert("RGB"), np.float32).transpose(2, 0, 1)[None] / 255
@@ -274,7 +274,7 @@ def entree(args):
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("modele")
+    p.add_argument("model")
     p.add_argument("--input")
     p.add_argument("--size", type=int, nargs=2, default=[96, 160])
     p.add_argument("--image", help="an image (PNG, JPEG) instead of an EXPORT folder")
@@ -286,12 +286,12 @@ def main(argv):
     import onnx
     import onnxruntime as ort
 
-    data = fp32.promoted_bytes(args.modele)
+    data = fp32.promoted_bytes(args.model)
     model = onnx.load_from_string(data)
-    x = entree(args)
+    x = input_(args)
     session = ort.InferenceSession(data, providers=["CPUExecutionProvider"])
     ref = session.run(None, {session.get_inputs()[0].name: x})[0]
-    print(f"{Path(args.modele).name}, input {x.shape[3]}×{x.shape[2]}, sums {args.sums}, "
+    print(f"{Path(args.model).name}, input {x.shape[3]}×{x.shape[2]}, sums {args.sums}, "
           "against ONNX Runtime FP32")
     for mode in args.modes.split(","):
         start = time.time()

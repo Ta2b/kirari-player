@@ -136,7 +136,7 @@ def _pool():
     return concurrent.futures.ThreadPoolExecutor(WORKERS)
 
 
-def measure_pairs(refs, outs, flux, seuil, fondu):
+def measure_pairs(refs, outs, flux, threshold, fade):
     """The pairs of a batch, measured in parallel: ("coupe" | "fondu" | "ok", {output: (mean, 95th
     percentile)}). flux returns per pair an Aligned, or a function that returns it."""
     pairs = flux(refs)
@@ -146,10 +146,10 @@ def measure_pairs(refs, outs, flux, seuil, fondu):
         al = pairs[k]() if callable(pairs[k]) else pairs[k]
         al.refine(ys[k], ys[k + 1])
         ra, rb = al.pair(ys[k], ys[k + 1])
-        safe = al.inside & (box(np.abs(ra - rb)) < seuil)
+        safe = al.inside & (box(np.abs(ra - rb)) < threshold)
         if safe.mean() < CUT_SAFE:
             return ("coupe", {})
-        if abs(float(ra[safe].mean()) - float(rb[safe].mean())) > fondu:
+        if abs(float(ra[safe].mean()) - float(rb[safe].mean())) > fade:
             return ("fondu", {})
         scores = {}
         for name, frames in outs.items():
@@ -206,7 +206,7 @@ def offset(refs, frames, reach=2):
     return best if score[best] > score[0] + 0.02 else 0
 
 
-def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
+def run(refs, outs, flux, threshold=10.0, fade=0.75, chunk=32, min_pairs=8):
     """refs: iterable of source frames (H × W × 3 uint8); outs: {name: iterable of H × W luminances}. Reads in
     batches of chunk frames (the next batch takes up the last one), returns (shots, pair count). An output
     shifted on the source stops everything (its pairs would be aligned by another pair's flow); different
@@ -235,7 +235,7 @@ def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
                     raise SystemExit(f"frame {max(0, shift)} of \"{nm}\" is frame {max(0, -shift)} of the source: "
                                      "same clip, same start (--source-start), without interpolation")
             first = False
-        rows += measure_pairs(buf[0][:n], {nm: buf[i + 1][:n] for i, nm in enumerate(names)}, flux, seuil, fondu)
+        rows += measure_pairs(buf[0][:n], {nm: buf[i + 1][:n] for i, nm in enumerate(names)}, flux, threshold, fade)
         if n < chunk:
             break
         buf = [b[n - 1:] for b in buf]
@@ -337,7 +337,7 @@ def rate(video):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("sorties", nargs="+", help="the player's exports, two or more, of the same passage")
+    p.add_argument("outputs", nargs="+", help="the player's exports, two or more, of the same passage")
     p.add_argument("--source", help="the source passage (the flow comes from it; otherwise from the first output)")
     p.add_argument("--source-start", type=float, help="seconds to skip in the source to line up")
     p.add_argument("--flow", choices=("nvof", "rife"), required=True)
@@ -354,7 +354,7 @@ def main():
     p.add_argument("--md")
     p.add_argument("--json")
     a = p.parse_args()
-    if len(a.sorties) < 2:
+    if len(a.outputs) < 2:
         p.error("two outputs at least")
     if a.flow == "nvof" and not a.nvof_dump:
         p.error("--flow nvof demande --nvof-dump")
@@ -368,20 +368,20 @@ def main():
         p.error("--size: WIDTHxHEIGHT, even, 64 at least (NVOF takes no odd size)")
     if a.source:
         source_rate = rate(a.source)
-        for s in a.sorties:
+        for s in a.outputs:
             if abs(rate(s) - source_rate) > 0.01:
                 p.error(f"{s}: {rate(s):.3f} fps against {source_rate:.3f} for the source (interpolation?)")
     names = []
-    for s in a.sorties:
+    for s in a.outputs:
         base = os.path.splitext(os.path.basename(s))[0]
         names.append(base if base not in names else f"{base}-{len(names) + 1}")
     if a.source is None:
         print("without --source: the flow comes from the first output, which it favours", file=sys.stderr)
     flux = flux_nvof(a.nvof_dump) if a.flow == "nvof" else flux_rife(a.rife, a.rife_height)
     depth = 40  # a batch and a bit more
-    refs = prefetch(decode(a.source or a.sorties[0], size, True, a.source_start if a.source else None, a.images),
+    refs = prefetch(decode(a.source or a.outputs[0], size, True, a.source_start if a.source else None, a.images),
                     depth)
-    outs = {n: prefetch(decode(s, size, False, None, a.images), depth) for n, s in zip(names, a.sorties)}
+    outs = {n: prefetch(decode(s, size, False, None, a.images), depth) for n, s in zip(names, a.outputs)}
     plans, count = run(refs, outs, flux, a.threshold, a.fade, min_pairs=a.plan_min)
     if count["ok"] == 0:
         raise SystemExit("no pair measured: videos unreadable, too short, or only cuts")

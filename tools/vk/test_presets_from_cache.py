@@ -49,7 +49,7 @@ class PresetsFromCache(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             return out.read_text(encoding="utf-8"), run.stderr
 
-    def test_garde_les_trois_premiers_rangs(self):
+    def test_keeps_the_first_three_ranks(self):
         text, _ = self.run_script(line("span-720p", 0xA, "coopmat/64,2/1.000;direct/4,64/1.200;pix/2/1.500;wino//2.0"))
         self.assertIn('{.signature = 0x000000000000000a, .ranked = {{{"coopmat", "64,2", 1.000}, '
                       '{"direct", "4,64", 1.200}, {"pix", "2", 1.500}}}},', text)
@@ -58,7 +58,7 @@ class PresetsFromCache(unittest.TestCase):
         self.assertIn(f"// NvidiaAda, {CSET}: {CARD}, 1 layers.", text)
         self.assertIn(f'.driver_build = "{DRIVER}", .cards = "{CARD}"', text)
 
-    def test_ecarte_les_lignes_sans_mesure_ou_perimees(self):
+    def test_drops_rows_without_measure_or_stale(self):
         rows = [
             line("a", 0x1, "direct/4,64/1.000", measured=False),
             line("a", 0x2, "direct/4,64/1.000", lowering=LOWERING - 1),
@@ -74,7 +74,7 @@ class PresetsFromCache(unittest.TestCase):
         for why in ("without measurement", "lowering", "candidate"):
             self.assertIn(why, err)
 
-    def test_fusionne_les_portees_et_signale_les_desaccords(self):
+    def test_merges_the_scopes_and_reports_disagreements(self):
         rows = [
             line("span-720p", 0xB, "coopmat/64,2/1.000;direct/4,64/1.300"),
             line("span-1080p", 0xB, "coopmat/64,2/1.000;pix/2/1.100;direct/4,64/1.100"),
@@ -86,7 +86,7 @@ class PresetsFromCache(unittest.TestCase):
         self.assertIn('.ranked = {{{"coopmat", "64,2", 1.017}, {"pix", "2", 1.133}, {"direct", "4,64", 1.150}}}', text)
         self.assertIn("different choices", err)
 
-    def test_le_plus_frequent_ne_passe_pas_devant_le_plus_rapide(self):
+    def test_most_frequent_does_not_beat_the_fastest(self):
         # The choice of two lines out of three, 5 times slower on the third, loses against the one barely
         # behind it on the first two.
         rows = [
@@ -98,7 +98,7 @@ class PresetsFromCache(unittest.TestCase):
         self.assertIn('.ranked = {{{"coopmat_acc16", "2,4", 1.017}, {"tiled", "8,128", 1.083}, '
                       '{"coopmat", "2,4", 2.333}}}', text)
 
-    def test_les_sommes_float_a_egalite_comme_l_autotuner(self):
+    def test_float_sums_tie_like_the_autotuner(self):
         # One line kept float sums at 2.9 % of coopmat_acc16 (kPrecisionTie), the other took coopmat_acc16: a
         # 4.4 % difference on average, float sums stay ahead.
         rows = [

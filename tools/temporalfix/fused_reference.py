@@ -117,12 +117,12 @@ def window(net, packs):
         Ls = packs[3][src].shape[1:]; Ld = packs[3][dst].shape[1:]
         Z = resize(Y, *Ls)  # the block's Resize
         flow = Z[:, 0:2] if flow_prev is None else flow_prev + Z[:, 0:2]
-        fin = 2 * resize(flow, *Ld)
+        end = 2 * resize(flow, *Ld)
         m = resize(Z[:, 2:3], *Ld); hid = resize(Z[:, 3:11], *Ld)
         Xn = []
         for k, j in enumerate(J):
-            wv, _ = warp(packs[j][dst], fin[k, 0], fin[k, 1])
-            Xn.append(np.concatenate([c[dst][:3], wv[:3], c[dst][3:], wv[3:], np.full((1,) + Ld, T[k]), m[k], hid[k], fin[k]]))
+            wv, _ = warp(packs[j][dst], end[k, 0], end[k, 1])
+            Xn.append(np.concatenate([c[dst][:3], wv[:3], c[dst][3:], wv[3:], np.full((1,) + Ld, T[k]), m[k], hid[k], end[k]]))
         X = f16(np.stack(Xn)); flow_prev = X[:, 24:26]
         Y = net.run('b1' if lvl == 0 else 'b2', X)
     L2 = packs[3][2].shape[1:]

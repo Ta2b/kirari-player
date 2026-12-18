@@ -46,7 +46,7 @@ struct CameraFit {
   bool fit = false;
   Displacement model;  // in centred and reduced coordinates
   double residual = 0.0;
-  std::vector<std::uint8_t> decor;  // per tile: kept in the last round
+  std::vector<std::uint8_t> background;  // per tile: kept in the last round
 };
 
 // The median, numpy's: the mean of the two middle values for an even count.
