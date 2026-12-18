@@ -1,5 +1,5 @@
-// Encodeur vidéo d'un export (video_encoder.h) : appareil et contexte d'images de l'encodeur matériel,
-// essai des candidats d'encoder_choice.h et de leurs jeux d'options, envoi des images, sortie des paquets.
+// An export's video encoder (video_encoder.h): device and frames context of the hardware encoder, trial of
+// encoder_choice.h's candidates and their option sets, sending images, output of packets.
 #include "export/video_encoder.h"
 
 #include <algorithm>
@@ -28,9 +28,9 @@ extern "C" {
 namespace kirari::exporter {
 namespace {
 
-// --- Formats et appareils ---
+// --- Formats and devices ---
 
-// Les formats hôte qu'un encodeur accepte ; vide s'il ne le dit pas.
+// The host formats an encoder accepts; empty if it does not say.
 std::span<const AVPixelFormat> host_formats(const AVCodec& codec) {
   const void* formats = nullptr;
   int count = 0;
@@ -40,7 +40,7 @@ std::span<const AVPixelFormat> host_formats(const AVCodec& codec) {
   return {static_cast<const AVPixelFormat*>(formats), static_cast<std::size_t>(count)};
 }
 
-// La disposition que lit un encodeur hôte : P010 puis YUV 4:2:0 10 bits planaire (FFV1), ou NV12.
+// The layout a host encoder reads: P010 then planar 10-bit YUV 4:2:0 (FFV1), or NV12.
 std::optional<Layout> host_layout(const AVCodec& codec, bool ten_bit) {
   const std::span<const AVPixelFormat> formats = host_formats(codec);
   const auto accepts = [&](Layout layout) { return std::ranges::contains(formats, pixel_format(layout)); };
@@ -58,7 +58,7 @@ struct Opened {
   CodecContextPtr ctx;
   Layout layout = Layout::P010;
   Upload upload = Upload::Host;
-  bool shared = false;  // l'appareil Vulkan du rendu (EncoderSetup::vulkan_device)
+  bool shared = false;  // the render Vulkan device (EncoderSetup::vulkan_device)
 };
 
 AVHWDeviceType device_type(Upload upload) {
@@ -89,18 +89,17 @@ AVPixelFormat device_format(Upload upload) {
   return AV_PIX_FMT_NONE;
 }
 
-// --- Contexte d'images ---
+// --- Frames context ---
 
-// AV_CUDA_USE_PRIMARY_CONTEXT (hwcontext_cuda.h, qui exige les types CUDA) : le contexte primaire
-// du GPU, celui des noyaux, de NVDEC et des tampons de l'export.
+// AV_CUDA_USE_PRIMARY_CONTEXT (hwcontext_cuda.h, which requires the CUDA types): the GPU's primary context,
+// that of the kernels, NVDEC and the export's buffers.
 constexpr int kCudaUsePrimaryContext = 1;
 
-// Images du pool CUDA allouées à l'ouverture. NVENC garde chaque image d'entrée jusqu'à la sortie
-// de son paquet (lookahead et B-frames des options), et l'export en tient held de plus (ses
-// tampons, la file d'écriture), plus deux (celle qu'on copie, celle qu'on encode). Allouées
-// d'avance, aucun cuMemAlloc ne tombe pendant les premières images, quand les moteurs de la chaîne
-// capturent leurs graphes CUDA.
-// Une option répétée (« bf » 3, puis 4 sur Ada) ne compte qu'une fois : FFmpeg garde la dernière.
+// Images of the CUDA pool allocated at opening. NVENC keeps each input image until its packet comes out
+// (lookahead and B-frames from the options), and the export holds held more (its buffers, the writing queue),
+// plus two (the one being copied, the one being encoded). Allocated in advance, no cuMemAlloc falls during
+// the first images, when the chain's engines capture their CUDA graphs. A repeated option ("bf" 3, then 4 on
+// Ada) only counts once: FFmpeg keeps the last.
 int cuda_pool_frames(const std::vector<EncoderOption>& options, int export_held) {
   constexpr int kInFlight = 2;
   int lookahead = 0;
@@ -115,8 +114,8 @@ int cuda_pool_frames(const std::vector<EncoderOption>& options, int export_held)
   return std::max(export_held, 0) + lookahead + b_frames + kInFlight;
 }
 
-// Le contexte d'images d'un encodeur matériel ; renderable : images Vulkan de l'appareil du rendu
-// dans lesquelles libplacebo rend (COLOR_ATTACHMENT, en plus de ce que FFmpeg demande).
+// A hardware encoder's frames context; renderable: Vulkan images of the render device into which libplacebo
+// renders (COLOR_ATTACHMENT, on top of what FFmpeg requests).
 std::expected<BufferPtr, std::string> open_frames(AVBufferRef& device, const EncoderCandidate& candidate,
                                                   const std::vector<EncoderOption>& options, Layout layout,
                                                   const EncoderSetup& setup, bool renderable) {
@@ -132,7 +131,7 @@ std::expected<BufferPtr, std::string> open_frames(AVBufferRef& device, const Enc
                                                              : 0;
   if (renderable) {
     auto* vk = static_cast<AVVulkanFramesContext*>(fc->hwctx);
-    vk->usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;  // FFmpeg y ajoute les siens
+    vk->usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;  // FFmpeg adds its own
   }
   if (const int err = av_hwframe_ctx_init(frames.get()); err < 0)
     return std::unexpected(
@@ -140,8 +139,8 @@ std::expected<BufferPtr, std::string> open_frames(AVBufferRef& device, const Enc
   return frames;
 }
 
-// L'appareil et le contexte d'images d'un encodeur qui reçoit ses images sur l'appareil ; le
-// texte du refus sinon. Un encodeur Vulkan prend l'appareil du rendu s'il est donné.
+// The device and frames context of an encoder that receives its images on the device; the refusal text
+// otherwise. A Vulkan encoder takes the render device if it is given.
 std::expected<Opened, std::string> open_device(const AVCodec& codec, const EncoderCandidate& candidate,
                                                const std::vector<EncoderOption>& options,
                                                const EncoderSetup& setup) {
@@ -166,7 +165,7 @@ std::expected<Opened, std::string> open_device(const AVCodec& codec, const Encod
   out.device.reset(device);
   auto frames = open_frames(*out.device, candidate, options, out.layout, setup, out.shared);
   if (!frames && out.shared) {
-    // Sans rendu direct dans ses images, l'encodeur les charge depuis l'hôte, sur le même appareil.
+    // Without direct rendering into its images, the encoder uploads them from the host, on the same device.
     log_channel("export")->info("{} : images non rendables sur l'appareil du rendu ({}) ; chargées",
                                 candidate.name, frames.error());
     frames = open_frames(*out.device, candidate, options, out.layout, setup, false);
@@ -179,9 +178,9 @@ std::expected<Opened, std::string> open_device(const AVCodec& codec, const Encod
   return out;
 }
 
-// --- Ouverture d'un candidat ---
+// --- Opening a candidate ---
 
-// « lookahead_level=3 tf_level=4 », pour le journal.
+// "lookahead_level=3 tf_level=4", for the log.
 std::string describe(const std::vector<EncoderOption>& options) {
   std::string text;
   for (const EncoderOption& option : options)
@@ -189,11 +188,11 @@ std::string describe(const std::vector<EncoderOption>& options) {
   return text;
 }
 
-// HDR10 : l'affichage de mastering (ST 2086) et les niveaux de lumière de la source, joints au
-// flux pour que le lecteur du fichier exporté ne perde pas le réglage de l'écran. L'entrée d'un encodeur
-// est decoded_side_data (avcodec.h : « may be set by user before calling avcodec_open2() for encoder
-// configuration ») ; coded_side_data est sa sortie, que NVENC et SVT-AV1 ne lisent pas. FFmpeg la recopie
-// dans coded_side_data à l'ouverture, d'où le conteneur la reçoit.
+// HDR10: the source's mastering display (ST 2086) and light levels, attached to the stream so that the
+// exported file's player does not lose the screen setting. An encoder's input is decoded_side_data
+// (avcodec.h: "may be set by user before calling avcodec_open2() for encoder configuration"); coded_side_data
+// is its output, which NVENC and SVT-AV1 do not read. FFmpeg copies it into coded_side_data at opening, from
+// where the container receives it.
 void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
   const auto rational = [](float value) { return av_d2q(static_cast<double>(value), 1'000'000); };
   if (hdr.max_luminance > 0.0F) {
@@ -210,7 +209,7 @@ void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
       mastering->white_point[1] = rational(hdr.white_xy[1]);
       mastering->max_luminance = rational(hdr.max_luminance);
       mastering->min_luminance = rational(hdr.min_luminance);
-      // Une source qui ne donne que la luminance laisse des primaires à zéro : ne pas les annoncer.
+      // A source that only gives the luminance leaves primaries at zero: do not announce them.
       mastering->has_primaries = hdr.primaries_xy[0] > 0.0F && hdr.white_xy[0] > 0.0F ? 1 : 0;
       mastering->has_luminance = 1;
     }
@@ -227,9 +226,9 @@ void hdr_side_data(AVCodecContext& c, const HdrMetadata& hdr) {
   }
 }
 
-// Une tentative : le contexte rempli, les options posées, l'encodeur ouvert ; le texte du refus
-// sinon. Un encodeur CUDA dont l'appareil ne s'ouvre pas (FFmpeg sans CUDA) reçoit ses images de
-// l'hôte, comme un encodeur hôte.
+// One attempt: the context filled, the options set, the encoder opened; the refusal text otherwise. A CUDA
+// encoder whose device does not open (FFmpeg without CUDA) receives its images from the host, like a host
+// encoder.
 std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCandidate& candidate,
                                            const std::vector<EncoderOption>& options,
                                            const EncoderSetup& setup) {
@@ -267,11 +266,11 @@ std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCa
   c.color_range = color.range;
   c.chroma_sample_location = color.siting;
   if (setup.color.hdr && setup.color.transfer == Transfer::Pq) hdr_side_data(c, *setup.color.hdr);
-  // Une image clé toutes les 4 s environ : on se déplace vite dans le fichier.
+  // A keyframe about every 4 s: seeking in the file is fast.
   const double fps =
       setup.fps_num > 0 && setup.fps_den > 0 ? static_cast<double>(setup.fps_num) / setup.fps_den : 24.0;
   c.gop_size = std::clamp(static_cast<int>(std::lround(fps * 4.0)), 1, 600);
-  c.flags |= AV_CODEC_FLAG_GLOBAL_HEADER;  // MKV : en-têtes de flux dans CodecPrivate
+  c.flags |= AV_CODEC_FLAG_GLOBAL_HEADER;  // MKV: stream headers in CodecPrivate
   for (const EncoderOption& option : options) {
     const int err = av_opt_set(&c, option.key.c_str(), option.value.c_str(), AV_OPT_SEARCH_CHILDREN);
     if (err < 0)
@@ -284,7 +283,7 @@ std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCa
 
 }  // namespace
 
-// --- L'encodeur ---
+// --- The encoder ---
 
 std::expected<VideoEncoder, Refusal> VideoEncoder::open(const EncoderSetup& setup) {
   const auto log = log_channel("export");
@@ -353,8 +352,8 @@ std::expected<void, Refusal> VideoEncoder::drain(const PacketSink& sink) {
 
 std::expected<void, Refusal> VideoEncoder::encode(AVFrame* frame, const PacketSink& sink) {
   AVFrame* sent = frame;
-  // Une image hôte pour un encodeur qui lit l'appareil : chargée sur une surface du contexte
-  // d'images ; une image déjà au format de l'appareil part telle quelle.
+  // A host image for an encoder that reads the device: uploaded to a surface of the frames context; an image
+  // already in the device's format goes as is.
   if (frame != nullptr && upload_ != Upload::Host && frame->format != ctx_->pix_fmt) {
     av_frame_unref(hw_frame_.get());
     if (const int err = av_hwframe_get_buffer(ctx_->hw_frames_ctx, hw_frame_.get(), 0); err < 0)
@@ -366,7 +365,7 @@ std::expected<void, Refusal> VideoEncoder::encode(AVFrame* frame, const PacketSi
     sent = hw_frame_.get();
   }
   int err = avcodec_send_frame(ctx_.get(), sent);
-  if (err == AVERROR(EAGAIN)) {  // sorties à lire d'abord, puis la même image
+  if (err == AVERROR(EAGAIN)) {  // outputs to read first, then the same image
     if (auto drained = drain(sink); !drained) return drained;
     err = avcodec_send_frame(ctx_.get(), sent);
   }

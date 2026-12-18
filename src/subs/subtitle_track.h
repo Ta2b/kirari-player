@@ -1,5 +1,5 @@
-// Piste de sous-titres libass : en-tête ASS d'un conteneur suivi de ses
-// paquets, piste texte (SRT, UTF-8) d'un conteneur, ou fichier externe.
+// libass subtitle track: a container's ASS header followed by its packets, a container's text track (SRT,
+// UTF-8), or an external file.
 #pragma once
 
 #include <cstddef>
@@ -24,18 +24,18 @@ struct ass_track;
 
 namespace kirari::subs {
 
-// Taille maximale d'un script lu en entier (fichier externe, en-tête).
+// Maximum size of a script read whole (external file, header).
 inline constexpr std::size_t kMaxScriptBytes = std::size_t{64} << 20;
-// Taille maximale d'un paquet.
+// Maximum size of a packet.
 inline constexpr std::size_t kMaxPacketBytes = std::size_t{1} << 20;
-// Plafonds cumulés d'une piste de conteneur (A17-14) : autant de texte qu'un script externe, et un
-// million d'événements, bien au-delà d'un film à karaoké. Au-delà, les paquets sont écartés.
+// Cumulative caps of a container track: as much text as an external script, and a million events, well beyond
+// a karaoke film. Beyond, packets are discarded.
 inline constexpr std::size_t kMaxTrackBytes = kMaxScriptBytes;
 inline constexpr int kMaxTrackEvents = 1 << 20;
 
 enum class TrackKind : std::uint8_t {
-  Ass,   // paquets Matroska « ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text »
-  Text,  // paquets de texte SRT en UTF-8, balises <i>, <font>…
+  Ass,   // Matroska packets "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text"
+  Text,  // SRT text packets in UTF-8, <i>, <font>… tags
 };
 
 struct SubtitlePacket {
@@ -46,49 +46,49 @@ struct SubtitlePacket {
 
 class SubtitleTrack {
  public:
-  // Piste ASS d'un conteneur, depuis son CodecPrivate. Refus si l'en-tête est
-  // vide, trop gros ou sans section ASS reconnue.
+  // A container's ASS track, from its CodecPrivate. Refused if the header is empty, too big or without a
+  // recognized ASS section.
   static std::expected<SubtitleTrack, Refusal> from_header(const AssLibrary& library,
                                                            std::string_view header);
-  // Piste texte d'un conteneur, sur l'en-tête text_track_header(look).
+  // A container's text track, on the header text_track_header(look).
   static std::expected<SubtitleTrack, Refusal> text(const AssLibrary& library,
                                                     TextLook look = TextLook::Outline);
-  // Script ASS ou SSA complet, en mémoire.
+  // Complete ASS or SSA script, in memory.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
-  // Fichier SRT complet, en mémoire.
+  // Complete SRT file, in memory.
   static std::expected<SubtitleTrack, Refusal> from_srt(const AssLibrary& library, std::string_view file,
                                                         TextLook look = TextLook::Outline);
-  // Fichier externe .ass, .ssa ou .srt, d'au plus kMaxScriptBytes.
+  // External .ass, .ssa or .srt file, of at most kMaxScriptBytes.
   static std::expected<SubtitleTrack, Refusal> load(const AssLibrary& library,
                                                     const std::filesystem::path& path,
                                                     TextLook look = TextLook::Outline);
 
-  // Ajoute un paquet ; un doublon, revu après un seek, est ignoré.
-  // Refus : horodatage, durée ou taille hors de leurs bornes ; piste pleine (kMaxTrackBytes,
-  // kMaxTrackEvents), dit une fois, les paquets suivants écartés sans un mot.
+  // Adds a packet; a duplicate, seen again after a seek, is ignored. Refused: timestamp, duration or size out
+  // of bounds; full track (kMaxTrackBytes, kMaxTrackEvents), reported once, the following packets discarded
+  // silently.
   std::expected<void, Refusal> add_packet(const SubtitlePacket& packet);
 
   TrackKind kind() const { return kind_; }
-  // Le décalage, en µs, de now_us au début de la réplique movement crans plus loin (−1 : celle d'avant,
-  // +1 : la suivante) ; rien s'il n'y en a pas (ass_step_sub).
+  // The offset, in µs, from now_us to the start of the line movement steps further (−1: the previous one, +1:
+  // the next); nothing if there is none (ass_step_sub).
   std::optional<std::int64_t> step_us(std::int64_t now_us, int movement) const;
-  // Le décalage, en µs, de now_us au prochain début ou à la prochaine fin d'une réplique : l'instant où ce
-  // que montre la piste change, au-delà des animations d'une réplique ; rien s'il n'y en a plus.
+  // The offset, in µs, from now_us to the next start or end of a line: the instant what the track shows
+  // changes, beyond a line's animations; nothing if there are none left.
   std::optional<std::int64_t> change_us(std::int64_t now_us) const;
-  // Les répliques de la piste, début et fin en µs, dans l'ordre du script (le calage sur l'audio).
+  // The track's lines, start and end in µs, in script order (alignment on the audio).
   struct EventSpan {
     std::int64_t start_us = 0;
     std::int64_t end_us = 0;
   };
   std::vector<EventSpan> event_spans() const;
   int event_count() const;
-  // En-tête « YCbCr Matrix » du script ; None pour une piste texte.
+  // The script's "YCbCr Matrix" header; None for a text track.
   ScriptMatrix script_matrix() const;
-  // Le script porte une section [Fonts] : libass a joint ses polices à la
-  // bibliothèque en le lisant, un moteur qui a déjà rendu doit les revoir.
+  // The script carries a [Fonts] section: libass attached its fonts to the library while reading it, a
+  // renderer that has already rendered must see them again.
   bool embeds_fonts() const { return embeds_fonts_; }
-  // Les styles dont la police est family (sans égard à la casse) prennent replacement, élargie de scale_x ;
-  // rend leur nombre. Les balises \fn des événements ne changent pas.
+  // The styles whose font is family (case-insensitive) take replacement, widened by scale_x; returns their
+  // count. The events' \fn tags do not change.
   int substitute_font(std::string_view family, std::string_view replacement, double scale_x);
   ass_track* get() const { return track_.get(); }
 
@@ -103,11 +103,11 @@ class SubtitleTrack {
   std::unique_ptr<ass_track, Free> track_;
   TrackKind kind_;
   bool embeds_fonts_ = false;
-  // Paquets texte déjà vus (début, durée, texte) : libass ne déduplique que par
-  // ReadOrder, que le texte n'a pas.
+  // Text packets already seen (start, duration, text): libass only deduplicates by ReadOrder, which text does
+  // not have.
   std::set<std::tuple<std::int64_t, std::int64_t, std::string>> seen_text_;
-  std::size_t bytes_ = 0;  // texte des paquets retenus
-  bool full_ = false;      // un plafond cumulé atteint, déjà dit
+  std::size_t bytes_ = 0;  // text of the retained packets
+  bool full_ = false;      // a cumulative cap reached, already reported
 };
 
 }  // namespace kirari::subs

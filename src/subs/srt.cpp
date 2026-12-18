@@ -1,5 +1,5 @@
-// Lecture des fichiers SRT et en-tête ASS des pistes texte (srt.h). Le découpage suit le démultiplexeur
-// SRT de FFmpeg (libavformat/srtdec.c), celui de mpv : les horodatages délimitent les cues.
+// Reading SRT files and the ASS header of text tracks (srt.h). The splitting follows FFmpeg's SRT demuxer
+// (libavformat/srtdec.c), mpv's: the timestamps delimit the cues.
 #include "subs/srt.h"
 
 #include <format>
@@ -11,11 +11,11 @@
 namespace kirari::subs {
 namespace {
 
-// --- Lignes ---
+// --- Lines ---
 
 std::unexpected<Refusal> refuse_line(std::size_t line, std::string_view what, std::string_view text) {
-  // La ligne fautive peut faire des mégaoctets (fichier piégé) : 80 octets suffisent à la reconnaître, coupés
-  // sur un début de caractère UTF-8.
+  // The faulty line can be megabytes long (trapped file): 80 bytes are enough to recognize it, cut on the
+  // start of a UTF-8 character.
   constexpr std::size_t kQuoted = 80;
   if (text.size() > kQuoted) {
     std::size_t cut = kQuoted;
@@ -46,7 +46,7 @@ bool is_index(std::string_view line) {
   return true;
 }
 
-// Lignes sans leur fin : '\n', "\r\n" ou '\r' seul (vieux Mac, certains éditeurs ; C17-03).
+// Lines without their ending: '\n', "\r\n" or a lone '\r' (old Mac, some editors).
 std::vector<std::string_view> split_lines(std::string_view text) {
   std::vector<std::string_view> lines;
   while (!text.empty()) {
@@ -61,7 +61,7 @@ std::vector<std::string_view> split_lines(std::string_view text) {
 
 // --- Horodatages ---
 
-// Entre min_digits et max_digits chiffres décimaux, consommés en tête de s.
+// Between min_digits and max_digits decimal digits, consumed at the head of s.
 std::optional<int> take_number(std::string_view& s, std::size_t min_digits, std::size_t max_digits) {
   std::size_t count = 0;
   int value = 0;
@@ -80,7 +80,7 @@ bool take(std::string_view& s, std::string_view token) {
   return true;
 }
 
-// « 01:02:03,456 » (ou « .456 ») en microsecondes.
+// "01:02:03,456" (or ".456") in microseconds.
 std::optional<std::int64_t> take_timestamp(std::string_view& s) {
   const auto hours = take_number(s, 1, 2);
   if (!hours || !take(s, ":")) return std::nullopt;
@@ -88,7 +88,7 @@ std::optional<std::int64_t> take_timestamp(std::string_view& s) {
   if (!minutes || !take(s, ":")) return std::nullopt;
   const auto seconds = take_number(s, 2, 2);
   if (!seconds || !(take(s, ",") || take(s, "."))) return std::nullopt;
-  const auto millis = take_number(s, 1, 3);  // un entier de millisecondes, comme sscanf dans FFmpeg
+  const auto millis = take_number(s, 1, 3);  // an integer of milliseconds, like sscanf in FFmpeg
   if (!millis || *hours > kSrtMaxHours || *minutes > 59 || *seconds > 59) return std::nullopt;
   const std::int64_t total_seconds = (std::int64_t{*hours} * 60 + *minutes) * 60 + *seconds;
   return total_seconds * 1'000'000 + std::int64_t{*millis} * 1000;
@@ -99,7 +99,7 @@ struct Timing {
   std::int64_t end_us = 0;
 };
 
-// « début --> fin », suivi éventuellement de coordonnées, ignorées.
+// "start --> end", possibly followed by coordinates, ignored.
 std::optional<Timing> parse_timing(std::string_view line) {
   line = core::trim(line);
   const auto start = take_timestamp(line);
@@ -112,16 +112,16 @@ std::optional<Timing> parse_timing(std::string_view line) {
   return Timing{*start, *end};
 }
 
-// --- Début d'une cue ---
+// --- Start of a cue ---
 
-// Une ligne qui se donne pour un horodatage : un chiffre en tête et une flèche.
-// Bien ou mal formée, elle ouvre une cue ; mal formée, elle est refusée.
+// A line that presents itself as a timestamp: a digit at the head and an arrow. Well or badly formed, it
+// opens a cue; badly formed, it is refused.
 bool looks_like_timing(std::string_view line) {
   line = core::trim(line);
   return !line.empty() && is_digit(line.front()) && line.find("-->") != std::string_view::npos;
 }
 
-// Une cue commence en i : son horodatage, ou son numéro juste avant.
+// A cue starts at i: its timestamp, or its number just before.
 bool starts_cue(std::span<const std::string_view> lines, std::size_t i) {
   return looks_like_timing(lines[i]) ||
          (is_index(lines[i]) && i + 1 < lines.size() && looks_like_timing(lines[i + 1]));
@@ -129,7 +129,7 @@ bool starts_cue(std::span<const std::string_view> lines, std::size_t i) {
 
 }  // namespace
 
-// --- En-tête des pistes texte ---
+// --- Header of text tracks ---
 
 namespace {
 
@@ -150,15 +150,15 @@ constexpr std::string_view kEvents =
     "[Events]\n"
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
 
-// Le style des sous-titres français de Crunchyroll (script cr_fr : Trebuchet MS 22 sur 360 lignes, gras,
-// contour et ombre noirs de 1, marge basse de 25), avec Gandhi Sans élargie de 5 % à la place de Trebuchet
-// MS, propriétaire. Le lecteur joint la police (app/play/session/subtitle_fonts.h) ; sans elle, libass prend
-// sa police par défaut.
+// The style of Crunchyroll's French subtitles (cr_fr script: Trebuchet MS 22 on 360 lines, bold, black
+// outline and shadow of 1, bottom margin of 25), with Gandhi Sans widened by 5% in place of the proprietary
+// Trebuchet MS. The player attaches the font (app/play/session/subtitle_fonts.h); without it, libass takes
+// its default font.
 constexpr std::string_view kOutline =
     "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
     "-1,0,0,0,105,100,0,0,1,1,1,2,2,2,25,1\n";
-// Le bandeau : BorderStyle 3, une boîte de la couleur du contour (noir à 38 % de transparence), sa marge
-// donnée par Outline, sans ombre.
+// The box: BorderStyle 3, a box in the outline's color (black at 38% transparency), its margin given by
+// Outline, without shadow.
 constexpr std::string_view kBox =
     "Style: Default,Gandhi Sans,22,&H00FFFFFF,&H000000FF,&H60000000,&H00000000,"
     "-1,0,0,0,105,100,0,0,3,3,0,2,2,2,25,1\n";
@@ -171,15 +171,15 @@ std::string_view text_track_header(TextLook look) {
   return look == TextLook::Box ? box : outline;
 }
 
-// --- Découpage du fichier ---
+// --- Splitting the file ---
 
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped) {
   if (file.starts_with("\xEF\xBB\xBF")) file.remove_prefix(3);
   const std::vector<std::string_view> lines = split_lines(file);
 
-  // Le texte d'une cue court jusqu'à la cue suivante, même sans ligne vide avant son numéro ; ses
-  // lignes vides sont écartées.
+  // A cue's text runs until the next cue, even without a blank line before its number; its blank lines are
+  // discarded.
   std::vector<SrtCue> cues;
   std::vector<std::string> skipped_lines;
   std::size_t i = 0;
@@ -188,14 +188,14 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
       ++i;
       continue;
     }
-    if (is_index(lines[i]) && starts_cue(lines, i)) ++i;  // numéro de cue, facultatif
+    if (is_index(lines[i]) && starts_cue(lines, i)) ++i;  // cue number, optional
     const auto timing = parse_timing(lines[i]);
     const char* fault = !timing                             ? "horodatage attendu"
                         : timing->end_us < timing->start_us ? "fin avant début"
                                                             : nullptr;
     if (fault != nullptr || !timing) {
-      // Une ligne qui se donne pour un horodatage et n'en est pas un perd sa cue, pas le fichier.
-      // Un texte sans horodatage avant la première cue : ce n'est pas du SRT.
+      // A line that presents itself as a timestamp and is not one loses its cue, not the file. Text without a
+      // timestamp before the first cue: this is not SRT.
       if (!looks_like_timing(lines[i])) return refuse_line(i + 1, fault, lines[i]);
       skipped_lines.push_back(refuse_line(i + 1, fault, lines[i]).error().detail);
       for (++i; i < lines.size() && !starts_cue(lines, i); ++i) {
@@ -212,7 +212,7 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
     }
     cues.push_back({.start_us = timing->start_us, .end_us = timing->end_us, .text = std::move(text)});
   }
-  // Rien de lisible et des cues fautives : le fichier est refusé, à la première.
+  // Nothing readable and faulty cues: the file is refused, at the first one.
   if (cues.empty() && !skipped_lines.empty())
     return std::unexpected(Refusal{RefusalCode::SubtitleFormat, skipped_lines.front()});
   if (skipped != nullptr) *skipped = std::move(skipped_lines);

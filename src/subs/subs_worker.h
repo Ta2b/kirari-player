@@ -1,6 +1,5 @@
-// Logique du thread subs, sans thread : chaque message de sa boîte passe par
-// handle(). Le worker possède la bibliothèque libass, le moteur de rendu, la
-// piste choisie et la réserve d'atlas ; personne d'autre n'y touche.
+// Subs thread logic, without the thread: each message of its mailbox goes through handle(). The worker owns
+// the libass library, the renderer, the chosen track and the atlas reserve; nobody else touches them.
 #pragma once
 
 #include <cstddef>
@@ -24,8 +23,8 @@ namespace kirari::subs {
 
 class SubsWorker {
  public:
-  // route : où rentrent les atlas relâchés ; pour le thread, sa propre boîte.
-  // Le puits doit survivre au worker.
+  // route: where released atlases come back; for the thread, its own mailbox. The sink must outlive the
+  // worker.
   static std::expected<std::unique_ptr<SubsWorker>, Refusal> create(const RendererOptions& options,
                                                                     SubtitleSink& sink, AtlasReturn route);
 
@@ -33,10 +32,10 @@ class SubsWorker {
   SubsWorker& operator=(const SubsWorker&) = delete;
   ~SubsWorker() = default;
 
-  // false : cmd::Quit, la boucle doit s'arrêter.
+  // false: cmd::Quit, the loop must stop.
   bool handle(SubsInbox::Message&& message);
 
-  // Demandes en attente d'un atlas libre.
+  // Requests waiting for a free atlas.
   std::size_t waiting() const { return pending_.size(); }
   std::size_t atlases_in_flight() const { return pool_.in_flight(); }
 
@@ -44,7 +43,7 @@ class SubsWorker {
   SubsWorker(AssLibrary library, SubtitleRenderer renderer, SubtitleSink& sink, AtlasReturn route,
              std::vector<FontSubstitute> substitutes, TextLook text_look);
 
-  // Les remplacements de substitutes_ sur la piste ASS qui vient d'être choisie.
+  // The replacements of substitutes_ on the ASS track just chosen.
   void substitute_fonts(SubtitleTrack& track);
 
   bool on(RenderRequest&& request);
@@ -55,7 +54,7 @@ class SubsWorker {
   bool on(Flush&& flush);
   bool on(AtlasReturned&& returned);
 
-  // Sert les demandes en attente, dans l'ordre, jusqu'à manquer d'atlas.
+  // Serves the pending requests, in order, until it runs out of atlases.
   void serve();
   void deliver(SubtitleFrame&& frame);
   void deliver_empty(const RenderRequest& request);
@@ -63,20 +62,20 @@ class SubsWorker {
 
   std::shared_ptr<spdlog::logger> log_;
   SubtitleSink& sink_;
-  // Ordre de destruction : la piste, puis le moteur (qui relâche son atlas dans
-  // la réserve encore vivante), puis la bibliothèque.
+  // Destruction order: the track, then the renderer (which releases its atlas into the still-living reserve),
+  // then the library.
   AssLibrary library_;
   AtlasPool pool_;
   SubtitleRenderer renderer_;
   std::optional<SubtitleTrack> track_;
   std::vector<FontSubstitute> substitutes_;
   TextLook text_look_ = TextLook::Outline;
-  std::vector<std::string> attachments_;  // noms des polices jointes, en minuscules
+  std::vector<std::string> attachments_;  // names of the attached fonts, lowercase
   std::uint32_t track_id_ = 0;
-  std::deque<RenderRequest> pending_;  // au plus kMaxPendingRequests
-  bool starved_ = false;               // la tête de pending_ attend un atlas libre
+  std::deque<RenderRequest> pending_;  // at most kMaxPendingRequests
+  bool starved_ = false;               // the head of pending_ waits for a free atlas
   std::uint32_t epoch_ = 0;
-  int shrink_logged_ = 1;  // le dernier facteur de réduction du rendu journalisé (B17-02)
+  int shrink_logged_ = 1;  // the last logged render reduction factor
 };
 
 }  // namespace kirari::subs

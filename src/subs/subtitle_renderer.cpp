@@ -1,5 +1,5 @@
-// Moteur de rendu libass (subtitle_renderer.h) : configuration de la cible, rendu réduit quand l'atlas
-// déborde, écran calme sans appel à libass jusqu'au prochain événement, atlas R8 et rectangles.
+// libass renderer (subtitle_renderer.h): target configuration, reduced render when the atlas overflows, quiet
+// screen without calling libass until the next event, R8 atlas and rectangles.
 #include "subs/subtitle_renderer.h"
 
 #include <algorithm>
@@ -19,12 +19,11 @@
 namespace kirari::subs {
 namespace {
 
-// --- Génération, validation et couleur ---
+// --- Generation, validation and color ---
 
-// Le compteur est commun à tous les rendus du processus (B24-01) : l'écran garde la dernière paire
-// (adresse de l'atlas, génération) téléversée, et un compteur propre à chaque rendu, reparti de 1,
-// pourrait retomber sur la même paire avec un autre contenu (adresse d'un atlas libéré réutilisée par la
-// réserve suivante).
+// The counter is shared by all renders of the process: the screen keeps the last uploaded pair (atlas
+// address, generation), and a counter specific to each render, restarting at 1, could fall back on the same
+// pair with other content (address of a freed atlas reused by the next reserve).
 std::uint64_t next_atlas_generation() {
   static std::atomic<std::uint64_t> counter{0};
   return ++counter;
@@ -61,7 +60,7 @@ std::expected<void, Refusal> validate(const RenderRequest& request) {
   return {};
 }
 
-// Couleur libass 0xRRGGBBTT, TT la transparence, en opacité droite.
+// libass color 0xRRGGBBTT, TT the transparency, as straight opacity.
 Rgba8 color_of(std::uint32_t rgbt) {
   return {.r = static_cast<std::uint8_t>(rgbt >> 24),
           .g = static_cast<std::uint8_t>(rgbt >> 16),
@@ -69,40 +68,40 @@ Rgba8 color_of(std::uint32_t rgbt) {
           .a = static_cast<std::uint8_t>(255U - (rgbt & 0xFFU))};
 }
 
-// --- Placement de la vidéo ---
+// --- Video placement ---
 
-// Rectangle de la vidéo dans la sortie, aspect gardé, comme pl_rect2df_aspect_copy le place.
+// Rectangle of the video in the output, aspect kept, as pl_rect2df_aspect_copy places it.
 struct VideoRect {
   int width = 0;
   int height = 0;
 };
 
 double pixel_aspect(const RenderTarget& target) {
-  // Le SAR des sources est un rapport de deux entiers positifs (AVRational).
+  // The sources' SAR is a ratio of two positive integers (AVRational).
   constexpr double largest = std::numeric_limits<int>::max();
   return target.sample_aspect >= 1.0 / largest && target.sample_aspect <= largest ? target.sample_aspect
                                                                                   : 1.0;
 }
 
 VideoRect fit(const RenderTarget& target) {
-  // La vidéo s'affiche à sa largeur d'affichage : stockage × forme du pixel.
+  // The video is displayed at its display width: storage × pixel shape.
   const double shown_width = target.video_width * pixel_aspect(target);
   const double scale = std::min(static_cast<double>(target.width) / shown_width,
                                 static_cast<double>(target.height) / target.video_height);
-  // Bornes jamais inversées (P2.18) : validate() refuse déjà une sortie nulle, fit() ne la suppose pas.
+  // Bounds never inverted: validate() already refuses a null output, fit() does not assume it.
   return {
       .width = std::clamp(static_cast<int>(std::lround(shown_width * scale)), 1, std::max(target.width, 1)),
       .height = std::clamp(static_cast<int>(std::lround(target.video_height * scale)), 1,
                            std::max(target.height, 1))};
 }
 
-// --- Copie dans l'atlas ---
+// --- Copying into the atlas ---
 
 std::size_t to_size(int value) {
   return static_cast<std::size_t>(value);
 }
 
-// Copie la couverture de chaque image à sa place empaquetée.
+// Copies the coverage of each image to its packed place.
 void copy_pieces(std::span<const ass_image* const> pieces, const Packing& packing, SubtitleAtlas& atlas) {
   atlas.width = packing.width;
   atlas.height = packing.height;
@@ -111,7 +110,7 @@ void copy_pieces(std::span<const ass_image* const> pieces, const Packing& packin
     const ass_image& image = *pieces[i];
     const std::size_t width = to_size(image.w);
     const std::size_t stride = to_size(image.stride);
-    // La dernière ligne n'est garantie que sur w octets.
+    // The last row is only guaranteed over w bytes.
     const std::span<const unsigned char> source(image.bitmap, stride * (to_size(image.h) - 1) + width);
     for (std::size_t row = 0; row < to_size(image.h); ++row) {
       const std::size_t target =
@@ -124,7 +123,7 @@ void copy_pieces(std::span<const ass_image* const> pieces, const Packing& packin
 
 }  // namespace
 
-// --- Création et polices ---
+// --- Creation and fonts ---
 
 void SubtitleRenderer::Free::operator()(ass_renderer* renderer) const {
   ass_renderer_done(renderer);
@@ -173,17 +172,17 @@ std::expected<void, Refusal> SubtitleRenderer::refresh_fonts() {
   return {};
 }
 
-// --- Configuration et réduction ---
+// --- Configuration and reduction ---
 
 void SubtitleRenderer::configure(const RenderTarget& target, bool use_margins) {
   ass_set_frame_size(renderer_.get(), target.width, target.height);
   const bool video_known = target.video_width != 0;
   ass_set_storage_size(renderer_.get(), video_known ? target.video_width : target.width,
                        video_known ? target.video_height : target.height);
-  // L'écran montre la vidéo centrée, à son aspect, avec des bandes noires si la fenêtre n'a pas sa
-  // forme : libass y cale le script. Sans ces marges, il étale le script sur toute la sortie et
-  // déduit des pixels non carrés (aspect de la sortie / aspect de la vidéo, 0,9 en 16:10 pour du
-  // 16:9) : les lettres s'allongent et les panneaux \pos glissent hors de leur place.
+  // The screen shows the video centered, at its aspect, with black bars if the window does not have its
+  // shape: libass aligns the script on it. Without these margins, it spreads the script over the whole output
+  // and deduces non-square pixels (output aspect / video aspect, 0.9 in 16:10 for 16:9): letters stretch and
+  // \pos signs slide out of place.
   const VideoRect shown =
       video_known ? fit(target) : VideoRect{.width = target.width, .height = target.height};
   const int left = (target.width - shown.width) / 2;
@@ -191,8 +190,8 @@ void SubtitleRenderer::configure(const RenderTarget& target, bool use_margins) {
   ass_set_margins(renderer_.get(), top, target.height - shown.height - top, left,
                   target.width - shown.width - left);
   ass_set_use_margins(renderer_.get(), use_margins ? 1 : 0);
-  // Le script est écrit pour le stockage de la vidéo, que l'écran étire de la forme de son pixel :
-  // libass compense pour que les lettres gardent leurs proportions (1 pour un pixel carré).
+  // The script is written for the video's storage, which the screen stretches by its pixel shape: libass
+  // compensates so that letters keep their proportions (1 for a square pixel).
   ass_set_pixel_aspect(renderer_.get(), pixel_aspect(target));
   ass_set_font_scale(renderer_.get(), static_cast<double>(target.font_scale));
   ass_set_line_position(renderer_.get(), static_cast<double>(target.line_lift) * 100.0);
@@ -206,7 +205,7 @@ void SubtitleRenderer::forget() {
   rects_.clear();
   in_sync_ = false;
   refused_ = false;
-  quiet_until_ms_ = -1;  // une autre piste : le calme d'avant ne dit rien d'elle
+  quiet_until_ms_ = -1;  // another track: the earlier quiet says nothing about it
 }
 
 RenderTarget SubtitleRenderer::shrunk(RenderTarget target, int shrink) {
@@ -224,7 +223,7 @@ bool SubtitleRenderer::fits_unshrunk() const {
 }
 
 std::unexpected<Refusal> SubtitleRenderer::refuse_content(Refusal refusal) {
-  in_sync_ = true;  // libass comparera l'image suivante à ce contenu refusé
+  in_sync_ = true;  // libass will compare the next image with this refused content
   refused_ = true;
   return std::unexpected(std::move(refusal));
 }
@@ -238,11 +237,11 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render(const SubtitleTra
   if (stale_fonts_) {
     if (auto refreshed = refresh_fonts(); !refreshed) return std::unexpected(std::move(refreshed.error()));
   }
-  // Comme mpv : une piste texte (SRT) peut descendre dans la bande noire du bas, une piste ASS
-  // reste sur l'image, où ses auteurs l'ont placée.
+  // Like mpv: a text track (SRT) may go down into the bottom black bar, an ASS track stays on the image,
+  // where its authors placed it.
   const bool use_margins = track.kind() == TrackKind::Text;
   if (!target_ || shrunk(request.target, shrink_) != *target_) shrink_ = 1;  // demande neuve
-  bool may_grow = true;  // A17-01 : un contenu neuf retente la pleine taille, une fois par demande
+  bool may_grow = true;  // new content retries full size, once per request
   while (true) {
     auto outcome = render_at(track, request, pool, use_margins, may_grow);
     if (outcome || outcome.error().code != RefusalCode::SubtitleAtlasFull || shrink_ >= kMaxShrink)
@@ -254,7 +253,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render(const SubtitleTra
 }
 
 namespace {
-// L'image d'une demande, sans contenu : placée pour la cible rendue.
+// The image of a request, without content: placed for the rendered target.
 SubtitleFrame placed(const RenderRequest& request, const RenderTarget& target) {
   return {.pts_us = request.pts_us,
           .epoch = request.epoch,
@@ -273,9 +272,9 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   if (const bool vsfilter = vsfilter_converts(track.script_matrix(), request.target.video_matrix);
       vsfilter != vsfilter_) {
     vsfilter_ = vsfilter;
-    in_sync_ = false;  // mêmes couvertures, autres couleurs
+    in_sync_ = false;  // same coverages, other colors
   }
-  // P3.39 : rien à l'écran au dernier rendu, et aucun événement ne commence avant l'instant demandé.
+  // Nothing on screen at the last render, and no event starts before the requested instant.
   const ass_track* events = track.get();
   const long long now_ms = to_ms(request.pts_us - request.delay_us);
   if (events->n_events == quiet_events_ && now_ms >= quiet_from_ms_ && now_ms < quiet_until_ms_ && in_sync_)
@@ -288,24 +287,24 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
   pieces_.clear();
   for (const ass_image* image = ass_render_frame(renderer_.get(), track.get(), now_ms, &change);
        image != nullptr; image = image->next) {
-    if (image->w > 0 && image->h > 0) pieces_.push_back(image);  // libass : taille nulle, rien à dessiner
+    if (image->w > 0 && image->h > 0) pieces_.push_back(image);  // libass: null size, nothing to draw
   }
 
-  // Les rectangles sont placés pour la taille rendue : l'affichage les étire à la sienne.
+  // The rectangles are placed for the rendered size: the display stretches them to its own.
   SubtitleFrame frame = placed(request, target);
   if (pieces_.empty()) {
     clear_screen(request.target, use_margins, *events, now_ms);
     return frame;
   }
-  // A17-01 : un contenu neuf rendu réduit (le dessin lourd fini, la réplique reste) revient à la
-  // pleine taille si ses pièces, agrandies, tiennent dans l'atlas.
+  // New content rendered reduced (the heavy drawing over, the line remains) goes back to full size if its
+  // pieces, enlarged, fit in the atlas.
   if (may_grow && change == 2 && shrink_ > 1 && fits_unshrunk()) {
     shrink_ = 1;
     return render_at(track, request, pool, use_margins, false);
   }
-  // change 0 : mêmes images ; 1 : mêmes couvertures, déplacées ; 2 : contenu neuf.
+  // change 0: same images; 1: same coverages, moved; 2: new content.
   const bool unchanged = in_sync_ && change < 2;
-  if (unchanged && refused_) return frame;  // refusé une fois, à son apparition
+  if (unchanged && refused_) return frame;  // refused once, when it appeared
   if (!unchanged || current_ == nullptr || pieces_.size() != rects_.size()) {
     return build(std::move(frame), pool);
   }
@@ -323,13 +322,12 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render_at(const Subtitle
 void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, const ass_track& events,
                                     long long now_ms) {
   forget();
-  if (shrink_ != 1) {  // l'instant lourd est passé : le prochain sous-titre en pleine taille
+  if (shrink_ != 1) {  // the heavy moment has passed: the next subtitle at full size
     shrink_ = 1;
     configure(full, use_margins);
   }
-  in_sync_ = true;  // libass compare l'image suivante à une liste vide, et nous aussi
-  // Le calme dure jusqu'au début du prochain événement, si aucun n'est en cours (un fondu encore
-  // transparent l'est).
+  in_sync_ = true;  // libass compares the next image with an empty list, and so do we
+  // The quiet lasts until the start of the next event, if none is running (a still transparent fade is).
   long long next = std::numeric_limits<long long>::max();
   bool active = false;
   for (int i = 0; i < events.n_events && !active; ++i) {
@@ -344,10 +342,10 @@ void SubtitleRenderer::clear_screen(const RenderTarget& full, bool use_margins, 
   }
 }
 
-// --- Construction de l'atlas ---
+// --- Building the atlas ---
 
 std::expected<RenderOutcome, Refusal> SubtitleRenderer::build(SubtitleFrame frame, AtlasPool& pool) {
-  forget();  // relâcher l'atlas courant d'abord : il est peut-être le dernier libre
+  forget();  // release the current atlas first: it may be the last free one
   if (pieces_.size() > kMaxRectsPerFrame) {
     return refuse_content({RefusalCode::SubtitleAtlasFull,
                            std::format("sous-titres à {} µs : {} images", frame.pts_us, pieces_.size())});

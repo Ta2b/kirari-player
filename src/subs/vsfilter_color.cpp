@@ -1,5 +1,5 @@
-// Couleurs des scripts ASS telles que VSFilter les montrait (vsfilter_color.h) : RGB vers YCbCr
-// BT.601 limité, relu par BT.709 limité.
+// ASS script colors as VSFilter showed them (vsfilter_color.h): RGB to limited BT.601 YCbCr, read back
+// through limited BT.709.
 #include "subs/vsfilter_color.h"
 
 #include <algorithm>
@@ -8,7 +8,7 @@
 namespace kirari::subs {
 namespace {
 
-// Coefficients de luminance Kr et Kb ; Kg = 1 − Kr − Kb.
+// Luminance coefficients Kr and Kb; Kg = 1 − Kr − Kb.
 struct Luma {
   double kr = 0.0;
   double kb = 0.0;
@@ -32,7 +32,7 @@ double unit(std::uint8_t value) {
   return static_cast<double>(value) / 255.0;
 }
 
-// Plage limitée : Y sur [16, 235], Cb et Cr sur 128 ± 112.
+// Limited range: Y on [16, 235], Cb and Cr on 128 ± 112.
 Ycbcr8 to_limited_ycbcr(Rgba8 color, Luma k) {
   const double r = unit(color.r);
   const double g = unit(color.g);

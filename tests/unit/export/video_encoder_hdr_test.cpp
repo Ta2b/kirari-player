@@ -1,6 +1,6 @@
-// Les métadonnées HDR10 d'un export entrent dans le flux vidéo, pas seulement dans le conteneur : un remux
-// en flux brut ou un téléviseur qui ne lit que les OBU AV1 garde la luminance de mastering et MaxCLL.
-// SVT-AV1, encodeur logiciel, tourne sans GPU.
+// An export's HDR10 metadata goes into the video stream, not only into the container: a raw-stream remux or a
+// TV that only reads the AV1 OBUs keeps the mastering luminance and MaxCLL. SVT-AV1, a software encoder, runs
+// without a GPU.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -23,7 +23,7 @@ using kirari::exporter::Codec;
 using kirari::exporter::EncoderSetup;
 using kirari::exporter::VideoEncoder;
 
-// leb128 de la spécification AV1 (§ 4.10.5).
+// leb128 from the AV1 specification (§ 4.10.5).
 std::uint64_t leb128(std::span<const std::uint8_t> bytes, std::size_t& at) {
   std::uint64_t value = 0;
   for (int i = 0; i < 8 && at < bytes.size(); ++i) {
@@ -34,14 +34,14 @@ std::uint64_t leb128(std::span<const std::uint8_t> bytes, std::size_t& at) {
   return value;
 }
 
-// Compte les OBU de métadonnées (type 5) d'un paquet par metadata_type : 1 HDR_CLL, 2 HDR_MDCV.
+// Counts the metadata OBUs (type 5) of a packet by metadata_type: 1 HDR_CLL, 2 HDR_MDCV.
 void count_metadata(std::span<const std::uint8_t> bytes, int& cll, int& mdcv) {
   std::size_t at = 0;
   while (at < bytes.size()) {
     const std::uint8_t header = bytes[at++];
     const int type = (header >> 3) & 0xF;
     if ((header & 0x04U) != 0) ++at;    // extension
-    if ((header & 0x02U) == 0) return;  // sans taille : dernier OBU
+    if ((header & 0x02U) == 0) return;  // without size: last OBU
     const std::uint64_t size = leb128(bytes, at);
     if (type == 5) {
       std::size_t inner = at;
@@ -84,7 +84,7 @@ TEST_CASE("Export AV1 HDR10 : le MDCV et le CLL entrent dans le flux", "[export]
     frame->width = c.width;
     frame->height = c.height;
     REQUIRE(av_frame_get_buffer(frame, 0) == 0);
-    // Une image unie : seul le flux compte, pas son contenu (P010 ou yuv420p10, chroma de moitié en hauteur).
+    // A plain image: only the stream counts, not its content (P010 or yuv420p10, chroma at half height).
     for (int plane = 0; plane < AV_NUM_DATA_POINTERS && frame->data[plane] != nullptr; ++plane) {
       const int rows = plane == 0 ? c.height : c.height / 2;
       std::memset(frame->data[plane], 0,

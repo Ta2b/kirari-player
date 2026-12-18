@@ -1,6 +1,6 @@
-// La note de voix (speech.h). Filtres passe-bande de Robert Bristow-Johnson (« Audio EQ Cookbook »), second
-// ordre, gain de crête 0 dB ; modulation par différence de deux moyennes glissantes. Fenêtres prises au
-// prototype sur Sintel : la meilleure aire ROC parmi 30 à 160 ms, 100 à 1 000 ms.
+// The voice score (speech.h). Robert Bristow-Johnson's band-pass filters ("Audio EQ Cookbook"), second order,
+// 0 dB peak gain; modulation by the difference of two moving averages. Windows taken in the prototype on
+// Sintel: the best ROC area among 30 to 160 ms, 100 to 1,000 ms.
 #include "audio/speech.h"
 
 #include <algorithm>
@@ -13,12 +13,12 @@ namespace {
 
 constexpr float kLowestHz = 150.0F;
 constexpr float kHighestHz = 3'800.0F;
-constexpr std::size_t kSyllableFast = 3;   // trames : 30 ms, sous un phonème
-constexpr std::size_t kSyllableSlow = 16;  // 160 ms : la durée d'une syllabe
-constexpr std::size_t kSpeechWindow = 40;  // 400 ms : quelques syllabes, la note d'un passage
-constexpr double kEnergyFloor = 1e-9;      // le log du silence numérique reste fini
+constexpr std::size_t kSyllableFast = 3;   // frames: 30 ms, under a phoneme
+constexpr std::size_t kSyllableSlow = 16;  // 160 ms: the duration of a syllable
+constexpr std::size_t kSpeechWindow = 40;  // 400 ms: a few syllables, the score of a passage
+constexpr double kEnergyFloor = 1e-9;      // the log of digital silence stays finite
 
-// La moyenne glissante centrée de width valeurs (moins au bord).
+// The centered moving average of width values (fewer at the edge).
 std::vector<float> box(std::span<const float> v, std::size_t width) {
   std::vector<double> sum(v.size() + 1, 0.0);
   for (std::size_t i = 0; i < v.size(); ++i) sum[i + 1] = sum[i] + v[i];
@@ -79,7 +79,7 @@ void SpeechDetector::feed(std::span<const float> mono) {
 std::vector<float> SpeechDetector::finish() const {
   const std::size_t n = log_energy_.size();
   if (n == 0) return {};
-  // La modulation syllabique de chaque bande, au carré, moyennée sur les bandes.
+  // The syllabic modulation of each band, squared, averaged over the bands.
   std::vector<float> modulation(n, 0.0F);
   std::vector<float> band(n);
   for (std::size_t b = 0; b < kSpeechBands; ++b) {
@@ -92,8 +92,8 @@ std::vector<float> SpeechDetector::finish() const {
     }
   }
   const std::vector<float> passage = box(modulation, kSpeechWindow);
-  // Le rang de chaque trame dans le fichier, ramené à [−0,5, 0,5] ; des trames égales (un silence numérique)
-  // prennent le même rang, celui du milieu de leur groupe, sans pente selon leur place.
+  // The rank of each frame in the file, brought back to [−0.5, 0.5]; equal frames (a digital silence) take
+  // the same rank, that of the middle of their group, without a slope by position.
   std::vector<std::size_t> order(n);
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::ranges::sort(order, [&](std::size_t a, std::size_t b) { return passage[a] < passage[b]; });

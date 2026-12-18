@@ -1,5 +1,5 @@
-// Échantillons décodés : float32 entrelacé, au format de la file du périphérique.
-// Plages des réglages audio : une valeur hors plage est refusée, jamais corrigée.
+// Decoded samples: interleaved float32, in the device queue's format. Ranges of the audio settings: a value
+// out of range is refused, never corrected.
 #pragma once
 
 #include <cstdint>
@@ -12,48 +12,47 @@
 namespace kirari::audio {
 
 namespace limits {
-// SDL3 place de 1 à 8 canaux, dans son ordre documenté.
+// SDL3 places 1 to 8 channels, in its documented order.
 inline constexpr int kMinChannels = 1;
 inline constexpr int kMaxChannels = 8;
 inline constexpr int kMinSampleRate = 8'000;
 inline constexpr int kMaxSampleRate = 384'000;
 inline constexpr float kMinVolume = 0.0F;
 inline constexpr float kMaxVolume = 2.0F;
-inline constexpr std::int64_t kMaxDelayUs = 10'000'000;  // délai audio, dans les deux sens
-// Correction de dérive quand l'écran est maître : le plus grand calage de vitesse
-// (core::pacing::kMaxSpeedChange, 0,125 %, comme video-sync-max-audio-change de mpv), plus 0,05 % pour
-// l'écart propre de l'horloge de la carte son à l'hôte (couramment 20 à 100 ppm). Au ras du calage,
-// l'intégrale saturerait et l'audio se recalerait franchement toutes les quelques dizaines de minutes
-// (A16-05).
-// Le lien entre les deux est vérifié là où les deux modules se rencontrent (app/play/player/pipeline.cpp).
+inline constexpr std::int64_t kMaxDelayUs = 10'000'000;  // audio delay, in both directions
+// Drift correction when the screen is master: the largest speed alignment (core::pacing::kMaxSpeedChange,
+// 0.125%, like mpv's video-sync-max-audio-change), plus 0.05% for the sound card clock's own deviation from
+// the host (commonly 20 to 100 ppm). Right at the alignment's limit, the integral would saturate and audio
+// would realign abruptly every few tens of minutes. The link between the two is checked where both modules
+// meet (app/play/player/pipeline.cpp).
 inline constexpr double kMaxSpeedChangeCovered = 0.00125;
 inline constexpr double kMaxDriftCorrection = kMaxSpeedChangeCovered + 0.0005;
 }  // namespace limits
 
-// Format de la file : float32 entrelacé, canaux dans l'ordre de SDL3.
+// Queue format: interleaved float32, channels in SDL3's order.
 struct PcmFormat {
   int sample_rate = 48'000;
   int channels = 2;
   friend bool operator==(const PcmFormat&, const PcmFormat&) = default;
 };
 
-// Le format tel quel s'il est dans les bornes, un refus FieldOutOfRange sinon.
+// The format as is if it is within bounds, a FieldOutOfRange refusal otherwise.
 std::expected<PcmFormat, Refusal> checked(PcmFormat format);
 
-// Conversions entre trames et microsecondes, arrondies au plus proche.
+// Conversions between frames and microseconds, rounded to nearest.
 std::int64_t frames_to_us(std::int64_t frames, int sample_rate);
 std::int64_t us_to_frames(std::int64_t us, int sample_rate);
 
-// Un bloc d'échantillons et le temps média de sa première trame.
+// A block of samples and the media time of its first frame.
 struct PcmBlock {
   std::int64_t pts_us = 0;
   int channels = 2;
-  std::vector<float> samples;  // trames × canaux, entrelacé
+  std::vector<float> samples;  // frames × channels, interleaved
 
   std::int64_t frames() const { return channels > 0 ? std::ssize(samples) / channels : 0; }
-  // Retire les n premières trames (toutes si n dépasse) ; le temps média avance d'autant.
+  // Removes the first n frames (all if n exceeds); media time advances by as much.
   void drop_front(std::int64_t n, int sample_rate);
-  // Retire les trames antérieures à media_us, quel que soit l'écart (seek exact, recalage).
+  // Removes the frames before media_us, whatever the gap (exact seek, realignment).
   void drop_before(std::int64_t media_us, int sample_rate);
 };
 

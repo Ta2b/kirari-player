@@ -1,5 +1,4 @@
-// Échantillons décodés (pcm.h) : bornes du format, conversions entre trames et microsecondes, découpe d'un
-// bloc.
+// Decoded samples (pcm.h): format bounds, conversions between frames and microseconds, block trimming.
 #include "audio/pcm.h"
 
 #include <algorithm>
@@ -53,8 +52,8 @@ void PcmBlock::drop_front(std::int64_t n, int sample_rate) {
 
 void PcmBlock::drop_before(std::int64_t media_us, int sample_rate) {
   if (media_us <= pts_us) return;
-  // Un écart plus long que le bloc le retire en entier, sans convertir l'écart
-  // en trames : un horodatage aberrant ne déborde pas.
+  // A gap longer than the block removes it whole, without converting the gap into frames: an aberrant
+  // timestamp does not overflow.
   const auto distance = av_sat_sub64(media_us, pts_us);
   drop_front(distance >= frames_to_us(frames(), sample_rate) ? frames() : us_to_frames(distance, sample_rate),
              sample_rate);

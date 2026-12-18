@@ -1,8 +1,8 @@
-// L'écriture d'un export avec un encodeur factice qui garde N images avant de les rendre, comme
-// NVENC avec son anticipation (constat E9 du second audit) : les tampons de la conversion lus en
-// place ne reviennent pas tant que l'encodeur les tient, et une poignée de tampons (les kBuffers de
-// FrameExport) s'épuise ; copiés dans les images de l'encodeur, ils reviennent dès la copie et
-// l'export avance quel que soit N. Sans GPU : le mux écrit de vrais paquets factices dans un MKV.
+// Writing an export with a fake encoder that keeps N images before returning them, like NVENC with its
+// lookahead: the conversion buffers read in place do not come back as long as the encoder holds them, and a
+// handful of buffers (FrameExport's kBuffers) runs out; copied into the encoder's images, they come back as
+// soon as the copy is done and the export advances whatever N is. Without a GPU: the mux writes real fake
+// packets into an MKV.
 #include "export/export_writer.h"
 
 #include <array>
@@ -38,13 +38,13 @@ using namespace std::chrono_literals;
 constexpr int kWidth = 64;
 constexpr int kHeight = 48;
 constexpr std::int64_t kFrameUs = 40'000;
-// Les tampons de la conversion (FrameExportSetup::buffers par défaut) : lus en place, c'est tout ce que
-// l'encodeur peut tenir avant que l'export ne se fige.
+// The conversion buffers (FrameExportSetup::buffers by default): read in place, that is all the encoder can
+// hold before the export freezes.
 constexpr std::size_t kBuffers = 7;
 
-// Un encodeur qui garde les `hold` dernières images reçues (une référence sur leur mémoire, comme
-// NVENC qui lit en place) et rend un paquet factice par image ; vidé, il rend tout. Porte fermée
-// (close_gate), il s'arrête au début de chaque image jusqu'à open_gate.
+// An encoder that keeps the last `hold` images received (a reference on their memory, like NVENC reading in
+// place) and returns one fake packet per image; flushed, it returns everything. Gate closed (close_gate), it
+// stops at the start of each image until open_gate.
 class HoldingEncoder : public FrameEncoder {
  public:
   explicit HoldingEncoder(std::size_t hold, AVRational rate = {25, 1})
@@ -68,7 +68,7 @@ class HoldingEncoder : public FrameEncoder {
   bool shared_device() const override { return false; }
   const std::string& label() const override { return label_; }
 
-  // Sur le thread export : pas d'assertion Catch2 ici, un refus à la place.
+  // On the export thread: no Catch2 assertion here, a refusal instead.
   std::expected<void, Refusal> encode(AVFrame* frame, const PacketSink& sink) override {
     if (frame == nullptr) {
       release_all();
@@ -98,7 +98,7 @@ class HoldingEncoder : public FrameEncoder {
   }
 
   int seen() const { return seen_.load(); }
-  int entered() const { return entered_.load(); }  // images commencées, porte passée ou non
+  int entered() const { return entered_.load(); }  // images started, gate passed or not
   void close_gate() {
     const std::scoped_lock lock(gate_mutex_);
     gate_closed_ = true;
@@ -110,7 +110,7 @@ class HoldingEncoder : public FrameEncoder {
     }
     gate_.notify_all();
   }
-  // Les pts reçus, à lire après finish() (le thread est joint).
+  // The pts received, to read after finish() (the thread is joined).
   const std::vector<std::int64_t>& pts() const { return pts_; }
 
  private:
@@ -132,8 +132,8 @@ class HoldingEncoder : public FrameEncoder {
   bool gate_closed_ = false;
 };
 
-// Les tampons de la conversion : pris libres, rendus par Picture::release (depuis le thread export)
-// ou dès la copie dans une image de l'encodeur.
+// The conversion buffers: taken free, returned by Picture::release (from the export thread) or as soon as
+// they are copied into an encoder image.
 struct Buffers {
   Buffers() {
     for (std::size_t i = 0; i < kBuffers; ++i) {
@@ -156,7 +156,7 @@ struct Buffers {
       if (f.load()) ++n;
     return n;
   }
-  // L'image lue en place par l'encodeur : le tampon revient quand il la rend.
+  // The image read in place by the encoder: the buffer comes back when it returns it.
   Picture in_place(std::size_t i, std::int64_t pts_us) {
     std::uint8_t* base = memory[i].data();
     return Picture{.planes = {base, base + luma_bytes(), base + luma_bytes() + chroma_bytes()},
@@ -188,7 +188,7 @@ WriterConfig config_for(const std::filesystem::path& output) {
                       .quality = Quality::VeryHigh};
 }
 
-// Confie l'image en attendant une place dans la file ; échoue si l'export s'est arrêté.
+// Hands the image over, waiting for room in the queue; fails if the export has stopped.
 void push(ExportWriter& writer, Picture&& picture) {
   for (int i = 0; i < 5000; ++i) {
     if (writer.try_push(std::move(picture))) return;
@@ -215,7 +215,7 @@ std::filesystem::path output_path(const char* name) {
 TEST_CASE("Écriture : lus en place, les tampons restent à l'encodeur qui garde N images (E9)",
           "[export][writer]") {
   const std::filesystem::path output = output_path("kirari-export-writer-in-place.mkv");
-  auto encoder = std::make_unique<HoldingEncoder>(8);  // plus que de tampons
+  auto encoder = std::make_unique<HoldingEncoder>(8);  // more than there are buffers
   const HoldingEncoder* fake = encoder.get();
   auto writer = ExportWriter::open(config_for(output), std::move(encoder));
   REQUIRE(writer);
@@ -230,13 +230,13 @@ TEST_CASE("Écriture : lus en place, les tampons restent à l'encodeur qui garde
     push(**writer, buffers.in_place(*i, static_cast<std::int64_t>(n) * kFrameUs));
   }
   wait_seen(*fake, static_cast<int>(kBuffers));
-  // L'export se fige : aucun tampon ne revient tant que l'encodeur tient les images.
+  // The export freezes: no buffer comes back as long as the encoder holds the images.
   CHECK(buffers.free_count() == 0);
   std::this_thread::sleep_for(50ms);
   CHECK(buffers.free_count() == 0);
   CHECK_FALSE(buffers.take());
 
-  // Vidé, l'encodeur rend tout.
+  // Flushed, the encoder returns everything.
   REQUIRE((*writer)->finish());
   CHECK(buffers.free_count() == kBuffers);
   CHECK((*writer)->progress().frames == static_cast<std::int64_t>(kBuffers));
@@ -259,14 +259,14 @@ TEST_CASE("Écriture : copiés dans les images de l'encodeur, les tampons revien
   constexpr int kFrames = 30;
   for (int n = 0; n < kFrames; ++n) {
     const auto i = buffers.take();
-    REQUIRE(i);  // un tampon est toujours libre : rendu dès la copie, pas à la fin de l'encodage
+    REQUIRE(i);  // a buffer is always free: returned as soon as it is copied, not at the end of encoding
     AVFrame* pool = av_frame_alloc();
     REQUIRE(pool != nullptr);
     pool->format = AV_PIX_FMT_YUV420P10LE;
     pool->width = kWidth;
     pool->height = kHeight;
     REQUIRE(av_frame_get_buffer(pool, 0) == 0);
-    buffers.free[*i].store(true);  // la copie faite, le tampon repart au rendu
+    buffers.free[*i].store(true);  // the copy done, the buffer goes back to the renderer
     push(**writer,
          Picture{.pts_us = std::int64_t{n} * kFrameUs, .frame = kirari::exporter::OwnedFrame(pool)});
   }
@@ -305,7 +305,7 @@ TEST_CASE("Écriture : la file tient queue_depth images, pas une de plus", "[exp
                    .pts_us = static_cast<std::int64_t>(n) * kFrameUs,
                    .release = [] {}};
   };
-  // La première sort de la file et attend à la porte de l'encodeur : la file en reçoit depth.
+  // The first leaves the queue and waits at the encoder's gate: the queue receives depth of them.
   push(**writer, picture(0));
   for (int i = 0; i < 5000 && fake->entered() < 1; ++i) std::this_thread::sleep_for(1ms);
   REQUIRE(fake->entered() == 1);
@@ -322,17 +322,17 @@ TEST_CASE("Écriture : la file tient queue_depth images, pas une de plus", "[exp
 
 TEST_CASE("Écriture : répétitions de la cadence fixe", "[export][writer]") {
   CHECK(repeats_between(0, 40'000, 25, 1) == 0);
-  CHECK(repeats_between(0, 59'999, 25, 1) == 0);  // moins d'une période et demie
-  CHECK(repeats_between(0, 60'000, 25, 1) == 1);  // arrondi au plus proche
+  CHECK(repeats_between(0, 59'999, 25, 1) == 0);  // less than one and a half periods
+  CHECK(repeats_between(0, 60'000, 25, 1) == 1);  // rounded to nearest
   CHECK(repeats_between(0, 80'000, 25, 1) == 1);
   CHECK(repeats_between(0, 120'000, 25, 1) == 2);
-  // ×2 sur 23,976 i/s : une paire laissée sans interpolation creuse un trou d'une image.
+  // ×2 on 23.976 fps: a pair left without interpolation digs a one-image gap.
   CHECK(repeats_between(0, 41'708, 48'000, 1'001) == 1);
   CHECK(repeats_between(0, 20'854, 48'000, 1'001) == 0);
   CHECK(repeats_between(100, 100, 25, 1) == 0);
   CHECK(repeats_between(100, 50, 25, 1) == 0);
   CHECK(repeats_between(0, 1'000'000, 0, 1) == 0);
-  // Une heure sans image : un saut d'horodatage, pas un dessin tenu.
+  // An hour without an image: a timestamp jump, not a held drawing.
   CHECK(repeats_between(0, std::int64_t{3'600} * 1'000'000, 25, 1) == 0);
   CHECK(repeats_between(0, (kMaxRepeatRun + 1) * 40'000, 25, 1) == kMaxRepeatRun);
   const auto maximum = std::numeric_limits<std::int64_t>::max();
@@ -340,7 +340,7 @@ TEST_CASE("Écriture : répétitions de la cadence fixe", "[export][writer]") {
   CHECK(repeats_between(-maximum, maximum, 25, 1) == 0);
 }
 
-// 25 i/s : les instants 80, 200 et 240 ms manquent (une coupe, un dessin tenu sur deux images).
+// 25 fps: instants 80, 200 and 240 ms are missing (a cut, a drawing held on two images).
 constexpr std::array<std::int64_t, 5> kShownUs{0, 40'000, 120'000, 160'000, 280'000};
 
 std::vector<std::int64_t> write_shown(const char* name, bool constant_rate, WriterProgress& progress) {
@@ -358,7 +358,7 @@ std::vector<std::int64_t> write_shown(const char* name, bool constant_rate, Writ
     push(**writer, buffers.in_place(*i, pts));
   }
   REQUIRE((*writer)->finish());
-  // Les répétitions lisent la mémoire de l'image répétée : tout revient une fois l'encodeur vidé.
+  // The repetitions read the repeated image's memory: everything comes back once the encoder is flushed.
   CHECK(buffers.free_count() == kBuffers);
   progress = (*writer)->progress();
   std::vector<std::int64_t> pts = fake->pts();
@@ -389,8 +389,8 @@ TEST_CASE("Écriture : à cadence variable, les instants manquants restent vides
 }
 
 TEST_CASE("Écriture : un MP4 garde chaque instant sur son pas, à 120000/1001 i/s (E5)", "[export][writer]") {
-  // Une source avec de l'audio PCM, des sous-titres et une police : rien de cela ne va dans un MP4,
-  // et l'en-tête s'écrit quand même.
+  // A source with PCM audio, subtitles and a font: none of it goes into an MP4, and the header is still
+  // written.
   static const auto source = media::test::write_clip(media::test::ClipSpec{
       .name = "export-writer-mp4-source.mkv",
       .width = kWidth,
@@ -414,7 +414,7 @@ TEST_CASE("Écriture : un MP4 garde chaque instant sur son pas, à 120000/1001 i
   for (std::int64_t n = 0; n < static_cast<std::int64_t>(kBuffers); ++n) {
     const auto i = buffers.take();
     REQUIRE(i);
-    // L'instant à la microseconde près, comme la cadence le donne : 0, 8342, 16683…
+    // The instant to the microsecond, as the rate gives it: 0, 8342, 16683…
     push(**writer, buffers.in_place(*i, (n * kRate.den * 1'000'000 + kRate.num / 2) / kRate.num));
   }
   REQUIRE((*writer)->finish());
@@ -424,7 +424,7 @@ TEST_CASE("Écriture : un MP4 garde chaque instant sur son pas, à 120000/1001 i
   REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
   const FormatPtr input(raw);
   REQUIRE(avformat_find_stream_info(raw, nullptr) >= 0);
-  // La vidéo seule, et la piste texte des chapitres que movenc ajoute (lue comme des données).
+  // The video alone, and the chapter text track movenc adds (read as data).
   int media = 0;
   for (unsigned i = 0; i < raw->nb_streams; ++i)
     if (raw->streams[i]->codecpar->codec_type != AVMEDIA_TYPE_DATA) ++media;
@@ -458,7 +458,7 @@ TEST_CASE("Écriture : FFV1 refusé dans un MOV, une extension inconnue aussi", 
 }
 
 TEST_CASE("Écriture : un refus de l'encodeur arrête l'export et le dit", "[export][writer]") {
-  // Un encodeur qui refuse dès la première image : le thread s'arrête, try_push refuse ensuite.
+  // An encoder that refuses from the first image: the thread stops, try_push refuses afterwards.
   class RefusingEncoder final : public HoldingEncoder {
    public:
     RefusingEncoder() : HoldingEncoder(1) {}
@@ -479,7 +479,7 @@ TEST_CASE("Écriture : un refus de l'encodeur arrête l'export et le dit", "[exp
   CHECK(failure->detail == "encodeur factice : image refusée");
   CHECK_FALSE((*writer)->try_push(buffers.in_place(1, kFrameUs)));
   CHECK_FALSE((*writer)->finish());
-  writer->reset();  // abandonné : le fichier partiel est supprimé
+  writer->reset();  // abandoned: the partial file is deleted
   std::error_code error;
   CHECK_FALSE(std::filesystem::exists(output, error));
 }
@@ -499,7 +499,7 @@ TEST_CASE("Écriture : un export refusé laisse intact le fichier qui portait d�
     std::ofstream previous(output, std::ios::binary | std::ios::trunc);
     previous << "ancien export";
   }
-  // Les temporaires d'export du dossier : leur nom (partial_path_for) ne se devine pas, on les compte.
+  // The folder's export temporaries: their name (partial_path_for) cannot be guessed, we count them.
   const auto partials = [&] {
     std::error_code error;
     int count = 0;
@@ -515,7 +515,7 @@ TEST_CASE("Écriture : un export refusé laisse intact le fichier qui portait d�
     push(**writer, buffers.in_place(0, 0));
     for (int i = 0; i < 5000 && !(*writer)->failure(); ++i) std::this_thread::sleep_for(1ms);
     REQUIRE((*writer)->failure());
-  }  // abandonné : seul le fichier partiel disparaît
+  }  // abandoned: only the partial file disappears
   std::ifstream kept(output, std::ios::binary);
   std::string content((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
   CHECK(content == "ancien export");

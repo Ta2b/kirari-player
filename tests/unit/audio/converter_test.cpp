@@ -20,7 +20,7 @@ using kirari::audio::test::tone_amplitude;
 
 namespace {
 
-// Canaux de la disposition dans l'ordre où ils sont rangés en mémoire.
+// The layout's channels in the order they are stored in memory.
 std::vector<AVChannel> order(std::uint64_t mask) {
   AVChannelLayout layout{};
   av_channel_layout_from_mask(&layout, mask);
@@ -80,7 +80,7 @@ TEST_CASE("PcmConverter : un changement de format en cours de flux ne perd ni tr
     int rate;
     int channels;
   };
-  // 0,1 s dans chaque format : stéréo 44,1 kHz, mono planaire 48 kHz, 5.1 s32 22,05 kHz.
+  // 0.1 s in each format: stereo 44.1 kHz, planar mono 48 kHz, 5.1 s32 22.05 kHz.
   const std::array pieces{Piece{AV_SAMPLE_FMT_S16, 44'100, 2}, Piece{AV_SAMPLE_FMT_FLTP, 48'000, 1},
                           Piece{AV_SAMPLE_FMT_S32, 22'050, 6}};
   std::vector<PcmBlock> blocks;
@@ -98,15 +98,15 @@ TEST_CASE("PcmConverter : un changement de format en cours de flux ne perd ni tr
   }
   blocks.push_back(converter.drain());
 
-  // Chaque bloc commence où le précédent finit, à une trame près.
+  // Each block starts where the previous one ends, within one frame.
   for (std::size_t i = 1; i < blocks.size(); ++i) {
     const std::int64_t end = blocks[i - 1].pts_us + frames_to_us(blocks[i - 1].frames(), 48'000);
     CHECK(std::abs(blocks[i].pts_us - end) <= 21);
   }
   const std::vector<float> all = concat(blocks);
   const auto total = static_cast<std::int64_t>(all.size() / 2);
-  CHECK(std::abs(total - 14'400) <= 64);  // 0,3 s à 48 kHz
-  // Le sinus traverse les trois formats sur les deux canaux.
+  CHECK(std::abs(total - 14'400) <= 64);  // 0.3 s at 48 kHz
+  // The sine goes through the three formats on both channels.
   for (int c = 0; c < 2; ++c) CHECK(tone_amplitude(channel(all, 2, c), 48'000, kHz) > 0.3);
 }
 
@@ -137,8 +137,8 @@ TEST_CASE("PcmConverter : le rééchantillonnage rend sa queue au drain", "[audi
 TEST_CASE("PcmConverter : 5.1 vers stéréo sans normaliser, les crêtes limitées sous 1 (A16-08)",
           "[audio][converter]") {
   constexpr double kHz = 1'000.0;
-  // Les six canaux au même signal : gauche = FL + 0,707 FC + 0,707 SL = 2,414 fois le signal (LFE écarté).
-  // Normalisée, la matrice le divisait par 2,414 : les dialogues du centre sortaient à −10,7 dB.
+  // The six channels with the same signal: left = FL + 0.707 FC + 0.707 SL = 2.414 times the signal (LFE left
+  // out). Normalized, the matrix divided it by 2.414: center dialogue came out at −10.7 dB.
   PcmConverter quiet({.sample_rate = 48'000, .channels = 2});
   const auto low = quiet.convert(*sine_frame(AV_SAMPLE_FMT_FLTP, 48'000, 6, 4'800, kHz, 0.25, 0), 0);
   REQUIRE(low);

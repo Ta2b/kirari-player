@@ -165,10 +165,10 @@ std::vector<std::byte> system_font_bytes() {
 }
 
 std::string ass_font_section(std::string_view file_name, const std::vector<std::byte>& font) {
-  constexpr std::size_t kGroupsPerLine = 20;  // 20 × 4 = 80 caractères, le maximum de libass
+  constexpr std::size_t kGroupsPerLine = 20;  // 20 × 4 = 80 characters, libass's maximum
   std::string section = std::format("[Fonts]\nfontname: {}\n", file_name);
   for (std::size_t i = 0, groups = 0; i < font.size(); i += 3) {
-    // 3 octets donnent 4 caractères ; un groupe final de n octets en donne n + 1.
+    // 3 bytes give 4 characters; a final group of n bytes gives n + 1.
     const std::size_t bytes = std::min<std::size_t>(3, font.size() - i);
     std::uint32_t value = 0;
     for (std::size_t k = 0; k < bytes; ++k)

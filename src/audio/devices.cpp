@@ -1,4 +1,4 @@
-// Les appareils de sortie du système (devices.h), lus par SDL3.
+// The system's output devices (devices.h), read through SDL3.
 #include "audio/devices.h"
 
 #include <SDL3/SDL_audio.h>
@@ -47,7 +47,7 @@ std::vector<AudioDevice> playback_devices() {
     out.push_back(std::move(device));
   }
   SDL_free(ids);
-  // Le défaut : SDL le nomme par son format préféré, hors de la liste.
+  // The default: SDL names it by its preferred format, outside the list.
   if (!out.empty()) {
     const char* name = SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
     mark_default_device(out, name != nullptr ? name : "");

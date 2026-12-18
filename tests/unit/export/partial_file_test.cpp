@@ -1,4 +1,4 @@
-// Le temporaire d'un export et le ménage des exports interrompus (export/partial_file.h, P3.88).
+// An export's temporary and the cleanup of interrupted exports (export/partial_file.h).
 #include "export/partial_file.h"
 
 #include <chrono>
@@ -27,7 +27,7 @@ TEST_CASE("Export : le temporaire donné est celui que le ménage reconnaît", "
   CHECK(first.parent_path() == "dossier");
   CHECK(first != second);
   CHECK(is_partial_file(first));
-  // Le nom des versions qui écrivaient « <destination>.partial » reste reconnu.
+  // The name of the versions that wrote "<destination>.partial" is still recognized.
   CHECK(is_partial_file("dossier/Episode 01 [kirari SPAN].mkv.partial"));
   CHECK_FALSE(is_partial_file("dossier/Episode 01.mkv.partial"));
   CHECK_FALSE(is_partial_file("dossier/.kirari-export-1-2.mkv"));

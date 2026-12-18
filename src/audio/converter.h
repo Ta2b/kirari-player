@@ -1,8 +1,7 @@
-// Conversion des trames décodées vers le format de la file, par libswresample.
+// Conversion of decoded frames to the queue format, through libswresample.
 //
-// Le format d'entrée peut changer en cours de flux (fréquence, canaux, type
-// d'échantillon) : le convertisseur rend d'abord ce que l'ancien
-// rééchantillonneur retenait, puis se reconfigure, sans trou dans le temps média.
+// The input format can change mid-stream (rate, channels, sample type): the converter first returns what the
+// old resampler was holding, then reconfigures, without a gap in media time.
 #pragma once
 
 #include <cstdint>
@@ -19,10 +18,10 @@ struct SwrContext;
 
 namespace kirari::audio {
 
-// Masque AV_CH_* dont l'ordre natif est celui que SDL3 attend pour ce nombre de canaux.
+// AV_CH_* mask whose native order is the one SDL3 expects for this number of channels.
 std::uint64_t sdl_channel_mask(int channels);
 
-// Limiteur doux : sous le coude (0,8) l'échantillon passe tel quel, au-delà il tend vers ±1 sans l'atteindre.
+// Soft limiter: below the knee (0.8) the sample passes as is, beyond it tends toward ±1 without reaching it.
 float soft_limit(float sample);
 
 class PcmConverter {
@@ -32,11 +31,11 @@ class PcmConverter {
   PcmConverter& operator=(PcmConverter&&) noexcept;
   ~PcmConverter();
 
-  // pts_us : temps média de la première trame de frame ; absent, le bloc suit le précédent.
+  // pts_us: media time of frame's first frame; absent, the block follows the previous one.
   std::expected<PcmBlock, Refusal> convert(const AVFrame& frame, std::optional<std::int64_t> pts_us);
-  // Rend les trames retenues par le rééchantillonneur, en fin de flux.
+  // Returns the frames held by the resampler, at end of stream.
   PcmBlock drain();
-  // Oublie tout état, au seek.
+  // Forgets all state, on seek.
   void reset();
   PcmFormat output() const { return output_; }
 
@@ -50,9 +49,9 @@ class PcmConverter {
 
   PcmFormat output_;
   std::unique_ptr<SwrContext, SwrFree> swr_;
-  std::string input_;  // format, fréquence et disposition de l'entrée en cours
+  std::string input_;  // format, rate and layout of the current input
   std::optional<std::int64_t> next_pts_us_;
-  bool downmix_ = false;  // plus de canaux en entrée qu'en sortie : limiteur doux après le mixage
+  bool downmix_ = false;  // more input than output channels: soft limiter after mixing
 };
 
 }  // namespace kirari::audio

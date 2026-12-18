@@ -1,5 +1,5 @@
-// Mux d'un export (muxer.h) : la vidéo encodée, puis les pistes copiées de la source (audio, sous-titres,
-// polices jointes), ses chapitres et ses métadonnées, dans un fichier partiel renommé à la fin.
+// An export's mux (muxer.h): the encoded video, then the source's copied tracks (audio, subtitles, attached
+// fonts), its chapters and its metadata, in a partial file renamed at the end.
 #include "export/muxer.h"
 
 #include <algorithm>
@@ -29,9 +29,9 @@ extern "C" {
 namespace kirari::exporter {
 namespace {
 
-// --- Temps, chemins et étiquettes ---
+// --- Times, paths and tags ---
 
-// Les paquets copiés passent jusqu'à 0,5 s devant la vidéo : le mux les entrelace sans attendre.
+// Copied packets go up to 0.5 s ahead of the video: the mux interleaves them without waiting.
 constexpr std::int64_t kCopyLeadUs = 500'000;
 
 std::string file_url(const std::filesystem::path& path) {
@@ -49,10 +49,10 @@ const char* tag(const AVDictionary* metadata, const char* key) {
   return entry != nullptr ? entry->value : nullptr;
 }
 
-// --- Ce que le conteneur porte ---
+// --- What the container carries ---
 
-// Une pièce jointe que le MKV sait écrire : un nom, et un type MIME donné, déductible du codec ou
-// de l'extension d'une police. Le type manquant est posé sur la sortie.
+// An attachment the MKV can write: a name, and a MIME type given, or deducible from the codec or from a
+// font's extension. The missing type is set on the output.
 bool attachment_ready(const AVStream& in, AVDictionary** out_metadata) {
   const char* filename = tag(in.metadata, "filename");
   if (filename == nullptr) return false;
@@ -71,9 +71,9 @@ bool attachment_ready(const AVStream& in, AVDictionary** out_metadata) {
   return true;
 }
 
-// Une piste copiée que le conteneur porte sans refus à l'en-tête. avformat_query_codec accepte
-// presque tout en MP4 et en MOV, mais movenc refuse FLAC et Opus hors MP4, TrueHD partout
-// (« expérimental »), le MP3 sous 16 kHz en MP4 ; en sous-titres, il ne porte que mov_text.
+// A copied track the container carries without a refusal at the header. avformat_query_codec accepts almost
+// everything in MP4 and MOV, but movenc refuses FLAC and Opus outside MP4, TrueHD everywhere
+// ("experimental"), MP3 under 16 kHz in MP4; for subtitles, it only carries mov_text.
 bool carried(Container container, const AVCodecParameters& par, const AVOutputFormat& format) {
   if (avformat_query_codec(&format, par.codec_id, FF_COMPLIANCE_NORMAL) != 1) return false;
   if (container == Container::Matroska) return true;
@@ -122,7 +122,7 @@ std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatCo
 
 }  // namespace
 
-// --- Ouverture et fermeture ---
+// --- Opening and closing ---
 
 std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
                                           const std::filesystem::path& output, int video_stream,
@@ -130,8 +130,8 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
   Muxer m;
   m.choice_ = choice;
   m.output_path_ = output;
-  // Le fichier est écrit à côté, puis renommé : annuler ou échouer laisse intact un fichier qui
-  // porterait déjà ce nom. Le format est donné par son nom, non par l'extension.
+  // The file is written alongside, then renamed: cancelling or failing leaves intact a file that already
+  // carries that name. The format is given by its name, not by the extension.
   m.partial_path_ = partial_path_for(output);
   const std::optional<Container> container = container_of(output);
   if (!container)
@@ -230,7 +230,7 @@ std::int64_t Muxer::bytes() const {
   return output_ != nullptr && output_->pb != nullptr ? avio_tell(output_->pb) : written_;
 }
 
-// --- En-tête et pistes ---
+// --- Header and tracks ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
@@ -245,7 +245,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   }
   av_dict_copy(&out.metadata, in.metadata, 0);
 
-  // La vidéo encodée d'abord : les lecteurs prennent la première piste vidéo.
+  // The encoded video first: players take the first video track.
   AVStream* video = avformat_new_stream(&out, nullptr);
   if (video == nullptr) return refuse(RefusalCode::EncodeFailed, "mux : piste vidéo");
   if (const int err = avcodec_parameters_from_context(video->codecpar, &encoder); err < 0)
@@ -254,7 +254,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   video->avg_frame_rate = encoder.framerate;
   video->sample_aspect_ratio = encoder.sample_aspect_ratio;
   video->disposition = AV_DISPOSITION_DEFAULT;
-  // hvc1 : les paramètres de flux dans l'en-tête (AV_CODEC_FLAG_GLOBAL_HEADER), ce qu'Apple lit.
+  // hvc1: the stream parameters in the header (AV_CODEC_FLAG_GLOBAL_HEADER), which Apple reads.
   if (container_ != Container::Matroska && encoder.codec_id == AV_CODEC_ID_HEVC)
     video->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');
   if (source_video_ >= 0) {
@@ -264,7 +264,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     }
   }
 
-  // Les autres pistes de la source, copiées, si le conteneur sait les porter.
+  // The source's other tracks, copied, if the container can carry them.
   map_.assign(in.nb_streams, -1);
   for (unsigned i = 0; i < in.nb_streams; ++i) {
     AVStream& st = *in.streams[i];
@@ -315,13 +315,13 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     map_[i] = copy->index;
   }
 
-  // Les chapitres, comme ffmpeg -map_chapters les copie.
+  // The chapters, as ffmpeg -map_chapters copies them.
   if (auto ok = copy_chapters(in, out); !ok) return ok;
 
   if ((out.oformat->flags & AVFMT_NOFILE) == 0) {
     purge_stale_partials(output_path_.parent_path());
-    // Réservation exclusive : si deux exports touchent la même destination, aucun n'ouvre le
-    // temporaire de l'autre. Le mux MP4 doit pouvoir rouvrir le sien pour déplacer l'index.
+    // Exclusive reservation: if two exports touch the same destination, neither opens the other's temporary.
+    // The MP4 mux must be able to reopen its own to move the index.
     std::ofstream claim(partial_path_, std::ios::binary | std::ios::out | std::ios::noreplace);
     if (!claim) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial_path_));
     opened_ = true;
@@ -335,12 +335,12 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
       container_ != Container::Matroska && timescale > 0) {
     av_dict_set_int(&options, "video_track_timescale", timescale, 0);
   }
-  // P3.93 : l'index (moov) en tête du MP4 et du MOV, pour une lecture en flux dès le début.
+  // The index (moov) at the head of the MP4 and MOV, for streaming playback from the start.
   if (container_ != Container::Matroska) av_dict_set(&options, "movflags", "+faststart", 0);
   const int header = avformat_write_header(&out, &options);
   av_dict_free(&options);
   if (header < 0) return refuse_av(RefusalCode::EncodeFailed, "mux : en-tête", header);
-  // Aucune piste à copier : read_copy lirait tout le fichier source pour rien.
+  // No track to copy: read_copy would read the whole source file for nothing.
   if (std::ranges::all_of(map_, [](int index) { return index < 0; })) {
     copies_done_ = true;
     return {};
@@ -363,15 +363,15 @@ int Muxer::read_source() {
   return err;
 }
 
-// Vrai : la lecture se retente, comme celle de la vidéo (av/read_retry.h). Une panne passagère (partage
-// réseau, disque USB qui se réveille) n'arrête plus l'audio et les sous-titres pour le reste de l'export.
-// Faux : les copies s'arrêtent là, dites par copy_error() sauf sur un arrêt demandé ; la vidéo encodée reste.
+// True: the read is retried, like the video's (av/read_retry.h). A transient failure (network share, USB disk
+// waking up) no longer stops audio and subtitles for the rest of the export. False: the copies stop there,
+// reported by copy_error() except on a requested stop; the encoded video stays.
 bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop) {
   if (av::ReadRetry::heals(err) && retry.may_retry(err)) {
     if (retry.attempts(err) == 0)
       log_channel("export")->warn("lecture des pistes copiées : {}, nouvel essai", av_error_text(err));
     if (!retry.wait(err, [&stop] { return stop.stop_requested(); })) return false;
-    // Une erreur de l'AVIOContext reste collée : sans l'effacer, chaque essai la rendrait.
+    // An AVIOContext error stays stuck: unless cleared, every retry would return it.
     if (err != AVERROR_INVALIDDATA && input_->pb != nullptr) {
       input_->pb->error = 0;
       input_->pb->eof_reached = 0;
@@ -387,8 +387,8 @@ std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
   av::ReadRetry retry(fault_.io_budget_ms > 0 ? fault_.io_budget_ms : av::kIoRetryBudgetMs);
   while (true) {
     int err = read_source();
-    // Une erreur d'E/S pose aussi eof_reached : MP4, AVI ou MPEG-TS rendent alors AVERROR_EOF. L'erreur
-    // collée à l'AVIOContext dit la vraie cause (A14-01, comme le démultiplexeur de la lecture).
+    // An I/O error also sets eof_reached: MP4, AVI or MPEG-TS then return AVERROR_EOF. The error stuck to the
+    // AVIOContext tells the real cause, as in the playback demuxer.
     if (err == AVERROR_EOF && input_->pb != nullptr && input_->pb->error < 0 &&
         input_->pb->error != AVERROR_EOF)
       err = input_->pb->error;
@@ -409,7 +409,7 @@ std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
     }
     const AVRational time_base = input_->streams[index]->time_base;
     const std::int64_t ts = pending_->dts != AV_NOPTS_VALUE ? pending_->dts : pending_->pts;
-    if (ts != AV_NOPTS_VALUE) pending_us_ = to_us(ts, time_base);  // sinon : avec le précédent
+    if (ts != AV_NOPTS_VALUE) pending_us_ = to_us(ts, time_base);  // otherwise: with the previous one
     return {};
   }
 }
@@ -444,8 +444,8 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
   AVStream* video = output_->streams[0];
   av_packet_rescale_ts(&packet, encoder_time_base_, video->time_base);
   packet.stream_index = video->index;
-  // Deux instants dans le même pas de la piste : le second passe au pas suivant (MKV tolère
-  // l'égalité, MP4 et MOV la refusent).
+  // Two instants in the same step of the track: the second moves to the next step (MKV tolerates equality,
+  // MP4 and MOV refuse it).
   if (packet.dts != AV_NOPTS_VALUE) {
     if (packet.dts <= last_dts_) {
       if (container_ != Container::Matroska) {
@@ -463,18 +463,18 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
   return {};
 }
 
-// --- Fin du fichier ---
+// --- End of the file ---
 
 std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max(), stop); !copied) return copied;
   if (const int err = av_write_trailer(output_); err < 0)
     return refuse_av(RefusalCode::EncodeFailed, "mux : fin du fichier", err);
   written_ = bytes();
-  if (const int err = close_output(); err < 0) {  // le dernier vidage du tampon a échoué : fichier tronqué
+  if (const int err = close_output(); err < 0) {  // the last buffer flush failed: truncated file
     abandon();
     return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
-  // Le fichier est complet : il prend la place de l'ancien, d'un seul geste.
+  // The file is complete: it takes the old one's place, in a single step.
   std::error_code moved;
   std::filesystem::rename(partial_path_, output_path_, moved);
   if (moved) {

@@ -1,4 +1,4 @@
-// La désignation du défaut du système dans la liste des appareils (C16-09).
+// Designating the system default in the device list.
 #include "audio/devices.h"
 
 #include <vector>
@@ -24,7 +24,7 @@ TEST_CASE("mark_default_device : un seul appareil, le premier de ce nom", "[audi
   mark_default_device(list, "USB DAC");
   CHECK_FALSE(list[0].is_default);
   CHECK(list[1].is_default);
-  CHECK_FALSE(list[2].is_default);  // le jumeau n'est pas aussi le défaut
+  CHECK_FALSE(list[2].is_default);  // the twin is not the default too
 }
 
 TEST_CASE("mark_default_device : sans appareil de ce nom, personne n'est le défaut", "[audio][devices]") {
@@ -33,11 +33,11 @@ TEST_CASE("mark_default_device : sans appareil de ce nom, personne n'est le déf
   for (const AudioDevice& device : list) CHECK_FALSE(device.is_default);
   mark_default_device(list, "");
   for (const AudioDevice& device : list) CHECK_FALSE(device.is_default);
-  // Le HDMI 7.1 en tête de liste n'est pas pris pour le défaut.
+  // The HDMI 7.1 at the head of the list is not taken as the default.
   CHECK_FALSE(resolve_device(list, ""));
 }
 
-// S1-08 : l'appareil du menu, par son nom ; le premier des jumeaux ; un nom disparu rend le défaut.
+// The menu's device, by its name; the first of the twins; a vanished name returns the default.
 TEST_CASE("resolve_device : par son nom, sinon le défaut du système", "[audio][devices]") {
   auto list = devices();
   mark_default_device(list, "HDMI");

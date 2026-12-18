@@ -47,7 +47,7 @@ TEST_CASE("kirari::host_now_us : horloge monotone", "[audio][clock]") {
 TEST_CASE("AudioClock : un écrivain, plusieurs lecteurs, aucune valeur déchirée", "[audio][clock]") {
   AudioClock clock;
   CHECK_FALSE(clock.snapshot().valid);
-  std::atomic<int> torn{0};  // Catch2 n'accepte pas d'assertion hors du thread du test
+  std::atomic<int> torn{0};  // Catch2 does not accept an assertion outside the test thread
   std::jthread writer([&clock] {
     for (std::int64_t i = 1; i <= 10'000; ++i) {
       clock.publish({.media_us = i, .host_us = 2 * i, .rate = 1.0, .valid = true});

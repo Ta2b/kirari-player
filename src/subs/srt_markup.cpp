@@ -1,4 +1,4 @@
-// Balises HTML légères des sous-titres texte, traduites en balises ASS.
+// Light HTML tags of text subtitles, translated into ASS tags.
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -33,7 +33,7 @@ constexpr std::array kNamedColors{
     NamedColor{"purple", "800080"},
 };
 
-// « #RRGGBB », « RRGGBB » ou un nom HTML de base, en couleur ASS « &HBBGGRR& ».
+// "#RRGGBB", "RRGGBB" or a basic HTML name, to the ASS color "&HBBGGRR&".
 std::optional<std::string> ass_color(std::string_view value) {
   std::string rgb = core::ascii_lower(value);
   for (const NamedColor& named : kNamedColors) {
@@ -54,7 +54,7 @@ std::optional<std::string> ass_color(std::string_view value) {
 
 // --- Balise <font> ---
 
-// Attributs posés par une balise <font>, déjà au format ASS.
+// Attributes set by a <font> tag, already in ASS format.
 struct FontTag {
   std::optional<std::string> color;  // &HBBGGRR&
   std::optional<std::string> face;
@@ -66,7 +66,7 @@ struct Attribute {
   std::string value;
 };
 
-// key=value, key="value" ou key='value', séparés par des espaces.
+// key=value, key="value" or key='value', separated by spaces.
 std::vector<Attribute> parse_attributes(std::string_view s) {
   std::vector<Attribute> attributes;
   while (true) {
@@ -86,21 +86,20 @@ std::vector<Attribute> parse_attributes(std::string_view s) {
   }
 }
 
-// B17-04 : un nom de police qui sort du bloc de balises ASS (« } », « \ ») ou qui porte un caractère de
-// contrôle injecterait des balises de l'auteur du fichier : il est refusé en entier.
+// A font name that leaves the ASS tag block ("}", "\") or carries a control character would inject tags from
+// the file's author: it is refused whole.
 bool safe_face(std::string_view face) {
   return std::ranges::none_of(
       face, [](char c) { return c == '{' || c == '}' || c == '\\' || static_cast<unsigned char>(c) < 0x20; });
 }
 
-// B17-03, B17-04 : la taille est un entier. De 1 à 7 sans unité, c'est l'échelle HTML (3 : la taille du
-// style, 16) ; au-delà, des points ASS, bornés à 200. Autre chose (« +1 », « big », vide, 0) : ignoré.
+// The size is an integer. From 1 to 7 without a unit, it is the HTML scale (3: the style's size, 16); beyond,
+// ASS points, bounded at 200. Anything else ("+1", "big", empty, 0): ignored.
 std::optional<std::string> font_size(std::string_view value) {
   constexpr std::array<int, 7> kHtmlSizes{10, 13, 16, 18,
                                           24, 32, 48};  // 0,63 ; 0,82 ; 1 ; 1,12 ; 1,5 ; 2 ; 3
   constexpr int kMaxSize = 200;
-  const bool unit =
-      value.ends_with("px") || value.ends_with("pt");  // une unité : des points ASS, pas l'échelle
+  const bool unit = value.ends_with("px") || value.ends_with("pt");  // a unit: ASS points, not the scale
   if (unit) value.remove_suffix(2);
   if (value.empty() || value.size() > 4 ||
       !std::ranges::all_of(value, [](char c) { return c >= '0' && c <= '9'; }))
@@ -132,8 +131,8 @@ void emit_font(const FontTag& tag, std::string& out) {
   out += '}';
 }
 
-// Valeur active d'un attribut après fermeture : celle de la balise englobante la
-// plus proche, sinon vide, ce qui rend à libass la valeur du style.
+// Active value of an attribute after closing: that of the nearest enclosing tag, otherwise empty, which gives
+// libass back the style's value.
 std::string enclosing(const std::vector<FontTag>& stack, std::optional<std::string> FontTag::* field) {
   for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
     if (const std::optional<std::string>& value = (*it).*field) return *value;
@@ -152,12 +151,12 @@ void close_font(std::vector<FontTag>& stack, std::string& out) {
   emit_font(restore, out);
 }
 
-// --- Traduction du texte ---
+// --- Translating the text ---
 
-// La plus longue balise SRT lue (<font face="…" color="…" size="…"> tient largement).
+// The longest SRT tag read (<font face="…" color="…" size="…"> fits easily).
 constexpr std::size_t kMaxTag = 256;
 
-// Traduit une balise (sans < ni >) ; false si elle est inconnue.
+// Translates a tag (without < or >); false if it is unknown.
 bool convert_tag(std::string_view tag, std::vector<FontTag>& fonts, std::string& out) {
   const bool closing = tag.starts_with('/');
   if (closing) tag.remove_prefix(1);
@@ -196,8 +195,8 @@ std::string srt_text_to_ass(std::string_view text) {
       continue;
     }
     if (c == '<') {
-      // Une balise tient en kMaxTag octets : chercher le « > » au-delà rendait un fichier piégé (des « < »
-      // sans « > ») quadratique, le thread des sous-titres figé pendant des minutes.
+      // A tag fits in kMaxTag bytes: looking for the ">" beyond made a trapped file (many "<" without ">")
+      // quadratic, freezing the subtitle thread for minutes.
       const std::string_view window = text.substr(i + 1, kMaxTag + 1);
       const std::size_t close = window.find('>');
       if (close != std::string_view::npos && convert_tag(window.substr(0, close), fonts, out)) {
@@ -205,8 +204,8 @@ std::string srt_text_to_ass(std::string_view text) {
         continue;
       }
     }
-    // Un bloc {…} sans « \ » est un commentaire pour libass : le texte disparaîtrait (C17-02). Seul un bloc
-    // de balises ASS (« {\an8} ») passe tel quel, le reste s'écrit avec une accolade échappée.
+    // A {…} block without "\" is a comment for libass: the text would disappear. Only an ASS tag block
+    // ("{\an8}") passes as is, the rest is written with an escaped brace.
     if (c == '{' && (i + 1 >= text.size() || text[i + 1] != '\\')) {
       out += "\\{";
       continue;

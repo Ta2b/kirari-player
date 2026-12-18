@@ -1,5 +1,5 @@
-// Le calage des sous-titres sur la parole (subtitle_offset.h). Les sommes cumulées de la note de voix donnent
-// la note d'un décalage en un pas par réplique : toute la plage se cherche à 10 ms près, sans pas grossier.
+// Aligning subtitles on speech (subtitle_offset.h). The cumulative sums of the voice score give the score of
+// an offset in one step per line: the whole range is searched to 10 ms, without a coarse step.
 #include "audio/subtitle_offset.h"
 
 #include <algorithm>
@@ -13,19 +13,19 @@
 namespace kirari::audio {
 namespace {
 
-constexpr int kChanceDraws = 20;             // tirages des répliques semées au hasard
-constexpr std::uint32_t kChanceSeed = 2026;  // fixe : un même fichier donne toujours le même verdict
+constexpr int kChanceDraws = 20;             // draws of the randomly scattered lines
+constexpr std::uint32_t kChanceSeed = 2026;  // fixed: the same file always gives the same verdict
 
-// Une réplique en trames, [from, to).
+// A line in frames, [from, to).
 struct Run {
   std::int64_t from = 0;
   std::int64_t to = 0;
 };
 
-// Les répliques qui se recouvrent (couches d'un karaoké, panneaux de typographie sur un dialogue) se fondent
-// en une, comme le masque « sous-titre présent » de ffsubsync : une voix n'est comptée qu'une fois, et le
-// calcul suit le nombre de passages, pas d'événements (un .ass de fansub en a des dizaines de milliers).
-// Deux répliques qui se touchent sans se recouvrir restent deux : un SRT ordinaire garde sa note.
+// Overlapping lines (karaoke layers, typesetting signs over dialogue) merge into one, like ffsubsync's
+// "subtitle present" mask: a voice is only counted once, and the computation follows the number of passages,
+// not events (a fansub .ass has tens of thousands). Two lines that touch without overlapping stay two: an
+// ordinary SRT keeps its score.
 std::vector<Run> cue_runs(std::span<const CueSpan> cues, std::int64_t frames) {
   std::vector<Run> out;
   for (const CueSpan& cue : cues) {
@@ -44,7 +44,7 @@ std::vector<Run> cue_runs(std::span<const CueSpan> cues, std::int64_t frames) {
   return merged;
 }
 
-// La note des répliques décalées de shift trames : la voix sous chacune, par les sommes cumulées.
+// The score of the lines shifted by shift frames: the voice under each, through the cumulative sums.
 double note(std::span<const double> sums, std::span<const Run> runs, std::int64_t shift) {
   const auto frames = static_cast<std::int64_t>(sums.size()) - 1;
   double total = 0.0;
@@ -61,7 +61,7 @@ struct Peak {
   double note = -std::numeric_limits<double>::infinity();
 };
 
-// Arrêtée par stop : un pic vide.
+// Stopped by stop: an empty peak.
 Peak best_shift(std::span<const double> sums, std::span<const Run> runs, std::int64_t reach,
                 const std::stop_token& stop) {
   Peak peak;
@@ -72,7 +72,7 @@ Peak best_shift(std::span<const double> sums, std::span<const Run> runs, std::in
   return peak;
 }
 
-// Le meilleur pic des mêmes répliques semées au hasard dans le fichier.
+// The best peak of the same lines scattered randomly in the file.
 double chance_peak(std::span<const double> sums, std::span<const Run> runs, std::int64_t reach,
                    const std::stop_token& stop) {
   const auto frames = static_cast<std::int64_t>(sums.size()) - 1;

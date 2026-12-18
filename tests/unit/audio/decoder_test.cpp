@@ -43,7 +43,7 @@ TEST_CASE("AudioDecoder : PCM s16 stéréo 48 kHz décodé sans perte, horodatag
   CHECK(blocks.front().pts_us == 5'000'000);
   const std::vector<float> all = concat(blocks);
   CHECK(all.size() == 12'000 * 2);
-  // Échantillon i : 0,5 sin(2π 1000 i / 48000), quantifié sur 16 bits.
+  // Sample i: 0.5 sin(2π 1000 i / 48000), quantized on 16 bits.
   for (std::size_t i = 0; i < 480; ++i) {
     const double phase = 2.0 * std::numbers::pi * 1'000.0 * static_cast<double>(i) / 48'000.0;
     const auto quantized = static_cast<double>(std::lround(0.5 * std::sin(phase) * 32767.0));
@@ -54,7 +54,7 @@ TEST_CASE("AudioDecoder : PCM s16 stéréo 48 kHz décodé sans perte, horodatag
 
 TEST_CASE("AudioDecoder : FLAC mono 44,1 kHz vers stéréo 48 kHz", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "flac", .sample_rate = 44'100, .channels = 1, .seconds = 0.5});
-  REQUIRE_FALSE(clip.codec.extradata.empty());  // STREAMINFO, exigé par le décodeur
+  REQUIRE_FALSE(clip.codec.extradata.empty());  // STREAMINFO, required by the decoder
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});
   REQUIRE(decoder);
   const std::vector<PcmBlock> blocks = decode_all(*decoder, clip.packets);
@@ -63,10 +63,10 @@ TEST_CASE("AudioDecoder : FLAC mono 44,1 kHz vers stéréo 48 kHz", "[audio][dec
   const std::vector<float> left = channel(all, 2, 0);
   const std::vector<float> right = channel(all, 2, 1);
   CHECK(left == right);
-  // libswresample répartit le centre mono sur gauche et droite à -3 dB.
+  // libswresample spreads the mono center over left and right at -3 dB.
   CHECK(std::abs(tone_amplitude(left, 48'000, 1'000.0) - 0.5 / std::numbers::sqrt2) < 0.01);
-  CHECK(tone_amplitude(left, 48'000, 3'000.0) < 0.005);  // pas de repliement notable
-  // Les blocs se suivent dans le temps média.
+  CHECK(tone_amplitude(left, 48'000, 3'000.0) < 0.005);  // no notable aliasing
+  // The blocks follow each other in media time.
   for (std::size_t i = 1; i < blocks.size(); ++i) {
     const std::int64_t end = blocks[i - 1].pts_us + frames_to_us(blocks[i - 1].frames(), 48'000);
     CHECK(std::abs(blocks[i].pts_us - end) <= 21);
@@ -81,12 +81,12 @@ TEST_CASE("AudioDecoder : AAC stéréo vers 5.1, les canaux avant portent le sig
   REQUIRE(all.size() % 6 == 0);
   CHECK(tone_amplitude(channel(all, 6, 0), 48'000, 1'000.0) > 0.4);  // FL
   CHECK(tone_amplitude(channel(all, 6, 1), 48'000, 1'000.0) > 0.4);  // FR
-  CHECK(peak(channel(all, 6, 2)) < 1e-6);                            // FC vide : rien n'est inventé
+  CHECK(peak(channel(all, 6, 2)) < 1e-6);                            // empty FC: nothing is invented
   CHECK(peak(channel(all, 6, 3)) < 1e-6);                            // LFE vide
 }
 
-// B16-04 : AC-3 et E-AC-3 s'ouvrent avec drc_scale à 0 (la dynamique du mixeur reste entière) ; l'ouverture
-// avec cette option réussit et le flux se décode, comme avant.
+// AC-3 and E-AC-3 open with drc_scale at 0 (the mixer's dynamics stay whole); opening with this option
+// succeeds and the stream decodes, as before.
 TEST_CASE("AudioDecoder : AC-3 s'ouvre avec la compression de dynamique éteinte et se décode",
           "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "ac3", .sample_rate = 48'000, .channels = 2, .seconds = 0.5});

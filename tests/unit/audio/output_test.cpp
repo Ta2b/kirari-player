@@ -99,7 +99,7 @@ TEST_CASE("AudioOutput : take_back rend l'audio pas encore consommé, sans le si
   REQUIRE(output.push_silence(480));
   REQUIRE(output.push(0, frames_of(4'800, 2, 0.5F)));
   REQUIRE(output.push(100'000, frames_of(4'800, 2, 0.75F)));
-  fake.play(480 + 2'400, host_now_us());  // le silence et la moitié du premier bloc
+  fake.play(480 + 2'400, host_now_us());  // the silence and half of the first block
   const std::vector<PcmBlock> back = output.take_back();
   REQUIRE(back.size() == 2);
   CHECK(back[0].pts_us == 50'000);
@@ -150,8 +150,8 @@ TEST_CASE("AudioOutput SDL : ouverture du pilote dummy au format demandé ou pr�
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
 }
 
-// B16-01 : aucun pilote audio ne démarre au lancement. La sortie s'ouvre quand même, dormante, au format
-// demandé ; quand un pilote devient disponible, reopen_default() la réveille sans rien relancer.
+// No audio driver starts at launch. The output opens anyway, dormant, in the requested format; when a driver
+// becomes available, reopen_default() wakes it without restarting anything.
 TEST_CASE("AudioOutput SDL : sans pilote au lancement, la sortie dormante se réveille plus tard",
           "[audio][output][sdl]") {
   SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "pas-un-pilote", SDL_HINT_OVERRIDE);
@@ -163,7 +163,7 @@ TEST_CASE("AudioOutput SDL : sans pilote au lancement, la sortie dormante se ré
   CHECK(output.paused());
   CHECK(output.queued_us() == 0);
   CHECK(output.latency_us() == 0);
-  CHECK_FALSE(output.push(0, frames_of(480, 2)));  // une file dormante refuse, elle ne plante pas
+  CHECK_FALSE(output.push(0, frames_of(480, 2)));  // a dormant queue refuses, it does not crash
   CHECK(output.set_volume(0.5F));
   CHECK(output.volume() == 0.5F);
   CHECK(output.set_ratio(1.001));
@@ -171,25 +171,25 @@ TEST_CASE("AudioOutput SDL : sans pilote au lancement, la sortie dormante se ré
   output.resume();
   output.clear();
   CHECK(output.take_back().empty());
-  CHECK_FALSE(output.reopen_default());  // toujours aucun pilote
+  CHECK_FALSE(output.reopen_default());  // still no driver
 
-  use_dummy_audio();  // le pilote arrive
+  use_dummy_audio();  // the driver arrives
   const auto woken = output.reopen_default();
   REQUIRE(woken);
   CHECK(output.ready());
-  CHECK(output.volume() == 0.5F);  // les réglages posés pendant le sommeil sont repris
+  CHECK(output.volume() == 0.5F);  // the settings set during sleep are taken back
   CHECK(output.ratio() == 1.001);
   REQUIRE(output.push(1'000'000, frames_of(4'800, 2)));
   output.resume();
   std::this_thread::sleep_for(100ms);
-  CHECK(output.queued_us() < 100'000);  // la file neuve joue
+  CHECK(output.queued_us() < 100'000);  // the new queue plays
 }
 
 TEST_CASE("AudioOutput SDL : la position suit le périphérique, la pause l'arrête", "[audio][output][sdl]") {
   const auto output = open_dummy();
   REQUIRE(output->push(1'000'000, frames_of(48'000, 2)));
   std::this_thread::sleep_for(50ms);
-  CHECK(output->queued_us() == 1'000'000);  // en pause, rien ne part
+  CHECK(output->queued_us() == 1'000'000);  // paused, nothing leaves
 
   const std::int64_t start = host_now_us();
   output->resume();
@@ -197,7 +197,7 @@ TEST_CASE("AudioOutput SDL : la position suit le périphérique, la pause l'arr�
   const DeviceReading reading = output->reading();
   const std::int64_t consumed_us = frames_to_us(reading.consumed_frames, 48'000);
   CHECK(consumed_us > 100'000);
-  CHECK(consumed_us < reading.host_us - start + 50'000);  // un tampon d'avance au plus
+  CHECK(consumed_us < reading.host_us - start + 50'000);  // one buffer ahead at most
   const auto heard = output->position(reading);
   REQUIRE(heard);
   CHECK(std::abs(*heard - (1'000'000 + consumed_us - output->latency_us())) <= 1);
@@ -242,5 +242,5 @@ TEST_CASE("AudioOutput SDL : volume relu dans la file SDL, vidage au seek", "[au
   CHECK(output->queued_us() == 1'000'000);
   output->clear();
   CHECK(output->queued_us() == 0);
-  CHECK(output->pushed_frames() == 48'000);  // les indices ne reculent pas
+  CHECK(output->pushed_frames() == 48'000);  // the indices do not go back
 }

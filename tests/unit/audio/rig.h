@@ -1,5 +1,5 @@
-// AudioPlayer branché sur un périphérique simulé : chaque mesure est choisie
-// par le test, et le temps est celui du faux périphérique (FakeSink::play).
+// AudioPlayer plugged into a simulated device: each reading is chosen by the test, and the time is the fake
+// device's (FakeSink::play).
 #pragma once
 
 #include <cstddef>
@@ -15,7 +15,7 @@
 
 namespace kirari::audio::test {
 
-inline constexpr std::int64_t kLatency = 480;  // tampon du faux périphérique : 10 ms à 48 kHz
+inline constexpr std::int64_t kLatency = 480;  // fake device buffer: 10 ms at 48 kHz
 
 class Rig {
  public:
@@ -38,7 +38,7 @@ class Rig {
   }
   ClockSnapshot clock() const { return player->clock()->snapshot(); }
   std::int64_t queued_us() const { return player->output().queued_us(); }
-  // Instant présent du faux périphérique : le temps de sa dernière mesure.
+  // Present instant of the fake device: the time of its last reading.
   std::int64_t now_us() const { return fake->reading().host_us; }
 
   FakeSink* fake = nullptr;

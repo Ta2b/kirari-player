@@ -1,4 +1,4 @@
-// Temps média des trames poussées dans la file du périphérique (timeline.h).
+// Media time of the frames pushed into the device queue (timeline.h).
 #include "audio/timeline.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ void Timeline::append(std::int64_t start, std::int64_t frames, std::optional<std
 
 std::optional<std::int64_t> Timeline::pts_at(std::int64_t index) const {
   if (segments_.empty() || index < segments_.front().start) return std::nullopt;
-  // Le dernier segment qui commence avant index ; au-delà de sa fin, on reste à sa fin.
+  // The last segment that starts before index; beyond its end, we stay at its end.
   const auto after = std::ranges::upper_bound(segments_, index, {}, &Segment::start);
   const Segment& segment = *std::prev(after);
   if (!segment.pts_us) return std::nullopt;

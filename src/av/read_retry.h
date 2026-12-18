@@ -1,5 +1,5 @@
-// Les nouveaux essais d'une lecture de fichier qui échoue (C14-02) : le démultiplexeur de la lecture et les
-// pistes copiées de l'export suivent la même règle. En-tête seul, module av.
+// Retries of a failing file read: the playback demuxer and the export's copied tracks follow the same rule.
+// Header only, module av.
 #pragma once
 
 #include <algorithm>
@@ -12,47 +12,47 @@ extern "C" {
 
 namespace kirari::av {
 
-// Une erreur d'entrée-sortie (disque, partage réseau qui hésite) est retentée avec une attente qui double,
-// 50, 100, 200, 400, 800 puis 1 s au plus, jusqu'à kIoRetryBudgetMs en tout : un Wi-Fi qui change de point
-// d'accès ou un disque USB qui se réveille dépassent largement 1,5 s (B31-11).
+// An input-output error (disk, hesitating network share) is retried with a doubling wait, 50, 100, 200, 400,
+// 800 then 1 s at most, up to kIoRetryBudgetMs in total: a Wi-Fi changing access point or a USB disk waking
+// up take well over 1.5 s.
 inline constexpr int kIoRetryBudgetMs = 20'000;
 inline constexpr int kFirstRetryWaitMs = 50;
 inline constexpr int kMaxRetryWaitMs = 1000;
-// Des données abîmées : le conteneur avance à chaque essai et se recale en général sur le bloc
-// suivant, sans attente. Au-delà, le reste du fichier est tenu pour illisible.
+// Damaged data: the container advances at each retry and usually realigns on the next block, without waiting.
+// Beyond, the rest of the file is held unreadable.
 inline constexpr int kDataRetries = 64;
 
-// Une erreur de lecture qui peut guérir en attendant : une panne d'E/S ou de réseau. ENOMEM, EINVAL,
-// AVERROR_BUG… ne guérissent pas : pas de gel de 20 s pour rien.
+// A read error that can heal by waiting: an I/O or network failure. ENOMEM, EINVAL, AVERROR_BUG… do not heal:
+// no 20 s freeze for nothing.
 inline bool io_error_may_heal(int err) {
   for (const int code : {EIO, ETIMEDOUT, ECONNRESET, ECONNABORTED, ENETDOWN, ENETUNREACH, ENETRESET,
                          EHOSTUNREACH, EAGAIN, ENODEV, ENXIO, EPIPE}) {
     if (err == AVERROR(code)) return true;
   }
-#ifdef ESTALE  // absent de la bibliothèque C de Windows
+#ifdef ESTALE  // absent from Windows's C library
   if (err == AVERROR(ESTALE)) return true;
 #endif
   return false;
 }
 
-// Les essais d'une lecture : erreurs d'E/S (attente cumulée) et de données (sans attente), comptées à part.
+// The retries of a read: I/O errors (cumulated wait) and data errors (no wait), counted separately.
 class ReadRetry {
  public:
   explicit ReadRetry(int io_budget_ms = kIoRetryBudgetMs) : io_budget_ms_(io_budget_ms) {}
 
-  // Une erreur qui vaut un nouvel essai : des données abîmées, ou une panne qui peut guérir.
+  // An error worth a retry: damaged data, or a failure that can heal.
   static bool heals(int err) { return err == AVERROR_INVALIDDATA || io_error_may_heal(err); }
 
-  // Essais déjà faits pour ce genre d'erreur : 0 au premier.
+  // Retries already made for this kind of error: 0 at the first.
   int attempts(int err) const { return err == AVERROR_INVALIDDATA ? data_errors_ : io_errors_; }
 
-  // Faux : les essais (données) ou l'attente permise (E/S) sont épuisés.
+  // False: the retries (data) or the allowed wait (I/O) are used up.
   bool may_retry(int err) const {
     return err == AVERROR_INVALIDDATA ? data_errors_ < kDataRetries : io_waited_ms_ < io_budget_ms_;
   }
 
-  // Compte l'essai ; avant celui d'une panne d'E/S, attend par tranches de 10 ms pour qu'un arrêt n'attende
-  // pas. Faux si stopped() est devenu vrai.
+  // Counts the retry; before an I/O failure's, waits in 10 ms slices so that a stop does not wait. False if
+  // stopped() became true.
   template <class Stopped>
   bool wait(int err, Stopped&& stopped) {
     if (err == AVERROR_INVALIDDATA) {

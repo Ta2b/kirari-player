@@ -1,4 +1,4 @@
-// Une image FFmpeg possédée (P2.32) : av_frame_free à sa fin, sans en-tête de FFmpeg ici.
+// An owned FFmpeg image: av_frame_free at its end, without an FFmpeg header here.
 #pragma once
 
 #include <memory>

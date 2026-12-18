@@ -42,10 +42,10 @@ TEST_CASE("SubsThread : rend sur son thread et rend la main à cmd::Quit", "[thr
   REQUIRE(sink.wait_for_frames(2, kTimeout));
   const auto frames = sink.take_frames();
   kirari::subs::test::check_atlas(frames[0]);
-  CHECK(frames[1].atlas == frames[0].atlas);  // inchangé : même atlas
+  CHECK(frames[1].atlas == frames[0].atlas);  // unchanged: same atlas
 
   REQUIRE(inbox->try_push(kirari::Command{kirari::cmd::Quit{}}));
-  thread->reset();  // attend la fin du thread
+  thread->reset();  // waits for the thread to end
 }
 
 TEST_CASE("SubsThread : le 9e rendu attend le retour d'un atlas tenu par render", "[thread]") {
@@ -57,15 +57,15 @@ TEST_CASE("SubsThread : le 9e rendu attend le retour d'un atlas tenu par render"
   const kirari::subs::test::TempFile file("piste.ass", kirari::subs::test::numbered_script(10));
   REQUIRE(
       inbox->try_push(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{file.path()}}));
-  // Au plus kMaxPendingRequests demandes sans réponse : huit, puis la 9e.
+  // At most kMaxPendingRequests requests without an answer: eight, then the 9th.
   for (int i = 0; i < 8; ++i) REQUIRE(inbox->try_push(at(i + 0.5)));
   REQUIRE(sink.wait_for_frames(8, kTimeout));
   std::vector<SubtitleFrame> held = sink.take_frames();
   REQUIRE(inbox->try_push(at(8.5)));
   std::this_thread::sleep_for(100ms);
-  CHECK(sink.frame_count() == 0);  // le 9e attend
+  CHECK(sink.frame_count() == 0);  // the 9th waits
 
-  held.erase(held.begin());  // render relâche une image : son atlas rentre par la boîte
+  held.erase(held.begin());  // render releases an image: its atlas comes back through the mailbox
   REQUIRE(sink.wait_for_frames(1, kTimeout));
   const auto ninth = sink.take_frames();
   CHECK(ninth.front().pts_us == 8'500'000);
@@ -97,7 +97,7 @@ TEST_CASE("SubsThread : un atlas relâché après le thread est simplement détr
     held = sink.take_frames();
   }
   REQUIRE(held.front().atlas != nullptr);
-  held.clear();  // la boîte n'existe plus : aucun accès, aucune fuite (ASan)
+  held.clear();  // the mailbox no longer exists: no access, no leak (ASan)
 }
 
 TEST_CASE("SubsThread : refuse une boîte absente", "[thread]") {

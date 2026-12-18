@@ -1,4 +1,4 @@
-// Le conteneur d'un export d'après l'extension, et l'échelle de temps vidéo d'un MP4 ou d'un MOV.
+// An export's container from the extension, and the video timescale of an MP4 or MOV.
 #include "export/container.h"
 
 #include <cstdint>
@@ -28,13 +28,13 @@ TEST_CASE("Conteneur : FFV1 et les polices jointes", "[export]") {
 }
 
 TEST_CASE("Conteneur : chaque période tombe sur un nombre entier de pas", "[export]") {
-  CHECK(video_timescale(120'000, 1'001) == 120'000);  // 1001 pas par image
-  CHECK(video_timescale(240, 1) == 15'360);           // 64 pas par image
-  CHECK(video_timescale(48, 2) == 12'288);            // 24 i/s réduit, 512 pas
+  CHECK(video_timescale(120'000, 1'001) == 120'000);  // 1001 steps per image
+  CHECK(video_timescale(240, 1) == 15'360);           // 64 steps per image
+  CHECK(video_timescale(48, 2) == 12'288);            // 24 fps reduced, 512 steps
   CHECK(video_timescale(300'000, 1'001) == 300'000);
-  CHECK(video_timescale(600'000, 1'001) == 0);  // trop fin : la microseconde
+  CHECK(video_timescale(600'000, 1'001) == 0);  // too fine: the microsecond
   CHECK(video_timescale(0, 1) == 0);
-  // L'instant arrondi à la microseconde retombe sur son pas.
+  // The instant rounded to the microsecond falls back on its step.
   const int timescale = video_timescale(120'000, 1'001);
   int off_grid = 0;
   for (std::int64_t n = 0; n < 100'000; ++n) {

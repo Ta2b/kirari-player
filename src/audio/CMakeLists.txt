@@ -1,5 +1,5 @@
-# audio : décodage audio, sortie SDL3, rééchantillonnage, horloge. Thread audio.
-# FFmpeg, SDL3 et spdlog restent privés : les en-têtes publics n'en exposent rien.
+# audio: audio decoding, SDL3 output, resampling, clock. Audio thread. FFmpeg, SDL3 and spdlog stay private:
+# the public headers expose none of them.
 kirari_add_module(audio
   SOURCES audio_thread.cpp common_passage.cpp speech.cpp subtitle_offset.cpp devices.cpp fingerprint.cpp converter.cpp decoder.cpp drift.cpp output.cpp pcm.cpp player.cpp
           sdl_sink.cpp shaper.cpp timeline.cpp

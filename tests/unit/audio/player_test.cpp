@@ -1,5 +1,5 @@
-// AudioPlayer sur un périphérique simulé, audio maître (le cas courant) : file, époques,
-// seek, réglages et horloge publiée. L'hôte maître (calage) est dans sync_test.cpp.
+// AudioPlayer on a simulated device, audio master (the common case): queue, epochs, seek, settings and
+// published clock. Host master (alignment) is in sync_test.cpp.
 #include "audio/player.h"
 
 #include <cmath>
@@ -24,7 +24,7 @@ namespace cmd = kirari::cmd;
 TEST_CASE("AudioPlayer : audio maître, l'horloge publie la position entendue", "[audio][player]") {
   Rig rig;
   rig.feed(encode_sine({.seconds = 1.0, .start_us = 2'000'000}));
-  const ClockSnapshot before = rig.clock();  // connue avant d'être entendue, arrêtée
+  const ClockSnapshot before = rig.clock();  // known before being heard, stopped
   CHECK(before.valid);
   CHECK(before.rate == 0.0);
   CHECK(before.media_us == 2'000'000);
@@ -71,14 +71,14 @@ TEST_CASE("AudioPlayer : la pause arrête le périphérique et l'horloge", "[aud
   CHECK(paused.rate == 0.0);
   CHECK(paused.media_us == frames_to_us(4'800 - kLatency, 48'000));
   CHECK(paused.media_at(paused.host_us + 5'000'000) == paused.media_us);
-  rig.player->handle(rig.fake->play(4'800, t0 + 5'000'000));  // rien ne joue en pause
+  rig.player->handle(rig.fake->play(4'800, t0 + 5'000'000));  // nothing plays when paused
   CHECK(rig.clock().media_us == paused.media_us);
 
-  // À la reprise, l'horloge attend que le périphérique joue, puis repart d'où elle était.
+  // On resume, the clock waits for the device to play, then starts again from where it was.
   rig.player->handle(Command{cmd::TogglePause{}});
   CHECK_FALSE(rig.fake->paused());
   CHECK(rig.clock().rate == 0.0);
-  rig.player->handle(rig.fake->play(0, t0 + 5'030'000));  // démarrage du périphérique
+  rig.player->handle(rig.fake->play(0, t0 + 5'030'000));  // device startup
   CHECK(rig.clock().rate == 1.0);
   CHECK(rig.clock().media_us == paused.media_us);
   rig.player->handle(rig.fake->play(480, t0 + 5'040'000));
@@ -92,7 +92,7 @@ TEST_CASE("AudioPlayer : l'horloge audio ne recule pas quand le périphérique t
   const std::int64_t t0 = rig.now_us();
   rig.player->handle(Command{cmd::Play{}});
   std::int64_t last = rig.clock().media_at(t0);
-  // Le périphérique met 30 ms à tirer ses premières trames, puis joue 10 ms toutes les 10 ms.
+  // The device takes 30 ms to pull its first frames, then plays 10 ms every 10 ms.
   rig.player->handle(rig.fake->play(0, t0 + 30'000));
   for (std::int64_t k = 1; k <= 20; ++k) {
     const std::int64_t host = t0 + 30'000 + k * 10'000;
@@ -103,7 +103,7 @@ TEST_CASE("AudioPlayer : l'horloge audio ne recule pas quand le périphérique t
     CHECK(after >= last);
     last = after;
   }
-  CHECK(last == 4'000'000 + 190'000);  // 20 × 10 ms joués, moins le tampon de 10 ms
+  CHECK(last == 4'000'000 + 190'000);  // 20 × 10 ms played, minus the 10 ms buffer
 }
 
 TEST_CASE("AudioPlayer : un délai posé avant le premier paquet, négatif ou non, laisse l'horloge courir",
@@ -111,18 +111,18 @@ TEST_CASE("AudioPlayer : un délai posé avant le premier paquet, négatif ou no
   for (const std::int64_t delay_us : {std::int64_t{-300'000}, std::int64_t{300'000}}) {
     CAPTURE(delay_us);
     Rig rig;
-    rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = delay_us}});  // comme au début d'une lecture
+    rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = delay_us}});  // as at the start of playback
     rig.feed(encode_sine({.seconds = 1.0}));
     CHECK(rig.clock().valid);
     CHECK(rig.clock().media_us == delay_us);
     rig.player->handle(Command{cmd::Play{}});
     const std::int64_t t0 = rig.now_us();
-    rig.player->handle(rig.fake->play(0, t0 + 30'000));  // démarrage du périphérique
+    rig.player->handle(rig.fake->play(0, t0 + 30'000));  // device startup
     for (std::int64_t k = 1; k <= 10; ++k) rig.player->handle(rig.fake->play(480, t0 + 30'000 + k * 10'000));
     const ClockSnapshot now = rig.clock();
     CHECK(now.valid);
     CHECK(now.rate == 1.0);
-    CHECK(now.media_us == delay_us + 90'000);  // 10 × 10 ms joués, moins le tampon de 10 ms
+    CHECK(now.media_us == delay_us + 90'000);  // 10 × 10 ms played, minus the 10 ms buffer
   }
 }
 
@@ -131,14 +131,14 @@ TEST_CASE("AudioPlayer : la file reste à sa cible, les paquets attendent leur t
   const auto clip = encode_sine({.seconds = 1.0});
   rig.feed(clip);
   CHECK(rig.queued_us() >= 50'000);
-  CHECK(rig.queued_us() < 50'000 + 21'334);  // un paquet de 1024 trames au plus au-delà
+  CHECK(rig.queued_us() < 50'000 + 21'334);  // one packet of 1024 frames at most beyond
   CHECK(rig.player->held_packets() + rig.released == clip.packets.size());
   CHECK(rig.player->held_packets() > 30);
 
   rig.player->handle(Command{cmd::Play{}});
   const std::size_t released = rig.released;
   rig.player->handle(rig.fake->play(4'800, rig.now_us() + 100'000));
-  CHECK(rig.released > released);  // la place libérée a fait entrer d'autres paquets
+  CHECK(rig.released > released);  // the freed room let other packets in
   CHECK(rig.queued_us() >= 50'000);
 }
 
@@ -155,7 +155,7 @@ TEST_CASE("AudioPlayer : Flush jette l'époque passée et rend toutes les places
   CHECK_FALSE(rig.clock().valid);
   CHECK(rig.clock().epoch == 1);
 
-  AudioPacket late = clip.packets.at(5);  // époque 0, arrivé après le Flush
+  AudioPacket late = clip.packets.at(5);  // epoch 0, arrived after the Flush
   rig.player->handle(std::move(late));
   CHECK(rig.queued_us() == 0);
   CHECK(rig.released == clip.packets.size() + 1);
@@ -177,7 +177,7 @@ TEST_CASE("AudioPlayer : des paquets en avance sur leur Flush ouvrent l'époque"
   const std::int64_t queued = rig.queued_us();
   CHECK(queued > 0);
   CHECK(rig.clock().media_us == 10'000'000);
-  rig.player->handle(Flush{.epoch = 2});  // déjà appliqué : ne jette rien
+  rig.player->handle(Flush{.epoch = 2});  // already applied: drops nothing
   rig.player->handle(Flush{.epoch = 1});
   CHECK(rig.queued_us() == queued);
   CHECK(rig.fake->clears() == 1);
@@ -187,7 +187,7 @@ TEST_CASE("AudioPlayer : une fin de flux en avance sur son Flush ouvre l'époque
   Rig rig;
   const auto clip = encode_sine({.seconds = 0.5});
   rig.feed(clip);
-  // Seek après le dernier paquet audio : la source n'envoie que la fin de flux.
+  // Seek after the last audio packet: the source only sends the end of stream.
   rig.player->handle(EndOfStream{.epoch = 1});
   CHECK(rig.fake->clears() == 1);
   CHECK(rig.queued_us() == 0);
@@ -195,9 +195,9 @@ TEST_CASE("AudioPlayer : une fin de flux en avance sur son Flush ouvre l'époque
   CHECK(rig.released == clip.packets.size());
   CHECK_FALSE(rig.clock().valid);
   CHECK(rig.clock().epoch == 1);
-  rig.player->handle(Flush{.epoch = 1});  // déjà appliqué
+  rig.player->handle(Flush{.epoch = 1});  // already applied
   CHECK(rig.fake->clears() == 1);
-  rig.player->handle(EndOfStream{.epoch = 0});  // d'avant le seek : ignorée
+  rig.player->handle(EndOfStream{.epoch = 0});  // from before the seek: ignored
   CHECK(rig.clock().epoch == 1);
 }
 
@@ -240,9 +240,9 @@ TEST_CASE("AudioPlayer : à court d'audio l'horloge attend, en fin de piste elle
   const std::int64_t t0 = starving.now_us();
   starving.player->handle(starving.fake->play(48'000, t0 + 200'000));
   const ClockSnapshot stopped = starving.clock();
-  CHECK(stopped.rate == 0.0);  // l'image attend l'audio qui manque
+  CHECK(stopped.rate == 0.0);  // the image waits for the missing audio
   CHECK(stopped.media_us == 100'000 - frames_to_us(kLatency, 48'000));
-  // La fin de piste arrive pendant le manque : l'horloge repart sur l'hôte, d'où elle était.
+  // The end of track arrives during the shortage: the clock starts again on the host, from where it was.
   starving.player->handle(EndOfStream{.epoch = 0});
   const DeviceReading later = starving.fake->play(480, t0 + 210'000);
   starving.player->handle(later);
@@ -259,10 +259,10 @@ TEST_CASE("AudioPlayer : à court d'audio l'horloge attend, en fin de piste elle
   const ClockSnapshot playing = ended.clock();
   ended.player->handle(ended.fake->play(48'000, t1 + 1'050'000));
   CHECK(ended.clock().rate == 1.0);
-  CHECK(ended.clock().media_us == playing.media_us);  // plus de mesure : l'hôte prend le relais
+  CHECK(ended.clock().media_us == playing.media_us);  // no more readings: the host takes over
   CHECK(ended.clock().host_us == playing.host_us);
 
-  // Pause puis reprise après la fin : l'horloge repart sur l'hôte depuis la pause.
+  // Pause then resume after the end: the clock starts again on the host from the pause.
   ended.player->handle(Command{cmd::Pause{}});
   const ClockSnapshot paused = ended.clock();
   CHECK(paused.rate == 0.0);
@@ -273,8 +273,9 @@ TEST_CASE("AudioPlayer : à court d'audio l'horloge attend, en fin de piste elle
 }
 
 TEST_CASE("AudioPlayer : la PLL filtre la gigue des relevés du périphérique", "[audio][player][clock]") {
-  // Le périphérique lit 10 ms toutes les 10 ms ; l'instant hôte de chaque relevé tremble de ±2 ms. L'erreur
-  // de l'horloge publiée, lue à l'instant vrai de chaque relevé, a un écart type divisé par 3 au moins.
+  // The device reads 10 ms every 10 ms; the host instant of each reading jitters by ±2 ms. The error of the
+  // published clock, read at the true instant of each reading, has a standard deviation divided by at least
+  // 3.
   const auto sigma_ms = [](bool pll) {
     Rig rig(PlayerConfig{.pll = pll});
     rig.feed(encode_sine({.seconds = 4.0, .start_us = 0}));
@@ -309,8 +310,8 @@ TEST_CASE("AudioPlayer : la PLL filtre la gigue des relevés du périphérique",
   CHECK(filtered * 3.0 < raw);
 }
 
-// A16-01 : casque débranché sur un PC sans haut-parleurs, aucune sortie par défaut. Un seul refus (pas un
-// par bloc), les paquets ne s'entassent pas, et la sortie revient d'elle-même au casque rebranché.
+// Headphones unplugged on a PC without speakers, no default output. A single refusal (not one per block),
+// packets do not pile up, and the output comes back by itself when the headphones are plugged back in.
 TEST_CASE("AudioPlayer : sans sortie par défaut, lecture sans son, un refus, puis reprise",
           "[audio][player]") {
   Rig rig(PlayerConfig{.reopen_retry_us = 0});
@@ -322,14 +323,14 @@ TEST_CASE("AudioPlayer : sans sortie par défaut, lecture sans son, un refus, pu
   rig.player->handle(DeviceRemoved{});
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
-  CHECK_FALSE(rig.clock().valid);  // l'horloge hôte prend la main
-  // Des paquets arrivent encore : chacun relâché (le thread source n'attend pas), aucun refus de plus.
+  CHECK_FALSE(rig.clock().valid);  // the host clock takes over
+  // Packets still arrive: each released (the source thread does not wait), no further refusal.
   const std::size_t released = rig.released;
   const EncodedClip more = encode_sine({.seconds = 0.5});
   for (AudioPacket packet : more.packets) rig.player->handle(std::move(packet));
   CHECK(rig.refusals.size() == 1);
   CHECK(rig.released > released);
-  // Deux essais de plus échouent, le troisième retrouve une sortie : le son repart.
+  // Two more attempts fail, the third finds an output: the sound restarts.
   CHECK(rig.fake->reopens() >= 4);
   rig.feed(encode_sine({.seconds = 0.5}));
   rig.player->handle(rig.fake->play(4'800, t + 600'000));
@@ -349,16 +350,16 @@ TEST_CASE("AudioPlayer : casque débranché, le son reprend sur la sortie par d�
 
   rig.player->handle(DeviceRemoved{});
   CHECK(rig.fake->reopens() == 1);
-  CHECK_FALSE(rig.fake->paused());  // la lecture continue
+  CHECK_FALSE(rig.fake->paused());  // playback continues
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
-  // Ce qui n'avait pas été entendu repart : la position reprend où elle était.
+  // What had not been heard restarts: the position resumes where it was.
   rig.player->handle(rig.fake->play(4'800, t + 100'000));
   CHECK(rig.clock().media_us == heard + frames_to_us(4'800, 48'000));
 }
 
-// C16-06 : la sortie perdue puis rouverte sans hôte qui mène repart net, sans silence qui comble l'écart avec
-// l'ancienne fin de lecture.
+// The output lost then reopened without the host leading restarts cleanly, without a silence filling the gap
+// with the old end of playback.
 TEST_CASE("AudioPlayer : la sortie qui revient ne comble pas l'écart avec l'ancienne lecture (C16-06)",
           "[audio][player]") {
   Rig rig(PlayerConfig{.reopen_retry_us = 0});
@@ -367,12 +368,12 @@ TEST_CASE("AudioPlayer : la sortie qui revient ne comble pas l'écart avec l'anc
   const std::int64_t t = rig.now_us() + 100'000;
   rig.player->handle(rig.fake->play(4'800, t));
   rig.fake->fail_reopens(1);
-  rig.player->handle(DeviceRemoved{});  // la sortie est perdue, le premier essai échoue
+  rig.player->handle(DeviceRemoved{});  // the output is lost, the first attempt fails
   const std::int64_t pushed = rig.fake->pushed_frames();
-  // Le son reprend 5 s plus loin : le premier bloc ne se compare pas à l'ancienne fin.
+  // The sound resumes 5 s further: the first block is not compared with the old end.
   for (AudioPacket packet : encode_sine({.seconds = 0.5, .start_us = 6'000'000}).packets)
     rig.player->handle(std::move(packet));
-  CHECK(rig.fake->pushed_frames() - pushed < 30'000);  // moins que 0,6 s : aucun silence de 5 s
+  CHECK(rig.fake->pushed_frames() - pushed < 30'000);  // less than 0.6 s: no 5 s silence
 }
 
 TEST_CASE("AudioPlayer : avec la PLL, un petit pas de délai ne fait pas reculer l'horloge (A16-09)",
@@ -382,7 +383,7 @@ TEST_CASE("AudioPlayer : avec la PLL, un petit pas de délai ne fait pas reculer
   rig.player->handle(Command{cmd::Play{}});
   const std::int64_t t0 = rig.now_us() + 100'000;
   std::int64_t t = t0;
-  for (int k = 0; k < 100; ++k, t += 10'000) rig.player->handle(rig.fake->play(480, t));  // verrouillée
+  for (int k = 0; k < 100; ++k, t += 10'000) rig.player->handle(rig.fake->play(480, t));  // locked
   for (const std::int64_t step : {5'000, 3'000, 8'000}) {
     CAPTURE(step);
     const std::int64_t delay = rig.player->output().delay_us() + step;
@@ -398,18 +399,18 @@ TEST_CASE("AudioPlayer : avec la PLL, un petit pas de délai ne fait pas reculer
 TEST_CASE("AudioPlayer : la nouvelle piste ne s'ouvre qu'avec son époque (A16-06)", "[audio][player]") {
   Rig rig;
   const EncodedClip clip = encode_sine({.seconds = 1.0});
-  rig.feed(clip);  // l'ancienne piste, époque 0
+  rig.feed(clip);  // the old track, epoch 0
   const std::int64_t queued = rig.queued_us();
   REQUIRE(queued > 0);
-  // Posée avant le Flush : l'ancien décodeur garde ses paquets, la nouvelle piste attend l'époque 1.
+  // Set before the Flush: the old decoder keeps its packets, the new track waits for epoch 1.
   rig.player->handle(AudioTrack{.codec = {.codec = "inexistant"}, .from_epoch = 1});
   CHECK(rig.refusals.empty());
   AudioPacket old = clip.packets.back();
   old.epoch = 0;
   rig.player->handle(std::move(old));
   CHECK(rig.refusals.empty());
-  // Un paquet de l'époque 1 devance le Flush : il ouvre l'époque, et la nouvelle piste avec elle, avant tout
-  // décodage. Le décodeur refusé, le paquet n'est jamais lu par l'ancien.
+  // A packet of epoch 1 gets ahead of the Flush: it opens the epoch, and the new track with it, before any
+  // decoding. With the decoder refused, the packet is never read by the old one.
   AudioPacket fresh = clip.packets.front();
   fresh.epoch = 1;
   rig.player->handle(std::move(fresh));
@@ -429,7 +430,7 @@ TEST_CASE(
   std::int64_t t = rig.now_us() + 100'000;
   std::optional<std::int64_t> previous;
   std::int64_t worst_step = 0;
-  for (int k = 0; k < 250; ++k, t += 10'000) {  // 2,5 s lues, le trou compris
+  for (int k = 0; k < 250; ++k, t += 10'000) {  // 2.5 s read, the gap included
     rig.player->handle(rig.fake->play(480, t));
     const ClockSnapshot now = rig.clock();
     if (!now.valid) continue;
@@ -437,9 +438,9 @@ TEST_CASE(
     if (previous) worst_step = std::max(worst_step, media - *previous);
     previous = media;
   }
-  CHECK(worst_step < 30'000);  // 10 ms par relevé, jamais le saut d'une seconde
+  CHECK(worst_step < 30'000);  // 10 ms per reading, never the one-second jump
   REQUIRE(previous);
-  CHECK(*previous > 2'300'000);  // le son d'après le trou est bien joué, à son temps
+  CHECK(*previous > 2'300'000);  // the sound after the gap is played, at its time
   CHECK(*previous < 2'600'000);
 }
 
@@ -448,37 +449,37 @@ TEST_CASE("AudioPlayer : casque retiré, la sortie du système reprend son propr
   Rig rig(PlayerConfig{.fallback_delay_us = 20'000});
   rig.feed(encode_sine({.seconds = 1.0}));
   rig.player->handle(Command{cmd::Play{}});
-  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 200'000}});  // celui du casque Bluetooth
+  rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 200'000}});  // that of the Bluetooth headset
   rig.player->handle(rig.fake->play(4'800, rig.now_us() + 100'000));
   REQUIRE(rig.player->output().delay_us() == 200'000);
   rig.player->handle(DeviceRemoved{});
   CHECK(rig.player->output().delay_us() == 20'000);
 
-  Rig kept;  // sans délai mémorisé (on suivait déjà le système) : le délai de la séance reste
+  Rig kept;  // without a remembered delay (we were already following the system): the session's delay stays
   kept.feed(encode_sine({.seconds = 1.0}));
   kept.player->handle(Command{cmd::SetAudioDelay{.delay_us = 200'000}});
   kept.player->handle(DeviceRemoved{});
   CHECK(kept.player->output().delay_us() == 200'000);
 }
 
-// B16-01 : la sortie ne s'est pas ouverte au lancement (casque Bluetooth pas encore connecté, PipeWire pas
-// prêt). Le lecteur démarre quand même : un refus dit une fois, la lecture continue sans son sur l'horloge
-// hôte, et le son vient tout seul quand la sortie s'ouvre, sans rouvrir le fichier.
+// The output did not open at launch (Bluetooth headset not connected yet, PipeWire not ready). The player
+// starts anyway: a refusal reported once, playback continues without sound on the host clock, and the sound
+// comes by itself when the output opens, without reopening the file.
 TEST_CASE("AudioPlayer : sortie absente au lancement, un refus, puis le son vient sans relance",
           "[audio][player][startup]") {
   Rig rig(PlayerConfig{.reopen_retry_us = 0}, {}, kLatency, /*dormant=*/true);
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
-  CHECK_FALSE(rig.clock().valid);  // l'horloge hôte mène
+  CHECK_FALSE(rig.clock().valid);  // the host clock leads
 
-  rig.fake->fail_reopens(1'000'000);  // la sortie ne vient pas, pour l'instant
+  rig.fake->fail_reopens(1'000'000);  // the output does not come, for now
   rig.feed(encode_sine({.seconds = 1.0}));
   rig.player->handle(Command{cmd::Play{}});
-  CHECK(rig.fake->pushed_frames() == 0);  // rien n'est poussé vers une file qui n'existe pas
+  CHECK(rig.fake->pushed_frames() == 0);  // nothing is pushed toward a queue that does not exist
   CHECK(rig.fake->reopens() >= 1);
-  CHECK(rig.refusals.size() == 1);  // pas un refus par paquet
+  CHECK(rig.refusals.size() == 1);  // not one refusal per packet
 
-  // La sortie s'ouvre : les paquets suivants jouent, la position repart d'un temps média.
+  // The output opens: the following packets play, the position starts again from a media time.
   rig.fake->fail_reopens(0);
   rig.feed(encode_sine({.seconds = 1.0}));
   rig.player->handle(rig.fake->play(4'800, rig.now_us() + 100'000));
@@ -496,22 +497,22 @@ TEST_CASE("AudioPlayer : l'appareil choisi revient, le son reprend sur lui avec 
   const std::int64_t t = rig.now_us() + 100'000;
   rig.player->handle(rig.fake->play(4'800, t));
 
-  // Le casque disparaît : repli sur le système, délai du système.
+  // The headphones disappear: fallback to the system, system delay.
   rig.player->handle(DeviceRemoved{});
   CHECK(rig.player->output().delay_us() == 0);
 
-  // Un autre appareil arrive, pas le choisi : rien ne bouge.
+  // Another device arrives, not the chosen one: nothing moves.
   rig.fake->set_chosen_available(false);
   rig.player->handle(DeviceReturned{});
   CHECK(rig.fake->chosen_reopens() == 1);
   CHECK(rig.fake->reopens() == 1);
 
-  // Le casque revient : file rouverte sur lui, délai repris, audio non entendu repoussé.
+  // The headphones come back: queue reopened on them, delay taken back, unheard audio pushed again.
   rig.fake->set_chosen_available(true);
   rig.player->handle(DeviceReturned{});
   CHECK(rig.fake->chosen_reopens() == 2);
   CHECK(rig.player->output().delay_us() == -200'000);
-  CHECK_FALSE(rig.fake->paused());  // la lecture continue
+  CHECK_FALSE(rig.fake->paused());  // playback continues
   const std::int64_t pushed = rig.fake->pushed_frames();
   rig.player->handle(rig.fake->play(4'800, t + 100'000));
   CHECK(rig.fake->pushed_frames() >= pushed);
@@ -519,18 +520,18 @@ TEST_CASE("AudioPlayer : l'appareil choisi revient, le son reprend sur lui avec 
 }
 
 TEST_CASE("AudioPlayer : le retour de l'appareil rouvre tout de suite une sortie perdue", "[audio][player]") {
-  Rig rig(PlayerConfig{.reopen_retry_us = 3'600'000'000});  // l'essai attendu est dans une heure
+  Rig rig(PlayerConfig{.reopen_retry_us = 3'600'000'000});  // the expected retry is in an hour
   rig.feed(encode_sine({.seconds = 0.5}));
   rig.player->handle(Command{cmd::Play{}});
   rig.fake->fail_reopens(1);
-  rig.player->handle(DeviceRemoved{});  // aucune sortie par défaut
+  rig.player->handle(DeviceRemoved{});  // no default output
   const int reopens = rig.fake->reopens();
-  rig.player->handle(DeviceReturned{});  // le casque revient
+  rig.player->handle(DeviceReturned{});  // the headphones come back
   CHECK(rig.fake->reopens() == reopens + 1);
-  CHECK(rig.fake->chosen_reopens() == 0);  // la sortie manquait : c'est la réouverture ordinaire
+  CHECK(rig.fake->chosen_reopens() == 0);  // the output was missing: this is the ordinary reopening
 }
 
-// B16-02 : un petit écart d'horloge ne fait pas rééchantillonner SDL.
+// A small clock deviation does not make SDL resample.
 TEST_CASE("AudioPlayer : écran maître à la même vitesse, le rapport reste exactement 1", "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<kirari::audio::test::FakeMaster>();

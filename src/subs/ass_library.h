@@ -1,5 +1,5 @@
-// Bibliothèque libass : messages vers le journal, polices des pièces jointes.
-// Elle doit survivre aux pistes et aux moteurs de rendu créés avec elle.
+// libass library: messages to the log, fonts from attachments. It must outlive the tracks and renderers
+// created with it.
 #pragma once
 
 #include <cstddef>
@@ -18,16 +18,15 @@ class logger;
 
 namespace kirari::subs {
 
-// Taille maximale d'une police jointe.
+// Maximum size of an attached font.
 inline constexpr std::size_t kMaxFontBytes = std::size_t{64} << 20;
 
 class AssLibrary {
  public:
   static std::expected<AssLibrary, Refusal> create();
 
-  // Police d'une pièce jointe Matroska. libass la copie ; les moteurs de rendu
-  // la trouvent par son nom de famille dès leur image suivante.
-  // Refus : nom vide, données vides ou au-delà de kMaxFontBytes.
+  // Font from a Matroska attachment. libass copies it; renderers find it by its family name from their next
+  // image on. Refused: empty name, empty data or beyond kMaxFontBytes.
   std::expected<void, Refusal> add_font(std::string_view name, std::span<const std::byte> data);
 
   ass_library* get() const { return library_.get(); }
@@ -38,7 +37,7 @@ class AssLibrary {
   };
   AssLibrary(std::shared_ptr<spdlog::logger> log, std::unique_ptr<ass_library, Free> library);
 
-  std::shared_ptr<spdlog::logger> log_;  // reçoit les messages de libass : survit à library_
+  std::shared_ptr<spdlog::logger> log_;  // receives libass's messages: outlives library_
   std::unique_ptr<ass_library, Free> library_;
 };
 

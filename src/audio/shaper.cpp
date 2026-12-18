@@ -1,4 +1,4 @@
-// Dernier étage avant le matériel (shaper.h) : rampe de gain, fondu d'entrée, limiteur doux.
+// Last stage before the hardware (shaper.h): gain ramp, fade-in, soft limiter.
 #include "audio/shaper.h"
 
 #include <algorithm>
@@ -17,7 +17,7 @@ constexpr float kNightMakeupDb = 9.0F;
 constexpr float kNightAttackMs = 10.0F;
 constexpr float kNightReleaseMs = 250.0F;
 
-// Le coefficient d'un suivi exponentiel qui atteint 63 % de la cible en ms millisecondes.
+// The coefficient of an exponential follower that reaches 63% of the target in ms milliseconds.
 float follow(float ms, int sample_rate) {
   return 1.0F - std::exp(-1000.0F / (ms * static_cast<float>(sample_rate)));
 }
@@ -37,7 +37,7 @@ void OutputShaper::process(std::span<float> samples, const Pass& pass) {
   const auto channels = static_cast<std::size_t>(pass.channels);
   const std::size_t frames = samples.size() / channels;
   const auto ramp = static_cast<std::size_t>(std::max(1, pass.sample_rate * kRampMs / 1000));
-  // Une nouvelle cible repart du gain atteint, pas de l'ancienne cible ; un fondu demandé recommence.
+  // A new target starts from the reached gain, not from the old target; a requested fade starts over.
   if (pass.gain != target_) {
     ramp_from_ = applied_;
     target_ = pass.gain;
@@ -49,7 +49,7 @@ void OutputShaper::process(std::span<float> samples, const Pass& pass) {
   }
   const bool ramping = ramp_done_ < ramp && applied_ != target_;
   const bool limit = pass.force_limit || pass.night || pass.gain > 1.0F || applied_ > 1.0F;
-  // Le cas courant : gain 1 établi, rien à faire.
+  // The common case: gain 1 settled, nothing to do.
   if (!limit && !fading_ && !ramping && target_ == 1.0F && applied_ == 1.0F) return;
   const float attack = follow(kNightAttackMs, pass.sample_rate);
   const float release = follow(kNightReleaseMs, pass.sample_rate);

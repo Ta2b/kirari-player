@@ -1,6 +1,5 @@
-// Le régulateur de dérive, en simulation : un périphérique qui lit sa file au
-// rapport demandé, une horloge maître qui avance à 1 + offset, des mesures
-// bruitées toutes les 1 024 trames à 48 kHz.
+// The drift regulator, in simulation: a device that reads its queue at the requested ratio, a master clock
+// that advances at 1 + offset, noisy readings every 1,024 frames at 48 kHz.
 #include "audio/drift.h"
 
 #include <cmath>
@@ -18,7 +17,7 @@ namespace {
 constexpr double kPeriodS = 1024.0 / 48'000.0;
 constexpr std::int64_t kPeriodUs = 21'333;
 
-// Bruit pseudo-aléatoire reproductible, uniforme dans [-1, 1].
+// Reproducible pseudo-random noise, uniform in [-1, 1].
 class Noise {
  public:
   double next() {
@@ -36,7 +35,7 @@ struct Run {
   double worst_correction = 0.0;
 };
 
-// offset : avance relative de l'horloge maître (0,001 pour 1,001) ; error_s : écart de départ.
+// offset: relative lead of the master clock (0.001 for 1.001); error_s: starting error.
 Run simulate(DriftRegulator& regulator, double offset, double error_s, double seconds, double noise_s) {
   Noise noise;
   Run run;
@@ -44,7 +43,7 @@ Run simulate(DriftRegulator& regulator, double offset, double error_s, double se
     const double measured = error_s + noise_s * noise.next();
     const double ratio = regulator.update(std::llround(measured * 1e6), kPeriodUs);
     run.worst_correction = std::max(run.worst_correction, std::abs(ratio - 1.0));
-    error_s += (ratio - (1.0 + offset)) * kPeriodS;  // l'audio avance au rapport, le maître à 1 + offset
+    error_s += (ratio - (1.0 + offset)) * kPeriodS;  // audio advances at the ratio, the master at 1 + offset
   }
   run.final_error_s = error_s;
   run.final_ratio = regulator.ratio();
@@ -82,7 +81,7 @@ TEST_CASE("DriftRegulator : au-delà de 0,125 %, la correction sature sans dépa
   const Run run = simulate(regulator, 0.003, 0.0, 60.0, 0.0);
   CHECK(run.worst_correction <= kBound);
   CHECK(std::abs(run.final_ratio - (1.0 + kMaxDriftCorrection)) < 1e-12);
-  // L'écart grandit : le lecteur recalera franchement au-delà de son seuil.
+  // The error grows: the player will realign abruptly beyond its threshold.
   CHECK(run.final_error_s < -0.05);
 }
 
@@ -104,11 +103,10 @@ TEST_CASE("DriftRegulator : restart garde la dérive apprise, reset l'oublie", "
 
 TEST_CASE("DriftRegulator : calage de vitesse maximal et carte son 100 ppm lente, sans recalage (A16-05)",
           "[audio][drift]") {
-  // Le maître avance au calage le plus grand (1,00125) ; la carte son, plus lente de 100 ppm, demande
-  // 1,00135.
+  // The master advances at the largest alignment (1.00125); the sound card, 100 ppm slower, asks for 1.00135.
   DriftRegulator regulator;
   const Run run =
       simulate(regulator, kirari::audio::limits::kMaxSpeedChangeCovered + 0.0001, 0.0, 1800.0, 0.002);
   CHECK(run.worst_correction <= kBound);
-  CHECK(std::abs(run.final_error_s) < 0.005);  // loin du recalage franc de 50 ms
+  CHECK(std::abs(run.final_error_s) < 0.005);  // far from the 50 ms abrupt realignment
 }

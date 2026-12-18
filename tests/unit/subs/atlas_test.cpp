@@ -16,8 +16,8 @@ using kirari::subs::kAtlasPadding;
 using kirari::subs::Packing;
 using kirari::subs::PackSize;
 
-// Propriétés d'un empaquetage réussi : tout est dans l'atlas, et deux
-// rectangles, agrandis de l'écart vers la droite et le bas, ne se touchent pas.
+// Properties of a successful packing: everything is in the atlas, and two rectangles, enlarged by the gap to
+// the right and bottom, do not touch.
 void check_packing(const std::vector<PackSize>& sizes, const Packing& packing, int max_side) {
   REQUIRE(packing.positions.size() == sizes.size());
   REQUIRE(packing.width <= max_side);
@@ -47,7 +47,7 @@ std::vector<PackSize> random_sizes(std::mt19937& random, int count, int largest)
   std::vector<PackSize> sizes;
   for (int i = 0; i < count; ++i) {
     PackSize size{side(random), side(random)};
-    if (shape(random) == 0) size.height = 1 + size.height / 16;  // lignes de texte étirées
+    if (shape(random) == 0) size.height = 1 + size.height / 16;  // stretched text lines
     sizes.push_back(size);
   }
   return sizes;
@@ -92,7 +92,7 @@ TEST_CASE("pack : déterministe et tassé", "[atlas]") {
   REQUIRE(first);
   REQUIRE(second);
   CHECK(first->positions == second->positions);
-  // Une étagère sur un carré de l'aire : l'atlas ne gaspille pas un facteur 4.
+  // One shelf on a square of the area: the atlas does not waste a factor of 4.
   long long area = 0;
   for (const PackSize& size : sizes) area += static_cast<long long>(size.width) * size.height;
   CHECK(static_cast<long long>(first->width) * first->height < 4 * area);
@@ -130,7 +130,7 @@ TEST_CASE("AtlasPool : au plus kMaxAtlasesInFlight, recyclés par la route", "[a
   CHECK(pool.in_flight() == kirari::subs::kMaxAtlasesInFlight);
   CHECK(pool.take() == nullptr);
 
-  // Une copie tenue ailleurs retarde le retour jusqu'à la dernière référence.
+  // A copy held elsewhere delays the return until the last reference.
   auto copy = shared.front();
   shared.erase(shared.begin());
   CHECK(returned.empty());
@@ -144,9 +144,9 @@ TEST_CASE("AtlasPool : au plus kMaxAtlasesInFlight, recyclés par la route", "[a
   CHECK(pool.in_flight() == kirari::subs::kMaxAtlasesInFlight - 1);
   auto recycled = pool.take();
   CHECK(recycled.get() == address);
-  CHECK(recycled->pixels.capacity() >= 16);  // la mémoire est réutilisée
+  CHECK(recycled->pixels.capacity() >= 16);  // the memory is reused
 
-  // Tout rentre ; un atlas de trop est détruit, la borne tient.
+  // Everything comes back; one atlas too many is destroyed, the bound holds.
   pool.give_back(std::move(recycled));
   shared.clear();
   REQUIRE(returned.size() == kirari::subs::kMaxAtlasesInFlight - 1);

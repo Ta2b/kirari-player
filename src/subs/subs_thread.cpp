@@ -1,4 +1,5 @@
-// Thread subs (subs_thread.h) : la boucle sur la boîte, et la route qui y ramène les atlas relâchés.
+// Subs thread (subs_thread.h): the loop on the mailbox, and the route that brings released atlases back to
+// it.
 #include "subs/subs_thread.h"
 
 #include <exception>
@@ -17,7 +18,7 @@ namespace {
 
 void run(const std::stop_token& stop, SubsWorker& worker, SubsInbox& inbox, spdlog::logger& log) {
   while (std::optional<SubsInbox::Message> message = inbox.wait(stop)) {
-    // Aucune exception ne sort de la boucle : le message fautif est perdu, le thread continue.
+    // No exception leaves the loop: the faulty message is lost, the thread continues.
     try {
       if (!worker.handle(std::move(*message))) return;
     } catch (const std::exception& error) {
@@ -28,13 +29,13 @@ void run(const std::stop_token& stop, SubsWorker& worker, SubsInbox& inbox, spdl
   }
 }
 
-// Un atlas relâché rentre par la boîte. Elle ne déborde pas : il n'existe
-// jamais plus de kMaxAtlasesInFlight atlas, et autant de places. Appelée depuis
-// le destructeur du dernier lecteur, sur n'importe quel thread : elle ne lève rien.
+// A released atlas comes back through the mailbox. It does not overflow: there are never more than
+// kMaxAtlasesInFlight atlases, and as many slots. Called from the last reader's destructor, on any thread: it
+// throws nothing.
 AtlasReturn return_route(const std::shared_ptr<SubsInbox>& inbox) {
   return [weak = std::weak_ptr<SubsInbox>(inbox), log = make_logger()](std::unique_ptr<SubtitleAtlas> atlas) {
     const std::shared_ptr<SubsInbox> box = weak.lock();
-    if (box == nullptr) return;  // le thread n'est plus : l'atlas est simplement détruit
+    if (box == nullptr) return;  // the thread is gone: the atlas is simply destroyed
     try {
       if (!box->try_push(AtlasReturned{std::move(atlas)})) log->error("atlas rendu détruit : boîte pleine");
     } catch (const std::exception& error) {
@@ -56,7 +57,7 @@ std::expected<std::unique_ptr<SubsThread>, Refusal> SubsThread::start(const Rend
       "subs", ThreadReport([&sink](const Refusal& refusal) { sink.refused(refusal); }),
       [worker = std::move(*worker), inbox = std::move(inbox), log = make_logger()](
           const std::stop_token& stop, const ThreadReport& /*report*/) {
-        set_thread_role(ThreadRole::Playback);  // libass tient la cadence, devant la pré-analyse (C20-06)
+        set_thread_role(ThreadRole::Playback);  // libass keeps the pace, ahead of the pre-analysis
         run(stop, *worker, *inbox, *log);
       });
   if (!started) return std::unexpected(std::move(started.error()));

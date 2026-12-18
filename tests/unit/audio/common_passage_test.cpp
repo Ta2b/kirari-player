@@ -1,5 +1,5 @@
-// L'opening commun à deux épisodes, retrouvé par empreinte audio : un même passage de 90 s placé à des
-// instants différents, entre des sons sans rapport, avec un gain et un bruit différents dans le second.
+// The opening common to two episodes, found by audio fingerprint: the same 90 s passage placed at different
+// instants, between unrelated sounds, with a different gain and noise in the second.
 #include "audio/common_passage.h"
 
 #include <cstdint>
@@ -14,13 +14,13 @@ using namespace kirari::audio;
 
 namespace {
 
-// Un son de seconds secondes : des notes au hasard (graine seed), comme une musique sans rapport.
+// A sound of seconds seconds: random notes (seed seed), like unrelated music.
 std::vector<float> notes(double seconds, std::uint32_t seed) {
   std::mt19937 random(seed);
   std::uniform_real_distribution<double> pitch(200.0, 1800.0);
   const auto count = static_cast<std::size_t>(seconds * kFingerprintRate);
   std::vector<float> out(count);
-  const std::size_t note = kFingerprintRate / 4;  // 250 ms par note
+  const std::size_t note = kFingerprintRate / 4;  // 250 ms per note
   double f1 = 0.0, f2 = 0.0;
   for (std::size_t i = 0; i < count; ++i) {
     if (i % note == 0) {
@@ -105,8 +105,8 @@ TEST_CASE("la recherche du passage commun s'arrête sur demande", "[audio][passa
 
 TEST_CASE("le bord se pose sur la trame la plus silencieuse, même quand c'est le bord lui-même",
           "[audio][passage]") {
-  // 60 s d'empreintes opposées bit à bit, sauf 30 s communes : le passage finit juste sur une trame à
-  // -100 dBFS, suivie à 5 trames d'une autre à -50 dBFS, plus bruyante, qui ne doit pas la remplacer.
+  // 60 s of bitwise opposite fingerprints, except 30 shared seconds: the passage ends right on a frame at
+  // -100 dBFS, followed 5 frames later by another at -50 dBFS, noisier, which must not replace it.
   std::mt19937 random(7);
   const auto frames = static_cast<long>(60.0 / kFingerprintFrameS);
   const auto first = static_cast<long>(15.0 / kFingerprintFrameS);
@@ -128,8 +128,8 @@ TEST_CASE("le bord se pose sur la trame la plus silencieuse, même quand c'est l
   CHECK(passage->a_end == Catch::Approx(static_cast<double>(last) * kFingerprintFrameS));
 }
 
-// Des empreintes construites à la main, sans le flou des vraies : A et B de 3000 trames au hasard,
-// A[1000, 2000) recopié dans B à partir de 500 (32 s environ), partout -20 dB.
+// Fingerprints built by hand, without the blur of real ones: A and B of 3000 random frames, A[1000, 2000)
+// copied into B from 500 (about 32 s), -20 dB everywhere.
 namespace {
 
 struct Copied {
@@ -152,22 +152,22 @@ double at(long frame) {
 
 }  // namespace
 
-// S1-04 : le recalage sur le silence voisin, à la trame près.
+// Alignment on the neighboring silence, to the frame.
 TEST_CASE("Passage : le début se cale sur un silence à dix trames avant", "[audio][passage]") {
   Copied p;
-  p.a.loudness[990] = -70.0F;  // hors du passage, à 0,32 s de son début
+  p.a.loudness[990] = -70.0F;  // outside the passage, 0.32 s from its start
   const auto got = longest_common_passage(p.a, p.b);
   REQUIRE(got);
   CHECK(got->a_start == Catch::Approx(at(990)));
   CHECK(got->b_start == Catch::Approx(at(490)));
-  CHECK(got->a_end == Catch::Approx(at(2000)));  // aucun silence près de la fin : le bord reste
+  CHECK(got->a_end == Catch::Approx(at(2000)));  // no silence near the end: the edge stays
 }
 
-// E-06 : un bord déjà sur le silence le plus bas n'est pas déplacé vers une trame plus forte.
+// An edge already on the lowest silence is not moved toward a louder frame.
 TEST_CASE("Passage : un bord au silence le plus bas y reste", "[audio][passage]") {
   Copied p;
-  p.a.loudness[2000] = -90.0F;  // la trame juste après le passage : vrai silence
-  p.a.loudness[2005] = -50.0F;  // plus loin, à peine sous le seuil
+  p.a.loudness[2000] = -90.0F;  // the frame right after the passage: true silence
+  p.a.loudness[2005] = -50.0F;  // further, just under the threshold
   const auto got = longest_common_passage(p.a, p.b);
   REQUIRE(got);
   CHECK(got->a_end == Catch::Approx(at(2000)));

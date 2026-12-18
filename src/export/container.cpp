@@ -1,5 +1,5 @@
-// Conteneur d'un export (container.h) : extension, nom du format avformat, pistes portées, échelle de
-// temps de la vidéo en MP4 et en MOV.
+// An export's container (container.h): extension, avformat format name, tracks carried, video timescale in
+// MP4 and MOV.
 #include "export/container.h"
 
 #include <algorithm>
@@ -53,7 +53,7 @@ bool carries_attachments(Container container) {
 
 int video_timescale(int fps_num, int fps_den) {
   if (fps_num <= 0 || fps_den <= 0) return 0;
-  // Un instant juste à la microseconde près reste à moins d'un demi-pas tant qu'un pas dépasse 2 µs.
+  // An instant exact to the microsecond stays within half a step as long as a step exceeds 2 µs.
   constexpr int kMin = 10'000;
   constexpr int kMax = 500'000;
   int timescale = fps_num / std::gcd(fps_num, fps_den);

@@ -15,8 +15,8 @@ using namespace kirari::audio;
 
 namespace {
 
-// Un épisode synthétique : un fond de basse continue (la musique), et des « voix » (un son modulé dans la
-// bande de la parole) pendant chaque réplique, décalées de shift_us.
+// A synthetic episode: a continuous bass background (the music), and "voices" (a sound modulated in the
+// speech band) during each line, shifted by shift_us.
 std::vector<float> episode(const std::vector<CueSpan>& cues, std::int64_t shift_us, std::int64_t length_us) {
   std::vector<float> mono(static_cast<std::size_t>(length_us * kSpeechRate / 1'000'000));
   std::mt19937 noise(7);
@@ -32,7 +32,7 @@ std::vector<float> episode(const std::vector<CueSpan>& cues, std::int64_t shift_
     for (std::size_t i = from; i < to; ++i) {
       const double t = static_cast<double>(i) / kSpeechRate;
       const double syllables =
-          0.5 + 0.5 * std::sin(2.0 * std::numbers::pi * 5.0 * t);  // 5 syllabes par seconde
+          0.5 + 0.5 * std::sin(2.0 * std::numbers::pi * 5.0 * t);  // 5 syllables per second
       mono[i] += static_cast<float>(0.2 * syllables * std::sin(2.0 * std::numbers::pi * 700.0 * t) *
                                     (1.0 + 0.5 * std::sin(2.0 * std::numbers::pi * 1300.0 * t)));
     }
@@ -41,7 +41,7 @@ std::vector<float> episode(const std::vector<CueSpan>& cues, std::int64_t shift_
 }
 
 std::vector<CueSpan> dialogue() {
-  // Des répliques irrégulières, comme un vrai dialogue : sans période qui donnerait deux calages égaux.
+  // Irregular lines, like real dialogue: without a period that would give two equal alignments.
   std::vector<CueSpan> cues;
   std::mt19937 pick(3);
   std::uniform_int_distribution<std::int64_t> gap(400'000, 4'000'000);
@@ -76,9 +76,9 @@ TEST_CASE("calage des sous-titres : sans parole, rien n'est sûr", "[subtitle_of
   CHECK_FALSE(best_offset(voice, {}, 30'000'000));
 }
 
-// Un .ass de fansub : chaque réplique en couches (karaoké, typographie sur le dialogue), des dizaines de
-// milliers d'événements. Les couches se fondent dans leur réplique (le masque de ffsubsync) : même calage,
-// même netteté qu'avec les seules répliques, et un calcul qui suit le nombre de passages.
+// A fansub .ass: each line in layers (karaoke, typesetting over the dialogue), tens of thousands of events.
+// The layers merge into their line (ffsubsync's mask): same alignment, same sharpness as with the lines
+// alone, and a computation that follows the number of passages.
 TEST_CASE("calage des sous-titres : des répliques en couches valent leur union", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   std::vector<CueSpan> layered;
@@ -95,7 +95,8 @@ TEST_CASE("calage des sous-titres : des répliques en couches valent leur union"
   CHECK(merged->strength == plain->strength);
 }
 
-// Fermer le menu arrête le calage (SubtitleSyncJob::cancel attend le fil) : le calcul voit la demande.
+// Closing the menu stops the alignment (SubtitleSyncJob::cancel waits for the thread): the computation sees
+// the request.
 TEST_CASE("calage des sous-titres : une demande d'arrêt ne rend rien", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   const std::vector<float> voice = detect_speech(episode(cues, 0, 180'000'000));

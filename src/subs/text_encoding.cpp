@@ -1,6 +1,6 @@
-// Le texte d'un fichier de sous-titres externe ramené en UTF-8 (text_encoding.h) : BOM, UTF-8 réparé,
-// UTF-16 sans BOM, puis les encodages hérités, choisis par l'indice du nom et la forme des octets. Les
-// pages de code passent par le système : MultiByteToWideChar sous Windows, iconv ailleurs.
+// The text of an external subtitle file brought to UTF-8 (text_encoding.h): BOM, repaired UTF-8, UTF-16
+// without BOM, then the legacy encodings, chosen by the name's hint and the shape of the bytes. Code pages go
+// through the system: MultiByteToWideChar under Windows, iconv elsewhere.
 #include "subs/text_encoding.h"
 
 #include <algorithm>
@@ -44,9 +44,9 @@ void append(std::string& out, char32_t code) {
   }
 }
 
-// Un fichier UTF-8 qui porte quelques octets fautifs (coupure, collage de deux sources) reste de l'UTF-8 :
-// chaque séquence invalide devient U+FFFD (C17-01). Au-delà de 1 % d'octets hauts fautifs, ou sans aucune
-// séquence multi-octets valide, le fichier n'est pas de l'UTF-8 et la devinette d'encodage décide.
+// A UTF-8 file that carries a few faulty bytes (cut, two sources pasted together) stays UTF-8: each invalid
+// sequence becomes U+FFFD. Beyond 1% faulty high bytes, or without any valid multibyte sequence, the file is
+// not UTF-8 and the encoding guess decides.
 std::optional<std::string> repaired_utf8(std::string_view bytes) {
   std::string out;
   out.reserve(bytes.size() + 8);
@@ -73,9 +73,9 @@ std::optional<std::string> repaired_utf8(std::string_view bytes) {
   return out;
 }
 
-// --- Windows-1252 et UTF-16 ---
+// --- Windows-1252 and UTF-16 ---
 
-// Windows-1252 de 0x80 à 0x9F ; le reste est Latin-1. Les cinq cases non définies donnent U+FFFD.
+// Windows-1252 from 0x80 to 0x9F; the rest is Latin-1. The five undefined slots give U+FFFD.
 constexpr std::array<char32_t, 32> kCp1252High = {
     0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
     0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD, 0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
@@ -102,7 +102,7 @@ std::string from_utf16(std::string_view bytes, bool big_endian) {
   for (std::size_t i = 0; i + 1 < bytes.size(); i += 2) {
     char32_t code = unit(i);
     if (code >= 0xD800 && code <= 0xDFFF) {
-      // Une demi-paire seule (fichier coupé, éditeur fautif) n'a pas d'UTF-8 : U+FFFD (A17-04).
+      // A lone surrogate (cut file, faulty editor) has no UTF-8: U+FFFD.
       const char32_t low = i + 3 < bytes.size() ? unit(i + 2) : 0;
       if (code <= 0xDBFF && low >= 0xDC00 && low <= 0xDFFF) {
         code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
@@ -116,9 +116,9 @@ std::string from_utf16(std::string_view bytes, bool big_endian) {
   return out;
 }
 
-// UTF-16 sans BOM (A17-04), reconnu à ses zéros alternés sur les 512 premiers octets : un texte de
-// sous-titres a toujours ses horodatages et ses retours à la ligne en ASCII, donc un octet nul sur deux.
-// Rend l'ordre des octets, big endian si vrai.
+// UTF-16 without BOM, recognized by its alternating zeros over the first 512 bytes: a subtitle text always
+// has its timestamps and line breaks in ASCII, so one null byte out of two. Returns the byte order, big
+// endian if true.
 std::optional<bool> utf16_without_bom(std::string_view bytes) {
   const std::size_t units = std::min<std::size_t>(bytes.size(), 512) / 2;
   std::size_t zero_even = 0, zero_odd = 0;
@@ -132,49 +132,49 @@ std::optional<bool> utf16_without_bom(std::string_view bytes) {
   return std::nullopt;
 }
 
-// --- Encodages hérités ---
+// --- Legacy encodings ---
 
-// Un encodage hérité à double octet ou cyrillique, décodé par le système (MultiByteToWideChar, iconv).
+// A double-byte or Cyrillic legacy encoding, decoded by the system (MultiByteToWideChar, iconv).
 struct Legacy {
   unsigned code_page;              // Windows
   const char* name;                // iconv
-  const char* fallback = nullptr;  // iconv, quand le premier nom manque ou refuse le texte
-  // Une page à un octet (C34-07) : une case non définie (CP1251 0x98, CP1253 0xAA) devient U+FFFD, sous iconv
-  // comme sous Windows (single_byte_char), au lieu de faire refuser tout le texte.
+  const char* fallback = nullptr;  // iconv, when the first name is missing or refuses the text
+  // A single-byte page: an undefined slot (CP1251 0x98, CP1253 0xAA) becomes U+FFFD, under iconv as under
+  // Windows (single_byte_char), instead of making the whole text refused.
   bool single_byte = false;
 };
 constexpr Legacy kShiftJis{932, "CP932"};
 constexpr Legacy kGbk{936, "GBK"};
-// CP950 d'abord : la table de Windows, avec les extensions ETEN, pour décoder comme lui (A34-11) ; BIG5 quand
-// l'iconv du système ne connaît pas CP950.
+// CP950 first: Windows's table, with the ETEN extensions, to decode as it does; BIG5 when the system's iconv
+// does not know CP950.
 constexpr Legacy kBig5{950, "CP950", "BIG5"};
 constexpr Legacy kCp1251{1251, "CP1251", nullptr, true};
-constexpr Legacy kEucKr{949, "CP949"};  // CP949 contient l'EUC-KR
+constexpr Legacy kEucKr{949, "CP949"};  // CP949 contains EUC-KR
 constexpr Legacy kEucJp{20932, "EUC-JP"};
-// B17-05 : les pages d'une seule langue, jamais devinées (sans indice le repli reste Windows-1252), prises
-// quand le nom du fichier nomme la langue : « ep01.pl.srt », « ep01.tr.srt ».
+// Single-language pages, never guessed (without a hint the fallback stays Windows-1252), taken when the file
+// name names the language: "ep01.pl.srt", "ep01.tr.srt".
 constexpr Legacy kCp1250{1250, "CP1250", nullptr,
-                         true};  // europe centrale : polonais, tchèque, hongrois, roumain…
+                         true};  // central Europe: Polish, Czech, Hungarian, Romanian…
 constexpr Legacy kCp1253{1253, "CP1253", nullptr, true};  // grec
 constexpr Legacy kCp1254{1254, "CP1254", nullptr, true};  // turc
-constexpr Legacy kCp1255{1255, "CP1255", nullptr, true};  // hébreu
+constexpr Legacy kCp1255{1255, "CP1255", nullptr, true};  // Hebrew
 constexpr Legacy kCp1256{1256, "CP1256", nullptr, true};  // arabe, persan
 constexpr Legacy kCp1257{1257, "CP1257", nullptr, true};  // baltes
 constexpr Legacy kCp1258{1258, "CP1258", nullptr, true};  // vietnamien
-constexpr Legacy kCp874{874, "CP874", nullptr, true};     // thaï
+constexpr Legacy kCp874{874, "CP874", nullptr, true};     // Thai
 
 bool same(Legacy a, Legacy b) {
   return a.code_page == b.code_page;
 }
 
 #ifndef _WIN32
-// Le texte décodé par l'iconv du système depuis l'encodage name, ou rien : nom inconnu, octets refusés.
-// single_byte : une page à un octet, dont un octet sans caractère devient U+FFFD (trois octets UTF-8, pas
-// plus qu'un caractère de la page) au lieu de faire refuser tout le texte (C34-07). Une page à deux octets
-// reste stricte : son refus sert à deviner l'encodage.
+// The text decoded by the system's iconv from encoding name, or nothing: unknown name, bytes refused.
+// single_byte: a single-byte page, where a byte without a character becomes U+FFFD (three UTF-8 bytes, no
+// more than a character of the page) instead of making the whole text refused. A double-byte page stays
+// strict: its refusal serves to guess the encoding.
 std::optional<std::string> decode_iconv(std::string_view bytes, const char* name, bool single_byte) {
   iconv_t cd = iconv_open("UTF-8", name);
-  // L'échec d'iconv_open : (iconv_t)-1.
+  // iconv_open's failure: (iconv_t)-1.
   if (cd == reinterpret_cast<iconv_t>(-1)) return std::nullopt;  // NOLINT(performance-no-int-to-ptr)
   constexpr std::string_view kReplacement = "\xEF\xBF\xBD";
   std::string in(bytes);
@@ -203,9 +203,9 @@ std::optional<std::string> decode_iconv(std::string_view bytes, const char* name
 #endif
 
 #ifdef _WIN32
-// Une page à un octet, octet par octet (C34-07) : avec MB_ERR_INVALID_CHARS, MultiByteToWideChar refuse tout
-// le texte pour une seule case non définie (CP1253 0xAA), et sans lui il la rend en zone privée ou en
-// commande C1 selon la page. La table des 256 octets, faite une fois par texte, donne U+FFFD à ces cases.
+// A single-byte page, byte by byte: with MB_ERR_INVALID_CHARS, MultiByteToWideChar refuses the whole text for
+// a single undefined slot (CP1253 0xAA), and without it it returns it in the private use area or as a C1
+// control depending on the page. The table of 256 bytes, built once per text, gives U+FFFD to these slots.
 std::string decode_single_byte(std::string_view bytes, unsigned code_page) {
   std::array<char32_t, 256> table{};
   for (std::size_t i = 0; i < table.size(); ++i) {
@@ -258,8 +258,7 @@ std::optional<std::string> decode_legacy(std::string_view bytes, Legacy legacy) 
 #endif
 }
 
-// Un encodage hérité et le texte qu'il a déjà donné : la devinette valide en décodant, le texte n'est pas
-// refait.
+// A legacy encoding and the text it already gave: the guess validates by decoding, the text is not redone.
 struct Guess {
   Legacy legacy;
   std::string text;
@@ -270,10 +269,10 @@ std::optional<Guess> try_decode(std::string_view bytes, Legacy legacy) {
   return std::nullopt;
 }
 
-// --- Indice du nom de fichier ---
+// --- File name hint ---
 
-// Ce que dit un mot du nom de fichier : « ja », « chs », « zh-tw », « cp1251 ». Une langue donne son
-// encodage habituel et, s'il y en a un autre courant, celui-là ; un nom d'encodage n'en donne qu'un.
+// What a word of the file name says: "ja", "chs", "zh-tw", "cp1251". A language gives its usual encoding and,
+// if there is another common one, that one too; an encoding name only gives one.
 struct Hint {
   Legacy first;
   std::optional<Legacy> second;
@@ -308,7 +307,7 @@ std::optional<Hint> hint_word(std::string_view word) {
   return std::nullopt;
 }
 
-// Les suffixes du nom, du dernier au premier (« ep01.chs&jpn.forced ») : le premier mot reconnu.
+// The name's suffixes, from last to first ("ep01.chs&jpn.forced"): the first recognized word.
 std::optional<Hint> hinted(std::string_view hint) {
   while (!hint.empty()) {
     const std::size_t dot = hint.rfind('.');
@@ -323,11 +322,11 @@ std::optional<Hint> hinted(std::string_view hint) {
   return std::nullopt;
 }
 
-// --- Forme des octets ---
+// --- Shape of the bytes ---
 
-// Les encodages EUC (A17-03), en paires d'octets de 0xA1 à 0xFE : l'EUC-JP à ses kana (lignes 0xA4 et
-// 0xA5, nombreuses en japonais, absentes du chinois), l'EUC-KR à ses syllabes (têtes de 0xB0 à 0xC8
-// seulement) séparées par des espaces, que le chinois n'a pas.
+// The EUC encodings, in byte pairs from 0xA1 to 0xFE: EUC-JP by its kana (rows 0xA4 and 0xA5, numerous in
+// Japanese, absent from Chinese), EUC-KR by its syllables (leads from 0xB0 to 0xC8 only) separated by spaces,
+// which Chinese does not have.
 std::optional<Guess> guessed_euc(std::string_view bytes) {
   std::size_t pairs = 0, kana = 0, hangul = 0, spaced = 0;
   for (std::size_t i = 0; i < bytes.size(); ++i) {
@@ -336,7 +335,7 @@ std::optional<Guess> guessed_euc(std::string_view bytes) {
       if (b == ' ' && i > 0 && static_cast<unsigned char>(bytes[i - 1]) >= 0xA1) ++spaced;
       continue;
     }
-    if (b < 0xA1 || b == 0xFF || i + 1 >= bytes.size()) return std::nullopt;  // pas de l'EUC
+    if (b < 0xA1 || b == 0xFF || i + 1 >= bytes.size()) return std::nullopt;  // not EUC
     const auto t = static_cast<unsigned char>(bytes[++i]);
     if (t < 0xA1 || t == 0xFF) return std::nullopt;
     ++pairs;
@@ -349,7 +348,7 @@ std::optional<Guess> guessed_euc(std::string_view bytes) {
   return std::nullopt;
 }
 
-// Les octets hauts d'un texte, comptés selon leur forme.
+// The high bytes of a text, counted by their shape.
 struct HighBytes {
   std::size_t high = 0, paired = 0, lower_cyr = 0, kana = 0, big5_trail = 0;
 };
@@ -363,8 +362,8 @@ HighBytes count_high(std::string_view bytes) {
     if (b >= 0xE0) ++n.lower_cyr;
     const bool prev_high = i > 0 && static_cast<unsigned char>(bytes[i - 1]) >= 0x80;
     const bool next_high = i + 1 < bytes.size() && static_cast<unsigned char>(bytes[i + 1]) >= 0x80;
-    // Une tête sous 0xE0 suivie d'un ASCII de 0x40 à 0x7E : une paire Shift-JIS, Big5 ou GBK. Les
-    // accents français (0xE0 à 0xFC) suivis d'une lettre n'en sont pas.
+    // A lead under 0xE0 followed by an ASCII from 0x40 to 0x7E: a Shift-JIS, Big5 or GBK pair. French accents
+    // (0xE0 to 0xFC) followed by a letter are not.
     const bool ascii_trail = b < 0xE0 && i + 1 < bytes.size() &&
                              static_cast<unsigned char>(bytes[i + 1]) >= 0x40 &&
                              static_cast<unsigned char>(bytes[i + 1]) <= 0x7E;
@@ -378,12 +377,12 @@ HighBytes count_high(std::string_view bytes) {
   return n;
 }
 
-// Sans indice, la forme des octets hauts : le kana de Shift-JIS (têtes 0x82 et 0x83), le cyrillique de
-// CP1251 (mots de lettres hautes, minuscules de 0xE0 à 0xFF), le chinois en lignes entières de paires. Un
-// texte d'Europe de l'Ouest (lettres hautes isolées) reste en Windows-1252.
+// Without a hint, the shape of the high bytes: Shift-JIS kana (leads 0x82 and 0x83), CP1251 Cyrillic (words
+// of high letters, lowercase from 0xE0 to 0xFF), Chinese in whole lines of pairs. A Western European text
+// (isolated high letters) stays Windows-1252.
 std::optional<Guess> guessed(std::string_view bytes) {
   const HighBytes n = count_high(bytes);
-  if (n.high < 4 || n.paired * 2 < n.high) return std::nullopt;  // lettres isolées : Europe de l'Ouest
+  if (n.high < 4 || n.paired * 2 < n.high) return std::nullopt;  // isolated letters: Western Europe
   if (n.kana * 10 >= n.high) {
     if (auto guess = try_decode(bytes, kShiftJis)) return guess;
   }
@@ -398,10 +397,10 @@ std::optional<Guess> guessed(std::string_view bytes) {
   return try_decode(bytes, kBig5);
 }
 
-// --- Choix de l'encodage ---
+// --- Choosing the encoding ---
 
-// L'indice choisit entre ses encodages celui que la forme des octets suggère ; un indice qui ne décode pas
-// laisse la forme des octets décider (A17-03), pas le Windows-1252.
+// The hint chooses among its encodings the one the shape of the bytes suggests; a hint that does not decode
+// lets the shape of the bytes decide, not Windows-1252.
 std::optional<std::string> decode_guessed(std::string_view bytes, std::string_view hint) {
   std::optional<Guess> guess = guessed(bytes);
   if (const std::optional<Hint> h = hinted(hint)) {

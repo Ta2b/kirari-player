@@ -28,8 +28,8 @@ using kirari::subs::test::kScriptWidth;
 
 namespace {
 
-// Bibliothèque, moteur, piste et réserve d'un test ; les atlas relâchés
-// attendent dans returned, comme dans la boîte du thread.
+// Library, renderer, track and reserve of a test; released atlases wait in returned, as in the thread's
+// mailbox.
 struct Bench {
   kirari::subs::AssLibrary library = kirari::subs::AssLibrary::create().value();
   std::vector<std::unique_ptr<SubtitleAtlas>> returned;
@@ -75,10 +75,10 @@ TEST_CASE("Rendu : le style Default se place en bas au centre, bordé de noir", 
 
   const Box box = draw(frame).covered();
   REQUIRE_FALSE(box.empty());
-  CHECK(box.y0 > kScriptHeight / 2);        // moitié basse
-  CHECK(box.y1 <= kScriptHeight - 20 + 4);  // au-dessus de la marge verticale (bordure comprise)
-  CHECK(std::abs((box.x0 + box.x1) / 2 - kScriptWidth / 2) < 8);  // centré
-  // Bordure noire et remplissage blanc : deux couleurs parmi les rectangles.
+  CHECK(box.y0 > kScriptHeight / 2);        // bottom half
+  CHECK(box.y1 <= kScriptHeight - 20 + 4);  // above the vertical margin (border included)
+  CHECK(std::abs((box.x0 + box.x1) / 2 - kScriptWidth / 2) < 8);  // centered
+  // Black border and white fill: two colors among the rectangles.
   bool white = false;
   bool black = false;
   for (const auto& rect : frame.rects) {
@@ -113,8 +113,8 @@ TEST_CASE("Rendu : \\pos place le texte, \\1c le colore", "[render]") {
   CHECK(box.x0 < 40 + 8);
   CHECK(box.y0 >= 60);
   CHECK(box.y0 < 60 + 16);
-  CHECK(canvas.opacity_at(20, 20) == 0.0F);    // rien en haut à gauche
-  CHECK(canvas.opacity_at(600, 300) == 0.0F);  // rien en bas à droite
+  CHECK(canvas.opacity_at(20, 20) == 0.0F);    // nothing at the top left
+  CHECK(canvas.opacity_at(600, 300) == 0.0F);  // nothing at the bottom right
   for (const auto& rect : frame.rects) CHECK(rect.color == kirari::subs::Rgba8{255, 0, 0, 255});
 }
 
@@ -151,7 +151,7 @@ TEST_CASE("Rendu : rien à dessiner hors des événements", "[render]") {
 TEST_CASE("Rendu : le décalage lit l'instant pts − délai (P3.72)", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   bench.recycle();
-  // À 6 s, rien ; 2 s de retard lisent l'instant 4 s, qui a son événement.
+  // At 6 s, nothing; a 2 s delay reads instant 4 s, which has its event.
   const RenderRequest late{.pts_us = 6'000'000,
                            .epoch = 0,
                            .delay_us = 2'000'000,
@@ -184,7 +184,7 @@ TEST_CASE("Rendu : un contenu inchangé réutilise l'atlas sans nouveau téléve
   CHECK(second.rects == first.rects);
   CHECK(bench.pool.in_flight() == 1);
 
-  const SubtitleFrame third = bench.render(1.5);  // autre événement
+  const SubtitleFrame third = bench.render(1.5);  // another event
   REQUIRE(third.atlas != nullptr);
   CHECK(third.atlas->generation > first.atlas->generation);
 }
@@ -197,8 +197,8 @@ TEST_CASE("Rendu : deux rendus successifs ne repartent pas de la même générat
     REQUIRE(frame.atlas != nullptr);
     last_of_first = frame.atlas->generation;
   }
-  // Un rendu neuf (réouverture de la chaîne, épisode suivant) : l'écran garde la dernière paire (adresse,
-  // génération) téléversée ; une génération qui retomberait sur une valeur déjà vue y ferait sauter un envoi.
+  // A new render (chain reopening, next episode): the screen keeps the last uploaded pair (address,
+  // generation); a generation that fell back on a value already seen would make it skip an upload.
   Bench second(kirari::subs::test::reference_script());
   const SubtitleFrame frame = second.render(0.2);
   REQUIRE(frame.atlas != nullptr);
@@ -228,7 +228,7 @@ TEST_CASE("Rendu : le 9e contenu neuf attend qu'un atlas revienne", "[render]") 
   REQUIRE(waiting);
   CHECK(std::holds_alternative<WaitForAtlas>(*waiting));
 
-  held.erase(held.begin());  // render relâche la plus ancienne image
+  held.erase(held.begin());  // render releases the oldest image
   REQUIRE(bench.returned.size() == 1);
   bench.recycle();
   auto served = bench.renderer.render(bench.track, ninth, bench.pool);
@@ -246,15 +246,14 @@ TEST_CASE("Rendu : l'échelle des polices agrandit le texte, en direct", "[rende
   REQUIRE_FALSE(bigger.empty());
   CHECK(bigger.y1 - bigger.y0 > (normal.y1 - normal.y0) * 5 / 4);
   CHECK(bigger.x1 - bigger.x0 > (normal.x1 - normal.x0) * 5 / 4);
-  const Box back = draw(bench.render(0.5)).covered();  // retour à 1 : la taille d'origine
+  const Box back = draw(bench.render(0.5)).covered();  // back to 1: the original size
   CHECK(back.y1 - back.y0 == normal.y1 - normal.y0);
 }
 
-// La borne du correctif de libass (ports/libass) : l'image d'un glyphe au-delà de quatre fois l'aire de
-// l'image, 4096 × 4096 au moins, n'est pas rendue. Un \fscx ou un dessin démesuré prenait des Go par fil de
-// rendu.
+// The bound of the libass patch (ports/libass): a glyph image beyond four times the image's area, 4096 × 4096
+// at least, is not rendered. An oversized \fscx or drawing took GBs per render thread.
 TEST_CASE("Rendu : un dessin démesuré n'est pas rendu, un dessin qui déborde de l'image l'est", "[render]") {
-  Bench within(kirari::subs::test::shape_script(-1000, -1000, 3000));  // 9 Mpx, sous la borne
+  Bench within(kirari::subs::test::shape_script(-1000, -1000, 3000));  // 9 Mpx, under the bound
   const Box box = draw(within.render(0.5)).covered();
   CHECK(box.x0 == 0);
   CHECK(box.y0 == 0);
@@ -295,9 +294,9 @@ TEST_CASE("Rendu : un fichier SRT converti s'affiche à ses horodatages, en bas,
   for (const auto& rect : green.rects) fill = fill || rect.color == kirari::subs::Rgba8{0, 255, 0, 255};
   CHECK(fill);
   const Box one = draw(green).covered();
-  CHECK(one.y0 > kScriptHeight / 2);  // style Default : en bas
+  CHECK(one.y0 > kScriptHeight / 2);  // Default style: at the bottom
 
-  // Deux lignes : nettement plus haut qu'une seule.
+  // Two lines: clearly higher than a single one.
   const Box two = draw(bench.render(3.5)).covered();
   CHECK(two.y1 - two.y0 > 3 * (one.y1 - one.y0) / 2);
 }
@@ -305,8 +304,8 @@ TEST_CASE("Rendu : un fichier SRT converti s'affiche à ses horodatages, en bas,
 TEST_CASE("Rendu : en bandes noires, le script se cale sur l'image et ses pixels restent carrés",
           "[render]") {
   Bench bench(kirari::subs::test::square_script());
-  // 16:9 sur 16:10 : une bande de 20 lignes en haut et en bas. Le carré reste carré (libass le
-  // déduisait 11 % plus haut que large) et se place sur l'image, 20 lignes plus bas.
+  // 16:9 on 16:10: a 20-line bar at the top and bottom. The square stays square (libass made it 11% taller
+  // than wide) and sits on the image, 20 lines lower.
   const Box letterbox =
       draw(bench.render_on(0.5, {.width = 640, .height = 400, .video_width = 1920, .video_height = 1080}))
           .covered();
@@ -316,7 +315,7 @@ TEST_CASE("Rendu : en bandes noires, le script se cale sur l'image et ses pixels
   CHECK(std::abs((letterbox.x1 - letterbox.x0) - 100) <= 2);
   CHECK(std::abs((letterbox.y1 - letterbox.y0) - 100) <= 2);
 
-  // Fenêtre plus large que la vidéo : 80 colonnes de chaque côté.
+  // Window wider than the video: 80 columns on each side.
   const Box pillarbox =
       draw(bench.render_on(0.5, {.width = 800, .height = 360, .video_width = 640, .video_height = 360}))
           .covered();
@@ -328,8 +327,8 @@ TEST_CASE("Rendu : en bandes noires, le script se cale sur l'image et ses pixels
 
 TEST_CASE("Rendu : un pixel non carré étire la vidéo à l'affichage, le script la suit", "[render]") {
   Bench bench(kirari::subs::test::square_script());
-  // Un DVD 4:3 anamorphe : 480 × 480 de stockage, pixel 4:3, donc 640 × 480 à l'écran. La vidéo
-  // remplit la fenêtre 640 × 480 sans bande ; avec des pixels carrés elle laisserait 80 colonnes.
+  // An anamorphic 4:3 DVD: 480 × 480 storage, 4:3 pixel, so 640 × 480 on screen. The video fills the 640 ×
+  // 480 window without a bar; with square pixels it would leave 80 columns.
   const Box square =
       draw(bench.render_on(0.5, {.width = 640, .height = 480, .video_width = 480, .video_height = 480}))
           .covered();
@@ -346,13 +345,13 @@ TEST_CASE("Rendu : un pixel non carré étire la vidéo à l'affichage, le scrip
 
 TEST_CASE("Rendu : en bandes noires, l'ASS reste sur l'image, le SRT descend dans la bande",
           "[render][srt]") {
-  // 16:9 sur 4:3 : 60 lignes de bande en bas, l'image finit à la ligne 420.
+  // 16:9 on 4:3: 60 lines of bar at the bottom, the image ends at line 420.
   const kirari::subs::RenderTarget target{
       .width = 640, .height = 480, .video_width = 640, .video_height = 360};
   Bench ass(kirari::subs::test::reference_script());
   const Box on_image = draw(ass.render_on(0.5, target)).covered();
   REQUIRE_FALSE(on_image.empty());
-  CHECK(on_image.y1 <= 420 - 20 + 4);  // marge verticale du style au-dessus du bas de l'image
+  CHECK(on_image.y1 <= 420 - 20 + 4);  // the style's vertical margin above the bottom of the image
 
   Bench srt("1\n00:00:00,000 --> 00:00:01,000\nBas\n", Bench::Format::Srt);
   const Box in_band = draw(srt.render_on(0.5, target)).covered();
@@ -370,20 +369,20 @@ TEST_CASE("Rendu : une fenêtre réduite à 0×0 est refusée, sans calcul de pl
 }
 
 TEST_CASE("Rendu : un écran sans événement n'appelle libass qu'une fois (P3.39)", "[render]") {
-  Bench bench(kirari::subs::test::reference_script());  // rien après 5 s
+  Bench bench(kirari::subs::test::reference_script());  // nothing after 5 s
   CHECK(bench.render(6.0).rects.empty());
   const std::uint64_t calls = bench.renderer.libass_calls();
   for (int i = 1; i <= 24; ++i) CHECK(bench.render(6.0 + i / 144.0).rects.empty());
   CHECK(bench.renderer.libass_calls() == calls);
-  CHECK_FALSE(bench.render(0.5).rects.empty());  // un retour en arrière rend de nouveau
+  CHECK_FALSE(bench.render(0.5).rects.empty());  // going back renders again
 }
 
 TEST_CASE(
     "Rendu : la montée fait passer les dialogues du bas au-dessus de la barre, pas les panneaux (A24-19)",
     "[render]") {
   Bench bench(kirari::subs::test::reference_script());
-  const float lift = 0.25F;  // un quart de la hauteur : 90 px sur 360
-  // Le dialogue du bas monte en entier, d'environ la part demandée de la hauteur.
+  const float lift = 0.25F;  // a quarter of the height: 90 px out of 360
+  // The bottom dialogue rises whole, by about the requested share of the height.
   const Box low = draw(bench.render(0.5)).covered();
   const SubtitleFrame lifted =
       bench.render_on(0.5, {.width = kScriptWidth, .height = kScriptHeight, .line_lift = lift});
@@ -391,10 +390,10 @@ TEST_CASE(
   const Box high = draw(lifted).covered();
   REQUIRE_FALSE(low.empty());
   REQUIRE_FALSE(high.empty());
-  CHECK(high.y1 <= kScriptHeight - static_cast<int>(lift * kScriptHeight) + 4);  // au-dessus de la barre
+  CHECK(high.y1 <= kScriptHeight - static_cast<int>(lift * kScriptHeight) + 4);  // above the bar
   CHECK(low.y1 - high.y1 > 60);
-  CHECK(low.y1 - low.y0 == high.y1 - high.y0);  // même réplique, déplacée d'un bloc
-  // Le style du haut, le panneau \pos et le \move ne bougent pas.
+  CHECK(low.y1 - low.y0 == high.y1 - high.y0);  // same line, moved as a block
+  // The top style, the \pos sign and the \move do not move.
   for (const double at : {1.5, 2.5, 4.5}) {
     const Box plain = draw(bench.render(at)).covered();
     const Box with_lift =
@@ -404,7 +403,7 @@ TEST_CASE(
     CHECK(plain.y1 == with_lift.y1);
     CHECK(plain.x0 == with_lift.x0);
   }
-  // Hors plage : refusé, comme l'échelle des polices.
+  // Out of range: refused, like the font scale.
   bench.recycle();
   const auto refused = bench.renderer.render(
       bench.track,

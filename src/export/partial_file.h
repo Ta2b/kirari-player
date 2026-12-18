@@ -1,7 +1,7 @@
-// Le fichier temporaire d'un export et le ménage des exports interrompus (P3.88). L'export écrit dans un
-// fichier caché à côté de sa destination, renommé à la fin ; un plantage ou une coupure le laisse derrière
-// lui, et le prochain export dans ce dossier le retire. Le nom donné et le nom reconnu vivent ici ensemble :
-// ils s'étaient séparés, et plus aucun temporaire n'était retiré.
+// An export's temporary file and the cleanup of interrupted exports. The export writes into a hidden file
+// next to its destination, renamed at the end; a crash or a power cut leaves it behind, and the next export
+// in that folder removes it. The given name and the recognized name live here together: they had drifted
+// apart, and no temporary was removed anymore.
 #pragma once
 
 #include <chrono>
@@ -9,16 +9,16 @@
 
 namespace kirari::exporter {
 
-// Un nom neuf dans le dossier de `output` (« .kirari-export-<horloge>-<rang>.partial ») : caché, unique dans
-// le processus, et reconnu par is_partial_file.
+// A new name in `output`'s folder (".kirari-export-<clock>-<rank>.partial"): hidden, unique within the
+// process, and recognized by is_partial_file.
 std::filesystem::path partial_path_for(const std::filesystem::path& output);
 
-// Vrai pour un temporaire d'export : un nom de partial_path_for, ou celui des versions qui écrivaient
-// « <destination>.partial » à côté d'un nom proposé par le lecteur (« [kirari … »).
+// True for an export temporary: a name from partial_path_for, or the one of the versions that wrote
+// "<destination>.partial" next to a name proposed by the player ("[kirari …").
 bool is_partial_file(const std::filesystem::path& path);
 
-// Retire du dossier les temporaires d'export écrits il y a plus de `age` ; rend leur nombre. Un fichier qui
-// n'est pas un temporaire d'export n'est jamais touché.
+// Removes from the folder the export temporaries written more than `age` ago; returns their count. A file
+// that is not an export temporary is never touched.
 int purge_stale_partials(const std::filesystem::path& dir, std::chrono::hours age = std::chrono::hours(24));
 
 }  // namespace kirari::exporter

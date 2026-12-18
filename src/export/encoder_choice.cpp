@@ -1,5 +1,5 @@
-// Choix de l'encodeur d'un export (encoder_choice.h) : les options de chaque famille d'encodeurs FFmpeg
-// pour un codec et une qualité, et leur ordre d'essai selon le GPU du rendu.
+// Choice of an export's encoder (encoder_choice.h): the options of each FFmpeg encoder family for a codec and
+// a quality, and their order of attempts by render GPU.
 #include "export/encoder_choice.h"
 
 #include <array>
@@ -10,7 +10,7 @@
 namespace kirari::exporter {
 namespace {
 
-// --- Familles et quantification ---
+// --- Families and quantization ---
 
 enum class Family : std::uint8_t { Nvenc, Amf, Qsv, VideoToolbox, Vaapi, MediaFoundation, Vulkan };
 
@@ -18,8 +18,8 @@ constexpr std::size_t index(Quality quality) {
   return static_cast<std::size_t>(quality);
 }
 
-// La quantification de chaque qualité, par codec : HEVC et H.264 sur l'échelle 0 à 51, AV1 sur
-// l'échelle de son encodeur (0 à 63 pour NVENC, 0 à 255 pour AMF, VA-API et Vulkan).
+// The quantization of each quality, per codec: HEVC and H.264 on the 0 to 51 scale, AV1 on its encoder's
+// scale (0 to 63 for NVENC, 0 to 255 for AMF, VA-API and Vulkan).
 constexpr std::array<int, kQualityCount> kHevcQp{17, 20, 24};
 constexpr std::array<int, kQualityCount> kH264Qp{17, 20, 23};
 constexpr std::array<int, kQualityCount> kAv1NvencCq{24, 28, 33};
@@ -47,7 +47,7 @@ std::string_view prefix(Codec codec) {
   }
 }
 
-// --- Options de chaque famille ---
+// --- Options of each family ---
 
 std::vector<EncoderOption> nvenc_rate(Codec codec, Quality quality) {
   constexpr std::array<std::string_view, kQualityCount> kPresets{"p6", "p5", "p4"};
@@ -71,8 +71,8 @@ EncoderCandidate nvenc(Codec codec, Quality quality) {
                                      {"bf", "3"},
                                      {"b_ref_mode", "middle"}});
   if (quality == Quality::VeryHigh) c.options.push_back({"multipass", "qres"});
-  // Ada et après : l'anticipation à 3 niveaux, et en HEVC et AV1 le filtre temporel (4 B-frames
-  // au moins) ; Blackwell, en très haute qualité : le réglage UHQ, qui les règle lui-même.
+  // Ada and later: lookahead at 3 levels, and in HEVC and AV1 the temporal filter (at least 4 B-frames);
+  // Blackwell, at very high quality: the UHQ tuning, which sets them itself.
   std::vector<EncoderOption> ada{{"lookahead_level", "3"}};
   if (codec != Codec::H264) ada.insert(ada.end(), {{"bf", "4"}, {"tf_level", "4"}});
   if (codec != Codec::H264 && quality == Quality::VeryHigh) {
@@ -103,14 +103,14 @@ EncoderCandidate qsv(Codec codec, Quality quality) {
 }
 
 EncoderCandidate videotoolbox(Codec codec, Quality quality) {
-  constexpr std::array<int, kQualityCount> kQuality{80, 70, 60};  // sur 100
+  constexpr std::array<int, kQualityCount> kQuality{80, 70, 60};  // out of 100
   constexpr std::array<std::string_view, kQualityCount> kBitrate{"60M", "40M", "25M"};
-  constexpr int kQp2Lambda = 118;  // FF_QP2LAMBDA : global_quality / 118 / 100 = qualité de 0 à 1
+  constexpr int kQp2Lambda = 118;  // FF_QP2LAMBDA: global_quality / 118 / 100 = quality from 0 to 1
   EncoderCandidate c{.name = std::format("{}_videotoolbox", prefix(codec)), .label = "VideoToolbox"};
   c.options = {{"flags", "+qscale"},
                {"global_quality", std::to_string(kQuality[index(quality)] * kQp2Lambda)},
                {"realtime", "0"}};
-  // Un Mac Intel sans qualité constante en HEVC : un débit haut à la place.
+  // An Intel Mac without constant quality in HEVC: a high bitrate instead.
   c.fallback = {{"b", std::string(kBitrate[index(quality)])}};
   return c;
 }
@@ -124,7 +124,7 @@ EncoderCandidate vaapi(Codec codec, Quality quality) {
 }
 
 EncoderCandidate media_foundation(Codec codec, Quality quality) {
-  constexpr std::array<int, kQualityCount> kQuality{90, 80, 70};  // AVEncCommonQuality, sur 100
+  constexpr std::array<int, kQualityCount> kQuality{90, 80, 70};  // AVEncCommonQuality, out of 100
   constexpr std::array<std::string_view, kQualityCount> kBitrate{"60M", "40M", "25M"};
   EncoderCandidate c{.name = std::format("{}_mf", prefix(codec)), .label = "Media Foundation"};
   c.options = {{"hw_encoding", "1"},
@@ -144,22 +144,22 @@ EncoderCandidate vulkan(Codec codec, Quality quality) {
   return c;
 }
 
-// --- Ordre d'essai ---
+// --- Order of attempts ---
 
-// Les familles dans l'ordre d'essai pour un GPU : la sienne d'abord, puis celles de tout GPU.
+// The families in order of attempts for a GPU: its own first, then those of any GPU.
 std::vector<Family> order_for(GpuVendor vendor, bool render_device) {
   using enum Family;
   switch (vendor) {
     case GpuVendor::Nvidia:
       return {Nvenc, Vaapi, MediaFoundation, Vulkan, Qsv, Amf, VideoToolbox};
-    // AMD : Vulkan Video d'abord (AL5, AW5) ; sur l'appareil du rendu il lit ses images sans passer par
-    // l'hôte (export_writer.cpp), là où AMF, VA-API et Media Foundation demandent une relecture 4K par
-    // image. Un pilote sans encodage Vulkan le refuse à l'ouverture : AMF prend la suite.
+    // AMD: Vulkan Video first; on the render device it reads its images without going through the host
+    // (export_writer.cpp), where AMF, VA-API and Media Foundation require a 4K readback per image. A driver
+    // without Vulkan encoding refuses it at opening: AMF takes over.
     case GpuVendor::Amd:
       return {Vulkan, Amf, Vaapi, MediaFoundation, Nvenc, Qsv, VideoToolbox};
-    // Intel : Vulkan Video d'abord quand il encode sur l'appareil du rendu, sans relecture 4K par image comme
-    // sur AMD ; sinon Quick Sync, dont la qualité constante (ICQ) est la référence d'Intel. Un pilote sans
-    // encodage Vulkan (ou sans le 10 bits) le refuse à l'ouverture : Quick Sync prend la suite.
+    // Intel: Vulkan Video first when it encodes on the render device, without a 4K readback per image as on
+    // AMD; otherwise Quick Sync, whose constant quality (ICQ) is Intel's reference. A driver without Vulkan
+    // encoding (or without 10 bits) refuses it at opening: Quick Sync takes over.
     case GpuVendor::Intel:
       if (render_device) return {Vulkan, Qsv, Vaapi, MediaFoundation, Nvenc, Amf, VideoToolbox};
       return {Qsv, Vaapi, MediaFoundation, Vulkan, Nvenc, Amf, VideoToolbox};
@@ -173,7 +173,7 @@ std::vector<Family> order_for(GpuVendor vendor, bool render_device) {
 
 }  // namespace
 
-// --- Candidats et noms ---
+// --- Candidates and names ---
 
 GpuVendor vendor_of(std::uint32_t pci_vendor) {
   switch (pci_vendor) {
@@ -194,7 +194,7 @@ GpuVendor vendor_of(std::uint32_t pci_vendor) {
 std::vector<EncoderCandidate> encoder_candidates(Codec codec, Quality quality, GpuVendor vendor,
                                                  bool render_device) {
   if (codec == Codec::Lossless) {
-    // FFV1 version 3 : découpé en tranches encodées en parallèle, chacune avec sa somme de contrôle.
+    // FFV1 version 3: split into slices encoded in parallel, each with its checksum.
     EncoderCandidate ffv1{.name = "ffv1", .label = "FFV1"};
     ffv1.options = {{"level", "3"},   {"slices", "24"}, {"slicecrc", "1"},
                     {"context", "1"}, {"g", "1"},       {"threads", "auto"}};
@@ -211,10 +211,10 @@ std::vector<EncoderCandidate> encoder_candidates(Codec codec, Quality quality, G
         out.push_back(amf(codec, quality));
         break;
       case Family::Qsv:
-        if (codec != Codec::Av1) out.push_back(qsv(codec, quality));  // échelle ICQ de l'AV1 incertaine
+        if (codec != Codec::Av1) out.push_back(qsv(codec, quality));  // uncertain AV1 ICQ scale
         break;
       case Family::VideoToolbox:
-        if (codec != Codec::Av1) out.push_back(videotoolbox(codec, quality));  // pas d'encodeur AV1 Apple
+        if (codec != Codec::Av1) out.push_back(videotoolbox(codec, quality));  // no Apple AV1 encoder
         break;
       case Family::Vaapi:
         out.push_back(vaapi(codec, quality));
@@ -227,9 +227,8 @@ std::vector<EncoderCandidate> encoder_candidates(Codec codec, Quality quality, G
         break;
     }
   }
-  // P3.86 : sans encodeur matériel, l'AV1 a un dernier recours logiciel, SVT-AV1 (libre de redevances).
-  // Rien de tel en HEVC ni en H.264 : x265 et x264 sont sous GPL, OpenH264 compilé par nous n'a pas la
-  // licence de brevets de Cisco.
+  // Without a hardware encoder, AV1 has a last software resort, SVT-AV1 (royalty-free). Nothing like it in
+  // HEVC or H.264: x265 and x264 are GPL, and an OpenH264 we compile does not have Cisco's patent license.
   if (codec == Codec::Av1) {
     constexpr std::array<int, kQualityCount> kSvtCrf{22, 27, 32};
     constexpr std::array<std::string_view, kQualityCount> kSvtPreset{"6", "8", "10"};

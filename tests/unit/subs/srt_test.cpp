@@ -39,8 +39,8 @@ TEST_CASE("parse_srt : numéros facultatifs, lignes vides en trop, fichier vide"
 }
 
 TEST_CASE("parse_srt : les horodatages délimitent les cues, même sans ligne vide", "[srt]") {
-  // Numéro collé au texte précédent, ligne vide dans un texte, texte numérique :
-  // le démultiplexeur SRT de FFmpeg (lecteur actuel) lit ces fichiers ainsi.
+  // Number stuck to the previous text, blank line in a text, numeric text: FFmpeg's SRT demuxer (current
+  // player) reads these files this way.
   const auto cues = parse_srt(
       "1\n00:00:01,000 --> 00:00:02,000\nA\n"
       "2\n00:00:03,000 --> 00:00:04,000\nB1\n\nB2\n\n"
@@ -50,7 +50,7 @@ TEST_CASE("parse_srt : les horodatages délimitent les cues, même sans ligne vi
   CHECK((*cues)[0].text == "A");
   CHECK((*cues)[1].start_us == 3'000'000);
   CHECK((*cues)[1].text == "B1\nB2");
-  CHECK((*cues)[2].text == "42\n2009");  // un nombre sans horodatage après lui reste du texte
+  CHECK((*cues)[2].text == "42\n2009");  // a number without a timestamp after it stays text
 
   const auto bare = parse_srt("00:00:01,000 --> 00:00:02,000\nA\n00:00:03,000 --> 00:00:04,000\nB\n");
   REQUIRE(bare);
@@ -71,7 +71,7 @@ TEST_CASE("parse_srt : une cue à l'horodatage mal formé est écartée, pas le 
   CHECK(broken->at(1).text == "C");
   REQUIRE(skipped.size() == 1);
   CHECK(skipped.front().find("ligne 6") != std::string::npos);
-  // Une flèche dans un dialogue n'est pas un horodatage.
+  // An arrow in a dialogue is not a timestamp.
   const auto arrow = parse_srt("00:00:01,000 --> 00:00:02,000\nA --> B\n");
   REQUIRE(arrow);
   CHECK(arrow->front().text == "A --> B");
@@ -87,17 +87,17 @@ TEST_CASE("parse_srt : refuse un horodatage hors plage ou mal formé, avec la li
   REQUIRE_FALSE(backwards);
   CHECK(backwards.error().detail.find("fin avant début") != std::string::npos);
 
-  const auto short_millis = parse_srt("00:00:01,5 --> 00:00:02,000\nA\n");  // entier, comme FFmpeg
+  const auto short_millis = parse_srt("00:00:01,5 --> 00:00:02,000\nA\n");  // integer, like FFmpeg
   REQUIRE(short_millis);
   CHECK(short_millis->front().start_us == 1'005'000);
-  CHECK_FALSE(parse_srt("00:00:01,000 -> 00:00:02,000\nA\n"));       // flèche
-  CHECK_FALSE(parse_srt("00:00:01,000 --> 00:00:02,000junk\nA\n"));  // suite collée
+  CHECK_FALSE(parse_srt("00:00:01,000 -> 00:00:02,000\nA\n"));       // arrow
+  CHECK_FALSE(parse_srt("00:00:01,000 --> 00:00:02,000junk\nA\n"));  // sequence stuck together
   CHECK_FALSE(parse_srt("Bonjour\n"));
   CHECK_FALSE(parse_srt("1\n"));
 }
 
-// Audit : des « < » sans « > » avant la fin faisaient chercher le « > » jusqu'au bout pour chacun
-// (quadratique : des minutes pour 1 Mo). Une balise de plus de 256 octets reste du texte.
+// "<" without ">" before the end made the search for ">" go to the end for each one (quadratic: minutes for 1
+// MB). A tag of more than 256 bytes stays text.
 TEST_CASE("srt_text_to_ass : une suite de « < » sans balise reste linéaire", "[srt]") {
   const std::string trap = std::string(400'000, '<') + ">";
   const std::string out = srt_text_to_ass(trap);
@@ -116,7 +116,7 @@ TEST_CASE("srt_text_to_ass : styles, retours à la ligne et blocs ASS", "[srt]")
   CHECK(srt_text_to_ass("<i>pas fermée") == "{\\i1}pas fermée");
 }
 
-// C17-02 : un bloc {…} sans balise est un commentaire pour libass, donc le texte disparaîtrait.
+// A {…} block without a tag is a comment for libass, so the text would disappear.
 TEST_CASE("srt_text_to_ass : les accolades de texte sont échappées, celles des balises ASS passent",
           "[srt]") {
   CHECK(srt_text_to_ass("{Soupir} Bonjour") == "\\{Soupir} Bonjour");
@@ -124,7 +124,7 @@ TEST_CASE("srt_text_to_ass : les accolades de texte sont échappées, celles des
   CHECK(srt_text_to_ass("fin {") == "fin \\{");
 }
 
-// C17-03 : un SRT dont les lignes ne finissent que par '\r' se lit comme les autres.
+// An SRT whose lines only end with '\r' reads like the others.
 TEST_CASE("parse_srt : fins de ligne '\\r' seules et mélangées", "[srt]") {
   for (const char* text :
        {"1\r00:00:01,000 --> 00:00:03,000\rBonjour\rtoi\r\r2\r00:00:04,000 --> 00:00:05,000\rFin\r",
@@ -141,20 +141,20 @@ TEST_CASE("srt_text_to_ass : couleurs et polices, restaurées à la fermeture", 
   CHECK(srt_text_to_ass("<font color=\"#FF8000\">orange</font>") == "{\\c&H0080FF&}orange{\\c}");
   CHECK(srt_text_to_ass("<font color=red>rouge</font>") == "{\\c&H0000FF&}rouge{\\c}");
   CHECK(srt_text_to_ass("<font face='Noto Sans' size=\"20\">x</font>") == "{\\fnNoto Sans\\fs20}x{\\fn\\fs}");
-  // B17-03 : l'échelle HTML 1 à 7 devient des tailles lisibles, au-delà des points bornés.
+  // The HTML scale 1 to 7 becomes readable sizes, beyond that bounded points.
   CHECK(srt_text_to_ass("<font size=\"3\">x</font>") == "{\\fs16}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"5\">x</font>") == "{\\fs24}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"20\">x</font>") == "{\\fs20}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"5px\">x</font>") == "{\\fs5}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"9999\">x</font>") == "{\\fs200}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"+1\">x</font>") == "x");
-  // B17-04 : rien de la valeur ne sort du bloc de balises.
+  // Nothing of the value leaves the tag block.
   CHECK(srt_text_to_ass("<font face=\"a}{\\p1\">x</font>") == "x");
   CHECK(srt_text_to_ass("<font size=\"1}{\\p1\">x</font>") == "x");
-  // Imbrication : la fermeture rend la couleur de la balise englobante.
+  // Nesting: closing returns the enclosing tag's color.
   CHECK(srt_text_to_ass("<font color=\"#0000FF\">b<font color=\"#00FF00\">v</font>b</font>") ==
         "{\\c&HFF0000&}b{\\c&H00FF00&}v{\\c&HFF0000&}b{\\c}");
-  // Couleur illisible : la balise est reconnue, sans effet.
+  // Unreadable color: the tag is recognized, without effect.
   CHECK(srt_text_to_ass("<font color=\"bleu-roi\">x</font>") == "x");
 }
 

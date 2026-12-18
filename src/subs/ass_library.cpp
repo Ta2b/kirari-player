@@ -1,4 +1,4 @@
-// Bibliothèque libass (ass_library.h) : ses messages vers le canal « subs », les polices jointes.
+// libass library (ass_library.h): its messages to the "subs" channel, attached fonts.
 #include "subs/ass_library.h"
 
 #include <array>
@@ -15,7 +15,7 @@
 namespace kirari::subs {
 namespace {
 
-// Niveaux de libass : 0 fatal, 1 erreur, 2 avertissement, 4 info, 6 détail, 7 débogage.
+// libass levels: 0 fatal, 1 error, 2 warning, 4 info, 6 detail, 7 debug.
 spdlog::level::level_enum level_of(int libass_level) {
   if (libass_level <= 1) return spdlog::level::err;
   if (libass_level <= 3) return spdlog::level::warn;
@@ -45,8 +45,8 @@ std::expected<AssLibrary, Refusal> AssLibrary::create() {
   std::unique_ptr<ass_library, Free> library(ass_library_init());
   if (library == nullptr) return std::unexpected(Refusal{RefusalCode::LibassFailed, "ass_library_init"});
   ass_set_message_cb(library.get(), forward_message, log.get());
-  // Polices des sections [Fonts] des scripts : jointes à la lecture, comme mpv
-  // (embeddedfonts=yes par défaut). Sans cela libass les décode puis les jette.
+  // Fonts from the scripts' [Fonts] sections: attached at reading, like mpv (embeddedfonts=yes by default).
+  // Without this libass decodes them then drops them.
   ass_set_extract_fonts(library.get(), 1);
   return AssLibrary(std::move(log), std::move(library));
 }
@@ -56,7 +56,7 @@ std::expected<void, Refusal> AssLibrary::add_font(std::string_view name, std::sp
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
                                    std::format("police jointe « {} » : {} octets", name, data.size())});
   }
-  const std::string terminated(name);  // libass attend une chaîne terminée par zéro
+  const std::string terminated(name);  // libass expects a zero-terminated string
   ass_add_font(library_.get(), terminated.c_str(), reinterpret_cast<const char*>(data.data()),
                static_cast<int>(data.size()));
   log_->debug("police jointe « {} », {} octets", name, data.size());
