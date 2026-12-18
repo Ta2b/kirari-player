@@ -1,7 +1,7 @@
 name: CI
 
 # CI only runs by hand: Actions > CI > Run workflow, on main or on a branch. Nothing of this workflow runs on
-# pull requests, pushes or at night any more (only veille.yml's jobs and release-linux on its `release/linux`
+# pull requests, pushes or at night any more (only watch.yml's jobs and release-linux on its `release/linux`
 # branch remain): a PR went through the whole matrix, then again on the merged commit, and each merge of main
 # into the branch started it again; 37 min each time. A batch of PRs is merged, then CI runs once on main for
 # the whole. Before each tag, a green run on the commit to tag is mandatory: release-guard.yml requires ci.yml
@@ -16,34 +16,34 @@ name: CI
 #   (libFuzzer, without running it). To run before a final release: for a tag without a prerelease suffix, the
 #   release guard requires the "verdict" witness of a complete run on main, without a waiver. The shipped
 #   version (linux-release) is built and tested in release-linux.yml, on the package itself.
-# Parts (coeur, lecteur_linux, windows, cuda inputs, all ticked by default): untick to run only one part. A
+# Parts (core, linux_player, windows, cuda inputs, all ticked by default): untick to run only one part. A
 # partial run is accepted neither for a prerelease nor for a final release by release.yml's guard
-# ("toutes_parties" witness); the quick release (release-rapide.yml) asks for no CI. Caches: ccache (Linux)
+# ("all_parts" witness); the quick release (quick-release.yml) asks for no CI. Caches: ccache (Linux)
 # and sccache (Windows) are restored everywhere and only saved on main: branch runs filled the repository's 10
 # GB quota and evicted everything from it. macOS no longer has a job: its support is set aside for now;
 # release-macos.yml can still be run by hand. Versions and packages: tools/release/versions.env. The run's
 # title gives the scope to whoever reads the list of runs; the release guard does not read it, it reads the
-# toutes_parties input (release-guard.yml).
-run-name: CI${{ inputs.complete && ' (complète)' || '' }}${{ (!inputs.coeur || !inputs.lecteur_linux || !inputs.windows || !inputs.cuda) && ' (partielle)' || '' }}
+# all_parts field of the witness (release-guard.yml).
+run-name: CI${{ inputs.complete && ' (complete)' || '' }}${{ (!inputs.core || !inputs.linux_player || !inputs.windows || !inputs.cuda) && ' (partial)' || '' }}
 on:
   workflow_dispatch:
     inputs:
       complete:
-        description: "Étendue complète (sanitizers sur tout le lecteur, version livrée, Arch, moteurs fusionnés)"
+        description: "Complete scope (sanitizers on the whole player, shipped version, Arch, fused engines)"
         type: boolean
         default: false
       allow_arch_red:
-        description: "Dérogation : un échec des tâches d'Arch ne fait pas échouer le lancement (une étiquette finale la refuse)"
+        description: "Waiver: a failure of the Arch jobs does not fail the run (a final tag refuses it)"
         type: boolean
         default: false
       # The parts to run: all ticked by default; untick some to test only part of the code. The rules always
       # run (2 min). A partial run is never "complete" for a final tag's guard.
-      coeur:
-        description: "Cœur (gcc, clang, sanitizers, GCC d'Arch)"
+      core:
+        description: "Core (gcc, clang, sanitizers, Arch's GCC)"
         type: boolean
         default: true
-      lecteur_linux:
-        description: "Lecteur Linux (lavapipe, clang-tidy, tsan, asan)"
+      linux_player:
+        description: "Linux player (lavapipe, clang-tidy, tsan, asan)"
         type: boolean
         default: true
       windows:
@@ -51,7 +51,7 @@ on:
         type: boolean
         default: true
       cuda:
-        description: "CUDA (Linux et Windows)"
+        description: "CUDA (Linux and Windows)"
         type: boolean
         default: true
 
@@ -82,8 +82,8 @@ jobs:
     uses: ./.github/workflows/rules.yml
 
   core:
-    name: Cœur (${{ matrix.name }})
-    if: inputs.coeur
+    name: Core (${{ matrix.name }})
+    if: inputs.core
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -129,7 +129,7 @@ jobs:
       - run: tools/deps/linux-from-source.sh --core "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
       - run: cmake --preset ${{ matrix.preset }}
       - run: cmake --build --preset ${{ matrix.preset }}
-      - name: Sauver le cache de compilation (main)
+      - name: Save the compilation cache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -137,7 +137,7 @@ jobs:
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: ctest --preset ${{ matrix.preset }} --output-junit "$GITHUB_WORKSPACE/junit.xml"
       # A skipped test does not pass for a success, here either: "core-<job>" ceiling in skip-ceiling.txt.
-      - name: Tests sautés
+      - name: Skipped tests
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" core-${{ matrix.name }}
 
   # The core with Arch's compiler (CachyOS's), in -Werror: a GCC newer than CI's brings warnings nothing else
@@ -145,8 +145,8 @@ jobs:
   # the target: the job fails the run, so the release guard refuses it. Manual waiver: the allow_arch_red
   # input.
   arch:
-    name: Cœur (GCC d'Arch)
-    if: inputs.coeur
+    name: Core (Arch's GCC)
+    if: inputs.core
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: ${{ inputs.allow_arch_red }}
@@ -165,15 +165,15 @@ jobs:
       - run: cmake --preset linux-prefix-core
       - run: cmake --build --preset linux-prefix-core
       - run: ctest --preset linux-prefix-core --output-junit "$GITHUB_WORKSPACE/junit.xml"
-      - name: Tests sautés
+      - name: Skipped tests
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" arch
 
   # The whole player with Arch's compiler: the core alone did not see the warnings Arch's GCC adds in src/app,
   # src/render or src/media, and CachyOS's `cmake --build` failed where CI stayed green. Software Vulkan under
   # Xvfb for the tests. Like the core job: blocks, unless waived. Complete scope only.
   arch-player:
-    name: Lecteur (GCC d'Arch)
-    if: inputs.complete && inputs.lecteur_linux
+    name: Player (Arch's GCC)
+    if: inputs.complete && inputs.linux_player
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     continue-on-error: ${{ inputs.allow_arch_red }}
@@ -215,14 +215,14 @@ jobs:
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" /tmp/deps-src
       - run: cmake --preset linux-prefix
       - run: cmake --build --preset linux-prefix
-      - name: Sauver le cache de compilation (main)
+      - name: Save the compilation cache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: xvfb-run -a ctest --preset linux-prefix -j 3 --output-junit "$GITHUB_WORKSPACE/junit.xml"
-      - name: Tests sautés
+      - name: Skipped tests
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" arch-player
 
   # All modules, player included, under Xvfb with software Vulkan (lavapipe) and the validation layer required
@@ -234,8 +234,8 @@ jobs:
   # lengthen the test job (15 min on all of src/). It only builds the generated files the compiler reads
   # (build-generated.sh), not the player.
   player:
-    name: Lecteur Linux (${{ matrix.name }})
-    if: inputs.lecteur_linux
+    name: Linux player (${{ matrix.name }})
+    if: inputs.linux_player
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # The regular scope runs tsan on the chosen tests and asan on the fuzz targets; the complete one,
@@ -292,7 +292,7 @@ jobs:
         with:
           path: ~/.cache/kirari-release-models
           key: modeles-${{ hashFiles('tools/release/fetch-models.sh') }}
-      - name: Modèles livrés
+      - name: Shipped models
         if: matrix.name == 'lavapipe' && inputs.complete
         run: |
           apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full
@@ -301,7 +301,7 @@ jobs:
           for model in rife/rife_v4.25.onnx rife/rife_v4.22_lite.onnx \
             rife/distil_drba_v2_lite.onnx rife/distil_drba_v2_lite_s05.onnx rife/gmfss_fortuna_union_pair.onnx \
             rife/gmfss_fortuna_union_fusion.onnx temporalfix/temporalfix_s2_v1_op18_fp16.onnx; do
-            test -f "$HOME/kirari/models/$model" || { echo "modèle absent : $model" >&2; exit 1; }
+            test -f "$HOME/kirari/models/$model" || { echo "model missing: $model" >&2; exit 1; }
           done
       - run: cmake --preset ${{ matrix.preset }}
       - if: ${{ !matrix.tidy }}
@@ -311,23 +311,23 @@ jobs:
       - if: matrix.tidy
         run: tools/ci/build-generated.sh build/${{ matrix.preset }}
       - run: ccache -s
-      - name: Sauver le cache de compilation (main)
+      - name: Save the compilation cache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
-      - name: Tests (Vulkan logiciel sous Xvfb)
+      - name: Tests (software Vulkan under Xvfb)
         if: matrix.tests
         run: xvfb-run -a ctest --preset ${{ matrix.test_preset || matrix.preset }} -j 3 --output-junit "$GITHUB_WORKSPACE/junit.xml"
       # A skipped test no longer counts as a success: their number stays under the known ceiling.
-      - name: Tests sautés
+      - name: Skipped tests
         if: matrix.tests
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" ${{ matrix.name }}
       # The Vulkan fused engines (RIFE, DistilDRBA, TemporalFix) against the whole network and, for RIFE,
       # against the float interpreter, on the shipped models, downloaded before configuration. Elsewhere these
       # tests stay hidden, and skipped without a model.
-      - name: Moteurs fusionnés sur les modèles livrés
+      - name: Fused engines on the shipped models
         if: matrix.name == 'lavapipe' && inputs.complete
         run: |
           # Run outside ctest, so outside check-skips.sh: their JUnit report is read here. A skipped case
@@ -338,11 +338,11 @@ jobs:
             "[.rife_fused],[.drba_fused],[.tfix_fused]" -r junit -o "$fused"
           ran="$(grep -c '<testcase' "$fused" || true)"
           skipped="$(grep -c '<skipped' "$fused" || true)"
-          echo "moteurs fusionnés : $ran cas, $skipped sautés"
-          [ "$ran" -ge 3 ] && [ "$skipped" -eq 0 ] || { echo "::error::moteurs fusionnés sautés ou absents ($skipped sautés sur $ran)"; exit 1; }
+          echo "fused engines: $ran cases, $skipped skipped"
+          [ "$ran" -ge 3 ] && [ "$skipped" -eq 0 ] || { echo "::error::fused engines skipped or missing ($skipped skipped out of $ran)"; exit 1; }
       # Outside main, only the files that differ from main and those that include a changed header; on main,
       # all of src/. In three jobs (tidy_shard): a single one took 20 min on main.
-      - name: clang-tidy sur src/
+      - name: clang-tidy on src/
         if: matrix.tidy
         env:
           KIRARI_TIDY_BASE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || '' }}
@@ -390,7 +390,7 @@ jobs:
           # Same image, other ports: the packages whose fingerprint did not change are reused.
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-      - name: vcpkg à la référence du manifeste
+      - name: vcpkg at the manifest's baseline
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path C:\vc | Out-Null
@@ -410,7 +410,7 @@ jobs:
           restore-keys: |
             sccache-windows-ci-${{ steps.runner-image.outputs.image }}-
             sccache-windows-ci-
-      - name: Configuration
+      - name: Configure
         id: configure
         shell: pwsh
         # msvc-dev-cmd sets Visual Studio's vcpkg: ours, at the manifest's reference.
@@ -420,7 +420,7 @@ jobs:
             "-DVCPKG_TARGET_TRIPLET=$env:KIRARI_VCPKG_TRIPLET" "-DVCPKG_HOST_TRIPLET=$env:KIRARI_VCPKG_TRIPLET" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-          if ($LASTEXITCODE -ne 0) { throw "configuration" }
+          if ($LASTEXITCODE -ne 0) { throw "configure" }
       # Saved as soon as vcpkg has installed everything (Configuration succeeded), even if the build then
       # fails; never a partial cache of a cut installation, which the stable key would keep for good. Nothing
       # to save when the exact key has just been restored.
@@ -429,20 +429,20 @@ jobs:
         with:
           path: C:\vc
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      - name: Construction
+      - name: Build
         shell: pwsh
         run: |
           cmake --build --preset windows-ci -- -k 0  # all MSVC errors in one pass
-          if ($LASTEXITCODE -ne 0) { throw "construction" }
+          if ($LASTEXITCODE -ne 0) { throw "build" }
       # The statistics, and the server stopped before its folder goes to the cache.
       - run: sccache --stop-server; exit 0
-      - name: Sauver sccache (main)
+      - name: Save sccache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.sccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
-      - name: Tests sans GPU
+      - name: Tests without a GPU
         shell: pwsh
         run: |
           ctest --preset windows-ci --output-junit "$env:GITHUB_WORKSPACE/junit.xml"
@@ -454,7 +454,7 @@ jobs:
           }
       # The runner has no GPU: the rendering tests skip. A skip does not pass for a success: the list is
       # written to the job summary, and their number does not exceed the ceiling in skip-ceiling.txt.
-      - name: Tests sautés
+      - name: Skipped tests
         if: always() && hashFiles('junit.xml') != ''
         shell: bash
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" windows | tee -a "$GITHUB_STEP_SUMMARY"
@@ -494,7 +494,7 @@ jobs:
           if git diff --name-only "$BASE...HEAD" | grep -E '^(src/|tests/|cmake/|CMakeLists\.txt|CMakePresets\.json|vcpkg\.json|ports/|tools/deps/windows-cuda\.ps1|tools/release/versions\.env|tools/ci/check-hardware-tests\.sh|\.github/workflows/ci\.yml)'; then
             echo "run=true" >>"$GITHUB_OUTPUT"
           else
-            echo "Aucun changement dans les entrées du build Windows CUDA : tâche sautée." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No change in the inputs of the Windows CUDA build: job skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "run=false" >>"$GITHUB_OUTPUT"
           fi
       - id: runner-image
@@ -510,7 +510,7 @@ jobs:
           key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-      - name: vcpkg à la référence du manifeste
+      - name: vcpkg at the manifest's baseline
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
@@ -538,7 +538,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: pwsh tools/deps/windows-cuda.ps1 "$env:RUNNER_TEMP/nvidia"
-      - name: Configuration du backend livré
+      - name: Configure the shipped backend
         if: steps.touched.outputs.run == 'true'
         id: configure
         shell: pwsh
@@ -550,23 +550,23 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_CUDA_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-          if ($LASTEXITCODE -ne 0) { throw "configuration" }
+          if ($LASTEXITCODE -ne 0) { throw "configure" }
       # The ports compiled here (cache missing or evicted) serve the following runs, as in the windows job.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.touched.outputs.run == 'true' && steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:
           path: C:\vc
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      - name: Construction et liaison du backend livré
+      - name: Build and link the shipped backend
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
           cmake --build --preset windows-rtx --target kirari_backend_cuda -- -k 0
-          if ($LASTEXITCODE -ne 0) { throw "construction du backend CUDA livré" }
+          if ($LASTEXITCODE -ne 0) { throw "build of the shipped CUDA backend" }
       # Only what depends on CUDA: the NVIDIA module, native SPAN and their tests. The player and its other
       # tests do not change with KIRARI_WITH_CUDA (no guard in src/app or tests/unit/app): the `windows` job
       # already builds them under MSVC. The "<path>/all" folders are Ninja's per-folder targets.
-      - name: Construction du module NVIDIA et de ses tests
+      - name: Build the NVIDIA module and its tests
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
@@ -577,17 +577,17 @@ jobs:
           }
           # all MSVC and nvcc errors in one pass
           cmake --build --preset windows-rtx --target @targets -- -k 0
-          if ($LASTEXITCODE -ne 0) { throw "construction du module NVIDIA" }
+          if ($LASTEXITCODE -ne 0) { throw "build of the NVIDIA module" }
       - if: steps.touched.outputs.run == 'true'
         run: sccache --stop-server; exit 0
-      - name: Sauver sccache (main)
+      - name: Save sccache (main)
         if: always() && steps.touched.outputs.run == 'true' && github.ref == 'refs/heads/main' && steps.sccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
       # The hardware tests are registered by the configuration, the card has nothing to do with it.
-      - name: Tests matériels enregistrés
+      - name: Registered hardware tests
         if: steps.touched.outputs.run == 'true'
         shell: bash
         run: tools/ci/check-hardware-tests.sh build/windows-rtx
@@ -598,7 +598,7 @@ jobs:
   # or uses an intrinsic missing from Turing broke the package on release day. The backend's tests require an
   # NVIDIA GPU.
   cuda:
-    name: Lecteur Linux (CUDA)
+    name: Linux player (CUDA)
     if: inputs.cuda
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -620,7 +620,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/apt-archives
           key: apt-ci-cuda-${{ hashFiles('tools/release/versions.env') }}
-      - name: Paquets système
+      - name: System packages
         env:
           KIRARI_APT_ARCHIVES: ${{ runner.temp }}/apt-archives
         run: |
@@ -652,7 +652,7 @@ jobs:
           cmake --preset linux-prefix-cuda
           "-DKIRARI_CUDA_ARCHITECTURES=75-real;86-real;89-real;120-real;120-virtual"
       - run: cmake --build --preset linux-prefix-cuda -- -k 0
-      - name: Sauver le cache de compilation (main)
+      - name: Save the compilation cache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -667,11 +667,11 @@ jobs:
       # The pieces of the module that need no card (CUDA refusals, activation zone on a simulated pool, lanes,
       # launch layout): run here, without a driver. A case that touched the card would fail for lack of
       # libcuda.so.1, which would take it out of [sans_gpu].
-      - name: Tests du module sans carte
+      - name: Module tests without a card
         run: build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[sans_gpu]"
       # The CUDA backend, which Linux's clang-tidy job does not compile (its .cpp files; nvcc keeps the .cu
       # files).
-      - name: clang-tidy sur le backend CUDA
+      - name: clang-tidy on the CUDA backend
         env:
           KIRARI_TIDY_ONLY: ^src/gpu/nvidia/
         run: tools/ci/clang-tidy-src.sh build/linux-prefix-cuda
@@ -680,8 +680,8 @@ jobs:
   # each batch, and a clang warning in src/app, render or media only showed up at the next run. Build only,
   # without running it; complete scope.
   clang-player:
-    name: Lecteur (clang-20, libFuzzer)
-    if: inputs.complete && inputs.lecteur_linux
+    name: Player (clang-20, libFuzzer)
+    if: inputs.complete && inputs.linux_player
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
@@ -717,7 +717,7 @@ jobs:
         env:
           CC: gcc-13
           CXX: g++-13
-      - name: Construction (comme la campagne Fuzz)
+      - name: Build (like the fuzz campaign)
         env:
           CC: clang-20
           CXX: clang++-20
@@ -727,7 +727,7 @@ jobs:
           targets="$(python3 -I tools/ci/fuzz-targets.py)"
           cmake --build build/clang-player --target $(printf 'kirari_fuzz_%s ' $targets)
       - run: ccache -s
-      - name: Sauver le cache de compilation (main)
+      - name: Save the compilation cache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -738,25 +738,25 @@ jobs:
   # if no job failed. A final tag (without "-") requires complete=true, ref=main and allow_arch_red=false; a
   # prerelease only requires green.
   verdict:
-    name: Témoin du lancement
+    name: Run witness
     needs: [rules, core, arch, arch-player, clang-player, player, windows, windows-cuda, cuda]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Écrire le témoin
+      - name: Write the witness
         env:
           # Complete only if all parts ran.
-          COMPLETE: ${{ inputs.complete && inputs.coeur && inputs.lecteur_linux && inputs.windows && inputs.cuda }}
+          COMPLETE: ${{ inputs.complete && inputs.core && inputs.linux_player && inputs.windows && inputs.cuda }}
           ALLOW_ARCH_RED: ${{ inputs.allow_arch_red }}
-          TOUTES: ${{ inputs.coeur && inputs.lecteur_linux && inputs.windows && inputs.cuda }}
+          ALL_PARTS: ${{ inputs.core && inputs.linux_player && inputs.windows && inputs.cuda }}
           REF: ${{ github.ref }}
         run: |
           mkdir verdict
-          printf '{"complete": %s, "allow_arch_red": %s, "toutes_parties": %s, "ref": "%s", "sha": "%s"}\n' \
-            "$COMPLETE" "$ALLOW_ARCH_RED" "$TOUTES" "$REF" "$GITHUB_SHA" | tee verdict/ci-verdict.json
+          printf '{"complete": %s, "allow_arch_red": %s, "all_parts": %s, "ref": "%s", "sha": "%s"}\n' \
+            "$COMPLETE" "$ALLOW_ARCH_RED" "$ALL_PARTS" "$REF" "$GITHUB_SHA" | tee verdict/ci-verdict.json
           cat verdict/ci-verdict.json >>"$GITHUB_STEP_SUMMARY"
-          [ "$ALLOW_ARCH_RED" != true ] || echo "::warning::dérogation allow_arch_red : un échec d'Arch n'a pas fait échouer ce lancement"
+          [ "$ALLOW_ARCH_RED" != true ] || echo "::warning::allow_arch_red waiver: an Arch failure did not fail this run"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-verdict

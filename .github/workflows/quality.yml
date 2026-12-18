@@ -1,4 +1,4 @@
-name: Qualité
+name: Quality
 
 # The quality bench of the shipped networks (tools/bench/qualite), without a graphics card: each FP16 graph
 # against its FP32 reference and against the real image, under ONNX Runtime. It fails when a network goes
@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  banc:
-    name: Réseaux contre FP32 (processeur)
+  bench:
+    name: Networks against FP32 (processor)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -27,13 +27,13 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --require-hashes -r tools/ci/requirements/qualite.txt
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg p7zip-full
-      - name: Tests du banc
+      - name: Bench tests
         run: python -I tools/bench/qualite/test_banc.py
-      - name: Tests des outils (portes, seuils, modèles)
+      - name: Tool tests (gates, thresholds, models)
         run: python -I tools/common/test_outils.py
-      - name: Tests des tables pré-réglées Vulkan
+      - name: Vulkan preset table tests
         run: python -I tools/vk/test_presets_from_cache.py
-      - name: Auto-tests des outils (bancs, grade, portes HDR)
+      - name: Tool self-tests (benches, grade, HDR gates)
         # Only petits_gpu ran (rules.yml); the other self-tests ran nowhere.
         run: |
           python -I tools/bench/banc_resume.py --selftest
@@ -46,16 +46,16 @@ jobs:
         with:
           path: ~/.cache/kirari-release-models
           key: modeles-${{ hashFiles('tools/release/fetch-models.sh') }}
-      - name: Banc
-        run: tools/bench/qualite.sh --md "$RUNNER_TEMP/banc-qualite.md" --json "$RUNNER_TEMP/banc-qualite.json"
-      - name: Résumé
+      - name: Bench
+        run: tools/bench/qualite.sh --md "$RUNNER_TEMP/quality-bench.md" --json "$RUNNER_TEMP/quality-bench.json"
+      - name: Summary
         if: always()
-        run: cat "$RUNNER_TEMP/banc-qualite.md" >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat "$RUNNER_TEMP/quality-bench.md" >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: banc-qualite
+          name: quality-bench
           path: |
-            ${{ runner.temp }}/banc-qualite.md
-            ${{ runner.temp }}/banc-qualite.json
+            ${{ runner.temp }}/quality-bench.md
+            ${{ runner.temp }}/quality-bench.json
           if-no-files-found: ignore

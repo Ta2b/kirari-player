@@ -37,7 +37,7 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   std::filesystem::path xdg_cache;
 #if defined(__linux__)
   // The caches folder the session chose, a fact of the system and not an option.
-  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr)  // env: système
+  if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr)  // env: system
     xdg_cache = core::path_from_utf8(xdg);
 #endif
   const DataPlaces places = locate_launch_data(data, place.home, xdg_cache, normal_launch);

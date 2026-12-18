@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Étiquette de la release où joindre le paquet (vide : artefact seulement)"
+        description: "Tag of the release to attach the package to (empty: artifact only)"
         required: false
   workflow_call:
     inputs:
@@ -26,15 +26,15 @@ on:
         type: string
         required: true
       # Quick release (release.yml): light guard, no rules, no tests, no split, no smoke test.
-      sans_tests:
+      skip_tests:
         type: boolean
         default: false
     outputs:
       archive-sha256:
-        description: "SHA-256 de kirari-linux-x64.tar.gz tel que cette construction l'a produit (B51-07)"
+        description: "SHA-256 of kirari-linux-x64.tar.gz as this build produced it"
         value: ${{ jobs.package.outputs.archive-sha256 }}
       appimage-sha256:
-        description: "SHA-256 de kirari-linux-x86_64.AppImage tel que cette construction l'a produit (C51-08)"
+        description: "SHA-256 of kirari-linux-x86_64.AppImage as this build produced it"
         value: ${{ jobs.package.outputs.appimage-sha256 }}
 
 # Releases live in this repository (KIRARI_RELEASE_REPO), written with AJP_RELEASE_TOKEN alone: the workflow
@@ -71,19 +71,19 @@ env:
 
 jobs:
   rules:
-    if: ${{ !inputs.sans_tests }}
+    if: ${{ !inputs.skip_tests }}
     uses: ./.github/workflows/rules.yml
 
   guard:
     uses: ./.github/workflows/release-guard.yml
     with:
       tag: ${{ inputs.tag || '' }}
-      leger: ${{ inputs.sans_tests == true }}
+      light: ${{ inputs.skip_tests == true }}
 
   package:
-    name: Lecteur Linux (x64)
+    name: Linux player (x64)
     needs: [rules, guard]
-    if: ${{ !cancelled() && (needs.rules.result == 'success' || (inputs.sans_tests && needs.rules.result == 'skipped')) && needs.guard.result == 'success' }}
+    if: ${{ !cancelled() && (needs.rules.result == 'success' || (inputs.skip_tests && needs.rules.result == 'skipped')) && needs.guard.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -91,25 +91,25 @@ jobs:
       appimage-sha256: ${{ steps.appimage.outputs.sha }}
     steps:
       # The write token is missing: fail here, not after forty minutes of building.
-      - name: Jeton de publication
+      - name: Publishing token
         if: inputs.tag != ''
         env:
           RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication"; exit 1; }'
+        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN missing: nothing published"; exit 1; }'
       # The repository token does not stay in .git/config, where any third-party code built afterwards would
       # read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # In the background (2 min): space is only used by the build, much further on.
-      - name: Place sur le disque
+      - name: Disk space
         run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
       - id: apt-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/apt-archives
           key: apt-release-linux-${{ hashFiles('tools/release/versions.env') }}
-      - name: Paquets système
+      - name: System packages
         env:
           KIRARI_APT_ARCHIVES: ${{ runner.temp }}/apt-archives
         run: |
@@ -140,56 +140,56 @@ jobs:
       # The CUDA toolkit for building the module (nvcc, static cudart): it does not leave the runner.
       - name: CUDA
         run: tools/deps/linux-cuda.sh "$RUNNER_TEMP/nvidia"
-      - name: Paquet
+      - name: Package
         env:
           # Quick release: the tests are not compiled.
-          KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
+          KIRARI_BUILD_TESTS: ${{ inputs.skip_tests && 'OFF' || '' }}
         run: |
           [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
           tools/release/package-linux.sh "$RUNNER_TEMP/package"
           ccache -s
-      - name: Sauver ccache
+      - name: Save ccache
         if: always() && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
-      - name: Sauver les paquets système
+      - name: Save the system packages
         if: always() && steps.apt-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/apt-archives
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
-      # What "publier" finds again in the release before signing: the SHA-256 of the archive as built here.
-      - name: Empreinte de l'archive
+      # What "publish" finds again in the release before signing: the SHA-256 of the archive as built here.
+      - name: Archive checksum
         id: sums
         run: echo "archive=$(sha256sum "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       # The tests of the package's own build (linux-release test preset), rendering included under software
       # Vulkan and Xvfb (FMA contraction, an assert with a side effect, undefined behaviour revealed by LTO):
       # a failure stops everything before the artifact and the release, prereleases included. Validation layer
       # off; a skipped test does not pass for a success ("linux-release" ceiling in skip-ceiling.txt).
-      - name: Tests (Vulkan logiciel sous Xvfb)
-        if: ${{ !inputs.sans_tests }}
+      - name: Tests (software Vulkan under Xvfb)
+        if: ${{ !inputs.skip_tests }}
         env:
           KIRARI_TEST_VULKAN_VALIDATION: "off"
         run: xvfb-run -a ctest --preset linux-release -j 3 --output-junit "$GITHUB_WORKSPACE/junit.xml"
-      - name: Tests sautés
-        if: ${{ !inputs.sans_tests }}
+      - name: Skipped tests
+        if: ${{ !inputs.skip_tests }}
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" linux-release
       # The shipped models go through the fused path's split (RIFE 4.25, 4.22 lite, DistilDRBA and its half
       # flow, GMFSS Fortuna Union, the GMFlow of its pair and TemporalFix s1 to s3): a graph the split no
       # longer recognises stops the release instead of slowing the user down. A skip counts as a failure.
-      - name: Découpe des modèles livrés
-        if: env.KIRARI_TAG != '' && !inputs.sans_tests
+      - name: Split of the shipped models
+        if: env.KIRARI_TAG != '' && !inputs.skip_tests
         run: |
           models="$RUNNER_TEMP/package/kirari-linux-x64/models/rife"
           for f in rife_v4.25.onnx rife_v4.22_lite.onnx distil_drba_v2_lite.onnx \
             distil_drba_v2_lite_s05.onnx gmfss_fortuna_union_pair.onnx gmfss_fortuna_union_fusion.onnx; do
-            [ -f "$models/$f" ] || { echo "::error::modèle livré absent : $f"; exit 1; }
+            [ -f "$models/$f" ] || { echo "::error::shipped model missing: $f"; exit 1; }
           done
           tfix="$RUNNER_TEMP/package/kirari-linux-x64/models/temporalfix"
           for f in temporalfix_s1_v1.1_op18_fp16.onnx temporalfix_s2_v1_op18_fp16.onnx temporalfix_s3_v1_op18_fp16.onnx; do
-            [ -f "$tfix/$f" ] || { echo "::error::modèle livré absent : temporalfix/$f"; exit 1; }
+            [ -f "$tfix/$f" ] || { echo "::error::shipped model missing: temporalfix/$f"; exit 1; }
           done
           cmake --preset linux-release -DKIRARI_RIFE_MODEL_DIR="$models" -DKIRARI_DRBA_MODEL_DIR="$models" \
             -DKIRARI_TFIX_MODEL_DIR="$tfix"
@@ -200,33 +200,33 @@ jobs:
             --output-junit "$RUNNER_TEMP/models-junit.xml"
           ran="$(grep -c '<testcase' "$RUNNER_TEMP/models-junit.xml" || true)"
           skipped="$(grep -c '<skipped' "$RUNNER_TEMP/models-junit.xml" || true)"
-          [ "$ran" -ge 6 ] && [ "$skipped" -eq 0 ] || { echo "::error::tests de découpe incomplets ($ran sélectionnés, $skipped sautés, au moins 6 attendus)"; exit 1; }
+          [ "$ran" -ge 6 ] && [ "$skipped" -eq 0 ] || { echo "::error::split tests incomplete ($ran selected, $skipped skipped, at least 6 expected)"; exit 1; }
       # The same player in a single file (tools/release/appimage.sh): to make executable and run.
       - name: AppImage
         id: appimage
         run: |
           tools/release/appimage.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage"
           (cd "$RUNNER_TEMP/package" && sha256sum kirari-linux-x86_64.AppImage >> SHA256SUMS)
-          # What "publier" finds again in the release before signing it in the manifest.
+          # What "publish" finds again in the release before signing it in the manifest.
           echo "sha=$(sha256sum "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       # The package launched as the user will receive it: extracted into a clean folder, its libraries found
       # (CUDA module included), the player that answers then plays a clip in software Vulkan up to a snapshot,
       # the AppImage likewise, then the package's SPAN Performance on the Vulkan engine (64 × 64, about a
       # minute). A failure stops everything before the release.
-      - name: Fumée du paquet
-        if: ${{ !inputs.sans_tests }}
+      - name: Package smoke test
+        if: ${{ !inputs.skip_tests }}
         run: |
           source tools/release/versions.env
           sudo apt-get install -y -qq $APT_TESTS ffmpeg
           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage"
-      - name: Inventaire de production (release rapide)
-        if: ${{ inputs.sans_tests }}
+      - name: Production inventory (quick release)
+        if: ${{ inputs.skip_tests }}
         run: |
           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" --inventory-only
       # The account's artifact storage quota may be full: the package is built anyway.
-      - name: Artefact
+      - name: Artifact
         if: env.KIRARI_TAG == ''
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -239,9 +239,9 @@ jobs:
             ${{ runner.temp }}/package/SHA256SUMS
           compression-level: 0
       # Attached to the tag's release, created as a prerelease if it does not exist. It stays a prerelease:
-      # only release.yml's "publier" job makes it a final release and "latest", once the three platforms and
+      # only release.yml's "publish" job makes it a final release and "latest", once the three platforms and
       # the signed manifest are attached.
-      - name: Joindre à la release
+      - name: Attach to the release
         if: env.KIRARI_TAG != ''
         env:
           # The releases repository (KIRARI_RELEASE_REPO, versions.env; public, the player reads its updates

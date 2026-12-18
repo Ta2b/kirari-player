@@ -92,7 +92,7 @@ def main():
             if dep not in mods:
                 continue
             if state.get(dep) == 1:
-                errors.append("cycle : " + " → ".join(stack[stack.index(dep):] + [dep]))
+                errors.append("cycle: " + " → ".join(stack[stack.index(dep):] + [dep]))
             elif dep not in state:
                 visit(dep, stack + [dep])
         state[name] = 2
@@ -136,17 +136,17 @@ def main():
                 used.add(dep)
                 same_dir = mods[dep]["dir"] == mod["dir"]
                 if dep not in visible and not same_dir:
-                    errors.append(f"{os.path.relpath(path, ROOT)} inclut {inc} : kirari::{dep} non déclaré")
+                    errors.append(f"{os.path.relpath(path, ROOT)} includes {inc}: kirari::{dep} not declared")
         used_dirs = {mods[d]["dir"] for d in used}
         for dep in mod["deps"]:
             if dep in mods and dep not in used and mods[dep]["dir"] not in used_dirs:
-                errors.append(f"kirari::{name} déclare kirari::{dep} sans en inclure un en-tête")
+                errors.append(f"kirari::{name} declares kirari::{dep} without including one of its headers")
     for line in errors:
         print(line)
     if errors:
-        print("::error::graphe des modules : corriger les DEPS de kirari_add_module (tools/ci/check-module-graph.py)")
+        print("::error::module graph: fix the DEPS of kirari_add_module (tools/ci/check-module-graph.py)")
         return 1
-    print(f"graphe des modules : {len(mods)} modules, sans cycle")
+    print(f"module graph: {len(mods)} modules, no cycle")
     return 0
 
 

@@ -9,7 +9,7 @@
 # The file (16 MB) stays in the cache: a second call does not download it again.
 set -euo pipefail
 
-DEST="${1:?dossier de destination}"
+DEST="${1:?destination folder}"
 CACHE="${2:-${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-fonts}"
 if command -v sha256sum >/dev/null; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
 mkdir -p "$DEST" "$CACHE"
@@ -21,8 +21,8 @@ SHA=68a3fc98800b2a27b371f2fb79991daf3633bd89309d4ffaa6946fd587f375b5
 ok() { echo "$SHA  $1" | "${SHA256[@]}" -c --status -; }
 if ! [ -f "$CACHE/$NAME" ] || ! ok "$CACHE/$NAME"; then
   curl -fsSL --retry 4 -o "$CACHE/$NAME.part" "$URL"
-  ok "$CACHE/$NAME.part" || { echo "SHA-256 inattendu : $NAME" >&2; rm -f "$CACHE/$NAME.part"; exit 1; }
+  ok "$CACHE/$NAME.part" || { echo "unexpected SHA-256: $NAME" >&2; rm -f "$CACHE/$NAME.part"; exit 1; }
   mv "$CACHE/$NAME.part" "$CACHE/$NAME"
 fi
 cp "$CACHE/$NAME" "$DEST/$NAME"
-echo "police CJK de repli : $DEST/$NAME"
+echo "fallback CJK font: $DEST/$NAME"

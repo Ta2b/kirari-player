@@ -2,7 +2,7 @@
 <!-- What the PR changes and why, in two or three sentences. -->
 
 ## Measurement before / after
-<!-- Required when src/gpu or src/kernels changes (tools/ci/check-pr-mesure.sh reads the commit messages):
+<!-- Required when src/gpu or src/kernels changes (tools/ci/check-pr-measurement.sh reads the commit messages):
      tools/bench/pr_bench.sh (ABBA under nsys), nsys or ncu, on a clip from tools/bench/clips.toml; card, driver,
      settings. -->
 

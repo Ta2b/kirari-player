@@ -10,13 +10,13 @@ backend="$root/src/gpu/vulkan/backend"
 presets="$backend/tune/presets.cpp"
 lowering="$(sed -n 's/.*kLoweringVersion = \([0-9]*\);.*/\1/p' "$backend/net/lower.h")"
 candidates="$(sed -n 's/.*kCandidateSet = "\([^"]*\)".*/\1/p' "$backend/tune/autotune.cpp")"
-[ -n "$lowering" ] && [ -n "$candidates" ] || { echo "::error::version d'abaissement ou des candidats introuvable"; exit 1; }
+[ -n "$lowering" ] && [ -n "$candidates" ] || { echo "::error::lowering or candidates version not found"; exit 1; }
 # Spaces and line breaks removed: clang-format splits a table's initialisation over several lines. "m8" and
 # "q12": the same version on a device with 8 × 16 × 16 tiles or without matrices (candidate_set).
 current="$(tr -d ' \n' < "$presets" | grep -oE "\.candidates=\"$candidates(m8|q12)?\",\.lowering=$lowering," | wc -l || true)"
 if [ "$current" -eq 0 ]; then
-  echo "::error::aucune table Vulkan relevée sous l'abaissement $lowering et les candidats $candidates" \
-       "(tools/vk/presets_from_cache.py) : une étiquette finale en exige une"
+  echo "::error::no Vulkan table collected under lowering $lowering and candidates $candidates" \
+       "(tools/vk/presets_from_cache.py): a final tag requires one"
   exit 1
 fi
-echo "tables Vulkan : $current table(s) sous l'abaissement $lowering, candidats $candidates"
+echo "Vulkan tables: $current table(s) under lowering $lowering, candidates $candidates"

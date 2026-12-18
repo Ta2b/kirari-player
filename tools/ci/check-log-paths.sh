@@ -18,8 +18,8 @@ hits="$(git ls-files -z -- 'src/*.cpp' | xargs -0 perl -0777 -ne '
 count=0
 [[ -n "$hits" ]] && count="$(printf '%s\n' "$hits" | wc -l)"
 if ((count > kMax)); then
-  echo "journal : $count appels écrivent un chemin complet, $kMax au plus ; journaliser filename() (A39-03)" >&2
+  echo "log: $count calls write a full path, at most $kMax; log filename()" >&2
   printf '%s\n' "$hits" >&2
   exit 1
 fi
-echo "journal : $count appels avec un chemin complet (au plus $kMax)"
+echo "log: $count calls with a full path (at most $kMax)"

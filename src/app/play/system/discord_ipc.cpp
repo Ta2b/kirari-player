@@ -157,7 +157,7 @@ std::vector<std::filesystem::path> discord_ipc_paths() {
 #ifdef _WIN32
   return discord_ipc_paths({});
 #else
-  const char* runtime = std::getenv("XDG_RUNTIME_DIR");  // env: système
+  const char* runtime = std::getenv("XDG_RUNTIME_DIR");  // env: system
   return discord_ipc_paths(runtime != nullptr && *runtime != '\0' ? std::filesystem::path(runtime) : "/tmp");
 #endif
 }

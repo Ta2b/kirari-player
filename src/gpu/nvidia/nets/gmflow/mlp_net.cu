@@ -188,7 +188,7 @@ class Net final : public GmflowMlpNet {
         !sent(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device), error))
       return false;
     // Only the shape measured on Ada and whose every split can group the slices by two.
-    const char* ab = std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS");  // env: banc
+    const char* ab = std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS");  // env: bench
     paired_ = major == 8 && minor == 9 && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0 &&
               (ab == nullptr || std::strcmp(ab, "0") != 0);
     const int smem = paired_ ? gm::Block<4>::kWideSmemBytes
@@ -213,7 +213,7 @@ class Net final : public GmflowMlpNet {
 
   bool prepare_compact(std::string& error) {
     if (!compact_shape()) return true;
-    const char* const compact = std::getenv("KIRARI_AB_GMFLOW_MLP_COMPACT96");  // env: banc
+    const char* const compact = std::getenv("KIRARI_AB_GMFLOW_MLP_COMPACT96");  // env: bench
     if (compact != nullptr && std::strcmp(compact, "0") == 0) return true;
     const auto configured = cudaFuncSetAttribute(
         gm::mlp_compact96, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxShared);
@@ -229,7 +229,7 @@ class Net final : public GmflowMlpNet {
     const bool strict_quarter =
         !fast_ && paired_ && sms_ == 60 && hidden_ == gm::kCompactHidden && max_tokens_ == 4 * 72 * 120;
     if ((!compact_shape() && !strict_quarter) || layers_.size() != kLastFastScaleLayer + 1) return true;
-    const char* const enabled = std::getenv("KIRARI_AB_GMFLOW_MLP_STRICT64");  // env: banc
+    const char* const enabled = std::getenv("KIRARI_AB_GMFLOW_MLP_STRICT64");  // env: bench
     if (enabled != nullptr && std::strcmp(enabled, "0") == 0) return true;
     const auto configured =
         cudaFuncSetAttribute(gm::mlp_compact_strict64, cudaFuncAttributePreferredSharedMemoryCarveout,

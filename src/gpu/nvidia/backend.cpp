@@ -152,8 +152,8 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
   // Two bench trials, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
-  const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: banc
-  const char* const pan_once = std::getenv("KIRARI_AB_WARP_PAN_ONCE");      // env: banc
+  const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: bench
+  const char* const pan_once = std::getenv("KIRARI_AB_WARP_PAN_ONCE");      // env: bench
   backend->ordered_reductions_ = ordered != nullptr && std::string_view(ordered) == "1";
   backend->warp_pan_once_ = pan_once != nullptr && std::string_view(pan_once) == "1";
   int count = 0;

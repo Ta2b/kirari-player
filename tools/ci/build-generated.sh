@@ -7,7 +7,7 @@
 set -euo pipefail
 
 build=${1:?dossier de build attendu}
-[[ -f "$build/build.ninja" ]] || { echo "$build/build.ninja absent (générateur Ninja attendu)" >&2; exit 2; }
+[[ -f "$build/build.ninja" ]] || { echo "$build/build.ninja missing (Ninja generator expected)" >&2; exit 2; }
 
 # The outputs of all the rules of the graph, except objects and links: what the command rules
 # (add_custom_command) produce and the sources include.
@@ -15,6 +15,6 @@ list=$(mktemp)
 trap 'rm -f "$list"' EXIT
 ninja -C "$build" -t targets all | cut -d: -f1 \
   | grep -E '\.(h|hpp|inc|glsl|c|cpp)$' | grep -vE '(^|/)CMakeFiles/' > "$list" || true
-echo "fichiers générés : $(wc -l < "$list")"
+echo "generated files: $(wc -l < "$list")"
 [[ -s "$list" ]] || exit 0
 xargs -r ninja -C "$build" < "$list"

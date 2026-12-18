@@ -23,7 +23,7 @@ APPDIR="$WORK/Kirari.AppDir"
 mkdir -p "$APPDIR/usr/lib/kirari"
 tar -xzf "$ARCHIVE" -C "$WORK"
 STAGE="$WORK/kirari-linux-x64"
-[ -x "$STAGE/kirari" ] || { echo "$ARCHIVE : pas de kirari exécutable à la racine" >&2; exit 1; }
+[ -x "$STAGE/kirari" ] || { echo "$ARCHIVE: no kirari executable at the root" >&2; exit 1; }
 python3 "$HERE/check-production-package.py" --stage "$STAGE" linux
 cp -a "$STAGE"/. "$APPDIR/usr/lib/kirari/"
 
@@ -53,12 +53,12 @@ TOOL="$WORK/appimagetool"
 curl -fsSL --proto =https --retry 5 --retry-delay 5 -o "$TOOL" \
   "https://github.com/AppImage/appimagetool/releases/download/$TOOL_VERSION/appimagetool-x86_64.AppImage"
 # A release tag can be modified: the tool is only run if it has the pinned hash.
-echo "$TOOL_SHA256  $TOOL" | sha256sum -c --quiet - || { echo "appimagetool : SHA-256 inattendu" >&2; exit 1; }
+echo "$TOOL_SHA256  $TOOL" | sha256sum -c --quiet - || { echo "appimagetool: unexpected SHA-256" >&2; exit 1; }
 chmod +x "$TOOL"
 # The runtime is pinned too: without --runtime-file, appimagetool downloads it itself, without checking it.
 RUNTIME="$WORK/runtime-x86_64"
 curl -fsSL --proto =https --retry 5 --retry-delay 5 -o "$RUNTIME" "$APPIMAGE_RUNTIME_URL"
-echo "$APPIMAGE_RUNTIME_SHA256  $RUNTIME" | sha256sum -c --quiet - || { echo "runtime AppImage : SHA-256 inattendu" >&2; exit 1; }
+echo "$APPIMAGE_RUNTIME_SHA256  $RUNTIME" | sha256sum -c --quiet - || { echo "AppImage runtime: unexpected SHA-256" >&2; exit 1; }
 # Without FUSE (CI machine): the tool extracts itself before running.
 ARCH=x86_64 "$TOOL" --appimage-extract-and-run --no-appstream --runtime-file "$RUNTIME" "$APPDIR" "$OUT"
 chmod +x "$OUT"

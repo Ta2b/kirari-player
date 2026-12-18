@@ -25,18 +25,18 @@ only=$(mktemp)
 trap 'rm -f "$list" "$only"' EXIT
 if [[ -n "${KIRARI_TIDY_BASE:-}" ]] && git diff --name-only --diff-filter=d "$KIRARI_TIDY_BASE...HEAD" > "$only" 2>/dev/null; then
   if grep -qE '^\.clang-tidy$|^CMakeLists\.txt$|^cmake/|^CMakePresets\.json$' "$only"; then
-    echo "clang-tidy : règles ou CMake racine changés, tout src/"
+    echo "clang-tidy: rules or root CMake changed, all of src/"
     : > "$only"
   else
     git ls-files -z -- 'src/*.h' 'src/*.hpp' 'src/*.inc' 'src/*.cuh' 'src/*.cpp' \
       | python3 "$root/tools/ci/tidy-includers.py" "$root" "$only" > "$only.cpp"
     mv "$only.cpp" "$only"
-    echo "clang-tidy : $(wc -l < "$only") fichiers changés ou qui incluent un en-tête changé depuis $KIRARI_TIDY_BASE"
-    [[ -s "$only" ]] || { echo "clang-tidy : rien à analyser"; exit 0; }
+    echo "clang-tidy: $(wc -l < "$only") files changed or including a header changed since $KIRARI_TIDY_BASE"
+    [[ -s "$only" ]] || { echo "clang-tidy: nothing to analyse"; exit 0; }
   fi
 else
   # The difference cannot be computed (shallow clone, missing reference): all of src/, and it is said.
-  [[ -z "${KIRARI_TIDY_BASE:-}" ]] || echo "clang-tidy : ${KIRARI_TIDY_BASE}...HEAD introuvable (clone superficiel ?), tout src/" >&2
+  [[ -z "${KIRARI_TIDY_BASE:-}" ]] || echo "clang-tidy: ${KIRARI_TIDY_BASE}...HEAD not found (shallow clone?), all of src/" >&2
   : > "$only"
 fi
 git ls-files -z -- 'src/*.cpp' | python3 -c '
@@ -59,9 +59,9 @@ if shard:
 skipped = [f for f in tracked if f not in compiled]
 with open(out, "wb") as o:
     o.write(b"".join(f.encode() + b"\0" for f in tracked if f in compiled))
-print(f"clang-tidy : {len(tracked) - len(skipped)} fichiers, {len(skipped)} hors de cette configuration")
+print(f"clang-tidy: {len(tracked) - len(skipped)} files, {len(skipped)} outside this configuration")
 for f in skipped:
-    print(f"  ignoré : {f}")
+    print(f"  ignored: {f}")
 ' "$root" "$build/compile_commands.json" "$list" "$only"
 
 # A Homebrew clang-tidy does not know Xcode's SDK: without it, <cstddef> is missing and each declaration is

@@ -24,7 +24,7 @@ export XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/share"
 python3 "$here/check-production-package.py" --archive "$archive" linux
 tar -xzf "$archive" -C "$work"
 root="$work/kirari-linux-x64"
-[ -x "$root/kirari" ] || { echo "::error::$archive : pas de kirari exécutable dans kirari-linux-x64/" >&2; exit 1; }
+[ -x "$root/kirari" ] || { echo "::error::$archive: no kirari executable in kirari-linux-x64/" >&2; exit 1; }
 if [ -n "$appimage" ]; then
   appimage="$(realpath "$appimage")"
   chmod +x "$appimage"
@@ -36,18 +36,18 @@ fi
 # 1. No missing dependency, for the player and its two modules. The CUDA module links libcuda.so.1, which the
 #    NVIDIA driver installs and the runner does not have: it alone is allowed to be missing.
 for bin in "$root/kirari" "$root/kirari_backend_vulkan.so" "$root/kirari_backend_cuda.so"; do
-  [ -e "$bin" ] || { echo "::error::$(basename "$bin") absent du paquet" >&2; exit 1; }
+  [ -e "$bin" ] || { echo "::error::$(basename "$bin") missing from the package" >&2; exit 1; }
   if missing="$(ldd "$bin" 2>&1 | grep 'not found' | grep -v '^[[:space:]]*libcuda\.so\.1 ')"; then
-    echo "::error::$(basename "$bin") : bibliothèque introuvable depuis le paquet extrait :" >&2
+    echo "::error::$(basename "$bin"): library not found from the extracted package:" >&2
     echo "$missing" >&2
     exit 1
   fi
 done
-echo "dépendances : toutes trouvées"
+echo "dependencies: all found"
 
 # 2. The player starts.
-"$root/kirari" --help >/dev/null || { echo "::error::kirari --help échoue" >&2; exit 1; }
-echo "kirari --help : ok"
+"$root/kirari" --help >/dev/null || { echo "::error::kirari --help fails" >&2; exit 1; }
+echo "kirari --help: ok"
 
 # 3. A clip, played in software Vulkan up to a snapshot.
 snapshot() {  # clip launcher…: clean data folder, snapshot at 3 s
@@ -55,28 +55,28 @@ snapshot() {  # clip launcher…: clean data folder, snapshot at 3 s
   shift
   rm -rf "$shot" "$work/data"
   xvfb-run -a "$@" --software-gpu --mute --data-dir="$work/data" --snapshot="$shot" --snapshot-at=3 "$clip"
-  [ -s "$shot" ] || { echo "::error::instantané absent ou vide" >&2; exit 1; }
+  [ -s "$shot" ] || { echo "::error::snapshot missing or empty" >&2; exit 1; }
 }
 if command -v ffmpeg >/dev/null && command -v xvfb-run >/dev/null; then
   ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -t 6 -c:v libx264 -pix_fmt yuv420p "$work/clip.mkv"
   snapshot "$work/clip.mkv" "$root/kirari" --no-upscale
-  echo "lecture et instantané : ok"
+  echo "playback and snapshot: ok"
   # 4. SPAN Performance on the Vulkan engine, without interpolation (only the network is built).
   span=2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16
   ffmpeg -loglevel error -f lavfi -i testsrc2=size=64x64:rate=24 -t 6 -c:v libx264 -pix_fmt yuv420p "$work/petit.mkv"
   snapshot "$work/petit.mkv" "$root/kirari" --rife=0 --model="$span.onnx"
   if ! grep -q "SPAN ×2 · $span .*· vulkan" "$work/data/kirari.log"; then
-    echo "::error::SPAN Performance n'a pas tourné sur le moteur Vulkan (journal du lecteur ci-dessous)" >&2
+    echo "::error::SPAN Performance did not run on the Vulkan engine (player log below)" >&2
     tail -n 40 "$work/data/kirari.log" >&2
     exit 1
   fi
-  echo "SPAN Performance sur Vulkan : ok"
+  echo "SPAN Performance on Vulkan: ok"
   if [ -n "$appimage" ]; then
     chmod +x "$appimage"
     snapshot "$work/clip.mkv" "$appimage" --appimage-extract-and-run --no-upscale
-    echo "AppImage : ok"
+    echo "AppImage: ok"
   fi
 else
-  echo "::warning::ffmpeg ou xvfb-run absent : lecture et instantané sautés"
+  echo "::warning::ffmpeg or xvfb-run missing: playback and snapshot skipped"
 fi
-echo "$archive : paquet lancé avec succès"
+echo "$archive: package launched successfully"

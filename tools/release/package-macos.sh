@@ -11,7 +11,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$(mkdir -p "${1:-$ROOT/build/package}" && cd "${1:-$ROOT/build/package}" && pwd)"
-: "${KIRARI_DEPS_PREFIX:?KIRARI_DEPS_PREFIX : le préfixe des dépendances}"
+: "${KIRARI_DEPS_PREFIX:?KIRARI_DEPS_PREFIX: the dependency prefix}"
 BREW="$(brew --prefix)"
 brew install --quiet dylibbundler
 
@@ -156,4 +156,4 @@ if [[ -n "${AJP_MACOS_IDENTITY:-}" ]]; then
   fi
 fi
 (cd "$OUT" && shasum -a 256 kirari-macos-arm64.dmg > kirari-macos-arm64.dmg.sha256)
-echo "Paquet : $OUT/kirari-macos-arm64.zip et kirari-macos-arm64.dmg"
+echo "Package: $OUT/kirari-macos-arm64.zip and kirari-macos-arm64.dmg"

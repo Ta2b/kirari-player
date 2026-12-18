@@ -83,13 +83,13 @@ def main():
         if latest and version_key(latest) > version_key(ref):
             rows.append(f"| {name} (linux-from-source.sh) | {ref} | {latest} |")
     if not rows:
-        print("Aucune dépendance en retard.")
+        print("No outdated dependency.")
         return 0
-    print("| Dépendance | Ici | Dernière |\n|---|---|---|")
+    print("| Dependency | Here | Latest |\n|---|---|---|")
     print("\n".join(rows))
     if bump and baseline != master:
         manifest_path.write_text(manifest_path.read_text().replace(baseline, master))
-        print(f"\nBaseline de vcpkg : {baseline[:12]} → {master[:12]}.")
+        print(f"\nvcpkg baseline: {baseline[:12]} → {master[:12]}.")
     return 1
 
 

@@ -59,7 +59,7 @@ def write(args):
         "skipped_names": skipped,
     }
     Path(args.out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{args.out} : {total} cas, {failed} échecs, {len(skipped)} sautés, carte « {report['gpu'] or 'inconnue'} »")
+    print(f"{args.out}: {total} cases, {failed} failures, {len(skipped)} skipped, card \"{report['gpu'] or 'unknown'}\"")
     return 0
 
 
@@ -68,32 +68,32 @@ def ceiling(platform):
         match = re.match(rf"^{platform}\s+(\d+)\s*(#.*)?$", line)
         if match:
             return int(match.group(1))
-    sys.exit(f"hardware_report : aucun plafond pour « {platform} » dans {CEILINGS}")
+    sys.exit(f"hardware_report: no ceiling for \"{platform}\" in {CEILINGS}")
 
 
 def check(args):
     report = json.loads(Path(args.report).read_text(encoding="utf-8"))
     problems = []
     if report.get("platform") != args.platform:
-        problems.append(f"rapport d'une autre plateforme ({report.get('platform')})")
+        problems.append(f"report from another platform ({report.get('platform')})")
     if report.get("commit") != args.sha:
-        problems.append(f"rapport du commit {report.get('commit')}, pas de {args.sha}")
+        problems.append(f"report from commit {report.get('commit')}, not {args.sha}")
     if report.get("dirty"):
-        problems.append("arbre modifié au moment du lancement")
+        problems.append("tree modified at launch time")
     if not report.get("gpu"):
-        problems.append("aucune carte NVIDIA relevée (nvidia-smi)")
+        problems.append("no NVIDIA card recorded (nvidia-smi)")
     if report.get("total", 0) < 1:
-        problems.append("aucun test joué")
+        problems.append("no test run")
     if report.get("failed", 1) != 0:
-        problems.append(f"{report.get('failed')} tests échoués")
+        problems.append(f"{report.get('failed')} tests failed")
     limit = ceiling(args.platform)
     if report.get("skipped", 10**9) > limit:
-        problems.append(f"{report.get('skipped')} tests sautés, plus que le plafond {limit} : "
+        problems.append(f"{report.get('skipped')} tests skipped, more than the ceiling {limit}: "
                         + ", ".join(report.get("skipped_names", [])))
     for problem in problems:
-        print(f"hardware_report : {args.platform} : {problem}", file=sys.stderr)
+        print(f"hardware_report: {args.platform}: {problem}", file=sys.stderr)
     if not problems:
-        print(f"{args.platform} : {report['total']} cas sur « {report['gpu']} », {report['skipped']} sautés (plafond {limit})")
+        print(f"{args.platform}: {report['total']} cases on \"{report['gpu']}\", {report['skipped']} skipped (ceiling {limit})")
     return 1 if problems else 0
 
 

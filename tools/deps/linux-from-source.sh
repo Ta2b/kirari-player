@@ -15,7 +15,7 @@ set -euo pipefail
 
 CORE_ONLY=0
 if [[ "${1:-}" == "--core" ]]; then CORE_ONLY=1; shift; fi
-PREFIX="$(realpath -m "${1:?usage: $0 <prefixe> [dossier-de-travail]}")"
+PREFIX="$(realpath -m "${1:?usage: $0 <prefix> [work-folder]}")"
 WORK="$(realpath -m "${2:-$PREFIX/../kirari-deps-src}")"
 JOBS="$(nproc)"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # the repository: ports/ and its patches
@@ -48,7 +48,7 @@ fetch() {  # nom url ref commit
   git init -q "$dir"
   git -C "$dir" fetch -q --depth 1 "$2" "$4"
   git -C "$dir" checkout -q FETCH_HEAD
-  [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1 : HEAD n'est pas $4" >&2; exit 1; }
+  [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1: HEAD is not $4" >&2; exit 1; }
 }
 
 # The clone of a DEPS dependency, taken only when it is built: an already complete prefix (CI cache) clones
@@ -63,7 +63,7 @@ fetch_dep() {  # nom
       return
     fi
   done
-  echo "$1 : absent de DEPS" >&2
+  echo "$1: not in DEPS" >&2
   exit 1
 }
 
@@ -115,7 +115,7 @@ cmake_dep tomlplusplus -DTOMLPLUSPLUS_BUILD_TESTS=OFF -DTOMLPLUSPLUS_BUILD_EXAMP
 cmake_dep catch2 -DCATCH_INSTALL_DOCS=OFF -DCATCH_INSTALL_EXTRAS=ON
 cmake_dep spdlog -DSPDLOG_USE_STD_FORMAT=ON -DSPDLOG_BUILD_SHARED=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 if (( CORE_ONLY )); then
-  echo "Dépendances du cœur prêtes dans $PREFIX"
+  echo "Core dependencies ready in $PREFIX"
   exit 0
 fi
 
@@ -192,7 +192,7 @@ if ! done_marker libplacebo "$signature"; then
   meson setup "$WORK/libplacebo/_build" "$WORK/libplacebo" "${PLACEBO_OPTS[@]}"
   # No compilation must read a submodule's headers: the presentation patch is written for vulkan-headers'.
   if grep -q '3rdparty/Vulkan-Headers' "$WORK/libplacebo/_build/compile_commands.json"; then
-    echo "libplacebo : construit avec les en-têtes de 3rdparty/Vulkan-Headers au lieu de ceux de $PREFIX" >&2
+    echo "libplacebo: built with the headers of 3rdparty/Vulkan-Headers instead of those of $PREFIX" >&2
     exit 1
   fi
   meson compile -C "$WORK/libplacebo/_build"
@@ -230,4 +230,4 @@ if ! done_marker libass "$signature"; then
   mark libass "$signature"
 fi
 
-echo "Dépendances prêtes dans $PREFIX"
+echo "Dependencies ready in $PREFIX"

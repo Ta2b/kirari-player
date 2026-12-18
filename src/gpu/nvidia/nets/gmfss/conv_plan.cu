@@ -173,14 +173,14 @@ ConvNet::ConvNet(int height, int width) : height_(height), width_(width) {
 }
 
 Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner) {
-  const char* tail = std::getenv("KIRARI_AB_GMFSS_GRID_TAIL");  // env: banc
+  const char* tail = std::getenv("KIRARI_AB_GMFSS_GRID_TAIL");  // env: bench
   Tuner plan = tuner;
   // GridNet Union 1080p on a 60-SM Ada. A bit marks a layer where CT64/R1 beat CT32 with the same FP32 sums.
   // The others stay at CT32.
   const bool ada = io.rgb >= 0 && on_ada();
   if (ada && sms_ == 60 && io.features_c8 && grid.steps.size() == 45 && height_ == 576 && width_ == 960)
     plan.fixed_large_mask = 0xbfffc17d3bcULL;
-  const char* feature = std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH");  // env: banc
+  const char* feature = std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH");  // env: bench
   if (io.image >= 0 && grid.steps.size() == 6 && sms_ == 60 && height_ == 576 && width_ == 960 && on_ada() &&
       (feature == nullptr || std::string_view(feature) != "0")) {
     // FeatureNet Union FP32: CT32 for the image, CT64 for the next five layers.

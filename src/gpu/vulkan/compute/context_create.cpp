@@ -316,7 +316,7 @@ Done VkContext::create_device(const CreateOptions& options) {
   // Compiler statistics per pipeline (registers, local and shared memory): a diagnostic tool,
   // KIRARI_AB_VK_PIPELINE_STATS=1, on a device the backend creates (tests, benches); pipeline.cpp writes
   // them.
-  const bool pipeline_stats = std::getenv("KIRARI_AB_VK_PIPELINE_STATS") != nullptr &&  // env: banc
+  const bool pipeline_stats = std::getenv("KIRARI_AB_VK_PIPELINE_STATS") != nullptr &&  // env: bench
                               has_extension(present, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
   if (pipeline_stats) add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
   const bool mixed_dot = mixed_dot_offered(available, present);

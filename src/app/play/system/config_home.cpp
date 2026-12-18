@@ -9,7 +9,7 @@ namespace kirari::app::play {
 
 std::optional<std::filesystem::path> config_home() {
   // The standard: a relative value is invalid and is ignored.
-  if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')  // env: système
+  if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0')  // env: system
     if (std::filesystem::path path(xdg); path.is_absolute()) return path;
   const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
   if (home == nullptr) return std::nullopt;

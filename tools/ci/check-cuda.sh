@@ -18,7 +18,7 @@ for dir in "$HOME/kirari-tools/bin" "$HOME/kirari-tools/venv/bin"; do
   [[ -d "$dir" ]] && PATH="$dir:$PATH"
 done
 export PATH
-command -v nvcc >/dev/null || [[ -n "${CUDACXX:-}" ]] || { echo "nvcc absent : kit CUDA requis" >&2; exit 2; }
+command -v nvcc >/dev/null || [[ -n "${CUDACXX:-}" ]] || { echo "nvcc missing: the CUDA toolkit is required" >&2; exit 2; }
 
 arch=()
 [[ "$preset" == windows-* ]] || arch=("-DKIRARI_CUDA_ARCHITECTURES=$archs")
@@ -26,4 +26,4 @@ cmake --preset "$preset" "${arch[@]}" >/dev/null
 # Build only: the backend tests need an NVIDIA GPU to run. Without --target: everything CI's `cuda` job builds
 # (SPAN's native kernels and their tests included).
 cmake --build --preset "$preset"
-echo "CUDA : tout compilé ($preset, architectures ${arch[*]:-du préréglage})"
+echo "CUDA: everything compiled ($preset, architectures ${arch[*]:-of the preset})"

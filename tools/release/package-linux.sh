@@ -17,8 +17,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$(mkdir -p "${1:-$ROOT/build/package}" && cd "${1:-$ROOT/build/package}" && pwd)"
-: "${KIRARI_DEPS_PREFIX:?KIRARI_DEPS_PREFIX : le préfixe des dépendances}"
-command -v patchelf >/dev/null || { echo "patchelf manquant (apt install patchelf)" >&2; exit 1; }
+: "${KIRARI_DEPS_PREFIX:?KIRARI_DEPS_PREFIX: the dependency prefix}"
+command -v patchelf >/dev/null || { echo "patchelf missing (apt install patchelf)" >&2; exit 1; }
 VERSION="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' "$ROOT/CMakeLists.txt")"
 TAG="${KIRARI_RELEASE_TAG:-v$VERSION}"
 # Reproducible archives: same files, same bytes (the signed update manifest carries their SHA-256). Date: the
@@ -78,12 +78,12 @@ check_portable() {  # folder of the checked binaries, [other folders shipped alo
     while read -r soname; do
       for dir in "$@"; do [ -e "$dir/$soname" ] && continue 2; done
       case "$PORTABLE_SONAMES" in *" $soname "*) continue ;; esac
-      echo "$f demande $soname au système, un nom qui n'est pas le même partout : à livrer ou à retirer" >&2
+      echo "$f asks the system for $soname, a name that is not the same everywhere: ship it or remove it" >&2
       bad=1
     done < <(readelf -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
     # No RUNPATH in the package (see origin).
     if readelf -d "$f" | grep -F '(RUNPATH)' >/dev/null; then
-      echo "$f porte un RUNPATH, que LD_LIBRARY_PATH devance : patchelf --force-rpath" >&2
+      echo "$f carries a RUNPATH, which LD_LIBRARY_PATH overrides: patchelf --force-rpath" >&2
       bad=1
     fi
   done < <(find "$1" -maxdepth 1 -type f -exec sh -c 'file -b "$1" | grep -q ELF' _ {} \; -print)
@@ -136,7 +136,7 @@ MODULES=("$STAGE/kirari_backend_vulkan.so")
 CUDA_MODULE="$BUILD/src/gpu/nvidia/kirari_backend_cuda.so"
 CUDA_CHECK=(--without-cuda)
 if [ "${KIRARI_WITH_CUDA:-OFF}" = ON ]; then
-  [ -f "$CUDA_MODULE" ] || { echo "module CUDA absent : $CUDA_MODULE" >&2; exit 1; }
+  [ -f "$CUDA_MODULE" ] || { echo "CUDA module missing: $CUDA_MODULE" >&2; exit 1; }
   cp "$CUDA_MODULE" "$STAGE/"
   MODULES+=("$STAGE/kirari_backend_cuda.so")
   CUDA_CHECK=()
@@ -151,7 +151,7 @@ cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
 # The README states the glibc the binaries really need (measured) and the tag's status (C51-14).
 GLIBC_NEEDED="$(glibc_needed "$STAGE" "$STAGE/lib")"
-[ -n "$GLIBC_NEEDED" ] || { echo "version de glibc des binaires illisible (objdump -T)" >&2; exit 1; }
+[ -n "$GLIBC_NEEDED" ] || { echo "glibc version of the binaries unreadable (objdump -T)" >&2; exit 1; }
 PREVIEW=""
 [[ "$TAG" == *-* ]] && PREVIEW=" (pre-release)"
 sed -e "s/@GLIBC@/$GLIBC_NEEDED/" -e "s/@PREVIEW@/$PREVIEW/" \
@@ -171,5 +171,5 @@ python3 "$ROOT/tools/release/check-production-package.py" --stage "$STAGE" linux
 
 pack "$OUT" kirari-linux-x64 "$OUT/kirari-linux-x64.tar.gz"
 ( cd "$OUT" && sha256sum kirari-*.tar.gz > SHA256SUMS )
-echo "lecteur : $OUT/kirari-linux-x64.tar.gz"
-echo "à joindre à la release $TAG : $OUT/kirari-*.tar.gz et SHA256SUMS"
+echo "player: $OUT/kirari-linux-x64.tar.gz"
+echo "to attach to the $TAG release: $OUT/kirari-*.tar.gz and SHA256SUMS"

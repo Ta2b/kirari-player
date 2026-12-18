@@ -27,18 +27,18 @@ else
     [ -z "$k" ] || keys+=("$k")
   done
 fi
-[ ${#keys[@]} -gt 0 ] || { echo "resign-manifest : aucune clé publique du lecteur" >&2; exit 1; }
+[ ${#keys[@]} -gt 0 ] || { echo "resign-manifest: no public key of the player" >&2; exit 1; }
 
 # The archives named by the old manifest (address of each section).
 named="$(sed -n 's/^url = "\(.*\)"$/\1/p' "$old" | sed 's|.*/||')"
-[ -n "$named" ] || { echo "resign-manifest : l'ancien manifeste ne nomme aucune archive" >&2; exit 1; }
+[ -n "$named" ] || { echo "resign-manifest: the old manifest names no archive" >&2; exit 1; }
 
 verified=0
 for archive in "$dir"/kirari-*; do
   [ -f "$archive" ] || continue
   name="$(basename "$archive")"
   if ! grep -qxF "$name" <<<"$named"; then
-    echo "$name : absente de l'ancien manifeste, laissée de côté"
+    echo "$name: not in the old manifest, left aside"
     rm -f "$archive"
     continue
   fi
@@ -46,16 +46,16 @@ for archive in "$dir"/kirari-*; do
   for k in "${keys[@]}"; do
     if KIRARI_UPDATE_PUBKEY="$k" "$here/verify-download.sh" "$old" "$old_sig" "$archive" >/dev/null 2>&1; then ok=1; break; fi
   done
-  [ "$ok" = 1 ] || { echo "::error::$name ne correspond pas au manifeste actuel (signature, SHA-256 ou taille) : archive remplacée ? Pas de re-signature." >&2; exit 1; }
-  echo "$name : conforme au manifeste actuel"
+  [ "$ok" = 1 ] || { echo "::error::$name does not match the current manifest (signature, SHA-256 or size): archive replaced? No re-signing." >&2; exit 1; }
+  echo "$name: matches the current manifest"
   verified=$((verified + 1))
 done
 # Each archive of the current manifest must be there: a manifest that lost one would remove it from installed
 # players.
 while IFS= read -r name; do
-  [ -f "$dir/$name" ] || { echo "::error::$name est nommée par le manifeste actuel mais absente de la release" >&2; exit 1; }
+  [ -f "$dir/$name" ] || { echo "::error::$name is named by the current manifest but missing from the release" >&2; exit 1; }
 done <<<"$named"
-[ "$verified" -gt 0 ] || { echo "resign-manifest : aucune archive vérifiée" >&2; exit 1; }
+[ "$verified" -gt 0 ] || { echo "resign-manifest: no archive verified" >&2; exit 1; }
 
 revoke=()
 while read -r k; do [ -z "$k" ] || revoke+=(--revoke "$k"); done < <(sed -n 's/^revoked_keys *= *\[\(.*\)\].*/\1/p' "$old" | grep -oE '[0-9a-fA-F]{64}')

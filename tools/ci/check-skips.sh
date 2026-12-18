@@ -9,19 +9,19 @@ job="$2"
 here="$(cd "$(dirname "$0")" && pwd)"
 # A missing or empty report proves nothing: without this guard, grep wrote nothing and the script ended on
 # "passed".
-[ -s "$report" ] || { echo "check-skips : rapport JUnit absent ou vide : $report" >&2; exit 1; }
+[ -s "$report" ] || { echo "check-skips: JUnit report missing or empty: $report" >&2; exit 1; }
 floor_file="$here/tests-floor.txt"
 ceiling="$(awk -v job="$job" '$1 == job { print $2 }' "$here/skip-ceiling.txt")"
 if [ -z "$ceiling" ]; then
-  echo "check-skips : aucun plafond pour la tâche « $job » dans skip-ceiling.txt" >&2
+  echo "check-skips: no ceiling for job \"$job\" in skip-ceiling.txt" >&2
   exit 1
 fi
 skipped="$(grep -c '<skipped' "$report" || true)"
 skipped="${skipped:-0}"  # one line per skipped case
-echo "tests sautés : $skipped (plafond $ceiling)"
+echo "skipped tests: $skipped (ceiling $ceiling)"
 grep -o '<testcase name="[^"]*"[^>]*status="notrun"' "$report" | sed 's/<testcase name="\([^"]*\)".*/  \1/' || true
 if [ "$skipped" -gt "$ceiling" ]; then
-  echo "check-skips : $skipped tests sautés, plus que le plafond $ceiling de « $job »" >&2
+  echo "check-skips: $skipped skipped tests, more than the ceiling $ceiling of \"$job\"" >&2
   exit 1
 fi
 # Floor: an empty or truncated report (a target that was not built, a filter too broad) must not pass for a
@@ -30,17 +30,17 @@ total="$(grep -c '<testcase ' "$report" || true)"
 total="${total:-0}"
 minimum="$(awk -v job="$job" '$1 == job { print $2 }' "$floor_file" 2>/dev/null)"
 if [ -z "$minimum" ]; then
-  echo "check-skips : aucun plancher pour la tâche « $job » dans tests-floor.txt" >&2
+  echo "check-skips: no floor for job \"$job\" in tests-floor.txt" >&2
   exit 1
 fi
-echo "tests joués ou sautés : $total (plancher $minimum)"
+echo "tests run or skipped: $total (floor $minimum)"
 # This run's count, to tighten the floor to 95 % of the actual number (tests-floor.txt) without digging
 # through the reports.
 suggested=$((total * 95 / 100))
 if [ "$minimum" -lt "$suggested" ]; then
-  echo "::notice::plancher de « $job » à $minimum ; 95 % des $total cas de ce lancement : $suggested (tools/ci/tests-floor.txt)"
+  echo "::notice::floor of \"$job\" at $minimum; 95 % of this run's $total cases: $suggested (tools/ci/tests-floor.txt)"
 fi
 if [ "$total" -lt "$minimum" ]; then
-  echo "check-skips : $total cas seulement dans le rapport, moins que le plancher $minimum de « $job »" >&2
+  echo "check-skips: only $total cases in the report, fewer than the floor $minimum of \"$job\"" >&2
   exit 1
 fi

@@ -13,6 +13,6 @@ hits=$(git ls-files -z -- 'src/*' | KIRARI_NAMES="$names" xargs -0 perl -ne '
   close ARGV if eof;')
 if [[ -n "$hits" ]]; then
   printf '%s\n' "$hits"
-  echo "::error::un nombre se lit par from_chars dans src/ (atoi, atof et sscanf interdits)"
+  echo "::error::a number is read with from_chars in src/ (atoi, atof and sscanf are forbidden)"
   exit 1
 fi

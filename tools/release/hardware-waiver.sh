@@ -20,24 +20,24 @@ line="$(grep -E "^${tag//./\\.}[[:space:]]" "$waivers" | head -n 1 || true)"
 [ -n "$line" ] || exit 3
 read -r _ reference reason <<<"$line"
 if [ -z "${reference:-}" ] || [ -z "${reason:-}" ]; then
-  echo "::error::dérogation de $tag incomplète : « <étiquette> <préversion de référence> <raison> »" >&2
+  echo "::error::waiver of $tag incomplete: \"<tag> <reference prerelease> <reason>\"" >&2
   exit 1
 fi
 if [[ "$reference" != *-* ]]; then
-  echo "::error::dérogation de $tag : la référence $reference n'est pas une préversion" >&2
+  echo "::error::waiver of $tag: the reference $reference is not a prerelease" >&2
   exit 1
 fi
 if [ "${reference%%-*}" != "$tag" ]; then
-  echo "::error::dérogation de $tag : la référence $reference est d'une autre version" >&2
+  echo "::error::waiver of $tag: the reference $reference is from another version" >&2
   exit 1
 fi
 git -C "$root" rev-parse -q --verify "refs/tags/$reference^{commit}" >/dev/null \
-  || { echo "::error::dérogation de $tag : l'étiquette $reference est introuvable" >&2; exit 1; }
+  || { echo "::error::waiver of $tag: the tag $reference cannot be found" >&2; exit 1; }
 judged=(src/gpu src/kernels src/lower src/core src/onnx src/media src/chain cmake CMakeLists.txt CMakePresets.json
         tools/release/fetch-models.sh tools/release/models-production.txt tools/upscale/models tools/span/models)
 changed="$(git -C "$root" diff --name-only "$reference" HEAD -- "${judged[@]}")"
 if [ -n "$changed" ]; then
-  echo "::error::dérogation de $tag refusée : $(wc -l <<<"$changed") fichiers de ${judged[*]} ont changé depuis $reference, les tests matériels sont à refaire" >&2
+  echo "::error::waiver of $tag refused: $(wc -l <<<"$changed") files of ${judged[*]} changed since $reference, the hardware tests must be run again" >&2
   exit 1
 fi
-echo "::warning::$tag sans rapports des tests matériels, par dérogation : ${judged[*]} identiques à $reference. Raison : $reason"
+echo "::warning::$tag without hardware test reports, by waiver: ${judged[*]} identical to $reference. Reason: $reason"

@@ -12,6 +12,6 @@ hits=$(git ls-files -z -- 'src/*.cpp' 'src/*.h' ':!src/core/thread.h' | xargs -0
   close ARGV if eof;')
 if [[ -n "$hits" ]]; then
   printf '%s\n' "$hits"
-  echo "::error::un fil de src/ part par start_thread ou background_thread, pas par std::thread"
+  echo "::error::a thread of src/ starts with start_thread or background_thread, not with std::thread"
   exit 1
 fi

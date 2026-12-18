@@ -8,18 +8,18 @@ param([Parameter(Mandatory = $true)][string]$Module, [Parameter(Mandatory = $tru
 $ErrorActionPreference = "Stop"
 
 $dependencies = & dumpbin /dependents $Module
-if ($LASTEXITCODE -ne 0) { throw "importations illisibles : $Module" }
+if ($LASTEXITCODE -ne 0) { throw "imports unreadable: $Module" }
 $count = 0
 foreach ($line in $dependencies) {
   if ($line -notmatch '^\s+([^\s]+\.dll)\s*$') { continue }
   $name = $Matches[1]
   $count++
   if ($name -match '^nvcuda\.dll$') { continue }
-  if ($name -match '^(nv|cu)') { throw "$Module demande $name : un fichier de NVIDIA, jamais livré" }
+  if ($name -match '^(nv|cu)') { throw "$Module asks for ${name}: an NVIDIA file, never shipped" }
   if ($name -match '^(api-ms-win-|ext-ms-win-)' -or $name -match '^(msvcp140|vcruntime140|concrt140)(_[a-z0-9]+)?\.dll$') { continue }
   if (Test-Path (Join-Path "$env:SystemRoot/System32" $name) -PathType Leaf) { continue }
   if (Test-Path (Join-Path $Stage $name) -PathType Leaf) { continue }
-  throw "$Module demande $name absent du système et du lecteur"
+  throw "$Module asks for $name, missing from the system and the player"
 }
-if ($count -eq 0) { throw "aucune importation PE trouvée : $Module" }
-Write-Host "$Module : importations conformes ($count)"
+if ($count -eq 0) { throw "no PE import found: $Module" }
+Write-Host "${Module}: imports conform ($count)"

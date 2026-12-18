@@ -23,7 +23,7 @@ extern "C" {
 #include <spawn.h>
 #include <unistd.h>
 
-extern char** environ;  // NOLINT : env: hérité de la relance
+extern char** environ;  // NOLINT : env: inherited by the relaunch
 #endif
 #include <cerrno>
 #include <cstdio>
@@ -252,7 +252,7 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   std::vector<char*> arguments{const_cast<char*>(program.c_str())};
   for (const std::string& argument : kept) arguments.push_back(const_cast<char*>(argument.c_str()));
   arguments.push_back(nullptr);
-  char** env = environ;  // env: hérité
+  char** env = environ;  // env: inherited
   if (fresh) {
     pid_t child = 0;
     const int spawned = posix_spawn(&child, program.c_str(), nullptr, nullptr, arguments.data(), env);

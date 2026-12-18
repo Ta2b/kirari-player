@@ -86,7 +86,7 @@ folder `tools/release/fetch-models.sh ~/kirari/models` fills.
 - `rules.yml`: `clang-format-20`, no `getenv` (except `APPIMAGE`, `CUDA_DEVICE_MAX_CONNECTIONS`, the system's
   `XDG_*` and the `KIRARI_AB_*` bench variables, dated in the trial registry), the `path::string()` calls under
   `src/` only go down (`core::to_utf8`), compiled shaders, `-Werror`.
-- `ci.yml` only runs when started by hand, whole or in parts (`coeur`, `lecteur_linux`, `windows`, `cuda`). A PR
+- `ci.yml` only runs when started by hand, whole or in parts (`core`, `linux_player`, `windows`, `cuda`). A PR
   merges on its local checks: `rules.yml` locally, the tests of the modules it touches, a bit-identical witness for
   a move, parity and a measurement for an optimization. `ci.yml` runs in batches on main; a red batch is fixed
   before any other PR.

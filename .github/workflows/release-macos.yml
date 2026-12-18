@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Étiquette de la release où joindre le paquet (vide : artefact seulement)"
+        description: "Tag of the release to attach the package to (empty: artifact only)"
         required: false
   workflow_call:
     inputs:
@@ -17,7 +17,7 @@ on:
         required: true
     outputs:
       archive-sha256:
-        description: "SHA-256 de kirari-macos-arm64.zip tel que cette construction l'a produit (B51-07)"
+        description: "SHA-256 of kirari-macos-arm64.zip as this build produced it"
         value: ${{ jobs.package.outputs.archive-sha256 }}
   push:
     branches: ["release/macos"]
@@ -74,7 +74,7 @@ jobs:
           key: ${{ steps.deps-cache.outputs.cache-primary-key }}
       # Developer ID signing and notarization, only if the secrets exist; otherwise ad hoc, as before. The
       # certificate (.p12) goes into a throwaway keychain, the API key into a file.
-      - name: Paquet
+      - name: Package
         env:
           MACOS_CERT_P12: ${{ secrets.AJP_MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.AJP_MACOS_CERT_PASSWORD }}
@@ -100,22 +100,22 @@ jobs:
               export KIRARI_NOTARY_KEY="$RUNNER_TEMP/notary.p8"
             fi
           else
-            echo "::notice::pas de certificat Developer ID : signature ad hoc (P7.1)"
+            echo "::notice::no Developer ID certificate: ad hoc signature"
           fi
           [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
           tools/release/package-macos.sh "$RUNNER_TEMP/package"
           rm -f "$RUNNER_TEMP/notary.p8"
-      # What "publier" finds again in the release before signing: the SHA-256 of the zip as built here.
-      - name: Empreinte de l'archive
+      # What "publish" finds again in the release before signing: the SHA-256 of the zip as built here.
+      - name: Archive checksum
         id: sums
         run: echo "archive=$(shasum -a 256 "$RUNNER_TEMP/package/kirari-macos-arm64.zip" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       # spirv-val does not see what only Metal refuses: each shader goes through SPIRV-Cross and the Metal
       # compiler, as MoltenVK will do when the pipeline is created.
-      - name: Shaders en Metal
+      - name: Shaders in Metal
         run: tools/ci/check-msl.sh build/macos-release
       # The GPU-less tests of the package's own build (macos-release test preset): a failure stops everything
       # before the artifact and the release.
-      - name: Tests sans GPU
+      - name: Tests without a GPU
         # Prereleases included.
         run: ctest --preset macos-release
       # The account's artifact storage quota may be full: the package is built anyway.
@@ -129,9 +129,9 @@ jobs:
             ${{ runner.temp }}/package/kirari-macos-arm64.zip.sha256
             ${{ runner.temp }}/package/kirari-macos-arm64.dmg
             ${{ runner.temp }}/package/kirari-macos-arm64.dmg.sha256
-      # Attached to the tag's release, which stays a prerelease: only release.yml's "publier" job makes it
+      # Attached to the tag's release, which stays a prerelease: only release.yml's "publish" job makes it
       # final and "latest". The only step to carry the write token, after any build.
-      - name: Joindre à la release
+      - name: Attach to the release
         if: env.KIRARI_TAG != ''
         env:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}

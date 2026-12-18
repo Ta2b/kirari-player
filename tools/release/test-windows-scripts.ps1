@@ -15,7 +15,7 @@ $fail = $false
 Set-Content (Join-Path $fake "dumpbin.ps1") @(
   '$global:LASTEXITCODE = 0',
   'foreach ($name in ($env:FIXTURE_IMPORTS -split ",")) { if ($name) { "    $name" } }')
-Set-Content "$system/System32/kernel32.dll" "système"
+Set-Content "$system/System32/kernel32.dll" "system"
 Set-Content "$stage/spdlog.dll" "vcpkg"
 $module = Join-Path $stage "kirari_backend_cuda.dll"
 Set-Content $module "module"
@@ -35,19 +35,19 @@ function Expect([int]$Want, [string]$What, [string]$Message, [string]$Imports) {
     $env:SystemRoot = $oldSystem
   }
   if ($got -ne $Want) {
-    Write-Host "ÉCHEC : $What (code attendu $Want)"; Write-Host $output; $script:fail = $true
+    Write-Host "FAIL: $What (expected code $Want)"; Write-Host $output; $script:fail = $true
   } elseif ($Want -eq 1 -and -not $output.Contains($Message)) {
-    Write-Host "ÉCHEC : $What : refusé, mais pas pour « $Message »"; Write-Host $output; $script:fail = $true
-  } else { Write-Host "ok : $What" }
+    Write-Host "FAIL: ${What}: refused, but not for '$Message'"; Write-Host $output; $script:fail = $true
+  } else { Write-Host "ok: $What" }
 }
 
 try {
-  Expect 0 "module CUDA : pilote, système, runtime C++ et spdlog du lecteur" "" `
+  Expect 0 "CUDA module: driver, system, C++ runtime and the player's spdlog" "" `
     "nvcuda.dll,kernel32.dll,VCRUNTIME140.dll,msvcp140.dll,api-ms-win-crt-runtime-l1-1-0.dll,spdlog.dll"
-  Expect 1 "module CUDA : cudart dynamique refusé" "un fichier de NVIDIA" "nvcuda.dll,cudart64_13.dll"
-  Expect 1 "module CUDA : TensorRT refusé" "un fichier de NVIDIA" "nvcuda.dll,nvinfer_11.dll"
-  Expect 1 "module CUDA : DLL introuvable refusée" "absent du système et du lecteur" "nvcuda.dll,fmt.dll"
-  Expect 1 "module CUDA : aucune importation lue" "aucune importation PE" ""
+  Expect 1 "CUDA module: dynamic cudart refused" "an NVIDIA file" "nvcuda.dll,cudart64_13.dll"
+  Expect 1 "CUDA module: TensorRT refused" "an NVIDIA file" "nvcuda.dll,nvinfer_11.dll"
+  Expect 1 "CUDA module: DLL not found refused" "missing from the system and the player" "nvcuda.dll,fmt.dll"
+  Expect 1 "CUDA module: no import read" "no PE import" ""
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

@@ -50,7 +50,7 @@ std::filesystem::path relaunch_program(const std::filesystem::path& executable, 
 std::string appimage_launcher() {
 #if defined(__linux__)
   // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  const char* image = std::getenv("APPIMAGE");  // env: lanceur
+  const char* image = std::getenv("APPIMAGE");  // env: launcher
   return image != nullptr ? std::string(image) : std::string();
 #else
   return {};

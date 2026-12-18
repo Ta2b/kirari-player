@@ -12,7 +12,7 @@ trap 'rm -rf "$work"' EXIT
 # The target: kMinApiVersion, like cmake/KirariSpirv.cmake.
 minor="$(sed -nE 's/.*kMinApiVersion = VK_API_VERSION_1_([0-9]+);.*/\1/p' "$root/src/gpu/vulkan/compute/vulkan.h")"
 if [[ -z "$minor" ]]; then
-  echo "::error file=src/gpu/vulkan/compute/vulkan.h::kMinApiVersion introuvable"
+  echo "::error file=src/gpu/vulkan/compute/vulkan.h::kMinApiVersion not found"
   exit 1
 fi
 target_env="vulkan1.$minor"
@@ -31,16 +31,16 @@ for shader in "$root"/src/kernels/glsl/*.comp; do
     spv="$work/$name${define:+_f16}.spv"
     # shellcheck disable=SC2086  # a single word, empty or -D
     if ! glslc --target-env="$target_env" -Werror -I "$work" -I "$root/src/kernels/glsl" $define -o "$spv" "$shader"; then
-      echo "::error file=src/kernels/glsl/$name.comp::ne compile pas${define:+ en float16}"
+      echo "::error file=src/kernels/glsl/$name.comp::does not compile${define:+ in float16}"
       status=1
       continue
     fi
     if ! spirv-val --target-env "$target_env" "$spv"; then
-      echo "::error file=src/kernels/glsl/$name.comp::SPIR-V refusé par spirv-val${define:+ en float16}"
+      echo "::error file=src/kernels/glsl/$name.comp::SPIR-V refused by spirv-val${define:+ in float16}"
       status=1
     fi
     count=$((count + 1))
   done
 done
-echo "$count modules SPIR-V vérifiés"
+echo "$count SPIR-V modules checked"
 exit $status

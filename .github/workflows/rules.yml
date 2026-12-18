@@ -1,4 +1,4 @@
-name: Règles
+name: Rules
 
 # The repository's rules, without building: format, file size, no getenv or atoi, and each GLSL shader
 # compiled to SPIR-V. Called by ci.yml (run by hand) and by release-linux.yml (before any package), so that
@@ -8,7 +8,7 @@ on:
 
 jobs:
   rules:
-    name: Format et règles
+    name: Format and rules
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # clang-format-20, glslc and spirv-tools come from the Linux jobs' image (tools/ci/image, ci-image.yml):
@@ -26,64 +26,64 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0  # check-pr-mesure compares the branch with main
+          fetch-depth: 0  # check-pr-measurement compares the branch with main
       - id: outils
         run: clang-format-20 --version && glslc --version && spirv-val --version
       - name: clang-format
         run: git ls-files -z -- '*.cpp' '*.h' '*.cu' '*.cuh' ':!third_party' | xargs -0 -r clang-format-20 --dry-run --Werror
-      - name: Une seule version
+      - name: A single version
         run: tools/ci/check-version.sh
-      - name: Chemins en UTF-8
+      - name: UTF-8 paths
         run: tools/ci/check-path-string.sh
-      - name: Journal sans chemin complet
+      - name: Logs without full paths
         run: tools/ci/check-log-paths.sh
-      - name: Commentaires sans nom ni date
+      - name: Comments without names or dates
         run: tools/ci/check-comments.sh
       - name: Comments and documents in English
         run: python3 -I tools/ci/check-comment-language.py
-      - name: Actions épinglées
+      - name: Pinned actions
         run: tools/ci/check-pinned-actions.sh
-      - name: Révocation de la clé des mises à jour
+      - name: Update key revocation
         run: tools/release/test-signing.sh
-      - name: Clé publique des mises à jour, trois copies
+      - name: Update public key, three copies
         run: tools/ci/check-pubkey.sh
-      - name: Scripts de publication
+      - name: Release scripts
         run: tools/ci/check-release-scripts.sh
-      - name: Contrôles de tools/ci essayés
+      - name: tools/ci checks tried
         run: tools/ci/test-ci-scripts.sh
-      - name: Mesure citée pour src/gpu et src/kernels
-        run: tools/ci/check-pr-mesure.sh
+      - name: Measurement cited for src/gpu and src/kernels
+        run: tools/ci/check-pr-measurement.sh
       # The imports of the CUDA module shipped on Windows. pwsh is on the image.
-      - name: Scripts de publication de Windows
+      - name: Windows release scripts
         shell: pwsh
         run: ./tools/release/test-windows-scripts.ps1
-      - name: Aucun getenv
+      - name: No getenv
         run: tools/ci/check-no-getenv.sh
-      - name: Aucun atoi ni sscanf
+      - name: No atoi or sscanf
         run: tools/ci/check-no-atoi.sh
-      - name: Un seul exemplaire des utilitaires
+      - name: A single copy of the utilities
         run: tools/ci/check-utilities.sh
-      - name: Aucun fil brut
+      - name: No raw threads
         run: tools/ci/check-raw-threads.sh
-      - name: Mêmes dépendances sous Linux, macOS et Windows
+      - name: Same dependencies on Linux, macOS and Windows
         run: tools/ci/check-deps-versions.sh
-      - name: Copie d'Anime4K intacte
+      - name: Anime4K copy intact
         run: tools/deps/anime4k-copy.sh --check
-      - name: Cibles de la campagne de fuzz
+      - name: Fuzz campaign targets
         run: tools/ci/check-fuzz-targets.sh
-      - name: Banc des petites cartes
+      - name: Small-card bench
         run: python3 -I tools/bench/petits_gpu.py --selftest
-      - name: Manifeste des clips de référence
+      - name: Reference clips manifest
         run: python3 -I tools/bench/clips.py --selftest
-      - name: Graphe des modules
+      - name: Module graph
         run: tools/ci/check-module-graph.py
-      - name: Essais datés
+      - name: Dated trials
         run: python3 -I tools/ci/check-trial-options.py
-      - name: Tests cachés enregistrés
+      - name: Registered hidden tests
         run: python3 -I tools/ci/check-hidden-tests.py
-      - name: Image de la CI
+      - name: CI image
         run: tools/ci/check-ci-image.sh
-      - name: Complexité des fonctions
+      - name: Function complexity
         run: pip install --user -q --require-hashes -r tools/ci/requirements/regles.txt && tools/ci/check-complexity.py
       - name: Shaders
         if: ${{ !cancelled() && steps.outils.conclusion == 'success' }}

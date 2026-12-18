@@ -74,7 +74,7 @@ inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/engines.md"},
 };
 
-// The environment variables of the A/B trials ("env: banc" marker, tools/ci/check-no-getenv.sh): the only
+// The environment variables of the A/B trials ("env: bench" marker, tools/ci/check-no-getenv.sh): the only
 // exception to the "no getenv" rule, held in the same registry and to the same dates.
 inline constexpr TrialOption kTrialEnv[]{
     // SPAN, RIFE and DistilDRBA: decided at their migration.

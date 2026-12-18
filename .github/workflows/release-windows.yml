@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Étiquette de la release où joindre le paquet (vide : artefact seulement)"
+        description: "Tag of the release to attach the package to (empty: artifact only)"
         required: false
   workflow_call:
     inputs:
@@ -21,15 +21,15 @@ on:
         type: string
         required: true
       # Quick release (release.yml): light guard, no smoke test or tests.
-      sans_tests:
+      skip_tests:
         type: boolean
         default: false
     outputs:
       archive-sha256:
-        description: "SHA-256 de kirari-windows-x64.zip tel que cette construction l'a produit (B51-07)"
+        description: "SHA-256 of kirari-windows-x64.zip as this build produced it"
         value: ${{ jobs.package.outputs.archive-sha256 }}
       setup-sha256:
-        description: "SHA-256 de kirari-windows-x64-setup.exe tel que cette construction l'a produit (C51-08)"
+        description: "SHA-256 of kirari-windows-x64-setup.exe as this build produced it"
         value: ${{ jobs.package.outputs.setup-sha256 }}
 
 # Releases live in this repository (KIRARI_RELEASE_REPO), written with AJP_RELEASE_TOKEN alone: the workflow
@@ -51,10 +51,10 @@ jobs:
     uses: ./.github/workflows/release-guard.yml
     with:
       tag: ${{ inputs.tag || '' }}
-      leger: ${{ inputs.sans_tests == true }}
+      light: ${{ inputs.skip_tests == true }}
 
   package:
-    name: Lecteur Windows (x64)
+    name: Windows player (x64)
     needs: [guard]
     runs-on: windows-2025
     timeout-minutes: 180
@@ -76,12 +76,12 @@ jobs:
       KIRARI_WITH_CUDA: "ON"
     steps:
       # The write token is missing: fail here, not after an hour of building.
-      - name: Jeton de publication
+      - name: Publishing token
         if: env.KIRARI_TAG != ''
         shell: bash
         env:
           RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication"; exit 1; }'
+        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN missing: nothing published"; exit 1; }'
       # The repository token does not stay in .git/config, where the vcpkg ports would read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +98,7 @@ jobs:
           key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
-      - name: vcpkg à la référence du manifeste
+      - name: vcpkg at the manifest's baseline
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path C:\vc | Out-Null
@@ -123,15 +123,15 @@ jobs:
       # AMD and Intel go through Vulkan, NVIDIA through the CUDA module (docs/engines.md). Compilation alone
       # first: the vcpkg cache is saved as soon as it has configured, the Package step takes it up without
       # recompiling anything.
-      - name: Construction
+      - name: Build
         shell: pwsh
         env:
-          KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
+          KIRARI_BUILD_TESTS: ${{ inputs.skip_tests && 'OFF' || '' }}
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
           if ($env:KIRARI_TAG) { $env:KIRARI_RELEASE_TAG = $env:KIRARI_TAG }
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -BuildOnly
-          if ($LASTEXITCODE -ne 0) { throw "construction" }
+          if ($LASTEXITCODE -ne 0) { throw "build" }
       # Saved as soon as vcpkg has installed everything (build.ninja only exists after a complete
       # configuration), even if compilation then fails: a release candidate lost its 36 min of vcpkg this way
       # on an MSVC error.
@@ -140,12 +140,12 @@ jobs:
         with:
           path: C:\vc
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      - name: Paquet
+      - name: Package
         id: package
         shell: pwsh
         env:
           # Quick release: the tests are not compiled.
-          KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
+          KIRARI_BUILD_TESTS: ${{ inputs.skip_tests && 'OFF' || '' }}
           # Authenticode signing: empty as long as the Trusted Signing account does not exist.
           AJP_TS_ENDPOINT: ${{ vars.AJP_TS_ENDPOINT }}
           AJP_TS_ACCOUNT: ${{ vars.AJP_TS_ACCOUNT }}
@@ -159,8 +159,8 @@ jobs:
           # The binary's prerelease suffix comes from the tag.
           if ($env:KIRARI_TAG) { $env:KIRARI_RELEASE_TAG = $env:KIRARI_TAG }
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package"
-          if ($LASTEXITCODE -ne 0) { throw "paquet" }
-      - name: Sauver sccache
+          if ($LASTEXITCODE -ne 0) { throw "package" }
+      - name: Save sccache
         if: always() && steps.sccache.outcome == 'success'
         shell: pwsh
         run: sccache --stop-server; exit 0
@@ -169,8 +169,8 @@ jobs:
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
-      # What "publier" finds again in the release before signing: the SHA-256 of the zip as built here.
-      - name: Empreinte de l'archive
+      # What "publish" finds again in the release before signing: the SHA-256 of the zip as built here.
+      - name: Archive checksum
         id: sums
         shell: pwsh
         run: '"archive=$((Get-FileHash "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT'
@@ -180,7 +180,7 @@ jobs:
       - name: Inno Setup
         shell: pwsh
         run: choco install innosetup --version=6.7.1 -y --no-progress | Out-Null
-      - name: Installeur
+      - name: Installer
         id: setup
         shell: pwsh
         env:
@@ -193,38 +193,38 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AJP_AZURE_CLIENT_SECRET }}
         run: |
           $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), '(?m)^  VERSION ([0-9.]+)\r?$').Groups[1].Value
-          if (-not $version) { throw "version introuvable dans CMakeLists.txt" }
+          if (-not $version) { throw "version not found in CMakeLists.txt" }
           # A prerelease shows its whole version (0.11.0-rc.1), like the binary.
           if ($env:KIRARI_TAG -and $env:KIRARI_TAG.StartsWith("v$version-")) { $version = $env:KIRARI_TAG.Substring(1) }
           $out = "$env:RUNNER_TEMP/package"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSource=$out\kirari" "/DAppVer=$version" "/DOutput=$out" tools/release/windows/kirari.iss
           if ($LASTEXITCODE -ne 0) { throw "installeur" }
           pwsh tools/release/windows/sign.ps1 "$out/kirari-windows-x64-setup.exe"
-          if ($LASTEXITCODE -ne 0) { throw "signature de l'installeur" }
+          if ($LASTEXITCODE -ne 0) { throw "installer signature" }
           $setup = Get-Item "$out/kirari-windows-x64-setup.exe"
           Add-Content -Path "$out/SHA256SUMS-windows.txt" -Value "$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())  $($setup.Name)"
-          # What "publier" finds again in the release before signing it in the manifest.
+          # What "publish" finds again in the release before signing it in the manifest.
           "sha=$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
       # The zip and the installer launched as the user will receive them: the zip extracted, the installer
       # installed silently, kirari.exe answering in both, then uninstalled. A failure stops everything before
       # the release.
-      - name: Fumée du paquet
-        if: ${{ !inputs.sans_tests }}
+      - name: Package smoke test
+        if: ${{ !inputs.skip_tests }}
         shell: pwsh
         run: |
           pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe"
-          if ($LASTEXITCODE -ne 0) { throw "fumée du paquet" }
-      - name: Inventaire de production (release rapide)
-        if: ${{ inputs.sans_tests }}
+          if ($LASTEXITCODE -ne 0) { throw "package smoke test" }
+      - name: Production inventory (quick release)
+        if: ${{ inputs.skip_tests }}
         shell: pwsh
         run: |
           pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe" -InventoryOnly
-          if ($LASTEXITCODE -ne 0) { throw "inventaire du paquet" }
+          if ($LASTEXITCODE -ne 0) { throw "package inventory" }
       # The GPU-less tests of the package's own build (windows-release-nogpu test preset, windows-ci's list:
       # the runner has neither GPU nor Vulkan, the Vulkan and e2e tests run under lavapipe in ci.yml): a
       # failure stops everything before the artifact and the release, prereleases included.
-      - name: Tests sans GPU
-        if: ${{ !inputs.sans_tests }}
+      - name: Tests without a GPU
+        if: ${{ !inputs.skip_tests }}
         shell: pwsh
         run: |
           ctest --preset windows-release-nogpu
@@ -252,9 +252,9 @@ jobs:
           path: |
             ${{ runner.temp }}/package/kirari-*
             ${{ runner.temp }}/package/SHA256SUMS-windows.txt
-      # Attached to the tag's release, which stays a prerelease: only release.yml's "publier" job makes it
+      # Attached to the tag's release, which stays a prerelease: only release.yml's "publish" job makes it
       # final and "latest". The only step to carry the write token, after any build.
-      - name: Joindre à la release
+      - name: Attach to the release
         if: env.KIRARI_TAG != ''
         shell: bash
         env:

@@ -16,12 +16,12 @@ permissions:
   contents: read
 
 jobs:
-  menage:
+  cleanup:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Une copie par sorte
+      - name: One copy per kind
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci/prune-caches.py

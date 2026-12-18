@@ -6,7 +6,7 @@ name: Release
 #      tag's
 #      release, which stays a prerelease. macOS is no longer built: its support is set aside for now;
 #      release-macos.yml can still be run by hand;
-# 3. "publier", once Linux and Windows have succeeded: checks that the release has everything it must have and
+# 3. "publish", once Linux and Windows have succeeded: checks that the release has everything it must have and
 #      that
 #      its archives are the ones the build jobs produced, signs the update manifest with the Ed25519 key of the
 #      AJP_UPDATE_KEY secret (protected "release" environment) and attaches it, then, for a final release, makes it
@@ -14,8 +14,8 @@ name: Release
 #      channel is removed.
 #
 # Two paths:
-#   - full (a pushed tag, or run by hand without ticking "sans_tests"): everything above;
-# - quick (release-rapide.yml, or "sans_tests" ticked): the light guard (only the commit and the tag's
+#   - full (a pushed tag, or run by hand without ticking "skip_tests"): everything above;
+# - quick (quick-release.yml, or "skip_tests" ticked): the light guard (only the commit and the tag's
 #     version,
 #     ci.yml is not required), the player packages, publication. No tests, rules, smoke test or split of the
 #     shipped models.
@@ -27,10 +27,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Étiquette à (re)construire et publier"
+        description: "Tag to (re)build and publish"
         required: true
-      sans_tests:
-        description: "Release rapide : compilation et publication seulement (ni CI exigée, ni règles, ni tests, ni fumée)"
+      skip_tests:
+        description: "Quick release: build and publish only (no CI required, no rules, no tests, no smoke test)"
         type: boolean
         default: false
 
@@ -51,18 +51,18 @@ jobs:
     uses: ./.github/workflows/release-linux.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
-      sans_tests: ${{ inputs.sans_tests == true }}
+      skip_tests: ${{ inputs.skip_tests == true }}
     secrets: inherit
 
   windows:
     uses: ./.github/workflows/release-windows.yml
     with:
       tag: ${{ inputs.tag || github.ref_name }}
-      sans_tests: ${{ inputs.sans_tests == true }}
+      skip_tests: ${{ inputs.skip_tests == true }}
     secrets: inherit
 
   publish:
-    name: Publier
+    name: Publish
     needs: [linux, windows]
     if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -83,11 +83,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Jeton de publication
+      - name: Publishing token
         env:
           RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication dans le dépôt des releases"; exit 1; }'
-      - name: Fichiers de la release
+        run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN missing: nothing published to the releases repository"; exit 1; }'
+      - name: Release files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -105,12 +105,12 @@ jobs:
             "kirari-windows-x64.zip=$BUILT_WINDOWS" "kirari-macos-arm64.zip=$BUILT_MACOS" \
             "kirari-linux-x86_64.AppImage=$BUILT_APPIMAGE" "kirari-windows-x64-setup.exe=$BUILT_SETUP"
           tools/release/check-release.sh "$TAG" "$dir"
-      - name: Manifeste signé
+      - name: Signed manifest
         if: ${{ !contains(env.TAG, '-') }}
         env:
           UPDATE_KEY: ${{ secrets.AJP_UPDATE_KEY }}
         run: |
-          [ -n "$UPDATE_KEY" ] || { echo "::error::secret AJP_UPDATE_KEY absent de l'environnement release : pas de manifeste, pas de publication"; exit 1; }
+          [ -n "$UPDATE_KEY" ] || { echo "::error::secret AJP_UPDATE_KEY missing from the release environment: no manifest, nothing published"; exit 1; }
           dir="$RUNNER_TEMP/release"
           key="$RUNNER_TEMP/kirari-update-key.pem"
           trap 'rm -f "$key"' EXIT
@@ -127,14 +127,14 @@ jobs:
             KIRARI_UPDATE_PUBKEY="$pub" tools/release/verify-download.sh "$dir/manifest.toml" "$dir/manifest.toml.sig" "$dir/$archive"
           done
           cat "$dir/manifest.toml" >>"$GITHUB_STEP_SUMMARY"
-      - name: Publication
+      - name: Publishing
         env:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: |
           dir="$RUNNER_TEMP/release"
           if [[ "$TAG" == *-* ]]; then
             gh release edit "$TAG" -R "$KIRARI_RELEASE_REPO" --prerelease=true --latest=false
-            echo "préversion $TAG publiée (sans manifeste)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "prerelease $TAG published (without a manifest)" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # The manifest first: "latest" never designates a release without it.
@@ -145,7 +145,7 @@ jobs:
           if [ -n "$current" ] && [ "$current" != "$TAG" ] && \
              [ "$(printf '%s\n%s\n' "${current#v}" "${TAG#v}" | sort -V | tail -1)" != "${TAG#v}" ]; then
             latest=--latest=false
-            echo "::warning::$TAG est plus ancienne que la « latest » actuelle ($current) : elle le reste"
+            echo "::warning::$TAG is older than the current latest release ($current), which stays latest"
           fi
           gh release edit "$TAG" -R "$KIRARI_RELEASE_REPO" --prerelease=false "$latest"
-          echo "release $TAG publiée ($latest)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "release $TAG published ($latest)" | tee -a "$GITHUB_STEP_SUMMARY"

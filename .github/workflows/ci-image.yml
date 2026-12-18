@@ -1,4 +1,4 @@
-name: Image de la CI
+name: CI image
 
 # Builds and publishes the image of ci.yml's Linux jobs (tools/ci/image/Dockerfile) on ghcr.io, tagged by the
 # fingerprint of its inputs (tools/ci/image/tag.sh). Runs by hand, and on its own on main when an input
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Construire et publier
+      - name: Build and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,9 +38,9 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kirari-ci:$tag"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           if docker manifest inspect "$image" >/dev/null 2>&1; then
-            echo "$image existe déjà"
+            echo "$image already exists"
             exit 0
           fi
           docker build -t "$image" -f tools/ci/image/Dockerfile .
           docker push "$image"
-          echo "publiée : $image" >> "$GITHUB_STEP_SUMMARY"
+          echo "published: $image" >> "$GITHUB_STEP_SUMMARY"

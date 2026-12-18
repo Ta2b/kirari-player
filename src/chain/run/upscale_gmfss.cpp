@@ -357,7 +357,7 @@ std::expected<void, Refusal> UpscaleStage::fuse_gmfss(float t, const gpu::Tensor
   std::array results{padded};
   const std::vector<gpu::Tensor>& inputs = gmfss_.fusion_inputs[gmfss_.set];
   static const bool packed = [] {
-    const char* value = std::getenv("KIRARI_AB_GMFSS_PACKED_SPLATS");  // env: banc
+    const char* value = std::getenv("KIRARI_AB_GMFSS_PACKED_SPLATS");  // env: bench
     return value != nullptr && (std::string_view(value) == "1" || std::string_view(value) == "2");
   }();
   if (packed || setup_.gmfss.direct_splats) {

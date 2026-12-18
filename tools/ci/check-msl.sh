@@ -9,7 +9,7 @@
 # and net_lower_conv.cpp only picks them on a device that offers it.
 #   tools/ci/check-msl.sh build/macos-release
 set -euo pipefail
-build="${1:?dossier de construction}"
+build="${1:?build folder}"
 command -v spirv-cross >/dev/null || brew install --quiet spirv-cross
 command -v spirv-dis >/dev/null || brew install --quiet spirv-tools
 # Xcode 26 ships the Metal compiler separately.
@@ -23,17 +23,17 @@ while IFS= read -r -d '' spv; do
   name="$(basename "$spv" .spv)"
   spirv-dis -o "$work/$name.spvasm" "$spv"
   if grep -q 'OpCapability CooperativeMatrixKHR' "$work/$name.spvasm"; then
-    echo "$name : matrices coopératives, absentes sous MoltenVK : écarté"
+    echo "$name: cooperative matrices, missing under MoltenVK: set aside"
     continue
   fi
   if ! spirv-cross --msl --msl-version 30100 --output "$work/$name.metal" "$spv" 2>"$work/$name.log"; then
-    echo "::error::$name : SPIRV-Cross ne le traduit pas en Metal"
+    echo "::error::$name: SPIRV-Cross does not translate it to Metal"
     cat "$work/$name.log"
     status=1
     continue
   fi
   if ! xcrun -sdk macosx metal -std=metal3.1 -c "$work/$name.metal" -o "$work/$name.air" 2>"$work/$name.log"; then
-    echo "::error::$name : le compilateur Metal le refuse"
+    echo "::error::$name: the Metal compiler refuses it"
     cat "$work/$name.log"
     status=1
     continue
@@ -41,8 +41,8 @@ while IFS= read -r -d '' spv; do
   count=$((count + 1))
 done < <(find "$build/src/gpu/vulkan" -name '*.spv' -print0)
 if [[ $count -eq 0 && $status -eq 0 ]]; then
-  echo "::error::aucun module SPIR-V sous $build/src/gpu/vulkan"
+  echo "::error::no SPIR-V module under $build/src/gpu/vulkan"
   exit 1
 fi
-echo "$count modules SPIR-V traduits en Metal et compilés"
+echo "$count SPIR-V modules translated to Metal and compiled"
 exit $status

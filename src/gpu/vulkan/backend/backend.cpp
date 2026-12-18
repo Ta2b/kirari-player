@@ -169,7 +169,7 @@ struct BenchFlush {
 };
 
 BenchFlush f16p_flush_from_bench() {
-  const char* value = std::getenv("KIRARI_AB_VK_F16P_FLUSH");  // env: banc
+  const char* value = std::getenv("KIRARI_AB_VK_F16P_FLUSH");  // env: bench
   if (value == nullptr) return {};
   const std::string_view text(value);
   for (const std::uint32_t channels : {16U, 32U, 64U})
@@ -180,7 +180,7 @@ BenchFlush f16p_flush_from_bench() {
 // Paired float16 products according to KIRARI_AB_VK_F16_DOT2 (trial registry): "0" turns them off (the
 // earlier path, for an ABBA), "1" forces them; absent or another value, the default.
 std::optional<bool> f16_dot2_from_bench() {
-  const char* value = std::getenv("KIRARI_AB_VK_F16_DOT2");  // env: banc
+  const char* value = std::getenv("KIRARI_AB_VK_F16_DOT2");  // env: bench
   if (value == nullptr) return std::nullopt;
   const std::string_view text(value);
   if (text == "0") return false;

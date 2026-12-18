@@ -1,4 +1,4 @@
-name: Garde de release
+name: Release guard
 
 # Called by the release workflows before any build. A given tag:
 # - the commit built must be the tag's (not a branch chosen by hand);
@@ -18,7 +18,7 @@ name: Garde de release
 #   written waiver without kernel changes since its reference prerelease (tools/release/hardware-waiver.sh).
 # Without a tag (artifact only), nothing is checked.
 #
-# Light guard ("leger" input, quick release): only the commit and the tag's version, a few seconds. Neither
+# Light guard ("light" input, quick release): only the commit and the tag's version, a few seconds. Neither
 # green ci.yml, nor complete witness, nor hardware reports, nor backup key: the maintainer decides to publish
 # without them.
 on:
@@ -27,7 +27,7 @@ on:
       tag:
         type: string
         required: true
-      leger:
+      light:
         type: boolean
         default: false
 
@@ -37,7 +37,7 @@ permissions:
 
 jobs:
   guard:
-    name: Étiquette, version et CI verte
+    name: Tag, version and green CI
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -49,53 +49,55 @@ jobs:
           # reference prerelease (tools/release/hardware-waiver.sh).
           fetch-depth: 0
           fetch-tags: true
-      - name: Version de l'étiquette
+      - name: Tag version
         if: inputs.tag != ''
         env:
           TAG: ${{ inputs.tag }}
         run: tools/ci/check-version.sh "$TAG"
       # A final release (tag without "-") without notes would go out with empty notes.
-      - name: Notes de la release
+      - name: Release notes
         if: inputs.tag != '' && !contains(inputs.tag, '-')
         env:
           TAG: ${{ inputs.tag }}
         run: |
           [ -s "tools/release/notes/$TAG.md" ] \
-            || { echo "::error::tools/release/notes/$TAG.md manque ou est vide : une release finale a ses notes"; exit 1; }
+            || { echo "::error::tools/release/notes/$TAG.md is missing or empty: a final release has its notes"; exit 1; }
       # A final release without an up-to-date Vulkan table would make every layer be measured at first launch
       # on every non-NVIDIA card; the quick release does not go through here.
-      - name: Tables Vulkan
-        if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.leger
+      - name: Vulkan tables
+        if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.light
         run: tools/ci/check-vk-presets.sh
-      - name: Clé de secours
-        if: inputs.tag != '' && !inputs.leger
+      - name: Backup key
+        if: inputs.tag != '' && !inputs.light
         env:
           TAG: ${{ inputs.tag }}
         run: tools/ci/check-backup-key.sh "$TAG"
-      - name: Commit de l'étiquette, ci.yml vert
+      - name: Tagged commit, green ci.yml
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-          LEGER: ${{ inputs.leger }}
+          LIGHT: ${{ inputs.light }}
         run: |
           tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" -q .sha)" \
-            || { echo "::error::étiquette $TAG introuvable dans $GITHUB_REPOSITORY"; exit 1; }
+            || { echo "::error::tag $TAG not found in $GITHUB_REPOSITORY"; exit 1; }
           if [ "$tagged" != "$GITHUB_SHA" ]; then
-            echo "::error::le commit construit ($GITHUB_SHA) n'est pas celui de l'étiquette $TAG ($tagged)"
+            echo "::error::the built commit ($GITHUB_SHA) is not the one of tag $TAG ($tagged)"
             exit 1
           fi
-          if [ "$LEGER" = true ]; then
-            echo "garde légère (Release rapide) : ci.yml n'est pas demandé" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$LIGHT" = true ]; then
+            echo "light guard (quick release): ci.yml is not required" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # A prerelease: a green run of all parts (a partial run, where parts were unticked, does not count;
-          # a witness from before the parts, without the field, counted as all). A final tag: in addition
-          # complete, on main, without an Arch waiver (the run-name title is not read).
+          # a witness from before the parts, without the field, counted as all; "toutes_parties" is the field's
+          # name before it was translated). A final tag: in addition complete, on main, without an Arch waiver
+          # (the run-name title is not read).
+          all_parts='((if has("all_parts") then .all_parts elif has("toutes_parties") then .toutes_parties else true end) == true)'
           if [[ "$TAG" == *-* ]]; then
-            want='((has("toutes_parties") | not) or .toutes_parties == true)'
+            want="$all_parts"
           else
-            want='((has("toutes_parties") | not) or .toutes_parties == true) and .complete == true and .allow_arch_red == false and .ref == "refs/heads/main" and .sha == $sha'
+            want="$all_parts"' and .complete == true and .allow_arch_red == false and .ref == "refs/heads/main" and .sha == $sha'
           fi
           ok=0
           for id in $(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success \
@@ -104,23 +106,23 @@ jobs:
             gh run download "$id" -R "$GITHUB_REPOSITORY" -n ci-verdict -D "$dir" 2>/dev/null || continue
             if jq -e --arg sha "$GITHUB_SHA" "$want" "$dir/ci-verdict.json" >/dev/null; then
               ok=1
-              echo "lancement de ci.yml retenu : $id"
+              echo "ci.yml run accepted: $id"
               break
             fi
           done
           if [ "$ok" -eq 0 ]; then
             if [[ "$TAG" == *-* ]]; then
-              echo "::error::ci.yml n'est pas vert sur $GITHUB_SHA avec toutes ses parties : pas de release (ou Release rapide)"
+              echo "::error::ci.yml is not green on $GITHUB_SHA with all its parts: no release (or a quick release)"
             else
-              echo "::error::$TAG est une étiquette finale : lancer CI avec « complete » et toutes les parties sur main, sans dérogation d'Arch, sur $GITHUB_SHA, et vert (pas de témoin ci-verdict conforme)"
+              echo "::error::$TAG is a final tag: run CI with \"complete\" and all parts on main, without the Arch waiver, on $GITHUB_SHA, and green (no matching ci-verdict witness)"
             fi
             exit 1
           fi
       # What CI cannot judge without an NVIDIA card: the report of the reference machine's hidden tests, Linux
       # and Windows, for this commit, without failures and under the skip ceiling. A prerelease does not need
       # it.
-      - name: Rapports des tests matériels (étiquette finale)
-        if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.leger
+      - name: Hardware test reports (final tag)
+        if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.light
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -134,7 +136,7 @@ jobs:
           dir="$(mktemp -d)"
           for platform in linux windows; do
             gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "hardware-report-$platform.json" -D "$dir" \
-              || { echo "::error::hardware-report-$platform.json manque dans la release $TAG : lancer les tests matériels sur le poste $platform et le joindre (tools/release/hardware_report.py)"; exit 1; }
+              || { echo "::error::hardware-report-$platform.json is missing from release $TAG: run the hardware tests on the $platform machine and attach it (tools/release/hardware_report.py)"; exit 1; }
             python3 -I tools/release/hardware_report.py check --sha "$GITHUB_SHA" --platform "$platform" \
-              "$dir/hardware-report-$platform.json" || { echo "::error::rapport des tests matériels $platform refusé"; exit 1; }
+              "$dir/hardware-report-$platform.json" || { echo "::error::$platform hardware test report refused"; exit 1; }
           done
