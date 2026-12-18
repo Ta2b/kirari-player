@@ -277,12 +277,12 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     const std::vector<double> planes_first = download_half(rig, fused_first, count);
     const std::vector<double> planes_mask = download_half(rig, fused_mask, area);
     score = psnr_of(planes_first, wanted, worst);
-    INFO("fin par matrices, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
-                              << worst);
+    INFO("end by matrices, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
+                             << worst);
     CHECK(score >= 55.0);
     if (motion) {
       score = psnr_of(planes_mask, wanted_mask, worst);
-      INFO("fin par matrices, masque : PSNR " << score << " dB, écart maximal " << worst);
+      INFO("end by matrices, mask: PSNR " << score << " dB, écart maximal " << worst);
       CHECK(score >= 55.0);
     }
     // F read in Nhwc16: the same sums, the same bytes.
@@ -424,11 +424,11 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
           bias.view(), 16, matrix_conv.view(), matrix_flow.view(), subgroup);
     });
     score = psnr_of(download_half(rig, matrix_conv, want_conv.size()), want_conv, worst);
-    INFO("colle fondue par matrices, Conv : PSNR " << score << " dB, écart maximal " << worst);
+    INFO("glue fused by matrices, Conv: PSNR " << score << " dB, écart maximal " << worst);
     CHECK(score >= 55.0);
     const std::vector<double> fma_flow = download_half(rig, compact, 4 * area);
     score = psnr_of(download_half(rig, matrix_flow, 4 * area), fma_flow, worst);
-    INFO("colle fondue par matrices, flot : écart maximal " << worst);
+    INFO("glue fused by matrices, flow: largest gap " << worst);
     CHECK(worst == 0.0);
     // The second-to-last block, reduced by 2 (matrix_blocks): X averaged on the fly, its Conv with 32
     // outputs.
@@ -457,8 +457,8 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
           wide_bias.view(), 32, before_conv.view(), matrix_flow.view(), subgroup);
     });
     score = psnr_of(download_half(rig, before_conv, want_before.size()), want_before, worst);
-    INFO("avant-dernier bloc, colle fondue par matrices, Conv : PSNR " << score << " dB, écart maximal "
-                                                                       << worst);
+    INFO("second-to-last block, glue fused by matrices, Conv: PSNR " << score << " dB, écart maximal "
+                                                                     << worst);
     CHECK(score >= 55.0);
   }
   run(rig, [&](Recorder& r) {
@@ -475,7 +475,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
 
 }  // namespace
 
-TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CPU en double",
+TEST_CASE("Fused RIFE: the Vulkan glue kernels follow the double-precision CPU reference",
           "[vk_backend][rife_fused]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -489,7 +489,7 @@ TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CP
   }
   // Y, twice F, stored per pixel of F (kRifeYHalves): a size the engine takes (rife_fused_size_valid), with
   // odd rows and columns of F at block 0.
-  SECTION("4.25, taille non carrée et lignes impaires de blocs") {
+  SECTION("4.25, non-square size and odd rows of blocks") {
     compare_kernels(rig, v425, 160, 224, 3);
   }
   SECTION("4.22 lite, 64x128") {
@@ -497,12 +497,12 @@ TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CP
   }
 }
 
-TEST_CASE("RIFE fusionné : la queue d'un bloc faite par phases suit la ConvTranspose en double",
+TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTranspose in double",
           "[vk_backend][rife_fused]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
-  if (!rig.target.matrix_units || subgroup == 0) SKIP("appareil sans matrices coopératives");
+  if (!rig.target.matrix_units || subgroup == 0) SKIP("device without cooperative matrices");
   // F of 9 × 37: the last tile of 16 columns and the one of four rows overflow. 40 channels are stored at
   // stride 48, NaNs in the padding, which the projection must ignore.
   const int ci = GENERATE(64, 40);
@@ -547,7 +547,7 @@ TEST_CASE("RIFE fusionné : la queue d'un bloc faite par phases suit la ConvTran
   CHECK(score >= 55.0);
 }
 
-TEST_CASE("RIFE fusionné : la clé d'artefact Vulkan se relit", "[vk_backend][rife_fused]") {
+TEST_CASE("Fused RIFE: the Vulkan artifact key reads back", "[vk_backend][rife_fused]") {
   const RifeFusedKey key{
       .height = 1088,
       .width = 1920,

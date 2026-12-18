@@ -36,12 +36,12 @@ constexpr int kFrames = 120;
 void bench(const std::string& name, int width, int height, bool matrices, bool profile,
            onnx::RifeFusedOutput output = onnx::RifeFusedOutput::Image) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / (name + ".onnx");
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   TempDir dir("kirari-rife-fused-banc");
   std::unique_ptr<VulkanBackend> backend =
       make_backend(dir.path() / "cache", {.autotune = true, .profile_dispatches = profile},
                    matrices ? 0U : kTrialVkNoMatrix);
-  if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
+  if (!backend->capabilities().rife_fused) SKIP("device without 16-bit storage");
   const Shape input_shape{.dims = {1, 11, height, width}};
   Progress progress;
   const auto manifest = onnx::derive_rife_fused(onnx, dir.path(), height, width, output);
@@ -111,16 +111,16 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
 
 }  // namespace
 
-TEST_CASE("RIFE fusionné : temps d'une image à 1920 × 1088", "[.rife_fused_bench]") {
+TEST_CASE("Fused RIFE: time of a frame at 1920 × 1088", "[.rife_fused_bench]") {
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
   const bool matrices = GENERATE(true, false);
   const bool profile = GENERATE(false, true);
   const auto output = GENERATE(onnx::RifeFusedOutput::Image, onnx::RifeFusedOutput::Motion);
-  if (!matrices && output == onnx::RifeFusedOutput::Motion) SKIP("mouvement : avec matrices seulement");
+  if (!matrices && output == onnx::RifeFusedOutput::Motion) SKIP("motion: with matrices only");
   bench(name, 1920, 1088, matrices, profile, output);
 }
 
-TEST_CASE("RIFE fusionné : temps d'une image hors des tailles des tables", "[.rife_fused_bench_sizes]") {
+TEST_CASE("Fused RIFE: time of a frame outside the table sizes", "[.rife_fused_bench_sizes]") {
   const std::string name = GENERATE(as<std::string>{}, "rife_v4.25", "rife_v4.22_lite");
   const auto [width, height] = GENERATE(std::pair{1280, 768}, std::pair{3840, 2176});
   const bool profile = GENERATE(false, true);

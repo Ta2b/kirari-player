@@ -31,9 +31,9 @@ constexpr int kPasses = 120;
 
 }  // namespace
 
-TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fused_bench]") {
+TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_bench]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   TempDir dir("kirari-drba-fused-banc");
   // Like playback: the tables' choice or the deduced choice, without measurement; the dispatch profile in the
   // log. With and without cooperative matrices (--vk-no-matrix); with matrices, the playback recipe or block
@@ -42,7 +42,7 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
   const bool matrices = GENERATE(true, false);
   const bool sums16 = GENERATE(false, true);
   const bool motion = GENERATE(false, true);
-  if (!matrices && sums16) SKIP("sommes float16 du bloc 2 : avec matrices seulement");
+  if (!matrices && sums16) SKIP("float16 sums of block 2: with matrices only");
   const std::uint32_t trials = matrices ? 0U : kTrialVkNoMatrix;
   const bool profile = true;
   // The backend's log on the output: the dispatch profile goes there at unload.
@@ -54,9 +54,9 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
        .profile_dispatches = profile,
        .strict_precision = true,
        .drba_tail_strict = !sums16});
-  if (!created) SKIP("pas de Vulkan : " << created.error().detail);
+  if (!created) SKIP("no Vulkan: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
-  if (!backend->capabilities().drba_fused) SKIP("appareil sans stockage 16 bits");
+  if (!backend->capabilities().drba_fused) SKIP("device without 16-bit storage");
   const Shape input_shape{.dims = {1, 7, kHeight, kWidth}};
   Progress progress;
   const auto manifest = onnx::derive_drba_fused(onnx, dir.path(), kHeight, kWidth);

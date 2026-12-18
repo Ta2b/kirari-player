@@ -76,7 +76,7 @@ struct Slot {
 
 }  // namespace
 
-TEST_CASE("KernelOps : le warp écrit le slot du ring au code de write_ring près",
+TEST_CASE("KernelOps: the warp writes the ring slot to the code of write_ring",
           "[vk_backend][kernels][ring]") {
   TempDir dir("ring-warp");
   auto backend = make_backend(dir.path());
@@ -134,7 +134,7 @@ TEST_CASE("KernelOps : le warp écrit le slot du ring au code de write_ring prè
   }
 }
 
-TEST_CASE("KernelOps : refus nommés du warp dans le slot", "[vk_backend][kernels][ring]") {
+TEST_CASE("KernelOps: named refusals of the warp into the slot", "[vk_backend][kernels][ring]") {
   TempDir dir("ring-warp-refus");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();

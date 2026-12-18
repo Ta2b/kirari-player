@@ -118,7 +118,7 @@ std::vector<kernels::RgbImage> rife_side(Side side, const fs::path& onnx, bool m
 
 void rife_parity(const std::string& file, const std::string& network, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const std::vector<kernels::RgbImage> reference = rife_side(Side::VulkanReference, onnx, motion);
   const std::vector<kernels::RgbImage> cuda = rife_side(Side::Cuda, onnx, motion);
@@ -177,7 +177,7 @@ std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool m
 
 void drba_parity(bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const std::vector<kernels::RgbImage> reference = drba_side(Side::VulkanReference, onnx, motion);
   const std::vector<kernels::RgbImage> cuda = drba_side(Side::Cuda, onnx, motion);
@@ -189,28 +189,28 @@ void drba_parity(bool motion) {
 
 }  // namespace
 
-TEST_CASE("Parité croisée : RIFE fusionné, CUDA contre la référence Vulkan",
+TEST_CASE("Cross parity: fused RIFE, CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("4.25, image") {
     rife_parity("rife_v4.25.onnx", "rife_4.25", false);
   }
-  SECTION("4.25, flot et masque") {
+  SECTION("4.25, flow and mask") {
     rife_parity("rife_v4.25.onnx", "rife_4.25", true);
   }
   SECTION("4.22 lite, image") {
     rife_parity("rife_v4.22_lite.onnx", "rife_4.22_lite", false);
   }
-  SECTION("4.22 lite, flot et masque") {
+  SECTION("4.22 lite, flow and mask") {
     rife_parity("rife_v4.22_lite.onnx", "rife_4.22_lite", true);
   }
 }
 
-TEST_CASE("Parité croisée : DistilDRBA fusionné, CUDA contre la référence Vulkan",
+TEST_CASE("Cross parity: fused DistilDRBA, CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("image") {
     drba_parity(false);
   }
-  SECTION("flot et masque") {
+  SECTION("flow and mask") {
     drba_parity(true);
   }
 }

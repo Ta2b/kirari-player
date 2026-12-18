@@ -121,15 +121,15 @@ void check_hoisted(Form form) {
 
 }  // namespace
 
-TEST_CASE("Réseau : Resize remonté devant Concat, Reshape et Split (échelles)", "[vk_backend][net][hoist]") {
+TEST_CASE("Network: Resize hoisted before Concat, Reshape and Split (scales)", "[vk_backend][net][hoist]") {
   check_hoisted(Form::Scales);
 }
 
-TEST_CASE("Réseau : Resize remonté devant Concat, Reshape et Split (tailles)", "[vk_backend][net][hoist]") {
+TEST_CASE("Network: Resize hoisted before Concat, Reshape and Split (sizes)", "[vk_backend][net][hoist]") {
   check_hoisted(Form::Sizes);
 }
 
-TEST_CASE("Réseau : Resize remonté, cas laissés intacts", "[vk_backend][net][hoist]") {
+TEST_CASE("Network: Resize hoisted, cases left intact", "[vk_backend][net][hoist]") {
   for (const Form form : {Form::Scales, Form::Sizes}) {
     // The Concat is also read elsewhere: its full-size output exists anyway.
     kirari::lower::Graph shared = build(warped(form, true, false));

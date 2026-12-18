@@ -90,7 +90,7 @@ std::size_t quantized_conv(const kirari::lower::Graph& graph) {
     const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&graph.nodes[k].attrs);
     if (attrs != nullptr && attrs->in_quant > 0.0F) return k;
   }
-  FAIL("Conv quantifiée absente");
+  FAIL("quantized Conv missing");
   return 0;
 }
 
@@ -100,7 +100,7 @@ bool has_variant(const std::vector<vk::net::KernelChoice>& options, std::string_
 
 }  // namespace
 
-TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct contre l'interpréteur",
+TEST_CASE("Network: FakeQuantInt8 alone and Conv rounded to INT8, direct kernel against the interpreter",
           "[vk_backend][net][int8]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
@@ -139,13 +139,13 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
     for (std::size_t c = 1; c < options.size(); ++c) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = options[c];
-      INFO("nœud " << k << " : " << options[c].variant);
+      INFO("node " << k << " : " << options[c].variant);
       check_graph(rig, graph, inputs, kFp32, choices);
     }
   }
 }
 
-TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissée avec ses entiers",
+TEST_CASE("Network: coopmat_int8 variant offered on INT8 tiles and lowered with its integers",
           "[vk_backend][net][int8]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = build(int8_chain(true, 16));
@@ -201,8 +201,8 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
 
   // On a device that has INT8 tiles: the variant gives what the direct kernel gives on the same input.
   if (!rig.target.matrix_i8) {
-    WARN("pas de tuiles INT8 sur " << rig.context->caps().device_name
-                                   << " : la variante coopmat_int8 n'est pas exécutée ici");
+    WARN("no INT8 tiles on " << rig.context->caps().device_name
+                             << " : la variante coopmat_int8 n'est pas exécutée ici");
     return;
   }
   const std::vector<kirari::lower::NamedValue> inputs{
@@ -220,7 +220,7 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
   }
 }
 
-TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au noyau direct",
+TEST_CASE("Network: dot4_int8 variant offered on dot4 products and equal to the direct kernel",
           "[vk_backend][net][int8]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph =
@@ -246,7 +246,7 @@ TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au
   // On a device that has dot4 products (lavapipe has them, without accelerating them): each setting gives
   // what the direct kernel gives on the same input.
   if (!rig.context->caps().enabled.integer_dot_product || !rig.target.f16_storage) {
-    WARN("pas de produits dot4 sur " << rig.context->caps().device_name);
+    WARN("no dot4 products on " << rig.context->caps().device_name);
     return;
   }
   rig.target.int_dot4 = true;
@@ -265,7 +265,7 @@ TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au
         program.dispatches, [](const vk::net::Dispatch& d) { return d.shader == "net_conv_dot4_int8_f16"; }));
     const std::vector<kirari::lower::Value> got = run_on_device(rig, graph, inputs, with);
     REQUIRE(got.size() == reference.size());
-    INFO("réglage " << option.tuning[0] << " × " << option.tuning[1]);
+    INFO("tuning " << option.tuning[0] << " × " << option.tuning[1]);
     require_close(got[0], reference[0], kFp16, "dot4_int8 contre le noyau direct");
     ++tried;
   }

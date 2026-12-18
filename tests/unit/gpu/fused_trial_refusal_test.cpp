@@ -6,7 +6,7 @@
 
 namespace kirari::gpu::cuda {
 
-TEST_CASE("Essai composé : un indice fautif n'est oublié que sur un refus récupérable et drainé",
+TEST_CASE("Composite trial: a faulty hint is forgotten only on a recoverable and drained refusal",
           "[gpu][fused-trial-refusal]") {
   CHECK(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, true, true));
   CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::FormatUnsupported, false, true));
@@ -15,7 +15,7 @@ TEST_CASE("Essai composé : un indice fautif n'est oublié que sur un refus réc
   CHECK_FALSE(fused_trial::may_discard_hint(RefusalCode::Cancelled, true, true));
 }
 
-TEST_CASE("Essai composé : le drainage ne déclassifie jamais un DeviceLost", "[gpu][fused-trial-refusal]") {
+TEST_CASE("Composite trial: the drain never downgrades a DeviceLost", "[gpu][fused-trial-refusal]") {
   using Outcome = std::expected<std::string, Refusal>;
   using Result = std::expected<void, Refusal>;
   auto initial = fused_trial::finish_outcome(Outcome(refuse(RefusalCode::DeviceLost, "calcul")),
@@ -33,7 +33,7 @@ TEST_CASE("Essai composé : le drainage ne déclassifie jamais un DeviceLost", "
   CHECK(unproven.error().detail.find("fin non prouvée") != std::string::npos);
 }
 
-TEST_CASE("Essai composé : succès déplacé seulement si la fin est prouvée", "[gpu][fused-trial-refusal]") {
+TEST_CASE("Composite trial: success moved only if the end is proven", "[gpu][fused-trial-refusal]") {
   using Outcome = std::expected<std::unique_ptr<int>, Refusal>;
   using Result = std::expected<void, Refusal>;
   auto ok = fused_trial::finish_outcome(Outcome(std::make_unique<int>(42)), Result{});
@@ -47,7 +47,7 @@ TEST_CASE("Essai composé : succès déplacé seulement si la fin est prouvée",
   CHECK_FALSE(fused_trial::finish_outcome(Result(refuse(RefusalCode::IoFailed, "fichier")), Result{}));
 }
 
-TEST_CASE("Essai composé : repli sur le moteur seulement après drain propre et sans perte appareil",
+TEST_CASE("Composite trial: fallback to the engine only after a clean drain and without device loss",
           "[gpu][fused-trial-refusal]") {
   CHECK(fused_trial::may_fallback(RefusalCode::FormatUnsupported, true));
   CHECK_FALSE(fused_trial::may_fallback(RefusalCode::FormatUnsupported, false));
@@ -57,7 +57,7 @@ TEST_CASE("Essai composé : repli sur le moteur seulement après drain propre et
   CHECK_FALSE(fused_trial::may_fallback(RefusalCode::Cancelled, false));
 }
 
-TEST_CASE("Essai composé : annulation ou appareil perdu prime sur un refus local",
+TEST_CASE("Composite trial: cancellation or lost device prevails over a local refusal",
           "[gpu][fused-trial-refusal]") {
   using Outcome = std::expected<std::string, Refusal>;
   using Result = std::expected<void, Refusal>;

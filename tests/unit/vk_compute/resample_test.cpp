@@ -36,7 +36,7 @@ void check_resize(Rig& rig, int w, int h, int dw, int dh, k::Filter filter, Prec
 
 }  // namespace
 
-TEST_CASE("poids : tables de l'hôte identiques au bit près à la référence", "[vk_compute][resample]") {
+TEST_CASE("weights: host tables identical to the bit to the reference", "[vk_compute][resample]") {
   int compared = 0;
   for (const int src : {1, 2, 3, 7, 11, 64, 100, 1080}) {
     for (const int dst : {1, 2, 5, 22, 128, 1920}) {
@@ -63,7 +63,7 @@ TEST_CASE("poids : tables de l'hôte identiques au bit près à la référence",
   CHECK(compared > 300);
 }
 
-TEST_CASE("poids : décalages, dimensions et Area hors contrat refusés", "[vk_compute][resample]") {
+TEST_CASE("weights: offsets, dimensions and Area outside the contract refused", "[vk_compute][resample]") {
   require_refusal(compute_weights(0, 4, 0.0, k::Filter::Spline36), RefusalCode::InputMismatch);
   require_refusal(compute_weights(4, k::kMaxDimension + 1, 0.0, k::Filter::Spline36),
                   RefusalCode::InputMismatch);
@@ -74,7 +74,7 @@ TEST_CASE("poids : décalages, dimensions et Area hors contrat refusés", "[vk_c
   require_refusal(compute_weights(8, 4, 0.25, k::Filter::Area), RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("rééchantillonnage : Spline36, bilinéaire et Area contre la référence, en float",
+TEST_CASE("resampling: Spline36, bilinear and Area against the reference, in float",
           "[vk_compute][resample]") {
   Rig rig = make_rig();
   check_resize(rig, 22, 14, 44, 28, k::Filter::Spline36, Precision::F32, Precision::F32);
@@ -86,7 +86,7 @@ TEST_CASE("rééchantillonnage : Spline36, bilinéaire et Area contre la référ
   check_resize(rig, 30, 18, 30, 18, k::Filter::Spline36, Precision::F32, Precision::F32);
 }
 
-TEST_CASE("rééchantillonnage : bords en miroir sur de petites images", "[vk_compute][resample]") {
+TEST_CASE("resampling: mirrored edges on small frames", "[vk_compute][resample]") {
   Rig rig = make_rig();
   // 2 × 2 to 8 × 8: each Spline36 tap goes out of the frame and comes back through the mirror.
   check_resize(rig, 2, 2, 8, 8, k::Filter::Spline36, Precision::F32, Precision::F32);
@@ -95,8 +95,7 @@ TEST_CASE("rééchantillonnage : bords en miroir sur de petites images", "[vk_co
   check_resize(rig, 8, 6, 2, 2, k::Filter::Area, Precision::F32, Precision::F32);
 }
 
-TEST_CASE("rééchantillonnage : tenseurs float16 en entrée, en sortie ou des deux côtés",
-          "[vk_compute][resample]") {
+TEST_CASE("resampling: float16 tensors as input, output or both", "[vk_compute][resample]") {
   Rig rig = make_rig();
   require_f16(rig);
   check_resize(rig, 22, 14, 44, 28, k::Filter::Spline36, Precision::F16, Precision::F16);
@@ -104,7 +103,7 @@ TEST_CASE("rééchantillonnage : tenseurs float16 en entrée, en sortie ou des d
   check_resize(rig, 44, 28, 22, 14, k::Filter::Area, Precision::F32, Precision::F16);
 }
 
-TEST_CASE("rééchantillonnage : tailles impaires et plans hors contrat refusés", "[vk_compute][resample]") {
+TEST_CASE("resampling: odd sizes and planes outside the contract refused", "[vk_compute][resample]") {
   Rig rig = make_rig();
   TensorBuffer even = tensor_target(rig, 22, 14, 3, Precision::F32);
   TensorBuffer odd = tensor_target(rig, 21, 14, 3, Precision::F32);

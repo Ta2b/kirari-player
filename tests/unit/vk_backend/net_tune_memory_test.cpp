@@ -73,7 +73,7 @@ kirari::lower::Graph conv_chain() {
 
 }  // namespace
 
-TEST_CASE("Autotuner entier : pipelines d'essai rendus après chaque couche", "[vk_backend][autotune]") {
+TEST_CASE("Whole autotuner: trial pipelines given back after each layer", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
   const kirari::lower::Graph graph = conv_chain();

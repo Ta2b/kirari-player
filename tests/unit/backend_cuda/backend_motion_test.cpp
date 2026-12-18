@@ -206,9 +206,9 @@ void check_warp(const WarpCase& wc) {
             .code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend CUDA : warp et mélange par le mouvement, contre la référence",
+TEST_CASE("CUDA backend: warp and blend by the motion, against the reference",
           "[backend_cuda][cuda][parity]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   // Widths of 80 and 120 bytes, off the 32-byte pitch of texture objects: the exact read, up to the output's
   // FP16 rounding.
   check_warp({.pw = 40,
@@ -219,8 +219,8 @@ TEST_CASE("Backend CUDA : warp et mélange par le mouvement, contre la référen
               .tolerance = 2e-3});
 }
 
-TEST_CASE("Backend CUDA : warp exact aux largeurs de 128 et 192 octets (C01-01)", "[backend_cuda][cuda]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)", "[backend_cuda][cuda]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   // Widths of 128 and 192 bytes: the read stays exact, up to the output's FP16 rounding.
   check_warp({.pw = 64,
               .ph = 48,
@@ -233,9 +233,9 @@ TEST_CASE("Backend CUDA : warp exact aux largeurs de 128 et 192 octets (C01-01)"
 // The pose instant from the flow (kTrialPoseField, the player's default): computed at the motion's points
 // then interpolated; the warp without poses does not change, the warp with poses stays close to the exact
 // reference.
-TEST_CASE("Backend CUDA : warp avec l'instant des poses au flot, près de la référence",
+TEST_CASE("CUDA backend: warp with the poses instant in the flow, close to the reference",
           "[backend_cuda][cuda][pose_field][parity]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   check_warp({.pw = 40,
               .ph = 32,
               .w = 80,
@@ -247,9 +247,9 @@ TEST_CASE("Backend CUDA : warp avec l'instant des poses au flot, près de la ré
               .trials = gpu::kTrialPoseField});
 }
 
-TEST_CASE("Backend CUDA : entrée de RIFE, 11 plans remplis, puis recadrage de la fenêtre",
+TEST_CASE("CUDA backend: RIFE input, 11 planes filled, then crop of the window",
           "[backend_cuda][cuda][rife]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 36;  // padded to 64: 14 rows above (even number), 14 below
   const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
@@ -312,9 +312,9 @@ TEST_CASE("Backend CUDA : entrée de RIFE, 11 plans remplis, puis recadrage de l
         RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend CUDA : réduction Area de moitié, celle de l'échelle par paire",
+TEST_CASE("CUDA backend: Area reduction by half, the one of the per-pair scale",
           "[backend_cuda][cuda][rife]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 36;
   Loaded loaded;
@@ -350,9 +350,8 @@ TEST_CASE("Backend CUDA : réduction Area de moitié, celle de l'échelle par pa
       loaded.backend->kernels()->resample((*full)->tensor(), kernels::Filter::Spline36, (*half)->tensor()));
 }
 
-TEST_CASE("Backend CUDA : agrandissement Spline36, celui de l'image du milieu de GMFSS",
-          "[backend_cuda][cuda][gmfss]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: Spline36 upscale, the one of GMFSS's middle frame", "[backend_cuda][cuda][gmfss]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 40;  // 40x24 to 60x36: the 1.5 ratio from 720p to 1080p
   constexpr int h = 24;
   constexpr int ow = 60;
@@ -388,8 +387,8 @@ TEST_CASE("Backend CUDA : agrandissement Spline36, celui de l'image du milieu de
   CHECK(worst < 2e-3);  // FP16 output, float weights in a single pass instead of two
 }
 
-TEST_CASE("Backend CUDA : mesures d'une paire, coupe de scène et pire bloc", "[backend_cuda][cuda][rife]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: measurements of a pair, scene cut and worst block", "[backend_cuda][cuda][rife]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 36;
   Loaded loaded;
@@ -452,11 +451,11 @@ float drawn(int c, int x, int y, int w, int h) {
   return c == 0 ? 0.15F + 0.7F * fx : c == 1 ? 0.2F + 0.6F * fy : 0.3F + 0.5F * fx * fy;
 }
 
-TEST_CASE("Backend CUDA : le vrai SPAN d'AnimeJaNai en FP16 natif face à l'interpréteur FP32 (B40-03)",
+TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP32 interpreter (B40-03)",
           "[backend_cuda][cuda][span]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   const std::filesystem::path model(KIRARI_SPAN_MODEL);
-  if (!std::filesystem::is_regular_file(model)) SKIP("modèle AnimeJaNai absent : " + core::to_utf8(model));
+  if (!std::filesystem::is_regular_file(model)) SKIP("AnimeJaNai model missing: " + core::to_utf8(model));
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   constexpr int w = 96;

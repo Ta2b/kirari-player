@@ -280,9 +280,9 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
 
 }  // namespace
 
-TEST_CASE("RIFE fusionné : les noyaux CUDA suivent la référence CPU en double",
+TEST_CASE("Fused RIFE: the CUDA kernels follow the double-precision CPU reference",
           "[backend_cuda][cuda][rife_fused][parity]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   // RIFE 4.25: five blocks reduced 8, 8, 4, 2, 1; 4.22 lite: four blocks reduced 8, 4, 2, 1.
   const kernels::RifeFusedPlan v425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
   const kernels::RifeFusedPlan v422{.blocks = 4, .reduce = {8, 4, 2, 1}};
@@ -292,13 +292,13 @@ TEST_CASE("RIFE fusionné : les noyaux CUDA suivent la référence CPU en double
   SECTION("4.22 lite, 96x160") {
     compare_kernels(v422, 96, 160, 2);
   }
-  SECTION("4.25, taille non carrée et lignes impaires de blocs") {
+  SECTION("4.25, non-square size and odd rows of blocks") {
     compare_kernels(v425, 144, 208, 3);
   }
   SECTION("4.22 lite, 64x128") {
     compare_kernels(v422, 64, 128, 4);
   }
-  SECTION("4.25 et 4.22 lite, X et Y rangés en HWC8 (--rife-hwc8)") {
+  SECTION("4.25 and 4.22 lite, X and Y stored in HWC8 (--rife-hwc8)") {
     compare_kernels(v425, 128, 192, 7, true);
     compare_kernels(v422, 96, 160, 8, true);
   }

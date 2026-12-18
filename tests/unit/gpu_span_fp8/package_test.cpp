@@ -23,7 +23,7 @@ bool supported(int height, int width) {
 
 }  // namespace
 
-TEST_CASE("un paquet écrit se relit à l'identique", "[span_fp8]") {
+TEST_CASE("a written package reads back identically", "[span_fp8]") {
   Package original = synthetic();
   original.scales[3] = 0.125F;
   original.blocks[7].attention.bias[63] = -2.5F;
@@ -40,7 +40,7 @@ TEST_CASE("un paquet écrit se relit à l'identique", "[span_fp8]") {
   CHECK(back->pixel.bias.size() == 48U);
 }
 
-TEST_CASE("le drapeau du FP16 natif se relit, seul ou avec l'accumulateur f16", "[span_fp8]") {
+TEST_CASE("the native FP16 flag reads back, alone or with the f16 accumulator", "[span_fp8]") {
   Package original = synthetic();
   original.fp16 = true;
   const auto back = parse(serialize(original));
@@ -54,7 +54,7 @@ TEST_CASE("le drapeau du FP16 natif se relit, seul ou avec l'accumulateur f16", 
   CHECK(both->acc16);
 }
 
-TEST_CASE("le drapeau d'accumulateur f16 se relit, un drapeau inconnu est refusé (3.5a)", "[span_fp8]") {
+TEST_CASE("the f16 accumulator flag reads back, an unknown flag is refused (3.5a)", "[span_fp8]") {
   Package original = synthetic();
   CHECK_FALSE(parse(serialize(original))->acc16);
   original.acc16 = true;
@@ -69,7 +69,7 @@ TEST_CASE("le drapeau d'accumulateur f16 se relit, un drapeau inconnu est refus�
   CHECK(unknown.error().code == RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("les sommes f32 du SPAN natif se relisent, jamais sans le FP16", "[span_fp8]") {
+TEST_CASE("the f32 sums of the native SPAN read back, never without the FP16", "[span_fp8]") {
   Package original = synthetic();
   original.fp16 = true;
   original.acc32 = true;
@@ -86,7 +86,7 @@ TEST_CASE("les sommes f32 du SPAN natif se relisent, jamais sans le FP16", "[spa
   CHECK_FALSE(parse(serialize(original))->acc32);
 }
 
-TEST_CASE("un paquet tronqué, abîmé ou d'une autre version est refusé", "[span_fp8]") {
+TEST_CASE("a truncated, damaged or other-version package is refused", "[span_fp8]") {
   const std::vector<std::byte> good = valid_bytes();
   REQUIRE(parse(good));
 
@@ -116,7 +116,7 @@ TEST_CASE("un paquet tronqué, abîmé ou d'une autre version est refusé", "[sp
   CHECK(parse(fewer).error().code == RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("une échelle nulle ou un poids infini rend le paquet inutilisable", "[span_fp8]") {
+TEST_CASE("a zero scale or an infinite weight makes the package unusable", "[span_fp8]") {
   Package zero = synthetic();
   zero.scales[10] = 0.0F;
   CHECK_FALSE(parse(serialize(zero)));
@@ -130,7 +130,7 @@ TEST_CASE("une échelle nulle ou un poids infini rend le paquet inutilisable", "
   CHECK_FALSE(parse(serialize(nan)));
 }
 
-TEST_CASE("un paquet v1 b8f64 se relit toujours, un v2 à 5 blocs aussi (3.2b)", "[span_fp8]") {
+TEST_CASE("a v1 b8f64 package still reads back, a v2 with 5 blocks too (3.2b)", "[span_fp8]") {
   std::vector<std::byte> v1 = valid_bytes();
   // The header of a version 1: version 1, 8 blocks, 64 channels, reserved 0 (the payload, and its CRC,
   // identical).
@@ -168,7 +168,7 @@ TEST_CASE("un paquet v1 b8f64 se relit toujours, un v2 à 5 blocs aussi (3.2b)",
   CHECK(parse(serialize(synthetic(0.01F, 2))));
 }
 
-TEST_CASE("le CRC-32 est celui de zlib", "[span_fp8]") {
+TEST_CASE("the CRC-32 is zlib's", "[span_fp8]") {
   constexpr char kText[] = "123456789";
   std::vector<std::byte> bytes(9);
   std::memcpy(bytes.data(), kText, 9);
@@ -176,7 +176,7 @@ TEST_CASE("le CRC-32 est celui de zlib", "[span_fp8]") {
   CHECK(crc32({}) == 0U);
 }
 
-TEST_CASE("les tailles que les noyaux prennent", "[span_fp8]") {
+TEST_CASE("the sizes the kernels take", "[span_fp8]") {
   CHECK(supported(1088, 1920));  // the 1080p working size
   CHECK(supported(1080, 1920));
   CHECK(supported(720, 1280));

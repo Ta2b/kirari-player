@@ -28,7 +28,7 @@ std::vector<std::byte> pattern(std::size_t count, unsigned seed) {
 
 }  // namespace
 
-TEST_CASE("mémoire : portions d'un même bloc, recousues à la libération", "[vk_compute][memory]") {
+TEST_CASE("memory: portions of the same block, stitched back on release", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 4 * kMiB}));
@@ -63,7 +63,7 @@ TEST_CASE("mémoire : portions d'un même bloc, recousues à la libération", "[
   CHECK(memory->spare_count() == 0);
 }
 
-TEST_CASE("mémoire : un seul bloc en réserve par type, repris par le budget", "[vk_compute][memory]") {
+TEST_CASE("memory: a single spare block per type, taken back by the budget", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 2 * kMiB}));
@@ -83,7 +83,7 @@ TEST_CASE("mémoire : un seul bloc en réserve par type, repris par le budget", 
   CHECK(memory->reserved() == 3 * kMiB / 2);
 }
 
-TEST_CASE("mémoire : un bloc à sa taille propre n'entre pas en réserve", "[vk_compute][memory]") {
+TEST_CASE("memory: a block of its own size does not go into the spares", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 4 * kMiB}));
@@ -94,7 +94,7 @@ TEST_CASE("mémoire : un bloc à sa taille propre n'entre pas en réserve", "[vk
   CHECK(memory->reserved() == 0);
 }
 
-TEST_CASE("mémoire : des blocs propres en réserve jusqu'à large_spares", "[vk_compute][memory]") {
+TEST_CASE("memory: own blocks kept spare up to large_spares", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory = require_value(MemoryAllocator::create(
       *rig.context, {.block_size = kMiB, .budget = 8 * kMiB, .large_spares = 5 * kMiB}));
@@ -126,7 +126,7 @@ TEST_CASE("mémoire : des blocs propres en réserve jusqu'à large_spares", "[vk
   CHECK(memory->reserved() == 0);
 }
 
-TEST_CASE("mémoire : limites de l'appareil dans les bornes", "[vk_compute][memory]") {
+TEST_CASE("memory: device limits within bounds", "[vk_compute][memory]") {
   Rig rig = make_rig();
   const MemoryLimits limits = device_limits(*rig.context);
   CHECK(limits.block_size == MemoryLimits{}.block_size);
@@ -136,7 +136,7 @@ TEST_CASE("mémoire : limites de l'appareil dans les bornes", "[vk_compute][memo
 
 // A mobile RTX 4050 without ReBAR: the VRAM, system memory (coherent, then cached) and the 256 MiB BAR, the
 // only DEVICE_LOCAL type visible to the host; then a lazily allocated type, never taken.
-TEST_CASE("mémoire : types candidats du préféré au dernier recours", "[vk_compute][memory]") {
+TEST_CASE("memory: candidate types from the preferred to the last resort", "[vk_compute][memory]") {
   constexpr VkMemoryPropertyFlags kLocal = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
   constexpr VkMemoryPropertyFlags kHost =
       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -159,7 +159,7 @@ TEST_CASE("mémoire : types candidats du préféré au dernier recours", "[vk_co
   CHECK(memory_candidates(p, 0x11, MemoryUse::Upload).empty());
 }
 
-TEST_CASE("mémoire : budget atteint refusé par son nom", "[vk_compute][memory]") {
+TEST_CASE("memory: budget reached refused by its name", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 2 * kMiB}));
@@ -175,7 +175,7 @@ TEST_CASE("mémoire : budget atteint refusé par son nom", "[vk_compute][memory]
   CHECK(memory->reserved() == 2 * kMiB);
 }
 
-TEST_CASE("mémoire : limites et tailles invalides refusées", "[vk_compute][memory]") {
+TEST_CASE("memory: invalid limits and sizes refused", "[vk_compute][memory]") {
   Rig rig = make_rig();
   require_refusal(MemoryAllocator::create(*rig.context, {.block_size = 0, .budget = kMiB}),
                   RefusalCode::FieldOutOfRange);
@@ -190,7 +190,7 @@ TEST_CASE("mémoire : limites et tailles invalides refusées", "[vk_compute][mem
   require_refusal(Done(upload(*rig.context, *rig.memory, buffer, 224, bytes)), RefusalCode::InputMismatch);
 }
 
-TEST_CASE("tampons : envoi et lecture hôte pour chaque usage", "[vk_compute][memory]") {
+TEST_CASE("buffers: host upload and read for each usage", "[vk_compute][memory]") {
   Rig rig = make_rig();
   for (const MemoryUse use : {MemoryUse::Device, MemoryUse::Upload, MemoryUse::Readback}) {
     INFO("usage " << static_cast<int>(use));
@@ -205,7 +205,7 @@ TEST_CASE("tampons : envoi et lecture hôte pour chaque usage", "[vk_compute][me
   }
 }
 
-TEST_CASE("image RGBA16 : stockage par la vue UINT, relue exactement", "[vk_compute][memory]") {
+TEST_CASE("RGBA16 image: storage through the UINT view, read back exactly", "[vk_compute][memory]") {
   Rig rig = make_rig();
   require_refusal(StorageImage::create(*rig.context, *rig.memory, 0, 4), RefusalCode::InputMismatch);
   StorageImage image = require_value(StorageImage::create(*rig.context, *rig.memory, 7, 5));
@@ -219,8 +219,7 @@ TEST_CASE("image RGBA16 : stockage par la vue UINT, relue exactement", "[vk_comp
   CHECK(codes[3] == kernels::kOpaqueAlpha16);
 }
 
-TEST_CASE("journal des destructions : lu depuis une marque, perdu au-delà de sa capacité",
-          "[vk_compute][memory]") {
+TEST_CASE("destruction log: read from a mark, lost beyond its capacity", "[vk_compute][memory]") {
   DestroyedLog log;
   const std::uint64_t start = log.mark();
   log.note(11);
@@ -237,7 +236,7 @@ TEST_CASE("journal des destructions : lu depuis une marque, perdu au-delà de sa
   CHECK_FALSE(log.since(read.mark, gone).complete);
 }
 
-TEST_CASE("tampons : chaque destruction entre au journal du contexte", "[vk_compute][memory]") {
+TEST_CASE("buffers: each destruction enters the context's log", "[vk_compute][memory]") {
   Rig rig = make_rig();
   auto memory =
       require_value(MemoryAllocator::create(*rig.context, {.block_size = kMiB, .budget = 4 * kMiB}));

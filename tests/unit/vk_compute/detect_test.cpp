@@ -56,7 +56,7 @@ double scene_on_gpu(Rig& rig, const YuvBuffer& a, const YuvBuffer& b) {
 
 }  // namespace
 
-TEST_CASE("coupe de scène : somme et score contre la référence, six formats", "[vk_compute][detect]") {
+TEST_CASE("scene cut: sum and score against the reference, six formats", "[vk_compute][detect]") {
   Rig rig = make_rig();
   for (const k::Format f : kFormats) {
     const auto [w, h] = frame_size(f, 100, 70);
@@ -80,7 +80,8 @@ TEST_CASE("coupe de scène : somme et score contre la référence, six formats",
   }
 }
 
-TEST_CASE("dessins tenus : chaque bloc et le pire exacts, blocs tronqués aux bords", "[vk_compute][detect]") {
+TEST_CASE("held drawings: each block and the worst exact, blocks truncated at the edges",
+          "[vk_compute][detect]") {
   Rig rig = make_rig();
   for (const k::Format f : kFormats) {
     const auto [w, h] = frame_size(f, 100, 70);
@@ -109,7 +110,7 @@ TEST_CASE("dessins tenus : chaque bloc et le pire exacts, blocs tronqués aux bo
   }
 }
 
-TEST_CASE("dessins tenus : rejoué, le pire repart de zéro à chaque exécution", "[vk_compute][detect]") {
+TEST_CASE("held drawings: replayed, the worst starts from zero at each run", "[vk_compute][detect]") {
   Rig rig = make_rig();
   const k::YuvImage a = synthetic_yuv(k::Format::Nv12, 64, 64, 4);
   const k::YuvImage b = synthetic_yuv(k::Format::Nv12, 64, 64, 5);
@@ -129,7 +130,7 @@ TEST_CASE("dessins tenus : rejoué, le pire repart de zéro à chaque exécution
   CHECK(read_as<std::uint32_t>(rig, result, 1)[0] == 0);
 }
 
-TEST_CASE("détection : paires et tampons de résultat hors contrat refusés", "[vk_compute][detect]") {
+TEST_CASE("detection: pairs and result buffers outside the contract refused", "[vk_compute][detect]") {
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
   YuvBuffer a = upload_yuv(rig, synthetic_yuv(k::Format::Nv12, 64, 32, 1));
@@ -146,7 +147,7 @@ TEST_CASE("détection : paires et tampons de résultat hors contrat refusés", "
   CHECK(require_value(r.finish())->dispatches() == 0);
 }
 
-TEST_CASE("mesure de paire RGB : score, blocs et pire bloc contre pair_scores, aux deux plages (C50-01)",
+TEST_CASE("RGB pair measurement: score, blocks and worst block against pair_scores, at both ranges (C50-01)",
           "[vk_compute][detect]") {
   Rig rig = make_rig();
   for (const k::Range range : {k::Range::Limited, k::Range::Full}) {

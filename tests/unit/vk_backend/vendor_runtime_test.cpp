@@ -118,8 +118,7 @@ Reference reference_for(const ReferenceModel& m, const vk::net::Target& target) 
 
 }  // namespace
 
-TEST_CASE("Référence : le moteur Vulkan retrouve la sortie enregistrée de chaque modèle",
-          "[vk_backend][reference]") {
+TEST_CASE("Reference: the Vulkan engine finds the recorded output of each model", "[vk_backend][reference]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   TempDir dir("reference");

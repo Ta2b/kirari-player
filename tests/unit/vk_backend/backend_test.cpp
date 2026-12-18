@@ -109,8 +109,7 @@ std::unique_ptr<vk::VulkanBackend> make_logged_backend(Journal& journal, Backend
 
 }  // namespace
 
-TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'interpréteur",
-          "[vk_backend][backend]") {
+TEST_CASE("Backend: build, load and enqueue of a SPAN against the interpreter", "[vk_backend][backend]") {
   TempDir dir("span");
   auto backend = make_backend(
       dir.path() / "cache",
@@ -180,7 +179,7 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
 
 // More than eight inputs and outputs (fused DistilDRBA has several): eleven 1x1 convolutions of the same
 // input, each an output, replayed against the interpreter.
-TEST_CASE("Backend : enqueue d'un graphe à onze sorties", "[vk_backend][backend]") {
+TEST_CASE("Backend: enqueue of a graph with eleven outputs", "[vk_backend][backend]") {
   TempDir dir("wide");
   auto backend = make_backend(dir.path() / "cache");
   constexpr int kOutputs = 11;
@@ -235,7 +234,8 @@ TEST_CASE("Backend : enqueue d'un graphe à onze sorties", "[vk_backend][backend
 }
 
 // The reduced precision notice is in the artifact and comes back at each launch, built or already there.
-TEST_CASE("Backend : l'avis de précision réduite suit l'artefact jusqu'au lecteur", "[vk_backend][backend]") {
+TEST_CASE("Backend: the reduced precision notice follows the artifact up to the player",
+          "[vk_backend][backend]") {
   TempDir dir("avis");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
@@ -256,8 +256,7 @@ TEST_CASE("Backend : l'avis de précision réduite suit l'artefact jusqu'au lect
 // load() takes the artifact that build() has just read and checked at a warm launch, without reading it
 // again: the file removed between the two does not prevent it, whereas a load() alone reads it again and
 // refuses it.
-TEST_CASE("Backend : load reprend l'artefact vérifié par build au lancement à chaud",
-          "[vk_backend][backend]") {
+TEST_CASE("Backend: load takes back the artifact checked by build at warm launch", "[vk_backend][backend]") {
   TempDir dir("chaud");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
@@ -273,7 +272,7 @@ TEST_CASE("Backend : load reprend l'artefact vérifié par build au lancement à
 
 // The player builds with one instance and loads with the chain's, and a fused engine checks all its pieces
 // before loading one: the store is the module's, and it keeps several artifacts.
-TEST_CASE("Backend : une autre instance charge les artefacts vérifiés par build, plusieurs à la fois",
+TEST_CASE("Backend: another instance loads the artifacts checked by build, several at once",
           "[vk_backend][backend]") {
   TempDir dir("chaud-partage");
   auto builder = make_backend(dir.path() / "cache", {.autotune = false});
@@ -292,7 +291,7 @@ TEST_CASE("Backend : une autre instance charge les artefacts vérifiés par buil
   CHECK_FALSE(chain->load(first).has_value());  // consumed
 }
 
-TEST_CASE("Backend : artefact, aller-retour et refus", "[vk_backend][backend]") {
+TEST_CASE("Backend: artifact, round trip and refusals", "[vk_backend][backend]") {
   TempDir dir("artefact");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
@@ -343,7 +342,7 @@ TEST_CASE("Backend : artefact, aller-retour et refus", "[vk_backend][backend]") 
   (void)require_value(backend->load(artifact));
 }
 
-TEST_CASE("Backend : opérateur inconnu, annulation et précision refusés à la construction",
+TEST_CASE("Backend: unknown operator, cancellation and precision refused at build time",
           "[vk_backend][backend]") {
   TempDir dir("refus");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
@@ -366,7 +365,7 @@ TEST_CASE("Backend : opérateur inconnu, annulation et précision refusés à la
   require_refusal(backend->alloc_tensor(TensorType::F16, Shape{{1, 3, 0, 64}}), RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Backend : appareil de rendu, capacités et correspondance", "[vk_backend][backend]") {
+TEST_CASE("Backend: render device, capabilities and match", "[vk_backend][backend]") {
   TempDir dir("appareil");
   auto backend = make_backend(dir.path());
   const BackendCaps caps = backend->capabilities();
@@ -380,7 +379,7 @@ TEST_CASE("Backend : appareil de rendu, capacités et correspondance", "[vk_back
   require_refusal(vk::VulkanBackend::create(BackendInit{.render = &cuda}), RefusalCode::DeviceMismatch);
 }
 
-TEST_CASE("Backend : adoption de l'appareil de rendu", "[vk_backend][backend]") {
+TEST_CASE("Backend: adoption of the render device", "[vk_backend][backend]") {
   TempDir dir("adoption");
   auto owner = make_backend(dir.path());
   vk::VkContext& c = owner->context();
@@ -421,7 +420,7 @@ TEST_CASE("Backend : adoption de l'appareil de rendu", "[vk_backend][backend]") 
   require_ok(adopted->context().wait_on_host(adopted->queue().last()));
 }
 
-TEST_CASE("Backend : --profile-dispatches arrive par BackendInit et écrit au journal (A45-08)",
+TEST_CASE("Backend: --profile-dispatches arrives through BackendInit and writes to the log (A45-08)",
           "[vk_backend][backend]") {
   TempDir dir("profil");
   Journal journal;
@@ -445,7 +444,7 @@ TEST_CASE("Backend : --profile-dispatches arrive par BackendInit et écrit au jo
   CHECK(journal.text().find("dispatch profile") != std::string::npos);
 }
 
-TEST_CASE("Cache Vulkan : l'écriture ne laisse pas de temporaire, les anciens sont purgés (A45-07)",
+TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are purged (A45-07)",
           "[vk_backend][backend]") {
   TempDir dir("purge");
   const std::filesystem::path folder = dir.path() / "vulkan";
@@ -479,7 +478,7 @@ TEST_CASE("Cache Vulkan : l'écriture ne laisse pas de temporaire, les anciens s
   CHECK(vk::net::purge_stale_temporaries(dir.path() / "absent") == 0);
 }
 
-TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au chargement (A45-13)",
+TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",
           "[vk_backend][backend]") {
   TempDir dir("porte");
   Journal journal;
@@ -520,7 +519,8 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
 // The reference of the native kernel verdict (kReferenceKernels): a separate cache, the direct kernels, the
 // same output as the interpreter; the host copies of KernelOps (write_tensor, read_tensor) make the round
 // trip.
-TEST_CASE("Backend : référence du verdict des noyaux et copies hôte des tenseurs", "[vk_backend][backend]") {
+TEST_CASE("Backend: reference of the kernel verdict and host copies of the tensors",
+          "[vk_backend][backend]") {
   TempDir dir("reference");
   Journal journal;
   auto backend = make_logged_backend(

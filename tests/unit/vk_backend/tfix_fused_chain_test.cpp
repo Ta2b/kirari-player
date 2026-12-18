@@ -159,9 +159,9 @@ void run(const fs::path& model, bool half) {
 
 }  // namespace
 
-TEST_CASE("TemporalFix fusionné Vulkan : contre le graphe entier", "[vk_backend][.tfix_fused]") {
+TEST_CASE("Vulkan fused TemporalFix: against the whole graph", "[vk_backend][.tfix_fused]") {
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
-  if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix absent : " << model.string());
+  if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
   for (const bool half : {true, false}) {
     INFO("demi-taille : " << half);
     run(model, half);

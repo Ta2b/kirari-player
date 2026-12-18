@@ -38,7 +38,7 @@ std::set<std::string> matches(const std::string& text, const std::regex& pattern
 
 }  // namespace
 
-TEST_CASE("GuardedKernelOps relaie chaque virtuelle de KernelOps (A21-04)", "[gpu][guarded]") {
+TEST_CASE("GuardedKernelOps relays each virtual of KernelOps (A21-04)", "[gpu][guarded]") {
   const std::string interface = between(read_source("kernel_ops.h"), "class KernelOps {", "\n};");
   const std::string relay =
       between(read_source("guarded_backend.h"), "class GuardedKernelOps", "class GuardedBackend");
@@ -56,7 +56,7 @@ TEST_CASE("GuardedKernelOps relaie chaque virtuelle de KernelOps (A21-04)", "[gp
 
 // Likewise for Backend and GuardedBackend. enqueue_ring has a default body; forgotten in the proxy, it would
 // fall back to enqueue then write_ring, and silently bypass the native SPAN's epilogue.
-TEST_CASE("GuardedBackend relaie chaque virtuelle de Backend (B21-06)", "[gpu][guarded]") {
+TEST_CASE("GuardedBackend relays each virtual of Backend (B21-06)", "[gpu][guarded]") {
   const std::string interface = between(read_source("backend.h"), "class Backend {", "\n};");
   const std::string relay = between(read_source("guarded_backend.h"), "class GuardedBackend", "\n};");
   REQUIRE_FALSE(interface.empty());

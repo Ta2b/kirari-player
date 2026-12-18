@@ -111,7 +111,7 @@ kirari::lower::test::ModelBuilder input_conv(bool half) {
 
 }  // namespace
 
-TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN en float",
+TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float",
           "[vk_backend][net][passes]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
@@ -122,7 +122,7 @@ TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN e
   }
 }
 
-TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN en float16",
+TEST_CASE("Network: the engine's passes keep the RIFE and SPAN output in float16",
           "[vk_backend][net][passes]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
@@ -136,7 +136,7 @@ TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN e
   }
 }
 
-TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose, avec ou sans matrices coopératives",
+TEST_CASE("Network: the engine's passes rewrite the ConvTranspose, with or without cooperative matrices",
           "[vk_backend][net][passes]") {
   kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(graph, "essai", false, {.f16_storage = true, .matrix_units = true}));
@@ -152,7 +152,7 @@ TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose, avec ou
 }
 
 TEST_CASE(
-    "RIFE Vulkan : les poids et le calcul passent en float avant les passes, interfaces FP16 inchangées",
+    "Vulkan RIFE: the weights and the computation go to float before the passes, FP16 interfaces unchanged",
     "[vk_backend][net][passes]") {
   const auto model = scaled_blocks(true, 11);
   const auto before = kirari::lower::test::build(model);
@@ -181,7 +181,7 @@ TEST_CASE(
 // The input copied into Nhwc16 (OptimizeOptions::input_nhwc, forced here: lavapipe has no cooperative
 // matrices): each variant of the Conv that reads the copy against the interpreter, and the output against
 // that of the graph without the copy.
-TEST_CASE("Réseau : une entrée lue par une Conv seule passe en Nhwc16", "[vk_backend][net][passes]") {
+TEST_CASE("Network: an input read by a single Conv goes to Nhwc16", "[vk_backend][net][passes]") {
   NetRig rig = make_net_rig();
   for (const bool half : {false, true}) {
     CAPTURE(half);

@@ -78,9 +78,8 @@ std::vector<float> pan_sequence(bool once) {
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : warp avec le mouvement d'ensemble, contre la référence",
-          "[backend_cuda][cuda][pan]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: warp with the overall motion, against the reference", "[backend_cuda][cuda][pan]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 48;
   const auto q = [](float v) { return kernels::ref::half_to_float(kernels::ref::float_to_half(v)); };
@@ -158,10 +157,9 @@ TEST_CASE("Backend CUDA : warp avec le mouvement d'ensemble, contre la référen
 }
 
 TEST_CASE(
-    "Backend CUDA : le mouvement d'ensemble gardé par paire rend les mêmes images que l'estimation à chaque "
-    "warp",
+    "CUDA backend: the overall motion kept per pair renders the same frames as the estimate at each warp",
     "[backend_cuda][cuda][pan]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   const std::vector<float> each = pan_sequence(false);
   const std::vector<float> once = pan_sequence(true);
   REQUIRE(each.size() == once.size());

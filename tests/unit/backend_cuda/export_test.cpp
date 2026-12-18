@@ -73,8 +73,8 @@ bool wait_done(const std::atomic<std::uint64_t>& done, std::uint64_t value) {
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : sortie YUV de l'export contre la référence", "[backend_cuda][cuda][export]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: YUV output of the export against the reference", "[backend_cuda][cuda][export]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   const Format format = GENERATE(Format::Nv12, Format::P010);
   const Dither dither = GENERATE(Dither::None, Dither::Bayer8);
   const Siting siting = GENERATE(Siting::Left, Siting::TopLeft);
@@ -148,8 +148,8 @@ TEST_CASE("Backend CUDA : sortie YUV de l'export contre la référence", "[backe
   CHECK(differ * 100 <= luma.size());  // the differences stay ties tipped over by the FMA
 }
 
-TEST_CASE("Backend CUDA : write_yuv refuse une cible hors contrat", "[backend_cuda][cuda][export]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+TEST_CASE("CUDA backend: write_yuv refuses a target outside the contract", "[backend_cuda][cuda][export]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   auto rgb = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 8, 8}});
@@ -181,10 +181,10 @@ TEST_CASE("Backend CUDA : write_yuv refuse une cible hors contrat", "[backend_cu
   CHECK(wait_done(done, 1));
 }
 
-TEST_CASE("Backend CUDA : signaux de l'export écrits par le GPU dans une page enregistrée",
+TEST_CASE("CUDA backend: export signals written by the GPU into a registered page",
           "[backend_cuda][cuda][export]") {
   // cuStreamWriteValue64 instead of the host callback; a signal outside the block keeps the callback.
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   gpu::KernelOps& ops = *loaded.backend->kernels();
@@ -198,7 +198,7 @@ TEST_CASE("Backend CUDA : signaux de l'export écrits par le GPU dans une page e
   auto page = std::make_unique<Page>();
   const std::span<std::byte> block{reinterpret_cast<std::byte*>(page.get()), sizeof(Page)};
   const bool mapped = ops.map_fences(block);
-  if (!mapped) WARN("map_fences refusé : rappels hôtes (opérations mémoire de flux absentes)");
+  if (!mapped) WARN("map_fences refused: host callbacks (stream memory operations missing)");
   std::atomic<std::uint64_t> outside{0};
   for (std::atomic<std::uint64_t>* done : {&page->done[3], &outside}) {
     for (const std::uint64_t value : {std::uint64_t{3}, std::uint64_t{9}}) {

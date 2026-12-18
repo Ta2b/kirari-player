@@ -187,7 +187,7 @@ double worst_error(const std::vector<double>& got, const std::vector<double>& wa
   return worst;
 }
 
-TEST_CASE("Bibliothèque de warp : flot grossier avec confiance, puis caméra en Catmull-Rom", "[warp_lib]") {
+TEST_CASE("Warp library: coarse flow with confidence, then camera in Catmull-Rom", "[warp_lib]") {
   std::mt19937 rng(7);
   constexpr int kH = 96;
   constexpr int kW = 160;

@@ -112,7 +112,7 @@ std::vector<std::byte> read_file(const char* path) {
 
 }  // namespace
 
-TEST_CASE("un SPAN b8f64 se range comme le paquet le veut", "[span_fp8][onnx]") {
+TEST_CASE("a SPAN b8f64 is stored as the package wants", "[span_fp8][onnx]") {
   Model model = synthetic_model();
   // conv_1: weight (output 1, input 2, row 0, column 1) = 0.5; the package stores
   // [output][row][column][input] and pads the inputs to 16.
@@ -135,7 +135,7 @@ TEST_CASE("un SPAN b8f64 se range comme le paquet le veut", "[span_fp8][onnx]") 
   CHECK(parse(serialize(ready)));
 }
 
-TEST_CASE("A06-S3 : chaque tenseur d'un b5f48 va à sa place, sans échange ni transposition",
+TEST_CASE("A06-S3: each tensor of a b5f48 goes to its place, without swap or transposition",
           "[span_fp8][onnx]") {
   Model model = synthetic_model(48, 5);
   const auto find = [&](const std::string& name) -> Tensor& {
@@ -192,7 +192,7 @@ TEST_CASE("A06-S3 : chaque tenseur d'un b5f48 va à sa place, sans échange ni t
   CHECK(package->blocks[2].conv[2].bias[48] == 0.0F);
 }
 
-TEST_CASE("un SPAN de forme inconnue est refusé avant tout calcul", "[span_fp8][onnx]") {
+TEST_CASE("a SPAN of unknown shape is refused before any computation", "[span_fp8][onnx]") {
   const auto narrow = package_from_onnx(synthetic_model(32));
   REQUIRE_FALSE(narrow);
   CHECK(narrow.error().code == RefusalCode::FormatUnsupported);
@@ -215,7 +215,7 @@ TEST_CASE("un SPAN de forme inconnue est refusé avant tout calcul", "[span_fp8]
   CHECK_FALSE(package_from_onnx(wrong_shape));
 }
 
-TEST_CASE("un graphe dont le dégroupage ou le DepthToSpace diffèrent est refusé", "[span_fp8][onnx]") {
+TEST_CASE("a graph whose unshuffle or DepthToSpace differ is refused", "[span_fp8][onnx]") {
   Model wrong_perm = synthetic_model();
   for (Node& n : wrong_perm.graph.nodes)
     if (n.op_type == "Transpose") n.attributes[0].ints = {0, 1, 2, 4, 3, 5};
@@ -236,7 +236,7 @@ TEST_CASE("un graphe dont le dégroupage ou le DepthToSpace diffèrent est refus
   CHECK(absent.error().detail.find("/block_5/act1_1/Relu_output_0") != std::string::npos);
 }
 
-TEST_CASE("le paquet ne remplace pas un bloc de calcul différent de SPAN", "[span_fp8][onnx]") {
+TEST_CASE("the package does not replace a computation block different from SPAN", "[span_fp8][onnx]") {
   Model dilated = synthetic_model();
   for (Node& n : dilated.graph.nodes) {
     if (n.outputs[0] != "/block_2/c1_r/eval_conv/Conv_output_0") continue;
@@ -262,13 +262,12 @@ TEST_CASE("le paquet ne remplace pas un bloc de calcul différent de SPAN", "[sp
   CHECK(package_from_onnx(default_domain));
 }
 
-TEST_CASE("un SPAN à un seul bloc est refusé à la lecture, comme par les noyaux (A02-10)",
-          "[span_fp8][onnx]") {
+TEST_CASE("a single-block SPAN is refused at read time, as by the kernels (A02-10)", "[span_fp8][onnx]") {
   CHECK_FALSE(package_from_onnx(synthetic_model(kChannels, 1)));
   CHECK(package_from_onnx(synthetic_model(kChannels, 2)));
 }
 
-TEST_CASE("un SPAN b5f48 se range en 64 canaux remplis de zéros (3.2b)", "[span_fp8][onnx]") {
+TEST_CASE("a SPAN b5f48 is stored in 64 channels padded with zeros (3.2b)", "[span_fp8][onnx]") {
   Model model = synthetic_model(48, 5);
   // conv_cat: each column carries its number, to follow where it is stored.
   for (Tensor& t : model.graph.initializers) {
@@ -314,7 +313,7 @@ TEST_CASE("un SPAN b5f48 se range en 64 canaux remplis de zéros (3.2b)", "[span
   CHECK(back->concat.weights == package->concat.weights);
 }
 
-TEST_CASE("le Concat de conv_cat doit avoir l'ordre des tranches des noyaux (3.2a)", "[span_fp8][onnx]") {
+TEST_CASE("the conv_cat Concat must have the kernels' slice order (3.2a)", "[span_fp8][onnx]") {
   Model swapped = synthetic_model();
   for (Node& n : swapped.graph.nodes)
     if (n.op_type == "Concat") std::swap(n.inputs[1], n.inputs[2]);
@@ -334,11 +333,11 @@ TEST_CASE("le Concat de conv_cat doit avoir l'ordre des tranches des noyaux (3.2
   CHECK_FALSE(package_from_onnx(no_concat));
 }
 
-TEST_CASE("structure du SPAN b5f48, lue sur son ONNX", "[.span_b5f48][span_fp8][onnx]") {
+TEST_CASE("structure of the SPAN b5f48, read from its ONNX", "[.span_b5f48][span_fp8][onnx]") {
   // What the b5f48 changes (channels, blocks, att_conv, Concat inputs), printed for the plan.
   const std::string path = KIRARI_SPAN_B5F48_MODEL;
   if (path.empty() || !std::filesystem::exists(path))
-    SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (SPAN b5f48 d'AnimeJaNai)");
+    SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (AnimeJaNai SPAN b5f48)");
   const std::vector<std::byte> bytes = read_file(path.c_str());
   const auto model = kirari::lower::onnx::read_onnx(bytes);
   REQUIRE(model);

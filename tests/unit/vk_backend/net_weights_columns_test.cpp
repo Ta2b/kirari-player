@@ -133,7 +133,7 @@ bool is_matrix(const vk::net::KernelChoice& c) {
 // net_conv_coopmat.glsl with B_COLS reads tile (k, j) at b_at = k × NP + j × 256 at stride 16, in columns; in
 // shared memory (SHARED_B), the copy starts from k0 × NP as with TILED_B. Without the trial, in rows at k ×
 // NP + j × 16 at stride NP.
-TEST_CASE("Réseau : poids coopmat en colonnes, mêmes valeurs aux indices que lit le noyau",
+TEST_CASE("Network: coopmat weights in columns, same values at the indices the kernel reads",
           "[vk_backend][conv][weights_columns]") {
   for (const auto& [cout, cin, k] : {std::tuple<std::int64_t, std::int64_t, std::int64_t>{64, 64, 3},
                                      {40, 20, 3},
@@ -161,7 +161,7 @@ TEST_CASE("Réseau : poids coopmat en colonnes, mêmes valeurs aux indices que l
 
 // net_conv_cn_wino_f16.comp reads each tile at tile × 256 at stride 16; the gate, in rows at k × C + j × 16
 // at stride C, in columns at (k / 16 × NT + j) × 256.
-TEST_CASE("Réseau : poids cN_wino et de la porte en colonnes, mêmes valeurs aux indices du noyau",
+TEST_CASE("Network: cN_wino and gate weights in columns, same values at the kernel's indices",
           "[vk_backend][conv][weights_columns]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " canaux");
@@ -189,7 +189,7 @@ TEST_CASE("Réseau : poids cN_wino et de la porte en colonnes, mêmes valeurs au
 
 // With the trial: B_COLS set (constant 41 of coopmat, 40 of cN_wino), weights in columns, no "_tb" twins;
 // without it, the earlier program (no extra constant).
-TEST_CASE("Réseau : poids en colonnes abaissés seulement sur essai", "[vk_backend][conv][weights_columns]") {
+TEST_CASE("Network: column weights lowered only under a trial", "[vk_backend][conv][weights_columns]") {
   const kirari::lower::Graph graph = build(matrix_model(64));
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
     if (graph.nodes[node].op != kirari::lower::OpKind::Conv) continue;
@@ -203,7 +203,7 @@ TEST_CASE("Réseau : poids en colonnes abaissés seulement sur essai", "[vk_back
       if (!is_matrix(option) || !std::ranges::contains(rows_options, option)) continue;
       std::string tuning;
       for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-      INFO("nœud " << node << " : " << option.variant << tuning);
+      INFO("node " << node << " : " << option.variant << tuning);
       std::vector<vk::net::KernelChoice> choices =
           require_value(vk::net::default_choices(graph, rdna3_target(false)));
       choices[node] = option;
@@ -236,7 +236,7 @@ TEST_CASE("Réseau : poids en colonnes abaissés seulement sur essai", "[vk_back
 }
 
 // RDNA 3 keeps one float16 sum per register: 48 and 64 channels in one part are no longer offered.
-TEST_CASE("Réseau : cN_wino sans les réglages qui déversent sur RDNA 3",
+TEST_CASE("Network: cN_wino without the tunings that spill on RDNA 3",
           "[vk_backend][conv][weights_columns]") {
   for (const auto& [c, kept] : {std::pair<std::uint32_t, std::size_t>{64, 4}, {48, 2}, {32, 4}, {16, 2}}) {
     INFO(c << " canaux");
@@ -263,12 +263,12 @@ TEST_CASE("Réseau : cN_wino sans les réglages qui déversent sur RDNA 3",
 
 // On a device with cooperative matrices: each matrix variant with and without the trial, bit-identical
 // outputs (same products, same order).
-TEST_CASE("Réseau : poids en colonnes, sortie identique au bit près sur l'appareil",
+TEST_CASE("Network: column weights, output identical to the bit on the device",
           "[vk_backend][net][conv][weights_columns]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    WARN("pas de matrices coopératives sur " << rig.context->caps().device_name
-                                             << " : poids en colonnes non exécutés ici");
+    WARN("no cooperative matrices on " << rig.context->caps().device_name
+                                       << " : poids en colonnes non exécutés ici");
     return;
   }
   for (const std::int64_t c : {48, 64}) {
@@ -288,7 +288,7 @@ TEST_CASE("Réseau : poids en colonnes, sortie identique au bit près sur l'appa
         choices[k] = option;
         std::string tuning;
         for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-        INFO("nœud " << k << " : " << option.variant << tuning);
+        INFO("node " << k << " : " << option.variant << tuning);
         rig.target = rows;
         const auto a = run_on_device(rig, graph, inputs, choices);
         rig.target = cols;

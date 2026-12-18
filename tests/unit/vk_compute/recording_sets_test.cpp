@@ -56,7 +56,7 @@ struct Sets {
   }
 };
 
-TEST_CASE("jeux d'enregistrements : retrouvés par leurs vues, le moins récemment servi évincé",
+TEST_CASE("recording sets: found by their views, the least recently used evicted",
           "[vk_compute][recording_sets]") {
   Sets s;
   CHECK(s.find(1, 2) == nullptr);
@@ -76,7 +76,7 @@ TEST_CASE("jeux d'enregistrements : retrouvés par leurs vues, le moins récemme
   CHECK(s.find(1, 2) == a);
 }
 
-TEST_CASE("jeux d'enregistrements : un tampon détruit fait oublier ses jeux, une fois",
+TEST_CASE("recording sets: a destroyed buffer makes its sets forgotten, once",
           "[vk_compute][recording_sets]") {
   Sets s;
   s.keep(1, 2);
@@ -98,7 +98,7 @@ TEST_CASE("jeux d'enregistrements : un tampon détruit fait oublier ses jeux, un
   CHECK(s.find(1, 2) == again);
 }
 
-TEST_CASE("jeux d'enregistrements : un journal débordé fait tout oublier", "[vk_compute][recording_sets]") {
+TEST_CASE("recording sets: an overflowed log makes everything forgotten", "[vk_compute][recording_sets]") {
   Sets s;
   s.keep(1, 2);
   s.keep(3, 4);

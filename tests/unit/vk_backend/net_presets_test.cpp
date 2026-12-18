@@ -74,7 +74,7 @@ kirari::lower::Graph conv_graph(std::int64_t channels = 8, std::int64_t side = 1
 
 }  // namespace
 
-TEST_CASE("Tables pré-réglées : famille, voisine et tables périmées", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: family, neighbour and stale tables", "[vk_backend][autotune]") {
   const std::array<net::PresetEntry, 0> none{};
   const std::array<net::PresetTable, 4> tables{{
       {.family = GpuFamily::NvidiaAda, .candidates = "c13", .lowering = 18, .entries = none},
@@ -113,7 +113,7 @@ TEST_CASE("Tables pré-réglées : famille, voisine et tables périmées", "[vk_
   CHECK_FALSE(net::neighbour_family(GpuFamily::NvidiaAda));
 }
 
-TEST_CASE("Tables pré-réglées : rangs d'une signature parmi les candidats", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backend][autotune]") {
   const std::array<net::PresetEntry, 1> entries{{
       {.signature = 7, .ranked = {{{"coopmat", "64,2", 1.0}, {"absent", "", 1.1}, {"pix", "x", 1.2}}}},
   }};
@@ -129,7 +129,7 @@ TEST_CASE("Tables pré-réglées : rangs d'une signature parmi les candidats", "
   CHECK(net::ranked_choices(table, 8, candidates).empty());
 }
 
-TEST_CASE("Tables pré-réglées : une voisine sans matrices ne les retire pas", "[vk_backend][autotune]") {
+TEST_CASE("Preset tables: a neighbour without matrices does not remove them", "[vk_backend][autotune]") {
   // A Radeon 860M (RDNA 3.5, matrices allowed and first) that only has the table of an RX 6500 (RDNA 2).
   const std::vector<net::KernelChoice> matrices{{.variant = "coopmat", .tuning = {1, 8}},
                                                 {.variant = "coopmat", .tuning = {2, 4}},
@@ -153,7 +153,7 @@ TEST_CASE("Tables pré-réglées : une voisine sans matrices ne les retire pas",
   CHECK_FALSE(net::matrix_variant({.variant = "winograd_tiles", .tuning = {}}));
 }
 
-TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
   const kirari::lower::Graph graph = conv_graph();
@@ -233,7 +233,7 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
 // A depthwise Conv only has its settings, without a direct kernel to compare with: the table's rank is taken
 // as is, like the deduced choice, instead of being refused ("mismatching" output) in favour of the first
 // setting.
-TEST_CASE("Autotuner : table d'une Conv en profondeur, sans noyau direct", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: table of a depthwise Conv, without a direct kernel", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   kirari::lower::test::ModelBuilder m;
@@ -266,7 +266,7 @@ TEST_CASE("Autotuner : table d'une Conv en profondeur, sans noyau direct", "[vk_
   CHECK(tuner.rejected() == 0);
 }
 
-TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: stale table ignored, fallback to the neighbour", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const DeviceProfile profile = profile_device(*rig.context);
   const kirari::lower::Graph graph = conv_graph();
@@ -315,7 +315,7 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
   CHECK(alone.defaulted() == 1);
 }
 
-TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: short list of a card without a table", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
   profile.family = GpuFamily::NvidiaBlackwell;
@@ -374,7 +374,7 @@ TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autot
   std::filesystem::remove(file);
 }
 
-TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][autotune]") {
+TEST_CASE("Deduced choice: the family's rule without measurement", "[vk_backend][autotune]") {
   using net::KernelChoice;
   const KernelChoice direct{.variant = "direct", .tuning = {2, 64}};
   const KernelChoice packed{.variant = "direct_f16p", .tuning = {2, 64}};
@@ -498,8 +498,7 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::strided_halo(plain, strided, 34 * 60, 64) == nullptr);
 }
 
-TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuiles",
-          "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: without matrices or table, a 1 × 1 takes the tiled conv", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   DeviceProfile profile = profile_device(*rig.context);
@@ -531,8 +530,7 @@ TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuil
   CHECK(tuner.timings() == 0);
 }
 
-TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la porte stricte",
-          "[vk_backend][autotune]") {
+TEST_CASE("Autotuner: kernels not checked, no float16 sums under the strict gate", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
   // A card with matrices other than RDNA 3: on a large grid, the deduced choice takes the halo tiles in
@@ -561,7 +559,7 @@ TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la port
   }
 }
 
-TEST_CASE("Autotuner : les tuiles à halo de pas 2 passent devant la table, pas les règles de pas 1",
+TEST_CASE("Autotuner: the stride-2 halo tiles go before the table, not the stride-1 rules",
           "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
@@ -601,7 +599,7 @@ TEST_CASE("Autotuner : les tuiles à halo de pas 2 passent devant la table, pas 
   CHECK(tuner.from_table() == 1);
 }
 
-TEST_CASE("Autotuner : sous la porte stricte, les tuiles à halo 2 × 4 passent devant la table",
+TEST_CASE("Autotuner: under the strict gate, the 2 × 4 halo tiles go before the table",
           "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);

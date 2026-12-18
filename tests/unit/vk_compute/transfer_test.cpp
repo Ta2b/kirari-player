@@ -244,7 +244,7 @@ std::array<float, 3> pixel(const k::RgbImage& image, int x, int y) {
 
 }  // namespace
 
-TEST_CASE("transfert : chaque opération en float contre la formule en double", "[vk_compute][transfer]") {
+TEST_CASE("transfer: each operation in float against the formula in double", "[vk_compute][transfer]") {
   Rig rig = make_rig();
   for (const Op& op : kOps) {
     INFO(op.name);
@@ -271,16 +271,16 @@ TEST_CASE("transfert : chaque opération en float contre la formule en double", 
               k::tolerance::kTransferRelative * std::fabs(d[i]) + k::tolerance::kTransferAbsolute * op.peak;
           const double error = std::fabs(f[i] - d[i]);
           worst = std::max(worst, error / bound);
-          if (error > bound) FAIL_CHECK("entrée " << c[i] << " : " << f[i] << " contre " << d[i]);
+          if (error > bound) FAIL_CHECK("input " << c[i] << " : " << f[i] << " contre " << d[i]);
         }
       }
     }
-    INFO("pire écart : " << worst << " de la borne");
+    INFO("worst gap: " << worst << " de la borne");
     CHECK(worst <= 1.0);
   }
 }
 
-TEST_CASE("transfert : variante float16 contre la référence rangée en float16", "[vk_compute][transfer]") {
+TEST_CASE("transfer: float16 variant against the reference stored in float16", "[vk_compute][transfer]") {
   Rig rig = make_rig();
   require_f16(rig);
   for (const Op& op : kOps) {
@@ -304,7 +304,8 @@ TEST_CASE("transfert : variante float16 contre la référence rangée en float16
   }
 }
 
-TEST_CASE("transfert : écrans, opérations et tenseurs hors contrat refusés", "[vk_compute][transfer]") {
+TEST_CASE("transfer: displays, operations and tensors outside the contract refused",
+          "[vk_compute][transfer]") {
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
   TensorBuffer a = tensor_target(rig, 8, 8, 3, Precision::F32);

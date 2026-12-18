@@ -137,7 +137,7 @@ double direct_conv(const std::vector<float>& w, const std::vector<float>& image,
 
 }  // namespace
 
-TEST_CASE("Réseau : c64_wino proposée pour les 3 × 3 de 64 canaux seulement", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: c64_wino offered for the 3 × 3 of 64 channels only", "[vk_backend][conv][wino64]") {
   const vk::net::Target target = rtx_target();
   // The first Conv reads the graph's input (16 channels): only the next two.
   CHECK(wino_layers(build(body_model(64, 13, 37)), target) == 2);
@@ -150,7 +150,7 @@ TEST_CASE("Réseau : c64_wino proposée pour les 3 × 3 de 64 canaux seulement",
   CHECK(wino_layers(build(body_model(64, 13, 37)), wave64) == 0);
 }
 
-TEST_CASE("Réseau : cN_wino proposée à chaque largeur, de sa seule largeur", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: cN_wino offered at each width, for its own width only", "[vk_backend][conv][wino64]") {
   const vk::net::Target target = rtx_target();
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " canaux");
@@ -181,7 +181,7 @@ TEST_CASE("Réseau : cN_wino proposée à chaque largeur, de sa seule largeur", 
   CHECK(three);
 }
 
-TEST_CASE("Réseau : noms des variantes cN_wino et de leurs modules", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: names of the cN_wino variants and of their modules", "[vk_backend][conv][wino64]") {
   using namespace vk::net::detail;
   CHECK(cn_wino_variant(64) == "c64_wino");
   CHECK(cn_wino_shader(64) == "net_conv_c64_wino_f16");
@@ -193,7 +193,7 @@ TEST_CASE("Réseau : noms des variantes cN_wino et de leurs modules", "[vk_backe
     CHECK_FALSE(cn_wino_channels(other).has_value());
 }
 
-TEST_CASE("Réseau : mémoire partagée de c64_wino égale à celle de son module SPIR-V",
+TEST_CASE("Network: c64_wino shared memory equal to that of its SPIR-V module",
           "[vk_backend][conv][wino64]") {
   for (const std::uint32_t channels : vk::net::detail::kWinoChannels) {
     const std::span<const std::uint32_t> words =
@@ -212,7 +212,7 @@ TEST_CASE("Réseau : mémoire partagée de c64_wino égale à celle de son modul
 
 // The transformed weights, read back like the kernel (tile [dx × 4 + p][input / 16][output / 16], row =
 // input), applied to the transformed rows v0…v3 of a column, give back the direct Conv on two rows.
-TEST_CASE("Réseau : poids transformés de cN_wino contre la Conv directe", "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: transformed weights of cN_wino against the direct Conv", "[vk_backend][conv][wino64]") {
   constexpr int kH = 6;
   constexpr int kW = 5;
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
@@ -270,8 +270,7 @@ TEST_CASE("Réseau : poids transformés de cN_wino contre la Conv directe", "[vk
   }
 }
 
-TEST_CASE("Réseau : la porte de SPAN fondue dans la 3 × 3 c64_wino qui la précède",
-          "[vk_backend][conv][wino64]") {
+TEST_CASE("Network: the SPAN gate fused into the c64_wino 3 × 3 before it", "[vk_backend][conv][wino64]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " canaux");
     const kirari::lower::Graph graph = build(gate_model(13, 37, c));
@@ -299,11 +298,11 @@ TEST_CASE("Réseau : la porte de SPAN fondue dans la 3 × 3 c64_wino qui la pré
 }
 
 // float16 sums: coopmat_acc16's tolerance, wider than kFp16.
-TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][wino64]") {
+TEST_CASE("Network: c64_wino against the interpreter on the device", "[vk_backend][net][conv][wino64]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_f16_acc) {
-    SKIP("pas de tuiles à sommes float16 sur " << rig.context->caps().device_name
-                                               << " : les variantes cN_wino ne sont pas exécutées ici");
+    SKIP("no tiles with float16 sums on " << rig.context->caps().device_name
+                                          << " : les variantes cN_wino ne sont pas exécutées ici");
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
@@ -322,7 +321,7 @@ TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backe
           if (!is_wino_of(c)(option)) continue;
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[k] = option;
-          INFO("nœud " << k << " : " << option.tuning[0] << " paires, " << option.tuning[1] << " parts");
+          INFO("node " << k << " : " << option.tuning[0] << " paires, " << option.tuning[1] << " parts");
           check_graph(rig, graph, inputs, kSums16, choices);
         }
       }

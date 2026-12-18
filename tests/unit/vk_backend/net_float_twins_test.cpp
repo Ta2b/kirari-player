@@ -63,15 +63,14 @@ bool blocked(const vk::net::KernelChoice& c) {
 
 }  // namespace
 
-TEST_CASE("Jumeaux float : proposés sur essai seulement, gardés par la porte stricte",
-          "[vk_backend][conv][twins]") {
+TEST_CASE("Float twins: offered under a trial only, kept by the strict gate", "[vk_backend][conv][twins]") {
   const kirari::lower::Graph graph = twin_graph();
   std::size_t twins = 0;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     if (graph.nodes[k].op != kirari::lower::OpKind::Conv) continue;
     const auto before = require_value(vk::net::candidates(graph, k, rdna2_target(false)));
     const auto after = require_value(vk::net::candidates(graph, k, rdna2_target(true)));
-    INFO("nœud " << k << " : " << before.size() << " candidats, " << after.size() << " avec l'essai");
+    INFO("node " << k << " : " << before.size() << " candidats, " << after.size() << " avec l'essai");
     CHECK(std::ranges::none_of(before, blocked));
     // The earlier candidates stay, in their order: the default choice does not change.
     REQUIRE(after.size() > before.size());
@@ -90,7 +89,7 @@ TEST_CASE("Jumeaux float : proposés sur essai seulement, gardés par la porte s
   CHECK(twins >= 6);  // pixels 2 and 4, subgroup of 32, K splits, Winograd in wave32
 }
 
-TEST_CASE("Jumeaux float : chacun redonne l'interpréteur", "[vk_backend][net][conv][twins]") {
+TEST_CASE("Float twins: each gives back the interpreter", "[vk_backend][net][conv][twins]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const kirari::lower::Graph graph = twin_graph();
@@ -106,10 +105,10 @@ TEST_CASE("Jumeaux float : chacun redonne l'interpréteur", "[vk_backend][net][c
       choices[k] = c;
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += " " + std::to_string(t);
-      INFO("nœud " << k << " : " << c.variant << tuning);
+      INFO("node " << k << " : " << c.variant << tuning);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }
   }
-  if (checked == 0) SKIP("pas de fp16 de calcul : aucun jumeau sur " << rig.context->caps().device_name);
+  if (checked == 0) SKIP("no compute fp16: no twin on " << rig.context->caps().device_name);
 }

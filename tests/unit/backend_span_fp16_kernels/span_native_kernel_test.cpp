@@ -124,9 +124,9 @@ void vary_pixel(span_fp8::Package& package) {
 
 }  // namespace
 
-TEST_CASE("SPAN FP16 natif : rien n'est lu ni écrit au-delà de la zone de travail et de la sortie",
+TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and the output",
           "[cuda][span_native]") {
-  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [height, width] =
       GENERATE(std::pair{540, 960}, std::pair{480, 854}, std::pair{900, 1600}, std::pair{1088, 1920});
   INFO(width << "x" << height);
@@ -166,8 +166,8 @@ TEST_CASE("SPAN FP16 natif : rien n'est lu ni écrit au-delà de la zone de trav
   CHECK(bad == 0);
 }
 
-TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16", "[cuda][span_native]") {
-  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
+TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[cuda][span_native]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
   const int trim = GENERATE(0, 6);
@@ -227,8 +227,8 @@ TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16"
   CHECK(high > 0);
 }
 
-TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_native]") {
-  if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
+TEST_CASE("the FP16 output of to_pixel follows DepthToSpace (CRD)", "[cuda][span_native]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   // A single image: the order of the output pixels is that of the model's DepthToSpace.
   constexpr int kHeight = 64, kWidth = 96;
   span_fp8::Package package =
@@ -268,13 +268,13 @@ TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_nat
 
 // Per-node parity (node_parity.h): the native FP16 SPAN, sums in f16 then in f32, direct then Winograd,
 // against the FP16 reference of the direct convolutions, on fixed random weights and a random image.
-TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_native][parity]") {
+TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][span_native][parity]") {
   int device_count = 0;
   cudaDeviceProp props{};
   if (cudaGetDeviceCount(&device_count) != cudaSuccess || device_count == 0 ||
       cudaGetDeviceProperties(&props, 0) != cudaSuccess ||
       !SpanFp8Net::supported_fp16_device(props.major, props.minor))
-    SKIP("pas de GPU où le SPAN FP16 natif tourne");
+    SKIP("no GPU where the native FP16 SPAN runs");
   constexpr int kHeight = 96, kWidth = 160;
   span_fp8::Package package = span_fp8::testing::synthetic();
   std::uint32_t state = 0x85EBCA6BU;

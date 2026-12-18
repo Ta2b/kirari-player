@@ -63,8 +63,7 @@ kirari::lower::Graph build(const ModelBuilder& m) {
 
 }  // namespace
 
-TEST_CASE("Réseau : ConvTranspose de sortie réduite à ses premiers canaux",
-          "[vk_backend][net][output_trim]") {
+TEST_CASE("Network: output ConvTranspose reduced to its first channels", "[vk_backend][net][output_trim]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph whole = build(model());
   kirari::lower::Graph trimmed = whole;
@@ -87,7 +86,7 @@ TEST_CASE("Réseau : ConvTranspose de sortie réduite à ses premiers canaux",
   require_close(device[0], got[0], kFp32, "y réduite");
 }
 
-TEST_CASE("Réseau : sortie réduite, refus", "[vk_backend][net][output_trim]") {
+TEST_CASE("Network: reduced output, refusal", "[vk_backend][net][output_trim]") {
   // Outside ]0, 12[: nothing to cut, or more than the layer has.
   for (const std::int64_t channels : {std::int64_t{0}, kOut, kOut + 1}) {
     kirari::lower::Graph g = build(model());
@@ -104,7 +103,7 @@ TEST_CASE("Réseau : sortie réduite, refus", "[vk_backend][net][output_trim]") 
   CHECK(refused.error().code == kirari::RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("Réseau : sortie rangée par phases", "[vk_backend][net][output_trim]") {
+TEST_CASE("Network: output stored by phases", "[vk_backend][net][output_trim]") {
   NetRig rig = make_net_rig();
   constexpr int kGroup = 4;  // 12 outputs: 3 channels per phase of the DepthToSpace, padded to 4
   const kirari::lower::Graph whole = build(model());

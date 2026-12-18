@@ -80,8 +80,8 @@ std::unique_ptr<gpu::Engine> fused_engine(gpu::Backend& backend, const fs::path&
 
 void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().rife_fused);
@@ -179,7 +179,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   for (const float t : {0.5F, 0.25F}) {
     REQUIRE(backend.enqueue(*other, other_in, other_tensors));
     const auto before = engine->encode_counts();
-    INFO("après l'autre moteur, instant " << t);
+    INFO("after the other engine, instant " << t);
     CHECK(call(1, 1, t, false, Say::TimesOnly) == want[t == 0.5F ? 2 : 3]);
     CHECK(engine->encode_counts().none == before.none + 1);
   }
@@ -197,9 +197,9 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
 void kept_encoding_survives_span(const std::string& file) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   const fs::path span_model(KIRARI_SPAN_MODEL);
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   if (!fs::is_regular_file(span_model)) SKIP("SPAN absent : " << span_model.string());
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().rife_fused);
@@ -276,17 +276,17 @@ void kept_encoding_survives_span(const std::string& file) {
 
 }  // namespace
 
-TEST_CASE("RIFE fusionné : un SPAN sur la même voie n'efface pas l'encodage gardé (C03-01)",
+TEST_CASE("Fused RIFE: a SPAN on the same lane does not erase the kept encoding (C03-01)",
           "[.rife_fused][backend_cuda][cuda]") {
   kept_encoding_survives_span("rife_v4.22_lite.onnx");
 }
 
-TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets",
+TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the same bytes",
           "[.rife_fused][backend_cuda][cuda]") {
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
   }
-  SECTION("4.22 lite, flot et masque") {
+  SECTION("4.22 lite, flow and mask") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", true);
   }
   SECTION("4.25, image") {
@@ -297,11 +297,11 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
 // The native RIFE's tuning chooses each layer's shape by timing; it must only choose the speed, never the
 // image. Two complete tunings on the same engines (the second folder takes them over from the first, without
 // the verdicts) give the same bytes. Hidden test, on the NVIDIA card and the player's models.
-TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
+TEST_CASE("Native RIFE: two complete tunings render the same bytes",
           "[.][backend_cuda][cuda][rife_fused][parity]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int h = 384;
   constexpr int w = 640;
   std::array<std::vector<std::uint16_t>, 2> runs;

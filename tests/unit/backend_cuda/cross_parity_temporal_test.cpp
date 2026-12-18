@@ -80,7 +80,7 @@ kernels::RgbImage tfix_side(Side side, const fs::path& onnx, bool half) {
 
 void tfix_parity(const std::string& file, const std::string& strength) {
   const fs::path onnx = fs::path(KIRARI_TFIX_MODEL_DIR) / file;
-  if (!fs::is_regular_file(onnx)) SKIP("modèle TemporalFix absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("TemporalFix model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   for (const bool half : {false, true}) {
     INFO("demi-taille : " << half);
@@ -93,7 +93,7 @@ void tfix_parity(const std::string& file, const std::string& strength) {
 }  // namespace
 
 // The menu's three strengths (chain/run/temporal_fix.h).
-TEST_CASE("Parité croisée : TemporalFix fusionné, CUDA contre la référence Vulkan",
+TEST_CASE("Cross parity: fused TemporalFix, CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("Light") {
     tfix_parity("temporalfix_s1_v1.1_op18_fp16.onnx", "light");

@@ -116,7 +116,7 @@ void check_rgba16(Rig& rig, Precision precision) {
 
 }  // namespace
 
-TEST_CASE("ingestion : six formats, trois matrices, deux plages, en float", "[vk_compute][color]") {
+TEST_CASE("ingestion: six formats, three matrices, two ranges, in float", "[vk_compute][color]") {
   Rig rig = make_rig();
   for (const Case& c : all_cases()) check_ingest(rig, c, Precision::F32, 22, 14);
 }
@@ -128,7 +128,7 @@ TEST_CASE("ingestion : tenseur float16", "[vk_compute][color]") {
   for (std::size_t i = 0; i < cases.size(); i += 5) check_ingest(rig, cases[i], Precision::F16, 18, 10);
 }
 
-TEST_CASE("ingestion : bords et petites tailles", "[vk_compute][color]") {
+TEST_CASE("ingestion: edges and small sizes", "[vk_compute][color]") {
   Rig rig = make_rig();
   // 2 × 2 in 4:2:0: a single chroma column, all taps go through the mirror.
   for (const k::Siting s : kSitings) {
@@ -142,7 +142,7 @@ TEST_CASE("ingestion : bords et petites tailles", "[vk_compute][color]") {
                66, 34);
 }
 
-TEST_CASE("sortie YUV : six formats, luma exacte, chroma à un code", "[vk_compute][color]") {
+TEST_CASE("YUV output: six formats, exact luma, chroma within one code", "[vk_compute][color]") {
   Rig rig = make_rig();
   for (const Case& c : all_cases()) check_output(rig, c, Precision::F32, 22, 14);
   check_output(rig, {.format = k::Format::Yuv444p16, .color = {}, .filter = k::Filter::Spline36},
@@ -169,7 +169,7 @@ TEST_CASE("sortie RGBA16 : codes exacts, tenseur float16", "[vk_compute][color]"
   check_rgba16(rig, Precision::F16);
 }
 
-TEST_CASE("couleur : tailles, formats et dispositions hors contrat refusés", "[vk_compute][color]") {
+TEST_CASE("color: sizes, formats and layouts outside the contract refused", "[vk_compute][color]") {
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
   YuvBuffer frame = upload_yuv(rig, synthetic_yuv(k::Format::Nv12, 22, 14, 1));

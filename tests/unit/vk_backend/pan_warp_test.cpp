@@ -11,8 +11,7 @@ using namespace kirari::gpu;
 using namespace kirari::gpu::vk::test;
 namespace k = kirari::kernels;
 
-TEST_CASE("KernelOps : warp avec le mouvement d'ensemble, contre la référence",
-          "[vk_backend][kernels][pan]") {
+TEST_CASE("KernelOps: warp with the overall motion, against the reference", "[vk_backend][kernels][pan]") {
   TempDir dir("pan");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();

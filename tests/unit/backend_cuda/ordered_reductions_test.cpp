@@ -91,16 +91,16 @@ bool same_bits(const Measures& x, const Measures& y) {
 
 }  // namespace
 
-TEST_CASE("Backend CUDA : les réductions à ordre fixe rejouent la paire et l'analyse au bit près",
+TEST_CASE("CUDA backend: the fixed-order reductions replay the pair and the analysis to the bit",
           "[backend_cuda][cuda][parity]") {
-  if (!has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
   const std::vector<Measures> ordered = runs(true, 8);
   for (const Measures& m : ordered) CHECK(same_bits(m, ordered.front()));
   const std::vector<Measures> atomic = runs(false, 1);
   const Measures& o = ordered.front();
   const Measures& a = atomic.front();
   REQUIRE(a.scene > 0.0);
-  INFO("score de scène : " << a.scene << " par atomiques, " << o.scene << " à ordre fixe");
+  INFO("scene score: " << a.scene << " par atomiques, " << o.scene << " à ordre fixe");
   CHECK(std::abs(o.scene - a.scene) <= 1e-12 * a.scene);
   for (std::size_t i = 0; i < o.stats.size(); ++i) {
     INFO("mesure " << i << " : " << a.stats[i] << " contre " << o.stats[i]);

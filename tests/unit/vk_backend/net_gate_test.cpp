@@ -36,7 +36,7 @@ kirari::lower::Graph build(bool half) {
 
 }  // namespace
 
-TEST_CASE("Porte de bout en bout : les noyaux de référence n'ont aucun écart, des variantes justes passent",
+TEST_CASE("End-to-end gate: the reference kernels have no gap, correct variants pass",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   const bool half = rig.target.f16_storage;
@@ -62,7 +62,7 @@ TEST_CASE("Porte de bout en bout : les noyaux de référence n'ont aucun écart,
   }
   const double drift = require_value(
       vk::net::network_drift(*rig.context, *rig.memory, *rig.pipelines, graph, other, reference, rig.target));
-  INFO("écart " << drift);
+  INFO("gap " << drift);
   CHECK(drift < vk::net::kNetworkDrift);
   const auto gated = require_value(
       vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph, other, rig.target));
@@ -71,7 +71,7 @@ TEST_CASE("Porte de bout en bout : les noyaux de référence n'ont aucun écart,
   CHECK(gated.choices == other);
 }
 
-TEST_CASE("Porte de bout en bout : le verdict suit la perte sous les noyaux de référence",
+TEST_CASE("End-to-end gate: the verdict follows the loss under the reference kernels",
           "[vk_backend][net][gate]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
@@ -104,7 +104,7 @@ TEST_CASE("Porte de bout en bout : le verdict suit la perte sous les noyaux de r
   CHECK(gate_verdict(81.6, broken, broken) == GateVerdict::Reference);
 }
 
-TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyaux de référence",
+TEST_CASE("End-to-end gate: the float twin and the fidelity of the reference kernels",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -129,7 +129,7 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
   const auto fidelity = require_value(
       vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
   REQUIRE(fidelity.db.size() == 2);
-  INFO("référence " << fidelity.db[0] << " dB, précision réduite " << fidelity.db[1] << " dB");
+  INFO("reference " << fidelity.db[0] << " dB, précision réduite " << fidelity.db[1] << " dB");
   // float16 storage, float sums: far above what can be seen, but not exact.
   CHECK(fidelity.db[0] > 55.0);
   CHECK(fidelity.db[0] < 200.0);
@@ -156,8 +156,7 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
 // and its float twin read the same drawing, stored pixel by pixel. Before, the fallback pattern, whose period
 // depends on the type, gave them two different inputs beyond 16,381 elements: the gate judged the reference
 // kernels at 27 dB.
-TEST_CASE("Porte de bout en bout : une entrée en Nhwc16 se juge sur le même dessin",
-          "[vk_backend][net][gate]") {
+TEST_CASE("End-to-end gate: an Nhwc16 input is judged on the same drawing", "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   kirari::lower::test::ModelBuilder m;
@@ -174,11 +173,11 @@ TEST_CASE("Porte de bout en bout : une entrée en Nhwc16 se juge sur le même de
   const std::vector<std::vector<vk::net::KernelChoice>> sets{reference};
   const auto fidelity = require_value(
       vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
-  INFO("référence " << fidelity.db[0] << " dB");
+  INFO("reference " << fidelity.db[0] << " dB");
   CHECK(fidelity.db[0] > 55.0);
 }
 
-TEST_CASE("Porte de bout en bout : une précision réduite gardée s'annonce avec sa perte et son gain",
+TEST_CASE("End-to-end gate: a kept reduced precision announces itself with its loss and its gain",
           "[vk_backend][net][gate]") {
   using vk::net::KernelChoice;
   using vk::net::ReducedChoice;
@@ -206,7 +205,7 @@ TEST_CASE("Porte de bout en bout : une précision réduite gardée s'annonce ave
   CHECK(vk::net::reduced_precision_notice("span", choices, gated, measured).contains("loss not measured"));
 }
 
-TEST_CASE("Porte de bout en bout : l'avis chiffré pour l'écran suit le journal", "[vk_backend][net][gate]") {
+TEST_CASE("End-to-end gate: the figures shown on screen follow the log", "[vk_backend][net][gate]") {
   using vk::net::KernelChoice;
   using vk::net::ReducedChoice;
   const std::vector<KernelChoice> choices{{.variant = "direct"}, {.variant = "coopmat_acc16"}};
@@ -231,7 +230,7 @@ TEST_CASE("Porte de bout en bout : l'avis chiffré pour l'écran suit le journal
 }
 
 // Exact reference kernels (200 dB) do not reject a variant that is correct but not identical.
-TEST_CASE("Porte de bout en bout : un plancher exact ne rejette pas une variante à l'arrondi près",
+TEST_CASE("End-to-end gate: an exact floor does not reject a variant within rounding",
           "[vk_backend][net][gate]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
@@ -266,7 +265,7 @@ kirari::lower::Graph overflowing_graph() {
 }  // namespace
 
 // A network whose reference computation is not finite is refused, not kept for lack of a judge.
-TEST_CASE("Porte de bout en bout : un calcul de référence non fini refuse la construction",
+TEST_CASE("End-to-end gate: a non-finite reference computation refuses the build",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = overflowing_graph();
@@ -281,7 +280,7 @@ TEST_CASE("Porte de bout en bout : un calcul de référence non fini refuse la c
     other.push_back(exact != options.rend() ? *exact : options.back());
     differs = differs || other.back() != reference[k];
   }
-  if (!differs) SKIP("une seule variante pour ce nœud : la porte rend les choix sans juger");
+  if (!differs) SKIP("a single variant for this node: the gate returns the choices without judging");
   const auto gated =
       vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph, other, rig.target);
   REQUIRE_FALSE(gated.has_value());
@@ -289,7 +288,7 @@ TEST_CASE("Porte de bout en bout : un calcul de référence non fini refuse la c
 }
 
 // A requested stop goes through the gate, and the progress advances with the replays.
-TEST_CASE("Porte de bout en bout : l'arrêt est lu entre deux rejeux, la progression avance",
+TEST_CASE("End-to-end gate: the stop is read between two replays, the progress moves",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   const bool half = rig.target.f16_storage;
@@ -303,7 +302,7 @@ TEST_CASE("Porte de bout en bout : l'arrêt est lu entre deux rejeux, la progres
     other.push_back(exact != options.rend() ? *exact : options.back());
   }
   const auto reference = require_value(vk::net::reference_choices(graph, rig.target));
-  if (other == reference) SKIP("aucune variante autre que la référence");
+  if (other == reference) SKIP("no variant other than the reference");
 
   std::vector<float> fractions;
   const vk::net::GateWatch watching{

@@ -50,7 +50,7 @@ kirari::lower::Graph depthwise_graph() {
 
 }  // namespace
 
-TEST_CASE("Conv par canal : chaque réglage redonne l'interpréteur", "[vk_backend][net][conv][depthwise]") {
+TEST_CASE("Depthwise Conv: each tuning gives back the interpreter", "[vk_backend][net][conv][depthwise]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const kirari::lower::Graph graph = depthwise_graph();
@@ -68,7 +68,7 @@ TEST_CASE("Conv par canal : chaque réglage redonne l'interpréteur", "[vk_backe
     for (const vk::net::KernelChoice& c : candidates) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = c;
-      INFO("nœud " << k << " : depthwise " << c.tuning[1]);
+      INFO("node " << k << " : depthwise " << c.tuning[1]);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }

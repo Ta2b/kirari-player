@@ -62,10 +62,10 @@ ModelSpec spec_of(const fs::path& file) {
 
 void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   TempDir dir("kirari-rife-fused-vk");
   std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
-  if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
+  if (!backend->capabilities().rife_fused) SKIP("device without 16-bit storage");
   const Shape input_shape{.dims = {1, 11, h, w}};
   Progress progress;
   const auto manifest = onnx::derive_rife_fused(
@@ -162,10 +162,10 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
 // instants for the first, on the image variant and the motion variant.
 void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
-  if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
+  if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
   TempDir dir("kirari-rife-fused-encode-vk");
   std::unique_ptr<VulkanBackend> backend = make_backend(dir.path() / "cache");
-  if (!backend->capabilities().rife_fused) SKIP("appareil sans stockage 16 bits");
+  if (!backend->capabilities().rife_fused) SKIP("device without 16-bit storage");
   constexpr int h = 64;
   constexpr int w = 128;
   const Shape input_shape{.dims = {1, 11, h, w}};
@@ -256,7 +256,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
 
 }  // namespace
 
-TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mêmes octets",
+TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the same bytes",
           "[vk_backend][.rife_fused]") {
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
@@ -272,7 +272,7 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
   }
 }
 
-TEST_CASE("RIFE fusionné : la chaîne Vulkan contre le RIFE entier", "[vk_backend][.rife_fused]") {
+TEST_CASE("Fused RIFE: the Vulkan chain against the whole RIFE", "[vk_backend][.rife_fused]") {
   SECTION("4.22 lite, image") {
     compare_chain("rife_v4.22_lite.onnx", false);
   }
@@ -294,7 +294,8 @@ TEST_CASE("RIFE fusionné : la chaîne Vulkan contre le RIFE entier", "[vk_backe
   }
 }
 
-TEST_CASE("RIFE Vulkan : le fusionné est proposé dès le stockage 16 bits", "[vk_backend][rife_fused]") {
+TEST_CASE("Vulkan RIFE: the fused one is offered as soon as there is 16-bit storage",
+          "[vk_backend][rife_fused]") {
   TempDir dir("kirari-rife-fused-caps");
   auto backend = make_backend(dir.path() / "cache");
   CHECK(backend->capabilities().rife_fused == backend->profile().target.f16_storage);

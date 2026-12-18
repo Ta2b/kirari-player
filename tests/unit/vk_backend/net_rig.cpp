@@ -76,7 +76,7 @@ void release_pipelines(NetRig& rig) {
 }
 
 void require_f16(const NetRig& rig) {
-  if (!rig.target.f16_storage) SKIP("pas de stockage 16 bits sur " << rig.context->caps().device_name);
+  if (!rig.target.f16_storage) SKIP("no 16-bit storage on " << rig.context->caps().device_name);
 }
 
 std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower::Graph& graph,

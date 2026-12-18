@@ -54,7 +54,7 @@ constexpr std::int64_t kMiB = std::int64_t{1} << 20;
 
 }  // namespace
 
-TEST_CASE("Activations partagées : la zone grandit, l'ancienne est rendue et la génération change (B01-09)",
+TEST_CASE("Shared activations: the area grows, the old one is given back and the generation changes (B01-09)",
           "[backend_cuda][no_gpu]") {
   FakePool pool{.ceiling = 8 << 20};
   {
@@ -76,7 +76,7 @@ TEST_CASE("Activations partagées : la zone grandit, l'ancienne est rendue et la
   CHECK(pool.held == 0);
 }
 
-TEST_CASE("Activations partagées : un refus d'agrandir garde la zone des moteurs déjà posés (B01-01)",
+TEST_CASE("Shared activations: a refusal to grow keeps the area of the engines already placed (B01-01)",
           "[backend_cuda][no_gpu]") {
   FakePool pool{.ceiling = 5 << 19};  // 2.5 MB: enough for 2 MB, not for 1 + 2 nor for 4
   SharedActivations zone;
@@ -96,7 +96,7 @@ TEST_CASE("Activations partagées : un refus d'agrandir garde la zone des moteur
   CHECK(zone.generation() != generation);  // new address: the engines are placed on it again
 }
 
-TEST_CASE("Activations partagées : sans mémoire du tout, refus et zone vide", "[backend_cuda][no_gpu]") {
+TEST_CASE("Shared activations: with no memory at all, refusal and empty area", "[backend_cuda][no_gpu]") {
   FakePool pool{.ceiling = 0};
   SharedActivations zone;
   pool.attach(zone);
@@ -107,9 +107,8 @@ TEST_CASE("Activations partagées : sans mémoire du tout, refus et zone vide", 
   CHECK(zone.bytes() == 0);
 }
 
-TEST_CASE(
-    "Activations partagées : l'encodage gardé tient tant qu'aucun moteur n'écrit au-dessus de lui (C03-01)",
-    "[backend_cuda][no_gpu]") {
+TEST_CASE("Shared activations: the kept encoding holds as long as no engine writes above it (C03-01)",
+          "[backend_cuda][no_gpu]") {
   SharedActivations zone;
   int rife = 0, span = 0, drba = 0;  // addresses that name the engines
   zone.used(&span, 40 * kMiB);       // SPAN on the same zone: its activations
@@ -137,7 +136,7 @@ TEST_CASE(
   CHECK_FALSE(zone.kept_by(nullptr));
 }
 
-TEST_CASE("Activations partagées : deux moteurs fusionnés, deux régions, deux encodages gardés",
+TEST_CASE("Shared activations: two fused engines, two regions, two kept encodings",
           "[backend_cuda][no_gpu]") {
   SharedActivations zone;
   int full = 0, half = 0, span = 0;
@@ -168,7 +167,7 @@ TEST_CASE("Activations partagées : deux moteurs fusionnés, deux régions, deux
   CHECK_FALSE(zone.kept_by(&full));
 }
 
-TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 4,4 Gio libres (C01-09)",
+TEST_CASE("Compute lanes: two lanes from 7.5 GiB of memory and 4.4 GiB free (C01-09)",
           "[backend_cuda][no_gpu]") {
   constexpr std::size_t kGiB = std::size_t{1} << 30;
   constexpr int lanes = static_cast<int>(gpu::kLanes);
@@ -184,8 +183,7 @@ TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 4,4 
   CHECK(CudaBackend::lane_count(0, 0) == 1);
 }
 
-TEST_CASE("Envois depuis l'hôte : disposition des plans, tailles impaires comprises (B01-09)",
-          "[backend_cuda][no_gpu]") {
+TEST_CASE("Host uploads: plane layout, odd sizes included (B01-09)", "[backend_cuda][no_gpu]") {
   constexpr int w = 1919;
   constexpr int h = 1079;
   constexpr std::size_t cw = 960;
@@ -234,9 +232,9 @@ class HostNv12 final : public FrameData {
   std::vector<std::byte> chroma_;
 };
 
-TEST_CASE("Envois depuis l'hôte : la même source ingérée deux fois n'est envoyée qu'une fois (C32-03)",
+TEST_CASE("Host uploads: the same source ingested twice is uploaded only once (C32-03)",
           "[backend_cuda][cuda]") {
-  if (!test::has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!test::has_cuda()) SKIP("no NVIDIA GPU");
   constexpr int w = 64;
   constexpr int h = 32;
   cudaStream_t one = nullptr;
@@ -290,9 +288,8 @@ TEST_CASE("Envois depuis l'hôte : la même source ingérée deux fois n'est env
   REQUIRE(cudaStreamDestroy(other) == cudaSuccess);
 }
 
-TEST_CASE(
-    "Clé d'artefact des réseaux d'image : relue telle qu'écrite, refusée à un autre moteur ou mal formée",
-    "[backend_cuda][no_gpu]") {
+TEST_CASE("Artifact key of the image networks: read back as written, refused for another engine or malformed",
+          "[backend_cuda][no_gpu]") {
   const ImageKey key{.crc = 0x0a1b2c3dU, .height = 540, .width = 960};
   const std::string text = format_image_key(kSpanKeyPrefix, key);
   CHECK(text == "span-fp8:0a1b2c3d:540x960");
@@ -309,9 +306,9 @@ TEST_CASE(
     CHECK_FALSE(parse_image_key(kSpanKeyPrefix, bad));
 }
 
-TEST_CASE("Minutage GPU : une paire restée ouverte ou finie sur une autre file ne compte pas (B01-06)",
+TEST_CASE("GPU timing: a pair left open or finished on another queue does not count (B01-06)",
           "[backend_cuda][cuda]") {
-  if (!test::has_cuda()) SKIP("pas de GPU NVIDIA");
+  if (!test::has_cuda()) SKIP("no NVIDIA GPU");
   cudaStream_t one = nullptr;
   cudaStream_t other = nullptr;
   REQUIRE(cudaStreamCreateWithFlags(&one, cudaStreamNonBlocking) == cudaSuccess);

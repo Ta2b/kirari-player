@@ -89,13 +89,13 @@ void check_time(Rig& rig, Precision p) {
 
 }  // namespace
 
-TEST_CASE("RIFE : instant suivant, le plan de l'instant seul réécrit", "[vk_compute][rife]") {
+TEST_CASE("RIFE: next instant, only the instant plane rewritten", "[vk_compute][rife]") {
   Rig rig = make_rig();
   check_time(rig, Precision::F32);
   if (rig.context->caps().enabled.storage_buffer_16bit) check_time(rig, Precision::F16);
 }
 
-TEST_CASE("RIFE : remplissage mod-64 centré, bords noir studio, exact", "[vk_compute][rife]") {
+TEST_CASE("RIFE: centered mod-64 padding, studio black edges, exact", "[vk_compute][rife]") {
   Rig rig = make_rig();
   for (const k::Format f : kFormats) {
     for (const auto [w0, h0] :
@@ -113,7 +113,7 @@ TEST_CASE("RIFE : remplissage mod-64 centré, bords noir studio, exact", "[vk_co
   }
 }
 
-TEST_CASE("RIFE : recadrage d'une sortie remplie, YUV et RGB, exact", "[vk_compute][rife]") {
+TEST_CASE("RIFE: crop of a padded output, YUV and RGB, exact", "[vk_compute][rife]") {
   Rig rig = make_rig();
   for (const k::Format f : kFormats) {
     const auto [w, h] = frame_size(f, 100, 50);
@@ -130,24 +130,24 @@ TEST_CASE("RIFE : recadrage d'une sortie remplie, YUV et RGB, exact", "[vk_compu
   check_rgb_crop(rig, Precision::F32);
 }
 
-TEST_CASE("RIFE : recadrage d'un tenseur float16, exact", "[vk_compute][rife]") {
+TEST_CASE("RIFE: crop of a float16 tensor, exact", "[vk_compute][rife]") {
   Rig rig = make_rig();
   require_f16(rig);
   check_rgb_crop(rig, Precision::F16);
 }
 
-TEST_CASE("RIFE : plans constants du tenseur d'entrée, en float", "[vk_compute][rife]") {
+TEST_CASE("RIFE: constant planes of the input tensor, in float", "[vk_compute][rife]") {
   Rig rig = make_rig();
   check_constants(rig, Precision::F32);
 }
 
-TEST_CASE("RIFE : plans constants du tenseur d'entrée, en float16", "[vk_compute][rife]") {
+TEST_CASE("RIFE: constant planes of the input tensor, in float16", "[vk_compute][rife]") {
   Rig rig = make_rig();
   require_f16(rig);
   check_constants(rig, Precision::F16);
 }
 
-TEST_CASE("RIFE : préparation et fin complètes contre la référence", "[vk_compute][rife]") {
+TEST_CASE("RIFE: complete preparation and end against the reference", "[vk_compute][rife]") {
   Rig rig = make_rig();
   for (const k::Format f : {k::Format::Nv12, k::Format::P010, k::Format::Yuv444p16}) {
     for (const k::Range range : {k::Range::Limited, k::Range::Full}) {
@@ -190,7 +190,7 @@ TEST_CASE("RIFE : préparation et fin complètes contre la référence", "[vk_co
   }
 }
 
-TEST_CASE("RIFE : tailles, formats et instants hors contrat refusés", "[vk_compute][rife]") {
+TEST_CASE("RIFE: sizes, formats and instants outside the contract refused", "[vk_compute][rife]") {
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
   YuvBuffer frame = upload_yuv(rig, synthetic_yuv(k::Format::Nv12, 100, 50, 1));

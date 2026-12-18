@@ -98,7 +98,7 @@ bool has_variant(std::span<const vk::net::KernelChoice> options, const std::stri
 
 // --- Choice of a trial in place of the table or the deduced choice ---
 
-TEST_CASE("Essais Vulkan : remplaçant du choix de la table ou du choix déduit",
+TEST_CASE("Vulkan trials: replacement of the table's choice or of the deduced choice",
           "[vk_backend][tune][trials]") {
   const kirari::lower::Graph graph = build(tail_model(64));
   vk::net::Target target = rtx_target();
@@ -164,8 +164,7 @@ TEST_CASE("Essais Vulkan : remplaçant du choix de la table ou du choix déduit"
   CHECK_FALSE(vk::net::cn_wino_choice({.variant = "coopmat"}));
 }
 
-TEST_CASE("Essais Vulkan : pas de cN_wino d'abord sous la porte stricte vérifiée",
-          "[vk_backend][tune][trials]") {
+TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate", "[vk_backend][tune][trials]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   target.tile_weights = true;
@@ -182,7 +181,7 @@ TEST_CASE("Essais Vulkan : pas de cN_wino d'abord sous la porte stricte vérifi�
 
 // --- cN_wino at 96 channels and in float sums ---
 
-TEST_CASE("Essais Vulkan : sans --vk-wino-cn, les candidats d'avant", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates", "[vk_backend][conv][trials]") {
   for (const std::int64_t c : {48, 64, 96}) {
     INFO(c << " canaux");
     const kirari::lower::Graph graph = build(tail_model(c));
@@ -195,8 +194,7 @@ TEST_CASE("Essais Vulkan : sans --vk-wino-cn, les candidats d'avant", "[vk_backe
   }
 }
 
-TEST_CASE("Essais Vulkan : --vk-wino-cn propose 96 canaux et les sommes en float",
-          "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums", "[vk_backend][conv][trials]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
@@ -229,7 +227,7 @@ TEST_CASE("Essais Vulkan : --vk-wino-cn propose 96 canaux et les sommes en float
   CHECK(f32 == 2);
 }
 
-TEST_CASE("Essais Vulkan : noms et modules des formes d'essai de cN_wino", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes", "[vk_backend][conv][trials]") {
   using namespace vk::net::detail;
   CHECK(cn_wino_variant(96) == "c96_wino");
   CHECK(cn_wino_variant(96, true) == "c96_wino_f32");
@@ -253,7 +251,7 @@ TEST_CASE("Essais Vulkan : noms et modules des formes d'essai de cN_wino", "[vk_
   for (const std::uint32_t c : kWinoFloatChannels) check_module(c, true);
 }
 
-TEST_CASE("Essais Vulkan : c96_wino_f32 abaissée sans porte fondue", "[vk_backend][conv][trials]") {
+TEST_CASE("Vulkan trials: c96_wino_f32 lowered without a fused gate", "[vk_backend][conv][trials]") {
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   const kirari::lower::Graph graph = build(tail_model(96));
@@ -277,7 +275,7 @@ TEST_CASE("Essais Vulkan : c96_wino_f32 abaissée sans porte fondue", "[vk_backe
 
 // --- coopmat epilogue in 16-byte writes ---
 
-TEST_CASE("Essais Vulkan : --vk-store16 n'ajoute ses constantes qu'aux coopmat",
+TEST_CASE("Vulkan trials: --vk-store16 adds its constants to the coopmat only",
           "[vk_backend][conv][trials]") {
   const kirari::lower::Graph graph = build(tail_model(64));
   const vk::net::Target off = rtx_target();
@@ -314,7 +312,7 @@ TEST_CASE("Essais Vulkan : --vk-store16 n'ajoute ses constantes qu'aux coopmat",
   }
 }
 
-TEST_CASE("Essais Vulkan : clés à part sous un essai de l'abaissement", "[vk_backend][trials]") {
+TEST_CASE("Vulkan trials: separate keys under a lowering trial", "[vk_backend][trials]") {
   vk::DeviceProfile profile{.key = "10de:2782:NVIDIA:620", .stable_key = "10de:2782:NVIDIA"};
   vk::set_lowering_trial(profile, &vk::net::Target::wino_cn, "wino-cn");
   CHECK(profile.target.wino_cn);
@@ -325,12 +323,12 @@ TEST_CASE("Essais Vulkan : clés à part sous un essai de l'abaissement", "[vk_b
 // --- On the device ---
 
 // cN_wino trial forms against the interpreter; c96_wino requires float16 sums, the float forms do not.
-TEST_CASE("Essais Vulkan : cN_wino à 96 canaux et en sommes float contre l'interpréteur",
+TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the interpreter",
           "[vk_backend][net][conv][trials]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    WARN("pas de matrices coopératives sur " << rig.context->caps().device_name
-                                             << " : formes d'essai de cN_wino non exécutées ici");
+    WARN("no cooperative matrices on " << rig.context->caps().device_name
+                                       << " : formes d'essai de cN_wino non exécutées ici");
     return;
   }
   rig.target.wino_cn = true;
@@ -348,7 +346,7 @@ TEST_CASE("Essais Vulkan : cN_wino à 96 canaux et en sommes float contre l'inte
           if (!trial) continue;
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[k] = option;
-          INFO("nœud " << k << " : " << option.variant << " " << option.tuning[0] << "," << option.tuning[1]);
+          INFO("node " << k << " : " << option.variant << " " << option.tuning[0] << "," << option.tuning[1]);
           check_graph(rig, graph, inputs, option.variant.ends_with("_f32") ? kFp16 : kSums16, choices);
         }
       }
@@ -357,12 +355,12 @@ TEST_CASE("Essais Vulkan : cN_wino à 96 canaux et en sommes float contre l'inte
 }
 
 // STORE16: each coopmat variant, output bit-identical to the one from before the trial.
-TEST_CASE("Essais Vulkan : épilogue de 16 octets identique au bit près sur l'appareil",
+TEST_CASE("Vulkan trials: 16-byte epilogue identical to the bit on the device",
           "[vk_backend][net][conv][trials]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    WARN("pas de matrices coopératives sur " << rig.context->caps().device_name
-                                             << " : épilogue de 16 octets non exécuté ici");
+    WARN("no cooperative matrices on " << rig.context->caps().device_name
+                                       << " : épilogue de 16 octets non exécuté ici");
     return;
   }
   for (const std::int64_t c : {48, 64}) {
@@ -382,7 +380,7 @@ TEST_CASE("Essais Vulkan : épilogue de 16 octets identique au bit près sur l'a
         choices[k] = option;
         std::string tuning;
         for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-        INFO("nœud " << k << " : " << option.variant << tuning);
+        INFO("node " << k << " : " << option.variant << tuning);
         rig.target = off;
         const auto a = run_on_device(rig, graph, inputs, choices);
         rig.target = on;

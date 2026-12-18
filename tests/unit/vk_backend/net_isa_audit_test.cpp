@@ -135,17 +135,17 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
 
 }  // namespace
 
-TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
+TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   const DeviceProfile device = profile_device(*rig.context);
   const bool matrices = GENERATE(true, false);
   // 8 × 16 × 16 tiles alone (Intel Xe2, Target::matrix_m8): matrices too, through the _m8 variant.
   if (matrices && !device.target.matrix_units && !device.target.matrix_m8)
-    SKIP("appareil sans matrices coopératives");
+    SKIP("device without cooperative matrices");
   TempDir dir("kirari-isa-audit");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
-  if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
+  if (list.empty()) SKIP("no model under " << KIRARI_RIFE_MODEL_DIR);
 
   // Verification unchecked: the backend builds without running anything (neither comparison nor gate).
   auto created = VulkanBackend::create(BackendInit{.cache_dir = dir.path() / "cache",
@@ -157,7 +157,7 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
                                                    .trials = matrices ? 0U : kTrialVkNoMatrix,
                                                    .kernel_check = false},
                                        {.autotune = true});
-  if (!created) SKIP("pas de backend : " << created.error().detail);
+  if (!created) SKIP("no backend: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   std::map<std::string, std::pair<std::string, bool>> labels;  // piece id → network, strict gate
   for (const ReadingModel& m : list) {
@@ -231,7 +231,7 @@ namespace kirari::gpu::vk::test {
 // For each distinct layer with at least 2^12 output pixels, each candidate compiled: what the compiler would
 // make of the other choice, to tune the deduced choice of a family without measuring it. One "CAND|" line per
 // candidate.
-TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidates]") {
+TEST_CASE("Machine code audit: all the candidates of the large layers", "[.isa_audit_candidates]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   // The player's candidates: its default recipes (twins with weights by tiles, paired float16 products), like
@@ -241,10 +241,10 @@ TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.i
   (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
   TempDir dir("kirari-isa-audit-candidats");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
-  if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
+  if (list.empty()) SKIP("no model under " << KIRARI_RIFE_MODEL_DIR);
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache", .log = {}, .kernel_check = false}, {.autotune = true});
-  if (!created) SKIP("pas de backend : " << created.error().detail);
+  if (!created) SKIP("no backend: " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
   std::map<std::string, std::string> labels;
   for (const ReadingModel& m : list) {
