@@ -195,10 +195,10 @@ if ! done_marker libunibreak "$(ref_of libunibreak)"; then
   mark libunibreak "$(ref_of libunibreak)"
 fi
 
-# Upstream libass, plus multithreaded rendering (ports/libass/rendu-sur-plusieurs-fils.patch, as on Linux and
+# Upstream libass, plus multithreaded rendering (ports/libass/multithreaded-rendering.patch, as on Linux and
 # in vcpkg), applied once on the clone. Assembler, libunibreak and threads required: without them, configure
 # goes ahead with a mere warning.
-LIBASS_PATCH="$ROOT/ports/libass/rendu-sur-plusieurs-fils.patch"
+LIBASS_PATCH="$ROOT/ports/libass/multithreaded-rendering.patch"
 signature="$(ref_of libass) $(shasum -a 256 "$LIBASS_PATCH" | cut -c1-16) asm libunibreak threads $(ref_of libunibreak)"
 if ! done_marker libass "$signature"; then
   git -C "$WORK/libass" apply --reverse --check "$LIBASS_PATCH" 2>/dev/null \

@@ -93,12 +93,12 @@ TEST_CASE("Listes : les comptes relus tels qu'écrits, lisibles du seul utilisat
   const auto file = dir / "list-accounts.tsv";
   CHECK(read_list_accounts(file) == ListAccounts{});
   ListAccounts accounts;
-  accounts.anilist = ListAccount{.token = "eyJ.a.b", .user = "Tatoub\tx"};
+  accounts.anilist = ListAccount{.token = "eyJ.a.b", .user = "viewer\tx"};
   accounts.mal = ListAccount{.token = "m1", .refresh = "r1", .expires_s = 1'800'000'000, .user = "t"};
   REQUIRE(save_list_accounts(file, accounts));
   ListAccounts read = read_list_accounts(file);
-  CHECK(read.anilist->user == "Tatoub x");  // a tab does not break the line
-  read.anilist->user = "Tatoub\tx";
+  CHECK(read.anilist->user == "viewer x");  // a tab does not break the line
+  read.anilist->user = "viewer\tx";
   CHECK(read == accounts);
 #ifndef _WIN32
   using std::filesystem::perms;

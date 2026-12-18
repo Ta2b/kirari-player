@@ -18,7 +18,7 @@ set -euo pipefail
 out=$1
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 raw=${UPDATE_KEY:-}
-[ -n "$raw" ] || { echo "::error::secret AJP_UPDATE_KEY absent ou vide (docs/signature-des-releases.md)"; exit 1; }
+[ -n "$raw" ] || { echo "::error::secret AJP_UPDATE_KEY absent ou vide"; exit 1; }
 
 umask 077
 work="$(mktemp -d)"
@@ -75,7 +75,7 @@ if [ -z "$found" ]; then
   first="$(printf '%s\n' "$raw" | head -1 | tr -d '\r')"
   case "$first" in -----*) shown="$first" ;; *) shown="(pas d'en-tête -----BEGIN)" ;; esac
   cr=non; printf '%s' "$raw" | grep -q $'\r' && cr=oui
-  echo "::error::AJP_UPDATE_KEY illisible : ${#raw} caractères, $lines ligne(s), CR : $cr, première ligne : $shown. Attendu : le fichier de « openssl genpkey -algorithm ed25519 » (BEGIN PRIVATE KEY), ou sa version « base64 -w0 » (docs/signature-des-releases.md)."
+  echo "::error::AJP_UPDATE_KEY illisible : ${#raw} caractères, $lines ligne(s), CR : $cr, première ligne : $shown. Attendu : le fichier de « openssl genpkey -algorithm ed25519 » (BEGIN PRIVATE KEY), ou sa version « base64 -w0 »."
   exit 1
 fi
 

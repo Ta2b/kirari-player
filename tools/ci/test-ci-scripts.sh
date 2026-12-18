@@ -51,10 +51,19 @@ expect 0 "check-path-string : to_utf8 passe" "" bash -c "sed -i 's/^readonly kMa
 # A month spelled out followed by a year is a date.
 script="$(repo cm check-comments.sh '// exporté avant novembre 2026')"
 expect 1 "check-comments : « novembre 2026 » refusé" "commentaire avec un nom ou une date" "$script"
+script="$(repo ce check-comments.sh '// exported before November 2026')"
+expect 1 "check-comments : « November 2026 » refusé" "commentaire avec un nom ou une date" "$script"
 script="$(repo cd check-comments.sh '// le 12/11/2026')"
 expect 1 "check-comments : jj/mm/aaaa refusé" "commentaire avec un nom ou une date" "$script"
 script="$(repo cn check-comments.sh '// exemple de format : 2027-02-27')"
 expect 0 "check-comments : un exemple de format passe" "" "$script"
+# A comment in French is refused; a quoted French string is not.
+script="$(repo lf check-comment-language.py 'int x;  // la valeur est lue dans les réglages')"
+expect 1 "check-comment-language : commentaire en français refusé" "comments or documents in French" python3 -I "$script"
+script="$(repo lq check-comment-language.py '// The log says "la chaîne passe sur Vulkan" when the verdict refuses.')"
+expect 0 "check-comment-language : chaîne française citée passe" "" python3 -I "$script"
+script="$(repo le check-comment-language.py 'auto s = "les réglages dans la liste";  // read from the settings')"
+expect 0 "check-comment-language : littéral français hors commentaire passe" "" python3 -I "$script"
 # A branch that touches src/gpu cites a measurement in a commit message.
 pr_repo() {  # name branch-commit-message
   local dir="$work/$1"

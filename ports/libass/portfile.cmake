@@ -1,7 +1,7 @@
 # Upstream libass (0.17.5), plus multithreaded rendering from the the-database/libass fork
 # (ass_set_render_thread_count, the only non-upstream function the player calls) and a bound on a glyph's
 # image (four times the video image's area: an oversized subtitle took GBs), in one patch:
-# rendu-sur-plusieurs-fils.patch, the same as tools/deps/linux-from-source.sh. An upstream security fix
+# multithreaded-rendering.patch, the same as tools/deps/linux-from-source.sh. An upstream security fix
 # therefore arrives by changing REF (tools/ci/deps_vulns.py reports it). The fork's deferred GPU rendering
 # modes, unused here, are not in it.
 #
@@ -14,7 +14,7 @@ vcpkg_from_git(
   OUT_SOURCE_PATH SOURCE_PATH
   URL https://github.com/libass/libass.git
   REF 4a05d8127f525943ebf45fdc6497c9e665947f0d
-  PATCHES rendu-sur-plusieurs-fils.patch
+  PATCHES multithreaded-rendering.patch
 )
 
 if(VCPKG_TARGET_IS_WINDOWS)

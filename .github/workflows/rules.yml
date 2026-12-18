@@ -39,6 +39,8 @@ jobs:
         run: tools/ci/check-log-paths.sh
       - name: Commentaires sans nom ni date
         run: tools/ci/check-comments.sh
+      - name: Comments and documents in English
+        run: python3 -I tools/ci/check-comment-language.py
       - name: Actions épinglées
         run: tools/ci/check-pinned-actions.sh
       - name: Révocation de la clé des mises à jour

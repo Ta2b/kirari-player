@@ -209,11 +209,11 @@ if ! done_marker libunibreak "$(ref_of libunibreak)"; then
   mark libunibreak "$(ref_of libunibreak)"
 fi
 
-# Upstream libass, plus multithreaded rendering (ports/libass/rendu-sur-plusieurs-fils.patch, the same as the
+# Upstream libass, plus multithreaded rendering (ports/libass/multithreaded-rendering.patch, the same as the
 # vcpkg port's), applied once on the clone. Assembler, libunibreak and threads required: without them,
 # configure goes ahead with a mere warning, and subtitle rendering loses its SIMD routines, Unicode line
 # breaking or its threads.
-LIBASS_PATCH="$ROOT/ports/libass/rendu-sur-plusieurs-fils.patch"
+LIBASS_PATCH="$ROOT/ports/libass/multithreaded-rendering.patch"
 # KIRARI_LIBASS_CFLAGS: the compile options of libass alone, to instrument it ("-fsanitize=thread -g -O1" in
 # ci.yml's TSan job, "-fsanitize=address -g -O1" in the fuzz campaign). Without them, the patch's
 # multithreaded code, which reads ASS scripts from outside, escaped TSan and ASan: the player's
