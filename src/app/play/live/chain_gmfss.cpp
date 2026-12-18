@@ -95,7 +95,7 @@ GmfssLoad build_gmfss_networks(Player& p, const gpu::BackendInit& init, gpu::Bac
 void configure_gmfss(ChainEngines& c, WorkSize size) {
   const auto log = log_channel("app");
   c.gmfss_use = GmfssUse::Only;
-  log->info("GMFSS union : à chaque instant en {}x{}", size.width, size.height);
+  log->info("GMFSS union: every instant at {}x{}", size.width, size.height);
 }
 
 }  // namespace
@@ -119,10 +119,10 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const GmfssUse use = gmfss_wanted(settings);
   if (use == GmfssUse::Off) return true;
   const auto log = log_channel("app");
-  const char* const without = "RIFE à la place";
+  const char* const without = "RIFE instead";
   const gpu::BackendCaps caps = c.backend->capabilities();
   if (!caps.gmfss) {
-    log->warn("GMFSS union : le moteur {} ne le fait pas tourner, {}", c.backend_name, without);
+    log->warn("GMFSS union: engine {} does not run it, {}", c.backend_name, without);
     return true;
   }
   // The native kernels (".gmfssfused", ".gmfsspair" manifests) only exist under CUDA: Vulkan builds both
@@ -132,11 +132,11 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   std::string dropped;
   const auto usable = find_usable_gmfss(c.model_places, dropped);
   if (!usable) {
-    log->warn("GMFSS union refusé ({}) : {}", usable.error().detail, without);
+    log->warn("GMFSS union refused ({}): {}", usable.error().detail, without);
     return true;
   }
   if (!dropped.empty())
-    log->warn("GMFSS union : {} ; {} à sa place", dropped, core::to_utf8(usable->pair.filename()));
+    log->warn("GMFSS union: {}; {} instead", dropped, core::to_utf8(usable->pair.filename()));
   const GmfssModels& chosen = *usable;
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
@@ -146,23 +146,22 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   // Reduced motion only exists in native CUDA: Vulkan keeps the graph's GMFlow, at its size.
   MotionSize motion = gmfss_motion_size(settings, size, g.padded_height / 2, g.padded_width / 2);
   if (motion.height > 0 && !cuda_direct) {
-    log->info(
-        "GMFSS union : mouvement en 720p seulement en CUDA natif direct, mouvement à la moitié du travail");
+    log->info("GMFSS union: motion at 720p only in direct native CUDA, motion at half the work size");
     motion = {};
   }
   if (motion.height > 0) {
-    key += std::format("|mouvement {}x{}", motion.width, motion.height);
-    log->info("GMFSS union : mouvement estimé en {}x{} (fusion en {}x{})", motion.width, motion.height,
+    key += std::format("|motion {}x{}", motion.width, motion.height);
+    log->info("GMFSS union: motion estimated at {}x{} (fusion at {}x{})", motion.width, motion.height,
               g.padded_width / 2, g.padded_height / 2);
   }
   if (inner.refused(ChainStage::Motion, key) != nullptr) {
-    log->info("GMFSS union refusé plus tôt dans la séance : {}", without);
+    log->info("GMFSS union refused earlier in the session: {}", without);
     return true;
   }
   const auto refused = [&](const Refusal& refusal) -> std::expected<bool, StageFailure> {
     if (!engine_may_retry(refusal))
       return std::unexpected(StageFailure{.refusal = refusal, .stage = ChainStage::Motion});
-    log->warn("GMFSS union refusé ({}) : {}", refusal.detail, without);
+    log->warn("GMFSS union refused ({}): {}", refusal.detail, without);
     inner.failed(ChainStage::Motion, key, refusal);
     return true;
   };

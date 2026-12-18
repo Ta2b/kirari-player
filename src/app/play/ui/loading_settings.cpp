@@ -48,7 +48,7 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
   }
   actions = std::move(kept);
   if (change.stops())
-    log_channel("app")->info("préparation arrêtée : un réglage du menu demande de rouvrir la vidéo");
+    log_channel("app")->info("preparation stopped: a menu setting asks to reopen the video");
 }
 
 std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, const PlaySettings& settings,

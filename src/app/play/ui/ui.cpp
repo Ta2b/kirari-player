@@ -125,7 +125,7 @@ int mouse_button(Uint8 button) {
 // The system clipboard: without these two functions, Dear ImGui keeps the copied text in its own buffer
 // outside Windows, and "Report a problem" copies nothing for other programs.
 void set_clipboard(ImGuiContext* /*context*/, const char* text) {
-  if (!SDL_SetClipboardText(text)) log_channel("app")->warn("presse-papiers : {}", SDL_GetError());
+  if (!SDL_SetClipboardText(text)) log_channel("app")->warn("clipboard: {}", SDL_GetError());
 }
 
 const char* get_clipboard(ImGuiContext* /*context*/) {
@@ -182,7 +182,7 @@ ImGuiKey imgui_key(SDL_Keycode key) {
 FontSearch FontSearch::start() {
   FontSearch search;
   auto thread = start_thread("polices", ThreadReport([](const Refusal& refusal) {
-                               log_channel("app")->warn("polices : {}", refusal.detail);
+                               log_channel("app")->warn("fonts: {}", refusal.detail);
                              }),
                              [found = search.found_.get()](const std::stop_token&, const ThreadReport&) {
                                *found = search_fonts();
@@ -190,7 +190,7 @@ FontSearch FontSearch::start() {
   if (thread) {
     search.thread_ = std::move(*thread);
   } else {
-    log_channel("app")->warn("polices : {} ; cherchées à l'ouverture de l'interface", thread.error().detail);
+    log_channel("app")->warn("fonts: {}; searched when the interface opens", thread.error().detail);
   }
   return search;
 }

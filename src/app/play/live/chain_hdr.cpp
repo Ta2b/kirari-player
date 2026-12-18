@@ -76,7 +76,7 @@ render::GradeChoice grade_of(const PlaySettings& s, int auto_peak, const std::op
                                                                .enabled = s.grade,
                                                                .peak_nits = static_cast<double>(peak)});
   if (!decision) {
-    log_channel("app")->warn("grade : {}", decision.error().detail);
+    log_channel("app")->warn("grade: {}", decision.error().detail);
     return {};
   }
   if (decision->mode != render::GradeMode::Neutral) {
@@ -126,17 +126,17 @@ LoadedLooks load_looks(const PlaySettings& s, const std::filesystem::path& luts_
       continue;  // already refused, already said
     auto lut = load_look(keys[i].key, luts_dir);
     if (!lut) {
-      log_channel("app")->warn("look : {}", lut.error().detail);
+      log_channel("app")->warn("look: {}", lut.error().detail);
       out.failed.push_back(keys[i].key);
       continue;
     }
-    log_channel("app")->info("look : {} ({} points)", keys[i].key, lut->size);
+    log_channel("app")->info("look: {} ({} points)", keys[i].key, lut->size);
     out.luts.at(i) = std::make_shared<const render::CubeLut>(std::move(*lut));
   }
   // The stack is a whole: without one of its files, the others would give a different frame. No look.
   if (!out.failed.empty()) {
     for (std::shared_ptr<const render::CubeLut>& lut : out.luts) lut.reset();
-    log_channel("app")->warn("look : pile incomplète ({} fichier(s) manquant(s)), image sans look",
+    log_channel("app")->warn("look: incomplete stack ({} file(s) missing), picture without look",
                              out.failed.size());
   }
   return out;
@@ -147,7 +147,7 @@ std::vector<std::string> show_looks(PlaceboScreen& screen, LoadedLooks& looks) {
   for (std::size_t i = 0; i < render::kLookSlots; ++i) luts.at(i) = looks.luts.at(i).get();
   std::vector<std::string> failed = std::move(looks.failed);
   if (auto set = screen.set_looks(luts); !set) {
-    log_channel("app")->warn("look : {}", set.error().detail);
+    log_channel("app")->warn("look: {}", set.error().detail);
     failed.push_back(set.error().detail);
   }
   return failed;
@@ -188,7 +188,7 @@ void LookLoader::request(const PlaySettings& s, const std::filesystem::path& lut
   if (thread_.joinable()) return;
   auto started = start_thread(
       "looks",
-      ThreadReport([](const Refusal& refused) { log_channel("app")->warn("looks : {}", refused.detail); }),
+      ThreadReport([](const Refusal& refused) { log_channel("app")->warn("looks: {}", refused.detail); }),
       [state = state_](const std::stop_token& stop, const ThreadReport&) {
         set_thread_role(ThreadRole::Background);  // reading the .cube files, in the background
         std::unique_lock lock(state->mutex);
@@ -209,7 +209,7 @@ void LookLoader::request(const PlaySettings& s, const std::filesystem::path& lut
     return;
   }
   // Without a thread: the reading happens here, on the caller's thread.
-  log_channel("app")->warn("looks : {}", started.error().detail);
+  log_channel("app")->warn("looks: {}", started.error().detail);
   const std::scoped_lock lock(state_->mutex);
   auto [settings, dir] = std::move(*state_->pending);
   state_->pending.reset();
@@ -336,8 +336,8 @@ void grade_tick(Chain& to, std::int64_t now_us) {
   if (SDL_Window* window = to.screen.window()) {
     const bool hidden = (SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) != 0;
     if (hidden != to.live.hidden())
-      log_channel("app")->info("fenêtre {} : interpolation {}", hidden ? "cachée" : "revenue",
-                               hidden ? "suspendue" : "reprise");
+      log_channel("app")->info("window {}: interpolation {}", hidden ? "hidden" : "back",
+                               hidden ? "suspended" : "resumed");
     to.live.set_hidden(hidden);
   }
   tend_looks(to, now_us);  // a changed look: applied once read
@@ -357,8 +357,8 @@ void grade_tick(Chain& to, std::int64_t now_us) {
   // flashes, reported to the log; the screen dims the whole frame (render/flash_dim.h).
   if (const bool flashing = to.running.flash_guard && next_flashing(to); flashing != to.flash_noted) {
     to.flash_noted = flashing;
-    log_channel("app")->info(flashing ? "flashs dangereux : image atténuée à l'affichage"
-                                      : "flashs dangereux finis");
+    log_channel("app")->info(flashing ? "dangerous flashes: picture dimmed at display"
+                                      : "dangerous flashes over");
   }
   light_tick(to, shot ? shot : next_live(to), now_us, new_shot, shot && shot->planned);
 }
@@ -372,7 +372,7 @@ void follow_display(Chain& to, std::optional<double> peak_nits) {
   const bool moved = !to.display_seen.empty() && connector != to.display_seen;
   to.display_seen = connector;
   if (!moved && peak == to.auto_peak) return;
-  log_channel("app")->info("écran suivi : {}, pic {} nits", connector.empty() ? "?" : connector, peak);
+  log_channel("app")->info("tracked screen: {}, peak {} nits", connector.empty() ? "?" : connector, peak);
   to.auto_peak = peak;
   apply_oled_care(to, to.running);
   to.black_dirty = moved || to.black_dirty;
@@ -401,7 +401,7 @@ void refresh_black(Chain& to) {
   set_grade(to, s);  // without thresholds: the ramp is measured without true black
   auto nits = to.screen.grade_ramp(levels);
   if (!nits) {
-    log_channel("app")->warn("vrai noir : {}", nits.error().detail);
+    log_channel("app")->warn("true black: {}", nits.error().detail);
     to.ui.set_black_status(i18n::tr("True black: cannot measure (see the log)."));
     return;
   }
@@ -413,8 +413,8 @@ void refresh_black(Chain& to) {
   }
   if (before && before->lo == to.black->lo && before->hi == to.black->hi) return;  // nothing new to say
   log_channel("app")->info(
-      "vrai noir : noir de la source {:.4f} nit, marches 1 et 2 {:.4f} et {:.4f} nit ; 0 sous {:.4f}, pied "
-      "jusqu'à {:.4f} nit",
+      "true black: source black {:.4f} nit, steps 1 and 2 {:.4f} and {:.4f} nit; 0 below {:.4f}, toe "
+      "up to {:.4f} nit",
       (*nits)[0], (*nits)[1], (*nits)[2], to.black->lo, to.black->hi);
   to.ui.set_black_status(
       i18n::tr_format("True black: 0 below {:.4f} nit, toe up to {:.4f} nit (source black was {:.4f} nit).",

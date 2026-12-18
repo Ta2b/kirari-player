@@ -41,9 +41,9 @@ class LogHub final : public spdlog::sinks::dist_sink_mt {
     if (pool_ != nullptr) {
       const std::size_t lost = pool_->overrun_counter();
       if (lost != seen_lost_) {
-        const std::string text = std::format(
-            "journal : {} ligne(s) perdue(s) avant celle-ci, la file était pleine",  // i18n-ok: log
-            lost - seen_lost_);
+        const std::string text =
+            std::format("log: {} line(s) lost before this one, the queue was full",  // i18n-ok: log
+                        lost - seen_lost_);
         seen_lost_ = lost;
         spdlog::sinks::dist_sink_mt::sink_it_(
             spdlog::details::log_msg(msg.logger_name, spdlog::level::warn, text));
@@ -188,7 +188,7 @@ std::string current_exception_text() {
   } catch (const std::exception& error) {
     return error.what();
   } catch (...) {
-    return "exception inconnue";
+    return "unknown exception";
   }
 }
 
@@ -199,7 +199,7 @@ int run_logged(const std::function<int()>& body) {
     return body();
   } catch (...) {
     try {
-      log_channel("app")->critical("arrêt sur une exception non rattrapée : {}", current_exception_text());
+      log_channel("app")->critical("stopping on an uncaught exception: {}", current_exception_text());
     } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing more to say
     }
     return 1;
@@ -235,7 +235,7 @@ void install_terminate_flush() {
   std::set_terminate([] {
     try {
       const std::string cause = current_exception_text();
-      log_channel("app")->critical("std::terminate{}{}", cause.empty() ? "" : " : ", cause);
+      log_channel("app")->critical("std::terminate{}{}", cause.empty() ? "" : ": ", cause);
     } catch (...) {  // NOLINT(bugprone-empty-catch): stopping anyway
     }
     close_log();

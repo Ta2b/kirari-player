@@ -15,8 +15,9 @@ namespace {
 std::expected<void, Refusal> check(std::string_view field, double value, core::Range<double> range) {
   const double slack = 1e-6 * std::max(1.0, std::abs(range.hi));
   if (std::isnan(value) || value < range.lo - slack || value > range.hi + slack) {
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
-                                   std::format("grade.{} = {} ({} à {})", field, value, range.lo, range.hi)});
+    return std::unexpected(
+        Refusal{RefusalCode::FieldOutOfRange,
+                std::format("grade.{} = {} ({} to {})", field, value, range.lo, range.hi)});
   }
   return {};
 }

@@ -44,7 +44,7 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   // Interpolation suspended: the gaps are not losses, and the reading moves on anyway.
   CHECK(watch.take_losses({.missing = 96, .dropped = 5, .dropped_ready = 4}, false) == 0);
   CHECK(watch.take_losses({.missing = 97, .dropped = 5, .dropped_ready = 4}) == 1);
-  CHECK(watch.summary().find("mode Rapide inactif") != std::string::npos);
+  CHECK(watch.summary().find("Fast mode inactive") != std::string::npos);
   // The suspension and its 500 ms tail, the time for the ring to return the frames from before resuming
   // (#1302).
   CadenceWatch quiet({});
@@ -60,10 +60,10 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   watch.sample(true, {.fps = 110.0, .step_us = 9'000, .service_us = 4'100, .pressure = 1.9}, 6'100);
   watch.sample(false, {.fps = 50.0, .step_us = 1, .service_us = 1}, 6'100);  // inactive mode: ignored
   const std::string text = watch.summary();
-  CHECK(text.find("présentation mailbox") != std::string::npos);
-  CHECK(text.find("pertes de l'affichage 4 (hors de la contre-pression)") != std::string::npos);
-  CHECK(text.find("pertes du GPU 3") != std::string::npos);  // the suspension does not count
-  CHECK(text.find("borné par l'écran 25 %, par le temps de service 25 %, par la contre-pression 50 %") !=
+  CHECK(text.find("presentation mailbox") != std::string::npos);
+  CHECK(text.find("display losses 4 (outside the back-pressure)") != std::string::npos);
+  CHECK(text.find("GPU losses 3") != std::string::npos);  // the suspension does not count
+  CHECK(text.find("bounded by the screen 25 %, by the service time 25 %, by the back-pressure 50 %") !=
         std::string::npos);
 
   // In motion: the gap ending on a held drawing does not count there, those of the neighbouring instants do.
@@ -73,7 +73,7 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
   stats.paced(48'000, 0, 0, true, 42'000);
   stats.paced(54'000, 0, 0, false, 6'000);
   watch.motion(stats.moving_frames, stats.moving_us);
-  CHECK(watch.summary().find("en mouvement (hors coupes et dessins tenus) 166.7 i/s") != std::string::npos);
+  CHECK(watch.summary().find("in motion (outside cuts and held drawings) 166.7 fps") != std::string::npos);
 }
 
 }  // namespace

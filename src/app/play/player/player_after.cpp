@@ -39,10 +39,10 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
     const std::int64_t now = host_now_us();
     while (!resizes.empty() && now - resizes.front() > kResizeWindowUs) resizes.pop_front();
     if (resizes.size() >= kResizesRefused) {
-      failure = Refusal{RefusalCode::SourceResized, "la source change de taille trop souvent"};
+      failure = Refusal{RefusalCode::SourceResized, "the source changes size too often"};
     } else {
       resizes.push_back(now);
-      log->info("la source a changé de taille : réouverture de la chaîne");
+      log->info("the source changed size: reopening the chain");
       chain.reopen = chain.running;
     }
   }
@@ -52,7 +52,7 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
       run_pumped_for<bool>("growing-file", kFolderIoLimit, true, [file = p.options.file, opened_file] {
         return opened_file.grew(file);
       }).value_or(false)) {
-    log->info("le fichier grandit encore : relu au même endroit");
+    log->info("the file is still growing: read again at the same place");
     chain.reopen = chain.running;  // like a reopening of the chain, tracks kept
   }
   // End of the video, without a request to quit: the folder's next episode, if the setting wants it.
@@ -62,7 +62,7 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Growi
                               "next-episode", kFolderIoLimit, true,
                               [file = p.options.file] { return sibling_episode(file, 1); })
                               .value_or(std::nullopt)) {
-      log->info("épisode suivant : {}", core::to_utf8(next->filename()));
+      log->info("next episode: {}", core::to_utf8(next->filename()));
       chain.next_file = *next;
       chain.reopen = chain.running;
     }

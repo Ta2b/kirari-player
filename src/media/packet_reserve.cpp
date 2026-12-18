@@ -43,8 +43,8 @@ std::expected<void, Refusal> PacketReserve::route(std::size_t route, Packet pack
   clear();
   return std::unexpected(
       Refusal{RefusalCode::PacketBacklog,
-              std::format("réserve des pistes annexes : {} octets au-delà du plafond de {} (piste {}) ; un "
-                          "consommateur ne retire plus ses paquets avant la première image de l'époque",
+              std::format("side track reserve: {} bytes beyond the ceiling of {} (track {}); a "
+                          "consumer no longer takes its packets before the epoch's first frame",
                           total, max_bytes_, track)});
 }
 

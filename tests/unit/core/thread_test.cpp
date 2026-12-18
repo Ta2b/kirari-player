@@ -119,7 +119,7 @@ TEST_CASE("start_thread : une exception du corps devient un refus ThreadFailed",
     const std::vector<Refusal> received = reports.received();
     REQUIRE(received.size() == 1);
     CHECK(received[0].code == RefusalCode::ThreadFailed);
-    CHECK(received[0].detail == "thread source : panne simulée");
+    CHECK(received[0].detail == "thread source: panne simulée");
   }
   SECTION("une exception qui ne dérive pas de std::exception") {
     auto thread =
@@ -129,7 +129,7 @@ TEST_CASE("start_thread : une exception du corps devient un refus ThreadFailed",
     const std::vector<Refusal> received = reports.received();
     REQUIRE(received.size() == 1);
     CHECK(received[0].code == RefusalCode::ThreadFailed);
-    CHECK(received[0].detail == "thread subs : exception inconnue");
+    CHECK(received[0].detail == "thread subs: unknown exception");
   }
 }
 
@@ -173,7 +173,7 @@ TEST_CASE("start_thread : refus de démarrage, sans appel du corps", "[thread]")
     auto thread = start_thread("preparer", reports.report(), ThrowsOnMove{});
     REQUIRE_FALSE(thread);
     CHECK(thread.error().code == RefusalCode::ThreadUnavailable);
-    CHECK(thread.error().detail.starts_with("thread preparer : thread refusé"));
+    CHECK(thread.error().detail.starts_with("thread preparer: thread refusé"));
     CHECK(reports.received().empty());
   }
   CHECK_FALSE(called);
@@ -187,7 +187,7 @@ TEST_CASE("refusal_from_exception : le code demandé et le texte de l'exception"
     refusal = kirari::refusal_from_exception(RefusalCode::DecodeFailed, "thread source");
   }
   CHECK(refusal.code == RefusalCode::DecodeFailed);
-  CHECK(refusal.detail == "thread source : indice 9");
+  CHECK(refusal.detail == "thread source: indice 9");
 }
 
 #if defined(__linux__)

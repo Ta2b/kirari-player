@@ -50,7 +50,7 @@ void push_wheel(const std::string& name, SDL_Window* window) {
   (across ? wheel.wheel.x : wheel.wheel.y) = static_cast<float>(notches);
   wheel.wheel.mouse_x = x;
   wheel.wheel.mouse_y = y;
-  log_channel("app")->info("--keys : molette {} {}", across ? "horizontale" : "verticale", notches);
+  log_channel("app")->info("--keys: wheel {} {}", across ? "horizontal" : "vertical", notches);
   SDL_PushEvent(&wheel);
 }
 
@@ -65,7 +65,7 @@ void press(const std::string& name, SDL_Window* window) {
     drop.type = SDL_EVENT_DROP_FILE;
     drop.drop.windowID = SDL_GetWindowID(window);
     drop.drop.data = dropped.back().c_str();
-    log_channel("app")->info("--keys : fichier glissé {}", dropped.back());
+    log_channel("app")->info("--keys: dropped file {}", dropped.back());
     SDL_PushEvent(&drop);
     return;
   }
@@ -79,10 +79,10 @@ void press(const std::string& name, SDL_Window* window) {
     if (cross == std::string_view::npos ||
         core::from_chars(ws.data(), ws.data() + ws.size(), w).ec != std::errc{} ||
         core::from_chars(hs.data(), hs.data() + hs.size(), h).ec != std::errc{} || w <= 0 || h <= 0) {
-      log_channel("app")->warn("--keys : taille illisible « {} »", name);
+      log_channel("app")->warn("--keys: unreadable size \"{}\"", name);
       return;
     }
-    log_channel("app")->info("--keys : fenêtre en {}x{}", w, h);
+    log_channel("app")->info("--keys: window at {}x{}", w, h);
     SDL_SetWindowSize(window, w, h);
     return;
   }
@@ -99,7 +99,7 @@ void press(const std::string& name, SDL_Window* window) {
     motion.motion.windowID = SDL_GetWindowID(window);
     motion.motion.x = point->first * static_cast<float>(w);
     motion.motion.y = point->second * static_cast<float>(h);
-    log_channel("app")->info("--keys : souris en {:.0f}, {:.0f}", motion.motion.x, motion.motion.y);
+    log_channel("app")->info("--keys: mouse at {:.0f}, {:.0f}", motion.motion.x, motion.motion.y);
     SDL_PushEvent(&motion);
     if (name.starts_with("click=")) {
       for (const bool down : {true, false}) {
@@ -127,10 +127,10 @@ void press(const std::string& name, SDL_Window* window) {
   event.key.key = SDL_GetKeyFromName(std::string(key).c_str());
   event.key.down = true;
   if (event.key.key == SDLK_UNKNOWN) {
-    log_channel("app")->warn("--keys : touche inconnue « {} »", name);
+    log_channel("app")->warn("--keys: unknown key \"{}\"", name);
     return;
   }
-  log_channel("app")->info("--keys : {}", name);
+  log_channel("app")->info("--keys: {}", name);
   SDL_PushEvent(&event);
   // The key release follows: without it, the keyboard assistant would see it held and repeat it.
   event.type = SDL_EVENT_KEY_UP;
@@ -153,7 +153,7 @@ std::optional<ExportJob> scripted_export(std::string_view name, const PlaySettin
   job.output = name.size() > key.size() + 1
                    ? core::path_from_utf8(name.substr(key.size() + 1))
                    : default_export_path(source, size, export_rate(video.frame_rate, factor));
-  log_channel("app")->info("--keys : export vers {}", core::to_utf8(job.output.filename()));
+  log_channel("app")->info("--keys: export to {}", core::to_utf8(job.output.filename()));
   return job;
 }
 

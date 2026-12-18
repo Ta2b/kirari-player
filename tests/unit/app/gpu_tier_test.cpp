@@ -202,7 +202,7 @@ TEST_CASE("Générations NVIDIA : une ligne par génération, seule l'Ada mesur�
   for (const GenerationRow& row : nvidia_generations()) {
     CHECK_FALSE(row.archs.empty());
     CHECK_FALSE(row.deduced.empty());
-    if (row.measured != "rien") ++measured;
+    if (row.measured != "nothing") ++measured;
     for (const std::string_view arch : row.archs)
       CHECK(generation_of_arch(arch)->generation == row.generation);
   }

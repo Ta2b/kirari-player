@@ -38,8 +38,7 @@ std::expected<std::shared_ptr<const CodecParameters>, Refusal> CodecParameters::
   AVCodecParameters* params = avcodec_parameters_alloc();
   if (params == nullptr || avcodec_parameters_copy(params, &source) < 0) {
     avcodec_parameters_free(&params);
-    return std::unexpected(
-        Refusal{RefusalCode::MediaUnreadable, "paramètres de codec : mémoire insuffisante"});
+    return std::unexpected(Refusal{RefusalCode::MediaUnreadable, "codec parameters: out of memory"});
   }
   return std::shared_ptr<const CodecParameters>(new CodecParameters(params));
 }

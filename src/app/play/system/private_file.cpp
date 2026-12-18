@@ -32,30 +32,30 @@ std::expected<void, Refusal> write_private_file(const fs::path& path, std::strin
   const auto failed = [&](std::string_view what) {
     std::error_code ignored;
     fs::remove(scratch, ignored);
-    return refuse(RefusalCode::FileUnwritable, std::format("{} : {}", core::to_utf8(path.filename()), what));
+    return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(path.filename()), what));
   };
   {
 #if defined(_WIN32)
     std::ofstream create(scratch, std::ios::binary | std::ios::trunc);
-    if (!create) return failed("création impossible");
+    if (!create) return failed("cannot create");
 #else
     // Created at once as 0600, and new: a file opened by someone else while it was readable by everyone,
     // before the permissions were set, would then read the text written through the same descriptor.
     const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
-    if (fd < 0) return failed("création impossible");
+    if (fd < 0) return failed("cannot create");
     ::close(fd);
 #endif
   }
   fs::permissions(scratch, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, error);
-  if (error) return failed("droits non posés");
+  if (error) return failed("permissions not set");
   {
     std::ofstream out(scratch, std::ios::binary | std::ios::trunc);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.close();
-    if (!out) return failed("écriture impossible");
+    if (!out) return failed("cannot write");
   }
-  if (core::sync_file(scratch)) return failed("écriture impossible");
-  if (core::rename_retrying(scratch, path)) return failed("renommage impossible");
+  if (core::sync_file(scratch)) return failed("cannot write");
+  if (core::rename_retrying(scratch, path)) return failed("cannot rename");
   core::sync_directory(path.parent_path());
   return {};
 }

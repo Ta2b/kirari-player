@@ -116,8 +116,7 @@ std::vector<FontFile> find_fonts() {
     } else if (group.required) {
       return fonts;
     } else {
-      log_channel("app")->warn("interface : aucune police pour le {} dans les polices de Windows",
-                               group.role);
+      log_channel("app")->warn("interface: no font for {} in the Windows fonts", group.role);
     }
   }
   return fonts;
@@ -140,14 +139,12 @@ void add_hangul_hanzi_fallback(std::vector<FontFile>& fonts, const char* found_w
     if (!extra) continue;
     const bool known = std::ranges::any_of(fonts, [&](const FontFile& f) { return f.path == extra->path; });
     if (known || !read_font(std::filesystem::path(extra->path), *extra)) continue;
-    log_channel("app")->info(
-        "interface : seconde police CJK pour le hangul et les caractères simplifiés {} ({})", extra->path,
-        pattern);
+    log_channel("app")->info("interface: second CJK font for hangul and simplified characters {} ({})",
+                             extra->path, pattern);
     fonts.push_back(std::move(*extra));
     return;
   }
-  log_channel("app")->warn(
-      "interface : aucune police avec hangul et caractères simplifiés, pistes en carrés possibles");
+  log_channel("app")->warn("interface: no font with hangul and simplified characters, tracks may show boxes");
 }
 
 // Desktop font (sans-serif), completed by a Japanese font for track titles.
@@ -173,13 +170,13 @@ std::vector<FontFile> find_fonts() {
       continue;
     }
     if (!read_font(std::filesystem::path(cjk->path), *cjk)) continue;
-    log_channel("app")->info("interface : police CJK {} ({})", cjk->path, pattern);
+    log_channel("app")->info("interface: CJK font {} ({})", cjk->path, pattern);
     fonts.push_back(std::move(*cjk));
     add_hangul_hanzi_fallback(fonts, pattern);
     return fonts;
   }
   if (main_covers) {
-    log_channel("app")->info("interface : la police du bureau couvre le japonais, pas de police de repli");
+    log_channel("app")->info("interface: the desktop font covers Japanese, no fallback font");
     add_hangul_hanzi_fallback(fonts, nullptr);
     return fonts;
   }
@@ -187,13 +184,13 @@ std::vector<FontFile> find_fonts() {
   if (const std::filesystem::path bundled = bundled_cjk_font(); !bundled.empty()) {
     FontFile cjk{.path = core::to_utf8(bundled), .index = 0};
     if (read_font(bundled, cjk)) {
-      log_channel("app")->info("interface : aucune police CJK dans le système, celle du paquet {}", cjk.path);
+      log_channel("app")->info("interface: no CJK font in the system, the package's {}", cjk.path);
       fonts.push_back(std::move(cjk));
       return fonts;
     }
   }
   log_channel("app")->warn(
-      "interface : aucune police CJK trouvée, les titres japonais s'afficheront en carrés (Noto Sans CJK)");
+      "interface: no CJK font found, Japanese titles will show as boxes (Noto Sans CJK)");
   return fonts;
 }
 #endif
@@ -240,16 +237,15 @@ void load_fonts(ImFontAtlas& atlas, std::vector<FontFile>& fallbacks, ImFont*& b
 #endif
   if (add_embedded(atlas, 0) == nullptr) {
     atlas.AddFontDefaultVector();
-    log->error("interface : police embarquée illisible, police vectorielle d'ImGui");
+    log->error("interface: embedded font unreadable, ImGui vector font");
     return;
   }
-  log->info("interface : police embarquée {}", kUiFontFamily);
+  log->info("interface: embedded font {}", kUiFontFamily);
   for (FontFile& file : fallbacks) {
     if (add_fallback(atlas, file)) {
-      log->info("interface : police de repli {} chargée", file.path);
+      log->info("interface: fallback font {} loaded", file.path);
     } else {
-      log->warn("interface : police de repli {} refusée par le chargeur de polices (format non lu)",
-                file.path);
+      log->warn("interface: fallback font {} refused by the font loader (format not read)", file.path);
     }
   }
 #ifdef KIRARI_WITH_FREETYPE

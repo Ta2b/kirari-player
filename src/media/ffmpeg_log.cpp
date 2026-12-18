@@ -76,7 +76,7 @@ std::vector<std::string> ErrorFolder::push(const std::string& line,
     window_start_ = now;
     window_lines_ = 0;
   }
-  if (repeats_ > 0) out.push_back(std::format("ffmpeg : la ligne précédente, {} fois de plus", repeats_));
+  if (repeats_ > 0) out.push_back(std::format("ffmpeg: the previous line, {} more times", repeats_));
   repeats_ = 0;
   last_ = key;
   last_shown_ = window_lines_ < kMaxLinesPerSecond;
@@ -86,10 +86,10 @@ std::vector<std::string> ErrorFolder::push(const std::string& line,
   }
   ++window_lines_;
   if (omitted_ > 0)
-    out.push_back(std::format("ffmpeg : {} lignes d'erreur omises (plus de {} par seconde)", omitted_,
+    out.push_back(std::format("ffmpeg: {} error lines omitted (more than {} per second)", omitted_,
                               kMaxLinesPerSecond));
   omitted_ = 0;
-  out.push_back("ffmpeg : " + line);
+  out.push_back("ffmpeg: " + line);
   return out;
 }
 

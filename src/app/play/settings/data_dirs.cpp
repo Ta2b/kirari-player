@@ -150,19 +150,19 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
       // refused for another reason (file open under Windows, permissions) is reported and retried at the next
       // launch, instead of freezing startup on a copy.
       if (!cross_volume(error)) {
-        constexpr std::string_view kBlocked = "{} : non déplacé vers {} ({})";  // i18n-ok: log
+        constexpr std::string_view kBlocked = "{}: not moved to {} ({})";  // i18n-ok: log
         say(std::format(kBlocked, core::to_utf8(source), core::to_utf8(to), error.message()));
         continue;
       }
       // Another volume: full copy alongside, then a rename on the target's volume; the source only goes
       // afterwards. A refused copy is removed, the old folder still serves. Announced before (several GB are
       // copied before the window), its duration reported after.
-      constexpr std::string_view kCopying = "{} : renommage refusé ({}), copie vers {}";  // i18n-ok: log
+      constexpr std::string_view kCopying = "{}: rename refused ({}), copy to {}";  // i18n-ok: log
       say(std::format(kCopying, core::to_utf8(source), error.message(), core::to_utf8(to)));
       const auto copy_from = std::chrono::steady_clock::now();
       error.clear();
       fs::copy(source, staging, fs::copy_options::recursive, error);
-      constexpr std::string_view kCopied = "{} : copie en {} s";  // i18n-ok: log
+      constexpr std::string_view kCopied = "{}: copied in {} s";  // i18n-ok: log
       say(std::format(
           kCopied, core::to_utf8(source),
           std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - copy_from)
@@ -171,14 +171,14 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
       if (error) {
         std::error_code ignored;
         fs::remove_all(staging, ignored);
-        constexpr std::string_view kRefused = "{} : non déplacé vers {} ({})";  // i18n-ok: log
+        constexpr std::string_view kRefused = "{}: not moved to {} ({})";  // i18n-ok: log
         say(std::format(kRefused, core::to_utf8(source), core::to_utf8(to), error.message()));
         continue;
       }
       fs::remove_all(source, error);  // a leftover is no longer used: the full copy is read
     }
     ++moved;
-    constexpr std::string_view kMoved = "{} déplacé vers {}";  // i18n-ok: log
+    constexpr std::string_view kMoved = "{} moved to {}";  // i18n-ok: log
     say(std::format(kMoved, core::to_utf8(source), core::to_utf8(target)));
   }
   return moved;
@@ -232,7 +232,8 @@ int purge_misplaced(const std::filesystem::path& shared,
     std::error_code gone;
     if (fs::remove_all(path, gone) > 0 && !gone) {
       ++removed;
-      if (said) said(std::format("{} retiré (d'une version d'avant)", core::to_utf8(path)));  // i18n-ok: log
+      if (said)
+        said(std::format("{} removed (from an earlier version)", core::to_utf8(path)));  // i18n-ok: log
     }
   };
   const fs::path state = shared / "update.toml";
@@ -267,11 +268,10 @@ int purge_update_leftovers(const std::filesystem::path& data,
   std::error_code error;
   const auto count = fs::remove_all(updates, error);
   if (error) {
-    if (said) said(std::format("{} : {}", core::to_utf8(updates), error.message()));  // i18n-ok: log
+    if (said) said(std::format("{}: {}", core::to_utf8(updates), error.message()));  // i18n-ok: log
     return 0;
   }
-  if (said && count > 0)
-    said(std::format("{} retiré, ancienne mise à jour", core::to_utf8(updates)));  // i18n-ok: log
+  if (said && count > 0) said(std::format("{} removed, old update", core::to_utf8(updates)));  // i18n-ok: log
   return count > 0 ? 1 : 0;
 }
 
@@ -299,7 +299,7 @@ int purge_bench_leftovers(const std::filesystem::path& data,
     std::error_code gone;
     if (fs::remove_all(it->path(), gone) > 0 && !gone) {
       ++removed;
-      if (said) said(std::format("{} retiré (reste du banc)", core::to_utf8(it->path())));  // i18n-ok: log
+      if (said) said(std::format("{} removed (bench leftover)", core::to_utf8(it->path())));  // i18n-ok: log
     }
   }
   return removed;
@@ -315,12 +315,12 @@ int purge_tensorrt_packages(const std::filesystem::path& data,
   if (!fs::is_directory(packages, error)) return 0;
   const auto count = fs::remove_all(packages, error);
   if (error) {
-    if (said) said(std::format("{} : {}", core::to_utf8(packages), error.message()));  // i18n-ok: log
+    if (said) said(std::format("{}: {}", core::to_utf8(packages), error.message()));  // i18n-ok: log
     return 0;
   }
   if (fs::is_empty(backends, error) && !error) fs::remove(backends, error);
   if (said && count > 0)
-    said(std::format("{} retiré, paquet TensorRT d'une version d'avant",  // i18n-ok: log
+    said(std::format("{} removed, TensorRT package from an earlier version",  // i18n-ok: log
                      core::to_utf8(packages)));
   return count > 0 ? 1 : 0;
 }
@@ -344,7 +344,7 @@ void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::pa
     if (fs::remove_all(it->path(), gone) > 0 && !gone) ++removed;
   }
   if (said && removed > 0)
-    said(std::format("cache des moteurs TensorRT : {} entrée(s) retirée(s)", removed));  // i18n-ok: log
+    said(std::format("TensorRT engine cache: {} entry(ies) removed", removed));  // i18n-ok: log
 }
 
 }  // namespace kirari::app::play

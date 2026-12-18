@@ -86,23 +86,22 @@ SubtitleLead::SubtitleLead(SubtitleLeadConfig config) : core_(std::make_shared<C
   // A thread refused by the system, or an exception from the body (memory exhausted), must neither stop the
   // player nor make the opening fail: playback continues without reading ahead (the source still delivers the
   // subtitles, from the keyframe of a seek).
-  auto started = start_thread("sous-titres en avance", ThreadReport([](const Refusal& refusal) {
-                                log_channel("app")->warn("sous-titres en avance : {} ({})",
-                                                         name(refusal.code), refusal.detail);
-                              }),
-                              [core = core_](const std::stop_token& stop, const ThreadReport&) {
-                                // Hands back control to the destructor even if the body throws.
-                                struct Stopped {
-                                  Core& core;
-                                  ~Stopped() { core.mark_stopped(); }
-                                } stopped{*core};
-                                core->run(stop);
-                              });
+  auto started =
+      start_thread("subtitles ahead", ThreadReport([](const Refusal& refusal) {
+                     log_channel("app")->warn("subtitles ahead: {} ({})", name(refusal.code), refusal.detail);
+                   }),
+                   [core = core_](const std::stop_token& stop, const ThreadReport&) {
+                     // Hands back control to the destructor even if the body throws.
+                     struct Stopped {
+                       Core& core;
+                       ~Stopped() { core.mark_stopped(); }
+                     } stopped{*core};
+                     core->run(stop);
+                   });
   if (started) {
     thread_ = std::move(*started);
   } else {
-    log_channel("app")->warn("sous-titres en avance : pas de thread, lecture sans ({})",
-                             started.error().detail);
+    log_channel("app")->warn("subtitles ahead: no thread, playing without ({})", started.error().detail);
     core_->mark_stopped();
   }
 }
@@ -121,7 +120,7 @@ SubtitleLead::~SubtitleLead() {
     if (core_->stopped_cv.wait_for(lock, kSubtitleStopLimit, [this] { return core_->stopped; })) return;
   }
   const auto log = log_channel("app");
-  log->warn("sous-titres en avance : pas d'arrêt en {} ms, laissés à leur sort", kSubtitleStopLimit.count());
+  log->warn("subtitles ahead: no stop within {} ms, left to themselves", kSubtitleStopLimit.count());
   abandon_thread(std::move(thread_), [core = core_] {
     const std::scoped_lock lock(core->mutex);
     return core->stopped;
@@ -262,8 +261,8 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
     auto opened = media::Demuxer::open(config.file, {.attachments = false}, stop);
     if (!opened) {
       if (stop.stop_requested()) return false;
-      log->warn("sous-titres en avance : {} ne s'ouvre pas une seconde fois ({})",
-                core::to_utf8(config.file.filename()), opened.error().detail);
+      log->warn("subtitles ahead: {} does not open a second time ({})", core::to_utf8(config.file.filename()),
+                opened.error().detail);
       unusable = true;
       return stop_reading();
     }
@@ -277,7 +276,7 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
     // whole range without a line until the next subtitle packet.
     const std::array<int, 2> keep{job.track, config.reference};
     if (auto done = demuxer->keep_only(keep); !done) {
-      log->debug("sous-titres en avance : piste {} : {}", job.track, done.error().detail);
+      log->debug("subtitles ahead: track {}: {}", job.track, done.error().detail);
       kept.reset();
       return stop_reading();
     }
@@ -285,7 +284,7 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
   }
   if (job.place) {
     if (auto placed = demuxer->seek_file(*job.place, config.reference); !placed) {
-      log->debug("sous-titres en avance : {}", placed.error().detail);
+      log->debug("subtitles ahead: {}", placed.error().detail);
       return stop_reading();
     }
   }
@@ -295,7 +294,7 @@ bool SubtitleLead::Core::prepare(const Job& job, const std::stop_token& stop) {
 void SubtitleLead::Core::read_one(const Job& job, const std::stop_token& stop) {
   auto packet = demuxer->read();
   if (!packet || !*packet) {
-    if (!packet) log_channel("app")->debug("sous-titres en avance : {}", packet.error().detail);
+    if (!packet) log_channel("app")->debug("subtitles ahead: {}", packet.error().detail);
     const std::scoped_lock lock(mutex);
     if (generation == job.generation) {
       ended = true;

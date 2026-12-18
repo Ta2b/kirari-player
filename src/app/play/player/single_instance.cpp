@@ -122,7 +122,7 @@ bool push_forwarded_files(const std::vector<std::string>& files, std::string_vie
     if (SDL_PushEvent(&drop)) continue;
     all = false;
     const auto log = log_channel("app");
-    log->warn("instance : fichier reçu perdu ({})", SDL_GetError());
+    log->warn("instance: received file lost ({})", SDL_GetError());
   }
   return all;
 }
@@ -137,8 +137,8 @@ void hand_over(std::string_view message, const std::stop_token& stop, Reply repl
   const std::vector<std::string> files = instance_message_files(message);
   const std::string token = instance_message_token(message);
   const auto log = log_channel("app");
-  log->info("instance : {} fichier(s) reçu(s) d'un autre lancement{}", files.size(),
-            token.empty() ? "" : ", avec un jeton d'activation");
+  log->info("instance: {} file(s) received from another launch{}", files.size(),
+            token.empty() ? "" : ", with an activation token");
   const auto until = std::chrono::steady_clock::now() + kAckWait / 2;
   while (!stop.stop_requested() && SDL_WasInit(SDL_INIT_EVENTS) == 0 &&
          std::chrono::steady_clock::now() < until)
@@ -258,7 +258,7 @@ class InstanceListener {
   void start() {
     auto started = start_thread("instance", ThreadReport([](const Refusal& refusal) {
                                   const auto log = log_channel("app");
-                                  log->warn("instance : {}", refusal.detail);
+                                  log->warn("instance: {}", refusal.detail);
                                 }),
                                 [this](const std::stop_token& stop, const ThreadReport&) {
                                   serve(stop);
@@ -276,7 +276,7 @@ class InstanceListener {
           // ERROR_NO_DATA (a client that came then left) and any other error: the pipe disconnects before the
           // next attempt, otherwise each ConnectNamedPipe returns the same error and listening is dead.
           DisconnectNamedPipe(pipe_);
-          if (error != last_error_) log_channel("app")->info("instance : ConnectNamedPipe, erreur {}", error);
+          if (error != last_error_) log_channel("app")->info("instance: ConnectNamedPipe, error {}", error);
           last_error_ = error;
           std::this_thread::sleep_for(kSlice);
           continue;
@@ -388,14 +388,14 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
       // The frozen player that has just relaunched this one still holds the pipe; it exits shortly.
       if (std::chrono::steady_clock::now() >= until) {
         const auto log = log_channel("app");
-        log->warn("instance : canal toujours tenu après la relance, ce lancement démarre seul");
+        log->warn("instance: channel still held after the restart, this launch starts alone");
         return {};
       }
       std::this_thread::sleep_for(kSlice);
     }
     if (send_files(name, instance_message(files))) return {.forwarded = true, .listener = nullptr};
     const auto log = log_channel("app");
-    log->warn("instance : le lecteur ouvert ne répond pas, ce lancement démarre seul");
+    log->warn("instance: the open player does not answer, this launch starts alone");
   } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }
   return {};
@@ -425,7 +425,7 @@ class InstanceListener {
   void start() {
     auto started = start_thread("instance", ThreadReport([](const Refusal& refusal) {
                                   const auto log = log_channel("app");
-                                  log->warn("instance : {}", refusal.detail);
+                                  log->warn("instance: {}", refusal.detail);
                                 }),
                                 [this](const std::stop_token& stop, const ThreadReport&) { serve(stop); });
     if (started) thread_ = std::move(*started);
@@ -489,9 +489,8 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
     const auto address = socket_address(path);
     if (!address) {
       // The player works without a single instance, but the log says why.
-      log_channel("app")->warn(
-          "instance : chemin du socket trop long ({} octets), instance unique éteinte : {}",
-          core::to_utf8(path).size(), core::to_utf8(path));
+      log_channel("app")->warn("instance: socket path too long ({} bytes), single instance off: {}",
+                               core::to_utf8(path).size(), core::to_utf8(path));
       return {};
     }
     // Two simultaneous launches: without a lock, the second can find the first's socket bound but not yet
@@ -510,7 +509,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
         if (take_over) {
           if (std::chrono::steady_clock::now() >= until) {
             const auto log = log_channel("app");
-            log->warn("instance : canal toujours tenu après la relance, ce lancement démarre seul");
+            log->warn("instance: channel still held after the restart, this launch starts alone");
             return {};
           }
           std::this_thread::sleep_for(kSlice);
@@ -520,7 +519,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
         if (send_files(client.get(), instance_message(files, launcher_activation_token())))
           return {.forwarded = true, .listener = nullptr};
         const auto log = log_channel("app");
-        log->warn("instance : le lecteur ouvert ne répond pas, ce lancement démarre seul");
+        log->warn("instance: the open player does not answer, this launch starts alone");
         return {};
       }
       if (errno == ECONNREFUSED) ::unlink(path.c_str());  // nobody behind it: the socket is an orphan
@@ -537,7 +536,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
       // would open without anything in the log explaining why.
       const int failure = errno;
       if (failure != EADDRINUSE) {
-        log_channel("app")->warn("instance : socket {} impossible ({}), pas d'instance unique",
+        log_channel("app")->warn("instance: socket {} impossible ({}), no single instance",
                                  core::to_utf8(path.filename()), std::generic_category().message(failure));
         return {};
       }

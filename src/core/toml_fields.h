@@ -27,7 +27,7 @@ inline std::expected<toml::table, Refusal> parse(std::string_view text, RefusalC
                                                  std::string_view what) {
   toml::parse_result parsed = toml::parse(text);
   if (!parsed) {
-    return refuse(unreadable, std::format("{} ligne {} : {}", what, parsed.error().source().begin.line,
+    return refuse(unreadable, std::format("{} line {}: {}", what, parsed.error().source().begin.line,
                                           parsed.error().description()));
   }
   return std::move(parsed).table();

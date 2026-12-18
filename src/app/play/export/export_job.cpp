@@ -112,17 +112,16 @@ std::optional<Refusal> export_size_problem(ExportSize size) {
   if (even_dimensions(size.width, size.height)) return std::nullopt;
   return Refusal{
       .code = RefusalCode::ShapeInvalid,
-      .detail = std::format("export 4:2:0 : taille {}x{} non paire, pas de redimensionnement implicite",
-                            size.width, size.height),
+      .detail = std::format("4:2:0 export: size {}x{} not even, no implicit resize", size.width, size.height),
       .key = std::string(kExportOddSizeKey)};
 }
 
 std::optional<Refusal> export_source_problem(ExportSize source) {
   if (even_dimensions(source.width, source.height)) return std::nullopt;
-  return Refusal{.code = RefusalCode::ShapeInvalid,
-                 .detail = std::format("export : source {}x{} impaire, le décodage la recadrerait",
-                                       source.width, source.height),
-                 .key = std::string(kExportOddSourceKey)};
+  return Refusal{
+      .code = RefusalCode::ShapeInvalid,
+      .detail = std::format("export: source {}x{} odd, decoding would crop it", source.width, source.height),
+      .key = std::string(kExportOddSourceKey)};
 }
 
 media::Rational export_rate(media::Rational source, Factor factor) {

@@ -108,7 +108,7 @@ std::expected<PcmBlock, Refusal> PcmConverter::convert(const AVFrame& frame,
     block.pts_us = pts_us ? *pts_us - held_us : next_pts_us_.value_or(0);
   }
   if (const int error = append(block, &frame); error < 0) {
-    return refuse(RefusalCode::AudioDecodeFailed, std::format("swr_convert : {}", av_error_text(error)));
+    return refuse(RefusalCode::AudioDecodeFailed, std::format("swr_convert: {}", av_error_text(error)));
   }
   next_pts_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_.sample_rate));
   return block;
@@ -131,8 +131,8 @@ void PcmConverter::reset() {
 std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
   if (frame.ch_layout.nb_channels < 1 || frame.sample_rate < 1) {
     return refuse(RefusalCode::AudioDecodeFailed,
-                  std::format("trame audio sans format : {} canaux à {} Hz", frame.ch_layout.nb_channels,
-                              frame.sample_rate));
+                  std::format("audio frame without a format: {} channels at {} Hz",
+                              frame.ch_layout.nb_channels, frame.sample_rate));
   }
   AVChannelLayout in_layout = input_layout(frame);
   AVChannelLayout out_layout{};
@@ -152,7 +152,7 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
     swr_.reset();
     input_.clear();
     return refuse(RefusalCode::AudioDecodeFailed,
-                  std::format("libswresample refuse « {} » : {}", describe(frame), av_error_text(error)));
+                  std::format("libswresample refuses \"{}\": {}", describe(frame), av_error_text(error)));
   }
   return {};
 }

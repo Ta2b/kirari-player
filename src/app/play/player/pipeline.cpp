@@ -50,7 +50,7 @@ bool subtitle_exists(std::optional<int> wanted, const media::Demuxer& demuxer, s
   if (*wanted >= kExternalSubtitleBase) {
     if (static_cast<std::size_t>(*wanted - kExternalSubtitleBase) < externals) return true;
     const auto log = log_channel("subs");
-    log->info("sous-titres externes {} absents de cette ouverture : oubliés", *wanted);
+    log->info("external subtitles {} missing from this opening: forgotten", *wanted);
     return false;
   }
   const media::TrackInfo* track = demuxer.track(*wanted);
@@ -76,7 +76,7 @@ void note_image_subtitles(const media::Demuxer& demuxer, bool chosen, MainMail& 
   if (codecs.empty()) return;
   mail.report("subs",
               Refusal{.code = RefusalCode::TrackUnavailable,
-                      .detail = std::format("sous-titres image ({}) non pris en charge", codecs),
+                      .detail = std::format("image subtitles ({}) not supported", codecs),
                       .key = std::string(kImageSubtitlesKey)},
               false);
 }
@@ -300,7 +300,7 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
   const media::TrackInfo& track = *demuxer.track(audio_index);
   if (!audio_failure && audio_codec(track.index) == nullptr) {
     audio_failure =
-        Refusal{RefusalCode::TrackUnavailable, std::format("piste audio {} illisible", track.index)};
+        Refusal{RefusalCode::TrackUnavailable, std::format("audio track {} unreadable", track.index)};
   }
   if (!audio_failure) {
     audio::OutputRequest request = output_request(track, config.audio_device);
@@ -466,7 +466,7 @@ std::expected<void, Refusal> Pipeline::select_audio(int track, std::uint32_t fro
   const audio::AudioCodecInfo* codec = audio_codec(track);
   if (codec == nullptr || !audio_bridge_)
     return std::unexpected(
-        Refusal{RefusalCode::TrackUnavailable, std::format("piste audio {} absente", track)});
+        Refusal{RefusalCode::TrackUnavailable, std::format("audio track {} missing", track)});
   // Order: the packets of epoch from_epoch are from the new track. AudioTrack goes before the seek, which
   // posts the Flush: the audio thread already knows, when the epoch's packets arrive, that they belong to it,
   // and the old decoder only reads its own.
@@ -487,11 +487,11 @@ std::expected<subs::SelectTrack, Refusal> Pipeline::subtitle_select(int index) c
   const media::TrackInfo* info = track_info(index);
   if (info == nullptr)
     return std::unexpected(
-        Refusal{RefusalCode::TrackUnavailable, std::format("piste de sous-titres {} absente", index)});
+        Refusal{RefusalCode::TrackUnavailable, std::format("subtitle track {} missing", index)});
   if (index >= kExternalSubtitleBase) {
     const auto k = static_cast<std::size_t>(index - kExternalSubtitleBase);
     if (k >= external_.size())
-      return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "sous-titres externes absents"});
+      return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "external subtitles missing"});
     return subs::SelectTrack{.id = subs_track_id(index),
                              .source = subs::ExternalFile{.path = external_[k].path}};
   }
@@ -500,7 +500,7 @@ std::expected<subs::SelectTrack, Refusal> Pipeline::subtitle_select(int index) c
 
 std::expected<void, Refusal> Pipeline::select_subtitles(std::optional<int> track) {
   if (!subs_bridge_)
-    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "aucune piste de sous-titres lisible"});
+    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no readable subtitle track"});
   if (!track) {
     subs_bridge_->select(std::nullopt);
     if (subs_lead_) subs_lead_->select(std::nullopt);
@@ -511,7 +511,7 @@ std::expected<void, Refusal> Pipeline::select_subtitles(std::optional<int> track
   const media::TrackInfo* info = track_info(*track);
   if (info == nullptr || !std::ranges::contains(menu_.subtitles, *track, &TrackEntry::index))
     return std::unexpected(
-        Refusal{RefusalCode::TrackUnavailable, std::format("piste de sous-titres {} absente", *track)});
+        Refusal{RefusalCode::TrackUnavailable, std::format("subtitle track {} missing", *track)});
   auto select = subtitle_select(*track);
   if (!select) return std::unexpected(std::move(select.error()));
   if (!subs_inbox_->try_push(std::move(*select)))
@@ -533,9 +533,9 @@ void Pipeline::show_subtitles(std::optional<int> index) {
 
 std::expected<int, Refusal> Pipeline::add_subtitle_file(const std::filesystem::path& file) {
   if (!subs_inbox_)
-    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "pas de sous-titres pour cette lecture"});
+    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no subtitles for this playback"});
   if (external_.size() >= kMaxExternalSubtitles)
-    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "trop de sous-titres externes"});
+    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "too many external subtitles"});
   const int index = kExternalSubtitleBase + static_cast<int>(external_.size());
   external_.push_back(
       {.path = file, .label = i18n::tr_format("External · {}", core::to_utf8(file.filename()))});

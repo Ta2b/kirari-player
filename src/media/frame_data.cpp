@@ -220,10 +220,10 @@ class AvFrameData final : public FrameData {
 // hwcontext_vulkan.h requires. A single VkImage: a single wait.
 std::expected<ReadyEvent, Refusal> vulkan_ready(const AVFrame& frame) {
   const VulkanParts vk = vulkan_parts(frame);
-  if (vk.image == nullptr) return refuse(RefusalCode::FormatUnsupported, "image Vulkan sans AVVkFrame");
+  if (vk.image == nullptr) return refuse(RefusalCode::FormatUnsupported, "Vulkan frame without AVVkFrame");
   if (vk.image->img[1] != VK_NULL_HANDLE) {
     return refuse(RefusalCode::FormatUnsupported,
-                  "image Vulkan à plusieurs VkImage : une attente par image, hors du contrat de FrameData");
+                  "Vulkan frame with several VkImage: one wait per image, outside the FrameData contract");
   }
   vk.lock();
   ReadyEvent ready{
@@ -292,7 +292,7 @@ struct Converter {
     if (ready_for(frame, format, target)) return {};
     pool.reset();
     context.reset(sws_alloc_context());
-    if (!context) return refuse(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : mémoire insuffisante");
+    if (!context) return refuse(RefusalCode::DecodeFailed, "conversion to 4:2:0: out of memory");
     SwsContext* ctx = context.get();
     const bool set = av_opt_set_int(ctx, "srcw", frame.width, 0) >= 0 &&
                      av_opt_set_int(ctx, "srch", frame.height, 0) >= 0 &&
@@ -306,12 +306,12 @@ struct Converter {
                      av_opt_set_int(ctx, "threads", std::min(av_cpu_count(), kConvertThreads), 0) >= 0;
     if (!set || !place_chroma(ctx, format, target) || sws_init_context(ctx, nullptr, nullptr) < 0) {
       context.reset();
-      return refuse(RefusalCode::FormatUnsupported, "conversion vers 4:2:0 : contexte swscale refusé");
+      return refuse(RefusalCode::FormatUnsupported, "conversion to 4:2:0: swscale context refused");
     }
     bytes = av_image_get_buffer_size(target, frame.width, frame.height, kConvertAlign);
-    if (bytes <= 0) return refuse(RefusalCode::FormatUnsupported, "conversion vers 4:2:0 : taille d'image");
+    if (bytes <= 0) return refuse(RefusalCode::FormatUnsupported, "conversion to 4:2:0: frame size");
     pool.reset(av_buffer_pool_init(static_cast<std::size_t>(bytes), nullptr));
-    if (!pool) return refuse(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : mémoire insuffisante");
+    if (!pool) return refuse(RefusalCode::DecodeFailed, "conversion to 4:2:0: out of memory");
     width = frame.width;
     height = frame.height;
     from = format;
@@ -364,19 +364,19 @@ std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelForma
   if (auto prepared = converter.prepare(frame, format, target); !prepared)
     return std::unexpected(prepared.error());
   FramePtr out(av_frame_alloc());
-  if (!out) return refuse(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : mémoire insuffisante");
+  if (!out) return refuse(RefusalCode::DecodeFailed, "conversion to 4:2:0: out of memory");
   out->format = target;
   out->width = frame.width;
   out->height = frame.height;
   out->buf[0] = av_buffer_pool_get(converter.pool.get());
-  if (out->buf[0] == nullptr) return refuse(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : tampon");
+  if (out->buf[0] == nullptr) return refuse(RefusalCode::DecodeFailed, "conversion to 4:2:0: buffer");
   if (const int err = av_image_fill_arrays(out->data, out->linesize, out->buf[0]->data, target, frame.width,
                                            frame.height, kConvertAlign);
       err < 0)
-    return refuse_av(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : tampon", err);
+    return refuse_av(RefusalCode::DecodeFailed, "conversion to 4:2:0: buffer", err);
   out->extended_data = out->data;
   if (const int err = av_frame_copy_props(out.get(), &frame); err < 0)
-    return refuse_av(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : propriétés", err);
+    return refuse_av(RefusalCode::DecodeFailed, "conversion to 4:2:0: properties", err);
   // Same subsampling (4:2:0 in 10 bits or in P016, 4:2:2 kept in 16 bits): the chroma is not resampled, it
   // keeps its siting. Otherwise, the one swscale produces; in 4:4:4 it is not used.
   const AVPixFmtDescriptor* to = av_pix_fmt_desc_get(target);
@@ -387,7 +387,7 @@ std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelForma
   if (std::string_view(desc->name).starts_with("yuvj")) out->color_range = AVCOL_RANGE_MPEG;
   // The frame-based interface: the only one where swscale splits the conversion among its threads.
   if (const int err = sws_scale_frame(converter.context.get(), out.get(), &frame); err < 0)
-    return refuse_av(RefusalCode::DecodeFailed, "conversion vers 4:2:0 : sws_scale_frame", err);
+    return refuse_av(RefusalCode::DecodeFailed, "conversion to 4:2:0: sws_scale_frame", err);
   return out;
 }
 
@@ -407,7 +407,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
                                                       const ColorInfo* fallback_color,
                                                       bool* color_fallback_used) {
   const std::optional<FrameMemory> memory = memory_of(*frame);
-  if (!memory) return refuse(RefusalCode::FormatUnsupported, "image d'un type d'appareil inconnu");
+  if (!memory) return refuse(RefusalCode::FormatUnsupported, "frame from an unknown device type");
   const auto native = map_pixel_format(static_cast<AVPixelFormat>(frame->format));
   if (*memory == FrameMemory::Host && (!native || !chain_reads(*native, full_host_formats, host_422))) {
     auto converted =
@@ -421,7 +421,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
   if (*memory == FrameMemory::Host) {
     for (int i = 0; i < av_pix_fmt_count_planes(sw_format); ++i) {
       if (frame->linesize[static_cast<std::size_t>(i)] <= 0) {
-        return refuse(RefusalCode::FormatUnsupported, "image retournée (pas de ligne négatif)");
+        return refuse(RefusalCode::FormatUnsupported, "flipped frame (negative line pitch)");
       }
     }
   }

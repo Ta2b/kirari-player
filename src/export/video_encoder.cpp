@@ -120,7 +120,7 @@ std::expected<BufferPtr, std::string> open_frames(AVBufferRef& device, const Enc
                                                   const std::vector<EncoderOption>& options, Layout layout,
                                                   const EncoderSetup& setup, bool renderable) {
   BufferPtr frames(av_hwframe_ctx_alloc(&device));
-  if (!frames) return std::unexpected(std::string("contexte d'images : mémoire"));
+  if (!frames) return std::unexpected(std::string("frames context: memory"));
   auto* fc = reinterpret_cast<AVHWFramesContext*>(frames->data);
   fc->format = device_format(candidate.upload);
   fc->sw_format = pixel_format(layout);
@@ -135,7 +135,7 @@ std::expected<BufferPtr, std::string> open_frames(AVBufferRef& device, const Enc
   }
   if (const int err = av_hwframe_ctx_init(frames.get()); err < 0)
     return std::unexpected(
-        std::format("surfaces {} : {}", av_get_pix_fmt_name(fc->sw_format), av_error_text(err)));
+        std::format("{} surfaces: {}", av_get_pix_fmt_name(fc->sw_format), av_error_text(err)));
   return frames;
 }
 
@@ -150,7 +150,7 @@ std::expected<Opened, std::string> open_device(const AVCodec& codec, const Encod
   AVBufferRef* device = nullptr;
   if (candidate.upload == Upload::Vulkan && setup.vulkan_device != nullptr) {
     device = av_buffer_ref(setup.vulkan_device);
-    if (device == nullptr) return std::unexpected(std::string("appareil partagé : mémoire"));
+    if (device == nullptr) return std::unexpected(std::string("shared device: memory"));
     out.shared = true;
   } else {
     const std::string ordinal = std::to_string(setup.cuda_ordinal);
@@ -159,20 +159,20 @@ std::expected<Opened, std::string> open_device(const AVCodec& codec, const Encod
     if (const int err = av_hwdevice_ctx_create(&device, device_type(candidate.upload), selector, nullptr,
                                                cuda ? kCudaUsePrimaryContext : 0);
         err < 0) {
-      return std::unexpected(std::format("appareil : {}", av_error_text(err)));
+      return std::unexpected(std::format("device: {}", av_error_text(err)));
     }
   }
   out.device.reset(device);
   auto frames = open_frames(*out.device, candidate, options, out.layout, setup, out.shared);
   if (!frames && out.shared) {
     // Without direct rendering into its images, the encoder uploads them from the host, on the same device.
-    log_channel("export")->info("{} : images non rendables sur l'appareil du rendu ({}) ; chargées",
+    log_channel("export")->info("{}: frames cannot be rendered on the render device ({}); uploaded",
                                 candidate.name, frames.error());
     frames = open_frames(*out.device, candidate, options, out.layout, setup, false);
   }
   if (!frames) return std::unexpected(std::move(frames.error()));
   out.ctx.reset(avcodec_alloc_context3(&codec));
-  if (!out.ctx) return std::unexpected(std::string("contexte : mémoire"));
+  if (!out.ctx) return std::unexpected(std::string("context: memory"));
   out.ctx->hw_frames_ctx = av_buffer_ref(frames->get());
   out.ctx->pix_fmt = reinterpret_cast<AVHWFramesContext*>((*frames)->data)->format;
   return out;
@@ -241,16 +241,16 @@ std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCa
     } else if (candidate.upload != Upload::Cuda) {
       return std::unexpected(std::move(device.error()));
     } else {
-      log->info("{} : {} ; images chargées depuis l'hôte", candidate.name, device.error());
+      log->info("{}: {}; frames uploaded from the host", candidate.name, device.error());
     }
   }
   if (!out.ctx) {
     const std::optional<Layout> layout = host_layout(codec, candidate.ten_bit);
-    if (!layout) return std::unexpected(std::string("aucun format hôte en 4:2:0 de cette profondeur"));
+    if (!layout) return std::unexpected(std::string("no host 4:2:0 format at this depth"));
     out.layout = *layout;
     out.upload = Upload::Host;
     out.ctx.reset(avcodec_alloc_context3(&codec));
-    if (!out.ctx) return std::unexpected(std::string("contexte : mémoire"));
+    if (!out.ctx) return std::unexpected(std::string("context: memory"));
     out.ctx->pix_fmt = pixel_format(*layout);
   }
   AVCodecContext& c = *out.ctx;
@@ -274,7 +274,7 @@ std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCa
   for (const EncoderOption& option : options) {
     const int err = av_opt_set(&c, option.key.c_str(), option.value.c_str(), AV_OPT_SEARCH_CHILDREN);
     if (err < 0)
-      log->debug("{} : option {}={} ignorée ({})", candidate.name, option.key, option.value,
+      log->debug("{}: option {}={} ignored ({})", candidate.name, option.key, option.value,
                  av_error_text(err));
   }
   if (const int err = avcodec_open2(&c, &codec, nullptr); err < 0) return std::unexpected(av_error_text(err));
@@ -301,19 +301,19 @@ std::expected<VideoEncoder, Refusal> VideoEncoder::open(const EncoderSetup& setu
       options.insert(options.end(), recent.begin(), recent.end());
       opened = attempt(*codec, candidate, options, setup);
       if (opened) {
-        log->info("{} : options récentes {}", candidate.name, describe(recent));
+        log->info("{}: recent options {}", candidate.name, describe(recent));
         break;
       }
-      log->debug("{} refuse les options {} ({})", candidate.name, describe(recent), opened.error());
+      log->debug("{} refuses the options {} ({})", candidate.name, describe(recent), opened.error());
     }
     if (!opened) opened = attempt(*codec, candidate, candidate.options, setup);
     if (!opened && candidate.fallback != candidate.options) {
-      log->info("{} refuse ses options complètes ({}) : options réduites", candidate.name, opened.error());
+      log->info("{} refuses its full options ({}): reduced options", candidate.name, opened.error());
       opened = attempt(*codec, candidate, candidate.fallback, setup);
     }
     if (!opened) {
-      tried.push_back(std::format("{} : {}", candidate.name, opened.error()));
-      log->info("encodeur {} refusé : {}", candidate.name, opened.error());
+      tried.push_back(std::format("{}: {}", candidate.name, opened.error()));
+      log->info("encoder {} refused: {}", candidate.name, opened.error());
       continue;
     }
     VideoEncoder encoder;
@@ -325,16 +325,15 @@ std::expected<VideoEncoder, Refusal> VideoEncoder::open(const EncoderSetup& setu
     encoder.label_ = std::format("{} ({})", candidate.label, candidate.name);
     encoder.hw_frame_.reset(av_frame_alloc());
     encoder.packet_.reset(av_packet_alloc());
-    if (!encoder.hw_frame_ || !encoder.packet_)
-      return refuse(RefusalCode::EncodeFailed, "encodeur : mémoire");
-    log->info("encodeur {} : {}x{} {}{}", encoder.label_, setup.width, setup.height,
+    if (!encoder.hw_frame_ || !encoder.packet_) return refuse(RefusalCode::EncodeFailed, "encoder: memory");
+    log->info("encoder {}: {}x{} {}{}", encoder.label_, setup.width, setup.height,
               av_get_pix_fmt_name(pixel_format(encoder.layout_)),
-              encoder.upload_ == Upload::Cuda ? " en mémoire CUDA"
-              : encoder.shared_               ? " sur l'appareil du rendu"
+              encoder.upload_ == Upload::Cuda ? " in CUDA memory"
+              : encoder.shared_               ? " on the render device"
                                               : "");
     return encoder;
   }
-  std::string detail = std::format("aucun encodeur {} ne s'ouvre", exporter::label(setup.codec));
+  std::string detail = std::format("no {} encoder opens", exporter::label(setup.codec));
   for (const std::string& line : tried) detail += std::format(" ; {}", line);
   return refuse(RefusalCode::EncoderUnavailable, std::move(detail));
 }

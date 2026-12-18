@@ -117,7 +117,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
   if (exit->kind != onnx::ExitKind::Exited)
     return refuse(RefusalCode::DecodeFailed,
-                  std::format("{} : {}", i18n::tr("download"), onnx::describe(*exit)));
+                  std::format("{}: {}", i18n::tr("download"), onnx::describe(*exit)));
   if (exit->code != 0) return std::unexpected(curl_failure(static_cast<int>(exit->code), status));
   // --max-filesize does not cut a body without Content-Length (chunked transfer): the size is checked here,
   // before reading it loads the file into memory.
@@ -127,7 +127,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     std::error_code ignored;
     fs::remove(file, ignored);
     return refuse(RefusalCode::DecodeFailed,
-                  std::format("{} : {}", i18n::tr("download"), i18n::tr("the file is larger than expected")));
+                  std::format("{}: {}", i18n::tr("download"), i18n::tr("the file is larger than expected")));
   }
   return {};
 }
@@ -221,7 +221,7 @@ std::optional<int> curl_status_line(std::string_view line) {
 Refusal curl_failure(int code, int http_status) {
   const std::string what = i18n::tr("download");
   const auto failed = [&](RefusalCode refusal, std::string text) {
-    return Refusal{refusal, std::format("{} : {}", what, text)};
+    return Refusal{refusal, std::format("{}: {}", what, text)};
   };
   switch (code) {
     case 22: {
@@ -321,7 +321,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
   auto manifest = core::parse_update_manifest(manifest_text);
   if (!manifest) {
     // core's detail is in French, for the log; the screen says the same thing in the chosen language.
-    log_channel("app")->info("manifeste des mises à jour : {}",  // i18n-ok: log
+    log_channel("app")->info("update manifest: {}",  // i18n-ok: log
                              manifest.error().detail);
     return refuse(manifest.error().code, i18n::tr("the update manifest is unreadable or incomplete"));
   }

@@ -27,7 +27,7 @@ std::expected<Sharpen, Refusal> Sharpen::create(pl_gpu gpu) {
   if (strength != nullptr && linear != nullptr) return Sharpen(hook, strength, linear);
   pl_mpv_user_shader_destroy(&hook);
   return std::unexpected(
-      Refusal{RefusalCode::FieldMissing, "//!PARAM sharpness ou sharpen_linear absent de sharpen.hook"});
+      Refusal{RefusalCode::FieldMissing, "//!PARAM sharpness or sharpen_linear missing from sharpen.hook"});
 }
 
 Sharpen::Sharpen(Sharpen&& other) noexcept

@@ -352,7 +352,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
   auto truth = run_once(context, memory, pipelines, twin, *twin_reference, target, *twin_inputs);
   if (!truth) return std::unexpected(truth.error());
   twin_inputs->clear();
-  report(1, "porte : jumeau en float");
+  report(1, "gate: float twin");
   auto inputs = upload_inputs(context, memory, graph, true);
   if (!inputs) return std::unexpected(inputs.error());
   Fidelity out;
@@ -363,7 +363,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
     auto db = fidelity_db(graph, *got, twin, *truth);
     if (!db) return std::unexpected(db.error());
     out.db.push_back(*db);
-    report(out.db.size() + 1, std::format("porte : {} / {}", out.db.size(), sets.size()));
+    report(out.db.size() + 1, std::format("gate: {} / {}", out.db.size(), sets.size()));
   }
   return out;
 }

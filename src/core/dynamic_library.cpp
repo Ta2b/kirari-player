@@ -35,14 +35,14 @@ std::string windows_error(DWORD code) {
   std::string text = std::system_category().message(static_cast<int>(code));
   while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) text.pop_back();
   std::string hint;
-  if (code == ERROR_BAD_EXE_FORMAT) hint = ", DLL 32 bits ou abîmée";
-  return std::format("erreur Windows {} ({}{})", code, text, hint);
+  if (code == ERROR_BAD_EXE_FORMAT) hint = ", 32-bit or damaged DLL";
+  return std::format("Windows error {} ({}{})", code, text, hint);
 }
 
 // 126: a dependency is missing; it is searched for in these directories.
 std::string not_found_note(DWORD code, const std::filesystem::path& path) {
   if (code != ERROR_MOD_NOT_FOUND) return {};
-  return std::format(", une dépendance manque, cherchée dans {} puis les dossiers du système",
+  return std::format(", a dependency is missing, searched in {} then in the system folders",
                      library_path_text(path.parent_path()));
 }
 #endif
@@ -58,9 +58,9 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesyste
   // A bare name would make the system search (LD_LIBRARY_PATH, Windows directories): never.
   // LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR requires an absolute path anyway.
   if (!path.is_absolute()) {
-    return refuse(RefusalCode::LibraryUnavailable,
-                  std::format("{} : chemin relatif refusé, une bibliothèque s'ouvre par son chemin absolu",
-                              utf8(path)));
+    return refuse(
+        RefusalCode::LibraryUnavailable,
+        std::format("{}: relative path refused, a library is opened by its absolute path", utf8(path)));
   }
 #ifdef _WIN32
   (void)scope;  // Windows has a single symbol space per module
@@ -75,7 +75,7 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesyste
     const DWORD code = GetLastError();
     return refuse(
         RefusalCode::LibraryUnavailable,
-        std::format("{} ne se charge pas : {}{}", shown, windows_error(code), not_found_note(code, path)));
+        std::format("{} does not load: {}{}", shown, windows_error(code), not_found_note(code, path)));
   }
   return DynamicLibrary(static_cast<void*>(module), path);
 #else
@@ -83,8 +83,8 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open(const std::filesyste
   void* handle = dlopen(path.c_str(), flags);
   if (handle == nullptr) {
     const char* error = dlerror();
-    return refuse(RefusalCode::LibraryUnavailable, std::format("{} ne se charge pas : {}", shown,
-                                                               error != nullptr ? error : "erreur inconnue"));
+    return refuse(RefusalCode::LibraryUnavailable,
+                  std::format("{} does not load: {}", shown, error != nullptr ? error : "unknown error"));
   }
   return DynamicLibrary(handle, path);
 #endif
@@ -98,15 +98,15 @@ std::expected<DynamicLibrary, Refusal> DynamicLibrary::open_system(const char* n
   HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (module == nullptr) {
     return refuse(RefusalCode::LibraryUnavailable,
-                  std::format("{} ne se charge pas : {}", name, windows_error(GetLastError())));
+                  std::format("{} does not load: {}", name, windows_error(GetLastError())));
   }
   return DynamicLibrary(static_cast<void*>(module), path);
 #else
   void* handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
   if (handle == nullptr) {
     const char* error = dlerror();
-    return refuse(RefusalCode::LibraryUnavailable, std::format("{} ne se charge pas : {}", name,
-                                                               error != nullptr ? error : "erreur inconnue"));
+    return refuse(RefusalCode::LibraryUnavailable,
+                  std::format("{} does not load: {}", name, error != nullptr ? error : "unknown error"));
   }
   return DynamicLibrary(handle, path);
 #endif

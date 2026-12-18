@@ -102,10 +102,9 @@ std::expected<BufferPtr, Refusal> open_vaapi_device(AVCodecID codec, bool prefer
     if (decodes(static_cast<const AVVAAPIDeviceContext*>(ctx.hwctx)->display, codec)) return device;
     tried += tried.empty() ? node.path : ", " + node.path;
   }
-  if (tried.empty())
-    return refuse(RefusalCode::HwDecodeUnavailable, "vaapi : aucun nœud de rendu ne s'ouvre");
+  if (tried.empty()) return refuse(RefusalCode::HwDecodeUnavailable, "vaapi: no render node opens");
   return refuse(RefusalCode::HwDecodeUnavailable,
-                std::format("vaapi : {} ne décode pas {}", tried, avcodec_get_name(codec)));
+                std::format("vaapi: {} does not decode {}", tried, avcodec_get_name(codec)));
 }
 
 }  // namespace kirari::media

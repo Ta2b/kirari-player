@@ -72,7 +72,7 @@ struct EncoderCandidate {
 std::vector<EncoderCandidate> encoder_candidates(Codec codec, Quality quality, GpuVendor vendor,
                                                  bool render_device = false);
 
-std::string_view label(Codec codec);      // "HEVC 10 bits"
-std::string_view label(Quality quality);  // "Très haute"
+std::string_view label(Codec codec);      // "HEVC 10-bit"
+std::string_view label(Quality quality);  // "Very high"
 
 }  // namespace kirari::exporter

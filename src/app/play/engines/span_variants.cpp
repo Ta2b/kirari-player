@@ -123,7 +123,7 @@ std::expected<SpanVariant, Refusal> int8_variant(const std::filesystem::path& sp
       return SpanVariant{.kind = SpanVariantKind::Int8, .onnx = std::move(path)};
   }
   return std::unexpected(Refusal{RefusalCode::FileUnreadable,
-                                 std::format("{} : pas de SPAN INT8 de ce modèle (SHA-256 {})",
+                                 std::format("{}: no INT8 SPAN for this model (SHA-256 {})",
                                              core::to_utf8(span.filename()), sha->substr(0, kShortSha))});
 }
 
@@ -155,7 +155,7 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
   if (artcnn && kind != SpanVariantKind::Fp16Native)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported,
-                std::format("{} : ArtCNN natif en FP16 seulement (sommes f32)", core::to_utf8(span))});
+                std::format("{}: native ArtCNN in FP16 only (f32 sums)", core::to_utf8(span))});
   auto sha = onnx::sha256_file_known(span);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path path = span_variant_path(kind, span, dir, *sha);

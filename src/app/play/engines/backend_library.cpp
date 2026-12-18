@@ -65,7 +65,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
   for (const auto& path : candidates) {
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error)) {
-      tried += std::format("\n  {} : absent", core::to_utf8(path));
+      tried += std::format("\n  {}: missing", core::to_utf8(path));
       continue;
     }
     {
@@ -95,11 +95,11 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     library->create_ = symbol<gpu::BackendCreateFn>(handle, "kirari_backend_create");
     library->destroy_ = symbol<gpu::BackendDestroyFn>(handle, "kirari_backend_destroy");
     if (abi == nullptr || layout == nullptr || library->create_ == nullptr || library->destroy_ == nullptr) {
-      tried += std::format("\n  {} : point d'entrée absent", core::to_utf8(path));
+      tried += std::format("\n  {}: entry point missing", core::to_utf8(path));
       continue;
     }
     if (auto ok = gpu::check_backend_abi(abi(), layout()); !ok) {
-      tried += std::format("\n  {} : {}", core::to_utf8(path), ok.error().detail);
+      tried += std::format("\n  {}: {}", core::to_utf8(path), ok.error().detail);
       code = RefusalCode::AbiMismatch;
       continue;
     }
@@ -109,7 +109,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     // A single candidate: its refusal as is, without the list's header.
     return refuse(code, tried.substr(3));
   }
-  return refuse(code, std::format("aucune bibliothèque de backend :{}", tried));
+  return refuse(code, std::format("no backend library:{}", tried));
 }
 
 BackendLibrary::~BackendLibrary() = default;
@@ -153,8 +153,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
         release_kept();
         return std::unexpected(std::move(probe.error()));
       }
-      tried += std::format("\n  {} : {} ({})", core::to_utf8(path), probe.error().detail,
-                           name(probe.error().code));
+      tried +=
+          std::format("\n  {}: {} ({})", core::to_utf8(path), probe.error().detail, name(probe.error().code));
       if (!first_code) first_code = probe.error().code;
       continue;
     }
@@ -164,14 +164,14 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
     return library;
   }
   release_kept();
-  return refuse(code, std::format("aucun backend pour cet appareil :{}", tried));
+  return refuse(code, std::format("no backend for this device:{}", tried));
 }
 
 std::expected<BackendLibrary::Instance, Refusal> BackendLibrary::create(
     const std::shared_ptr<BackendLibrary>& library, const gpu::BackendInit& init) {
   if (!library || !library->handle_)
-    return refuse(RefusalCode::LibraryUnavailable, "bibliothèque de backend absente");
-  Refusal refusal{RefusalCode::LibraryUnavailable, "kirari_backend_create sans refus"};
+    return refuse(RefusalCode::LibraryUnavailable, "backend library missing");
+  Refusal refusal{RefusalCode::LibraryUnavailable, "kirari_backend_create without a refusal"};
   gpu::BackendInit with_refusal = init;
   with_refusal.refusal = &refusal;
   gpu::Backend* backend = nullptr;

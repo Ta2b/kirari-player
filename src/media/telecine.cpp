@@ -162,15 +162,15 @@ InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track) {
   const auto verdict = meter.verdict();
   const auto fields = alignment.verdict();
   make_logger()->info(
-      "piste {} : télécinéma mesuré sur {} images ({} en mouvement, {} champs répétés) : {} ; "
-      "champs du même instant : {} ({} images en mouvement, {} peignées)",
+      "track {}: telecine measured over {} frames ({} moving, {} repeated fields): {}; "
+      "same-instant fields: {} ({} moving frames, {} combed)",
       track.index, meter.compared(), meter.moving(), meter.repeats(),
-      verdict == TelecineMeter::Verdict::Telecine ? "oui"
-      : verdict == TelecineMeter::Verdict::Native ? "non, vrai 30i"
-                                                  : "non concluant",
-      fields == FieldAlignmentMeter::Verdict::Aligned  ? "oui"
-      : fields == FieldAlignmentMeter::Verdict::Combed ? "non, peignés"
-                                                       : "non concluant",
+      verdict == TelecineMeter::Verdict::Telecine ? "yes"
+      : verdict == TelecineMeter::Verdict::Native ? "no, true 30i"
+                                                  : "inconclusive",
+      fields == FieldAlignmentMeter::Verdict::Aligned  ? "yes"
+      : fields == FieldAlignmentMeter::Verdict::Combed ? "no, combed"
+                                                       : "inconclusive",
       alignment.moving(), alignment.combed());
   InterlaceMeasure result;
   if (verdict != TelecineMeter::Verdict::Unknown)

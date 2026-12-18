@@ -51,7 +51,7 @@ template <class T>
 std::expected<void, Refusal> check(std::string_view key, T value, core::Range<T> range) {
   if (range.contains(value)) return {};
   return refuse_key(RefusalCode::FieldOutOfRange, std::string(key),
-                    std::format(" : {} hors de {} à {}", value, range.lo, range.hi));
+                    std::format(": {} outside {} to {}", value, range.lo, range.hi));
 }
 
 // The interface size: 0 (automatic) or kUiScalePercent.
@@ -69,7 +69,7 @@ std::expected<void, Refusal> check_languages(std::string_view key,
     });
     if (!letters)
       return refuse_key(RefusalCode::FieldOutOfRange, std::string(key),
-                        std::format(" : « {} » n'est pas une balise de langue", tag));
+                        std::format(": \"{}\" is not a language tag", tag));
   }
   return {};
 }
@@ -307,7 +307,7 @@ std::expected<void, Refusal> check_language_settings(const PlaySettings& s) {
   if (s.language_presets.size() > limits::kLanguagePresets)
     return refuse_key(
         RefusalCode::FieldOutOfRange, "languages.presets",
-        std::format(" : {} préréglages, {} au plus", s.language_presets.size(), limits::kLanguagePresets));
+        std::format(": {} presets, {} at most", s.language_presets.size(), limits::kLanguagePresets));
   // A faulty language only sets aside the list of preferences (tolerant reading): the language and the
   // version stay.
   if (auto ok = check_languages("languages.own", {s.own_language}); !ok) return std::unexpected(ok.error());
@@ -354,7 +354,7 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (!valid_factor(factor_of(s))) {
     return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife_model",
-                      std::format(" : {}/{} hors de 0 à {} (entier ou moitié)", s.rife_factor,
+                      std::format(": {}/{} outside 0 to {} (integer or half)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
   const std::array<std::expected<void, Refusal>, 9> checks{
@@ -374,17 +374,16 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (s.auto_cap != 0 && (s.auto_cap < kAutoCapMin || s.auto_cap > kAutoCapMax))
     return refuse_key(
         RefusalCode::FieldOutOfRange, "interpolation.fps_limit",
-        std::format(" : {} hors de {} à {} (0 : l'écran)", s.auto_cap, kAutoCapMin, kAutoCapMax));
+        std::format(": {} outside {} to {} (0: the screen)", s.auto_cap, kAutoCapMin, kAutoCapMax));
   if (auto ok = check_language_settings(s); !ok) return std::unexpected(ok.error());
   if (auto ok = check_color_settings(s); !ok) return std::unexpected(ok.error());
   // A folder without line breaks or null bytes, of a path's length.
   if (s.screenshot_dir.size() > kMaxFolderBytes ||
       s.screenshot_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
-    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder",
-                      " : pas un chemin de dossier");
+    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder", ": not a folder path");
   if (s.model.find('/') != std::string::npos || s.model.find('\\') != std::string::npos)
     return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
-                      std::format(" : « {} » n'est pas un nom de fichier", s.model));
+                      std::format(": \"{}\" is not a file name", s.model));
   return s;
 }
 

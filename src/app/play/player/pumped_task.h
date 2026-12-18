@@ -56,7 +56,7 @@ std::shared_ptr<std::future<std::expected<T, Refusal>>> start_abandonable_task(s
   auto ready = std::make_shared<std::atomic<bool>>(false);
   auto started = start_thread(
       name, ThreadReport([](const Refusal&) {}),
-      [promise, ready, fn = std::move(fn), where = std::format("tâche {}", name)](  // i18n-ok: log
+      [promise, ready, fn = std::move(fn), where = std::format("task {}", name)](  // i18n-ok: log
           const std::stop_token&, const ThreadReport&) mutable {
         try {
           promise->set_value(Result(fn()));
@@ -103,7 +103,7 @@ class PumpedTask {
   static std::expected<PumpedTask, Refusal> start(std::string_view name, bool bounded, Fn fn) {
     if (const std::size_t stuck = abandoned_running(Abandoned::Probe);
         bounded && stuck >= kMaxAbandonedThreads) {
-      std::string detail = std::format("{} : {} essais précédents ne répondent toujours pas",  // i18n-ok
+      std::string detail = std::format("{}: {} previous attempts still do not answer",  // i18n-ok
                                        name, stuck);
       return std::unexpected(Refusal{RefusalCode::IoFailed, std::move(detail)});
     }
@@ -163,12 +163,12 @@ class PumpedTask {
     }
     if (thread_.joinable()) leave(Abandoned::Probe);
     if (closed) {
-      std::string detail = std::format("{} : fenêtre fermée pendant l'attente", name_);  // i18n-ok: log
+      std::string detail = std::format("{}: window closed while waiting", name_);  // i18n-ok: log
       return std::unexpected(Refusal{
           .code = RefusalCode::Cancelled, .detail = std::move(detail), .key = std::string(kWindowClosedKey)});
     }
     const auto seconds = limit->count() / 1000;
-    std::string detail = std::format("{} : pas de réponse en {} s", name_, seconds);  // i18n-ok: log
+    std::string detail = std::format("{}: no answer in {} s", name_, seconds);  // i18n-ok: log
     return std::unexpected(Refusal{RefusalCode::IoFailed, std::move(detail)});
   }
 

@@ -162,8 +162,8 @@ std::optional<Refusal> out_of_bounds(const AVCodecParameters& par) {
   const int shortest = std::min(par.width, par.height);
   if (longest > kMaxVideoSide || (shortest > 0 && longest > kMaxVideoAspect * shortest))
     return Refusal{RefusalCode::FormatUnsupported,
-                   std::format("vidéo de {}×{} : au-delà de {} de côté ou d'un rapport de 1:{}", par.width,
-                               par.height, kMaxVideoSide, kMaxVideoAspect)};
+                   std::format("{}×{} video: beyond {} per side or a 1:{} ratio", par.width, par.height,
+                               kMaxVideoSide, kMaxVideoAspect)};
   return std::nullopt;
 }
 
@@ -262,13 +262,11 @@ void Demuxer::State::note_chapter_layout(std::string_view shown) {
     if (part.end_us != ChapterPart::kToEnd) part.end_us = add_saturated(part.end_us, -start_us);
   }
   if (!chapter_layout.parts.empty())
-    log->info("{} : édition ordonnée, {} parties jouées dans son ordre", shown, chapter_layout.parts.size());
+    log->info("{}: ordered edition, {} parts played in its order", shown, chapter_layout.parts.size());
   else if (chapter_layout.ordered)
-    log->info(
-        "{} : édition ordonnée non jouée ou sans partie dans ce fichier, lecture dans l'ordre du fichier",
-        shown);
+    log->info("{}: ordered edition not played or without a part in this file, played in file order", shown);
   if (chapter_layout.linked)
-    log->warn("{} : chapitres liés à d'autres fichiers non pris en charge, ils ne sont pas joués", shown);
+    log->warn("{}: chapters linked to other files are not supported, they are not played", shown);
 }
 
 // The file's tracks, in state->tracks.
@@ -290,7 +288,7 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
       // An announced size outside any episode (16384×4, 16384×16384) would make engines of that shape be
       // built for minutes, kept in cache, then refused for lack of video memory.
       if (auto refused = out_of_bounds(*stream.codecpar)) {
-        log.warn("{} : piste {} écartée, {}", shown, stream.index, refused->detail);
+        log.warn("{}: track {} set aside, {}", shown, stream.index, refused->detail);
         if (!dropped_video) dropped_video = std::move(refused);
         continue;
       }
@@ -298,11 +296,10 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
     }
     if (*kind == TrackKind::Attachment && stream.codecpar->extradata_size > attachment_bytes &&
         is_font_attachment(tag(stream.metadata, "filename"), tag(stream.metadata, "mimetype")))
-      log.warn("{} : police jointe {} ({} octets) écartée, au-delà de {} Mio de polices", shown, stream.index,
+      log.warn("{}: attached font {} ({} bytes) set aside, beyond {} MiB of fonts", shown, stream.index,
                stream.codecpar->extradata_size, kMaxAttachmentBytes >> 20);
     if (*kind == TrackKind::Video && stream.codecpar->color_space == AVCOL_SPC_BT2020_CL)
-      log.warn("{} : matrice BT.2020 à luminance constante non prise en charge, devinée par la taille",
-               shown);
+      log.warn("{}: constant-luminance BT.2020 matrix not supported, guessed from the size", shown);
     auto info = describe(stream, *kind, attachment_bytes);
     if (!info) return std::unexpected(info.error());
     tracks.push_back(std::move(*info));
@@ -320,7 +317,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   const std::string where = open_url(path);
   const std::string shown = core::to_utf8(path.filename());  // the log only has the file name
   AVFormatContext* raw = avformat_alloc_context();
-  if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + " : mémoire insuffisante");
+  if (raw == nullptr) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
   // The interrupt callback reads the state's flag, which keeps its address when the Demuxer moves.
   raw->interrupt_callback = {
       .callback = [](void* opaque) { return static_cast<State*>(opaque)->interrupted.load() ? 1 : 0; },
@@ -359,7 +356,7 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
     if (seen.emplace(next.start_us, next.title).second) state->chapters.push_back(std::move(next));
   }
   if (raw->nb_chapters > kMaxChapters && state->chapters.size() == kMaxChapters)
-    state->log->info("{} : {} chapitres, {} gardés", shown, raw->nb_chapters, kMaxChapters);
+    state->log->info("{}: {} chapters, {} kept", shown, raw->nb_chapters, kMaxChapters);
   if (std::string_view(raw->iformat->name).find("matroska") != std::string_view::npos) {
     // The Cues (the MKV's index) are only read at the first seek; a seek to the start, without effect since
     // nothing is read yet, loads them so that known_extent_us sees how far the file really goes, without
@@ -380,9 +377,9 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
     state->note_chapter_layout(shown);
   }
   state->scratch.reset(av_packet_alloc());
-  if (!state->scratch) return refuse(RefusalCode::MediaUnreadable, shown + " : mémoire insuffisante");
-  state->log->debug("{} : {} pistes, {} chapitres, {} µs", shown, state->tracks.size(),
-                    state->chapters.size(), state->duration_us);
+  if (!state->scratch) return refuse(RefusalCode::MediaUnreadable, shown + ": out of memory");
+  state->log->debug("{}: {} tracks, {} chapters, {} µs", shown, state->tracks.size(), state->chapters.size(),
+                    state->duration_us);
   return Demuxer(std::move(state));
 }
 
@@ -478,26 +475,26 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetr
   // Three causes, three codes. An interruption (closing): Cancelled; a disk or network failure: IoFailed;
   // damaged data: DecodeFailed.
   if (err == AVERROR_EXIT || interrupted.load())
-    return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", err);
+    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", err);
   const bool data = err == AVERROR_INVALIDDATA;
   // Only the I/O failures that can heal (a disk waking up, Wi-Fi changing access point) are retried
   // (av/read_retry.h).
   if (!av::ReadRetry::heals(err)) {
-    auto refused = refuse_av(RefusalCode::DecodeFailed, "lecture d'un paquet, erreur qui ne guérit pas", err);
+    auto refused = refuse_av(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
     refused.error().recoverable = true;
     return refused;
   }
   const int attempts = retry.attempts(err);
   if (!retry.may_retry(err)) {
     auto refused = refuse_av(data ? RefusalCode::DecodeFailed : RefusalCode::IoFailed,
-                             std::format("lecture d'un paquet, après {} essais", attempts + 1), err);
+                             std::format("packet read, after {} attempts", attempts + 1), err);
     refused.error().recoverable = true;
     return refused;
   }
   // A single warning per series: a damaged block can cost dozens of retries.
-  if (attempts == 0) log->warn("lecture d'un paquet : {}, nouvel essai", av_error_text(err));
+  if (attempts == 0) log->warn("packet read: {}, retrying", av_error_text(err));
   if (!retry.wait(err, [this] { return interrupted.load(); }))
-    return refuse_av(RefusalCode::Cancelled, "lecture d'un paquet interrompue", AVERROR_EXIT);
+    return refuse_av(RefusalCode::Cancelled, "packet read interrupted", AVERROR_EXIT);
   // An AVIOContext error stays stuck: unless cleared, every retry would return it.
   if (!data && ctx.pb != nullptr) {
     ctx.pb->error = 0;
@@ -541,7 +538,7 @@ std::expected<std::optional<Packet>, Refusal> Demuxer::State::read_file() {
       .keyframe = (raw->flags & AV_PKT_FLAG_KEY) != 0,
   };
   std::shared_ptr<AVPacket> shared(av_packet_alloc(), PacketFree{});
-  if (!shared) return refuse(RefusalCode::DecodeFailed, "lecture d'un paquet : mémoire insuffisante");
+  if (!shared) return refuse(RefusalCode::DecodeFailed, "packet read: out of memory");
   av_packet_move_ref(shared.get(), raw);
   packet.av = std::move(shared);
   return packet;
@@ -580,7 +577,7 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
   const AVRational time_base = format->streams[reference]->time_base;
   const auto land = [&](std::int64_t aim_us) -> std::expected<std::optional<Packet>, Refusal> {
     auto moved = seek_stream(reference, from_us(aim_us, time_base, start_us), AVSEEK_FLAG_BACKWARD,
-                             std::format("seek à {} µs", aim_us));
+                             std::format("seek to {} µs", aim_us));
     if (!moved) return std::unexpected(moved.error());
     return peek_keyframe(reference);
   };
@@ -592,7 +589,7 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
     if (!key && rewind > 0) {
       // A container can refuse to aim before its first keyframe (avidec, generic search): the one already
       // found is the first, we start again from it.
-      log->debug("seek à {} µs : recul refusé ({}), retour à {} µs", target_us, key.error().detail,
+      log->debug("seek to {} µs: step back refused ({}), back to {} µs", target_us, key.error().detail,
                  landed_us);
       key = land(landed_us);
     }
@@ -606,7 +603,7 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
     aim_us = std::min(aim_us, key_us);
     if (aim_us <= kNoPts + 1) return key_pts;
     --aim_us;
-    log->debug("seek à {} µs : point clé affiché à {} µs, recul à {} µs", target_us, key_pts, aim_us);
+    log->debug("seek to {} µs: keyframe shown at {} µs, stepping back to {} µs", target_us, key_pts, aim_us);
   }
   return last_key_us;
 }
@@ -659,7 +656,7 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
   const std::int64_t extent_us = state_->known_extent_us(reference);
   if (target_us < 0 || (extent_us > 0 && target_us > extent_us)) {
     return refuse(RefusalCode::SeekFailed,
-                  std::format("cible {} µs hors de [0, {}] µs", target_us, extent_us));
+                  std::format("target {} µs outside [0, {}] µs", target_us, extent_us));
   }
 
   if (where == SeekTarget::PreviousKeyframe) {
@@ -694,7 +691,7 @@ std::expected<void, Refusal> Demuxer::seek_file(std::int64_t target_us, int refe
   const std::int64_t aim_us = std::max<std::int64_t>(target_us, 0);
   const AVRational time_base = state_->format->streams[reference]->time_base;
   return state_->seek_stream(reference, from_us(aim_us, time_base, state_->start_us), AVSEEK_FLAG_BACKWARD,
-                             std::format("seek du fichier à {} µs", aim_us));
+                             std::format("file seek to {} µs", aim_us));
 }
 
 std::uint32_t Demuxer::file_seeks() const {

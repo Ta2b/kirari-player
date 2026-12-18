@@ -143,7 +143,7 @@ int fail(const kirari::Refusal& refusal) {
   if (log_open()) {
     kirari::log_channel("app")->error("{} {}", kirari::name(refusal.code), refusal.detail);  // stderr compris
   } else {
-    std::fprintf(stderr, "kirari : %s %s\n", std::string(kirari::name(refusal.code)).c_str(),
+    std::fprintf(stderr, "kirari: %s %s\n", std::string(kirari::name(refusal.code)).c_str(),
                  refusal.detail.c_str());
   }
   return 1;
@@ -155,7 +155,7 @@ int fail(const kirari::Refusal& refusal) {
 int fail_shown(const kirari::Refusal& refusal, const kirari::app::play::PlayOptions& options) {
   const int code = fail(refusal);
   if (!options.keys.empty() || options.snapshot || options.bench_out || options.hidden) return code;
-  const std::string text = "kirari : " + refusal.detail;
+  const std::string text = "kirari: " + refusal.detail;
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
   return code;
 }
@@ -188,7 +188,7 @@ int write_report(const std::optional<std::filesystem::path>& file, const std::st
   out.flush();
   if (out) return 0;
   return fail({kirari::RefusalCode::FileUnwritable,
-               std::format("--report : {} ne s'écrit pas", kirari::core::to_utf8(*file))});
+               std::format("--report: {} cannot be written", kirari::core::to_utf8(*file))});
 }
 
 // Failures are said in a box, except during a scripted run (--keys, --snapshot, bench, hidden window,
@@ -210,9 +210,9 @@ void append_to_log(const std::filesystem::path& log_file, std::string_view line)
 // A failed relaunch no longer closes the window without a word. The log is already closed: the cause goes to
 // the end of kirari.log, to stderr, and into a box.
 int relaunch_failed(const std::filesystem::path& log_file, const std::string& cause) {
-  const std::string line = "relance impossible : " + cause;  // i18n-ok: log
+  const std::string line = "cannot restart: " + cause;  // i18n-ok: log
   append_to_log(log_file, line);
-  std::fprintf(stderr, "kirari : %s\n", line.c_str());
+  std::fprintf(stderr, "kirari: %s\n", line.c_str());
   if (!quiet_failures()) {
     const std::string text = kirari::app::play::i18n::tr("The player could not restart: open it again.");
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
@@ -243,7 +243,7 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   pointers.push_back(nullptr);
   if (_spawnv(_P_NOWAIT, program.c_str(), pointers.data()) != -1) return 0;
   const int error = errno;
-  return relaunch_failed(log_file, std::format("_spawnv : {} (errno {})", std::strerror(error), error));
+  return relaunch_failed(log_file, std::format("_spawnv: {} (errno {})", std::strerror(error), error));
 #else
   // In an AppImage, the .AppImage file: close_on_exec_all makes the mount disappear at relaunch.
   const std::filesystem::path program =
@@ -258,11 +258,11 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
     const int spawned = posix_spawn(&child, program.c_str(), nullptr, nullptr, arguments.data(), env);
     if (spawned == 0) return 0;
     return relaunch_failed(log_file,
-                           std::format("posix_spawn : {} (errno {})", std::strerror(spawned), spawned));
+                           std::format("posix_spawn: {} (errno {})", std::strerror(spawned), spawned));
   }
   execve(program.c_str(), arguments.data(), env);
   const int error = errno;  // execve only returns on failure
-  return relaunch_failed(log_file, std::format("execve : {} (errno {})", std::strerror(error), error));
+  return relaunch_failed(log_file, std::format("execve: {} (errno {})", std::strerror(error), error));
 #endif
 }
 
@@ -387,7 +387,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
       const std::string_view text = arg.substr(7);
       const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), tier);
       if (error != std::errc{} || end != text.data() + text.size() || tier < 0 || tier >= play::kTierCount) {
-        std::fputs("kirari calibrate : --tier=N, N de 0 (Économe) à 4 (Ultra)\n", stderr);
+        std::fputs("kirari calibrate: --tier=N, N from 0 (Economy) to 4 (Ultra)\n", stderr);
         return 2;
       }
     } else if (arg.starts_with("--display-height=")) {
@@ -396,7 +396,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
       const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), display_height);
       if (error != std::errc{} || end != text.data() + text.size() || display_height < 360 ||
           display_height > 4320) {
-        std::fputs("kirari calibrate : --display-height=N, N de 360 à 4320\n", stderr);
+        std::fputs("kirari calibrate: --display-height=N, N from 360 to 4320\n", stderr);
         return 2;
       }
     } else if (arg == "--visible") {
@@ -433,9 +433,9 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
       done->models.span.empty() ? std::string(play::kDefaultModelFile).c_str() : done->models.span.c_str(),
       done->models.rife.c_str());
   for (const play::CandidateTrial& t : done->tried)
-    std::fprintf(stdout, "%-48s %s  %.1f / %.0f i/s, 1 %% low %.1f, %.1f %% perdues%s\n",
-                 play::describe(t.chain).c_str(), t.holds ? "tient     " : "ne tient pas", t.fps,
-                 t.target_fps, t.low_fps, t.lost_percent, t.chain == done->chosen ? "  ← recommandé" : "");
+    std::fprintf(stdout, "%-48s %s  %.1f / %.0f fps, 1 %% low %.1f, %.1f %% lost%s\n",
+                 play::describe(t.chain).c_str(), t.holds ? "holds        " : "does not hold", t.fps,
+                 t.target_fps, t.low_fps, t.lost_percent, t.chain == done->chosen ? "  ← recommended" : "");
   return 0;
 }
 
@@ -489,13 +489,13 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
     // A crash in a driver flushes nothing (no safe flush from a signal): a quarter of a second at most is
     // lost, the stage that was running stays in the log.
     spdlog::flush_every(std::chrono::milliseconds(250));
-    kirari::log_channel("app")->info("journal : {} · kirari {}", kirari::core::to_utf8(log_file.filename()),
+    kirari::log_channel("app")->info("log: {} · kirari {}", kirari::core::to_utf8(log_file.filename()),
                                      kirari::app::play::installed_version());
   } else if (!log_file.empty()) {
-    kirari::log_channel("app")->warn("journal : {} ne s'ouvre pas, stderr seulement",
+    kirari::log_channel("app")->warn("log: {} does not open, stderr only",
                                      kirari::core::to_utf8(log_file.filename()));
   }
-  for (const std::string& line : moved) kirari::log_channel("app")->info("données : {}", line);
+  for (const std::string& line : moved) kirari::log_channel("app")->info("data: {}", line);
   return log_file;
 }
 
@@ -504,10 +504,10 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
 void report_role_refusals() {
   kirari::set_role_refusal_reporter([](kirari::ThreadRole role, const char* what) noexcept {
     try {
-      kirari::log_channel("app")->warn("rôle {} du thread : {}",
-                                       role == kirari::ThreadRole::Background ? "de fond"
+      kirari::log_channel("app")->warn("thread role {}: {}",
+                                       role == kirari::ThreadRole::Background ? "background"
                                        : role == kirari::ThreadRole::Audio    ? "audio"
-                                                                              : "de lecture",
+                                                                              : "playback",
                                        what);
     } catch (...) {  // NOLINT(bugprone-empty-catch): the log failed, the role stays as it is
     }
@@ -591,7 +591,7 @@ int run_player(int argc, char** argv) {
   if (data.empty())  // without a data folder, play.toml and engines/ would go into the folder
                      // courant
     return fail_shown(
-        {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath : ") + SDL_GetError()}, *options);
+        {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath: ") + SDL_GetError()}, *options);
   const kirari::app::play::PlayerPlace place{.executable = base / std::string(kExecutable),
                                              .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
                                              .data = kirari::app::play::user_data(data),
@@ -629,7 +629,7 @@ int run_player(int argc, char** argv) {
   report_role_refusals();
   for (const std::string& flag : options->retired_flags)
     kirari::log_channel("app")->warn(
-        "option {} retirée : sans effet (son réglage est le défaut ou n'existe plus)", flag);
+        "option {} removed: no effect (its setting is the default or no longer exists)", flag);
   // The main thread presents the frames: it goes ahead of background work (core/thread_role.h).
   kirari::set_thread_role(kirari::ThreadRole::Playback);
   if (options->bake_looks) {
@@ -641,14 +641,14 @@ int run_player(int argc, char** argv) {
   }
   prepare_libraries();
   if (!SDL_Init(SDL_INIT_VIDEO))
-    return fail_shown({kirari::RefusalCode::LibraryUnavailable, std::string("SDL_Init : ") + SDL_GetError()},
+    return fail_shown({kirari::RefusalCode::LibraryUnavailable, std::string("SDL_Init: ") + SDL_GetError()},
                       *options);
   // Linux: the main thread and the playback threads go ahead of background work (rtkit if needed).
   {
     const bool raised = kirari::set_thread_priority_raiser(
         []() noexcept { return SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH); });
 #ifdef __linux__
-    kirari::log_channel("app")->info("priorité haute : {}", raised ? "accordée" : "refusée");
+    kirari::log_channel("app")->info("high priority: {}", raised ? "granted" : "refused");
 #else
     static_cast<void>(raised);
 #endif
@@ -659,9 +659,9 @@ int run_player(int argc, char** argv) {
   // when it is noticeable.
   const auto audio_from = std::chrono::steady_clock::now();
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
-    kirari::log_channel("app")->warn("audio indisponible, lecture sans son : {}", SDL_GetError());
+    kirari::log_channel("app")->warn("audio unavailable, playing without sound: {}", SDL_GetError());
   if (const auto took = std::chrono::steady_clock::now() - audio_from; took > std::chrono::milliseconds(100))
-    kirari::log_channel("app")->info("audio prêt en {} ms",
+    kirari::log_channel("app")->info("audio ready in {} ms",
                                      std::chrono::duration_cast<std::chrono::milliseconds>(took).count());
   const kirari::app::play::DataPlaces places = kirari::app::play::settle_data(data, place, normal_launch);
   const std::filesystem::path& heavy = places.heavy;
@@ -703,7 +703,7 @@ int run_player(int argc, char** argv) {
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.
   if (played.error().code == kirari::RefusalCode::Cancelled) {
-    kirari::log_channel("app")->info("fermé pendant l'attente : {}", played.error().detail);
+    kirari::log_channel("app")->info("closed while waiting: {}", played.error().detail);
     return 0;
   }
   // Through the log, which also writes it to stderr: the refusal stays in kirari.log.
@@ -747,7 +747,7 @@ int main(int argc, char** argv) {
   // A file probe stuck on a silent share (run_pumped_for): an instant to finish, otherwise the process ends
   // without it, before it logs after close_log.
   if (!kirari::app::play::settle_abandoned_threads(std::chrono::seconds(2))) {
-    kirari::log_channel("app")->warn("sonde d'un fichier toujours bloquée : sortie sans l'attendre");
+    kirari::log_channel("app")->warn("probe of a file still blocked: exiting without waiting for it");
     kirari::close_log();
     std::quick_exit(code);
   }

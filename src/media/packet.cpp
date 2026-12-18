@@ -34,11 +34,11 @@ std::expected<std::unique_ptr<PacketQueue>, Refusal> PacketQueue::create(const P
   if (duration && (*duration <= 0 || *duration > kMaxQueueDurationUs)) {
     return std::unexpected(
         Refusal{RefusalCode::FieldOutOfRange,
-                std::format("PacketQueue : durée {} µs hors de ]0, {}]", *duration, kMaxQueueDurationUs)});
+                std::format("PacketQueue: duration {} µs outside ]0, {}]", *duration, kMaxQueueDurationUs)});
   }
   if (limits.max_bytes < kMinQueueBytes || limits.max_bytes > kMaxQueueBytes) {
     return std::unexpected(
-        Refusal{RefusalCode::FieldOutOfRange, std::format("PacketQueue : {} octets hors de [{}, {}]",
+        Refusal{RefusalCode::FieldOutOfRange, std::format("PacketQueue: {} bytes outside [{}, {}]",
                                                           limits.max_bytes, kMinQueueBytes, kMaxQueueBytes)});
   }
   return std::unique_ptr<PacketQueue>(new PacketQueue(limits, std::move(on_space)));

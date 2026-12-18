@@ -29,7 +29,7 @@ std::expected<std::optional<std::string>, Refusal> read_text_file_if_present(
   const std::filesystem::file_status status = std::filesystem::status(path, error);
   if (status.type() == std::filesystem::file_type::not_found) return std::optional<std::string>{};
   if (error)
-    return refuse(RefusalCode::FileUnreadable, std::format("{} : {}", to_utf8(path), error.message()));
+    return refuse(RefusalCode::FileUnreadable, std::format("{}: {}", to_utf8(path), error.message()));
   auto text = read_text_file(path);
   if (!text) return std::unexpected(text.error());
   return std::optional<std::string>{std::move(*text)};

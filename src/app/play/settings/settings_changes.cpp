@@ -53,12 +53,12 @@ std::string settings_changes_text(const PlaySettings& settings) {
     out += '\n';
     out += line;
   });
-  return out.empty() ? "(aucun)" : out;
+  return out.empty() ? "(none)" : out;
 }
 
 void note_preset_facts(const PlaySettings& settings) {
-  note_report_fact("Préréglage", label(settings.preset));                        // i18n-ok: report
-  note_report_fact("Réglages changés", "\n" + settings_changes_text(settings));  // i18n-ok: report
+  note_report_fact("Preset", label(settings.preset));                            // i18n-ok: report
+  note_report_fact("Changed settings", "\n" + settings_changes_text(settings));  // i18n-ok: report
 }
 
 }  // namespace kirari::app::play

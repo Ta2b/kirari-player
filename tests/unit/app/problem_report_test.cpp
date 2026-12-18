@@ -90,19 +90,19 @@ TEST_CASE("Rapport : en-tête de faits, séance d'avant, minidump et bornes", "[
   parts.dump_name = "kirari-20261109-120000-42.dmp";
   parts.home = "/home/u";
   const std::string report = compose_report(parts, 10000);
-  CHECK(report.starts_with("kirari : 0.10.3\nSystème : Arch Linux\nPréréglage : Auto\n"));
+  CHECK(report.starts_with("kirari: 0.10.3\nSystème: Arch Linux\nPréréglage: Auto\n"));
   CHECK(report.find("kirari-20261109-120000-42.dmp") != std::string::npos);
-  const auto before = report.find("séance précédente");
+  const auto before = report.find("previous session");
   const auto crash = report.find("PLANTAGE segfault");
   const auto now = report.find("nouvelle séance");
   REQUIRE(before != std::string::npos);
   CHECK(before < crash);
-  CHECK(crash < report.find("--- séance en cours"));
-  CHECK(report.find("--- séance en cours") < now);
+  CHECK(crash < report.find("--- current session"));
+  CHECK(report.find("--- current session") < now);
 
   // Without a crash: no header from the previous session.
   parts.previous_log.clear();
-  CHECK(compose_report(parts, 10000).find("séance précédente") == std::string::npos);
+  CHECK(compose_report(parts, 10000).find("previous session") == std::string::npos);
 
   // Bounded: the start of the logs is dropped, the facts stay.
   parts.current_log.assign(50000, 'x');
@@ -110,9 +110,9 @@ TEST_CASE("Rapport : en-tête de faits, séance d'avant, minidump et bornes", "[
   parts.current_log += "\n";
   const std::string small = compose_report(parts, 2000);
   CHECK(small.size() <= 2000);
-  CHECK(small.starts_with("kirari : 0.10.3"));
+  CHECK(small.starts_with("kirari: 0.10.3"));
   CHECK(small.find("premiere ligne") == std::string::npos);
-  CHECK(small.find("début du journal omis") != std::string::npos);
+  CHECK(small.find("start of the log omitted") != std::string::npos);
 }
 
 TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app][report]") {
@@ -121,7 +121,7 @@ TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app]
   CHECK(read_tail(dir / "kirari.log", 100) == "aaaa\nbbbb\ncccc\n");
   const std::string cut = read_tail(dir / "kirari.log", 8);
   CHECK(cut.ends_with("\ncccc\n"));
-  CHECK(cut.find("début du journal omis") != std::string::npos);  // the report says so
+  CHECK(cut.find("start of the log omitted") != std::string::npos);  // the report says so
   CHECK(read_tail(dir / "kirari.log", 100).find("omis") == std::string::npos);
   CHECK(read_tail(dir / "absent.log", 8).empty());
 }
@@ -190,8 +190,8 @@ TEST_CASE("Rapport : le refus d'une construction est tenu en une ligne", "[app][
   note_build_failure("OutOfMemory", "mémoire vidéo insuffisante");
   const auto facts = report_facts();
   REQUIRE(facts.size() == 1);
-  CHECK(facts[0].first == "Construction");
-  CHECK(facts[0].second == "OutOfMemory : mémoire vidéo insuffisante");
+  CHECK(facts[0].first == "Engine build");
+  CHECK(facts[0].second == "OutOfMemory: mémoire vidéo insuffisante");
   note_build_failure("Cancelled", "");
   CHECK(report_facts()[0].second == "Cancelled");
   clear_report_facts();
@@ -211,7 +211,7 @@ TEST_CASE("Rapport : après une relance voulue, la séance qui a perdu le GPU es
   note_previous_session_relaunched("gpu-lost");
   const std::string report = current_report("");
   CHECK(report.find("appareil Vulkan de l'écran perdu") != std::string::npos);
-  CHECK(report.find("séance précédente (relancée : gpu-lost)") != std::string::npos);
+  CHECK(report.find("previous session (restarted: gpu-lost)") != std::string::npos);
   note_previous_session_relaunched("");
   end_session();
 }
@@ -233,7 +233,7 @@ TEST_CASE("le fait « Moteurs refusés » disparaît quand le moteur suivant n'a
   note_engine_facts("a", "x : refusé");
   const auto has_refused = [] {
     const auto facts = report_facts();
-    return std::ranges::any_of(facts, [](const auto& fact) { return fact.first == "Moteurs refusés"; });
+    return std::ranges::any_of(facts, [](const auto& fact) { return fact.first == "Refused engines"; });
   };
   CHECK(has_refused());
   note_engine_facts("b", "");
@@ -259,7 +259,7 @@ TEST_CASE("le rapport nomme le minidump seulement après une séance plantée", 
 
 // The trial options turned on can be read in the report; everything at the default leaves nothing.
 TEST_CASE("les réglages changés sont listés, les défauts non", "[problem_report]") {
-  CHECK(settings_changes_text(PlaySettings{}) == "(aucun)");
+  CHECK(settings_changes_text(PlaySettings{}) == "(none)");
   PlaySettings s;
   s.cubic_warp = false;
   const std::string text = settings_changes_text(s);

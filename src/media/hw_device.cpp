@@ -51,7 +51,7 @@ AVHWDeviceType device_type(HwApi api) {
 }
 
 std::unexpected<Refusal> refuse_hw(HwApi api, std::string_view why) {
-  return refuse(RefusalCode::HwDecodeUnavailable, std::format("{} : {}", name(api), why));
+  return refuse(RefusalCode::HwDecodeUnavailable, std::format("{}: {}", name(api), why));
 }
 
 // First decoder of the codec that accepts a device context of this type.
@@ -98,7 +98,7 @@ std::expected<BufferPtr, Refusal> create_device(HwApi api, const std::string& de
   AVBufferRef* ref = nullptr;
   const char* selector = device.empty() ? nullptr : device.c_str();
   if (const int err = av_hwdevice_ctx_create(&ref, device_type(api), selector, nullptr, flags); err < 0) {
-    return refuse_hw(api, std::format("création de l'appareil « {} » : {}", device, av_error_text(err)));
+    return refuse_hw(api, std::format("creating device \"{}\": {}", device, av_error_text(err)));
   }
   return BufferPtr(ref);
 }
@@ -106,7 +106,7 @@ std::expected<BufferPtr, Refusal> create_device(HwApi api, const std::string& de
 // Primary context of the device whose UUID equals the render device's: it shares its allocations with our
 // kernels (mpv instead creates a dedicated context, hwdec_cuda_vk.c:341).
 std::expected<HwDevice, Refusal> open_cuda(HwDevice hw, const DecoderOptions& options) {
-  if (!options.render_device) return refuse_hw(HwApi::Cuda, "UUID de l'appareil de rendu inconnu");
+  if (!options.render_device) return refuse_hw(HwApi::Cuda, "render device UUID unknown");
   auto driver = CudaDriver::load();
   if (!driver) return std::unexpected(driver.error());
   auto ordinal = (*driver)->ordinal_of(*options.render_device);
@@ -166,7 +166,7 @@ std::expected<HwDevice, Refusal> open_vulkan(HwDevice hw, const DecoderOptions& 
       return hw;
     }
   } else if (!uuids.empty()) {
-    return refuse_hw(HwApi::Vulkan, std::format("aucun des {} appareils n'a l'UUID du rendu", uuids.size()));
+    return refuse_hw(HwApi::Vulkan, std::format("none of the {} devices has the render UUID", uuids.size()));
   }
   int tried = 1;
   for (; tried < kMaxVulkanDevices; ++tried) {
@@ -177,7 +177,7 @@ std::expected<HwDevice, Refusal> open_vulkan(HwDevice hw, const DecoderOptions& 
       return hw;
     }
   }
-  return refuse_hw(HwApi::Vulkan, std::format("aucun des {} appareils n'a l'UUID du rendu", tried));
+  return refuse_hw(HwApi::Vulkan, std::format("none of the {} devices has the render UUID", tried));
 }
 
 }  // namespace
@@ -230,16 +230,16 @@ bool is_vulkan_video_codec(AVCodecID codec) {
 
 std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, const DecoderOptions& options) {
   const AVHWDeviceType type = device_type(api);
-  if (type == AV_HWDEVICE_TYPE_NONE) return refuse_hw(api, "pas une API matérielle");
+  if (type == AV_HWDEVICE_TYPE_NONE) return refuse_hw(api, "not a hardware API");
   // Before any lookup: the refusal is the same whether or not FFmpeg has this decoder (ffv1_vulkan only
   // exists if configure found a recent glslc).
   if (api == HwApi::Vulkan && !is_vulkan_video_codec(codec) && !options.vulkan_compute) {
-    return refuse_hw(api, std::format("{} hors Vulkan Video ; son décodeur par compute shaders "
-                                      "demande DecoderOptions::vulkan_compute",
+    return refuse_hw(api, std::format("{} outside Vulkan Video; its compute shader decoder "
+                                      "requires DecoderOptions::vulkan_compute",
                                       avcodec_get_name(codec)));
   }
   const auto decoder = find_hw_decoder(codec, type);
-  if (!decoder) return refuse_hw(api, std::format("aucun décodeur {} ne l'accepte", avcodec_get_name(codec)));
+  if (!decoder) return refuse_hw(api, std::format("no {} decoder accepts it", avcodec_get_name(codec)));
 
   HwDevice hw{.api = api, .codec = decoder->first, .format = decoder->second};
   if (options.devices != nullptr) {
@@ -247,7 +247,7 @@ std::expected<HwDevice, Refusal> open_hw_device(AVCodecID codec, HwApi api, cons
       hw.device.reset(shared);
       hw.shared = true;
       if (reinterpret_cast<const AVHWDeviceContext*>(shared->data)->type != type) {
-        return refuse_hw(api, "l'appareil partagé est d'un autre type");
+        return refuse_hw(api, "the shared device is of another type");
       }
       return hw;  // shared: its owner sets the stream and synchronization
     }
@@ -292,8 +292,7 @@ std::expected<void, Refusal> vulkan_decode_queue(const AVBufferRef& device, AVCo
     const auto operations = static_cast<VkVideoCodecOperationFlagsKHR>(family.video_caps);
     if ((flags & VK_QUEUE_VIDEO_DECODE_BIT_KHR) != 0 && (operations & operation) == operation) return {};
   }
-  return refuse_hw(HwApi::Vulkan,
-                   std::format("aucune file de l'appareil ne décode {}", avcodec_get_name(codec)));
+  return refuse_hw(HwApi::Vulkan, std::format("no device queue decodes {}", avcodec_get_name(codec)));
 }
 
 std::optional<DeviceUuid> vulkan_device_uuid(const AVBufferRef& device) {

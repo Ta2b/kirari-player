@@ -20,7 +20,7 @@ namespace kirari::app::play {
 
 DataPlaces locate_launch_data(const std::filesystem::path& data, const std::filesystem::path& home,
                               const std::filesystem::path& xdg_cache, bool normal_launch) {
-  const auto said = [](const std::string& line) { log_channel("app")->info("données : {}", line); };
+  const auto said = [](const std::string& line) { log_channel("app")->info("data: {}", line); };
   // Engines, models and caches stored locally; those of an earlier version are moved there once. Under Linux,
   // the caches that rebuild themselves then go to ~/.cache/kirari.
   DataPlaces places{.heavy = local_data(data)};
@@ -45,10 +45,10 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   // versions that applied themselves are removed, like the TensorRT packages of earlier versions; the engine
   // cache is bounded.
   if (!normal_launch) return places;
-  const auto said = [](const std::string& line) { log_channel("app")->info("données : {}", line); };
+  const auto said = [](const std::string& line) { log_channel("app")->info("data: {}", line); };
   // Before the window, on this thread, because GNOME attaches a window to its entry when it appears and never
   // after. An entry of a few lines and an icon copied once: nothing that weighs on the launch.
-  if (make_window_known(place)) said("fiche cachée posée, le bureau reconnaît la fenêtre");
+  if (make_window_known(place)) said("hidden entry set, the desktop recognises the window");
   purge_misplaced(user_data(data), said);
   // The purge comes before any engine build, it stays before the window; its duration is said when it is
   // noticeable, to measure what it costs at launch on a slow disk.
@@ -57,18 +57,18 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   tidy_at_launch(data, places.cache / "engines",
                  [](const std::string& line) { log_channel("app")->info("{}", line); });
   if (const auto took = std::chrono::steady_clock::now() - tidy_from; took > std::chrono::milliseconds(100))
-    said(std::format("rangement au lancement en {} ms",
+    said(std::format("startup tidy-up in {} ms",
                      std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
   // A registered player whose folder has moved follows its new place; off the path of the first frame:
   // registry or .desktop entry, and update-desktop-database, on a background thread.
   const auto registered = std::make_shared<std::atomic<bool>>(false);
-  auto registration = start_thread(
-      "inscription", ThreadReport([registered](const Refusal&) { registered->store(true); }),
-      [place, registered](const std::stop_token&, const ThreadReport&) {
-        if (refresh_registration(place))
-          log_channel("app")->info("données : inscription refaite à la nouvelle place du lecteur");
-        registered->store(true);
-      });
+  auto registration =
+      start_thread("inscription", ThreadReport([registered](const Refusal&) { registered->store(true); }),
+                   [place, registered](const std::stop_token&, const ThreadReport&) {
+                     if (refresh_registration(place))
+                       log_channel("app")->info("data: registration redone at the player's new place");
+                     registered->store(true);
+                   });
   if (registration) abandon_thread(std::move(*registration), [registered] { return registered->load(); });
   return places;
 }

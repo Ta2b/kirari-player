@@ -52,7 +52,7 @@ namespace {
 
 // --swap-mode (cadence_watch.h): relaxed is relaxed FIFO, which presents a late frame at once.
 VkPresentModeKHR vk_present_mode(SwapMode mode, spdlog::logger& channel) {
-  if (mode != SwapMode::Fifo) channel.info("présentation : mode {} demandé (--swap-mode)", name(mode));
+  if (mode != SwapMode::Fifo) channel.info("presentation: mode {} requested (--swap-mode)", name(mode));
   constexpr std::array<VkPresentModeKHR, 4> kModes{VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
                                                    VK_PRESENT_MODE_IMMEDIATE_KHR,
                                                    VK_PRESENT_MODE_FIFO_RELAXED_KHR};
@@ -72,7 +72,7 @@ void fit_display_scale(spdlog::logger& log, SDL_Window* window, int width, int h
   if (!SDL_SetWindowSize(window, size.width, size.height)) return;
   SDL_SetWindowPosition(window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)),
                         static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)));
-  log.info("fenêtre {} × {} : échelle du bureau {:.0f} %", size.width, size.height, scale / density * 100.0F);
+  log.info("window {} × {}: desktop scale {:.0f} %", size.width, size.height, scale / density * 100.0F);
 }
 
 // The same message repeated endlessly (an acquisition that fails at each round) is written once, then its
@@ -97,16 +97,16 @@ void placebo_log(void* priv, pl_log_level level, const char* message) {
       return;
     }
     if (repeated.repeats > 0)
-      log->warn("libplacebo : message précédent redit {} fois en {} s", repeated.repeats,
+      log->warn("libplacebo: previous message repeated {} times in {} s", repeated.repeats,
                 (now - repeated.since_us) / 1'000'000);
     repeated.last = message;
     repeated.repeats = 0;
     repeated.since_us = now;
   }
   if (level <= PL_LOG_ERR) {
-    log->error("libplacebo : {}", message);
+    log->error("libplacebo: {}", message);
   } else {
-    log->warn("libplacebo : {}", message);
+    log->warn("libplacebo: {}", message);
   }
 }
 
@@ -361,7 +361,7 @@ const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   if (options.allow_software) return nullptr;
   impl.device_choice = preferred_rtx_name(impl.inst);
   if (impl.device_choice.empty()) return nullptr;
-  impl.channel->info("plusieurs cartes : la carte NVIDIA RTX « {} » est préférée", impl.device_choice);
+  impl.channel->info("several cards: the NVIDIA RTX card \"{}\" is preferred", impl.device_choice);
   return impl.device_choice.c_str();
 }
 
@@ -394,15 +394,15 @@ void watch_presentation(ScreenImpl& impl, const ScreenOptions& options, const st
   const std::string key = present_stall_key(properties.deviceName, properties.driverVersion);
   if (stalled == key) {
     impl.channel->warn(
-        "présentation : sans retour de présentation, il a figé la fenêtre avec {} (retirer {} pour "
-        "réessayer)",
+        "presentation: without presentation feedback, it froze the window with {} (remove {} to "
+        "try again)",
         key, core::to_utf8(file.filename()));
   } else if (!stalled.empty()) {
     std::error_code error;
     std::filesystem::remove(file, error);
     impl.channel->info(
-        "présentation : carte ou pilote changés depuis le blocage ({} → {}), retour de présentation retenté "
-        "au prochain lancement",
+        "presentation: card or driver changed since the freeze ({} → {}), presentation feedback retried "
+        "at next launch",
         stalled, key);
   }
   if (impl.present_level != PresentLevel::Open)
@@ -415,7 +415,7 @@ void override_swapchain_depth(pl_vulkan_swapchain_params& sw_params, spdlog::log
     if (const std::string_view depth(setting); depth == "2" || depth == "3") {
       sw_params.swapchain_depth = depth == "3" ? 3 : 2;
       sw_params.min_images = std::max(sw_params.min_images, 4);
-      log.info("banc swapchain : profondeur {}, {} images minimum", sw_params.swapchain_depth,
+      log.info("swapchain bench: depth {}, {} images minimum", sw_params.swapchain_depth,
                sw_params.min_images);
     }
   }
@@ -482,7 +482,7 @@ void log_gpu_profile(spdlog::logger& channel, std::string_view what,
   };
   const std::uint32_t median = at(0.5);
   const std::uint32_t p95 = at(0.95);
-  channel.info("profil GPU · {} : médiane {:.2f} ms, p95 {:.2f} ms ({} images, centiles sur {})", what,
+  channel.info("GPU profile · {}: median {:.2f} ms, p95 {:.2f} ms ({} frames, percentiles over {})", what,
                median / 1000.0, p95 / 1000.0, samples.seen(), kept.size());
 }
 
@@ -522,7 +522,7 @@ PlaceboScreen::Impl::~Impl() {
   // staying without a window forever; the log says why.
   const CloseWatch stuck(kCloseLimit, [] {
     exit_stuck(
-        std::format("fermeture de l'écran bloquée depuis {} s, le GPU ne répond plus", kCloseLimit.count()));
+        std::format("screen closing blocked for {} s, the GPU no longer answers", kCloseLimit.count()));
   });
   // The write watcher waits on a device semaphore: stopped before everything else, whatever the path that
   // closes the screen (early exit, exception), never after pl_vulkan_destroy.
@@ -533,22 +533,22 @@ PlaceboScreen::Impl::~Impl() {
     if (tex != nullptr) pl_tex_destroy(vk->gpu, &tex);
   if (composed != nullptr) pl_tex_destroy(vk->gpu, &composed);
   share.reset();  // before the device it lends
-  log_gpu_profile(*channel, "grade HDR", grade_gpu_us);
+  log_gpu_profile(*channel, "HDR grade", grade_gpu_us);
   for (const PassTime& pass : grade_passes)
-    channel->info("profil GPU · grade HDR · {} : moyenne {:.3f} ms ({} passes)", pass.what,
+    channel->info("GPU profile · HDR grade · {}: mean {:.3f} ms ({} passes)", pass.what,
                   static_cast<double>(pass.ns) / 1e6 / static_cast<double>(pass.count), pass.count);
   log_gpu_profile(*channel, "Anime4K", anime4k_gpu_us);
   if (resizes > 0 || recreations > 1 || slow_presents > 0)
     channel->info(
-        "swapchain : {} redimensionnements ({} à taille égale, suboptimale), {:.1f} ms en moyenne, {:.1f} ms "
-        "au plus ; {} créations en tout ; {} présentations de plus de {} ms",
+        "swapchain: {} resizes ({} at the same size, suboptimal), {:.1f} ms on average, {:.1f} ms "
+        "at most; {} creations in all; {} presentations over {} ms",
         resizes, suboptimal_rebuilds, static_cast<double>(resize_total_us) / 1000.0 / std::max(resizes, 1),
         static_cast<double>(resize_max_us) / 1000.0, recreations, slow_presents, kSlowPresentUs / 1000);
   if (recompositions + reuses > 0)
-    channel->info("composition gardée : {} recompositions, {} recopies sans recomposition", recompositions,
+    channel->info("kept composition: {} recompositions, {} copies without recomposition", recompositions,
                   reuses);
   if (film_grain && film_grain->applied() + film_grain->failed() > 0)
-    channel->info("grain AV1 : {} images grainées à l'affichage, {} échecs", film_grain->applied(),
+    channel->info("AV1 grain: {} frames grained at display, {} failures", film_grain->applied(),
                   film_grain->failed());
   ui.reset();
   grade.reset();
@@ -570,9 +570,9 @@ PlaceboScreen::Impl::~Impl() {
   if (window != nullptr) SDL_DestroyWindow(window);
   // The surface's destruction goes to the compositor before the process hands over to SDL_Quit.
   SDL_PumpEvents();
-  channel->info("fermeture : {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(
-                                         std::chrono::steady_clock::now() - closing_since)
-                                         .count());
+  channel->info("closing: {} ms", std::chrono::duration_cast<std::chrono::milliseconds>(
+                                      std::chrono::steady_clock::now() - closing_since)
+                                      .count());
 }
 
 // --- Opening ---
@@ -608,7 +608,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
 #endif
   impl->window = SDL_CreateWindow(options.title.c_str(), options.width, options.height, flags);
   if (impl->window == nullptr) {
-    return refuse(RefusalCode::LibraryUnavailable, std::format("SDL_CreateWindow : {}", SDL_GetError()));
+    return refuse(RefusalCode::LibraryUnavailable, std::format("SDL_CreateWindow: {}", SDL_GetError()));
   }
   impl->fullscreen = options.fullscreen && !options.offscreen;
   impl->offscreen = options.offscreen;
@@ -631,7 +631,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   const char* const* sdl_extensions = SDL_Vulkan_GetInstanceExtensions(&count);
   if (sdl_extensions == nullptr) {
     return refuse(RefusalCode::LibraryUnavailable,
-                  std::format("SDL_Vulkan_GetInstanceExtensions : {}", SDL_GetError()));
+                  std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
   }
 #if defined(__linux__)
   // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
@@ -646,17 +646,17 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
       reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
   if (get_proc_addr == nullptr) {
     return refuse(RefusalCode::LibraryUnavailable,
-                  std::format("SDL_Vulkan_GetVkGetInstanceProcAddr : {}", SDL_GetError()));
+                  std::format("SDL_Vulkan_GetVkGetInstanceProcAddr: {}", SDL_GetError()));
   }
   pl_vk_inst_params inst_params{};
   inst_params.get_proc_addr = get_proc_addr;
   inst_params.extensions = sdl_extensions;
   inst_params.num_extensions = static_cast<int>(count);
   impl->inst = pl_vk_inst_create(impl->log, &inst_params);
-  if (impl->inst == nullptr) return refuse(RefusalCode::LibraryUnavailable, "pl_vk_inst_create a échoué");
+  if (impl->inst == nullptr) return refuse(RefusalCode::LibraryUnavailable, "pl_vk_inst_create failed");
   if (!SDL_Vulkan_CreateSurface(impl->window, impl->inst->instance, nullptr, &impl->surface)) {
     return refuse(RefusalCode::LibraryUnavailable,
-                  std::format("SDL_Vulkan_CreateSurface : {}", SDL_GetError()));
+                  std::format("SDL_Vulkan_CreateSurface: {}", SDL_GetError()));
   }
 
   pl_vulkan_params vk_params = pl_vulkan_default_params;
@@ -681,24 +681,23 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   impl->vk = pl_vulkan_create(impl->log, &vk_params);
   if (impl->vk == nullptr && vk_params.device_name != nullptr) {
     // The chosen card is no longer there (eGPU unplugged, driver changed): libplacebo chooses.
-    impl->channel->warn("carte « {} » introuvable : choix automatique", vk_params.device_name);
+    impl->channel->warn("card \"{}\" not found: automatic choice", vk_params.device_name);
     vk_params.device_name = nullptr;
     impl->vk = pl_vulkan_create(impl->log, &vk_params);
   }
-  if (impl->vk == nullptr)
-    return refuse(RefusalCode::DeviceMismatch, "pl_vulkan_create : aucun appareil ne convient");
+  if (impl->vk == nullptr) return refuse(RefusalCode::DeviceMismatch, "pl_vulkan_create: no suitable device");
   const pl_gpu gpu = impl->vk->gpu;
   if (auto share = VulkanShare::create(impl->inst, impl->vk)) {
     impl->share = std::move(*share);
   } else {
-    impl->channel->info("appareil Vulkan non partagé avec FFmpeg : {} ; ses images passeront par l'hôte",
+    impl->channel->info("Vulkan device not shared with FFmpeg: {}; its frames will go through the host",
                         share.error().detail);
   }
   if ((gpu->export_caps.tex & kRingHandle) == 0 || (gpu->export_caps.sync & kRingHandle) == 0) {
     // Without export, the CUDA backend cannot import the ring; the Vulkan backend does without. The handle is
     // the system's (kRingHandle): under Windows, an NT HANDLE, never a descriptor.
-    impl->channel->info("l'appareil n'exporte pas ses images ni ses sémaphores ({}) : ring sans poignées",
-                        kRingHandle == PL_HANDLE_FD ? "fd" : "HANDLE NT");
+    impl->channel->info("the device exports neither its images nor its semaphores ({}): ring without handles",
+                        kRingHandle == PL_HANDLE_FD ? "fd" : "NT HANDLE");
   }
 
   // The presentation feedback level (present_level.h): with --present=open, the ordinary swapchain.
@@ -714,7 +713,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   const pl_vulkan_swapchain_params sw_params = swapchain_params(*impl, options.swap_mode, present);
   impl->swapchain = pl_vulkan_create_swapchain(impl->vk, &sw_params);
   if (impl->swapchain == nullptr)
-    return refuse(RefusalCode::LibraryUnavailable, "pl_vulkan_create_swapchain a échoué");
+    return refuse(RefusalCode::LibraryUnavailable, "pl_vulkan_create_swapchain failed");
   if (impl->present_level != PresentLevel::Open)
     impl->feedback = std::make_unique<PresentFeedback>(impl->vk, impl->present_level, impl->present_caps,
                                                        impl->channel, std::move(wayland));
@@ -729,12 +728,12 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   watch_presentation(*impl, options, stalled);
   const QueueRef engines = description.compute;
   if (description.lock_queue == nullptr) {
-    impl->channel->info("moteurs sur leur propre file (famille {}, file {}), à côté de l'affichage",
+    impl->channel->info("engines on their own queue (family {}, queue {}), beside the display",
                         engines.family, engines.index);
   } else {
     impl->channel->warn(
-        "moteurs sur la file de l'affichage (famille {}) : l'appareil n'en a pas d'autre, chaque "
-        "passe des moteurs retarde l'image affichée",
+        "engines on the display queue (family {}): the device has no other one, each "
+        "engine pass delays the displayed frame",
         engines.family);
   }
   auto osd = OsdText::create();
@@ -745,12 +744,12 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   if (auto grade = render::Grade::create(gpu)) {
     impl->grade.emplace(std::move(*grade));
   } else {
-    impl->channel->warn("grade HDR indisponible : {}", grade.error().detail);
+    impl->channel->warn("HDR grade unavailable: {}", grade.error().detail);
   }
   if (auto sharpen = render::Sharpen::create(gpu)) {
     impl->sharpen.emplace(std::move(*sharpen));
   } else {
-    impl->channel->warn("netteté indisponible : {}", sharpen.error().detail);
+    impl->channel->warn("sharpening unavailable: {}", sharpen.error().detail);
   }
   impl->source = pl_color_space_bt709;
 #ifdef _WIN32

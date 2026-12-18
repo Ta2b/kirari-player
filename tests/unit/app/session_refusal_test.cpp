@@ -32,7 +32,7 @@ TEST_CASE("Un refus fatal d'un thread arrête la lecture et s'affiche", "[app][s
       StageRefusal{.stage = "gpu", .refusal = {RefusalCode::ThreadFailed, "boum"}, .fatal = true});
   CHECK(rig.session.finished());
   REQUIRE(rig.session.refusals().size() == 1);
-  CHECK(rig.session.refusals()[0] == "gpu : ThreadFailed boum");
+  CHECK(rig.session.refusals()[0] == "gpu: ThreadFailed boum");
 }
 
 TEST_CASE("Un refus fatal est un échec, pas une fin d'épisode ; un refus non fatal ne l'est pas",
@@ -48,7 +48,7 @@ TEST_CASE("Un refus fatal est un échec, pas une fin d'épisode ; un refus non f
   CHECK(rig.session.finished());
   REQUIRE(rig.session.failure().has_value());
   CHECK(rig.session.failure()->code == RefusalCode::DecodeFailed);  // the first, the cause
-  CHECK(rig.session.failure()->detail == "source : lecture");
+  CHECK(rig.session.failure()->detail == "source: lecture");
 }
 
 TEST_CASE("Le fil des sous-titres tombé coupe les sous-titres, pas la vidéo (B31-14)", "[app][session]") {
@@ -85,7 +85,7 @@ TEST_CASE("Une fin de flux après abandon de lecture est un échec, pas une fin 
   rig.session.handle(StreamEnded{.epoch = rig.session.epoch()});
   REQUIRE(rig.session.failure().has_value());
   CHECK(rig.session.failure()->code == RefusalCode::DecodeFailed);
-  CHECK(rig.session.failure()->detail == "source : lecture d'un paquet, après 6 essais");
+  CHECK(rig.session.failure()->detail == "source: lecture d'un paquet, après 6 essais");
 }
 
 TEST_CASE("Une vraie fin de flux reste une fin d'épisode", "[app][session]") {

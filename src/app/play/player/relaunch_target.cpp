@@ -57,7 +57,7 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
                                                    const RelaunchTarget& target) {
   const std::string file = core::to_utf8(target.file);
   if (file.find_first_of("\n\r") != std::string::npos)
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "relance : chemin à saut de ligne"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "restart: path with a line break"});
   const std::string start = target.start_us ? std::format("start_us={}\n", *target.start_us) : std::string();
   return core::write_text_atomically(
       store, std::format("file={}\n{}paused={}\nreason={}\nwritten_s={}\n", file, start,
@@ -117,7 +117,7 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                                                             .reason = reason,
                                                             .written_s = core::unix_now_s()});
         !written)
-      log_channel("app")->warn("relance : {} ; le lancement est rejoué tel quel, la position est perdue",
+      log_channel("app")->warn("restart: {}; the launch is replayed as is, the position is lost",
                                written.error().detail);
   }
   *paths.relaunch = true;
@@ -135,13 +135,14 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
   const std::filesystem::path store = relaunch_target_file(paths.data);
   if (options.relaunched == RelaunchedFor::None) {
     std::error_code error;
-    if (std::filesystem::remove(store, error)) log_channel("app")->info("relance : fichier resté retiré");
+    if (std::filesystem::remove(store, error)) log_channel("app")->info("restart: file still removed");
     return std::nullopt;
   }
   std::optional<RelaunchTarget> target = take_relaunch_target(store, now_s);
   if (!target) return std::nullopt;
-  log_channel("app")->info("relance : {} à {}", core::to_utf8(target->file.filename()),
-                           target->start_us ? format_position(*target->start_us) : std::string("sa reprise"));
+  log_channel("app")->info(
+      "restart: {} at {}", core::to_utf8(target->file.filename()),
+      target->start_us ? format_position(*target->start_us) : std::string("its resume point"));
   options.file = target->file;
   return target;
 }
@@ -152,8 +153,8 @@ void set_stuck_relaunch(void (*relaunch)()) {
 
 void exit_chain_stuck() {
   exit_stuck(
-      "fermeture de la chaîne bloquée depuis 60 s (GPU muet, ou fichier sur un disque ou un partage "
-      "qui ne répond plus)");
+      "closing the chain blocked for 60 s (silent GPU, or file on a disk or share "
+      "that no longer answers)");
 }
 
 void exit_stuck(std::string_view why) {
@@ -161,7 +162,7 @@ void exit_stuck(std::string_view why) {
   const bool relaunch = relaunch_asked().load(std::memory_order_acquire);
   // The cause comes from the caller: a stuck teardown can also be a file read on a silent network share, not
   // only the GPU.
-  log->error("{} : le lecteur sort sans l'attendre{}", why, relaunch ? " et se relance" : "");
+  log->error("{}: the player exits without waiting for it{}", why, relaunch ? " and restarts" : "");
   log->flush();
   if (void (*const again)() = stuck_relaunch().load(std::memory_order_acquire); relaunch && again != nullptr)
     again();  // POSIX: execv replaces the process; Windows: the new player starts, this one exits

@@ -148,7 +148,7 @@ void DiscordPresence::run(const std::stop_token& stop) {
     if (!discord.is_open() && wanted && (!tried || now - *tried >= kRejoinEvery)) {
       tried = now;
       if (auto opened = discord.open(kDiscordClientId, places); opened) {
-        log->info("Discord rejoint : l'activité y est montrée");
+        log->info("Discord joined: the activity is shown there");
         asked = true;
       } else {
         log->debug("{}", opened.error().detail);
@@ -157,7 +157,7 @@ void DiscordPresence::run(const std::stop_token& stop) {
     if (!discord.is_open() || !asked) continue;
     if (auto answer = discord.command(discord_activity_command(wanted, process_id(), std::to_string(++sent)));
         !answer) {
-      log->info("{} ; nouvel essai dans {} s", answer.error().detail, kRejoinEvery.count());
+      log->info("{}; retrying in {} s", answer.error().detail, kRejoinEvery.count());
       continue;
     }
     const std::scoped_lock lock(mutex_);

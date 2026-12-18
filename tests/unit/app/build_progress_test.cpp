@@ -42,7 +42,7 @@ TEST_CASE("Le décompte part de la durée attendue puis suit la vitesse observé
   CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(80.0, 1e-6));  // without steps: by time
   CHECK(progress.remaining_seconds(150 * kS) == 0.0);
   // The steps say 50% at 20 s: twice as fast as planned. Weighted total 0.5 × 100 + 0.5 × 40.
-  progress.marker(0.50F, "noyaux : 18 / 37");
+  progress.marker(0.50F, "kernels: 18 / 37");
   CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(50.0, 1e-4));
   // A slow step that stalls pushes the estimate back up, like a file copy.
   CHECK(progress.remaining_seconds(60 * kS) > progress.remaining_seconds(20 * kS) - 40.0);
@@ -52,13 +52,13 @@ TEST_CASE("Le décompte part de la durée attendue puis suit la vitesse observé
 
 TEST_CASE("Les étapes du constructeur Vulkan font suivre la barre et le décompte", "[app][build]") {
   BuildProgress progress(60.0, 0);
-  progress.marker(0.40F, "noyaux : 12 / 37");
+  progress.marker(0.40F, "kernels: 12 / 37");
   CHECK(progress.stepped());
   // 150 real seconds against 60 expected: at twice the planned time, the bar still shows the step.
   CHECK_THAT(progress.fraction(120 * kS), WithinAbs(0.40, 1e-6));
   CHECK(progress.remaining_seconds(120 * kS) > 0.0);
-  CHECK(build_stage_text("noyaux : 12 / 37") == "Measuring kernels");
-  CHECK(build_stage_text("porte : 2 / 3") == "Checking quality");
+  CHECK(build_stage_text("kernels: 12 / 37") == "Measuring kernels");
+  CHECK(build_stage_text("gate: 2 / 3") == "Checking quality");
 }
 
 TEST_CASE("Sans étapes du constructeur, seuls les repères du début et de la fin servent de plancher",

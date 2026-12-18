@@ -35,7 +35,7 @@ namespace {
 // --- Audio subsystem ---
 
 std::unexpected<Refusal> refuse_sdl(std::string_view call) {
-  return refuse(RefusalCode::AudioDeviceUnavailable, std::format("{} : {}", call, SDL_GetError()));
+  return refuse(RefusalCode::AudioDeviceUnavailable, std::format("{}: {}", call, SDL_GetError()));
 }
 
 // SDL's audio subsystem; SDL counts the initializations itself.
@@ -235,7 +235,7 @@ std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
     if (auto opened = open_stream(device_id); !opened) unavailable = opened.error();
   }
   if (unavailable) {
-    log->warn("sortie audio indisponible au lancement ({}) : file dormante, réessai à intervalles réguliers",
+    log->warn("audio output unavailable at startup ({}): queue idle, retried at regular intervals",
               unavailable->detail);
   }
   watching_ = SDL_AddEventWatch(&on_event, this);
@@ -257,7 +257,7 @@ std::expected<void, Refusal> SdlSink::open_stream(SDL_AudioDeviceID device_id) {
   if (!postmix_) {
     // Without a postmix callback: SDL's gain, hard clipping beyond 1.
     SDL_SetAudioStreamGain(stream_, gain_.load());
-    make_logger()->warn("SDL_SetAudioPostmixCallback : {} (gain sans limiteur ni rampe)", SDL_GetError());
+    make_logger()->warn("SDL_SetAudioPostmixCallback: {} (gain without limiter or ramp)", SDL_GetError());
   }
   if (ratio_ != 1.0) SDL_SetAudioStreamFrequencyRatio(stream_, static_cast<float>(ratio_));
   return {};
@@ -316,11 +316,11 @@ std::expected<void, Refusal> SdlSink::reopen_default() {
 // The sound is on the default output because the chosen device had disappeared; it comes back.
 std::expected<void, Refusal> SdlSink::reopen_chosen() {
   if (request_.device.empty() || !on_default_ || stream_ == nullptr) {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "pas d'appareil choisi à rouvrir"});
+    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no chosen device to reopen"});
   }
   const auto found = resolve_device(playback_devices(), request_.device);
   if (!found || found->name != request_.device) {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "appareil choisi absent"});
+    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "chosen device missing"});
   }
   return reopen(found->id);
 }
@@ -329,11 +329,11 @@ std::expected<void, Refusal> SdlSink::reopen_chosen() {
 
 std::expected<void, Refusal> SdlSink::put(std::span<const float> samples) {
   if (samples.empty()) return {};
-  if (stream_ == nullptr) return refuse(RefusalCode::AudioDeviceUnavailable, "file audio dormante");
+  if (stream_ == nullptr) return refuse(RefusalCode::AudioDeviceUnavailable, "audio queue idle");
   const auto channels = static_cast<std::size_t>(format_.channels);
   if (samples.size() % channels != 0 || samples.size_bytes() > static_cast<std::size_t>(INT_MAX)) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("{} échantillons pour {} canaux", samples.size(), channels));
+                  std::format("{} samples for {} channels", samples.size(), channels));
   }
   SDL_LockAudioStream(stream_);
   const bool queued = SDL_PutAudioStreamData(stream_, samples.data(), static_cast<int>(samples.size_bytes()));
@@ -398,7 +398,7 @@ void SdlSink::notify_demand() const {
     demand_(DeviceReading{.consumed_frames = consumed_locked(), .host_us = host_now_us()});
   } catch (...) {
     // No exception goes up into SDL's thread; the next reading will replace this one.
-    SDL_LogWarn(SDL_LOG_CATEGORY_AUDIO, "kirari : mesure de la file audio perdue");
+    SDL_LogWarn(SDL_LOG_CATEGORY_AUDIO, "kirari: audio queue measurement lost");
   }
 }
 

@@ -105,7 +105,7 @@ std::string take_gpu_range_text() {
   const std::scoped_lock lock(r.mutex);
   if (!r.any) return {};
   r.any = false;
-  return std::format("GPU : horloge {} à {} MHz, température {} à {} °C",  // i18n-ok: log
+  return std::format("GPU: clock {} to {} MHz, temperature {} to {} °C",  // i18n-ok: log
                      r.min_mhz, r.max_mhz, r.min_c, r.max_c);
 }
 

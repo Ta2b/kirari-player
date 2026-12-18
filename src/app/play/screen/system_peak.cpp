@@ -139,7 +139,7 @@ std::optional<double> dxgi_peak(HMONITOR monitor, double* full_frame_nits) {
   factory->Release();
   if (best && full_frame_nits != nullptr && full_frame > 0.0) *full_frame_nits = full_frame;
   if (best)
-    tell_peak(std::format("pic du système (DXGI MaxLuminance) : {:.0f} nits, plein champ {:.0f} nits", *best,
+    tell_peak(std::format("system peak (DXGI MaxLuminance): {:.0f} nits, full field {:.0f} nits", *best,
                           full_frame));
   return best;
 }
@@ -162,8 +162,8 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
   if (!output) {
     // Only KDE keeps a readable calibrated peak; elsewhere, SDL's headroom assumes a white of 203 nits.
     tell_peak(
-        std::format("pic du système : aucune sortie {} dans ~/.config/kwinoutputconfig.json (KDE "
-                    "seulement) : pic = marge de SDL × 203 nits",
+        std::format("system peak: no output {} in ~/.config/kwinoutputconfig.json (KDE "
+                    "only): peak = SDL headroom × 203 nits",
                     port));
     return std::nullopt;
   }
@@ -173,15 +173,15 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
   if (output->peak_override) {
     const render::DisplayModel model{.panel_peak_nits = *output->peak_override, .reference_nits = reference};
     tell_peak(
-        std::format("pic du système (KDE, {}) : {:.0f} nits affichés, blanc {:.0f} : {:.0f} nits du contenu",
+        std::format("system peak (KDE, {}): {:.0f} nits displayed, white {:.0f}: {:.0f} nits from content",
                     port, *output->peak_override, reference, model.content_peak_nits()));
     return model.content_peak_nits();
   }
   if (output->reference && headroom > 1.0) {
     const render::DisplayModel model{.panel_peak_nits = headroom * reference, .reference_nits = reference};
     tell_peak(
-        std::format("pic du système (KDE, {}) : marge {:.2f} × blanc {:.0f} = {:.0f} nits affichés, {:.0f} "
-                    "nits du contenu",
+        std::format("system peak (KDE, {}): headroom {:.2f} × white {:.0f} = {:.0f} nits displayed, {:.0f} "
+                    "nits from content",
                     port, headroom, reference, model.panel_peak_nits, model.content_peak_nits()));
     return model.content_peak_nits();
   }

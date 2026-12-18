@@ -49,7 +49,7 @@ bool fill_shelves(std::span<const PackSize> sizes, std::span<const std::size_t> 
 
 std::expected<Packing, Refusal> pack(std::span<const PackSize> sizes, int max_side) {
   if (max_side < 1 || max_side > kMaxSideLimit) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("atlas : côté maximal {}", max_side));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("atlas: largest side {}", max_side));
   }
   Packing packing;
   packing.positions.resize(sizes.size());
@@ -61,11 +61,11 @@ std::expected<Packing, Refusal> pack(std::span<const PackSize> sizes, int max_si
     const PackSize size = sizes[i];
     if (size.width < 1 || size.height < 1) {
       return refuse(RefusalCode::FieldOutOfRange,
-                    std::format("atlas : rectangle {} de {}×{}", i, size.width, size.height));
+                    std::format("atlas: rectangle {} of {}×{}", i, size.width, size.height));
     }
     if (size.width > max_side || size.height > max_side) {
       return refuse(RefusalCode::SubtitleAtlasFull,
-                    std::format("atlas : rectangle {}×{} au-delà de {}", size.width, size.height, max_side));
+                    std::format("atlas: rectangle {}×{} beyond {}", size.width, size.height, max_side));
     }
     widest = std::max(widest, size.width);
     area +=
@@ -86,7 +86,7 @@ std::expected<Packing, Refusal> pack(std::span<const PackSize> sizes, int max_si
   while (!fill_shelves(sizes, order, width, max_side, packing)) {
     if (width == max_side) {
       return refuse(RefusalCode::SubtitleAtlasFull,
-                    std::format("atlas : {} rectangles au-delà de {}×{}", sizes.size(), max_side, max_side));
+                    std::format("atlas: {} rectangles beyond {}×{}", sizes.size(), max_side, max_side));
     }
     width = std::min(width * 2, max_side);
   }

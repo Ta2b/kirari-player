@@ -52,7 +52,7 @@ void write_cache(pl_cache cache, const std::filesystem::path& file, spdlog::logg
   };
   if (pl_cache_save_ex(cache, append, &bytes) <= 0 || bytes.empty()) return;
   if (auto written = core::write_atomic(file, bytes); !written)
-    channel.warn("cache des shaders non écrit : {}", written.error().detail);
+    channel.warn("shader cache not written: {}", written.error().detail);
 }
 
 // The cache is also kept during the session: kept only at a normal closing, an abrupt stop (crash,
@@ -77,8 +77,7 @@ void PlaceboScreen::Impl::open_shader_cache(const std::filesystem::path& file) {
   const std::uintmax_t on_disk = std::filesystem::file_size(file, error);
   if (!error && on_disk > params.max_total_size) {
     // Never written by us at this size: damaged or from elsewhere, it is not read into memory.
-    impl.channel->warn("cache des shaders : {} Mo sur le disque, plus que le plafond, ignoré",
-                       on_disk >> 20u);
+    impl.channel->warn("shader cache: {} MB on disk, more than the ceiling, ignored", on_disk >> 20u);
   } else if (std::ifstream in(file, std::ios::binary); !error && in) {
     // In a single block, at the file's size: up to 64 MB on the path of the window's opening.
     std::vector<char> bytes(static_cast<std::size_t>(on_disk));
@@ -86,7 +85,7 @@ void PlaceboScreen::Impl::open_shader_cache(const std::filesystem::path& file) {
     bytes.resize(static_cast<std::size_t>(in.gcount()));
     const int loaded =
         pl_cache_load(impl.shader_cache, reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
-    impl.channel->info("cache des shaders : {} objets relus ({} Ko)", std::max(loaded, 0),
+    impl.channel->info("shader cache: {} objects read back ({} KB)", std::max(loaded, 0),
                        bytes.size() >> 10U);
   }
   impl.shader_cache_saved = pl_cache_signature(impl.shader_cache);

@@ -216,7 +216,7 @@ std::expected<kernels::RgbImage, Refusal> run_for_verdict(gpu::Backend& backend,
                                                           int out_height, gpu::TensorType type) {
   gpu::KernelOps* ops = backend.kernels();
   if (ops == nullptr)
-    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict : pas de KernelOps"});
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: no KernelOps"});
   backend.use_lane(gpu::Lane::Upscale);
   auto in = backend.alloc_tensor(type, gpu::Shape{.dims = {1, 3, input.height(), input.width()}});
   if (!in) return std::unexpected(std::move(in.error()));

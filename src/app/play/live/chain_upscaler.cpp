@@ -34,14 +34,12 @@ bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings) {
   const int height = p.video.height;
   const bool upscales = span_runs(settings, height);
   if (settings.upscale && !upscales)
-    log_channel("app")->info("restaurer les traits coupé : source {}p gardée telle quelle, sans SPAN",
-                             height);
+    log_channel("app")->info("restore cut lines: source {}p kept as is, without SPAN", height);
   c.anime4k = anime4k_choice(settings.model, upscales, height, c.work.height);
   const bool span = upscales && !anime4k_size(settings.model);
   if (!span) c.span_list = span_menu_list(p, settings);
   if (auto shaders = p.screen.set_anime4k(c.anime4k); !shaders) {
-    log_channel("app")->warn("Anime4K refusé ({}) : image de travail sans agrandissement",
-                             shaders.error().detail);
+    log_channel("app")->warn("Anime4K refused ({}): work frame without upscaling", shaders.error().detail);
     // Like a refused SPAN, a notice on screen and "Retry" in the panel, not a log line alone (the frame stays
     // at the work size).
     c.stage_notes.push_back({.stage = ChainStage::Upscale,

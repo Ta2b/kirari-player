@@ -103,9 +103,8 @@ std::optional<NvVrr> nvapi_vrr(SDL_Window* window) {
   Seen& here = seen[name];
   if ((info.flags & kNvVrrInMode) != 0) here.in_mode = true;
   if (std::exchange(here.last_flags, info.flags) != info.flags)
-    log_channel("app")->info("NVAPI VRR {} : drapeaux {:#x}, réservés {:#x} {:#x} {:#x} {:#x}", name,
-                             info.flags, info.reserved[0], info.reserved[1], info.reserved[2],
-                             info.reserved[3]);
+    log_channel("app")->info("NVAPI VRR {}: flags {:#x}, reserved {:#x} {:#x} {:#x} {:#x}", name, info.flags,
+                             info.reserved[0], info.reserved[1], info.reserved[2], info.reserved[3]);
   return NvVrr{.enabled = (info.flags & kNvVrrEnabled) != 0, .armed = nv_vrr_armed(info.flags, here.in_mode)};
 }
 

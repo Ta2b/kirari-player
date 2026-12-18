@@ -36,12 +36,12 @@ void follow_screenshots(Player& p, Chain& chain) {
   for (auto& done : p.screenshots.finished()) {
     Controls& controls = chain.ui.controls();
     if (done) {
-      log_channel("app")->info("capture d'écran : {}", core::to_utf8(done->filename()));
+      log_channel("app")->info("screenshot: {}", core::to_utf8(done->filename()));
       controls.notify(
           i18n::ui_tr_format("Screenshot saved in {}", core::to_utf8(done->parent_path().filename())),
           host_now_us());
     } else {
-      log_channel("app")->warn("capture d'écran : {}", done.error().detail);
+      log_channel("app")->warn("screenshot: {}", done.error().detail);
       controls.notify(i18n::ui_tr("Screenshot failed (see the log)"), host_now_us());
     }
   }

@@ -218,7 +218,7 @@ TEST_CASE("Bout en bout : l'assistant se parcourt au clavier, « q » ne le ferm
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(run.output.find("assistant : ") != std::string::npos);
-  CHECK(run.output.find("moteurs choisis : Vulkan") != std::string::npos);
+  CHECK(run.output.find("engines chosen: Vulkan") != std::string::npos);
   CHECK(run.output.find("calibration de la machine") == std::string::npos);
   CHECK(slurp(dir / "reglages" / "settings.toml").find("first_run_done = true") != std::string::npos);
   CHECK(slurp(dir / "reglages" / "play.toml").find("preset = 'auto'") != std::string::npos);

@@ -91,7 +91,7 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
   read.body =
       "ivec2 kirari_p = ivec2(gl_GlobalInvocationID.xy);\n"
       "color = texelFetch(kirari_dim_src, kirari_p, 0);\n";
-  read.description = "flashs : lecture";
+  read.description = "flashes: read";
   read.input = PL_SHADER_SIG_NONE;
   read.output = PL_SHADER_SIG_COLOR;
   read.descriptors = &source;
@@ -127,7 +127,7 @@ pl_hook_res FlashDimHook::apply(const pl_hook_params& params) {
   pl_custom_shader gain{};
   gain.header = kGain;
   gain.body = gain_body.c_str();
-  gain.description = "flashs : atténuation";
+  gain.description = "flashes: dimming";
   gain.input = PL_SHADER_SIG_COLOR;
   gain.output = PL_SHADER_SIG_COLOR;
   gain.variables = vars.data();

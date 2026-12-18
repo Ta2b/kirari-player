@@ -70,20 +70,20 @@ PresentFeedback::PresentFeedback(pl_vulkan vk, PresentLevel level, const Present
   if (caps_.calibrated) load(api_->calibrated, "vkGetCalibratedTimestampsKHR");
   const bool timing = level_ == PresentLevel::Timing || level_ == PresentLevel::TimingAbsolute;
   if (timing && (api_->queue_size == nullptr || api_->past == nullptr || api_->domains == nullptr))
-    fall_back("fonctions de present timing absentes");
+    fall_back("present timing functions missing");
   // The first visible pixel if the surface timestamps it, otherwise the first pixel out.
   stage_ = (caps_.present_stages & VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT) != 0
                ? VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_VISIBLE_BIT_EXT
                : VK_PRESENT_STAGE_IMAGE_FIRST_PIXEL_OUT_BIT_EXT;
   if (timing_level(level_) && (caps_.present_stages & stage_) == 0)
-    fall_back("la surface ne date ni le premier pixel visible ni sorti");
+    fall_back("the surface dates neither the first visible pixel nor the output");
 #endif
 }
 
 PresentFeedback::~PresentFeedback() {
   channel_->info(
-      "présentation : niveau {}, {} présentées, {} revenues ({} écartées), {} perdues, {} sans demande de "
-      "date, {} file pleine ; {:.3f} Hz mesurés, latence de sortie {} µs",
+      "presentation: level {}, {} presented, {} returned ({} set aside), {} lost, {} without a date "
+      "request, {} queue full; {:.3f} Hz measured, output latency {} µs",
       name(level_), ledger_.issued(), ledger_.returned(), discarded_, ledger_.lost(), ledger_.untimed(),
       queue_full_, clock_.hz(), clock_.output_latency_us());
 }
@@ -147,13 +147,13 @@ const pl_vulkan_present* PresentFeedback::prepare(pl_swapchain swapchain, std::i
 void PresentFeedback::fall_back(std::string_view why) {
   level_ = fallback_level(wayland_ != nullptr, caps_);
   ledger_.forget();
-  channel_->warn("présentation : {}, niveau {}", why, name(level_));
+  channel_->warn("presentation: {}, level {}", why, name(level_));
 }
 
 // Present timing that returns nothing (NVIDIA 615 under KDE Wayland: 0 frames returned) falls back.
 void PresentFeedback::drop_if_silent() {
   if (timing_level(level_) && feedback_silent(ledger_.issued(), ledger_.returned()))
-    fall_back(std::format("aucun retour après {} présentations", ledger_.issued()));
+    fall_back(std::format("no feedback after {} presentations", ledger_.issued()));
 }
 
 // At the Timing level, the time is only requested with a calibrated time domain, and never beyond the slots
@@ -191,12 +191,12 @@ void PresentFeedback::new_swapchain(VkSwapchainKHR swapchain, std::int64_t now_u
 #ifdef KIRARI_PRESENT_FEEDBACK
   if (level_ != PresentLevel::Timing && level_ != PresentLevel::TimingAbsolute) return;
   if (const VkResult r = api_->queue_size(vk_->device, swapchain, kQueueSize); r != VK_SUCCESS) {
-    fall_back(std::format("vkSetSwapchainPresentTimingQueueSizeEXT a échoué ({})", static_cast<int>(r)));
+    fall_back(std::format("vkSetSwapchainPresentTimingQueueSizeEXT failed ({})", static_cast<int>(r)));
     return;
   }
   read_properties(swapchain);
   choose_domain(swapchain);
-  if (!domain_.known() && !local_domain_) fall_back("aucun domaine de temps lisible");
+  if (!domain_.known() && !local_domain_) fall_back("no readable time domain");
 #else
   (void)swapchain;
 #endif
@@ -211,7 +211,7 @@ void PresentFeedback::read_properties(VkSwapchainKHR swapchain) {
   if (r != VK_SUCCESS) return;  // VK_NOT_READY: not known yet, read again at the next counter
   properties_counter_ = counter;
   if (props.refreshDuration != refresh_duration_ || props.refreshInterval != refresh_interval_) {
-    channel_->info("présentation : rafraîchissement {} ns, intervalle {}", props.refreshDuration,
+    channel_->info("presentation: refresh {} ns, interval {}", props.refreshDuration,
                    props.refreshInterval == UINT64_MAX ? std::string("variable")
                                                        : std::to_string(props.refreshInterval) + " ns");
   }
@@ -318,7 +318,7 @@ std::int64_t PresentFeedback::host_us_of(VkTimeDomainKHR domain, std::uint64_t t
   if (host.kind == VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR) return static_cast<std::int64_t>(time / 1000);
   if (!host_ticks_) {
     host_ticks_ = host_stamp_in_ticks(time, host.ticks_per_second, now_us);
-    channel_->info("présentation : dates du compteur de performance en {}", *host_ticks_ ? "tics" : "ns");
+    channel_->info("presentation: performance counter dates in {}", *host_ticks_ ? "ticks" : "ns");
   }
   if (*host_ticks_) return static_cast<std::int64_t>(host_ticks_to_ns(time, host.ticks_per_second) / 1000);
   return static_cast<std::int64_t>(time / 1000);

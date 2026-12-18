@@ -28,9 +28,9 @@ AudioInbox::Bounds bounds(std::size_t max_packets) {
 
 std::expected<std::unique_ptr<AudioThread>, Refusal> AudioThread::start(std::unique_ptr<AudioOutput> output,
                                                                         AudioThreadOptions options) {
-  if (!output) return refuse(RefusalCode::AudioDeviceUnavailable, "aucune sortie audio");
+  if (!output) return refuse(RefusalCode::AudioDeviceUnavailable, "no audio output");
   if (options.max_packets < 1 || options.max_packets > kMaxPacketBound) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("audio.max_packets = {}, attendu de 1 à {}",
+    return refuse(RefusalCode::FieldOutOfRange, std::format("audio.max_packets = {}, expected 1 to {}",
                                                             options.max_packets, kMaxPacketBound));
   }
   if (auto config = checked(options.player); !config) return std::unexpected(config.error());
@@ -53,7 +53,7 @@ AudioThread::AudioThread(std::unique_ptr<AudioOutput> output, AudioThreadOptions
       credit_(std::move(options.credit)),
       inbox_(bounds(options.max_packets)),
       report_([log = make_logger(), refused = options.refused](const Refusal& refusal) {
-        log->error("{} : {}", name(refusal.code), refusal.detail);
+        log->error("{}: {}", name(refusal.code), refusal.detail);
         if (refused) refused(refusal);
       }) {
   // Device thread: set the reading, nothing else. If a reading is already waiting, this one is one too many
@@ -88,7 +88,7 @@ void AudioThread::run(const std::stop_token& stop) {
     } catch (const std::exception& error) {
       log->error("message perdu ({})", error.what());
     } catch (...) {
-      log->error("message perdu (exception inconnue)");
+      log->error("message lost (unknown exception)");
     }
   }
 }

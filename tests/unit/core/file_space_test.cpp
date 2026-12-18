@@ -20,7 +20,7 @@ TEST_CASE("Place libre : assez, rien ; pas assez, InsufficientSpace qui dit comb
   const auto full = lacking_space(dir, huge);
   REQUIRE(full);
   CHECK(full->code == RefusalCode::InsufficientSpace);
-  CHECK(full->detail.find("disque plein") != std::string::npos);
+  CHECK(full->detail.find("disk full") != std::string::npos);
   // A directory that does not exist yet (the engine cache before its first build): its parent.
   const auto missing = lacking_space(dir / "kirari-pas-encore" / "engines", huge);
   REQUIRE(missing);

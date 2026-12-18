@@ -28,8 +28,7 @@ std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path&
   const media::TrackChoice choice = media::choose_tracks(demuxer->tracks(), {});
   if (!choice.video) {
     // An audio-only file is said as such, not as a damaged file.
-    Refusal refusal{RefusalCode::TrackUnavailable,
-                    std::format("{} : aucune piste vidéo", core::to_utf8(file))};
+    Refusal refusal{RefusalCode::TrackUnavailable, std::format("{}: no video track", core::to_utf8(file))};
     if (choice.audio) refusal.key = kAudioOnlyKey;
     return std::unexpected(std::move(refusal));
   }
@@ -38,17 +37,17 @@ std::expected<media::TrackInfo, Refusal> probe_once(const std::filesystem::path&
   // without the dynamic metadata.
   if (video.dolby_vision_profile == 5) {
     Refusal refusal{RefusalCode::FormatUnsupported,
-                    std::format("{} : Dolby Vision profil 5", core::to_utf8(file))};
+                    std::format("{}: Dolby Vision profile 5", core::to_utf8(file))};
     refusal.key = kDolbyVision5Key;
     return std::unexpected(std::move(refusal));
   }
   // A format or a colour the chain would refuse is said here, before building the chain.
   if (std::optional<Refusal> unreadable = media::unreadable_video(video)) {
-    unreadable->detail = std::format("{} : {}", core::to_utf8(file.filename()), unreadable->detail);
+    unreadable->detail = std::format("{}: {}", core::to_utf8(file.filename()), unreadable->detail);
     return std::unexpected(std::move(*unreadable));
   }
   if (video.dolby_vision_profile > 0)
-    log_channel("app")->info("Dolby Vision profil {} : lu par sa couche de base, sans RPU",
+    log_channel("app")->info("Dolby Vision profile {}: read through its base layer, without RPU",
                              video.dolby_vision_profile);
   return video;
 }
@@ -61,7 +60,7 @@ std::expected<media::TrackInfo, Refusal> probe_video(const std::filesystem::path
 std::optional<GivenProbe> start_given_probe(const std::filesystem::path& file) {
   auto started = GivenProbe::start("probe", true, [file] { return probe_once(file); });
   if (!started) {
-    log_channel("app")->warn("{} ; sondé à l'ouverture", started.error().detail);
+    log_channel("app")->warn("{}; probed at opening", started.error().detail);
     return std::nullopt;
   }
   return std::move(*started);

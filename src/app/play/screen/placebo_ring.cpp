@@ -88,10 +88,10 @@ std::expected<pl_fmt, Refusal> ring_format(pl_gpu gpu, RingFormat wanted, bool r
   }
   const pl_fmt format = pl_find_named_fmt(gpu, wanted == RingFormat::Rgb10a2Unorm ? "rgb10a2" : "rgba16");
   if (format == nullptr || (format->caps & PL_FMT_CAP_STORABLE) == 0) {
-    return refuse(RefusalCode::FormatUnsupported, "rgba16 n'est pas inscriptible sur cet appareil");
+    return refuse(RefusalCode::FormatUnsupported, "rgba16 is not storable on this device");
   }
   if (renderable && (format->caps & PL_FMT_CAP_RENDERABLE) == 0) {
-    return refuse(RefusalCode::FormatUnsupported, "rgba16 ne se rend pas sur cet appareil");
+    return refuse(RefusalCode::FormatUnsupported, "rgba16 cannot be rendered on this device");
   }
   return format;
 }
@@ -183,7 +183,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
       pl_gpu_finish(gpu);
       pl_vulkan_sem_destroy(gpu, &handover);
       clear(gpu);
-      return refuse(RefusalCode::VendorCallFailed, std::format("slot {} : création ou cession refusée", i));
+      return refuse(RefusalCode::VendorCallFailed, std::format("slot {}: creation or handover refused", i));
     }
     VkFormat vk_format{};
     VkImageUsageFlags usage{};
@@ -220,7 +220,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
 std::expected<pl_tex, Refusal> PlaceboRing::slot_of(const RingFrame& frame) {
   if (frame.generation != generation_ || frame.slot >= slots_.size()) {
     return refuse(RefusalCode::SequenceOrder,
-                  std::format("RingFrame du slot {} génération {} : ring courant {}", frame.slot,
+                  std::format("RingFrame of slot {} generation {}: current ring {}", frame.slot,
                               frame.generation, generation_));
   }
   return slots_[frame.slot].tex;
@@ -290,8 +290,8 @@ SlotFree PlaceboRing::retire(pl_gpu gpu, const RingFrame& frame) {
       constexpr std::uint32_t kMaxRefusedSlots = 2;
       ++refused_;
       if (refused_ >= kMaxRefusedSlots) lost_ = true;
-      log_channel("app")->error("anneau : le slot {} n'a pas pu être rendu au moteur (pl_vulkan_hold_ex){}",
-                                frame.slot, lost_ ? ", anneau perdu" : "");
+      log_channel("app")->error("ring: slot {} could not be returned to the engine (pl_vulkan_hold_ex){}",
+                                frame.slot, lost_ ? ", ring lost" : "");
       slot.placebo_value = 0;
       return SlotFree{.slot = frame.slot, .semaphore_value = 0, .generation = UINT32_MAX};
     }

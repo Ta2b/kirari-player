@@ -60,7 +60,7 @@ class FakeSink final : public AudioSink {
   std::expected<void, Refusal> reopen_chosen() override {
     ++chosen_reopens_;
     if (!chosen_available_) {
-      return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "appareil choisi absent"});
+      return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "chosen device missing"});
     }
     consumed_ = pushed_;
     paused_ = true;

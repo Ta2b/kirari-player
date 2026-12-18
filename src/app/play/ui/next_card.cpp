@@ -53,7 +53,7 @@ NextCardResult draw_next_card(const NextCardView& card, const NextCardPlace& pla
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                       ImGuiWindowFlags_NoNav;
-  ImGui::Begin("##episode-suivant", nullptr, place.inputs ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
+  ImGui::Begin("##next-episode", nullptr, place.inputs ? kFlags : kFlags | ImGuiWindowFlags_NoInputs);
   if (card.image) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::GetWindowDrawList()->AddImageRounded(

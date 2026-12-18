@@ -120,19 +120,19 @@ void log_surface_color_spaces(spdlog::logger& log, pl_vulkan vk, VkSurfaceKHR su
   bool hdr10 = false;
   for (const VkSurfaceFormatKHR& format : formats) {
     hdr10 = hdr10 || format.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
-    text += std::format(" [format {} espace {}]", static_cast<int>(format.format),
+    text += std::format(" [format {} space {}]", static_cast<int>(format.format),
                         static_cast<int>(format.colorSpace));
   }
-  log.info("surface Vulkan : {} configurations, HDR10 (ST2084) {}{}",
+  log.info("Vulkan surface: {} configurations, HDR10 (ST2084) {}{}",
            formats.size(),  // i18n-ok: log
-           hdr10 ? "offert" : "absent", text);
+           hdr10 ? "offered" : "missing", text);
 }
 
 // The chosen level and what allowed it, in the log.
 void log_present_level(spdlog::logger& log, PresentLevel level, const PresentCaps& c) {
   log.info(
-      "présentation : niveau {} (present_id2 {}, present_wait2 {}, present timing {}, "  // i18n-ok: log
-      "date absolue {}, horodatages calibrés {}, wp_presentation {})",
+      "presentation: level {} (present_id2 {}, present_wait2 {}, present timing {}, "  // i18n-ok: log
+      "absolute date {}, calibrated timestamps {}, wp_presentation {})",
       name(level), c.present_id2, c.present_wait2, c.timing, c.timing_absolute, c.calibrated,
       c.wayland_presentation);
 }

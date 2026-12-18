@@ -33,7 +33,7 @@ ModelChoice choose_in(const std::filesystem::path& found, std::string_view prefi
     if (std::filesystem::is_regular_file(chosen, error)) {
       choice.path = chosen;
     } else {
-      log_channel("app")->warn("modèle {} introuvable : {}", chosen_name, choice.default_name);
+      log_channel("app")->warn("model {} not found: {}", chosen_name, choice.default_name);
     }
   }
   return choice;
@@ -44,7 +44,7 @@ ModelChoice choose_in(const std::filesystem::path& found, std::string_view prefi
 void note_outside_bundle(const std::filesystem::path& found, const std::filesystem::path& bundled_dir,
                          bool option_given) {
   if (option_given || bundled_dir.empty() || found.parent_path() == bundled_dir) return;
-  log_channel("app")->info("modèle pris hors du paquet : {} (dossier {})", core::to_utf8(found.filename()),
+  log_channel("app")->info("model taken outside the package: {} (folder {})", core::to_utf8(found.filename()),
                            core::to_utf8(found.parent_path().filename()));
 }
 

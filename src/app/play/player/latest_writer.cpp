@@ -28,14 +28,14 @@ std::expected<void, Refusal> guarded(const LatestWriter::Job& job) noexcept {
   try {
     return job();
   } catch (...) {
-    return std::unexpected(refusal_from_exception(RefusalCode::ThreadFailed, "écriture"));
+    return std::unexpected(refusal_from_exception(RefusalCode::ThreadFailed, "writing"));
   }
 }
 
 }  // namespace
 
 void LatestWriter::finish(State& state, const std::string& key, const std::expected<void, Refusal>& written) {
-  if (!written) log_channel("app")->warn("{} : {}", key, written.error().detail);
+  if (!written) log_channel("app")->warn("{}: {}", key, written.error().detail);
   const std::scoped_lock lock(state.mutex);
   if (written)
     state.failed.erase(key);
@@ -45,13 +45,12 @@ void LatestWriter::finish(State& state, const std::string& key, const std::expec
 
 LatestWriter::LatestWriter() : state_(std::make_shared<State>()) {
   auto started = start_thread(
-      "écriture",
-      ThreadReport([](const Refusal& refusal) { log_channel("app")->warn("{}", refusal.detail); }),
+      "writing", ThreadReport([](const Refusal& refusal) { log_channel("app")->warn("{}", refusal.detail); }),
       [state = state_](const std::stop_token& /*stop*/, const ThreadReport& /*report*/) { run(state); });
   if (started) {
     thread_ = std::move(*started);
   } else {
-    log_channel("app")->warn("{} : écritures sur le thread d'affichage", started.error().detail);
+    log_channel("app")->warn("{}: writes on the display thread", started.error().detail);
   }
 }
 
@@ -66,7 +65,7 @@ LatestWriter::~LatestWriter() {
   if (finished) return;  // the thread exits by itself, jthread waits for it
   // A write is still going on: the thread finishes it without us (it holds the state), the process waits for
   // it on exit.
-  log_channel("app")->warn("écritures encore en cours après {} ms : elles finissent en arrière-plan",
+  log_channel("app")->warn("writes still running after {} ms: they finish in the background",
                            kFlushLimit.count());
   {
     const std::scoped_lock lock(abandoned().mutex);

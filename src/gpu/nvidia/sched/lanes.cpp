@@ -62,8 +62,8 @@ std::expected<void, Refusal> CudaBackend::create_lanes() {
     // The player recognizes the start of this sentence (player_engines.cpp): it puts it in the report and
     // says it on screen.
     log(BackendLogLevel::Info,
-        std::format("une seule voie de calcul : {} Mio libres sur {} à l'ouverture, {} attendus pour trois",
-                    free >> 20U, properties_.totalGlobalMem >> 20U, kLaneFreeMemory >> 20U));
+        std::format("a single compute lane: {} MiB free on {} at opening, {} expected for three", free >> 20U,
+                    properties_.totalGlobalMem >> 20U, kLaneFreeMemory >> 20U));
   }
   // Priorities per lane (gpu::lane_priority): measurement, then upscaling, then interpolation.
   int least = 0;

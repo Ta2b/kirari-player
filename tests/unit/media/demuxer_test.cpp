@@ -302,7 +302,7 @@ TEST_CASE("Demuxer : un fichier absent ou illisible est refusé", "[media][demux
   CHECK(missing.error().code == RefusalCode::MediaUnreadable);
   CHECK(missing.error().detail.find("clip.mkv") != std::string::npos);
   // The refusal reads in French: "introuvable", not only FFmpeg's text.
-  CHECK(missing.error().detail.find("introuvable") != std::string::npos);
+  CHECK(missing.error().detail.find("not found") != std::string::npos);
 }
 
 TEST_CASE("Demuxer : une piste entrelacée à 29,97 sort à 23,976 par l'IVTC (A15-02)", "[media][demuxer]") {

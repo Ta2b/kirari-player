@@ -69,9 +69,9 @@ TEST_CASE("Plantage sous POSIX : une ligne dans kirari.log, puis la fin normale 
   std::ifstream log(root / "kirari.log");
   const std::string text((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>());
   CHECK(text.starts_with("avant\n"));
-  CHECK(text.find("plantage : signal 8 (SIGFPE)") != std::string::npos);
+  CHECK(text.find("crash: signal 8 (SIGFPE)") != std::string::npos);
   // The current step, which the log queue would have lost.
-  CHECK(text.find("dernière étape : construction du moteur SPAN (tensorrt)") != std::string::npos);
+  CHECK(text.find("last step: construction du moteur SPAN (tensorrt)") != std::string::npos);
 #ifdef __linux__
   // The stack names modules without their folder.
   const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", error);

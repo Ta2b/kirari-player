@@ -56,7 +56,7 @@ class DynamicLibrary {
     if (address == nullptr) {
       return std::unexpected(
           Refusal{RefusalCode::LibraryUnavailable,
-                  std::format("symbole {} absent de {}", name, library_path_text(path_.filename()))});
+                  std::format("symbol {} missing from {}", name, library_path_text(path_.filename()))});
     }
     // void* to function pointer: conditionally supported by C++, guaranteed by POSIX (dlsym) and by Windows
     // (GetProcAddress).

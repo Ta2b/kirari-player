@@ -148,13 +148,13 @@ std::unique_ptr<WaylandPresentation> WaylandPresentation::open(
   // At opening only: two round trips on our queue (the globals, then the clock).
   if (wl_display_roundtrip_queue(state->display, state->queue) < 0) return nullptr;
   if (state->presentation == nullptr) {
-    channel->info("présentation : le compositeur n'offre pas wp_presentation");
+    channel->info("presentation: the compositor does not offer wp_presentation");
     return nullptr;
   }
   wp_presentation_add_listener(state->presentation, &kPresentation, state.get());
   if (wl_display_roundtrip_queue(state->display, state->queue) < 0) return nullptr;
   if (state->clock_id != CLOCK_MONOTONIC) {
-    channel->info("présentation : horloge wp_presentation {} et non CLOCK_MONOTONIC, niveau wayland écarté",
+    channel->info("presentation: wp_presentation clock {} and not CLOCK_MONOTONIC, wayland level set aside",
                   state->clock_id);
     return nullptr;
   }

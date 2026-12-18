@@ -16,14 +16,13 @@ namespace kirari::app::play {
 // --- Report facts ---
 
 std::vector<std::pair<std::string, std::string>> playback_facts(const PlaybackFacts& facts) {
-  std::string rate =
-      facts.frame_rate > 0.0 ? std::format("{:.3f} i/s", facts.frame_rate) : "cadence inconnue";
+  std::string rate = facts.frame_rate > 0.0 ? std::format("{:.3f} fps", facts.frame_rate) : "unknown cadence";
   std::vector<std::pair<std::string, std::string>> out;
-  out.emplace_back("Vidéo", std::format("{} · {} · {}x{} · {} · source {}", facts.file, facts.codec,
+  out.emplace_back("Video", std::format("{} · {} · {}x{} · {} · source {}", facts.file, facts.codec,
                                         facts.width, facts.height, rate, facts.transfer));
-  out.emplace_back("Écran", facts.screen);
-  out.emplace_back("Sortie", facts.hdr_output ? "HDR10" : "SDR (image gradée)");
-  out.emplace_back("Chaîne jouée", facts.chain);
+  out.emplace_back("Screen", facts.screen);
+  out.emplace_back("Output", facts.hdr_output ? "HDR10" : "SDR (graded picture)");
+  out.emplace_back("Chain played", facts.chain);
   return out;
 }
 
@@ -45,7 +44,7 @@ void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source,
 }
 
 void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain) {
-  log_channel("app")->info("{} : {}", core::to_utf8(p.options.file.filename()), chain);
+  log_channel("app")->info("{}: {}", core::to_utf8(p.options.file.filename()), chain);
   note_playback_facts(p.video, source, describe_hdr(p.screen.window()), hdr_output, chain, p.options.file);
 }
 

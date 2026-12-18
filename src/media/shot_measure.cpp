@@ -37,12 +37,12 @@ std::optional<ProbeLayout> probe_layout(PixelFormat format) {
 std::expected<ShotFrame, Refusal> measure_frame(const DecodedFrame& frame, std::vector<float>* luma) {
   namespace fs = kernels::frame_stats;
   const std::optional<ProbeLayout> probe = probe_layout(frame.format);
-  if (!probe) return refuse(RefusalCode::FormatUnsupported, "format de pixel non pris par la pré-analyse");
+  if (!probe) return refuse(RefusalCode::FormatUnsupported, "pixel format not supported by the pre-analysis");
   const yuv::Layout* layout = &probe->layout;
   const int step = probe->chroma_step;
   if (frame.data == nullptr || frame.data->memory() != FrameMemory::Host)
-    return refuse(RefusalCode::FormatUnsupported, "image décodée hors de la mémoire hôte");
-  if (frame.width < 2 || frame.height < 2) return refuse(RefusalCode::FormatUnsupported, "image trop petite");
+    return refuse(RefusalCode::FormatUnsupported, "decoded frame outside host memory");
+  if (frame.width < 2 || frame.height < 2) return refuse(RefusalCode::FormatUnsupported, "frame too small");
   const bool bt601 = frame.color.matrix == ColorMatrix::Bt601;
   const bool bt2020 = frame.color.matrix == ColorMatrix::Bt2020Ncl;
   const double kr = bt601 ? 0.299 : bt2020 ? 0.2627 : 0.2126;

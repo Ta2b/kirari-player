@@ -98,7 +98,7 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
                     limits::kAudioDelaySlider.hi, std::format("{} ms", d.audio_delay_ms),
                     ImGuiSliderFlags_None);
   const bool held = ImGui::IsItemActive();
-  static_assert(limits::kAudioDelayMs.hi == 5000, "le texte de l'infobulle dit ±5,000 ms");
+  static_assert(limits::kAudioDelayMs.hi == 5000, "the tooltip text says ±5,000 ms");
   panel::tip(
       i18n::tr("Audio delay"),
       i18n::tr("Positive delays the sound. Kept for this output device. Ctrl+click to type a value (up "

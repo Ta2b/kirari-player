@@ -121,7 +121,7 @@ void switch_audio(Chain& to, int track, std::int64_t now_us) {
     to.session.command(cmd::Seek{.target_us = position, .exact = true});
   });
   if (!switched) {
-    log_channel("app")->warn("piste audio {} : {}", track, switched.error().detail);
+    log_channel("app")->warn("audio track {}: {}", track, switched.error().detail);
     to.ui.controls().notify(i18n::ui_tr("Audio track refused"), now_us);
     return;
   }
@@ -141,7 +141,7 @@ void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) 
   if (to.pipeline.tracks().subtitle_selected == track) return;
   auto switched = to.pipeline.select_subtitles(track);
   if (!switched) {
-    log_channel("app")->warn("sous-titres : {}", switched.error().detail);
+    log_channel("app")->warn("subtitles: {}", switched.error().detail);
     to.ui.controls().notify(i18n::ui_tr("Subtitle track refused"), now_us);
     return;
   }
@@ -216,12 +216,11 @@ bool motion_held_off(Chain& to, const PlaySettings& wanted, std::int64_t now_us)
 void apply_factor(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
   if (wanted.rife_factor >= 2 && !to.opened.rife_loaded) {
-    log_channel("app")->info("interpolation {} demandée, aucun moteur chargé",
-                             factor_text(factor_of(wanted)));
+    log_channel("app")->info("interpolation {} requested, no engine loaded", factor_text(factor_of(wanted)));
     controls.notify(i18n::ui_tr("Smoothing unavailable: playing without it"), now_us);
     return;
   }
-  log_channel("app")->info("interpolation en direct : {}", factor_text(factor_of(wanted)));
+  log_channel("app")->info("live interpolation: {}", factor_text(factor_of(wanted)));
   to.live.set_rife_factor(factor_of(wanted));
   controls.notify(wanted.rife_factor >= 2
                       ? i18n::ui_tr_format("Interpolation {}", factor_text(factor_of(wanted)))
@@ -285,7 +284,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
   apply_live_motion(to, wanted, now_us);
   if (wanted.downscale != r.downscale) {
-    log_channel("app")->info("réduction en direct : {}", label(wanted.downscale));
+    log_channel("app")->info("live downscale: {}", label(wanted.downscale));
     to.live.set_reduction(reduction_of(wanted.downscale));
     controls.notify(i18n::ui_tr_format("Downscale: {}", label(wanted.downscale)), now_us);
   }
@@ -312,7 +311,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
     to.session.set_video_latency(std::int64_t{wanted.video_latency_ms} * 1000);
   if (wanted.stats != r.stats) to.session.set_stats(wanted.stats);
   if (wanted.stats.pairs != r.stats.pairs) {
-    log_channel("app")->info("débogage des paires : {}", wanted.stats.pairs ? "allumé" : "éteint");
+    log_channel("app")->info("pair debugging: {}", wanted.stats.pairs ? "on" : "off");
     to.live.set_pair_marks(wanted.stats.pairs);
   }
   if (wanted.oled_care != r.oled_care || wanted.steady_cadence != r.steady_cadence ||
@@ -355,9 +354,8 @@ bool must_reopen(const Chain& to, const ApplySettings& apply) {
 // Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
 // the same place.
 void ask_engines(Chain& to, EngineChange request) {
-  log_channel("app")->info("moteurs : {}", std::holds_alternative<UseEngine>(request)
-                                               ? "changement du moteur des réseaux"
-                                               : "assistant relancé");
+  log_channel("app")->info("engines: {}", std::holds_alternative<UseEngine>(request) ? "network engine change"
+                                                                                     : "wizard relaunched");
   if (std::holds_alternative<OpenWizard>(request)) to.ui.close_settings();
   to.engines = request;
   to.reopen = to.running;
@@ -366,7 +364,7 @@ void ask_engines(Chain& to, EngineChange request) {
 // "Apply (restarts the player)": the chain closes, play.toml is written, then the player restarts on this
 // video, at this instant (player.cpp).
 void ask_restart(Chain& to, const PlaySettings& settings) {
-  log_channel("app")->info("paramètres : le lecteur se relance pour les appliquer");
+  log_channel("app")->info("parameters: the player restarts to apply them");
   to.ui.close_settings();
   to.restart = true;
   to.reopen = settings;
@@ -383,7 +381,7 @@ void step_episode(Chain& to, int direction, std::int64_t now_us) {
       "next-episode", kFolderLimit, true,
       [file = to.file, direction] { return sibling_episode(file, direction); });
   if (!searched) {
-    log_channel("app")->warn("épisode voisin : {}", searched.error().detail);
+    log_channel("app")->warn("neighbour episode: {}", searched.error().detail);
     controls.notify(i18n::ui_tr("The folder does not answer"), now_us);
     return;
   }
@@ -394,8 +392,7 @@ void step_episode(Chain& to, int direction, std::int64_t now_us) {
                     now_us);
     return;
   }
-  log_channel("app")->info("épisode {} : {}", direction > 0 ? "suivant" : "précédent",
-                           file_for_log(*neighbour));
+  log_channel("app")->info("{} episode: {}", direction > 0 ? "next" : "previous", file_for_log(*neighbour));
   to.next_file = *neighbour;
   to.reopen = to.running;
 }
@@ -404,11 +401,11 @@ void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
   const std::string name = core::to_utf8(drop.path.filename());
   if (drop.kind == DropKind::Video && same_video_file(drop.path, to.file)) {
     // The current video, dropped or passed again: reopening the chain would change nothing.
-    log_channel("app")->info("fichier glissé déjà en lecture, ignoré : {}", name);
+    log_channel("app")->info("dropped file already playing, ignored: {}", name);
     return;
   }
   if (drop.kind == DropKind::Video) {  // another video: the chain closes for it
-    log_channel("app")->info("fichier glissé : {}", name);
+    log_channel("app")->info("dropped file: {}", name);
     to.next_file = drop.path;
     to.reopen = to.running;
     return;
@@ -421,12 +418,12 @@ void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
       return;
     }
     // Unreadable subtitles are not "neither a video nor subtitles"; the reason goes to the log.
-    log_channel("app")->warn("sous-titres glissés refusés : {} ({})", name, added.error().detail);
+    log_channel("app")->warn("dropped subtitles refused: {} ({})", name, added.error().detail);
     to.ui.controls().notify(
         i18n::ui_tr_format("Subtitles refused ({}): {}", visible_error(added.error()), name), now_us);
     return;
   }
-  log_channel("app")->info("fichier glissé refusé : {}", name);
+  log_channel("app")->info("dropped file refused: {}", name);
   to.ui.controls().notify(i18n::ui_tr_format("Not a video or subtitles: {}", name), now_us);
 }
 
@@ -438,7 +435,7 @@ void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::
   std::erase_if(*to.dropped_subtitles, [&](const std::filesystem::path& file) {
     auto added = to.pipeline.add_subtitle_file(file);
     if (!added) {
-      log_channel("app")->warn("sous-titres glissés, à la réouverture : {}", added.error().detail);
+      log_channel("app")->warn("dropped subtitles, at reopening: {}", added.error().detail);
       return true;
     }
     if (wanted && *wanted == *added && to.pipeline.select_subtitles(*added)) to.session.set_subtitles(true);
@@ -453,7 +450,7 @@ void carry_session(Chain& to, StageMemory* stages, std::vector<std::filesystem::
 namespace {
 
 void start_calibration(Chain& to) {
-  log_channel("app")->info("banc demandé : la lecture se ferme pendant la calibration");
+  log_channel("app")->info("bench requested: playback closes during the calibration");
   to.ui.close_settings();
   to.calibrate = true;
   to.reopen = to.running;
@@ -461,7 +458,7 @@ void start_calibration(Chain& to) {
 
 // "Retry": the refused stages are forgotten, the chain reopens as it is requested.
 void retry_stages(Chain& to) {
-  log_channel("app")->info("réessayer : les étages refusés sont oubliés, la chaîne se rouvre");
+  log_channel("app")->info("retry: the refused stages are forgotten, the chain reopens");
   if (to.stages != nullptr) to.stages->forget();
   to.ui.close_settings();
   to.reopen = to.running;
@@ -500,7 +497,7 @@ void step_chapter(Chain& to, int direction, std::int64_t now_us) {
 
 // Another file to open (home, drag and drop, chosen episode): the chain reopens with it.
 void play_file(Chain& to, const PlayFile& play) {
-  log_channel("app")->info("lecture de {}", file_for_log(play.file));
+  log_channel("app")->info("playing {}", file_for_log(play.file));
   to.next_file = play.file;
   to.next_start_us = play.start_us;
   to.next_paused = play.paused;
@@ -549,10 +546,10 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
             if (std::holds_alternative<cmd::StepFrame>(command)) controls.activity(now_us);
             if (std::holds_alternative<cmd::TogglePause>(command)) {
-              log_channel("app")->info("action : {}", session.paused() ? "lecture" : "pause");
+              log_channel("app")->info("action: {}", session.paused() ? "play" : "pause");
             } else if (const auto* seek = std::get_if<cmd::Seek>(&command)) {
-              log_channel("app")->info("action : seek {}{}", format_position(seek->target_us),
-                                       seek->exact ? "" : " (point clé)");
+              log_channel("app")->info("action: seek {}{}", format_position(seek->target_us),
+                                       seek->exact ? "" : " (keyframe)");
             }
             session.command(command);
             if (std::holds_alternative<cmd::SeekRelative>(command)) controls.activity(now_us);
@@ -635,7 +632,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
               to.kept.rife.reset();
             if (must_reopen(to, apply)) {
               // The session shortcut holds, play.toml keeps nothing of it (Player::kept).
-              log_channel("app")->info("paramètres : réouverture de la chaîne");
+              log_channel("app")->info("parameters: reopening the chain");
               to.reopen = apply.settings;
             } else {
               apply_live(to, apply.settings, now_us);
@@ -645,7 +642,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
           [&](const UseEngine& use) { ask_engines(to, use); },
           [&](const OpenWizard& open) { ask_engines(to, open); },
           [&](const StartExport& start) {
-            log_channel("app")->info("export demandé : la lecture se ferme pendant l'export");
+            log_channel("app")->info("export requested: playback closes during the export");
             to.ui.close_settings();
             to.export_job = start.job;
             // The playback's tracks and audio delay go into the file.
@@ -668,16 +665,16 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
 void log_summary(const Session& session) {
   const FrameStats& stats = session.stats();
   log_channel("app")->info(
-      "fin : {} images neuves, {} présentations, {} sautées, {} manquées, {} sans interpolation à "
-      "dessein (coupes, dessins tenus), {} jetées au seek, {} sans sous-titres en attente ; "
-      "temps par image médian {} (σ {}), p95 {} ; retard p95 {} ; composition médiane {}",
+      "end: {} new frames, {} presentations, {} skipped, {} missed, {} without interpolation by "
+      "design (cuts, held drawings), {} dropped at seek, {} without pending subtitles; "
+      "median time per frame {} (σ {}), p95 {}; lateness p95 {}; median composition {}",
       stats.new_frames, stats.presents, stats.dropped, stats.missing, stats.uninterpolated, stats.stale,
       stats.subtitle_gaps, format_ms(stats.all_interval.median()),
       format_ms(static_cast<std::int64_t>(stats.all_interval.stddev())),
       format_ms(stats.all_interval.percentile(95)), format_ms(stats.all_lag.percentile(95)),
       format_ms(stats.all_render.median()));
   if (stats.ui_wait.count() > 0)
-    log_channel("app")->info("interface : changement présenté en {} (médiane), p95 {}, au pire {}",
+    log_channel("app")->info("interface: change presented in {} (median), p95 {}, worst {}",
                              format_ms(stats.ui_wait.median()), format_ms(stats.ui_wait.percentile(95)),
                              format_ms(stats.ui_wait.percentile(100)));
   if (const std::string range = take_gpu_range_text(); !range.empty()) log_channel("app")->info("{}", range);

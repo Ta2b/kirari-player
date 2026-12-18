@@ -104,7 +104,7 @@ class Inbox {
   template <class M>
   static constexpr std::size_t index_of() {
     constexpr std::array matches{std::is_same_v<M, Msg>...};
-    static_assert((std::is_same_v<M, Msg> + ...) == 1, "M doit figurer une seule fois dans Msg...");
+    static_assert((std::is_same_v<M, Msg> + ...) == 1, "M must appear exactly once in Msg...");
     std::size_t i = 0;
     while (!matches[i]) ++i;
     return i;

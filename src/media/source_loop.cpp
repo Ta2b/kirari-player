@@ -85,7 +85,7 @@ void SourceLoop::on_flush(const Flush& flush) {
   if (flush.epoch <= epoch_) {  // refused and ignored: playback continues
     links_.listener->failed(
         Refusal{.code = RefusalCode::FieldOutOfRange,
-                .detail = std::format("Flush : époque {} après {}, elle doit croître", flush.epoch, epoch_),
+                .detail = std::format("Flush: epoch {} after {}, it must increase", flush.epoch, epoch_),
                 .recoverable = true});
     return;
   }
@@ -136,7 +136,7 @@ void SourceLoop::recover_position() {
   if (auto back = media_.demuxer.seek(back_to, media_.video_track, SeekTarget::PreviousKeyframe); !back) {
     // No safe position anymore: nothing leaves before another seek, which the session replays.
     Refusal lost = back.error();
-    lost.detail = std::format("position perdue : {}", lost.detail);
+    lost.detail = std::format("position lost: {}", lost.detail);
     lost.recoverable = true;
     links_.listener->failed(lost);
     return;
@@ -198,7 +198,7 @@ SourceLoop::Progress SourceLoop::decode() {
     }
     if (drop_before_ && untimed_drops_ > kMaxUntimedDrops)
       make_logger()->warn(
-          "seek exact : {} images sans horodatage de suite, la lecture reprend avant la cible",
+          "exact seek: {} frames in a row without a timestamp, playback resumes before the target",
           untimed_drops_);
     keep(std::move(**frame));
     return Progress::Moved;

@@ -61,7 +61,7 @@ const char* version_label(LanguageVersion version) {
 }
 
 const char* rank_title(std::size_t rank) {
-  static_assert(limits::kLanguagePresets == 5, "un titre par choix");
+  static_assert(limits::kLanguagePresets == 5, "one title per choice");
   switch (rank) {
     case 0:
       return i18n::tr("1st choice");
@@ -230,7 +230,7 @@ bool languages_page(PlaySettings& d, const std::filesystem::path& video,
   panel::live_preview();
   d.subtitle_delay_ms =
       std::clamp(d.subtitle_delay_ms, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
-  static_assert(limits::kSubtitleDelayMs.hi == 30'000, "le texte de l'infobulle dit ±30,000 ms");
+  static_assert(limits::kSubtitleDelayMs.hi == 30'000, "the tooltip text says ±30,000 ms");
   panel::tip(
       i18n::tr("Delay"),
       i18n::tr("Shifts the subtitles in time when they come too early or too late. Positive: subtitles "

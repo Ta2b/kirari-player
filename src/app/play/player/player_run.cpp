@@ -129,12 +129,12 @@ struct ModalTurn {
 
   bool operator()() {
     if (watch.turn(sleep_unaware_now_us(), suspend_aware_now_us()))
-      log_channel("app")->warn("trou dans la boucle modale de la fenêtre : ignoré");
+      log_channel("app")->warn("gap in the window's modal loop: ignored");
     pipeline.pump();
     while (auto message = try_take(pipeline.inbox())) session.handle(std::move(*message));
     auto record = session.tick(host_now_us(), UiFrame{});
     if (!record) {
-      log_channel("app")->warn("présentation pendant la boucle modale : {}", record.error().detail);
+      log_channel("app")->warn("presentation during the modal loop: {}", record.error().detail);
       return false;
     }
     if (*record && (*record)->fresh) live.vsync_note((*record)->vsync_us, screen.vblank_grid());
@@ -246,7 +246,7 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   SDL_GetWindowSizeInPixels(window, &w, &h);
   const bool yield = interaction.tick(host_now_us(), w, h, menu_open, missing);
   if (yield != chain.live.yielding())
-    log_channel("app")->info("interface d'abord : interpolation {}", yield ? "suspendue" : "reprise");
+    log_channel("app")->info("interface first: interpolation {}", yield ? "suspended" : "resumed");
   chain.live.set_yield(yield);
 }
 
@@ -260,7 +260,7 @@ class FreeLog {
     logged_us_ = at;
     const std::string line = free_status_text(live.free_info(at));
     if (starting) {
-      log_channel("app")->info("{} · démarrage, compteur {:.0f}", line, shown_fps);
+      log_channel("app")->info("{} · start, counter {:.0f}", line, shown_fps);
     } else {
       log_channel("app")->info("{}", line);
     }
@@ -298,7 +298,7 @@ ChainColor configure_hdr_and_live(Player& p, PlaySettings& settings, const Chain
   // SDR, the swapchain in SDR as with --sdr.
   settings.hdr_native = hdr_wanted(settings.hdr_mode, p.options.sdr, peak_seen);
   if (!settings.hdr_native)
-    log->info("sortie SDR (réglage {}, HDR du système absent, coupé ou sous {} nits) : image SDR gradée",
+    log->info("SDR output (setting {}, system HDR missing, off or below {} nits): graded SDR picture",
               name(settings.hdr_mode), kMinHdrPeakNits);
   p.screen.set_sdr_output(!settings.hdr_native);
   // The source's colour as the stream tags it: the screen converts gamut, curve, HDR10, HLG.
@@ -351,8 +351,8 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
       track != nullptr) {
     if (const media::Rational measured = track->frame_rate;
         measured.num > 0 && measured.den > 0 && measured != p.video.frame_rate) {
-      log->info("cadence de la source : {}/{} mesurée, {}/{} supposée par la sonde : la chaîne se rouvre",
-                measured.num, measured.den, p.video.frame_rate.num, p.video.frame_rate.den);
+      log->info("source cadence: {}/{} measured, {}/{} assumed by the probe: the chain reopens", measured.num,
+                measured.den, p.video.frame_rate.num, p.video.frame_rate.den);
       p.video.frame_rate = measured;
       reopen = Reopen{.settings = settings, .position_us = start_us, .paused = start_paused};
       return nullptr;
@@ -658,8 +658,8 @@ struct LoopRunner {
                          {.apply_auto = [this] { apply_auto(); }, .apply_floor = [this] { apply_floor(); }},
                          log_channel("app"), &LoopWake::push, &wake);
     if (p.display)
-      log_channel("app")->info("VRR : {} · {}", p.display->vrr.value_or(false) ? "capable" : "non capable",
-                               p.display->vrr_armed.value_or(false) ? "armé" : "non armé");
+      log_channel("app")->info("VRR: {} · {}", p.display->vrr.value_or(false) ? "capable" : "not capable",
+                               p.display->vrr_armed.value_or(false) ? "armed" : "not armed");
     // Under Windows, the window dragged or resized: the video advances anyway (modal_repaint.h).
     ModalRepaint modal(ModalTurn{sleep_watch, pipeline, session, chain.live, p.screen, stats_sink});
     while (!session.finished() && !chain.reopen) {
@@ -761,7 +761,7 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
     const std::uint64_t energy_end_mj = nvml->energy_mj(host_now_us());
     if (const auto per_frame =
             millijoules_per_frame(energy_start_mj, energy_end_mj, session.stats().new_frames))
-      log->info("énergie : {:.1f} J, {:.1f} mJ par image neuve",
+      log->info("energy: {:.1f} J, {:.1f} mJ per new frame",
                 static_cast<double>(energy_end_mj - energy_start_mj) / 1000.0, *per_frame);
   }
   if (p.options.bench_out) {
@@ -817,7 +817,7 @@ void check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& f
   if (!failure || failure->code == RefusalCode::DeviceLost) return;
   if (auto healthy = c.backend->kernels()->health();
       !healthy && healthy.error().code == RefusalCode::DeviceLost) {
-    log_channel("app")->warn("{} : l'appareil est perdu ({})", failure->detail, healthy.error().detail);
+    log_channel("app")->warn("{}: the device is lost ({})", failure->detail, healthy.error().detail);
     failure = std::move(healthy.error());
   }
 }

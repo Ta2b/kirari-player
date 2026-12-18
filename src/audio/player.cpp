@@ -46,21 +46,20 @@ bool positive(double value) {
 std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config) {
   if (config.queue_target_us < kMinQueueTargetUs || config.queue_target_us > kMaxQueueTargetUs) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("audio.queue_target_us = {}, attendu de {} à {}", config.queue_target_us,
+                  std::format("audio.queue_target_us = {}, expected {} to {}", config.queue_target_us,
                               kMinQueueTargetUs, kMaxQueueTargetUs));
   }
   if (config.reopen_retry_us < 0) {
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("audio.reopen_retry_us = {}, attendu positif", config.reopen_retry_us));
+                  std::format("audio.reopen_retry_us = {}, expected positive", config.reopen_retry_us));
   }
   if (config.resync_us < kMinResyncUs || config.resync_us > kMaxResyncUs) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("audio.resync_us = {}, attendu de {} à {}",
+    return refuse(RefusalCode::FieldOutOfRange, std::format("audio.resync_us = {}, expected {} to {}",
                                                             config.resync_us, kMinResyncUs, kMaxResyncUs));
   }
   const DriftGains& gains = config.drift;
   if (!positive(gains.proportional) || !positive(gains.integral) || !positive(gains.smoothing_s)) {
-    return refuse(RefusalCode::FieldOutOfRange,
-                  "audio.drift : gains et constante de temps positifs attendus");
+    return refuse(RefusalCode::FieldOutOfRange, "audio.drift: positive gains and time constant expected");
   }
   return config;
 }
@@ -77,7 +76,7 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
   // No output opened at launch. Same state as for a removed device: playback continues without sound, on the
   // host clock, and the output is reopened in due time.
   if (!output_->ready()) {
-    lose_output(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie audio ouverte au lancement"});
+    lose_output(Refusal{RefusalCode::AudioDeviceUnavailable, "no audio output opened at startup"});
   }
 }
 
@@ -117,7 +116,7 @@ void AudioPlayer::open_decoder(const AudioTrack& track) {
     return;
   }
   decoder_ = std::move(*decoder);
-  log_->info("piste « {} » ({} Hz, {} canaux) vers {} Hz, {} canaux", track.codec.codec,
+  log_->info("track \"{}\" ({} Hz, {} channels) to {} Hz, {} channels", track.codec.codec,
              track.codec.sample_rate, track.codec.channels, wanted.sample_rate, wanted.channels);
 }
 
@@ -185,13 +184,13 @@ void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
     return;
   }
   adopt_output(std::move(*back));
-  log_->warn("sortie audio retirée : le son passe sur la sortie par défaut du système");
+  log_->warn("audio output removed: sound moves to the system default output");
   if (config_.fallback_delay_us && *config_.fallback_delay_us != output_->delay_us()) {
-    log_->info("délai audio de la sortie du système : {} ms", *config_.fallback_delay_us / 1000);
+    log_->info("audio delay of the system output: {} ms", *config_.fallback_delay_us / 1000);
     chosen_delay_us_ = output_->delay_us();
     set_delay(*config_.fallback_delay_us);
   }
-  report(Refusal{RefusalCode::AudioDeviceUnavailable, "sortie audio retirée, son sur la sortie par défaut"});
+  report(Refusal{RefusalCode::AudioDeviceUnavailable, "audio output removed, sound on the default output"});
   pump();
 }
 
@@ -206,9 +205,9 @@ void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
   auto back = output_->reopen_chosen();
   if (!back) return;  // the sound is not on the fallback output, or the device is not there: nothing moves
   adopt_output(std::move(*back));
-  log_->info("appareil audio choisi de retour : le son revient dessus");
+  log_->info("chosen audio device is back: sound returns to it");
   if (chosen_delay_us_ && *chosen_delay_us_ != output_->delay_us()) {
-    log_->info("délai audio de l'appareil choisi : {} ms", *chosen_delay_us_ / 1000);
+    log_->info("audio delay of the chosen device: {} ms", *chosen_delay_us_ / 1000);
     set_delay(*chosen_delay_us_);
   }
   chosen_delay_us_.reset();
@@ -255,11 +254,11 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
 
 void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
-  log_->warn("aucune sortie audio ({}) : lecture sans son, nouvel essai toutes les {} ms", why.detail,
+  log_->warn("no audio output ({}): playing without sound, retrying every {} ms", why.detail,
              config_.reopen_retry_us / 1000);
   // One refusal, not one per block: the OSD says it once (otherwise one line per block, 47 per second).
   if (events_.refused)
-    events_.refused(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie audio : lecture sans son"});
+    events_.refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no audio output: playing without sound"});
   release(held_.size());
   held_.clear();
   ready_.clear();
@@ -283,7 +282,7 @@ bool AudioPlayer::output_back() {
   last_follow_us_.reset();
   restart_pll();
   if (!paused_) output_->resume();
-  log_->info("sortie audio retrouvée : le son reprend sur la sortie par défaut");
+  log_->info("audio output found again: sound resumes on the default output");
   return true;
 }
 
@@ -331,7 +330,7 @@ void AudioPlayer::note_lost_packet(const Refusal& refusal) {
   ++lost_packets_;
   const std::int64_t now = host_now_us();
   if (last_loss_log_us_ && now - *last_loss_log_us_ < 1'000'000) return;
-  log_->warn("{} : {} ({} paquet(s) perdu(s) depuis la dernière ligne)", name(refusal.code), refusal.detail,
+  log_->warn("{}: {} ({} packet(s) lost since the last line)", name(refusal.code), refusal.detail,
              lost_packets_);
   lost_packets_ = 0;
   last_loss_log_us_ = now;
@@ -344,7 +343,7 @@ void AudioPlayer::finish_stream() {
   if (auto blocks = decoder_->drain()) {
     queue(std::move(*blocks));
   } else {
-    log_->warn("{} : {}", name(blocks.error().code), blocks.error().detail);
+    log_->warn("{}: {}", name(blocks.error().code), blocks.error().detail);
   }
 }
 
@@ -374,7 +373,7 @@ void AudioPlayer::fill_gap(std::int64_t pts_us) {
   if (master_ || !pushed_end_us_) return;  // screen master: align() already aligns each block
   const std::int64_t gap_us = av_sat_sub64(pts_us, *pushed_end_us_);
   if (gap_us <= kGapFillUs || gap_us > kMaxGapFillUs) return;
-  log_->info("trou de {} ms dans l'audio : comblé d'un silence", gap_us / 1000);
+  log_->info("{} ms gap in the audio: filled with silence", gap_us / 1000);
   const int rate = output_->format().sample_rate;
   if (auto silence = output_->push_silence(us_to_frames(gap_us, rate), pushed_end_us_); !silence)
     report(silence.error());
@@ -450,7 +449,7 @@ void AudioPlayer::follow(std::int64_t heard_us, const DeviceReading& reading) {
   if (!master.valid || master.epoch != epoch_ || master.rate == 0.0) return;
   const std::int64_t error_us = av_sat_sub64(heard_us, master.media_at(reading.host_us));
   if (error_us > config_.resync_us || error_us < -config_.resync_us) {
-    log_->info("écart de {} ms avec l'écran : recalage", error_us / 1000);
+    log_->info("{} ms off the screen: resync", error_us / 1000);
     realign();
     return;
   }
@@ -471,9 +470,9 @@ double AudioPlayer::with_dead_zone(double ratio) {
   if (wanted != resampling_) {
     resampling_ = wanted;
     if (wanted) {
-      log_->info("rapport de fréquence {:.5f} : SDL rééchantillonne la file", ratio);
+      log_->info("rate ratio {:.5f}: SDL resamples the queue", ratio);
     } else {
-      log_->info("rapport de fréquence revenu à 1 : plus de rééchantillonnage");
+      log_->info("rate ratio back to 1: no more resampling");
     }
   }
   return resampling_ ? ratio : 1.0;
@@ -540,7 +539,7 @@ void AudioPlayer::release(std::size_t count) const {
 }
 
 void AudioPlayer::report(const Refusal& refusal) {
-  log_->warn("{} : {}", name(refusal.code), refusal.detail);
+  log_->warn("{}: {}", name(refusal.code), refusal.detail);
   if (events_.refused) events_.refused(refusal);
 }
 

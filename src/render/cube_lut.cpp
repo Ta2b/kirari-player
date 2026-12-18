@@ -87,7 +87,7 @@ bool domain_usable(float lo, float hi) {
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
-  if (text.size() > kLutMaxBytes) return std::unexpected(refused("LUT trop grosse"));
+  if (text.size() > kLutMaxBytes) return std::unexpected(refused("LUT too large"));
   CubeLut lut;
   float domain_min[3] = {0.0F, 0.0F, 0.0F};
   float domain_max[3] = {1.0F, 1.0F, 1.0F};
@@ -108,17 +108,16 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
         lut.title = std::string(title);
         continue;
       }
-      if (line.starts_with("LUT_1D_SIZE"))
-        return std::unexpected(refused("LUT 1D : seules les LUT 3D sont lues"));
+      if (line.starts_with("LUT_1D_SIZE")) return std::unexpected(refused("1D LUT: only 3D LUTs are read"));
       if (line.starts_with("LUT_3D_SIZE")) {
         int size = 0;
         const std::string_view value = core::trim(line.substr(11));
         const auto [ptr, error] = std::from_chars(value.data(), value.data() + value.size(), size);
         if (error != std::errc{} || ptr != value.data() + value.size())
-          return std::unexpected(refused(std::format("ligne {} : LUT_3D_SIZE illisible", line_number)));
+          return std::unexpected(refused(std::format("line {}: LUT_3D_SIZE unreadable", line_number)));
         if (size < kLutMinSize || size > kLutMaxSize)
           return std::unexpected(
-              refused(std::format("LUT_3D_SIZE = {} (de {} à {} points)", size, kLutMinSize, kLutMaxSize)));
+              refused(std::format("LUT_3D_SIZE = {} ({} to {} points)", size, kLutMinSize, kLutMaxSize)));
         lut.size = size;
         expected =
             static_cast<std::size_t>(size) * static_cast<std::size_t>(size) * static_cast<std::size_t>(size);
@@ -128,7 +127,7 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
       if (line.starts_with("DOMAIN_MIN") || line.starts_with("DOMAIN_MAX")) {
         auto& target = line.starts_with("DOMAIN_MIN") ? domain_min : domain_max;
         if (!read_triple(line.substr(10), target))
-          return std::unexpected(refused(std::format("ligne {} : DOMAIN illisible", line_number)));
+          return std::unexpected(refused(std::format("line {}: DOMAIN unreadable", line_number)));
         continue;
       }
       if (line.starts_with("LUT_3D_INPUT_RANGE")) {  // "min max" for the three channels
@@ -136,25 +135,24 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
         float lo = 0.0F;
         float hi = 0.0F;
         if (!read_float(range, lo) || !read_float(range, hi) || !core::trim(range).empty() || !(hi > lo))
-          return std::unexpected(
-              refused(std::format("ligne {} : LUT_3D_INPUT_RANGE illisible", line_number)));
+          return std::unexpected(refused(std::format("line {}: LUT_3D_INPUT_RANGE unreadable", line_number)));
         std::fill(std::begin(domain_min), std::end(domain_min), lo);
         std::fill(std::begin(domain_max), std::end(domain_max), hi);
         continue;
       }
       if (line.starts_with("LUT_") || line.starts_with("DOMAIN_"))
-        return std::unexpected(refused(std::format("ligne {} : mot-clé inconnu", line_number)));
+        return std::unexpected(refused(std::format("line {}: unknown keyword", line_number)));
       in_data = true;  // the first line that is neither a keyword nor a comment opens the data
     }
-    if (lut.size == 0) return std::unexpected(refused("LUT_3D_SIZE absent avant les données"));
+    if (lut.size == 0) return std::unexpected(refused("LUT_3D_SIZE missing before the data"));
     float rgb[3];
     if (!read_triple(line, rgb))
-      return std::unexpected(refused(std::format("ligne {} : trois nombres attendus", line_number)));
+      return std::unexpected(refused(std::format("line {}: three numbers expected", line_number)));
     if (lut.rgb.size() >= expected * 3)
-      return std::unexpected(refused(std::format("plus de {} lignes de données", expected)));
+      return std::unexpected(refused(std::format("more than {} data lines", expected)));
     for (int c = 0; c < 3; ++c) {
       if (!domain_usable(domain_min[c], domain_max[c]))
-        return std::unexpected(refused("DOMAIN_MAX doit dépasser DOMAIN_MIN d'au moins 1e-6"));
+        return std::unexpected(refused("DOMAIN_MAX must exceed DOMAIN_MIN by at least 1e-6"));
       lut.rgb.push_back(rgb[c]);  // the domain applies to the input, not to the output
     }
   }
@@ -162,10 +160,9 @@ std::expected<CubeLut, Refusal> parse_cube(std::string_view text) {
     lut.domain_min[c] = domain_min[c];
     lut.domain_max[c] = domain_max[c];
   }
-  if (lut.size == 0) return std::unexpected(refused("LUT_3D_SIZE absent"));
+  if (lut.size == 0) return std::unexpected(refused("LUT_3D_SIZE missing"));
   if (lut.rgb.size() != expected * 3)
-    return std::unexpected(
-        refused(std::format("{} lignes de données au lieu de {}", lut.rgb.size() / 3, expected)));
+    return std::unexpected(refused(std::format("{} data lines instead of {}", lut.rgb.size() / 3, expected)));
   return lut;
 }
 
@@ -327,7 +324,7 @@ std::array<float, 3> sample_chain(const LookChain& chain, std::array<float, 3> c
 CubeLut compose_luts(std::span<const CubeLut* const> luts, std::span<const double> mixes, int size) {
   CubeLut out;
   out.size = size;
-  out.title = "pile composée";
+  out.title = "composed stack";
   const auto points = static_cast<std::size_t>(size);
   out.rgb.resize(points * points * points * 3);
   const float step = 1.0F / static_cast<float>(size - 1);

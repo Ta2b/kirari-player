@@ -77,10 +77,11 @@ std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pai
   if (!graph) return std::unexpected(std::move(graph.error()));
   for (const std::string_view name : kGmfssPairLevel1) {
     if (std::ranges::find(graph->outputs, name) == graph->outputs.end())
-      return refuse(RefusalCode::GraphInvalid,  // i18n-ok: internal refusal, written to the log
-                    std::format("{} : export d'avant le format 2, sans la sortie « {} » (le réexporter par "
-                                "tools/gmfss/export_gmfss.py)",
-                                core::to_utf8(pair.filename()), name));
+      return refuse(
+          RefusalCode::GraphInvalid,  // i18n-ok: internal refusal, written to the log
+          std::format("{}: export from before format 2, without the \"{}\" output (export it again with "
+                      "tools/gmfss/export_gmfss.py)",
+                      core::to_utf8(pair.filename()), name));
   }
   return {};
 }
@@ -101,7 +102,7 @@ std::expected<GmfssModels, Refusal> find_usable_gmfss(std::span<const std::files
   }
   if (first_bad) return std::unexpected(std::move(*first_bad));
   return refuse(RefusalCode::ModelUnreadable,
-                "GMFSS union : fusion et paire introuvables (--gmfss-dir, dossiers de RIFE et leurs voisins "
+                "GMFSS union: fusion and pair not found (--gmfss-dir, RIFE folders and their neighbours "
                 "gmfss)");
 }
 

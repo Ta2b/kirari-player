@@ -30,7 +30,7 @@ void apply_user_keys(std::string_view user_toml) {
   // A faulty entry only costs itself: the other redefinitions hold.
   core::KeysRead read = core::read_keys(user_toml);
   for (const std::string& entry : read.ignored)
-    log_channel("app")->warn("user.toml [keys] : entrée ignorée : {}", entry);
+    log_channel("app")->warn("user.toml [keys]: entry ignored: {}", entry);
   key_slot() = read.map;
   ignored_slot() = std::move(read.ignored);
 }
@@ -38,7 +38,7 @@ void apply_user_keys(std::string_view user_toml) {
 void load_user_keys(const std::filesystem::path& user_toml) {
   auto text = core::read_text_file_if_present(user_toml);
   if (!text) {
-    log_channel("app")->warn("{} : {} ; raccourcis par défaut", core::to_utf8(user_toml.filename()),
+    log_channel("app")->warn("{}: {}; default shortcuts", core::to_utf8(user_toml.filename()),
                              text.error().detail);
     key_slot() = core::KeyMap::defaults();
     ignored_slot().clear();

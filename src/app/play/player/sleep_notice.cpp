@@ -141,7 +141,7 @@ struct SleepNotice::Listener {
 
   explicit Listener(SleepGate& g) : gate(g) {
     if (!sd.load()) {
-      log_channel("app")->info("veille : libsystemd absente, la pause se fera au réveil");
+      log_channel("app")->info("sleep: libsystemd missing, the pause will happen on wake-up");
       return;
     }
     if (!connect()) return;
@@ -150,7 +150,7 @@ struct SleepNotice::Listener {
                                 [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
     if (!started) {
       disconnect();
-      log_channel("app")->info("veille : fil refusé ({}), la pause se fera au réveil",
+      log_channel("app")->info("sleep: thread refused ({}), the pause will happen on wake-up",
                                started.error().detail);
       return;
     }
@@ -162,12 +162,12 @@ struct SleepNotice::Listener {
   bool connect() {
     if (sd.open_system(&bus) < 0) {
       bus = nullptr;
-      log_channel("app")->info("veille : bus système injoignable, la pause se fera au réveil");
+      log_channel("app")->info("sleep: system bus unreachable, the pause will happen on wake-up");
       return false;
     }
     if (sd.match_signal(bus, nullptr, kLogin, kLoginPath, kManager, "PrepareForSleep", &Listener::on_signal,
                         this) < 0) {
-      log_channel("app")->info("veille : signal PrepareForSleep refusé, la pause se fera au réveil");
+      log_channel("app")->info("sleep: PrepareForSleep signal refused, the pause will happen on wake-up");
       disconnect();
       return false;
     }
@@ -198,7 +198,7 @@ struct SleepNotice::Listener {
         sd.wait(bus, kWaitUs);
         continue;
       }
-      log_channel("app")->warn("veille : le bus de logind a répondu {} ; nouvelle connexion", r);
+      log_channel("app")->warn("sleep: the logind bus answered {}; new connection", r);
       disconnect();
       std::chrono::seconds delay = kFirstRetry;
       while (!stop.stop_requested()) {
@@ -206,7 +206,7 @@ struct SleepNotice::Listener {
           std::this_thread::sleep_for(kSlice);
         if (stop.stop_requested()) return;
         if (connect()) {
-          log_channel("app")->info("veille : reconnecté à logind");
+          log_channel("app")->info("sleep: reconnected to logind");
           break;
         }
         delay = std::min(delay * 2, kLastRetry);
@@ -230,7 +230,7 @@ struct SleepNotice::Listener {
     const int r = sd.call_method(bus, kLogin, kLoginPath, kManager, "Inhibit", &error, &reply, "ssss",
                                  "sleep", "Kirari Player", "Pause the video before sleep", "delay");
     if (r < 0) {
-      log_channel("app")->info("veille : verrou de logind refusé ({}), la pause se fera au réveil",
+      log_channel("app")->info("sleep: logind inhibitor refused ({}), the pause will happen on wake-up",
                                error.message != nullptr ? error.message : "?");
       sd.error_free(&error);
       return;
@@ -252,9 +252,9 @@ struct SleepNotice::Listener {
     int going = 0;
     if (listener.sd.message_read(message, "b", &going) < 0) return 0;
     if (going != 0) {
-      log_channel("app")->info("veille annoncée par logind : pause de la lecture");
+      log_channel("app")->info("sleep announced by logind: pausing playback");
       if (!listener.gate.announce(kPauseLimit))
-        log_channel("app")->warn("veille : la lecture ne s'est pas mise en pause à temps");
+        log_channel("app")->warn("sleep: playback did not pause in time");
       listener.release_lock();  // the sleep can follow
     } else {
       listener.take_lock();     // wake: the lock for the next sleep
@@ -318,7 +318,7 @@ struct SleepNotice::Listener {
     parameters = {.callback = &Listener::on_power, .context = this};
     if (reg(kNotifyCallback, reinterpret_cast<HANDLE>(&parameters), &handle) != ERROR_SUCCESS) {
       handle = nullptr;
-      log_channel("app")->info("veille : annonce de Windows refusée, la pause se fera au réveil");
+      log_channel("app")->info("sleep: Windows announcement refused, the pause will happen on wake-up");
     }
     // Modern standby (S0) does not say PBT_APMSUSPEND: the display turning off (lid closed, button) announces
     // it instead.
@@ -331,7 +331,7 @@ struct SleepNotice::Listener {
     if (setting(&kConsoleDisplayState, kNotifyCallback, reinterpret_cast<HANDLE>(&display_parameters),
                 &display_handle) != ERROR_SUCCESS) {
       display_handle = nullptr;
-      log_channel("app")->info("veille : état de l'écran refusé par Windows, la pause se fera au réveil");
+      log_channel("app")->info("sleep: screen state refused by Windows, the pause will happen on wake-up");
     }
   }
 
@@ -355,9 +355,8 @@ struct SleepNotice::Listener {
     std::memcpy(&state, change->data, sizeof(state));
     auto& gate = static_cast<Listener*>(context)->gate;
     if (state == 0) {
-      log_channel("app")->info("écran éteint par Windows : pause de la lecture (veille possible)");
-      if (!gate.announce(kPauseLimit))
-        log_channel("app")->warn("veille : la lecture ne s'est pas mise en pause à temps");
+      log_channel("app")->info("screen turned off by Windows: pausing playback (sleep possible)");
+      if (!gate.announce(kPauseLimit)) log_channel("app")->warn("sleep: playback did not pause in time");
     } else if (state == 1) {
       gate.resumed();
     }
@@ -370,9 +369,9 @@ struct SleepNotice::Listener {
       return ERROR_SUCCESS;
     }
     if (type != kSuspend) return ERROR_SUCCESS;
-    log_channel("app")->info("veille annoncée par Windows : pause de la lecture");
+    log_channel("app")->info("sleep announced by Windows: pausing playback");
     if (!static_cast<Listener*>(context)->gate.announce(kPauseLimit))
-      log_channel("app")->warn("veille : la lecture ne s'est pas mise en pause à temps");
+      log_channel("app")->warn("sleep: playback did not pause in time");
     return ERROR_SUCCESS;
   }
 };

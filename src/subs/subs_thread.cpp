@@ -22,9 +22,9 @@ void run(const std::stop_token& stop, SubsWorker& worker, SubsInbox& inbox, spdl
     try {
       if (!worker.handle(std::move(*message))) return;
     } catch (const std::exception& error) {
-      log.error("message perdu : {}", error.what());
+      log.error("message lost: {}", error.what());
     } catch (...) {
-      log.error("message perdu : exception inconnue");
+      log.error("message lost: unknown exception");
     }
   }
 }
@@ -37,9 +37,10 @@ AtlasReturn return_route(const std::shared_ptr<SubsInbox>& inbox) {
     const std::shared_ptr<SubsInbox> box = weak.lock();
     if (box == nullptr) return;  // the thread is gone: the atlas is simply destroyed
     try {
-      if (!box->try_push(AtlasReturned{std::move(atlas)})) log->error("atlas rendu détruit : boîte pleine");
+      if (!box->try_push(AtlasReturned{std::move(atlas)}))
+        log->error("rendered atlas destroyed: mailbox full");
     } catch (const std::exception& error) {
-      log->error("atlas rendu détruit : {}", error.what());
+      log->error("rendered atlas destroyed: {}", error.what());
     }
   };
 }
@@ -49,7 +50,7 @@ AtlasReturn return_route(const std::shared_ptr<SubsInbox>& inbox) {
 std::expected<std::unique_ptr<SubsThread>, Refusal> SubsThread::start(const RendererOptions& options,
                                                                       SubtitleSink& sink,
                                                                       std::shared_ptr<SubsInbox> inbox) {
-  if (inbox == nullptr) return std::unexpected(Refusal{RefusalCode::FieldMissing, "subs : boîte absente"});
+  if (inbox == nullptr) return std::unexpected(Refusal{RefusalCode::FieldMissing, "subs: mailbox missing"});
   auto worker = SubsWorker::create(options, sink, return_route(inbox));
   if (!worker) return std::unexpected(std::move(worker.error()));
 

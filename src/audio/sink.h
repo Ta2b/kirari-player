@@ -63,12 +63,12 @@ class AudioSink {
   // Reopens the queue on the system's default output, empty queue, paused, gain and speed kept;
   // pushed_frames() continues. To call after clear() or take_back.
   virtual std::expected<void, Refusal> reopen_default() {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "sortie sans réouverture"});
+    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "output cannot be reopened"});
   }
   // Reopens the queue on the chosen device (OutputRequest::device) if it is back while the sound goes to the
   // default output. Same contract as reopen_default(). Refused: nothing to reopen.
   virtual std::expected<void, Refusal> reopen_chosen() {
-    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "pas d'appareil choisi à rouvrir"});
+    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no chosen device to reopen"});
   }
 };
 

@@ -106,11 +106,10 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
   aside += std::format(".invalide-{:%Y%m%d-%H%M%S}", now);
   std::filesystem::rename(path, aside, error);
   if (error) {
-    log_channel("app")->warn("{} : mise de côté impossible ({})", core::to_utf8(path.filename()),
-                             error.message());
+    log_channel("app")->warn("{}: cannot set it aside ({})", core::to_utf8(path.filename()), error.message());
     return {};
   }
-  log_channel("app")->warn("{} mis de côté dans {}", core::to_utf8(path.filename()),
+  log_channel("app")->warn("{} set aside in {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
   prune_invalid_copies(path);
   return i18n::tr_format("{} was invalid: copy kept as {}", core::to_utf8(path.filename()),
@@ -171,7 +170,7 @@ bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcom
 // SDL turns off the screensaver as soon as it opens; the home screen and the wizard let it act, playback
 // turns it off while a video advances (sleep_watch.h).
 void allow_screensaver() {
-  if (!SDL_EnableScreenSaver()) log_channel("app")->warn("économiseur d'écran : {}", SDL_GetError());
+  if (!SDL_EnableScreenSaver()) log_channel("app")->warn("screen saver: {}", SDL_GetError());
 }
 
 // One more notice ahead of those of the video that opens, once: first is emptied.
@@ -231,7 +230,7 @@ struct LossRelaunch {
     if (scripted || refused.code != RefusalCode::DeviceLost) return false;
     if (!relaunch_allowed(lost_recently, launched_s)) return false;
     if (!ask_relaunch(paths, file, start_us, paused, RelaunchReason::GpuLost)) return false;
-    log_channel("app")->error("{} ; le lecteur se relance", refused.detail);
+    log_channel("app")->error("{}; the player restarts", refused.detail);
     return true;
   }
 };
@@ -322,7 +321,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   auto saved = load_with_notes(settings_path, startup_notes);
   i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
   if (!saved) {
-    log->warn("{} ; réglages par défaut", saved.error().detail);
+    log->warn("{}; default settings", saved.error().detail);
     startup_notes.push_back(set_aside(settings_path, saved.error()));
     saved = PlaySettings{};
   }
@@ -362,9 +361,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::filesystem::path engines_path = paths::engine_settings(settings_path.parent_path());
   std::vector<std::string> engines_skipped;  // the values set aside one by one
   auto engines = load_engine_settings(engines_path, &engines_skipped);
-  for (const std::string& skipped : engines_skipped) log->warn("settings.toml : {} écarté", skipped);
+  for (const std::string& skipped : engines_skipped) log->warn("settings.toml: {} set aside", skipped);
   if (!engines) {
-    log->warn("{} ; écran de bienvenue", engines.error().detail);
+    log->warn("{}; welcome screen", engines.error().detail);
     startup_notes.push_back(set_aside(engines_path, engines.error()));
     engines = core::Settings{};
   }
@@ -461,7 +460,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       SDL_SetWindowTitle((*screen)->window(), std::format("kirari — {}", recent_title(file)).c_str());
       (*ui)->set_title(recent_title(file));
     }
-    note_crash_stage(std::format("ouverture de {}", core::to_utf8(file.filename())));
+    note_crash_stage(std::format("opening {}", core::to_utf8(file.filename())));
     (*ui)->set_file(file);
     PlayOptions file_options = options;
     file_options.file = file;
@@ -546,9 +545,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     i18n::Translated aside = i18n::Translated::data(std::exchange(set_aside_notes, {}));
     announce_first(player.notice, aside);
     if (player.display) {
-      log->info("écran {} : {}", player.display->connector, describe_for_log(*player.display));
+      log->info("screen {}: {}", player.display->connector, describe_for_log(*player.display));
     } else {
-      log->info("écran : EDID illisible, OLED inconnu");
+      log->info("screen: EDID unreadable, OLED unknown");
     }
     std::int64_t start_us = forced_start.value_or(file_options.start_us);
     bool start_paused = std::exchange(forced_paused, false);
@@ -561,7 +560,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         if (const auto at = resume_from(player.resume_path, file)) {
           start_us = *at;
           player.resumed = true;
-          log->info("reprise à {}", format_position(start_us));
+          log->info("resuming at {}", format_position(start_us));
         }
       }
     }
@@ -619,7 +618,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         break;
       }
       player.unsaved = settings;  // written when the reopened chain is open (run_chain)
-      log->info("réouverture à {}", format_position(start_us));
+      log->info("reopening at {}", format_position(start_us));
     }
     // A video chosen on the home screen that fails brings back there with the reason, rather than closing the
     // player; launched on a file, the failure stays the program's (exit code, message).
@@ -675,7 +674,7 @@ std::expected<void, Refusal> bake_looks(const std::filesystem::path& settings_fi
   LoadedLooks looks = load_looks(s, luts_dir);
   if (!looks.failed.empty())
     return refuse(RefusalCode::FileUnreadable,
-                  std::format("--bake-looks : {} illisible", looks.failed.front()));
+                  std::format("--bake-looks: {} unreadable", looks.failed.front()));
   const std::vector<LookLayer> slots = look_slots(s);
   std::array<const render::CubeLut*, render::kLookSlots> luts{};
   std::array<double, render::kLookSlots> mixes{};
@@ -684,7 +683,7 @@ std::expected<void, Refusal> bake_looks(const std::filesystem::path& settings_fi
     if (lut == nullptr) continue;
     luts.at(i) = lut;
     mixes.at(i) = slots[i].mix;
-    log_channel("app")->info("--bake-looks : {} à {:.0f} %", slots[i].key, 100.0 * slots[i].mix);
+    log_channel("app")->info("--bake-looks: {} at {:.0f} %", slots[i].key, 100.0 * slots[i].mix);
   }
   render::CubeLut baked = render::compose_luts(luts, mixes);
   baked.title = "kirari anime HDR (pile composee)";
@@ -692,8 +691,8 @@ std::expected<void, Refusal> bake_looks(const std::filesystem::path& settings_fi
   file << render::write_cube(baked);
   if (!file)
     return refuse(RefusalCode::FileUnreadable,
-                  std::format("--bake-looks : {} ne s'écrit pas", core::to_utf8(out)));
-  log_channel("app")->info("--bake-looks : {} écrit ({} points)", core::to_utf8(out.filename()), baked.size);
+                  std::format("--bake-looks: {} cannot be written", core::to_utf8(out)));
+  log_channel("app")->info("--bake-looks: {} written ({} points)", core::to_utf8(out.filename()), baked.size);
   return {};
 }
 

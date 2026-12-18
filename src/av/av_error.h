@@ -18,18 +18,18 @@ inline std::string av_error_text(int error) {
   // The refusals most seen when opening a file, in French (the rest keeps FFmpeg's text).
   switch (error) {
     case AVERROR_INVALIDDATA:
-      return "format non reconnu ou fichier abîmé (Invalid data found when processing input)";
+      return "unrecognized format or damaged file (Invalid data found when processing input)";
     case AVERROR(ENOENT):
-      return "fichier introuvable (No such file or directory)";
+      return "file not found (No such file or directory)";
     case AVERROR(EACCES):
-      return "accès refusé (Permission denied)";
+      return "access denied (Permission denied)";
     case AVERROR(EIO):
-      return "fichier tronqué ou illisible (Input/output error)";
+      return "truncated or unreadable file (Input/output error)";
     default:
       break;
   }
   std::array<char, AV_ERROR_MAX_STRING_SIZE> text{};
-  if (av_strerror(error, text.data(), text.size()) < 0) return std::format("erreur FFmpeg {}", error);
+  if (av_strerror(error, text.data(), text.size()) < 0) return std::format("FFmpeg error {}", error);
   return text.data();
 }
 

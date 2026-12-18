@@ -92,7 +92,7 @@ namespace {
 // play, it would have measured the default settings under the requested chain's name.
 Trial unprepared(const std::string& what, const std::error_code& error) {
   const auto log = log_channel("app");
-  log->warn("essai {} : réglages non copiés ({})", what, error.message());
+  log->warn("trial {}: settings not copied ({})", what, error.message());
   Trial trial;
   trial.why = i18n::tr_format("Test {} could not start: {}", what, error.message());
   return trial;
@@ -138,7 +138,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
       spec,
       [&](std::string_view line) {
         tail.add(line);
-        log->info("essai : {}", line);
+        log->info("trial: {}", line);
         const auto event = parse_bench_event(line);
         if (!event) return;
         if (event->event == "refusal") refused = event->detail.empty() ? event->code : event->detail;
@@ -149,7 +149,7 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
       stop);
   const std::string problem = refused.empty() ? tail.problem() : refused;
   if (!exit) {
-    log_channel("app")->warn("essai {} : {} {}", what, name(exit.error().code), exit.error().detail);
+    log_channel("app")->warn("trial {}: {} {}", what, name(exit.error().code), exit.error().detail);
     trial.why = i18n::tr_format("Test {} could not start: {}", what, visible_error(exit.error()));
   } else {
     trial.elapsed = exit->elapsed;
@@ -159,13 +159,12 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
       trial.timed_out = exit->kind == onnx::ExitKind::TimedOut;
       trial.why = explain_trial(what, *exit, problem, limit);
       // The child's exit code and last lines: enough to conclude without redoing the run.
-      log->warn("essai {} : {} ; dernières lignes de l'enfant :\n{}", what, onnx::describe(*exit),
-                tail.text());
+      log->warn("trial {}: {}; last lines of the child:\n{}", what, onnx::describe(*exit), tail.text());
     } else if (auto read = load_reading(out)) {
       trial.reading = std::move(*read);
     } else {
       trial.why = explain_no_reading(what, problem);
-      log->warn("essai {} : {} ; dernières lignes de l'enfant :\n{}", what, read.error().detail, tail.text());
+      log->warn("trial {}: {}; last lines of the child:\n{}", what, read.error().detail, tail.text());
     }
   }
   if (!trial.why.empty()) log->warn("{}", trial.why);
@@ -198,7 +197,7 @@ BenchReading worse(const BenchReading& x, const BenchReading& y) {
 // in notes.
 void keep_engine(Trial& trial, const std::string& engine, std::vector<std::string>& notes) {
   if (trial.reading && trial.reading->engine != engine) {
-    log_channel("app")->warn("essai joué sur {} au lieu de {} : écarté", trial.reading->engine, engine);
+    log_channel("app")->warn("trial played on {} instead of {}: set aside", trial.reading->engine, engine);
     trial.reading.reset();
     trial.why = i18n::tr("A test ran on another engine than the first one: it is not counted.");
   }
@@ -426,7 +425,7 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
     done.report += i18n::tr("bench.toml: ") + saved.error().detail + "\n";
   for (const std::string& note : outcome->notes) done.report += note + "\n";
   done.outcome = std::move(*outcome);
-  log_channel("app")->info("évaluation de la machine :\n{}", done.report);  // i18n-ok: log
+  log_channel("app")->info("machine assessment:\n{}", done.report);  // i18n-ok: log
   return done;
 }
 

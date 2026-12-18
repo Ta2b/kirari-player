@@ -32,11 +32,11 @@ std::string drm_card_of(std::string_view connector) {
 }
 
 std::string screen_card_line(const ScreenCard& card, std::string_view render_name) {
-  if (card.renders) return std::format("écran sur la carte du rendu ({})", render_name);
+  if (card.renders) return std::format("screen on the render card ({})", render_name);
   return std::format(
-      "écran sur la carte « {} », rendu sur « {} » : chaque image est recopiée vers l'écran (pas de G-SYNC, "
-      "retard et bande passante en plus) ; le mode « dGPU seul » du BIOS ou de l'outil du constructeur "
-      "l'évite",
+      "screen on card \"{}\", render on \"{}\": every frame is copied to the screen (no G-SYNC, "
+      "more latency and bandwidth); the BIOS \"dGPU only\" mode or the maker's tool "
+      "avoids it",
       card.name, render_name);
 }
 

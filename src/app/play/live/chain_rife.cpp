@@ -73,8 +73,7 @@ Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::E
     return Fused::Stopped;
   }
   if (!fused) {
-    log->warn("RIFE fusionné indisponible ({}) : {}", fused.error().detail,
-              motion ? "RIFE image" : "RIFE entier");
+    log->warn("fused RIFE unavailable ({}): {}", fused.error().detail, motion ? "RIFE frame" : "whole RIFE");
     c.rife_fused_refused = fused.error().code;
     inner.failed(ChainStage::Motion, key, fused.error());
     return Fused::Declined;
@@ -82,7 +81,7 @@ Fused RifeLoad::try_fused(const kernels::RifeGeometry& g, std::unique_ptr<gpu::E
   if (!*fused) return Fused::Closed;
   into = std::move(**fused);
   c.rife_fused = true;
-  log->info("RIFE fusionné : six moteurs et noyaux de colle, {}", motion ? "mouvement" : "image");
+  log->info("fused RIFE: six engines and glue kernels, {}", motion ? "motion" : "frame");
   return Fused::Loaded;
 }
 
@@ -115,7 +114,7 @@ std::expected<bool, StageFailure> RifeLoad::vulkan_motion() {
   if (tried == Fused::Closed) return false;
   if (tried == Fused::Stopped) return stage_refused(std::move(*stopped), ChainStage::Motion);
   if (c.rife_motion) {
-    log_channel("app")->info("RIFE mouvement : estimé en {}x{}, warp en {}x{}", c.rife_size.width,
+    log_channel("app")->info("RIFE motion: estimated at {}x{}, warp at {}x{}", c.rife_size.width,
                              c.rife_size.height, c.work.width, c.work.height);
   }
   return true;
@@ -146,11 +145,11 @@ std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {
   const std::string fused_declined =
       rife_fused_declined(settings, c.backend->capabilities().rife_fused, c.rife_planes);
   fused_wanted = fused_declined.empty();
-  if (settings.rife_fused && !fused_wanted) log->info("RIFE fusionné non utilisé : {}", fused_declined);
+  if (settings.rife_fused && !fused_wanted) log->info("fused RIFE not used: {}", fused_declined);
   auto motion = vulkan_motion();
   if (!motion || !*motion) return motion;
   if (c.rife_motion) return true;
-  if (!p.options.rife_image) log->info("RIFE Vulkan : image, sans le fusionné en mouvement");
+  if (!p.options.rife_image) log->info("RIFE Vulkan: frame, without the motion fused RIFE");
   return image();
 }
 

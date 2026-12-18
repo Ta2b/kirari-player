@@ -44,7 +44,7 @@ int purge_stale_partials(const std::filesystem::path& dir, std::chrono::hours ag
     const auto written = std::filesystem::last_write_time(path, ignored);
     if (!ignored && now - written > age && std::filesystem::remove(path, ignored)) {
       ++removed;
-      log_channel("export")->info("export interrompu retiré : {}", core::to_utf8(path));
+      log_channel("export")->info("interrupted export removed: {}", core::to_utf8(path));
     }
   }
   return removed;

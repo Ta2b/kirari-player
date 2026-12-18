@@ -166,7 +166,7 @@ def journal_episodes(reglages: Path) -> int:
     total = 0
     for fichier in reglages.glob("kirari*.log*"):
         with open(fichier, encoding="utf-8", errors="replace") as journal:
-            total += sum("épisode suivant" in ligne for ligne in journal)
+            total += sum("next episode: " in ligne for ligne in journal)
     return total
 
 

@@ -53,9 +53,8 @@ class AudioThread {
   // AudioTrack, EndOfStream, Command, Flush or SyncTo; false if their bound is reached.
   template <class M>
   bool post(M&& message) {
-    static_assert(!std::is_same_v<std::remove_cvref_t<M>, AudioPacket>,
-                  "les paquets passent par push_packet");
-    static_assert(!std::is_same_v<std::remove_cvref_t<M>, DeviceReading>, "réservé au périphérique");
+    static_assert(!std::is_same_v<std::remove_cvref_t<M>, AudioPacket>, "packets go through push_packet");
+    static_assert(!std::is_same_v<std::remove_cvref_t<M>, DeviceReading>, "reserved for the device");
     return inbox_.try_push(std::forward<M>(message));
   }
 

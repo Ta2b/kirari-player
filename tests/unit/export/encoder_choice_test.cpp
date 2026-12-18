@@ -160,9 +160,9 @@ TEST_CASE("Encodeur : NVENC, options Ada et Blackwell essayées d'abord", "[expo
 }
 
 TEST_CASE("Encodeur : libellés", "[export]") {
-  CHECK(label(Codec::Hevc) == "HEVC 10 bits");
-  CHECK(label(Codec::Lossless) == "FFV1 4:2:0 10 bits, sans perte du codec");
-  CHECK(label(Quality::VeryHigh) == "Très haute");
+  CHECK(label(Codec::Hevc) == "HEVC 10-bit");
+  CHECK(label(Codec::Lossless) == "FFV1 4:2:0 10-bit, lossless codec");
+  CHECK(label(Quality::VeryHigh) == "Very high");
   CHECK(label(Quality::Standard) == "Standard");
 }
 

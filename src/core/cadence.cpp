@@ -34,12 +34,12 @@ Ratio reduced(Ratio ratio) {
 }
 
 std::expected<CadenceAccumulator, Refusal> CadenceAccumulator::create(Ratio factor) {
-  const std::string where = std::format("facteur {}/{}", factor.num, factor.den);
+  const std::string where = std::format("factor {}/{}", factor.num, factor.den);
   if (!limits::kRatioTerm.contains(factor.num) || !limits::kRatioTerm.contains(factor.den)) {
-    return refuse(RefusalCode::FieldOutOfRange, where + " : terme hors de [1, 100000]");
+    return refuse(RefusalCode::FieldOutOfRange, where + ": term outside [1, 100000]");
   }
   if (factor.num <= factor.den || factor.num > std::int64_t{kMaxInstantsPerPair} * factor.den) {
-    return refuse(RefusalCode::FieldOutOfRange, where + " : hors de 1 < num/den <= 10");
+    return refuse(RefusalCode::FieldOutOfRange, where + ": outside 1 < num/den <= 10");
   }
   const Ratio r = reduced(factor);
   return CadenceAccumulator(r.num, r.den);
@@ -110,7 +110,7 @@ void CadenceAccumulator::resync() {
 
 std::expected<void, Refusal> CadenceAccumulator::flush(std::uint32_t epoch) {
   if (epoch < epoch_) {
-    return refuse(RefusalCode::SequenceOrder, std::format("époque {} antérieure à {}", epoch, epoch_));
+    return refuse(RefusalCode::SequenceOrder, std::format("epoch {} older than {}", epoch, epoch_));
   }
   epoch_ = epoch;
   left_.reset();

@@ -107,7 +107,7 @@ std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, con
     return track.kind == TrackKind::Video && !track.attached_picture;
   });
   if (video == demuxer->tracks().end())
-    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "aucune piste vidéo"});
+    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no video track"});
   const int track = video->index;
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
@@ -164,7 +164,7 @@ struct ShotProbe::State {
 };
 
 void ShotProbe::State::fail(Refusal refusal) {
-  make_logger()->warn("pré-analyse des plans arrêtée : {}", refusal.detail);
+  make_logger()->warn("shot pre-analysis stopped: {}", refusal.detail);
   {
     const std::scoped_lock lock(failure_mutex);
     failure = std::move(refusal);
@@ -270,7 +270,7 @@ ShotProbe::~ShotProbe() {
   if (state_->is_stopped()) return;  // join: finished
   // The analysis is finished, its thread writes the cache (on_stop); the window does not wait for it.
   if (!done)
-    make_logger()->warn("pré-analyse des plans : pas d'arrêt en {} ms, laissée à son sort",
+    make_logger()->warn("shot pre-analysis: no stop within {} ms, left to itself",
                         state_->options.stop_limit.count());
   state_->options.abandon(std::move(thread_), [state = state_] { return state->is_stopped(); });
 }
@@ -390,10 +390,9 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     last_pts = at_us;
     return true;
   };
-  if (start_us > 0 && !restart(start_us))
-    return fail(Refusal{RefusalCode::SeekFailed, "saut de la pré-analyse"});
-  log->info("pré-analyse des plans : {} thread(s) de décodage, depuis {:.1f} s",
-            open->opened.decoder.threads(), static_cast<double>(start_us) / 1e6);
+  if (start_us > 0 && !restart(start_us)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
+  log->info("shot pre-analysis: {} decoding thread(s), since {:.1f} s", open->opened.decoder.threads(),
+            static_cast<double>(start_us) / 1e6);
 
   const auto started = std::chrono::steady_clock::now();
   std::int64_t frames = 0;
@@ -409,7 +408,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
           if (!reopened) return fail(std::move(reopened.error()));
           open = std::move(*reopened);
         }
-        if (!restart(*from)) return fail(Refusal{RefusalCode::SeekFailed, "saut de la pré-analyse"});
+        if (!restart(*from)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
         ended = false;
       }
     }
@@ -417,7 +416,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     // A zone already analyzed ahead (after going back): skipped.
     if (const std::int64_t known = timeline->analyzed_until(last_pts + 1);
         frames > 0 && known - last_pts > options.skip_known_us && known > skipped_to) {
-      if (!restart(known)) return fail(Refusal{RefusalCode::SeekFailed, "saut de la pré-analyse"});
+      if (!restart(known)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
       skipped_to = known;
       continue;
     }
@@ -448,13 +447,12 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
       // known whole (the cache, media/shot_cache.h). Each gap is only taken up once.
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {
         filled_from = gap;
-        if (!restart(gap)) return fail(Refusal{RefusalCode::SeekFailed, "saut de la pré-analyse"});
+        if (!restart(gap)) return fail(Refusal{RefusalCode::SeekFailed, "pre-analysis skip"});
         continue;
       }
       const double seconds =
           std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-      log->info("pré-analyse des plans finie : {} images en {:.1f} s, {} plans", frames, seconds,
-                timeline->size());
+      log->info("shot pre-analysis done: {} frames in {:.1f} s, {} shots", frames, seconds, timeline->size());
       finished.store(true, std::memory_order_release);
       ended = true;
       open.reset();

@@ -119,7 +119,7 @@ const Refusal* InnerFallbacks::refused(ChainStage stage, const std::string& key)
   if (memory_ == nullptr) return nullptr;
   const StageMemory::Inner* found = memory_->find_inner(key);
   if (found == nullptr) return nullptr;
-  log_channel("app")->info("repli retenu pour la séance ({}) : {}", found->refusal.detail, key);
+  log_channel("app")->info("fallback kept for the session ({}): {}", found->refusal.detail, key);
   note(stage, found->refusal);
   return &found->refusal;
 }
@@ -158,8 +158,8 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
                       .refusal = refusal,
                       .file = file});
     log_channel("app")->warn(
-        "stabilisation temporelle refusée après la préparation ({}) : la chaîne se "
-        "rouvre sans elle",
+        "temporal stabilization refused after preparation ({}): the chain "
+        "reopens without it",
         refusal.detail);
     return ChainStage::Upscale;
   }
@@ -179,7 +179,7 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
                     .signature = stage_signature(*stage, played, source_width, source_height, library, rates),
                     .refusal = refusal,
                     .file = file});
-  log_channel("app")->warn("{} refusé après la préparation ({}) : la chaîne se rouvre sans lui",
+  log_channel("app")->warn("{} refused after preparation ({}): the chain reopens without it",
                            *stage == ChainStage::Upscale ? "SPAN" : "interpolation", refusal.detail);
   return stage;
 }

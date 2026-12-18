@@ -347,7 +347,7 @@ TEST_CASE("VideoDecoder : chaque essai matériel écarté est nommé, le logicie
     CHECK(attempt.why.code == RefusalCode::HwDecodeUnavailable);
     CHECK(attempt.why.detail.starts_with(name(attempt.api)));
   }
-  CHECK(decoder->rejected()[2].why.detail.find("hors Vulkan Video") != std::string::npos);
+  CHECK(decoder->rejected()[2].why.detail.find("outside Vulkan Video") != std::string::npos);
 }
 
 TEST_CASE("VideoDecoder : FFV1 sous Vulkan sur option, décodé par le GPU ou repli logiciel nommé",

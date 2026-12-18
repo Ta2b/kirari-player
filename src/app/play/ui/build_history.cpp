@@ -70,7 +70,7 @@ std::string format_build_history(const std::vector<BuildRecord>& records) {
     if (std::ranges::none_of(kept, [&](const BuildRecord& k) { return same_key(k.key, it->key); }))
       kept.push_back(*it);
   std::ranges::reverse(kept);
-  std::string text = "# Durées réelles des préparations de moteurs : modèle, largeur, hauteur, backend, s\n";
+  std::string text = "# Real durations of engine preparations: model, width, height, backend, s\n";
   for (const BuildRecord& r : kept)
     text += std::format("{}\t{}\t{}\t{}\t{:.1f}\n", r.key.model, r.key.width, r.key.height, r.key.backend,
                         r.seconds);
@@ -106,7 +106,7 @@ void record_build(const std::filesystem::path& engines_dir, const BuildKey& key,
   records.push_back({.key = key, .seconds = seconds});
   if (auto written = core::write_text_atomically(engines_dir / kFileName, format_build_history(records));
       !written)
-    log_channel("app")->warn("{} non écrit : {}", kFileName, written.error().detail);
+    log_channel("app")->warn("{} not written: {}", kFileName, written.error().detail);
 }
 
 std::int64_t shown_remaining_seconds(double remaining) {

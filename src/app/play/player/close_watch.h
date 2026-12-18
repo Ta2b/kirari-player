@@ -22,7 +22,7 @@ class CloseWatch {
     // start_thread never throws (without a thread: no guard, closing waits without limit) and an exception
     // from the action (spdlog can throw) becomes a lost refusal, not a terminate.
     auto started = start_thread(
-        "garde de fermeture", ThreadReport([](const Refusal&) {}),
+        "close guard", ThreadReport([](const Refusal&) {}),
         [this, limit, action = std::move(on_stuck)](const std::stop_token& stop, const ThreadReport&) {
           std::unique_lock lock(mutex_);
           // False: the delay passed without a stop request.

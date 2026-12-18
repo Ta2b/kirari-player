@@ -108,18 +108,18 @@ std::string describe(const render::DisplayContract& c) {
   // The source of each value: a default contract does not read like a measured HDR screen.
   using Source = render::DisplayContract::PeakSource;
   const std::string_view peak = c.peak_source == Source::Compositor ? kSystemName
-                                : c.peak_source == Source::Headroom ? "marge de SDL"
+                                : c.peak_source == Source::Headroom ? "SDL headroom"
                                 : c.peak_source == Source::Edid     ? "EDID"
-                                                                    : "par défaut";
+                                                                    : "default";
   using Abl = render::DisplayContract::AblSource;
-  const std::string_view abl = c.abl_source == Abl::System      ? "plein champ de Windows"
-                               : c.abl_source == Abl::DisplayId ? "plein champ de DisplayID"
-                               : c.abl_source == Abl::Edid      ? "MaxFALL de l'EDID"
-                                                                : "table QD-OLED par défaut";
+  const std::string_view abl = c.abl_source == Abl::System      ? "Windows full field"
+                               : c.abl_source == Abl::DisplayId ? "DisplayID full field"
+                               : c.abl_source == Abl::Edid      ? "EDID MaxFALL"
+                                                                : "default QD-OLED table";
   std::string text = std::format(
-      "référence {:.0f} nits ({}, k {:.3f}), pic {:.0f} nits ({}, {:.0f} du contenu), MaxFALL {:.0f} ({}, "
-      "{:.0f} du contenu), noir {:.4f}{}",
-      c.reference_nits, c.from_compositor ? "KDE" : "par défaut", c.k(), c.panel_peak_nits, peak,
+      "reference {:.0f} nits ({}, k {:.3f}), peak {:.0f} nits ({}, {:.0f} from content), MaxFALL {:.0f} ({}, "
+      "{:.0f} from content), black {:.4f}{}",
+      c.reference_nits, c.from_compositor ? "KDE" : "default", c.k(), c.panel_peak_nits, peak,
       c.content_peak_nits(), c.abl.back(), abl, c.content_frame_average_nits(), c.min_nits,
       c.oled ? ", OLED" : "");
   if (c.primaries) {
@@ -169,7 +169,7 @@ std::optional<render::DisplayContract> ContractWatch::tick() {
   if (!hdr_changed_.exchange(false, std::memory_order_relaxed) && !rewritten) return std::nullopt;
   render::DisplayContract contract = read();
   if (contract_ && *contract_ == contract) return std::nullopt;
-  log_->info("contrat d'écran : {}", describe(contract));
+  log_->info("screen contract: {}", describe(contract));
   contract_ = contract;
   return contract_;
 }

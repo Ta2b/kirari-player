@@ -73,7 +73,7 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
 #endif
 #else
 #error \
-    "libavutil sans lock_queue/unlock_queue : FFmpeg et libplacebo soumettraient sur les mêmes files sans verrou (VK_KHR_internally_synchronized_queues à activer)"
+    "libavutil without lock_queue/unlock_queue: FFmpeg and libplacebo would submit on the same queues without a lock (VK_KHR_internally_synchronized_queues to enable)"
 #endif
 
   // The queue families whose queues libplacebo created, with their capabilities; FFmpeg completes the video
@@ -81,7 +81,7 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
   const auto get_families = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
   if (get_families == nullptr)
-    return refuse(RefusalCode::VendorCallFailed, "vkGetPhysicalDeviceQueueFamilyProperties introuvable");
+    return refuse(RefusalCode::VendorCallFailed, "vkGetPhysicalDeviceQueueFamilyProperties not found");
   std::uint32_t count = 0;
   get_families(vk->phys_device, &count, nullptr);
   std::vector<VkQueueFamilyProperties> families(count);
@@ -125,10 +125,10 @@ std::expected<std::unique_ptr<VulkanShare>, Refusal> VulkanShare::create(pl_vk_i
                                                     .flags = static_cast<VkQueueFlagBits>(props.queueFlags),
                                                     .video_caps = VK_VIDEO_CODEC_OPERATION_NONE_KHR};
   }
-  if (hw->nb_qf == 0) return refuse(RefusalCode::VendorCallFailed, "aucune file de libplacebo à partager");
+  if (hw->nb_qf == 0) return refuse(RefusalCode::VendorCallFailed, "no libplacebo queue to share");
   if (const int err = av_hwdevice_ctx_init(ref); err < 0)
     return refuse(RefusalCode::VendorCallFailed,
-                  std::format("av_hwdevice_ctx_init : {}", av::av_error_text(err)));
+                  std::format("av_hwdevice_ctx_init: {}", av::av_error_text(err)));
   return share;
 }
 
