@@ -27,7 +27,7 @@ struct Blocks {
   const __half* out[4];
 };
 
-// La transposée écrit 24 canaux HWC. PixelShuffle CRD relit quatre de ces canaux par plan.
+// The transpose writes 24 HWC channels. PixelShuffle CRD reads four of these channels back per plane.
 __device__ float shuffled(const __half* out, int x, int y, int width, int c) {
   const int phase = 2 * (y & 1) + (x & 1);
   const auto p = static_cast<std::size_t>(y / 2) * (width / 2) + x / 2;
@@ -70,7 +70,7 @@ __device__ float accumulated(const Blocks& blocks, const Relift& r, int c) {
   return flow;
 }
 
-// La grille de l'ONNX est en FP32 : [−1, 1], align_corners et bord répété.
+// The ONNX grid is in FP32: [−1, 1], align_corners and repeated border.
 __device__ float grid_position(int p, float flow, int size) {
   const float denom = static_cast<float>(size - 1);
   const float grid = __fadd_rn(__fmul_rn(static_cast<float>(p), 2.F / denom), -1.F);
@@ -87,7 +87,7 @@ __device__ warp::Tap motion_tap(const Images& im, const Blocks& blocks, const Re
   return warp::tap_at(0, 0, u, v, {0, 0, im.w, im.h});
 }
 
-// Resize demi-pixel par un entier pair : seuls les quatre pixels autour du centre contribuent.
+// Half-pixel Resize by an even integer: only the four pixels around the centre contribute.
 template <int K>
 __global__ void ifnet_input(Images im, Blocks blocks, __half* out) {
   constexpr int d = 8 >> K;

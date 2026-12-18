@@ -225,7 +225,7 @@ class VkContext {
   VkContext() = default;
   Done create_instance(const CreateOptions& options);
   Done create_device(const CreateOptions& options);
-  Done finish_setup();  // file, outils internes, journal
+  Done finish_setup();  // queue, internal tools, log
   Done queue_submit(std::span<const VkSubmitInfo> infos, std::size_t lane = 0);
   // After a vkQueueSubmit refused at group first of a batch of groups groups and count entries: resubmits the
   // promised signals without their command buffers, or takes the context as lost (queue.cpp).

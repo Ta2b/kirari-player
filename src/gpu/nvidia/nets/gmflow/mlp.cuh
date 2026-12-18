@@ -1,31 +1,30 @@
-// Sections : Noyaux du MLP ; MLP compact.
+// Sections: MLP kernels; Compact MLP.
 //
-// Le MLP fondu des couches de cross-attention du transformeur de GMFlow natif
-// (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : out = x + LayerNorm(W2 · GELU(W1 ·
-// [x, message])), par jeton, 128 canaux, couche cachée de hidden canaux (1024), sans biais aux deux GEMM,
-// GELU exacte (erf), LayerNorm à échelle et décalage appris : ce que fait le graphe exporté, que
-// onnx/gmflow_mlp.h vérifie nœud par nœud.
+// The fused MLP of the cross-attention layers of the native GMFlow transformer: out = x + LayerNorm(W2 ·
+// GELU(W1 · [x, message])), per token, 128 channels, hidden layer of hidden channels (1024), without bias in
+// the two GEMMs, exact GELU (erf), LayerNorm with learnt scale and shift: what the exported graph does, which
+// onnx/gmflow_mlp.h checks node by node.
 //
-// Un bloc de W warps prend 16 · W jetons : [x, message] (256 canaux FP16) en mémoire partagée, chargés une
-// fois. Chaque warp tient 16 jetons. Pour chaque tranche de 64 canaux de la couche cachée : H = X · W1
-// (mma.sync m16n8k16, sommes A), GELU en f32 arrondie en FP16 directement dans les fragments A du mma suivant
-// (la sortie m16n8 de deux tuiles voisines est le fragment A m16k16 : ni mémoire partagée ni mémoire
-// globale), puis O += H · W2. O (16 jetons × 128 canaux en f32 par warp) reste en registres jusqu'à la fin :
-// LayerNorm de chaque ligne (les quatre fils d'une ligne réduits par __shfl_xor), résiduel lu dans la tuile x
-// en mémoire partagée, arrondi FP16, écriture en lignes entières. La couche cachée n'est jamais écrite.
+// A block of W warps takes 16 · W tokens: [x, message] (256 FP16 channels) in shared memory, loaded once.
+// Each warp holds 16 tokens. For each slice of 64 channels of the hidden layer: H = X · W1 (mma.sync
+// m16n8k16, sums A), GELU in f32 rounded to FP16 directly into the A fragments of the next mma (the m16n8
+// output of two neighbouring tiles is the m16k16 A fragment: neither shared nor global memory), then O += H ·
+// W2. O (16 tokens × 128 channels in f32 per warp) stays in registers until the end: LayerNorm of each row
+// (the four threads of a row reduced by __shfl_xor), residual read from the x tile in shared memory, FP16
+// rounding, write in whole rows. The hidden layer is never written.
 //
-// Les poids passent par un anneau de trois étages de 4 Ko en mémoire partagée (cp.async), communs aux warps
-// du bloc : la L2 ne les donne qu'une fois par bloc. nets/gmflow/mlp_net.cu les range en un flux d'étages
-// dans l'ordre où le noyau les prend : pour chaque tranche, 8 étages de W1 (deux pas k de 16 entrées × 4
-// paires de tuiles n8 × 32 lanes) puis 4 étages de W2 (un pas k × 8 paires × 32 lanes) ; un uint4 par lane et
-// par paire, b0 et b1 des deux tuiles, l'ordre des fragments B de conv_native::accumulate.
+// The weights go through a ring of three 4 KB stages in shared memory (cp.async), shared by the block's
+// warps: L2 only gives them once per block. nets/gmflow/mlp_net.cu packs them into a stream of stages in the
+// order the kernel takes them: for each slice, 8 stages of W1 (two k steps of 16 inputs × 4 pairs of n8 tiles
+// × 32 lanes) then 4 stages of W2 (one k step × 8 pairs × 32 lanes); one uint4 per lane and per pair, b0 and
+// b1 of the two tiles, the order of the B fragments of conv_native::accumulate.
 //
-// Petites grilles (le huitième au demi-flot : 30 blocs) : la couche cachée se découpe entre splits blocs
-// (blockIdx.y), chacun écrit sa part de O en f32 dans partial, et finish_kernel somme les parts dans un ordre
-// fixe (déterministe), puis fait LayerNorm et résiduel.
+// Small grids (the eighth at half flow: 30 blocks): the hidden layer is split between splits blocks
+// (blockIdx.y), each writes its share of O in f32 into partial, and finish_kernel sums the shares in a fixed
+// order (deterministic), then does LayerNorm and the residual.
 //
-// Sommes (Acc de kernels/conv/conv.cuh) : nets/gmflow/mlp_net.cu n'instancie que kF32 ; kMixed reporterait en
-// f32 tous les quatre pas k de la première GEMM et à la fin de chaque tranche de la seconde (promote).
+// Sums (Acc of kernels/conv/conv.cuh): nets/gmflow/mlp_net.cu only instantiates kF32; kMixed would carry into
+// f32 every four k steps of the first GEMM and at the end of each slice of the second (promote).
 
 #pragma once
 
@@ -36,31 +35,31 @@
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/kernels/ptx.cuh"
 
-// --- Noyaux du MLP ---
+// --- MLP kernels ---
 
 namespace kirari::gpu::cuda::gmflow_mlp {
 
 namespace cn = conv_native;
 using cn::Acc;
 
-inline constexpr int kChannels = 128;      // C
-inline constexpr int kIn = 2 * kChannels;  // [x, message]
-inline constexpr int kHiddenTile = 64;     // canaux cachés par tranche
-inline constexpr int kRows = 16;           // jetons par warp
-inline constexpr int kLdx = kIn + 8;       // pas d'une ligne de la tuile (ldmatrix sans conflit de banques)
-inline constexpr int kK1 = kIn / 16;       // pas k de la première GEMM
-inline constexpr int kNP1 = kHiddenTile / 16;  // paires de tuiles n8 de H
-inline constexpr int kK2 = kHiddenTile / 16;   // pas k de la seconde GEMM par tranche
-inline constexpr int kNP2 = kChannels / 16;    // paires de tuiles n8 de O
-inline constexpr int kTiles = kChannels / 8;   // tuiles n8 de O
-inline constexpr int kStageVec = 256;          // uint4 par étage (4 Ko)
-inline constexpr int kStages = 3;              // étages de l'anneau
-inline constexpr int kW1Stages = kK1 / 2;      // deux pas k de W1 par étage
+inline constexpr int kChannels = 128;          // C
+inline constexpr int kIn = 2 * kChannels;      // [x, message]
+inline constexpr int kHiddenTile = 64;         // hidden channels per slice
+inline constexpr int kRows = 16;               // tokens per warp
+inline constexpr int kLdx = kIn + 8;           // stride of a tile row (ldmatrix without bank conflicts)
+inline constexpr int kK1 = kIn / 16;           // k steps of the first GEMM
+inline constexpr int kNP1 = kHiddenTile / 16;  // pairs of n8 tiles of H
+inline constexpr int kK2 = kHiddenTile / 16;   // k steps of the second GEMM per slice
+inline constexpr int kNP2 = kChannels / 16;    // pairs of n8 tiles of O
+inline constexpr int kTiles = kChannels / 8;   // n8 tiles of O
+inline constexpr int kStageVec = 256;          // uint4 per stage (4 KB)
+inline constexpr int kStages = 3;              // stages of the ring
+inline constexpr int kW1Stages = kK1 / 2;      // two k steps of W1 per stage
 inline constexpr int kChunkStages = kW1Stages + kK2;
 inline constexpr float kInvSqrt2 = 0.70710678118654752F;
 static_assert(2 * kNP1 * 32 == kStageVec && kNP2 * 32 == kStageVec, "un étage : 2 pas de W1 ou 1 pas de W2");
 
-// La forme d'un bloc de Warps warps.
+// The shape of a block of Warps warps.
 template <int Warps>
 struct Block {
   static constexpr int kThreads = Warps * 32;
@@ -71,15 +70,15 @@ struct Block {
 };
 
 struct Params {
-  const __half* x = nullptr;        // [tokens][128] FP16 : la source (le résiduel)
-  const __half* message = nullptr;  // [tokens][128] FP16 : la sortie de l'attention, après sa LayerNorm
-  __half* out = nullptr;  // [tokens][128] FP16 ; peut être x (chaque bloc lit sa tuile avant d'écrire)
+  const __half* x = nullptr;        // [tokens][128] FP16: the source (the residual)
+  const __half* message = nullptr;  // [tokens][128] FP16: the attention's output, after its LayerNorm
+  __half* out = nullptr;            // [tokens][128] FP16; may be x (each block reads its tile before writing)
   long tokens = 0;
-  int hidden = 0;                // multiple de kHiddenTile
-  int splits = 1;                // parts de la couche cachée (blockIdx.y)
-  float* partial = nullptr;      // splits > 1 : [splits][tokens][128] f32
-  const uint4* w = nullptr;      // le flux d'étages de la couche (nets/gmflow/mlp_net.cu)
-  const float* gamma = nullptr;  // LayerNorm, 128 valeurs chacun
+  int hidden = 0;                // multiple of kHiddenTile
+  int splits = 1;                // shares of the hidden layer (blockIdx.y)
+  float* partial = nullptr;      // splits > 1: [splits][tokens][128] f32
+  const uint4* w = nullptr;      // the layer's stream of stages (nets/gmflow/mlp_net.cu)
+  const float* gamma = nullptr;  // LayerNorm, 128 values each
   const float* beta = nullptr;
   float eps = 1e-5F;
 };
@@ -89,11 +88,11 @@ using ptx::cp_async_wait;
 using ptx::half2_bits;
 using ptx::quad_sum;
 
-// La tuile [x, message] des jetons [t0, t0 + Tokens) : ligne r, canaux 0-127 = x, 128-255 = message ; zéros
-// au-delà de tokens.
+// The [x, message] tile of tokens [t0, t0 + Tokens): row r, channels 0-127 = x, 128-255 = message; zeros
+// beyond tokens.
 template <int Threads, int Tokens>
 __device__ __forceinline__ void load_tokens(__half* s, const Params& p, long t0) {
-  constexpr int kChunks = kIn / 8;  // paquets de 16 octets par ligne
+  constexpr int kChunks = kIn / 8;  // 16-byte packets per row
   const std::uint32_t base = cn::smem_u32(s);
   for (int i = static_cast<int>(threadIdx.x); i < Tokens * kChunks; i += Threads) {
     const int r = i / kChunks, c = i - r * kChunks;
@@ -105,7 +104,7 @@ __device__ __forceinline__ void load_tokens(__half* s, const Params& p, long t0)
   }
 }
 
-// L'anneau des poids : les étages [next, end) du flux restent à lancer.
+// The weight ring: stages [next, end) of the stream remain to be launched.
 struct Ring {
   const uint4* w;
   uint4* slots;
@@ -113,7 +112,7 @@ struct Ring {
   int end;
 };
 
-// Lance l'étage next dans sa place (un groupe cp.async, vide au-delà de la fin : le compte reste régulier).
+// Launches stage next into its place (a cp.async group, empty beyond the end: the count stays regular).
 template <int Threads>
 __device__ __forceinline__ void issue(Ring& r) {
   if (r.next < r.end) {
@@ -126,7 +125,7 @@ __device__ __forceinline__ void issue(Ring& r) {
   ++r.next;
 }
 
-// L'étage q, prêt pour tous les fils ; l'étage q + 2 part dans la place de q - 1, que tous ont finie.
+// Stage q, ready for all threads; stage q + 2 leaves into the place of q - 1, which all have finished.
 template <int Threads>
 __device__ __forceinline__ const uint4* acquire(Ring& r, int q) {
   cp_async_wait<kStages - 2>();
@@ -135,16 +134,16 @@ __device__ __forceinline__ const uint4* acquire(Ring& r, int q) {
   return r.slots + (q % kStages) * kStageVec;
 }
 
-// L'anneau large utilise deux cases de deux étages. L'ancienne case n'est réutilisée
-// qu'après le point de rendez-vous qui publie la suivante ; une copie reste en vol pendant le calcul.
+// The wide ring uses two slots of two stages. The old slot is only reused after the rendezvous point that
+// publishes the next one; one copy stays in flight during the computation.
 template <int Threads, bool Interleaved = false>
 __device__ __forceinline__ void issue_wide(Ring& r) {
   if (r.next == r.end) return;
   constexpr int kVectors = 2 * kStageVec;
   const std::uint32_t to = cn::smem_u32(r.slots + (r.next & 1) * kVectors);
   if constexpr (Interleaved) {
-    // Deux tranches de W1 sont intercalées dans le paquet d'origine ; la copie récupère
-    // deux étages de la même tranche. Les étages de W2 restent contigus.
+    // Two slices of W1 are interleaved in the original packet; the copy fetches two stages of the same slice.
+    // The W2 stages stay contiguous.
     constexpr int kGroups = kChunkStages / 2;
     const int pair = r.next / (2 * kGroups);
     const int chunk = (r.next / kGroups) & 1;
@@ -175,8 +174,8 @@ __device__ __forceinline__ const uint4* acquire_wide(Ring& r, int q) {
   return r.slots + (q & 1) * (2 * kStageVec);
 }
 
-// Un étage de W1 : les pas k 2i et 2i + 1 de H = X · W1. a_base : l'adresse ldmatrix de la lane (ligne lane %
-// 16 du warp, demi-K lane / 16) ; slot : l'étage en mémoire partagée.
+// A W1 stage: k steps 2i and 2i + 1 of H = X · W1. a_base: the lane's ldmatrix address (row lane % 16 of the
+// warp, half-K lane / 16); slot: the stage in shared memory.
 template <Acc A>
 __device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], std::uint32_t a_base,
                                             const uint4* slot, int i, int lane) {
@@ -215,12 +214,12 @@ __device__ __forceinline__ void gemm1_stage(cn::Frag<A> (&h)[2 * kNP1], const In
   }
 }
 
-// GELU exacte du graphe : x · (erf(x / √2) + 1) · 0,5.
+// The graph's exact GELU: x · (erf(x / √2) + 1) · 0.5.
 __device__ __forceinline__ float half_round(float v) {
   return __half2float(__float2half_rn(v));
 }
 
-// Approximation 7.1.25 d'Abramowitz–Stegun entre les deux frontières Half du moteur de référence.
+// Abramowitz–Stegun approximation 7.1.25 between the two Half boundaries of the reference engine.
 __device__ __forceinline__ float erf_fast(float z) {
   const float denom = fmaf(fabsf(z), 0.470470011F, 1.F);
   float t, exp;
@@ -240,8 +239,8 @@ __device__ __forceinline__ float gelu(float v) {
   return 0.5F * v * (1.F + erff(v * kInvSqrt2));
 }
 
-// Les opérations entre valeurs Half rendent exactement les mêmes codes que leurs frontières f32 → Half.
-// Le polynôme garde ses opérations f32, et les limites de half2_bits restent appliquées à l'écriture.
+// The operations between Half values give exactly the same codes as their f32 → Half boundaries. The
+// polynomial keeps its f32 operations, and the half2_bits limits stay applied at the write.
 __device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
   const __half2 x = *reinterpret_cast<const __half2*>(&bits);
   const auto splat = [](float v) { return __floats2half2_rn(v, v); };
@@ -254,8 +253,8 @@ __device__ __forceinline__ std::uint32_t gelu_half2(std::uint32_t bits) {
   return *reinterpret_cast<const std::uint32_t*>(&clamped);
 }
 
-// GELU de H, arrondie en FP16, rangée dans les fragments A de H · W2 : le pas k j prend les tuiles 2j (canaux
-// k 2t, 2t + 1 : a0 ligne g, a1 ligne g + 8) et 2j + 1 (canaux k 2t + 8, 2t + 9 : a2, a3).
+// GELU of H, rounded to FP16, stored in the A fragments of H · W2: k step j takes tiles 2j (k channels 2t, 2t
+// + 1: a0 row g, a1 row g + 8) and 2j + 1 (k channels 2t + 8, 2t + 9: a2, a3).
 template <Acc A>
 __device__ __forceinline__ void gelu_stage(const cn::Frag<A> (&h)[2 * kNP1], int j, std::uint32_t (&a)[4]) {
 #pragma unroll
@@ -286,7 +285,7 @@ __device__ __forceinline__ void gelu_to_a(const cn::Frag<A> (&h)[2 * kNP1], std:
     }
 }
 
-// Un étage de W2 : O += GELU(H)[pas k j] · W2.
+// A W2 stage: O += GELU(H)[k step j] · W2.
 template <Acc A>
 __device__ __forceinline__ void gemm2_stage(cn::Frag<A> (&o)[kTiles], const std::uint32_t (&a)[4],
                                             const uint4* slot, int lane) {
@@ -298,7 +297,7 @@ __device__ __forceinline__ void gemm2_stage(cn::Frag<A> (&o)[kTiles], const std:
   }
 }
 
-// Une tranche cachée : 8 étages de W1, la GELU, 4 étages de W2.
+// A hidden slice: 8 stages of W1, the GELU, 4 stages of W2.
 template <int Threads, Acc A>
 __device__ __forceinline__ void chunk(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
                                       int lane) {
@@ -335,8 +334,8 @@ __device__ __forceinline__ void paired_gemm2(cn::Frag<A> (&o)[kTiles], const cn:
   }
 }
 
-// Deux tranches cachées partagent chaque ldmatrix de X. Les sommes de W1 restent indépendantes et W2
-// consomme toujours les deux tranches de gauche à droite. Sa GELU libère H un pas K à la fois.
+// Two hidden slices share each ldmatrix of X. The W1 sums stay independent and W2 always consumes the two
+// slices from left to right. Its GELU frees H one K step at a time.
 template <int Threads, Acc A>
 __device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, std::uint32_t a_base,
                                            int lane) {
@@ -358,15 +357,15 @@ __device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring,
   paired_gemm2<Threads>(o, h1, ring, q, lane);
 }
 
-// Dans la tuile compacte, huit lignes consécutives prennent chacune un paquet dans des banques différentes.
+// In the compact tile, eight consecutive rows each take a packet in different banks.
 template <bool Compact>
 __device__ __forceinline__ __half* residual_at(__half* tile, int row, int channel) {
   if constexpr (Compact) return tile + row * kChannels + (channel ^ ((row & 7) * 8));
   return tile + row * kLdx + channel;
 }
 
-// LayerNorm et résiduel des 16 lignes du warp, en place dans la tuile x (mémoire partagée), puis l'écriture
-// des lignes entières. Moyenne, puis variance des écarts (deux passages sur les registres), en f32.
+// LayerNorm and residual of the warp's 16 rows, in place in the x tile (shared memory), then the write of the
+// whole rows. Mean, then variance of the deviations (two passes over the registers), in f32.
 template <Acc A, bool Compact = false>
 __device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __half* s, const Params& p,
                                             long t0, int warp, int lane) {
@@ -397,7 +396,7 @@ __device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __ha
       auto* at = reinterpret_cast<__half2*>(residual_at<Compact>(s, row, ch));
       const float2 x = __half22float2(*at);
       if constexpr (A == Acc::kF16) {
-        // La normalisation et l'affine reviennent séparément en Half avant le résiduel.
+        // The normalization and the affine go back to Half separately before the residual.
         const float nx = half_round((v.x - mean) * r);
         const float ny = half_round((v.y - mean) * r);
         *at = cn::to_half2(x.x + half_round(fmaf(nx, gm.x, bt.x)), x.y + half_round(fmaf(ny, gm.y, bt.y)));
@@ -417,7 +416,7 @@ __device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __ha
   }
 }
 
-// La part blockIdx.y de O, en f32, vers partial (splits > 1).
+// Share blockIdx.y of O, in f32, to partial (splits > 1).
 template <Acc A>
 __device__ __forceinline__ void spill_rows(const cn::Frag<A> (&o)[kTiles], const Params& p, long t0, int warp,
                                            int lane) {
@@ -433,7 +432,7 @@ __device__ __forceinline__ void spill_rows(const cn::Frag<A> (&o)[kTiles], const
   }
 }
 
-// La sortie de W2 est arrondie en FP16 avant la LayerNorm, une fois toutes les sommes FP32 finies.
+// The output of W2 is rounded to FP16 before the LayerNorm, once all the FP32 sums are finished.
 template <Acc A>
 __device__ __forceinline__ void round_mlp_output(cn::Frag<A> (&o)[kTiles]) {
   if constexpr (A != Acc::kF16) {
@@ -445,7 +444,7 @@ __device__ __forceinline__ void round_mlp_output(cn::Frag<A> (&o)[kTiles]) {
   }
 }
 
-// Une couche du MLP sur 16 · Warps jetons (blockIdx.x), pour les tranches cachées de la part blockIdx.y.
+// An MLP layer over 16 · Warps tokens (blockIdx.x), for the hidden slices of share blockIdx.y.
 template <int Warps, Acc A, bool Paired = false>
 __global__ void __launch_bounds__(Warps * 32, Warps == 4 ? 2 : 1) mlp_kernel(Params p) {
   static_assert(Warps == 4 || Warps == 8, "64 ou 128 jetons par bloc");
@@ -494,8 +493,8 @@ __global__ void __launch_bounds__(Warps * 32, Warps == 4 ? 2 : 1) mlp_kernel(Par
   finish_rows<A>(o, s, p, t0, warp, lane);
 }
 
-// La fin d'une couche à couche cachée découpée : un warp par jeton, quatre canaux par fil. Somme des parts
-// dans l'ordre, LayerNorm (deux passages), résiduel, arrondi FP16.
+// The end of a layer with a split hidden layer: one warp per token, four channels per thread. Sum of the
+// shares in order, LayerNorm (two passes), residual, FP16 rounding.
 __global__ void __launch_bounds__(256) finish_kernel(Params p) {
   const long token = static_cast<long>(blockIdx.x) * 8 + (threadIdx.x >> 5);
   const int lane = static_cast<int>(threadIdx.x) & 31;
@@ -533,7 +532,7 @@ __global__ void __launch_bounds__(256) finish_kernel(Params p) {
 
 // --- MLP compact ---
 
-// MLP au quart sur Ada : chaque warp garde ses 16 jetons. La dernière couche accumule en FP32.
+// MLP at the quarter on Ada: each warp keeps its 16 tokens. The last layer accumulates in FP32.
 
 namespace kirari::gpu::cuda::gmflow_mlp {
 
@@ -564,7 +563,7 @@ __device__ __forceinline__ void residual_stage(InputStage& a, __half* s, int war
   }
 }
 
-// Même fragment A m16n8k16 que ldmatrix, lu directement puis conservé pendant toute la couche.
+// Same m16n8k16 A fragment as ldmatrix, read directly then kept during the whole layer.
 __device__ __forceinline__ void message_stage(InputStage& a, const Params& p, long first, int warp, int lane,
                                               int i) {
   const long row = first + warp * kRows + (lane >> 2);
@@ -609,7 +608,7 @@ __device__ __forceinline__ void compact_chunk(cn::Frag<A> (&o)[kTiles], Ring& ri
   paired_gemm2<Threads>(o, h1, ring, q, lane);
 }
 
-// Uniquement pour 1 024 canaux cachés, en une part et avec les sommes FP16.
+// Only for 1,024 hidden channels, in one share and with FP16 sums.
 __global__ void __launch_bounds__(CompactBlock::kThreads, 2) mlp_compact96(Params p) {
   using B = CompactBlock;
   constexpr int kGroupsPerChunk = kChunkStages / 2;
@@ -641,7 +640,7 @@ __global__ void __launch_bounds__(CompactBlock::kThreads, 2) mlp_compact96(Param
 using StrictFrag = cn::Frag<Acc::kF32>;
 inline constexpr int kCompactStrictSmem = Block<4>::kTokens * kChannels * 2 + 4 * kStageVec * 16;
 
-// Une seule tranche cachée en vol. Une case large rassemble deux étages consécutifs de la tranche.
+// A single hidden slice in flight. A wide slot gathers two consecutive stages of the slice.
 __device__ __forceinline__ void compact_strict_chunk(StrictFrag (&o)[kTiles], Ring& ring, int& q, __half* s,
                                                      int warp, int lane, const MessageFragments& cached) {
   constexpr int kThreads = Block<4>::kThreads;
@@ -666,14 +665,14 @@ __device__ __forceinline__ void compact_strict_chunk(StrictFrag (&o)[kTiles], Ri
   paired_gemm2<kThreads, true>(o, h, ring, q, lane);
 }
 
-// Seule Ada emprunte ce chemin. Les autres binaires compilent sans contraindre les registres à trois CTA.
+// Only Ada takes this path. The other binaries compile without constraining the registers to three CTAs.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 890
 inline constexpr int kCompactStrictBlocks = 2;
 #else
 inline constexpr int kCompactStrictBlocks = 3;
 #endif
 
-// MLP strict au quart avec 1 024 canaux cachés et une seule part.
+// Strict MLP at the quarter with 1,024 hidden channels and a single share.
 __global__ void __launch_bounds__(Block<4>::kThreads, kCompactStrictBlocks) mlp_compact_strict64(Params p) {
   using B = Block<4>;
   constexpr int kHiddenChunks = kCompactHidden / kHiddenTile;

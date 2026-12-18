@@ -76,7 +76,7 @@ vec4 emq_sample(vec2 pos, float white) {
 vec4 hook() {
     if (emit_on < 0.5) return vec4(0.0);
     float white = adapt > 0.5 ? sdr_white : paper;
-    vec2 o = HOOKED_pt * max(HOOKED_size / vec2(1920.0, 1080.0), vec2(1.0));  // meme champ qu'en 1080p
+    vec2 o = HOOKED_pt * max(HOOKED_size / vec2(1920.0, 1080.0), vec2(1.0));  // same field as at 1080p
     vec4 s0 = emq_sample(HOOKED_pos + vec2(-o.x, -o.y), white), s1 = emq_sample(HOOKED_pos + vec2(o.x, -o.y), white);
     vec4 s2 = emq_sample(HOOKED_pos + vec2(-o.x,  o.y), white), s3 = emq_sample(HOOKED_pos + vec2(o.x,  o.y), white);
     vec4 avg = (s0 + s1 + s2 + s3) * 0.25;

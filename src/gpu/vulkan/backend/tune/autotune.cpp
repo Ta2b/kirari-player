@@ -837,7 +837,7 @@ std::expected<Autotuner::PassTimes, Refusal> Autotuner::host_passes(const Descri
   return out;
 }
 
-// --- Horodatages ---
+// --- Timestamps ---
 
 // Reversed timestamps measure nothing: the measurement is redone; only at the third failed reading of the
 // session does it move to the host for this choice and the following ones (an isolated failure no longer

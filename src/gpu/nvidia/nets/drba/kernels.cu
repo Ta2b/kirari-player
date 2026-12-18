@@ -1,4 +1,4 @@
-// Noyaux de DistilDRBA fusionné (voir nets/drba/kernels.h et kernels/spec/drba_fused.h).
+// Kernels of fused DistilDRBA (see nets/drba/kernels.h and kernels/spec/drba_fused.h).
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -24,7 +24,7 @@ using drba_sample::Tap;
 using drba_sample::tap_of;
 using drba_sample::TileZ;
 
-// Les trois images : plan c (0..8) = img0 pair01[0..2], img1 pair01[3..5], img2 pair12[3..5].
+// The three images: plane c (0..8) = img0 pair01[0..2], img1 pair01[3..5], img2 pair12[3..5].
 __device__ __forceinline__ const __half* image_plane(const DrbaPreParams& p, int c) {
   const std::size_t plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
   const int image = c / 3;
@@ -36,8 +36,8 @@ __device__ __forceinline__ const __half* image_plane(const DrbaPreParams& p, int
   return pair12 + static_cast<std::size_t>(3 + k) * plane;
 }
 
-// Une grille par résolution. Chaque bloc connaît la ligne et le plan de sortie,
-// sans diviser un indice par la surface ou la largeur à chaque fil.
+// One grid per resolution. Each block knows the output row and plane, without dividing an index by the area
+// or the width in each thread.
 template <bool ScalarTime, bool TimesOnly>
 __global__ void __launch_bounds__(128)
     pre_kernel(DrbaPreParams p, __half* out, int s, int ow, int oh, int time_channel) {
@@ -55,7 +55,7 @@ __global__ void __launch_bounds__(128)
     out[static_cast<std::size_t>(time_channel) * plane + pixel] = __float2half_rn(2.F * __half2float(u[at]));
     return;
   }
-  // Resize à demi-pixel : les quatre centres restent pondérés en FP32 dans le même ordre.
+  // Half-pixel Resize: the four centres stay weighted in FP32 in the same order.
   const int base = s / 2 - 1;
   const auto* src = image_plane(p, c) + static_cast<std::size_t>(s * y + base) * width + s * x + base;
   const float v = (__half2float(src[0]) + __half2float(src[1]) + __half2float(src[width]) +
@@ -85,8 +85,8 @@ cudaError_t launch_pre(const DrbaPreParams& p, cudaStream_t stream) {
 
 __global__ void __launch_bounds__(256) post_kernel(DrbaPostParams p) {
   const std::size_t i = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
-  const int h1 = p.enc_height / 2, w1 = p.enc_width / 2;  // X_1 : l'encodage au demi
-  const int h0 = p.enc_height / 4, w0 = p.enc_width / 4;  // X_0 : au quart
+  const int h1 = p.enc_height / 2, w1 = p.enc_width / 2;  // X_1: the encoding at half
+  const int h0 = p.enc_height / 4, w0 = p.enc_width / 4;  // X_0: at quarter
   const std::size_t plane1 = static_cast<std::size_t>(h1) * static_cast<std::size_t>(w1);
   const std::size_t plane0 = static_cast<std::size_t>(h0) * static_cast<std::size_t>(w0);
   const std::size_t enc_plane =
@@ -118,7 +118,7 @@ __global__ void __launch_bounds__(256) post_kernel(DrbaPostParams p) {
   out[static_cast<std::size_t>(c) * plane + r] = __float2half_rn(v);
 }
 
-// Une grille par réduction évite les divisions par la surface et la largeur.
+// One grid per reduction avoids divisions by the area and the width.
 template <int Scale>
 __global__ void __launch_bounds__(128) post_planes(DrbaPostParams p, __half* out) {
   const int w = p.enc_width / Scale, h = p.enc_height / Scale;
@@ -149,13 +149,13 @@ constexpr int kGlueWidth = 32, kGlueHeight = 4, kGlueThreads = kGlueWidth * kGlu
 constexpr int kPackedX2 = 112, kFirstDynamicX2 = 56, kPackedGroup = 8;
 constexpr int kSharedStride = kGlueThreads + 1;
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
-// Le code machine Blackwell a besoin de plus de 96 registres pour cette variante.
+// The Blackwell machine code needs more than 96 registers for this variant.
 constexpr int kPackedGlueBlocks = 4;
 #else
 constexpr int kPackedGlueBlocks = 5;
 #endif
 
-// La lecture NCHW est contiguë par warp, la réécriture HWC8 groupée par 16 octets.
+// The NCHW read is contiguous per warp, the HWC8 rewrite grouped by 16 bytes.
 __device__ __forceinline__ void store_packed(__half* packed, const __half* values, int pixel, int width,
                                              int group, int first) {
   const int x = static_cast<int>(blockIdx.x) * kGlueWidth + pixel % kGlueWidth;
@@ -206,14 +206,14 @@ __global__ void __launch_bounds__(kGlueThreads, Packed ? kPackedGlueBlocks : 0)
     else
       x[static_cast<std::size_t>(channel) * plane + o] = value;
   };
-  // Z du bloc précédent : à la moitié de la résolution de X_k.
+  // Z of the previous block: at half the resolution of X_k.
   const SourceZ z{static_cast<const __half*>(p.y), p.height / 2, p.width / 2};
   const auto* pair01 = static_cast<const __half*>(p.pair01);
   const auto full_plane = static_cast<std::size_t>(p.full_height) * static_cast<std::size_t>(p.full_width);
   const float tau = 2.0F * __half2float(pair01[6 * full_plane]);
   const bool before = before_side(tau);
 
-  // Flot (canaux 105-108) : Resize ×2 arrondi FP16, puis × 2 (exact).
+  // Flow (channels 105-108): Resize ×2 rounded to FP16, then × 2 (exact).
   float flow[4];
   {
     float r[4];
@@ -230,7 +230,7 @@ __global__ void __launch_bounds__(kGlueThreads, Packed ? kPackedGlueBlocks : 0)
 #pragma unroll
     for (int k = 0; k < 9; ++k) store(96 + k, __float2half_rn(r[k]));
   }
-  // Warps : n = 0 image 1 et f1 avec le flot 0-1 ; n = 1 image et f du côté choisi avec le flot 2-3.
+  // Warps: n = 0 image 1 and f1 with flow 0-1; n = 1 image and f of the chosen side with flow 2-3.
 #pragma unroll
   for (int n = 0; n < 2; ++n) {
     const Tap t = tap_of(ox, oy, flow[2 * n], flow[2 * n + 1], p.width, p.height);
@@ -274,7 +274,7 @@ __device__ __forceinline__ int glue_depth_index(int y, int x) {
 }
 
 __device__ __forceinline__ GlueResize2 glue_resize2(int x, int y) {
-  // Les fractions .25 et .75 du Resize ×2 sont exactes aux bords de cette forme.
+  // The .25 and .75 fractions of the ×2 Resize are exact at the borders of this shape.
   const int x0 = min(max(0, x - 1) / 2, kB1Width / 2 - 1);
   const int y0 = min(max(0, y - 1) / 2, kB1Height / 2 - 1);
   const int x1 = min(x0 + 1, kB1Width / 2 - 1), y1 = min(y0 + 1, kB1Height / 2 - 1);
@@ -297,8 +297,8 @@ __device__ __forceinline__ float glue_sample_control(const __half* source, const
   return rounded((a * (1.F - r.wx) + b * r.wx) * (1.F - r.wy) + (c * (1.F - r.wx) + d * r.wx) * r.wy);
 }
 
-// Les blocs des contrôles et des deux warps sont intercalés. Chaque groupe calcule
-// ses propres prises de flot et ne lit aucun des plans écrits par les autres.
+// The blocks of the controls and of the two warps are interleaved. Each group computes its own flow taps and
+// reads none of the planes written by the others.
 __global__ void __launch_bounds__(kB1Threads, 4) glue_b1_interleaved(DrbaGlueParams p) {
   const int group = static_cast<int>(blockIdx.x) % 3;
   const int pixel = static_cast<int>(blockIdx.x) / 3 * kB1Threads + static_cast<int>(threadIdx.x);
@@ -337,8 +337,8 @@ __global__ void __launch_bounds__(kB1Threads, 4) glue_b1_interleaved(DrbaGluePar
 
 constexpr int kFinishWidth = 32, kFinishHeight = 8;
 
-// Le halo bilinéaire tient dans (taille du bloc / S + 2) par axe. La lecture FP16 vers FP32
-// est commune à la tuile, et chaque pixel conserve son Resize et ses frontières d'arrondi.
+// The bilinear halo fits in (block size / S + 2) per axis. The FP16 to FP32 read is shared by the tile, and
+// each pixel keeps its Resize and its rounding boundaries.
 template <int S>
 __global__ void __launch_bounds__(256) finish_kernel(DrbaFinishParams p) {
   constexpr int tw = kFinishWidth / (S != 0 ? S : 4) + 2;
@@ -376,7 +376,7 @@ __global__ void __launch_bounds__(256) finish_kernel(DrbaFinishParams p) {
   for (int k = 0; k < 4; ++k) flow[k] = rounded(r[k] * static_cast<float>(scale));
   const float sigmoid = rounded(1.0F / (1.0F + expf(-r[4])));
   if (p.flow != nullptr) {
-    // Variante mouvement : flot et masque, le warp et le mélange se font après SPAN (kernels/spec/warp.h).
+    // Motion variant: flow and mask, the warp and the blend happen after SPAN (kernels/spec/warp.h).
     auto* flow_out = static_cast<__half*>(p.flow);
 #pragma unroll
     for (int k = 0; k < 4; ++k) flow_out[k * plane + o] = __float2half_rn(flow[k]);
@@ -384,7 +384,7 @@ __global__ void __launch_bounds__(256) finish_kernel(DrbaFinishParams p) {
     return;
   }
   const auto* pair01 = static_cast<const __half*>(p.pair01);
-  // Pondérer le premier warp tout de suite évite de garder deux triplets RGB non pondérés.
+  // Weighting the first warp right away avoids keeping two unweighted RGB triplets.
   float middle[3];
   {
     const Tap t = tap_of(x, y, flow[0], flow[1], p.width, p.height);
@@ -446,8 +446,8 @@ __global__ void __launch_bounds__(128) finish_motion_pairs(DrbaFinishParams p) {
   if (x >= p.width || first >= p.height) return;
   const std::size_t plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
   float values[2][5];
-  // La frontière du Resize demi-pixel se situe à une ligne paire pour S = 4.
-  // Les deux lignes issues d'un même thread emploient les mêmes quatre entrées.
+  // The boundary of the half-pixel Resize lies on an even row for S = 4. The two rows from the same thread
+  // use the same four inputs.
   enlarge_pair<S>(TileZ<tw, th>{input, z.zh, z.zw, left, top}, x, first, values);
 #pragma unroll
   for (int j = 0; j < 2; ++j) {
@@ -481,7 +481,7 @@ cudaError_t launch_drba_pre(const DrbaPreParams& params, cudaStream_t stream) {
 }
 
 cudaError_t launch_drba_post(const DrbaPostParams& params, cudaStream_t stream) {
-  // Le gain est reproductible autour des formes 720p et 1080p avec réduction ×4.
+  // The gain is reproducible around the 720p and 1080p shapes with ×4 reduction.
   if (params.enc_width >= 256 && params.enc_width <= 480 && params.enc_height >= 128 &&
       params.enc_height <= 272) {
     if (const auto error = launch_post_planes<2>(params, params.x1, stream); error != cudaSuccess)
@@ -520,7 +520,7 @@ cudaError_t launch_drba_glue_b1_interleaved(const DrbaGlueParams& params, cudaSt
 
 namespace {
 
-// Un fil par pixel et par groupe de huit canaux ; les canaux au-delà de channels valent zéro.
+// One thread per pixel and per group of eight channels; the channels beyond channels are zero.
 __global__ void planes_to_pixels(const __half* planes, __half* pixels, int channels, int pitch,
                                  long pixels_count) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;

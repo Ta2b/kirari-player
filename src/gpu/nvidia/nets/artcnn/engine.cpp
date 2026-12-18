@@ -1,4 +1,4 @@
-// Sections : Clé et fichier ; Essai au chargement ; Moteur.
+// Sections: Key and file; Check at load time; Engine.
 #include "gpu/nvidia/nets/artcnn/engine.h"
 
 #include <algorithm>
@@ -16,12 +16,12 @@
 #include "kernels/ref/half.h"
 #include "onnx/artcnn_native.h"
 
-// --- Clé et fichier ---
+// --- Key and file ---
 
 namespace kirari::gpu::cuda {
 namespace {
 
-// Un ArtCNN livré fait 51 ou 190 Ko : au-delà de 64 Mo, ce n'en est pas un.
+// A shipped ArtCNN is 51 or 190 KB: beyond 64 MB, it is not one.
 constexpr std::uintmax_t kMaxBytes = std::uintmax_t{64} << 20U;
 
 }  // namespace
@@ -41,13 +41,13 @@ std::expected<std::vector<std::byte>, Refusal> read_artcnn(const std::filesystem
 
 }  // namespace kirari::gpu::cuda
 
-// --- Essai au chargement ---
+// --- Check at load time ---
 
 namespace kirari::gpu::cuda {
 namespace {
 
-// Côté de la découpe du haut à gauche que le processeur calcule ; les 8 derniers pixels de chaque axe
-// découpé voient le bord de la découpe (sept 3 × 3 et le bilinéaire) et ne se comparent pas.
+// Side of the top-left crop that the processor computes; the last 8 pixels of each cropped axis see the
+// crop's border (seven 3 × 3 and the bilinear) and are not compared.
 constexpr int kCheckSide = 64;
 constexpr int kCheckMargin = 8;
 
@@ -57,7 +57,7 @@ std::size_t index(int c, int y, int x, int height, int width) {
          static_cast<std::size_t>(x);
 }
 
-// Libère les tampons de l'essai quoi qu'il arrive.
+// Frees the check's buffers whatever happens.
 struct Scratch {
   void* input = nullptr;
   void* output = nullptr;
@@ -77,12 +77,13 @@ std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
       trial_cuda_refusal(error, std::format("ArtCNN natif : essai au chargement ({})", step)));
 }
 
-// L'image d'essai (native_check_pattern) passe par net sur la carte ; son coin se compare au calcul du
-// processeur sur la découpe. Rend le PSNR ; refus sous kArtcnnCheckDb ou sur une valeur non finie.
+// The check image (native_check_pattern) goes through net on the card; its corner is compared with the
+// processor's computation on the crop. Returns the PSNR; refusal under kArtcnnCheckDb or on a non-finite
+// value.
 std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNative& model, int height,
                                      int width, void* workspace) {
   const int side_h = std::min(kCheckSide, height), side_w = std::min(kCheckSide, width);
-  // Une découpe qui couvre tout l'axe n'a pas de bord intérieur : tout s'y compare.
+  // A crop that covers the whole axis has no inner border: everything there is compared.
   const int exact_h = 2 * (side_h == height ? side_h : side_h - kCheckMargin);
   const int exact_w = 2 * (side_w == width ? side_w : side_w - kCheckMargin);
   std::vector<std::uint16_t> image(index(3, 0, 0, height, width));
@@ -140,8 +141,8 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
   return psnr;
 }
 
-// Les couches pour les noyaux : la luma repliée dans la première (3 → C, poids w · luma[c], exact en
-// réels), le reste tel quel.
+// The layers for the kernels: the luma folded into the first (3 → C, weights w · luma[c], exact in real
+// numbers), the rest as is.
 ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
   ArtcnnLayers out;
   for (std::size_t i = 0; i < out.conv.size(); ++i) {
@@ -156,7 +157,7 @@ ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
   RifeNativeConv& first = out.conv[0];
   first.cin = 3;
   first.weights.clear();
-  for (const float w : model.layers[0].weights)  // [cout][9][1] vers [cout][9][3]
+  for (const float w : model.layers[0].weights)  // [cout][9][1] to [cout][9][3]
     for (const float l : model.luma) first.weights.push_back(w * l);
   out.luma = model.luma;
   out.low = model.low;
@@ -167,7 +168,7 @@ ArtcnnLayers kernel_layers(const onnx::ArtcnnNative& model) {
 }  // namespace
 }  // namespace kirari::gpu::cuda
 
-// --- Moteur ---
+// --- Engine ---
 
 namespace kirari::gpu::cuda {
 
@@ -192,7 +193,7 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   engine->channels_ = model->channels;
   const std::int64_t need = engine->net_->workspace_bytes();
   if (auto ok = shared->reserve(need); !ok) return std::unexpected(std::move(ok.error()));
-  // Les voies finissent avant l'essai sur son flux privé, qui écrit dans la zone (A02-03).
+  // The lanes finish before the check on its private stream, which writes into the zone.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) return failed(e, "cudaDeviceSynchronize");
   shared->used(engine.get(), need);
   auto db = check(*engine->net_, *model, height, width, shared->data());
@@ -216,8 +217,8 @@ std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream,
   if (!arena) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : zone d'activation absente");
   const std::int64_t need = net_->workspace_bytes();
   if (auto ok = arena->reserve(need); !ok) return ok;
-  arena->used(this, need);  // le bas de la zone, comme un moteur entier (C03-01)
-  // NOLINTBEGIN(performance-no-int-to-ptr) : un tenseur porte son adresse CUDA en entier
+  arena->used(this, need);  // the bottom of the zone, like a whole engine
+  // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   const auto* source = reinterpret_cast<const void*>(in.handle + in.offset);
   auto* target = reinterpret_cast<void*>(out.handle + out.offset);
   // NOLINTEND(performance-no-int-to-ptr)

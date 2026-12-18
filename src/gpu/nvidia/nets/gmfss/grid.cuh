@@ -1,8 +1,8 @@
-// Sections : Grille : entrée RVB ; Grille : queue.
+// Sections: Grid: RGB input; Grid: tail.
 //
-// La fin du GridNet de GMFSS : conv_last (64 → 3) écrite directement en trois plans, et la queue, la
-// convolution du PixelShuffle et conv_last à la suite par bandes. La première écrit chaque ligne une seule
-// fois dans un anneau, et la seconde relit ses halos. Les produits et arrondis RIFE restent les mêmes.
+// The end of GMFSS's GridNet: conv_last (64 → 3) written directly into three planes, and the tail, the
+// PixelShuffle convolution and conv_last in a row by bands. The first writes each row only once into a ring,
+// and the second reads its halos back. RIFE's products and roundings stay the same.
 
 #pragma once
 
@@ -11,7 +11,7 @@
 #include "gpu/nvidia/kernels/conv/conv.cuh"
 #include "gpu/nvidia/nets/gmfss/shuffle.cuh"
 
-// --- Grille : entrée RVB ---
+// --- Grid: RGB input ---
 
 namespace kirari::gpu::cuda::gmfss_grid_rgb {
 namespace cn = conv_native;
@@ -48,9 +48,9 @@ __device__ __forceinline__ void ring_sums(cn::Frag<A> (&acc)[Rows * 2][2], __hal
   }
 }
 
-// Conv_last 64→3. Le paquet CT=16 reste commun, mais le second fragment ne
-// contribue pas à l'image. La somme et l'arrondi précédant la saturation
-// suivent les mêmes instructions que pour conv_kernel puis unpack_image.
+// Conv_last 64→3. The CT=16 pack stays shared, but the second fragment does not contribute to the image. The
+// sum and the rounding before the saturation follow the same instructions as for conv_kernel then
+// unpack_image.
 template <int Kc, int Rows, cn::Acc A, bool Ring>
 __device__ __forceinline__ void rgb(cn::Params p, int first_y, int last_y, __half* input) {
   const int warp = static_cast<int>(threadIdx.x) / 32, lane = static_cast<int>(threadIdx.x) % 32;
@@ -98,7 +98,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) conv_rgb_ring(cn::Params p, i
 }
 }  // namespace kirari::gpu::cuda::gmfss_grid_rgb
 
-// --- Grille : queue ---
+// --- Grid: tail ---
 
 namespace kirari::gpu::cuda::gmfss_grid_tail {
 namespace cn = conv_native;
@@ -108,8 +108,8 @@ inline constexpr int kRingRows = gmfss_shuffle_reuse::kRingRows;
 static_assert(kBandRows % kOutputTile == 0 && kBandRows + kOutputTile + 1 <= kRingRows);
 static_assert((kRingRows & (kRingRows - 1)) == 0);
 
-// Chaque pixel de PixelShuffle est écrit une fois. La dernière convolution lit jusqu'à la
-// première ligne de la bande suivante, conservée dans l'anneau avec le halo du haut.
+// Each PixelShuffle pixel is written once. The last convolution reads up to the first row of the next band,
+// kept in the ring with the top halo.
 template <int Kc, cn::Acc Shuffle = cn::Acc::kF16>
 void enqueue(cn::Params first, const cn::Params& last, cudaStream_t stream, bool sum_f32 = true) {
   constexpr int shared_a = gmfss_shuffle_reuse::smem_bytes<1, true>();

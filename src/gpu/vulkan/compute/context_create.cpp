@@ -263,7 +263,7 @@ Done VkContext::create_instance(const CreateOptions& options) {
   return {};
 }
 
-// --- Appareil logique ---
+// --- Logical device ---
 
 namespace {
 

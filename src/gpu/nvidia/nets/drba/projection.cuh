@@ -22,7 +22,7 @@ static_assert(kWidth % kTileWidth == 0 && kHeight % kTileHeight == 0);
 
 __device__ __forceinline__ std::uint16_t average(std::uint16_t a, std::uint16_t b, std::uint16_t c,
                                                  std::uint16_t d) {
-  // Même ordre de lecture et d'addition que post_planes : haut-gauche, haut-droite, bas-gauche, bas-droite.
+  // Same read and addition order as post_planes: top-left, top-right, bottom-left, bottom-right.
   const float sum = __half2float(__ushort_as_half(a)) + __half2float(__ushort_as_half(b)) +
                     __half2float(__ushort_as_half(c)) + __half2float(__ushort_as_half(d));
   return __half_as_ushort(__float2half_rn(sum * 0.25F));
@@ -57,7 +57,7 @@ constexpr int kWidth = 16, kHeight = cn::kWarps, kChannels = dr::kChannels;
 constexpr int kInputWidth = kWidth + 2, kInputHeight = kHeight + 2;
 constexpr int kInputPitch = kChannels + 8;
 constexpr int kTileWidth = kWidth * 2, kTileHeight = kHeight * 2;
-// Le pas de neuf mots répartit les canaux d'une rangée sur les banques.
+// The stride of nine words spreads a row's channels over the banks.
 constexpr int kOutputPitch = kChannels + 2;
 constexpr int kInputWords = kInputWidth * kInputHeight * kInputPitch;
 constexpr int kSharedBytes = (kInputWords + kTileWidth * kTileHeight * kOutputPitch) * sizeof(__half);

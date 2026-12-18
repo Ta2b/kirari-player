@@ -34,8 +34,8 @@ __device__ __forceinline__ void store_ring(const cn::Frag<A> (&acc)[Rows * 2][8]
     for (int h = 0; h < 2; ++h) {
       const int x = x0 + 16 * (f & 1) + pixel + 8 * h;
       const long offset = (row + 2L * x + (phase & 1)) * kChannels;
-      // Quatre lanes traitent un pixel. L'échange entre voisines conserve les deux
-      // mots FP16x2 et permet un store aligné de quatre canaux, sans tampon de sortie.
+      // Four lanes handle a pixel. The exchange between neighbours keeps the two FP16x2 words and allows an
+      // aligned store of four channels, without an output buffer.
 #pragma unroll
       for (int n = 0; n < 8; n += 2) {
         const auto packed = [&](int i) {
@@ -52,8 +52,8 @@ __device__ __forceinline__ void store_ring(const cn::Frag<A> (&acc)[Rows * 2][8]
   }
 }
 
-// PixelShuffle(2) : le halo et le PReLU éventuel servent à plusieurs phases.
-// Les poids, biais, ordre des sommes et stores sont ceux des phases indépendantes.
+// PixelShuffle(2): the halo and the optional PReLU serve several phases. The weights, biases, order of the
+// sums and stores are those of the independent phases.
 template <int Rows, int Phases, cn::Acc A, bool Ring>
 __device__ __forceinline__ void shuffle(cn::Params p, int first_y, __half* input) {
   static_assert(Phases == 2 || Phases == 4);
@@ -88,7 +88,7 @@ __device__ __forceinline__ void shuffle(cn::Params p, int first_y, __half* input
       cn::stage<kCt, Rows, A>(acc, output, bias, warp, lane);
       __syncthreads();
       cn::store<kCt, Rows, cn::Out::kPhase>(output, p, y0, x0, phase, 0);
-      if (phase + 1 < first + Phases) __syncthreads();  // réemploi du tampon de sortie
+      if (phase + 1 < first + Phases) __syncthreads();  // reuse of the output buffer
     }
   }
 }

@@ -1,4 +1,4 @@
-// Sortie YUV de l'export par puits CUDA (voir export_kernels.h).
+// YUV output of the export through the CUDA sink (see export_kernels.h).
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/io/export_kernels.h"
@@ -7,11 +7,11 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// 32 × 8 : une ligne de chroma par chaîne d'exécution, lectures contiguës le long de la ligne.
+// 32 × 8: one chroma row per execution chain, contiguous reads along the row.
 constexpr int kBlockX = 32;
 constexpr int kBlockY = kPixelThreads / kBlockX;
 
-// kernels/spec/resample.h mirror_index : miroir sans répétition du bord, puis clamp.
+// kernels/spec/resample.h mirror_index: mirror without repeating the border, then clamp.
 __device__ inline int mirror_index(int i, int n) {
   i = i < 0 ? -i - 1 : i;
   i = i >= n ? 2 * n - 1 - i : i;
@@ -25,7 +25,7 @@ __device__ inline float bayer8_threshold(int x, int y) {
   return (static_cast<float>(v) + 0.5F) / 64.0F;
 }
 
-// quantize (arrondi au pair) ou quantize_dithered (seuil de la position), en codes du conteneur.
+// quantize (round to even) or quantize_dithered (threshold of the position), in container codes.
 __device__ inline unsigned short quantize(const YuvWriteParams& p, float raw, int x, int y) {
   const float v = raw / p.qdiv;
   float code = 0.0F;
@@ -44,7 +44,7 @@ struct Yuv {
   float v;
 };
 
-// k_post_matrix (spec to_yuv) d'un pixel du tenseur.
+// k_post_matrix (spec to_yuv) of a pixel of the tensor.
 __device__ inline Yuv to_yuv(const YuvWriteParams& p, const __half* rgb, std::size_t plane, std::size_t i) {
   const float r = __half2float(rgb[i]);
   const float g = __half2float(rgb[plane + i]);
@@ -61,7 +61,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) yuv_rows(Yuv
   const auto* rgb = static_cast<const __half*>(p.rgb);
   const std::size_t plane = static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height);
   const std::size_t row = static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width);
-  // La luma des deux pixels de la paire de colonnes.
+  // The luma of the two pixels of the column pair.
   const int x = 2 * cx;
   const Yuv left = to_yuv(p, rgb, plane, row + static_cast<std::size_t>(x));
   const Yuv right = to_yuv(p, rgb, plane, row + static_cast<std::size_t>(x) + 1);
@@ -74,7 +74,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) yuv_rows(Yuv
     reinterpret_cast<uchar2*>(luma)[cx] =
         make_uchar2(static_cast<unsigned char>(y0), static_cast<unsigned char>(y1));
   }
-  // Cb et Cr réduits en largeur, somme FP32 de la première prise à la dernière.
+  // Cb and Cr reduced in width, FP32 sum from the first tap to the last.
   const int start = p.x_start[cx];
   const float* w = p.x_weights + static_cast<std::size_t>(cx) * static_cast<std::size_t>(p.x_taps);
   float su = 0.0F;

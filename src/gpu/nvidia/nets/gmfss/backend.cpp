@@ -1,6 +1,6 @@
-// GMFSS Fortuna Union dans le backend CUDA : entrée du graphe « paire » depuis deux images RGB
-// (gmfss_frames, le noyau de rife_input sans ses plans constants) et softmax splatting entre les deux graphes
-// (soft_splat_fill, nets/gmfss/kernels.cu), l'instant de la fusion rempli au passage.
+// GMFSS Fortuna Union in the CUDA backend: input of the "pair" graph from two RGB images (gmfss_frames,
+// rife_input's kernel without its constant planes) and softmax splatting between the two graphs
+// (soft_splat_fill, nets/gmfss/kernels.cu), the fusion's instant filled along the way.
 #include "gpu/nvidia/backend.h"
 
 #include <algorithm>
@@ -26,12 +26,12 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les plans poussés par un travail : ceux de la source.
+// The planes pushed by a job: the source's.
 int pushed_planes(const KernelOps::SplatJob& job) {
   return static_cast<int>(job.source.shape.dims[1]);
 }
 
-// Les sommes d'un travail, alignées comme cudaMalloc l'aurait fait : les travaux se suivent dans un tampon.
+// A job's sums, aligned as cudaMalloc would have done: the jobs follow each other in a buffer.
 std::size_t aligned_sums(const KernelOps::SplatJob& job) {
   return gmfss_splat::aligned_bytes(
       soft_splat_sums_bytes(width_of(job.source), height_of(job.source), pushed_planes(job)));
@@ -48,8 +48,8 @@ std::expected<void, Refusal> check_job(const KernelOps::SplatJob& job, const Ten
     return refuse(RefusalCode::ShapeInvalid,
                   "soft_splat : source, mouvement (3 plans) et sortie FP16 de même taille attendus");
   }
-  // La sortie n'est jamais une entrée : le splat lit la source et le mouvement de tous les travaux pendant
-  // que la normalisation écrit les sorties. L'instant n'est ni lu ni écrit par un splat.
+  // The output is never an input: the splat reads the source and the motion of all the jobs while the
+  // normalization writes the outputs. The instant is neither read nor written by a splat.
   const auto same = [](const Tensor& a, const Tensor& b) {
     return a.handle == b.handle && a.offset == b.offset;
   };
@@ -75,7 +75,7 @@ std::expected<void, Refusal> check_splat_request(std::size_t jobs, const Tensor&
   return {};
 }
 
-// Les paramètres des lancements d'un lot de splats, travail par travail.
+// The launch parameters of a batch of splats, job by job.
 struct SplatPlan {
   SoftSplatBatch& batch;
   std::vector<std::uintptr_t> reads;
@@ -107,7 +107,7 @@ struct SplatPlan {
 
 constexpr std::size_t kMinSplatL2 = std::size_t{32} * 1024 * 1024;
 
-// Le tampon partage le L2 avec les entrées, les sorties et les autres voies de calcul.
+// The buffer shares L2 with the inputs, the outputs and the other compute lanes.
 std::size_t splat_l2_budget() {
   struct DeviceCache {
     int ordinal = -1;
@@ -137,8 +137,8 @@ std::optional<SplatStaging> stage_splats(std::span<const KernelOps::SplatJob> jo
   SplatStaging plan;
   for (std::size_t i = 0; i < jobs.size(); ++i) {
     const KernelOps::SplatJob& job = jobs[i];
-    // Le lot intégral lit toutes ses entrées avant d'écrire. Conserver cet ordre si elles se partagent
-    // un tampon avec une sortie, même si leurs tranches sont distinctes.
+    // The full batch reads all its inputs before writing. Keep this order if they share a buffer with an
+    // output, even if their slices are distinct.
     if (std::ranges::any_of(jobs, [&](const KernelOps::SplatJob& other) {
           return other.source.handle == job.out.handle || other.motion.handle == job.out.handle;
         }))
@@ -177,8 +177,8 @@ cudaError_t launch_splat_batch(SoftSplatBatch& batch, float* sums, std::size_t b
   return launch_soft_splat_all(batch, sums, bytes, stream);
 }
 
-// Chaque étape applique le même splat FP32. Le premier lot accumule le dénominateur commun à tous les
-// canaux. Les suivants effacent leurs numérateurs seulement.
+// Each step applies the same FP32 splat. The first batch accumulates the denominator shared by all channels.
+// The following ones only clear their numerators.
 cudaError_t launch_staged_splats(const SoftSplatBatch& batch, const SplatStaging& plan, float* sums,
                                  cudaStream_t stream) {
   SoftSplatBatch stage{
@@ -248,7 +248,7 @@ std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Te
                                .padded_height = g.padded_height,
                                .left = g.left,
                                .top = g.top,
-                               .black = 0.0F,  // la chaîne ingère en plage limitée : le noir vaut 0
+                               .black = 0.0F,  // the chain ingests in limited range: black is 0
                                .input = tensor_address(frames),
                                .planes = kernels::kGmfssFramePlanes,
                                .replicate = true};
@@ -265,8 +265,8 @@ cudaError_t CudaBackend::reserve_splat_sums(std::size_t bytes) {
   void* memory = nullptr;
   const auto allocation = cudaMallocAsync(&memory, bytes, stream_);
   if (allocation != cudaSuccess) return allocation;
-  // Une autre voie peut terminer un splat depuis l'ancienne adresse. En cas d'OOM, elle reste disponible
-  // pour l'accumulation qui demande moins de mémoire.
+  // Another lane may finish a splat from the old address. On OOM, it stays available for the accumulation,
+  // which asks for less memory.
   if (splat_sums_ != nullptr) free_after_lanes(splat_sums_);
   splat_sums_ = static_cast<float*>(memory);
   splat_bytes_ = bytes;
@@ -282,7 +282,7 @@ std::expected<bool, Refusal> CudaBackend::choose_splat_sums(std::size_t sums_byt
       return true;
     }
     static_cast<void>(cudaGetLastError());
-    splat_index_oom_ = true;  // pour la séance : la mémoire ne se libère pas d'une image à l'autre
+    splat_index_oom_ = true;  // for the session: the memory is not freed from one frame to the next
     log(BackendLogLevel::Warn,
         std::format("splats indexés de GMFSS : {} Mio refusés, retour aux sommes pleines pour la séance",
                     indexed_bytes >> 20));
@@ -315,7 +315,7 @@ std::expected<void, Refusal> CudaBackend::gmfss_fuse_splats(Engine& engine, std:
       return job.out.handle == plane.handle && job.out.offset == plane.offset &&
              job.out.shape == plane.shape && job.out.type == plane.type;
     });
-    if (found == targets->end()) continue;  // les deux images RVB restent en plans
+    if (found == targets->end()) continue;  // the two RGB images stay in planes
     const auto rank = static_cast<std::size_t>(found - targets->begin());
     if (matched[rank])
       return refuse(RefusalCode::FormatUnsupported, "GMFSS : une tranche de GridNet par splat poussé");
@@ -340,8 +340,8 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   if (auto ok = bind(); !ok) return ok;
   const auto staging = stage_splats(jobs, total);
   const std::size_t sums_bytes = staging ? staging->bytes : total;
-  // Les huit splats de la fusion peuvent sortir en plans ou directement en C8. stage_splats a vérifié que
-  // les sorties ne recouvrent aucune entrée, puisque les travaux se terminent l'un après l'autre.
+  // The fusion's eight splats can come out in planes or directly in C8. stage_splats checked that the outputs
+  // overlap no input, since the jobs finish one after the other.
   const bool ada = properties_.major == 8 && properties_.minor == 9;
   const std::size_t indexed_bytes = !splat_index_oom_ && staging && ada && time.handle != 0 &&
                                             jobs.size() == static_cast<std::size_t>(kMaxSplatJobs)
@@ -352,7 +352,7 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   const std::size_t bytes = *indexed ? indexed_bytes : sums_bytes;
   SoftSplatBatch batch{};
   SplatPlan plan{.batch = batch};
-  // Les sommes sous une clé fixe : elles changent d'adresse en grandissant.
+  // The sums under a fixed key: they change address as they grow.
   plan.writes.push_back(reinterpret_cast<std::uintptr_t>(&splat_sums_));
   if (fusion != nullptr) plan.writes.push_back(reinterpret_cast<std::uintptr_t>(fusion));
   plan.fill_at(time, t);

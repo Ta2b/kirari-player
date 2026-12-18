@@ -1,9 +1,9 @@
-// La première convolution d'un bloc de TemporalFix natif, colle comprise (tfix_glue_conv.h). La colle
-// (glue_kernel) écrivait X_level, 26 canaux au pas 32 pour les six appuis, que cette convolution relisait :
-// ~160 Mo par fenêtre au niveau 2 en demi-taille 1080p, un noyau lié à la bande passante (ncu, décembre
-// 2026). Ici, chaque bloc calcule sa tuile d'entrée (halo compris) par tfix::glue_point, les mêmes demis au
-// bit près ; une tuile de 4 × 32 sorties de pas 2 lit 9 × 65 points, 14 % de plus que ses 8 × 64. Le reste
-// est conv_native::conv_kernel : mêmes sommes dans le même ordre, même sortie.
+// The first convolution of a native TemporalFix block, glue included (tfix_glue_conv.h). The glue
+// (glue_kernel) used to write X_level, 26 channels at stride 32 for the six supports, which this convolution
+// read back: ~160 MB per window at level 2 at half size 1080p, a bandwidth-bound kernel (ncu). Here, each
+// block computes its input tile (halo included) by tfix::glue_point, the same halves to the bit; a tile of 4
+// × 32 stride-2 outputs reads 9 × 65 points, 14 % more than its 8 × 64. The rest is conv_native::conv_kernel:
+// same sums in the same order, same output.
 #include "gpu/nvidia/nets/tfix/tfix_glue.cuh"
 #include "gpu/nvidia/nets/tfix/tfix_glue_conv.h"
 
@@ -16,7 +16,7 @@ __constant__ int kFrame[kernels::kTfixSupports] = {0, 1, 2, 4, 5, 6};
 __constant__ float kTimes[kernels::kTfixSupports] = {-1.0F,           -0.66650390625F, -0.333251953125F,
                                                      0.333251953125F, 0.66650390625F,  1.0F};
 
-constexpr int kKc = 32;  // X_level : 26 canaux complétés à 32, une seule tranche
+constexpr int kKc = 32;  // X_level: 26 channels padded to 32, a single slice
 constexpr int kS = 2;
 constexpr int kRows = 1;
 constexpr int kKH = 3;
@@ -31,13 +31,13 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int ty0 = static_cast<int>(blockIdx.y) * cn::kWarps * kRows,
             tx0 = static_cast<int>(blockIdx.x) * cn::kTW;
-  const int per = static_cast<int>(gridDim.z) / p.batch;  // tuiles de sortie d'un appui
+  const int per = static_cast<int>(gridDim.z) / p.batch;  // output tiles of a support
   const int k = static_cast<int>(blockIdx.z) / per;
   const int tile = static_cast<int>(blockIdx.z) - k * per;
   cn::select_image(p, k, static_cast<long>(per) * CT);
 
-  // La tuile d'entrée : X_level calculé à la volée, zéros hors du niveau. Le bloc de la première tuile de
-  // sorties dont le cœur (les 8 × 64 points sans halo) contient un point en écrit aussi le flot.
+  // The input tile: X_level computed on the fly, zeros outside the level. The block of the first output tile
+  // whose core (the 8 × 64 points without halo) contains a point also writes its flow.
   const int y0 = ty0 * kS - 1, x0 = tx0 * kS - 1;
   const long long plane = static_cast<long long>(p.ih) * p.iw;
   const tfix::FlowView flow = level != 2       ? tfix::level2_flow<false>(s, plane, k, level)
@@ -74,7 +74,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
   const int kcs = p.cin / 16;
   const uint4* w = p.w + static_cast<long>(tile) * kKH * kKH * kcs * (CT / 16) * 32;
   cn::accumulate<kKc, CT, kKH, kS, kRows, A, false>(acc, sm, w, 0, kcs, 0, kKH * kKH, warp, lane);
-  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: shared memory receives the output
   const int n0 = tile * CT;
   cn::stage<CT, kRows, A>(acc, sm, p.bias + n0, warp, lane);
   __syncthreads();

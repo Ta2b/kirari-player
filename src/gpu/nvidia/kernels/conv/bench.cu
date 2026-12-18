@@ -1,5 +1,5 @@
-// Le banc du réglage des convolutions natives (kernels/conv/bench.h) : chaque forme d'une couche est lancée
-// sur une entrée variée, sa sortie comparée à celle de la forme de référence, puis chronométrée en graphe.
+// The bench of the native convolution tuning (kernels/conv/bench.h): each shape of a layer is launched on a
+// varied input, its output compared with that of the reference shape, then timed in a graph.
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -11,7 +11,7 @@
 namespace kirari::gpu::cuda::conv_native {
 namespace {
 
-// Des valeurs entre -1 et 1, d'un hachage de l'indice : chaque pixel et chaque canal diffèrent.
+// Values between -1 and 1, from a hash of the index: each pixel and each channel differ.
 __global__ void fill_kernel(__half* p, long n) {
   for (long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x; i < n;
        i += static_cast<long>(gridDim.x) * blockDim.x) {
@@ -23,8 +23,8 @@ __global__ void fill_kernel(__half* p, long n) {
   }
 }
 
-// stats[0] : le plus grand |want|, stats[1] : le plus grand |got - want| (infini si une valeur n'est pas
-// finie), en bits de flottant : positifs, ils se rangent comme des entiers.
+// stats[0]: the largest |want|, stats[1]: the largest |got - want| (infinite if a value is not finite), as
+// float bits: positive, they order like integers.
 template <bool Exact>
 __global__ void compare_kernel(const __half* want, const __half* got, long n, unsigned* stats) {
   float peak = 0.F;
@@ -57,7 +57,7 @@ unsigned blocks_for(long n) {
 }  // namespace
 
 bool Bench::failed(const char* what, cudaError_t result, std::string& error) {
-  static_cast<void>(cudaGetLastError());  // une erreur collante reste, pour l'appelant
+  static_cast<void>(cudaGetLastError());  // a sticky error remains, for the caller
   error = std::string("banc du réglage natif (") + what + ") : " + cudaGetErrorString(result);
   return false;
 }
@@ -86,8 +86,7 @@ bool Bench::reserve(const Shot& shot, std::string& error) {
   return result == cudaSuccess || failed("mémoire", result, error);
 }
 
-// Les sorties partent de NaN (0xFFFF en FP16) : une valeur qu'une forme n'écrit pas ne passe pas la
-// comparaison.
+// The outputs start from NaN (0xFFFF in FP16): a value a shape does not write fails the comparison.
 cudaError_t Bench::poison(const DeviceBuffer& out, const Shot& shot) {
   return cudaMemsetAsync(out.as<void>(), 0xFF, static_cast<std::size_t>(shot.out_bytes), stream_);
 }
@@ -122,7 +121,7 @@ std::optional<bool> Bench::differs(const Shot& shot, std::string& error) {
     failed("comparaison", result, error);
     return std::nullopt;
   }
-  // Un défaut de rangement ou de lecture s'écarte de l'ordre du pic, l'ordre des sommes bien moins
+  // A layout or read defect strays from the order of the peak, the order of the sums much less
   // (bench_tolerance, kernels/conv/sums.h).
   if (shot.bit_exact) return stats[1] != 0;
   return bench_differs(std::bit_cast<float>(stats[0]), std::bit_cast<float>(stats[1]), shot.sums);
@@ -140,7 +139,7 @@ std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
   }
   run();
   if (cudaGetLastError() != cudaSuccess) {
-    if (cudaPeekAtLastError() == cudaSuccess) return Timing{};  // ressources : la forme ne se lance pas
+    if (cudaPeekAtLastError() == cudaSuccess) return Timing{};  // resources: the shape does not launch
     failed("lancement", cudaPeekAtLastError(), error);
     return std::nullopt;
   }
@@ -164,7 +163,7 @@ std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
     if (result == cudaSuccess) result = cudaEventSynchronize(stop_.get());
     float ms = 0.F;
     if (result == cudaSuccess) result = cudaEventElapsedTime(&ms, start_.get(), stop_.get());
-    if (batch > 0) timing.ms = std::min(timing.ms, ms / kBatch);  // le lot 0 chauffe
+    if (batch > 0) timing.ms = std::min(timing.ms, ms / kBatch);  // batch 0 warms up
   }
   if (exec != nullptr) static_cast<void>(cudaGraphExecDestroy(exec));
   if (result != cudaSuccess) {

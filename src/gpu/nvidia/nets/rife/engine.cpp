@@ -15,8 +15,8 @@ namespace kirari::gpu::cuda {
 
 namespace {
 
-// Relevé hors lecture sur RTX 4070 Ti à 1920×1088. Les choix contrôlent
-// seulement les tuiles et les tranches des sommes FP32.
+// Measured outside playback on an RTX 4070 Ti at 1920×1088. The choices only control the tiles and the slices
+// of the FP32 sums.
 struct NativeTile {
   int k = 16;
   int n = 16;
@@ -42,7 +42,7 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
   constexpr NativeTile ingress{32, 32, 1};
   constexpr NativeTile wide{32, 32, 2};
   constexpr NativeTile fine{.k = 32, .n = 32, .resident = true};
-  using Block = std::array<NativeTile, 4>;  // entrée, réduction, résidus, tête
+  using Block = std::array<NativeTile, 4>;  // input, reduction, residuals, head
   constexpr Block coarse{{{16, 32, 1}, ingress, {64, 16, 2}, {32, 16, 2}}};
   constexpr Block previous{{ingress, ingress, wide, wide}};
   constexpr std::array<Block, 5> full{{
@@ -86,7 +86,7 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
 }  // namespace
 
 RifeFusedEngine::~RifeFusedEngine() {
-  if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
+  if (zone_) zone_->drop_region(this);  // its region no longer pushes back those of the other fused engines
 }
 
 std::unique_ptr<RifeFusedEngine> RifeFusedEngine::for_key(const RifeFusedKey& key) {
@@ -137,8 +137,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
 }
 
 std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr<SharedActivations>& shared) {
-  // Une image de zéros trois fois par toute la chaîne, sur un flux à part : exécution à froid, capture,
-  // rejeu.
+  // An image of zeros three times through the whole chain, on a separate stream: cold run, capture, replay.
   const int h = height_;
   const int w = width_;
   const std::size_t in_bytes = std::size_t{kernels::kFusedInputPlanes} * static_cast<std::size_t>(h) *
@@ -161,9 +160,9 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
     return failed(e, "cudaMemset");
   if (cudaError_t e = cudaStreamCreateWithFlags(&scratch.stream, cudaStreamNonBlocking); e != cudaSuccess)
     return failed(e, "cudaStreamCreate");
-  // L'essai écrit dans la zone d'activation partagée de la voie, sur un flux à lui : le travail encore
-  // en vol sur les voies (SPAN, un autre moteur) finit avant (A03-05). enqueue déclare ce qu'il y écrit :
-  // un autre moteur qui y gardait ses tampons les refait.
+  // The check writes into the lane's shared activation zone, on a stream of its own: the work still in flight
+  // on the lanes (SPAN, another engine) finishes first. enqueue declares what it writes there: another engine
+  // that kept its buffers there redoes them.
   if (auto ok = drain_trial_device("RIFE fusionné : fin des voies avant essai"); !ok) return ok;
   const auto in = reinterpret_cast<std::uintptr_t>(scratch_input);
   const auto out = reinterpret_cast<std::uintptr_t>(scratch_output);
@@ -183,10 +182,10 @@ std::expected<void, Refusal> RifeFusedEngine::check_loaded(const std::shared_ptr
                                                drain_trial(scratch.stream, "RIFE fusionné : fin de l'essai"));
     if (!checked) return checked;
   }
-  // Une capture refusée pendant l'essai laisse la chaîne tourner sans graphe : ce n'est pas un refus. Les
-  // graphes de l'essai, sur des adresses qui disparaissent, ne servent plus ; les séries d'échecs repartent
-  // de zéro, et sa notice part avec eux. L'encodage que l'essai a gardé venait de ses tampons, libérés au
-  // retour : une entrée de la chaîne allouée à la même adresse ne doit pas le reprendre.
+  // A capture refused during the check leaves the chain running without a graph: it is not a refusal. The
+  // check's graphs, on addresses that disappear, no longer serve; the failure streaks start from zero, and
+  // its notice goes with them. The encoding the check kept came from its buffers, freed on return: a chain
+  // input allocated at the same address must not take it over.
   forget_passes();
   return {};
 }
@@ -198,8 +197,8 @@ void RifeFusedEngine::set_window(const kernels::Window& window) {
 }
 
 std::size_t RifeFusedEngine::scratch_offset_for(SharedActivations& zone) {
-  // Sa propre région, au-dessus des activations et des régions des autres moteurs fusionnés de la zone :
-  // RIFE plein et RIFE demi-taille (échelle par paire) ne s'effacent plus l'un l'autre leur encodage gardé.
+  // Its own region, above the activations and the regions of the other fused engines of the zone: full RIFE
+  // and half-size RIFE (per-pair scale) no longer erase each other's kept encoding.
   return static_cast<std::size_t>(
       zone.region_offset(this, own_activation_, static_cast<std::int64_t>(layout_.bytes)));
 }
@@ -207,10 +206,10 @@ std::size_t RifeFusedEngine::scratch_offset_for(SharedActivations& zone) {
 std::expected<void, Refusal> RifeFusedEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes);
   if (auto ok = zone->reserve(needed); !ok) return ok;
-  if (zone_ && zone_ != zone) zone_->drop_region(this);  // la région suit le moteur dans sa nouvelle zone
+  if (zone_ && zone_ != zone) zone_->drop_region(this);  // the region follows the engine into its new zone
   zone_ = zone;
   zone_generation_ = zone->generation();
-  graphs_.clear();  // les graphes capturés l'étaient sur une autre adresse
+  graphs_.clear();  // the captured graphs were captured on another address
   return {};
 }
 
@@ -278,9 +277,9 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
   const void* const in = tensor_address(input);
 
-  // Deux emplacements d'encodage (4 canaux chacun) : A dans a_slot, B dans l'autre, une image par passe de
-  // l'encodeur ; l'image B est aux plans 3 à 5 de l'entrée. Second : l'encodage de B de l'appel précédent,
-  // intact, devient celui de A sans copie (a_slot a basculé), et B s'encode à la place de l'ancien A.
+  // Two encoding slots (4 channels each): A in a_slot, B in the other, one image per encoder pass; image B is
+  // in planes 3 to 5 of the input. Second: B's encoding from the previous call, intact, becomes A's without a
+  // copy (a_slot has switched), and B is encoded in place of the old A.
   const std::size_t image_bytes =
       std::size_t{3} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U;
   const std::size_t encode_bytes =
@@ -317,8 +316,8 @@ std::expected<void, Refusal> RifeFusedEngine::run(cudaStream_t stream,
       !ok)
     return ok;
   const FusedFinishParams finish = finish_params(in, base, outputs);
-  // La colle d'un bloc dont le réseau natif calcule l'entrée à la volée ne passe pas : lui la refait.
-  // Le dernier bloc d'un réseau natif qui sait faire la fin la fait dans sa dernière couche, au bit près.
+  // The glue of a block whose native network computes the input on the fly does not run: the network redoes
+  // it. The last block of a native network that can do the end does it in its last layer, to the bit.
   const bool fused = fused_end(finish);
   for (int b = 0; b < plan_.blocks; ++b) {
     const FusedFinishParams* const end = fused && b + 1 == plan_.blocks ? &finish : nullptr;
@@ -386,8 +385,9 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
               : !matches(outputs[0], Shape{.dims = {1, 3, h, w}}))
     return refuse(RefusalCode::ShapeInvalid,
                   "RIFE fusionné : sortie de forme ou de type différents du moteur");
-  // Lancé sur une autre voie que celle du chargement, la zone a grandi, ou un moteur entier de la zone a des
-  // activations plus hautes que les tampons (un SPAN chargé après) : tampons repris au-dessus, graphes jetés.
+  // Launched on a lane other than the loading one, the zone has grown, or a whole engine of the zone has
+  // activations higher than the buffers (a SPAN loaded afterwards): buffers taken again above, graphs
+  // dropped.
   const std::size_t offset = scratch_offset_for(*arena);
   const auto needed = static_cast<std::int64_t>(offset + layout_.bytes);
   if (arena != zone_ || offset != scratch_offset_ || arena->bytes() < needed ||
@@ -400,15 +400,15 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(cudaStream_t stream,
   }
   const std::uintptr_t input = inputs[0].handle + inputs[0].offset;
   Pass pass{.encode = choose_encode(*arena, hint, input)};
-  // L'emplacement de A : remis à zéro pour deux images neuves, basculé quand B devient A, gardé sinon.
+  // A's slot: reset to zero for two new images, switched when B becomes A, kept otherwise.
   pass.a_slot = pass.encode == Encode::Both ? 0U : pass.encode == Encode::Second ? a_slot_ ^ 1U : a_slot_;
   kept_.reset();
   ++encodes_[static_cast<std::size_t>(pass.encode)];
-  // La zone de travail du réseau, sous les tampons de la chaîne.
+  // The network's work zone, below the chain's buffers.
   arena->used(this, own_activation_);
   auto queued = enqueue_chain(stream, arena, inputs, outputs, pass);
-  // Ses tampons, au-dessus des activations de ses morceaux (qui se sont déclarés) : le gardien d'avant, s'il
-  // était un autre moteur fusionné, les refera.
+  // Its buffers, above the activations of its pieces (which have declared themselves): the previous keeper,
+  // if it was another fused engine, will redo them.
   arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
                static_cast<std::int64_t>(scratch_offset_ + layout_.bytes));
   if (queued) {
@@ -435,10 +435,10 @@ bool RifeFusedEngine::kept_intact(const SharedActivations& arena) const {
 
 RifeFusedEngine::Encode RifeFusedEngine::choose_encode(const SharedActivations& arena, Hint hint,
                                                        std::uintptr_t input) const {
-  // L'encodage gardé sert si la zone, une fois prise, est celle du dernier appel mené au bout, les tampons à
-  // la même place, et qu'aucun autre moteur n'a écrit sur eux depuis (C03-01 : un SPAN qui passe entre deux
-  // appels n'écrit que sous eux) ; tout le reste (autre voie, zone agrandie, autre moteur fusionné, appel en
-  // échec) encode les deux images.
+  // The kept encoding serves if the zone, once taken, is that of the last call carried through to the end,
+  // the buffers at the same place, and no other engine has written over them since (a SPAN that runs between
+  // two calls only writes below them); everything else (another lane, a grown zone, another fused engine, a
+  // failed call) encodes both images.
   const bool intact = kept_intact(arena);
   if (intact && kept_ && hint == Hint::TimesOnly && kept_->input == input) return Encode::None;
   if (intact && hint == Hint::Follows) return Encode::Second;
@@ -450,7 +450,7 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue_chain(cudaStream_t stream,
                                                             std::span<const Tensor> inputs,
                                                             std::span<const Tensor> outputs,
                                                             const Pass& pass) {
-  // La fenêtre de l'image, paramètre du warp final : seize bits par champ (tailles bornées par
+  // The image's window, a parameter of the final warp: sixteen bits per field (sizes bounded by
   // rife_fused_size_valid).
   const auto field = [](int v) { return static_cast<std::uintptr_t>(static_cast<std::uint16_t>(v)); };
   const FusedGraphs::Key key{

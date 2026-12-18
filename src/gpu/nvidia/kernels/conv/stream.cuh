@@ -1,18 +1,16 @@
 #pragma once
-// La forme en flux des convolutions natives (Config::bands, nets/rife/plan.h) : 3 × 3 de pas 1 dont toute
-// l'entrée tient en une tranche de Kc canaux, sortie NHWC (résiduel et activation). Un bloc descend une
-// colonne de bandes, l'entrée dans un anneau de lignes (calendrier : kernels/conv/stream.h) ; la bande
-// suivante se charge par cp.async pendant les mma de la courante, et les deux lignes du bord ne se relisent
-// pas.
+// The streamed shape of the native convolutions (Config::bands, nets/rife/plan.h): 3 × 3 at stride 1 whose
+// whole input fits in one slice of Kc channels, NHWC output (residual and activation). A block goes down a
+// column of bands, the input in a ring of rows (schedule: kernels/conv/stream.h); the next band loads by
+// cp.async during the mma of the current one, and the two border rows are not read again.
 //
-// Les sommes sont celles de conv_kernel<Kc, CT, 3, 1, Rows, …> (kernels/conv/conv.cuh) à une seule
-// tranche, dans le même ordre (prise, puis pas de 16 canaux, poids du pas suivant chargés pendant les mma du
-// courant),
-// avec le même PReLU à la lecture, le même biais arrondi en FP16 et la même fin (finish8) : la sortie est
-// celle de cette forme, au bit près. Seules changent les adresses en mémoire partagée (les lignes de
-// l'anneau) et le moment des chargements. Sur sm_75, cp_async16 lit puis écrit la mémoire partagée, et
-// l'anneau n'y laisse qu'un bloc par multiprocesseur (64 Ko) : la forme y reste juste, sans recouvrement ni
-// second bloc, et le banc la juge comme ailleurs.
+// The sums are those of conv_kernel<Kc, CT, 3, 1, Rows, …> (kernels/conv/conv.cuh) with a single slice, in
+// the same order (tap, then steps of 16 channels, weights of the next step loaded during the mma of the
+// current one), with the same PReLU at read time, the same bias rounded to FP16 and the same end (finish8):
+// the output is that shape's, to the bit. Only the addresses in shared memory (the ring's rows) and the
+// timing of the loads change. On sm_75, cp_async16 reads then writes shared memory, and the ring leaves room
+// for only one block per multiprocessor there (64 KB): the shape stays correct there, without overlap or a
+// second block, and the bench judges it as elsewhere.
 #include <cstdint>
 #include <cuda_fp16.h>
 
@@ -30,14 +28,14 @@ static_assert(kWarps == cn::kWarps && kTW == cn::kTW && kCols == cn::Geometry<3,
 using ptx::cp_async_commit;
 using ptx::cp_async_wait;
 
-// L'adresse (en éléments) du pixel col de la ligne row de la fenêtre de la bande band, au pas ld.
+// The address (in elements) of pixel col of row row of the window of band band, at stride ld.
 template <int TH, int Ld>
 __device__ __forceinline__ int ring_at(int band, int row, int col) {
   return (window_slot(band, row, TH) * kCols + col) * Ld;
 }
 
-// Les lignes [first, first + count) de la fenêtre de la bande band, depuis l'entrée NHWC (zéros hors de
-// l'image) ; la ligne 0 de la bande 0 est la ligne d'entrée y_top - 1, x0 la colonne du pixel 0.
+// Rows [first, first + count) of the window of band band, from the NHWC input (zeros outside the image); row
+// 0 of band 0 is input row y_top - 1, x0 the column of pixel 0.
 template <int Kc, int TH>
 __device__ __forceinline__ void load_rows(__half* ring, const cn::Params& p, int band, int first, int count,
                                           int y_top, int x0) {
@@ -54,7 +52,7 @@ __device__ __forceinline__ void load_rows(__half* ring, const cn::Params& p, int
   }
 }
 
-// Le PReLU de l'entrée (prelu_tile) sur les lignes [first, first + count) de la fenêtre.
+// The input's PReLU (prelu_tile) on rows [first, first + count) of the window.
 template <int Kc, int TH>
 __device__ __forceinline__ void prelu_rows(__half* ring, int band, int first, int count, float a) {
   constexpr int kChunks = Kc / 8, kLds = Kc + 8, kPer = kCols * kChunks;
@@ -70,8 +68,8 @@ __device__ __forceinline__ void prelu_rows(__half* ring, int band, int first, in
   }
 }
 
-// Les sommes de la bande band (cn::accumulate sans Ahead, une tranche, prises 0 à 8) : les fragments A de la
-// ligne (warp · Rows + f / 2) + dy de la fenêtre.
+// The sums of band band (cn::accumulate without Ahead, one slice, taps 0 to 8): the A fragments of row (warp
+// · Rows + f / 2) + dy of the window.
 template <int Kc, int CT, int Rows, cn::Acc A>
 __device__ __forceinline__ void accumulate(cn::Frag<A> (&acc)[Rows * 2][CT / 8], const __half* ring,
                                            const uint4* w, int band, int warp, int lane) {
@@ -126,7 +124,7 @@ __device__ __forceinline__ void accumulate(cn::Frag<A> (&acc)[Rows * 2][CT / 8],
   }
 }
 
-// cn::stage, la ligne r de la sortie rangée dans la ligne r de la fenêtre, au pas CT + 8.
+// cn::stage, output row r stored in row r of the window, at stride CT + 8.
 template <int Kc, int CT, int Rows, cn::Acc A>
 __device__ __forceinline__ void stage(const cn::Frag<A> (&acc)[Rows * 2][CT / 8], __half* ring, int band,
                                       const float* bias, int warp, int lane) {
@@ -149,7 +147,7 @@ __device__ __forceinline__ void stage(const cn::Frag<A> (&acc)[Rows * 2][CT / 8]
   }
 }
 
-// cn::store en NHWC (résiduel puis activation, finish8), depuis les lignes de la fenêtre.
+// cn::store in NHWC (residual then activation, finish8), from the window's rows.
 template <int Kc, int CT, int Rows>
 __device__ __forceinline__ void store(const __half* ring, int band, const cn::Params& p, int ty0, int tx0,
                                       int n0) {
@@ -167,8 +165,8 @@ __device__ __forceinline__ void store(const __half* ring, int band, const cn::Pa
   }
 }
 
-// Une convolution 3 × 3 de pas 1, p.cin == Kc : blockIdx.x la colonne de 32 pixels, blockIdx.y la colonne de
-// bandes (strip_of sur gridDim.y), blockIdx.z la tuile de CT sorties. Ni K découpé ni phases.
+// A 3 × 3 stride-1 convolution, p.cin == Kc: blockIdx.x the column of 32 pixels, blockIdx.y the column of
+// bands (strip_of over gridDim.y), blockIdx.z the tile of CT outputs. Neither split K nor phases.
 template <int Kc, int CT, int Rows, cn::Acc A>
 __global__ void __launch_bounds__(cn::kThreads, 2) stream_kernel(cn::Params p) {
   static_assert(Kc % 16 == 0 && CT % 16 == 0, "canaux par 16");
@@ -178,7 +176,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) stream_kernel(cn::Params p) {
   auto* ring = reinterpret_cast<__half*>(smem_raw);
   const int tiles = (p.oh + kTH - 1) / kTH;
   const Strip strip = strip_of(tiles, static_cast<int>(gridDim.y), static_cast<int>(blockIdx.y));
-  if (strip.count <= 0 || p.cin != Kc) return;  // une colonne de trop ; une entrée d'une autre largeur
+  if (strip.count <= 0 || p.cin != Kc) return;  // one column too many; an input of another width
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int y_top = strip.first * kTH, tx0 = static_cast<int>(blockIdx.x) * kTW;
   const int n0 = static_cast<int>(blockIdx.z) * CT;
@@ -188,8 +186,8 @@ __global__ void __launch_bounds__(cn::kThreads, 2) stream_kernel(cn::Params p) {
   cp_async_commit();
 #pragma unroll 1
   for (int band = 0; band < strip.count; ++band) {
-    // La fenêtre de la bande est arrivée ; la sortie de la bande d'avant est partie : ses lignes reçoivent la
-    // bande suivante, en vol pendant les mma.
+    // The band's window has arrived; the previous band's output has left: its rows receive the next band, in
+    // flight during the mma.
     cp_async_wait<0>();
     __syncthreads();
     if (band + 1 < strip.count) load_rows<Kc, kTH>(ring, p, band + 1, 2, kTH, y_top, tx0 - 1);
@@ -204,7 +202,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) stream_kernel(cn::Params p) {
 #pragma unroll
       for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
     accumulate<Kc, CT, Rows, A>(acc, ring, w, band, warp, lane);
-    __syncthreads();  // la fenêtre n'est plus lue : ses kTH premières lignes reçoivent la sortie
+    __syncthreads();  // the window is no longer read: its first kTH rows receive the output
     stage<Kc, CT, Rows, A>(acc, ring, band, p.bias + n0, warp, lane);
     __syncthreads();
     store<Kc, CT, Rows>(ring, band, p, y_top + band * kTH, tx0, n0);

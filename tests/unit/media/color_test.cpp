@@ -63,12 +63,12 @@ TEST_CASE("color : une source non étiquetée est devinée par sa taille, comme 
   const auto guess = [](int w, int h) { return *color_info(*frame(w, h), AV_PIX_FMT_YUV420P); };
   CHECK(guess(1920, 1080).matrix == ColorMatrix::Bt709);
   CHECK(guess(1920, 1080).primaries == Primaries::Bt709);
-  CHECK(guess(1280, 400).matrix == ColorMatrix::Bt709);  // largeur HD
+  CHECK(guess(1280, 400).matrix == ColorMatrix::Bt709);  // HD width
   CHECK(guess(720, 576).matrix == ColorMatrix::Bt601);
   CHECK(guess(720, 576).primaries == Primaries::Bt601_625);
   CHECK(guess(720, 480).primaries == Primaries::Bt601_525);
   CHECK(guess(720, 486).primaries == Primaries::Bt601_525);
-  CHECK(guess(640, 360).primaries == Primaries::Bt709);  // ni PAL ni NTSC
+  CHECK(guess(640, 360).primaries == Primaries::Bt709);  // neither PAL nor NTSC
   CHECK(guess(720, 480).transfer == Transfer::Bt1886);
   CHECK(guess(720, 480).range == ColorRange::Limited);
   CHECK(guess(720, 480).siting == ChromaSiting::Left);
@@ -122,7 +122,7 @@ TEST_CASE("color : plage pleine pour YUVJ et RGB, RGB en sRGB sans matrice", "[m
   jpeg->color_range = AVCOL_RANGE_JPEG;
   const auto full = *color_info(*jpeg, AV_PIX_FMT_YUV420P);
   CHECK(full.range == ColorRange::Full);
-  CHECK(full.transfer == Transfer::Srgb);  // transfert inconnu en plage pleine
+  CHECK(full.transfer == Transfer::Srgb);  // unknown transfer in full range
 
   FramePtr rgb = frame(64, 48, AV_PIX_FMT_RGBA);
   rgb->colorspace = AVCOL_SPC_BT709;  // a YUV tag on RGB pixels is meaningless

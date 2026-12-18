@@ -1,7 +1,7 @@
-// Les formes fixes des convolutions des réseaux natifs de GMFSS (nets/gmfss/plan.cuh), à part de leur
-// planification (nets/gmfss/conv_plan.cu) : pour chacune des sommes, la forme de référence (la plus simple,
-// sans K découpé), ou la tuile large des couches que le masque du plan fixe désigne (ConvNet::select_plan).
-// Aucune forme n'est mesurée au chargement.
+// The fixed shapes of the convolutions of GMFSS's native networks (nets/gmfss/plan.cuh), apart from their
+// planning (nets/gmfss/conv_plan.cu): for each kind of sums, the reference shape (the simplest, without split
+// K), or the wide tile of the layers that the fixed plan's mask marks (ConvNet::select_plan). No shape is
+// measured at load time.
 #include <cstdint>
 #include <string>
 
@@ -39,8 +39,8 @@ cn::Launch pick_fixed64(cn::Kind kind, int kc, bool blocked8) {
   return nullptr;
 }
 
-// La forme cfg (en tuile, jamais en flux) d'une convolution pour des sommes, sur toutes ses lignes de
-// sortie : lancement, grille, mémoire partagée.
+// Shape cfg (tiled, never streamed) of a convolution for a kind of sums, over all its output rows: launch,
+// grid, shared memory.
 Shape shape_for(const Layer& layer, ConvSums sums, const cn::Config& cfg, bool fixed64 = false) {
   Shape s;
   s.cfg = cfg;
@@ -61,7 +61,7 @@ Shape shape_for(const Layer& layer, ConvSums sums, const cn::Config& cfg, bool f
 
 bool ConvNet::tune_fixed(std::uint64_t wide_mask, std::size_t s, Layer& layer, std::string& error) {
   const ConvSums sums = kSums[s];
-  // La forme de référence de chaque genre, sans découper K ni mesurer le GPU.
+  // The reference shape of each kind, without splitting K or measuring the GPU.
   cn::Config cfg{.kc = layer.kind == Kind::kShuffle ? 64 : 16,
                  .ct = 16,
                  .rows = cn::stride_of(layer.kind) == 2 ? 1 : 2,

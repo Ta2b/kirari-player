@@ -1,7 +1,7 @@
-// Sections : L'encodeur ; La fenêtre.
+// Sections: The encoder; The window.
 //
-// TemporalFix fusionné vu comme deux gpu::Engine (tfix_fused_engine.h) : le chargement des noyaux natifs,
-// puis l'encodeur et la fenêtre mis en file, chacun en un graphe CUDA rejoué.
+// Fused TemporalFix seen as two gpu::Engine (tfix_fused_engine.h): the loading of the native kernels, then
+// the encoder and the window queued, each as a replayed CUDA graph.
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 
 #include <algorithm>
@@ -18,7 +18,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les noms des entrées de la fenêtre, ceux du graphe du cache de l'encodeur
+// The names of the window's inputs, those of the encoder cache's graph
 // (app/play/engines/temporal_fix_model.h).
 constexpr std::string_view kInput = "input";
 constexpr std::string_view kFeatures = "features";
@@ -37,7 +37,7 @@ void* base_at(void* base, std::size_t elements) {
 
 }  // namespace
 
-// --- L'encodeur ---
+// --- The encoder ---
 
 std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load_direct(
     const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
@@ -87,7 +87,7 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
   }
   const Tensor traits =
       fused_tensor(out.handle, out.offset + packed.traits * 2U, kernels::kTfixTraits, height_, width_);
-  // Les activations des noyaux natifs au bas de la zone.
+  // The native kernels' activations at the bottom of the zone.
   const std::int64_t bytes = native_->encoder_workspace_bytes();
   if (arena->bytes() < bytes) {
     if (auto ok = arena->reserve(bytes); !ok) return ok;
@@ -102,7 +102,7 @@ std::expected<void, Refusal> TfixEncoderEngine::enqueue(cudaStream_t stream,
                     "tfix_pyramid<<<>>>");
 }
 
-// --- La fenêtre ---
+// --- The window ---
 
 TfixWindowEngine::~TfixWindowEngine() {
   if (zone_) zone_->drop_region(this);
@@ -135,7 +135,7 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
   if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "TemporalFix CUDA direct : " + error);
   engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, true);
-  // La zone de travail des noyaux sous les tampons de la fenêtre.
+  // The kernels' work zone below the window's buffers.
   engine->own_activation_ = engine->native_->workspace_bytes();
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
   if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
@@ -143,8 +143,8 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   return engine;
 }
 
-// Une fenêtre de zéros trois fois par toute la chaîne, sur un flux à part : les quatorze entrées lisent les
-// deux mêmes tampons.
+// A window of zeros three times through the whole chain, on a separate stream: the fourteen inputs read the
+// same two buffers.
 std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<SharedActivations>& shared) {
   const int h = height_;
   const int w = width_;
@@ -203,8 +203,8 @@ std::string TfixWindowEngine::layout_note() const {
   return compact() ? "" : ", flot du bloc 2 entrelacé (colle ou tête non fondue)";
 }
 
-// Le flot à part suppose la colle du niveau 2 fondue (rien d'autre ne lit alors X2), le pas 24 la tête fondue
-// qui refait le temps.
+// The separate flow assumes the fused level-2 glue (nothing else then reads X2), stride 24 the fused head
+// that redoes the time.
 bool TfixWindowEngine::compact() const {
   return native_->glues(2) && native_->head_in_ld() == 24;
 }
@@ -230,7 +230,7 @@ std::expected<void, Refusal> TfixWindowEngine::use_zone(const std::shared_ptr<Sh
   if (zone_ && zone_ != zone) zone_->drop_region(this);
   zone_ = zone;
   zone_generation_ = zone->generation();
-  graphs_.clear();  // capturés sur une autre adresse
+  graphs_.clear();  // captured on another address
   return {};
 }
 
@@ -292,7 +292,7 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
     return refuse(RefusalCode::ShapeInvalid,
                   "TemporalFix fusionné : sortie de forme ou de type différents du moteur");
   if (auto ok = follow_zone(arena); !ok) return ok;
-  // La table des adresses, copiée sur le flux avant la chaîne : hors du graphe, qui la lit.
+  // The address table, copied on the stream before the chain: outside the graph, which reads it.
   TfixTable table;
   for (std::size_t r = 0; r < frames; ++r) {
     table.rgb[r] = tensor_address(inputs[r]);
@@ -305,7 +305,7 @@ std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
                      "cudaMemcpyAsync (table TemporalFix)");
       !ok)
     return ok;
-  // Les activations des noyaux natifs, sous les tampons de la fenêtre.
+  // The native kernels' activations, below the window's buffers.
   arena->used(this, native_->workspace_bytes());
   const FusedGraphs::Key key{reinterpret_cast<std::uintptr_t>(arena->data()),
                              static_cast<std::uintptr_t>(arena->generation()),

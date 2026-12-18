@@ -1,20 +1,20 @@
-// Sections : Noyaux de convolution ; Poids résidents.
+// Sections: Convolution kernels; Resident weights.
 //
-// Noyaux des convolutions natives (nés pour le RIFE natif, docs/engines.md) : une famille de convolutions
-// mma.sync FP16, de la même facture que celle du SPAN natif (nets/span/native.cuh) mais aux formes de RIFE :
-// canaux d'entrée pris par tranches de Kc (la tuile d'entrée et son halo tiennent sous 48 Ko), canaux de
-// sortie par tuiles de CT (blockIdx.z), pas 1 ou 2, et la transposée 4 × 4 de pas 2 vue comme quatre
-// convolutions 2 × 2, une par phase de sortie (blockIdx.z). Sommes (Acc) en f16 (le débit plein des tensor
-// cores des GeForce), en f32 (moitié du débit sur GeForce), ou mixtes : chaque prise sommée en f16, les
-// prises entre elles en f32. sm_80 et après : mma m16n8k16 ; sm_75 (Turing) : deux m16n8k8, mêmes fragments.
+// Kernels of the native convolutions (first written for the native RIFE, docs/engines.md): a family of FP16
+// mma.sync convolutions, built like the native SPAN's (nets/span/native.cuh) but for RIFE's shapes: input
+// channels taken in slices of Kc (the input tile and its halo fit under 48 KB), output channels in tiles of
+// CT (blockIdx.z), stride 1 or 2, and the 4 × 4 stride-2 transpose seen as four 2 × 2 convolutions, one per
+// output phase (blockIdx.z). Sums (Acc) in f16 (the full Tensor Core rate of GeForce cards), in f32 (half the
+// rate on GeForce), or mixed: each tap summed in f16, the taps between them in f32. sm_80 and later: mma
+// m16n8k16; sm_75 (Turing): two m16n8k8, same fragments.
 //
-// Un bloc de 4 warps calcule Rows lignes par warp sur 32 colonnes. La fin passe par la mémoire partagée :
-// biais ajouté, arrondi FP16, puis à l'écriture en lignes entières l'addition résiduelle et l'activation
-// (pente négative par canal : LeakyRelu, PRelu, Relu). En pas 2, la tuile d'entrée est rangée colonnes paires
-// puis impaires : les 16 lignes d'un fragment A restent des pixels voisins en mémoire partagée, sans conflit
-// de banques. Quand la grille ne remplit pas la carte (les blocs grossiers), K est découpé (ksplit) : chaque
-// bloc somme une part des prises × tranches en f32 dans partial, et reduce_kernel finit la couche. Le GridNet
-// de GMFSS (docs/engines.md) ajoute un PReLU à la lecture (in_slope), sur la tuile en mémoire partagée.
+// A block of 4 warps computes Rows rows per warp over 32 columns. The end goes through shared memory: bias
+// added, FP16 rounding, then, when writing whole rows, the residual addition and the activation (negative
+// slope per channel: LeakyRelu, PRelu, Relu). At stride 2, the input tile is stored even columns then odd
+// ones: the 16 rows of an A fragment stay neighbouring pixels in shared memory, without bank conflicts. When
+// the grid does not fill the card (the coarse blocks), K is split (ksplit): each block sums a share of the
+// taps × slices in f32 into partial, and reduce_kernel finishes the layer. GMFSS's GridNet (docs/engines.md)
+// adds a PReLU at read time (in_slope), on the tile in shared memory.
 
 #pragma once
 
@@ -25,7 +25,7 @@
 
 #include "gpu/nvidia/kernels/ptx.cuh"
 
-// --- Noyaux de convolution ---
+// --- Convolution kernels ---
 
 namespace kirari::gpu::cuda::conv_native {
 
@@ -33,38 +33,38 @@ inline constexpr int kWarps = 4;
 inline constexpr int kThreads = kWarps * 32;
 inline constexpr int kTW = 32;
 
-// Entrée : NHWC FP16 au pas in_ld, ou (kImage) trois plans FP16 d'une image, complétés à 16 canaux nuls.
+// Input: FP16 NHWC at stride in_ld, or (kImage) three FP16 planes of an image, padded to 16 with zero
+// channels.
 enum class In : int { kNhwc, kImage, kBlocked8 };
-// Sortie : NHWC au pas out_ld (kNhwc) ; la phase (py, px) d'une transposée, NHWC deux fois plus grande
-// (kPhase) ; ou la transposée de l'encodeur en 16 canaux phase · 4 + c, rangés en quatre plans deux fois plus
-// grands (kPlanes4).
+// Output: NHWC at stride out_ld (kNhwc); the phase (py, px) of a transpose, NHWC twice as large (kPhase); or
+// the encoder's transpose in 16 channels phase · 4 + c, stored in four planes twice as large (kPlanes4).
 enum class Out : int { kNhwc, kPhase, kPlanes4 };
 
 struct Params {
-  const __half* in = nullptr;  // NHWC, ou plans (kImage)
-  int in_ld = 0;               // canaux par pixel de in
-  long in_plane = 0;           // kImage : éléments d'un plan
-  int ih = 0, iw = 0;          // taille de l'entrée
+  const __half* in = nullptr;  // NHWC, or planes (kImage)
+  int in_ld = 0;               // channels per pixel of in
+  long in_plane = 0;           // kImage: elements of a plane
+  int ih = 0, iw = 0;          // size of the input
   __half* out = nullptr;
-  int out_ld = 0;                // canaux par pixel ; 4 pour l’encodeur par pixel
-  int out_ch = 0;                // canaux écrits : les canaux de rembourrage au-delà ne le sont pas
-  long out_plane = 0;            // kPlanes4 : éléments d'un plan de sortie
-  int oh = 0, ow = 0;            // grille de la convolution (avant le doublement d'une transposée)
-  const uint4* w = nullptr;      // poids rangés (pack), un paquet par blockIdx.z
-  const float* bias = nullptr;   // tous les canaux de la grille z (tuile · CT + n)
-  const float* slope = nullptr;  // nul : pas d'activation
-  const __half* skip = nullptr;  // résiduel : NHWC au pas skip_ld, même grille que la sortie
+  int out_ld = 0;                // channels per pixel; 4 for the per-pixel encoder
+  int out_ch = 0;                // channels written: the padding channels beyond are not
+  long out_plane = 0;            // kPlanes4: elements of an output plane
+  int oh = 0, ow = 0;            // grid of the convolution (before a transpose's doubling)
+  const uint4* w = nullptr;      // packed weights (pack), one pack per blockIdx.z
+  const float* bias = nullptr;   // all the channels of the z grid (tile · CT + n)
+  const float* slope = nullptr;  // null: no activation
+  const __half* skip = nullptr;  // residual: NHWC at stride skip_ld, same grid as the output
   int skip_ld = 0;
-  int cin = 0;               // multiple de Kc
-  int tiles = 1;             // tuiles de sortie par phase
-  int ksplit = 1;            // parts de K (blockIdx.z = paquet · ksplit + part)
-  float* partial = nullptr;  // ksplit > 1 : [ksplit][oh · ow][canaux de la grille z], f32
-  float in_slope = 1.F;      // PReLU de l'entrée, appliqué à la tuile chargée (1 : aucun) ; l'image aussi
+  int cin = 0;               // multiple of Kc
+  int tiles = 1;             // output tiles per phase
+  int ksplit = 1;            // shares of K (blockIdx.z = pack · ksplit + share)
+  float* partial = nullptr;  // ksplit > 1: [ksplit][oh · ow][channels of the z grid], f32
+  float in_slope = 1.F;      // PReLU of the input, applied to the loaded tile (1: none); the image too
 };
 
-// Un lot d'images (TemporalFix : les six appuis) : blockIdx.z = image · (grille z par image) + reste,
-// chaque image à in_batch, out_batch et skip_batch éléments de la précédente ; partial :
-// [batch][ksplit][oh · ow][canaux]. À part de Params : les noyaux de RIFE gardent leurs registres.
+// A batch of images (TemporalFix: the six supports): blockIdx.z = image · (z grid per image) + remainder,
+// each image in_batch, out_batch and skip_batch elements after the previous one; partial: [batch][ksplit][oh
+// · ow][channels]. Kept apart from Params: RIFE's kernels keep their registers.
 struct BatchParams : Params {
   int batch = 1;
   long in_batch = 0;
@@ -74,7 +74,7 @@ struct BatchParams : Params {
 template <bool Batch>
 using ParamsOf = std::conditional_t<Batch, BatchParams, Params>;
 
-// Les adresses de l'image img du lot ; width : canaux de la grille z d'une image (sommes partielles).
+// The addresses of image img of the batch; width: channels of the z grid of one image (partial sums).
 __device__ __forceinline__ void select_image(BatchParams& p, int img, long width) {
   if (img == 0) return;
   p.in += img * p.in_batch;
@@ -83,16 +83,16 @@ __device__ __forceinline__ void select_image(BatchParams& p, int img, long width
   if (p.partial != nullptr) p.partial += img * p.ksplit * static_cast<long>(p.oh) * p.ow * width;
 }
 
-// Hauteur et largeur de la tuile d'entrée (halo compris), et octets de mémoire partagée.
+// Height and width of the input tile (halo included), and bytes of shared memory.
 template <int KH, int S, int Rows>
 struct Geometry {
   static constexpr int kTH = kWarps * Rows;
   static constexpr int kIR = (kTH - 1) * S + KH;
   static constexpr int kIC = (kTW - 1) * S + KH;
-  static constexpr int kEven = (kIC + 1) / 2;  // pas 2 : colonnes paires, puis impaires à partir d'ici
+  static constexpr int kEven = (kIC + 1) / 2;  // stride 2: even columns, then odd ones from here
 };
 
-// La colonne en mémoire partagée de la colonne c de la tuile d'entrée.
+// The column in shared memory of column c of the input tile.
 template <int S, int IC>
 __device__ __forceinline__ int smem_col(int c) {
   if constexpr (S == 1) {
@@ -118,12 +118,11 @@ using ptx::smem_u32;
 using ptx::to_half2;
 using ptx::unpack_half2;
 
-// Les sommes d'une couche : f16, mixtes (f16 dans une prise, f32 d'une prise à l'autre), f32.
+// A layer's sums: f16, mixed (f16 within a tap, f32 from one tap to the next), f32.
 enum class Acc : int { kF16, kMixed, kF32 };
 
-// Accumulateur d'une tuile m16n8 : 2 mots (4 demi-flottants) en f16, 4 flottants en f32, les deux en mixte.
-// promote() finit une prise (rien hors du mixte) ; pair(h) : h = 0, ligne g, colonnes 2t et 2t + 1 ; h = 1,
-// ligne g + 8.
+// Accumulator of an m16n8 tile: 2 words (4 halves) in f16, 4 floats in f32, both in mixed. promote() finishes
+// a tap (nothing outside mixed); pair(h): h = 0, row g, columns 2t and 2t + 1; h = 1, row g + 8.
 template <Acc A>
 struct Frag;
 template <>
@@ -136,8 +135,8 @@ struct Frag<Acc::kF16> {
   __device__ __forceinline__ void promote() {}
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
 };
-// Mixte : la prise s'accumule en f16 dans part (Kc produits au plus, au débit plein), puis s'ajoute en f32 à
-// r. L'arrondi f16 ne porte que sur la somme d'une prise, pas sur les 9 · cin produits de la couche.
+// Mixed: the tap accumulates in f16 in part (Kc products at most, at the full rate), then is added in f32 to
+// r. The f16 rounding only applies to the sum of one tap, not to the 9 · cin products of the layer.
 template <>
 struct Frag<Acc::kMixed> {
   float r[4];
@@ -167,8 +166,8 @@ struct Frag<Acc::kF32> {
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
 
-// La tranche [c0, c0 + Kc) de la tuile d'entrée en mémoire partagée, au pas Kc + 8 : kIR × kIC pixels dont
-// l'origine est (y0, x0) ; zéros hors de l'image.
+// The slice [c0, c0 + Kc) of the input tile in shared memory, at stride Kc + 8: kIR × kIC pixels whose origin
+// is (y0, x0); zeros outside the image.
 template <int Kc, int S, int IR, int IC, bool Blocked8 = false, int RingRows = 0>
 __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, int y0, int x0) {
   static_assert(RingRows == 0 || (!Blocked8 && (RingRows & (RingRows - 1)) == 0));
@@ -188,8 +187,8 @@ __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, in
   }
 }
 
-// PReLU de pente a sur les kPixels pixels de la tranche chargée (pas Kc + 8), en place : le GridNet de GMFSS
-// lit une même somme sous deux pentes (nets/gmfss/native_net.cu). Le halo hors de l'image reste nul.
+// PReLU of slope a over the kPixels pixels of the loaded slice (stride Kc + 8), in place: GMFSS's GridNet
+// reads the same sum under two slopes (nets/gmfss/native_net.cu). The halo outside the image stays zero.
 template <int Kc, int kPixels>
 __device__ __forceinline__ void prelu_tile(__half* s, float a) {
   constexpr int kChunks = Kc / 8, kLds = Kc + 8;
@@ -204,7 +203,7 @@ __device__ __forceinline__ void prelu_tile(__half* s, float a) {
   }
 }
 
-// Les trois plans d'une image en 16 canaux (3 lus, 13 nuls), au pas 24.
+// The three planes of an image in 16 channels (3 read, 13 zero), at stride 24.
 template <int S, int IR, int IC>
 __device__ __forceinline__ void load_image(__half* s, const Params& p, int y0, int x0) {
   constexpr int kLds = 16 + 8;
@@ -227,13 +226,13 @@ __device__ __forceinline__ void load_image(__half* s, const Params& p, int y0, i
   }
 }
 
-// Les sommes des prises [t0, t1) d'une tranche : (Kc / 16) pas k par prise, à partir de la tranche q des
-// poids rangés. Les fragments B du pas suivant se chargent pendant les mma du pas courant ; Ahead : ceux de
-// toute la prise suivante, dès le début de la prise courante (un second jeu de registres). Les poids d'une
-// couche large ne tiennent pas dans le L1 et viennent du L2, dont la latence dépasse les mma d'un seul pas ;
-// le réglage au chargement choisit, couche par couche, entre l'occupation et la distance. L'ordre des sommes
-// est le même. En sommes mixtes, chaque prise finit par son report en f32.
-// acc[f][nt] : fragment f (ligne f / 2 du warp, colonnes 16·(f % 2) à + 15), tuile n8 nt.
+// The sums of taps [t0, t1) of a slice: (Kc / 16) k steps per tap, starting from slice q of the packed
+// weights. The B fragments of the next step load during the mma of the current step; Ahead: those of the
+// whole next tap, from the start of the current tap (a second set of registers). The weights of a wide layer
+// do not fit in L1 and come from L2, whose latency exceeds the mma of a single step; the tuning at load time
+// chooses, layer by layer, between occupancy and distance. The order of the sums is the same. In mixed sums,
+// each tap ends with its carry into f32. acc[f][nt]: fragment f (row f / 2 of the warp, columns 16·(f % 2) to
+// + 15), n8 tile nt.
 template <int Kc, int CT, int KH, int S, int Rows, Acc A, bool Ahead = false,
           int SharedWidth = Geometry<KH, S, Rows>::kIC>
 __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], const __half* s, const uint4* w,
@@ -241,8 +240,8 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
   using G = Geometry<KH, S, Rows>;
   static_assert(SharedWidth >= G::kIC);
   constexpr int kLds = Kc + 8, kSub = Kc / 16, kNP = CT / 16, kMF = Rows * 2;
-  // ldmatrix.x4 : la lane l donne la ligne l % 16 du fragment (la colonne de sortie), demi-K l / 16. En pas
-  // 2, ces 16 colonnes sont voisines dans la moitié paire ou impaire de la tuile.
+  // ldmatrix.x4: lane l gives row l % 16 of the fragment (the output column), half-K l / 16. At stride 2,
+  // these 16 columns are neighbours in the even or odd half of the tile.
   const std::uint32_t base =
       smem_u32(s) + static_cast<std::uint32_t>(((lane & 15) * kLds + (lane >> 4) * 8) * 2);
   const uint4* wl = w + lane;
@@ -251,7 +250,7 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
 #pragma unroll
     for (int np = 0; np < kNP; ++np) b[np] = __ldg(wl + (ks * kNP + np) * 32);
   };
-  // Le pas sub de la prise (dy, col0) : les fragments A depuis la tuile, puis les mma sur les fragments b.
+  // Step sub of tap (dy, col0): the A fragments from the tile, then the mma on the b fragments.
   const auto step = [&](const uint4(&b)[kNP], int dy, int col0, int sub) {
     std::uint32_t a[kMF][4];
 #pragma unroll
@@ -275,7 +274,7 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
       for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].promote();
   };
   if constexpr (Ahead) {
-    uint4 b[kSub][kNP];  // la prise suivante
+    uint4 b[kSub][kNP];  // the next tap
 #pragma unroll
     for (int sub = 0; sub < kSub; ++sub) fetch(b[sub], t0, sub);
 #pragma unroll 1
@@ -319,7 +318,7 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
   }
 }
 
-// Biais de acc vers o (pas CT + 8), arrondi FP16.
+// Bias from acc to o (stride CT + 8), FP16 rounding.
 template <int CT, int Rows, Acc A>
 __device__ __forceinline__ void stage(const Frag<A> (&acc)[Rows * 2][CT / 8], __half* o, const float* bias,
                                       int warp, int lane) {
@@ -350,7 +349,7 @@ __device__ __forceinline__ float2 activate_pair(float2 v, float2 slope) {
   return make_float2(v.x < 0.F ? v.x * slope.x : v.x, v.y < 0.F ? v.y * slope.y : v.y);
 }
 
-// Huit canaux d'un pixel : + résiduel, puis activation ; n : premier canal dans la grille de la couche.
+// Eight channels of a pixel: + residual, then activation; n: first channel in the layer's grid.
 __device__ __forceinline__ uint4 finish8(uint4 v, const Params& p, long pixel, int n) {
   std::uint32_t w[4] = {v.x, v.y, v.z, v.w};
   if (p.skip == nullptr && p.slope == nullptr) return v;
@@ -370,19 +369,19 @@ __device__ __forceinline__ uint4 finish8(uint4 v, const Params& p, long pixel, i
   return make_uint4(w[0], w[1], w[2], w[3]);
 }
 
-// La tuile de sortie, depuis la mémoire partagée (pas CT + 8), en lignes entières.
+// The output tile, from shared memory (stride CT + 8), in whole rows.
 template <int CT, int Rows, Out O>
 __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0, int tx0, int phase, int n0) {
   constexpr int kTH = kWarps * Rows, kLdo = CT + 8;
   if constexpr (O == Out::kPlanes4) {
-    // 16 canaux phase · 4 + c : pour chaque plan c et chaque ligne py, les deux colonnes px d'un mot.
+    // 16 channels phase · 4 + c: for each plane c and each row py, the two columns px of a word.
     const int w2 = 2 * p.ow;
     for (int q = static_cast<int>(threadIdx.x); q < kTH * kTW; q += kThreads) {
       const int y = ty0 + q / kTW, x = tx0 + q % kTW;
       if (y >= p.oh || x >= p.ow) continue;
       const __half* v = o + q * kLdo;
       if (p.out_ld == 4) {
-        // Les deux phases horizontales se suivent déjà en mémoire partagée.
+        // The two horizontal phases already follow each other in shared memory.
         auto* dst = reinterpret_cast<uint4*>(p.out + 4 * (static_cast<long>(2 * y) * w2 + 2 * x));
         *dst = *reinterpret_cast<const uint4*>(v);
         dst[w2 / 2] = *reinterpret_cast<const uint4*>(v + 8);
@@ -418,7 +417,7 @@ __device__ __forceinline__ void store(const __half* o, const Params& p, int ty0,
   }
 }
 
-// K découpé : les sommes partielles de ce bloc, en f32, au canal z · CT + n de la grille z, pour la part kz.
+// Split K: this block's partial sums, in f32, at channel z · CT + n of the z grid, for share kz.
 template <int CT, int Rows, Acc A, bool Batch = false>
 __device__ __forceinline__ void spill(const Frag<A> (&acc)[Rows * 2][CT / 8], const ParamsOf<Batch>& p,
                                       int ty0, int tx0, int z, int kz, int warp, int lane) {
@@ -442,9 +441,9 @@ __device__ __forceinline__ void spill(const Frag<A> (&acc)[Rows * 2][CT / 8], co
   }
 }
 
-// La fin d'une couche à K découpé : somme des parts, biais, arrondi FP16, puis comme store (résiduel et
-// activation, ou la phase d'une transposée). Un fil par pixel et par huit canaux de la grille z (width) ;
-// blockIdx.y : l'image du lot (Batch).
+// The end of a split-K layer: sum of the shares, bias, FP16 rounding, then as store (residual and activation,
+// or a transpose's phase). One thread per pixel and per eight channels of the z grid (width); blockIdx.y: the
+// batch's image (Batch).
 template <Out O, bool Batch = false>
 __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
   if constexpr (Batch) select_image(p, static_cast<int>(blockIdx.y), width);
@@ -481,10 +480,10 @@ __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
   *reinterpret_cast<uint4*>(p.out + at * p.out_ld + n) = v;
 }
 
-// Les sommes d'un bloc de conv_kernel (ou d'un noyau qui finit autrement) dans acc : la tuile de sortie
-// d'origine (ty0, tx0), le paquet z de poids (phase · tiles + tuile), la part kz de K ; s, la mémoire
-// partagée de la tuile d'entrée. KH = 3 : 3 × 3 de bord 1, pas S. KH = 2 (S = 1) : la phase z / tiles d'une
-// transposée 4 × 4 de pas 2, dont les deux prises par axe sont aux décalages py - 1 et py.
+// The sums of a conv_kernel block (or of a kernel that finishes otherwise) in acc: the output tile of origin
+// (ty0, tx0), the weight pack z (phase · tiles + tile), share kz of K; s, the shared memory of the input
+// tile. KH = 3: 3 × 3 with border 1, stride S. KH = 2 (S = 1): phase z / tiles of a 4 × 4 stride-2 transpose,
+// whose two taps per axis are at offsets py - 1 and py.
 template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A, bool Ahead, int RingRows = 0>
 __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
                                           int ty0, int tx0, int z, int kz, int warp, int lane) {
@@ -500,13 +499,13 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
 #pragma unroll
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
 
-  // Les unités de K (tranche · prises + prise) de cette part : [u0, u1).
+  // The K units (slice · taps + tap) of this share: [u0, u1).
   constexpr int kTaps = KH * KH;
   const int units = p.cin / Kc * kTaps;
   const int u0 = kz * units / p.ksplit, u1 = (kz + 1) * units / p.ksplit;
 #pragma unroll 1
   for (int q = u0 / kTaps; q * kTaps < u1; ++q) {
-    if (q > u0 / kTaps) __syncthreads();  // la tranche d'avant n'est plus lue
+    if (q > u0 / kTaps) __syncthreads();  // the previous slice is no longer read
     if constexpr (I == In::kImage) {
       load_image<S, G::kIR, G::kIC>(s, p, ty0 * S + origin_y, tx0 * S + origin_x);
     } else {
@@ -525,9 +524,9 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
   }
 }
 
-// Une convolution (conv_sums), finie dans la mémoire partagée (stage) puis écrite (store), ou ses sommes
-// partielles (spill) quand K est découpé. Batch : un lot d'images (BatchParams) ; sans lui, RIFE garde ses
-// registres d'avant.
+// A convolution (conv_sums), finished in shared memory (stage) then written (store), or its partial sums
+// (spill) when K is split. Batch: a batch of images (BatchParams); without it, RIFE keeps its former
+// registers.
 template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Ahead = false, bool Batch = false>
 __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
   static_assert(Kc % 16 == 0 && CT % 16 == 0, "canaux par 16");
@@ -539,7 +538,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
   const int ty0 = static_cast<int>(blockIdx.y) * kWarps * Rows, tx0 = static_cast<int>(blockIdx.x) * kTW;
   int zb = static_cast<int>(blockIdx.z);
   if constexpr (Batch) {
-    const int per = static_cast<int>(gridDim.z) / p.batch;  // blocs z d'une image du lot
+    const int per = static_cast<int>(gridDim.z) / p.batch;  // z blocks of one image of the batch
     const int img = zb / per;
     zb -= img * per;
     select_image(p, img, static_cast<long>(per / p.ksplit) * CT);
@@ -553,7 +552,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
     spill<CT, Rows, A, Batch>(acc, p, ty0, tx0, z, kz, warp, lane);
     return;
   }
-  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: shared memory receives the output
   const int n0 = tile * CT;
   stage<CT, Rows, A>(acc, s, p.bias + static_cast<long>(phase) * p.tiles * CT + n0, warp, lane);
   __syncthreads();
@@ -562,9 +561,9 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
 
 }  // namespace kirari::gpu::cuda::conv_native
 
-// --- Poids résidents ---
+// --- Resident weights ---
 
-// Le résiduel C32 est le pixel central de l'entrée déjà chargée pour chaque MMA.
+// The C32 residual is the central pixel of the input already loaded for each MMA.
 
 namespace kirari::gpu::cuda::conv_native::resident {
 inline constexpr int kChannels = 32, kPitch = kChannels + 8;

@@ -1,5 +1,5 @@
-// KernelOps du backend CUDA : ingestion des images NVDEC ou du décodage logiciel (4:2:0, 4:2:2 et
-// 4:4:4, chroma suréchantillonnée au filtre demandé), et écriture du ring.
+// KernelOps of the CUDA backend: ingestion of NVDEC frames or of software decoding (4:2:0, 4:2:2 and 4:4:4,
+// chroma upsampled with the requested filter), and ring writing.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -23,9 +23,9 @@ std::unexpected<Refusal> not_here(std::string_view kernel) {
   return refuse(RefusalCode::FormatUnsupported, std::format("{} : pas dans le backend CUDA", kernel));
 }
 
-// Les formats lus par l'ingestion : ceux de NVDEC (4:2:0 entrelacé), et le YUV planaire du décodage logiciel
-// en 4:2:0, 4:2:2 et 4:4:4 (B01-03). scale : le format dont la normalisation vaut (Yuv422p16 range ses
-// codes comme Yuv444p16) ; chroma : la disposition de la chroma (slice_kernels.h).
+// The formats the ingestion reads: NVDEC's (interleaved 4:2:0), and the planar YUV of software decoding in
+// 4:2:0, 4:2:2 and 4:4:4. scale: the format whose normalization applies (Yuv422p16 stores its codes like
+// Yuv444p16); chroma: the chroma layout (slice_kernels.h).
 struct IngestFormat {
   kernels::Format scale = kernels::Format::Nv12;
   int chroma = kChroma420;
@@ -94,8 +94,8 @@ kernels::Range range_of(ColorRange range) {
 }  // namespace
 
 std::expected<void, Refusal> CudaBackend::hold(const DecodedFrame& frame) {
-  // Rend au pool de FFmpeg les images dont l'ingestion est finie ; s'il n'y a plus de place,
-  // attend la plus ancienne (cas rare : le GPU a plus de kHeldFrames images de retard).
+  // Returns to FFmpeg's pool the frames whose ingestion is finished; if there is no room left, waits for the
+  // oldest (rare case: the GPU is more than kHeldFrames frames behind).
   Held* free = nullptr;
   for (Held& held : held_) {
     if (held.data && cudaEventQuery(held.done) == cudaSuccess) held.data.reset();
@@ -121,7 +121,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   const auto format = ingest_format(frame.format, host);
   const auto matrix = matrix_of(frame.color.matrix);
   if (!format || !matrix) return refuse(RefusalCode::FormatUnsupported, format_refusal(host));
-  // Tenseur à la taille de l'image, ou plus petit : réduction Area fusionnée (slice_kernels.h).
+  // Tensor at the image's size, or smaller: fused Area reduction (slice_kernels.h).
   const int out_width = static_cast<int>(rgb.shape.dims[3]);
   const int out_height = static_cast<int>(rgb.shape.dims[2]);
   if (out_width < 1 || out_height < 1 || out_width > frame.width || out_height > frame.height ||
@@ -131,10 +131,10 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
         std::format("ingestion : tenseur FP16 1×3×h×w attendu, au plus {}×{} (Area ne fait que réduire)",
                     frame.height, frame.width));
   }
-  pair_levels_ = kernels::pair_levels(range_of(frame.color.range));  // pas de luma de la source
+  pair_levels_ = kernels::pair_levels(range_of(frame.color.range));  // luma steps of the source
   const kernels::YuvScale scale = kernels::yuv_scale(format->scale, range_of(frame.color.range));
   const kernels::Coefficients k = kernels::coefficients(*matrix);
-  pair_k_ = k;  // la luma des mesures de paire est celle de la source (B03-06)
+  pair_k_ = k;  // the luma of the pair measurements is the source's
   IngestParams params{
       .luma =
           reinterpret_cast<const void*>(frame.data->native_plane(0)),  // NOLINT(performance-no-int-to-ptr)
@@ -171,13 +171,13 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
     if (!layout) return refuse(RefusalCode::FormatUnsupported, "ingestion hôte : format sans disposition");
   }
   if (auto ok = bind(); !ok) return ok;
-  // La chroma au filtre demandé, comme l'ingestion Vulkan (B03-02).
+  // The chroma with the requested filter, like the Vulkan ingestion.
   if (auto ok = chroma_tables(params, format->chroma, siting_of(frame.color.siting), spec.chroma); !ok)
     return ok;
   const std::size_t rows = ingest_rows_bytes(params);
   if (rows > ingest_rows_size_) {
-    // Toutes les voies peuvent encore lire l'ancien tampon : il part en retrait, libéré quand elles
-    // l'ont quitté, sans arrêter l'appareil en cours de lecture.
+    // All lanes may still read the old buffer: it is retired, freed when they have left it, without stopping
+    // the device in the middle of playback.
     if (ingest_rows_ != nullptr) free_after_lanes(ingest_rows_);
     ingest_rows_ = nullptr;
     ingest_rows_size_ = 0;
@@ -188,8 +188,8 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
     ingest_rows_size_ = rows;
   }
   params.rows = ingest_rows_;
-  // Débandage : à même taille, dans l'ingestion elle-même (étape 5.4) ; réduite, l'ingestion écrit dans le
-  // tampon de travail et le débandage dans rgb.
+  // Debanding: at the same size, in the ingestion itself; reduced, the ingestion writes into the work buffer
+  // and the debanding into rgb.
   const bool same_size = out_width == frame.width && out_height == frame.height;
   params.deband = spec.deband && same_size;
   const bool deband_pass = spec.deband && !same_size;
@@ -199,7 +199,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
     if (auto ok = reserve_deband(deband_bytes); !ok) return ok;
     params.rgb = deband_out_;
   }
-  // Les lignes de chroma (4:2:0) sont réécrites à chaque image : une ressource écrite, comme rows.
+  // The chroma rows (4:2:0) are rewritten at each frame: a written resource, like rows.
   const std::array<std::uintptr_t, 4> writes{rgb.handle, reinterpret_cast<std::uintptr_t>(&ingest_rows_),
                                              reinterpret_cast<std::uintptr_t>(&chroma_.rows),
                                              reinterpret_cast<std::uintptr_t>(&deband_out_)};
@@ -209,7 +209,7 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
       !ok)
     return ok;
   if (host) {
-    // Copie épinglée puis envoi sur la file de transfert, attendu par la voie courante.
+    // Pinned copy then upload on the transfer stream, waited for by the current lane.
     if (!uploads_) uploads_ = std::make_unique<HostUploads>();
     auto planes = uploads_->upload(frame, *layout, stream_, stage("envoi de l'image décodée"));
     if (!planes) return std::unexpected(std::move(planes.error()));
@@ -223,11 +223,11 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
         reinterpret_cast<cudaEvent_t>(frame.data->ready_event());  // NOLINT(performance-no-int-to-ptr)
     if (auto ok = cuda_check(cudaStreamWaitEvent(stream_, ready, 0), "cudaStreamWaitEvent"); !ok) return ok;
   }
-  chain_span_->start(rgb.handle, stream_);  // la source, jusqu'à la fin de son SPAN (0.2)
+  chain_span_->start(rgb.handle, stream_);  // the source, until the end of its SPAN
   GpuTiming& timing = stage("ingestion");
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_ingest(params, stream_), "ingest<<<>>>"); !ok) return ok;
-  // Tenue dès l'ingestion enfilée, avant le débandage (release_source, A01-05).
+  // Held from the moment the ingestion is queued, before the debanding (release_source).
   if (auto ok = release_source(host, frame); !ok) return ok;
   if (deband_pass) {
     const DebandParams deband{
@@ -239,16 +239,16 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
 }
 
 std::expected<void, Refusal> CudaBackend::release_source(bool host, const DecodedFrame& frame) {
-  // La source est tenue dès que l'ingestion qui la lit est enfilée : un débandage refusé ensuite ne la
-  // rend pas au décodeur (ni le tampon épinglé à l'envoi suivant) pendant cette lecture (A01-05). Une
-  // image hôte est déjà copiée : elle repart au décodeur sans attendre le GPU.
+  // The source is held as soon as the ingestion that reads it is queued: a debanding refused afterwards does
+  // not return it to the decoder (nor the pinned buffer to the next upload) during this read. A host image is
+  // already copied: it goes back to the decoder without waiting for the GPU.
   if (host) return uploads_->consumed(stream_);
   return hold(frame);
 }
 
 std::expected<void, Refusal> CudaBackend::reserve_deband(std::size_t bytes) {
   if (bytes <= deband_out_size_) return {};
-  // L'ancien tampon part en retrait, comme celui de l'ingestion.
+  // The old buffer is retired, like the ingestion's.
   if (deband_out_ != nullptr) free_after_lanes(deband_out_);
   deband_out_ = nullptr;
   deband_out_size_ = 0;
@@ -263,15 +263,15 @@ std::optional<KernelOps::DeviceMemory> CudaBackend::device_memory() {
   std::size_t total = 0;
   if (cudaMemGetInfo(&free, &total) != cudaSuccess) return std::nullopt;
   std::size_t used = total - free;
-  // Le pool garde la mémoire rendue (seuil de libération au maximum) : réservée mais libre, elle sert à la
-  // prochaine allocation et n'est pas « pleine » pour l'OSD (B37-03).
+  // The pool keeps the returned memory (release threshold at the maximum): reserved but free, it serves the
+  // next allocation and is not "full" for the OSD.
   cudaMemPool_t pool = nullptr;
   std::uint64_t reserved = 0;
   std::uint64_t taken = 0;
   if (cudaDeviceGetDefaultMemPool(&pool, device_) != cudaSuccess ||
       cudaMemPoolGetAttribute(pool, cudaMemPoolAttrReservedMemCurrent, &reserved) != cudaSuccess ||
       cudaMemPoolGetAttribute(pool, cudaMemPoolAttrUsedMemCurrent, &taken) != cudaSuccess) {
-    static_cast<void>(clear_error());  // un refus du pool ne reste pas au prochain appel
+    static_cast<void>(clear_error());  // a refusal of the pool does not remain at the next call
   } else if (reserved > taken) {
     used -= std::min(used, static_cast<std::size_t>(reserved - taken));
   }
@@ -286,10 +286,9 @@ std::expected<ImportedSlot*, Refusal> CudaBackend::slot(const RingSlotDesc& desc
                                                           desc.index, desc.generation, generation_));
   }
   if (desc.generation > generation_) {
-    // Ring recréé (kernel_ops.h) : les imports de l'ancienne génération se relâchent dès que leurs
-    // écritures déjà enfilées sont finies. L'hôte les attend ici, une fois par génération (C01-03) : relâchés
-    // seulement à l'écriture suivante, ils tenaient la mémoire de l'ancien anneau (66 Mo par emplacement en
-    // 4K) pendant toute une pause.
+    // Ring recreated (kernel_ops.h): the imports of the old generation are released as soon as their already
+    // queued writes are finished. The host waits for them here, once per generation: released only at the
+    // next write, they held the memory of the old ring (66 MB per slot in 4K) during a whole pause.
     if (auto ok = cuda_check(cudaEventRecord(retired_done_, stream_), "cudaEventRecord"); !ok) {
       return std::unexpected(ok.error());
     }
@@ -334,10 +333,10 @@ std::expected<ImportedSlot*, Refusal> CudaBackend::begin_write(const Tensor& rgb
 
 std::expected<void, Refusal> CudaBackend::bind_joined(const RingSlotDesc* desc) {
   if (auto ok = bind(); !ok) return ok;
-  // Ring recréé : les écritures de l'ancienne génération, sur toutes les voies, avant le relâche de
-  // ses imports (slot). Faite avant order() de l'opération qui écrit le premier slot de la
-  // génération : au milieu, l'événement de l'opération serait posé avant ses derniers noyaux, et une
-  // autre voie qui attend ce rang lirait une sortie à moitié écrite (A01-02).
+  // Ring recreated: the writes of the old generation, on all lanes, before releasing its imports (slot). Done
+  // before order() of the operation that writes the generation's first slot: in the middle, the operation's
+  // event would be set before its last kernels, and another lane that waits for this rank would read a
+  // half-written output.
   if (desc == nullptr || desc->generation <= generation_) return {};
   return join();
 }
@@ -349,7 +348,7 @@ std::expected<ImportedSlot*, Refusal> CudaBackend::begin_slot(const RingSlotDesc
                   std::format("slot {} : valeur à signaler {} impaire et > {} attendue", desc.index,
                               sync.signal_value, sync.wait_value));
   }
-  // La jointure d'un ring recréé est déjà faite (bind_joined, avant order de l'opération).
+  // The join of a recreated ring is already done (bind_joined, before the operation's order).
   auto imported = slot(desc);
   if (!imported) return std::unexpected(std::move(imported.error()));
   if (sync.wait_value != 0) {
@@ -374,10 +373,9 @@ std::expected<void, Refusal> CudaBackend::write_ring(const Tensor& rgb, const Ri
   return finish_slot(**imported, sync);
 }
 
-// Le pendant de write_ring (le grade avant le warp, chain/run/source_grade.h) : attend wait_value
-// (impaire, le rendu de libplacebo fini), relit l'emplacement dans le tenseur, puis le rend en signalant
-// wait_value
-// + 1.
+// The counterpart of write_ring (the grade before the warp, chain/run/source_grade.h): waits for wait_value
+// (odd, libplacebo's render finished), reads the slot back into the tensor, then returns it by signalling
+// wait_value + 1.
 std::expected<void, Refusal> CudaBackend::read_ring(const RingSlotDesc& desc, const RingWrite& sync,
                                                     const Tensor& rgb) {
   if (desc.format != RingFormat::Rgba16Unorm)
@@ -411,11 +409,10 @@ std::expected<void, Refusal> CudaBackend::finish_slot(const ImportedSlot& slot, 
   return slot.signal(sync.signal_value, stream_);
 }
 
-// À forme égale, un rééchantillonnage est l'identité : une copie appareil → appareil, dans l'ordre de la
-// file (DistilDRBA, côté tenu). Plus petit, en Area : la réduction de area_reduce (nets/rife/kernels.h), que
-// l'échelle par paire demande pour a et b à demi-taille (upscale_half.cpp). Plus grand, en Spline36 :
-// l'image du milieu de GMFSS portée à la taille du warp (upscale_gmfss.cpp). Les autres formes et les
-// autres filtres restent refusés (not_here).
+// At equal shape, a resampling is the identity: a device → device copy, in stream order (DistilDRBA, held
+// side). Smaller, in Area: the area_reduce reduction (nets/rife/kernels.h), which the per-pair scale requests
+// for a and b at half size (upscale_half.cpp). Larger, in Spline36: GMFSS's middle image brought to the
+// warp's size (upscale_gmfss.cpp). The other shapes and the other filters stay refused (not_here).
 std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Filter filter,
                                                    const Tensor& out) {
   if (in.handle == 0 || out.handle == 0 || in.type != out.type || in.type != TensorType::F16) {
@@ -467,7 +464,7 @@ std::expected<void, Refusal> CudaBackend::rescale(const Tensor& in, kernels::Fil
   return launched;
 }
 
-// --- Copies hôte du verdict ---
+// --- Host copies of the verdict ---
 
 namespace {
 
@@ -484,7 +481,7 @@ std::expected<void, Refusal> CudaBackend::write_tensor(const Tensor& tensor,
   auto device = dense_address(tensor, bytes.size());
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto ok = bind(); !ok) return ok;
-  // Les copies gardées du warp (rangement RVB, mouvement d'ensemble) ne valent plus pour ce tenseur.
+  // The kept copies of the warp (RGB layout, global motion) no longer hold for this tensor.
   invalidate_warp_pack(std::span(&tensor.handle, 1));
   if (auto ok =
           cuda_check(cudaMemcpyAsync(*device, bytes.data(), bytes.size(), cudaMemcpyHostToDevice, stream_),

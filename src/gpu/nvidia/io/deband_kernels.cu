@@ -1,4 +1,4 @@
-// Débandage avant SPAN (voir deband_kernels.h).
+// Debanding before SPAN (see deband_kernels.h).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
@@ -19,7 +19,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) deband(Deban
   const int2 offset = deband_offset(x, y);
   const int dx = offset.x;
   const int dy = offset.y;
-  // Quatre points en croix autour du pixel, ramenés dans l'image.
+  // Four points in a cross around the pixel, brought back into the image.
   const auto at = [&](int ox, int oy) {
     const int sx = min(max(x + ox, 0), p.width - 1);
     const int sy = min(max(y + oy, 0), p.height - 1);

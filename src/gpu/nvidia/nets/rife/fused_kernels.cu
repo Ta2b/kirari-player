@@ -1,16 +1,16 @@
-// Noyaux de RIFE fusionné (voir nets/rife/kernels.h), écrits sur la bibliothèque de warp (warp.cuh).
+// Kernels of fused RIFE (see nets/rife/kernels.h), written on the warp library (warp.cuh).
 //
-// Disposition des 28 canaux d'entrée des blocs 1 et suivants (celle du graphe ONNX,
-// kernels/spec/rife_fused.h) :
-//   0-2 image A warpée, 3-5 image B warpée, 6-9 encodage de A warpé, 10-13 encodage de B warpé, 14 instant,
-//   15 masque, 16-23 attributs, 24-27 flot accumulé × (1/d).
-// Bloc 0 : 15 canaux (images A, B, encodages de A et de B, instant), tous moyennés sans warp.
+// Layout of the 28 input channels of blocks 1 and following (that of the ONNX graph,
+// kernels/spec/rife_fused.h):
+//   0-2 warped image A, 3-5 warped image B, 6-9 warped encoding of A, 10-13 warped encoding of B, 14 instant,
+//   15 mask, 16-23 attributes, 24-27 accumulated flow × (1/d).
+// Block 0: 15 channels (images A, B, encodings of A and B, instant), all averaged without warp.
 //
-// La colle (lot E) : chaque bloc de fils relève une fois en mémoire partagée la région des sorties Y des
-// blocs précédents qu'il lit (16 octets à la fois), puis chaque fil agrandit les flots depuis là. Réduite (d
-// ≥ 2), un fil par point d'échantillonnage, les quatre points d'une sortie dans quatre fils voisins du même
-// warp, sommés par échange de registres : quatre fois plus de fils que de sorties, ce qui occupe la carte aux
-// petites échelles. Spécialisée par forme : pleine résolution ou réduite, et nombre de flots (1 à 4).
+// The glue: each block of threads gathers once into shared memory the region of the outputs Y of the previous
+// blocks that it reads (16 bytes at a time), then each thread enlarges the flows from there. Reduced (d ≥ 2),
+// one thread per sampling point, the four points of an output in four neighbouring threads of the same warp,
+// summed by register exchange: four times more threads than outputs, which keeps the card busy at small
+// scales. Specialized by shape: full resolution or reduced, and number of flows (1 to 4).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
@@ -22,9 +22,9 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les C valeurs d'un pixel de X, arrondies en FP16, en plans ou par pixel (pitch 0 ou P). Par pixel, les
-// canaux C à P - 1 sont écrits à zéro (les poids appliqués à ces canaux sont nuls, mais un NaN resté en
-// mémoire passerait) et le pixel part en P / 8 écritures de 16 octets.
+// The C values of a pixel of X, rounded to FP16, in planes or per pixel (pitch 0 or P). Per pixel, channels C
+// to P - 1 are written as zero (the weights applied to these channels are zero, but a NaN left in memory
+// would get through) and the pixel goes out in P / 8 writes of 16 bytes.
 template <int C, int P>
 __device__ __forceinline__ void store_x(__half* x, int pitch, std::size_t plane, std::size_t pixel,
                                         const float (&v)[C]) {
@@ -46,8 +46,8 @@ __device__ __forceinline__ void store_x(__half* x, int pitch, std::size_t plane,
     out[j] = make_uint4(word[4 * j], word[4 * j + 1], word[4 * j + 2], word[4 * j + 3]);
 }
 
-// Les canaux 8 q à 8 q + 7 d'un pixel de X (28 canaux, pas 32), complétés de zéros : une écriture de 16
-// octets. q est connu de chaque fil ; la boucle déroulée garde v en registres.
+// Channels 8 q to 8 q + 7 of a pixel of X (28 channels, stride 32), padded with zeros: one 16-byte write. q
+// is known to each thread; the unrolled loop keeps v in registers.
 __device__ __forceinline__ void store_chunk(__half* x, std::size_t pixel, int q, const float (&v)[28]) {
 #pragma unroll
   for (int j = 0; j < 4; ++j) {
@@ -64,7 +64,7 @@ __device__ __forceinline__ void store_chunk(__half* x, std::size_t pixel, int q,
   }
 }
 
-// Bloc 0 : 15 canaux = moyenne 2 × 2 (ou d × d centrés) des images, de l'encodage et de l'instant.
+// Block 0: 15 channels = 2 × 2 mean (or d × d centred) of the images, the encoding and the instant.
 template <bool Packed>
 __global__ void __launch_bounds__(256) fused_entry(FusedEntryParams p) {
   const int ox = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -98,7 +98,7 @@ __global__ void __launch_bounds__(256) fused_entry(FusedEntryParams p) {
                         : c < 10 ? encode + static_cast<std::size_t>(c - 6) * plane
                         : c < 14 ? encode_b + static_cast<std::size_t>(c - 10) * plane
                                  : input + 6 * plane;
-    if (c == 14) {  // l'instant : l'élément 0 du plan 6 seul est tenu (étape 5.2, rife_time)
+    if (c == 14) {  // the instant: only element 0 of plane 6 is kept (rife_time)
       v[c] = __half2float(src[0]);
       continue;
     }
@@ -111,9 +111,9 @@ __global__ void __launch_bounds__(256) fused_entry(FusedEntryParams p) {
       static_cast<std::size_t>(oy) * static_cast<std::size_t>(p.out_width) + static_cast<std::size_t>(ox), v);
 }
 
-// La tuile de sorties d'un bloc de 256 fils et la place réservée par source (en pixels de Y). Une source
-// d'échelle s ≥ d couvre au plus (largeur + 2) / 2 + 1 colonnes de Y et autant de lignes : 17 × 5 en pleine
-// résolution, 10 × 4 réduite (vérifié pour d de 1 à 32 et s ≥ d) ; la marge couvre les arrondis.
+// The output tile of a block of 256 threads and the place reserved per source (in pixels of Y). A source of
+// scale s ≥ d covers at most (width + 2) / 2 + 1 columns of Y and as many rows: 17 × 5 at full resolution, 10
+// × 4 reduced (checked for d from 1 to 32 and s ≥ d); the margin covers the roundings.
 template <bool Coarse>
 struct GlueTile {
   static constexpr int kWidth = Coarse ? 16 : 32;
@@ -121,8 +121,8 @@ struct GlueTile {
   static constexpr int kCapacity = Coarse ? 48 : 112;
 };
 
-// Relève dans stage la région de chaque Y que lisent les points pleine résolution px × py d'un bloc de fils ;
-// src[j] la décrit. L'appelant synchronise.
+// Gathers into stage the region of each Y that the full-resolution points px × py of a block of threads read;
+// src[j] describes it. The caller synchronizes.
 template <int K, int Capacity>
 __device__ __forceinline__ void stage_sources(const FusedGlueParams& p, warp::Span px, warp::Span py,
                                               __half* stage, warp::Staged (&src)[K]) {  // NOLINT
@@ -134,8 +134,8 @@ __device__ __forceinline__ void stage_sources(const FusedGlueParams& p, warp::Sp
   }
 }
 
-// __maxnreg__ plutôt que __launch_bounds__ : nvcc 13 débordait de 4 octets à 48 registres (pleine résolution,
-// un flot).
+// __maxnreg__ rather than __launch_bounds__: nvcc 13 spilled 4 bytes at 48 registers (full resolution, one
+// flow).
 template <bool Coarse, int K, bool Packed>
 __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
   using Tile = GlueTile<Coarse>;
@@ -148,7 +148,7 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
   const int ex = min(bx + Tile::kWidth, p.out_width) - 1;
   const int ey = min(by + Tile::kHeight, p.out_height) - 1;
 
-  // Le relèvement : la région de chaque Y que lisent les points pleine résolution du bloc.
+  // The gathering: the region of each Y that the block's full-resolution points read.
   warp::Staged src[K];  // NOLINT(modernize-avoid-c-arrays)
   stage_sources<K, Tile::kCapacity>(p, {d * bx + base, d * ex + base + last_tap},
                                     {d * by + base, d * ey + base + last_tap}, stage, src);
@@ -170,8 +170,9 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
     oy = by + (t >> 5);
   }
   const bool active = ox <= ex && oy <= ey;
-  if (!Coarse && !active) return;  // pleine résolution : aucun échange entre fils
-  ox = min(ox, ex);                // réduite : un fil hors image calcule un point valide, sans l'écrire
+  if (!Coarse && !active) return;  // full resolution: no exchange between threads
+  ox = min(ox, ex);                // reduced: a thread outside the image computes a valid point, without
+                                   // writing it
   oy = min(oy, ey);
   const int px = d * ox + base + tx;
   const int py = d * oy + base + ty;
@@ -188,7 +189,7 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
 #pragma unroll
     for (int c = 0; c < 28; ++c) v[c] = warp::sum_quad(v[c]) * 0.25F;
     if (!active) return;
-    const int q = lane & 3;  // chacun des quatre fils de la sortie en écrit un quart
+    const int q = lane & 3;  // each of the output's four threads writes a quarter of it
     if (p.x_pitch > 0) {
       store_chunk(x, o, q, v);
     } else {
@@ -201,10 +202,10 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
   }
 }
 
-// Fin : flot du dernier bloc ajouté ; image (warp bilinéaire ou Catmull-Rom, masque sigmoïde, mélange) ou
-// flot et masque (nets/rife/fused.cuh). Lectures groupées : les 4 canaux de flot de x_last en 8 octets,
-// chaque canal de Z en 8 octets (ses quatre parités), quand les tenseurs sont rangés par pixel.
-__global__ void __maxnreg__(128) fused_finish(FusedFinishParams p) {  // même raison que fused_glue (sm_75)
+// End: last block's flow added; image (bilinear or Catmull-Rom warp, sigmoid mask, blend) or flow and mask
+// (nets/rife/fused.cuh). Grouped reads: the 4 flow channels of x_last in 8 bytes, each channel of Z in 8
+// bytes (its four parities), when the tensors are stored per pixel.
+__global__ void __maxnreg__(128) fused_finish(FusedFinishParams p) {  // same reason as fused_glue (sm_75)
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
   if (x >= p.width || y >= p.height) return;
@@ -282,11 +283,11 @@ cudaError_t launch_fused_entry(const FusedEntryParams& params, cudaStream_t stre
 }
 
 cudaError_t launch_fused_glue(const FusedGlueParams& params, cudaStream_t stream) {
-  // Réduction : une puissance de deux (base d / 2 − 1 et quatre points par sortie au-delà de 1).
+  // Reduction: a power of two (base d / 2 − 1 and four points per output beyond 1).
   const int d = params.reduce;
   if (params.flows < 1 || params.flows > 4 || d < 1 || (d & (d - 1)) != 0) return cudaErrorInvalidValue;
-  // La place du relèvement suppose chaque source au moins aussi grossière que la sortie (s ≥ d), ce que
-  // suivent tous les RIFE découpés (réductions décroissantes) ; sinon refus, et le RIFE entier reprend.
+  // The gathering's place assumes each source at least as coarse as the output (s ≥ d), which all split RIFEs
+  // follow (decreasing reductions); otherwise refusal, and the whole RIFE takes over.
   for (int j = 0; j < params.flows; ++j) {
     const FusedFlowSource& f = params.source[j];
     if (f.scale < params.reduce || (f.pitch != 0 && f.pitch != 56)) return cudaErrorInvalidValue;
@@ -301,7 +302,7 @@ cudaError_t launch_fused_glue(const FusedGlueParams& params, cudaStream_t stream
 }
 
 cudaError_t launch_fused_finish(const FusedFinishParams& params, cudaStream_t stream) {
-  // Pour X, la lecture groupée accepte aussi les quatre canaux contigus de la colle native.
+  // For X, the grouped read also accepts the four contiguous channels of the native glue.
   if ((params.x_pitch != 0 && params.x_pitch != 32 && params.x_pitch != kRifeCompactFlowPitch) ||
       (params.y_pitch != 0 && params.y_pitch != 56))
     return cudaErrorInvalidValue;

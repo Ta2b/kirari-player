@@ -1,13 +1,12 @@
-// TemporalFix fusionné (kernels/spec/tfix_fused.h) : après le bloc 2, l'entrée de la tête de confiance et le
-// mélange final. Le flot du bloc 2 est agrandi jusqu'à l'image et chaque appui déplacé par lui deux fois,
-// sans tampon pleine taille entre les deux : une fois par tuile en mémoire partagée pour la tête (son flou
-// réduit à demi-résolution), une fois au pixel pour le mélange. Référence :
-// tools/temporalfix/fused_reference.py.
+// Fused TemporalFix (kernels/spec/tfix_fused.h): after block 2, the input of the confidence head and the
+// final blend. Block 2's flow is enlarged up to the image and each support is moved by it twice, without a
+// full-size buffer between the two: once per tile in shared memory for the head (its blur reduced to half
+// resolution), once at the pixel for the blend. Reference: tools/temporalfix/fused_reference.py.
 //
-// Colle du niveau 2 et tête fondues (TfixShape::flow_compact, conf_ld de 24), conf_kernel écrit l'entrée de
-// la tête sans le temps ni le rembourrage, que la tête fondue refait, et range son flou par paires de demis ;
-// le flot du bloc 2 se lit à part (tfix::level2_flow). Mêmes demis, mêmes sommes dans le même ordre que le
-// chemin entrelacé, gardé pour une colle ou une tête non fondue et choisi à la compilation.
+// Level-2 glue and head fused (TfixShape::flow_compact, conf_ld of 24): conf_kernel writes the head's input
+// without the time or the padding, which the fused head redoes, and stores its blur by pairs of halves; block
+// 2's flow is read separately (tfix::level2_flow). Same halves, same sums in the same order as the
+// interleaved path, kept for an unfused glue or head and chosen at compile time.
 #include "gpu/nvidia/nets/tfix/tfix_fused.cuh"
 
 namespace kirari::gpu::cuda {
@@ -20,11 +19,10 @@ __constant__ int kFrame[kernels::kTfixSupports] = {0, 1, 2, 4, 5, 6};
 __constant__ float kTimes[kernels::kTfixSupports] = {-1.0F,           -0.66650390625F, -0.333251953125F,
                                                      0.333251953125F, 0.66650390625F,  1.0F};
 
-// Le bloc 2 d'un appui au point (qy, qx) du niveau 2 : son flot de sortie (flot d'entrée + Y2 agrandi) et
-// son masque.
+// Block 2 of a support at point (qy, qx) of level 2: its output flow (input flow + enlarged Y2) and its mask.
 struct Last {
-  tfix::View y;         // Y2 de l'appui
-  tfix::FlowView flow;  // le flot d'entrée du bloc 2 de l'appui
+  tfix::View y;         // the support's Y2
+  tfix::FlowView flow;  // the input flow of the support's block 2
   int yh, yw, h2, w2;
 };
 
@@ -40,7 +38,7 @@ __device__ Last last_of(const TfixShape& s, int k) {
   return l;
 }
 
-// Flot x, flot y, masque au point (qy, qx) du niveau 2.
+// Flow x, flow y, mask at point (qy, qx) of level 2.
 __device__ void last_at(const Last& l, int qy, int qx, float (&v)[3]) {
   const Axis bx = tfix::resize_axis(qx, l.yw, l.w2);
   const Axis by = tfix::resize_axis(qy, l.yh, l.h2);
@@ -55,14 +53,14 @@ __device__ void last_at(const Last& l, int qy, int qx, float (&v)[3]) {
   v[1] += f.y;
 }
 
-// La tête de confiance : une tuile de 16 × 16 points du niveau 2 par bloc, un appui par blockIdx.z.
+// The confidence head: a tile of 16 × 16 level-2 points per block, one support per blockIdx.z.
 constexpr int kConfTile = 16;
-constexpr int kLowSide = kConfTile + 4;       // niveau 2 : la tuile, deux de plus de chaque côté
-constexpr int kFullSide = 2 * kConfTile + 4;  // image : 2 × la tuile, deux de plus de chaque côté (flou)
-constexpr int kConfCompactLd = 24;  // l'entrée de la tête sans le temps (canal 24) ni le rembourrage
+constexpr int kLowSide = kConfTile + 4;       // level 2: the tile, two more on each side
+constexpr int kFullSide = 2 * kConfTile + 4;  // image: 2 × the tile, two more on each side (blur)
+constexpr int kConfCompactLd = 24;            // the head's input without the time (channel 24) or the padding
 
-// Compact (TfixShape::flow_compact) : les six demis d'une cellule (12 octets) écrits puis lus par trois
-// paires, la moitié des accès à la mémoire partagée du flou, qui en faisait 216 de 2 octets par fil.
+// Compact (TfixShape::flow_compact): the six halves of a cell (12 bytes) written then read by three pairs,
+// half the shared memory accesses of the blur, which made 216 of 2 bytes per thread.
 template <bool Compact>
 __device__ __forceinline__ void clear_cell(__half* cell) {
   if constexpr (Compact) {
@@ -73,7 +71,7 @@ __device__ __forceinline__ void clear_cell(__half* cell) {
   }
 }
 
-// Flot x, y, masque, puis l'appui déplacé au point (py, px) de l'image (en plans).
+// Flow x, y, mask, then the support moved at point (py, px) of the image (in planes).
 template <bool Compact>
 __device__ __forceinline__ void write_cell(__half* cell, float fx, float fy, float mask, const TfixShape& s,
                                            const __half* image, long long plane, int py, int px) {
@@ -97,7 +95,7 @@ __device__ __forceinline__ void write_cell(__half* cell, float fx, float fy, flo
   }
 }
 
-// down += w · cellule, canal par canal dans le même ordre.
+// down += w · cell, channel by channel in the same order.
 template <bool Compact>
 __device__ __forceinline__ void add_cell(const __half* cell, float w, float (&down)[6]) {
   if constexpr (Compact) {
@@ -114,8 +112,8 @@ __device__ __forceinline__ void add_cell(const __half* cell, float w, float (&do
   }
 }
 
-// L'entrée de la tête au point (y, x) du niveau 2 depuis le flou réduit down, et le masque moyenné. Compact :
-// au pas de 24, sans le temps que la tête refait.
+// The head's input at point (y, x) of level 2 from the reduced blur down, and the averaged mask. Compact: at
+// stride 24, without the time the head redoes.
 template <bool Compact>
 __device__ __forceinline__ void write_conf(const TfixShape& s, const Last& l, int k, int y, int x,
                                            const float (&down)[6]) {
@@ -160,8 +158,8 @@ __device__ __forceinline__ void write_conf(const TfixShape& s, const Last& l, in
 template <bool Compact>
 __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s) {
   __shared__ float low[kLowSide][kLowSide][3];
-  // Flot x, y, masque, appui déplacé (3) : des valeurs déjà arrondies en FP16, gardées en FP16 sans perte. La
-  // moitié de la mémoire partagée en float : quatre blocs par SM au lieu de deux.
+  // Flow x, y, mask, moved support (3): values already rounded to FP16, kept in FP16 without loss. Half the
+  // shared memory of float: four blocks per SM instead of two.
   __shared__ __align__(16) __half full[kFullSide][kFullSide][6];
   const int k = static_cast<int>(blockIdx.z);
   const Last l = last_of<Compact>(s, k);
@@ -170,7 +168,7 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
   const int tid = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
   const int threads = static_cast<int>(blockDim.x * blockDim.y);
 
-  // 1. Le flot et le masque du bloc 2 sur la région du niveau 2 que lit la tuile.
+  // 1. Block 2's flow and mask over the level-2 region the tile reads.
   for (int i = tid; i < kLowSide * kLowSide; i += threads) {
     const int qy = ty0 - 2 + i / kLowSide;
     const int qx = tx0 - 2 + i % kLowSide;
@@ -181,8 +179,8 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
   }
   __syncthreads();
 
-  // 2. À pleine taille : le flot agrandi ×2 (FP16 comme le graphe), le masque agrandi, l'appui déplacé ;
-  // zéro hors de l'image (le bord du flou).
+  // 2. At full size: the flow enlarged ×2 (FP16 like the graph), the enlarged mask, the moved support;
+  // zero outside the image (the blur's border).
   const __half* image = tfix::net_image(s, kFrame[k]);
   const long long plane = static_cast<long long>(s.height) * s.width;
   for (int i = tid; i < kFullSide * kFullSide; i += threads) {
@@ -195,7 +193,7 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
     }
     const Axis ax = tfix::resize_axis(px, l.w2, s.width);
     const Axis ay = tfix::resize_axis(py, l.h2, s.height);
-    // Les voisins sont dans la région relevée (bornés au niveau, qui la contient).
+    // The neighbours are in the gathered region (clamped to the level, which contains it).
     const int r0 = ay.i0 - (ty0 - 2);
     const int r1 = ay.i1 - (ty0 - 2);
     const int c0 = ax.i0 - (tx0 - 2);
@@ -209,12 +207,12 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
   }
   __syncthreads();
 
-  // 3. Un fil par point du niveau 2 : le flou 5 × 5 réduit ×2 des six plans, puis la Concat de la tête.
+  // 3. One thread per level-2 point: the 5 × 5 blur reduced ×2 of the six planes, then the head's Concat.
   const int x = tx0 + static_cast<int>(threadIdx.x);
   const int y = ty0 + static_cast<int>(threadIdx.y);
   if (x >= l.w2 || y >= l.h2) return;
   float down[6] = {};
-#pragma unroll 1  // déroulé, le flou garde 36 cellules en registres (plus de 230 sous nvcc)
+#pragma unroll 1  // unrolled, the blur keeps 36 cells in registers (more than 230 under nvcc)
   for (int r = 0; r < 6; ++r) {
     for (int c = 0; c < 6; ++c) {
       const float w = tfix::half_kernel(r) * tfix::half_kernel(c);
@@ -225,14 +223,14 @@ __global__ void __launch_bounds__(kConfTile* kConfTile) conf_kernel(TfixShape s)
   write_conf<Compact>(s, l, k, y, x, down);
 }
 
-// Le mélange : une tuile de 32 × 8 pixels du réseau par bloc ; le flot du bloc 2 et la confiance (sortie de
-// la tête plus le masque moyenné) des six appuis relevés d'abord sur la région du niveau 2 qu'elle lit.
+// The blend: a tile of 32 × 8 network pixels per block; block 2's flow and the confidence (the head's output
+// plus the averaged mask) of the six supports first gathered over the level-2 region it reads.
 constexpr int kBlendW = 32;
 constexpr int kBlendH = 8;
 constexpr int kBlendLowW = kBlendW / 2 + 3;
 constexpr int kBlendLowH = kBlendH / 2 + 3;
 
-// net_out : le tampon du réseau en demi-taille ; nul, la sortie de la table.
+// net_out: the network's buffer at half size; null, the table's output.
 template <bool Compact>
 __global__ void __launch_bounds__(kBlendW* kBlendH, 1) blend_kernel(TfixShape s, __half* net_out) {
   __shared__ float low[kernels::kTfixSupports][kBlendLowH][kBlendLowW][3];
@@ -287,14 +285,15 @@ __global__ void __launch_bounds__(kBlendW* kBlendH, 1) blend_kernel(TfixShape s,
     const tfix::ZeroTap tap =
         tfix::zero_tap(static_cast<float>(x) + fx, static_cast<float>(y) + fy, s.height, s.width);
     float w = tfix::sigmoid(v[2]) * tap.valid;
-    // Une sortie de la tête non finie (elle écrit sans borne) donnait NaN, par lerp2 ou par la sigmoïde, puis
-    // un pixel NaN à l'entrée de SPAN : l'appui ne compte plus, et sans appui la sortie est l'image d'entrée.
+    // A non-finite head output (it writes without a bound) gave NaN, through lerp2 or the sigmoid, then a NaN
+    // pixel at SPAN's input: the support no longer counts, and without a support the output is the input
+    // image.
     if (!isfinite(w)) w = 0.0F;
     const float sk = tfix::sigmoid((w - 0.60009765625F) * 12.0F);
     const float a = w * sk;
     const __half* image = tfix::net_image(s, kFrame[k]);
     for (int c = 0; c < kernels::kTfixImage; ++c)
-      num[c] += a * tfix::zero_sample(image + c * plane, tap);  // GridSample en FP32, comme le graphe
+      num[c] += a * tfix::zero_sample(image + c * plane, tap);  // GridSample in FP32, like the graph
     sum_a += a;
     sum_s += sk;
   }
@@ -306,8 +305,8 @@ __global__ void __launch_bounds__(kBlendW* kBlendH, 1) blend_kernel(TfixShape s,
   }
 }
 
-// Demi-taille : l'image de travail du milieu plus l'écart du réseau à son image moyennée, agrandi ×2
-// (Resize linéaire demi-pixel, échelle 2).
+// Half size: the middle work image plus the network's difference from its averaged image, enlarged ×2
+// (half-pixel linear Resize, scale 2).
 __global__ void half_out_kernel(TfixShape s) {
   const int wide = 2 * s.width;
   const int tall = 2 * s.height;
@@ -343,7 +342,7 @@ dim3 grid_for(int width, int height, int tile_w, int tile_h, int z) {
 
 cudaError_t launch_tfix_conf(const TfixShape& shape, cudaStream_t stream) {
   const dim3 grid = grid_for(shape.lw[2], shape.lh[2], kConfTile, kConfTile, kernels::kTfixSupports);
-  // Le flot à part et le pas 24 vont ensemble (TfixWindowEngine::run).
+  // The separate flow and stride 24 go together (TfixWindowEngine::run).
   if (shape.flow_compact != (shape.native && shape.conf_ld == kConfCompactLd)) return cudaErrorInvalidValue;
   if (shape.flow_compact)
     conf_kernel<true><<<grid, dim3(kConfTile, kConfTile), 0, stream>>>(shape);
@@ -353,7 +352,7 @@ cudaError_t launch_tfix_conf(const TfixShape& shape, cudaStream_t stream) {
 }
 
 cudaError_t launch_tfix_blend(const TfixShape& shape, cudaStream_t stream) {
-  // La sortie : l'image de travail, ou en demi-taille le tampon du réseau, reporté ensuite.
+  // The output: the work image, or at half size the network's buffer, carried over afterwards.
   __half* out = shape.half ? static_cast<__half*>(shape.zone) + shape.net_out : nullptr;
   const dim3 grid = grid_for(shape.width, shape.height, kBlendW, kBlendH, 1);
   if (shape.flow_compact)

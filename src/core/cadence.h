@@ -61,7 +61,7 @@ class CadenceStep {
   CadenceStep(GridEvent kind, SourceId from, SourceId to) : event(kind), left(from), right(to) {}
 
   GridEvent event;
-  SourceId left;   // Pair seulement
+  SourceId left;   // Pair only
   SourceId right;  // the received source
 
   std::span<const OutputInstant> instants() const { return {slots_.data(), count_}; }

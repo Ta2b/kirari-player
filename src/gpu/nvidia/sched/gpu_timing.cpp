@@ -27,10 +27,11 @@ GpuTiming::~GpuTiming() {
 
 void GpuTiming::begin(cudaStream_t stream) {
   collect();
-  // Une paire restée ouverte (l'étape d'avant est sortie en erreur entre begin et end) est abandonnée : la
-  // refermer ici mesurerait du début de l'image précédente à la fin de celle-ci, une fausse pointe au profil.
+  // A pair left open (the previous step exited with an error between begin and end) is abandoned: closing it
+  // here would measure from the start of the previous frame to the end of this one, a false peak in the
+  // profile.
   if (begun_ != ended_) --begun_;
-  if (begun_ - read_ >= kPairs) return;  // toutes en vol : on saute
+  if (begun_ - read_ >= kPairs) return;  // all in flight: skip
   cuda_warn(cudaEventRecord(start_[begun_ % kPairs], stream), "cudaEventRecord");
   open_stream_ = stream;
   ++begun_;
@@ -39,8 +40,8 @@ void GpuTiming::begin(cudaStream_t stream) {
 void GpuTiming::end(cudaStream_t stream) {
   if (ended_ == begun_) return;
   if (stream != open_stream_) {
-    // Fin sur une autre file que le début (autre voie, sans dépendance garantie) : la paire ne
-    // mesurerait rien de juste, elle est abandonnée.
+    // End on another queue than the start (another lane, without a guaranteed dependency): the pair would
+    // measure nothing correct, it is abandoned.
     --begun_;
     return;
   }
@@ -82,7 +83,7 @@ std::string summary_of(const std::string& label, const core::SampleReservoir<flo
                      all.seen(), kept);
 }
 
-// Le résumé pour le .gpu.tsv : centiles de l'échantillon, nombre et total de toutes les mesures.
+// The summary for the .gpu.tsv: percentiles of the sample, count and total of all measurements.
 GpuStageSummary profile_of(const std::string& label, const core::SampleReservoir<float>& all) {
   GpuStageSummary out = summarize(label, all.kept());
   out.count = static_cast<std::size_t>(all.seen());
@@ -119,8 +120,8 @@ GpuSpan::~GpuSpan() {
 void GpuSpan::start(std::uintptr_t key, cudaStream_t stream) {
   collect();
   if (key == 0) return;
-  // Une source déjà en vol sous cette clé (tenseur réutilisé avant la fin de son SPAN) : celle-ci la
-  // remplace.
+  // A source already in flight under this key (tensor reused before the end of its SPAN): this one replaces
+  // it.
   for (Pair& pair : pairs_)
     if (pair.state == Pair::State::Started && pair.key == key) pair.state = Pair::State::Free;
   Pair* chosen = nullptr;
@@ -128,9 +129,9 @@ void GpuSpan::start(std::uintptr_t key, cudaStream_t stream) {
     Pair& pair = pairs_.at((next_ + i) % pairs_.size());
     if (pair.state == Pair::State::Free) chosen = &pair;
   }
-  if (chosen == nullptr) {  // tout est en vol : la plus ancienne pas encore finie est oubliée
+  if (chosen == nullptr) {  // everything is in flight: the oldest not yet finished is forgotten
     Pair& oldest = pairs_.at(next_ % pairs_.size());
-    if (oldest.state == Pair::State::Finished) return;  // une paire finie pas encore relue : on saute
+    if (oldest.state == Pair::State::Finished) return;  // a finished pair not yet read back: skip
     chosen = &oldest;
   }
   if (chosen->start == nullptr || cudaEventRecord(chosen->start, stream) != cudaSuccess) return;

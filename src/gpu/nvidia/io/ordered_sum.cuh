@@ -1,15 +1,14 @@
-// La somme à ordre fixe des sommes partielles de blocs (essai de banc KIRARI_AB_ORDERED_REDUCTIONS) : au lieu
-// d'une addition atomique par bloc, dont l'ordre suit l'ordonnancement des blocs et change le dernier bit
-// d'une exécution à l'autre, chaque bloc écrit sa part et un seul bloc les additionne ensuite, toujours dans
-// le même ordre (chaque fil une suite fixe de parts, en double, puis un arbre fixe en mémoire partagée).
-// Même principe que reduce_kernel du découpage de K (kernels/conv/conv.cuh) et que les statistiques de GMFlow
-// (nets/gmflow/backbone.cuh).
+// The fixed-order sum of the partial block sums (bench trial KIRARI_AB_ORDERED_REDUCTIONS): instead of one
+// atomic addition per block, whose order follows the block scheduling and changes the last bit from one run
+// to the next, each block writes its share and a single block then adds them, always in the same order (each
+// thread a fixed sequence of shares, in double, then a fixed tree in shared memory). Same principle as
+// reduce_kernel of the K split (kernels/conv/conv.cuh) and as GMFlow's statistics (nets/gmflow/backbone.cuh).
 #pragma once
 
 namespace kirari::gpu::cuda {
 
-// La somme de values[i · stride] pour i de 0 à count − 1, sur un bloc de Threads fils (une dimension) ; le
-// résultat vaut dans tous les fils. Chaque fil du bloc doit l'appeler.
+// The sum of values[i · stride] for i from 0 to count − 1, over a block of Threads threads (one dimension);
+// the result holds in all threads. Each thread of the block must call it.
 template <unsigned Threads>
 __device__ double ordered_sum(const float* values, unsigned count, unsigned stride) {
   static_assert((Threads & (Threads - 1U)) == 0U);

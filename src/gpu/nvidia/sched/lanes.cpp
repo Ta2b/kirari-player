@@ -1,9 +1,8 @@
-// Voies de calcul du backend CUDA (gpu/lanes.h) : une file CUDA non bloquante par voie, et
-// les dépendances entre elles d'après les ressources de chaque opération (LaneHazards). Chaque
-// opération d'une voie y laisse un événement, posé à l'opération suivante de la voie (sa fin est
-// alors enfilée) ou quand une autre voie doit l'attendre. kLaneMarks événements par voie servent
-// à tour de rôle : un rang ancien se lit sur un événement plus récent de la même file, attente
-// plus forte, jamais plus faible.
+// Compute lanes of the CUDA backend (gpu/lanes.h): one non-blocking CUDA queue per lane, and the dependencies
+// between them from each operation's resources (LaneHazards). Each operation of a lane leaves an event there,
+// set at the lane's next operation (its end is then queued) or when another lane must wait for it. kLaneMarks
+// events per lane serve in turn: an old rank is read on a more recent event of the same queue, a stronger
+// wait, never a weaker one.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -19,8 +18,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// L'interrogation avant l'attente bloquante : une mesure enfilée une paire en avance est
-// presque toujours finie avant.
+// The query before the blocking wait: a measurement queued one pair ahead is almost always finished before.
 constexpr auto kQueryBeforeWait = std::chrono::microseconds(200);
 
 }  // namespace
@@ -30,11 +28,11 @@ bool CudaBackend::any_lane() const {
 }
 
 void CudaBackend::release_arenas() {
-  // Les zones d'activation, la plus grosse allocation du pool, partent avant sa purge : détruites après le
-  // corps du destructeur (membres), elles revenaient au pool déjà purgé et y restaient jusqu'à la fin du
-  // processus. Les moteurs qui les tenaient sont déjà détruits (ChainEngines) ; une zone qu'un moteur
-  // tiendrait encore se libère seule par cudaFree, sans rappeler ce backend.
-  // Leur taille au journal : ce que coûte une voie de plus, mesure du seuil kLaneFreeMemory.
+  // The activation zones, the largest allocation of the pool, go before its purge: destroyed after the
+  // destructor's body (members), they came back to the already purged pool and stayed there until the end of
+  // the process. The engines that held them are already destroyed (ChainEngines); a zone an engine still held
+  // frees itself through cudaFree, without calling this backend back. Their size in the log: what one more
+  // lane costs, the measurement behind the kLaneFreeMemory threshold.
   std::string sizes;
   for (const std::shared_ptr<SharedActivations>& zone : arenas_) {
     if (zone) sizes += std::format("{}{} Mio", sizes.empty() ? "" : ", ", zone->bytes() >> 20);
@@ -49,25 +47,25 @@ void CudaBackend::release_arenas() {
 }
 
 std::expected<void, Refusal> CudaBackend::create_lanes() {
-  // 8 Go et plus, dont assez de libres à l'ouverture : trois voies ; sinon toutes passent par la file de
-  // l'agrandissement, avec une seule zone d'activation. La mémoire libre compte (B37-03) : une carte de 8 Go
-  // dont le bureau, un navigateur ou un jeu tiennent déjà une part ne paie pas la seconde zone (sous WDDM,
-  // le pilote déborderait en mémoire système sans erreur, et la lecture saccaderait).
+  // 8 GB and more, with enough of it free at opening: three lanes; otherwise all go through the upscaling
+  // queue, with a single activation zone. Free memory counts: an 8 GB card of which the desktop, a browser or
+  // a game already holds a share does not pay for the second zone (under WDDM, the driver would overflow into
+  // system memory without an error, and playback would stutter).
   std::size_t free = 0;
   std::size_t total = 0;
   if (cudaMemGetInfo(&free, &total) != cudaSuccess) {
     static_cast<void>(clear_error());
-    free = properties_.totalGlobalMem;  // inconnue : la totale seule décide, comme avant
+    free = properties_.totalGlobalMem;  // unknown: the total alone decides, as before
   }
   lanes_ = lane_count(properties_.totalGlobalMem, free);
   if (lanes_ == 1 && properties_.totalGlobalMem >= kLaneMemory) {
-    // Le lecteur reconnaît le début de cette phrase (player_engines.cpp) : il la met au rapport et la dit à
-    // l'écran (C37-04).
+    // The player recognizes the start of this sentence (player_engines.cpp): it puts it in the report and
+    // says it on screen.
     log(BackendLogLevel::Info,
         std::format("une seule voie de calcul : {} Mio libres sur {} à l'ouverture, {} attendus pour trois",
                     free >> 20U, properties_.totalGlobalMem >> 20U, kLaneFreeMemory >> 20U));
   }
-  // Priorités par voie (gpu::lane_priority) : mesure, puis agrandissement, puis interpolation.
+  // Priorities per lane (gpu::lane_priority): measurement, then upscaling, then interpolation.
   int least = 0;
   int greatest = 0;
   if (auto ok =
@@ -96,8 +94,8 @@ std::expected<void, Refusal> CudaBackend::create_lanes() {
 }
 
 void CudaBackend::drain() {
-  // Une passe SPAN ou d'interpolation enfilée par le thread gpu juste avant son arrêt tourne encore : ses
-  // moteurs, leurs graphes et leurs poids ne sont libérés qu'après elle (A30-01). Au plus une image.
+  // A SPAN or interpolation pass queued by the gpu thread just before it stops is still running: its engines,
+  // their graphs and their weights are only freed after it. At most one frame.
   if (auto bound = bind(); !bound) return;
   for (cudaStream_t stream : streams_) {
     if (stream != nullptr) cuda_warn(cudaStreamSynchronize(stream), "cudaStreamSynchronize (drain)");
@@ -119,10 +117,10 @@ void CudaBackend::destroy_lanes() {
     free_marks_[lane] = nullptr;
   }
   stream_ = nullptr;
-  // La réserve CUDA garde son sommet pendant la lecture (tune_pool) ; à la fermeture de la chaîne, ce
-  // qu'elle ne prête plus revient au pilote (accueil, calibration et trtexec ont la mémoire vidéo), et son
-  // seuil retrouve celui de CUDA : le pool par défaut est celui de tout le processus, un tenseur libéré
-  // après le backend ne doit pas y rester.
+  // The CUDA reserve keeps its peak during playback (tune_pool); when the chain closes, what it no longer
+  // lends goes back to the driver (the home screen and calibration get the video memory), and its threshold
+  // returns to CUDA's: the default pool is that of the whole process, a tensor freed after the backend must
+  // not stay there.
   cudaMemPool_t pool = nullptr;
   if (cudaDeviceSynchronize() == cudaSuccess && cudaDeviceGetDefaultMemPool(&pool, device_) == cudaSuccess) {
     std::uint64_t release_all = 0;
@@ -138,13 +136,13 @@ void CudaBackend::use_lane(Lane lane) {
 }
 
 const std::shared_ptr<SharedActivations>& CudaBackend::arena() {
-  // Trois zones : l'agrandissement ; la mesure et l'interpolation ; la paire de GMFSS, qui tourne pendant les
-  // fusions (une zone commune les mettrait l'une après l'autre).
+  // Three zones: upscaling; measurement and interpolation; GMFSS's pair, which runs during the fusions (a
+  // shared zone would put them one after the other).
   const std::size_t zone = lanes_ <= 1 || lane_ == Lane::Upscale ? 0 : lane_ == Lane::Pair ? 2 : 1;
   if (!arenas_[zone]) {
     arenas_[zone] = std::make_shared<SharedActivations>();
-    // Le pool du backend : la zone vit moins longtemps que lui (les moteurs la tiennent, le backend les
-    // détruit avant ses files).
+    // The backend's pool: the zone lives shorter than it (the engines hold it, the backend destroys them
+    // before its queues).
     arenas_[zone]->set_pool(
         [this](std::size_t bytes) -> void* {
           const auto attempt = [this, bytes]() -> void* {
@@ -158,9 +156,9 @@ const std::shared_ptr<SharedActivations>& CudaBackend::arena() {
             return memory;
           };
           if (void* memory = attempt(); memory != nullptr) return memory;
-          // Refus : la réserve garde peut-être de la mémoire libre (seuil infini, tune_pool), dont une zone
-          // tout juste rendue derrière les voies. Les voies finies, elle revient au pilote, puis un dernier
-          // essai ; seulement au refus, rare, au chargement d'un moteur.
+          // Refusal: the reserve may hold free memory (infinite threshold, tune_pool), including a zone just
+          // returned behind the lanes. Once the lanes are finished, it goes back to the driver, then one last
+          // attempt; only on refusal, rare, when an engine loads.
           cudaMemPool_t pool = nullptr;
           if (cudaDeviceSynchronize() == cudaSuccess &&
               cudaDeviceGetDefaultMemPool(&pool, device_) == cudaSuccess)
@@ -182,11 +180,10 @@ std::expected<void, Refusal> CudaBackend::record(std::size_t lane) {
 
 std::expected<void, Refusal> CudaBackend::apply(const LaneHazards::Op& op) {
   const std::size_t self = lane_index(lane_);
-  if (auto ok = record(self); !ok) return ok;  // la fin de l'opération précédente de cette voie
+  if (auto ok = record(self); !ok) return ok;  // the end of this lane's previous operation
   for (const LaneHazards::Wait& wait : op.waits) {
     const std::size_t other = lane_index(wait.lane);
-    // La dernière opération de l'autre voie n'a pas encore son événement : posé maintenant, après
-    // ce qu'elle a enfilé.
+    // The other lane's last operation does not have its event yet: set now, after what it queued.
     if (unrecorded_[other] != 0 && wait.mark >= unrecorded_[other]) {
       if (auto ok = record(other); !ok) return ok;
     }

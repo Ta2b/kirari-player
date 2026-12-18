@@ -28,8 +28,8 @@ void* SharedActivations::allocate(std::size_t bytes) {
 }
 
 void SharedActivations::release(void* memory) {
-  // Les moteurs déjà posés sur la zone peuvent encore y travailler : rendue derrière toutes les voies quand
-  // le backend s'en charge, sinon après synchronisation de l'appareil.
+  // The engines already placed on the zone may still be working there: returned behind all lanes when the
+  // backend takes care of it, otherwise after synchronizing the device.
   if (release_) {
     release_(memory);
     return;
@@ -44,13 +44,13 @@ std::expected<void, Refusal> SharedActivations::reserve(std::int64_t bytes) {
     return refuse(RefusalCode::GpuMemoryExhausted,
                   std::format("activations partagées : {} Mo refusés par cudaMalloc", bytes >> 20));
   };
-  // La nouvelle zone d'abord, l'ancienne intacte : un refus ne laisse pas aux moteurs déjà posés
-  // un pointeur libéré.
+  // The new zone first, the old one intact: a refusal does not leave a freed pointer to the engines already
+  // placed.
   void* fresh = allocate(static_cast<std::size_t>(bytes));
   if (fresh == nullptr) {
     if (data_ == nullptr) return refused();
-    // Pas de place pour les deux zones à la fois : l'ancienne part avant le nouvel essai (le pool du backend
-    // la reprend dans l'ordre de la file, et se purge avant de refuser).
+    // No room for both zones at once: the old one goes before the new attempt (the backend's pool takes it
+    // back in queue order, and purges itself before refusing).
     const std::int64_t kept = bytes_;
     release(data_);
     data_ = nullptr;
@@ -58,9 +58,9 @@ std::expected<void, Refusal> SharedActivations::reserve(std::int64_t bytes) {
     ++generation_;
     fresh = allocate(static_cast<std::size_t>(bytes));
     if (fresh == nullptr) {
-      // Refus pour le moteur qui demandait plus, lui seul : les moteurs déjà posés retrouvent une zone de
-      // l'ancienne taille (une nouvelle adresse, generation a changé). Si même elle est refusée, chacun la
-      // redemande à son lancement (sa place dans la zone) et seul celui qui ne l'obtient pas échoue.
+      // Refusal for the engine that asked for more, and only it: the engines already placed get back a zone
+      // of the old size (a new address, generation has changed). If even that is refused, each asks for it
+      // again at its launch (its place in the zone) and only the one that does not get it fails.
       data_ = allocate(static_cast<std::size_t>(kept));
       if (data_ != nullptr) bytes_ = kept;
       return refused();

@@ -37,17 +37,17 @@
 namespace kirari::gpu::cuda {
 namespace {
 #ifdef _WIN32
-// Ordonnancement GPU matériel (HAGS) : HwSchMode 2 dans le registre. Sans lui, WDDM garde les lancements
-// dans un lot logiciel que seule une interrogation du flux pousse (push_launches).
+// Hardware-accelerated GPU scheduling (HAGS): HwSchMode 2 in the registry. Without it, WDDM keeps the
+// launches in a software batch that only a stream query pushes (push_launches).
 std::string hags_state() {
   DWORD mode = 0;
   DWORD size = sizeof(mode);
   const LSTATUS status =
       RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode",
                    RRF_RT_REG_DWORD, nullptr, &mode, &size);
-  // Sans valeur HwSchMode, Windows suit son choix par défaut (actif sur Windows 11 pour une carte qui le
-  // prend en charge) : personne n'a touché au réglage. Le lecteur force l'envoi à chaque étape dans tous les
-  // cas (push_launches) : l'état ne sert qu'au journal.
+  // Without a HwSchMode value, Windows follows its default (on under Windows 11 for a card that supports it):
+  // nobody touched the setting. The player forces the submission at each stage in every case (push_launches):
+  // the state only serves the log.
   if (status == ERROR_FILE_NOT_FOUND)
     return "ordonnancement GPU matériel (HAGS) : réglage par défaut du système (HwSchMode absent)";
   if (status != ERROR_SUCCESS) return "ordonnancement GPU matériel (HAGS) : état illisible";
@@ -59,10 +59,10 @@ std::string hags_state() {
 
 namespace {
 
-// Le contexte primaire est partagé avec NVDEC (FFmpeg, AV_CUDA_USE_PRIMARY_CONTEXT), qui le
-// veut en attente bloquante (CU_CTX_SCHED_BLOCKING_SYNC) et refuse un contexte déjà actif avec
-// d'autres drapeaux. Le runtime l'active avec les siens (cudaInitDevice ignore ce drapeau) :
-// on les pose par l'API pilote avant toute activation.
+// The primary context is shared with NVDEC (FFmpeg, AV_CUDA_USE_PRIMARY_CONTEXT), which wants it in blocking
+// wait mode (CU_CTX_SCHED_BLOCKING_SYNC) and refuses a context already active with other flags. The runtime
+// activates it with its own (cudaInitDevice ignores this flag): we set them through the driver API before any
+// activation.
 std::expected<void, Refusal> share_primary_context(int ordinal) {
   if (const CUresult r = cuInit(0); r != CUDA_SUCCESS) {
     return refuse(RefusalCode::LibraryUnavailable, std::format("cuInit : erreur {}", static_cast<int>(r)));
@@ -74,7 +74,7 @@ std::expected<void, Refusal> share_primary_context(int ordinal) {
       cuDevicePrimaryCtxGetState(device, &flags, &active) != CUDA_SUCCESS) {
     return refuse(RefusalCode::VendorCallFailed, "cuDevicePrimaryCtxGetState");
   }
-  // Le mode d'ordonnancement seul : un autre bit (carte hôte, mémoire locale) ne gêne pas NVDEC.
+  // The scheduling mode alone: another bit (host map, local memory) does not bother NVDEC.
   constexpr unsigned kSchedMask = 0x7;
   if ((flags & kSchedMask) == CU_CTX_SCHED_BLOCKING_SYNC) return {};
   if (active != 0) {
@@ -96,8 +96,8 @@ DeviceUuid uuid_of(const cudaDeviceProp& properties) {
   return uuid;
 }
 
-// Tenseur alloué dans le pool de l'appareil, rendu à sa destruction : en file derrière toutes les voies
-// tant que le backend vit (sans synchroniser l'appareil), par cudaFree ensuite.
+// Tensor allocated in the device pool, returned at its destruction: queued behind all lanes as long as the
+// backend lives (without synchronizing the device), through cudaFree afterwards.
 class CudaTensorBuffer final : public TensorBuffer {
  public:
   CudaTensorBuffer(int device, void* memory, Tensor tensor,
@@ -151,22 +151,21 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->gmfss_feature_reuse_ = (init.trials & kTrialGmfssFeatureReuse) != 0;
   backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  // Deux essais de banc, sans bit de BackendInit::trials (trial_options.h, kTrialEnv).
+  // Two bench trials, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
   const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: banc
   const char* const pan_once = std::getenv("KIRARI_AB_WARP_PAN_ONCE");      // env: banc
   backend->ordered_reductions_ = ordered != nullptr && std::string_view(ordered) == "1";
   backend->warp_pan_once_ = pan_once != nullptr && std::string_view(pan_once) == "1";
   int count = 0;
   if (auto ok = cuda_check(cudaGetDeviceCount(&count), "cudaGetDeviceCount"); !ok) {
-    // C31-04 : le pilote trop ancien et l'absence de carte gardent leur code ; le reste dit un composant
-    // absent.
+    // A driver that is too old and a missing card keep their code; the rest reports a missing component.
     const RefusalCode code =
         ok.error().code == RefusalCode::SdkRejected || ok.error().code == RefusalCode::DeviceUnavailable
             ? ok.error().code
             : RefusalCode::LibraryUnavailable;
     return refuse(code, ok.error().detail);
   }
-  // L'appareil du rendu, par UUID ; sans rendu (outils, tests), le premier.
+  // The render device, by UUID; without render (tools, tests), the first one.
   std::optional<int> chosen;
   for (int i = 0; i < count && !chosen; ++i) {
     cudaDeviceProp properties{};
@@ -180,9 +179,9 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
     return refuse(RefusalCode::DeviceMismatch, "aucun appareil CUDA n'a l'UUID de l'appareil de rendu");
   }
   backend->device_ = *chosen;
-  // Nos noyaux CUDA natifs demandent les cœurs Tensor : à partir des RTX 20 (sm 7.5). Les GTX 16, en sm 7.5
-  // sans cœurs Tensor, et les cartes plus anciennes passent par le backend Vulkan, que le lecteur charge
-  // après ce refus (backend_library.cpp).
+  // Our native CUDA kernels require Tensor Cores: from the RTX 20 on (sm 7.5). The GTX 16, at sm 7.5 without
+  // Tensor Cores, and older cards go through the Vulkan backend, which the player loads after this refusal
+  // (backend_library.cpp).
   const cudaDeviceProp& card = backend->properties_;
   const bool gtx16 = std::string_view(card.name).find("GTX 16") != std::string_view::npos;
   if (card.major * 10 + card.minor < 75 || gtx16)
@@ -219,8 +218,8 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
 
 namespace {
 
-// Les lectures vers l'hôte d'un anneau (pair_reads_, flow_reads_, stats_reads_) : mémoire d'appareil, mémoire
-// hôte épinglée et événement, chacun s'il a été créé.
+// The host readbacks of a ring (pair_reads_, flow_reads_, stats_reads_): device memory, pinned host memory
+// and event, each if it was created.
 template <typename Reads>
 void free_reads(const Reads& reads) {
   for (const auto& read : reads) {
@@ -233,13 +232,13 @@ void free_reads(const Reads& reads) {
 }  // namespace
 
 CudaBackend::~CudaBackend() {
-  releaser_->backend = nullptr;  // un tenseur détruit après le backend se libère par cudaFree
-  // Rien de créé : create_lanes a échoué avant la première file. Une file créée suffit à tout passer en
-  // revue (événements et files déjà créés d'une création interrompue au milieu) ; stream_ n'est posé qu'à
-  // la fin de create_lanes.
+  releaser_->backend = nullptr;  // a tensor destroyed after the backend is freed through cudaFree
+  // Nothing created: create_lanes failed before the first stream. One created stream is enough to go through
+  // everything (events and streams already created by a creation interrupted midway); stream_ is only set at
+  // the end of create_lanes.
   if (!any_lane()) return;
   cudaSetDevice(device_);
-  // Un noyau en vol peut encore lire ce qui va être libéré : les files se vident d'abord.
+  // A kernel in flight may still read what is about to be freed: the streams are drained first.
   for (cudaStream_t lane : streams_) {
     if (lane != nullptr) cudaStreamSynchronize(lane);
   }
@@ -262,10 +261,11 @@ CudaBackend::~CudaBackend() {
                         static_cast<void*>(pan_estimate_), static_cast<void*>(pose_field_), deband_out_}) {
     if (scratch != nullptr) cudaFree(scratch);
   }
-  uploads_.reset();  // attend ses envois et les ingestions qui les lisent
+  uploads_.reset();  // waits for its uploads and the ingestions that read them
   release_yuv_tables();
   release_chroma_tables();
-  for (const MappedFences& block : mapped_fences_) cudaHostUnregister(block.host);  // pas rendus par l'étage
+  for (const MappedFences& block : mapped_fences_)
+    cudaHostUnregister(block.host);  // not returned by the stage
   mapped_fences_.clear();
   for (Held& held : held_) {
     held.data.reset();
@@ -274,11 +274,11 @@ CudaBackend::~CudaBackend() {
   for (cudaEvent_t fence : fences_) {
     if (fence != nullptr) cudaEventDestroy(fence);
   }
-  release_arenas();  // avant la purge du pool (B33-01)
-  destroy_lanes();   // et rend la réserve CUDA au pilote
+  release_arenas();  // before purging the pool
+  destroy_lanes();   // and returns the CUDA reserve to the driver
 }
 
-// Le profil GPU de la séance au journal, à la destruction (--one-lane pour le coût propre de chaque moteur).
+// The session's GPU profile in the log, at destruction (--one-lane for each engine's own cost).
 void CudaBackend::log_profile() noexcept try {
   if (const int used = std::popcount(used_lanes_); used > 1 && !stages_.empty()) {
     log(BackendLogLevel::Info,
@@ -302,7 +302,7 @@ void CudaBackend::log_profile() noexcept try {
     if (const std::string line = chain_span_->summary(); !line.empty())
       log(BackendLogLevel::Info, "profil GPU · " + line);
   }
-} catch (...) {  // NOLINT(bugprone-empty-catch) : le journal du profil est facultatif à la fermeture
+} catch (...) {  // NOLINT(bugprone-empty-catch): the profile log is optional at closing
 }
 
 std::expected<void, Refusal> CudaBackend::bind() const {
@@ -334,23 +334,23 @@ DeviceMatch CudaBackend::match(const DeviceUuid& render_device) const {
   return render_device == uuid_ ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
-// Les modèles que les noyaux natifs savent prendre : paquets (SPAN, ArtCNN) et manifestes des réseaux coupés
-// en morceaux ; rien pour un ONNX ordinaire.
+// The models that the native kernels can take: packages (SPAN, ArtCNN) and manifests of networks split into
+// pieces; nothing for an ordinary ONNX.
 std::optional<std::expected<Artifact, Refusal>> CudaBackend::build_special(const ModelSpec& model,
                                                                            const ShapeSet& shapes,
                                                                            Progress& progress) {
-  // Une variante du SPAN en paquet de poids : les noyaux natifs la lisent telle quelle.
+  // A SPAN variant as a weight package: the native kernels read it as is.
   if (is_span_fp8_package(model.onnx_path)) return build_span_fp8(model, shapes);
   if (is_artcnn_native(model.onnx_path)) return build_artcnn(model, shapes);
-  // RIFE coupé en six morceaux : six constructions, un seul artefact.
+  // RIFE split into six pieces: six builds, a single artifact.
   if (onnx::is_rife_fused_manifest(model.onnx_path)) return build_rife_fused(model, shapes, progress);
-  // DistilDRBA coupé en quatre morceaux : quatre constructions, un seul artefact.
+  // DistilDRBA split into four pieces: four builds, a single artifact.
   if (onnx::is_drba_fused_manifest(model.onnx_path)) return build_drba_fused(model, shapes, progress);
-  // TemporalFix coupé en morceaux : l'encodeur ou la fenêtre.
+  // TemporalFix split into pieces: the encoder or the window.
   if (onnx::is_tfix_fused_manifest(model.onnx_path)) return build_tfix_fused(model, shapes, progress);
-  // La fusion de GMFSS coupée pour le GridNet natif : la fusion entière et son IFNet.
+  // GMFSS's fusion split for the native GridNet: the whole fusion and its IFNet.
   if (onnx::is_gmfss_fused_manifest(model.onnx_path)) return build_gmfss_fused(model, shapes, progress);
-  // La paire de GMFSS coupée pour le FeatureNet et le MetricNet natifs : la paire entière et son flot.
+  // GMFSS's pair split for the native FeatureNet and MetricNet: the whole pair and its flow.
   if (onnx::is_gmfss_pair_manifest(model.onnx_path)) return build_gmfss_pair(model, shapes, progress);
   return std::nullopt;
 }
@@ -358,7 +358,7 @@ std::optional<std::expected<Artifact, Refusal>> CudaBackend::build_special(const
 std::expected<Artifact, Refusal> CudaBackend::build(const ModelSpec& model, const ShapeSet& shapes,
                                                     Progress& progress) {
   if (auto special = build_special(model, shapes, progress)) return std::move(*special);
-  // Un ONNX ordinaire n'a pas de noyaux natifs ici : le lecteur le passe à Vulkan (ADR 0018).
+  // An ordinary ONNX has no native kernels here: the player hands it to Vulkan.
   return refuse(RefusalCode::FeatureUnavailable, std::format("{} : pas de noyaux CUDA natifs pour ce modèle",
                                                              core::to_utf8(model.onnx_path.filename())));
 }
@@ -380,15 +380,15 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> CudaBackend::alloc_tensor(
   if (type != TensorType::F16 && type != TensorType::F32) {
     return refuse(RefusalCode::FormatUnsupported, "tenseur : F16 ou F32 seulement");
   }
-  // La borne commune à Vulkan (gpu/tensor.h, P2.28).
+  // The bound shared with Vulkan (gpu/tensor.h).
   const auto bytes = static_cast<std::size_t>(dense_tensor_bytes(type, shape));
   if (bytes == 0)
     return refuse(RefusalCode::ShapeInvalid,
                   "tenseur : dimension hors de [1, 2^24] ou plus de 2^32 éléments");
   if (auto ok = bind(); !ok) return std::unexpected(ok.error());
   void* memory = nullptr;
-  // Dans le pool, sur la file courante, puis cette file attendue : le tenseur est aussitôt valable pour
-  // toutes les voies. Une allocation se fait à la préparation, rarement pendant la lecture.
+  // In the pool, on the current stream, then this stream waited for: the tensor is at once valid for all
+  // lanes. An allocation happens at preparation, rarely during playback.
   if (auto ok = cuda_check(cudaMallocAsync(&memory, bytes, stream_), "cudaMallocAsync"); !ok)
     return std::unexpected(ok.error());
   if (auto ok = cuda_check(cudaStreamSynchronize(stream_), "cudaStreamSynchronize"); !ok) {
@@ -403,16 +403,16 @@ void CudaBackend::free_after_lanes(void* memory) {
   if (memory == nullptr) return;
   const auto handle = reinterpret_cast<std::uintptr_t>(memory);
   invalidate_warp_pack(std::span(&handle, 1));
-  hazards_.forget(handle);  // libérée derrière toutes les voies (A21-09)
-  // Une allocation future à la même adresse n'hérite pas du drapeau compact de RIFE (B03-04).
+  hazards_.forget(handle);  // freed behind all lanes
+  // A future allocation at the same address does not inherit RIFE's compact flag.
   forget_rife_input(reinterpret_cast<std::uintptr_t>(memory));
   cudaStream_t free_on = stream_;
   bool ordered = free_on != nullptr;
   for (std::size_t lane = 0; lane < kLanes && ordered; ++lane) {
     const cudaStream_t other = streams_[lane];
     if (other == nullptr || other == free_on) continue;
-    // Un événement par voie, créé une fois : l'attente posée garde l'état qu'il avait à cet instant, le
-    // réenregistrer ensuite ne la change pas.
+    // One event per lane, created once: the wait set keeps the state the event had at that moment, recording
+    // it again afterwards does not change it.
     cudaEvent_t& mark = free_marks_[lane];
     if (mark == nullptr && cudaEventCreateWithFlags(&mark, cudaEventDisableTiming) != cudaSuccess)
       mark = nullptr;
@@ -421,7 +421,7 @@ void CudaBackend::free_after_lanes(void* memory) {
   }
   if (ordered && cudaFreeAsync(memory, free_on) == cudaSuccess) return;
   static_cast<void>(clear_error());
-  cuda_warn(cudaFree(memory), "cudaFree");  // repli : la libération synchrone d'avant
+  cuda_warn(cudaFree(memory), "cudaFree");  // fallback: the earlier synchronous free
 }
 
 void CudaBackend::tune_pool() const {
@@ -453,8 +453,8 @@ std::expected<void, Refusal> CudaBackend::order_engine(const void* engine, std::
   order_writes_.push_back(reinterpret_cast<std::uintptr_t>(engine));
   for (const Tensor& tensor : inputs) {
     order_reads_.push_back(tensor.handle);
-    // restore_rife_times réécrira le plan de l'instant de cette entrée sur la voie courante : une écriture,
-    // que les lectures encore en vol sur une autre voie précèdent, et que les suivantes attendront (C01-02).
+    // restore_rife_times will rewrite this input's instant plane on the current lane: a write, which the
+    // reads still in flight on another lane precede, and which the following ones will wait for.
     const std::uintptr_t key = tensor.handle + tensor.offset;
     if (restores && std::ranges::find(stale_times_, key, &StaleTime::key) != stale_times_.end())
       order_writes_.push_back(tensor.handle);
@@ -473,8 +473,8 @@ GpuTiming& CudaBackend::stage(std::string_view name) {
 
 std::expected<void, Refusal> CudaBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs) {
-  // Étape 5.2 : qui lit l'entrée de RIFE en dernier décide de ce que rife_time y écrit. Chaque entrée : la
-  // deuxième de DistilDRBA (pair12) efface aussi un drapeau posé sur son adresse (B03-04).
+  // Whoever reads RIFE's input last decides what rife_time writes there. Each input: DistilDRBA's second
+  // (pair12) also clears a flag set on its address.
   const bool fused_rife = dynamic_cast<RifeFusedEngine*>(&engine) != nullptr;
   for (const Tensor& input : inputs) note_rife_reader(input, fused_rife);
   if (auto* rife = dynamic_cast<RifeFusedEngine*>(&engine)) return enqueue_rife_fused(*rife, inputs, outputs);
@@ -494,7 +494,7 @@ std::expected<void, Refusal> CudaBackend::enqueue(Engine& engine, std::span<cons
 std::expected<Fence, Refusal> CudaBackend::signal() {
   cudaEvent_t event = fences_[fence_count_ % kFences];
   ++fence_count_;
-  // La barrière suit le travail de toutes les voies.
+  // The barrier follows the work of all lanes.
   if (auto ok = bind().and_then([&] { return join(); }).and_then([&] {
         return cuda_check(cudaEventRecord(event, stream_), "cudaEventRecord");
       });
@@ -507,7 +507,7 @@ std::expected<Fence, Refusal> CudaBackend::signal() {
 std::expected<void, Refusal> CudaBackend::wait(const Fence& fence) {
   auto* event = reinterpret_cast<cudaEvent_t>(fence.handle);  // NOLINT(performance-no-int-to-ptr)
   if (auto ok = bind(); !ok) return ok;
-  // Toutes les voies attendent : le travail enfilé après, sur n'importe laquelle, suit la barrière.
+  // All lanes wait: the work queued afterwards, on any of them, follows the barrier.
   for (std::size_t lane = 0; lane < static_cast<std::size_t>(lanes_); ++lane) {
     const cudaStream_t stream = lanes_ > 1 ? streams_[lane] : stream_;
     if (auto ok = cuda_check(cudaStreamWaitEvent(stream, event, 0), "cudaStreamWaitEvent"); !ok) return ok;
@@ -536,9 +536,9 @@ std::vector<GpuStageSummary> CudaBackend::gpu_profile() {
 
 void CudaBackend::push_launches() {
 #ifdef _WIN32
-  // WDDM garde les lancements dans un lot logiciel jusqu'au prochain appel qui force l'envoi : chaque
-  // passage d'une étape à la suivante pousse le lot, pas seulement la fin de l'image. L'état « pas
-  // prêt » est la réponse normale ; une vraie erreur reparaîtra au prochain appel CUDA.
+  // WDDM keeps the launches in a software batch until the next call that forces the submission: each move
+  // from one stage to the next pushes the batch, not only the end of the frame. The "not ready" state is the
+  // normal answer; a real error will show up again at the next CUDA call.
   if (stream_ != nullptr) static_cast<void>(cudaStreamQuery(stream_));
 #endif
 }

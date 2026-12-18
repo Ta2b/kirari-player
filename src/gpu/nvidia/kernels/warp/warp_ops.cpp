@@ -1,6 +1,6 @@
-// Warp et mélange par le mouvement de RIFE (warp.h) dans le backend CUDA : warp_blend
-// du contrat de KernelOps, warp_blend_poses (garder les poses) et flow_max_now, extensions de la
-// tranche verticale ; leurs variantes _ring écrivent l'image directement dans le slot.
+// Warp and blend by RIFE's motion (warp.h) in the CUDA backend: warp_blend of the KernelOps contract,
+// warp_blend_poses (keeping the poses) and flow_max_now, extensions of the vertical slice; their _ring
+// variants write the image directly into the slot.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -24,17 +24,17 @@ constexpr int kPackedWidth = 3840;
 constexpr int kPackedHeight = 2160;
 constexpr std::size_t kPackedPixels = std::size_t{kPackedWidth} * kPackedHeight;
 
-// --- Contrôles des entrées ---
+// --- Input checks ---
 
-// Flot 1 × 4 et masque 1 × 1 de même taille, fenêtre non vide incluse dans leurs plans.
-// Sans tenseur de sortie, le warp écrit dans le slot de l'anneau, de la taille des images.
+// 1 × 4 flow and 1 × 1 mask of the same size, a non-empty window included in their planes. Without an output
+// tensor, the warp writes into the ring's slot, of the images' size.
 bool ring_fits(const RingTarget* ring, const Tensor& a) {
   return ring != nullptr && ring->slot != nullptr && ring->slot->width == width_of(a) &&
          ring->slot->height == height_of(a);
 }
 
-// Images a et b, et la sortie (un tenseur, ou le slot de l'anneau), RGB FP16 de même taille ; un instant de
-// ]0, 1[.
+// Images a and b, and the output (a tensor, or the ring's slot), RGB FP16 of the same size; an instant in ]0,
+// 1[.
 std::expected<void, Refusal> check_warp_target(const Tensor& a, const Tensor& b, const Tensor* out,
                                                const RingTarget* ring, float t) {
   if (!fp16_planes(a, 3) || a.shape.dims != b.shape.dims || b.type != TensorType::F16 || b.handle == 0 ||
@@ -69,7 +69,7 @@ std::expected<void, Refusal> check_motion(const Motion& motion) {
   return {};
 }
 
-// Le mouvement de la paire précédente, s'il y en a un : mêmes plans et même fenêtre que motion.
+// The previous pair's motion, if there is one: same planes and same window as motion.
 std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* previous) {
   if (previous == nullptr) return {};
   if (auto ok = check_motion(*previous); !ok) return ok;
@@ -83,7 +83,7 @@ std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* 
 
 }  // namespace
 
-// --- Les quatre entrées du warp ---
+// --- The four inputs of the warp ---
 
 std::expected<void, Refusal> CudaBackend::warp_blend(const Tensor& a, const Tensor& b, const Motion& motion,
                                                      float t, const Tensor& out) {
@@ -122,7 +122,7 @@ void CudaBackend::invalidate_warp_pack(std::span<const std::uintptr_t> writes) {
   }
 }
 
-// --- RVB intercalé (×3 et plus) ---
+// --- Interleaved RGB (×3 and above) ---
 
 std::expected<bool, Refusal> CudaBackend::alloc_warp_pack() {
   if (warp_rgb_memory_ != nullptr) return true;
@@ -183,7 +183,7 @@ std::expected<bool, Refusal> CudaBackend::pack_warp_sources(const Tensor& a, con
   return true;
 }
 
-// --- Le warp ---
+// --- The warp ---
 
 std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                                const Poses& poses, float t, const Target& target) {
@@ -215,8 +215,8 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
                          poses.previous != nullptr ? poses.previous->flow.handle : std::uintptr_t{0}};
   const std::array writes{out != nullptr ? out->handle : 0};
   if (auto ok = order(reads, std::span(writes).first(out != nullptr ? 1 : 0)); !ok) return ok;
-  // Le mouvement d'ensemble lit a et b en plans FP16 : avant que pack_warp_sources ne les remplace par le
-  // rangement RVB intercalé, qu'il lirait comme des plans (luminance fausse, décalage arbitraire).
+  // Global motion reads a and b as FP16 planes: before pack_warp_sources replaces them with the interleaved
+  // RGB layout, which it would read as planes (wrong luminance, arbitrary offset).
   if (motion.pan_lock && !poses.keep) {
     if (auto ok = estimate_pan(a, b, params); !ok) return ok;
   }
@@ -229,9 +229,9 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
   });
 }
 
-// pan_global ne dépend que de a et b (pan_time n'entre qu'au warp) : sous KIRARI_AB_WARP_PAN_ONCE,
-// l'estimation de la paire sert à tous ses warps tant qu'aucune des deux images n'est réécrite. Même noyau,
-// mêmes entrées, même réduction en mémoire partagée : la même estimation.
+// pan_global only depends on a and b (pan_time only enters at the warp): under KIRARI_AB_WARP_PAN_ONCE, the
+// pair's estimate serves all its warps as long as neither image is rewritten. Same kernel, same inputs, same
+// reduction in shared memory: the same estimate.
 std::expected<void, Refusal> CudaBackend::estimate_pan(const Tensor& a, const Tensor& b,
                                                        WarpBlendParams& params) {
   if (pan_estimate_ == nullptr) {
@@ -279,7 +279,7 @@ std::expected<void, Refusal> CudaBackend::launch_warp(const WarpBlendParams& bas
   return cuda_check(launch_warp_blend(params, stream_), "warp_blend<<<>>>");
 }
 
-// --- Le mouvement le plus grand ---
+// --- The largest motion ---
 
 std::expected<float, Refusal> CudaBackend::flow_max_now(const Motion& motion) {
   return flow_max_start(motion).and_then([&](std::uint64_t ticket) { return flow_max_take(ticket); });
@@ -322,7 +322,7 @@ std::expected<float, Refusal> CudaBackend::flow_max_take(std::uint64_t ticket) {
   FlowRead& slot = flow_reads_[ticket % flow_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket)
     return refuse(RefusalCode::SequenceOrder, std::format("flow_max_take : ticket {} périmé", ticket));
-  // Attente hôte voulue : relancer RIFE aux autres instants dépend de ce maximum.
+  // Intended host wait: relaunching RIFE at the other instants depends on this maximum.
   if (auto ok = wait_event(slot.done); !ok) return std::unexpected(std::move(ok.error()));
   slot.ticket = 0;
   return kernels::flow_percentile(slot.host, slot.points);

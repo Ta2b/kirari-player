@@ -1,5 +1,4 @@
-// Sections : Moteur ; Tuiles qui bougent.
-//
+// Sections: Engine; Moving tiles.
 #include "gpu/nvidia/nets/span/engine.h"
 
 #include <algorithm>
@@ -23,12 +22,12 @@
 #include "gpu/span_fp8/package.h"
 #include "kernels/ref/half.h"
 
-// --- Moteur ---
+// --- Engine ---
 
 namespace kirari::gpu::cuda {
 namespace {
 
-// Libère les tampons d'essai quoi qu'il arrive.
+// Frees the check buffers whatever happens.
 struct Scratch {
   void* input = nullptr;
   void* output = nullptr;
@@ -43,8 +42,8 @@ struct Scratch {
   }
 };
 
-// Une image de zéros par les noyaux, sur un flux à part, et un coup d'œil à la sortie : finie, ou le
-// chargement est refusé et le lecteur passe à la variante de SPAN suivante (load_span, chain_setup.cpp).
+// An image of zeros through the kernels, on a separate stream, and a glance at the output: finite, or the
+// loading is refused and the player moves to the next SPAN variant (load_span, chain_setup.cpp).
 std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) {
   const std::size_t in_bytes =
       std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width) * 2;
@@ -67,10 +66,8 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
   if (std::string why; !net.launch(scratch.stream, scratch.input, scratch.output, why))
     return refuse(RefusalCode::VendorCallFailed, "SPAN : essai au chargement : " + why);
   if (cudaError_t e = cudaStreamSynchronize(scratch.stream); e != cudaSuccess) return failed(e, "exécution");
-  // La dernière ligne de la sortie : 0xFFFF (NaN) tant que rien n'y a écrit, des demi-flottants finis
-  // ensuite.
-  // Bornée à la moitié de la sortie : une petite image (moins de 342 pixels) en a moins de 8 192 octets
-  // (A02-04).
+  // The last row of the output: 0xFFFF (NaN) as long as nothing wrote there, finite halves afterwards.
+  // Bounded to half the output: a small image (fewer than 342 pixels) has fewer than 8,192 bytes of it.
   const std::size_t probe_count = std::min<std::size_t>(4096, out_bytes / 4);
   std::vector<std::uint16_t> probe(probe_count);
   if (cudaError_t e = cudaMemcpy(
@@ -85,7 +82,7 @@ std::expected<void, Refusal> smoke_test(SpanFp8Net& net, int height, int width) 
 }
 
 constexpr double kKernelTrialDb = 50.0;
-// CRC du paquet FP16 dérivé de 2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.
+// CRC of the FP16 package derived from 2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.
 constexpr std::uint32_t kPerformanceFp16Crc = 0x30469c4eU;
 constexpr std::uint32_t kPerformanceSharp1Fp16Crc = 0x29ac8c66U;
 
@@ -100,7 +97,7 @@ struct KernelTrial {
   bool same_bits = false;
 };
 
-// Trois motifs dans la même image : contours tramés, couleurs saturées et détails des ombres.
+// Three patterns in the same image: dithered edges, saturated colours and shadow details.
 std::vector<std::uint16_t> trial_image(int height, int width) {
   constexpr int kTile = 64;
   constexpr auto kTileSize = static_cast<std::size_t>(kTile);
@@ -127,7 +124,7 @@ std::vector<std::uint16_t> trial_image(int height, int width) {
   return image;
 }
 
-// Trois petites bandes couvrent la largeur complète, les trois canaux et les deux bords verticaux.
+// Three small bands cover the full width, the three channels and the two vertical borders.
 std::expected<std::vector<std::uint16_t>, Refusal> trial_bands(const void* output, int h, int w,
                                                                std::string_view label) {
   const int rows = std::min(16, h);
@@ -164,8 +161,8 @@ double trial_db(const std::vector<std::uint16_t>& reference, const std::vector<s
   return worst;
 }
 
-// Le C48 Performance amplifie les erreurs d'arrondi près des couleurs saturées. Comparer les deux
-// accumulations f16 entre elles mesure leur désaccord, pas leur écart au calcul avec sommes f32.
+// The C48 Performance amplifies rounding errors near saturated colours. Comparing the two f16 accumulations
+// with each other measures their disagreement, not their distance from the computation with f32 sums.
 std::optional<double> precision_gain(std::span<const std::uint16_t> fp32,
                                      std::span<const std::uint16_t> direct,
                                      std::span<const std::uint16_t> winograd) {
@@ -298,8 +295,8 @@ std::expected<KernelTrial, Refusal> compare_kernels(SpanFp8Net& reference, SpanF
                      .same_bits = *want == *got};
 }
 
-// L'essai de zéros, puis le jugement contre le calcul du processeur (span_fp8_check.h) : les noyaux
-// tournent aussi sur des architectures où personne ne les a vus.
+// The zero check, then the judgement against the processor's computation (span_fp8_check.h): the kernels also
+// run on architectures where nobody has seen them.
 std::expected<std::optional<double>, Refusal> try_kernels(SpanFp8Net& net, const span_fp8::Package& package,
                                                           int height, int width) {
   if (auto ok = smoke_test(net, height, width); !ok) return std::unexpected(std::move(ok.error()));
@@ -341,8 +338,8 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
     const std::shared_ptr<SharedActivations>& shared, bool vertical_winograd, bool sharp1_winograd) {
   auto bytes = read_span_fp8_package(package);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  // Une préparation de fond a pu réécrire le paquet depuis la construction : des poids qu'aucun reçu ne
-  // couvre à cette taille ne se chargent pas sous l'ancienne clé, la chaîne refait la recherche (B02-06).
+  // A background preparation may have rewritten the package since the build: weights that no receipt covers
+  // at this size do not load under the old key, the chain redoes the search.
   if (span_fp8::crc32(*bytes) != crc)
     return refuse(RefusalCode::GraphInvalid, "SPAN : paquet réécrit depuis sa construction");
   auto parsed = span_fp8::parse(*bytes);
@@ -374,13 +371,13 @@ std::expected<std::unique_ptr<SpanFp8Engine>, Refusal> SpanFp8Engine::load(
   bool allocation_refused = false;
   auto placed = engine->place_for_load(*parsed, weights, shared, vertical_winograd, allocation_refused);
   if (placed) return engine;
-  // La bande de 32 et son halo tiennent dans 64 lignes pour 2 à 8 blocs.
+  // The band of 32 and its halo fit in 64 rows for 2 to 8 blocks.
   if (!allocation_refused || parsed->real_channels != 64 || weights.sums != SpanNativeSums::F16 ||
       height / 2 <= 64)
     return std::unexpected(std::move(placed.error()));
 
   const auto full_bytes = engine->net_->workspace_bytes();
-  engine->net_.reset();  // ne pas garder deux jeux de poids en mémoire sous pression
+  engine->net_.reset();  // do not keep two sets of weights in memory under pressure
   weights.band = 32;
   weights.compact_workspace = true;
   engine->net_ = SpanFp8Net::create(weights, height, width, status, why);
@@ -422,8 +419,8 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
     if (compared.error().code == RefusalCode::DeviceLost) return std::unexpected(std::move(compared.error()));
     return reject(compared.error().detail);
   }
-  // Le choix ne dépend pas du chronomètre : sur Ada en 1080p, Winograd vertical est retenu dès qu'il passe
-  // la parité, pour que l'image ne change pas d'un lancement à l'autre (ADR 0017). Le temps reste au journal.
+  // The choice does not depend on the timer: on Ada at 1080p, vertical Winograd is kept as soon as it passes
+  // parity, so that the image does not change from one launch to the next. The time stays in the log.
   auto result = std::format("{:.2f} ms contre {:.2f} ms, parité {:.1f} dB", compared->native_ms,
                             compared->reference_ms, compared->db);
   if (compared->fp32_gain_db)
@@ -508,7 +505,7 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
     return ok;
   };
   if (shared->bytes() < need) {
-    // Essayer sur une zone privée avant d'agrandir la zone de toute la voie (B02-05).
+    // Try on a private zone before enlarging the whole lane's zone.
     void* own = nullptr;
     if (cudaError_t e = cudaMalloc(&own, static_cast<std::size_t>(need)); e != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
@@ -520,13 +517,13 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
     std::unique_ptr<void, void (*)(void*)> temporary(own,
                                                      [](void* ptr) { cuda_warn(cudaFree(ptr), "cudaFree"); });
     auto tried = validate_nets(package, weights, own, vertical_winograd);
-    temporary.reset();  // libérer la zone d'essai avant d'agrandir l'arène partagée
+    temporary.reset();  // free the check zone before enlarging the shared arena
     if (!tried) return tried;
     return bind_shared();
   }
   if (auto ok = bind_shared(); !ok) return ok;
-  // Les voies finissent avant l'essai sur son flux privé. Signaler l'usage de la zone aux moteurs qui
-  // y gardent des données entre deux images, dont DistilDRBA (A02-03).
+  // The lanes finish before the check on its private stream. Signal the use of the zone to the engines that
+  // keep data there between two frames, including DistilDRBA.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     return refuse(
@@ -539,9 +536,9 @@ std::expected<void, Refusal> SpanFp8Engine::place_for_load(const span_fp8::Packa
 
 std::expected<void, Refusal> SpanFp8Engine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   if (auto ok = zone->reserve(net_->workspace_bytes()); !ok) return ok;
-  // Une zone agrandie (generation change) ou une autre voie : les paramètres des noyaux portent des adresses.
+  // An enlarged zone (generation change) or another lane: the kernels' parameters carry addresses.
   if (zone != zone_ || zone->generation() != generation_) {
-    drop_graphs();  // les graphes portent les adresses de l'ancienne zone
+    drop_graphs();  // the graphs carry the old zone's addresses
     net_->bind(zone->data());
     zone_ = zone;
     generation_ = zone->generation();
@@ -562,11 +559,11 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
                                                          const std::shared_ptr<SharedActivations>& arena,
                                                          std::span<const Tensor> inputs,
                                                          std::span<const Tensor> outputs, bool ring) {
-  end_tiles();  // un appel d'avant arrêté entre le corps et la queue ne laisse pas ses masques
+  end_tiles();  // an earlier call stopped between the body and the tail does not leave its masks
   tiles_on_ = false;
   const bool surface_only = ring && outputs.empty();
-  // Par tuiles, il faut la sortie d'avant dans le tenseur : la surface seule calcule l'image entière. Avec le
-  // tenseur et l'emplacement, la queue écrit ses tuiles dans les deux, enqueue_tail copie le reste.
+  // By tiles, the previous output is needed in the tensor: the surface alone computes the whole image. With
+  // the tensor and the slot, the tail writes its tiles into both, enqueue_tail copies the rest.
   if (surface_only) tile_job_.reset();
   if (inputs.size() != 1 || (!surface_only && outputs.size() != 1))
     return refuse(RefusalCode::ShapeInvalid, "SPAN : une entrée et une sortie attendues");
@@ -577,16 +574,16 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_body(cudaStream_t stream,
     return refuse(RefusalCode::ShapeInvalid, "SPAN : sortie de forme ou de type différents du moteur");
   if (!arena) return refuse(RefusalCode::GraphInvalid, "SPAN : zone d'activation absente");
   if (auto ok = use_zone(arena); !ok) return ok;
-  arena->used(this, net_->workspace_bytes());  // le bas de la zone, comme un moteur entier (C03-01)
-  // NOLINTBEGIN(performance-no-int-to-ptr) : un tenseur porte son adresse CUDA en entier
+  arena->used(this, net_->workspace_bytes());  // the bottom of the zone, like a whole engine
+  // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   const void* source = reinterpret_cast<const void*>(in.handle + in.offset);
   // NOLINTEND(performance-no-int-to-ptr)
   auto tiled = surface_only ? std::expected<bool, Refusal>{false}
                             : start_tiles(stream, outputs[0].handle + outputs[0].offset);
   if (!tiled) return std::unexpected(std::move(tiled.error()));
   tiles_on_ = *tiled;
-  // Le contenu du masque vient d'être enfilé sur stream, avant le corps. Le graphe masqué
-  // pointe toujours vers le même masque d'appareil et lit son nouveau contenu à chaque rejeu.
+  // The mask's content has just been queued on stream, before the body. The masked graph always points to the
+  // same device mask and reads its new content at each replay.
   auto ok = body(stream, source, *tiled);
   if (!ok && *tiled) end_tiles();
   return ok;
@@ -596,13 +593,13 @@ std::expected<void, Refusal> SpanFp8Engine::enqueue_tail(cudaStream_t stream, st
                                                          const SpanFp8Ring& ring) {
   if (outputs.size() != 1 && !(outputs.empty() && ring.surface.object != 0))
     return refuse(RefusalCode::ShapeInvalid, "SPAN : une sortie attendue");
-  // NOLINTNEXTLINE(performance-no-int-to-ptr) : un tenseur porte son adresse CUDA en entier
+  // NOLINTNEXTLINE(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
   void* target = outputs.empty() ? nullptr : reinterpret_cast<void*>(outputs[0].handle + outputs[0].offset);
   std::string why;
   const bool launched = net_->launch_tail(stream, target, ring, why);
-  // Par tuiles vers un emplacement : la queue n'y a écrit que ses tuiles ; le reste vient de la sortie, qui
-  // tient l'image d'avant hors de ces tuiles (start_tiles). Même code que write_rgba16 : l'emplacement est
-  // celui d'une copie entière, au bit près.
+  // By tiles to a slot: the tail only wrote its tiles there; the rest comes from the output, which holds the
+  // previous image outside these tiles (start_tiles). Same code as write_rgba16: the slot is that of a whole
+  // copy, to the bit.
   cudaError_t copied = cudaSuccess;
   if (launched && tiles_on_ && target != nullptr && ring.surface.object != 0) {
     const kernels::SpanTileGrid grid = span_tile_grid();
@@ -630,11 +627,11 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
   BodyGraphs& graphs = tiled ? tiled_graphs_ : full_graphs_;
   const GraphBook<std::uintptr_t>::Pick pick = graphs.book.next(reinterpret_cast<std::uintptr_t>(source));
   if (pick.step == GraphStep::Direct || pick.step == GraphStep::Overflow || pick.step == GraphStep::Warm)
-    return direct();  // Warm : le premier lancement d'une adresse, hors capture
+    return direct();  // Warm: the first launch of an address, outside capture
   if (graphs.execs.size() <= pick.index) graphs.execs.resize(pick.index + 1, nullptr);
   cudaGraphExec_t& exec = graphs.execs[pick.index];
   if (pick.step == GraphStep::Capture) {
-    // Un emplacement repris par un autre jeu d'adresses (registre plein, GraphBook) garde l'ancien graphe.
+    // A slot taken over by another set of addresses (full registry, GraphBook) keeps the old graph.
     if (exec != nullptr) {
       cudaGraphExecDestroy(exec);
       exec = nullptr;
@@ -645,7 +642,7 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
     cudaError_t error = cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal);
     if (error == cudaSuccess) {
       queued = net_->launch_body(stream, source, why);
-      error = cudaStreamEndCapture(stream, &captured);  // termine aussi une capture invalidée
+      error = cudaStreamEndCapture(stream, &captured);  // also ends an invalidated capture
     }
     if (error == cudaSuccess && queued && captured != nullptr)
       error = cudaGraphInstantiate(&exec, captured, 0);
@@ -654,16 +651,16 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
     graphs.book.captured(
         ok, !queued ? why : std::string(error != cudaSuccess ? cudaGetErrorString(error) : "graphe vide"));
     if (!ok) {
-      // Capture refusée : rien n'a tourné (la capture enregistre sans exécuter), le lancement direct fait le
-      // travail.
+      // Capture refused: nothing ran (the capture records without executing), the direct launch does the
+      // work.
       exec = nullptr;
       if (const cudaError_t lost = clear_error(); lost != cudaSuccess)
         return std::unexpected(lost_refusal(lost, "SPAN : capture du graphe"));
       return direct();
     }
   }
-  // Rejeu. Refusé sans erreur collante : graphe détruit, lancement direct, recapture au passage suivant
-  // (après GraphBook::kMaxLaunchFailures refus, graphes coupés) ; une erreur collante : contexte perdu.
+  // Replay. Refused without a sticky error: graph destroyed, direct launch, recapture at the next pass (after
+  // GraphBook::kMaxLaunchFailures refusals, graphs turned off); a sticky error: lost context.
   const cudaError_t launched = cudaGraphLaunch(exec, stream);
   if (launched == cudaSuccess) return {};
   if (sticky(launched)) return std::unexpected(cuda_refusal(launched, "SPAN : cudaGraphLaunch"));
@@ -677,12 +674,12 @@ std::expected<void, Refusal> SpanFp8Engine::body(cudaStream_t stream, const void
 
 }  // namespace kirari::gpu::cuda
 
-// --- Tuiles qui bougent ---
+// --- Moving tiles ---
 
-// Les tuiles qui bougent du SPAN FP16 natif (kernels/spec/span_tiles.h, nets/span/engine.h) : la demande du
-// lecteur, le décalage de la sortie d'avant et l'envoi des masques de chaque couche puis du cœur. Les masques
-// passent par une mémoire hôte épinglée tournante : la copie lit l'hôte quand le flux y arrive, un
-// emplacement n'est réécrit qu'une fois sa copie faite (son événement).
+// The moving tiles of the native FP16 SPAN (kernels/spec/span_tiles.h, nets/span/engine.h): the player's
+// request, the shift of the previous output and the upload of the masks of each layer then of the core. The
+// masks go through a rotating pinned host memory: the copy reads the host when the stream gets there, a slot
+// is only rewritten once its copy is done (its event).
 
 namespace kirari::gpu::cuda {
 
@@ -700,7 +697,7 @@ bool SpanFp8Engine::next_span_tiles(std::span<const std::uint8_t> core, int shif
   if ((shift_x != 0 || shift_y != 0) && previous == nullptr) return false;
   if (previous != nullptr && (previous->type != TensorType::F16 || !(previous->shape == output_)))
     return false;
-  // Appelé par le lecteur sans le filet du backend (guarded_backend.h) : rien ne sort du module.
+  // Called by the player without the backend's safety net (guarded_backend.h): nothing leaves the module.
   try {
     tile_job_ = TileJob{.core = std::vector<std::uint8_t>(core.begin(), core.end()),
                         .shift_x = shift_x,
@@ -719,7 +716,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
   std::optional<TileJob> job = std::exchange(tile_job_, std::nullopt);
   if (!job) return false;
   const kernels::SpanTileGrid grid = span_tile_grid();
-  // La sortie d'avant dans la sortie même : rien à copier, mais pas de décalage possible sur place.
+  // The previous output in the output itself: nothing to copy, but no shift possible in place.
   const bool in_place = job->previous == 0 || job->previous == output;
   if (in_place && (job->shift_x != 0 || job->shift_y != 0)) return false;
   const auto failed = [](cudaError_t error, const char* step) {
@@ -727,7 +724,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
   };
   if (tile_masks_ == nullptr && !allocate_tiles()) return false;
   if (!in_place) {
-    // NOLINTBEGIN(performance-no-int-to-ptr) : un tenseur porte son adresse CUDA en entier
+    // NOLINTBEGIN(performance-no-int-to-ptr): a tensor carries its CUDA address as an integer
     const void* from = reinterpret_cast<const void*>(job->previous);
     void* to = reinterpret_cast<void*>(output);
     // NOLINTEND(performance-no-int-to-ptr)
@@ -743,7 +740,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
     }
   }
   if (job->core != uploaded_core_) {
-    // Les appels du même moteur sont ordonnés entre voies, y compris l'envoi et la lecture des masques.
+    // The calls of the same engine are ordered between lanes, including the upload and the read of the masks.
     const std::size_t slot = static_cast<std::size_t>(tile_stage_);
     if (cudaError_t e = cudaEventSynchronize(tile_sent_[slot]); e != cudaSuccess)
       return failed(e, "attente d'un envoi de masques");
@@ -757,7 +754,7 @@ std::expected<bool, Refusal> SpanFp8Engine::start_tiles(cudaStream_t stream, std
         e != cudaSuccess)
       return failed(e, "envoi des masques");
     if (cudaError_t e = cudaEventRecord(tile_sent_[slot], stream); e != cudaSuccess) {
-      // La copie a pu démarrer sans événement : attendre avant de réutiliser le tampon épinglé.
+      // The copy may have started without an event: wait before reusing the pinned buffer.
       static_cast<void>(cudaStreamSynchronize(stream));
       return failed(e, "cudaEventRecord");
     }

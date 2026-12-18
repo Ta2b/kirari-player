@@ -1,11 +1,10 @@
-// La dernière couche du dernier bloc du RIFE natif, fin comprise (nets/rife/plan.h, pick_finish). Cette
-// couche, la transposée 4 × 4 de pas 2, écrivait Y (52 canaux, 56 rangés, à la moitié de la pleine
-// résolution : 58 Mo en 1920 × 1088), dont la fin (fused_finish) ne relisait que les 20 premiers : le flot
-// du bloc et son masque, en quatre parités. Ici la couche ne calcule que sa première tuile de 32 canaux et
-// fait la fin dans son épilogue, depuis la mémoire partagée où stage l'a rangée : les sommes de conv_kernel
-// (même tuile, même ordre), le même arrondi FP16 qu'à l'écriture de Y, puis les fonctions de la fin
-// (nets/rife/fused.cuh). La sortie est donc celle de la couche suivie de fused_finish, au bit près ; Y n'est
-// pas écrit.
+// The last layer of the last block of the native RIFE, end included (nets/rife/plan.h, pick_finish). This
+// layer, the 4 × 4 stride-2 transpose, used to write Y (52 channels, 56 stored, at half the full resolution:
+// 58 MB at 1920 × 1088), of which the end (fused_finish) only read back the first 20: the block's flow and
+// its mask, in four parities. Here the layer only computes its first tile of 32 channels and does the end in
+// its epilogue, from the shared memory where stage put it: the sums of conv_kernel (same tile, same order),
+// the same FP16 rounding as when Y was written, then the end's functions (nets/rife/fused.cuh). The output is
+// therefore that of the layer followed by fused_finish, to the bit; Y is not written.
 #include <cstddef>
 
 #include "gpu/nvidia/nets/rife/fused.cuh"
@@ -14,15 +13,15 @@
 namespace kirari::gpu::cuda::rife_native {
 namespace {
 
-constexpr int kCT = 32;  // pas des poids pour la première tuile de Y
+constexpr int kCT = 32;  // weight stride for the first tile of Y
 constexpr int kUsedChannels = 20;
 constexpr int kHeadFragments = (kUsedChannels + 7) / 8;
 constexpr int kHeadPitch = 8 * kHeadFragments;
 
-// La fin sur la tuile de sortie (o : la mémoire partagée au pas Pitch). Le pixel (y, x) de la
-// grille, à la phase (py, px), est le pixel (2y + py, 2x + px) de Y ; son canal 4c + 2a + b est le canal c de
-// Z au point pleine résolution (2(2y + py) + a, 2(2x + px) + b). Un fil par point ; deux fils voisins font
-// deux points voisins d'une ligne.
+// The end on the output tile (o: shared memory at stride Pitch). Pixel (y, x) of the grid, at phase (py, px),
+// is pixel (2y + py, 2x + px) of Y; its channel 4c + 2a + b is channel c of Z at the full-resolution point
+// (2(2y + py) + a, 2(2x + px) + b). One thread per point; two neighbouring threads do two neighbouring points
+// of a row.
 template <int Rows, int Pitch = kCT + 8>
 __device__ __forceinline__ void finish_tile(const __half* o, const Params& p, const FusedFinishParams& f,
                                             int ty0, int tx0, int phase) {
@@ -47,8 +46,8 @@ __device__ __forceinline__ void finish_tile(const __half* o, const Params& p, co
   }
 }
 
-// La couche : la phase blockIdx.z, sa première tuile de kCT canaux (poids rangés pour kCT, p.tiles tuiles
-// par phase), K entier.
+// The layer: phase blockIdx.z, its first tile of kCT channels (weights packed for kCT, p.tiles tiles per
+// phase), whole K.
 template <int Kc, int Rows, Acc A>
 __global__ void __launch_bounds__(kThreads, 2) finish_conv_kernel(Params p, FusedFinishParams f) {
   extern __shared__ __align__(16) unsigned char smem_raw[];
@@ -58,7 +57,7 @@ __global__ void __launch_bounds__(kThreads, 2) finish_conv_kernel(Params p, Fuse
   const int phase = static_cast<int>(blockIdx.z);
   Frag<A> acc[Rows * 2][kCT / 8];
   conv_sums<Kc, kCT, 2, 1, Rows, In::kNhwc, A, false>(acc, s, p, ty0, tx0, phase * p.tiles, 0, warp, lane);
-  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: shared memory receives the output
   stage<kCT, Rows, A>(acc, s, p.bias + static_cast<long>(phase) * p.tiles * kCT, warp, lane);
   __syncthreads();
   finish_tile<Rows>(s, p, f, ty0, tx0, phase);
@@ -77,7 +76,7 @@ FinishLaunch by_slice(int kc) {
   return nullptr;
 }
 
-// Seulement 24 canaux, dont les 20 lus par le warp final.
+// Only 24 channels, of which the 20 read by the final warp.
 template <Acc A>
 __device__ __forceinline__ void stage_head(const Frag<A> (&acc)[2][kHeadFragments], __half* output,
                                            const float* bias, int warp, int lane) {
@@ -98,7 +97,7 @@ __device__ __forceinline__ void stage_head(const Frag<A> (&acc)[2][kHeadFragment
   }
 }
 
-// Les quatre phases partagent l'entrée, gardée en mémoire partagée jusqu'à la dernière phase.
+// The four phases share the input, kept in shared memory until the last phase.
 template <Acc A>
 __global__ void __launch_bounds__(kThreads, 2) finish_four(Params p, FusedFinishParams f) {
   constexpr int kK = 32, kLd = kK + 8;
@@ -143,7 +142,7 @@ __global__ void __launch_bounds__(kThreads, 2) finish_four(Params p, FusedFinish
         }
       }
     }
-    if (phase != 0) __syncthreads();  // la fin précédente a fini de lire output
+    if (phase != 0) __syncthreads();  // the previous end has finished reading output
     stage_head(acc, output, p.bias + static_cast<long>(z) * kCT, warp, lane);
     __syncthreads();
     finish_tile<1, kHeadPitch>(output, p, f, y, x, phase);
@@ -172,7 +171,7 @@ FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases) {
     case ConvSums::kF32:
       return rows == 2 ? by_slice<2, Acc::kF32>(kc) : nullptr;
     case ConvSums::kMixed:
-      return nullptr;  // jamais une tête
+      return nullptr;  // never a head
   }
   return nullptr;
 }

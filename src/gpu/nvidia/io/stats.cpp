@@ -1,7 +1,7 @@
-// L'analyse d'une image pour le grade (gpu/kernel_ops.h, frame_stats_start) dans le backend
-// CUDA : le noyau frame_stats (io/stats_kernels.h) sur la voie courante, ses comptes copiés dans une
-// mémoire hôte épinglée, puis tirés en mesures par kernels/ref/frame_stats.h quand l'événement de la
-// copie est passé ; la relecture n'attend jamais.
+// The analysis of a frame for the grade (gpu/kernel_ops.h, frame_stats_start) in the CUDA backend: the
+// frame_stats kernel (io/stats_kernels.h) on the current lane, its counts copied into pinned host memory,
+// then turned into measurements by kernels/ref/frame_stats.h once the copy's event has passed; the readback
+// never waits.
 #include <cstring>
 #include <format>
 #include <string>
@@ -29,7 +29,7 @@ std::expected<std::uint64_t, Refusal> CudaBackend::frame_stats_start(const Tenso
   const std::uint64_t ticket = stats_tickets_ + 1;
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
   std::expected<void, Refusal> ready = bind();
-  // Le tampon d'appareil garde aussi la mémoire de travail du noyau ; seuls les comptes reviennent.
+  // The device buffer also holds the kernel's working memory; only the counts come back.
   if (ready) ready = reserve_readback(slot, frame_stats_device_bytes());
   if (ready) ready = order({rgb.handle}, {reinterpret_cast<std::uintptr_t>(slot.device)});
   if (ready) {
@@ -61,7 +61,7 @@ std::expected<std::optional<kernels::FrameStats>, Refusal> CudaBackend::frame_st
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket || slot.host == nullptr)
     return refuse(RefusalCode::SequenceOrder, std::format("frame_stats_take : ticket {} périmé", ticket));
-  // Jamais d'attente : le grade prend l'analyse d'une image dès qu'elle est finie.
+  // Never a wait: the grade takes a frame's analysis as soon as it is finished.
   const cudaError_t state = cudaEventQuery(slot.done);
   if (state == cudaErrorNotReady) return std::optional<kernels::FrameStats>{};
   if (auto ok = cuda_check(state, "cudaEventQuery"); !ok) return std::unexpected(std::move(ok.error()));

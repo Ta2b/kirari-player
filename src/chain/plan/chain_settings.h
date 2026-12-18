@@ -18,7 +18,7 @@
 
 namespace kirari::app::play {
 
-// --- Choix ---
+// --- Choices ---
 
 // Downscaling filter before SPAN (merged at ingestion, in source codes): the one of the profiles
 // (core/profile.h), same names in play.toml and user.toml.

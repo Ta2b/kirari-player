@@ -21,7 +21,7 @@ inline constexpr int kTierCount = 5;
 
 struct TierRule {
   GpuVendor vendor = GpuVendor::Other;
-  std::vector<std::string> contains;  // en minuscules, toutes requises
+  std::vector<std::string> contains;  // lower case, all required
   Tier tier = Tier::Normal;
   bool integrated = false;
 };

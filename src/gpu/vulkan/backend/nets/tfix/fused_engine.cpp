@@ -216,7 +216,7 @@ BufferView TfixFusedEngine::zone(std::size_t offset, std::int64_t elements) cons
           .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
-// --- Encodeur ---
+// --- Encoder ---
 
 std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queue, const BufferView& rgb,
                                                               const BufferView& packed) {

@@ -59,7 +59,7 @@ std::vector<std::string_view> split_lines(std::string_view text) {
   return lines;
 }
 
-// --- Horodatages ---
+// --- Timestamps ---
 
 // Between min_digits and max_digits decimal digits, consumed at the head of s.
 std::optional<int> take_number(std::string_view& s, std::size_t min_digits, std::size_t max_digits) {

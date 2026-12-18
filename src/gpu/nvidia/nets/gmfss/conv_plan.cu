@@ -1,7 +1,7 @@
-// La planification des réseaux natifs de GMFSS (nets/gmfss/plan.cuh) : les tenseurs placés par durée de vie,
-// puis chaque convolution rangée (cn::Dense, les poids de chaque tuile par cn::packed_weights) et posée à sa
-// forme fixe pour les sommes f16, mixtes et f32 (nets/gmfss/conv_shape.cu). Une convolution de même noyau et
-// de même géométrie qu'une autre déjà posée (les blocs d'une ligne du GridNet) en reprend les formes.
+// The planning of GMFSS's native networks (nets/gmfss/plan.cuh): the tensors placed by lifetime, then each
+// convolution packed (cn::Dense, the weights of each tile by cn::packed_weights) and set to its fixed shape
+// for f16, mixed and f32 sums (nets/gmfss/conv_shape.cu). A convolution with the same kernel and the same
+// geometry as another already set (the blocks of a GridNet row) takes over its shapes.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -26,16 +26,16 @@ Kind kind_of(const onnx::GmfssGridStep& step, bool image) {
   return step.conv.stride == 2 ? Kind::kHalf : Kind::kSame;
 }
 
-// Le poids (o, prise, c) d'une convolution, zéro dans le rembourrage des canaux.
+// Weight (o, tap, c) of a convolution, zero in the channel padding.
 float weight_of(const onnx::GmfssGridConv& conv, int o, int tap, int c) {
   if (o >= conv.cout || c >= conv.cin) return 0.F;
   const int taps = conv.transposed ? 16 : 9;
   return conv.weights[(static_cast<std::size_t>(o) * taps + tap) * conv.cin + c];
 }
 
-// Les poids FP16 [phase][cout][prise][cin] et les biais [phase][cout] d'une convolution, que
-// cn::packed_weights range pour chaque tuile. Transposée : prises (ty, tx) aux décalages py - 1 + ty, poids
-// (3 - py - 2 ty, 3 - px - 2 tx). PixelShuffle : le canal c de la phase est le canal c · 4 + phase.
+// The FP16 weights [phase][cout][tap][cin] and the biases [phase][cout] of a convolution, which
+// cn::packed_weights packs for each tile. Transpose: taps (ty, tx) at offsets py - 1 + ty, weights (3 - py -
+// 2 ty, 3 - px - 2 tx). PixelShuffle: channel c of the phase is channel c · 4 + phase.
 cn::Dense dense_of(const onnx::GmfssGridStep& step, const Layer& layer) {
   const onnx::GmfssGridConv& conv = step.conv;
   cn::Dense d;
@@ -175,15 +175,15 @@ ConvNet::ConvNet(int height, int width) : height_(height), width_(width) {
 Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner) {
   const char* tail = std::getenv("KIRARI_AB_GMFSS_GRID_TAIL");  // env: banc
   Tuner plan = tuner;
-  // GridNet Union 1080p sur Ada 60 SM. Un bit désigne une couche où CT64/R1
-  // a battu CT32 avec les mêmes sommes FP32. Les autres restent en CT32.
+  // GridNet Union 1080p on a 60-SM Ada. A bit marks a layer where CT64/R1 beat CT32 with the same FP32 sums.
+  // The others stay at CT32.
   const bool ada = io.rgb >= 0 && on_ada();
   if (ada && sms_ == 60 && io.features_c8 && grid.steps.size() == 45 && height_ == 576 && width_ == 960)
     plan.fixed_large_mask = 0xbfffc17d3bcULL;
   const char* feature = std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH");  // env: banc
   if (io.image >= 0 && grid.steps.size() == 6 && sms_ == 60 && height_ == 576 && width_ == 960 && on_ada() &&
       (feature == nullptr || std::string_view(feature) != "0")) {
-    // FeatureNet Union FP32 : CT32 pour l'image, CT64 pour les cinq couches suivantes.
+    // FeatureNet Union FP32: CT32 for the image, CT64 for the next five layers.
     plan.fixed_large_mask = 0b111110;
   }
   try_tail_ = ada && width_ <= 960 && height_ >= gmfss_grid_tail::kRingRows && plan.fixed_large_mask != 0 &&
@@ -209,15 +209,15 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
       error = "convolution " + std::to_string(i) + " : " + error;
       return false;
     }
-    // Les autres couches lisent encore leur sortie au format NHWC.
+    // The other layers still read their output in NHWC format.
     layer.rgb = layer.rgb && i + 1 == grid.steps.size();
   }
   return true;
 }
 
 bool ConvNet::fp32_tail_shape(const Layer& first, const Layer& last) const {
-  // try_tail_ filtre déjà l'architecture Ada. Le producteur FP32 est qualifié sur 60 SM,
-  // le GridNet Union 576×960 et les mêmes formes que le plan fixe CT64 → RGB.
+  // try_tail_ already filters the Ada architecture. The FP32 producer is qualified on 60 SMs, the 576×960
+  // Union GridNet and the same shapes as the fixed CT64 → RGB plan.
   const auto& producer = first.shape().cfg;
   const auto& consumer = last.shape().cfg;
   return first.sums == ConvSums::kF32 && last.sums == ConvSums::kF32 && sms_ == 60 && height_ == 576 &&
@@ -282,7 +282,7 @@ bool ConvNet::run(cudaStream_t stream, void* zone, float* partial, std::span<con
       shuffle.tiles = 1;
       const bool sum_f32 = head.sums == ConvSums::kF32;
       if (layer.sums == ConvSums::kF32) {
-        // tail_ready exige ici le plan RGB FP32 K16.
+        // tail_ready requires the FP32 K16 RGB plan here.
         gmfss_grid_tail::enqueue<16, cn::Acc::kF32>(shuffle, q, stream);
       } else {
         switch (head.shape().cfg.kc) {
@@ -331,13 +331,13 @@ void ConvNet::lifetimes(const onnx::GmfssGrid& grid, const Io& io) {
   }
   for (const int id : io.written) tensors_[static_cast<std::size_t>(id)].first = -1;
   for (const int id : io.kept) tensors_[static_cast<std::size_t>(id)].last = steps;
-  // Un tenseur écrit mais jamais relu vit au moins le temps de son écriture : sinon il pourrait recouvrir
-  // l'entrée de la convolution qui l'écrit.
+  // A tensor written but never read back lives at least as long as its write: otherwise it could overlap the
+  // input of the convolution that writes it.
   for (Placed& t : tensors_) t.last = std::max(t.last, t.first);
 }
 
-// La durée de vie et la place de chaque tenseur de la zone : les plus grands d'abord, chacun au plus bas de
-// la zone sans recouvrir un tenseur déjà placé qui vit en même temps.
+// The lifetime and place of each tensor of the zone: the largest first, each as low as possible in the zone
+// without overlapping an already placed tensor that lives at the same time.
 void ConvNet::place(const onnx::GmfssGrid& grid, const Io& io) {
   tensors_.assign(grid.tensors.size(), Placed{});
   for (std::size_t i = 0; i < grid.tensors.size(); ++i) {
@@ -449,8 +449,8 @@ bool ConvNet::validate_layout(Layer& layer, std::string& error) const {
   return true;
 }
 
-// Biais, pente et poids de chaque tuile envoyés ; les formes fixes, ou reprises d'une convolution jumelle
-// (same) ; les poids des tuiles qu'aucune forme n'emploie, libérés.
+// Bias, slope and weights of each tile uploaded; the fixed shapes, or taken over from a twin convolution
+// (same); the weights of the tiles that no shape uses, freed.
 bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& layer, std::string& error) {
   const auto sent = [&](cudaError_t result) {
     if (result == cudaSuccess) return true;
@@ -489,7 +489,7 @@ bool ConvNet::build(const onnx::GmfssGridStep& step, const Tuner& tuner, Layer& 
   return true;
 }
 
-// Une convolution déjà posée de même noyau et de même géométrie, ou nulle.
+// An already set convolution with the same kernel and the same geometry, or null.
 const Layer* ConvNet::twin(const Layer& layer) const {
   for (const Layer& other : layers_) {
     if (&other == &layer) return nullptr;

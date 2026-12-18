@@ -43,7 +43,7 @@ struct HwDevice {
   const AVCodec* codec = nullptr;            // decoder that carries the hardware configuration
   AVPixelFormat format = AV_PIX_FMT_NONE;    // hardware format expected in get_format
   BufferPtr device;                          // AVHWDeviceContext
-  std::unique_ptr<CudaDecodeStream> stream;  // Cuda seulement
+  std::unique_ptr<CudaDecodeStream> stream;  // Cuda only
   bool shared = false;                       // device of DecoderOptions::devices: its images stay on the GPU
 };
 

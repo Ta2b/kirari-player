@@ -1,7 +1,6 @@
-// Le MLP fondu de GMFlow natif (nets/gmflow/net.h) : les poids de chaque couche rangés une fois en un flux
-// d'étages pour l'anneau du noyau (nets/gmflow/mlp.cuh), et chaque lancement découpé selon sa grille : la
-// couche cachée se partage entre plusieurs blocs (splits) quand les blocs de jetons ne remplissent pas la
-// carte.
+// The fused MLP of native GMFlow (nets/gmflow/net.h): the weights of each layer packed once into a stream of
+// stages for the kernel's ring (nets/gmflow/mlp.cuh), and each launch split according to its grid: the hidden
+// layer is shared between several blocks (splits) when the token blocks do not fill the card.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -27,16 +26,15 @@ static_assert(gm::kChannels == onnx::kGmflowMlpChannels && gm::kHiddenTile == on
 constexpr int kMaxSplits = 8;
 constexpr int kLastFastScaleLayer = 5;
 
-// Le noyau lit et écrit les jetons par 16 octets (cp.async, uint4) : un tampon décalé dans un espace de
-// travail partagé doit le rester.
+// The kernel reads and writes the tokens by 16 bytes (cp.async, uint4): a buffer offset in a shared workspace
+// must stay aligned.
 bool aligned16(const void* p) {
   return reinterpret_cast<std::uintptr_t>(p) % 16 == 0;
 }
 constexpr int kDefaultSmem = 48 * 1024;
 
-// Le fragment B d'une lane pour la paire de tuiles n8 [n0, n0 + 16) au pas k [k0, k0 + 16), w FP16 [n][ld]
-// (sortie n, entrée k) : b0 = (k 2t, 2t + 1) et b1 = (k 2t + 8, 2t + 9) de la sortie n0 + g, puis de la
-// sortie n0 + 8 + g.
+// A lane's B fragment for the pair of n8 tiles [n0, n0 + 16) at k step [k0, k0 + 16), w FP16 [n][ld] (output
+// n, input k): b0 = (k 2t, 2t + 1) and b1 = (k 2t + 8, 2t + 9) of output n0 + g, then of output n0 + 8 + g.
 uint4 fragment(const std::vector<__half>& w, int ld, int n0, int k0, int lane) {
   const int g = lane >> 2, t = lane & 3;
   const auto bits = [&](int n, int k) -> std::uint32_t {
@@ -58,9 +56,9 @@ std::vector<__half> to_half(const std::vector<float>& from) {
   return out;
 }
 
-// Le flux d'étages d'une couche, dans l'ordre où le noyau les prend : pour chaque tranche c de 64 canaux
-// cachés, 8 étages de W1 (pas k 2i et 2i + 1, 4 paires de tuiles, 32 lanes) puis 4 étages de W2 (pas k j de
-// la tranche, 8 paires, 32 lanes).
+// A layer's stream of stages, in the order the kernel takes them: for each slice c of 64 hidden channels, 8
+// stages of W1 (k steps 2i and 2i + 1, 4 pairs of tiles, 32 lanes) then 4 stages of W2 (k step j of the
+// slice, 8 pairs, 32 lanes).
 std::vector<uint4> stages(const GmflowMlpLayer& layer, int hidden, bool paired) {
   const std::vector<__half> w1 = to_half(layer.w1);  // [hidden][256]
   const std::vector<__half> w2 = to_half(layer.w2);  // [128][hidden]
@@ -68,7 +66,7 @@ std::vector<uint4> stages(const GmflowMlpLayer& layer, int hidden, bool paired) 
   out.reserve(static_cast<std::size_t>(hidden / gm::kHiddenTile) * gm::kChunkStages * gm::kStageVec);
   const int group = paired ? 2 : 1;
   for (int c = 0; c < hidden / gm::kHiddenTile; c += group) {
-    // Dans un groupe de deux, les étages W1 au même K sont adjacents ; W2 garde son ordre.
+    // In a group of two, the W1 stages at the same K are adjacent; W2 keeps its order.
     for (int ks = 0; ks < gm::kK1; ks += 2)
       for (int part = 0; part < group; ++part)
         for (int kl = 0; kl < 2; ++kl)
@@ -91,8 +89,8 @@ void launch(dim3 grid, cudaStream_t stream, const gm::Params& p) {
   gm::mlp_kernel<Warps, A, Paired><<<grid, gm::Block<Warps>::kThreads, smem, stream>>>(p);
 }
 
-// Le noyau du bloc demandé, réglé pour sa mémoire partagée (au-delà de 48 Ko, et la part de la mémoire
-// partagée au plus haut pour deux blocs par SM).
+// The kernel of the requested block, set up for its shared memory (beyond 48 KB, and the shared memory
+// carveout at its highest for two blocks per SM).
 template <int Warps, bool Paired = false, gm::Acc A = gm::Acc::kF32>
 cudaError_t prepare_kernel() {
   const auto kernel = gm::mlp_kernel<Warps, A, Paired>;
@@ -189,7 +187,7 @@ class Net final : public GmflowMlpNet {
         !sent(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device), error) ||
         !sent(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device), error))
       return false;
-    // Seule la forme mesurée sur Ada et dont chaque split peut grouper les tranches par deux.
+    // Only the shape measured on Ada and whose every split can group the slices by two.
     const char* ab = std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS");  // env: banc
     paired_ = major == 8 && minor == 9 && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0 &&
               (ab == nullptr || std::strcmp(ab, "0") != 0);
@@ -199,8 +197,8 @@ class Net final : public GmflowMlpNet {
       error = "MLP de GMFlow : la carte n'a pas la mémoire partagée de ce bloc";
       return false;
     }
-    // Rapide là où sa forme existe (Ada, tranches groupées par deux) ; ailleurs la forme ordinaire, sans
-    // refus.
+    // Fast where its shape exists (Ada, slices grouped by two); elsewhere the ordinary shape, without
+    // refusal.
     fast_ = fast && paired_;
     const cudaError_t prepared =
         paired_ ? prepare_kernel<4, true>() : (warps_ == 8 ? prepare_kernel<8>() : prepare_kernel<4>());
@@ -277,19 +275,19 @@ class Net final : public GmflowMlpNet {
   }
 
   long tokens_per_block() const { return static_cast<long>(warps_) * gm::kRows; }
-  // Les blocs qui tournent ensemble sur la carte.
+  // The blocks that run together on the card.
   long resident() const { return static_cast<long>(sms_) * (warps_ == 8 ? 1 : 2); }
 
-  // La couche cachée découpée en assez de parts pour remplir la carte une fois (8 au plus, une tranche par
-  // part au moins).
+  // The hidden layer split into enough shares to fill the card once (8 at most, at least one slice per
+  // share).
   int splits_for(long blocks) const {
     int s = 1;
     while (s < kMaxSplits && 2 * s <= hidden_ / gm::kHiddenTile && blocks * s < resident()) s *= 2;
     return s;
   }
 
-  // La place des parts : s > 1 seulement si blocks · s / 2 < resident, donc tokens · s < 2 · resident ·
-  // jetons par bloc ; et s ≤ 8.
+  // The number of shares: s > 1 only if blocks · s / 2 < resident, hence tokens · s < 2 · resident · tokens
+  // per block; and s ≤ 8.
   std::int64_t partial_floats() const {
     const std::int64_t most = std::min<std::int64_t>(2 * std::int64_t{resident()} * tokens_per_block(),
                                                      std::int64_t{kMaxSplits} * max_tokens_);

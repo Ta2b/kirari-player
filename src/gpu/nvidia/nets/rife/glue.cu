@@ -1,5 +1,4 @@
-// Sections : Relais de la colle ; Colle native.
-//
+// Sections: Glue relay; Native glue.
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -9,11 +8,11 @@
 #include "gpu/nvidia/nets/rife/fused.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-// --- Relais de la colle ---
+// --- Glue relay ---
 
 namespace kirari::gpu::cuda::rife_native::relay {
-// Disposition CRD pour lire les quatre composantes du flot, ou les huit attributs, avec
-// un seul chargement partagé par voisin. La transposition ne change aucun code FP16.
+// CRD layout to read the flow's four components, or the eight attributes, with a single shared load per
+// neighbour. The transposition changes no FP16 code.
 struct RelayCrd {
   const uint2* flow;
   const uint4* features;
@@ -150,28 +149,27 @@ __device__ __forceinline__ void relay_attributes(const RelayCrd& src, const warp
 
 }  // namespace kirari::gpu::cuda::rife_native::relay
 
-// --- Colle native ---
+// --- Native glue ---
 
-// La première convolution d'un bloc du RIFE natif, entrée calculée à la volée (nets/rife/plan.h,
-// pick_glue) : le dernier bloc en pleine résolution (D = 1), ou l'avant-dernier à moitié (D = 2, chaque point
-// de X la moyenne de quatre points pleine résolution, comme fused_glue). En pleine résolution, X du dernier
-// bloc pèse 64 octets par pixel (134 Mo en 1920 × 1088), 33 Mo à moitié : la colle l'écrivait, la
-// convolution le relisait. Ici chaque bloc de fils relève les Y des blocs précédents
-// (nets/rife/fused.cuh, comme la colle), calcule les canaux de X de sa tuile d'entrée en mémoire partagée par
-// les fonctions de la colle (mêmes arrondis), puis somme comme conv_kernel<16, CT, 3, 2, 1> : même tuile,
-// même ordre des sommes. X tient en deux tranches de 16 canaux, calculées l'une après l'autre. Le rembourrage
-// de chaque pixel garde le flot de la première tranche pour la seconde ; à moitié, il garde la moyenne
-// arrondie. Il faut 28 Ko de tuile et au plus 15 Ko de relèvement (des échelles d'au moins 2, que glue_layer
-// exige), deux blocs par multiprocesseur ; un seul sur Turing (64 Ko).
-// En pleine résolution, seul le flot accumulé (canaux 24 à 27) part en mémoire, groupé par pixel, pour la fin
-// (fused_finish) : chaque pixel par la tuile qui le possède. À moitié, rien : la colle du bloc suivant refait
-// son flot depuis les Y.
+// The first convolution of a block of the native RIFE, input computed on the fly (nets/rife/plan.h,
+// pick_glue): the last block at full resolution (D = 1), or the one before at half (D = 2, each point of X
+// the mean of four full-resolution points, like fused_glue). At full resolution, the last block's X weighs 64
+// bytes per pixel (134 MB at 1920 × 1088), 33 MB at half: the glue used to write it, the convolution read it
+// back. Here each block of threads gathers the Y of the previous blocks (nets/rife/fused.cuh, like the glue),
+// computes the X channels of its input tile in shared memory with the glue's functions (same roundings), then
+// sums like conv_kernel<16, CT, 3, 2, 1>: same tile, same order of the sums. X fits in two slices of 16
+// channels, computed one after the other. The padding of each pixel keeps the first slice's flow for the
+// second; at half, it keeps the rounded mean. It takes 28 KB of tile and at most 15 KB of gathering (scales
+// of at least 2, which glue_layer requires), two blocks per multiprocessor; only one on Turing (64 KB). At
+// full resolution, only the accumulated flow (channels 24 to 27) goes to memory, grouped per pixel, for the
+// end (fused_finish): each pixel by the tile that owns it. At half, nothing: the next block's glue redoes its
+// flow from the Y.
 
 namespace kirari::gpu::cuda::rife_native {
 namespace {
 
-using G = Geometry<3, 2, 1>;  // pas 2, une ligne par warp : 65 × 9 pixels d'entrée pour 32 × 4 sorties
-constexpr int kLds = 16 + 8;  // une tranche de 16 canaux
+using G = Geometry<3, 2, 1>;  // stride 2, one row per warp: 65 × 9 input pixels for 32 × 4 outputs
+constexpr int kLds = 16 + 8;  // one slice of 16 channels
 constexpr int kDirectD1Height = 1088, kDirectD1Width = 1920;
 
 __device__ __forceinline__ std::uint32_t half_bits(float lo, float hi) {
@@ -179,8 +177,8 @@ __device__ __forceinline__ std::uint32_t half_bits(float lo, float hi) {
   return *reinterpret_cast<const std::uint32_t*>(&pair);
 }
 
-// Les 16 canaux de la tranche Half de X en un point pleine résolution (x, y) : tranche 0, warps, instant,
-// masque ; tranche 1, attributs, flot × 1/d, zéros de rembourrage. fl : le flot accumulé au point.
+// The 16 channels of slice Half of X at a full-resolution point (x, y): slice 0, warps, instant, mask; slice
+// 1, attributes, flow × 1/d, padding zeros. fl: the accumulated flow at the point.
 template <int K, int Half, bool Reuse, bool Packed, bool Fixed = false, class Relay = warp::Staged>
 __device__ __forceinline__ void glue_point(const FusedGlueParams& g, const Relay (&src)[K], int x, int y,
                                            float flow_scale, float (&v)[16], float (&fl)[4],
@@ -218,7 +216,7 @@ __device__ __forceinline__ __half* flow_slot(const FusedGlueParams& params, std:
   return static_cast<__half*>(params.x) + pixel * params.x_pitch + first;
 }
 
-// À moitié, chaque pixel garde les mêmes quatre prises pleine résolution et le même ordre de somme.
+// At half, each pixel keeps the same four full-resolution taps and the same order of summation.
 template <int K, int Half, bool Reuse, bool Packed>
 __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGlueParams& g,
                                                      const warp::Staged (&src)[K], int x, int y,
@@ -248,7 +246,7 @@ __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGl
 #pragma unroll
   for (int c = 0; c < 16; ++c) v[c] = (top[c] + (v[c] + a[c])) * 0.25F;
   if constexpr (Reuse && Half == 0) {
-    // Comme Half=1 sans cache : FP16 par point, somme ((00 + 01) + (10 + 11)), puis stockage FP16.
+    // Like Half=1 without a cache: FP16 per point, sum ((00 + 01) + (10 + 11)), then FP16 storage.
 #pragma unroll
     for (int k = 0; k < 4; ++k)
       fl[k] = (top_flow[k] + (bottom_flow[k] + warp::rounded(fl[k] * 0.5F))) * 0.25F;
@@ -259,11 +257,11 @@ __device__ __forceinline__ void glue_half_resolution(__half* slot, const FusedGl
   }
 }
 
-// La tranche Half de X sur la tuile d'entrée d'origine (y0, x0), au pas kLds, colonnes paires puis impaires
-// (smem_col) ; zéros hors de X. D = 1 : le point pleine résolution lui-même ; la tranche 1 écrit aussi le
-// flot des pixels propres de la tuile dans g.x : tous sauf ceux de la première ligne
-// et de la première colonne, propres aux tuiles voisines. D = 2 : la moyenne des points (2x + tx, 2y + ty),
-// sommés dans l'ordre de warp::sum_quad (fused_glue) : ((00 + 10) + (01 + 11)) / 4.
+// Slice Half of X over the input tile of origin (y0, x0), at stride kLds, even then odd columns (smem_col);
+// zeros outside X. D = 1: the full-resolution point itself; slice 1 also writes the flow of the tile's own
+// pixels into g.x: all except those of the first row and the first column, which belong to the neighbouring
+// tiles. D = 2: the mean of points (2x + tx, 2y + ty), summed in the order of warp::sum_quad (fused_glue):
+// ((00 + 10) + (01 + 11)) / 4.
 template <int K, int D, int Half, bool Reuse, bool Packed, class Geo = G, bool Fixed = false,
           class Relay = warp::Staged>
 __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, const Relay (&src)[K], int y0,
@@ -281,7 +279,7 @@ __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, c
         float fl[4];
         glue_point<K, Half, Reuse, Packed, Fixed>(g, src, x, y, 1.F, v, fl, slot + 16);
         if constexpr (Reuse && Half == 0) {
-          // flow_at arrondit son dernier Add en FP16. Le padding est hors de la tranche lue par accumulate.
+          // flow_at rounds its last Add to FP16. The padding is outside the slice accumulate reads.
           *reinterpret_cast<uint2*>(slot + 16) = make_uint2(half_bits(fl[0], fl[1]), half_bits(fl[2], fl[3]));
         }
         if (Half == 1 && r > 0 && col > 0) {
@@ -302,8 +300,8 @@ __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, c
   }
 }
 
-// À l'échelle 4, 8, etc. le changement de texel grossier tombe entre deux paires de
-// points 2x et 2x+1. On charge les quatre mêmes texels une seule fois.
+// At scale 4, 8, etc. the change of coarse texel falls between two pairs of points 2x and 2x+1. The same four
+// texels are loaded only once.
 struct QuadAxes {
   warp::Axis left, right, above, below;
 };
@@ -317,7 +315,7 @@ __device__ __forceinline__ QuadAxes d2_axes(const FusedFlowSource& source, int x
             .above = warp::coarse_axis(2 * y, inv, 2 * source.height),
             .below = warp::coarse_axis(2 * y + 1, inv, 2 * source.height)};
   } else {
-    // Pour ces échelles dyadiques, le changement de texel tombe entre deux couples (2x, 2x + 1).
+    // For these dyadic scales, the change of texel falls between two pairs (2x, 2x + 1).
     const auto pair = [&](int at, int n, warp::Axis& a, warp::Axis& b) {
       const float raw = (static_cast<float>(2 * at) + 0.5F) * inv - 0.5F;
       const float limit = static_cast<float>(n - 1);
@@ -351,7 +349,7 @@ __device__ __forceinline__ QuadAxes d2_axes(const FusedFlowSource& source, int x
   return ((v.x + v.y) + (v.z + v.w)) * 0.25F;
 }
 
-// Chaque fil conserve ses quatre flots et le masque dans la case qu'il utilisera pour ses warps.
+// Each thread keeps its four flows and the mask in the slot it will use for its warps.
 template <int K, bool Fixed, class Geo>
 __device__ __forceinline__ void d2_stage_motion(__half* s, const FusedGlueParams& g,
                                                 const warp::Staged (&src)[K], int x0, int y0) {
@@ -427,7 +425,7 @@ __device__ __forceinline__ void d2_warp_staged(__half* s, const FusedGlueParams&
   }
 }
 
-// Les attributs et les flots moyens forment la seconde tranche du noyau D2.
+// The attributes and the mean flows form the second slice of the D2 kernel.
 template <int K, bool Fixed, class Geo>
 __device__ __forceinline__ void d2_attributes(__half* s, const FusedGlueParams& g,
                                               const warp::Staged (&src)[K], int x0, int y0) {
@@ -451,7 +449,7 @@ __device__ __forceinline__ void d2_attributes(__half* s, const FusedGlueParams& 
   }
 }
 
-// La couche : 32 canaux d'entrée (28 de X et 4 nuls) vers CT sorties, en une tuile (blockIdx.z = 0).
+// The layer: 32 input channels (28 of X and 4 zero) to CT outputs, in one tile (blockIdx.z = 0).
 template <int K, int D, int CT, Acc A, bool Reuse, bool Packed, bool D2Taps = false, bool FixedD1 = false,
           bool CrdRelay = false>
 __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedGlueParams g) {
@@ -468,7 +466,7 @@ __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedG
   const int ty0 = static_cast<int>(blockIdx.y) * G::kTH, tx0 = static_cast<int>(blockIdx.x) * kTW;
   const int y0 = 2 * ty0 - 1, x0 = 2 * tx0 - 1;
 
-  // Le relèvement, après la tuile : la région de chaque Y que lisent les pixels de la tuile dans l'image.
+  // The gathering, after the tile: the region of each Y that the tile's pixels in the image read.
   std::conditional_t<CrdRelay, relay::RelayCrd, warp::Staged> src[K];
   if constexpr (FixedD1) {
     g.height = g.out_height = kDirectD1Height;
@@ -503,7 +501,7 @@ __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedG
   for (int f = 0; f < 2; ++f)
 #pragma unroll
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
-  // Les deux tranches, comme les deux tours de conv_kernel<16, …> : prises 0 à 8 de chacune.
+  // The two slices, like the two rounds of conv_kernel<16, …>: taps 0 to 8 of each.
   glue_half<K, D, 0, Reuse, Packed, G, FixedD1>(s, g, src, y0, x0);
   __syncthreads();
   accumulate<16, CT, 3, 2, 1, A>(acc, s, p.w, 0, 2, 0, 9, warp, lane);
@@ -514,14 +512,14 @@ __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedG
     glue_half<K, D, 1, Reuse, Packed, G, FixedD1>(s, g, src, y0, x0);
   __syncthreads();
   accumulate<16, CT, 3, 2, 1, A>(acc, s, p.w, 1, 2, 0, 9, warp, lane);
-  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: shared memory receives the output
   stage<CT, 1, A>(acc, s, p.bias, warp, lane);
   __syncthreads();
   store<CT, 1, Out::kNhwc>(s, p, ty0, tx0, 0, 0);
 }
 
-// Les flots et le masque prennent cinq valeurs du rembourrage. Le warp repart de leurs valeurs
-// déjà arrondies en FP16 et la seconde tranche garde le même cache de flot qu'avec la tuile large.
+// The flows and the mask take five values of the padding. The warp starts again from their values already
+// rounded to FP16 and the second slice keeps the same flow cache as with the wide tile.
 template <int K, class Geo, bool Fixed>
 __device__ __forceinline__ void stage_motion(__half* s, const FusedGlueParams& g,
                                              const warp::Staged (&src)[K], int x0, int y0) {
@@ -569,8 +567,8 @@ struct Narrow {
   static constexpr int kEven = (kIC + 1) / 2;
 };
 
-// La tuile 16 × 4 conserve un seul fragment M16 par warp. Avec les calculs du warp et du flot dans
-// deux étapes, leur consommation de registres n'est plus simultanée.
+// The 16 × 4 tile keeps a single M16 fragment per warp. With the warp and flow computations in two steps,
+// their register use is no longer simultaneous.
 template <int K, bool Packed, bool Fixed = false, int D = 1, Acc A = Acc::kF16>
 __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGlueParams g) {
   using N = Narrow;
@@ -624,7 +622,7 @@ __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGluePa
       }
     }
   };
-  // Les deux boucles donnent les mêmes cases aux mêmes fils : chacun relit son propre flot.
+  // The two loops give the same slots to the same threads: each reads back its own flow.
   if constexpr (D == 1) {
     stage_motion<K, N, Fixed>(s, g, src, x0, y0);
     warp_staged_tile<N, Packed>(s, g, x0, y0);
@@ -692,8 +690,8 @@ GlueLaunch by_tile(int ct) {
   return nullptr;
 }
 
-// Les découpages de RIFE : 4.25 (8, 8, 4, 2, 1) et 4.22 lite (8, 4, 2, 1). Le dernier bloc après trois ou
-// quatre flots, l'avant-dernier à moitié après deux ou trois.
+// RIFE's splits: 4.25 (8, 8, 4, 2, 1) and 4.22 lite (8, 4, 2, 1). The last block after three or four flows,
+// the one before at half after two or three.
 template <int K, bool Fixed, Acc A = Acc::kF16>
 void d2_taps_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, const FusedGlueParams& g) {
   if (g.encode_hwc4) {
@@ -706,7 +704,7 @@ void d2_taps_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, cons
     grid.x = static_cast<unsigned>((p.ow + Narrow::kWidth - 1) / Narrow::kWidth);
     glue_staged<K, true, Fixed, 2, A><<<grid, kThreads, static_cast<std::size_t>(halves) * 2, stream>>>(p, g);
   } else {
-    // En plans, la tuile large garde l'évaluation d'origine du flot.
+    // In planes, the wide tile keeps the original evaluation of the flow.
     glue_conv_kernel<K, 2, 32, A, true, false, true>
         <<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
   }

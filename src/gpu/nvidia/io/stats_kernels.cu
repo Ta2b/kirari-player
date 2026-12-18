@@ -1,5 +1,5 @@
-// Portage CUDA de frame_stats.comp (io/stats_kernels.h) : mêmes points, mêmes cases, mêmes sommes ;
-// seules les sommes flottantes s'additionnent dans un autre ordre (fixe sous KIRARI_AB_ORDERED_REDUCTIONS).
+// CUDA port of frame_stats.comp (io/stats_kernels.h): same points, same bins, same sums; only the
+// floating-point sums add up in another order (fixed under KIRARI_AB_ORDERED_REDUCTIONS).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
@@ -22,7 +22,7 @@ constexpr unsigned kLumaBins = fs::kLumaBins;
 constexpr unsigned kLinearBins = fs::kLinearBins;
 constexpr unsigned kZoneSide = fs::kZones;
 constexpr unsigned kZoneCount = kZoneSide * kZoneSide;
-// Places dans FrameCounts, en mots de 4 octets.
+// Offsets in FrameCounts, in 4-byte words.
 constexpr unsigned kAtLuma = 0;
 constexpr unsigned kAtMaxrgb = kAtLuma + kLumaBins;
 constexpr unsigned kAtI = kAtMaxrgb + kLinearBins;
@@ -97,7 +97,7 @@ __device__ float hlg_inverse_oetf(float v) {
   return (expf((v - kHlgC) / kHlgA) + kHlgB) / 12.0F;
 }
 
-// frame_nits : le signal en cd/m², dans les primaires de la source.
+// frame_nits: the signal in cd/m², in the source's primaries.
 __device__ Rgb nits_of(Rgb e, int transfer) {
   if (transfer == 1) return {pq_eotf(e.r), pq_eotf(e.g), pq_eotf(e.b)};
   if (transfer == 2) {
@@ -132,9 +132,9 @@ __device__ bool is_skin(Rgb e) {
   return hue >= fs::kSkinHueLo && hue <= fs::kSkinHueHi && sat >= fs::kSkinSatLo && sat <= fs::kSkinSatHi;
 }
 
-// Le point (gx, gy) du cadre [x0, x1) × [y0, y1) : clair, compté dans tallies[1], et nettement plus clair
-// que ses huit voisins (bornés au cadre), dans tallies[2] ; les mêmes valeurs, dans le même ordre, que
-// lorsque chaque voisin se recalculait.
+// Point (gx, gy) of the frame [x0, x1) × [y0, y1): bright, counted in tallies[1], and clearly brighter than
+// its eight neighbours (clamped to the frame), in tallies[2]; the same values, in the same order, as when
+// each neighbour was recomputed.
 __device__ void count_bright_at(const float* grid, unsigned gx, unsigned gy, unsigned x0, unsigned y0,
                                 unsigned x1, unsigned y1, unsigned* tallies) {
   const float maxrgb = grid[gy * kGw + gx];
@@ -152,18 +152,18 @@ __device__ void count_bright_at(const float* grid, unsigned gx, unsigned gy, uns
   if (maxrgb >= fs::kIsolatedRatio * (around / 8.0F)) atomicAdd(&tallies[2], 1U);
 }
 
-// Le travail de la grille : un point par fil, sur kBlocks blocs, au lieu d'un seul bloc qui la parcourait
-// seul (un SM sur toute la carte, A32). Deux passes : la première trace le cadre (lumas maximales par
-// colonne et par ligne) et garde le maxRGB de chaque point ; la seconde compte et somme dans le cadre.
+// The grid's work: one point per thread, over kBlocks blocks, instead of a single block that went through it
+// alone (one SM out of the whole card). Two passes: the first traces the frame (maximum lumas per column and
+// per row) and keeps the maxRGB of each point; the second counts and sums inside the frame.
 constexpr unsigned kPoints = kGw * kGh;
 constexpr unsigned kBlocks = (kPoints + kThreads - 1U) / kThreads;
 
-// La mémoire de travail, après les comptes (FrameCounts) dans le même tampon d'appareil.
+// The working memory, after the counts (FrameCounts) in the same device buffer.
 struct Scratch {
   unsigned column_max[kGw];
   unsigned row_max[kGh];
-  float maxrgb_grid[kPoints];      // le maxRGB en cd/m² de chaque point (C01-04)
-  float partials[kBlocks][kSums];  // les sommes de chaque bloc (FrameStatsParams::ordered)
+  float maxrgb_grid[kPoints];      // the maxRGB in cd/m² of each point
+  float partials[kBlocks][kSums];  // the sums of each block (FrameStatsParams::ordered)
 };
 constexpr std::size_t kScratchAt = (sizeof(kernels::FrameCounts) + 255U) / 256U * 256U;
 
@@ -171,8 +171,8 @@ __device__ Scratch& scratch_of(const FrameStatsParams& p) {
   return *reinterpret_cast<Scratch*>(static_cast<std::byte*>(p.counts) + kScratchAt);
 }
 
-// Première passe : luma de chaque colonne et ligne (un float positif se compare comme ses bits), et le
-// maxRGB de chaque point, que la recherche des points clairs isolés relit avec ses huit voisins.
+// First pass: luma of each column and row (a positive float compares like its bits), and the maxRGB of each
+// point, which the search for isolated bright points reads back with its eight neighbours.
 __global__ void __launch_bounds__(kThreads) frame_stats_trace(FrameStatsParams p) {
   const unsigned q = blockIdx.x * kThreads + threadIdx.x;
   if (q >= kPoints) return;
@@ -186,8 +186,8 @@ __global__ void __launch_bounds__(kThreads) frame_stats_trace(FrameStatsParams p
   scratch.maxrgb_grid[q] = maxrgb_of(nits_of(e, p.transfer));
 }
 
-// Le cadre sans les bandes noires, d'après les lumas maximales : chaque bloc le recalcule (deux cents
-// lectures), le premier l'écrit.
+// The frame without the black bars, from the maximum lumas: each block recomputes it (two hundred reads), the
+// first writes it.
 __device__ void frame_bounds(const Scratch& scratch, unsigned* frame) {
   unsigned x0 = 0U, x1 = kGw, y0 = 0U, y1 = kGh;
   while (x0 < kGw && __uint_as_float(scratch.column_max[x0]) < fs::kBarLuma) ++x0;
@@ -200,9 +200,9 @@ __device__ void frame_bounds(const Scratch& scratch, unsigned* frame) {
   frame[0] = x0, frame[1] = x1, frame[2] = y0, frame[3] = y1;
 }
 
-// Seconde passe : le point de rang q du cadre pour chaque fil ; histogrammes et comptes du bloc en mémoire
-// partagée, puis ajoutés aux comptes de l'image (remis à zéro avant la première passe).
-// Les comptes d'un bloc, en mémoire partagée.
+// Second pass: the point of rank q of the frame for each thread; the block's histograms and counts in shared
+// memory, then added to the frame's counts (reset to zero before the first pass). A block's counts, in shared
+// memory.
 struct BlockCounts {
   unsigned frame[4];
   unsigned hist_luma[kLumaBins];
@@ -212,7 +212,7 @@ struct BlockCounts {
   unsigned tallies[4];
 };
 
-// Le point de rang q du cadre : ses cases, ses comptes et ses sommes.
+// The point of rank q of the frame: its bins, its counts and its sums.
 __device__ void count_point(const FrameStatsParams& p, const float* grid, unsigned q, BlockCounts& c,
                             float* sums) {
   const unsigned x0 = c.frame[0], x1 = c.frame[1], y0 = c.frame[2], y1 = c.frame[3];
@@ -236,7 +236,7 @@ __device__ void count_point(const FrameStatsParams& p, const float* grid, unsign
     atomicAdd(&c.hist_i[bin_of(ictcp_i(n2020), kLinearBins)], 1U);
     const unsigned zone = ((gy - y0) * kZoneSide / fh) * kZoneSide + (gx - x0) * kZoneSide / fw;
     atomicAdd(&c.zone_count[zone], 1U);
-    // Indice variable : la somme de la zone passe par une boucle déroulée (registres, pas de pile).
+    // Variable index: the zone's sum goes through an unrolled loop (registers, no stack).
 #pragma unroll
     for (unsigned z = 0U; z < kZoneCount; ++z) {
       if (z == zone) sums[5U + z] += luma;
@@ -272,7 +272,7 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
   const unsigned q = blockIdx.x * kThreads + tid;
   if (q < (c.frame[1] - c.frame[0]) * (c.frame[3] - c.frame[2]))
     count_point(p, scratch.maxrgb_grid, q, c, sums);
-  // Somme de chaque compte sur le bloc, par arbre en mémoire partagée, puis sur l'image.
+  // Sum of each count over the block, by a tree in shared memory, then over the frame.
   auto* out = static_cast<unsigned*>(p.counts);
   auto* out_sums = reinterpret_cast<float*>(out);
 #pragma unroll
@@ -302,8 +302,8 @@ __global__ void __launch_bounds__(kThreads) frame_stats_count(FrameStatsParams p
   if (blockIdx.x == 0U && tid < 4U) out[kAtFrame + tid] = c.frame[tid];
 }
 
-// Sous FrameStatsParams::ordered : un bloc par somme, les parts des blocs de frame_stats_count dans leur
-// ordre.
+// Under FrameStatsParams::ordered: one block per sum, the shares of the frame_stats_count blocks in their
+// order.
 constexpr unsigned kSumThreads = 64;
 
 __global__ void __launch_bounds__(kSumThreads) frame_stats_sums(FrameStatsParams p) {
@@ -321,7 +321,7 @@ std::size_t frame_stats_device_bytes() {
 }
 
 cudaError_t launch_frame_stats(const FrameStatsParams& params, cudaStream_t stream) {
-  // Comptes, sommes et lumas maximales repartent de zéro (la grille des maxRGB est réécrite en entier).
+  // Counts, sums and maximum lumas start again from zero (the maxRGB grid is rewritten entirely).
   const std::size_t zeroed = kScratchAt + offsetof(Scratch, maxrgb_grid);
   if (cudaError_t e = cudaMemsetAsync(params.counts, 0, zeroed, stream); e != cudaSuccess) return e;
   frame_stats_trace<<<kBlocks, kThreads, 0, stream>>>(params);

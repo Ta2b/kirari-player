@@ -19,7 +19,7 @@ layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;  // 52 c
 layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;
 layout(std430, binding = 2) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
 layout(std430, binding = 3) writeonly buffer Out { KIRARI_TENSOR v[]; } image;  // 3 planes (or the flow, 4)
-layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // 1 plan (variante mouvement)
+layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // 1 plane (motion variant)
 
 #define DRBA_Y(i) y.v[i]
 #include "drba_fused.glsl"

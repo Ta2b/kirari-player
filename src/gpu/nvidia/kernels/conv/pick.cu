@@ -1,11 +1,10 @@
-// Les noyaux des convolutions natives que le réglage au chargement peut choisir (kernels/conv/plan.h) : une
-// instance de conv_kernel par forme (tranche, tuile, lignes par warp, poids à l'avance) et par sommes. Les
-// formes d'une ligne par warp (tuile de 4 × 32 pixels) et celles des poids à l'avance n'existent qu'en sommes
-// f16 et mixtes, en pas 1 (les poids à l'avance : tranche de 32 ou 64 seulement) : le f32 ne sert qu'aux
-// têtes et au repli, et la taille du module reste bornée. Le GMFSS natif (nets/gmfss/conv_plan.cu) prend les
-// mêmes, et le PixelShuffle de la queue de son GridNet (kShuffle : tranche de 64, ses 64 entrées), et, en
-// plus, la forme en flux (kernels/conv/stream.cuh) : trois noyaux, à part de ceux du RIFE, que ni pick_for ni
-// configs ne donnent.
+// The kernels of the native convolutions that the tuning at load time can choose (kernels/conv/plan.h): one
+// conv_kernel instance per shape (slice, tile, rows per warp, weights ahead) and per sums. The shapes with
+// one row per warp (tile of 4 × 32 pixels) and those with weights ahead only exist with f16 and mixed sums,
+// at stride 1 (weights ahead: slice of 32 or 64 only): f32 only serves the heads and the fallback, and the
+// module's size stays bounded. The native GMFSS (nets/gmfss/conv_plan.cu) takes the same ones, and the
+// PixelShuffle of its GridNet's tail (kShuffle: slice of 64, its 64 inputs), and, in addition, the streamed
+// shape (kernels/conv/stream.cuh): three kernels, apart from RIFE's, that neither pick_for nor configs give.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -25,8 +24,8 @@ void launch_one(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
 }
 
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
-// Sur Ada, chaque prise RGB tient dans le premier demi-fragment de K. Les poids restent rangés comme
-// avant et les neuf prises alimentent leurs accumulateurs FP32 dans le même ordre.
+// On Ada, each RGB tap fits in the first half-fragment of K. The weights stay packed as before and the nine
+// taps feed their FP32 accumulators in the same order.
 __device__ __forceinline__ void mma_rgb_k8(Frag<Acc::kF32>& acc, std::uint32_t left, std::uint32_t right,
                                            std::uint32_t weight) {
   asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"
@@ -35,8 +34,8 @@ __device__ __forceinline__ void mma_rgb_k8(Frag<Acc::kF32>& acc, std::uint32_t l
 }
 #endif
 
-// L'entrée RGB ne remplit que deux mots du fragment A, et une prise de la transposée ne contribue à
-// l'accumulateur que pour les deux lignes de sa parité. Les produits non nuls restent dans leur ordre.
+// The RGB input only fills two words of the A fragment, and a tap of the transpose only contributes to the
+// accumulator for the two rows of its parity. The non-zero products stay in their order.
 template <int Rows, bool Image>
 __global__ void __launch_bounds__(kThreads, 2) compact_encoder_kernel(Params p) {
   using G = Geometry<3, Image ? 2 : 1, Rows>;
@@ -122,7 +121,7 @@ Launch by_tile(int ct) {
   return nullptr;
 }
 
-// Pas 1 (3 × 3, ou 2 × 2 d'une phase de transposée) : deux lignes par warp, ou une hors f32.
+// Stride 1 (3 × 3, or 2 × 2 of a transpose phase): two rows per warp, or one outside f32.
 template <int Kc, int KH, Out O, Acc A, bool Ahead = false, In I = In::kNhwc>
 Launch by_rows(int rows, int ct) {
   if (rows == 2) return by_tile<Kc, KH, 1, 2, I, O, A, Ahead>(ct);
@@ -132,7 +131,7 @@ Launch by_rows(int rows, int ct) {
   return nullptr;
 }
 
-// Les poids à l'avance : 3 × 3 de pas 1 (les ResConv), tranche de 32 ou 64, hors f32.
+// Weights ahead: 3 × 3 at stride 1 (the ResConvs), slice of 32 or 64, outside f32.
 template <Acc A>
 Launch ahead_of(Kind kind, int kc, int ct, int rows) {
   if constexpr (A == Acc::kF32) {

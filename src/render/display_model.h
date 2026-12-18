@@ -22,7 +22,7 @@ struct DisplayModel {
   double panel_peak_nits = 1000.0;                // the panel's peak, in displayed cd/m²
   double reference_nits = kContentReferenceNits;  // the compositor's reference white
 
-  // Panneau = contenu × scale().
+  // Panel = content × scale().
   double scale() const;
   // The peak to target in the PQ signal.
   double content_peak_nits() const;

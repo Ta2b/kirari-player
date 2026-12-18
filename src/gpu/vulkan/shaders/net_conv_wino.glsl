@@ -110,7 +110,7 @@ void main() {
     col_at[c] = col_in[c] ? uint(ix) * (CXP / 2u) : 0u;
   }
 
-  // m[(t × 16 + p) × QUADS + q] : tuile t, position p, quad q.
+  // m[(t × 16 + p) × QUADS + q]: tile t, position p, quad q.
   vec4 m[16 * QUADS * WT];
   [[unroll]] for (uint a = 0u; a < 16u * QUADS * WT; ++a) m[a] = vec4(0.0);
 #ifdef KIRARI_CONV_PACKED

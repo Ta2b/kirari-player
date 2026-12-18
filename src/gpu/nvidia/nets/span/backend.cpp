@@ -1,6 +1,6 @@
-// Le SPAN natif dans le backend CUDA, par son paquet de poids « .span8 » : « construire » ne lance aucun
-// constructeur, cela vérifie le paquet et la taille ; « charger » envoie les poids et essaie les noyaux. Un
-// refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp).
+// The native SPAN in the CUDA backend, through its ".span8" weight package: "building" launches no builder,
+// it checks the package and the size; "loading" uploads the weights and tries the kernels. A refusal here
+// sends the chain to Vulkan (chain_setup.cpp).
 
 #include "gpu/nvidia/backend.h"
 
@@ -21,12 +21,12 @@
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/span_fp8/package.h"
 
-// --- Paquet .span8 ---
+// --- The .span8 package ---
 
 namespace kirari::gpu::cuda {
 namespace {
 
-// RTX 20, 30, 40 et 50 (SpanFp8Net::supported_fp16_device).
+// RTX 20, 30, 40 and 50 (SpanFp8Net::supported_fp16_device).
 std::expected<void, Refusal> device_refusal(const cudaDeviceProp& properties) {
   if (SpanFp8Net::supported_fp16_device(properties.major, properties.minor)) return {};
   return refuse(RefusalCode::FormatUnsupported,
@@ -43,7 +43,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_span_fp8(const ModelSpec& mo
     return refuse(RefusalCode::ShapeInvalid, "SPAN : une forme fixe 1×3×H×W est attendue");
   }
   const std::int64_t height = shape.dims[2], width = shape.dims[3];
-  // Un seul plafond, celui de size_refusal (B02-04) ; borné avant le rétrécissement en int.
+  // A single cap, that of size_refusal; bounded before narrowing to int.
   if (height <= 0 || width <= 0 || height > span_fp8::kMaxSide || width > span_fp8::kMaxSide)
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("SPAN : taille {}x{} hors de 1 à {}", width, height, span_fp8::kMaxSide));
@@ -52,7 +52,8 @@ std::expected<Artifact, Refusal> CudaBackend::build_span_fp8(const ModelSpec& mo
     return refuse(RefusalCode::FormatUnsupported, "SPAN : " + why);
   auto bytes = read_span_fp8_package(model.onnx_path);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto parsed = span_fp8::parse(*bytes);  // un paquet abîmé se refuse ici, avant tout envoi sur l'appareil
+  auto parsed = span_fp8::parse(*bytes);  // a damaged package is refused here, before anything is sent to the
+                                          // device
   if (!parsed) return std::unexpected(std::move(parsed.error()));
   if (!parsed->fp16)
     return refuse(RefusalCode::FormatUnsupported, "SPAN : paquet FP8, plus calculé (FP16 natif seulement)");
@@ -82,15 +83,15 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const
 std::expected<void, Refusal> CudaBackend::enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                                        std::span<Tensor> outputs, const RingTarget& target) {
   auto* fused = dynamic_cast<SpanFp8Engine*>(&engine);
-  // L'appelant peut omettre le tenseur s'il ne consomme que la surface FP16 native.
+  // The caller may omit the tensor if it only consumes the native FP16 surface.
   if (outputs.empty()) {
     if (fused == nullptr || target.slot == nullptr || fused->output_shape().dims[2] != target.slot->height ||
         fused->output_shape().dims[3] != target.slot->width)
       return refuse(RefusalCode::FormatUnsupported, "SPAN : écriture d'anneau sans cache indisponible");
     return enqueue_span_fp8(*fused, inputs, outputs, &target);
   }
-  // La sortie doit avoir la taille de l'emplacement (write_ring le refuserait sinon) : le chemin commun dit
-  // alors pourquoi.
+  // The output must have the slot's size (write_ring would refuse it otherwise): the shared path then says
+  // why.
   const bool direct = fused != nullptr && target.slot != nullptr && outputs.size() == 1 &&
                       outputs[0].type == TensorType::F16 && outputs[0].shape.dims[2] == target.slot->height &&
                       outputs[0].shape.dims[3] == target.slot->width;
@@ -103,8 +104,8 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
                                                            std::span<Tensor> outputs,
                                                            const RingTarget* ring) {
   if (auto ok = bind_joined(ring); !ok) return ok;
-  // Les noyaux lisent l'entrée, écrivent la sortie et leur zone d'activation ; par tuiles, ils lisent aussi
-  // la sortie d'avant pour la décaler ou la copier (nets/span/engine.cpp).
+  // The kernels read the input, write the output and their activation zone; by tiles, they also read the
+  // previous output to shift or copy it (nets/span/engine.cpp).
   const std::shared_ptr<SharedActivations>& zone = arena();
   std::array<Tensor, 2> reads{};
   std::span<const Tensor> ordered = inputs;
@@ -119,17 +120,18 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
       stage_named("moteur {} {}×{}×{}", precision, shape.dims[1], shape.dims[2], shape.dims[3]);
   role(Role::Upscale).begin(stream_);
   timing.begin(stream_);
-  // Les trois parts au profil de fin (span_parts_) : le temps du rôle en lecture, plus long qu'au banc, dit
-  // ainsi s'il vient des noyaux eux-mêmes (corps) ou de l'anneau que l'affichage tient (attente).
+  // The three parts in the closing profile (span_parts_): the role's time in playback, longer than on the
+  // bench, thus says whether it comes from the kernels themselves (body) or from the ring the display holds
+  // (wait).
   span_part(SpanPart::Body).begin(stream_);
   ImportedSlot* imported = nullptr;
   auto queued = engine.enqueue_body(stream_, zone, inputs, outputs, ring != nullptr)
                     .and_then([&]() -> std::expected<void, Refusal> {
                       span_part(SpanPart::Body).end(stream_);
                       if (ring != nullptr) {
-                        // L'attente de l'emplacement vient après le corps : ce SPAN n'est pas retenu derrière
-                        // un emplacement que l'affichage tient encore, seule sa queue l'est. Ce qui suit sur
-                        // le même flux (TemporalFix, le SPAN suivant) attend avec elle.
+                        // The wait for the slot comes after the body: this SPAN is not held behind a slot the
+                        // display still holds, only its tail is. What follows on the same stream
+                        // (TemporalFix, the next SPAN) waits with it.
                         span_part(SpanPart::SlotWait).begin(stream_);
                         auto begun = begin_slot(*ring->slot, ring->sync);
                         span_part(SpanPart::SlotWait).end(stream_);
@@ -152,7 +154,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
   if (std::string notice = engine.take_notice(); !notice.empty())
     log(BackendLogLevel::Warn, std::format("{} {}×{} : {}", precision, shape.dims[3], shape.dims[2], notice));
   if (imported == nullptr) return queued;
-  // Un emplacement commencé se rend même quand la queue a échoué : sinon l'affichage l'attend sans fin.
+  // A started slot is returned even when the tail failed: otherwise the display waits for it forever.
   auto finished = finish_slot(*imported, ring->sync);
   if (!queued) return queued;
   return finished;

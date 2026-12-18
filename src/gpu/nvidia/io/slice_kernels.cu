@@ -1,4 +1,4 @@
-// Noyaux de l'ingestion du backend CUDA (voir slice_kernels.h).
+// Ingestion kernels of the CUDA backend (see slice_kernels.h).
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/io/deband_kernels.cuh"
@@ -20,23 +20,23 @@ __device__ int clamp_index(int i, int n) {
   return i < 0 ? 0 : (i >= n ? n - 1 : i);
 }
 
-// Miroir au demi-échantillon, puis bornage (kernels/spec/resample.h, mirror_index).
+// Half-sample mirror, then clamp (kernels/spec/resample.h, mirror_index).
 __device__ int mirror_index(int i, int n) {
   i = i < 0 ? -i - 1 : i;
   i = i >= n ? 2 * n - 1 - i : i;
   return i < 0 ? 0 : (i >= n ? n - 1 : i);
 }
 
-// Code brut de la chroma au point (x, y) de son plan ; c vaut 0 (Cb) ou 1 (Cr). Entrelacée : Cb et Cr
-// alternent dans chroma. Planaire : Cb dans chroma, Cr dans chroma_v.
+// Raw chroma code at the point (x, y) of its plane; c is 0 (Cb) or 1 (Cr). Interleaved: Cb and Cr alternate
+// in chroma. Planar: Cb in chroma, Cr in chroma_v.
 __device__ float chroma_code(const IngestParams& p, int x, int y, int c) {
   const bool planar = p.chroma_v != nullptr;
   const void* plane = planar && c == 1 ? p.chroma_v : p.chroma;
   return sample(plane, p.chroma_pitch, planar ? x : 2 * x + c, y, p.sixteen_bits);
 }
 
-// Passe horizontale de la chroma (resample_rows de la référence) : la colonne x de la luma, à la ligne cy
-// du plan de chroma. Boucle non déroulée : les prises sont lues de la table.
+// Horizontal chroma pass (resample_rows of the reference): column x of the luma, at row cy of the chroma
+// plane. Loop not unrolled: the taps are read from the table.
 __device__ float2 chroma_row(const IngestParams& p, int x, int cy) {
   const float* w = p.x_weights + static_cast<std::size_t>(x) * static_cast<std::size_t>(p.x_taps);
   const int first = p.x_start[x];
@@ -51,9 +51,8 @@ __device__ float2 chroma_row(const IngestParams& p, int x, int cy) {
   return make_float2(cb, cr);
 }
 
-// Cb et Cr bruts au pixel (x, y) de la luma : lus au point en 4:4:4, passe horizontale à la volée en 4:2:2,
-// passe verticale sur les lignes de ingest_chroma_rows en 4:2:0 (resample_columns de la référence).
-// 4:2:0 : la passe verticale sur les lignes de ingest_chroma_rows.
+// Raw Cb and Cr at luma pixel (x, y): read at the point in 4:4:4, horizontal pass on the fly in 4:2:2,
+// vertical pass over the rows of ingest_chroma_rows in 4:2:0 (resample_columns of the reference).
 __device__ float2 chroma_vertical(const IngestParams& p, int x, int y) {
   const float* w = p.y_weights + static_cast<std::size_t>(y) * static_cast<std::size_t>(p.y_taps);
   const int first = p.y_start[y];
@@ -80,8 +79,8 @@ __device__ float2 chroma_at(const IngestParams& p, int x, int y) {
   return chroma_vertical(p, x, y);
 }
 
-// RGB du pixel (x, y) de l'image décodée : la chroma suréchantillonnée en codes bruts, puis normalisée et
-// passée par la matrice (normalize et to_rgb de kernels/spec/color.h).
+// RGB of pixel (x, y) of the decoded image: the chroma upsampled in raw codes, then normalized and passed
+// through the matrix (normalize and to_rgb of kernels/spec/color.h).
 __device__ float3 rgb_at(const IngestParams& p, int x, int y) {
   const float luma = (sample(p.luma, p.luma_pitch, x, y, p.sixteen_bits) - p.yoff) / p.yscale;
   const float2 chroma = chroma_at(p, x, y);
@@ -93,8 +92,8 @@ __device__ float3 rgb_at(const IngestParams& p, int x, int y) {
                      luma + 2.0F * (1.0F - p.kb) * cb);
 }
 
-// Passe horizontale de la chroma 4:2:0, une fois par image avant les autres noyaux : width × chroma_height
-// paires Cb, Cr en FP32 dans chroma_rows.
+// Horizontal pass of the 4:2:0 chroma, once per frame before the other kernels: width × chroma_height Cb, Cr
+// pairs in FP32 in chroma_rows.
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chroma_rows(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int cy = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -104,7 +103,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chrom
   reinterpret_cast<float2*>(p.chroma_rows)[at] = chroma_row(p, x, cy);
 }
 
-// La passe verticale de la chroma 4:2:0 au pixel de l'image, pour le débandage (chroma_full).
+// The vertical pass of the 4:2:0 chroma at the image's pixel, for debanding (chroma_full).
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chroma_cols(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -113,8 +112,8 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_chrom
                                            static_cast<std::size_t>(x)] = chroma_vertical(p, x, y);
 }
 
-// Moyenne Area du pixel de sortie (x, y) : la boîte [x·sx, (x+1)·sx) × [y·sy, (y+1)·sy) de
-// l'image, chaque pixel de source pondéré par son recouvrement (3 × 3 pixels au plus à 1,5).
+// Area mean of output pixel (x, y): the box [x·sx, (x+1)·sx) × [y·sy, (y+1)·sy) of the image, each source
+// pixel weighted by its overlap (3 × 3 pixels at most at 1.5).
 __device__ float3 area_at(const IngestParams& p, int x, int y) {
   const float sx = static_cast<float>(p.width) / static_cast<float>(p.out_width);
   const float sy = static_cast<float>(p.height) / static_cast<float>(p.out_height);
@@ -141,8 +140,8 @@ __device__ float3 area_at(const IngestParams& p, int x, int y) {
   return make_float3(sum.x * norm, sum.y * norm, sum.z * norm);
 }
 
-// Noyau de la réduction à la distance d (en pixels de sortie) : triangle (rayon 1) ou cubique de
-// Mitchell-Netravali B, C (rayon 2).
+// Reduction kernel at distance d (in output pixels): triangle (radius 1) or Mitchell-Netravali cubic B, C
+// (radius 2).
 __device__ float reduce_weight(const IngestParams& p, float d) {
   d = fabsf(d);
   if (p.reduce_kind == kReduceTriangle) return fmaxf(0.0F, 1.0F - d);
@@ -173,7 +172,7 @@ __device__ float reduce_weight(const IngestParams& p, float d) {
   return 0.0F;
 }
 
-// Pixel (x, y) du tenseur de sortie, en FP16.
+// Pixel (x, y) of the output tensor, in FP16.
 __device__ void store_rgb(const IngestParams& p, int x, int y, float3 c) {
   const std::size_t plane = static_cast<std::size_t>(p.out_width) * static_cast<std::size_t>(p.out_height);
   const std::size_t i =
@@ -184,8 +183,8 @@ __device__ void store_rgb(const IngestParams& p, int x, int y, float3 c) {
   out[2 * plane + i] = __float2half_rn(c.z);
 }
 
-// Prises du filtre étiré pour le pixel de sortie o d'un axe (in pixels de source, out de sortie) :
-// chaque pixel de source à moins du rayon × échelle du centre, comme la réduction de mpv.
+// Taps of the stretched filter for output pixel o of an axis (in source pixels, out output pixels): each
+// source pixel within radius × scale of the centre, like mpv's reduction.
 struct Taps {
   int first = 0;
   int count = 0;
@@ -201,8 +200,8 @@ __device__ Taps taps_for(const IngestParams& p, int o, int in, int out) {
   const float center = (static_cast<float>(o) + 0.5F) * scale - 0.5F;
   int first = static_cast<int>(ceilf(center - radius * scale));
   int count = static_cast<int>(floorf(center + radius * scale)) - first + 1;
-  // Au-delà du plafond (réduction de plus de 21 fois en Spline36), autant de prises en moins de chaque côté :
-  // le noyau reste centré, l'image ne se décale pas (B03-07).
+  // Beyond the cap (reduction of more than 21 times in Spline36), as many taps fewer on each side: the kernel
+  // stays centred, the image does not shift.
   if (count > kMaxReduceTaps) {
     first += (count - kMaxReduceTaps) / 2;
     count = kMaxReduceTaps;
@@ -214,9 +213,9 @@ __device__ float tap_weight(const IngestParams& p, const Taps& t, int i) {
   return reduce_weight(p, (static_cast<float>(t.first + i) - t.center) / t.scale);
 }
 
-// Première passe des filtres étirés : la ligne y de la source, convertie en RGB et filtrée vers
-// out_width colonnes, poids normalisés, bords répétés. Boucles non déroulées : sm_120 déroulerait
-// sinon les prises et déborderait des 64 registres.
+// First pass of the stretched filters: row y of the source, converted to RGB and filtered to out_width
+// columns, normalized weights, repeated borders. Loops not unrolled: sm_120 would otherwise unroll the taps
+// and spill past 64 registers.
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_rows(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -243,7 +242,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_rows(
   p.rows[2 * plane + i] = line.z * norm;
 }
 
-// Seconde passe : la colonne x des lignes filtrées, filtrée vers out_height lignes.
+// Second pass: column x of the filtered rows, filtered to out_height rows.
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_columns(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -269,17 +268,17 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest_colum
   store_rgb(p, x, y, make_float3(sum.x * norm, sum.y * norm, sum.z * norm));
 }
 
-// Réduction étirée en une passe tuilée (étape 5.3) : un bloc de 32 × 8 fils rend une tuile de sortie de
-// kTileWidth × kTileHeight. Les lignes de source dont la tuile a besoin sont d'abord filtrées vers ses 32
-// colonnes en mémoire partagée (FP32), puis chaque fil en tire deux pixels de sortie. Mêmes prises, mêmes
-// sommes dans le même ordre et même normalisation que ingest_rows puis ingest_columns : même résultat, sans
-// le tampon rows ni son aller-retour en mémoire globale.
+// Stretched reduction in one tiled pass: a block of 32 × 8 threads renders an output tile of kTileWidth ×
+// kTileHeight. The source rows the tile needs are first filtered to its 32 columns in shared memory (FP32),
+// then each thread draws two output pixels from them. Same taps, same sums in the same order and same
+// normalization as ingest_rows then ingest_columns: same result, without the rows buffer and its round trip
+// through global memory.
 constexpr int kTileWidth = 32;
 constexpr int kTileHeight = 16;
 constexpr int kTileThreadsY = 8;
 
 __global__ void __launch_bounds__(kTileWidth* kTileThreadsY) ingest_tiled(IngestParams p) {
-  extern __shared__ float tile[];  // 3 plans de p.tile_rows × kTileWidth
+  extern __shared__ float tile[];  // 3 planes of p.tile_rows × kTileWidth
   const int x0 = static_cast<int>(blockIdx.x) * kTileWidth;
   const int y0 = static_cast<int>(blockIdx.y) * kTileHeight;
   const int y_last = min(y0 + kTileHeight, p.out_height) - 1;
@@ -290,7 +289,7 @@ __global__ void __launch_bounds__(kTileWidth* kTileThreadsY) ingest_tiled(Ingest
   const std::size_t tile_plane = static_cast<std::size_t>(p.tile_rows) * kTileWidth;
   const int thread = static_cast<int>(threadIdx.y) * kTileWidth + static_cast<int>(threadIdx.x);
 
-  // 1. Les lignes first_row… de la source (bords répétés), filtrées vers les colonnes x0… de la tuile.
+  // 1. Source rows first_row… (repeated borders), filtered to the tile's columns x0….
 #pragma unroll 1
   for (int k = thread; k < rows * kTileWidth; k += kTileWidth * kTileThreadsY) {
     const int r = k / kTileWidth;
@@ -318,7 +317,7 @@ __global__ void __launch_bounds__(kTileWidth* kTileThreadsY) ingest_tiled(Ingest
   }
   __syncthreads();
 
-  // 2. Chaque fil : la colonne x0 + threadIdx.x, aux lignes de sortie y0 + threadIdx.y et + 8.
+  // 2. Each thread: column x0 + threadIdx.x, at output rows y0 + threadIdx.y and + 8.
   const int x = x0 + static_cast<int>(threadIdx.x);
   if (x >= p.out_width) return;
 #pragma unroll 1
@@ -332,7 +331,7 @@ __global__ void __launch_bounds__(kTileWidth* kTileThreadsY) ingest_tiled(Ingest
       if (w == 0.0F) continue;
       total += w;
       const int r = t.first + j - first_row;
-      if (r < 0 || r >= rows) continue;  // jamais : la tuile couvre les prises de ses lignes
+      if (r < 0 || r >= rows) continue;  // never: the tile covers the taps of its rows
       const std::size_t at = static_cast<std::size_t>(r) * kTileWidth + threadIdx.x;
       sum.x += tile[at] * w;
       sum.y += tile[tile_plane + at] * w;
@@ -343,7 +342,7 @@ __global__ void __launch_bounds__(kTileWidth* kTileThreadsY) ingest_tiled(Ingest
   }
 }
 
-// À la taille de l'image : la conversion seule, le cas courant (registres de ce seul chemin).
+// At the image's size: the conversion alone, the common case (registers of this path only).
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -351,9 +350,9 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) ingest(Inges
   store_rgb(p, x, y, rgb_at(p, x, y));
 }
 
-// À la taille de l'image, débandée dans la même passe (étape 5.4) : les cinq points de la croix du
-// débandage (deband_kernels.cuh) sont convertis ici, arrondis en FP16 comme s'ils avaient été écrits par
-// ingest puis relus par deband ; plus de tampon de travail ni de seconde passe. Noyau lourd (5 rgb_at).
+// At the image's size, debanded in the same pass: the five points of the debanding cross (deband_kernels.cuh)
+// are converted here, rounded to FP16 as if they had been written by ingest then read back by deband; no more
+// work buffer or second pass. Heavy kernel (5 rgb_at).
 __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) ingest_deband(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -374,8 +373,8 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) ingest_deban
                         deband_rule(v.z, a.z, b.z, d.z, e.z)));
 }
 
-// Réduction Area, en une passe (3 × 3 pixels de source au plus à 1,5). Noyau lourd : sm_120
-// débordait de 8 octets sous 64 registres.
+// Area reduction, in one pass (3 × 3 source pixels at most at 1.5). Heavy kernel: sm_120 spilled 8 bytes
+// under 64 registers.
 __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm) ingest_area(IngestParams p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -407,7 +406,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm)
   const int tx = x / tile_w, ty = y / tile_h;
   if (tx < cols && ty < rows) {
     const auto t = static_cast<unsigned>(ty * cols + tx);
-    if (((__ldg(core + (t >> 5U)) >> (t & 31U)) & 1U) != 0U) return;  // la queue l'a écrit
+    if (((__ldg(core + (t >> 5U)) >> (t & 31U)) & 1U) != 0U) return;  // the tail wrote it
   }
   write_pixel(p, x, y);
 }
@@ -433,9 +432,9 @@ dim3 grid_for(int width, int height) {
               static_cast<unsigned>((height + kBlock - 1) / kBlock));
 }
 
-// Lignes de source qu'une tuile de kTileHeight lignes de sortie lit au plus : ses centres s'étendent sur
-// (kTileHeight − 1) × échelle, plus le rayon étiré de part et d'autre, plus les arrondis (ceil, floor) et
-// une marge pour les écarts d'un ulp entre l'hôte et l'appareil.
+// Source rows that a tile of kTileHeight output rows reads at most: its centres span (kTileHeight − 1) ×
+// scale, plus the stretched radius on each side, plus the roundings (ceil, floor) and a margin for one-ulp
+// differences between host and device.
 int tile_rows_for(const IngestParams& p) {
   const double scale = static_cast<double>(p.height) / static_cast<double>(p.out_height);
   const double radius =
@@ -443,14 +442,14 @@ int tile_rows_for(const IngestParams& p) {
   return static_cast<int>((kTileHeight - 1) * scale + 2.0 * radius * scale) + 4;
 }
 
-// La passe tuilée tient-elle dans kMaxTileBytes de mémoire partagée ? Sinon, les deux passes.
+// Does the tiled pass fit in kMaxTileBytes of shared memory? Otherwise, the two passes.
 constexpr std::size_t kMaxTileBytes = 40 * 1024;
 std::size_t tile_bytes(const IngestParams& p) {
   return std::size_t{3} * static_cast<std::size_t>(tile_rows_for(p)) * kTileWidth * sizeof(float);
 }
 
-// La chroma avant l'ingestion : ses paramètres vérifiés, puis, en 4:2:0, ses lignes et, quand le débandage
-// les relit, ses colonnes d'avance.
+// The chroma before ingestion: its parameters checked, then, in 4:2:0, its rows and, when debanding reads
+// them back, its columns ahead.
 cudaError_t launch_chroma(const IngestParams& params, cudaStream_t stream) {
   const dim3 block(kBlock, kBlock);
   if (params.chroma_layout != kChroma444 &&
@@ -485,14 +484,14 @@ std::size_t chroma_full_bytes(const IngestParams& params) {
 std::size_t ingest_rows_bytes(const IngestParams& params) {
   const bool same = params.out_width == params.width && params.out_height == params.height;
   if (same || params.reduce_kind == kReduceArea) return 0;
-  if (tile_bytes(params) <= kMaxTileBytes) return 0;  // passe tuilée : pas de tampon (étape 5.3)
+  if (tile_bytes(params) <= kMaxTileBytes) return 0;  // tiled pass: no buffer
   return std::size_t{3} * static_cast<std::size_t>(params.out_width) *
          static_cast<std::size_t>(params.height) * sizeof(float);
 }
 
 cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
   const dim3 block(kBlock, kBlock);
-  // La verticale d'avance ne paie qu'aux cinq points du débandage ; ailleurs, lue au point.
+  // The vertical pass ahead only pays off at the five debanding points; elsewhere, read at the point.
   IngestParams params = given;
   const bool same = params.out_width == params.width && params.out_height == params.height;
   if (!(params.chroma_layout == kChroma420 && params.deband && same)) params.chroma_full = nullptr;
@@ -518,7 +517,7 @@ cudaError_t launch_ingest(const IngestParams& given, cudaStream_t stream) {
     ingest_tiled<<<tiles, dim3(kTileWidth, kTileThreadsY), tile_bytes(params), stream>>>(tiled);
     return cudaGetLastError();
   }
-  // Au-delà (réduction de plus de ~4 fois en Spline36) : deux passes par le tampon rows.
+  // Beyond (reduction of more than ~4 times in Spline36): two passes through the rows buffer.
   if (params.rows == nullptr) return cudaErrorInvalidValue;
   ingest_rows<<<grid_for(params.out_width, params.height), block, 0, stream>>>(params);
   if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;

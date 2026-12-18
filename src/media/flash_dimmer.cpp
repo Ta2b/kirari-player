@@ -103,7 +103,7 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
   std::erase_if(cuts_, [&](std::int64_t c) { return c + kDimSceneUs + kDimCutLeadUs < keep_from; });
 }
 
-// --- Rendu ---
+// --- Rendering ---
 
 namespace {
 

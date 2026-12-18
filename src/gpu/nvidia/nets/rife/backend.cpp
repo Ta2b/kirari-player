@@ -1,8 +1,8 @@
-// Sections : Entrée et mesures de RIFE ; RIFE fusionné.
+// Sections: RIFE input and measurements; Fused RIFE.
 //
-// RIFE dans le backend CUDA : entrée remplie (rife_input, puis son
-// instant seul par rife_time, les paires suivantes sans le maillage par rife_pair), recadrage de
-// la sortie (rife_crop, du contrat) et mesures d'une paire (scores_start, scores_take).
+// RIFE in the CUDA backend: input filled (rife_input, then its instant alone by rife_time, the next pairs
+// without the mesh by rife_pair), cropping of the output (rife_crop, from the contract) and measurements of a
+// pair (scores_start, scores_take).
 
 #include "gpu/nvidia/backend.h"
 
@@ -31,7 +31,7 @@
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
 
-// --- Entrée et mesures de RIFE ---
+// --- RIFE input and measurements ---
 
 namespace kirari::gpu::cuda {
 namespace {}  // namespace
@@ -60,7 +60,7 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
                               "et au moins {}×{}",
                               op, kernels::kRifeAlign, height_of(a), width_of(a)));
   }
-  // La fenêtre se lit sur le tenseur : le multiple de remplissage dépend du modèle (spec/rife.h).
+  // The window is read on the tensor: the padding multiple depends on the model (spec/rife.h).
   const kernels::RifeGeometry g =
       kernels::rife_window(width_of(a), height_of(a), width_of(input), height_of(input));
   if (!(t > 0.0F && t < 1.0F)) {
@@ -75,16 +75,16 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
                                .padded_height = g.padded_height,
                                .left = g.left,
                                .top = g.top,
-                               .black = 0.0F,  // la chaîne ingère en plage limitée : le noir vaut 0
+                               .black = 0.0F,  // the chain ingests in limited range: black is 0
                                .time = t,
                                .input = tensor_address(input),
                                .planes = static_cast<int>(planes),
                                .mesh = mesh};
   if (auto ok = order({a.handle, b.handle}, {input.handle}); !ok) return ok;
-  // Le plan de l'instant est réécrit en entier : plus rien à reposer pour cette entrée.
+  // The instant's plane is rewritten entirely: nothing left to set again for this input.
   const std::uintptr_t key = input.handle + input.offset;
   std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
-  // La fenêtre de l'image dans cette entrée, que le warp final de RIFE fusionné ne quitte pas (C03-03).
+  // The image's window in this input, which fused RIFE's final warp does not leave.
   std::erase_if(rife_windows_, [key](const RifeWindow& known) { return known.key == key; });
   if (rife_windows_.size() >= kStaleTimes) rife_windows_.erase(rife_windows_.begin());
   rife_windows_.push_back(
@@ -140,13 +140,13 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
   }
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order({input.handle}, {input.handle}); !ok) return ok;
-  // Seul le plan de l'instant change : les images et le maillage restent ceux de rife_input.
-  // Une mise à valeur 16 bits du plan, sans noyau, au même arrondi que __float2half_rn.
+  // Only the instant's plane changes: the images and the mesh stay those of rife_input. A 16-bit memset of
+  // the plane, without a kernel, with the same rounding as __float2half_rn.
   const std::size_t plane =
       static_cast<std::size_t>(width_of(input)) * static_cast<std::size_t>(height_of(input));
   const CUdeviceptr time_plane =
       input.handle + input.offset + std::size_t{kernels::kRifeChannelTime} * plane * sizeof(std::uint16_t);
-  // RIFE fusionné ne lit que l'élément 0 du plan (étape 5.2) : un demi-flottant au lieu d'un plan entier.
+  // Fused RIFE only reads element 0 of the plane: one half instead of a whole plane.
   const bool compact =
       std::ranges::find(compact_rife_inputs_, input.handle + input.offset) != compact_rife_inputs_.end();
   const std::uint16_t half = kernels::ref::float_to_half(t);
@@ -157,14 +157,14 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
   if (set != CUDA_SUCCESS)
     return refuse(RefusalCode::VendorCallFailed,
                   std::format("cuMemsetD16Async : erreur {}", static_cast<int>(set)));
-  // Compact, le reste du plan garde l'instant d'avant : un moteur entier qui lirait cette entrée ensuite le
-  // fera reposer (restore_rife_times, B03-04).
+  // Compact, the rest of the plane keeps the previous instant: a whole engine that reads this input
+  // afterwards will have it set again (restore_rife_times).
   const std::uintptr_t key = input.handle + input.offset;
   std::erase_if(stale_times_, [key](const StaleTime& stale) { return stale.key == key; });
   if (compact) {
     if (stale_times_.size() >= kStaleTimes) {
-      // Le plus ancien n'est pas oublié avec son plan à moitié écrit : reposé tout de suite, sur cette voie,
-      // pour un moteur entier qui lirait encore cette entrée.
+      // The oldest is not forgotten with its plane half written: set again at once, on this lane, for a whole
+      // engine that would still read this input.
       const StaleTime oldest = stale_times_.front();
       stale_times_.erase(stale_times_.begin());
       const std::array writes{oldest.handle};
@@ -211,8 +211,8 @@ std::expected<void, Refusal> CudaBackend::rife_crop(const Tensor& padded, const 
 }
 
 std::expected<PairScores, Refusal> CudaBackend::scores_now(const Tensor& a, const Tensor& b) {
-  // Son propre emplacement, hors de l'anneau des tickets : une mesure immédiate ne périme aucune mesure en
-  // vol (les deux tickets de DistilDRBA après une image sautée, puis le contrôle des tuiles de SPAN).
+  // Its own location, outside the ring of tickets: an immediate measurement does not expire any measurement
+  // in flight (DistilDRBA's two tickets after a skipped frame, then SPAN's tile check).
   PairRead& slot = pair_reads_[kPendingReadbacks];
   if (auto ok = pair_launch(slot, a, b); !ok) return std::unexpected(std::move(ok.error()));
   return pair_read(slot);
@@ -236,10 +236,10 @@ std::expected<PairScores, Refusal> CudaBackend::scores_take(std::uint64_t ticket
   return scores;
 }
 
-// La place de l'écart des blocs, prise au premier besoin et reprise à une taille plus grande. Refusée, la
-// mesure se fait sans : count nul, les tuiles de SPAN ne peuvent pas être reprises ; l'erreur est lue
-// ici, sans quoi le cudaGetLastError du lancement suivant la prendrait pour la sienne. cudaFree et
-// cudaFreeHost attendent l'appareil : une copie en vol sur l'ancienne place finit avant.
+// The place of the blocks' difference, taken at first need and taken again at a larger size. Refused, the
+// measurement is done without it: count zero, SPAN's tiles cannot be redone; the error is read here,
+// otherwise the next launch's cudaGetLastError would take it as its own. cudaFree and cudaFreeHost wait for
+// the device: a copy in flight on the old place finishes first.
 void CudaBackend::reserve_blocks(PairRead& slot, std::size_t count) {
   slot.blocks_count = 0;
   if (slot.blocks_room < count) {
@@ -252,14 +252,14 @@ void CudaBackend::reserve_blocks(PairRead& slot, std::size_t count) {
     if (cudaMalloc(reinterpret_cast<void**>(&slot.blocks_device), bytes) != cudaSuccess ||
         cudaMallocHost(reinterpret_cast<void**>(&slot.blocks_host), bytes) != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
-      return;  // ce qui a été pris est rendu à l'appel suivant
+      return;  // what was taken is returned at the next call
     }
     slot.blocks_room = count;
   }
   slot.blocks_count = count;
 }
 
-// La place des sommes de chaque bloc (KIRARI_AB_ORDERED_REDUCTIONS), comme reserve_blocks ; nulle si refusée.
+// The place of each block's sums (KIRARI_AB_ORDERED_REDUCTIONS), like reserve_blocks; null if refused.
 float* CudaBackend::reserve_partials(PairRead& slot, std::size_t count) {
   if (slot.partials_room < count) {
     if (slot.partials_device != nullptr) cudaFree(slot.partials_device);
@@ -288,7 +288,7 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
   const std::size_t blocks = std::size_t{slot.blocks_x} * blocks_of(height_of(a));
   if (ready) reserve_blocks(slot, blocks);
   float* const partials = ready && ordered_reductions_ ? reserve_partials(slot, blocks) : nullptr;
-  // Le flux ordonne les emplacements : un ticket périmé n'est plus relu, rien n'est à attendre.
+  // The stream orders the locations: an expired ticket is no longer read back, nothing needs waiting for.
   if (ready) ready = order({a.handle, b.handle}, {reinterpret_cast<std::uintptr_t>(slot.device)});
   if (ready)
     ready = cuda_check(cudaMemsetAsync(slot.device, 0, sizeof(PairSums), stream_), "cudaMemsetAsync");
@@ -297,8 +297,8 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
                                 .b = tensor_address(b),
                                 .width = width_of(a),
                                 .height = height_of(a),
-                                .levels = pair_levels_,  // la plage de la dernière source ingérée
-                                .kr = pair_k_.kr,        // et sa matrice
+                                .levels = pair_levels_,  // the range of the last ingested source
+                                .kr = pair_k_.kr,        // and its matrix
                                 .kb = pair_k_.kb,
                                 .total = &slot.device->total,
                                 .worst = &slot.device->worst,
@@ -328,11 +328,11 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
 }
 
 std::expected<PairScores, Refusal> CudaBackend::pair_read(const PairRead& slot) {
-  // Attente hôte voulue : la décision de lancer RIFE dépend de cette paire (kernels/spec/detect.h).
-  // Elle ne couvre que la mesure, pas ce que le flux a reçu depuis.
+  // Intended host wait: the decision to launch RIFE depends on this pair (kernels/spec/detect.h). It only
+  // covers the measurement, not what the stream has received since.
   if (auto ok = wait_event(slot.done); !ok) return std::unexpected(std::move(ok.error()));
-  // Σ |ΔY| × (pas 8 bits / 255) sur l'aire remplie de RIFE, avec le pas de la mesure comme pour le pire bloc
-  // (kernels::pair_scene_score, C50-01).
+  // Σ |ΔY| × (8-bit step / 255) over RIFE's filled area, with the measurement's stride as for the worst block
+  // (kernels::pair_scene_score).
   const double scene = kernels::pair_scene_score(slot.host->total, slot.levels, slot.area);
   PairScores scores{
       .scene_score = scene, .worst_block = slot.host->worst, .identical = slot.host->total == 0.0};
@@ -345,12 +345,12 @@ std::expected<PairScores, Refusal> CudaBackend::pair_read(const PairRead& slot) 
 
 }  // namespace kirari::gpu::cuda
 
-// --- RIFE fusionné ---
+// --- Fused RIFE ---
 
-// RIFE fusionné dans le backend CUDA (kernels/spec/rife_fused.h) : « construire » un manifeste « .rifefused »
-// rend un artefact sans rien construire ; « charger » relit les poids des morceaux qu'il nomme dans le réseau
-// natif et fait un essai de toute la chaîne. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp)
-// : l'ONNX d'origine n'est jamais touché.
+// Fused RIFE in the CUDA backend (kernels/spec/rife_fused.h): "building" a ".rifefused" manifest returns an
+// artifact without building anything; "loading" reads the weights of the pieces it names back into the native
+// network and runs a check of the whole chain. A refusal here sends the chain to Vulkan (chain_setup.cpp):
+// the original ONNX is never touched.
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -364,8 +364,8 @@ RifeFusedKey rife_key(const onnx::RifeFusedManifest& manifest) {
           .plan = manifest.plan};
 }
 
-// Les couches de l'encodeur et des blocs, lues dans les morceaux ONNX que nomme le manifeste (poids de 4.25
-// lite déjà permutés), vérifiées par leur empreinte.
+// The layers of the encoder and the blocks, read from the ONNX pieces the manifest names (4.25 lite weights
+// already permuted), checked by their fingerprint.
 std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& manifest_path,
                                                                    const onnx::RifeFusedManifest& manifest) {
   std::vector<RifeNativePiece> pieces;
@@ -435,19 +435,19 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_rife_cuda(cons
 std::expected<void, Refusal> CudaBackend::enqueue_rife_fused(RifeFusedEngine& engine,
                                                              std::span<const Tensor> inputs,
                                                              std::span<Tensor> outputs) {
-  // Un refus avant la chaîne ne laisse pas l'annonce de cet appel au suivant.
+  // A refusal before the chain does not leave this call's announcement to the next one.
   if (auto ok = bind(); !ok) {
     engine.drop_hint();
     return ok;
   }
-  // La chaîne lit l'entrée, écrit les sorties, la zone d'activation et son propre contexte.
+  // The chain reads the input, writes the outputs, the activation zone and its own context.
   const std::shared_ptr<SharedActivations>& zone = arena();
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) {
     engine.drop_hint();
     return ok;
   }
   const Shape shape = engine.input_shape();
-  // Le warp final ne sort pas de l'image (C03-03) : sa fenêtre, connue de rife_input ; sinon le tenseur.
+  // The final warp does not leave the image: its window, known from rife_input; otherwise the tensor.
   const std::uintptr_t key = inputs.empty() ? 0 : inputs[0].handle + inputs[0].offset;
   const auto known = std::ranges::find(rife_windows_, key, &RifeWindow::key);
   engine.set_window(known != rife_windows_.end() ? known->window : kernels::Window{});

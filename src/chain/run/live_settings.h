@@ -362,7 +362,7 @@ class LiveSettings {
     int seen = 0;              // frames seen written (Fast mode)
     int repeats = 0;           // of which copies, without computation
     std::int64_t busy_us = 0;  // own time of its frames, without the wait for a slot
-    bool heavy = false;        // mouvement fort
+    bool heavy = false;        // strong motion
     LonePair lone = LonePair::Source;
   };
   // Closes the measurement of a pair: its service cost, without the copies. Under the lock.

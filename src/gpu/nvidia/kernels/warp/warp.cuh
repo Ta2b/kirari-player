@@ -1,28 +1,23 @@
-// Le warp CUDA : ce qui déplace des images par un flot, écrit une fois pour tous ses clients
-// (docs/engines.md). Deux familles de prises, sections ci-dessous : celles de la bibliothèque (warp::, RIFE
-// fusionné, TemporalFix, GMFSS, le point d'entrée générique) et celles des plans fenêtrés du warp final
-// (Planes).
+// The CUDA warp: what moves images along a flow, written once for all its clients (docs/engines.md). Two
+// families of taps, in the sections below: the library's (warp::, fused RIFE, TemporalFix, GMFSS, the generic
+// entry point) and those of the final warp's windowed planes (Planes).
 //
-// Bibliothèque de warp CUDA (lot E, docs/engines.md) : ce qui déplace des images par un flot, écrit une fois
-// pour tous ses clients. RIFE fusionné (nets/rife/fused_kernels.cu) s'en sert aujourd'hui ; TemporalFix (lot
-// B), la composition par calques et le décalage des tuiles la reprendront.
+// Three building blocks, all device functions:
+// - the tap (Tap): position x + flow in FP32, clamped to a window, then a bilinear or Catmull-Rom read of an
+//     FP16 plane;
+// - the flow at any scale: a flow tensor smaller than the image (output of a RIFE block in DepthToSpace, NVOF
+//     flow on a grid of 4, camera map), enlarged bilinearly at half pixel at the read points only; or an
+//     affine motion (camera) evaluated at the point;
+// - per-block gathering: the region of a coarse tensor that a block of threads reads, copied once into shared
+//     memory by 16-byte reads, then read there by each thread. This removes the largest share of the cost of
+//     RIFE's old glue: each thread there read back the flows of all the previous blocks by scattered 2-byte
+//     reads.
 //
-// Trois briques, toutes en fonctions de périphérique :
-//   - la prise (Tap) : position x + flot en FP32, bornée à une fenêtre, puis lecture bilinéaire ou
-//     Catmull-Rom d'un plan FP16 ;
-//   - le flot à n'importe quelle échelle : un tenseur de flot plus petit que l'image (sortie d'un bloc de
-//     RIFE en DepthToSpace, flot NVOF en grille 4, carte de caméra), agrandi en bilinéaire demi-pixel aux
-//     seuls points lus ; ou un mouvement affine (caméra) évalué au point ;
-//   - le relèvement par bloc : la région d'un tenseur grossier que lit un bloc de fils, copiée une fois en
-//     mémoire partagée par des lectures de 16 octets, puis lue là par chaque fil. C'est ce qui ôte la plus
-//     grande part du coût de l'ancienne colle de RIFE : chaque fil y relisait les flots de tous les blocs
-//     précédents par des lectures de 2 octets éparses.
+// The reduction by a factor D (half-pixel Resize 1/D of RIFE's graph) is evaluated at the sampled points: the
+// mean of the 2 × 2 full-resolution pixels D x + D/2 − 1 + {0, 1}, never an image reduced first.
 //
-// La réduction d'un facteur D (Resize 1/D demi-pixel du graphe de RIFE) s'évalue aux points échantillonnés :
-// la moyenne des 2 × 2 pixels pleine résolution D x + D/2 − 1 + {0, 1}, jamais une image réduite d'abord.
-//
-// Méthode reprise de la description publique de libaji (rassemblement à l'échelle du bloc, warp aux points
-// d'échantillonnage, spécialisation par forme) ; aucune ligne de son code (sans licence).
+// Method taken from the public description of libaji (block-level gathering, warp at the sampling points,
+// specialization by shape); no line of its code (it has no licence).
 #pragma once
 
 #include <cstddef>
@@ -30,7 +25,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
-// --- Prises de la bibliothèque ---
+// --- Library taps ---
 
 namespace kirari::gpu::cuda::warp {
 
@@ -38,13 +33,13 @@ __device__ __forceinline__ float rounded(float v) {
   return __half2float(__float2half_rn(v));
 }
 
-// La fenêtre lisible d'une image : [left, right[ × [top, bottom[.
+// The readable window of an image: [left, right[ × [top, bottom[.
 struct Bounds {
   int left, top, right, bottom;
 };
 
-// Les quatre voisins et les poids d'une lecture bilinéaire à (x + fx, y + fy), bornée à la fenêtre (bords
-// répétés). Somme en __fadd_rn : le même arrondi que la grille FP32 de RIFE (A03-20).
+// The four neighbours and the weights of a bilinear read at (x + fx, y + fy), clamped to the window (repeated
+// borders). Sum in __fadd_rn: the same rounding as RIFE's FP32 grid.
 struct Tap {
   int x0, x1, y0, y1;
   float wx, wy;
@@ -65,7 +60,7 @@ __device__ __forceinline__ Tap tap_at(int x, int y, float fx, float fy, const Bo
   return t;
 }
 
-// Lecture bilinéaire d'un plan FP16 de largeur stride.
+// Bilinear read of an FP16 plane of width stride.
 __device__ __forceinline__ float bilinear(const __half* plane, const Tap& t, int stride) {
   const __half* r0 = plane + t.y0 * stride;
   const __half* r1 = plane + t.y1 * stride;
@@ -85,8 +80,8 @@ __device__ __forceinline__ void catmull_rom_weights(float t, float (&w)[4]) {
   w[3] = 0.5F * t3 - 0.5F * t2;
 }
 
-// Les 4 × 4 points d'une lecture Catmull-Rom à la prise t, bornés à la fenêtre (bords répétés) : colonnes,
-// débuts de ligne (déjà multipliés par stride) et poids, calculés une fois pour tous les plans du point.
+// The 4 × 4 points of a Catmull-Rom read at tap t, clamped to the window (repeated borders): columns, row
+// starts (already multiplied by stride) and weights, computed once for all the planes of the point.
 struct Footprint {
   std::size_t cols[4];
   std::size_t rows[4];
@@ -107,8 +102,8 @@ __device__ __forceinline__ Footprint footprint(const Tap& t, int stride, const B
   return f;
 }
 
-// Catmull-Rom (kernels/spec/warp.h : RifeWarp) sur les 4 × 4 points, sortie bornée aux quatre points
-// centraux (anti-ringing local, C50-08).
+// Catmull-Rom (kernels/spec/warp.h: RifeWarp) over the 4 × 4 points, output clamped to the four central
+// points (local anti-ringing).
 __device__ __forceinline__ float catmull_rom(const __half* plane, const Footprint& f) {
   float sum = 0.0F;
   float lo = 3.0e38F;
@@ -130,8 +125,8 @@ __device__ __forceinline__ float catmull_rom(const __half* plane, const Footprin
   return fminf(fmaxf(sum, lo), hi);
 }
 
-// La même lecture sans empreinte gardée : les points bornés au fil de la boucle, ce qui garde moins de
-// registres vivants dans les noyaux qui lisent un point par plan (la fin de RIFE, le pull de GMFSS).
+// The same read without a kept footprint: the points clamped along the loop, which keeps fewer registers
+// alive in the kernels that read one point per plane (the end of RIFE, GMFSS's pull).
 __device__ __forceinline__ float catmull_rom(const __half* plane, const Tap& t, int stride, const Bounds& b) {
   float wx[4];
   float wy[4];
@@ -158,14 +153,14 @@ __device__ __forceinline__ float catmull_rom(const __half* plane, const Tap& t, 
   return fminf(fmaxf(sum, lo), hi);
 }
 
-// Agrandissement bilinéaire demi-pixel d'un facteur s (Resize du graphe) : la position dans la grille
-// grossière de n points d'un point pleine résolution p, bornée.
+// Half-pixel bilinear enlargement by a factor s (Resize of the graph): the position in the coarse grid of n
+// points of a full-resolution point p, clamped.
 __device__ __forceinline__ float coarse_at(int p, float inv_scale, int n) {
   const float s = (static_cast<float>(p) + 0.5F) * inv_scale - 0.5F;
   return fminf(fmaxf(s, 0.0F), static_cast<float>(n - 1));
 }
 
-// Les deux voisins grossiers et le poids le long d'un axe.
+// The two coarse neighbours and the weight along an axis.
 struct Axis {
   int i0, i1;
   float w;
@@ -184,9 +179,8 @@ __device__ __forceinline__ float lerp2(float a, float b, float c, float e, const
   return (a * (1.0F - x.w) + b * x.w) * (1.0F - y.w) + (c * (1.0F - x.w) + e * x.w) * y.w;
 }
 
-// La région [lo, hi] (bornes comprises) d'une grille grossière de n points que lisent les points pleine
-// résolution [p_lo, p_hi] agrandis d'un facteur 1 / inv_scale : la même arithmétique que coarse_axis, donc
-// exacte.
+// The region [lo, hi] (bounds included) of a coarse grid of n points that the full-resolution points [p_lo,
+// p_hi] enlarged by a factor 1 / inv_scale read: the same arithmetic as coarse_axis, hence exact.
 struct Span {
   int lo, hi;
 };
@@ -196,8 +190,8 @@ __device__ __forceinline__ Span coarse_span(int p_lo, int p_hi, float inv_scale,
           min(static_cast<int>(coarse_at(p_hi, inv_scale, n)) + 1, n - 1)};
 }
 
-// Un tenseur grossier relevé en mémoire partagée : une région rows × cols de pixels, chaque pixel portant
-// stride demi-flottants (les canaux first .. first + stride − 1 de la source, dans l'ordre).
+// A coarse tensor gathered into shared memory: a region of rows × cols pixels, each pixel carrying stride
+// halves (channels first .. first + stride − 1 of the source, in order).
 struct Staged {
   const __half* data;
   int row0, col0, cols, stride;
@@ -206,11 +200,11 @@ struct Staged {
   }
 };
 
-// Relève dans dst la région [rows] × [cols] des canaux first .. first + count − 1 d'un tenseur FP16 de
-// height × width pixels, rangé en plans (pitch 0) ou par pixel (pitch canaux, multiple de 8) ; dst garde
-// stride canaux par pixel (multiple de 8, au moins count). Par pixel, lecture par 16 octets : first multiple
-// de 8, src aligné sur 16 octets, et first + 8 ⌈count / 8⌉ ≤ pitch (sinon la dernière lecture déborde sur le
-// pixel suivant, ou après le tenseur). Tous les fils du bloc participent ; l'appelant synchronise ensuite.
+// Gathers into dst the region [rows] × [cols] of channels first .. first + count − 1 of an FP16 tensor of
+// height × width pixels, stored in planes (pitch 0) or per pixel (pitch channels, multiple of 8); dst keeps
+// stride channels per pixel (multiple of 8, at least count). Per pixel, 16-byte reads: first a multiple of 8,
+// src aligned on 16 bytes, and first + 8 ⌈count / 8⌉ ≤ pitch (otherwise the last read overflows onto the next
+// pixel, or past the tensor). All the threads of the block take part; the caller synchronizes afterwards.
 __device__ __forceinline__ void stage_region(__half* dst, int stride, const __half* src, int height,
                                              int width, int pitch, int first, int count, Span rows,
                                              Span cols) {
@@ -243,8 +237,8 @@ __device__ __forceinline__ void stage_region(__half* dst, int stride, const __ha
   }
 }
 
-// Somme des 2 × 2 points d'échantillonnage d'une réduction, portés par les fils lane, lane ^ 1, lane ^ 2 et
-// lane ^ 3 d'un même warp : chacun en ressort avec la somme.
+// Sum of the 2 × 2 sampling points of a reduction, carried by threads lane, lane ^ 1, lane ^ 2 and lane ^ 3
+// of the same warp: each comes out with the sum.
 __device__ __forceinline__ float sum_quad(float v) {
   v += __shfl_xor_sync(0xFFFFFFFFU, v, 1);
   v += __shfl_xor_sync(0xFFFFFFFFU, v, 2);
@@ -252,15 +246,16 @@ __device__ __forceinline__ float sum_quad(float v) {
 }
 
 }  // namespace kirari::gpu::cuda::warp
-// --- Plans fenêtrés du warp final ---
+// --- Windowed planes of the final warp ---
 //
-// Les tenseurs FP16 planaires des noyaux pixel (bilinear_at de ref/warp.cpp), lus en coordonnées relatives
-// au coin d'une fenêtre et bornées à elle, par les prises de la bibliothèque : Exact (bilinéaire) pour le
-// mouvement, CatmullRom pour les images du warp final.
+// The planar FP16 tensors of the pixel kernels (bilinear_at of ref/warp.cpp), read in coordinates relative to
+// a window's corner and clamped to it, through the library's taps: Exact (bilinear) for the motion,
+// CatmullRom for the final warp's images.
 
 namespace kirari::gpu::cuda {
 
-// La fenêtre fw × fh au coin (ox, oy) des plans plane_w × plane_h d'un tenseur 1 × C × plane_h × plane_w.
+// The window fw × fh at corner (ox, oy) of the plane_w × plane_h planes of a 1 × C × plane_h × plane_w
+// tensor.
 struct Planes {
   const __half* data = nullptr;
   int plane_w = 0;
@@ -272,7 +267,7 @@ struct Planes {
 
   __device__ warp::Bounds bounds() const { return {0, 0, fw, fh}; }
   __device__ warp::Tap tap(float x, float y) const { return warp::tap_at(0, 0, x, y, bounds()); }
-  // Le coin de la fenêtre dans le plan c.
+  // The window's corner in plane c.
   __device__ const __half* corner(int c) const {
     return data +
            (static_cast<std::size_t>(c) * static_cast<std::size_t>(plane_h) + static_cast<std::size_t>(oy)) *
@@ -286,7 +281,7 @@ struct Exact {
     return warp::bilinear(t.corner(c), t.tap(x, y), t.plane_w);
   }
 
-  // Les canaux first à first + N − 1 au même point : la prise calculée une fois.
+  // Channels first to first + N − 1 at the same point: the tap computed once.
   template <int N>
   __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
     const warp::Tap tap = t.tap(x, y);
@@ -295,13 +290,13 @@ struct Exact {
   }
 };
 
-// Pour les images seulement (le warp final) ; toujours lue exactement.
+// For the images only (the final warp); always read exactly.
 struct CatmullRom {
   __device__ static warp::Footprint footprint(const Planes& t, float x, float y) {
     return warp::footprint(t.tap(x, y), t.plane_w, t.bounds());
   }
 
-  // Les plans partagent les points et les poids. Les lire un à un limite les registres.
+  // The planes share the points and the weights. Reading them one by one limits the registers.
   template <int N>
   __device__ static void sample_n(const Planes& t, int first, float x, float y, float (&out)[N]) {
     const warp::Footprint f = footprint(t, x, y);

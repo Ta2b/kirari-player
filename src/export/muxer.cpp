@@ -100,7 +100,7 @@ bool carried(Container container, const AVCodecParameters& par, const AVOutputFo
   }
 }
 
-// --- Chapitres ---
+// --- Chapters ---
 
 std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatContext& out) {
   if (in.nb_chapters == 0) return {};
@@ -348,7 +348,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   return read_copy({});
 }
 
-// --- Paquets ---
+// --- Packets ---
 
 int Muxer::read_source() {
   if (fault_.count > 0 && copies_read_ >= fault_.after_packets) {

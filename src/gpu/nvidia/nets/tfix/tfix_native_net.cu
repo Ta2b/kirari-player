@@ -1,12 +1,12 @@
-// Sections : Tampons et tailles ; Choix et lancement des convolutions ; Noyaux propres à TemporalFix ;
-// Couches et morceaux ; Le réseau.
+// Sections: Buffers and sizes; Choosing and launching the convolutions; Kernels specific to TemporalFix;
+// Layers and pieces; The network.
 //
-// TemporalFix natif (tfix_native_net.h) : les couches de chaque morceau planifiées une fois (tranche des
-// canaux d'entrée, tuile des canaux de sortie, K découpé, grille), leurs poids rangés dans l'ordre des
-// fragments B du mma (conv_native::pack), puis un lancement par couche. Les six appuis d'un bloc passent en
-// un lot (Params::batch). Les activations entre deux couches alternent entre deux tampons de la zone de
-// travail ; l'entrée d'un ResConv reste donc lisible pour son addition résiduelle. Les sommes partielles
-// d'une couche à K découpé vont dans un troisième tampon, après les deux.
+// Native TemporalFix (tfix_native_net.h): the layers of each piece planned once (input channel slice, output
+// channel tile, split K, grid), their weights packed in the order of the mma's B fragments
+// (conv_native::pack), then one launch per layer. The six supports of a block go in one batch
+// (Params::batch). The activations between two layers alternate between two buffers of the work zone; a
+// ResConv's input therefore stays readable for its residual addition. The partial sums of a split-K layer go
+// into a third buffer, after the two.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -30,9 +30,9 @@ namespace {
 
 namespace cn = conv_native;
 
-// --- Tampons et tailles ---
+// --- Buffers and sizes ---
 
-// L'entrée de la tête au pas de 24 (tête fondue) : ses 25 canaux sans le temps ni le rembourrage.
+// The head's input at stride 24 (fused head): its 25 channels without the time or the padding.
 constexpr int kHeadCompactLd = 24;
 
 constexpr int pad16(int c) {
@@ -42,13 +42,13 @@ constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
 
-// Les façons de lancer une couche : 3 × 3 de pas 1, de pas 2, ou de pas 2 depuis les trois plans d'une image
-// (la première couche de l'encodeur).
+// The ways to launch a layer: 3 × 3 at stride 1, at stride 2, or at stride 2 from the three planes of an
+// image (the encoder's first layer).
 enum class Kind : std::uint8_t { kSame, kHalf, kImage };
 
 using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p);
 
-// --- Choix et lancement des convolutions ---
+// --- Choosing and launching the convolutions ---
 
 template <int Kc, int CT, int S, int Rows, cn::In I, cn::Acc A>
 void launch_one(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p) {
@@ -56,8 +56,7 @@ void launch_one(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams&
       <<<grid, cn::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
-// La tuile de 64 colonnes n'existe qu'en sommes f16 : en f32 ou mixtes, ses 128 registres d'accumulateurs
-// f32 débordent.
+// The 64-column tile only exists with f16 sums: in f32 or mixed, its 128 registers of f32 accumulators spill.
 template <int Kc, int S, int Rows, cn::In I, cn::Acc A>
 Launch by_tile(int ct) {
   if (ct == 16) return launch_one<Kc, 16, S, Rows, I, A>;
@@ -87,7 +86,7 @@ Launch pick(Kind kind, int kc, int ct) {
   return nullptr;
 }
 
-// Lignes par warp : 1 en pas 2 (tuile d'entrée de 8 × 32 sorties sous 48 Ko), 2 en pas 1.
+// Rows per warp: 1 at stride 2 (input tile of 8 × 32 outputs under 48 KB), 2 at stride 1.
 int rows_of(Kind kind) {
   return kind == Kind::kSame ? 2 : 1;
 }
@@ -95,17 +94,17 @@ int stride_of(Kind kind) {
   return kind == Kind::kSame ? 1 : 2;
 }
 
-// La fin d'une couche à K découpé (conv_native::reduce_kernel), une image du lot par blockIdx.y ; width :
-// canaux de la grille z d'une image.
+// The end of a split-K layer (conv_native::reduce_kernel), one image of the batch per blockIdx.y; width:
+// channels of the z grid of one image.
 void launch_reduce(int width, int batch, cudaStream_t stream, const cn::BatchParams& p) {
   const long count = static_cast<long>(p.oh) * p.ow * (width / 8);
   const dim3 grid(static_cast<unsigned>((count + 255) / 256), static_cast<unsigned>(batch));
   cn::reduce_kernel<cn::Out::kNhwc, true><<<grid, 256, 0, stream>>>(p, width);
 }
 
-// Les traits de l'encodeur : sa dernière convolution (par pixel au pas 8, 4 canaux, ih × iw) agrandie à
-// h × w, Resize linéaire demi-pixel du graphe, en quatre plans.
-// --- Noyaux propres à TemporalFix ---
+// The encoder's features: its last convolution (per pixel at stride 8, 4 channels, ih × iw) enlarged to h ×
+// w, the graph's half-pixel linear Resize, in four planes.
+// --- Kernels specific to TemporalFix ---
 
 __global__ void traits_kernel(const __half* in, int ih, int iw, __half* out, int h, int w) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -113,20 +112,21 @@ __global__ void traits_kernel(const __half* in, int ih, int iw, __half* out, int
   if (x >= w || y >= h) return;
   const tfix::Axis ax = tfix::resize_axis(x, iw, w);
   const tfix::Axis ay = tfix::resize_axis(y, ih, h);
-  const tfix::View v{const_cast<__half*>(in), 1, 8};  // NOLINT(cppcoreguidelines-pro-type-const-cast) lu
+  const tfix::View v{const_cast<__half*>(in), 1,
+                     8};  // NOLINT(cppcoreguidelines-pro-type-const-cast) read only
   const long long plane = static_cast<long long>(h) * w;
   for (int c = 0; c < kernels::kTfixTraits; ++c)
     out[c * plane + static_cast<long long>(y) * w + x] = __float2half_rn(tfix::resized(v, c, iw, ax, ay));
 }
 
-// La dernière couche de la tête (un canal, sans activation ni résiduel), sommes f32 sur les cœurs CUDA ; la
-// tuile de 16 canaux des tensor cores y ferait seize fois le travail utile. Quatre fils par point, chacun
-// huit canaux lus en 16 octets : les lectures d'une chaîne sont contiguës (un fil par point les éparpillait
-// au pas de 64 octets). Les quatre sommes se rejoignent par échanges de chaîne ; le premier fil écrit le
-// point (le canal puis sept zéros). w : [9][32], in au pas 32, out au pas 8.
+// The head's last layer (one channel, without activation or residual), f32 sums on the CUDA cores; the
+// 16-channel Tensor Core tile would do sixteen times the useful work there. Four threads per point, each
+// eight channels read in 16 bytes: a lane group's reads are contiguous (one thread per point scattered them
+// at a stride of 64 bytes). The four sums meet by lane exchanges; the first thread writes the point (the
+// channel then seven zeros). w: [9][32], in at stride 32, out at stride 8.
 constexpr int kSingleCin = 32;
 constexpr int kSingleLanes = kSingleCin / 8;
-constexpr int kSingleRow = 128;  // fils par ligne de bloc : 32 points
+constexpr int kSingleRow = 128;  // threads per block row: 32 points
 constexpr int kSingleRows = 2;
 static_assert(kernels::tfix_out_ld(1, true) == 8, "single_kernel écrit 8 canaux par point");
 
@@ -161,7 +161,7 @@ __global__ void __launch_bounds__(kSingleRow* kSingleRows)
       }
     }
   }
-  // Toute la chaîne échange, dehors compris (sommes nulles) : les quatre fils d'un point sont voisins.
+  // The whole warp exchanges, outside included (zero sums): the four threads of a point are neighbours.
   sum += __shfl_xor_sync(0xFFFFFFFFU, sum, 1);
   sum += __shfl_xor_sync(0xFFFFFFFFU, sum, 2);
   if (!inside || lane != 0) return;
@@ -177,7 +177,7 @@ __global__ void __launch_bounds__(kSingleRow* kSingleRows)
                             (static_cast<long>(y) * width + x) * 8) = point;
 }
 
-// --- Couches et morceaux ---
+// --- Layers and pieces ---
 
 struct Layer {
   Kind kind = Kind::kSame;
@@ -187,16 +187,16 @@ struct Layer {
   int in_ld = 0, out_ld = 0, cin = 0;
   bool residual = false;
   bool activation = false;
-  bool single = false;  // single_kernel : poids f32 [9][cin] dans w, biais dans single_bias
+  bool single = false;  // single_kernel: f32 weights [9][cin] in w, bias in single_bias
   float single_bias = 0.F;
   DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
-  // La première couche des blocs 1 et 2, colle comprise (tfix_glue_conv.h) ; nul : la colle écrit X.
+  // The first layer of blocks 1 and 2, glue included (tfix_glue_conv.h); null: the glue writes X.
   TfixGlueConvLaunch glue = nullptr;
 };
 
-// Les couches d'un morceau et sa zone de travail : deux tampons de peak octets, puis les sommes partielles.
+// The layers of a piece and its work zone: two buffers of peak bytes, then the partial sums.
 struct Piece {
   std::vector<Layer> layers;
   int batch = 1;
@@ -205,8 +205,8 @@ struct Piece {
   std::int64_t bytes() const { return 2 * peak + partial; }
 };
 
-// Les poids et le biais d'une couche, le facteur du résiduel replié : w[o] · s, b[o] · s ; zéros dans le
-// rembourrage des canaux.
+// The weights and bias of a layer, the residual's factor folded in: w[o] · s, b[o] · s; zeros in the channel
+// padding.
 struct Folded {
   const RifeNativeConv& conv;
   float factor(int o) const { return conv.scale.empty() ? 1.F : conv.scale[static_cast<std::size_t>(o)]; }
@@ -219,7 +219,7 @@ struct Folded {
   }
 };
 
-// Un envoi de poids : faux, avec l'erreur, s'il a échoué.
+// A weight upload: false, with the error, if it failed.
 bool uploaded(cudaError_t result, std::string& error) {
   if (result == cudaSuccess) return true;
   static_cast<void>(cudaGetLastError());
@@ -227,14 +227,14 @@ bool uploaded(cudaError_t result, std::string& error) {
   return false;
 }
 
-// La dernière couche de la tête (un canal, sans activation ni résiduel, 32 canaux d'entrée au pas 32) va à
+// The head's last layer (one channel, without activation or residual, 32 input channels at stride 32) goes to
 // single_kernel.
 bool takes_single(const RifeNativeConv& conv, const Layer& layer) {
   return conv.cout == 1 && layer.kind == Kind::kSame && conv.scale.empty() && conv.slope.empty() &&
          layer.cin == kSingleCin && layer.in_ld == kSingleCin;
 }
 
-// La dernière couche de la tête par single_kernel : ses poids f32 [9][cin] et son biais.
+// The head's last layer through single_kernel: its f32 weights [9][cin] and its bias.
 bool build_single(const Folded& folded, Layer& layer, std::string& error) {
   layer.single = true;
   layer.out_ld = kernels::tfix_out_ld(1, true);
@@ -246,7 +246,7 @@ bool build_single(const Folded& folded, Layer& layer, std::string& error) {
   return uploaded(layer.w.upload(taps.data(), taps.size() * sizeof(float)), error);
 }
 
-// --- Le réseau ---
+// --- The network ---
 
 class Net final : public TfixNativeNet {
  public:
@@ -257,8 +257,8 @@ class Net final : public TfixNativeNet {
     sms_ = std::max(sms_, 1);
   }
 
-  // Les couches d'un morceau : entrée ih × iw au pas in_ld (0 : l'image en plans), lot de batch images,
-  // sortie attendue out_h × out_w à out_channels canaux.
+  // The layers of a piece: input ih × iw at stride in_ld (0: the image in planes), batch of batch images,
+  // expected output out_h × out_w with out_channels channels.
   bool plan(const RifeNativePiece& piece, int ih, int iw, int in_ld, int batch, int out_h, int out_w,
             int out_channels, std::string& error) {
     Piece planned;
@@ -303,10 +303,10 @@ class Net final : public TfixNativeNet {
     pieces_.push_back(std::move(planned));
     return true;
   }
-  // La place d'un morceau absent (l'encodeur d'une fenêtre) : run le refuse.
+  // The place of an absent piece (a window's encoder): run refuses it.
   void skip() { pieces_.emplace_back(); }
 
-  // L'encodeur : sa zone, puis la sortie de sa dernière couche (h × w au pas 8) avant son agrandissement.
+  // The encoder: its zone, then the output of its last layer (h × w at stride 8) before its enlargement.
   std::int64_t encoder_bytes() const {
     if (pieces_.empty() || pieces_[0].layers.empty()) return 0;
     const Layer& last = pieces_[0].layers.back();
@@ -321,8 +321,8 @@ class Net final : public TfixNativeNet {
     return most;
   }
   ConvSums sums() const override { return sums_; }
-  // Le pas 24 n'existe que pour la tête fondue en sommes f16 (tfix_head.cu) ; la tête couche par couche lit
-  // le pas 32 des convolutions.
+  // Stride 24 only exists for the fused head with f16 sums (tfix_head.cu); the layer-by-layer head reads the
+  // convolutions' stride 32.
   int head_in_ld() const override {
     const bool fused = uses_fused_head(static_cast<std::size_t>(kernels::kTfixLevels) + 1);
     return compact_head_ && fused && sums_ == ConvSums::kF16 ? kHeadCompactLd
@@ -360,10 +360,10 @@ class Net final : public TfixNativeNet {
     if (!glues(k)) return cudaErrorInvalidValue;
     return run(stream, static_cast<std::size_t>(k) + 1, nullptr, y, workspace, &shape, k);
   }
-  // La tête fondue (tfix_head.h), si la tête en a la forme ; sinon, elle passe couche par couche.
+  // The fused head (tfix_head.h), if the head has its shape; otherwise, it goes layer by layer.
   void fuse_head(std::unique_ptr<TfixHead> head) { head_ = std::move(head); }
-  // La colle des blocs 1 et 2 fondue dans leur première couche, si elle en a la forme : 3 × 3 de pas 2 sur
-  // 32 canaux en une tranche, sans K découpé ni résiduel.
+  // The glue of blocks 1 and 2 fused into their first layer, if it has the shape: 3 × 3 at stride 2 over 32
+  // channels in one slice, without split K or residual.
   void fuse_glue() {
     for (int k = 1; k < kernels::kTfixLevels; ++k) {
       const auto index = static_cast<std::size_t>(k) + 1;
@@ -376,13 +376,13 @@ class Net final : public TfixNativeNet {
   }
 
  private:
-  // La tête fondue écrit directement dans la sortie, sans les tampons du plan de repli.
+  // The fused head writes directly into the output, without the fallback plan's buffers.
   bool uses_fused_head(std::size_t index) const {
     return index == static_cast<std::size_t>(kernels::kTfixLevels) + 1 && head_ != nullptr &&
            index < pieces_.size() && !pieces_[index].layers.empty();
   }
 
-  // Tranche des canaux d'entrée, tuile des canaux de sortie, poids rangés, lancement, K découpé.
+  // Input channel slice, output channel tile, packed weights, launch, split K.
   bool build(const RifeNativeConv& conv, Layer& layer, bool last, int batch, std::int64_t& partial,
              std::string& error) {
     const auto sent = [&](cudaError_t result) { return uploaded(result, error); };
@@ -396,7 +396,7 @@ class Net final : public TfixNativeNet {
     layer.kc = layer.kind == Kind::kImage ? 16 : (cin % 64 == 0 && !half) ? 64 : cin % 32 == 0 ? 32 : 16;
     layer.ct = choose_tile(layer, cout, batch);
     layer.tiles = cout / layer.ct;
-    // La sortie du morceau au pas que la colle lit, celle d'une couche intérieure au pas de 16.
+    // The piece's output at the stride the glue reads, that of an inner layer at stride 16.
     layer.out_ld = last ? kernels::tfix_out_ld(conv.cout, true) : cout;
     if (layer.residual && layer.out_ld != layer.in_ld) {
       error = "résiduel entre deux pas différents";
@@ -443,8 +443,8 @@ class Net final : public TfixNativeNet {
     return true;
   }
 
-  // Les parts de K d'une couche dont la grille (lot compris) fait moins de deux vagues (le bloc 0, au 1/32
-  // de l'image) : assez pour deux vagues, au plus une par prise et tranche. Ni une couche lue dans l'image.
+  // The K shares of a layer whose grid (batch included) makes fewer than two waves (block 0, at 1/32 of the
+  // image): enough for two waves, at most one per tap and slice. Not for a layer read from the image.
   int split_for(const Layer& layer, int batch) const {
     if (layer.kind == Kind::kImage) return 1;
     const long blocks = static_cast<long>(layer.grid.x) * layer.grid.y * layer.grid.z * batch;
@@ -454,8 +454,8 @@ class Net final : public TfixNativeNet {
     return static_cast<int>(std::min((want + blocks - 1) / blocks, units));
   }
 
-  // La plus large tuile de sortie (64, ou 32 en f32) qui laisse assez de blocs pour remplir la carte (deux
-  // vagues), lot compris.
+  // The widest output tile (64, or 32 in f32) that leaves enough blocks to fill the card (two waves), batch
+  // included.
   int choose_tile(const Layer& layer, int cout, int batch) const {
     const int th = cn::kWarps * rows_of(layer.kind);
     const long cells =
@@ -467,7 +467,7 @@ class Net final : public TfixNativeNet {
     return 16;
   }
 
-  // glue : la première couche calcule sa colle (niveau level) au lieu de lire in.
+  // glue: the first layer computes its glue (level level) instead of reading in.
   cudaError_t run(cudaStream_t stream, std::size_t index, const void* in, void* out, void* workspace,
                   const TfixShape* glue = nullptr, int level = 0) const {
     if (index >= pieces_.size() || pieces_[index].layers.empty()) return cudaErrorInvalidValue;
@@ -541,7 +541,7 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
     error = "l'encodeur, trois blocs et la tête attendus, à une taille paire";
     return nullptr;
   }
-  // Un rôle à la fois : l'encodeur seul, ou les blocs et la tête seuls (les autres morceaux vides).
+  // One role at a time: the encoder alone, or the blocks and the head alone (the other pieces empty).
   std::array<bool, 2 + kernels::kTfixLevels> filled{};
   for (std::size_t i = 0; i < filled.size(); ++i) filled[i] = !pieces[i].empty();
   const std::optional<bool> role = kernels::tfix_native_encoder(filled);
@@ -575,12 +575,12 @@ std::unique_ptr<TfixNativeNet> TfixNativeNet::create(const std::vector<RifeNativ
     return nullptr;
   }
   if (!encoder) {
-    // Une tête d'une autre forme reste couche par couche : la raison n'empêche rien.
+    // A head of another shape stays layer by layer: the reason prevents nothing.
     std::string unfused;
     net->fuse_head(TfixHead::create(pieces.back(), sums, unfused));
     net->fuse_glue();
   }
-  // Les poids partent par cudaMemcpy, que les flux non bloquants des voies n'attendent pas.
+  // The weights go out by cudaMemcpy, which the lanes' non-blocking streams do not wait for.
   if (cudaError_t e = cudaDeviceSynchronize(); e != cudaSuccess) {
     error = std::string("envoi des poids : ") + cudaGetErrorString(e);
     return nullptr;

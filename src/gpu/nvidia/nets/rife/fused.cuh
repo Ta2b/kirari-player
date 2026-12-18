@@ -1,10 +1,10 @@
-// Sections : Colle entre les blocs ; Fin du réseau.
+// Sections: Glue between the blocks; End of the network.
 //
-// La colle de RIFE fusionné au point (nets/rife/kernels.h) : les 28 canaux de X_k en un point pleine
-// résolution, depuis les Y des blocs précédents relevés en mémoire partagée (warp.cuh), l'entrée et les
-// deux encodages. Partagée par la colle (fused_glue, nets/rife/fused_kernels.cu) et par la première
-// convolution du dernier bloc du RIFE natif, qui la calcule à la volée et n'écrit de X que le flot
-// (nets/rife/glue.cu) : les mêmes fonctions, donc les mêmes arrondis.
+// The fused RIFE glue at the point (nets/rife/kernels.h): the 28 channels of X_k at a full-resolution point,
+// from the Y of the previous blocks gathered into shared memory (warp.cuh), the input and the two encodings.
+// Shared by the glue (fused_glue, nets/rife/fused_kernels.cu) and by the first convolution of the last block
+// of the native RIFE, which computes it on the fly and only writes the flow of X (nets/rife/glue.cu): the
+// same functions, hence the same roundings.
 
 #pragma once
 
@@ -15,37 +15,37 @@
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
 
-// --- Colle entre les blocs ---
+// --- Glue between the blocks ---
 
 namespace kirari::gpu::cuda::glue {
 
-// Canaux relevés par pixel de Y : 16 pour un flot seul (les 4 canaux de flot de Z à ses quatre parités), 56
-// pour le dernier bloc (flot, masque, attributs : 52 canaux, complétés au pas HWC8).
+// Gathered channels per pixel of Y: 16 for a flow alone (the 4 flow channels of Z at its four parities), 56
+// for the last block (flow, mask, attributes: 52 channels, padded to the HWC8 stride).
 constexpr int kFlowStride = 16;
 constexpr int kLastStride = 56;
 
-// Échelles du dernier bloc dans les découpages de RIFE 4.25 et 4.22 Lite.
+// Scales of the last block in the RIFE 4.25 and 4.22 Lite splits.
 template <int K>
 __host__ __device__ constexpr int last_scales(int i) {
   static_assert(K == 3 || K == 4);
   return i < K - 3 ? 8 : 1 << (K - i);
 }
 
-// Z (DepthToSpace CRD de Y, facteur 2) lu dans un Y relevé : Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)].
+// Z (DepthToSpace CRD of Y, factor 2) read from a gathered Y: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)].
 __device__ __forceinline__ float z_at(const warp::Staged& s, int c, int zy, int zx) {
   return __half2float(s.at(zy >> 1, zx >> 1)[4 * c + 2 * (zy & 1) + (zx & 1)]);
 }
 
-// Resize bilinéaire demi-pixel du canal c de Z au point pleine résolution, arrondi FP16 comme la sortie du
-// Resize du graphe.
+// Half-pixel bilinear Resize of channel c of Z at the full-resolution point, rounded to FP16 like the output
+// of the graph's Resize.
 __device__ __forceinline__ float z_enlarge(const warp::Staged& s, int c, const warp::Axis& ax,
                                            const warp::Axis& ay) {
   return warp::rounded(warp::lerp2(z_at(s, c, ay.i0, ax.i0), z_at(s, c, ay.i0, ax.i1),
                                    z_at(s, c, ay.i1, ax.i0), z_at(s, c, ay.i1, ax.i1), ax, ay));
 }
 
-// Relève dans at la région du Y de f que lisent les points pleine résolution px × py : les 16 canaux de flot,
-// ou les 52 du dernier bloc (last). Tous les fils du bloc participent ; l'appelant synchronise.
+// Gathers into at the region of f's Y that the full-resolution points px × py read: the 16 flow channels, or
+// the last block's 52 (last). All the block's threads take part; the caller synchronizes.
 __device__ __forceinline__ warp::Staged stage_source(const FusedFlowSource& f, bool last, warp::Span px,
                                                      warp::Span py, __half* at, int scale = 0) {
   const float inv = 1.0F / static_cast<float>(scale == 0 ? f.scale : scale);
@@ -59,8 +59,8 @@ __device__ __forceinline__ warp::Staged stage_source(const FusedFlowSource& f, b
   return {at, rows.lo, cols.lo, cols.hi - cols.lo + 1, stride};
 }
 
-// Le flot accumulé au point (px, py) (Add : sommes FP16 de chaque bloc, multiplié par l'échelle de son
-// Resize) ; ax, ay : les axes du dernier bloc, que lisent le masque et les attributs.
+// The accumulated flow at point (px, py) (Add: FP16 sums of each block, multiplied by its Resize's scale);
+// ax, ay: the last block's axes, which the mask and the attributes read.
 template <int K, bool Fixed = false>
 __device__ __forceinline__ void flow_at(const FusedGlueParams& p, const warp::Staged (&src)[K], int px,
                                         int py, float (&fl)[4], warp::Axis& ax, warp::Axis& ay) {
@@ -80,7 +80,7 @@ __device__ __forceinline__ void flow_at(const FusedGlueParams& p, const warp::St
   }
 }
 
-// Canaux 0 à 13 : le warp des deux images (3 canaux chacune) et de leurs encodages (4 canaux chacun).
+// Channels 0 to 13: the warp of the two images (3 channels each) and of their encodings (4 channels each).
 __device__ __forceinline__ void warped(const FusedGlueParams& p, int px, int py, const float (&fl)[4],
                                        float (&v)[28]) {
   const std::size_t plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
@@ -136,14 +136,14 @@ __device__ __forceinline__ void warp_images(const FusedGlueParams& p, int x, int
     warped(p, x, y, flow, values);
 }
 
-// L'instant, à l'élément 0 du plan 6 de l'entrée (étape 5.2) : canal 14.
+// The instant, at element 0 of plane 6 of the input: channel 14.
 __device__ __forceinline__ float instant(const FusedGlueParams& p) {
   const std::size_t plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
   return __half2float(static_cast<const __half*>(p.input)[6 * plane]);
 }
 
-// Les 28 canaux de X au point pleine résolution (px, py) d'une entrée réduite d'un facteur d : warps,
-// instant, masque et attributs du dernier bloc (canaux 15 à 23), flot accumulé × (1/d).
+// The 28 channels of X at the full-resolution point (px, py) of an input reduced by a factor d: warps,
+// instant, mask and attributes of the last block (channels 15 to 23), accumulated flow × (1/d).
 template <int K, bool Packed>
 __device__ __forceinline__ void values(const FusedGlueParams& p, const warp::Staged (&src)[K], int px, int py,
                                        int d, float (&v)[28]) {
@@ -162,18 +162,18 @@ __device__ __forceinline__ void values(const FusedGlueParams& p, const warp::Sta
 
 }  // namespace kirari::gpu::cuda::glue
 
-// --- Fin du réseau ---
+// --- End of the network ---
 
-// La fin de RIFE fusionné en un point pleine résolution (nets/rife/kernels.h) : le flot du dernier bloc
-// ajouté au flot accumulé, puis l'image (warp des deux images, masque sigmoïde, mélange) ou le flot final et
-// le masque. Partagée par la fin (fused_finish, nets/rife/fused_kernels.cu) et par la dernière couche du
-// dernier bloc du RIFE natif, qui la fait dans son épilogue sans écrire Y (nets/rife/finish.cu) : les mêmes
-// fonctions, donc les mêmes arrondis.
+// The end of fused RIFE at a full-resolution point (nets/rife/kernels.h): the last block's flow added to the
+// accumulated flow, then the image (warp of the two images, sigmoid mask, blend) or the final flow and the
+// mask. Shared by the end (fused_finish, nets/rife/fused_kernels.cu) and by the last layer of the last block
+// of the native RIFE, which does it in its epilogue without writing Y (nets/rife/finish.cu): the same
+// functions, hence the same roundings.
 
 namespace kirari::gpu::cuda::finish {
 
-// Le flot accumulé au pixel i : une lecture groupée de 8 octets en compact ou dans les canaux 24 à 27
-// du pixel de X (HWC8), ou quatre lectures dans les plans de plane éléments.
+// The accumulated flow at pixel i: a grouped 8-byte read in compact form or in channels 24 to 27 of X's pixel
+// (HWC8), or four reads in planes of plane elements.
 __device__ __forceinline__ void accumulated(const FusedFinishParams& p, std::size_t i, std::size_t plane,
                                             float (&acc)[4]) {
   const auto* last_x = static_cast<const __half*>(p.x_last);
@@ -193,8 +193,8 @@ __device__ __forceinline__ void accumulated(const FusedFinishParams& p, std::siz
   }
 }
 
-// La fin au point (x, y), pixel i d'un plan de plane éléments : acc le flot accumulé, z les cinq canaux de Z
-// du dernier bloc en ce point (son flot, puis le masque avant la sigmoïde).
+// The end at point (x, y), pixel i of a plane of plane elements: acc the accumulated flow, z the five
+// channels of the last block's Z at this point (its flow, then the mask before the sigmoid).
 __device__ __forceinline__ void at(const FusedFinishParams& p, int x, int y, std::size_t i, std::size_t plane,
                                    const float (&acc)[4], const float (&z)[5]) {
   using warp::rounded;
@@ -202,7 +202,7 @@ __device__ __forceinline__ void at(const FusedFinishParams& p, int x, int y, std
 #pragma unroll
   for (int k = 0; k < 4; ++k) fl[k] = rounded(acc[k] + z[k]);
   const float sig = rounded(1.0F / (1.0F + __expf(-z[4])));
-  if (p.image == nullptr) {  // variante mouvement : le flot final et le masque
+  if (p.image == nullptr) {  // motion variant: the final flow and the mask
     auto* flow = static_cast<__half*>(p.flow);
     auto* out_mask = static_cast<__half*>(p.mask);
 #pragma unroll

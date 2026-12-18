@@ -1,7 +1,7 @@
-// Le SPAN entier en FP16 : voir nets/span/ref.h. Dégroupage, conv_1, les blocs (c1, Relu, c2, Relu, c3, puis
-// (c3 + x)·tanh(conv 1×1 d'attention de c3)), concaténation, conv_cat, to_pixel et DepthToSpace(4, CRD),
-// chaque étape un noyau simple. Les lancements restent hors des lambdas : sous MSVC, nvcc 13.5 tombe sur une
-// erreur interne (« unexpected expression with aggregate type ») devant un <<<…>>> écrit dans une lambda.
+// The whole SPAN in FP16: see nets/span/ref.h. Unshuffle, conv_1, the blocks (c1, Relu, c2, Relu, c3, then
+// (c3 + x)·tanh(1×1 attention conv of c3)), concatenation, conv_cat, to_pixel and DepthToSpace(4, CRD), each
+// step a simple kernel. The launches stay outside lambdas: under MSVC, nvcc 13.5 hits an internal error
+// ("unexpected expression with aggregate type") on a <<<…>>> written inside a lambda.
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>
@@ -15,12 +15,12 @@ namespace {
 
 constexpr int kBlocks = SpanFp8Weights::kBlocks;
 constexpr int kChannels = 64;
-constexpr int kPadded = 16;  // conv_1 lit 12 canaux dégroupés et 4 nuls
+constexpr int kPadded = 16;  // conv_1 reads 12 unshuffled channels and 4 zero
 constexpr int kConcat = 4 * kChannels;
 constexpr int kPixel = 48;
 constexpr unsigned kThreads = 256;
 
-// Mémoire d'appareil possédée.
+// Owned device memory.
 class Device {
  public:
   Device() = default;
@@ -51,7 +51,7 @@ class Device {
   void* ptr_ = nullptr;
 };
 
-// Dégroupage : NCHW FP16 3×H×W -> NHWC 16 canaux à demi-résolution (canal = c·4 + a·2 + b ; 12 à 15 nuls).
+// Unshuffle: NCHW FP16 3×H×W -> NHWC 16 channels at half resolution (channel = c·4 + a·2 + b; 12 to 15 zero).
 __global__ void unshuffle_kernel(const __half* in, __half* out, int height, int width) {
   const int w = width / 2;
   const int idx = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -68,9 +68,9 @@ __global__ void unshuffle_kernel(const __half* in, __half* out, int height, int 
   for (int i = 12; i < kPadded; ++i) o[i] = __float2half(0.F);
 }
 
-// Convolution directe r×r, remplissage nul de pad, NHWC FP16 de cin canaux vers cout canaux au pas ld :
-// une sortie par fil, somme f32 dans l'ordre (ligne, colonne, entrée), biais, Relu au besoin, arrondi FP16.
-// Poids rangés [sortie][ligne][colonne][entrée], comme le paquet.
+// Direct r×r convolution, zero padding of pad, NHWC FP16 of cin channels to cout channels at stride ld: one
+// output per thread, f32 sum in (row, column, input) order, bias, Relu if needed, FP16 rounding. Weights
+// stored [output][row][column][input], like the package.
 struct ConvArgs {
   const __half* in = nullptr;
   const __half* w = nullptr;
@@ -104,7 +104,7 @@ __global__ void conv_kernel(ConvArgs a) {
   a.out[pixel * a.ld + o] = __float2half(v);
 }
 
-// Les 64 canaux d'un tenseur NHWC copiés dans une tranche d'un tampon de 256 canaux.
+// The 64 channels of an NHWC tensor copied into a slice of a 256-channel buffer.
 __global__ void copy_slice_kernel(const __half* src, __half* dst, std::int64_t npix, int offset) {
   const std::int64_t idx = static_cast<std::int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
   if (idx >= npix * kChannels) return;
@@ -113,7 +113,7 @@ __global__ void copy_slice_kernel(const __half* src, __half* dst, std::int64_t n
   dst[pixel * kConcat + offset + c] = src[pixel * kChannels + c];
 }
 
-// Fin d'un bloc SPAB, en place dans t (la sortie de c3) : t <- (t + x) · tanh(W1 · t + b1).
+// End of a SPAB block, in place in t (the output of c3): t <- (t + x) · tanh(W1 · t + b1).
 __global__ void block_end_kernel(__half* t, const __half* x, const __half* w1, const float* b1,
                                  std::int64_t npix) {
   const std::int64_t pixel = static_cast<std::int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -129,7 +129,7 @@ __global__ void block_end_kernel(__half* t, const __half* x, const __half* w1, c
   }
 }
 
-// DepthToSpace(4, mode CRD du modèle) : NHWC 48 canaux -> NCHW 3×4h×4w ; canal d'entrée = c·16 + bh·4 + bw.
+// DepthToSpace(4, the model's CRD mode): NHWC 48 channels -> NCHW 3×4h×4w; input channel = c·16 + bh·4 + bw.
 __global__ void depth_to_space_kernel(const __half* in, __half* out, int h, int w) {
   const std::int64_t idx = static_cast<std::int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
   if (idx >= static_cast<std::int64_t>(h) * w * kPixel) return;
@@ -174,7 +174,7 @@ struct SpanFp8Reference::Impl {
   int height = 0, width = 0;
   int h = 0, w = 0;
   std::int64_t npix = 0;
-  int used = kBlocks;  // blocs du modèle (étape 3.2c)
+  int used = kBlocks;  // blocks of the model
 
   Device c1_w, c1_b, cat_w, cat_b, pix_w, pix_b;
   struct BlockWeights {
@@ -184,8 +184,8 @@ struct SpanFp8Reference::Impl {
   BlockWeights blocks[kBlocks];
   Device workspace;
 
-  // Adresses de la zone de travail : la concaténation, puis quatre tenseurs de 64 canaux. Dégroupage, sortie
-  // de conv_cat et de to_pixel recouvrent des tampons alors inactifs.
+  // Addresses of the work zone: the concatenation, then four tensors of 64 channels. The unshuffle and the
+  // outputs of conv_cat and to_pixel overlap buffers that are idle at that point.
   __half* cat_in = nullptr;
   __half* ab[2] = {};
   __half* r1 = nullptr;
@@ -275,7 +275,7 @@ std::unique_ptr<SpanFp8Reference> SpanFp8Reference::create(const SpanFp8Weights&
 
 bool SpanFp8Reference::run(cudaStream_t stream, const void* input, void* output, std::string& error) {
   Impl& n = *impl_;
-  // Une erreur non collante laissée par un appel d'avant ne doit pas passer pour un échec de ces lancements.
+  // A non-sticky error left by an earlier call must not pass for a failure of these launches.
   static_cast<void>(cudaGetLastError());
   __half* unshuffled = n.r1;
   launch_unshuffle(stream, static_cast<const __half*>(input), unshuffled, n.height, n.width);

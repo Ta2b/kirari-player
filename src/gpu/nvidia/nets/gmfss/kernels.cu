@@ -1,6 +1,6 @@
-// Noyaux du softmax splatting de GMFSS (voir nets/gmfss/kernels.h) ; référence kernels/ref/gmfss.cpp. Un lot
-// : gridDim.z est le travail, chaque bloc une tuile 16 × 16 de sa source ; les tuiles hors d'un travail plus
-// petit que le plus grand sortent aussitôt.
+// Kernels of GMFSS's softmax splatting (see nets/gmfss/kernels.h); reference kernels/ref/gmfss.cpp. A batch:
+// gridDim.z is the job, each block a 16 × 16 tile of its source; the tiles outside a job smaller than the
+// largest exit at once.
 #include <cstdint>
 #include <cstdlib>
 #include <cuda_fp16.h>
@@ -15,11 +15,10 @@ namespace {
 
 constexpr int kBlock = 16;
 static_assert(kBlock * kBlock == kPixelThreads);
-// Splat tuilé (étude 3) : la tuile pousse ses contributions dans une fenêtre partagée de
-// kSpan × kSpan cellules, placée sur le déplacement moyen de la tuile (un panoramique y reste
-// entier) avec kMargin cellules de jeu de chaque côté ; une contribution hors de la fenêtre va
-// directement aux sommes globales. kPass plans par passe, plus celui des poids à la première :
-// Avec une marge de quatre, chaque bloc réserve 11,25 Kio.
+// Tiled splat: the tile pushes its contributions into a shared window of kSpan × kSpan cells, placed on the
+// tile's mean displacement (a pan stays whole inside it) with kMargin cells of slack on each side; a
+// contribution outside the window goes directly to the global sums. kPass planes per pass, plus the weights'
+// plane on the first: with a margin of four, each block reserves 11.25 KiB.
 constexpr int kMargin = 4;
 constexpr int kSpan = kBlock + 2 * kMargin;
 constexpr int kCells = kSpan * kSpan;
@@ -39,7 +38,7 @@ __device__ std::size_t weight_offset(const SoftSplatParams& p, std::size_t plane
 
 struct ShiftBounds {
   float3 shift;
-  int4 bounds;  // min x, min y, max x, max y des coins nord-ouest
+  int4 bounds;  // min x, min y, max x, max y of the north-west corners
 };
 
 template <bool Min>
@@ -56,8 +55,8 @@ __device__ __forceinline__ int warp_bound(int x) {
 #endif
 }
 
-// Le même déplacement moyen qu'avant. Pour les fenêtres bornées, les extrémums des
-// projections rejoignent les sommes dans les deux mêmes barrières.
+// The same mean displacement as before. For the bounded windows, the extrema of the projections join the sums
+// in the same two barriers.
 template <bool Crop>
 __device__ ShiftBounds block_sum3(float3 v, int x, int y, bool active) {
   __shared__ float3 total;
@@ -97,10 +96,10 @@ __device__ ShiftBounds block_sum3(float3 v, int x, int y, bool active) {
   return {total, bounds};
 }
 
-// Où va le pixel (x, y) du travail p : sa cible (tx, ty), sa métrique z ; inactif hors du plan, hors de
-// ]−1, taille[ (aucun coin dans le plan), NaN et infinis compris.
+// Where pixel (x, y) of job p goes: its target (tx, ty), its metric z; inactive outside the plane, outside
+// ]−1, size[ (no corner in the plane), NaN and infinities included.
 struct SplatTarget {
-  std::size_t i = 0;  // le pixel dans un plan de la source
+  std::size_t i = 0;  // the pixel in a plane of the source
   float tx = 0.0F;
   float ty = 0.0F;
   float z = 0.0F;
@@ -127,10 +126,10 @@ __device__ __forceinline__ SplatTarget splat_target(const SoftSplatParams& p, in
   return s;
 }
 
-// Les quatre coins bilinéaires de la cible : leur poids (exp(s · z) borné, comme la référence, fois la part
-// bilinéaire), leur somme globale dans le premier plan, leur cellule dans la fenêtre partagée (ox, oy) ou −1.
+// The four bilinear corners of the target: their weight (exp(s · z) clamped, like the reference, times the
+// bilinear share), their global sum in the first plane, their cell in the shared window (ox, oy) or −1.
 struct SplatCorners {
-  unsigned inside = 0;  // bit k : le coin k est dans le plan
+  unsigned inside = 0;  // bit k: corner k is in the plane
   float weight[4] = {};
   float* corner[4] = {};
   int cell[4] = {};
@@ -139,9 +138,9 @@ struct SplatCorners {
 __device__ __forceinline__ SplatCorners splat_corners(const SoftSplatParams& p, const SplatTarget& s, int ox,
                                                       int oy, int cx0, int cy0) {
   SplatCorners q;
-  // z borné comme la référence (NaN : le bas de l'intervalle, comme fmaxf).
+  // z clamped like the reference (NaN: the bottom of the interval, like fmaxf).
   const float bounded_z = fminf(fmaxf(s.z, -kernels::kGmfssMetricLimit), kernels::kGmfssMetricLimit);
-  const float scale = s.active ? expf(p.s * bounded_z) : 0.0F;  // une fois par pixel, pour tous les plans
+  const float scale = s.active ? expf(p.s * bounded_z) : 0.0F;  // once per pixel, for all planes
   const float east = s.tx - static_cast<float>(cx0);
   const float west = static_cast<float>(cx0 + 1) - s.tx;
   const float south = s.ty - static_cast<float>(cy0);
@@ -162,8 +161,8 @@ __device__ __forceinline__ SplatCorners splat_corners(const SoftSplatParams& p, 
   return q;
 }
 
-// value fois le poids de chaque coin du plan : dans la fenêtre (window, un plan de cellules), ou aux sommes
-// globales décalées de offset.
+// value times the weight of each corner of the plane: in the window (window, a plane of cells), or to the
+// global sums offset by offset.
 __device__ __forceinline__ void splat_value(const SplatCorners& q, float* window, std::size_t offset,
                                             float value) {
 #pragma unroll
@@ -177,8 +176,8 @@ __device__ __forceinline__ void splat_value(const SplatCorners& q, float* window
   }
 }
 
-// La fenêtre vers les sommes globales : une addition par cellule touchée et par plan (count plans à partir
-// de first, et celui des poids si with_weights).
+// The window to the global sums: one addition per touched cell and per plane (count planes from first, and
+// the weights' plane if with_weights).
 __device__ __forceinline__ void flush_window(const SoftSplatParams& p, const float* cells, int ox, int oy,
                                              int first, int count, bool with_weights, std::size_t plane,
                                              int t) {
@@ -201,7 +200,7 @@ __device__ __forceinline__ void flush_window(const SoftSplatParams& p, const flo
 struct WindowRect {
   int x = 0, y = 0, cols = 0, count = 0, reciprocal = 0;
 
-  // Pour i < 576 et 1 <= cols <= 24, ceil(2^16 / cols) multiplie sans changer floor(i / cols).
+  // For i < 576 and 1 <= cols <= 24, ceil(2^16 / cols) multiplies without changing floor(i / cols).
   __device__ __forceinline__ int row(int i) const { return (i * reciprocal) >> 16; }
   __device__ __forceinline__ int cell(int i, int r) const { return (y + r) * kSpan + x + i - r * cols; }
 };
@@ -254,7 +253,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(So
   const SoftSplatParams& p = b.jobs[blockIdx.z];
   const int x0 = static_cast<int>(blockIdx.x) * kBlock;
   const int y0 = static_cast<int>(blockIdx.y) * kBlock;
-  if (x0 >= p.width || y0 >= p.height) return;  // tout le bloc
+  if (x0 >= p.width || y0 >= p.height) return;  // the whole block
   const int t = static_cast<int>(threadIdx.y) * kBlock + static_cast<int>(threadIdx.x);
   const int x = x0 + static_cast<int>(threadIdx.x);
   const int y = y0 + static_cast<int>(threadIdx.y);
@@ -267,7 +266,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(So
                                 : make_float3(0.F, 0.F, 0.F),
                        cx0, cy0, s.active);
   const float3 shift = shift_bounds.shift;
-  if (shift.z == 0.0F) return;  // tout le bloc : rien n'arrive dans le plan
+  if (shift.z == 0.0F) return;  // the whole block: nothing arrives in the plane
   const int ox = x0 - kMargin + __float2int_rn(shift.x / shift.z);
   const int oy = y0 - kMargin + __float2int_rn(shift.y / shift.z);
   const SplatCorners q = splat_corners(p, s, ox, oy, cx0, cy0);
@@ -303,9 +302,9 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(So
   }
 }
 
-// Deux pixels voisins par fil : sommes lues en float2 et sorties écrites en half2 quand le travail
-// le permet (pairs), un pixel puis l'autre sinon. Les blocs du premier travail remplissent aussi le
-// tenseur de l'instant (fill) quand le lot en a un, sans bloc de plus.
+// Two neighbouring pixels per thread: sums read as float2 and outputs written as half2 when the job allows it
+// (pairs), one pixel then the other otherwise. The blocks of the first job also fill the instant's tensor
+// (fill) when the batch has one, without an extra block.
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) normalize_all(SoftSplatBatch b) {
   if (blockIdx.z == 0 && b.fill != nullptr) {
     auto* fill = static_cast<__half*>(b.fill);
@@ -347,8 +346,8 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) normalize_al
   }
 }
 
-// Les numérateurs restent en plans FP32 dans le L2. La tuile change l'ordre des écritures, après la même
-// division et le même arrondi FP16 que normalize_all. Quatre canaux voisins tiennent dans un uint2.
+// The numerators stay in FP32 planes in L2. The tile changes the order of the writes, after the same division
+// and the same FP16 rounding as normalize_all. Four neighbouring channels fit in a uint2.
 constexpr int kGridPixels = 32;
 constexpr int kGridChannels = 8;
 constexpr int kGridThreads = 128;
@@ -384,8 +383,8 @@ __global__ void normalize_grid(SoftSplatParams p) {
   *reinterpret_cast<uint2*>(out) = make_uint2(pair(c), pair(c + 2));
 }
 
-// Chaque groupe de huit canaux se suit dans son propre plan. Les demi-flottants des deux pixels
-// voisins restent dans le même mot jusqu'à la transposition, puis chaque fil écrit quatre ou huit canaux.
+// Each group of eight channels follows itself in its own plane. The halves of the two neighbouring pixels
+// stay in the same word until the transposition, then each thread writes four or eight channels.
 __global__ void normalize_grid_c8(SoftSplatParams p) {
   __shared__ std::uint32_t tile[kGridChannels][kGridPixels + 1];
   const int tid = static_cast<int>(threadIdx.x), pair = tid % kGridPixels;
@@ -480,7 +479,7 @@ cudaError_t launch_soft_splat_all(SoftSplatBatch& batch, void* sums, std::size_t
     normalize_planes = normalize_planes || p.out_pitch == 0;
     width = max(width, p.width);
     height = max(height, p.height);
-    // Sommes alignées sur 256 octets (le lot) ; largeur paire : plans et pixels pairs alignés.
+    // Sums aligned on 256 bytes (the batch); even width: even planes and pixels aligned.
     p.pairs = p.width % 2 == 0 && reinterpret_cast<std::uintptr_t>(p.out) % 4 == 0 ? 1 : 0;
   }
   const cudaError_t cleared = cudaMemsetAsync(sums, 0, sums_bytes, stream);

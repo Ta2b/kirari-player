@@ -1,4 +1,4 @@
-// Arrondis et échantillonnage partagés par les deux voies exactes de DistilDRBA.
+// Roundings and sampling shared by the two exact paths of DistilDRBA.
 #pragma once
 
 #include <cstddef>
@@ -11,20 +11,20 @@ __device__ __forceinline__ float rounded(float v) {
   return __half2float(__float2half_rn(v));
 }
 
-// Le côté choisi du graphe : vrai si tau < 1 (image 0), faux sinon (image 2). tau = 2 × plan 6 de pair01 ;
-// le Clip du graphe, ((1 - tau) × 4096) borné à [0, 1], vaut 0 ou 1 pour un tau FP16 (jamais tau = 1 envoyé).
+// The graph's chosen side: true if tau < 1 (image 0), false otherwise (image 2). tau = 2 × plane 6 of pair01;
+// the graph's Clip, ((1 - tau) × 4096) clamped to [0, 1], is 0 or 1 for an FP16 tau (tau = 1 is never sent).
 __device__ __forceinline__ bool before_side(float tau) {
   return fminf(fmaxf((1.0F - tau) * 4096.0F, 0.0F), 1.0F) >= 0.5F;
 }
 
-// Sortie 52 canaux d'un bloc ; Z = DepthToSpace(CRD, 2)(Y) de zh × zw.
+// 52-channel output of a block; Z = DepthToSpace(CRD, 2)(Y) of zh × zw.
 struct SourceZ {
   const __half* y;
   int zh, zw;
   int pitch = 0;
 };
 
-// DepthToSpace lu à la volée : Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1].
+// DepthToSpace read on the fly: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1].
 __device__ __forceinline__ float read_z(const SourceZ& z, int c, int zy, int zx) {
   const auto channel = static_cast<std::size_t>(4 * c + 2 * (zy & 1) + (zx & 1));
   if (z.pitch != 0) {
@@ -47,8 +47,8 @@ __device__ __forceinline__ float read_z(const TileZ<Width, Height>& z, int c, in
   return z.values[(c * Height + zy - z.top) * Width + zx - z.left];
 }
 
-// Resize bilinéaire demi-pixel de facteur s de Z (canaux c0 .. c0 + N - 1) au pixel (px, py) du plan agrandi,
-// arrondi FP16 comme la sortie du Cast qui suit le Resize FP32 du graphe.
+// Half-pixel bilinear Resize by a factor s of Z (channels c0 .. c0 + N - 1) at pixel (px, py) of the enlarged
+// plane, rounded to FP16 like the output of the Cast that follows the graph's FP32 Resize.
 template <int N, class Z>
 __device__ __forceinline__ void enlarge(const Z& z, int c0, int s, int px, int py, float (&r)[N]) {
   const float inv = 1.0F / static_cast<float>(s);
@@ -72,13 +72,13 @@ __device__ __forceinline__ void enlarge(const Z& z, int c0, int s, int px, int p
   }
 }
 
-// GridSample (bilinéaire, bords répétés, coins alignés) : indices et poids depuis la position en pixels. La
-// grille normalisée du graphe, base + flot × pas ramenée par (g + 1) / 2 × (n - 1), vaut exactement x + flot.
-// Le graphe FP16 livré la calcule en deux sommes FP16, d'un pas de 0,31 px à 1280 de large et de 0,47 px à
-// 1920 (A03-18, A46-04) ; ici en FP32, comme le réseau d'origine. Le fusionné s'écarte donc exprès du graphe
-// FP16 tant que celui-ci n'est pas réexporté avec sa grille en FP32 (tools/rife/convert_rife_fp16.py).
+// GridSample (bilinear, repeated borders, aligned corners): indices and weights from the position in pixels.
+// The graph's normalized grid, base + flow × step brought back by (g + 1) / 2 × (n - 1), is exactly x + flow.
+// The shipped FP16 graph computes it in two FP16 sums, with a step of 0.31 px at 1280 wide and 0.47 px at
+// 1920; here in FP32, like the original network. The fused path therefore departs from the FP16 graph on
+// purpose as long as that graph is not re-exported with its grid in FP32 (tools/rife/convert_rife_fp16.py).
 struct Tap {
-  int i00, i01, i10, i11;  // indices dans un plan h × w
+  int i00, i01, i10, i11;  // indices in an h × w plane
   float wx, wy;
 };
 

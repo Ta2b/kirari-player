@@ -44,7 +44,7 @@ HostUploads::~HostUploads() {
   if (transfer_ != nullptr) cudaStreamSynchronize(transfer_);
   for (const Slot& slot : slots_) {
     if (slot.read != nullptr) {
-      cudaEventSynchronize(slot.read);  // l'ingestion qui lit encore device
+      cudaEventSynchronize(slot.read);  // the ingestion that still reads device
       cudaEventDestroy(slot.read);
     }
     if (slot.copied != nullptr) cudaEventDestroy(slot.copied);
@@ -66,10 +66,10 @@ std::expected<void, Refusal> HostUploads::reserve(Slot& slot, std::size_t bytes)
       return ok;
   }
   if (bytes <= slot.bytes) return {};
-  // Image plus grande (C01-05) : cudaFree et cudaFreeHost synchroniseraient tout l'appareil en pleine
-  // lecture. L'ancien tampon d'appareil retourne au pool derrière la lecture qui peut encore le lire, sur la
-  // file d'envoi ; l'ancien tampon épinglé (l'envoi qui le lisait est fini, upload l'a attendu) reste jusqu'à
-  // la destruction : il n'y en a qu'un par agrandissement, rare (changement de taille de la source).
+  // Larger image: cudaFree and cudaFreeHost would synchronize the whole device in the middle of playback. The
+  // old device buffer goes back to the pool behind the read that may still read it, on the upload stream; the
+  // old pinned buffer (the upload that read it is finished, upload waited for it) stays until destruction:
+  // there is only one per enlargement, rare (source size change).
   if (slot.device != nullptr) {
     if (slot.used) {
       if (auto ok = cuda_check(cudaStreamWaitEvent(transfer_, slot.read, 0), "cudaStreamWaitEvent"); !ok)
@@ -100,9 +100,8 @@ std::expected<HostUploads::Planes, Refusal> HostUploads::reuse(cudaStream_t cons
   if (!last_) return refuse(RefusalCode::VendorCallFailed, "envoi repris sans envoi précédent");
   Last& last = *last_;
   Slot& slot = *last.slot;
-  // L'envoi d'abord ; puis, sur une autre file, la lecture précédente : l'événement de lecture que
-  // consumed() reposera sur cette file couvre alors les deux lectures, et la file d'envoi n'écrasera le
-  // tampon qu'après elles.
+  // The upload first; then, on another stream, the previous read: the read event that consumed() will set
+  // again on this stream then covers both reads, and the upload stream only overwrites the buffer after them.
   if (auto ok = cuda_check(cudaStreamWaitEvent(consumer, slot.copied, 0), "cudaStreamWaitEvent"); !ok)
     return std::unexpected(ok.error());
   if (last.reader != nullptr && last.reader != consumer) {
@@ -119,8 +118,8 @@ std::expected<HostUploads::Planes, Refusal> HostUploads::upload(const DecodedFra
                                                                 GpuTiming& timing) {
   const FrameData& data = *frame.data;
   const Source identity{.id = frame.id, .epoch = frame.epoch, .data = frame.data.get()};
-  // Seul l'envoi le plus récent se reprend : avec kDepth envois à tour de rôle, son tampon ne se réécrit
-  // pas avant deux autres envois. Sa lecture précédente est déjà marquée (consumed suit chaque ingestion).
+  // Only the most recent upload is taken back: with kDepth uploads in turn, its buffer is not rewritten
+  // before two other uploads. Its previous read is already marked (consumed follows each ingestion).
   if (reusable(identity, layout)) return reuse(consumer);
   last_.reset();
   if (layout.planes < 2 || layout.planes > 3 || data.plane_count() < layout.planes) {
@@ -152,7 +151,7 @@ std::expected<HostUploads::Planes, Refusal> HostUploads::upload(const DecodedFra
   Slot& slot = slots_[next_];
   next_ = (next_ + 1) % kDepth;
   if (slot.used) {
-    // L'envoi d'il y a kDepth images lit peut-être encore le tampon épinglé.
+    // The upload from kDepth frames ago may still be reading the pinned buffer.
     if (auto ok = cuda_check(cudaEventSynchronize(slot.copied), "cudaEventSynchronize"); !ok)
       return std::unexpected(ok.error());
   }
@@ -169,7 +168,7 @@ std::expected<HostUploads::Planes, Refusal> HostUploads::upload(const DecodedFra
     for (std::size_t y = 0; y < layout.rows[i]; ++y)
       std::memcpy(target + y * pitch[i], source + y * stride, layout.row_bytes[i]);
   }
-  // Le tampon d'appareil se réécrit après la lecture de l'ingestion précédente qui l'utilisait.
+  // The device buffer is rewritten after the read of the previous ingestion that used it.
   if (slot.used) {
     if (auto ok = cuda_check(cudaStreamWaitEvent(transfer_, slot.read, 0), "cudaStreamWaitEvent"); !ok)
       return std::unexpected(ok.error());

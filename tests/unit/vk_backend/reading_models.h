@@ -21,7 +21,7 @@ struct ReadingModel {
   std::string label;
   std::filesystem::path onnx;  // model or manifest
   Shape shape;
-  bool strict;  // morceaux en porte stricte (RIFE, DistilDRBA, TemporalFix)
+  bool strict;  // pieces with a strict gate (RIFE, DistilDRBA, TemporalFix)
 };
 
 // The manifests of the fused networks are derived into derived.

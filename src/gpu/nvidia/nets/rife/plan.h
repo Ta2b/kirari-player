@@ -78,7 +78,7 @@ FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases = f
 
 }  // namespace kirari::gpu::cuda::rife_native
 
-// --- Couches ---
+// --- Layers ---
 
 // A native RIFE layer as the network (nets/rife/net.cu) launches it, and its launch for the bench that tunes
 // its shape at load time (kernels/conv/bench.h). Read by nvcc only (C++20).

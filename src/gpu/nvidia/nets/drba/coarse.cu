@@ -1,5 +1,4 @@
-// Sections : Noyaux du réseau grossier ; Réseau grossier natif.
-//
+// Sections: Coarse network kernels; Native coarse network.
 #include <array>
 #include <cstddef>
 
@@ -7,7 +6,7 @@
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-// --- Noyaux du réseau grossier ---
+// --- Coarse network kernels ---
 
 namespace kirari::gpu::cuda::drba_coarse_kernels {
 namespace cn = kirari::gpu::cuda::conv_native;
@@ -81,7 +80,7 @@ __global__ void __launch_bounds__(Warps * 32, 2)
 
   uint4 next[kNP];
   fetch(next, 0, 0);
-  // Identique à conv_kernel<K16> pour chaque sortie : tranche K16, puis les neuf prises en ordre ligne.
+  // Identical to conv_kernel<K16> for each output: slice K16, then the nine taps in row order.
 #pragma unroll 1
   for (int q = 0; q < kInner; ++q) {
 #pragma unroll TapUnroll
@@ -148,7 +147,7 @@ void launch(cn::Params p, const float* beta, const float* slope, cudaStream_t st
 inline constexpr int kKc = 16, kCt = 32, kRows = 1, kPhaseRows = 2;
 inline constexpr cn::Acc kAcc = cn::Acc::kF32;
 
-// On charge huit demi-flottants contigus après le halo gauche de la tuile.
+// Eight contiguous halves are loaded after the tile's left halo.
 template <int Width, int Height, int Channels, int Rows, int Columns>
 __device__ __forceinline__ void load_entry_slice(__half* tile, const __half* input, int thread, int ty,
                                                  int tx, int q) {
@@ -156,7 +155,7 @@ __device__ __forceinline__ void load_entry_slice(__half* tile, const __half* inp
   constexpr int kVectors = (Columns - 1) / kGroup;
   constexpr int kInputPlane = Width * Height;
   static_assert((Columns - 1) % kGroup == 0 && Width % kGroup == 0);
-  // Après le halo gauche, les colonnes partent d'une adresse alignée.
+  // After the left halo, the columns start from an aligned address.
   for (int i = thread; i < kKc * Rows * kVectors; i += cn::kThreads) {
     const int c = i / (Rows * kVectors);
     const int row = (i / kVectors) % Rows;
@@ -185,7 +184,7 @@ __device__ __forceinline__ void load_entry_slice(__half* tile, const __half* inp
   }
 }
 
-// L'entrée planaire charge huit demi-flottants à la fois avant le produit.
+// The planar input loads eight halves at a time before the product.
 template <int kInputWidth, int kInputHeight, int kInputChannels, int kEntryPitch, bool Warm = false>
 __global__ void __launch_bounds__(cn::kThreads, 2) entry_grouped(cn::Params p, float4* cache = nullptr) {
   constexpr int kStride = 2, kKernel = 3;
@@ -236,7 +235,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) entry_grouped(cn::Params p, f
     cn::accumulate<kKc, kCt, kKernel, kStride, kRows, kAcc>(sums, tile, weights, q, kEntryPitch / kKc, 0, 9,
                                                             warp, lane);
     if constexpr (kCache && !Warm) {
-      // Les prises de la tranche 48–63 gardent les encodages restants et le temps.
+      // The taps of slice 48–63 keep the remaining encodings and the time.
       if (q + 1 == kFixedChunks) {
 #pragma unroll
         for (int f = 0; f < kRows * 2; ++f)
@@ -254,7 +253,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) entry_grouped(cn::Params p, f
   cn::store<kCt, kRows, cn::Out::kNhwc>(tile, p, ty, tx, 0, z * kCt);
 }
 
-// Les quatre phases de la ConvTranspose gardent le rangement planaire.
+// The four phases of the ConvTranspose keep the planar layout.
 __global__ void __launch_bounds__(cn::kThreads, 2) project_planar(cn::Params p) {
   constexpr int kHeight = cn::kWarps * kPhaseRows;
   extern __shared__ __align__(16) unsigned char raw[];
@@ -282,7 +281,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) project_planar(cn::Params p) 
 
 }  // namespace kirari::gpu::cuda::drba_coarse_kernels
 
-// --- Réseau grossier natif ---
+// --- Native coarse network ---
 
 namespace kirari::gpu::cuda {
 namespace {

@@ -1,24 +1,24 @@
 #pragma once
-// Noyaux du squelette CNN de GMFlow natif (docs/engines.md), sur la famille de kernels/conv/conv.cuh :
-// mêmes tuiles (4 warps, Rows lignes par warp sur 32 colonnes), mêmes tranches de Kc canaux d'entrée, mêmes
-// fragments et poids rangés, mêmes sommes du mma (accumulate) et même arrondi du biais (stage).
+// Kernels of the CNN backbone of native GMFlow (docs/engines.md), on the kernels/conv/conv.cuh family: same
+// tiles (4 warps, Rows rows per warp over 32 columns), same slices of Kc input channels, same fragments and
+// packed weights, same mma sums (accumulate) and same bias rounding (stage).
 //
-// La 7 × 7 de pas 2 charge les deux images de trois plans FP16. Le chemin normal applique Sub puis Div
-// avec les arrondis FP16 du graphe et un halo nul. Avec les poids repliés, le halo vaut pad. Le morceau
-// d'image est déplié en mémoire partagée en 160 valeurs par pixel de sortie, k = (dy · 7 + dx) · 3 + plan,
-// zéros au-delà de 147 : une 1 × 1 de 160 canaux pour accumulate.
+// The stride-2 7 × 7 loads the two images of three FP16 planes. The normal path applies Sub then Div with the
+// graph's FP16 roundings and a zero halo. With the folded weights, the halo is pad. The image piece is
+// unfolded in shared memory into 160 values per output pixel, k = (dy · 7 + dx) · 3 + plane, zeros beyond
+// 147: a 1 × 1 of 160 channels for accumulate.
 //
-// Les 1 × 1 de pas 2 chargent un pixel sur deux dans la tuile d'une 1 × 1 de pas 1.
+// The stride-2 1 × 1 convolutions load one pixel out of two into the tile of a stride-1 1 × 1.
 //
-// InstanceNorm sans paramètres : l'épilogue ajoute Σx et Σx² de ce qu'il écrit (les valeurs FP16, après le
-// biais) par image et par canal, en f32, avec une somme partielle par bloc. La convolution suivante
-// normalise et applique la Relu à la tuile qu'elle charge (kNorm), en f32 puis arrondi FP16, comme le PReLU à
-// la lecture de RIFE ; le bord hors de l'image reste nul.
+// InstanceNorm without parameters: the epilogue adds Σx and Σx² of what it writes (the FP16 values, after the
+// bias) per image and per channel, in f32, with one partial sum per block. The next convolution normalizes
+// and applies the Relu to the tile it loads (kNorm), in f32 then rounded to FP16, like RIFE's PReLU at read
+// time; the border outside the image stays zero.
 //
-// La fin de bloc résiduel se fait élément par élément : relu(raccourci + bloc), chacun normalisé s'il le
-// faut, une seule écriture FP16.
+// The end of a residual block happens element by element: relu(shortcut + block), each normalized if needed,
+// a single FP16 write.
 //
-// Les tenseurs d'une image à la suite de l'autre. En reprise, la grille ne couvre que l'image droite.
+// The tensors of one image follow the other's. On a resume, the grid only covers the right image.
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
@@ -33,39 +33,38 @@ using cn::kThreads;
 using cn::kTW;
 using cn::kWarps;
 
-// La lecture d'une convolution : NHWC tel quel (par cp.async), ou NHWC normalisé puis Relu (kNorm).
+// A convolution's read: NHWC as is (by cp.async), or NHWC normalized then Relu (kNorm).
 enum class In : int { kPlain, kNorm };
 
 inline constexpr int kMaxChannels = 128;
-inline constexpr int kStemK = 160;         // 7 · 7 · 3 = 147 produits, par 16
-inline constexpr int kStemRows = 1;        // tuile de 4 × 32 pixels de sortie
-inline constexpr int kStemPatchRows = 13;  // (4 - 1) · 2 + 7 lignes d'image
-inline constexpr int kStemPatchCols = 69;  // (32 - 1) · 2 + 7 colonnes
+inline constexpr int kStemK = 160;         // 7 · 7 · 3 = 147 products, by 16
+inline constexpr int kStemRows = 1;        // tile of 4 × 32 output pixels
+inline constexpr int kStemPatchRows = 13;  // (4 - 1) · 2 + 7 image rows
+inline constexpr int kStemPatchCols = 69;  // (32 - 1) · 2 + 7 columns
 inline constexpr int kStemLds = kStemK + 8;
-inline constexpr int kReduceBytes = kThreads * 4 * 4;  // Σ et Σ² de deux canaux par fil
+inline constexpr int kReduceBytes = kThreads * 4 * 4;  // Σ and Σ² of two channels per thread
 
 struct Params {
-  const __half* in = nullptr;  // NHWC à in_ld canaux ; la 7 × 7 : les trois plans de chaque image
+  const __half* in = nullptr;  // NHWC with in_ld channels; the 7 × 7: the three planes of each image
   int in_ld = 0;
   int ih = 0, iw = 0;
-  const float2* in_stats = nullptr;  // kNorm : [image][in_ld] de (moyenne, inverse de l'écart-type)
-  __half* out = nullptr;             // NHWC à out_ld canaux
+  const float2* in_stats = nullptr;  // kNorm: [image][in_ld] of (mean, inverse of the standard deviation)
+  __half* out = nullptr;             // NHWC with out_ld channels
   int out_ld = 0;
   int oh = 0, ow = 0;
-  float* partial_stats = nullptr;  // non nul : [image][tuile spatiale][Σx, Σx²][out_ld]
-  const uint4* w = nullptr;        // poids rangés, un paquet par tuile de sortie
+  float* partial_stats = nullptr;  // non-null: [image][spatial tile][Σx, Σx²][out_ld]
+  const uint4* w = nullptr;        // packed weights, one pack per output tile
   const float* bias = nullptr;
-  int cin = 0;          // multiple de Kc (la 7 × 7 : kStemK)
-  int tiles = 1;        // tuiles de CT canaux de sortie
-  int first_image = 0;  // 1 : seul le côté droit est calculé
+  int cin = 0;          // multiple of Kc (the 7 × 7: kStemK)
+  int tiles = 1;        // tiles of CT output channels
+  int first_image = 0;  // 1: only the right side is computed
   bool swap_output_images = false;
-  float pad[3] = {0.F, 0.F,
-                  0.F};  // la 7 × 7 : moyennes, également utilisées comme halo avec les poids repliés
+  float pad[3] = {0.F, 0.F, 0.F};  // the 7 × 7: means, also used as the halo with the folded weights
   float deviation[3] = {0.F, 0.F, 0.F};
   bool normalize_image = false;
 };
 
-// Huit valeurs FP16 normalisées puis Relu, arrondies en FP16.
+// Eight FP16 values normalized then Relu, rounded to FP16.
 __device__ __forceinline__ uint4 normalize8(uint4 v, const float (&m)[8], const float (&r)[8]) {
   std::uint32_t w[4] = {v.x, v.y, v.z, v.w};
 #pragma unroll
@@ -80,9 +79,9 @@ __device__ __forceinline__ uint4 normalize8(uint4 v, const float (&m)[8], const 
   return make_uint4(w[0], w[1], w[2], w[3]);
 }
 
-// La tranche [c0, c0 + Kc) de la tuile d'entrée en mémoire partagée (pas Kc + 8), IR × IC pixels lus de Step
-// en Step depuis (y0, x0), rangés comme cn::load_nhwc (colonnes paires puis impaires en pas 2, GS = 2) ;
-// zéros hors de l'image. kNorm : normalisés et Relu, stats les sommes de l'image.
+// The slice [c0, c0 + Kc) of the input tile in shared memory (stride Kc + 8), IR × IC pixels read Step by
+// Step from (y0, x0), stored like cn::load_nhwc (even then odd columns at stride 2, GS = 2); zeros outside
+// the image. kNorm: normalized and Relu, stats the image's sums.
 template <int Kc, int GS, int Step, int IR, int IC, In I>
 __device__ __forceinline__ void load_tile(__half* s, const Params& p, const __half* in, const float2* stats,
                                           int c0, int y0, int x0) {
@@ -115,7 +114,7 @@ __device__ __forceinline__ void load_tile(__half* s, const Params& p, const __ha
   }
 }
 
-// La tuile de sortie (mémoire partagée, pas CT + 8) vers out, en lignes entières.
+// The output tile (shared memory, stride CT + 8) to out, in whole rows.
 template <int CT, int Rows, bool Relu>
 __device__ __forceinline__ void store_tile(const __half* o, const Params& p, __half* out, int ty0, int tx0,
                                            int n0) {
@@ -135,8 +134,8 @@ __device__ __forceinline__ void store_tile(const __half* o, const Params& p, __h
   }
 }
 
-// Σx et Σx² des canaux [n0, n0 + CT) des pixels valides de cette tuile. Chaque fil somme deux canaux
-// pour un groupe de pixels. Le résultat du CTA est relu dans un ordre fixe par la réduction suivante.
+// Σx and Σx² of channels [n0, n0 + CT) of the valid pixels of this tile. Each thread sums two channels for a
+// group of pixels. The CTA's result is read back in a fixed order by the next reduction.
 template <int CT, int Rows>
 __device__ __forceinline__ void store_stats(const __half* o, float4* red, const Params& p, float* sum,
                                             int ty0, int tx0, int n0) {
@@ -167,7 +166,7 @@ __device__ __forceinline__ void store_stats(const __half* o, float4* red, const 
   }
 }
 
-// La fin d'une convolution : biais et arrondi FP16 en mémoire partagée (s), écriture, puis les statistiques.
+// The end of a convolution: bias and FP16 rounding in shared memory (s), write, then the statistics.
 template <int CT, int Rows, Acc A, bool Relu = false>
 __device__ __forceinline__ void finish(const cn::Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
                                        int image, int tile, int ty0, int tx0, int warp, int lane) {
@@ -187,8 +186,8 @@ __device__ __forceinline__ void finish(const cn::Frag<A> (&acc)[Rows * 2][CT / 8
   }
 }
 
-// Une convolution KH × KH (3 ou 1) de pas S, bord KH / 2. Une 1 × 1 de pas 2 lit un pixel sur deux dans une
-// tuile de pas 1.
+// A KH × KH convolution (3 or 1) at stride S, border KH / 2. A stride-2 1 × 1 reads one pixel out of two in a
+// stride-1 tile.
 template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A, bool Relu = false>
 __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
   static_assert(Kc % 16 == 0 && CT % 16 == 0 && CT <= 64, "canaux par 16");
@@ -216,18 +215,18 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
 #pragma unroll 1
   for (int q = 0; q < p.cin / Kc; ++q) {
-    if (q > 0) __syncthreads();  // la tranche d'avant n'est plus lue
+    if (q > 0) __syncthreads();  // the previous slice is no longer read
     load_tile<Kc, kGS, kStep, G::kIR, G::kIC, I>(s, p, in, stats, q * Kc, y0, x0);
     if constexpr (I == In::kPlain) cn::cp_async_wait_all();
     __syncthreads();
     cn::accumulate<Kc, CT, KH, kGS, Rows, A>(acc, s, w, q, kcs, 0, kTaps, warp, lane);
   }
-  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: shared memory receives the output
   finish<CT, Rows, A, Relu>(acc, s, p, image, tile, ty0, tx0, warp, lane);
 }
 
-// La 7 × 7 de pas 2 sur les trois plans de l'image : le morceau d'image (13 × 69 pixels pour une tuile de
-// 4 × 32, pad hors de l'image), puis déplié, le fil q remplissant la ligne de son pixel de sortie.
+// The stride-2 7 × 7 over the image's three planes: the image piece (13 × 69 pixels for a 4 × 32 tile, pad
+// outside the image), then unfolded, thread q filling the row of its output pixel.
 template <int CT, Acc A>
 __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
   using G = cn::Geometry<1, 1, kStemRows>;
@@ -263,7 +262,7 @@ __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
     const int py = static_cast<int>(threadIdx.x) / kTW, px = static_cast<int>(threadIdx.x) % kTW;
     const __half* from = patch + 2 * py * kStemPatchCols + 2 * px;
     __half* row = s + threadIdx.x * kStemLds;
-    // La valeur k du pixel : prise k / 3 (ligne, colonne), plan k % 3 ; zéro au-delà des 147.
+    // Value k of the pixel: tap k / 3 (row, column), plane k % 3; zero beyond 147.
     const auto at = [&](int k) -> std::uint32_t {
       if (k >= 7 * 7 * 3) return 0U;
       const int tap = k / 3;

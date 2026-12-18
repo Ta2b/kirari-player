@@ -23,8 +23,8 @@ layout(std430, binding = 0) readonly buffer Source { uint words[]; } src;
 layout(std430, binding = 1) writeonly buffer Destination { uint words[]; } dst;
 #endif
 
-const uint KIRARI_EDGE_LUMA = 0u;    // bord rife_pad_luma
-const uint KIRARI_EDGE_CHROMA = 1u;  // bord rife_pad_chroma
+const uint KIRARI_EDGE_LUMA = 0u;    // rife_pad_luma border
+const uint KIRARI_EDGE_CHROMA = 1u;  // rife_pad_chroma border
 
 layout(push_constant) uniform Push {
   uint src_offset;  // source buffer layout, irrelevant with KIRARI_FROM_PLANES

@@ -247,7 +247,7 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
 
 }  // namespace
 
-// --- Ouverture ---
+// --- Opening ---
 
 Demuxer::Demuxer(std::unique_ptr<State> state) : state_(std::move(state)) {}
 Demuxer::Demuxer(Demuxer&&) noexcept = default;

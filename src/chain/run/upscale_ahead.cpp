@@ -18,7 +18,7 @@
 
 namespace kirari::app::play {
 
-// --- Mesures en avance ---
+// --- Measurements ahead ---
 
 std::expected<void, Refusal> UpscaleStage::allocate_ahead() {
   gpu::Backend& backend = *setup_.backend;

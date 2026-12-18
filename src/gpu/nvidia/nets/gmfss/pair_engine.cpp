@@ -14,21 +14,21 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les sorties de la paire exportée par tools/gmfss/export_gmfss.py, dans l'ordre de GmfssPairEngine::Output.
+// The outputs of the pair exported by tools/gmfss/export_gmfss.py, in the order of GmfssPairEngine::Output.
 constexpr std::array<std::string_view, GmfssPairEngine::kOutputs> kOutputNames{
     "half0",     "half1",     "feature0_1", "source0_2", "source0_3", "feature1_1", "source1_2",
     "source1_3", "motion0_1", "motion0_2",  "motion0_3", "motion1_1", "motion1_2",  "motion1_3"};
 
-// Les plans des caractéristiques d'une image à chaque niveau (feature_1, source_2, source_3).
+// The feature planes of an image at each level (feature_1, source_2, source_3).
 constexpr std::array<std::int64_t, onnx::kGmfssFeatureLevels> kFeaturePlanes{64, 128, 192};
-constexpr std::int64_t kMotionPlanes = 3;  // flot et métrique
+constexpr std::int64_t kMotionPlanes = 3;  // flow and metric
 constexpr std::int64_t kImagePlanes = 3;
 
 Shape planes_at(std::int64_t planes, int height, int width, int level) {
   return {.dims = {1, planes, height >> level, width >> level}};
 }
 
-// La forme de la sortie o de la paire dont la fusion est de height × width.
+// The shape of output o of the pair whose fusion is height × width.
 Shape output_shape_of(std::size_t o, int height, int width) {
   if (o < GmfssPairEngine::kFeature0) return planes_at(kImagePlanes, height, width, 0);
   if (o < GmfssPairEngine::kMotion) {
@@ -48,7 +48,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
     std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
     bool feature_reuse, bool fast, int motion_height, int motion_width) {
   auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
-  // GMFlow rapide n'existe que sur Ada : ailleurs, le GMFlow natif ordinaire.
+  // Fast GMFlow only exists on Ada: elsewhere, the ordinary native GMFlow.
   if (!flow && fast) flow = GmflowPairFlowNet::create(pair, h, w, false, motion_height, motion_width);
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
@@ -117,7 +117,8 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue(cudaStream_t stream, std::
 std::expected<void, Refusal> GmfssPairEngine::enqueue_native(cudaStream_t stream, const Tensor& frames,
                                                              std::span<const Tensor> outputs,
                                                              std::span<const Tensor> reuse) {
-  // Les noyaux lisent et écrivent les plans sans autre garde : chaque tenseur à la forme de la paire entière.
+  // The kernels read and write the planes without any other guard: each tensor at the shape of the whole
+  // pair.
   const auto matches = [](const Tensor& t, const Shape& shape) {
     return t.type == TensorType::F16 && t.shape == shape && t.handle != 0;
   };
@@ -136,7 +137,7 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_native(cudaStream_t stream
     KIRARI_TRACE("gmfss.paire.metricnet");
     return enqueue_piece(stream, GmfssPairNativeNet::kMetricNet, frames, outputs);
   };
-  // L'état de GMFlow (A reprise, et où) entre dans la clé ; il avance comme si le travail avait été enfilé.
+  // GMFlow's state (A resumed, and where) enters the key; it moves forward as if the job had been queued.
   const GmflowPairFlowNet::State state = gmflow_->state(stream, follows);
   const FusedGraphs::Key key{fused_key(std::span(&frames, 1)), fused_key(outputs), fused_key(reuse),
                              static_cast<std::uintptr_t>(state.reuse_left) |
@@ -164,13 +165,13 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue_piece(cudaStream_t stream,
                                                             std::span<const Tensor> reuse) const {
   const auto out = [&](std::size_t o) -> const Tensor& { return outputs[o]; };
   if (piece == GmfssPairNativeNet::kMetricNet) {
-    // Le MetricNet, qui écrit le troisième plan des mouvements.
+    // The MetricNet, which writes the third plane of the motions.
     GmfssPairMotion motion;
     for (std::size_t i = 0; i < motion.motion.size(); ++i)
       motion.motion[i] = tensor_address(out(kMotion + i));
     return cuda_check(native_->metric(stream, metric_in_, motion), "GMFSS natif : MetricNet");
   }
-  // Le FeatureNet de chaque image (les trois premiers plans de frames, puis les trois suivants).
+  // The FeatureNet of each image (the first three planes of frames, then the next three).
   const auto* images = static_cast<const std::uint8_t*>(tensor_address(frames));
   const auto image_bytes = static_cast<std::size_t>(kImagePlanes) * 4U * static_cast<std::size_t>(height_) *
                            static_cast<std::size_t>(width_) * 2U;

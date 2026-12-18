@@ -140,7 +140,7 @@ std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text)
   return key;
 }
 
-// --- Colles ---
+// --- Glues ---
 
 Done record_drba_fused_glue(PipelineCache& pipelines, Recorder& recorder, int height, int width,
                             int full_height, int full_width, bool hwc, bool skip_static, const BufferView& y,
@@ -398,7 +398,7 @@ BufferView DrbaFusedEngine::time_view(int k) const {
                  (x.channels - kDrbaFusedFixedChannels) * plane);
 }
 
-// --- Enregistrements ---
+// --- Recordings ---
 
 Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const BufferView& y,
                                        const BufferView& pair01, const BufferView& x) const {
@@ -533,7 +533,7 @@ Done DrbaFusedEngine::record_finish(Recorder& recorder, std::span<const BufferVi
                      {detail::groups_for(u32(width_)), detail::groups_for(u32(height_)), 1});
 }
 
-// --- Mise en file ---
+// --- Queuing ---
 
 std::expected<void, Refusal> DrbaFusedEngine::enqueue_block(BackendQueue& queue, const Glue& glue, int k,
                                                             bool times_only) {

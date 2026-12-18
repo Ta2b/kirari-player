@@ -228,7 +228,7 @@ std::unexpected<Refusal> SubtitleRenderer::refuse_content(Refusal refusal) {
   return std::unexpected(std::move(refusal));
 }
 
-// --- Rendu ---
+// --- Rendering ---
 
 std::expected<RenderOutcome, Refusal> SubtitleRenderer::render(const SubtitleTrack& track,
                                                                const RenderRequest& request,

@@ -1,6 +1,6 @@
-// Les poids des convolutions natives (kernels/conv/plan.h) : lus par onnx::RifeNativeLayer en flottants,
-// le bêta d'un ResConv replié, arrondis en FP16 puis rangés dans l'ordre des fragments B du mma pour une
-// tuile de sorties.
+// The weights of the native convolutions (kernels/conv/plan.h): read by onnx::RifeNativeLayer as floats, a
+// ResConv's beta folded in, rounded to FP16 then packed in the order of the mma's B fragments for a tile of
+// outputs.
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -14,8 +14,8 @@ constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
 }
 
-// Les poids et le biais d'une couche, le facteur du résiduel replié : w[o] · s, b[o] · s ; zéros dans le
-// rembourrage des canaux.
+// The weights and bias of a layer, the residual's factor folded in: w[o] · s, b[o] · s; zeros in the channel
+// padding.
 struct Folded {
   const RifeNativeConv& conv;
   float factor(int o) const { return conv.scale.empty() ? 1.F : conv.scale[static_cast<std::size_t>(o)]; }
@@ -36,9 +36,8 @@ Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin) {
   Dense d;
   d.cin = cin;
   if (kind == Kind::kPlanes4) {
-    // La transposée de l'encodeur : 16 sorties j = phase · 4 + c sur une fenêtre 3 × 3 de l'entrée. La prise
-    // (dy, dx) sert la phase (py, px) si dy ∈ {py - 1, py}, au poids (3 - py - 2 ty, 3 - px - 2 tx),
-    // ty = dy - py + 1.
+    // The encoder's transpose: 16 outputs j = phase · 4 + c over a 3 × 3 window of the input. Tap (dy, dx)
+    // serves phase (py, px) if dy ∈ {py - 1, py}, at weight (3 - py - 2 ty, 3 - px - 2 tx), ty = dy - py + 1.
     d.cout = 16;
     d.w.resize(static_cast<std::size_t>(16) * 9 * static_cast<std::size_t>(cin));
     for (int j = 0; j < 16; ++j) {
@@ -57,8 +56,8 @@ Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin) {
     }
     return d;
   }
-  // Une convolution 3 × 3, ou une transposée de bloc en quatre phases 2 × 2 (prises (ty, tx) aux décalages
-  // py - 1 + ty, poids (3 - py - 2 ty, 3 - px - 2 tx)).
+  // A 3 × 3 convolution, or a block transpose in four 2 × 2 phases (taps (ty, tx) at offsets py - 1 + ty,
+  // weights (3 - py - 2 ty, 3 - px - 2 tx)).
   const bool phase = kind == Kind::kPhase;
   d.phases = phase ? 4 : 1;
   d.taps = phase ? 4 : 9;
@@ -83,10 +82,10 @@ Dense dense_weights(const RifeNativeConv& conv, Kind kind, int cin) {
   return d;
 }
 
-// Rangés dans l'ordre des fragments B de mma m16n8k16 : pas k (prise, tranche de 16 entrées), paire de tuiles
-// n8, lane (g = lane / 4, t = lane % 4) ; 4 mots par lane : b0 et b1 de la tuile 2·np, puis de la tuile
-// 2·np + 1. b0 = entrées 2t et 2t + 1 de la sortie 8·tuile + g, b1 = entrées 2t + 8 et 2t + 9 ; la plus
-// petite entrée dans la moitié basse du mot.
+// Packed in the order of the B fragments of mma m16n8k16: k step (tap, slice of 16 inputs), pair of n8 tiles,
+// lane (g = lane / 4, t = lane % 4); 4 words per lane: b0 and b1 of tile 2·np, then of tile 2·np + 1. b0 =
+// inputs 2t and 2t + 1 of output 8·tile + g, b1 = inputs 2t + 8 and 2t + 9; the smallest input in the low
+// half of the word.
 std::vector<std::uint32_t> packed_weights(const Dense& dense, int ct) {
   const int kcs = dense.cin / 16, nps = ct / 16, taps = dense.taps, cin = dense.cin;
   const auto per_phase =

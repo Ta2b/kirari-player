@@ -43,7 +43,7 @@ class OnceBuffer {
 
 }  // namespace
 
-// --- Soumission ---
+// --- Submission ---
 
 Done VkContext::queue_submit(std::span<const VkSubmitInfo> infos, std::size_t lane) {
   // The queues of the extra lanes are ours alone: only the main one goes through the lock.

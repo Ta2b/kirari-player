@@ -107,7 +107,7 @@ inline ProtoWriter tensor_header(std::string_view name, std::int32_t type,
   return t;
 }
 
-// FLOAT en raw_data (9), petit-boutiste.
+// FLOAT in raw_data (9), little-endian.
 inline ProtoWriter tensor_f32(std::string_view name, const std::vector<std::int64_t>& dims,
                               std::span<const float> values) {
   std::string raw;

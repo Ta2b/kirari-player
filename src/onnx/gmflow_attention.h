@@ -25,7 +25,7 @@ struct GmflowAttentionLayer {
   bool shifted = false;      // windows shifted by half a window (Swin), mask between regions
   std::vector<float> qkv;    // [384][128]: the rows of q, then of k, then of v
   std::vector<float> merge;  // [128][128]
-  std::vector<float> gamma;  // LayerNorm (norm1), 128 valeurs
+  std::vector<float> gamma;  // LayerNorm (norm1), 128 values
   std::vector<float> beta;
 };
 

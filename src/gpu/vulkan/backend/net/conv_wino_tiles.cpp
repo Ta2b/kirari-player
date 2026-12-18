@@ -9,7 +9,7 @@
 
 namespace kirari::gpu::vk::net {
 
-// --- Candidats ---
+// --- Candidates ---
 
 std::optional<std::string_view> detail::wino_tiles_base(std::string_view variant) {
   if (variant == kWinogradTiles) return "winograd";
@@ -28,7 +28,7 @@ void detail::add_wino_tiles_candidates(std::vector<KernelChoice>& out) {
   out.insert(out.end(), added.begin(), added.end());
 }
 
-// --- Abaissement ---
+// --- Lowering ---
 
 // The winograd dispatch, then WT as constant 37 and WT times fewer tiles per row.
 std::expected<void, Refusal> Lowerer::conv_wino_tiles(std::size_t index, const KernelChoice& choice) {

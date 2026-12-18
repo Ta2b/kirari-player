@@ -14,7 +14,7 @@ constexpr std::string_view kDrbaPrefix = "drba-fused:";
 using core::parse_int;
 using core::split;
 
-// Un nom de fichier seul : la clé ne sort jamais du dossier du cache.
+// A bare file name: the key never leaves the cache folder.
 bool plain_file_name(std::string_view part) {
   return !part.empty() && part.find_first_of("/\\") == std::string_view::npos && part != "." && part != "..";
 }

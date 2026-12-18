@@ -148,7 +148,7 @@ class Lowerer {
                                             std::vector<std::uint32_t> constants,
                                             const std::array<Binding, 5>& io, std::uint64_t outputs,
                                             std::uint32_t split);
-  // Variante coopmat_m8, en tuiles 8 × 16 × 16 (net/conv_m8.cpp).
+  // coopmat_m8 variant, in 8 × 16 × 16 tiles (net/conv_m8.cpp).
   std::expected<void, Refusal> conv_matrix_m8(std::size_t index, const KernelChoice& choice);
   // dot4_int8 variant, four-byte INT8 dot products (net/conv_dot4.cpp).
   std::expected<void, Refusal> conv_dot4(std::size_t index, const KernelChoice& choice);

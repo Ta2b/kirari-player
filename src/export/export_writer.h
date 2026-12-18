@@ -75,7 +75,7 @@ struct WriterConfig {
   bool constant_rate = true;
 };
 
-// --- Cadence fixe ---
+// --- Fixed frame rate ---
 
 // Longest run of repetitions filled (five minutes at 120 fps): a larger gap is a timestamp jump in the
 // source, not a held image, and stays as is.

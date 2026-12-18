@@ -26,7 +26,7 @@ namespace {
 // Timestamps go through libavcodec in microseconds.
 constexpr AVRational kMicrosecondBase{1, 1'000'000};
 constexpr int kMaxCodedChannels = 64;
-// libavcodec compte en int, remplissage compris.
+// libavcodec counts in int, padding included.
 constexpr std::size_t kMaxBytes = static_cast<std::size_t>(INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE);
 
 // Copies the stream's parameters into the decoder context.

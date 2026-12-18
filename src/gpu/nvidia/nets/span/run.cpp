@@ -1,27 +1,24 @@
-// kirari_span_fp8_run : fait tourner le SPAN FP16 natif d'un paquet de poids (gpu/span_fp8/package.h) ou de
-// l'ONNX du SPAN lui-même sur une image, avec les noyaux mêmes du lecteur, pour juger la qualité et mesurer
-// le temps ; il ne sert à rien d'autre.
+// kirari_span_fp8_run: runs the native FP16 SPAN of a weight package (gpu/span_fp8/package.h) or of the
+// SPAN's ONNX itself on an image, with the player's own kernels, to judge the quality and measure the time;
+// it serves no other purpose.
 //
-//   kirari_span_fp8_run PAQUET|MODELE.onnx HAUTEUR LARGEUR ENTREE.f32 SORTIE.f32 [--bench N] [--reference]
+//   kirari_span_fp8_run PACKAGE|MODEL.onnx HEIGHT WIDTH INPUT.f32 OUTPUT.f32 [--bench N] [--reference]
 //                    [--fp16] [--acc32] [--band N] [--shared-weights | --no-shared-weights]
 //                    [--winograd | --winograd-vertical | --winograd-unrolled | --no-winograd]
 //                    [--compare]
 //
-// ENTREE : 3×H×W float32 (NCHW, valeurs de 0 à 1) ; SORTIE : 3×2H×2W float32. --bench N : N lancements
-// chronométrés dans un graphe CUDA, la médiane sur la sortie standard. --reference : la référence FP16
-// (nets/span/ref.h) à la place des noyaux. Sans surcharge, le banc reprend les sommes du paquet ; --fp16
-// choisit les sommes f16, --acc32 les sommes f32.
-// --band N : en bandes de N lignes de demi-résolution (0 : chaque couche sur l'image entière ; sans
-// l'option, SpanFp8Weights::band, celle du lecteur). --shared-weights, --no-shared-weights : les poids de
-// chaque pas en mémoire partagée ou non ; sans l'option, le choix du lecteur
-// (SpanFp8Weights::shared_weights).
-// --winograd : F(2×2, 3×3). --winograd-vertical : F(2,3) par paire de lignes. --winograd-unrolled : la forme
-// que le lecteur retient pour b8f64 en 1080p sur Ada (déroulée, porte finale et conv_cat fondues, halos en
-// L1) ; --winograd-vertical n'en prend aucune des trois. --no-winograd ou sans option : convolutions
-// directes. Le lecteur les compare au chargement.
-// --compare : la sortie est aussi calculée par la référence FP16 (sommes f32) et l'écart dit sur la sortie
-// standard (PSNR, plus grand écart, valeurs non finies) : un seul lancement juge la vitesse et la justesse.
-// À lancer sous le verrou GPU (~/kirari-tools/bin/kirari-gpu).
+// INPUT: 3×H×W float32 (NCHW, values from 0 to 1); OUTPUT: 3×2H×2W float32. --bench N: N launches timed in a
+// CUDA graph, the median on standard output. --reference: the FP16 reference (nets/span/ref.h) instead of the
+// kernels. Without an override, the bench takes the package's sums; --fp16 chooses f16 sums, --acc32 f32
+// sums. --band N: in bands of N half-resolution rows (0: each layer over the whole image; without the option,
+// SpanFp8Weights::band, the player's). --shared-weights, --no-shared-weights: the weights of each step in
+// shared memory or not; without the option, the player's choice (SpanFp8Weights::shared_weights). --winograd:
+// F(2×2, 3×3). --winograd-vertical: F(2,3) per pair of rows. --winograd-unrolled: the shape the player keeps
+// for b8f64 at 1080p on Ada (unrolled, final gate and conv_cat fused, halos in L1); --winograd-vertical takes
+// none of the three. --no-winograd or no option: direct convolutions. The player compares them at load time.
+// --compare: the output is also computed by the FP16 reference (f32 sums) and the difference reported on
+// standard output (PSNR, largest difference, non-finite values): a single launch judges both speed and
+// accuracy.
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -85,12 +82,12 @@ struct Options {
   bool fp16 = false;
   kirari::gpu::cuda::SpanNativeSums sums = kirari::gpu::cuda::SpanNativeSums::F16;
   bool compare = false;
-  int band = -1;  // --band ; négatif : celle du lecteur
+  int band = -1;  // --band; negative: the player's
   kirari::gpu::cuda::SpanSharedWeights shared_weights = kirari::gpu::cuda::SpanSharedWeights::Auto;
   kirari::gpu::cuda::SpanWinograd winograd = kirari::gpu::cuda::SpanWinograd::Auto;
 };
 
-// Les options après les cinq arguments ; vide si toutes se lisent, sinon la première qui ne se lit pas.
+// The options after the five arguments; empty if all of them parse, otherwise the first that does not.
 std::string read_options(int argc, char* const* argv, Options& options) {
   for (int i = 6; i < argc; ++i) {
     const std::string_view option(argv[i]);
@@ -117,7 +114,7 @@ std::string read_options(int argc, char* const* argv, Options& options) {
     } else if ((option == "--bench" && i + 1 < argc && number(argv[i + 1], options.bench)) ||
                (option == "--band" && i + 1 < argc && number(argv[i + 1], options.band) &&
                 options.band >= 0)) {
-      ++i;  // la valeur de --bench ou de --band
+      ++i;  // the value of --bench or --band
     } else {
       return std::string(option);
     }
@@ -125,7 +122,7 @@ std::string read_options(int argc, char* const* argv, Options& options) {
   return {};
 }
 
-// Un paquet « .span8 » FP16, ou l'ONNX du SPAN lui-même : il n'y a rien à dériver pour mesurer un modèle.
+// A FP16 ".span8" package, or the SPAN's ONNX itself: there is nothing to derive to measure a model.
 std::expected<kirari::gpu::span_fp8::Package, kirari::Refusal> load_package(const char* path) {
   if (std::string_view(path).ends_with(".onnx")) {
     auto package = kirari::gpu::span_fp8::package_from_onnx_file(path);
@@ -142,7 +139,7 @@ std::expected<kirari::gpu::span_fp8::Package, kirari::Refusal> load_package(cons
   return package;
 }
 
-// Les pointeurs du paquet, avec la forme de calcul demandée.
+// The package's pointers, with the requested compute shape.
 kirari::gpu::cuda::SpanFp8Weights weights_for(const kirari::gpu::span_fp8::Package& package,
                                               const Options& options) {
   kirari::gpu::cuda::SpanFp8Weights weights = kirari::gpu::cuda::span_fp8_view(package);
@@ -159,14 +156,14 @@ kirari::gpu::cuda::SpanFp8Weights weights_for(const kirari::gpu::span_fp8::Packa
     if (error_ != cudaSuccess) return fail(std::string(#call) + " : " + cudaGetErrorString(error_)); \
   } while (false)
 
-// Pourquoi l'appareil ne prend pas ces noyaux ; nul s'il les prend.
+// Why the device does not take these kernels; null if it does.
 const char* device_refusal(const cudaDeviceProp& props) {
   return SpanFp8Net::supported_fp16_device(props.major, props.minor)
              ? nullptr
              : "appareil sans noyaux SPAN FP16 natifs";
 }
 
-// --compare : la sortie out (FP16 en float) contre la référence FP16 à sommes f32, sur la sortie standard.
+// --compare: the output out (FP16 as float) against the FP16 reference with f32 sums, on standard output.
 int compare_to_reference(const kirari::gpu::cuda::SpanFp8Weights& weights, int height, int width, void* input,
                          cudaStream_t stream, std::size_t pixels, const std::vector<float>& out) {
   kirari::gpu::cuda::SpanFp8Status status = kirari::gpu::cuda::SpanFp8Status::Ok;
@@ -199,7 +196,7 @@ int compare_to_reference(const kirari::gpu::cuda::SpanFp8Weights& weights, int h
   return 0;
 }
 
-// --bench N : N lancements du réseau dans un graphe CUDA, la médiane sur la sortie standard.
+// --bench N: N launches of the network in a CUDA graph, the median on standard output.
 int bench_graph(SpanFp8Net& net, const kirari::gpu::cuda::SpanFp8Weights& weights, int bench, int height,
                 int width, void* input, void* output, cudaStream_t stream) {
   std::string why;

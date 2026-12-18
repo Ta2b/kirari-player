@@ -14,11 +14,11 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les entrées de la fusion exportée par tools/gmfss/export_gmfss.py, dans l'ordre de GmfssFusedEngine::Input.
+// The inputs of the fusion exported by tools/gmfss/export_gmfss.py, in the order of GmfssFusedEngine::Input.
 constexpr std::array<std::string_view, 9> kNames{
     "half0", "half1", "time", "warped0_1", "warped0_2", "warped0_3", "warped1_1", "warped1_2", "warped1_3"};
 
-// Les plans de chaque entrée et sa taille, en fraction de la fusion (0 : 1 × 1, l'instant).
+// The planes of each input and its size, as a fraction of the fusion (0: 1 × 1, the instant).
 struct Expected {
   std::int64_t planes = 0;
   int shift = 0;
@@ -124,7 +124,8 @@ std::optional<std::array<GmfssFusedEngine::SplatTarget, 6>> GmfssFusedEngine::pa
 std::expected<void, Refusal> GmfssFusedEngine::enqueue_native(cudaStream_t stream,
                                                               std::span<const Tensor> inputs,
                                                               const Tensor& out, bool packed_features) {
-  // Les noyaux lisent et écrivent les plans sans autre garde : chaque tenseur à la forme du moteur entier.
+  // The kernels read and write the planes without any other guard: each tensor at the shape of the whole
+  // engine.
   const auto matches = [](const Tensor& t, const Shape& shape) {
     return t.type == TensorType::F16 && t.shape == shape && t.handle != 0;
   };

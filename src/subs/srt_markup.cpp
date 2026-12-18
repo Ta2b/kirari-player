@@ -12,7 +12,7 @@
 namespace kirari::subs {
 namespace {
 
-// --- Couleurs ---
+// --- Colours ---
 
 bool is_hex(char c) {
   c = core::ascii_lower(c);
@@ -52,7 +52,7 @@ std::optional<std::string> ass_color(std::string_view value) {
   return out;
 }
 
-// --- Balise <font> ---
+// --- The <font> tag ---
 
 // Attributes set by a <font> tag, already in ASS format.
 struct FontTag {

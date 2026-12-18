@@ -9,7 +9,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;  // la couche de RIFE (nets/rife/plan.h)
+namespace rn = rife_native;  // RIFE's layer (nets/rife/plan.h)
 constexpr int kWidth = 480;
 constexpr int kHeight = 272;
 constexpr int kPixels = kWidth * kHeight;
@@ -47,7 +47,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
       const rn::Config config{.kc = kChannels, .ct = kChannels, .rows = first ? 1 : 2, .ksplit = 1};
       if (!rn::shape(layer, config)) return cudaErrorInvalidConfiguration;
       const auto packed = rn::packed_weights(dense, config.ct);
-      // Le chargement garde les tableaux hôte en vie jusqu'à la fin des copies.
+      // Loading keeps the host arrays alive until the end of the copies.
       if (const auto err = upload(layer, conv, dense.bias, packed); err != cudaSuccess) return err;
     }
     return cudaSuccess;

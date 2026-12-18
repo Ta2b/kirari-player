@@ -201,7 +201,7 @@ TEST_CASE("RIFE : tailles, formats et instants hors contrat refusés", "[vk_comp
   TensorBuffer unaligned = tensor_target(rig, 100, 64, k::kRifeInputChannels, Precision::F32);
   TensorBuffer rgb_padded = tensor_target(rig, 128, 64, 3, Precision::F32);
   TensorBuffer rgb_crop = tensor_target(rig, 100, 50, 3, Precision::F32);
-  TensorBuffer rgb_wrong = tensor_target(rig, 100, 66, 3, Precision::F32);  // remplie en 128 × 128
+  TensorBuffer rgb_wrong = tensor_target(rig, 100, 66, 3, Precision::F32);  // padded to 128 × 128
   Recorder r = require_value(Recorder::begin(*rig.context, *rig.memory));
   require_refusal(kr.rife_pad(r, frame.view, wrong_size.view), RefusalCode::InputMismatch);
   require_refusal(kr.rife_pad(r, frame.view, wrong_format.view), RefusalCode::InputMismatch);

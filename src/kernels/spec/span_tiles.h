@@ -41,7 +41,7 @@ struct SpanTileGrid {
   int tile_h = 0;
   int cols = 0;
   int rows = 0;
-  int reach_cols = 0;  // halo, en tuiles
+  int reach_cols = 0;  // halo, in tiles
   int reach_rows = 0;
   int shift_step = 0;    // step of a whole shift, input pixels
   int scale = 0;         // output pixels per input pixel

@@ -1,9 +1,8 @@
-// Le squelette CNN de GMFlow natif (nets/gmflow/net.h) : chaque opération du plan de
-// onnx/gmflow_backbone.h devient un lancement, planifié une fois (noyau, tuile des canaux de sortie,
-// grille, poids rangés pour le mma), et chaque tenseur une place dans une zone, par durée de vie : deux
-// tenseurs qui vivent ensemble ne se recouvrent pas, deux qui se suivent partagent la mémoire. Les
-// statistiques des InstanceNorm (Σx, Σx² par image et par canal, f32) ont chacune leur place, remises à zéro
-// au début de chaque passage.
+// The CNN backbone of native GMFlow (nets/gmflow/net.h): each operation of the onnx/gmflow_backbone.h plan
+// becomes a launch, planned once (kernel, output channel tile, grid, weights packed for the mma), and each
+// tensor a place in a zone, by lifetime: two tensors that live together do not overlap, two that follow each
+// other share the memory. The InstanceNorm statistics (Σx, Σx² per image and per channel, f32) each have
+// their place, reset to zero at the start of each pass.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -21,8 +20,8 @@ namespace {
 constexpr int kNormChannels = 8;
 constexpr int kNormGroups = 16;
 
-// Un groupe parcourt toujours les mêmes tuiles, puis les groupes sont réunis dans un ordre fixe.
-// Les convolutions et les résiduels partagent le même couple de coefficients par image et canal.
+// A group always goes through the same tiles, then the groups are joined in a fixed order. The convolutions
+// and the residuals share the same pair of coefficients per image and channel.
 __global__ void norm_stats_kernel(const float* partial, float2* stats, int cells, int channels,
                                   int first_image, float inv_count, float eps) {
   __shared__ float2 sums[kNormGroups][kNormChannels];
@@ -52,23 +51,23 @@ __global__ void norm_stats_kernel(const float* partial, float2* stats, int cells
   }
 }
 
-// La fin d'un bloc résiduel : out = relu(skip' + in'), x' = (x - m) · r (puis Relu si demandé) quand x a des
-// statistiques, x sinon. Un fil par pixel et huit canaux ; blockIdx.y : l'image.
+// The end of a residual block: out = relu(skip' + in'), x' = (x - m) · r (then Relu if requested) when x has
+// statistics, x otherwise. One thread per pixel and eight channels; blockIdx.y: the image.
 struct EndParams {
   const __half* in = nullptr;
-  const float2* in_stats = nullptr;  // nul : lu tel quel
+  const float2* in_stats = nullptr;  // null: read as is
   bool in_relu = false;
   const __half* skip = nullptr;
   const float2* skip_stats = nullptr;
   bool skip_relu = false;
   __half* out = nullptr;
-  int channels = 0;  // au plus kMaxChannels, par 8
-  long pixels = 0;   // d'une image
+  int channels = 0;  // at most kMaxChannels, by 8
+  long pixels = 0;   // of one image
   int first_image = 0;
 };
 
 __global__ void __launch_bounds__(256) block_end_kernel(EndParams p) {
-  __shared__ float2 coef[2][kMaxChannels];  // (m, r) de in, puis de skip
+  __shared__ float2 coef[2][kMaxChannels];  // (m, r) of in, then of skip
   const int image = p.first_image + static_cast<int>(blockIdx.y), ld = p.channels;
   for (int c = static_cast<int>(threadIdx.x); c < ld; c += static_cast<int>(blockDim.x)) {
     const float2 none = make_float2(0.F, 1.F);
@@ -96,7 +95,8 @@ __global__ void __launch_bounds__(256) block_end_kernel(EndParams p) {
     float xa = (x - ca.x) * ca.y, yb = (y - cb.x) * cb.y;
     if (p.in_relu) xa = fmaxf(xa, 0.F);
     if (p.skip_relu) yb = fmaxf(yb, 0.F);
-    // En Half, les sorties InorRelu et Inor avant le résiduel AddRelu : les arrondis de l'ancien TensorRT.
+    // In Half, the InorRelu and Inor outputs before the AddRelu residual: the roundings of the former
+    // TensorRT path.
     if (p.in_stats != nullptr) xa = __half2float(__float2half_rn(xa));
     if (p.skip_stats != nullptr) yb = __half2float(__float2half_rn(yb));
     const __half h = __float2half_rn(fmaxf(xa + yb, 0.F));
@@ -125,11 +125,11 @@ static_assert(gb::kStemK == onnx::kGmflowStemK && gb::kMaxChannels == onnx::kGmf
 static_assert(onnx::kGmflowStemTaps <= gb::kStemK);
 
 constexpr int kImages = 2;
-constexpr int kStatsCoefficients = kImages * gb::kMaxChannels;  // la place d'une InstanceNorm
+constexpr int kStatsCoefficients = kImages * gb::kMaxChannels;  // the place of an InstanceNorm
 constexpr int kSmemLimit = 48 * 1024;
 
-// Les deux branches trident du modèle lisent les mêmes poids 3×3, à des pas de 1 et 2.
-// Le pas de 2 sélectionne donc les centres de coordonnées paires de la convolution au quart.
+// The model's two trident branches read the same 3×3 weights, at strides 1 and 2. Stride 2 therefore selects
+// the even-coordinate centres of the quarter convolution.
 bool same_trident(const GmflowBackbone& b) {
   if (b.ops.size() < 2) return false;
   const GmflowOp& a = b.ops[b.ops.size() - 2];
@@ -144,9 +144,9 @@ constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
 
-// Poids FP16 [n][taps][cin] dans l'ordre des fragments B de mma m16n8k16, celui que lit cn::accumulate (le
-// même que cn::packed_weights) : pas k (prise, tranche de 16 entrées), paire de tuiles n8, lane ; b0 =
-// entrées 2t et 2t + 1 de la sortie 8·tuile + g, b1 = entrées 2t + 8 et 2t + 9.
+// FP16 weights [n][taps][cin] in the order of the B fragments of mma m16n8k16, the one cn::accumulate reads
+// (the same as cn::packed_weights): k step (tap, slice of 16 inputs), pair of n8 tiles, lane; b0 = inputs 2t
+// and 2t + 1 of output 8·tile + g, b1 = inputs 2t + 8 and 2t + 9.
 void pack(const std::vector<__half>& w, int ct, int taps, int cin, std::vector<std::uint32_t>& out) {
   const int kcs = cin / 16, nps = ct / 16;
   const auto bits = [&](int n, int tap, int c) -> std::uint32_t {
@@ -178,7 +178,7 @@ void launch_stem(dim3 grid, int smem, cudaStream_t stream, const gb::Params& p) 
   gb::stem_kernel<CT, gb::Acc::kF32><<<grid, gb::kThreads, static_cast<std::size_t>(smem), stream>>>(p);
 }
 
-// Ce qui choisit le noyau d'une convolution : noyau, pas, tranche des canaux d'entrée, lecture normalisée.
+// What chooses a convolution's kernel: kernel, stride, input channel slice, normalized read.
 struct Shape {
   int kernel = 3;
   int stride = 1;
@@ -214,7 +214,7 @@ int rows_of(const Shape& s) {
   return s.kernel == 3 && s.stride == 2 ? 1 : 2;
 }
 
-// La mémoire partagée d'un bloc : la tuile d'entrée, ou la sortie et la réduction des statistiques.
+// A block's shared memory: the input tile, or the output and the statistics reduction.
 int smem_of(const Shape& s, int ct) {
   const int th = gb::kWarps * rows_of(s);
   const int out = th * gb::kTW * (ct + 8) * 2 + gb::kReduceBytes;
@@ -225,8 +225,8 @@ int smem_of(const Shape& s, int ct) {
   return std::max(in, out);
 }
 
-// Un tenseur placé : sa taille, sa place dans la zone, sa vie (opérations de la première écriture et de la
-// dernière lecture), et s'il est donné au lancement (les images, les deux sorties).
+// A placed tensor: its size, its place in the zone, its life (operations of the first write and the last
+// read), and whether it is given at launch (the images, the two outputs).
 struct Placed {
   int height = 0;
   int width = 0;
@@ -264,7 +264,7 @@ class Net final : public GmflowBackboneNet {
 
   bool plan(const GmflowBackbone& b, std::string& error) {
     if (!place(b, error)) return false;
-    // Les couches gardent les adresses des statistiques dans leurs paramètres.
+    // The layers keep the statistics' addresses in their parameters.
     if (!sent(stats_.allocate(static_cast<std::size_t>(stats_bytes_)), error)) return false;
     layers_ = std::vector<Layer>(b.ops.size());
     const bool shared = same_trident(b);
@@ -299,7 +299,7 @@ class Net final : public GmflowBackboneNet {
     const bool decimate = !layers_.empty() && layers_.back().decimate;
     const bool reuse = reuse_left && decimate;
     const unsigned batch = reuse ? 1U : kImages;
-    // Le transformeur a seulement lu le quart, mais a ajouté la position au huitième sur place.
+    // The transformer only read the quarter, but added the position to the eighth in place.
     const bool swapped = reuse && !out.quarter_swapped;
     for (const Layer& layer : layers_) {
       if (layer.decimate) continue;
@@ -362,8 +362,8 @@ class Net final : public GmflowBackboneNet {
            op.skip.stats < b.stats && op.stats < b.stats;
   }
 
-  // Les tailles, la vie et la place de chaque tenseur : les plus grands d'abord, chacun au plus bas de la
-  // zone sans recouvrir un tenseur déjà placé qui vit en même temps.
+  // The sizes, life and place of each tensor: the largest first, each as low as possible in the zone without
+  // overlapping an already placed tensor that lives at the same time.
   bool place(const GmflowBackbone& b, std::string& error) {
     image_ = b.image;
     quarter_ = b.quarter;
@@ -420,7 +420,7 @@ class Net final : public GmflowBackboneNet {
     return true;
   }
 
-  // La tuile des canaux de sortie : la plus large qui laisse deux vagues de blocs sur la carte.
+  // The output channel tile: the widest that leaves two waves of blocks on the card.
   int choose_tile(const Shape& s, int cout, long cells) const {
     const int widest = s.kernel == 7 ? 64 : 32;
     for (int ct = widest; ct >= 32; ct /= 2) {
@@ -429,8 +429,8 @@ class Net final : public GmflowBackboneNet {
     return s.kernel == 7 ? 32 : 16;
   }
 
-  // Les poids d'une convolution, tuile après tuile : [ct][prises][cin] FP16, rangés pour le mma. La 7 × 7 :
-  // [ct][160], k = prise · 3 + plan, ce que le dépliage de stem_kernel met en face.
+  // A convolution's weights, tile after tile: [ct][taps][cin] FP16, packed for the mma. The 7 × 7: [ct][160],
+  // k = tap · 3 + plane, what stem_kernel's unfolding lines up with.
   static void weights(const GmflowConv& c, int ct, std::vector<std::uint32_t>& packed) {
     const bool stem = c.kernel == 7;
     const int taps = stem ? 1 : c.kernel * c.kernel;
@@ -452,7 +452,7 @@ class Net final : public GmflowBackboneNet {
     const GmflowConv& c = b.convs[static_cast<std::size_t>(op.conv)];
     const Placed& in = tensors_[static_cast<std::size_t>(op.in.tensor)];
     const Placed& out = tensors_[static_cast<std::size_t>(op.out)];
-    // Le halo du pas 2 porte la tuile d'entrée 3 × 3 au-delà de 48 Kio avec Kc=64.
+    // The stride-2 halo takes the 3 × 3 input tile beyond 48 KiB with Kc=64.
     const bool strided = c.kernel == 3 && op.stride == 2;
     const Shape shape{.kernel = c.kernel,
                       .stride = op.stride,

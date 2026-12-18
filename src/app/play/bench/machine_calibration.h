@@ -184,7 +184,7 @@ float creeping_fraction(float reported, double seconds_since_change);
 // moitié des pertes permises par image visée, ou une cadence sous 97 % de la visée).
 bool needs_second_run(const CandidateTrial& trial);
 
-// --- Fichiers ---
+// --- Files ---
 
 // Le fichier des résultats, à côté de play.toml, que calibrate_machine écrit quand plan.data est donné : un
 // par hauteur d'écran (calibration-1440p.toml, A37-10), pour qu'un écran 1440p et une télé 4K gardent

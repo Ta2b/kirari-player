@@ -11,7 +11,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-namespace rn = rife_native;  // la couche de RIFE (nets/rife/plan.h)
+namespace rn = rife_native;  // RIFE's layer (nets/rife/plan.h)
 constexpr int kWidth = 120;
 constexpr int kHeight = 68;
 constexpr int kChannels = 96;
@@ -24,8 +24,7 @@ constexpr std::size_t kMiddleBytes = 4U * kWidth * kHeight * kMidChannels * size
 constexpr std::size_t kStateBytes = kWidth * kHeight * kChannels * sizeof(__half);
 constexpr std::size_t kCacheOffset = kMiddleBytes + 2U * kStateBytes;
 
-// Les plans fixes restent à la sortie de l'encodeur. Les canaux 56 à 111,
-// issus de la colle, restent groupés par pixel.
+// The fixed planes stay at the encoder's output. Channels 56 to 111, from the glue, stay grouped per pixel.
 template <class G>
 __device__ __forceinline__ void load_planar_x2(__half* tile, rn::Params p, const __half* planar, int q,
                                                int y0, int x0) {
@@ -43,10 +42,9 @@ __device__ __forceinline__ void load_planar_x2(__half* tile, rn::Params p, const
   }
 }
 
-// La première couche somme les 48 canaux fixes en premier. Sauver ses fragments
-// FP32 avant les prises mobiles permet de reprendre la même suite de MMA, au
-// même arrondi. Le cache n'a besoin d'être relu que si le moteur a déjà gardé
-// les images de la paire.
+// The first layer sums the 48 fixed channels first. Saving its FP32 fragments before the moving taps allows
+// the same MMA sequence to be resumed, with the same rounding. The cache only needs to be read back if the
+// engine has already kept the pair's images.
 template <bool Reuse, bool Planar = false>
 __global__ void __launch_bounds__(rn::kThreads, 2)
     conv_with_cache(rn::Params p, float4* cache, const __half* planar = nullptr) {
@@ -119,8 +117,7 @@ struct Boundary {
                       int in_pitch, int out_pitch) {
     auto conv = description;
     if (conv.transposed) {
-      // DepthToSpace ne fournit que les quatre flots et le masque au warp
-      // final.
+      // DepthToSpace only supplies the four flows and the mask to the final warp.
       conv.cout = kFlowAndMask;
       conv.weights.resize(static_cast<std::size_t>(conv.cout) * 16U * static_cast<std::size_t>(conv.cin));
       conv.bias.resize(static_cast<std::size_t>(conv.cout));
@@ -215,7 +212,7 @@ class Native final : public DrbaTailNative {
         return cudaErrorInvalidValue;
       auto& gpu = residuals_[i];
       auto unscaled = layer;
-      unscaled.scale.clear();  // garder l'arrondi FP16 avant la multiplication résiduelle
+      unscaled.scale.clear();  // keep the FP16 rounding before the residual multiplication
       const auto dense = rn::dense_weights(unscaled, rn::Kind::kSame, kChannels);
       const auto packed = drba_tail_wino::pack(dense);
       if (auto status = upload_sync(gpu.weights, packed, stream); status != cudaSuccess) return status;
@@ -225,8 +222,8 @@ class Native final : public DrbaTailNative {
     const auto bytes = workspace_bytes();
     if (auto status = workspace_.allocate(bytes); status != cudaSuccess) return status;
     if (!ada_60_sm_) return cudaSuccess;
-    // La grille étroite ne calcule pas les fragments hors image. Le repli large
-    // peut lire ces emplacements sans produire de pixel à partir d'eux.
+    // The narrow grid does not compute the fragments outside the image. The wide fallback may read those
+    // locations without producing a pixel from them.
     if (auto status =
             cudaMemsetAsync(workspace_.as<std::byte>() + kCacheOffset, 0, bytes - kCacheOffset, stream);
         status != cudaSuccess)

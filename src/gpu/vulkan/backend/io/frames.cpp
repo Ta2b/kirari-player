@@ -390,7 +390,7 @@ std::expected<void, Refusal> VulkanKernelOps::submit_frames(Recording& recording
   const std::uint64_t value = queue_.ticket();
   for (std::size_t k = 0; k < sources.size(); ++k) {
     retained_.push_back({.frame = frames[k]->data, .until = value});
-    if (sources[k].staging == SIZE_MAX) continue;  // lue en place
+    if (sources[k].staging == SIZE_MAX) continue;  // read in place
     Staging& s = staging_[sources[k].staging];
     s.busy_until = value;
     s.held_ptr = frames[k]->data.get();  // the copy is on its way: the next read reads it again

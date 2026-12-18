@@ -1,16 +1,16 @@
-// Sections : Winograd carré ; Winograd vertical.
+// Sections: Square Winograd; Vertical Winograd.
 //
-// Les 3×3 carrées des blocs du SPAN natif par Winograd F(2×2, 3×3) (Lavin et Gray ; docs/engines.md,
-// « Winograd ») : Y = Aᵀ [U ⊙ V] A, U = G g Gᵀ (les poids, rangés une fois à l'envoi, pack_wino), V = Bᵀ d B
-// (chaque tuile 4×4 d'entrée). Seize produits par sortie 2×2 au lieu de trente-six : 2,25 fois moins de
-// mma. À 64 canaux, sommes f16 seulement : le cran Qualité (f32) garde la convolution directe.
+// The square 3×3 of the native SPAN's blocks by Winograd F(2×2, 3×3) (Lavin and Gray; docs/engines.md): Y =
+// Aᵀ [U ⊙ V] A, U = G g Gᵀ (the weights, packed once at upload, pack_wino), V = Bᵀ d B (each 4×4 input tile).
+// Sixteen products per 2×2 output instead of thirty-six: 2.25 times fewer mma. At 64 channels, f16 sums only:
+// the Quality level (f32) keeps the direct convolution.
 //
-// Un bloc garde la tuile kTH × kTW de conv_kernel (mêmes bandes, même masque, même épilogue : finish).
-// Il charge une moitié de la tuile à la fois pour loger quatre points de V en mémoire partagée en plus du
-// halo. Pour chaque ligne p de V = Bᵀ d B, les quatre colonnes q partagent les lectures des deux lignes
-// de d. Les additions gardent le même ordre (f32 puis un arrondi en f16). Le warp w multiplie ces quatre
-// V_ξ par U_ξ pour les sorties 16w à 16w + 15, puis accumule chaque contribution en f32 selon Aᵀ.
-// Au bout, Y passe en f16 et revient dans la disposition des accumulateurs de conv_kernel.
+// A block keeps conv_kernel's kTH × kTW tile (same bands, same mask, same epilogue: finish). It loads half of
+// the tile at a time to fit four points of V in shared memory in addition to the halo. For each row p of V =
+// Bᵀ d B, the four columns q share the reads of the two rows of d. The additions keep the same order (f32
+// then one rounding to f16). Warp w multiplies these four V_ξ by U_ξ for outputs 16w to 16w + 15, then
+// accumulates each contribution in f32 according to Aᵀ. At the end, Y goes to f16 and comes back into
+// conv_kernel's accumulator layout.
 
 #pragma once
 
@@ -19,20 +19,20 @@
 
 #include "gpu/nvidia/nets/span/native.cuh"
 
-// --- Winograd carré ---
+// --- Square Winograd ---
 
 namespace kirari::gpu::cuda::span_native {
 
 inline constexpr int kWinoC = 64;
-inline constexpr int kWinoTaps = 4;  // côté de d et de V
+inline constexpr int kWinoTaps = 4;  // side of d and V
 inline constexpr int kWinoPoints = kWinoTaps * kWinoTaps;
-inline constexpr int kWinoCols = kTW / 2;  // tuiles 2×2 par ligne
-inline constexpr int kWinoRows = kTH / 2;  // lignes de sortie par moitié
+inline constexpr int kWinoCols = kTW / 2;  // 2×2 tiles per row
+inline constexpr int kWinoRows = kTH / 2;  // output rows per half
 inline constexpr int kWinoHalf = kWinoRows / 2 * kWinoCols;
-inline constexpr int kWinoPoint = kWinoHalf * (kWinoC + 8);  // un V_ξ, en demi-flottants
+inline constexpr int kWinoPoint = kWinoHalf * (kWinoC + 8);  // one V_ξ, in halves
 inline constexpr int kWinoTile = (kWinoRows + 2) * (kTW + 2) * kWinoC * 2;
 
-// La moitié de la tuile et une ligne de V, ou la sortie entière et la 1×1 de la porte.
+// Half of the tile and one row of V, or the whole output and the gate's 1×1.
 constexpr int wino_smem_bytes() {
   const int in = kWinoTile + kWinoTaps * kWinoPoint * 2;
   const int out = kTH * kTW * (kWinoC + 8) * 2 + kWinoC * kWinoC * 2;
@@ -40,12 +40,12 @@ constexpr int wino_smem_bytes() {
 }
 static_assert(wino_smem_bytes() <= 48 * 1024, "deux blocs par SM sans réglage de la mémoire partagée");
 
-// La première ligne de la grille de wino_kernel pour une bande qui commence à y0.
+// The first row of wino_kernel's grid for a band that starts at y0.
 __host__ __device__ constexpr int wino_first_row(int y0) {
   return y0 & ~1;
 }
 
-// Bᵀ : la ligne p vaut d[first] + sign · d[second] (Bᵀ = [1 0 −1 0 ; 0 1 1 0 ; 0 −1 1 0 ; 0 1 0 −1]).
+// Bᵀ: row p is d[first] + sign · d[second] (Bᵀ = [1 0 −1 0 ; 0 1 1 0 ; 0 −1 1 0 ; 0 1 0 −1]).
 __device__ __forceinline__ int bt_first(int p) {
   return p == 2 ? 2 : p == 0 ? 0 : 1;
 }
@@ -55,7 +55,7 @@ __device__ __forceinline__ int bt_second(int p) {
 __device__ __forceinline__ float bt_sign(int p) {
   return p == 1 ? 1.F : -1.F;
 }
-// Aᵀ = [1 1 1 0 ; 0 1 −1 −1] : le poids du point p dans la sortie i.
+// Aᵀ = [1 1 1 0 ; 0 1 −1 −1]: the weight of point p in output i.
 __device__ __forceinline__ float at_coef(int i, int p) {
   if (i == 0) return p < 3 ? 1.F : 0.F;
   return p == 0 ? 0.F : p == 1 ? 1.F : -1.F;
@@ -74,8 +74,8 @@ __device__ __forceinline__ WinoRow wino_row(std::uint32_t tile, int offset, int 
   return row;
 }
 
-// Les deux lignes de d sont lues une seule fois pour les quatre colonnes de V. Huit fils consécutifs
-// prennent huit morceaux d'un pixel et les rangent par tuile (pas C + 8) pour ldmatrix.
+// The two rows of d are read only once for the four columns of V. Eight consecutive threads take eight pieces
+// of a pixel and store them by tile (stride C + 8) for ldmatrix.
 __device__ __forceinline__ void wino_input(std::uint32_t tile, __half* v, int p) {
   constexpr int kSW = kTW + 2, kChunks = kWinoC / 8, kLdv = kWinoC + 8;
   const int r0 = bt_first(p), r1 = bt_second(p);
@@ -105,13 +105,13 @@ __device__ __forceinline__ void wino_input(std::uint32_t tile, __half* v, int p)
   }
 }
 
-// Y d'une moitié : ya[ligne de fragments][sortie i·2 + j][tuile n8][4 valeurs], disposition d'un
-// Frag<kF32> (tuiles g et g + 8, sorties 2t et 2t + 1) ; YHalf, le même en f16, deux valeurs par mot.
+// Y of a half: ya[fragment row][output i·2 + j][n8 tile][4 values], layout of a Frag<kF32> (tiles g and g +
+// 8, outputs 2t and 2t + 1); YHalf, the same in f16, two values per word.
 using YAcc = float[2][4][2][4];
 using YHalf = std::uint32_t[2][4][2][2];
 
-// M_ξ (la moitié, le point) vers les quatre sorties selon Aᵀ ; une somme débordée est bornée (0 · inf ferait
-// un NaN). Le warp prend ses 16 sorties : B de U_ξ en __ldg (wl), A de V_ξ par ldmatrix (abase).
+// M_ξ (the half, the point) to the four outputs according to Aᵀ; an overflowed sum is clamped (0 · inf would
+// make a NaN). The warp takes its 16 outputs: B of U_ξ by __ldg (wl), A of V_ξ by ldmatrix (abase).
 __device__ __forceinline__ void wino_point(YAcc& ya, std::uint32_t abase, const uint4* wl, int point) {
   constexpr int kKC = kWinoC / 16, kNP = kWinoC / 16, kLdv = kWinoC + 8;
   Frag<Acc::kF16> mm[2][2];
@@ -148,7 +148,7 @@ __device__ __forceinline__ void wino_point(YAcc& ya, std::uint32_t abase, const 
       }
 }
 
-// Y d'une moitié, une seule préparation et deux barrières par ligne de V.
+// Y of a half, a single preparation and two barriers per row of V.
 __device__ __forceinline__ void wino_half(YAcc& ya, std::uint32_t tile, __half* v, std::uint32_t abase,
                                           const uint4* wl) {
 #pragma unroll
@@ -161,7 +161,7 @@ __device__ __forceinline__ void wino_half(YAcc& ya, std::uint32_t tile, __half* 
         for (int r = 0; r < 4; ++r) ya[m][ij][nt][r] = 0.F;
 #pragma unroll 1
   for (int p = 0; p < kWinoTaps; ++p) {
-    __syncthreads();  // la tuile est là (premier tour) ; la ligne précédente de V n'est plus lue
+    __syncthreads();  // the tile is here (first round); the previous row of V is no longer read
     wino_input(tile, v, p);
     __syncthreads();
 #pragma unroll 1
@@ -184,7 +184,7 @@ __device__ __forceinline__ void wino_pack(const YAcc& ya, YHalf& yh) {
         }
 }
 
-// Y d'une moitié vers o, au pas C + 8, aux pixels de la tuile de bloc.
+// Y of a half to o, at stride C + 8, at the pixels of the block's tile.
 __device__ __forceinline__ void wino_store(const YHalf& yh, __half* o, int half, int warp, int lane) {
   constexpr int kLdo = kWinoC + 8;
   const int g = lane >> 2, t = lane & 3;
@@ -203,7 +203,7 @@ __device__ __forceinline__ void wino_store(const YHalf& yh, __half* o, int half,
         }
 }
 
-// Sans porte, applique le biais et le ReLU dans la disposition du Winograd.
+// Without a gate, applies the bias and the ReLU in the Winograd layout.
 template <bool Relu>
 __device__ __forceinline__ void wino_plain(const YAcc& ya, __half* o, const float* bias, int warp, int lane) {
   constexpr int kLdo = kWinoC + 8;
@@ -230,7 +230,7 @@ __device__ __forceinline__ void wino_plain(const YAcc& ya, __half* o, const floa
   }
 }
 
-// Y (o, au pas C + 8) dans la disposition des accumulateurs de conv_kernel (accumulate), pour finish.
+// Y (o, at stride C + 8) in conv_kernel's accumulator layout (accumulate), for finish.
 __device__ __forceinline__ void wino_gather(Frag<Acc::kF16> (&acc)[kMF][kWinoC / 8], const __half* o,
                                             int warp, int lane) {
   constexpr int kLdo = kWinoC + 8;
@@ -246,8 +246,8 @@ __device__ __forceinline__ void wino_gather(Frag<Acc::kF16> (&acc)[kMF][kWinoC /
   }
 }
 
-// Une 3×3 carrée à 64 canaux par Winograd, sommes f16 ; p.w : les poids de pack_wino. Mêmes paramètres,
-// même grille et même sortie que conv_kernel<64, 64, 9, 1, kNhwc, M, Relu, kF16>.
+// A square 3×3 at 64 channels by Winograd, f16 sums; p.w: the weights from pack_wino. Same parameters, same
+// grid and same output as conv_kernel<64, 64, 9, 1, kNhwc, M, Relu, kF16>.
 template <Mode M, bool Relu>
 __global__ void __launch_bounds__(kThreads) wino_kernel(Params p) {
   static_assert(M != Mode::kPixel, "to_pixel n'est pas carrée");
@@ -257,24 +257,24 @@ __global__ void __launch_bounds__(kThreads) wino_kernel(Params p) {
   auto* s = reinterpret_cast<__half*>(smem_raw);
   auto* v = reinterpret_cast<__half*>(smem_raw + kWinoTile);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  // Les tuiles 2×2 partent des lignes paires de l'image, quelle que soit la bande : la sortie ne dépend pas
-  // des bandes, au bit près. Une bande qui commence à une ligne impaire calcule la ligne d'avant sans
-  // l'écrire (store_nhwc).
+  // The 2×2 tiles start from the image's even rows, whatever the band: the output does not depend on the
+  // bands, to the bit. A band that starts on an odd row computes the row before without writing it
+  // (store_nhwc).
   const int ty0 = wino_first_row(p.y0) + static_cast<int>(blockIdx.y) * kTH;
   const int tx0 = static_cast<int>(blockIdx.x) * kTW;
-  if (p.mask != nullptr) {  // tout le bloc sort ensemble, avant la première barrière
+  if (p.mask != nullptr) {  // the whole block exits together, before the first barrier
     const unsigned tile = blockIdx.y * gridDim.x + blockIdx.x;
     if (((__ldg(p.mask + (tile >> 5U)) >> (tile & 31U)) & 1U) == 0U) return;
   }
   const std::uint32_t tile = smem_u32(s);
-  // ldmatrix.x4 sur V : la lane l donne la tuile l % 16 du fragment, demi-K l / 16.
+  // ldmatrix.x4 on V: lane l gives tile l % 16 of the fragment, half-K l / 16.
   const std::uint32_t abase =
       smem_u32(v) + static_cast<std::uint32_t>(((lane & 15) * kLdv + (lane >> 4) * 8) * 2);
-  const uint4* wl = p.w + warp * 32 + lane;  // la paire de tuiles n8 du warp
+  const uint4* wl = p.w + warp * 32 + lane;  // the warp's pair of n8 tiles
   YAcc ya;
-  YHalf first, second;  // les deux moitiés en f16
+  YHalf first, second;  // the two halves in f16
 #pragma unroll 1
-  for (int half = 0; half < 2; ++half) {  // une boucle : le corps n'est pas copié deux fois
+  for (int half = 0; half < 2; ++half) {  // a loop: the body is not copied twice
     load_nhwc<C, 1, true, kWinoRows>(s, p.in[0], p.in_ld != 0 ? p.in_ld : C, p.fh, p.fw,
                                      ty0 + half * kWinoRows, tx0);
     cp_async_wait_all();
@@ -291,19 +291,19 @@ __global__ void __launch_bounds__(kThreads) wino_kernel(Params p) {
   }
   if constexpr (M == Mode::kGate) {
     wino_pack(ya, second);
-    __syncthreads();  // la tuile et V ne sont plus lus : la mémoire partagée reçoit Y
+    __syncthreads();  // the tile and V are no longer read: shared memory receives Y
     wino_store(first, s, 0, warp, lane);
     wino_store(second, s, 1, warp, lane);
     __syncthreads();
     Frag<Acc::kF16> acc[kMF][C / 8];
     wino_gather(acc, s, warp, lane);
-    __syncthreads();  // Y est lu : la porte peut charger x à sa place
+    __syncthreads();  // Y is read: the gate can load x in its place
     finish<C, M, Relu, Acc::kF16>(acc, s, p, ty0, tx0, warp, lane);
   }
 }
 
-// Les poids d'une 3×3 carrée ([sortie][position][entrée] en FP16) pour wino_kernel : U_ξ = G g Gᵀ, calculé
-// en double et arrondi en f16 (comme winograd_db.py), rangé par pack avec les 16 points à la place des 9
+// The weights of a square 3×3 ([output][position][input] in FP16) for wino_kernel: U_ξ = G g Gᵀ, computed in
+// double and rounded to f16 (like winograd_db.py), packed by pack with the 16 points in place of the 9
 // positions (G = [1 0 0 ; ½ ½ ½ ; ½ −½ ½ ; 0 0 1]).
 inline std::vector<std::uint32_t> pack_wino(const std::uint16_t* w, int cout, int cin) {
   static constexpr double kG[4][3] = {{1.0, 0.0, 0.0}, {0.5, 0.5, 0.5}, {0.5, -0.5, 0.5}, {0.0, 0.0, 1.0}};
@@ -330,11 +330,11 @@ inline std::vector<std::uint32_t> pack_wino(const std::uint16_t* w, int cout, in
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- Winograd vertical ---
+// --- Vertical Winograd ---
 
-// Winograd F(2,3) sur les lignes des 3×3 du SPAN FP16 C48 et C64. Chaque paire requiert quatre produits de
-// matrices par prise horizontale, au lieu de six. Les deux couches ReLU conservent leurs biais et c3
-// applique la 1×1, le résidu et tanh dans la même tuile. L'ordre des sommes diffère du chemin direct.
+// Winograd F(2,3) on the rows of the 3×3 convolutions of the C48 and C64 FP16 SPAN. Each pair needs four
+// matrix products per horizontal tap, instead of six. The two ReLU layers keep their biases and c3 applies
+// the 1×1, the residual and tanh in the same tile. The order of the sums differs from the direct path.
 
 namespace kirari::gpu::cuda::span_native::vertical {
 
@@ -368,7 +368,7 @@ template <bool Packed>
 __device__ __forceinline__ float2 fixed_pair(const Frag<Acc::kF16>& fragment, int h) {
   if constexpr (Packed) {
     const auto& v = reinterpret_cast<const __half2&>(fragment.r[h]);
-    // Les NaN donnent +0, les infinis sont bornés et les zéros signés sont conservés.
+    // NaNs give +0, infinities are clamped and signed zeros are kept.
     const unsigned ordered = __heq2_mask(v, v);
     const auto clipped = __hmin2(__hmax2(v, __float2half2_rn(-65504.F)), __float2half2_rn(65504.F));
     return unpack_half2(reinterpret_cast<const unsigned&>(clipped) & ordered);
@@ -382,7 +382,7 @@ template <int C, bool Packed>
 __device__ __forceinline__ void vertical_gate(__half* s, Params p, int x0, int y0, int warp, int lane) {
   constexpr int kKC = C / 16, kChunks = C / 8;
   constexpr auto em = Acc::kF16;
-  // La moitié haute de l'ancien halo stocke les poids de la porte après les sorties 3×3.
+  // The upper half of the old halo stores the gate's weights after the 3×3 outputs.
   const auto weight_s = smem_u32(s + kWidth * kHeight * kStride<C>);
   const int g = lane >> 2, t = lane & 3;
   constexpr int kColumns = kWidth / 16;
@@ -455,7 +455,7 @@ __device__ __forceinline__ void load_halo(std::uint32_t shared, const Params& p,
       asm volatile("cp.async.ca.shared.global [%0], [%1], 16, %2;" ::"r"(dst), "l"(from),
                    "r"(valid ? 16 : 0));
 #else
-      cp_async16(dst, from, valid);  // sm_75 : pas de cp.async, la copie synchrone de native.cuh
+      cp_async16(dst, from, valid);  // sm_75: no cp.async, the synchronous copy of native.cuh
 #endif
     } else {
       cp_async16(dst, from, valid);
@@ -469,8 +469,8 @@ __device__ __forceinline__ uint4 transform_segment(uint4 a, uint4 b, bool add) {
                     transform_word(a.z, b.z, add), transform_word(a.w, b.w, add));
 }
 
-// Écrit une fois V pour chaque pixel et paire de lignes, avant de partager V entre
-// les trois prises horizontales et tous les warps de canaux de sortie.
+// Writes V once for each pixel and pair of rows, before sharing V between the three horizontal taps and all
+// the output channel warps.
 template <int C>
 __device__ __forceinline__ void prepare_input(__half* shared, const Params& p, int x0, int y0, int tid) {
   constexpr int kChunks = C / 8;
@@ -509,7 +509,7 @@ __device__ __forceinline__ void store_output(const __half* s, const Params& p, i
   }
 }
 
-// Transformée inverse des sommes et préparation des poids de la porte dans le halo libéré.
+// Inverse transform of the sums and preparation of the gate's weights in the freed halo.
 template <int C, bool Gate, bool Packed, int ChannelTiles>
 __device__ __forceinline__ void store_transform(__half* s, const Params& p,
                                                 const Frag<Acc::kF16> (&acc)[2][kPoints][ChannelTiles],
@@ -548,8 +548,8 @@ __device__ __forceinline__ void store_transform(__half* s, const Params& p,
   }
 }
 
-// Deux mots en demi-précision par lane, séparés de huit canaux, deviennent
-// un uint2 contigu. L'échange conserve les mots et les arrondis de store_transform.
+// Two half-precision words per lane, eight channels apart, become a contiguous uint2. The exchange keeps the
+// words and the roundings of store_transform.
 __device__ __forceinline__ void store_relu48(const Params& p, const Frag<Acc::kF16> (&acc)[2][kPoints][2],
                                              int x0, int y0, int lane, int local_y, int out_channel) {
   constexpr int C = 48;
@@ -583,8 +583,8 @@ __device__ __forceinline__ void store_relu48(const Params& p, const Frag<Acc::kF
         const auto lo = rows[dy][0], hi = rows[dy][1];
         const long offset = (static_cast<long>(y + dy) * p.fw + x) * C + out_channel;
         const bool valid = x < p.fw && y + dy >= p.y0 && y + dy < end;
-        // Chaque groupe de quatre lanes traite un pixel et 16 canaux.
-        // Lane 0 → 0–3, lane 1 → 8–11, lane 2 → 4–7, lane 3 → 12–15.
+        // Each group of four lanes handles a pixel and 16 channels. Lane 0 → 0–3, lane 1 → 8–11, lane 2 →
+        // 4–7, lane 3 → 12–15.
         const bool odd = (pair & 1) != 0;
         const auto neighbor = __shfl_xor_sync(0xffffffffU, odd ? lo : hi, 1, 4);
         const uint2 values = odd ? make_uint2(neighbor, hi) : make_uint2(lo, neighbor);
@@ -614,7 +614,7 @@ __device__ __forceinline__ void finish_tile(__half* s, const Params& p, const Pa
   }
   if constexpr (Cat) {
     if constexpr (C == 48) {
-      // Il y a six warps pour les canaux de la convolution, et quatre lignes pour la concaténation.
+      // There are six warps for the convolution's channels, and four rows for the concatenation.
       if (warp < kHeight) fused_cat<C>(s, cat, x0, y0, warp, lane);
     } else {
       fused_cat<C>(s, cat, x0, y0, warp, lane);
@@ -626,10 +626,10 @@ __device__ __forceinline__ void finish_tile(__half* s, const Params& p, const Pa
   }
 }
 
-// Une transformée F(2,3) par paire de lignes. L'axe horizontal garde les trois prises directes.
-// Deux warps en C64 et trois en C48 partagent les canaux de sortie d'une paire. V reste dans les registres
-// à 64 canaux. À 48 canaux, le calcul partagé de V évite de le refaire à chaque prise horizontale.
-// Le masque reste celui des tuiles 32 × 8 de SPAN, deux rangées de blocs ici.
+// One F(2,3) transform per pair of rows. The horizontal axis keeps the three direct taps. Two warps in C64
+// and three in C48 share the output channels of a pair. V stays in registers at 64 channels. At 48 channels,
+// the shared computation of V avoids redoing it for each horizontal tap. The mask stays that of SPAN's 32 × 8
+// tiles, two rows of blocks here.
 template <int C, bool Gate, bool Flat, bool Cat, bool L1Input = false, bool DirectRelu = false>
 __device__ __forceinline__ void convolution_tile(Params p, Params cat) {
   static_assert(C == 48 || C == 64);
@@ -641,7 +641,7 @@ __device__ __forceinline__ void convolution_tile(Params p, Params cat) {
   const auto shared = smem_u32(s);
   const int tid = static_cast<int>(threadIdx.x), warp = tid >> 5, lane = tid & 31;
   const int x0 = static_cast<int>(blockIdx.x) * kWidth;
-  // Aligner la tuile pour qu'elle ne franchisse jamais une frontière de masque ni une paire.
+  // Align the tile so that it never crosses a mask boundary or a pair.
   const int y0 = (p.y0 & ~(kHeight - 1)) + static_cast<int>(blockIdx.y) * kHeight;
   if (p.mask != nullptr) {
     const unsigned row = static_cast<unsigned>(y0 / kTH);
@@ -732,7 +732,7 @@ __global__ void __launch_bounds__(kWorkers<C>, C == 48 ? 2 : 3) gate_cat(Params 
 
 template <int C>
 inline std::vector<std::uint32_t> pack(const std::uint16_t* w) {
-  // G transforme les trois lignes de coefficients en quatre rangées, par prise horizontale.
+  // G turns the three rows of coefficients into four rows, per horizontal tap.
   constexpr double g[4][3]{{1, 0, 0}, {.5, .5, .5}, {.5, -.5, .5}, {0, 0, 1}};
   std::vector<std::uint16_t> data(C * 3 * kPoints * C);
   for (int o = 0; o < C; ++o)

@@ -42,7 +42,7 @@ struct Tensor {
   DataType type = DataType::F32;
   Dims dims;           // -1: dimension still unknown
   bool known = false;  // all dimensions are known
-  Value value;         // constantes seulement
+  Value value;         // constants only
   Layout layout = Layout::Nchw;
 };
 
@@ -164,7 +164,7 @@ inline constexpr std::size_t kConvB = 2;
 inline constexpr std::size_t kConvResidual = 3;
 inline constexpr std::size_t kConvSlope = 4;  // PRelu slope, one per output channel
 
-using Pair = std::array<std::int64_t, 2>;  // (hauteur, largeur)
+using Pair = std::array<std::int64_t, 2>;  // (height, width)
 using Quad = std::array<std::int64_t, 4>;  // (haut, gauche, bas, droite)
 
 struct NoAttrs {};

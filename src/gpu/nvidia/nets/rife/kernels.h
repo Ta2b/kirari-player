@@ -84,8 +84,8 @@ struct FusedFinishParams {
   int x_pitch = 0;  // 0: planes; 32: HWC8; 4: compact flow
   int y_pitch = 0;
   void* image = nullptr;  // 3 planes, or null
-  void* flow = nullptr;   // 4 plans (variante mouvement)
-  void* mask = nullptr;   // 1 plan (variante mouvement)
+  void* flow = nullptr;   // 4 planes (motion variant)
+  void* mask = nullptr;   // 1 plane (motion variant)
   int cubic = 0;          // 1: warp of the frame in Catmull-Rom (kernels::RifeWarp), bilinear otherwise
   // The window of the source frame in the filled tensor (kernels::rife_window): the frame's warp is bounded
   // there, without reading the black border. The whole tensor if the caller does not know it.

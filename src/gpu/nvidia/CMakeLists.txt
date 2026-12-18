@@ -1,7 +1,6 @@
-# kirari_backend_cuda.so : le backend CUDA (gpu/backend.h), chargé à l'exécution. Noyaux natifs seulement,
-# sans TensorRT (ADR 0018) : le module se charge sur toute machine qui a le pilote NVIDIA. Il emporte onnx
-# (manifestes des réseaux fusionnés) et sa propre copie de spdlog ; ses symboles restent cachés, sauf les trois
-# points d'entrée.
+# kirari_backend_cuda.so: the CUDA backend (gpu/backend.h), loaded at run time. Native kernels only, without
+# TensorRT: the module loads on any machine that has the NVIDIA driver. It carries onnx (manifests of the
+# fused networks) and its own copy of spdlog; its symbols stay hidden, except the three entry points.
 add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/kernels.cu nets/drba/tail.cu nets/drba/coarse.cu nets/drba/encoder.cu io/export_kernels.cu
   nets/gmflow/attention_net.cu nets/gmflow/backbone_net.cu nets/gmflow/convex_kernels.cu nets/gmflow/convex_net.cu nets/gmflow/global_kernels.cu nets/gmflow/local_kernels.cu
   nets/gmflow/mlp_net.cu nets/gmflow/scale_kernels.cu nets/gmfss/conv_plan.cu nets/gmfss/conv_shape.cu nets/gmfss/kernels.cu nets/gmfss/splat.cu
@@ -11,20 +10,19 @@ add_library(kirari_backend_cuda_kernels STATIC io/deband_kernels.cu nets/drba/ke
   nets/tfix/tfix_blend_kernels.cu nets/tfix/tfix_fused_kernels.cu nets/tfix/tfix_head.cu nets/tfix/tfix_native_net.cu nets/tfix/tfix_glue_conv.cu kernels/warp/warp.cu)
 target_include_directories(kirari_backend_cuda_kernels PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_backend_cuda_kernels PRIVATE kirari::dep::cudart)
-# -lineinfo pour ncu ; ptxas donne les registres de chaque noyau au journal de build, et un
-# débordement de registres en mémoire locale est une erreur (io/pixel_kernels.cuh) sous Linux, où le
-# PC de référence et la CI le vérifient ; le code de l'appareil est le même sous Windows, où les
-# en-têtes de MSVC que lit nvcc ne doivent pas arrêter la release.
-# Les avertissements du compilateur hôte : GCC et Clang sous Linux, MSVC sous Windows.
+# -lineinfo for ncu; ptxas gives the registers of each kernel in the build log, and a register spill to local
+# memory is an error (io/pixel_kernels.cuh) under Linux, where the reference PC and the CI check it; the
+# device code is the same under Windows, where the MSVC headers that nvcc reads must not stop the release. The
+# host compiler's warnings: GCC and Clang under Linux, MSVC under Windows.
 target_compile_options(kirari_backend_cuda_kernels PRIVATE
   $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo --ptxas-options=--verbose,--warn-on-spills>
   $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<NOT:$<PLATFORM_ID:Windows>>>:-Werror=all-warnings -Xcompiler=-Wall,-Wextra>
   $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/W3>)
 set_target_properties(kirari_backend_cuda_kernels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# Le SPAN FP16 natif (nets/span/native16.cu) : Ada et Blackwell grand public, Ampere (mma m16n8k16, ldmatrix
-# et cp.async) et Turing (deux mma m16n8k8 et des copies synchrones, native.cuh), avec le PTX de 120 pour une
-# carte plus récente. Les capacités à l'exécution restent celles de SpanFp8Net.
+# The native FP16 SPAN (nets/span/native16.cu): consumer Ada and Blackwell, Ampere (mma m16n8k16, ldmatrix and
+# cp.async) and Turing (two mma m16n8k8 and synchronous copies, native.cuh), with the PTX of 120 for a newer
+# card. The run-time capabilities stay those of SpanFp8Net.
 function(kirari_span_kernel_target target archs)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(${target} PRIVATE kirari::gpu_span_fp8 kirari::dep::cudart)
@@ -33,7 +31,7 @@ function(kirari_span_kernel_target target archs)
     $<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr -lineinfo -Xcudafe=--diag_suppress=177
       -Xcudafe=--diag_suppress=550 --ptxas-options=--verbose,--warn-on-spills>
     $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<NOT:$<PLATFORM_ID:Windows>>>:-Werror=all-warnings -Xcompiler=-Wall,-Wextra>
-    # CCCL de CUDA 13 exige le préprocesseur conforme de MSVC.
+    # CUDA 13's CCCL requires MSVC's conforming preprocessor.
     $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<PLATFORM_ID:Windows>>:-Xcompiler=/Zc:preprocessor>)
 endfunction()
 
@@ -45,7 +43,7 @@ kirari_set_warnings(kirari_backend_span_net)
 add_library(kirari_backend_span_fp16_kernels STATIC nets/span/native16.cu)
 kirari_span_kernel_target(kirari_backend_span_fp16_kernels "75-real;86-real;89-real;120")
 target_link_libraries(kirari_backend_span_net PRIVATE kirari_backend_span_fp16_kernels)
-# La référence FP16 (nets/span/ref.h) : pour la parité des tests et kirari_span_fp8_run, pas pour le module.
+# The FP16 reference (nets/span/ref.h): for test parity and kirari_span_fp8_run, not for the module.
 add_library(kirari_backend_span_ref STATIC nets/span/ref.cu)
 kirari_span_kernel_target(kirari_backend_span_ref "75-real;86-real;89-real;120")
 
@@ -67,8 +65,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 kirari_set_warnings(kirari_backend_cuda)
 
-# Les bibliothèques statiques liées dans un objet partagé doivent être compilées en PIC. onnx
-# et les modules qu'il tire sont déclarés après gpu : la propriété se pose à la fin du projet.
+# Static libraries linked into a shared object must be compiled as PIC. onnx and the modules it pulls in are
+# declared after gpu: the property is set at the end of the project.
 function(kirari_backend_cuda_pic)
   foreach(lib kirari_onnx kirari_core kirari_core_log kirari_kernels kirari_gpu_span_fp8 kirari_cuda_fused_keys)
     if(TARGET ${lib})
@@ -78,7 +76,7 @@ function(kirari_backend_cuda_pic)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL kirari_backend_cuda_pic)
 
-# Outil de contrôle du SPAN FP16 natif : passe des images par le réseau et chronomètre (docs/engines.md).
+# Check tool for the native FP16 SPAN: passes images through the network and times it (docs/engines.md).
 add_executable(kirari_span_fp8_run nets/span/run.cpp)
 target_include_directories(kirari_span_fp8_run PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(kirari_span_fp8_run PRIVATE kirari::gpu_span_fp8 kirari::gpu_span_fp8_onnx kirari_backend_span_net

@@ -212,7 +212,7 @@ class Autotuner {
   KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
                               std::span<const KernelChoice> candidates);
 
-  // --- Mesure (tune/autotune.cpp) ---
+  // --- Measurement (tune/autotune.cpp) ---
   // Probes, measures and decides between the candidates; the choice and its ranks go to the cache.
   std::expected<KernelChoice, Refusal> measure_candidates(const lower::Graph& graph, std::size_t node,
                                                           std::span<const KernelChoice> candidates,
