@@ -1,5 +1,5 @@
-// DistilDRBA fusionné (kernels/spec/drba_fused.h) dans le backend CUDA : les noyaux de réduction (pre et
-// post, des moyennes 2 × 2 exactes) contre un calcul sur l'hôte, bit à bit.
+// Fused DistilDRBA (kernels/spec/drba_fused.h) in the CUDA backend: the reduction kernels (pre and post,
+// exact 2 × 2 means) against a computation on the host, bit for bit.
 #include "kernels/spec/drba_fused.h"
 
 #include <algorithm>
@@ -22,7 +22,7 @@ namespace {
 using gpu::cuda::DrbaPostParams;
 using gpu::cuda::DrbaPreParams;
 
-// Un tampon d'appareil libéré à la sortie.
+// A device buffer freed on exit.
 class Device {
  public:
   explicit Device(std::size_t bytes) {
@@ -61,7 +61,7 @@ Halves download_halves(const void* device, std::size_t first, std::size_t count)
   return out;
 }
 
-// La moyenne 2 × 2 en FP32 arrondie en FP16 du pixel (y0, x0) d'un plan de largeur w.
+// The 2 × 2 mean in FP32 rounded to FP16 of pixel (y0, x0) of a plane of width w.
 std::uint16_t mean2x2(const std::uint16_t* plane, int w, int y0, int x0) {
   const auto at = [&](int y, int x) {
     return kernels::ref::half_to_float(
@@ -73,7 +73,7 @@ std::uint16_t mean2x2(const std::uint16_t* plane, int w, int y0, int x0) {
 
 TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backend_cuda][cuda][drba_fused]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // La seconde taille exerce les grilles de réduction à limites partielles après l'encodeur ×4.
+  // The second size exercises the reduction grids with partial limits after the ×4 encoder.
   const auto [h, w] = GENERATE((std::array{128, 256}), (std::array{512, 1024}));
   for (const int tail : {4, 8}) {
     INFO("réduction " << tail);
@@ -107,7 +107,7 @@ TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backe
       const int ow = w / s;
       const std::size_t plane = static_cast<std::size_t>(oh) * static_cast<std::size_t>(ow);
       const Halves got = download_halves(x[k], 0, 10 * plane);
-      // Neuf plans d'images : img0 = pair01[0..2], img1 = pair01[3..5], img2 = pair12[3..5].
+      // Nine image planes: img0 = pair01[0..2], img1 = pair01[3..5], img2 = pair12[3..5].
       std::size_t wrong = 0;
       for (int c = 0; c < 9; ++c) {
         const std::uint16_t* src = c < 3 ? pair01.data() + static_cast<std::size_t>(c) * area
@@ -121,7 +121,7 @@ TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backe
                     static_cast<std::size_t>(xx)] != mean2x2(src, w, s * y + s / 2 - 1, s * xx + s / 2 - 1);
       }
       CHECK(wrong == 0);
-      // Le plan du temps (canal 95 de X1 et X2, 57 de X0) : u × 2, un pixel sur s de pair01[6].
+      // The time plane (channel 95 of X1 and X2, 57 of X0): u × 2, one pixel out of s of pair01[6].
       const int time_channel = k == 0 ? 57 : 95;
       const Halves time = download_halves(x[k], static_cast<std::size_t>(time_channel) * plane, plane);
       std::size_t wrong_time = 0;
@@ -136,8 +136,8 @@ TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backe
       CHECK(wrong_time == 0);
     }
 
-    // Le plan reste hétérogène mais seule sa première valeur a été réécrite par rife_time. Le moteur
-    // peut reprendre les images ou refaire une exécution entière sur une autre zone d'activations.
+    // The plane stays heterogeneous but only its first value was rewritten by rife_time. The engine may take
+    // the images over or redo a whole run on another activation zone.
     const Halves scalar{kernels::ref::float_to_half(0.375F)};
     upload_halves(d01.get(), scalar, 6 * area);
     for (const bool times_only : {false, true}) {
@@ -181,7 +181,7 @@ TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backe
         const auto time = download_halves(x[k], 95U * plane, plane);
         CHECK(std::ranges::all_of(time, [&](std::uint16_t v) { return v == expected; }));
         if (k != 2) continue;
-        // Avec un plan NCHW volontairement différent, le rangement HWC8 doit lire le scalaire lui aussi.
+        // With an NCHW plane deliberately different, the HWC8 layout must read the scalar too.
         Device packed(112U * plane * 2U);
         Halves obsolete(plane, 0);
         upload_halves(x[k], obsolete, 95U * plane);
@@ -195,7 +195,7 @@ TEST_CASE("DistilDRBA fusionné : les noyaux de réduction sont exacts", "[backe
       }
     }
 
-    // Les encodages (sortie de l'encodeur, 48 plans au plan 9 de X2) réduits au demi et au quart.
+    // The encodings (the encoder's output, 48 planes at plane 9 of X2) reduced to half and quarter.
     const int eh = h / tail;
     const int ew = w / tail;
     const std::size_t enc_area = static_cast<std::size_t>(eh) * static_cast<std::size_t>(ew);

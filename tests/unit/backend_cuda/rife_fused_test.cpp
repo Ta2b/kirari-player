@@ -1,6 +1,6 @@
-// RIFE fusionné (kernels/spec/rife_fused.h) dans le backend CUDA : les trois noyaux CUDA contre la référence
-// CPU en double (kernels/ref/rife_fused.h), sur des données aléatoires, pour les deux découpages du catalogue
-// (4.25 : 8, 8, 4, 2, 1 ; 4.22 lite : 8, 4, 2, 1).
+// Fused RIFE (kernels/spec/rife_fused.h) in the CUDA backend: the three CUDA kernels against the CPU
+// reference in double (kernels/ref/rife_fused.h), on random data, for the catalogue's two splits (4.25: 8, 8,
+// 4, 2, 1; 4.22 lite: 8, 4, 2, 1).
 #include "kernels/ref/rife_fused.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@ using gpu::cuda::FusedEntryParams;
 using gpu::cuda::FusedFinishParams;
 using gpu::cuda::FusedGlueParams;
 
-// Un tampon d'appareil libéré à la sortie.
+// A device buffer freed on exit.
 class Device {
  public:
   explicit Device(std::size_t bytes) { REQUIRE(cudaMalloc(&ptr_, bytes) == cudaSuccess); }
@@ -48,7 +48,7 @@ std::vector<std::uint16_t> to_half(const std::vector<double>& values) {
   return half;
 }
 
-// Les valeurs telles que le GPU les relira : arrondies en FP16.
+// The values as the GPU will read them: rounded to FP16.
 std::vector<double> rounded(const std::vector<double>& values) {
   std::vector<double> out(values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
@@ -71,9 +71,9 @@ std::vector<double> download_half(const void* device, std::size_t count) {
   return out;
 }
 
-// PSNR (dB) de got contre want, le pic étant le plus grand |want| ; écart maximal en sortie.
-// Seuil de parité des entrées de bloc X_k que forment les noyaux de colle (node_parity.h).
-constexpr double kRifeGlueNmse = 2e-5;  // mesuré au plus 2,1e-6 (RTX 4070 Ti)
+// PSNR (dB) of got against want, the peak being the largest |want|; maximum difference at the output. Parity
+// threshold of the block inputs X_k formed by the glue kernels (node_parity.h).
+constexpr double kRifeGlueNmse = 2e-5;  // measured at most 2.1e-6 (RTX 4070 Ti)
 
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want, double& worst) {
   REQUIRE(got.size() == want.size());
@@ -90,8 +90,7 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
   return mse == 0.0 ? 200.0 : 10.0 * std::log10(peak * peak / mse);
 }
 
-// L'état de la colle : entrée de RIFE (images au hasard, instant, maillage), encodage et sorties de blocs au
-// hasard.
+// The glue's state: RIFE's input (random images, instant, mesh), random encoding and block outputs.
 kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, int h, int w,
                                           std::uint32_t seed) {
   std::mt19937 rng(seed);
@@ -119,15 +118,14 @@ kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, in
   for (int k = 0; k < plan.blocks; ++k) {
     const kernels::FusedDims y = kernels::rife_fused_y(plan, k, h, w);
     std::vector<double> values(static_cast<std::size_t>(y.elements()));
-    for (double& v : values)
-      v = 0.6 * signed_unit(rng);  // des flots de quelques pixels une fois multipliés par d
+    for (double& v : values) v = 0.6 * signed_unit(rng);  // flows of a few pixels once multiplied by d
     state.y.push_back(rounded(values));
   }
   return state;
 }
 
-// Un tenseur en plans rangé par pixel au pas pitch (HWC8), les canaux ajoutés à 1 (les noyaux doivent les
-// écrire à zéro ou ne pas les lire) ; et l'inverse, spill le plus grand |canal ajouté|.
+// A tensor in planes stored per pixel at stride pitch (HWC8), the added channels set to 1 (the kernels must
+// write them as zero or not read them); and the reverse, spill the largest |added channel|.
 std::vector<double> to_pixels(const std::vector<double>& planes, int channels, int pitch) {
   const std::size_t area = planes.size() / static_cast<std::size_t>(channels);
   std::vector<double> pixels(area * static_cast<std::size_t>(pitch), 1.0);
@@ -151,14 +149,14 @@ std::vector<double> to_planes(const std::vector<double>& pixels, int channels, i
   return planes;
 }
 
-// Les noyaux sur l'état, comparés à la référence bloc par bloc (les Y sont les mêmes des deux côtés). hwc8 :
-// X et Y rangés par pixel, comme les blocs construits en E/S HWC8 (--rife-hwc8).
+// The kernels on the state, compared with the reference block by block (the Y are the same on both sides).
+// hwc8: X and Y stored per pixel, like the blocks built with HWC8 I/O (--rife-hwc8).
 void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint32_t seed,
                      bool hwc8 = false) {
   const kernels::ref::RifeFusedState state = random_state(plan, h, w, seed);
   const kernels::RifeFusedLayout layout = kernels::rife_fused_layout(plan, h, w, hwc8);
   const auto pitch = [hwc8](int channels) { return hwc8 ? kernels::rife_fused_hwc8_pitch(channels) : 0; };
-  // Éléments rangés d'un tenseur : canaux arrondis en HWC8.
+  // Stored elements of a tensor: channels rounded up for HWC8.
   const auto stored = [hwc8](kernels::FusedDims d) {
     if (hwc8) d.channels = kernels::rife_fused_hwc8_pitch(d.channels);
     return static_cast<std::size_t>(d.elements());
@@ -180,8 +178,8 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
                << (hwc8 ? ", HWC8" : ""));
 
   const kernels::FusedDims x0 = kernels::rife_fused_x(plan, 0, h, w);
-  // L'encodage de B suit celui de A dans le même tampon (la référence les range ainsi) ; le moteur, lui, fait
-  // alterner deux emplacements.
+  // B's encoding follows A's in the same buffer (the reference stores them that way); the engine, for its
+  // part, alternates two slots.
   const void* encode_b = static_cast<const std::byte*>(encode.get()) +
                          std::size_t{4} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w) * 2U;
   REQUIRE(cudaGetLastError() == cudaSuccess);
@@ -236,7 +234,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
     REQUIRE(gpu::cuda::launch_fused_glue(glue, nullptr) == cudaSuccess);
     check_block(b + 1);
   }
-  // La fin, image puis flot et masque.
+  // The end, image then flow and mask.
   const kernels::ref::RifeFusedResult want = kernels::ref::rife_fused_finish(state);
   const auto last = static_cast<std::size_t>(plan.blocks - 1);
   const kernels::FusedDims y_last = kernels::rife_fused_y(plan, plan.blocks - 1, h, w);
@@ -257,7 +255,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
   double score = psnr_of(download_half(image.get(), want.image.size()), want.image, worst);
   INFO("image : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
-  // Le warp de Catmull-Rom (kernels::RifeWarp) : l'image seule change.
+  // The Catmull-Rom warp (kernels::RifeWarp): only the image changes.
   const kernels::ref::RifeFusedResult cubic =
       kernels::ref::rife_fused_finish(state, kernels::RifeWarp::CatmullRom);
   finish.cubic = 1;
@@ -285,7 +283,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
 TEST_CASE("RIFE fusionné : les noyaux CUDA suivent la référence CPU en double",
           "[backend_cuda][cuda][rife_fused][parite]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // RIFE 4.25 : cinq blocs réduits 8, 8, 4, 2, 1 ; 4.22 lite : quatre blocs réduits 8, 4, 2, 1.
+  // RIFE 4.25: five blocks reduced 8, 8, 4, 2, 1; 4.22 lite: four blocks reduced 8, 4, 2, 1.
   const kernels::RifeFusedPlan v425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
   const kernels::RifeFusedPlan v422{.blocks = 4, .reduce = {8, 4, 2, 1}};
   SECTION("4.25, 96x160") {

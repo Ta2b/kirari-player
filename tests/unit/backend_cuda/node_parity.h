@@ -1,10 +1,9 @@
-// Parité par nœud, sur le modèle de test-backend-ops de llama.cpp : chaque noyau natif (SPAN, RIFE, warp,
-// TemporalFix, GMFSS) est comparé à sa référence (CPU en double) par la même mesure, l'erreur
-// quadratique normalisée NMSE = Σ (got − want)² / Σ want², sous un seuil propre au nœud. Les cas portent le
-// tag [parite] : `kirari_backend_cuda_tests "[parite]"` les lance tous sur un poste CUDA, et le test
-// CTest « parite: noeuds natifs » en fait autant. Chaque mesure s'écrit aussi dans le journal du test (INFO)
-// et dans le rapport KIRARI_PARITE_REPORT, une ligne TSV par nœud, pour suivre les marges d'une version à
-// l'autre.
+// Per-node parity, on the model of llama.cpp's test-backend-ops: each native kernel (SPAN, RIFE, warp,
+// TemporalFix, GMFSS) is compared with its reference (CPU in double) by the same measure, the normalized
+// squared error NMSE = Σ (got − want)² / Σ want², under a threshold specific to the node. The cases carry the
+// [parite] tag: `kirari_backend_cuda_tests "[parite]"` runs them all on a CUDA machine, and the CTest test
+// "parite: noeuds natifs" does the same. Each measurement is also written to the test's log (INFO) and to the
+// KIRARI_PARITE_REPORT report, one TSV row per node, to track the margins from one version to the next.
 #pragma once
 
 #include <algorithm>
@@ -21,20 +20,20 @@ namespace kirari::test {
 
 struct NodeParity {
   double nmse = 0.0;
-  double worst = 0.0;  // plus grand écart absolu
-  // La NMSE du pire morceau de kLocalSpan valeurs contiguës, rapportée à l'énergie moyenne du tenseur (un
-  // morceau sombre ne divise pas par presque rien). Une tuile, un bord ou une bande faux se diluent dans la
-  // NMSE globale (un bloc 8 × 8 faux de 0,44 passe le seuil 1e-2 du warp) : celle-ci les voit.
+  double worst = 0.0;  // largest absolute difference
+  // The NMSE of the worst piece of kLocalSpan contiguous values, relative to the tensor's mean energy (a dark
+  // piece does not divide by almost nothing). A wrong tile, border or band dilutes in the global NMSE (a
+  // wrong 8 × 8 block off by 0.44 passes the warp's 1e-2 threshold): this one sees them.
   double local_nmse = 0.0;
   std::size_t count = 0;
 };
 
 inline constexpr std::size_t kLocalSpan = 4096;
 
-// Le plafond de la NMSE locale, en multiple du seuil global du nœud. Mesuré sur RTX 4070 Ti (pilote 620.85,
-// ctest -L parite) : la plus haute NMSE locale vaut 0,29 du seuil global (warp.poses.flot), 0,21 pour la
-// colle X2 de RIFE ; 4 garde plus de dix fois de marge et refuse une tuile fausse que la moyenne du tenseur
-// diluait sous le seuil global.
+// The cap of the local NMSE, as a multiple of the node's global threshold. Measured on an RTX 4070 Ti (driver
+// 620.85, ctest -L parite): the highest local NMSE is 0.29 of the global threshold (warp.poses.flot), 0.21
+// for RIFE's X2 glue; 4 keeps more than ten times the margin and refuses a wrong tile that the tensor's mean
+// diluted under the global threshold.
 inline constexpr double kLocalFactor = 4.0;
 
 template <typename A, typename B>
@@ -67,8 +66,8 @@ NodeParity node_parity(std::span<const A> got, std::span<const B> want) {
   return p;
 }
 
-// Le nœud passe si sa NMSE reste sous max_nmse et sa NMSE locale sous kLocalFactor · max_nmse ; la ligne du
-// rapport s'écrit dans tous les cas.
+// The node passes if its NMSE stays under max_nmse and its local NMSE under kLocalFactor · max_nmse; the
+// report row is written in every case.
 template <typename A, typename B>
 void check_node(const std::string& node, const std::vector<A>& got, const std::vector<B>& want,
                 double max_nmse) {

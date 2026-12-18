@@ -1,9 +1,9 @@
-// La parité croisée de GMFSS Fortuna Union (cross_parity.h) : ses deux graphes fixés aux plans remplis
-// (static_gmfss), entiers sous Vulkan, coupés pour les noyaux natifs sous CUDA (manifestes « .gmfsspair »,
-// « .gmfssfused »), comme app/play/live/chain_gmfss.cpp les prépare ; puis menés comme l'étage gpu les mène
-// (chain/run/upscale_gmfss.cpp) : l'entrée de la paire (gmfss_frames), le graphe « paire » sur sa voie, puis
-// à chaque instant les huit splats et la fusion (gmfss_fuse_splats, ou soft_splat_fill et la fusion), l'image
-// recadrée. Test caché, sur la carte NVIDIA et les modèles du lecteur : kirari_backend_cuda_tests
+// The cross parity of GMFSS Fortuna Union (cross_parity.h): its two graphs fixed to the padded planes
+// (static_gmfss), whole under Vulkan, split for the native kernels under CUDA (".gmfsspair", ".gmfssfused"
+// manifests), as app/play/live/chain_gmfss.cpp prepares them; then run as the gpu stage runs them
+// (chain/run/upscale_gmfss.cpp): the pair's input (gmfss_frames), the "pair" graph on its lane, then at each
+// instant the eight splats and the fusion (gmfss_fuse_splats, or soft_splat_fill and the fusion), the image
+// cropped. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
 // "[.parite_croisee]".
 #include <algorithm>
 #include <array>
@@ -43,7 +43,7 @@ struct GmfssFiles {
   fs::path fusion;
 };
 
-// Les graphes du lecteur : le dossier des RIFE, puis son voisin « gmfss » (gmfss_places).
+// The player's graphs: the RIFE folder, then its neighbour "gmfss" (gmfss_places).
 std::optional<GmfssFiles> find_files() {
   const fs::path rife(KIRARI_RIFE_MODEL_DIR);
   for (const fs::path& dir : {rife, rife.parent_path() / "gmfss"}) {
@@ -54,8 +54,8 @@ std::optional<GmfssFiles> find_files() {
   return std::nullopt;
 }
 
-// Un export d'avant le format 2 n'a pas la sortie « feature0_1 » : le lecteur le refuse (gmfss_pair_current,
-// RIFE à sa place), le test aussi, plutôt que d'échouer sur un nom qu'il n'alloue pas.
+// An export from before format 2 lacks the "feature0_1" output: the player refuses it (gmfss_pair_current,
+// RIFE in its place), and so does the test, rather than failing on a name it does not allocate.
 bool current_format(const fs::path& pair) {
   const auto bytes = onnx::read_onnx_bytes(pair);
   if (!bytes) return false;
@@ -63,9 +63,8 @@ bool current_format(const fs::path& pair) {
   return graph && std::ranges::find(graph->outputs, "feature0_1") != graph->outputs.end();
 }
 
-// Le graphe aux dimensions nommées fixées pour les plans remplis pw × ph, comme static_gmfss
-// (gmfss_model.cpp), écrit une fois dans le dossier des dérivés : les manifestes CUDA se dérivent de cette
-// copie.
+// The graph with its named dimensions fixed for the padded planes pw × ph, like static_gmfss
+// (gmfss_model.cpp), written once in the derived folder: the CUDA manifests derive from this copy.
 fs::path fixed_copy(const fs::path& model, int pw, int ph) {
   const fs::path out = derived_dir() / std::format("{}-{}x{}.onnx", core::to_utf8(model.stem()), pw, ph);
   if (fs::is_regular_file(out)) return out;
@@ -84,7 +83,7 @@ fs::path fixed_copy(const fs::path& model, int pw, int ph) {
   return out;
 }
 
-// --- Tenseurs nommés et splats (upscale_gmfss.cpp, un seul jeu) ---
+// --- Named tensors and splats (upscale_gmfss.cpp, a single set) ---
 
 struct Named {
   std::vector<std::pair<std::string, std::unique_ptr<gpu::TensorBuffer>>> tensors;
@@ -122,7 +121,7 @@ Named allocate_named(gpu::Backend& backend, const kernels::RifeGeometry& g) {
   return named;
 }
 
-// Les plans [first, first + count) d'un tenseur 1 × c × h × w.
+// Planes [first, first + count) of a 1 × c × h × w tensor.
 gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int64_t count) {
   gpu::Tensor slice = whole;
   const std::int64_t plane = whole.shape.dims[2] * whole.shape.dims[3];
@@ -131,8 +130,7 @@ gpu::Tensor channel_slice(const gpu::Tensor& whole, std::int64_t first, std::int
   return slice;
 }
 
-// Les huit splats d'un instant : par côté, l'image et les caractéristiques du niveau 1, puis les niveaux 2
-// et 3.
+// The eight splats of an instant: per side, the image and the level-1 features, then levels 2 and 3.
 std::vector<gpu::KernelOps::SplatJob> splat_jobs(const Named& named, float t) {
   std::vector<gpu::KernelOps::SplatJob> jobs;
   for (int side = 0; side < 2; ++side) {
@@ -161,7 +159,7 @@ std::vector<gpu::KernelOps::SplatJob> splat_jobs(const Named& named, float t) {
   return jobs;
 }
 
-// --- Un côté ---
+// --- One side ---
 
 std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, std::uint32_t cuda_trials) {
   const auto loaded = open_side(side, cuda_trials);
@@ -170,7 +168,7 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
   const kernels::RifeGeometry g = kernels::rife_geometry(kWidth, kHeight, kernels::kGmfssAlign);
   fs::path pair_model = fixed_copy(files.pair, g.padded_width, g.padded_height);
   fs::path fusion_model = fixed_copy(files.fusion, g.padded_width, g.padded_height);
-  if (side == Side::Cuda) {  // les noyaux natifs seuls, à la taille de la fusion (select_gmfss_manifests)
+  if (side == Side::Cuda) {  // the native kernels alone, at the fusion's size (select_gmfss_manifests)
     const auto pair = onnx::derive_gmfss_pair(pair_model, g.padded_height / 2, g.padded_width / 2);
     INFO((pair ? "" : pair.error().detail));
     REQUIRE(pair);
@@ -202,7 +200,7 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
   const auto padded = alloc(backend, 3, g.padded_width, g.padded_height);
   backend.use_lane(gpu::Lane::Pair);
   REQUIRE(ops.gmfss_frames(a->tensor(), b->tensor(), frames->tensor()));
-  static_cast<void>(pair->next_gmfss_pair(false));  // une première paire : rien à reprendre
+  static_cast<void>(pair->next_gmfss_pair(false));  // a first pair: nothing to take over
   const std::array pair_in{frames->tensor()};
   const auto paired = backend.enqueue(*pair, pair_in, pair_outputs);
   INFO((paired ? "" : paired.error().detail));
@@ -213,8 +211,8 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
   for (const float t : kInstants) {
     const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(named, t);
     std::array results_out{padded->tensor()};
-    // Comme fuse_gmfss : les splats écrits dans l'entrée de la fusion quand le backend le sait, sinon les
-    // splats puis la fusion.
+    // Like fuse_gmfss: the splats written into the fusion's input when the backend can, otherwise the splats
+    // then the fusion.
     auto fused = ops.gmfss_fuse_splats(*fusion, jobs, time, t, fusion_inputs, results_out);
     if (!fused) {
       INFO(fused.error().detail);
@@ -253,8 +251,8 @@ TEST_CASE("Parité croisée : GMFSS union, CUDA natif contre la référence Vulk
   SECTION("splats puis fusion") {
     gmfss_parity(0, "commun");
   }
-  // Le chemin de la carte de référence (chain_backend_init) : les splats dans l'entrée du GridNet natif, que
-  // le backend ne garde qu'à sm 8.9 et à ses tailles mesurées ; ailleurs, le même chemin que ci-dessus.
+  // The reference card's path (chain_backend_init): the splats into the native GridNet's input, which the
+  // backend only keeps at sm 8.9 and at its measured sizes; elsewhere, the same path as above.
   SECTION("splats directs") {
     gmfss_parity(gpu::kTrialGmfssDirectSplats, "splats_directs");
   }

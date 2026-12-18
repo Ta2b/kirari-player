@@ -1,4 +1,4 @@
-// La parité croisée des réseaux : ouverture des deux backends, tenseurs, scène et jugement (cross_parity.h).
+// The cross parity of the networks: opening of both backends, tensors, scene and judgement (cross_parity.h).
 #include "cross_parity.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ namespace kirari::test::cross {
 
 namespace fs = std::filesystem;
 
-// --- Les deux backends ---
+// --- The two backends ---
 
 std::string missing_backends() {
   const fs::path vulkan(KIRARI_BACKEND_VULKAN);
@@ -30,8 +30,8 @@ std::string missing_backends() {
 
 std::unique_ptr<Loaded> open_side(Side side, std::uint32_t trials) {
   const fs::path cache(KIRARI_TEST_CACHE_DIR);
-  // Les artefacts Vulkan sont rangés à part (la référence dans le sous-dossier « reference » du backend) ;
-  // leurs moteurs ne se mêlent pas à ceux des tests CUDA.
+  // The Vulkan artifacts are stored apart (the reference in the backend's "reference" subfolder); their
+  // engines do not mix with those of the CUDA tests.
   std::unique_ptr<Loaded> loaded;
   if (side == Side::VulkanReference)
     loaded =
@@ -93,7 +93,7 @@ kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor) {
   REQUIRE(tensor.shape.dims[1] == 3);
   const auto width = static_cast<int>(tensor.shape.dims[3]);
   const auto height = static_cast<int>(tensor.shape.dims[2]);
-  backend.drain();  // le travail des autres voies aussi (la paire de GMFSS, l'encodeur de TemporalFix)
+  backend.drain();  // the work of the other lanes too (GMFSS's pair, TemporalFix's encoder)
   std::vector<std::byte> bytes(3 * static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 2);
   const auto read = backend.kernels()->read_tensor(tensor, bytes);
   INFO((read ? "" : read.error().detail));
@@ -101,15 +101,15 @@ kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor) {
   return app::play::image_from_bytes(bytes, width, height, gpu::TensorType::F16);
 }
 
-// --- Scène ---
+// --- Scene ---
 
 kernels::RgbImage scene_frame(int index, int width, int height) {
-  constexpr int kSlideX = 5;  // le fond glisse de 5 pixels à droite et 2 en bas par image
+  constexpr int kSlideX = 5;  // the background slides 5 pixels right and 2 down per frame
   constexpr int kSlideY = 2;
   const int margin = 8 * kSlideX;
   const kernels::RgbImage back = app::play::verdict_image(width + margin, height + margin);
   kernels::RgbImage image(width, height);
-  // La forme : un disque clair cerné de noir, qui traverse de droite à gauche, 11 pixels par image.
+  // The shape: a bright disc ringed with black, which crosses from right to left, 11 pixels per frame.
   const float radius = static_cast<float>(height) / 6.0F;
   const float cx = static_cast<float>(width) * 0.6F - 11.0F * static_cast<float>(index);
   const float cy = static_cast<float>(height) * 0.55F;
@@ -124,7 +124,7 @@ kernels::RgbImage scene_frame(int index, int width, int height) {
           constexpr std::array<float, 3> kSkin{0.97F, 0.80F, 0.70F};
           v = kSkin[c];
         } else if (d < radius) {
-          v = 0.05F;  // le trait
+          v = 0.05F;  // the line
         }
         image.planes[c].at(x, y) = v;
       }
@@ -149,7 +149,7 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
       worst = std::max(worst, std::isfinite(gap) ? gap : 1.0);
     }
   }
-  // Des sorties égales donnent un PSNR infini : écrit comme un grand nombre, relu sans erreur.
+  // Equal outputs give an infinite PSNR: written as a large number, read back without an error.
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
   INFO("parité croisée " << network << " : " << shown(db) << " dB (seuil " << kMinDb << "), pire tuile "
                          << shown(tile_db) << " dB (seuil " << kTileMinDb << "), écart maximal " << worst);

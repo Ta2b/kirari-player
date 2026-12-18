@@ -1,6 +1,6 @@
-// Backend CUDA chargé comme le lecteur le charge (par son chemin), sur la RTX : ABI, tenseurs,
-// ingestion NV12 et réductions fusionnées contre la référence CPU. Le mouvement, RIFE, RTX HDR
-// et le vrai SPAN sont dans backend_motion_test.cpp. Sans GPU NVIDIA, chaque test se SKIP.
+// CUDA backend loaded as the player loads it (by its path), on the RTX: ABI, tensors, NV12 ingestion and
+// fused reductions against the CPU reference. Motion, RIFE, RTX HDR and the real SPAN are in
+// backend_motion_test.cpp. Without an NVIDIA GPU, each test SKIPs.
 #include "gpu/backend.h"
 
 #include <algorithm>
@@ -61,7 +61,7 @@ TEST_CASE("Backend CUDA : ABI et refus nommés", "[backend_cuda][cuda]") {
   REQUIRE(ops != nullptr);
   auto tensor = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 8, 8}});
   REQUIRE(tensor);
-  // Forme égale : copie (DistilDRBA, côté tenu). Forme différente : refus.
+  // Equal shape: copy (DistilDRBA, held side). Different shape: refusal.
   auto copy = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 8, 8}});
   auto larger = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, 16, 16}});
   REQUIRE((copy && larger));
@@ -101,7 +101,7 @@ TEST_CASE("Backend CUDA : ingestion NV12 BT.709 contre la référence", "[backen
       ColorInfo{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited, .siting = ChromaSiting::Left};
   REQUIRE(loaded.backend->kernels()->ingest(frame, {}, (*rgb)->tensor()));
   const auto got = download((*rgb)->tensor());
-  // Chroma en Spline36, bords en miroir, comme la référence (B03-02) : l'image entière, bords compris.
+  // Chroma in Spline36, mirrored borders, like the reference: the whole image, borders included.
   double worst = 0.0;
   for (int c = 0; c < 3; ++c) {
     for (int y = 0; y < h; ++y) {
@@ -112,7 +112,7 @@ TEST_CASE("Backend CUDA : ingestion NV12 BT.709 contre la référence", "[backen
       }
     }
   }
-  CHECK(worst < 2e-3);  // FP16 sur [0, 1] : un demi-pas à 1 vaut 2^-11 ≈ 4,9e-4
+  CHECK(worst < 2e-3);  // FP16 over [0, 1]: half a step at 1 is 2^-11 ≈ 4.9e-4
 }
 
 TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis en cours de route",
@@ -122,12 +122,12 @@ TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis 
   REQUIRE(loaded.backend != nullptr);
   gpu::KernelOps& ops = *loaded.backend->kernels();
   REQUIRE(ops.debands_on_ingest());
-  // Deux tailles, la seconde plus grande : l'ancien tampon part en retrait sans arrêter l'appareil.
+  // Two sizes, the second larger: the old buffer is retired without stopping the device.
   for (const int w : {64, 160}) {
     const int h = w / 2;
     kernels::YuvImage image(kernels::Format::Nv12, w, h, 16, 128, 128);
     for (int y = 0; y < h; ++y) {
-      for (int x = 0; x < w; ++x)  // dégradé lent en paliers de 8 bits
+      for (int x = 0; x < w; ++x)  // slow gradient in 8-bit steps
         image.y.data[image.y.index(x, y)] = static_cast<std::uint16_t>(100 + x / 8);
     }
     DecodedFrame frame = frame_of(std::make_shared<CudaNv12>(image), w, h);
@@ -141,7 +141,7 @@ TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis 
     REQUIRE(ops.ingest(frame, gpu::IngestSpec{.deband = true}, (*banded)->tensor()));
     const auto want = download((*plain)->tensor());
     const auto got = download((*banded)->tensor());
-    // Le débandage ne bouge un code que dans son seuil (3/1000) et change bien l'image.
+    // Debanding only moves a code within its threshold (3/1000) and does change the image.
     double worst = 0.0;
     double changed = 0.0;
     for (std::size_t i = 0; i < want.size(); ++i) {
@@ -151,8 +151,8 @@ TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis 
     }
     CHECK(worst <= 3.0 / 1000.0 + 1e-3);
     CHECK(changed > 0.0);
-    // Étape 5.4 : débandé dans l'ingestion même, le résultat est celui du noyau de débandage séparé sur
-    // l'image ingérée, à 1e-3 près (attendu : au bit près).
+    // Debanded in the ingestion itself, the result is that of the separate debanding kernel on the ingested
+    // image, within 1e-3 (expected: to the bit).
     auto apart_out = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
     REQUIRE(apart_out);
     REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
@@ -175,9 +175,9 @@ TEST_CASE("Backend CUDA : ingestion avec débandage fusionné, tampons agrandis 
 
 TEST_CASE("Backend CUDA : l'écriture de l'anneau en RGB10A2 suit kernels/spec/ring_pack.h au bit près",
           "[backend_cuda][cuda][ring]") {
-  // Étape 5.5b : store_ring, seule fonction d'écriture de l'anneau, sur une surface de 32 bits par pixel.
+  // store_ring, the ring's only write function, on a surface of 32 bits per pixel.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  constexpr int w = 1031;  // tous les codes 10 bits, et quelques valeurs hors de [0, 1]
+  constexpr int w = 1031;  // all the 10-bit codes, and a few values outside [0, 1]
   constexpr int h = 3;
   const std::size_t plane = static_cast<std::size_t>(w) * h;
   std::vector<std::uint16_t> rgb(3 * plane);
@@ -232,10 +232,10 @@ TEST_CASE("Backend CUDA : l'écriture de l'anneau en RGB10A2 suit kernels/spec/r
 
 TEST_CASE("Backend CUDA : la copie vers l'anneau hors des tuiles calculées laisse celles-ci intactes",
           "[backend_cuda][cuda][ring]") {
-  // SPAN par tuiles vers un emplacement : la queue écrit ses tuiles, launch_write_rgba16_untiled le reste,
-  // au code de write_rgba16.
+  // SPAN by tiles to a slot: the tail writes its tiles, launch_write_rgba16_untiled the rest, with
+  // write_rgba16's code.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  constexpr int w = 96, h = 40, tile_w = 32, tile_h = 16, cols = 3, rows = 3;  // la dernière ligne déborde
+  constexpr int w = 96, h = 40, tile_w = 32, tile_h = 16, cols = 3, rows = 3;  // the last row overflows
   const std::size_t plane = static_cast<std::size_t>(w) * h;
   std::vector<std::uint16_t> rgb(3 * plane);
   for (std::size_t i = 0; i < rgb.size(); ++i)
@@ -243,7 +243,7 @@ TEST_CASE("Backend CUDA : la copie vers l'anneau hors des tuiles calculées lais
   void* device = nullptr;
   REQUIRE(cudaMalloc(&device, rgb.size() * 2) == cudaSuccess);
   REQUIRE(cudaMemcpy(device, rgb.data(), rgb.size() * 2, cudaMemcpyHostToDevice) == cudaSuccess);
-  // Les tuiles 1 et 5 (colonne, ligne : (1, 0) et (2, 1)) sont « calculées ».
+  // Tiles 1 and 5 (column, row: (1, 0) and (2, 1)) are "computed".
   const std::uint32_t mask = (1U << 1U) | (1U << 5U);
   std::uint32_t* core = nullptr;
   REQUIRE(cudaMalloc(&core, sizeof(mask)) == cudaSuccess);
@@ -265,7 +265,7 @@ TEST_CASE("Backend CUDA : la copie vers l'anneau hors des tuiles calculées lais
   std::vector<std::uint64_t> got(plane);
   REQUIRE(cudaMemcpy2DFromArray(got.data(), w * 8, array, 0, 0, w * 8, h, cudaMemcpyDeviceToHost) ==
           cudaSuccess);
-  // La référence : la copie entière de write_rgba16.
+  // The reference: write_rgba16's whole copy.
   REQUIRE(gpu::cuda::launch_write_rgba16(params, nullptr) == cudaSuccess);
   std::vector<std::uint64_t> whole(plane);
   REQUIRE(cudaMemcpy2DFromArray(whole.data(), w * 8, array, 0, 0, w * 8, h, cudaMemcpyDeviceToHost) ==
@@ -287,7 +287,7 @@ TEST_CASE("Backend CUDA : la copie vers l'anneau hors des tuiles calculées lais
 TEST_CASE("Backend CUDA : ingestion des images du décodage logiciel, comme celles de NVDEC",
           "[backend_cuda][cuda][host]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
-  // H.264 10 bits (Hi10P) sort en YUV 4:2:0 planaire 10 bits ; les autres formats du logiciel.
+  // 10-bit H.264 (Hi10P) comes out as 10-bit planar YUV 4:2:0; the other software formats.
   const kernels::Format format = GENERATE(kernels::Format::Yuv420p10, kernels::Format::Yuv420p,
                                           kernels::Format::Nv12, kernels::Format::P010);
   constexpr int w = 70;
@@ -321,7 +321,7 @@ TEST_CASE("Backend CUDA : ingestion des images du décodage logiciel, comme cell
   frame.format = pixel;
   frame.color =
       ColorInfo{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited, .siting = ChromaSiting::Left};
-  // Plus d'images que d'envois en vol : les tampons épinglés tournent, chaque envoi relu juste.
+  // More frames than uploads in flight: the pinned buffers rotate, each upload read back correctly.
   for (int i = 0; i < 5; ++i) REQUIRE(loaded.backend->kernels()->ingest(frame, {}, (*rgb)->tensor()));
   const auto got = download((*rgb)->tensor());
   double worst = 0.0;
@@ -335,7 +335,7 @@ TEST_CASE("Backend CUDA : ingestion des images du décodage logiciel, comme cell
     }
   }
   CHECK(worst < 2e-3);
-  // Un format que l'ingestion ne lit pas est refusé et nommé.
+  // A format the ingestion does not read is refused and named.
   frame.format = PixelFormat::Rgba16Unorm;
   CHECK(loaded.backend->kernels()->ingest(frame, {}, (*rgb)->tensor()).error().code ==
         RefusalCode::FormatUnsupported);
@@ -372,7 +372,7 @@ TEST_CASE("Backend CUDA : réduction Area fusionnée à l'ingestion, rapport 1,5
   REQUIRE(loaded.backend->kernels()->ingest(frame, {}, (*small)->tensor()));
   const auto base = download((*full)->tensor());
   const auto got = download((*small)->tensor());
-  // Référence : Area sur l'image pleine convertie, boîtes de 1,5 × 1,5 pixels.
+  // Reference: Area on the converted full image, boxes of 1.5 × 1.5 pixels.
   double worst = 0.0;
   for (int c = 0; c < 3; ++c) {
     for (int y = 0; y < oh; ++y) {
@@ -393,9 +393,9 @@ TEST_CASE("Backend CUDA : réduction Area fusionnée à l'ingestion, rapport 1,5
       }
     }
   }
-  CHECK(worst < 2e-3);  // deux arrondis FP16 (l'image pleine relue, puis la sortie)
+  CHECK(worst < 2e-3);  // two FP16 roundings (the full image read back, then the output)
 
-  // Agrandir n'est pas une réduction Area : refusé par son nom.
+  // Enlarging is not an Area reduction: refused by name.
   auto bigger = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h * 2, w * 2}});
   REQUIRE(bigger);
   auto refused = loaded.backend->kernels()->ingest(frame, {}, (*bigger)->tensor());
@@ -403,7 +403,7 @@ TEST_CASE("Backend CUDA : réduction Area fusionnée à l'ingestion, rapport 1,5
   CHECK(refused.error().code == RefusalCode::ShapeInvalid);
 }
 
-// Noyau de la réduction filtrée (slice_kernels.cu) : triangle, ou cubique de Mitchell-Netravali B, C.
+// Kernel of the filtered reduction (slice_kernels.cu): triangle, or Mitchell-Netravali cubic B, C.
 double reduce_weight(const gpu::Reduction& r, double d) {
   d = std::fabs(d);
   if (r.kind == gpu::ReduceKind::Triangle) return std::max(0.0, 1.0 - d);
@@ -449,8 +449,8 @@ TEST_CASE("Backend CUDA : réductions triangle et cubiques fusionnées, contre l
   const std::array<gpu::Reduction, 5> filters{{
       {.kind = gpu::ReduceKind::Triangle},
       {.kind = gpu::ReduceKind::Spline36},
-      {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.0F},  // Hermite (étape 5.3 : passe tuilée)
-      {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.5F},  // Catmull-Rom
+      {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.0F},                // Hermite (tiled pass)
+      {.kind = gpu::ReduceKind::Cubic, .b = 0.0F, .c = 0.5F},                // Catmull-Rom
       {.kind = gpu::ReduceKind::Cubic, .b = 1.0F / 3.0F, .c = 1.0F / 3.0F},  // Mitchell
   }};
   for (const gpu::Reduction& filter : filters) {
@@ -485,12 +485,12 @@ TEST_CASE("Backend CUDA : réductions triangle et cubiques fusionnées, contre l
         }
       }
     }
-    CHECK(worst < 3e-3);  // arrondis FP16 de l'image pleine relue et de la sortie
+    CHECK(worst < 3e-3);  // FP16 roundings of the full image read back and of the output
   }
 }
 
-// Mesure, hors de la suite (« [.bench] ») : coût de chaque filtre de la réduction 1080p → 720p
-// fusionnée à l'ingestion, moyenne sur 300 images après 30 de chauffe, sous le verrou GPU.
+// Measurement, outside the suite ("[.bench]"): cost of each filter of the 1080p → 720p reduction fused into
+// the ingestion, mean over 300 frames after 30 of warm-up.
 TEST_CASE("Backend CUDA : coût des réductions 1080p vers 720p", "[.bench][backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   constexpr int w = 1920;
@@ -545,8 +545,8 @@ void hold_stream(void* opaque) {
 
 TEST_CASE("Backend CUDA : détruire un tenseur pendant 50 ms de travail en vol rend la main en moins de 2 ms",
           "[backend_cuda][cuda]") {
-  // Étape 11.4 : la libération passe derrière les voies du backend (événements, cudaFreeAsync) au lieu d'un
-  // cudaFree qui attend l'appareil entier, ici une file tierce tenue 50 ms.
+  // The free goes behind the backend's lanes (events, cudaFreeAsync) instead of a cudaFree that waits for the
+  // whole device, here a third-party queue held for 50 ms.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

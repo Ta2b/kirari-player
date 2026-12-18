@@ -1,7 +1,7 @@
-// Le SPAN FP16 natif (docs/engines.md) sur des poids aléatoires fixes : il suit la référence FP16
-// (nets/span/ref.h), les poids partagés rendent la même sortie au bit près, et Winograd suit le chemin direct
-// sans que les bandes ou les tuiles qui bougent changent un bit. Sans GPU où le lecteur active ce SPAN
-// (sm 7.5, 8.6, 8.7, 8.9 et 12.0) : SKIP.
+// The native FP16 SPAN (docs/engines.md) on fixed random weights: it follows the FP16 reference
+// (nets/span/ref.h), the shared weights give the same output to the bit, and Winograd follows the direct path
+// without the bands or the moving tiles changing a bit. Without a GPU on which the player enables this SPAN
+// (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -30,7 +30,7 @@ namespace {
 constexpr int kHeight = 96, kWidth = 160;
 constexpr std::size_t kInCount = std::size_t{3} * kHeight * kWidth;
 
-// Vrai si le premier GPU est une carte où le lecteur active le SPAN FP16 natif
+// True if the first GPU is a card on which the player enables the native FP16 SPAN
 // (SpanFp8Net::supported_fp16_device).
 bool native_fp16_device() {
   int count = 0;
@@ -48,7 +48,7 @@ struct DeviceBytes {
   ~DeviceBytes() { cudaFree(data); }
 };
 
-// Un lancement de net sur in, la sortie 3 × 2H × 2W avec ses bits FP16 d'origine.
+// A launch of net on in, the 3 × 2H × 2W output with its original FP16 bits.
 std::vector<__half> launch_half(SpanFp8Net& net, const DeviceBytes& in) {
   DeviceBytes out(kInCount * 4 * sizeof(__half));
   std::string error;
@@ -67,7 +67,7 @@ std::vector<double> launch_once(SpanFp8Net& net, const DeviceBytes& in) {
   return values;
 }
 
-// Rapport signal sur bruit de got contre expected, en dB.
+// Signal-to-noise ratio of got against expected, in dB.
 double snr_db(const std::vector<double>& expected, const std::vector<double>& got) {
   double mean = 0.0;
   for (const double v : expected) mean += v;
@@ -84,9 +84,9 @@ double snr_db(const std::vector<double>& expected, const std::vector<double>& go
 
 }  // namespace
 
-// Le SPAN FP16 natif suit la référence FP16 (nets/span/ref.h), qui calcule le même réseau en 64 canaux,
-// sommes en f32. À 48 canaux réels, le corps natif calcule en 48. Il ne reste que
-// l'ordre des sommes et leur f16, ou f32 (SpanNativeSums).
+// The native FP16 SPAN follows the FP16 reference (nets/span/ref.h), which computes the same network in 64
+// channels, f32 sums. At 48 real channels, the native body computes in 48. Only the order of the sums and
+// their f16, or f32, remain (SpanNativeSums).
 TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_native]") {
   if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const int real = GENERATE(48, 64);
@@ -125,8 +125,8 @@ TEST_CASE("SPAN FP16 natif : suit la référence FP16", "[cuda][span_native]") {
   CHECK(snr >= 30.0);
 }
 
-// Les poids partagés (SpanFp8Weights::shared_weights) ne changent que d'où viennent les poids de chaque pas :
-// mêmes produits, même ordre des sommes. La sortie doit être celle du chemin ordinaire, au bit près.
+// The shared weights (SpanFp8Weights::shared_weights) only change where the weights of each step come from:
+// the same products, the same order of the sums. The output must be that of the ordinary path, to the bit.
 TEST_CASE("SPAN FP16 natif : les poids partagés rendent la même sortie au bit près", "[cuda][span_native]") {
   if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const int real = GENERATE(48, 64);
@@ -168,7 +168,7 @@ void check_layered_tiles(SpanFp8Net& net, const DeviceBytes& in, const DeviceByt
   std::vector<std::uint32_t> masks(kSpanBodyMaskWords + kernels::kSpanTileMaskWords);
   net.pack_tile_layers(core, masks.data());
   if (second_direct) {
-    // Sur cette grille 3 × 6, c1 a un halo vertical de trois tuiles avec les c2 directes.
+    // On this 3 × 6 grid, c1 has a vertical halo of three tiles with the direct c2.
     const auto first_c1 = std::span(masks).subspan(kernels::kSpanTileMaskWords, kernels::kSpanTileMaskWords);
     int active = 0;
     for (const auto word : first_c1) active += std::popcount(word);
@@ -206,8 +206,8 @@ void check_layered_tiles(SpanFp8Net& net, const DeviceBytes& in, const DeviceByt
 
 }  // namespace
 
-// Winograd arrondit différemment de la convolution directe. Pour chacun, une bande
-// de hauteur impaire doit garder la même phase et les mêmes bits que le calcul sans bandes.
+// Winograd rounds differently from the direct convolution. For each, a band of odd height must keep the same
+// phase and the same bits as the computation without bands.
 TEST_CASE("SPAN FP16 natif : Winograd suit le chemin direct, et les bandes ne le changent pas",
           "[cuda][span_native]") {
   if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");

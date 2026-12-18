@@ -1,9 +1,9 @@
-// Banc croisé : RIFE 4.25, RIFE 4.22 lite, DistilDRBA (fusionnés, variante mouvement) et TemporalFix normal
-// (fenêtre, en demi-taille et en entier) en 1080p, dans le backend Vulkan tel que le lecteur l'ouvre et dans
-// le backend CUDA, l'un après l'autre dans le même processus et sous la même charge continue. Deux lectures
-// profilées ne se comparent pas : la carte y règle son horloge sur la charge (DistilDRBA, RTX 4070 Ti,
-// nsys : 2,3 GHz en Vulkan contre 1,3 GHz en CUDA). Porte stricte des deux côtés, comme le réglage par défaut
-// du lecteur. Des temps à lire, sans seuil : kirari_backend_cuda_tests "[.banc_croise]".
+// Cross bench: RIFE 4.25, RIFE 4.22 lite, DistilDRBA (fused, motion variant) and normal TemporalFix (window,
+// at half size and whole) at 1080p, in the Vulkan backend as the player opens it and in the CUDA backend, one
+// after the other in the same process and under the same continuous load. Two profiled playbacks do not
+// compare: the card sets its clock by the load there (DistilDRBA, RTX 4070 Ti, nsys: 2.3 GHz in Vulkan
+// against 1.3 GHz in CUDA). Strict gate on both sides, like the player's default setting. Times to read,
+// without a threshold: kirari_backend_cuda_tests "[.banc_croise]".
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -36,8 +36,8 @@ constexpr int kWarmup = 12;
 constexpr int kPasses = 120;
 constexpr auto kFrames = static_cast<std::size_t>(kernels::kTfixFrames);
 
-// Les temps d'un réseau, en ms par passe : à paire neuve, et à instant seul (la même paire à un autre
-// instant, Engine::next_times_only) pour l'interpolation.
+// A network's times, in ms per pass: on a new pair, and on an instant alone (the same pair at another
+// instant, Engine::next_times_only) for interpolation.
 struct Times {
   double full = 0.0;
   double times_only = 0.0;
@@ -47,8 +47,8 @@ const char* side_name(Side side) {
   return side == Side::Cuda ? "CUDA" : "Vulkan";
 }
 
-// Attend tout le travail en vol sur la voie courante : Backend::drain ne le fait que sous CUDA ; relire un
-// petit tenseur (KernelOps::read_tensor) attend aussi sous Vulkan.
+// Waits for all the work in flight on the current lane: Backend::drain only does it under CUDA; reading back
+// a small tensor (KernelOps::read_tensor) also waits under Vulkan.
 void settle(gpu::Backend& backend) {
   backend.drain();
   const auto probe = alloc(backend, 1, 8, 8);
@@ -58,8 +58,7 @@ void settle(gpu::Backend& backend) {
   REQUIRE(read);
 }
 
-// Le temps moyen de kPasses passes enfilées à la suite, après kWarmup passes, les files vidées avant et
-// après.
+// The mean time of kPasses passes queued in a row, after kWarmup passes, the queues drained before and after.
 double timed(gpu::Backend& backend, gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
              std::span<gpu::Tensor> outputs, bool times_only) {
   const auto pass = [&] {
@@ -85,10 +84,9 @@ std::unique_ptr<gpu::TensorBuffer> frame(gpu::Backend& backend, int index) {
 
 // --- Interpolation ---
 
-// RIFE fusionné, variante mouvement : une entrée (les deux images et le temps), le flot et le masque. Le
-// moteur se charge sur la voie de l'interpolation (comme prepare_engine) ; lane : la voie des passes, celle
-// de l'interpolation, ou la principale comme dans le lecteur, qui n'en garde qu'une (chain_setup.cpp,
-// one_lane).
+// Fused RIFE, motion variant: one input (the two images and the time), the flow and the mask. The engine
+// loads on the interpolation lane (like prepare_engine); lane: the lane of the passes, the interpolation one,
+// or the main one as in the player, which keeps only one (chain_setup.cpp, one_lane).
 Times rife_times(Side side, const fs::path& onnx, gpu::Lane lane) {
   const auto loaded = open_side(side, gpu::kStrictPrecision);
   gpu::Backend& backend = *loaded->backend;
@@ -118,7 +116,7 @@ Times rife_times(Side side, const fs::path& onnx, gpu::Lane lane) {
   return times;
 }
 
-// DistilDRBA fusionné, variante mouvement : les paires (0, 1) et (1, 2) à t = 0,25.
+// Fused DistilDRBA, motion variant: the pairs (0, 1) and (1, 2) at t = 0.25.
 Times drba_times(Side side, const fs::path& onnx, gpu::Lane lane) {
   const auto loaded = open_side(side, gpu::kStrictPrecision);
   gpu::Backend& backend = *loaded->backend;
@@ -151,8 +149,8 @@ Times drba_times(Side side, const fs::path& onnx, gpu::Lane lane) {
 
 // --- TemporalFix ---
 
-// La fenêtre de TemporalFix fusionné sur sept images encodées une fois, comme la chaîne la mène
-// (chain/run/upscale_temporal.cpp) ; full : la fenêtre, times_only : l'encodeur d'une image.
+// The fused TemporalFix window over seven images encoded once, as the chain runs it
+// (chain/run/upscale_temporal.cpp); full: the window, times_only: the encoder of one image.
 Times tfix_times(Side side, const fs::path& onnx, bool half) {
   const auto loaded = open_side(side, gpu::kStrictPrecision);
   gpu::Backend& backend = *loaded->backend;

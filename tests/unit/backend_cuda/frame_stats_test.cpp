@@ -1,5 +1,6 @@
-// L'analyse d'une image pour le grade par le backend CUDA (io/stats_kernels.cu) contre la référence
-// kernels/ref/frame_stats.cpp, comme le noyau Vulkan (slice_ops_test.cpp). Sans GPU NVIDIA : SKIP.
+// The analysis of a frame for the grade by the CUDA backend (io/stats_kernels.cu) against the
+// kernels/ref/frame_stats.cpp reference, like the Vulkan kernel (slice_ops_test.cpp). Without an NVIDIA GPU:
+// SKIP.
 #include "kernels/ref/frame_stats.h"
 
 #include <algorithm>
@@ -30,7 +31,7 @@ TEST_CASE("Backend CUDA : analyse d'une image pour le grade, contre la référen
   REQUIRE(loaded.backend != nullptr);
   gpu::KernelOps& ops = *loaded.backend->kernels();
   constexpr int w = 200, h = 120;
-  // Un dégradé coloré, des bandes noires de 12 lignes, un teint et quelques points très clairs.
+  // A coloured gradient, black bars of 12 rows, a skin tone and a few very bright points.
   k::RgbImage image(w, h);
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
@@ -43,7 +44,7 @@ TEST_CASE("Backend CUDA : analyse d'une image pour le grade, contre la référen
       if (spark) v = {1.0F, 1.0F, 0.95F};
       if (bar) v = {0.0F, 0.0F, 0.0F};
       for (std::size_t c = 0; c < 3; ++c) {
-        // Arrondie en FP16 comme le tenseur la garde.
+        // Rounded to FP16 as the tensor keeps it.
         image.planes[c].at(x, y) = k::ref::half_to_float(k::ref::float_to_half(v[c]));
       }
     }
@@ -73,7 +74,7 @@ TEST_CASE("Backend CUDA : analyse d'une image pour le grade, contre la référen
       if (!got) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     REQUIRE(got);
-    CHECK_FALSE(ops.frame_stats_take(*ticket));  // relu une fois
+    CHECK_FALSE(ops.frame_stats_take(*ticket));  // read back once
     CHECK(got->top == want.top);
     CHECK(got->bottom == want.bottom);
     CHECK(got->left == want.left);

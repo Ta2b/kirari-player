@@ -1,6 +1,6 @@
-// L'ingestion du backend CUDA contre la référence CPU, chroma comprise (B01-03, B03-02) : le 4:2:0 de
-// NVDEC au filtre demandé (Spline36 de la chaîne, bilinéaire) et à chaque siting, le 4:4:4 et le 4:2:2 du
-// décodage logiciel sans réduction de la chroma. Sans GPU NVIDIA, chaque test se SKIP.
+// The CUDA backend's ingestion against the CPU reference, chroma included: NVDEC's 4:2:0 with the requested
+// filter (the chain's Spline36, bilinear) and at each siting, software decoding's 4:4:4 and 4:2:2 without
+// chroma reduction. Without an NVIDIA GPU, each test SKIPs.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -21,7 +21,7 @@ namespace {
 using namespace kirari;
 using namespace kirari::test;
 
-// Écart le plus grand entre le tenseur ingéré et la référence, sur toute l'image, bords compris.
+// Largest difference between the ingested tensor and the reference, over the whole image, borders included.
 double worst_gap(const std::vector<float>& got, const kernels::RgbImage& want, int w, int h) {
   double worst = 0.0;
   for (int c = 0; c < 3; ++c) {
@@ -52,7 +52,7 @@ TEST_CASE("Backend CUDA : l'ingestion suit le filtre de chroma et le siting (B03
   CAPTURE(static_cast<int>(filter), static_cast<int>(siting));
   constexpr int w = 64;
   constexpr int h = 36;
-  // Chroma en damier d'un point : le cas où bilinéaire et Spline36 s'écartent le plus.
+  // Chroma in a one-point checkerboard: the case where bilinear and Spline36 differ the most.
   kernels::YuvImage image(kernels::Format::Nv12, w, h, 16, 128, 128);
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x)
@@ -77,7 +77,7 @@ TEST_CASE("Backend CUDA : l'ingestion suit le filtre de chroma et le siting (B03
   frame.color = ColorInfo{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited, .siting = siting};
   REQUIRE(loaded.backend->kernels()->ingest(frame, gpu::IngestSpec{.chroma = filter}, (*rgb)->tensor()));
   CHECK(worst_gap(download((*rgb)->tensor()), *expected, w, h) < 2e-3);
-  // Area ne fait que réduire : refusé, jamais ignoré.
+  // Area only reduces: refused, never ignored.
   CHECK(loaded.backend->kernels()
             ->ingest(frame, gpu::IngestSpec{.chroma = kernels::Filter::Area}, (*rgb)->tensor())
             .error()
@@ -95,7 +95,7 @@ TEST_CASE("Backend CUDA : le 4:4:4 du décodage logiciel garde sa chroma entièr
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
       image.y.data[image.y.index(x, y)] = static_cast<std::uint16_t>((16 + (x * 3 + y * 5) % 220) * unit);
-      // Une chroma qui change à chaque point : une réduction en 4:2:0 la ferait baver.
+      // A chroma that changes at each point: a 4:2:0 reduction would smear it.
       image.u.data[image.u.index(x, y)] = static_cast<std::uint16_t>(((x % 2 == 0) ? 60 : 196) * unit);
       image.v.data[image.v.index(x, y)] = static_cast<std::uint16_t>(((y % 2 == 0) ? 80 : 176) * unit);
     }
@@ -130,12 +130,12 @@ TEST_CASE("Backend CUDA : le 4:2:2 du décodage logiciel n'est suréchantillonn�
     for (int x = 0; x < w; ++x)
       luma.at(x, y) = static_cast<std::uint16_t>((16 + (x * 3 + y * 5) % 220) * unit);
     for (int x = 0; x < cw; ++x) {
-      // Une ligne sur deux change : en 4:2:0, la hauteur aussi serait réduite.
+      // Every other row changes: in 4:2:0, the height would also be reduced.
       cb.at(x, y) = static_cast<std::uint16_t>(((x + y) % 2 == 0 ? 60 : 196) * unit);
       cr.at(x, y) = static_cast<std::uint16_t>((y % 2 == 0 ? 80 : 176) * unit);
     }
   }
-  // Référence : la passe horizontale de kernels/ref/resample.h en Spline36, puis la matrice point par point.
+  // Reference: the horizontal pass of kernels/ref/resample.h in Spline36, then the matrix point by point.
   const kernels::ChromaShift shift = kernels::chroma_shift_up(siting_of(siting));
   const auto wx = kernels::ref::compute_weights(cw, w, shift.x, kernels::Filter::Spline36);
   REQUIRE(wx);

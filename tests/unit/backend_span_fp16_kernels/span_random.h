@@ -1,5 +1,5 @@
-// Des paquets SPAN aux poids aléatoires fixes pour les tests des noyaux natifs (span_native16_test.cpp) : un
-// tirage congruentiel, les mêmes poids d'une exécution à l'autre.
+// SPAN packages with fixed random weights for the native kernel tests (span_native16_test.cpp): a
+// congruential draw, the same weights from one run to the next.
 #pragma once
 
 #include <cstddef>
@@ -25,10 +25,9 @@ class Random {
   std::uint32_t state_ = 0x85EBCA6BU;
 };
 
-// Poids aléatoires sur les canaux réels, zéros ailleurs, comme le paquet range un b5f48 : sorties au-delà de
-// real_outs nulles, et dans chaque groupe de kRandomStored entrées, celles au-delà de real_ins. tail : la
-// valeur tirée élevée à cette puissance impaire, pour des poids à queue lourde comme ceux d'un réseau
-// entraîné.
+// Random weights on the real channels, zeros elsewhere, as the package stores a b5f48: outputs beyond
+// real_outs zero, and in each group of kRandomStored inputs, those beyond real_ins. tail: the drawn value
+// raised to this odd power, for heavy-tailed weights like those of a trained network.
 inline void randomize(span_fp8::Conv& conv, std::size_t outs, std::size_t real_outs, std::size_t ins,
                       std::size_t real_ins, float spread, Random& random, int tail = 1) {
   const std::size_t per_out = conv.weights.size() / outs;
@@ -36,7 +35,7 @@ inline void randomize(span_fp8::Conv& conv, std::size_t outs, std::size_t real_o
     const bool real = i / per_out < real_outs && (i % per_out) % ins < real_ins;
     const float r = random.next();
     float shaped = r;
-    for (int k = 1; k < tail; ++k) shaped *= 2.0F * r;  // r dans [-0,5, 0,5) : même borne, queue plus lourde
+    for (int k = 1; k < tail; ++k) shaped *= 2.0F * r;  // r in [-0.5, 0.5): same bound, heavier tail
     const __half value = __float2half(real ? shaped * spread : 0.0F);
     std::memcpy(&conv.weights[i], &value, sizeof(std::uint16_t));
   }
@@ -44,7 +43,7 @@ inline void randomize(span_fp8::Conv& conv, std::size_t outs, std::size_t real_o
     conv.bias[o] = o < real_outs ? random.next() * 0.05F : 0.0F;
 }
 
-// real : 48 (un b5f48, rangé en 64 avec des zéros) ou 64. tail : voir randomize (les convolutions des blocs).
+// real: 48 (a b5f48, stored in 64 with zeros) or 64. tail: see randomize (the blocks' convolutions).
 inline span_fp8::Package random_package(Random& random, int real = 48, int blocks = 5, int tail = 1) {
   span_fp8::Package package = span_fp8::testing::synthetic(0.01F, blocks);
   package.real_channels = real;

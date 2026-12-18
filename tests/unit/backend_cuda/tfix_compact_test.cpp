@@ -1,7 +1,6 @@
-// TemporalFix natif, l'entrée compacte de la tête (le flot du bloc 2 rangé à part, la tête au pas de 24)
-// contre le chemin entrelacé (pas de 32), au bit près, sur des poids et des tampons tirés au sort (sans
-// modèle) : de la colle fondue du niveau 2 jusqu'au mélange. Et la garde des confiances non finies du
-// mélange.
+// Native TemporalFix, the head's compact input (block 2's flow stored apart, the head at stride 24) against
+// the interleaved path (stride 32), to the bit, on randomly drawn weights and buffers (without a model): from
+// the fused level-2 glue to the blend. And the blend's guard against non-finite confidences.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -32,7 +31,7 @@ using gpu::cuda::RifeNativePiece;
 using gpu::cuda::TfixNativeNet;
 using Halves = std::vector<std::uint16_t>;
 
-// --- Tampons et tirages ---
+// --- Buffers and draws ---
 
 class Device {
  public:
@@ -70,7 +69,8 @@ bool finite(std::span<const std::uint16_t> values) {
   return std::ranges::all_of(values, [](auto v) { return (v & 0x7C00U) != 0x7C00U; });
 }
 
-// Une convolution 3 × 3 tirée au sort, d'écart type 1 / √(9 · cin) : les activations gardent leur échelle.
+// A randomly drawn 3 × 3 convolution, with standard deviation 1 / √(9 · cin): the activations keep their
+// scale.
 RifeNativeConv conv(int cin, int cout, int stride, bool activation, bool residual, std::mt19937& rng) {
   std::normal_distribution<float> weight(0.F, 1.F / std::sqrt(9.F * static_cast<float>(cin)));
   std::uniform_real_distribution<float> small(-0.1F, 0.1F);
@@ -84,9 +84,9 @@ RifeNativeConv conv(int cin, int cout, int stride, bool activation, bool residua
   return c;
 }
 
-// La forme des blocs de TemporalFix (kernels/spec/tfix_fused.h) : deux convolutions de pas 2, quatre
-// résiduelles, la sortie de 11 canaux ; c = 96, 64, 48. Puis la tête 25 → 32 → 32 → 1. L'encodeur reste vide
-// : le réseau est celui d'une fenêtre.
+// The shape of TemporalFix's blocks (kernels/spec/tfix_fused.h): two stride-2 convolutions, four residual
+// ones, the 11-channel output; c = 96, 64, 48. Then the head 25 → 32 → 32 → 1. The encoder stays empty: the
+// network is a window's.
 std::vector<RifeNativePiece> window_pieces(std::mt19937& rng) {
   std::vector<RifeNativePiece> pieces(2 + kernels::kTfixLevels);
   constexpr std::array<int, kernels::kTfixLevels> kWidth{96, 64, 48};
@@ -112,10 +112,10 @@ std::unique_ptr<TfixNativeNet> make_net(const std::vector<RifeNativePiece>& piec
   return net;
 }
 
-// --- Une fenêtre tirée au sort ---
+// --- A randomly drawn window ---
 
-// Les sept images et leurs tampons gardés, communs à toutes les zones ; une zone par chemin, remplie du même
-// tirage, avec sa table et sa sortie.
+// The seven images and their kept buffers, shared by all zones; one zone per path, filled with the same draw,
+// with its table and its output.
 struct Window {
   int h, w;
   kernels::TfixLayout layout;
@@ -132,7 +132,7 @@ struct Window {
       packed.push_back(std::make_unique<Device>(packed_elements * 2U));
       packed.back()->put(random_halves(packed_elements, rng, 0.F, 1.F));
     }
-    // Les flots tirés jusqu'à ±3 points : des appuis déplacés, quelques-uns hors de l'image.
+    // The flows drawn up to ±3 points: moved supports, a few outside the image.
     const Halves fill = random_halves(layout.elements, rng, -3.F, 3.F);
     for (std::size_t z = 0; z < zones.size(); ++z) {
       zones[z] = std::make_unique<Device>(layout.bytes());
@@ -158,14 +158,14 @@ struct Window {
 
 }  // namespace
 
-// --- L'entrée compacte de la tête ---
+// --- The head's compact input ---
 
 TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, tête et mélange au bit près",
           "[backend_cuda][cuda][parite][tfix_compact]") {
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   std::mt19937 rng(24);
   const auto pieces = window_pieces(rng);
-  // Des niveaux impairs (135 × 240, 68 × 120, 34 × 60) : les bords des tuiles comptent.
+  // Odd levels (135 × 240, 68 × 120, 34 × 60): the tile borders matter.
   constexpr int kH = 270, kW = 480;
   const auto plain = make_net(pieces, kH, kW, false);
   const auto fused = make_net(pieces, kH, kW, true);
@@ -197,12 +197,12 @@ TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, 
       for (std::size_t c = first; c < first + count; ++c) kept.push_back(all[p * ld + c]);
     return kept;
   };
-  // Le flot : canaux 24 et 25 de X2, ou à part.
+  // The flow: channels 24 and 25 of X2, or apart.
   CHECK(pick(1, win.layout.x[2], 2, 0, 2) == pick(0, win.layout.x[2], 32, 24, 2));
   const kernels::TfixDims y2 = kernels::tfix_block_y(2, kH, kW);
   const std::size_t y_count = static_cast<std::size_t>(y2.plane()) * kernels::kTfixSupports * 16U;
   CHECK(win.zones[1]->take(win.layout.y[2], y_count) == win.zones[0]->take(win.layout.y[2], y_count));
-  // L'entrée de la tête : ses 24 premiers canaux ; le 25e, le temps, que la tête refait.
+  // The head's input: its first 24 channels; the 25th, the time, which the head redoes.
   const Halves want = pick(0, win.layout.conf_in, 32, 0, 24);
   CHECK(finite(want));
   CHECK(pick(1, win.layout.conf_in, 24, 0, 24) == want);
@@ -218,7 +218,7 @@ TEST_CASE("TemporalFix natif, entrée compacte de la tête : colle du niveau 2, 
   CHECK(win.outs[1]->take(0, out_count) == out);
 }
 
-// --- La garde des confiances non finies ---
+// --- The guard against non-finite confidences ---
 
 TEST_CASE("TemporalFix natif : une confiance NaN rend l'image d'entrée",
           "[backend_cuda][cuda][tfix_compact]") {

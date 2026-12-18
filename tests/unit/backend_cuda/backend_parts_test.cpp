@@ -1,6 +1,6 @@
-// Les pièces du backend CUDA testées seules (B01-09) : la zone d'activation commune avec un pool simulé
-// (sans carte), la disposition des plans envoyés depuis l'hôte, la clé d'artefact des réseaux d'image, et les
-// paires de minutage (avec carte).
+// The CUDA backend's pieces tested alone: the shared activation zone with a simulated pool (without a card),
+// the layout of the planes uploaded from the host, the artifact key of the image networks, and the timing
+// pairs (with a card).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_runtime_api.h>
@@ -24,7 +24,7 @@ namespace {
 using namespace kirari;
 using namespace kirari::gpu::cuda;
 
-// Un pool simulé : des blocs de l'hôte, un plafond d'octets tenus en même temps, chaque libération notée.
+// A simulated pool: host blocks, a cap on the bytes held at the same time, each free recorded.
 struct FakePool {
   std::size_t ceiling = 0;
   std::size_t held = 0;
@@ -63,7 +63,7 @@ TEST_CASE("Activations partagées : la zone grandit, l'ancienne est rendue et la
     REQUIRE(zone.reserve(kMiB));
     void* first = zone.data();
     const std::uint64_t generation = zone.generation();
-    REQUIRE(zone.reserve(kMiB / 2));  // plus petit : rien ne bouge
+    REQUIRE(zone.reserve(kMiB / 2));  // smaller: nothing moves
     CHECK(zone.data() == first);
     CHECK(zone.generation() == generation);
     REQUIRE(zone.reserve(2 * kMiB));
@@ -72,27 +72,28 @@ TEST_CASE("Activations partagées : la zone grandit, l'ancienne est rendue et la
     REQUIRE(pool.released.size() == 1);
     CHECK(pool.released.front() == first);
   }
-  CHECK(pool.released.size() == 2);  // la dernière zone rendue à la destruction
+  CHECK(pool.released.size() == 2);  // the last zone returned at destruction
   CHECK(pool.held == 0);
 }
 
 TEST_CASE("Activations partagées : un refus d'agrandir garde la zone des moteurs déjà posés (B01-01)",
           "[backend_cuda][sans_gpu]") {
-  FakePool pool{.ceiling = 5 << 19};  // 2,5 Mo : assez pour 2 Mo, pas pour 1 + 2 ni pour 4
+  FakePool pool{.ceiling = 5 << 19};  // 2.5 MB: enough for 2 MB, not for 1 + 2 nor for 4
   SharedActivations zone;
   pool.attach(zone);
   REQUIRE(zone.reserve(kMiB));
-  // 1 + 2 Mo refusés ensemble : l'ancienne part, la nouvelle passe seule.
+  // 1 + 2 MB refused together: the old one goes, the new one passes alone.
   REQUIRE(zone.reserve(2 * kMiB));
   CHECK(zone.bytes() == 2 * kMiB);
-  // 4 Mo refusés même seuls : refus, et la zone revient à sa taille d'avant pour SPAN déjà posé.
+  // 4 MB refused even alone: refusal, and the zone goes back to its previous size for the SPAN already
+  // placed.
   const std::uint64_t generation = zone.generation();
   const auto refused = zone.reserve(4 * kMiB);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::GpuMemoryExhausted);
   CHECK(zone.data() != nullptr);
   CHECK(zone.bytes() == 2 * kMiB);
-  CHECK(zone.generation() != generation);  // nouvelle adresse : les moteurs se reposent dessus
+  CHECK(zone.generation() != generation);  // new address: the engines are placed on it again
 }
 
 TEST_CASE("Activations partagées : sans mémoire du tout, refus et zone vide", "[backend_cuda][sans_gpu]") {
@@ -110,26 +111,26 @@ TEST_CASE(
     "Activations partagées : l'encodage gardé tient tant qu'aucun moteur n'écrit au-dessus de lui (C03-01)",
     "[backend_cuda][sans_gpu]") {
   SharedActivations zone;
-  int rife = 0, span = 0, drba = 0;  // des adresses qui nomment les moteurs
-  zone.used(&span, 40 * kMiB);       // SPAN sur la même zone : ses activations
+  int rife = 0, span = 0, drba = 0;  // addresses that name the engines
+  zone.used(&span, 40 * kMiB);       // SPAN on the same zone: its activations
   CHECK(zone.activation_peak() == 40 * kMiB);
-  // RIFE fusionné pose ses tampons au-dessus du plus haut moteur entier, et les garde.
+  // Fused RIFE places its buffers above the highest whole engine, and keeps them.
   const std::int64_t from = zone.activation_peak();
   zone.wrote(&rife, from + 8 * kMiB);
   zone.keep(&rife, from);
   CHECK(zone.kept_by(&rife));
   CHECK_FALSE(zone.kept_by(&drba));
-  // SPAN repasse entre deux appels de RIFE (une seule voie) : il n'écrit que sous les tampons gardés.
+  // SPAN runs again between two RIFE calls (a single lane): it only writes below the kept buffers.
   zone.used(&span, 40 * kMiB);
   CHECK(zone.kept_by(&rife));
-  // RIFE lui-même réécrit ses tampons : toujours à lui.
+  // RIFE itself rewrites its buffers: still its own.
   zone.wrote(&rife, from + 8 * kMiB);
   CHECK(zone.kept_by(&rife));
-  // Un moteur entier plus gros écrit par-dessus : l'encodage est perdu, RIFE le refait.
+  // A larger whole engine writes over them: the encoding is lost, RIFE redoes it.
   zone.used(&span, 50 * kMiB);
   CHECK_FALSE(zone.kept_by(&rife));
   CHECK(zone.activation_peak() == 50 * kMiB);
-  // DistilDRBA fusionné qui écrit au-dessus de la limite fait de même.
+  // Fused DistilDRBA writing above the limit does the same.
   zone.keep(&rife, 50 * kMiB);
   zone.wrote(&drba, 50 * kMiB + 1);
   CHECK_FALSE(zone.kept_by(&rife));
@@ -141,27 +142,27 @@ TEST_CASE("Activations partagées : deux moteurs fusionnés, deux régions, deux
   SharedActivations zone;
   int full = 0, half = 0, span = 0;
   zone.used(&span, 40 * kMiB);
-  // RIFE plein puis RIFE demi-taille (échelle par paire) : la seconde région au-dessus de la première.
+  // Full RIFE then half-size RIFE (per-pair scale): the second region above the first.
   const std::int64_t a = zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3);
   const std::int64_t b = zone.region_offset(&half, 5 * kMiB, 25 * kMiB);
   CHECK(a == 40 * kMiB);
-  CHECK(b == 140 * kMiB + 256);  // la fin de la première, alignée sur 256 octets
-  CHECK(zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3) == a);  // stable d'un appel à l'autre
+  CHECK(b == 140 * kMiB + 256);  // the end of the first, aligned on 256 bytes
+  CHECK(zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3) == a);  // stable from one call to the next
   zone.wrote(&full, a, a + 100 * kMiB + 3);
   zone.keep(&full, a, a + 100 * kMiB + 3);
   zone.wrote(&half, b, b + 25 * kMiB);
   zone.keep(&half, b, b + 25 * kMiB);
-  CHECK(zone.kept_by(&full));  // le demi-taille n'a pas écrit sur l'encodage du plein
+  CHECK(zone.kept_by(&full));  // the half-size one did not write over the full one's encoding
   CHECK(zone.kept_by(&half));
-  zone.used(&span, 40 * kMiB);  // SPAN sous les deux régions
+  zone.used(&span, 40 * kMiB);  // SPAN below both regions
   CHECK(zone.kept_by(&full));
   CHECK(zone.kept_by(&half));
-  // Des activations plus hautes : les deux régions remontent, et l'écriture efface ce qu'elle recouvre.
+  // Higher activations: both regions move up, and the write erases what it covers.
   zone.used(&span, 60 * kMiB);
   CHECK_FALSE(zone.kept_by(&full));
   CHECK(zone.kept_by(&half));
   CHECK(zone.region_offset(&full, 10 * kMiB, 100 * kMiB + 3) == 60 * kMiB);
-  // Le plein parti, le demi-taille descend à sa place.
+  // With the full one gone, the half-size one moves down to its place.
   zone.drop_region(&full);
   CHECK(zone.region_offset(&half, 5 * kMiB, 25 * kMiB) == 60 * kMiB);
   CHECK_FALSE(zone.kept_by(&full));
@@ -174,12 +175,12 @@ TEST_CASE("Voies de calcul : deux voies à partir de 7,5 Gio de mémoire et 4,4 
   REQUIRE(lanes > 1);
   CHECK(CudaBackend::lane_count(8 * kGiB, 7 * kGiB) == lanes);
   constexpr std::size_t kMebi = std::size_t{1} << 20;
-  CHECK(CudaBackend::lane_count(15 * kGiB / 2, 4506 * kMebi) == lanes);  // les deux bornes comprises
-  // Journal d'une lecture réelle : 4557 Mio libres sur une 12 Go, un navigateur tenant 4,4 Go.
+  CHECK(CudaBackend::lane_count(15 * kGiB / 2, 4506 * kMebi) == lanes);  // both bounds included
+  // Log of a real playback: 4557 MiB free on a 12 GB card, a browser holding 4.4 GB.
   CHECK(CudaBackend::lane_count(12 * kGiB, 4557 * kMebi) == lanes);
-  CHECK(CudaBackend::lane_count(15 * kGiB / 2 - 1, 7 * kGiB) == 1);  // une 6 Go, ou une 8 Go qui ment
+  CHECK(CudaBackend::lane_count(15 * kGiB / 2 - 1, 7 * kGiB) == 1);  // a 6 GB card, or an 8 GB card that lies
   CHECK(CudaBackend::lane_count(6 * kGiB, 6 * kGiB) == 1);
-  CHECK(CudaBackend::lane_count(16 * kGiB, 4506 * kMebi - 1) == 1);  // un jeu tient déjà la carte
+  CHECK(CudaBackend::lane_count(16 * kGiB, 4506 * kMebi - 1) == 1);  // a game already holds the card
   CHECK(CudaBackend::lane_count(0, 0) == 1);
 }
 
@@ -203,7 +204,7 @@ TEST_CASE("Envois depuis l'hôte : disposition des plans, tailles impaires compr
   check(PixelFormat::P016, {.planes = 2, .row_bytes = {2 * w, 4 * cw, 0}, .rows = {h, ch, 0}});
   check(PixelFormat::Yuv420p, {.planes = 3, .row_bytes = {w, cw, cw}, .rows = {h, ch, ch}});
   check(PixelFormat::Yuv420p10, {.planes = 3, .row_bytes = {2 * w, 2 * cw, 2 * cw}, .rows = {h, ch, ch}});
-  // 4:2:2 : la moitié en largeur seulement ; 4:4:4 : la chroma entière.
+  // 4:2:2: half in width only; 4:4:4: the whole chroma.
   check(PixelFormat::Yuv422p16, {.planes = 3, .row_bytes = {2 * w, 2 * cw, 2 * cw}, .rows = {h, h, h}});
   check(PixelFormat::Yuv444p16, {.planes = 3, .row_bytes = {2 * w, 2 * w, 2 * w}, .rows = {h, h, h}});
   CHECK_FALSE(HostUploads::layout(PixelFormat::Rgba16Unorm, w, h));
@@ -211,7 +212,7 @@ TEST_CASE("Envois depuis l'hôte : disposition des plans, tailles impaires compr
   CHECK_FALSE(HostUploads::layout(PixelFormat::Nv12, w, -1));
 }
 
-// Une image NV12 en mémoire hôte, d'un octet répété.
+// An NV12 image in host memory, of a repeated byte.
 class HostNv12 final : public FrameData {
  public:
   HostNv12(int w, int h, std::byte value)
@@ -267,14 +268,14 @@ TEST_CASE("Envois depuis l'hôte : la même source ingérée deux fois n'est env
     auto sent = uploads.upload(a, *layout, one, timing);
     REQUIRE(sent);
     REQUIRE(uploads.consumed(one));
-    // La même source sur une autre file : les mêmes plans, sans nouvel envoi.
+    // The same source on another queue: the same planes, without a new upload.
     auto again = uploads.upload(a, *layout, other, timing);
     REQUIRE(again);
     REQUIRE(uploads.consumed(other));
     CHECK(again->luma == sent->luma);
     CHECK(again->chroma == sent->chroma);
     CHECK(read_luma(*again) == std::byte{7});
-    // Une autre source, puis la première revenue avec une autre époque (après un seek) : envoyées.
+    // Another source, then the first back with another epoch (after a seek): uploaded.
     auto next = uploads.upload(b, *layout, one, timing);
     REQUIRE(next);
     REQUIRE(uploads.consumed(one));
@@ -317,12 +318,12 @@ TEST_CASE("Minutage GPU : une paire restée ouverte ou finie sur une autre file 
   REQUIRE(cudaStreamCreateWithFlags(&other, cudaStreamNonBlocking) == cudaSuccess);
   {
     GpuTiming timing("essai", {});
-    timing.begin(one);  // étape sortie en erreur : jamais refermée
+    timing.begin(one);  // step exited with an error: never closed
     timing.begin(one);
     timing.end(one);
     timing.begin(one);
-    timing.end(other);  // fin sur une autre voie : abandonnée
-    timing.end(one);    // déjà abandonnée : rien
+    timing.end(other);  // end on another lane: abandoned
+    timing.end(one);    // already abandoned: nothing
     timing.begin(one);
     timing.end(one);
     REQUIRE(cudaDeviceSynchronize() == cudaSuccess);

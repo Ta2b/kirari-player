@@ -1,8 +1,8 @@
-// Les noyaux du SPAN FP16 natif (nets/span/net.h) : 1 Mio de canari 0xA5 après la zone de travail et après
-// la sortie reste intact et la sortie est finie, to_pixel écrit l'anneau au bit près de write_rgba16 et suit
-// DepthToSpace. Paquet synthétique (tests/support/span_fp8_synthetic.h). Puis la parité du réseau entier
-// contre la référence FP16 sur des poids aléatoires fixes. Sans GPU où le lecteur active ce SPAN
-// (sm 7.5, 8.6, 8.7, 8.9 et 12.0) : SKIP.
+// The native FP16 SPAN's kernels (nets/span/net.h): 1 MiB of 0xA5 canary after the work zone and after the
+// output stays intact and the output is finite, to_pixel writes the ring to the bit of write_rgba16 and
+// follows DepthToSpace. Synthetic package (tests/support/span_fp8_synthetic.h). Then the parity of the whole
+// network against the FP16 reference on fixed random weights. Without a GPU on which the player enables this
+// SPAN (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -31,7 +31,7 @@ namespace {
 constexpr std::size_t kCanary = std::size_t{1} << 20;
 constexpr unsigned char kMark = 0xA5;
 
-// Vrai si le premier GPU est une carte où le lecteur active le SPAN FP16 natif
+// True if the first GPU is a card on which the player enables the native FP16 SPAN
 // (SpanFp8Net::supported_fp16_device).
 bool native_fp16_device() {
   int count = 0;
@@ -74,7 +74,7 @@ bool canary_intact(const unsigned char* device) {
   return true;
 }
 
-// Une surface RGBA16 UNORM de width×height, mise à zéro.
+// An RGBA16 UNORM surface of width×height, set to zero.
 struct Surface {
   cudaArray_t array = nullptr;
   cudaSurfaceObject_t object = 0;
@@ -107,8 +107,8 @@ struct Surface {
   }
 };
 
-// to_pixel aux poids et biais variés : sorties négatives, au-delà de 1 et dans [0, 1], pour que les deux
-// bornes de unorm16 servent.
+// to_pixel with varied weights and biases: negative outputs, beyond 1 and within [0, 1], so that both bounds
+// of unorm16 are used.
 void vary_pixel(span_fp8::Package& package) {
   std::uint32_t state = 0x2545F491U;
   const auto next = [&state] {
@@ -169,7 +169,7 @@ TEST_CASE("SPAN FP16 natif : rien n'est lu ni écrit au-delà de la zone de trav
 TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16", "[cuda][span_native]") {
   if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
-  // Surface entière, ou plus petite que la sortie (emplacement rogné : rien au-delà n'est écrit).
+  // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
   const int trim = GENERATE(0, 6);
   INFO(width << "x" << height << ", rognage " << trim);
   span_fp8::Package package = span_fp8::testing::synthetic();
@@ -189,8 +189,8 @@ TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16"
   DeviceBytes out(in_count * 4 * sizeof(__half));
   const int out_w = 2 * width - trim, out_h = 2 * height - trim;
   const Surface fused(out_w, out_h);
-  // La référence est écrite sur la surface entière : write_rgba16 lit la sortie FP16 avec sa largeur complète
-  // (2 × width), puis on ne compare que la partie que l'emplacement rogné reçoit.
+  // The reference is written over the whole surface: write_rgba16 reads the FP16 output with its full width
+  // (2 × width), then only the part the cropped slot receives is compared.
   const Surface reference(2 * width, 2 * height);
   const Surface alone(out_w, out_h);
 
@@ -200,7 +200,7 @@ TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16"
   const WriteParams params{
       .rgb = out.data, .width = 2 * width, .height = 2 * height, .surface = {.object = reference.object}};
   REQUIRE(launch_write_rgba16(params, nullptr) == cudaSuccess);
-  // Sans sortie FP16 : l'anneau seul, même image.
+  // Without an FP16 output: the ring alone, the same image.
   REQUIRE(net->launch_body(nullptr, in.data, error));
   REQUIRE(net->launch_tail(nullptr, nullptr, SpanFp8Ring{{.object = alone.object}, out_w, out_h}, error));
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
@@ -223,16 +223,16 @@ TEST_CASE("l'épilogue de to_pixel écrit l'anneau au bit près de write_rgba16"
   }
   CHECK(differ == 0);
   CHECK(differ_alone == 0);
-  CHECK(low > 0);  // les deux bornes de unorm16 ont servi
+  CHECK(low > 0);  // both bounds of unorm16 were used
   CHECK(high > 0);
 }
 
 TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_native]") {
   if (!native_fp16_device()) SKIP("pas de GPU où le SPAN FP16 natif tourne");
-  // Une seule image : l'ordre des pixels de sortie est celui du DepthToSpace du modèle.
+  // A single image: the order of the output pixels is that of the model's DepthToSpace.
   constexpr int kHeight = 64, kWidth = 96;
   span_fp8::Package package =
-      span_fp8::testing::synthetic(0.0F);  // blocs nuls : la sortie ne dépend que du biais
+      span_fp8::testing::synthetic(0.0F);  // zero blocks: the output only depends on the bias
   vary_pixel(package);
   for (std::uint16_t& bits : package.pixel.weights) bits = 0;
   SpanFp8Status status = SpanFp8Status::Ok;
@@ -250,7 +250,7 @@ TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_nat
   std::vector<__half> host(in_count * 4);
   REQUIRE(cudaMemcpy(host.data(), out.data, host.size() * sizeof(__half), cudaMemcpyDeviceToHost) ==
           cudaSuccess);
-  // Poids nuls : chaque pixel de sortie (c, 4y + bh, 4x + bw) vaut le biais du canal 16c + 4bh + bw.
+  // Zero weights: each output pixel (c, 4y + bh, 4x + bw) equals the bias of channel 16c + 4bh + bw.
   constexpr int kOutW = 2 * kWidth, kOutH = 2 * kHeight;
   std::size_t wrong = 0;
   for (int c = 0; c < 3; ++c)
@@ -266,8 +266,8 @@ TEST_CASE("la sortie FP16 de to_pixel suit DepthToSpace (CRD)", "[cuda][span_nat
   CHECK(wrong == 0);
 }
 
-// Parité par nœud (node_parity.h) : le SPAN FP16 natif, sommes en f16 puis en f32, directes puis Winograd,
-// contre la référence FP16 des convolutions directes, sur des poids aléatoires fixes et une image aléatoire.
+// Per-node parity (node_parity.h): the native FP16 SPAN, sums in f16 then in f32, direct then Winograd,
+// against the FP16 reference of the direct convolutions, on fixed random weights and a random image.
 TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_native][parite]") {
   int device_count = 0;
   cudaDeviceProp props{};
@@ -321,7 +321,7 @@ TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_
   const std::vector<double> want = read(out_ref);
   for (const SpanNativeSums sums : {SpanNativeSums::F16, SpanNativeSums::F32}) {
     for (const SpanWinograd winograd : {SpanWinograd::Off, SpanWinograd::On}) {
-      if (sums == SpanNativeSums::F32 && winograd == SpanWinograd::On) continue;  // Winograd : sommes f16
+      if (sums == SpanNativeSums::F32 && winograd == SpanWinograd::On) continue;  // Winograd: f16 sums
       SpanFp8Weights weights = view(package);
       weights.sums = sums;
       weights.winograd = winograd;
@@ -336,7 +336,7 @@ TEST_CASE("Parité : le SPAN FP16 natif suit la référence FP16", "[cuda][span_
       const std::string node = std::string("span.natif.") + (sums == SpanNativeSums::F32 ? "f32" : "f16") +
                                (winograd == SpanWinograd::On ? ".winograd" : "");
       test::check_node(node, read(out), want,
-                       sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // mesuré 6,9e-8 et 3,6e-6
+                       sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // measured 6.9e-8 and 3.6e-6
     }
   }
 }

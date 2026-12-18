@@ -1,11 +1,11 @@
-// RIFE fusionné par le backend CUDA : l'encodage gardé d'un appel à l'autre (gpu::Engine::next_times_only, un
-// autre instant de la même paire ; next_pair_follows, B reprise comme A à la paire suivante) rend les octets
-// exacts de la chaîne qui encode les deux images à chaque appel. Trois images, deux paires dans deux tampons
-// d'entrée, deux instants par paire ; le parcours trois fois de suite (exécution directe, capture du graphe
-// CUDA, rejeu). Un autre moteur fusionné passé entre deux appels, dans la même zone d'activation, efface
-// l'encodage gardé : l'annonce qui suit encode de nouveau, la sortie reste exacte. Test caché, sur la carte
-// NVIDIA et les modèles du lecteur : kirari_backend_cuda_tests "[.rife_fused]". Un SPAN sur la même voie,
-// lui, n'écrit que sous les tampons gardés (C03-01) : ils servent encore.
+// Fused RIFE through the CUDA backend: the encoding kept from one call to the next
+// (gpu::Engine::next_times_only, another instant of the same pair; next_pair_follows, B taken over as A at
+// the next pair) returns the exact bytes of the chain that encodes both images at each call. Three images,
+// two pairs in two input buffers, two instants per pair; the run three times in a row (direct execution, CUDA
+// graph capture, replay). Another fused engine run between two calls, in the same activation zone, erases the
+// kept encoding: the next announcement encodes again, the output stays exact. Hidden test, on the NVIDIA card
+// and the player's models: kirari_backend_cuda_tests "[.rife_fused]". A SPAN on the same lane, however, only
+// writes below the kept buffers: they still serve.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -49,7 +49,7 @@ std::vector<float> drawing(int h, int w, int shift) {
   return plane;
 }
 
-// Les octets FP16 d'un tenseur, relus sur l'hôte.
+// The FP16 bytes of a tensor, read back on the host.
 std::vector<std::uint16_t> bytes_of(const gpu::Tensor& tensor) {
   std::size_t count = 1;
   for (const auto d : tensor.shape.dims) count *= static_cast<std::size_t>(d);
@@ -91,7 +91,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";
   fs::create_directories(scratch);
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, motion);
-  // L'autre variante, qui partage la zone d'activation de la voie.
+  // The other variant, which shares the lane's activation zone.
   const std::unique_ptr<gpu::Engine> other = fused_engine(backend, onnx, scratch, h, w, !motion);
 
   const gpu::Shape rgb{.dims = {1, 3, h, w}};
@@ -136,8 +136,8 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   };
 
   enum class Say { Nothing, TimesOnly, Follows };
-  // La paire (first, first + 1) dans le tampon buffer à l'instant t ; whole réécrit tout, sinon rife_time
-  // n'écrit que l'instant.
+  // The pair (first, first + 1) in buffer buffer at instant t; whole rewrites everything, otherwise rife_time
+  // only writes the instant.
   const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
     const gpu::Tensor& input = inputs[buffer]->tensor();
     if (whole) {
@@ -163,7 +163,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
       Step{1, 1, 0.5F, true, Say::Follows}, Step{1, 1, 0.25F, false, Say::TimesOnly}};
   std::vector<std::vector<std::uint16_t>> want;
   for (const Step& s : steps) want.push_back(call(s.first, s.buffer, s.t, true, Say::Nothing));
-  CHECK(want[0] != want[1]);                 // l'instant change bien la sortie
+  CHECK(want[0] != want[1]);                 // the instant does change the output
   for (int round = 0; round < 3; ++round) {  // direct, capture, rejeu
     for (std::size_t i = 0; i < steps.size(); ++i) {
       const Step& s = steps[i];
@@ -172,8 +172,8 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     }
   }
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
-  // L'autre moteur fusionné de la zone a sa propre région (SharedActivations::region_offset) : il passe entre
-  // deux appels sans toucher à l'encodage gardé, que l'appel suivant reprend tel quel (encodeur sauté).
+  // The zone's other fused engine has its own region (SharedActivations::region_offset): it runs between two
+  // calls without touching the kept encoding, which the next call takes over as is (encoder skipped).
   const std::array other_in{inputs[0]->tensor()};
   REQUIRE(backend.kernels()->rife_input(images[0]->tensor(), images[1]->tensor(), 0.5F, inputs[0]->tensor()));
   for (const float t : {0.5F, 0.25F}) {
@@ -183,7 +183,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     CHECK(call(1, 1, t, false, Say::TimesOnly) == want[t == 0.5F ? 2 : 3]);
     CHECK(engine->encode_counts().none == before.none + 1);
   }
-  // Un refus oublie l'annonce : l'appel suivant sur le même tampon donne les mêmes octets.
+  // A refusal forgets the announcement: the next call on the same buffer gives the same bytes.
   const std::array refused_in{inputs[1]->tensor()};
   const auto refused = backend.enqueue(*fused, refused_in, {});
   REQUIRE_FALSE(refused);
@@ -191,9 +191,9 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   CHECK(call(1, 1, 0.5F, false, Say::TimesOnly) == want[2]);
 }
 
-// C03-01 : sur une seule voie, SPAN et RIFE partagent la zone d'activation. Un SPAN passé entre deux appels
-// n'écrit que sous les tampons de RIFE : l'encodage gardé sert encore (compté par le moteur), et les octets
-// restent ceux de la chaîne qui encode tout.
+// On a single lane, SPAN and RIFE share the activation zone. A SPAN run between two calls only writes below
+// RIFE's buffers: the kept encoding still serves (counted by the engine), and the bytes stay those of the
+// chain that encodes everything.
 void kept_encoding_survives_span(const std::string& file) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   const fs::path span_model(KIRARI_SPAN_MODEL);
@@ -204,7 +204,7 @@ void kept_encoding_survives_span(const std::string& file) {
   REQUIRE(loaded.backend != nullptr);
   REQUIRE(loaded.backend->capabilities().rife_fused);
   gpu::Backend& backend = *loaded.backend;
-  backend.use_lane(gpu::Lane::Upscale);  // tout sur la voie Upscale : une seule zone, comme --one-lane
+  backend.use_lane(gpu::Lane::Upscale);  // everything on the Upscale lane: a single zone, like --one-lane
   constexpr int h = 384;
   constexpr int w = 640;
   const fs::path scratch = kirari::test::scratch_root() / "kirari-rife-fused-encode-test";
@@ -212,8 +212,8 @@ void kept_encoding_survives_span(const std::string& file) {
   const std::unique_ptr<gpu::Engine> fused = fused_engine(backend, onnx, scratch, h, w, false);
   const auto span_sha = onnx::sha256_file(span_model);
   REQUIRE(span_sha);
-  // Le backend CUDA refuse un ONNX ordinaire (ADR 0018) : le SPAN passe par le paquet FP16 natif que le
-  // lecteur tire du modèle (span_variants.cpp), comme backend_motion_test.cpp.
+  // The CUDA backend refuses an ordinary ONNX: SPAN goes through the native FP16 package the player draws
+  // from the model (span_variants.cpp), like backend_motion_test.cpp.
   auto package = gpu::span_fp8::package_from_onnx_file(span_model);
   REQUIRE(package);
   package->fp16 = true;
@@ -260,17 +260,17 @@ void kept_encoding_survives_span(const std::string& file) {
     REQUIRE(backend.enqueue(*fused, ins, outs));
     return bytes_of((*output)->tensor());
   };
-  // Le SPAN d'abord : ses activations déclarées, les tampons de RIFE montent au-dessus.
+  // SPAN first: its activations declared, RIFE's buffers go up above them.
   run_span();
   const auto want = call(0.75F, false);
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
   for (int round = 0; round < 3; ++round) {  // direct, capture, rejeu
     INFO("tour " << round);
     static_cast<void>(call(0.25F, false));
-    run_span();  // l'image source agrandie, entre deux instants de la même paire
+    run_span();  // the enlarged source image, between two instants of the same pair
     const auto before = engine->encode_counts();
     CHECK(call(0.75F, true) == want);
-    CHECK(engine->encode_counts().none == before.none + 1);  // l'encodeur sauté malgré le SPAN
+    CHECK(engine->encode_counts().none == before.none + 1);  // the encoder skipped despite SPAN
   }
 }
 
@@ -294,10 +294,9 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
   }
 }
 
-// Le réglage du RIFE natif choisit la forme de chaque couche au chronomètre ; il ne doit choisir que la
-// vitesse, jamais l'image (ADR 0017). Deux réglages complets sur les mêmes moteurs (le second
-// dossier les reprend du premier, sans les verdicts) rendent les mêmes octets. Test caché, sur la carte
-// NVIDIA et les modèles du lecteur.
+// The native RIFE's tuning chooses each layer's shape by timing; it must only choose the speed, never the
+// image. Two complete tunings on the same engines (the second folder takes them over from the first, without
+// the verdicts) give the same bytes. Hidden test, on the NVIDIA card and the player's models.
 TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
           "[.][backend_cuda][cuda][rife_fused][parite]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
@@ -310,7 +309,7 @@ TEST_CASE("RIFE natif : deux réglages complets rendent les mêmes octets",
     const fs::path dir = kirari::test::scratch_root() / ("kirari-rife-reglage-" + std::to_string(run));
     fs::remove_all(dir);
     if (run > 0) {
-      // Les moteurs du premier passage, sans ses verdicts du RIFE natif : seul le réglage se refait.
+      // The engines of the first pass, without its native RIFE verdicts: only the tuning is redone.
       fs::copy(kirari::test::scratch_root() / "kirari-rife-reglage-0", dir, fs::copy_options::recursive);
       for (const auto& entry : fs::directory_iterator(dir))
         if (entry.path().filename().string().starts_with("rife-natif-")) fs::remove(entry.path());

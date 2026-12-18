@@ -1,5 +1,5 @@
-// Export par puits CUDA du backend CUDA : write_yuv contre ref::rgb_to_yuv, aux formats, tramages
-// et sitings de l'export, sur une image dont la taille n'est pas un multiple des blocs.
+// Export through the CUDA sink of the CUDA backend: write_yuv against ref::rgb_to_yuv, at the export's
+// formats, ditherings and sitings, on an image whose size is not a multiple of the blocks.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -27,7 +27,7 @@ using kernels::Dither;
 using kernels::Format;
 using kernels::Siting;
 
-// Des plans d'appareil au pas d'une image du pool, rendus à la fin du test.
+// Device planes at the pitch of a pool image, returned at the end of the test.
 struct DevicePlanes {
   void* luma = nullptr;
   void* chroma = nullptr;
@@ -47,7 +47,7 @@ struct DevicePlanes {
   DevicePlanes& operator=(const DevicePlanes&) = delete;
 };
 
-// Les échantillons d'un plan relu, un par élément (8 ou 16 bits).
+// The samples of a read-back plane, one per element (8 or 16 bits).
 std::vector<std::uint16_t> read_plane(const void* plane, std::size_t pitch, int samples, int rows,
                                       std::size_t sample) {
   std::vector<std::uint8_t> bytes(static_cast<std::size_t>(samples) * sample *
@@ -79,9 +79,9 @@ TEST_CASE("Backend CUDA : sortie YUV de l'export contre la référence", "[backe
   const Dither dither = GENERATE(Dither::None, Dither::Bayer8);
   const Siting siting = GENERATE(Siting::Left, Siting::TopLeft);
   const kernels::Range range = GENERATE(kernels::Range::Limited, kernels::Range::Full);
-  constexpr int w = 70;  // ni 32 ni 64 : des blocs incomplets
+  constexpr int w = 70;  // neither 32 nor 64: incomplete blocks
   constexpr int h = 38;
-  // Dégradés, aplats et un peu hors gamut, arrondis en FP16 comme le tenseur.
+  // Gradients, flat areas and a little out of gamut, rounded to FP16 like the tensor.
   kernels::RgbImage image(w, h);
   std::vector<float> planar(static_cast<std::size_t>(3 * w * h));
   for (int c = 0; c < 3; ++c) {
@@ -145,7 +145,7 @@ TEST_CASE("Backend CUDA : sortie YUV de l'export contre la référence", "[backe
     }
   }
   CHECK(worst <= kernels::tolerance::kCode);
-  CHECK(differ * 100 <= luma.size());  // les écarts restent des égalités basculées par la FMA
+  CHECK(differ * 100 <= luma.size());  // the differences stay ties tipped over by the FMA
 }
 
 TEST_CASE("Backend CUDA : write_yuv refuse une cible hors contrat", "[backend_cuda][cuda][export]") {
@@ -175,7 +175,7 @@ TEST_CASE("Backend CUDA : write_yuv refuse une cible hors contrat", "[backend_cu
   silent.done = nullptr;
   CHECK(ops.write_yuv((*rgb)->tensor(), silent).error().code == RefusalCode::FieldOutOfRange);
   gpu::YuvTarget narrow = good;
-  narrow.luma_pitch = 8;  // 8 échantillons de 16 bits n'y tiennent pas
+  narrow.luma_pitch = 8;  // 8 16-bit samples do not fit there
   CHECK(ops.write_yuv((*rgb)->tensor(), narrow).error().code == RefusalCode::ShapeInvalid);
   REQUIRE(ops.write_yuv((*rgb)->tensor(), good));
   CHECK(wait_done(done, 1));
@@ -183,7 +183,7 @@ TEST_CASE("Backend CUDA : write_yuv refuse une cible hors contrat", "[backend_cu
 
 TEST_CASE("Backend CUDA : signaux de l'export écrits par le GPU dans une page enregistrée",
           "[backend_cuda][cuda][export]") {
-  // Étape 11.5 : cuStreamWriteValue64 au lieu du rappel hôte ; un signal hors du bloc garde le rappel.
+  // cuStreamWriteValue64 instead of the host callback; a signal outside the block keeps the callback.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

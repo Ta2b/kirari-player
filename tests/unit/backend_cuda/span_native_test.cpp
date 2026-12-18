@@ -1,6 +1,6 @@
-// Le SPAN FP16 natif (docs/engines.md) dans le backend CUDA, par son paquet « .span8 » : refus nommés d'un
-// paquet inutilisable (sans passer par les noyaux), même image rejouée par graphe qu'en lancement direct, et
-// tuiles qui bougent reprises avec un nouveau fond.
+// The native FP16 SPAN (docs/engines.md) in the CUDA backend, through its ".span8" package: named refusals of
+// an unusable package (without going through the kernels), the same image replayed by graph as in direct
+// launch, and moving tiles taken over with a new background.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -55,7 +55,7 @@ gpu::ShapeSet fixed(int h, int w) {
   return {.min = shape, .opt = shape, .max = shape};
 }
 
-// Une image qui ressemble à du dessin : aplats, aplat dégradé, traits nets et un peu de grain.
+// An image that looks like a drawing: flat areas, a gradient flat area, sharp lines and a little grain.
 std::vector<float> drawing(int h, int w) {
   std::vector<float> plane(static_cast<std::size_t>(3 * h * w));
   for (int c = 0; c < 3; ++c) {
@@ -63,7 +63,7 @@ std::vector<float> drawing(int h, int w) {
       for (int x = 0; x < w; ++x) {
         float v = 0.25F + 0.1F * static_cast<float>(c);
         if (x > w / 3 && x < 2 * w / 3 && y > h / 4) v = 0.7F - 0.1F * static_cast<float>(c);
-        if (y > h / 2) v += 0.25F * static_cast<float>(x) / static_cast<float>(w);  // dégradé
+        if (y > h / 2) v += 0.25F * static_cast<float>(x) / static_cast<float>(w);  // gradient
         if ((x + 2 * y) % 97 < 2) v = 0.05F;                                        // traits
         v += 0.004F * static_cast<float>((x * 7 + y * 13 + c * 5) % 5);             // grain
         plane[static_cast<std::size_t>((c * h + y) * w + x)] = std::clamp(v, 0.F, 1.F);
@@ -89,7 +89,7 @@ TEST_CASE("Backend CUDA : un paquet SPAN inutilisable est refusé par son nom, s
   write_bytes(good, gpu::span_fp8::serialize(package));
   const bool supported = loaded.backend->capabilities().span_fp16_cutlass;
 
-  // Un fichier absent, tronqué ou abîmé : jamais une construction réussie.
+  // A missing, truncated or damaged file: never a successful build.
   CHECK_FALSE(loaded.backend->build(spec_of(scratch.root / "absent-fp16-0123456789abcdef.span8"),
                                     fixed(1088, 1920), progress));
   std::vector<std::byte> bytes = gpu::span_fp8::serialize(package);
@@ -98,22 +98,22 @@ TEST_CASE("Backend CUDA : un paquet SPAN inutilisable est refusé par son nom, s
   write_bytes(truncated, bytes);
   CHECK_FALSE(loaded.backend->build(spec_of(truncated), fixed(1088, 1920), progress));
 
-  // Une taille que les noyaux ne prennent pas (541x960 : hauteur impaire, le dégroupage 2x2 l'exige paire ;
-  // depuis l'étape 3.1 toute taille paire passe, 540x960 comprise) ; une forme libre.
+  // A size the kernels do not take (541x960: odd height, the 2x2 unshuffle requires it even; any even size
+  // passes, 540x960 included); a free shape.
   const auto odd = loaded.backend->build(spec_of(good), fixed(541, 960), progress);
   REQUIRE_FALSE(odd);
   CHECK(odd.error().code == RefusalCode::FormatUnsupported);
   const gpu::Shape low{.dims = {1, 3, 544, 960}}, high{.dims = {1, 3, 1088, 1920}};
   CHECK_FALSE(loaded.backend->build(spec_of(good), {.min = low, .opt = low, .max = high}, progress));
 
-  // Un ancien paquet FP8 (sans le drapeau fp16) : refusé, plus aucun noyau ne le calcule.
+  // An old FP8 package (without the fp16 flag): refused, no kernel computes it any more.
   const fs::path fp8 = scratch.root / "ancien-fp8c-0123456789abcdef.span8";
   write_bytes(fp8, gpu::span_fp8::serialize(gpu::span_fp8::testing::synthetic()));
   const auto old = loaded.backend->build(spec_of(fp8), fixed(1088, 1920), progress);
   REQUIRE_FALSE(old);
   CHECK(old.error().code == RefusalCode::FormatUnsupported);
 
-  // Une taille prise : construit si le GPU prend le SPAN FP16 natif, refus nommé sinon.
+  // A taken size: built if the GPU takes the native FP16 SPAN, named refusal otherwise.
   const auto built = loaded.backend->build(spec_of(good), fixed(1088, 1920), progress);
   CHECK(built.has_value() == supported);
   if (!built) {
@@ -124,7 +124,7 @@ TEST_CASE("Backend CUDA : un paquet SPAN inutilisable est refusé par son nom, s
 
 TEST_CASE("Backend CUDA : le SPAN natif rejoué par graphe rend la même image que le lancement direct",
           "[backend_cuda][cuda][span_native]") {
-  // Étape 3.3 : premier lancement direct, deuxième capturé puis rejoué, troisième rejoué ; octet pour octet.
+  // First launch direct, second captured then replayed, third replayed; byte for byte.
   if (!has_cuda()) SKIP("pas de GPU NVIDIA");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);

@@ -1,8 +1,8 @@
-// Bibliothèque de warp CUDA (warp.h, lot E) : un seul test, le warp générique contre une référence CPU en
-// double, sur les cas que ses clients prendront. Un flot tensoriel grossier (grille 4, rangé par point, un
-// canal de départ décalé) avec confiance, image de repli, sortie de la confiance, réduction 4 et sortie par
-// pixel ; puis un flot affine (caméra) en Catmull-Rom dans une fenêtre, sortie en plans. La colle de RIFE,
-// spécialisée sur les mêmes briques, a son test (rife_fused_test.cpp).
+// CUDA warp library (warp.h): a single test, the generic warp against a CPU reference in double, on the cases
+// its clients will take. A coarse tensor flow (grid of 4, stored per point, an offset first channel) with
+// confidence, fallback image, confidence output, reduction of 4 and per-pixel output; then an affine flow
+// (camera) in Catmull-Rom within a window, output in planes. RIFE's glue, specialized on the same building
+// blocks, has its own test (rife_fused_test.cpp).
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -44,7 +44,7 @@ struct Buffer {
   std::size_t count = 0;
 };
 
-// Valeurs lisses (un dessin) plus du bruit, arrondies en FP16 comme le GPU les lira.
+// Smooth values (a drawing) plus noise, rounded to FP16 as the GPU will read them.
 std::vector<double> field(std::size_t n, double amplitude, std::mt19937& rng) {
   std::uniform_real_distribution<double> noise(-0.05, 0.05);
   std::vector<double> v(n);
@@ -65,7 +65,7 @@ struct Grid {
                ? (*data)[static_cast<std::size_t>(channel + c) * static_cast<std::size_t>(h * w) + point]
                : (*data)[point * static_cast<std::size_t>(pitch) + static_cast<std::size_t>(channel + c)];
   }
-  // Agrandissement bilinéaire demi-pixel d'un facteur s au point pleine résolution (px, py).
+  // Half-pixel bilinear enlargement by a factor s at the full-resolution point (px, py).
   double enlarged(int c, int px, int py, int s) const {
     const double sx = std::clamp((px + 0.5) / s - 0.5, 0.0, static_cast<double>(w - 1));
     const double sy = std::clamp((py + 0.5) / s - 0.5, 0.0, static_cast<double>(h - 1));
@@ -88,7 +88,7 @@ double cubic_weight(double t, int i) {
   return w[i];
 }
 
-// La référence de launch_warp_planes, en double.
+// The reference of launch_warp_planes, in double.
 std::vector<double> reference(const WarpPlanesParams& p, const std::vector<double>& image,
                               const std::vector<double>* flow, const std::vector<double>* confidence,
                               const std::vector<double>* fallback, std::vector<double>& conf_out) {
@@ -105,7 +105,7 @@ std::vector<double> reference(const WarpPlanesParams& p, const std::vector<doubl
   const auto pixel = [&](int c, int y, int x) {
     return image[static_cast<std::size_t>(c) * plane + static_cast<std::size_t>(y * p.width + x)];
   };
-  // Par pixel, out_pitch canaux par sortie (ceux au-delà de channels restent à zéro), sinon channels plans.
+  // Per pixel, out_pitch channels per output (those beyond channels stay zero), otherwise channels planes.
   const int per_pixel = p.out_pitch == 0 ? p.channels : p.out_pitch;
   std::vector<double> out(static_cast<std::size_t>(per_pixel * oh * ow));
   conf_out.assign(static_cast<std::size_t>(oh * ow), 0.0);
@@ -136,9 +136,9 @@ std::vector<double> reference(const WarpPlanesParams& p, const std::vector<doubl
         const int y0 = static_cast<int>(iy);
         const double fx = ix - x0;
         const double fy = iy - y0;
-        // Catmull-Rom borné aux 2 × 2 points centraux n'est pas continu quand la position franchit un entier
-        // (les points centraux changent) : là, l'arrondi FP32 du GPU peut tomber de l'autre côté. Ces points
-        // ne se comparent pas (NaN, sautés par worst_error).
+        // Catmull-Rom clamped to the 2 × 2 central points is not continuous when the position crosses an
+        // integer (the central points change): there, the GPU's FP32 rounding may fall on the other side.
+        // These points are not compared (NaN, skipped by worst_error).
         const auto near_integer = [](double f) { return f < 1e-3 || f > 1.0 - 1e-3; };
         const bool undecided = p.cubic != 0 && (near_integer(fx) || near_integer(fy));
         for (int c = 0; c < p.channels; ++c) {
@@ -197,10 +197,10 @@ TEST_CASE("Bibliothèque de warp : flot grossier avec confiance, puis caméra en
   Buffer image_gpu(image);
   Buffer still_gpu(still);
 
-  // Flot en grille 4 rangé par point (pas 4, dx et dy aux canaux 1 et 2), en pixels de la grille : gain 4.
+  // Flow on a grid of 4 stored per point (stride 4, dx and dy at channels 1 and 2), in grid pixels: gain 4.
   constexpr int kS = 4;
   std::vector<double> flow = field(static_cast<std::size_t>((kH / kS) * (kW / kS) * 4), 3.0, rng);
-  for (double& f : flow)  // centré, puis arrondi en FP16 comme le GPU le lira
+  for (double& f : flow)  // centred, then rounded to FP16 as the GPU will read it
     f = kernels::ref::half_to_float(kernels::ref::float_to_half(static_cast<float>(f - 1.5)));
   const std::vector<double> confidence = field(static_cast<std::size_t>((kH / kS) * (kW / kS)), 1.2, rng);
   Buffer flow_gpu(flow);
@@ -231,11 +231,11 @@ TEST_CASE("Bibliothèque de warp : flot grossier avec confiance, puis caméra en
   std::vector<double> want = reference(p, image, &flow, &confidence, &still, conf_want);
   std::vector<double> got = out_gpu.read();
   for (std::size_t i = 0; i < got.size(); ++i)
-    if (i % kPitch >= kC) got[i] = 0.0;  // canaux de remplissage, non écrits
+    if (i % kPitch >= kC) got[i] = 0.0;  // padding channels, not written
   CHECK(worst_error(got, want) < 2e-3);
   CHECK(worst_error(conf_gpu.read(), conf_want) < 2e-3);
 
-  // Caméra : translation, zoom et rotation légers, Catmull-Rom borné à une fenêtre, sortie en plans.
+  // Camera: slight translation, zoom and rotation, Catmull-Rom clamped to a window, output in planes.
   Buffer plain_gpu(std::vector<double>(static_cast<std::size_t>(kC * kH * kW), 0.0));
   WarpPlanesParams camera{.image = image_gpu.ptr,
                           .channels = kC,
@@ -252,7 +252,7 @@ TEST_CASE("Bibliothèque de warp : flot grossier avec confiance, puis caméra en
   want = reference(camera, image, nullptr, nullptr, nullptr, conf_want);
   CHECK(worst_error(plain_gpu.read(), want) < 2e-3);
 
-  // Refus : trop de canaux, réduction impaire.
+  // Refusals: too many channels, odd reduction.
   camera.channels = 17;
   CHECK(gpu::cuda::launch_warp_planes(camera, nullptr) == cudaErrorInvalidValue);
   camera.channels = kC;

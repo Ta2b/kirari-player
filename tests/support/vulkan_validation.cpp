@@ -24,8 +24,8 @@ std::string current_test() {
   return Catch::getResultCapture().getCurrentTestName();
 }
 
-// Une variable d'environnement, vide si absente. Sous Windows, _dupenv_s : la CRT déprécie getenv
-// (C4996), une erreur avec /WX.
+// An environment variable, empty if absent. Under Windows, _dupenv_s: the CRT deprecates getenv (C4996), an
+// error with /WX.
 std::string env_value(const char* name) {
 #ifdef _WIN32
   char* value = nullptr;
@@ -43,7 +43,7 @@ std::string env_value(const char* name) {
 }  // namespace
 
 ValidationMode validation_mode() {
-  // Les tests lisent l'environnement ; src/ jamais (tools/ci/check-no-getenv.sh).
+  // The tests read the environment; src/ never does (tools/ci/check-no-getenv.sh).
   const std::string text = env_value("KIRARI_TEST_VULKAN_VALIDATION");
   if (text == "off" || text == "0") return ValidationMode::Off;
   if (text == "require") return ValidationMode::Require;

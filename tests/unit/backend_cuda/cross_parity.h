@@ -1,15 +1,14 @@
-// La parité croisée des réseaux (décision Q2 de l'audit) : chaque réseau d'interpolation et de stabilisation
-// passe de bout en bout dans le backend CUDA et dans le backend Vulkan en mode référence
-// (gpu::kReferenceKernels : le direct de chaque couche, sommes en float), sur le même modèle ONNX et les
-// mêmes images, par l'interface publique que le lecteur emploie (gpu::Backend, gpu::KernelOps), les deux
-// modules chargés par dlopen. Les sorties se jugent comme le verdict des noyaux natifs
-// (app/play/engines/kernel_verdict.h) : PSNR sur toute l'image et pire tuile 64 × 64, au seuil global plus
-// strict de la parité. Le verdict du lecteur ne voit que SPAN ; ces tests voient RIFE, DistilDRBA,
-// TemporalFix et GMFSS.
+// The cross parity of the networks: each interpolation and stabilization network runs end to end in the CUDA
+// backend and in the Vulkan backend in reference mode (gpu::kReferenceKernels: each layer's direct kernel,
+// float sums), on the same ONNX model and the same images, through the public interface the player uses
+// (gpu::Backend, gpu::KernelOps), both modules loaded by dlopen. The outputs are judged like the native
+// kernels' verdict (app/play/engines/kernel_verdict.h): PSNR over the whole image and worst 64 × 64 tile, at
+// the stricter global threshold of the parity. The player's verdict only sees SPAN; these tests see RIFE,
+// DistilDRBA, TemporalFix and GMFSS.
 //
-// Chaque jugement écrit une ligne dans le rapport KIRARI_PARITE_REPORT (node_parity.h), aux colonnes
-// rangées comme celles des nœuds : réseau, PSNR (dB), seuil (dB), écart absolu maximal, pixels, PSNR de la
-// pire tuile (dB).
+// Each judgement writes a row in the KIRARI_PARITE_REPORT report (node_parity.h), with columns ordered like
+// the nodes': network, PSNR (dB), threshold (dB), maximum absolute difference, pixels, PSNR of the worst tile
+// (dB).
 #pragma once
 
 #include <cstdint>
@@ -23,47 +22,47 @@
 
 namespace kirari::test::cross {
 
-// Au-dessus du verdict du lecteur (30 dB) : deux calculs du même réseau en FP16 doivent rester bien plus
-// proches qu'un noyau faux (déduit, à mesurer sur la carte).
+// Above the player's verdict (30 dB): two computations of the same network in FP16 must stay much closer than
+// a wrong kernel (deduced, to be measured on the card).
 inline constexpr double kMinDb = 40.0;
 inline constexpr double kTileMinDb = 25.0;
 
-// La taille de travail des mesures, remplie en 640 × 384 (multiple de 64 comme de 128) : la fenêtre de RIFE
-// y a un bord, que le recadrage retire comme en lecture.
+// The work size of the measurements, padded to 640 × 384 (a multiple of 64 as of 128): RIFE's window has a
+// border there, which the cropping removes as in playback.
 inline constexpr int kWidth = 640;
 inline constexpr int kHeight = 360;
 
-// Vulkan : le backend Vulkan tel que le lecteur l'ouvre (le banc croisé, cross_bench_test.cpp).
+// Vulkan: the Vulkan backend as the player opens it (the cross bench, cross_bench_test.cpp).
 enum class Side : std::uint8_t { VulkanReference, Cuda, Vulkan };
 
-// Ce qui manque pour mesurer (le GPU NVIDIA, le module Vulkan) ; vide : tout est là.
+// What is missing to measure (the NVIDIA GPU, the Vulkan module); empty: everything is there.
 std::string missing_backends();
 
-// Le backend d'un côté, tel que le lecteur l'ouvre ; trials : les bits d'essai (BackendInit::trials) des
-// côtés CUDA et Vulkan, sans effet sur la référence.
+// The backend of one side, as the player opens it; trials: the trial bits (BackendInit::trials) of the CUDA
+// and Vulkan sides, without effect on the reference.
 std::unique_ptr<Loaded> open_side(Side side, std::uint32_t trials = 0);
 
-// Le dossier des modèles dérivés (manifestes et morceaux), commun aux deux côtés.
+// The folder of the derived models (manifests and pieces), shared by both sides.
 std::filesystem::path derived_dir();
 
-// Construit puis charge model à la forme fixe shape, ses activations sur lane comme prepare_engine.
+// Builds then loads model at the fixed shape shape, its activations on lane like prepare_engine.
 std::unique_ptr<gpu::Engine> build_engine(gpu::Backend& backend, const std::filesystem::path& model,
                                           const gpu::Shape& shape, gpu::Lane lane);
 
-// Un tenseur F16 1 × channels × height × width.
+// An F16 tensor 1 × channels × height × width.
 std::unique_ptr<gpu::TensorBuffer> alloc(gpu::Backend& backend, int channels, int width, int height);
 
-// Les octets d'une image RGB envoyés dans un tenseur 1 × 3 × h × w, puis relus après tout le travail enfilé
-// sur chaque voie (KernelOps::write_tensor, read_tensor : le même chemin sur les deux backends).
+// The bytes of an RGB image uploaded into a 1 × 3 × h × w tensor, then read back after all the work queued on
+// each lane (KernelOps::write_tensor, read_tensor: the same path on both backends).
 void put(gpu::Backend& backend, const gpu::Tensor& tensor, const kernels::RgbImage& image);
 kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor);
 
-// L'image index d'une courte scène d'anime : le fond de verdict_image qui glisse, une forme cernée qui le
-// traverse en sens inverse (deux mouvements, des occlusions, des traits fins).
+// Image index of a short anime scene: verdict_image's background sliding, a ringed shape crossing it in the
+// opposite direction (two motions, occlusions, thin lines).
 kernels::RgbImage scene_frame(int index, int width = kWidth, int height = kHeight);
 
-// La sortie CUDA contre la référence Vulkan : PSNR global (crête 1,0) au moins kMinDb et pire tuile au moins
-// kTileMinDb ; la ligne du rapport s'écrit dans tous les cas.
+// The CUDA output against the Vulkan reference: global PSNR (peak 1.0) at least kMinDb and worst tile at
+// least kTileMinDb; the report row is written in every case.
 void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda);
 
 }  // namespace kirari::test::cross
