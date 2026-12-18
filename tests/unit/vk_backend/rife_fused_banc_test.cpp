@@ -1,10 +1,10 @@
-// Banc caché du RIFE fusionné (4.25 et 4.22 lite) à la taille de la lecture (1920 × 1088) : le temps d'une
-// image en régime établi, encodeur compris une fois sur trois (facteur 3 : la paire qui suit garde l'encodage
-// de B), puis sans encodeur, et le profil des dispatchs des réseaux au journal. L'écart entre l'image entière
-// et la somme des réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions. L'image, ou
-// la variante mouvement (le flot et le masque), celle de la lecture quand le warp suit SPAN. Le second
-// banc prend deux tailles que les tables ne relèvent pas (1280 × 768, 3840 × 2176) : les choix déduits y
-// servent.
+// Hidden bench of fused RIFE (4.25 and 4.22 lite) at playback size (1920 × 1088): the time of a frame in
+// steady state, encoder included one time in three (factor 3: the following pair keeps B's encoding), then
+// without the encoder, and the dispatch profile of the networks in the log. The difference between the whole
+// frame and the sum of the networks is what the glue kernels and the gaps between submissions cost. The
+// image, or the motion variant (the flow and the mask), the playback one when the warp follows SPAN. The
+// second bench takes two sizes that the tables do not record (1280 × 768, 3840 × 2176): the deduced choices
+// serve there.
 //   kirari_vk_backend_tests "[.rife_fused_banc]"
 //   kirari_vk_backend_tests "[.rife_fused_banc_tailles]"
 #include <array>
@@ -31,8 +31,8 @@ namespace {
 namespace fs = std::filesystem;
 constexpr int kFrames = 120;
 
-// Le temps d'une image de name à width × height, comme la lecture : le choix des tables ou le choix déduit,
-// sans mesure ; le profil sur demande ; avec ou sans matrices coopératives (--vk-no-matrix).
+// The time of a frame of name at width × height, like playback: the tables' choice or the deduced choice,
+// without measurement; the profile on request; with or without cooperative matrices (--vk-no-matrix).
 void bench(const std::string& name, int width, int height, bool matrices, bool profile,
            onnx::RifeFusedOutput output = onnx::RifeFusedOutput::Image) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / (name + ".onnx");
@@ -74,7 +74,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
   std::vector<Tensor> outs{out->tensor()};
   if (motion) outs.push_back(mask->tensor());
 
-  // Une image : nouvelle paire tous les trois appels (encodeur de B seul), sinon l'instant seul.
+  // One frame: a new pair every three calls (B's encoder alone), otherwise the instant alone.
   const auto frame = [&](int i, bool encode) {
     const Tensor& input = inputs[static_cast<std::size_t>((i / 3) % 2)]->tensor();
     const float t = 0.25F * static_cast<float>(1 + i % 3);
@@ -89,7 +89,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
     REQUIRE(backend->enqueue(*fused, ins, outs));
   };
   const auto timed = [&](bool encode) {
-    // La lecture d'un tenseur attend tout ce que les files du backend ont reçu.
+    // Reading a tensor waits for everything the backend's queues have received.
     const auto drain = [&] { (void)read_tensor(*backend, out->tensor(), 2); };
     for (int i = 0; i < 12; ++i) frame(i, encode);
     drain();
@@ -106,7 +106,7 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
       "{:.3f} ms sans encodeur ==\n",
       name, width, height, motion ? ", mouvement" : "", matrices ? "" : ", sans matrices",
       profile ? ", profil des dispatchs" : "", with_encoder, without_encoder);
-  loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
+  loaded->reset();  // the networks' profile is written to the log when they unload
 }
 
 }  // namespace

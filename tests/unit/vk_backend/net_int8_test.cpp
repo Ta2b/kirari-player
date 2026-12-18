@@ -1,8 +1,7 @@
-// Graphes INT8 (paires Q/DQ INT8 fusionnées, lower/onnx_int8.h) sous le moteur de réseaux : le noyau direct
-// en float arrondit à la grille INT8 comme l'interpréteur ; la variante coopmat_int8
-// (net_conv_coopmat_int8.glsl) est proposée là où le pilote annonce des tuiles s8 → s32, abaissée avec ses
-// entiers et ses échelles, et, sur un appareil qui les a, rend ce que rend le noyau direct sur la même entrée
-// float16.
+// INT8 graphs (fused INT8 Q/DQ pairs, lower/onnx_int8.h) under the network engine: the direct float kernel
+// rounds to the INT8 grid like the interpreter; the coopmat_int8 variant (net_conv_coopmat_int8.glsl) is
+// offered where the driver advertises s8 → s32 tiles, lowered with its integers and scales, and, on a device
+// that has them, gives what the direct kernel gives on the same float16 input.
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -42,7 +41,7 @@ kirari::lower::Graph build(const ModelBuilder& model) {
   return graph;
 }
 
-// Des poids sur la grille INT8 d'une échelle par canal de sortie (amax / 127), en float16 si half.
+// Weights on the INT8 grid with one scale per output channel (amax / 127), in float16 if half.
 std::vector<float> int8_weights(const std::vector<std::int64_t>& dims, std::size_t seed, bool half) {
   std::size_t count = 1;
   for (const std::int64_t d : dims) count *= static_cast<std::size_t>(d);
@@ -60,8 +59,8 @@ std::vector<float> int8_weights(const std::vector<std::int64_t>& dims, std::size
   return w;
 }
 
-// Conv 3 × 3 + Relu, puis FakeQuantInt8 et Conv 3 × 3 aux poids INT8 : la seconde lit, en Nhwc16, son entrée
-// arrondie à la grille INT8 (ConvAttrs::in_quant, quant_grid Int8).
+// 3 × 3 Conv + Relu, then FakeQuantInt8 and 3 × 3 Conv with INT8 weights: the second reads, in Nhwc16, its
+// input rounded to the INT8 grid (ConvAttrs::in_quant, quant_grid Int8).
 ModelBuilder int8_chain(bool half, std::int64_t channels) {
   ModelBuilder m;
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -85,7 +84,7 @@ ModelBuilder int8_chain(bool half, std::int64_t channels) {
   return m;
 }
 
-// L'indice de la Conv quantifiée du graphe.
+// The index of the graph's quantized Conv.
 std::size_t quantized_conv(const kirari::lower::Graph& graph) {
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&graph.nodes[k].attrs);
@@ -118,7 +117,7 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
   m.node("Conv", {"t1q", "w2"}, {"t2"});
   m.node("Add", {"t2", "t1q"}, {"sum"});
   m.node("Relu", {"sum"}, {"r"});
-  m.node("FakeQuantInt8", {"r", "s3"}, {"y"});  // lu par la sortie du graphe : un nœud à part
+  m.node("FakeQuantInt8", {"r", "s3"}, {"y"});  // read by the graph's output: a separate node
   m.output("y");
   const kirari::lower::Graph graph = build(m);
   std::size_t quantized = 0;
@@ -134,7 +133,7 @@ TEST_CASE("Réseau : FakeQuantInt8 seul et Conv arrondie en INT8, noyau direct c
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
   check_graph(rig, graph, inputs, kFp32, defaults);
-  // Chaque variante de chaque Conv, les autres gardant la leur.
+  // Each variant of each Conv, the others keeping theirs.
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto options = require_value(vk::net::candidates(graph, k, rig.target));
     for (std::size_t c = 1; c < options.size(); ++c) {
@@ -152,7 +151,7 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
   const kirari::lower::Graph graph = build(int8_chain(true, 16));
   const std::size_t conv = quantized_conv(graph);
   const auto& attrs = std::get<kirari::lower::ConvAttrs>(graph.nodes[conv].attrs);
-  const float in_scale = kirari::kernels::ref::round_to_half(kInScale);  // l'échelle du modèle float16
+  const float in_scale = kirari::kernels::ref::round_to_half(kInScale);  // the float16 model's scale
   REQUIRE(attrs.in_quant == in_scale);
   vk::net::Target target = rig.target;
   target.f16_storage = true;
@@ -161,11 +160,11 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
   target.matrix_i8 = false;
   auto options = require_value(vk::net::candidates(graph, conv, target));
   CHECK_FALSE(has_variant(options, "coopmat_int8"));
-  CHECK_FALSE(has_variant(options, "coopmat"));  // une Conv quantifiée ne passe pas par les tuiles float16
+  CHECK_FALSE(has_variant(options, "coopmat"));  // a quantized Conv does not go through the float16 tiles
   target.matrix_i8 = true;
   options = require_value(vk::net::candidates(graph, conv, target));
   REQUIRE(has_variant(options, "coopmat_int8"));
-  CHECK(options.front().variant == "direct");  // le noyau direct reste le choix par défaut
+  CHECK(options.front().variant == "direct");  // the direct kernel stays the default choice
 
   const auto chosen =
       std::ranges::find(options, std::string("coopmat_int8"), &vk::net::KernelChoice::variant);
@@ -176,10 +175,10 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
       std::ranges::find(program.dispatches, static_cast<std::uint32_t>(conv), &vk::net::Dispatch::node);
   REQUIRE(d != program.dispatches.end());
   CHECK(d->shader == "net_conv_coopmat_int8_f16");
-  // IN_Q puis OUT_Q en dernier.
+  // IN_Q then OUT_Q last.
   CHECK(std::bit_cast<float>(d->constants[d->constants.size() - 2]) == in_scale);
   CHECK(std::bit_cast<float>(d->constants.back()) == 0.0F);
-  // Poids : [ky][kx][cin][cout arrondi à 16] en entiers INT8 ; biais puis IN_Q × échelle de chaque canal.
+  // Weights: [ky][kx][cin][cout rounded to 16] as INT8 integers; bias then IN_Q × scale of each channel.
   const kirari::lower::Tensor& w = graph.tensors[graph.nodes[conv].inputs[kirari::lower::kConvW]];
   const auto recovered = kirari::lower::recover_int8_weights(w.value);
   REQUIRE(recovered);
@@ -200,7 +199,7 @@ TEST_CASE("Réseau : variante coopmat_int8 proposée sur tuiles INT8 et abaissé
     CHECK(scale == in_scale * recovered->scale[co]);
   }
 
-  // Sur un appareil qui a les tuiles INT8 : la variante rend ce que rend le noyau direct sur la même entrée.
+  // On a device that has INT8 tiles: the variant gives what the direct kernel gives on the same input.
   if (!rig.target.matrix_i8) {
     WARN("pas de tuiles INT8 sur " << rig.context->caps().device_name
                                    << " : la variante coopmat_int8 n'est pas exécutée ici");
@@ -225,7 +224,7 @@ TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au
           "[vk_backend][net][int8]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph =
-      build(int8_chain(true, 24));  // 24 canaux : deux paquets, le second partiel
+      build(int8_chain(true, 24));  // 24 channels: two packs, the second partial
   const std::size_t conv = quantized_conv(graph);
   vk::net::Target target = rig.target;
   target.f16_storage = true;
@@ -235,7 +234,7 @@ TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au
   const auto options = require_value(vk::net::candidates(graph, conv, target));
   REQUIRE(has_variant(options, "dot4_int8"));
   CHECK(options.front().variant == "direct");
-  // Poids : les 16 canaux d'entrée d'un canal de sortie se suivent.
+  // Weights: the 16 input channels of an output channel follow each other.
   const std::vector<std::byte> matrix = [] {
     std::vector<std::byte> m(std::size_t{2} * 32 * 16);
     for (std::size_t k = 0; k < m.size(); ++k) m[k] = static_cast<std::byte>(k % 251);
@@ -244,8 +243,8 @@ TEST_CASE("Réseau : variante dot4_int8 proposée sur produits dot4 et égale au
   const std::vector<std::byte> packed = vk::net::detail::dot4_weights(matrix, 2, 32, 16);
   CHECK(packed[((((1 * 2) + 1) * 16 + 5) * 16) + 3] == matrix[(((1 * 32) + 19) * 16) + 5]);
 
-  // Sur un appareil qui a les produits dot4 (lavapipe les a, sans les accélérer) : chaque réglage rend ce que
-  // rend le noyau direct sur la même entrée.
+  // On a device that has dot4 products (lavapipe has them, without accelerating them): each setting gives
+  // what the direct kernel gives on the same input.
   if (!rig.context->caps().enabled.integer_dot_product || !rig.target.f16_storage) {
     WARN("pas de produits dot4 sur " << rig.context->caps().device_name);
     return;

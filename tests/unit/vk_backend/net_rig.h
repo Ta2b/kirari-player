@@ -1,6 +1,6 @@
-// Banc des tests du moteur de réseaux : un appareil Vulkan créé (la RTX ici, lavapipe en CI),
-// l'exécution d'un graphe lower abaissé, et sa comparaison avec l'interpréteur CPU FP32.
-// Sans Vulkan, le test est sauté avec la raison ; tout autre refus le fait échouer.
+// Rig of the network engine tests: a Vulkan device created (the RTX here, lavapipe in CI), the run of a
+// lowered lower graph, and its comparison with the FP32 CPU interpreter. Without Vulkan, the test is skipped
+// with the reason; any other refusal fails it.
 #pragma once
 
 #include <bit>
@@ -54,48 +54,47 @@ struct NetRig {
   net::Target target;
 };
 
-// Appareil du système avec les matrices coopératives activées s'il les a. Saute sans Vulkan.
+// System device with cooperative matrices enabled if it has them. Skips without Vulkan.
 NetRig make_net_rig();
-// Saute sans stockage 16 bits.
+// Skips without 16-bit storage.
 void require_f16(const NetRig& rig);
-// Les pipelines du cache de l'appareil relâchés, entre deux nœuds d'un balayage de variantes : il les
-// garderait tous jusqu'à la fin du cas (sous TSan, 4,9 Go pour la ConvTranspose par phases), et ctest en
-// lance trois à la fois. Rien ne doit plus tenir *rig.pipelines (Autotuner, moteur).
+// The pipelines of the device's cache released, between two nodes of a variant sweep: it would keep them all
+// until the end of the case (under TSan, 4.9 GB for the ConvTranspose by phases), and ctest runs three at a
+// time. Nothing must hold *rig.pipelines any longer (Autotuner, engine).
 void release_pipelines(NetRig& rig);
 
-// Le graphe exécuté sur l'appareil avec ces choix (ceux par défaut si vide), entrées dans
-// l'ordre de graph.inputs ; sorties en float dans l'ordre de graph.outputs. timeout : l'attente de la fin
-// (un grand graphe sous lavapipe dépasse les 10 s par défaut).
+// The graph run on the device with these choices (the default ones if empty), inputs in the order of
+// graph.inputs; outputs in float in the order of graph.outputs. timeout: the wait for the end (a large graph
+// under lavapipe exceeds the default 10 s).
 std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower::Graph& graph,
                                                 std::span<const kirari::lower::NamedValue> inputs,
                                                 std::span<const net::KernelChoice> choices = {},
                                                 std::chrono::nanoseconds timeout = std::chrono::seconds(10));
 
-// L'interpréteur sur le même graphe.
+// The interpreter on the same graph.
 std::vector<kirari::lower::Value> run_reference(const kirari::lower::Graph& graph,
                                                 std::span<const kirari::lower::NamedValue> inputs);
 
-// Écart toléré : |gpu − ref| ≤ atol + rtol × |ref| pour chaque élément ; le pire est rapporté.
+// Tolerated difference: |gpu − ref| ≤ atol + rtol × |ref| for each element; the worst is reported.
 struct Tolerance {
   float rtol = 1e-4F;
   float atol = 1e-5F;
 };
 inline constexpr Tolerance kFp32{.rtol = 1e-4F, .atol = 1e-5F};
-// float16 : chaque tenseur rangé arrondit à 2^-11 près ; quelques arrondis s'accumulent.
+// float16: each stored tensor rounds to within 2^-11; a few roundings accumulate.
 inline constexpr Tolerance kFp16{.rtol = 8e-3F, .atol = 4e-3F};
 
 void require_close(const kirari::lower::Value& got, const kirari::lower::Value& want, Tolerance tolerance,
                    const std::string& what);
 
-// Exécute et compare chaque sortie à l'interpréteur. timeout : comme run_on_device.
+// Runs and compares each output with the interpreter. timeout: as for run_on_device.
 void check_graph(NetRig& rig, const kirari::lower::Graph& graph,
                  std::span<const kirari::lower::NamedValue> inputs, Tolerance tolerance,
                  std::span<const net::KernelChoice> choices = {},
                  std::chrono::nanoseconds timeout = std::chrono::seconds(10));
 
-// Valeurs déterministes de la forme donnée, dans [lo, hi[, arrondies en float16 si type F16.
-// Empreinte FNV-1a des bits d'une sortie : les bancs l'écrivent, pour comparer deux versions d'un shader au
-// bit près.
+// Deterministic values of the given shape, in [lo, hi[, rounded to float16 if type F16. FNV-1a fingerprint of
+// the bits of an output: the benches write it, to compare two versions of a shader to the bit.
 inline std::uint64_t fingerprint(std::span<const float> values) {
   std::uint64_t h = 1469598103934665603ULL;
   for (const float v : values) {
@@ -108,9 +107,9 @@ inline std::uint64_t fingerprint(std::span<const float> values) {
 kirari::lower::Value test_values(kirari::lower::DataType type, const kirari::lower::Dims& dims,
                                  std::size_t seed, float lo = -1.0F, float hi = 1.0F);
 
-// La ConvTranspose 4 × 4 de pas 2, marge 1, d'une queue (net/head_split.h, read_tail), en double sur F en
-// Nhwc (h × w points, tail.in_channels canaux) : Y en plans de 2 h × 2 w. La vérité des projections par
-// phases.
+// The 4 × 4 ConvTranspose with stride 2, padding 1, of a tail (net/head_split.h, read_tail), in double on F
+// in Nhwc (h × w points, tail.in_channels channels): Y in planes of 2 h × 2 w. The ground truth of the
+// projections by phases.
 std::vector<double> conv_transpose_of(const net::ConvTail& tail, const std::vector<double>& f, int h, int w);
 
 }  // namespace kirari::gpu::vk::test

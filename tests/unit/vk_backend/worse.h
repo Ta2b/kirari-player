@@ -1,5 +1,5 @@
-// Le pire écart d'une comparaison : std::max(pire, NaN) rend le pire d'avant, si bien qu'une sortie NaN
-// laisserait le test vert (A07-S3 S3-01). Un NaN rend +inf, que la suite garde.
+// The worst difference of a comparison: std::max(worst, NaN) returns the earlier worst, so that a NaN output
+// would leave the test green. A NaN returns +inf, which the rest keeps.
 #pragma once
 
 #include <algorithm>

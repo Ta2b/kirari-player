@@ -1,6 +1,6 @@
-// Le profil GPU de la lecture sous Vulkan (sched/stage_clock.h, KernelOps::gpu_profile) : chaque étape de la
-// chaîne et chaque moteur mesurés aux noms du backend CUDA, sans rien changer à ce que la file signale ni à
-// l'image.
+// The GPU profile of playback under Vulkan (sched/stage_clock.h, KernelOps::gpu_profile): each stage of the
+// chain and each engine measured under the CUDA backend's names, without changing anything in what the queue
+// signals or in the image.
 #include "gpu/vulkan/backend/sched/stage_clock.h"
 
 #include <algorithm>
@@ -34,8 +34,8 @@ const GpuStageSummary* find_stage(const std::vector<GpuStageSummary>& stages, st
   return found == stages.end() ? nullptr : &*found;
 }
 
-// Les signaux d'un même lot Vulkan ne sont pas ordonnés. Une jointure sur la même file crée un lot distinct,
-// dont le signal vient après les signaux des estampilles, sans attendre l'appareil entier.
+// The signals of a single Vulkan batch are not ordered. A join on the same queue creates a distinct batch,
+// whose signal comes after the signals of the timestamps, without waiting for the whole device.
 void settle_stamps(vk::VulkanBackend& backend) {
   auto& context = backend.context();
   auto done = require_value(vk::TimelineSemaphore::create(context, 0));
@@ -60,7 +60,7 @@ TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms du backend CUDA", "[v
   auto backend = make_backend(dir.path());
   auto& ops = static_cast<vk::VulkanKernelOps&>(*backend->kernels());
   if (ops.clock() == nullptr) SKIP("pas d'horodatage sur la file de calcul : profil vide");
-  CHECK(ops.gpu_profile().empty());  // rien de mesuré avant la première étape
+  CHECK(ops.gpu_profile().empty());  // nothing measured before the first stage
 
   const k::RgbImage image = synthetic_rgb(40, 24, 5);
   auto in = rgb_tensor(*backend, 40, 24, TensorType::F32);
@@ -79,7 +79,7 @@ TEST_CASE("Profil GPU : les noyaux de la chaîne, aux noms du backend CUDA", "[v
   REQUIRE(down != nullptr);
   check_measured(*up, 3);
   check_measured(*down, 3);
-  // Mesurer ne change pas l'image.
+  // Measuring does not change the image.
   const auto want = k::ref::resize(image, 80, 48, k::Filter::Spline36);
   REQUIRE(want);
   const k::RgbImage got =
@@ -109,7 +109,7 @@ TEST_CASE("Profil GPU : une étape qui signale un slot part avec son estampille 
   write_tensor(*backend, t->tensor(), rgb_bytes(rgb, TensorType::F32));
   const std::uint64_t before = backend->context().queue_submits();
   require_ok(ops.write_ring(t->tensor(), slot, {.wait_value = 0, .signal_value = 1}));
-  // Le slot est signalé sans autre appel : le lot est parti, estampille de fin comprise.
+  // The slot is signalled without another call: the batch has left, end timestamp included.
   CHECK(backend->context().queue_submits() > before);
   require_ok(backend->context().wait_on_host(semaphore.at(1)));
   settle_stamps(*backend);
@@ -142,7 +142,7 @@ TEST_CASE("Profil GPU : un moteur agrandit, son rôle et sa forme", "[vk_backend
   std::array outputs{out->tensor()};
   require_ok(backend->enqueue(*engine, inputs, outputs));
   require_ok(backend->enqueue(*engine, inputs, outputs));
-  // Les estampilles ne comptent pas dans la file : deux moteurs, deux valeurs, comme sans profil.
+  // The timestamps do not count in the queue: two engines, two values, as without a profile.
   const Fence fence = require_value(backend->signal());
   CHECK(fence.value == 2);
   require_ok(backend->wait(fence));

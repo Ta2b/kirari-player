@@ -1,6 +1,6 @@
-// kirari_backend_vulkan chargée comme le lecteur la charge : par son chemin, points d'entrée lus
-// par nom, version et empreinte vérifiées par check_backend_abi avant kirari_backend_create. Une
-// bibliothèque d'une autre ABI est refusée ; une mauvaise version passée à create aussi.
+// kirari_backend_vulkan loaded as the player loads it: by its path, entry points read by name, version and
+// fingerprint checked by check_backend_abi before kirari_backend_create. A library of another ABI is refused;
+// a wrong version passed to create too.
 #include <memory>
 #include <string>
 
@@ -20,7 +20,7 @@ using namespace kirari::gpu;
 
 namespace {
 
-// Une bibliothèque ouverte, fermée à la destruction.
+// An open library, closed at destruction.
 class Library {
  public:
   explicit Library(const char* path) {
@@ -71,20 +71,20 @@ TEST_CASE("Entrée : kirari_backend_vulkan se charge et vérifie son ABI", "[vk_
   REQUIRE(destroy != nullptr);
   CHECK(check_backend_abi(abi(), layout()).has_value());
 
-  // Une autre version passée à create : nullptr et AbiMismatch, sans toucher à l'appareil.
+  // Another version passed to create: nullptr and AbiMismatch, without touching the device.
   Refusal refusal;
   BackendInit init{.refusal = &refusal};
   CHECK(create(kBackendAbi + 1, &init) == nullptr);
   CHECK(refusal.code == RefusalCode::AbiMismatch);
   CHECK(create(kBackendAbi, nullptr) == nullptr);
 
-  // Un appareil de rendu qui n'est pas Vulkan : DeviceMismatch.
+  // A render device that is not Vulkan: DeviceMismatch.
   const GpuDevice cuda{.api = GpuApi::Cuda};
   init.render = &cuda;
   CHECK(create(kBackendAbi, &init) == nullptr);
   CHECK(refusal.code == RefusalCode::DeviceMismatch);
 
-  // Sans appareil fourni : le backend crée le sien, et journalise par le rappel.
+  // Without a device given: the backend creates its own, and logs through the callback.
   int messages = 0;
   init = BackendInit{.log = [&](BackendLogLevel, std::string_view) { ++messages; }, .refusal = &refusal};
   Backend* backend = create(kBackendAbi, &init);

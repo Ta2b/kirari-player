@@ -6,7 +6,7 @@ namespace kirari::gpu::vk::test {
 namespace {
 
 constexpr std::uint32_t kMagic = 0x07230203;
-constexpr std::uint64_t kMask = 0xFFFFFFFFULL;  // les constantes évaluées sont des uint 32 bits
+constexpr std::uint64_t kMask = 0xFFFFFFFFULL;  // the evaluated constants are 32-bit uints
 constexpr int kMaxDepth = 64;
 
 // Instructions (spirv.h, version 1.6).
@@ -30,7 +30,7 @@ constexpr std::uint32_t kOpVariable = 59;
 constexpr std::uint32_t kOpDecorate = 71;
 constexpr std::uint32_t kDecorationSpecId = 1;
 constexpr std::uint32_t kStorageWorkgroup = 4;
-// Opérations d'OpSpecConstantOp.
+// Operations of OpSpecConstantOp.
 constexpr std::uint32_t kCompositeExtract = 81;
 constexpr std::uint32_t kIAdd = 128;
 constexpr std::uint32_t kISub = 130;
@@ -57,14 +57,14 @@ constexpr std::uint32_t kBitwiseAnd = 199;
 struct Module {
   std::map<std::uint32_t, std::vector<std::uint32_t>> defs;  // identifiant → son instruction
   std::map<std::uint32_t, std::uint32_t> spec_ids;           // constante → SpecId
-  std::vector<std::uint32_t> shared;                         // types pointeur des variables Workgroup
+  std::vector<std::uint32_t> shared;                         // pointer types of the Workgroup variables
 };
 
 std::uint32_t opcode(const std::vector<std::uint32_t>& w) {
   return w[0] & 0xFFFFU;
 }
 
-// L'identifiant que définit l'instruction : en tête pour un type, après le type de résultat sinon.
+// The identifier that the instruction defines: first for a type, after the result type otherwise.
 std::optional<std::uint32_t> result_id(std::uint32_t op, std::span<const std::uint32_t> w) {
   if (op >= kOpTypeBool && op <= kOpTypePointer && w.size() >= 2) return w[1];
   if (op >= kOpConstantTrue && op <= kOpSpecConstantOp && w.size() >= 3) return w[2];
@@ -151,7 +151,7 @@ class Evaluator {
     return given == constants_.end() ? fallback : given->second;
   }
 
-  // Le constituant index d'une constante composée (gl_WorkGroupSize).
+  // Constituent index of a composite constant (gl_WorkGroupSize).
   std::optional<std::uint64_t> extract(std::uint32_t composite, std::uint32_t index, int depth) const {
     const auto found = m_.defs.find(composite);
     if (found == m_.defs.end()) return std::nullopt;

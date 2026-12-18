@@ -1,7 +1,7 @@
-// Le warp écrit directement dans le slot du ring sous Vulkan (KernelOps::warp_blend_ring et
-// warp_blend_poses_ring, BackendCaps::ring_targets) : les codes RGBA16 que write_ring écrirait du tenseur de
-// warp_blend, au bit près, sans le tenseur ni sa relecture ; le slot attendu puis signalé comme par
-// write_ring.
+// The warp written directly into the ring slot under Vulkan (KernelOps::warp_blend_ring and
+// warp_blend_poses_ring, BackendCaps::ring_targets): the RGBA16 codes that write_ring would write from
+// warp_blend's tensor, to the bit, without the tensor or its readback; the slot waited for then signalled as
+// by write_ring.
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -54,16 +54,16 @@ Moved moved(vk::VulkanBackend& backend, TensorType type, std::uint32_t seed, flo
   return m;
 }
 
-// Un slot du ring et son sémaphore sur l'appareil du backend, avec la valeur suivante du protocole.
+// A ring slot and its semaphore on the backend's device, with the next value of the protocol.
 struct Slot {
   vk::StorageImage image;
   vk::TimelineSemaphore semaphore;
   RingSlotDesc desc;
-  std::uint64_t value = 0;  // dernière valeur signalée
+  std::uint64_t value = 0;  // last value signalled
 
   RingWrite next() {
     const RingWrite sync{.wait_value = value, .signal_value = value + 1};
-    value += 2;  // render rend le slot à la valeur paire suivante
+    value += 2;  // render returns the slot at the next even value
     return sync;
   }
   std::vector<std::uint16_t> read(vk::VulkanBackend& backend, const RingWrite& sync) {
@@ -106,11 +106,11 @@ TEST_CASE("KernelOps : le warp écrit le slot du ring au code de write_ring prè
     for (const k::RifeWarp warp : {k::RifeWarp::Bilinear, k::RifeWarp::CatmullRom}) {
       const Motion m = now.gpu(warp);
       const Motion previous = before.gpu(warp);
-      for (const int poses : {0, 1, 2}) {  // sans poses, poses gardées, paire précédente tenue
+      for (const int poses : {0, 1, 2}) {  // without poses, poses kept, previous pair held
         for (const float t : {0.25F, 0.5F, 0.75F}) {
           CAPTURE(static_cast<int>(warp), poses, t);
           const Motion* prev = poses == 1 ? &previous : nullptr;
-          // La référence : le tenseur de warp_blend, puis write_ring.
+          // The reference: warp_blend's tensor, then write_ring.
           if (poses == 0) {
             require_ok(ops.warp_blend(ta->tensor(), tb->tensor(), m, t, out->tensor()));
           } else {
@@ -119,7 +119,7 @@ TEST_CASE("KernelOps : le warp écrit le slot du ring au code de write_ring prè
           const RingWrite first = slot.next();
           require_ok(ops.write_ring(out->tensor(), slot.desc, first));
           const std::vector<std::uint16_t> want = slot.read(*backend, first);
-          // Le même warp, directement dans le slot.
+          // The same warp, directly into the slot.
           const RingWrite second = slot.next();
           const RingTarget target{.slot = &slot.desc, .sync = second};
           if (poses == 0) {
@@ -167,7 +167,7 @@ TEST_CASE("KernelOps : refus nommés du warp dans le slot", "[vk_backend][kernel
   RingSlotDesc yuv = slot;
   yuv.format = RingFormat::Yuv444p16;
   require_refusal(ring(&yuv, {.wait_value = 0, .signal_value = 1}), RefusalCode::FormatUnsupported);
-  // Un mouvement précédent d'une autre fenêtre est refusé, comme par warp_blend_poses.
+  // A previous motion of another window is refused, as by warp_blend_poses.
   Motion shifted = m;
   shifted.area.x = 0;
   require_refusal(ops.warp_blend_poses_ring(ta->tensor(), tb->tensor(), m, &shifted, 0.25F,

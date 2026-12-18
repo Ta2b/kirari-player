@@ -106,8 +106,8 @@ std::vector<kirari::lower::Value> run_on_device(NetRig& rig, const kirari::lower
   for (std::size_t k = 0; k < graph.outputs.size(); ++k) {
     Buffer buffer =
         require_value(Buffer::create(*rig.context, *rig.memory, engine->output_bytes(k), MemoryUse::Device));
-    // Une sentinelle (0x7F : NaN en FP16, 3,4e38 en FP32), comme vk_compute : une région que le moteur
-    // n'écrit pas ne passe pas pour un zéro de la référence, quoi que l'allocateur rende (S4-08).
+    // A sentinel (0x7F: NaN in FP16, 3.4e38 in FP32), like vk_compute: a region that the engine does not
+    // write does not pass for a zero of the reference, whatever the allocator returns.
     require_ok(upload(*rig.context, *rig.memory, buffer, 0,
                       std::vector<std::byte>(engine->output_bytes(k), std::byte{0x7F})));
     out_views.push_back(buffer.view());
@@ -171,7 +171,7 @@ kirari::lower::Value test_values(kirari::lower::DataType type, const kirari::low
   kirari::lower::Value v{.type = type, .dims = dims};
   const std::size_t count = kirari::lower::element_count(dims);
   v.f.resize(count);
-  // Partie fractionnaire de (k + graine) × φ : une suite déterministe et bien répartie.
+  // Fractional part of (k + seed) × φ: a deterministic and well-spread sequence.
   constexpr double kPhi = 0.6180339887498949;
   for (std::size_t k = 0; k < count; ++k) {
     const double u = std::fmod(static_cast<double>(k + (seed * 7919)) * kPhi, 1.0);

@@ -1,7 +1,7 @@
-// ConvTranspose de sortie réduite à ses premiers canaux (net/head_split.h, keep_output_channels) : chaque
-// canal gardé rend, à l'interpréteur, les mêmes bits que dans la couche entière, et l'appareil suit
-// l'interpréteur sur le graphe réduit ; les graphes où la réduction changerait autre chose sont refusés. Et
-// la même sortie rangée par phases (output_by_phase), sur l'appareil en Nhwc16.
+// Output ConvTranspose reduced to its first channels (net/head_split.h, keep_output_channels): each kept
+// channel gives, with the interpreter, the same bits as in the whole layer, and the device follows the
+// interpreter on the reduced graph; the graphs where the reduction would change something else are refused.
+// And the same output stored by phases (output_by_phase), on the device in Nhwc16.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -36,8 +36,8 @@ std::vector<float> ramp(std::size_t count, float step) {
   return v;
 }
 
-// x [1,8,6,5] → Relu → ConvTranspose 4 × 4 de pas 2, comme la fin d'un bloc de RIFE ou de DistilDRBA, 12
-// sorties ; extra : sa sortie est aussi lue par un Relu ; group : groupes de la ConvTranspose.
+// x [1,8,6,5] → Relu → 4 × 4 ConvTranspose with stride 2, like the end of a RIFE or DistilDRBA block, 12
+// outputs; extra: its output is also read by a Relu; group: groups of the ConvTranspose.
 ModelBuilder model(bool extra = false, std::int64_t group = 1) {
   ModelBuilder m;
   m.input("x", {1, kIn, 6, 5});
@@ -77,7 +77,7 @@ TEST_CASE("Réseau : ConvTranspose de sortie réduite à ses premiers canaux",
   const std::vector<kirari::lower::Value> got = run_reference(trimmed, inputs);
   REQUIRE(want.size() == 1);
   REQUIRE(got.size() == 1);
-  // Les canaux gardés, premiers de la sortie NCHW : les mêmes bits.
+  // The kept channels, the first of the NCHW output: the same bits.
   const auto kept = static_cast<std::size_t>(kKept * full[2] * full[3]);
   REQUIRE(got[0].f.size() == kept);
   CHECK(std::vector<float>(want[0].f.begin(), want[0].f.begin() + static_cast<std::ptrdiff_t>(kept)) ==
@@ -88,14 +88,14 @@ TEST_CASE("Réseau : ConvTranspose de sortie réduite à ses premiers canaux",
 }
 
 TEST_CASE("Réseau : sortie réduite, refus", "[vk_backend][net][output_trim]") {
-  // Hors de ]0, 12[ : rien à couper, ou plus que la couche n'en a.
+  // Outside ]0, 12[: nothing to cut, or more than the layer has.
   for (const std::int64_t channels : {std::int64_t{0}, kOut, kOut + 1}) {
     kirari::lower::Graph g = build(model());
     const auto refused = vk::net::keep_output_channels(g, static_cast<int>(channels));
     REQUIRE_FALSE(refused);
     CHECK(refused.error().code == kirari::RefusalCode::ShapeInvalid);
   }
-  // Deux sorties, dont une lue par un autre nœud ; ConvTranspose groupée.
+  // Two outputs, one of them read by another node; grouped ConvTranspose.
   kirari::lower::Graph shared = build(model(true));
   CHECK_FALSE(vk::net::keep_output_channels(shared, kKept));
   kirari::lower::Graph grouped = build(model(false, 2));
@@ -106,7 +106,7 @@ TEST_CASE("Réseau : sortie réduite, refus", "[vk_backend][net][output_trim]") 
 
 TEST_CASE("Réseau : sortie rangée par phases", "[vk_backend][net][output_trim]") {
   NetRig rig = make_net_rig();
-  constexpr int kGroup = 4;  // 12 sorties : 3 canaux par phase du DepthToSpace, complétés à 4
+  constexpr int kGroup = 4;  // 12 outputs: 3 channels per phase of the DepthToSpace, padded to 4
   const kirari::lower::Graph whole = build(model());
   kirari::lower::Graph phased = whole;
   require_ok(vk::net::output_by_phase(phased, kGroup));
@@ -119,8 +119,8 @@ TEST_CASE("Réseau : sortie rangée par phases", "[vk_backend][net][output_trim]
   const std::vector<kirari::lower::Value> want = run_reference(whole, inputs);
   const std::vector<kirari::lower::Value> got = run_reference(phased, inputs);
   REQUIRE(got.size() == 1);
-  // Canal 4 c + p de Y au pixel (y, x) : canal (2 (y & 1) + (x & 1)) · 4 group + p · group + c au pixel
-  // (y >> 1, x >> 1), mêmes bits ; le complément est nul.
+  // Channel 4 c + p of Y at pixel (y, x): channel (2 (y & 1) + (x & 1)) · 4 group + p · group + c at pixel (y
+  // >> 1, x >> 1), same bits; the padding is zero.
   std::size_t mismatches = 0;
   std::size_t padding = 0;
   for (std::int64_t ch = 0; ch < 16 * kGroup; ++ch) {
@@ -143,8 +143,8 @@ TEST_CASE("Réseau : sortie rangée par phases", "[vk_backend][net][output_trim]
   }
   CHECK(mismatches == 0);
   CHECK(padding == 0);
-  // Sur l'appareil, réécrite en Conv unique ou en Conv par phase (écrites en place dans la sortie) : la
-  // sortie en Nhwc16, sans DepthToSpace ni SpaceToDepth.
+  // On the device, rewritten as a single Conv or as a Conv per phase (written in place into the output): the
+  // output in Nhwc16, without DepthToSpace or SpaceToDepth.
   for (const bool phases : {false, true}) {
     INFO((phases ? "une Conv par phase" : "Conv unique"));
     kirari::lower::Graph engine = phased;
@@ -155,7 +155,7 @@ TEST_CASE("Réseau : sortie rangée par phases", "[vk_backend][net][output_trim]
     CHECK(engine.tensors[engine.outputs[0]].layout == kirari::lower::Layout::Nhwc16);
     const std::vector<kirari::lower::Value> device = run_on_device(rig, engine, inputs);
     REQUIRE(device.size() == 1);
-    // Rangée par pixel : remise en plans pour la comparer.
+    // Stored per pixel: put back into planes to compare it.
     kirari::lower::Value planes = device[0];
     const std::int64_t channels = 16 * kGroup;
     for (std::int64_t ch = 0; ch < channels; ++ch) {

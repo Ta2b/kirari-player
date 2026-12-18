@@ -1,8 +1,8 @@
-// Mesure sur demande (C05, A45-01) : ce que coûtent les variantes à précision réduite sur les vrais réseaux,
-// en PSNR contre le calcul en float, sur le dessin de la porte de bout en bout (tune/gate.h).
+// On-demand measurement: what the reduced precision variants cost on the real networks, in PSNR against the
+// float computation, on the drawing of the end-to-end gate (tune/gate.h).
 //   kirari_vk_backend_tests "[.sommes]"
-// Sur lavapipe : direct_f16p et winograd_f16p. Sur une RTX : coopmat_acc16 et c64_wino aussi, dont l'arrondi
-// interne des Tensor Cores ne se mesure que là.
+// On lavapipe: direct_f16p and winograd_f16p. On an RTX: coopmat_acc16 and c64_wino too, whose internal
+// Tensor Core rounding can only be measured there.
 #include <algorithm>
 #include <array>
 #include <cstddef>

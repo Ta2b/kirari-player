@@ -1,7 +1,7 @@
-// Chaque opération sans réglage du moteur de réseaux contre l'interpréteur CPU FP32 de lower :
-// élément par élément (diffusion comprise), copies à pas, pixels, échantillonnage, réductions.
-// Chaque cas tourne seul (tenseurs Nchw) puis entouré de LeakyRelu, ce qui range ses tenseurs
-// internes en Nhwc16 quand l'opération le permet.
+// Each operation without settings of the network engine against lower's FP32 CPU interpreter: element by
+// element (broadcasting included), strided copies, pixels, sampling, reductions. Each case runs alone (Nchw
+// tensors) then surrounded by LeakyRelu, which stores its internal tensors in Nhwc16 when the operation
+// allows it.
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -47,14 +47,14 @@ std::size_t nhwc_count(const kirari::lower::Graph& graph) {
       std::ranges::count(graph.tensors, kirari::lower::Layout::Nhwc16, &kirari::lower::Tensor::layout));
 }
 
-// Le modèle à une opération op(x, constantes...) -> y, puis la même entourée de LeakyRelu.
+// The single-operation model op(x, constants...) -> y, then the same surrounded by LeakyRelu.
 struct OpCase {
   std::string op;
   std::vector<std::int64_t> x;
-  std::vector<std::string> extra_inputs;  // noms d'initialiseurs déjà posés par setup
+  std::vector<std::string> extra_inputs;  // initializer names already set by setup
   std::vector<kirari::lower::test::ProtoWriter> attrs;
   std::function<void(ModelBuilder&)> setup;
-  float lo = -1.0F;  // plage de l'entrée
+  float lo = -1.0F;  // range of the input
   float hi = 1.0F;
 };
 
@@ -93,11 +93,11 @@ TEST_CASE("Réseau : opérations élément par élément et diffusion", "[vk_bac
   check_op({.op = "Relu", .x = {1, 3, 7, 9}});
   check_op({.op = "Sigmoid", .x = {1, 4, 5, 6}});
   check_op({.op = "Tanh", .x = {2, 3, 4, 5}});
-  // Loin de zéro, là où exp déborde sans les bornes des noyaux (S3-09 ; ggml essaie ses unaires sur
-  // [-150, 150]).
+  // Far from zero, where exp overflows without the kernels' bounds (ggml tries its unary operations on [-150,
+  // 150]).
   check_op({.op = "Tanh", .x = {2, 3, 4, 5}, .lo = -60.0F, .hi = 60.0F});
   check_op({.op = "Sigmoid", .x = {1, 4, 5, 6}, .lo = -150.0F, .hi = 150.0F});
-  // Paire Q/DQ INT8 fusionnée : arrondi entier à l'échelle posée, saturé à [-128, 127] × s.
+  // Fused INT8 Q/DQ pair: integer rounding at the given scale, saturated to [-128, 127] × s.
   check_op({.op = "FakeQuantInt8", .x = {1, 3, 7, 9}, .extra_inputs = {"s"}, .setup = [](ModelBuilder& m) {
               m.initializer(tensor_f32("s", {}, std::vector<float>{0.004F}));
             }});
@@ -170,9 +170,9 @@ TEST_CASE("Réseau : copies à pas (Concat, Split, Slice, Transpose, Reshape)", 
   check_graph(rig, graph, inputs, kFp32);
 }
 
-// Un Concat de TemporalFix en petit, en float16 : la sortie d'une Conv (en place dans sa tranche), puis des
-// tranches de 3, 4 et 1 canaux d'autres opérations, lu par une Conv (Nhwc16) : une seule passe
-// (net_concat.comp), qui laisse la tranche en place intacte.
+// A TemporalFix Concat in small, in float16: the output of a Conv (in place in its slice), then slices of 3,
+// 4 and 1 channels from other operations, read by a Conv (Nhwc16): a single pass (net_concat.comp), which
+// leaves the in-place slice intact.
 TEST_CASE("Réseau : Concat en une passe, entrée en place comprise", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   if (!rig.target.f16_storage) {
@@ -205,8 +205,8 @@ TEST_CASE("Réseau : Concat en une passe, entrée en place comprise", "[vk_backe
               kFp16, choices);
 }
 
-// Onze entrées d'un canal (comme la Concat de 25 canaux de TemporalFix) : deux passes, des paquets de 8 et de
-// 3 entrées, chacune n'écrivant que ses tranches.
+// Eleven inputs of one channel (like TemporalFix's 25-channel Concat): two passes, packs of 8 and 3 inputs,
+// each only writing its slices.
 TEST_CASE("Réseau : Concat de plus de 8 entrées en paquets", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
@@ -303,11 +303,11 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
       {.op = "ReduceMean", .x = {1, 3, 6, 5}, .attrs = {attr_ints("axes", {2, 3}), attr_int("keepdims", 1)}});
   check_op(
       {.op = "ReduceMean", .x = {2, 4, 3, 5}, .attrs = {attr_ints("axes", {1}), attr_int("keepdims", 0)}});
-  // Assez d'éléments par sortie pour un groupe de 256 fils par sortie (net_reduce.comp, GROUP 1).
+  // Enough elements per output for a group of 256 threads per output (net_reduce.comp, GROUP 1).
   check_op({.op = "ReduceMean",
             .x = {2, 3, 40, 48},
             .attrs = {attr_ints("axes", {1, 2, 3}), attr_int("keepdims", 1)}});
-  // Deux sorties de 76 800 éléments : en deux étages, 18 morceaux par sortie (net_reduce.comp, GROUP 2 et 3).
+  // Two outputs of 76,800 elements: in two stages, 18 pieces per output (net_reduce.comp, GROUP 2 and 3).
   for (const char* op : {"ReduceMean", "ReduceL2"}) {
     check_op(
         {.op = op, .x = {2, 3, 160, 160}, .attrs = {attr_ints("axes", {1, 2, 3}), attr_int("keepdims", 1)}});
@@ -323,11 +323,11 @@ TEST_CASE("Réseau : réductions (ReduceMean, AveragePool)", "[vk_backend][net]"
   }
 }
 
-// Les opérations de TemporalFix (docs/temporalfix.md) : ses pondérations par appui et ses grilles.
+// The TemporalFix operations (docs/temporalfix.md): its per-support weightings and its grids.
 TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][net]") {
   check_op({.op = "Abs", .x = {1, 3, 5, 6}});
   check_op({.op = "Neg", .x = {1, 3, 5, 6}});
-  // Le temps de GMFSS étendu à un plan : un Tile d'axes 1, réécrit en Expand (tiles_as_expands).
+  // GMFSS's time extended to a plane: a Tile of 1 axes, rewritten as Expand (tiles_as_expands).
   check_op({.op = "Tile", .x = {1, 1, 1, 1}, .extra_inputs = {"repeats"}, .setup = [](ModelBuilder& m) {
               m.ints("repeats", {1, 1, 4, 5});
             }});
@@ -360,8 +360,8 @@ TEST_CASE("Réseau : ReduceSum, ReduceL2, CumSum, Expand, Abs", "[vk_backend][ne
             }});
 }
 
-// TemporalFix range ses images en 1 × 7 × C × H × W et en tire des appuis par Gather : le graphe ramené au
-// rang 4 (lower/pass_rank.cpp) tourne sur l'appareil comme dans l'interpréteur.
+// TemporalFix stores its images as 1 × 7 × C × H × W and takes supports from them through Gather: the graph
+// brought down to rank 4 (lower/pass_rank.cpp) runs on the device as in the interpreter.
 TEST_CASE("Réseau : Gather d'appuis sur un tenseur de rang 5 ramené au rang 4", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
   ModelBuilder m;
@@ -403,8 +403,8 @@ TEST_CASE("Réseau : Cast vers float16 et calcul en float16", "[vk_backend][net]
 
 TEST_CASE("Réseau : un tenseur float16 qui déborde se plafonne au lieu de devenir infini",
           "[vk_backend][net]") {
-  // B49-02 : float16_t(80000.0) vaut +Inf, que les couches suivantes propagent en NaN ; le rangement plafonne
-  // à ±65 504, le plus grand float16 fini.
+  // float16_t(80000.0) is +Inf, which the following layers propagate as NaN; the storage clamps to ±65,504,
+  // the largest finite float16.
   NetRig rig = make_net_rig();
   require_f16(rig);
   ModelBuilder m;
@@ -436,9 +436,9 @@ TEST_CASE("Réseau : opérateur sans noyau refusé à l'abaissement", "[vk_backe
 }
 
 TEST_CASE("Réseau : un tampon détruit fait oublier son jeu", "[vk_backend][net]") {
-  // Une valeur de poignée se réutilise après destruction : un jeu qui liait l'ancien tampon ne se
-  // rejoue plus, ses descripteurs portant l'adresse d'une mémoire rendue ; le nouveau se
-  // réenregistre sur le tampon de même forme.
+  // A handle value is reused after destruction: a set that bound the old buffer is no longer replayed, its
+  // descriptors carrying the address of returned memory; the new one is recorded again on the buffer of the
+  // same shape.
   NetRig rig = make_net_rig();
   ModelBuilder m;
   m.input("x", {1, 3, 8, 8});
@@ -470,8 +470,8 @@ TEST_CASE("Réseau : un tampon détruit fait oublier son jeu", "[vk_backend][net
   CHECK(engine->recordings() == 1);
   run(again);
   CHECK(engine->recordings() == 2);
-  // Le jeu refait sur le nouveau tampon calcule juste : again, prérempli d'une sentinelle, reçoit le
-  // calcul de l'entrée envoyée (S3-08 ; check_graph créait un moteur neuf et ne relisait pas again).
+  // The set redone on the new buffer computes correctly: again, prefilled with a sentinel, receives the
+  // computation of the uploaded input (check_graph used to create a new engine and did not read again).
   const kirari::lower::Value x = test_values(kirari::lower::DataType::F32, {1, 3, 8, 8}, 7);
   std::vector<std::byte> bytes(x.f.size() * sizeof(float));
   std::memcpy(bytes.data(), x.f.data(), bytes.size());

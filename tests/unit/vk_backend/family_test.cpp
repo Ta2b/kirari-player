@@ -1,6 +1,6 @@
-// Familles de GPU par identifiants PCI, liste d'autorisation des unités matricielles, et leur
-// sélection par l'abaissement : la variante coopmat n'est proposée que là où elle est permise
-// (jamais sur lavapipe, la CI), et vient en tête là où elle l'est (RTX).
+// GPU families by PCI identifiers, allow list of the matrix units, and their selection by the lowering: the
+// coopmat variant is only offered where it is allowed (never on lavapipe, the CI), and comes first where it
+// is (RTX).
 #include "gpu/vulkan/backend/device/family.h"
 
 #include <algorithm>
@@ -48,10 +48,10 @@ TEST_CASE("Familles : identifiants PCI connus", "[vk_backend][family]") {
   CHECK(detect_family(pci::kAmd, 0x7550, false) == GpuFamily::AmdRdna4);            // RX 9070
   CHECK(detect_family(pci::kAmd, 0x73BF, false) == GpuFamily::AmdBeforeRdna3);      // RX 6800
   CHECK(detect_family(pci::kIntel, 0x56A0, false) == GpuFamily::IntelAlchemist);    // Arc A770
-  CHECK(detect_family(pci::kIntel, 0x7D55, false) == GpuFamily::IntelXeLpg);  // Arc du Core Ultra 7 155H
+  CHECK(detect_family(pci::kIntel, 0x7D55, false) == GpuFamily::IntelXeLpg);  // Arc of the Core Ultra 7 155H
   CHECK(detect_family(pci::kIntel, 0xA780, false) == GpuFamily::IntelXeLp);   // UHD 770
   CHECK(detect_family(pci::kIntel, 0xE20B, false) == GpuFamily::IntelXe2);    // Arc B580
-  // AMD hors des plages : la puce que RADV nomme ; un autre pilote reste avant RDNA3.
+  // AMD outside the ranges: the chip RADV names; another driver stays before RDNA3.
   CHECK(detect_family(pci::kAmd, 0x7600, false, "AMD Radeon RX 9060 (RADV NAVI44)") == GpuFamily::AmdRdna4);
   CHECK(detect_family(pci::kAmd, 0x1999, false, "AMD Radeon 890M (RADV GFX1150)") == GpuFamily::AmdRdna3);
   CHECK(detect_family(pci::kAmd, 0x73BF, false, "AMD Radeon RX 6800 (RADV NAVI21)") ==
@@ -65,23 +65,24 @@ TEST_CASE("Familles : identifiants PCI connus", "[vk_backend][family]") {
 }
 
 TEST_CASE("Familles : un AMD hors des plages se range d'après ses tuiles", "[vk_backend][family]") {
-  // Pilote AMD de Windows, identifiant inconnu des tables : des tuiles FP8 n'existent qu'à partir de RDNA 4.
+  // AMD's Windows driver, identifier unknown to the tables: FP8 tiles only exist from RDNA 4 on.
   const GpuFamily unlisted = detect_family(pci::kAmd, 0x7600, false, "AMD Radeon RX 9050");
   REQUIRE(unlisted == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 9050", true, true) == GpuFamily::AmdRdna4);
-  // La seule tuile float16 : famille inconnue, unités proposées à l'autotuner au lieu d'être écartées.
+  // The single float16 tile: unknown family, units offered to the autotuner instead of being set aside.
   const GpuFamily apu = family_from_tiles(unlisted, "AMD Radeon 890M", true, false);
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
   CHECK_FALSE(int8_graphs_allowed(apu));
-  // Sans tuiles, l'INT8 par produits dot4 : RDNA 1 et 2, GTX 16 ; ni RDNA 3 (tuiles), ni famille inconnue.
+  // Without tiles, INT8 through dot4 products: RDNA 1 and 2, GTX 16; neither RDNA 3 (tiles), nor unknown
+  // family.
   CHECK(int8_dot4_graphs_allowed(GpuFamily::AmdBeforeRdna3));
   CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaTuring));
   CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaPascal));
-  CHECK_FALSE(int8_graphs_allowed(GpuFamily::NvidiaPascal));  // pas de tuiles
+  CHECK_FALSE(int8_graphs_allowed(GpuFamily::NvidiaPascal));  // no tiles
   CHECK_FALSE(int8_dot4_graphs_allowed(GpuFamily::AmdRdna3));
   CHECK_FALSE(int8_dot4_graphs_allowed(apu));
-  // Sans tuile, ou une puce que RADV nomme, ou une famille déjà connue : rien ne change.
+  // Without a tile, or a chip RADV names, or an already known family: nothing changes.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==
         GpuFamily::AmdBeforeRdna3);
@@ -99,22 +100,22 @@ TEST_CASE("Familles : liste d'autorisation des unités matricielles", "[vk_backe
   CHECK(matrix_units_allowed(GpuFamily::NvidiaAda, DriverKind::NvidiaProprietary));
   CHECK(matrix_units_allowed(GpuFamily::NvidiaTuring, DriverKind::NvidiaProprietary));
   CHECK_FALSE(matrix_units_allowed(GpuFamily::NvidiaPascal, DriverKind::NvidiaProprietary));
-  CHECK_FALSE(matrix_units_allowed(GpuFamily::NvidiaAda, DriverKind::Other));  // nouveau/NVK : à qualifier
+  CHECK_FALSE(matrix_units_allowed(GpuFamily::NvidiaAda, DriverKind::Other));  // nouveau/NVK: to be qualified
   CHECK(matrix_units_allowed(GpuFamily::AmdRdna3, DriverKind::Radv));
   CHECK(matrix_units_allowed(GpuFamily::AmdRdna4, DriverKind::AmdProprietary));
   CHECK_FALSE(matrix_units_allowed(GpuFamily::AmdBeforeRdna3, DriverKind::AmdProprietary));
   CHECK_FALSE(matrix_units_allowed(GpuFamily::AmdRdna4, DriverKind::Other));
   CHECK_FALSE(matrix_units_allowed(GpuFamily::Software, DriverKind::Other));
-  // P2.46 : Intel avec XMX permis (les tuiles annoncées décident), sans XMX exclu avec sa raison.
+  // Intel with XMX allowed (the advertised tiles decide), without XMX excluded with its reason.
   CHECK(matrix_units_allowed(GpuFamily::IntelXe2, DriverKind::IntelMesa));
   CHECK(matrix_units_excluded(GpuFamily::IntelXeLp, DriverKind::IntelWindows).has_value());
-  // Famille inconnue : proposée sans être par défaut, vérifiée par l'autotuner.
+  // Unknown family: offered without being the default, checked by the autotuner.
   CHECK(matrix_units_unlisted(GpuFamily::Unknown, DriverKind::NvidiaProprietary));
   CHECK(matrix_units_unlisted(GpuFamily::Unknown, DriverKind::Other));
   CHECK_FALSE(matrix_units_unlisted(GpuFamily::AmdBeforeRdna3, DriverKind::AmdProprietary));
   CHECK_FALSE(matrix_units_unlisted(GpuFamily::Software, DriverKind::Other));
-  // Tables livrées : une famille réelle chacune, une entrée par signature, un premier rang, des réglages
-  // lisibles (vides pour le noyau direct).
+  // Shipped tables: a real family each, one entry per signature, a first rank, readable settings (empty for
+  // the direct kernel).
   for (const net::PresetTable& table : net::preset_tables()) {
     INFO(name(table.family));
     CHECK(table.family != GpuFamily::Unknown);
@@ -155,7 +156,7 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
   if (profile.family == GpuFamily::Software) CHECK_FALSE(profile.target.matrix_units);
   CHECK(any_matrix == profile.target.matrix_units);
   if (profile.target.matrix_first) CHECK(options.front().variant == "coopmat");
-  // Proposées sans être en tête (famille inconnue), puis en tête (famille connue).
+  // Offered without being first (unknown family), then first (known family).
   net::Target target = profile.target;
   target.matrix_units = true;
   if (target.subgroup_size == 0) target.subgroup_size = 32;
@@ -163,8 +164,7 @@ TEST_CASE("Familles : variante matricielle choisie ou écartée selon l'appareil
   const auto behind = require_value(net::candidates(graph, static_cast<std::size_t>(conv), target));
   REQUIRE(std::ranges::any_of(behind, [](const net::KernelChoice& c) { return c.variant == "coopmat"; }));
   CHECK(behind.front().variant != "coopmat");
-  // Derrière le noyau direct ; les variantes que l'autotuner seul retient (Winograd à tuiles, INT8…) peuvent
-  // suivre.
+  // Behind the direct kernel; the variants that only the autotuner picks (tiled Winograd, INT8…) can follow.
   const auto first_matrix = std::ranges::find_if(
       behind, [](const net::KernelChoice& c) { return c.variant.starts_with("coopmat"); });
   CHECK(std::ranges::any_of(behind.begin(), first_matrix,
@@ -194,7 +194,7 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   const std::filesystem::path file =
       kirari::test::scratch_root() /
       std::format("kirari-autotune-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
-  // L'autotuner entier : le défaut (TuneMode::Tables) ne mesure rien.
+  // The full autotuner: the default (TuneMode::Tables) measures nothing.
   const net::TunerOptions quick{.warmup = 1, .passes = 3, .repeats = 2, .mode = net::TuneMode::Full};
   net::KernelChoice best;
   {
@@ -203,7 +203,7 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
     CHECK(one.median_us > 0.0);
     best = require_value(tuner.choose(graph, 0, options, "test"));
     CHECK(tuner.measured() == 1);
-    CHECK(tuner.decisions().size() == 1);  // le choix tranché est journalisé (P2.45)
+    CHECK(tuner.decisions().size() == 1);  // the decided choice is logged
     CHECK(std::ranges::find(options, best) != options.end());
     (void)require_value(tuner.choose(graph, 0, options, "test"));
     CHECK(tuner.cached() == 1);
@@ -212,11 +212,12 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   net::Autotuner reread(*rig.context, *rig.memory, *rig.pipelines, profile, file, quick);
   CHECK(require_value(reread.choose(graph, 0, options, "test")) == best);
   CHECK(reread.measured() == 0);
-  // Une autre résolution ou un autre modèle se mesure à part.
+  // Another resolution or another model is measured separately.
   (void)require_value(reread.choose(graph, 0, options, "autre"));
   CHECK(reread.measured() == 1);
-  // Une autre version du même pilote : rien de remesuré, la sortie du choix revérifiée une fois. Un choix à
-  // précision réduite, lui, se remesure (A45-01) : son gain de temps ne se reprend pas d'un pilote à l'autre.
+  // Another version of the same driver: nothing measured again, the choice's output checked again once. A
+  // reduced precision choice, however, is measured again: its time gain does not carry over from one driver
+  // to another.
   DeviceProfile updated = profile;
   updated.driver_build += "+1";
   updated.key = updated.stable_key + ":" + updated.driver_build;
@@ -239,7 +240,7 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   CHECK(require_value(settled.choose(graph, 0, options, "test")) == kept);
   CHECK(settled.reverified() == 0);
   CHECK(settled.cached() == 1);
-  // Un autre pilote (ou une autre carte) se mesure à part.
+  // Another driver (or another card) is measured separately.
   DeviceProfile other = profile;
   other.stable_key += "-autre";
   net::Autotuner elsewhere(*rig.context, *rig.memory, *rig.pipelines, other, file, quick);
@@ -247,7 +248,7 @@ TEST_CASE("Autotuner : mesure, cache par appareil et relecture", "[vk_backend][a
   CHECK(elsewhere.measured() == 1);
   std::filesystem::remove(file);
 
-  // Le sondage : tout est mesuré en entier sous un facteur immense, seul le plus rapide sous 1.
+  // The probe: everything is measured in full under a huge factor, only the fastest under 1.
   net::Autotuner wide(
       *rig.context, *rig.memory, *rig.pipelines, profile, {},
       {.warmup = 1, .passes = 2, .repeats = 1, .keep_within = 1e9, .mode = net::TuneMode::Full});
@@ -277,7 +278,7 @@ TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_b
     mean /= period;
     CHECK(std::abs(mean) < 0.02);
     CHECK(distinct.size() > period / 4);
-    // Un voisin, une ligne de 1920, un plan de 1920 × 1080 ne retombent pas sur la même valeur.
+    // A neighbour, a row of 1920, a plane of 1920 × 1080 do not land on the same value.
     std::size_t same = 0;
     for (std::uint64_t i = 0; i < 4096; ++i) {
       const float v = net::tuning_input(type, i);
@@ -292,9 +293,9 @@ TEST_CASE("Autotuner : motif d'entrée pseudo-aléatoire et périodique", "[vk_b
   CHECK(net::tuning_input(kirari::lower::DataType::I64, 3) == 0.0F);
 }
 
-// Chaque candidat d'une Conv 3 × 3 sur les entrées de tuning_input, contre le même calcul sur
-// l'hôte : le motif couvre bien chaque élément, période après période (les entrées dépassent la
-// période du type), et un noyau qui se tromperait de voisin y serait visible.
+// Each candidate of a 3 × 3 Conv on the tuning_input inputs, against the same computation on the host: the
+// pattern covers each element, period after period (the inputs exceed the type's period), and a kernel that
+// got its neighbour wrong would be visible there.
 TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoires", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   const bool f16 = GENERATE(false, true);
@@ -303,7 +304,7 @@ TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoir
   constexpr std::int64_t kIn = 3;
   constexpr std::int64_t kOut = 4;
   constexpr std::int64_t kH = 72;
-  constexpr std::int64_t kW = 88;  // 3 × 72 × 88 = 19 008 : au-delà des deux périodes
+  constexpr std::int64_t kW = 88;  // 3 × 72 × 88 = 19,008: beyond the two periods
   std::vector<float> weights(kOut * kIn * 9);
   for (std::size_t k = 0; k < weights.size(); ++k)
     weights[k] = static_cast<float>(static_cast<int>((k * 7) % 11) - 5) * 0.0625F;
@@ -343,7 +344,7 @@ TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoir
       }
     }
   }
-  // Une sortie qui varie d'un pixel à l'autre : un motif constant la rendrait presque uniforme.
+  // An output that varies from one pixel to the next: a constant pattern would make it almost uniform.
   CHECK(std::set<float>(expected.begin(), expected.end()).size() > expected.size() / 2);
   const auto options = require_value(net::candidates(graph, 0, profile.target));
   REQUIRE_FALSE(options.empty());
@@ -364,7 +365,7 @@ TEST_CASE("Autotuner : chaque candidat contre l'hôte, entrées pseudo-aléatoir
   }
 }
 
-// C45-06 : des estampilles égales (petit nœud, horloge grossière) n'accusent pas l'horloge ; à l'envers, oui.
+// Equal timestamps (small node, coarse clock) do not incriminate the clock; reversed, they do.
 TEST_CASE("Autotuner : les estampilles égales allongent la passe, celles à l'envers accusent l'horloge",
           "[vk_backend][autotune]") {
   using vk::net::check_stamps;
@@ -375,7 +376,7 @@ TEST_CASE("Autotuner : les estampilles égales allongent la passe, celles à l'e
   CHECK(check_stamps(std::vector<std::uint64_t>{10, 30, 20}) == StampCheck::Backwards);
   CHECK(check_stamps(std::vector<std::uint64_t>{10, 10, 5}) == StampCheck::Backwards);
   CHECK(check_stamps(std::vector<std::uint64_t>{}) == StampCheck::Ok);
-  // Les dispatchs par passe quadruplent jusqu'au plafond, jamais au-delà.
+  // The dispatches per pass quadruple up to the ceiling, never beyond.
   CHECK(vk::net::longer_repeats(3) == 12);
   CHECK(vk::net::longer_repeats(12) == 48);
   CHECK(vk::net::longer_repeats(48) == 192);

@@ -1,7 +1,7 @@
-// Les passes du moteur Vulkan (engine_passes) gardent les sorties du réseau : l'interpréteur sur le graphe
-// importé contre l'interpréteur sur le graphe que le moteur abaisse, sur RIFE et SPAN en petit (A44-11).
-// L'entrée est une image lisse décalée d'une image à l'autre : sur du bruit, un réseau à flot optique
-// amplifie le moindre arrondi et la concordance ne mesure plus les passes.
+// The Vulkan engine's passes (engine_passes) keep the network's outputs: the interpreter on the imported
+// graph against the interpreter on the graph the engine lowers, on RIFE and SPAN in small. The input is a
+// smooth image shifted from one image to the next: on noise, an optical flow network amplifies the slightest
+// rounding and the agreement no longer measures the passes.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -27,7 +27,7 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-// Dégradés sinusoïdaux dans [0,1 ; 0,9], un par canal, décalés de deux pixels toutes les trois couches.
+// Sinusoidal gradients in [0.1; 0.9], one per channel, shifted by two pixels every three layers.
 kirari::lower::Value smooth_input(const kirari::lower::Tensor& tensor) {
   kirari::lower::Value value = kirari::lower::make_value(tensor.type, tensor.dims);
   const auto width = static_cast<std::size_t>(tensor.dims[3]);
@@ -52,7 +52,7 @@ double psnr_db(const std::vector<float>& got, const std::vector<float>& want) {
   return 10.0 * std::log10(static_cast<double>(want.size()) / error);
 }
 
-// La concordance, en dB, entre le graphe importé et celui que le moteur abaisse pour cette cible.
+// The agreement, in dB, between the imported graph and the one the engine lowers for this target.
 double passes_fidelity(const kirari::lower::test::ModelBuilder& model, bool half, bool matrices) {
   const kirari::lower::Graph before = kirari::lower::test::build(model);
   kirari::lower::Graph after = before;
@@ -69,8 +69,8 @@ double passes_fidelity(const kirari::lower::test::ModelBuilder& model, bool half
   return psnr_db(got[0].f, want[0].f);
 }
 
-// Le bloc résiduel de RIFE : Conv, Mul par une constante par canal, Add de l'entrée, LeakyRelu, deux fois.
-// Le Mul se fond dans les poids de la Conv (fuse_conv_bias), arrondis en float16 dans un modèle float16.
+// RIFE's residual block: Conv, Mul by a per-channel constant, Add of the input, LeakyRelu, twice. The Mul is
+// fused into the Conv's weights (fuse_conv_bias), rounded to float16 in a float16 model.
 kirari::lower::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
   kirari::lower::test::ModelBuilder m(17);
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -93,8 +93,8 @@ kirari::lower::test::ModelBuilder scaled_blocks(bool half, int channels = 8) {
   return m;
 }
 
-// La première Conv d'un bloc de DistilDRBA en petit : x [1, 24, 12, 16] → Conv 3 × 3 de pas 2 vers
-// 16 canaux, Relu.
+// The first Conv of a DistilDRBA block in small: x [1, 24, 12, 16] → 3 × 3 Conv with stride 2 to 16 channels,
+// Relu.
 kirari::lower::test::ModelBuilder input_conv(bool half) {
   kirari::lower::test::ModelBuilder m(17);
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -115,7 +115,7 @@ TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN e
           "[vk_backend][net][passes]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
-    // En float, seules les réécritures jouent : l'écart est celui de l'ordre des sommes.
+    // In float, only the rewrites play: the difference is that of the order of the sums.
     CHECK(passes_fidelity(rife_like(false), false, matrices) > 100.0);
     CHECK(passes_fidelity(span_like(false), false, matrices) > 100.0);
     CHECK(passes_fidelity(scaled_blocks(false), false, matrices) > 100.0);
@@ -126,13 +126,13 @@ TEST_CASE("Réseau : les passes du moteur gardent la sortie de RIFE et de SPAN e
           "[vk_backend][net][passes]") {
   for (const bool matrices : {false, true}) {
     CAPTURE(matrices);
-    // En float16, les poids fondus ou réécrits sont arrondis une fois (pass_fuse.cpp) : au-dessus du pas
-    // d'une image 8 bits (59 dB), loin d'un défaut de passe (moins de 30 dB).
+    // In float16, the fused or rewritten weights are rounded once (pass_fuse.cpp): above the step of an 8-bit
+    // image (59 dB), far from a pass defect (under 30 dB).
     CHECK(passes_fidelity(rife_like(true), true, matrices) > 60.0);
     CHECK(passes_fidelity(span_like(true), true, matrices) > 60.0);
     const double scaled = passes_fidelity(scaled_blocks(true), true, matrices);
     CHECK(scaled > 60.0);
-    CHECK(scaled < 200.0);  // les poids fondus sont bien arrondis : la passe a joué
+    CHECK(scaled < 200.0);  // the fused weights are indeed rounded: the pass played
   }
 }
 
@@ -141,7 +141,7 @@ TEST_CASE("Réseau : les passes du moteur réécrivent la ConvTranspose, avec ou
   kirari::lower::Graph graph = kirari::lower::test::build(rife_like(false));
   require_ok(vk::net::engine_passes(graph, "essai", false, {.f16_storage = true, .matrix_units = true}));
   CHECK(kirari::lower::test::count_ops(graph, kirari::lower::OpKind::ConvTranspose) == 0);
-  // Sans matrices : une seule Conv, jamais de phases (elles coûtent un Concat et un DepthToSpace).
+  // Without matrices: a single Conv, never phases (they cost a Concat and a DepthToSpace).
   kirari::lower::Graph plain = kirari::lower::test::build(rife_like(false));
   const std::size_t convs = kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Conv);
   const std::size_t concats = kirari::lower::test::count_ops(plain, kirari::lower::OpKind::Concat);
@@ -170,7 +170,7 @@ TEST_CASE(
   for (std::size_t k = 0; k < stable.tensors.size(); ++k) {
     if (k != in && k != out) CHECK(stable.tensors[k].type != kirari::lower::DataType::F16);
   }
-  // Le même réseau d'une autre famille ne change pas de politique.
+  // The same network from another family does not change policy.
   auto other = before;
   require_ok(vk::net::engine_passes(other, "autre", true, target));
   CHECK(std::ranges::any_of(other.tensors, [](const kirari::lower::Tensor& t) {
@@ -178,9 +178,9 @@ TEST_CASE(
   }));
 }
 
-// L'entrée copiée en Nhwc16 (OptimizeOptions::input_nhwc, forcée ici : lavapipe n'a pas de matrices
-// coopératives) : chaque variante de la Conv qui lit la copie contre l'interpréteur, et la sortie contre
-// celle du graphe sans la copie.
+// The input copied into Nhwc16 (OptimizeOptions::input_nhwc, forced here: lavapipe has no cooperative
+// matrices): each variant of the Conv that reads the copy against the interpreter, and the output against
+// that of the graph without the copy.
 TEST_CASE("Réseau : une entrée lue par une Conv seule passe en Nhwc16", "[vk_backend][net][passes]") {
   NetRig rig = make_net_rig();
   for (const bool half : {false, true}) {

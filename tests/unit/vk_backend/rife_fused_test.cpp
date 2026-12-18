@@ -1,6 +1,6 @@
-// RIFE fusionné (kernels/spec/rife_fused.h) dans le backend Vulkan : les trois noyaux de colle GLSL contre la
-// référence CPU en double (kernels/ref/rife_fused.h), sur des données aléatoires, pour les deux découpages du
-// catalogue (4.25 : 8, 8, 4, 2, 1 ; 4.22 lite : 8, 4, 2, 1) ; et la clé d'artefact du moteur.
+// Fused RIFE (kernels/spec/rife_fused.h) in the Vulkan backend: the three GLSL glue kernels against the CPU
+// reference in double (kernels/ref/rife_fused.h), on random data, for the two splits of the catalogue (4.25:
+// 8, 8, 4, 2, 1; 4.22 lite: 8, 4, 2, 1); and the engine's artifact key.
 #include "kernels/ref/rife_fused.h"
 
 #include <algorithm>
@@ -36,9 +36,9 @@ std::vector<double> rounded(const std::vector<double>& values) {
   return out;
 }
 
-// Y (52 plans de h × w) rangé par phase comme l'écrit son morceau (kRifeYHalves, output_by_phase) : au pixel
-// (y >> 1, x >> 1) de F, phase spatiale 2 (y & 1) + (x & 1), puis pour chaque phase p du DepthToSpace les
-// canaux 4 c + p, complétés à 16 de zéros.
+// Y (52 planes of h × w) stored by phase as its piece writes it (kRifeYHalves, output_by_phase): at pixel (y
+// >> 1, x >> 1) of F, spatial phase 2 (y & 1) + (x & 1), then for each phase p of the DepthToSpace the
+// channels 4 c + p, padded to 16 with zeros.
 std::vector<double> by_phase(const std::vector<double>& planes, int h, int w) {
   std::vector<double> out(static_cast<std::size_t>(std::int64_t{h} * w * kRifeYHalves), 0.0);
   const auto plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
@@ -89,8 +89,8 @@ void run(NetRig& rig, const std::function<Done(Recorder&)>& body) {
   require_ok(body(recorder));
   std::unique_ptr<Recording> recording = require_value(recorder.finish());
   require_ok(rig.context->submit(*recording));
-  // 60 s : sous lavapipe, avec la validation et les autres tests en parallèle, une colle de RIFE en 160 × 96
-  // a dépassé les 10 s par défaut (lancement 49485950608 ; 4 s seule, sans validation).
+  // 60 s: under lavapipe, with validation and the other tests in parallel, a RIFE glue at 160 × 96 exceeded
+  // the default 10 s (CI run 49485950608; 4 s alone, without validation).
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(60)));
 }
 
@@ -109,8 +109,8 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
   return mse == 0.0 ? 200.0 : 10.0 * std::log10(peak * peak / mse);
 }
 
-// La première Conv d'un bloc (3 × 3, pas 2, marge 1, LeakyRelu) en double sur X en plans de h × w : sortie en
-// Nhwc (head.out_channels canaux) à h/2 × w/2.
+// The first Conv of a block (3 × 3, stride 2, padding 1, LeakyRelu) in double on X in planes of h × w: output
+// in Nhwc (head.out_channels channels) at h/2 × w/2.
 std::vector<double> head_conv_of(const net::ConvHead& head, const std::vector<double>& x, int h, int w) {
   const int co = head.out_channels;
   const int ci = head.in_channels;
@@ -166,16 +166,15 @@ kernels::ref::RifeFusedState random_state(const kernels::RifeFusedPlan& plan, in
   state.encode = rounded(state.encode);
   for (int k = 0; k < plan.blocks; ++k) {
     std::vector<double> values(static_cast<std::size_t>(kernels::rife_fused_y(plan, k, h, w).elements()));
-    for (double& v : values)
-      v = 0.6 * signed_unit(rng);  // des flots de quelques pixels une fois multipliés par d
+    for (double& v : values) v = 0.6 * signed_unit(rng);  // flows of a few pixels once multiplied by d
     state.y.push_back(rounded(values));
   }
   return state;
 }
 
-// La fin fondue à la ConvTranspose finale (rife_fused_finish_conv) : sur F et des poids aléatoires, contre la
-// fin sur Y calculé en double depuis les mêmes, arrondi en FP16 (ses 20 canaux). compact : le flot accumulé
-// du dernier bloc, quatre valeurs par pixel (rife_fused_glue_conv).
+// The end fused with the final ConvTranspose (rife_fused_finish_conv): on F and random weights, against the
+// end on Y computed in double from the same, rounded to FP16 (its 20 channels). compact: the accumulated flow
+// of the last block, four values per pixel (rife_fused_glue_conv).
 void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int w, const Buffer& input,
                          const Buffer& compact, std::mt19937& rng) {
   std::uniform_real_distribution<double> small(-0.2, 0.2);
@@ -220,7 +219,7 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     }
   }
   const Buffer feature_buffer = upload_half(rig, feature);
-  // F rangé en Nhwc16, comme l'écrit le morceau du dernier bloc pour la fin par matrices (nhwc_output).
+  // F stored in Nhwc16, as the last block's piece writes it for the matrix end (nhwc_output).
   std::vector<double> feature_hwc(feature.size());
   for (int c = 0; c < kF; ++c) {
     for (int i = 0; i < fh * fw; ++i)
@@ -266,7 +265,7 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
       INFO("fin fondue, masque : PSNR " << score << " dB, écart maximal " << worst);
       CHECK(score >= 55.0);
     }
-    // La même fin par matrices coopératives, sur un appareil qui en a (pas lavapipe).
+    // The same end on cooperative matrices, on a device that has them (not lavapipe).
     const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
     if (!rig.target.matrix_units || subgroup == 0) continue;
     run(rig, [&](Recorder& r) {
@@ -286,7 +285,7 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
       INFO("fin par matrices, masque : PSNR " << score << " dB, écart maximal " << worst);
       CHECK(score >= 55.0);
     }
-    // F lu en Nhwc16 : les mêmes sommes, les mêmes octets.
+    // F read in Nhwc16: the same sums, the same bytes.
     run(rig, [&](Recorder& r) {
       return record_rife_fused_finish_matrix(*rig.pipelines, r, h, w, motion, input.view(), compact.view(),
                                              feature_hwc_buffer.view(), matrix_weights.view(),
@@ -306,7 +305,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   std::vector<Buffer> y;
   std::vector<Buffer> x;
   std::vector<BufferView> y_views;
-  // La colle lit les sources du warp rangées par pixel (rife_fused_pack.comp) et les Y rangés par phase.
+  // The glue reads the warp sources stored per pixel (rife_fused_pack.comp) and the Y stored by phase.
   const Buffer sources = half_buffer(rig, std::size_t{16} * static_cast<std::size_t>(h * w));
   run(rig, [&](Recorder& r) {
     return record_rife_fused_pack_sources(*rig.pipelines, r, h, w, input.view(), encode.view(),
@@ -315,7 +314,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   for (int k = 0; k < plan.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
     const kernels::FusedDims dims = kernels::rife_fused_y(plan, k, h, w);
-    // Y_{N-1}, que seule lit la fin, reste en plans.
+    // Y_{N-1}, which only the end reads, stays in planes.
     y.push_back(
         upload_half(rig, k + 1 < plan.blocks ? by_phase(state.y[i], dims.height, dims.width) : state.y[i]));
     y_views.push_back(y.back().view());
@@ -356,7 +355,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   double score = psnr_of(download_half(rig, image, want.image.size()), want.image, worst);
   INFO("image : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
-  // Le warp de Catmull-Rom (RifeWarp, option) : même flot, même masque, l'image seule change.
+  // The Catmull-Rom warp (RifeWarp, option): same flow, same mask, only the image changes.
   const kernels::ref::RifeFusedResult cubic =
       kernels::ref::rife_fused_finish(state, kernels::RifeWarp::CatmullRom);
   run(rig, [&](Recorder& r) {
@@ -378,8 +377,8 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   INFO("masque : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
 
-  // Le dernier bloc par la colle fondue (rife_fused_glue_conv) : sa première Conv sur X calculé à la volée,
-  // contre la même Conv en double sur le X de référence ; puis la fin sur le flot compact qu'elle écrit.
+  // The last block through the fused glue (rife_fused_glue_conv): its first Conv on X computed on the fly,
+  // against the same Conv in double on the reference X; then the end on the compact flow it writes.
   const int k = plan.blocks - 1;
   REQUIRE(rife_glue_conv_block(plan, k));
   std::mt19937 rng(seed + 7);
@@ -406,7 +405,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
   INFO("colle fondue, Conv : PSNR " << score << " dB, écart maximal " << worst);
   CHECK(score >= 55.0);
-  // La même par matrices coopératives, sur un appareil qui en a (pas lavapipe) : même X, même flot écrit.
+  // The same on cooperative matrices, on a device that has them (not lavapipe): same X, same flow written.
   if (const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
       rig.target.matrix_units && subgroup != 0) {
     const RifeMatrixWeights matrix = require_value(rife_glue_conv_matrix(head));
@@ -431,7 +430,8 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     score = psnr_of(download_half(rig, matrix_flow, 4 * area), fma_flow, worst);
     INFO("colle fondue par matrices, flot : écart maximal " << worst);
     CHECK(worst == 0.0);
-    // L'avant-dernier bloc, réduit de 2 (matrix_blocks) : X moyenné à la volée, sa Conv de 32 sorties.
+    // The second-to-last block, reduced by 2 (matrix_blocks): X averaged on the fly, its Conv with 32
+    // outputs.
     const int before = plan.blocks - 2;
     REQUIRE(rife_glue_conv_block(plan, before, true));
     REQUIRE_FALSE(rife_glue_conv_block(plan, before));
@@ -487,8 +487,8 @@ TEST_CASE("RIFE fusionné : les noyaux de colle Vulkan suivent la référence CP
   SECTION("4.22 lite, 96x160") {
     compare_kernels(rig, v422, 96, 160, 2);
   }
-  // Y, deux fois F, rangé par pixel de F (kRifeYHalves) : une taille que le moteur prend
-  // (rife_fused_size_valid), aux lignes et colonnes impaires de F au bloc 0.
+  // Y, twice F, stored per pixel of F (kRifeYHalves): a size the engine takes (rife_fused_size_valid), with
+  // odd rows and columns of F at block 0.
   SECTION("4.25, taille non carrée et lignes impaires de blocs") {
     compare_kernels(rig, v425, 160, 224, 3);
   }
@@ -503,8 +503,8 @@ TEST_CASE("RIFE fusionné : la queue d'un bloc faite par phases suit la ConvTran
   require_f16(rig);
   const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
   if (!rig.target.matrix_units || subgroup == 0) SKIP("appareil sans matrices coopératives");
-  // F de 9 × 37 : la dernière tuile de 16 colonnes et celle de quatre lignes débordent. 40 canaux sont rangés
-  // au pas de 48, des NaN dans le bourrage, que la projection doit ignorer.
+  // F of 9 × 37: the last tile of 16 columns and the one of four rows overflow. 40 channels are stored at
+  // stride 48, NaNs in the padding, which the projection must ignore.
   const int ci = GENERATE(64, 40);
   constexpr int h = 9;
   constexpr int w = 37;

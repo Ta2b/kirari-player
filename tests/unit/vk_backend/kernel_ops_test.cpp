@@ -1,6 +1,6 @@
-// KernelOps du backend Vulkan contre la référence kernels/ref, par l'interface du contrat :
-// tenseurs du backend, images décodées en mémoire hôte, slot de ring créé sur le même appareil.
-// Tolérances de kernels/spec/tolerance.h ; refus nommés du contrat avant toute soumission.
+// KernelOps of the Vulkan backend against the reference kernels/ref, through the contract's interface:
+// backend tensors, decoded frames in host memory, ring slot created on the same device. Tolerances of
+// kernels/spec/tolerance.h; named refusals of the contract before any submission.
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -81,9 +81,9 @@ TEST_CASE("KernelOps : ingestion d'images hôte contre kernels/ref", "[vk_backen
       CHECK(max_abs_diff(download(*backend, *rgb, 22, 14), stored(*want, type)) <= k::tolerance::kRgbF16);
     }
   }
-  // Le recadrage hôte n'alloue plus rien au deuxième passage : mêmes enregistrements. La lecture
-  // attend la fin du premier passage, sinon sa mémoire de transfert, encore occupée, en ferait
-  // prendre une autre (et un autre enregistrement) selon la vitesse de l'appareil.
+  // The host crop no longer allocates anything at the second pass: same recordings. The read waits for the
+  // end of the first pass, otherwise its transfer memory, still busy, would make it take another (and another
+  // recording) depending on the device's speed.
   const k::YuvImage image = synthetic_yuv(k::Format::Nv12, 22, 14, 99);
   auto rgb = rgb_tensor(*backend, 22, 14, TensorType::F32);
   const DecodedFrame frame = host_frame(image, colors[0], 99);
@@ -100,8 +100,8 @@ TEST_CASE("KernelOps : les copies d'images hôte passent par le fil d'envoi", "[
   auto& ops = dynamic_cast<vk::VulkanKernelOps&>(*backend->kernels());
   const ColorInfo color = color_of(ColorMatrix::Bt709, ColorRange::Limited, ChromaSiting::Left);
   auto rgb = rgb_tensor(*backend, 48, 32, TensorType::F32);
-  // Chaque ingestion met sa copie en file sans l'attendre ; le lot ne part qu'une fois toutes
-  // faites (la lecture le fait partir), et l'image est rendue après sa copie.
+  // Each ingestion queues its copy without waiting for it; the batch only leaves once they are all done (the
+  // read makes it leave), and the image is returned after its copy.
   std::weak_ptr<const FrameData> held;
   for (std::uint32_t n = 1; n <= 4; ++n) {
     const k::YuvImage image = synthetic_yuv(k::Format::Nv12, 48, 32, n);
@@ -117,7 +117,7 @@ TEST_CASE("KernelOps : les copies d'images hôte passent par le fil d'envoi", "[
   require_ok(backend->context().wait_on_host(backend->queue().last()));
   auto spare = rgb_tensor(*backend, 48, 32, TensorType::F32);
   require_ok(backend->kernels()->resample(rgb->tensor(), k::Filter::Area,
-                                          spare->tensor()));  // reclaim : l'image retenue est rendue
+                                          spare->tensor()));  // reclaim: the retained image is returned
   (void)download(*backend, *rgb, 48, 32);
   CHECK(held.expired());
 }
@@ -131,7 +131,7 @@ TEST_CASE("KernelOps : la mémoire de la carte se lit pour les statistiques (A45
   if (!before) SKIP("VK_EXT_memory_budget absent de cet appareil");
   CHECK(before->total > 0);
   CHECK(before->used <= before->total);
-  // Un tenseur de plus ne fait pas baisser ce qui est pris.
+  // One more tensor does not lower what is taken.
   auto big = rgb_tensor(*backend, 1920, 1080, TensorType::F32);
   const auto after = ops.device_memory();
   REQUIRE(after);
@@ -156,7 +156,7 @@ TEST_CASE("KernelOps : refus nommés du contrat", "[vk_backend][kernels]") {
   const DecodedFrame frame =
       host_frame(synthetic_yuv(k::Format::Nv12, 18, 10, 3),
                  color_of(ColorMatrix::Bt709, ColorRange::Limited, ChromaSiting::Left), 3);
-  // Plus petit, le tenseur demande une réduction ; plus grand, il est refusé.
+  // Smaller, the tensor requests a reduction; larger, it is refused.
   require_refusal(ops.ingest(frame, {}, big->tensor()), RefusalCode::ShapeInvalid);
 }
 
@@ -166,7 +166,7 @@ TEST_CASE("KernelOps : rééchantillonnage, sortie de RIFE, warp", "[vk_backend]
   KernelOps& ops = *backend->kernels();
   for (const TensorType type : types_of(*backend)) {
     INFO("type " << static_cast<int>(type));
-    // Rééchantillonnage Spline36 vers le haut, Area vers le bas.
+    // Spline36 resampling upward, Area downward.
     const k::RgbImage image = stored(synthetic_rgb(40, 24, 5), type);
     auto in = rgb_tensor(*backend, 40, 24, type);
     write_tensor(*backend, in->tensor(), rgb_bytes(image, type));
@@ -179,7 +179,7 @@ TEST_CASE("KernelOps : rééchantillonnage, sortie de RIFE, warp", "[vk_backend]
       CHECK(max_abs_diff(download(*backend, *out, w, h), stored(*want, type)) <= k::tolerance::kRgbF16);
     }
 
-    // Sortie de RIFE : la fenêtre d'une image remplie mod 64 (ref::rife_prepare).
+    // RIFE output: the window of an image padded mod 64 (ref::rife_prepare).
     const k::YuvImage yuv = synthetic_yuv(k::Format::Nv12, 70, 38, 6);
     const k::RifeGeometry g = k::rife_geometry(70, 38);
     auto padded = rgb_tensor(*backend, g.padded_width, g.padded_height, type);
@@ -193,7 +193,7 @@ TEST_CASE("KernelOps : rééchantillonnage, sortie de RIFE, warp", "[vk_backend]
     REQUIRE(crop);
     CHECK(max_abs_diff(download(*backend, *cropped, 70, 38), *crop) == 0.0F);
 
-    // Warp et mélange : mouvement dans une fenêtre de plans remplis plus grands.
+    // Warp and blend: motion in a window of larger padded planes.
     const k::RgbImage a = stored(synthetic_rgb(24, 16, 7), type);
     const k::RgbImage b = stored(synthetic_rgb(24, 16, 8), type);
     k::ref::Motion motion{.area = {4, 2, 24, 16}};
@@ -221,8 +221,8 @@ TEST_CASE("KernelOps : rééchantillonnage, sortie de RIFE, warp", "[vk_backend]
 }
 
 TEST_CASE("KernelOps : un tampon détruit fait oublier ses enregistrements", "[vk_backend][kernels]") {
-  // Une valeur de poignée se réutilise après destruction : un enregistrement qui liait l'ancien
-  // tampon ne se rejoue plus jamais, ses descripteurs portant l'adresse d'une mémoire rendue.
+  // A handle value is reused after destruction: a recording that bound the old buffer is never replayed
+  // again, its descriptors carrying the address of returned memory.
   TempDir dir("oubli");
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
@@ -236,7 +236,7 @@ TEST_CASE("KernelOps : un tampon détruit fait oublier ses enregistrements", "[v
   require_ok(ops.resample(in->tensor(), k::Filter::Area, dropped->tensor()));
   const std::size_t both = vulkan.recordings();
   dropped.reset();
-  // Recréé de même taille : souvent la même poignée, et le résultat doit rester juste.
+  // Recreated with the same size: often the same handle, and the result must stay correct.
   auto again = rgb_tensor(*backend, 20, 12, TensorType::F32);
   require_ok(ops.resample(in->tensor(), k::Filter::Area, kept->tensor()));
   CHECK(vulkan.recordings() == both - 1);
@@ -268,7 +268,7 @@ TEST_CASE("KernelOps : écriture d'un slot du ring", "[vk_backend][kernels]") {
     auto t = rgb_tensor(*backend, 20, 12, type);
     write_tensor(*backend, t->tensor(), rgb_bytes(rgb, type));
     const std::uint64_t wait = type == TensorType::F32 ? 0 : 2;
-    if (wait > 0) require_ok(semaphore.signal(wait));  // render rend le slot
+    if (wait > 0) require_ok(semaphore.signal(wait));  // render returns the slot
     require_ok(ops.write_ring(t->tensor(), slot, {.wait_value = wait, .signal_value = wait + 1}));
     require_ok(backend->context().wait_on_host(semaphore.at(wait + 1)));
     const auto codes = require_value(vk::read_rgba16(backend->context(), backend->memory(), *image));
@@ -276,22 +276,22 @@ TEST_CASE("KernelOps : écriture d'un slot du ring", "[vk_backend][kernels]") {
     REQUIRE(want);
     CHECK(codes == *want);
   }
-  // Signal pair ou décroissant, autre taille : refusés.
+  // Even or decreasing signal, other size: refused.
   auto t = rgb_tensor(*backend, 20, 12, TensorType::F32);
   require_refusal(ops.write_ring(t->tensor(), slot, {.wait_value = 4, .signal_value = 4}),
                   RefusalCode::FieldOutOfRange);
   auto other = rgb_tensor(*backend, 22, 12, TensorType::F32);
   require_refusal(ops.write_ring(other->tensor(), slot, {.wait_value = 4, .signal_value = 5}),
                   RefusalCode::ShapeInvalid);
-  // Une génération plus ancienne que la dernière écrite est refusée.
+  // A generation older than the last one written is refused.
   RingSlotDesc old = slot;
   old.generation = 0;
   require_refusal(ops.write_ring(t->tensor(), old, {.wait_value = 4, .signal_value = 5}),
                   RefusalCode::FieldOutOfRange);
 }
 
-// Le grade avant le warp (chain/run/source_grade.h) : le slot écrit est relu dans un tenseur, au
-// code près.
+// The grade before the warp (chain/run/source_grade.h): the written slot is read back into a tensor, to the
+// code.
 TEST_CASE("KernelOps : relecture d'un slot du ring", "[vk_backend][kernels]") {
   TempDir dir("ring_read");
   auto backend = make_backend(dir.path());
@@ -316,12 +316,12 @@ TEST_CASE("KernelOps : relecture d'un slot du ring", "[vk_backend][kernels]") {
     auto back = rgb_tensor(*backend, 20, 12, type);
     require_ok(ops.read_ring(slot, {.wait_value = wait + 1, .signal_value = wait + 2}, back->tensor()));
     require_ok(backend->context().wait_on_host(semaphore.at(wait + 2)));
-    // RGBA16 entre les deux : un demi-code de 16 bits, plus l'arrondi du fp16 pour ce type.
+    // RGBA16 between the two: half a 16-bit code, plus the fp16 rounding for this type.
     const float tolerance = type == TensorType::F32 ? 0.5F / 65535.0F + 1e-6F : k::tolerance::kRgbF16;
     CHECK(max_abs_diff(download(*backend, *back, 20, 12), stored(rgb, TensorType::F32)) <= tolerance);
     wait += 2;
   }
-  // Attente paire, signal qui ne suit pas, autre taille : refusés.
+  // Even wait, signal that does not follow, other size: refused.
   auto t = rgb_tensor(*backend, 20, 12, TensorType::F32);
   require_refusal(ops.read_ring(slot, {.wait_value = wait, .signal_value = wait + 1}, t->tensor()),
                   RefusalCode::FieldOutOfRange);
@@ -332,9 +332,9 @@ TEST_CASE("KernelOps : relecture d'un slot du ring", "[vk_backend][kernels]") {
                   RefusalCode::ShapeInvalid);
 }
 
-// C45-03 : les enregistrements d'un ring sont clés sur la poignée de sa vue. Une vue d'une génération
-// révolue, détruite, entre au journal des destructions : son enregistrement s'oublie, et ne se rejoue pas si
-// le pilote rend la même poignée à une vue suivante.
+// The recordings of a ring are keyed on the handle of its view. A view of a past generation, destroyed, goes
+// into the destruction log: its recording is forgotten, and is not replayed if the driver gives the same
+// handle to a following view.
 TEST_CASE("KernelOps : les enregistrements d'un ring changé de génération s'oublient",
           "[vk_backend][kernels]") {
   TempDir dir("ring-generations");
@@ -363,28 +363,27 @@ TEST_CASE("KernelOps : les enregistrements d'un ring changé de génération s'o
     require_ok(vulkan.write_ring(t->tensor(), slot, {.wait_value = wait, .signal_value = wait + 1}));
     require_ok(backend->context().wait_on_host(semaphore.at(wait + 1)));
   }
-  // Les vues des générations révolues sont détruites : chacune est entrée au journal (sans quoi
-  // l'enregistrement clé sur sa poignée resterait, et se rejouerait si le pilote la redonne à une vue
-  // suivante).
+  // The views of past generations are destroyed: each one went into the log (without which the recording
+  // keyed on its handle would stay, and would be replayed if the driver gives it again to a following view).
   CHECK(backend->context().destroyed().mark() - destroyed_before >= kGenerations - 2);
   CHECK(vulkan.recordings() - before < kGenerations);
 }
 
 TEST_CASE("Voies : les dépendances d'une voie à l'autre se déduisent des tampons", "[vk_backend][kernels]") {
-  // Les voies en plus reprennent la file principale si l'appareil manque de files physiques. Chacune a
-  // sa timeline et ses attentes, que la couche de validation vérifie (sa validation de synchronisation
-  // aussi, VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT). Sous lavapipe,
-  // une seule file : l'ordre de soumission y suffit, le test ne mord que sur un appareil à plusieurs files.
+  // The extra lanes take the main queue again if the device lacks physical queues. Each has its timeline and
+  // its waits, which the validation layer checks (its synchronization validation too,
+  // VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT). Under lavapipe, a single
+  // queue: submission order is enough there, the test only bites on a device with several queues.
   TempDir dir("voies");
   auto backend = make_backend(dir.path(), {.alias_lanes = true});
   REQUIRE(backend->capabilities().lanes == 3);
   KernelOps& ops = *backend->kernels();
-  // Deux images d'entrée aux valeurs distinctes, et leurs témoins à 20 × 12 puis 10 × 6 (S3-07 : les deux
-  // voies écrivaient les mêmes valeurs, et l'image se comparait à elle-même).
+  // Two input images with distinct values, and their witnesses at 20 × 12 then 10 × 6 (the two lanes used to
+  // write the same values, and the image was compared with itself).
   struct Source {
     std::unique_ptr<TensorBuffer> in;
-    k::RgbImage half;     // la réduction de in
-    k::RgbImage quarter;  // celle de half
+    k::RgbImage half;     // the reduction of in
+    k::RgbImage quarter;  // that of half
   };
   std::array<Source, 2> sources;
   for (std::size_t i = 0; i < sources.size(); ++i) {
@@ -404,7 +403,7 @@ TEST_CASE("Voies : les dépendances d'une voie à l'autre se déduisent des tamp
   for (int round = 0; round < 4; ++round) {
     const Source& now = sources[static_cast<std::size_t>(round % 2)];
     const Source& next = sources[static_cast<std::size_t>((round + 1) % 2)];
-    // Écrit sur une voie, lu sur une deuxième, réécrit sur une troisième pendant que la deuxième le lit.
+    // Written on one lane, read on a second, rewritten on a third while the second reads it.
     backend->use_lane(Lane::Upscale);
     require_ok(ops.resample(now.in->tensor(), k::Filter::Area, half->tensor()));
     backend->use_lane(Lane::Interpolate);
@@ -413,7 +412,7 @@ TEST_CASE("Voies : les dépendances d'une voie à l'autre se déduisent des tamp
     require_ok(ops.resample(next.in->tensor(), k::Filter::Area, half->tensor()));
     backend->use_lane(Lane::Upscale);
     INFO("tour " << round);
-    // La lecture a vu l'écriture de la première voie, et pas celle de la troisième.
+    // The read saw the first lane's write, and not the third's.
     CHECK(max_abs_diff(download(*backend, *quarter, 10, 6), now.quarter) <= k::tolerance::kRgbF16);
     CHECK(max_abs_diff(download(*backend, *half, 20, 12), next.half) <= k::tolerance::kRgbF16);
   }

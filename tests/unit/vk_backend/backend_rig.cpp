@@ -16,7 +16,7 @@
 namespace kirari::gpu::vk::test {
 namespace {
 
-// SplitMix64 : la même suite partout.
+// SplitMix64: the same sequence everywhere.
 std::uint64_t mix(std::uint64_t x) {
   x += 0x9E3779B97F4A7C15ULL;
   x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
@@ -162,7 +162,7 @@ kernels::YuvImage synthetic_yuv(kernels::Format format, int width, int height, s
       for (int x = 0; x < p.width; ++x) {
         const std::uint64_t r = mix((std::uint64_t{seed} << 40U) ^ (std::uint64_t{channel} << 32U) ^
                                     (static_cast<std::uint64_t>(y) << 16U) ^ static_cast<std::uint64_t>(x));
-        // Un quart des pixels en rampe, quelques-uns aux extrêmes, le reste en bruit.
+        // A quarter of the pixels as a ramp, a few at the extremes, the rest as noise.
         int code = static_cast<int>(r % static_cast<std::uint64_t>(max / step + 1)) * step;
         if (x % 4 == 0) code = (x * max / std::max(1, p.width - 1)) / step * step;
         if ((x + y) % 17 == 0) code = (r & 1U) != 0 ? max : 0;

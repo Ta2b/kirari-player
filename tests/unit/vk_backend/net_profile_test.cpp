@@ -1,5 +1,5 @@
-// Profil des dispatchs (tune/profile.h) : un petit graphe pour le mécanisme, et le banc caché du
-// vrai RIFE v4.25, qui ne tourne que sur demande (« kirari_vk_backend_tests "[.rife_profil]" »).
+// Dispatch profile (tune/profile.h): a small graph for the mechanism, and the hidden bench of the real RIFE
+// v4.25, which only runs on request ("kirari_vk_backend_tests "[.rife_profil]"").
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -33,7 +33,7 @@
 namespace kirari::gpu::vk::test {
 namespace {
 
-// Le modèle du banc, où l'installation locale le range.
+// The bench's model, where the local installation stores it.
 const std::filesystem::path kRifeModel = std::filesystem::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.25.onnx";
 constexpr std::uint32_t kWarmup = 5;
 constexpr std::uint32_t kTimedRuns = 20;
@@ -42,7 +42,7 @@ std::string megabytes(std::uint64_t bytes) {
   return std::format("{:.2f}", static_cast<double>(bytes) / (1024.0 * 1024.0));
 }
 
-// Un tampon d'appareil rempli de float16 à 0,5 : des valeurs sans signification, mais finies.
+// A device buffer filled with float16 at 0.5: meaningless values, but finite.
 Buffer filled_input(NetRig& rig, std::uint64_t bytes) {
   std::vector<std::byte> data(bytes);
   for (std::size_t k = 0; k + 1 < data.size(); k += 2) {
@@ -98,7 +98,7 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
       *rig.context, *rig.memory, *rig.pipelines, graph, std::move(program),
       {.profile_dispatches = true, .log = [&](std::string_view text) { logged += text; }}));
   if (!engine->profiling()) {
-    CHECK(logged.find("horodatage") != std::string::npos);  // dit pourquoi rien n'est mesuré
+    CHECK(logged.find("horodatage") != std::string::npos);  // says why nothing is measured
     SKIP("pas d'horodatage sur " << rig.context->caps().device_name);
   }
   Buffer input = filled_input(rig, engine->input_bytes(0));
@@ -125,7 +125,7 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
   CHECK(report.span_ms >= report.total_ms * 0.99);
   CHECK(share == Catch::Approx(1.0));
   CHECK(std::ranges::is_sorted(report.shaders, std::greater<>{}, &net::ShaderTime::ms));
-  // Par nœud : chaque dispatch compté une fois, dans l'ordre du programme. Les parts reprennent ses médianes.
+  // Per node: each dispatch counted once, in program order. The shares reuse its medians.
   const std::vector<net::NodeTime> nodes = engine->node_profile();
   std::uint32_t by_node = 0;
   double node_share = 0.0;
@@ -139,7 +139,7 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
   CHECK(node_share == Catch::Approx(1.0));
   REQUIRE_FALSE(nodes.empty());
   CHECK(nodes.front().node == engine->program().dispatches.front().node);
-  engine.reset();  // journalise les tableaux
+  engine.reset();  // logs the tables
   CHECK(logged.find("profil des dispatchs") != std::string::npos);
   CHECK(logged.find("profil par nœud") != std::string::npos);
 }
@@ -257,10 +257,9 @@ TEST_CASE("Profil des dispatchs : RIFE v4.25 en 1x11x768x1280", "[.rife_profil]"
 
 namespace {
 
-// Le réseau d'un modèle tel que le lecteur le prépare et le choisit (recettes par défaut de l'appareil,
-// tables pré-réglées de la carte, sinon choix déduit, sans rien mesurer), hors du lecteur : la disposition de
-// chaque tenseur (« * » : Nhwc16), le noyau et le temps de chaque nœud, médianes de kTimedRuns exécutions
-// enchaînées.
+// The network of a model as the player prepares and chooses it (the device's default recipes, the card's
+// preset tables, otherwise the deduced choice, without measuring anything), outside the player: the layout of
+// each tensor ("*": Nhwc16), the kernel and the time of each node, medians of kTimedRuns chained runs.
 void profile_model(const std::filesystem::path& onnx, const std::string& model_id,
                    const kirari::lower::Dims& shape, bool matrices) {
   if (!std::filesystem::exists(onnx)) SKIP("modèle absent : " << onnx);
@@ -271,9 +270,9 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
     profile.target.matrix_units = false;
     profile.target.matrix_first = false;
   }
-  // Ce que le lecteur pose par défaut (VulkanBackend::take_trials) : sans les recettes, NVIDIA perd cN_wino
-  // devant le choix déduit (SPAN b5f48 en 1080p, 3 × 3 de 48 canaux en coopmat_tb_acc16) et RADV ses
-  // produits float16 par paires ; le banc mesurait alors d'autres choix que la lecture.
+  // What the player sets by default (VulkanBackend::take_trials): without the recipes, NVIDIA loses cN_wino
+  // to the deduced choice (SPAN b5f48 at 1080p, 3 × 3 with 48 channels in coopmat_tb_acc16) and RADV its
+  // paired float16 products; the bench then measured other choices than playback.
   take_lowering_recipes(profile);
   (void)take_f16_dot2(profile, rig.context->caps().enabled.mixed_float_dot);
   rig.target = profile.target;
@@ -317,8 +316,8 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
   const BufferView in_view = input.view();
   const BufferView out_view = output.view();
   Recording* recording = require_value(engine->recording({&in_view, 1}, {&out_view, 1}));
-  // Trois soumissions enchaînées, la dernière lue : la carte ne redescend pas en fréquence entre deux
-  // mesures, comme en lecture chargée ou sous le graphe CUDA du banc natif.
+  // Three chained submissions, the last one read: the card does not drop its frequency between two
+  // measurements, as in loaded playback or under the CUDA graph of the native bench.
   const auto run = [&] {
     for (int k = 0; k < 3; ++k) require_ok(rig.context->submit(*recording));
     require_ok(rig.context->wait_on_host(recording->last_run()));
@@ -333,15 +332,15 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
 
 }  // namespace
 
-// ArtCNN C4F16 (ArtCNN Light) en 540 × 960 sur une cible sans matrices coopératives. Sur demande seulement :
-// « kirari_vk_backend_tests "[.artcnn_profil]" ».
+// ArtCNN C4F16 (ArtCNN Light) at 540 × 960 on a target without cooperative matrices. On request only:
+// "kirari_vk_backend_tests "[.artcnn_profil]"".
 TEST_CASE("Profil des dispatchs : ArtCNN C4F16 en 1x3x540x960 sans matrices", "[.artcnn_profil]") {
   profile_model(std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F16_rgb_fp16.onnx",
                 "2x_ArtCNN_C4F16_rgb_fp16", {1, 3, 540, 960}, false);
 }
 
-// SPAN b5f48 d'AnimeJaNai en 1080p, avec matrices coopératives (cible : son temps CUDA natif,
-// docs/engines.md). Sur demande seulement : « kirari_vk_backend_tests "[.span_profil]" ».
+// AnimeJaNai's SPAN b5f48 at 1080p, with cooperative matrices (target: its native CUDA time,
+// docs/engines.md). On request only: "kirari_vk_backend_tests "[.span_profil]"".
 TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[.span_profil]") {
   profile_model(KIRARI_SPAN_MODEL, "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16",
                 {1, 3, 1080, 1920}, true);
@@ -349,8 +348,8 @@ TEST_CASE("Profil des dispatchs : SPAN b5f48 en 1x3x1080x1920 avec matrices", "[
 
 TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en mémoire hôte",
           "[vk_backend][net_profile]") {
-  // B45-06 : les blobs vont à l'appareil, et les constantes du graphe (float32 sur l'hôte) sont libérées ;
-  // le graphe garde ses formes, ses types et ses noms.
+  // The blobs go to the device, and the graph's constants (float32 on the host) are freed; the graph keeps
+  // its shapes, its types and its names.
   NetRig rig = make_net_rig();
   require_f16(rig);
   kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(span_like(true).bytes()));
@@ -374,7 +373,7 @@ TEST_CASE("Moteur de réseau : les poids d'origine ne restent pas deux fois en m
   }
 }
 
-// C45-08 : au-delà de la borne des jeux de tenseurs, l'éviction se dit une fois au journal.
+// Beyond the bound of tensor sets, the eviction is reported once in the log.
 TEST_CASE("Moteur de réseau : l'éviction d'un jeu de tenseurs enregistré se dit une fois",
           "[vk_backend][net_profile]") {
   NetRig rig = make_net_rig();
@@ -431,13 +430,13 @@ TEST_CASE("Moteur de réseau : un passage par tranches rend la sortie d'un enreg
   require_ok(rig.context->wait_on_host(recording->last_run()));
   const std::uint64_t before = rig.context->queue_submits();
   require_ok(engine->run_stepwise({&in_view, 1}, {&stepped_view, 1}));
-  // Une tranche d'un dispatch d'abord : au moins deux envois pour un réseau de plusieurs dispatchs.
+  // A slice of one dispatch first: at least two submissions for a network with several dispatches.
   CHECK(rig.context->queue_submits() - before >= 2);
-  CHECK(engine->recordings() == 1);  // rien n'est gardé du passage par tranches
+  CHECK(engine->recordings() == 1);  // nothing is kept from the pass by slices
   REQUIRE(whole.mapped() != nullptr);
   REQUIRE(stepped.mapped() != nullptr);
   CHECK(std::memcmp(whole.mapped(), stepped.mapped(), engine->output_bytes(0)) == 0);
-  // Une vue trop petite est refusée comme par recording().
+  // A view too small is refused as by recording().
   const BufferView short_view{.buffer = stepped_view.buffer, .offset = 0, .size = 4};
   CHECK_FALSE(engine->run_stepwise({&in_view, 1}, {&short_view, 1}));
 }

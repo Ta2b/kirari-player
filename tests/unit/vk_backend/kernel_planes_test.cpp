@@ -1,7 +1,7 @@
-// Images décodées en mémoire Vulkan lues par KernelOps : une VkImage multiplan (NV12, P010, P016)
-// remplie plan par plan et tenue par un FrameData factice (sémaphore timeline, lot), lue en
-// place quand elle s'échantillonne, recopiée sinon ; mêmes résultats que son double en mémoire
-// hôte. Et le mémo de copie : une image déjà dans un tampon ne se recopie pas.
+// Decoded frames in Vulkan memory read by KernelOps: a multiplane VkImage (NV12, P010, P016) filled plane by
+// plane and held by a dummy FrameData (timeline semaphore, pool), read in place when it can be sampled,
+// copied otherwise; same results as its double in host memory. And the copy memo: an image already in a
+// buffer is not copied again.
 #include <array>
 #include <cstring>
 #include <memory>
@@ -33,8 +33,8 @@ constexpr VkImageUsageFlags kSampled =
 constexpr VkImageUsageFlags kCopiedOnly = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 constexpr VkImageCreateFlags kFlags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
 
-// Une VkImage multiplan du format, remplie des codes de image, en GENERAL ; nulle si l'appareil
-// ne l'échantillonne ni ne la copie.
+// A multiplane VkImage of the format, filled with the codes of image, in GENERAL; null if the device can
+// neither sample nor copy it.
 class PlanarImage {
  public:
   static std::optional<PlanarImage> create(VulkanBackend& backend, const k::YuvImage& image,
@@ -77,7 +77,7 @@ class PlanarImage {
                                               made.allocation_.offset()),
                          "vkBindImageMemory"));
 
-    // Les deux plans, serrés, dans un tampon d'envoi : luma, puis CbCr entrelacés.
+    // The two planes, tight, in an upload buffer: luma, then interleaved CbCr.
     const k::FormatInfo fi = k::info(image.format);
     const auto bytes = static_cast<std::size_t>(fi.bytes);
     const std::size_t luma_bytes = std::size_t{w} * h * bytes;
@@ -162,11 +162,10 @@ class PlanarImage {
   VkImageUsageFlags usage_ = 0;
 };
 
-// Le lot que les images factices partagent, comme un AVHWFramesContext.
+// The pool the dummy images share, like an AVHWFramesContext.
 struct FakePool {};
 
-// Une image décodée Vulkan factice : son sémaphore et l'état de l'AVVkFrame (valeur,
-// disposition) tenus ici.
+// A dummy Vulkan decoded frame: its semaphore and the AVVkFrame's state (value, layout) held here.
 class VulkanFrame final : public FrameData {
  public:
   VulkanFrame(const PlanarImage& image, vk::TimelineSemaphore semaphore, std::shared_ptr<const FakePool> pool)
@@ -206,7 +205,7 @@ class VulkanFrame final : public FrameData {
   std::uintptr_t native_pool_id() const override { return reinterpret_cast<std::uintptr_t>(pool_.get()); }
   std::shared_ptr<const void> native_pool() const override { return pool_; }
 
-  std::uint64_t value() const { return value_; }  // soumissions qui ont lu l'image
+  std::uint64_t value() const { return value_; }  // submissions that read the image
   std::uint64_t opened() const { return opened_; }
   std::uint64_t closed() const { return closed_; }
   const vk::TimelineSemaphore& semaphore() const { return semaphore_; }
@@ -246,8 +245,8 @@ k::RgbImage download(VulkanBackend& backend, const TensorBuffer& t, int w, int h
                   TensorType::F32);
 }
 
-// Ce que les noyaux font de deux images décodées, depuis frame et other puis depuis leurs doubles hôte :
-// mêmes tenseurs.
+// What the kernels make of two decoded frames, from frame and other then from their host doubles: same
+// tensors.
 void same_as_host(VulkanBackend& backend, vk::VulkanKernelOps& ops, const k::YuvImage& image,
                   const DecodedFrame& frame, const DecodedFrame& other, const DecodedFrame& host,
                   const DecodedFrame& host_other) {
@@ -277,33 +276,32 @@ TEST_CASE("KernelOps : les plans d'une image décodée se lisent en place", "[vk
       .matrix = ColorMatrix::Bt709, .range = ColorRange::Limited, .siting = ChromaSiting::Left};
   std::size_t tested = 0;
   for (const k::Format f : {k::Format::Nv12, k::Format::P010, k::Format::P016}) {
-    // Un lot par format, comme un AVHWFramesContext par flux : les images d'un lot vivent tant
-    // que lui (AVBufferPool), et un lot neuf rend les vues de l'ancien. Un même lot dont les
-    // images disparaissent recyclerait leurs poignées sous des vues gardées.
+    // One pool per format, like one AVHWFramesContext per stream: the images of a pool live as long as it
+    // does (AVBufferPool), and a new pool returns the views of the old one. A single pool whose images
+    // disappear would recycle their handles under kept views.
     auto pool = std::make_shared<const FakePool>();
     const k::YuvImage a = synthetic_yuv(f, 70, 38, 41);
     const k::YuvImage b = synthetic_yuv(f, 70, 38, 42);
     auto image_a = PlanarImage::create(*backend, a, kSampled);
     auto image_b = PlanarImage::create(*backend, b, kSampled);
-    if (!image_a || !image_b) continue;  // format multiplan hors de l'appareil
+    if (!image_a || !image_b) continue;  // multiplane format outside the device
     ++tested;
     auto data_a = vulkan_data(*backend, *image_a, pool);
     auto data_b = vulkan_data(*backend, *image_b, pool);
     const DecodedFrame frame_a = vulkan_frame(a, data_a, color, 1);
     const DecodedFrame frame_b = vulkan_frame(b, data_b, color, 2);
     same_as_host(*backend, ops, a, frame_a, frame_b, host_frame(a, color, 3), host_frame(b, color, 4));
-    // Deux images lues en place, chacune par ses deux vues, créées une fois (celles du lot
-    // précédent rendues) ; chaque lecture a attendu et signalé le sémaphore de l'image, sans la
-    // copier dans un tampon.
+    // Two images read in place, each through its two views, created once (those of the previous pool
+    // returned); each read waited for and signalled the image's semaphore, without copying it into a buffer.
     CHECK(ops.plane_views() == 2);
-    CHECK(data_a->value() == 1);  // une ingestion chacune
+    CHECK(data_a->value() == 1);  // one ingestion each
     CHECK(data_b->value() == 1);
     CHECK(data_a->opened() == data_a->closed());
     require_ok(backend->context().wait_on_host(backend->queue().last()));
     const auto signalled = data_a->semaphore().value();
     REQUIRE(signalled);
     CHECK(*signalled == data_a->value());
-    // Fin de vie des images : elles ne sont plus retenues une fois la file passée.
+    // End of life of the images: they are no longer retained once the queue has passed.
     auto spare = rgb_tensor(*backend, 8, 8, TensorType::F32);
     require_ok(ops.resample(spare->tensor(), k::Filter::Area,
                             rgb_tensor(*backend, 8, 8, TensorType::F32)->tensor()));
@@ -330,8 +328,8 @@ TEST_CASE("KernelOps : une image décodée Vulkan sans échantillonnage se copie
   const DecodedFrame frame_a = vulkan_frame(a, data_a, color, 1);
   const DecodedFrame frame_b = vulkan_frame(b, data_b, color, 2);
   same_as_host(*backend, ops, a, frame_a, frame_b, host_frame(a, color, 3), host_frame(b, color, 4));
-  // Pas de vue : copiée par le GPU, une seule fois (ingestion) ; le remplissage RIFE et la mesure
-  // relisent le tampon (mémo) sans rouvrir l'image.
+  // No view: copied by the GPU, only once (ingestion); RIFE's padding and the measurement read the buffer
+  // again (memo) without reopening the image.
   CHECK(ops.plane_views() == 0);
   CHECK(data_a->value() == 1);
   CHECK(data_b->value() == 1);
@@ -352,7 +350,7 @@ TEST_CASE("KernelOps : une image hôte s'envoie une fois pour toutes ses lecture
   const DecodedFrame frame_c = host_frame(c, color, 3);
   auto rgb = rgb_tensor(*backend, 48, 32, TensorType::F32);
   auto small = rgb_tensor(*backend, 24, 16, TensorType::F32);
-  // Les lectures d'une même image (ingestion réduite, puis pleine) : chaque image part une fois.
+  // The reads of the same image (reduced ingestion, then full): each image leaves once.
   require_ok(ops.ingest(frame_a, {}, small->tensor()));
   CHECK(ops.uploads_queued() == 1);
   require_ok(ops.ingest(frame_b, {}, small->tensor()));
@@ -365,11 +363,11 @@ TEST_CASE("KernelOps : une image hôte s'envoie une fois pour toutes ses lecture
   const auto want = k::ref::yuv_to_rgb(c, {.matrix = k::Matrix::Bt709}, IngestSpec{}.chroma);
   REQUIRE(want);
   CHECK(max_abs_diff(download(*backend, *rgb, 48, 32), *want) <= k::tolerance::kRgbF16);
-  // Une image relâchée puis une autre à la même adresse : le mémo ne la prend pas pour elle.
+  // An image released then another at the same address: the memo does not take one for the other.
   const k::YuvImage d = synthetic_yuv(k::Format::Nv12, 48, 32, 64);
   require_ok(backend->context().wait_on_host(backend->queue().last()));
   auto spare = rgb_tensor(*backend, 48, 32, TensorType::F32);
-  require_ok(ops.resample(rgb->tensor(), k::Filter::Area, spare->tensor()));  // reclaim : les images rendues
+  require_ok(ops.resample(rgb->tensor(), k::Filter::Area, spare->tensor()));  // reclaim: the images returned
   const std::uint64_t before = ops.uploads_queued();
   for (int n = 0; n < 4; ++n) {
     const DecodedFrame frame_d = host_frame(d, color, 5);
@@ -404,9 +402,9 @@ TEST_CASE("KernelOps : les images d'un lot partagent la mémoire de travail de l
     planar.push_back(std::move(*made));
     data.push_back(vulkan_data(*backend, planar.back(), pool));
   }
-  // Ingestion réduite (chroma en float, image entière avant réduction) puis pleine, de chaque image du lot
-  // vers les mêmes tenseurs : un enregistrement par image, un seul jeu de tampons de travail par forme, et
-  // chaque tenseur égal à celui de l'image hôte.
+  // Reduced ingestion (chroma in float, whole image before reduction) then full, from each image of the pool
+  // to the same tensors: one recording per image, a single set of work buffers per shape, and each tensor
+  // equal to that of the host image.
   auto reduced = rgb_tensor(*backend, kW / 2, kH / 2, TensorType::F32);
   auto reduced_host = rgb_tensor(*backend, kW / 2, kH / 2, TensorType::F32);
   auto full = rgb_tensor(*backend, kW, kH, TensorType::F32);

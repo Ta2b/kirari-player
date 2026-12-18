@@ -1,6 +1,6 @@
-// Référence indépendante des tests des moteurs fusionnés (A45-11) : le modèle entier joué par l'interpréteur
-// de lower, en float, sans aucun noyau Vulkan. Le réseau entier sous Vulkan partage ses noyaux et ses
-// choix de précision avec le moteur fusionné : une erreur commune aux deux ne se verrait pas contre lui.
+// Independent reference of the fused engine tests: the whole model played by lower's interpreter, in float,
+// without any Vulkan kernel. The whole network under Vulkan shares its kernels and its precision choices with
+// the fused engine: an error common to both would not show against it.
 #pragma once
 
 #include <cmath>
@@ -23,9 +23,8 @@
 
 namespace kirari::gpu::vk::test {
 
-// Les premiers plans de la sortie du modèle onnx (une entrée par élément de inputs, dans l'ordre du
-// modèle, chacune de h × w), calculée par l'interpréteur. Les entrées float16 sont arrondies comme un
-// tenseur du backend.
+// The first planes of the output of the onnx model (one input per element of inputs, in the model's order,
+// each of h × w), computed by the interpreter. The float16 inputs are rounded like a backend tensor.
 inline std::vector<kernels::PlaneF> interpreter_planes(
     const std::filesystem::path& onnx, const std::vector<std::vector<kernels::PlaneF>>& inputs, int h, int w,
     std::size_t planes) {
@@ -61,7 +60,7 @@ inline std::vector<kernels::PlaneF> interpreter_planes(
   return out;
 }
 
-// PSNR, en dB, de got contre want sur des valeurs dans [0, 1] ; 200 pour des plans identiques.
+// PSNR, in dB, of got against want on values in [0, 1]; 200 for identical planes.
 inline double planes_psnr(const std::vector<kernels::PlaneF>& got, const std::vector<kernels::PlaneF>& want) {
   double square = 0.0;
   std::size_t count = 0;
@@ -76,10 +75,10 @@ inline double planes_psnr(const std::vector<kernels::PlaneF>& got, const std::ve
   return 10.0 * std::log10(static_cast<double>(count) / square);
 }
 
-// L'image que rend un mouvement : a déformé par le flot 0-1 et pondéré par le masque, b par le flot 2-3 (le
-// warp final que la chaîne refait après SPAN, kernels/ref/warp.h). Juge une variante mouvement contre l'image
-// du réseau entier : un flot nul, de signe inversé, aux canaux permutés, ou un masque faux s'y voient, ce
-// que la borne |flot| < 64 ne voyait pas (S3-06, S4-05). at_instant : le mouvement est celui de l'instant.
+// The image that a motion gives: a warped by flow 0-1 and weighted by the mask, b by flow 2-3 (the final warp
+// that the chain redoes after SPAN, kernels/ref/warp.h). Judges a motion variant against the whole network's
+// image: a zero flow, one with the opposite sign, with permuted channels, or a wrong mask show there, which
+// the bound |flow| < 64 did not see. at_instant: the motion is the instant's.
 inline std::vector<kernels::PlaneF> motion_image(const std::vector<kernels::PlaneF>& a,
                                                  const std::vector<kernels::PlaneF>& b,
                                                  const std::vector<kernels::PlaneF>& flow,

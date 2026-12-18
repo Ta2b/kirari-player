@@ -1,6 +1,6 @@
-// La purge des artefacts périmés du cache Vulkan (net/build.h, purge_stale_artifacts) : ceux d'un autre
-// format, d'une autre version du pilote de cette carte ou d'un autre abaissement partent ; ceux d'une autre
-// carte, d'un essai qui change la clé, et tout ce qui n'est pas un artefact restent.
+// The purge of stale artifacts from the Vulkan cache (net/build.h, purge_stale_artifacts): those of another
+// format, of another driver version of this card or of another lowering go; those of another card, of a trial
+// that changes the key, and everything that is not an artifact stay.
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -49,7 +49,7 @@ TEST_CASE("Cache Vulkan : purge des artefacts périmés", "[vk_backend][backend]
   write(at("ancien-abaissement.ajpvk"), artifact(profile.key, net::kLoweringVersion - 1));
   std::vector<std::byte> old_format = artifact(profile.key, net::kLoweringVersion);
   old_format[8] =
-      static_cast<std::byte>(net::kArtifactVersion - 1);  // la version suit les huit octets magiques
+      static_cast<std::byte>(net::kArtifactVersion - 1);  // the version follows the eight magic bytes
   write(at("ancien-format.ajpvk"), old_format);
   const std::vector<std::byte> junk(64, std::byte{7});
   write(at("autre.ajpvk"), junk);
@@ -63,6 +63,6 @@ TEST_CASE("Cache Vulkan : purge des artefacts périmés", "[vk_backend][backend]
     CHECK(std::filesystem::exists(at(kept)));
   for (const char* gone : {"ancien-pilote.ajpvk", "ancien-abaissement.ajpvk", "ancien-format.ajpvk"})
     CHECK_FALSE(std::filesystem::exists(at(gone)));
-  // Le format en cours se relit toujours en entier après la purge.
+  // The current format is always read back in full after the purge.
   CHECK(net::read_stamp(artifact(profile.key, net::kLoweringVersion))->device_key == profile.key);
 }

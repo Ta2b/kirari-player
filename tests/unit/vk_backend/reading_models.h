@@ -1,7 +1,7 @@
-// Les réseaux de la lecture à leur taille de lecture (1080p) pour les tests cachés qui les construisent comme
-// le lecteur : l'audit du code machine (net_isa_audit_test.cpp) et le relevé des tables
-// (table_capture_test.cpp). SPAN, ArtCNN, DistilDRBA v2 lite, RIFE 4.25 et 4.22 lite, TemporalFix s2 en
-// demi-taille et en pleine taille ; un modèle absent du poste est sauté.
+// The playback networks at their playback size (1080p) for the hidden tests that build them as the player
+// does: the machine code audit (net_isa_audit_test.cpp) and the table capture (table_capture_test.cpp). SPAN,
+// ArtCNN, DistilDRBA v2 lite, RIFE 4.25 and 4.22 lite, TemporalFix s2 at half size and at full size; a model
+// missing from the machine is skipped.
 #pragma once
 
 #include <filesystem>
@@ -19,12 +19,12 @@ namespace kirari::gpu::vk::test {
 
 struct ReadingModel {
   std::string label;
-  std::filesystem::path onnx;  // modèle ou manifeste
+  std::filesystem::path onnx;  // model or manifest
   Shape shape;
   bool strict;  // morceaux en porte stricte (RIFE, DistilDRBA, TemporalFix)
 };
 
-// Les manifestes des réseaux fusionnés sont dérivés dans derived.
+// The manifests of the fused networks are derived into derived.
 inline std::vector<ReadingModel> reading_models(const std::filesystem::path& derived) {
   namespace fs = std::filesystem;
   const fs::path rife = KIRARI_RIFE_MODEL_DIR;
@@ -51,7 +51,7 @@ inline std::vector<ReadingModel> reading_models(const std::filesystem::path& der
            Shape{.dims = {1, 11, 1088, 1920}}, true});
     }
   }
-  // TemporalFix en demi-taille (le défaut du lecteur, réseau en 960 × 540) et en pleine taille.
+  // TemporalFix at half size (the player's default, network at 960 × 540) and at full size.
   if (const fs::path p = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
       fs::is_regular_file(p)) {
     for (const bool half : {true, false}) {

@@ -1,8 +1,7 @@
-// TemporalFix fusionné de bout en bout sur le backend Vulkan, en test caché (un vrai modèle lu en place) :
-// les manifestes dérivés (onnx/tfix_split.h, encodeur et fenêtre) construits et chargés, contre le graphe
-// entier (sept images, onnx/onnx_frames.h) sur le même backend, à demi-taille et à pleine taille, sur une
-// fenêtre d'images synthétiques qui bougent. La porte publiée (docs/temporalfix.md) : 52 dB contre le graphe
-// entier.
+// Fused TemporalFix end to end on the Vulkan backend, as a hidden test (a real model read in place): the
+// derived manifests (onnx/tfix_split.h, encoder and window) built and loaded, against the whole graph (seven
+// images, onnx/onnx_frames.h) on the same backend, at half size and at full size, on a window of moving
+// synthetic images. The published gate (docs/temporalfix.md): 52 dB against the whole graph.
 //   kirari_vk_backend_tests "[.tfix_fused]"
 #include <array>
 #include <cmath>
@@ -29,11 +28,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr int kH = 48;  // le réseau
+constexpr int kH = 48;  // the network
 constexpr int kW = 64;
 constexpr std::size_t kFrames = kernels::kTfixFrames;
 
-// Un dessin qui avance de deux pixels par image, avec un grain qui change d'une image à l'autre.
+// A drawing that moves by two pixels per image, with a grain that changes from one image to the next.
 std::vector<std::byte> drawing(int h, int w, int frame) {
   std::vector<std::byte> bytes(static_cast<std::size_t>(3 * h * w) * 2);
   for (int c = 0; c < 3; ++c)
@@ -118,7 +117,7 @@ void run(const fs::path& model, bool half) {
   REQUIRE(want_out);
   REQUIRE(got_out);
 
-  // Le graphe entier : ses sept entrées liées par nom (input_0 à input_6).
+  // The whole graph: its seven inputs bound by name (input_0 to input_6).
   const auto whole = built(*backend, whole_graph(model, dir.path(), half), image_shape);
   REQUIRE(whole->input_names().size() == kFrames);
   std::array<Tensor, kFrames> whole_in;

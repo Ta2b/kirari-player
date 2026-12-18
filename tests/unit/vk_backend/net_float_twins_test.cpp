@@ -1,7 +1,7 @@
-// Les jumeaux en sommes float des réglages du fp16 empaqueté (net/conv_float_twins.h) : absents sans
-// Target::float_twins, proposés avec (le défaut) sur une carte qui calcule en fp16 (RDNA 2 : sous-groupes de
-// 32 ou 64), tous aux sommes float, donc gardés par la porte stricte ; sur l'appareil du système, chacun
-// redonne l'interpréteur.
+// The float-sum twins of the packed fp16 settings (net/conv_float_twins.h): absent without
+// Target::float_twins, offered with it (the default) on a card that computes in fp16 (RDNA 2: subgroups of 32
+// or 64), all with float sums, hence kept by the strict gate; on the system's device, each gives back the
+// interpreter.
 #include <algorithm>
 #include <cstdint>
 #include <ranges>
@@ -27,8 +27,8 @@ using kirari::lower::test::ModelBuilder;
 
 namespace {
 
-// Conv 3 × 3 de 48 à 16 canaux en float16 sur une petite image (découpe de K proposée), puis une 3 × 3 de 16
-// à 16 en Nhwc16 (Winograd proposé).
+// 3 × 3 Conv from 48 to 16 channels in float16 on a small image (K split offered), then a 3 × 3 from 16 to 16
+// in Nhwc16 (Winograd offered).
 kirari::lower::Graph twin_graph() {
   ModelBuilder m;
   m.input("x", {1, 48, 6, 10}, kirari::lower::onnx::kFloat16);
@@ -45,7 +45,7 @@ kirari::lower::Graph twin_graph() {
   return graph;
 }
 
-// Une RX 6500 sous RADV : fp16 de calcul, pas de matrices, sous-groupes de 32 ou 64.
+// An RX 6500 under RADV: fp16 compute, no matrices, subgroups of 32 or 64.
 vk::net::Target rdna2_target(bool twins) {
   return {.f16_storage = true,
           .f16_math = true,
@@ -56,7 +56,7 @@ vk::net::Target rdna2_target(bool twins) {
           .max_workgroup_invocations = 1024};
 }
 
-// Un réglage que seul le fp16 empaqueté proposait : plusieurs pixels, sous-groupe exigé ou découpe de K.
+// A setting that only packed fp16 offered: several pixels, required subgroup or K split.
 bool blocked(const vk::net::KernelChoice& c) {
   return (c.variant == "direct" && c.tuning.size() > 2) || (c.variant == "winograd" && c.tuning.size() == 4);
 }
@@ -73,7 +73,7 @@ TEST_CASE("Jumeaux float : proposés sur essai seulement, gardés par la porte s
     const auto after = require_value(vk::net::candidates(graph, k, rdna2_target(true)));
     INFO("nœud " << k << " : " << before.size() << " candidats, " << after.size() << " avec l'essai");
     CHECK(std::ranges::none_of(before, blocked));
-    // Les candidats d'avant restent, dans leur ordre : le choix par défaut ne change pas.
+    // The earlier candidates stay, in their order: the default choice does not change.
     REQUIRE(after.size() > before.size());
     CHECK(std::ranges::equal(before, after | std::views::take(before.size())));
     for (const vk::net::KernelChoice& c : after) {
@@ -87,7 +87,7 @@ TEST_CASE("Jumeaux float : proposés sur essai seulement, gardés par la porte s
     }
     twins += static_cast<std::size_t>(std::ranges::count_if(after, blocked));
   }
-  CHECK(twins >= 6);  // pixels 2 et 4, sous-groupe de 32, découpes de K, Winograd en wave32
+  CHECK(twins >= 6);  // pixels 2 and 4, subgroup of 32, K splits, Winograd in wave32
 }
 
 TEST_CASE("Jumeaux float : chacun redonne l'interpréteur", "[vk_backend][net][conv][twins]") {

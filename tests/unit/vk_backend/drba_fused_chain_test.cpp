@@ -1,10 +1,9 @@
-// DistilDRBA fusionné de bout en bout sur le backend Vulkan (D7), en test caché (le vrai DistilDRBA v2 lite
-// lu en place ; des minutes sur lavapipe) : le manifeste dérivé (onnx/drba_split.h) construit et chargé,
-// contre le DistilDRBA entier sur le même backend, sur trois images synthétiques décalées, des deux côtés de
-// l'image du milieu (tau 0,5 et 1,25) : PSNR d'au moins 50 dB ; la variante mouvement, rejouée par le warp
-// de référence contre l'image du DistilDRBA entier.
-// Aussi contre l'interpréteur en float, qui ne partage aucun noyau avec le moteur : au moins 55 dB (A45-11).
-// ci.yml le lance, lancé à la main, sur le modèle téléchargé ; sans modèle il est sauté.
+// Fused DistilDRBA end to end on the Vulkan backend, as a hidden test (the real DistilDRBA v2 lite read in
+// place; minutes on lavapipe): the derived manifest (onnx/drba_split.h) built and loaded, against the whole
+// DistilDRBA on the same backend, on three shifted synthetic images, on both sides of the middle image (tau
+// 0.5 and 1.25): PSNR of at least 50 dB; the motion variant, replayed through the reference warp against the
+// whole DistilDRBA's image. Also against the interpreter in float, which shares no kernel with the engine: at
+// least 55 dB. ci.yml runs it, when started by hand, on the downloaded model; without a model it is skipped.
 //   kirari_vk_backend_tests "[.drba_fused]"
 #include <algorithm>
 #include <array>
@@ -33,7 +32,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Un dessin d'anime synthétique : aplats, dégradé, traits nets ; shift le décale vers la droite.
+// A synthetic anime drawing: flat areas, gradient, sharp lines; shift moves it to the right.
 std::vector<kernels::PlaneF> drawing(int h, int w, int shift) {
   std::vector<kernels::PlaneF> planes;
   for (int c = 0; c < 3; ++c) {
@@ -53,7 +52,7 @@ std::vector<kernels::PlaneF> drawing(int h, int w, int shift) {
   return planes;
 }
 
-// Une paire en 7 plans, comme rife_input : la première image, la seconde, tau / 2.
+// A pair in 7 planes, like rife_input: the first image, the second, tau / 2.
 std::vector<kernels::PlaneF> pair_of(const std::vector<kernels::PlaneF>& a,
                                      const std::vector<kernels::PlaneF>& b, int h, int w, float tau) {
   std::vector<kernels::PlaneF> planes(a);
@@ -77,10 +76,10 @@ ModelSpec spec_of(const fs::path& file) {
 TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier", "[vk_backend][.drba_fused]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
-  // Sans matrices aussi : X_1 et X_2 y sont écrits en Nhwc16 par leur colle, comme avec. Le bloc 2 sommé en
-  // float16 (défaut avec matrices, comme la queue du natif CUDA) ou sous la porte stricte ; sans matrices, la
-  // porte stricte seule : la combinaison n'est pas générée plutôt que sautée, car l'étape des moteurs
-  // fusionnés de ci.yml refuse tout cas sauté.
+  // Without matrices too: X_1 and X_2 are written in Nhwc16 there by their glue, as with them. Block 2 summed
+  // in float16 (default with matrices, like the tail of the native CUDA kernel) or under the strict gate;
+  // without matrices, the strict gate alone: the combination is not generated rather than skipped, because
+  // the fused engines step of ci.yml refuses any skipped case.
   const auto [trials, sums16] = GENERATE(table<std::uint32_t, bool>({
       {0U, false},
       {0U, true},
@@ -102,7 +101,7 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
   auto fused = backend->load(*fused_artifact);
   if (!fused) FAIL(fused.error().detail);
   REQUIRE((*fused)->input_names().size() == 2);
-  // Le DistilDRBA entier, aux dimensions fixées comme le lecteur le charge (deux entrées : figé).
+  // The whole DistilDRBA, with dimensions fixed as the player loads it (two inputs: frozen).
   const auto bytes = onnx::read_onnx_bytes(onnx);
   REQUIRE(bytes);
   const std::vector<onnx::NamedDim> dims{{"H", h}, {"W", w}};
@@ -133,11 +132,12 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
       mask = rgb_tensor(*backend, w, h, TensorType::F16, 1);
       all.push_back(mask->tensor());
     }
-    for (int i = 0; i < 2; ++i) REQUIRE(backend->enqueue(engine, inputs, all));  // le second rejoue
+    for (int i = 0; i < 2; ++i) REQUIRE(backend->enqueue(engine, inputs, all));  // the second replays
     return planes_from(read_tensor(*backend, out->tensor(), static_cast<std::size_t>(planes * h * w * 2)), w,
                        h, planes, TensorType::F16);
   };
-  // D6 : les mêmes images à un autre instant, annoncé par next_times_only : l'encodeur et post sautés.
+  // Times-only call: the same images at another instant, announced by next_times_only: the encoder and post
+  // skipped.
   const auto times_only = [&](float tau) {
     write_tensor(*backend, in01->tensor(), planes_bytes(pair_of(img0, img1, h, w, tau), TensorType::F16));
     write_tensor(*backend, in12->tensor(), planes_bytes(pair_of(img1, img2, h, w, tau), TensorType::F16));
@@ -171,7 +171,7 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
                 << " dB contre le DistilDRBA entier, écart maximal " << worst);
     CHECK(psnr >= 50.0);
     if (!reuse) {
-      // Contre une référence qui ne passe par aucun noyau Vulkan : l'interpréteur, en float (A45-11).
+      // Against a reference that goes through no Vulkan kernel: the interpreter, in float.
       const auto reference = interpreter_planes(
           static_onnx, {pair_of(img0, img1, h, w, tau), pair_of(img1, img2, h, w, tau)}, h, w, 3);
       const double fidelity = planes_psnr(got, reference);
@@ -179,9 +179,9 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
       CHECK(fidelity >= 55.0);
     }
   }
-  // La variante mouvement, à tau 0,5 : le flot et le masque du warp final, rejoués par le warp de référence
-  // (l'image du centre par le flot 0-1 et le masque, celle du côté par le flot 2-3, comme
-  // interpolate_drba_motion), contre l'image du DistilDRBA entier (S3-06).
+  // The motion variant, at tau 0.5: the flow and the mask of the final warp, replayed through the reference
+  // warp (the centre image through flow 0-1 and the mask, the side one through flow 2-3, like
+  // interpolate_drba_motion), against the whole DistilDRBA's image.
   write_tensor(*backend, in01->tensor(), planes_bytes(pair_of(img0, img1, h, w, 0.5F), TensorType::F16));
   write_tensor(*backend, in12->tensor(), planes_bytes(pair_of(img1, img2, h, w, 0.5F), TensorType::F16));
   auto flow_out = rgb_tensor(*backend, w, h, TensorType::F16, 4);
@@ -207,7 +207,7 @@ TEST_CASE("DistilDRBA fusionné : la chaîne Vulkan contre le DistilDRBA entier"
   const auto replayed = motion_image(half(img1), half(img0), flow, mask[0], true);
   const double psnr = planes_psnr(replayed, run(**whole, 3));
   WARN("mouvement : PSNR " << psnr << " dB, le warp de référence contre le DistilDRBA entier");
-  CHECK(psnr >= 55.0);  // 76,7 dB mesurés sous lavapipe
+  CHECK(psnr >= 55.0);  // 76.7 dB measured under lavapipe
 }
 
 }  // namespace kirari::gpu::vk::test
