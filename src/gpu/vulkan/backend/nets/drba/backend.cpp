@@ -26,7 +26,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   const Shape expected{.dims = {1, kernels::kDrbaFusedInputPlanes, h, w}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("DistilDRBA fusionné : forme fixe 1×7×{}×{} attendue", h, w));
+                  std::format("fused DistilDRBA: fixed shape 1×7×{}×{} expected", h, w));
   }
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
@@ -58,7 +58,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                       [&progress, job, jobs](float fraction, const std::string& stage) {
                         if (!progress.report) return;
                         progress.report((static_cast<float>(job) + fraction) / static_cast<float>(jobs),
-                                        std::format("DistilDRBA fusionné {}/{} : {}", job + 1, jobs, stage));
+                                        std::format("fused DistilDRBA {}/{}: {}", job + 1, jobs, stage));
                       },
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
@@ -104,7 +104,7 @@ std::expected<std::pair<net::ConvHead, net::ConvTail>, Refusal> last_block_ends(
   auto manifest = onnx::load_drba_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (manifest->pieces.size() != kernels::kDrbaFusedBlocks + 1)
-    return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : manifeste sans quatre morceaux");
+    return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: manifest without four pieces");
   auto graph =
       lower::load_onnx_file(manifest_path.parent_path() / core::path_from_utf8(manifest->pieces.back()));
   if (!graph) return std::unexpected(std::move(graph.error()));
@@ -119,14 +119,14 @@ std::expected<std::pair<net::ConvHead, net::ConvTail>, Refusal> last_block_ends(
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(const Artifact& artifact) {
   const std::optional<DrbaFusedKey> key = drba_fused_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "fused DistilDRBA: unreadable artifact key");
   std::vector<std::unique_ptr<VulkanEngine>> pieces;
   for (const std::string& path : key->artifacts) {
     auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
     if (!loaded) return std::unexpected(std::move(loaded.error()));
     auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
     if (piece == nullptr)
-      return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : morceau d'un autre moteur");
+      return refuse(RefusalCode::GraphInvalid, "fused DistilDRBA: piece from another engine");
     pieces.emplace_back(piece);
     [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
   }
@@ -142,8 +142,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
                                         rife_fused_finish_matrix_subgroup(profile_.target));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
-      std::format("DistilDRBA fusionné chargé : {}×{}, réduction {}{}", key->width, key->height,
-                  key->plan.tail, key->glue_conv ? ", tête et queue du bloc 2 par matrices" : ""));
+      std::format("fused DistilDRBA loaded: {}×{}, reduction {}{}", key->width, key->height, key->plan.tail,
+                  key->glue_conv ? ", head and tail of block 2 by matrices" : ""));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

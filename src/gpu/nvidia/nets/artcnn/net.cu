@@ -60,7 +60,7 @@ struct Layer {
 bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int width, int out_ld,
           std::string& error) {
   if (image ? conv.cin != 3 : conv.cin % 16 != 0) {
-    error = "ArtCNN natif : " + std::to_string(conv.cin) + " canaux d'entrée, multiple de 16 attendu";
+    error = "native ArtCNN: " + std::to_string(conv.cin) + " input channels, multiple of 16 expected";
     return false;
   }
   layer.cin = image ? 16 : conv.cin;
@@ -71,8 +71,7 @@ bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int 
   else
     layer.launch = cn::pick_for(ConvSums::kF32, cn::Kind::kSame, kc, ct, kRows);
   if (layer.launch == nullptr) {
-    error =
-        "ArtCNN natif : aucun noyau pour " + std::to_string(layer.cin) + " → " + std::to_string(layer.cout);
+    error = "native ArtCNN: no kernel for " + std::to_string(layer.cin) + " → " + std::to_string(layer.cout);
     return false;
   }
   layer.tiles = layer.cout / ct;
@@ -94,7 +93,7 @@ bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int 
     e = layer.slope.upload(slope.data(), slope.size() * sizeof(float), nullptr);
   if (e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("ArtCNN natif : envoi des poids : ") + cudaGetErrorString(e);
+    error = std::string("native ArtCNN: weight upload: ") + cudaGetErrorString(e);
     return false;
   }
   return true;
@@ -252,7 +251,7 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
                                              std::string& error) {
   const int channels = pad16(layers.conv[0].cout);
   if (height <= 0 || width <= 0) {
-    error = "ArtCNN natif : taille vide";
+    error = "native ArtCNN: empty size";
     return nullptr;
   }
   auto net = std::make_unique<Net>(height, width, channels, layers);
@@ -260,11 +259,11 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
     const auto at = static_cast<std::size_t>(i);
     const bool last = i + 1 == ArtcnnLayers::kCount;
     if (!last && pad16(layers.conv[at].cout) != channels) {
-      error = "ArtCNN natif : canaux différents d'une couche à l'autre";
+      error = "native ArtCNN: channels differ from one layer to the next";
       return nullptr;
     }
     if (last && layers.conv[at].cout != 4) {
-      error = "ArtCNN natif : la dernière couche rend quatre phases";
+      error = "native ArtCNN: the last layer returns four phases";
       return nullptr;
     }
     if (!plan(net->steps[at], layers.conv[at], i == 0, height, width, last ? kPhaseLd : channels, error))
@@ -273,7 +272,7 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
   // The uploads are on the default stream; the network then runs on a non-blocking stream.
   if (const cudaError_t e = cudaStreamSynchronize(nullptr); e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("ArtCNN natif : envoi des poids : ") + cudaGetErrorString(e);
+    error = std::string("native ArtCNN: weight upload: ") + cudaGetErrorString(e);
     return nullptr;
   }
   return net;

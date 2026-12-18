@@ -53,9 +53,8 @@ const PresetTable* table_for(std::span<const PresetTable> tables, GpuFamily fami
   for (const PresetTable& table : tables) {
     if (table.family != family || (table.driver && *table.driver != driver)) continue;
     if (table.candidates != candidates || table.lowering != lowering) {
-      ignored.push_back(
-          std::format("table pré-réglée {} ignorée : candidats {}, abaissement {} ; attendus {}, {}",
-                      name(family), table.candidates, table.lowering, candidates, lowering));
+      ignored.push_back(std::format("preset table {} ignored: candidates {}, lowering {}; expected {}, {}",
+                                    name(family), table.candidates, table.lowering, candidates, lowering));
       continue;
     }
     if (found == nullptr || (table.driver && !found->driver)) found = &table;
@@ -76,15 +75,15 @@ PresetSelection select_presets(std::span<const PresetTable> tables, GpuFamily fa
 
 std::string describe(const PresetSelection& selection, GpuFamily family) {
   const auto one = [](const PresetTable& t) {
-    return std::format("{} ({} couches, pilote {}, {}, candidats {}, abaissement {})", name(t.family),
+    return std::format("{} ({} layers, driver {}, {}, candidates {}, lowering {})", name(t.family),
                        t.entries.size(), t.driver_build.empty() ? "?" : t.driver_build,
                        t.cards.empty() ? "?" : t.cards, t.candidates, t.lowering);
   };
-  if (selection.own != nullptr) return "table pré-réglée " + one(*selection.own);
-  if (selection.neighbour != nullptr) return "table pré-réglée de la voisine " + one(*selection.neighbour);
+  if (selection.own != nullptr) return "preset table " + one(*selection.own);
+  if (selection.neighbour != nullptr) return "neighbour's preset table " + one(*selection.neighbour);
   return std::format(
-      "aucune table pré-réglée pour {} : choix par défaut, sans mesure (--vk-autotune pour "
-      "mesurer)",
+      "no preset table for {}: default choices, without measurement (--vk-autotune to "
+      "measure)",
       name(family));
 }
 

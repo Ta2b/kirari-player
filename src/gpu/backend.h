@@ -348,11 +348,11 @@ class Backend {
   virtual std::expected<void, Refusal> enqueue_ring(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs, const RingTarget& target) {
     if (outputs.empty() || target.slot == nullptr)
-      return std::unexpected(
-          Refusal{RefusalCode::InputMismatch, "enqueue_ring : sortie ou emplacement absents"});
+      return std::unexpected(Refusal{RefusalCode::InputMismatch, "enqueue_ring: output or slot missing"});
     KernelOps* ops = kernels();
     if (ops == nullptr)
-      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "enqueue_ring : backend sans noyaux"});
+      return std::unexpected(
+          Refusal{RefusalCode::FormatUnsupported, "enqueue_ring: backend without kernels"});
     if (auto ok = enqueue(engine, inputs, outputs); !ok) return ok;
     return ops->write_ring(outputs[0], *target.slot, target.sync);
   }
@@ -401,7 +401,7 @@ inline constexpr std::uint64_t kStdLibrary = 0;
 #include "gpu/boundary_hash.h"
 #endif
 #ifndef KIRARI_BOUNDARY_HASH
-#error "KIRARI_BOUNDARY_HASH manque : lier kirari::gpu"
+#error "KIRARI_BOUNDARY_HASH missing: link kirari::gpu"
 #endif
 inline constexpr std::uint64_t kBoundaryHash = KIRARI_BOUNDARY_HASH;
 
@@ -434,14 +434,14 @@ inline std::expected<void, Refusal> check_backend_abi(int abi, std::uint64_t lay
   if (abi != kBackendAbi) {
     return std::unexpected(
         Refusal{RefusalCode::AbiMismatch,
-                std::format("backend d'interface {}, le lecteur attend {}", abi, kBackendAbi)});
+                std::format("backend interface {}, the player expects {}", abi, kBackendAbi)});
   }
   if (layout != kBackendLayout) {
-    return std::unexpected(
-        Refusal{RefusalCode::AbiMismatch,
-                std::format("empreinte binaire {:016x}, le lecteur attend {:016x} : en-têtes ou bibliothèque "
-                            "standard différents",
-                            layout, kBackendLayout)});
+    return std::unexpected(Refusal{
+        RefusalCode::AbiMismatch,
+        std::format("binary fingerprint {:016x}, the player expects {:016x}: different headers or standard "
+                    "library",
+                    layout, kBackendLayout)});
   }
   return {};
 }

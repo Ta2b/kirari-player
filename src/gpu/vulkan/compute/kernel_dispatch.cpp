@@ -31,17 +31,16 @@ Done check_color(const ColorSpec& color) {
   if (static_cast<int>(color.matrix) > static_cast<int>(kernels::Matrix::Bt2020Ncl) ||
       static_cast<int>(color.range) > static_cast<int>(kernels::Range::Full) ||
       static_cast<int>(color.siting) > static_cast<int>(kernels::Siting::TopLeft)) {
-    return refuse(
-        RefusalCode::InputMismatch,
-        std::format("couleur inconnue : matrice {}, plage {}, siting {}", static_cast<int>(color.matrix),
-                    static_cast<int>(color.range), static_cast<int>(color.siting)));
+    return refuse(RefusalCode::InputMismatch,
+                  std::format("unknown color: matrix {}, range {}, siting {}", static_cast<int>(color.matrix),
+                              static_cast<int>(color.range), static_cast<int>(color.siting)));
   }
   return {};
 }
 
 Done check_filter(kernels::Filter filter) {
   if (static_cast<int>(filter) > static_cast<int>(kernels::Filter::Area)) {
-    return refuse(RefusalCode::InputMismatch, std::format("filtre {} inconnu", static_cast<int>(filter)));
+    return refuse(RefusalCode::InputMismatch, std::format("unknown filter {}", static_cast<int>(filter)));
   }
   return {};
 }

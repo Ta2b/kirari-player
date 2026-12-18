@@ -142,10 +142,10 @@ std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
   for (const lower::TensorId id : graph.outputs) {
     if (producer[id] == lower::kNoNode) {
       return refuse(RefusalCode::GraphInvalid,
-                    std::format("sortie {} : aucun nœud ne la calcule", graph.tensors[id].name));
+                    std::format("output {}: no node computes it", graph.tensors[id].name));
     }
   }
-  if (graph.nodes.empty()) return refuse(RefusalCode::GraphInvalid, "graphe sans nœud");
+  if (graph.nodes.empty()) return refuse(RefusalCode::GraphInvalid, "graph without a node");
   return {};
 }
 
@@ -159,7 +159,7 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
   const bool guarded_rife = rife_full_precision(graph, model_id, fp16);
   if (guarded_rife) {
     if (!target.f16_storage)
-      return refuse(RefusalCode::FeatureUnavailable, "RIFE : stockage 16 bits aux interfaces indisponible");
+      return refuse(RefusalCode::FeatureUnavailable, "RIFE: 16-bit storage at the interfaces unavailable");
     promote_rife(graph);
   } else if (artcnn_half(graph, model_id, fp16)) {
     demote_to_half(graph);
@@ -198,7 +198,7 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     }
   } else if (has_f16 && !target.f16_storage) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} en float16 : l'appareil n'a pas le stockage 16 bits", model_id));
+                  std::format("{} in float16: the device lacks 16-bit storage", model_id));
   }
   // The kernels read and write each tensor in its type: the Casts they would do by themselves disappear,
   // those that an FP16 model keeps around Resize for example.
@@ -218,7 +218,7 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
   if (!imported) return std::unexpected(imported.error());
   lower::Graph graph = std::move(*imported);
   if (graph.inputs.empty())
-    return refuse(RefusalCode::InputMismatch, std::format("{} : aucune entrée", request.model_id));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: no input", request.model_id));
   // An input takes the requested shape; several (DistilDRBA) keep the model's, which the player freezes
   // before the build (derived_model.h), except a free height and width, taken from the requested shape: the
   // seven images of TemporalFix and their features (temporal_fix_model.h) follow the work size, with their
@@ -237,8 +237,8 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
     }
     if (std::ranges::any_of(dims, [](std::int64_t d) { return d < 0; })) {
       return refuse(RefusalCode::InputMismatch,
-                    std::format("{} : entrée {} aux dimensions libres ({}), un réseau à plusieurs entrées "
-                                "doit être figé",
+                    std::format("{}: input {} with free dimensions ({}), a network with several inputs "
+                                "must be frozen",
                                 request.model_id, input.name, lower::format_dims(input.dims)));
     }
     shapes.push_back({.name = input.name, .dims = std::move(dims)});
@@ -291,7 +291,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   progress(0.0F, "import");
   auto graph = prepare_graph(request, profile.target);
   if (!graph) return std::unexpected(graph.error());
-  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "construction arrêtée");
+  if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "build stopped");
 
   const std::string scope =
       std::format("{}:{}:{}:{}", request.model_id, request.model_sha256,
@@ -318,7 +318,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   std::vector<KernelChoice> choices;
   choices.reserve(graph->nodes.size());
   for (std::size_t k = 0; k < graph->nodes.size(); ++k) {
-    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "construction arrêtée");
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "build stopped");
     if (tuner == nullptr || options[k].size() == 1) {
       choices.push_back(options[k].front());
     } else {
@@ -346,7 +346,7 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
                     .shaders = {}};
   data.shaders = shader_hashes(data.dispatches);
   // The last twentieth is for the end-to-end gate, which replays the network (backend.cpp).
-  progress(0.95F, "abaissé");
+  progress(0.95F, "lowered");
   return data;
 }
 
@@ -355,29 +355,28 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
 std::expected<void, Refusal> check_artifact(const ArtifactData& data, const DeviceProfile& profile) {
   if (data.lowering != kLoweringVersion) {
     return refuse(RefusalCode::FormatVersion,
-                  std::format("artefact d'abaissement {}, {} attendu", data.lowering, kLoweringVersion));
+                  std::format("lowering artifact {}, {} expected", data.lowering, kLoweringVersion));
   }
   if (data.device_key != profile.key) {
     return refuse(RefusalCode::DeviceMismatch,
-                  std::format("artefact construit pour {}, appareil {}", data.device_key, profile.key));
+                  std::format("artifact built for {}, device {}", data.device_key, profile.key));
   }
   for (const ShaderHash& h : data.shaders) {
     if (spirv_hash(spirv::words(h.shader)) != h.hash) {
-      return refuse(RefusalCode::FormatVersion,
-                    std::format("shader {} changé depuis la construction", h.shader));
+      return refuse(RefusalCode::FormatVersion, std::format("shader {} changed since the build", h.shader));
     }
   }
   if (auto ok = lower::validate(data.graph); !ok) return std::unexpected(ok.error());
   if (data.choices.size() != data.graph.nodes.size()) {
     return refuse(RefusalCode::FormatVersion,
-                  std::format("{} choix pour {} nœuds", data.choices.size(), data.graph.nodes.size()));
+                  std::format("{} choices for {} nodes", data.choices.size(), data.graph.nodes.size()));
   }
   for (std::size_t k = 0; k < data.choices.size(); ++k) {
     auto options = candidates(data.graph, k, profile.target);
     if (!options) return std::unexpected(options.error());
     if (std::ranges::find(*options, data.choices[k]) == options->end()) {
       return refuse(RefusalCode::FormatVersion,
-                    std::format("nœud {} : variante {} plus proposée", k, data.choices[k].variant));
+                    std::format("node {}: variant {} no longer offered", k, data.choices[k].variant));
     }
   }
   return {};
@@ -389,7 +388,7 @@ std::expected<Program, Refusal> verify_artifact(const ArtifactData& data, const 
   if (!program) return std::unexpected(program.error());
   if (program->dispatches != data.dispatches || shader_hashes(program->dispatches) != data.shaders) {
     return refuse(RefusalCode::FormatVersion,
-                  "le programme ne se refait pas à l'identique : artefact à reconstruire");
+                  "the program does not rebuild identically: artifact to rebuild");
   }
   return program;
 }
@@ -475,12 +474,12 @@ Purged purge_stale_artifacts(const std::filesystem::path& folder, const DevicePr
 
 std::expected<std::vector<std::byte>, Refusal> read_file(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
-  if (!in) return refuse(RefusalCode::CacheIo, std::format("{} illisible", core::to_utf8(path)));
+  if (!in) return refuse(RefusalCode::CacheIo, std::format("{} unreadable", core::to_utf8(path)));
   const std::streamsize size = in.tellg();
   in.seekg(0);
   std::vector<std::byte> bytes(static_cast<std::size_t>(std::max<std::streamsize>(size, 0)));
   in.read(reinterpret_cast<char*>(bytes.data()), size);
-  if (!in) return refuse(RefusalCode::CacheIo, std::format("{} : lecture incomplète", core::to_utf8(path)));
+  if (!in) return refuse(RefusalCode::CacheIo, std::format("{}: incomplete read", core::to_utf8(path)));
   return bytes;
 }
 

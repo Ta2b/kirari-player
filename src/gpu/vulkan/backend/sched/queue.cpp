@@ -145,7 +145,7 @@ std::expected<TimelinePoint, Refusal> BackendQueue::joined() {
 }
 
 Done BackendQueue::health() const {
-  if (context_->lost()) return refuse(RefusalCode::DeviceLost, "appareil Vulkan perdu, à relancer");
+  if (context_->lost()) return refuse(RefusalCode::DeviceLost, "Vulkan device lost, restart");
   // The lanes' semaphores do not change after create: reading them from another thread is safe.
   for (const LaneState& lane : lanes_) {
     if (auto reached = lane.timeline.value(); !reached) {

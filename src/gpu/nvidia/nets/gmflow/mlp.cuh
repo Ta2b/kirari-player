@@ -57,7 +57,8 @@ inline constexpr int kStages = 3;              // stages of the ring
 inline constexpr int kW1Stages = kK1 / 2;      // two k steps of W1 per stage
 inline constexpr int kChunkStages = kW1Stages + kK2;
 inline constexpr float kInvSqrt2 = 0.70710678118654752F;
-static_assert(2 * kNP1 * 32 == kStageVec && kNP2 * 32 == kStageVec, "un étage : 2 pas de W1 ou 1 pas de W2");
+static_assert(2 * kNP1 * 32 == kStageVec && kNP2 * 32 == kStageVec,
+              "one stage: 2 steps of W1 or 1 step of W2");
 
 // The shape of a block of Warps warps.
 template <int Warps>
@@ -447,7 +448,7 @@ __device__ __forceinline__ void round_mlp_output(cn::Frag<A> (&o)[kTiles]) {
 // An MLP layer over 16 · Warps tokens (blockIdx.x), for the hidden slices of share blockIdx.y.
 template <int Warps, Acc A, bool Paired = false>
 __global__ void __launch_bounds__(Warps * 32, Warps == 4 ? 2 : 1) mlp_kernel(Params p) {
-  static_assert(Warps == 4 || Warps == 8, "64 ou 128 jetons par bloc");
+  static_assert(Warps == 4 || Warps == 8, "64 or 128 tokens per block");
   using B = Block<Warps>;
   constexpr int kGroupsPerChunk = kChunkStages / (Paired ? 2 : 1);
   extern __shared__ __align__(16) unsigned char smem_raw[];

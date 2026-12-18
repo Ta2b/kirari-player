@@ -28,7 +28,7 @@ std::expected<std::unique_ptr<NetEngine>, Refusal> NetEngine::create(VkContext& 
                                                                      PipelineCache& pipelines,
                                                                      lower::Graph graph, Program program,
                                                                      NetEngineOptions options) {
-  if (program.dispatches.empty()) return mismatch("programme sans dispatch");
+  if (program.dispatches.empty()) return mismatch("program without a dispatch");
   std::unique_ptr<NetEngine> engine(
       new NetEngine(context, memory, std::move(graph), std::move(program), std::move(options)));
   if (engine->options_.profile_dispatches) {
@@ -36,8 +36,8 @@ std::expected<std::unique_ptr<NetEngine>, Refusal> NetEngine::create(VkContext& 
     engine->profiling_ = engine->timestamps_.period_ns > 0.0;
     if (!engine->profiling_ && engine->options_.log) {
       engine->options_.log(
-          "profil des dispatchs : cet appareil n'a pas de requêtes d'horodatage sur la file de calcul "
-          "(timestampValidBits à 0 ou timestampComputeAndGraphics faux), rien n'est mesuré");
+          "dispatch profile: this device has no timestamp queries on the compute queue "
+          "(timestampValidBits at 0 or timestampComputeAndGraphics false), nothing is measured");
     }
   }
   if (auto ok = engine->prepare(pipelines); !ok) return std::unexpected(ok.error());
@@ -50,7 +50,7 @@ NetEngine::~NetEngine() {
   for (Cached& cached : recordings_) {
     if (cached.stamps != nullptr && cached.recording->submitted() > cached.collected) {
       if (auto ok = read_stamps(cached); !ok && options_.log)
-        options_.log(std::format("profil des dispatchs : lecture refusée ({})", ok.error().detail));
+        options_.log(std::format("dispatch profile: read refused ({})", ok.error().detail));
     }
   }
   if (options_.log && !profile_runs_.empty()) {
@@ -74,7 +74,7 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
   const VkDeviceSize alignment =
       std::max<VkDeviceSize>(lower::kBufferAlignment, context_.caps().min_storage_buffer_alignment);
   if (!program_.aliases.empty() && program_.aliases.size() != graph_.tensors.size()) {
-    return mismatch(std::format("{} alias pour {} tenseurs", program_.aliases.size(), graph_.tensors.size()));
+    return mismatch(std::format("{} aliases for {} tensors", program_.aliases.size(), graph_.tensors.size()));
   }
   auto plan = lower::plan_memory(graph_, alignment, program_.aliases);
   if (!plan) return std::unexpected(plan.error());
@@ -129,7 +129,7 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     const std::span<const std::uint32_t> words = spirv::words(d.shader);
     if (words.empty()) {
       return std::unexpected(Refusal{RefusalCode::FeatureUnavailable,
-                                     std::format("shader {} absent du moteur Vulkan", d.shader)});
+                                     std::format("shader {} missing from the Vulkan engine", d.shader)});
     }
     auto pipeline = pipelines.get({.shader = d.shader,
                                    .constants = d.constants,
@@ -150,28 +150,28 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
                                                       std::span<const BufferView> outputs) const {
   switch (binding.kind) {
     case BindingKind::Dummy:
-      if (!dummy_) return mismatch("tampon factice absent");
+      if (!dummy_) return mismatch("dummy buffer missing");
       return dummy_->view();
     case BindingKind::Scratch:
-      if (!scratch_) return mismatch("tampon de travail absent");
+      if (!scratch_) return mismatch("work buffer missing");
       return scratch_->view();
     case BindingKind::Blob: {
       if (binding.index >= blob_sizes_.size() || !blobs_)
-        return mismatch(std::format("blob {} absent", binding.index));
+        return mismatch(std::format("blob {} missing", binding.index));
       return blobs_->view(blob_offsets_[binding.index], blob_sizes_[binding.index]);
     }
     case BindingKind::Tensor:
       break;
   }
   const lower::TensorId id = binding.index;
-  if (id >= graph_.tensors.size()) return mismatch(std::format("tenseur {} absent", id));
+  if (id >= graph_.tensors.size()) return mismatch(std::format("tensor {} missing", id));
   // A tensor stored in another: a view into the place of its root.
   lower::TensorId root = id;
   VkDeviceSize offset = 0;
   for (std::size_t hops = 0; !program_.aliases.empty() && program_.aliases[root].parent != lower::kNoTensor;
        ++hops) {
     if (hops == graph_.tensors.size())
-      return mismatch(std::format("{} : alias en boucle", graph_.tensors[id].name));
+      return mismatch(std::format("{}: alias loop", graph_.tensors[id].name));
     offset += program_.aliases[root].offset;
     root = program_.aliases[root].parent;
   }
@@ -181,7 +181,7 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
   const bool slab = program_.aliases[id].channel_slab && offset < base->size;
   const VkDeviceSize bytes = slab ? base->size - offset : lower::storage_bytes(graph_.tensors[id]);
   if (offset + bytes > base->size) {
-    return mismatch(std::format("{} : {} o à {} dépassent les {} o de {}", graph_.tensors[id].name, bytes,
+    return mismatch(std::format("{}: {} B at {} exceed the {} B of {}", graph_.tensors[id].name, bytes,
                                 offset, base->size, graph_.tensors[root].name));
   }
   return BufferView{.buffer = base->buffer, .offset = base->offset + offset, .size = bytes};
@@ -198,8 +198,8 @@ std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
   }
   const auto& place = places_[id];
   if (!place || !arena_) {
-    return std::unexpected(Refusal{RefusalCode::GraphInvalid,
-                                   std::format("{} : aucune place dans l'arène", graph_.tensors[id].name)});
+    return std::unexpected(
+        Refusal{RefusalCode::GraphInvalid, std::format("{}: no room in the arena", graph_.tensors[id].name)});
   }
   return arena_->view(place->offset, lower::storage_bytes(graph_.tensors[id]));
 }
@@ -333,7 +333,7 @@ void NetEngine::collect_idle_profiles() {
         cached.recording->idle()) {
       // A read failure loses this run from the report, not the run itself.
       if (auto ok = read_stamps(cached); !ok && options_.log)
-        options_.log(std::format("profil des dispatchs : lecture refusée ({})", ok.error().detail));
+        options_.log(std::format("dispatch profile: read refused ({})", ok.error().detail));
     }
   }
 }
@@ -352,19 +352,19 @@ void NetEngine::forget_destroyed() {
 std::expected<void, Refusal> NetEngine::check_views(std::span<const BufferView> inputs,
                                                     std::span<const BufferView> outputs) const {
   if (inputs.size() != graph_.inputs.size() || outputs.size() != graph_.outputs.size()) {
-    return mismatch(std::format("{} entrées et {} sorties, {} et {} attendues", inputs.size(), outputs.size(),
+    return mismatch(std::format("{} inputs and {} outputs, {} and {} expected", inputs.size(), outputs.size(),
                                 graph_.inputs.size(), graph_.outputs.size()));
   }
   for (std::size_t k = 0; k < inputs.size(); ++k) {
     if (inputs[k].buffer == VK_NULL_HANDLE || inputs[k].size < input_bytes(k)) {
       return mismatch(
-          std::format("entrée {} : {} o, {} attendus", input_names_[k], inputs[k].size, input_bytes(k)));
+          std::format("input {}: {} B, {} expected", input_names_[k], inputs[k].size, input_bytes(k)));
     }
   }
   for (std::size_t k = 0; k < outputs.size(); ++k) {
     if (outputs[k].buffer == VK_NULL_HANDLE || outputs[k].size < output_bytes(k)) {
       return mismatch(
-          std::format("sortie {} : {} o, {} attendus", output_names_[k], outputs[k].size, output_bytes(k)));
+          std::format("output {}: {} B, {} expected", output_names_[k], outputs[k].size, output_bytes(k)));
     }
   }
   return {};
@@ -395,8 +395,8 @@ std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferVi
     if (!evicted_logged_ && options_.log) {
       evicted_logged_ = true;
       options_.log(
-          std::format("plus de {} jeux de tenseurs en rotation : les plus anciens sont réenregistrés "
-                      "(coût CPU par image)",
+          std::format("more than {} tensor sets in rotation: the oldest are recorded again "
+                      "(CPU cost per frame)",
                       kMaxRecordings));
     }
     retired_.retire(std::move(oldest->recording));

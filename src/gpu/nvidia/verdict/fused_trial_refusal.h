@@ -18,10 +18,10 @@ constexpr bool fatal(RefusalCode code) {
 inline Refusal merge(Refusal initial, Refusal cleanup) {
   if ((initial.code != RefusalCode::DeviceLost && cleanup.code == RefusalCode::DeviceLost) ||
       (!fatal(initial.code) && cleanup.code == RefusalCode::Cancelled)) {
-    cleanup.detail += "; essai : " + initial.detail;
+    cleanup.detail += "; trial: " + initial.detail;
     return cleanup;
   }
-  initial.detail += "; drainage : " + cleanup.detail;
+  initial.detail += "; drain: " + cleanup.detail;
   return initial;
 }
 

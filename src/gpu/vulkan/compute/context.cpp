@@ -28,16 +28,15 @@ Done check_queue(const InstanceFunctions& fn, VkPhysicalDevice device, std::uint
   fn.vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
   if (family >= count) {
     return refuse(RefusalCode::DeviceUnavailable,
-                  std::format("famille de files {} adoptée, l'appareil en a {}", family, count));
+                  std::format("queue family {} adopted, the device has {}", family, count));
   }
   const VkQueueFamilyProperties& props = families[family];
   if ((props.queueFlags & VK_QUEUE_COMPUTE_BIT) == 0) {
-    return refuse(RefusalCode::DeviceUnavailable,
-                  std::format("la famille de files {} ne calcule pas", family));
+    return refuse(RefusalCode::DeviceUnavailable, std::format("queue family {} does not compute", family));
   }
   if (index >= props.queueCount) {
     return refuse(RefusalCode::DeviceUnavailable,
-                  std::format("file {} adoptée, la famille {} en a {}", index, family, props.queueCount));
+                  std::format("queue {} adopted, family {} has {}", index, family, props.queueCount));
   }
   return {};
 }
@@ -47,14 +46,13 @@ Done check_queue(const InstanceFunctions& fn, VkPhysicalDevice device, std::uint
 std::expected<std::unique_ptr<VkContext>, Refusal> VkContext::adopt(AdoptedDevice adopted) {
   if (adopted.get_instance_proc_addr == nullptr || adopted.instance == VK_NULL_HANDLE ||
       adopted.physical_device == VK_NULL_HANDLE || adopted.device == VK_NULL_HANDLE) {
-    return refuse(
-        RefusalCode::DeviceUnavailable,
-        "appareil adopté incomplet : vkGetInstanceProcAddr, instance, appareil physique et VkDevice "
-        "sont obligatoires");
+    return refuse(RefusalCode::DeviceUnavailable,
+                  "incomplete adopted device: vkGetInstanceProcAddr, instance, physical device and VkDevice "
+                  "are required");
   }
   if (adopted.api_version < kMinApiVersion) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("instance adoptée en Vulkan {}, {} au moins", version_text(adopted.api_version),
+                  std::format("instance adopted at Vulkan {}, {} at least", version_text(adopted.api_version),
                               version_text(kMinApiVersion)));
   }
   std::unique_ptr<VkContext> ctx(new VkContext());
@@ -78,14 +76,13 @@ std::expected<std::unique_ptr<VkContext>, Refusal> VkContext::adopt(AdoptedDevic
   ctx->caps_ = probe_device(ctx->instance_fn_, ctx->physical_device_, adopted.api_version);
   if (ctx->caps_.api_version < kMinApiVersion) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : Vulkan {}, {} au moins", ctx->caps_.device_name,
+                  std::format("{}: Vulkan {}, {} at least", ctx->caps_.device_name,
                               version_text(ctx->caps_.api_version), version_text(kMinApiVersion)));
   }
   ctx->caps_.enabled = features_from_chain(adopted.features);
   ctx->caps_.extensions = std::move(adopted.extensions);
   if (!ctx->caps_.enabled.timeline_semaphore) {
-    return refuse(RefusalCode::FeatureUnavailable,
-                  "timelineSemaphore n'est pas activé sur l'appareil adopté");
+    return refuse(RefusalCode::FeatureUnavailable, "timelineSemaphore is not enabled on the adopted device");
   }
   if (auto ok = check_queue(ctx->instance_fn_, ctx->physical_device_, ctx->queue_family_, ctx->queue_index_);
       !ok) {
@@ -97,7 +94,7 @@ std::expected<std::unique_ptr<VkContext>, Refusal> VkContext::adopt(AdoptedDevic
            !check_queue(ctx->instance_fn_, ctx->physical_device_, ctx->queue_family_, index);
   });
   if (auto ok = ctx->finish_setup(); !ok) return std::unexpected(ok.error());
-  ctx->log().info("appareil adopté : {}", describe(ctx->caps_));
+  ctx->log().info("device adopted: {}", describe(ctx->caps_));
   return ctx;
 }
 

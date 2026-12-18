@@ -93,11 +93,11 @@ std::expected<void, Refusal> CudaBackend::yuv_tables(int width, int height, kern
   const auto wy = kernels::ref::compute_weights(height, height / 2, shift.y, kernels::kChainChromaFilter);
   if (!wx || !wy) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("write_yuv : table de chroma {}", wx ? wy.error().detail : wx.error().detail));
+                  std::format("write_yuv: chroma table {}", wx ? wy.error().detail : wx.error().detail));
   }
   if (wx->taps > kMaxYuvTaps || wy->taps > kMaxYuvTaps) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("write_yuv : {} et {} prises, {} au plus", wx->taps, wy->taps, kMaxYuvTaps));
+                  std::format("write_yuv: {} and {} taps, {} at most", wx->taps, wy->taps, kMaxYuvTaps));
   }
   if (auto ok = upload(*wx, yuv_.x_start, yuv_.x_weights, stream_); !ok) return ok;
   if (auto ok = upload(*wy, yuv_.y_start, yuv_.y_weights, stream_); !ok) return ok;
@@ -116,24 +116,23 @@ std::expected<void, Refusal> CudaBackend::yuv_tables(int width, int height, kern
 std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const YuvTarget& target) {
   const bool ten_bit = target.format == kernels::Format::P010;
   if (!ten_bit && target.format != kernels::Format::Nv12)
-    return refuse(RefusalCode::FormatUnsupported, "write_yuv : cible NV12 ou P010 attendue");
+    return refuse(RefusalCode::FormatUnsupported, "write_yuv: NV12 or P010 target expected");
   if (!kernels::valid_frame_dimension(target.width) || !kernels::valid_frame_dimension(target.height)) {
-    return refuse(
-        RefusalCode::ShapeInvalid,
-        std::format("write_yuv : cible {}x{}, dimensions paires attendues", target.width, target.height));
+    return refuse(RefusalCode::ShapeInvalid, std::format("write_yuv: target {}x{}, even dimensions expected",
+                                                         target.width, target.height));
   }
   if (!rgb_tensor(rgb, target.width, target.height)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("write_yuv : tenseur FP16 1×3×{}×{} attendu", target.height, target.width));
+                  std::format("write_yuv: FP16 tensor 1×3×{}×{} expected", target.height, target.width));
   }
   if (target.luma == 0 || target.chroma == 0 || target.done == nullptr)
-    return refuse(RefusalCode::FieldOutOfRange, "write_yuv : plans ou signal de la cible absents");
+    return refuse(RefusalCode::FieldOutOfRange, "write_yuv: target planes or signal missing");
   // Two samples per write: addresses and strides aligned on their pair.
   const std::size_t pair = ten_bit ? 4 : 2;
   const std::size_t row = static_cast<std::size_t>(target.width) * pair / 2;
   if (target.luma_pitch < row || target.chroma_pitch < row || target.luma % pair != 0 ||
       target.chroma % pair != 0 || target.luma_pitch % pair != 0 || target.chroma_pitch % pair != 0) {
-    return refuse(RefusalCode::ShapeInvalid, "write_yuv : plans de la cible trop étroits ou mal alignés");
+    return refuse(RefusalCode::ShapeInvalid, "write_yuv: target planes too narrow or misaligned");
   }
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = yuv_tables(target.width, target.height, target.siting); !ok) return ok;
@@ -167,7 +166,7 @@ std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const Yuv
                               .y_weights = yuv_.y_weights,
                               .y_taps = yuv_.y_taps,
                               .rows = static_cast<float2*>(yuv_.rows)};
-  GpuTiming& timing = stage("écriture YUV de l'export");
+  GpuTiming& timing = stage("export YUV write");
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_write_yuv(params, stream_), "write_yuv<<<>>>"); !ok) return ok;
   timing.end(stream_);
@@ -186,7 +185,7 @@ std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const Yuv
     // Refused: the host callback, as without a registered block.
   }
   auto* signal = new (std::nothrow) DoneSignal{.done = target.done, .value = target.done_value};
-  if (signal == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "write_yuv : signal : mémoire");
+  if (signal == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "write_yuv: signal: memory");
   if (auto ok = cuda_check(cudaLaunchHostFunc(stream_, signal_done, signal), "cudaLaunchHostFunc"); !ok) {
     delete signal;  // NOLINT(cppcoreguidelines-owning-memory): the callback will not come
     return ok;
@@ -240,7 +239,7 @@ void CudaBackend::unmap_fences(std::span<std::byte> block) {
   if (bind()) {
     // The signal writes still in flight target this block: waited for on each lane.
     for (cudaStream_t stream : streams_) {
-      if (stream != nullptr) cuda_warn(cudaStreamSynchronize(stream), "cudaStreamSynchronize (signaux)");
+      if (stream != nullptr) cuda_warn(cudaStreamSynchronize(stream), "cudaStreamSynchronize (signals)");
     }
   }
   cuda_warn(cudaHostUnregister(it->host), "cudaHostUnregister");
@@ -253,10 +252,10 @@ std::expected<void, Refusal> CudaBackend::health() {
     if (stream == nullptr) continue;
     const cudaError_t state = cudaStreamQuery(stream);
     if (state == cudaSuccess || state == cudaErrorNotReady) continue;
-    if (sticky(state)) return std::unexpected(cuda_refusal(state, "état de l'appareil (cudaStreamQuery)"));
+    if (sticky(state)) return std::unexpected(cuda_refusal(state, "device state (cudaStreamQuery)"));
     // A past call error is cleared; one that survives its read is a lost context.
     if (const cudaError_t kept = clear_error(); kept != cudaSuccess)
-      return std::unexpected(lost_refusal(kept, "état de l'appareil (cudaStreamQuery)"));
+      return std::unexpected(lost_refusal(kept, "device state (cudaStreamQuery)"));
   }
   return {};
 }

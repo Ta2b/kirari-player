@@ -55,7 +55,7 @@ TEST_CASE("Graphes : un rejeu refusé repasse en direct, puis se recapture", "[g
   book.launch_failed(0);
   CHECK(book.off());  // three failures: graphs off
   CHECK(book.next(1).step == GraphStep::Direct);
-  CHECK(book.take_notice().find("rejeu refusé") != std::string::npos);
+  CHECK(book.take_notice().find("replay refused") != std::string::npos);
 }
 
 TEST_CASE("Graphes : des refus espacés par assez de rejeux ne coupent plus les graphes (A21-08)",
@@ -106,7 +106,7 @@ TEST_CASE("Graphes : coupés, ils se réessaient après kRetryAfterDirect lancem
   for (std::uint64_t i = 2; i < GraphBook<int>::kRetryAfterDirect; ++i) CHECK(book.skip());
   CHECK_FALSE(book.skip());  // the 2000th: the graphs open again
   CHECK_FALSE(book.off());
-  CHECK(book.take_notice().find("réessayés") != std::string::npos);
+  CHECK(book.take_notice().find("tried again") != std::string::npos);
   // The kept entry is at its capture: it is redone, and a success brings back the replays.
   CHECK(book.next(7).step == GraphStep::Capture);
   book.captured(true);

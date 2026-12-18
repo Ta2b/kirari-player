@@ -28,7 +28,7 @@ VkImage slot_image(std::uint64_t handle) {
 std::expected<VkImageView, Refusal> VulkanKernelOps::ring_view(const RingSlotDesc& slot) {
   if (slot.generation < ring_generation_) {
     return refuse_ring(RefusalCode::FieldOutOfRange,
-                       std::format("ring : génération {} après la {}", slot.generation, ring_generation_));
+                       std::format("ring: generation {} after {}", slot.generation, ring_generation_));
   }
   ring_generation_ = slot.generation;
   for (const RingView& v : ring_views_) {
@@ -38,8 +38,7 @@ std::expected<VkImageView, Refusal> VulkanKernelOps::ring_view(const RingSlotDes
   context_.instance_functions().vkGetPhysicalDeviceFormatProperties(context_.physical_device(), kSlotFormat,
                                                                     &properties);
   if ((properties.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) == 0) {
-    return refuse_ring(RefusalCode::FeatureUnavailable,
-                       "ring : R16G16B16A16_UNORM sans écriture en stockage");
+    return refuse_ring(RefusalCode::FeatureUnavailable, "ring: R16G16B16A16_UNORM without storage writes");
   }
   const VkImageViewCreateInfo info{
       .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -49,7 +48,7 @@ std::expected<VkImageView, Refusal> VulkanKernelOps::ring_view(const RingSlotDes
       .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1}};
   VkImageView view = VK_NULL_HANDLE;
   if (auto ok = check(context_.fn().vkCreateImageView(context_.device(), &info, nullptr, &view),
-                      "vkCreateImageView(slot du ring)");
+                      "vkCreateImageView(ring slot)");
       !ok) {
     return std::unexpected(ok.error());
   }
@@ -62,22 +61,22 @@ std::expected<VkImageView, Refusal> VulkanKernelOps::ring_slot(const RingSlotDes
                                                                const RingWrite& sync, std::uint32_t width,
                                                                std::uint32_t height) {
   if (slot.format != RingFormat::Rgba16Unorm) {
-    return refuse_ring(RefusalCode::FormatUnsupported, "ring : slot Yuv444p16, seul Rgba16Unorm s'écrit");
+    return refuse_ring(RefusalCode::FormatUnsupported, "ring: Yuv444p16 slot, only Rgba16Unorm is written");
   }
   if (std::cmp_not_equal(slot.width, width) || std::cmp_not_equal(slot.height, height)) {
     return refuse_ring(RefusalCode::ShapeInvalid,
-                       std::format("ring : slot {}x{}, image {}x{}", slot.width, slot.height, width, height));
+                       std::format("ring: slot {}x{}, frame {}x{}", slot.width, slot.height, width, height));
   }
   if (slot.image == 0 || slot.semaphore == 0) {
     return refuse_ring(
         RefusalCode::FeatureUnavailable,
-        "ring : slot sans VkImage ni sémaphore de l'appareil partagé (import par handle exporté non pris "
-        "en charge)");
+        "ring: slot without a VkImage or a semaphore of the shared device (import by exported handle not "
+        "supported)");
   }
   if (sync.signal_value % 2 != 1 || sync.signal_value <= sync.wait_value) {
     return refuse_ring(RefusalCode::FieldOutOfRange,
-                       std::format("ring : signal {} après {}, impair et croissant attendu",
-                                   sync.signal_value, sync.wait_value));
+                       std::format("ring: signal {} after {}, odd and increasing expected", sync.signal_value,
+                                   sync.wait_value));
   }
   return ring_view(slot);
 }
@@ -100,7 +99,7 @@ std::expected<void, Refusal> VulkanKernelOps::submit_ring(std::string_view stage
 
 std::expected<void, Refusal> VulkanKernelOps::write_ring(const Tensor& rgb, const RingSlotDesc& slot,
                                                          const RingWrite& sync) {
-  auto src = detail::tensor_view(rgb, 3, "ring : tenseur RGB");
+  auto src = detail::tensor_view(rgb, 3, "ring: RGB tensor");
   if (!src) return std::unexpected(src.error());
   auto view = ring_slot(slot, sync, src->width, src->height);
   if (!view) return std::unexpected(view.error());
@@ -125,27 +124,27 @@ std::expected<void, Refusal> VulkanKernelOps::write_ring(const Tensor& rgb, cons
                       {(src->width + 15) / 16, (src->height + 15) / 16, 1});
   });
   if (!rec) return std::unexpected(rec.error());
-  return submit_ring("écriture du ring", **rec, *view, slot, sync);
+  return submit_ring("ring write", **rec, *view, slot, sync);
 }
 
 std::expected<void, Refusal> VulkanKernelOps::read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                                         const Tensor& rgb) {
-  auto dst = detail::tensor_view(rgb, 3, "ring : tenseur RGB relu");
+  auto dst = detail::tensor_view(rgb, 3, "ring: RGB tensor read back");
   if (!dst) return std::unexpected(dst.error());
   if (slot.format != RingFormat::Rgba16Unorm)
-    return refuse_ring(RefusalCode::FormatUnsupported, "ring : seul un slot Rgba16Unorm se relit");
+    return refuse_ring(RefusalCode::FormatUnsupported, "ring: only an Rgba16Unorm slot is read back");
   if (std::cmp_not_equal(slot.width, dst->width) || std::cmp_not_equal(slot.height, dst->height)) {
     return refuse_ring(RefusalCode::ShapeInvalid,
-                       std::format("ring : slot {}x{} relu dans un tenseur {}x{}", slot.width, slot.height,
+                       std::format("ring: slot {}x{} read back into a {}x{} tensor", slot.width, slot.height,
                                    dst->width, dst->height));
   }
   if (slot.image == 0 || slot.semaphore == 0)
-    return refuse_ring(RefusalCode::FeatureUnavailable, "ring : slot relu sans VkImage ni sémaphore");
+    return refuse_ring(RefusalCode::FeatureUnavailable,
+                       "ring: slot read back without a VkImage or a semaphore");
   if (sync.wait_value % 2 != 1 || sync.signal_value != sync.wait_value + 1) {
-    return refuse_ring(
-        RefusalCode::FieldOutOfRange,
-        std::format("ring : relecture qui attend {} et signale {}, impaire puis suivante attendue",
-                    sync.wait_value, sync.signal_value));
+    return refuse_ring(RefusalCode::FieldOutOfRange,
+                       std::format("ring: readback that waits for {} and signals {}, odd then next expected",
+                                   sync.wait_value, sync.signal_value));
   }
   auto view = ring_view(slot);
   if (!view) return std::unexpected(view.error());
@@ -174,7 +173,7 @@ std::expected<void, Refusal> VulkanKernelOps::read_ring(const RingSlotDesc& slot
   const std::array<TimelinePoint, 1> wait{TimelinePoint{.semaphore = semaphore, .value = sync.wait_value}};
   const std::array<TimelinePoint, 1> signal{
       TimelinePoint{.semaphore = semaphore, .value = sync.signal_value}};
-  if (auto ok = submit("relecture du ring", **rec, wait, signal); !ok) return ok;
+  if (auto ok = submit("ring readback", **rec, wait, signal); !ok) return ok;
   for (RingView& v : ring_views_) {
     if (v.view == *view) v.last_write = queue_.ticket();
   }

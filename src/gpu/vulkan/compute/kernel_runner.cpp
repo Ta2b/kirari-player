@@ -32,33 +32,31 @@ Done check_window(const kernels::Window& area, const TensorView& flow) {
       bottom <= flow.height)
     return {};
   return refuse(RefusalCode::InputMismatch,
-                std::format("warp : fenêtre {}x{} en ({}, {}) hors du mouvement {}x{}", area.width,
+                std::format("warp: window {}x{} at ({}, {}) outside the motion {}x{}", area.width,
                             area.height, area.x, area.y, flow.width, flow.height));
 }
 
 // The warp's inputs: frames a and b, motion and mask, previous motion of the poses, of the same precision.
 Done check_warp_inputs(const TensorView& a, const TensorView& b, const MotionView& motion,
                        const PoseView& poses, const Features& enabled) {
-  if (auto ok = check_tensor(a, 3, enabled, "warp : image a"); !ok) return ok;
-  if (auto ok = check_tensor(b, 3, enabled, "warp : image b"); !ok) return ok;
-  if (auto ok = check_tensor(motion.flow, 4, enabled, "warp : mouvement"); !ok) return ok;
-  if (auto ok = check_tensor(motion.mask, 1, enabled, "warp : masque"); !ok) return ok;
-  if (auto ok = check_same_size(a.width, a.height, b.width, b.height, "warp : images a et b"); !ok) return ok;
+  if (auto ok = check_tensor(a, 3, enabled, "warp: frame a"); !ok) return ok;
+  if (auto ok = check_tensor(b, 3, enabled, "warp: frame b"); !ok) return ok;
+  if (auto ok = check_tensor(motion.flow, 4, enabled, "warp: motion"); !ok) return ok;
+  if (auto ok = check_tensor(motion.mask, 1, enabled, "warp: mask"); !ok) return ok;
+  if (auto ok = check_same_size(a.width, a.height, b.width, b.height, "warp: frames a and b"); !ok) return ok;
   if (auto ok = check_same_size(motion.flow.width, motion.flow.height, motion.mask.width, motion.mask.height,
-                                "warp : mouvement et masque");
+                                "warp: motion and mask");
       !ok) {
     return ok;
   }
   for (const Precision p : {b.precision, motion.flow.precision, motion.mask.precision}) {
-    if (p != a.precision)
-      return refuse(RefusalCode::InputMismatch, "warp : tenseurs de précisions différentes");
+    if (p != a.precision) return refuse(RefusalCode::InputMismatch, "warp: tensors of different precisions");
   }
   if (poses.previous != nullptr) {
     const TensorView& p = *poses.previous;
-    if (auto ok = check_tensor(p, 4, enabled, "warp : mouvement précédent"); !ok) return ok;
+    if (auto ok = check_tensor(p, 4, enabled, "warp: previous motion"); !ok) return ok;
     if (p.width != motion.flow.width || p.height != motion.flow.height || p.precision != a.precision) {
-      return refuse(RefusalCode::InputMismatch,
-                    "warp : mouvement précédent d'autres dimensions ou précision");
+      return refuse(RefusalCode::InputMismatch, "warp: previous motion of other dimensions or precision");
     }
   }
   return check_window(motion.area, motion.flow);
@@ -92,15 +90,15 @@ std::expected<BufferView, Refusal> pan_buffer(PipelineCache& pipelines, Recorder
 Done KernelRunner::rife_constants(Recorder& recorder, const TensorView& input, float t) {
   if (!kernels::is_rife_input_planes(input.planes)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("entrée RIFE : {} plans, 11 ou 7 attendus", input.planes));
+                  std::format("RIFE input: {} planes, 11 or 7 expected", input.planes));
   }
-  if (auto ok = check_tensor(input, input.planes, context_->caps().enabled, "entrée RIFE"); !ok) return ok;
+  if (auto ok = check_tensor(input, input.planes, context_->caps().enabled, "RIFE input"); !ok) return ok;
   if (input.width % kernels::kRifeAlign != 0 || input.height % kernels::kRifeAlign != 0) {
-    return refuse(RefusalCode::InputMismatch, std::format("entrée RIFE {}x{} : multiples de {} attendus",
+    return refuse(RefusalCode::InputMismatch, std::format("RIFE input {}x{}: multiples of {} expected",
                                                           input.width, input.height, kernels::kRifeAlign));
   }
   if (!(t >= 0.0F && t <= 1.0F)) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("instant RIFE {} hors de [0, 1]", t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("RIFE instant {} outside [0, 1]", t));
   }
   return rife_constant_planes(recorder, input, t, input.planes);
 }
@@ -118,15 +116,15 @@ Done KernelRunner::rife_constant_planes(Recorder& recorder, const TensorView& in
 Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float t) {
   if (!kernels::is_rife_input_planes(input.planes)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("instant RIFE : {} plans, 11 ou 7 attendus", input.planes));
+                  std::format("RIFE instant: {} planes, 11 or 7 expected", input.planes));
   }
-  if (auto ok = check_tensor(input, input.planes, context_->caps().enabled, "instant RIFE"); !ok) return ok;
+  if (auto ok = check_tensor(input, input.planes, context_->caps().enabled, "RIFE instant"); !ok) return ok;
   if (input.width % kernels::kRifeAlign != 0 || input.height % kernels::kRifeAlign != 0) {
-    return refuse(RefusalCode::InputMismatch, std::format("instant RIFE {}x{} : multiples de {} attendus",
+    return refuse(RefusalCode::InputMismatch, std::format("RIFE instant {}x{}: multiples of {} expected",
                                                           input.width, input.height, kernels::kRifeAlign));
   }
   if (!(t > 0.0F && t < 1.0F)) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("instant RIFE {} hors de ]0, 1[", t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("RIFE instant {} outside ]0, 1[", t));
   }
   // The instant plane alone; a buffer fill would keep t in the recording.
   return rife_constant_planes(recorder, input, t, static_cast<std::uint32_t>(kernels::kRifeV2InputChannels));
@@ -135,17 +133,17 @@ Done KernelRunner::rife_time(Recorder& recorder, const TensorView& input, float 
 Done KernelRunner::warp_blend(Recorder& recorder, const TensorView& a, const TensorView& b,
                               const MotionView& motion, float t, const TensorView& dst,
                               const PoseView& poses) {
-  if (auto ok = check_tensor(dst, 3, context_->caps().enabled, "warp : sortie"); !ok) return ok;
-  if (auto ok = check_same_size(a.width, a.height, dst.width, dst.height, "warp : sortie"); !ok) return ok;
+  if (auto ok = check_tensor(dst, 3, context_->caps().enabled, "warp: output"); !ok) return ok;
+  if (auto ok = check_same_size(a.width, a.height, dst.width, dst.height, "warp: output"); !ok) return ok;
   if (dst.precision != a.precision)
-    return refuse(RefusalCode::InputMismatch, "warp : tenseurs de précisions différentes");
+    return refuse(RefusalCode::InputMismatch, "warp: tensors of different precisions");
   return warp(recorder, a, b, motion, t, &dst, VK_NULL_HANDLE, poses);
 }
 
 Done KernelRunner::warp_blend_ring(Recorder& recorder, const TensorView& a, const TensorView& b,
                                    const MotionView& motion, float t, VkImageView slot,
                                    const PoseView& poses) {
-  if (slot == VK_NULL_HANDLE) return refuse(RefusalCode::InputMismatch, "warp : slot du ring sans vue");
+  if (slot == VK_NULL_HANDLE) return refuse(RefusalCode::InputMismatch, "warp: ring slot without a view");
   return warp(recorder, a, b, motion, t, nullptr, slot, poses);
 }
 
@@ -153,7 +151,7 @@ Done KernelRunner::warp(Recorder& recorder, const TensorView& a, const TensorVie
                         const MotionView& motion, float t, const TensorView* dst, VkImageView slot,
                         const PoseView& poses) {
   if (!(t > 0.0F && t < 1.0F))
-    return refuse(RefusalCode::FieldOutOfRange, std::format("instant {} hors de ]0, 1[", t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("instant {} outside ]0, 1[", t));
   if (auto ok = check_warp_inputs(a, b, motion, poses, context_->caps().enabled); !ok) return ok;
   const kernels::Window& area = motion.area;
   const detail::WarpPush push{a.width,
@@ -192,14 +190,14 @@ Done KernelRunner::warp(Recorder& recorder, const TensorView& a, const TensorVie
 Done KernelRunner::transfer(Recorder& recorder, TransferOp op, const TensorView& src, const TensorView& dst,
                             const DisplayParams& display) {
   if (static_cast<int>(op) > static_cast<int>(TransferOp::Bt2020ToBt709)) {
-    return refuse(RefusalCode::InputMismatch, std::format("transfert {} inconnu", static_cast<int>(op)));
+    return refuse(RefusalCode::InputMismatch, std::format("unknown transfer {}", static_cast<int>(op)));
   }
   const Features& enabled = context_->caps().enabled;
-  if (auto ok = check_tensor(src, 3, enabled, "transfert : source"); !ok) return ok;
-  if (auto ok = check_tensor(dst, 3, enabled, "transfert : cible"); !ok) return ok;
-  if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "transfert"); !ok) return ok;
+  if (auto ok = check_tensor(src, 3, enabled, "transfer: source"); !ok) return ok;
+  if (auto ok = check_tensor(dst, 3, enabled, "transfer: target"); !ok) return ok;
+  if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "transfer"); !ok) return ok;
   if (src.precision != dst.precision)
-    return refuse(RefusalCode::InputMismatch, "transfert : précisions différentes");
+    return refuse(RefusalCode::InputMismatch, "transfer: different precisions");
   HlgDisplay hlg;
   if (is_hlg_display(op)) {
     auto checked = hlg_display(display.hlg_peak);

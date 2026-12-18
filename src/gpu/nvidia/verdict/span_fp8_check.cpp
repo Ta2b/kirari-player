@@ -30,7 +30,7 @@ struct Buffers {
 // caller only keeps this code to stop the loading instead of carrying on with a dead context.
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
   return std::unexpected(
-      trial_cuda_refusal(error, std::format("SPAN FP16 natif : essai au chargement ({})", step)));
+      trial_cuda_refusal(error, std::format("native FP16 SPAN: trial at load ({})", step)));
 }
 
 std::size_t index(int c, int y, int x, int height, int width) {
@@ -117,8 +117,8 @@ std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, cons
       e != cudaSuccess)
     return failed(e, "cudaMemcpyAsync");
   if (std::string why; !net.launch(buffers.stream, buffers.input, buffers.output, why))
-    return refuse(RefusalCode::VendorCallFailed, "SPAN FP16 natif : essai au chargement : " + why);
-  if (cudaError_t e = cudaStreamSynchronize(buffers.stream); e != cudaSuccess) return failed(e, "exécution");
+    return refuse(RefusalCode::VendorCallFailed, "native FP16 SPAN: trial at load: " + why);
+  if (cudaError_t e = cudaStreamSynchronize(buffers.stream); e != cudaSuccess) return failed(e, "run");
   auto gpu = read_corner(buffers.output, height, width, exact);
   if (!gpu) return std::unexpected(std::move(gpu.error()));
   const std::vector<float> cpu = span_fp8::forward(package, crop, side, side);
@@ -126,8 +126,8 @@ std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, cons
   if (!(psnr >= kNativeCheckDb))
     return refuse(
         RefusalCode::VendorCallFailed,
-        std::format("SPAN FP16 natif : la sortie de la carte s'écarte du calcul du processeur ({:.1f} dB, "
-                    "{:.0f} dB attendus au moins)",
+        std::format("native FP16 SPAN: the card's output departs from the CPU computation ({:.1f} dB, "
+                    "{:.0f} dB expected at least)",
                     psnr, kNativeCheckDb));
   return psnr;
 }

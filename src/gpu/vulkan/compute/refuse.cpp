@@ -56,7 +56,7 @@ Done check(VkResult result, std::string_view call) {
   const RefusalCode code = exhausted                        ? RefusalCode::GpuMemoryExhausted
                            : result == VK_ERROR_DEVICE_LOST ? RefusalCode::DeviceLost
                                                             : RefusalCode::VulkanCallFailed;
-  return refuse(code, std::format("{} : {}", call, result_name(result)));
+  return refuse(code, std::format("{}: {}", call, result_name(result)));
 }
 
 }  // namespace kirari::gpu::vk

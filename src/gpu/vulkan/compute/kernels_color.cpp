@@ -14,8 +14,8 @@ using detail::groups_for;
 
 Done KernelRunner::ingest(Recorder& recorder, const YuvView& src, const ColorSpec& color,
                           const TensorView& dst, kernels::Filter chroma) {
-  if (auto ok = check_yuv(src, "ingestion : image YUV"); !ok) return ok;
-  if (auto ok = check_tensor(dst, 3, context_->caps().enabled, "ingestion : tenseur RGB"); !ok) return ok;
+  if (auto ok = check_yuv(src, "ingestion: YUV frame"); !ok) return ok;
+  if (auto ok = check_tensor(dst, 3, context_->caps().enabled, "ingestion: RGB tensor"); !ok) return ok;
   if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "ingestion"); !ok) return ok;
   if (auto ok = detail::check_color(color); !ok) return ok;
   if (auto ok = detail::check_filter(chroma); !ok) return ok;
@@ -70,9 +70,9 @@ Done KernelRunner::ingest(Recorder& recorder, const YuvView& src, const ColorSpe
 
 Done KernelRunner::output_yuv(Recorder& recorder, const TensorView& src, const ColorSpec& color,
                               const YuvView& dst, kernels::Filter chroma) {
-  if (auto ok = check_tensor(src, 3, context_->caps().enabled, "sortie YUV : tenseur RGB"); !ok) return ok;
-  if (auto ok = check_yuv(dst, "sortie YUV : image YUV"); !ok) return ok;
-  if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "sortie YUV"); !ok) return ok;
+  if (auto ok = check_tensor(src, 3, context_->caps().enabled, "YUV output: RGB tensor"); !ok) return ok;
+  if (auto ok = check_yuv(dst, "YUV output: YUV frame"); !ok) return ok;
+  if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "YUV output"); !ok) return ok;
   if (auto ok = detail::check_color(color); !ok) return ok;
   if (auto ok = detail::check_filter(chroma); !ok) return ok;
   const std::uint32_t w = dst.width;
@@ -128,8 +128,8 @@ Done KernelRunner::output_yuv(Recorder& recorder, const TensorView& src, const C
 }
 
 Done KernelRunner::output_rgba16(Recorder& recorder, const TensorView& src, const StorageImage& dst) {
-  if (auto ok = check_tensor(src, 3, context_->caps().enabled, "sortie RGBA16 : tenseur RGB"); !ok) return ok;
-  if (auto ok = check_same_size(src.width, src.height, dst.width(), dst.height(), "sortie RGBA16"); !ok)
+  if (auto ok = check_tensor(src, 3, context_->caps().enabled, "RGBA16 output: RGB tensor"); !ok) return ok;
+  if (auto ok = check_same_size(src.width, src.height, dst.width(), dst.height(), "RGBA16 output"); !ok)
     return ok;
   const detail::SizePush size{src.width, src.height};
   const std::array buffers{src.buffer};
@@ -141,17 +141,15 @@ Done KernelRunner::output_rgba16(Recorder& recorder, const TensorView& src, cons
 Done KernelRunner::resize(Recorder& recorder, const TensorView& src, const TensorView& dst,
                           kernels::Filter filter) {
   const Features& enabled = context_->caps().enabled;
-  if (auto ok = check_tensor(src, src.planes == 0 ? 1 : src.planes, enabled, "rééchantillonnage : source");
-      !ok) {
+  if (auto ok = check_tensor(src, src.planes == 0 ? 1 : src.planes, enabled, "resampling: source"); !ok) {
     return ok;
   }
-  if (auto ok = check_tensor(dst, src.planes, enabled, "rééchantillonnage : cible"); !ok) return ok;
+  if (auto ok = check_tensor(dst, src.planes, enabled, "resampling: target"); !ok) return ok;
   for (const std::uint32_t n : {src.width, src.height, dst.width, dst.height}) {
     if (!kernels::valid_frame_dimension(static_cast<int>(n))) {
-      return refuse(
-          RefusalCode::InputMismatch,
-          std::format("rééchantillonnage {}x{} vers {}x{} : dimensions paires dans [2, {}] attendues",
-                      src.width, src.height, dst.width, dst.height, kernels::kMaxDimension));
+      return refuse(RefusalCode::InputMismatch,
+                    std::format("resampling {}x{} to {}x{}: even dimensions in [2, {}] expected", src.width,
+                                src.height, dst.width, dst.height, kernels::kMaxDimension));
     }
   }
   if (auto ok = detail::check_filter(filter); !ok) return ok;
@@ -165,15 +163,14 @@ Done KernelRunner::resize(Recorder& recorder, const TensorView& src, const Tenso
 Done KernelRunner::resize(Recorder& recorder, const TensorView& src, const TensorView& dst,
                           const WeightTable& wx, const WeightTable& wy) {
   const Features& enabled = context_->caps().enabled;
-  if (auto ok = check_tensor(src, src.planes == 0 ? 1 : src.planes, enabled, "rééchantillonnage : source");
-      !ok) {
+  if (auto ok = check_tensor(src, src.planes == 0 ? 1 : src.planes, enabled, "resampling: source"); !ok) {
     return ok;
   }
-  if (auto ok = check_tensor(dst, src.planes, enabled, "rééchantillonnage : cible"); !ok) return ok;
+  if (auto ok = check_tensor(dst, src.planes, enabled, "resampling: target"); !ok) return ok;
   if (wx.src != src.width || wx.dst != dst.width || wy.src != src.height || wy.dst != dst.height) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("rééchantillonnage {}x{} vers {}x{} : tables de {}x{} vers {}x{}", src.width,
-                              src.height, dst.width, dst.height, wx.src, wy.src, wx.dst, wy.dst));
+                  std::format("resampling {}x{} to {}x{}: tables from {}x{} to {}x{}", src.width, src.height,
+                              dst.width, dst.height, wx.src, wy.src, wx.dst, wy.dst));
   }
   auto tx = detail::record_weights(recorder, wx);
   if (!tx) return std::unexpected(tx.error());

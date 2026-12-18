@@ -442,7 +442,7 @@ TEST_CASE("Backend : --profile-dispatches arrive par BackendInit et écrit au jo
     backend->drain();
   }
   // The table when the network is unloaded, or the reason why the device does not measure.
-  CHECK(journal.text().find("profil des dispatchs") != std::string::npos);
+  CHECK(journal.text().find("dispatch profile") != std::string::npos);
 }
 
 TEST_CASE("Cache Vulkan : l'écriture ne laisse pas de temporaire, les anciens sont purgés (A45-07)",
@@ -493,8 +493,7 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
   const auto gates = [&] {
     const std::string text = journal.text();
     std::size_t count = 0;
-    for (const std::string_view mark :
-         {"porte de bout en bout", "porte jugée", "trop loin de la référence"}) {
+    for (const std::string_view mark : {"end-to-end gate", "gate judged", "too far from the reference"}) {
       for (std::size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + 1)) ++count;
     }
     return count;
@@ -512,7 +511,7 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
   require_ok(vk::net::write_file(artifact.path, vk::net::serialize(changed)));
   (void)require_value(backend->load(artifact));
   CHECK(gates() > built);
-  CHECK(journal.text().find("programme refait autrement") != std::string::npos);
+  CHECK(journal.text().find("program rebuilt differently") != std::string::npos);
   (void)require_value(vk::net::verify_artifact(
       require_value(vk::net::deserialize(require_value(vk::net::read_file(artifact.path)))),
       backend->profile()));

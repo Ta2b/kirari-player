@@ -16,7 +16,7 @@ inline void cuda_warn(cudaError_t error, std::string_view call) noexcept {
   if (error == cudaSuccess) return;
   static_cast<void>(clear_error());
   try {
-    log_channel("cuda")->warn("{} : {} ({})", call, cudaGetErrorName(error), cudaGetErrorString(error));
+    log_channel("cuda")->warn("{}: {} ({})", call, cudaGetErrorName(error), cudaGetErrorString(error));
   } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing else to do
   }
 }
@@ -24,9 +24,9 @@ inline void cuda_warn(cudaError_t error, std::string_view call) noexcept {
 inline void cuda_warn(CUresult result, std::string_view call) noexcept {
   if (result == CUDA_SUCCESS) return;
   const char* label = nullptr;
-  if (cuGetErrorName(result, &label) != CUDA_SUCCESS || label == nullptr) label = "CUresult inconnu";
+  if (cuGetErrorName(result, &label) != CUDA_SUCCESS || label == nullptr) label = "unknown CUresult";
   try {
-    log_channel("cuda")->warn("{} : {}", call, label);
+    log_channel("cuda")->warn("{}: {}", call, label);
   } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing else to do
   }
 }

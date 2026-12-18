@@ -86,7 +86,7 @@ template <int Kc, int GS, int Step, int IR, int IC, In I>
 __device__ __forceinline__ void load_tile(__half* s, const Params& p, const __half* in, const float2* stats,
                                           int c0, int y0, int x0) {
   constexpr int kChunks = Kc / 8, kLds = Kc + 8;
-  static_assert(kThreads % kChunks == 0, "chaque fil garde ses huit canaux");
+  static_assert(kThreads % kChunks == 0, "each thread keeps its eight channels");
   const int chunk = static_cast<int>(threadIdx.x) % kChunks;
   float m[8] = {}, r[8] = {};
   if constexpr (I == In::kNorm) {
@@ -190,8 +190,8 @@ __device__ __forceinline__ void finish(const cn::Frag<A> (&acc)[Rows * 2][CT / 8
 // stride-1 tile.
 template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A, bool Relu = false>
 __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
-  static_assert(Kc % 16 == 0 && CT % 16 == 0 && CT <= 64, "canaux par 16");
-  static_assert(I == In::kPlain || (KH == 3 && S == 1), "normalisation à la lecture : 3 × 3 de pas 1");
+  static_assert(Kc % 16 == 0 && CT % 16 == 0 && CT <= 64, "channels by 16");
+  static_assert(I == In::kPlain || (KH == 3 && S == 1), "normalization on read: 3 × 3 of stride 1");
   constexpr int kGS = KH == 1 ? 1 : S;
   constexpr int kStep = KH == 1 ? S : 1;
   constexpr int kTaps = KH * KH;
@@ -230,7 +230,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(Params p) {
 template <int CT, Acc A>
 __global__ void __launch_bounds__(kThreads, 2) stem_kernel(Params p) {
   using G = cn::Geometry<1, 1, kStemRows>;
-  static_assert(G::kTH * kTW == kThreads, "un fil par pixel de sortie");
+  static_assert(G::kTH * kTW == kThreads, "one thread per output pixel");
   constexpr int kPatch = kStemPatchRows * kStemPatchCols;
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);

@@ -34,7 +34,7 @@ std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
   if (a != nullptr && b != nullptr && a->inputs.size() == 2 && b->inputs.size() == 2 &&
       g.base(a->inputs[0]) == "half0" && g.base(b->inputs[0]) == "half1")
     return {};
-  return refuse(RefusalCode::FieldMissing, "GMFlow : la paire au flot entier attendue (half0 et half1)");
+  return refuse(RefusalCode::FieldMissing, "GMFlow: the full-flow pair expected (half0 and half1)");
 }
 
 // height × width: the fusion; flow_height × flow_width: GMFlow, the fusion or the reduced motion in 720p.
@@ -126,16 +126,16 @@ class Net final : public GmflowPairFlowNet {
                    gmflow_position_bytes(g_.h(2), g_.w(2), splits_[1]),
                    std::max({eighth_->scratch_bytes(), quarter_->scratch_bytes(),
                              static_cast<std::size_t>(convex_->workspace_bytes())}));
-    if (auto ok = cuda_check(cudaMalloc(&buffer_, layout_.size), "GMFlow : tampons"); !ok) return ok;
+    if (auto ok = cuda_check(cudaMalloc(&buffer_, layout_.size), "GMFlow: buffers"); !ok) return ok;
     if (auto ok = cuda_check(launch_gmflow_position(nullptr, g_.h(3), g_.w(3), splits_[0], at(layout_.pos8)),
-                             "GMFlow : positions au huitième");
+                             "GMFlow: positions at an eighth");
         !ok)
       return ok;
     if (auto ok = cuda_check(launch_gmflow_position(nullptr, g_.h(2), g_.w(2), splits_[1], at(layout_.pos4)),
-                             "GMFlow : positions au quart");
+                             "GMFlow: positions at a quarter");
         !ok)
       return ok;
-    return cuda_check(cudaStreamSynchronize(nullptr), "GMFlow : envoi des positions");
+    return cuda_check(cudaStreamSynchronize(nullptr), "GMFlow: position upload");
   }
 
   State state(cudaStream_t stream, bool follows) const override {
@@ -225,8 +225,8 @@ class Net final : public GmflowPairFlowNet {
 
   static std::unexpected<Refusal> build_error(const std::string& error) {
     if (const auto lost = clear_error(); lost != cudaSuccess)
-      return std::unexpected(lost_refusal(lost, "GMFlow natif"));
-    return refuse(RefusalCode::FormatUnsupported, "GMFlow natif : " + error);
+      return std::unexpected(lost_refusal(lost, "native GMFlow"));
+    return refuse(RefusalCode::FormatUnsupported, "native GMFlow: " + error);
   }
 
   Geometry g_;
@@ -255,22 +255,22 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
                    .flow_height = reduced ? flow_height : height,
                    .flow_width = reduced ? flow_width : width};
   if (height < 32 || width < 32 || height > 2176 || width > 3840 || height % 32 != 0 || width % 32 != 0)
-    return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du réseau non multiple de 32");
+    return refuse(RefusalCode::ShapeInvalid, "native GMFlow: network size not a multiple of 32");
   if (g.flow_height < 32 || g.flow_width < 32 || g.flow_height > height || g.flow_width > width ||
       g.flow_height % 32 != 0 || g.flow_width % 32 != 0)
-    return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du mouvement non multiple de 32");
+    return refuse(RefusalCode::ShapeInvalid, "native GMFlow: motion size not a multiple of 32");
   // Fast GMFlow: all sizes; its f16 kernels only exist on Ada, elsewhere the ordinary native GMFlow replaces
   // it without refusal. The specialized shapes (1080p) only guard themselves at their size.
   if (fast) {
     int device = 0, major = 0, minor = 0;
-    if (auto ok = cuda_check(cudaGetDevice(&device), "GMFlow rapide : appareil CUDA"); !ok)
+    if (auto ok = cuda_check(cudaGetDevice(&device), "fast GMFlow: CUDA device"); !ok)
       return std::unexpected(std::move(ok.error()));
     if (auto ok = cuda_check(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device),
-                             "GMFlow rapide : architecture CUDA");
+                             "fast GMFlow: CUDA architecture");
         !ok)
       return std::unexpected(std::move(ok.error()));
     if (auto ok = cuda_check(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device),
-                             "GMFlow rapide : architecture CUDA");
+                             "fast GMFlow: CUDA architecture");
         !ok)
       return std::unexpected(std::move(ok.error()));
     fast = major == 8 && minor == 9;

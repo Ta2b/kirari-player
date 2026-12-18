@@ -162,24 +162,23 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
     std::vector<std::unique_ptr<VulkanEngine>> pieces) {
   if (!kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("TemporalFix fusionné : réseau {}×{} hors des noyaux", key.width, key.height));
+                  std::format("fused TemporalFix: network {}×{} outside the kernels", key.width, key.height));
   if (pieces.size() != (key.window ? 4U : 1U))
-    return refuse(RefusalCode::InputMismatch, "TemporalFix fusionné : nombre de morceaux faux");
+    return refuse(RefusalCode::InputMismatch, "fused TemporalFix: wrong number of pieces");
   for (std::size_t i = 0; i < pieces.size(); ++i) {
     const lower::Graph& g = pieces[i]->net().graph();
     const TfixPieceDims want = tfix_piece_dims(key.window, static_cast<int>(i), key.height, key.width);
     if (g.inputs.size() != 1 || g.outputs.size() != 1)
-      return refuse(RefusalCode::InputMismatch,
-                    "TemporalFix fusionné : morceau sans une entrée et une sortie");
+      return refuse(RefusalCode::InputMismatch, "fused TemporalFix: piece without one input and one output");
     const lower::Tensor& x = g.tensors[g.inputs[0]];
     const lower::Tensor& y = g.tensors[g.outputs[0]];
     const lower::Dims in(want.input.begin(), want.input.end());
     const lower::Dims out(want.output.begin(), want.output.end());
     if (x.type != lower::DataType::F16 || y.type != lower::DataType::F16 || x.dims != in || y.dims != out)
-      return refuse(RefusalCode::InputMismatch,
-                    std::format("TemporalFix fusionné : morceau {} {} → {}, {} → {} attendu", i,
-                                lower::format_dims(x.dims), lower::format_dims(y.dims),
-                                lower::format_dims(in), lower::format_dims(out)));
+      return refuse(
+          RefusalCode::InputMismatch,
+          std::format("fused TemporalFix: piece {} {} → {}, {} → {} expected", i, lower::format_dims(x.dims),
+                      lower::format_dims(y.dims), lower::format_dims(in), lower::format_dims(out)));
   }
   std::unique_ptr<TfixFusedEngine> engine(new TfixFusedEngine(context, memory, pipelines));
   engine->pieces_ = std::move(pieces);
@@ -390,7 +389,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
                           std::string_view what) -> std::expected<BufferView, Refusal> {
     if (t.type != TensorType::F16 || !(t.shape == want) || t.handle == 0)
       return refuse(RefusalCode::InputMismatch,
-                    std::format("TemporalFix fusionné : {} de forme inattendue", what));
+                    std::format("fused TemporalFix: {} of an unexpected shape", what));
     std::int64_t elements = 1;
     for (const std::int64_t d : want.dims) elements *= d;
     return BufferView{.buffer = detail::to_buffer(t.handle),
@@ -401,25 +400,25 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue(BackendQueue& queue, std::
   const Shape packed{.dims = {1, kernels::tfix_packed_planes(height_, width_, half_), wh, ww}};
   if (!window_) {
     if (inputs.size() != 1 || outputs.size() != 1)
-      return refuse(RefusalCode::InputMismatch, "TemporalFix fusionné : encodeur, 1 entrée et 1 sortie");
-    auto rgb = view_of(inputs[0], image, "image");
+      return refuse(RefusalCode::InputMismatch, "fused TemporalFix: encoder, 1 input and 1 output");
+    auto rgb = view_of(inputs[0], image, "frame");
     if (!rgb) return std::unexpected(rgb.error());
-    auto out = view_of(outputs[0], packed, "tampon gardé");
+    auto out = view_of(outputs[0], packed, "kept buffer");
     if (!out) return std::unexpected(out.error());
     return enqueue_encoder(queue, *rgb, *out);
   }
   if (inputs.size() != 2 * static_cast<std::size_t>(kTfixFrames) || outputs.size() != 1)
-    return refuse(RefusalCode::InputMismatch, "TemporalFix fusionné : fenêtre, 14 entrées et 1 sortie");
+    return refuse(RefusalCode::InputMismatch, "fused TemporalFix: window, 14 inputs and 1 output");
   std::array<BufferView, 15> io{};
   for (std::size_t r = 0; r < static_cast<std::size_t>(kTfixFrames); ++r) {
     auto img = view_of(inputs[r], image, "image");
     if (!img) return std::unexpected(img.error());
     io[r] = *img;
-    auto feat = view_of(inputs[kTfixFrames + r], packed, "tampon gardé");
+    auto feat = view_of(inputs[kTfixFrames + r], packed, "kept buffer");
     if (!feat) return std::unexpected(feat.error());
     io[kTfixFrames + r] = *feat;
   }
-  auto out = view_of(outputs[0], image, "sortie");
+  auto out = view_of(outputs[0], image, "output");
   if (!out) return std::unexpected(out.error());
   io[14] = *out;
   return enqueue_window(queue, io);

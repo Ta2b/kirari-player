@@ -196,7 +196,7 @@ TEST_CASE("un SPAN de forme inconnue est refusé avant tout calcul", "[span_fp8]
   const auto narrow = package_from_onnx(synthetic_model(32));
   REQUIRE_FALSE(narrow);
   CHECK(narrow.error().code == RefusalCode::FormatUnsupported);
-  CHECK(narrow.error().detail.find("48 ou 64 canaux") != std::string::npos);
+  CHECK(narrow.error().detail.find("48 or 64 channels") != std::string::npos);
 
   Model not_span;
   not_span.graph.inputs.push_back({.name = "input"});
@@ -207,7 +207,7 @@ TEST_CASE("un SPAN de forme inconnue est refusé avant tout calcul", "[span_fp8]
   std::erase_if(holed.graph.initializers, [](const Tensor& t) { return t.name.starts_with("block_3."); });
   const auto seven = package_from_onnx(holed);
   REQUIRE_FALSE(seven);
-  CHECK(seven.error().detail.find("7 blocs") != std::string::npos);
+  CHECK(seven.error().detail.find("7 blocks") != std::string::npos);
 
   Model wrong_shape = synthetic_model();
   for (Tensor& t : wrong_shape.graph.initializers)
@@ -221,7 +221,7 @@ TEST_CASE("un graphe dont le dégroupage ou le DepthToSpace diffèrent est refus
     if (n.op_type == "Transpose") n.attributes[0].ints = {0, 1, 2, 4, 3, 5};
   const auto perm = package_from_onnx(wrong_perm);
   REQUIRE_FALSE(perm);
-  CHECK(perm.error().detail.find("dégroupage") != std::string::npos);
+  CHECK(perm.error().detail.find("unshuffle") != std::string::npos);
 
   Model wrong_mode = synthetic_model();
   for (Node& n : wrong_mode.graph.nodes)
@@ -320,7 +320,7 @@ TEST_CASE("le Concat de conv_cat doit avoir l'ordre des tranches des noyaux (3.2
     if (n.op_type == "Concat") std::swap(n.inputs[1], n.inputs[2]);
   const auto refused = package_from_onnx(swapped);
   REQUIRE_FALSE(refused);
-  CHECK(refused.error().detail.find("Concat de conv_cat") != std::string::npos);
+  CHECK(refused.error().detail.find("conv_cat Concat") != std::string::npos);
 
   // An input read through an Identity stays the same.
   Model identity = synthetic_model();

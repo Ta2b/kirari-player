@@ -85,8 +85,8 @@ Done expect(VulkanEngine& piece, std::string_view what, std::span<const lower::D
   const auto refused = [&] {
     std::string want;
     for (const lower::Dims& d : in) want += (want.empty() ? "" : ", ") + lower::format_dims(d);
-    return refuse(RefusalCode::InputMismatch, std::format("DistilDRBA fusionné : {} : {} → {} attendu", what,
-                                                          want, lower::format_dims(out)));
+    return refuse(RefusalCode::InputMismatch,
+                  std::format("fused DistilDRBA: {}: {} → {} expected", what, want, lower::format_dims(out)));
   };
   if (g.inputs.size() != in.size() || g.outputs.size() != 1) return refused();
   for (std::size_t i = 0; i < in.size(); ++i) {
@@ -165,7 +165,7 @@ std::expected<RifeMatrixWeights, Refusal> drba_glue_conv_matrix(const net::ConvH
       head.weights.size() != static_cast<std::size_t>(co) * static_cast<std::size_t>(ci) * kTaps ||
       head.bias.size() != static_cast<std::size_t>(co))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("DistilDRBA fusionné : tête {} → {} hors de la colle par matrices", ci, co));
+                  std::format("fused DistilDRBA: head {} → {} outside the glue by matrices", ci, co));
   return glue_conv_matrix(head, kK);
 }
 
@@ -219,21 +219,21 @@ Done expect_block(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulka
   // The last block only writes the channels that the end reads (kDrbaFusedReadChannels), at the start of Y_2.
   const int out = k == kDrbaFusedBlocks - 1 ? kernels::kDrbaFusedReadChannels : y.channels;
   if (key.glue_conv && k == kDrbaFusedBlocks - 1)
-    return expect(*pieces[i + 1], "bloc 2 sans sa tête ni sa queue",
+    return expect(*pieces[i + 1], "block 2 without its head or tail",
                   std::array{lower::Dims{1, glue_conv_channels, x.height / 2, x.width / 2}},
                   {1, tail_channels, y.height / 2, y.width / 2}, lower::Layout::Nhwc16);
   const lower::Graph& fixed = pieces[i + 1 + kDrbaFusedBlocks]->net().graph();
   if (fixed.outputs.size() != 1)
-    return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : partie fixe sans une sortie");
+    return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: fixed part without one output");
   heads[i] = fixed.tensors[fixed.outputs[0]].dims;
-  if (auto ok = expect(*pieces[i + 1 + kDrbaFusedBlocks], std::format("tête fixe du bloc {}", k),
+  if (auto ok = expect(*pieces[i + 1 + kDrbaFusedBlocks], std::format("fixed head of block {}", k),
                        std::array{lower::Dims{1, kDrbaFusedFixedChannels, x.height, x.width}}, heads[i]);
       !ok)
     return ok;
   // The remainder of blocks 1 and 2 reads its 61 channels at stride 64, padding included (net/head_split.h,
   // padded).
   const auto rest = k > 0 ? static_cast<std::int64_t>(kXTimePitch) : x.channels - kDrbaFusedFixedChannels;
-  return expect(*pieces[i + 1], std::format("bloc {}", k),
+  return expect(*pieces[i + 1], std::format("block {}", k),
                 std::array{lower::Dims{1, rest, x.height, x.width}, heads[i]}, {1, out, y.height, y.width});
 }
 
@@ -243,12 +243,12 @@ Done expect_pieces(const DrbaFusedKey& key, std::span<const std::unique_ptr<Vulk
                    const std::optional<net::ConvHead>& head, const std::optional<net::ConvTail>& tail,
                    std::uint32_t subgroup, std::span<lower::Dims, kDrbaFusedBlocks> heads) {
   if (pieces.size() != 2 * kDrbaFusedBlocks + (key.glue_conv ? 0U : 1U))
-    return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : nombre de morceaux faux");
+    return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: wrong number of pieces");
   if (key.glue_conv && (!head || !tail || subgroup == 0))
     return refuse(RefusalCode::InputMismatch,
-                  "DistilDRBA fusionné : tête ou queue du bloc 2 pour les matrices absente");
+                  "fused DistilDRBA: head or tail of block 2 for the matrices missing");
   const int t = key.plan.tail;
-  if (auto ok = expect(*pieces[0], "encodeur", std::array{lower::Dims{3, 3, key.height / t, key.width / t}},
+  if (auto ok = expect(*pieces[0], "encoder", std::array{lower::Dims{3, 3, key.height / t, key.width / t}},
                        {3, kDrbaFusedEncodeChannels, key.height / t, key.width / t});
       !ok)
     return ok;
@@ -269,7 +269,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
     const std::optional<net::ConvTail>& tail, std::uint32_t subgroup) {
   if (!kernels::drba_fused_size_valid(key.plan, key.height, key.width))
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("DistilDRBA fusionné : {}×{} hors du découpage", key.width, key.height));
+                  std::format("fused DistilDRBA: {}×{} outside the split", key.width, key.height));
   std::array<lower::Dims, kDrbaFusedBlocks> heads;
   if (auto ok = expect_pieces(key, pieces, head, tail, subgroup, heads); !ok)
     return std::unexpected(ok.error());
@@ -299,7 +299,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::create
     const lower::Graph& fixed = engine->pieces_[i + 1 + kDrbaFusedBlocks]->net().graph();
     const bool hwc = rest.tensors[rest.inputs[0]].layout == lower::Layout::Nhwc16;
     if (hwc != (fixed.tensors[fixed.inputs[0]].layout == lower::Layout::Nhwc16) || (hwc && k == 0))
-      return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : têtes en dispositions différentes");
+      return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: heads in different layouts");
     if (!hwc) continue;
     const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, k, h, w);
     const auto pixels = static_cast<VkDeviceSize>(x.height) * static_cast<VkDeviceSize>(x.width) * kHalf;
@@ -318,7 +318,7 @@ Done DrbaFusedEngine::take_projection(const net::ConvTail& tail) {
   if (tail.in_channels % 16 != 0)
     return refuse(
         RefusalCode::ShapeInvalid,
-        std::format("DistilDRBA fusionné : queue de {} canaux hors de la projection", tail.in_channels));
+        std::format("fused DistilDRBA: tail of {} channels outside the projection", tail.in_channels));
   auto matrix = rife_fused_tail_matrix(tail);
   if (!matrix) return std::unexpected(matrix.error());
   auto params = upload_matrix(context_, memory_, *matrix, project_bias_offset_);
@@ -403,7 +403,7 @@ BufferView DrbaFusedEngine::time_view(int k) const {
 Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const BufferView& y,
                                        const BufferView& pair01, const BufferView& x) const {
   const kernels::DrbaFusedDims dims = kernels::drba_fused_x(plan_, kDrbaFusedBlocks - 1, height_, width_);
-  if (!conv_params_) return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : colle sans ses poids");
+  if (!conv_params_) return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: glue without its weights");
   const Buffer& params = *conv_params_;
   auto weights = params.view(0, conv_bias_offset_);
   if (!weights) return std::unexpected(weights.error());
@@ -417,7 +417,7 @@ Done DrbaFusedEngine::record_glue_conv(Recorder& recorder, bool cold, const Buff
 Done DrbaFusedEngine::record_projection(Recorder& recorder, const BufferView& y) const {
   const kernels::DrbaFusedDims dims = kernels::drba_fused_y(plan_, kDrbaFusedBlocks - 1, height_, width_);
   if (!project_params_)
-    return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : projection sans ses poids");
+    return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: projection without its weights");
   const Buffer& params = *project_params_;
   auto weights = params.view(0, project_bias_offset_);
   if (!weights) return std::unexpected(weights.error());
@@ -559,16 +559,15 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue_block(BackendQueue& queue,
 std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
   if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
-    return refuse(RefusalCode::InputMismatch, "DistilDRBA fusionné : 2 entrées et 1 ou 2 sorties attendues");
+    return refuse(RefusalCode::InputMismatch, "fused DistilDRBA: 2 inputs and 1 or 2 outputs expected");
   const bool motion = outputs.size() == 2;
   const std::int64_t plane = std::int64_t{height_} * width_;
   const auto view_of = [&](const Tensor& t, int planes,
                            std::string_view what) -> std::expected<BufferView, Refusal> {
     const Shape want{.dims = {1, planes, height_, width_}};
     if (t.type != TensorType::F16 || !(t.shape == want) || t.handle == 0)
-      return refuse(
-          RefusalCode::InputMismatch,
-          std::format("DistilDRBA fusionné : {} FP16 1×{}×{}×{} attendu", what, planes, height_, width_));
+      return refuse(RefusalCode::InputMismatch, std::format("fused DistilDRBA: {} FP16 1×{}×{}×{} expected",
+                                                            what, planes, height_, width_));
     return BufferView{.buffer = detail::to_buffer(t.handle),
                       .offset = t.offset,
                       .size = static_cast<VkDeviceSize>(planes * plane) * kHalf};
@@ -577,8 +576,8 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(BackendQueue& queue, std::
   const std::array<std::expected<BufferView, Refusal>, 4> views{
       view_of(inputs[0], kDrbaFusedInputPlanes, "pair01"),
       view_of(inputs[1], kDrbaFusedInputPlanes, "pair12"),
-      view_of(outputs[0], motion ? 4 : 3, motion ? "flot" : "sortie"),
-      motion ? view_of(outputs[1], 1, "masque") : std::expected<BufferView, Refusal>(BufferView{})};
+      view_of(outputs[0], motion ? 4 : 3, motion ? "flow" : "output"),
+      motion ? view_of(outputs[1], 1, "mask") : std::expected<BufferView, Refusal>(BufferView{})};
   for (std::size_t i = 0; i < views.size(); ++i) {
     if (!views[i]) return std::unexpected(views[i].error());
     io[i] = *views[i];

@@ -191,19 +191,19 @@ TEST_CASE("Porte de bout en bout : une précision réduite gardée s'annonce ave
   const std::vector<ReducedChoice> measured{
       {.node = 1, .variant = "coopmat_acc16", .chosen_us = 100.0, .full_precision_us = 150.0}};
   const std::string notice = vk::net::reduced_precision_notice("span", choices, gated, measured);
-  CHECK(notice.contains("précision réduite"));
+  CHECK(notice.contains("reduced precision"));
   CHECK(notice.contains("+50 %"));
   CHECK(notice.contains("-0.70 dB"));
   // Choice taken from the cache: the gain is not measured, and the notice says so.
   const std::vector<ReducedChoice> cached{{.node = 1, .variant = "coopmat_acc16"}};
-  CHECK(vk::net::reduced_precision_notice("span", choices, gated, cached).contains("non mesuré"));
+  CHECK(vk::net::reduced_precision_notice("span", choices, gated, cached).contains("not measured"));
   // A record of another variant at the same node (taken back by the gate) quantifies nothing.
   const std::vector<ReducedChoice> stale{
       {.node = 1, .variant = "direct_f16p", .chosen_us = 10.0, .full_precision_us = 100.0}};
-  CHECK(vk::net::reduced_precision_notice("span", choices, gated, stale).contains("non mesuré"));
+  CHECK(vk::net::reduced_precision_notice("span", choices, gated, stale).contains("not measured"));
   // Gate judged without the float twin: the loss is not quantified, it is reported as not measured.
   gated.against_float = false;
-  CHECK(vk::net::reduced_precision_notice("span", choices, gated, measured).contains("perte non mesurée"));
+  CHECK(vk::net::reduced_precision_notice("span", choices, gated, measured).contains("loss not measured"));
 }
 
 TEST_CASE("Porte de bout en bout : l'avis chiffré pour l'écran suit le journal", "[vk_backend][net][gate]") {

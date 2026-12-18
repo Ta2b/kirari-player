@@ -97,7 +97,7 @@ bool HostUploads::reusable(const Source& source, const Layout& layout) const {
 }
 
 std::expected<HostUploads::Planes, Refusal> HostUploads::reuse(cudaStream_t consumer) {
-  if (!last_) return refuse(RefusalCode::VendorCallFailed, "envoi repris sans envoi précédent");
+  if (!last_) return refuse(RefusalCode::VendorCallFailed, "upload resumed without a previous upload");
   Last& last = *last_;
   Slot& slot = *last.slot;
   // The upload first; then, on another stream, the previous read: the read event that consumed() will set
@@ -123,9 +123,9 @@ std::expected<HostUploads::Planes, Refusal> HostUploads::upload(const DecodedFra
   if (reusable(identity, layout)) return reuse(consumer);
   last_.reset();
   if (layout.planes < 2 || layout.planes > 3 || data.plane_count() < layout.planes) {
-    return std::unexpected(Refusal{
-        RefusalCode::ShapeInvalid,
-        std::format("ingestion hôte : {} plans pour {} attendus", data.plane_count(), layout.planes)});
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid,
+                std::format("host ingestion: {} planes for {} expected", data.plane_count(), layout.planes)});
   }
   std::array<std::size_t, 3> pitch{};
   std::array<std::size_t, 3> offset{};
@@ -136,7 +136,7 @@ std::expected<HostUploads::Planes, Refusal> HostUploads::upload(const DecodedFra
     const std::size_t stride = data.host_stride(p);
     if (stride < layout.row_bytes[i] || plane.size() < (layout.rows[i] - 1) * stride + layout.row_bytes[i]) {
       return std::unexpected(
-          Refusal{RefusalCode::ShapeInvalid, std::format("ingestion hôte : plan {} trop court", p)});
+          Refusal{RefusalCode::ShapeInvalid, std::format("host ingestion: plane {} too short", p)});
     }
     pitch[i] = pitch_of(layout.row_bytes[i]);
     offset[i] = bytes;

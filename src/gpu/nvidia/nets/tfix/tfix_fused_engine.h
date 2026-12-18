@@ -107,7 +107,7 @@ class TfixWindowEngine final : public Engine {
   std::uint64_t zone_generation_ = 0;
   // One graph per area: the window's addresses go through the table.
   static constexpr std::size_t kMaxGraphs = 4;
-  FusedGraphs graphs_{kMaxGraphs, "TemporalFix fusionné"};
+  FusedGraphs graphs_{kMaxGraphs, "fused TemporalFix"};
 };
 
 }  // namespace kirari::gpu::cuda

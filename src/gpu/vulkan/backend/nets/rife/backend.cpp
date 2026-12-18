@@ -24,7 +24,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   const Shape expected{.dims = {1, kernels::kFusedInputPlanes, h, w}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("RIFE fusionné : forme fixe 1×11×{}×{} attendue", h, w));
+                  std::format("fused RIFE: fixed shape 1×11×{}×{} expected", h, w));
   }
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
@@ -82,7 +82,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
                       [&progress, i, count](float fraction, const std::string& stage) {
                         if (!progress.report) return;
                         progress.report((static_cast<float>(i) + fraction) / static_cast<float>(count),
-                                        std::format("RIFE fusionné {}/{} : {}", i + 1, count, stage));
+                                        std::format("fused RIFE {}/{}: {}", i + 1, count, stage));
                       },
                   .stop = progress.stop};
     auto built = build_request(piece, *request, part);
@@ -94,14 +94,13 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(const Artifact& artifact) {
   const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "fused RIFE: unreadable artifact key");
   std::vector<std::unique_ptr<VulkanEngine>> pieces;
   for (const std::string& path : key->artifacts) {
     auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
     if (!loaded) return std::unexpected(std::move(loaded.error()));
     auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
-    if (piece == nullptr)
-      return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : morceau d'un autre moteur");
+    if (piece == nullptr) return refuse(RefusalCode::GraphInvalid, "fused RIFE: piece from another engine");
     pieces.emplace_back(piece);
     [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
   }
@@ -110,7 +109,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
   auto manifest = onnx::load_rife_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (manifest->pieces.size() != key->artifacts.size())
-    return refuse(RefusalCode::InputMismatch, "RIFE fusionné : manifeste et artefact différents");
+    return refuse(RefusalCode::InputMismatch, "fused RIFE: manifest and artifact differ");
   const auto block_graph = [&](int k) {
     return lower::load_onnx_file(artifact.path.parent_path() /
                                  core::path_from_utf8(manifest->pieces[static_cast<std::size_t>(k) + 1]));
@@ -142,15 +141,15 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(c
   const std::uint32_t matrix_subgroup =
       profile_.target.matrix_units ? rife_fused_finish_matrix_subgroup(profile_.target) : 0;
   if (key->matrix_blocks && matrix_subgroup == 0)
-    return refuse(RefusalCode::GraphInvalid, "RIFE fusionné : queues des blocs sans la fin par matrices");
+    return refuse(RefusalCode::GraphInvalid, "fused RIFE: block tails without the end by matrices");
   auto engine = RifeFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces), heads,
                                         tail, matrix_subgroup, block_tails);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
-      std::format(
-          "RIFE fusionné chargé : {}×{}, {} blocs, sortie {}", key->width, key->height, key->plan.blocks,
-          key->motion ? "flot et masque"
-                      : (key->warp == kernels::RifeWarp::CatmullRom ? "image (warp Catmull-Rom)" : "image")));
+      std::format("fused RIFE loaded: {}×{}, {} blocks, output {}", key->width, key->height, key->plan.blocks,
+                  key->motion
+                      ? "flow and mask"
+                      : (key->warp == kernels::RifeWarp::CatmullRom ? "frame (Catmull-Rom warp)" : "frame")));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

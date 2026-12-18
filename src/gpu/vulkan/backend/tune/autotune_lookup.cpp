@@ -199,7 +199,7 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
     return *first;
   }
   decisions_.push_back(
-      std::format("nœud {} ({}) : direct, choix déduit refusé", node, graph.nodes[node].name));
+      std::format("node {} ({}): direct, deduced choice refused", node, graph.nodes[node].name));
   return *direct;
 }
 
@@ -212,8 +212,8 @@ void Autotuner::note_rejected(const lower::Graph& graph, std::size_t node, const
                               const std::expected<bool, Refusal>& same) {
   ++rejected_;
   decisions_.push_back(std::format(
-      "nœud {} ({}) : {} {} refusé, {}", node, graph.nodes[node].name, choice.variant, tuning_text(choice),
-      same ? std::string("sortie discordante du noyau direct") : same.error().detail));
+      "node {} ({}): {} {} refused, {}", node, graph.nodes[node].name, choice.variant, tuning_text(choice),
+      same ? std::string("mismatching output from the direct kernel") : same.error().detail));
 }
 
 }  // namespace kirari::gpu::vk::net

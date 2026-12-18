@@ -49,11 +49,11 @@ std::expected<WeightTable, Refusal> reduction_weights(int src, int dst, const Re
   if (src < 1 || dst < 1 || dst > src) {
     return std::unexpected(
         Refusal{RefusalCode::ShapeInvalid,
-                std::format("réduction de {} vers {} : 1 ≤ sortie ≤ source attendu", src, dst)});
+                std::format("reduction from {} to {}: 1 ≤ output ≤ source expected", src, dst)});
   }
   if (reduction.kind == ReduceKind::Area) return compute_weights(src, dst, 0.0, kernels::Filter::Area);
   if (!std::isfinite(reduction.b) || !std::isfinite(reduction.c)) {
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "réduction cubique : B ou C non fini"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "cubic reduction: B or C not finite"});
   }
   const double scale = static_cast<double>(src) / static_cast<double>(dst);
   const double reach = radius(reduction.kind) * scale;

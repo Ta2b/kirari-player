@@ -39,23 +39,23 @@ constexpr bool sticky(cudaError_t error) {
 
 inline Refusal cuda_refusal(cudaError_t error, std::string_view call) {
   if (sticky(error))
-    return Refusal{RefusalCode::DeviceLost, std::format("contexte CUDA perdu : relancer le lecteur ({} : {})",
+    return Refusal{RefusalCode::DeviceLost, std::format("CUDA context lost: restart the player ({}: {})",
                                                         call, cudaGetErrorName(error))};
   // A driver too old for the package's CUDA runtime is not fixed by reinstalling the engine: SdkRejected,
   // which the screen shows as "update the graphics driver".
   if (error == cudaErrorInsufficientDriver)
-    return Refusal{RefusalCode::SdkRejected,
-                   std::format("{} : pilote NVIDIA trop ancien pour le CUDA du paquet ({})", call,
-                               cudaGetErrorName(error))};
+    return Refusal{
+        RefusalCode::SdkRejected,
+        std::format("{}: NVIDIA driver too old for the package's CUDA ({})", call, cudaGetErrorName(error))};
   if (error == cudaErrorNoDevice)
     return Refusal{RefusalCode::DeviceUnavailable,
-                   std::format("{} : aucune carte CUDA ({})", call, cudaGetErrorName(error))};
+                   std::format("{}: no CUDA card ({})", call, cudaGetErrorName(error))};
   // Full video memory (a game, another player) is shown as such on screen.
   if (error == cudaErrorMemoryAllocation)
     return Refusal{RefusalCode::GpuMemoryExhausted,
-                   std::format("{} : mémoire vidéo pleine ({})", call, cudaGetErrorName(error))};
+                   std::format("{}: video memory full ({})", call, cudaGetErrorName(error))};
   return Refusal{RefusalCode::VendorCallFailed,
-                 std::format("{} : {} ({})", call, cudaGetErrorName(error), cudaGetErrorString(error))};
+                 std::format("{}: {} ({})", call, cudaGetErrorName(error), cudaGetErrorString(error))};
 }
 
 // Reads and clears the pending error, except a sticky error, which does not clear: it is returned
@@ -72,8 +72,8 @@ inline cudaError_t clear_error() {
 // survived being read.
 inline Refusal lost_refusal(cudaError_t error, std::string_view call) {
   if (sticky(error)) return cuda_refusal(error, call);
-  return Refusal{RefusalCode::DeviceLost, std::format("contexte CUDA perdu : relancer le lecteur ({} : {}, "
-                                                      "erreur qui ne s'efface pas)",
+  return Refusal{RefusalCode::DeviceLost, std::format("CUDA context lost: restart the player ({}: {}, "
+                                                      "error that does not clear)",
                                                       call, cudaGetErrorName(error))};
 }
 
@@ -96,7 +96,7 @@ inline std::expected<void, Refusal> trial_drain_result(cudaError_t drained, std:
   if (const auto lost = clear_error(); lost != cudaSuccess) return std::unexpected(lost_refusal(lost, call));
   if (drained != cudaSuccess)
     return refuse(RefusalCode::DeviceLost,
-                  std::format("{} : fin de l'essai CUDA non prouvée ({})", call, cudaGetErrorName(drained)));
+                  std::format("{}: end of the CUDA trial not proven ({})", call, cudaGetErrorName(drained)));
   return {};
 }
 

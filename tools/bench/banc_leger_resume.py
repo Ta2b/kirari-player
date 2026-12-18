@@ -20,10 +20,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from banc_resume import read_stats, summarize, visible_stats  # noqa: E402
 
 PASS = re.compile(r"extrait(\d+)-tour(\d+)-([a-z0-9-]+)\.tsv$")
-VULKAN = re.compile(r"de la première estampille à la dernière : ([0-9.]+) ms")
+VULKAN = re.compile(r"from the first timestamp to the last: ([0-9.]+) ms")
 # The INT8 variant taken (src/app/play/live/chain_setup.cpp, usable_variant): its file and its measurements; a
 # refusal writes its reason instead.
-INT8 = re.compile(r"SPAN INT8 : \S+-int8-[0-9a-f]{16}\.onnx \(")
+INT8 = re.compile(r"SPAN INT8: \S+-int8-[0-9a-f]{16}\.onnx \(")
 
 
 def vulkan_ms(log_text):
@@ -124,18 +124,18 @@ def selftest():
                     f.write(table(41_667))
                 with open(base + ".kirari.log", "w", encoding="utf-8") as f:
                     if ms is not None:
-                        f.write(f"total des dispatchs : 3.0 ms ; de la première estampille à la dernière : {ms} ms\n")
+                        f.write(f"total of the dispatches: 3.0 ms; from the first timestamp to the last: {ms} ms\n")
                 if label == "span-int8":
                     with open(base + ".kirari.log", "w", encoding="utf-8") as f:
                         if tour == 1:
-                            f.write("SPAN INT8 : 2x_b5f48-int8-0123456789abcdef.onnx (PSNR 45.1 dB)\n")
+                            f.write("SPAN INT8: 2x_b5f48-int8-0123456789abcdef.onnx (PSNR 45.1 dB)\n")
                         else:
-                            f.write("SPAN INT8 : refusé, PSNR moyen 30.2 dB sous 42.0\n")
+                            f.write("SPAN INT8: refused, mean PSNR 30.2 dB under 42.0\n")
                     with open(base + ".gpu.tsv", "w", encoding="utf-8") as f:
-                        f.write("etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\nrôle upscale\t10\t50.0\t5.0\t6.0\n")
+                        f.write("etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\nrole upscale\t10\t50.0\t5.0\t6.0\n")
         text = report(collect(tmp))
         assert "artcnn-c4f16" in text and " 3.50 " in text, text
-        assert "TensorRT: rôle upscale 5.00" in text, text
+        assert "TensorRT: role upscale 5.00" in text, text
         assert "INT8 not in the log" in text, text
         assert " 41.67 " in text, text  # 41.667 ms between two new frames
     print("OK")

@@ -35,8 +35,8 @@ std::expected<std::vector<std::byte>, Refusal> read_artcnn(const std::filesystem
   if (bytes) return std::move(*bytes);
   const bool truncated = bytes.error().kind == core::BinaryReadError::Kind::Truncated;
   return refuse(RefusalCode::FileUnreadable,
-                std::format("ArtCNN natif : {} {}", core::to_utf8(path),
-                            truncated ? "tronqué pendant sa lecture" : "illisible"));
+                std::format("native ArtCNN: {} {}", core::to_utf8(path),
+                            truncated ? "truncated while being read" : "unreadable"));
 }
 
 }  // namespace kirari::gpu::cuda
@@ -73,8 +73,7 @@ struct Scratch {
 };
 
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
-  return std::unexpected(
-      trial_cuda_refusal(error, std::format("ArtCNN natif : essai au chargement ({})", step)));
+  return std::unexpected(trial_cuda_refusal(error, std::format("native ArtCNN: trial at load ({})", step)));
 }
 
 // The check image (native_check_pattern) goes through net on the card; its corner is compared with the
@@ -106,8 +105,8 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
       e != cudaSuccess)
     return failed(e, "cudaMemcpyAsync");
   if (cudaError_t e = net.launch(s.stream, s.input, s.output, workspace); e != cudaSuccess)
-    return failed(e, "lancement");
-  if (cudaError_t e = cudaStreamSynchronize(s.stream); e != cudaSuccess) return failed(e, "exécution");
+    return failed(e, "launch");
+  if (cudaError_t e = cudaStreamSynchronize(s.stream); e != cudaSuccess) return failed(e, "run");
   std::vector<std::uint16_t> corner(index(3, 0, 0, exact_h, exact_w));
   const std::size_t pitch = std::size_t{4} * static_cast<std::size_t>(width);  // 2W pixels FP16
   const std::size_t plane = pitch * std::size_t{2} * static_cast<std::size_t>(height);
@@ -127,17 +126,16 @@ std::expected<double, Refusal> check(const ArtcnnNet& net, const onnx::ArtcnnNat
                          double{cpu[index(c, y, x, 2 * side_h, 2 * side_w)]};
         if (!std::isfinite(d))
           return refuse(RefusalCode::VendorCallFailed,
-                        "ArtCNN natif : sortie non finie à l'essai au chargement");
+                        "native ArtCNN: non-finite output in the trial at load");
         sum += d * d;
       }
   const double mse = sum / (3.0 * exact_h * exact_w);
   const double psnr = mse <= 1e-20 ? 200.0 : 10.0 * std::log10(1.0 / mse);
   if (!(psnr >= kArtcnnCheckDb))
-    return refuse(
-        RefusalCode::VendorCallFailed,
-        std::format("ArtCNN natif : la sortie de la carte s'écarte du calcul du processeur ({:.1f} dB, "
-                    "{:.0f} dB attendus au moins)",
-                    psnr, kArtcnnCheckDb));
+    return refuse(RefusalCode::VendorCallFailed,
+                  std::format("native ArtCNN: the card's output departs from the CPU computation ({:.1f} dB, "
+                              "{:.0f} dB expected at least)",
+                              psnr, kArtcnnCheckDb));
   return psnr;
 }
 
@@ -175,11 +173,11 @@ namespace kirari::gpu::cuda {
 std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
     const std::filesystem::path& path, std::uint32_t crc, int height, int width,
     const std::shared_ptr<SharedActivations>& shared) {
-  if (!shared) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : zone d'activation absente");
+  if (!shared) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: activation area missing");
   auto bytes = read_artcnn(path);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   if (span_fp8::crc32(*bytes) != crc)
-    return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : fichier réécrit depuis sa construction");
+    return refuse(RefusalCode::GraphInvalid, "native ArtCNN: file rewritten since its build");
   auto model = onnx::artcnn_native(*bytes);
   if (!model) return std::unexpected(std::move(model.error()));
   std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine());
@@ -207,14 +205,14 @@ std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream,
                                                    std::span<const Tensor> inputs,
                                                    std::span<const Tensor> outputs) {
   if (inputs.size() != 1 || outputs.size() != 1)
-    return refuse(RefusalCode::ShapeInvalid, "ArtCNN natif : une entrée et une sortie attendues");
+    return refuse(RefusalCode::ShapeInvalid, "native ArtCNN: one input and one output expected");
   const Tensor& in = inputs[0];
   const Tensor& out = outputs[0];
   if (in.type != TensorType::F16 || !(in.shape == input_) || out.type != TensorType::F16 ||
       !(out.shape == output_))
     return refuse(RefusalCode::ShapeInvalid,
-                  "ArtCNN natif : tenseurs de forme ou de type différents du moteur");
-  if (!arena) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : zone d'activation absente");
+                  "native ArtCNN: tensors of a shape or type different from the engine");
+  if (!arena) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: activation area missing");
   const std::int64_t need = net_->workspace_bytes();
   if (auto ok = arena->reserve(need); !ok) return ok;
   arena->used(this, need);  // the bottom of the zone, like a whole engine
@@ -223,7 +221,7 @@ std::expected<void, Refusal> ArtcnnEngine::enqueue(cudaStream_t stream,
   auto* target = reinterpret_cast<void*>(out.handle + out.offset);
   // NOLINTEND(performance-no-int-to-ptr)
   if (cudaError_t e = net_->launch(stream, source, target, arena->data()); e != cudaSuccess)
-    return std::unexpected(cuda_refusal(e, "ArtCNN natif"));
+    return std::unexpected(cuda_refusal(e, "native ArtCNN"));
   return {};
 }
 

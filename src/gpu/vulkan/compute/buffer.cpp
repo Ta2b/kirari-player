@@ -13,7 +13,7 @@ constexpr VkBufferUsageFlags kUsage =
 
 Done check_range(const Buffer& buffer, VkDeviceSize offset, VkDeviceSize size, std::string_view what) {
   if (size == 0 || offset > buffer.size() || size > buffer.size() - offset) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : {} o à l'offset {} d'un tampon de {} o", what,
+    return refuse(RefusalCode::InputMismatch, std::format("{}: {} B at offset {} of a buffer of {} B", what,
                                                           size, offset, buffer.size()));
   }
   return {};
@@ -23,7 +23,7 @@ Done check_range(const Buffer& buffer, VkDeviceSize offset, VkDeviceSize size, s
 
 std::expected<Buffer, Refusal> Buffer::create(const VkContext& context, MemoryAllocator& memory,
                                               VkDeviceSize size, MemoryUse use) {
-  if (size == 0) return refuse(RefusalCode::FieldOutOfRange, "tampon de 0 o");
+  if (size == 0) return refuse(RefusalCode::FieldOutOfRange, "buffer of 0 B");
   const VkBufferCreateInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
                                 .size = size,
                                 .usage = kUsage,
@@ -83,13 +83,13 @@ void Buffer::destroy() {
 }
 
 std::expected<BufferView, Refusal> Buffer::view(VkDeviceSize offset, VkDeviceSize size) const {
-  if (auto ok = check_range(*this, offset, size, "vue de tampon"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_range(*this, offset, size, "buffer view"); !ok) return std::unexpected(ok.error());
   return BufferView{.buffer = buffer_, .offset = offset, .size = size};
 }
 
 Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, VkDeviceSize offset,
             std::span<const std::byte> bytes) {
-  if (auto ok = check_range(buffer, offset, bytes.size(), "envoi hôte"); !ok) return ok;
+  if (auto ok = check_range(buffer, offset, bytes.size(), "host upload"); !ok) return ok;
   if (buffer.mapped() != nullptr) {
     std::memcpy(buffer.mapped() + offset, bytes.data(), bytes.size());
     return {};
@@ -106,7 +106,7 @@ Done upload(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, V
 
 Done download(VkContext& context, MemoryAllocator& memory, const Buffer& buffer, VkDeviceSize offset,
               std::span<std::byte> out) {
-  if (auto ok = check_range(buffer, offset, out.size(), "lecture hôte"); !ok) return ok;
+  if (auto ok = check_range(buffer, offset, out.size(), "host read"); !ok) return ok;
   if (buffer.mapped() != nullptr) {
     std::memcpy(out.data(), buffer.mapped() + offset, out.size());
     return {};

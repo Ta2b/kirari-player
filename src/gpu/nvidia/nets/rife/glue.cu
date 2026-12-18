@@ -266,7 +266,7 @@ template <int K, int D, int Half, bool Reuse, bool Packed, class Geo = G, bool F
           class Relay = warp::Staged>
 __device__ __forceinline__ void glue_half(__half* s, const FusedGlueParams& g, const Relay (&src)[K], int y0,
                                           int x0) {
-  static_assert(D == 1 || D == 2, "pleine résolution ou moitié");
+  static_assert(D == 1 || D == 2, "full resolution or half");
   static_assert(!Reuse || K > 1);
   const int xh = D == 1 ? g.height : g.out_height, xw = D == 1 ? g.width : g.out_width;
   for (int q = static_cast<int>(threadIdx.x); q < Geo::kIR * Geo::kIC; q += kThreads) {

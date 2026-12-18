@@ -64,8 +64,8 @@ class GraphBook {
           ++counters_.overflow;
           if (!overflow_said_) {
             overflow_said_ = true;
-            notice_ = std::format(
-                "graphes CUDA : plus de place pour un {}e jeu d'adresses, lancements directs", capacity_ + 1);
+            notice_ = std::format("CUDA graphs: no room left for a {}th set of addresses, direct launches",
+                                  capacity_ + 1);
           }
           return {.step = GraphStep::Overflow};
         }
@@ -113,8 +113,8 @@ class GraphBook {
     healthy_ = 0;
     if (++capture_streak_ >= attempts_) {
       off_ = true;
-      notice_ = std::format("graphes CUDA coupés : capture refusée {} fois, dernière erreur : {}",
-                            capture_streak_, reason);
+      notice_ =
+          std::format("CUDA graphs off: capture refused {} times, last error: {}", capture_streak_, reason);
     }
   }
 
@@ -132,7 +132,7 @@ class GraphBook {
     if (index < entries_.size()) entries_[index].ready = false;
     if (++launch_streak_ >= kMaxLaunchFailures && !off_) {
       off_ = true;
-      notice_ = std::format("graphes CUDA coupés : rejeu refusé {} fois, lancements directs", launch_streak_);
+      notice_ = std::format("CUDA graphs off: replay refused {} times, direct launches", launch_streak_);
     }
   }
 
@@ -162,7 +162,7 @@ class GraphBook {
     capture_streak_ = 0;
     launch_streak_ = 0;
     healthy_ = 0;
-    notice_ = std::format("graphes CUDA réessayés après {} lancements directs", kRetryAfterDirect);
+    notice_ = std::format("CUDA graphs tried again after {} direct launches", kRetryAfterDirect);
     return false;
   }
 

@@ -50,21 +50,21 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
                                                     const Tensor& input, bool mesh, const char* op) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("{} : deux images RGB FP16 de même taille attendues", op));
+                  std::format("{}: two RGB FP16 frames of the same size expected", op));
   }
   const std::int64_t planes = input.shape.dims[1];
   if (!kernels::is_rife_input_planes(planes) || !fp16_planes(input, planes) ||
       !kernels::rife_fits(width_of(a), height_of(a), width_of(input), height_of(input))) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("{} : tenseur FP16 1×(11 ou 7)×H×W attendu, H et W multiples de {} "
-                              "et au moins {}×{}",
+                  std::format("{}: FP16 tensor 1×(11 or 7)×H×W expected, H and W multiples of {} "
+                              "and at least {}×{}",
                               op, kernels::kRifeAlign, height_of(a), width_of(a)));
   }
   // The window is read on the tensor: the padding multiple depends on the model (spec/rife.h).
   const kernels::RifeGeometry g =
       kernels::rife_window(width_of(a), height_of(a), width_of(input), height_of(input));
   if (!(t > 0.0F && t < 1.0F)) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("{} : instant {} hors de ]0, 1[", op, t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("{}: instant {} outside ]0, 1[", op, t));
   }
   if (auto ok = bind(); !ok) return ok;
   const RifeInputParams params{.a = tensor_address(a),
@@ -89,7 +89,7 @@ std::expected<void, Refusal> CudaBackend::fill_rife(const Tensor& a, const Tenso
   if (rife_windows_.size() >= kStaleTimes) rife_windows_.erase(rife_windows_.begin());
   rife_windows_.push_back(
       {.key = key, .window = {.x = g.left, .y = g.top, .width = g.width, .height = g.height}});
-  GpuTiming& timing = stage("entrée de RIFE");
+  GpuTiming& timing = stage("RIFE input");
   timing.begin(stream_);
   auto launched =
       cuda_check(launch_rife_input(params, stream_), mesh ? "rife_input<<<>>>" : "rife_pair<<<>>>");
@@ -125,7 +125,7 @@ std::expected<void, Refusal> CudaBackend::restore_rife_times(std::span<const Ten
         cuMemsetD16Async(static_cast<CUdeviceptr>(stale.plane), stale.half, stale.count, stream_);
     if (set != CUDA_SUCCESS)
       return refuse(RefusalCode::VendorCallFailed,
-                    std::format("cuMemsetD16Async : erreur {}", static_cast<int>(set)));
+                    std::format("cuMemsetD16Async: error {}", static_cast<int>(set)));
   }
   return {};
 }
@@ -133,10 +133,10 @@ std::expected<void, Refusal> CudaBackend::restore_rife_times(std::span<const Ten
 std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t) {
   const std::int64_t planes = input.shape.dims[1];
   if (!kernels::is_rife_input_planes(planes) || !fp16_planes(input, planes)) {
-    return refuse(RefusalCode::ShapeInvalid, "rife_time : tenseur FP16 1×(11 ou 7)×H×W attendu");
+    return refuse(RefusalCode::ShapeInvalid, "rife_time: FP16 tensor 1×(11 or 7)×H×W expected");
   }
   if (!(t > 0.0F && t < 1.0F)) {
-    return refuse(RefusalCode::FieldOutOfRange, std::format("rife_time : instant {} hors de ]0, 1[", t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("rife_time: instant {} outside ]0, 1[", t));
   }
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order({input.handle}, {input.handle}); !ok) return ok;
@@ -150,13 +150,13 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
   const bool compact =
       std::ranges::find(compact_rife_inputs_, input.handle + input.offset) != compact_rife_inputs_.end();
   const std::uint16_t half = kernels::ref::float_to_half(t);
-  GpuTiming& timing = stage("entrée de RIFE");
+  GpuTiming& timing = stage("RIFE input");
   timing.begin(stream_);
   const CUresult set = cuMemsetD16Async(time_plane, half, compact ? 1 : plane, stream_);
   timing.end(stream_);
   if (set != CUDA_SUCCESS)
     return refuse(RefusalCode::VendorCallFailed,
-                  std::format("cuMemsetD16Async : erreur {}", static_cast<int>(set)));
+                  std::format("cuMemsetD16Async: error {}", static_cast<int>(set)));
   // Compact, the rest of the plane keeps the previous instant: a whole engine that reads this input
   // afterwards will have it set again (restore_rife_times).
   const std::uintptr_t key = input.handle + input.offset;
@@ -173,7 +173,7 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
               cuMemsetD16Async(static_cast<CUdeviceptr>(oldest.plane), oldest.half, oldest.count, stream_);
           reset != CUDA_SUCCESS)
         return refuse(RefusalCode::VendorCallFailed,
-                      std::format("cuMemsetD16Async : erreur {}", static_cast<int>(reset)));
+                      std::format("cuMemsetD16Async: error {}", static_cast<int>(reset)));
     }
     stale_times_.push_back(
         {.key = key, .handle = input.handle, .plane = time_plane, .count = plane, .half = half});
@@ -183,12 +183,12 @@ std::expected<void, Refusal> CudaBackend::rife_time(const Tensor& input, float t
 
 std::expected<void, Refusal> CudaBackend::rife_crop(const Tensor& padded, const Tensor& out) {
   if (!fp16_planes(padded, 3) || !fp16_planes(out, 3)) {
-    return refuse(RefusalCode::ShapeInvalid, "rife_crop : tenseurs RGB FP16 attendus");
+    return refuse(RefusalCode::ShapeInvalid, "rife_crop: RGB FP16 tensors expected");
   }
   if (!kernels::rife_fits(width_of(out), height_of(out), width_of(padded), height_of(padded))) {
     return refuse(
         RefusalCode::ShapeInvalid,
-        std::format("rife_crop : sortie de RIFE {}×{} trop petite ou hors des multiples de {} pour {}×{}",
+        std::format("rife_crop: RIFE output {}×{} too small or outside the multiples of {} for {}×{}",
                     height_of(padded), width_of(padded), kernels::kRifeAlign, height_of(out), width_of(out)));
   }
   const kernels::RifeGeometry g =
@@ -203,7 +203,7 @@ std::expected<void, Refusal> CudaBackend::rife_crop(const Tensor& padded, const 
                               .height = g.height,
                               .out = tensor_address(out)};
   if (auto ok = order({padded.handle}, {out.handle}); !ok) return ok;
-  GpuTiming& timing = stage("recadrage de RIFE");
+  GpuTiming& timing = stage("RIFE crop");
   timing.begin(stream_);
   auto launched = cuda_check(launch_rife_crop(params, stream_), "rife_crop<<<>>>");
   timing.end(stream_);
@@ -230,7 +230,7 @@ std::expected<std::uint64_t, Refusal> CudaBackend::scores_start(const Tensor& a,
 std::expected<PairScores, Refusal> CudaBackend::scores_take(std::uint64_t ticket) {
   PairRead& slot = pair_reads_[ticket % kPendingReadbacks];
   if (ticket == 0 || slot.ticket != ticket)
-    return refuse(RefusalCode::SequenceOrder, std::format("scores_take : ticket {} périmé", ticket));
+    return refuse(RefusalCode::SequenceOrder, std::format("scores_take: ticket {} stale", ticket));
   auto scores = pair_read(slot);
   if (scores) slot.ticket = 0;
   return scores;
@@ -277,7 +277,7 @@ float* CudaBackend::reserve_partials(PairRead& slot, std::size_t count) {
 
 std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tensor& a, const Tensor& b) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
-    return refuse(RefusalCode::ShapeInvalid, "scores_start : deux images RGB FP16 de même taille attendues");
+    return refuse(RefusalCode::ShapeInvalid, "scores_start: two RGB FP16 frames of the same size expected");
   }
   std::expected<void, Refusal> ready = bind();
   if (ready) ready = reserve_readback(slot, sizeof(PairSums));
@@ -304,7 +304,7 @@ std::expected<void, Refusal> CudaBackend::pair_launch(PairRead& slot, const Tens
                                 .worst = &slot.device->worst,
                                 .blocks = slot.blocks_count > 0 ? slot.blocks_device : nullptr,
                                 .partials = partials};
-    GpuTiming& timing = stage("mesures de la paire");
+    GpuTiming& timing = stage("pair measurements");
     timing.begin(stream_);
     ready = cuda_check(launch_pair_diff(params, stream_), "pair_diff<<<>>>");
     timing.end(stream_);
@@ -376,7 +376,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
       if (!sha) return std::unexpected(std::move(sha.error()));
       if (*sha != manifest.digests[i])
         return refuse(RefusalCode::ModelUnreadable,
-                      std::format("RIFE natif : {} a changé", manifest.pieces[i]));
+                      std::format("native RIFE: {} changed", manifest.pieces[i]));
     }
     auto bytes = onnx::read_onnx_bytes(onnx);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
@@ -411,12 +411,11 @@ std::expected<Artifact, Refusal> CudaBackend::build_rife_fused(const ModelSpec& 
   const int w = manifest->width;
   const Shape expected{.dims = {1, kernels::kFusedInputPlanes, h, w}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected)) {
-    return refuse(
-        RefusalCode::ShapeInvalid,
-        std::format("RIFE fusionné : forme fixe 1×11×{}×{} (celle du manifeste) attendue, demandée {}", h, w,
-                    shape_text(shapes)));
+    return refuse(RefusalCode::ShapeInvalid,
+                  std::format("fused RIFE: fixed shape 1×11×{}×{} (the manifest's) expected, requested {}", h,
+                              w, shape_text(shapes)));
   }
-  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "RIFE fusionné annulé");
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "fused RIFE cancelled");
   return Artifact{.cache_key = std::format("{}{}", kRifeCudaArtifact, model.sha256), .path = model.onnx_path};
 }
 
@@ -427,7 +426,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_rife_cuda(cons
   if (!pieces) return std::unexpected(std::move(pieces.error()));
   auto engine = RifeFusedEngine::load(rife_key(*manifest), *pieces, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("RIFE CUDA direct : {}×{}, {} blocs", manifest->width,
+  log(BackendLogLevel::Info, std::format("direct CUDA RIFE: {}×{}, {} blocks", manifest->width,
                                          manifest->height, manifest->plan.blocks));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
@@ -451,14 +450,14 @@ std::expected<void, Refusal> CudaBackend::enqueue_rife_fused(RifeFusedEngine& en
   const std::uintptr_t key = inputs.empty() ? 0 : inputs[0].handle + inputs[0].offset;
   const auto known = std::ranges::find(rife_windows_, key, &RifeWindow::key);
   engine.set_window(known != rife_windows_.end() ? known->window : kernels::Window{});
-  GpuTiming& timing = stage_named("moteur RIFE fusionné {}×{}", shape.dims[3], shape.dims[2]);
+  GpuTiming& timing = stage_named("fused RIFE engine {}×{}", shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
   auto queued = engine.enqueue(stream_, zone, inputs, outputs);
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
-    log(BackendLogLevel::Warn, std::format("RIFE fusionné {}×{} : {}", shape.dims[3], shape.dims[2], notice));
+    log(BackendLogLevel::Warn, std::format("fused RIFE {}×{}: {}", shape.dims[3], shape.dims[2], notice));
   return queued;
 }
 

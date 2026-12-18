@@ -23,8 +23,8 @@ Done check_format(const VkContext& context, VkFormat format, VkFormatFeatureFlag
   context.instance_functions().vkGetPhysicalDeviceFormatProperties(context.physical_device(), format,
                                                                    &properties);
   if ((properties.optimalTilingFeatures & needed) != needed) {
-    return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : {} sans les fonctions {:#x}", context.caps().device_name, what, needed));
+    return refuse(RefusalCode::FeatureUnavailable, std::format("{}: {} without the functions {:#x}",
+                                                               context.caps().device_name, what, needed));
   }
   return {};
 }
@@ -55,7 +55,7 @@ std::expected<StorageImage, Refusal> StorageImage::create(VkContext& context, Me
   const std::uint32_t limit = context.caps().max_image_dimension_2d;
   if (width == 0 || height == 0 || width > limit || height > limit) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("image RGBA16 {}x{} hors de [1, {}]", width, height, limit));
+                  std::format("RGBA16 frame {}x{} outside [1, {}]", width, height, limit));
   }
   if (auto ok =
           check_format(context, kStorageFormat, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT, "R16G16B16A16_UINT");

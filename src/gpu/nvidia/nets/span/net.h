@@ -182,7 +182,7 @@ class SpanFp8Body {
   // from(x − dx, y − dy) where that point is in the frame, nothing elsewhere. from and to distinct.
   virtual bool shift_output(cudaStream_t /*stream*/, const void* /*from*/, void* /*to*/, int /*dx*/,
                             int /*dy*/, std::string& error) {
-    error = "ce corps ne décale pas sa sortie";
+    error = "this body does not offset its output";
     return false;
   }
 };

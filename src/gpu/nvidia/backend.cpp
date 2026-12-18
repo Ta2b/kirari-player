@@ -49,10 +49,10 @@ std::string hags_state() {
   // nobody touched the setting. The player forces the submission at each stage in every case (push_launches):
   // the state only serves the log.
   if (status == ERROR_FILE_NOT_FOUND)
-    return "ordonnancement GPU matériel (HAGS) : réglage par défaut du système (HwSchMode absent)";
-  if (status != ERROR_SUCCESS) return "ordonnancement GPU matériel (HAGS) : état illisible";
-  return mode == 2 ? "ordonnancement GPU matériel (HAGS) : actif"
-                   : "ordonnancement GPU matériel (HAGS) : inactif, envoi WDDM forcé à chaque étape";
+    return "hardware-accelerated GPU scheduling (HAGS): system default (HwSchMode missing)";
+  if (status != ERROR_SUCCESS) return "hardware-accelerated GPU scheduling (HAGS): state unreadable";
+  return mode == 2 ? "hardware-accelerated GPU scheduling (HAGS): on"
+                   : "hardware-accelerated GPU scheduling (HAGS): off, WDDM submission forced at each step";
 }
 #endif
 }  // namespace
@@ -65,7 +65,7 @@ namespace {
 // activation.
 std::expected<void, Refusal> share_primary_context(int ordinal) {
   if (const CUresult r = cuInit(0); r != CUDA_SUCCESS) {
-    return refuse(RefusalCode::LibraryUnavailable, std::format("cuInit : erreur {}", static_cast<int>(r)));
+    return refuse(RefusalCode::LibraryUnavailable, std::format("cuInit: error {}", static_cast<int>(r)));
   }
   CUdevice device = 0;
   unsigned flags = 0;
@@ -80,12 +80,11 @@ std::expected<void, Refusal> share_primary_context(int ordinal) {
   if (active != 0) {
     return refuse(
         RefusalCode::DeviceMismatch,
-        std::format("contexte CUDA primaire déjà actif avec les drapeaux {:#x} : NVDEC le refuserait",
-                    flags));
+        std::format("primary CUDA context already active with flags {:#x}: NVDEC would refuse it", flags));
   }
   if (const CUresult r = cuDevicePrimaryCtxSetFlags(device, CU_CTX_SCHED_BLOCKING_SYNC); r != CUDA_SUCCESS) {
     return refuse(RefusalCode::VendorCallFailed,
-                  std::format("cuDevicePrimaryCtxSetFlags : erreur {}", static_cast<int>(r)));
+                  std::format("cuDevicePrimaryCtxSetFlags: error {}", static_cast<int>(r)));
   }
   return {};
 }
@@ -176,7 +175,7 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
     }
   }
   if (!chosen) {
-    return refuse(RefusalCode::DeviceMismatch, "aucun appareil CUDA n'a l'UUID de l'appareil de rendu");
+    return refuse(RefusalCode::DeviceMismatch, "no CUDA device has the render device UUID");
   }
   backend->device_ = *chosen;
   // Our native CUDA kernels require Tensor Cores: from the RTX 20 on (sm 7.5). The GTX 16, at sm 7.5 without
@@ -186,7 +185,7 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   const bool gtx16 = std::string_view(card.name).find("GTX 16") != std::string_view::npos;
   if (card.major * 10 + card.minor < 75 || gtx16)
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} (sm {}.{}) : sans cœurs Tensor, cette carte passe par Vulkan", card.name,
+                  std::format("{} (sm {}.{}): without Tensor cores, this card goes through Vulkan", card.name,
                               card.major, card.minor));
   backend->uuid_ = uuid_of(backend->properties_);
   if (auto ok = share_primary_context(backend->device_); !ok) return std::unexpected(ok.error());
@@ -198,18 +197,18 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   const GpuTiming::Report report = [log = init.log](std::string_view text) {
     if (log) log(BackendLogLevel::Info, text);
   };
-  backend->role_timing_ = {std::make_unique<GpuTiming>("agrandissement", report),
+  backend->role_timing_ = {std::make_unique<GpuTiming>("upscale", report),
                            std::make_unique<GpuTiming>("interpolation", report),
-                           std::make_unique<GpuTiming>("mesure", nullptr)};
-  backend->span_parts_ = {std::make_unique<GpuTiming>("SPAN, corps", nullptr),
-                          std::make_unique<GpuTiming>("SPAN, attente de l'emplacement de l'anneau", nullptr),
-                          std::make_unique<GpuTiming>("SPAN, queue (to_pixel, anneau)", nullptr)};
-  backend->chain_span_ = std::make_unique<GpuSpan>("source jusqu'à son SPAN");
+                           std::make_unique<GpuTiming>("measurement", nullptr)};
+  backend->span_parts_ = {std::make_unique<GpuTiming>("SPAN, body", nullptr),
+                          std::make_unique<GpuTiming>("SPAN, waiting for the ring slot", nullptr),
+                          std::make_unique<GpuTiming>("SPAN, tail (to_pixel, ring)", nullptr)};
+  backend->chain_span_ = std::make_unique<GpuSpan>("source up to its SPAN");
   backend->log(BackendLogLevel::Info,
-               std::format("CUDA {}.{} sur {} (sm {}.{}), {} voie{} de calcul",
-                           backend->runtime_version_ / 1000, backend->runtime_version_ % 1000 / 10,
-                           backend->properties_.name, backend->properties_.major, backend->properties_.minor,
-                           backend->lanes_, backend->lanes_ > 1 ? "s" : ""));
+               std::format("CUDA {}.{} on {} (sm {}.{}), {} compute lane{}", backend->runtime_version_ / 1000,
+                           backend->runtime_version_ % 1000 / 10, backend->properties_.name,
+                           backend->properties_.major, backend->properties_.minor, backend->lanes_,
+                           backend->lanes_ > 1 ? "s" : ""));
 #ifdef _WIN32
   backend->log(BackendLogLevel::Info, hags_state());
 #endif
@@ -282,8 +281,8 @@ CudaBackend::~CudaBackend() {
 void CudaBackend::log_profile() noexcept try {
   if (const int used = std::popcount(used_lanes_); used > 1 && !stages_.empty()) {
     log(BackendLogLevel::Info,
-        std::format("profil GPU · {} voies en parallèle : chaque temps court sur la file de son étape, "
-                    "recouvrement avec les autres voies compris (--one-lane : coût propre de chaque moteur)",
+        std::format("GPU profile · {} lanes in parallel: each time runs on its step's queue, "
+                    "overlap with the other lanes included (--one-lane: each engine's own cost)",
                     used));
   }
   for (auto& [name, timing] : stages_) {
@@ -292,7 +291,7 @@ void CudaBackend::log_profile() noexcept try {
   }
   for (const auto& timing : role_timing_) {
     if (const std::string line = timing ? timing->summary() : std::string(); !line.empty())
-      log(BackendLogLevel::Info, "profil GPU · rôle " + line);
+      log(BackendLogLevel::Info, "GPU profile · role " + line);
   }
   for (const auto& timing : span_parts_) {
     if (const std::string line = timing ? timing->summary() : std::string(); !line.empty())
@@ -359,7 +358,7 @@ std::expected<Artifact, Refusal> CudaBackend::build(const ModelSpec& model, cons
                                                     Progress& progress) {
   if (auto special = build_special(model, shapes, progress)) return std::move(*special);
   // An ordinary ONNX has no native kernels here: the player hands it to Vulkan.
-  return refuse(RefusalCode::FeatureUnavailable, std::format("{} : pas de noyaux CUDA natifs pour ce modèle",
+  return refuse(RefusalCode::FeatureUnavailable, std::format("{}: no native CUDA kernels for this model",
                                                              core::to_utf8(model.onnx_path.filename())));
 }
 
@@ -372,19 +371,19 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load(const Artifact
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
   if (gmfss_fused_artifact_key_parse(artifact.cache_key)) return load_gmfss_fused(artifact);
   if (gmfss_pair_artifact_key_parse(artifact.cache_key)) return load_gmfss_pair(artifact);
-  return refuse(RefusalCode::ModelMismatch, "artefact inconnu du backend CUDA : " + artifact.cache_key);
+  return refuse(RefusalCode::ModelMismatch, "artifact unknown to the CUDA backend: " + artifact.cache_key);
 }
 
 std::expected<std::unique_ptr<TensorBuffer>, Refusal> CudaBackend::alloc_tensor(TensorType type,
                                                                                 const Shape& shape) {
   if (type != TensorType::F16 && type != TensorType::F32) {
-    return refuse(RefusalCode::FormatUnsupported, "tenseur : F16 ou F32 seulement");
+    return refuse(RefusalCode::FormatUnsupported, "tensor: F16 or F32 only");
   }
   // The bound shared with Vulkan (gpu/tensor.h).
   const auto bytes = static_cast<std::size_t>(dense_tensor_bytes(type, shape));
   if (bytes == 0)
     return refuse(RefusalCode::ShapeInvalid,
-                  "tenseur : dimension hors de [1, 2^24] ou plus de 2^32 éléments");
+                  "tensor: dimension outside [1, 2^24] or more than 2^32 elements");
   if (auto ok = bind(); !ok) return std::unexpected(ok.error());
   void* memory = nullptr;
   // In the pool, on the current stream, then this stream waited for: the tensor is at once valid for all
@@ -487,7 +486,7 @@ std::expected<void, Refusal> CudaBackend::enqueue(Engine& engine, std::span<cons
   if (auto* pair = dynamic_cast<GmfssPairEngine*>(&engine)) return enqueue_gmfss_pair(*pair, inputs, outputs);
   if (auto* artcnn = dynamic_cast<ArtcnnEngine*>(&engine)) return enqueue_artcnn(*artcnn, inputs, outputs);
   auto* span = dynamic_cast<SpanFp8Engine*>(&engine);
-  if (span == nullptr) return refuse(RefusalCode::DeviceMismatch, "enqueue : moteur d'un autre backend");
+  if (span == nullptr) return refuse(RefusalCode::DeviceMismatch, "enqueue: engine from another backend");
   return enqueue_span_fp8(*span, inputs, outputs);
 }
 
@@ -526,7 +525,7 @@ std::vector<GpuStageSummary> CudaBackend::gpu_profile() {
   for (const auto& timing : role_timing_) {
     if (!timing) continue;
     GpuStageSummary s = timing->profile();
-    s.name = "rôle " + s.name;
+    s.name = "role " + s.name;
     out.push_back(std::move(s));
   }
   if (chain_span_) out.push_back(chain_span_->profile());

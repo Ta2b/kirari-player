@@ -89,10 +89,10 @@ void add_matrix_m8_candidates(const lower::Graph& graph, const lower::Node& node
 std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   if (choice.variant != detail::kMatrixM8 || choice.tuning.size() < 2 || choice.tuning.size() > 3)
-    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat_m8 incomplet");
+    return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete coopmat_m8 tuning");
   if (!detail::matrix_m8_eligible(graph_, n, target_)) {
     return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
-                               "tuiles 8 × 16 × 16 indisponibles pour ce nœud");
+                               "8 × 16 × 16 tiles unavailable for this node");
   }
   const std::uint32_t tm = choice.tuning[0];
   const std::uint32_t subgroups = choice.tuning[1];
@@ -109,7 +109,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   const std::uint64_t pixels = static_cast<std::uint64_t>(yc.h) * yc.w;
   if (shared_b > 1 || !detail::tuning_fits(target_, pixels, tiles, subgroups, tm, np_shared) ||
       x->desc.n > detail::kMaxGroups)
-    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat_m8 hors de ses bornes");
+    return detail::refuse_node(RefusalCode::InputMismatch, n, "coopmat_m8 tuning out of bounds");
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
 

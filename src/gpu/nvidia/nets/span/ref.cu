@@ -222,7 +222,7 @@ std::unique_ptr<SpanFp8Reference> SpanFp8Reference::create(const SpanFp8Weights&
   impl->npix = static_cast<std::int64_t>(impl->h) * impl->w;
   if (weights.blocks < 2 || weights.blocks > kBlocks) {
     status = SpanFp8Status::Failed;
-    error = "nombre de blocs hors de 2 à 8";
+    error = "number of blocks outside 2 to 8";
     return nullptr;
   }
   impl->used = weights.blocks;
@@ -231,14 +231,14 @@ std::unique_ptr<SpanFp8Reference> SpanFp8Reference::create(const SpanFp8Weights&
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
     status = result == cudaErrorMemoryAllocation ? SpanFp8Status::OutOfMemory : SpanFp8Status::Failed;
-    error = std::string(what) + " : " + cudaGetErrorString(result);
+    error = std::string(what) + ": " + cudaGetErrorString(result);
     return false;
   };
   const auto put_half = [&](Device& to, const SpanFp8ConvView& conv, std::size_t count) {
-    return sent(to.upload(conv.weights, count * sizeof(std::uint16_t)), "poids");
+    return sent(to.upload(conv.weights, count * sizeof(std::uint16_t)), "weights");
   };
   const auto put_bias = [&](Device& to, const SpanFp8ConvView& conv, std::size_t count) {
-    return sent(to.upload(conv.bias, count * sizeof(float)), "biais");
+    return sent(to.upload(conv.bias, count * sizeof(float)), "bias");
   };
   constexpr std::size_t kBlockWeights = std::size_t{kChannels} * 9 * kChannels;
   constexpr std::size_t kAttentionWeights = std::size_t{kChannels} * kChannels;
@@ -261,7 +261,7 @@ std::unique_ptr<SpanFp8Reference> SpanFp8Reference::create(const SpanFp8Weights&
   }
   const std::int64_t plane = impl->npix * kChannels;
   const std::int64_t halves = impl->npix * kConcat + 4 * plane;
-  if (!sent(impl->workspace.reserve(static_cast<std::size_t>(halves) * sizeof(__half)), "zone de travail"))
+  if (!sent(impl->workspace.reserve(static_cast<std::size_t>(halves) * sizeof(__half)), "work area"))
     return nullptr;
   auto* base = static_cast<__half*>(impl->workspace.get());
   impl->cat_in = base;
@@ -302,7 +302,7 @@ bool SpanFp8Reference::run(cudaStream_t stream, const void* input, void* output,
   if (result == cudaSuccess) result = cudaStreamSynchronize(stream);
   if (result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("référence FP16 : ") + cudaGetErrorString(result);
+    error = std::string("FP16 reference: ") + cudaGetErrorString(result);
     return false;
   }
   return true;

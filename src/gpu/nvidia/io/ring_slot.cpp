@@ -29,14 +29,14 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
   const bool ten_bits = slot.format == RingFormat::Rgb10a2Unorm;
   if (slot.format != RingFormat::Rgba16Unorm && !ten_bits) {
     return refuse(RefusalCode::FormatUnsupported,
-                  std::format("slot {} : seuls RGBA16 et RGB10A2 UNORM sont importés", slot.index));
+                  std::format("slot {}: only RGBA16 and RGB10A2 UNORM are imported", slot.index));
   }
   if (slot.memory.kind != kKind || slot.semaphore_handle.kind != kKind) {
     return refuse(RefusalCode::FormatUnsupported,
-                  std::format("slot {} : poignées exportées du système attendues", slot.index));
+                  std::format("slot {}: handles exported by the system expected", slot.index));
   }
   if (slot.width <= 0 || slot.height <= 0 || slot.memory_size == 0) {
-    return refuse(RefusalCode::ShapeInvalid, std::format("slot {} : taille nulle", slot.index));
+    return refuse(RefusalCode::ShapeInvalid, std::format("slot {}: zero size", slot.index));
   }
   std::unique_ptr<ImportedSlot> imported(new ImportedSlot(slot));
   imported->packing_ = ten_bits ? RingPacking::Rgb10a2 : RingPacking::Rgba16;
@@ -72,7 +72,7 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
     memory.type = cudaExternalMemoryHandleTypeOpaqueFd;
     memory.handle.fd = duplicate(slot.memory);
     if (memory.handle.fd < 0)
-      return refuse(RefusalCode::IoFailed, std::format("slot {} : dup de la mémoire", slot.index));
+      return refuse(RefusalCode::IoFailed, std::format("slot {}: memory dup", slot.index));
     if (const cudaError_t e = cudaImportExternalMemory(&imported->memory_, &memory); e != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
       close(memory.handle.fd);  // taken by CUDA only on success
@@ -130,7 +130,7 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
   semaphore.type = cudaExternalSemaphoreHandleTypeTimelineSemaphoreFd;
   semaphore.handle.fd = duplicate(slot.semaphore_handle);
   if (semaphore.handle.fd < 0) {
-    return refuse(RefusalCode::IoFailed, std::format("slot {} : dup du sémaphore", slot.index));
+    return refuse(RefusalCode::IoFailed, std::format("slot {}: semaphore dup", slot.index));
   }
   if (const cudaError_t error = cudaImportExternalSemaphore(&imported->semaphore_, &semaphore);
       error != cudaSuccess) {

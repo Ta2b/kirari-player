@@ -46,7 +46,7 @@ std::expected<void, Refusal> check_job(const KernelOps::SplatJob& job, const Ten
       !fp16_planes(job.out, job.source.shape.dims[1]) || !same_size(job.motion, job.source) ||
       !same_size(job.out, job.source)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  "soft_splat : source, mouvement (3 plans) et sortie FP16 de même taille attendus");
+                  "soft_splat: source, motion (3 planes) and FP16 output of the same size expected");
   }
   // The output is never an input: the splat reads the source and the motion of all the jobs while the
   // normalization writes the outputs. The instant is neither read nor written by a splat.
@@ -54,24 +54,23 @@ std::expected<void, Refusal> check_job(const KernelOps::SplatJob& job, const Ten
     return a.handle == b.handle && a.offset == b.offset;
   };
   if (same(job.out, job.motion) || same(job.out, job.source))
-    return refuse(RefusalCode::ShapeInvalid, "soft_splat : la sortie est l'une des entrées");
+    return refuse(RefusalCode::ShapeInvalid, "soft_splat: the output is one of the inputs");
   if (time.handle != 0 &&
       (job.source.handle == time.handle || job.motion.handle == time.handle || job.out.handle == time.handle))
-    return refuse(RefusalCode::ShapeInvalid, "soft_splat_fill : l'instant partage la mémoire d'un splat");
+    return refuse(RefusalCode::ShapeInvalid, "soft_splat_fill: the instant shares a splat's memory");
   if (!(job.s >= 0.0F && job.s <= 1.0F))
-    return refuse(RefusalCode::FieldOutOfRange, std::format("soft_splat : instant {} hors de [0, 1]", job.s));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("soft_splat: instant {} outside [0, 1]", job.s));
   return {};
 }
 
 std::expected<void, Refusal> check_splat_request(std::size_t jobs, const Tensor& time, float t) {
   if (time.handle != 0 && !fp16_planes(time, 0))
-    return refuse(RefusalCode::ShapeInvalid, "soft_splat_fill : instant FP16 1 × c × h × w attendu");
+    return refuse(RefusalCode::ShapeInvalid, "soft_splat_fill: FP16 instant 1 × c × h × w expected");
   if (!(t >= 0.0F && t <= 1.0F))
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("soft_splat_fill : instant {} hors de [0, 1]", t));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("soft_splat_fill: instant {} outside [0, 1]", t));
   if (jobs == 0 || jobs > static_cast<std::size_t>(kMaxSplatJobs))
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("soft_splat : {} splats en un passage, de 1 à {}", jobs, kMaxSplatJobs));
+                  std::format("soft_splat: {} splats in one pass, from 1 to {}", jobs, kMaxSplatJobs));
   return {};
 }
 
@@ -228,13 +227,13 @@ std::expected<void, Refusal> launch_splats(SplatPlan& plan, const std::optional<
 std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Tensor& b,
                                                        const Tensor& frames) {
   if (!fp16_planes(a, 3) || !fp16_planes(b, 3) || a.shape.dims != b.shape.dims) {
-    return refuse(RefusalCode::ShapeInvalid, "gmfss_frames : deux images RGB FP16 de même taille attendues");
+    return refuse(RefusalCode::ShapeInvalid, "gmfss_frames: two RGB FP16 frames of the same size expected");
   }
   if (!fp16_planes(frames, kernels::kGmfssFramePlanes) ||
       !kernels::rife_fits(width_of(a), height_of(a), width_of(frames), height_of(frames))) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("gmfss_frames : tenseur FP16 1×{}×h×w, multiples de 64 au moins égaux à "
-                              "l'image {}x{}, attendu",
+                  std::format("gmfss_frames: FP16 tensor 1×{}×h×w, multiples of 64 at least equal to "
+                              "the frame {}x{}, expected",
                               kernels::kGmfssFramePlanes, width_of(a), height_of(a)));
   }
   const kernels::RifeGeometry g =
@@ -253,7 +252,7 @@ std::expected<void, Refusal> CudaBackend::gmfss_frames(const Tensor& a, const Te
                                .planes = kernels::kGmfssFramePlanes,
                                .replicate = true};
   if (auto ok = order({a.handle, b.handle}, {frames.handle}); !ok) return ok;
-  GpuTiming& timing = stage("entrée de GMFSS");
+  GpuTiming& timing = stage("GMFSS input");
   timing.begin(stream_);
   auto launched = cuda_check(launch_rife_input(params, stream_), "rife_input<<<>>> (GMFSS)");
   timing.end(stream_);
@@ -284,7 +283,7 @@ std::expected<bool, Refusal> CudaBackend::choose_splat_sums(std::size_t sums_byt
     static_cast<void>(cudaGetLastError());
     splat_index_oom_ = true;  // for the session: the memory is not freed from one frame to the next
     log(BackendLogLevel::Warn,
-        std::format("splats indexés de GMFSS : {} Mio refusés, retour aux sommes pleines pour la séance",
+        std::format("GMFSS indexed splats: {} MiB refused, back to full sums for the session",
                     indexed_bytes >> 20));
   }
   if (auto ok = cuda_check(reserve_splat_sums(sums_bytes), "cudaMallocAsync"); !ok)
@@ -304,7 +303,7 @@ std::expected<void, Refusal> CudaBackend::gmfss_fuse_splats(Engine& engine, std:
   auto* fusion = dynamic_cast<GmfssFusedEngine*>(&engine);
   const auto targets = fusion != nullptr ? fusion->packed_splats(inputs) : std::nullopt;
   if (!targets || jobs.size() != static_cast<std::size_t>(kMaxSplatJobs) || outputs.size() != 1)
-    return refuse(RefusalCode::FormatUnsupported, "GMFSS : huit splats et un GridNet CUDA attendus");
+    return refuse(RefusalCode::FormatUnsupported, "GMFSS: eight splats and a CUDA GridNet expected");
 
   std::array<SplatDestination, kMaxSplatJobs> direct{};
   std::array<bool, 6> matched{};
@@ -318,12 +317,12 @@ std::expected<void, Refusal> CudaBackend::gmfss_fuse_splats(Engine& engine, std:
     if (found == targets->end()) continue;  // the two RGB images stay in planes
     const auto rank = static_cast<std::size_t>(found - targets->begin());
     if (matched[rank])
-      return refuse(RefusalCode::FormatUnsupported, "GMFSS : une tranche de GridNet par splat poussé");
+      return refuse(RefusalCode::FormatUnsupported, "GMFSS: one GridNet slice per pushed splat");
     matched[rank] = true;
     direct[i] = {.pixels = found->pixels, .pitch = found->pitch};
   }
   if (!std::ranges::all_of(matched, [](bool ok) { return ok; }))
-    return refuse(RefusalCode::FormatUnsupported, "GMFSS : caractéristiques à pousser incomplètes");
+    return refuse(RefusalCode::FormatUnsupported, "GMFSS: features to push incomplete");
   if (auto ok = soft_splat(jobs, time, t, direct, fusion); !ok) return ok;
   return enqueue_gmfss_fused(*fusion, inputs, outputs, true);
 }
@@ -361,7 +360,7 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
     plan.add(jobs[i], out.pixels, out.pitch);
   }
   if (auto ok = order(plan.reads, plan.writes); !ok) return ok;
-  GpuTiming& timing = stage("splatting de GMFSS");
+  GpuTiming& timing = stage("GMFSS splatting");
   timing.begin(stream_);
   auto launched = launch_splats(plan, staging, splat_sums_, bytes, *indexed, stream_);
   timing.end(stream_);

@@ -140,8 +140,8 @@ TEST_CASE("Profil des dispatchs : un graphe mesuré par shader", "[vk_backend][n
   REQUIRE_FALSE(nodes.empty());
   CHECK(nodes.front().node == engine->program().dispatches.front().node);
   engine.reset();  // logs the tables
-  CHECK(logged.find("profil des dispatchs") != std::string::npos);
-  CHECK(logged.find("profil par nœud") != std::string::npos);
+  CHECK(logged.find("dispatch profile") != std::string::npos);
+  CHECK(logged.find("profile per node") != std::string::npos);
 }
 
 TEST_CASE("Profil des dispatchs : désactivé, rien n'est mesuré", "[vk_backend][net_profile]") {
@@ -400,7 +400,7 @@ TEST_CASE("Moteur de réseau : l'éviction d'un jeu de tenseurs enregistré se d
   }
   CHECK(engine->recordings() == net::NetEngine::kMaxRecordings);
   const auto said =
-      std::ranges::count_if(lines, [](const std::string& l) { return l.contains("jeux de tenseurs"); });
+      std::ranges::count_if(lines, [](const std::string& l) { return l.contains("tensor sets"); });
   CHECK(said == 1);
 }
 

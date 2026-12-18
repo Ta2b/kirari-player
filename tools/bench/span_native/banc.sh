@@ -58,7 +58,7 @@ trt_ms() { # engine -> GPU median in ms
 }
 native_ms() { # model [options] -> median in ms
   "$RUN" "$1" "$H" "$W" "$IN" "$OUT/sortie.f32" --fp16 --bench 300 "${@:2}" |
-    sed -n 's/.*médiane \([0-9.]*\) ms.*/\1/p'
+    sed -n 's/.*median \([0-9.]*\) ms.*/\1/p'
 }
 
 {

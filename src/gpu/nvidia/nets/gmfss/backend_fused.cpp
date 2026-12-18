@@ -59,14 +59,14 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
   auto manifest = onnx::load_gmfss_manifest(path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
-    return refuse(RefusalCode::ShapeInvalid, "Fusion GMFSS CUDA : taille de l'artefact incohérente");
+    return refuse(RefusalCode::ShapeInvalid, "CUDA GMFSS fusion: artifact size inconsistent");
   auto grid = native_grid(path);
   if (!grid) return std::unexpected(std::move(grid.error()));
   auto ifnet = native_ifnet(path);
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
   FusedScratch loading;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),
-                           "Fusion GMFSS CUDA : voie de chargement");
+                           "CUDA GMFSS fusion: loading lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
   return GmfssFusedEngine::load_direct(*grid, *ifnet, manifest->height, manifest->width, loading.stream,
@@ -86,15 +86,15 @@ std::expected<Artifact, Refusal> CudaBackend::build_gmfss_fused(const ModelSpec&
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected))
     return refuse(
         RefusalCode::ShapeInvalid,
-        std::format("GMFSS natif : forme fixe 1×3×{}×{} attendue, demandée {}", h, w, shape_text(shapes)));
-  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS annulé");
+        std::format("native GMFSS: fixed shape 1×3×{}×{} expected, requested {}", h, w, shape_text(shapes)));
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "GMFSS cancelled");
   const GmfssFusedKey key{.height = h, .width = w, .engines = {kGmfssCudaTag, model.sha256}};
   return Artifact{.cache_key = gmfss_fused_artifact_key(key), .path = model.onnx_path};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(const Artifact& artifact) {
   const std::optional<GmfssFusedKey> key = gmfss_fused_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "GMFSS natif : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "native GMFSS: unreadable artifact key");
   const bool splats = gmfss_direct_splats_ && properties_.major == 8 && properties_.minor == 9 &&
                       key->height == 576 && key->width == 960;
   if (key->engines[0] == kGmfssCudaTag) {
@@ -104,11 +104,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(co
     const auto ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     log(BackendLogLevel::Info,
-        std::format("GMFSS CUDA direct : fusion, {:.3f} ms, splats directs {}, queue FP32 {}", ms, splats,
+        std::format("direct CUDA GMFSS: fusion, {:.3f} ms, direct splats {}, FP32 tail {}", ms, splats,
                     (*direct)->direct_tail()));
     return std::unique_ptr<Engine>(std::move(*direct));
   }
-  return refuse(RefusalCode::FormatUnsupported, "GMFSS : artefact d'un moteur retiré");
+  return refuse(RefusalCode::FormatUnsupported, "GMFSS: artifact of a retired engine");
 }
 
 std::expected<void, Refusal> CudaBackend::enqueue_gmfss_fused(GmfssFusedEngine& engine,
@@ -118,7 +118,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_gmfss_fused(GmfssFusedEngine& 
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
   const Shape shape = outputs.empty() ? Shape{} : outputs[0].shape;
-  const char* mode = packed_features ? "CUDA direct, splats directs" : "CUDA direct";
+  const char* mode = packed_features ? "CUDA direct, direct splats" : "CUDA direct";
   GpuTiming& timing = stage_named("GMFSS fusion {} {}×{}", mode, shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
@@ -126,7 +126,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_gmfss_fused(GmfssFusedEngine& 
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);
   if (std::string notice = engine.take_notice(); !notice.empty())
-    log(BackendLogLevel::Warn, "GMFSS fusion : " + notice);
+    log(BackendLogLevel::Warn, "GMFSS fusion: " + notice);
   return queued;
 }
 

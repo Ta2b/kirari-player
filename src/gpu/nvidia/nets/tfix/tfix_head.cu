@@ -42,7 +42,7 @@ constexpr int kTH = 8;
 constexpr int kWarps = 8;
 constexpr int kThreads = 32 * kWarps;
 constexpr int kLastLanes = kThreads / (kTW * kTH);  // threads per point of the last convolution
-static_assert(kLastLanes == 2, "deux fils par point de sortie pour la dernière convolution");
+static_assert(kLastLanes == 2, "two threads per output point for the last convolution");
 constexpr int kInW = kTW + 6;
 constexpr int kInH = kTH + 6;
 constexpr int kM1W = kTW + 4;
@@ -267,7 +267,7 @@ class Head final : public TfixHead {
   template <class T>
   static bool send(DeviceBuffer& to, const std::vector<T>& host, std::string& error) {
     const cudaError_t e = to.upload(host.data(), host.size() * sizeof(T));
-    if (e != cudaSuccess) error = std::string("tête fondue : envoi des poids : ") + cudaGetErrorString(e);
+    if (e != cudaSuccess) error = std::string("fused head: weight upload: ") + cudaGetErrorString(e);
     return e == cudaSuccess;
   }
 
@@ -332,7 +332,7 @@ class Head final : public TfixHead {
 std::unique_ptr<TfixHead> TfixHead::create(const RifeNativePiece& head, ConvSums sums, std::string& error) {
   if (head.size() != 3 || !shaped(head[0], 17, kC, true) || !shaped(head[1], kC, kC, true) ||
       !shaped(head[2], kC, 1, false)) {
-    error = "tête : ni 25 → 32, 32 → 32 activées, ni 32 → 1";
+    error = "head: neither 25 → 32, 32 → 32 activated, nor 32 → 1";
     return nullptr;
   }
   auto out = std::make_unique<Head>(sums);

@@ -225,10 +225,9 @@ void add_matrix_tail(std::vector<std::uint32_t>& constants, std::initializer_lis
 // subgroups, flags at 0 or 1, register epilogue where it suits (no_direct: float16 sums or a node that does
 // not allow it), halo without shared B, weights by tiles in float16 or float sums only.
 std::string_view matrix_tuning_problem(const MatrixTuning& t, bool no_direct) {
-  if (t.tm < 1 || t.subgroups < 1 || t.shared_b > 1 || t.tiled_b > 1)
-    return "réglage coopmat hors de ses bornes";
-  if (t.direct > 1 || (t.direct == 1 && no_direct)) return "épilogue en registres impossible pour ce nœud";
-  if (t.halo > 1 || (t.halo == 1 && t.shared_b != 0)) return "tuiles à halo hors de leurs bornes";
+  if (t.tm < 1 || t.subgroups < 1 || t.shared_b > 1 || t.tiled_b > 1) return "coopmat tuning out of bounds";
+  if (t.direct > 1 || (t.direct == 1 && no_direct)) return "register epilogue impossible for this node";
+  if (t.halo > 1 || (t.halo == 1 && t.shared_b != 0)) return "halo tiles out of bounds";
   return {};
 }
 
@@ -350,8 +349,7 @@ std::expected<std::vector<KernelChoice>, Refusal> index_candidates(const lower::
   if (node.op == lower::OpKind::Gather && lower::constant_operand(graph, node, 1) != nullptr &&
       graph.tensors[node.inputs[0]].type != lower::DataType::I64)
     return std::vector<KernelChoice>{{.variant = "default"}};
-  return refuse_node(RefusalCode::OperatorUnknown, node,
-                     "aucun noyau Vulkan (entiers calculés pendant l'exécution)");
+  return refuse_node(RefusalCode::OperatorUnknown, node, "no Vulkan kernel (integers computed at run time)");
 }
 
 }  // namespace
@@ -483,7 +481,7 @@ std::expected<std::vector<KernelChoice>, Refusal> candidates(const lower::Graph&
   }
   const lower::Tensor& y = graph.tensors[node.outputs[0]];
   if (!y.known || y.dims.size() != 4)
-    return refuse_node(RefusalCode::ShapeInvalid, node, "sortie de rang 4 attendue");
+    return refuse_node(RefusalCode::ShapeInvalid, node, "rank-4 output expected");
   const lower::Dims result = result_dims(node, y.dims);
   const std::uint32_t groups = std::max<std::uint32_t>(1, groups_of(node));
   const std::uint32_t cout_g = static_cast<std::uint32_t>(result[1]) / groups;
@@ -543,7 +541,7 @@ std::expected<Binding, Refusal> Lowerer::prelu_slope(const lower::Node& n, const
                                                      std::uint32_t channels) {
   if (e.act != lower::Activation::PRelu) return Binding{};
   const lower::Tensor* s = constant_input(graph_, n, lower::kConvSlope);
-  if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "pente PRelu non constante");
+  if (s == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant PRelu slope");
   return Binding{.kind = BindingKind::Blob, .index = add_blob(channel_floats(s, channels))};
 }
 
@@ -598,16 +596,15 @@ std::string_view conv_feature_problem(const lower::Graph& graph, const lower::No
                                       const ConvTuning& t) {
   if (t.depthwise &&
       (t.quads != 1 || t.pix != 1 || t.sg != 0 || t.split != 1 || !depthwise_eligible(graph, n, target)))
-    return "par canal : Conv en profondeur sur float16 en Nhwc16, réglage {1, invocations}";
-  if (t.tiled && !tiled_eligible(graph, n, target)) return "tuiles : Conv sans groupes sur float16 en Nhwc16";
+    return "per channel: depthwise Conv on float16 in Nhwc16, tuning {1, invocations}";
+  if (t.tiled && !tiled_eligible(graph, n, target)) return "tiles: Conv without groups on float16 in Nhwc16";
   if (t.sg != 0 && (t.sg < target.subgroup_min || t.sg > target.subgroup_max || t.wg % t.sg != 0))
-    return "taille de sous-groupe hors de l'appareil";
-  if ((t.packed || t.winograd) && quantized(n)) return "FP8 ou INT8 : noyau direct en float seulement";
-  if (t.tiled && target.f16_dot2 && quantized(n))
-    return "produits float16 par paires : Conv en float seulement";
-  if (t.packed && !(target.f16_math && target.f16_storage)) return "fp16 de calcul absent";
+    return "subgroup size outside the device";
+  if ((t.packed || t.winograd) && quantized(n)) return "FP8 or INT8: direct kernel in float only";
+  if (t.tiled && target.f16_dot2 && quantized(n)) return "paired float16 products: Conv in float only";
+  if (t.packed && !(target.f16_math && target.f16_storage)) return "compute fp16 missing";
   if (t.winograd && (t.pix != 1 || !winograd_eligible(graph, n, target)))
-    return "Winograd : Conv 3 × 3 de pas 1 en float16 seulement";
+    return "Winograd: 3 × 3 Conv of stride 1 in float16 only";
   return {};
 }
 
@@ -651,16 +648,16 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const lower::Node& n = graph_.nodes[index];
   const std::optional<ConvTuning> tuning = read_conv_tuning(choice);
   if (!tuning)
-    return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
+    return refuse_node(RefusalCode::InputMismatch, n, std::format("unknown variant {}", choice.variant));
   if (!conv_tuning_in_bounds(*tuning, target_))
-    return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "tuning out of bounds");
   if (const std::string_view problem = conv_feature_problem(graph_, n, target_, *tuning); !problem.empty())
     return refuse_node(RefusalCode::FeatureUnavailable, n, problem);
   const auto [winograd, packed, tiled, depthwise, quads, wg, pix, sg, split, groups4] = *tuning;
   const auto* attrs = std::get_if<lower::ConvAttrs>(&n.attrs);
   const lower::Tensor* weights = constant_input(graph_, n, lower::kConvW);
   if (attrs == nullptr || weights == nullptr)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "poids non constants");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant weights");
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
@@ -685,7 +682,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
   const std::string& name = module.name;
   const std::uint32_t z = depthwise ? x->desc.n : x->desc.n * groups * blocks * split;
   if (yc.h > kMaxGroups || z > kMaxGroups)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "too many groups");
 
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, yc, y->type, *win, groups, e);
   constants.push_back(quads);
@@ -723,7 +720,7 @@ std::expected<void, Refusal> Lowerer::conv(std::size_t index, const KernelChoice
       : tiled   ? std::array<std::uint32_t, 3>{div_up(yc.h * yc.w, wg / (quads / pix) * groups4 * 4), 1, z}
                 : std::array<std::uint32_t, 3>{div_up(across, wg), yc.h, z};
   if (grid[0] > target_.max_workgroup_count_x)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "too many groups");
   emit(index, name, std::move(constants), {x->binding, w, b, *slope, *residual, y->binding, scratch}, {},
        grid);
   program_.dispatches.back().subgroup = sg;
@@ -753,13 +750,12 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   const bool low_bit = choice.variant == kMatrixInt8;
   if ((!acc16 && !low_bit && choice.variant != kMatrix) || choice.tuning.size() < 2 ||
       choice.tuning.size() > (low_bit ? 3U : 8U))
-    return refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat incomplet");
+    return refuse_node(RefusalCode::InputMismatch, n, "incomplete coopmat tuning");
   if (acc16 && !target_.matrix_f16_acc) {
-    return refuse_node(RefusalCode::FeatureUnavailable, n, "tuiles à sommes float16 absentes du pilote");
+    return refuse_node(RefusalCode::FeatureUnavailable, n, "tiles with float16 sums missing from the driver");
   }
   if (low_bit ? !int8_matrix_eligible(graph_, n, target_) : !matrix_eligible(graph_, n, target_)) {
-    return refuse_node(RefusalCode::FeatureUnavailable, n,
-                       "matrices coopératives indisponibles pour ce nœud");
+    return refuse_node(RefusalCode::FeatureUnavailable, n, "cooperative matrices unavailable for this node");
   }
   const MatrixTuning t = detail::matrix_tuning(choice);
   const auto [tm, subgroups, shared_b, direct, halo, ntg, split, tiled_b] = t;
@@ -779,10 +775,10 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   const std::uint32_t np_shared = shared_b == 1 ? tiles * 16 : 0;
   const std::uint32_t ntw = ntg == 0 ? tiles : ntg;
   if (ntg > tiles || (ntg != 0 && tiles % ntg != 0) || x->desc.n * (tiles / ntw) * split > kMaxGroups)
-    return refuse_node(RefusalCode::InputMismatch, n, "découpage des canaux hors de ses bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "channel split out of bounds");
   if (tm * ntw > 16 || wg > target_.max_workgroup_invocations ||
       detail::matrix_shared_bytes(subgroups, tm, 16, np_shared) > target_.max_shared_memory) {
-    return refuse_node(RefusalCode::InputMismatch, n, "réglage coopmat hors de ses bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "coopmat tuning out of bounds");
   }
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
@@ -791,13 +787,13 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   if (halo == 1 && (!detail::matrix_halo_stride(*win) || div_up(yc.w, 16) > target_.max_workgroup_count_x ||
                     div_up(yc.h, rows) > kMaxGroups ||
                     detail::matrix_halo_shared_bytes(subgroups, 16, hpix) > target_.max_shared_memory)) {
-    return refuse_node(RefusalCode::InputMismatch, n, "tuiles à halo hors de leurs bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "halo tiles out of bounds");
   }
   const std::uint32_t kc =
       halo == 1 ? matrix_halo_step_channels(ckp(x->desc), subgroups, hpix, target_.max_shared_memory)
                 : matrix_step_channels(ckp(x->desc), subgroups, tm, np_shared, target_.max_shared_memory);
   if (!detail::matrix_split_fits(t, win->kh * win->kw * ckp(x->desc) / kc))
-    return refuse_node(RefusalCode::InputMismatch, n, "découpe de K hors de ses bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "K split out of bounds");
 
   ConvConstants e;
   std::vector<Bound> tensors{*x, *y};
@@ -819,7 +815,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     // INT8 bytes and scales recovered from the weights; the rounded input is q × in_quant.
     auto blobs = detail::int8_blobs(*weights, constant_input(graph_, n, lower::kConvB), attrs->in_quant,
                                     ckp(x->desc), tiles * 16);
-    if (!blobs) return refuse_node(RefusalCode::ShapeInvalid, n, "poids INT8 non retrouvés");
+    if (!blobs) return refuse_node(RefusalCode::ShapeInvalid, n, "INT8 weights not found");
     constants.push_back(std::bit_cast<std::uint32_t>(attrs->in_quant));
     constants.push_back(std::bit_cast<std::uint32_t>(attrs->out_quant));
     w = {.kind = BindingKind::Blob, .index = add_blob(std::move(blobs->weights))};
@@ -831,7 +827,7 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
     if (direct == 1) bias = replicated_bias(bias, tiles * 16);
     b = {.kind = BindingKind::Blob, .index = add_blob(std::move(bias))};
   }
-  if (x->desc.n > kMaxGroups) return refuse_node(RefusalCode::ShapeInvalid, n, "trop d'images");
+  if (x->desc.n > kMaxGroups) return refuse_node(RefusalCode::ShapeInvalid, n, "too many frames");
   std::vector<Binding> bindings{x->binding, w, b, *slope, *residual, y->binding};
   // The seventh binding of net_conv_coopmat.glsl: the partial sums of the K split.
   if (!low_bit) bindings.push_back(split > 1 ? Binding{.kind = BindingKind::Scratch} : Binding{});
@@ -853,15 +849,15 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
 std::expected<void, Refusal> Lowerer::conv_transpose(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   if (choice.variant != kDirect || choice.tuning.size() != 2) {
-    return refuse_node(RefusalCode::InputMismatch, n, std::format("variante {} inconnue", choice.variant));
+    return refuse_node(RefusalCode::InputMismatch, n, std::format("unknown variant {}", choice.variant));
   }
   const std::uint32_t quads = choice.tuning[0];
   const std::uint32_t wg = choice.tuning[1];
   if (quads < 1 || quads > 8 || wg < 1 || wg > target_.max_workgroup_invocations) {
-    return refuse_node(RefusalCode::InputMismatch, n, "réglage hors de ses bornes");
+    return refuse_node(RefusalCode::InputMismatch, n, "tuning out of bounds");
   }
   const lower::Tensor* weights = constant_input(graph_, n, 1);
-  if (weights == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "poids non constants");
+  if (weights == nullptr) return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant weights");
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
@@ -875,7 +871,7 @@ std::expected<void, Refusal> Lowerer::conv_transpose(std::size_t index, const Ke
   if (!name) return std::unexpected(name.error());
   const std::uint32_t z = x->desc.n * groups * blocks;
   if (y->desc.h > kMaxGroups || z > kMaxGroups)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "trop de groupes");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "too many groups");
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, y->desc, y->type, *win, groups, {});
   constants.push_back(quads);
   constants.push_back(wg);

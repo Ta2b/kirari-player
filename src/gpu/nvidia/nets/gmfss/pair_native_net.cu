@@ -133,7 +133,7 @@ class Net final : public GmfssPairNativeNet {
     const auto sent = [&](cudaError_t result) {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
-      error = std::string("zone de la paire native : ") + cudaGetErrorString(result);
+      error = std::string("native pair area: ") + cudaGetErrorString(result);
       return false;
     };
     return sent(zone_.allocate(static_cast<std::size_t>(zone_bytes_))) &&
@@ -195,14 +195,14 @@ class Net final : public GmfssPairNativeNet {
     for (int level = 0; level < kGmfssFeatureLevels; ++level) {
       const gmfss_plan::Placed& t = features_.tensor(level + 1);
       if (t.height != height_ >> level || t.width != width_ >> level || t.channels % 8 != 0) {
-        error = "FeatureNet : sortie " + std::to_string(level + 1);
+        error = "FeatureNet: output " + std::to_string(level + 1);
         return false;
       }
     }
     const gmfss_plan::Placed& in = metric_.tensor(onnx::kGmfssMetricInput);
     const gmfss_plan::Placed& out = metric_.tensor(kGmfssMetricOutput);
     if (in.channels != 16 || out.channels != 8 || out.height != height_ || out.width != width_) {
-      error = "MetricNet : entrée ou sortie";
+      error = "MetricNet: input or output";
       return false;
     }
     return true;
@@ -225,7 +225,7 @@ std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const onnx::Gmfss
                                                                int width, cudaStream_t stream,
                                                                std::string& error) {
   if (height < 32 || width < 32 || height % 32 != 0 || width % 32 != 0) {
-    error = "taille de la fusion : des multiples de 32 attendus";
+    error = "fusion size: multiples of 32 expected";
     return nullptr;
   }
   auto net = std::make_unique<Net>(height, width);
@@ -233,7 +233,7 @@ std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const onnx::Gmfss
   // The uploads on stream finished before another lane (playback) launches the networks.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
-    error = std::string("chargement : ") + cudaGetErrorString(result);
+    error = std::string("loading: ") + cudaGetErrorString(result);
     return nullptr;
   }
   return net;

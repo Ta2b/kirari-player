@@ -76,10 +76,9 @@ std::vector<std::byte> dot4_weights(const std::vector<std::byte>& matrix, std::u
 std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   if (choice.variant != detail::kDot4Int8 || choice.tuning.size() != 2)
-    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage dot4_int8 incomplet");
+    return detail::refuse_node(RefusalCode::InputMismatch, n, "incomplete dot4_int8 tuning");
   if (!detail::dot4_eligible(graph_, n, target_))
-    return detail::refuse_node(RefusalCode::FeatureUnavailable, n,
-                               "produits dot4 indisponibles pour ce nœud");
+    return detail::refuse_node(RefusalCode::FeatureUnavailable, n, "dot4 products unavailable for this node");
   const std::uint32_t pix = choice.tuning[0];
   const std::uint32_t wg = choice.tuning[1];
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
@@ -90,7 +89,7 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   const Desc4 yc = detail::result_desc(y->desc, attrs.epilogue);  // before the fused DepthToSpace
   const std::uint32_t tiles = (yc.c + 15) / 16;
   if (!detail::tuning_fits(target_, yc.w, x->desc.n * tiles, pix, wg) || yc.h > detail::kMaxGroups)
-    return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage dot4_int8 hors de ses bornes");
+    return detail::refuse_node(RefusalCode::InputMismatch, n, "dot4_int8 tuning out of bounds");
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
 
@@ -103,7 +102,7 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   auto blobs =
       detail::int8_blobs(graph_.tensors[n.inputs[lower::kConvW]], constant_input(graph_, n, lower::kConvB),
                          attrs.in_quant, ckp(x->desc), tiles * 16);
-  if (!blobs) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "poids INT8 non retrouvés");
+  if (!blobs) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "INT8 weights not found");
   // Constants 30 to 35 of net_conv_dot4_int8_f16: PIX, WG, SPACE, SPACE_CRD, IN_Q, OUT_Q.
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.push_back(pix);

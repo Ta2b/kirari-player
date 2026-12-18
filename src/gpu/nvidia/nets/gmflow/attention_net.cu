@@ -221,7 +221,7 @@ class Net final : public GmflowAttentionNet {
   static bool sent(cudaError_t result, std::string& error) {
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
-    error = std::string("mémoire de l'attention de GMFlow : ") + cudaGetErrorString(result);
+    error = std::string("GMFlow attention memory: ") + cudaGetErrorString(result);
     return false;
   }
 
@@ -244,7 +244,7 @@ struct Projection {
 
   bool upload(const onnx::GmflowProjection& p, std::string& error) {
     if (p.weights.size() != static_cast<std::size_t>(ga::kD) * ga::kD || p.bias.size() != ga::kD) {
-      error = "GMFlow : poids ou biais de propagation";
+      error = "GMFlow: propagation weights or bias";
       return false;
     }
     std::vector<std::uint32_t> packed;
@@ -252,7 +252,7 @@ struct Projection {
     cudaError_t e = w.upload(packed.data(), packed.size() * sizeof(std::uint32_t));
     if (e == cudaSuccess) e = bias.upload(p.bias.data(), p.bias.size() * sizeof(float));
     if (e == cudaSuccess) return true;
-    error = std::string("GMFlow : poids de propagation : ") + cudaGetErrorString(e);
+    error = std::string("GMFlow: propagation weights: ") + cudaGetErrorString(e);
     return false;
   }
 
@@ -302,19 +302,19 @@ std::unique_ptr<GmflowAttentionNet> GmflowAttentionNet::create(const GmflowAtten
                                                                int batch, int height, int width,
                                                                std::string& error, bool fast) {
   if (scale < 0 || scale > 1 || attention.layers.size() != static_cast<std::size_t>(onnx::kGmflowLayers)) {
-    error = "attention de GMFlow : échelle ou couches";
+    error = "GMFlow attention: scale or layers";
     return nullptr;
   }
   const int s = attention.splits[static_cast<std::size_t>(scale)];
   if (batch < 2 || batch % 2 != 0 || s < 1 || height < s || width < s || height % s != 0 || width % s != 0) {
-    error = "attention de GMFlow : lot pair et grille coupée en fenêtres égales attendus";
+    error = "GMFlow attention: even batch and grid split into equal windows expected";
     return nullptr;
   }
   for (const GmflowAttentionLayer& l : attention.layers) {
     if (l.qkv.size() != static_cast<std::size_t>(ga::kQkv) * ga::kD ||
         l.merge.size() != static_cast<std::size_t>(ga::kD) * ga::kD || l.gamma.size() != ga::kD ||
         l.beta.size() != ga::kD) {
-      error = "attention de GMFlow : poids";
+      error = "GMFlow attention: weights";
       return nullptr;
     }
   }

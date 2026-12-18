@@ -83,26 +83,26 @@ struct RifeViews {
 std::expected<RifeViews, Refusal> rife_views(const Tensor& a, const Tensor& b, float t, const Tensor& input,
                                              std::string_view op) {
   if (!(t > 0.0F && t < 1.0F)) {
-    return refuse_slice(RefusalCode::FieldOutOfRange, std::format("{} : instant {} hors de ]0, 1[", op, t));
+    return refuse_slice(RefusalCode::FieldOutOfRange, std::format("{}: instant {} outside ]0, 1[", op, t));
   }
-  auto va = tensor_view(a, 3, std::format("{} : image a", op));
+  auto va = tensor_view(a, 3, std::format("{}: frame a", op));
   if (!va) return std::unexpected(va.error());
-  auto vb = tensor_view(b, 3, std::format("{} : image b", op));
+  auto vb = tensor_view(b, 3, std::format("{}: frame b", op));
   if (!vb) return std::unexpected(vb.error());
-  auto vi = tensor_view(input, 0, std::format("{} : entrée", op));
+  auto vi = tensor_view(input, 0, std::format("{}: input", op));
   if (!vi) return std::unexpected(vi.error());
   if (!kernels::is_rife_input_planes(vi->planes)) {
     return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("{} : {} plans, 11 (v1) ou 7 (v2) attendus", op, vi->planes));
+                        std::format("{}: {} planes, 11 (v1) or 7 (v2) expected", op, vi->planes));
   }
   if (va->width != vb->width || va->height != vb->height) {
     return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("{} : deux images RGB de même taille attendues", op));
+                        std::format("{}: two RGB frames of the same size expected", op));
   }
   if (!kernels::rife_fits(static_cast<int>(va->width), static_cast<int>(va->height),
                           static_cast<int>(vi->width), static_cast<int>(vi->height))) {
     return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("{} : tenseur 1×{}×H×W attendu, multiples de {} d'au moins {}x{}", op,
+                        std::format("{}: 1×{}×H×W tensor expected, multiples of {} at least {}x{}", op,
                                     vi->planes, kernels::kRifeAlign, va->width, va->height));
   }
   return RifeViews{.a = *va, .b = *vb, .input = *vi};
@@ -123,7 +123,7 @@ std::expected<void, Refusal> VulkanKernelOps::rife_input(const Tensor& a, const 
     return runner_.rife_constants(r, v->input, t);
   });
   if (!rec) return std::unexpected(rec.error());
-  return submit("entrée de RIFE", **rec);
+  return submit("RIFE input", **rec);
 }
 
 std::expected<void, Refusal> VulkanKernelOps::rife_pair(const Tensor& a, const Tensor& b, float t,
@@ -140,19 +140,18 @@ std::expected<void, Refusal> VulkanKernelOps::rife_pair(const Tensor& a, const T
     return runner_.rife_time(r, v->input, t);
   });
   if (!rec) return std::unexpected(rec.error());
-  return submit("entrée de RIFE", **rec);
+  return submit("RIFE input", **rec);
 }
 
 std::expected<void, Refusal> VulkanKernelOps::rife_time(const Tensor& input, float t) {
   if (!(t > 0.0F && t < 1.0F)) {
-    return refuse_slice(RefusalCode::FieldOutOfRange,
-                        std::format("rife_time : instant {} hors de ]0, 1[", t));
+    return refuse_slice(RefusalCode::FieldOutOfRange, std::format("rife_time: instant {} outside ]0, 1[", t));
   }
-  auto vi = tensor_view(input, 0, "rife_time : entrée");
+  auto vi = tensor_view(input, 0, "rife_time: input");
   if (!vi) return std::unexpected(vi.error());
   if (!kernels::is_rife_input_planes(vi->planes)) {
     return refuse_slice(RefusalCode::ShapeInvalid,
-                        std::format("rife_time : {} plans, 11 (v1) ou 7 (v2) attendus", vi->planes));
+                        std::format("rife_time: {} planes, 11 (v1) or 7 (v2) expected", vi->planes));
   }
   OpKey key;
   key.add(OpCode::RifeTime);
@@ -160,7 +159,7 @@ std::expected<void, Refusal> VulkanKernelOps::rife_time(const Tensor& input, flo
   const std::array time{std::bit_cast<std::uint32_t>(t)};
   auto rec = recording_with(key, time, [&](Recorder& r) { return runner_.rife_time(r, *vi, t); });
   if (!rec) return std::unexpected(rec.error());
-  return submit("entrée de RIFE", **rec);
+  return submit("RIFE input", **rec);
 }
 
 // --- Pair scores ---
@@ -185,7 +184,7 @@ std::expected<std::uint64_t, Refusal> VulkanKernelOps::scores_start(const Tensor
 std::expected<PairScores, Refusal> VulkanKernelOps::scores_take(std::uint64_t ticket) {
   PairRead& slot = pair_reads_[ticket % kPendingReadbacks];
   if (ticket == 0 || slot.ticket != ticket || !slot.sums || !slot.worst) {
-    return refuse_slice(RefusalCode::SequenceOrder, std::format("scores_take : ticket {} périmé", ticket));
+    return refuse_slice(RefusalCode::SequenceOrder, std::format("scores_take: ticket {} stale", ticket));
   }
   auto scores = pair_read(slot);
   if (scores) slot.ticket = 0;
@@ -193,12 +192,12 @@ std::expected<PairScores, Refusal> VulkanKernelOps::scores_take(std::uint64_t ti
 }
 
 std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const Tensor& a, const Tensor& b) {
-  auto va = tensor_view(a, 3, "scores_start : image a");
+  auto va = tensor_view(a, 3, "scores_start: frame a");
   if (!va) return std::unexpected(va.error());
-  auto vb = tensor_view(b, 3, "scores_start : image b");
+  auto vb = tensor_view(b, 3, "scores_start: frame b");
   if (!vb) return std::unexpected(vb.error());
   if (va->width != vb->width || va->height != vb->height) {
-    return refuse_slice(RefusalCode::ShapeInvalid, "scores_start : deux images RGB de même taille attendues");
+    return refuse_slice(RefusalCode::ShapeInvalid, "scores_start: two RGB frames of the same size expected");
   }
   const std::uint32_t blocks = KernelRunner::block_count(va->width, va->height);
   auto sums_buffer = readback(slot.sums, VkDeviceSize{blocks} * sizeof(float), slot.value);
@@ -216,7 +215,7 @@ std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const 
   auto rec =
       recording(key, [&](Recorder& r) { return runner_.rgb_pair_diff(r, *va, *vb, sums, worst, levels); });
   if (!rec) return std::unexpected(rec.error());
-  if (auto ok = submit("mesures de la paire", **rec); !ok) return std::unexpected(ok.error());
+  if (auto ok = submit("pair measurements", **rec); !ok) return std::unexpected(ok.error());
   // The batch leaves at once: the measurement runs while the host prepares what follows, instead of waiting
   // for scores_take's wait to be submitted.
   if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());
@@ -231,11 +230,11 @@ std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const 
 
 std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& slot) {
   if (!slot.sums || !slot.worst)
-    return refuse_slice(RefusalCode::SequenceOrder, "pair_read : mesure jamais lancée");
+    return refuse_slice(RefusalCode::SequenceOrder, "pair_read: measurement never started");
   // Intended host wait: the decision to run RIFE depends on this pair (kernels/spec/detect.h). It only covers
   // the measurement, not what the queue has received since.
   if (!slot.sums || !slot.worst)
-    return refuse_slice(RefusalCode::SequenceOrder, "scores_take : mesure de la paire sans tampons");
+    return refuse_slice(RefusalCode::SequenceOrder, "scores_take: pair measurement without buffers");
   if (auto ok = context_.wait_on_host(queue_.at(slot.value), std::chrono::seconds(10), kQueryBeforeWait); !ok)
     return std::unexpected(ok.error());
   std::vector<float> partials(slot.blocks);
@@ -259,7 +258,7 @@ std::expected<float, Refusal> VulkanKernelOps::flow_max_now(const Motion& motion
 }
 
 std::expected<std::uint64_t, Refusal> VulkanKernelOps::flow_max_start(const Motion& motion) {
-  auto flow = tensor_view(motion.flow, 4, "flow_max_start : flot");
+  auto flow = tensor_view(motion.flow, 4, "flow_max_start: flow");
   if (!flow) return std::unexpected(flow.error());
   const std::uint64_t ticket = flow_tickets_ + 1;
   FlowRead& slot = flow_reads_[ticket % flow_reads_.size()];
@@ -275,7 +274,7 @@ std::expected<std::uint64_t, Refusal> VulkanKernelOps::flow_max_start(const Moti
   key.add(detail::handle_bits(result.buffer));
   auto rec = recording(key, [&](Recorder& r) { return runner_.flow_max(r, mv, result); });
   if (!rec) return std::unexpected(rec.error());
-  if (auto ok = submit("mouvement maximal de la paire", **rec); !ok) return std::unexpected(ok.error());
+  if (auto ok = submit("largest motion of the pair", **rec); !ok) return std::unexpected(ok.error());
   if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());  // like scores_start
   flow_tickets_ = ticket;
   slot.ticket = ticket;
@@ -288,7 +287,7 @@ std::expected<std::uint64_t, Refusal> VulkanKernelOps::flow_max_start(const Moti
 std::expected<float, Refusal> VulkanKernelOps::flow_max_take(std::uint64_t ticket) {
   FlowRead& slot = flow_reads_[ticket % flow_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket || !slot.result) {
-    return refuse_slice(RefusalCode::SequenceOrder, std::format("flow_max_take : ticket {} périmé", ticket));
+    return refuse_slice(RefusalCode::SequenceOrder, std::format("flow_max_take: ticket {} stale", ticket));
   }
   // Intended host wait: running RIFE again at the other instants depends on this maximum.
   if (auto ok = context_.wait_on_host(queue_.at(slot.value), std::chrono::seconds(10), kQueryBeforeWait); !ok)

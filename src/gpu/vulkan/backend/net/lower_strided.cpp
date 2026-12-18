@@ -146,9 +146,9 @@ std::expected<void, Refusal> Lowerer::emit_strided(std::size_t index, const Boun
                                                    const StridedArgs& args) {
   const lower::Node& n = graph_.nodes[index];
   if (args.dims.size() > kMaxRank || args.dims.empty())
-    return refuse_node(RefusalCode::ShapeInvalid, n, std::format("rang {}, 8 au plus", args.dims.size()));
+    return refuse_node(RefusalCode::ShapeInvalid, n, std::format("rank {}, 8 at most", args.dims.size()));
   if (a.desc.order != 0 || b.desc.order != 0 || y.desc.order != 0)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "tenseur Nhwc16");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "Nhwc16 tensor");
   const std::array tensors{a, b, y};
   auto name = shader("net_strided", tensors);
   if (!name) return std::unexpected(name.error());
@@ -183,14 +183,14 @@ std::expected<void, Refusal> Lowerer::strided(std::size_t index) {
       if (perm.empty())
         for (std::size_t k = in.size(); k-- > 0;) perm.push_back(static_cast<std::int64_t>(k));
       if (perm.size() != in.size())
-        return refuse_node(RefusalCode::ShapeInvalid, n, "permutation d'un autre rang");
+        return refuse_node(RefusalCode::ShapeInvalid, n, "permutation of another rank");
       const std::vector<std::int64_t> own = row_strides(in);
       for (const std::int64_t p : perm) args.sa.push_back(own[static_cast<std::size_t>(p)]);
       break;
     }
     case lower::OpKind::Expand:
       args.sa = broadcast_strides(in, out);
-      if (args.sa.empty()) return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+      if (args.sa.empty()) return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
       break;
     case lower::OpKind::Add:
     case lower::OpKind::Sub:
@@ -203,12 +203,12 @@ std::expected<void, Refusal> Lowerer::strided(std::size_t index) {
       args.sa = broadcast_strides(in, out);
       args.sb = broadcast_strides(b.tensor->dims, out);
       if (args.sa.empty() || args.sb.empty())
-        return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+        return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
       break;
     }
     default:  // Reshape, Squeeze, Unsqueeze, Identity, Cast: the same memory, element by element
       if (lower::element_count(in) != lower::element_count(out))
-        return refuse_node(RefusalCode::ShapeInvalid, n, "nombres d'éléments différents");
+        return refuse_node(RefusalCode::ShapeInvalid, n, "different element counts");
       args.dims = {static_cast<std::int64_t>(lower::element_count(out))};
       args.sa = {1};
       break;
@@ -220,8 +220,7 @@ std::expected<void, Refusal> Lowerer::gather(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const lower::Value* idx = lower::constant_operand(graph_, n, 1);
   if (idx == nullptr || idx->type != lower::DataType::I64)
-    return refuse_node(RefusalCode::OperatorUnknown, n,
-                       "aucun noyau Vulkan (indices calculés pendant l'exécution)");
+    return refuse_node(RefusalCode::OperatorUnknown, n, "no Vulkan kernel (indices computed at run time)");
   auto x = bind(n.inputs[0], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
@@ -231,17 +230,17 @@ std::expected<void, Refusal> Lowerer::gather(std::size_t index) {
   const auto r = static_cast<std::int64_t>(in.size());
   std::int64_t axis = attrs != nullptr ? attrs->axis : 0;
   if (axis < 0) axis += r;
-  if (axis < 0 || axis >= r) return refuse_node(RefusalCode::ShapeInvalid, n, "axe hors du rang");
+  if (axis < 0 || axis >= r) return refuse_node(RefusalCode::ShapeInvalid, n, "axis outside the rank");
   const auto a = static_cast<std::size_t>(axis);
   auto affine = affine_indices(*idx, in[a]);
-  if (!affine) return refuse_node(RefusalCode::ShapeInvalid, n, "indices non affines");
+  if (!affine) return refuse_node(RefusalCode::ShapeInvalid, n, "non-affine indices");
   const std::vector<std::int64_t> own = row_strides(in);
   StridedArgs args{.dims = y->tensor->dims, .base_a = static_cast<std::uint32_t>(affine->first * own[a])};
   for (std::size_t k = 0; k < a; ++k) args.sa.push_back(own[k]);
   for (const std::int64_t step : affine->second) args.sa.push_back(step * own[a]);
   for (std::size_t k = a + 1; k < in.size(); ++k) args.sa.push_back(own[k]);
   if (args.sa.size() != args.dims.size())
-    return refuse_node(RefusalCode::ShapeInvalid, n, "sortie d'un autre rang que prévu");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "output of a different rank than planned");
   return emit_strided(index, *x, *x, *y, 0, args);
 }
 
@@ -253,7 +252,7 @@ std::expected<void, Refusal> Lowerer::compare(std::size_t index) {
   // writes into that Cast's output, which no longer emits anything; read elsewhere (Not, And, Where: the
   // attention masks of GMFlow, too large for folding at 1080p), into its own output.
   if (lower::is_graph_output(graph_, n.outputs[0]))
-    return refuse_node(RefusalCode::OperatorUnknown, n, "booléen en sortie du graphe");
+    return refuse_node(RefusalCode::OperatorUnknown, n, "boolean at the graph output");
   const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph_);
   const std::vector<std::size_t>& after = readers[n.outputs[0]];
   const bool into_cast = after.size() == 1 && graph_.nodes[after[0]].op == lower::OpKind::Cast;
@@ -268,7 +267,7 @@ std::expected<void, Refusal> Lowerer::compare(std::size_t index) {
                    .sa = broadcast_strides(a->tensor->dims, out),
                    .sb = broadcast_strides(b->tensor->dims, out)};
   if (args.sa.empty() || args.sb.empty())
-    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
   if (auto ok = emit_strided(index, *a, *b, *y, op_code(n.op), args); !ok) return ok;
   if (into_cast) {
     absorbed_.resize(graph_.nodes.size(), false);
@@ -291,7 +290,7 @@ std::expected<void, Refusal> Lowerer::logic(std::size_t index) {
                    .sa = broadcast_strides(a->tensor->dims, out),
                    .sb = broadcast_strides(b->tensor->dims, out)};
   if (args.sa.empty() || args.sb.empty())
-    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
   return emit_strided(index, *a, *b, *y, unary_not ? 11U : 12U, args);
 }
 
@@ -300,14 +299,13 @@ std::expected<void, Refusal> Lowerer::tile(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const lower::Value* repeats = lower::constant_operand(graph_, n, 1);
   if (repeats == nullptr || repeats->type != lower::DataType::I64)
-    return refuse_node(RefusalCode::ShapeInvalid, n, "répétitions non constantes");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "non-constant repeats");
   auto x = bind(n.inputs[0], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
   const lower::Dims& in = x->tensor->dims;
-  if (repeats->i.size() != in.size())
-    return refuse_node(RefusalCode::ShapeInvalid, n, "une répétition par axe");
+  if (repeats->i.size() != in.size()) return refuse_node(RefusalCode::ShapeInvalid, n, "one repeat per axis");
   const std::vector<std::int64_t> own = row_strides(in);
   StridedArgs args;
   for (std::size_t k = 0; k < in.size(); ++k) {
@@ -336,7 +334,7 @@ std::expected<void, Refusal> Lowerer::where_computed(std::size_t index, float va
                    .sa = broadcast_strides(x->tensor->dims, out),
                    .sb = broadcast_strides(c->tensor->dims, out)};
   if (args.sa.empty() || args.sb.empty())
-    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
   return emit_strided(index, *x, *c, *y, first_scalar ? 5U : 6U, args);
 }
 
@@ -349,10 +347,10 @@ std::expected<void, Refusal> Lowerer::where(std::size_t index) {
   const bool first_scalar = first != nullptr && first->f.size() == 1;
   const bool second_scalar = second != nullptr && second->f.size() == 1;
   if (first_scalar == second_scalar)
-    return refuse_node(RefusalCode::OperatorUnknown, n, "deux valeurs tenseurs ou deux scalaires");
+    return refuse_node(RefusalCode::OperatorUnknown, n, "two tensor values or two scalars");
   if (cond == nullptr) return where_computed(index, first_scalar ? first->f[0] : second->f[0], first_scalar);
   if (cond->type != lower::DataType::I64)
-    return refuse_node(RefusalCode::OperatorUnknown, n, "condition qui n'est pas un booléen");
+    return refuse_node(RefusalCode::OperatorUnknown, n, "condition that is not a boolean");
   auto x = bind(n.inputs[first_scalar ? 2 : 1], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
@@ -371,7 +369,7 @@ std::expected<void, Refusal> Lowerer::where(std::size_t index) {
                    .sa = broadcast_strides(x->tensor->dims, out),
                    .sb = broadcast_strides(cond->dims, out)};
   if (args.sa.empty() || args.sb.empty())
-    return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
+    return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
   return emit_strided(index, *x, c, *y, first_scalar ? 5 : 6, args);
 }
 

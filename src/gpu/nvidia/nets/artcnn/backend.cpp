@@ -18,13 +18,13 @@ std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& mode
   // The mma of the convolution kernels: Turing (sm 7.5) and later, the build's architectures.
   if (properties_.major * 10 + properties_.minor < 75)
     return refuse(RefusalCode::FormatUnsupported,
-                  std::format("ArtCNN natif : {} (sm {}.{}) n'est pas pris", properties_.name,
+                  std::format("native ArtCNN: {} (sm {}.{}) is not supported", properties_.name,
                               properties_.major, properties_.minor));
   const Shape& shape = shapes.opt;
   if (!(shapes.min == shape) || !(shapes.max == shape) || shape.dims[0] != 1 || shape.dims[1] != 3 ||
       shape.dims[2] <= 0 || shape.dims[3] <= 0 || shape.dims[2] > kMaxTensorDim ||
       shape.dims[3] > kMaxTensorDim)
-    return refuse(RefusalCode::ShapeInvalid, "ArtCNN natif : une forme fixe 1×3×H×W est attendue");
+    return refuse(RefusalCode::ShapeInvalid, "native ArtCNN: a fixed 1×3×H×W shape is expected");
   auto bytes = read_artcnn(model.onnx_path);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   // A graph that is not ArtCNN is refused here, before anything is sent to the device.
@@ -37,12 +37,12 @@ std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& mode
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_artcnn(const Artifact& artifact) {
   const std::optional<ImageKey> key = parse_image_key(kArtcnnKeyPrefix, artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "ArtCNN natif : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "native ArtCNN: unreadable artifact key");
   auto engine = ArtcnnEngine::load(artifact.path, key->crc, key->height, key->width, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
-      std::format("ArtCNN natif chargé : {}×{}, {} canaux, sortie de la carte à {:.1f} dB du calcul du "
-                  "processeur, au chargement",
+      std::format("native ArtCNN loaded: {}×{}, {} channels, card output at {:.1f} dB from the CPU "
+                  "computation, at load",
                   key->width, key->height, (*engine)->channels(), (*engine)->check_db()));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
@@ -54,7 +54,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_artcnn(ArtcnnEngine& engine, s
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
   const Shape shape = engine.input_shape();
   GpuTiming& timing =
-      stage_named("moteur ArtCNN natif {}×{}×{}", shape.dims[1], shape.dims[2], shape.dims[3]);
+      stage_named("native ArtCNN engine {}×{}×{}", shape.dims[1], shape.dims[2], shape.dims[3]);
   role(Role::Upscale).begin(stream_);
   timing.begin(stream_);
   auto queued = engine.enqueue(stream_, zone, inputs, outputs);

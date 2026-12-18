@@ -40,12 +40,12 @@ std::string shape_text(const std::vector<std::int64_t>& dims) {
 std::expected<void, Refusal> check_weight(const Tensor& w, const std::string& weight,
                                           const std::vector<std::int64_t>& shape) {
   if (w.dims != shape)
-    return refuse(std::format("{} : {}, {} attendu", weight, shape_text(w.dims), shape_text(shape)));
+    return refuse(std::format("{}: {}, {} expected", weight, shape_text(w.dims), shape_text(shape)));
   std::size_t count = 1;
   for (const std::int64_t d : shape) count *= static_cast<std::size_t>(d);
   if ((w.data_type != lower::onnx::kFloat && w.data_type != lower::onnx::kFloat16) ||
       w.floats.size() != count)
-    return refuse(std::format("{} : {} valeurs flottantes attendues", weight, count));
+    return refuse(std::format("{}: {} float values expected", weight, count));
   return {};
 }
 
@@ -159,7 +159,7 @@ std::expected<void, Refusal> check_body(const Producers& nodes, int blocks) {
   };
   std::string x = "/conv_1/conv_1.1/eval_conv/Conv_output_0";
   if (!conv(x, "conv_1.1.eval_conv", "/conv_1/conv_1.0/Reshape_1_output_0", 3))
-    return refuse("conv_1 : convolution du dégroupage au pas 1 et halo 1 attendue");
+    return refuse("conv_1: unshuffle convolution at stride 1 and halo 1 expected");
   for (int k = 1; k <= blocks; ++k) {
     const std::string name = std::format("block_{}", k);
     const std::string prefix = "/" + name;
@@ -173,7 +173,7 @@ std::expected<void, Refusal> check_body(const Producers& nodes, int blocks) {
         !conv(c3, name + ".c3_r.eval_conv", r2, 3) || !conv(att, name + ".att_conv", c3, 1) ||
         !unary(gate, "Tanh", att) || !matches_commutative(nodes, sum, "Add", x, c3) ||
         !matches_commutative(nodes, out, "Mul", sum, gate))
-      return refuse(std::format("{} : calcul différent du bloc SPAN natif", name));
+      return refuse(std::format("{}: computation different from the native SPAN block", name));
     x = out;
   }
   return {};
@@ -254,7 +254,7 @@ std::expected<void, Refusal> check_graph_body(const Producers& producer, int blo
   for (const std::string& name : needed)
     if (!producer.contains(name))
       return refuse(std::format(
-          "tenseur {} absent du graphe : ce SPAN n'a pas la forme que les noyaux supposent", name));
+          "tensor {} missing from the graph: this SPAN does not have the shape the kernels assume", name));
   const auto* reshape = producer.at("/conv_1/conv_1.0/Reshape_1_output_0");
   const lower::onnx::Node* transpose = nullptr;
   if (reshape->op_type == "Reshape" && !reshape->inputs.empty())
@@ -262,7 +262,7 @@ std::expected<void, Refusal> check_graph_body(const Producers& producer, int blo
   const lower::onnx::Attribute* perm =
       transpose != nullptr && transpose->op_type == "Transpose" ? transpose->attribute("perm") : nullptr;
   if (perm == nullptr || perm->ints != std::vector<std::int64_t>{0, 1, 3, 5, 2, 4})
-    return refuse("dégroupage : ce SPAN n'a pas l'ordre des canaux supposé par les noyaux");
+    return refuse("unshuffle: this SPAN does not have the channel order the kernels assume");
   return check_body(producer, block_count);
 }
 
@@ -277,14 +277,14 @@ std::expected<const lower::onnx::Node*, Refusal> check_concat(const lower::onnx:
   if (cat_conv == graph.nodes.end() || !compatible_conv(*cat_conv, 1) ||
       cat_conv->inputs[1] != "conv_cat.weight" || cat_conv->inputs[2] != "conv_cat.bias" ||
       cat_conv->outputs.size() != 1)
-    return refuse("conv_cat : la convolution 1x1 et son biais sont attendus");
+    return refuse("conv_cat: the 1x1 convolution and its bias are expected");
   const std::string cat_input = through_identity(producer, cat_conv->inputs[0]);
   const auto* concat = producer_of(producer, cat_input);
   const auto* axis = concat != nullptr ? concat->attribute("axis") : nullptr;
   if (concat == nullptr || !lower::onnx::is_default_domain(concat->domain) || concat->op_type != "Concat" ||
       concat->inputs.size() != 4 || axis == nullptr || axis->type != lower::onnx::AttributeType::Int ||
       (axis->i != 1 && axis->i != -3))
-    return refuse("conv_cat : un Concat de quatre tenseurs sur l'axe des canaux est attendu");
+    return refuse("conv_cat: a Concat of four tensors on the channel axis is expected");
   const std::array<std::string, 4> expected_order{
       "/conv_1/conv_1.1/eval_conv/Conv_output_0", std::format("/block_{}/Mul_output_0", block_count),
       "/block_1/Mul_output_0", std::format("/block_{}/act1/Relu_output_0", block_count)};
@@ -292,8 +292,8 @@ std::expected<const lower::onnx::Node*, Refusal> check_concat(const lower::onnx:
     const std::string got = through_identity(producer, concat->inputs[i]);
     if (got != expected_order[i])
       return refuse(
-          std::format("Concat de conv_cat : entrée {} « {} », « {} » attendue (ordre des tranches des "
-                      "noyaux)",
+          std::format("conv_cat Concat: input {} \"{}\", \"{}\" expected (order of the "
+                      "kernels)",
                       i, got, expected_order[i]));
   }
   return &*cat_conv;
@@ -312,19 +312,19 @@ std::expected<void, Refusal> check_graph(const lower::onnx::Graph& graph, const 
   const auto depth_to_space = std::ranges::find(graph.nodes, "DepthToSpace", &lower::onnx::Node::op_type);
   if (depth_to_space == graph.nodes.end() || depth_to_space->inputs.size() != 1 ||
       depth_to_space->outputs.size() != 1 || !lower::onnx::is_default_domain(depth_to_space->domain))
-    return refuse("DepthToSpace absent du graphe");
+    return refuse("DepthToSpace missing from the graph");
   const auto* pixel = producer_of(producer, through_identity(producer, depth_to_space->inputs[0]));
   if (pixel == nullptr || !compatible_conv(*pixel, 3) || pixel->inputs[1] != "to_pixel.eval_conv.weight" ||
       pixel->inputs[2] != "to_pixel.eval_conv.bias" ||
       through_identity(producer, pixel->inputs[0]) != (*cat_conv)->outputs[0])
-    return refuse("to_pixel : convolution de conv_cat vers DepthToSpace attendue");
+    return refuse("to_pixel: convolution from conv_cat to DepthToSpace expected");
   const lower::onnx::Attribute* block_size = depth_to_space->attribute("blocksize");
   const lower::onnx::Attribute* mode = depth_to_space->attribute("mode");
   if (block_size == nullptr || block_size->i != 4 || mode == nullptr || mode->s != "CRD")
-    return refuse("DepthToSpace : blocksize 4 en mode CRD attendu");
+    return refuse("DepthToSpace: blocksize 4 in CRD mode expected");
   if (!exact_output(producer, init, graph.inputs.front().name, graph.outputs.front().name,
                     depth_to_space->outputs.front()))
-    return refuse("sortie SPAN : une découpe spatiale à deux fois la taille d'entrée est attendue");
+    return refuse("SPAN output: a spatial crop at twice the input size is expected");
   return {};
 }
 
@@ -341,7 +341,7 @@ std::expected<int, Refusal> count_blocks(const lower::onnx::Graph& graph) {
   const int block_count = static_cast<int>(blocks.size());
   if (std::clamp(block_count, kMinBlocks, kBlocks) != block_count || *blocks.begin() != 1 ||
       *blocks.rbegin() != block_count)
-    return refuse(std::format("{} blocs, {} à {} attendus (depuis 1)", block_count, kMinBlocks, kBlocks));
+    return refuse(std::format("{} blocks, {} to {} expected (from 1)", block_count, kMinBlocks, kBlocks));
   return block_count;
 }
 
@@ -350,7 +350,7 @@ std::expected<int, Refusal> count_blocks(const lower::onnx::Graph& graph) {
 std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& model) {
   const lower::onnx::Graph& graph = model.graph;
   if (graph.inputs.size() != 1 || graph.outputs.size() != 1)
-    return refuse("un SPAN a une entrée et une sortie");
+    return refuse("a SPAN has one input and one output");
   Initializers init;
   for (const Tensor& tensor : graph.initializers) init[tensor.name] = &tensor;
 
@@ -360,12 +360,12 @@ std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& mode
   };
   const Tensor* first = find("conv_1.1.eval_conv.weight");
   if (first == nullptr)
-    return refuse("pas un SPAN AnimeJaNai « unshuffle » (conv_1.1.eval_conv.weight absent)");
+    return refuse("not an AnimeJaNai \"unshuffle\" SPAN (conv_1.1.eval_conv.weight missing)");
   // 64 channels (b8f64) or 48 (b5f48, stored in 64 with zeros).
   const std::int64_t channels = first->dims.size() == 4 ? first->dims[0] : 0;
   if ((channels != kChannels && channels != 48) ||
       first->dims != std::vector<std::int64_t>{channels, kUnshuffled, 3, 3})
-    return refuse(std::format("conv_1 de forme {} : seuls les SPAN à 48 ou {} canaux sont pris",
+    return refuse(std::format("conv_1 of shape {}: only SPANs with 48 or {} channels are taken",
                               shape_text(first->dims), kChannels));
   auto count = count_blocks(graph);
   if (!count) return std::unexpected(std::move(count.error()));
@@ -378,10 +378,10 @@ std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& mode
                         std::size_t groups = 1) -> std::expected<void, Refusal> {
     const Tensor* w = find(weight);
     const Tensor* b = find(bias);
-    if (w == nullptr) return refuse(std::format("{} : absent, {} attendu", weight, shape_text(shape)));
+    if (w == nullptr) return refuse(std::format("{}: missing, {} expected", weight, shape_text(shape)));
     if (auto ok = check_weight(*w, weight, shape); !ok) return ok;
     if (b == nullptr || b->floats.size() != static_cast<std::size_t>(shape[0]))
-      return refuse(std::format("{} : biais absent ou de mauvaise taille", bias));
+      return refuse(std::format("{}: bias missing or of the wrong size", bias));
     out.weights = three_by_three ? krsc_padded(*w, out_to, in_to)
                                  : flat_padded(*w, static_cast<std::size_t>(out_to),
                                                static_cast<std::size_t>(in_to), groups);
@@ -433,7 +433,7 @@ std::expected<Package, Refusal> package_from_onnx_file(const std::filesystem::pa
     const bool truncated = bytes.error().kind == core::BinaryReadError::Kind::Truncated;
     return std::unexpected(
         Refusal{RefusalCode::FileUnreadable,
-                (truncated ? "modèle SPAN tronqué : " : "modèle SPAN illisible : ") + core::to_utf8(path)});
+                (truncated ? "SPAN model truncated: " : "SPAN model unreadable: ") + core::to_utf8(path)});
   }
   auto model = lower::onnx::read_onnx(*bytes);
   if (!model) return std::unexpected(std::move(model.error()));

@@ -153,7 +153,7 @@ class GmfssPairEngine final : public Engine {
   void* metric_in_ = nullptr;  // the MetricNet's input, 14 FP16 planes
   // The pair, GMFlow included, in one graph per address set and GMFlow state.
   static constexpr std::size_t kMaxGraphs = 64;
-  FusedGraphs graphs_{kMaxGraphs, "GMFSS paire"};
+  FusedGraphs graphs_{kMaxGraphs, "GMFSS pair"};
 
  public:
   std::string take_notice() { return graphs_.take_notice(); }

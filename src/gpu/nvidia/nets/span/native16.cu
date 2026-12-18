@@ -91,7 +91,7 @@ class NativeBody final : public SpanFp8Body {
       if (result == cudaSuccess) return true;
       static_cast<void>(cudaGetLastError());
       status = result == cudaErrorMemoryAllocation ? SpanFp8Status::OutOfMemory : SpanFp8Status::Failed;
-      error = std::string("poids du SPAN FP16 natif : ") + cudaGetErrorString(result);
+      error = std::string("native FP16 SPAN weights: ") + cudaGetErrorString(result);
       return false;
     };
     const auto put = [&](Conv& to, const SpanFp8ConvView& view, int cout, int taps, int cin) {
@@ -136,7 +136,7 @@ class NativeBody final : public SpanFp8Body {
 
   bool launch_body(cudaStream_t stream, const void* input, std::string& error) override {
     if (!bound_) {
-      error = "zone de travail absente";
+      error = "work area missing";
       return false;
     }
     static_cast<void>(cudaGetLastError());
@@ -152,11 +152,11 @@ class NativeBody final : public SpanFp8Body {
 
   bool launch_tail(cudaStream_t stream, void* output, const SpanFp8Ring& ring, std::string& error) override {
     if (!bound_) {
-      error = "zone de travail absente";
+      error = "work area missing";
       return false;
     }
     if (output == nullptr && ring.surface.object == 0) {
-      error = "ni sortie ni surface";
+      error = "neither output nor surface";
       return false;
     }
     sn::Params p = params(pixel_, static_cast<__half*>(output));
@@ -218,7 +218,7 @@ class NativeBody final : public SpanFp8Body {
   bool shift_output(cudaStream_t stream, const void* from, void* to, int dx, int dy,
                     std::string& error) override {
     if (from == nullptr || to == nullptr || from == to) {
-      error = "décalage de la sortie : tampons absents ou confondus";
+      error = "output offset: buffers missing or mixed up";
       return false;
     }
     const int oh = 4 * fh_, ow = 4 * fw_;
@@ -226,7 +226,7 @@ class NativeBody final : public SpanFp8Body {
     shift_planes<<<dim3((static_cast<unsigned>(ow) + kLine - 1) / kLine, static_cast<unsigned>(oh)), kLine, 0,
                    stream>>>(static_cast<const __half*>(from), static_cast<__half*>(to), oh, ow, dx, dy);
     if (!failed(error)) return true;
-    error = "décalage de la sortie : " + error;
+    error = "output offset: " + error;
     return false;
   }
 
@@ -512,7 +512,7 @@ class NativeBody final : public SpanFp8Body {
   static bool failed(std::string& error) {
     const cudaError_t result = cudaGetLastError();
     if (result == cudaSuccess) return false;
-    error = std::string("lancement des noyaux FP16 natifs : ") + cudaGetErrorString(result);
+    error = std::string("launch of the native FP16 kernels: ") + cudaGetErrorString(result);
     return true;
   }
 

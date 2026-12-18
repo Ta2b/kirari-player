@@ -29,11 +29,11 @@ VkMemoryPropertyFlags preferred_flags(MemoryUse use) {
 const char* use_name(MemoryUse use) {
   switch (use) {
     case MemoryUse::Device:
-      return "appareil";
+      return "device";
     case MemoryUse::Upload:
-      return "envoi";
+      return "upload";
     case MemoryUse::Readback:
-      return "lecture";
+      return "readback";
   }
   return "?";
 }
@@ -162,9 +162,8 @@ MemoryAllocator::MemoryAllocator(const VkContext& context, MemoryLimits limits)
 std::expected<std::unique_ptr<MemoryAllocator>, Refusal> MemoryAllocator::create(const VkContext& context,
                                                                                  MemoryLimits limits) {
   if (limits.block_size == 0 || limits.budget < limits.block_size) {
-    return refuse(
-        RefusalCode::FieldOutOfRange,
-        std::format("allocateur : bloc de {} o pour un budget de {} o", limits.block_size, limits.budget));
+    return refuse(RefusalCode::FieldOutOfRange, std::format("allocator: block of {} B for a budget of {} B",
+                                                            limits.block_size, limits.budget));
   }
   return std::unique_ptr<MemoryAllocator>(new MemoryAllocator(context, limits));
 }
@@ -206,7 +205,7 @@ std::expected<MemoryAllocator::Block*, Refusal> MemoryAllocator::new_block(std::
   if (size > limits_.budget - reserved_ && !context_.stalled()) evict_spares(size);
   if (size > limits_.budget - reserved_) {
     return refuse(RefusalCode::GpuMemoryExhausted,
-                  std::format("budget mémoire de {} o atteint : {} o réservés, bloc de {} o demandé",
+                  std::format("memory budget of {} B reached: {} B reserved, block of {} B requested",
                               limits_.budget, reserved_, size));
   }
   const VkMemoryAllocateInfo info{
@@ -261,11 +260,11 @@ bool MemoryAllocator::carve(Block& block, VkDeviceSize size, VkDeviceSize alignm
 
 std::expected<Allocation, Refusal> MemoryAllocator::allocate(const VkMemoryRequirements& requirements,
                                                              MemoryUse use, Tiling tiling) {
-  if (requirements.size == 0) return refuse(RefusalCode::FieldOutOfRange, "allocation de 0 o");
+  if (requirements.size == 0) return refuse(RefusalCode::FieldOutOfRange, "allocation of 0 B");
   const std::vector<std::uint32_t> types = memory_candidates(properties_, requirements.memoryTypeBits, use);
   if (types.empty()) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("aucun type de mémoire pour l'usage {} (types permis {:#x})", use_name(use),
+                  std::format("no memory type for usage {} (allowed types {:#x})", use_name(use),
                               requirements.memoryTypeBits));
   }
 

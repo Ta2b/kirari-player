@@ -20,7 +20,7 @@ Done check_dimensions(kernels::Format format, std::uint32_t width, std::uint32_t
                       std::string_view what) {
   if (!known(format)) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : format {} inconnu", what, static_cast<int>(format)));
+                  std::format("{}: unknown format {}", what, static_cast<int>(format)));
   }
   const auto w = static_cast<int>(std::min(width, static_cast<std::uint32_t>(kernels::kMaxDimension) + 1U));
   const auto h = static_cast<int>(std::min(height, static_cast<std::uint32_t>(kernels::kMaxDimension) + 1U));
@@ -29,8 +29,8 @@ Done check_dimensions(kernels::Format format, std::uint32_t width, std::uint32_t
                                 : kernels::valid_plane_dimension(w) && kernels::valid_plane_dimension(h);
   if (!valid) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : {}x{} hors de [{}, {}]{}", what, width, height, subsampled ? 2 : 1,
-                              kernels::kMaxDimension, subsampled ? ", pair en 4:2:0" : ""));
+                  std::format("{}: {}x{} outside [{}, {}]{}", what, width, height, subsampled ? 2 : 1,
+                              kernels::kMaxDimension, subsampled ? ", even in 4:2:0" : ""));
   }
   return {};
 }
@@ -40,18 +40,18 @@ Done check_plane(const PlaneLayout& plane, std::uint32_t row_bytes, std::uint32_
                  VkDeviceSize view_size, std::string_view what, std::string_view name) {
   if (plane.offset % 4 != 0 || plane.pitch % 4 != 0) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : plan {} à l'offset {}, pas {} : multiples de 4 attendus", what, name,
+                  std::format("{}: plane {} at offset {}, pitch {}: multiples of 4 expected", what, name,
                               plane.offset, plane.pitch));
   }
   if (plane.pitch < row_bytes) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : plan {} au pas {} pour des lignes de {} o",
-                                                          what, name, plane.pitch, row_bytes));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: plane {} at pitch {} for lines of {} B", what,
+                                                          name, plane.pitch, row_bytes));
   }
   const VkDeviceSize end =
       VkDeviceSize{plane.offset} + VkDeviceSize{plane.pitch} * (rows - 1U) + align4(row_bytes);
   if (end > view_size) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : plan {} jusqu'à l'octet {}, vue de {} o", what, name, end, view_size));
+                  std::format("{}: plane {} up to byte {}, view of {} B", what, name, end, view_size));
   }
   return {};
 }
@@ -68,7 +68,7 @@ std::uint32_t chroma_height(kernels::Format format, std::uint32_t height) {
 
 std::expected<YuvLayout, Refusal> tight_layout(kernels::Format format, std::uint32_t width,
                                                std::uint32_t height) {
-  if (auto ok = check_dimensions(format, width, height, "disposition YUV"); !ok)
+  if (auto ok = check_dimensions(format, width, height, "YUV layout"); !ok)
     return std::unexpected(ok.error());
   const kernels::FormatInfo info = kernels::info(format);
   const auto bytes = static_cast<std::uint32_t>(info.bytes);
@@ -94,7 +94,7 @@ Done check_yuv(const YuvView& view, std::string_view what) {
   if (auto ok = check_dimensions(view.format, view.width, view.height, what); !ok) return ok;
   if (view.buffer.buffer == VK_NULL_HANDLE || view.buffer.size == 0 || view.buffer.size >= kWordAddressable) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : vue de {} o, de 1 o à 4 Gio attendue", what, view.buffer.size));
+                  std::format("{}: view of {} B, from 1 B to 4 GiB expected", what, view.buffer.size));
   }
   const kernels::FormatInfo info = kernels::info(view.format);
   const auto bytes = static_cast<std::uint32_t>(info.bytes);
@@ -112,11 +112,11 @@ Done check_planes(const YuvPlanes& planes, std::string_view what) {
   if (auto ok = check_dimensions(planes.format, planes.width, planes.height, what); !ok) return ok;
   if (!kernels::info(planes.format).interleaved) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : plans d'une image {}, NV12, P010 ou P016 attendue", what,
+                  std::format("{}: planes of a {} frame, NV12, P010 or P016 expected", what,
                               static_cast<int>(planes.format)));
   }
   if (planes.views[0] == VK_NULL_HANDLE || planes.views[1] == VK_NULL_HANDLE) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : vue de plan absente", what));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: plane view missing", what));
   }
   return {};
 }
@@ -125,25 +125,25 @@ Done check_tensor(const TensorView& tensor, std::uint32_t planes, const Features
                   std::string_view what) {
   if (tensor.planes != planes) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : {} plans, {} attendus", what, tensor.planes, planes));
+                  std::format("{}: {} planes, {} expected", what, tensor.planes, planes));
   }
   const auto limit = static_cast<std::uint32_t>(kernels::kMaxDimension);
   if (tensor.width == 0 || tensor.height == 0 || tensor.width > limit || tensor.height > limit) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : {}x{} hors de [1, {}]", what, tensor.width, tensor.height, limit));
+                  std::format("{}: {}x{} outside [1, {}]", what, tensor.width, tensor.height, limit));
   }
   if (tensor.precision != Precision::F32 && tensor.precision != Precision::F16) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : précision inconnue", what));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: unknown precision", what));
   }
   if (tensor.precision == Precision::F16 && !enabled.storage_buffer_16bit) {
     return refuse(RefusalCode::FeatureUnavailable,
-                  std::format("{} : tenseur float16 sans storageBuffer16BitAccess", what));
+                  std::format("{}: float16 tensor without storageBuffer16BitAccess", what));
   }
   const VkDeviceSize needed = tensor_bytes(tensor.width, tensor.height, tensor.planes, tensor.precision);
   if (tensor.buffer.buffer == VK_NULL_HANDLE || tensor.buffer.size < needed ||
       tensor.buffer.size >= kWordAddressable) {
     return refuse(RefusalCode::InputMismatch,
-                  std::format("{} : vue de {} o pour un tenseur de {} o", what, tensor.buffer.size, needed));
+                  std::format("{}: view of {} B for a tensor of {} B", what, tensor.buffer.size, needed));
   }
   return {};
 }
@@ -151,7 +151,7 @@ Done check_tensor(const TensorView& tensor, std::uint32_t planes, const Features
 Done check_same_size(std::uint32_t w0, std::uint32_t h0, std::uint32_t w1, std::uint32_t h1,
                      std::string_view what) {
   if (w0 != w1 || h0 != h1) {
-    return refuse(RefusalCode::InputMismatch, std::format("{} : {}x{} contre {}x{}", what, w0, h0, w1, h1));
+    return refuse(RefusalCode::InputMismatch, std::format("{}: {}x{} against {}x{}", what, w0, h0, w1, h1));
   }
   return {};
 }

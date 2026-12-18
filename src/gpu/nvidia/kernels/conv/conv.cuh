@@ -529,9 +529,9 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
 // registers.
 template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Ahead = false, bool Batch = false>
 __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
-  static_assert(Kc % 16 == 0 && CT % 16 == 0, "canaux par 16");
-  static_assert(I != In::kImage || Kc == 16, "l'image tient en une tranche de 16 canaux");
-  static_assert(O != Out::kPlanes4 || CT == 16, "la transposée de l'encodeur : 16 canaux");
+  static_assert(Kc % 16 == 0 && CT % 16 == 0, "channels by 16");
+  static_assert(I != In::kImage || Kc == 16, "the frame fits in one slice of 16 channels");
+  static_assert(O != Out::kPlanes4 || CT == 16, "the encoder's transposed one: 16 channels");
   extern __shared__ __align__(16) unsigned char smem_raw[];
   auto* s = reinterpret_cast<__half*>(smem_raw);
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;

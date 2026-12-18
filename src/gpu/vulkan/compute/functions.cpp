@@ -17,7 +17,7 @@ bool assign(Pfn& slot, PFN_vkVoidFunction address) {
 }
 
 std::unexpected<Refusal> missing(std::string_view name) {
-  return refuse(RefusalCode::LibraryUnavailable, std::format("fonction Vulkan {} absente", name));
+  return refuse(RefusalCode::LibraryUnavailable, std::format("Vulkan function {} missing", name));
 }
 
 }  // namespace

@@ -30,7 +30,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
     if (!sha) return std::unexpected(std::move(sha.error()));
     if (i < manifest.digests.size() && *sha != manifest.digests[i])
       return refuse(RefusalCode::ModelUnreadable,
-                    std::format("TemporalFix natif : {} a changé", manifest.pieces[i]));
+                    std::format("native TemporalFix: {} changed", manifest.pieces[i]));
     auto bytes = onnx::read_onnx_bytes(onnx);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
     int in = kernels::kTfixImage;
@@ -81,10 +81,10 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
   const Shape expected{.dims = {1, kernels::kTfixImage, h * scale, w * scale}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected)) {
     return refuse(RefusalCode::ShapeInvalid,
-                  std::format("TemporalFix fusionné : forme fixe 1×3×{}×{} attendue, demandée {}", h * scale,
+                  std::format("fused TemporalFix: fixed shape 1×3×{}×{} expected, requested {}", h * scale,
                               w * scale, shape_text(shapes)));
   }
-  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "TemporalFix fusionné annulé");
+  if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "fused TemporalFix cancelled");
   // The weights are read back from the manifest at load time.
   const bool window = manifest->role == onnx::TfixRole::Window;
   const TfixFusedKey key{.window = window,
@@ -98,9 +98,9 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(const Artifact& artifact) {
   const std::optional<TfixFusedKey> key = tfix_fused_artifact_key_parse(artifact.cache_key);
-  if (!key) return refuse(RefusalCode::GraphInvalid, "TemporalFix fusionné : clé d'artefact illisible");
+  if (!key) return refuse(RefusalCode::GraphInvalid, "fused TemporalFix: unreadable artifact key");
   if (key->engines.size() != 1 || key->engines[0] != kTfixCudaTag)
-    return refuse(RefusalCode::FormatUnsupported, "TemporalFix fusionné : artefact d'un moteur retiré");
+    return refuse(RefusalCode::FormatUnsupported, "fused TemporalFix: artifact of a retired engine");
   auto manifest = onnx::load_tfix_manifest(artifact.path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   auto parts = native_pieces(artifact.path, *manifest);
@@ -109,14 +109,13 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
     auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena());
     if (!engine) return std::unexpected(std::move(engine.error()));
     log(BackendLogLevel::Info,
-        std::format("TemporalFix CUDA direct : encodeur {}×{}", key->width, key->height));
+        std::format("direct CUDA TemporalFix: encoder {}×{}", key->width, key->height));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
   auto engine = TfixWindowEngine::load_direct(*key, *parts, arena());
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info,
-      std::format("TemporalFix CUDA direct : fenêtre {}×{}{}{}", key->width, key->height,
-                  key->half ? ", demi-taille" : "", (*engine)->layout_note()));
+  log(BackendLogLevel::Info, std::format("direct CUDA TemporalFix: window {}×{}{}{}", key->width, key->height,
+                                         key->half ? ", half size" : "", (*engine)->layout_note()));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 
@@ -127,7 +126,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
   auto* window = dynamic_cast<TfixWindowEngine*>(&engine);
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
-  GpuTiming& timing = stage_named("TemporalFix fusionné {} {}×{}", window != nullptr ? "fenêtre" : "encodeur",
+  GpuTiming& timing = stage_named("fused TemporalFix {} {}×{}", window != nullptr ? "window" : "encoder",
                                   shape.dims[3], shape.dims[2]);
   role(Role::Upscale).begin(stream_);
   timing.begin(stream_);
@@ -141,7 +140,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std
   role(Role::Upscale).end(stream_);
   if (window != nullptr) {
     if (std::string notice = window->take_notice(); !notice.empty())
-      log(BackendLogLevel::Warn, std::format("TemporalFix fusionné : {}", notice));
+      log(BackendLogLevel::Warn, std::format("fused TemporalFix: {}", notice));
   }
   return queued;
 }

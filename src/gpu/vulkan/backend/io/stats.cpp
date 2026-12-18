@@ -31,19 +31,19 @@ std::optional<KernelOps::DeviceMemory> VulkanKernelOps::device_memory() {
 // The source's debanding before SPAN (gpu/kernel_ops.h): like the CUDA backend, the screen no longer debands
 // the upscaled image at each presentation.
 std::expected<void, Refusal> VulkanKernelOps::deband(const Tensor& rgb) {
-  auto view = detail::tensor_view(rgb, 3, "débandage : image");
+  auto view = detail::tensor_view(rgb, 3, "deband: frame");
   if (!view) return std::unexpected(view.error());
   OpKey key;
   key.add(OpCode::Deband);
   detail::add_view(key, *view);
   auto rec = recording(key, [&](Recorder& r) { return runner_.deband(r, *view); });
   if (!rec) return std::unexpected(rec.error());
-  return submit("débandage", **rec);
+  return submit("deband", **rec);
 }
 
 std::expected<std::uint64_t, Refusal> VulkanKernelOps::frame_stats_start(const Tensor& rgb,
                                                                          kernels::FrameTransfer transfer) {
-  auto view = detail::tensor_view(rgb, 3, "frame_stats_start : image");
+  auto view = detail::tensor_view(rgb, 3, "frame_stats_start: frame");
   if (!view) return std::unexpected(view.error());
   const std::uint64_t ticket = stats_tickets_ + 1;
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
@@ -56,7 +56,7 @@ std::expected<std::uint64_t, Refusal> VulkanKernelOps::frame_stats_start(const T
   key.add(static_cast<std::uint64_t>(transfer)).add(detail::handle_bits(counts.buffer));
   auto rec = recording(key, [&](Recorder& r) { return runner_.frame_stats(r, *view, transfer, counts); });
   if (!rec) return std::unexpected(rec.error());
-  if (auto ok = submit("analyse de l'image", **rec); !ok) return std::unexpected(ok.error());
+  if (auto ok = submit("frame analysis", **rec); !ok) return std::unexpected(ok.error());
   if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());  // like scores_start
   stats_tickets_ = ticket;
   slot.ticket = ticket;
@@ -68,8 +68,7 @@ std::expected<std::optional<kernels::FrameStats>, Refusal> VulkanKernelOps::fram
     std::uint64_t ticket) {
   StatsRead& slot = stats_reads_[ticket % stats_reads_.size()];
   if (ticket == 0 || slot.ticket != ticket || !slot.counts) {
-    return refuse_stats(RefusalCode::SequenceOrder,
-                        std::format("frame_stats_take : ticket {} périmé", ticket));
+    return refuse_stats(RefusalCode::SequenceOrder, std::format("frame_stats_take: ticket {} stale", ticket));
   }
   // Never a wait: the grade takes an image's analysis as soon as it is finished.
   const auto completed = queue_.completed();

@@ -303,7 +303,7 @@ const char* sums_name(ConvSums sums) {
     case ConvSums::kF16:
       return "f16";
     case ConvSums::kMixed:
-      return "mixtes";
+      return "mixed";
     case ConvSums::kF32:
       return "f32";
   }
