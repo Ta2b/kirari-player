@@ -1,4 +1,4 @@
-// Libellés et ordre des pistes que la barre de lecture propose.
+// Labels and order of the tracks the playback bar offers.
 #include "app/play/session/tracks.h"
 
 #include <vector>
@@ -29,8 +29,8 @@ TEST_CASE("Les langues du conteneur ont leur nom, en anglais par défaut", "[app
   CHECK(language_name("ES") == "Spanish");
   CHECK(language_name("und").empty());
   CHECK(language_name("").empty());
-  CHECK(language_name("tlh") == "tlh");  // inconnue : telle quelle
-  // Toutes les formes ISO 639 d'une langue : une seule ligne de la table.
+  CHECK(language_name("tlh") == "tlh");  // unknown: as is
+  // All the ISO 639 forms of a language: a single table row.
   CHECK(language_name("uk") == "Ukrainian");
   CHECK(language_name("ukr") == "Ukrainian");
   CHECK(language_name("zho") == "Chinese");
@@ -61,7 +61,7 @@ TEST_CASE("Le libellé d'une piste dit sa langue et son titre", "[app][tracks]")
   CHECK(track_label(track(3, TrackKind::Subtitle, "ass", "", "Signs")) == "Signs");
   CHECK(track_label(track(4, TrackKind::Subtitle, "subrip", "eng", "")) == "English (SRT)");
   CHECK(track_label(track(5, TrackKind::Audio, "flac", "", "")) == "Track 5");
-  CHECK(track_label(track(6, TrackKind::Audio, "aac", "fre", "French 5.1")) == "French 5.1");  // pas répété
+  CHECK(track_label(track(6, TrackKind::Audio, "aac", "fre", "French 5.1")) == "French 5.1");  // not repeated
   auto forced = track(7, TrackKind::Subtitle, "ass", "fre", "");
   forced.forced = true;
   CHECK(track_label(forced) == "French · forced");
@@ -94,7 +94,7 @@ TEST_CASE("Les noms de langue et les libellés suivent la langue de l'interface"
   CHECK(language_name("jpn") == "Japanese");
 }
 
-// B29-11 : l'épisode 1 joué en audio japonais, sous-titres « Signs » ; l'épisode 2 n'a pas les mêmes numéros.
+// Episode 1 played with Japanese audio, "Signs" subtitles; episode 2 does not have the same numbers.
 TEST_CASE("Une piste choisie à la main se retrouve dans la vidéo suivante par sa langue", "[app][tracks]") {
   using media::TrackKind;
   const std::vector<media::TrackInfo> next{
@@ -106,19 +106,20 @@ TEST_CASE("Une piste choisie à la main se retrouve dans la vidéo suivante par 
   };
   const auto audio = track_like(track(7, TrackKind::Audio, "flac", "jpn", "Japanese 2.0"));
   REQUIRE(audio);
-  CHECK(matching_track(next, TrackKind::Audio, *audio, 1) == 2);  // le préréglage disait VF
+  CHECK(matching_track(next, TrackKind::Audio, *audio, 1) == 2);  // the preset said VF (French dub)
 
   const auto signs = track_like(track(9, TrackKind::Subtitle, "ass", "fre", "Signs"));
   REQUIRE(signs);
-  CHECK(matching_track(next, TrackKind::Subtitle, *signs, 3) == 4);  // même titre d'abord
+  CHECK(matching_track(next, TrackKind::Subtitle, *signs, 3) == 4);  // same title first
   const TrackLike french{.language = "fre", .title = "Autre"};
-  CHECK(matching_track(next, TrackKind::Subtitle, french, 4) == 4);  // le choix des préréglages s'il convient
-  CHECK(matching_track(next, TrackKind::Subtitle, french, 5) == 3);  // sinon la première de la langue
+  CHECK(matching_track(next, TrackKind::Subtitle, french, 4) == 4);  // the presets' choice if it fits
+  CHECK(matching_track(next, TrackKind::Subtitle, french, 5) == 3);  // otherwise the first one of the
+                                                                     // language
   const TrackLike german{.language = "ger", .title = ""};
-  CHECK_FALSE(matching_track(next, TrackKind::Subtitle, german, 3));  // aucune : les préréglages décident
-  CHECK_FALSE(matching_track(next, TrackKind::Audio, french, std::nullopt) == 3);  // jamais d'un autre type
+  CHECK_FALSE(matching_track(next, TrackKind::Subtitle, german, 3));               // none: the presets decide
+  CHECK_FALSE(matching_track(next, TrackKind::Audio, french, std::nullopt) == 3);  // never of another type
 
-  // C14-04 : pistes « und » dont seul le titre nomme la langue, comme le lit le choix automatique.
+  // "und" tracks whose title alone names the language, as the automatic choice reads it.
   const std::vector<media::TrackInfo> untagged{
       track(1, TrackKind::Audio, "aac", "und", "Japonais"),
       track(2, TrackKind::Audio, "aac", "und", "Français"),
@@ -127,7 +128,8 @@ TEST_CASE("Une piste choisie à la main se retrouve dans la vidéo suivante par 
   REQUIRE(french_by_title);
   CHECK(matching_track(untagged, TrackKind::Audio, *french_by_title, std::nullopt) == 2);
 
-  CHECK_FALSE(track_like(track(2, TrackKind::Audio, "aac", "", "Stereo")));  // sans langue : rien à retrouver
+  CHECK_FALSE(track_like(track(2, TrackKind::Audio, "aac", "", "Stereo")));  // without a language: nothing to
+                                                                             // find again
   CHECK_FALSE(track_like(track(2, TrackKind::Audio, "aac", "und", "")));
 }
 

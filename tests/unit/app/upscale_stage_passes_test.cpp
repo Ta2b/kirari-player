@@ -1,7 +1,6 @@
-// L'étage gpu, ce qu'il paie et ce qu'il écrit dans deux cas du Rapide (audit 09) : RIFE mouvement sans
-// « garder les poses » à un seul instant hors du milieu (B09-01), et DistilDRBA dont la sortie chargée
-// d'écrire b passe en retard pendant qu'elle attend un slot (B09-03) ; et la première paire d'un plan avec
-// les poses, qui attend sa propre mesure (C09-04).
+// The gpu stage, what it pays and what it writes in two Fast cases: motion RIFE without "keep poses" at a
+// single instant outside the middle, and DistilDRBA whose output in charge of writing b becomes late while it
+// waits for a slot; and the first pair of a shot with poses, which waits for its own measurement.
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -21,7 +20,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-// Une horloge que le test déplace pendant que le thread gpu la lit (comme late_fate_stage_test.cpp).
+// A clock the test moves while the gpu thread reads it (like late_fate_stage_test.cpp).
 struct JumpClock final : MasterClock {
   mutable std::mutex mutex;
   ClockSnapshot value;
@@ -47,36 +46,35 @@ TEST_CASE(
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   rig.start(std::move(s));
-  rig.feed(1, 5);  // quatre paires : t = 2/3, puis 1/3 et la source, deux fois
+  rig.feed(1, 5);  // four pairs: t = 2/3, then 1/3 and the source, twice
   REQUIRE(rig.collect(7));
   rig.stage.reset();
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2-3", "3", "3-4", "4-5", "5"});
   CHECK(rig.backend.count("warp_blend") == 4);
-  // Avant : 8 (la passe du milieu, que rien ne lisait, puis celle de l'instant).
+  // Before: 8 (the middle pass, which nothing read, then the instant's).
   CHECK(rig.backend.count("engine rife_motion") == 4);
 }
 
-// L'encodage gardé par le RIFE fusionné : l'étage annonce au moteur un autre instant des mêmes images
-// (next_times_only) et la paire qui suit (next_pair_follows), jamais à travers une coupe ou une paire
-// sautée.
+// The encoding kept by the fused RIFE: the stage tells the engine about another instant of the same frames
+// (next_times_only) and the following pair (next_pair_follows), never across a cut or a skipped pair.
 TEST_CASE("Étage gpu : RIFE ×3, l'encodage repris aux instants suivants et à la paire qui suit",
           "[app][stage]") {
-  const int lanes = GENERATE(1, 3);  // un ou deux tampons d'entrée à tour de rôle
+  const int lanes = GENERATE(1, 3);  // one or two input buffers in turn
   Rig rig;
   rig.backend.offer_lanes(lanes);
   rig.start(rig.setup(true, Factor{.num = 3, .den = 1}));
-  rig.feed(1, 4);  // trois paires, deux instants chacune
+  rig.feed(1, 4);  // three pairs, two instants each
   REQUIRE(rig.collect(10));
   rig.stage.reset();
   INFO(lanes << " voie(s)");
   CHECK(rig.backend.count("engine rife") == 6);
-  CHECK(rig.rife.times_only() == 3);  // le second instant de chaque paire
-  CHECK(rig.rife.follows() == 2);     // le premier instant de (2,3) et de (3,4)
+  CHECK(rig.rife.times_only() == 3);  // the second instant of each pair
+  CHECK(rig.rife.follows() == 2);     // the first instant of (2,3) and of (3,4)
 }
 
 TEST_CASE("Étage gpu : RIFE ×2, l'encodage de B repris pour A, oublié à la coupe", "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // coupe de scène : (3,4) sans passe
+  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut: (3,4) without a pass
   rig.start(rig.setup(true));
   rig.feed(1, 6);
   REQUIRE(rig.collect(10));
@@ -84,15 +82,14 @@ TEST_CASE("Étage gpu : RIFE ×2, l'encodage de B repris pour A, oublié à la c
   CHECK(shape_of(rig.sink.frames()) ==
         std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "4-5", "5", "5-6", "6"});
   CHECK(rig.backend.count("engine rife") == 4);
-  CHECK(rig.rife.times_only() == 0);  // un instant par paire
-  // (2,3) suit (1,2) et (5,6) suit (4,5) ; (4,5) ne suit rien, la passe d'avant était (2,3).
+  CHECK(rig.rife.times_only() == 0);  // one instant per pair
+  // (2,3) follows (1,2) and (5,6) follows (4,5); (4,5) follows nothing, the previous pass was (2,3).
   CHECK(rig.rife.follows() == 2);
 }
 
-// Rapide, sort des retards jugé (late_fate), deux images par paire : (2, 3) est un dessin tenu, l'instant t =
-// 1/2 de la paire (1, 2) doit écrire b. Il est jugé Write, attend le seul slot, puis passe en retard pendant
-// l'attente : Late. La source 2, encore à l'heure, doit alors s'écrire ; avant, elle sortait Same et 2
-// n'était jamais montrée.
+// Fast, fate of late frames judged (late_fate), two frames per pair: (2, 3) is a held drawing, instant t =
+// 1/2 of pair (1, 2) must write b. It is judged Write, waits for the only slot, then becomes late during the
+// wait: Late. Source 2, still on time, must then be written; before, it came out Same and 2 was never shown.
 TEST_CASE(
     "Étage gpu : DistilDRBA, b tenue passée en retard en attendant un slot, la source 2 s'écrit (B09-03)",
     "[app][stage]") {
@@ -101,7 +98,7 @@ TEST_CASE(
   clock.value =
       ClockSnapshot{.media_us = 0, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true};
   rig.live->set_free(true, 20'000, host_now_us());
-  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);  // (b, après) tenu
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);  // (b, after) held
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
@@ -110,12 +107,12 @@ TEST_CASE(
   s.clock = &clock;
   rig.start(std::move(s), &clock);
   rig.feed(1, 2);
-  REQUIRE(rig.collect(1, false));  // la source 1 tient le seul slot
-  rig.feed(3, 3);                  // la paire (1, 2) se prépare à l'heure, b attend le slot
-  // Les mesures de (2, 3) relues : la paire (1, 2) est décidée. Que l'horloge saute avant ou après le premier
-  // jugement de b, la source 2 doit s'écrire.
+  REQUIRE(rig.collect(1, false));  // source 1 holds the only slot
+  rig.feed(3, 3);                  // the pair (1, 2) is prepared on time, b waits for the slot
+  // The measurements of (2, 3) read back: the pair (1, 2) is decided. Whether the clock jumps before or after
+  // b's first judgement, source 2 must be written.
   REQUIRE(logged(rig, "scores_take"));
-  clock.jump(70'000);  // l'instant 1/2 (60 000) est passé, la source 2 (80 000) ne l'est pas
+  clock.jump(70'000);  // instant 1/2 (60,000) has passed, source 2 (80,000) has not
   rig.release_all();
   rig.feed(4, 5);
   (void)rig.collect(4, true, 1500ms);
@@ -127,8 +124,8 @@ TEST_CASE(
 
 TEST_CASE("Étage gpu : RIFE mouvement avec poses, la première paire d'un plan attend sa mesure (C09-04)",
           "[app][stage]") {
-  // Un plan qui commence en mouvement fort : sans paire d'avant pour décider, la première paire mesure le
-  // sien et a RIFE à chaque instant, au lieu du milieu extrapolé (contours doublés).
+  // A shot that starts with strong motion: without a previous pair to decide, the first pair measures its own
+  // and has RIFE at each instant, instead of the extrapolated middle (doubled outlines).
   Rig rig;
   rig.live->set_keep_poses(true);
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
@@ -139,8 +136,8 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, la première paire d'un plan 
   rig.feed(1, 3);
   REQUIRE(rig.collect(7));
   rig.stage.reset();
-  // (1,2) : le milieu, sa mesure attendue (forte), RIFE à 1/3 et 2/3. (2,3) décide sur le résultat déjà
-  // relu de (1,2) : de même, sans nouvelle mesure de (1,2).
+  // (1,2): the middle, its awaited measurement (strong), RIFE at 1/3 and 2/3. (2,3) decides on the already
+  // read result of (1,2): likewise, without a new measurement of (1,2).
   CHECK(rig.backend.count("engine rife_motion") == 3 + 3);
   CHECK(rig.backend.count("flow_max_start") == 2);
   CHECK(rig.backend.count("flow_max_take") == 1);
@@ -149,11 +146,12 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, la première paire d'un plan 
 
 TEST_CASE("Étage gpu : RIFE mouvement avec poses, le milieu d'une paire forte après un dessin tenu suit RIFE",
           "[app][stage]") {
-  // Dessin en deux qui bouge vite : (1,2) forte, (2,3) tenue, (3,4) forte. Les instants 1/4 et 3/4 de (3,4)
-  // sont RIFE à l'instant exact ; le milieu gardait les poses (b dès 1/2) et l'image à 3/4 reculait.
+  // A drawing on twos that moves fast: (1,2) strong, (2,3) held, (3,4) strong. Instants 1/4 and 3/4 of (3,4)
+  // are RIFE at the exact instant; the middle kept the poses (b from 1/2) and the frame at 3/4 went
+  // backwards.
   Rig rig;
   rig.live->set_keep_poses(true);
-  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);  // dessin tenu
+  rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);  // held drawing
   UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1});
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
@@ -165,8 +163,8 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, le milieu d'une paire forte a
   CHECK(rig.backend.count("warp_blend_poses") + rig.backend.count("warp_blend_poses_ring") == 0);
 }
 
-// Passes à l'arrivée (upscale_early.cpp) : une paire forte enfile toutes ses passes RIFE avant d'avoir un
-// slot pour sa première image.
+// Passes on arrival (upscale_early.cpp): a strong pair queues all its RIFE passes before having a slot for
+// its first frame.
 TEST_CASE("Étage gpu : RIFE mouvement fort, les passes de la paire enfilées avant son slot", "[app][stage]") {
   Rig rig;
   rig.live->set_keep_poses(false);
@@ -176,8 +174,8 @@ TEST_CASE("Étage gpu : RIFE mouvement fort, les passes de la paire enfilées av
   rig.start(std::move(s));
   rig.backend.motion_max(40.0F);
   rig.feed(1, 2);
-  REQUIRE(rig.collect(1, false));  // la source 1 tient le seul slot
-  // (1,2) : le milieu, sa mesure (forte), puis RIFE à 1/4 et 3/4, tout cela sans slot.
+  REQUIRE(rig.collect(1, false));  // source 1 holds the only slot
+  // (1,2): the middle, its measurement (strong), then RIFE at 1/4 and 3/4, all without a slot.
   REQUIRE(logged(rig, "engine rife_motion", 3));
   CHECK(rig.backend.count("warp_blend") == 0);
   rig.feed(3, 3);
@@ -185,7 +183,7 @@ TEST_CASE("Étage gpu : RIFE mouvement fort, les passes de la paire enfilées av
   rig.stage.reset();
   CHECK(shape_of(rig.sink.frames()) ==
         std::vector<std::string>{"1", "1-2", "1-2", "1-2", "2", "2-3", "2-3", "2-3", "3"});
-  // (2,3) suit une paire forte : RIFE d'emblée aux trois instants, sans milieu.
+  // (2,3) follows a strong pair: RIFE straight away at the three instants, without a middle.
   CHECK(rig.backend.count("engine rife_motion") == 3 + 3);
   CHECK(rig.backend.count("warp_blend") == 6);
 }

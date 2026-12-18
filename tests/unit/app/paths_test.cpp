@@ -1,5 +1,5 @@
-// Les emplacements du lecteur (paths.h) : deux racines, des noms fixes, un dossier aux caractères non ASCII
-// gardé tel quel. Les séparateurs sont ceux du système : le test tourne sur les trois.
+// The player's locations (paths.h): two roots, fixed names, a folder with non-ASCII characters kept as is.
+// The separators are the system's: the test runs on all three.
 #include "app/play/settings/paths.h"
 
 #include <filesystem>
@@ -18,7 +18,7 @@ TEST_CASE("Chemins : le dossier des données et celui des réglages", "[app][pat
   CHECK(paths::luts(p) == root / "luts");
   CHECK(paths::shader_cache(p) == root / "shaders.cache");
   CHECK(paths::shot_cache(p) == root / "plans");
-  // Sans --data-dir, les réglages vivent avec les données ; avec, dans le dossier donné.
+  // Without --data-dir, settings live with the data; with it, in the given folder.
   CHECK(paths::settings_dir(p) == root);
   p.settings = fs::path("ailleurs");
   CHECK(paths::settings_dir(p) == fs::path("ailleurs"));
@@ -35,7 +35,7 @@ TEST_CASE("Chemins : les caches qui se refont seuls ont leur dossier (A36-08)", 
   p.heavy = fs::path("local") / "kirari";
   p.cache = fs::path("cache") / "kirari";
   p.engines = p.cache / "engines";
-  CHECK(paths::data_root(p) == p.heavy);  // pas le parent des moteurs construits
+  CHECK(paths::data_root(p) == p.heavy);  // not the parent of the built engines
   CHECK(paths::luts(p) == p.heavy / "luts");
   CHECK(paths::cache_root(p) == p.cache);
   CHECK(paths::derived_models(p) == p.cache / "modeles");

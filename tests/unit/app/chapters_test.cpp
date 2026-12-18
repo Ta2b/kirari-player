@@ -1,4 +1,4 @@
-// Chapitres : chapitre courant, pas vers le suivant et le précédent, libellé du message bref.
+// Chapters: current chapter, step to the next and the previous, label of the short message.
 #include "app/play/session/chapters.h"
 
 #include <vector>
@@ -33,17 +33,17 @@ TEST_CASE("chapitres : suivant, puis rien après le dernier", "[app][chapters]")
   CHECK(chapter_step(kChapters, 90'000'000, 1) == 2U);
   CHECK_FALSE(chapter_step(kChapters, 1'400'000'000, 1));
   const std::vector<ChapterMark> late{{.start_us = 5'000'000, .title = "A"}};
-  CHECK(chapter_step(late, 0, 1) == 0U);  // avant le premier chapitre : le premier
+  CHECK(chapter_step(late, 0, 1) == 0U);  // before the first chapter: the first
   CHECK_FALSE(chapter_step({}, 0, 1));
 }
 
 TEST_CASE("chapitres : précédent revient au début du chapitre, puis au chapitre d'avant", "[app][chapters]") {
-  // Bien entré dans le chapitre : son début.
+  // Well into the chapter: its start.
   CHECK(chapter_step(kChapters, 120'000'000, -1) == 1U);
-  // Juste après son début : le chapitre d'avant.
+  // Just after its start: the previous chapter.
   CHECK(chapter_step(kChapters, 90'000'000 + kChapterRestartUs, -1) == 0U);
   CHECK(chapter_step(kChapters, 91'000'000, -1) == 0U);
-  // Dans le premier : toujours son début.
+  // In the first one: always its start.
   CHECK(chapter_step(kChapters, 1'000'000, -1) == 0U);
 }
 
@@ -63,19 +63,19 @@ TEST_CASE("chapitres : les génériques se reconnaissent à leur titre", "[app][
 
 TEST_CASE("chapitres : passer le générique mène au chapitre suivant ou à la fin", "[app][chapters]") {
   constexpr std::int64_t kDuration = 1'440'000'000;
-  CHECK(credits_skip_target(kChapters, 100'000'000, kDuration) == 180'000'000);  // dans « Opening »
-  CHECK(credits_skip_target(kChapters, 1'350'000'000, kDuration) == kDuration);  // « Ending » est le dernier
-  CHECK_FALSE(credits_skip_target(kChapters, 10'000'000, kDuration));            // « Avant-générique »
+  CHECK(credits_skip_target(kChapters, 100'000'000, kDuration) == 180'000'000);  // in "Opening"
+  CHECK(credits_skip_target(kChapters, 1'350'000'000, kDuration) == kDuration);  // "Ending" is the last
+  CHECK_FALSE(credits_skip_target(kChapters, 10'000'000, kDuration));            // "Avant-générique"
   CHECK_FALSE(credits_skip_target({}, 10'000'000, kDuration));
 }
 
 TEST_CASE("Les chapitres aux bords mènent à la fin et au début", "[app][chapters]") {
   constexpr std::int64_t kDuration = 1'440'000'000;
-  // « Suivant » au dernier chapitre : la fin de la vidéo, donc la fin d'épisode.
+  // "Next" at the last chapter: the end of the video, hence the end of the episode.
   CHECK(chapter_step_target(kChapters, 1'350'000'000, kDuration, 1) == kDuration);
-  CHECK_FALSE(chapter_step_target(kChapters, 1'350'000'000, 0, 1));  // durée inconnue
+  CHECK_FALSE(chapter_step_target(kChapters, 1'350'000'000, 0, 1));  // unknown duration
   CHECK(chapter_step_target(kChapters, 100'000'000, kDuration, 1) == 180'000'000);
-  // « Précédent » au premier chapitre : le début.
+  // "Previous" at the first chapter: the start.
   CHECK(chapter_step_target(kChapters, 1'000'000, kDuration, -1) == 0);
   CHECK(chapter_step_target(kChapters, 30'000'000, kDuration, -1) == 0);
   CHECK_FALSE(chapter_step_target({}, 30'000'000, kDuration, -1));
@@ -109,7 +109,8 @@ TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chap
   CHECK_FALSE(themes_missing_from(bare).any());
   CHECK(credits_skip_target(bare, 30'000'000, 1'440'000'000) == 110'000'000);
 
-  // Des chapitres sans générique : la plage les coupe, la suite reprend le titre du chapitre où elle tombe.
+  // Chapters without openings or endings: the range cuts them, the rest takes the title of the chapter it
+  // falls in.
   const std::vector<ChapterMark> parts{{.start_us = 0, .title = "Partie A"},
                                        {.start_us = 600'000'000, .title = "Partie B"}};
   CHECK(themes_missing_from(parts).opening);
@@ -119,7 +120,7 @@ TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chap
   CHECK(mixed[1].title == "Opening");
   CHECK(mixed[2].title == "Partie A");
   CHECK(mixed[3].title == "Partie B");
-  CHECK(with_themes(parts, EpisodeThemes{}).size() == parts.size());  // rien trouvé : rien ne change
+  CHECK(with_themes(parts, EpisodeThemes{}).size() == parts.size());  // nothing found: nothing changes
 }
 
 TEST_CASE("Un fichier qui marque l'ending seul garde la recherche de son opening", "[app][chapters]") {
@@ -130,7 +131,7 @@ TEST_CASE("Un fichier qui marque l'ending seul garde la recherche de son opening
   CHECK(missing.opening);
   CHECK_FALSE(missing.ending);
   CHECK(missing.any());
-  // Les chapitres du fichier priment : l'ending trouvé ne remplace pas le sien, l'opening s'ajoute.
+  // The file's chapters come first: the ending found does not replace its own, the opening is added.
   const EpisodeThemes found{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
                             .ending = ThemeRange{.start_us = 1'310'000'000, .end_us = 1'400'000'000}};
   const EpisodeThemes kept = keep_missing(found, missing);
@@ -138,5 +139,5 @@ TEST_CASE("Un fichier qui marque l'ending seul garde la recherche de son opening
   CHECK_FALSE(kept.ending);
   const std::vector<ChapterMark> both{{.start_us = 0, .title = "OP"},
                                       {.start_us = 1'300'000'000, .title = "ED"}};
-  CHECK_FALSE(themes_missing_from(both).any());  // les deux marqués : rien n'est cherché
+  CHECK_FALSE(themes_missing_from(both).any());  // both marked: nothing is searched
 }

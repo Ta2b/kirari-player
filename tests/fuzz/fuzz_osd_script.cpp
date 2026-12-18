@@ -1,7 +1,6 @@
-// Texte de l'OSD (noms de pistes, titres, chemins venus du fichier lu) dans un script ASS : les
-// octets, coupés en lignes sur les zéros, ne sortent jamais de leur ligne de dialogue (ni retour à
-// la ligne, ni accolade de balise, ni barre oblique d'échappement), et les lignes restent
-// séparées par autant de \N.
+// OSD text (track names, titles, paths from the file being played) in an ASS script: the bytes, split into
+// lines on zeros, never leave their dialogue line (no line break, no tag brace, no escaping backslash), and
+// the lines stay separated by as many \N.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -27,7 +26,7 @@ int kirari::fuzz::osd_script(const std::uint8_t* data, std::size_t size) {
   kirari::fuzz::require(at != std::string::npos, "une ligne de dialogue");
   kirari::fuzz::require(script.find(kDialogue, at + 1) == std::string::npos, "une seule ligne de dialogue");
   kirari::fuzz::require(script.back() == '\n', "le script finit sa ligne");
-  // Le texte : après la neuvième virgule de la ligne de dialogue, jusqu'à la fin.
+  // The text: after the ninth comma of the dialogue line, up to the end.
   std::size_t text = at + kDialogue.size();
   for (int comma = 0; comma < 9; ++comma) text = script.find(',', text) + 1;
   const std::string_view body(script.data() + text, script.size() - text - 1);

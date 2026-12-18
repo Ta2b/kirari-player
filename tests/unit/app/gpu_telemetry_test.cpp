@@ -1,5 +1,5 @@
-// La télémétrie NVML : l'UUID tel que NVML le nomme, les raisons d'écrêtage, la ligne de l'OSD et
-// l'avertissement de sous-cadencement ; les compteurs de Windows (PDH). Ni NVML ni PDH ne sont appelés ici.
+// NVML telemetry: the UUID as NVML names it, the throttle reasons, the OSD line and the underclocking
+// warning; Windows counters (PDH). Neither NVML nor PDH is called here.
 #include "app/play/player/gpu_telemetry.h"
 
 #include <string>
@@ -44,7 +44,7 @@ TEST_CASE("Ligne de l'OSD et avertissement de sous-cadencement", "[app][telemetr
   CHECK(telemetry_warning(s).empty());
   s.sm_mhz = 1200;
   CHECK(telemetry_warning(s).find("horloges basses") != std::string::npos);
-  s.gpu_percent = 30;  // peu chargée : descendre en horloge est normal
+  s.gpu_percent = 30;  // lightly loaded: lowering the clock is normal
   CHECK(telemetry_warning(s).empty());
   s.throttle = 0x4;
   CHECK(telemetry_line(s).ends_with(" · limite de puissance"));
@@ -107,8 +107,8 @@ TEST_CASE("Énergie : millijoules par image neuve, compteur absent ou qui recule
   using kirari::app::play::millijoules_per_frame;
   REQUIRE(millijoules_per_frame(1000, 3400, 100));
   CHECK(*millijoules_per_frame(1000, 3400, 100) == 24.0);
-  CHECK_FALSE(millijoules_per_frame(0, 3400, 100));     // compteur absent au début
-  CHECK_FALSE(millijoules_per_frame(3400, 1000, 100));  // il recule
+  CHECK_FALSE(millijoules_per_frame(0, 3400, 100));     // counter absent at first
+  CHECK_FALSE(millijoules_per_frame(3400, 1000, 100));  // it goes back
   CHECK_FALSE(millijoules_per_frame(1000, 1000, 100));
   CHECK_FALSE(millijoules_per_frame(1000, 3400, 0));
 }
@@ -126,9 +126,9 @@ TEST_CASE("Compteurs de Windows : LUID, charge par moteur et mémoire de la cart
       {"pid_10_luid_0x00000000_0x0000D1C8_phys_0_eng_0_engtype_3D", 40.0},
       {"pid_20_luid_0x00000000_0x0000D1C8_phys_0_eng_0_engtype_3D", 35.0},
       {"pid_10_luid_0x00000000_0x0000D1C8_phys_0_eng_3_engtype_Compute", 50.0},
-      {"pid_30_luid_0x00000000_0x0000AAAA_phys_0_eng_0_engtype_3D", 99.0},  // une autre carte
+      {"pid_30_luid_0x00000000_0x0000AAAA_phys_0_eng_0_engtype_3D", 99.0},  // another card
   };
-  // Le moteur 3D cumule 75 % entre deux processus ; le moteur de calcul est à 50 %.
+  // The 3D engine adds up to 75% across two processes; the compute engine is at 50%.
   CHECK(engine_percent(engines, id) == 75);
   const std::vector<CounterValue> full{{"pid_1_luid_0x00000000_0x0000d1c8_phys_0_eng_0_engtype_3D", 80.0},
                                        {"pid_2_luid_0x00000000_0x0000d1c8_phys_0_eng_0_engtype_3D", 70.0}};

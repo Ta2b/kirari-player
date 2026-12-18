@@ -1,7 +1,7 @@
-// L'étage gpu (upscale_stage.h) sur le banc sans GPU (stage_rig.h) : une sortie par image sans
-// interpolation, les images intermédiaires de RIFE et leurs pts, coupes de scène et dessins tenus
-// sans RIFE, le facteur changé en direct, le seek, l'horloge en retard, DistilDRBA qui attend la
-// suivante, le protocole des slots, les refus de démarrage, et l'arrêt sur une image refusée.
+// The gpu stage (upscale_stage.h) on the rig without a GPU (stage_rig.h): one output per frame without
+// interpolation, RIFE's intermediate frames and their pts, scene cuts and held drawings without RIFE, the
+// factor changed live, the seek, the late clock, DistilDRBA waiting for the next one, the slot protocol,
+// start-up refusals, and stopping on a refused frame.
 #include "chain/run/upscale_stage.h"
 
 #include <algorithm>
@@ -32,7 +32,7 @@ namespace {
 using namespace std::chrono_literals;
 using namespace upscale_test;
 
-// La voie attendue d'un travail du journal (« ingest 3 » : measure) ; vide pour les autres (alloc).
+// The expected lane of a log job ("ingest 3": measure); empty for the others (alloc).
 std::string lane_of(std::string_view entry) {
   if (entry.starts_with("ingest") || entry.starts_with("scores_") || entry == "rife_input" ||
       entry == "rife_pair")
@@ -44,7 +44,7 @@ std::string lane_of(std::string_view entry) {
   return "";
 }
 
-// Chaque travail du journal sur sa voie ; combien sur chacune.
+// Each log job on its lane; how many on each.
 std::map<std::string, int> check_lanes(const std::vector<std::string>& laned) {
   std::map<std::string, int> per_lane;
   for (const std::string& line : laned) {
@@ -72,11 +72,11 @@ TEST_CASE("Étage gpu : sans interpolation, une sortie par image, slots et séma
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "2", "3", "4", "5", "6"});
   CHECK(pts_of(frames) == std::vector<std::int64_t>{40'000, 80'000, 120'000, 160'000, 200'000, 240'000});
   for (std::size_t i = 0; i < frames.size(); ++i) {
-    CHECK(frames[i].slot == i % 4);  // les slots rendus dans l'ordre sont repris dans l'ordre
+    CHECK(frames[i].slot == i % 4);  // slots returned in order are taken back in order
     CHECK(frames[i].generation == 1);
     CHECK(frames[i].ready_value % 2 == 1);
   }
-  // Chaque écriture attend la valeur rendue par main (ready + 1) et signale la suivante, impaire.
+  // Each write waits for the value returned by main (ready + 1) and signals the next one, odd.
   const std::vector<test::RingWritten> written = rig.backend.written();
   REQUIRE(written.size() == 6);
   CHECK(written[0].wait_value == 0);
@@ -96,7 +96,7 @@ TEST_CASE("×1 : l'image agrandie part par enqueue_ring, une seule fois", "[app]
   rig.feed(1, 6);
   REQUIRE(rig.collect(6));
   rig.stage.reset();
-  // Une image : un enqueue_ring, qui fait SPAN et l'écriture de son emplacement ; rien d'autre n'écrit.
+  // One frame: one enqueue_ring, which does SPAN and the write of its slot; nothing else writes.
   CHECK(rig.backend.count("enqueue_ring") == 6);
   CHECK(rig.backend.count("engine span") == 6);
   CHECK(rig.backend.written().size() == 6);
@@ -114,8 +114,8 @@ TEST_CASE("×1 : l'image agrandie part par enqueue_ring, une seule fois", "[app]
 TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et dessin tenu sans RIFE",
           "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // coupe de scène
-  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);    // dessin tenu
+  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut
+  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);    // held drawing
   rig.start(rig.setup(true));
   rig.feed(1, 6);
   REQUIRE(rig.collect(9));
@@ -125,7 +125,7 @@ TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et 
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "4", "4-5", "5", "6"});
   CHECK(pts_of(frames) == std::vector<std::int64_t>{40'000, 60'000, 80'000, 100'000, 120'000, 160'000,
                                                     180'000, 200'000, 240'000});
-  // La coupe (4) et le dessin tenu (6) sont marqués : leur écart n'est pas un manque.
+  // The cut (4) and the held drawing (6) are marked: their gap is not a miss.
   std::vector<std::int64_t> marked;
   for (const RingFrame& f : frames) {
     if (f.uninterpolated) marked.push_back(f.pts_us);
@@ -134,8 +134,8 @@ TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et 
   CHECK(rig.backend.count("engine rife") == 3);
   CHECK(rig.backend.count("rife_input") == 3);
   CHECK(rig.backend.count("rife_crop") == 3);
-  // SPAN sur chaque source sauf le dessin tenu, qui reprend l'agrandissement de la précédente.
-  CHECK(rig.backend.count("engine span") == 5 + 3);  // + les trois images intermédiaires
+  // SPAN on each source except the held drawing, which reuses the previous one's upscale.
+  CHECK(rig.backend.count("engine span") == 5 + 3);  // + the three intermediate frames
   const RifeCounts counts = rig.live->counts();
   CHECK(counts.pairs == 5);
   CHECK(counts.interpolated == 3);
@@ -147,7 +147,7 @@ TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et 
 
 TEST_CASE("Étage gpu : en lecture, la source d'un dessin tenu n'est ni écrite ni présentée", "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);  // dessin tenu
+  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);  // held drawing
   UpscaleSetup s = rig.setup(true);
   s.skip_held = true;
   rig.start(std::move(s));
@@ -159,7 +159,7 @@ TEST_CASE("Étage gpu : en lecture, la source d'un dessin tenu n'est ni écrite 
   const auto frames = rig.sink.frames();
   CHECK(shape_of(frames) ==
         std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "3-4", "4", "4-5", "5", "6-7", "7"});
-  CHECK(frames[9].uninterpolated);  // la source 6 manque exprès
+  CHECK(frames[9].uninterpolated);  // source 6 is missing on purpose
 }
 
 TEST_CASE("Étage gpu : RIFE ×3, deux instants par paire, l'entrée remplie une fois puis l'instant seul",
@@ -173,12 +173,12 @@ TEST_CASE("Étage gpu : RIFE ×3, deux instants par paire, l'entrée remplie une
   const std::vector<RingFrame> frames = rig.sink.frames();
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-2", "1-2", "2", "2-3", "2-3", "3"});
   const std::vector<std::int64_t> pts = pts_of(frames);
-  CHECK(pts[1] == 53'333);  // 40 ms + 1/3 et 2/3 de période, arrondis
+  CHECK(pts[1] == 53'333);  // 40 ms + 1/3 and 2/3 of a period, rounded
   CHECK(pts[2] == 66'667);
   CHECK(pts[3] == 80'000);
   CHECK(rig.backend.count("engine rife") == 4);
-  CHECK(rig.backend.count("rife_input") == 2);  // les images de la paire une fois
-  CHECK(rig.backend.count("rife_time") == 2);   // puis l'instant seul
+  CHECK(rig.backend.count("rife_input") == 2);  // the pair's frames once
+  CHECK(rig.backend.count("rife_time") == 2);   // then the instant alone
 }
 
 TEST_CASE("Étage gpu : RIFE mouvement, une passe au milieu tant que le mouvement est faible",
@@ -193,10 +193,10 @@ TEST_CASE("Étage gpu : RIFE mouvement, une passe au milieu tant que le mouvemen
   rig.stage.reset();
   CHECK(shape_of(rig.sink.frames()) ==
         std::vector<std::string>{"1", "1-2", "1-2", "2", "2-3", "2-3", "3", "3-4", "3-4", "4"});
-  CHECK(rig.backend.count("engine rife_motion") == 3);  // une par paire, au milieu
+  CHECK(rig.backend.count("engine rife_motion") == 3);  // one per pair, in the middle
   CHECK(rig.backend.count("flow_max_start") == 3);
-  // La première paire attend sa mesure ; les suivantes se décident sur celle de la précédente, relue à
-  // leur début, sans attente (NL3).
+  // The first pair waits for its measurement; the following ones decide on the previous one's, read back at
+  // their start, without waiting.
   CHECK(rig.backend.count("flow_max_take") == 2);
   CHECK(rig.backend.pending_flow_tickets() == 1);
   CHECK(rig.backend.count("warp_blend") == 6);
@@ -207,7 +207,7 @@ TEST_CASE(
     "[app][stage]") {
   const bool skip_held = GENERATE(true, false);
   Rig rig;
-  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);  // dessin tenu
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);  // held drawing
   rig.live->set_keep_poses(true);
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
@@ -219,12 +219,12 @@ TEST_CASE(
   rig.stage.reset();
   const auto frames = rig.sink.frames();
   if (skip_held) {
-    // La paire (2, 3) suit le dessin tenu : b à 1/2, une seule écriture ; la source 3 n'est pas réécrite,
-    // l'écart est marqué sur la suivante.
+    // The pair (2, 3) follows the held drawing: b at 1/2, a single write; source 3 is not rewritten, the gap
+    // is marked on the next one.
     CHECK(shape_of(frames) == std::vector<std::string>{"1", "3", "3-4", "4"});
     CHECK(frames[1].pts_us == 100'000);
-    CHECK(frames[1].uninterpolated);  // la source 2 (tenue) manque exprès
-    CHECK(frames[2].uninterpolated);  // la source 3, déjà à l'écran, aussi
+    CHECK(frames[1].uninterpolated);  // source 2 (held) is missing on purpose
+    CHECK(frames[2].uninterpolated);  // source 3, already on screen, too
     CHECK(rig.backend.count("engine rife_motion") == 1);
     CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_poses") == 1);
   } else {
@@ -240,14 +240,14 @@ TEST_CASE("Étage gpu : RIFE mouvement, le mouvement qui se lève compte à la p
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   rig.start(std::move(s));
-  rig.feed(1, 3);  // (1,2) et (2,3) calmes
+  rig.feed(1, 3);  // (1,2) and (2,3) calm
   REQUIRE(rig.collect(7));
   rig.backend.motion_max(40.0F);
   rig.feed(4, 5);
   REQUIRE(rig.collect(7 + 6));
   rig.stage.reset();
-  // (3,4) se décide sur la mesure de (2,3) : une passe ; la sienne, forte, fait passer (4,5) à chaque
-  // instant sans milieu (deux passes).
+  // (3,4) decides on the measurement of (2,3): one pass; its own, strong, makes (4,5) run at each instant
+  // without a middle (two passes).
   CHECK(rig.backend.count("engine rife_motion") == 1 + 1 + 1 + 2);
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
@@ -260,39 +260,40 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, un mouvement fort a RIFE à c
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   rig.start(std::move(s));
-  rig.feed(1, 3);  // (1,2) et (2,3) calmes : le milieu seul, extrapolé
+  rig.feed(1, 3);  // (1,2) and (2,3) calm: the middle alone, extrapolated
   REQUIRE(rig.collect(7));
   CHECK(rig.backend.count("engine rife_motion") == 2);
   rig.backend.motion_max(40.0F);
   rig.feed(4, 5);
   REQUIRE(rig.collect(7 + 6));
   rig.stage.reset();
-  // (3,4) se décide sur la mesure calme de (2,3) : le milieu ; la sienne, forte, donne à (4,5) le milieu (les
-  // poses de la paire d'après) et RIFE à 1/3 et 2/3.
+  // (3,4) decides on the calm measurement of (2,3): the middle; its own, strong, gives (4,5) the middle (the
+  // next pair's poses) and RIFE at 1/3 and 2/3.
   CHECK(rig.backend.count("engine rife_motion") == 2 + 1 + 3);
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
 TEST_CASE("Étage gpu : RIFE mouvement avec poses, une seule image intermédiaire mesurée aussi (×1,5)",
           "[app][stage]") {
-  // En Rapide sur un GPU chargé, ou à ×1,5, la paire n'a qu'un instant, rarement à 1/2 : sans mesure du
-  // milieu, un mouvement fort gardait le milieu extrapolé (hachures, contours doublés).
+  // In Fast on a loaded GPU, or at ×1.5, the pair has only one instant, rarely at 1/2: without a measurement
+  // of the middle, strong motion kept the extrapolated middle (hatching, doubled outlines).
   Rig rig;
   rig.live->set_keep_poses(true);
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 2});
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   rig.start(std::move(s));
-  rig.feed(1, 5);  // calme : le milieu seul, une passe par paire
+  rig.feed(1, 5);  // calm: the middle alone, one pass per pair
   REQUIRE(rig.collect(7));
   CHECK(rig.backend.count("engine rife_motion") == 4);
-  // Une mesure par paire. Celle de la première paire est relue aussitôt et gardée (C09-04).
+  // One measurement per pair. The first pair's is read back at once and kept.
   CHECK(rig.backend.count("flow_max_start") == 4);
   rig.backend.motion_max(40.0F);
   rig.feed(6, 11);
   REQUIRE(rig.collect(16));
   rig.stage.reset();
-  // Six paires de plus, chacune mesurée ; dès la mesure forte relue, RIFE aussi à l'instant hors milieu.
+  // Six more pairs, each measured; as soon as the strong measurement is read back, RIFE also at the instant
+  // outside the middle.
   CHECK(rig.backend.count("flow_max_start") == 10);
   CHECK(rig.backend.count("engine rife_motion") == 15);
   CHECK(rig.backend.count("flow_max_now") == 0);
@@ -321,8 +322,8 @@ TEST_CASE("Étage gpu : mesures, SPAN et RIFE chacun sur sa voie, SPAN avant le 
     rig.stage.reset();
     const std::map<std::string, int> per_lane = check_lanes(rig.backend.laned());
     CHECK(per_lane.size() == 3);
-    CHECK(rig.backend.count("engine span") == 4);  // une passe par image source
-    CHECK(rig.backend.count("warp_blend") == 6);   // sur la voie de RIFE, reprise après SPAN
+    CHECK(rig.backend.count("engine span") == 4);  // one pass per source frame
+    CHECK(rig.backend.count("warp_blend") == 6);   // on RIFE's lane, taken up after SPAN
   }
   SECTION("--one-lane : tout sur la voie Upscale") {
     Rig rig;
@@ -354,7 +355,7 @@ TEST_CASE("Étage gpu : le warp écrit l'image intermédiaire dans le slot quand
     std::vector<test::RingWritten> written;
     std::size_t blends = 0;
     std::size_t ring_blends = 0;
-    std::size_t ring_writes = 0;  // par write_ring
+    std::size_t ring_writes = 0;  // through write_ring
     std::size_t allocs = 0;
   };
   const auto run = [&](bool direct) {
@@ -388,11 +389,11 @@ TEST_CASE("Étage gpu : le warp écrit l'image intermédiaire dans le slot quand
   CHECK(plain.ring_writes == 10);
   CHECK(direct.blends == 0);
   CHECK(direct.ring_blends == 6);
-  CHECK(direct.ring_writes == 4);            // les images sources seules
-  CHECK(direct.allocs == plain.allocs - 1);  // une voie : un tampon d'image intermédiaire de moins
-  // Chaque slot écrit une fois, par le warp ou par write_ring, au protocole des sémaphores : la
-  // sortie attend la libération de l'image précédente du même slot (release_of), 0 au premier tour.
-  // Quel slot revient quand dépend du fil main : la valeur se déduit dans chaque passe.
+  CHECK(direct.ring_writes == 4);            // the source frames alone
+  CHECK(direct.allocs == plain.allocs - 1);  // one lane: one intermediate frame buffer fewer
+  // Each slot written once, by the warp or by write_ring, under the semaphore protocol: the output waits for
+  // the release of the previous frame of the same slot (release_of), 0 at the first round. Which slot comes
+  // back when depends on the main thread: the value is deduced in each pass.
   REQUIRE(direct.written.size() == direct.frames.size());
   for (std::size_t i = 0; i < direct.frames.size(); ++i) {
     INFO("sortie " << i);
@@ -420,13 +421,13 @@ TEST_CASE(
   rig.stage.reset();
   const std::vector<std::uintptr_t> inputs = rig.backend.targets("rife_input");
   const std::vector<std::uintptr_t> crops = rig.backend.targets("rife_crop");
-  REQUIRE(inputs.size() == 3);  // une par paire, au premier instant
-  REQUIRE(crops.size() == 6);   // une par instant
+  REQUIRE(inputs.size() == 3);  // one per pair, at the first instant
+  REQUIRE(crops.size() == 6);   // one per instant
   INFO(lanes << " voie(s)");
   for (std::size_t i = 1; i < inputs.size(); ++i) CHECK((inputs[i] != inputs[i - 1]) == (lanes > 1));
   for (std::size_t i = 1; i < crops.size(); ++i) CHECK((crops[i] != crops[i - 1]) == (lanes > 1));
   CHECK(std::set(inputs.begin(), inputs.end()).size() == (lanes > 1 ? 2U : 1U));
-  CHECK(rig.backend.count("rife_time") == 3);  // le second instant de chaque paire
+  CHECK(rig.backend.count("rife_time") == 3);  // the second instant of each pair
 }
 
 TEST_CASE("Étage gpu : le maillage de RIFE écrit une fois par tampon, les paires suivantes sans lui",
@@ -443,34 +444,34 @@ TEST_CASE("Étage gpu : le maillage de RIFE écrit une fois par tampon, les pair
   const std::vector<std::uintptr_t> full = rig.backend.targets("rife_input");
   const std::vector<std::uintptr_t> pairs = rig.backend.targets("rife_pair");
   const std::size_t copies = lanes > 1 ? 2 : 1;
-  CHECK(full.size() == copies);  // une fois par tampon d'entrée
+  CHECK(full.size() == copies);  // once per input buffer
   CHECK(pairs.size() == 4 - copies);
   CHECK(std::set(full.begin(), full.end()).size() == copies);
   for (const std::uintptr_t target : pairs) CHECK(std::ranges::find(full, target) != full.end());
-  CHECK(rig.backend.count("rife_time") == 4);  // le second instant de chaque paire
+  CHECK(rig.backend.count("rife_time") == 4);  // the second instant of each pair
 }
 
 TEST_CASE("Étage gpu : RIFE mouvement fort, sans passe au milieu après la première paire, oublié à la coupe",
           "[app][stage]") {
   Rig rig;
-  rig.backend.motion_max(40.0F);  // au-delà du seuil d'une passe (3,75 px à 180 lignes)
-  rig.backend.score(SourceId{4}, SourceId{5}, 0.5, 1000);  // coupe de scène
+  rig.backend.motion_max(40.0F);  // beyond the one-pass threshold (3.75 px at 180 lines)
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.5, 1000);  // scene cut
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
   s.rife = nullptr;
   s.rife_motion = &rig.motion;
   rig.start(std::move(s));
-  rig.feed(1, 4);  // 1, puis trois paires interpolées
+  rig.feed(1, 4);  // 1, then three interpolated pairs
   REQUIRE(rig.collect(1 + 3 * 3));
-  rig.feed(5, 7);  // 5 seule (coupe), puis deux paires interpolées
+  rig.feed(5, 7);  // 5 alone (cut), then two interpolated pairs
   REQUIRE(rig.collect(1 + 3 * 3 + 1 + 2 * 3));
   rig.stage.reset();
-  // (1,2) : milieu puis 1/3 et 2/3, trois passes ; (2,3) et (3,4) : deux passes, sans milieu.
-  // Après la coupe, (5,6) repart du milieu (trois passes), puis (6,7) en deux.
+  // (1,2): middle then 1/3 and 2/3, three passes; (2,3) and (3,4): two passes, without a middle. After the
+  // cut, (5,6) starts again from the middle (three passes), then (6,7) in two.
   CHECK(rig.backend.count("engine rife_motion") == 3 + 2 + 2 + 3 + 2);
-  // Une mesure par paire : relue tout de suite après le milieu, ou à la paire suivante sans lui.
+  // One measurement per pair: read back right after the middle, or at the next pair without it.
   CHECK(rig.backend.count("flow_max_start") == 5);
   CHECK(rig.backend.count("flow_max_take") == 4);
-  CHECK(rig.backend.pending_flow_tickets() == 1);  // celle de (6,7), sans paire après elle
+  CHECK(rig.backend.pending_flow_tickets() == 1);  // that of (6,7), without a pair after it
   CHECK(rig.backend.count("warp_blend") == 2 * 5);
 }
 
@@ -479,13 +480,13 @@ TEST_CASE("Étage gpu : mesures en avance quand la suivante attend déjà, score
   SECTION("backend avec scores_start : la paire est mesurée derrière l'image précédente") {
     Rig rig;
     rig.start(rig.setup(true, Factor{.num = 2, .den = 1}, 2));
-    // Deux slots pour que les images s'accumulent derrière la tête : la suivante attend.
+    // Two slots so that frames pile up behind the head: the next one waits.
     rig.feed(1, 4);
     REQUIRE(rig.collect(7));
     rig.stage.reset();
     CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "3-4", "4"});
     CHECK(rig.backend.count("scores_take") > 0);
-    CHECK(rig.backend.count("ingest 2") == 1);  // ingérée une fois, en avance ou à son tour
+    CHECK(rig.backend.count("ingest 2") == 1);  // ingested once, ahead or in its turn
   }
   SECTION("backend sans scores_start : scores_now à chaque paire") {
     Rig rig;
@@ -506,10 +507,10 @@ TEST_CASE("Étage gpu : facteur changé en direct, la grille repart de l'image s
   rig.start(rig.setup(true));
   rig.feed(1, 2);
   REQUIRE(rig.collect(3));
-  rig.live->set_rife_factor(Factor{.num = 1, .den = 1});  // plus d'interpolation : l'image seule
+  rig.live->set_rife_factor(Factor{.num = 1, .den = 1});  // no more interpolation: the frame alone
   rig.feed(3, 4);
   REQUIRE(rig.collect(5));
-  rig.live->set_rife_factor(Factor{.num = 3, .den = 1});  // ×3 : origine, puis deux instants par paire
+  rig.live->set_rife_factor(Factor{.num = 3, .den = 1});  // ×3: origin, then two instants per pair
   rig.feed(5, 6);
   REQUIRE(rig.collect(9));
   rig.stage.reset();
@@ -524,9 +525,9 @@ TEST_CASE("Étage gpu : seek, les images de l'époque passée sont jetées, la n
   Rig rig;
   rig.start(rig.setup(true));
   rig.feed(1, 2);
-  REQUIRE(rig.collect(3, false));  // les trois slots restent pris : la source 3 attendra
+  REQUIRE(rig.collect(3, false));  // the three slots stay taken: source 3 will wait
   rig.feed(3, 3);
-  REQUIRE(rig.collect(4, false));  // son image intermédiaire prend le dernier slot, elle attend le sien
+  REQUIRE(rig.collect(4, false));  // its intermediate frame takes the last slot, it waits for its own
   REQUIRE(rig.stage->post(Flush{.epoch = 1}));
   rig.feed(4, 5, 1);
   rig.release_all();
@@ -535,10 +536,11 @@ TEST_CASE("Étage gpu : seek, les images de l'époque passée sont jetées, la n
 
   const std::vector<RingFrame> frames = rig.sink.frames();
   CHECK(shape_of(frames) == std::vector<std::string>{"1", "1-2", "2", "2-3", "4", "4-5", "5"});
-  CHECK(frames[3].epoch == 0);  // l'intermédiaire déjà écrite : main la jette, elle rend son slot
+  CHECK(frames[3].epoch == 0);  // the intermediate frame already written: main discards it, it returns its
+                                // slot
   CHECK(frames[4].epoch == 1);
-  CHECK(rig.credits.load() == 5);  // la source 3 jetée rend aussi sa place
-  CHECK(rig.backend.count("scores_now 3 4") + rig.backend.count("scores_start 3 4") == 0);  // autre époque
+  CHECK(rig.credits.load() == 5);  // the discarded source 3 also gives back its place
+  CHECK(rig.backend.count("scores_now 3 4") + rig.backend.count("scores_start 3 4") == 0);  // another epoch
   CHECK(rig.reported().empty());
 }
 
@@ -550,7 +552,7 @@ TEST_CASE("Étage gpu : en retard sur l'horloge maître, la paire sort sans inte
   UpscaleSetup s = rig.setup(true);
   s.clock = &clock;
   rig.start(std::move(s), &clock);
-  // Une à une : seule en file, une image n'est jamais sautée, même passée.
+  // One by one: alone in the queue, a frame is never skipped, even when past.
   for (std::uint32_t id = 1; id <= 4; ++id) {
     rig.feed(id, id);
     REQUIRE(rig.collect(id));
@@ -558,26 +560,26 @@ TEST_CASE("Étage gpu : en retard sur l'horloge maître, la paire sort sans inte
   rig.stage.reset();
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "2", "3", "4"});
-  // Faute de temps : de vrais manques, pas des paires laissées à dessein.
+  // For lack of time: real misses, not pairs left on purpose.
   CHECK(std::ranges::none_of(rig.sink.frames(), &RingFrame::uninterpolated));
   CHECK(rig.backend.count("engine rife") == 0);
   CHECK(rig.live->counts().late == 3);
-  CHECK(rig.live->counts().pairs == 0);  // non mesurées : rien à interpoler
+  CHECK(rig.live->counts().pairs == 0);  // not measured: nothing to interpolate
 }
 
 TEST_CASE("Étage gpu : GPU débordé, le retard mesuré des images fait sauter toute la paire", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
-  // À 41 ms, une période de sortie plus loin (13,3 ms à ×3) ne passe que le premier instant de la
-  // paire (1, 2) ; le retard mesuré, 1 s à 2,7 % de vitesse, mène à 68 ms : les deux le sont. Le
-  // seuil ne fait que croître avec le temps du test : le résultat n'en dépend pas.
+  // At 41 ms, one output period further (13.3 ms at ×3) only passes the first instant of pair (1, 2); the
+  // measured delay, 1 s at 2.7% speed, leads to 68 ms: both are. The threshold only grows with the test's
+  // time: the result does not depend on it.
   clock.value =
       ClockSnapshot{.media_us = 41'000, .host_us = host_now_us(), .rate = 0.027, .epoch = 0, .valid = true};
   rig.live->latency().observe(FrameLatency::kMaxSampleUs);
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
   s.clock = &clock;
   rig.start(std::move(s), &clock);
-  // Une à une : seule en file, une image n'est jamais sautée.
+  // One by one: alone in the queue, a frame is never skipped.
   rig.feed(1, 1);
   REQUIRE(rig.collect(1));
   rig.feed(2, 2);
@@ -599,15 +601,15 @@ TEST_CASE("Étage gpu : une image déjà passée, une plus récente derrière el
   s.clock = &clock;
   rig.start(std::move(s), &clock);
   rig.feed(1, 1);
-  REQUIRE(rig.collect(1, false));  // le seul slot est tenu : la 2 à la 5 s'amassent derrière
+  REQUIRE(rig.collect(1, false));  // the only slot is held: 2 to 5 pile up behind
   rig.feed(2, 5);
   REQUIRE(rig.collect(2));
   (void)rig.collect(3, true, 300ms);
   rig.stage.reset();
 
-  // Seule en file au moment d'être décidée, une image est faite ; avec une plus récente derrière
-  // elle, sautée. Selon l'arrivée des quatre, une seule au plus est faite avant la 5, dernière en
-  // file : celle qui attendait le slot décidée, les autres sautées.
+  // Alone in the queue when it is decided, a frame is made; with a more recent one behind it, skipped.
+  // Depending on how the four arrive, at most one is made before 5, the last in the queue: the one that was
+  // waiting for the slot is decided, the others skipped.
   const std::vector<std::string> shape = shape_of(rig.sink.frames());
   const std::uint64_t skipped = rig.live->skipped();
   REQUIRE(shape.size() >= 2);
@@ -641,8 +643,8 @@ TEST_CASE("Étage gpu : horloge arrêtée ou sans horloge, rien n'est sauté", "
 TEST_CASE("Étage gpu : un instant en retard est sauté, les suivants de la paire sont faits", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
-  // L'horloge reste à 41 ms (vitesse quasi nulle) : prêts une période de sortie plus tard (13,3 ms
-  // à ×3), les instants avant 54,3 ms sont en retard, soit le premier de la paire (1, 2) seul.
+  // The clock stays at 41 ms (near-zero speed): ready one output period later (13.3 ms at ×3), instants
+  // before 54.3 ms are late, i.e. the first of pair (1, 2) alone.
   clock.value =
       ClockSnapshot{.media_us = 41'000, .host_us = host_now_us(), .rate = 1e-6, .epoch = 0, .valid = true};
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
@@ -653,7 +655,7 @@ TEST_CASE("Étage gpu : un instant en retard est sauté, les suivants de la pair
   rig.stage.reset();
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "2-3", "3"});
-  CHECK(pts_of(rig.sink.frames())[1] == 66'667);  // 53 333 sauté
+  CHECK(pts_of(rig.sink.frames())[1] == 66'667);  // 53,333 skipped
   CHECK(rig.backend.count("engine rife") == 1 + 2);
   CHECK(rig.live->counts().late == 1);
   CHECK(rig.live->counts().interpolated == 2);

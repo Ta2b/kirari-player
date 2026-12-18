@@ -1,6 +1,6 @@
-// La boucle complète avec les vrais threads source, audio (pilote SDL « dummy ») et subs,
-// un thread gpu de substitution et un écran sans fenêtre qui présente toutes les 5 ms.
-// Le clip est généré dans le test (FFV1, PCM, ASS) : aucun binaire dans le dépôt.
+// The full loop with the real source, audio (SDL "dummy" driver) and subs threads, a substitute gpu thread
+// and a screen without a window that presents every 5 ms. The clip is generated in the test (FFV1, PCM, ASS):
+// no binary in the repository.
 #include "app/play/player/pipeline.h"
 
 #include <algorithm>
@@ -22,7 +22,7 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// Écran sans fenêtre au rythme d'un écran à 200 Hz, en temps réel.
+// Screen without a window at the pace of a 200 Hz screen, in real time.
 struct RealtimeScreen final : Screen {
   test::FakeScreen record;
   OutputSize size() const override { return {640, 360}; }
@@ -71,7 +71,7 @@ struct Playing {
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
   }
 
-  // Tours de main jusqu'à la fin, ou jusqu'à until() ; faux si le délai passe.
+  // Main rounds until the end, or until until(); false if the timeout passes.
   template <class Until>
   bool run(Until until, std::chrono::seconds limit = 20s) {
     const auto deadline = std::chrono::steady_clock::now() + limit;
@@ -110,7 +110,7 @@ TEST_CASE("Lecture de bout en bout : images dans l'ordre, son maître, sous-titr
   for (const auto& shown : playing.screen.record.shown)
     subtitled = subtitled || shown.subtitles_pts.has_value();
   CHECK(subtitled);
-  // Le son mène : la dernière image paraît environ 2 s après la première.
+  // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
   CHECK(stats.frame_interval.median() < 50'000);
 }
@@ -123,7 +123,7 @@ TEST_CASE("Sous-titres externes : en concurrence avec le conteneur, à leur lang
   SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
   REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
   {
-    // L'anglais voulu : le fichier .eng.srt passe devant la piste française du conteneur.
+    // English wanted: the .eng.srt file goes before the container's French track.
     auto opened =
         Pipeline::open(PipelineConfig{.file = video,
                                       .decoder = {.attempts = {media::HwApi::Software}},
@@ -136,8 +136,8 @@ TEST_CASE("Sous-titres externes : en concurrence avec le conteneur, à leur lang
   std::filesystem::remove(srt);
 }
 
-// A13-01 : un index externe gardé d'une autre ouverture (fichier glissé d'ailleurs, épisode
-// précédent) n'existe plus ici ; l'ouverture l'oublie au lieu de déréférencer une piste absente.
+// An external index kept from another opening (a file dropped from elsewhere, the previous episode) no longer
+// exists here; the opening forgets it instead of dereferencing a missing track.
 TEST_CASE("Sous-titres externes : un index gardé qui n'existe plus est oublié (A13-01)", "[app][pipeline]") {
   SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
   REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
@@ -165,7 +165,7 @@ TEST_CASE("Seek en cours de lecture : nouvelle époque, images de la cible", "[a
   const auto first_new = std::ranges::find_if(frames, [](const RingFrame& f) { return f.epoch == 1; });
   REQUIRE(first_new != frames.end());
   CHECK(first_new->pts_us == 1'200'000);
-  REQUIRE(playing.run([] { return false; }));  // puis la fin du fichier
+  REQUIRE(playing.run([] { return false; }));  // then the end of the file
 }
 
 }  // namespace

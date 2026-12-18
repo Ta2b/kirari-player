@@ -1,5 +1,5 @@
-// Le verdict des noyaux CUDA natifs, sa partie sans GPU : l'image, la mesure, les octets des tenseurs et le
-// cache (app/play/engines/kernel_verdict.h).
+// The native CUDA kernels' verdict, its part without a GPU: the image, the measurement, the tensor bytes and
+// the cache (app/play/engines/kernel_verdict.h).
 #include "app/play/engines/kernel_verdict.h"
 
 #include <cmath>
@@ -35,12 +35,12 @@ TEST_CASE("Verdict : un léger écart passe le seuil, une image fausse non", "[a
   const kernels::RgbImage a = verdict_image(64, 48);
   kernels::RgbImage near = a;
   for (kernels::PlaneF& plane : near.planes)
-    for (float& v : plane.data) v += 1.0F / 1024.0F;  // l'arrondi du FP16
+    for (float& v : plane.data) v += 1.0F / 1024.0F;  // FP16 rounding
   CHECK(verdict_psnr(a, near) > kKernelVerdictMinDb);
-  kernels::RgbImage swapped = a;  // deux plans échangés : une disposition fausse
+  kernels::RgbImage swapped = a;  // two planes swapped: a wrong layout
   std::swap(swapped.planes[0], swapped.planes[2]);
   CHECK(verdict_psnr(a, swapped) < kKernelVerdictMinDb);
-  kernels::RgbImage broken = a;  // un NaN compte comme une erreur entière
+  kernels::RgbImage broken = a;  // a NaN counts as a whole error
   broken.planes[1].data[5] = std::nanf("");
   CHECK(verdict_psnr(a, broken) < verdict_psnr(a, near));
   CHECK(verdict_psnr(a, verdict_image(32, 48)) == 0.0);
@@ -48,7 +48,7 @@ TEST_CASE("Verdict : un léger écart passe le seuil, une image fausse non", "[a
 
 TEST_CASE("Verdict : une tuile fausse passe le PSNR global, pas le jugement par tuile",
           "[app][kernel_verdict]") {
-  // 1024 × 576 : une tuile de 32 × 32 noire dilue son erreur dans le global, comme une tuile 128 × 128 en 4K.
+  // 1024 × 576: a black 32 × 32 tile dilutes its error in the global one, like a 128 × 128 tile in 4K.
   const kernels::RgbImage a = verdict_image(1024, 576);
   kernels::RgbImage hole = a;
   for (kernels::PlaneF& plane : hole.planes)
@@ -56,7 +56,7 @@ TEST_CASE("Verdict : une tuile fausse passe le PSNR global, pas le jugement par 
       for (int x = 300; x < 332; ++x) plane.data[plane.index(x, y)] = 0.0F;
   CHECK(verdict_psnr(a, hole) > kKernelVerdictMinDb);
   CHECK(verdict_worst_tile_psnr(a, hole) < kKernelVerdictTileMinDb);
-  // Le FP16 seul reste loin au-dessus des deux seuils.
+  // FP16 alone stays far above both thresholds.
   const auto f16 = tensor_bytes(a, gpu::TensorType::F16);
   const kernels::RgbImage near = image_from_bytes(f16, 1024, 576, gpu::TensorType::F16);
   CHECK(verdict_worst_tile_psnr(a, near) > 60.0);
@@ -71,7 +71,7 @@ TEST_CASE("Verdict : les octets d'un tenseur F16 et F32 font l'aller-retour", "[
   const auto f16 = tensor_bytes(a, gpu::TensorType::F16);
   CHECK(f16.size() == 3U * 20U * 12U * 2U);
   CHECK(verdict_psnr(a, image_from_bytes(f16, 20, 12, gpu::TensorType::F16)) > 60.0);
-  CHECK(image_from_bytes(f16, 20, 11, gpu::TensorType::F16).width() == 0);  // taille fausse
+  CHECK(image_from_bytes(f16, 20, 11, gpu::TensorType::F16).width() == 0);  // wrong size
 }
 
 TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change", "[app][kernel_verdict]") {
@@ -91,7 +91,7 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   trials.trials = 1U << 30U;
   CHECK(verdict_key_text(variant) != verdict_key_text(key));
   CHECK(verdict_key_text(trials) != verdict_key_text(key));
-  // Un essai des noyaux de SPAN rejoue le verdict ; ceux de l'interpolation non.
+  // A SPAN kernel trial replays the verdict; interpolation ones do not.
   KernelVerdictKey winograd = key;
   winograd.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(winograd) != verdict_key_text(key));
@@ -99,7 +99,7 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   motion.trials = gpu::kTrialPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssFeatureReuse |
                   gpu::kTrialGmfssDirectSplats;
   CHECK(verdict_key_text(motion) == verdict_key_text(key));
-  // Un autre pilote, une autre carte ou un autre module rejouent le verdict.
+  // Another driver, another card or another module replays the verdict.
   KernelVerdictKey driver = key;
   driver.driver = "580.2";
   KernelVerdictKey card = key;
@@ -124,7 +124,7 @@ TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change",
   CHECK(kept->passed);
   REQUIRE(cached_verdict(file, other));
   CHECK(cached_verdict(file, other)->psnr_db == 999.0);
-  // Le module mis à jour sur place (même nom, autre taille) rejoue le verdict, comme le modèle (C1-15).
+  // The module updated in place (same name, another size) replays the verdict, like the model.
   std::ofstream(module, std::ios::app) << " 1.1";
   CHECK_FALSE(cached_verdict(file, key));
   REQUIRE(keep_verdict(file, key, {.passed = true, .psnr_db = 48.0}));

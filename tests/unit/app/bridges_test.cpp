@@ -1,4 +1,4 @@
-// Les sous-titres texte d'un MP4 (mov_text) et d'un WebVTT passent au module de sous-titres (A18-15).
+// Text subtitles from an MP4 (mov_text) and from a WebVTT go to the subtitles module.
 #include "app/play/player/bridges.h"
 
 #include <array>
@@ -15,13 +15,13 @@ std::string_view text_of(std::span<const std::byte> bytes) {
 }
 
 TEST_CASE("mov_text : le texte derrière sa longueur, sans les boîtes de style", "[app][subs]") {
-  // « Salut » (5 octets), puis une boîte de style « styl » que le module ne lit pas.
+  // "Salut" (5 bytes), then a "styl" style box the module does not read.
   constexpr std::array kPacket{std::byte{0},   std::byte{5},   std::byte{'S'}, std::byte{'a'},
                                std::byte{'l'}, std::byte{'u'}, std::byte{'t'}, std::byte{0},
                                std::byte{0},   std::byte{0},   std::byte{10},  std::byte{'s'},
                                std::byte{'t'}, std::byte{'y'}, std::byte{'l'}};
   CHECK(text_of(mov_text_payload(kPacket)) == "Salut");
-  // Une longueur qui dépasse le paquet (paquet coupé) : ce qui reste ; trop court : rien.
+  // A length past the packet (cut packet): what remains; too short: nothing.
   constexpr std::array kCut{std::byte{0}, std::byte{9}, std::byte{'O'}, std::byte{'k'}};
   CHECK(text_of(mov_text_payload(kCut)) == "Ok");
   constexpr std::array kTiny{std::byte{0}};

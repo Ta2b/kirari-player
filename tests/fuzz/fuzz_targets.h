@@ -1,6 +1,6 @@
-// Les cibles de fuzz : chacune lit des octets quelconques et vérifie ses propriétés
-// (fuzz_check.h). replay_main.cpp les appelle par leur nom ; libfuzzer_entry.cpp en fait la
-// LLVMFuzzerTestOneInput d'un exécutable libFuzzer (KIRARI_FUZZ_TARGET).
+// The fuzz targets: each reads arbitrary bytes and checks its properties (fuzz_check.h). replay_main.cpp
+// calls them by name; libfuzzer_entry.cpp makes them the LLVMFuzzerTestOneInput of a libFuzzer executable
+// (KIRARI_FUZZ_TARGET).
 #pragma once
 
 #include <cstddef>
@@ -10,21 +10,22 @@ namespace kirari::fuzz {
 
 int settings(const std::uint8_t* data, std::size_t size);       // settings.toml
 int play_settings(const std::uint8_t* data, std::size_t size);  // play.toml
-int edid(const std::uint8_t* data, std::size_t size);           // EDID de l'écran
+int edid(const std::uint8_t* data, std::size_t size);           // the screen's EDID
 int resume(const std::uint8_t* data, std::size_t size);         // resume.tsv
-int osd_script(const std::uint8_t* data, std::size_t size);     // texte de l'OSD en ASS
+int osd_script(const std::uint8_t* data, std::size_t size);     // OSD text in ASS
 // fuzz_ass_render.cpp, fuzz_formats.cpp
-int ass_render(const std::uint8_t* data, std::size_t size);    // script ASS lu puis rendu sur quatre fils
-int keys(const std::uint8_t* data, std::size_t size);          // [keys] de user.toml
-int span_package(const std::uint8_t* data, std::size_t size);  // paquet de poids .span8
-int mkv_chapters(const std::uint8_t* data, std::size_t size);  // chapitres d'un MKV (B35-03)
+int ass_render(const std::uint8_t* data, std::size_t size);    // ASS script read then rendered on four
+                                                               // threads
+int keys(const std::uint8_t* data, std::size_t size);          // user.toml's [keys]
+int span_package(const std::uint8_t* data, std::size_t size);  // .span8 weight package
+int mkv_chapters(const std::uint8_t* data, std::size_t size);  // an MKV's chapters
 // fuzz_parsers.cpp
-int onnx(const std::uint8_t* data, std::size_t size);          // modèle ONNX (protobuf)
+int onnx(const std::uint8_t* data, std::size_t size);          // ONNX model (protobuf)
 int srt(const std::uint8_t* data, std::size_t size);           // SRT, encodage compris
 int cube(const std::uint8_t* data, std::size_t size);          // LUT .cube
-int manifest(const std::uint8_t* data, std::size_t size);      // manifeste de mise à jour
-int options(const std::uint8_t* data, std::size_t size);       // ligne de commande
+int manifest(const std::uint8_t* data, std::size_t size);      // update manifest
+int options(const std::uint8_t* data, std::size_t size);       // command line
 int update_state(const std::uint8_t* data, std::size_t size);  // update.toml
-int prepare_onnx(const std::uint8_t* data, std::size_t size);  // lecteurs ONNX de prepare/ (A04-08)
+int prepare_onnx(const std::uint8_t* data, std::size_t size);  // ONNX readers of prepare/
 
 }  // namespace kirari::fuzz

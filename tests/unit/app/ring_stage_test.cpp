@@ -1,7 +1,6 @@
-// Le thread du ring (ring_stage.h) sans GPU : une sous-classe qui note ce que voit outputs() et
-// peut retenir une sortie. Ce qui se teste : tout ce qui attend dans la boîte est pris avant de
-// produire (l'image suivante est vue par next(), constat P7 du second audit), et une image qui
-// demande plus de sorties qu'une paire n'en tient arrête l'étage en le disant (P14).
+// The ring's thread (ring_stage.h) without a GPU: a subclass that notes what outputs() sees and can hold back
+// an output. What is tested: everything waiting in the box is taken before producing (the next frame is seen
+// by next()), and a frame that asks for more outputs than a pair holds stops the stage and says so.
 #include "chain/run/ring_stage.h"
 
 #include <atomic>
@@ -23,7 +22,7 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// La boîte de main : garde les RingFrame reçus.
+// main's box: keeps the RingFrames received.
 class KeptRing final : public RingSink {
  public:
   bool try_push(const RingFrame& frame) override {
@@ -45,8 +44,8 @@ class KeptRing final : public RingSink {
   std::vector<RingFrame> frames_;
 };
 
-// Une sortie par image (ou `outputs` sorties) ; la première sortie de l'image `held` attend
-// release(). outputs() note, par image, si la suivante était déjà là.
+// One output per frame (or `outputs` outputs); the first output of frame `held` waits for release().
+// outputs() notes, per frame, whether the next one was already there.
 class ProbeStage final : public RingStage {
  public:
   ProbeStage(VideoStageInit init, std::uint32_t slots, std::uint32_t held, std::uint32_t outputs,
@@ -76,12 +75,12 @@ class ProbeStage final : public RingStage {
   int skipped() const { return skipped_.load(); }
   void lose_device(bool on) { lost_.store(on); }
   int health_checks() const { return health_checks_.load(); }
-  // Pour chaque image passée par outputs(), dans l'ordre : vrai si next() la suivait.
+  // For each frame passed through outputs(), in order: true if next() followed it.
   std::vector<bool> saw_next() const {
     const std::scoped_lock lock(mutex_);
     return saw_next_;
   }
-  // Pour chaque image passée par outputs() : combien de suivantes de son époque next(k) donnait.
+  // For each frame passed through outputs(): how many following frames of its epoch next(k) gave.
   std::vector<std::size_t> saw_ahead() const {
     const std::scoped_lock lock(mutex_);
     return saw_ahead_;
@@ -179,12 +178,12 @@ TEST_CASE("Ring : ce qui attend dans la boîte est pris avant de produire, la su
   ProbeStage stage(bench.init(), 8, /*held=*/1, /*outputs=*/1);
   REQUIRE(stage.frames().try_push(frame(1)));
   REQUIRE(wait_for([&] { return stage.holding(); }));
-  // L'étage est dans la sortie de l'image 1 : 2 et 3 attendent ensemble dans la boîte.
+  // The stage is in frame 1's output: 2 and 3 wait together in the box.
   REQUIRE(stage.frames().try_push(frame(2)));
   REQUIRE(stage.frames().try_push(frame(3)));
   stage.release();
   REQUIRE(wait_for([&] { return bench.ring.size() == 3; }));
-  // 1 était seule ; 2 voit 3, prise de la boîte avec elle ; 3 est la dernière.
+  // 1 was alone; 2 sees 3, taken from the box with it; 3 is the last.
   CHECK(stage.saw_next() == std::vector<bool>{false, true, false});
   CHECK(bench.credits.load() == 3);
   CHECK(bench.reported().empty());
@@ -197,7 +196,7 @@ TEST_CASE("Ring : un étage qui attend la suivante produit la dernière image à
   stage.wait_for_next(true);
   REQUIRE(stage.frames().try_push(frame(1)));
   REQUIRE(stage.frames().try_push(frame(2)));
-  // 1 voit 2 ; 2 attend une suivante qui ne vient pas.
+  // 1 sees 2; 2 waits for a next one that does not come.
   REQUIRE(wait_for([&] { return bench.ring.size() == 1; }));
   REQUIRE(stage.post(StreamEnd{.epoch = 0}));
   REQUIRE(wait_for([&] { return bench.ring.size() == 2; }));
@@ -205,30 +204,30 @@ TEST_CASE("Ring : un étage qui attend la suivante produit la dernière image à
   CHECK(bench.reported().empty());
 }
 
-// Le Smooth cherche la fin d'un dessin tenu jusqu'à cinq images derrière la tête : l'étage en tient d'autant
-// plus en vol (extra_frames), et la tête attend qu'elles soient là, ou la fin du flux.
+// Smooth looks for the end of a held drawing up to five frames behind the head: the stage holds that many
+// more in flight (extra_frames), and the head waits for them to be there, or for the end of the stream.
 TEST_CASE("Ring : un étage qui lit quatre images en avance les attend, puis vide le flux à sa fin",
           "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/3);
   stage.wait_for_ahead(4);
   for (std::uint32_t id = 1; id <= 4; ++id) REQUIRE(stage.frames().try_push(frame(id)));
-  // Quatre images en vol, aucune produite : la 1 attend une quatrième derrière elle.
+  // Four frames in flight, none produced: frame 1 waits for a fourth behind it.
   std::this_thread::sleep_for(20ms);
   CHECK(bench.ring.size() == 0);
   CHECK(stage.idle());
-  // Sept images en vol au plus (kMaxFrames + 3).
+  // Seven frames in flight at most (kMaxFrames + 3).
   for (std::uint32_t id = 5; id <= 7; ++id) REQUIRE(stage.frames().try_push(frame(id)));
   REQUIRE(wait_for([&] { return bench.ring.size() == 3; }));
-  // 1, 2 et 3 voient chacune au moins les quatre qu'elles attendent (5, 6 et 7 arrivent une à une : la 1 peut
-  // partir dès la 5, sous TSan surtout) ; la 4 attend.
+  // 1, 2 and 3 each see at least the four they wait for (5, 6 and 7 arrive one by one: frame 1 can leave as
+  // soon as 5 arrives, especially under TSan); 4 waits.
   const std::vector<std::size_t> before_end = stage.saw_ahead();
   REQUIRE(before_end.size() == 3);
   for (const std::size_t ahead : before_end) CHECK(ahead >= 4);
   CHECK(before_end.back() == 4);
   REQUIRE(stage.post(StreamEnd{.epoch = 0}));
   REQUIRE(wait_for([&] { return bench.ring.size() == 7; }));
-  // À la fin du flux, la file se vide sans attendre : 3, 2, 1 puis 0 derrière la tête.
+  // At the end of the stream, the queue empties without waiting: 3, 2, 1 then 0 behind the head.
   const std::vector<std::size_t> all = stage.saw_ahead();
   REQUIRE(all.size() == 7);
   CHECK(std::vector<std::size_t>(all.begin() + 3, all.end()) == std::vector<std::size_t>{3, 2, 1, 0});
@@ -243,7 +242,7 @@ TEST_CASE("Ring : une image d'une autre époque derrière la tête arrête l'att
   REQUIRE(stage.frames().try_push(frame(1)));
   REQUIRE(stage.frames().try_push(frame(2)));
   REQUIRE(stage.frames().try_push(frame(3, /*epoch=*/1)));
-  // 1 et 2 finissent leur époque : produites sans attendre ; 3 attend les siennes.
+  // 1 and 2 end their epoch: produced without waiting; 3 waits for its own.
   REQUIRE(wait_for([&] { return bench.ring.size() == 2; }));
   CHECK(stage.saw_ahead() == std::vector<std::size_t>{1, 0});
   CHECK(bench.reported().empty());
@@ -256,7 +255,7 @@ TEST_CASE("Ring : plus de sorties qu'une paire n'en tient arrête l'étage en le
   REQUIRE(stage.frames().try_push(frame(1)));
   REQUIRE(wait_for([&] { return !bench.reported().empty(); }));
   const std::vector<Refusal> refusals = bench.reported();
-  CHECK(refusals.front().key == kFatalStageKey);  // fatal, son code gardé (A31-01)
+  CHECK(refusals.front().key == kFatalStageKey);  // fatal, its code kept
   CHECK(refusals.front().code != RefusalCode::ThreadFailed);
   CHECK(refusals.front().detail.find("11 sorties pour une image, au plus 10") != std::string::npos);
   CHECK(bench.ring.size() == 0);
@@ -305,19 +304,19 @@ TEST_CASE(
   ProbeStage stage(bench.init(), 1, /*held=*/0, /*outputs=*/1);
   REQUIRE(stage.frames().try_push(frame(1)));
   REQUIRE(wait_for([&] { return bench.ring.size() == 1; }));
-  CHECK(stage.health_checks() == 0);  // rien n'attend : pas de vérification
-  // L'image 2 attend le seul slot, qui ne revient pas : l'étage interroge l'appareil.
+  CHECK(stage.health_checks() == 0);  // nothing waits: no check
+  // Frame 2 waits for the only slot, which does not come back: the stage queries the device.
   REQUIRE(stage.frames().try_push(frame(2)));
   REQUIRE(wait_for([&] { return stage.health_checks() >= 2; }));
   CHECK(bench.reported().empty());
   stage.lose_device(true);
   const auto lost_at = std::chrono::steady_clock::now();
   REQUIRE(wait_for([&] { return !bench.reported().empty(); }));
-  // Quelques sondes (0,3 s sur un poste) ; la borne vaut pour toutes les machines, CI chargée comprise, sans
-  // branche sur l'environnement (B40-08) : elle dit que la perte se voit vite, pas au bout d'un délai long.
+  // A few probes (0.3 s on a desktop); the bound applies to every machine, loaded CI included, without a
+  // branch on the environment: it says the loss shows quickly, not after a long timeout.
   CHECK(std::chrono::steady_clock::now() - lost_at <= 1500ms);
   const std::vector<Refusal> refusals = bench.reported();
-  // A31-01 : l'appareil perdu reste DeviceLost (« relancer le lecteur », relance), fatal par sa clé.
+  // The lost device stays DeviceLost ("restart the player", restart), fatal by its key.
   CHECK(refusals.front().code == RefusalCode::DeviceLost);
   CHECK(refusals.front().key == kFatalStageKey);
   CHECK(refusals.front().detail.find("contexte perdu (sonde)") != std::string::npos);

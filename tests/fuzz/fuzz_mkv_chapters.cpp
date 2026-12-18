@@ -1,6 +1,6 @@
-// Chapitres Matroska (B35-03) : un fichier quelconque à la place d'un MKV, lu par read_chapter_layout. Le
-// lecteur EBML maison lit chaque MKV ouvert ; il ne plante pas, ne lit pas au-delà de son fichier, et les
-// parties qu'il rend se tiennent (début avant fin, jamais négatif).
+// Matroska chapters: any file in place of an MKV, read by read_chapter_layout. The in-house EBML reader reads
+// every MKV opened; it does not crash, does not read beyond its file, and the parts it returns hold together
+// (start before end, never negative).
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -21,7 +21,7 @@ const std::filesystem::path& place() {
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() / ("kirari-fuzz-mkv-" + std::to_string(getpid()));
     std::filesystem::create_directories(dir);
-    // Le dossier ne reste pas : une campagne longue en laissait un par processus.
+    // The folder does not stay: a long campaign left one per process.
     std::atexit(+[] {
       std::error_code ignored;
       std::filesystem::remove_all(

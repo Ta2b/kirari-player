@@ -1,5 +1,5 @@
-// Les branches de l'étage gpu que l'audit A09-16 a trouvées sans test : l'image que DistilDRBA saute puis
-// reprend comme image d'avant (keep_skipped et son pont) ; le débogage des paires (pair_marks.h).
+// The gpu stage branches found without a test: the frame DistilDRBA skips then takes back as the previous
+// frame (keep_skipped and its bridge); pair debugging (pair_marks.h).
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -19,9 +19,9 @@ namespace kirari::app::play {
 using namespace std::chrono_literals;
 using namespace upscale_test;
 
-// Échelle par paire (upscale_half.cpp) : une paire qui bouge fort passe ses instants au second RIFE, sur a
-// et b réduites ; le milieu mesuré et les paires calmes restent au RIFE entier, et le nombre de passes ne
-// change pas.
+// Per-pair scale (upscale_half.cpp): a strongly moving pair moves its instants to the second RIFE, on reduced
+// a and b; the measured middle and calm pairs stay with the full RIFE, and the number of passes does not
+// change.
 TEST_CASE("Étage gpu : échelle par paire, les instants des paires fortes passent au RIFE à demi-taille",
           "[app][stage][pair_scale]") {
   const bool poses = GENERATE(false, true);
@@ -37,7 +37,7 @@ TEST_CASE("Étage gpu : échelle par paire, les instants des paires fortes passe
     rig.start(std::move(s));
     rig.feed(1, 4);
     REQUIRE(rig.collect(10));
-    // Mouvement faible : rien ne passe au second RIFE.
+    // Weak motion: nothing moves to the second RIFE.
     CHECK(rig.backend.count("engine rife_half") == 0);
     CHECK(rig.backend.count("resample") == 0);
     rig.backend.motion_max(40.0F);
@@ -55,9 +55,9 @@ TEST_CASE("Étage gpu : échelle par paire, les instants des paires fortes passe
   CHECK(kept + halved == whole);
 }
 
-// Moins de passes sur les paires fortes (strong_middle, rife_plan.h) : avec les poses, une paire forte dont
-// le milieu prolongé à ⅓ et ⅔ reste sous le seuil n'a que sa passe du milieu ; plus forte, RIFE repasse à
-// chaque instant, avec ou sans l'option.
+// Fewer passes on strong pairs (strong_middle, rife_plan.h): with poses, a strong pair whose middle extended
+// at ⅓ and ⅔ stays below the threshold only has its middle pass; stronger, RIFE runs again at each instant,
+// with or without the option.
 TEST_CASE("Étage gpu : moins de passes sur les paires fortes, les instants proches du milieu s'en déduisent",
           "[app][stage][strong_middle]") {
   const auto run = [](bool on, float motion) {
@@ -67,7 +67,7 @@ TEST_CASE("Étage gpu : moins de passes sur les paires fortes, les instants proc
     UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
     s.rife = nullptr;
     s.rife_motion = &rig.motion;
-    s.rife_width = 320;  // le travail du banc : seuil de 15 × 180 / 720 = 3,75 px
+    s.rife_width = 320;  // the rig's working size: threshold of 15 × 180 / 720 = 3.75 px
     s.rife_height = 180;
     rig.start(std::move(s));
     rig.feed(1, 4);
@@ -79,13 +79,13 @@ TEST_CASE("Étage gpu : moins de passes sur les paires fortes, les instants proc
     CHECK(rig.reported().empty());
     return rig.backend.count("engine rife_motion");
   };
-  // 7,5 px : prolongé de 2,5 px à ⅓ et ⅔, sous le seuil.
+  // 7.5 px: extended by 2.5 px at ⅓ and ⅔, below the threshold.
   CHECK(run(true, 7.5F) < run(false, 7.5F));
-  // 15 px : prolongé de 5 px, RIFE repasse.
+  // 15 px: extended by 5 px, RIFE runs again.
   CHECK(run(true, 15.0F) == run(false, 15.0F));
 }
 
-// Une horloge que le test change pendant que l'étage la lit.
+// A clock the test changes while the stage reads it.
 struct SwitchedClock final : MasterClock {
   ClockSnapshot snapshot() const override {
     const std::scoped_lock lock(mutex);
@@ -102,7 +102,7 @@ struct SwitchedClock final : MasterClock {
 TEST_CASE("Étage gpu : DistilDRBA, une image sautée pour retard devient l'image d'avant de la reprise",
           "[app][stage]") {
   Rig rig;
-  SwitchedClock clock;  // d'abord sans valeur : rien n'est sauté
+  SwitchedClock clock;  // first without a value: nothing is skipped
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
@@ -110,7 +110,7 @@ TEST_CASE("Étage gpu : DistilDRBA, une image sautée pour retard devient l'imag
   rig.start(std::move(s), &clock);
   rig.feed(1, 2);
   REQUIRE(rig.collect(1));
-  // L'horloge loin devant : la 2, ingérée en avance derrière la 1, est sautée dès que la 3 est là.
+  // The clock far ahead: frame 2, ingested ahead behind 1, is skipped as soon as 3 is there.
   clock.set(ClockSnapshot{
       .media_us = 10'000'000, .host_us = host_now_us(), .rate = 1.0, .epoch = 0, .valid = true});
   rig.feed(3, 3);
@@ -120,15 +120,15 @@ TEST_CASE("Étage gpu : DistilDRBA, une image sautée pour retard devient l'imag
   rig.feed(4, 6);
   (void)rig.collect(6, true, 500ms);
   rig.stage.reset();
-  // La 2 n'est ni calculée ni montrée ; la 3 repart seule, puis les paires reprennent.
+  // Frame 2 is neither computed nor shown; 3 starts again alone, then the pairs resume.
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "3", "3-4", "4", "4-5", "5"});
-  // Elle n'est pas relue : son image, ingérée derrière la 1, sert d'image d'avant, et le pont la mesure
-  // contre l'image de reprise pour savoir si une coupe les sépare.
+  // It is not read again: its frame, ingested behind 1, serves as the previous frame, and the bridge measures
+  // it against the resume frame to know whether a cut separates them.
   CHECK(rig.backend.count("ingest 2") == 1);
   CHECK(rig.backend.count("scores_start 2 3") == 1);
   CHECK(rig.backend.count("engine drba") == 2);
   CHECK(rig.live->skipped() == 1);
-  CHECK(rig.credits.load() == 5);  // la 6 attend sa suivante
+  CHECK(rig.credits.load() == 5);  // 6 waits for its next one
   CHECK(rig.reported().empty());
 }
 
@@ -137,25 +137,25 @@ TEST_CASE("Étage gpu : débogage des paires, la coupe et le dessin tenu notés,
   const bool on = GENERATE(true, false);
   Rig rig;
   rig.live->set_pair_marks(on);
-  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // coupe de scène
-  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);    // dessin tenu
+  rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut
+  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);    // held drawing
   rig.start(rig.setup(true));
   rig.feed(1, 6);
   REQUIRE(rig.collect(9));
   rig.stage.reset();
   const PairMarks& marks = rig.live->pair_marks();
   if (on) {
-    CHECK(marks.at(0, 160'000) == PairVerdict::Cut);   // (3, 4) : b à 160 ms
-    CHECK(marks.at(0, 140'000) == PairVerdict::Cut);   // dans l'intervalle, après a
+    CHECK(marks.at(0, 160'000) == PairVerdict::Cut);   // (3, 4): b at 160 ms
+    CHECK(marks.at(0, 140'000) == PairVerdict::Cut);   // in the interval, after a
     CHECK(marks.at(0, 240'000) == PairVerdict::Held);  // (5, 6)
   } else {
     CHECK_FALSE(marks.at(0, 160'000));
     CHECK_FALSE(marks.at(0, 240'000));
   }
-  CHECK_FALSE(marks.at(0, 120'000));  // a de la coupe : la paire (2, 3) bouge
+  CHECK_FALSE(marks.at(0, 120'000));  // a of the cut: the pair (2, 3) moves
   CHECK_FALSE(marks.at(0, 80'000));
-  CHECK_FALSE(marks.at(1, 160'000));    // une autre époque
-  CHECK(rig.live->counts().held == 1);  // les compteurs ne changent pas
+  CHECK_FALSE(marks.at(1, 160'000));    // another epoch
+  CHECK(rig.live->counts().held == 1);  // the counters do not change
 }
 
 }  // namespace kirari::app::play

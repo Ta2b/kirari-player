@@ -1,5 +1,5 @@
-// AniSkip sans réseau : le titre et l'épisode lus dans les noms de fichiers, les questions posées à AniList
-// et AniSkip, et la lecture de leurs réponses (réponses réelles du 4 décembre 2026, Frieren épisode 1).
+// AniSkip without a network: the title and the episode read from file names, the questions asked to AniList
+// and AniSkip, and the reading of their answers (real answers, Frieren episode 1).
 #include "app/play/session/aniskip.h"
 
 #include <cmath>
@@ -18,7 +18,7 @@ namespace kirari::app::play {
 namespace {
 
 TEST_CASE("Nom d'épisode : groupe, qualité et somme de contrôle écartés", "[app][aniskip]") {
-  // Le titre entier, jamais un mot pris dedans (Tatoub, 4 décembre : « Chainsaw Man », pas « Man »).
+  // The whole title, never a word taken from it ("Chainsaw Man", not "Man").
   CHECK(episode_name("[SubsPlease] Chainsaw Man - 03 (1080p) [ABCD1234]") ==
         EpisodeName{"Chainsaw Man", 0, 3});
   CHECK(episode_name("[SubsPlease] Sousou no Frieren - 01 (1080p) [ABCD1234]") ==
@@ -48,7 +48,7 @@ TEST_CASE("Recherche AniList : la saison au-delà de la première, le titre éch
   CHECK(
       anilist_series(R"({"data":{"Media":{"idMal":52991,"title":{"userPreferred":"Sousou no Frieren"}}}})") ==
       AniListSeries{.title = "Sousou no Frieren", .mal_id = 52991});
-  // Un titre sans identifiant MyAnimeList reste un titre (Discord le montre) ; échappements lus.
+  // A title without a MyAnimeList id stays a title (Discord shows it); escapes read.
   CHECK(anilist_series(
             R"({"data":{"Media":{"idMal":null,"title":{"userPreferred":"Kaguya-sama \u2014 \"Love\""}}}})") ==
         AniListSeries{.title = "Kaguya-sama \u2014 \"Love\"", .mal_id = std::nullopt});
@@ -65,7 +65,7 @@ TEST_CASE("Série sur AniList : les attentes après un échec, 30 s, 1, 2 puis 5
 }
 
 TEST_CASE("Réponse d'AniSkip : seules les plages de cette version de l'épisode", "[app][aniskip]") {
-  // Réponse réelle sans durée demandée : trois versions de l'épisode.
+  // Real answer without a requested duration: three versions of the episode.
   constexpr std::string_view kAnswer =
       R"({"found":true,"results":[{"interval":{"startTime":3.221,"endTime":93.221},"skipType":"op",)"
       R"("skipId":"c2ca","episodeLength":1559.949},{"interval":{"startTime":1417.135,"endTime":1507.135},)"
@@ -105,7 +105,7 @@ TEST_CASE("Nom de fichier : un film sans numéro, compté comme l'épisode 1", "
   CHECK(film->title == "Chainsaw Man The Movie Reze Arc");
   CHECK(film->episode == 1);
   CHECK(film->film);
-  CHECK_FALSE(episode_name("Vacances au ski"));  // ni numéro ni année : rien
+  CHECK_FALSE(episode_name("Vacances au ski"));  // neither number nor year: nothing
   const auto episode = episode_name("[Erai-raws] Komi-san wa Komyushou Desu - 01 [1080p]");
   REQUIRE(episode);
   CHECK_FALSE(episode->film);
@@ -124,8 +124,8 @@ TEST_CASE("JSON : clé suivie de blancs, chaîne échappée, objet englobant", "
 // --- AnimeThemes ---
 
 TEST_CASE("AnimeThemes : audios d'opening et d'ending, épisodes couverts", "[app][aniskip]") {
-  // La réponse de l'API GraphQL à animethemes_query(48926) (Komi-san), relevée le 4 décembre 2026, liens
-  // échappés compris, plus une vidéo dont le lien n'est pas un audio.
+  // The GraphQL API's answer to animethemes_query(48926) (Komi-san), as captured, escaped links included,
+  // plus a video whose link is not an audio.
   constexpr std::string_view kAnswer =
       R"({"data":{"findAnimeByExternalSite":[{"animethemes":[{"type":"OP","animethemeentries":[{"episodes":)"
       R"("1-12","videos":{"nodes":[{"audio":{"link":"https:\/\/a.animethemes.moe\/KomiSanWaKomyushouDesu-OP1.ogg"}},)"
@@ -151,7 +151,7 @@ TEST_CASE("AnimeThemes : audios d'opening et d'ending, épisodes couverts", "[ap
   CHECK_FALSE(covers_episode("abc", 2));
 }
 
-// Des notes au hasard, comme une musique (le même générateur que common_passage_test.cpp).
+// Random notes, like music (the same generator as common_passage_test.cpp).
 std::vector<float> notes(double seconds, std::uint32_t seed) {
   std::mt19937 random(seed);
   std::uniform_real_distribution<double> pitch(200.0, 1800.0);
@@ -173,7 +173,7 @@ std::vector<float> notes(double seconds, std::uint32_t seed) {
 TEST_CASE("AnimeThemes : la musique du générique retrouvée dans l'épisode", "[app][aniskip]") {
   const std::vector<float> theme = notes(90.0, 7);
   std::vector<float> head = notes(40.0, 1);
-  for (const float s : theme) head.push_back(0.7F * s);  // un autre gain que la version d'AnimeThemes
+  for (const float s : theme) head.push_back(0.7F * s);  // a gain other than AnimeThemes' version
   const std::vector<float> after = notes(60.0, 2);
   head.insert(head.end(), after.begin(), after.end());
   const EpisodeAudio episode{.head = audio::fingerprint(head),

@@ -1,4 +1,4 @@
-// GMFSS Fortuna Union dans play.toml, les anciens noms et la migration des mélanges.
+// GMFSS Fortuna Union in play.toml, the old names and the migration of the blends.
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -31,7 +31,7 @@ TEST_CASE("play.toml : GMFSS union, et le demi-flot retiré", "[app][settings][g
   REQUIRE(gmfss);
   CHECK(gmfss->motion_engine == MotionEngine::Gmfss);
   CHECK(interp_level(MotionEngine::Gmfss, "") == InterpLevel::GmfssUnion);
-  // Le demi-flot (gmfss_half_flow), retiré : un ancien fichier se relit, la clé ne se réécrit pas.
+  // The half flow (gmfss_half_flow), removed: an old file reads back, the key is not rewritten.
   const auto half = parse_settings("[interpolation]\nengine = \"gmfss_union\"\ngmfss_half_flow = true\n");
   REQUIRE(half);
   CHECK(half->motion_engine == MotionEngine::Gmfss);
@@ -52,7 +52,7 @@ TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmf
     CHECK(gmfss_engine(target) == core::EngineId::Vulkan);
     CHECK(gmfss_runs_on(gmfss_engine(target)));
   }
-  // Une NVIDIA sans le module, ou qui ne l'a pas choisi : Vulkan aussi.
+  // An NVIDIA card without the module, or that did not choose it: Vulkan too.
   CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = false, .cuda_chosen = true}) ==
         core::EngineId::Vulkan);
   CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = true, .cuda_chosen = false}) ==
@@ -63,8 +63,8 @@ TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmf
 }
 
 TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur", "[app][settings][gmfss]") {
-  // Un fichier écrit sous TensorRT (CUDA natif toujours) relu sur une carte sans NVIDIA : GMFSS reste
-  // demandé, le moteur ouvert décide (chain_gmfss.cpp ignore CUDA natif hors de TensorRT).
+  // A file written under TensorRT (native CUDA always) read back on a card without NVIDIA: GMFSS stays
+  // requested, the opened engine decides (chain_gmfss.cpp ignores native CUDA outside TensorRT).
   const auto old = parse_settings(
       "version = 2\n[video]\nnative_cuda = true\n[interpolation]\nengine = \"gmfss_union\"\nfactor = "
       "2\n");
@@ -78,8 +78,7 @@ TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur
 
 TEST_CASE("play.toml d'avant le module CUDA seul : native_cuda et always_native_cuda se relisent, ignorés",
           "[app][settings]") {
-  // La case « Toujours utiliser CUDA natif » est retirée : sous CUDA, les poids vont toujours dans nos
-  // noyaux.
+  // The "Always use native CUDA" box is removed: under CUDA, the weights always go into our kernels.
   std::vector<std::string> dropped;
   const auto old = parse_settings_lenient(
       "version = 2\n[video]\nalways_native_cuda = false\nnative_cuda = false\ndeband = false\n", &dropped);
@@ -96,9 +95,9 @@ TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
   const auto touch = [&](std::string_view name) { std::ofstream(dir / name) << "onnx"; };
   const std::vector<std::filesystem::path> dirs{dir};
   touch(kGmfssFusionFile);
-  CHECK_FALSE(find_gmfss(dirs));  // la fusion seule
+  CHECK_FALSE(find_gmfss(dirs));  // the fusion alone
   touch("gmfss_fortuna_union_s05_pair.onnx");
-  CHECK_FALSE(find_gmfss(dirs));  // l'ancienne paire au demi-flot n'est plus lue
+  CHECK_FALSE(find_gmfss(dirs));  // the old half-flow pair is no longer read
   touch(kGmfssPairFile);
   const auto found = find_gmfss(dirs);
   REQUIRE(found);
@@ -107,9 +106,8 @@ TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
   std::filesystem::remove_all(dir);
 }
 
-// Essai du PC du 19 novembre : les deux graphes n'étaient trouvés qu'une fois liés dans le dossier de RIFE et
-// RIFE nommé par --rife-model. Ils se cherchent aussi dans --gmfss-dir et dans le voisin « gmfss » de chaque
-// dossier de RIFE.
+// PC trial: the two graphs were only found once linked into RIFE's folder and RIFE named by --rife-model.
+// They are also looked for in --gmfss-dir and in the "gmfss" neighbour of each RIFE folder.
 TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le dossier gmfss voisin",
           "[app][gmfss]") {
   const auto home = kirari::test::scratch_root() / "kirari-gmfss-places";
@@ -121,7 +119,7 @@ TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le 
   };
   const PlayerPaths paths{.home = home, .heavy = home / "data", .models = home / "build"};
   const std::vector<std::filesystem::path> dirs = motion_model_dirs(paths, std::nullopt);
-  // Voisins sans doublon : « rife/ » et « rife » donnent le même ; data/rife et data/models/rife aussi.
+  // Neighbours without duplicates: "rife/" and "rife" give the same one; data/rife and data/models/rife too.
   const std::vector<std::filesystem::path> trailing{home / "data/models/rife/", home / "data/models/rife"};
   CHECK(gmfss_places(trailing) == std::vector<std::filesystem::path>{home / "data/models/rife/",
                                                                      home / "data/models/gmfss",
@@ -131,11 +129,11 @@ TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le 
   auto found = find_gmfss(dirs);
   REQUIRE(found);
   CHECK(found->pair == home / "kirari/models/gmfss" / kGmfssPairFile);
-  touch_both(home / "data/models/gmfss");  // le dossier des données passe devant ~/kirari
+  touch_both(home / "data/models/gmfss");  // the data folder goes before ~/kirari
   found = find_gmfss(dirs);
   REQUIRE(found);
   CHECK(found->fusion == home / "data/models/gmfss" / kGmfssFusionFile);
-  // --gmfss-dir passe devant tout, même un dossier quelconque (~/ajp-work/gmfss-out).
+  // --gmfss-dir goes before everything, even an arbitrary folder (~/ajp-work/gmfss-out).
   touch_both(home / "ajp-work/gmfss-out");
   const std::optional<std::filesystem::path> given = home / "ajp-work/gmfss-out";
   found = find_gmfss(motion_model_dirs(paths, std::nullopt, given));
@@ -144,9 +142,9 @@ TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le 
   std::filesystem::remove_all(home);
 }
 
-// Essai du PC : une paire d'un export d'avant le format 2 (source{k}_1 de 67 canaux, sans feature0_1) faisait
-// refuser GMFSS au chargement du moteur, après sa construction. Elle cède maintenant la place à la paire du
-// dossier suivant ; sans paire au format 2, GMFSS est écarté avant toute construction.
+// PC trial: a pair from an export older than format 2 (source{k}_1 with 67 channels, without feature0_1) made
+// GMFSS refuse when the engine loaded, after its build. It now gives way to the next folder's pair; without a
+// format 2 pair, GMFSS is set aside before any build.
 TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construction", "[app][gmfss]") {
   const auto dir = kirari::test::scratch_root() / "kirari-gmfss-format";
   std::filesystem::remove_all(dir);
@@ -175,7 +173,7 @@ TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construc
   REQUIRE(usable);
   CHECK(usable->pair == dir / kGmfssPairFile);
   CHECK(dropped.empty());
-  // Une paire périmée : GMFSS écarté, le refus dit quoi faire.
+  // An outdated pair: GMFSS set aside, the refusal says what to do.
   graph_with(kGmfssPairFile, {"source0_1", "source1_1", "source0_2", "motion0_1"});
   const auto stale = gmfss_pair_current(dir / kGmfssPairFile);
   REQUIRE_FALSE(stale);
@@ -186,7 +184,7 @@ TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construc
   CHECK(usable.error().detail.find("export_gmfss.py") != std::string::npos);
   CHECK_FALSE(gmfss_availability(dirs).available);
   CHECK_FALSE(menu.read(dirs).available);
-  // La paire du paquet, au format 2, prend la place de la paire périmée d'un dossier personnel.
+  // The package's pair, in format 2, takes the place of the outdated pair from a personal folder.
   const auto bundled = dir / "package" / "models" / "rife";
   std::filesystem::create_directories(bundled);
   graph_with(bundled / kGmfssPairFile, {"half0", "half1", "feature0_1", "feature1_1"});
@@ -208,10 +206,10 @@ namespace kirari::app::play {
 
 TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source", "[app][gmfss]") {
   ChainEngines c;
-  CHECK(gmfss_auto_cap(c, 0, 23.976) == 0);  // RIFE : l'écran
+  CHECK(gmfss_auto_cap(c, 0, 23.976) == 0);  // RIFE: the screen
   c.gmfss_use = GmfssUse::Only;
   CHECK(gmfss_auto_cap(c, 0, 23.976) == 48);
-  CHECK(gmfss_auto_cap(c, 30, 23.976) == 30);  // un plafond choisi plus bas reste
+  CHECK(gmfss_auto_cap(c, 30, 23.976) == 30);  // a lower chosen cap stays
   CHECK(gmfss_auto_cap(c, 165, 24.0) == 48);
   CHECK(gmfss_auto_cap(c, 90, 0.0) == 90);
   c.gmfss_use = GmfssUse::Off;

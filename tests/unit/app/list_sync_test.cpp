@@ -1,4 +1,4 @@
-// Le suivi des listes : règles (list_sync.h), séries des dossiers (series_folders.h), candidates d'AniList.
+// List tracking: rules (list_sync.h), folder series (series_folders.h), AniList candidates.
 #include "app/play/session/list_sync.h"
 
 #include <filesystem>
@@ -20,9 +20,9 @@ TEST_CASE("Suivi : un épisode vu à 85 %, une liste qui n'avance que vers l'ava
   CHECK(list_update(5, 4, 12) == ListUpdate{.progress = 5, .completed = false});
   CHECK(list_update(12, 11, 12) == ListUpdate{.progress = 12, .completed = true});
   CHECK(list_update(7, 0, 0) == ListUpdate{.progress = 7, .completed = false});
-  CHECK_FALSE(list_update(3, 5, 12));  // revu : la liste reste à 5
+  CHECK_FALSE(list_update(3, 5, 12));  // rewatched: the list stays at 5
   CHECK_FALSE(list_update(5, 5, 12));
-  CHECK_FALSE(list_update(15, 4, 12));  // numérotation continue d'une autre saison : rien
+  CHECK_FALSE(list_update(15, 4, 12));  // continuous numbering from another season: nothing
 }
 
 TEST_CASE("Suivi : les messages d'AniList et de MyAnimeList", "[app][list_sync]") {
@@ -67,13 +67,13 @@ TEST_CASE("Suivi : la série d'un dossier retenue, « pas ce dossier » aussi", 
   REQUIRE(read);
   CHECK(read->anilist_id == 154587);
   CHECK(read->mal_id == 52991);
-  CHECK(read->title == "Sousou no Frieren");  // la tabulation ne casse pas la ligne
+  CHECK(read->title == "Sousou no Frieren");  // the tab does not break the line
   CHECK(folder_series(store, dir / "Autre") == FolderSeries{.track = false});
   std::filesystem::remove_all(dir);
 }
 
-// Les séries confirmées par l'utilisateur ne se reconstruisent pas : un fichier présent mais illisible n'est
-// pas réécrit d'une seule ligne. Ici, un dossier à la place du fichier.
+// The series the user confirmed are not rebuilt: a file present but unreadable is not rewritten as a single
+// line. Here, a folder in place of the file.
 TEST_CASE("Suivi : un fichier des séries illisible n'est pas réécrit", "[app][list_sync]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-unreadable";
   std::filesystem::remove_all(dir);

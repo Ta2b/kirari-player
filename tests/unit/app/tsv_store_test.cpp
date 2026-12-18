@@ -1,5 +1,5 @@
-// Les fichiers à tabulations de la session (tsv_store.h) : lignes, champs, nombres, chemins, lecture d'un
-// fichier absent ou illisible, borne des entrées ; et une mémoire repassée par un éditeur Windows.
+// The session's tab-separated files (tsv_store.h): lines, fields, numbers, paths, reading a missing or
+// unreadable file, the bound on entries; and a memory passed through a Windows editor.
 #include "app/play/session/tsv_store.h"
 
 #include <cstdint>
@@ -78,7 +78,7 @@ TEST_CASE("Fichiers à tabulations : absent, c'est vide ; illisible, c'est refus
     CHECK(absent->empty());
   }
 
-  // Un dossier à la place du fichier : illisible, qu'on cherche ou qu'on réécrive.
+  // A folder in place of the file: unreadable, whether searched or rewritten.
   std::filesystem::create_directories(store);
   CHECK_FALSE(tsv::read_text(store, tsv::ReadFor::Lookup));
   CHECK_FALSE(tsv::read_text(store, tsv::ReadFor::Rewrite));
@@ -106,8 +106,8 @@ TEST_CASE("Fichiers à tabulations : les entrées les plus récentes sont gardé
   CHECK(entries == std::vector<int>{3, 4, 5});
 }
 
-// Une mémoire repassée par un éditeur qui écrit « \r\n » : chaque chemin finissait par « \r » et ne
-// désignait plus sa vidéo.
+// A memory passed through an editor that writes "\r\n": each path ended with "\r" and no longer designated
+// its video.
 TEST_CASE("Fichiers à tabulations : une mémoire aux fins de ligne Windows se relit", "[app][tsv]") {
   const Dir dir("kirari-tsv-crlf");
   const std::filesystem::path video = dir.path / "Épisode 01.mkv";

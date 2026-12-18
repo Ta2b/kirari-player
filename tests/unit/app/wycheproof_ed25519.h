@@ -1,5 +1,5 @@
-// Vecteurs Wycheproof Ed25519 (C2SP/wycheproof, testvectors_v1/ed25519_test.json, licence Apache 2.0),
-// recopiés par un script : identifiant, clé publique, message, signature, résultat attendu.
+// Wycheproof Ed25519 vectors (C2SP/wycheproof, testvectors_v1/ed25519_test.json, Apache 2.0 licence), copied
+// by a script: id, public key, message, signature, expected result.
 #pragma once
 
 #include <array>
@@ -12,10 +12,10 @@ struct Vector {
   std::string_view key;
   std::string_view message;
   std::string_view signature;
-  int result;  // 1 valide, 0 invalide, -1 acceptable (les deux réponses sont permises)
+  int result;  // 1 valid, 0 invalid, -1 acceptable (both answers are allowed)
 };
 
-// Un vecteur par ligne.
+// One vector per line.
 // clang-format off
 inline constexpr std::array kEd25519{
     Vector{1, "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa", "", "d4fbdb52bfa726b44d1786a8c0d171c3e62ca83c9e5bbe63de0bb2483f8fd6cc1429ab72cafc41ab56af02ff8fcc43b99bfe4c7ae940f60f38ebaa9d311c4007", 1},

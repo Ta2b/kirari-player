@@ -1,5 +1,5 @@
-// L'attente de la boucle d'affichage (loop_wait.h) : jamais avant l'échéance et bien moins
-// d'une milliseconde après sur une machine au repos (le p99 ≤ 200 µs se mesure sur le PC).
+// The display loop's wait (loop_wait.h): never before the deadline and well under a millisecond after it on
+// an idle machine (the p99 ≤ 200 µs is measured on the PC).
 #include "app/play/session/loop_wait.h"
 
 #include <algorithm>
@@ -15,8 +15,8 @@ namespace kirari::app::play {
 TEST_CASE("attente précise : l'échéance tenue à la microseconde, jamais avant", "[app][present]") {
   std::int64_t worst = 0;
   for (const std::int64_t wait : {300, 1'200, 2'500, 3'700}) {
-    // Le meilleur de cinq essais : une préemption de l'ordonnanceur (machine chargée, CI) ne dit rien de
-    // l'attente elle-même ; une attente toujours en retard, elle, se voit (B40-08, sans branche sur la CI).
+    // The best of five attempts: a scheduler preemption (loaded machine, CI) says nothing about the wait
+    // itself; a wait that is always late does show (without a branch for CI).
     std::int64_t best = std::numeric_limits<std::int64_t>::max();
     for (int attempt = 0; attempt < 5; ++attempt) {
       const std::int64_t start = host_now_us();

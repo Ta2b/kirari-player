@@ -1,6 +1,6 @@
-// A30-07 : la durée de vie de LookLoader (A30-02). Son fil est joint à la destruction, jamais détaché : un
-// fil détaché journalisait après close_log et appelait SDL après SDL_Quit. Sous TSan (job « Cœur (tsan) »),
-// une course entre le fil et la destruction se voit ici.
+// LookLoader's lifetime. Its thread is joined on destruction, never detached: a detached thread logged after
+// close_log and called SDL after SDL_Quit. Under TSan ("Cœur (tsan)" job), a race between the thread and
+// destruction shows here.
 #include <chrono>
 #include <filesystem>
 #include <optional>
@@ -24,7 +24,7 @@ TEST_CASE("LookLoader détruit juste après une demande, puis pendant une rafale
   }
   LookLoader loader;
   for (int i = 0; i < 50; ++i) loader.request(PlaySettings{}, luts);
-  // La dernière demande seule rend un résultat, une fois.
+  // Only the last request returns a result, once.
   std::optional<LoadedLooks> looks;
   for (int i = 0; i < 400 && !looks; ++i) {
     looks = loader.take();

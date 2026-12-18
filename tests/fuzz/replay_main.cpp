@@ -1,11 +1,10 @@
-// Pilote de rejeu des cibles de fuzz, sans libFuzzer : chaque fichier du corpus tel quel, puis des
-// mutations déterministes (graine fixe) de ces fichiers, passés à la cible nommée. Sous les
-// préréglages ASan/UBSan, c'est un fuzz court à chaque exécution de ctest ; partout ailleurs, la
-// vérification des propriétés de chaque cible. Une entrée qui arrête le processus (rapport d'un
-// sanitizer, propriété fausse, signal) est nommée par son numéro, que --only rejoue seul (et que
-// --save écrit dans un fichier au lieu de la passer à la cible, pour l'ajouter au corpus).
+// Replay driver for the fuzz targets, without libFuzzer: each corpus file as is, then deterministic mutations
+// (fixed seed) of those files, passed to the named target. Under the ASan/UBSan presets, it is a short fuzz
+// on every ctest run; everywhere else, the check of each target's properties. An input that stops the process
+// (sanitizer report, false property, signal) is named by its number, which --only replays alone (and which
+// --save writes to a file instead of passing it to the target, to add it to the corpus).
 //
-//   kirari_fuzz_replay <cible> <corpus> [mutations] [--only <numéro> [--save <fichier>]]
+//   kirari_fuzz_replay <target> <corpus> [mutations] [--only <number> [--save <file>]]
 #include <algorithm>
 #include <array>
 #include <csignal>
@@ -24,8 +23,8 @@
 
 #include "fuzz_targets.h"
 
-// Un rapport d'ASan ou d'UBSan finit par exit(1) sans signal : say_current ne nommait pas l'entrée fautive.
-// abort() à la place, que say_current attrape (SIGABRT). Sans sanitizer, ces fonctions ne sont pas lues.
+// An ASan or UBSan report ends with exit(1) without a signal: say_current did not name the faulty input.
+// abort() instead, which say_current catches (SIGABRT). Without a sanitizer, these functions are not read.
 extern "C" const char* __asan_default_options() {  // NOLINT(bugprone-reserved-identifier)
   return "abort_on_error=1";
 }
@@ -64,11 +63,11 @@ using Bytes = std::vector<std::uint8_t>;
 constexpr std::uint32_t kSeed = 20261021;
 constexpr std::size_t kDefaultMutations = 4000;
 constexpr std::size_t kMaxBytes = 64U << 10U;
-// Octets qui comptent pour les formats lus : séparateurs, guillemets, échappements, chiffres.
+// Bytes that matter for the formats read: separators, quotes, escapes, digits.
 constexpr char kInterestingBytes[] = "\0\xff\x7f\x80\n\r\t =\"'[]{}\\@.,:-+x0129eEnai#";
 constexpr std::string_view kInteresting{kInterestingBytes, sizeof(kInterestingBytes) - 1};
 
-// Le numéro de l'entrée en cours, pour le gestionnaire de signal (rien d'autre n'y est sûr).
+// The number of the current input, for the signal handler (nothing else is safe there).
 volatile std::sig_atomic_t g_current = -1;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 void say_current(int signal) {
@@ -88,7 +87,7 @@ void say_current(int signal) {
   }
   while (d > 0 && n < text.size() - 1) text[n++] = digits[--d];
   text[n++] = '\n';
-  // gcc ne se tait pas devant un cast en void (warn_unused_result) : la valeur est lue, puis oubliée.
+  // gcc does not keep quiet about a cast to void (warn_unused_result): the value is read, then forgotten.
   [[maybe_unused]] const auto written = write(2, text.data(), n);
   std::signal(signal, SIG_DFL);
   std::raise(signal);
@@ -108,8 +107,8 @@ std::uint8_t any_byte(std::mt19937& rng) {
   return static_cast<std::uint8_t>(below(rng, 256));
 }
 
-// Une à quatre retouches d'une entrée du corpus : bit inversé, octet remplacé, octets insérés,
-// plage effacée ou recopiée, troncature, greffe d'une autre entrée, ou octets quelconques.
+// One to four edits of a corpus input: flipped bit, replaced byte, inserted bytes, erased or copied range,
+// truncation, graft of another input, or arbitrary bytes.
 Bytes mutate(const std::vector<Bytes>& seeds, std::mt19937& rng) {
   Bytes b = seeds[below(rng, seeds.size())];
   const std::size_t edits = 1 + below(rng, 4);
@@ -168,7 +167,7 @@ Bytes mutate(const std::vector<Bytes>& seeds, std::mt19937& rng) {
   return b;
 }
 
-// save : le fichier où écrire l'entrée au lieu de l'exécuter (--save), vide sinon.
+// save: the file to write the input to instead of running it (--save), empty otherwise.
 void run(Target target, const Bytes& input, long number, const std::filesystem::path& save) {
   if (!save.empty()) {
     std::ofstream(save, std::ios::binary)
@@ -221,9 +220,9 @@ int main(int argc, char** argv) {
   std::vector<Bytes> seeds;
   seeds.reserve(files.size() + 1);
   for (const std::filesystem::path& file : files) seeds.push_back(read_file(file));
-  seeds.emplace_back();  // l'entrée vide
+  seeds.emplace_back();  // the empty input
 
-  // Numéros : le corpus d'abord, dans l'ordre des noms, puis les mutations.
+  // Numbers: the corpus first, in name order, then the mutations.
   long number = 0;
   for (const Bytes& seed : seeds) {
     if (only < 0 || only == number) run(target, seed, number, save);

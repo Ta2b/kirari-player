@@ -1,4 +1,4 @@
-// Le relevé de l'OSD (ChainStats) et la durée de vie du backend dont il lit les noyaux (A08-02).
+// The OSD reading (ChainStats) and the lifetime of the backend whose kernels it reads.
 #include "app/play/live/chain_stats.h"
 
 #include <atomic>
@@ -12,12 +12,12 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// Noyaux factices : seule la mémoire vidéo répond, et compte ses lectures.
+// Fake kernels: only video memory answers, and counts its reads.
 class CountingKernels final : public gpu::KernelOps {
  public:
   std::atomic<int> reads{0};
-  std::atomic<bool> reading{false};   // un relevé en cours
-  std::chrono::milliseconds slow{0};  // durée d'un relevé (cudaMemGetInfo qui attend le verrou du contexte)
+  std::atomic<bool> reading{false};   // a reading in progress
+  std::chrono::milliseconds slow{0};  // duration of a reading (cudaMemGetInfo waiting for the context lock)
   std::optional<DeviceMemory> device_memory() override {
     reading = true;
     std::this_thread::sleep_for(slow);
@@ -50,18 +50,18 @@ TEST_CASE("ChainStats : après stop(), plus aucun relevé ne lit les noyaux, mê
   const LiveSettings live;
   CountingKernels kernels;
   ChainStats stats(live, kernels, false, "RIFE", 24.0);
-  static_cast<void>(stats.memory());  // le fil naît au premier appel
+  static_cast<void>(stats.memory());  // the thread is born at the first call
   for (int i = 0; i < 200 && kernels.reads.load() == 0; ++i) std::this_thread::sleep_for(5ms);
   REQUIRE(kernels.reads.load() > 0);
   stats.stop();
   const int seen = kernels.reads.load();
-  static_cast<void>(stats.memory());   // l'OSD encore ouvert : le fil ne renaît pas
-  std::this_thread::sleep_for(700ms);  // plus d'un tour du relevé (500 ms)
+  static_cast<void>(stats.memory());   // the OSD still open: the thread is not reborn
+  std::this_thread::sleep_for(700ms);  // more than one reading round (500 ms)
   CHECK(kernels.reads.load() == seen);
 }
 
-// A30-07 : un relevé lent en vol quand la chaîne s'arrête. stop() doit l'attendre : le backend est détruit
-// juste après, et le relevé lirait des noyaux rendus.
+// A slow reading in flight when the chain stops. stop() must wait for it: the backend is destroyed right
+// after, and the reading would read released kernels.
 TEST_CASE("ChainStats : stop() attend le relevé en vol avant de rendre les noyaux (A30-07)", "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
@@ -78,16 +78,16 @@ TEST_CASE("ChainStats : stop() attend le relevé en vol avant de rendre les noya
 TEST_CASE("ChainStats : stop() sans relevé lancé ne démarre rien", "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
-  ChainStats stats(live, kernels, false, "RIFE", 24.0);  // une lecture à l'ouverture (A32-10)
-  stats.stop();                                          // une à la fermeture, pour le journal (A33-08)
+  ChainStats stats(live, kernels, false, "RIFE", 24.0);  // one read at opening
+  stats.stop();                                          // one at closing, for the log
   const int seen = kernels.reads.load();
   CHECK(seen == 2);
   static_cast<void>(stats.memory());
   std::this_thread::sleep_for(50ms);
-  CHECK(kernels.reads.load() == seen);  // aucun fil de relevé
+  CHECK(kernels.reads.load() == seen);  // no reading thread
 }
 
-// Une paire de 4 images, chacune `each_us` de calcul, vue écrite par main.
+// A pair of 4 frames, each with `each_us` of compute, seen written by main.
 void feed_pair(LiveSettings& live, std::uint32_t pair, std::int64_t each_us, bool heavy, std::int64_t& now) {
   live.auto_expect(pair, 4, 0, heavy);
   for (int image = 0; image < 4; ++image) {
@@ -97,9 +97,9 @@ void feed_pair(LiveSettings& live, std::uint32_t pair, std::int64_t each_us, boo
   }
 }
 
-// L'écart attendu du Rapide que lisent l'OSD et le compte des manques sans écart planifié : celui d'une paire
-// calme. Une paire lourde planifie le sien, plus long, et le porte sur ses images (RingFrame::planned_gap_us)
-// : sans cela, sur un écran de 165 Hz, chacune de ses images comptait une manquée et le Rapide se repliait.
+// The expected Fast gap that the OSD and the count of misses without a planned gap read: that of a calm pair.
+// A heavy pair plans its own, longer one, and carries it on its frames (RingFrame::planned_gap_us): without
+// that, on a 165 Hz screen, each of its frames counted one miss and Fast fell back.
 TEST_CASE("ChainStats : Rapide à 165 Hz, la période de sortie est celle d'une paire calme",
           "[app][stats][free]") {
   LiveSettings live;
@@ -110,9 +110,9 @@ TEST_CASE("ChainStats : Rapide à 165 Hz, la période de sortie est celle d'une 
   for (std::uint32_t pair = 9; pair <= 16; ++pair) feed_pair(live, pair, 9'000, true, now);
   CountingKernels kernels;
   ChainStats stats(live, kernels, true, "RIFE", 23.976);
-  CHECK(stats.output_period_us() == 6'061);  // 4,4 ms, arrondis au vsync au-dessus
+  CHECK(stats.output_period_us() == 6'061);  // 4.4 ms, rounded up to the vsync above
   const auto [heavy_step, gap] = live.free_step(now, true);
-  CHECK(heavy_step == 9'900);  // 9 ms × 1,10 : deux vsyncs sur la grille
+  CHECK(heavy_step == 9'900);  // 9 ms × 1.10: two vsyncs on the grid
   CHECK(gap == 6'061);
   CHECK(heavy_step > stats.output_period_us() + stats.output_period_us() / 4);
   stats.stop();

@@ -1,5 +1,5 @@
-// La connexion aux listes d'anime : messages d'OAuth (list_login.h), comptes gardés (list_accounts.h), le
-// secret hors de la ligne de commande de curl (web_query.h) et le retour sur 127.0.0.1 (loopback_http.h).
+// Logging in to anime lists: OAuth messages (list_login.h), kept accounts (list_accounts.h), the secret kept
+// off curl's command line (web_query.h) and the return on 127.0.0.1 (loopback_http.h).
 #include "app/play/session/list_login.h"
 
 #include <chrono>
@@ -66,8 +66,8 @@ TEST_CASE("Listes : PKCE de MyAnimeList, l'état reconnu au retour", "[app][list
   const std::string back = std::format("code=def502&state={}", login.state);
   CHECK(mal_returned_code(back, login) == "def502");
   CHECK(mal_returned_code(std::format("http://localhost:47821/kirari?{}", back), login) == "def502");
-  CHECK_FALSE(mal_returned_code("code=def502&state=autre", login));  // une autre connexion
-  CHECK_FALSE(mal_returned_code(std::format("error=access_denied&state={}", login.state), login));  // refusé
+  CHECK_FALSE(mal_returned_code("code=def502&state=autre", login));  // another login
+  CHECK_FALSE(mal_returned_code(std::format("error=access_denied&state={}", login.state), login));  // refused
 
   CHECK(mal_token_body("c0de", login) ==
         std::format("client_id=918425e054cc509cf05773aa65d5c74e&grant_type=authorization_code&code=c0de"
@@ -97,7 +97,7 @@ TEST_CASE("Listes : les comptes relus tels qu'écrits, lisibles du seul utilisat
   accounts.mal = ListAccount{.token = "m1", .refresh = "r1", .expires_s = 1'800'000'000, .user = "t"};
   REQUIRE(save_list_accounts(file, accounts));
   ListAccounts read = read_list_accounts(file);
-  CHECK(read.anilist->user == "Tatoub x");  // une tabulation ne casse pas la ligne
+  CHECK(read.anilist->user == "Tatoub x");  // a tab does not break the line
   read.anilist->user = "Tatoub\tx";
   CHECK(read == accounts);
 #ifndef _WIN32
@@ -110,8 +110,8 @@ TEST_CASE("Listes : les comptes relus tels qu'écrits, lisibles du seul utilisat
   std::filesystem::remove_all(dir);
 }
 
-// Une connexion, une déconnexion et un jeton renouvelé passent par update_list_accounts : chacun change le
-// fichier tel qu'il est, pas une copie lue avant (le jeton de MyAnimeList se renouvelle pendant un envoi).
+// A login, a logout and a renewed token go through update_list_accounts: each changes the file as it is, not
+// a copy read earlier (MyAnimeList's token is renewed during an upload).
 TEST_CASE("Listes : un changement porte sur les comptes du fichier, jamais sur un fichier illisible",
           "[app][list_login]") {
   const auto dir = scratch_dir("accounts-update");
@@ -121,9 +121,9 @@ TEST_CASE("Listes : un changement porte sur les comptes du fichier, jamais sur u
   accounts.mal = ListAccount{.token = "m1", .refresh = "r1", .user = "t"};
   REQUIRE(save_list_accounts(file, accounts));
   const ListAccounts stale = read_list_accounts(file);
-  // Pendant ce temps, AniList est déconnecté.
+  // Meanwhile, AniList is logged out.
   REQUIRE(update_list_accounts(file, [](ListAccounts& now) { now.anilist.reset(); }));
-  // Le renouvellement de MyAnimeList ne ramène pas le compte AniList de sa copie.
+  // MyAnimeList's renewal does not bring the AniList account back from its copy.
   auto renewed = update_list_accounts(file, [&](ListAccounts& now) {
     if (now.mal && stale.mal && now.mal->refresh == stale.mal->refresh)
       now.mal = ListAccount{.token = "m2", .refresh = "r2", .user = "t"};
@@ -132,7 +132,7 @@ TEST_CASE("Listes : un changement porte sur les comptes du fichier, jamais sur u
   CHECK_FALSE(renewed->anilist);
   CHECK(renewed->mal->token == "m2");
   CHECK(read_list_accounts(file) == *renewed);
-  // Un dossier à la place du fichier : refusé à la relecture, rien n'est écrit.
+  // A folder in place of the file: refused on reading back, nothing is written.
   const auto folder = dir / "dossier.tsv";
   std::filesystem::create_directories(folder);
   const auto refused = update_list_accounts(folder, [](ListAccounts& now) { now.anilist.reset(); });
@@ -213,7 +213,7 @@ TEST_CASE("Listes : sans compte connecté, aucune question ; la réponse de la c
                     .duration_us = 1'400'000'000,
                     .anilist = true});
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    CHECK_FALSE(tracker.question());  // rien ne part sur le réseau sans compte
+    CHECK_FALSE(tracker.question());  // nothing goes on the network without an account
     CHECK_FALSE(tracker.folder_series());
     tracker.answer(
         folder, AniListSeries{.title = "Sousou no Frieren", .mal_id = 52991, .id = 154587, .episodes = 28});

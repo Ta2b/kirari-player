@@ -1,5 +1,5 @@
-// play.toml version 2 (settings_schema.h) : chaque clé écrite une fois, dans l'ordre de la table ; absente,
-// elle garde son défaut ; changée seule, elle demande ce que la table annonce (change_between).
+// play.toml version 2 (settings_schema.h): each key written once, in table order; when missing, it keeps its
+// default; changed alone, it asks for what the table announces (change_between).
 #include "app/play/settings/settings_schema.h"
 
 #include <algorithm>
@@ -34,8 +34,8 @@ ChangeCost cost_of(SettingApply apply) {
   return ChangeCost::None;
 }
 
-// Une autre valeur pour ce nœud, de même type : le booléen inversé, le nombre décalé, l'énuméré au nom
-// suivant (names, setting_names), un texte libre remplacé par un code de langue ; nul pour une liste.
+// Another value for this node, of the same type: the boolean inverted, the number shifted, the enumeration at
+// the next name (names, setting_names), a free text replaced by a language code; null for a list.
 bool changed(toml::node& node, int step, const std::vector<std::string>& names = {}) {
   if (auto* text = node.as_string(); text != nullptr && !names.empty()) {
     const auto at = std::ranges::find(names, text->get());
@@ -45,7 +45,7 @@ bool changed(toml::node& node, int step, const std::vector<std::string>& names =
     *text = names[static_cast<std::size_t>((((index + step) % count) + count) % count)];
     return true;
   }
-  if (auto* text = node.as_string()) {  // un texte libre : un code de langue, que la lecture peut refuser
+  if (auto* text = node.as_string()) {  // a free text: a language code, which reading may refuse
     *text = step == 1 ? "ja" : (step == -1 ? "en" : "fr");
     return true;
   }
@@ -115,11 +115,11 @@ TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la t
       REQUIRE(node != nullptr);
       if (!changed(*node, step, setting_names(key))) break;
       const auto read = settings_from_table(root);
-      if (!read || !setting_differs(key, PlaySettings{}, *read)) continue;  // hors plage, ou arrondi
+      if (!read || !setting_differs(key, PlaySettings{}, *read)) continue;  // out of range, or rounded
       CAPTURE(key.section, key.name, step);
       ++tried;
-      // Seule cette clé a changé, et elle se relit telle quelle. La langue et la version des langues posent
-      // aussi les langues qu'elles choisissent (settings_from_table) : leur copie seule ne les suit pas.
+      // Only this key changed, and it reads back as is. The language and the language version also set the
+      // languages they choose (settings_from_table): their copy alone does not follow them.
       PlaySettings copied;
       copy_setting(key, *read, copied);
       const bool derived = key.section == "languages" && (key.name == "version" || key.name == "own");
@@ -133,13 +133,12 @@ TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la t
       break;
     }
   }
-  CHECK(tried > 50);  // booléens et nombres ; textes et listes à part
+  CHECK(tried > 50);  // booleans and numbers; texts and lists apart
 }
 
-// C2-04 : un réglage changé dans le menu est appliqué en direct (live_part le recopie, donc il s'enregistre)
-// ou annoncé (change_between demande de rouvrir ou de relancer), jamais perdu, dans les seize états d'où le
-// menu peut partir : moteur chargé ou non, agrandissement, interpolation, stabilisation. Une clé « Live »
-// se recopie toujours.
+// A setting changed in the menu is applied live (live_part copies it, so it is saved) or announced
+// (change_between asks to reopen or restart), never lost, in the sixteen states the menu can start from:
+// engine loaded or not, upscaling, interpolation, stabilization. A "Live" key is always copied.
 TEST_CASE("play.toml v2 : chaque clé changée est appliquée ou annoncée, dans seize états",
           "[app][settings][schema]") {
   std::vector<PlaySettings> bases;
@@ -183,7 +182,7 @@ TEST_CASE("play.toml v2 : chaque clé changée est appliquée ou annoncée, dans
 
 TEST_CASE("play.toml : les clés retirées ou renommées d'un ancien fichier sont ignorées",
           "[app][settings][schema]") {
-  // general.theme_search suit désormais skip_button ; video.turn_on_windows_hdr est devenue video.system_hdr.
+  // general.theme_search now follows skip_button; video.turn_on_windows_hdr became video.system_hdr.
   const auto read = parse_settings(R"(version = 2
 [general]
 skip_button = true

@@ -1,4 +1,4 @@
-// Les calculs purs de l'export : chaîne, taille encodée, fréquence, nom du fichier, profondeur.
+// The pure export computations: chain, encoded size, frame rate, file name, depth.
 #include "app/play/export/export_job.h"
 
 #include <filesystem>
@@ -34,7 +34,7 @@ TEST_CASE("Export : le menu et le nom gardent la cadence des sources non interpo
 }
 namespace {
 
-// Un dossier vide, effacé à la fin du test.
+// An empty folder, erased at the end of the test.
 struct TempDir {
   explicit TempDir(const char* test)
       : path(kirari::test::scratch_root() / std::format("kirari-export-job-{}", test)) {
@@ -65,7 +65,7 @@ TEST_CASE("Export : la chaîne sans HDR adaptatif ni grade", "[app][export]") {
   CHECK(out.upscale == s.upscale);
   CHECK(out.rife_factor == 4);
   CHECK(out.work_height == s.work_height);
-  s.rife_auto = true;  // P3.87 : l'Auto de la lecture devient ×2
+  s.rife_auto = true;  // playback's Auto becomes ×2
   CHECK(factor_of(export_chain(s)) == kirari::app::play::Factor{.num = 2, .den = 1});
   CHECK(export_factor(s) == factor_of(export_chain(s)));
   s.rife_factor = 1;
@@ -79,15 +79,15 @@ TEST_CASE("Export : la sortie de la chaîne est la taille de travail, doublée p
   s.work_height = 720;
   CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 2560, .height = 1440});
   CHECK(chain_output(s, 1280, 720) == ExportSize{.width = 2560, .height = 1440});
-  CHECK(chain_output(s, 720, 480) == ExportSize{.width = 1440, .height = 960});  // sous 720 : telle quelle
+  CHECK(chain_output(s, 720, 480) == ExportSize{.width = 1440, .height = 960});  // under 720: as is
   s.upscale = false;
   CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 1280, .height = 720});
-  // A08-15 : « Restaurer les traits » coupé, SPAN ne tourne pas sur une 1080p et la source est gardée.
+  // "Restore line art" off, SPAN does not run on a 1080p and the source is kept.
   s.upscale = true;
   s.restore_lines = false;
   CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 1920, .height = 1080});
   CHECK(chain_output(s, 720, 480) == ExportSize{.width = 1440, .height = 960});  // SPAN tourne
-  // Jamais au-delà de la 4K : une 1440p sans réduction est ramenée à 1080p avant SPAN.
+  // Never beyond 4K: a 1440p without reduction is brought down to 1080p before SPAN.
   s.restore_lines = true;
   s.work_height = 0;
   CHECK(chain_output(s, 2560, 1440) == ExportSize{.width = 3840, .height = 2160});
@@ -101,9 +101,9 @@ TEST_CASE("Export : le grade HDR anime, en HDR10 ou en SDR selon le codec et le 
   CHECK(export_grade(s, false, exporter::Codec::Hevc) == ExportGrade::Hdr10);
   CHECK(export_grade(s, false, exporter::Codec::Av1) == ExportGrade::Hdr10);
   CHECK(export_grade(s, false, exporter::Codec::Lossless) == ExportGrade::Hdr10);
-  CHECK(export_grade(s, false, exporter::Codec::H264) == ExportGrade::Sdr);  // 8 bits : pas de PQ
-  CHECK(export_grade(s, true, exporter::Codec::Hevc) == ExportGrade::None);  // source déjà HDR : telle quelle
-  // Le choix de l'onglet Export : SDR imposé partout ; HDR10 impossible en H.264, qui reste en SDR.
+  CHECK(export_grade(s, false, exporter::Codec::H264) == ExportGrade::Sdr);  // 8 bits: no PQ
+  CHECK(export_grade(s, true, exporter::Codec::Hevc) == ExportGrade::None);  // source already HDR: as is
+  // The Export tab's choice: SDR forced everywhere; HDR10 impossible in H.264, which stays in SDR.
   CHECK(export_grade(s, false, exporter::Codec::Hevc, ExportRange::Sdr) == ExportGrade::Sdr);
   CHECK(export_grade(s, false, exporter::Codec::Av1, ExportRange::Hdr10) == ExportGrade::Hdr10);
   CHECK(export_grade(s, false, exporter::Codec::H264, ExportRange::Hdr10) == ExportGrade::Sdr);
@@ -111,11 +111,11 @@ TEST_CASE("Export : le grade HDR anime, en HDR10 ou en SDR selon le codec et le 
   CHECK_FALSE(export_range_allowed(ExportRange::Hdr10, exporter::Codec::H264));
   CHECK(export_range_allowed(ExportRange::Sdr, exporter::Codec::H264));
   CHECK(export_range_allowed(ExportRange::Hdr10, exporter::Codec::Hevc));
-  s.grade = false;  // la case de l'onglet Export, à part de la lecture
+  s.grade = false;  // the Export tab's box, separate from playback
   CHECK(export_grade(s, false, exporter::Codec::Hevc) == ExportGrade::None);
   CHECK(export_grade(s, false, exporter::Codec::Hevc, ExportRange::Hdr10) == ExportGrade::None);
 
-  CHECK_FALSE(export_color(ExportGrade::None).has_value());  // l'étiquette de la source
+  CHECK_FALSE(export_color(ExportGrade::None).has_value());  // the source's label
   const std::optional<ColorInfo> sdr = export_color(ExportGrade::Sdr);
   REQUIRE(sdr.has_value());
   CHECK(sdr->transfer == Transfer::Bt1886);
@@ -139,13 +139,13 @@ TEST_CASE("Export : taille exacte de la chaîne ou de la source, hauteur fixe pa
   CHECK(export_size(chain, source, kExportSourceHeight) == source);
   CHECK(export_size(chain, source, 2160) == ExportSize{.width = 3840, .height = 2160});
   CHECK(export_size(chain, source, 720) == ExportSize{.width = 1280, .height = 720});
-  // La taille exacte ne devient pas 854x480 sans choix explicite : le 4:2:0 la refuse.
+  // The exact size does not become 854x480 without an explicit choice: 4:2:0 refuses it.
   CHECK(export_size({.width = 853, .height = 480}, source, kExportChainHeight) ==
         ExportSize{.width = 853, .height = 480});
   CHECK(export_size_problem({.width = 853, .height = 480}));
   CHECK(export_size({.width = 1706, .height = 960}, source, 1080) ==
         ExportSize{.width = 1920, .height = 1080});
-  // Le 4:2:0 exige des dimensions paires, au moins 2 × 2.
+  // 4:2:0 requires even dimensions, at least 2 × 2.
   CHECK(export_size({.width = 1, .height = 1}, source, kExportChainHeight) ==
         ExportSize{.width = 1, .height = 1});
   CHECK(export_size_problem({.width = 1, .height = 1}));
@@ -160,11 +160,11 @@ TEST_CASE("Export : fréquence de la source multipliée par l'interpolation, ré
   CHECK(export_rate(ntsc, Factor{.num = 5, .den = 2}) == media::Rational{.num = 60'000, .den = 1'001});
   CHECK(export_rate({.num = 25, .den = 1}, Factor{.num = 3, .den = 2}) ==
         media::Rational{.num = 75, .den = 2});
-  // Sans interpolation (0 ou ×1) : la fréquence de la source, réduite.
+  // Without interpolation (0 or ×1): the source's frame rate, reduced.
   CHECK(export_rate(ntsc, Factor{}) == ntsc);
   CHECK(export_rate(ntsc, Factor{.num = 1, .den = 1}) == ntsc);
   CHECK(export_rate({.num = 48, .den = 2}, Factor{}) == media::Rational{.num = 24, .den = 1});
-  // Inconnue : {0, 1}.
+  // Unknown: {0, 1}.
   CHECK(export_rate({.num = 0, .den = 1}, Factor{.num = 2, .den = 1}).num == 0);
 }
 
@@ -213,18 +213,18 @@ TEST_CASE("Export : « export » de --keys lance l'export de la chaîne en cours
   CHECK_FALSE(scripted_export("exporter", running, video, source));
   const auto job = scripted_export("export", running, video, source);
   REQUIRE(job);
-  CHECK(job->chain == running);  // export_run.h en retire RTX HDR lui-même (export_chain)
+  CHECK(job->chain == running);  // export_run.h removes RTX HDR itself (export_chain)
   CHECK(job->height == kExportChainHeight);
   CHECK(job->codec == exporter::Codec::Hevc);
   CHECK(job->quality == exporter::Quality::VeryHigh);
-  // Le nom proposé : la sortie de la chaîne (720p ×2 par défaut) à la fréquence interpolée.
+  // The proposed name: the chain's output (720p ×2 by default) at the interpolated frame rate.
   CHECK(job->output == dir.path / "clip [kirari 2560x1440 47.952fps].mkv");
 
   const auto named = scripted_export("export=/tmp/sortie.mkv", running, video, source);
   REQUIRE(named);
   CHECK(named->output == std::filesystem::path("/tmp/sortie.mkv"));
   CHECK(named->codec == exporter::Codec::Hevc);
-  // Sans perte, pour les bancs de qualité (tools/bench/petits_gpu.py).
+  // Lossless, for the quality benches (tools/bench/petits_gpu.py).
   const auto lossless = scripted_export("export-lossless=/tmp/sortie.mkv", running, video, source);
   REQUIRE(lossless);
   CHECK(lossless->codec == exporter::Codec::Lossless);
@@ -244,7 +244,7 @@ TEST_CASE("Export : libellé du codec et de la qualité", "[app][export]") {
           "FFV1 4:2:0 10 bits, sans perte du codec");
     CHECK(std::string_view(quality_label(exporter::Quality::High)) == "Haute qualité");
   }
-  // L'interface en anglais : plus de « Très haute » dans la liste de la qualité.
+  // The interface in English: no more "Très haute" in the quality list.
   CHECK(std::string_view(quality_label(exporter::Quality::Standard)) == "Standard quality");
   CHECK(std::string_view(codec_label(exporter::Codec::Lossless)) == "FFV1 4:2:0 10-bit, lossless codec");
 }
@@ -258,10 +258,10 @@ TEST_CASE("Export : profil débit avec plusieurs voies de calcul, profondeur d'a
   CHECK(one.queue == 4);
   const ExportDepth three = export_depth(3);
   CHECK(three.throughput);
-  CHECK(three.ring_slots == 8);  // deux paires ×3 et de quoi convertir
+  CHECK(three.ring_slots == 8);  // two ×3 pairs and enough to convert
   CHECK(three.queue == 8);
-  // La file se remplit : une image confiée garde son tampon, comme celle en cours d'encodage et la
-  // précédente que la cadence fixe répète.
+  // The queue fills: a frame handed over keeps its buffer, like the one being encoded and the previous one
+  // the fixed frame rate repeats.
   CHECK(three.buffers > three.queue + kWriterHeldBeyondQueue);
 }
 

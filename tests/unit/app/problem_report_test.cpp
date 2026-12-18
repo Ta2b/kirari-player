@@ -1,5 +1,4 @@
-// « Signaler un problème » : nettoyage des chemins, composition du rapport, marque de séance (A39-01 à
-// A39-03, A38-01).
+// "Report a problem": path cleaning, report composition, session mark.
 #include "app/play/player/problem_report.h"
 
 #include <algorithm>
@@ -101,11 +100,11 @@ TEST_CASE("Rapport : en-tête de faits, séance d'avant, minidump et bornes", "[
   CHECK(crash < report.find("--- séance en cours"));
   CHECK(report.find("--- séance en cours") < now);
 
-  // Sans plantage : pas d'en-tête de séance d'avant.
+  // Without a crash: no header from the previous session.
   parts.previous_log.clear();
   CHECK(compose_report(parts, 10000).find("séance précédente") == std::string::npos);
 
-  // Borné : le début des journaux saute, les faits restent.
+  // Bounded: the start of the logs is dropped, the facts stay.
   parts.current_log.assign(50000, 'x');
   parts.current_log.insert(0, "premiere ligne\n");
   parts.current_log += "\n";
@@ -122,7 +121,7 @@ TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app]
   CHECK(read_tail(dir / "kirari.log", 100) == "aaaa\nbbbb\ncccc\n");
   const std::string cut = read_tail(dir / "kirari.log", 8);
   CHECK(cut.ends_with("\ncccc\n"));
-  CHECK(cut.find("début du journal omis") != std::string::npos);  // le rapport le dit (A23-14)
+  CHECK(cut.find("début du journal omis") != std::string::npos);  // the report says so
   CHECK(read_tail(dir / "kirari.log", 100).find("omis") == std::string::npos);
   CHECK(read_tail(dir / "absent.log", 8).empty());
 }
@@ -131,12 +130,12 @@ TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app]
 TEST_CASE("Rapport : la marque d'un autre lecteur vivant n'est ni un plantage ni retirée (C19-09)",
           "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-other");
-  write(dir / "session.open", "1\n");  // PID 1 : toujours vivant
+  write(dir / "session.open", "1\n");  // PID 1: always alive
   CHECK_FALSE(begin_session(dir));
   CHECK_FALSE(previous_session_crashed());
-  end_session();  // ce lancement n'a pas posé la marque : il ne la retire pas
+  end_session();  // this launch did not set the mark: it does not remove it
   CHECK(fs::exists(dir / "session.open"));
-  // La marque d'un lecteur qui n'existe plus (ou d'avant le PID) est bien un plantage.
+  // The mark of a player that no longer exists (or from before the PID) is indeed a crash.
   write(dir / "session.open", "2147483646\n");
   CHECK(begin_session(dir));
   CHECK(previous_session_crashed());
@@ -154,7 +153,7 @@ TEST_CASE("Rapport : séance ouverte, retrouvée au lancement suivant seulement 
   end_session();
   CHECK_FALSE(fs::exists(dir / "session.open"));
 
-  // Une séance jamais refermée (plantage) : le lancement suivant le voit.
+  // A session never closed (crash): the next launch sees it.
   CHECK_FALSE(begin_session(dir));
   CHECK(begin_session(dir));
   CHECK(previous_session_crashed());
@@ -172,12 +171,11 @@ TEST_CASE("Rapport : le rapport complet joint la séance d'avant quand elle a pl
   note_report_fact("kirari", "0.10.3");
 
   end_session();
-  begin_session(dir);  // pas de marque d'avant : propre
+  begin_session(dir);  // no previous mark: clean
   CHECK(current_report("").find("segfault") == std::string::npos);
-  CHECK(current_report("").find("kirari-1.dmp") ==
-        std::string::npos);  // séance propre : pas de minidump nommé (C39-07)
+  CHECK(current_report("").find("kirari-1.dmp") == std::string::npos);  // clean session: no minidump named
 
-  CHECK(begin_session(dir));  // la marque est restée : plantage
+  CHECK(begin_session(dir));  // the mark stayed: crash
   const std::string report = current_report("");
   CHECK(report.find("kirari-1.dmp") != std::string::npos);
   CHECK(report.find("segfault dans nvinfer") != std::string::npos);
@@ -207,9 +205,9 @@ TEST_CASE("Rapport : après une relance voulue, la séance qui a perdu le GPU es
   set_report_log_file(dir / "kirari.log");
   clear_report_facts();
   begin_session(dir);
-  end_session();  // la relance voulue retire la marque (main.cpp)
+  end_session();  // the intended restart removes the mark (main.cpp)
   CHECK_FALSE(begin_session(dir));
-  CHECK(current_report("").find("perdu") == std::string::npos);  // avant : rien de la cause
+  CHECK(current_report("").find("perdu") == std::string::npos);  // before: nothing of the cause
   note_previous_session_relaunched("gpu-lost");
   const std::string report = current_report("");
   CHECK(report.find("appareil Vulkan de l'écran perdu") != std::string::npos);
@@ -219,8 +217,8 @@ TEST_CASE("Rapport : après une relance voulue, la séance qui a perdu le GPU es
 }
 
 #ifdef __linux__
-// B39-04 : le build-id de l'exécutable accompagne le rapport, pour résoudre une pile brute avec les symboles
-// de la release (le binaire livré est dépouillé). CMakeLists.txt demande --build-id à l'éditeur de liens.
+// The executable's build-id goes with the report, to resolve a raw stack with the release's symbols (the
+// shipped binary is stripped). CMakeLists.txt asks the linker for --build-id.
 TEST_CASE("Rapport : le build-id de l'exécutable se lit, en hexadécimal", "[app][report]") {
   const std::string id = build_id_description();
   REQUIRE(id.size() >= 16);
@@ -228,7 +226,7 @@ TEST_CASE("Rapport : le build-id de l'exécutable se lit, en hexadécimal", "[ap
 }
 #endif
 
-// C39-06 : un refus d'un moteur précédent ne reste pas dans le rapport quand le moteur suivant n'en a aucun.
+// A refusal from a previous engine does not stay in the report when the next engine has none.
 TEST_CASE("le fait « Moteurs refusés » disparaît quand le moteur suivant n'a rien refusé",
           "[problem_report]") {
   clear_report_facts();
@@ -243,7 +241,7 @@ TEST_CASE("le fait « Moteurs refusés » disparaît quand le moteur suivant n'a
   clear_report_facts();
 }
 
-// C39-07 : un vieux minidump sans lien avec la séance d'avant n'est pas nommé.
+// An old minidump unrelated to the previous session is not named.
 TEST_CASE("le rapport nomme le minidump seulement après une séance plantée", "[problem_report]") {
   const fs::path dir = fresh_dir("kirari-report-dump-test");
   write(dir / "kirari.log", "ligne\n");
@@ -252,14 +250,14 @@ TEST_CASE("le rapport nomme le minidump seulement après une séance plantée", 
   set_report_log_file(dir / "kirari.log");
   begin_session(dir);
   end_session();
-  CHECK_FALSE(begin_session(dir));  // la séance d'avant s'est fermée proprement
+  CHECK_FALSE(begin_session(dir));  // the previous session closed cleanly
   CHECK(current_report("").find("Minidump") == std::string::npos);
-  CHECK(begin_session(dir));  // la marque est restée : plantage
+  CHECK(begin_session(dir));  // the mark stayed: crash
   CHECK(current_report("").find("kirari-20240101-000000-1.dmp") != std::string::npos);
   end_session();
 }
 
-// C39-01 : les options à l'essai allumées se lisent dans le rapport ; tout au défaut ne laisse rien.
+// The trial options turned on can be read in the report; everything at the default leaves nothing.
 TEST_CASE("les réglages changés sont listés, les défauts non", "[problem_report]") {
   CHECK(settings_changes_text(PlaySettings{}) == "(aucun)");
   PlaySettings s;

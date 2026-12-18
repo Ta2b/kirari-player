@@ -1,4 +1,4 @@
-// Le garde de la fermeture (app/play/player/close_watch.h, A10-04).
+// The closing guard (app/play/player/close_watch.h).
 #include "app/play/player/close_watch.h"
 
 #include <atomic>
@@ -16,10 +16,10 @@ TEST_CASE("Garde de fermeture : une attente qui finit à temps ne déclenche rie
   const auto since = std::chrono::steady_clock::now();
   {
     const CloseWatch watch(30s, [&] { ++stuck; });
-    std::this_thread::sleep_for(5ms);  // le démontage du GPU, rapide
+    std::this_thread::sleep_for(5ms);  // GPU teardown, fast
   }
   CHECK(stuck == 0);
-  CHECK(std::chrono::steady_clock::now() - since < 5s);  // le garde ne retient pas la fermeture
+  CHECK(std::chrono::steady_clock::now() - since < 5s);  // the guard does not hold back the closing
 }
 
 TEST_CASE("Garde de fermeture : un GPU qui ne répond pas déclenche la sortie, une seule fois (A10-04)",
@@ -27,7 +27,7 @@ TEST_CASE("Garde de fermeture : un GPU qui ne répond pas déclenche la sortie, 
   std::atomic<int> stuck{0};
   {
     const CloseWatch watch(20ms, [&] { ++stuck; });
-    // Le GPU bloqué : avant, cette attente n'avait pas de fin et rien ne se passait.
+    // The GPU blocked: before, this wait had no end and nothing happened.
     for (int k = 0; k < 400 && stuck == 0; ++k) std::this_thread::sleep_for(5ms);
     CHECK(stuck == 1);
     std::this_thread::sleep_for(60ms);

@@ -1,21 +1,19 @@
-# Fuzz des entrées venues de l'extérieur : settings.toml et play.toml, l'EDID de l'écran, la mémoire
-# de reprise, le texte de l'OSD échappé en ASS, les scripts ASS rendus par libass, [keys] de user.toml, le
-# paquet .span8, les chapitres d'un fichier Matroska.
-# Chaque cible (fuzz_<cible>.cpp, fuzz_targets.h) lit des octets quelconques et vérifie aussi ses
-# propriétés (fuzz_check.h : relecture à l'identique, plages, rien ne sort d'une ligne ASS).
+# Fuzzing of inputs coming from outside: settings.toml and play.toml, the screen's EDID, the resume memory,
+# OSD text escaped into ASS, ASS scripts rendered by libass, user.toml's [keys], the .span8 package, a
+# Matroska file's chapters. Each target (fuzz_<target>.cpp, fuzz_targets.h) reads arbitrary bytes and also
+# checks its properties (fuzz_check.h: identical read-back, ranges, nothing leaves an ASS line).
 #
-# Par défaut, un pilote de rejeu (replay_main.cpp) les nourrit de leur corpus (corpus/<cible>/) et
-# de mutations déterministes de ce corpus : un test ctest « fuzz: <cible> » chacune, fuzz court
-# sous les préréglages ASan/UBSan. KIRARI_FUZZ_LIBFUZZER (Clang) construit en plus kirari_fuzz_<cible>,
-# liée à libFuzzer avec ASan et UBSan, pour une campagne longue qui enrichit le corpus ; les
-# bibliothèques du lecteur ne sont instrumentées (couverture suivie par libFuzzer) qu'avec
-# -DCMAKE_CXX_FLAGS=-fsanitize=fuzzer-no-link,address,undefined au configure :
-#   build/<préréglage>/tests/fuzz/kirari_fuzz_settings tests/fuzz/corpus/settings -max_total_time=600
-# POSIX seulement (le pilote nomme l'entrée fautive depuis un gestionnaire de signal).
+# By default, a replay driver (replay_main.cpp) feeds them their corpus (corpus/<target>/) and deterministic
+# mutations of that corpus: one ctest test "fuzz: <target>" each, a short fuzz under the ASan/UBSan presets.
+# KIRARI_FUZZ_LIBFUZZER (Clang) also builds kirari_fuzz_<target>, linked with libFuzzer with ASan and UBSan,
+# for a long campaign that enriches the corpus; the player's libraries are only instrumented (coverage tracked
+# by libFuzzer) with -DCMAKE_CXX_FLAGS=-fsanitize=fuzzer-no-link,address,undefined at configure time:
+#   build/<preset>/tests/fuzz/kirari_fuzz_settings tests/fuzz/corpus/settings -max_total_time=600
+# POSIX only (the driver names the faulty input from a signal handler).
 option(KIRARI_FUZZ_LIBFUZZER "Cibles libFuzzer en plus du rejeu (Clang : -fsanitize=fuzzer)" OFF)
 
 set(kirari_fuzz_targets settings play_settings edid resume osd_script ass_render mkv_chapters)
-# Les lecteurs de fichiers et de flux (P1.29) : une source pour toutes, fuzz_parsers.cpp (keys et span_package :
+# The file and stream readers: one source for all of them, fuzz_parsers.cpp (keys and span_package:
 # fuzz_formats.cpp).
 set(kirari_fuzz_parser_targets onnx srt cube manifest options update_state prepare_onnx keys
     span_package)
@@ -28,9 +26,9 @@ add_executable(kirari_fuzz_replay replay_main.cpp ${kirari_fuzz_sources} fuzz_pa
 target_link_libraries(kirari_fuzz_replay PRIVATE kirari::app kirari::core kirari::lower kirari::gpu_span_fp8 kirari::media kirari::onnx kirari::render
                                               kirari::subs)
 kirari_set_warnings(kirari_fuzz_replay)
-# La reprise écrit et relit un fichier par entrée : moins de mutations, pour quelques secondes.
+# Resume writes and reads back one file per input: fewer mutations, for a few seconds.
 set(kirari_fuzz_mutations_resume 300)
-# Le rendu ASS lance quatre fils de libass par instant ; le paquet .span8 de synthèse pèse 600 Ko par entrée.
+# ASS rendering starts four libass threads per instant; the synthetic .span8 package weighs 600 KB per input.
 set(kirari_fuzz_mutations_ass_render 150)
 set(kirari_fuzz_mutations_span_package 300)
 foreach(name IN LISTS kirari_fuzz_targets kirari_fuzz_parser_targets)

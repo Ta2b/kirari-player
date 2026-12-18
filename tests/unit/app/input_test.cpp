@@ -1,5 +1,5 @@
-// Les touches du lecteur (app/play/session/input.h) : chaque touche de core::Key se lit d'un code SDL
-// (A24-04), et le délai audio se lit aussi par la touche physique (A24-05).
+// The player's keys (app/play/session/input.h): each core::Key key is read from an SDL code, and the audio
+// delay is also read by the physical key.
 #include "app/play/session/input.h"
 
 #include <array>
@@ -23,10 +23,10 @@ TEST_CASE("Touches : chaque touche de [keys] a un code SDL qui la rend (A24-04)"
       SDLK_RIGHTBRACKET, SDLK_GRAVE};
   for (const SDL_Keycode key : named) {
     const auto read = key_of(key);
-    REQUIRE(read);  // avant : « ; », « - », « [ »… lus dans user.toml, jamais rendus par le clavier
-    CHECK(seen.insert(*read).second);  // deux codes ne rendent pas la même touche
+    REQUIRE(read);  // before: ";", "-", "["… read from user.toml, never returned by the keyboard
+    CHECK(seen.insert(*read).second);  // two codes do not return the same key
   }
-  // Toutes les touches de core::Key, de la première à la dernière.
+  // All core::Key keys, from the first to the last.
   CHECK(seen.size() == static_cast<std::size_t>(core::Key::F12) + 1);
   CHECK_FALSE(key_of(SDLK_CAPSLOCK));
 }
@@ -43,7 +43,7 @@ TEST_CASE("Touches : une touche redéfinie sur « ; » arrive au lecteur (A24-04
   const auto* command = std::get_if<Command>(&*input);
   REQUIRE(command != nullptr);
   CHECK(std::holds_alternative<cmd::StepFrame>(*command));
-  // Maintenue : l'image suivante encore (la répétition passe par la même lecture de la touche, A24-05).
+  // Held: the next frame again (the repeat goes through the same key read).
   down.key.repeat = true;
   const auto held = input_of(down, *keys);
   REQUIRE(held);
@@ -56,8 +56,8 @@ TEST_CASE("Touches : Ctrl + la touche du « - » règle le délai audio, quel qu
   SDL_Event down{};
   down.type = SDL_EVENT_KEY_DOWN;
   down.key.mod = SDL_KMOD_LCTRL;
-  // AZERTY avec les chiffres français de SDL 3.4 : la touche rend « 6 », son caractère reste « - ». Ici la
-  // disposition par défaut de SDL donne « - » à la touche physique SDL_SCANCODE_MINUS.
+  // AZERTY with SDL 3.4's French digits: the key returns "6", its character stays "-". Here SDL's default
+  // layout gives "-" to the physical key SDL_SCANCODE_MINUS.
   down.key.key = SDLK_6;
   down.key.scancode = SDL_SCANCODE_MINUS;
   const auto less = input_of(down, keys);
@@ -71,14 +71,14 @@ TEST_CASE("Touches : Ctrl + la touche du « - » règle le délai audio, quel qu
   const auto more = input_of(down, keys);
   REQUIRE(more);
   CHECK(std::get<SubtitleDelayStep>(*more).delta_ms == 100);
-  // Sans Ctrl, la touche n'est pas le délai audio.
+  // Without Ctrl, the key is not the audio delay.
   down.key.mod = SDL_KMOD_NONE;
   const auto plain = input_of(down, keys);
   CHECK((!plain || !std::holds_alternative<SubtitleDelayStep>(*plain)));
 }
 
 TEST_CASE("Touches : core::fixed_key dit exactement les touches lues avant [keys] (A24-06)", "[app][input]") {
-  // Sans aucun raccourci, une touche seule ne fait quelque chose que si le lecteur la garde.
+  // Without any shortcut, a lone key only does something if the player keeps it.
   const core::KeysRead none = core::read_keys(
       "[keys]\npause = \"\"\nseek_backward = \"\"\nseek_forward = \"\"\nstep_forward = \"\"\n"
       "step_backward = \"\"\nprocessing_off = \"\"\ntoggle_grade = \"\"\ntoggle_interpolation = \"\"\n"
@@ -86,8 +86,8 @@ TEST_CASE("Touches : core::fixed_key dit exactement les touches lues avant [keys
   REQUIRE(none.ignored.empty());
   int fixed = 0;
   for (SDL_Keycode code = SDLK_BACKSPACE; code <= SDLK_UP; ++code) {
-    if (code == SDLK_DELETE + 1) code = SDLK_CAPSLOCK;  // des caractères aux touches sans caractère
-    if (code == SDLK_F11) continue;  // plein écran : un raccourci du lecteur hors de fixed_key (B24-03)
+    if (code == SDLK_DELETE + 1) code = SDLK_CAPSLOCK;  // from characters to keys without a character
+    if (code == SDLK_F11) continue;                     // full screen: a player shortcut outside fixed_key
     const auto key = key_of(code);
     if (!key) continue;
     SDL_Event down{};
@@ -139,12 +139,12 @@ TEST_CASE("Touches : relâcher Maj en pleine rafale de seeks ne lance pas de see
   shift_up.type = SDL_EVENT_KEY_UP;
   shift_up.key.key = SDLK_LSHIFT;
   shift_up.key.scancode = SDL_SCANCODE_LSHIFT;
-  CHECK_FALSE(input_of(shift_up, keys));  // avant : un seek exact « delta 0 » en pleine répétition
+  CHECK_FALSE(input_of(shift_up, keys));  // before: an exact "delta 0" seek in the middle of a repeat
 
   SDL_Event right_up = shift_up;
   right_up.key.key = SDLK_RIGHT;
   right_up.key.scancode = SDL_SCANCODE_RIGHT;
-  const auto done = input_of(right_up, keys);  // la touche du seek elle-même termine la rafale
+  const auto done = input_of(right_up, keys);  // the seek key itself ends the burst
   REQUIRE(done);
   const auto* seek = std::get_if<cmd::SeekRelative>(&std::get<Command>(*done));
   REQUIRE(seek != nullptr);

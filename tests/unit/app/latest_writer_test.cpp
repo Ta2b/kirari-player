@@ -1,4 +1,4 @@
-// Le thread d'écriture (latest_writer.h) : par fichier, la dernière version demandée ; flush attend tout.
+// The write thread (latest_writer.h): per file, the latest version requested; flush waits for everything.
 #include "app/play/player/latest_writer.h"
 
 #include <algorithm>
@@ -19,8 +19,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Attend que le fil d'écriture ait pris le premier travail, au lieu de supposer qu'il le fait en 20 ms
-// (C1-07).
+// Waits until the write thread has taken the first job, instead of assuming it does so within 20 ms.
 void wait_started(const std::atomic<bool>& started) {
   for (int i = 0; i < 10'000 && !started.load(); ++i)
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -35,7 +34,7 @@ TEST_CASE("Écritures : la dernière version de chaque fichier, faite avant la f
   std::atomic<bool> release{false};
   std::atomic<bool> started{false};
   LatestWriter writer;
-  // La première écriture tient le thread : les suivantes de même clé se remplacent pendant ce temps.
+  // The first write holds the thread: the following ones with the same key replace each other meanwhile.
   writer.post("a", [&]() -> std::expected<void, Refusal> {
     started = true;
     while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -96,9 +95,9 @@ TEST_CASE("Écritures : flush borné, une écriture lente ne retient pas l'affic
     const auto begun = std::chrono::steady_clock::now();
     CHECK_FALSE(writer.flush(std::chrono::milliseconds(100)));
     const auto waited = std::chrono::steady_clock::now() - begun;
-    CHECK(waited < std::chrono::seconds(2));  // la borne, pas la durée de l'écriture
+    CHECK(waited < std::chrono::seconds(2));  // the bound, not the write's duration
     release = true;
-    CHECK(writer.flush(std::chrono::seconds(5)));  // finie : flush le voit
+    CHECK(writer.flush(std::chrono::seconds(5)));  // finished: flush sees it
     CHECK(finished.load());
   }
 }
@@ -115,8 +114,8 @@ TEST_CASE("Écritures : un refus se rapporte une fois, une réussite l'efface (B
   REQUIRE(failed.size() == 1);
   CHECK(failed[0].key == "play.toml");
   CHECK(failed[0].refusal.code == RefusalCode::FileUnwritable);
-  CHECK(writer.take_failures().empty());  // une seule fois
-  // Refusé, puis réussi avant que l'affichage ne l'ait vu : rien à dire.
+  CHECK(writer.take_failures().empty());  // only once
+  // Refused, then successful before the display saw it: nothing to say.
   writer.post("resume", []() -> std::expected<void, Refusal> {
     return std::unexpected(Refusal{RefusalCode::FileUnwritable, "verrou"});
   });
@@ -126,7 +125,7 @@ TEST_CASE("Écritures : un refus se rapporte une fois, une réussite l'efface (B
   CHECK(writer.take_failures().empty());
 }
 
-// C22-02 : deux clés refusées ensemble sont relevées toutes les deux, dans l'ordre des clés.
+// Two keys refused together are both reported, in key order.
 TEST_CASE("Écritures : tous les refus sont relevés d'un coup (C22-02)", "[app][writer]") {
   LatestWriter writer;
   const auto fail = []() -> std::expected<void, Refusal> {
@@ -142,7 +141,7 @@ TEST_CASE("Écritures : tous les refus sont relevés d'un coup (C22-02)", "[app]
   CHECK(writer.take_failures().empty());
 }
 
-// C22-02 : à la sortie, le dernier essai de play.toml a lieu même si une autre clé a échoué avant lui.
+// On exit, the last attempt for play.toml happens even if another key failed before it.
 TEST_CASE("Écritures : un refus d'une autre clé ne cache pas celui de play.toml à la sortie (C22-02)",
           "[app][writer]") {
   const auto dir = kirari::test::scratch_root() / "kirari-finish-writes";
@@ -173,7 +172,7 @@ TEST_CASE("Écritures : détruit pendant une écriture lente, le writer rend la 
       return {};
     });
     wait_started(started);
-    release = true;  // l'écriture finit pendant la destruction ou juste après
+    release = true;  // the write finishes during destruction or just after
   }
   LatestWriter::wait_abandoned(std::chrono::seconds(5));
   CHECK(finished.load());

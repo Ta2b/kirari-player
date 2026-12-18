@@ -1,6 +1,5 @@
-// La session, le pas d'image et les commandes d'horloge perdues : pas bloqué en VFR (A13-05), Play et Pause
-// refusés par une boîte pleine (A13-06), reprise après des pas pris dans la file (A13-07), seek perdu par la
-// source (A13-08).
+// The session, frame stepping and lost clock commands: step stuck in VFR, Play and Pause refused by a full
+// box, resume after steps taken from the queue, seek lost by the source.
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -49,9 +48,9 @@ struct Rig {
 
 }  // namespace
 
-// La cadence annoncée (59,94 i/s) est plus haute que la réelle (23,976 i/s) : la cible d'un pas tombe dans
-// l'image montrée, le seek la rend telle quelle. Le pas suivant part de la cible, et l'image finit par
-// changer.
+// The announced frame rate (59.94 fps) is higher than the real one (23.976 fps): a step's target falls inside
+// the shown frame, the seek returns it as is. The next step starts from the target, and the frame ends up
+// changing.
 TEST_CASE("Image par image en VFR : un pas retombé dans l'image montrée ne bloque pas le suivant (A13-05)",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
@@ -62,15 +61,15 @@ TEST_CASE("Image par image en VFR : un pas retombé dans l'image montrée ne blo
   rig.tick();
   rig.session.command(cmd::StepFrame{.direction = 1});
   CHECK(rig.stages.log.back() == "seek 1025024");
-  rig.session.handle(ring_frame(1, 1'000'000, 1));  // la même image, qui dure 41,7 ms
+  rig.session.handle(ring_frame(1, 1'000'000, 1));  // the same frame, which lasts 41.7 ms
   rig.tick();
   REQUIRE(rig.shown_pts() == 1'000'000);
   rig.session.command(cmd::StepFrame{.direction = 1});
-  CHECK(rig.stages.log.back() == "seek 1041707");  // au-delà de la fin de l'image montrée
+  CHECK(rig.stages.log.back() == "seek 1041707");  // beyond the end of the shown frame
   rig.session.handle(ring_frame(2, 1'041'708, 2));
   rig.tick();
   CHECK(rig.shown_pts() == 1'041'708);
-  // Partie d'une autre image, la marque est oubliée : le pas suivant repart de l'image montrée.
+  // Starting from another frame, the mark is forgotten: the next step starts again from the shown frame.
   rig.session.command(cmd::StepFrame{.direction = 1});
   CHECK(rig.stages.log.back() == "seek 1066732");
 }
@@ -88,7 +87,7 @@ TEST_CASE("Une pause refusée par la boîte audio est redite au tour suivant (A1
   rig.tick();
   CHECK(rig.stages.log == std::vector<std::string>{"pause refusée", "pause"});
   rig.tick();
-  CHECK(rig.count("pause") == 1);  // passée : plus rien à redire
+  CHECK(rig.count("pause") == 1);  // passed: nothing more to repeat
 }
 
 TEST_CASE("Un Play refusé est redit, et oublié si la pause revient d'abord (A13-06)", "[app][session]") {
@@ -106,10 +105,10 @@ TEST_CASE("Un Play refusé est redit, et oublié si la pause revient d'abord (A1
   rig.stages.log.clear();
   rig.stages.refuse_clock = 1;
   rig.session.command(cmd::Pause{});
-  rig.session.command(cmd::Play{});  // la pause refusée est dépassée : seule la reprise compte
+  rig.session.command(cmd::Play{});  // the refused pause is overtaken: only the resume counts
   rig.tick();
   CHECK(rig.count("play 0 40000") == 1);
-  // Ni redite au tour suivant : l'horloge audio arrêtée sous une barre « lecture » (S1-02).
+  // Nor a repeat at the next round: the audio clock stopped under a "playing" bar.
   rig.tick();
   CHECK(rig.stages.log == std::vector<std::string>{"pause refusée", "play 0 40000"});
 }
@@ -129,7 +128,7 @@ TEST_CASE("Reprise après des pas pris dans la file : un seek exact recale l'aud
   rig.session.command(cmd::Play{});
   CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1", "seek 1041667"});
   CHECK_FALSE(rig.session.paused());
-  // Sans pas dans la file, la reprise part de l'image montrée, sans seek.
+  // Without steps in the queue, the resume starts from the shown frame, without a seek.
   rig.session.handle(ring_frame(2, 1'041'667, 1));
   rig.tick();
   rig.session.command(cmd::Pause{});
@@ -150,12 +149,12 @@ TEST_CASE("Un seek perdu par la source est rejoué, de plus en plus lentement (A
   CHECK(rig.count("seek 5000000") == 1);
   rig.screen.now_us += 1'500'000;
   rig.tick();
-  CHECK(rig.count("seek 5000000") == 1);  // pas encore
+  CHECK(rig.count("seek 5000000") == 1);  // not yet
   rig.screen.now_us += 600'000;
   rig.tick();
   CHECK(rig.count("seek 5000000") == 2);
   CHECK(rig.stages.log.back() == "seek 5000000");
-  // Encore perdu : le délai double (4 s).
+  // Lost again: the timeout doubles (4 s).
   rig.session.handle(StageRefusal{.stage = "source", .refusal = lost});
   rig.screen.now_us += 3'000'000;
   rig.tick();
@@ -163,7 +162,7 @@ TEST_CASE("Un seek perdu par la source est rejoué, de plus en plus lentement (A
   rig.screen.now_us += 1'100'000;
   rig.tick();
   CHECK(rig.count("seek 5000000") == 3);
-  // Le partage revient : l'image arrive, plus rien n'est rejoué.
+  // The share comes back: the frame arrives, nothing more is replayed.
   rig.session.handle(ring_frame(1, 5'000'000, rig.session.epoch()));
   rig.tick();
   CHECK(rig.shown_pts() == 5'000'000);
@@ -181,7 +180,7 @@ TEST_CASE("Un seek refusé dont la source retrouve sa position n'est pas rejoué
   Refusal lost{RefusalCode::SeekFailed, "lecture"};
   lost.recoverable = true;
   rig.session.handle(StageRefusal{.stage = "source", .refusal = lost});
-  rig.session.handle(ring_frame(1, 1'000'000, rig.session.epoch()));  // revenue à l'image tenue
+  rig.session.handle(ring_frame(1, 1'000'000, rig.session.epoch()));  // back to the held frame
   rig.screen.now_us += 5'000'000;
   rig.tick();
   CHECK(rig.count("seek 5000000") == 1);

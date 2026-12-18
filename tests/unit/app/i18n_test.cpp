@@ -27,7 +27,7 @@ std::string read_file(const std::filesystem::path& path) {
 
 std::vector<std::filesystem::path> interface_sources() {
   std::vector<std::filesystem::path> files;
-  // La chaîne (src/chain) affiche aussi des textes : ses littéraux comptent comme ceux du lecteur.
+  // The chain (src/chain) also displays texts: its literals count like the player's.
   for (const char* root : {KIRARI_APP_SOURCE_DIR, KIRARI_CHAIN_SOURCE_DIR}) {
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
       const auto extension = entry.path().extension();
@@ -39,7 +39,7 @@ std::vector<std::filesystem::path> interface_sources() {
   return files;
 }
 
-// Le texte d'un littéral C++ tel qu'il s'affiche (échappements simples : \" \\ \n).
+// A C++ literal's text as it is displayed (simple escapes: \" \\ \n).
 std::string unescape(std::string_view text) {
   std::string out;
   for (std::size_t i = 0; i < text.size(); ++i) {
@@ -57,8 +57,8 @@ int placeholders(std::string_view text) {
   return static_cast<int>(std::ranges::count(text, '{') - 2 * (text.find("{{") != std::string_view::npos));
 }
 
-// Les trous d'un format avec leur spécification, dans l'ordre : « {:.0f} » contre « {} » fait lever
-// std::vformat à l'exécution (B43-10).
+// A format's placeholders with their specification, in order: "{:.0f}" against "{}" makes std::vformat throw
+// at run time.
 std::vector<std::string> format_specs(std::string_view text) {
   std::vector<std::string> specs;
   for (std::size_t i = 0; i < text.size(); ++i) {
@@ -103,7 +103,7 @@ TEST_CASE("i18n: l'anglais est la langue par défaut et le français vient de la
 TEST_CASE("i18n: chaque texte passé à tr() ou tr_format() a son français", "[i18n]") {
   std::set<std::string_view> known;
   for (const i18n::Entry& entry : i18n::french_entries()) known.insert(entry.english);
-  // Les formes ui_tr(("…")) (double parenthèse) et tr_view("…") comptent aussi (B43-08).
+  // The forms ui_tr(("…")) (double parenthesis) and tr_view("…") count too.
   const std::regex call(R"re((?:tr(?:_format)?|tr_view)\(\s*\(?\s*((?:"(?:\\.|[^"\\])*"\s*)+))re");
   const std::regex piece(R"re("((?:\\.|[^"\\])*)")re");
   std::set<std::string> missing;
@@ -121,9 +121,8 @@ TEST_CASE("i18n: chaque texte passé à tr() ou tr_format() a son français", "[
   CHECK(missing.empty());
 }
 
-// L'inverse (A43-01, A43-02) : chaque entrée de la table a son texte anglais quelque part dans le code de
-// l'interface, hors des tables elles-mêmes. Une entrée morte garde un texte que personne ne voit, et qu'un
-// retour de code ressusciterait faux.
+// The reverse: each table entry has its English text somewhere in the interface code, outside the tables
+// themselves. A dead entry keeps a text nobody sees, and that a return of the code would bring back wrong.
 TEST_CASE("i18n: chaque entrée de la table sert encore", "[i18n]") {
   const std::regex run(R"re(((?:"(?:\\.|[^"\\])*"\s*)+))re");
   const std::regex piece(R"re("((?:\\.|[^"\\])*)")re");
@@ -149,14 +148,13 @@ TEST_CASE("i18n: chaque entrée de la table sert encore", "[i18n]") {
   CHECK(unused.empty());
 }
 
-// Les fichiers dont les textes visibles sont tous passés par tr() : aucune phrase française en dur ne s'y
-// glisse (un littéral avec une lettre accentuée ou « « », hors journaux, commentaires et lignes « i18n-ok »).
+// The files whose visible texts all go through tr(): no hard-coded French sentence slips in (a literal with
+// an accented letter or "«", outside logs, comments and "i18n-ok" lines).
 TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "[i18n]") {
-  // Les fichiers qui dessinent l'interface (ui.cpp, home_screen.cpp, placebo_imgui.cpp) ne sont pas exclus :
-  // leurs journaux et refus internes sont reconnus par l'appel qui les porte (voir `diagnostic` plus bas).
-  // Les fichiers dont les littéraux français restent : textes de développeur (options de ligne de commande,
-  // erreurs internes de chargement, fichier .desktop, journaux), jamais affichés tels quels dans l'interface
-  // (voir visible_error.h).
+  // The files that draw the interface (ui.cpp, home_screen.cpp, placebo_imgui.cpp) are not excluded: their
+  // logs and internal refusals are recognised by the call that carries them (see `diagnostic` below). The
+  // files whose French literals stay: developer texts (command-line options, internal loading errors,
+  // .desktop file, logs), never displayed as is in the interface (see visible_error.h).
   const std::set<std::string> developer{"settings_toml.cpp",
                                         "settings_schema.cpp",
                                         "settings.cpp",
@@ -246,8 +244,7 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
                                         "aniskip.cpp",
                                         "anilist.cpp",
                                         "animethemes.cpp"};
-  // Un journal, un refus interne ou une étiquette de débogage : du texte de développeur, même dans un fichier
-  // qui dessine l'interface.
+  // A log, an internal refusal or a debug label: developer text, even in a file that draws the interface.
   const std::regex diagnostic(
       R"re(i18n-ok|log->|log_channel\(|channel->|->(?:warn|info|error|debug)\(|Refusal\{|render_failed\(|debug_tag)re");
   const std::string accents = "(?:à|â|ç|é|è|ê|ë|î|ï|ô|û|ù|ü|œ|À|É|È|Ê|«|»)";
@@ -257,10 +254,10 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
   for (const auto& file : interface_sources()) {
     const std::string name = file.filename().string();
     if (developer.contains(name) || name.starts_with("i18n_fr"))
-      continue;  // les tables françaises sont le français
+      continue;  // the French tables are the French
     std::istringstream lines(read_file(file));
     std::string line;
-    std::string before;  // la ligne précédente : l'appel dont un littéral occupe la ligne suivante
+    std::string before;  // the previous line: the call one of whose literals fills the next line
     int number = 0;
     while (std::getline(lines, line)) {
       ++number;
@@ -277,8 +274,8 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
   CHECK(found.empty());
 }
 
-// Un texte traduit n'est jamais le format d'un appel ImGui à la printf (gcc -Wformat-security : « chaîne non
-// littérale ») : « ImGui::TextWrapped("%s", i18n::tr(...)) », jamais « ImGui::TextWrapped(i18n::tr(...)) ».
+// A translated text is never the format of a printf-style ImGui call (gcc -Wformat-security: "format not a
+// string literal"): "ImGui::TextWrapped("%s", i18n::tr(...))", never "ImGui::TextWrapped(i18n::tr(...))".
 TEST_CASE("i18n: aucun texte ImGui à la printf ne reçoit une chaîne non littérale", "[i18n]") {
   const std::regex call(
       R"re(ImGui::(?:TextWrapped|Text|TextDisabled|BulletText|SetTooltip|SetItemTooltip)\(\s*([^"\s]))re");
@@ -335,19 +332,18 @@ TEST_CASE("Moteur GPU refusé : le pilote trop ancien et le délai dépassé ont
 
 TEST_CASE("Erreurs visibles : chaque code de refus a une phrase, pas son seul nom anglais (A24-09)",
           "[i18n]") {
-  // Avant : 56 codes sur 71 donnaient « erreur NomDuCode (détails au journal) » ; la table des familles en
-  // laissait encore six (SourceResized, SourceUnknown, LookaheadMissing, SequenceOrder, InputMismatch,
-  // PacketBacklog).
+  // Before: 56 codes out of 71 gave "erreur NomDuCode (détails au journal)"; the family table still left six
+  // (SourceResized, SourceUnknown, LookaheadMissing, SequenceOrder, InputMismatch, PacketBacklog).
   int by_name = 0;
   for (int value = 0; value <= static_cast<int>(kirari::RefusalCode::EncodeFailed); ++value) {
     const auto code = static_cast<kirari::RefusalCode>(value);
     for (const bool french : {false, true}) {
-      std::optional<kirari::app::play::FrenchUi> ui;  // construit sur place : FrenchUi ne se copie pas
+      std::optional<kirari::app::play::FrenchUi> ui;  // built in place: FrenchUi does not copy
       if (french) ui.emplace();
       const std::string shown = kirari::app::play::visible_error(kirari::Refusal{code, "texte-brut"});
       INFO(name(code) << " : " << shown);
       if (shown.starts_with("error ") || shown.starts_with("erreur ")) ++by_name;
-      CHECK_FALSE(shown.contains("texte-brut"));  // le détail technique reste au journal
+      CHECK_FALSE(shown.contains("texte-brut"));  // the technical detail stays in the log
     }
   }
   CHECK(by_name == 0);

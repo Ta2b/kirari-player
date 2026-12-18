@@ -1,4 +1,4 @@
-// Les polices jointes d'un fichier, sous un plafond total (A17-09).
+// A file's attached fonts, under a total cap.
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -22,7 +22,7 @@ using kirari::media::TrackKind;
 
 namespace {
 
-// Une police jointe de size octets (son extradata).
+// An attached font of size bytes (its extradata).
 std::shared_ptr<const CodecParameters> font_of(int size) {
   AVCodecParameters* raw = avcodec_parameters_alloc();
   REQUIRE(raw != nullptr);
@@ -55,14 +55,14 @@ TEST_CASE("Polices jointes : dans l'ordre du fichier jusqu'au plafond total (A17
   CHECK(all.fonts.size() == 3);
   CHECK(all.dropped == 0);
 
-  const auto capped = attached_fonts(tracks, 10);  // deux polices de 4 octets tiennent, pas trois
+  const auto capped = attached_fonts(tracks, 10);  // two 4-byte fonts fit, not three
   REQUIRE(capped.fonts.size() == 2);
   CHECK(capped.fonts[0].name == "a.ttf");
   CHECK(capped.fonts[1].name == "b.ttf");
   CHECK(capped.dropped == 1);
 }
 
-// C1-14 : une police trop grosse pour la place restante est sautée, la suivante plus petite passe encore.
+// A font too big for the remaining room is skipped, the next smaller one still goes in.
 TEST_CASE("Polices jointes : une police trop grosse n'écarte pas les suivantes", "[subtitles]") {
   const std::vector<TrackInfo> tracks{font_track("a.ttf", 4), font_track("grosse.ttf", 8),
                                       font_track("petite.ttf", 2)};

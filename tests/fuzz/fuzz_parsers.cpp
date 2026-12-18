@@ -1,8 +1,7 @@
-// Les lecteurs de fichiers et de flux venus de l'extérieur (P1.29) : un modèle ONNX (le seul lecteur
-// protobuf du dépôt), un SRT et son encodage, une LUT .cube, un flux deflate (roues et zip
-// téléchargés), le manifeste de mise à jour, l'index des moteurs, update.toml, l'import d'un .ini
-// d'AnimeJaNai, la ligne de commande. Chacun lit des octets quelconques sans plantage ni lecture hors du
-// tampon ; certains vérifient en plus une propriété (fuzz_check.h).
+// The file and stream readers fed from outside: an ONNX model (the repository's only protobuf reader), an SRT
+// and its encoding, a .cube LUT, a deflate stream (downloaded wheels and zips), the update manifest, the
+// engine index, update.toml, the import of an AnimeJaNai .ini, the command line. Each reads arbitrary bytes
+// without crashing or reading outside the buffer; some also check a property (fuzz_check.h).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -31,7 +30,7 @@
 
 namespace {
 
-// Une copie à la taille exacte : ASan voit toute lecture au-delà.
+// A copy at the exact size: ASan sees any read beyond it.
 std::string text_of(const std::uint8_t* data, std::size_t size) {
   return {reinterpret_cast<const char*>(data), size};
 }
@@ -47,7 +46,7 @@ int kirari::fuzz::onnx(const std::uint8_t* data, std::size_t size) {
 
 namespace {
 
-// Les lecteurs ONNX de prepare/ sur un modèle : rien ne doit planter ni lire hors du tampon (SEC-21).
+// The ONNX readers of prepare/ on a model: nothing must crash or read outside the buffer.
 void read_with_prepare(std::span<const std::byte> model) {
   (void)kirari::onnx::scan_onnx(model);
   (void)kirari::onnx::onnx_external_locations(model);
@@ -63,8 +62,8 @@ void read_with_prepare(std::span<const std::byte> model) {
 
 }  // namespace
 
-// A04-08 : les octets reçus, puis un vrai petit modèle (blend_model) qu'ils abîment : les deux premiers
-// octets disent où, le reste s'y mélange par ou exclusif ; un premier octet impair coupe le modèle là.
+// The received bytes, then a real small model (blend_model) that they damage: the first two bytes give where,
+// the rest is mixed in by exclusive or; an odd first byte cuts the model there.
 int kirari::fuzz::prepare_onnx(const std::uint8_t* data, std::size_t size) {
   const std::vector<std::byte> raw(reinterpret_cast<const std::byte*>(data),
                                    reinterpret_cast<const std::byte*>(data) + size);
@@ -81,7 +80,7 @@ int kirari::fuzz::prepare_onnx(const std::uint8_t* data, std::size_t size) {
 }
 
 int kirari::fuzz::srt(const std::uint8_t* data, std::size_t size) {
-  // Le premier octet choisit un indice de nom de fichier : les branches des encodages hérités (A17-13).
+  // The first byte picks a file name index: the branches of the legacy encodings.
   constexpr std::array<std::string_view, 8> kHints = {
       "", "ja", "zh", "zh_TW", "ko", "ru", "chs&jpn.forced", "big5"};
   const std::string_view hint = size > 0 ? kHints[data[0] % kHints.size()] : std::string_view{};
@@ -95,7 +94,7 @@ int kirari::fuzz::srt(const std::uint8_t* data, std::size_t size) {
 
 int kirari::fuzz::cube(const std::uint8_t* data, std::size_t size) {
   if (auto lut = kirari::render::parse_cube(text_of(data, size))) {
-    // Une LUT lue se réécrit et se relit.
+    // A LUT read is rewritten and read back.
     kirari::fuzz::require(kirari::render::parse_cube(kirari::render::write_cube(*lut)).has_value(),
                           "une LUT écrite se relit");
   }
@@ -104,7 +103,7 @@ int kirari::fuzz::cube(const std::uint8_t* data, std::size_t size) {
 
 int kirari::fuzz::manifest(const std::uint8_t* data, std::size_t size) {
   if (const auto manifest = kirari::core::parse_update_manifest(text_of(data, size))) {
-    // La version s'affiche et nomme des fichiers : rien qu'une ligne de SemVer (A35-03, A35-08).
+    // The version is displayed and names files: nothing but a SemVer line.
     kirari::fuzz::require(!manifest->version.empty() && std::ranges::all_of(manifest->version,
                                                                             [](char c) {
                                                                               return (c >= '0' && c <= '9') ||
@@ -118,7 +117,7 @@ int kirari::fuzz::manifest(const std::uint8_t* data, std::size_t size) {
 }
 
 int kirari::fuzz::update_state(const std::uint8_t* data, std::size_t size) {
-  // update.toml (A35-08) : un état lu se réécrit et se relit à l'identique.
+  // update.toml: a state read is rewritten and read back identically.
   if (const auto state = kirari::app::play::parse_update_state(text_of(data, size))) {
     const auto reread = kirari::app::play::parse_update_state(kirari::app::play::format_update_state(*state));
     kirari::fuzz::require(reread.has_value() && *reread == *state,
@@ -128,7 +127,7 @@ int kirari::fuzz::update_state(const std::uint8_t* data, std::size_t size) {
 }
 
 int kirari::fuzz::options(const std::uint8_t* data, std::size_t size) {
-  // Un argument par ligne.
+  // One argument per line.
   const std::string text = text_of(data, size);
   std::vector<std::string_view> args;
   std::string_view rest = text;

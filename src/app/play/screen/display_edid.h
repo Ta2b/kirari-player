@@ -33,7 +33,7 @@ struct DisplayFacts {
   std::optional<double> peak_nits;           // desired max content (CTA) or DisplayID peak
   std::optional<double> frame_average_nits;  // max frame average (CTA)
   std::optional<double> min_nits;            // announced black, from the block that gives the peak
-  std::optional<double> full_frame_nits;     // luminance tenue plein champ (DisplayID 2.0, bloc 0x21)
+  std::optional<double> full_frame_nits;     // sustained full-field luminance (DisplayID 2.0, block 0x21)
   std::optional<int> min_code;               // black byte in the CTA block (0: perfect black)
   // What each block announces, before the choice above: the log shows them side by side when both blocks
   // speak, to settle on a single source per quantity on a real screen.

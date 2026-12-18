@@ -1,5 +1,5 @@
-// Le veilleur d'écriture (ring_watcher.h) sur un vrai appareil Vulkan (lavapipe suffit) : un sémaphore
-// timeline signalé par l'hôte depuis un autre thread tient lieu de l'écriture de gpu.
+// The write watcher (ring_watcher.h) on a real Vulkan device (lavapipe is enough): a timeline semaphore
+// signalled by the host from another thread stands in for gpu's write.
 #include "chain/run/ring_watcher.h"
 
 #include <atomic>
@@ -47,7 +47,7 @@ void wake(void* context) {
   static_cast<std::atomic<int>*>(context)->fetch_add(1);
 }
 
-// Un appareil simulé dont vkWaitSemaphores rend VK_ERROR_DEVICE_LOST (A10-03).
+// A simulated device whose vkWaitSemaphores returns VK_ERROR_DEVICE_LOST.
 VKAPI_ATTR VkResult VKAPI_CALL lost_wait(VkDevice, const VkSemaphoreWaitInfo*, uint64_t) {
   return VK_ERROR_DEVICE_LOST;
 }
@@ -61,7 +61,7 @@ VKAPI_ATTR VkResult VKAPI_CALL fake_signal(VkDevice, const VkSemaphoreSignalInfo
 VKAPI_ATTR VkResult VKAPI_CALL fake_create(VkDevice, const VkSemaphoreCreateInfo*,
                                            const VkAllocationCallbacks*, VkSemaphore* out) {
   static int handle = 0;
-  *out = reinterpret_cast<VkSemaphore>(&handle);  // jamais déréférencé par le veilleur
+  *out = reinterpret_cast<VkSemaphore>(&handle);  // never dereferenced by the watcher
   return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL fake_destroy(VkDevice, VkSemaphore, const VkAllocationCallbacks*) {}
@@ -83,7 +83,7 @@ TEST_CASE("veilleur d'écriture : l'écriture finie est datée et réveille main
     auto watcher = RingWatcher::start(device.vk->device, device.proc, &wake, &wakes);
     REQUIRE(watcher);
     watcher->watch(semaphore, 1);
-    CHECK_FALSE(watcher->take(semaphore, 1).has_value());  // pas encore écrite
+    CHECK_FALSE(watcher->take(semaphore, 1).has_value());  // not written yet
     std::int64_t signaled_us = 0;
     std::thread writer([&] {
       std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -100,10 +100,10 @@ TEST_CASE("veilleur d'écriture : l'écriture finie est datée et réveille main
     const auto at = watcher->take(semaphore, 1);
     REQUIRE(at.has_value());
     CHECK(*at >= signaled_us);
-    // À la sortie de l'attente, bien avant son délai de 100 ms (marge pour une machine chargée).
+    // On leaving the wait, well before its 100 ms timeout (margin for a loaded machine).
     CHECK(*at - signaled_us < 30'000);
-    CHECK_FALSE(watcher->take(semaphore, 1).has_value());  // rendue une fois
-    // Oublier rend la main sans attendre la fin du délai de 100 ms.
+    CHECK_FALSE(watcher->take(semaphore, 1).has_value());  // returned once
+    // Forgetting returns without waiting for the end of the 100 ms timeout.
     watcher->watch(semaphore, 2);
     const std::int64_t before = host_now_us();
     watcher->forget_all();
@@ -116,7 +116,7 @@ TEST_CASE("veilleur d'écriture : une erreur de vkWaitSemaphores le dit mort, fo
           "[app][session]") {
   std::atomic<int> wakes{0};
   int device_storage = 0;
-  auto* device = reinterpret_cast<VkDevice>(&device_storage);  // jamais déréférencé : l'Api est simulée
+  auto* device = reinterpret_cast<VkDevice>(&device_storage);  // never dereferenced: the Api is simulated
   const RingWatcher::Api api{.wait = lost_wait,
                              .counter = fake_counter,
                              .signal = fake_signal,
@@ -126,12 +126,12 @@ TEST_CASE("veilleur d'écriture : une erreur de vkWaitSemaphores le dit mort, fo
   REQUIRE(watcher);
   int semaphore_storage = 0;
   watcher->watch(reinterpret_cast<VkSemaphore>(&semaphore_storage), 1);
-  // Le thread sort à sa première attente.
+  // The thread exits at its first wait.
   const std::int64_t start = host_now_us();
   while (watcher->alive() && host_now_us() - start < 2'000'000)
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  CHECK_FALSE(watcher->alive());  // main sonde de nouveau l'anneau (Screen::wakes_on_write)
-  // Avant : forget_all attendait pour toujours un thread fini.
+  CHECK_FALSE(watcher->alive());  // main probes the ring again (Screen::wakes_on_write)
+  // Before: forget_all waited forever for a finished thread.
   const std::int64_t asked = host_now_us();
   watcher->forget_all();
   CHECK(host_now_us() - asked < 100'000);

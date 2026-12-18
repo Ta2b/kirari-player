@@ -1,4 +1,4 @@
-// Le moteur d'agrandissement que le menu lit d'un modèle de play.toml, et le modèle qu'il en tire.
+// The upscaling engine the menu reads from a play.toml model, and the model it derives from it.
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/settings/settings.h"
@@ -25,7 +25,7 @@ TEST_CASE("agrandissement : chaque modèle du catalogue a son moteur et sa varia
 }
 
 TEST_CASE("agrandissement : un play.toml d'avant les moteurs garde son modèle", "[app][menu][settings]") {
-  // Les niveaux n'écrivaient que `upscale` et `model` : le même fichier se relit, sur le bon moteur.
+  // The levels only wrote `upscale` and `model`: the same file reads back, on the right engine.
   const auto read =
       parse_settings("version = 2\n[upscaling]\nenabled = true\nmodel = \"2x_ArtCNN_C4F16_rgb_fp16.onnx\"\n");
   REQUIRE(read);

@@ -116,7 +116,7 @@ class FrameExport {
   struct Buffer {
     std::uint8_t* data = nullptr;  // host, aligned to 4 KiB: the readback can import it without a copy
     pl_buf buf = nullptr;          // or device, exported to CUDA (null data)
-    media::ImportedMemory memory;  // son adresse CUDA
+    media::ImportedMemory memory;  // its CUDA address
     int planes_done = 0;           // finished host plane readbacks (libplacebo callbacks)
     std::size_t set = 0;           // the plane set read back (planes_)
     bool in_flight = false;        // being copied or ready

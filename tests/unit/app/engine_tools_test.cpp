@@ -1,5 +1,4 @@
-// Les outils du système que le lecteur appelle (engine_tools.h) : proxys manuels de Windows et de KDE, hôte
-// d'une URL.
+// The system tools the player calls (engine_tools.h): manual Windows and KDE proxies, a URL's host.
 #include "app/play/engines/engine_tools.h"
 
 #include <string>
@@ -24,9 +23,9 @@ TEST_CASE("Proxy manuel de KDE : lu dans kioslaverc comme sous Windows (C34-12)"
       "[General]\nhttpsProxy=autre\n\n[Proxy Settings]\nProxyType=1\nhttpProxy=http://a 80\n"
       "httpsProxy=http://proxy.corp 3128\r\nNoProxyFor=localhost\n";
   CHECK(kde_proxy(kManual) == "http://proxy.corp:3128");
-  // Le même proxy pour tous : seul httpProxy est écrit.
+  // The same proxy for all: only httpProxy is written.
   CHECK(kde_proxy("[Proxy Settings]\nProxyType=1\nhttpProxy=http://p.lan:8080\n") == "http://p.lan:8080");
-  // Aucun, script PAC, détection, environnement : rien.
+  // None, PAC script, detection, environment: nothing.
   for (const char* type : {"0", "2", "3", "4"})
     CHECK_FALSE(kde_proxy(std::string("[Proxy Settings]\nProxyType=") + type + "\nhttpsProxy=http://p 1\n"));
   CHECK_FALSE(kde_proxy("[Proxy Settings]\nProxyType=1\n"));

@@ -1,5 +1,5 @@
-// De bout en bout (P2.38) : le vrai lecteur joue un clip de 2 s sous Vulkan logiciel, sa fenêtre capturée et
-// ses présentations relevées. Caché ([.e2e]) : lancé par le test ctest « e2e: » du job lavapipe, sous Xvfb.
+// End to end: the real player plays a 2 s clip under software Vulkan, its window captured and its
+// presentations recorded. Hidden ([.e2e]): run by the ctest "e2e:" test of the lavapipe job, under Xvfb.
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -25,7 +25,7 @@ namespace {
 
 using namespace kirari::e2e;  // NOLINT(google-build-using-namespace)
 
-// Le vrai lecteur sur un fichier, sous Vulkan logiciel, réglages dans dir/reglages.
+// The real player on a file, under software Vulkan, settings in dir/reglages.
 Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> extra) {
   std::vector<std::string> args = {"play",
                                    kirari::core::to_utf8(file),
@@ -42,8 +42,8 @@ Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> ext
 
 }  // namespace
 
-// Recette, scénario 15 (P7.12) : un fichier coupé à mi-longueur se lit jusqu'où il va, puis le lecteur
-// s'arrête proprement ; un fichier illisible ne ferme pas la fenêtre en silence, l'accueil dit pourquoi.
+// Acceptance scenario: a file cut at half length plays as far as it goes, then the player stops cleanly; an
+// unreadable file does not close the window silently, the home screen says why.
 TEST_CASE("Bout en bout : fichier tronqué lu jusqu'à sa fin, fichier illisible refusé avec un message",
           "[.e2e][app]") {
   const auto clip =
@@ -70,14 +70,14 @@ TEST_CASE("Bout en bout : fichier tronqué lu jusqu'à sa fin, fichier illisible
 
   const fs::path garbage = dir / "abime.mkv";
   std::ofstream(garbage, std::ios::binary) << std::string(4096, 'x');
-  // L'accueil attend : q le ferme après 1,5 s.
+  // The home screen waits: q closes it after 1.5 s.
   const Run bad = play(garbage, dir, {"--keys=1.5:q"});
   INFO(bad.output);
-  CHECK(bad.code >= 0);  // sorti de lui-même, ni planté ni bloqué
+  CHECK(bad.code >= 0);  // exited on its own, neither crashed nor stuck
   CHECK(bad.output.find("format non reconnu") != std::string::npos);
 }
 
-// Recette, scénario 14 (P7.12) : une source de taille impaire (853×480, SD anamorphosée courante) se lit.
+// Acceptance scenario: a source of odd size (853×480, common anamorphic SD) plays.
 TEST_CASE("Bout en bout : une source 853×480 se lit", "[.e2e][app]") {
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-853x480.mkv",
                                                                                   .width = 853,
@@ -92,11 +92,11 @@ TEST_CASE("Bout en bout : une source 853×480 se lit", "[.e2e][app]") {
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(read_stats(stats).fresh >= 3);
-  // --seconds quitte : les autres clips du dossier ne s'enchaînent pas (ils récrivaient stats.tsv).
+  // --seconds quits: the other clips in the folder do not follow on (they rewrote stats.tsv).
   CHECK(run.output.find("épisode suivant") == std::string::npos);
 }
 
-// Une touche, une action (0.10.0 : la file des actions n'était plus vidée, chaque tour de boucle rejouait la
+// One key, one action (in 0.10.0 the action queue was no longer emptied, and every loop round replayed the
 // pause).
 TEST_CASE("Bout en bout : une pause demandée une fois s'applique une fois", "[.e2e][app]") {
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-pause.mkv",
@@ -122,7 +122,7 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
           "[.e2e][app]") {
   const fs::path player(KIRARI_PLAYER_EXE);
   REQUIRE(fs::is_regular_file(player));
-  // Un seul plan clair (luma 200 sur 255, plage limitée), 2 s à 25 images par seconde.
+  // A single bright shot (luma 200 out of 255, limited range), 2 s at 25 frames per second.
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-2s.mkv",
                                                                                   .width = 320,
                                                                                   .height = 180,
@@ -155,10 +155,10 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
   REQUIRE(exit->code == 0);
   const Picture picture = read_ppm(snapshot);
   REQUIRE(picture.width > 0);
-  // Le clip : luma 200 en plage limitée avec son dégradé de ±12, chroma du plan 0 (un vert pâle), soit RVB
-  // 155, 238, 151 en BT.709 au milieu du dégradé (luma 214 sur 255, ±14). La sortie SDR la rend telle quelle,
-  // grade compris (une image SDR claire et uniforme n'a rien à relever) : jugée contre la source, hors de la
-  // barre de lecture.
+  // The clip: luma 200 in limited range with its ±12 gradient, plane 0's chroma (a pale green), i.e. RGB 155,
+  // 238, 151 in BT.709 in the middle of the gradient (luma 214 out of 255, ±14). SDR output renders it as is,
+  // grade included (a bright, uniform SDR image has nothing to lift): judged against the source, outside the
+  // playback bar.
   const double luma = clear_band_luma(picture);
   CHECK(luma > 200.0);
   CHECK(luma < 228.0);
@@ -169,19 +169,19 @@ TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sa
   CHECK(std::abs(picture.rgb[probe] - 155) <= 16);
   CHECK(std::abs(picture.rgb[probe + 1] - 238) <= 16);
   CHECK(std::abs(picture.rgb[probe + 2] - 151) <= 16);
-  CHECK(output.find("épisode suivant") == std::string::npos);  // --seconds quitte, sans enchaîner
+  CHECK(output.find("épisode suivant") == std::string::npos);  // --seconds quits, without following on
   const Presented presented = read_stats(stats);
-  // 50 images en 2 s. Sur le runner de la CI, lavapipe met environ 40 ms par image et en saute une partie
-  // (25 neuves, 11 sautées le 07/11/2026) : la cadence n'est pas jugée ici, seulement que la lecture avance
-  // et que chaque image manquante est comptée.
+  // 50 frames in 2 s. On the CI runner, lavapipe takes about 40 ms per frame and skips some of them (25 new,
+  // 11 skipped in one run): the frame rate is not judged here, only that playback moves on and that each
+  // missing frame is counted.
   CHECK(presented.fresh >= 15);
   CHECK(presented.fresh + presented.dropped >= 30);
 }
 
 namespace {
 
-// Le dossier de réglages d'un premier lancement d'essai : « Ouvrir avec » déjà noté, pour que l'assistant
-// n'inscrive pas le lecteur d'essai sur le poste qui lance les tests.
+// The settings folder of a first trial launch: "Open with" already noted, so that the assistant does not
+// register the trial player on the machine running the tests.
 fs::path first_launch_dir(const std::string& name) {
   const fs::path dir = fresh_dir(name);
   fs::create_directories(dir / "reglages");
@@ -203,16 +203,15 @@ std::optional<fs::path> wizard_clip(const std::string& name) {
 
 }  // namespace
 
-// A25-14, A25-18 : run_engine_screen de bout en bout, au clavier seul. « q » n'y ferme plus le lecteur,
-// Entrée vaut « Suivant », Tab mène à « Appliquer et commencer » ; les choix s'écrivent et la lecture suit.
+// run_engine_screen end to end, keyboard only. "q" no longer closes the player there, Enter means "Next", Tab
+// leads to "Apply and start"; the choices are written and playback follows.
 TEST_CASE("Bout en bout : l'assistant se parcourt au clavier, « q » ne le ferme pas", "[.e2e][app]") {
   const auto clip = wizard_clip("e2e-assistant.mkv");
   REQUIRE(clip);
   const fs::path dir = first_launch_dir("kirari-e2e-assistant");
-  // Bienvenue : Tab parcourt les boutons du bas, la langue, « Personnaliser » puis « Garder les réglages
-  // recommandés », qu'Entrée choisit : les goûts et le banc sont sautés, l'assistant ne calibre pas. Le
-  // résultat rend le focus à « Appliquer et commencer », qu'Entrée choisit. Le dernier « q » tombe pendant la
-  // lecture.
+  // Welcome: Tab goes through the bottom buttons, the language, "Customize" then "Keep the recommended
+  // settings", which Enter picks: the tastes and the bench are skipped, the assistant does not calibrate. The
+  // result gives focus back to "Apply and start", which Enter picks. The last "q" falls during playback.
   const Run run =
       play(alone(*clip, dir), dir,
            {"--first-run", "--keys=0.5:q,1:Tab,1.3:Tab,1.6:Tab,1.9:Tab,2.2:Return,3:Return,6.5:q"});

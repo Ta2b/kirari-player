@@ -40,7 +40,7 @@ std::int64_t suspend_aware_now_us() {
 
 std::int64_t sleep_unaware_now_us() {
 #if defined(_WIN32)
-  ULONGLONG ticks = 0;  // en 100 ns
+  ULONGLONG ticks = 0;  // in 100 ns
   if (QueryUnbiasedInterruptTime(&ticks) != FALSE) return static_cast<std::int64_t>(ticks / 10);
 #endif
   return host_now_us();

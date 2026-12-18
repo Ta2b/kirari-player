@@ -32,7 +32,7 @@ TEST_CASE("un essai tient quand peu d'images sont perdues et le retard est court
   kirari::app::play::FrenchUi french;
   CHECK(holds(run(Tier::Quality)));
   CHECK(holds(run(Tier::Quality, 40)));        // 2 %
-  CHECK_FALSE(holds(run(Tier::Quality, 41)));  // juste au-dessus
+  CHECK_FALSE(holds(run(Tier::Quality, 41)));  // just above
   CHECK_FALSE(holds(run(Tier::Quality, 0, 2000, 6060 * 2 + 1)));
   CHECK(holds(run(Tier::Quality, 0, 2000, 6060 * 2)));
 }
@@ -51,7 +51,7 @@ TEST_CASE("la recherche monte tant que ça tient puis s'arrête", "[auto_bench]"
   runs.push_back(run(Tier::Quality));
   CHECK(next_level(runs, Tier::Normal) == Tier::Ultra);
   runs.push_back(run(Tier::Ultra, 500));
-  CHECK_FALSE(next_level(runs, Tier::Normal));  // Ultra ne tient pas, Rapide tient : fini
+  CHECK_FALSE(next_level(runs, Tier::Normal));  // Ultra does not hold, Fast holds: done
   CHECK(best_level(runs) == Tier::Quality);
 }
 
@@ -91,22 +91,23 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   CHECK(read->level == Tier::Ultra);
   CHECK(read->date == "2026-10-28");
   CHECK_FALSE(parse_bench("version = 3\nlevel = 9\ngpu = \"x\""));
-  // B07-06 : un bench.toml d'une version plus ancienne (d'autres chaînes) ne décide plus.
+  // A bench.toml from an older version (other chains) no longer decides.
   CHECK_FALSE(parse_bench("version = 1\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("level = 3\ngpu = \"x\""));
   CHECK(parse_bench("version = 8\nlevel = 3\ngpu = \"x\""));
-  // Les recettes du natif sous Vulkan, ArtCNN sans matrices : une mesure Vulkan de version 7 ne décide plus.
+  // The native recipes under Vulkan, ArtCNN without matrices: a version 7 Vulkan measurement no longer
+  // decides.
   CHECK_FALSE(parse_bench("version = 7\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 7\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
-  // RIFE Vulkan passé en mouvement : une mesure Vulkan de version 6 ne décide plus.
+  // Vulkan RIFE switched to motion: a version 6 Vulkan measurement no longer decides.
   CHECK_FALSE(parse_bench("version = 6\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 6\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
-  // Q12 : une mesure CUDA de version 5 date de TensorRT ; la version 6 suit les noyaux natifs.
+  // A version 5 CUDA measurement dates from TensorRT; version 6 follows the native kernels.
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
   CHECK(parse_bench("version = 6\nlevel = 3\ngpu = \"x\"\nengine = \"cuda\""));
-  // Mesuré sous TensorRT, d'avant le module CUDA natif (ADR 0018) : à refaire.
+  // Measured under TensorRT, from before the native CUDA module: to redo.
   CHECK_FALSE(parse_bench("version = 5\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
   auto trt = result;
   trt.engine = "cuda";
@@ -114,7 +115,7 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   auto vulkan = result;
   vulkan.engine = "vulkan";
   CHECK(format_bench(vulkan).find("version = 8") != std::string::npos);
-  // Les chaînes stables FP16 ne sont plus celles des anciens bancs, sur aucun moteur.
+  // The stable FP16 chains are no longer those of the old benches, on any engine.
   CHECK_FALSE(parse_bench("version = 4\nlevel = 3\ngpu = \"x\""));
   CHECK_FALSE(parse_bench("version = 3\nlevel = 3\ngpu = \"x\"\nengine = \"vulkan\""));
   CHECK_FALSE(parse_bench("version = 3\nlevel = 3\ngpu = \"x\"\nengine = \"tensorrt\""));
@@ -133,9 +134,9 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
 TEST_CASE("la mesure remplace l'estimation pour la même carte seulement", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
-  CHECK(effective_tier(gpu, std::nullopt, false) == Tier::Quality);  // l'estimation
+  CHECK(effective_tier(gpu, std::nullopt, false) == Tier::Quality);  // the estimate
   CHECK(effective_tier(gpu, BenchResult{.gpu = gpu.name, .level = Tier::Ultra}, false) == Tier::Ultra);
-  // Une autre carte (changement de matériel) : la mesure ne vaut plus.
+  // Another card (hardware change): the measurement no longer holds.
   CHECK(effective_tier(gpu, BenchResult{.gpu = "NVIDIA GeForce GTX 1060", .level = Tier::Economy}, false) ==
         Tier::Quality);
 }
@@ -148,10 +149,10 @@ TEST_CASE("la mesure est refaite quand le pilote change", "[auto_bench]") {
                      .tensor_cores = true};
   CHECK(effective_tier(gpu, BenchResult{.gpu = gpu.name, .driver = "2400", .level = Tier::Ultra}, false) ==
         Tier::Ultra);
-  // Pilotes illisibles qui diffèrent : la mesure ne vaut plus.
+  // Unreadable drivers that differ: the measurement no longer holds.
   CHECK(effective_tier(gpu, BenchResult{.gpu = gpu.name, .driver = "v2300", .level = Tier::Ultra}, false) ==
         Tier::Quality);
-  // A37-09 : 580.82 puis 580.95 garde la mesure ; 590.10 la jette, comme la calibration.
+  // 580.82 then 580.95 keeps the measurement; 590.10 discards it, like the calibration.
   GpuFacts updated = gpu;
   updated.driver = std::to_string((580U << 22U) | (95U << 14U));
   const std::string before = std::to_string((580U << 22U) | (82U << 14U));
@@ -210,7 +211,7 @@ TEST_CASE("la ligne de commande d'un essai : son coupé, dossier jetable, niveau
   CHECK(has("--mute"));
   CHECK(has("--seconds=9"));
   CHECK(has("--no-resume"));
-  CHECK((has("--hidden") || has("--window=320x180")));  // masquée, ou petite et visible sous GNOME / Wayland
+  CHECK((has("--hidden") || has("--window=320x180")));  // hidden, or small and visible under GNOME / Wayland
   CHECK_FALSE(has("--fullscreen"));
   const BenchPlan visible{.executable = "/x/kirari", .video = "/v/a.mkv", .silent = false};
   const auto shown = bench_child_args(visible, Tier::Fast, "/d", "/o");
@@ -221,7 +222,7 @@ TEST_CASE("la ligne de commande d'un essai : son coupé, dossier jetable, niveau
   CHECK(has("--bench-out=/tmp/w/o.toml"));
   const auto automatic = bench_child_args(plan, std::nullopt, "/d", "/o");
   CHECK(std::ranges::find(automatic, "--bench-level=auto") != automatic.end());
-  // Ce que l'enfant reçoit se lit.
+  // What the child receives can be read.
   std::vector<std::string_view> views(args.begin() + 1, args.end());
   const auto parsed = parse_play_options(views);
   REQUIRE(parsed);
@@ -239,8 +240,7 @@ TEST_CASE("kirari bench : options et refus", "[auto_bench]") {
   CHECK(options->seconds == 20);
   CHECK(options->report == std::filesystem::path("r.txt"));
   CHECK_FALSE(options->fullscreen);
-  CHECK(
-      parse_bench_options(std::vector<std::string_view>{}));  // sans fichier : la séquence de test du lecteur
+  CHECK(parse_bench_options(std::vector<std::string_view>{}));  // without a file: the player's test sequence
   CHECK_FALSE(parse_bench_options(std::vector<std::string_view>{"a.mkv", "--seconds=2"}));
   CHECK_FALSE(parse_bench_options(std::vector<std::string_view>{"a.mkv", "--nope"}));
   CHECK_FALSE(parse_bench_options(std::vector<std::string_view>{"a.mkv", "b.mkv"}));
@@ -293,8 +293,8 @@ TEST_CASE("l'exploration monte la hauteur de travail palier par palier, jamais a
   CHECK(next_work_height(720, 1080) == 900);
   CHECK(next_work_height(900, 1080) == 1080);
   CHECK_FALSE(next_work_height(1080, 1080).has_value());
-  CHECK_FALSE(next_work_height(720, 720).has_value());  // une source en 720p ne monte pas
-  CHECK(next_work_height(540, 0) == 720);               // source inconnue : les paliers
+  CHECK_FALSE(next_work_height(720, 720).has_value());  // a 720p source does not go up
+  CHECK(next_work_height(540, 0) == 720);               // unknown source: the steps
   CHECK(next_work_height(100, 1080) == 480);
 }
 
@@ -318,13 +318,13 @@ TEST_CASE("bench.toml garde l'exploration et relit les anciens fichiers", "[auto
   REQUIRE(back);
   CHECK(back->work_height == 900);
   CHECK(back->rife_model == "rife_v4.25.onnx");
-  // Un bench.toml sans exploration : rien d'exploré.
+  // A bench.toml without exploration: nothing explored.
   const auto bare =
       parse_bench("version = 8\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\ndate = \"2026-10-28\"\n");
   REQUIRE(bare);
   CHECK(bare->work_height == 0);
   CHECK(bare->rife_model.empty());
-  // B07-06 : celui d'une version d'avant (d'autres chaînes) se lit sans planter, mais ne décide plus.
+  // One from an earlier version (other chains) reads without crashing, but no longer decides.
   CHECK_FALSE(parse_bench("version = 1\ngpu = \"x\"\ndriver = \"y\"\nlevel = 2\n").has_value());
   CHECK_FALSE(parse_bench("version = 8\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
 }
@@ -344,26 +344,26 @@ TEST_CASE("la lecture d'un essai garde la hauteur et le modèle joués", "[auto_
 
 TEST_CASE("le banc juge un niveau comme la calibration juge ses essais (C07-06)", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
-  // Dix secondes sur un écran à 60 Hz, RIFE ×2 à 48 i/s : tient.
+  // Ten seconds on a 60 Hz screen, RIFE ×2 at 48 fps: holds.
   BenchReading reading{
       .gpu = "x",
       .run = {.level = Tier::Normal, .presents = 600, .lag_p95_us = 3000, .period_us = 16'667},
       .interval_mean_us = 20'833,
       .new_frames = 480};
   CHECK(holds(judged_run(reading)));
-  // L'Auto a coupé RIFE sans perdre une image : 24 i/s au lieu de 48, le niveau ne tient pas.
+  // Auto cut RIFE without losing a frame: 24 fps instead of 48, the tier does not hold.
   BenchReading cut = reading;
   cut.interval_mean_us = 41'667;
   cut.new_frames = 240;
-  CHECK(holds(cut.run));  // l'ancienne règle le disait tenu
+  CHECK(holds(cut.run));  // the old rule said it held
   CHECK_FALSE(holds(judged_run(cut)));
-  // 2 % de pertes par présentation (une saccade toutes les 2 s) : tenu pour l'ancienne règle, pas pour
-  // celle des images visées.
+  // 2% losses per presentation (one stutter every 2 s): held under the old rule, not under the target-frames
+  // rule.
   BenchReading lossy = reading;
   lossy.run.dropped = 12;
   CHECK(holds(lossy.run));
   CHECK_FALSE(holds(judged_run(lossy)));
-  // Économe ne joue pas RIFE : 24 i/s y suffisent.
+  // Economy does not play RIFE: 24 fps is enough there.
   BenchReading economy = cut;
   economy.run.level = Tier::Economy;
   CHECK(holds(judged_run(economy)));
@@ -377,12 +377,12 @@ TEST_CASE("bench.toml note le moteur et ne vaut que pour lui (C07-06)", "[auto_b
   REQUIRE(back);
   CHECK(back->engine == "cuda");
   CHECK(effective_tier(gpu, *back, true) == Tier::Ultra);
-  // CUDA refusé, Vulkan joue : l'estimation reprend.
+  // CUDA refused, Vulkan plays: the estimate takes over again.
   CHECK(effective_tier(gpu, *back, false) == Tier::Quality);
   CHECK_FALSE(measured_here(*back, gpu, false));
   const BenchResult vulkan{.gpu = gpu.name, .level = Tier::Normal, .engine = "vulkan"};
   CHECK(effective_tier(gpu, vulkan, false) == Tier::Normal);
   CHECK(effective_tier(gpu, vulkan, true) == Tier::Quality);
-  // Une mesure de la version 2 (verdict lâche, moteur non noté) ne décide plus.
+  // A version 2 measurement (loose verdict, engine not recorded) no longer decides.
   CHECK_FALSE(parse_bench("version = 2\nlevel = 3\ngpu = \"x\""));
 }

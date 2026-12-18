@@ -23,9 +23,8 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// EDID du QD-OLED 4K de référence (MSI MAG 272U E16, CND 0x8CD7) : bloc de base, CTA-861 (HDR
-// statique : PQ, contenu max 1037 nits, moyenne 265, noir code 2), DisplayID 1.x (minutages
-// seulement, pas de bloc 0x21).
+// EDID of the reference 4K QD-OLED (MSI MAG 272U E16, CND 0x8CD7): base block, CTA-861 (static HDR: PQ, max
+// content 1037 nits, average 265, black code 2), DisplayID 1.x (timings only, no 0x21 block).
 constexpr std::array<std::uint8_t, 384> kQdOledEdid{
     0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x0d, 0xc4, 0xd7, 0x8c, 0x01, 0x01, 0x01, 0x01, 0x0a,
     0x24, 0x01, 0x04, 0xb5, 0x3b, 0x21, 0x78, 0xfb, 0x00, 0xf5, 0xaf, 0x4e, 0x40, 0xb7, 0x25, 0x0f, 0x50,
@@ -52,7 +51,7 @@ constexpr std::array<std::uint8_t, 384> kQdOledEdid{
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x33, 0x90,
 };
 
-// Un EDID minimal suivi d'une extension DisplayID 2.0 dont le bloc 0x21 dit AMOLED.
+// A minimal EDID followed by a DisplayID 2.0 extension whose 0x21 block says AMOLED.
 std::vector<std::uint8_t> oled_edid() {
   std::vector<std::uint8_t> edid(256, 0);
   edid[0] = 0x00;
@@ -64,7 +63,7 @@ std::vector<std::uint8_t> oled_edid() {
   block[0] = 0x21;
   block[2] = 29;
   block[0x1E] = 0b0'010'0'101;  // technologie AMOLED (bits 6:4), profondeur native (bits 2:0)
-  block[0x1C] = 0x66;           // noir 0,0001 nit en demi-flottant (0x068E)
+  block[0x1C] = 0x66;           // black 0.0001 nit as a half float (0x068E)
   block[0x1D] = 0x06;
   for (std::size_t i = 0; i < block.size(); ++i) edid[133 + i] = block[i];
   return edid;
@@ -75,8 +74,8 @@ std::vector<std::uint8_t> oled_edid() {
 TEST_CASE("EDID du QD-OLED de référence : modèle connu, OLED", "[app][display]") {
   kirari::app::play::FrenchUi french;
   const DisplayFacts d = parse_edid(kQdOledEdid);
-  CHECK(d.vrr_min_hz == 100);  // descripteur 0xFD : 100 à 165 Hz
-  // Le bloc AMD FreeSync de son CTA dit 100 à 165 Hz.
+  CHECK(d.vrr_min_hz == 100);  // 0xFD descriptor: 100 to 165 Hz
+  // The AMD FreeSync block of its CTA says 100 to 165 Hz.
   CHECK(d.vrr_range == DisplayFacts::VrrRange{.min_hz = 100, .max_hz = 165});
   CHECK(d.vrr_floor_hz() == 100);
   CHECK(d.name == "MAG 272U E16");
@@ -99,7 +98,7 @@ TEST_CASE("EDID du QD-OLED de référence : modèle connu, OLED", "[app][display
 TEST_CASE("Heuristique : noir code ≤ 2 et limiteur plein écran donnent OLED, sinon non", "[app][display]") {
   kirari::app::play::FrenchUi french;
   std::array<std::uint8_t, 384> edid = kQdOledEdid;
-  // Un autre modèle (nom et product id changés) avec les mêmes mesures : l'heuristique seule.
+  // Another model (name and product id changed) with the same measurements: the heuristic alone.
   edid[10] = 0x00;
   for (std::size_t i = 54; i + 18 <= 126; i += 18) {
     if (edid[i + 3] == 0xFC) edid[i + 5] = 'X';
@@ -107,7 +106,7 @@ TEST_CASE("Heuristique : noir code ≤ 2 et limiteur plein écran donnent OLED, 
   const DisplayFacts same = parse_edid(edid);
   CHECK(same.source == OledSource::Heuristic);
   CHECK(same.oled);
-  // Noir code 10 : pas OLED.
+  // Black code 10: not OLED.
   for (std::size_t i = 128; i + 6 < 256; ++i) {
     if (edid[i] == 0xE6 && edid[i + 1] == 0x06) edid[i + 6] = 10;
   }
@@ -145,7 +144,7 @@ TEST_CASE("EDID : primaires des octets 0x19 à 0x22", "[app][display]") {
 
 TEST_CASE("Contrat d'écran : KWin, puis la marge de SDL, puis l'EDID", "[app][display]") {
   const DisplayFacts d = parse_edid(kQdOledEdid);
-  // KDE assombri : référence 83, pas de pic réglé, marge SDL 4 → pic 332.
+  // KDE dimmed: reference 83, no peak set, SDL headroom 4 → peak 332.
   const auto dim = contract_of(d, KwinOutput{.reference = 83.0}, 4.0);
   CHECK(dim.reference_nits == 83.0);
   CHECK(dim.from_compositor);
@@ -153,16 +152,16 @@ TEST_CASE("Contrat d'écran : KWin, puis la marge de SDL, puis l'EDID", "[app][d
   CHECK(dim.oled);
   CHECK(dim.primaries == d.primaries);
   for (const double nits : dim.abl) CHECK(nits <= dim.panel_peak_nits);
-  // Le pic réglé dans KDE l'emporte sur la marge.
+  // The peak set in KDE wins over the headroom.
   CHECK(contract_of(d, KwinOutput{.peak_override = 900.0, .reference = 203.0}, 4.0).panel_peak_nits == 900.0);
-  // Sans KWin ni marge : l'EDID et 203.
+  // Without KWin or headroom: the EDID and 203.
   const auto bare = contract_of(d, std::nullopt, 1.0);
   CHECK(bare.reference_nits == 203.0);
   CHECK_FALSE(bare.from_compositor);
   CHECK(bare.panel_peak_nits == d.peak_nits.value_or(1000.0));
   CHECK(describe(dim).find("référence 83 nits (KDE") != std::string::npos);
   CHECK(describe(dim).find("pic 332 nits (marge de SDL") != std::string::npos);
-  // A10-19 : rien de lu (lavapipe sous Xvfb, écran sans EDID HDR), le journal dit des valeurs par défaut.
+  // Nothing read (lavapipe under Xvfb, screen without an HDR EDID): the log says default values.
   const std::string defaults = describe(contract_of(DisplayFacts{}, std::nullopt, 1.0));
   CHECK(defaults.find("référence 203 nits (par défaut") != std::string::npos);
   CHECK(defaults.find("pic 1000 nits (par défaut") != std::string::npos);
@@ -171,15 +170,15 @@ TEST_CASE("Contrat d'écran : KWin, puis la marge de SDL, puis l'EDID", "[app][d
 
 TEST_CASE("DisplayID 2.0 : une luminance infinie ou absurde n'est pas retenue (A11-05)", "[app][display]") {
   std::vector<std::uint8_t> edid = oled_edid();
-  edid[133 + 0x1A] = 0x00;  // pic : demi-flottant 0x7C00, l'infini
+  edid[133 + 0x1A] = 0x00;  // peak: half-float 0x7C00, infinity
   edid[133 + 0x1B] = 0x7C;
   const DisplayFacts d = parse_edid(edid);
-  CHECK_FALSE(d.peak_nits.has_value());  // avant : un pic infini, et la sortie restait en SDR sous Windows
-  REQUIRE(d.min_nits);                   // le noir, plausible, reste lu
-  edid[133 + 0x1A] = 0xFF;               // 0x7BFF : 65 504 nits, au-delà du PQ
+  CHECK_FALSE(d.peak_nits.has_value());  // before: an infinite peak, and the output stayed in SDR on Windows
+  REQUIRE(d.min_nits);                   // the black, plausible, stays read
+  edid[133 + 0x1A] = 0xFF;               // 0x7BFF: 65,504 nits, beyond PQ
   edid[133 + 0x1B] = 0x7B;
   CHECK_FALSE(parse_edid(edid).peak_nits.has_value());
-  edid[133 + 0x1A] = 0xD0;  // 0x63D0 : 1 000 nits
+  edid[133 + 0x1A] = 0xD0;  // 0x63D0: 1,000 nits
   edid[133 + 0x1B] = 0x63;
   REQUIRE(parse_edid(edid).peak_nits);
   CHECK(*parse_edid(edid).peak_nits == 1000.0);
@@ -187,7 +186,7 @@ TEST_CASE("DisplayID 2.0 : une luminance infinie ou absurde n'est pas retenue (A
 
 TEST_CASE("KWin : l'entrée de l'écran branché passe devant celle d'un ancien écran du port (A11-04)",
           "[app][display]") {
-  // Deux écrans ont connu DP-1 : l'ancien, HDR actif, pic réglé à 1500 ; celui qui y est branché, à 400.
+  // Two screens have known DP-1: the old one, HDR active, peak set to 1500; the one plugged in there, at 400.
   const std::string json = R"([{"name":"outputs","data":[
     {"connectorName":"DP-1","edidIdentifier":"SAM 29187 0 12 2022 0","highDynamicRange":true,
      "maxPeakBrightnessOverride":1500,"sdrBrightness":250},
@@ -199,10 +198,10 @@ TEST_CASE("KWin : l'entrée de l'écran branché passe devant celle d'un ancien 
   REQUIRE(mine);
   CHECK(mine->peak_override == 400.0);
   CHECK(mine->reference == 180.0);
-  // Sans clé, ou clé inconnue de KWin : la règle d'avant (HDR actif, sinon la première).
+  // Without a key, or a key unknown to KWin: the previous rule (HDR active, otherwise the first).
   CHECK(parse_kwin_output(json, "DP-1")->peak_override == 1500.0);
   CHECK(parse_kwin_output(json, "DP-1", "GSM 1")->peak_override == 1500.0);
-  // « MSI 1506 » n'est pas « MSI 15066 ».
+  // "MSI 1506" is not "MSI 15066".
   CHECK(parse_kwin_output(json, "DP-1", "MSI 1506")->peak_override == 1500.0);
   CHECK_FALSE(parse_kwin_output(json, "DP-2", "MSI 15066"));
 }
@@ -210,7 +209,7 @@ TEST_CASE("KWin : l'entrée de l'écran branché passe devant celle d'un ancien 
 TEST_CASE("Contrat d'écran : la fenêtre change d'écran, le contrat suit le nouvel EDID (A11-01)",
           "[app][display]") {
   DisplayFacts oled = parse_edid(kQdOledEdid);
-  oled.connector.clear();  // aucun connecteur : KWin n'est pas lu, le test ne dépend pas du poste
+  oled.connector.clear();  // no connector: KWin is not read, the test does not depend on the machine
   DisplayFacts lcd;
   lcd.peak_nits = 600.0;
   lcd.oled = false;
@@ -219,28 +218,28 @@ TEST_CASE("Contrat d'écran : la fenêtre change d'écran, le contrat suit le no
   REQUIRE(first);
   CHECK(first->oled);
   CHECK(first->panel_peak_nits == oled.peak_nits.value_or(1000.0));
-  CHECK_FALSE(watch.tick());  // rien n'a changé
+  CHECK_FALSE(watch.tick());  // nothing changed
   watch.set_display(lcd);
   const auto moved = watch.tick();
-  REQUIRE(moved);  // avant : le même contrat, celui de l'écran d'ouverture
+  REQUIRE(moved);  // before: the same contract, that of the opening screen
   CHECK_FALSE(moved->oled);
   CHECK(moved->panel_peak_nits == 600.0);
   CHECK_FALSE(moved->primaries.has_value());
-  // A11-02 : le changement d'écran demande aussi de relire le pic du système, une fois.
+  // A screen change also asks to read the system peak again, once.
   CHECK(watch.take_peak_change());
   CHECK_FALSE(watch.take_peak_change());
 }
 
 namespace {
 
-// Un EDID 1.4 de base dont le descripteur 0xFD dit min à max Hz ; continuous : octet 0x18, bit 0.
+// A base EDID 1.4 whose 0xFD descriptor says min to max Hz; continuous: byte 0x18, bit 0.
 std::vector<std::uint8_t> base_edid(int min_hz, int max_hz, bool continuous, std::size_t blocks = 1) {
   std::vector<std::uint8_t> edid(128 * blocks, 0);
   for (std::size_t i = 1; i < 7; ++i) edid[i] = 0xFF;
   edid[0x12] = 1;
   edid[0x13] = 4;
   edid[0x18] = continuous ? 0x01 : 0x00;
-  edid[0x21] = 0x50;  // blanc D65 approché, sans importance ici
+  edid[0x21] = 0x50;  // approximate D65 white, irrelevant here
   const std::size_t at = 54;
   edid[at + 3] = 0xFD;
   edid[at + 5] = static_cast<std::uint8_t>(min_hz);
@@ -249,7 +248,7 @@ std::vector<std::uint8_t> base_edid(int min_hz, int max_hz, bool continuous, std
   return edid;
 }
 
-// Une extension CTA-861 qui ne contient que le bloc propre au fabricant `payload`.
+// A CTA-861 extension that only contains the vendor-specific block `payload`.
 void add_cta_vendor(std::vector<std::uint8_t>& edid, std::size_t block,
                     const std::vector<std::uint8_t>& payload) {
   const std::size_t at = 128 * block;
@@ -266,7 +265,7 @@ TEST_CASE("VRR : la capacité vient de l'EDID, jamais d'une plage fixe", "[app][
   SECTION("un écran 60 Hz fixe (56 à 76 Hz, fréquence non continue) n'est pas VRR") {
     const DisplayFacts d = parse_edid(base_edid(56, 76, false));
     CHECK_FALSE(d.vrr_range.has_value());
-    CHECK(d.vrr_min_hz == 56);  // le descripteur reste lu, pour le plancher
+    CHECK(d.vrr_min_hz == 56);  // the descriptor stays read, for the floor
   }
   SECTION("une plage étroite, même continue, n'est pas VRR") {
     CHECK_FALSE(parse_edid(base_edid(59, 61, true)).vrr_range.has_value());
@@ -287,7 +286,7 @@ TEST_CASE("VRR : la capacité vient de l'EDID, jamais d'une plage fixe", "[app][
   }
   SECTION("HF-VSDB HDMI 2.1 : VRRmin et VRRmax sur 10 bits") {
     std::vector<std::uint8_t> edid = base_edid(24, 60, false, 2);
-    // OUI C4-5D-D8, version, TMDS, deux octets de drapeaux, ALLM…, puis VRRmin 48 et VRRmax 0x120 (288).
+    // OUI C4-5D-D8, version, TMDS, two flag bytes, ALLM…, then VRRmin 48 and VRRmax 0x120 (288).
     add_cta_vendor(
         edid, 1,
         {0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x00, 0x00, 0x00, static_cast<std::uint8_t>(0x40 | 48), 0x20});
@@ -303,7 +302,7 @@ TEST_CASE("VRR : la capacité vient de l'EDID, jamais d'une plage fixe", "[app][
     edid[at + 5] = 0x2B;
     edid[at + 7] = 6;
     edid[at + 8 + 2] = 30;    // minimum
-    edid[at + 8 + 3] = 0x3F;  // maximum − 1 = 0x13F : 320 Hz
+    edid[at + 8 + 3] = 0x3F;  // maximum − 1 = 0x13F: 320 Hz
     edid[at + 8 + 4] = 0x01;
     CHECK(parse_edid(edid).vrr_range == DisplayFacts::VrrRange{.min_hz = 30, .max_hz = 320});
   }
@@ -326,20 +325,20 @@ TEST_CASE("Écran de la fenêtre : deux écrans du même modèle ne se confonden
   tv.peak_nits = 800.0;
   const std::vector<DisplayFacts> found{left, right, tv};
 
-  // Le nom du modèle seul : avant, le premier (DP-1) gagnait, avec son VRR armé, même pour la fenêtre sur
-  // DP-2. L'EDID commun reste, la sortie est inconnue.
+  // The model name alone: before, the first (DP-1) won, with its VRR armed, even for the window on DP-2. The
+  // common EDID stays, the output is unknown.
   const auto same = pick_display(found, "MAG 272U 27\"");
   REQUIRE(same);
   CHECK(same->peak_nits == 1000.0);
   CHECK(same->connector.empty());
   CHECK_FALSE(same->vrr_armed);
-  // Le connecteur nommé tranche.
+  // The named connector decides.
   CHECK(pick_display(found, "DP-2")->connector == "card1-DP-2");
   CHECK(pick_display(found, "MAG 272U (DP-2)")->vrr_armed == false);
   CHECK(pick_display(found, "DP-1")->connector == "card1-DP-1");
-  // « DP-1 » ne se lit pas dans « DP-10 » : aucun nom reconnu, le premier comme avant.
+  // "DP-1" is not read inside "DP-10": no recognised name, the first one as before.
   CHECK(pick_display({left, tv}, "DP-10")->connector == "card1-DP-1");
-  // Un modèle unique : son connecteur et son état, comme avant.
+  // A single model: its connector and its state, as before.
   CHECK(pick_display(found, "LG TV")->connector == "card1-HDMI-A-1");
   CHECK(pick_display({tv}, "n'importe quoi")->connector == "card1-HDMI-A-1");
   CHECK_FALSE(pick_display({}, "DP-1"));
@@ -350,16 +349,16 @@ TEST_CASE("Contrat d'écran : sous Windows le pic suit le blanc SDR du système,
   using kirari::app::play::contract_of;
   using kirari::app::play::DisplayFacts;
   using kirari::app::play::sdr_white_nits_of;
-  // Écran de 800 nits, curseur SDR de Windows à 400 nits : SDL dit une marge de 2 et un blanc de 5,0
-  // (400 / 80). Avant : 2 × 203 = 406 nits, la moitié du pic de l'écran.
+  // 800-nit screen, Windows SDR slider at 400 nits: SDL gives a headroom of 2 and a white of 5.0 (400 / 80).
+  // Before: 2 × 203 = 406 nits, half the screen's peak.
   const double white = sdr_white_nits_of(5.0F, true);
   CHECK(white == 400.0);
   CHECK(contract_of(DisplayFacts{}, std::nullopt, 2.0, white).panel_peak_nits == 800.0);
   CHECK(contract_of(DisplayFacts{}, std::nullopt, 2.0).panel_peak_nits == 406.0);
-  // Hors de Windows la propriété n'a pas ce sens : inconnue, la référence du contenu comme avant.
+  // Outside Windows the property does not have that meaning: unknown, the content reference as before.
   CHECK(sdr_white_nits_of(5.0F, false) == 0.0);
   CHECK(sdr_white_nits_of(0.0F, true) == 0.0);
-  // KDE garde la main : sa référence et son pic passent devant.
+  // KDE keeps control: its reference and its peak come first.
   const auto kde = contract_of(DisplayFacts{}, kirari::app::play::KwinOutput{.reference = 100.0}, 3.0, 0.0);
   CHECK(kde.panel_peak_nits == 300.0);
 }
@@ -367,11 +366,11 @@ TEST_CASE("Contrat d'écran : sous Windows le pic suit le blanc SDR du système,
 TEST_CASE("Pic de contenu sans pic calibré : la règle de chaque système (A11-12)", "[app][edid]") {
   using kirari::app::play::PeakFacts;
   using kirari::app::play::uncalibrated_peak_nits;
-  // Hors Windows : la marge × 203, rien sans HDR.
+  // Outside Windows: the headroom × 203, nothing without HDR.
   CHECK_FALSE(uncalibrated_peak_nits({.sdl_hdr = false, .headroom = 4.0}));
   CHECK(uncalibrated_peak_nits({.sdl_hdr = true, .headroom = 4.0}) == Catch::Approx(812.0));
-  // Windows, HDR vu par SDL : la marge × le blanc SDR du curseur (écran à 800 nits, blanc à 400 : marge 2),
-  // bornée par le bas par la crête de l'EDID.
+  // Windows, HDR seen by SDL: the headroom × the slider's SDR white (800-nit screen, white at 400: headroom
+  // 2), bounded from below by the EDID's peak.
   CHECK(
       uncalibrated_peak_nits({.windows = true, .sdl_hdr = true, .headroom = 2.0, .sdr_white_nits = 400.0}) ==
       Catch::Approx(800.0));
@@ -380,8 +379,8 @@ TEST_CASE("Pic de contenu sans pic calibré : la règle de chaque système (A11-
                                 .headroom = 2.0,
                                 .sdr_white_nits = 200.0,
                                 .edid_peak = 1000.0}) == Catch::Approx(1000.0));
-  // Windows, HDR que SDL ne voit pas (marge de 1,00 avec Vulkan) : l'EDID, sinon 600 ; rien si Windows ne
-  // dit pas le HDR actif, même avec un EDID qui annonce une crête.
+  // Windows, HDR SDL does not see (headroom of 1.00 with Vulkan): the EDID, otherwise 600; nothing if Windows
+  // does not report HDR active, even with an EDID announcing a peak.
   CHECK(uncalibrated_peak_nits({.windows = true, .system_hdr_active = true, .edid_peak = 1000.0}) ==
         Catch::Approx(1000.0));
   CHECK(uncalibrated_peak_nits({.windows = true, .system_hdr_active = true}) == Catch::Approx(600.0));
@@ -389,8 +388,8 @@ TEST_CASE("Pic de contenu sans pic calibré : la règle de chaque système (A11-
 }
 
 namespace {
-// Un EDID minimal : bloc de base vide, puis un bloc CTA avec le bloc de données HDR statique (codes CTA-861
-// du pic, de la moyenne d'image et du noir ; 0 : non indiqué).
+// A minimal EDID: empty base block, then a CTA block with the static HDR data block (CTA-861 codes for the
+// peak, the frame average and the black; 0: not given).
 std::vector<std::uint8_t> edid_hdr_static(std::uint8_t max_cv, std::uint8_t fall_cv, std::uint8_t min_cv) {
   std::vector<std::uint8_t> e(256, 0);
   for (std::size_t i = 1; i < 7; ++i) e[i] = 0xFF;
@@ -399,7 +398,7 @@ std::vector<std::uint8_t> edid_hdr_static(std::uint8_t max_cv, std::uint8_t fall
   e[128] = 0x02;
   e[129] = 3;
   constexpr std::size_t at = 132;
-  e[at] = (7U << 5U) | 6U;  // bloc étendu de 6 octets
+  e[at] = (7U << 5U) | 6U;  // 6-byte extended block
   e[at + 1] = 0x06;         // HDR statique
   e[at + 2] = 0x04;         // PQ
   e[at + 3] = 0x01;         // type 1
@@ -413,8 +412,8 @@ std::vector<std::uint8_t> edid_hdr_static(std::uint8_t max_cv, std::uint8_t fall
 
 TEST_CASE("EDID à deux blocs : le noir vient du bloc qui donne le pic (C11-14)", "[app][display]") {
   using kirari::app::play::parse_edid;
-  // CTA : pic 591 nits, noir code 2 ; DisplayID 2.0 : noir 0,0001 nit et plein champ 200 nits. Avant : pic de
-  // CTA et noir de DisplayID, deux écrans mêlés.
+  // CTA: peak 591 nits, black code 2; DisplayID 2.0: black 0.0001 nit and full field 200 nits. Before: the
+  // CTA peak and the DisplayID black, two screens mixed.
   std::vector<std::uint8_t> edid = edid_hdr_static(114, 80, 2);
   edid.resize(384, 0);
   edid[256] = 0x70;  // DisplayID
@@ -423,9 +422,9 @@ TEST_CASE("EDID à deux blocs : le noir vient du bloc qui donne le pic (C11-14)"
   std::vector<std::uint8_t> block(3 + 29, 0);
   block[0] = 0x21;
   block[2] = 29;
-  block[0x18] = 0x40;  // plein champ 200 nits en demi-flottant (0x5A40)
+  block[0x18] = 0x40;  // full field 200 nits as a half float (0x5A40)
   block[0x19] = 0x5A;
-  block[0x1C] = 0x8E;  // noir 0,0001 nit en demi-flottant (0x068E)
+  block[0x1C] = 0x8E;  // black 0.0001 nit as a half float (0x068E)
   block[0x1D] = 0x06;
   for (std::size_t i = 0; i < block.size(); ++i) edid[261 + i] = block[i];
   const auto d = parse_edid(edid);
@@ -440,14 +439,14 @@ TEST_CASE("EDID à deux blocs : le noir vient du bloc qui donne le pic (C11-14)"
 TEST_CASE("Heuristique OLED : un noir code 0 sans MaxFALL ne fait pas un OLED (C11-03)", "[app][display]") {
   using kirari::app::play::OledSource;
   using kirari::app::play::parse_edid;
-  // LCD de 600 nits, ni MaxFALL ni noir (octets 0) : avant, « probablement OLED » et le vrai noir du grade.
+  // 600-nit LCD, neither MaxFALL nor black (bytes 0): before, "probably OLED" and the grade's true black.
   const auto lcd = parse_edid(edid_hdr_static(114, 0, 0));
   CHECK(lcd.pq);
   CHECK_FALSE(lcd.oled);
   CHECK(lcd.source == OledSource::Unknown);
-  // Pic absent, noir 0 : inconnu aussi.
+  // Peak missing, black 0: unknown too.
   CHECK_FALSE(parse_edid(edid_hdr_static(0, 0, 0)).oled);
-  // Les trois annoncés : l'heuristique juge. Moyenne de 400 pour 600 : LCD ; 283 pour 600 : OLED.
+  // All three given: the heuristic decides. Average of 400 for 600: LCD; 283 for 600: OLED.
   const auto bright = parse_edid(edid_hdr_static(114, 96, 0));
   CHECK(bright.source == OledSource::Heuristic);
   CHECK_FALSE(bright.oled);
@@ -459,7 +458,7 @@ TEST_CASE("Heuristique OLED : un noir code 0 sans MaxFALL ne fait pas un OLED (C
 TEST_CASE("EDID à deux sources : le journal montre le pic et le noir de chaque bloc (A11-11)",
           "[app][edid]") {
   using kirari::app::play::luminance_sources;
-  // Un seul bloc parle : rien à ajouter au journal, mais sa valeur est gardée à part.
+  // Only one block speaks: nothing to add to the log, but its value is kept aside.
   const DisplayFacts cta_only = parse_edid(kQdOledEdid);
   REQUIRE(cta_only.cta_peak_nits);
   CHECK(cta_only.cta_peak_nits == cta_only.peak_nits);
@@ -469,7 +468,7 @@ TEST_CASE("EDID à deux sources : le journal montre le pic et le noir de chaque 
   REQUIRE(displayid_only.displayid_min_nits);
   CHECK(displayid_only.displayid_min_nits == displayid_only.min_nits);
   CHECK(luminance_sources(displayid_only).empty());
-  // Les deux parlent, CTA puis DisplayID : aujourd'hui le pic du CTA et le noir de DisplayID.
+  // Both speak, CTA then DisplayID: today the CTA peak and the DisplayID black.
   const DisplayFacts both{.peak_nits = 1000.0,
                           .min_nits = 0.0001,
                           .cta_peak_nits = 1000.0,
@@ -496,11 +495,11 @@ TEST_CASE(
   DisplayFacts laptop;
   laptop.connector = "card1-eDP-1";
   laptop.name = "Panel";
-  // Portable RTX : la fenêtre sur l'écran interne. Avant, « DP-1 » se trouvait dans « eDP-1 » et le premier
-  // de la liste, l'écran externe, était pris.
+  // RTX laptop: the window on the internal screen. Before, "DP-1" was found in "eDP-1" and the first in the
+  // list, the external screen, was taken.
   CHECK(pick_display({external, laptop}, "eDP-1")->connector == "card1-eDP-1");
   CHECK(pick_display({external, laptop}, "DP-1")->connector == "card1-DP-1");
-  // Deux cartes, chacune son « DP-1 » : SDL ne dit pas la carte, le nom de l'EDID tranche entre elles.
+  // Two cards, each with its own "DP-1": SDL does not say the card, the EDID name decides between them.
   DisplayFacts igpu;
   igpu.connector = "card0-DP-1";
   igpu.name = "LG TV";
@@ -516,14 +515,14 @@ TEST_CASE("Écran de la fenêtre sous Windows : par son périphérique, pas par 
   using kirari::app::play::DisplayFacts;
   using kirari::app::play::monitor_instance_from_interface;
   using kirari::app::play::pick_display;
-  // Le chemin d'interface d'EnumDisplayDevices et l'identifiant d'instance de SetupAPI : la même clé.
+  // EnumDisplayDevices' interface path and SetupAPI's instance id: the same key.
   CHECK(monitor_instance_from_interface(
             "\\\\?\\DISPLAY#GSM5B08#5&2a0b3e4c&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}") ==
         "DISPLAY\\GSM5B08\\5&2A0B3E4C&0&UID4352");
   CHECK(monitor_instance_from_interface("DISPLAY\\GSM5B08\\5&2A0B3E4C&0&UID4352") ==
         "DISPLAY\\GSM5B08\\5&2A0B3E4C&0&UID4352");
-  // Deux écrans du même modèle, nom SDL générique : avant, le premier du registre, quel que soit l'écran de
-  // la fenêtre (OLED et VRR de l'autre).
+  // Two screens of the same model, generic SDL name: before, the first in the registry, whatever the window's
+  // screen (OLED and VRR from the other).
   DisplayFacts first;
   first.connector = "DISPLAY\\GSM5B08\\5&2A0B3E4C&0&UID4352";
   first.name = "LG ULTRAGEAR";
@@ -537,7 +536,7 @@ TEST_CASE("Écran de la fenêtre sous Windows : par son périphérique, pas par 
   REQUIRE(picked);
   CHECK(picked->oled);
   CHECK(picked->connector == second.connector);
-  // Un chemin inconnu (écran virtuel) : la règle des noms d'avant.
+  // An unknown path (virtual screen): the previous name rule.
   CHECK(pick_display({first, second}, "LG ULTRAGEAR", "\\\\?\\DISPLAY#XXX0000#1#{x}")->connector.empty());
 }
 
@@ -545,24 +544,24 @@ TEST_CASE("DisplayID 1.x : ses étiquettes ne se lisent pas comme celles de la 2
           "[app][display]") {
   using kirari::app::play::OledSource;
   using kirari::app::play::parse_edid;
-  // Le même bloc 0x21 « AMOLED » que oled_edid(), dans une section qui se dit DisplayID 1.3.
+  // The same 0x21 "AMOLED" block as oled_edid(), in a section that calls itself DisplayID 1.3.
   std::vector<std::uint8_t> edid = oled_edid();
   edid[129] = 0x13;
   const auto d = parse_edid(edid);
   CHECK_FALSE(d.displayid_oled);
   CHECK(d.source != OledSource::DisplayId);
-  CHECK(parse_edid(oled_edid()).source == OledSource::DisplayId);  // 2.0 : lu comme avant
+  CHECK(parse_edid(oled_edid()).source == OledSource::DisplayId);  // 2.0: read as before
 }
 
 TEST_CASE("VRR armé lu dans DRM : propriété absente = inconnu, jamais « non armé » (B11-01)",
           "[app][display]") {
   using kirari::app::play::vrr_armed_from;
-  // Avant : VRR_ENABLED, propriété atomique, manquait à un descripteur sans DRM_CLIENT_CAP_ATOMIC, et se
-  // lisait 0, donc « non armé » en plein écran sous KDE avec le VRR engagé.
+  // Before: VRR_ENABLED, an atomic property, was missing for a descriptor without DRM_CLIENT_CAP_ATOMIC, and
+  // read as 0, hence "not armed" in full screen under KDE with VRR engaged.
   CHECK_FALSE(vrr_armed_from(42, std::nullopt).has_value());
   CHECK(vrr_armed_from(42, 1) == true);
   CHECK(vrr_armed_from(42, 0) == false);
-  CHECK(vrr_armed_from(0, std::nullopt) == false);  // sortie sans CRTC : rien n'est armé
+  CHECK(vrr_armed_from(0, std::nullopt) == false);  // output without a CRTC: nothing is armed
 }
 
 TEST_CASE("Contrat d'écran sous Windows : le pic du grade (DXGI) passe devant marge × blanc (B11-10)",
@@ -570,15 +569,14 @@ TEST_CASE("Contrat d'écran sous Windows : le pic du grade (DXGI) passe devant m
   using kirari::app::play::contract_of;
   using kirari::app::play::DisplayFacts;
   using Source = kirari::render::DisplayContract::PeakSource;
-  // Étalonnage HDR de Windows à 950 nits, SDL dit marge 2 × blanc 400 = 800 : une seule source, celle du
-  // grade.
+  // Windows HDR calibration at 950 nits, SDL says headroom 2 × white 400 = 800: a single source, the grade's.
   using kirari::app::play::ContentPeak;
   const auto c = contract_of(DisplayFacts{}, std::nullopt, 2.0, 400.0,
                              ContentPeak{.nits = 950.0, .source = ContentPeak::Source::Compositor});
   CHECK(c.panel_peak_nits == 950.0);
   CHECK(c.peak_source == Source::Compositor);
   CHECK(contract_of(DisplayFacts{}, std::nullopt, 2.0, 400.0).panel_peak_nits == 800.0);
-  // C11-09 : une estimation (600 nits sans EDID ni marge) n'est pas dite « Windows » au journal.
+  // An estimate (600 nits without EDID or headroom) is not called "Windows" in the log.
   const auto guessed = contract_of(DisplayFacts{}, std::nullopt, 1.0, 0.0,
                                    ContentPeak{.nits = 600.0, .source = ContentPeak::Source::Default});
   CHECK(guessed.panel_peak_nits == 600.0);
@@ -593,8 +591,8 @@ TEST_CASE("Pic sous Windows : l'Étalonnage HDR compte même quand SDL ne voit p
           "[app][edid]") {
   using kirari::app::play::ContentPeak;
   using kirari::app::play::peak_of;
-  // HDR actif dans Windows, SDL rend une marge de 1,00 (Vulkan), pic calibré à 800, EDID à 1037. Avant :
-  // 1037.
+  // HDR active in Windows, SDL returns a headroom of 1.00 (Vulkan), calibrated peak at 800, EDID at 1037.
+  // Before: 1037.
   const auto calibrated = peak_of({.windows = true,
                                    .system_hdr_active = true,
                                    .edid_peak = 1037.0,
@@ -604,7 +602,7 @@ TEST_CASE("Pic sous Windows : l'Étalonnage HDR compte même quand SDL ne voit p
   CHECK(calibrated->nits == 800.0);
   CHECK(calibrated->source == ContentPeak::Source::Compositor);
   CHECK(calibrated->full_frame_nits == 250.0);
-  // Sans pic calibré : l'EDID, puis 600 par défaut, chacun avec sa source (C11-09).
+  // Without a calibrated peak: the EDID, then 600 by default, each with its source.
   const auto edid = peak_of({.windows = true, .system_hdr_active = true, .edid_peak = 1037.0});
   REQUIRE(edid);
   CHECK(edid->nits == 1037.0);
@@ -613,12 +611,12 @@ TEST_CASE("Pic sous Windows : l'Étalonnage HDR compte même quand SDL ne voit p
   REQUIRE(guessed);
   CHECK(guessed->nits == 600.0);
   CHECK(guessed->source == ContentPeak::Source::Default);
-  // SDL voit le HDR : la marge × le blanc, ou l'EDID quand il l'emporte.
+  // SDL sees HDR: the headroom × the white, or the EDID when it wins.
   CHECK(peak_of({.windows = true, .sdl_hdr = true, .headroom = 2.0, .sdr_white_nits = 400.0})->source ==
         ContentPeak::Source::Headroom);
-  // HDR coupé : rien, même avec un pic calibré dit.
+  // HDR off: nothing, even with a calibrated peak given.
   CHECK_FALSE(peak_of({.windows = true, .system_peak = 800.0}));
-  // Linux : le pic de KDE avec le HDR de SDL, sinon la marge × 203.
+  // Linux: KDE's peak with SDL's HDR, otherwise the headroom × 203.
   CHECK(peak_of({.sdl_hdr = true, .headroom = 4.0, .system_peak = 700.0})->source ==
         ContentPeak::Source::Compositor);
   CHECK(peak_of({.sdl_hdr = true, .headroom = 4.0})->nits == Catch::Approx(812.0));
@@ -631,7 +629,7 @@ TEST_CASE("Contrat d'écran : la courbe du limiteur suit le plein champ que l'é
   using kirari::app::play::contract_of;
   using kirari::app::play::DisplayFacts;
   using Abl = kirari::render::DisplayContract::AblSource;
-  // WOLED de 800 nits, plein champ 150 dit par DXGI : MaxFALL 150, pas 261 (la table QD-OLED étirée).
+  // 800-nit WOLED, full field 150 given by DXGI: MaxFALL 150, not 261 (the stretched QD-OLED table).
   const DisplayFacts woled{
       .peak_nits = 800.0, .frame_average_nits = 400.0, .full_frame_nits = 200.0, .oled = true};
   const auto windows = contract_of(
@@ -642,14 +640,14 @@ TEST_CASE("Contrat d'écran : la courbe du limiteur suit le plein champ que l'é
   CHECK(windows.abl_source == Abl::System);
   for (std::size_t i = 1; i < windows.abl.size(); ++i) CHECK(windows.abl[i] <= windows.abl[i - 1]);
   CHECK(describe(windows).find("plein champ de Windows") != std::string::npos);
-  // Puis DisplayID, puis le MaxFALL de l'EDID.
+  // Then DisplayID, then the EDID's MaxFALL.
   const auto displayid = contract_of(woled, std::nullopt, 1.0);
   CHECK(displayid.abl.back() == Catch::Approx(200.0));
   CHECK(displayid.abl_source == Abl::DisplayId);
   const DisplayFacts cta{.peak_nits = 800.0, .frame_average_nits = 400.0, .oled = true};
   CHECK(contract_of(cta, std::nullopt, 1.0).abl.back() == Catch::Approx(400.0));
   CHECK(contract_of(cta, std::nullopt, 1.0).abl_source == Abl::Edid);
-  // Rien de dit : la table QD-OLED, et le journal le dit.
+  // Nothing given: the QD-OLED table, and the log says so.
   const DisplayFacts bare{.peak_nits = 800.0, .oled = true};
   CHECK(contract_of(bare, std::nullopt, 1.0).abl_source == Abl::Default);
   CHECK(describe(contract_of(bare, std::nullopt, 1.0)).find("table QD-OLED par défaut") != std::string::npos);
@@ -676,7 +674,7 @@ TEST_CASE(
                                            {.name = "DP-2", .x = 2560, .y = 0}};
   CHECK(output_at(outputs, 2560, 0) == "DP-2");
   CHECK(output_at(outputs, 100, 0).empty());
-  // Deux sorties au même endroit (miroir) : aucune.
+  // Two outputs at the same place (mirror): none.
   CHECK(output_at({{.name = "DP-1", .x = 0, .y = 0}, {.name = "HDMI-A-1", .x = 0, .y = 0}}, 0, 0).empty());
   CHECK(with_connector("MAG 272U", "DP-2") == "MAG 272U (DP-2)");
   CHECK(with_connector("MAG 272U", "") == "MAG 272U");
@@ -688,8 +686,8 @@ TEST_CASE(
   DisplayFacts right = left;
   right.connector = "card1-DP-2";
   right.vrr_armed = false;
-  // Le nom de SDL seul ne départage pas ; suivi du connecteur lu sur wl_output, la fenêtre sur le second
-  // écran a sa sortie et son état.
+  // SDL's name alone does not decide; followed by the connector read on wl_output, the window on the second
+  // screen has its output and its state.
   CHECK(pick_display({left, right}, "MAG 272U").value().connector.empty());
   const auto second = pick_display({left, right}, with_connector("MAG 272U", output_at(outputs, 2560, 0)));
   REQUIRE(second);
@@ -709,7 +707,7 @@ TEST_CASE("Carte de l'écran : le connecteur DRM nomme sa carte, l'écart se dit
   const ScreenCard igpu{.name = "PCI 8086:a7a0", .renders = false};
   CHECK(screen_card_line(igpu, "NVIDIA GeForce RTX 4070 Laptop GPU").contains("PCI 8086:a7a0"));
   CHECK(screen_card_line(igpu, "NVIDIA GeForce RTX 4070 Laptop GPU").contains("dGPU seul"));
-  // L'écart coûte en 4K ou à 144 Hz et plus ; une même carte ne dit rien.
+  // The gap costs at 4K or at 144 Hz and above; the same card says nothing.
   CHECK(screen_card_warns(igpu, 2160, 60.0));
   CHECK(screen_card_warns(igpu, 1440, 165.0));
   CHECK_FALSE(screen_card_warns(igpu, 1080, 60.0));

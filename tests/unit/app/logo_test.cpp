@@ -1,4 +1,4 @@
-// Le logo embarqué de l'accueil (logo.h) se décode en RGBA de la taille du fichier source.
+// The home screen's embedded logo (logo.h) decodes to RGBA at the source file's size.
 #include "app/play/ui/logo.h"
 
 #include <catch2/catch_test_macros.hpp>

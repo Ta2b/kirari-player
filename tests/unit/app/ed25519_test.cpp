@@ -10,8 +10,8 @@ using namespace kirari::app::play;
 
 namespace {
 
-// Un vecteur produit par OpenSSL 3 (openssl pkeyutl -sign -rawin), message « ajp update manifest » (signé tel
-// quel : le texte ne change pas avec le nom du lecteur).
+// A vector produced by OpenSSL 3 (openssl pkeyutl -sign -rawin), message "ajp update manifest" (signed as is:
+// the text does not change with the player's name).
 constexpr const char* kKey = "023c519fd679f07cada015b990d1be35150f24fa582c7136aedcdde124a8ab47";
 constexpr const char* kSig =
     "7d78ea645ec1ad57c74e3aec612b891802df3cfbab104ca0985f7754f34316d9617bd3d94521e84e3f48377e8ae76c9f65e08d70"
@@ -49,7 +49,7 @@ TEST_CASE("Ed25519 : message, clé ou signature altérés sont refusés", "[ed25
   std::string bad_key = kKey;
   bad_key[0] = '1';
   CHECK_FALSE(ed25519_verify_hex(bad_key, "ajp update manifest", kSig));
-  // S non canonique (S + L) : refusé.
+  // Non-canonical S (S + L): refused.
   CHECK_FALSE(ed25519_verify_hex(kKey, "ajp update manifest", std::string(128, 'f')));
 }
 
@@ -60,8 +60,8 @@ TEST_CASE("Ed25519 : tailles et chiffres hexadécimaux faux", "[ed25519]") {
   CHECK(from_hex("00ff")->size() == 2);
 }
 
-// Un manifeste écrit et signé par tools/release/sign-manifest.sh (clé jetable) : le format se vérifie de bout
-// en bout. Le texte est celui qui a été signé, adresses d'ajp comprises.
+// A manifest written and signed by tools/release/sign-manifest.sh (throwaway key): the format is checked end
+// to end. The text is the one that was signed, ajp addresses included.
 TEST_CASE("Ed25519 : le manifeste de sign-manifest.sh se vérifie et se lit", "[ed25519]") {
   const std::string manifest = R"MANIFEST(version = "0.5.0"
 channel = "stable"
@@ -81,8 +81,8 @@ size = 1
                                  "8719c0dd0aca127011750395b3463ceda2b4978ce52d548913400"));
 }
 
-// Les 210 vecteurs de Wycheproof : points de petit ordre, S hors de [0, L), encodages non canoniques,
-// signatures tronquées ou allongées. Un vecteur « acceptable » permet les deux réponses.
+// Wycheproof's 210 vectors: small-order points, S outside [0, L), non-canonical encodings, truncated or
+// lengthened signatures. An "acceptable" vector allows both answers.
 TEST_CASE("Ed25519 : vecteurs Wycheproof", "[ed25519]") {
   for (const wycheproof::Vector& v : wycheproof::kEd25519) {
     const auto message = from_hex(v.message);

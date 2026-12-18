@@ -1,5 +1,5 @@
-// Le look du contrat v2 (chantier 8.4) : ver9-couleur.cube remplace la pile par défaut, et ses gris restent
-// gris (la courbe est celle du grade, tools/look/split_hdr_lut.py).
+// The v2 contract's look: ver9-couleur.cube replaces the default stack, and its greys stay grey (the curve is
+// the grade's, tools/look/split_hdr_lut.py).
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -15,7 +15,7 @@ using namespace kirari::app::play;
 
 namespace {
 
-// Les LUT appliquées, dans l'ordre : les emplacements à intensité 0 sont sautés par le shader.
+// The LUTs applied, in order: slots at intensity 0 are skipped by the shader.
 std::vector<LookLayer> applied(const std::vector<LookLayer>& pile) {
   std::vector<LookLayer> out;
   for (const LookLayer& layer : pile)
@@ -36,15 +36,15 @@ TEST_CASE("le look est la pile HDR anime, une LUT par emplacement", "[app][look]
       {std::string(kAnimeLookContrast), 1.0}};
   CHECK(applied(look_slots(s)) == reference);
   CHECK(kirari::render::look_is_pq(look_slots(s).front().key, ""));
-  // Toujours 19 emplacements, dans les 20 du grade : aux curseurs à 100, tous servent ; au minimum, la base
-  // et « skin fix » seuls.
+  // Always 19 slots, within the grade's 20: with the sliders at 100, all serve; at the minimum, the base and
+  // "skin fix" alone.
   CHECK(look_slots(s).size() == 19);
   s.look_contrast = 100;
   s.look_highlight = 100;
   CHECK(applied(look_slots(s)).size() == 19);
   s.look_contrast = 50;
   s.look_highlight = 0;
-  CHECK(applied(look_slots(s)).size() == 15);  // base, 4,5 + 1,5 + skin + 6 : 1 + 5 + 2 + 1 + 6
+  CHECK(applied(look_slots(s)).size() == 15);  // base, 4.5 + 1.5 + skin + 6: 1 + 5 + 2 + 1 + 6
   s.look_contrast = -100;
   s.look_highlight = -100;
   const std::vector<LookLayer> bare{{std::string(kAnimeLookBase), 1.0}, {std::string(kAnimeLookSkin), 1.0}};
@@ -53,8 +53,8 @@ TEST_CASE("le look est la pile HDR anime, une LUT par emplacement", "[app][look]
 }
 
 TEST_CASE("look HDR anime : un curseur ne change que des intensités, jamais les fichiers", "[app][look]") {
-  // Bouger un curseur ne refait ni le hook ni ses textures (chain.cpp ne relit les LUT que si les fichiers
-  // changent) : de -100 à 100, la pile garde les mêmes fichiers aux mêmes places.
+  // Moving a slider redoes neither the hook nor its textures (chain.cpp only reads the LUTs again if the
+  // files change): from -100 to 100, the stack keeps the same files in the same places.
   PlaySettings a;
   for (const int contrast : {-100, -30, 0, 45, 100}) {
     for (const int highlight : {-100, 0, 100}) {

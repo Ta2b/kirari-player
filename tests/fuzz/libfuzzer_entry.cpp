@@ -1,4 +1,4 @@
-// Le point d'entrée libFuzzer d'une cible (KIRARI_FUZZ_TARGET, posé par tests/fuzz/CMakeLists.txt).
+// A target's libFuzzer entry point (KIRARI_FUZZ_TARGET, set by tests/fuzz/CMakeLists.txt).
 #include <cstddef>
 #include <cstdint>
 

@@ -1,4 +1,4 @@
-// La veille et les gels vus de la boucle (A29-02, A33-03), et l'économiseur d'écran (A33-02).
+// Sleep and freezes as seen from the loop, and the screen saver.
 #include "app/play/player/sleep_watch.h"
 
 #include <filesystem>
@@ -16,14 +16,14 @@ namespace {
 
 TEST_CASE("Veille : un trou sur l'une des deux horloges est vu, un tour ordinaire non", "[app][sleep]") {
   SleepWatch watch;
-  CHECK_FALSE(watch.turn(1'000'000, 50'000'000));  // premier tour
-  CHECK_FALSE(watch.turn(1'016'000, 50'016'000));  // une image
-  CHECK_FALSE(watch.turn(3'000'000, 52'000'000));  // une fenêtre déplacée, 2 s
-  // Linux : steady_clock arrêtée pendant la veille, CLOCK_BOOTTIME a compté 20 minutes.
+  CHECK_FALSE(watch.turn(1'000'000, 50'000'000));  // first round
+  CHECK_FALSE(watch.turn(1'016'000, 50'016'000));  // one frame
+  CHECK_FALSE(watch.turn(3'000'000, 52'000'000));  // a window moved, 2 s
+  // Linux: steady_clock stopped during sleep, CLOCK_BOOTTIME counted 20 minutes.
   const auto linux_sleep = watch.turn(3'020'000, 1'252'020'000);
   REQUIRE(linux_sleep);
   CHECK(*linux_sleep >= 1'199'000'000);
-  // Windows : QPC continue, les deux horloges sautent.
+  // Windows: QPC goes on, both clocks jump.
   const auto windows_sleep = watch.turn(1'203'020'000, 2'452'020'000);
   REQUIRE(windows_sleep);
   CHECK(*windows_sleep == 1'200'000'000);
@@ -32,44 +32,43 @@ TEST_CASE("Veille : un trou sur l'une des deux horloges est vu, un tour ordinair
 
 TEST_CASE("Veille ou gel : la barre de titre tenue sous Windows n'est pas une veille (B31-13)",
           "[app][sleep]") {
-  // Windows : les deux horloges comptent la veille ; seule la fenêtre tenue (boucle modale) dit le gel.
+  // Windows: both clocks count the sleep; only the held window (modal loop) tells the freeze.
   CHECK(gap_kind(6'000'000, 6'000'000, false, false) == GapKind::Sleep);
   CHECK(gap_kind(6'000'000, 6'000'000, true, false) == GapKind::Freeze);
-  // Linux : steady s'arrête pendant la veille. Les deux horloges d'accord : un gel (SIGSTOP, débogueur).
+  // Linux: steady stops during sleep. Both clocks agreeing: a freeze (SIGSTOP, debugger).
   CHECK(gap_kind(3'000, 1'200'000'000, false, true) == GapKind::Sleep);
   CHECK(gap_kind(6'000'000, 6'000'000, false, true) == GapKind::Freeze);
 
   SleepWatch watch;
   CHECK_FALSE(watch.turn(1'000'000, 50'000'000));
-  const auto held = watch.turn(7'500'000, 56'500'000);  // 6,5 s sans tour de boucle
+  const auto held = watch.turn(7'500'000, 56'500'000);  // 6.5 s without a loop round
   REQUIRE(held);
-  // Un déplacement de la fenêtre vu 2 s après le début du trou : la boucle modale de Windows.
+  // A window move seen 2 s after the start of the gap: Windows' modal loop.
   CHECK(watch.last_kind(52'000'000) == GapKind::Freeze);
-  // Rien pendant le trou, ou juste au tour d'avant (un événement ordinaire de la boucle) : pas de fenêtre
-  // tenue.
+  // Nothing during the gap, or just at the previous round (an ordinary loop event): no held window.
   CHECK(watch.last_kind(0) == watch.last_kind(50'010'000));
 }
 
 TEST_CASE("Veille ou gel : un gel de 8 s sans événement de fenêtre n'est pas une veille (C11-11)",
           "[app][sleep]") {
-  // Barre de titre tenue immobile, ou pilote bloqué : aucun événement de fenêtre. Les deux horloges (dont
-  // QueryUnbiasedInterruptTime sous Windows, qui s'arrête à la veille) avancent ensemble : un gel.
+  // Title bar held still, or driver blocked: no window event. Both clocks (including
+  // QueryUnbiasedInterruptTime on Windows, which stops during sleep) move together: a freeze.
   SleepWatch watch;
   CHECK_FALSE(watch.turn(1'000'000, 50'000'000));
   REQUIRE(watch.turn(9'000'000, 58'000'000));
   CHECK(watch.last_kind(0) == GapKind::Freeze);
-  // Une vraie veille : l'horloge qui s'arrête n'a presque pas bougé.
+  // A real sleep: the clock that stops has barely moved.
   REQUIRE(watch.turn(9'100'000, 1'258'000'000));
   CHECK(watch.last_kind(0) == GapKind::Sleep);
-  // L'horloge qui s'arrête à la veille avance.
+  // The clock that stops during sleep moves forward.
   const std::int64_t before = sleep_unaware_now_us();
   CHECK(sleep_unaware_now_us() >= before);
 }
 
 TEST_CASE("Économiseur : coupé seulement quand une vidéo avance", "[app][sleep]") {
   CHECK(must_stay_awake(true, false, false));
-  CHECK_FALSE(must_stay_awake(true, true, false));    // en pause
-  CHECK_FALSE(must_stay_awake(true, false, true));    // fin de la vidéo
+  CHECK_FALSE(must_stay_awake(true, true, false));    // paused
+  CHECK_FALSE(must_stay_awake(true, false, true));    // end of the video
   CHECK_FALSE(must_stay_awake(false, false, false));  // accueil, assistant
 }
 
@@ -91,20 +90,20 @@ TEST_CASE("Relance : la vidéo et l'instant relus une fois, pas un fichier d'une
   CHECK(read->file == target.file);
   CHECK(read->start_us == 754'000'000);
   CHECK(read->reason == RelaunchReason::GpuLost);
-  CHECK_FALSE(take_relaunch_target(store, 1'011));  // effacé après lecture
+  CHECK_FALSE(take_relaunch_target(store, 1'011));  // erased after reading
   REQUIRE(write_relaunch_target(store, target));
-  CHECK_FALSE(take_relaunch_target(store, 1'000 + kRelaunchFreshS + 1));  // trop vieux : ignoré
+  CHECK_FALSE(take_relaunch_target(store, 1'000 + kRelaunchFreshS + 1));  // too old: ignored
   CHECK_FALSE(std::filesystem::exists(store, error));
   std::filesystem::remove_all(dir, error);
 }
 
-// C40-06 : perte du GPU, une relance, sans boucler dans la minute.
+// GPU loss, one restart, without looping within the minute.
 TEST_CASE("Relance : une perte du GPU juste après une relance ne boucle pas", "[app][relaunch]") {
   const std::int64_t now = core::unix_now_s();
-  CHECK(relaunch_allowed(false, now));                             // première perte de la séance
-  CHECK_FALSE(relaunch_allowed(true, now));                        // lancé à l'instant par une perte : stop
-  CHECK_FALSE(relaunch_allowed(true, now - kRelaunchAgainS + 5));  // encore dans la minute
-  CHECK(relaunch_allowed(true, now - kRelaunchAgainS - 1));        // assez tard : permis
+  CHECK(relaunch_allowed(false, now));                             // the session's first loss
+  CHECK_FALSE(relaunch_allowed(true, now));                        // launched just now by a loss: stop
+  CHECK_FALSE(relaunch_allowed(true, now - kRelaunchAgainS + 5));  // still within the minute
+  CHECK(relaunch_allowed(true, now - kRelaunchAgainS - 1));        // late enough: allowed
 }
 
 }  // namespace

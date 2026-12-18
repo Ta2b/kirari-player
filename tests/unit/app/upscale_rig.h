@@ -1,5 +1,5 @@
-// Le banc de l'étage gpu des tests [app][stage] : l'étage UpscaleStage sur le backend factice (stage_rig.h),
-// ses moteurs factices et les réglages en direct, et la forme des images reçues.
+// The gpu stage rig of the [app][stage] tests: the UpscaleStage stage on the fake backend (stage_rig.h), its
+// fake engines and the live settings, and the shape of the frames received.
 #pragma once
 
 #include <chrono>
@@ -32,7 +32,7 @@ struct Rig : test::StageRig {
   test::FakeEngine motion{"rife_motion", {"input"}, {"flow", "mask"}};
   std::shared_ptr<LiveSettings> live = std::make_shared<LiveSettings>();
 
-  // SPAN toujours ; RIFE ×num/den par les réglages en direct quand with_rife.
+  // SPAN always; RIFE ×num/den through the live settings when with_rife.
   UpscaleSetup setup(bool with_rife, Factor factor = {.num = 2, .den = 1}, std::uint32_t slot_count = 4) {
     live->set_rife_factor(with_rife ? factor : Factor{.num = 1, .den = 1});
     return UpscaleSetup{.backend = &backend,
@@ -48,15 +48,15 @@ struct Rig : test::StageRig {
     if (!started) FAIL("refus " << name(started.error().code) << " : " << started.error().detail);
     stage = std::move(*started);
   }
-  // Pousse les images id = first … last, à kPeriodUs d'écart, dans l'époque donnée.
+  // Pushes frames id = first … last, kPeriodUs apart, in the given epoch.
   void feed(std::uint32_t first, std::uint32_t last, std::uint32_t epoch = 0) {
     for (std::uint32_t id = first; id <= last; ++id)
       REQUIRE(push(test::host_frame(id, kWidth, kHeight, static_cast<std::int64_t>(id) * kPeriodUs, epoch)));
   }
 };
 
-// Attend que le journal du backend factice compte n entrées égales à entry ; faux après le délai, qui n'est
-// qu'un filet : le test avance dès que la condition est vraie, sans attente fixe (B40-08).
+// Waits for the fake backend's log to count n entries equal to entry; false after the timeout, which is only
+// a safety net: the test moves on as soon as the condition is true, without a fixed wait.
 inline bool logged(const Rig& rig, std::string_view entry, std::size_t n = 1,
                    std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
   const auto until = std::chrono::steady_clock::now() + timeout;
@@ -67,7 +67,7 @@ inline bool logged(const Rig& rig, std::string_view entry, std::size_t n = 1,
   return true;
 }
 
-// « 3 » : la source 3 telle quelle ; « 2-3 » : une image entre les sources 2 et 3.
+// "3": source 3 as is; "2-3": a frame between sources 2 and 3.
 inline std::vector<std::string> shape_of(const std::vector<RingFrame>& frames) {
   std::vector<std::string> out;
   for (const RingFrame& f : frames) {

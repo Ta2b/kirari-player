@@ -1,5 +1,5 @@
-// Les étages refusés qui ne coupent plus la lecture (décisions 6 et 10 ; A29-01, A31-04, A08-01, A08-16,
-// A31-05, A31-15) : ce que la préparation essaie selon les refus retenus.
+// Refused stages that no longer cut playback: what the preparation tries according to the refusals
+// remembered.
 #include "app/play/live/stage_fallback.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -138,7 +138,7 @@ TEST_CASE("Étages : RIFE refusé, la lecture continue avec SPAN seul (A29-01, A
   REQUIRE(tried->notes.size() == 1);
   CHECK(tried->notes[0].change == StageChange::Dropped);
   CHECK_FALSE(stage_notice(tried->notes).empty());
-  // L'export et le banc ne laissent pas un étage de côté : rien à jouer.
+  // Export and the bench do not leave a stage aside: nothing to play.
   CHECK_FALSE(plan(wanted, memory, false));
 }
 
@@ -150,17 +150,17 @@ TEST_CASE("Étages : SPAN refusé, la source gardée à sa taille, l'interpolati
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
   CHECK_FALSE(tried->settings.upscale);
-  CHECK(tried->settings.work_height == 0);  // la source n'est plus réduite pour un SPAN absent
+  CHECK(tried->settings.work_height == 0);  // the source is no longer reduced for a missing SPAN
   CHECK(tried->settings.rife_factor == 2);
   CHECK(chain_work_size(tried->settings, 1919, 1079) == WorkSize{1919, 1079});
-  CHECK_FALSE(plan(wanted, memory, false));  // l'export refuse la chaîne demandée, pas de repli silencieux
+  CHECK_FALSE(plan(wanted, memory, false));  // export refuses the requested chain, no silent fallback
 }
 
 TEST_CASE("Étages : un refus ne fait retomber que son étage (A08-16)", "[app][stages]") {
   const PlaySettings wanted = chain(PrecisionTier::Quality);
   StageMemory memory;
   refuse(memory, ChainStage::Motion,
-         wanted);  // RIFE refusé : l'interpolation part, SPAN reste au cran Qualité
+         wanted);  // RIFE refused: interpolation goes, SPAN stays at the Quality notch
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
   CHECK(tried->settings.span_precision == PrecisionTier::Quality);
@@ -176,11 +176,11 @@ TEST_CASE("Étages : « Annuler et regarder » ne coupe que l'étage annulé, et
   refuse(memory, ChainStage::Motion, wanted, true);
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
-  CHECK(tried->settings.upscale);  // SPAN déjà prêt reste
+  CHECK(tried->settings.upscale);  // SPAN already ready stays
   CHECK(tried->settings.rife_factor == 0);
   REQUIRE(tried->notes.size() == 1);
   CHECK(tried->notes[0].change == StageChange::Cancelled);
-  // La vidéo suivante essaie de nouveau.
+  // The next video tries again.
   const auto next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
   CHECK(next->settings.rife_factor == 2);
@@ -199,17 +199,17 @@ TEST_CASE("Étages : « Annuler et regarder » sur SPAN vaut pour toute la prép
   const auto tried = plan(wanted, memory);
   REQUIRE(tried);
   CHECK_FALSE(tried->settings.upscale);
-  // L'interpolation, à une autre taille de travail, demanderait une seconde construction : elle part aussi.
+  // Interpolation, at another working size, would ask for a second build: it goes too.
   CHECK(tried->settings.rife_factor == 0);
   REQUIRE(tried->notes.size() == 2);
   CHECK(tried->notes[1].stage == ChainStage::Motion);
   CHECK(tried->notes[1].change == StageChange::Cancelled);
-  // La vidéo suivante essaie de nouveau les deux.
+  // The next video tries both again.
   const auto next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
   CHECK(next->settings.upscale);
   CHECK(next->settings.rife_factor == 2);
-  // Un refus (pas une annulation) de SPAN laisse l'interpolation, comme avant.
+  // A SPAN refusal (not a cancellation) leaves interpolation, as before.
   StageMemory refused;
   refuse(refused, ChainStage::Upscale, wanted);
   CHECK(plan(wanted, refused)->settings.rife_factor == 2);
@@ -219,15 +219,14 @@ TEST_CASE("Étages : le refus de l'interpolation suit l'ordre du warp, pas le fa
           "[app][stages]") {
   PlaySettings five = chain(PrecisionTier::Balanced);
   five.rife_factor = 5;
-  five.rife_auto = false;  // un facteur choisi à la main : il fixe l'ordre du warp (order_factor)
+  five.rife_auto = false;  // a factor chosen by hand: it fixes the warp order (order_factor)
   StageMemory memory;
   refuse(memory, ChainStage::Motion, five);
-  // L'Auto récrit le facteur sur un autre écran (×5 → ×4) : même ordre du warp, même moteur, pas de
-  // nouvelle construction.
+  // Auto rewrites the factor on another screen (×5 → ×4): same warp order, same engine, no new build.
   PlaySettings four = five;
   four.rife_factor = 4;
   CHECK(plan(four, memory)->settings.rife_factor == 0);
-  // ×5/2 (×2,5) n'est pas ×5 : le warp y passe avant SPAN en sortie 1080p.
+  // ×5/2 (×2.5) is not ×5: the warp goes before SPAN there at 1080p output.
   PlaySettings half = five;
   half.rife_factor_den = 2;
   half.work_height = 540;
@@ -257,8 +256,8 @@ TEST_CASE("Étages : un refus vaut pour la séance, « Réessayer » l'oublie", 
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   StageMemory memory;
   refuse(memory, ChainStage::Upscale, wanted);
-  CHECK_FALSE(plan(wanted, memory, true, "ep02.mkv")->settings.upscale);  // pas 20 minutes de plus
-  // Un autre modèle est une autre construction : essayé.
+  CHECK_FALSE(plan(wanted, memory, true, "ep02.mkv")->settings.upscale);  // not 20 more minutes
+  // Another model is another build: tried.
   PlaySettings other = wanted;
   other.model = "2x_AnimeJaNai_HD_V3_Compact.onnx";
   CHECK(plan(other, memory)->settings.upscale);
@@ -302,7 +301,7 @@ TEST_CASE("B08-02 : un repli interne refusé est retenu pour la séance, au pann
   const std::string key = inner_key("rife-fused", kLibrary, "rife.onnx", 1920, 1088);
   const Refusal why{RefusalCode::BuilderFailed, "trtexec : mémoire"};
   {
-    // La première ouverture : le fusionné se construit, échoue, le refus est retenu et neuf.
+    // The first opening: the fused model is built, fails, the refusal is remembered and new.
     std::vector<StageNote> notes;
     bool fresh = false;
     InnerFallbacks inner(&memory, notes, fresh);
@@ -314,7 +313,7 @@ TEST_CASE("B08-02 : un repli interne refusé est retenu pour la séance, au pann
     CHECK_FALSE(memory.empty());
   }
   {
-    // La réouverture suivante : la construction est sautée, le panneau le dit encore, l'avis à l'écran non.
+    // The next reopening: the build is skipped, the panel still says so, the on-screen notice does not.
     std::vector<StageNote> notes;
     bool fresh = false;
     InnerFallbacks inner(&memory, notes, fresh);
@@ -325,11 +324,11 @@ TEST_CASE("B08-02 : un repli interne refusé est retenu pour la séance, au pann
     REQUIRE(notes.size() == 1);
     CHECK_FALSE(stage_panel_note(notes).empty());
     CHECK(stage_notice(notes).empty());
-    // Une autre taille est un autre moteur : elle s'essaie.
+    // Another size is another engine: it is tried.
     CHECK(inner.refused(ChainStage::Motion, inner_key("rife-fused", kLibrary, "rife.onnx", 1280, 736)) ==
           nullptr);
   }
-  memory.forget();  // « Réessayer »
+  memory.forget();  // "Retry"
   CHECK(memory.empty());
   std::vector<StageNote> notes;
   bool fresh = false;
@@ -356,7 +355,7 @@ TEST_CASE("B31-02 : l'anneau refusé retire l'interpolation, puis SPAN, pour la 
   const Refusal ring{.code = RefusalCode::GpuMemoryExhausted,
                      .detail = "anneau 3840x2160 x 6",
                      .key = std::string(kRingRefusalKey)};
-  // Un refus après la préparation : l'interpolation part la première.
+  // A refusal after the preparation: interpolation goes first.
   REQUIRE(retreat_stage(&memory, ring, wanted, true, true, kWidth, kHeight, kLibrary, "ep01.mkv") ==
           ChainStage::Motion);
   auto plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
@@ -365,13 +364,13 @@ TEST_CASE("B31-02 : l'anneau refusé retire l'interpolation, puis SPAN, pour la 
   CHECK(plan->settings.upscale);
   REQUIRE(plan->notes.size() == 1);
   CHECK(plan->notes[0].change == StageChange::Dropped);
-  // La chaîne rouverte sans interpolation refuse encore : SPAN part à son tour.
+  // The chain reopened without interpolation refuses again: SPAN goes in turn.
   REQUIRE(retreat_stage(&memory, ring, plan->settings, false, true, kWidth, kHeight, kLibrary, "ep01.mkv") ==
           ChainStage::Upscale);
   plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
   REQUIRE(plan);
   CHECK_FALSE(plan->settings.upscale);
-  // Plus rien à retirer : le refus arrête la vidéo comme avant.
+  // Nothing left to remove: the refusal stops the video as before.
   CHECK_FALSE(
       retreat_stage(&memory, ring, plan->settings, false, false, kWidth, kHeight, kLibrary, "ep01.mkv"));
 }
@@ -388,8 +387,8 @@ TEST_CASE("B31-02 : un appareil perdu ou sans mémoire de séance ne retire rien
   CHECK(memory.empty());
 }
 
-// C09-01 : un refus de l'étage GPU qui ne vient d'aucun moteur (ingestion d'un format que le backend ne lit
-// pas) ne retire rien : la vidéo s'arrête comme avant, et les suivantes jouent la chaîne demandée.
+// A GPU stage refusal that comes from no engine (ingestion of a format the backend does not read) removes
+// nothing: the video stops as before, and the next ones play the requested chain.
 TEST_CASE("C09-01 : un refus d'ingestion d'une vidéo ne retire rien aux vidéos suivantes",
           "[stage_fallback]") {
   StageMemory memory;
@@ -408,7 +407,7 @@ TEST_CASE("C09-01 : un refus d'ingestion d'une vidéo ne retire rien aux vidéos
 
 TEST_CASE("C09-01 : un refus d'un réseau en lecture ne retire que son étage", "[stage_fallback]") {
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
-  // SPAN refusé : SPAN part, l'interpolation reste.
+  // SPAN refused: SPAN goes, interpolation stays.
   StageMemory memory;
   const Refusal span{
       .code = RefusalCode::VendorCallFailed, .detail = "enqueue", .key = fatal_stage_key(kSpanRefusalKey)};
@@ -418,7 +417,7 @@ TEST_CASE("C09-01 : un refus d'un réseau en lecture ne retire que son étage", 
   REQUIRE(plan);
   CHECK_FALSE(plan->settings.upscale);
   CHECK(plan->settings.rife_factor == 2);
-  // L'interpolation refusée : elle part seule.
+  // Interpolation refused: it goes alone.
   StageMemory other;
   const Refusal rife{
       .code = RefusalCode::VendorCallFailed, .detail = "enqueue", .key = fatal_stage_key(kMotionRefusalKey)};
@@ -428,7 +427,7 @@ TEST_CASE("C09-01 : un refus d'un réseau en lecture ne retire que son étage", 
   REQUIRE(plan);
   CHECK(plan->settings.upscale);
   CHECK(plan->settings.rife_factor == 0);
-  // L'étage nommé n'est pas chargé : rien à retirer.
+  // The named stage is not loaded: nothing to remove.
   StageMemory none;
   CHECK_FALSE(retreat_stage(&none, span, wanted, true, false, kWidth, kHeight, kLibrary, "ep01.mkv"));
 }
@@ -450,14 +449,14 @@ TEST_CASE("Un refus de TemporalFix en lecture ne retire que lui, SPAN reste", "[
   CHECK(plan->settings.rife_factor == 2);
   REQUIRE(plan->notes.size() == 1);
   CHECK(plan->notes[0].change == StageChange::Fallback);
-  // La vidéo suivante de même taille ne le reconstruit pas ; une autre taille l'essaie de nouveau.
+  // The next video of the same size does not rebuild it; another size tries it again.
   plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep02.mkv", true);
   REQUIRE(plan);
   CHECK(plan->settings.temporal_fix == TemporalFix::Off);
   plan = plan_stages(wanted, memory, kWidth / 2, kHeight / 2, kLibrary, "ep03.mkv", true);
   REQUIRE(plan);
   CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
-  // TemporalFix déjà éteint : rien à retirer.
+  // TemporalFix already off: nothing to remove.
   StageMemory none;
   PlaySettings off = wanted;
   off.temporal_fix = TemporalFix::Off;
@@ -465,23 +464,22 @@ TEST_CASE("Un refus de TemporalFix en lecture ne retire que lui, SPAN reste", "[
   CHECK(none.empty());
 }
 
-// C09-03 : la signature d'un refus d'interpolation prend l'ordre du warp que la chaîne prend (order_factor).
+// An interpolation refusal's signature takes the warp order the chain takes (order_factor).
 TEST_CASE("C09-03 : la signature de l'interpolation suit l'ordre réel du warp en Auto", "[stage_fallback]") {
   PlaySettings s = chain(PrecisionTier::Balanced);
   s.rife_auto = true;
   s.rife_factor = 3;
   s.span_order = SpanOrder::Auto;
-  // Source 960 × 540, sortie de 1080 lignes, Auto Stable jusqu'à ×3 : sur 60 Hz, ×2 au plus, le warp avant
-  // SPAN.
+  // Source 960 × 540, 1080-line output, Stable Auto up to ×3: on 60 Hz, ×2 at most, the warp before SPAN.
   const std::string at60 =
       stage_signature(ChainStage::Motion, s, 960, 540, kLibrary, {.display_hz = 60.0, .source_fps = 23.976});
   CHECK(at60.ends_with("|warp-before"));
-  // Sur 144 Hz, ×3 : après SPAN, comme la chaîne.
+  // On 144 Hz, ×3: after SPAN, like the chain.
   const std::string at144 =
       stage_signature(ChainStage::Motion, s, 960, 540, kLibrary, {.display_hz = 144.0, .source_fps = 23.976});
   CHECK(at144.ends_with("|warp-after"));
-  // Sans SPAN, l'ordre ne vaut rien : avant. L'ordre est le dernier champ de la signature (#790, l'échelle
-  // par paire le précède).
+  // Without SPAN, the order means nothing: before. The order is the signature's last field (#790, the
+  // per-pair scale precedes it).
   s.upscale = false;
   CHECK(
       stage_signature(ChainStage::Motion, s, 960, 540, kLibrary, {.display_hz = 144.0, .source_fps = 23.976})
@@ -495,19 +493,19 @@ TEST_CASE("C31-09 : une mémoire vidéo pleine ne retire l'étage que pour sa vi
                    .signature = stage_signature(ChainStage::Upscale, wanted, kWidth, kHeight, kLibrary),
                    .refusal = Refusal{RefusalCode::GpuMemoryExhausted, "un jeu tient la mémoire"},
                    .file = "ep01.mkv"});
-  // La même vidéo rouverte reste sans SPAN : pas de boucle sur le même refus.
+  // The same video reopened stays without SPAN: no loop on the same refusal.
   auto same = plan(wanted, memory, true, "ep01.mkv");
   REQUIRE(same);
   CHECK_FALSE(same->settings.upscale);
-  // L'épisode suivant réessaie SPAN (avant : retiré pour toute la séance).
+  // The next episode tries SPAN again (before: removed for the whole session).
   auto next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
   CHECK(next->settings.upscale);
   CHECK(next->notes.empty());
-  // Le raccourci (holds) dit la même chose que le menu (find) : retenu pour ep01 seulement.
+  // The shortcut (holds) says the same thing as the menu (find): remembered for ep01 only.
   CHECK(memory.holds(ChainStage::Upscale, "ep01.mkv"));
   CHECK_FALSE(memory.holds(ChainStage::Upscale, "ep02.mkv"));
-  // Un refus réel de la même signature vaut toujours pour toutes les vidéos.
+  // A real refusal with the same signature still applies to every video.
   refuse(memory, ChainStage::Upscale, wanted);
   next = plan(wanted, memory, true, "ep02.mkv");
   REQUIRE(next);
@@ -523,7 +521,7 @@ TEST_CASE("C31-05 : un refus de l'affichage sans clé retire un étage, pas une 
   CHECK_FALSE(display_retreats(Refusal{RefusalCode::DecodeFailed, "paquet abîmé"}));
   CHECK_FALSE(
       display_retreats(Refusal{.code = RefusalCode::VendorCallFailed, .detail = "x", .key = "autre"}));
-  // Le repli lui-même : l'interpolation d'abord, comme pour un refus d'étage.
+  // The fallback itself: interpolation first, as for a stage refusal.
   StageMemory memory;
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   CHECK(retreat_stage(&memory, Refusal{RefusalCode::VendorCallFailed, "pl_render_image"}, wanted, true, true,

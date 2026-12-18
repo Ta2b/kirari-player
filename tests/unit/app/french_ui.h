@@ -4,8 +4,8 @@
 
 namespace kirari::app::play {
 
-// Un test qui vérifie les textes français met l'interface en français le temps de sa portée (l'anglais est le
-// défaut), puis la rend à l'anglais.
+// A test that checks the French texts switches the interface to French for its scope (English is the
+// default), then gives it back to English.
 struct FrenchUi {
   FrenchUi() { i18n::set_language(i18n::Language::French); }
   ~FrenchUi() { i18n::set_language(i18n::Language::English); }

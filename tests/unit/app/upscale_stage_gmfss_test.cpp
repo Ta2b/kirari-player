@@ -1,4 +1,4 @@
-// GMFSS Fortuna Union seul dans l'étage gpu (upscale_gmfss.cpp), sur le backend factice.
+// GMFSS Fortuna Union alone in the gpu stage (upscale_gmfss.cpp), on the fake backend.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -36,7 +36,7 @@ struct GmfssEngines {
   GmfssSetup setup(GmfssUse use) { return {.use = use, .pair = &pair, .fusion = &fusion}; }
 };
 
-// Une horloge arrêtée au pts que le test choisit, lue comme si elle venait d'être prise.
+// A clock stopped at the pts the test chooses, read as if it had just been taken.
 struct HeldClock final : MasterClock {
   mutable std::mutex mutex;
   std::int64_t media_us = 0;
@@ -66,8 +66,8 @@ TEST_CASE("Étage gpu : GMFSS seul, la fusion à chaque instant, la paire une fo
   CHECK(rig.reported().empty());
   CHECK(rig.backend.count("engine gmfss_pair") == 3);
   CHECK(rig.backend.count("engine gmfss_fusion") == 6);
-  // Chaque paire une seule fois, sur ses deux images, qu'elle soit faite en avance (l'image d'après déjà
-  // derrière celle-ci) ou à l'arrivée.
+  // Each pair only once, on its two frames, whether it is done ahead (the next frame already behind this one)
+  // or on arrival.
   const std::vector<std::pair<std::uint32_t, std::uint32_t>> fed = rig.backend.gmfss_pairs();
   REQUIRE(fed.size() == 3);
   for (std::size_t i = 0; i < fed.size(); ++i)
@@ -84,8 +84,8 @@ TEST_CASE("Étage gpu : GMFSS seul, la fusion à chaque instant, la paire une fo
 TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend à la demande",
           "[app][stage][gmfss]") {
   const bool relock = GENERATE(false, true);
-  // À la seconde valeur, la source droite (160 ms) reste future, mais le milieu (140 ms)
-  // serait en retard avec la période de sortie (20 ms). L'horloge ne doit pas anticiper cette paire.
+  // At the second value, the right source (160 ms) stays in the future, but the middle (140 ms) would be late
+  // given the output period (20 ms). The clock must not anticipate this pair.
   const std::int64_t expired_media = GENERATE(5 * kPeriodUs, 3 * kPeriodUs + kPeriodUs / 8);
   CAPTURE(relock, expired_media);
   Rig rig;
@@ -116,7 +116,7 @@ TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend
   s.gmfss = gmfss.setup(GmfssUse::Only);
   rig.start(std::move(s), &clock);
   rig.feed(1, 1);
-  REQUIRE(rig.collect(1, false));  // Le slot retenu garantit que la 4 attend déjà derrière la 3.
+  REQUIRE(rig.collect(1, false));  // The held slot guarantees that 4 already waits behind 3.
   rig.feed(2, 2);
   REQUIRE(logged(rig, "engine gmfss_fusion"));
   rig.feed(3, 4);
@@ -131,7 +131,7 @@ TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend
   CHECK(rig.backend.count("engine gmfss_pair") == (relock ? 3 : 2));
   CHECK(rig.backend.count("engine gmfss_fusion") == (relock ? 3 : 2));
   if (relock) {
-    // Au recalage, la troisième paire n'a pas été calculée : elle est reprise à la demande.
+    // At realignment, the third pair has not been computed: it is taken up again on demand.
     REQUIRE(clock.pairs_at_relock);
     CHECK(*clock.pairs_at_relock == 2);
   }
@@ -189,7 +189,7 @@ TEST_CASE("Étage gpu : GMFSS en Instantané reprend à la demande après une gr
   REQUIRE(rig.collect(1));
   clock.hold(3 * kPeriodUs / 2);
   rig.feed(2, 2);
-  REQUIRE(rig.collect(2));  // La source peut être écrite, mais la grille n'a pas d'instant interpolé.
+  REQUIRE(rig.collect(2));  // The source can be written, but the grid has no interpolated instant.
   CHECK(rig.backend.count("engine gmfss_pair") == 0);
   CHECK(rig.backend.count("engine gmfss_fusion") == 0);
   clock.hold(0);
@@ -233,7 +233,7 @@ TEST_CASE("Étage gpu : GMFSS reprend les trois banques de B sans recopier leurs
     CHECK(rig.backend.targets(std::format("splat GMFSS source {}", 4 + level)) == b);
     for (std::size_t pair = 1; pair < a.size(); ++pair) {
       if (seek && pair == 4) {
-        CHECK(a[pair] != b[pair - 1]);  // autre époque, même identifiant d'image
+        CHECK(a[pair] != b[pair - 1]);  // another epoch, same frame id
         CHECK(a[pair] != a[pair - 1]);
       } else {
         CHECK(a[pair] == b[pair - 1]);
@@ -248,7 +248,7 @@ TEST_CASE("Étage gpu : GMFSS refusé sans ses graphes, ou seul à côté de RIF
   Rig rig;
   GmfssEngines gmfss;
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1});
-  s.gmfss = gmfss.setup(GmfssUse::Only);  // RIFE image reste
+  s.gmfss = gmfss.setup(GmfssUse::Only);  // RIFE frame stays
   auto both = UpscaleStage::start(rig.init(nullptr), std::move(s));
   REQUIRE_FALSE(both);
   CHECK(both.error().code == RefusalCode::FieldOutOfRange);

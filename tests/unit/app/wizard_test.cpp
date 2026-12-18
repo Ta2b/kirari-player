@@ -26,11 +26,11 @@ TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
   previous(wizard);
   CHECK(current(wizard) == WizardStep::Welcome);
   next(wizard);
-  skip(wizard);  // ce que l'on regarde : passé
+  skip(wizard);  // what you watch: skipped
   CHECK(current(wizard) == WizardStep::Picture);
   CHECK(progress_text(wizard) == "Étape 3 sur 6 : Votre image");
   CHECK(wizard.skipped == std::vector<WizardStep>{WizardStep::Watching});
-  previous(wizard);  // revenu puis « Suivant » : il n'est plus passé (P3.16)
+  previous(wizard);  // back then "Next": it is no longer skipped
   next(wizard);
   CHECK(wizard.skipped.empty());
   next(wizard);
@@ -38,12 +38,12 @@ TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
   CHECK(current(wizard) == WizardStep::Bench);
   next(wizard);
   CHECK(current(wizard) == WizardStep::Result);
-  previous(wizard);  // le banc ne se revoit pas en reculant : retour aux goûts
+  previous(wizard);  // the bench is not seen again when going back: back to the tastes
   CHECK(current(wizard) == WizardStep::Comfort);
-  // Fermé pendant le banc, l'assistant reprend aux goûts, pas au milieu des essais.
+  // Closed during the bench, the assistant resumes at the tastes, not in the middle of the trials.
   CHECK(current(begin_wizard(facts, 4)) == WizardStep::Comfort);
   CHECK(current(begin_wizard(facts, 5)) == WizardStep::Result);
-  CHECK(current(begin_wizard(facts, 8)) == WizardStep::Result);  // rang d'une version d'avant
+  CHECK(current(begin_wizard(facts, 8)) == WizardStep::Result);  // rank from an earlier version
 }
 
 TEST_CASE("la fin : le préréglage Auto ; un écran sauté n'écrase rien", "[wizard]") {
@@ -58,7 +58,7 @@ TEST_CASE("la fin : le préréglage Auto ; un écran sauté n'écrase rien", "[w
   PlaySettings custom;
   custom.preset = Preset::Custom;
   CHECK(wizard_play_settings(wizard, custom).preset == Preset::Auto);
-  // Les langues : la version choisie et sa langue, dites au résumé.
+  // Languages: the chosen version and its language, stated in the summary.
   wizard.own_language = "fre";
   wizard.language_version = LanguageVersion::Dubbed;
   wizard.language_presets = language_presets_for("fre", LanguageVersion::Dubbed);
@@ -72,7 +72,7 @@ TEST_CASE("la fin : le préréglage Auto ; un écran sauté n'écrase rien", "[w
 
 TEST_CASE("« Garder les réglages recommandés » : les goûts et le banc sautés, l'Auto estimé", "[wizard]") {
   Wizard wizard = begin_wizard({}, 0);
-  wizard.sharper = false;  // décoché puis revenu à Bienvenue : sans effet une fois tout sauté
+  wizard.sharper = false;  // unticked then back to Welcome: no effect once everything is skipped
   keep_recommended(wizard);
   CHECK(current(wizard) == WizardStep::Result);
   CHECK_FALSE(bench_wanted(wizard));
@@ -86,8 +86,8 @@ TEST_CASE("« Garder les réglages recommandés » : les goûts et le banc saut�
   saved.skip_button = false;
   const PlaySettings written = wizard_play_settings(wizard, saved);
   CHECK(written.preset == Preset::Auto);
-  CHECK(written.temporal_fix == TemporalFix::Off);  // l'écran de l'image sauté : rien d'écrasé
-  // L'écran « Ce que vous regardez » sauté : les langues et la lecture choisies avant restent.
+  CHECK(written.temporal_fix == TemporalFix::Off);  // the picture screen skipped: nothing overwritten
+  // The "What you watch" screen skipped: the languages and playback chosen before stay.
   CHECK(written.language_version == LanguageVersion::Dubbed);
   CHECK(written.language_presets == saved.language_presets);
   CHECK_FALSE(written.autoplay_next);
@@ -109,12 +109,12 @@ TEST_CASE("Votre image : les goûts bornent le banc et s'écrivent", "[wizard]")
   PlaySettings written = wizard_play_settings(wizard, saved);
   CHECK(written.temporal_fix == TemporalFix::Off);
   CHECK_FALSE(written.grade);
-  // Cochée, la stabilité garde le cran choisi au menu, et part de Normal s'il était éteint.
+  // When ticked, stability keeps the notch chosen in the menu, and starts from Normal if it was off.
   wizard.steadier = true;
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Strong);
   saved.temporal_fix = TemporalFix::Off;
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
-  // Sans banc, un étage décoché n'est pas joué : Personnalisé, la chaîne du niveau sans RIFE.
+  // Without a bench, an unticked stage is not played: Custom, the tier's chain without RIFE.
   written = settings_after_bench(wizard, wizard_play_settings(wizard, saved), std::nullopt, Tier::Normal);
   CHECK(written.preset == Preset::Custom);
   CHECK(written.upscale);
@@ -132,7 +132,7 @@ TEST_CASE("le résultat du banc : la chaîne calibrée en Auto, les étages gard
   const PlaySettings applied = settings_after_bench(wizard, PlaySettings{}, calibration, Tier::Normal);
   CHECK(applied.preset == Preset::Auto);
   const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration);
-  REQUIRE(stages.size() == 3);  // netteté, fluidité, stabilité ; pas de HDR sur un écran SDR
+  REQUIRE(stages.size() == 3);  // sharpness, smoothness, stability; no HDR on an SDR screen
   CHECK(stages[0].kept);
   CHECK(stages[0].detail.contains("720p"));
   CHECK_FALSE(stages[1].kept);
@@ -148,7 +148,7 @@ TEST_CASE("l'assistant repris en route retrouve ses choix (P3.3)", "[wizard]") {
   resume_choices(wizard, saved);
   CHECK(wizard.update_mode == UpdateMode::Never);
   CHECK(wizard.language_presets == saved.language_presets);
-  CHECK(wizard.advanced_languages);  // des choix faits un à un se montrent un à un
+  CHECK(wizard.advanced_languages);  // choices made one by one are shown one by one
   CHECK(wizard_play_settings(wizard, PlaySettings{}).update_mode == UpdateMode::Never);
 }
 
@@ -158,8 +158,8 @@ TEST_CASE("l'assistant relancé part des réglages en place et ne les efface pas
   saved.language = "fr";
   saved.language_presets = {{.audio = "fra", .subtitles = "eng"}};
   saved.language_version = LanguageVersion::Custom;
-  // --first-run : depuis le premier écran, avec les choix du poste ; « Suivant » sur Bienvenue récrit
-  // play.toml avec les écrans pas encore vus, qui gardent donc ce qui était réglé.
+  // --first-run: from the first screen, with the machine's choices; "Next" on Welcome rewrites play.toml with
+  // the screens not yet seen, which therefore keep what was set.
   Wizard wizard = begin_wizard(WizardFacts{}, 0);
   resume_choices(wizard, saved);
   const PlaySettings written = wizard_play_settings(wizard, saved);
@@ -184,7 +184,7 @@ TEST_CASE("Bienvenue : au repos l'écran ne se redessine plus 60 fois par second
   CHECK(welcome_wait_ms(0, false) == 16);
   CHECK(welcome_wait_ms(999'999, false) == 16);
   CHECK(welcome_wait_ms(1'000'000, false) == 250);
-  // Un essai (--keys, --snapshot) garde sa précision.
+  // A trial (--keys, --snapshot) keeps its precision.
   CHECK(welcome_wait_ms(5'000'000, true) == 16);
 }
 
@@ -201,5 +201,5 @@ TEST_CASE("le banc : la stabilité retirée au second passage s'écrit éteinte 
   CHECK(settings_after_bench(wizard, base, calibration, Tier::Normal).temporal_fix == TemporalFix::Normal);
   const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration, true);
   REQUIRE(stages.size() == 3);
-  CHECK_FALSE(stages[2].kept);  // moins de scintillement : retiré le premier
+  CHECK_FALSE(stages[2].kept);  // less flicker: removed first
 }

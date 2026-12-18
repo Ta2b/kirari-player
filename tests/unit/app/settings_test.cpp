@@ -1,5 +1,5 @@
-// Réglages du menu des paramètres : plages, play.toml aller-retour, ligne de commande, et ce
-// qu'un changement demande (direct ou réouverture de la chaîne).
+// Settings menu settings: ranges, play.toml round trip, command line, and what a change asks for (live or
+// reopening the chain).
 #include "app/play/settings/settings.h"
 
 #include <algorithm>
@@ -63,13 +63,13 @@ TEST_CASE("play.toml relit à l'identique ce qu'il a écrit", "[app][settings]")
   const auto back = parse_settings(format_settings(s));
   REQUIRE(back);
   CHECK(*back == s);
-  // L'ancien GMFSS et le niveau Élevé : settings_gmfss_test.cpp.
-  // L'interpolation d'Apple est retirée : l'ancien choix se lit en RIFE.
+  // The old GMFSS and the High level: settings_gmfss_test.cpp. Apple's interpolation is removed: the old
+  // choice reads as RIFE.
   s.motion_engine = MotionEngine::Apple;
   CHECK(parse_settings(format_settings(s))->motion_engine == MotionEngine::Rife);
   CHECK_FALSE(offered(MotionEngine::Apple));
   CHECK(offered(MotionEngine::Rife));
-  // Le menu : DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25, par leur nom.
+  // The menu: DistilDRBA v2 lite, RIFE 4.22 lite, RIFE 4.25, by their name.
   CHECK(interp_level(MotionEngine::DistilDrba, "") == InterpLevel::DistilDrba);
   CHECK(interp_level(MotionEngine::Rife, "rife_v4.22_lite.onnx") == InterpLevel::Rife422Lite);
   CHECK(interp_level(MotionEngine::Rife, "rife_v4.25.onnx") == InterpLevel::Rife425);
@@ -86,7 +86,7 @@ TEST_CASE("Le grain AV1 se garde dans play.toml, borné de 0 à 100 %, en direct
   REQUIRE(back);
   CHECK(back->grain == 60);
   CHECK_FALSE(parse_settings("[upscaling]\nfilm_grain = 150\n"));
-  CHECK(parse_settings("")->grain == 100);  // un ancien play.toml : le grain de l'encodeur
+  CHECK(parse_settings("")->grain == 100);  // an old play.toml: the encoder's grain
   const PlaySettings running;
   CHECK(change_between(running, s, true).cost == ChangeCost::Live);
 }
@@ -104,8 +104,8 @@ TEST_CASE("La netteté se garde dans play.toml, bornée de 0 à 100 %, en direct
 }
 
 TEST_CASE("Le HDR suit le système : un écran HDR trop sombre reste en SDR", "[app][settings]") {
-  CHECK_FALSE(system_hdr(std::nullopt));  // écran SDR, ou HDR coupé dans Windows
-  CHECK_FALSE(system_hdr(300.0));         // se dit HDR, n'en a pas la lumière
+  CHECK_FALSE(system_hdr(std::nullopt));  // SDR screen, or HDR off in Windows
+  CHECK_FALSE(system_hdr(300.0));         // calls itself HDR, does not have the light for it
   CHECK_FALSE(system_hdr(std::numeric_limits<double>::quiet_NaN()));
   CHECK(system_hdr(kMinHdrPeakNits));
   CHECK(system_hdr(1000.0));
@@ -113,7 +113,7 @@ TEST_CASE("Le HDR suit le système : un écran HDR trop sombre reste en SDR", "[
 
 TEST_CASE("Le mode HDR n'est plus un réglage : seul le pic se lit, les fichiers d'avant aussi",
           "[app][settings]") {
-  // engine (HDR ou SDR) et contrast (HDR adaptatif retiré) sont ignorés : le HDR suit le système.
+  // engine (HDR or SDR) and contrast (adaptive HDR removed) are ignored: HDR follows the system.
   for (const std::string_view engine : {"adaptive", "sdr", "rtx", "maxine"}) {
     const auto s =
         parse_settings(std::format("[hdr]\nengine = \"{}\"\ncontrast = 150\npeak = 800\n", engine));
@@ -127,19 +127,19 @@ TEST_CASE("Le mode HDR n'est plus un réglage : seul le pic se lit, les fichiers
   const std::string written = format_settings(hdr_on);
   CHECK(written.find("[rtx_hdr]") == std::string::npos);
   CHECK(written.find("engine = \"adaptive\"") == std::string::npos);
-  CHECK_FALSE(parse_settings(written)->hdr_native);  // jamais écrit dans play.toml
+  CHECK_FALSE(parse_settings(written)->hdr_native);  // never written to play.toml
 }
 
 TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p", "[app][settings]") {
   CHECK(PlaySettings{}.span_order == SpanOrder::Auto);
   CHECK(PlaySettings{}.span_precision == PrecisionTier::Balanced);
-  CHECK(PlaySettings{}.autoplay_next);  // P3.84
+  CHECK(PlaySettings{}.autoplay_next);
   CHECK_FALSE(warp_after_span(SpanOrder::Auto, 1080));
   CHECK(warp_after_span(SpanOrder::Auto, 1440));
   CHECK(warp_after_span(SpanOrder::Auto, 2160));
   CHECK_FALSE(warp_after_span(SpanOrder::Before, 2160));
   CHECK(warp_after_span(SpanOrder::After, 720));
-  // D5 : dès ×3, le warp passe après SPAN quelle que soit la sortie ; jamais en Avant.
+  // From ×3, the warp goes after SPAN whatever the output; never in Before.
   CHECK(warp_after_span(SpanOrder::Auto, 1080, 3));
   CHECK_FALSE(warp_after_span(SpanOrder::Auto, 1080, 2));
   CHECK_FALSE(warp_after_span(SpanOrder::Before, 1080, 6));
@@ -147,12 +147,13 @@ TEST_CASE("Warp et SPAN : Auto passe après SPAN au-dessus de 1080p", "[app][set
 
 TEST_CASE("Un ancien play.toml avec les moteurs fusionnés et l'ordre du warp se relit, les clés ignorées",
           "[app][settings]") {
-  // Ni écran ni option ne les réglaient : le défaut vaut partout (RIFE et DistilDRBA fusionnés, ordre Auto).
+  // Neither screen nor option set them: the default applies everywhere (RIFE and DistilDRBA fused, Auto
+  // order).
   const auto back = parse_settings(
       "version = 2\n[interpolation]\nkeep_poses = true\nrife_fused = false\ndrba_fused = false\n"
       "warp_order = \"before\"\n");
   REQUIRE(back);
-  CHECK(back->keep_poses);  // les réglages connus restent
+  CHECK(back->keep_poses);  // known settings stay
   CHECK(back->rife_fused);
   CHECK(back->drba_fused);
   CHECK(back->span_order == SpanOrder::Auto);
@@ -165,12 +166,12 @@ TEST_CASE("Grade : plus de préréglages, les clés retirées sont ignorées", "
   const PlaySettings defaults;
   CHECK(defaults.grade);
   CHECK(defaults.grade_values.shadows == 0.50);
-  // preset, gamut_p3, vibrance, adaptive : des clés d'avant, lues sans effet.
+  // preset, gamut_p3, vibrance, adaptive: earlier keys, read without effect.
   const auto old = parse_settings(
       "[grade]\npreset = \"naturel\"\ngamut_p3 = true\nvibrance = 0.4\nadaptive = "
       "true\n[colors]\ndeep_blacks = 0.7\n");
   REQUIRE(old);
-  CHECK(old->grade_values.shadows == 0.7);  // le préréglage ne réécrit plus les valeurs
+  CHECK(old->grade_values.shadows == 0.7);  // the preset no longer rewrites the values
   CHECK(*parse_settings(format_settings(*old)) == *old);
   CHECK(parse_settings("[grade]\npreset = \"criard\"\n"));
   CHECK_FALSE(parse_settings("[video]\ntrue_black = \"peut-etre\"\n"));
@@ -193,12 +194,12 @@ TEST_CASE("Une clé absente garde son défaut, une clé inconnue est ignorée", 
   const auto empty = parse_settings("");
   REQUIRE(empty);
   CHECK(*empty == PlaySettings{});
-  // Les clés retirées en 0.10 (P5.5) se relisent sans refus et ne se réécrivent plus.
+  // The keys removed in 0.10 read back without a refusal and are no longer rewritten.
   const auto old = parse_settings("[span_prepare]\nbackground = true\n[default_player]\ndismissed = true\n");
   REQUIRE(old);
   CHECK(*old == *parse_settings("[autre]\nx = 1\n"));
   CHECK(format_settings(*old).find("dismissed") == std::string::npos);
-  // Le dossier des moteurs téléchargés est retiré avec les téléchargements : la clé se relit sans refus.
+  // The downloaded engines folder is removed with the downloads: the key reads back without a refusal.
   const auto engines = parse_settings("[video]\nengines_dir = \"/srv/moteurs\"\n");
   REQUIRE(engines);
   CHECK(*engines == PlaySettings{});
@@ -211,7 +212,7 @@ TEST_CASE("le tracé naturel s'écrit et se relit", "[app][settings]") {
   const auto back = parse_settings(format_settings(natural));
   REQUIRE(back);
   CHECK(back->natural_lines);
-  CHECK_FALSE(PlaySettings{}.natural_lines);  // Sharp1 par défaut, comme avant
+  CHECK_FALSE(PlaySettings{}.natural_lines);  // Sharp1 by default, as before
 }
 
 TEST_CASE("Hors plage, type faux ou TOML invalide : refus nommé", "[app][settings]") {
@@ -240,8 +241,8 @@ TEST_CASE("Hors plage, type faux ou TOML invalide : refus nommé", "[app][settin
   REQUIRE_FALSE(path);
   CHECK(parse_settings("[languages]\nsubtitle_size = 3.0\n").error().detail.find("languages.subtitle_size") !=
         std::string::npos);
-  // Hors de Custom, les préférences se refont depuis la langue et la version ; en Custom, la liste du
-  // fichier.
+  // Outside Custom, the preferences are rebuilt from the language and the version; in Custom, the file's
+  // list.
   const auto custom = parse_settings(
       "[languages]\nown = \"fre\"\nversion = \"custom\"\n"
       "presets = [{ audio = \"jpn\", subtitles = \"fre\" }, { audio = \"fre\", subtitles = \"\" }]\n");
@@ -274,7 +275,7 @@ TEST_CASE("Les options données remplacent play.toml pour cette lecture", "[app]
   const PlaySettings s = settings_for(saved, *options);
   CHECK(s.rife_factor == 4);
   CHECK(s.true_hdr_peak == 900);
-  CHECK(s.work_height == 540);  // non donnée : celle de play.toml
+  CHECK(s.work_height == 540);  // not given: play.toml's
   const PlayOptions applied = options_for(*options, s);
   CHECK(applied.work_height == 540);
   CHECK(applied.rife_factor == 4);
@@ -287,7 +288,7 @@ TEST_CASE("le cran Performance (INT8) se relit ; la clé des blocs FP8 retirée 
   REQUIRE(reloaded);
   CHECK(reloaded->span_precision == PrecisionTier::Performance);
   CHECK(format_settings(*reloaded).find("precision = 'performance'") != std::string::npos);
-  // Un cran inconnu est refusé, sans changer les autres réglages.
+  // An unknown notch is refused, without changing the other settings.
   CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
   PlaySettings saved;
   saved.span_precision = PrecisionTier::Quality;
@@ -303,10 +304,10 @@ TEST_CASE("Une option d'essai n'entre pas dans play.toml, un changement du menu 
   REQUIRE(options);
   const PlaySettings started = settings_for(file, *options);
   PlaySettings running = started;
-  running.volume = 0.4F;         // changé au menu
-  running.true_hdr_peak = 1000;  // donné en option puis changé au menu
+  running.volume = 0.4F;         // changed in the menu
+  running.true_hdr_peak = 1000;  // given as an option then changed in the menu
   const PlaySettings saved = settings_to_save(running, file, started, *options);
-  CHECK(saved.rife_factor == 3);  // --rife=4 n'était que pour cette lecture
+  CHECK(saved.rife_factor == 3);  // --rife=4 was only for this playback
   CHECK(saved.true_hdr_peak == 1000);
   CHECK(saved.volume == 0.4F);
 }
@@ -337,8 +338,7 @@ TEST_CASE(
   CHECK(
       settings_to_save(settings_for(rife_file, *chosen), rife_file, settings_for(rife_file, *chosen), *chosen)
           .motion_engine == MotionEngine::Rife);
-  // --motion=gmfss : GMFSS union seul pour cette lecture, natif ou non ; play.toml n'en
-  // garde rien.
+  // --motion=gmfss: GMFSS union alone for this playback, native or not; play.toml keeps nothing of it.
   const std::array<std::string_view, 2> gmfss{"film.mkv", "--motion=gmfss"};
   const auto union_only = parse_play_options(gmfss);
   REQUIRE(union_only);
@@ -370,10 +370,10 @@ TEST_CASE("Ce qu'un changement demande : direct ou réouverture, dit avant d'app
   off.rife_factor = 0;
   PlaySettings on = off;
   on.rife_factor = 3;
-  CHECK(change_between(off, on, true).cost == ChangeCost::Live);     // moteur RIFE chargé
-  CHECK(change_between(off, on, false).cost == ChangeCost::Reopen);  // à charger
+  CHECK(change_between(off, on, true).cost == ChangeCost::Live);     // RIFE engine loaded
+  CHECK(change_between(off, on, false).cost == ChangeCost::Reopen);  // to load
   CHECK(change_between(on, off, false).cost == ChangeCost::Live);
-  // Le moteur du mouvement se recharge s'il interpole ; sans interpolation, il attend.
+  // The motion engine reloads if it interpolates; without interpolation, it waits.
   PlaySettings flow = on;
   flow.motion_engine = MotionEngine::DistilDrba;
   CHECK(change_between(on, flow, true).reason.find("interpolation engine") != std::string::npos);
@@ -385,14 +385,14 @@ TEST_CASE("Ce qu'un changement demande : direct ou réouverture, dit avant d'app
   PlaySettings heavy = on;
   heavy.rife_model = "rife_v4.26_heavy.onnx";
   CHECK(change_between(on, heavy, true).reason.find("RIFE model") != std::string::npos);
-  // Avec l'interpolation d'Apple, le modèle RIFE ne sert pas : le changer ne recharge rien.
+  // With Apple's interpolation, the RIFE model is unused: changing it reloads nothing.
   PlaySettings apple = on;
   apple.motion_engine = MotionEngine::Apple;
   PlaySettings apple_heavy = apple;
   apple_heavy.rife_model = "rife_v4.26_heavy.onnx";
   CHECK(change_between(apple, apple_heavy, true).cost == ChangeCost::Live);
   CHECK(live_part(apple, apple_heavy, true).rife_model == "rife_v4.26_heavy.onnx");
-  // L'ordre du warp et de SPAN recharge la chaîne qui interpole, et attend sans interpolation.
+  // The warp and SPAN order reloads the interpolating chain, and waits without interpolation.
   PlaySettings before = on;
   before.span_order = SpanOrder::Before;
   CHECK(change_between(on, before, true).reason.find("before SPAN") != std::string::npos);
@@ -411,7 +411,7 @@ TEST_CASE("Libellé d'un modèle RIFE", "[app][settings]") {
 TEST_CASE("La part directe d'un changement laisse ce qui demande une réouverture", "[app][settings]") {
   const PlaySettings running;
   PlaySettings wanted = running;
-  wanted.work_height = 1080;  // réouverture
+  wanted.work_height = 1080;  // reopening
   wanted.true_hdr_peak = 900;
   wanted.downscale = Downscale::CatmullRom;
   wanted.stats.frames = true;
@@ -427,22 +427,22 @@ TEST_CASE("La part directe d'un changement laisse ce qui demande une réouvertur
   off.rife_factor = 0;
   PlaySettings on = off;
   on.rife_factor = 3;
-  CHECK(live_part(off, on, false).rife_factor == 0);  // RIFE à charger : attend « Appliquer »
+  CHECK(live_part(off, on, false).rife_factor == 0);  // RIFE to load: waits for "Apply"
 }
 
 TEST_CASE("Panneau : Auto choisi sans RIFE chargé reste choisi", "[app][settings]") {
   PlaySettings off;
   off.rife_factor = 0;
   off.rife_auto = false;
-  PlaySettings draft = off;  // « Auto » choisi dans le menu
+  PlaySettings draft = off;  // "Auto" chosen in the menu
   draft.rife_auto = true;
   draft.rife_factor = 8;
-  const PlaySettings running = live_part(off, draft, false);  // rife_auto en direct, ×8 attend
+  const PlaySettings running = live_part(off, draft, false);  // rife_auto live, ×8 waits
   CHECK(running.rife_factor == 0);
   const PlaySettings followed = follow_running(draft, off, running, false);
   CHECK(followed.rife_auto);
   CHECK(followed.rife_factor == 8);
-  PlaySettings tab = running;  // Tab ailleurs : ×2 en direct, le brouillon le suit
+  PlaySettings tab = running;  // Tab elsewhere: ×2 live, the draft follows it
   tab.rife_factor = 2;
   CHECK(follow_running(followed, running, tab, true).rife_factor == 2);
 }
@@ -463,7 +463,7 @@ TEST_CASE("Écrire puis relire play.toml ; absent : les défauts", "[app][settin
   PlaySettings bad;
   bad.true_hdr_peak = 5;
   CHECK_FALSE(save_settings(path, bad));
-  CHECK(load_settings(path)->rife_factor == 2);  // l'ancien fichier reste
+  CHECK(load_settings(path)->rife_factor == 2);  // the old file stays
   std::filesystem::remove_all(dir);
 }
 
@@ -476,7 +476,7 @@ TEST_CASE("SPAN, RIFE et DistilDRBA : le cran de précision recharge la chaîne"
   CHECK(span.cost == ChangeCost::Reopen);
   CHECK(span.reason.find("SPAN") != std::string::npos);
   CHECK(span.reason.find("FP32") != std::string::npos);
-  // Sans SPAN, rien à recharger.
+  // Without SPAN, nothing to reload.
   running.upscale = false;
   wanted.upscale = false;
   CHECK(change_between(running, wanted, true).cost != ChangeCost::Reopen);
@@ -495,17 +495,17 @@ TEST_CASE("crans de précision : play.toml ; les clés de GMFSS d'avant se lisen
       "version = 2\n[interpolation]\ngmfss_quality = true\ngmfss_fused = true\ngmfss_precision = "
       "\"quality\"\n");
   REQUIRE(legacy);
-  // Un cran inconnu est refusé, sans changer les autres réglages.
+  // An unknown notch is refused, without changing the other settings.
   CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
 }
 
 TEST_CASE("un ancien play.toml avec le cran du mouvement se relit, la clé ignorée", "[app][settings]") {
-  // Les crans de RIFE et DistilDRBA sont retirés : aucun graphe « _fp8 » ni « _fp32 » n'a été livré.
+  // The RIFE and DistilDRBA notches are removed: no "_fp8" or "_fp32" graph was ever shipped.
   for (const char* old : {"performance", "quality", "balanced"}) {
     const auto back = parse_settings(
         std::format("version = 2\n[interpolation]\nprecision = \"{}\"\nkeep_poses = true\n", old));
     REQUIRE(back);
-    CHECK(back->keep_poses);  // les réglages connus restent
+    CHECK(back->keep_poses);  // known settings stay
   }
 }
 
@@ -558,7 +558,7 @@ TEST_CASE("audio : l'appareil fait l'aller-retour, les anciennes clés du son so
   const auto read = parse_settings(format_settings(s));
   REQUIRE(read);
   CHECK(read->audio_device == "Casque USB");
-  // Le traitement du son a été retiré : un play.toml d'avant se relit sans perdre le reste.
+  // Audio processing was removed: an earlier play.toml reads back without losing the rest.
   const auto old = parse_settings(
       "version = 2\n[audio]\ndevice = \"A\"\nlistening = \"headphones\"\nprofile = \"night\"\n"
       "anime_sound = \"strong\"\nhrir = \"bundled:atmos\"\n");
@@ -592,7 +592,7 @@ TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde"
           "[settings][auto][plafond]") {
   using namespace kirari::app::play;
   PlaySettings s;
-  CHECK(s.auto_cap == 0);  // maximum : l'écran
+  CHECK(s.auto_cap == 0);  // maximum: the screen
   CHECK(parse_settings("version = 2\n")->auto_cap == 0);
   s.auto_cap = 120;
   const auto read = parse_settings(format_settings(s));
@@ -603,7 +603,7 @@ TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde"
   CHECK_FALSE(validate(s).has_value());
   s.auto_cap = 100000;
   CHECK_FALSE(validate(s).has_value());
-  // Un plafond posé dans le menu s'applique en direct, sans rouvrir la lecture.
+  // A cap set in the menu applies live, without reopening playback.
   PlaySettings running;
   PlaySettings wanted;
   wanted.auto_cap = 60;
@@ -613,8 +613,8 @@ TEST_CASE("play.toml garde le plafond du mode auto et refuse un plafond absurde"
 TEST_CASE("play.toml : l'ancien mode d'Auto se relit sans erreur et n'est plus écrit (ADR 0017)",
           "[settings][auto][libre]") {
   using namespace kirari::app::play;
-  // Un ancien play.toml qui choisissait l'Auto Stable à paliers (« recommande ») : lu sans erreur, l'Auto
-  // reste l'Auto (Instantané) et la cadence garde son défaut (Maximale, steady_pacing faux).
+  // An old play.toml that chose the stepped Stable Auto ("recommande"): read without an error, Auto stays
+  // Auto (Instant) and the frame pacing keeps its default (Maximum, steady_pacing false).
   const auto old = parse_settings("version = 2\n[interpolation]\nauto = true\nauto_mode = \"recommande\"\n");
   REQUIRE(old);
   CHECK(old->rife_auto);
@@ -628,9 +628,9 @@ TEST_CASE("mode Rapide : instants par paire acceptés par chaque moteur", "[sett
   using namespace kirari::app::play;
   for (const MotionEngine engine : {MotionEngine::Rife, MotionEngine::DistilDrba}) {
     CHECK(free_instants_limit(engine) >= 2);
-    CHECK(free_instants_limit(engine) <= kirari::core::kMaxInstantsPerPair);  // la borne du ring
+    CHECK(free_instants_limit(engine) <= kirari::core::kMaxInstantsPerPair);  // the ring's bound
   }
-  CHECK(free_instants_limit(MotionEngine::Apple) == 0);  // pas de tau arbitraire : Auto
+  CHECK(free_instants_limit(MotionEngine::Apple) == 0);  // no arbitrary tau: Auto
 }
 
 TEST_CASE("play.toml : le limiteur de flashs, activé par défaut et dans un fichier d'avant, se coupe",
@@ -647,7 +647,7 @@ TEST_CASE("play.toml : le limiteur de flashs, activé par défaut et dans un fic
 TEST_CASE("play.toml : les éclats des lumières, expérimentaux, éteints par défaut, s'allument dans [hdr]",
           "[app][settings]") {
   CHECK_FALSE(kirari::app::play::PlaySettings{}.grade_values.emitters);
-  // L'ancienne clé, écrite activée dans chaque fichier, ne rallume rien.
+  // The old key, written as enabled in every file, turns nothing back on.
   const auto old = kirari::app::play::parse_settings("[hdr]\nemitters = true\n");
   REQUIRE(old.has_value());
   CHECK_FALSE(old->grade_values.emitters);
@@ -668,8 +668,8 @@ TEST_CASE("play.toml : l'ancienne case des panoramiques lents se relit sans rien
 
 TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé, un ancien fichier relu",
           "[app][settings]") {
-  // Toujours pris depuis novembre 2026 : les clés d'avant (look_table de la rc.12, look_one_table,
-  // grade_before_warp), même éteintes, se lisent sans refus et ne sont plus écrites.
+  // Always taken now: the earlier keys (look_table, look_one_table, grade_before_warp), even off, read
+  // without a refusal and are no longer written.
   const auto old = kirari::app::play::parse_settings(
       "[grade]\nlook_table = false\nlook_one_table = false\ngrade_before_warp = "
       "false\n[hdr]\nlimit_rapid_flashes = "
@@ -683,7 +683,7 @@ TEST_CASE("play.toml : le look en une table et le grade avant le warp, sans clé
 
 TEST_CASE("play.toml : blanc des surfaces en % du pic, anciennes clés ignorées, borné", "[app][settings]") {
   CHECK(kirari::app::play::PlaySettings{}.white_level == 40);
-  // Les anciennes clés (surface_level en % de la pile, Auto compris ; surface_white) : ignorées, le défaut.
+  // The old keys (surface_level as a % of the stack, Auto included; surface_white): ignored, the default.
   for (const char* before :
        {"[grade]\nsurface_white = 70\n", "version = 2\n[hdr]\nsurface_white = 60\n",
         "version = 2\n[hdr]\nsurface_level = 0\n", "version = 2\n[hdr]\nsurface_level = 40\n"}) {
@@ -720,7 +720,7 @@ TEST_CASE("play.toml : une version plus récente garde ses clés à la réécrit
   REQUIRE(kirari::app::play::save_settings(path, *loaded));
   std::string text;
   {
-    std::ifstream in(path, std::ios::binary);  // refermé avant remove : Windows refuse un fichier ouvert
+    std::ifstream in(path, std::ios::binary);  // closed before remove: Windows refuses an open file
     text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
   CHECK(text.find("future_option = 7") != std::string::npos);
@@ -734,15 +734,15 @@ TEST_CASE("play.toml : une version plus récente garde ses clés à la réécrit
 
 TEST_CASE("Délai audio mémorisé par appareil, relu de play.toml (P2.7)", "[app][settings]") {
   kirari::app::play::PlaySettings s;
-  s.audio_delay_ms = 20;  // la sortie du système
+  s.audio_delay_ms = 20;  // the system's output
   s.audio_device = "Casque Bluetooth";
   kirari::app::play::switch_device_delay(s, "");
   CHECK(s.audio_delay_ms == 0);
-  s.audio_delay_ms = 240;  // réglé pour le casque
+  s.audio_delay_ms = 240;  // set for the headphones
   s.audio_device.clear();
   kirari::app::play::switch_device_delay(s, "Casque Bluetooth");
   CHECK(s.audio_delay_ms == 20);
-  // B23-06 : suivre le système et nommer la même carte, c'est le même appareil : le délai reste.
+  // Following the system and naming the same card is the same device: the delay stays.
   kirari::app::play::PlaySettings tv;
   tv.audio_delay_ms = 120;
   tv.audio_device = "HDMI";
@@ -751,7 +751,7 @@ TEST_CASE("Délai audio mémorisé par appareil, relu de play.toml (P2.7)", "[ap
   tv.audio_device.clear();
   kirari::app::play::switch_device_delay(tv, "HDMI", "HDMI");
   CHECK(tv.audio_delay_ms == 120);
-  tv.audio_device = "Casque";  // une autre carte : le délai de la TV est gardé pour elle
+  tv.audio_device = "Casque";  // another card: the TV's delay is kept for it
   kirari::app::play::switch_device_delay(tv, "", "HDMI");
   CHECK(tv.audio_delay_ms == 0);
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-delays.toml";

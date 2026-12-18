@@ -81,7 +81,7 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen);
 WizardStep current(const Wizard& wizard);
 bool is_first(const Wizard& wizard);
 bool is_last(const Wizard& wizard);
-void next(Wizard& wizard);      // Suivant
+void next(Wizard& wizard);      // Next
 void previous(Wizard& wizard);  // Back
 void skip(Wizard& wizard);      // Skip: the screen is noted as skipped, moving on
 // "Keep the recommended settings": the taste screens and the bench are skipped, straight to the result.

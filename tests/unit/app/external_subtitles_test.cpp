@@ -27,7 +27,7 @@ TEST_CASE("Sous-titres externes : le nom de la vidéo, suivi de rien ou d'un poi
   touch(dir / "Episode 01.srt");
   touch(dir / "Episode 01.fr.srt");
   touch(dir / "Episode 01.ASS");
-  touch(dir / "Episode 010.srt");  // un autre épisode
+  touch(dir / "Episode 010.srt");  // another episode
   touch(dir / "Autre.srt");
   touch(dir / "Episode 01.txt");
 
@@ -64,7 +64,7 @@ TEST_CASE("Sous-titres externes : la langue voulue passe avant la coupe à 16 (A
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Subs" / "Episode 01");
   touch(dir / "Episode 01.mkv");
-  // 30 fichiers : « 10_ » à « 19_ » se rangent avant « 2_ », le français (« 28_French ») après la coupe.
+  // 30 files: "10_" to "19_" sort before "2_", the French one ("28_French") after the cut.
   for (int i = 1; i <= 30; ++i) {
     const std::string language = i == 28 ? "French" : i == 2 ? "English" : "Thai";
     touch(dir / "Subs" / "Episode 01" / (std::to_string(i) + "_" + language + ".srt"));

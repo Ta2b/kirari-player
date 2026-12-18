@@ -31,11 +31,11 @@ TEST_CASE("B32-04 : --stats s'écrit sur le fil d'écriture, toutes les lignes, 
     {
       StatsSink sink(out, writer);
       for (std::int64_t seq = 1; seq <= 2000; ++seq)
-        sink.add(PresentRecord{.seq = seq, .host_us = seq}, seq * 1000);  // deux secondes : quatre paquets
+        sink.add(PresentRecord{.seq = seq, .host_us = seq}, seq * 1000);  // two seconds: four packets
       writer.flush();
-      // Le dernier paquet attend encore la demi-seconde : le puits ne l'a pas posté.
+      // The last packet still waits for the half second: the sink has not posted it.
       CHECK(std::count(out.view().begin(), out.view().end(), '\n') < 2000);
-    }  // le puits poste le reste en partant
+    }  // the sink posts the rest as it leaves
     writer.flush();
   }
   const std::string text = out.str();

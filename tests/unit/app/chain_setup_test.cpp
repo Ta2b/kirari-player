@@ -28,12 +28,12 @@ TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demand�
   PlaySettings s = fast_settings();
   CHECK(top_factor(s, 165.0, 23.976) == 6);
   CHECK(ring_depth(s, factor_of(s), 165.0, 23.976) == 8U);
-  // B08-08 : sur 60 Hz, ×2 au plus : l'anneau de 4 suffit, pas 8 ; écran inconnu : 8.
+  // On 60 Hz, ×2 at most: the ring of 4 is enough, not 8; unknown screen: 8.
   CHECK(ring_depth(s, factor_of(s), 60.0, 23.976) == 4U);
   CHECK(ring_depth(s, factor_of(s), 90.0, 23.976) == 6U);
   CHECK(ring_depth(s, factor_of(s), 0.0, 23.976) == 8U);
-  CHECK(ring_depth(s, Factor{}, 165.0, 23.976) == 4U);  // sans interpolation chargée
-  PlaySettings gmfss = s;                               // GMFSS : dix images d'avance
+  CHECK(ring_depth(s, Factor{}, 165.0, 23.976) == 4U);  // without interpolation loaded
+  PlaySettings gmfss = s;                               // GMFSS: ten frames ahead
   gmfss.motion_engine = MotionEngine::Gmfss;
   CHECK(ring_depth(gmfss, factor_of(gmfss), 60.0, 23.976) == kGmfssRingSlots);
   CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
@@ -42,7 +42,7 @@ TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demand�
 TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain][gmfss]") {
   ChainEngines chain;
   chain.gmfss_use = GmfssUse::Only;
-  chain.rife_size = {.width = 960, .height = 540};  // une variante réduite réglée auparavant
+  chain.rife_size = {.width = 960, .height = 540};  // a reduced variant set earlier
   PlaySettings settings;
   settings.motion_engine = MotionEngine::Gmfss;
   settings.work_height = 720;
@@ -75,12 +75,12 @@ TEST_CASE("Interpolation : seulement aux cadences d'un anime", "[app][chain]") {
   for (const double fps : {23.976, 24.0, 25.0, 29.97, 30.0, 23.975, 29.971}) CHECK(anime_rate(fps));
   for (const double fps : {12.0, 15.0, 47.952, 48.0, 50.0, 59.94, 60.0, 120.0, 24.5})
     CHECK_FALSE(anime_rate(fps));
-  CHECK(anime_rate(0.0));  // cadence inconnue : rien ne change
+  CHECK(anime_rate(0.0));  // unknown frame rate: nothing changes
   PlaySettings s = fast_settings();
   CHECK(motion_off_for_rate(s, 59.94));
   CHECK_FALSE(motion_off_for_rate(s, 23.976));
   s.rife_factor = 0;
-  CHECK_FALSE(motion_off_for_rate(s, 59.94));  // rien de demandé, rien de coupé
+  CHECK_FALSE(motion_off_for_rate(s, 59.94));  // nothing asked, nothing cut
 }
 
 TEST_CASE("Rapide : jamais moins de 1, aucune interpolation sans facteur", "[app][chain]") {
@@ -92,7 +92,7 @@ TEST_CASE("Rapide : jamais moins de 1, aucune interpolation sans facteur", "[app
 
 namespace {
 
-// Une chaîne ouverte pour s : 1080p de sortie, 23,976 i/s, écran à 165 Hz, SPAN et RIFE chargés.
+// A chain opened for s: 1080p output, 23.976 fps, 165 Hz screen, SPAN and RIFE loaded.
 OpenedChain opened_for(const PlaySettings& s, int output_height = 1080) {
   OpenedChain o{.display_hz = 165.0,
                 .source_fps = 23.976,
@@ -125,9 +125,9 @@ TEST_CASE("A08-03 : ×2 ouvert, ×4 demande un autre anneau et un autre ordre du
   CHECK(change.cost == ChangeCost::Reopen);
   CHECK(change.reason.find("frame ring") != std::string::npos);
   CHECK(change.reason.find("after SPAN") != std::string::npos);
-  // Sans chaîne à comparer (accueil), le facteur reste un réglage direct.
+  // Without a chain to compare with (home screen), the factor stays a direct setting.
   CHECK(change_between(x2, x4, true).cost == ChangeCost::Live);
-  // Et la part directe garde le facteur en cours jusqu'à « Appliquer ».
+  // And the direct part keeps the current factor until "Apply".
   CHECK(live_part(x2, x4, true, &opened).rife_factor == 2);
   CHECK(live_part(x2, x4, true).rife_factor == 4);
 }
@@ -137,12 +137,12 @@ TEST_CASE("A08-03 : ×2 manuel ouvert, Auto à 165 Hz rouvre", "[app][chain]") {
   const OpenedChain opened = opened_for(x2);
   PlaySettings fast = x2;
   fast.rife_auto = true;
-  // L'Auto à 165 Hz va jusqu'à ×6 : le warp passe après SPAN, comme ×3 à la main (C32-01), et l'anneau de 8.
+  // Auto at 165 Hz goes up to ×6: the warp goes after SPAN, like ×3 by hand, and the ring of 8.
   CHECK(chain_shape(fast, opened) == ChainShape{.ring = 8, .warp_after_span = true});
   CHECK(change_between(x2, fast, true, &opened).cost == ChangeCost::Reopen);
   const PlaySettings live = live_part(x2, fast, true, &opened);
   CHECK_FALSE(live.rife_auto);
-  // Le brouillon du panneau garde le choix qui attend quand un autre réglage bouge ailleurs.
+  // The panel's draft keeps the waiting choice when another setting moves elsewhere.
   PlaySettings louder = x2;
   louder.volume = 0.5F;
   const PlaySettings draft = follow_running(fast, x2, louder, true);
@@ -151,7 +151,7 @@ TEST_CASE("A08-03 : ×2 manuel ouvert, Auto à 165 Hz rouvre", "[app][chain]") {
 }
 
 TEST_CASE("A08-03 : ce qui tient dans la chaîne ouverte reste direct", "[app][chain]") {
-  // Ouverte à ×4 : anneau de 6, warp après SPAN. ×3 y tient ; ×2 demande le warp avant SPAN (qualité).
+  // Opened at ×4: ring of 6, warp after SPAN. ×3 fits there; ×2 asks for the warp before SPAN (quality).
   const PlaySettings x4 = manual(4);
   const OpenedChain opened = opened_for(x4);
   CHECK(opened.shape == ChainShape{.ring = 6, .warp_after_span = true});
@@ -159,12 +159,12 @@ TEST_CASE("A08-03 : ce qui tient dans la chaîne ouverte reste direct", "[app][c
   const Change down = change_between(x4, manual(2), true, &opened);
   CHECK(down.cost == ChangeCost::Reopen);
   CHECK(down.reason.find("before SPAN") != std::string::npos);
-  // Couper l'interpolation ne rouvre jamais.
+  // Cutting interpolation never reopens.
   CHECK(change_between(x4, manual(0), true, &opened).cost == ChangeCost::Live);
-  // Sortie au-dessus de 1080p : le warp est après SPAN à tout facteur, ×2 → ×3 ne demande que l'anneau.
+  // Output above 1080p: the warp is after SPAN at any factor, ×2 → ×3 only asks for the ring.
   const OpenedChain uhd = opened_for(manual(4), 2160);
   CHECK(change_between(manual(4), manual(2), true, &uhd).cost == ChangeCost::Live);
-  // Sans SPAN, l'ordre du warp ne compte pas.
+  // Without SPAN, the warp order does not matter.
   OpenedChain bare = opened_for(manual(4));
   bare.span = false;
   bare.shape = chain_shape(manual(4), bare);
@@ -172,7 +172,7 @@ TEST_CASE("A08-03 : ce qui tient dans la chaîne ouverte reste direct", "[app][c
 }
 
 TEST_CASE("B22-03 : en Auto, l'ordre du warp ne suit ni la charge ni le plafond", "[app][chain]") {
-  // Le plafond (60 ou l'écran) change la cadence la plus haute, pas l'ordre du warp, qui suit l'écran.
+  // The cap (60 or the screen) changes the highest frame rate, not the warp order, which follows the screen.
   PlaySettings capped = manual(4);
   capped.rife_auto = true;
   capped.auto_cap = 60;
@@ -180,15 +180,15 @@ TEST_CASE("B22-03 : en Auto, l'ordre du warp ne suit ni la charge ni le plafond"
   PlaySettings free = capped;
   free.auto_cap = 0;
   CHECK(chain_shape(free, opened).warp_after_span == opened.shape.warp_after_span);
-  // Un facteur choisi à la main garde la règle de ×3 (coût de SPAN par image créée).
+  // A factor chosen by hand keeps the ×3 rule (SPAN's cost per frame created).
   CHECK(order_factor(manual(4), 165.0, 23.976) == 4);
   CHECK(chain_shape(manual(4), opened_for(manual(4), 1080)).warp_after_span);
 }
 
 TEST_CASE("C32-01 : en Auto, l'ordre du warp suit le plus haut facteur de l'écran, comme à la main",
           "[app][chain]") {
-  // Rapide à 165 Hz (×6 possible), sortie de 1080 lignes : après SPAN, comme ×3 choisi à la main ; avant,
-  // sept passes de SPAN par source au lieu d'une.
+  // Fast at 165 Hz (×6 possible), 1080-line output: after SPAN, like ×3 chosen by hand; before, seven SPAN
+  // passes per source instead of one.
   PlaySettings fast = fast_settings();
   CHECK(order_factor(fast, 165.0, 23.976) == 6);
   CHECK(chain_shape(fast, opened_for(fast, 1080)).warp_after_span);
@@ -196,12 +196,12 @@ TEST_CASE("C32-01 : en Auto, l'ordre du warp suit le plus haut facteur de l'écr
   PlaySettings by_hand = manual(3);
   CHECK(chain_shape(fast, opened_for(fast, 1080)).warp_after_span ==
         chain_shape(by_hand, opened_for(by_hand, 1080)).warp_after_span);
-  // Écran à 60 Hz : ×2 au plus, avant SPAN sous 1080 lignes (deux passes de SPAN au plus par source).
+  // 60 Hz screen: ×2 at most, before SPAN below 1080 lines (two SPAN passes at most per source).
   OpenedChain sixty = opened_for(fast, 1080);
   sixty.display_hz = 60.0;
   CHECK(order_factor(fast, 60.0, 23.976) == 2);
   CHECK_FALSE(chain_shape(fast, sixty).warp_after_span);
-  // Écran inconnu : seule la hauteur décide.
+  // Unknown screen: only the height decides.
   CHECK(order_factor(fast, 0.0, 23.976) == 1);
 }
 
@@ -210,8 +210,7 @@ TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est 
   PlaySettings run = manual(3);
   OpenedChain opened = opened_for(run);
   opened.loaded = loaded_by(run);
-  // Off, puis DistilDRBA et l'ordre Après : rien à recharger, le réglage passe et
-  // s'enregistre.
+  // Off, then DistilDRBA and the After order: nothing to reload, the setting goes through and is saved.
   PlaySettings off = run;
   off.rife_factor = 0;
   off.motion_engine = MotionEngine::DistilDrba;
@@ -219,18 +218,18 @@ TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est 
   const PlaySettings live = live_part(run, off, /*rife_loaded=*/true, &opened);
   CHECK(live.motion_engine == MotionEngine::DistilDrba);
   CHECK(change_between(run, off, true, &opened).cost == ChangeCost::Live);
-  // L'interpolation revient : RIFE FP16 est toujours celui qui tourne, la réouverture est annoncée.
+  // Interpolation comes back: RIFE FP16 is still the one running, the reopening is announced.
   PlaySettings on = off;
   on.rife_factor = 3;
   const Change back = change_between(live, on, true, &opened);
   CHECK(back.cost == ChangeCost::Reopen);
   CHECK(back.reason.find("interpolation engine") != std::string::npos);
-  // Le même moteur qu'à l'ouverture : en direct.
+  // The same engine as at opening: live.
   PlaySettings same = run;
   same.rife_factor = 0;
   PlaySettings same_on = run;
   CHECK(change_between(same, same_on, true, &opened).cost == ChangeCost::Live);
-  // Sans chaîne à comparer, on compare au réglage en cours (comportement d'avant).
+  // Without a chain to compare with, the comparison is with the current setting (previous behaviour).
   CHECK(change_between(live, on, true).cost == ChangeCost::Live);
 }
 
@@ -241,7 +240,7 @@ TEST_CASE("A03-21 : un fusionné refusé se dit à l'écran avec son motif, rien
   const std::string rife = fused_refusal_notice(opened).str();
   CHECK(rife.contains("RIFE"));
   CHECK(rife.contains(visible_error(Refusal{RefusalCode::BuilderFailed, ""})));
-  // DistilDRBA chargé : c'est son repli qui est dit.
+  // DistilDRBA loaded: its fallback is the one stated.
   opened.drba = true;
   opened.drba_fused_refused = RefusalCode::CacheIo;
   const std::string drba = fused_refusal_notice(opened).str();
@@ -268,12 +267,12 @@ TEST_CASE("C45-01 : une précision réduite gardée se dit à l'écran, chiffré
 TEST_CASE("B08-01 : Ctrl+I rallume l'interpolation au facteur que la séance avait, pas à ×3",
           "[app][chain]") {
   using Pair = std::pair<int, int>;
-  // Allumée : Ctrl+I la coupe, le dénominateur reste.
+  // On: Ctrl+I cuts it, the denominator stays.
   CHECK(toggled_interpolation(5, 2, std::nullopt) == Pair{0, 2});
-  // Coupée par Ctrl+I ou Ctrl+0 : le facteur gardé pour la séance revient, ×5/2 compris.
+  // Cut by Ctrl+I or Ctrl+0: the factor kept for the session comes back, ×5/2 included.
   CHECK(toggled_interpolation(0, 2, Pair{5, 2}) == Pair{5, 2});
   CHECK(toggled_interpolation(0, 1, Pair{2, 1}) == Pair{2, 1});
-  // Rien de gardé (play.toml sans interpolation), ou un facteur gardé qui n'interpolait pas : le défaut.
+  // Nothing kept (play.toml without interpolation), or a kept factor that did not interpolate: the default.
   CHECK(toggled_interpolation(0, 1, std::nullopt) == Pair{kDefaultRifeFactor, 1});
   CHECK(toggled_interpolation(0, 1, Pair{0, 1}) == Pair{kDefaultRifeFactor, 1});
 }
@@ -298,12 +297,11 @@ TEST_CASE("B39-02 : les faits de la lecture vont en tête du rapport, vidéo, é
   CHECK(facts[1].second == "pic 1000 nits");
   CHECK(facts[2].second == "HDR10");
   CHECK(facts[3].second == "SPAN ×2 · RIFE ×2");
-  // Cadence inconnue : dit, pas « 0 i/s ».
+  // Unknown frame rate: stated, not "0 fps".
   CHECK(playback_facts({.file = "a.mkv"})[0].second.contains("cadence inconnue"));
 }
 
-// C40-07 : le câblage des options à l'essai vers l'étage. « Éteint ne change rien », « allumé fait ce qu'il
-// dit ».
+// The wiring of the trial options to the stage. "Off changes nothing", "on does what it says".
 TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à l'essai", "[app][chain]") {
   const auto motion = [] {
     return std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"a"},
@@ -319,12 +317,12 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
   CHECK(with_motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp == kernels::RifeWarp::Bilinear);
   s.cubic_warp = true;
   CHECK(with_motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp == kernels::RifeWarp::CatmullRom);
-  // Sans RIFE mouvement, l'option n'a rien à régler : le warp reste bilinéaire.
+  // Without motion RIFE, the option has nothing to set: the warp stays bilinear.
   CHECK(without_motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp == kernels::RifeWarp::Bilinear);
 
   const UpscaleSetup setup = with_motion.upscale(s, nullptr, nullptr, 1920, 1080, {});
   CHECK(setup.smooth_drawings);
-  CHECK_FALSE(setup.late_fate);  // sans horloge de lecture
+  CHECK_FALSE(setup.late_fate);  // without a playback clock
   without_motion.smooth_drawings = true;
   CHECK_FALSE(without_motion.held_extras().smooth_drawings);
   const UpscaleSetup plain = without_motion.upscale(s, nullptr, nullptr, 1920, 1080, {});
@@ -333,8 +331,8 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
   CHECK_FALSE(plain.span_reuse.check);
 }
 
-// S1-03 : en lecture, l'horloge présente, ce que l'étage reçoit ; à l'export, sans elle, ces décisions
-// s'éteignent.
+// In playback, the clock is present, which is what the stage receives; at export, without it, these decisions
+// switch off.
 TEST_CASE("ChainEngines::upscale en lecture : instants passés, images tenues et SPAN en avance",
           "[app][chain]") {
   const test::FakeClock clock;
@@ -342,9 +340,9 @@ TEST_CASE("ChainEngines::upscale en lecture : instants passés, images tenues et
   ChainEngines c;
   c.skip_held = true;
   const UpscaleSetup playing = c.upscale(s, nullptr, &clock, 1920, 1080, {});
-  CHECK(playing.late_fate);  // audit F11 : un instant déjà passé n'est ni calculé ni écrit
+  CHECK(playing.late_fate);  // an instant already past is neither computed nor written
   CHECK(playing.skip_held);
-  CHECK(playing.span_early);  // le défaut en lecture, sans option
+  CHECK(playing.span_early);  // the default in playback, without an option
   const UpscaleSetup exporting = c.upscale(s, nullptr, nullptr, 1920, 1080, {});
   CHECK_FALSE(exporting.late_fate);
   CHECK_FALSE(exporting.skip_held);
@@ -355,22 +353,22 @@ TEST_CASE("ChainEngines::upscale : warp après SPAN au-dessus de 1080 lignes, mo
           "[app][chain]") {
   PlaySettings s;
   ChainEngines plain;
-  // En Auto, une sortie 1080p (540p ×2) garde le warp avant SPAN ; la 4K le passe après.
+  // In Auto, a 1080p output (540p ×2) keeps the warp before SPAN; 4K moves it after.
   CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 960, 540, {}).warp_after_span);
   CHECK(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp_after_span);
   s.span_order = SpanOrder::Before;
   CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).warp_after_span);
 
-  // Le mouvement d'ensemble, sans réglage : posé dès qu'un warp de mouvement existe.
+  // Global motion, without a setting: set as soon as a motion warp exists.
   s = PlaySettings{};
-  CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);  // aucun warp à caler
+  CHECK_FALSE(plain.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);  // no warp to align
   ChainEngines motion;
   motion.rife_motion = std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"a"},
                                                           std::vector<std::string>{"b"});
   CHECK(motion.upscale(s, nullptr, nullptr, 1920, 1080, {}).pan_lock);
 }
 
-// Décision Q8 : une seule voie hors GMFSS seul, quoi que disent les options ; le contrôle des tuiles passe.
+// A single path except GMFSS alone, whatever the options say; the tile check passes.
 TEST_CASE("Options d'essai : une voie par défaut, le contrôle des tuiles passé à l'étage", "[app][chain]") {
   PlayOptions o;
   ChainEngines c;

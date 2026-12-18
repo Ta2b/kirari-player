@@ -1,5 +1,5 @@
-// C09-01 : un refus d'un réseau pendant la lecture nomme l'étage qui l'a rendu ; un refus qui ne vient
-// d'aucun réseau (ingestion) n'en nomme aucun. Le repli (stage_fallback.h) ne retire que l'étage nommé.
+// A network's refusal during playback names the stage that returned it; a refusal that comes from no network
+// (ingestion) names none. The fallback (stage_fallback.h) only removes the named stage.
 #include <chrono>
 #include <string>
 #include <thread>
@@ -37,7 +37,7 @@ TEST_CASE("C09-01 : un refus de SPAN en lecture nomme SPAN", "[app][stage]") {
   REQUIRE_FALSE(reported.empty());
   CHECK(is_fatal_stage_key(reported[0].key));
   CHECK(blamed_stage_key(reported[0].key) == kSpanRefusalKey);
-  CHECK(reported[0].code == RefusalCode::VendorCallFailed);  // le code reste (A31-01)
+  CHECK(reported[0].code == RefusalCode::VendorCallFailed);  // the code stays
 }
 
 TEST_CASE("C09-01 : un refus de RIFE en lecture nomme l'interpolation", "[app][stage]") {
@@ -57,7 +57,7 @@ TEST_CASE("C09-01 : les clés des refus d'étage", "[app][stage]") {
   CHECK(blamed_stage_key(kFatalStageKey).empty());
   CHECK(blamed_stage_key(kRingRefusalKey) == kRingRefusalKey);
   CHECK(blamed_stage_key("autre").empty());
-  // Une clé déjà posée reste.
+  // A key already set stays.
   std::expected<void, Refusal> keyed = std::unexpected(Refusal{.code = RefusalCode::Cancelled, .key = "x"});
   CHECK(blame_stage(keyed, kSpanRefusalKey).error().key == "x");
   CHECK(blame_stage({}, kSpanRefusalKey).has_value());

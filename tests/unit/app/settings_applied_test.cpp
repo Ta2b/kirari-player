@@ -1,4 +1,4 @@
-// Les réglages du menu sont appliqués ou annoncés, jamais perdus (C12 : A22-01, A22-05, A22-09, A22-15).
+// The menu's settings are applied or announced, never lost.
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -29,7 +29,7 @@ TEST_CASE("Les essais se relisent et se rechargent", "[app][settings]") {
 }
 
 TEST_CASE("Un ancien play.toml avec GMFlow rapide se relit, la clé ignorée", "[app][settings]") {
-  // GMFlow rapide est devenu le défaut : la case et la clé experimental.gmflow_fast ont été retirées.
+  // Fast GMFlow became the default: the box and the experimental.gmflow_fast key were removed.
   const auto legacy = parse_settings(R"toml(version = 2
 [experimental]
 gmflow_fast = true
@@ -41,7 +41,7 @@ sharp1_winograd = false
 }
 
 TEST_CASE("Un ancien play.toml avec la queue composée de GMFSS se relit, la clé ignorée", "[app][settings]") {
-  // Plus rien ne posait la queue composée de GMFSS : la case experimental.gmfss_folded_tail est retirée.
+  // Nothing set GMFSS's composed tail any more: the experimental.gmfss_folded_tail box is removed.
   const auto legacy = parse_settings(R"toml(version = 2
 [experimental]
 gmfss_folded_tail = false
@@ -74,8 +74,8 @@ effect_glow = true
   CHECK(saved.find("guided_glows") == std::string::npos);
 }
 
-// A22-01, A22-15 : chaque réglage que le menu change est appliqué en direct, ou annoncé par « Appliquer »
-// (la réouverture) : jamais ni l'un ni l'autre, sinon il se perd à la fermeture du panneau.
+// Each setting the menu changes is applied live, or announced by "Apply" (the reopening): never neither,
+// otherwise it is lost when the panel closes.
 TEST_CASE("Réglages du menu : « Restaurer les traits », la carte et les moteurs fusionnés ne se perdent pas",
           "[app][settings]") {
   PlaySettings running;
@@ -85,7 +85,7 @@ TEST_CASE("Réglages du menu : « Restaurer les traits », la carte et les moteu
   lines.restore_lines = false;
   CHECK(change_between(running, lines, true).cost == ChangeCost::Reopen);
 
-  // La carte ne se choisit qu'au lancement : « Appliquer » relance le lecteur sur la vidéo, et le dit.
+  // The card is only chosen at launch: "Apply" restarts the player on the video, and says so.
   PlaySettings card = running;
   card.gpu = "Une autre carte";
   CHECK(live_part(running, card, true).gpu == running.gpu);
@@ -93,7 +93,7 @@ TEST_CASE("Réglages du menu : « Restaurer les traits », la carte et les moteu
   CHECK(restart.cost == ChangeCost::Restart);
   CHECK_FALSE(restart.reason.empty());
 
-  // Sans interpolation, rien à recharger : les deux réglages fusionnés passent en direct.
+  // Without interpolation, nothing to reload: both fused settings go live.
   PlaySettings fused = running;
   fused.rife_fused = false;
   fused.drba_fused = false;
@@ -102,15 +102,15 @@ TEST_CASE("Réglages du menu : « Restaurer les traits », la carte et les moteu
   CHECK_FALSE(applied.drba_fused);
   CHECK(change_between(applied, fused, true).cost != ChangeCost::Reopen);
 
-  // Avec RIFE, le changer rouvre la lecture et le dit.
+  // With RIFE, changing it reopens playback and says so.
   running.rife_factor = 3;
   PlaySettings whole = running;
   whole.rife_fused = false;
   CHECK(change_between(running, whole, true).cost == ChangeCost::Reopen);
 }
 
-// L'estimation du mouvement en 720p change la taille où RIFE mesure le mouvement : « Appliquer » rouvre la
-// lecture et le dit (elle n'apparaissait pas, le réglage se perdait).
+// Motion estimation at 720p changes the size at which RIFE measures motion: "Apply" reopens playback and says
+// so (it did not appear, and the setting was lost).
 TEST_CASE("Réglages du menu : le mouvement estimé en 720p rouvre la lecture",
           "[app][settings][motion_720p]") {
   PlaySettings running;
@@ -132,18 +132,18 @@ TEST_CASE("Réglages du menu : le mouvement en 720p recharge aussi DistilDRBA", 
   CHECK(change_between(running, wanted, true).cost == ChangeCost::Reopen);
 }
 
-// A22-05 : `--rife` coupe le mode auto pour la lecture ; play.toml garde le mode auto du fichier.
+// `--rife` cuts auto mode for playback; play.toml keeps the file's auto mode.
 TEST_CASE("Accueil : ×2 fixe choisi à la place de l'Auto ×3, RIFE non chargé, est appliqué",
           "[app][settings]") {
-  const PlaySettings running;  // play.toml par défaut : Auto, ×3
+  const PlaySettings running;  // default play.toml: Auto, ×3
   PlaySettings draft = running;
   draft.rife_auto = false;
   draft.rife_factor = 2;
   const PlaySettings live = live_part(running, draft, false);
   CHECK(live.rife_factor == 2);
   CHECK_FALSE(live.rife_auto);
-  CHECK(change_between(live, draft, false).cost == ChangeCost::None);  // rien ne reste en attente
-  // De rien à ×2 sans moteur : le chargement reste annoncé, le multiplicateur n'est pas posé en direct.
+  CHECK(change_between(live, draft, false).cost == ChangeCost::None);  // nothing stays pending
+  // From nothing to ×2 without an engine: loading stays announced, the multiplier is not set live.
   PlaySettings off = running;
   off.rife_factor = 0;
   PlaySettings on = off;
@@ -172,9 +172,9 @@ TEST_CASE("L'option --rife n'enregistre pas la coupure du mode auto", "[app][set
 namespace kirari::app::play {
 namespace {
 
-// A22-15 : chaque réglage que le menu change ressort de live_part (appliqué, donc enregistré) ou de
-// change_between (« Appliquer » le rouvre) ; aucun ne se perd à la fermeture du panneau. Les exceptions sont
-// dites : ce que le menu ne change pas lui-même.
+// Each setting the menu changes comes out of live_part (applied, therefore saved) or of change_between
+// ("Apply" reopens it); none is lost when the panel closes. The exceptions are stated: what the menu does not
+// change itself.
 TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]") {
   PlaySettings base;
   base.rife_factor = 3;
@@ -247,7 +247,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
     const bool announced = cost == ChangeCost::Reopen || cost == ChangeCost::Restart;
     CHECK((applied || announced));
   }
-  // Sans interpolation, rien à recharger : les réglages fusionnés passent en direct.
+  // Without interpolation, nothing to reload: the fused settings go live.
   PlaySettings off = base;
   off.rife_factor = 0;
   PlaySettings off_wanted = off;
@@ -255,7 +255,7 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
   CHECK(live_part(off, off_wanted, false) != off);
 }
 
-// Un réglage d'un étage éteint ne recharge rien : il doit passer en direct au lieu d'être perdu (C2-03).
+// A setting of a stage that is off reloads nothing: it must go live instead of being lost.
 TEST_CASE(
     "Réglages d'un étage éteint : les traits naturels, la taille de la stabilisation, DistilDRBA fusionné",
     "[app][settings]") {
@@ -284,8 +284,8 @@ TEST_CASE(
   kept(rife, drba);
 }
 
-// « Lisser les dessins tenus » : recharge la chaîne avec RIFE (l'étage lit cinq images en avance), passe en
-// direct sans interpolation, l'emporte sur les poses gardées, et --smooth-drawings ne s'enregistre pas.
+// "Smooth held drawings": reloads the chain with RIFE (the stage reads five frames ahead), goes live without
+// interpolation, wins over kept poses, and --smooth-drawings is not saved.
 TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'option de séance ne s'écrit pas",
           "[app][settings][smooth]") {
   PlaySettings running;
@@ -296,7 +296,7 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
   const Change change = change_between(running, smooth, true);
   CHECK(change.cost == ChangeCost::Reopen);
   CHECK(change.reason.find("held drawings are smoothed") != std::string::npos);
-  // La chaîne ouverte a chargé le Smooth : la rouvrir pour le garder ne sert à rien.
+  // The open chain loaded Smooth: reopening it to keep it serves no purpose.
   OpenedChain opened;
   opened.rife_loaded = true;
   opened.loaded = loaded_by(smooth);
@@ -310,7 +310,7 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
   off_smooth.smooth_drawings = true;
   CHECK(live_part(off, off_smooth, true).smooth_drawings);
 
-  // Les poses gardées cèdent au Smooth, leur réglage reste tel quel.
+  // Kept poses give way to Smooth, their setting stays as is.
   CHECK(poses_kept(running));
   CHECK_FALSE(poses_kept(smooth));
   CHECK(smooth.keep_poses);
@@ -329,7 +329,7 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
   const PlaySettings started = settings_for(from_file, options);
   CHECK(started.smooth_drawings);
   CHECK_FALSE(settings_to_save(started, from_file, started, options).smooth_drawings);
-  // Sans l'option, le choix du fichier reste.
+  // Without the option, the file's choice stays.
   from_file.smooth_drawings = true;
   CHECK(settings_to_save(started, from_file, started, PlayOptions{}).smooth_drawings);
 }
@@ -337,17 +337,17 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
 TEST_CASE("Option --no-emitters : coupe les éclats pour la lecture, sans écraser le réglage du fichier",
           "[app][settings]") {
   PlaySettings from_file;
-  from_file.grade_values.emitters = true;  // allumés dans le fichier
+  from_file.grade_values.emitters = true;  // on in the file
   PlayOptions options;
   options.no_emitters = true;
   const PlaySettings started = settings_for(from_file, options);
   CHECK_FALSE(started.grade_values.emitters);
   CHECK(settings_to_save(started, from_file, started, options).grade_values.emitters);
-  // Le menu rallume les éclats pendant la lecture : ce choix s'enregistre.
+  // The menu turns highlights back on during playback: this choice is saved.
   PlaySettings running = started;
   running.grade_values.emitters = true;
   CHECK(settings_to_save(running, from_file, started, options).grade_values.emitters);
-  // Sans l'option, le réglage du menu s'enregistre tel quel.
+  // Without the option, the menu's setting is saved as is.
   PlaySettings off = from_file;
   off.grade_values.emitters = false;
   CHECK_FALSE(settings_to_save(off, from_file, off, PlayOptions{}).grade_values.emitters);
@@ -357,7 +357,7 @@ TEST_CASE("Écriture refusée : save_settings le dit au lieu de se taire", "[app
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-settings-refused";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  // Le « dossier » du fichier est un fichier : l'écriture ne peut pas aboutir.
+  // The file's "folder" is a file: the write cannot succeed.
   std::ofstream(dir / "pas-un-dossier") << "x";
   const auto written = save_settings(dir / "pas-un-dossier" / "play.toml", PlaySettings{});
   CHECK_FALSE(written);
@@ -374,7 +374,8 @@ TEST_CASE("Un dossier de captures absurde est refusé à l'écriture (A22-09)", 
   CHECK(validate(s));
 }
 
-// « Vitesse avant précision » : cochée par défaut et sans la clé ; décochée, elle s'écrit.
+// "Speed over precision" (speed_before_precision): ticked by default and without the key; unticked, it is
+// written.
 TEST_CASE("play.toml : « Vitesse avant précision », absente du fichier", "[app][settings]") {
   CHECK(PlaySettings{}.fast_precision);
   const auto old = parse_settings("version = 2\n[video]\ngpu = \"Une carte\"\n");
@@ -394,8 +395,8 @@ TEST_CASE("play.toml : « Vitesse avant précision », absente du fichier", "[ap
 
 namespace kirari::app::play {
 
-// ADR 0018 : la queue native de DistilDRBA n'est plus un essai. Un play.toml v2 qui l'éteignait se relit sans
-// refus, ses autres essais intacts.
+// DistilDRBA's native tail is no longer a trial. A v2 play.toml that turned it off reads back without a
+// refusal, its other trials intact.
 TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ignoré", "[app][settings]") {
   const auto old =
       parse_settings("version = 2\n[experimental]\ndrba_native_tail = false\nsharp1_winograd = false\n");
@@ -404,8 +405,8 @@ TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ign
   CHECK(format_settings(*old).find("drba_native_tail") == std::string::npos);
 }
 
-// Décision Q8 : l'instant des poses au flot n'est plus un secours. Un play.toml v2 qui l'éteignait se relit
-// sans refus, ses autres essais intacts, et la clé ne se réécrit pas.
+// The flow-based pose instant is no longer a fallback. A v2 play.toml that turned it off reads back without a
+// refusal, its other trials intact, and the key is not rewritten.
 TEST_CASE("play.toml v2 d'avant la décision Q8 : pose_field est ignoré", "[app][settings]") {
   const auto old =
       parse_settings("version = 2\n[experimental]\npose_field = false\nsharp1_winograd = false\n");
@@ -440,7 +441,7 @@ TEST_CASE("Sans vidéo ouverte, l'agrandissement et l'interpolation passent sans
   const PlaySettings idle = idle_part(running, wanted);
   CHECK(idle == wanted);
   CHECK(change_between(idle, wanted, false).cost == ChangeCost::None);
-  // La carte graphique, elle, ne change qu'au lancement suivant, vidéo ou pas.
+  // The graphics card only changes at the next launch, video or not.
   wanted.gpu = "autre carte";
   CHECK(change_between(idle_part(running, wanted), wanted, false).cost == ChangeCost::Restart);
 }

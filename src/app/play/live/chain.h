@@ -39,7 +39,7 @@ namespace kirari::app::play {
 
 struct ShotWork;  // chain_shots.h
 
-// --- Looks lus en fond ---
+// --- Looks read in the background ---
 
 // A look's LUTs read on a background thread: the result, applied to the screen on the next round. A file
 // repeated in the stack (the contrast is there seven times) is kept only once, shared.

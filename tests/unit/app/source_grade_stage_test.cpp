@@ -1,6 +1,6 @@
-// Le grade avant le warp (source_grade.h) dans l'étage gpu, sur le banc sans GPU (upscale_rig.h) : un grade
-// par SPAN, aucun pour un dessin tenu, les images marquées gradées pour l'écran (RingFrame::graded), et les
-// tuiles de SPAN (upscale_tiles.h) qui partent de la sortie d'avant le grade, ou sur place sans lui.
+// The grade before the warp (source_grade.h) in the gpu stage, on the rig without a GPU (upscale_rig.h): one
+// grade per SPAN, none for a held drawing, the frames marked as graded for the screen (RingFrame::graded),
+// and SPAN's tiles (upscale_tiles.h) that start from the output before the grade, or in place without it.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -33,21 +33,21 @@ class CountingGrader final : public SourceGrader {
                                      const GradedSource& source) override {
     ++calls;
     grade_pts.push_back(source.pts_us);
-    graded.push_back(rgb.handle);  // lu par le test une fois l'étage arrêté
+    graded.push_back(rgb.handle);  // read by the test once the stage is stopped
     if (answer_ == Answer::Refused)
       return std::unexpected(Refusal{.code = RefusalCode::FeatureUnavailable, .detail = "essai"});
     return answer_ == Answer::Graded;
   }
   std::atomic<int> calls{0};
   std::vector<std::int64_t> grade_pts;
-  std::vector<std::uintptr_t> graded;  // les tenseurs gradés sur place
+  std::vector<std::uintptr_t> graded;  // the tensors graded in place
 
  private:
   Answer answer_;
 };
 
-// RIFE mouvement ×2, warp après SPAN, six sources dont 3 tient le dessin de 2 : SPAN sur 1, 2, 4, 5 et 6.
-// Sans SPAN (span faux) : les slots à la taille de travail.
+// Motion RIFE ×2, warp after SPAN, six sources of which 3 holds 2's drawing: SPAN on 1, 2, 4, 5 and 6.
+// Without SPAN (span false): slots at the working size.
 std::vector<RingFrame> play(Rig& rig, std::shared_ptr<SourceGrader> grader, bool warp_after_span = true,
                             bool span = true) {
   rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);
@@ -62,25 +62,25 @@ std::vector<RingFrame> play(Rig& rig, std::shared_ptr<SourceGrader> grader, bool
   s.grader = std::move(grader);
   rig.start(std::move(s));
   rig.feed(1, 6);
-  REQUIRE(rig.collect(10));  // six sources, une image entre chaque paire hors du dessin tenu
+  REQUIRE(rig.collect(10));  // six sources, one frame between each pair outside the held drawing
   rig.stage.reset();
   return rig.sink.frames();
 }
 
-// Une horloge sans valeur : la lecture (les tuiles ne servent qu'en lecture), rien n'est en retard.
+// A clock without a value: playback (tiles only serve in playback), nothing is late.
 struct IdleClock final : MasterClock {
   ClockSnapshot snapshot() const override { return {}; }
 };
 
-// L'écart de chaque bloc 16 × 16 de l'image de travail de 320 × 180 (20 × 12) : un dessin qui change dans le
-// bloc du coin haut gauche, rien ailleurs ; chaque paire se calcule alors par tuiles.
+// The difference of each 16 × 16 block of the 320 × 180 working image (20 × 12): a drawing that changes in
+// the top-left corner block, nothing elsewhere; each pair is then computed by tiles.
 std::vector<std::uint32_t> corner_blocks() {
   std::vector<std::uint32_t> blocks(20 * 12, 0);
   blocks[0] = 1000;
   return blocks;
 }
 
-// La grille du SPAN natif sur l'image de travail de 320 × 180 : tuiles de 64 × 16.
+// The native SPAN's grid on the 320 × 180 working image: 64 × 16 tiles.
 constexpr kernels::SpanTileGrid kTileGrid{.tile_w = 64,
                                           .tile_h = 16,
                                           .cols = 5,
@@ -97,7 +97,7 @@ TEST_CASE("Étage gpu : grade avant le warp, un grade par SPAN et toutes les ima
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   const std::vector<RingFrame> frames = play(rig, grader);
   CHECK(grader->calls == static_cast<int>(rig.backend.count("engine span")));
-  CHECK(grader->calls == 5);  // le dessin tenu reprend le tampon gradé de 2
+  CHECK(grader->calls == 5);  // the held drawing reuses 2's graded buffer
   for (const RingFrame& frame : frames) CHECK(frame.graded);
 }
 
@@ -139,12 +139,12 @@ TEST_CASE("Étage gpu : SPAN de B en avance, le grade et les passes RIFE gardent
   rig.start(std::move(s));
 
   rig.feed(1, 2);
-  REQUIRE(rig.collect(1, false));  // le seul slot est pris par A
+  REQUIRE(rig.collect(1, false));  // the only slot is taken by A
   REQUIRE(logged(rig, "rife_input"));
-  // SPAN de B, puis les passes RIFE de la paire, toutes sans slot (upscale_early.cpp), en avance ou non.
+  // SPAN of B, then the pair's RIFE passes, all without a slot (upscale_early.cpp), ahead or not.
   REQUIRE(logged(rig, "engine span", 2));
   REQUIRE(logged(rig, "engine rife_motion", 3));
-  REQUIRE(rig.collect(5));  // rend le slot de A, laisse sortir B et les trois instants intermédiaires
+  REQUIRE(rig.collect(5));  // returns A's slot, lets B and the three intermediate instants out
   rig.stage.reset();
   CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000, 50'000, 60'000, 70'000, 80'000});
   using Pair = std::pair<std::uint32_t, std::uint32_t>;
@@ -176,7 +176,7 @@ TEST_CASE("Étage gpu : un refus du SPAN de B en avance est attribué à SPAN", 
   const auto reported = rig.reported();
   REQUIRE(reported.size() == 1);
   CHECK(blamed_stage_key(reported[0].key) == kSpanRefusalKey);
-  CHECK(rig.sink.frames().size() == 1);  // aucun slot de plus n'a été promis
+  CHECK(rig.sink.frames().size() == 1);  // no further slot was promised
   CHECK(rig.backend.count("engine rife_motion") == 0);
 }
 
@@ -202,12 +202,12 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN, chaque source copiée pui
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   const std::vector<RingFrame> frames = play(rig, grader, false, false);
-  CHECK(grader->calls == 6);  // une copie par source, dessin tenu compris : RIFE lit les sources, pas elles
+  CHECK(grader->calls == 6);  // one copy per source, held drawing included: RIFE reads the sources, not them
   for (const RingFrame& frame : frames) CHECK(frame.graded);
 }
 
-// Sans SPAN, TemporalFix ne coupe plus le grade avant le warp : chaque source stabilisée est copiée puis
-// gradée une fois, et l'écran n'a plus rien à grader (Tatoub, 12/12 : le grade juste après TemporalFix).
+// Without SPAN, TemporalFix no longer cuts the grade before the warp: each stabilized source is copied then
+// graded once, and the screen has nothing left to grade (the grade right after TemporalFix).
 TEST_CASE("Étage gpu : grade avant le warp sans SPAN avec TemporalFix, une fois par source", "[app][stage]") {
   Rig rig;
   test::FakeEngine fix{
@@ -229,15 +229,15 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN avec TemporalFix, une fois
   rig.start(std::move(s));
   rig.feed(1, 6);
   REQUIRE(rig.stage->post(StreamEnd{.epoch = 0}));
-  REQUIRE(rig.collect(11));  // six sources et une image entre chaque paire
+  REQUIRE(rig.collect(11));  // six sources and one frame between each pair
   rig.stage.reset();
   CHECK(rig.backend.count("engine temporalfix") == 6);
   CHECK(grader->calls == 6);
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
 
-// DistilDRBA sans SPAN, en variante mouvement (chain_setup.cpp, build_drba) : le warp lit les copies gradées,
-// le grade tourne une fois par source au lieu de chaque image affichée.
+// DistilDRBA without SPAN, in its motion variant (chain_setup.cpp, build_drba): the warp reads the graded
+// copies, the grade runs once per source instead of each displayed frame.
 TEST_CASE("Étage gpu : grade avant le warp sans SPAN sous DistilDRBA mouvement", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
@@ -255,7 +255,7 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN sous DistilDRBA mouvement"
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
   CHECK(rig.backend.count("engine drba_motion") == 2);
   CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_ring") == 2);
-  CHECK(grader->calls >= 3);  // une copie gradée par source lue, aucune par image créée
+  CHECK(grader->calls >= 3);  // one graded copy per source read, none per frame created
   CHECK(grader->calls <= 4);
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
@@ -267,10 +267,10 @@ TEST_CASE("Étage gpu : grade avant le warp sans warp après SPAN, l'écran grad
   for (const RingFrame& frame : frames) CHECK_FALSE(frame.graded);
 }
 
-// L'essai du PC du 19 novembre : SPAN natif en 4K, warp après SPAN, grade avant le warp ; aucune image par
-// tuiles, le grade réécrivant sur place la sortie d'avant. Elle est maintenant copiée avant le grade, et les
-// tuiles partent de la copie : dès la troisième source (la première n'a pas d'avant, la deuxième suit un
-// grade sans copie), jamais d'un tampon gradé.
+// PC trial: native SPAN in 4K, warp after SPAN, grade before the warp; no frame by tiles, since the grade
+// rewrote the previous output in place. It is now copied before the grade, and the tiles start from the copy:
+// from the third source on (the first has no previous one, the second follows a grade without a copy), never
+// from a graded buffer.
 TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la sortie d'avant le grade",
           "[app][stage]") {
   Rig rig;
@@ -286,10 +286,10 @@ TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la so
   s.clock = &clock;
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
-  REQUIRE(rig.collect(11));  // six sources et une image entre chaque paire
+  REQUIRE(rig.collect(11));  // six sources and one frame between each pair
   rig.stage.reset();
   CHECK(grader->calls == 6);
-  // Sources 3 à 6, chacune avec la mesure de sa paire.
+  // Sources 3 to 6, each with its pair's measurement.
   const std::vector<std::uintptr_t>& from = rig.span.tiles_from();
   CHECK(from.size() == 4);
   for (const std::uintptr_t handle : from) {
@@ -298,8 +298,8 @@ TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la so
   }
 }
 
-// SPAN seul, sans interpolation : l'écran grade, et les tuiles se font sur place, dans la sortie qui tient
-// déjà celle d'avant (aucun tenseur d'avant donné au moteur).
+// SPAN alone, without interpolation: the screen grades, and the tiles are done in place, in the output that
+// already holds the previous one (no previous tensor given to the engine).
 TEST_CASE("Étage gpu : SPAN seul, les tuiles se font sur place", "[app][stage]") {
   Rig rig;
   IdleClock clock;
@@ -313,7 +313,7 @@ TEST_CASE("Étage gpu : SPAN seul, les tuiles se font sur place", "[app][stage]"
   REQUIRE(rig.collect(6));
   rig.stage.reset();
   const std::vector<std::uintptr_t>& from = rig.span.tiles_from();
-  CHECK(from.size() == 5);  // sources 2 à 6
+  CHECK(from.size() == 5);  // sources 2 to 6
   for (const std::uintptr_t handle : from) CHECK(handle == 0U);
 }
 

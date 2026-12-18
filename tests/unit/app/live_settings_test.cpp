@@ -7,8 +7,7 @@
 namespace kirari::app::play {
 namespace {
 
-// Une paire de 4 images écrites : `copies` d'entre elles sont des copies à 100 µs, les autres du calcul à 1
-// ms.
+// A pair of 4 written frames: `copies` of them are copies at 100 µs, the others compute at 1 ms.
 std::int64_t service_after_pairs(int copies) {
   LiveSettings live;
   live.set_free(true, 1000, 0);
@@ -28,9 +27,9 @@ std::int64_t service_after_pairs(int copies) {
 }  // namespace
 
 TEST_CASE("Mode Rapide : les copies ne comptent pas dans le temps de service", "[app][free]") {
-  const std::int64_t with_copies = service_after_pairs(2);  // 2 images calculées à 1 ms + 2 copies
+  const std::int64_t with_copies = service_after_pairs(2);  // 2 frames computed at 1 ms + 2 copies
   const std::int64_t all_computed = service_after_pairs(0);
-  CHECK(with_copies > 900);  // ≈ 1 000 µs : une image calculée, pas (2 000 + 200) / 4 = 550
+  CHECK(with_copies > 900);  // ≈ 1,000 µs: one computed frame, not (2,000 + 200) / 4 = 550
   CHECK(with_copies < 1100);
   CHECK(all_computed > 900);
 }
@@ -43,7 +42,7 @@ TEST_CASE("Mode Rapide : une écriture relue hors ordre ne compte pas deux fois"
   live.auto_written(1, 2, start + 1000, start + 6000);
   live.auto_written(1, 2, start + 2000, start + 4000);
   live.auto_written(2, 2, start + 3000, start + 8000);
-  // La première écriture couvre 5 ms, la seconde est incluse dans cet intervalle, la troisième ajoute 2 ms.
+  // The first write covers 5 ms, the second falls inside that interval, the third adds 2 ms.
   CHECK(live.free_info(start + 8000).service_us == 2333);
 }
 
@@ -54,7 +53,7 @@ TEST_CASE(
   live.set_free(true, 1000, 0);
   constexpr std::int64_t start = 20'000'000;
   live.auto_expect(2, 2, 0);
-  // 8 ms hors de l'anneau (réservation du slot, SPAN anticipé, ou les deux).
+  // 8 ms outside the ring (slot reservation, early SPAN, or both).
   live.auto_written(1, 2, start + 8000, start + 10'000);
   live.auto_written(2, 2, start + 10'000, start + 12'000);
   live.auto_expect(3, 2, 0);
@@ -65,31 +64,31 @@ TEST_CASE(
 TEST_CASE("Mode Rapide : la grille des vblanks mesurée prime sur la phase estimée", "[app][free][present]") {
   LiveSettings live;
   live.set_free(true, 6061, 0);
-  live.set_vsync(6061, 3'000);  // 165 Hz annoncés, 3 ms entre présentation et affichage
-  // Un seul vsync vu ne fait pas une phase (A12-03) ; il en faut plusieurs qui s'accordent.
+  live.set_vsync(6061, 3'000);  // 165 Hz announced, 3 ms between presentation and display
+  // A single vsync seen does not make a phase; several that agree are needed.
   live.vsync_note(1'000'000);
   CHECK(live.vsync_grid(1'000'500).period_us == 0);
   for (int k = 1; k < core::VsyncPhase::kMinNotes; ++k) live.vsync_note(1'000'000 + k * 6061);
   const LiveSettings::VsyncGrid estimated = live.vsync_grid(1'000'500);
   CHECK(estimated.period_us == 6061);
-  // Une présentation sans vsync vu (0) ne dit rien et ne défait rien.
+  // A presentation without a seen vsync (0) says nothing and undoes nothing.
   live.vsync_note(0);
   CHECK(live.vsync_grid(1'000'500).period_us == 6061);
-  // 164,78 Hz mesurés, vblanks affichés à 2 000 000 + k × 6068,7 µs.
+  // 164.78 Hz measured, vblanks shown at 2,000,000 + k × 6068.7 µs.
   const core::VblankGrid measured{.phase_us = 2'000'000.0, .period_us = 1e6 / 164.78};
   live.vsync_note(1'006'061, measured);
   const LiveSettings::VsyncGrid grid = live.vsync_grid(2'000'000 + 10 * 6069 + 1'000);
   CHECK(grid.period_us == 6069);
-  // C12-02 : l'ancre est le vblank même, là où le choix par numéro de vblank (VsyncPicker) tranche net ; à
-  // mi-chemin (+ période / 2), chaque instant tombait dans sa bande d'hystérésis.
+  // The anchor is the vblank itself, where the choice by vblank number (VsyncPicker) cuts cleanly; halfway (+
+  // period / 2), each instant fell inside its hysteresis band.
   CHECK(grid.anchor_host_us == std::llround(measured.at(10)));
-  // Sans grille mesurée (niveau Open), la phase estimée revient.
+  // Without a measured grid (Open level), the estimated phase comes back.
   live.vsync_note(1'012'122);
   CHECK(live.vsync_grid(1'000'500).period_us == 6061);
-  // B12-07 : plus aucun vsync vu depuis kStaleUs, la phase a pu glisser : tenue pour inconnue.
+  // No vsync seen any more for kStaleUs, the phase may have drifted: treated as unknown.
   CHECK(live.vsync_grid(1'012'122 + core::VsyncPhase::kStaleUs).period_us == 6061);
   CHECK(live.vsync_grid(1'012'122 + core::VsyncPhase::kStaleUs + 1).period_us == 0);
-  // VRR : aucune grille, mesurée ou non.
+  // VRR: no grid, measured or not.
   live.set_vsync(0, 0);
   live.vsync_note(1'018'183, measured);
   CHECK(live.vsync_grid(1'000'500).period_us == 0);
@@ -108,13 +107,13 @@ TEST_CASE("Mode Rapide : une paire d'une image ne compte que si elle est interpo
     now += cost_us;
     live.auto_written(lone == LonePair::Interpolated ? pair - 1 : pair, pair, submitted, now);
   };
-  // Une image interpolée seule : son coût est le temps de service.
+  // A lone interpolated frame: its cost is the service time.
   one(LonePair::Interpolated, 20'000);
   CHECK(live.free_info(now).service_us == 20'000);
-  // La source d'une coupe ou d'un dessin tenu, bien moins chère : elle ne dit rien.
+  // The source of a cut or a held drawing, much cheaper: it says nothing.
   for (int i = 0; i < 20; ++i) one(LonePair::Source, 2'000);
   CHECK(live.free_info(now).service_us == 20'000);
-  // La source d'une paire affamée par le pas : l'estimation redescend, sans mesure.
+  // The source of a pair starved by the step: the estimate comes down, without a measurement.
   one(LonePair::Starved, 2'000);
   CHECK(live.free_info(now).service_us == 17'600);
 }
@@ -125,8 +124,8 @@ TEST_CASE("Mode Rapide : le temps de service d'une paire compte l'attente des me
   live.set_free(true, 6061, 0);
   std::int64_t now = 20'000'000;
   for (std::uint32_t pair = 1; pair <= 40; ++pair) {
-    // Une attente des mesures de 1 ms, puis 22 ms pour la première image et 4 ms par image ; une copie, sans
-    // calcul.
+    // A 1 ms wait for measurements, then 22 ms for the first frame and 4 ms per frame; a copy, without
+    // compute.
     live.auto_expect(pair, 5, 1'000);
     for (int image = 0; image < 5; ++image) {
       const bool copy = image == 4;
@@ -134,7 +133,7 @@ TEST_CASE("Mode Rapide : le temps de service d'une paire compte l'attente des me
       now += copy ? 100 : (image == 0 ? 22'000 : 4'000);
       live.auto_written(pair - 1, pair, submitted, now, copy);
     }
-    now += 10'000;  // le GPU attend un slot : rien ne se compte
+    now += 10'000;  // the GPU waits for a slot: nothing is counted
   }
   const core::FreeInfo info = live.free_info(now);
   const auto [step, gap] = live.free_step(now);

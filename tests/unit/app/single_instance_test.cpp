@@ -61,16 +61,16 @@ TEST_CASE(
   const std::string message = instance_message({"/a.mkv", "/b.mkv"}, "jeton-42");
   CHECK(instance_message_files(message) == std::vector<std::string>{"/a.mkv", "/b.mkv"});
   CHECK(instance_message_token(message) == "jeton-42");
-  CHECK(message.ends_with("\n\n"));  // un lecteur plus ancien le tient pour complet
-  // Sans fichier (l'icône relancée), le jeton passe aussi.
+  CHECK(message.ends_with("\n\n"));  // an older player takes it as complete
+  // Without a file (the icon launched again), the token goes through too.
   const std::string alone = instance_message({}, "jeton-7");
   CHECK(instance_message_files(alone).empty());
   CHECK(instance_message_token(alone) == "jeton-7");
-  // Sans jeton, le message d'avant, à l'octet près.
+  // Without a token, the previous message, to the byte.
   CHECK(instance_message({"/a.mkv"}) == "/a.mkv\n\n");
   CHECK(instance_message_token("/a.mkv\n\n").empty());
   CHECK(instance_message_token("/a.mkv\n\nactivation=coupé").empty());
-  // Reçu par push_forwarded_files, le jeton est pris une fois par la fenêtre.
+  // Received by push_forwarded_files, the token is taken once by the window.
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   CHECK(push_forwarded_files({"/a.mkv"}, "jeton-9"));
   CHECK(take_forwarded_activation() == "jeton-9");
@@ -102,7 +102,7 @@ TEST_CASE(
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
   std::vector<std::string> files;
-  // Des noms assez longs pour sortir du petit tampon de std::string : un texte libéré se verrait.
+  // Names long enough to leave std::string's small buffer: a freed text would show.
   for (int i = 0; i < 80; ++i)
     files.push_back(
         std::format("/saison{}/episode-{:03}-avec-un-nom-assez-long-pour-le-tas.mkv", 1 + i / 40, i));
@@ -146,7 +146,7 @@ TEST_CASE("Instance unique : un socket resté d'un lecteur arrêté net est repr
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   {
-    // Un socket lié puis abandonné sans être retiré, comme celui d'un lecteur tué.
+    // A socket bound then abandoned without being removed, like a killed player's.
     const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     REQUIRE(fd >= 0);
     sockaddr_un address{};
@@ -175,7 +175,7 @@ TEST_CASE("C31-03 : un lecteur relancé ne passe pas sa vidéo à l'ancien qui t
   const std::string key = instance_key(dir);
   auto old = claim_instance(dir, key, {});
   REQUIRE(old.listener != nullptr);
-  // L'ancien lecteur, figé sur le GPU, sort un peu après avoir relancé celui-ci.
+  // The old player, frozen on the GPU, exits a little after restarting this one.
   auto leaving = std::async(std::launch::async, [&old] {
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
     old.listener.reset();
@@ -183,7 +183,7 @@ TEST_CASE("C31-03 : un lecteur relancé ne passe pas sa vidéo à l'ancien qui t
   const auto start = std::chrono::steady_clock::now();
   auto relaunched = claim_instance(dir, key, {"/vidéos/épisode 1.mkv"}, /*take_over=*/true);
   leaving.get();
-  CHECK_FALSE(relaunched.forwarded);  // avant : la vidéo partait vers l'ancien, qui mourait avec elle
+  CHECK_FALSE(relaunched.forwarded);  // before: the video went to the old one, which died with it
   CHECK(relaunched.listener != nullptr);
   CHECK(std::chrono::steady_clock::now() - start < kTakeOverWait);
   relaunched.listener.reset();

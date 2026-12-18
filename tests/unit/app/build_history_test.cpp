@@ -1,5 +1,5 @@
-// Les durées réelles des préparations (build_history.h) : relues, la dernière l'emporte, mises à l'échelle
-// des pixels pour une autre taille ; le temps restant affiché ne défile pas seconde par seconde.
+// The real durations of preparations (build_history.h): read back, the latest wins, scaled by pixels for
+// another size; the displayed remaining time does not tick second by second.
 #include "app/play/ui/build_history.h"
 
 #include <filesystem>
@@ -15,20 +15,20 @@ TEST_CASE("historique des préparations : relu, dernière mesure, autre taille",
   const BuildKey span{.model = "span.onnx", .width = 1280, .height = 720, .backend = "cuda"};
   std::vector<BuildRecord> records{{.key = span, .seconds = 90.0}, {.key = span, .seconds = 60.0}};
   const auto back = parse_build_history(format_build_history(records));
-  REQUIRE(back.size() == 1);  // une ligne par clé, la plus récente
+  REQUIRE(back.size() == 1);  // one line per key, the most recent
   CHECK(back[0].seconds == Catch::Approx(60.0));
   CHECK(recorded_build_seconds(back, span) == Catch::Approx(60.0));
   BuildKey big = span;
   big.width = 1920;
   big.height = 1080;
-  CHECK(*recorded_build_seconds(back, big) > 60.0);  // plus de pixels : plus long
+  CHECK(*recorded_build_seconds(back, big) > 60.0);  // more pixels: longer
   BuildKey small = span;
   small.width = 960;
   small.height = 540;
-  CHECK(recorded_build_seconds(back, small) == Catch::Approx(60.0));  // jamais raccourcie
+  CHECK(recorded_build_seconds(back, small) == Catch::Approx(60.0));  // never shortened
   BuildKey vulkan = span;
   vulkan.backend = "vulkan";
-  CHECK_FALSE(recorded_build_seconds(back, vulkan));  // un autre backend : rien de mesuré
+  CHECK_FALSE(recorded_build_seconds(back, vulkan));  // another backend: nothing measured
   CHECK(parse_build_history("x\t1\t2\n# note\nspan.onnx\t0\t720\ttensorrt\t60\nspan.onnx\t1\t1\tt\tnan\n")
             .empty());
 }

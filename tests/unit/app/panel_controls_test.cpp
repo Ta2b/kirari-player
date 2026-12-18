@@ -1,6 +1,5 @@
-// Les commandes du menu dessinées dans une vraie image ImGui : un réglage à boutons hors de sa valeur par
-// défaut ne doit pas faire refuser à ImGui son menu « Rétablir » (le groupe de boutons n'a pas
-// d'identifiant).
+// The menu controls drawn in a real ImGui frame: a button setting away from its default value must not make
+// ImGui refuse its "Reset" menu (the button group has no id).
 #include "app/play/ui/menu/panel_controls.h"
 
 #include <array>
@@ -13,13 +12,13 @@ namespace {
 
 enum class Mode { Auto, On, Off };
 
-// Une image ImGui sans rendu : contexte, atlas construit, une fenêtre.
+// An ImGui frame without rendering: context, built atlas, a window.
 class Frame {
  public:
   Frame() {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;  // aucun imgui.ini écrit dans le dossier courant
+    io.IniFilename = nullptr;  // no imgui.ini written in the current folder
     io.DisplaySize = ImVec2(800.0F, 600.0F);
     io.DeltaTime = 1.0F / 60.0F;
     unsigned char* pixels = nullptr;
@@ -46,7 +45,7 @@ TEST_CASE("Un choix à boutons hors de son défaut se dessine avec son menu de r
     ImGui::SetNextWindowSize(ImVec2(700.0F, 400.0F));
     ImGui::Begin("menu");
     panel::choice<Mode>("HDR", mode, Mode::Auto, kOptions, {});
-    // Un second réglage du même genre dans la même fenêtre : chacun son menu.
+    // A second setting of the same kind in the same window: each has its own menu.
     Mode other = Mode::Off;
     panel::choice<Mode>("Other", other, Mode::Auto, kOptions, {});
     ImGui::End();
@@ -55,7 +54,7 @@ TEST_CASE("Un choix à boutons hors de son défaut se dessine avec son menu de r
   CHECK(mode == Mode::On);
 }
 
-// C2-08 : le clic droit sur les boutons ouvre le menu du réglage, dont l'entrée rétablit le défaut.
+// Right-clicking the buttons opens the setting's menu, whose entry restores the default.
 TEST_CASE("Un choix à boutons hors de son défaut se rétablit au clic droit", "[app][panel]") {
   const Frame frame;
   constexpr std::array<panel::Option<Mode>, 3> kOptions{{{.value = Mode::Auto, .name = "Auto"},
@@ -81,7 +80,7 @@ TEST_CASE("Un choix à boutons hors de son défaut se rétablit au clic droit", 
   ImGuiIO& io = ImGui::GetIO();
   draw();
   draw();
-  // Le clic droit, pressé puis relâché sur les boutons : le menu s'ouvre, la valeur reste.
+  // The right click, pressed then released on the buttons: the menu opens, the value stays.
   io.AddMousePosEvent(center.x, center.y);
   draw();
   io.AddMouseButtonEvent(1, true);
@@ -92,7 +91,7 @@ TEST_CASE("Un choix à boutons hors de son défaut se rétablit au clic droit", 
   REQUIRE(open);
   CHECK(mode == Mode::On);
   CHECK_FALSE(changed);
-  // L'entrée du menu, sous le pointeur : « Rétablir la valeur par défaut ».
+  // The menu entry, under the pointer: "Reset to default".
   const ImGuiStyle& style = ImGui::GetStyle();
   io.AddMousePosEvent(center.x + 20.0F, center.y + style.WindowPadding.y + ImGui::GetFontSize() / 2.0F);
   draw();

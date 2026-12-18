@@ -1,5 +1,5 @@
-// DistilDRBA dans l'étage gpu (upscale_stage.h) sur le banc sans GPU (upscale_rig.h) : l'image suivante
-// attendue, les côtés tenus rendus sans passe, et la variante mouvement (SPAN par source, warp après).
+// DistilDRBA in the gpu stage (upscale_stage.h) on the rig without a GPU (upscale_rig.h): the expected next
+// frame, the held sides returned without a pass, and the motion variant (SPAN per source, warp after).
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -26,13 +26,13 @@ TEST_CASE("Étage gpu : DistilDRBA attend l'image suivante, la dernière n'est p
   rig.feed(1, 4);
   REQUIRE(rig.collect(5));
   REQUIRE_FALSE(rig.collect(6, true, 200ms));
-  CHECK(rig.stage->idle());  // la dernière image attend sa suivante : rien d'autre ne sortira
+  CHECK(rig.stage->idle());  // the last frame waits for its next one: nothing else will come out
   rig.stage.reset();
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
   CHECK(rig.backend.count("engine drba") == 2);
-  CHECK(rig.backend.count("rife_input") == 4);  // deux entrées par passe
-  CHECK(rig.backend.count("ingest 4") == 1);    // ingérée en avance, derrière la source 3
+  CHECK(rig.backend.count("rife_input") == 4);  // two inputs per pass
+  CHECK(rig.backend.count("ingest 4") == 1);    // ingested ahead, behind source 3
   CHECK(rig.credits.load() == 3);
 }
 
@@ -59,7 +59,7 @@ TEST_CASE("Étage gpu : DistilDRBA ×3 reprend le trio déjà ingéré de la pai
             std::vector<std::string>{"1", "1-2", "1-2", "2", "2-3", "2-3", "3", "3-4", "3-4", "4"});
       CHECK(rig.backend.rife_pairs() == std::vector<std::pair<std::uint32_t, std::uint32_t>>{
                                             {1, 1}, {1, 2}, {1, 2}, {2, 3}, {2, 3}, {3, 4}, {3, 4}, {4, 5}});
-      // Aux premiers instants de (2,3) et (3,4), seul l'entier lit aussi le temps de pair12.
+      // At the first instants of (2,3) and (3,4), only the whole model also reads pair12's time.
       CHECK(rig.backend.count("rife_time") == (fused ? 2 : 4));
       CHECK((reduced ? rig.drba_motion : rig.drba).times_only() == 2);
     }
@@ -68,7 +68,7 @@ TEST_CASE("Étage gpu : DistilDRBA ×3 reprend le trio déjà ingéré de la pai
 
 TEST_CASE("Étage gpu : DistilDRBA rend b sans passe quand (b, après) est un dessin tenu", "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // dessin tenu
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // held drawing
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
@@ -79,19 +79,19 @@ TEST_CASE("Étage gpu : DistilDRBA rend b sans passe quand (b, après) est un de
 
   CHECK(shape_of(rig.sink.frames()) ==
         std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "3-4", "4", "5"});
-  // 3-4 à ½ est centrée sur 4, dont la paire suivante (4, 5) est tenue : l'image 4 telle quelle.
+  // 3-4 at ½ is centred on 4, whose next pair (4, 5) is held: frame 4 as is.
   CHECK(rig.backend.count("engine drba") == 2);
 }
 
-// Audit de chain : une relecture de (b, après) refusée effaçait le ticket avant d'échouer, et le
-// produce suivant ne trouvait plus rien à relire : l'erreur se perdait.
+// A refused read-back of (b, after) erased the ticket before failing, and the next produce found nothing left
+// to read back: the error was lost.
 TEST_CASE("Étage gpu : DistilDRBA, une mesure de (b, après) refusée remonte", "[app][stage]") {
   Rig rig;
   rig.backend.refuse_scores_take(true);
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
-  s.skip_held = true;  // en lecture : drba_fate relit (b, après) avant produce
+  s.skip_held = true;  // in playback: drba_fate reads (b, after) again before produce
   rig.start(std::move(s));
   rig.feed(1, 6);
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -104,9 +104,9 @@ TEST_CASE("Étage gpu : DistilDRBA, une mesure de (b, après) refusée remonte",
 
 TEST_CASE("Étage gpu : DistilDRBA ne lit pas l'image d'après une coupe que seuls les plans connaissent",
           "[app][stage]") {
-  // A09-01 : la coupe entre 3 et 4 est connue de la pré-analyse, et son score (0,10) passe le plancher des
-  // plans sans atteindre le seuil brut. (a, b) la voyait déjà ; (b, après) la jugeait sur le score brut et
-  // lisait 4.
+  // The cut between 3 and 4 is known from the pre-analysis, and its score (0.10) passes the shots' floor
+  // without reaching the raw threshold. (a, b) already saw it; (b, after) judged it on the raw score and read
+  // 4.
   for (const bool known : {true, false}) {
     Rig rig;
     rig.backend.score(SourceId{3}, SourceId{4}, 0.10, 255);
@@ -131,8 +131,8 @@ TEST_CASE("Étage gpu : DistilDRBA ne lit pas l'image d'après une coupe que seu
     const std::vector<std::string> shape = shape_of(rig.sink.frames());
     REQUIRE(shape.size() >= 5);
     CHECK(shape[3] == "2-3");
-    // L'image entre 2 et 3, centrée sur 3 : (2, 3) puis (3, après). Après une coupe connue, 3 tient lieu
-    // d'après.
+    // The frame between 2 and 3, centred on 3: (2, 3) then (3, after). After a known cut, 3 stands in for
+    // after.
     const auto pairs = rig.backend.rife_pairs();
     const bool read_next = std::ranges::count(pairs, std::pair<std::uint32_t, std::uint32_t>{3, 4}) > 0;
     CHECK(read_next == !known);
@@ -140,9 +140,8 @@ TEST_CASE("Étage gpu : DistilDRBA ne lit pas l'image d'après une coupe que seu
 }
 
 TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une image suivante d'une autre taille", "[app][stage]") {
-  // A09-04 : la source rétrécit à l'image 3. L'image 2 sort sans lire la 3, et c'est la 3 qui rapporte
-  // SourceResized, le refus qui rouvre la chaîne ; avant, l'ingestion de la 3 comme « image d'après »
-  // échouait sur la 2.
+  // The source shrinks at frame 3. Frame 2 leaves without reading 3, and it is 3 that reports SourceResized,
+  // the refusal that reopens the chain; before, ingesting 3 as the "next frame" failed on 2.
   Rig rig;
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
@@ -150,7 +149,7 @@ TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une image suivante d'une autre 
   rig.start(std::move(s));
   rig.feed(1, 2);
   REQUIRE(rig.push(test::host_frame(3, kWidth / 2, kHeight / 2, 3 * kPeriodUs, 0)));
-  // DistilDRBA attend l'image suivante avant de traiter la 3.
+  // DistilDRBA waits for the next frame before processing 3.
   REQUIRE(rig.push(test::host_frame(4, kWidth / 2, kHeight / 2, 4 * kPeriodUs, 0)));
   std::vector<Refusal> reported;
   for (int tries = 0; tries < 500 && reported.empty(); ++tries) {
@@ -170,7 +169,7 @@ TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une image suivante d'une autre 
 TEST_CASE("Étage gpu : en lecture, DistilDRBA écrit b une fois quand (b, après) est tenu, sans la source",
           "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // dessin tenu
+  rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // held drawing
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
   s.distil_drba = &rig.drba;
@@ -200,7 +199,7 @@ TEST_CASE("Étage gpu : DistilDRBA mouvement, un SPAN par source et le warp apr�
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
   CHECK(rig.backend.count("engine drba_motion") == 2);
-  // SPAN sur les trois sources montrées seulement : les images créées sont warpées depuis elles.
+  // SPAN on the three shown sources only: the created frames are warped from them.
   CHECK(rig.backend.count("engine span") == 3);
   CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_ring") == 2);
 }
@@ -222,7 +221,7 @@ TEST_CASE("Étage gpu : DistilDRBA débande avant SPAN comme RIFE, l'écran ne r
     rig.stage.reset();
     const std::vector<RingFrame> frames = rig.sink.frames();
     REQUIRE(frames.size() == 5);
-    // Les sources, ingérées en avance ou non, et les images créées entre elles.
+    // The sources, ingested ahead or not, and the frames created between them.
     for (const RingFrame& frame : frames) CHECK(frame.debanded == wanted);
   }
 }
@@ -244,11 +243,11 @@ TEST_CASE("Étage gpu : DistilDRBA mouvement estimé plus petit que le travail, 
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3"});
   CHECK(rig.backend.count("engine drba_motion") == 2);
-  // Chaque source deux fois : au travail et réduite ; la réduite de l'image d'après resservant comme b.
+  // Each source twice: at working size and reduced; the next frame's reduced copy serving again as b.
   for (const char* entry : {"ingest 1", "ingest 2", "ingest 3", "ingest 4"})
     CHECK(rig.backend.count(entry) == 2);
   CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_ring") == 2);
-  // A09-18 : les paires se mesurent sur les copies réduites, comme sous RIFE, jamais à la taille de travail.
+  // Pairs are measured on the reduced copies, as under RIFE, never at working size.
   const std::vector<int> heights = rig.backend.scored_heights();
   REQUIRE_FALSE(heights.empty());
   CHECK(std::ranges::all_of(heights, [](int height) { return height == kHeight / 2; }));
@@ -278,7 +277,7 @@ TEST_CASE("Étage gpu : refus de démarrage nommés", "[app][stage]") {
   work.work_height = kHeight;
   CHECK(refused(std::move(work)) == RefusalCode::ShapeInvalid);
   UpscaleSetup slots = rig.setup(false);
-  slots.slots = test::StageRig::slots(2, kWidth, kHeight);  // la taille de travail, pas celle de SPAN
+  slots.slots = test::StageRig::slots(2, kWidth, kHeight);  // the working size, not SPAN's
   CHECK(refused(std::move(slots)) == RefusalCode::ShapeInvalid);
   UpscaleSetup two = rig.setup(true);
   two.distil_drba = &rig.drba;
@@ -288,15 +287,15 @@ TEST_CASE("Étage gpu : refus de démarrage nommés", "[app][stage]") {
   CHECK(refused(std::move(planes)) == RefusalCode::InputMismatch);
   UpscaleSetup fixed = rig.setup(true);
   fixed.live = nullptr;
-  fixed.rife_factor = Factor{.num = 1, .den = 1};  // sans réglages en direct, le facteur doit interpoler
+  fixed.rife_factor = Factor{.num = 1, .den = 1};  // without live settings, the factor must interpolate
   CHECK(refused(std::move(fixed)) == RefusalCode::FieldOutOfRange);
   UpscaleSetup none = rig.setup(false);
   none.backend = nullptr;
   CHECK(refused(std::move(none)) == RefusalCode::FieldMissing);
 }
 
-// A31-09 : une source qui change de taille (publicité 1440×1080 dans un enregistrement 1920×1080) n'est pas
-// ingérée comme image suivante de DistilDRBA : la paire finit, puis l'image rouvre la chaîne (SourceResized).
+// A source that changes size (a 1440×1080 commercial in a 1920×1080 recording) is not ingested as
+// DistilDRBA's next frame: the pair ends, then the frame reopens the chain (SourceResized).
 TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une suivante d'une autre taille, la chaîne se rouvre",
           "[app][stage]") {
   Rig rig;
@@ -305,10 +304,10 @@ TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une suivante d'une autre taille
   s.distil_drba = &rig.drba;
   rig.start(std::move(s));
   rig.feed(1, 2);
-  for (std::uint32_t id = 3; id <= 4; ++id)  // la suite du flux à la nouvelle taille
+  for (std::uint32_t id = 3; id <= 4; ++id)  // the rest of the stream at the new size
     REQUIRE(
         rig.push(test::host_frame(id, kWidth * 3 / 4, kHeight, static_cast<std::int64_t>(id) * kPeriodUs)));
-  REQUIRE(rig.collect(3));  // 1, 1-2, 2 : la paire (2, 3) n'est pas calculée
+  REQUIRE(rig.collect(3));  // 1, 1-2, 2: the pair (2, 3) is not computed
   for (int i = 0; i < 200 && rig.reported().empty(); ++i) std::this_thread::sleep_for(10ms);
   const std::vector<Refusal> refused = rig.reported();
   REQUIRE(refused.size() == 1);

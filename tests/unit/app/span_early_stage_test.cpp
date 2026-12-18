@@ -1,7 +1,7 @@
-// SPAN de b en avance (UpscaleSetup::span_early, le défaut en lecture) dans l'étage gpu (upscale_span.cpp)
-// sur le banc sans GPU (upscale_rig.h) : SPAN de b enfilé à l'arrivée de la paire, avant ce que la suivante
-// enfile (TemporalFix de c sous DistilDRBA), les mêmes images en sortie ; avec plusieurs voies, le grade
-// avant le warp part sur la voie du warp.
+// SPAN of b ahead (UpscaleSetup::span_early, the default in playback) in the gpu stage (upscale_span.cpp) on
+// the rig without a GPU (upscale_rig.h): SPAN of b queued when the pair arrives, before what the next one
+// queues (TemporalFix of c under DistilDRBA), the same output frames; with several lanes, the grade before
+// the warp goes on the warp's lane.
 #include <algorithm>
 #include <cstddef>
 #include <memory>
@@ -37,7 +37,7 @@ void use_temporal(UpscaleSetup& s, test::FakeEngine& fix, test::FakeEngine& enco
   s.temporal_features = 16;
 }
 
-// Le rang dans le journal de la n-ième entrée qui commence par prefix ; la taille du journal sinon.
+// The rank in the log of the n-th entry starting with prefix; the log's size otherwise.
 std::size_t rank_of(const std::vector<std::string>& log, std::string_view prefix, std::size_t nth = 1) {
   std::size_t seen = 0;
   for (std::size_t i = 0; i < log.size(); ++i) {
@@ -46,7 +46,7 @@ std::size_t rank_of(const std::vector<std::string>& log, std::string_view prefix
   return log.size();
 }
 
-// Note la voie du backend à chaque grade : celle où l'étage l'a enfilé.
+// Notes the backend lane at each grade: the one where the stage queued it.
 class LaneGrader final : public SourceGrader {
  public:
   explicit LaneGrader(const test::FakeBackend& backend) : backend_(backend) {}
@@ -55,7 +55,7 @@ class LaneGrader final : public SourceGrader {
     lanes.push_back(backend_.lane());
     return true;
   }
-  std::vector<gpu::Lane> lanes;  // lu une fois l'étage arrêté
+  std::vector<gpu::Lane> lanes;  // read once the stage is stopped
 
  private:
   const test::FakeBackend& backend_;
@@ -85,7 +85,8 @@ TEST_CASE("Étage gpu : SPAN de b en avance, sous DistilDRBA SPAN de b passe ava
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "3-4", "4"});
   CHECK(rig.backend.count("engine drba_motion") == 3);
   CHECK(rig.backend.count("engine span") == 4);
-  // SPAN de 1 part à sa sortie, sans paire ; celui de 2 suit la fenêtre de 3 sans l'essai, la précède avec.
+  // SPAN of 1 leaves at its output, without a pair; 2's follows 3's window without the trial, precedes it
+  // with it.
   const std::vector<std::string> log = rig.backend.log();
   const std::size_t span_b = rank_of(log, "engine span", 2);
   const std::size_t window_c = rank_of(log, "temporalfix 3,");
@@ -118,7 +119,7 @@ TEST_CASE("Étage gpu : SPAN de b en avance, RIFE et TemporalFix différé, mêm
   CHECK(rig.backend.count("engine span") == 4);
   CHECK(grader->lanes.size() == 4);
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
-  // TemporalFix de b avant SPAN de b : SPAN lit l'image stabilisée.
+  // TemporalFix of b before SPAN of b: SPAN reads the stabilized frame.
   const std::vector<std::string> log = rig.backend.log();
   CHECK(rank_of(log, "temporalfix 2,") < rank_of(log, "engine span", 2));
 }
@@ -145,7 +146,7 @@ TEST_CASE("Étage gpu : SPAN de b en avance, le grade avant le warp part sur la 
 
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "1-2", "2", "2-3", "3", "3-4", "4"});
   REQUIRE(grader->lanes.size() == 4);
-  // La première source, sans paire, est gradée à sa sortie, sur la voie de l'agrandissement.
+  // The first source, without a pair, is graded at its output, on the upscaling lane.
   CHECK(grader->lanes.front() == gpu::Lane::Upscale);
   const auto on_warp = std::ranges::count(grader->lanes, gpu::Lane::Interpolate);
   CHECK(on_warp == (early && !one_lane ? 3 : 0));

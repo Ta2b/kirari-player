@@ -1,5 +1,5 @@
-// La session et les refus des threads : fatal ou non, échec ou fin d'épisode, réouverture sur un
-// changement de taille (découpé de session_test.cpp, règle des 800 lignes).
+// The session and the threads' refusals: fatal or not, failure or end of episode, reopening on a size change
+// (split out of session_test.cpp, 800-line rule).
 #include <utility>
 
 #include <catch2/catch_test_macros.hpp>
@@ -47,7 +47,7 @@ TEST_CASE("Un refus fatal est un échec, pas une fin d'épisode ; un refus non f
       StageRefusal{.stage = "gpu", .refusal = {RefusalCode::ThreadFailed, "boum"}, .fatal = true});
   CHECK(rig.session.finished());
   REQUIRE(rig.session.failure().has_value());
-  CHECK(rig.session.failure()->code == RefusalCode::DecodeFailed);  // le premier, la cause
+  CHECK(rig.session.failure()->code == RefusalCode::DecodeFailed);  // the first, the cause
   CHECK(rig.session.failure()->detail == "source : lecture");
 }
 
@@ -71,17 +71,17 @@ TEST_CASE("Un changement de taille de la source arrête la session et demande la
   rig.session.handle(StageRefusal{.stage = "gpu", .refusal = {RefusalCode::SourceResized, "1920x1080"}});
   CHECK(rig.session.resize_asked());
   CHECK(rig.session.finished());
-  CHECK_FALSE(rig.session.failure().has_value());  // une réouverture, pas un échec
+  CHECK_FALSE(rig.session.failure().has_value());  // a reopening, not a failure
 }
 
-// A13-02 : la source abandonne la lecture (NAS débranché) par un refus recoverable, puis rend la fin
-// du flux. Ce n'est pas la fin de la vidéo : un échec, qui n'enchaîne pas l'épisode suivant.
+// The source abandons playback (NAS unplugged) with a recoverable refusal, then returns the end of the
+// stream. This is not the end of the video: a failure, which does not chain to the next episode.
 TEST_CASE("Une fin de flux après abandon de lecture est un échec, pas une fin d'épisode", "[app][session]") {
   Rig rig;
   Refusal lost{RefusalCode::DecodeFailed, "lecture d'un paquet, après 6 essais"};
   lost.recoverable = true;
   rig.session.handle(StageRefusal{.stage = "source", .refusal = lost});
-  CHECK_FALSE(rig.session.failure().has_value());  // les images déjà décodées passent encore
+  CHECK_FALSE(rig.session.failure().has_value());  // the frames already decoded still go through
   rig.session.handle(StreamEnded{.epoch = rig.session.epoch()});
   REQUIRE(rig.session.failure().has_value());
   CHECK(rig.session.failure()->code == RefusalCode::DecodeFailed);
@@ -95,7 +95,7 @@ TEST_CASE("Une vraie fin de flux reste une fin d'épisode", "[app][session]") {
   CHECK_FALSE(rig.session.failure().has_value());
 }
 
-// A31-01 : un étage gpu en échec garde son code ; DeviceLost arrive tel quel à la lecture (message, relance).
+// A gpu stage that fails keeps its code; DeviceLost reaches playback as is (message, restart).
 TEST_CASE("Un appareil perdu reste DeviceLost pour la lecture", "[app][session]") {
   Rig rig;
   Refusal lost{RefusalCode::DeviceLost, "contexte CUDA perdu"};
@@ -106,7 +106,7 @@ TEST_CASE("Un appareil perdu reste DeviceLost pour la lecture", "[app][session]"
   CHECK(rig.session.failure()->code == RefusalCode::DeviceLost);
 }
 
-// A10-01, A31-13 : l'écran qui a perdu son appareil arrête la session au lieu de figer l'image.
+// The screen that lost its device stops the session instead of freezing the image.
 TEST_CASE("Un écran sans appareil arrête la session sur DeviceLost", "[app][session]") {
   Rig rig;
   rig.screen.lost = Refusal{RefusalCode::DeviceLost, "appareil Vulkan perdu"};

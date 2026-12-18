@@ -1,5 +1,5 @@
-// C36-03 : un update.toml présent qui ne se lit pas n'est ni pris pour un état neuf, ni réécrit (les clés
-// révoquées qu'il garde resteraient sinon perdues).
+// An update.toml that is present but cannot be read is neither taken as a new state nor rewritten (the
+// revoked keys it keeps would otherwise be lost).
 #include <filesystem>
 #include <fstream>
 
@@ -15,7 +15,7 @@ TEST_CASE("mises à jour : un update.toml illisible est un refus, rien n'est ré
   const fs::path dir = kirari::test::scratch_root() / "kirari-update-unreadable";
   fs::remove_all(dir);
   const fs::path file = dir / "update.toml";
-  fs::create_directories(file);  // présent, illisible
+  fs::create_directories(file);  // present, unreadable
   CHECK_FALSE(read_update_state(file));
   bool changed = false;
   CHECK_FALSE(change_update_state(file, [&](UpdateState& state) {
@@ -24,7 +24,7 @@ TEST_CASE("mises à jour : un update.toml illisible est un refus, rien n'est ré
   }));
   CHECK_FALSE(changed);
   CHECK(fs::is_directory(file));
-  // Absent : l'état neuf, comme avant.
+  // Missing: the new state, as before.
   fs::remove_all(file);
   const auto fresh = read_update_state(file);
   REQUIRE(fresh);

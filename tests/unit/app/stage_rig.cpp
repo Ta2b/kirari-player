@@ -123,7 +123,7 @@ std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span
     if (name == refused_engine_)
       return refuse(RefusalCode::VendorCallFailed, std::format("moteur {} refusé", name));
   }
-  if (name == "temporalfix") {  // « temporalfix 3,6,1,… » : les images lues, dans l'ordre des entrées
+  if (name == "temporalfix") {  // "temporalfix 3,6,1,…": the frames read, in input order
     const std::scoped_lock lock(mutex_);
     std::string ids;
     for (const gpu::Tensor& input : inputs) {
@@ -133,7 +133,7 @@ std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span
     }
     push("temporalfix " + ids);
   }
-  if (name == "span" || name == "temporalfix" || name == "temporalencoder") {  // l'image de la 1re entrée
+  if (name == "span" || name == "temporalfix" || name == "temporalencoder") {  // the 1st input's frame
     const std::scoped_lock lock(mutex_);
     const auto source = ingested_.find(inputs[0].handle);
     if (source != ingested_.end()) {
@@ -192,7 +192,7 @@ std::expected<void, Refusal> FakeBackend::write_yuv(const gpu::Tensor& /*rgb*/,
   if (target.done == nullptr) return refuse(RefusalCode::FieldOutOfRange, "write_yuv : sans signal");
   push("write_yuv");
   yuv_written_.push_back({.luma = target.luma, .done_value = target.done_value});
-  target.done->store(target.done_value, std::memory_order_release);  // le GPU factice a déjà fini
+  target.done->store(target.done_value, std::memory_order_release);  // the fake GPU has already finished
   return {};
 }
 

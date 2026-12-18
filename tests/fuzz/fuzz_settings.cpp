@@ -1,5 +1,5 @@
-// settings.toml (réglages de l'application) : texte quelconque, accepté ou refusé sans plantage ;
-// des réglages acceptés se réécrivent, et la réécriture se relit à l'identique.
+// settings.toml (application settings): arbitrary text, accepted or refused without crashing; accepted
+// settings are rewritten, and the rewrite reads back identically.
 #include <cstddef>
 #include <cstdint>
 #include <string_view>

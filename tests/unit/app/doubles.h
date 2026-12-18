@@ -1,5 +1,5 @@
-// Doublures des modules que la tranche verticale relie : l'écran (present + render), les
-// boîtes des autres threads, l'horloge maître et le thread gpu.
+// Doubles of the modules the vertical slice connects: the screen (present + render), the other threads'
+// boxes, the master clock and the gpu thread.
 #pragma once
 
 #include <algorithm>
@@ -27,15 +27,15 @@
 
 namespace kirari::app::play::test {
 
-// Ce que la session a envoyé aux autres threads, dans l'ordre.
+// What the session sent to the other threads, in order.
 struct FakeStages final : Stages {
-  std::vector<std::string> log;  // « flush 1 », « seek 5000000 », « play 1 0 », « pause »…
+  std::vector<std::string> log;  // "flush 1", "seek 5000000", "play 1 0", "pause"…
   std::vector<SlotFree> freed;
   std::vector<subs::RenderRequest> requests;
-  std::vector<double> speeds;  // vitesses acceptées, dans l'ordre
-  bool refuse_speed = false;   // boîte audio pleine : set_speed refuse
-  int refuse_flushes = 0;      // les n prochains Flush sont refusés (boîte pleine), le Seek passe
-  int refuse_clock = 0;        // les n prochains Play ou Pause sont refusés (boîte audio pleine)
+  std::vector<double> speeds;  // accepted speeds, in order
+  bool refuse_speed = false;   // audio box full: set_speed refuses
+  int refuse_flushes = 0;      // the next n Flush are refused (box full), the Seek goes through
+  int refuse_clock = 0;        // the next n Play or Pause are refused (audio box full)
   bool quit_called = false;
 
   bool flush(std::uint32_t epoch) override;
@@ -61,23 +61,23 @@ struct Shown {
   std::optional<RingFrame> frame;
   std::optional<std::int64_t> subtitles_pts;
   std::vector<std::string> osd;
-  bool ui = false;               // une interface était à dessiner
-  std::optional<PairTint> tint;  // débogage des paires (pair_marks.h)
-  bool redraws = false;          // ShowRequest::redraws_expected : la composition gardée
+  bool ui = false;               // an interface was to be drawn
+  std::optional<PairTint> tint;  // pair debugging (pair_marks.h)
+  bool redraws = false;          // ShowRequest::redraws_expected: the kept composition
 };
 
-// Écran sans fenêtre : chaque présentation avance d'une période fixe.
+// Screen without a window: each presentation moves forward by a fixed period.
 struct FakeScreen final : Screen {
   OutputSize output{1920, 1080};
   std::int64_t period_us = 16'667;
   std::int64_t now_us = 0;
-  std::int64_t queue_wait_us = 0;  // temps passé dans swap_buffers, rendu à chaque présentation
-  std::int64_t acquire_us = 0;     // attente d'acquisition (file FIFO pleine), rendue à chaque présentation
+  std::int64_t queue_wait_us = 0;  // time spent in swap_buffers, returned at each presentation
+  std::int64_t acquire_us = 0;     // acquisition wait (FIFO queue full), returned at each presentation
   bool is_fullscreen = false;
-  bool hidden = false;  // fenêtre cachée ou réduite : ScreenTiming::presented faux
+  bool hidden = false;  // window hidden or minimized: ScreenTiming::presented false
   std::vector<Shown> shown;
   std::vector<RingFrame> retired;
-  std::vector<std::uint32_t> unwritten;  // slots dont l'écriture n'est pas finie (ready faux)
+  std::vector<std::uint32_t> unwritten;  // slots whose write is not finished (ready false)
 
   OutputSize size() const override { return output; }
   std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) override;
@@ -86,7 +86,7 @@ struct FakeScreen final : Screen {
     return std::ranges::find(unwritten, frame.slot) == unwritten.end();
   }
   void write(std::uint32_t slot) { std::erase(unwritten, slot); }
-  // Veilleur d'écriture (Screen::watch) : les slots surveillés, l'heure vue de leur écriture.
+  // Write watcher (Screen::watch): the watched slots, the time their write was seen.
   bool waking = false;
   std::vector<std::uint32_t> watched;
   std::vector<std::pair<std::uint32_t, std::int64_t>> written_us;
@@ -112,12 +112,12 @@ struct FakeClock final : MasterClock {
   ClockSnapshot snapshot() const override { return value; }
 };
 
-// Image du ring d'un pts donné, slot et valeur prêts comme gpu les poserait.
+// Ring frame for a given pts, slot and value ready as gpu would set them.
 RingFrame ring_frame(std::uint32_t slot, std::int64_t pts_us, std::uint32_t epoch = 0,
                      std::uint64_t ready_value = 1);
 
-// Thread gpu de substitution : chaque image décodée prend un slot libre et part telle
-// quelle au thread main, sans calcul ; le contrôle de flux et les slots sont ceux de RingStage.
+// Substitute gpu thread: each decoded frame takes a free slot and goes as is to the main thread, without
+// compute; flow control and slots are RingStage's.
 class PassthroughStage final : public RingStage {
  public:
   static std::expected<std::unique_ptr<VideoStage>, Refusal> start(VideoStageInit init, std::uint32_t slots);

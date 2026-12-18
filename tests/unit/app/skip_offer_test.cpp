@@ -1,5 +1,5 @@
-// Le bouton « Skip opening » : seul au début du générique, passage automatique compté en temps de lecture,
-// Échap qui l'annule, et un générique déjà passé qu'on ne repasse pas.
+// The "Skip opening" button: alone at the start of the opening, automatic skip counted in playback time,
+// Escape cancelling it, and an opening already skipped that is not skipped again.
 #include "app/play/ui/skip_offer.h"
 
 #include <variant>
@@ -45,15 +45,15 @@ TEST_CASE("Skip automatique : le délai compte la lecture, pas l'horloge", "[app
   std::vector<Input> actions;
   const SkipChoice choice{.button = false, .automatic = true, .delay_s = 3};
   offer.follow(0, at(10'000'000), choice, false, actions);
-  CHECK(offer.visible());  // le bouton se remplit même sans « Skip » permanent
+  CHECK(offer.visible());  // the button fills even without a permanent "Skip"
   CHECK(offer.countdown() == 0.0F);
-  offer.follow(60'000'000, at(11'500'000), choice, false, actions);  // en pause longtemps
+  offer.follow(60'000'000, at(11'500'000), choice, false, actions);  // paused for a long time
   CHECK(actions.empty());
   CHECK(offer.countdown() == 0.5F);
   offer.follow(61'500'000, at(13'000'000), choice, false, actions);
   CHECK(skipped(actions));
 
-  // Revenu dans l'opening : il n'est pas repassé.
+  // Back in the opening: it is not skipped again.
   actions.clear();
   offer.follow(62'000'000, at(100'000'000), choice, false, actions);
   offer.follow(63'000'000, at(20'000'000), choice, false, actions);
@@ -61,7 +61,7 @@ TEST_CASE("Skip automatique : le délai compte la lecture, pas l'horloge", "[app
   CHECK(actions.empty());
   CHECK(offer.countdown() < 0.0F);
 
-  // Une autre vidéo : de nouveau.
+  // Another video: again.
   offer.forget();
   offer.follow(80'000'000, at(10'000'000), choice, false, actions);
   offer.follow(84'000'000, at(14'000'000), choice, false, actions);
@@ -82,7 +82,7 @@ TEST_CASE("Skip automatique : 0 s passe aussitôt, Échap annule", "[app][skip_o
   CHECK_FALSE(later.cancel());
   later.follow(1'000'000, at(19'000'000), choice, false, actions);
   CHECK(actions.empty());
-  CHECK(later.visible());  // le bouton reste, comme sans passage automatique
+  CHECK(later.visible());  // the button stays, as without automatic skipping
 }
 
 }  // namespace

@@ -441,7 +441,7 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t host_us, bool fresh) 
   return s;
 }
 
-#else  // ni Linux ni Windows
+#else  // neither Linux nor Windows
 
 struct GpuTelemetry::Impl {};
 GpuTelemetry::GpuTelemetry(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}

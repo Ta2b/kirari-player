@@ -1,6 +1,6 @@
-// L'export par puits CUDA (export_sink.h) sans GPU : le puits sur des images hôte NV12 tenues comme
-// celles du pool de NVENC, ce qui l'empêche, et l'étage gpu qui écrit ses sorties en YUV dans les
-// images des slots au lieu du ring.
+// Export through the CUDA sink (export_sink.h) without a GPU: the sink on NV12 host frames held like those of
+// NVENC's pool, which blocks it, and the gpu stage that writes its outputs in YUV into the slots' frames
+// instead of the ring.
 #include "app/play/export/export_sink.h"
 
 #include <atomic>
@@ -27,8 +27,8 @@ namespace {
 constexpr int kWidth = 64;
 constexpr int kHeight = 36;
 
-// Un pool factice : des images hôte NV12 de la taille donnée, dont il garde une référence pour
-// savoir lesquelles sont encore tenues ailleurs.
+// A fake pool: NV12 host frames of the given size, of which it keeps a reference to know which are still held
+// elsewhere.
 struct HostPool {
   int width = kWidth;
   int height = kHeight;
@@ -49,7 +49,7 @@ struct HostPool {
       return frame;
     };
   }
-  // Images encore tenues hors du pool factice.
+  // Frames still held outside the fake pool.
   std::size_t held() const {
     std::size_t n = 0;
     for (AVBufferRef* buffer : made) n += av_buffer_get_ref_count(buffer) > 1 ? 1U : 0U;
@@ -105,7 +105,7 @@ TEST_CASE("Puits CUDA : une image par slot, prise finie, remplacée par une neuv
     CHECK(desc.height == kHeight);
     CHECK(desc.image == 0);
   }
-  // Le thread gpu reçoit l'image du slot et son signal.
+  // The gpu thread receives the slot's frame and its signal.
   const gpu::YuvTarget target = (*sink)->target(2, 5);
   CHECK(target.luma != 0);
   CHECK(target.chroma != 0);
@@ -118,18 +118,19 @@ TEST_CASE("Puits CUDA : une image par slot, prise finie, remplacée par une neuv
   CHECK(target.done_value == 5);
   const RingFrame frame{.slot = 2, .generation = 1, .pts_us = 40'000, .ready_value = 5};
   CHECK_FALSE((*sink)->ready(frame));
-  target.done->store(5);  // le rappel du backend
+  target.done->store(5);  // the backend's callback
   CHECK((*sink)->ready(frame));
-  // L'image finie part, une neuve prend sa place : le slot repart sans attendre l'encodeur.
+  // The finished frame leaves, a new one takes its place: the slot starts again without waiting for the
+  // encoder.
   auto taken = (*sink)->take(2);
   REQUIRE(taken);
   CHECK(reinterpret_cast<std::uintptr_t>((*taken)->data[0]) == target.luma);
   CHECK(pool.held() == 5);
   CHECK((*sink)->target(2, 7).luma != target.luma);
   (*sink)->target(2, 7).done->store(7);
-  taken->reset();  // l'écriture l'a encodée
+  taken->reset();  // the writer encoded it
   CHECK(pool.held() == 4);
-  sink->reset();  // toutes les écritures promises sont signalées : les images rentrent
+  sink->reset();  // all promised writes are signalled: the frames come back
   CHECK(pool.held() == 0);
 }
 
@@ -140,7 +141,7 @@ TEST_CASE("Puits CUDA : refus de taille, de format et de nombre de slots", "[app
   ExportSinkSetup p016 = setup_for(pool);
   p016.format = kernels::Format::P016;
   CHECK(ExportSink::open(std::move(p016)).error().code == RefusalCode::FormatUnsupported);
-  // Des images du pool plus petites que l'export : refusées, et rendues.
+  // Pool frames smaller than the export: refused, and returned.
   HostPool small;
   small.width = kWidth / 2;
   auto refused = ExportSink::open(setup_for(small));
@@ -154,7 +155,7 @@ TEST_CASE("Étage gpu : avec le puits de l'export, chaque sortie part en YUV dan
   test::StageRig rig;
   test::FakeEngine span{"span", {"input"}, {"output"}};
   test::FakeEngine motion{"rife_motion", {"input"}, {"flow", "mask"}};
-  rig.backend.offer_ring_targets(true);  // le puits l'emporte sur l'écriture directe du ring
+  rig.backend.offer_ring_targets(true);  // the sink wins over the ring's direct write
   rig.backend.offer_yuv_targets(true);
   HostPool pool;
   pool.width = kWidth * kSpanFactor;
@@ -178,7 +179,7 @@ TEST_CASE("Étage gpu : avec le puits de l'export, chaque sortie part en YUV dan
   rig.stage = std::move(*started);
   for (std::uint32_t id = 1; id <= 3; ++id)
     REQUIRE(rig.push(test::host_frame(id, kWidth, kHeight, std::int64_t{id} * 40'000)));
-  REQUIRE(rig.collect(5));  // quatre slots : chacun rendu dès son image reçue
+  REQUIRE(rig.collect(5));  // four slots: each returned as soon as its frame is received
   std::vector<RingFrame> frames = rig.sink.frames();
   rig.stage.reset();
   const std::vector<test::YuvWritten> written = rig.backend.yuv_written();
@@ -188,11 +189,11 @@ TEST_CASE("Étage gpu : avec le puits de l'export, chaque sortie part en YUV dan
     CHECK(written[i].done_value == frames[i].ready_value);
     CHECK((*sink)->ready(frames[i]));
   }
-  CHECK(rig.backend.written().empty());  // ni write_ring, ni warp dans le ring
+  CHECK(rig.backend.written().empty());  // neither write_ring nor a warp in the ring
   CHECK(rig.backend.count("warp_blend_ring") == 0);
   CHECK(rig.backend.count("warp_blend") == 2);
   CHECK(rig.backend.count("write_yuv") == frames.size());
-  CHECK(rig.backend.count("enqueue_ring") == 0);  // en export, le chemin YUV est inchangé (étape 3.4b)
+  CHECK(rig.backend.count("enqueue_ring") == 0);  // in export, the YUV path is unchanged
   CHECK(rig.reported().empty());
 }
 
